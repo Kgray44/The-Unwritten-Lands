@@ -26,7 +26,9 @@ CONTEXT = ("engineversion", "config", "deviceprofile", "gpu", "gpudriver", "rhin
 FLAGS = ("ShoreWalk", "FrameAudit", "csvGpuStats", "SunsetTest", "InspectTest",
          "BalancedRoute", "OriginalGrid", "OpticsTrial",
          "GroveTest", "SwellTest", "CoastAudio", "CoastShots", "QualityTest",
-         "FirTrial", "SecondCoast", "WindTest", "CloudTrial")
+         "FirTrial", "SecondCoast", "WindTest", "CloudTrial", "NeedleTrial", "CoastShadow",
+         "PairAudit", "PairedWind", "WindOverrides", "ClearTrial", "OpaqueTrial",
+         "CloudBudget", "NoCloudShadow", "PairBalanced", "KeepPIEQuality", "ExpectBalanced")
 
 
 def capture(stream):

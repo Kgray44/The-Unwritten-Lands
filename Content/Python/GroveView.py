@@ -9,6 +9,10 @@ assert "-unattended" in options and "-GroveView" in options
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 coast = u.GameplayStatics.get_actor_of_class(editor.get_editor_world(), u.Island)
+if "-NeedleTrial" in options:
+    needles = u.load_asset("/Game/UnwrittenLands/Environment/M_FirNeedles")
+    assert needles
+    coast.set_editor_property("spruce_override",needles)
 if "-FirTrial" in options:
     tree = u.load_asset("/Game/UnwrittenLands/Environment/SM_Fir")
     assert tree
@@ -58,6 +62,14 @@ def tick(dt):
             island = gs.get_actor_of_class(w,u.Island)
             batch = next(b for b in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent)
                          if b.get_editor_property("static_mesh").get_name() in ("SM_Fir","SM_Spruce"))
+            if "-OpenNeedles" in options:
+                assert "-NeedleTrial" in options
+                material = batch.get_material(0)
+                assert isinstance(material, u.MaterialInstanceDynamic)
+                material.set_scalar_parameter_value("NeedleDensity", .38)
+                material.set_scalar_parameter_value("NeedleTransmission", .45)
+                assert abs(material.get_scalar_parameter_value("NeedleDensity")-.38)<.001
+                u.log("GENESIS_NEEDLES density=.38 transmission=.45")
             origin = p
             nearest = min((batch.get_instance_transform(i,True).translation-p
                            for i in range(batch.get_instance_count())), key=lambda v:v.length())

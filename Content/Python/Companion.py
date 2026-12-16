@@ -14,6 +14,11 @@ after = 0.
 last = ""
 paired_sun = "-PairedSun" in u.SystemLibrary.get_command_line()
 paired_wind = "-PairedWind" in u.SystemLibrary.get_command_line()
+override_front = "-WindOverrides" in u.SystemLibrary.get_command_line()
+assert not override_front or paired_wind
+pair_audit = "-PairAudit" in u.SystemLibrary.get_command_line()
+balanced = "-PairBalanced" in u.SystemLibrary.get_command_line()
+quality_keys = ["+key G","-key G","+key G","-key G"] if balanced else []
 
 def island_state(world):
     """Sample once at join and again after movement. Keep world IDs out of logs."""
@@ -80,7 +85,16 @@ def tick(dt):
             return
         def key(k):
             u.SystemLibrary.execute_console_command(peer, "Input."+k, pc)
+        if quality_keys:
+            key(quality_keys.pop(0))
+            after = now + (.3 if quality_keys else 4.)
+            return
         if stage == 0:
+            if balanced or "-ExpectBalanced" in u.SystemLibrary.get_command_line():
+                quality = [u.SystemLibrary.get_console_variable_int_value("sg."+group+"Quality")
+                           for group in ("Shadow","Effects","Reflection","PostProcess","GlobalIllumination")]
+                u.log(f"GENESIS_PAIR_BALANCED settings={quality}")
+                assert quality==[2]*5
             if (here-there).length() > 10:
                 return
             assert (here-local.get_actor_location()).length()>90
@@ -94,9 +108,16 @@ def tick(dt):
             if paired_sun:
                 u.SystemLibrary.execute_console_command(host,"Input.+key T",local.get_controller())
             if paired_wind:
+                if override_front:
+                    authority = gs.get_actor_of_class(host,u.Island)
+                    for prop, value in (("wind_multiplier",2.35), ("swell_multiplier",1.45),
+                                        ("wind_rise_seconds",9.), ("swell_rise_seconds",24.)):
+                        authority.set_editor_property(prop,value)
                 u.SystemLibrary.execute_console_command(host,"Input.+key Y",local.get_controller())
             key("+key LeftShift")
             key("+key W")
+            if pair_audit:
+                u.SystemLibrary.execute_console_command(host,"CsvProfile START",local.get_controller())
             after = now + (1.75 if "-HoldSun" in u.SystemLibrary.get_command_line() else 0.)
         elif stage == 1:
             if paired_sun:
@@ -109,6 +130,8 @@ def tick(dt):
             key("-key LeftShift")
             after = now + (10.0 if paired_sun or paired_wind else 1.0)
         else:
+            if pair_audit:
+                u.SystemLibrary.execute_console_command(host,"CsvProfile STOP",local.get_controller())
             if island_state(host) != joined or island_state(peer) != joined:
                 raise RuntimeError("Island state changed during paired movement")
             distance = (there-start).length()
@@ -132,9 +155,25 @@ def tick(dt):
                 from SwellProbe import check_swell
                 assert check_swell(islands[0]) == check_swell(islands[1])
                 states = [(i.wind_at(now).length(),i.swell_at(now),i.swell_at(now+15.)) for i in islands]
-                assert all(air>12. and 1.3<gain<end and abs(end-1.65)<.001 for air,gain,end in states)
+                target = 1.45 if override_front else 1.65
+                assert all(air>12. and 1.1<gain<end and abs(end-target)<.001 for air,gain,end in states)
                 assert all(abs(a-b)<.001 for a,b in zip(*states))
                 u.log(f"GENESIS_FRONT_PAIR wind_and_swell={states}")
+                for w, island in zip((host,peer),islands):
+                    stamp = gs.get_game_state(w).get_server_world_time_seconds()
+                    tide = next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                                if c.get_name()=="Tide").get_material(0)
+                    offset = tide.get_scalar_parameter_value("TimeOffset")
+                    speed = tide.get_vector_parameter_value("WindVelocity")
+                    speed = (speed.r**2+speed.g**2)**.5
+                    gain = tide.get_scalar_parameter_value("SwellGain")
+                    u.log(f"GENESIS_FRONT_CLOCK age={stamp-now:.4f} offset={offset:.4f} "
+                          f"air={speed:.3f} material={gain:.3f} model={island.swell_at(stamp):.3f}")
+                    assert abs(speed-island.wind_at(stamp).length()) < .05
+                    assert abs(stamp-now)<.25 and abs(stamp-gs.get_time_seconds(w)-offset)<.25
+                    assert abs(gain-island.swell_at(stamp)) < .035
+                    if override_front:
+                        assert abs(speed-14.863)<.02 and 1.2<gain<1.25
             assert (here-local.get_actor_location()).length() > 350
             u.log("GENESIS_PAIR PASS local listen server and remote client")
             finish()
@@ -146,6 +185,23 @@ def tick(dt):
 
 handle = u.register_slate_post_tick_callback(tick)
 try:
+    options = u.SystemLibrary.get_command_line()
+    if any(flag in options for flag in ("-ClearTrial","-OpaqueTrial","-CloudBudget","-NoCloudShadow")):
+        assert "-unattended" in options and pair_audit
+        world = u.get_editor_subsystem(u.UnrealEditorSubsystem).get_editor_world()
+        if "-ClearTrial" in options:
+            layer = gs.get_actor_of_class(world,u.VolumetricCloud)
+            layer.set_actor_hidden_in_game(True)
+        if "-CloudBudget" in options or "-NoCloudShadow" in options:
+            light = gs.get_actor_of_class(world,u.DirectionalLight).get_component_by_class(u.DirectionalLightComponent)
+            if "-CloudBudget" in options:
+                light.set_editor_property("cloud_shadow_map_resolution_scale",.25)
+                light.set_editor_property("cloud_shadow_ray_sample_count_scale",.5)
+            else:
+                light.set_editor_property("cast_cloud_shadows", False)
+        if "-OpaqueTrial" in options:
+            island = gs.get_actor_of_class(world,u.Island)
+            island.set_editor_property("spruce_override",u.load_asset("/Game/UnwrittenLands/Environment/M_BreezeSpruce"))
     settings = level.get_play_settings()
     settings.set_editor_property("play_net_mode", u.PlayNetMode.PIE_LISTEN_SERVER)
     settings.set_editor_property("run_under_one_process",True)

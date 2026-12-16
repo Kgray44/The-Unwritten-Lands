@@ -175,3 +175,37 @@ Fidelity returned Tools/Fir.py. The original geometry has a curved trunk, flared
 - PASS for the two Balanced sunset sprints 013-Baseline and 013-FirBench. Median GPU time went from 4.17 to 4.43 ms, shadow depth from 0.56 to 0.67 ms, game thread from 7.35 to 7.48 ms and render thread from 4.86 to 5.12 ms. Frame p95 was 16.67 ms in both. No frame exceeded 33.3 ms. Peak local GPU memory went from 3493 to 3465 MiB, physical usage from 3859 to 3868 MiB. Median draws rose from 164 to 167. These single runs end at the water and underrepresent sustained dense canopy.
 
 PASS for the saved map. See 013-PIEFinal and 013-PairFinal, captures 99-103. The sprint reached 66.84 m, both collision probes hit, and the host and peer agreed on the wind and swell with all 2,191 firs.
+
+PASS for Windows package 13, 2605471. Cook summary clean, stage integrity and movement verified, slot 9 retired and slots 10–13 retained.
+
+## Marine Air • 2026-12-16
+
+An editable Volumetric Cloud actor and directional light cast shadows across the island. The map references the installed cloud instance. No engine material was copied into the repository. At runtime a tagged layer receives the wind direction and accumulated travel, with a slower response to increasing wind aloft. The cloud material's internal speed units are not calibrated to measured metres per second.
+
+- PASS for 17,600 standalone wind ramp cases and 014-CloudView.log. The native layer linked its Layout_WindControls vector. See captures 104–108. Relative to 102, full-white coverage in 107 was 0.575% versus 0.585%. Exposure and phase vary. Reflection clipping remains visible.
+- PASS for 014-Override.log. The host changed the four ramp settings at runtime. Local clients agreed on 14.863 m/s and 1.225 swell gain at a shared time. The client's estimate of server time lagged by 22 ms in the sample. Its material gain was 1.222 and local model 1.224. Late join and internet connections remain untested.
+- PASS for the second-coast walk in 014-Needles and 014-OpenLeaf. See 95–98, 109–112 and 113–116. Needle transmission reveals branches that were almost black. The lower-density MI_OpenFir variant opens the tips. Individual sprays still look broad at arm's length.
+- The opaque fir Balanced sprint in 013-FirBench measured 4.43 ms median GPU time. The masked foliage master alone measured 4.37 ms. The cloud layer alone measured 5.83 ms, of which cloud shadows took 0.80 ms. At 0.65 cloud shadow map scale the cloud trial measured 5.48 ms with 0.50 ms of cloud shadows. The tradeoff is reduced shadow detail. Render resolution and graphics preset were unchanged. See 014-LeafCost, 014-CloudCost and 014-ShadowCost. One trial per condition. Overdraw, temporal aliasing, dense canopy performance and sustained power remain unmeasured.
+- PASS for 014-Combined.log. At the authored settings with both changes, the solo Balanced sprint measured 6.11 ms median GPU time, 6.92 ms GPU p95, 7.49 ms game and 5.33 ms render medians. Peak local GPU memory was 2913 MiB and peak physical memory 3952 MiB. Frame p95 16.67 ms with no frames above 33.3 ms. See 117–121 for the separate sunset captures.
+
+### Two simultaneous editor views
+
+The first integrated host and client passed movement and weather checks but frame pacing failed. Two default editor views measured 105 ms median and 202 ms p95. Cloud shadows alone took 69 ms GPU median. Compare the same 12 s local join and walk, with startup and tail trimmed in FrameAudit. The CSV render thread counter was implausibly low in paired PIE and is excluded here.
+
+| Trial | Frame p95 ms | GPU median ms | Frames over 33.3 ms |
+|---|---|---|---|
+| 014-Double, authored | 201.61 | 107.29 | 91 of 91 |
+| 014-Clear, hide layer | 22.03 | 9.90 | 0 |
+| 014-Opaque, old tree material | 108.07 | 10.78 | 51 |
+| 014-PairLow, lower cloud shadow resolution and samples | 64.40 | 52.37 | 216 |
+| 014-NoShadow, visible sky without cloud shadows | 16.70 | 10.16 | 1 |
+| 014-BalancedPair, both views switched to Balanced with cloud shadows | 19.48 | 9.37 | 0 |
+| 014-PairFinal, disable projected shadows at runtime | 53.37 | 40.51 | 277 |
+| 014-PairBalancedFinal, change presets after client admission | 186.65 | 9.41 | 66 |
+| 014-PairEarly, Balanced on first host possession | 16.76 | 8.94 | 0 of 709 |
+
+The initial shadow-only win did not hold in the runtime trial. Switching presets after loading the client still left about eight seconds of stalls. In 014-PairEarly the shared renderer changed on frame one and restored shadow quality 3 on exit. Across all 719 recorded frames, including the five normally trimmed at each end, p95 was 16.77 ms and one frame reached 42.76 ms. Peak local GPU memory in the trimmed interval was 4134 MiB. Client movement matched the server and its estimated clock differed by 21 ms. The join took 2.09 seconds before profiling.
+
+These comparisons change lighting or quality and measure the tradeoff. They do not isolate the underlying driver or memory cause. Shared multiplayer PIE above Balanced shadow quality now trades shadow, effects, post-process, reflection and GI quality for responsiveness. The cloud projection stays enabled. Pass `-KeepPIEQuality` for diagnostic comparisons at the original quality, including the manual `-PairBalanced` route. Use `-ExpectBalanced` to assert the automatic preset. Solo and packaged sessions are unaffected. Packaged network performance is unmeasured.
+
+PASS for 014-SoloEarly and 014-PairEarly in Unreal. The solo walk reached 66.77 m grounded with 37 logged footsteps and surf gain rising from 0.048 to 0.891. Application mute was logged. Audible output remains unverified. Paired PIE matched movement over 14.82 m with no network object warnings. See captures 132–136.

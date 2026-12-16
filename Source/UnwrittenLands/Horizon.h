@@ -148,14 +148,17 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Weather", meta=(Units="m/s"))
     FVector2D WindVelocity = FVector2D(6.,2.);
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Front", meta=(ClampMin="1",ClampMax="3"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Weather|Front", meta=(ClampMin="1",ClampMax="3"))
     float WindMultiplier = 2.1f;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Front", meta=(ClampMin="1",ClampMax="2"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Weather|Front", meta=(ClampMin="1",ClampMax="2"))
     float SwellMultiplier = 1.65f;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Front", meta=(ClampMin="3",ClampMax="120",Units="s"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Weather|Front", meta=(ClampMin="3",ClampMax="120",Units="s"))
     float WindRiseSeconds = 7.f;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Front", meta=(ClampMin="3",ClampMax="180",Units="s"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Weather|Front", meta=(ClampMin="3",ClampMax="180",Units="s"))
     float SwellRiseSeconds = 18.f;
+    // Multiplier for the authored volumetric cloud material's wind vector.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Weather|Front", meta=(ClampMin="0",ClampMax="5"))
+    float CloudDrift = 1.f;
     UFUNCTION(BlueprintPure, Category="Weather")
     FVector2D WindAt(double ServerSeconds) const;
     UFUNCTION(BlueprintPure, Category="Weather")
@@ -254,6 +257,16 @@ private:
     // X is the server timestamp. Y and Z are the two linear ramps at reversal.
     UPROPERTY(Replicated)
     FVector4 WindFront = FVector4(0.,0.,0.,0.);
+    UPROPERTY(Replicated)
+    double WindHistory = 0.;
+    double ExposureAt(double Time) const;
+    void FindCloudLayer();
+    void UpdateClouds(double Time,double Now);
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> CloudSurface;
+    FName CloudWindKey;
+    FLinearColor CloudDefault;
+    FLinearColor LastCloudVector = FLinearColor::Transparent;
     float FrontProgress(double Time, bool SeaResponse) const;
     void FindSun();
     void UpdateSun(double Time);

@@ -47,6 +47,12 @@ void AIsland::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeP
     DOREPLIFETIME(AIsland,WorldId);
     DOREPLIFETIME(AIsland,WindVelocity);
     DOREPLIFETIME(AIsland,WindFront);
+    DOREPLIFETIME(AIsland,WindHistory);
+    DOREPLIFETIME(AIsland,WindMultiplier);
+    DOREPLIFETIME(AIsland,SwellMultiplier);
+    DOREPLIFETIME(AIsland,WindRiseSeconds);
+    DOREPLIFETIME(AIsland,SwellRiseSeconds);
+    DOREPLIFETIME(AIsland,CloudDrift);
     DOREPLIFETIME(AIsland,SwellGain);
     DOREPLIFETIME(AIsland,Choppiness);
     DOREPLIFETIME(AIsland,TreeCover);
@@ -58,6 +64,7 @@ void AIsland::BeginPlay()
 {
     Super::BeginPlay();
     FindSun();
+    FindCloudLayer();
     if (HasAuthority()) WorldId = FGuid::NewGuid();
     if (!Ready && WorldId.IsValid()) Build();
 }
@@ -403,6 +410,7 @@ void AIsland::Tick(float DeltaSeconds)
     const double Now = GetWorld()->GetTimeSeconds();
     const double Time = State ? State->GetServerWorldTimeSeconds() : Now;
     UpdateSun(Time);
+    UpdateClouds(Time,Now);
     ApplyWeather(Time,Now);
     UpdateShore(Time);
 }

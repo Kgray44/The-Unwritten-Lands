@@ -12,7 +12,7 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 One persistent Genesis Core chat owns implementation and integration. At every playable slice it delegates Visual Fidelity and Optimization to its own Codex subagents using the same stable revision, queues a background package, and immediately starts the next slice. The subagents return focused changes to Core for integration. No separate user-managed refinement chats are required. Packaging runs independently, with a strict limit of **four versions including staging**.
 
-Windows Development packages through Clear Cove passed automated launch and movement checks. Trunks and boulders have simple collision. Grass and branches remain cosmetic. The host checks shared island identity before a second player joins.
+Windows Development packages through Rising Wind passed automated launch and movement checks. Trunks and boulders have simple collision. Grass and branches remain cosmetic. The host checks shared island identity before a second player joins.
 
 | Guide | Use it to |
 |---|---|
@@ -70,7 +70,11 @@ Tap **Y** to raise the wind and again to ease it. Watch the trees and ripples fi
 
 Select **Cape • Island and tide** in the Outliner. The map displays a transient preview on open. In Details, expand **Island**, edit the Recipe seed, radius or relief and use **Preview**. **Clear Preview** removes the generated surfaces. Play rebuilds the region with collision. Terrain is procedural mesh geometry and cannot be sculpted with Landscape tools. The master materials are under `/Game/UnwrittenLands/Environment`.
 
-The **Spruce** mesh slot holds **SM_Fir**. Open that asset in the Static Mesh Editor to inspect the three levels of detail and simple trunk collision. Reassign **SM_Spruce** to compare the previous silhouette. Both use the existing wind material and vertex weights. Rebuild the preview after changing the slot.
+The **Spruce** mesh slot holds **SM_Fir**. Open that asset in the Static Mesh Editor to inspect the three levels of detail and simple trunk collision. Edit **MI_OpenFir** to tune needle density, light transmission and bark contrast. Clear **Spruce Override** to restore the opaque wind material, then reassign **SM_Spruce** to compare the previous silhouette. Rebuild the preview after changing the slot.
+
+Select **Marine cloud layer** for altitude, thickness and sampling. The directional light controls cloud shadow strength and resolution. In play, **Cloud Drift** on the island scales the layer's horizontal motion. The island looks for the actor tag **WindwardCloud**. Remove it to manage that layer yourself. The cloud material comes from the installed engine.
+
+When a second player joins in the same editor process above Balanced shadow quality, Windward starts both views on Balanced. This keeps the cloud shadows and reduces scene effects. **G** in either view changes the shared preset. Ending play restores the previous settings. Add the **KeepPIEQuality** actor tag to the cloud layer to opt out. Solo and packaged games keep their original settings.
 
 Walk into the shallows to leave rings and hear splashes. Beyond **Wade Limit** (58 cm by default), the host looks for the last safe spot on the beach and falls back to the clearing. Release forward movement when you return. Save on dry land.
 

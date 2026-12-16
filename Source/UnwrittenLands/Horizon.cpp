@@ -2,6 +2,10 @@
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
+#if WITH_EDITOR
+#include "Engine/Engine.h"
+#include "Components/VolumetricCloudComponent.h"
+#endif
 #include "EngineUtils.h"
 #include "EnhancedInputSubsystems.h"
 #include "GameFramework/Character.h"
@@ -110,6 +114,7 @@ void AHorizonController::RestoreQuality()
     if (OriginalQuality.IsSet())
     {
         Scalability::SetQualityLevels(OriginalQuality.GetValue());
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_GRAPHICS restored shadows=%d"),Scalability::GetQualityLevels().ShadowQuality);
         OriginalQuality.Reset();
         Preset=-1;
     }
@@ -118,6 +123,14 @@ void AHorizonController::RestoreQuality()
 void AHorizonController::CycleQuality()
 {
     if (!IsLocalController() || LastQualityInput==GFrameCounter) return;
+#if WITH_EDITOR
+    // Shared PIE windows use one renderer. Keep a single owner of its snapshot.
+    if (GetWorld()->WorldType==EWorldType::PIE && GetNetMode()==NM_Client && GEngine)
+        for (const FWorldContext& Context : GEngine->GetWorldContexts())
+            if (Context.WorldType==EWorldType::PIE && Context.World() && Context.World()->GetNetMode()==NM_ListenServer)
+                if (auto* Host=Cast<AHorizonController>(Context.World()->GetFirstPlayerController()); Host && Host->IsLocalController())
+                    return Host->CycleQuality();
+#endif
     LastQualityInput=GFrameCounter;
     if (!OriginalQuality.IsSet()) OriginalQuality=Scalability::GetQualityLevels();
     if (++Preset>=3)
@@ -170,6 +183,26 @@ void AHorizonController::PlayerTick(float Delta)
     Current = Walker;
     ApplySpeed(Sprinting);
     if (!IsLocalController()) return;
+#if WITH_EDITOR
+    // A second view at Epic can overwhelm the GPU. Apply on host possession,
+    // before the client finishes loading its scene in this editor process.
+    if (GetWorld()->WorldType==EWorldType::PIE && GetNetMode()==NM_ListenServer && GEngine &&
+        Scalability::GetQualityLevels().ShadowQuality>2 && !FParse::Param(FCommandLine::Get(),TEXT("KeepPIEQuality")))
+    {
+        bool Shared=false;
+        for (const FWorldContext& Context : GEngine->GetWorldContexts())
+            Shared |= Context.WorldType==EWorldType::PIE && Context.World()!=GetWorld();
+        if (Shared && LastQualityInput==MAX_uint64)
+            for (TActorIterator<AVolumetricCloud> It(GetWorld()); It; ++It)
+                if (It->ActorHasTag(TEXT("WindwardCloud")) && !It->ActorHasTag(TEXT("KeepPIEQuality")))
+                {
+                    Preset=0;
+                    CycleQuality();
+                    UE_LOG(LogTemp,Display,TEXT("GENESIS_GRAPHICS shared PIE Balanced shadows=%d"),Scalability::GetQualityLevels().ShadowQuality);
+                    break;
+                }
+    }
+#endif
     Camera = Walker->FindComponentByClass<UCameraComponent>();
     Boom = Walker->FindComponentByClass<USpringArmComponent>();
     if (Camera.IsValid() && Boom.IsValid())

@@ -375,10 +375,23 @@ def test_tick(dt):
         u.log_error(traceback.format_exc())
         finish("FAIL exception")
 
-if any(flag in cmdline for flag in ("-OriginalGrid","-OpticsTrial","-FirTrial","-SecondCoast")):
+if "-CloudTrial" in cmdline:
+    assert "-unattended" in cmdline and shore
+    try:
+        from MarineTrial import add_layer
+        add_layer(editor.get_editor_world())
+    except Exception:
+        u.log_error(traceback.format_exc())
+        u.SystemLibrary.quit_editor()
+        raise
+if any(flag in cmdline for flag in ("-OriginalGrid","-OpticsTrial","-FirTrial","-SecondCoast","-NeedleTrial")):
     assert "-unattended" in cmdline and shore
     # Dedicated editor only. PIE duplicates these overrides. Never save the map.
     coast = u.GameplayStatics.get_actor_of_class(editor.get_editor_world(), u.Island)
+    if "-NeedleTrial" in cmdline:
+        needles = u.load_asset("/Game/UnwrittenLands/Environment/M_FirNeedles")
+        assert needles
+        coast.set_editor_property("spruce_override", needles)
     if "-FirTrial" in cmdline:
         fir = u.load_asset("/Game/UnwrittenLands/Environment/SM_Fir")
         assert fir
