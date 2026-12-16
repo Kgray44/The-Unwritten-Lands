@@ -65,7 +65,22 @@ def steps():
         write("SW_Tread"+str(i+1), [signal], .65)
 
 
+def splash():
+    global rng
+    rng = np.random.default_rng(1171)
+    t = np.arange(int(RATE*.47))/RATE
+    pulse = (1-np.exp(-t*270))*np.exp(-t*16)
+    signal = (band(t, 215, .77)+band(t, 1350, 1.05)*.74)*pulse
+    drops = np.random.default_rng(312)
+    for _ in range(27):
+        u = np.maximum(t-drops.uniform(.012,.26), 0)
+        pitch = drops.uniform(760,3800)
+        signal += .16*np.sin(2*np.pi*pitch*u*(1.+u*1.35))*np.exp(-u*105)
+    write("SW_StepWater", [signal], .64)
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True, parents=True)
     beds()
     steps()
+    splash()

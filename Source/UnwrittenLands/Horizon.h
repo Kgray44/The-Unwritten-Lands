@@ -121,6 +121,10 @@ public:
     float SwellGain = 1.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Water", meta=(ClampMin="0",ClampMax="1"))
     float Choppiness = .65f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water", meta=(ClampMin="20",ClampMax="70",Units="cm"))
+    float WadeLimit = 58.f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound")
+    TObjectPtr<USoundBase> Splash;
     UFUNCTION(BlueprintPure, Category="Water")
     FCoastalWater WaterAt(FVector WorldPosition, double ServerSeconds) const;
 
@@ -200,6 +204,17 @@ private:
     TObjectPtr<UMaterialInstanceDynamic> Water;
     bool HasSwell = false;
     void ApplyWaves();
+    struct FShoreTrack
+    {
+        FVector DryPosition = FVector::ZeroVector;
+        FVector LastRing = FVector::ZeroVector;
+        double RingTime = -10.;
+        bool HasLanding = false;
+    };
+    TMap<TWeakObjectPtr<ACharacter>, FShoreTrack> ShoreTracks;
+    int32 NextRing = 0;
+    bool HasRings = false;
+    void UpdateShore(double Time);
 
     UPROPERTY(Transient, DuplicateTransient)
     TArray<TObjectPtr<UActorComponent>> Generated;
@@ -253,6 +268,8 @@ public:
     void ServerReady(FGuid Identity, int32 Revision, uint32 RecipeDigest);
     UFUNCTION(Server,Reliable)
     void ServerSprint(bool bSprint);
+    UFUNCTION(Client,Reliable)
+    void ClientReturnToShore(bool Nearby);
     UFUNCTION(BlueprintCallable, Category="Camera")
     void ToggleView();
     UFUNCTION(BlueprintCallable, Category="Discovery")

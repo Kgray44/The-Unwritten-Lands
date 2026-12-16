@@ -114,3 +114,20 @@ L_Windward with the same sunset, a spring-arm camera and a local 45° inspection
 The first 45° roughness trial increased pure-white coverage from 2.47% to 3.38% and back to 2.44%. At 90° the sequence was 0.51%, 0.73%, 0.55%. The test alternated 0.094, 0.125, 0.094 at each lens with a fixed water phase target. Exposure and temporal history can still vary. See 010-Glint.log and editor captures 42–47. The original asset was kept.
 
 Tests/Swell.cpp ran 8,750 cases on the standalone three-band Gerstner reference. Maximum inversion height error was below 1e-9 m, with finite difference slope and particle velocity errors below 5e-9. This checks the analytic model in isolation. It is not connected to water rendering, collision or actual gameplay. Compare against the displaced surface before using it for gameplay queries.
+
+## Tidal Swell • 2026-12-16
+
+Source 6835c06. Windward now uses M_TidalSwell. The native material and Blueprint Water At function share the three directional wave coefficients in CoastSwell.h. Shore depth fades out the displacement. The query interpolates the ground mesh and returns mean depth, analytic surface elevation, normal and particle velocity inside the playable region. It does not sample the GPU or cosmetic ripples.
+
+- PASS for the solo 66.75 m sprint and both viewpoints, with the camera returning to 90° after inspection. Both local PIE players agreed on the sampled heights before and after a 14.83 m run. At X 160 m over 6.62 m of water, 41 heights spanned −50.33 to +49.85 cm from mean sea level. See 010-PIE.log, 010-Pair.log, captures 48–52.
+- PASS for package 10 on Windows. Slot 6 retired first. The worker verified startup, the three grove batches, forward movement and exit. The terrain digest was 87b1154d. See 010-Smoke.log.
+- /root/optimization returned Tests/SwellGrid.cpp. At default gain and 4 m grid spacing, the modelled absolute height difference at displaced triangle centres was 6.70 cm p95 in shallow water and 3.50 cm offshore. Maximum gain and chop reached 37.52 cm worst case. These are CPU estimates, not direct shader measurements. Wading recovery uses ground contact.
+- /root/fidelity returned Tools/Surf.py for thinner foam and a sand fringe. The prior material remains available. Glare and temporal stability still need further work.
+
+## Shore Wash • 2026-12-16
+
+M_ShoreWash combines the Surf pass with four moving foot rings. The host remembers a dry landing per walker and checks ground and clearance again on return. The default 58 cm threshold is checked at 10 Hz. A fast step can go deeper before the next check.
+
+- PASS for 011-Wade.log. Entered the shallows, rejected a wet save, observed rings at depths of 9 and 30 cm, then returned to X 67.02 m near the beach. Finished grounded and dry. See captures 53–54.
+- PASS for 011-PIE.log and 011-Pair.log. The sunset route ended at X 66.76 m. Both local players sampled the same swell and the host measured 14.75 m travel with zero reported discrepancy. Digest 87b1154d. See captures 55–59.
+- CoastAudit recorded 37 steps and surf controls from 0.046 to 0.765. Application mute was logged. NOT RUN for speaker listening, remote-client wading and internet play. The opaque foam and clipped reflection in the inspection lens need further work.

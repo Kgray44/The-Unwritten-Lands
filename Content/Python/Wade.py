@@ -1,0 +1,82 @@
+"""Unattended Windward PIE. Isolate saves with -WaymarkTest -WadeTest."""
+import time
+import traceback
+import unreal as u
+
+options = u.SystemLibrary.get_command_line()
+assert "-WaymarkTest" in options and "-WadeTest" in options
+editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
+level = u.get_editor_subsystem(u.LevelEditorSubsystem)
+deadline = time.monotonic()+80
+stage = 0
+done = False
+peak = 0.
+captured = False
+
+def finish():
+    global done, deadline
+    done = True
+    deadline = time.monotonic()+12
+    if level.is_in_play_in_editor():
+        level.editor_request_end_play()
+
+def tick(dt):
+    global stage, deadline, peak, captured, returned
+    if done:
+        if not level.is_in_play_in_editor() or time.monotonic()>deadline:
+            u.unregister_slate_post_tick_callback(token)
+            u.SystemLibrary.quit_editor()
+        return
+    try:
+        if time.monotonic()>deadline:
+            raise RuntimeError(f"Wade timeout stage={stage} peak={peak}")
+        world = editor.get_game_world()
+        if not world:
+            return
+        now = u.GameplayStatics.get_time_seconds(world)
+        pawn = u.GameplayStatics.get_player_character(world,0)
+        if not pawn or now<1.:
+            return
+        pc = pawn.get_controller()
+        location = pawn.get_actor_location()
+        x = location.x
+        feet = location.z-pawn.capsule_component.get_scaled_capsule_half_height()
+        assert feet>-170.
+        def cmd(text):
+            u.SystemLibrary.execute_console_command(world, text, pc)
+        pc.set_control_rotation(u.Rotator(roll=0, pitch=-29 if x>6000 else -5, yaw=0))
+        if stage==0:
+            assert abs(x)<30
+            cmd("Input.+key W")
+            cmd("Input.+key LeftShift")
+            stage=1
+        elif stage==1 and x>5550:
+            cmd("Input.-key LeftShift")
+            stage=2
+        elif stage==2 and feet<-6.:
+            u.log(f"GENESIS_WADE entered x={x:.2f} feet_cm={feet:.2f}")
+            pc.save_waymark()
+            stage=3
+        elif stage==3:
+            if not captured and feet<-27. and "-CoastShots" in options:
+                captured = True
+                cmd("Shot")
+            if peak-x>200:
+                cmd("Input.-key W")
+                returned=now
+                u.log(f"GENESIS_WADE return x={x:.2f} peak={peak:.2f}")
+                stage=4
+        elif stage==4 and now-returned>1.3:
+            assert 5000<x<6800 and feet>10 and pawn.character_movement.is_moving_on_ground()
+            if "-CoastShots" in options:
+                cmd("Shot")
+            u.log(f"GENESIS_WADE PASS dry_x={x:.2f} feet_cm={feet:.2f}")
+            finish()
+        peak=max(peak,x)
+    except Exception:
+        u.log_error(traceback.format_exc())
+        u.log("GENESIS_WADE FAIL")
+        finish()
+
+level.editor_request_begin_play()
+token = u.register_slate_post_tick_callback(tick)

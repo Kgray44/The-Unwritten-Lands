@@ -91,6 +91,9 @@ void AIsland::ClearGenerated()
     LegacyGust.Reset();
     Water=nullptr;
     HasSwell=false;
+    HasRings=false;
+    NextRing=0;
+    ShoreTracks.Reset();
 }
 
 void AIsland::ClearPreview()
@@ -224,6 +227,8 @@ void AIsland::Build()
     {
         float Gain=0.f;
         HasSwell=OceanMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("SwellGain"))),Gain);
+        FLinearColor Ring;
+        HasRings=OceanMaterial->GetVectorParameterValue(FHashedMaterialParameterInfo(FName(TEXT("WakeA"))),Ring);
         if (GetWorld()->IsGameWorld() || HasSwell)
         {
             Water = OceanMesh->CreateDynamicMaterialInstance(0,OceanMaterial);
@@ -383,16 +388,5 @@ void AIsland::Tick(float DeltaSeconds)
         if (LegacyGust[Index])
             Material->SetScalarParameterValue(TEXT("GustStrength"),float(Coast::Ramp(.2,1.,FMath::Sin(Time*.42))));
     }
-    if (!HasAuthority()) return;
-    for (FConstPlayerControllerIterator It=GetWorld()->GetPlayerControllerIterator(); It; ++It)
-    {
-        APlayerController* Controller = It->Get();
-        ACharacter* Pawn = Controller ? Controller->GetCharacter() : nullptr;
-        if (!Pawn) continue;
-        FVector Relative=Pawn->GetActorLocation()-GetActorLocation();
-        if (Relative.Z > 24 && Relative.Size2D() < Recipe.Radius*98.) continue;
-        FVector Safe;
-        for (int32 i=0;i<8;++i)
-            if (Landing(Safe,i) && Pawn->TeleportTo(Safe,Pawn->GetActorRotation())) break;
-    }
+    UpdateShore(Time);
 }

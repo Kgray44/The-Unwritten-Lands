@@ -73,7 +73,8 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
     if (Stride<Step || Island->Treads.IsEmpty()) return;
     Stride=FMath::Fmod(Stride,Step);
     const int32 Index=Footfall++%Island->Treads.Num();
-    if (USoundBase* Sound=Island->Treads[Index])
+    const bool Wet=Island->Splash && Height<2.f && Island->WaterAt(P,Clock).Valid;
+    if (USoundBase* Sound=Wet ? Island->Splash.Get() : Island->Treads[Index].Get())
         UGameplayStatics::PlaySound2D(this,Sound,Island->Ambience*(.45f+Move*.00042f),
             (1.02f-.16f*Beach)*(Index%2?.975f:1.025f),0.f,nullptr,this,false);
     if (FParse::Param(FCommandLine::Get(),TEXT("CoastAudio")))
