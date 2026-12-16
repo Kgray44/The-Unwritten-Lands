@@ -148,6 +148,12 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island")
     TObjectPtr<UMaterialInterface> OceanMaterial;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water|Spindrift")
+    TObjectPtr<UMaterialInterface> SprayMaterial;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water|Spindrift", meta=(ClampMin="0",ClampMax="2"))
+    float SprayDensity = 1.f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water|Spindrift", meta=(ClampMin="2",ClampMax="18",Units="m/s"))
+    float SprayOnset = 7.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Water", meta=(ClampMin="0",ClampMax="2"))
     float SwellGain = 1.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Water", meta=(ClampMin="0",ClampMax="1"))

@@ -11,6 +11,14 @@ assert shots != audit
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
+if "-OriginalWind" in options:
+    coast=gs.get_actor_of_class(editor.get_editor_world(),u.Island)
+    coast.set_editor_property("spray_material",None)
+    for slot,name in (("spruce_override","MI_OpenFir"),("grass_override","M_BreezeGrass"),
+                      ("ocean_material","MI_GoldenCoast")):
+        asset=u.load_asset("/Game/UnwrittenLands/Environment/"+name)
+        assert asset
+        coast.set_editor_property(slot,asset)
 deadline = time.monotonic()+90.
 done = False
 start = None
@@ -21,6 +29,22 @@ for i in range(8):
     events.extend([(13.+i*2.5,"Period"),(14.85+i*2.5,i)])
 events.extend([(33.,"Period"), (33.5,"walk"), (36.,"stop"), (37.,"finish")])
 sequence = "-FaceSequence" in options
+motion = "-WindMotion" in options
+if motion:
+    assert not sequence
+    events=events[:3]+[(2.0,"Four")]
+    if audit:
+        events.append((2.1,"begin"))
+    cursor=10.
+    for i in range(8):
+        events.append((cursor,"Period"))
+        if i in (0,3,4,5):
+            for j in range(10):
+                events.append((cursor+1.6+.4*j,i))
+            cursor+=5.9
+        else:
+            cursor+=.6
+    events.extend([(cursor,"Period"),(cursor+.5,"walk"),(cursor+3.,"stop"),(cursor+4.,"finish")])
 if sequence:
     deadline = time.monotonic()+185.
     events = events[:3]
@@ -73,9 +97,11 @@ def tick(dt):
         if start is None:
             assert island.get_editor_property("recipe").get_editor_property("seed")==109
             assert len(island.get_editor_property("reference_views"))==8
-            if sequence:
+            if sequence or motion:
                 assert len(island.get_editor_property("faces"))==5
                 island.set_editor_property("transition_seconds",4.)
+                if "-NoAir" in options:
+                    island.set_editor_property("wind_velocity",u.Vector2D(0.,0.))
             start = now
             origin = pawn.get_actor_location()
         if now-start < events[0][0]:
@@ -110,6 +136,12 @@ def tick(dt):
             u.log(f"GENESIS_FACE index={key} cm={error:.3f} angle={angle} t={now-start:.3f}")
             assert error<.5 and abs(angle.pitch-desired.pitch)<.1 and abs((angle.yaw-desired.yaw+180)%360-180)<.1
             assert (origin-pawn.get_actor_location()).length()<5.
+            if motion and key==3:
+                for batch in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent):
+                    material=batch.get_material(0)
+                    if isinstance(material,u.MaterialInstanceDynamic):
+                        wind=material.get_vector_parameter_value("WindVelocity")
+                        u.log(f"GENESIS_BEND mesh={batch.get_editor_property('static_mesh').get_name()} wind={wind.r:.2f}/{wind.g:.2f} bend={material.get_scalar_parameter_value('BendCm'):.2f}")
             if shots:
                 tap("O")
         elif key=="begin":
@@ -126,7 +158,7 @@ def tick(dt):
         elif key=="finish":
             dist=(pawn.get_actor_location()-origin).length()
             assert dist>300 and pawn.character_movement.is_moving_on_ground()
-            u.log(f"GENESIS_FACE PASS cameras={40 if sequence else 8} travel_cm={dist:.1f}")
+            u.log(f"GENESIS_FACE PASS samples={40 if sequence or motion else 8} travel_cm={dist:.1f}")
             finish()
         else:
             tap(key)

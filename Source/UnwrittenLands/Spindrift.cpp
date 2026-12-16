@@ -1,0 +1,136 @@
+#include "Spindrift.h"
+#include "Horizon.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Engine/World.h"
+#include "GameFramework/GameStateBase.h"
+#include "Kismet/GameplayStatics.h"
+
+USpindrift::USpindrift(const FObjectInitializer& Initializer) : Super(Initializer)
+{
+    PrimaryComponentTick.bCanEverTick=true;
+    PrimaryComponentTick.TickGroup=TG_PostUpdateWork;
+    SetCastShadow(false);
+    SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    SetCanEverAffectNavigation(false);
+}
+
+void USpindrift::Prepare()
+{
+    TArray<int32> Indices;
+    TArray<FVector2D> UV;
+    for (int32 i=0;i<Budget;++i)
+    {
+        const int32 B=i*4;
+        Indices.Append({B,B+2,B+1,B+1,B+2,B+3});
+        UV.Append({FVector2D(0,0),FVector2D(1,0),FVector2D(0,1),FVector2D(1,1)});
+    }
+    Positions.Init(FVector::ZeroVector,4*Budget);
+    Colors.Init(FColor::Transparent,4*Budget);
+    CreateMeshSection(0,Positions,Indices,{},UV,Colors,{},false);
+}
+
+void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFunction* Task)
+{
+    Super::TickComponent(Delta,Kind,Task);
+    AIsland* Coast=Cast<AIsland>(GetOwner());
+    const auto* Camera=UGameplayStatics::GetPlayerCameraManager(this,0);
+    if (!Coast || !Coast->Ready || !Camera) return;
+    const auto* State=GetWorld()->GetGameState();
+    const double Now=State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+    const FVector Wind(Coast->WindAt(Now),0.);
+    const float Strength=FMath::SmoothStep(Coast->SprayOnset,FMath::Max(17.f,Coast->SprayOnset+4.f),float(Wind.Size()));
+    const FVector Eye=Camera->GetCameraLocation();
+    const FVector Forward=Camera->GetCameraRotation().Vector();
+    const FVector Right=FRotationMatrix(Camera->GetCameraRotation()).GetUnitAxis(EAxis::Y);
+    auto Rand=[&](float A,float B){return float(Stream.FRandRange(A,B));};
+    if (Strength>.005f && Coast->SprayDensity>0 && Now-LastEmit>=.075)
+    {
+        LastEmit=Now;
+        int32 Bursts=0;
+        const int32 Limit=FMath::CeilToInt(Coast->SprayDensity*(1.f+4.f*Strength));
+        for (int32 n=0;n<42 && Bursts<Limit && Drops.Num()<Budget-19;++n)
+        {
+            const float R=Rand(380,5100);
+            const FVector Point=Eye+FVector(Rand(-1,1),Rand(-1,1),0)*R;
+            if (FVector::DotProduct(Point-Eye,Forward)<-150.) continue;
+            const auto S=Coast->WaterAt(Point,Now);
+            if (!S.Valid || S.MeanDepth<10.) continue;
+            const float Rise=S.SurfaceZ-Coast->GetActorLocation().Z;
+            const bool Shore=S.MeanDepth<155.;
+            // Short shore wash and rising, compressed open-water crests.
+            if (Shore ? Rise<-.2 : Rise<14. || S.ParticleVelocity.Z<-25.) continue;
+            const float Gust=Coast->GustAt(Point,Now,.35f);
+            if (Rand(0,1)>.35f+Strength*.48f+Gust*.17f) continue;
+            ++Bursts;
+            const FVector Seed(Point.X,Point.Y,S.SurfaceZ+3.);
+            const float Force=Strength*(.82f+.35f*Gust)*(Shore?.74f:1.f);
+            for (int32 i=0;i<19;++i)
+            {
+                const bool Mist=i<5;
+                const float Width=Mist ? Rand(6,17) : Rand(.65f,1.95f);
+                const FVector Velocity=Wind*Rand(6,16)+FVector(Rand(-84,84),Rand(-84,84),Rand(135,420))*Force;
+                const FVector P=Seed+FVector(Rand(-30,30),Rand(-30,30),0.);
+                Drops.Add({P,Velocity,0.f,Mist ? Rand(.45f,1.05f) : Rand(.34f,.76f),Width,
+                           Strength*(Mist?.15f:.86f),Mist});
+            }
+        }
+    }
+    if (!Drops.Num())
+    {
+        if (Active) SetMeshSectionVisible(0,false);
+        Active=false;
+        return;
+    }
+    if (!Positions.Num()) Prepare();
+    if (!Active) SetMeshSectionVisible(0,true);
+    Active=true;
+    const float Light=Coast->HasFace() ? FMath::Clamp(Coast->ClimateAt(Now).Light/8.f,.04f,1.f) : 1.f;
+    int32 Count=0;
+    for (int32 i=Drops.Num()-1;i>=0;--i)
+    {
+        FDrop& D=Drops[i];
+        D.Age+=Delta;
+        const float T=D.Age/D.Life;
+        if (T>=1 || D.P.Z<Coast->GetActorLocation().Z-60.)
+        {
+            Drops.RemoveAtSwap(i,1,EAllowShrinking::No);
+            continue;
+        }
+        // Fine mist picks up wind sooner and settles more slowly.
+        const float Drag=D.Mist ? 4.7f : 1.45f;
+        D.V+=(Wind*(D.Mist?58.:34.)-D.V)*(1.-FMath::Exp(-Delta*Drag));
+        D.V.Z-=(D.Mist ? 165. : 980.)*Delta;
+        D.P+=D.V*Delta;
+        const float Size=D.Size*(D.Mist ? 1.f+1.6f*T : 1.f);
+        const float Fade=FMath::SmoothStep(0.f,.13f,T)*(1.f-FMath::SmoothStep(.22f,1.f,T));
+        // Stretch each wisp along the projected flight path. Streaks shorten
+        // when the wind blows directly at the observer.
+        const FVector Projected=D.V-Forward*(D.V|Forward);
+        const double Speed=Projected.Size();
+        const FVector Along=Speed>1. ? Projected/Speed : Right;
+        const double Stretch=FMath::Min(1.,Speed/560.);
+        const FTransform& Transform=GetComponentTransform();
+        const FVector P=Transform.InverseTransformPosition(D.P);
+        const FVector X=Transform.InverseTransformVector(Along*Size*(1.+Stretch));
+        const FVector Y=Transform.InverseTransformVector((Forward ^ Along)*Size*(.78-.39*Stretch));
+        const FColor C=FLinearColor(Light*.82f,Light*.91f,Light,D.Opacity*Fade).ToFColor(false);
+        for (int j=0;j<4;++j)
+        {
+            Positions[Count]=P+(j&1 ? X:-X)+(j&2 ? Y:-Y);
+            Colors[Count++]=C;
+        }
+    }
+    // Collapse unused quads so they cannot rasterize or extend bounds
+    // back to the previous camera after a cut.
+    for (int j=Count;j<Colors.Num();++j)
+    {
+        Positions[j]=Positions[0];
+        Colors[j]=FColor::Transparent;
+    }
+    UpdateMeshSection(0,Positions,{}, {},Colors,{});
+    if (Now-LastLog>=1. && FParse::Param(FCommandLine::Get(),TEXT("WindMotion")))
+    {
+        LastLog=Now;
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_SPRAY count=%d wind=%.2f"),Count/4,Wind.Size());
+    }
+}

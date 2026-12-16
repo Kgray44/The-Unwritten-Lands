@@ -1,6 +1,7 @@
 #include "Horizon.h"
 #include "CoastField.h"
 #include "ShoreGrid.h"
+#include "Spindrift.h"
 #include "Containers/Ticker.h"
 #include "Misc/SecureHash.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -295,6 +296,14 @@ void AIsland::Build()
         else OceanMesh->SetMaterial(0,OceanMaterial);
     }
     Populate(P);
+    if (SprayMaterial && Water && GetWorld()->IsGameWorld() && GetNetMode()!=NM_DedicatedServer)
+    {
+        auto* Spray=NewObject<USpindrift>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+        Generated.Add(Spray);
+        Spray->SetupAttachment(Land);
+        Spray->SetMaterial(0,SprayMaterial);
+        Spray->RegisterComponent();
+    }
     for (UMaterialInstanceDynamic* Material : WindSurfaces)
     {
         float Value = 0.f;
@@ -371,6 +380,12 @@ void AIsland::Populate(const TArray<FVector>& Points)
         Batch->SetCollisionEnabled(Blocks ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
         Batch->SetCanEverAffectNavigation(false);
         Batch->SetCastShadow(Layer!=3);
+        if (Moves)
+        {
+            Batch->SetEvaluateWorldPositionOffset(true);
+            Batch->SetWorldPositionOffsetDisableDistance(0);
+            Batch->SetBoundsScale(Layer==1 ? 1.55f : 1.6f);
+        }
         Batch->SetCullDistances(Cull*8/10,Cull);
         Batch->RegisterComponent();
         Batch->AddInstances(Instances,false,false,false);
@@ -385,7 +400,11 @@ void AIsland::Populate(const TArray<FVector>& Points)
             UE_LOG(LogTemp,Display,TEXT("GENESIS_OBSTACLE %s hit=%d item=%d"),*Mesh->GetName(),HitShape,Hit.Item);
         }
         if (Moves && GetWorld()->IsGameWorld())
-            if (auto* Mid=Batch->CreateDynamicMaterialInstance(0)) WindSurfaces.Add(Mid);
+            if (auto* Mid=Batch->CreateDynamicMaterialInstance(0))
+            {
+                WindSurfaces.Add(Mid);
+                UE_LOG(LogTemp,Display,TEXT("GENESIS_FLEX layer=%d material=%s wpo=%d"),Layer,*Mid->Parent->GetName(),Batch->bEvaluateWorldPositionOffset);
+            }
         UE_LOG(LogTemp,Display,TEXT("GENESIS_GROVE %s count=%d placement_ms=%.2f register_ms=%.2f"),
             *Mesh->GetName(),Instances.Num(),1000.*(RegisterStart-PlaceStart),1000.*(Registered-RegisterStart));
     };

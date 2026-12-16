@@ -256,3 +256,24 @@ CoastClimate and the island's inline editable Faces share one server-time transi
 - PASS for 017-Timed. Same route without screenshots, Balanced, 6694 measured frames. Frame median 16.667 ms, p95 16.679, p99 16.791. One above 33.3 ms. Slowest 1% mean rate 57.63 Hz. Game 9.01, render 6.98 and GPU 5.47 ms medians. GPU p95 6.65. Local GPU allocation 2986 MiB and physical 3974 MiB peak. Internal resolution and power state unverified.
 - PASS for 017-Pair on the ordinary island. Host selected Tempest and the peer's Morning request was rejected. Both evaluated 17.709 m/s and 1.814 swell gain. Material gains were 1.813 and 1.808. Local two-view PIE only.
 - FAIL for perceptible wind in the owner's walkthrough. Values reaching the shader do not demonstrate visible motion. Grass, trees and waves need stronger differentiated movement. Spray is absent. Moonlit Waters still reads as daylight. Rain, surface wetness, a separate moon, stars, weather saves, frequency-specific swell timing and host migration remain future work.
+
+PASS for Windows package 17 at 630fa68. Walking smoke test verified. Slots 14–17 retained.
+
+## Wind and spindrift • 2026-12-16
+
+Windward now uses separate grass, fir and sea materials. Grass bends from the base, crowns follow more slowly and branch ends flutter. The sea adds wind-driven normals, breaking crests and streaks of foam. Near the camera a single transient mesh carries up to 640 droplets and mist wisps. The emitter queries the same surface height and vertical velocity as gameplay. Only the underlying weather is shared over the network. The old materials remain available.
+
+- PASS for 018-Adjusted. Seed 109, Tempest, 17.71 m/s. Fixed camera bursts 352–361 shore, 362–371 clearing, 372–381 forest, 382–391 forest edge. Shot 392 returns to walking. The first draft had round puffs of spray. This pass narrows, dims and stretches them along each projected flight path. Still air 270–309 keeps swell gain 1.88. Previous materials 311–350 use the same wind and updated component settings. Runs are separate and exposure and wave phase can differ. Reproduce with FaceRoute.py and `-FiveFaces -FaceRoute -WindMotion -FaceShots`, adding `-NoAir` or `-OriginalWind` for controls. Use a dedicated unattended editor without saving.
+- PASS for visible change at all nine intervals per crop above the corresponding maximum still-air change. WindMotion.py measures adjacent captures about 0.4 s apart, correcting uniform brightness and counting luma differences of at least 8. Values below are median percentages of each crop. This measures screen change, not physical speed or smoothness.
+
+| View | Crop left, top, right, bottom | Previous | Still air | Gale |
+|---|---|---:|---:|---:|
+| Open sea | .51 .46 .93 .71 | 46.67 | 7.59 | 68.39 |
+| Grass | .005 .82 .18 .995 | 16.84 | .09 | 46.05 |
+| Clearing fir | .51 .04 .75 .48 | 2.43 | .82 | 40.68 |
+| Close fir | .02 .42 .36 .95 | 7.45 | 1.56 | 66.67 |
+| Edge branches | .009 .10 .325 .76 | 19.82 | .47 | 65.27 |
+
+- PASS for 018-OldPerf and 018-NewPerf. Same route with FaceAudit in place of screenshots. Balanced editor timings over 2204 and 2206 measured frames. Frame p95 16.673 → 16.674 ms, slowest 1% mean 59.81 → 59.74 Hz. Neither exceeded 33.3 ms. Game median 8.64 → 8.39, render 6.67 → 6.65, GPU 5.16 → 5.63 ms and GPU p95 6.16 → 6.81 ms. Local GPU memory median 2950 → 2958 MiB. One comparison including all changes. Internal resolution, power and individual costs unverified.
+- NOT RUN for internet play and human acceptance. Fine needles still shimmer. Spray uses translucent quads, has limited range and does not deposit wetness. Rain and spectral swell are still pending.
+- PASS for 018-Final and 018-Pair after saving Windward. Ordinary shore walk 6674 cm grounded. The local host and client saw 17.709 m/s at the same clock time. The peer's profile request was rejected. CoastAudit recorded 37 footfalls, zero network object warnings and zero final distance discrepancy. Application audio was muted. All 32 Python tests passed.
