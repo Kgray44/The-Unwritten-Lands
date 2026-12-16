@@ -12,7 +12,7 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 One persistent Genesis Core chat owns implementation and integration. At every playable slice it delegates Visual Fidelity and Optimization to its own Codex subagents using the same stable revision, queues a background package, and immediately starts the next slice. The subagents return focused changes to Core for integration. No separate user-managed refinement chats are required. Packaging runs independently, with a strict limit of **four versions including staging**.
 
-Windows Development packages through Waymarks passed automated launch and movement checks. The current editor build adds simple trunk and boulder collision. Grass and branches remain cosmetic.
+Windows Development packages through Grove Paths passed automated launch and movement checks. Trunks and boulders have simple collision. Grass and branches remain cosmetic. The current editor build adds a meadow material and checks shared island identity before a second player joins.
 
 | Guide | Use it to |
 |---|---|
@@ -65,5 +65,7 @@ In solo play, **K** saves a spot on dry ground. **N** creates a new island with 
 Select **Cape • Island and tide** in the Outliner. The map displays a transient preview on open. In Details, expand **Island**, edit the Recipe seed, radius or relief and use **Preview**. **Clear Preview** removes the generated surfaces. Play rebuilds the region with collision. Terrain is procedural mesh geometry and cannot be sculpted with Landscape tools. The ocean uses animated shading with no swimming. The master materials are under `/Game/UnwrittenLands/Environment`.
 
 For a dedicated unattended test with the interactive editor closed, append `-unattended -NoLiveCoding -ExecCmds="py PIE.py" -HorizonTest -GenesisMetrics` to the editor command. The test ends its own editor session. Look for `GENESIS_PIE` in the project log.
+
+To try two players locally in Unreal Editor, choose **Play As Listen Server** and **Number of Players 2** in Play options. Return to **Standalone** and one player for solo saves. For the unattended loopback test, use `-unattended -NoLiveCoding -ExecCmds="py Companion.py" -CompanionTest -MULTIHOME=127.0.0.1` in a dedicated editor. Look for `GENESIS_JOIN` and `GENESIS_PAIR PASS`. This tests one machine, one editor process and the authored island. There is no online lobby.
 
 This public repository must not contain restricted assets, engine source, personal information, secrets, or unlicensed third-party content. A project-specific license decision remains with the owner.

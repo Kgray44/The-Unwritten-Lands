@@ -56,3 +56,20 @@ Source 3535aca, L_Windward. Inlet water integrated. Solo save files preserve wor
 - PASS for isolated editor save on dry ground, new island, previous save restored at X 630.2 cm and latest island restored at arrival. See 004-PIE.log.
 - PASS for package 4 startup, forward movement and exit. See 004-Smoke.log. Packaged save restoration remains untested.
 - /root/fidelity returned a smaller two-line HUD patch for 3535aca. /root/optimization returned Tools/VisitTiming.py in 825414c and identified missing terrain digests on new arrivals. Both integrated in Grove Paths. The original visit log took 176 ms to generate and visit a new island. This includes synchronous collision work and is visible as a hitch.
+
+## Grove Paths • 2026-12-16
+
+Source 69d6004, L_Windward. The native meshes have simple collision around the trunk and central rock volume. The shapes exclude branches and some of the rock surface.
+
+- PASS for both instance-zero traces, a 66.78 m grounded sprint and two views. See 005-author.log, 005-PIE.log and editor captures 12–15. Branch and camera clipping remain possible.
+- PASS for an isolated save at X 629.6 cm, new island, previous spot and latest island. See 005-visit.log. The new island took 197 ms from command to confirmation, including 116 ms to create the terrain section and collision. Revisiting it took 93 ms. This route used a different random world from the previous test.
+- PASS for the first live capacity rotation. The worker checked all four verified receipts, validated the retiring file manifest and checked for leases, running games and locked files. It removed only slot 1 before reserving slot 5. The game profile lives outside the slots.
+- PASS for Windows Development package 5. The startup log records digest 87b1154d, 243 ms for first generation, forward movement and clean exit. See 005-Smoke.log. The launcher now selects this package.
+- /root/fidelity returned Tools/Meadow.py to give the ground more variation and reduce highlights. /root/optimization separated registration and placement in Tools/VisitTiming.py. Five parser tests passed. On the shore route, registration took 44.09 ms for trees and boulders combined, including both probes, and 35.66 ms for grass. No matched GPU comparison.
+
+## First Companion • 2026-12-16
+
+L_Windward with M_Meadow. The original M_Terrain remains available. The host shares a session world ID, recipe, tree cover and wind. The controller checks identity, authored revision and terrain digest before admitting a remote player.
+
+- PASS in two local PIE worlds on loopback. Both saw two characters. Client 1 switched to first person and moved under injected W and Shift. The server measured 1,343.9 cm and the settled location differed by 0.0 cm at one decimal precision. Both islands reported 87b1154d. See 006-Pair.log.
+- NOT RUN for independent processes, network loss, malicious clients, reconnects, LAN, internet or multiplayer saves. The digest is a compatibility check. It does not authenticate a player or hash each obstacle.

@@ -88,10 +88,10 @@ void AHorizonController::PlayerTick(float Delta)
     Super::PlayerTick(Delta);
     if (!HasAuthority() && IsLocalController() && !SentReady)
     {
-        if (AIsland* Island = FindIsland(GetWorld()); Island && Island->Ready)
+        if (AIsland* Island = FindIsland(GetWorld()); Island && Island->Ready && Island->WorldId.IsValid())
         {
             SentReady = true;
-            ServerReady(Island->Digest);
+            ServerReady(Island->WorldId,Island->AuthoredRevision,Island->Digest);
         }
     }
     ACharacter* Walker = GetCharacter();
@@ -109,15 +109,18 @@ void AHorizonController::PlayerTick(float Delta)
     }
 }
 
-void AHorizonController::ServerReady_Implementation(uint32 RecipeDigest)
+void AHorizonController::ServerReady_Implementation(FGuid Identity, int32 Revision, uint32 RecipeDigest)
 {
+    if (ClientReady) return;
     AIsland* Island = FindIsland(GetWorld());
-    if (!Island || !Island->Ready || Island->Digest != RecipeDigest)
+    if (!Island || !Island->Ready || !Identity.IsValid() || Island->WorldId!=Identity ||
+        Island->AuthoredRevision!=Revision || Island->Digest != RecipeDigest)
     {
         ClientMessage(TEXT("Island version mismatch. Rejoin using the host's build."));
         return;
     }
     ClientReady = true;
+    UE_LOG(LogTemp,Display,TEXT("GENESIS_JOIN matched revision=%d digest=%08x"),Revision,RecipeDigest);
     if (auto* Mode = GetWorld()->GetAuthGameMode<AHorizonMode>()) Mode->Admit(this);
 }
 

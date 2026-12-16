@@ -101,12 +101,12 @@ public:
     TObjectPtr<UStaticMesh> Boulder;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
     TObjectPtr<UStaticMesh> Grass;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="0.0",ClampMax="1.0"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing=OnRep_Recipe, Category="Grove", meta=(ClampMin="0.0",ClampMax="1.0"))
     float TreeCover = .64f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island")
     bool AutoPreview = true;
 
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather", meta=(Units="m/s"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Weather", meta=(Units="m/s"))
     FVector2D WindVelocity = FVector2D(6.,2.);
 
     UFUNCTION(CallInEditor, Category="Island")
@@ -129,6 +129,7 @@ public:
     bool Landing(FVector& Location, int32 Offset = 0) const;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island", meta=(ClampMin="1"))
     int32 AuthoredRevision = 1;
+    UPROPERTY(Replicated, BlueprintReadOnly, Category="Island")
     FGuid WorldId;
     bool Visit(const UWaymark& Destination,ACharacter* Walker,bool& Fallback);
 
@@ -179,7 +180,7 @@ public:
     UPROPERTY(EditDefaultsOnly, Category="Controls")
     TArray<TObjectPtr<UInputMappingContext>> Mappings;
     UFUNCTION(Server,Reliable)
-    void ServerReady(uint32 RecipeDigest);
+    void ServerReady(FGuid Identity, int32 Revision, uint32 RecipeDigest);
     UFUNCTION(Server,Reliable)
     void ServerSprint(bool bSprint);
     UFUNCTION(BlueprintCallable, Category="Camera")

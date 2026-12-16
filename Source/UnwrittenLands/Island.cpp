@@ -42,6 +42,9 @@ void AIsland::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeP
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AIsland,Recipe);
+    DOREPLIFETIME(AIsland,WorldId);
+    DOREPLIFETIME(AIsland,WindVelocity);
+    DOREPLIFETIME(AIsland,TreeCover);
 }
 
 void AIsland::BeginPlay()
