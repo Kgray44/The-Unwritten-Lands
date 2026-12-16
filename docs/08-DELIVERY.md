@@ -7,7 +7,7 @@ Suggested ignore rules (implement after inspecting layout): Binaries/, Intermedi
 
 ## Build and launch
 
-Use Play In Editor for the first walk and standalone editor runs for additional testing. Configure the startup and game maps, game mode and maps to cook. Hand every player-ready checkpoint to the [background packaging worker](16-BUILD-PIPELINE.md). Core immediately resumes editing. No chat waits for a package, including the first Windows executable.
+Use Play In Editor for the first walk and standalone editor runs for additional testing. Configure the startup and game maps, game mode and maps to cook. Hand every player-ready checkpoint to the [background packaging worker](16-BUILD-PIPELINE.md). Core immediately resumes editing. Neither Core nor its delegated refinement agents wait for a package, including the first Windows executable.
 
 The worker uses the installed engine's Windows Development tooling against an isolated revision. Configure the actual staging destination inside one reserved slot. Validate platform-specific output layout and flags before use. Publish the staged tree in place with its dependencies. Avoid an additional archive copy. Keep four slots maximum including the candidate. At capacity retire the oldest before generation, deferring the package if that slot is busy.
 

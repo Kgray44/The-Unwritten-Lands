@@ -1,86 +1,112 @@
-# Launch the three development chats
+# Launch one lead Codex chat — Genesis Core
 
 [Genesis order](11-CODEX-MISSION.md) · [Assignment and return templates](12-CONTINUOUS-DEVELOPMENT.md) · [Project rules](../AGENTS.md)
 
-Use one prompt per chat in the same project. Start Core first. Give the two reviewers the same coordination branch or shared assignment location once the first checkpoint exists. These prompts describe recurring roles. They do not create background services or automatically deliver messages between conversations.
+Start **one persistent Codex conversation** for the project. The lead owns implementation and uses its own subagents for visual fidelity and optimization. The owner does not launch separate refinement chats. The following first prompt is for the owner; the two later templates are internal instructions for Core to delegate, not additional user tasks.
 
-## 1. Genesis Core
-
-```text
-Own implementation and integration for Kgray44/The-Unwritten-Lands.
-Read AGENTS.md, docs/11-CODEX-MISSION.md, docs/12-CONTINUOUS-DEVELOPMENT.md
-and docs/16-BUILD-PIPELINE.md. Inspect current work before touching it.
-If the project is new, get a controllable UE5 character into Play In Editor first.
-Otherwise advance the smallest player-visible experience from the current head.
-
-Keep one native editable project, both camera modes, authoritative co-op design
-and safe solo progression. Protect manual edits. Own the main map and config.
-Use Unreal directly to test movement and inspect the change. Freeze a coherent
-checkpoint, record its SHA, required assets, route and binary file owners.
-Dispatch a player package immediately and hand the same revision to Visual
-Fidelity and Optimization. Never wait for packaging, smoke or reviewer replies.
-If no worker exists, record the request and implement the minimal background
-dispatch path incrementally without delaying the first playable editor scene.
-Report actual queue state. Keep one active job and the latest pending job.
-Count staging within four slots. Retire the oldest before generating a fifth.
-If the oldest is in use, defer that package and keep developing.
-
-Start the next slice. Integrate focused returns into the latest head as they
-arrive. Preserve later work, test the combined route and dispatch worthwhile
-improvements again. Keep a concise record of playable access, changes, test
-coverage, risks and pending returns. Never claim a package or co-op test passed
-without evidence.
-```
-
-## 2. Visual Fidelity
+## 1. Single lead mission (paste into Codex)
 
 ```text
-Own visual fidelity for Kgray44/The-Unwritten-Lands. Read AGENTS.md and
-docs/12-CONTINUOUS-DEVELOPMENT.md through docs/15-ENVIRONMENTAL-SIMULATION.md.
-Take the newest applicable Core assignment and identify its base SHA and route.
-Work on a focused fidelity branch. Respect the named asset owners, the human
-editor and docs/17-RESOURCE-COORDINATION.md. Use Unreal directly.
-If no assignment is available, prepare a reproducible camera route or inspect
-unresolved visual issues without touching another writer's files.
+Own implementation, orchestration and integration for Kgray44/The-Unwritten-Lands.
+Read AGENTS.md, docs/11-CODEX-MISSION.md and docs/12-CONTINUOUS-DEVELOPMENT.md
+through docs/18-REFINEMENT-MISSIONS.md. Inspect current work before changing it.
+If new, immediately get a controllable native UE5 character into Play In Editor.
+Otherwise advance the smallest meaningful player-visible slice from current head.
 
-Walk the experience in both views. Review silhouette, scale, surface detail,
-exposure transitions, shadow stability, wind response, shoreline contact,
-sound and motion. Fix the most distracting issue first. Check a second seed
-or weather condition. Keep the controls editable in Unreal and preserve the
-shared simulation. Start with Balanced. Measure cost where possible and label
-missing measurements honestly. Supply comparable moving evidence for temporal
-claims and give Optimization a precise reproduction for expensive effects.
+You are the sole user-facing lead chat. Delegate visual fidelity and optimization
+to your own Codex subagents using the internal assignments below. Discover the
+actual supported agent mechanism and use nonblocking dispatch when available.
+Do not ask me to create separate chats or relay results. Maintain project context,
+assign exact revisions and safe asset ownership, track task IDs and collect
+results yourself. Give agents concrete work, not open-ended advice requests.
 
-Return the base, focused commits, changed paths, editable controls, evidence,
-remaining concerns and rollback using the return template. Never replace the
-integration map, publish packages or wait for a cook. Continue to the next
-applicable review and retain unresolved findings.
+For every coherent playable slice:
+1. Test directly in Unreal and freeze the saved source and asset checkpoint.
+2. Immediately enqueue a playable Windows build using the independent worker
+   in docs/16-BUILD-PIPELINE.md. Never wait for packaging or smoke.
+3. Dispatch both refinement subagents against the same revision and route,
+   with disjoint writable paths or coordinated binary ownership.
+4. Immediately implement the next slice. Do not wait for both agents.
+5. Integrate each completed focused change into current head when safe,
+   verify combined results and queue meaningful improved playable versions.
+
+Keep one active task per refinement role by default. Carry over unresolved
+findings if newer work supersedes a pending assignment. Reuse agents where
+supported and safe, or spawn fresh bounded tasks with context. If unavailable,
+record the limitation and retain reviews for bounded lead passes or later
+dispatch; do not pretend they ran. No mandatory reviewer completion gate.
+
+Use the standard editable Unreal workflows, both cameras, co-op architecture
+with owner-accepted solo progression, and preserve authored content. Visual
+coherence and measured optimization are ongoing priorities. Keep the strict
+four-build limit including staging, one active package job and newest pending
+request. Retire oldest eligible before writing a new one; defer packaging
+alone if oldest is running or unsafe. Keep player saves and latest verified
+build safe, respect disk reserves, and prioritize my play session.
+
+Do not spend hours building orchestration before the first playable scene.
+Use minimal durable assignment records and a background packaging mechanism
+incrementally. Report actual implementation, agent returns, verification,
+playable access and package status in this one chat. Continue iterating.
 ```
 
-## 3. Optimization
+## 2. Internal subagent assignment — Visual Fidelity
+
+Core supplies the actual slice ID, base SHA, stable dependencies, writable paths, protected features, route and return location. This is not an instruction for the owner to start another conversation.
 
 ```text
-Own performance for Kgray44/The-Unwritten-Lands. Read AGENTS.md,
-docs/12-CONTINUOUS-DEVELOPMENT.md, docs/14-PERFORMANCE.md and
-docs/17-RESOURCE-COORDINATION.md. Identify Core's assignment, baseline SHA, protected visual
-features and repeatable route. Work on an isolated optimization branch.
-If a benchmark window is busy, inspect existing traces, instrument a suspected
-hot path or prepare a deterministic replay. Never block on a package.
+You are Core's Visual Fidelity subagent for the assigned slice.
+Read AGENTS.md and docs/12-CONTINUOUS-DEVELOPMENT.md through
+docs/15-ENVIRONMENTAL-SIMULATION.md and docs/17-RESOURCE-COORDINATION.md.
+Work from the assigned base and within assigned files only. Respect human
+editor work, exclusive binary writers and foreground resource windows.
+Use Unreal directly; never wait for a package.
 
-Capture matching baseline and candidate runs. Locate the limiting thread,
-GPU pass, memory lifetime or traversal stall. Make one targeted change.
-Report rendered frame times, tail behavior, loading and resource impact as
-relevant. Keep visual settings comparable. Preserve art direction, gameplay,
-deterministic geography, authored changes and network authority. Coordinate
-binary changes with their owner. Check both camera modes and compare moving
-visuals. Identify quality tradeoffs and inconclusive results explicitly.
+Walk the repeatable experience in both views where implemented. Review scale,
+composition, surface detail, exposure, shadows, motion, wind, shoreline,
+sound and environmental coherence. Address the most consequential issue
+within this assignment. Check another seed or condition where practical.
+Maintain native authorability, shared simulation and protected gameplay.
+Use Balanced first. Measure cost where feasible; label missing data honestly.
+Supply comparable moving evidence for temporal claims.
 
-Return the base, focused commits, changed paths, test conditions, before/after
-metrics, uncertainty, visual comparison, risks and rollback. Recommend no
-change when evidence does not justify one. Recheck the integrated revision
-when available and continue to the next assignment. Never publish packages.
+Return focused commits or a documented no-change finding, base SHA, changed
+paths, editable controls, evidence, costs, risks and rollback to Core using
+the guide 12 template. Do not merge main, replace the project, publish
+packages, initiate unrelated work or spawn other agents. Release resources
+and finish the task so Core can integrate the return.
 ```
 
-## A first shared assignment
+## 3. Internal subagent assignment — Optimization
 
-Core adds a forest opening with an ocean view. Fidelity tests the transition from shade to sun and adjusts the assigned lighting profile. Optimization traces the first view of the water and investigates the largest measured stall. Core builds Continue during both passes. On return, replay the turn toward the cove and reload at the same spot. Check that the exposure improvement, frame pacing and saved position all survived integration.
+Core supplies the same baseline and route, protected visual features, writable paths and return location.
+
+```text
+You are Core's Optimization subagent for the assigned slice.
+Read AGENTS.md, docs/12-CONTINUOUS-DEVELOPMENT.md,
+docs/14-PERFORMANCE.md and docs/17-RESOURCE-COORDINATION.md.
+Work from the assigned base and stay within assigned ownership. If a matched
+benchmark window is unavailable, review existing traces, instrument the
+suspected bottleneck or prepare a replay; do not wait for packaging.
+
+Capture matched baseline and candidate runs when feasible. Locate the limiting
+thread, GPU pass, memory lifetime or traversal stall. Make targeted changes.
+Report actual frame times, tail behavior, loading and resource impacts as
+relevant. Keep visual settings comparable and preserve gameplay, art direction,
+deterministic geography, authored content and authority. Coordinate binary
+changes with Core. Check both cameras and compare moving visuals. Label
+tradeoffs, unavailable measurements and inconclusive results explicitly.
+
+Return focused commits or a no-change finding, base SHA, touched paths,
+conditions, paired measurements, uncertainty, visual comparison, risks and
+rollback to Core. Do not merge main, publish packages, initiate unrelated
+work or spawn other agents. Release resources and finish the task.
+```
+
+## First shared assignment example
+
+Core adds a forest opening with an ocean view, dispatches its package, and launches Fidelity to improve the shade-to-sun transition and Optimization to trace the first view of water. Core implements Continue while they work. Each return is integrated independently when safe. Repeat the coastal route and reload at the same position to ensure the improvements and new feature survive together.
+
+## Capability and scheduling boundary
+
+Agent prompts do not themselves launch agents or guarantee simultaneous execution. Verify local agent tooling and safe workspace isolation. If the lead can dispatch but cannot specify subagent model or reasoning effort, use available defaults; no separate user chat required. The owner may tune the lead model. Report actual dispatch, completion and integration evidence. One lead conversation remains the operating interface even when a role or package worker is temporarily unavailable.

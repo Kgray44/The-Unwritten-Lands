@@ -2,7 +2,7 @@
 
 [Delivery workflow](08-DELIVERY.md) · [Resource policy](17-RESOURCE-COORDINATION.md) · [Core handoff](12-CONTINUOUS-DEVELOPMENT.md)
 
-**Packaging serves the player.** Core queues each coherent, player-visible checkpoint immediately, then continues development. Fidelity and Optimization start from the same saved revision. No chat waits, polls to completion or conditions its next slice on a cook, smoke test or publication.
+**Packaging serves the player.** Core queues each coherent, player-visible checkpoint immediately, then continues development. Fidelity and Optimization start from the same saved revision. Neither the lead chat nor its subagents wait, poll to completion or condition their next task on a cook, smoke test or publication.
 
 This is a worker specification. No queue, executable, installed service or cleanup job is implied by this document.
 

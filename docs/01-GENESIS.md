@@ -3,7 +3,7 @@ Goal: a playable UE5 experience as rapidly as possible, followed by a visually c
 
 ## Repeat for every playable slice
 
-Test directly in Unreal. As soon as a change is worth playing, save a stable checkpoint, [submit it for background packaging](16-BUILD-PIPELINE.md) and [hand the same revision to both reviewers](12-CONTINUOUS-DEVELOPMENT.md). Core moves immediately to the next slice. Review and integrate returned changes into the current project as they arrive. Keep package smoke results separate from editor progress.
+Test directly in Unreal. As soon as a change is worth playing, save a stable checkpoint, [submit it for background packaging](16-BUILD-PIPELINE.md) and [delegate the same revision to both refinement subagents](12-CONTINUOUS-DEVELOPMENT.md) within the single lead Codex chat. Core moves immediately to the next slice. Review and integrate returned changes into the current project as they arrive. Keep package smoke results separate from editor progress.
 
 ## P0 First Breath — critical path
 Discover existing UE5 install/version, UnrealEditor, project-generation tools, available Windows SDK and compiler, Git/LFS, free disk and GPU. Reuse installed engine and template; do not download another engine unless necessary and authorized. Create conventional project at repo root or a documented subfolder. Use standard Third Person template (Blueprint or C++ as available); preserve native character and input assets. Ensure startup map and GameMode set. If compiler missing, use Blueprint-first PIE while documenting C++ requirement. No need for new plugins or custom menu.

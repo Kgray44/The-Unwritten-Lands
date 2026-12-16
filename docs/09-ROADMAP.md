@@ -19,7 +19,7 @@ Ranges overlap, not additive, and depend strongly on actual setup. First evening
 
 ## Parallel work allocation
 
-Use the [three role prompts](18-REFINEMENT-MISSIONS.md). Core implements and integrates gameplay, world generation, controls, persistence and co-op. Fidelity owns environmental art and motion. Optimization owns measurement and efficiency. Coordinate ownership of every shared asset through the [assignment record](12-CONTINUOUS-DEVELOPMENT.md).
+Launch the [single lead mission](18-REFINEMENT-MISSIONS.md). Core delegates both refinement roles as subagents, rather than asking the owner to maintain separate conversations. Core implements and integrates gameplay, world generation, controls, persistence and co-op. Fidelity owns environmental art and motion. Optimization owns measurement and efficiency. Coordinate ownership of every shared asset through the [assignment record](12-CONTINUOUS-DEVELOPMENT.md).
 
 Each release below is a sequence of small playable changes. Queue each useful checkpoint independently through [background packaging](16-BUILD-PIPELINE.md). Windows delivery estimates describe worker time and can overlap development. Begin wind and interaction tests when the first consumers exist. Apply both refinement passes throughout, including to early prototypes.
 

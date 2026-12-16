@@ -6,13 +6,13 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **Status (2026-12-16):** design/bootstrap only; no implemented game or verified build yet.
 
-## How the three chats work
+## One lead Codex chat, two delegated refinement agents
 
-**[Start the three chats](docs/18-REFINEMENT-MISSIONS.md)** · [Run a slice](docs/12-CONTINUOUS-DEVELOPMENT.md) · [Deliver a playable build](docs/16-BUILD-PIPELINE.md)
+**[Start the lead chat](docs/18-REFINEMENT-MISSIONS.md)** · [Run a slice](docs/12-CONTINUOUS-DEVELOPMENT.md) · [Deliver a playable build](docs/16-BUILD-PIPELINE.md)
 
-Genesis Core tests a small change in Unreal, queues a playable build and gives the same revision to Visual Fidelity and Optimization. Core starts the next slice immediately. The reviewers return focused changes that Core integrates into the latest work. Packaging runs independently, with a strict limit of **four versions including staging**.
+One persistent Genesis Core chat owns implementation and integration. At every playable slice it delegates Visual Fidelity and Optimization to its own Codex subagents using the same stable revision, queues a background package, and immediately starts the next slice. The subagents return focused changes to Core for integration. No separate user-managed refinement chats are required. Packaging runs independently, with a strict limit of **four versions including staging**.
 
-These documents define the workflow. The game, worker and chat automation have yet to be implemented.
+These documents define the workflow. The game, worker and agent dispatch capabilities have yet to be verified locally.
 
 | Guide | Use it to |
 |---|---|
@@ -22,7 +22,7 @@ These documents define the workflow. The game, worker and chat automation have y
 | [15 · Environmental simulation](docs/15-ENVIRONMENTAL-SIMULATION.md) | Connect wind, foliage, waves, weather, light and sound |
 | [16 · Build pipeline](docs/16-BUILD-PIPELINE.md) | Queue, rotate, smoke-test and publish a Windows build |
 | [17 · Resource coordination](docs/17-RESOURCE-COORDINATION.md) | Protect play sessions, editor work, disk space and benchmarks |
-| [18 · Refinement missions](docs/18-REFINEMENT-MISSIONS.md) | Copy the three role prompts |
+| [18 · Refinement missions](docs/18-REFINEMENT-MISSIONS.md) | Launch the single lead chat; use the two internal delegation templates |
 
 ## Founding documents
 

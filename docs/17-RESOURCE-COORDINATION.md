@@ -34,7 +34,7 @@ new peak demand = additional snapshot bytes + cache growth + cook intermediates
 
 Estimate from prior high-water marks, current content size and planned output. Account for a shared volume only once. Count bytes already written in actual free space. Never rely on speculative cleanup to make an unsafe job fit. When capacity depends on normal rotation, preflight with the verified oldest slot's reclaimable size, then remeasure after authorized rotation before writing. Unknown size or shortfall calls for a smaller bounded operation or deferral with the missing amount recorded.
 
-Use one engine installation, one primary editor checkout and a reusable build input area. Prefer shared read-only asset storage where supported. Bound worktrees, trace files, logs, caches and preview outputs. Do not clone every asset set for every chat. Restrict automated removal to verified managed package slots and the worker's own disposable output under the [four-slot policy](16-BUILD-PIPELINE.md).
+Use one engine installation, one primary editor checkout and a reusable build input area. Prefer shared read-only asset storage where supported. Bound worktrees, trace files, logs, caches and preview outputs. Do not clone every asset set for every delegated agent. Restrict automated removal to verified managed package slots and the worker's own disposable output under the [four-slot policy](16-BUILD-PIPELINE.md).
 
 ## Measurement windows
 

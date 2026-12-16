@@ -1,6 +1,6 @@
 # Continuous playable development
 
-[Project index](../README.md) · [Three chat prompts](18-REFINEMENT-MISSIONS.md) · [Package worker](16-BUILD-PIPELINE.md)
+[Project index](../README.md) · [Lead mission and subagent templates](18-REFINEMENT-MISSIONS.md) · [Package worker](16-BUILD-PIPELINE.md)
 
 **One slice is the smallest change a player can experience and a reviewer can repeat.** “Walk up a ridge and see the tide line” is a slice. “Finish all water systems” is too large. A slice may improve an existing experience.
 
@@ -8,15 +8,19 @@
 
 1. **Core** chooses the experience and a short test route. Establish the smallest useful interface and ownership boundaries. Implement, save the assets, and try the change in Unreal. Record what actually worked. Keep the existing playable map available.
 2. **Freeze the checkpoint.** Commit the intended changes and identify the exact source revision, asset versions, engine, profile, map and required local dependencies. Exclude unrelated edits. Reproduce the checkpoint on a stable input set. If inputs are missing, record the missing items and continue independent work.
-3. **Dispatch immediately.** For every coherent change worth playing, submit the checkpoint to the [background packager](16-BUILD-PIPELINE.md). Hand the same revision and route to Fidelity and Optimization at once. No one needs the package to start. Core starts the next slice immediately.
+3. **Dispatch immediately.** For every coherent change worth playing, submit the checkpoint to the [background packager](16-BUILD-PIPELINE.md). Delegate the same revision and route to the Fidelity and Optimization subagents at once, subject to actual agent capacity and resource ownership. No one needs the package to start. Core starts the next slice immediately.
 4. **Refine independently.** Fidelity returns the visual change and its measured or unknown cost. Optimization returns the bottleneck, comparison and quality impact. Both use focused commits based on the recorded checkpoint. Each may return a finding with no code if the evidence supports leaving the implementation alone.
 5. **Integrate as results arrive.** Core checks each change against the latest development revision. Apply compatible changes individually. Resolve conflicting changes with their owners. Verify the combined effect, then offer the improved playable checkpoint again. A new feature can proceed while either review is open.
 
-## How the three chats exchange work
+## One lead chat orchestrates all three roles
 
-Use a shared Git remote accessible to the chats. Core publishes a checkpoint commit and a short assignment in a follow-up commit on a coordination branch such as `coord/coast-003`. Keep the base SHA inside the assignment. Reviewers branch from the **base SHA**, for example `fidelity/coast-003` and `optimization/coast-003`. Each places its result in its own branch with a short report in the commit message or a sibling report file. Core records the disposition on the coordination branch. Use the existing repository workflow for publishing. Never include private logs, local paths, secret seeds from real saves or restricted art.
+Core is the only user-facing conversation and owns prioritization, integration, package dispatch and communication. Visual Fidelity and Optimization are bounded delegated tasks within its agent workflow, not independent user-managed sessions. The owner should never need to copy a checkpoint between chats or manually collect results.
 
-If all three chats share a host, separate per-role files in an agreed local handoff directory outside Content are also fine. Use one writer per record and atomic replacement. Share committed changes by SHA. Keep private captures locally with stable IDs. Do not switch the branch of another live editor. A shared record makes work discoverable. It cannot start or wake another chat. At startup and at each checkpoint, active chats check for new assignments and results. With one active chat, carry the outstanding records forward and handle independent passes when practical. Never wait for an acknowledgement.
+At each slice, discover actual available Codex agent capabilities and dispatch the two internal assignments from [guide 18](18-REFINEMENT-MISSIONS.md). Prefer nonblocking dispatch and continue implementing. Keep a small durable ledger with slice ID, base SHA, role, task/agent identifier, ownership, state and result location. At natural checkpoints inspect available completions; do not block waiting on an agent or spin-poll. Process a completed result immediately when its files can be safely integrated. A result on an older slice must be compared with current head, not overwrite it. Reuse a live role agent when available and appropriate; otherwise spawn a fresh bounded task with the exact assignment, project instructions and baseline. Limit active refinement to one task per role by default, with newest applicable pending work and explicit carryover of unresolved findings. Do not recursively spawn uncontrolled subagents.
+
+Git commits, isolated worktrees or approved local snapshots remain the source of truth for changes; agent messages alone are insufficient for binary assets. Use focused branches such as `fidelity/coast-003` and `optimization/coast-003` from the assigned base SHA, or equivalent safe isolation. Give each agent only the permitted writable paths, dependency identities and repeatable route. Never switch another live editor's branch or create unlimited full project copies. Shared local assets must be stable and licensed; no restricted art, private logs or machine-specific paths in public GitHub. Core verifies returned changes and owns final integration.
+
+If the installed Codex environment lacks nonblocking subagent dispatch, agent returns, or safe isolated editing, record the limitation. Queue the assignments and continue the next independent slice; run bounded fidelity and optimization passes in Core when feasible or delegate when capacity becomes available. Do not claim parallel execution that did not occur, and do not require manual relay through separate conversations. Packaging remains a separate local background worker; its availability is independent of subagent availability.
 
 ### Assignment template
 
