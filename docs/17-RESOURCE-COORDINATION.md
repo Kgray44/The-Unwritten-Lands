@@ -1,0 +1,43 @@
+# Resource coordination on one development machine
+
+[Packaging](16-BUILD-PIPELINE.md) · [Profiling](14-PERFORMANCE.md) · [Asset ownership](12-CONTINUOUS-DEVELOPMENT.md)
+
+The player has first use of the machine. Interactive editing comes next. Dispatch background work immediately and schedule heavy steps around actual capacity. An unavailable resource blocks only the operation that needs it.
+
+## Work that can overlap
+
+| Work | Scheduling rule | Alternative if busy |
+|---|---|---|
+| Source, math, planning and evidence review | Concurrent on disjoint paths | Prepare the next assignment or test fixture |
+| Native editor and asset writes | One writer per binary asset, including human edits | Use an isolated test map or propose parameter changes |
+| Build, shaders, collision generation and cook | One heavy job by default, bound worker count and memory | Continue lightweight editing and inspect prior traces |
+| Packaging | One active job, one replaceable pending request | Keep dispatching new playable revisions |
+| Visible smoke test or GPU capture | One coordinated foreground test window | Keep staged result pending and review evidence |
+| Performance comparison | Quiet matched window, no competing cook, renderer or heavy compile | Run a preliminary diagnostic and mark interference |
+| Player launches a retained package | Highest priority, protect its files and interactive performance | Yield new heavy work and defer disruptive tests |
+
+## Hand off a scarce resource
+
+Use a host-local record for each exclusive operation. Track resource, owner role, job ID, revision, process identity and start time, heartbeat, expiry and release outcome. Acquire atomically. Renew automatically while the owner is active. Release on completion or cancellation. A missed heartbeat alone does not prove a process stopped. Reconcile against the actual process and open handles before reassigning. When uncertain, hold only that resource. Avoid holding unrelated locks while waiting for a test window.
+
+A launcher and packager share protection for each package slot. Check for launches outside the managed launcher as well. If a game starts during a cook, cap contention or yield at a safe phase boundary. Do not terminate the player's game, close a human editor, steal focus or interrupt a file write. Do not begin another heavy operation until contention subsides.
+
+## Storage preflight
+
+Apply the owner's current per-volume floor, at least **30 GiB** or any stricter existing reserve. Inspect all affected volumes, including the system temp/cache volume and the destination. For each, calculate
+
+```text
+usable headroom = free space now − required reserve − outstanding unspent reservations
+new peak demand = additional snapshot bytes + cache growth + cook intermediates
+                + single staged package + temporary files + uncertainty margin
+```
+
+Estimate from prior high-water marks, current content size and planned output. Account for a shared volume only once. Count bytes already written in actual free space. Never rely on speculative cleanup to make an unsafe job fit. When capacity depends on normal rotation, preflight with the verified oldest slot's reclaimable size, then remeasure after authorized rotation before writing. Unknown size or shortfall calls for a smaller bounded operation or deferral with the missing amount recorded.
+
+Use one engine installation, one primary editor checkout and a reusable build input area. Prefer shared read-only asset storage where supported. Bound worktrees, trace files, logs, caches and preview outputs. Do not clone every asset set for every chat. Restrict automated removal to verified managed package slots and the worker's own disposable output under the [four-slot policy](16-BUILD-PIPELINE.md).
+
+## Measurement windows
+
+Record the route, timestamps, power mode, background jobs, available CPU/GPU time, RAM, VRAM and disk headroom where observable. If the user starts playing or another workload contaminates a run, relinquish the window and repeat later. An editor trace can still identify expensive scopes. Keep contaminated results out of claims about frame-rate improvements.
+
+Schedule short, bounded opportunities for both tests and packaging so neither monopolizes the device. After a long cook, verify a stable run state before capturing comparisons. Continue improving the next slice while the worker processes its queue.

@@ -1,6 +1,10 @@
 # Ocean and water — staged technical design
 Ocean should be visually and mechanically meaningful. Use Rare's published SIGGRAPH 2018 research as inspiration, not copied implementation or art. Their approach combined spectral waves, artist-directed scattering/foam, persistent foam and local shallow-water effects. See [references](10-REFERENCES.md). Our aesthetic is cinematic natural realism.
 
+## Shared wind and review
+
+Read the [environment sample](15-ENVIRONMENTAL-SIMULATION.md) in world space. Blend short ripples toward a gust before larger swells respond. Use the same event for exposed vegetation and coastal sound. Preserve local shelter and offshore swell. At each stage capture a [moving approach to the cove](13-VISUAL-FIDELITY.md) and [profile the ocean passes](14-PERFORMANCE.md) at matched settings. Return changes independently of packaging.
+
 ## W0 first visible ocean (Genesis)
 Use native Water plugin/Water Body Ocean if compatible with terrain and installed UE, or a bounded tiled/grid ocean actor with editable native material and explicit sea datum. Native Water may expect Landscape workflows; don't spend hours forcing integration with procedural meshes. Fallback plane with animated normal maps and/or modest Gerstner displacement, coherent reflections and horizon fog. Distinguish animated shading from actual displacement in status. No swimming or boats required. Prevent falling through void: stable dry bounds, safe return or clear water boundary until swimming implemented. Do not add collision at wave height that pretends ocean is solid land.
 Waves asset or material exposes amplitude, direction, wavelength, steepness, speed, roughness, absorption/scattering, foam and color. Use Single Layer Water when supported, simple material fallback otherwise. Configure as native BP_Ocean / DA_OceanProfile / M_Ocean_Master / MI_Ocean_Calm, MI_Ocean_Storm, MF_WaveDisplacement, MF_ShorelineFoam (proposed names). Visible sky/sun alignment, shallow-to-deep color, no obvious repeating pattern. Keep gameplay query interface independent of renderer.

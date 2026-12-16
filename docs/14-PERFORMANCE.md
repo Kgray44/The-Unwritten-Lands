@@ -1,0 +1,52 @@
+# Performance and optimization
+
+[Delivery evidence](08-DELIVERY.md) · [Resource coordination](17-RESOURCE-COORDINATION.md) · [Visual review](13-VISUAL-FIDELITY.md)
+
+The primary question is whether a player can turn, sprint and cross a region boundary smoothly while the scene keeps its intended appearance. Optimize from the first playable slice. Use editor and standalone development runs as available. A completed package is never required to begin a comparison.
+
+## Proposed targets
+
+These are planning targets for the development laptop. Actual results remain unknown until measured. Start with Balanced at 2560 × 1600 output and record the actual internal rendering resolution. Record lower-resolution runs separately.
+
+| Preset | Target rendered FPS | Approximate frame budget | Quality priority |
+|---|---:|---:|---|
+| Performance | 120 | 8.33 ms | Responsiveness and readable silhouettes |
+| Balanced | 60–90 | 16.67–11.11 ms | Full coastal experience with stable traversal |
+| High | 60 | 16.67 ms | More near detail, lighting and water quality |
+| Cinematic | 30–60 | 33.33–16.67 ms | Extended distance and atmospheric detail |
+| Photography | Uncapped by policy | Report actual cost | Still composition and capture |
+
+Each budget covers the whole frame. CPU and GPU work can overlap. Compare frame, game thread, render thread and GPU timings individually. Report generated display frames separately. Use rendered frame times for targets. A fast average alone cannot establish smoothness.
+
+## Repeatable comparison
+
+1. Identify baseline and candidate SHAs, assets, engine/build configuration and run mode. Pin map, synthetic seed, generation version, player path, camera, time, weather, input, resolution, render scale, upscaler, dynamic resolution, frame generation, VSync and caps. Record hardware, driver, power mode and other workloads. Change one suspected cause at a time.
+2. Measure cold boot, generation, collision readiness and first control separately. For steady-state tests, let shaders finish and run one warm-up traversal. Do not clear shared caches just to manufacture a cold test.
+3. Start with a 60-second loop. Spend 15 seconds under trees, 15 sprinting toward a ridge, 15 panning across the animated coast and 15 returning across a terrain or foliage boundary. Log the actual path. Add a gust or storm variant when supported.
+4. Aim for three matched runs per revision, alternating order. Record sample counts and variation. Shorter preliminary traces are useful if labeled. Exclude interference from cook, shader compilation, thermal throttling or a second renderer by rescheduling or marking the sample contaminated. Continue other work.
+5. Use available Unreal tools such as `stat unit`, `stat gpu`, GPU profiling and Unreal Insights. Record trace overhead, missing counters and collection method. Compare like modes. Recheck an already available playable package separately when helpful.
+6. Compare equivalent visual settings with the [moving camera review](13-VISUAL-FIDELITY.md). Run the same route again on the integrated revision. Keep results inconclusive when improvement is inside run-to-run noise.
+
+## What belongs in a report
+
+| Measure | How to interpret it |
+|---|---|
+| Mean FPS, median, p95 and p99 frame time | Use total rendered frames divided by elapsed seconds for mean FPS. Report percentiles in ms. Inspect the actual slow frames. |
+| 1% low and hitches | Use 1000 divided by the mean duration in ms of the slowest 1% of frames, rounding count up. Count frames above 33.3 and 50 ms separately. State alternate tool definitions. |
+| Game, render and GPU time | Attribute the critical work to named scopes or passes. Compare the same event before and after. |
+| RAM, VRAM and allocations | Record peaks and steady state, repeated generation and return-to-menu behavior. Flag sustained growth. |
+| Draw calls, triangles, overdraw and shader cost | Explain their relationship to the measured bottleneck. Avoid optimizing counts in isolation. |
+| Loading and streaming | Time boot to control, world generation, collision cooking, chunk arrival and worst traversal stall. |
+| Network when available | Record player count, traffic, update rate and movement correction behavior. Separate solo, PIE and LAN results. |
+
+## Diagnose before changing settings
+
+| Symptom | First experiment | Preserve |
+|---|---|---|
+| Sprint stalls at region edge | Bound mesh uploads and collision work per frame, move pure sampling off the game thread | Spawn safety, seams and deterministic geometry |
+| Forest GPU cost rises sharply | Inspect masked overdraw, shadow updates, culling, instancing and distant wind detail | Canopy silhouette, near density, stable motion |
+| Ocean dominates GPU | Separate reflection, displacement and shading costs, test distance-scaled detail | Horizon, phase continuity and gameplay queries |
+| CPU cost grows with every tree | Replace redundant ticks with shared parameters or spatial batches | Local variation and gust timing |
+| Memory rises every reload | Trace retained assets, queued tasks and render targets through teardown | Reload, authored overrides and save integrity |
+
+Return the hypothesis, change, paired measurements, absolute ms saved, relative change, variability, known tradeoffs and rollback. For time costs, percent saved equals 100 × (baseline − candidate) / baseline for positive baselines. Use **unmeasured** when telemetry is absent. A lower preset or lower internal resolution is a separate quality option. Do not present it as a same-quality speedup. Flag repeatable regressions and preserve a working alternative while Core continues the next slice.

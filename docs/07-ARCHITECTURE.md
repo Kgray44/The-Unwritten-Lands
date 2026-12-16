@@ -5,7 +5,7 @@ Design intent, not implemented API. Use smallest viable UE game module; split pl
 Core: GameMode, GameState, GameInstance/session orchestration, world lifecycle, version compatibility.
 Player: ACharacter, controller, input, camera, local presentation.
 World: descriptor, pure height sampler, deterministic stages, terrain backend, generation coordinator, biome/placement, spawn readiness.
-Environment: native assets, lighting, weather, audio.
+Environment owns [shared environmental state](15-ENVIRONMENTAL-SIMULATION.md), local exposure and presentation adapters. Supply one time base and weather event to lighting, vegetation, water and audio. Keep the simulation independent of the active camera and graphics preset.
 Water: profile, simulation/query interface and render adapter.
 Persistence: save descriptor, version, per-player state and delta records.
 Editor: native authoring and optional editor-only utilities; no editor module dependency in packaged runtime.

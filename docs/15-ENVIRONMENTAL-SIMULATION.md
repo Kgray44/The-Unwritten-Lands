@@ -1,0 +1,54 @@
+# Shared environmental simulation
+
+[World generation](03-WORLD.md) · [Water](06-WATER.md) · [Visual tests](13-VISUAL-FIDELITY.md)
+
+A gust crosses the ridge. Tall grass responds first, branches bend more slowly, and wind noise rises on the exposed side. The water inside the cove stays calmer than the open sea. Build that small sequence before attempting a full weather simulator.
+
+## First implementation
+
+1. Give the world one editable environment profile, a clock and an authority-owned weather state. Start with a wind vector, one travelling gust and a constant sun. Standalone owns its own state. Keep instances scoped to their Unreal world so separate PIE worlds cannot overwrite one another.
+2. Expose a sample query with world position and simulation time. Provide an explicit calm default when a layer is unavailable. One adapter publishes bounded, interpolated parameters to materials. Other adapters feed foliage, water, audio, particles and lighting as those systems arrive.
+3. Demonstrate a shared gust in grass, trees and surface ripples. Add matching wind and surf audio when assets are available. Include a sheltered patch and an exposed crest. Keep existing systems working if one consumer is absent.
+4. Add gradual weather transitions, rain accumulation, drying and local shelter in later passes. Keep the first ocean playable throughout.
+
+## Proposed sample contract
+
+| Input or output | Units and convention | Ownership |
+|---|---|---|
+| Position, time | Convert Unreal centimeters to meters once at the boundary. Simulation seconds since a shared epoch | World adapter |
+| State identity | World ID, weather profile revision, event seed, start and duration | Authority |
+| Wind | Horizontal velocity in m/s pointing **toward** travel, normalized gust envelope in [0,1] | Weather model |
+| Local exposure | [0,1] shelter factor, with 0 fully sheltered and 1 exposed | Terrain and canopy field |
+| Precipitation and cloud | Normalized intensity and coverage in [0,1] | Weather model |
+| Wetness | Accumulated surface response in [0,1], distinct from instantaneous rainfall | Surface model |
+| Light and air | Direction to sun, normalized cloud attenuation, optional temperature in °C and fog profile | Atmosphere |
+| Water forcing | Local wind over the surface, open-water exposure and elapsed forcing time | Weather supplies inputs, water owns wave state |
+
+Use an editable Data Asset for defaults and response curves. Keep scenario overrides in a development profile, outside authored world content and player saves. An artist should be able to tune grass stiffness without changing wind speed or boat behavior.
+
+## Response model
+
+- **Travel.** For nonzero horizontal wind, evaluate the gust at simulation time minus the distance projected onto the gust direction divided by positive travel speed. Choose a fixed world-space origin. At zero speed disable travel and retain a stable direction. Avoid dividing by zero or restarting phase at tile edges.
+- **Shelter.** Sample a coarse exposure field from terrain and vegetation. Smooth boundaries across cells. Apply local variation in world space. Nearby blades should move together without identical timing. Use stable per-instance variation. Keep roots stationary and reduce high-frequency motion in the distance.
+- **Lag.** Smooth each response with a blend weight of `1 - exp(-dt / tau)` for positive response time tau in seconds. Snap deliberately for zero tau. Grass reacts quickly, trunks more slowly, and swell can continue after wind dies. Expose each response time independently.
+- **Wetness.** Integrate rainfall and drying over elapsed time, clamp to the valid range and vary drainage by surface. Rain can end while rocks remain damp. Drive roughness, darkening, droplet effects, footsteps and ambience from the appropriate input. Avoid puddles on vertical walls.
+- **Sea.** Let wind influence short ripples and whitecaps before large swells. Blend profile changes without phase jumps. Use the water system for wave height, current and buoyancy queries. Wind speed alone does not define currents.
+- **Sound and visibility.** Blend sheltered and exposed audio using listener location. Keep cloud lighting, precipitation, fog and spray consistent with the same event. Camera switching must preserve weather phase.
+
+## Authority and cost
+
+Replicate compact event parameters, profile identity, authoritative time and any persistent gameplay state needed on join. Reconstruct cosmetic motion locally. A late joiner needs current accumulated wetness or sufficient history to reproduce it. Gameplay reads authoritative samples regardless of graphics preset. Persist the weather epoch or elapsed simulation time with an explicit pause and reload policy. Avoid a network update per leaf or per frame.
+
+Start with shared low-frequency updates, spatial caching and interpolation. Bound cache lifetime by active regions. Compare costs with wind disabled for diagnosis, then restore full effects for acceptance. Measure the difference in the forest, at the ridge and over water. Increase update frequency only where motion or gameplay requires it.
+
+## Rehearsal
+
+| Scenario | Expected observation |
+|---|---|
+| Calm, then one directional gust | Grass leads branches, sheltered trees respond less, ripples align, sound follows exposure |
+| Rain begins and ends | Lighting and visibility transition smoothly, surface wetness persists and fades |
+| Cross a tile, change camera and return | No spatial seam, duplicate event or phase reset |
+| Replay at two frame rates and on two presets | Comparable large-scale event timing and unchanged gameplay samples |
+| Reload or join mid-storm | Shared event and elapsed phase agree within recorded tolerance, local particle details may vary |
+
+Record which consumers exist, which were observed and which are pending. Multiplayer remains a separate test, with solo progress allowed under the [project policy](04-PLAYER-NETWORK.md).

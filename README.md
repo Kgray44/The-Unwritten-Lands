@@ -6,7 +6,25 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **Status (2026-12-16):** design/bootstrap only; no implemented game or verified build yet.
 
-## Start here
+## How the three chats work
+
+**[Start the three chats](docs/18-REFINEMENT-MISSIONS.md)** · [Run a slice](docs/12-CONTINUOUS-DEVELOPMENT.md) · [Deliver a playable build](docs/16-BUILD-PIPELINE.md)
+
+Genesis Core tests a small change in Unreal, queues a playable build and gives the same revision to Visual Fidelity and Optimization. Core starts the next slice immediately. The reviewers return focused changes that Core integrates into the latest work. Packaging runs independently, with a strict limit of **four versions including staging**.
+
+These documents define the workflow. The game, worker and chat automation have yet to be implemented.
+
+| Guide | Use it to |
+|---|---|
+| [12 · Continuous development](docs/12-CONTINUOUS-DEVELOPMENT.md) | Assign a slice, exchange revisions and integrate late returns |
+| [13 · Visual fidelity](docs/13-VISUAL-FIDELITY.md) | Review lighting, motion and composition on a coastal walk |
+| [14 · Performance](docs/14-PERFORMANCE.md) | Compare frame pacing, CPU, GPU and memory with the same scene settings |
+| [15 · Environmental simulation](docs/15-ENVIRONMENTAL-SIMULATION.md) | Connect wind, foliage, waves, weather, light and sound |
+| [16 · Build pipeline](docs/16-BUILD-PIPELINE.md) | Queue, rotate, smoke-test and publish a Windows build |
+| [17 · Resource coordination](docs/17-RESOURCE-COORDINATION.md) | Protect play sessions, editor work, disk space and benchmarks |
+| [18 · Refinement missions](docs/18-REFINEMENT-MISSIONS.md) | Copy the three role prompts |
+
+## Founding documents
 
 - [AGENTS.md](AGENTS.md): binding implementation rules.
 - [Genesis delivery plan](docs/01-GENESIS.md): start playing immediately; do not wait for all systems.

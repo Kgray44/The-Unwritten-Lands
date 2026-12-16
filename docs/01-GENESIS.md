@@ -1,6 +1,10 @@
 # Phase 0 — Genesis / First Footsteps
 Goal: a playable UE5 experience as rapidly as possible, followed by a visually compelling coastal world. Hours are a target, not an assurance; do not use the entire day for setup. Deliver checkpoints independently; continue after each instead of waiting for a polished release.
 
+## Repeat for every playable slice
+
+Test directly in Unreal. As soon as a change is worth playing, save a stable checkpoint, [submit it for background packaging](16-BUILD-PIPELINE.md) and [hand the same revision to both reviewers](12-CONTINUOUS-DEVELOPMENT.md). Core moves immediately to the next slice. Review and integrate returned changes into the current project as they arrive. Keep package smoke results separate from editor progress.
+
 ## P0 First Breath — critical path
 Discover existing UE5 install/version, UnrealEditor, project-generation tools, available Windows SDK and compiler, Git/LFS, free disk and GPU. Reuse installed engine and template; do not download another engine unless necessary and authorized. Create conventional project at repo root or a documented subfolder. Use standard Third Person template (Blueprint or C++ as available); preserve native character and input assets. Ensure startup map and GameMode set. If compiler missing, use Blueprint-first PIE while documenting C++ requirement. No need for new plugins or custom menu.
 Exit evidence: editor opens native map, local player can move, look and jump; record actual observed or unverified input, exact project path and launch method. Deliver now.
@@ -20,10 +24,10 @@ Random hidden seed, optional explicit seed for debugging, New World vs Continue 
 Use native replicated movement and host-authoritative identity, with listen server and local PIE or direct LAN join path as feasible. Replicate world descriptor and prevent client spawn before matching terrain/collision ready. Record two-player status separately; no requirement to wait for a remote friend. Owner may explicitly accept solo progress. Keep architectural defects visible and prioritize fixing ones that threaten save/world consistency.
 
 ## P7 First Sunset
-Polish one seed's naturally occurring vistas without manually hardcoding the seed's geography. Add wind, footsteps and ocean ambience; basic graphics presets; fix obvious visual issues. Package Windows Development with UAT or editor, launch actual executable, provide path to entire build folder, controls and revision. If packaging fails, preserve playable PIE/standalone and report reason; do not mislabel it.
+Polish one seed's naturally occurring vistas without manually hardcoding the seed's geography. Add wind, footsteps and ocean ambience; basic graphics presets; fix obvious visual issues. Queue this improved experience like any other. The worker reports Windows Development smoke results, controls, revision and build folder when ready. Continue editing regardless of worker status.
 
 ## First-session scope boundaries
 No combat, equipment, NPCs, hunger, skill trees, quests, building, vehicles, romance, complex physics, elaborate menus, custom engine, complete spectral ocean, or production online services. A temporary placeholder is fine when it is clearly labeled, replaceable and doesn't compromise the architecture.
 
 ## Fast checkpoint cadence
-Deliver P0 immediately. P1/P2/P3/P4 can overlap once interfaces fixed. Package a minimal stable build as soon as practical and another after integration; do not cook every tiny edit. If time constrained, prioritize playability, both cameras, real terrain, attractive light and basic water before refinements. Document actual elapsed time, not forecasts dressed up as measurements.
+Deliver P0 immediately. P1/P2/P3/P4 can overlap once interfaces fixed. Queue the first meaningful playable scene and all subsequent player-visible improvements. The worker coalesces pending requests. Prioritize movement, both cameras, seeded terrain, lighting and water. Record elapsed times separately for editor progress and delivery.

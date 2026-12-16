@@ -18,8 +18,10 @@ Dates below are rough cumulative engineering elapsed targets from an actual loca
 Ranges overlap, not additive, and depend strongly on actual setup. First evening goal: play a seeded coastal world with both cameras, basic water, forest and good lighting; packaged if practical. If first boot or toolchain blocked, deliver earliest verified fallback and fix blocker. A polished commercial-scale game is months/years of iterative work, not a same-week promise.
 
 ## Parallel work allocation
-Core/integration owner owns .uproject, Config, default map, shared classes, packaging and checkpoint announcements. First start Core; publish minimal descriptor/time interfaces and asset ownership before broad parallel work.
-Player owns character/camera/input assets; World owns sampler, mesh/collision and spawn contract; Environment owns material/vegetation assets in its directory and test map; Water owns water assets and separate test map; Atmosphere owns lighting profiles/actors in its test map; Network owns session/replicated state integration with Core/World; Audio owns ambience/footsteps; performance/QA uses stable snapshots and actual evidence. Each lane uses distinct files, reports dependency/API changes, no whole project copies unless explicitly necessary. One editor writer per asset; one packaging/visible-test slot on laptop. Integration owner serializes map edits and validates assets. If tools don't support safe concurrency, work serially in short increments instead of fake parallelism.
+
+Use the [three role prompts](18-REFINEMENT-MISSIONS.md). Core implements and integrates gameplay, world generation, controls, persistence and co-op. Fidelity owns environmental art and motion. Optimization owns measurement and efficiency. Coordinate ownership of every shared asset through the [assignment record](12-CONTINUOUS-DEVELOPMENT.md).
+
+Each release below is a sequence of small playable changes. Queue each useful checkpoint independently through [background packaging](16-BUILD-PIPELINE.md). Windows delivery estimates describe worker time and can overlap development. Begin wind and interaction tests when the first consumers exist. Apply both refinement passes throughout, including to early prototypes.
 
 ## Incremental releases
 0.0.1 First Footsteps: generated region, movement, two views, first ocean, optional network test.
@@ -31,4 +33,4 @@ Player owns character/camera/input assets; World owns sampler, mesh/collision an
 0.0.7 Forgotten World: modular ruins, caves, infrastructure and discovery.
 0.0.8 Age of Mechanisms: waterwheel, shaft, gears, loads; optional simplified engineering.
 0.0.9 Living Wilderness: wildlife, optional risk/combat, ecology.
-0.1.0 First Adventure: coherent integrated co-op loop, accessibility and performance. Later sailing, advanced engineering, settlements, photography, optional romance. Reorder as owner desires. Multiplayer compatibility stays throughout; actual feature-dependent network verification before claiming that feature works online, not a blanket advancement gate.
+0.1.0 First Adventure: coherent integrated co-op loop and a broader accessibility and performance review. Later sailing, advanced engineering, settlements, photography, optional romance. Reorder as owner desires. Multiplayer compatibility stays throughout; actual feature-dependent network verification before claiming that feature works online, not a blanket advancement gate.
