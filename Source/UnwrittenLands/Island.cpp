@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "CoastField.h"
+#include "ShoreGrid.h"
 #include "Containers/Ticker.h"
 #include "Misc/SecureHash.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -221,8 +222,27 @@ void AIsland::Build()
     GroundMesh->CreateMeshSection_LinearColor(0,P,Triangles,Normals,UV,Color,Tangents,GetWorld()->IsGameWorld());
     if (TerrainMaterial) GroundMesh->SetMaterial(0,TerrainMaterial);
     double CollisionEnd = FPlatformTime::Seconds();
-    Normals.Init(FVector::UpVector,Count);
+    if (ShoreDetailDepth>0.f)
+    {
+        TArray<int32> Cache, Detailed;
+        Cache.Init(-1,3*Count);
+        Detailed.Reserve(Triangles.Num()+Triangles.Num()/4);
+        Coast::ShoreGrid<Width>(Triangles.GetData(),Triangles.Num(),ShoreDetailDepth,Cache.GetData(),
+            [&](int32 I){ return -P[I].Z*.01; },
+            [&](int32 A,int32 B,double D)
+            {
+                // Interpolate actual collision depths before encoding to vertex colours.
+                UV.Add((UV[A]+UV[B])*.5);
+                Depth.Emplace(float(FMath::Clamp(D/8.,0.,1.)),float(.4+.6*Coast::Ramp(0.,9.,D)),1.f,1.f);
+                return WaterP.Add((WaterP[A]+WaterP[B])*.5);
+            },
+            [&](int32 A,int32 B,int32 C){ Detailed.Append({A,B,C}); });
+        Triangles=MoveTemp(Detailed);
+    }
+    Normals.Init(FVector::UpVector,WaterP.Num());
     OceanMesh->CreateMeshSection_LinearColor(0,WaterP,Triangles,Normals,UV,Depth,{},false);
+    UE_LOG(LogTemp,Display,TEXT("GENESIS_SEA vertices=%d triangles=%d depth_m=%.2f build_ms=%.2f"),
+        WaterP.Num(),Triangles.Num()/3,ShoreDetailDepth,(FPlatformTime::Seconds()-CollisionEnd)*1000.);
     if (OceanMaterial)
     {
         float Gain=0.f;

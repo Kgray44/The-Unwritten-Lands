@@ -121,6 +121,9 @@ public:
     float SwellGain = 1.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Water", meta=(ClampMin="0",ClampMax="1"))
     float Choppiness = .65f;
+    // Split wave edges in water shallower than this depth. Zero restores the original mesh.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water", meta=(ClampMin="0",ClampMax="12",Units="m"))
+    float ShoreDetailDepth = 5.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water", meta=(ClampMin="20",ClampMax="70",Units="cm"))
     float WadeLimit = 58.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound")

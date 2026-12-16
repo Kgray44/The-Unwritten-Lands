@@ -15,6 +15,10 @@ horizon = "-HorizonTest" in cmdline
 sunset = "-SunsetTest" in cmdline
 sun_start = None
 graphics = "-QualityTest" in cmdline
+audit = "-FrameAudit" in cmdline
+balanced = "-BalancedRoute" in cmdline
+assert not (audit and shots)
+assert not (balanced and graphics)
 changes = [(1., "G"), (3., "G"), (5., "G"), (7., "G")]
 release_key = None
 quality_groups = ("sg.ShadowQuality", "sg.PostProcessQuality", "sg.EffectsQuality",
@@ -124,6 +128,8 @@ class ShoreWalk:
         if self.sprint is None:
             if t >= 2:
                 self.sprint = t
+                if audit:
+                    send("CsvProfile START")
                 send("Input.+key LeftShift")
                 send("Input.+key W")
             return False
@@ -132,6 +138,8 @@ class ShoreWalk:
                 send("Input.-key W")
                 send("Input.-key LeftShift")
                 self.stop = t
+                if audit:
+                    send("CsvProfile STOP")
                 u.log(f"GENESIS_STOP elapsed_s={t-self.sprint:.2f} x_cm={x:.1f} peak_vx={self.peak_speed:.1f}")
             return False
         # Capture both views at rest from the same location, keeping a full
@@ -184,6 +192,9 @@ class ShoreWalk:
                     send("Input.-key RightMouseButton")
                     self.lens = 3
                 value = (.094, .125, .094)[trial % 3]
+                if "-OpticsTrial" in cmdline:
+                    value = (.094, .060, .094)[trial % 3]
+                    self.tide.set_scalar_parameter_value("PhaseG", 0. if trial % 3 == 1 else .12)
                 self.tide.set_scalar_parameter_value("WaterRoughness", value)
                 if self.trials == trial and elapsed >= 2.1 + trial*1.5:
                     assert abs(fov-(45. if trial<3 else self.original_fov))<.1
@@ -242,7 +253,7 @@ def test_tick(dt):
         pos = pawn.get_actor_location()
         yaw = pawn.get_control_rotation().yaw
         grounded = pawn.character_movement.is_moving_on_ground()
-        if sunset or graphics:
+        if sunset or graphics or balanced:
             if now < 1.0:
                 return
             def input_key(direction, key):
@@ -255,11 +266,11 @@ def test_tick(dt):
                 if sunset:
                     input_key("+", "T")
                     release_key = "T"
-                if graphics:
+                if graphics or balanced:
                     baseline = quality_state()
                 return
             elapsed = now - sun_start
-            if graphics and changes and elapsed >= changes[0][0]:
+            if (graphics or (balanced and len(changes)>2)) and changes and elapsed >= changes[0][0]:
                 _, release_key = changes.pop(0)
                 observed = quality_state()
                 u.log("GENESIS_GRAPHICS before="+str(observed))
@@ -270,6 +281,9 @@ def test_tick(dt):
             if elapsed < (13 if sunset else 9):
                 return
             if not start:
+                if balanced:
+                    assert quality_state() == (2,)*5 + baseline[5:]
+                    u.log("GENESIS_BALANCED groups="+str(quality_state()))
                 if graphics:
                     assert not changes and baseline == quality_state()
                     u.log("GENESIS_GRAPHICS restored")
@@ -323,6 +337,16 @@ def test_tick(dt):
         u.log_error(traceback.format_exc())
         finish("FAIL exception")
 
+if "-OriginalGrid" in cmdline or "-OpticsTrial" in cmdline:
+    assert "-unattended" in cmdline and shore
+    # Dedicated editor only. PIE duplicates these overrides. Never save the map.
+    coast = u.GameplayStatics.get_actor_of_class(editor.get_editor_world(), u.Island)
+    if "-OriginalGrid" in cmdline:
+        coast.set_editor_property("shore_detail_depth", 0.)
+    if "-OpticsTrial" in cmdline:
+        optics = u.load_asset("/Game/UnwrittenLands/Environment/M_CoastalOptics")
+        assert optics
+        coast.set_editor_property("ocean_material", optics)
 u.log("GENESIS_REQUEST_PIE")
 level.editor_request_begin_play()
 handle = u.register_slate_post_tick_callback(test_tick)

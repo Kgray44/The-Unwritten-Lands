@@ -78,5 +78,11 @@ def tick(dt):
         u.log("GENESIS_WADE FAIL")
         finish()
 
+if "-OpticsTrial" in options:
+    assert "-unattended" in options
+    island = u.GameplayStatics.get_actor_of_class(editor.get_editor_world(), u.Island)
+    optics = u.load_asset("/Game/UnwrittenLands/Environment/M_CoastalOptics")
+    assert optics
+    island.set_editor_property("ocean_material", optics)
 level.editor_request_begin_play()
 token = u.register_slate_post_tick_callback(tick)

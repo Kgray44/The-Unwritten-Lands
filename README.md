@@ -12,7 +12,7 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 One persistent Genesis Core chat owns implementation and integration. At every playable slice it delegates Visual Fidelity and Optimization to its own Codex subagents using the same stable revision, queues a background package, and immediately starts the next slice. The subagents return focused changes to Core for integration. No separate user-managed refinement chats are required. Packaging runs independently, with a strict limit of **four versions including staging**.
 
-Windows Development packages through Tidal Swell passed automated launch and movement checks. Trunks and boulders have simple collision. Grass and branches remain cosmetic. The host checks shared island identity before a second player joins.
+Windows Development packages through Shore Wash passed automated launch and movement checks. Trunks and boulders have simple collision. Grass and branches remain cosmetic. The host checks shared island identity before a second player joins.
 
 | Guide | Use it to |
 |---|---|
@@ -70,7 +70,9 @@ Select **Cape • Island and tide** in the Outliner. The map displays a transien
 
 Walk into the shallows to leave rings and hear splashes. Beyond **Wade Limit** (58 cm by default), the host looks for the last safe spot on the beach and falls back to the clearing. Release forward movement when you return. Save on dry land.
 
-Under **Water**, edit **Swell Gain** and **Choppiness** and rebuild the preview. M_ShoreWash adds moving foam and foot ripples to M_TidalSwell’s three directional waves. M_BreezeInlet restores the previous flat surface. In play, **Water At** samples an approximation of the long waves at a world point and server time. It excludes the outer mesh skirt, dry land and cosmetic ripples. There is no swimming, buoyancy or water collision.
+Under **Water**, edit **Swell Gain**, **Choppiness** and **Shore Detail Depth** and rebuild the preview. The default 5 m band doubles wave mesh resolution in the shallows. Set the depth to zero for the original grid. Land, collision and saved world identity stay the same.
+
+Open **MI_ClearCove**, the island's Single Layer Water instance. Experiment with **ScatterPerCm**, **AbsorbPerCm**, **PhaseG**, **SeabedLight** and **WaterSpecular**. Its parent is M_CoastalOptics. M_ShoreWash keeps the three waves and foot ripples on an opaque surface. M_BreezeInlet restores the previous flat surface. In play, **Water At** approximates the long waves at a world point and server time. It excludes the outer mesh skirt, dry land and cosmetic ripples. There is no swimming, buoyancy or water collision.
 
 For a dedicated unattended test with the interactive editor closed, append `-unattended -NoLiveCoding -ExecCmds="py PIE.py" -HorizonTest -GenesisMetrics` to the editor command. The test ends its own editor session. Look for `GENESIS_PIE` in the project log.
 

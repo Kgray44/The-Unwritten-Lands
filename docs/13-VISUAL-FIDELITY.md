@@ -4,6 +4,21 @@
 
 **First test of beauty:** would someone stop halfway down the path to look at the water? Then keep walking. The view must hold together from the ground, around a turn, through a camera switch and in motion.
 
+## Environmental fidelity initiative
+
+The target is grounded cinematic natural realism in normal play. Look for the largest visible break in that illusion on each delivery. Give Fidelity room to propose and test one independent improvement while Core builds the next feature. Keep a working comparison material or actor, protect saved geography and author edits, and let Optimization measure the same camera path. Keep the evidence and any rejected approach in the [project record](STATUS.md). Carry the unresolved issue to the next assignment.
+
+| Pass | Question to answer in Unreal |
+|---|---|
+| Coastal water | Can you see your legs and the slope of the seabed through moving water? Compare wave queries, the shore’s advancing and retreating foam, clipping and the cost of the water pass. |
+| Forest structure | Do different ages, curved limbs, bark, needles, understory and bare patches hold up close? Check root anchoring, wind response, trunk collision and canopy light. |
+| Ground and geology | Can players distinguish litter, moss, scree, wet sand and rock at walking distance? Separate material trials from changes that would need a new world version. |
+| Air and weather | Does changing wind move grass, trees, clouds and swell at believable rates? Compare cloud shadows, distance haze, sunset, night and exposure from a clearing and a sheltered slope. |
+| Accumulation and sound | Can the player hear shelter and see storm effects build up and recede over time? Review recorded sound separately from mixer state. |
+| Discovery | Repeat across different seeds, weather and lenses. Test forest openings and naturally framed vistas. Preserve room for a later HUD-free photography mode. |
+
+For Windward, add `-BalancedRoute` to the sunset shore test. Use `-CoastShots` for route stills or `-FrameAudit -csvGpuStats -csvCategories=GPUMem` for separate sprint timings. Never combine them. `-OriginalGrid` temporarily restores the coarse water mesh for comparison. The editor exits without saving the test overrides. Keep CSV files private. Review motion separately before making claims about shimmer, pop or exposure stability.
+
 ## The coastal walk
 
 Choose one repeatable development seed with a sheltered clearing, exposed ridge and shore. Record the map, start transform, waypoints, heading, sun angle and weather profile. If the generator lacks one feature, use the available segment and mark the missing test. Keep the development route distinct from a player's undiscovered world.

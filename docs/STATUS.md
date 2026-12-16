@@ -131,3 +131,26 @@ M_ShoreWash combines the Surf pass with four moving foot rings. The host remembe
 - PASS for 011-Wade.log. Entered the shallows, rejected a wet save, observed rings at depths of 9 and 30 cm, then returned to X 67.02 m near the beach. Finished grounded and dry. See captures 53–54.
 - PASS for 011-PIE.log and 011-Pair.log. The sunset route ended at X 66.76 m. Both local players sampled the same swell and the host measured 14.75 m travel with zero reported discrepancy. Digest 87b1154d. See captures 55–59.
 - CoastAudit recorded 37 steps and surf controls from 0.046 to 0.765. Application mute was logged. NOT RUN for speaker listening, remote-client wading and internet play. The opaque foam and clipped reflection in the inspection lens need further work.
+- PASS for Windows package 11, 0f6c935. Startup, movement, stage integrity and exit passed. Slot 7 retired, slots 8–11 retained.
+
+## Clear Cove trials • 2026-12-16
+
+The original grid used 131,072 triangles. Splitting edges in a 5 m depth band raised that to 148,378. Shared midpoint indices keep adjoining triangles connected. The shore uses the same seabed as the collision mesh, including at transitions. Digest 87b1154d stayed unchanged.
+
+- PASS for Tests/ShoreGrid.cpp on four seeds and three radii. Area, winding, perimeter and interior edge pairs matched. Tests/SwellGrid.cpp estimated a shallow p95 of 2.16 cm versus 6.70 cm for the original grid. The worst shallow difference at maximum gain and chop was 20.62 cm. These samples compare analytic and triangulated heights on the CPU.
+- PASS for editor captures 60–66. Sand and legs show through the water. Two rings and a nearby return at X 67.02 m were logged. Three transient unconnected-output diagnostics during authoring led to a revised parameter creation order. Fresh DX12 SM6 test loads showed no material fallback. The shadow at the waterline still looks split. See 012-WadeTrial.log and 012-SkyTrial.log.
+- The [Single Layer Water pass](https://dev.epicgames.com/documentation/en-us/unreal-engine/single-layer-water-shading-model-in-unreal-engine) handles optical depth. The independent Gerstner surface and foot pulses remain separate, following the staged approach in [Ocean research](10-REFERENCES.md#ocean-research). The current approach omits spectral simulation, persistent foam and explicit refraction offsets.
+
+Balanced sunset sprints in PIE, 532 frames per trial, 522 after trimming. Same movement, atmospheric settings, graphics groups and texture pool. DX12 SM6 on an RTX 5070 Laptop. The cap produced a 60 Hz cadence. The CSV system resolution does not establish internal render resolution.
+
+| Trial | GPU median / p95 ms | Game median ms | Render median ms | Peak local GPU MiB | Frame p95 ms |
+|---|---|---|---|---|---|
+| Original grid | 4.09 / 4.65 | 7.66 | 4.90 | 3458 | 16.67 |
+| Adaptive grid | 3.95 / 4.23 | 7.85 | 5.02 | 3497 | 16.67 |
+| Adaptive with optical master | 4.60 / 5.01 | 7.96 | 5.40 | 3493 | 16.67 |
+
+See 012-Base, 012-Grid and 012-Optics. No frame exceeded 33.3 ms. Median SingleLayerWater and depth prepass scopes were 0.158 ms and 0.079 ms. Median draw calls rose from 159 to 164. Construction took 3.06 ms on the original grid and 5.73 ms on the adaptive grid. These are single runs with editor overhead. Repeat before attributing small differences or inferring performance at sea. NOT RUN for sustained water-only frames, visual motion stability, streaming stress and multiple devices.
+
+The optical master increased fully white pixels from 2.645% to 3.421% in the focused sunset capture. A separate fixed phase comparison alternated the master, a lower roughness and phase, then the master again. At 45° the sequence was 3.00%, 2.12%, 3.00%. At 90° it was 0.60%, 0.48%, 0.66%. MI_ClearCove uses the middle setting, roughness 0.060 and phase 0. The fresh integrated route reached 2.55% and 0.47% respectively. Some clipping and stippled cliff reflections remain. See 012-Glint.log, 012-PIE.log and captures 67–81. The GPU table predates the instance adjustment.
+
+PASS for the integrated map and 012-Pair.log. Both local worlds sampled matching waves and sunset angles. Server movement 14.87 m, reported discrepancy zero. PASS for 012-Saves.log in the isolated test namespace. Saved at X 6.30 m, created another island, returned to the earlier spot and continued to the new arrival.
