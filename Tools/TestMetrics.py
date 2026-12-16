@@ -3,10 +3,12 @@
 import json
 from pathlib import Path
 from runpy import run_path
+from types import SimpleNamespace as NS
 import unittest
+from unittest.mock import Mock, patch
 
-PieMetrics = run_path(str(Path(__file__).resolve().parents[1] /
-                          "Content/Python/GenesisMetrics.py"))["PieMetrics"]
+SCRIPTS = Path(__file__).resolve().parents[1] / "Content/Python"
+PieMetrics = run_path(str(SCRIPTS / "GenesisMetrics.py"))["PieMetrics"]
 
 
 def collect(*durations_ns):
@@ -60,6 +62,77 @@ class TestMetrics(unittest.TestCase):
         first.tick()
         self.assertIn('"intervals": 1', first.report())
         self.assertNotIn('"intervals": 1', second.report())
+
+
+class TestRoute(unittest.TestCase):
+    """Synthetic callback playback only. Unreal still owns collision and input tests."""
+
+    def boot(self, flags="-ShoreWalk"):
+        self.ue = Mock()
+        self.ue.SystemLibrary.get_command_line.return_value = flags
+        self.ue.Vector2D.side_effect = lambda x, y: NS(x=x, y=y)
+        self.game = self.ue.GameplayStatics
+        self.pawn = self.game.get_player_character.return_value
+        island = self.game.get_actor_of_class.return_value
+        island.get_actor_location.return_value = NS(x=0, y=0, z=0)
+        island.get_editor_property.return_value.get_editor_property.return_value = 512
+        island.elevation_metres.side_effect = lambda point: 53 - point.x
+        with patch.dict("sys.modules", unreal=self.ue, GenesisMetrics=NS(PieMetrics=PieMetrics)):
+            run_path(str(SCRIPTS / "PIE.py"))
+        self.tick = self.ue.register_slate_post_tick_callback.call_args.args[0]
+
+    def sample(self, t, x=0, z=100, vx=0, gap=325, yaw=0):
+        self.game.get_time_seconds.return_value = t
+        self.pawn.get_actor_location.return_value = NS(x=x, y=0, z=z)
+        self.pawn.get_control_rotation.return_value = NS(yaw=yaw)
+        self.pawn.get_velocity.return_value = NS(x=vx)
+        camera = self.game.get_player_camera_manager.return_value
+        camera.get_camera_location.return_value = NS(x=x-gap, y=0, z=z)
+        self.tick(.016)
+
+    def result(self):
+        return self.ue.log.call_args.args[0]
+
+    def test_shore_stop_and_delayed_captures(self):
+        for shots in [False, True]:
+            self.boot("-ShoreWalk -CoastShots" if shots else "-ShoreWalk")
+            self.sample(0)
+            self.sample(2)
+            self.sample(9, 5010, vx=760)
+            for t in (10, 11, 11.02, 12, 13):
+                self.sample(t, 5140, gap=72 if t > 11 else 325)
+            self.assertIn("GENESIS_PIE PASS shore", self.result())
+            commands = [c.args[1] for c in self.ue.SystemLibrary.execute_console_command.call_args_list]
+            capture = ["Shot"] if shots else []
+            self.assertEqual(commands, ["Input.+key LeftShift", "Input.+key W",
+                                        "Input.-key W", "Input.-key LeftShift"] +
+                             capture + ["Input.+key V", "Input.-key V"] + capture)
+
+    def test_reset_fall_and_inland_timeout(self):
+        for pos in [(4, 0, 100), (4, 900, 20), (32, 1000, 100)]:
+            self.boot()
+            self.sample(0)
+            self.sample(2)
+            self.sample(3, 750, vx=760)
+            self.sample(*pos)
+            if pos[0] == 32:
+                self.sample(33, 1000)
+            self.assertIn("GENESIS_PIE FAIL", self.result())
+
+    def test_missing_possession_times_out(self):
+        self.boot()
+        self.game.get_player_character.return_value = None
+        with patch("time.monotonic", return_value=1e15):
+            self.tick(.016)
+        self.assertIn("FAIL timeout=possession", self.result())
+
+    def test_short_smoke_keeps_jump_turn_and_camera_checks(self):
+        for flags in ["", "-HorizonTest"]:
+            self.boot(flags)
+            for i in range(41):
+                self.sample(i / 10, x=i*10, z=180 if i == 19 else 100,
+                            gap=72 if 17 <= i <= 25 else 325, yaw=i)
+            self.assertIn("GENESIS_PIE PASS distance_cm=", self.result())
 
 
 if __name__ == "__main__":

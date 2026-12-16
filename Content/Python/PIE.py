@@ -1,11 +1,16 @@
-"""Run in an unattended, dedicated editor process, never a shared session."""
+"""Dedicated editor runs only. -ShoreWalk replaces the short input test with
+a +X sprint of up to 30 seconds. Add -CoastShots separately for visual QA.
+"""
 import math
+import time
 import traceback
 import unreal as u
 from GenesisMetrics import PieMetrics
 
 cmdline = u.SystemLibrary.get_command_line()
-metrics = PieMetrics() if "-GenesisMetrics" in cmdline else None
+shore = "-ShoreWalk" in cmdline
+shots = "-CoastShots" in cmdline
+metrics = PieMetrics() if shore or "-GenesisMetrics" in cmdline else None
 horizon = "-HorizonTest" in cmdline
 
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
@@ -23,15 +28,127 @@ start = None
 peak = -1e9
 ending = False
 frames = 0
+deadline = time.monotonic() + 45
+route = None
+
+
+def crossing_cm(island):
+    # Along the y=0 row the generated mesh interpolates linearly between
+    # samples. Recompute the first crossing for each seed, never move the pawn.
+    step = island.get_editor_property("recipe").get_editor_property("radius") / 128
+    prev = island.elevation_metres(u.Vector2D(0, 0))
+    for i in range(1, 129):
+        h = island.elevation_metres(u.Vector2D(i * step, 0))
+        if prev > 0 >= h:
+            return (i - 1 + prev / (prev - h)) * step * 100
+        prev = h
+    raise RuntimeError("No +X coastline found")
+
+
+class ShoreWalk:
+    def __init__(self, world, pawn, pos, yaw):
+        island = u.GameplayStatics.get_actor_of_class(world, u.Island)
+        self.origin = island.get_actor_location()
+        if math.hypot(pos.x-self.origin.x, pos.y-self.origin.y) > 5 or abs(yaw) > 0.1:
+            raise RuntimeError("ShoreWalk requires a new world, origin spawn and +X heading")
+        self.pawn = pawn
+        self.coast = crossing_cm(island)
+        self.max_x = 0
+        self.last_ground = 0
+        self.next_sample = 0
+        self.sprint = self.stop = self.toggle = self.near = None
+        self.release_v = False
+        self.far = False
+        self.peak_speed = 0
+        u.log(f"GENESIS_SHORE coast_cm={self.coast:.1f} captures={shots}")
+
+    def tick(self, world, pawn, pos, t, grounded):
+        def send(command):
+            u.SystemLibrary.execute_console_command(world, command, pawn.get_controller())
+
+        x, y, z = pos.x-self.origin.x, pos.y-self.origin.y, pos.z-self.origin.z
+        if pawn != self.pawn or x < self.max_x - 100 or abs(y) > 100:
+            raise RuntimeError("Pawn changed, reset or left the +X route")
+        if grounded:
+            self.last_ground = t
+        if z <= 24 or t - self.last_ground > 1.2 or not all(map(math.isfinite, (x, y, z))):
+            raise RuntimeError(f"Unsafe fall at {pos}")
+        self.max_x = max(self.max_x, x)
+        speed = pawn.get_velocity().x
+        self.peak_speed = max(speed, self.peak_speed)
+        eye = u.GameplayStatics.get_player_camera_manager(world, 0).get_camera_location()
+        gap = math.dist((eye.x, eye.y, eye.z), (pos.x, pos.y, pos.z))
+        if t >= self.next_sample:
+            self.next_sample += 5
+            u.log(f"GENESIS_ROUTE t={t:.2f} x_cm={x:.1f} z_cm={z:.1f} vx={speed:.1f} gap_cm={gap:.1f} grounded={grounded}")
+        if self.release_v:
+            send("Input.-key V")
+            self.release_v = False
+            return False
+        if self.sprint is None:
+            if t >= 2:
+                self.sprint = t
+                send("Input.+key LeftShift")
+                send("Input.+key W")
+            return False
+        if self.stop is None:
+            if x >= self.coast - 300 or t - self.sprint >= 30:
+                send("Input.-key W")
+                send("Input.-key LeftShift")
+                self.stop = t
+                u.log(f"GENESIS_STOP elapsed_s={t-self.sprint:.2f} x_cm={x:.1f} peak_vx={self.peak_speed:.1f}")
+            return False
+        # Capture both views at rest from the same location, keeping a full
+        # settling window after the switch. A forced V must last just one tick.
+        if t - self.stop < 1:
+            return False
+        if not grounded or abs(speed) > 5 or not 0 < self.coast - x <= 400 or self.peak_speed < 600:
+            raise RuntimeError(f"Failed dry sprint stop at {pos}, vx={speed}")
+        if not self.far:
+            if gap <= 200:
+                raise RuntimeError("Missing third-person shore view")
+            self.far = True
+            u.log(f"GENESIS_CAMERA shore far gap_cm={gap:.1f} x_cm={x:.1f}")
+            if shots:
+                send("Shot")
+        elif self.toggle is None and t - self.stop >= 2:
+            self.toggle = t
+            self.release_v = True
+            send("Input.+key V")
+        elif self.toggle is not None and t - self.toggle >= 1:
+            if gap >= 120:
+                raise RuntimeError("Missing first-person shore view")
+            if self.near is None:
+                self.near = t
+                u.log(f"GENESIS_CAMERA shore near gap_cm={gap:.1f} x_cm={x:.1f}")
+                if shots:
+                    send("Shot")
+            return t - self.near >= 1
+        return False
+
+
+def finish(result):
+    global ending, deadline
+    ending = True
+    deadline = time.monotonic() + 10
+    if metrics:
+        u.log(metrics.report())
+    u.log(f"GENESIS_PIE {result} frames={frames}")
+    if level.is_in_play_in_editor():
+        level.editor_request_end_play()
+
 
 def test_tick(dt):
-    global start, peak, ending, frames
+    global start, peak, frames, route, deadline
     try:
         if ending:
-            if level.is_in_play_in_editor():
+            if level.is_in_play_in_editor() and time.monotonic() < deadline:
                 return
             u.unregister_slate_post_tick_callback(handle)
             u.SystemLibrary.quit_editor()
+            return
+        if time.monotonic() > deadline:
+            finish("FAIL timeout=" + ("traversal" if start else "possession"))
             return
         world = editor.get_game_world()
         if not world:
@@ -46,12 +163,19 @@ def test_tick(dt):
         if not start:
             if not grounded and now < 8:
                 return
+            deadline = time.monotonic() + (120 if shore else 45)
             start = now, pos, yaw
             u.log(f"GENESIS_START {pawn.get_name()} {pos} yaw={yaw} grounded={grounded}")
+            if shore:
+                route = ShoreWalk(world, pawn, pos, yaw)
         t = now - start[0]
         frames += 1
         if metrics:
             metrics.tick()
+        if shore:
+            if route.tick(world, pawn, pos, t, grounded):
+                finish(f"PASS shore x_cm={pos.x:.1f} grounded={grounded} captures={shots}")
+            return
         if horizon:
             camera = u.GameplayStatics.get_player_camera_manager(world, 0)
             eye = camera.get_camera_location()
@@ -61,7 +185,7 @@ def test_tick(dt):
                 if mode not in views:
                     u.log(f"GENESIS_CAMERA {mode} gap_cm={gap} pawn={pawn.get_name()}")
                     views.add(mode)
-                    if "-CoastShots" in cmdline:
+                    if shots:
                         u.SystemLibrary.execute_console_command(world, "Shot", pawn.get_controller())
         peak = max(peak, pos.z)
         if events and t >= events[0][0]:
@@ -76,15 +200,10 @@ def test_tick(dt):
             ok = distance > 60 and turn > 0.1 and rise > 20 and grounded
             if horizon:
                 ok = ok and len(views) == 2 and gap > 200
-            if metrics:
-                u.log(metrics.report())
-            u.log(f"GENESIS_PIE {'PASS' if ok else 'FAIL'} distance_cm={distance} turn_deg={turn} jump_cm={rise} grounded={grounded} frames={frames}")
-            ending = True
-            level.editor_request_end_play()
+            finish(f"{'PASS' if ok else 'FAIL'} distance_cm={distance} turn_deg={turn} jump_cm={rise} grounded={grounded}")
     except Exception:
         u.log_error(traceback.format_exc())
-        ending = True
-        level.editor_request_end_play()
+        finish("FAIL exception")
 
 u.log("GENESIS_REQUEST_PIE")
 level.editor_request_begin_play()
