@@ -1,4 +1,5 @@
 # Run from the managed root. This is the player-facing game launch.
+param([switch]$Showcase)
 $ErrorActionPreference='Stop'
 $guard="$env:LOCALAPPDATA\AeroStorageWatch\ReserveGuard.ps1"
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File $guard -EstimatedCBytes 2147483648 -EstimatedDBytes 1073741824
@@ -18,7 +19,12 @@ try {
     if($id -lt 1 -or $receipt.id -ne $id -or $receipt.sha -ne $latest.sha -or $verified.sha -ne $latest.sha){
         throw 'Unverified build'
     }
-    $game=Start-Process -FilePath "$slot\Windows\UnwrittenLands.exe" -ArgumentList "-UserDir=$PSScriptRoot\Player -SaveToUserDir" -PassThru
+    $options="-UserDir=$PSScriptRoot\Player -SaveToUserDir"
+    if($Showcase) {
+        if($id -lt 16){throw 'The reference route requires Golden Coast or newer'}
+        $options="-UserDir=$PSScriptRoot\Showcase -SaveToUserDir -FiveFaces"
+    }
+    $game=Start-Process -FilePath "$slot\Windows\UnwrittenLands.exe" -ArgumentList $options -PassThru
     # Closing a launcher console must not strand a stale marker. The worker
     # independently checks game processes and open files before any rotation.
     $lease="$PSScriptRoot\lease-$id-$($game.Id)"

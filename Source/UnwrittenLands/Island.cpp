@@ -38,6 +38,26 @@ AIsland::AIsland()
     Sea->SetupAttachment(Land);
     Sea->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Sea->SetCastShadow(false);
+    auto View=[this](const TCHAR* Label,double X,double Y,double Z,double Pitch,double Yaw)
+    {
+        FCoastView& V=ReferenceViews.AddDefaulted_GetRef();
+        V.Label=FName(Label);
+        V.Location=100.*FVector(X,Y,Z);
+        V.Rotation=FRotator(Pitch,Yaw,0.);
+    };
+    View(TEXT("Open water"),79,0,2.2,-6,-23);
+    View(TEXT("Shallows"),83,0,1.5,-46,12);
+    View(TEXT("Ridge"),-80,80,66,-22,-18);
+    View(TEXT("Clearing"),10,0,10.4,-8,4);
+    View(TEXT("Forest"),-4,-5,11,-2,-120);
+    View(TEXT("Forest edge"),-8,0,11,-7,0);
+    View(TEXT("Headland"),84,1,2.3,6,-68);
+    View(TEXT("Cove"),110,-43,2.8,-4,148);
+}
+
+bool AIsland::IsShowcase() const
+{
+    return GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("FiveFaces"));
 }
 
 void AIsland::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -63,6 +83,12 @@ void AIsland::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeP
 void AIsland::BeginPlay()
 {
     Super::BeginPlay();
+    if (IsShowcase())
+    {
+        Recipe=FIslandRecipe();
+        Recipe.Seed=109;
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_REFERENCE route=1 waymarks=disabled"));
+    }
     FindSun();
     FindCloudLayer();
     if (HasAuthority()) WorldId = FGuid::NewGuid();

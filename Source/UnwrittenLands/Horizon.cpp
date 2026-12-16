@@ -78,6 +78,9 @@ void AHorizonController::SetupInputComponent()
 {
     Super::SetupInputComponent();
     InputComponent->BindKey(EKeys::V, IE_Released, this, &AHorizonController::ToggleView);
+    InputComponent->BindKey(EKeys::P, IE_Released, this, &AHorizonController::ToggleCleanView);
+    InputComponent->BindKey(EKeys::O, IE_Released, this, &AHorizonController::Photograph);
+    InputComponent->BindKey(EKeys::Period, IE_Released, this, &AHorizonController::NextReferenceView);
     InputComponent->BindKey(EKeys::H, IE_Pressed, this, &AHorizonController::ShowControls);
     InputComponent->BindKey(EKeys::T, IE_Released, this, &AHorizonController::ChangeLight);
     InputComponent->BindKey(EKeys::Y, IE_Released, this, &AHorizonController::ChangeWind);

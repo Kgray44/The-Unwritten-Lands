@@ -15,7 +15,7 @@ AIsland* SoloIsland(AHorizonController* PC)
 {
     if (!PC->IsLocalController() || PC->GetNetMode()!=NM_Standalone || !PC->GetCharacter()) return nullptr;
     TActorIterator<AIsland> It(PC->GetWorld());
-    return It && It->Ready ? *It : nullptr;
+    return It && It->Ready && !It->IsShowcase() ? *It : nullptr;
 }
 
 FName RegionName(UWorld* World)
@@ -64,6 +64,7 @@ void AWaymarkHUD::Notify(const FString& Message)
 void AWaymarkHUD::DrawHUD()
 {
     Super::DrawHUD();
+    if (CleanView || CaptureFrame==GFrameCounter) return;
     if (!Canvas || !GEngine || Canvas->ClipX < 120.f || Canvas->ClipY < 90.f) return;
     const double Now = GetWorld()->GetTimeSeconds();
     const bool Intro = Caption.IsEmpty();
@@ -106,8 +107,9 @@ void AHorizonController::Notify(const FString& Message)
 
 void AHorizonController::ShowControls()
 {
+    if (auto* Overlay=Cast<AWaymarkHUD>(GetHUD())) Overlay->CleanView=false;
     Notify(GetNetMode() == NM_Standalone
-        ? TEXT("K  Save     L  Latest     B  Cycle saves     N  New island\nV  View     T  Sunset     Y  Wind     G  Graphics")
+        ? TEXT("K  Save     L  Latest     B  Cycle saves     N  New island\nV  View    T  Sunset    Y  Wind    G  Graphics    P  HUD    O  Photo")
         : TEXT("WASD  Move     Mouse  Look     Shift  Sprint     Space  Jump\nV  View     G  Graphics     Host only     T  Sunset     Y  Wind"));
 }
 

@@ -184,7 +184,7 @@ def enqueue(summary, level, limitations):
             summary=summary,
             map=level,
             limitations=limitations,
-            controls="WASD, mouse, Space, V, Shift, hold RMB to focus, H help, T sunset and Y wind (host), G graphics. Solo K save, N new, L latest, B previous.",
+            controls="WASD, mouse, Space, V, Shift, hold RMB to focus, H help, T sunset and Y wind (host), G graphics, P HUD, O photo. Solo K save, N new, L latest, B previous. Showcase only: period cycles cameras.",
             engine="5.9.0-61469031",
             dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS",
             target="Win64 Development",

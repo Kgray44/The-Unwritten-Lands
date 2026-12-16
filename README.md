@@ -66,6 +66,10 @@ In solo play, **K** saves a spot on dry ground. **N** creates a new island with 
 
 Hold the **right mouse button** to narrow the field of view and inspect the far shore. Release to return to the original lens. Tap **V**, **T** or **G** to change the view, daylight or graphics on key release.
 
+**P** hides or restores captions locally. **H** restores the help card. **O** takes a viewport screenshot and logs camera location, rotation and field of view. Look under the active user directory in Saved/Screenshots. Edit **MI_GoldenCoast** for wind sea relief, crest lace and ripple damping. Assign **MI_ClearCove** to restore the previous water shader.
+
+The optional **Showcase.cmd** launcher uses the same game with `-FiveFaces` and a separate user directory. In standalone showcase mode, the island uses a dedicated recipe and disables waymark operations. Tap **T** for Golden Coast, **P** for a clean view, then **period** to cycle eight cameras and return to the player. Edit the island's **Showcase → Reference Views** in Unreal. The other four Faces are planned. Normal play uses the original island and saves.
+
 Tap **Y** to raise the wind and again to ease it. Watch the trees and ripples first, then the larger swells. Try reversing halfway through. The host controls the transition. In **Weather → Front**, change the wind and swell multipliers or their separate rise times. **Wind At** and **Swell At** expose the current transition to Blueprints using server time. Wind direction stays fixed during the change. Weather is session state and is not saved with a waymark.
 
 Select **Cape • Island and tide** in the Outliner. The map displays a transient preview on open. In Details, expand **Island**, edit the Recipe seed, radius or relief and use **Preview**. **Clear Preview** removes the generated surfaces. Play rebuilds the region with collision. Terrain is procedural mesh geometry and cannot be sculpted with Landscape tools. The master materials are under `/Game/UnwrittenLands/Environment`.

@@ -94,9 +94,26 @@ class AWaymarkHUD : public AHUD
 public:
     virtual void DrawHUD() override;
     void Notify(const FString& Message);
+    bool CleanView = false;
+    uint64 CaptureFrame = MAX_uint64;
 private:
     FString Caption;
     double HideAt = 0.;
+};
+
+USTRUCT(BlueprintType)
+struct FCoastView
+{
+    GENERATED_BODY()
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Camera")
+    FName Label;
+    // Local offsets from the island origin, in Unreal centimetres.
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Camera")
+    FVector Location = FVector::ZeroVector;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Camera")
+    FRotator Rotation = FRotator::ZeroRotator;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Camera", meta=(ClampMin="20",ClampMax="110"))
+    float FieldOfView = 75;
 };
 
 UCLASS()
@@ -111,6 +128,10 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing=OnRep_Recipe, Category="Island")
     FIslandRecipe Recipe;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Showcase")
+    TArray<FCoastView> ReferenceViews;
+    bool IsShowcase() const;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island")
     TObjectPtr<UMaterialInterface> TerrainMaterial;
@@ -313,6 +334,12 @@ public:
     void ClientReturnToShore(bool Nearby);
     UFUNCTION(BlueprintCallable, Category="Camera")
     void ToggleView();
+    UFUNCTION(BlueprintCallable, Category="Camera")
+    void ToggleCleanView();
+    UFUNCTION(BlueprintCallable, Category="Camera")
+    void Photograph();
+    UFUNCTION(BlueprintCallable, Category="Camera")
+    void NextReferenceView();
     UFUNCTION(BlueprintCallable, Category="Discovery")
     void NewIsland();
     UFUNCTION(BlueprintCallable, Category="Discovery")
@@ -323,6 +350,8 @@ public:
 private:
     bool SentReady = false;
     bool FirstPerson = false;
+    TWeakObjectPtr<class ACameraActor> ReferenceCamera;
+    int32 ReferenceIndex = INDEX_NONE;
     bool Sprinting = false;
     void StartSprint();
     void StopSprint();

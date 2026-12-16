@@ -29,7 +29,8 @@ FLAGS = ("ShoreWalk", "FrameAudit", "csvGpuStats", "SunsetTest", "InspectTest",
          "FirTrial", "SecondCoast", "WindTest", "CloudTrial", "NeedleTrial", "CoastShadow",
          "PairAudit", "PairedWind", "WindOverrides", "ClearTrial", "OpaqueTrial",
          "CloudBudget", "NoCloudShadow", "PairBalanced", "KeepPIEQuality", "ExpectBalanced",
-         "MarramTrial", "GroundTrial", "DuneFloor", "LookDown")
+         "MarramTrial", "GroundTrial", "DuneFloor", "LookDown", "GoldenTrial",
+         "FiveFaces", "FaceRoute", "FaceAudit", "FaceShots")
 
 
 def capture(stream):
@@ -82,7 +83,7 @@ def audit(stream, trim=5):
     if trim < 0 or len(frames) <= 2*trim:
         raise ValueError("Insufficient frames for requested trim")
     window = frames[trim:len(frames)-trim]
-    if "CoastShots" in context["flags"]:
+    if any(k in context["flags"] for k in ("CoastShots","FaceShots")):
         raise ValueError("Repeat without -CoastShots for timing")
 
     def samples(key, rows=window):

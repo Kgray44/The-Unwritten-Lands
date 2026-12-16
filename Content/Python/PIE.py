@@ -222,12 +222,19 @@ class ShoreWalk:
                 trial = int((elapsed-1.)/1.5)
                 if trial >= 6:
                     self.island.set_actor_tick_enabled(True)
-                    self.tide.set_scalar_parameter_value("WaterRoughness", .094)
+                    if "-GoldenTrial" in cmdline:
+                        self.tide.set_scalar_parameter_value("CoastalDetail",1.)
+                    else:
+                        self.tide.set_scalar_parameter_value("WaterRoughness", .094)
                     return True
                 if trial == 3 and self.lens == 1:
                     send("Input.-key RightMouseButton")
                     self.lens = 3
                 value = (.094, .125, .094)[trial % 3]
+                if "-GoldenTrial" in cmdline:
+                    value = .060
+                    self.tide.set_scalar_parameter_value("PhaseG",0.)
+                    self.tide.set_scalar_parameter_value("CoastalDetail",float(trial%3==1))
                 if "-OpticsTrial" in cmdline:
                     value = (.094, .060, .094)[trial % 3]
                     self.tide.set_scalar_parameter_value("PhaseG", 0. if trial % 3 == 1 else .12)
@@ -375,6 +382,11 @@ def test_tick(dt):
         u.log_error(traceback.format_exc())
         finish("FAIL exception")
 
+if "-GoldenTrial" in cmdline:
+    assert "-unattended" in cmdline and "-OpticsTrial" not in cmdline and shore
+    golden=u.load_asset("/Game/UnwrittenLands/Environment/MI_GoldenCoast")
+    assert golden
+    u.GameplayStatics.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("ocean_material",golden)
 if "-MarramTrial" in cmdline or "-GroundTrial" in cmdline:
     from GroundTrial import apply_ground
     apply_ground(u.GameplayStatics.get_actor_of_class(editor.get_editor_world(),u.Island),cmdline)

@@ -1,0 +1,102 @@
+"""Dedicated editor only. -FiveFaces -FaceRoute -FaceShots or -FaceAudit."""
+import time
+import traceback
+import unreal as u
+
+options = u.SystemLibrary.get_command_line()
+assert all(k in options for k in ("-unattended","-FiveFaces","-FaceRoute"))
+shots = "-FaceShots" in options
+audit = "-FaceAudit" in options
+assert shots != audit
+editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
+level = u.get_editor_subsystem(u.LevelEditorSubsystem)
+gs = u.GameplayStatics
+deadline = time.monotonic()+90.
+done = False
+start = None
+events = [(0.2,"G"),(1.0,"G"),(1.8,"P"),(2.0,"T")]
+if audit:
+    events.append((12.7,"begin"))
+for i in range(8):
+    events.extend([(13.+i*2.5,"Period"),(14.85+i*2.5,i)])
+events.extend([(33.,"Period"), (33.5,"walk"), (36.,"stop"), (37.,"finish")])
+
+
+def finish():
+    global done, deadline
+    done = True
+    deadline = time.monotonic()+12.
+    if level.is_in_play_in_editor():
+        level.editor_request_end_play()
+
+
+def tick(dt):
+    global start, origin
+    if done:
+        if not level.is_in_play_in_editor() or time.monotonic()>deadline:
+            u.unregister_slate_post_tick_callback(token)
+            u.SystemLibrary.quit_editor()
+        return
+    try:
+        if time.monotonic()>deadline:
+            raise RuntimeError("Reference route timeout")
+        world = editor.get_game_world()
+        if not world:
+            return
+        pawn = gs.get_player_character(world,0)
+        now = gs.get_time_seconds(world)
+        if now<1 or not pawn or not pawn.get_controller():
+            return
+        pc = pawn.get_controller()
+        def send(cmd):
+            u.SystemLibrary.execute_console_command(world,cmd,pc)
+        def tap(key):
+            send("Input.+key "+key)
+            send("Input.-key "+key)
+        island = gs.get_actor_of_class(world,u.Island)
+        if start is None:
+            assert island.get_editor_property("recipe").get_editor_property("seed")==109
+            assert len(island.get_editor_property("reference_views"))==8
+            start = now
+            origin = pawn.get_actor_location()
+        if now-start < events[0][0]:
+            return
+        _,key = events.pop(0)
+        if isinstance(key,int):
+            camera=gs.get_player_camera_manager(world,0)
+            view=island.get_editor_property("reference_views")[key]
+            target=island.get_actor_location()+view.get_editor_property("location")
+            error=(camera.get_camera_location()-target).length()
+            angle=camera.get_camera_rotation()
+            desired=view.get_editor_property("rotation")
+            u.log(f"GENESIS_FACE index={key} cm={error:.3f} angle={angle} t={now-start:.3f}")
+            assert error<.5 and abs(angle.pitch-desired.pitch)<.1 and abs((angle.yaw-desired.yaw+180)%360-180)<.1
+            assert (origin-pawn.get_actor_location()).length()<5.
+            if shots:
+                tap("O")
+        elif key=="begin":
+            send("CsvProfile Start")
+        elif key=="walk":
+            assert pc.get_view_target()==pawn
+            send("Input.+key W")
+        elif key=="stop":
+            send("Input.-key W")
+            if audit:
+                send("CsvProfile Stop")
+            if shots:
+                tap("O")
+        elif key=="finish":
+            dist=(pawn.get_actor_location()-origin).length()
+            assert dist>300 and pawn.character_movement.is_moving_on_ground()
+            u.log(f"GENESIS_FACE PASS cameras=8 travel_cm={dist:.1f}")
+            finish()
+        else:
+            tap(key)
+    except Exception:
+        u.log_error(traceback.format_exc())
+        u.log("GENESIS_FACE FAIL")
+        finish()
+
+
+level.editor_request_begin_play()
+token=u.register_slate_post_tick_callback(tick)
