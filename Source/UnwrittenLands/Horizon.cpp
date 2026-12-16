@@ -1,0 +1,136 @@
+#include "Horizon.h"
+#include "Camera/CameraComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "EnhancedInputSubsystems.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "InputMappingContext.h"
+#include "UObject/ConstructorHelpers.h"
+
+namespace
+{
+AIsland* FindIsland(UWorld* World)
+{
+    TActorIterator<AIsland> It(World);
+    return It ? *It : nullptr;
+}
+}
+
+AHorizonMode::AHorizonMode()
+{
+    static ConstructorHelpers::FClassFinder<ACharacter> Walker(TEXT("/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter"));
+    DefaultPawnClass = Walker.Class;
+    PlayerControllerClass = AHorizonController::StaticClass();
+}
+
+void AHorizonMode::HandleStartingNewPlayer_Implementation(APlayerController* Player)
+{
+    Admit(Cast<AHorizonController>(Player));
+}
+
+void AHorizonMode::StartPlay()
+{
+    Super::StartPlay();
+    for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+        Admit(Cast<AHorizonController>(It->Get()));
+}
+
+void AHorizonMode::Admit(AHorizonController* Player)
+{
+    if (!Player || Player->GetPawn() || (!Player->IsLocalController() && !Player->ClientReady)) return;
+    AIsland* Island = FindIsland(GetWorld());
+    if (!Island || !Island->Ready) return;
+    for (int32 i=0; i<8; ++i)
+    {
+        FVector Location;
+        if (!Island->Landing(Location,i)) continue;
+        RestartPlayerAtTransform(Player, FTransform(FRotator(0,0,0),Location));
+        if (Player->GetPawn()) return;
+    }
+    UE_LOG(LogTemp, Error, TEXT("Genesis could not find a clear landing"));
+}
+
+AHorizonController::AHorizonController()
+{
+    static ConstructorHelpers::FObjectFinder<UInputMappingContext> Move(TEXT("/Game/Input/IMC_Default.IMC_Default"));
+    static ConstructorHelpers::FObjectFinder<UInputMappingContext> Look(TEXT("/Game/Input/IMC_MouseLook.IMC_MouseLook"));
+    Mappings.Add(Move.Object);
+    Mappings.Add(Look.Object);
+}
+
+void AHorizonController::BeginPlay()
+{
+    Super::BeginPlay();
+    if (auto* Input = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
+        for (const auto& Mapping : Mappings)
+            if (Mapping) Input->AddMappingContext(Mapping,0);
+}
+
+void AHorizonController::SetupInputComponent()
+{
+    Super::SetupInputComponent();
+    InputComponent->BindKey(EKeys::V, IE_Pressed, this, &AHorizonController::ToggleView);
+    InputComponent->BindKey(EKeys::LeftShift, IE_Pressed, this, &AHorizonController::StartSprint);
+    InputComponent->BindKey(EKeys::LeftShift, IE_Released, this, &AHorizonController::StopSprint);
+}
+
+void AHorizonController::PlayerTick(float Delta)
+{
+    Super::PlayerTick(Delta);
+    if (!HasAuthority() && IsLocalController() && !SentReady)
+    {
+        if (AIsland* Island = FindIsland(GetWorld()); Island && Island->Ready)
+        {
+            SentReady = true;
+            ServerReady(Island->Digest);
+        }
+    }
+    ACharacter* Walker = GetCharacter();
+    if (!Walker || Walker == Current.Get()) return;
+    Current = Walker;
+    ApplySpeed(Sprinting);
+    if (!IsLocalController()) return;
+    Camera = Walker->FindComponentByClass<UCameraComponent>();
+    Boom = Walker->FindComponentByClass<USpringArmComponent>();
+    if (Camera.IsValid() && Boom.IsValid())
+    {
+        CameraOffset = Boom->SocketOffset;
+        Boom->TargetArmLength = FollowDistance;
+        FirstPerson = false;
+    }
+}
+
+void AHorizonController::ServerReady_Implementation(uint32 RecipeDigest)
+{
+    AIsland* Island = FindIsland(GetWorld());
+    if (!Island || !Island->Ready || Island->Digest != RecipeDigest)
+    {
+        ClientMessage(TEXT("Island version mismatch. Rejoin using the host's build."));
+        return;
+    }
+    ClientReady = true;
+    if (auto* Mode = GetWorld()->GetAuthGameMode<AHorizonMode>()) Mode->Admit(this);
+}
+
+void AHorizonController::ToggleView()
+{
+    if (!IsLocalController() || !Current.IsValid() || !Camera.IsValid() || !Boom.IsValid()) return;
+    FirstPerson = !FirstPerson;
+    Boom->TargetArmLength = FirstPerson ? 0 : FollowDistance;
+    Boom->SocketOffset = FirstPerson ? FVector(0,0,64) : CameraOffset;
+    Current->GetMesh()->SetOwnerNoSee(FirstPerson);
+    UE_LOG(LogTemp, Display, TEXT("GENESIS_VIEW first=%d pawn=%s"), FirstPerson, *Current->GetName());
+}
+
+void AHorizonController::ApplySpeed(bool bSprint)
+{
+    Sprinting = bSprint;
+    if (GetCharacter()) GetCharacter()->GetCharacterMovement()->MaxWalkSpeed = bSprint ? SprintSpeed : WalkSpeed;
+}
+
+void AHorizonController::StartSprint() { ApplySpeed(true); if (!HasAuthority()) ServerSprint(true); }
+void AHorizonController::StopSprint() { ApplySpeed(false); if (!HasAuthority()) ServerSprint(false); }
+void AHorizonController::ServerSprint_Implementation(bool bSprint) { ApplySpeed(bSprint); }
