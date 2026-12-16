@@ -47,12 +47,13 @@ AIsland::AIsland()
     };
     View(TEXT("Open water"),79,0,2.2,-6,-23);
     View(TEXT("Shallows"),83,0,1.5,-46,12);
-    View(TEXT("Ridge"),-80,80,66,-22,-18);
+    View(TEXT("Ridge"),-80,80,66,-13,-12);
     View(TEXT("Clearing"),10,0,10.4,-8,4);
-    View(TEXT("Forest"),-4,-5,11,-2,-120);
-    View(TEXT("Forest edge"),-8,0,11,-7,0);
+    View(TEXT("Forest"),-6,60,13.71,4,53);
+    View(TEXT("Forest edge"),-8,58,13.85,-6,-15);
     View(TEXT("Headland"),84,1,2.3,6,-68);
     View(TEXT("Cove"),110,-43,2.8,-4,148);
+    SetFaceDefaults();
 }
 
 bool AIsland::IsShowcase() const
@@ -78,6 +79,7 @@ void AIsland::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeP
     DOREPLIFETIME(AIsland,TreeCover);
     DOREPLIFETIME(AIsland,SunStart);
     DOREPLIFETIME(AIsland,Evening);
+    DOREPLIFETIME(AIsland,Climate);
 }
 
 void AIsland::BeginPlay()
@@ -124,6 +126,7 @@ void AIsland::ClearGenerated()
     Generated.Reset();
     WindSurfaces.Reset();
     WeatherApplied=false;
+    FaceSettled=false;
     LegacyGust.Reset();
     Water=nullptr;
     HasSwell=false;
@@ -445,7 +448,8 @@ void AIsland::Tick(float DeltaSeconds)
     const AGameStateBase* State = GetWorld()->GetGameState();
     const double Now = GetWorld()->GetTimeSeconds();
     const double Time = State ? State->GetServerWorldTimeSeconds() : Now;
-    UpdateSun(Time);
+    if (HasFace()) ApplyFace(Time);
+    else UpdateSun(Time);
     UpdateClouds(Time,Now);
     ApplyWeather(Time,Now);
     UpdateShore(Time);

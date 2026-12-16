@@ -18,12 +18,14 @@ float AIsland::FrontProgress(double Time, bool SeaResponse) const
 
 FVector2D AIsland::WindAt(double ServerSeconds) const
 {
+    if (HasFace()) return WindVelocity*ClimateAt(ServerSeconds).Wind;
     const float Blend=FMath::SmoothStep(0.f,1.f,FrontProgress(ServerSeconds,false));
     return WindVelocity*FMath::Lerp(1.f,WindMultiplier,Blend);
 }
 
 float AIsland::SwellAt(double ServerSeconds) const
 {
+    if (HasFace()) return ClimateAt(ServerSeconds).Swell;
     const float Blend=FMath::SmoothStep(0.f,1.f,FrontProgress(ServerSeconds,true));
     return FMath::Clamp(SwellGain*FMath::Lerp(1.f,SwellMultiplier,Blend),0.f,2.f);
 }
@@ -72,7 +74,7 @@ void AIsland::UpdateClouds(double Time,double Now)
     if (!CloudSurface || Now<.001) return;
     // The engine layer multiplies its vector by a local clock. Use mean
     // travel since map start to avoid moving the whole sky on a gust.
-    const double Travel=Time+.6*(WindMultiplier-1.)*ExposureAt(Time);
+    const double Travel=CloudTravelAt(Time);
     const double Scale=CloudDrift*FVector2D(CloudDefault.R,CloudDefault.G).Size()*Travel/(Now*6.32455532);
     const FLinearColor Drift(WindVelocity.X*Scale,WindVelocity.Y*Scale,CloudDefault.B,CloudDefault.A);
     if (Drift==LastCloudVector) return;

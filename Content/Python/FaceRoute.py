@@ -20,6 +20,22 @@ if audit:
 for i in range(8):
     events.extend([(13.+i*2.5,"Period"),(14.85+i*2.5,i)])
 events.extend([(33.,"Period"), (33.5,"walk"), (36.,"stop"), (37.,"finish")])
+sequence = "-FaceSequence" in options
+if sequence:
+    deadline = time.monotonic()+185.
+    events = events[:3]
+    if audit:
+        events.append((2.2,"begin"))
+    cursor = 2.5
+    for which, key in enumerate(("One","Two","Three","Four","Five")):
+        events.append((cursor,key))
+        events.append((cursor+7.6,("settled",which)))
+        for i in range(8):
+            events.extend([(cursor+8.+i*1.6,"Period"),(cursor+9.2+i*1.6,i)])
+        events.append((cursor+20.8,"Period"))
+        cursor+=21.4
+    events.extend([(cursor,"Four"),(cursor+1.,"reverse"),(cursor+2.,"walk"),
+                   (cursor+4.5,"stop"),(cursor+5.5,"finish")])
 
 
 def finish():
@@ -57,12 +73,34 @@ def tick(dt):
         if start is None:
             assert island.get_editor_property("recipe").get_editor_property("seed")==109
             assert len(island.get_editor_property("reference_views"))==8
+            if sequence:
+                assert len(island.get_editor_property("faces"))==5
+                island.set_editor_property("transition_seconds",4.)
             start = now
             origin = pawn.get_actor_location()
         if now-start < events[0][0]:
             return
         _,key = events.pop(0)
-        if isinstance(key,int):
+        if isinstance(key,tuple):
+            goal=island.get_editor_property("faces")[key[1]]
+            sample=island.climate_at(now)
+            tide=next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                      if c.get_name()=="Tide").get_material(0)
+            assert sample.get_editor_property("title")==goal.get_editor_property("title")
+            for prop in ("wind","swell","gust","fog","foam","light","cloud_cover"):
+                assert abs(sample.get_editor_property(prop)-goal.get_editor_property(prop))<.0001, prop
+            assert abs(tide.get_scalar_parameter_value("SwellGain")-island.swell_at(now))<.003
+            assert abs(tide.get_scalar_parameter_value("FoamStrength")-sample.get_editor_property("foam"))<.003
+            pitch=gs.get_actor_of_class(world,u.DirectionalLight).get_actor_rotation().pitch
+            assert abs(pitch+sample.get_editor_property("elevation"))<.05
+            u.log(f"GENESIS_TARGET index={key[1]} speed={island.wind_at(now).length():.3f} sea={island.swell_at(now):.3f} pitch={pitch:.2f}")
+        elif key=="reverse":
+            before=island.wind_at(now).length(),island.swell_at(now)
+            assert island.select_face(0)
+            after=island.wind_at(now).length(),island.swell_at(now)
+            assert all(abs(a-b)<.001 for a,b in zip(before,after))
+            u.log(f"GENESIS_REVERSAL before={before} after={after}")
+        elif isinstance(key,int):
             camera=gs.get_player_camera_manager(world,0)
             view=island.get_editor_property("reference_views")[key]
             target=island.get_actor_location()+view.get_editor_property("location")
@@ -88,7 +126,7 @@ def tick(dt):
         elif key=="finish":
             dist=(pawn.get_actor_location()-origin).length()
             assert dist>300 and pawn.character_movement.is_moving_on_ground()
-            u.log(f"GENESIS_FACE PASS cameras=8 travel_cm={dist:.1f}")
+            u.log(f"GENESIS_FACE PASS cameras={40 if sequence else 8} travel_cm={dist:.1f}")
             finish()
         else:
             tap(key)

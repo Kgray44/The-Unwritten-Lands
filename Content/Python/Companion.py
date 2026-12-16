@@ -14,6 +14,8 @@ after = 0.
 last = ""
 paired_sun = "-PairedSun" in u.SystemLibrary.get_command_line()
 paired_wind = "-PairedWind" in u.SystemLibrary.get_command_line()
+paired_face = "-PairedFace" in u.SystemLibrary.get_command_line()
+assert not paired_face or (not paired_sun and not paired_wind and "-FaceControls" in u.SystemLibrary.get_command_line())
 override_front = "-WindOverrides" in u.SystemLibrary.get_command_line()
 assert not override_front or paired_wind
 pair_audit = "-PairAudit" in u.SystemLibrary.get_command_line()
@@ -41,7 +43,7 @@ def island_state(world):
     if not grove:
         raise RuntimeError("Missing Windward grove")
     waves = ()
-    if "-SwellTest" in u.SystemLibrary.get_command_line() and not paired_wind:
+    if "-SwellTest" in u.SystemLibrary.get_command_line() and not (paired_wind or paired_face):
         from SwellProbe import check_swell
         waves = check_swell(island, True)
     return (waves, island.get_editor_property("world_id").export_text(),
@@ -114,6 +116,10 @@ def tick(dt):
             u.log(f"GENESIS_PAIR joined {last} elapsed_s={time.monotonic()-requested:.3f} "
                   f"terrain={joined[-2]} grove={joined[-1]}")
             pc.toggle_view()
+            if paired_face:
+                authority = gs.get_actor_of_class(host,u.Island)
+                authority.set_editor_property("transition_seconds",8.)
+                u.SystemLibrary.execute_console_command(host,"Input.+key Four",local.get_controller())
             if paired_sun:
                 u.SystemLibrary.execute_console_command(host,"Input.+key T",local.get_controller())
             if paired_wind:
@@ -129,6 +135,8 @@ def tick(dt):
                 u.SystemLibrary.execute_console_command(host,"CsvProfile START",local.get_controller())
             after = now + (1.75 if "-HoldSun" in u.SystemLibrary.get_command_line() else 0.)
         elif stage == 1:
+            if paired_face:
+                u.SystemLibrary.execute_console_command(host,"Input.-key Four",local.get_controller())
             if paired_sun:
                 u.SystemLibrary.execute_console_command(host,"Input.-key T",local.get_controller())
             if paired_wind:
@@ -137,7 +145,10 @@ def tick(dt):
         elif stage == 2:
             key("-key W")
             key("-key LeftShift")
-            after = now + (10.0 if paired_sun or paired_wind else 1.0)
+            if paired_face:
+                key("+key One")
+                key("-key One")
+            after = now + (10.0 if paired_sun or paired_wind or paired_face else 1.0)
         else:
             if pair_audit:
                 u.SystemLibrary.execute_console_command(host,"CsvProfile STOP",local.get_controller())
@@ -159,6 +170,20 @@ def tick(dt):
                 u.log(f"GENESIS_SUN_PAIR pitches={pitches}")
                 assert all(abs(p + 9.) < .2 for p in pitches)
             assert distance > 350 and error < 15 and other.character_movement.is_moving_on_ground()
+            if paired_face:
+                for w in (host,peer):
+                    island=gs.get_actor_of_class(w,u.Island)
+                    sample=island.climate_at(now)
+                    assert sample.get_editor_property("title")=="Ocean Tempest"
+                    assert abs(island.wind_at(now).length()-17.709)<.01
+                    assert 1.65<island.swell_at(now)<1.88
+                    assert abs(island.swell_at(now+5.)-1.88)<.001
+                    tide=next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                              if c.get_name()=="Tide").get_material(0)
+                    stamp=gs.get_game_state(w).get_server_world_time_seconds()
+                    gain=tide.get_scalar_parameter_value("SwellGain")
+                    assert abs(island.swell_at(stamp)-gain)<.035
+                    u.log(f"GENESIS_PAIRED_FACE air={island.wind_at(now).length():.3f} gain={gain:.3f} swell={island.swell_at(now):.3f}")
             if paired_wind:
                 islands = [gs.get_actor_of_class(w,u.Island) for w in (host,peer)]
                 from SwellProbe import check_swell

@@ -13,7 +13,8 @@ float AIsland::GustAt(FVector WorldPosition, double ServerSeconds, float LagSeco
 {
     if (WindVelocity.Size()<.001) return 0.f;
     const double Metres=FVector2D::DotProduct(FVector2D(WorldPosition),WindVelocity.GetSafeNormal())*.01;
-    return float(Coast::Ramp(.2,1.,FMath::Sin(.42*(ServerSeconds-LagSeconds-Metres/12.))));
+    return float(Coast::Ramp(.2,1.,FMath::Sin(.42*(ServerSeconds-LagSeconds-Metres/12.))))*
+        (HasFace() ? ClimateAt(ServerSeconds).Gust : 1.f);
 }
 
 void AHorizonController::EndPlay(const EEndPlayReason::Type Reason)
@@ -50,7 +51,8 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
     const float Beach=1.f-float(Coast::Ramp(.5,9.,Height));
     WindLevel=FMath::Lerp(WindLevel,Exposure*Speed*(.48f+.52f*Gust),1.f-FMath::Exp(-Dt/.35f));
     const float SurfGain=FMath::Clamp(.72f+.28f*Island->SwellAt(Clock),.7f,1.2f);
-    const float TargetSurf=FMath::Min(1.f,(.05f+.84f*Beach)*(.8f+.2f*Speed)*SurfGain);
+    const float ProfileGain=Island->HasFace() ? Island->ClimateAt(Clock).Surf : 1.f;
+    const float TargetSurf=FMath::Min(1.f,(.05f+.84f*Beach)*(.8f+.2f*Speed)*SurfGain*ProfileGain);
     SurfLevel=FMath::Lerp(SurfLevel,TargetSurf,1.f-FMath::Exp(-Dt/.75f));
     auto Mix = [this,Island](TWeakObjectPtr<UAudioComponent>& Loop, USoundBase* Sound, float Volume)
     {

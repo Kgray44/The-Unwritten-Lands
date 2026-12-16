@@ -7,6 +7,7 @@
 #include "GameFramework/HUD.h"
 #include "ProceduralMeshComponent.h"
 #include "Scalability.h"
+#include "CoastClimate.h"
 #include "Horizon.generated.h"
 
 class UProceduralMeshComponent;
@@ -132,6 +133,15 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Showcase")
     TArray<FCoastView> ReferenceViews;
     bool IsShowcase() const;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Showcase")
+    TArray<FCoastClimate> Faces;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Showcase", meta=(ClampMin="1",ClampMax="180",Units="s"))
+    float TransitionSeconds = 10.f;
+    UFUNCTION(BlueprintPure, Category="Showcase")
+    FCoastClimate ClimateAt(double ServerSeconds) const;
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Showcase")
+    bool SelectFace(int32 Slot);
+    bool HasFace() const { return Climate.Slot!=INDEX_NONE; }
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island")
     TObjectPtr<UMaterialInterface> TerrainMaterial;
@@ -263,6 +273,13 @@ private:
     int32 NextRing = 0;
     bool HasRings = false;
     void UpdateShore(double Time);
+    UPROPERTY(Replicated)
+    FCoastTransition Climate;
+    void SetFaceDefaults();
+    void ApplyFace(double Time);
+    double CloudTravelAt(double Time) const;
+    double LastFaceEpoch=-1.;
+    bool FaceSettled=false;
 
     UPROPERTY(Transient, DuplicateTransient)
     TArray<TObjectPtr<UActorComponent>> Generated;
@@ -359,6 +376,7 @@ private:
     void EarlierWalk();
     void ShowControls();
     void ChangeLight();
+    void ChooseFace(int32 Slot);
     void CycleQuality();
     void ApplyQuality(int32 Level, bool CapOnly);
     void RestoreQuality();

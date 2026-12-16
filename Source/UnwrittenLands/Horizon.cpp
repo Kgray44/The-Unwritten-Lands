@@ -81,6 +81,16 @@ void AHorizonController::SetupInputComponent()
     InputComponent->BindKey(EKeys::P, IE_Released, this, &AHorizonController::ToggleCleanView);
     InputComponent->BindKey(EKeys::O, IE_Released, this, &AHorizonController::Photograph);
     InputComponent->BindKey(EKeys::Period, IE_Released, this, &AHorizonController::NextReferenceView);
+    if (FParse::Param(FCommandLine::Get(),TEXT("FiveFaces")) || FParse::Param(FCommandLine::Get(),TEXT("FaceControls")))
+    {
+        const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five};
+        for (int32 Index=0;Index<5;++Index)
+        {
+            FInputKeyBinding Binding(FInputChord(Keys[Index]),IE_Released);
+            Binding.KeyDelegate.GetDelegateForManualSet().BindUObject(this,&AHorizonController::ChooseFace,Index);
+            InputComponent->KeyBindings.Add(MoveTemp(Binding));
+        }
+    }
     InputComponent->BindKey(EKeys::H, IE_Pressed, this, &AHorizonController::ShowControls);
     InputComponent->BindKey(EKeys::T, IE_Released, this, &AHorizonController::ChangeLight);
     InputComponent->BindKey(EKeys::Y, IE_Released, this, &AHorizonController::ChangeWind);
@@ -93,12 +103,20 @@ void AHorizonController::SetupInputComponent()
     InputComponent->BindKey(EKeys::LeftShift, IE_Released, this, &AHorizonController::StopSprint);
 }
 
+void AHorizonController::ChooseFace(int32 Slot)
+{
+    if (!HasAuthority()) { Notify(TEXT("The host controls weather.")); return; }
+    if (auto* Island=FindIsland(GetWorld()); Island && Island->SelectFace(Slot))
+        Notify(Island->Faces[Slot].Title);
+}
+
 void AHorizonController::ChangeLight()
 {
     if (LastDaylightInput==GFrameCounter) return;
     LastDaylightInput=GFrameCounter;
     if (!HasAuthority()) { Notify(TEXT("The host controls daylight.")); return; }
     AIsland* Island=FindIsland(GetWorld());
+    if (Island && Island->HasFace()) { Notify(TEXT("Choose weather with 1 to 5.")); return; }
     if (!Island || !Island->ReverseDaylight()) Notify(TEXT("No movable sun on this map."));
     else Notify(TEXT("Changing daylight     T  Reverse"));
 }
@@ -108,6 +126,7 @@ void AHorizonController::ChangeWind()
     if (LastWindInput==GFrameCounter) return;
     LastWindInput=GFrameCounter;
     if (!HasAuthority()) { Notify(TEXT("The host controls the wind.")); return; }
+    if (auto* Active=FindIsland(GetWorld()); Active && Active->HasFace()) { Notify(TEXT("Choose weather with 1 to 5.")); return; }
     if (AIsland* Island=FindIsland(GetWorld()))
         Notify(Island->TurnWind() ? TEXT("Wind rising     Y  Ease the wind") : TEXT("Wind easing     Y  Raise the wind"));
 }
