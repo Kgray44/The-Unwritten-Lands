@@ -46,6 +46,7 @@ void AIsland::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeP
     DOREPLIFETIME(AIsland,Recipe);
     DOREPLIFETIME(AIsland,WorldId);
     DOREPLIFETIME(AIsland,WindVelocity);
+    DOREPLIFETIME(AIsland,WindFront);
     DOREPLIFETIME(AIsland,SwellGain);
     DOREPLIFETIME(AIsland,Choppiness);
     DOREPLIFETIME(AIsland,TreeCover);
@@ -89,6 +90,7 @@ void AIsland::ClearGenerated()
         if (IsValid(Part)) Part->DestroyComponent();
     Generated.Reset();
     WindSurfaces.Reset();
+    WeatherApplied=false;
     LegacyGust.Reset();
     Water=nullptr;
     HasSwell=false;
@@ -253,7 +255,6 @@ void AIsland::Build()
         {
             Water = OceanMesh->CreateDynamicMaterialInstance(0,OceanMaterial);
             if (Water) WindSurfaces.Add(Water);
-            ApplyWaves();
         }
         else OceanMesh->SetMaterial(0,OceanMaterial);
     }
@@ -263,6 +264,9 @@ void AIsland::Build()
         float Value = 0.f;
         LegacyGust.Add(Material->GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("GustStrength"))),Value));
     }
+    const AGameStateBase* Clock=GetWorld()->GetGameState();
+    const double Now=GetWorld()->GetTimeSeconds();
+    ApplyWeather(Clock ? Clock->GetServerWorldTimeSeconds() : Now,Now);
     Ready = true;
     UE_LOG(LogTemp,Display,TEXT("GENESIS_ISLAND digest=%08x vertices=%d sample_ms=%.2f collision_ms=%.2f total_ms=%.2f"),
         Digest,Count,(MeshStart-Start)*1000.,(CollisionEnd-MeshStart)*1000.,(FPlatformTime::Seconds()-Start)*1000.);
@@ -399,14 +403,32 @@ void AIsland::Tick(float DeltaSeconds)
     const double Now = GetWorld()->GetTimeSeconds();
     const double Time = State ? State->GetServerWorldTimeSeconds() : Now;
     UpdateSun(Time);
-    ApplyWaves();
+    ApplyWeather(Time,Now);
+    UpdateShore(Time);
+}
+
+void AIsland::ApplyWeather(double Time, double Now)
+{
+    const float Gain=SwellAt(Time), Chop=FMath::Clamp(Choppiness,0.f,1.f);
+    if (Water && HasSwell)
+    {
+        if (!WeatherApplied || AppliedSwell!=Gain) Water->SetScalarParameterValue(TEXT("SwellGain"),Gain);
+        if (!WeatherApplied || AppliedChop!=Chop) Water->SetScalarParameterValue(TEXT("Choppiness"),Chop);
+    }
+    const FVector2D Wind=WindAt(Time);
+    const FLinearColor Vector(Wind.X,Wind.Y,0);
+    const float Offset=float(Time-Now);
     for (int32 Index=0; Index<WindSurfaces.Num(); ++Index)
     {
         UMaterialInstanceDynamic* Material=WindSurfaces[Index];
-        Material->SetVectorParameterValue(TEXT("WindVelocity"),FLinearColor(WindVelocity.X,WindVelocity.Y,0));
-        Material->SetScalarParameterValue(TEXT("TimeOffset"),float(Time-Now));
+        if (!WeatherApplied || AppliedWind!=Vector) Material->SetVectorParameterValue(TEXT("WindVelocity"),Vector);
+        if (!WeatherApplied || AppliedTimeOffset!=Offset) Material->SetScalarParameterValue(TEXT("TimeOffset"),Offset);
         if (LegacyGust[Index])
             Material->SetScalarParameterValue(TEXT("GustStrength"),float(Coast::Ramp(.2,1.,FMath::Sin(Time*.42))));
     }
-    UpdateShore(Time);
+    AppliedWind=Vector;
+    AppliedTimeOffset=Offset;
+    AppliedChop=Chop;
+    AppliedSwell=Gain;
+    WeatherApplied=true;
 }

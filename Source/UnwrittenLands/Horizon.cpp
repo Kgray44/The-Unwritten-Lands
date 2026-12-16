@@ -76,6 +76,7 @@ void AHorizonController::SetupInputComponent()
     InputComponent->BindKey(EKeys::V, IE_Released, this, &AHorizonController::ToggleView);
     InputComponent->BindKey(EKeys::H, IE_Pressed, this, &AHorizonController::ShowControls);
     InputComponent->BindKey(EKeys::T, IE_Released, this, &AHorizonController::ChangeLight);
+    InputComponent->BindKey(EKeys::Y, IE_Released, this, &AHorizonController::ChangeWind);
     InputComponent->BindKey(EKeys::G, IE_Released, this, &AHorizonController::CycleQuality);
     InputComponent->BindKey(EKeys::N, IE_Pressed, this, &AHorizonController::NewIsland);
     InputComponent->BindKey(EKeys::K, IE_Pressed, this, &AHorizonController::SaveWaymark);
@@ -93,6 +94,15 @@ void AHorizonController::ChangeLight()
     AIsland* Island=FindIsland(GetWorld());
     if (!Island || !Island->ReverseDaylight()) Notify(TEXT("No movable sun on this map."));
     else Notify(TEXT("Changing daylight     T  Reverse"));
+}
+
+void AHorizonController::ChangeWind()
+{
+    if (LastWindInput==GFrameCounter) return;
+    LastWindInput=GFrameCounter;
+    if (!HasAuthority()) { Notify(TEXT("The host controls the wind.")); return; }
+    if (AIsland* Island=FindIsland(GetWorld()))
+        Notify(Island->TurnWind() ? TEXT("Wind rising     Y  Ease the wind") : TEXT("Wind easing     Y  Raise the wind"));
 }
 
 void AHorizonController::RestoreQuality()

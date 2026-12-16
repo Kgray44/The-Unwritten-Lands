@@ -25,7 +25,8 @@ CONTEXT = ("engineversion", "config", "deviceprofile", "gpu", "gpudriver", "rhin
            "rhifeaturelevel", "systemresolution.resx", "systemresolution.resy")
 FLAGS = ("ShoreWalk", "FrameAudit", "csvGpuStats", "SunsetTest", "InspectTest",
          "BalancedRoute", "OriginalGrid", "OpticsTrial",
-         "GroveTest", "SwellTest", "CoastAudio", "CoastShots", "QualityTest")
+         "GroveTest", "SwellTest", "CoastAudio", "CoastShots", "QualityTest",
+         "FirTrial", "SecondCoast", "WindTest", "CloudTrial")
 
 
 def capture(stream):
@@ -113,7 +114,7 @@ def audit(stream, trim=5):
         "gauges": {key: summary(samples(key)) for key in GAUGES},
         "active_gpu_passes_ms": {key: summary(samples(key)) for key in header
                                  if key.startswith("GPU/") and
-                                 any(s in key.lower() for s in ("water", "shadow", "basepass", "reflection"))},
+                                 any(s in key.lower() for s in ("water", "shadow", "basepass", "reflection", "cloud"))},
     }
 
 

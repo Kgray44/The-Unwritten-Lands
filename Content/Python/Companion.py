@@ -13,6 +13,7 @@ stage = 0
 after = 0.
 last = ""
 paired_sun = "-PairedSun" in u.SystemLibrary.get_command_line()
+paired_wind = "-PairedWind" in u.SystemLibrary.get_command_line()
 
 def island_state(world):
     """Sample once at join and again after movement. Keep world IDs out of logs."""
@@ -29,7 +30,7 @@ def island_state(world):
     if not grove:
         raise RuntimeError("Missing Windward grove")
     waves = ()
-    if "-SwellTest" in u.SystemLibrary.get_command_line():
+    if "-SwellTest" in u.SystemLibrary.get_command_line() and not paired_wind:
         from SwellProbe import check_swell
         waves = check_swell(island, True)
     return (waves, island.get_editor_property("world_id").export_text(),
@@ -92,17 +93,21 @@ def tick(dt):
             pc.toggle_view()
             if paired_sun:
                 u.SystemLibrary.execute_console_command(host,"Input.+key T",local.get_controller())
+            if paired_wind:
+                u.SystemLibrary.execute_console_command(host,"Input.+key Y",local.get_controller())
             key("+key LeftShift")
             key("+key W")
             after = now + (1.75 if "-HoldSun" in u.SystemLibrary.get_command_line() else 0.)
         elif stage == 1:
             if paired_sun:
                 u.SystemLibrary.execute_console_command(host,"Input.-key T",local.get_controller())
+            if paired_wind:
+                u.SystemLibrary.execute_console_command(host,"Input.-key Y",local.get_controller())
             after = now + 2.0
         elif stage == 2:
             key("-key W")
             key("-key LeftShift")
-            after = now + (10.0 if paired_sun else 1.0)
+            after = now + (10.0 if paired_sun or paired_wind else 1.0)
         else:
             if island_state(host) != joined or island_state(peer) != joined:
                 raise RuntimeError("Island state changed during paired movement")
@@ -122,6 +127,14 @@ def tick(dt):
                 u.log(f"GENESIS_SUN_PAIR pitches={pitches}")
                 assert all(abs(p + 9.) < .2 for p in pitches)
             assert distance > 350 and error < 15 and other.character_movement.is_moving_on_ground()
+            if paired_wind:
+                islands = [gs.get_actor_of_class(w,u.Island) for w in (host,peer)]
+                from SwellProbe import check_swell
+                assert check_swell(islands[0]) == check_swell(islands[1])
+                states = [(i.wind_at(now).length(),i.swell_at(now),i.swell_at(now+15.)) for i in islands]
+                assert all(air>12. and 1.3<gain<end and abs(end-1.65)<.001 for air,gain,end in states)
+                assert all(abs(a-b)<.001 for a,b in zip(*states))
+                u.log(f"GENESIS_FRONT_PAIR wind_and_swell={states}")
             assert (here-local.get_actor_location()).length() > 350
             u.log("GENESIS_PAIR PASS local listen server and remote client")
             finish()

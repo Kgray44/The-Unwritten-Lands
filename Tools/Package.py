@@ -184,7 +184,7 @@ def enqueue(summary, level, limitations):
             summary=summary,
             map=level,
             limitations=limitations,
-            controls="WASD, mouse, Space, V, Shift, hold RMB to focus, H help, T sunset (host), G graphics. Solo K save, N new, L latest, B previous.",
+            controls="WASD, mouse, Space, V, Shift, hold RMB to focus, H help, T sunset and Y wind (host), G graphics. Solo K save, N new, L latest, B previous.",
             engine="5.9.0-61469031",
             dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS",
             target="Win64 Development",
@@ -353,7 +353,7 @@ def smoke(job):
         and re.search(r"GENESIS_ISLAND digest=[0-9a-f]{8} vertices=66049 ", data)
         and (not job["map"].endswith("/L_Windward") or all(
             re.search(rf"GENESIS_GROVE SM_{mesh} count=[1-9]\d* ", data)
-            for mesh in ("Grass", "Boulder", "Spruce")
+            for mesh in ("Grass", "Boulder", "(?:Spruce|Fir)")
         ))
         and "Fatal error" not in data
         and len(locations) > 30

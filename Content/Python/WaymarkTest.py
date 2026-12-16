@@ -4,6 +4,7 @@ import traceback
 import unreal as u
 
 assert "-WaymarkTest" in u.SystemLibrary.get_command_line()
+wind_test = "-WindTest" in u.SystemLibrary.get_command_line()
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 phase = 0
@@ -46,8 +47,12 @@ def advance(dt):
         next_time = now+1.5
         if phase == 0:
             original = seed
+            if wind_test:
+                input_cmd("+key Y")
             input_cmd("+key W")
         elif phase == 1:
+            if wind_test:
+                input_cmd("-key Y")
             input_cmd("-key W")
         elif phase == 2:
             assert pawn.character_movement.is_moving_on_ground() and pos.x>300
@@ -67,6 +72,14 @@ def advance(dt):
             pc.continue_walk()
         elif phase == 7:
             assert seed == second and abs(pos.x)<10 and pawn.character_movement.is_moving_on_ground()
+            if wind_test:
+                air = actor.wind_at(now).length()
+                gain = actor.swell_at(now)
+                mid = next(c for c in actor.get_components_by_class(u.ProceduralMeshComponent)
+                           if c.get_name()=="Tide").get_material(0)
+                observed = mid.get_scalar_parameter_value("SwellGain")
+                assert air>13 and gain>1.15 and abs(gain-observed)<.04
+                u.log(f"GENESIS_WIND_RELOAD air={air:.3f} gain={gain:.3f} material={observed:.3f}")
             u.log("GENESIS_WAYMARK PASS save, new, earlier, continue")
             finish()
         phase += 1

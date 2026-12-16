@@ -84,6 +84,13 @@ class ShoreWalk:
         self.peak_speed = 0
         self.lens = 0
         self.focus_test = "-InspectTest" in cmdline
+        self.wind_test = "-WindTest" in cmdline
+        self.wind_stage = 0
+        self.wind_release = False
+        self.wind_last = None
+        if self.wind_test:
+            self.surface = next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                                if c.get_name() == "Tide").get_material(0)
         self.glint_test = self.focus_test and shots and "-GlintTest" in cmdline
         self.trials = 0
         u.log(f"GENESIS_SHORE coast_cm={self.coast:.1f} captures={shots}")
@@ -91,6 +98,35 @@ class ShoreWalk:
     def tick(self, world, pawn, pos, t, grounded):
         def send(command):
             u.SystemLibrary.execute_console_command(world, command, pawn.get_controller())
+
+        if self.wind_test:
+            now = u.GameplayStatics.get_time_seconds(world)
+            air = self.island.wind_at(now).length()
+            gain = self.island.swell_at(now)
+            observed = self.surface.get_scalar_parameter_value("SwellGain")
+            assert abs(observed-gain) < .055
+            if self.wind_last:
+                last_air, last_gain, last_time = self.wind_last
+                assert abs(air-last_air) < 1.6*(now-last_time)+.005
+                assert abs(gain-last_gain) < .06*(now-last_time)+.002
+            self.wind_last = air, gain, now
+            if self.wind_release:
+                send("Input.-key Y")
+                self.wind_release = False
+            elif self.wind_stage < 3 and t > (.15, 4., 5.)[self.wind_stage]:
+                u.log(f"GENESIS_FRONT stage={self.wind_stage} air={air:.3f} swell={gain:.3f}")
+                if self.wind_stage == 1:
+                    assert 9 < air < 12 and 1.02 < gain < 1.14
+                    self.before = air
+                if self.wind_stage == 2:
+                    assert air < self.before
+                send("Input.+key Y")
+                self.wind_release = True
+                self.wind_stage += 1
+            elif self.wind_stage == 3 and t>12.:
+                u.log(f"GENESIS_FRONT settled air={air:.3f} swell={gain:.3f} material={observed:.3f}")
+                assert air>13 and 1.25 < gain < 1.5
+                self.wind_stage += 1
 
         x, y, z = pos.x-self.origin.x, pos.y-self.origin.y, pos.z-self.origin.z
         # Hold the synthetic route on +X even if an external mouse moves during PIE.
@@ -215,6 +251,8 @@ class ShoreWalk:
                 if abs(self.original_fov-fov) > .1:
                     raise RuntimeError("Inspection view did not restore")
                 u.log(f"GENESIS_INSPECT restored={fov}")
+                if self.wind_test:
+                    assert self.wind_stage == 4 and gain > 1.55
                 return True
         return False
 
@@ -337,10 +375,18 @@ def test_tick(dt):
         u.log_error(traceback.format_exc())
         finish("FAIL exception")
 
-if "-OriginalGrid" in cmdline or "-OpticsTrial" in cmdline:
+if any(flag in cmdline for flag in ("-OriginalGrid","-OpticsTrial","-FirTrial","-SecondCoast")):
     assert "-unattended" in cmdline and shore
     # Dedicated editor only. PIE duplicates these overrides. Never save the map.
     coast = u.GameplayStatics.get_actor_of_class(editor.get_editor_world(), u.Island)
+    if "-FirTrial" in cmdline:
+        fir = u.load_asset("/Game/UnwrittenLands/Environment/SM_Fir")
+        assert fir
+        coast.set_editor_property("spruce", fir)
+    if "-SecondCoast" in cmdline:
+        recipe = coast.get_editor_property("recipe")
+        recipe.set_editor_property("seed", 87651)
+        coast.set_editor_property("recipe", recipe)
     if "-OriginalGrid" in cmdline:
         coast.set_editor_property("shore_detail_depth", 0.)
     if "-OpticsTrial" in cmdline:

@@ -148,6 +148,19 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Weather", meta=(Units="m/s"))
     FVector2D WindVelocity = FVector2D(6.,2.);
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Front", meta=(ClampMin="1",ClampMax="3"))
+    float WindMultiplier = 2.1f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Front", meta=(ClampMin="1",ClampMax="2"))
+    float SwellMultiplier = 1.65f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Front", meta=(ClampMin="3",ClampMax="120",Units="s"))
+    float WindRiseSeconds = 7.f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Front", meta=(ClampMin="3",ClampMax="180",Units="s"))
+    float SwellRiseSeconds = 18.f;
+    UFUNCTION(BlueprintPure, Category="Weather")
+    FVector2D WindAt(double ServerSeconds) const;
+    UFUNCTION(BlueprintPure, Category="Weather")
+    float SwellAt(double ServerSeconds) const;
+    bool TurnWind();
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound")
     TObjectPtr<USoundBase> Boughs;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound")
@@ -206,7 +219,10 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Water;
     bool HasSwell = false;
-    void ApplyWaves();
+    void ApplyWeather(double Time, double Now);
+    bool WeatherApplied = false;
+    FLinearColor AppliedWind = FLinearColor::Black;
+    float AppliedTimeOffset = 0.f, AppliedSwell = 0.f, AppliedChop = 0.f;
     struct FShoreTrack
     {
         FVector DryPosition = FVector::ZeroVector;
@@ -235,6 +251,10 @@ private:
     double SunStart = 0.;
     UPROPERTY(Replicated)
     bool Evening = false;
+    // X is the server timestamp. Y and Z are the two linear ramps at reversal.
+    UPROPERTY(Replicated)
+    FVector4 WindFront = FVector4(0.,0.,0.,0.);
+    float FrontProgress(double Time, bool SeaResponse) const;
     void FindSun();
     void UpdateSun(double Time);
     void Populate(const TArray<FVector>& Points);
@@ -306,6 +326,8 @@ private:
     FVector CameraOffset = FVector::ZeroVector;
     float OriginalFov = 90.f;
     uint64 LastDaylightInput = MAX_uint64;
+    uint64 LastWindInput = MAX_uint64;
+    void ChangeWind();
     uint64 LastQualityInput = MAX_uint64;
     uint64 LastViewInput = MAX_uint64;
     TWeakObjectPtr<AIsland> Soundscape;

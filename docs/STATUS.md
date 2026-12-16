@@ -154,3 +154,24 @@ See 012-Base, 012-Grid and 012-Optics. No frame exceeded 33.3 ms. Median SingleL
 The optical master increased fully white pixels from 2.645% to 3.421% in the focused sunset capture. A separate fixed phase comparison alternated the master, a lower roughness and phase, then the master again. At 45° the sequence was 3.00%, 2.12%, 3.00%. At 90° it was 0.60%, 0.48%, 0.66%. MI_ClearCove uses the middle setting, roughness 0.060 and phase 0. The fresh integrated route reached 2.55% and 0.47% respectively. Some clipping and stippled cliff reflections remain. See 012-Glint.log, 012-PIE.log and captures 67–81. The GPU table predates the instance adjustment.
 
 PASS for the integrated map and 012-Pair.log. Both local worlds sampled matching waves and sunset angles. Server movement 14.87 m, reported discrepancy zero. PASS for 012-Saves.log in the isolated test namespace. Saved at X 6.30 m, created another island, returned to the earlier spot and continued to the new arrival.
+
+PASS for Windows package 12, c6e3e0c. No errors or warnings in the cook summary. Stage integrity, movement and clean exit verified. Slot 8 retired, slots 9–12 retained.
+
+## Rising Wind • 2026-12-16
+
+Tap Y to change the wind. The host replicates a transition timestamp, starting progress for wind and swell and the desired direction of change. The 7 s wind ramp affects vegetation, short waves and the audio mix. The 18 s swell ramp affects the wave mesh, query and surf. Reversing the ramp does not reset wave phase. Session weather continues across a solo visit. The particle velocity is the instantaneous orbital approximation at the current gain and omits the gain derivative.
+
+- PASS for 013-PIE.log, captures 82–86. The host raised, eased and raised wind again. Wind sampled 6.32, 10.27, 8.89 and 13.28 m/s. The changing material gain stayed within 0.055 of the sampled swell. The camera restored its 90° view. Recorded 37 steps and surf levels of 0.048 to 0.891. Application mute logged.
+- PASS for 013-Pair.log. Both local worlds sampled 13.28 m/s wind, swell 1.481 and projected gain 1.65 using the same timestamp. Host travel 14.79 m, zero reported discrepancy and unchanged island digest 87b1154d. External multiplayer and late join during an active transition remain untested.
+- Cached material values invalidate when rebuilding the island. The old Left Shift debug action no longer logged on the sprint. CPU savings from these changes remain unmeasured. 26 local tool tests passed.
+- PASS for 013-Visit.log. After a save, a new island, an earlier visit and a return to the latest island, wind speed was 13.28 m/s. Swell gain measured 1.246 at the query and 1.243 at the material during the ongoing change.
+
+### Conifer comparison
+
+Fidelity returned Tools/Fir.py. The original geometry has a curved trunk, flared roots, 100 limbs and 964 needle sprays. The native SM_Fir uses one wind material and 21,108 / 6,202 / 2,738 triangles across three detail levels, compared with 5,708 for the earlier spruce. The trunk capsule retains its existing offset, radius and length.
+
+- PASS for 013-Fir, 013-GroveBase, 013-GroveFir and 013-Second. Both trees approached on heading −120.9° from 11.64 m, using both camera modes and a sweep in Balanced. The second coast used another seed and heading 62.21°. The two islands had 2,191 and 1,915 tree instances. Both returned a trunk hit and a boulder hit. See captures 87–98.
+- The new mesh opens the crown and breaks up the old angular silhouette. The close approach still exposes solid triangular sprays, dark undersides and smooth bark. Review a separate needle and bark material against these captures. Temporal transitions and vegetation overdraw need further measurement.
+- PASS for the two Balanced sunset sprints 013-Baseline and 013-FirBench. Median GPU time went from 4.17 to 4.43 ms, shadow depth from 0.56 to 0.67 ms, game thread from 7.35 to 7.48 ms and render thread from 4.86 to 5.12 ms. Frame p95 was 16.67 ms in both. No frame exceeded 33.3 ms. Peak local GPU memory went from 3493 to 3465 MiB, physical usage from 3859 to 3868 MiB. Median draws rose from 164 to 167. These single runs end at the water and underrepresent sustained dense canopy.
+
+PASS for the saved map. See 013-PIEFinal and 013-PairFinal, captures 99-103. The sprint reached 66.84 m, both collision probes hit, and the host and peer agreed on the wind and swell with all 2,191 firs.

@@ -1,13 +1,5 @@
 #include "Horizon.h"
 #include "CoastSwell.h"
-#include "Materials/MaterialInstanceDynamic.h"
-
-void AIsland::ApplyWaves()
-{
-    if (!Water || !HasSwell) return;
-    Water->SetScalarParameterValue(TEXT("SwellGain"),FMath::Clamp(SwellGain,0.f,2.f));
-    Water->SetScalarParameterValue(TEXT("Choppiness"),FMath::Clamp(Choppiness,0.f,1.f));
-}
 
 FCoastalWater AIsland::WaterAt(FVector WorldPosition, double ServerSeconds) const
 {
@@ -29,7 +21,7 @@ FCoastalWater AIsland::WaterAt(FVector WorldPosition, double ServerSeconds) cons
     if (Height>=0.) return Sample;
     Sample.MeanDepth=-Height;
     const auto S=Coast::AtPoint(WorldPosition.X*.01,WorldPosition.Y*.01,ServerSeconds,
-                                -Height*.01,HasSwell ? SwellGain : 0.,Choppiness);
+                                -Height*.01,HasSwell ? SwellAt(ServerSeconds) : 0.,Choppiness);
     Sample.Valid=S.Wet;
     Sample.HasSwell=HasSwell;
     Sample.SurfaceZ=GetActorLocation().Z+100.*S.Height;

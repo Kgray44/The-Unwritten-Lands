@@ -46,10 +46,12 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
     const float Height=Island->ElevationMetres(XY);
     const float Exposure=1.f-.78f*float(Coast::Ramp(1.,9.,Island->ElevationMetres(Upwind)-Height));
     const float Gust=Island->GustAt(P,Clock,.25f);
-    const float Speed=FMath::Clamp(float(Island->WindVelocity.Size()/10.),0.f,1.f);
+    const float Speed=FMath::Clamp(float(Island->WindAt(Clock).Size()/10.),0.f,1.f);
     const float Beach=1.f-float(Coast::Ramp(.5,9.,Height));
     WindLevel=FMath::Lerp(WindLevel,Exposure*Speed*(.48f+.52f*Gust),1.f-FMath::Exp(-Dt/.35f));
-    SurfLevel=FMath::Lerp(SurfLevel,(.05f+.84f*Beach)*(.8f+.2f*Speed),1.f-FMath::Exp(-Dt/.75f));
+    const float SurfGain=FMath::Clamp(.72f+.28f*Island->SwellAt(Clock),.7f,1.2f);
+    const float TargetSurf=FMath::Min(1.f,(.05f+.84f*Beach)*(.8f+.2f*Speed)*SurfGain);
+    SurfLevel=FMath::Lerp(SurfLevel,TargetSurf,1.f-FMath::Exp(-Dt/.75f));
     auto Mix = [this,Island](TWeakObjectPtr<UAudioComponent>& Loop, USoundBase* Sound, float Volume)
     {
         const float Gain=Island->Ambience*Volume;
