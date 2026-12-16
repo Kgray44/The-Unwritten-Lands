@@ -82,7 +82,7 @@ return saturate(lerp(sea, FoamTint.rgb, foam));
 """
 
 
-def _create(name, code, parameters, ocean=False):
+def _create(name, code, parameters, ocean=False, displacement=None):
     path = ROOT + "/" + name
     if ue.EditorAssetLibrary.does_asset_exist(path):
         existing = ue.EditorAssetLibrary.load_asset(path)
@@ -113,6 +113,9 @@ def _create(name, code, parameters, ocean=False):
     }
     if ocean:
         sources["ClockSeconds"] = node("Time", -980, -30)
+    if displacement:
+        sources["PositionCm"].set_editor_property("world_position_shader_offset",
+            ue.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
     for index, (key, default) in enumerate(parameters.items()):
         vector = isinstance(default, tuple)
         sources[key] = node(
@@ -133,6 +136,14 @@ def _create(name, code, parameters, ocean=False):
                       ("SurfaceRough", ue.MaterialProperty.MP_ROUGHNESS)):
         if not MEL.connect_material_property(custom, pin, prop):
             raise RuntimeError(f"Unconnected {path} property {prop}")
+    if displacement:
+        motion = node("Custom", -475, -680, description="Long wave displacement in cm", code=displacement)
+        for pin in ("PositionCm", "VertexData", "ClockSeconds", "TimeOffset", "SwellGain", "Choppiness"):
+            MEL.add_custom_input(motion, pin)
+            if not MEL.connect_material_expressions(sources[pin], "", motion, pin):
+                raise RuntimeError("Displacement input " + pin)
+        if not MEL.connect_material_property(motion, "", ue.MaterialProperty.MP_WORLD_POSITION_OFFSET):
+            raise RuntimeError("Displacement output")
     MEL.layout_material_expressions(material)
     errors = MEL.recompile_material(material)
     if errors:

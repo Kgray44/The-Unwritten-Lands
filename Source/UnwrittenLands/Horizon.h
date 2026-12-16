@@ -26,6 +26,26 @@ public:
     virtual void GetMeshId(FString& OutMeshId) override { OutMeshId = GeometryKey; }
 };
 
+// The analytic long waves exclude cosmetic ripples. Values are in UE world
+// centimetres, seconds and centimetres per second. No solid water collision.
+USTRUCT(BlueprintType)
+struct FCoastalWater
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly, Category="Water")
+    bool Valid = false;
+    UPROPERTY(BlueprintReadOnly, Category="Water")
+    bool HasSwell = false;
+    UPROPERTY(BlueprintReadOnly, Category="Water")
+    double SurfaceZ = 0.;
+    UPROPERTY(BlueprintReadOnly, Category="Water")
+    double MeanDepth = 0.;
+    UPROPERTY(BlueprintReadOnly, Category="Water")
+    FVector Normal = FVector::UpVector;
+    UPROPERTY(BlueprintReadOnly, Category="Water")
+    FVector ParticleVelocity = FVector::ZeroVector;
+};
+
 USTRUCT(BlueprintType)
 struct FIslandRecipe
 {
@@ -97,6 +117,12 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island")
     TObjectPtr<UMaterialInterface> OceanMaterial;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Water", meta=(ClampMin="0",ClampMax="2"))
+    float SwellGain = 1.f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Water", meta=(ClampMin="0",ClampMax="1"))
+    float Choppiness = .65f;
+    UFUNCTION(BlueprintPure, Category="Water")
+    FCoastalWater WaterAt(FVector WorldPosition, double ServerSeconds) const;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
     TObjectPtr<UStaticMesh> Spruce;
@@ -172,6 +198,8 @@ private:
 
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Water;
+    bool HasSwell = false;
+    void ApplyWaves();
 
     UPROPERTY(Transient, DuplicateTransient)
     TArray<TObjectPtr<UActorComponent>> Generated;

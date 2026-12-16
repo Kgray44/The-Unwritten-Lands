@@ -66,7 +66,9 @@ In solo play, **K** saves a spot on dry ground. **N** creates a new island with 
 
 Hold the **right mouse button** to narrow the field of view and inspect the far shore. Release to return to the original lens. Tap **V**, **T** or **G** to change the view, daylight or graphics on key release.
 
-Select **Cape • Island and tide** in the Outliner. The map displays a transient preview on open. In Details, expand **Island**, edit the Recipe seed, radius or relief and use **Preview**. **Clear Preview** removes the generated surfaces. Play rebuilds the region with collision. Terrain is procedural mesh geometry and cannot be sculpted with Landscape tools. The ocean uses animated shading with no swimming. The master materials are under `/Game/UnwrittenLands/Environment`.
+Select **Cape • Island and tide** in the Outliner. The map displays a transient preview on open. In Details, expand **Island**, edit the Recipe seed, radius or relief and use **Preview**. **Clear Preview** removes the generated surfaces. Play rebuilds the region with collision. Terrain is procedural mesh geometry and cannot be sculpted with Landscape tools. The master materials are under `/Game/UnwrittenLands/Environment`.
+
+Under **Water**, edit **Swell Gain** and **Choppiness** and rebuild the preview. M_TidalSwell displaces vertices using three directional waves. M_BreezeInlet restores the previous flat surface. In play, **Water At** samples an approximation of the long waves at a world point and server time. It excludes the outer mesh skirt, dry land and cosmetic ripples. There is no swimming, buoyancy or water collision.
 
 For a dedicated unattended test with the interactive editor closed, append `-unattended -NoLiveCoding -ExecCmds="py PIE.py" -HorizonTest -GenesisMetrics` to the editor command. The test ends its own editor session. Look for `GENESIS_PIE` in the project log.
 

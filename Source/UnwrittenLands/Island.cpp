@@ -45,6 +45,8 @@ void AIsland::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeP
     DOREPLIFETIME(AIsland,Recipe);
     DOREPLIFETIME(AIsland,WorldId);
     DOREPLIFETIME(AIsland,WindVelocity);
+    DOREPLIFETIME(AIsland,SwellGain);
+    DOREPLIFETIME(AIsland,Choppiness);
     DOREPLIFETIME(AIsland,TreeCover);
     DOREPLIFETIME(AIsland,SunStart);
     DOREPLIFETIME(AIsland,Evening);
@@ -87,6 +89,8 @@ void AIsland::ClearGenerated()
     Generated.Reset();
     WindSurfaces.Reset();
     LegacyGust.Reset();
+    Water=nullptr;
+    HasSwell=false;
 }
 
 void AIsland::ClearPreview()
@@ -174,7 +178,10 @@ void AIsland::Build()
         // Extend the outer submerged ring toward the horizon, without displacing land.
         WaterP.Emplace(i==0 ? -800000. : i==N ? 800000. : X*100.,
                        j==0 ? -800000. : j==N ? 800000. : Y*100.,0.);
-        Depth.Emplace(float(FMath::Clamp(-H/8.,0.,1.)),float(.4+.6*Coast::Ramp(0.,9.,-H)),0.f,1.f);
+        // Fade displacement before the stretched offshore skirt.
+        const double Edge=FMath::Min(FMath::Min(i,N-i),FMath::Min(j,N-j));
+        Depth.Emplace(float(FMath::Clamp(-H/8.,0.,1.)),float(.4+.6*Coast::Ramp(0.,9.,-H)),
+                      float(Coast::Ramp(1.,8.,Edge)),1.f);
         if (i<N && j<N)
         {
             int32 K = j*Width+i;
@@ -215,10 +222,13 @@ void AIsland::Build()
     OceanMesh->CreateMeshSection_LinearColor(0,WaterP,Triangles,Normals,UV,Depth,{},false);
     if (OceanMaterial)
     {
-        if (GetWorld()->IsGameWorld())
+        float Gain=0.f;
+        HasSwell=OceanMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("SwellGain"))),Gain);
+        if (GetWorld()->IsGameWorld() || HasSwell)
         {
             Water = OceanMesh->CreateDynamicMaterialInstance(0,OceanMaterial);
             if (Water) WindSurfaces.Add(Water);
+            ApplyWaves();
         }
         else OceanMesh->SetMaterial(0,OceanMaterial);
     }
@@ -364,6 +374,7 @@ void AIsland::Tick(float DeltaSeconds)
     const double Now = GetWorld()->GetTimeSeconds();
     const double Time = State ? State->GetServerWorldTimeSeconds() : Now;
     UpdateSun(Time);
+    ApplyWaves();
     for (int32 Index=0; Index<WindSurfaces.Num(); ++Index)
     {
         UMaterialInstanceDynamic* Material=WindSurfaces[Index];

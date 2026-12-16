@@ -28,7 +28,11 @@ def island_state(world):
                    for b in batches)
     if not grove:
         raise RuntimeError("Missing Windward grove")
-    return (island.get_editor_property("world_id").export_text(),
+    waves = ()
+    if "-SwellTest" in u.SystemLibrary.get_command_line():
+        from SwellProbe import check_swell
+        waves = check_swell(island, True)
+    return (waves, island.get_editor_property("world_id").export_text(),
             island.get_editor_property("recipe").export_text(),
             island.get_editor_property("authored_revision"),
             island.get_editor_property("tree_cover"), surface[0].get_name(), grove)

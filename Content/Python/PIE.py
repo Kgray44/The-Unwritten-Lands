@@ -61,6 +61,9 @@ class ShoreWalk:
     def __init__(self, world, pawn, pos, yaw):
         island = u.GameplayStatics.get_actor_of_class(world, u.Island)
         self.island = island
+        if "-SwellTest" in cmdline:
+            from SwellProbe import check_swell
+            check_swell(island, True)
         self.step = island.get_editor_property("recipe").get_editor_property("radius") / 128
         self.half_height = pawn.capsule_component.get_scaled_capsule_half_height()
         self.origin = island.get_actor_location()
