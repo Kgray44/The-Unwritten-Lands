@@ -12,6 +12,12 @@ shore = "-ShoreWalk" in cmdline
 shots = "-CoastShots" in cmdline
 metrics = PieMetrics() if shore or "-GenesisMetrics" in cmdline else None
 horizon = "-HorizonTest" in cmdline
+sunset = "-SunsetTest" in cmdline
+sun_start = None
+graphics = "-QualityTest" in cmdline
+changes = [(1., "G"), (3., "G"), (5., "G"), (7., "G")]
+release_key = None
+original_shadows = None
 
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
@@ -156,6 +162,7 @@ def finish(result):
 
 def test_tick(dt):
     global start, peak, frames, route, deadline
+    global sun_start, release_key, original_shadows
     try:
         if ending:
             if level.is_in_play_in_editor() and time.monotonic() < deadline:
@@ -176,6 +183,39 @@ def test_tick(dt):
         pos = pawn.get_actor_location()
         yaw = pawn.get_control_rotation().yaw
         grounded = pawn.character_movement.is_moving_on_ground()
+        if sunset or graphics:
+            if now < 1.0:
+                return
+            def input_key(direction, key):
+                u.SystemLibrary.execute_console_command(world, "Input."+direction+"key "+key, pawn.get_controller())
+            if release_key:
+                input_key("-", release_key)
+                release_key = None
+            if sun_start is None:
+                sun_start = now
+                if sunset:
+                    input_key("+", "T")
+                    release_key = "T"
+                if graphics:
+                    original_shadows = u.SystemLibrary.get_console_variable_int_value("sg.ShadowQuality")
+                return
+            elapsed = now - sun_start
+            if graphics and changes and elapsed >= changes[0][0]:
+                _, release_key = changes.pop(0)
+                u.log("GENESIS_GRAPHICS before="+str(u.SystemLibrary.get_console_variable_int_value("sg.ShadowQuality")))
+                input_key("+",release_key)
+                return
+            if elapsed < (13 if sunset else 9):
+                return
+            if not start:
+                if graphics:
+                    assert not changes and original_shadows == u.SystemLibrary.get_console_variable_int_value("sg.ShadowQuality")
+                    u.log("GENESIS_GRAPHICS restored")
+                if sunset:
+                    light = u.GameplayStatics.get_actor_of_class(world, u.DirectionalLight)
+                    pitch = light.get_actor_rotation().pitch
+                    u.log(f"GENESIS_SUNSET pitch={pitch:.2f}")
+                    assert abs(pitch+9.)<.2
         if not start:
             if not grounded and now < 8:
                 return

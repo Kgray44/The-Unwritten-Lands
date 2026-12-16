@@ -156,7 +156,7 @@ def enqueue(summary, level, limitations):
             summary=summary,
             map=level,
             limitations=limitations,
-            controls="WASD, mouse, Space, V, Shift, H help. Solo K save, N new, L latest, B previous.",
+            controls="WASD, mouse, Space, V, Shift, H help, T sunset (host), G graphics. Solo K save, N new, L latest, B previous.",
             engine="5.9.0-61469031",
             dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS",
             target="Win64 Development",

@@ -6,6 +6,7 @@
 #include "GameFramework/SaveGame.h"
 #include "GameFramework/HUD.h"
 #include "ProceduralMeshComponent.h"
+#include "Scalability.h"
 #include "Horizon.generated.h"
 
 class UProceduralMeshComponent;
@@ -122,6 +123,13 @@ public:
     TArray<TObjectPtr<USoundBase>> Treads;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound", meta=(ClampMin="0",ClampMax="1"))
     float Ambience = .54f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sun", meta=(ClampMin="3",ClampMax="30",Units="deg"))
+    float EveningElevation = 9.f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sun", meta=(Units="deg"))
+    float EveningTurn = 25.f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sun", meta=(ClampMin="1",ClampMax="90",Units="s"))
+    float EveningSeconds = 10.f;
+    bool ReverseDaylight();
     UFUNCTION(BlueprintPure, Category="Weather")
     float GustAt(FVector WorldPosition, double ServerSeconds, float LagSeconds = 0.f) const;
 
@@ -170,6 +178,18 @@ private:
     UPROPERTY(Transient, DuplicateTransient)
     TArray<TObjectPtr<UMaterialInstanceDynamic>> WindSurfaces;
     bool PreviewQueued = false;
+    TWeakObjectPtr<class UDirectionalLightComponent> Sun;
+    FRotator DayAngle;
+    TWeakObjectPtr<class USkyLightComponent> Fill;
+    TWeakObjectPtr<class UExponentialHeightFogComponent> Mist;
+    float DayFill = 0, DayTemperature = 0, LastLight = 0;
+    float Density = 0, Falloff = 0, FogStart = 0;
+    UPROPERTY(Replicated)
+    double SunStart = 0.;
+    UPROPERTY(Replicated)
+    bool Evening = false;
+    void FindSun();
+    void UpdateSun(double Time);
     void Populate(const TArray<FVector>& Points);
     void ClearGenerated();
 
@@ -218,6 +238,11 @@ private:
     void ApplySpeed(bool bSprint);
     void EarlierWalk();
     void ShowControls();
+    void ChangeLight();
+    void CycleQuality();
+    void RestoreQuality();
+    int32 Preset = -1;
+    TOptional<Scalability::FQualityLevels> OriginalQuality;
     void Notify(const FString& Message);
     void ReadWaymark(bool Earlier);
     FString LastSlot;

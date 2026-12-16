@@ -12,7 +12,7 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 One persistent Genesis Core chat owns implementation and integration. At every playable slice it delegates Visual Fidelity and Optimization to its own Codex subagents using the same stable revision, queues a background package, and immediately starts the next slice. The subagents return focused changes to Core for integration. No separate user-managed refinement chats are required. Packaging runs independently, with a strict limit of **four versions including staging**.
 
-Windows Development packages through Grove Paths passed automated launch and movement checks. Trunks and boulders have simple collision. Grass and branches remain cosmetic. The current editor build adds a meadow material and checks shared island identity before a second player joins.
+Windows Development packages through Sea Breeze passed automated launch and movement checks. Trunks and boulders have simple collision. Grass and branches remain cosmetic. The editor checks shared island identity before a second player joins.
 
 | Guide | Use it to |
 |---|---|
@@ -61,6 +61,8 @@ $project = (Resolve-Path ./UnwrittenLands.uproject).Path
 Press **Play**. Move with WASD, look with the mouse, jump with Space, hold Shift to sprint and press V to switch cameras. Esc ends PIE. The starting map is under `/Game/UnwrittenLands/Worlds/Maps`. The fallback `/Game/ThirdPerson/Lvl_ThirdPerson` uses Epic’s original controls. For the native character, inputs and course, Setup copies the required assets locally from the installed template. It refuses to overwrite modified assets.
 
 In solo play, **K** saves a spot on dry ground. **N** creates a new island with a hidden seed and saves its arrival point. **L** continues the latest save. **B** steps back through earlier saves. **H** shows these controls. Save your current position before leaving it. Each save creates a separate small file. Opening the map starts at the authored clearing until you choose a save. Incompatible saves stay on disk.
+
+**T** moves the sun down over the inlet over ten seconds. Press it again to return to afternoon. The host controls daylight in multiplayer. **G** cycles Performance, Balanced, High and your original scene settings. These presets affect shadows, post-processing, effects, reflections and global illumination. They leave resolution and textures alone. In a single-editor multiplayer test all windows share the same renderer.
 
 Select **Cape • Island and tide** in the Outliner. The map displays a transient preview on open. In Details, expand **Island**, edit the Recipe seed, radius or relief and use **Preview**. **Clear Preview** removes the generated surfaces. Play rebuilds the region with collision. Terrain is procedural mesh geometry and cannot be sculpted with Landscape tools. The ocean uses animated shading with no swimming. The master materials are under `/Game/UnwrittenLands/Environment`.
 

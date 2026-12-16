@@ -45,11 +45,14 @@ void AIsland::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeP
     DOREPLIFETIME(AIsland,WorldId);
     DOREPLIFETIME(AIsland,WindVelocity);
     DOREPLIFETIME(AIsland,TreeCover);
+    DOREPLIFETIME(AIsland,SunStart);
+    DOREPLIFETIME(AIsland,Evening);
 }
 
 void AIsland::BeginPlay()
 {
     Super::BeginPlay();
+    FindSun();
     if (HasAuthority()) WorldId = FGuid::NewGuid();
     if (!Ready && WorldId.IsValid()) Build();
 }
@@ -353,6 +356,7 @@ void AIsland::Tick(float DeltaSeconds)
     const AGameStateBase* State = GetWorld()->GetGameState();
     const double Now = GetWorld()->GetTimeSeconds();
     const double Time = State ? State->GetServerWorldTimeSeconds() : Now;
+    UpdateSun(Time);
     for (UMaterialInstanceDynamic* Material : WindSurfaces)
     {
         Material->SetVectorParameterValue(TEXT("WindVelocity"),FLinearColor(WindVelocity.X,WindVelocity.Y,0));

@@ -76,3 +76,22 @@ L_Windward with M_Meadow. The original M_Terrain remains available. The host sha
 - PASS for the 66.78 m solo shoreline sprint in the revised meadow (editor captures 16–19). The Slate callback median was 16.64 ms and p95 was 17.95 ms, including image capture stalls up to 590 ms. This is not a GPU benchmark.
 - PASS for Windows Development package 6 from 9b1c38d. Slot 2 retired before reservation. See 006-Smoke.log.
 - /root/optimization found 164 warnings about network references to the generated terrain and extended Companion.py to compare terrain, world ID, groves and independent cameras. /root/fidelity prepared three optional, independent wind materials in Tools/Breeze.py. Their source materials are retained.
+
+## Sea Breeze • 2026-12-16
+
+Source 370e09b, L_Windward. Native material overrides evaluate a downwind gust moving at 12 m/s. The phase delays are 0.10 s for grass, 0.35 s for ripples and 0.65 s for spruce. These are art-directed offsets. Water still uses shading only. The wind mix uses an upwind height sample. Surf volume estimates proximity by ground elevation. Footfalls use speed and distance, independent of animation events.
+
+- PASS for a 66.81 m shore run, 37 footfall events and two active ambient components. The surf control rose from 0.045 to 0.765. Application mute appeared in the log. Actual listening quality and the 16 s loop boundary were not established by the 15 s run.
+- PASS for the local pair with the shared IslandGround movement base. Both players reported identical world IDs, recipe, revision and grove counts. Zero unsupported network object warnings, settled position error 0.0 cm, camera gaps 325.1 and 72.5 cm. See 007-Pair.log and 007-PIE.log.
+- /root/optimization supplied Tools/CoastAudit.py. /root/fidelity compared captures 16–19 and 20–23. The canopy retains dark shadows and the sprint shows blur. The sunset pass uses their suggestions for sun direction, sky fill and haze.
+- Eight rotation tests passed, including blocked cleanup of an active or altered failed candidate. Automatic cleanup is limited to a complete stage with a known manifest and a failed smoke verdict. Interrupted or ambiguous stages stay occupied for reconciliation.
+- PASS for Windows Development package 7. The worker retired 3 and retained 4–7. Startup, movement and normal exit passed with sound disabled. See 007-Smoke.log.
+
+## First Sunset • 2026-12-16
+
+L_Windward, the same authored afternoon. T transitions to a lower sun and back. The network shares transition timing. Daylight is session state and isn't restored by a waymark.
+
+- FAIL on the first scripted T during startup. The sun stayed at −24°. The retry sends input after possession has settled.
+- PASS for a ten-second transition to pitch −9° and yaw 157° and a grounded 66.79 m sprint in both views. Editor captures 24–27 show the same clearing and inlet. Glare remains strong at the left of the grove. Both audio components were active during footfalls beyond 16 seconds. The test cannot detect audible clicks. See 008-PIE.log.
+- PASS for G cycling shadows 3 → 1 → 2 → 3 → original 3, followed by an 8.58 m run, camera changes, jump and grounded finish. See 008-Quality.log. No frame rate promise or equivalent-quality improvement claim.
+- The initial host test sent repeated synthetic presses for two seconds and reversed daylight 86 times. The one-frame tap passed. Both players reached pitch −9° and yaw 157°, with 14.86 m server-side movement, matching final position and independent camera distances. See 008-Pair-held.log and 008-Pair.log. Physical key holds remain unverified.

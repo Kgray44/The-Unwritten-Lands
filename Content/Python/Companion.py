@@ -12,6 +12,7 @@ done = False
 stage = 0
 after = 0.
 last = ""
+paired_sun = "-PairedSun" in u.SystemLibrary.get_command_line()
 
 def island_state(world):
     """Sample once at join and again after movement. Keep world IDs out of logs."""
@@ -85,13 +86,19 @@ def tick(dt):
             u.log(f"GENESIS_PAIR joined {last} elapsed_s={time.monotonic()-requested:.3f} "
                   f"terrain={joined[-2]} grove={joined[-1]}")
             pc.toggle_view()
+            if paired_sun:
+                u.SystemLibrary.execute_console_command(host,"Input.+key T",local.get_controller())
             key("+key LeftShift")
             key("+key W")
-            after = now + 2.0
+            after = now
         elif stage == 1:
+            if paired_sun:
+                u.SystemLibrary.execute_console_command(host,"Input.-key T",local.get_controller())
+            after = now + 2.0
+        elif stage == 2:
             key("-key W")
             key("-key LeftShift")
-            after = now + 1.0
+            after = now + (10.0 if paired_sun else 1.0)
         else:
             if island_state(host) != joined or island_state(peer) != joined:
                 raise RuntimeError("Island state changed during paired movement")
@@ -105,6 +112,11 @@ def tick(dt):
                   f"host_gap_cm={host_gap:.1f} peer_gap_cm={peer_gap:.1f}")
             if not (host_gap > 200 and peer_gap < 120):
                 raise RuntimeError("Expected third-person host and first-person peer")
+            if paired_sun:
+                pitches = [gs.get_actor_of_class(w,u.DirectionalLight).get_actor_rotation().pitch
+                           for w in (host,peer)]
+                u.log(f"GENESIS_SUN_PAIR pitches={pitches}")
+                assert all(abs(p + 9.) < .2 for p in pitches)
             assert distance > 350 and error < 15 and other.character_movement.is_moving_on_ground()
             assert (here-local.get_actor_location()).length() > 350
             u.log("GENESIS_PAIR PASS local listen server and remote client")

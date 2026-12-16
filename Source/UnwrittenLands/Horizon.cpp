@@ -75,12 +75,54 @@ void AHorizonController::SetupInputComponent()
     Super::SetupInputComponent();
     InputComponent->BindKey(EKeys::V, IE_Pressed, this, &AHorizonController::ToggleView);
     InputComponent->BindKey(EKeys::H, IE_Pressed, this, &AHorizonController::ShowControls);
+    InputComponent->BindKey(EKeys::T, IE_Pressed, this, &AHorizonController::ChangeLight);
+    InputComponent->BindKey(EKeys::G, IE_Pressed, this, &AHorizonController::CycleQuality);
     InputComponent->BindKey(EKeys::N, IE_Pressed, this, &AHorizonController::NewIsland);
     InputComponent->BindKey(EKeys::K, IE_Pressed, this, &AHorizonController::SaveWaymark);
     InputComponent->BindKey(EKeys::L, IE_Pressed, this, &AHorizonController::ContinueWalk);
     InputComponent->BindKey(EKeys::B, IE_Pressed, this, &AHorizonController::EarlierWalk);
     InputComponent->BindKey(EKeys::LeftShift, IE_Pressed, this, &AHorizonController::StartSprint);
     InputComponent->BindKey(EKeys::LeftShift, IE_Released, this, &AHorizonController::StopSprint);
+}
+
+void AHorizonController::ChangeLight()
+{
+    if (!HasAuthority()) { Notify(TEXT("The host controls daylight.")); return; }
+    AIsland* Island=FindIsland(GetWorld());
+    if (!Island || !Island->ReverseDaylight()) Notify(TEXT("No movable sun on this map."));
+    else Notify(TEXT("Changing daylight     T  Reverse"));
+}
+
+void AHorizonController::RestoreQuality()
+{
+    if (OriginalQuality.IsSet())
+    {
+        Scalability::SetQualityLevels(OriginalQuality.GetValue());
+        OriginalQuality.Reset();
+        Preset=-1;
+    }
+}
+
+void AHorizonController::CycleQuality()
+{
+    if (!IsLocalController()) return;
+    if (!OriginalQuality.IsSet()) OriginalQuality=Scalability::GetQualityLevels();
+    if (++Preset>=3)
+    {
+        RestoreQuality();
+        Notify(TEXT("Graphics restored     G  Cycle"));
+        return;
+    }
+    auto Levels=OriginalQuality.GetValue();
+    // Preserve render scale and texture pool. Only change scene effects.
+    Levels.SetShadowQuality(Preset+1);
+    Levels.SetPostProcessQuality(Preset+1);
+    Levels.SetEffectsQuality(Preset+1);
+    Levels.SetReflectionQuality(Preset+1);
+    Levels.SetGlobalIlluminationQuality(Preset+1);
+    Scalability::SetQualityLevels(Levels);
+    static const TCHAR* Names[]={TEXT("Performance"),TEXT("Balanced"),TEXT("High")};
+    Notify(FString::Printf(TEXT("Graphics     %s     G  Cycle"),Names[Preset]));
 }
 
 void AHorizonController::PlayerTick(float Delta)

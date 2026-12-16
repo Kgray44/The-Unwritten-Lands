@@ -18,6 +18,7 @@ float AIsland::GustAt(FVector WorldPosition, double ServerSeconds, float LagSeco
 
 void AHorizonController::EndPlay(const EEndPlayReason::Type Reason)
 {
+    RestoreQuality();
     if (WindLoop.IsValid()) WindLoop->Stop();
     if (SurfLoop.IsValid()) SurfLoop->Stop();
     Super::EndPlay(Reason);

@@ -107,8 +107,8 @@ void AHorizonController::Notify(const FString& Message)
 void AHorizonController::ShowControls()
 {
     Notify(GetNetMode() == NM_Standalone
-        ? TEXT("K  Save this spot     L  Latest save     B  Cycle saves\nN  New island     V  View     Save before leaving")
-        : TEXT("WASD  Move     Mouse  Look     Shift  Sprint\nSpace  Jump     V  View     Saves are solo only"));
+        ? TEXT("K  Save     L  Latest     B  Cycle saves     N  New island\nV  View     T  Sunset     G  Graphics     Save before leaving")
+        : TEXT("WASD  Move     Mouse  Look     Shift  Sprint     Space  Jump\nV  View     G  Graphics     T  Sunset (host)     Solo saves only"));
 }
 
 bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallback)
