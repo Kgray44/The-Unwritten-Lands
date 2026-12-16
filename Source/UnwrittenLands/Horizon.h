@@ -177,6 +177,7 @@ private:
     TArray<TObjectPtr<UActorComponent>> Generated;
     UPROPERTY(Transient, DuplicateTransient)
     TArray<TObjectPtr<UMaterialInstanceDynamic>> WindSurfaces;
+    TBitArray<> LegacyGust;
     bool PreviewQueued = false;
     TWeakObjectPtr<class UDirectionalLightComponent> Sun;
     FRotator DayAngle;
@@ -214,6 +215,10 @@ public:
     float SprintSpeed = 760;
     UPROPERTY(EditDefaultsOnly, Category="Camera", meta=(ClampMin="150", ClampMax="600"))
     float FollowDistance = 325;
+    UPROPERTY(EditDefaultsOnly, Category="Camera", meta=(ClampMin="30",ClampMax="85",Units="deg"))
+    float InspectFov = 45.f;
+    UPROPERTY(EditDefaultsOnly, Category="Camera", meta=(ClampMin="0",ClampMax="1"))
+    float MotionBlur = .12f;
     UPROPERTY(EditDefaultsOnly, Category="Controls")
     TArray<TObjectPtr<UInputMappingContext>> Mappings;
     UFUNCTION(Server,Reliable)
@@ -251,6 +256,10 @@ private:
     TWeakObjectPtr<UCameraComponent> Camera;
     TWeakObjectPtr<class USpringArmComponent> Boom;
     FVector CameraOffset = FVector::ZeroVector;
+    float OriginalFov = 90.f;
+    uint64 LastDaylightInput = MAX_uint64;
+    uint64 LastQualityInput = MAX_uint64;
+    uint64 LastViewInput = MAX_uint64;
     TWeakObjectPtr<AIsland> Soundscape;
     TWeakObjectPtr<UAudioComponent> WindLoop, SurfLoop;
     float AudioElapsed = 0.f, Stride = 0.f, WindLevel = 0.f, SurfLevel = 0.f;

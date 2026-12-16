@@ -30,6 +30,7 @@ AIsland::AIsland()
     PrimaryActorTick.TickInterval = .1f;
     Land = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Headland"));
     SetRootComponent(Land);
+    Land->SetCanEverAffectNavigation(false);
     Land->SetCollisionProfileName(TEXT("BlockAll"));
     Land->bUseAsyncCooking = false;
     Sea = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Tide"));
@@ -85,6 +86,7 @@ void AIsland::ClearGenerated()
         if (IsValid(Part)) Part->DestroyComponent();
     Generated.Reset();
     WindSurfaces.Reset();
+    LegacyGust.Reset();
 }
 
 void AIsland::ClearPreview()
@@ -221,6 +223,11 @@ void AIsland::Build()
         else OceanMesh->SetMaterial(0,OceanMaterial);
     }
     Populate(P);
+    for (UMaterialInstanceDynamic* Material : WindSurfaces)
+    {
+        float Value = 0.f;
+        LegacyGust.Add(Material->GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("GustStrength"))),Value));
+    }
     Ready = true;
     UE_LOG(LogTemp,Display,TEXT("GENESIS_ISLAND digest=%08x vertices=%d sample_ms=%.2f collision_ms=%.2f total_ms=%.2f"),
         Digest,Count,(MeshStart-Start)*1000.,(CollisionEnd-MeshStart)*1000.,(FPlatformTime::Seconds()-Start)*1000.);
@@ -357,11 +364,13 @@ void AIsland::Tick(float DeltaSeconds)
     const double Now = GetWorld()->GetTimeSeconds();
     const double Time = State ? State->GetServerWorldTimeSeconds() : Now;
     UpdateSun(Time);
-    for (UMaterialInstanceDynamic* Material : WindSurfaces)
+    for (int32 Index=0; Index<WindSurfaces.Num(); ++Index)
     {
+        UMaterialInstanceDynamic* Material=WindSurfaces[Index];
         Material->SetVectorParameterValue(TEXT("WindVelocity"),FLinearColor(WindVelocity.X,WindVelocity.Y,0));
         Material->SetScalarParameterValue(TEXT("TimeOffset"),float(Time-Now));
-        Material->SetScalarParameterValue(TEXT("GustStrength"),float(Coast::Ramp(.2,1.,FMath::Sin(Time*.42))));
+        if (LegacyGust[Index])
+            Material->SetScalarParameterValue(TEXT("GustStrength"),float(Coast::Ramp(.2,1.,FMath::Sin(Time*.42))));
     }
     if (!HasAuthority()) return;
     for (FConstPlayerControllerIterator It=GetWorld()->GetPlayerControllerIterator(); It; ++It)

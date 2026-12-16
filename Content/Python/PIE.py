@@ -17,7 +17,13 @@ sun_start = None
 graphics = "-QualityTest" in cmdline
 changes = [(1., "G"), (3., "G"), (5., "G"), (7., "G")]
 release_key = None
-original_shadows = None
+quality_groups = ("sg.ShadowQuality", "sg.PostProcessQuality", "sg.EffectsQuality",
+                  "sg.ReflectionQuality", "sg.GlobalIlluminationQuality",
+                  "sg.TextureQuality", "sg.ResolutionQuality", "r.Streaming.PoolSize")
+baseline = None
+
+def quality_state():
+    return tuple(u.SystemLibrary.get_console_variable_float_value(key) for key in quality_groups)
 
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
@@ -69,6 +75,8 @@ class ShoreWalk:
         self.release_v = False
         self.far = False
         self.peak_speed = 0
+        self.lens = 0
+        self.focus_test = "-InspectTest" in cmdline
         u.log(f"GENESIS_SHORE coast_cm={self.coast:.1f} captures={shots}")
 
     def tick(self, world, pawn, pos, t, grounded):
@@ -77,7 +85,8 @@ class ShoreWalk:
 
         x, y, z = pos.x-self.origin.x, pos.y-self.origin.y, pos.z-self.origin.z
         # Hold the synthetic route on +X even if an external mouse moves during PIE.
-        pawn.get_controller().set_control_rotation(u.Rotator(roll=0, pitch=-6, yaw=0))
+        heading = -32 if self.lens else 0
+        pawn.get_controller().set_control_rotation(u.Rotator(roll=0, pitch=-6, yaw=heading))
         if pawn != self.pawn or x < self.max_x - 100 or abs(y) > 100:
             raise RuntimeError(f"Route mismatch at {pos}, max X {self.max_x}, same pawn {pawn==self.pawn}")
         if grounded:
@@ -145,7 +154,29 @@ class ShoreWalk:
                 u.log(f"GENESIS_CAMERA shore near gap_cm={gap:.1f} x_cm={x:.1f}")
                 if shots:
                     send("Shot")
-            return t - self.near >= 1
+            if not self.focus_test:
+                return t - self.near >= 1
+            elapsed = t - self.near
+            fov = pawn.get_component_by_class(u.CameraComponent).get_editor_property("field_of_view")
+            if self.lens == 0 and elapsed >= 1:
+                self.original_fov = fov
+                self.lens = 1
+                send("Input.+key RightMouseButton")
+            elif self.lens == 1 and elapsed >= 2.5:
+                u.log(f"GENESIS_INSPECT from={self.original_fov} focused={fov}")
+                if abs(fov - 45.) > .1:
+                    raise RuntimeError("Inspection view did not settle")
+                if shots:
+                    send("Shot")
+                self.lens = 2
+            elif self.lens == 2 and elapsed >= 3.5:
+                send("Input.-key RightMouseButton")
+                self.lens = 3
+            elif self.lens == 3 and elapsed >= 4.5:
+                if abs(self.original_fov-fov) > .1:
+                    raise RuntimeError("Inspection view did not restore")
+                u.log(f"GENESIS_INSPECT restored={fov}")
+                return True
         return False
 
 
@@ -162,7 +193,7 @@ def finish(result):
 
 def test_tick(dt):
     global start, peak, frames, route, deadline
-    global sun_start, release_key, original_shadows
+    global sun_start, release_key, baseline
     try:
         if ending:
             if level.is_in_play_in_editor() and time.monotonic() < deadline:
@@ -197,19 +228,22 @@ def test_tick(dt):
                     input_key("+", "T")
                     release_key = "T"
                 if graphics:
-                    original_shadows = u.SystemLibrary.get_console_variable_int_value("sg.ShadowQuality")
+                    baseline = quality_state()
                 return
             elapsed = now - sun_start
             if graphics and changes and elapsed >= changes[0][0]:
                 _, release_key = changes.pop(0)
-                u.log("GENESIS_GRAPHICS before="+str(u.SystemLibrary.get_console_variable_int_value("sg.ShadowQuality")))
+                observed = quality_state()
+                u.log("GENESIS_GRAPHICS before="+str(observed))
+                target = 3-len(changes)
+                assert observed == (baseline if not target else (target,)*5 + baseline[5:])
                 input_key("+",release_key)
                 return
             if elapsed < (13 if sunset else 9):
                 return
             if not start:
                 if graphics:
-                    assert not changes and original_shadows == u.SystemLibrary.get_console_variable_int_value("sg.ShadowQuality")
+                    assert not changes and baseline == quality_state()
                     u.log("GENESIS_GRAPHICS restored")
                 if sunset:
                     light = u.GameplayStatics.get_actor_of_class(world, u.DirectionalLight)

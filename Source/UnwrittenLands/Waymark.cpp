@@ -73,7 +73,7 @@ void AWaymarkHUD::DrawHUD()
     // Fit two short rows independently of the aspect ratio. Keep the coast
     // visible and let the panel recede without an abrupt last frame.
     const FString Text = Intro
-        ? TEXT("WASD  Move     Mouse  Look     Shift  Sprint\nSpace  Jump     V  View     H  Controls")
+        ? TEXT("WASD  Move     Mouse  Look     Shift  Sprint\nSpace  Jump     V  View     Hold RMB  Focus     H  Help")
         : Caption;
     FString Top, Bottom;
     if (!Text.Split(TEXT("\n"), &Top, &Bottom)) Top = Text;

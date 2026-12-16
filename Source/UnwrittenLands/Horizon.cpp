@@ -73,10 +73,10 @@ void AHorizonController::BeginPlay()
 void AHorizonController::SetupInputComponent()
 {
     Super::SetupInputComponent();
-    InputComponent->BindKey(EKeys::V, IE_Pressed, this, &AHorizonController::ToggleView);
+    InputComponent->BindKey(EKeys::V, IE_Released, this, &AHorizonController::ToggleView);
     InputComponent->BindKey(EKeys::H, IE_Pressed, this, &AHorizonController::ShowControls);
-    InputComponent->BindKey(EKeys::T, IE_Pressed, this, &AHorizonController::ChangeLight);
-    InputComponent->BindKey(EKeys::G, IE_Pressed, this, &AHorizonController::CycleQuality);
+    InputComponent->BindKey(EKeys::T, IE_Released, this, &AHorizonController::ChangeLight);
+    InputComponent->BindKey(EKeys::G, IE_Released, this, &AHorizonController::CycleQuality);
     InputComponent->BindKey(EKeys::N, IE_Pressed, this, &AHorizonController::NewIsland);
     InputComponent->BindKey(EKeys::K, IE_Pressed, this, &AHorizonController::SaveWaymark);
     InputComponent->BindKey(EKeys::L, IE_Pressed, this, &AHorizonController::ContinueWalk);
@@ -87,6 +87,8 @@ void AHorizonController::SetupInputComponent()
 
 void AHorizonController::ChangeLight()
 {
+    if (LastDaylightInput==GFrameCounter) return;
+    LastDaylightInput=GFrameCounter;
     if (!HasAuthority()) { Notify(TEXT("The host controls daylight.")); return; }
     AIsland* Island=FindIsland(GetWorld());
     if (!Island || !Island->ReverseDaylight()) Notify(TEXT("No movable sun on this map."));
@@ -105,7 +107,8 @@ void AHorizonController::RestoreQuality()
 
 void AHorizonController::CycleQuality()
 {
-    if (!IsLocalController()) return;
+    if (!IsLocalController() || LastQualityInput==GFrameCounter) return;
+    LastQualityInput=GFrameCounter;
     if (!OriginalQuality.IsSet()) OriginalQuality=Scalability::GetQualityLevels();
     if (++Preset>=3)
     {
@@ -138,7 +141,22 @@ void AHorizonController::PlayerTick(float Delta)
     }
     ACharacter* Walker = GetCharacter();
     if (Walker && IsLocalController()) Listen(Walker,Delta);
-    if (!Walker || Walker == Current.Get()) return;
+    if (!Walker) return;
+    if (Walker == Current.Get())
+    {
+        if (Camera.IsValid())
+        {
+            const bool Inspect=IsInputKeyDown(EKeys::RightMouseButton);
+            const float Goal=Inspect ? FMath::Min(OriginalFov,InspectFov) : OriginalFov;
+            const float Previous=Camera->FieldOfView;
+            if (!FMath::IsNearlyEqual(Goal,Previous))
+            {
+                const float Next=FMath::Lerp(Previous,Goal,1.f-FMath::Exp(-Delta*11.f));
+                Camera->SetFieldOfView(FMath::Abs(Next-Goal)<.05f ? Goal : Next);
+            }
+        }
+        return;
+    }
     Current = Walker;
     ApplySpeed(Sprinting);
     if (!IsLocalController()) return;
@@ -147,6 +165,11 @@ void AHorizonController::PlayerTick(float Delta)
     if (Camera.IsValid() && Boom.IsValid())
     {
         CameraOffset = Boom->SocketOffset;
+        OriginalFov = Camera->FieldOfView;
+        Camera->PostProcessSettings.bOverride_MotionBlurAmount = true;
+        Camera->PostProcessSettings.MotionBlurAmount = MotionBlur;
+        Camera->PostProcessSettings.bOverride_MotionBlurMax = true;
+        Camera->PostProcessSettings.MotionBlurMax = 2.f;
         Boom->TargetArmLength = FollowDistance;
         FirstPerson = false;
     }
@@ -169,6 +192,8 @@ void AHorizonController::ServerReady_Implementation(FGuid Identity, int32 Revisi
 
 void AHorizonController::ToggleView()
 {
+    if (LastViewInput==GFrameCounter) return;
+    LastViewInput=GFrameCounter;
     if (!IsLocalController() || !Current.IsValid() || !Camera.IsValid() || !Boom.IsValid()) return;
     FirstPerson = !FirstPerson;
     Boom->TargetArmLength = FirstPerson ? 0 : FollowDistance;

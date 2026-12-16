@@ -90,7 +90,7 @@ def tick(dt):
                 u.SystemLibrary.execute_console_command(host,"Input.+key T",local.get_controller())
             key("+key LeftShift")
             key("+key W")
-            after = now
+            after = now + (1.75 if "-HoldSun" in u.SystemLibrary.get_command_line() else 0.)
         elif stage == 1:
             if paired_sun:
                 u.SystemLibrary.execute_console_command(host,"Input.-key T",local.get_controller())

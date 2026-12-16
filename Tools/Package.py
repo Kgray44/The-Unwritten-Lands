@@ -111,6 +111,17 @@ def snapshot(job):
         raise ValueError("Unsafe snapshot")
     env = dict(os.environ, GIT_INDEX_FILE=str(ROOT / "snapshot.index"))
     sp.run(["git", "read-tree", sha], env=env, check=True)
+    # checkout-index replaces tracked files but does not remove retired inputs.
+    # Stop before building with any unexpected project code or native assets.
+    roots = ("Source", "Config", "Content/UnwrittenLands")
+    expected = set(sp.check_output(
+        ["git", "ls-files", "-z", "--", *roots], env=env, text=True
+    ).strip("\0").split("\0"))
+    for folder in roots:
+        for path in (SRC / folder).rglob("*"):
+            Retention.regular(path)
+            if path.is_file() and path.relative_to(SRC).as_posix() not in expected:
+                raise RuntimeError("Untracked snapshot input: " + str(path))
     sp.run(
         ["git", "checkout-index", "-af", "--prefix=" + SRC.as_posix() + "/"],
         env=env,
@@ -156,7 +167,7 @@ def enqueue(summary, level, limitations):
             summary=summary,
             map=level,
             limitations=limitations,
-            controls="WASD, mouse, Space, V, Shift, H help, T sunset (host), G graphics. Solo K save, N new, L latest, B previous.",
+            controls="WASD, mouse, Space, V, Shift, hold RMB to focus, H help, T sunset (host), G graphics. Solo K save, N new, L latest, B previous.",
             engine="5.9.0-61469031",
             dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS",
             target="Win64 Development",
@@ -322,7 +333,11 @@ def smoke(job):
     if not (
         job["map"] in data
         and "LogExit: Exiting." in data
-        and "GENESIS_ISLAND" in data
+        and re.search(r"GENESIS_ISLAND digest=[0-9a-f]{8} vertices=66049 ", data)
+        and (not job["map"].endswith("/L_Windward") or all(
+            re.search(rf"GENESIS_GROVE SM_{mesh} count=[1-9]\d* ", data)
+            for mesh in ("Grass", "Boulder", "Spruce")
+        ))
         and "Fatal error" not in data
         and len(locations) > 30
         and locations[-1][0] - locations[0][0] > 150
