@@ -9,6 +9,9 @@ assert "-unattended" in options and "-GroveView" in options
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 coast = u.GameplayStatics.get_actor_of_class(editor.get_editor_world(), u.Island)
+if "-MarramTrial" in options or "-GroundTrial" in options:
+    from GroundTrial import apply_ground
+    apply_ground(coast,options)
 if "-NeedleTrial" in options:
     needles = u.load_asset("/Game/UnwrittenLands/Environment/M_FirNeedles")
     assert needles
@@ -79,6 +82,8 @@ def tick(dt):
         t = now-start
         sweep = min(max((t-6.)/4.,0.),1.)
         pitch = 10. + 24.*math.sin(sweep*math.pi)
+        if "-LookDown" in options:
+            pitch = -15. - 46.*math.sin(sweep*math.pi)
         pc.set_control_rotation(u.Rotator(roll=0.,pitch=pitch,yaw=yaw+35.*sweep))
         events = ((.4,"Input.+key G"),(.5,"Input.-key G"),(1.4,"Input.+key G"),(1.5,"Input.-key G"),
                   (3.6,"Shot"),(3.9,"Input.+key V"),(4.0,"Input.-key V"),(4.5,"Input.+key W"),

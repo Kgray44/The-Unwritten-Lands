@@ -137,6 +137,11 @@ public:
     TObjectPtr<UStaticMesh> Boulder;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
     TObjectPtr<UStaticMesh> Grass;
+    // Cosmetic ground cover only. One preserves the original patch distribution.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="0",ClampMax="4"))
+    float GrassCover = 1.f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
+    bool FollowGrassSlope = false;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
     TObjectPtr<UMaterialInterface> GrassOverride;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
@@ -326,6 +331,7 @@ private:
     void ShowControls();
     void ChangeLight();
     void CycleQuality();
+    void ApplyQuality(int32 Level, bool CapOnly);
     void RestoreQuality();
     int32 Preset = -1;
     TOptional<Scalability::FQualityLevels> OriginalQuality;

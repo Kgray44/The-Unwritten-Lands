@@ -72,9 +72,11 @@ Select **Cape • Island and tide** in the Outliner. The map displays a transien
 
 The **Spruce** mesh slot holds **SM_Fir**. Open that asset in the Static Mesh Editor to inspect the three levels of detail and simple trunk collision. Edit **MI_OpenFir** to tune needle density, light transmission and bark contrast. Clear **Spruce Override** to restore the opaque wind material, then reassign **SM_Spruce** to compare the previous silhouette. Rebuild the preview after changing the slot.
 
+In **Grove**, adjust **Grass Cover** and **Follow Grass Slope**, then rebuild the preview. **SM_Marram** has three detail levels. Use **SM_Grass** with cover 1 and slope following off to restore the earlier tufts. Edit **MI_DuneFloor** for soil exposure, grain relief, tint and loose cover. Assign **M_Meadow** to **Terrain Material** for the earlier ground surface. Neither choice changes collision.
+
 Select **Marine cloud layer** for altitude, thickness and sampling. The directional light controls cloud shadow strength and resolution. In play, **Cloud Drift** on the island scales the layer's horizontal motion. The island looks for the actor tag **WindwardCloud**. Remove it to manage that layer yourself. The cloud material comes from the installed engine.
 
-When a second player joins in the same editor process above Balanced shadow quality, Windward starts both views on Balanced. This keeps the cloud shadows and reduces scene effects. **G** in either view changes the shared preset. Ending play restores the previous settings. Add the **KeepPIEQuality** actor tag to the cloud layer to opt out. Solo and packaged games keep their original settings.
+When hosting multiple views in the same editor process above Balanced shadow quality, Windward caps the five scene groups at Balanced for both views. Lower settings stay as they are. This keeps the cloud shadows and reduces scene effects. **G** in either view changes the shared preset. Ending play restores the previous settings. Add the **KeepPIEQuality** actor tag to the cloud layer to opt out. Solo and packaged games keep their original settings.
 
 Walk into the shallows to leave rings and hear splashes. Beyond **Wade Limit** (58 cm by default), the host looks for the last safe spot on the beach and falls back to the clearing. Release forward movement when you return. Save on dry land.
 

@@ -288,11 +288,13 @@ void AIsland::Populate(const TArray<FVector>& Points)
         if (!Mesh) return;
         const double PlaceStart=FPlatformTime::Seconds();
         TArray<FTransform> Instances;
-        const int32 Cells = FMath::Min(360, FMath::FloorToInt(Field.Radius/Cell));
+        const int32 Cells = Layer==3 && GrassCover<=0.f ? 0 : FMath::Min(360, FMath::FloorToInt(Field.Radius/Cell));
         for (int32 j=-Cells;j<Cells;++j)
         for (int32 i=-Cells;i<Cells;++i)
         {
             auto Rand = [&](int32 Salt){ return Coast::Unit(Field.Seed,i,j,Layer*16+Salt); };
+            const double Roll=Rand(2);
+            if (Layer==3 && Roll>GrassCover*(.055+.44)) continue;
             const double X = (i+.12+Rand(0)*.76)*Cell;
             const double Y = (j+.12+Rand(1)*.76)*Cell;
             const double D2 = X*X+Y*Y;
@@ -307,15 +309,23 @@ void AIsland::Populate(const TArray<FVector>& Points)
                 ? Points[K].Z*(1.-A-B)+Points[K+1].Z*A+Points[K+257].Z*B
                 : Points[K+258].Z*(A+B-1.)+Points[K+1].Z*(1.-B)+Points[K+257].Z*(1.-A);
             if (Z<(IsRock ? -30. : IsTree ? 420. : 210.)) continue;
-            const double Slope = FMath::Max(FMath::Abs(Points[K+1].Z-Points[K].Z),
-                                            FMath::Abs(Points[K+257].Z-Points[K].Z))/(100.*Step);
+            const double Corner=Points[Layer==3 && FollowGrassSlope && A+B>1. ? K+258 : K].Z;
+            const double Slope = FMath::Max(FMath::Abs(Points[K+1].Z-Corner),
+                                            FMath::Abs(Points[K+257].Z-Corner))/(100.*Step);
             const double Moisture = Field.Noise(X,Y,52.,12)*.5+.5;
             const double Thicket = Coast::Ramp(.23,.7,Moisture+.24*Field.Noise(X,Y,19.,14));
             const double Odds = IsTree ? TreeCover*(.13+.87*Thicket) :
-                IsRock ? .042+.24*Coast::Ramp(.18,.6,Slope) : .055+.44*Thicket;
-            if (Rand(2)>Odds || (!IsRock && Slope>.58)) continue;
+                IsRock ? .042+.24*Coast::Ramp(.18,.6,Slope) : GrassCover*(.055+.44*Thicket);
+            if (Roll>Odds || (!IsRock && Slope>.58)) continue;
             const double Scale = IsTree ? .64+.78*Rand(3) : IsRock ? .22+1.55*Rand(3) : .48+.9*Rand(3);
-            const FRotator Rot(0.,Rand(4)*360.,(Rand(5)-.5)*(IsRock?40.:6.));
+            FRotator Rot(0.,Rand(4)*360.,(Rand(5)-.5)*(IsRock?40.:6.));
+            if (Layer==3 && FollowGrassSlope)
+            {
+                // Match the actual supporting triangle, including its far half.
+                const FVector Across=A+B<=1. ? Points[K+1]-Points[K] : Points[K+258]-Points[K+257];
+                const FVector Along=A+B<=1. ? Points[K+257]-Points[K] : Points[K+258]-Points[K+1];
+                Rot=FRotationMatrix::MakeFromZX(Across ^ Along,Rot.Vector()).Rotator();
+            }
             Instances.Emplace(Rot,FVector(X*100.,Y*100.,Z-(IsRock?15.:2.)*Scale),
                 FVector(Scale,Scale*(.83+.34*Rand(6)),Scale*(.78+.44*Rand(7))));
         }

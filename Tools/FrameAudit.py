@@ -28,7 +28,8 @@ FLAGS = ("ShoreWalk", "FrameAudit", "csvGpuStats", "SunsetTest", "InspectTest",
          "GroveTest", "SwellTest", "CoastAudio", "CoastShots", "QualityTest",
          "FirTrial", "SecondCoast", "WindTest", "CloudTrial", "NeedleTrial", "CoastShadow",
          "PairAudit", "PairedWind", "WindOverrides", "ClearTrial", "OpaqueTrial",
-         "CloudBudget", "NoCloudShadow", "PairBalanced", "KeepPIEQuality", "ExpectBalanced")
+         "CloudBudget", "NoCloudShadow", "PairBalanced", "KeepPIEQuality", "ExpectBalanced",
+         "MarramTrial", "GroundTrial", "DuneFloor", "LookDown")
 
 
 def capture(stream):
@@ -84,12 +85,12 @@ def audit(stream, trim=5):
     if "CoastShots" in context["flags"]:
         raise ValueError("Repeat without -CoastShots for timing")
 
-    def samples(key):
+    def samples(key, rows=window):
         if key not in header:
             return []
         index = header.index(key)
         result = []
-        for row in window:
+        for row in rows:
             if index < len(row) and row[index]:
                 value = float(row[index])
                 if not math.isfinite(value) or value < 0:
@@ -105,6 +106,12 @@ def audit(stream, trim=5):
     n = len(frame)
     slowest = (n+99)//100
     elapsed = sum(frame)
+    # Match route segments by elapsed time even when frame counts differ.
+    thirds = [[], [], []]
+    start = 0.
+    for row, dt in zip(window, frame):
+        thirds[min(2, int(3*start/elapsed))].append(row)
+        start += dt
     return {
         "context": context, "raw_frames": len(frames), "trim_each_end": trim,
         "elapsed_s": elapsed / 1000, "mean_hz": 1000*n/elapsed,
@@ -114,6 +121,9 @@ def audit(stream, trim=5):
         "peak_frame_index": trim + frame.index(max(frame)),
         "times_ms": {key: summary(samples(key)) for key in TIMES},
         "gauges": {key: summary(samples(key)) for key in GAUGES},
+        "thirds": [{key: summary(samples(key, rows)) for key in
+                    ("FrameTime", "GPUTime", "GameThreadTime", "RHI/PrimitivesDrawn", "RHI/DrawCalls")}
+                   for rows in thirds],
         "active_gpu_passes_ms": {key: summary(samples(key)) for key in header
                                  if key.startswith("GPU/") and
                                  any(s in key.lower() for s in ("water", "shadow", "basepass", "reflection", "cloud"))},

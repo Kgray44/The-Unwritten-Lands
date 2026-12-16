@@ -353,7 +353,7 @@ def smoke(job):
         and re.search(r"GENESIS_ISLAND digest=[0-9a-f]{8} vertices=66049 ", data)
         and (not job["map"].endswith("/L_Windward") or all(
             re.search(rf"GENESIS_GROVE SM_{mesh} count=[1-9]\d* ", data)
-            for mesh in ("Grass", "Boulder", "(?:Spruce|Fir)")
+            for mesh in ("(?:Grass|Marram)", "Boulder", "(?:Spruce|Fir)")
         ))
         and "Fatal error" not in data
         and len(locations) > 30

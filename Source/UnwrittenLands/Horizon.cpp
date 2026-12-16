@@ -131,9 +131,15 @@ void AHorizonController::CycleQuality()
                 if (auto* Host=Cast<AHorizonController>(Context.World()->GetFirstPlayerController()); Host && Host->IsLocalController())
                     return Host->CycleQuality();
 #endif
+    ApplyQuality(Preset+1,false);
+}
+
+void AHorizonController::ApplyQuality(int32 Level, bool CapOnly)
+{
     LastQualityInput=GFrameCounter;
     if (!OriginalQuality.IsSet()) OriginalQuality=Scalability::GetQualityLevels();
-    if (++Preset>=3)
+    Preset=Level;
+    if (Preset>=3)
     {
         RestoreQuality();
         Notify(TEXT("Graphics restored     G  Cycle"));
@@ -141,11 +147,12 @@ void AHorizonController::CycleQuality()
     }
     auto Levels=OriginalQuality.GetValue();
     // Preserve render scale and texture pool. Only change scene effects.
-    Levels.SetShadowQuality(Preset+1);
-    Levels.SetPostProcessQuality(Preset+1);
-    Levels.SetEffectsQuality(Preset+1);
-    Levels.SetReflectionQuality(Preset+1);
-    Levels.SetGlobalIlluminationQuality(Preset+1);
+    const auto Target=[=](int32 CurrentLevel) { return CapOnly ? FMath::Min(CurrentLevel,Level+1) : Level+1; };
+    Levels.SetShadowQuality(Target(Levels.ShadowQuality));
+    Levels.SetPostProcessQuality(Target(Levels.PostProcessQuality));
+    Levels.SetEffectsQuality(Target(Levels.EffectsQuality));
+    Levels.SetReflectionQuality(Target(Levels.ReflectionQuality));
+    Levels.SetGlobalIlluminationQuality(Target(Levels.GlobalIlluminationQuality));
     Scalability::SetQualityLevels(Levels);
     static const TCHAR* Names[]={TEXT("Performance"),TEXT("Balanced"),TEXT("High")};
     Notify(FString::Printf(TEXT("Graphics     %s     G  Cycle"),Names[Preset]));
@@ -196,8 +203,7 @@ void AHorizonController::PlayerTick(float Delta)
             for (TActorIterator<AVolumetricCloud> It(GetWorld()); It; ++It)
                 if (It->ActorHasTag(TEXT("WindwardCloud")) && !It->ActorHasTag(TEXT("KeepPIEQuality")))
                 {
-                    Preset=0;
-                    CycleQuality();
+                    ApplyQuality(1,true);
                     UE_LOG(LogTemp,Display,TEXT("GENESIS_GRAPHICS shared PIE Balanced shadows=%d"),Scalability::GetQualityLevels().ShadowQuality);
                     break;
                 }

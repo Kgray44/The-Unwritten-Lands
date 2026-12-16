@@ -20,6 +20,12 @@ pair_audit = "-PairAudit" in u.SystemLibrary.get_command_line()
 balanced = "-PairBalanced" in u.SystemLibrary.get_command_line()
 quality_keys = ["+key G","-key G","+key G","-key G"] if balanced else []
 
+def scene_quality():
+    return [u.SystemLibrary.get_console_variable_int_value("sg."+group+"Quality")
+            for group in ("Shadow","Effects","Reflection","PostProcess","GlobalIllumination")]
+
+original_quality = scene_quality()
+
 def island_state(world):
     """Sample once at join and again after movement. Keep world IDs out of logs."""
     islands = gs.get_all_actors_of_class(world, u.Island)
@@ -56,6 +62,10 @@ def tick(dt):
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() > deadline:
             u.unregister_slate_post_tick_callback(handle)
+            restored = scene_quality()
+            u.log(f"GENESIS_PAIR_RESTORE original={original_quality} restored={restored}")
+            if original_quality!=restored or level.is_in_play_in_editor():
+                u.log_error("GENESIS_PAIR FAIL quality restoration")
             u.SystemLibrary.quit_editor()
         return
     try:
@@ -91,10 +101,9 @@ def tick(dt):
             return
         if stage == 0:
             if balanced or "-ExpectBalanced" in u.SystemLibrary.get_command_line():
-                quality = [u.SystemLibrary.get_console_variable_int_value("sg."+group+"Quality")
-                           for group in ("Shadow","Effects","Reflection","PostProcess","GlobalIllumination")]
+                quality = scene_quality()
                 u.log(f"GENESIS_PAIR_BALANCED settings={quality}")
-                assert quality==[2]*5
+                assert quality==([2]*5 if balanced else [min(q,2) for q in original_quality])
             if (here-there).length() > 10:
                 return
             assert (here-local.get_actor_location()).length()>90

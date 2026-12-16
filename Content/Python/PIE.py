@@ -375,6 +375,9 @@ def test_tick(dt):
         u.log_error(traceback.format_exc())
         finish("FAIL exception")
 
+if "-MarramTrial" in cmdline or "-GroundTrial" in cmdline:
+    from GroundTrial import apply_ground
+    apply_ground(u.GameplayStatics.get_actor_of_class(editor.get_editor_world(),u.Island),cmdline)
 if "-CloudTrial" in cmdline:
     assert "-unattended" in cmdline and shore
     try:

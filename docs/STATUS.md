@@ -209,3 +209,28 @@ The initial shadow-only win did not hold in the runtime trial. Switching presets
 These comparisons change lighting or quality and measure the tradeoff. They do not isolate the underlying driver or memory cause. Shared multiplayer PIE above Balanced shadow quality now trades shadow, effects, post-process, reflection and GI quality for responsiveness. The cloud projection stays enabled. Pass `-KeepPIEQuality` for diagnostic comparisons at the original quality, including the manual `-PairBalanced` route. Use `-ExpectBalanced` to assert the automatic preset. Solo and packaged sessions are unaffected. Packaged network performance is unmeasured.
 
 PASS for 014-SoloEarly and 014-PairEarly in Unreal. The solo walk reached 66.77 m grounded with 37 logged footsteps and surf gain rising from 0.048 to 0.891. Application mute was logged. Audible output remains unverified. Paired PIE matched movement over 14.82 m with no network object warnings. See captures 132–136.
+
+PASS for Windows package 14, 300639f. Clean cook and offscreen movement smoke. Retired slot 10 and retained 11–14.
+
+## Dune Grass • 2026-12-16
+
+The cosmetic grass layer follows the supporting triangle on both sides of its diagonal. Heightfield samples, collision, tree and rock placement and save identity are unchanged. The new wind-responsive mesh has 19 groups of leaves per patch. The three levels use 1140, 342 and 57 triangles. The grass still uses one noncolliding instanced component without dynamic shadows. This limits contact shading and leaves abrupt changes at the outer cull distance.
+
+- PASS for editor asset creation and 27 Python tests. The new recipe test checks deterministic geometry, anchored roots, retained tips, normals and nonzero triangle area. It caught a small change in tip colour at a distance, corrected before import.
+- PASS for 015-DownBase and 015-DownPatch on the second island. The camera approached the same fir from 7.94 m at 62.21°. Travel was 264.6 and 264.2 cm. Both generated terrain digest 0568d64b. The denser variant had 63,881 grass patches versus 29,115. Grass placement plus registration rose from 53.57 to 145.40 ms in this pair.
+- PASS for 015-Dune gameplay with wind reversal and the sunset walk to 66.83 m. Visual review rejected the full-strength soil preset. Captures 137–140 and 141–144 show excessive contrast and a visible pattern in the simulated litter up close. See 145–149 for the first island. These small details are shading only.
+- PASS for 015-Soft. The second island retained its geometry, obstacle counts and 264.2 cm walk. The separate MI_DuneFloor instance softens the green, relief and loose debris in captures 150–153. At close range the ground still looks smooth, the flecks repeat and grass roots lack contact shadows.
+
+### Balanced daylight transition at the clearing
+
+Three single runs of the same sunset sprint without screenshots. Same quality groups, resolution settings, weather, route and cap. Each profile contained 532 frames, 522 after trimming. Game, render and GPU columns are medians in milliseconds. Opening GPU is the first third by elapsed time. Memory is the peak local GPU allocation and physical usage in MiB from the editor CSV.
+
+| Log | Game | Render | GPU | Opening GPU | GPU p95 | Frame p95 | GPU / physical MiB |
+|---|---|---|---|---|---|---|---|
+| 015-Sparse | 7.55 | 5.29 | 5.65 | 5.75 | 6.47 | 16.67 | 2890 / 3958 |
+| 015-GrassOnly | 7.53 | 5.33 | 5.89 | 6.14 | 7.13 | 16.67 | 2931 / 4000 |
+| 015-Cost | 7.83 | 5.89 | 6.20 | 6.48 | 7.44 | 16.67 | 2930 / 3998 |
+
+No trimmed frame exceeded 33.3 ms. The opening median rose from 176 to 181 draws. Grass placement and registration rose from 36.81 to 102.89 ms and counts rose from 33,961 to 73,535. The extra detail costs both startup and rendering time. These short editor runs leave long-session performance and temporal stability unmeasured.
+
+PASS for 015-Final and 015-Pair after saving and reopening Windward. Solo reached 66.84 m grounded, 37 footsteps with application mute logged, 13.282 m/s air and 1.375 swell. See captures 154-158. The paired walk matched over 14.85 m. The two views agreed on 73,535 grass patches, and all five graphics groups returned from 2 to 3 after play. Frame p95 was 16.67 ms, GPU median 9.56 ms, peak local GPU memory 4276 MiB. Mixed settings, aborted play and separate network processes remain untested.
