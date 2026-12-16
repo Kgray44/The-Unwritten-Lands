@@ -84,15 +84,32 @@ def playing():
     return False
 
 
+def start_phase(args, out):
+    # Hashing the stage and checking storage can take seconds. The launcher
+    # may have acquired a lease in that gap. Check again under its lock,
+    # then release immediately so the player never waits for the phase.
+    while True:
+        player_window()
+        preflight()
+        with contextlib.ExitStack() as stack:
+            try:
+                stack.enter_context(lock("registry"))
+            except PermissionError:
+                time.sleep(.25)
+                continue
+            if playing():
+                continue
+            return sp.Popen(
+                args,
+                stdout=out,
+                stderr=sp.STDOUT,
+                creationflags=sp.CREATE_NO_WINDOW | sp.BELOW_NORMAL_PRIORITY_CLASS,
+            )
+
+
 def run(args, log):
-    preflight()
     with log.open("ab") as out:
-        p = sp.Popen(
-            args,
-            stdout=out,
-            stderr=sp.STDOUT,
-            creationflags=sp.CREATE_NO_WINDOW | sp.BELOW_NORMAL_PRIORITY_CLASS,
-        )
+        p = start_phase(args, out)
         while True:
             try:
                 code = p.wait(timeout=100)

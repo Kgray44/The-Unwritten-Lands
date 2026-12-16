@@ -77,6 +77,8 @@ class ShoreWalk:
         self.peak_speed = 0
         self.lens = 0
         self.focus_test = "-InspectTest" in cmdline
+        self.glint_test = self.focus_test and shots and "-GlintTest" in cmdline
+        self.trials = 0
         u.log(f"GENESIS_SHORE coast_cm={self.coast:.1f} captures={shots}")
 
     def tick(self, world, pawn, pos, t, grounded):
@@ -161,7 +163,30 @@ class ShoreWalk:
             if self.lens == 0 and elapsed >= 1:
                 self.original_fov = fov
                 self.lens = 1
+                if self.glint_test:
+                    # PIE-only isolation. Keep a single frame of the water
+                    # field across roughness trials. Never edit the asset.
+                    self.tide = next(c for c in self.island.get_components_by_class(u.ProceduralMeshComponent)
+                                     if c.get_name() == "Tide").get_material(0)
+                    self.island.set_actor_tick_enabled(False)
                 send("Input.+key RightMouseButton")
+            elif self.glint_test and self.lens:
+                self.tide.set_scalar_parameter_value("TimeOffset", 28. - u.GameplayStatics.get_time_seconds(world))
+                trial = int((elapsed-1.)/1.5)
+                if trial >= 6:
+                    self.island.set_actor_tick_enabled(True)
+                    self.tide.set_scalar_parameter_value("WaterRoughness", .094)
+                    return True
+                if trial == 3 and self.lens == 1:
+                    send("Input.-key RightMouseButton")
+                    self.lens = 3
+                value = (.094, .125, .094)[trial % 3]
+                self.tide.set_scalar_parameter_value("WaterRoughness", value)
+                if self.trials == trial and elapsed >= 2.1 + trial*1.5:
+                    assert abs(fov-(45. if trial<3 else self.original_fov))<.1
+                    u.log(f"GENESIS_GLINT trial={trial} fov={fov} roughness={value}")
+                    send("Shot")
+                    self.trials += 1
             elif self.lens == 1 and elapsed >= 2.5:
                 u.log(f"GENESIS_INSPECT from={self.original_fov} focused={fov}")
                 if abs(fov - 45.) > .1:

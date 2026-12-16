@@ -19,8 +19,13 @@ try {
         throw 'Unverified build'
     }
     $game=Start-Process -FilePath "$slot\Windows\UnwrittenLands.exe" -ArgumentList "-UserDir=$PSScriptRoot\Player -SaveToUserDir" -PassThru
+    # Closing a launcher console must not strand a stale marker. The worker
+    # independently checks game processes and open files before any rotation.
     $lease="$PSScriptRoot\lease-$id-$($game.Id)"
-    $game.Id | Set-Content -LiteralPath $lease
+    $handle=[IO.FileStream]::new($lease,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,
+        [IO.FileShare]::Read,4096,[IO.FileOptions]::DeleteOnClose)
+    $bytes=[Text.Encoding]::ASCII.GetBytes([string]$game.Id)
+    $handle.Write($bytes,0,$bytes.Length)
+    $handle.Flush()
 } finally { $lock.Dispose() }
-$game.WaitForExit()
-Remove-Item -LiteralPath $lease
+try { $game.WaitForExit() } finally { $handle.Dispose() }
