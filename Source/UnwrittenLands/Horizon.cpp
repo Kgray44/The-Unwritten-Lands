@@ -24,6 +24,7 @@ AHorizonMode::AHorizonMode()
     static ConstructorHelpers::FClassFinder<ACharacter> Walker(TEXT("/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter"));
     DefaultPawnClass = Walker.Class;
     PlayerControllerClass = AHorizonController::StaticClass();
+    HUDClass = AWaymarkHUD::StaticClass();
 }
 
 void AHorizonMode::HandleStartingNewPlayer_Implementation(APlayerController* Player)
@@ -73,6 +74,11 @@ void AHorizonController::SetupInputComponent()
 {
     Super::SetupInputComponent();
     InputComponent->BindKey(EKeys::V, IE_Pressed, this, &AHorizonController::ToggleView);
+    InputComponent->BindKey(EKeys::H, IE_Pressed, this, &AHorizonController::ShowControls);
+    InputComponent->BindKey(EKeys::N, IE_Pressed, this, &AHorizonController::NewIsland);
+    InputComponent->BindKey(EKeys::K, IE_Pressed, this, &AHorizonController::SaveWaymark);
+    InputComponent->BindKey(EKeys::L, IE_Pressed, this, &AHorizonController::ContinueWalk);
+    InputComponent->BindKey(EKeys::B, IE_Pressed, this, &AHorizonController::EarlierWalk);
     InputComponent->BindKey(EKeys::LeftShift, IE_Pressed, this, &AHorizonController::StartSprint);
     InputComponent->BindKey(EKeys::LeftShift, IE_Released, this, &AHorizonController::StopSprint);
 }

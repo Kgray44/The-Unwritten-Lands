@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/SaveGame.h"
+#include "GameFramework/HUD.h"
 #include "ProceduralMeshComponent.h"
 #include "Horizon.generated.h"
 
@@ -37,6 +39,41 @@ struct FIslandRecipe
 
     UPROPERTY(BlueprintReadOnly, Category="World")
     int32 Version = 1;
+};
+
+UCLASS()
+class UWaymark : public USaveGame
+{
+    GENERATED_BODY()
+public:
+    UPROPERTY()
+    int32 Schema = 0;
+    UPROPERTY()
+    FGuid WorldId;
+    UPROPERTY()
+    FIslandRecipe Recipe;
+    UPROPERTY()
+    uint32 TerrainDigest = 0;
+    UPROPERTY()
+    FVector LocalPosition = FVector::ZeroVector;
+    UPROPERTY()
+    FRotator View = FRotator::ZeroRotator;
+    UPROPERTY()
+    FName Region;
+    UPROPERTY()
+    int32 AuthoredRevision = 0;
+};
+
+UCLASS()
+class AWaymarkHUD : public AHUD
+{
+    GENERATED_BODY()
+public:
+    virtual void DrawHUD() override;
+    void Notify(const FString& Message);
+private:
+    FString Caption;
+    double HideAt = 0.;
 };
 
 UCLASS()
@@ -84,6 +121,10 @@ public:
     bool Ready = false;
     uint32 Digest = 0;
     bool Landing(FVector& Location, int32 Offset = 0) const;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island", meta=(ClampMin="1"))
+    int32 AuthoredRevision = 1;
+    FGuid WorldId;
+    bool Visit(const UWaymark& Destination,ACharacter* Walker,bool& Fallback);
 
 protected:
     virtual void BeginPlay() override;
@@ -137,6 +178,12 @@ public:
     void ServerSprint(bool bSprint);
     UFUNCTION(BlueprintCallable, Category="Camera")
     void ToggleView();
+    UFUNCTION(BlueprintCallable, Category="Discovery")
+    void NewIsland();
+    UFUNCTION(BlueprintCallable, Category="Discovery")
+    void SaveWaymark();
+    UFUNCTION(BlueprintCallable, Category="Discovery")
+    void ContinueWalk();
     bool ClientReady = false;
 private:
     bool SentReady = false;
@@ -145,6 +192,12 @@ private:
     void StartSprint();
     void StopSprint();
     void ApplySpeed(bool bSprint);
+    void EarlierWalk();
+    void ShowControls();
+    void Notify(const FString& Message);
+    void ReadWaymark(bool Earlier);
+    FString LastSlot;
+    double NextVisit = 0.;
     TWeakObjectPtr<ACharacter> Current;
     TWeakObjectPtr<UCameraComponent> Camera;
     TWeakObjectPtr<class USpringArmComponent> Boom;

@@ -33,3 +33,18 @@ Source 8a433f0, UE 5.9.0, L_Horizon, synthetic seed 31, radius 512 m, relief 84 
 |---|---|---|---|---|
 | First Horizon | /root/fidelity | 8a433f0 | Tools/GroveArt.py, fc23dec | Native grove mesh and material setup integrated |
 | First Horizon | /root/optimization | 8a433f0 | PIE.py and TestMetrics.py, 37ec6d4 | Shore route integrated, ten synthetic tests passed |
+
+## Windward • 2026-12-16
+
+Source 0921010, UE 5.9.0, L_Windward, development seed 1166, same extent and afternoon lighting. Reopen the project to see the transient preview. From arrival, hold W and Shift toward the water.
+
+- PASS for native creation and reload of three original mesh assets, their wind and surface materials and the map. The editor generated 2,191 spruces, 2,685 boulders and 33,961 grass clumps before PIE. These are cosmetic instances without obstacle collision. Preview generation leaves authored actors intact by design. A manual edit survival test is still pending.
+- FAIL on the first diagnostic. The grounded pawn was walking on a different seed's collision. Unreal 5.9 expects the complex mesh provider to supply a geometry identity. The terrain now hashes exact vertices and triangle indices. The revised test compares foot height against interpolated terrain.
+- PASS on the corrected PIE run with -ShoreWalk -CoastShots. The sprint peaked at 760 cm/s and stopped 66.78 m from spawn, 1.56 m inland. Both perspectives passed. The 15 logged samples matched the intended terrain within 1.1 cm using the observed origin offset. See 003-PIE.log and editor captures 8–11. Screenshots disturb timing.
+- PASS for package 3 Windows Development smoke. The worker verified island digest 87b1154d, possession and movement, isolated test settings, clean exit and unchanged package files. See 003-Smoke.log. First build of the island took 204 ms in this smoke run, including 125 ms to install the terrain section and collision.
+- PASS for seven disposable retention tests. Three occupied slots, including the latest verified game. Production rotation has not yet been exercised at capacity. Public Git includes project-authored assets through LFS. They use standard engine classes and retain the local template dependency.
+
+| Slice | Agent | Input | Ownership and return | Status |
+|---|---|---|---|---|
+| Windward | /root/fidelity | 0921010 | Tools/Inlet.py, 3c384ef | Alternative master water material returned |
+| Windward | /root/optimization | 0921010 | Height sample reconstruction and load review | Keep geometry hash, separate placement and registration profiling next |

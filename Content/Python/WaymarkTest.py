@@ -1,0 +1,79 @@
+"""Dedicated editor only. Use -WaymarkTest to isolate probe saves."""
+import time
+import traceback
+import unreal as u
+
+assert "-WaymarkTest" in u.SystemLibrary.get_command_line()
+level = u.get_editor_subsystem(u.LevelEditorSubsystem)
+editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
+phase = 0
+next_time = 1.0
+deadline = time.monotonic() + 90
+finished = False
+
+def finish():
+    global finished
+    finished = True
+    if level.is_in_play_in_editor():
+        level.editor_request_end_play()
+
+def advance(dt):
+    global phase, next_time, original, second, saved, finished
+    if finished:
+        if not level.is_in_play_in_editor():
+            u.unregister_slate_post_tick_callback(handle)
+            u.SystemLibrary.quit_editor()
+        return
+    try:
+        if time.monotonic() > deadline:
+            raise RuntimeError("Timeout")
+        world = editor.get_game_world()
+        if not world:
+            return
+        now = u.GameplayStatics.get_time_seconds(world)
+        if now < next_time:
+            return
+        pawn = u.GameplayStatics.get_player_character(world,0)
+        if not pawn:
+            return
+        pc = pawn.get_controller()
+        pos = pawn.get_actor_location()
+        actor = u.GameplayStatics.get_actor_of_class(world,u.Island)
+        seed = actor.get_editor_property("recipe").get_editor_property("seed")
+        u.log(f"WAYMARK_STEP {phase} x={pos.x:.1f} y={pos.y:.1f} z={pos.z:.1f}")
+        def input_cmd(key):
+            u.SystemLibrary.execute_console_command(world, "Input."+key, pc)
+        next_time = now+1.5
+        if phase == 0:
+            original = seed
+            input_cmd("+key W")
+        elif phase == 1:
+            input_cmd("-key W")
+        elif phase == 2:
+            assert pawn.character_movement.is_moving_on_ground() and pos.x>300
+            saved = pos
+            pc.save_waymark()
+        elif phase == 3:
+            pc.new_island()
+        elif phase == 4:
+            assert seed != original and abs(pos.x)<10 and pawn.character_movement.is_moving_on_ground()
+            second = seed
+            input_cmd("+key B")
+            next_time = now
+        elif phase == 5:
+            input_cmd("-key B")
+        elif phase == 6:
+            assert seed == original and (pos-saved).length()<10
+            pc.continue_walk()
+        elif phase == 7:
+            assert seed == second and abs(pos.x)<10 and pawn.character_movement.is_moving_on_ground()
+            u.log("GENESIS_WAYMARK PASS save, new, earlier, continue")
+            finish()
+        phase += 1
+    except Exception:
+        u.log_error(traceback.format_exc())
+        u.log("GENESIS_WAYMARK FAIL")
+        finish()
+
+level.editor_request_begin_play()
+handle=u.register_slate_post_tick_callback(advance)

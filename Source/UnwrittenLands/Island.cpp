@@ -46,6 +46,7 @@ void AIsland::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeP
 void AIsland::BeginPlay()
 {
     Super::BeginPlay();
+    if (HasAuthority()) WorldId = FGuid::NewGuid();
     if (HasAuthority() || !Ready) Build();
 }
 

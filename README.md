@@ -4,7 +4,7 @@
 
 An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, grounded cinematic landscapes, optional engineering and companionship, and genuine discovery even for the people creating it.
 
-**Genesis • 2026-12-16** · First Horizon runs in Unreal Engine 5.9. Explore a finite seeded island with a third-person character, switch into first person, or return to the original Third Person course. See [test evidence and limitations](docs/STATUS.md).
+**Genesis • 2026-12-16** · Windward runs in Unreal Engine 5.9. Walk downhill through the spruces to the cove, switch into first person and follow the beach. See [test evidence and limitations](docs/STATUS.md).
 
 ## One lead Codex chat, two delegated refinement agents
 
@@ -60,7 +60,9 @@ $project = (Resolve-Path ./UnwrittenLands.uproject).Path
 
 Press **Play**. Move with WASD, look with the mouse, jump with Space, hold Shift to sprint and press V to switch cameras. Esc ends PIE. The starting map is under `/Game/UnwrittenLands/Worlds/Maps`. The fallback `/Game/ThirdPerson/Lvl_ThirdPerson` uses Epic’s original controls. For the native character, inputs and course, Setup copies the required assets locally from the installed template. It refuses to overwrite modified assets.
 
-Select **Cape • Island and tide** in the Outliner. In Details, expand **Island**, edit the Recipe seed, radius or relief and use **Preview**. **Clear Preview** removes the generated surfaces. Play rebuilds the region with collision. Terrain is procedural mesh geometry and cannot be sculpted with Landscape tools. The ocean uses animated shading with no swimming. The master materials are under `/Game/UnwrittenLands/Environment`.
+In solo play, **K** saves a spot on dry ground. **N** creates a new island with a hidden seed and saves its arrival point. **L** continues the latest save. **B** steps back through earlier saves. **H** shows these controls. Save your current position before leaving it. Each save creates a separate small file. Opening the map starts at the authored clearing until you choose a save. Incompatible saves stay on disk.
+
+Select **Cape • Island and tide** in the Outliner. The map displays a transient preview on open. In Details, expand **Island**, edit the Recipe seed, radius or relief and use **Preview**. **Clear Preview** removes the generated surfaces. Play rebuilds the region with collision. Terrain is procedural mesh geometry and cannot be sculpted with Landscape tools. The ocean uses animated shading with no swimming. The master materials are under `/Game/UnwrittenLands/Environment`.
 
 For a dedicated unattended test with the interactive editor closed, append `-unattended -NoLiveCoding -ExecCmds="py PIE.py" -HorizonTest -GenesisMetrics` to the editor command. The test ends its own editor session. Look for `GENESIS_PIE` in the project log.
 
