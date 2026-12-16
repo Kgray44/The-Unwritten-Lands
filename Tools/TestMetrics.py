@@ -73,6 +73,7 @@ class TestRoute(unittest.TestCase):
         self.ue.Vector2D.side_effect = lambda x, y: NS(x=x, y=y)
         self.game = self.ue.GameplayStatics
         self.pawn = self.game.get_player_character.return_value
+        self.pawn.capsule_component.get_scaled_capsule_half_height.return_value = 90
         island = self.game.get_actor_of_class.return_value
         island.get_actor_location.return_value = NS(x=0, y=0, z=0)
         island.get_editor_property.return_value.get_editor_property.return_value = 512
@@ -81,7 +82,9 @@ class TestRoute(unittest.TestCase):
             run_path(str(SCRIPTS / "PIE.py"))
         self.tick = self.ue.register_slate_post_tick_callback.call_args.args[0]
 
-    def sample(self, t, x=0, z=100, vx=0, gap=325, yaw=0):
+    def sample(self, t, x=0, z=None, vx=0, gap=325, yaw=0):
+        if z is None:
+            z = 5390-x
         self.game.get_time_seconds.return_value = t
         self.pawn.get_actor_location.return_value = NS(x=x, y=0, z=z)
         self.pawn.get_control_rotation.return_value = NS(yaw=yaw)
@@ -97,14 +100,17 @@ class TestRoute(unittest.TestCase):
         for shots in [False, True]:
             self.boot("-ShoreWalk -CoastShots" if shots else "-ShoreWalk")
             self.sample(0)
+            self.sample(1)
             self.sample(2)
+            for t in range(3,9):
+                self.sample(t, (t-2)*710, vx=760)
             self.sample(9, 5010, vx=760)
             for t in (10, 11, 11.02, 12, 13):
                 self.sample(t, 5140, gap=72 if t > 11 else 325)
             self.assertIn("GENESIS_PIE PASS shore", self.result())
             commands = [c.args[1] for c in self.ue.SystemLibrary.execute_console_command.call_args_list]
             capture = ["Shot"] if shots else []
-            self.assertEqual(commands, ["Input.+key LeftShift", "Input.+key W",
+            self.assertEqual(commands, capture + ["Input.+key LeftShift", "Input.+key W"] + capture + [
                                         "Input.-key W", "Input.-key LeftShift"] +
                              capture + ["Input.+key V", "Input.-key V"] + capture)
 
@@ -125,6 +131,12 @@ class TestRoute(unittest.TestCase):
         with patch("time.monotonic", return_value=1e15):
             self.tick(.016)
         self.assertIn("FAIL timeout=possession", self.result())
+
+    def test_wrong_collision_even_when_grounded(self):
+        self.boot()
+        self.sample(0)
+        self.sample(2, 0, 7000)
+        self.assertIn("GENESIS_PIE FAIL", self.result())
 
     def test_short_smoke_keeps_jump_turn_and_camera_checks(self):
         for flags in ["", "-HorizonTest"]:

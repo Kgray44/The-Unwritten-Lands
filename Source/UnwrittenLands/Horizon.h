@@ -3,12 +3,23 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
+#include "ProceduralMeshComponent.h"
 #include "Horizon.generated.h"
 
 class UProceduralMeshComponent;
 class UInputMappingContext;
 class UCameraComponent;
 class UMaterialInterface;
+
+// In UE 5.9 the body setup key delegates complex geometry identity to the provider.
+UCLASS()
+class UGenesisTerrain : public UProceduralMeshComponent
+{
+    GENERATED_BODY()
+public:
+    FString GeometryKey;
+    virtual void GetMeshId(FString& OutMeshId) override { OutMeshId = GeometryKey; }
+};
 
 USTRUCT(BlueprintType)
 struct FIslandRecipe
@@ -34,6 +45,7 @@ class AIsland : public AActor
     GENERATED_BODY()
 public:
     AIsland();
+    virtual void PostRegisterAllComponents() override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
     virtual void Tick(float DeltaSeconds) override;
 
@@ -45,6 +57,17 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island")
     TObjectPtr<UMaterialInterface> OceanMaterial;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
+    TObjectPtr<UStaticMesh> Spruce;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
+    TObjectPtr<UStaticMesh> Boulder;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
+    TObjectPtr<UStaticMesh> Grass;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="0.0",ClampMax="1.0"))
+    float TreeCover = .64f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island")
+    bool AutoPreview = true;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather", meta=(Units="m/s"))
     FVector2D WindVelocity = FVector2D(6.,2.);
@@ -72,8 +95,19 @@ private:
     UPROPERTY(VisibleAnywhere, Category="Island")
     TObjectPtr<UProceduralMeshComponent> Sea;
 
+    UPROPERTY(Transient, DuplicateTransient)
+    TObjectPtr<UGenesisTerrain> Surface;
+
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Water;
+
+    UPROPERTY(Transient, DuplicateTransient)
+    TArray<TObjectPtr<UActorComponent>> Generated;
+    UPROPERTY(Transient, DuplicateTransient)
+    TArray<TObjectPtr<UMaterialInstanceDynamic>> WindSurfaces;
+    bool PreviewQueued = false;
+    void Populate(const TArray<FVector>& Points);
+    void ClearGenerated();
 
     UFUNCTION()
     void OnRep_Recipe();

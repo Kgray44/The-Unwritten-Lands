@@ -4,7 +4,7 @@
 
 An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, grounded cinematic landscapes, optional engineering and companionship, and genuine discovery even for the people creating it.
 
-**Status (2026-12-16):** design/bootstrap only; no implemented game or verified build yet.
+**Genesis • 2026-12-16** · First Horizon runs in Unreal Engine 5.9. Explore a finite seeded island with a third-person character, switch into first person, or return to the original Third Person course. See [test evidence and limitations](docs/STATUS.md).
 
 ## One lead Codex chat, two delegated refinement agents
 
@@ -12,7 +12,7 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 One persistent Genesis Core chat owns implementation and integration. At every playable slice it delegates Visual Fidelity and Optimization to its own Codex subagents using the same stable revision, queues a background package, and immediately starts the next slice. The subagents return focused changes to Core for integration. No separate user-managed refinement chats are required. Packaging runs independently, with a strict limit of **four versions including staging**.
 
-These documents define the workflow. The game, worker and agent dispatch capabilities have yet to be verified locally.
+The first Windows Development package passed an automated launch and movement smoke test. Current package and editor coverage are tracked separately.
 
 | Guide | Use it to |
 |---|---|
@@ -48,6 +48,20 @@ The first goal is walking around in a generated coastal wilderness, not finishin
 
 ## Getting started
 
-The repository currently contains design documents only. The implementation agent must discover the installed engine and compiler, create the native project, and update this section with verified paths and launch instructions. See the Genesis plan for priorities.
+Use Windows, Git LFS, UE 5.9.0 CL 61469031 with templates installed, Visual Studio 2022 C++ tools, Windows SDK 10.0.26100 and .NET Framework SDK 4.8.1. From the checkout in PowerShell, point `$Engine` to the directory containing Engine and Templates.
+
+```powershell
+git lfs pull
+./Tools/Setup.ps1 -Engine $Engine
+$project = (Resolve-Path ./UnwrittenLands.uproject).Path
+& "$Engine/Engine/Build/BatchFiles/Build.bat" UnwrittenLandsEditor Win64 Development "-Project=$project" -MaxParallelActions=2 -NoHotReloadFromIDE
+& "$Engine/Engine/Binaries/Win64/UnrealEditor.exe" $project
+```
+
+Press **Play**. Move with WASD, look with the mouse, jump with Space, hold Shift to sprint and press V to switch cameras. Esc ends PIE. The starting map is under `/Game/UnwrittenLands/Worlds/Maps`. The fallback `/Game/ThirdPerson/Lvl_ThirdPerson` uses Epic’s original controls. For the native character, inputs and course, Setup copies the required assets locally from the installed template. It refuses to overwrite modified assets.
+
+Select **Cape • Island and tide** in the Outliner. In Details, expand **Island**, edit the Recipe seed, radius or relief and use **Preview**. **Clear Preview** removes the generated surfaces. Play rebuilds the region with collision. Terrain is procedural mesh geometry and cannot be sculpted with Landscape tools. The ocean uses animated shading with no swimming. The master materials are under `/Game/UnwrittenLands/Environment`.
+
+For a dedicated unattended test with the interactive editor closed, append `-unattended -NoLiveCoding -ExecCmds="py PIE.py" -HorizonTest -GenesisMetrics` to the editor command. The test ends its own editor session. Look for `GENESIS_PIE` in the project log.
 
 This public repository must not contain restricted assets, engine source, personal information, secrets, or unlicensed third-party content. A project-specific license decision remains with the owner.

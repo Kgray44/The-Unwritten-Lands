@@ -1,5 +1,9 @@
 #include "Horizon.h"
 #include "CoastField.h"
+#include "Containers/Ticker.h"
+#include "Misc/SecureHash.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/GameStateBase.h"
@@ -46,10 +50,37 @@ void AIsland::BeginPlay()
 }
 
 void AIsland::OnRep_Recipe() { Build(); }
+
+void AIsland::PostRegisterAllComponents()
+{
+    Super::PostRegisterAllComponents();
+#if WITH_EDITOR
+    if (IsTemplate() || IsRunningCommandlet() || PreviewQueued || Ready || !AutoPreview ||
+        !GetWorld() || GetWorld()->WorldType != EWorldType::Editor) return;
+    PreviewQueued = true;
+    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this,[this](float)
+    {
+        PreviewQueued = false;
+        if (IsValid(this) && AutoPreview && !Ready && GetWorld() &&
+            GetWorld()->WorldType == EWorldType::Editor && Land->IsRegistered()) Preview();
+        return false;
+    }));
+#endif
+}
+
 void AIsland::Preview() { if (!GetWorld()->IsGameWorld()) Build(); }
+void AIsland::ClearGenerated()
+{
+    for (UActorComponent* Part : Generated)
+        if (IsValid(Part)) Part->DestroyComponent();
+    Generated.Reset();
+    WindSurfaces.Reset();
+}
+
 void AIsland::ClearPreview()
 {
     if (GetWorld()->IsGameWorld()) return;
+    ClearGenerated();
     Land->ClearAllMeshSections();
     Sea->ClearAllMeshSections();
     Ready = false;
@@ -64,6 +95,34 @@ void AIsland::Build()
 {
     Ready = false;
     if (Recipe.Version != 1) return;
+    ClearGenerated();
+    UProceduralMeshComponent* GroundMesh = Land;
+    UProceduralMeshComponent* OceanMesh = Sea;
+    if (!GetWorld()->IsGameWorld())
+    {
+        // Keep the preview out of the map file, including when an author saves the level.
+        auto PreviewPart = [this]()
+        {
+            auto* Part = NewObject<UProceduralMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+            Part->SetupAttachment(Land);
+            Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Part->RegisterComponent();
+            Generated.Add(Part);
+            return Part;
+        };
+        GroundMesh = PreviewPart();
+        OceanMesh = PreviewPart();
+        OceanMesh->SetCastShadow(false);
+    }
+    else
+    {
+        Surface = NewObject<UGenesisTerrain>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+        Surface->SetupAttachment(Land);
+        Surface->SetCollisionProfileName(TEXT("BlockAll"));
+        Surface->bUseAsyncCooking = false;
+        Generated.Add(Surface);
+        GroundMesh = Surface;
+    }
     const double Start = FPlatformTime::Seconds();
     const Coast::Field Field = FieldFor(Recipe);
     constexpr int32 N = 256;
@@ -90,7 +149,7 @@ void AIsland::Build()
         // Extend the outer submerged ring toward the horizon, without displacing land.
         WaterP.Emplace(i==0 ? -800000. : i==N ? 800000. : X*100.,
                        j==0 ? -800000. : j==N ? 800000. : Y*100.,0.);
-        Depth.Emplace(float(Coast::Ramp(0.,1.,FMath::Clamp(-H/8.,0.,1.))),float(.4+.6*Coast::Ramp(0.,9.,-H)),0.f,1.f);
+        Depth.Emplace(float(FMath::Clamp(-H/8.,0.,1.)),float(.4+.6*Coast::Ramp(0.,9.,-H)),0.f,1.f);
         if (i<N && j<N)
         {
             int32 K = j*Width+i;
@@ -107,26 +166,99 @@ void AIsland::Build()
         Tangents.Emplace(Dx.GetSafeNormal(),false);
         const double X=P[k].X*.01,Y=P[k].Y*.01,Z=P[k].Z*.01;
         const double Moisture = Field.Noise(X,Y,52.,12)*.5+.5;
-        const FLinearColor Grass = FMath::Lerp(FLinearColor(.22f,.185f,.066f), FLinearColor(.044f,.106f,.038f),float(Moisture));
-        const FLinearColor Beach = FMath::Lerp(FLinearColor(.39f,.29f,.165f),Grass,float(Coast::Ramp(1.,4.,Z)));
+        const FLinearColor Sward = FMath::Lerp(FLinearColor(.22f,.185f,.066f), FLinearColor(.044f,.106f,.038f),float(Moisture));
+        const FLinearColor Beach = FMath::Lerp(FLinearColor(.39f,.29f,.165f),Sward,float(Coast::Ramp(1.,4.,Z)));
         const float Rock = float(Coast::Ramp(.06,.23,1.-Normal.Z));
         Color.Add(FMath::Lerp(Beach,FLinearColor(.13f,.115f,.1f),Rock));
     }
+    if (GetWorld()->IsGameWorld())
+    {
+        FSHA1 Hash;
+        Hash.Update(reinterpret_cast<const uint8*>(P.GetData()),P.Num()*sizeof(FVector));
+        Hash.Update(reinterpret_cast<const uint8*>(Triangles.GetData()),Triangles.Num()*sizeof(int32));
+        Hash.Final();
+        uint8 Bytes[20];
+        Hash.GetHash(Bytes);
+        Surface->GeometryKey = TEXT("Genesis_") + BytesToHex(Bytes,20);
+        Surface->RegisterComponent();
+    }
     double MeshStart = FPlatformTime::Seconds();
-    Land->CreateMeshSection_LinearColor(0,P,Triangles,Normals,UV,Color,Tangents,true);
-    if (TerrainMaterial) Land->SetMaterial(0,TerrainMaterial);
+    GroundMesh->CreateMeshSection_LinearColor(0,P,Triangles,Normals,UV,Color,Tangents,GetWorld()->IsGameWorld());
+    if (TerrainMaterial) GroundMesh->SetMaterial(0,TerrainMaterial);
     double CollisionEnd = FPlatformTime::Seconds();
     Normals.Init(FVector::UpVector,Count);
-    Sea->CreateMeshSection_LinearColor(0,WaterP,Triangles,Normals,UV,Depth,{},false);
+    OceanMesh->CreateMeshSection_LinearColor(0,WaterP,Triangles,Normals,UV,Depth,{},false);
     if (OceanMaterial)
     {
         if (GetWorld()->IsGameWorld())
-            Water = Sea->CreateDynamicMaterialInstance(0,OceanMaterial);
-        else Sea->SetMaterial(0,OceanMaterial);
+        {
+            Water = OceanMesh->CreateDynamicMaterialInstance(0,OceanMaterial);
+            if (Water) WindSurfaces.Add(Water);
+        }
+        else OceanMesh->SetMaterial(0,OceanMaterial);
     }
+    Populate(P);
     Ready = true;
     UE_LOG(LogTemp,Display,TEXT("GENESIS_ISLAND digest=%08x vertices=%d sample_ms=%.2f collision_ms=%.2f total_ms=%.2f"),
         Digest,Count,(MeshStart-Start)*1000.,(CollisionEnd-MeshStart)*1000.,(FPlatformTime::Seconds()-Start)*1000.);
+}
+
+void AIsland::Populate(const TArray<FVector>& Points)
+{
+    const Coast::Field Field = FieldFor(Recipe);
+    const double Step = Field.Radius/128.;
+    auto Scatter = [&](UStaticMesh* Mesh, int32 Layer, double Cell, int32 Cull, bool Moves)
+    {
+        if (!Mesh) return;
+        TArray<FTransform> Instances;
+        const int32 Cells = FMath::Min(360, FMath::FloorToInt(Field.Radius/Cell));
+        for (int32 j=-Cells;j<Cells;++j)
+        for (int32 i=-Cells;i<Cells;++i)
+        {
+            auto Rand = [&](int32 Salt){ return Coast::Unit(Field.Seed,i,j,Layer*16+Salt); };
+            const double X = (i+.12+Rand(0)*.76)*Cell;
+            const double Y = (j+.12+Rand(1)*.76)*Cell;
+            const double D2 = X*X+Y*Y;
+            if (D2 > .90*Field.Radius*Field.Radius) continue;
+            const bool IsTree = Layer==1, IsRock = Layer==2;
+            if ((IsTree || IsRock) && (D2 < 36. || (X>0. && FMath::Abs(Y)<3.))) continue;
+            const double U=X/Step+128., V=Y/Step+128.;
+            const int32 Col=int32(U), Row=int32(V), K=Row*257+Col;
+            // Interpolate the actual collision triangle, including the diagonal.
+            const double A=U-Col, B=V-Row;
+            const double Z = A+B<=1.
+                ? Points[K].Z*(1.-A-B)+Points[K+1].Z*A+Points[K+257].Z*B
+                : Points[K+258].Z*(A+B-1.)+Points[K+1].Z*(1.-B)+Points[K+257].Z*(1.-A);
+            if (Z<(IsRock ? -30. : IsTree ? 420. : 210.)) continue;
+            const double Slope = FMath::Max(FMath::Abs(Points[K+1].Z-Points[K].Z),
+                                            FMath::Abs(Points[K+257].Z-Points[K].Z))/(100.*Step);
+            const double Moisture = Field.Noise(X,Y,52.,12)*.5+.5;
+            const double Thicket = Coast::Ramp(.23,.7,Moisture+.24*Field.Noise(X,Y,19.,14));
+            const double Odds = IsTree ? TreeCover*(.13+.87*Thicket) :
+                IsRock ? .042+.24*Coast::Ramp(.18,.6,Slope) : .055+.44*Thicket;
+            if (Rand(2)>Odds || (!IsRock && Slope>.58)) continue;
+            const double Scale = IsTree ? .64+.78*Rand(3) : IsRock ? .22+1.55*Rand(3) : .48+.9*Rand(3);
+            const FRotator Rot(0.,Rand(4)*360.,(Rand(5)-.5)*(IsRock?40.:6.));
+            Instances.Emplace(Rot,FVector(X*100.,Y*100.,Z-(IsRock?15.:2.)*Scale),
+                FVector(Scale,Scale*(.83+.34*Rand(6)),Scale*(.78+.44*Rand(7))));
+        }
+        auto* Batch = NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+        Generated.Add(Batch);
+        Batch->SetupAttachment(Land);
+        Batch->SetStaticMesh(Mesh);
+        Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Batch->SetCanEverAffectNavigation(false);
+        Batch->SetCastShadow(Layer!=3);
+        Batch->SetCullDistances(Cull*8/10,Cull);
+        Batch->RegisterComponent();
+        Batch->AddInstances(Instances,false,false,false);
+        if (Moves && GetWorld()->IsGameWorld())
+            if (auto* Mid=Batch->CreateDynamicMaterialInstance(0)) WindSurfaces.Add(Mid);
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_GROVE %s count=%d"),*Mesh->GetName(),Instances.Num());
+    };
+    Scatter(Spruce,1,8.,35000,true);
+    Scatter(Boulder,2,5.5,20000,false);
+    Scatter(Grass,3,FMath::Max(1.8,Field.Radius/300.),5800,true);
 }
 
 bool AIsland::Landing(FVector& Location, int32 Offset) const
@@ -135,7 +267,7 @@ bool AIsland::Landing(FVector& Location, int32 Offset) const
     const FVector Center=GetActorLocation()+FVector(-250.*(Offset/3),250.*((Offset+1)%3-1),0.);
     FHitResult Hit;
     if (!GetWorld()->LineTraceSingleByChannel(Hit,Center+FVector(0,0,2000),Center,ECC_Visibility)
-        || Hit.GetComponent()!=Land || Hit.ImpactNormal.Z < .85 || Hit.ImpactPoint.Z < Center.Z+100.) return false;
+        || Hit.GetComponent()!=Surface || Hit.ImpactNormal.Z < .85 || Hit.ImpactPoint.Z < Center.Z+100.) return false;
     Location=Hit.ImpactPoint+FVector(0,0,112);
     return !GetWorld()->OverlapBlockingTestByChannel(Location,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(44.f,100.f));
 }
@@ -146,11 +278,11 @@ void AIsland::Tick(float DeltaSeconds)
     const AGameStateBase* State = GetWorld()->GetGameState();
     const double Now = GetWorld()->GetTimeSeconds();
     const double Time = State ? State->GetServerWorldTimeSeconds() : Now;
-    if (Water)
+    for (UMaterialInstanceDynamic* Material : WindSurfaces)
     {
-        Water->SetVectorParameterValue(TEXT("WindVelocity"),FLinearColor(WindVelocity.X,WindVelocity.Y,0));
-        Water->SetScalarParameterValue(TEXT("TimeOffset"),float(Time-Now));
-        Water->SetScalarParameterValue(TEXT("GustStrength"),float(Coast::Ramp(.2,1.,FMath::Sin(Time*.42))));
+        Material->SetVectorParameterValue(TEXT("WindVelocity"),FLinearColor(WindVelocity.X,WindVelocity.Y,0));
+        Material->SetScalarParameterValue(TEXT("TimeOffset"),float(Time-Now));
+        Material->SetScalarParameterValue(TEXT("GustStrength"),float(Coast::Ramp(.2,1.,FMath::Sin(Time*.42))));
     }
     if (!HasAuthority()) return;
     for (FConstPlayerControllerIterator It=GetWorld()->GetPlayerControllerIterator(); It; ++It)

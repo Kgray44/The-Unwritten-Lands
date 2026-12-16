@@ -1,0 +1,92 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from Retention import inventory, manifest, release
+
+
+class Retention(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.slots = self.root / "Slots"
+        self.evidence = self.root / "Evidence"
+        self.evidence.mkdir()
+        for n in range(7, 11):
+            self.reserve(n)
+        (self.root / "latest.json").write_text('{"id":10}')
+        self.save = self.root / "Player" / "Saved" / "walk.sav"
+        self.save.parent.mkdir(parents=True)
+        self.save.write_text("keep")
+
+    def reserve(self, n, verified=True):
+        slot = self.slots / str(n)
+        (slot / "Windows").mkdir(parents=True)
+        (slot / "Windows/UnwrittenLands.exe").write_text("fixture")
+        marker = json.dumps({"id": n})
+        (slot / "receipt.json").write_text(marker)
+        if verified:
+            (self.evidence / f"{n:03}-verified.json").write_text(marker)
+        else:
+            (self.root / "active.json").write_text(marker)
+        (self.evidence / f"{n:03}-files.json").write_text(json.dumps(manifest(slot)))
+
+    def release(self, n=7, **kwargs):
+        return release(self.root, n, lambda: False, dry_run=False, **kwargs)
+
+    def test_rotate_then_failure(self):
+        self.assertEqual(release(self.root, 7, lambda: False), self.slots / "7")
+        self.assertEqual(len(inventory(self.root)), 4)
+        self.release()
+        self.assertEqual(len(inventory(self.root)), 3)
+        self.reserve(11, False)
+        self.assertEqual(len(list(self.slots.iterdir())), 4)
+        with self.assertRaises(RuntimeError):
+            inventory(self.root)
+        self.release(11, failed=True)
+        self.assertEqual(set(inventory(self.root)), {8, 9, 10})
+        self.assertEqual(self.save.read_text(), "keep")
+
+    def test_protected(self):
+        for n in [8, 9, 10]:
+            with self.assertRaises(RuntimeError):
+                self.release(n)
+        with self.assertRaises(RuntimeError):
+            release(self.root, 7, lambda: True, dry_run=False)
+        (self.root / "lease-7-10").touch()
+        with self.assertRaises(RuntimeError):
+            self.release()
+        self.assertEqual(len(inventory(self.root)), 4)
+
+    def test_unexpected_file(self):
+        (self.slots / "7" / "precious").touch()
+        with self.assertRaises(RuntimeError):
+            self.release()
+        self.assertTrue((self.slots / "7" / "precious").exists())
+
+    def test_internal_save(self):
+        (self.slots / "7" / "Saved").mkdir()
+        with self.assertRaises(RuntimeError):
+            self.release()
+
+    def test_corrupt_pointer(self):
+        (self.root / "latest.json").write_text('{"id":13}')
+        with self.assertRaises(RuntimeError):
+            self.release()
+
+    def test_partial_removal(self):
+        (self.slots / "7" / "Windows/UnwrittenLands.exe").unlink()
+        with self.assertRaises(RuntimeError):
+            self.release()
+
+    def test_late_launch(self):
+        checks = iter([False, True])
+        with self.assertRaises(RuntimeError):
+            release(self.root, 7, lambda: next(checks), dry_run=False)
+        self.assertEqual(len(inventory(self.root)), 4)
+
+
+if __name__ == "__main__":
+    unittest.main()

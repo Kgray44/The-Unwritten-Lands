@@ -1,0 +1,331 @@
+"""Single Win64 development worker. Run from the primary repository, never the snapshot."""
+
+import contextlib
+import hashlib
+import json
+import msvcrt
+import os
+from pathlib import Path
+import re
+import subprocess as sp
+import time
+import sys
+import Retention
+
+import psutil
+
+ROOT = Path(r"D:\UnwrittenLands")
+UE = Path.home() / "Epic Games/UE_5.9"
+SLOTS = ROOT / "Slots"
+SRC = ROOT / "Source"
+LOG = ROOT / "Evidence"
+PENDING = ROOT / "pending.json"
+ACTIVE = ROOT / "active.json"
+LATEST = ROOT / "latest.json"
+GUARD = Path(os.environ["LOCALAPPDATA"]) / "AeroStorageWatch/ReserveGuard.ps1"
+
+
+def load(file):
+    return json.loads(file.read_text(encoding="utf-8-sig"))
+
+
+def write(file, data):
+    tmp = file.with_suffix(".part")
+    with tmp.open("w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, file)
+
+
+@contextlib.contextmanager
+def lock(name):
+    with (ROOT / (name + ".lock")).open("a+b") as handle:
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        try:
+            yield
+        finally:
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+def preflight():
+    sp.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(GUARD),
+            "-EstimatedCBytes",
+            str(100 << 30),
+            "-EstimatedDBytes",
+            str(120 << 30),
+        ],
+        check=True,
+    )
+
+
+def playing():
+    if any(ROOT.glob("lease-*")):
+        return True
+    for p in psutil.process_iter(["name"]):
+        name = (p.info["name"] or "").lower()
+        if name in ("unwrittenlands.exe", "unrealgame.exe"):
+            return True
+        if name == "unrealeditor.exe":
+            try:
+                if any("unwrittenlands.uproject" in v.lower() for v in p.cmdline()):
+                    return True
+            except psutil.NoSuchProcess:
+                continue
+    return False
+
+
+def run(args, log):
+    preflight()
+    with log.open("ab") as out:
+        p = sp.Popen(
+            args,
+            stdout=out,
+            stderr=sp.STDOUT,
+            creationflags=sp.CREATE_NO_WINDOW | sp.BELOW_NORMAL_PRIORITY_CLASS,
+        )
+        while True:
+            try:
+                code = p.wait(timeout=100)
+                break
+            except sp.TimeoutExpired:
+                preflight()
+        if code:
+            raise RuntimeError(f"{log.name} exit {code}")
+
+
+def snapshot(job):
+    sha = job["sha"]
+    if not re.fullmatch("[a-f0-9]{40}", sha):
+        raise ValueError("Bad revision")
+    if SRC.resolve() != SRC or SRC.is_junction():
+        raise ValueError("Unsafe snapshot")
+    env = dict(os.environ, GIT_INDEX_FILE=str(ROOT / "snapshot.index"))
+    sp.run(["git", "read-tree", sha], env=env, check=True)
+    sp.run(
+        ["git", "checkout-index", "-af", "--prefix=" + SRC.as_posix() + "/"],
+        env=env,
+        check=True,
+    )
+    for line in sp.check_output(
+        ["git", "lfs", "ls-files", "-l", sha], text=True
+    ).splitlines():
+        digest, _, path = line.split(" ", 2)
+        if hashlib.sha256((SRC / path).read_bytes()).hexdigest() != digest:
+            raise RuntimeError("LFS mismatch " + path)
+    sp.run(
+        [
+            "pwsh.exe",
+            "-NoProfile",
+            "-File",
+            str(SRC / "Tools/Setup.ps1"),
+            "-Engine",
+            str(UE),
+        ],
+        check=True,
+    )
+
+
+def enqueue(summary, level, limitations):
+    preflight()
+    revision = sp.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    with lock("registry"):
+        existing = [load(p) for p in (LATEST, ACTIVE, PENDING) if p.exists()]
+        for job in existing:
+            if job["sha"] == revision and job["map"] == level:
+                return job["id"]
+        seq = (
+            max(
+                [j["id"] for j in existing]
+                + [int(f.stem.split("-")[0]) for f in LOG.glob("[0-9]*-request.json")]
+            )
+            + 1
+        )
+        job = dict(
+            id=seq,
+            sha=revision,
+            summary=summary,
+            map=level,
+            limitations=limitations,
+            controls="WASD, mouse, Space, V, Shift",
+            engine="5.9.0-61469031",
+            dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS",
+            target="Win64 Development",
+        )
+        if PENDING.exists():
+            write(LOG / f"{seq:03}-superseded.json", load(PENDING))
+        write(LOG / f"{seq:03}-request.json", job)
+        write(PENDING, job)
+        return seq
+
+
+def player_window():
+    while playing():
+        print("Yielding to play session", flush=True)
+        time.sleep(60)
+
+
+def worker(resume=False):
+    with lock("worker"):
+        if resume:
+            job = load(ACTIVE)
+            if load(SLOTS / str(job["id"]) / "receipt.json") != job:
+                raise RuntimeError("Unknown slot")
+            cook(job)
+        while PENDING.exists() and not ACTIVE.exists():
+            preflight()
+            player_window()
+            with lock("registry"):
+                known = Retention.inventory(ROOT)
+                job = load(PENDING)
+                seq = job["id"]
+                slot = SLOTS / str(seq)
+                if type(seq) is not int or seq <= load(LATEST)["id"] or slot.exists():
+                    raise ValueError("Refusing invalid reservation")
+                if len(known) == 4:
+                    print(
+                        "Oldest verified",
+                        Retention.release(ROOT, min(known), playing),
+                        flush=True,
+                    )
+                    Retention.release(ROOT, min(known), playing, dry_run=False)
+                    preflight()
+                os.replace(PENDING, ACTIVE)
+                slot.mkdir()
+                write(slot / "receipt.json", job)
+            key = f"{seq:03}"
+            snapshot(job)
+            project = SRC / "UnwrittenLands.uproject"
+            build = UE / "Engine/Build/BatchFiles"
+            run(
+                [
+                    build / "Build.bat",
+                    "UnwrittenLandsEditor",
+                    "Win64",
+                    "Development",
+                    f"-Project={project}",
+                    "-MaxParallelActions=2",
+                    "-NoHotReloadFromIDE",
+                ],
+                LOG / (key + "-Editor.log"),
+            )
+            cook(job)
+
+
+def cook(job):
+    key = f"{job['id']:03}"
+    slot = SLOTS / str(job["id"])
+    project = SRC / "UnwrittenLands.uproject"
+    build = UE / "Engine/Build/BatchFiles"
+    if (slot / "Windows").exists():
+        raise RuntimeError("Slot is already staged")
+    player_window()
+    run(
+        [
+            build / "Build.bat",
+            "UnwrittenLands",
+            "Win64",
+            "Development",
+            f"-Project={project}",
+            "-MaxParallelActions=2",
+            "-NoHotReloadFromIDE",
+        ],
+        LOG / (key + "-Game.log"),
+    )
+    player_window()
+    run(
+        [
+            build / "RunUAT.bat",
+            "BuildCookRun",
+            f"-project={project}",
+            "-noP4",
+            "-unattended",
+            "-platform=Win64",
+            "-clientconfig=Development",
+            "-skipbuildeditor",
+            "-skipbuild",
+            "-cook",
+            "-map=" + job["map"] + "+/Game/ThirdPerson/Lvl_ThirdPerson",
+            "-stage",
+            "-pak",
+            f"-stagingdirectory={slot}",
+            "-utf8output",
+            "-nocompileuat",
+            "-UbtArgs=-MaxParallelActions=2",
+        ],
+        LOG / (key + "-UAT.log"),
+    )
+    player_window()
+    write(LOG / (key + "-files.json"), Retention.manifest(slot))
+    smoke(job)
+
+
+def smoke(job):
+    key = f"{job['id']:03}"
+    slot = SLOTS / str(job["id"])
+    log = LOG / (key + "-Smoke.log")
+    run(
+        [
+            slot / "Windows/UnwrittenLands.exe",
+            "-unattended",
+            "-NoSound",
+            "-nosplash",
+            "-RenderOffscreen",
+            "-ResX=1280",
+            "-ResY=720",
+            "-Windowed",
+            f"-UserDir={ROOT / 'Tests' / key}",
+            "-SaveToUserDir",
+            f"-abslog={log}",
+            "-benchmark",
+            "-fps=60",
+            "-seconds=4",
+            "-LogCmds=LogCharacterMovement VeryVerbose",
+            "-ExecCmds=Input.+key W",
+        ],
+        LOG / (key + "-process.log"),
+    )
+    data = log.read_text(errors="replace")
+    locations = [
+        (float(x), float(z))
+        for x, z in re.findall(
+            r"FindFloor: BP_ThirdPersonCharacter.*?X=([-\d.]+) Y=[-\d.]+ Z=([-\d.]+)",
+            data,
+        )
+    ]
+    if not (
+        job["map"] in data
+        and "LogExit: Exiting." in data
+        and "GENESIS_ISLAND" in data
+        and "Fatal error" not in data
+        and len(locations) > 30
+        and locations[-1][0] - locations[0][0] > 150
+        and min(z for x, z in locations) > 0
+        and not list(slot.rglob("Saved"))
+        and (ROOT / "Tests" / key / "Saved").exists()
+    ):
+        raise RuntimeError("Smoke inconclusive, pointer unchanged")
+    with lock("registry"):
+        if load(ACTIVE) != job or load(slot / "receipt.json") != job:
+            raise RuntimeError("Registry mismatch")
+        if load(LOG / (key + "-files.json")) != Retention.manifest(slot):
+            raise RuntimeError("Stage changed during smoke")
+        write(LOG / (key + "-verified.json"), job)
+        write(LATEST, job)
+        os.replace(ACTIVE, LOG / (key + "-published.json"))
+    print("Published", key, job["sha"])
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 4:
+        print("Durable request", enqueue(*sys.argv[1:]), flush=True)
+    worker()

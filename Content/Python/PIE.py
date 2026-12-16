@@ -48,6 +48,9 @@ def crossing_cm(island):
 class ShoreWalk:
     def __init__(self, world, pawn, pos, yaw):
         island = u.GameplayStatics.get_actor_of_class(world, u.Island)
+        self.island = island
+        self.step = island.get_editor_property("recipe").get_editor_property("radius") / 128
+        self.half_height = pawn.capsule_component.get_scaled_capsule_half_height()
         self.origin = island.get_actor_location()
         if math.hypot(pos.x-self.origin.x, pos.y-self.origin.y) > 5 or abs(yaw) > 0.1:
             raise RuntimeError("ShoreWalk requires a new world, origin spawn and +X heading")
@@ -67,10 +70,21 @@ class ShoreWalk:
             u.SystemLibrary.execute_console_command(world, command, pawn.get_controller())
 
         x, y, z = pos.x-self.origin.x, pos.y-self.origin.y, pos.z-self.origin.z
+        # Hold the synthetic route on +X even if an external mouse moves during PIE.
+        pawn.get_controller().set_control_rotation(u.Rotator(roll=0, pitch=-6, yaw=0))
         if pawn != self.pawn or x < self.max_x - 100 or abs(y) > 100:
-            raise RuntimeError("Pawn changed, reset or left the +X route")
+            raise RuntimeError(f"Route mismatch at {pos}, max X {self.max_x}, same pawn {pawn==self.pawn}")
         if grounded:
             self.last_ground = t
+            # Grounded alone can be a false positive if physics reused another island's collision.
+            grid = x / (100 * self.step)
+            col = math.floor(grid)
+            ha = self.island.elevation_metres(u.Vector2D(col*self.step, 0))
+            hb = self.island.elevation_metres(u.Vector2D((col+1)*self.step, 0))
+            expected = (ha + (hb-ha)*(grid-col)) * 100
+            err = z - self.half_height - expected
+            if abs(err) > 30:
+                raise RuntimeError(f"Collision mismatch x={x:.1f} feet_error_cm={err:.1f}")
         if z <= 24 or t - self.last_ground > 1.2 or not all(map(math.isfinite, (x, y, z))):
             raise RuntimeError(f"Unsafe fall at {pos}")
         self.max_x = max(self.max_x, x)
@@ -79,8 +93,10 @@ class ShoreWalk:
         eye = u.GameplayStatics.get_player_camera_manager(world, 0).get_camera_location()
         gap = math.dist((eye.x, eye.y, eye.z), (pos.x, pos.y, pos.z))
         if t >= self.next_sample:
-            self.next_sample += 5
-            u.log(f"GENESIS_ROUTE t={t:.2f} x_cm={x:.1f} z_cm={z:.1f} vx={speed:.1f} gap_cm={gap:.1f} grounded={grounded}")
+            self.next_sample += 1
+            u.log(f"GENESIS_ROUTE t={t:.2f} x_cm={x:.1f} y_cm={y:.1f} z_cm={z:.1f} vx={speed:.1f} gap_cm={gap:.1f} grounded={grounded}")
+            if shots and self.next_sample in (2,7):
+                send("Shot")
         if self.release_v:
             send("Input.-key V")
             self.release_v = False
