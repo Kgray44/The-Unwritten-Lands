@@ -12,7 +12,7 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 One persistent Genesis Core chat owns implementation and integration. At every playable slice it delegates Visual Fidelity and Optimization to its own Codex subagents using the same stable revision, queues a background package, and immediately starts the next slice. The subagents return focused changes to Core for integration. No separate user-managed refinement chats are required. Packaging runs independently, with a strict limit of **four versions including staging**.
 
-The first Windows Development package passed an automated launch and movement smoke test. Current package and editor coverage are tracked separately.
+Windows Development packages through Waymarks passed automated launch and movement checks. The current editor build adds simple trunk and boulder collision. Grass and branches remain cosmetic.
 
 | Guide | Use it to |
 |---|---|

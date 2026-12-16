@@ -45,7 +45,7 @@ def visits(lines):
             passed = True
         elif event == "GENESIS_GROVE":
             name, count = body.split(" count=")
-            grove[name] = int(count)
+            grove[name] = int(count.split()[0])
         elif event == "GENESIS_ISLAND":
             fields = dict(item.split("=", 1) for item in body.split() if "=" in item)
             digest = fields["digest"]

@@ -115,11 +115,17 @@ public:
     UFUNCTION(CallInEditor, Category="Island")
     void ClearPreview();
 
+#if WITH_EDITOR
+    UFUNCTION(BlueprintCallable, Category="Grove")
+    bool AddMissingGroveCollision();
+#endif
+
     UFUNCTION(BlueprintPure, Category="Island")
     float ElevationMetres(FVector2D Metres) const;
 
     bool Ready = false;
     uint32 Digest = 0;
+    static uint32 RecipeDigest(const FIslandRecipe& Data);
     bool Landing(FVector& Location, int32 Offset = 0) const;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island", meta=(ClampMin="1"))
     int32 AuthoredRevision = 1;

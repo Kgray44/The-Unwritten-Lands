@@ -11,6 +11,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Net/UnrealNetwork.h"
 #include "ProceduralMeshComponent.h"
+#include "PhysicsEngine/BodySetup.h"
 
 namespace
 {
@@ -90,6 +91,17 @@ void AIsland::ClearPreview()
 float AIsland::ElevationMetres(FVector2D Metres) const
 {
     return float(FieldFor(Recipe).Height(Metres.X,Metres.Y));
+}
+
+uint32 AIsland::RecipeDigest(const FIslandRecipe& Data)
+{
+    const Coast::Field Field = FieldFor(Data);
+    const double Step = Field.Radius/128.;
+    uint32 Result = Coast::Scramble(uint32(Data.Seed)^Data.Version);
+    for (int32 Y=-128; Y<=128; ++Y)
+    for (int32 X=-128; X<=128; ++X)
+        Result = Coast::Scramble(Result ^ uint32(FMath::RoundToInt(Field.Height(X*Step,Y*Step)*100.)));
+    return Result;
 }
 
 void AIsland::Build()
@@ -211,6 +223,7 @@ void AIsland::Populate(const TArray<FVector>& Points)
     auto Scatter = [&](UStaticMesh* Mesh, int32 Layer, double Cell, int32 Cull, bool Moves)
     {
         if (!Mesh) return;
+        const double PlaceStart=FPlatformTime::Seconds();
         TArray<FTransform> Instances;
         const int32 Cells = FMath::Min(360, FMath::FloorToInt(Field.Radius/Cell));
         for (int32 j=-Cells;j<Cells;++j)
@@ -243,24 +256,75 @@ void AIsland::Populate(const TArray<FVector>& Points)
             Instances.Emplace(Rot,FVector(X*100.,Y*100.,Z-(IsRock?15.:2.)*Scale),
                 FVector(Scale,Scale*(.83+.34*Rand(6)),Scale*(.78+.44*Rand(7))));
         }
+        const double RegisterStart=FPlatformTime::Seconds();
         auto* Batch = NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
         Generated.Add(Batch);
         Batch->SetupAttachment(Land);
         Batch->SetStaticMesh(Mesh);
-        Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        const bool Blocks = Layer!=3 && GetWorld()->IsGameWorld() && Mesh->GetBodySetup()
+            && Mesh->GetBodySetup()->AggGeom.GetElementCount()>0;
+        if (Blocks) Batch->SetCollisionProfileName(TEXT("BlockAll"));
+        Batch->SetCollisionEnabled(Blocks ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
         Batch->SetCanEverAffectNavigation(false);
         Batch->SetCastShadow(Layer!=3);
         Batch->SetCullDistances(Cull*8/10,Cull);
         Batch->RegisterComponent();
         Batch->AddInstances(Instances,false,false,false);
+        if (Blocks && !Instances.IsEmpty() && FParse::Param(FCommandLine::Get(),TEXT("GroveTest")))
+        {
+            const FTransform WorldInstance=Instances[0]*GetActorTransform();
+            const FVector Center=WorldInstance.TransformPosition(FVector(0,0,Layer==1?100.:25.));
+            const FVector Across=WorldInstance.TransformVector(FVector(180.,0,0));
+            FHitResult Hit;
+            const bool HitShape=Batch->LineTraceComponent(Hit,Center-Across,Center+Across,FCollisionQueryParams::DefaultQueryParam);
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_OBSTACLE %s hit=%d item=%d"),*Mesh->GetName(),HitShape,Hit.Item);
+        }
         if (Moves && GetWorld()->IsGameWorld())
             if (auto* Mid=Batch->CreateDynamicMaterialInstance(0)) WindSurfaces.Add(Mid);
-        UE_LOG(LogTemp,Display,TEXT("GENESIS_GROVE %s count=%d"),*Mesh->GetName(),Instances.Num());
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_GROVE %s count=%d placement_ms=%.2f register_ms=%.2f"),
+            *Mesh->GetName(),Instances.Num(),1000.*(RegisterStart-PlaceStart),1000.*(FPlatformTime::Seconds()-RegisterStart));
     };
     Scatter(Spruce,1,8.,35000,true);
     Scatter(Boulder,2,5.5,20000,false);
     Scatter(Grass,3,FMath::Max(1.8,Field.Radius/300.),5800,true);
 }
+
+#if WITH_EDITOR
+bool AIsland::AddMissingGroveCollision()
+{
+    if (GetWorld()->IsGameWorld() || !Spruce || !Boulder) return false;
+    for (UStaticMesh* Asset : {Spruce.Get(),Boulder.Get()})
+    {
+        if (!Asset->GetPathName().StartsWith(TEXT("/Game/UnwrittenLands/Environment/SM_"))) return false;
+        if (Asset->GetBodySetup() && Asset->GetBodySetup()->AggGeom.GetElementCount()) continue;
+        Asset->Modify();
+        Asset->CreateBodySetup();
+        UBodySetup* Body=Asset->GetBodySetup();
+        if (!Body) return false;
+        Body->Modify();
+        if (Asset==Spruce)
+        {
+            FKSphylElem Trunk;
+            Trunk.Center=FVector(4.,-2.,199.);
+            Trunk.Radius=16.f;
+            Trunk.Length=435.f;
+            Body->AggGeom.SphylElems.Add(Trunk);
+        }
+        else
+        {
+            FKSphereElem Rock;
+            Rock.Center=FVector(0.,0.,9.);
+            Rock.Radius=79.f;
+            Body->AggGeom.SphereElems.Add(Rock);
+        }
+        Body->CollisionTraceFlag=CTF_UseSimpleAsComplex;
+        Body->InvalidatePhysicsData();
+        Asset->PostEditChange();
+        Asset->MarkPackageDirty();
+    }
+    return true;
+}
+#endif
 
 bool AIsland::Landing(FVector& Location, int32 Offset) const
 {

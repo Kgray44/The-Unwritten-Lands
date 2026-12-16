@@ -58,24 +58,44 @@ bool Store(UWaymark* Mark, FString& Last)
 void AWaymarkHUD::Notify(const FString& Message)
 {
     Caption = Message;
-    HideAt = GetWorld()->GetTimeSeconds()+4.5;
+    HideAt = GetWorld()->GetTimeSeconds() + (Caption.Contains(TEXT("\n")) ? 8.0 : 4.5);
 }
 
 void AWaymarkHUD::DrawHUD()
 {
     Super::DrawHUD();
-    if (!Canvas) return;
-    double Now = GetWorld()->GetTimeSeconds();
-    const FString Text = Now<HideAt ? Caption : Now<6. ? TEXT("WASD  Move     Shift  Sprint     Space  Jump     V  View     H  World controls") : TEXT("");
-    if (Text.IsEmpty()) return;
+    if (!Canvas || !GEngine || Canvas->ClipX < 120.f || Canvas->ClipY < 90.f) return;
+    const double Now = GetWorld()->GetTimeSeconds();
+    const bool Intro = Caption.IsEmpty();
+    const double Remaining = (Intro ? 7.0 : HideAt) - Now;
+    if (Remaining <= 0.) return;
+
+    // Fit two short rows independently of the aspect ratio. Keep the coast
+    // visible and let the panel recede without an abrupt last frame.
+    const FString Text = Intro
+        ? TEXT("WASD  Move     Mouse  Look     Shift  Sprint\nSpace  Jump     V  View     H  Controls")
+        : Caption;
+    FString Top, Bottom;
+    if (!Text.Split(TEXT("\n"), &Top, &Bottom)) Top = Text;
     UFont* Font = GEngine->GetMediumFont();
-    float Width,Height;
-    GetTextSize(Text,Width,Height,Font,1.f);
-    const float Scale = FMath::Min(1.25f,(Canvas->ClipX-60.f)/FMath::Max(Width,1.f));
-    const float X=(Canvas->ClipX-Width*Scale)*.5f;
-    const float Y=Canvas->ClipY-60.f;
-    DrawRect(FLinearColor(.01f,.025f,.025f,.78f),X-14,Y-9,Width*Scale+28,Height*Scale+18);
-    DrawText(Text,FLinearColor(.96f,.93f,.8f),X,Y,Font,Scale);
+    float W1 = 0.f, H1 = 0.f, W2 = 0.f, H2 = 0.f;
+    GetTextSize(Top,W1,H1,Font,1.f);
+    if (!Bottom.IsEmpty()) GetTextSize(Bottom,W2,H2,Font,1.f);
+    const float Width = FMath::Max(1.f,FMath::Max(W1,W2));
+    const float Gap = Bottom.IsEmpty() ? 0.f : 4.f;
+    const float Height = H1 + Gap + H2;
+    const float Target = FMath::Clamp(Canvas->ClipY / 840.f,1.f,2.f);
+    const float Scale = FMath::Min3(Target, (Canvas->ClipX - 48.f) / (Width + 26.f),
+                                  (Canvas->ClipY - 40.f) / (Height + 16.f));
+    const float Half = .5f * Canvas->ClipX;
+    const float Y = Canvas->ClipY - FMath::Max(18.f,Canvas->ClipY*.045f) - (Height + 8.f)*Scale;
+    const float Fade = FMath::Clamp(float(Remaining * 2.5),0.f,1.f);
+    const FLinearColor Ink(.98f,.95f,.85f,Fade);
+    DrawRect(FLinearColor(.008f,.021f,.024f,.92f*Fade),
+             Half-(Width*.5f+13.f)*Scale,Y-8.f*Scale,(Width+26.f)*Scale,(Height+16.f)*Scale);
+    DrawText(Top,Ink,Half-W1*.5f*Scale,Y,Font,Scale);
+    if (!Bottom.IsEmpty())
+        DrawText(Bottom,Ink,Half-W2*.5f*Scale,Y+(H1+Gap)*Scale,Font,Scale);
 }
 
 void AHorizonController::Notify(const FString& Message)
@@ -86,7 +106,9 @@ void AHorizonController::Notify(const FString& Message)
 
 void AHorizonController::ShowControls()
 {
-    Notify(TEXT("N  New island     K  Save this spot     L  Latest save     B  Earlier save     V  View"));
+    Notify(GetNetMode() == NM_Standalone
+        ? TEXT("K  Save this spot     L  Latest save     B  Cycle saves\nN  New island     V  View     Save before leaving")
+        : TEXT("WASD  Move     Mouse  Look     Shift  Sprint\nSpace  Jump     V  View     Saves are solo only"));
 }
 
 bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallback)
@@ -97,10 +119,20 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
         !FMath::IsWithinInclusive(Destination.Recipe.Radius,256.f,1024.f) ||
         !FMath::IsWithinInclusive(Destination.Recipe.Relief,10.f,150.f)) return false;
     const FIslandRecipe Previous=Recipe;
-    Recipe=Destination.Recipe;
-    Build();
-    auto Restore = [&](){ Recipe=Previous; Build(); return false; };
-    if (!Ready || (Destination.TerrainDigest!=0 && Digest!=Destination.TerrainDigest)) return Restore();
+    // Only the first schema's fresh arrival marks lacked a grid digest. Version 1
+    // uses the original quantized grid to validate these before travel.
+    const uint32 Expected = Destination.TerrainDigest==0 && Destination.LocalPosition.IsZero()
+        ? RecipeDigest(Destination.Recipe) : Destination.TerrainDigest;
+    const bool Reuse = Ready && WorldId==Destination.WorldId && Expected==Digest &&
+        Recipe.Seed==Destination.Recipe.Seed && Recipe.Version==Destination.Recipe.Version &&
+        Recipe.Radius==Destination.Recipe.Radius && Recipe.Relief==Destination.Recipe.Relief;
+    if (!Reuse)
+    {
+        Recipe=Destination.Recipe;
+        Build();
+    }
+    auto Restore = [&](){ if (!Reuse) { Recipe=Previous; Build(); } return false; };
+    if (!Ready || Digest!=Expected) return Restore();
     FVector Target;
     const FVector Local=Destination.LocalPosition;
     FCollisionQueryParams Params;
@@ -151,12 +183,12 @@ void AHorizonController::NewIsland()
     UWaymark* Mark=Capture(Island);
     Mark->WorldId=FGuid::NewGuid();
     Mark->Recipe.Seed=int32(Mark->WorldId.A);
-    Mark->TerrainDigest=0;
+    Mark->TerrainDigest=AIsland::RecipeDigest(Mark->Recipe);
     bool Fallback=false;
     if (!Store(Mark,LastSlot)) { Notify(TEXT("Unable to save a new island. Staying here.")); return; }
     if (!Island->Visit(*Mark,GetCharacter(),Fallback)) { Notify(TEXT("No safe landing. Staying here.")); return; }
     SetControlRotation(FRotator(0.,0.,0.));
-    Notify(TEXT("New island saved. K saves your spot. B opens the previous save."));
+    Notify(TEXT("New island saved.\nK  Save this spot     B  Cycle saves"));
 }
 
 void AHorizonController::ContinueWalk() { ReadWaymark(false); }
@@ -181,5 +213,7 @@ void AHorizonController::ReadWaymark(bool Earlier)
     if (!Mark || !Island->Visit(*Mark,GetCharacter(),Fallback))
     { Notify(TEXT("Incompatible save kept. Press B to try an earlier one.")); return; }
     SetControlRotation(Mark->View.ContainsNaN() ? FRotator::ZeroRotator : Mark->View);
-    Notify(Fallback ? TEXT("Restored island at a safe landing.") : TEXT("Returned to your saved spot."));
+    const FString Label = Index == 0 ? FString(TEXT("Latest save"))
+        : FString::Printf(TEXT("Save %d of %d, newest first"),Index+1,Slots.Num());
+    Notify(Label + (Fallback ? TEXT("   |   Moved to a safe landing.") : TEXT("   |   Back at your spot.")));
 }
