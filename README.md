@@ -66,6 +66,8 @@ Select **Cape • Island and tide** in the Outliner. The map displays a transien
 
 For a dedicated unattended test with the interactive editor closed, append `-unattended -NoLiveCoding -ExecCmds="py PIE.py" -HorizonTest -GenesisMetrics` to the editor command. The test ends its own editor session. Look for `GENESIS_PIE` in the project log.
 
+In the island actor's **Weather** settings, change **Wind Velocity** in m/s or adjust **Ambience** and the sound references. The native Sound Waves live in `/Game/UnwrittenLands/Audio`. The game uses the imported assets directly. To reproduce the source WAVs for reimport, run `python Tools/CoastSound.py` with NumPy installed and an empty `Local/Audio` directory. The Boughs and Swash waves loop. Four different footfalls play according to distance travelled on the ground.
+
 To try two players locally in Unreal Editor, choose **Play As Listen Server** and **Number of Players 2** in Play options. Return to **Standalone** and one player for solo saves. For the unattended loopback test, use `-unattended -NoLiveCoding -ExecCmds="py Companion.py" -CompanionTest -MULTIHOME=127.0.0.1` in a dedicated editor. Look for `GENESIS_JOIN` and `GENESIS_PAIR PASS`. This tests one machine, one editor process and the authored island. There is no online lobby.
 
 This public repository must not contain restricted assets, engine source, personal information, secrets, or unlicensed third-party content. A project-specific license decision remains with the owner.

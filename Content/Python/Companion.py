@@ -6,22 +6,44 @@ import unreal as u
 assert "-CompanionTest" in u.SystemLibrary.get_command_line()
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
-deadline = time.monotonic() + 42
+requested = time.monotonic()
+deadline = requested + 42
 done = False
 stage = 0
 after = 0.
 last = ""
 
+def island_state(world):
+    """Sample once at join and again after movement. Keep world IDs out of logs."""
+    islands = gs.get_all_actors_of_class(world, u.Island)
+    if len(islands) != 1:
+        raise RuntimeError(f"Expected one island, found {len(islands)}")
+    island = islands[0]
+    surface = island.get_components_by_class(u.GenesisTerrain)
+    if len(surface) != 1:
+        raise RuntimeError(f"Expected one terrain component, found {len(surface)}")
+    batches = island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent)
+    grove = sorted((b.get_editor_property("static_mesh").get_name(), b.get_instance_count())
+                   for b in batches)
+    if not grove:
+        raise RuntimeError("Missing Windward grove")
+    return (island.get_editor_property("world_id").export_text(),
+            island.get_editor_property("recipe").export_text(),
+            island.get_editor_property("authored_revision"),
+            island.get_editor_property("tree_cover"), surface[0].get_name(), grove)
+
+
 def finish():
-    global done
+    global done, deadline
     done = True
+    deadline = time.monotonic() + 10
     if level.is_in_play_in_editor():
         level.editor_request_end_play()
 
 def tick(dt):
-    global stage, after, start, last
+    global stage, after, start, last, joined
     if done:
-        if not level.is_in_play_in_editor():
+        if not level.is_in_play_in_editor() or time.monotonic() > deadline:
             u.unregister_slate_post_tick_callback(handle)
             u.SystemLibrary.quit_editor()
         return
@@ -48,7 +70,7 @@ def tick(dt):
         other = next(p for p in walkers[0] if p != local)
         pc = remote.get_controller()
         here, there = remote.get_actor_location(), other.get_actor_location()
-        if not remote.character_movement.is_moving_on_ground():
+        if not pc or not remote.character_movement.is_moving_on_ground():
             return
         def key(k):
             u.SystemLibrary.execute_console_command(peer, "Input."+k, pc)
@@ -57,7 +79,11 @@ def tick(dt):
                 return
             assert (here-local.get_actor_location()).length()>90
             start = here
-            u.log("GENESIS_PAIR joined " + last)
+            joined = island_state(host)
+            if island_state(peer) != joined:
+                raise RuntimeError("Host and peer island, terrain or grove differ at possession")
+            u.log(f"GENESIS_PAIR joined {last} elapsed_s={time.monotonic()-requested:.3f} "
+                  f"terrain={joined[-2]} grove={joined[-1]}")
             pc.toggle_view()
             key("+key LeftShift")
             key("+key W")
@@ -67,9 +93,18 @@ def tick(dt):
             key("-key LeftShift")
             after = now + 1.0
         else:
+            if island_state(host) != joined or island_state(peer) != joined:
+                raise RuntimeError("Island state changed during paired movement")
             distance = (there-start).length()
             error = (there-here).length()
-            u.log(f"GENESIS_PAIR server_cm={distance:.1f} discrepancy_cm={error:.1f}")
+            host_eye = gs.get_player_camera_manager(host, 0).get_camera_location()
+            peer_eye = gs.get_player_camera_manager(peer, 0).get_camera_location()
+            host_gap = (host_eye-local.get_actor_location()).length()
+            peer_gap = (peer_eye-here).length()
+            u.log(f"GENESIS_PAIR server_cm={distance:.1f} discrepancy_cm={error:.1f} "
+                  f"host_gap_cm={host_gap:.1f} peer_gap_cm={peer_gap:.1f}")
+            if not (host_gap > 200 and peer_gap < 120):
+                raise RuntimeError("Expected third-person host and first-person peer")
             assert distance > 350 and error < 15 and other.character_movement.is_moving_on_ground()
             assert (here-local.get_actor_location()).length() > 350
             u.log("GENESIS_PAIR PASS local listen server and remote client")
@@ -77,6 +112,7 @@ def tick(dt):
         stage += 1
     except Exception:
         u.log_error(traceback.format_exc())
+        u.log("GENESIS_PAIR FAIL")
         finish()
 
 handle = u.register_slate_post_tick_callback(tick)
@@ -89,4 +125,5 @@ try:
     level.editor_request_begin_play_with_settings(settings)
 except Exception:
     u.log_error(traceback.format_exc())
+    u.log("GENESIS_PAIR FAIL")
     finish()

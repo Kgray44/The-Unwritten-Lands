@@ -12,6 +12,8 @@ class UProceduralMeshComponent;
 class UInputMappingContext;
 class UCameraComponent;
 class UMaterialInterface;
+class USoundBase;
+class UAudioComponent;
 
 // In UE 5.9 the body setup key delegates complex geometry identity to the provider.
 UCLASS()
@@ -101,6 +103,10 @@ public:
     TObjectPtr<UStaticMesh> Boulder;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
     TObjectPtr<UStaticMesh> Grass;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
+    TObjectPtr<UMaterialInterface> GrassOverride;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
+    TObjectPtr<UMaterialInterface> SpruceOverride;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing=OnRep_Recipe, Category="Grove", meta=(ClampMin="0.0",ClampMax="1.0"))
     float TreeCover = .64f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island")
@@ -108,6 +114,16 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Weather", meta=(Units="m/s"))
     FVector2D WindVelocity = FVector2D(6.,2.);
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound")
+    TObjectPtr<USoundBase> Boughs;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound")
+    TObjectPtr<USoundBase> Swash;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound")
+    TArray<TObjectPtr<USoundBase>> Treads;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound", meta=(ClampMin="0",ClampMax="1"))
+    float Ambience = .54f;
+    UFUNCTION(BlueprintPure, Category="Weather")
+    float GustAt(FVector WorldPosition, double ServerSeconds, float LagSeconds = 0.f) const;
 
     UFUNCTION(CallInEditor, Category="Island")
     void Preview();
@@ -129,7 +145,7 @@ public:
     bool Landing(FVector& Location, int32 Offset = 0) const;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island", meta=(ClampMin="1"))
     int32 AuthoredRevision = 1;
-    UPROPERTY(Replicated, BlueprintReadOnly, Category="Island")
+    UPROPERTY(ReplicatedUsing=OnRep_Recipe, BlueprintReadOnly, Category="Island")
     FGuid WorldId;
     bool Visit(const UWaymark& Destination,ACharacter* Walker,bool& Fallback);
 
@@ -171,6 +187,7 @@ public:
     virtual void SetupInputComponent() override;
     virtual void BeginPlay() override;
     virtual void PlayerTick(float Delta) override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     UPROPERTY(EditDefaultsOnly, Category="Movement", meta=(ClampMin="100", ClampMax="900"))
     float WalkSpeed = 430;
     UPROPERTY(EditDefaultsOnly, Category="Movement", meta=(ClampMin="100", ClampMax="1200"))
@@ -209,6 +226,11 @@ private:
     TWeakObjectPtr<UCameraComponent> Camera;
     TWeakObjectPtr<class USpringArmComponent> Boom;
     FVector CameraOffset = FVector::ZeroVector;
+    TWeakObjectPtr<AIsland> Soundscape;
+    TWeakObjectPtr<UAudioComponent> WindLoop, SurfLoop;
+    float AudioElapsed = 0.f, Stride = 0.f, WindLevel = 0.f, SurfLevel = 0.f;
+    int32 Footfall = 0;
+    void Listen(ACharacter* Walker, float Delta);
 };
 
 UCLASS()

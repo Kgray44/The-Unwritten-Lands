@@ -73,3 +73,6 @@ L_Windward with M_Meadow. The original M_Terrain remains available. The host sha
 
 - PASS in two local PIE worlds on loopback. Both saw two characters. Client 1 switched to first person and moved under injected W and Shift. The server measured 1,343.9 cm and the settled location differed by 0.0 cm at one decimal precision. Both islands reported 87b1154d. See 006-Pair.log.
 - NOT RUN for independent processes, network loss, malicious clients, reconnects, LAN, internet or multiplayer saves. The digest is a compatibility check. It does not authenticate a player or hash each obstacle.
+- PASS for the 66.78 m solo shoreline sprint in the revised meadow (editor captures 16–19). The Slate callback median was 16.64 ms and p95 was 17.95 ms, including image capture stalls up to 590 ms. This is not a GPU benchmark.
+- PASS for Windows Development package 6 from 9b1c38d. Slot 2 retired before reservation. See 006-Smoke.log.
+- /root/optimization found 164 warnings about network references to the generated terrain and extended Companion.py to compare terrain, world ID, groves and independent cameras. /root/fidelity prepared three optional, independent wind materials in Tools/Breeze.py. Their source materials are retained.

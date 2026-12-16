@@ -95,6 +95,7 @@ void AHorizonController::PlayerTick(float Delta)
         }
     }
     ACharacter* Walker = GetCharacter();
+    if (Walker && IsLocalController()) Listen(Walker,Delta);
     if (!Walker || Walker == Current.Get()) return;
     Current = Walker;
     ApplySpeed(Sprinting);

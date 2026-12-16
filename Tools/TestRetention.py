@@ -60,6 +60,17 @@ class Retention(unittest.TestCase):
             self.release()
         self.assertEqual(len(inventory(self.root)), 4)
 
+    def test_failed_unverified_requires_manifest_and_exclusive_access(self):
+        self.release()
+        self.reserve(11, False)
+        with self.assertRaises(RuntimeError):
+            release(self.root, 11, lambda: True, failed=True, dry_run=False)
+        (self.slots / "11" / "Windows" / "unexpected.txt").write_text("preserve")
+        with self.assertRaises(RuntimeError):
+            self.release(11, failed=True)
+        self.assertEqual(len(list(self.slots.iterdir())), 4)
+        self.assertEqual(self.save.read_text(), "keep")
+
     def test_unexpected_file(self):
         (self.slots / "7" / "precious").touch()
         with self.assertRaises(RuntimeError):

@@ -51,10 +51,12 @@ void AIsland::BeginPlay()
 {
     Super::BeginPlay();
     if (HasAuthority()) WorldId = FGuid::NewGuid();
-    if (HasAuthority() || !Ready) Build();
+    if (!Ready && WorldId.IsValid()) Build();
 }
 
-void AIsland::OnRep_Recipe() { Build(); }
+// A network session keeps one immutable island. Wait for the initial bunch
+// including the authority's ID before constructing the movement base.
+void AIsland::OnRep_Recipe() { if (!Ready && WorldId.IsValid()) Build(); }
 
 void AIsland::PostRegisterAllComponents()
 {
@@ -132,7 +134,9 @@ void AIsland::Build()
     }
     else
     {
-        Surface = NewObject<UGenesisTerrain>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+        const bool Shared = GetNetMode()!=NM_Standalone;
+        Surface = NewObject<UGenesisTerrain>(this,Shared ? FName(TEXT("IslandGround")) : NAME_None,RF_Transient|RF_DuplicateTransient);
+        if (Shared) Surface->SetNetAddressable();
         Surface->SetupAttachment(Land);
         Surface->SetCollisionProfileName(TEXT("BlockAll"));
         Surface->bUseAsyncCooking = false;
@@ -264,6 +268,8 @@ void AIsland::Populate(const TArray<FVector>& Points)
         Generated.Add(Batch);
         Batch->SetupAttachment(Land);
         Batch->SetStaticMesh(Mesh);
+        if (Layer==1 && SpruceOverride) Batch->SetMaterial(0,SpruceOverride);
+        if (Layer==3 && GrassOverride) Batch->SetMaterial(0,GrassOverride);
         const bool Blocks = Layer!=3 && GetWorld()->IsGameWorld() && Mesh->GetBodySetup()
             && Mesh->GetBodySetup()->AggGeom.GetElementCount()>0;
         if (Blocks) Batch->SetCollisionProfileName(TEXT("BlockAll"));
@@ -273,6 +279,7 @@ void AIsland::Populate(const TArray<FVector>& Points)
         Batch->SetCullDistances(Cull*8/10,Cull);
         Batch->RegisterComponent();
         Batch->AddInstances(Instances,false,false,false);
+        const double Registered=FPlatformTime::Seconds();
         if (Blocks && !Instances.IsEmpty() && FParse::Param(FCommandLine::Get(),TEXT("GroveTest")))
         {
             const FTransform WorldInstance=Instances[0]*GetActorTransform();
@@ -285,7 +292,7 @@ void AIsland::Populate(const TArray<FVector>& Points)
         if (Moves && GetWorld()->IsGameWorld())
             if (auto* Mid=Batch->CreateDynamicMaterialInstance(0)) WindSurfaces.Add(Mid);
         UE_LOG(LogTemp,Display,TEXT("GENESIS_GROVE %s count=%d placement_ms=%.2f register_ms=%.2f"),
-            *Mesh->GetName(),Instances.Num(),1000.*(RegisterStart-PlaceStart),1000.*(FPlatformTime::Seconds()-RegisterStart));
+            *Mesh->GetName(),Instances.Num(),1000.*(RegisterStart-PlaceStart),1000.*(Registered-RegisterStart));
     };
     Scatter(Spruce,1,8.,35000,true);
     Scatter(Boulder,2,5.5,20000,false);

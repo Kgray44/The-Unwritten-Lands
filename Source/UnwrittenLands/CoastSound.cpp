@@ -1,0 +1,82 @@
+#include "Horizon.h"
+#include "CoastField.h"
+#include "Components/AudioComponent.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/GameStateBase.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
+
+float AIsland::GustAt(FVector WorldPosition, double ServerSeconds, float LagSeconds) const
+{
+    if (WindVelocity.Size()<.001) return 0.f;
+    const double Metres=FVector2D::DotProduct(FVector2D(WorldPosition),WindVelocity.GetSafeNormal())*.01;
+    return float(Coast::Ramp(.2,1.,FMath::Sin(.42*(ServerSeconds-LagSeconds-Metres/12.))));
+}
+
+void AHorizonController::EndPlay(const EEndPlayReason::Type Reason)
+{
+    if (WindLoop.IsValid()) WindLoop->Stop();
+    if (SurfLoop.IsValid()) SurfLoop->Stop();
+    Super::EndPlay(Reason);
+}
+
+void AHorizonController::Listen(ACharacter* Walker, float Delta)
+{
+    AudioElapsed+=Delta;
+    if (AudioElapsed<.05f) return;
+    const float Dt=FMath::Min(AudioElapsed,.2f);
+    AudioElapsed=0.f;
+    if (!Soundscape.IsValid())
+    {
+        TActorIterator<AIsland> It(GetWorld());
+        if (!It) return;
+        Soundscape=*It;
+    }
+    AIsland* Island=Soundscape.Get();
+    if (!Island->Ready || !Island->Boughs || !Island->Swash || !GetWorld()->AllowAudioPlayback()) return;
+    const FVector P=Walker->GetActorLocation();
+    const FVector2D XY=FVector2D(P-Island->GetActorLocation())*.01;
+    const auto* State=GetWorld()->GetGameState();
+    const double Clock=State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+    const FVector2D Upwind=XY-Island->WindVelocity.GetSafeNormal()*20.;
+    const float Height=Island->ElevationMetres(XY);
+    const float Exposure=1.f-.78f*float(Coast::Ramp(1.,9.,Island->ElevationMetres(Upwind)-Height));
+    const float Gust=Island->GustAt(P,Clock,.25f);
+    const float Speed=FMath::Clamp(float(Island->WindVelocity.Size()/10.),0.f,1.f);
+    const float Beach=1.f-float(Coast::Ramp(.5,9.,Height));
+    WindLevel=FMath::Lerp(WindLevel,Exposure*Speed*(.48f+.52f*Gust),1.f-FMath::Exp(-Dt/.35f));
+    SurfLevel=FMath::Lerp(SurfLevel,(.05f+.84f*Beach)*(.8f+.2f*Speed),1.f-FMath::Exp(-Dt/.75f));
+    auto Mix = [this,Island](TWeakObjectPtr<UAudioComponent>& Loop, USoundBase* Sound, float Volume)
+    {
+        const float Gain=Island->Ambience*Volume;
+        if (!Loop.IsValid())
+        {
+            if (Gain<.001f) return;
+            Loop=UGameplayStatics::SpawnSound2D(this,Sound,Gain);
+        }
+        else Loop->SetVolumeMultiplier(Gain);
+    };
+    Mix(WindLoop,Island->Boughs,WindLevel);
+    Mix(SurfLoop,Island->Swash,SurfLevel);
+    const float Move=float(Walker->GetVelocity().Size2D());
+    if (!Walker->GetCharacterMovement()->IsMovingOnGround() || Move<40.f)
+    {
+        Stride=0.f;
+        return;
+    }
+    Stride+=Move*Dt;
+    const float Step=FMath::Clamp(94.f+.115f*Move,100.f,190.f);
+    if (Stride<Step || Island->Treads.IsEmpty()) return;
+    Stride=FMath::Fmod(Stride,Step);
+    const int32 Index=Footfall++%Island->Treads.Num();
+    if (USoundBase* Sound=Island->Treads[Index])
+        UGameplayStatics::PlaySound2D(this,Sound,Island->Ambience*(.45f+Move*.00042f),
+            (1.02f-.16f*Beach)*(Index%2?.975f:1.025f),0.f,nullptr,this,false);
+    if (FParse::Param(FCommandLine::Get(),TEXT("CoastAudio")))
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_AUDIO foot=%d gust=%.3f wind=%.3f surf=%.3f loops=%d"),
+               Footfall,Gust,WindLevel,SurfLevel,WindLoop.IsValid() && SurfLoop.IsValid()
+               && WindLoop->IsPlaying() && SurfLoop->IsPlaying());
+}

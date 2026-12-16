@@ -156,7 +156,7 @@ def enqueue(summary, level, limitations):
             summary=summary,
             map=level,
             limitations=limitations,
-            controls="WASD, mouse, Space, V, Shift",
+            controls="WASD, mouse, Space, V, Shift, H help. Solo K save, N new, L latest, B previous.",
             engine="5.9.0-61469031",
             dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS",
             target="Win64 Development",
@@ -266,7 +266,24 @@ def cook(job):
     )
     player_window()
     write(LOG / (key + "-files.json"), Retention.manifest(slot))
-    smoke(job)
+    try:
+        smoke(job)
+    except SmokeFailed as error:
+        # Only a completed test with a failed result permits cleanup. Preserve
+        # interrupted stages and ambiguous state for operator reconciliation.
+        preflight()
+        with lock("registry"):
+            write(LOG / (key + "-result.json"), {"result": str(error)})
+            if load(ACTIVE) != job:
+                raise RuntimeError("Candidate identity changed") from error
+            Retention.release(ROOT, job["id"], playing, failed=True)
+            Retention.release(ROOT, job["id"], playing, failed=True, dry_run=False)
+            os.replace(ACTIVE, LOG / (key + "-failed.json"))
+        print("Smoke failed, candidate retired", key, flush=True)
+
+
+class SmokeFailed(RuntimeError):
+    pass
 
 
 def smoke(job):
@@ -313,7 +330,7 @@ def smoke(job):
         and not list(slot.rglob("Saved"))
         and (ROOT / "Tests" / key / "Saved").exists()
     ):
-        raise RuntimeError("Smoke inconclusive, pointer unchanged")
+        raise SmokeFailed("Smoke inconclusive, pointer unchanged")
     with lock("registry"):
         if load(ACTIVE) != job or load(slot / "receipt.json") != job:
             raise RuntimeError("Registry mismatch")
