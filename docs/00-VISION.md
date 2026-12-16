@@ -1,0 +1,24 @@
+# Vision — The Unwritten Lands
+
+A world whose creators can still get lost in it. Start as an open-world walking experience, then grow through systems rather than scripted content. One game should accommodate quiet shared discovery, technically ambitious expeditions, or solo exploration. A meaningful home and a challenging expedition are different uses of the same systems, not separate game modes.
+
+## Pillars
+- Discovery: hidden seed, unknown geography, curiosity-driven destinations, a map that is revealed through exploration eventually.
+- Beauty: grounded materials, coastal wilderness, weather, light, environmental sound, readable scale, natural imperfections. Aim for the feeling of a living place rather than an asset showcase.
+- Freedom: no obligatory story, combat, hunger or timed objectives. Optional danger and richer gameplay can be configured later.
+- Companionship: co-op is foundational; future gestures, shared photography, homesteading and optional romance should be consensual and nonmandatory. Friends should be able to play without romantic mechanics.
+- Engineering: functional mechanisms connect resources, energy and useful outcomes. Optional complexity, meaningful feedback, accessible premade assemblies.
+- Persistence: built structures, discoveries and authored landmarks survive reloads; the generator can evolve without silently rewriting saves.
+- Emergence: geography drives water and ecology; resources influence settlements; infrastructure creates opportunities rather than hardcoded quests.
+
+## Influences (not specifications to copy)
+Enshrouded: freedom and exploration. Crimson Desert: cinematic environmental presence. Sea of Thieves: responsive ocean and shared adventures. Minecraft: reproducible procedural discovery. Valheim: cooperative persistence. Satisfactory: functional systems. No copying art, maps, code, characters, music or proprietary assets.
+
+## Initial region
+Temperate coastal wilderness, hills and ridges, valleys, forest patches, beaches or rocky headlands, open water and distant vistas. Aim for coherent composition and places worth walking toward. No commitment to a historical era or lore. Ancient technology, stone, wood, metal and glass may later inform the identity, but remain proposals.
+
+## Future experiences, not Genesis requirements
+A shared cottage with photographs of discoveries; climbing to see sunrise; sailing to an unknown island; restoring abandoned bridges or watermills; building an outpost, operating mines and mechanical power, navigating storms, exploring ruins. Optional gestures and romance, wildlife, danger, building, crafting, inventory, boats, engineering, ecology and civilization enter only when their foundations are ready. Avoid turning exploration into compulsory grind.
+
+## What success looks like
+A player launches a build, walks somewhere that wasn't individually hand-placed, finds a view worth remembering, switches camera perspectives, and wants to explore further. Later, a friend can visit the same place and shared actions persist. Keep that experience intact at every milestone.

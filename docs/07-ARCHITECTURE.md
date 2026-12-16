@@ -1,0 +1,24 @@
+# Architecture, save model and subsystem boundaries
+Design intent, not implemented API. Use smallest viable UE game module; split plugins/modules only when justified. Native template classes/Blueprints are valid initial implementations. No framework construction before first Play.
+
+## Proposed responsibilities
+Core: GameMode, GameState, GameInstance/session orchestration, world lifecycle, version compatibility.
+Player: ACharacter, controller, input, camera, local presentation.
+World: descriptor, pure height sampler, deterministic stages, terrain backend, generation coordinator, biome/placement, spawn readiness.
+Environment: native assets, lighting, weather, audio.
+Water: profile, simulation/query interface and render adapter.
+Persistence: save descriptor, version, per-player state and delta records.
+Editor: native authoring and optional editor-only utilities; no editor module dependency in packaged runtime.
+Dependencies: player and future gameplay consume world/water queries, not concrete render implementation. World is independent of player camera; render may use camera for LOD but not authoritative geometry. All subsystems consume shared descriptor/time as relevant. Separate data generation from game-thread UObject creation. Avoid global singletons that break PIE multiple worlds.
+
+## Lifecycle
+Boot -> load/create descriptor -> validate versions/profile -> prepare world -> collision/spawn readiness -> possess pawn -> active -> save/exit. Network client adds descriptor handshake/readiness. Cancel generation on teardown/travel; generation IDs avoid stale tasks attaching to new worlds. Game thread owns actors/assets; async work on plain data, bounded task queues. Fail visibly and preserve previous playable fallback when possible.
+
+## Save schema proposal
+SaveHeader: SchemaVersion, WorldId, Seed, GeneratorVersion, ProfileId/Digest, authoredRevision, lastSavedAt. Player: stable player ID, transform, optional view/preference state. RegionDelta: region key, stable object ID, action/version, payload; future construction and resource edits. Discovery record separate from authoritative terrain. Genesis only needs seed/identity and safe position. SaveGame or equivalent versioned storage, atomic or staged replace/backup where supported; validate read, bounded size, safe defaults; do not overwrite newer or incompatible saves. Store local saves outside tracked repo; multiplayer host writes world, local client preferences separate. Preserve existing saves or explicitly offer migration/new world. No silent regeneration using new algorithms.
+
+## Authored overlays
+Base deterministic sampler + authored override layer + gameplay delta layer; define precedence (authored protected region can prohibit regeneration, gameplay only changes valid world state). Stable IDs use canonical keys, no transient actor names. For future manual terrain edits persist masks/height overrides or baked assets with versioned identity. Human-made authored source assets are authoritative inputs, not disposable caches.
+
+## Future engineering architecture (nonblocking)
+Energy networks modeled as graph of typed ports (mechanical torque/speed, electrical voltage/current, fluid pressure/flow). Component parameters in Data Assets; simulation timestep and units explicit; server authority; visual animations derive from solved state. Mechanical power P=torque*angular velocity, electrical P=V*I, hydraulic P=pressure difference*flow, losses and limits approximate but internally consistent. Start with simple power source/load, shafts and gear ratios before complex solving; premade assemblies for casual players. Construction uses stable replicated entity IDs, snap rules, ownership/permissions and saves; optional social actions require mutual acceptance. No implementation in Genesis.

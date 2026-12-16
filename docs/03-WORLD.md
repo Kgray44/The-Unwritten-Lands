@@ -1,0 +1,24 @@
+# Procedural world generation
+Design for surprise, reproducibility, geographic coherence and eventual scale. Genesis is finite, not infinite. All dimensions are proposed defaults; UE uses centimeters for world coordinates, while algorithm profiles may use meters with explicit conversion.
+
+## Descriptor and deterministic identity
+WorldId (GUID), Seed (64-bit or documented stable equivalent), GeneratorVersion, ProfileId plus canonical parameter digest, authored revision/digest, extent and coordinate origin. Persist the descriptor before generation. Use explicit PRNG/hash algorithms with stable per-stage/per-cell sub-seeds derived from seed + version + stage + integer coordinates. Never use unordered iteration order, global random calls, machine time or unstable object hashes for authoritative generation. Random world seed can use OS randomness; the seed is then fixed. Keep normal UI seed hidden, show in developer tools only. Avoid leaking undiscovered POIs through UI; not a security boundary.
+
+## Genesis pipeline
+1. World-space normalized continental/coastal mask, with ocean reachable from spawn.
+2. Low-frequency terrain base, ridge noise and bounded domain warp; combine with slope constraints/erosion-inspired shaping. Use coherent broad landforms rather than high-frequency bumps.
+3. Sample height h(x,y) and derivatives consistently at shared boundaries. Sea level is one explicit datum. Ensure valid dry land and candidate spawn. Apply a finite world edge strategy (water or clear boundary).
+4. Elevation/slope material weights (grass, soil, rock, sand) normalized; modest detail normals. Moisture proxy influences forest and grass clustering.
+5. Chunked or single bounded mesh with real collision; start modest resolution, profile collision cooking. Use same world-space coordinates and border vertices between chunks; normals via shared samples; avoid cracks, holes and discontinuities. A 1–2 km region can start with ~4–8 m terrain samples plus material detail; increase where necessary after profiling. Collision must match gameplay surface; avoid relying on visual shader displacement for walkable geometry.
+6. Deterministic foliage/rocks: hashed cell candidates with jitter, slope/elevation exclusions, spacing, species weighting; use instancing/HISM or PCG where appropriate. Only collision-relevant foliage needs authoritative consistency; cosmetics may differ if gameplay unaffected.
+7. Safe spawning: deterministic candidate search on dry ground, slope and collision/capsule checks; wait for geometry/collision readiness; fallback spawn or regenerate invalid world with transparent error. No infinite search.
+8. Ocean aligned to datum; atmospheric profile independent of terrain. Preserve user-authored placements outside generated ownership.
+
+## Later pipeline
+Hydrology from coarse watershed/flow accumulation, channels and lakes; climate fields with altitude and rain shadow; biome transition blending; ecology; resource clusters; settlement candidate scoring by water, terrain and resources; roads through terrain-cost graph; landmark/ruin templates; optional erosion, caves and infrastructure. Build layers with clear inputs and dependencies. Avoid promising realistic hydrology from noise alone.
+
+## Scaling path
+Begin with one bounded world. Later tiled generation, priority queues near players, async data computation, bounded main-thread mesh/actor installation, collision readiness, cancellation, memory caps, chunk unload, LOD transitions, floating-origin/LWC strategy where needed. World Partition can stream authored content but does not automatically stream arbitrary runtime-generated terrain. PCG is useful for placement/graph authoring; evaluate runtime modes for installed UE version. Consider Landscape baking for authored worlds; keep height sampler independent so terrain backends can change. No mandatory plugin purchase or engine fork.
+
+## Persistence and tests
+World baseline reproducible, authored override layer explicit, gameplay deltas separate. Save stable region/entity IDs (not array index or transient actor name). Same descriptor and generation version yield matching canonical samples/digests; test 3 seeds minimum, repeat, check bounds, shared edges, spawn and traversability. Quantize canonical samples or transmit authoritative data if cross-machine floats differ. Version mismatch must fail clearly or use supported migration. Validate performance at cold generation and repeat; log mesh sizes, collision time, peak memory, frame hitches. No claim of deterministic cross-machine generation until compared.

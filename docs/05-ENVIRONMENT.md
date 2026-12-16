@@ -1,0 +1,17 @@
+# Environment, lighting and rendering
+Visual goal: a grounded, cinematic coastal wilderness with convincing scale and natural variety. Prioritize a beautiful walkable vista over quantity of biomes. Realistic shading and art direction, not gratuitous effects.
+
+## First visual pass
+Terrain: elevation/slope/blend masks, macro color variation, close detail normals, damp coastline, rock outcrops and sand where appropriate. Avoid checker patterns, tiled textures, uniform grass and harsh biome boundaries. Use native material master and instances, parameters and named texture slots. Geometry and collision independent of cosmetic displacement.
+Vegetation: small compatible asset set (trees, grass, shrubs, rocks) with variations, clustered distribution, wind where available, scale bounds, slope exclusion and clear paths. Use HISM/PCG/foliage tools as appropriate; enforce collision for large trunks/rocks, not every grass blade. Cull/LOD by distance; use Nanite only where version and geometry support it; evaluate foliage overdraw and masked material cost.
+Atmosphere: native Directional Light, SkyAtmosphere, SkyLight, ExponentialHeightFog, optional VolumetricCloud, exposure controls. Compose warm afternoon/golden hour, clear shadows, distant aerial perspective, readable ground. Lumen/VSM where supported and performant; native fallbacks. Avoid blown highlights, excessive fog, crushed shadows, forced motion blur or bloom.
+Water: align sea level, horizon, foam/shore transitions and reflections with terrain; see water spec. Audio: use licensed ambient loops/native assets, footsteps tied to surface where feasible, wind and surf layers. Do not claim spatial audio or weather response until present.
+
+## Editable profiles
+DA_BiomeProfile: material, species entries with weights/scale/slope/elevation/density, moisture thresholds, sound references. DA_EnvironmentProfile: sun angle/color/intensity, sky/fog/cloud configuration, exposure, wind. BP_Atmosphere actor or native actors with editable parameters; owner can replace any visual asset normally. Use data-driven weather later (clear, overcast, rain, storm), replicate weather state and time not individual particles.
+
+## Visual QA
+Capture actual in-engine views at ground level, ridge, shoreline and close foliage; at least two seeds if generator ready; first/third person; check lighting consistency, horizon seams, floating trees, collision, z-fighting, temporal shimmer and camera clipping. Compare fixed camera captures before/after with identical settings. No screenshot-only acceptance. Record FPS/frame time and GPU memory when measurable. Optimize by disabling expensive features individually, not random changes.
+
+## Performance presets
+Performance, Balanced, High, Cinematic, Experimental optional. Expose resolution scale/upscaler choice, shadow quality, GI/reflections, foliage density, cloud/fog and water quality. Balanced aspirational 60 FPS at 2560x1600 using appropriate upscaling on RTX 5070-class laptop, not guarantee. 1080p/1200p performance fallback. Keep playable while shader compilation completes; measure warm/cold separately. Cinematic may run slower for photos; never make it default if unplayable. Use native scalability/TSR first; optional DLSS only via compatible, licensed plugin and explicit install rationale.

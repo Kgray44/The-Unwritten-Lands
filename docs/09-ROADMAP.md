@@ -1,0 +1,34 @@
+# Roadmap and parallel execution
+Dates below are rough cumulative engineering elapsed targets from an actual local implementation start, assuming installed compatible UE5, available template and usable SDK, licensed assets ready, no severe hardware/storage issues. Not measured Astra performance, deadline or promise. Agent speed cannot remove shader compilation, cook, downloads, human visual review or integration. Re-estimate after P0 and first cook.
+
+| Checkpoint | Optimistic cumulative | Planning range | Result |
+|---|---:|---:|---|
+| P0 First Breath | 10–20 min | 15–60 min | PIE template movement |
+| P1 dual cameras | 30–45 min | 30–90 min | same pawn view switch |
+| P1 First Horizon | 1 h | 1–3 h | seeded finite terrain with collision |
+| P2/P4 First Forest/Light | 2 h | 2–5 h | coherent materials, trees, sky |
+| P3 First Shore | 2–3 h | 2–6 h | animated coast/ocean, simple waves |
+| P5/P7 First World/Sunset | 4 h | 4–10 h | new/continue, attractive integrated environment |
+| first Windows package | 1–2 h minimal | 1–4 h minimal / 4–10 h polished | executable + complete cooked content |
+| P6 local co-op proof | 2 h | 2–8 h or longer | local listen server/test; not a gate |
+| W1 water polish | same day | 1–3 days | better foam, reflections, shoreline, waves |
+| W2 FFT prototype | 1–2 days | 2–7 days | experimental spectral ocean, not production |
+| larger streamed world | several days | 1–3 weeks | chunking, persistence, coherent biomes |
+
+Ranges overlap, not additive, and depend strongly on actual setup. First evening goal: play a seeded coastal world with both cameras, basic water, forest and good lighting; packaged if practical. If first boot or toolchain blocked, deliver earliest verified fallback and fix blocker. A polished commercial-scale game is months/years of iterative work, not a same-week promise.
+
+## Parallel work allocation
+Core/integration owner owns .uproject, Config, default map, shared classes, packaging and checkpoint announcements. First start Core; publish minimal descriptor/time interfaces and asset ownership before broad parallel work.
+Player owns character/camera/input assets; World owns sampler, mesh/collision and spawn contract; Environment owns material/vegetation assets in its directory and test map; Water owns water assets and separate test map; Atmosphere owns lighting profiles/actors in its test map; Network owns session/replicated state integration with Core/World; Audio owns ambience/footsteps; performance/QA uses stable snapshots and actual evidence. Each lane uses distinct files, reports dependency/API changes, no whole project copies unless explicitly necessary. One editor writer per asset; one packaging/visible-test slot on laptop. Integration owner serializes map edits and validates assets. If tools don't support safe concurrency, work serially in short increments instead of fake parallelism.
+
+## Incremental releases
+0.0.1 First Footsteps: generated region, movement, two views, first ocean, optional network test.
+0.0.2 Living Landscapes: additional biomes, improved terrain/shorelines, authoring preview.
+0.0.3 Living Sky: day/night, weather, responsive water/audio.
+0.0.4 Beyond Horizon: chunk streaming, maps/discovery, durable saves.
+0.0.5 First Tools: simple object interaction, resources and inventory.
+0.0.6 Somewhere to Call Home: placement/building, shared persistent structures.
+0.0.7 Forgotten World: modular ruins, caves, infrastructure and discovery.
+0.0.8 Age of Mechanisms: waterwheel, shaft, gears, loads; optional simplified engineering.
+0.0.9 Living Wilderness: wildlife, optional risk/combat, ecology.
+0.1.0 First Adventure: coherent integrated co-op loop, accessibility and performance. Later sailing, advanced engineering, settlements, photography, optional romance. Reorder as owner desires. Multiplayer compatibility stays throughout; actual feature-dependent network verification before claiming that feature works online, not a blanket advancement gate.
