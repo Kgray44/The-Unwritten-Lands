@@ -18,14 +18,14 @@ float AIsland::FrontProgress(double Time, bool SeaResponse) const
 
 FVector2D AIsland::WindAt(double ServerSeconds) const
 {
-    if (HasFace()) return WindVelocity*ClimateAt(ServerSeconds).Wind;
+    if (HasFace()) return WindVelocity*Climate.WindAt(ServerSeconds);
     const float Blend=FMath::SmoothStep(0.f,1.f,FrontProgress(ServerSeconds,false));
     return WindVelocity*FMath::Lerp(1.f,WindMultiplier,Blend);
 }
 
 float AIsland::SwellAt(double ServerSeconds) const
 {
-    if (HasFace()) return ClimateAt(ServerSeconds).Swell;
+    if (HasFace()) return Climate.SwellAt(ServerSeconds);
     const float Blend=FMath::SmoothStep(0.f,1.f,FrontProgress(ServerSeconds,true));
     return FMath::Clamp(SwellGain*FMath::Lerp(1.f,SwellMultiplier,Blend),0.f,2.f);
 }

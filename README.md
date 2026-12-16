@@ -12,7 +12,7 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 One persistent Genesis Core chat owns implementation and integration. At every playable slice it delegates Visual Fidelity and Optimization to its own Codex subagents using the same stable revision, queues a background package, and immediately starts the next slice. The subagents return focused changes to Core for integration. No separate user-managed refinement chats are required. Packaging runs independently, with a strict limit of **four versions including staging**.
 
-Windows Development packages through Five Faces preview passed automated launch and movement checks. Trunks and boulders have simple collision. Grass and branches remain cosmetic. The host checks shared island identity before a second player joins.
+Windows Development packages through Wind and Spindrift passed automated launch and movement checks. Trunks and boulders have simple collision. Grass and branches remain cosmetic. The host checks shared island identity before a second player joins.
 
 | Guide | Use it to |
 |---|---|
@@ -74,7 +74,9 @@ On the island actor, **Water → Spindrift** sets the onset speed, burst density
 
 The optional **Showcase.cmd** launcher uses the same game with `-FiveFaces` and a separate user directory. Standalone showcase mode uses a reference island and disables waymarks. Press **P** for a clean view, then **period** to cycle eight cameras and return to the player. The top number row selects the first lighting and weather profiles. **1** Morning Stillness, **2** Golden Coast, **3** Passing Squall, **4** Ocean Tempest, **5** Moonlit Waters. The storm profiles lack rain. The fifth is an early lighting test with no moon or stars yet.
 
-Edit the island’s **Showcase → Faces**, **Transition Seconds** and **Reference Views**. Wind and cloud changes take 55% of the transition duration. Larger swells and surf take 180%. The same clock continues through interruptions. For developer testing on ordinary islands, start with `-FaceControls`. Only the host can select weather in multiplayer. Once selected, profiles take over T and Y until play ends. Weather is session state. Ordinary play keeps its usual controls and saves.
+In the showcase, **comma** takes you straight to a low view across the wind. Press it again to walk. After choosing weather, **Y** calms the wind and restores the profile speed on a second press. The **[** and **]** keys adjust the target by 2 m/s, limited to four times the island's base speed. Try **4**, **comma**, then **Y**. The air settles while larger swells keep rolling. Selecting a profile resets the wind target.
+
+Edit the island’s **Showcase → Faces**, **Transition Seconds**, **Wind Adjustment Seconds**, **Crosswind View** and **Reference Views**. Wind and cloud changes take 55% of the profile transition duration. Larger swells and surf take 180%. Adjusting wind speed separately takes two seconds by default and leaves light, cloud coverage and swell on their own clocks. For developer testing on ordinary islands, start with `-FaceControls`. Only the host can select weather or adjust wind in multiplayer. Weather is session state. Ordinary play keeps its usual controls and saves.
 
 Tap **Y** to raise the wind and again to ease it. Watch the trees and ripples first, then the larger swells. Try reversing halfway through. The host controls the transition. In **Weather → Front**, change the wind and swell multipliers or their separate rise times. **Wind At** and **Swell At** expose the current transition to Blueprints using server time. Wind direction stays fixed during the change. Weather is session state and is not saved with a waymark.
 

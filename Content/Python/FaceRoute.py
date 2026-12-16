@@ -30,14 +30,28 @@ for i in range(8):
 events.extend([(33.,"Period"), (33.5,"walk"), (36.,"stop"), (37.,"finish")])
 sequence = "-FaceSequence" in options
 motion = "-WindMotion" in options
+dial = "-WindDial" in options
+assert not dial or (motion and "-NoAir" not in options)
 if motion:
     assert not sequence
     events=events[:3]+[(2.0,"Four")]
     if audit:
         events.append((2.1,"begin"))
     cursor=10.
+    if dial:
+        events.append((cursor,"Comma"))
+        for j in range(10):
+            events.append((cursor+1.6+.4*j,8))
+        events.append((cursor+5.9,"Comma"))
+        cursor+=6.5
     for i in range(8):
         events.append((cursor,"Period"))
+        if dial and i==0:
+            events.extend([(cursor+1.,"Y"),(cursor+3.6,("speed",0.)),
+                           (cursor+4.,"RightBracket"),(cursor+6.4,("speed",2.)),
+                           (cursor+6.6,"LeftBracket"),(cursor+7.3,"Y"),
+                           (cursor+9.8,("speed",17.709))])
+            cursor+=10.
         if i in (0,3,4,5):
             for j in range(10):
                 events.append((cursor+1.6+.4*j,i))
@@ -102,12 +116,37 @@ def tick(dt):
                 island.set_editor_property("transition_seconds",4.)
                 if "-NoAir" in options:
                     island.set_editor_property("wind_velocity",u.Vector2D(0.,0.))
+                if "-NoSpray" in options:
+                    island.set_editor_property("spray_density",0.)
+                if "-NoFlutter" in options:
+                    changed=0
+                    for batch in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent):
+                        mat=batch.get_material(0)
+                        if isinstance(mat,u.MaterialInstanceDynamic):
+                            assert mat.get_scalar_parameter_value("Flutter")>0.
+                            mat.set_scalar_parameter_value("Flutter",0.)
+                            assert mat.get_scalar_parameter_value("Flutter")==0.
+                            changed+=1
+                    assert changed==2
+                    u.log("GENESIS_FLUTTER disabled for both foliage materials")
             start = now
             origin = pawn.get_actor_location()
         if now-start < events[0][0]:
             return
         _,key = events.pop(0)
-        if isinstance(key,tuple):
+        if isinstance(key,tuple) and key[0]=="speed":
+            speed=island.wind_at(now).length()
+            assert abs(speed-key[1])<.01 and abs(island.swell_at(now)-1.88)<.01
+            mats=[c.get_material(0) for c in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent)
+                  if isinstance(c.get_material(0),u.MaterialInstanceDynamic)]
+            mats.append(next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                             if c.get_name()=="Tide").get_material(0))
+            assert len(mats)>=3
+            for mat in mats:
+                velocity=mat.get_vector_parameter_value("WindVelocity")
+                assert abs((velocity.r**2+velocity.g**2)**.5-speed)<.01
+            u.log(f"GENESIS_DIAL speed={speed:.3f} surfaces={len(mats)} swell={island.swell_at(now):.3f}")
+        elif isinstance(key,tuple):
             goal=island.get_editor_property("faces")[key[1]]
             sample=island.climate_at(now)
             tide=next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
@@ -128,7 +167,8 @@ def tick(dt):
             u.log(f"GENESIS_REVERSAL before={before} after={after}")
         elif isinstance(key,int):
             camera=gs.get_player_camera_manager(world,0)
-            view=island.get_editor_property("reference_views")[key]
+            view=(island.get_editor_property("crosswind_view") if key==8
+                  else island.get_editor_property("reference_views")[key])
             target=island.get_actor_location()+view.get_editor_property("location")
             error=(camera.get_camera_location()-target).length()
             angle=camera.get_camera_rotation()
@@ -158,7 +198,7 @@ def tick(dt):
         elif key=="finish":
             dist=(pawn.get_actor_location()-origin).length()
             assert dist>300 and pawn.character_movement.is_moving_on_ground()
-            u.log(f"GENESIS_FACE PASS samples={40 if sequence or motion else 8} travel_cm={dist:.1f}")
+            u.log(f"GENESIS_FACE PASS samples={50 if dial else 40 if sequence or motion else 8} travel_cm={dist:.1f}")
             finish()
         else:
             tap(key)

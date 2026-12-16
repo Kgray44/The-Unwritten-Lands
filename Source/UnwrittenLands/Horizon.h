@@ -132,6 +132,8 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Showcase")
     TArray<FCoastView> ReferenceViews;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Showcase")
+    FCoastView CrosswindView;
     bool IsShowcase() const;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Showcase")
     TArray<FCoastClimate> Faces;
@@ -142,6 +144,12 @@ public:
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Showcase")
     bool SelectFace(int32 Slot);
     bool HasFace() const { return Climate.Slot!=INDEX_NONE; }
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Showcase", meta=(ClampMin="0.25",ClampMax="30",Units="s"))
+    float WindAdjustmentSeconds = 2.f;
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Showcase")
+    bool SetFaceWind(float MetresPerSecond);
+    float FaceWindTarget() const;
+    float DefaultFaceWind() const;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island")
     TObjectPtr<UMaterialInterface> TerrainMaterial;
@@ -375,6 +383,8 @@ private:
     bool FirstPerson = false;
     TWeakObjectPtr<class ACameraActor> ReferenceCamera;
     int32 ReferenceIndex = INDEX_NONE;
+    void ToggleCrosswind();
+    void SetReferenceView(bool Crosswind);
     bool Sprinting = false;
     void StartSprint();
     void StopSprint();
@@ -400,6 +410,7 @@ private:
     uint64 LastDaylightInput = MAX_uint64;
     uint64 LastWindInput = MAX_uint64;
     void ChangeWind();
+    void AdjustFaceWind(float Step);
     uint64 LastQualityInput = MAX_uint64;
     uint64 LastViewInput = MAX_uint64;
     TWeakObjectPtr<AIsland> Soundscape;

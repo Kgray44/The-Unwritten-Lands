@@ -55,10 +55,33 @@ struct FCoastTransition
     FCoastClimate To;
     UPROPERTY()
     double Epoch = 0.;
+    // Wind can be retargeted without restarting the light, fog or sea.
+    UPROPERTY()
+    double WindEpoch = 0.;
+    UPROPERTY()
+    float WindSeconds = 5.5f;
     UPROPERTY()
     double CloudTravel = 0.;
     UPROPERTY()
     float Duration = 10.f;
     UPROPERTY()
     int32 Slot = INDEX_NONE;
+
+    // A crest query only needs the scalar response, not a profile copy.
+    float WindAt(double Time) const
+    {
+        return FMath::Lerp(From.Wind,To.Wind,FMath::SmoothStep(0.f,1.f,float((Time-WindEpoch)/WindSeconds)));
+    }
+    float SeaBlend(double Time) const
+    {
+        return FMath::SmoothStep(0.f,1.8f,float((Time-Epoch)/Duration));
+    }
+    float SwellAt(double Time) const
+    {
+        return FMath::Lerp(From.Swell,To.Swell,SeaBlend(Time));
+    }
+    float GustAt(double Time) const
+    {
+        return FMath::Lerp(From.Gust,To.Gust,FMath::SmoothStep(0.f,.55f,float((Time-Epoch)/Duration)));
+    }
 };

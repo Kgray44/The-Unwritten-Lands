@@ -81,6 +81,7 @@ void AHorizonController::SetupInputComponent()
     InputComponent->BindKey(EKeys::P, IE_Released, this, &AHorizonController::ToggleCleanView);
     InputComponent->BindKey(EKeys::O, IE_Released, this, &AHorizonController::Photograph);
     InputComponent->BindKey(EKeys::Period, IE_Released, this, &AHorizonController::NextReferenceView);
+    InputComponent->BindKey(EKeys::Comma, IE_Released, this, &AHorizonController::ToggleCrosswind);
     if (FParse::Param(FCommandLine::Get(),TEXT("FiveFaces")) || FParse::Param(FCommandLine::Get(),TEXT("FaceControls")))
     {
         const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five};
@@ -88,6 +89,12 @@ void AHorizonController::SetupInputComponent()
         {
             FInputKeyBinding Binding(FInputChord(Keys[Index]),IE_Released);
             Binding.KeyDelegate.GetDelegateForManualSet().BindUObject(this,&AHorizonController::ChooseFace,Index);
+            InputComponent->KeyBindings.Add(MoveTemp(Binding));
+        }
+        for (const float Step : {-2.f,2.f})
+        {
+            FInputKeyBinding Binding(FInputChord(Step<0.f ? EKeys::LeftBracket : EKeys::RightBracket),IE_Released);
+            Binding.KeyDelegate.GetDelegateForManualSet().BindUObject(this,&AHorizonController::AdjustFaceWind,Step);
             InputComponent->KeyBindings.Add(MoveTemp(Binding));
         }
     }
@@ -107,7 +114,8 @@ void AHorizonController::ChooseFace(int32 Slot)
 {
     if (!HasAuthority()) { Notify(TEXT("The host controls weather.")); return; }
     if (auto* Island=FindIsland(GetWorld()); Island && Island->SelectFace(Slot))
-        Notify(Island->Faces[Slot].Title);
+        Notify(FString::Printf(TEXT("%s    %.1f m/s\nY  Calm or restore     [  ]  Wind speed"),
+            *Island->Faces[Slot].Title,Island->FaceWindTarget()));
 }
 
 void AHorizonController::ChangeLight()
@@ -126,9 +134,21 @@ void AHorizonController::ChangeWind()
     if (LastWindInput==GFrameCounter) return;
     LastWindInput=GFrameCounter;
     if (!HasAuthority()) { Notify(TEXT("The host controls the wind.")); return; }
-    if (auto* Active=FindIsland(GetWorld()); Active && Active->HasFace()) { Notify(TEXT("Choose weather with 1 to 5.")); return; }
+    if (auto* Active=FindIsland(GetWorld()); Active && Active->HasFace()) { AdjustFaceWind(0.f); return; }
     if (AIsland* Island=FindIsland(GetWorld()))
         Notify(Island->TurnWind() ? TEXT("Wind rising     Y  Ease the wind") : TEXT("Wind easing     Y  Raise the wind"));
+}
+
+void AHorizonController::AdjustFaceWind(float Step)
+{
+    if (!HasAuthority()) { Notify(TEXT("The host controls the wind.")); return; }
+    AIsland* Island=FindIsland(GetWorld());
+    if (!Island || !Island->HasFace()) { Notify(TEXT("Select weather with 1 to 5 first.")); return; }
+    const float Target=Island->FaceWindTarget();
+    const float Desired=Step!=0.f ? Target+Step : (Target>.001f ? 0.f : Island->DefaultFaceWind());
+    if (Island->SetFaceWind(Desired))
+        Notify(FString::Printf(TEXT("Wind target    %.1f m/s     [  ]  Adjust     Y  Calm or restore"),Island->FaceWindTarget()));
+    else Notify(TEXT("Set a wind direction on the island first."));
 }
 
 void AHorizonController::RestoreQuality()

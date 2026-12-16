@@ -1,3 +1,4 @@
+#include "CoastClimate.h"
 #include "Horizon.h"
 #include "WindRamp.h"
 #include "Components/DirectionalLightComponent.h"
@@ -125,7 +126,6 @@ FCoastClimate AIsland::ClimateAt(double Time) const
     const float Air=FMath::SmoothStep(0.f,.55f,Age);
     const float SkyT=FMath::SmoothStep(0.f,.85f,Age);
     const float Damp=FMath::SmoothStep(.08f,1.12f,Age);
-    const float SeaT=FMath::SmoothStep(0.f,1.8f,Age);
     FCoastClimate C;
     C.Title=B.Title;
     C.Elevation=FMath::Lerp(A.Elevation,B.Elevation,SkyT);
@@ -138,19 +138,19 @@ FCoastClimate AIsland::ClimateAt(double Time) const
     C.StartCm=FMath::Lerp(A.StartCm,B.StartCm,Damp);
     C.CloudCover=FMath::Lerp(A.CloudCover,B.CloudCover,Air);
     C.CloudDensity=FMath::Lerp(A.CloudDensity,B.CloudDensity,Air);
-    C.Wind=FMath::Lerp(A.Wind,B.Wind,Air);
-    C.Gust=FMath::Lerp(A.Gust,B.Gust,Air);
-    C.Swell=FMath::Lerp(A.Swell,B.Swell,SeaT);
+    C.Wind=Climate.WindAt(Time);
+    C.Gust=Climate.GustAt(Time);
+    C.Swell=Climate.SwellAt(Time);
     C.Foam=FMath::Lerp(A.Foam,B.Foam,SkyT);
-    C.Surf=FMath::Lerp(A.Surf,B.Surf,SeaT);
+    C.Surf=FMath::Lerp(A.Surf,B.Surf,Climate.SeaBlend(Time));
     return C;
 }
 
 double AIsland::CloudTravelAt(double Time) const
 {
     if (!HasFace()) return Time+.6*(WindMultiplier-1.)*ExposureAt(Time);
-    const double Span=.55*Climate.Duration;
-    const double Age=FMath::Max(0.,Time-Climate.Epoch);
+    const double Span=Climate.WindSeconds;
+    const double Age=FMath::Max(0.,Time-Climate.WindEpoch);
     return Climate.CloudTravel + Age*Climate.From.Wind +
         (Climate.To.Wind-Climate.From.Wind)*Span*Coast::SmoothIntegral(Age/Span);
 }
@@ -164,12 +164,41 @@ bool AIsland::SelectFace(int32 Slot)
     Next.To=Faces[Slot];
     Next.Epoch=Now;
     Next.Duration=FMath::Clamp(TransitionSeconds,1.f,180.f);
+    Next.WindEpoch=Now;
+    Next.WindSeconds=.55f*Next.Duration;
     Next.CloudTravel=CloudTravelAt(Now);
     Next.Slot=Slot;
     Climate=MoveTemp(Next);
     ForceNetUpdate();
     FaceSettled=false;
     UE_LOG(LogTemp,Display,TEXT("GENESIS_FACE selected=%d from=%.3f sea=%.3f"),Slot,Climate.From.Wind,Climate.From.Swell);
+    return true;
+}
+
+float AIsland::FaceWindTarget() const
+{
+    return float(WindVelocity.Size())*Climate.To.Wind;
+}
+
+float AIsland::DefaultFaceWind() const
+{
+    return Faces.IsValidIndex(Climate.Slot) ? float(WindVelocity.Size())*Faces[Climate.Slot].Wind : 0.f;
+}
+
+bool AIsland::SetFaceWind(float MetresPerSecond)
+{
+    if (!HasAuthority() || !HasFace() || !FMath::IsFinite(MetresPerSecond)) return false;
+    const float Base=float(WindVelocity.Size());
+    if (Base<.001f) return false;
+    const double Now=GetWorld()->GetTimeSeconds();
+    const float Current=ClimateAt(Now).Wind;
+    Climate.CloudTravel=CloudTravelAt(Now);
+    Climate.WindEpoch=Now;
+    Climate.WindSeconds=FMath::Clamp(WindAdjustmentSeconds,.25f,30.f);
+    Climate.From.Wind=Current;
+    Climate.To.Wind=FMath::Clamp(MetresPerSecond/Base,0.f,4.f);
+    ForceNetUpdate();
+    UE_LOG(LogTemp,Display,TEXT("GENESIS_AIR from=%.3f target=%.3f swell=%.3f"),Current*Base,FaceWindTarget(),SwellAt(Now));
     return true;
 }
 

@@ -28,13 +28,25 @@ void AHorizonController::Photograph()
 
 void AHorizonController::NextReferenceView()
 {
+    SetReferenceView(false);
+}
+
+void AHorizonController::ToggleCrosswind()
+{
+    SetReferenceView(true);
+}
+
+void AHorizonController::SetReferenceView(bool Crosswind)
+{
     if (!IsLocalController() || !GetPawn()) return;
     TActorIterator<AIsland> Island(GetWorld());
     if (!Island || !Island->IsShowcase()) return;
     const auto& Views=Island->ReferenceViews;
-    if (Views.IsEmpty()) return;
-    if (!Views.IsValidIndex(++ReferenceIndex))
+    const bool WasWalking=ReferenceIndex==INDEX_NONE;
+    const int32 Next=Crosswind ? Views.Num() : ReferenceIndex+1;
+    if (Crosswind ? ReferenceIndex==Next : !Views.IsValidIndex(Next))
     {
+        if (WasWalking) return;
         ReferenceIndex=INDEX_NONE;
         SetViewTarget(GetPawn());
         SetIgnoreMoveInput(false);
@@ -46,14 +58,15 @@ void AHorizonController::NextReferenceView()
         FActorSpawnParameters Options;
         Options.ObjectFlags|=RF_Transient;
         ReferenceCamera=GetWorld()->SpawnActor<ACameraActor>(Options);
-        if (!ReferenceCamera.IsValid()) { ReferenceIndex=INDEX_NONE; return; }
+        if (!ReferenceCamera.IsValid()) return;
     }
     auto* Rig=ReferenceCamera.Get();
-    const auto& V=Views[ReferenceIndex];
+    ReferenceIndex=Next;
+    const auto& V=Crosswind ? Island->CrosswindView : Views[ReferenceIndex];
     Rig->SetActorLocationAndRotation(Island->GetActorLocation()+V.Location,V.Rotation);
     Rig->GetCameraComponent()->SetConstraintAspectRatio(false);
     Rig->GetCameraComponent()->SetFieldOfView(FMath::Clamp(V.FieldOfView,20.f,110.f));
-    if (!ReferenceIndex) SetIgnoreMoveInput(true);
+    if (WasWalking) SetIgnoreMoveInput(true);
     SetViewTarget(Rig);
     UE_LOG(LogTemp,Display,TEXT("GENESIS_REFERENCE index=%d name=%s"),ReferenceIndex,*V.Label.ToString());
 }

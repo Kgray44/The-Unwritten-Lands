@@ -108,6 +108,11 @@ void AHorizonController::Notify(const FString& Message)
 void AHorizonController::ShowControls()
 {
     if (auto* Overlay=Cast<AWaymarkHUD>(GetHUD())) Overlay->CleanView=false;
+    if (FParse::Param(FCommandLine::Get(),TEXT("FiveFaces")))
+    {
+        Notify(TEXT("1-5  Weather     Y  Calm or restore     [  ]  Wind speed\nComma  Crosswind     Period  Next view     P  HUD     O  Photo"));
+        return;
+    }
     Notify(GetNetMode() == NM_Standalone
         ? TEXT("K  Save     L  Latest     B  Cycle saves     N  New island\nV  View    T  Sunset    Y  Wind    G  Graphics    P  HUD    O  Photo")
         : TEXT("WASD  Move     Mouse  Look     Shift  Sprint     Space  Jump\nV  View     G  Graphics     Host only     T  Sunset     Y  Wind"));

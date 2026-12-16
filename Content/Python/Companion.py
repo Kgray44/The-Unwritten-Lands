@@ -15,6 +15,8 @@ last = ""
 paired_sun = "-PairedSun" in u.SystemLibrary.get_command_line()
 paired_wind = "-PairedWind" in u.SystemLibrary.get_command_line()
 paired_face = "-PairedFace" in u.SystemLibrary.get_command_line()
+wind_dial = "-WindDial" in u.SystemLibrary.get_command_line()
+assert not wind_dial or paired_face
 assert not paired_face or (not paired_sun and not paired_wind and "-FaceControls" in u.SystemLibrary.get_command_line())
 override_front = "-WindOverrides" in u.SystemLibrary.get_command_line()
 assert not override_front or paired_wind
@@ -149,6 +151,26 @@ def tick(dt):
                 key("+key One")
                 key("-key One")
             after = now + (10.0 if paired_sun or paired_wind or paired_face else 1.0)
+            if wind_dial:
+                after = now + 2.8
+        elif wind_dial and stage in (3,4):
+            # Start an independent calm during the swell ramp, then restore.
+            if stage==4:
+                for w in (host,peer):
+                    coast=gs.get_actor_of_class(w,u.Island)
+                    assert coast.wind_at(now).length()<.01
+                    assert coast.swell_at(now+1)>coast.swell_at(now)
+                    tide=next(c for c in coast.get_components_by_class(u.ProceduralMeshComponent)
+                              if c.get_name()=="Tide").get_material(0)
+                    vector=tide.get_vector_parameter_value("WindVelocity")
+                    assert abs(vector.r)+abs(vector.g)<.01
+                u.log("GENESIS_DIAL both views calm while swell continues")
+            for action in ("+key Y","-key Y"):
+                u.SystemLibrary.execute_console_command(host,"Input."+action,local.get_controller())
+            if stage==3:
+                key("+key RightBracket")
+                key("-key RightBracket")
+            after = now + (3.0 if stage==3 else 4.2)
         else:
             if pair_audit:
                 u.SystemLibrary.execute_console_command(host,"CsvProfile STOP",local.get_controller())

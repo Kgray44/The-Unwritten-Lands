@@ -54,6 +54,10 @@ AIsland::AIsland()
     View(TEXT("Forest edge"),-8,58,13.85,-6,-15);
     View(TEXT("Headland"),84,1,2.3,6,-68);
     View(TEXT("Cove"),110,-43,2.8,-4,148);
+    CrosswindView.Label=TEXT("Crosswind");
+    CrosswindView.Location=FVector(13100.,-6000.,135.);
+    CrosswindView.Rotation=FRotator(-4.,102.,0.);
+    CrosswindView.FieldOfView=66.f;
     SetFaceDefaults();
 }
 

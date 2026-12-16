@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "CoastField.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -14,7 +15,7 @@ float AIsland::GustAt(FVector WorldPosition, double ServerSeconds, float LagSeco
     if (WindVelocity.Size()<.001) return 0.f;
     const double Metres=FVector2D::DotProduct(FVector2D(WorldPosition),WindVelocity.GetSafeNormal())*.01;
     return float(Coast::Ramp(.2,1.,FMath::Sin(.42*(ServerSeconds-LagSeconds-Metres/12.))))*
-        (HasFace() ? ClimateAt(ServerSeconds).Gust : 1.f);
+        (HasFace() ? Climate.GustAt(ServerSeconds) : 1.f);
 }
 
 void AHorizonController::EndPlay(const EEndPlayReason::Type Reason)
@@ -39,7 +40,8 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
     }
     AIsland* Island=Soundscape.Get();
     if (!Island->Ready || !Island->Boughs || !Island->Swash || !GetWorld()->AllowAudioPlayback()) return;
-    const FVector P=Walker->GetActorLocation();
+    const bool AtView=ReferenceIndex!=INDEX_NONE && PlayerCameraManager;
+    const FVector P=AtView ? PlayerCameraManager->GetCameraLocation() : Walker->GetActorLocation();
     const FVector2D XY=FVector2D(P-Island->GetActorLocation())*.01;
     const auto* State=GetWorld()->GetGameState();
     const double Clock=State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
@@ -67,7 +69,7 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
     Mix(WindLoop,Island->Boughs,WindLevel);
     Mix(SurfLoop,Island->Swash,SurfLevel);
     const float Move=float(Walker->GetVelocity().Size2D());
-    if (!Walker->GetCharacterMovement()->IsMovingOnGround() || Move<40.f)
+    if (AtView || !Walker->GetCharacterMovement()->IsMovingOnGround() || Move<40.f)
     {
         Stride=0.f;
         return;

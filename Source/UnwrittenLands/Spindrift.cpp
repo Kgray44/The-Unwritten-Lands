@@ -47,18 +47,22 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
     {
         LastEmit=Now;
         int32 Bursts=0;
+        const FVector Ahead=Forward.GetSafeNormal2D();
+        const FVector Across=FVector::UpVector ^ Ahead;
         const int32 Limit=FMath::CeilToInt(Coast->SprayDensity*(1.f+4.f*Strength));
         for (int32 n=0;n<42 && Bursts<Limit && Drops.Num()<Budget-19;++n)
         {
-            const float R=Rand(380,5100);
-            const FVector Point=Eye+FVector(Rand(-1,1),Rand(-1,1),0)*R;
-            if (FVector::DotProduct(Point-Eye,Forward)<-150.) continue;
+            // Prefer the first few visible crest lines. Keep a few seeds
+            // outside the view so spray can blow into the frame.
+            const float R=Rand(600,3000);
+            const FVector Point=Eye+(n%4 && !Ahead.IsNearlyZero()
+                ? Ahead+Across*Rand(-.85f,.85f) : FVector(Rand(-1,1),Rand(-1,1),0))*R;
             const auto S=Coast->WaterAt(Point,Now);
             if (!S.Valid || S.MeanDepth<10.) continue;
             const float Rise=S.SurfaceZ-Coast->GetActorLocation().Z;
             const bool Shore=S.MeanDepth<155.;
             // Short shore wash and rising, compressed open-water crests.
-            if (Shore ? Rise<-.2 : Rise<14. || S.ParticleVelocity.Z<-25.) continue;
+            if (Shore ? Rise<-.2 : Rise<14. || S.ParticleVelocity.Z<0.) continue;
             const float Gust=Coast->GustAt(Point,Now,.35f);
             if (Rand(0,1)>.35f+Strength*.48f+Gust*.17f) continue;
             ++Bursts;
@@ -66,12 +70,12 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
             const float Force=Strength*(.82f+.35f*Gust)*(Shore?.74f:1.f);
             for (int32 i=0;i<19;++i)
             {
-                const bool Mist=i<5;
-                const float Width=Mist ? Rand(6,17) : Rand(.65f,1.95f);
+                const bool Mist=i<7;
+                const float Width=Mist ? Rand(4,12) : Rand(.65f,1.95f);
                 const FVector Velocity=Wind*Rand(6,16)+FVector(Rand(-84,84),Rand(-84,84),Rand(135,420))*Force;
                 const FVector P=Seed+FVector(Rand(-30,30),Rand(-30,30),0.);
-                Drops.Add({P,Velocity,0.f,Mist ? Rand(.45f,1.05f) : Rand(.34f,.76f),Width,
-                           Strength*(Mist?.15f:.86f),Mist});
+                Drops.Add({P,Velocity,0.f,Mist ? Rand(.70f,1.15f) : Rand(.34f,.76f),Width,
+                           Strength*(Mist?.07f:.86f),Mist});
             }
         }
     }
@@ -85,6 +89,10 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
     if (!Active) SetMeshSectionVisible(0,true);
     Active=true;
     const float Light=Coast->HasFace() ? FMath::Clamp(Coast->ClimateAt(Now).Light/8.f,.04f,1.f) : 1.f;
+    const double MistDrag=FMath::Exp(-4.7*Delta);
+    const double LiftDrag=FMath::Exp(-1.8*Delta);
+    const double DropDrag=FMath::Exp(-1.45*Delta);
+    const FTransform& Transform=GetComponentTransform();
     int32 Count=0;
     for (int32 i=Drops.Num()-1;i>=0;--i)
     {
@@ -97,10 +105,18 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
             continue;
         }
         // Fine mist picks up wind sooner and settles more slowly.
-        const float Drag=D.Mist ? 4.7f : 1.45f;
-        D.V+=(Wind*(D.Mist?58.:34.)-D.V)*(1.-FMath::Exp(-Delta*Drag));
-        D.V.Z-=(D.Mist ? 165. : 980.)*Delta;
-        D.P+=D.V*Delta;
+        // Integrate drag over the whole frame, including a long capture
+        // frame. Mist lifts above the wave as it picks up horizontal speed.
+        const FVector Drift=Wind*(D.Mist?58.:34.);
+        const double RestZ=D.Mist ? -165./1.8 : -980./1.45;
+        const FVector Relative(D.V.X-Drift.X,D.V.Y-Drift.Y,0.);
+        const double Vertical=D.V.Z-RestZ;
+        const double Retain=D.Mist ? MistDrag : DropDrag;
+        const double Lift=D.Mist ? LiftDrag : DropDrag;
+        D.P+=Drift*Delta+Relative*((1.-Retain)/(D.Mist?4.7:1.45));
+        D.P.Z+=RestZ*Delta+Vertical*((1.-Lift)/(D.Mist?1.8:1.45));
+        D.V=Drift+Relative*Retain;
+        D.V.Z=RestZ+Vertical*Lift;
         const float Size=D.Size*(D.Mist ? 1.f+1.6f*T : 1.f);
         const float Fade=FMath::SmoothStep(0.f,.13f,T)*(1.f-FMath::SmoothStep(.22f,1.f,T));
         // Stretch each wisp along the projected flight path. Streaks shorten
@@ -109,11 +125,14 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
         const double Speed=Projected.Size();
         const FVector Along=Speed>1. ? Projected/Speed : Right;
         const double Stretch=FMath::Min(1.,Speed/560.);
-        const FTransform& Transform=GetComponentTransform();
         const FVector P=Transform.InverseTransformPosition(D.P);
         const FVector X=Transform.InverseTransformVector(Along*Size*(1.+Stretch));
         const FVector Y=Transform.InverseTransformVector((Forward ^ Along)*Size*(.78-.39*Stretch));
-        const FColor C=FLinearColor(Light*.82f,Light*.91f,Light,D.Opacity*Fade).ToFColor(false);
+        // Let thin veils blend with the distant hillside. Very close
+        // droplets fade away instead of covering the observer's view.
+        const float NearFade=FMath::SmoothStep(80.f,350.f,float((D.P-Eye)|Forward));
+        const float Tint=Light*(D.Mist?.56f:1.f);
+        const FColor C=FLinearColor(Tint*.82f,Tint*.91f,Tint,D.Opacity*Fade*NearFade).ToFColor(false);
         for (int j=0;j<4;++j)
         {
             Positions[Count]=P+(j&1 ? X:-X)+(j&2 ? Y:-Y);
