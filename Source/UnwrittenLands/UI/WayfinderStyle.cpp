@@ -1,0 +1,190 @@
+#include "WayfinderMenu.h"
+#include "Rendering/DrawElements.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScaleBox.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/SOverlay.h"
+#include "Widgets/Text/STextBlock.h"
+
+namespace Wayfinder
+{
+FSlateFontInfo Type(FName Face, int32 Points, int32 Tracking = 0)
+{
+    auto Font = FCoreStyle::GetDefaultFontStyle(Face, Points);
+    Font.LetterSpacing = Tracking;
+    return Font;
+}
+
+// The eight-point rose is drawn at viewport resolution. No imported texture,
+// material animation, background capture, or second scene.
+class SRose : public SLeafWidget
+{
+public:
+    SLATE_BEGIN_ARGS(SRose) {}
+    SLATE_END_ARGS()
+    void Construct(const FArguments&, FLinearColor InInk) { Ink = InInk; }
+    FVector2D ComputeDesiredSize(float) const override { return FVector2D(72,72); }
+    int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out,
+                  int32 Layer, const FWidgetStyle& Style, bool) const override
+    {
+        const auto Origin = FVector2f(G.GetLocalSize()) * .5f;
+        auto Stroke = [&](TArray<FVector2f> Line, float Alpha, float Width = 1.f){
+            auto Tint = Ink * Style.GetColorAndOpacityTint();
+            Tint.A *= Alpha;
+            FSlateDrawElement::MakeLines(Out, Layer, G.ToPaintGeometry(), MoveTemp(Line),
+                ESlateDrawEffect::None, Tint, true, Width);
+        };
+        auto At = [Origin](int I, float R){
+            const float A = I * UE_PI / 24.f;
+            return Origin + FVector2f(FMath::Sin(A), -FMath::Cos(A)) * R;
+        };
+        TArray<FVector2f> Ring;
+        for (int I=0; I<=48; ++I)
+        {
+            Ring.Add(At(I, 24));
+            if (I%3 == 0) Stroke({At(I, 26), At(I, I%6 ? 28 : 31)}, .8f);
+            if (I%6 == 0)
+            {
+                const auto Tip = At(I, I%12 ? 17.f : 34.f);
+                Stroke({At(I-3, 6), Tip, At(I+3, 6)}, 1.f);
+                Stroke({At(I, 3), Tip}, I%12 ? .5f : .95f);
+            }
+        }
+        Stroke(MoveTemp(Ring), .67f);
+        return Layer;
+    }
+private:
+    FLinearColor Ink;
+};
+
+class SShading : public SLeafWidget
+{
+public:
+    SLATE_BEGIN_ARGS(SShading) {}
+    SLATE_END_ARGS()
+    void Construct(const FArguments&, FLinearColor InSea, float Scale) { Sea = InSea; Width = Scale; }
+    FVector2D ComputeDesiredSize(float) const override { return FVector2D::ZeroVector; }
+    int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out,
+                  int32 Layer, const FWidgetStyle&, bool) const override
+    {
+        const auto Size = FVector2f(G.GetLocalSize());
+        const float W = FMath::Min(Size.X, Size.Y * .78f * Width);
+        TArray<FSlateGradientStop> Stops;
+        auto Stop = [&](float X, float Alpha){
+            auto Color = Sea;
+            Color.A = Alpha;
+            Stops.Emplace(FVector2f(X, 0), Color);
+        };
+        Stop(0, .99f);
+        Stop(W * .68f, .96f);
+        Stop(W, .90f);
+        if (Size.X > W) Stop(FMath::Min(Size.X, W * 1.76f), .0f);
+        FSlateDrawElement::MakeGradient(Out, Layer, G.ToPaintGeometry(), MoveTemp(Stops), Orient_Vertical);
+        return Layer;
+    }
+private:
+    FLinearColor Sea;
+    float Width = 1.f;
+};
+}
+
+void SWayfinderMenu::Compose()
+{
+    using namespace Wayfinder;
+    const auto* HUD = Session->HUD.Get();
+    const auto& Options = Page == EFieldPage::Interface ? Draft : Session->Preferences->Options;
+    const auto Ivory = Options.HighContrast ? FLinearColor::White : HUD->Paper;
+    const auto Brass = HUD->Brass;
+    const float Scale = Options.Scale / 100.f;
+    const FLinearColor Muted = FLinearColor::FromSRGBColor(FColor(191,211,210));
+    const auto* White = FCoreStyle::Get().GetBrush("WhiteBrush");
+    const auto& Flat = FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder");
+    TSharedRef<SVerticalBox> Book = SNew(SVerticalBox);
+    auto Rule = [&]{
+        Book->AddSlot().AutoHeight().Padding(0,10)
+        [ SNew(SBox).HeightOverride(1)[ SNew(SBorder).BorderImage(White)
+            .BorderBackgroundColor(FLinearColor(Brass.R, Brass.G, Brass.B, .44f)).Padding(0) ] ];
+    };
+    Book->AddSlot().AutoHeight()
+    [
+        SNew(SHorizontalBox)
+        + SHorizontalBox::Slot().AutoWidth()[ SNew(SRose, Brass) ]
+        + SHorizontalBox::Slot().Padding(18,0).VAlign(VAlign_Center)
+        [ SNew(STextBlock).Text(FText::FromString(Kicker)).Font(Type("Bold", 11, 195)).ColorAndOpacity(Brass) ]
+    ];
+    Book->AddSlot().AutoHeight().Padding(0,12,0,2)
+    [ SNew(STextBlock).Text(FText::FromString(Page == EFieldPage::Home ? TEXT("T H E") : TEXT("F I E L D    B O O K")))
+        .Font(Type("Regular", 12, 145)).ColorAndOpacity(Muted) ];
+    Book->AddSlot().AutoHeight().Padding(0,0,0,10)
+    [ SNew(SBox).HeightOverride(67)[ SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+        .StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left)
+        [ SNew(STextBlock).Text(FText::FromString(Title)).Font(Type("Light", 43, -12)).ColorAndOpacity(Ivory) ] ] ];
+    Rule();
+    Editor.Reset();
+    if (Page == EFieldPage::Write) ComposeEditor(Book);
+    Highlights.Reset();
+    Markers.Reset();
+    Names.Reset();
+    const uint32 Version = Generation;
+    for (int32 I = 0; I < Rows.Num(); ++I)
+    {
+        const auto& Row = Rows[I];
+        auto& Highlight = Highlights.AddDefaulted_GetRef();
+        auto& Marker = Markers.AddDefaulted_GetRef();
+        auto& Name = Names.AddDefaulted_GetRef();
+        Book->AddSlot().AutoHeight()
+        [
+            SNew(SBox).HeightOverride(47)
+            [
+                SNew(SButton).IsFocusable(false).ButtonStyle(&Flat).ContentPadding(0)
+                .HAlign(HAlign_Fill).VAlign(VAlign_Fill).IsEnabled(!!Row.Execute)
+                .OnHovered_Lambda([this,I,Version]{ if (Generation == Version) FocusRow(I); })
+                .OnClicked_Lambda([this,I,Version]{
+                    if (Generation == Version) Choose(I);
+                    return FReply::Handled();
+                })
+                [
+                    SAssignNew(Highlight, SBorder).BorderImage(White).BorderBackgroundColor(FLinearColor::Transparent)
+                    .Padding(FMargin(10,0,14,0)).VAlign(VAlign_Center)
+                    [
+                        SNew(SHorizontalBox)
+                        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+                        [ SNew(SBox).WidthOverride(25)
+                            [ SAssignNew(Marker, STextBlock).Font(Type("Regular",12)).ColorAndOpacity(Brass) ] ]
+                        + SHorizontalBox::Slot().VAlign(VAlign_Center)
+                        [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
+                            .HAlign(HAlign_Left)
+                            [ SAssignNew(Name, STextBlock).Font(Type("Regular",18))
+                                .Text(FText::FromString(Row.Label)).ColorAndOpacity(Ivory) ] ]
+                        + SHorizontalBox::Slot().AutoWidth().Padding(12,0,0,0).VAlign(VAlign_Center)
+                        [ SNew(STextBlock).Font(Type("Regular",13)).Text(FText::FromString(Row.Value)).ColorAndOpacity(Muted) ]
+                    ]
+                ]
+            ]
+        ];
+    }
+    Rule();
+    Book->AddSlot().AutoHeight().Padding(0,6,0,0)
+    [ SNew(STextBlock).Text(FText::FromString(Detail)).WrapTextAt(452).LineHeightPercentage(1.14f)
+        .Font(Type("Regular",14)).ColorAndOpacity(Ivory) ];
+    Book->AddSlot().AutoHeight().Padding(0,22,0,0)
+    [ SNew(STextBlock).Text(FText::FromString(TEXT("↑ ↓   Move       Enter / A   Select       Esc / B   Back")))
+        .Font(Type("Regular",12)).ColorAndOpacity(Muted) ];
+    ChildSlot
+    [
+        SNew(SOverlay)
+        + SOverlay::Slot()[ SNew(SShading, Options.HighContrast ? FLinearColor::Black : HUD->SlateSea, Scale)
+            .Visibility(EVisibility::HitTestInvisible) ]
+        + SOverlay::Slot()
+        [
+            SNew(SScaleBox).Stretch(EStretch::ScaleToFit).HAlign(HAlign_Left).VAlign(VAlign_Center)
+            [
+                SNew(SBox).WidthOverride(570).MinDesiredHeight(875.f / Scale).Padding(FMargin(62,26,52,26))
+                    .VAlign(VAlign_Center)[ Book ]
+            ]
+        ]
+    ];
+}

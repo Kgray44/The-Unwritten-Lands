@@ -1,0 +1,189 @@
+#include "WayfinderHUD.h"
+#include "WayfinderMenu.h"
+#include "WayfinderLens.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/InputComponent.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/GameInstance.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/PlayerInput.h"
+#include "TimerManager.h"
+
+AWayfinderMode::AWayfinderMode()
+{
+    HUDClass = AWayfinderHUD::StaticClass();
+}
+
+void AWayfinderHUD::BeginPlay()
+{
+    Super::BeginPlay();
+    auto* OwnerPC = Cast<AHorizonController>(GetOwningPlayerController());
+    if (!OwnerPC || !OwnerPC->IsLocalController() || !OwnerPC->GetLocalPlayer()) return;
+    Player = OwnerPC->GetLocalPlayer();
+    Viewport = Player->ViewportClient;
+    Session = MakeShared<FWayfinderSession>();
+    Session->HUD = this;
+    Session->PC = OwnerPC;
+    Session->Preferences = Player->GetSubsystem<UWayfinderPreferences>();
+    if (!Session->Preferences.IsValid()) { Session.Reset(); return; }
+    Session->Preferences->ReadProfile();
+    if (OwnerPC->PlayerCameraManager)
+    {
+        Session->Lens = Cast<UWayfinderLens>(OwnerPC->PlayerCameraManager->AddNewCameraModifier(UWayfinderLens::StaticClass()));
+        if (Session->Lens.IsValid()) Session->Lens->Profile = Session->Preferences;
+    }
+
+    OwnerPC->GetOnNewPawnNotifier().AddUObject(this, &AWayfinderHUD::PossessionChanged);
+#if WITH_EDITOR
+    StartReview();
+#endif
+    EnableInput(OwnerPC);
+    if (InputComponent)
+    {
+        InputComponent->BindKey(EKeys::F10, IE_Pressed, this, &AWayfinderHUD::OpenFieldMenu);
+        InputComponent->BindKey(EKeys::Gamepad_Special_Right, IE_Pressed, this, &AWayfinderHUD::OpenFieldMenu);
+        if (GetWorld()->WorldType == EWorldType::Game)
+            InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AWayfinderHUD::OpenFieldMenu);
+    }
+    if (GetNetMode() == NM_Standalone && !FParse::Param(FCommandLine::Get(), TEXT("FiveFaces"))
+        && !FParse::Param(FCommandLine::Get(), TEXT("WayfinderSkipFront")))
+        GetWorldTimerManager().SetTimer(ArrivalTimer, this, &AWayfinderHUD::TryFrontDoor, .15f, true);
+}
+
+void AWayfinderHUD::TryFrontDoor()
+{
+    if (!Session || !Session->IsReady()) return;
+    GetWorldTimerManager().ClearTimer(ArrivalTimer);
+    Session->FrontDoor = true;
+    OpenFieldMenu();
+}
+
+void AWayfinderHUD::OpenFieldMenu()
+{
+    if (Menu || !Session || !Session->PC.IsValid() || !Player.IsValid() || !Viewport.IsValid()) return;
+    GetWorldTimerManager().ClearTimer(ArrivalTimer);
+    AHorizonController* PC = Session->PC.Get();
+    // UIOnly is a viewport-wide policy. Do not monopolize a shared split viewport.
+    if (PC->GetGameInstance()->GetLocalPlayers().Num() != 1)
+    {
+        Notify(TEXT("Menu unavailable in split screen."));
+        return;
+    }
+    HadCursor = PC->bShowMouseCursor;
+    if (!Session->FrontDoor && PC->GetNetMode() == NM_Standalone && !PC->IsPaused())
+        OwnPause = PC->SetPause(true);
+    PC->ReleaseMenuSprint();
+    if (PC->PlayerInput) PC->PlayerInput->FlushPressedKeys();
+    SAssignNew(Menu, SWayfinderMenu, Session.ToSharedRef());
+    Viewport->AddViewportWidgetForPlayer(Player.Get(), Menu.ToSharedRef(), 120);
+    PC->SetShowMouseCursor(true);
+    PC->SetInputMode(FInputModeUIOnly().SetWidgetToFocus(Menu).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
+}
+
+void AWayfinderHUD::Viewfinder(bool Active)
+{
+    if (!Session || !Session->PC.IsValid() || !Session->Lens.IsValid()) return;
+    Session->Lens->Photographing = Active;
+    Session->Lens->ResetOptics();
+    if (GetNetMode() != NM_Standalone) return;
+    if (Active && OwnPause)
+    {
+        ResumePause = Session->PC->SetPause(false);
+        OwnPause = !ResumePause;
+    }
+    if (!Active && ResumePause)
+    {
+        if (!Session->PC->IsPaused()) OwnPause = Session->PC->SetPause(true);
+        ResumePause = false;
+    }
+}
+
+void AWayfinderHUD::CloseFieldMenu()
+{
+    ReleaseMenu(true);
+}
+
+void AWayfinderHUD::ReleaseMenu(bool RestoreFocus)
+{
+    if (!Menu) return;
+    Menu->Cleanup();
+    if (Viewport.IsValid() && Player.IsValid())
+        Viewport->RemoveViewportWidgetForPlayer(Player.Get(), Menu.ToSharedRef());
+    Menu.Reset();
+    Session->FrontDoor = false;
+    if (Session->PC.IsValid())
+    {
+        auto* PC = Session->PC.Get();
+        if (OwnPause && PC->GetNetMode() == NM_Standalone) PC->SetPause(false);
+        OwnPause = false;
+        PC->SetShowMouseCursor(HadCursor);
+        if (RestoreFocus && Viewport.IsValid())
+        {
+            if (PC->PlayerInput) PC->PlayerInput->FlushPressedKeys();
+            PC->SetInputMode(FInputModeGameOnly());
+        }
+    }
+}
+
+void AWayfinderHUD::EndPlay(const EEndPlayReason::Type Reason)
+{
+    GetWorldTimerManager().ClearTimer(ArrivalTimer);
+    if (Session && Session->PC.IsValid()) Session->PC->GetOnNewPawnNotifier().RemoveAll(this);
+    ReleaseMenu(Reason != EEndPlayReason::Quit);
+    if (Session && Session->Lens.IsValid() && Session->PC.IsValid() && Session->PC->PlayerCameraManager)
+        Session->PC->PlayerCameraManager->RemoveCameraModifier(Session->Lens.Get());
+    Session.Reset();
+    Super::EndPlay(Reason);
+}
+
+void AWayfinderHUD::PossessionChanged(APawn*)
+{
+    ReleaseMenu(true);
+}
+
+void AWayfinderHUD::DrawHUD()
+{
+    if (Menu) return;
+    Super::DrawHUD();
+    if (Session && !CleanView && CaptureFrame != GFrameCounter) DrawInstruments();
+}
+
+AIsland* FWayfinderSession::Island() const
+{
+    if (!PC.IsValid() || !PC->GetWorld()) return nullptr;
+    TActorIterator<AIsland> It(PC->GetWorld());
+    return It ? *It : nullptr;
+}
+
+bool FWayfinderSession::IsReady() const
+{
+    return PC.IsValid() && PC->LocalWalkState().bReady;
+}
+
+bool FWayfinderSession::Solo() const
+{
+    return PC.IsValid() && PC->LocalWalkState().bWaymarks;
+}
+
+FString FWayfinderSession::SessionLabel() const
+{
+    if (!PC.IsValid()) return TEXT("DISCONNECTED");
+    if (PC->GetNetMode() == NM_Client) return TEXT("GUEST");
+    if (PC->GetNetMode() == NM_ListenServer) return TEXT("HOST");
+    return Island() && Island()->IsShowcase() ? TEXT("SHOWCASE") : TEXT("SOLO");
+}
+
+void FWayfinderSession::Visit(EWayfinderVisit Operation, const FString& Slot)
+{
+    switch (Operation)
+    {
+    case EWayfinderVisit::Save: PC->SaveWaymark(); break;
+    case EWayfinderVisit::New: PC->NewIsland(); break;
+    case EWayfinderVisit::Latest: PC->ContinueWalk(); break;
+    case EWayfinderVisit::Earlier: PC->EarlierWalk(); break;
+    case EWayfinderVisit::Selected: PC->OpenWaymark(Slot); break;
+    }
+}

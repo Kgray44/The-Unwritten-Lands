@@ -1,0 +1,117 @@
+#include "WayfinderMenu.h"
+#include "Framework/Application/SlateApplication.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/Input/SEditableTextBox.h"
+#include "Widgets/SBoxPanel.h"
+
+void SWayfinderMenu::FocusMenu()
+{
+    FSlateApplication::Get().SetKeyboardFocus(SharedThis(this), EFocusCause::SetDirectly);
+}
+
+void SWayfinderMenu::ComposeEditor(const TSharedRef<SVerticalBox>& Book)
+{
+    Book->AddSlot().AutoHeight().Padding(0,10)
+    [
+        SAssignNew(Editor, SEditableTextBox)
+        .Font(FCoreStyle::GetDefaultFontStyle("Regular",16))
+        .HintText(FText::FromString(TEXT("What did you notice?")))
+        .Text(FText::FromString(DraftNote))
+        .ClearKeyboardFocusOnCommit(false)
+        .OnTextChanged_Lambda([Weak=SharedThis(this).ToWeakPtr()](const FText& Text){
+            if (auto Self = Weak.Pin()) Self->DraftNote = Text.ToString();
+        })
+        .OnTextCommitted_Lambda([Weak=SharedThis(this).ToWeakPtr()](const FText&, ETextCommit::Type Commit){
+            if (auto Self = Weak.Pin(); Self && Commit == ETextCommit::OnEnter)
+            {
+                Self->FocusMenu();
+                Self->FocusRow(1);
+            }
+        })
+    ];
+}
+
+void SWayfinderMenu::Notes()
+{
+    Title = TEXT("Field notes");
+    Kicker = TEXT("PERSONAL     /     LOCAL");
+    if (Page == EFieldPage::Write)
+    {
+        Detail = NoteError.IsEmpty() ? TEXT("One line, up to 180 characters. Enter finishes typing. Saving adds a new entry.") : NoteError;
+        Add(TEXT("Edit text"), [this]{
+            FSlateApplication::Get().SetKeyboardFocus(Editor, EFocusCause::SetDirectly);
+        });
+        Add(TEXT("Save entry"), [this]{ SaveNote(); });
+        Add(TEXT("Cancel"), [this]{ Back(); });
+        return;
+    }
+    if (Page == EFieldPage::Read)
+    {
+        Detail = CurrentNote;
+        Add(TEXT("Copy into new entry"), [this]{
+            DraftNote = CurrentNote;
+            NoteError.Reset();
+            Show(EFieldPage::Write);
+        });
+        Add(TEXT("Back"), [this]{ Back(); });
+        return;
+    }
+    const FString Folder = Session->Preferences->Directory() / TEXT("Notes-v1");
+    auto& Files = IFileManager::Get();
+    TArray<FString> Entries;
+    Files.FindFiles(Entries, *(Folder / TEXT("Note_*.txt")), true, false);
+    Entries.Sort([](const FString& A, const FString& B){ return A > B; });
+    if (NotesOffset >= Entries.Num()) NotesOffset = 0;
+    Detail = Entries.IsEmpty() ? TEXT("A blank page. Notes stay on this device, across journeys.")
+                               : TEXT("Local notebook across journeys. Times in UTC.");
+    Add(TEXT("Write a note"), [this]{
+        DraftNote.Reset();
+        NoteError.Reset();
+        Show(EFieldPage::Write);
+        Choose(0);
+    });
+    for (int32 I=NotesOffset; I<FMath::Min(Entries.Num(),NotesOffset+4); ++I)
+    {
+        const FString Path = Folder / Entries[I];
+        FString Note;
+        if (Files.FileSize(*Path) < 1 || Files.FileSize(*Path) > 1024 ||
+            !FFileHelper::LoadFileToString(Note, *Path) || Note.Len() > 180 || Note.Contains(TEXT("\n")))
+        {
+            Add(TEXT("Unreadable note"), nullptr, TEXT("Preserved"));
+            continue;
+        }
+        const auto Date = Files.GetTimeStamp(*Path);
+        Add(Note.Left(24) + (Note.Len()>24 ? TEXT("…") : TEXT("")), [this,Note]{
+            CurrentNote = Note;
+            Show(EFieldPage::Read);
+        }, Date.ToString(TEXT("%d %b   %H:%M")));
+    }
+    if (NotesOffset) Add(TEXT("Newer entries"), [this]{ NotesOffset -= 4; Show(Page); });
+    if (Entries.Num() > NotesOffset+4) Add(TEXT("Older entries"), [this]{ NotesOffset += 4; Show(Page); });
+    Add(TEXT("Back"), [this]{ Back(); });
+}
+
+void SWayfinderMenu::SaveNote()
+{
+    FocusMenu();
+    const FString Text = DraftNote.TrimStartAndEnd();
+    const FString Folder = Session->Preferences->Directory() / TEXT("Notes-v1");
+    const FString File = Folder / (TEXT("Note_") + LexToString(FDateTime::UtcNow().GetTicks()) +
+        TEXT("_") + FGuid::NewGuid().ToString() + TEXT(".txt"));
+    if (Text.IsEmpty() || Text.Len() > 180 || Text.Contains(TEXT("\n")) || Text.Contains(TEXT("\r")))
+        NoteError = TEXT("Enter one line of 1 to 180 characters.");
+    else if (!IFileManager::Get().MakeDirectory(*Folder,true) ||
+             !FFileHelper::SaveStringToFile(Text,*File,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
+                 &IFileManager::Get(), FILEWRITE_NoReplaceExisting))
+        NoteError = TEXT("Could not store the note. The draft is still here.");
+    else
+    {
+        NotesOffset = 0;
+        Show(EFieldPage::Notes);
+        return;
+    }
+    Show(Page);
+}
