@@ -35,7 +35,7 @@ PASS for the four Python checks, seven independent patch applicability checks an
 | fade | 2,246,698 | −16.46% |
 | both | 2,098,276 | −21.98% |
 
-The same query counts held with synthetic strides consuming ten draws per foot droplet on the shared ImpactStream. That second precise pass had 2,512 ground and 92 body strikes over another 1,740 steps. It tests the state handed to footfalls. It does not replay the live wading component or the shared 640-slot spray pool. The no-stride case separately passed with fast math. The initial fast test predates the stride extension.
+The same query counts held with synthetic strides consuming ten draws per foot droplet on the shared ImpactStream. That second precise pass had 2,512 ground and 92 body strikes over another 1,740 steps. It tests the state handed to footfalls. It does not replay the live wading component or the shared 640-slot spray pool. A fresh fast-math replay of the final source passed both sequences with the same query, strike and rebuild counts. Each arm was compared within its own compiler mode.
 
 ## Timing decision
 
@@ -48,7 +48,7 @@ The same query counts held with synthetic strides consuming ten draws per foot d
 | fast / below | 219.783 | 217.189 | −2.214 | −12.999 to +7.931 | −1.02% | 10/16 |
 | fast / fade | 212.300 | 227.297 | +10.452 | +1.267 to +20.485 | +4.97% | 2/16 |
 
-The fast rows use the initial harness without the stride check. The timing route itself excludes strides in both versions. Host load rose above 30% during both below-only samples. The other listed samples ended below 30%. Treat these as noisy local screening observations. A human editor remained open. No time comparison across compiler modes. Fewer calls may be offset by extra alpha arithmetic on occluded drops, branches and code layout. Test the real sampler cost before promoting either skip. No inferred FPS change. The remaining precise fade and fast combined pairs and the fast stride rerun were deferred for competing activity.
+The fast rows use the initial harness without the stride check. The timing route itself excludes strides in both versions. Host load rose above 30% during both below-only samples. The other listed samples ended below 30%. Treat these as noisy local screening observations. A human editor remained open. No time comparison across compiler modes. Fewer calls may be offset by extra alpha arithmetic on occluded drops, branches and code layout. Test the real sampler cost before promoting either skip. No inferred FPS change. The remaining precise fade and fast combined timing pairs were deferred for competing activity.
 
 ## Core handoff and rollback
 
