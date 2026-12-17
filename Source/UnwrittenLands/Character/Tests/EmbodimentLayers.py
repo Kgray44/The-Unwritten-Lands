@@ -86,7 +86,7 @@ def create():
         # Remove the neck and face in the reference pose. A second guard
         # handles sleeves and the upper chest as a stride passes the eye.
         output(u.MaterialProperty.MP_OPACITY_MASK, "Near eye clearance",
-               "return step(32.,distance(Eye,Point)) * (1.-step(137.,RestCm.z));",
+               "return step(15.,distance(Eye,Point)) * (1.-step(143.,RestCm.z));",
                Eye=node("CameraPositionWS"), Point=node("WorldPosition"), RestCm=position)
     lib.layout_material_expressions(mat)
     assert not lib.recompile_material(mat)
