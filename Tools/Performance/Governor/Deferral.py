@@ -8,7 +8,7 @@ import re
 
 from Tools import FrameAudit
 from Tools.Performance.Atmosphere import Opening
-from Tools.Performance.Observatory import Outlier
+from Tools.Performance.Observatory import Outlier, StartWindow
 from . import ReplayBudget as Budget
 
 
@@ -81,6 +81,7 @@ def measure(header, rows, opening):
     require(all(a < b for a, b in zip(cuts, cuts[1:])))
     phases = {name: summarize(a, b) for name, a, b in zip(Opening.LABELS, cuts, cuts[1:])}
     return dict(status="OBSERVED" if any(pct is not None for _, _, pct in stamps.values()) else "NOT RUN",
+                **StartWindow.aligned(opening, len(rows), summarize),
                 warning=policy.warning, critical=policy.critical, raw=len(rows),
                 retained=summarize(5, len(rows)-5), marker=summarize(marker, marker+1),
                 released=phases["released"], phases=phases,

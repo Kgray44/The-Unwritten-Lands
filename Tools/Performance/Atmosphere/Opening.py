@@ -138,6 +138,7 @@ def wait_neighbors(values, begin, end):
 
 
 def analyze(header, rows, expected):
+    from Tools.Performance.Observatory import StartWindow
     marks = markers(rows, expected)
     cuts = [5, *(i for i, _ in marks[1:-1]), len(rows)-5]
     require(all(a < b for a, b in zip(cuts, cuts[1:])))
@@ -279,6 +280,7 @@ def analyze(header, rows, expected):
                     context=[dict(raw=i, samples={k: values[k][i] for k in keys if k in values}) for i in around])
 
     return dict(raw=len(rows), anchors=marks, worst_retained_raw=peak, worst_context=context,
+                **StartWindow.split(dt, cuts[1], window),
                 hitch_bursts=bursts,
                 scope_coverage=scope_coverage(header, rows),
                 budget_coverage=Gaps.account(header, rows, paired_draws=True),

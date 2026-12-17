@@ -81,7 +81,9 @@ def verify(text, header, rows, report, enabled):
         phases[name] = window(cursor, selected["end_exclusive"])
         cursor = selected["end_exclusive"]
     require(cursor == n-5)
-    return dict(scope="paired PIE game thread", retained=retained, phases=phases)
+    from Tools.Performance.Observatory import StartWindow
+    return dict(scope="paired PIE game thread", retained=retained, phases=phases,
+                **StartWindow.aligned(report, n, window))
 
 
 def main(argv=None):
