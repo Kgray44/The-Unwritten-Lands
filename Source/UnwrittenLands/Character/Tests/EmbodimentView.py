@@ -13,9 +13,17 @@ from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().split()
 portrait_override = desired_finish(u,args)
-assert all(v in args for v in ("-unattended", "-Embodiment", "-ExplorerBody"))
-assert "-ExplorerOutfit" in args or ("-ExplorerLayers" in args and "-ExplorerPack" in args)
-weather = "-ExplorerOutfit" in args and "-FaceControls" in args
+island = "-IslandOutfit" in args
+assert "-unattended" in args and "-WaymarkTest" in args
+if island:
+    assert "-Embodiment" not in args and "-ClassicWalker" not in args
+    assert not any(s.startswith("-Explorer") and s!="-ExplorerShots" for s in args)
+else:
+    assert "-Embodiment" in args and "-ExplorerBody" in args
+    assert "-ExplorerOutfit" in args or ("-ExplorerLayers" in args and "-ExplorerPack" in args)
+outfit = island or "-ExplorerOutfit" in args
+weather = outfit and "-FaceControls" in args
+island_fields = []
 moisture = []
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
@@ -36,6 +44,27 @@ def finish(result):
     deadline = time.monotonic()+8
     if level.is_in_play_in_editor():
         level.editor_request_end_play()
+
+
+def island_hair(pawn,stage):
+    from EmbodimentHairField import record
+    dress = pawn.get_component_by_class(u.ExplorerWardrobe)
+    assert dress and dress.boots and dress.tunic and dress.cloak
+    assert dress.tunic.get_skinned_asset().get_name()=="SK_RidgeTunic"
+    assert dress.portrait.get_editor_property("static_mesh").get_name()=="SM_WrenFace"
+    face = dress.portrait.get_material(0)
+    assert face.get_editor_property("parent").get_name()=="M_ChestnutFace"
+    col = face.get_vector_parameter_value("SkinTone")
+    assert max(abs(v-k) for v,k in zip((col.r,col.g,col.b),(.31855,.15896,.08866)))<.0001
+    assert not dress.portrait.get_editor_property("owner_no_see")
+    record(u,dress,stage)
+    field = face.get_texture_parameter_value("HairFlow")
+    guide = dress.get_hair_guide_offset(0)
+    assert guide.length()>.0001
+    if island_fields:
+        assert field==island_fields[0][0] and face==island_fields[0][1]
+    island_fields.append((field,face,guide))
+    u.log(f"EMBODY_ISLAND stage={stage} crown={guide} wet={dress.hair_wetness:.4f}")
 
 
 def tick(dt):
@@ -67,6 +96,8 @@ def tick(dt):
 
         if start is None:
             first, start = pawn, now
+            if island:
+                island_hair(pawn,-1)
             if "-ExplorerRidge" in args:
                 tunic = pawn.get_component_by_class(u.ExplorerWardrobe).tunic
                 assert tunic.get_skinned_asset().get_name()=="SK_RidgeTunic"
@@ -132,6 +163,12 @@ def tick(dt):
             spread = max(travel)-min(travel)
             u.log(f"EMBODY_SHOE samples={len(sampled)} span_cm={spread:.1f}")
             assert len(sampled)==len(pitches) and spread > 22 and not gear.near_body
+            if island:
+                island_hair(pawn,11)
+                assert len(island_fields)==4
+                assert max((row[2]-island_fields[0][2]).length() for row in island_fields)>.01
+                assert pc.get_view_target()==pawn and not gear.near_body
+                u.log("EMBODY_ISLAND PASS shared Wren, crown response, first person and return")
             finish(f"PASS samples={len(sampled)} shoe_span_cm={spread:.1f}")
             return
         if stage != last:
@@ -151,8 +188,8 @@ def tick(dt):
                 key("-key W")
             pc.set_control_rotation(u.Rotator(roll=0, pitch=pitches[stage], yaw=0))
         near = stage not in (8, 10)
-        if "-ExplorerOutfit" in args:
-            # The native opt-in adapter must be solely responsible for fitting.
+        if outfit:
+            # Only the native camera path may fit the visible body.
             if t-.85*stage < .15:
                 return
         else:
@@ -163,7 +200,7 @@ def tick(dt):
         if "-ExplorerPack" in args:
             assert gear.pack.get_editor_property("owner_no_see") == near
         assert bool(gear.near_body) == near
-        if "-ExplorerOutfit" in args:
+        if outfit:
             dress = pawn.get_component_by_class(u.ExplorerWardrobe)
             assert all(p.get_editor_property("owner_no_see") == near for p in (dress.cloak, dress.portrait))
             for p in (dress.tunic, dress.boots):
@@ -190,6 +227,8 @@ def tick(dt):
                 assert abs(delta.z-72.49) < 3 and abs(delta.x-30.) < 2
             else:
                 assert delta.length() > 180
+            if island and not near:
+                island_hair(pawn,stage)
             if "-ExplorerShots" in args:
                 u.SystemLibrary.execute_console_command(world, "Shot", pc)
             sampled.add(stage)

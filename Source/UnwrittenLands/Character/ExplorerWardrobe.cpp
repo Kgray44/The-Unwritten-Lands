@@ -5,6 +5,7 @@
 #include "Engine/Texture2D.h"
 #include "Engine/StaticMesh.h"
 #include "RHITypes.h"
+#include "Misc/PackageName.h"
 #include "ExplorerGear.h"
 #include "ExplorerExpression.h"
 #include "ExplorerPresence.h"
@@ -680,10 +681,40 @@ UExplorerWardrobe::UExplorerWardrobe()
     PrimaryComponentTick.TickGroup=TG_PostPhysics;
 }
 
+void UExplorerWardrobe::FitIslandHair()
+{
+    // Core creates the island outfit at run time with the original Wren
+    // mesh and Smile surface. Preserve hand-authored components, custom
+    // materials and the controlled editor comparisons.
+    if (!HasAnyFlags(RF_Transient) || CreationMethod!=EComponentCreationMethod::Native ||
+        !bAdaptiveEyes || bSimulateHairVolume || !PortraitAsset || !PortraitFinish ||
+        FParse::Param(FCommandLine::Get(),TEXT("ExplorerLegacyHair"))) return;
+#if WITH_EDITOR
+    if (FParse::Param(FCommandLine::Get(),TEXT("Embodiment"))) return;
+#endif
+    if (PortraitAsset->GetPathName()!=TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_WrenFace.SM_WrenFace") ||
+        PortraitFinish->GetPathName()!=TEXT("/Game/UnwrittenLands/Characters/Portrait/M_SmileFace.M_SmileFace")) return;
+    constexpr auto Package=TEXT("/Game/UnwrittenLands/Characters/Portrait/M_ChestnutFace");
+    auto* Finish=FPackageName::DoesPackageExist(Package) ? LoadObject<UMaterialInterface>(nullptr,
+        TEXT("/Game/UnwrittenLands/Characters/Portrait/M_ChestnutFace.M_ChestnutFace")) : nullptr;
+    if (!Finish)
+    {
+        UE_LOG(LogTemp,Warning,TEXT("EMBODY_HAIR island material missing, retaining original fitting"));
+        return;
+    }
+    PortraitFinish=Finish;
+    bSimulateHairVolume=true;
+    bFitHairAtJaw=true;
+    if (HairGravity==0.f) HairGravity=.86f;
+    // Resolve the baseline before the first replicated appearance is
+    // applied. Reset returns here and keeps a designer's custom dye.
+    if (Appearance.SkinTone==FExplorerAppearance{}.SkinTone)
+        Appearance.SkinTone=FLinearColor::FromSRGBColor(FColor(153,111,84));
+}
+
 void UExplorerWardrobe::BeginPlay()
 {
     Super::BeginPlay();
-    AuthoredLook=Appearance;
     auto* Walker=Cast<ACharacter>(GetOwner());
     Body=Walker ? Walker->GetMesh() : nullptr;
     Gear=Walker ? Walker->FindComponentByClass<UExplorerGear>() : nullptr;
@@ -692,6 +723,8 @@ void UExplorerWardrobe::BeginPlay()
         SetComponentTickEnabled(false);
         return;
     }
+    FitIslandHair();
+    AuthoredLook=Appearance;
     AddTickPrerequisiteComponent(Body.Get());
     AddTickPrerequisiteComponent(Gear.Get());
     auto Dress=[&](USkeletalMesh* Asset, UMaterialInterface* Finish) -> USkeletalMeshComponent*
