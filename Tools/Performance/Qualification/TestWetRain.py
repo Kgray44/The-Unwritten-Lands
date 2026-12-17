@@ -27,6 +27,8 @@ class Beads(unittest.TestCase):
         report = reader.analyze(log, H, rows, paired=True, water=True)["water"]
         self.assertEqual(report["host"]["last"]["probes"], 297)
         self.assertEqual(report["host"]["last"]["peak_beads"], 0)
+        self.assertNotIn("windows", report["host"])
+        self.assertNotIn("windows", report["peer"])
         self.assertEqual(report["peer"]["last"]["peak_beads"], 32)
         self.assertEqual(report["peer"]["first"]["raw"], 6)
         self.assertEqual(report["peer"]["last"]["raw"], 125)

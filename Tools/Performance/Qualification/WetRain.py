@@ -1,6 +1,8 @@
 """Reconcile cumulative 066 surface-contact evidence on an already bound rain route."""
 import re
 
+from Tools import FrameAudit
+
 
 TAG = r"^\[[\d.:-]+\]\[\s*(\d{1,3})\]LogTemp: Display: GENESIS_RAIN_"
 COST = re.compile(TAG+r"COST view=L_Windward frames=(\d{1,8}) peak_quads=(\d{1,4}) capacity=(\d{1,4}) "
@@ -74,5 +76,20 @@ def account(text, start, stop, data, expected, roles, events):
         require(len(retained) >= 2)
         first, last = retained[0], retained[-1]
         results[roles[mode]] = dict(reports=len(records), first=first, last=last,
+                                    checkpoints=[r for r in records if r["raw"] is not None],
                                     interval={k: last[k]-first[k] for k in TOTALS})
+        # Never divide a shared PIE frame's CPU time between the worlds.
+        if mode == 0:
+            windows = []
+            for left, right in zip(retained, retained[1:]):
+                start_raw, last_raw = left["raw"]+1, right["raw"]
+                span = data[start_raw:last_raw+1]
+                counts = {k: right[k]-left[k] for k in TOTALS}
+                require(sum(v[0] > 0 for v in span) == counts["frames"])
+                windows.append(dict(first_raw=start_raw, last_raw=last_raw, counts=counts,
+                                    cumulative_peak=right["peak_beads"],
+                                    frame_ms=FrameAudit.summary([v[3] for v in span]),
+                                    rain_prepare_ms=FrameAudit.summary([v[0] for v in span if v[0]]),
+                                    rain_submit_ms=FrameAudit.summary([v[1] for v in span if v[1]])))
+            results[roles[mode]]["windows"] = windows
     return results
