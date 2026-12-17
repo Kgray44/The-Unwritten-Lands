@@ -82,6 +82,16 @@ def foam(source, porous=True):
 BLEND_DEFAULTS={"OutletGradeBlend":.93,"OutletGlossBlend":.9}
 
 
+def runoff(source):
+    marker="float2 flow = (VertexData.rg-.5)*4.*(1.+.2*Runoff);"
+    if source.count(marker)!=1:
+        raise ValueError("Review the signed current inputs")
+    return source.replace(marker,"""// Match CoastRunoff.h after interpolation. Unfitted channels have UV1=0.
+float2 area = AreaUV.xy;
+float wetScale=(1.+.2*Runoff)*(1.+.125*Runoff*area.y)/(1.+Runoff*area.x);
+float2 flow = (VertexData.rg-.5)*4.*wetScale;""")
+
+
 def creek_light(source):
     # ChannelUV.x stores depth relative to the original sea level, in
     # metres. Preserve the material on earlier islands without an outflow.
@@ -89,7 +99,7 @@ def creek_light(source):
     rough="SurfaceRough = saturate(.115+.053*swift+.34*foam+.061*rain-.093*sparkle);"
     if source.count(normal)!=1 or source.count(rough)!=1:
         raise ValueError("Review the creek normal and roughness inputs")
-    return source.replace(normal,"""
+    return runoff(source).replace(normal,"""
 // The ocean shades shallow swash from its ripple field. Ease out the
 // riverbed grade in the reflection while retaining all local ripples.
 float tidalMix=step(.00001,RiverJet.b)*smoothstep(-.60,-.04,ChannelUV.x);
@@ -98,6 +108,15 @@ normal.xy*=1.-saturate(OutletGradeBlend)*tidalMix;
 float coastalRough=.104+.065*saturate(length(wind)/18.);
 float baseRough=lerp(.115+.053*swift,coastalRough,tidalMix*saturate(OutletGlossBlend));
 SurfaceRough=saturate(baseRough+.34*foam+.061*rain-.093*sparkle);""")
+
+
+def connect_area(mat,colour):
+    import unreal as u
+    from CoastMaterials import MEL
+    uv=MEL.create_material_expression(mat,u.MaterialExpressionTextureCoordinate,-1400,2420)
+    uv.set_editor_property("coordinate_index",1)
+    MEL.add_custom_input(colour,"AreaUV")
+    assert MEL.connect_material_expressions(uv,"",colour,"AreaUV")
 
 
 def connect_blend(mat,colour,jet):
@@ -112,6 +131,7 @@ def connect_blend(mat,colour,jet):
         assert MEL.connect_material_expressions(knob,"",colour,key)
     MEL.add_custom_input(colour,"RiverJet")
     assert MEL.connect_material_expressions(jet,"",colour,"RiverJet")
+    connect_area(mat,colour)
 
 
 def create():

@@ -6,6 +6,20 @@ using namespace Coast;
 int main()
 {
     const Plume out{119.,-16.,1.,0.,.232};
+    const Plume rain=out.WithRunoff(1.);
+    assert(out.WithRunoff(0.).Rate==out.Rate && Plume{}.WithRunoff(1.).Rate==0.);
+    assert(std::abs(rain.Rate-.3132)<1.e-10);
+    assert(rain.Jet(119.,-16.)>out.Jet(119.,-16.) && rain.Jet(143.,-16.)==0.);
+    const auto wet=ShorePoint(119.,-16.,1.,0.,1.,.65,true,1.,.35,rain);
+    const auto dry=ShorePoint(119.,-16.,1.,0.,1.,.65,true,1.,.35,out);
+    assert(wet.VX>dry.VX && wet.Height!=dry.Height);
+    // Once the wave response saturates, stronger flow still spreads
+    // sideways offshore. Keep the upstream banks and far water untouched.
+    Plume strong=out;
+    strong.Rate=.28;
+    assert(rain.Jet(122.,-14.)>strong.Jet(122.,-14.));
+    assert(rain.Jet(115.,-14.)==strong.Jet(115.,-14.));
+    assert(rain.Jet(122.,-4.)==0.);
     assert(out.Jet(119.,-16.)>.8 && out.Jet(119.,0.)==0. && out.Jet(143.,-16.)==0.);
     const Plume turn{0.,0.,0.,1.,.232};
     assert(std::abs(turn.Jet(-1.,5.)-out.Jet(124.,-15.))<1.e-10);

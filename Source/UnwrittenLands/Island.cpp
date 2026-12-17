@@ -746,6 +746,12 @@ void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
             if (WetShingle) WetShingle->SetScalarParameterValue(TEXT("GroundWetness"),
                 FMath::Lerp(.28f*FMath::Clamp(ShingleWear,0.f,1.f),1.f,LastWetness));
             if (StreamWater) StreamWater->SetScalarParameterValue(TEXT("Runoff"),LastWetness);
+            if (Outflow.Rate>0.)
+            {
+                const FLinearColor Jet(Outflow.U,Outflow.V,Outflow.WithRunoff(LastWetness).Rate);
+                if (Water) Water->SetVectorParameterValue(TEXT("RiverJet"),Jet);
+                if (StreamWater) StreamWater->SetVectorParameterValue(TEXT("RiverJet"),Jet);
+            }
         }
     }
     if (Water && BaseWaterSpecular>=0.f && GetNetMode()!=NM_DedicatedServer)

@@ -86,6 +86,7 @@ def place_creek_lenses(worlds,now):
 
 def check_creek_lenses(worlds):
     readings=[]
+    outflows=[]
     for label,world,target in zip(("host","peer"),worlds,lens_targets):
         island=gs.get_actor_of_class(world,u.Island)
         eye=gs.get_player_camera_manager(world,0).get_camera_location()
@@ -103,6 +104,15 @@ def check_creek_lenses(worlds):
         rain=[island.rain_at(eye,stamp-i*.02) for i in range(9)]
         read=film.get_scalar_parameter_value
         local=read("RainIntensity")
+        if expected=="M_RiverOutlet":
+            ocean=next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                       if c.get_name()=="Tide").get_material(0)
+            amount=read("Runoff")
+            rate=film.get_vector_parameter_value("RiverJet").b
+            assert abs(amount-island.ground_wetness(stamp))<.015
+            assert abs(rate-ocean.get_vector_parameter_value("RiverJet").b)<.00001
+            outflows.append(rate/((1.+.2*amount)*(1.+.125*amount)))
+            u.log(f"GENESIS_JET_LENS view={label} wet={amount:.4f} flow={rate:.5f} dry={outflows[-1]:.5f}")
         dry,scatter=read("WaterSpecular"),read("RainScatter")
         assert abs(dry-.21)<.001 and abs(scatter-.42)<.001
         assert min(rain)-.005<=local<=max(rain)+.005,(label,local,rain)
@@ -110,6 +120,8 @@ def check_creek_lenses(worlds):
               f"material={local:.4f} expected_specular={dry*(1.-scatter*local):.5f}")
         readings.append((film,local))
     assert readings[0][0]!=readings[1][0] and readings[1][1]-readings[0][1]>.04
+    if outflows:
+        assert len(outflows)==2 and min(outflows)>0. and abs(outflows[0]-outflows[1])<.00001
     u.log("GENESIS_LENS PASS distinct local creek material inputs")
 
 def scene_quality():

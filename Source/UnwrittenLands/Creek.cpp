@@ -118,7 +118,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     TArray<int32> PatchIds;
     PatchIds.SetNumUninitialized(Stride*Stride);
     TArray<FVector> P,N;
-    TArray<FVector2D> WaterUV;
+    TArray<FVector2D> WaterUV,WaterArea;
     TArray<FLinearColor> Color;
     TArray<FProcMeshTangent> Tangent;
     TArray<int32> Tri;
@@ -137,6 +137,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         if (Render)
         {
             WaterUV.Reserve(Layout.Nodes); Color.Reserve(Layout.Nodes); N.Reserve(Layout.Nodes);
+            if (Outflow.Rate>0.) WaterArea.Reserve(Layout.Nodes);
         }
     }
     // Keep the reach table local to this finished course. It never enters
@@ -211,6 +212,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
                     P[Id].Z-=100.*Coast::SwellClearance(-H*.01);
             }
             else WaterUV.Emplace(V.Along,V.Cross);
+            if (Outflow.Rate>0.) WaterArea.Emplace(Coast::WetAreaGain(V.Depth),1.);
             Color.Emplace(float(.5+.25*V.VX),float(.5+.25*V.VY),float(FMath::Max(0.,V.Depth)/.11),float(V.Eddy));
             N.Add(FVector::ZeroVector);
         }
@@ -330,7 +332,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         Flow->SetCanEverAffectNavigation(false);
         Flow->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Flow->RegisterComponent();
-        Flow->CreateMeshSection_LinearColor(0,P,Tri,N,WaterUV,Color,Tangent,false);
+        Flow->CreateMeshSection_LinearColor(0,P,Tri,N,WaterUV,WaterArea,{},{},Color,Tangent,false);
         Flow->SetMaterial(0,CreekMaterial);
         if (GetWorld()->IsGameWorld())
         {
@@ -351,7 +353,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
                 const auto& StreamIndices=Section->ProcIndexBuffer;
                 const auto& Points=Section->ProcVertexBuffer;
                 constexpr double AtTime=2.;
-                const double Scale=1.+.2*GroundWetness(AtTime);
+                const double Wet=GroundWetness(AtTime);
                 double Peak=0.;
                 int32 WetFaces=0,Reversed=0;
                 for (int32 I=0;I+2<StreamIndices.Num();I+=3)
@@ -364,6 +366,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
                     if (!StreamSample.IsCreek) continue;
                     ++WetFaces;
                     const FVector Local=GetActorTransform().InverseTransformVectorNoScale(StreamSample.ParticleVelocity);
+                    const double Scale=A.UV1.Y>.5 ? Coast::ChannelScale(Wet,(A.UV1.X+B.UV1.X+C.UV1.X)/3.) : 1.+.2*Wet;
                     const double X=400.*Scale*((A.Color.R+B.Color.R+C.Color.R)/765.-.5);
                     const double Y=400.*Scale*((A.Color.G+B.Color.G+C.Color.G)/765.-.5);
                     Peak=FMath::Max(Peak,FVector2D(X-Local.X,Y-Local.Y).Size());
@@ -477,6 +480,7 @@ bool AIsland::BedAt(const FVector& P,double& Height,double ServerSeconds,FCoasta
     // The shared wetness integral outlasts a shower. Match the material's
     // quantized blue vertex channel before interpolating the displaced triangle.
     const double Wet=GroundWetness(ServerSeconds);
+    const auto Jet=Outflow.WithRunoff(Wet);
     double Gain=-1.;
     auto Rise=[&](const FVector4f& V,int X,int Y)
     {
@@ -489,7 +493,7 @@ bool AIsland::BedAt(const FVector& P,double& Height,double ServerSeconds,FCoasta
         const double Wave=Coast::Runup(W.X*.01,W.Y*.01,ServerSeconds,*D,Gain);
         if (Outflow.Rate>0.)
         {
-            const double Crest=Outflow.Crest(W.X*.01,W.Y*.01,ServerSeconds,Wave,Gain);
+            const double Crest=Jet.Crest(W.X*.01,W.Y*.01,ServerSeconds,Wave,Gain);
             return 100.*(Coast::TidalShift(*D,V.W*.01,Rain*.01,Crest)-Coast::SwellClearance(*D));
         }
         return 100.*Coast::MouthShift(*D,V.W*.01,Rain*.01,Wave);
@@ -503,7 +507,11 @@ bool AIsland::BedAt(const FVector& P,double& Height,double ServerSeconds,FCoasta
     Sample.MeanDepth=Depth;
     Sample.SurfaceZ=GetActorLocation().Z+F.At(A->W+RA,B->W+RB,C->W+RC);
     const double DX=(B->W+RB-A->W-RA)*F.Step/CreekPitch, DY=(C->W+RC-A->W-RA)*F.Step/CreekPitch;
-    const double Speed=1.+.2*Wet;
+    // Interpolate the same per-vertex area ratio as the creek material.
+    // Older, unfitted courses keep their original wet velocity.
+    const double Speed=Outflow.Rate>0. && Wet>0. ?
+        Coast::ChannelScale(Wet,F.At(Coast::WetAreaGain(A->X*.01),Coast::WetAreaGain(B->X*.01),
+                                     Coast::WetAreaGain(C->X*.01))) : 1.+.2*Wet;
     const double VX=Speed*F.At(A->Y,B->Y,C->Y), VY=Speed*F.At(A->Z,B->Z,C->Z);
     Sample.Normal=GetActorTransform().TransformVectorNoScale(FVector(-DX,-DY,1.).GetSafeNormal());
     Sample.ParticleVelocity=GetActorTransform().TransformVectorNoScale(FVector(VX,VY,DX*VX+DY*VY));
