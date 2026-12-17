@@ -248,3 +248,12 @@ Optimization lead on `codex/optimization-trials` returned 12e3200 and 98fd10d. F
 | [O10](O10.md#055--camera-evidence-and-material-selection) | **PASS** for 177 offline tests. The reader requires exact material selection and camera receipts where requested | Keep the observed measurements distinct from unverified native output |
 
 Core retains the shared module, authoring and publication. The diagnostic changes are opt-in. Remove only the trial flags and integration edits to roll back. **NOT RUN** for actual #21 dimensions and overhead, sustained qualification or owner approval. Local storage checks cover participating writes and cannot stop unrelated applications, cloud tasks or processes without the rule.
+
+## 055 · Creek rain qualification
+
+Lead return [#22](https://github.com/Kgray44/The-Unwritten-Lands/pull/22) `6f5749d` from Core `98bedba4` on `codex/optimization-creek-rings` and [#9](https://github.com/Kgray44/The-Unwritten-Lands/pull/9) `e50283f` on `codex/optimization-trials`. Fidelity and Optimization independently reviewed the regular Tempest v4 return route, crater extent, grid rotation and divergence. Observatory checked the logged camera pose and missing shader inputs. All returned.
+
+* [O04](O04.md#055--skip-empty-rain-layers) and [O05](O05.md#055--cosmetic-rain-and-signed-flow) · **PASS** for detached support checks. **NOT RUN** in the renderer. Preserve the live material. Core can inspect the proposed age gate on a duplicate after admission.
+* [O10](O10.md#055--validate-camera-samples-before-trimming) · **PASS** for six existing profiles and 183 combined offline tests on 055 with #9, #18–22. No active shader trial or gameplay claim. Player priority held throughout.
+
+Omit the experimental selector patch and duplicate to roll back. The shared checkout, human editor, gameplay session and packaging remain with their owners.
