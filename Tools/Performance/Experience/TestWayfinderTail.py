@@ -22,6 +22,35 @@ CLOSE = "Log file closed, 2000.01.01\n"
 
 
 class TestWayfinderTail(unittest.TestCase):
+    def test_screenshot_review_offsets_are_modular(self):
+        parts = ["LogInit: Command Line: -game -RenderOffscreen -unattended -WayfinderReview "
+                 "-WayfinderMeter -VerifyFPS -WaymarkTest -SaveToUserDir -ResX=1536 -ResY=864"]
+        for i in range(21):
+            closed = 7 <= i <= 11 or i >= 19
+            frame = (955+10*i) % 1000
+            page = -1 if closed else 27
+            parts.append(f"[{frame:3}]LogTemp: Display: WAYFINDER step={i} page={page} focus={page} "
+                         f"keyboard={int(not closed)} cursor={int(not closed)} pause={int(12<=i<=18)}")
+            if i == 5:
+                parts.append("WAYFINDER live 100 Hz")
+            if i == 12:
+                frames = [10]*120
+                frames[9], frames[59] = 80, 200
+                parts.extend(report(frames, k, True, shots={60}) for k in ("before_menu", "stop"))
+            if i == 19:
+                parts.append("WAYFINDER counter without capture 90 FPS")
+            if i in tail.STILLS:
+                label = tail.STILLS[i]+("00010" if i == 10 else "")
+                parts.append(f'[{frame:3}]LogCore: Display: Tracing Screenshot "{label}" taken with size: 1536 x 864')
+        text = "\n".join(parts+["WAYFINDER PASS performance controls", "LogExit: Exiting.", CLOSE])
+        result = tail.parse(text)
+        self.assertFalse(tail.meter(text, result)["exact_identity"])
+        self.assertEqual(result["stop"]["slowest"][1]["shot_offset_candidates"], ["Live"])
+        for a, b in (("Quiet", "Live"), ("step=1 ", "step=5 "), ("90 FPS", "0 FPS"),
+                     ("1536 x 864", "1536 x 800"), ("-VerifyFPS", "-VerifyBoots"), ("LogExit:", "Exit:")):
+            with self.subTest(a=a), self.assertRaises(ValueError):
+                tail.meter(text.replace(a, b, 1), result)
+
     def test_one_stall_or_six(self):
         fast = (512000/86-6000/13)/506
         for stalls in (1, 6):
