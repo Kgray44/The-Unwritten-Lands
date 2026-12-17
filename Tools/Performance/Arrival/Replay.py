@@ -56,6 +56,7 @@ def scan(lines):
     for line in lines:
         if "GENESIS_REVIEW YIELD" in line or "DEFER player" in line:
             raise Deferred
+        Capture.exclude_staging(line)
         if closed and line.strip():
             raise ValueError("Data after log close")
         if line.startswith("LogInit: Command Line:"):

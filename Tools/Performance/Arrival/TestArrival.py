@@ -130,6 +130,12 @@ class TestArrival(unittest.TestCase):
             with self.subTest(old=old), self.assertRaises(ValueError):
                 scan(s.replace(old, new) for s in capture())
 
+    def test_exclude_instrumented_builds(self):
+        for mark in ("-GroundImmediate", "-ArrivalControl", "GENESIS_GROUND_CHECK", "GENESIS_ARRIVAL"):
+            with self.subTest(mark=mark), self.assertRaises(ValueError):
+                scan(s.replace("-benchmark", "-benchmark "+mark) if mark.startswith("-")
+                     else s.replace("GENESIS_ISLAND", mark+" GENESIS_ISLAND") for s in capture())
+
     def test_yield(self):
         with self.assertRaises(Deferred):
             scan(["GENESIS_REVIEW YIELD"])

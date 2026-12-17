@@ -1,6 +1,8 @@
 """Keep the editor reach experiments out of ordinary paired comparisons."""
 import re
 
+from .Capture import exclude_staging
+
 ARMS = {"stock": None, "verify": "-reachverify", "terms": "-reachterms"}
 CONTROL = tuple(s for s in ARMS.values() if s)
 STAMP = re.compile(r"GENESIS_REACH count=151 nodes=68465 verify=([01]) mismatches=0 capacity_bytes=(\d{1,8})")
@@ -14,19 +16,21 @@ def require(valid):
 
 
 def control(command, arm):
+    exclude_staging(command)
     flags = [s.strip('"').lower() for s in command.split()]
     tokens = [t for t in flags if t.startswith(CONTROL)]
     require(arm is None or arm in ARMS)
     if arm is not None:
-        require(not any(t.startswith(("-ground", "-creekflow", "-channel")) for t in flags))
+        require(not any(t.startswith(("-creekflow", "-channel")) for t in flags))
     require(tokens == ([] if arm in (None, "stock") else [ARMS[arm]]))
 
 
 def verify(text, arm):
+    exclude_staging(text)
     if arm is None:
         require("GENESIS_REACH" not in text)
         return None
-    require(arm in ARMS and "GENESIS_GROUND_" not in text and "GENESIS_BANK_PAIR" not in text)
+    require(arm in ARMS and "GENESIS_BANK_PAIR" not in text)
     # 047-Pair has three complete builds before the join and capture.
     join = text.index("GENESIS_PAIR joined ")
     stride = 2 if arm == "stock" else 3

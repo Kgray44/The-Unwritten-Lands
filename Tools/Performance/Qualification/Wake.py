@@ -42,6 +42,7 @@ def validate_command(command):
 def evidence(log):
     require(log.stat().st_size <= 64 << 20, "Log too large")
     text = log.read_text(encoding="utf-8-sig", errors="replace")
+    Capture.exclude_staging(text)
     require(not BAD.search(text), "Fault, screenshot or yield")
     # Fail on unexpected, duplicated or reordered route lines. Ignore unrelated engine chatter.
     keys = re.compile(r"LogInit: Command Line: |LogWorld: Bringing World |GENESIS_(?:RILL|WAKE|BED|"

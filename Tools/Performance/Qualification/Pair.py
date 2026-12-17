@@ -1,7 +1,7 @@
 """Bind one completed Companion.py paired PIE log to its UE profile by private ID."""
 import re
 
-from .Capture import SHOT, audit
+from .Capture import SHOT, audit, exclude_staging
 from . import ReachEvidence
 
 
@@ -55,6 +55,7 @@ def evidence(log, *, reach=None):
         return found[0]
 
     command = one(r"LogInit: Command Line: (.*)")
+    exclude_staging(text)
     ReachEvidence.control(command, reach)
     if reach is None and "GENESIS_REACH" in text:
         raise ValueError("Use the reach diagnostic reader")

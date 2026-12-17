@@ -160,6 +160,24 @@ class Qualification(unittest.TestCase):
                 log.write_text(clean.replace(old, new))
                 check(log, csv)
 
+    def test_pair_excludes_staging_controls_and_receipts(self):
+        log, csv = self.paired(0)
+        for source in (log, csv):
+            clean = source.read_text()
+            for flag in ("-GroundImmediate", "-gRoUndAudit", '"-GroundVerify"', "-ArrivalControl",
+                         "-ArrivalNormals", "-ArrivalPoints", "-ArrivalBoth", "-ArrivalBoth=0"):
+                source.write_text(clean.replace("-PairAudit", "-PairAudit "+flag))
+                with self.subTest(source=source.suffix, flag=flag), self.assertRaises(ValueError):
+                    check(log, csv)
+            source.write_text(clean)
+        clean = log.read_text()
+        for stamp in ("GENESIS_GROUND_COST", "GENESIS_GROUND_CHECK", "GENESIS_ARRIVAL"):
+            log.write_text(stamp+" stage=1\n"+clean)
+            with self.subTest(stamp=stamp), self.assertRaises(ValueError):
+                check(log, csv)
+        log.write_text("GENESIS_BED_LAYOUT planned=1\n"+clean)
+        check(log, csv)
+
     def test_bank_checks_must_match_log_and_csv(self):
         log, csv = self.paired(0)
         ordinary = log.read_text()

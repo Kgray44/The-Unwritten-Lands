@@ -36,6 +36,16 @@ EVENTS = {"input": "input.", "shader": "shader", "pso": "pso", "gc": "garbagecol
           "stream": "stream", "travel": "travel", "menu": "wayfinder", "island": "genesis_island"}
 
 
+STAGING = re.compile(r'(?:^|[\s",=])-(?:ground|arrival)|GENESIS_(?:GROUND_|ARRIVAL)', re.I)
+
+
+def exclude_staging(text):
+    # 049 can change the build order without emitting a receipt. Ordinary
+    # BED_LAYOUT markers are expected on the editor route and stay valid.
+    if STAGING.search(text):
+        raise ValueError("Separate ground and arrival diagnostics from route timing")
+
+
 def pace(values, target):
     n = len(values)
     if not n:
@@ -116,6 +126,7 @@ def read_csv(path, long_run=False, expected_id=None, *, check_command=None):
             identifiers.append(trailer[i + 1].upper())
         if key.lower() == "[commandline]":
             command = ",".join(trailer[i + 1:])
+            exclude_staging(command)
             if SHOT.search(command):
                 raise ValueError("Separate screenshots from timings")
             if check_command:
