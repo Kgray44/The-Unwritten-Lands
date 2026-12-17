@@ -16,7 +16,8 @@ void SWayfinderMenu::LensPage()
         Add(TEXT("Back"),[this]{ Back(); });
         return;
     }
-    Detail = Feedback.IsEmpty() ? TEXT("Frame your shot before opening the lens. The photograph omits all controls.") : Feedback;
+    if (Page == EFieldPage::Frame) return;
+    Detail = Feedback.IsEmpty() ? TEXT("Frame the scene to pan, tilt or toggle the grid. Photographs omit all controls.") : Feedback;
     Add(TEXT("Take photograph"), [this]{
         if (FScreenshotRequest::IsScreenshotRequested() || !ShotPath.IsEmpty() ||
             !Session->PC->PlayerCameraManager) return;
@@ -37,6 +38,7 @@ void SWayfinderMenu::LensPage()
         PhotoTimer = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateSP(this, &SWayfinderMenu::CheckShot),.2f);
         Reopen(TEXT("Checking capture…"));
     });
+    Add(TEXT("Frame the scene"), [this]{ Show(EFieldPage::Frame); }, TEXT("Full screen"));
     Choice(TEXT("Field of view"), [this](int32 D){
         auto& Angle = Session->Lens->Angle;
         Angle = Cycle<int32>({20,30,40,50,60,70,0,80,90,100,110},Angle,D);
@@ -81,6 +83,33 @@ bool SWayfinderMenu::CheckShot(float)
     if (!Saved) PhotoRecord.Reset();
     Reopen(Saved ? TEXT("Photograph saved in Screenshots.") : TEXT("Could not verify the photograph."));
     return false;
+}
+
+void SWayfinderMenu::FrameKey(FKey Key, bool Repeat)
+{
+    auto* Lens = Session->Lens.Get();
+    if (!Lens) { Back(); return; }
+    if (Key == EKeys::Left || Key == EKeys::Gamepad_DPad_Left) Lens->Pan -= 2.f;
+    else if (Key == EKeys::Right || Key == EKeys::Gamepad_DPad_Right) Lens->Pan += 2.f;
+    else if (Key == EKeys::Up || Key == EKeys::Gamepad_DPad_Up) Lens->Tilt += 2.f;
+    else if (Key == EKeys::Down || Key == EKeys::Gamepad_DPad_Down) Lens->Tilt -= 2.f;
+    else if (!Repeat)
+    {
+        if (Key == EKeys::SpaceBar || Key == EKeys::Gamepad_FaceButton_Left)
+        {
+            Thirds = !Thirds;
+            Show(Page);
+        }
+        else if (Key == EKeys::Enter || Key == EKeys::Gamepad_FaceButton_Bottom || Key == EKeys::LeftMouseButton)
+        {
+            Show(EFieldPage::Lens);
+            Choose(0);
+        }
+        else if (Key == EKeys::Escape || Key == EKeys::F10 || Key == EKeys::Gamepad_FaceButton_Right ||
+                 Key == EKeys::Gamepad_Special_Right) Back();
+    }
+    Lens->Pan = FRotator::NormalizeAxis(Lens->Pan);
+    Lens->Tilt = FMath::Clamp(Lens->Tilt,-85.f,85.f);
 }
 
 void SWayfinderMenu::LeaveLens()

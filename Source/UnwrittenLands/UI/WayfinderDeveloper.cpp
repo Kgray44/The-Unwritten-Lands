@@ -39,6 +39,8 @@ void SWayfinderMenu::Developer()
                 Session->PC->NextReferenceView();
                 Session->HUD->CloseFieldMenu();
             }, TEXT("Showcase"));
+        if (Authority && Island->GetNetMode() == NM_Standalone)
+            Add(TEXT("World tuning"), [this]{ TuningGroup=-1; Show(EFieldPage::Tuning); }, TEXT("Solo session"));
         Add(TEXT("Gust comparison"), [this]{
             Session->HUD->ShowGusts = !Session->HUD->ShowGusts;
             if (Session->HUD->ShowGusts) Session->HUD->CleanView = false;

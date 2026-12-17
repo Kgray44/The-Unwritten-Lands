@@ -1,10 +1,12 @@
 #include "WayfinderLens.h"
 #include "WayfinderPreferences.h"
+#include "../Horizon.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
 
 void UWayfinderLens::ResetOptics()
 {
+    Pan = Tilt = 0.f;
     Angle = 0;
     FocusMetres = 0;
     Iris = 4.f;
@@ -54,7 +56,24 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
             View.PostProcessSettings.MotionBlurAmount = Options.Blur * .01f;
         }
     }
+    // One rendered scene, with a transient POV override only during the
+    // first solo visit to the menu. Never move the walker or set view target.
+    if (auto* Scene = OpeningIsland.Get(); Scene && Scene->Ready && !Scene->ReferenceViews.IsEmpty())
+    {
+        const auto& CoastView = Scene->ReferenceViews[0];
+        const FVector Spot = Scene->GetActorLocation() + CoastView.Location;
+        double Floor = 0.;
+        if (Scene->FloorAt(Spot,Floor) && Floor <= 0. && CoastView.Location.Z > 100. &&
+            !CoastView.Rotation.ContainsNaN() && FMath::IsFinite(CoastView.FieldOfView))
+        {
+            View.Location = Spot;
+            View.Rotation = CoastView.Rotation;
+            View.FOV = FMath::Clamp(CoastView.FieldOfView,20.f,110.f);
+        }
+    }
     if (!Photographing) return false;
+    View.Rotation.Yaw += Pan;
+    View.Rotation.Pitch = FMath::Clamp(FRotator::NormalizeAxis(View.Rotation.Pitch)+Tilt,-89.,89.);
     if (Angle) View.FOV = Angle;
     auto& Post = View.PostProcessSettings;
     if (FocusMetres)

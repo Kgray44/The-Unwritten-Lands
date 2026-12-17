@@ -59,6 +59,8 @@ void AWayfinderHUD::TryFrontDoor()
     GetWorldTimerManager().ClearTimer(ArrivalTimer);
     Session->FrontDoor = true;
     OpenFieldMenu();
+    if (Menu && Session->Lens.IsValid() && !FParse::Param(FCommandLine::Get(), TEXT("WayfinderProfile")))
+        Session->Lens->OpeningIsland = Session->Island();
 }
 
 void AWayfinderHUD::OpenFieldMenu()
@@ -114,6 +116,7 @@ void AWayfinderHUD::ReleaseMenu(bool RestoreFocus)
         Viewport->RemoveViewportWidgetForPlayer(Player.Get(), Menu.ToSharedRef());
     Menu.Reset();
     Session->FrontDoor = false;
+    if (Session->Lens.IsValid()) Session->Lens->OpeningIsland.Reset();
     if (Session->PC.IsValid())
     {
         auto* PC = Session->PC.Get();

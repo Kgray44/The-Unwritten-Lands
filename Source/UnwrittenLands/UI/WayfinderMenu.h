@@ -8,7 +8,7 @@
 enum class EFieldPage : uint8
 {
     Home, Journal, Settings, Together, Confirm, Working, Receipt, Notes, Write, Read,
-    Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look
+    Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look, Frame, Tuning
 };
 
 enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier };
@@ -34,6 +34,7 @@ public:
     TWeakObjectPtr<UWayfinderPreferences> Preferences;
     TWeakObjectPtr<class UWayfinderLens> Lens;
     bool FrontDoor = false;
+    TMap<FString,float> TuningDefaults;
 };
 
 class SWayfinderMenu : public SCompoundWidget
@@ -86,6 +87,10 @@ private:
     void OptionsPage();
     void LensPage();
     void LeaveLens();
+    void FrameKey(FKey Key, bool Repeat);
+    bool Thirds = true;
+    void Tuning();
+    int32 TuningGroup = -1;
     bool CheckShot(float);
     FString ShotPath, PhotoRecord;
     FTSTicker::FDelegateHandle PhotoTimer;

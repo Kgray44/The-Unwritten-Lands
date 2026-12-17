@@ -119,14 +119,15 @@ void SWayfinderMenu::BuildPage()
         Title = TEXT("Unwritten Lands");
         const bool Ready = Session->IsReady();
         const bool Solo = Session->Solo();
+        const bool Showcase = Session->PC->LocalWalkState().bShowcase;
         const bool HasSave = Solo && !Session->PC->WaymarkPage(0,1).IsEmpty();
-        Add(Session->FrontDoor ? TEXT("Enter the clearing") : TEXT("Return to the world"),
+        Add(Session->FrontDoor ? TEXT("Enter Windward") : TEXT("Return to the world"),
             [this]{ Session->HUD->CloseFieldMenu(); });
         if (HasSave)
             Add(TEXT("Continue Journey"), [this]{ RunVisit(EWayfinderVisit::Latest); }, TEXT("Latest"));
-        else Add(TEXT("Continue Journey"), nullptr, Solo ? TEXT("No saves") : TEXT("Solo only"));
+        else Add(TEXT("Continue Journey"), nullptr, Solo ? TEXT("No saves") : Showcase ? TEXT("Showcase") : TEXT("Solo only"));
         if (Solo) Add(TEXT("Begin New Journey"), [this]{ RunVisit(EWayfinderVisit::New); });
-        else Add(TEXT("Begin New Journey"), nullptr, TEXT("Solo only"));
+        else Add(TEXT("Begin New Journey"), nullptr, Showcase ? TEXT("Showcase") : TEXT("Solo only"));
         Add(TEXT("Journey Together"), [this]{ Show(EFieldPage::Together); }, TEXT("Session"));
         Add(TEXT("The Explorer’s Journal"), [this]{ Show(EFieldPage::Journal); });
         if (Ready && Session->Lens.IsValid())
@@ -149,6 +150,7 @@ void SWayfinderMenu::BuildPage()
                 });
             });
         Detail = !Ready ? TEXT("Waiting for a landing. You can return to the world at any time.")
+            : Showcase ? TEXT("This is a showcase. Open an ordinary solo journey to save or revisit a waymark.")
             : Solo && !HasSave ? TEXT("Press K on dry ground to save your first waymark.")
             : Solo ? TEXT("Save a waymark before leaving to remember this spot.")
             : TEXT("The world keeps moving. Waymarks are available in solo play.");
@@ -202,10 +204,12 @@ void SWayfinderMenu::BuildPage()
     case EFieldPage::KeepDisplay:
     case EFieldPage::Display: Video(); break;
     case EFieldPage::Interface: Settings(); break;
+    case EFieldPage::Tuning: Tuning(); break;
     case EFieldPage::Developer:
     case EFieldPage::Weather:
     case EFieldPage::Faces:
     case EFieldPage::Inspect: Developer(); break;
+    case EFieldPage::Frame:
     case EFieldPage::Lens: LensPage(); break;
     case EFieldPage::Together:
     {
@@ -305,9 +309,16 @@ void SWayfinderMenu::Back()
         Show(EFieldPage::Notes);
     }
     else if (Page == EFieldPage::Notes) Show(EFieldPage::Journal);
+    else if (Page == EFieldPage::Frame) Show(EFieldPage::Lens,1);
     else if (Page == EFieldPage::Lens) { LeaveLens(); Show(EFieldPage::Home,HomeRow); }
     else if (Page == EFieldPage::KeepDisplay) { FinishPreview(false); ReadVideo(); Show(EFieldPage::Display); }
-    else if (Page == EFieldPage::Weather || Page == EFieldPage::Faces || Page == EFieldPage::Inspect)
+    else if (Page == EFieldPage::Tuning && TuningGroup >= 0)
+    {
+        const int32 Old = TuningGroup;
+        TuningGroup = -1;
+        Show(Page, Old);
+    }
+    else if (Page == EFieldPage::Tuning || Page == EFieldPage::Weather || Page == EFieldPage::Faces || Page == EFieldPage::Inspect)
         Show(EFieldPage::Developer, Tool);
     else if (Page == EFieldPage::Interface || Page == EFieldPage::Developer || Page == EFieldPage::Controls ||
              Page == EFieldPage::Graphics || Page == EFieldPage::Display || Page == EFieldPage::Audio ||
@@ -356,6 +367,11 @@ void SWayfinderMenu::Step(int32 Direction)
 FReply SWayfinderMenu::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
 {
     const FKey Key = Event.GetKey();
+    if (Page == EFieldPage::Frame)
+    {
+        FrameKey(Key,Event.IsRepeat());
+        return FReply::Handled();
+    }
     if (Key == EKeys::Up || Key == EKeys::Gamepad_DPad_Up || (Key == EKeys::Tab && Event.IsShiftDown())) Step(-1);
     else if (Key == EKeys::Down || Key == EKeys::Gamepad_DPad_Down || Key == EKeys::Tab) Step(1);
     else if (!Event.IsRepeat())
@@ -381,5 +397,6 @@ FReply SWayfinderMenu::OnAnalogValueChanged(const FGeometry&, const FAnalogInput
 FReply SWayfinderMenu::OnMouseButtonDown(const FGeometry&, const FPointerEvent& Event)
 {
     if (Event.GetEffectingButton() == EKeys::RightMouseButton) Back();
+    else if (Page == EFieldPage::Frame) FrameKey(Event.GetEffectingButton(),false);
     return FReply::Handled();
 }

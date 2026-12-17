@@ -64,6 +64,31 @@ private:
     FLinearColor Ink;
 };
 
+class SThirds : public SLeafWidget
+{
+public:
+    SLATE_BEGIN_ARGS(SThirds) {}
+    SLATE_END_ARGS()
+    void Construct(const FArguments&) {}
+    FVector2D ComputeDesiredSize(float) const override { return FVector2D::ZeroVector; }
+    int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out,
+                  int32 Layer, const FWidgetStyle&, bool) const override
+    {
+        const auto Size = FVector2f(G.GetLocalSize());
+        auto Line = [&](FVector2f A, FVector2f B){
+            FSlateDrawElement::MakeLines(Out,Layer,G.ToPaintGeometry(),{A,B},ESlateDrawEffect::None,FLinearColor(0,0,0,.34f),true,2.5f);
+            FSlateDrawElement::MakeLines(Out,Layer+1,G.ToPaintGeometry(),{A,B},ESlateDrawEffect::None,FLinearColor(1,1,1,.68f),true,1.f);
+        };
+        for (int32 I : {1,2})
+        {
+            const auto P = Size * (I/3.f);
+            Line({P.X,0},{P.X,Size.Y});
+            Line({0,P.Y},{Size.X,P.Y});
+        }
+        return Layer+1;
+    }
+};
+
 class SShading : public SLeafWidget
 {
 public:
@@ -112,6 +137,19 @@ void SWayfinderMenu::Compose()
     const FLinearColor Muted = Options.HighContrast ? Ivory : FLinearColor::FromSRGBColor(FColor(197,217,218));
     const auto* White = FCoreStyle::Get().GetBrush("WhiteBrush");
     const auto& Flat = FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder");
+    if (Page == EFieldPage::Frame)
+    {
+        ChildSlot
+        [
+            SNew(SOverlay)
+            + SOverlay::Slot()[ SNew(SThirds).Visibility(Thirds ? EVisibility::HitTestInvisible : EVisibility::Collapsed) ]
+            + SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(15)
+            [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(HUD->SlateSea).Padding(FMargin(18,10))
+                [ SNew(STextBlock).Font(Type("Regular",13)).ColorAndOpacity(Ivory)
+                    .Text(FText::FromString(TEXT("Arrows / D-pad   Pan & tilt      Space / X   Grid      Enter / A   Capture      Esc / B   Back"))) ] ]
+        ];
+        return;
+    }
     TSharedRef<SVerticalBox> Book = SNew(SVerticalBox);
     auto Rule = [&]{
         Book->AddSlot().AutoHeight().Padding(0,10)
