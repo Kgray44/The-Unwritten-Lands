@@ -1,0 +1,49 @@
+--- a/Content/Python/ShadowWalk.py
++++ b/Content/Python/ShadowWalk.py
+@@ -10,4 +10,7 @@
+ stress = "-ShadowStress" in args
+ soak = "-ShadowSoak" in args
++windward = "-ShadowWindward" in args
++sample = windward or "-ShadowSample" in args
++assert not windward or (stress and "-WaymarkTest" in args)
+ assert stress != ("-FiveFaces" in args)
+ level = u.get_editor_subsystem(u.LevelEditorSubsystem)
+@@ -18,8 +21,12 @@
+     island=gs.get_actor_of_class(editor.get_editor_world(), u.Island)
+     recipe=island.get_editor_property("recipe")
+-    if not soak:
++    if windward:
++        recipe.set_editor_property("seed",1166)
++        recipe.set_editor_property("radius",512.)
++        recipe.set_editor_property("relief",84.)
++    elif not soak:
+         recipe.set_editor_property("seed",-223513981)
+     island.set_editor_property("recipe",recipe)
+-    island.set_editor_property("new_world_version",2)
++    island.set_editor_property("new_world_version",3 if windward else 2)
+ if "-NaniteTrial" in args:
+     island=gs.get_actor_of_class(editor.get_editor_world(), u.Island)
+@@ -91,4 +98,9 @@
+             send("r.Shadow.Virtual.ResolutionLodBiasDirectional")
+             send("r.Shadow.Virtual.AllowScreenOverflowMessages")
++            if sample:
++                send("r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving")
++                if windward:
++                    active = gs.get_actor_of_class(world,u.Island).get_editor_property("recipe")
++                    assert tuple(active.get_editor_property(k) for k in ("seed","radius","relief","version")) == (1166,512.,84.,3)
+         t = now-start
+         yaw = 0. if t<7 else min(t-7,11)*65. + max(0.,t-21)*-93.
+@@ -98,4 +110,13 @@
+         if t>=events[0][0]:
+             at,cmd=events.pop(0)
++            if sample:
++                # Sample the last resolved view, not the requested control rotation.
++                camera = gs.get_player_camera_manager(world,0)
++                eye = camera.get_camera_location()
++                angle = camera.get_camera_rotation()
++                env = gs.get_actor_of_class(world,u.Island).sample_environment(eye)
++                assert env.valid
++                u.log(f"GENESIS_CANOPY {at} {env.server_seconds:.3f} {eye.x:.1f} {eye.y:.1f} {eye.z:.1f} "
++                      f"{angle.pitch:.2f} {angle.yaw:.2f} {env.wind.x:.3f} {env.wind.y:.3f} {env.gust:.4f} {env.rain:.4f}")
+             u.log(f"GENESIS_SHADOW t={at} p={pawn.get_actor_location()} yaw={yaw:.1f}")
+             if cmd=="done":
