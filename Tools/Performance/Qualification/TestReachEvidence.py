@@ -7,7 +7,7 @@ STAMP = "GENESIS_REACH count=151 nodes=68465 verify=1 mismatches=0 capacity_byte
 BED = "GENESIS_BED_LAYOUT planned=1 patches=263 nodes=68465 fans=132 indices=802788 scratch_bytes=68689\n"
 FLOW = "GENESIS_CREEK length_m=219.20 vertices=68465 tris=21505 reverse=301 ms=40.81\n"
 JOIN = "GENESIS_PAIR joined session\n"
-LOG = (STAMP+BED+FLOW)*3+JOIN
+LOG = (BED+FLOW+STAMP)*3+JOIN
 
 
 class Reach(unittest.TestCase):
@@ -41,7 +41,7 @@ class Reach(unittest.TestCase):
         for arm in (None, "stock", "terms"):
             with self.assertRaises(ValueError):
                 replays.verify(LOG, arm)
-        for bad in (LOG+STAMP, LOG.replace(STAMP, "", 1), LOG.replace("8456", "100", 1),
+        for bad in (LOG+STAMP, (STAMP+BED+FLOW)*3+JOIN, LOG.replace(STAMP, "", 1), LOG.replace("8456", "100", 1),
                     LOG.replace("mismatches=0", "mismatches=1"), LOG.replace("reverse=301", "reverse=309"),
                     LOG.replace("verify=1", "verify=0", 1), LOG.replace("40.81", "0.00"),
                     LOG.replace(BED+FLOW, FLOW+BED), LOG.replace(FLOW, "", 1)+FLOW,

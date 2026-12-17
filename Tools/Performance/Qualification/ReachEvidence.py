@@ -33,7 +33,7 @@ def verify(text, arm):
     require(len(records) == 3*stride and records[-1].end() < join)
     capacities, durations = [], []
     for i in range(0, len(records), stride):
-        *stamp, bed, completion = (r.group().strip() for r in records[i:i+stride])
+        bed, completion, *stamp = (r.group().strip() for r in records[i:i+stride])
         if stamp:
             m = STAMP.fullmatch(stamp[0])
             require(m and int(m[1]) == (arm == "verify"))
