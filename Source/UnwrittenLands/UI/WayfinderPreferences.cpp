@@ -65,7 +65,27 @@ void UWayfinderPreferences::ReadProfile()
     FString Content;
     CanWrite = !Files.FileExists(*Source) || (Files.FileSize(*Source) <= 256 &&
         FFileHelper::LoadFileToString(Content, *Source) && FWayfinderOptions::Decode(Content, Options));
+    // Keep the Developer preference independent of the v5 settings draft.
+    const FString Counter = Directory() / TEXT("EngineFPS.txt");
+    FString Value;
+    CanWriteFPS = !Files.FileExists(*Counter) || (Files.FileSize(*Counter)==1 &&
+        FFileHelper::LoadFileToString(Value,*Counter) && (Value==TEXT("0") || Value==TEXT("1")));
+    ShowFPS = CanWriteFPS && Value==TEXT("1");
     ApplyAudio();
+}
+
+bool UWayfinderPreferences::ToggleFPS()
+{
+    if (!CanWriteFPS) return false;
+    const FString File = Directory() / TEXT("EngineFPS.txt");
+    const FString Temp = File + TEXT(".tmp");
+    auto& Files = IFileManager::Get();
+    if (!Files.MakeDirectory(*Directory(),true) ||
+        !FFileHelper::SaveStringToFile(ShowFPS ? TEXT("0") : TEXT("1"),*Temp,
+            FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM) ||
+        !Files.Move(*File,*Temp,true,false,false,true)) return false;
+    ShowFPS = !ShowFPS;
+    return true;
 }
 
 void UWayfinderPreferences::ReleaseAudio()

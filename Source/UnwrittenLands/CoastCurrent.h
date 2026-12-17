@@ -11,15 +11,22 @@ struct Current
     double Forward = 0., Left = 0., Turbulence = 0.;
 };
 
+// Dimensionless narrowing of the fast thread. Leave quiet reaches alone,
+// then ease from runs to rapids without a sudden change in lateral profile.
+inline double CurrentFocus(double grade)
+{
+    return 1.95*Ramp(.025,.16,grade)+2.05*Ramp(.09,.42,grade);
+}
+
 // Positions, half-width and local water depth in metres. Positive slope is
 // downhill, positive curvature (rad/m) turns left. Expansion is dw/ds.
 // A steady local model, without a time integration or stored fluid state.
 inline Current ChannelFlow(const Field& field, double along, double lateral, double halfWidth,
-                           double depth, double slope, double curvature, double expansion)
+                           double depth, double slope, double curvature, double expansion, double focus)
 {
     if (!std::isfinite(along) || !std::isfinite(lateral) || !std::isfinite(halfWidth) ||
         !std::isfinite(depth) || !std::isfinite(slope) || !std::isfinite(curvature) ||
-        !std::isfinite(expansion) || depth<=0. || slope<=0. || std::abs(lateral)>=halfWidth ||
+        !std::isfinite(expansion) || !std::isfinite(focus) || depth<=0. || slope<=0. || std::abs(lateral)>=halfWidth ||
         std::abs(along)>1.e9 || halfWidth>1.e9) return {}; // Guard cell index and squared speed.
 
     const double eta=lateral/halfWidth, r=std::abs(eta);
@@ -62,9 +69,14 @@ inline Current ChannelFlow(const Field& field, double along, double lateral, dou
         }
     }
 
+    // A uniform speed change would disappear in the discharge fit. Slow
+    // the margins instead, following the faster outside of a bend. Apply
+    // the same factor to both components to retain eddy directions.
+    const double offset=eta+.38*turn;
+    const double localSpeed=speed/(1.+std::clamp(focus,0.,4.)*offset*offset);
     Current out;
-    out.Forward=speed*forward;
-    out.Left=speed*(across+eta*widen*forward);
+    out.Forward=localSpeed*forward;
+    out.Left=localSpeed*(across+eta*widen*forward);
     const double v2=out.Forward*out.Forward+out.Left*out.Left;
     constexpr double cap=1.98-1.e-12; // Roundoff margin after vector normalization.
     if (v2>cap*cap)
@@ -75,5 +87,11 @@ inline Current ChannelFlow(const Field& field, double along, double lateral, dou
     }
     out.Turbulence=std::clamp(speed*(.10+.32*r*r+.45*std::abs(turn)+.67*mixing),0.,1.);
     return out;
+}
+
+inline Current ChannelFlow(const Field& field, double along, double lateral, double halfWidth,
+                           double depth, double slope, double curvature, double expansion)
+{
+    return ChannelFlow(field,along,lateral,halfWidth,depth,slope,curvature,expansion,CurrentFocus(slope));
 }
 }

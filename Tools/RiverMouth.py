@@ -166,6 +166,93 @@ float baseRough=lerp(.115+.053*swift,coastalRough,tidalMix*saturate(OutletGlossB
 SurfaceRough=saturate(baseRough+.34*foam+.061*rain-.093*sparkle);""")
 
 
+RING_JOIN=.86
+
+
+def ring_clearance(source):
+    """Pass the current vertex's separation from the shared wave to the pixel shader."""
+    start="float rise=.03*Runoff*saturate(VertexData.b);"
+    end="return float3(0.,0.,100.*shift);"
+    if source.count(start)!=1 or source.count(end)!=1 or "RingClearance" in source:
+        raise ValueError("Review inlet displacement")
+    return source.replace(start,"RingClearance=1.;\n"+start).replace(end,"""
+    if (RiverJet.b>.00001)
+        RingClearance=lerp(1.,z+shift-swashZ,smoothstep(-.69,-.44,d));
+"""+end)
+
+
+def ring_fade(source):
+    marker="[branch] if (drops>.001)"
+    if source.count(marker)!=1 or "OutletRingFade" in source:
+        raise ValueError("Review the creek rain layers")
+    return source.replace(marker,"""// Retain the storm exposure and wading disturbance at the join.
+// The incoming crest submerges the near side of each small rain ring.
+// The width follows the local change in separation over about one
+// ring radius. Keep a shallow gradient from erasing a broad strip.
+float ringLip=clamp(.18*fwidth(RingClearance)/max(.001,footprint),.012,.088);
+drops*=lerp(1.,smoothstep(-.003,ringLip,RingClearance),saturate(OutletRingFade));
+"""+marker)
+
+
+def river_motion(source):
+    """Keep rain independent from rolling water and the wake of a planted boot."""
+    marker="float2 area = AreaUV.xy;"
+    wave="float frontR = radius-.09-1.35*age;"
+    if source.count(marker)!=1 or source.count(wave)!=1 or "float rockHit=" in source:
+        raise ValueError("Review fitted-flow and wake inputs")
+    code=source.replace(marker,marker+"""
+float rockHit=saturate(area.y-1.);
+area.y=saturate(area.y);""")
+    marker="float rain = saturate(RainIntensity);"
+    if code.count(marker)!=1:
+        raise ValueError("Review creek rain block")
+    code=code.replace(marker,"""
+// Incident pressure peaks on the upstream face. Two moving folds
+// turn through the still pocket, even where the net current is zero.
+float boil=rockHit*closeDetail*smoothstep(.01,.32,water);
+[branch] if (boil>.001)
+{
+    float2 loop=sin(float2(23.*p.x-13.*p.y+4.1*t,27.*p.y+16.*p.x-5.6*t)
+                    +2.7*float2(traces,flecks));
+    slope+=boil*Relief*(loop.yx*.22+float2(-loop.y,loop.x)*.16);
+    foam+=boil*WhiteWater*smoothstep(-.38,.84,loop.x*loop.y+.37*traces+.15);
+}
+"""+marker)
+    return code.replace(wave,"""// Separate the outward bow and a slower return crest.
+            float3 stepDelta=rings[r]-rings[(r+3)&3];
+            float span=sqrt(dot(stepDelta.xy,stepDelta.xy)+.0001);
+            float stride=stepDelta.z>.15 && stepDelta.z<.86 && span<min(1.85,8.4*stepDelta.z+.1)
+                ? smoothstep(.14,.55,span)*(1.-smoothstep(.24,.49,age)) : 0.;
+            float2 heading=stepDelta.xy/span;
+            float aft=-dot(off,heading);
+            float beam=dot(off,float2(-heading.y,heading.x));
+            float broken=sin(18.*beam+7.*aft+3.7*age+rings[r].z)+.42*(traces-flecks);
+            float wing=abs(beam+.028*broken)-(.088+.37*aft+.19*age);
+            float swept=stride*smoothstep(-.09,.13,aft)*(1.-smoothstep(.23,.79,aft))
+                       *exp2(-117.*wing*wing)*closeDetail;
+            float frontR=radius-.082-1.35*age+.024*broken+.043*stride*aft;
+            float second=radius-.039-.86*age-.034*broken;
+            float echo=exp2(-107.*second*second)*smoothstep(.05,.19,age)*(1.-smoothstep(.38,.91,age));
+            slope+=off/radius*(.134*echo*sin(46.*second)*closeDetail+.21*swept);
+            disturbance+=smoothstep(.025,.25,water)*(.56*swept+.13*echo*closeDetail)*(.7+.29*broken);""")
+
+
+def connect_rings(mat,offset,colour):
+    import unreal as u
+    from CoastMaterials import MEL
+    interp=MEL.create_material_expression(mat,u.MaterialExpressionVertexInterpolator,-1150,2600)
+    MEL.add_custom_output(offset,"RingClearance",u.CustomMaterialOutputType.CMOT_FLOAT1)
+    assert MEL.connect_material_expressions(offset,"RingClearance",interp,"VS")
+    MEL.add_custom_input(colour,"RingClearance")
+    assert MEL.connect_material_expressions(interp,"",colour,"RingClearance")
+    knob=MEL.create_material_expression(mat,u.MaterialExpressionScalarParameter,-1150,2780)
+    knob.set_editor_property("parameter_name","OutletRingFade")
+    knob.set_editor_property("group","Estuary")
+    knob.set_editor_property("default_value",RING_JOIN)
+    MEL.add_custom_input(colour,"OutletRingFade")
+    assert MEL.connect_material_expressions(knob,"",colour,"OutletRingFade")
+
+
 def connect_area(mat,colour):
     import unreal as u
     from CoastMaterials import MEL
@@ -203,7 +290,11 @@ def create():
         graphs={}
         for pin in (offset,color):
             raw=node(src,pin).get_editor_property("code").replace("\r","")
-            graphs[pin]=surface(raw,creek) if pin==offset else (creek_light(raw) if creek else contact_foam(broken_lace(foam(raw))))
+            if pin==offset:
+                code=surface(raw,creek)
+                graphs[pin]=ring_clearance(code) if creek else code
+            else:
+                graphs[pin]=river_motion(ring_fade(creek_light(raw))) if creek else contact_foam(broken_lace(foam(raw)))
         if assets.does_asset_exist(ROOT+"/"+name):
             mat=assets.load_asset(ROOT+"/"+name)
             for pin,expected in graphs.items():
@@ -223,6 +314,7 @@ def create():
                 assert MEL.connect_material_expressions(value,"",custom,key)
             if creek and key=="RiverJet":
                 connect_blend(mat,node(mat,color),value)
+                connect_rings(mat,node(mat,offset),node(mat,color))
         if not creek:
             for i,(key,value) in enumerate((("OutletLaceBreak",LACE_BREAK),("OutletFoamJoin",FOAM_JOIN))):
                 knob=MEL.create_material_expression(mat,u.MaterialExpressionScalarParameter,-1400,2180+i*180)

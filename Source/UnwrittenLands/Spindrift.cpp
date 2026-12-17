@@ -22,28 +22,33 @@ void USpindrift::Footfall(FVector Contact,FVector Velocity,const FCoastalWater& 
 {
     const auto* Camera=UGameplayStatics::GetPlayerCameraManager(this,0);
     if (!Camera || FVector::DistSquared(Camera->GetCameraLocation(),Contact)>2400.*2400.) return;
-    const FVector Ahead=Velocity.GetSafeNormal2D(), Side=FVector::UpVector^Ahead;
     // The existing shore query already includes runoff, local heading
     // and backflow. Spray inherits current only at release, then air
     // drag, wind and gravity take over as for wave spray.
     const auto& Flow=Water.ParticleVelocity;
-    const double Pace=FMath::Clamp(Velocity.Size2D()*.002,.45,1.38);
-    const auto Splash=Water.IsCreek
-        ? Coast::CreekStep(Velocity.X,Velocity.Y,Flow.X,Flow.Y,Water.MeanDepth)
-        : Coast::StepSpray{Pace,0.,0.,int32(38.*Pace)};
+    const auto Splash=Coast::WaterStrike(Velocity.X,Velocity.Y,-Velocity.Z,Flow.X,Flow.Y,Water.MeanDepth);
+    const FVector Ahead=(Velocity-Flow).GetSafeNormal2D(UE_SMALL_NUMBER,FVector::ForwardVector);
+    const FVector Side=FVector::UpVector^Ahead;
+    const bool Landing=Velocity.Z< -140.;
     const FVector Carry(Splash.CarryX,Splash.CarryY,0.);
     const int32 Number=FMath::Min(Budget-Drops.Num(),Splash.Count);
     auto Rand=[&](float A,float B){return float(ImpactStream.FRandRange(A,B));};
     for (int32 I=0; I<Number; ++I)
     {
-        const float Lateral=Rand(-1.f,1.f);
-        const FVector Origin=Contact+Side*(Lateral*(Water.IsCreek ? 6. : 13.))+Ahead*Rand(-11.,10.);
-        const FVector V=Side*(Lateral*Rand(85.,225.))+Ahead*Rand(-102.,138.)+FVector::UpVector*Rand(86.,287.);
-        // Foot spray is seen within a metre of the first-person camera.
-        // Reserve the larger glints for distant whitecaps.
-        const float SizeScale=Water.IsCreek ? .63f : 1.f;
-        Drops.Add({Origin,V*Splash.Gain+Carry,-Rand(.0f,.069f),Rand(.18f,.51f),SizeScale*Rand(.71f,2.18f),
-                   Rand(.56f,.92f),Rand(.09f,.32f),Lateral*.34f,false,Water.IsCreek});
+        // A low, heavy bow sheet followed by finer, higher fragments.
+        // A landing displaces a crown in every direction around both boots.
+        const bool Fine=Rand(0.f,1.f)<.36f;
+        const float Angle=Rand(-1.f,1.f)*(Landing ? UE_PI : Fine ? 2.65f : 1.87f);
+        const float Lateral=FMath::Sin(Angle);
+        const FVector Rim=Ahead*FMath::Cos(Angle)+Side*Lateral;
+        const FVector Origin=Contact+Rim*(Landing ? 13. : 6.)+Ahead*Rand(-7.f,8.f);
+        const double Lift=Splash.Gain*(Fine ? Rand(142.f,268.f) : Rand(64.f,151.f));
+        const double Push=Splash.Gain*(Fine ? Rand(50.f,142.f) : Rand(94.f,203.f));
+        const FVector V=Carry+Rim*Push+FVector::UpVector*(Lift+FMath::Clamp(Flow.Z,-95.,95.));
+        const float Life=float(Coast::Reentry(Lift));
+        const float Size=Fine ? Rand(.36f,.84f) : Rand(.76f,1.54f);
+        Drops.Add({Origin,V,-Rand(0.f,Fine ? .071f : .029f),Life,Size,
+                   Rand(.56f,.92f),Fine ? .29f : .095f,Lateral*.34f,false,true});
     }
     if (FParse::Param(FCommandLine::Get(),TEXT("WadeTest")))
         UE_LOG(LogTemp,Display,TEXT("GENESIS_FOOTFALL emitted=%d speed=%.1f creek=%d depth_cm=%.2f current_cm_s=%.2f/%.2f along_cm_s=%.2f carry_cm_s=%.2f/%.2f gain=%.4f"),

@@ -33,6 +33,6 @@ inline bool Same(const Vertex& A,const Vertex& B)
     };
     return Equal(A.Depth,B.Depth) && Equal(A.Along,B.Along) && Equal(A.Cross,B.Cross) &&
            Equal(A.VX,B.VX) && Equal(A.VY,B.VY) && Equal(A.Bed,B.Bed) &&
-           Equal(A.Gravel,B.Gravel) && Equal(A.Wet,B.Wet) && Equal(A.Eddy,B.Eddy);
+             Equal(A.Gravel,B.Gravel) && Equal(A.Wet,B.Wet) && Equal(A.Eddy,B.Eddy) && Equal(A.Impact,B.Impact);
 }
 }

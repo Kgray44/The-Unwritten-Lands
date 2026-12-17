@@ -100,8 +100,8 @@ void SWayfinderMenu::PerformancePage()
     if (PerformanceReport)
     {
         Add(TEXT("Intervals"),nullptr);
-        Add(TEXT("Mean  /  1% low"),nullptr);
-        Add(TEXT("p99  /  Worst"),nullptr);
+        Add(TEXT("FPS   ·   Mean / 1% low"),nullptr);
+        Add(TEXT("Frame time   ·   p99 / Worst"),nullptr);
         Add(TEXT("Over 33.3  /  50 ms"),nullptr);
         Add(TEXT("Over budget"),nullptr);
         Add(TEXT("Free system RAM"),nullptr);
@@ -147,6 +147,11 @@ void SWayfinderMenu::PerformancePage()
         Add(TEXT("Median  /  p95"),nullptr);
         Add(TEXT("Working set"),nullptr);
         Add(TEXT("Frame report"),[this]{ PerformanceReport=true; Show(Page); });
+        Add(TEXT("Show FPS"),[this]{
+            Session->Performance->Failure = Session->Preferences->ToggleFPS() ? TEXT("") :
+                TEXT("Could not save the FPS setting. Previous preference preserved.");
+            Show(Page,Focus);
+        },Session->Preferences->ShowFPS ? TEXT("On") : TEXT("Off"));
         if (!Active && Snapshot.Count)
             Add(TEXT("Dismiss report"),[this]{
                 auto& Capture = *Session->Performance;
@@ -199,8 +204,8 @@ void SWayfinderMenu::UpdateReadout()
     if (PerformanceReport)
     {
         Set(0,Ready ? FString::Printf(TEXT("%d  /  512"),int32(S.Count)) : Missing);
-        Set(1,Ready ? FString::Printf(TEXT("%.1f  /  %.1f Hz"),S.MeanHz,S.Low1PctHz) : Missing);
-        Set(2,Ready ? FString::Printf(TEXT("%.1f  /  %.1f ms"),S.P99Ms,S.MaximumMs) : Missing);
+        Set(1,Ready ? FString::Printf(TEXT("%.1f FPS  /  %.1f FPS"),S.MeanHz,S.Low1PctHz) : Missing);
+        Set(2,Ready ? FString::Printf(TEXT("%.1f ms  /  %.1f ms"),S.P99Ms,S.MaximumMs) : Missing);
         Set(3,Ready ? FString::Printf(TEXT("%d  /  %d"),int32(S.Over33),int32(S.Over50)) : Missing);
         Set(4,Ready ? FString::Printf(TEXT("%d  >  %.2f ms"),int32(S.OverBudget),S.BudgetMs) : Missing);
         Set(5,Ram(WFStats::ECounter::AvailableRamBytes));
@@ -212,10 +217,10 @@ void SWayfinderMenu::UpdateReadout()
         Set(4,Ready ? FString::Printf(TEXT("%.1f  /  %.1f ms"),S.MedianMs,S.P95Ms) : Missing);
         Set(5,Ram(WFStats::ECounter::ProcessResidentBytes));
     }
-    Detail = !Active && !S.Count ? TEXT("Measure engine frame intervals. The budget is a reference line only. Close the menu to measure play.") :
+    Detail = !Active && !S.Count ? TEXT("Show FPS works without capture. It measures engine frames per second during play. The budget is a reference line only.") :
         S.HasPhotograph ? TEXT("Includes a photograph. Start a new capture for timing comparisons.") :
         !Ready ? TEXT("Waiting for valid engine intervals. Display and GPU timings are unavailable.") :
-        !Active ? TEXT("Frozen at stop. Timings cover the last 512 engine intervals at most. No display FPS measurement.") :
+        !Active ? TEXT("1% low uses the slowest frames. 99% of frames took at most the p99 time. Higher FPS and lower frame times are better.") :
         TEXT("Engine end frame. Readout every 0.15 s. Windows memory about once a second. Display FPS unavailable.");
     if (!State.Failure.IsEmpty()) Detail=State.Failure;
     if (!Building && Description && !Description->GetText().ToString().Equals(Detail))
@@ -224,13 +229,34 @@ void SWayfinderMenu::UpdateReadout()
 
 void AWayfinderHUD::DrawPerformance()
 {
-    if (!Session->Performance || !Session->Performance->Chart || !Session->Performance->Recording ||
-        GuideOpen || !Canvas || !GEngine || Canvas->ClipX<640 || Canvas->ClipY<360 ||
+    if (GuideOpen || !Canvas || !GEngine || !Session->Preferences.IsValid() || Canvas->ClipX<320 || Canvas->ClipY<180 ||
         (FScreenshotRequest::IsScreenshotRequested() && !FScreenshotRequest::ShouldShowUI())) return;
+    const auto& Style = Session->Preferences->Options;
+    if (Session->Preferences->ShowFPS)
+    {
+        const double Now = FPlatformTime::Seconds();
+        const double Span = Now-RateStart;
+        if (RateStart==0. || Span>=.25)
+        {
+            if (RateStart!=0. && Span<2. && GFrameCounter>RateFrame)
+                RateLabel = FString::Printf(TEXT("%.0f FPS"),double(GFrameCounter-RateFrame)/Span);
+            else RateLabel = TEXT("… FPS");
+            RateStart=Now;
+            RateFrame=GFrameCounter;
+        }
+        const float Size = FMath::Clamp(Canvas->ClipY/900.f,1.f,2.f)*Style.Scale*.01f;
+        auto* Font = GEngine->GetMediumFont();
+        float W=0.f,H=0.f;
+        GetTextSize(RateLabel,W,H,Font,Size);
+        const float Left = Canvas->ClipX-W-38*Size;
+        DrawRect(Style.HighContrast ? FLinearColor::Black : SlateSea,Left,22*Size,W+16*Size,H+10*Size);
+        DrawText(RateLabel,Style.HighContrast ? FLinearColor::White : Paper,Left+8*Size,27*Size,Font,Size);
+    }
+    if (!Session->Performance || !Session->Performance->Chart || !Session->Performance->Recording ||
+        Canvas->ClipX<640 || Canvas->ClipY<360) return;
     auto& State = *Session->Performance;
     State.Refresh(FPlatformTime::Seconds());
     if (!State.Plot.Num() || !Session->Preferences.IsValid()) return;
-    const auto& Style = Session->Preferences->Options;
     const float Scale = FMath::Min(FMath::Clamp(Canvas->ClipY/900.f,1.f,2.f)*Style.Scale*.01f, Canvas->ClipX/645.f);
     const float X = 22*Scale, Y = 22*Scale;
     DrawRect(Style.HighContrast ? FLinearColor::Black : SlateSea,X,Y,284*Scale,92*Scale);

@@ -1,14 +1,57 @@
-#include "../Source/UnwrittenLands/CoastCurrent.h"
+#include "../Source/UnwrittenLands/CoastDischarge.h"
 #include <cassert>
 #include <cstdio>
 #include <limits>
 
 using namespace Coast;
 
+// Hold channel shape and signed discharge fixed. Measure the fitted profile
+// rather than the speed driver, which the section fit can scale away.
+struct Profile
+{
+    double Peak=0., Margin=0., CoreFlux=0.;
+    int HalfSpeedLanes=0;
+};
+
+static Profile Fitted(const Field& field,double grade)
+{
+    constexpr double target=.65, half=1.5;
+    constexpr int lanes=Discharge::Strips;
+    Discharge::Section section;
+    double velocity[lanes];
+    for (int i=0;i<lanes;++i)
+    {
+        const double eta=(i+.5)*2./lanes-1.;
+        const double depth=.38*(1.-eta*eta);
+        const auto flow=ChannelFlow(field,3.,half*eta,half,depth,grade,0.,0.);
+        section.Add(depth*2.*half/lanes,flow.Forward,flow.Left);
+        velocity[i]=flow.Forward;
+    }
+    const double gain=section.Fit(target);
+    assert(section.Count==lanes && std::abs(section.Flow(gain)-target)<1.e-8);
+    assert(section.Peak*gain<Discharge::Cap);
+    Profile p;
+    p.Peak=velocity[lanes/2]*gain;
+    p.Margin=velocity[lanes-4]*gain;
+    for (int i=0;i<lanes;++i)
+    {
+        if (velocity[i]*gain>=.5*p.Peak) ++p.HalfSpeedLanes;
+        if (i>=lanes/3 && i<2*lanes/3) p.CoreFlux+=section.Lanes[i].Flux*gain;
+    }
+    std::printf("grade %.3f fitted %.4f m3/s peak %.3f margin %.3f half-speed lanes %d core %.4f m3/s\n",
+                grade,section.Flow(gain),p.Peak,p.Margin,p.HalfSpeedLanes,p.CoreFlux);
+    return p;
+}
+
 int main()
 {
     const Field field{1166,512.,50.};
     const Field other{109,512.,50.};
+    const auto quiet=Fitted(field,.025),run=Fitted(field,.12),steep=Fitted(field,.28);
+    assert(quiet.Peak<run.Peak && run.Peak<steep.Peak && steep.Peak>1.2*quiet.Peak);
+    assert(quiet.Margin>run.Margin && run.Margin>steep.Margin && steep.Margin<.65*quiet.Margin);
+    assert(quiet.HalfSpeedLanes>run.HalfSpeedLanes && run.HalfSpeedLanes>steep.HalfSpeedLanes);
+    assert(quiet.CoreFlux<run.CoreFlux && run.CoreFlux<steep.CoreFlux);
     auto still=[](Current v){ assert(v.Forward==0. && v.Left==0. && v.Turbulence==0.); };
     const double nan=std::numeric_limits<double>::quiet_NaN();
     still(ChannelFlow(field,0.,0.,0.,.3,.05,0.,0.));

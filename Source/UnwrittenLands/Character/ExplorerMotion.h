@@ -58,6 +58,7 @@ public:
     int32 SupportChecks = 0;
     UPROPERTY(BlueprintReadOnly, Category="Motion")
     FVector LastSupport = FVector::ZeroVector;
+    bool LastPlantLeft = false;
     UPROPERTY(BlueprintReadOnly, Category="Motion")
     FVector LastSupportNormal = FVector::UpVector;
     UPROPERTY(BlueprintAssignable, Category="Motion")

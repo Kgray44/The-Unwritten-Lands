@@ -5,6 +5,15 @@
 int main()
 {
     using Coast::CreekStep;
+    for (double lift : {15.,45.,95.,160.,250.,416.})
+    {
+        const double t=Coast::Reentry(lift);
+        const double z=3.+(lift+980./1.45)*(1.-std::exp(-1.45*t))/1.45-980.*t/1.45;
+        assert(t>0. && t<1. && std::abs(z)<.01);
+    }
+    assert(Coast::WaterStrike(0.,0.,500.,0.,0.,0.).Count==0);
+    assert(Coast::WaterStrike(0.,0.,500.,0.,0.,20.).Count>40);
+    assert(Coast::WaterStrike(780.,0.,600.,-90.,0.,20.).Count==52);
     for (double speed : {31.,142.5,430.,600.,880.})
     for (double flow : {0.,35.,110.,180.,243.})
     {

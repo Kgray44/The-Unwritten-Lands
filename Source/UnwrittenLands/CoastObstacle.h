@@ -1,0 +1,78 @@
+#pragma once
+#include "CoastLandform.h"
+
+namespace Coast
+{
+// Reproduce the same accepted sites for both flow and mesh placement.
+// Sample original terrain for acceptance, then seat the mesh on the bed.
+struct StoneSite
+{
+    double X,Y,GroundCm,Scale,Yaw,Roll,ScaleY,ScaleZ;
+};
+
+template<class Height>
+inline bool BoulderAt(const Field& f,int i,int j,bool coves,const Height& z,StoneSite& site)
+{
+    auto rand01=[&](int salt){return Unit(f.Seed,i,j,32+salt);};
+    const double x=(i+.12+rand01(0)*.76)*5.5,y=(j+.12+rand01(1)*.76)*5.5;
+    const double d2=x*x+y*y;
+    if (d2>.90*f.Radius*f.Radius || d2<36. || (x>0. && std::abs(y)<3.)) return false;
+    const double step=f.Radius/128.,u=x/step+128.,v=y/step+128.;
+    const int k=int(v)*257+int(u);
+    const double a=u-int(u),b=v-int(v);
+    const double h=a+b<=1. ? z(k)*(1.-a-b)+z(k+1)*a+z(k+257)*b
+                            : z(k+258)*(a+b-1.)+z(k+1)*(1.-b)+z(k+257)*(1.-a);
+    if (h< -30.) return false;
+    const double slope=std::max(std::abs(z(k+1)-z(k)),std::abs(z(k+257)-z(k)))/(100.*step);
+    double odds=.042+.24*Ramp(.18,.6,slope);
+    if (coves && h<3100.)
+    {
+        const auto shore=LandformAt(f,x,y,h*.01);
+        odds=odds*(1.-.94*shore.Sand)+.26*shore.Rock+.16*shore.Shelf;
+    }
+    if (rand01(2)>odds) return false;
+    const double scale=.22+1.55*rand01(3);
+    site={x,y,h,scale,rand01(4)*360.,(rand01(5)-.5)*40.,scale*(.83+.34*rand01(6)),scale*(.78+.44*rand01(7))};
+    return true;
+}
+
+// Elliptical waterline approximation in metres. Divert streamlines around
+// the rock before the discharge fit so the passing lanes carry the flux.
+struct ChannelRock
+{
+    double X,Y,U,V,A,B,Top;
+    void Divert(double x,double y,double level,double& vx,double& vy,double& eddy) const
+    {
+        const double dx=x-X,dy=y-Y,reach=3.6*std::max(A,B);
+        if (dx*dx+dy*dy>=reach*reach || level>Top+.16) return;
+        const double a=(dx*U+dy*V)/A,b=(dy*U-dx*V)/B;
+        const double rr=a*a+b*b;
+        if (rr>=12.96) return;
+        const double speed=std::hypot(vx,vy);
+        if (speed<1.e-6) return;
+        const double radius=std::sqrt(rr);
+        const double support=1.-Ramp(Top-.035,Top+.16,level);
+        const double near=support*(1.-Ramp(1.05,3.6,radius));
+        const double ux=vx/speed,uy=vy/speed;
+        const double rx=U*a/A-V*b/B,ry=V*a/A+U*b/B;
+        const double length=std::max(.00001,std::hypot(rx,ry));
+        const double nx=rx/length,ny=ry/length;
+        const double face=ux*nx+uy*ny;
+        // Limit the return flow to the sheltered wake, not the whole
+        // downstream cone. Leave both accelerated shoulders open.
+        const double beam=std::hypot(A*(uy*U-ux*V),B*(ux*U+uy*V));
+        const double shadow=Ramp(.34,.94,face)*Ramp(1.,1.53,radius)*(1.-Ramp(1.75,3.3,radius))
+            *(1.-Ramp(.15,.97,std::abs(ux*dy-uy*dx)/beam));
+        const double surface=1.-support*(1.-Ramp(.97,1.14,radius));
+        const double turn=near/std::max(1.,rr);
+        // No normal velocity at the rim. Paired return lobes turn back
+        // toward the shoulders in the separated wake.
+        const double along=1.+turn-1.48*shadow*support;
+        vx=surface*speed*(along*ux-2.*turn*face*nx);
+        vy=surface*speed*(along*uy-2.*turn*face*ny);
+        const double hit=std::max(0.,-face);
+        const double pressure=near*(.2+.8*hit*hit)*(1.-Ramp(1.,1.85,radius));
+        eddy=std::max(eddy,std::min(1.,speed*speed*(pressure+support*shadow*.65)));
+    }
+};
+}

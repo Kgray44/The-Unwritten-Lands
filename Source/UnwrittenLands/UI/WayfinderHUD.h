@@ -54,6 +54,9 @@ private:
     FTimerHandle ArrivalTimer;
     void DrawInstruments();
     void DrawPerformance();
+    double RateStart = 0.;
+    uint64 RateFrame = 0;
+    FString RateLabel;
     uint64 LastMarkedPhoto = MAX_uint64;
     void SampleField();
     double NextSample = 0.;
