@@ -45,3 +45,11 @@ void ReleaseMenuSprint();
 Use existing SaveWaymark, NewIsland, ContinueWalk. Each of the five journey actions updates bJourneySucceeded and JourneyMessage synchronously, including rejected requests. A row does not guarantee a compatible save. Never synthesize a slot or infer success from a filename. For character and UI, use AIsland::SampleEnvironment(FVector WorldPosition) returning FIslandSample with bValid, ServerSeconds, FloorZ, Wind, Gust, Rain, Wetness, Water, Climate. World units cm, wind m/s. No per-frame requests over the network.
 
 Use the primary Tools/UnrealLease.py from your working directory with python -B, role (embodiment, wayfinder, core), job ID, estimated C and D additional bytes (include at least 1 MiB D for receipts), then the executable and arguments of a single synchronous operation. Exit 75 defers. Keep the child alive until its work exits. Check each subsequent phase separately. Leases share the existing worker byte lock and briefly hold the launcher registry for admission. Window receipts live in the local Evidence folder. Never break a lock on elapsed time. Core owns all builds against the integration checkout.
+
+## Standing owner direction · Settings and help
+
+Every future key binding and setting needs a home under Settings. Group by player intent, show the current value and provide a reset. Temporary world controls belong under Settings → Developer and must obey the same authority checks as gameplay. Do not add undocumented shortcuts or hide settings behind a console.
+
+Core takes the Settings → Keybinds integration and existing AWaymarkHUD help panels. Wayfinder keeps its other settings, Developer navigation and menu styling. Reserve Keybinds for Core. No separate input file in UI. Core will connect the page on its integration branch after reviewing the focused menu return. Local bindings drive both input and displayed keycaps. Keep F10, the controller menu button and menu navigation as recovery controls.
+
+E01 return 2735eed on PR #2 integrated as eeabf60. Core installs the component for template walkers in island worlds on every role. Core is testing the expanded default wading limit, 145 cm above the feet, measured at mean sea level. The old shore test record remains historical. Core API 5eb6d0a supplies journey, sampling and Slate dependencies. I01 can consume that revision directly.
