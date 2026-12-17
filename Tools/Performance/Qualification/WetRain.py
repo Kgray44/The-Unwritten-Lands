@@ -1,4 +1,4 @@
-"""Reconcile cumulative 066 surface-contact evidence on an already bound rain route."""
+"""Reconcile 066 contacts, 069 capacity and 070 conservative rejection evidence."""
 import re
 
 from Tools import FrameAudit
@@ -20,21 +20,34 @@ def require(ok):
 
 SLOTS = re.compile(TAG+r"SLOTS mode=([023]) frames=(\d{1,8}) tickets=(\d{1,9}) blocked=(\d{1,9}) recoverable=(\d{1,9})$")
 SLOT_TOTALS = ("tickets", "blocked", "recoverable_pairs")
+BOUND = re.compile(TAG+r"BOUND mode=([023]) frames=(\d{1,8}) rejected=(\d{1,9}) saved=(\d{1,9})$")
+BOUND_TOTALS = ("rejected", "saved")
 
 
-def slot_records(text, expected):
+def verification(text):
+    command, = re.findall(r"LogInit: Command Line: ([^\r\n]+)", text)
+    tokens = [s for s in command.split() if "-verifywaterbounds" in s.lower()]
+    require(tokens in ([], ["-VerifyWaterBounds"]))
+    require(not re.search(r"Visible rain contact rejected|Ensure condition failed", text, re.I))
+    return bool(tokens)
+
+
+def slot_records(text, expected, *, require_bound=False):
     """Bind consecutive cost, water and issued-ticket receipts per world.
 
     'recoverable' counts spare pairs after a hypothetical expiry pass.
     Misses can use no space. This is not a bound on additional probes.
     """
+    bounded = "GENESIS_RAIN_BOUND" in text
+    require(bounded or not (require_bound or "-verifywaterbounds" in text.lower()))
+    verify = verification(text) if bounded else False
     history = {}
     prior = {}
     pending = []
     for line in text.splitlines():
         if not pending:
             if "GENESIS_RAIN_COST" not in line:
-                require("GENESIS_RAIN_WATER" not in line and "GENESIS_RAIN_SLOTS" not in line)
+                require(not re.search(r"GENESIS_RAIN_(?:WATER|SLOTS|BOUND)", line, re.I))
                 continue
             m = COST.fullmatch(line)
             require(m)
@@ -44,22 +57,38 @@ def slot_records(text, expected):
             require(m)
             pending.append(tuple(map(int, m.groups())))
         else:
-            m = SLOTS.fullmatch(line)
-            require(m)
-            tag, mode, n, tickets, blocked, pairs = map(int, m.groups())
-            (cost_tag, samples, quads, capacity, ground, body), water = pending
+            if len(pending) == 2:
+                m = SLOTS.fullmatch(line)
+                require(m)
+                pending.append(tuple(map(int, m.groups())))
+                if bounded:
+                    continue
+            (cost_tag, samples, quads, capacity, ground, body), water, slots = pending
+            tag, mode, n, tickets, blocked, pairs = slots
             wet_tag, role, frames, probes, creek, ocean, peak = water
             require(mode == role and mode in expected and tag == wet_tag == cost_tag and frames == n == samples)
-            require(quads <= capacity and tickets == probes+blocked)
+            require(quads <= capacity)
             record = dict(frames=n, probes=probes, creek=creek, ocean=ocean, peak_beads=peak,
                           ground=ground, character=body, tickets=tickets, blocked=blocked, recoverable_pairs=pairs)
+            if bounded:
+                m = BOUND.fullmatch(line)
+                require(m)
+                tick, owner, sample, rejected, saved = map(int, m.groups())
+                require((tick, owner, sample) == (tag, mode, n))
+                require(saved == (0 if verify else rejected))
+                record.update(rejected=rejected, saved=saved)
             prev = prior.get(mode, dict.fromkeys(record, 0))
             change = {k: v-prev[k] for k, v in record.items()}
             require(min(change.values()) >= 0)
             require((mode in prior or n == 1) and 0 < change["frames"] <= 120)
             require(change["recoverable_pairs"] <= change["blocked"] <= change["tickets"] <= 4*change["frames"])
             hits = change["creek"]+change["ocean"]
-            require(hits <= change["probes"] and peak <= min(32, prev["peak_beads"]+2*hits))
+            attempts = change["tickets"]-change["blocked"]
+            require(attempts == change["probes"]+change.get("saved", 0))
+            # Verification re-probes even rejected candidates. Neither arm
+            # may attribute any visible hit to one of those attempts.
+            require(hits+change.get("rejected", 0) <= attempts)
+            require(peak <= min(32, prev["peak_beads"]+2*hits))
             require((peak >= 2) == bool(creek+ocean))
             prior[mode] = history[mode, n] = record
             require(len(history) <= 128*len(expected))
@@ -84,7 +113,7 @@ def tidal_review(text):
     require(re.findall(r"GENESIS_TIDAL_VIEW face=(\d+)", text) == list("01234"))
     require(text.count("GENESIS_TIDAL_FACES PASS") == text.count("Log file closed,") == 1)
     require(text.rfind("GENESIS_TIDAL_VIEW") < text.index("GENESIS_TIDAL_FACES PASS") < text.index("Log file closed,"))
-    require(text.rfind("GENESIS_RAIN_SLOTS") < text.index("Log file closed,"))
+    require(max(text.rfind("GENESIS_RAIN_SLOTS"), text.rfind("GENESIS_RAIN_BOUND")) < text.index("Log file closed,"))
     reports = slot_records(text, {0})
     return dict(visual_review=True, timing=None, reports=len(reports), last=reports[max(reports)])
 
@@ -94,6 +123,8 @@ def account(text, start, stop, data, expected, roles, events):
     history = {mode: [] for mode in expected}
     slots = slot_records(text, expected) if "GENESIS_RAIN_SLOTS" in text else {}
     totals = TOTALS+SLOT_TOTALS if slots else TOTALS
+    if slots and "GENESIS_RAIN_BOUND" in text:
+        totals += BOUND_TOTALS
     pending = None
     origin = int(start[1])
     inside = False
@@ -137,7 +168,7 @@ def account(text, start, stop, data, expected, roles, events):
             history[mode].append(current)
             if slots:
                 record = slots[mode, frames]
-                current.update({k: record[k] for k in SLOT_TOTALS})
+                current.update({k: record[k] for k in totals if k not in TOTALS})
             require(len(history[mode]) <= 128)
             pending = None
         elif "GENESIS_RAIN_COST" in line:
