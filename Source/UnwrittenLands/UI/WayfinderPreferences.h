@@ -27,6 +27,7 @@ struct FWayfinderOptions
     int32 DeadZone = 0;
     bool InvertMouse = false;
     bool InvertStick = false;
+    int32 Distance = 100;
     static bool Decode(const FString& Text, FWayfinderOptions& Out);
     FString Encode() const;
 };

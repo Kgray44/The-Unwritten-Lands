@@ -26,6 +26,7 @@ def audit(log, profile, route):
     expected = {
         "actions": ("actions", ["Front", "Confirm", "Settings", "Contrast", "Expedition", "Journal", "Session", "Clean"]),
         "pages": ("page sweep", [f"Page{i:02d}" for i in range(19)]),
+        "extras": ("camera and index", [f"Bindings{i}" for i in range(5)] + ["Motion", "Geography", "Ink", "Camera", "Explorer", "Eyes"]),
         "bindings": ("bindings", ["Keybinds", "Rebound", "KeySwap", "FieldGuide", "Exposure"]),
         "deep": ("tuning and timeout", ["Frame", "Tuning", "Waves", "Wind", "Light", "Wading", "Revert"]),
         "options": ("options", ["Mix", "Look", "Detail"]),
@@ -56,7 +57,7 @@ def audit(log, profile, route):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("route", choices=["actions", "pages", "faces", "profile", "optics", "options", "deep", "bindings"])
+    parser.add_argument("route", choices=["actions", "pages", "faces", "profile", "optics", "options", "deep", "bindings", "extras"])
     parser.add_argument("log", type=Path)
     parser.add_argument("profile", type=Path)
     args = parser.parse_args()

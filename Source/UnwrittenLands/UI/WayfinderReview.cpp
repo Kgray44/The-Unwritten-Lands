@@ -9,6 +9,8 @@
 #include "UnrealClient.h"
 #include "InputKeyEventArgs.h"
 #include "GameFramework/Character.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/SpringArmComponent.h"
 
 void AWayfinderHUD::StartReview()
 {
@@ -204,6 +206,76 @@ bool AWayfinderHUD::ReviewStep(float)
             Shot(FString::Printf(TEXT("Face%d"), Face+1));
             break;
         case 3: CloseFieldMenu(); break;
+        }
+        ++ReviewIndex;
+        return true;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("WayfinderExtras")))
+    {
+        static const TCHAR* Groups[] = {TEXT("Travel"),TEXT("View"),TEXT("Journeys"),TEXT("Environment"),TEXT("Five Faces")};
+        if (ReviewIndex < 10)
+        {
+            if (!ReviewIndex && (!Go(TEXT("Settings")) || !Go(TEXT("Keybinds")))) return Fail();
+            if (ReviewIndex%2) Shot(FString::Printf(TEXT("Bindings%d"),ReviewIndex/2));
+            else
+            {
+                if (ReviewIndex) Key(EKeys::Escape);
+                if (!Go(Groups[ReviewIndex/2])) return Fail();
+            }
+        }
+        else switch (ReviewIndex)
+        {
+        case 10:
+            Key(EKeys::Escape); Key(EKeys::Escape);
+            if (!Go(TEXT("Developer")) || !Go(TEXT("Inspect live properties"))) return Fail();
+            break;
+        case 11:
+            if (!Go(TEXT("Next page"))) return Fail();
+            break;
+        case 12: Shot(TEXT("Motion")); break;
+        case 13:
+            if (!Go(TEXT("Next page"))) return Fail();
+            break;
+        case 14: Shot(TEXT("Geography")); break;
+        case 15:
+            for (int32 I=0; I<20 && Go(TEXT("Next page")); ++I) {}
+            if (!At(EFieldPage::Inspect)) return Fail();
+            break;
+        case 16: Shot(TEXT("Ink")); break;
+        case 17:
+            Key(EKeys::Escape); Key(EKeys::Escape);
+            if (!Go(TEXT("Camera")) || !Go(TEXT("Follow distance"))) return Fail();
+            break;
+        case 18: Shot(TEXT("Camera")); break;
+        case 19:
+            if (!Go(TEXT("Apply")) || !Go(TEXT("Interface")) || !Go(TEXT("Field display")) ||
+                !Go(TEXT("Apply"))) return Fail();
+            CloseFieldMenu();
+            break;
+        case 20:
+        {
+            const auto* Arm = PC->GetPawn()->FindComponentByClass<USpringArmComponent>();
+            if (!Arm || !PC->PlayerCameraManager || Session->Preferences->Options.Distance != 65 ||
+                Session->Preferences->Options.Mode != EWayfinderMode::Explorer) return Fail();
+            const float Length = FVector::Dist(Arm->GetComponentLocation()+Arm->TargetOffset,
+                PC->PlayerCameraManager->GetCameraLocation());
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER camera length=%.1f arm=%.1f"),Length,Arm->TargetArmLength);
+            if (Length >= Arm->TargetArmLength*.8f) return Fail();
+            Shot(TEXT("Explorer"));
+            break;
+        }
+        case 21:
+            OpenFieldMenu();
+            if (!Go(TEXT("Settings")) || !Go(TEXT("Camera")) || !Go(TEXT("Switch perspective"))) return Fail();
+            break;
+        case 22:
+            if (Menu || !PC->LocalWalkState().bFirstPerson) return Fail();
+            Shot(TEXT("Eyes"));
+            break;
+        default:
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS camera and index"));
+            FPlatformMisc::RequestExit(false);
+            return false;
         }
         ++ReviewIndex;
         return true;

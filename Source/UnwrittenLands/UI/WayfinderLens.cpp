@@ -4,6 +4,8 @@
 #include "EngineUtils.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "GameFramework/Pawn.h"
 
 void UWayfinderLens::ResetOptics()
 {
@@ -66,6 +68,20 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
     // reference views and Core's inspection target retain their own values.
     if (PC->GetViewTarget() == PC->GetPawn() && PC->GetPawn())
     {
+        // Shorten only the segment already cleared by the gameplay camera.
+        // A zero length arm is first person. Never move that camera.
+        if (Options.Distance < 100)
+        {
+            const auto* Arm = PC->GetPawn()->FindComponentByClass<USpringArmComponent>();
+            if (Arm && Arm->TargetArmLength > 0.f)
+            {
+                const FVector Pivot = Arm->GetComponentLocation() + Arm->TargetOffset;
+                const FVector Offset = View.Location - Pivot;
+                const double Length = Offset.Size();
+                if (Length > 150.)
+                    View.Location = Pivot + Offset*FMath::Max(150./Length, Options.Distance*.01);
+            }
+        }
         if (Options.FieldOfView)
             View.FOV = FMath::Clamp(View.FOV * (Options.FieldOfView / 90.f), 20.f, 120.f);
         if (Options.Blur >= 0)

@@ -12,9 +12,9 @@
 
 FString FWayfinderOptions::Encode() const
 {
-    return FString::Printf(TEXT("Wayfinder/4 %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d"),
+    return FString::Printf(TEXT("Wayfinder/5 %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d"),
         int32(Mode), Scale, HighContrast, ReducedMotion, Grid, Master, FieldOfView, Blur,
-        DaylightTenths, Wind, Surf, Rain, Steps, Mouse, Stick, DeadZone, InvertMouse, InvertStick);
+        DaylightTenths, Wind, Surf, Rain, Steps, Mouse, Stick, DeadZone, InvertMouse, InvertStick, Distance);
 }
 
 bool FWayfinderOptions::Decode(const FString& Text, FWayfinderOptions& Out)
@@ -24,8 +24,9 @@ bool FWayfinderOptions::Decode(const FString& Text, FWayfinderOptions& Out)
     if (!(Fields.Num() == 6 && Fields[0] == TEXT("Wayfinder/1")) &&
         !(Fields.Num() == 9 && Fields[0] == TEXT("Wayfinder/2")) &&
         !(Fields.Num() == 10 && Fields[0] == TEXT("Wayfinder/3")) &&
-        !(Fields.Num() == 19 && Fields[0] == TEXT("Wayfinder/4"))) return false;
-    int32 Values[18] = {0,0,0,0,0,-1,0,-1,DefaultDaylight,100,100,100,100,100,100,0,0,0};
+        !(Fields.Num() == 19 && Fields[0] == TEXT("Wayfinder/4")) &&
+        !(Fields.Num() == 20 && Fields[0] == TEXT("Wayfinder/5"))) return false;
+    int32 Values[19] = {0,0,0,0,0,-1,0,-1,DefaultDaylight,100,100,100,100,100,100,0,0,0,100};
     for (int32 I = 0; I < Fields.Num()-1; ++I)
         if (!LexTryParseString(Values[I], *Fields[I+1]) || Fields[I+1] != LexToString(Values[I])) return false;
     if (Values[0] < 0 || Values[0] > 2 ||
@@ -36,9 +37,10 @@ bool FWayfinderOptions::Decode(const FString& Text, FWayfinderOptions& Out)
     for (int32 I=9; I<=12; ++I) if (Values[I]<0 || Values[I]>100) return false;
     for (int32 I=13; I<=14; ++I) if (Values[I]<25 || Values[I]>200) return false;
     if (Values[15]<0 || Values[15]>40 || (Values[16]&~1) || (Values[17]&~1)) return false;
+    if (Values[18]<65 || Values[18]>100) return false;
     Out = {EWayfinderMode(Values[0]), Values[1], Values[2]!=0, Values[3]!=0, Values[4]!=0,
         Values[5], Values[6], Values[7], Values[8], Values[9], Values[10], Values[11],
-        Values[12], Values[13], Values[14], Values[15], Values[16]!=0, Values[17]!=0};
+        Values[12], Values[13], Values[14], Values[15], Values[16]!=0, Values[17]!=0, Values[18]};
     return true;
 }
 

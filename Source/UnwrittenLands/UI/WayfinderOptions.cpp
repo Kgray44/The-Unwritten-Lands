@@ -113,7 +113,7 @@ void SWayfinderMenu::OptionsPage()
     else
     {
         Title = TEXT("Camera");
-        Detail = FString::Printf(TEXT("Lens and blur apply to normal play. Hold %s to inspect."),*Session->PC->KeyLabel(EKeys::RightMouseButton));
+        Detail = FString::Printf(TEXT("Follow distance shortens the third-person view. Hold %s to inspect."),*Session->PC->KeyLabel(EKeys::RightMouseButton));
         Add(TEXT("Switch perspective"), [this]{
             Session->PC->ToggleView();
             Session->HUD->CloseFieldMenu();
@@ -122,6 +122,10 @@ void SWayfinderMenu::OptionsPage()
             Draft.FieldOfView = Cycle<int32>({0,65,70,75,80,85,90,95,100,105,110},Draft.FieldOfView,D);
             Show(Page,Focus);
         }, Draft.FieldOfView ? FString::Printf(TEXT("%d°"),Draft.FieldOfView) : TEXT("Game default"));
+        Choice(TEXT("Follow distance"), [this](int32 D){
+            Draft.Distance = Cycle<int32>({65,70,75,80,85,90,95,100},Draft.Distance,D);
+            Show(Page,Focus);
+        }, FString::Printf(TEXT("%d%%"),Draft.Distance));
         Choice(TEXT("Motion blur"), [this](int32 D){
             Draft.Blur = Cycle<int32>({-1,0,10,20,30,40,50,60,70,80,90,100},Draft.Blur,D);
             Show(Page,Focus);
@@ -131,7 +135,7 @@ void SWayfinderMenu::OptionsPage()
             Show(Page,Focus);
         }, FString::Printf(TEXT("%+.1f EV"), Draft.DaylightTenths*.1f));
         Add(TEXT("Reset camera"), [this]{
-            Draft.FieldOfView=0; Draft.Blur=-1; Draft.DaylightTenths=FWayfinderOptions::DefaultDaylight;
+            Draft.FieldOfView=0; Draft.Distance=100; Draft.Blur=-1; Draft.DaylightTenths=FWayfinderOptions::DefaultDaylight;
             Show(Page,Focus);
         });
     }

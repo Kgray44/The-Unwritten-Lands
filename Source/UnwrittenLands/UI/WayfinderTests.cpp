@@ -4,7 +4,7 @@
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWayfinderPreferencesTest, "UnwrittenLands.Wayfinder.LocalPreferences",
-    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
 bool FWayfinderPreferencesTest::RunTest(const FString&)
 {
@@ -18,6 +18,7 @@ bool FWayfinderPreferencesTest::RunTest(const FString&)
     Original.Master = 80;
     Original.Blur = 30;
     Original.Wind = 40;
+    Original.Distance = 80;
     Original.Stick = 125;
     Original.InvertMouse = true;
     Original.DaylightTenths = -9;
