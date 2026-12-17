@@ -83,7 +83,7 @@ void UExplorerGear::RecordPlant(bool bLeft, const FHitResult& Sole)
     LastFooting.WaterDepthCm = float(ExplorerDynamics::SoleDepth(
         AtFoot.Water.Valid, AtFoot.Water.SurfaceZ, Sole.ImpactPoint.Z));
     LastFooting.bCreek = LastFooting.WaterDepthCm > 0.f && AtFoot.Water.IsCreek;
-    PendingBoot.Record(LastFooting.WaterDepthCm);
+    PendingBoot.Record(bLeft,LastFooting.WaterDepthCm);
 }
 
 void UExplorerGear::Cover(UExplorerWardrobe* Outfit)
@@ -207,7 +207,7 @@ void UExplorerGear::TickComponent(float Delta, ELevelTick Type, FActorComponentT
         SampleWorld = Island->WorldId;
         LastFooting = {};
         LastSample = -1.;
-        FabricWetness = BootWetness = Air.Wetness;
+        FabricWetness = BootWetness = LeftBootWetness = RightBootWetness = Air.Wetness;
         StrapOffset = FVector::ZeroVector;
         if (Wardrobe.IsValid()) Wardrobe->ResetExposure(Air.Wetness);
     }
@@ -222,9 +222,8 @@ void UExplorerGear::TickComponent(float Delta, ELevelTick Type, FActorComponentT
     const double Supply = Uptake * Air.Rain + 1.5 * Immersion;
     const float Rate = Wardrobe.IsValid() ? Wardrobe->DryingRate(Air) : Drying;
     FabricWetness = float(ExplorerDynamics::Wetness(FabricWetness, 1., Seconds, Supply, Rate));
-    BootWetness = float(ExplorerDynamics::Wetness(BootWetness, bWaterContact ? 1. : Air.Rain, Seconds,
-                                                bWaterContact ? 3. : Uptake, Rate));
-    if (bWetBootsOnPlant) BootWetness = float(Touch.Apply(BootWetness, Seconds));
+    BootWetness = Touch.Sample(LeftBootWetness, RightBootWetness, bWaterContact ? 1. : Air.Rain,
+                                Seconds, bWaterContact ? 3. : Uptake, Rate, bWetBootsOnPlant);
     if (Wardrobe.IsValid()) Wardrobe->Sample(*Island.Get(), Air, Seconds);
     if (IsValid(Layers))
     {

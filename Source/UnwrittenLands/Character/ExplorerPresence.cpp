@@ -185,6 +185,10 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
                 }
                 Dress->BootsAsset = LoadObject<USkeletalMesh>(nullptr,
                     TEXT("/Game/UnwrittenLands/Characters/Tailor/SK_HillBoots.SK_HillBoots"));
+                if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerTrack")) &&
+                    FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Tailor/M_TrackLeather")))
+                    Dress->BootFinish = LoadObject<UMaterialInterface>(nullptr,
+                        TEXT("/Game/UnwrittenLands/Characters/Tailor/M_TrackLeather.M_TrackLeather"));
                 if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerBriar")))
                 {
                     if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerRowan")) &&

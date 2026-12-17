@@ -143,7 +143,22 @@ if (k == 3.) {
     float zig = abs(frac(cm.y*.75+chevron)-.5);
     base = lerp(base,Thread.rgb,mid*.74*(1.-smoothstep(.045,.118,zig)));
 }
+"""
+
+# This is shared by base color and roughness. The original material keeps
+# its aggregate channel, including on machines without the local boot rig.
+HILL_WATER = """
 float water = lerp(saturate(Wading),saturate(Rain),smoothstep(34.,44.,Rest.z));
+"""
+TRACK_WATER = """
+// The rig faces +Y. Bind-pose X identifies each foot through a crossover step.
+float footWet = Rest.x > 0. ? LeftWet : RightWet;
+float amount = saturate(footWet < 0. ? Wading : footWet);
+// The welt and sole hold water longest. Ease into the rain-damp breeches.
+float shaft = smoothstep(1.6,34.,Rest.z);
+float water = lerp(amount*(1.-.18*shaft),saturate(Rain),smoothstep(34.,44.,Rest.z));
+"""
+FINISH = """
 float wet = water*(1.-.13*coarse*tide*(1.-water));
 return saturate(base * Cut.y * (1.+wear) * (1.-(k == 7. ? .11 : lerp(.44,.36,skin))*wet));
 """
@@ -158,10 +173,12 @@ return normalize(float3(fade*finish,1.));
 """
 
 
-def material(u):
-    name = "M_HillCloth"
+def material(u, *, track_leather=False):
+    name = "M_TrackLeather" if track_leather else "M_HillCloth"
     assets = u.EditorAssetLibrary
     if assets.does_asset_exist(ROOT+"/"+name):
+        if track_leather:
+            raise RuntimeError("Preserving existing "+name)
         return assets.load_asset(ROOT+"/"+name)
     lib = u.MaterialEditingLibrary
     m = u.AssetToolsHelpers.get_asset_tools().create_asset(name, ROOT, u.Material, u.MaterialFactoryNew())
@@ -175,8 +192,8 @@ def material(u):
             expr.set_editor_property(key, value)
         return expr
 
-    def scalar(label):
-        return node("ScalarParameter", parameter_name=label, default_value=0.)
+    def scalar(label, default=0.):
+        return node("ScalarParameter", parameter_name=label, default_value=default)
 
     def dye(label, *rgb):
         return node("VectorParameter", parameter_name=label, default_value=u.LinearColor(*rgb, 1.))
@@ -191,22 +208,28 @@ def material(u):
     rest = node("VertexInterpolator")
     assert lib.connect_material_expressions(node("PreSkinnedPosition"), "", rest, "")
     rain, wading = scalar("FabricWetness"), scalar("BootWetness")
+    wet_inputs = dict(Rest=rest, Rain=rain, Wading=wading)
+    water = HILL_WATER
+    if track_leather:
+        water = TRACK_WATER
+        wet_inputs.update(LeftWet=scalar("LeftBootWetness", -1.),
+                          RightWet=scalar("RightBootWetness", -1.))
     uv = node("TextureCoordinate")
     data = node("TextureCoordinate", coordinate_index=1)
     mp = u.MaterialProperty
-    output(mp.MP_BASE_COLOR, "Fulling and dye", SURFACE, Grain=uv, Cut=data, Rest=rest,
-           Rain=rain, Wading=wading, Madder=dye("Russet", .276, .078, .036),
+    output(mp.MP_BASE_COLOR, "Fulling and dye", SURFACE + water + FINISH, Grain=uv, Cut=data,
+           Madder=dye("Russet", .276, .078, .036),
            Linen=dye("Flax", .442, .332, .213), Slate=dye("Breeches", .067, .066, .055),
            Braid=dye("Braid", .077, .043, .027), Leather=dye("Oxhide", .103, .038, .016),
            Edge=dye("Buffed leather", .19, .075, .029), Sole=dye("Sole", .038, .021, .012),
-           Metal=dye("Old brass", .54, .307, .091), Thread=dye("Thread", .461, .261, .095))
+           Metal=dye("Old brass", .54, .307, .091), Thread=dye("Thread", .461, .261, .095),
+           **wet_inputs)
     output(mp.MP_NORMAL, "Twill and pores", RELIEF, Grain=uv, Cut=data)
     output(mp.MP_METALLIC, "Brass fittings", "return .82*step(abs(Cut.x-7.),.25);", Cut=data)
-    output(mp.MP_ROUGHNESS, "Absorption and polish", """
-float wet = lerp(saturate(Wading),saturate(Rain),smoothstep(34.,44.,Rest.z));
+    output(mp.MP_ROUGHNESS, "Absorption and polish", water + """
 float dry = Cut.x<3.5 || Cut.x>7.5 ? .86 : Cut.x>6.5 ? .38 : Cut.x<4.5 ? .59 : .5;
-return clamp(dry-.27*wet+.2*(1.-Cut.y),.22,.98);
-""", Cut=data, Rain=rain, Wading=wading, Rest=rest)
+return clamp(dry-.27*water+.2*(1.-Cut.y),.22,.98);
+""", Cut=data, **wet_inputs)
     output(mp.MP_OPACITY_MASK, "First person clearance", """
 return lerp(1.,step(15.,distance(Eye,Point))*(1.-step(143.,Rest.z)),NearView);
 """, Eye=node("CameraPositionWS"), Point=node("WorldPosition"), Rest=rest, NearView=scalar("NearView"))

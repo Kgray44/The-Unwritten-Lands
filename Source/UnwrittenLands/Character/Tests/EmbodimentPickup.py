@@ -22,6 +22,16 @@ def read(path, pickup):
             or int(creek)!=sum(v.get("creek",0) for _,v in records)):
         raise ValueError("Incomplete plant log")
     flags = {k for k in args if k.startswith("-") and not k.startswith(("-abslog=", "-ExecCmds=", "-NoPlantPickup"))}
+    if "-ExplorerTrack" in flags:
+        if text.count("EMBODY_TRACK active=M_TrackLeather")!=1:
+            raise ValueError("Need the per-foot material")
+        for kind,sample in records:
+            if kind=="PICKUP":
+                l,r = sample["left"],sample["right"]
+                if not 0.<=min(l,r)<=max(l,r)<=1. or abs(max(l,r)-sample["wet"])>.0002:
+                    raise ValueError("Invalid left/right wetness or aggregate")
+                if not pickup and abs(l-r)>.0002:
+                    raise ValueError("Control boots must have equal moisture")
     return flags,start,records
 
 
@@ -45,6 +55,12 @@ def compare(base,new):
             expected = .18*min(1.,pending["depth"]/6.)
             if (0.<dt<=.15 and a["wet"]<.001 and abs(b["wet"]-expected)<.001
                     and pending["boots"]<.001):
+                if "-ExplorerTrack" in base[0]:
+                    side = "left" if pending["side"] else "right"
+                    other = "right" if pending["side"] else "left"
+                    if abs(b[side]-expected)>.001 or abs(b[other]-a[other])>.001:
+                        raise ValueError("First splash did not stay on the planted boot")
+                    print("PASS isolated contact",side,b[side],other,b[other])
                 proof.append((pending["t"],pending["depth"],round(dt,4),a["wet"],b["wet"]))
             pending = None
     if not entered or not proof:

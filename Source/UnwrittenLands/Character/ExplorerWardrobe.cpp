@@ -557,7 +557,7 @@ void UExplorerWardrobe::BeginPlay()
     }
     AddTickPrerequisiteComponent(Body.Get());
     AddTickPrerequisiteComponent(Gear.Get());
-    auto Dress=[&](USkeletalMesh* Asset) -> USkeletalMeshComponent*
+    auto Dress=[&](USkeletalMesh* Asset, UMaterialInterface* Finish) -> USkeletalMeshComponent*
     {
         if (!Asset || Asset->GetSkeleton()!=Body->GetSkeletalMeshAsset()->GetSkeleton()) return nullptr;
         auto* Skin=NewObject<USkeletalMeshComponent>(Walker,NAME_None,RF_Transient);
@@ -565,11 +565,13 @@ void UExplorerWardrobe::BeginPlay()
         PrepareGarment(Skin,Body.Get());
         Skin->SetLeaderPoseComponent(Body.Get());
         Skin->RegisterComponent();
-        Garments.Add(Skin->CreateDynamicMaterialInstance(0));
+        auto* Fabric=Skin->CreateDynamicMaterialInstance(0,Finish);
+        Garments.Add(Fabric);
+        if (Asset==BootsAsset && Finish) BootLeather=Fabric;
         return Skin;
     };
-    Tunic=Dress(TunicAsset);
-    Boots=Dress(BootsAsset);
+    Tunic=Dress(TunicAsset,nullptr);
+    Boots=Dress(BootsAsset,BootFinish.Get());
     const FName Head(TEXT("head"));
     if (PortraitAsset && Body->GetBoneIndex(Head)!=INDEX_NONE)
     {
@@ -791,6 +793,11 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
         if (!Mat) continue;
         Mat->SetScalarParameterValue(TEXT("FabricWetness"),Gear->FabricWetness);
         Mat->SetScalarParameterValue(TEXT("BootWetness"),Gear->BootWetness);
+    }
+    if (BootLeather)
+    {
+        BootLeather->SetScalarParameterValue(TEXT("LeftBootWetness"),Gear->LeftBootWetness);
+        BootLeather->SetScalarParameterValue(TEXT("RightBootWetness"),Gear->RightBootWetness);
     }
     if (!Mantle || !IsValid(Cloak) || !Cloak->IsVisible()) return;
     auto& M=*Mantle;

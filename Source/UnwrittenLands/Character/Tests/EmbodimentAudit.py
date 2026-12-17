@@ -29,7 +29,7 @@ counters = (
 
 trial_flags = ("Embodiment", "ExplorerStride", "ExplorerLayers", "ExplorerBody", "ExplorerPack",
                "ExplorerOutfit", "ExplorerExpression", "ExplorerNoCloak", "ExplorerClassicPortrait", "ExplorerBriar",
-               "ExplorerHazel", "ExplorerWillow", "ExplorerLinden", "ExplorerRowan", "ExplorerIris", "ExplorerRidge", "PortraitCost", "ExplorerShots")
+               "ExplorerHazel", "ExplorerWillow", "ExplorerLinden", "ExplorerRowan", "ExplorerIris", "ExplorerRidge", "ExplorerTrack", "PortraitCost", "ExplorerShots")
 
 
 def trial_options(stream):

@@ -77,6 +77,30 @@ struct FBootContact
     }
 };
 
+// A dry step cannot spread moisture to the other boot. Rain and sustained
+// immersion still feed both shoes on the same exposure sample. Keep the
+// old scalar at the higher value for clothing without a per-side mask.
+struct FBootPair
+{
+    FBootContact Left,Right;
+
+    void Record(bool IsLeft, double Depth)
+    {
+        (IsLeft ? Left : Right).Record(Depth);
+    }
+
+    float Sample(float& L, float& R, double Rain, double Seconds,
+                 double Uptake, double Drying, bool Pickup)
+    {
+        const bool Equal=L==R;
+        L=float(Wetness(L,Rain,Seconds,Uptake,Drying));
+        R=Equal ? L : float(Wetness(R,Rain,Seconds,Uptake,Drying));
+        L=float(Left.Apply(L,Pickup ? Seconds : 0.));
+        R=float(Right.Apply(R,Pickup ? Seconds : 0.));
+        return std::max(L,R);
+    }
+};
+
 // Damped support at the nape (0) and temples (1 and 2). The response
 // uses the same coefficients in the Unreal vector and scalar fixtures.
 // Air is metres per second relative to each root. Drift is centimetres.

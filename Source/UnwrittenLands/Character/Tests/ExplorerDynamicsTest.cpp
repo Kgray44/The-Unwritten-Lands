@@ -76,6 +76,44 @@ int main()
         assert(Boot.Apply(.8, Dt)==.8);
     }
     std::printf("EXPLORER_BOOT PASS dry support, shallow and deep water, contact retention and expiry\n");
+    // Distinct contacts with one material slot. The legacy parameter stays
+    // equal to the stronger result even after a crossing or a dry interval.
+    FBootPair Pair;
+    float Left=0.f, Right=0.f;
+    Pair.Record(false,7.);
+    Pair.Record(true,1.);
+    Pair.Record(true,Invalid);
+    float Both=Pair.Sample(Left,Right,0.,.1,.16,.01,true);
+    assert(Both==Right && Right==.18f && Left==.03f);
+    Pair.Record(true,8.);
+    Both=Pair.Sample(Left,Right,0.,.1,.16,.01,true);
+    assert(Both==Left && Left==.18f && Right<.18f);
+    Pair.Record(true,8.);
+    Both=Pair.Sample(Left,Right,0.,.2,.16,.01,false);
+    assert(Both==Left && Left<.18f);
+    float DryLeft=Left;
+    Pair.Sample(Left,Right,0.,.1,.16,.01,true);
+    assert(Left<DryLeft);
+    Left=Right=0.f;
+    Pair.Record(true,3.);
+    Pair.Sample(Left,Right,0.,.35,.16,.01,true);
+    assert(Left==0.f && Right==0.f);
+    float Legacy=0.f;
+    FBootContact Single;
+    for(int i=0;i<240;++i)
+    {
+        double Rain=i>120 ? 1. : .0;
+        double Step=(i%7==0) ? .08 : .12;
+        double Depth=(i%11==0) ? (i%9) : 0.;
+        double Uptake=i>200 ? 3. : .16;
+        Single.Record(Depth);
+        Pair.Record(i%2==0,Depth);
+        Legacy=float(Wetness(Legacy,Rain,Step,Uptake,.03));
+        Legacy=float(Single.Apply(Legacy,Step));
+        Both=Pair.Sample(Left,Right,Rain,Step,Uptake,.03,true);
+        assert(Both==Legacy && Both==std::max(Left,Right));
+    }
+    std::printf("EXPLORER_PAIR_BOOT PASS left, right, dry, expiry, disabled, 240 matched legacy samples\n");
     assert(Wetness(-1, 0, 0, 1, 1) == 0);
     assert(Wetness(2, 0, 0, 1, 1) == 1);
     assert(Wetness(.5, 1, -1, 1, 1) == .5);

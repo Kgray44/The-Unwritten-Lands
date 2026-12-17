@@ -90,6 +90,10 @@ public:
     UPROPERTY(BlueprintReadOnly, Category="Fabric")
     float BootWetness = 0.f;
     UPROPERTY(BlueprintReadOnly, Category="Fabric")
+    float LeftBootWetness = 0.f;
+    UPROPERTY(BlueprintReadOnly, Category="Fabric")
+    float RightBootWetness = 0.f;
+    UPROPERTY(BlueprintReadOnly, Category="Fabric")
     FVector StrapOffset = FVector::ZeroVector;
     UPROPERTY(BlueprintReadOnly, Category="Fabric")
     bool bWaterContact = false;
@@ -121,5 +125,5 @@ private:
     UPROPERTY(BlueprintReadOnly, Transient, Category="Footing", meta=(AllowPrivateAccess="true"))
     double LastSample = -1.;
     FGuid SampleWorld;
-    ExplorerDynamics::FBootContact PendingBoot;
+    ExplorerDynamics::FBootPair PendingBoot;
 };

@@ -102,6 +102,9 @@ public:
     TObjectPtr<USkeletalMesh> TunicAsset;
     UPROPERTY(EditDefaultsOnly, Category="Fitting")
     TObjectPtr<USkeletalMesh> BootsAsset;
+    // Optional single-slot leather with per-side wetness in the reference pose.
+    UPROPERTY(EditDefaultsOnly, Category="Fitting")
+    TObjectPtr<UMaterialInterface> BootFinish;
     UPROPERTY(EditDefaultsOnly, Category="Fitting")
     TObjectPtr<UStaticMesh> PortraitAsset;
     // Optional compatible face material. Leave empty to use the fitted mesh's own finish.
@@ -191,6 +194,8 @@ private:
     TObjectPtr<UMaterialInstanceDynamic> Face;
     UPROPERTY(Transient)
     TArray<TObjectPtr<UMaterialInstanceDynamic>> Garments;
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> BootLeather;
     TSharedPtr<FExplorerMantle> Mantle;
     TSharedPtr<FExplorerHair> Hair;
     bool bNearView = false;
