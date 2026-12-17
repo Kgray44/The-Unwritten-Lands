@@ -10,7 +10,8 @@ from .Source import ROOT, verify_asset
 REFERENCE = "/Game/UnwrittenLands/Environment/"
 DEST = "/Game/UnwrittenLands/Performance/Canopy"
 HOOK = "Content/Python/Companion.py"
-OUTLET = "1273e92ae710e35f713dd2b447e479630767ea6ca17feb56aeef42a02be53d70"
+OUTLET = {"1273e92ae710e35f713dd2b447e479630767ea6ca17feb56aeef42a02be53d70",
+          "8ae99da1fb5e051b85dd9b882c0b8c3372513b75a03fe5e81f3fce139b373c6e"}
 FIRS = {4: 7342, 5: 7357}
 REVIEWED = {"6f9cfd3a822ece99055518a92ec53bb4215801b03124cf59fbf76d45fd12150a",
             "451adff8b3d72446cc8199f24597764d22744e283c16ff3ab140560ae86d4363",
@@ -19,6 +20,7 @@ REQUIRED = ("-CompanionTest", "-unattended", "-PairedFace", "-PairAudit", "-Expe
             "-CreekPair", "-MeadowAudit", "-WaymarkTest", "-FaceControls", "-GustDisplay",
             "-RainAudit", "-SwellTest", "-WindDial", "-csvGpuStats", "-csvCategories=GPUMem")
 CONFLICT = ("-outlet", "-classiccoast", "-ringage", "-ringfixed", "-stoneaudit",
+            "-fieldgrass", "-meadowchance", "-meadowpace", "-meadowwork", "-meadownativelod",
             "-glint", "-creekflow", "-creeklens", "-cloud", "-nocloud", "-moonclouds",
             "-pairedmoon", "-pairedwind", "-pairedsun", "-holdsun", "-cleartrial", "-opaquetrial",
             "-viewaudit", "-reach", "-channel", "-soil", "-raincompact", "-motiontrace", "-budgetprobe",
@@ -168,7 +170,14 @@ def verify(u, trial, host, peer, phase):
 
 def patched(source):
     digest = sha256(source.encode()).hexdigest()
-    require(digest in REVIEWED or digest == OUTLET)
+    require(digest in REVIEWED or digest in OUTLET)
+    # Companion can change a material in the editor before prepare() runs.
+    # Reject a mixed request before either control can edit the island.
+    anchor = "gs = u.GameplayStatics\n"
+    guard = '''if "-sprays" in u.SystemLibrary.get_command_line().lower():
+    if any(key in u.SystemLibrary.get_command_line().lower() for key in ("-fieldgrass", "-glintcontrol")):
+        raise ValueError("Isolate the fir experiment from grass and creek controls")
+'''
     begin = "    options = u.SystemLibrary.get_command_line()\n"
     join = '            u.log(f"GENESIS_PAIR joined '
     stop = '                u.SystemLibrary.execute_console_command(host,"CsvProfile STOP",local.get_controller())\n'
@@ -183,8 +192,9 @@ def patched(source):
             sys.path.pop(0)
         sprays = fir_test.prepare(u, options, player_launched, version=VERSION)
 '''
-    setup = setup.replace("VERSION", "5" if digest == OUTLET else "4")
-    result = s.once(source, begin, begin+setup)
+    setup = setup.replace("VERSION", "5" if digest in OUTLET else "4")
+    result = s.once(source, anchor, anchor+guard)
+    result = s.once(result, begin, begin+setup)
     result = s.once(result, join, '            if sprays:\n                fir_test.verify(u, sprays, host, peer, "join")\n'+join)
     result = s.once(result, stop, stop+'                if sprays:\n                    fir_test.verify(u, sprays, host, peer, "finish")\n')
     compile(result, HOOK, "exec")

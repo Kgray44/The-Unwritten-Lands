@@ -59,3 +59,7 @@ For a separate pressure diagnostic use one `-csvCategories=GPUMem,VSM` argument 
 Core 056 `1f650b7` changes the default geometry, count and grass handling. Select the expected recipe from the reviewed Companion source. V4 keeps 7,342 trees per world. V5 requires 7,357. The join and finish checks still require both actual parent materials and authored 145 m distance. Abort on map mismatch. Reject the outlet diagnostic, stone, classic coast, creek and lighting selectors in this isolated trial. Unmodified saved materials apply to each version's own control.
 
 **PASS** for eight tests, both generated scripts and original hydrated assets. **NOT RUN** for actual 056 camera or canopy parameters, runtime trial, VSM or speed. Compare each arm within a single recipe. Never infer a shader gain across the map change. Remove the optional hook and selector to roll back.
+
+## 057 · Isolate editor overrides
+
+At `552d4c0`, Companion can set M_FieldGrass before fir preparation. Its clearance rule affects planting. Guard mixed grass or creek material requests before the first control and also reject meadow diagnostic switches at selector validation. The new source still requires 7,357 firs per world. **PASS** for eight offline tests, three temporary dry applications (branch, 056, 057), fifteen command guard simulations and the three original hydrated asset hashes. **NOT RUN** for editor execution, vertex motion, GPU timing or VSM pressure. No editor writes from this return.

@@ -114,6 +114,9 @@ class SpraysTest(unittest.TestCase):
         self.assertLess(result.index('fir_test.verify(u, sprays, host, peer, "join")'), result.index("GENESIS_PAIR joined"))
         self.assertLess(result.index("CsvProfile STOP"), result.index('fir_test.verify(u, sprays, host, peer, "finish")'))
         self.assertLess(result.index("fir_test.prepare"), result.index("level.editor_request_begin_play"))
+        for control in ('if "-FieldGrassControl"', 'if "-GlintControl"'):
+            if control in original:
+                self.assertLess(result.index("Isolate the fir experiment"), result.index(control))
         self.assertEqual(original.count("if player_launched():"), result.count("if player_launched():"))
         with self.assertRaises(ValueError):
             Trial.patched(original+"\n")
@@ -123,6 +126,8 @@ class SpraysTest(unittest.TestCase):
             self.assertEqual(Trial.selection(COMMAND+arm), arm)
         bad = COMMAND+"both"
         for val in (bad+" -OutletSaved", bad+" -ClassicCoast", bad+" -StoneAudit", bad+" -RingAgeTrial",
+                    bad+" -FieldGrassControl", bad+" -Other=-fieldgrasscontrol", bad+" -MeadowChance",
+                    bad+" -MeadowNativeLOD", bad+" -MeadowWork", bad+" -MeadowPace",
                     bad+" -FacetSaved", bad+" -CloudMips", bad+" -spraysArm=wind", bad.replace("-unattended", "-game"),
                     bad+" -CreekLensPair", bad+" -ReachAudit", bad+" -OpaqueTrial",
                     bad+" -csvCategories=GPUMem,VSM", bad+" -ExecCmds=quit", bad.replace("py ", "run "),
