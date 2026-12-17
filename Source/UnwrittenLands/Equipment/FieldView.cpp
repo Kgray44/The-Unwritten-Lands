@@ -203,14 +203,25 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     // Enhanced Input's forced-key route submits IE_Pressed on every
     // held frame. Consume a single edge until the corresponding release.
     for (auto It=Latched.CreateIterator(); It; ++It)
-        if (!PC.IsInputKeyDown(*It) || PC.WasInputKeyJustReleased(*It)) It.RemoveCurrent();
+        if (!PC.IsInputKeyDown(*It) && !PC.WasInputKeyJustPressed(*It)) It.RemoveCurrent();
     auto Press=[&](FKey Key)
     {
         if (!PC.WasInputKeyJustPressed(Key) || Latched.Contains(Key)) return false;
-        if (PC.IsInputKeyDown(Key)) Latched.Add(Key);
+        // A forced key can report its last press and release together.
+        // Retire it on a neutral sample, never before testing that edge.
+        Latched.Add(Key);
         return true;
     };
     const auto& D=*Definition;
+#if WITH_EDITOR
+    static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence"));
+    if (Audit)
+        for (FKey Key : {D.Equip,EKeys::RightMouseButton,D.Shutter})
+            if (PC.WasInputKeyJustPressed(Key) || PC.WasInputKeyJustReleased(Key))
+                UE_LOG(LogTemp,Display,TEXT("FIELD_EDGE %s press=%d release=%d down=%d prior=%d goal=%d"),
+                    *Key.ToString(),PC.WasInputKeyJustPressed(Key),PC.WasInputKeyJustReleased(Key),
+                    PC.IsInputKeyDown(Key),Latched.Contains(Key),int(Action.Goal));
+#endif
     auto Free=[&](FKey Key)
     {
         if (!Key.IsValid()) return false;

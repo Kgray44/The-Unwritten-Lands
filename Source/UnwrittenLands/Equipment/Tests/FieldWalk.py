@@ -30,8 +30,7 @@ def route(world,pc,pawn,kit):
         u.SystemLibrary.execute_console_command(world,"Input."+("+" if down else "-")+"key "+name,pc)
     def tap(name):
         key(name,True)
-        yield 0.
-        yield 0.
+        yield .09
         key(name,False)
         yield .12
     def check(phase,first):
@@ -97,8 +96,7 @@ def route(world,pc,pawn,kit):
             u.log(f"FIELD_GRIP {side} wristCm={delta:.2f}")
         yield from evidence()
         key("RightMouseButton",True)
-        yield 0.
-        yield 0.
+        yield .46
         u.log(f"FIELD_HELD inspect phase={kit.camera_phase()} fov={gs.get_player_camera_manager(world,0).get_fov_angle():.2f}")
         key("RightMouseButton",False)
         yield .54
