@@ -8,6 +8,9 @@ MATERIAL = "M_WandererPortrait"
 MESH = "SM_WandererHead"
 
 
+HAZEL = "M_HazelFace"
+
+
 def portrait_material(u, tools, texture, name=MATERIAL):
     lib = u.MaterialEditingLibrary
     mat = tools.create_asset(name, ROOT, u.Material, u.MaterialFactoryNew())
@@ -42,8 +45,20 @@ def portrait_material(u, tools, texture, name=MATERIAL):
     # Keep the earlier response at zero and expose the new finish in the
     # Material Instance editor. It never changes world lighting or exposure.
     diffuse = node("ScalarParameter", parameter_name="FiberDiffusion",
-                   default_value=1. if name == "M_BriarFace" else 0.)
+                   default_value=1. if name in ("M_BriarFace", HAZEL) else 0.)
     finish = {"Softness": (diffuse, "")}
+    local = node("PreSkinnedPosition")
+    acting = vector("FaceMotion")
+    detail = {}
+    skin_code = mask_code = sweep_code = offset = ""
+    if name == HAZEL:
+        from EmbodimentHazel import HAZEL_SKIN, HAZEL_MASK, HAZEL_SWEEP
+        interp = node("VertexInterpolator")
+        assert lib.connect_material_expressions(local, "", interp, "")
+        detail = dict(RestCm=(interp, ""), Acting=acting,
+                      Width=(node("ScalarParameter", parameter_name="BrowHalfWidthCm", default_value=.305), ""),
+                      BrowStrength=(node("ScalarParameter", parameter_name="BrowDensity", default_value=.94), ""))
+        skin_code, mask_code, sweep_code, offset = HAZEL_SKIN, HAZEL_MASK, HAZEL_SWEEP, "comb + "
     connect("Complexion, limbal ring, iris and layered hair", props.MP_BASE_COLOR, """
 float rain = saturate(Damp);
 // Keep the atlas variation of the cheeks, lips and brow under the complexion.
@@ -74,12 +89,12 @@ float strand = saturate(Softness) * Regions.b;
 float fiber = sin(Chart.x*6575. + 1.22*sin(Chart.y*74.));
 lock *= 1. + strand * (.035 + .083*fiber*(1.-smoothstep(.00024,.0012,fwidth(Chart.x))));
 brow *= 1. - .11*lower*saturate(Softness);
-float3 base = lerp(skin, lock, Regions.r);
+""" + skin_code + """float3 base = lerp(skin, lock, Regions.r);
 base = lerp(base, globe, Regions.g);
 return saturate(lerp(base, brow, Regions.b*(1.0-Regions.r)));
 """, Pigment=(sample, ""), Chart=(chart, ""),
             Complexion=vector("SkinTone", .424, .246, .151), IrisTint=vector("IrisColor", .062, .048, .023),
-            HairTint=vector("HairColor", .033, .016, .009), SignOfFace=(side, ""), **surface, **finish)
+            HairTint=vector("HairColor", .033, .016, .009), SignOfFace=(side, ""), **surface, **finish, **detail)
     connect("Cut strands and clear cornea", props.MP_OPACITY_MASK, """
 // Preserve opaque skin across the margins of small UV charts at distant mips.
 float coverage = saturate(dot(Regions.rgb, float3(1,1,1)));
@@ -87,7 +102,7 @@ float fine = Regions.b*(1.-Regions.r);
 float lash = smoothstep(.175,.183,Chart.y);
 float lower = smoothstep(.275,.299,Chart.y);
 float mask = CoverageAlpha * (1.-fine*(.265 + .19*lash + (.16-.058*saturate(Softness))*lower));
-return lerp(1.0, mask, coverage*(1.0-Regions.r*Regions.b));
+""" + mask_code + """return lerp(1.0, mask, coverage*(1.0-Regions.r*Regions.b));
 """, CoverageAlpha=(sample, "A"), Regions=(colors, ""), Chart=(chart, ""), **finish)
     connect("Soft backlit fibers and moist eye surface", props.MP_SPECULAR, """
 float previous = lerp(.14, .31 + .06*Damp, saturate(SignOfFace));
@@ -157,13 +172,13 @@ float2 s = sin(Angles.xy), c = cos(Angles.xy);
 float3 v = float3(c.y*p.x-s.y*p.z,p.y,s.y*p.x+c.y*p.z);
 float3 delta = float3(c.x*v.x-s.x*v.y,s.x*v.x+c.x*v.y,v.z)-p;
 float3 rotateEye = delta.x*Front.xyz + delta.y*right + delta.z*Axis.xyz;
-return expression + browLift + Weight * lerp(-Axis.xyz * (.93*blink), hair, Strand)+Eye*rotateEye;
+""" + sweep_code + """return """ + offset + """expression + browLift + Weight * lerp(-Axis.xyz * (.93*blink), hair, Strand)+Eye*rotateEye;
 """, Seconds=(node("Time"), ""), Axis=(node("ObjectOrientation"), ""),
             Chart=(chart, ""), Strand=(colors, "R"), Weight=(colors, "A"), Drift=(drift, ""), Damp=(wet, ""),
-            Motion=vector("FaceMotion"), LeftTip=vector("TempleL"), RightTip=vector("TempleR"), Loose=(colors, "B"),
+            Motion=acting, LeftTip=vector("TempleL"), RightTip=vector("TempleR"), Loose=(colors, "B"),
             Clump=(node("ScalarParameter", parameter_name="RainClumping", default_value=.76), ""),
             LengthCm=(node("ScalarParameter", parameter_name="TipLengthCm", default_value=.45), ""),
-            Eye=(colors, "G"), LocalCm=(node("PreSkinnedPosition"), ""),
+            Eye=(colors, "G"), LocalCm=(local, ""),
             Angles=(node("VectorParameter", parameter_name="Gaze", default_value=u.LinearColor(0,0,0,0)), ""),
             Front=(node("VectorParameter", parameter_name="Facing", default_value=u.LinearColor(1,0,0,0)), ""))
     lib.layout_material_expressions(mat)
@@ -193,6 +208,18 @@ def remove_clear_shell(data):
     for field in ("vertices", "colors", "normals", "uv"):
         data[field] = [data[field][i] for i in keep]
     data["faces"] = triangles
+
+
+def author_hazel(u):
+    assets = u.EditorAssetLibrary
+    if assets.does_asset_exist(ROOT + "/" + HAZEL):
+        raise RuntimeError("Preserving existing " + HAZEL)
+    assert assets.does_asset_exist(ROOT + "/SM_BriarFace")
+    texture = assets.load_asset(ROOT + "/" + TEXTURE)
+    assert isinstance(texture, u.Texture2D)
+    mat = portrait_material(u, u.AssetToolsHelpers.get_asset_tools(), texture, HAZEL)
+    assert assets.save_loaded_asset(mat, False)
+    u.log("EMBODY_PORTRAIT PASS " + mat.get_path_name())
 
 
 def author(u, windward=False, briar=False):
@@ -280,8 +307,11 @@ if __name__ == "__main__":
     options = ue.SystemLibrary.get_command_line().split()
     assert "-unattended" in options and "-AuthorWanderer" in options
     try:
-        assert not ("-AuthorBriarFace" in options and "-AuthorWindwardFace" in options)
-        author(ue, windward="-AuthorWindwardFace" in options, briar="-AuthorBriarFace" in options)
+        assert len(set(options) & {"-AuthorHazel", "-AuthorBriarFace", "-AuthorWindwardFace"}) <= 1
+        if "-AuthorHazel" in options:
+            author_hazel(ue)
+        else:
+            author(ue, windward="-AuthorWindwardFace" in options, briar="-AuthorBriarFace" in options)
     except Exception:
         ue.log_error(traceback.format_exc())
         ue.log("EMBODY_PORTRAIT FAIL")
