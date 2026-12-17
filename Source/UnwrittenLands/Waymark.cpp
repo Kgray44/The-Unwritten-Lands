@@ -15,9 +15,9 @@ namespace
 {
 AIsland* SoloIsland(AHorizonController* PC)
 {
-    if (!PC->IsLocalController() || PC->GetNetMode()!=NM_Standalone || !PC->GetCharacter()) return nullptr;
+    if (!PC->IsLocalController() || !PC->GetLocalPlayer() || PC->GetNetMode()!=NM_Standalone || !IsValid(PC->GetCharacter())) return nullptr;
     TActorIterator<AIsland> It(PC->GetWorld());
-    return It && It->Ready && !It->IsShowcase() ? *It : nullptr;
+    return It && It->Ready && It->WorldId.IsValid() && !It->IsShowcase() ? *It : nullptr;
 }
 
 FName RegionName(UWorld* World)
@@ -28,6 +28,21 @@ FName RegionName(UWorld* World)
 FString Prefix()
 {
     return FParse::Param(FCommandLine::Get(), TEXT("WaymarkTest")) ? TEXT("Probe_") : TEXT("Waymark_");
+}
+
+bool DryFooting(const ACharacter& Walker, const AIsland& Island)
+{
+    return Walker.GetCharacterMovement()->IsMovingOnGround() &&
+        Walker.GetActorLocation().Z-Island.GetActorLocation().Z>=105.;
+}
+
+TArray<FString> WaymarkSlots()
+{
+    TArray<FString> Slots;
+    const FString Folder=FPaths::ProjectSavedDir()/TEXT("SaveGames");
+    IFileManager::Get().FindFiles(Slots,*(Folder/(Prefix()+TEXT("*.sav"))),true,false);
+    Slots.Sort([](const FString& A,const FString& B){return A>B;});
+    return Slots;
 }
 
 UWaymark* Capture(AIsland* Island)
@@ -221,62 +236,121 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
     return true;
 }
 
+FLocalWalkState AHorizonController::LocalWalkState() const
+{
+    FLocalWalkState Result;
+    if (!IsLocalController() || !GetLocalPlayer() || !GetWorld()) return Result;
+    Result.bLocal=true;
+    Result.bSolo=GetNetMode()==NM_Standalone;
+    Result.bJourneySucceeded=JourneySucceeded;
+    Result.JourneyMessage=LastJourneyMessage;
+    Result.CooldownSeconds=FMath::Max(0.,NextVisit-GetWorld()->GetRealTimeSeconds());
+    if (const auto* Overlay=Cast<AWaymarkHUD>(GetHUD()))
+        Result.bCleanView=Overlay->CleanView || Overlay->CaptureFrame==GFrameCounter;
+    const ACharacter* Walker=GetCharacter();
+    TActorIterator<AIsland> It(GetWorld());
+    if (!It) return Result;
+    Result.bShowcase=It->IsShowcase();
+    Result.bReady=It->Ready && It->WorldId.IsValid() && IsValid(Walker);
+    if (!Result.bReady) return Result;
+    Result.bSprinting=Sprinting;
+    Result.bFirstPerson=FirstPerson && Current.Get()==Walker && GetViewTarget()==Walker;
+    Result.bWaymarks=Result.bSolo && !Result.bShowcase;
+    Result.bCanSave=Result.bWaymarks && Result.CooldownSeconds<=0.f && DryFooting(*Walker,**It);
+    return Result;
+}
+
+void AHorizonController::JourneyResult(const FString& Message, bool Success)
+{
+    LastJourneyMessage=Message;
+    JourneySucceeded=Success;
+    Notify(Message);
+}
+
+TArray<FWaymarkRow> AHorizonController::WaymarkPage(int32 Offset, int32 Count) const
+{
+    TArray<FWaymarkRow> Rows;
+    if (Offset<0 || Count<=0 || !LocalWalkState().bWaymarks) return Rows;
+    const auto Slots=WaymarkSlots();
+    if (!Slots.IsValidIndex(Offset)) return Rows;
+    const int32 Size=FMath::Min3(Count,12,Slots.Num()-Offset);
+    Rows.Reserve(Size);
+    for (int32 Index=Offset; Index<Offset+Size; ++Index)
+    {
+        FWaymarkRow& Row=Rows.AddDefaulted_GetRef();
+        Row.Number=Index+1;
+        Row.SlotId=FPaths::GetBaseFilename(Slots[Index]);
+        Row.SavedUtc=IFileManager::Get().GetTimeStamp(*(FPaths::ProjectSavedDir()/TEXT("SaveGames")/Slots[Index]));
+    }
+    return Rows;
+}
+
+void AHorizonController::OpenWaymark(const FString& SlotId)
+{
+    ReadWaymark(false,&SlotId);
+}
+
 void AHorizonController::SaveWaymark()
 {
     AIsland* Island=SoloIsland(this);
-    if (!Island) { Notify(TEXT("Saving is available in solo play.")); return; }
-    if (!GetCharacter()->GetCharacterMovement()->IsMovingOnGround() ||
-        GetCharacter()->GetActorLocation().Z-Island->GetActorLocation().Z<105.)
-    { Notify(TEXT("Find dry ground to save.")); return; }
-    if (GetWorld()->GetTimeSeconds()<NextVisit) return;
-    NextVisit=GetWorld()->GetTimeSeconds()+.75;
+    if (!Island) { JourneyResult(TEXT("Saving is available in solo play.")); return; }
+    if (!DryFooting(*GetCharacter(),*Island))
+    { JourneyResult(TEXT("Find dry ground to save.")); return; }
+    if (GetWorld()->GetRealTimeSeconds()<NextVisit) { JourneyResult(TEXT("Give the journey a moment.")); return; }
+    NextVisit=GetWorld()->GetRealTimeSeconds()+.75;
     UWaymark* Mark=Capture(Island);
     Mark->LocalPosition=GetCharacter()->GetActorLocation()-Island->GetActorLocation();
     Mark->View=GetControlRotation();
-    Notify(Store(Mark,LastSlot) ? TEXT("Saved this spot. Press L to return.") : TEXT("Could not verify save. Earlier saves kept."));
+    const bool Saved=Store(Mark,LastSlot);
+    JourneyResult(Saved ? TEXT("Saved this spot. Press L to return.") : TEXT("Could not verify save. Earlier saves kept."),Saved);
 }
 
 void AHorizonController::NewIsland()
 {
     AIsland* Island=SoloIsland(this);
-    if (!Island) { Notify(TEXT("New islands are available in solo play.")); return; }
-    if (GetWorld()->GetTimeSeconds()<NextVisit) return;
-    NextVisit=GetWorld()->GetTimeSeconds()+1.;
+    if (!Island) { JourneyResult(TEXT("New islands are available in solo play.")); return; }
+    if (GetWorld()->GetRealTimeSeconds()<NextVisit) { JourneyResult(TEXT("Give the journey a moment.")); return; }
+    NextVisit=GetWorld()->GetRealTimeSeconds()+1.;
     UWaymark* Mark=Capture(Island);
     Mark->WorldId=FGuid::NewGuid();
     Mark->Recipe.Version=FMath::Clamp(Island->NewWorldVersion,1,2);
     Mark->Recipe.Seed=int32(Mark->WorldId.A);
     Mark->TerrainDigest=AIsland::RecipeDigest(Mark->Recipe);
     bool Fallback=false;
-    if (!Store(Mark,LastSlot)) { Notify(TEXT("Unable to save a new island. Staying here.")); return; }
-    if (!Island->Visit(*Mark,GetCharacter(),Fallback)) { Notify(TEXT("No safe landing. Staying here.")); return; }
+    if (!Store(Mark,LastSlot)) { JourneyResult(TEXT("Unable to save a new island. Staying here.")); return; }
+    if (!Island->Visit(*Mark,GetCharacter(),Fallback)) { JourneyResult(TEXT("No safe landing. Staying here.")); return; }
     SetControlRotation(FRotator(0.,0.,0.));
-    Notify(TEXT("New island saved.\nK  Save this spot     B  Cycle saves"));
+    JourneyResult(TEXT("New island saved.\nK  Save this spot     B  Cycle saves"),true);
 }
 
 void AHorizonController::ContinueWalk() { ReadWaymark(false); }
 void AHorizonController::EarlierWalk() { ReadWaymark(true); }
 
-void AHorizonController::ReadWaymark(bool Earlier)
+void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
 {
     AIsland* Island=SoloIsland(this);
-    if (!Island) { Notify(TEXT("Continue is available in solo play.")); return; }
-    if (GetWorld()->GetTimeSeconds()<NextVisit) return;
-    NextVisit=GetWorld()->GetTimeSeconds()+.75;
-    TArray<FString> Slots;
+    if (!Island) { JourneyResult(TEXT("Continue is available in solo play.")); return; }
+    if (GetWorld()->GetRealTimeSeconds()<NextVisit) { JourneyResult(TEXT("Give the journey a moment.")); return; }
+    NextVisit=GetWorld()->GetRealTimeSeconds()+.75;
+    const auto Slots=WaymarkSlots();
     const FString Folder=FPaths::ProjectSavedDir()/TEXT("SaveGames");
-    IFileManager::Get().FindFiles(Slots,*(Folder/(Prefix()+TEXT("*.sav"))),true,false);
-    if (!Slots.Num()) { Notify(TEXT("No saves yet. Press K on dry ground.")); return; }
-    Slots.Sort([](const FString& A,const FString& B){return A>B;});
+    if (!Slots.Num()) { JourneyResult(TEXT("No saves yet. Press K on dry ground.")); return; }
     int32 Index=Earlier ? (Slots.IndexOfByKey(LastSlot+TEXT(".sav"))+1)%Slots.Num() : 0;
+    if (Selected)
+    {
+        // Always resolve against a fresh listing. A new save must not shift the
+        // selected row, and arbitrary paths must never reach LoadGameFromSlot.
+        Index=Slots.IndexOfByKey(*Selected+TEXT(".sav"));
+        if (Index==INDEX_NONE) { JourneyResult(TEXT("That save is no longer available.")); return; }
+    }
     LastSlot=FPaths::GetBaseFilename(Slots[Index]);
     const int64 Size=IFileManager::Get().FileSize(*(Folder/Slots[Index]));
     UWaymark* Mark=Size>0 && Size<=65536 ? Cast<UWaymark>(UGameplayStatics::LoadGameFromSlot(LastSlot,0)) : nullptr;
     bool Fallback=false;
     if (!Mark || !Island->Visit(*Mark,GetCharacter(),Fallback))
-    { Notify(TEXT("Incompatible save kept. Press B to try an earlier one.")); return; }
+    { JourneyResult(TEXT("Incompatible save kept. Press B to try an earlier one.")); return; }
     SetControlRotation(Mark->View.ContainsNaN() ? FRotator::ZeroRotator : Mark->View);
     const FString Label = Index == 0 ? FString(TEXT("Latest save"))
         : FString::Printf(TEXT("Save %d of %d, newest first"),Index+1,Slots.Num());
-    Notify(Label + (Fallback ? TEXT("   |   Moved to a safe landing.") : TEXT("   |   Back at your spot.")));
+    JourneyResult(Label + (Fallback ? TEXT("   |   Moved to a safe landing.") : TEXT("   |   Back at your spot.")),true);
 }

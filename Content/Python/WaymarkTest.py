@@ -2,6 +2,7 @@
 import time
 import traceback
 import unreal as u
+from GenesisPlayer import player_launched
 
 assert "-WaymarkTest" in u.SystemLibrary.get_command_line()
 wind_test = "-WindTest" in u.SystemLibrary.get_command_line()
@@ -23,13 +24,17 @@ def finish():
         level.editor_request_end_play()
 
 def advance(dt):
-    global phase, next_time, original, second, saved, finished
+    global phase, next_time, original, second, saved, finished, selected
     if finished:
         if not level.is_in_play_in_editor():
             u.unregister_slate_post_tick_callback(handle)
             u.SystemLibrary.quit_editor()
         return
     try:
+        if player_launched():
+            u.log("GENESIS_WAYMARK DEFER player")
+            finish()
+            return
         if time.monotonic() > deadline:
             raise RuntimeError("Timeout")
         world = editor.get_game_world()
@@ -44,10 +49,17 @@ def advance(dt):
         pc = pawn.get_controller()
         pos = pawn.get_actor_location()
         actor = u.GameplayStatics.get_actor_of_class(world,u.Island)
+        state = pc.local_walk_state()
+        assert state.local and state.solo and state.ready and state.waymarks and not state.showcase
+        sample = actor.sample_environment(pos)
+        assert sample.valid and 0 <= sample.rain <= 1 and 0 <= sample.wetness <= 1
+        assert (sample.wind-actor.wind_at(sample.server_seconds)).length()<.001
+        assert abs(sample.gust-actor.gust_at(pos,sample.server_seconds,0.))<.001
+        assert not actor.sample_environment(u.Vector(200000,200000,0)).valid
         seed = actor.get_editor_property("recipe").get_editor_property("seed")
         if legacy:
             version=actor.get_editor_property("recipe").get_editor_property("version")
-            assert version==(1 if phase<=3 or phase==6 else 2)
+            assert version==(1 if phase<=3 or phase in (6,9) else 2)
             if phase==0:
                 actor.set_editor_property("new_world_version",2)
             u.log(f"GENESIS_LAYOUT phase={phase} version={version}")
@@ -67,12 +79,22 @@ def advance(dt):
         elif phase == 2:
             assert pawn.character_movement.is_moving_on_ground() and pos.x>300
             saved = pos
+            assert state.can_save
             pc.save_waymark()
-        elif phase == 3:
+            assert pc.local_walk_state().journey_succeeded
+            selected = pc.waymark_page(0,1)[0].slot_id
+            assert selected.startswith("Probe_") and not pc.waymark_page(-1,1)
+            assert len(pc.waymark_page(0,100))<=12
             pc.new_island()
+            assert not pc.local_walk_state().journey_succeeded
+        elif phase == 3:
+            assert seed==original
+            pc.new_island()
+            assert pc.local_walk_state().journey_succeeded
         elif phase == 4:
             assert seed != original and abs(pos.x)<10 and pawn.character_movement.is_moving_on_ground()
             second = seed
+            assert pc.waymark_page(1,1)[0].slot_id==selected
             input_cmd("+key B")
             next_time = now
         elif phase == 5:
@@ -90,7 +112,15 @@ def advance(dt):
                 observed = mid.get_scalar_parameter_value("SwellGain")
                 assert air>13 and gain>1.15 and abs(gain-observed)<.04
                 u.log(f"GENESIS_WIND_RELOAD air={air:.3f} gain={gain:.3f} material={observed:.3f}")
-            u.log("GENESIS_WAYMARK PASS save, new, earlier, continue")
+            pc.open_waymark("../invalid")
+            assert not pc.local_walk_state().journey_succeeded
+        elif phase == 8:
+            assert seed==second
+            pc.open_waymark(selected)
+            assert pc.local_walk_state().journey_succeeded
+        elif phase == 9:
+            assert seed==original and (pos-saved).length()<10
+            u.log("GENESIS_WAYMARK PASS save, new, earlier, continue, selected, invalid, sample")
             finish()
         phase += 1
     except Exception:
