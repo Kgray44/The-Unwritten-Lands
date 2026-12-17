@@ -35,6 +35,13 @@ class RowGrid(unittest.TestCase):
             original = src["Island.cpp"]
             self.assertEqual(change[change.index(marker):], original[original.index(marker):])
             self.assertIn("Outflow.WithRunoff(LastWetness)", change)
+            if "GENESIS_FOAM_JOIN" in original:
+                # Both refinement paths feed the same completed water lattice.
+                finish = "Triangles=MoveTemp(Detailed);"
+                self.assertEqual(change[change.index(finish):], original[original.index(finish):])
+                self.assertLess(change.index("else Coast::ShoreGrid<Width>"), change.index(finish))
+                self.assertIn("SignedUV[I].Y=2.+Feed-", change)
+                self.assertIn('TEXT("RiverMouth"),FLinearColor(Outflow.X,Outflow.Y,LastWetness)', change)
 
     def test_one_shared_predicate(self):
         src, _ = t.inputs(t.ROOT)

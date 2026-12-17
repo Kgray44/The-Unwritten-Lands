@@ -28,7 +28,8 @@ PINS = {
 }
 TEST = "54f8ab2f242432a2b709cde836d031d6f0a191cf"
 RUNOFF = {**PINS,
-          "Island.cpp": "667746b01d635b0acd652fea56b1841579bca1d6",
+          "Island.cpp": ("667746b01d635b0acd652fea56b1841579bca1d6",
+                         "428c4f52f7e571001bbeeec726e99adbcf5792ca"),
           "CoastPlume.h": "99c3fe4395476e51e8d0f7ddd441f89084158c2c",
           "CoastRunoff.h": "72b6cc29d0f2ca5ee99285f847636b5b3a9205ae"}
 
@@ -39,7 +40,8 @@ def checked(path, pin):
     if len(data) > 131072:
         raise ValueError("Oversize source")
     data = data.replace(b"\r\n", b"\n")
-    if hashlib.sha1(b"blob %d\0" % len(data)+data).hexdigest() != pin:
+    reviewed = pin if isinstance(pin, tuple) else (pin,)
+    if hashlib.sha1(b"blob %d\0" % len(data)+data).hexdigest() not in reviewed:
         raise ValueError("Review changed " + path.name)
     return data.decode("utf-8")
 

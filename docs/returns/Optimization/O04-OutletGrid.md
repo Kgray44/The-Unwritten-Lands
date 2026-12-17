@@ -46,3 +46,7 @@ Run both paths with the same 060 material, outlet enabled and matching audit. Re
 The new Island update drives RiverJet on both water materials after population. The optional patch preserves ApplyWeather byte for byte. The fixture requires a matching set of Island, CoastPlume and CoastRunoff sources and now repeats the original interpolation checks at both wetness endpoints.
 
 **PASS** against Core `4be7f60`. MSVC reran all nine ordered callback transcripts, generic fallback and the 1,024-edge perimeter checks. At the three v5 radii 256 / 512 / 1,024 m the dry interpolation p95 after refinement was .170 / .188 / .168 cm. At full wetness and .3132945 m³/s it was .166 / .178 / .163 cm. These errors describe Core's refinement. The row cache retains the same input geometry. **NOT RUN** for UE allocations, live material synchronization, water queries or reliable speed differences. No player changes.
+
+## 065 · River height after grid subdivision
+
+**PASS** on `b0f7d54` for three isolated checks. Both grid implementations finish before Core computes the uncovered channel level for the final lattice. The trial preserves the source from the completed index buffer through the SignedUV.y assignment, runoff update and end of file. The row replay does not measure the new height pass. **NOT RUN** for live foam and level verification. Omit the optional switch and retain the full-grid fallback.
