@@ -223,7 +223,14 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
                         TEXT("/Game/UnwrittenLands/Characters/Tailor/M_TrackLeather.M_TrackLeather"));
                 if (FullHair || FParse::Param(FCommandLine::Get(), TEXT("ExplorerBriar")))
                 {
-                    if (FullHair && FParse::Param(FCommandLine::Get(),TEXT("ExplorerLark")) &&
+                    const bool bCombed=FullHair && FParse::Param(FCommandLine::Get(),TEXT("ExplorerLark"));
+                    if (bCombed && FParse::Param(FCommandLine::Get(),TEXT("ExplorerFinch")) &&
+                        FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_FinchFace")))
+                    {
+                        Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
+                            TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_FinchFace.SM_FinchFace"));
+                    }
+                    if (bCombed && !Dress->PortraitAsset &&
                         FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_LarkFace")))
                     {
                         Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
@@ -265,7 +272,9 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
                         const bool Adaptive = FParse::Param(FCommandLine::Get(), TEXT("ExplorerIris"));
                         const bool Sable = Adaptive && FParse::Param(FCommandLine::Get(), TEXT("ExplorerSable"));
                         const bool Smile = Sable && FParse::Param(FCommandLine::Get(), TEXT("ExplorerSmile"));
-                        if (FullHair && Dress->PortraitAsset->GetFName()==FName(TEXT("SM_LarkFace")) &&
+                        const FName Cut=Dress->PortraitAsset->GetFName();
+                        const bool bRadial=Cut==TEXT("SM_LarkFace") || Cut==TEXT("SM_FinchFace");
+                        if (FullHair && bRadial &&
                             FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/M_LarkFace")))
                         {
                             Dress->PortraitFinish = LoadObject<UMaterialInterface>(nullptr,
@@ -281,8 +290,7 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
                         }
                         if (Dress->PortraitFinish && (FullHair || FParse::Param(FCommandLine::Get(), TEXT("ExplorerWren"))) &&
                             (FullHair || FParse::Param(FCommandLine::Get(), TEXT("ExplorerDrapeHair"))) &&
-                            (Dress->PortraitAsset->GetFName()==FName(TEXT("SM_WrenFace")) ||
-                             Dress->PortraitAsset->GetFName()==FName(TEXT("SM_LarkFace"))))
+                            (Cut==TEXT("SM_WrenFace") || bRadial))
                         {
                             Dress->HairGravity=.86f;
                             Dress->bFitHairAtJaw=true;
