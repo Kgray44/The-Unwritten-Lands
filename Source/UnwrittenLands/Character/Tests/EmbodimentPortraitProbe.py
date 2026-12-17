@@ -53,7 +53,7 @@ def aperture(side, points, faces, regions, uv, atlas):
 def check_locks(vertices, faces, color, samples):
     """Check outward normals, UV opacity, buried roots and collar clearance."""
     lock = (color[:, 0] == 1) & (color[:, 2] == 1)
-    assert lock.sum() == 5682 and lock[11962:].all()
+    assert lock.sum() == 5682 and lock[11438:].all()
     assert (samples[lock, 3] >= 250).all()
     x, y, z = vertices[lock].T
     # Quinn's reference head sits 10.32 cm above the neck attachment.
@@ -87,7 +87,7 @@ def check_locks(vertices, faces, color, samples):
         e = (n*np.cross(offset, v[hit])).sum(axis=1)
         f = (n*np.cross(u[hit], offset)).sum(axis=1)
         assert ((e >= 0) & (f >= 0) & (e+f <= area)).any(), ray
-    print("Tresses", lock.sum(), "vertices,", len(faces)-19734,
+    print("Tresses", lock.sum(), "vertices,", len(faces)-18754,
           "triangles, collar margin", round(min(margin), 2), "cm")
 
 
@@ -95,7 +95,7 @@ def probe(data, atlas, layered):
     print("Layered cut" if layered else "Original cut")
     vertices, faces, normals, color, uv = (
         np.array(data[key]) for key in ("vertices", "faces", "normals", "colors", "uv"))
-    assert (len(vertices), len(faces)) == ((17644, 26704) if layered else (11962, 19734))
+    assert (len(vertices), len(faces)) == ((17120, 25724) if layered else (11962, 19734))
     assert np.allclose(np.linalg.norm(normals, axis=1), 1, atol=1.e-4)
     assert len(np.unique(np.sort(faces, axis=1), axis=0)) == len(faces)
     edges = Counter(tuple(sorted((a, b))) for f in faces for a, b in zip(f, (f[1], f[2], f[0])))
@@ -105,9 +105,9 @@ def probe(data, atlas, layered):
     if layered:
         tx, ty = (uv*2048).astype(int).T
         check_locks(vertices, faces, color, atlas[ty, tx])
-        a, b, c = vertices[faces[19734:]].transpose(1, 0, 2)
+        a, b, c = vertices[faces[18754:]].transpose(1, 0, 2)
         outward = np.cross(c-a, b-a)
-        avg = normals[faces[19734:]].mean(axis=1)
+        avg = normals[faces[18754:]].mean(axis=1)
         assert ((outward*avg).sum(axis=1) > 1.e-6).all()
     skin = color[:, :3].sum(axis=1) == 0
     tx, ty = (uv[skin]*2048).astype(int).T
@@ -157,6 +157,22 @@ def main():
     atlas = np.asarray(Image.open(SOURCE / "T_WandererPortrait.png"))
     assert atlas.shape == (2048, 2048, 4)
     probe(data, atlas, False)
+    # A triangular grid samples 45 locations per face. Confirm that all
+    # discarded fragments belong to the invisible island at source resolution.
+    from EmbodimentPortrait import remove_clear_shell
+    v = np.asarray(data["uv"])*2048.
+    eye = np.asarray(data["colors"])[:, 1] == 1
+    hidden = eye & (v[:, 0] > 955) & (v[:, 1] > 810)
+    faces = np.asarray(data["faces"])
+    shell = v[faces[hidden[faces].all(axis=1)]]
+    assert len(shell) == 980
+    for j in range(9):
+        for k in range(9-j):
+            weights = [j/8., k/8., 1.-(k+j)/8.]
+            tx, ty = np.einsum("ijk,j->ik", shell, weights).astype(int).T
+            assert not np.any(atlas[ty, tx, 3])
+    remove_clear_shell(data)
+    print("Clear shell omitted", len(shell), "triangles")
     append_locks(data)
     probe(data, atlas, True)
     for asset in ASSETS.glob("*.uasset"):

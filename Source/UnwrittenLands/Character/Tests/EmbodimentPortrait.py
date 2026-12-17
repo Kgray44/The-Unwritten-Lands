@@ -130,6 +130,30 @@ return browLift + Weight * lerp(-Axis.xyz * (.93*blink), hair, Strand)+Eye*rotat
     return mat
 
 
+def remove_clear_shell(data):
+    """Omit a transparent outer eye layer before generating either mesh LOD.
+
+    Its small alpha island shares the atlas with the iris. Distant mips pull
+    opaque texels across its edge, intermittently obscuring the inner globe.
+    The inner globe already carries the complete iris and corneal highlight.
+    """
+    hidden = {i for i, (rgba, (u, v)) in enumerate(zip(data["colors"], data["uv"]))
+              if rgba[1] == 1 and u*2048 > 955 and v*2048 > 810}
+    assert len(hidden) == 524
+    keep = [i for i in range(len(data["vertices"])) if i not in hidden]
+    index = {v: i for i, v in enumerate(keep)}
+    triangles = []
+    for face in data["faces"]:
+        if face[0] in hidden:
+            assert all(i in hidden for i in face)
+        else:
+            triangles.append([index[i] for i in face])
+    assert len(triangles) == len(data["faces"])-980
+    for field in ("vertices", "colors", "normals", "uv"):
+        data[field] = [data[field][i] for i in keep]
+    data["faces"] = triangles
+
+
 def author(u):
     assets = u.EditorAssetLibrary
     tools = u.AssetToolsHelpers.get_asset_tools()
@@ -140,6 +164,7 @@ def author(u):
     data = json.loads((source / "PortraitMesh.json").read_text(encoding="ascii"))
     assert len(data["faces"]) == 19734
     from EmbodimentTresses import append_locks
+    remove_clear_shell(data)
     append_locks(data)
     # Explicit TextureFactory keeps only UE's project-relative source metadata.
     task = u.AssetImportTask()
