@@ -27,6 +27,14 @@ class RowGrid(unittest.TestCase):
         self.assertEqual(change.count("OutletEdges.Add(Key,Id)"), 1)
         self.assertIn("assert(after<before)", t.fixture(test))
         self.assertIn("assert(boundary==1024)", t.fixture(test))
+        wet = t.fixture(test, runoff=True)
+        self.assertIn("dry.WithRunoff(wet)", wet)
+        self.assertIn("assert(after<before);\n        }", wet)
+        if "CoastRunoff.h" in src:
+            marker = "void AIsland::ApplyWeather("
+            original = src["Island.cpp"]
+            self.assertEqual(change[change.index(marker):], original[original.index(marker):])
+            self.assertIn("Outflow.WithRunoff(LastWetness)", change)
 
     def test_one_shared_predicate(self):
         src, _ = t.inputs(t.ROOT)

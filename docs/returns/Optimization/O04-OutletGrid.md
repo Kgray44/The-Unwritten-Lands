@@ -40,3 +40,9 @@ The timing workload excludes terrain generation, outlet recursion and UE mesh su
 ## Handoff to Core
 
 Run both paths with the same 060 material, outlet enabled and matching audit. Record cache bytes inside the allocation scope, total sea construction and submission separately. Match the ordered vertex, index, depth and UV streams before submission. Confirm Windward and the two alternate sizes. Revisit the 26.0 / 28.1 / 30.2 s camera route and the right-bank seam. The exposed mesh, weather clocks and phase must stay identical. The prior Base and Cost profiles changed shader and geometry together. Neither exercised this trial.
+
+## 062 · Wet runoff
+
+The new Island update drives RiverJet on both water materials after population. The optional patch preserves ApplyWeather byte for byte. The fixture requires a matching set of Island, CoastPlume and CoastRunoff sources and now repeats the original interpolation checks at both wetness endpoints.
+
+**PASS** against Core `4be7f60`. MSVC reran all nine ordered callback transcripts, generic fallback and the 1,024-edge perimeter checks. At the three v5 radii 256 / 512 / 1,024 m the dry interpolation p95 after refinement was .170 / .188 / .168 cm. At full wetness and .3132945 m³/s it was .166 / .178 / .163 cm. These errors describe Core's refinement. The row cache retains the same input geometry. **NOT RUN** for UE allocations, live material synchronization, water queries or reliable speed differences. No player changes.

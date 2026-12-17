@@ -27,6 +27,10 @@ PINS = {
     "Performance/Reach/Terms.h": "fe959ebc4f6da0a1e53240ccb6381a441cac179f",
 }
 TEST = "54f8ab2f242432a2b709cde836d031d6f0a191cf"
+RUNOFF = {**PINS,
+          "Island.cpp": "667746b01d635b0acd652fea56b1841579bca1d6",
+          "CoastPlume.h": "99c3fe4395476e51e8d0f7ddd441f89084158c2c",
+          "CoastRunoff.h": "72b6cc29d0f2ca5ee99285f847636b5b3a9205ae"}
 
 
 def checked(path, pin):
@@ -94,7 +98,8 @@ def island(text):
 
 
 def inputs(root):
-    src = {name: checked(root/SRC/name, pin) for name, pin in PINS.items()}
+    pins = RUNOFF if (root/SRC/"CoastRunoff.h").is_file() else PINS
+    src = {name: checked(root/SRC/name, pin) for name, pin in pins.items()}
     return src, checked(root/"Tests/ShoreGrid.cpp", TEST)
 
 
@@ -107,11 +112,22 @@ def patch(root):
         result.extend(difflib.unified_diff(old.splitlines(True), edit(old).splitlines(True), "a/"+path, "b/"+path))
     return "".join(result)
 
-def fixture(test):
+def fixture(test, runoff=False):
     # Invoke Core's original outlet, interpolation and perimeter assertions
     # after comparing all first-pass callbacks on the same input.
     test = test.replace("../Source/UnwrittenLands/", "")
     test = once(test, "int main()", "void NativeTests()")
+    if runoff:
+        # Reuse exactly the same vertices, topology and interpolation checks
+        # at both endpoints of the new wetness range.
+        test = once(test, "        const Coast::Plume jet{grid.X,grid.Y,grid.U,grid.V,.23207};",
+                    """        const Coast::Plume dry{grid.X,grid.Y,grid.U,grid.V,.23207};
+        for (double wet : {0., 1.})
+        {
+        const auto jet=dry.WithRunoff(wet);
+        assert(std::abs(jet.Rate-(wet ? .3132945 : .23207))<1.e-10);
+        std::printf("wet=%.0f rate=%.7f ",wet,jet.Rate);""")
+        test = once(test, "        assert(after<before);", "        assert(after<before);\n        }")
     # The stock test allocates its cache before building the inputs. Exclude
     # terrain generation from times, but include cache init and order checks.
     test = once(test, "base,cache(3*W*W,-1);", "base;")
@@ -136,7 +152,7 @@ def build(work, root):
         if name.endswith(".h"):
             write(name, header(body) if name == "ShoreGrid.h" else body)
     write("Stock.h", once(src["ShoreGrid.h"], "namespace Coast", "namespace Stock"))
-    write("Fixture.inl", fixture(test))
+    write("Fixture.inl", fixture(test, runoff="CoastRunoff.h" in src))
     subprocess.run(["cl.exe", "/nologo", "/std:c++20", "/O2", "/W4", "/WX", "/EHsc", "/permissive-",
                     "/fp:precise", "/I.", "/FeReplay.exe", str(HERE/"Replay.cpp")],
                    cwd=work, check=True, timeout=45)
