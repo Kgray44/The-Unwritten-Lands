@@ -45,6 +45,37 @@ struct FHandshake
     }
 };
 
+// Signed eye rotations in the portrait's local axes. Only the accepted
+// handshake supplies the cue and contact point. Both players use the same
+// time but look along different rays. Keep the eyes inside the lid margins.
+struct FGripGaze
+{
+    double Yaw=0., Pitch=0., NearWeight=0.;
+
+    static FGripGaze Sample(double Time, double Strength, double FaceYaw, double FacePitch,
+                            double HandYaw, double HandPitch)
+    {
+        if (!(Time>=0. && Time<FHandshake::Duration && Strength>0.) || !std::isfinite(Strength) ||
+            !std::isfinite(FaceYaw) || !std::isfinite(FacePitch) ||
+            !std::isfinite(HandYaw) || !std::isfinite(HandPitch) ||
+            std::abs(HandYaw)>72. || std::abs(FaceYaw)>72.) return {};
+        const auto Ease = [Time](double A,double B)
+        {
+            const double Q=std::clamp((Time-A)/(B-A),0.,1.);
+            return Q*Q*(3.-2.*Q);
+        };
+        // Lead finger closure slightly, then return to the partner
+        // before the first lift. The existing eye filter smooths release.
+        const double Gain=std::min(1.,Strength)*Ease(0.,.16)*(1.-Ease(2.16,2.56));
+        const double Weight=Ease(.11,.32)*(1.-Ease(.56,.78));
+        const auto Aim=[Gain,Weight](double Person,double Hand,double Low,double High)
+        {
+            return Gain*((1.-Weight)*std::clamp(Person,Low,High)+Weight*std::clamp(Hand,Low,High));
+        };
+        return {Aim(FaceYaw,HandYaw,-10.,10.),Aim(FacePitch,HandPitch,-13.,8.),Weight*Gain};
+    }
+};
+
 // Art-directed radius in iris units and inward yaw in radians per eye.
 // Ambient daylight survives shade. The direct term already includes clouds,
 // rain and sun occlusion. No second trace, time source or weather system.

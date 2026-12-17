@@ -33,6 +33,40 @@ int main()
     }
     assert(Shake::Sample(1.13).Grip==1. && Shake::Sample(1.48).Grip==1.);
     std::printf("EXPLORER_HANDSHAKE PASS six rates, grip and withdrawal, 6.4 cm stroke\n");
+    for (double Time : {-1., Invalid, Shake::Duration, 20.})
+    {
+        const auto Off=FGripGaze::Sample(Time,1.,4.,2.,12.,-37.);
+        assert(Off.Yaw==0. && Off.Pitch==0. && Off.NearWeight==0.);
+    }
+    for (double Bad : {Invalid, -1., 0.})
+        assert(FGripGaze::Sample(.42,Bad,4.,2.,12.,-37.).NearWeight==0.);
+    assert(FGripGaze::Sample(.42,1.,4.,2.,Invalid,-37.).Pitch==0.);
+    assert(FGripGaze::Sample(.42,1.,4.,2.,178.,-37.).Yaw==0.);
+    for (int Rate : {10,15,24,30,60,120})
+    {
+        for (int Side : {-1,1})
+        {
+            const double Dt=1./Rate;
+            double Pitch=0., Yaw=0., Lowest=0.;
+            FEyeResponse Focus;
+            for (int I=0; I<3*Rate; ++I)
+            {
+                const double T=I*Dt;
+                const auto Look=FGripGaze::Sample(T,1.,Side*3.,1.,Side*12.,-37.);
+                assert(Look.Pitch>=-13. && Look.Pitch<=8. && Look.NearWeight>=0. && Look.NearWeight<=1.);
+                assert(Side*Look.Yaw>=0. && Side*Look.Yaw<=10.);
+                const double S=-std::expm1(-Dt/.09);
+                Pitch+=(Look.Pitch-Pitch)*S;
+                Yaw+=(Look.Yaw-Yaw)*S;
+                Focus.Update(.5,40.,106.-46.*Look.NearWeight,Dt,1.,1.);
+                Lowest=std::min(Lowest,Pitch);
+                if (T>=.44 && T<.56) assert(Pitch < -10. && Focus.Inward>.043);
+                if (T>=1.1 && T<2.) assert(std::abs(Pitch-1.)<.25 && std::abs(Focus.Inward-.02873)<.0006);
+            }
+            assert(Lowest<-12. && std::abs(Pitch)<.04 && std::abs(Yaw)<.1);
+        }
+    }
+    std::printf("EXPLORER_GLANCE PASS both sides, reach, contact, return and release, 10-120 Hz\n");
     // The face uses the same 3.046 cm half-separation as the fitted pivots.
     const double Rest = FEyeResponse::Rest;
     FEyeResponse Eyes;

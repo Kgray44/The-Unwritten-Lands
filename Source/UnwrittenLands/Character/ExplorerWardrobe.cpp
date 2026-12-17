@@ -767,6 +767,24 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
                     else if (State.Gesture==EExplorerGesture::HighFive || State.Gesture==EExplorerGesture::Greeting ||
                              State.Gesture==EExplorerGesture::Handshake)
                         FocusCm=FVector::Dist(Here,State.Partner->GetActorLocation());
+                    if (GripGlance>0.f && State.Gesture==EExplorerGesture::Handshake &&
+                        State.Invitation==EExplorerInvitation::Handshake && State.Ticket.IsValid())
+                    {
+                        // The origin is between the fitted iris pivots. The
+                        // partner is upright and uses the same body, so use
+                        // their replicated root separation at eye height.
+                        // Avoid a dependency on a second mesh's tick order.
+                        const auto& HeadSpace=Portrait->GetComponentTransform();
+                        const FVector Eyes=HeadSpace.TransformPosition(FVector(7.84,0.,4.119));
+                        const FVector Down=State.FocusPoint-Eyes;
+                        const FVector Across=State.Partner->GetActorLocation()-Here;
+                        const auto PartnerAim=HeadSpace.InverseTransformVectorNoScale(Across).Rotation();
+                        const auto ContactAim=HeadSpace.InverseTransformVectorNoScale(Down).Rotation();
+                        const auto Glance=ExplorerDynamics::FGripGaze::Sample(Air.ServerSeconds-Cue,GripGlance,
+                            PartnerAim.Yaw,PartnerAim.Pitch,ContactAim.Yaw,ContactAim.Pitch);
+                        Aim=FVector2D(Glance.Yaw,Glance.Pitch);
+                        FocusCm=FMath::Lerp(FocusCm,Down.Size(),Glance.NearWeight);
+                    }
                 }
             }
             if ((bLook || bPortrait || State.Gesture==EExplorerGesture::Point) &&
