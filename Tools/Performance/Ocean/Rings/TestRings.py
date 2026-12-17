@@ -1,5 +1,6 @@
 """Run without Unreal, an LFS checkout, GPU, SDK or third-party packages."""
 import math
+from importlib.util import find_spec
 import struct
 import unittest
 
@@ -17,6 +18,23 @@ def around(value):
 
 
 class RingsTest(unittest.TestCase):
+    @unittest.skipUnless(find_spec("numpy"), "optional NumPy 2 sampler")
+    def test_group_model(self):
+        from . import Groups
+        if int(Groups.np.__version__.split(".")[0]) < 2:
+            self.skipTest("NumPy 2 scalar promotion required")
+        near, far = [Groups.measure((8, 4, 1.), v) for v in (.002, .10)]
+        for stats in (near, far):
+            self.assertGreater(stats["age"]["empty"], stats["fixed"]["empty"])
+            for arm in stats.values():
+                self.assertEqual(arm["groups"], 64*24*3)
+                self.assertEqual(arm["empty"]+arm["mixed"]+arm["full"], arm["groups"])
+                self.assertGreater(arm["needed"], 0)
+                self.assertLessEqual(arm["skipped"]+arm["needed"], arm["lanes"])
+        self.assertGreater(near["age"]["empty"], far["age"]["empty"])
+        with self.assertRaisesRegex(ValueError, "Lost a live contribution"):
+            Groups.measure((8, 4, 1.), .002, negative=True)
+
     def test_isolated_scope(self):
         src, _ = Rings.stock()
         self.assertEqual(src, Rings.variant(src, "control"))
