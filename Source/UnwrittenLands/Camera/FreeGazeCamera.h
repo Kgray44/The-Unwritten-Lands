@@ -139,7 +139,7 @@ private:
     FVector ThirdSocket = FVector::ZeroVector;
     FVector Ahead = FVector::ZeroVector;
     FreeGaze::FEyeMotion EyeMotion;
-    double ArmCm = 325., Sprint = 0., NearBlend = 0.;
+    double ArmCm = 325., Sprint = 0., NearBlend = 0., LeanRoom = 0.;
     float LensFov = 90.f;
     FVector LensOffset = FVector::ZeroVector;
     bool bNearBody = false;

@@ -28,6 +28,24 @@ int main()
     for (int I=0; I<5; ++I) Live.Advance(false,1./60.,.4,false);
     assert(std::abs(Live.Advance(false,1./60.,.4,false)-Predicted)<1.e-9);
 
+    assert(CollarClearance(3.,12.,30.)==0.);
+    assert(CollarClearance(30.,60.,30.)==24.);
+    assert(CollarClearance(12.,24.,30.)>0.);
+    assert(CollarClearance(std::numeric_limits<double>::quiet_NaN(),40.,30.)==0.);
+    for (double Side : {0.,5.,22.,55.})
+    {
+        assert(ShoulderArc(0.,Side)==0. && ShoulderArc(1.,Side)==0.);
+        double Old=0.;
+        for (int I=1; I<=400; ++I)
+        {
+            const double T=I*.0025;
+            const double W=T*T*(3.-2.*T);
+            const double Bend=ShoulderArc(W,Side);
+            assert(Bend==-ShoulderArc(W,-Side) && Bend>=0. && Bend<=58.01);
+            assert(std::abs(Bend-Old)<1.);
+            Old=Bend;
+        }
+    }
     for (const double Length : {150.,325.,600.})
         for (const double Room : {25., 76., 86., 110.})
         {

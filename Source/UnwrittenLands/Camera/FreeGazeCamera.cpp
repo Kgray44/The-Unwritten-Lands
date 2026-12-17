@@ -161,6 +161,7 @@ void UFreeGazeCamera::Discontinuity()
     Ahead = ThirdSocket = FVector::ZeroVector;
     ArmCm = 325.;
     EyeMotion = {};
+    LeanRoom = 0.;
     Sprint = 0.;
     Intent = {};
     Last = {};
@@ -351,8 +352,25 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const double Height = FMath::Clamp(double(Pawn->BaseEyeHeight),0.,
         FMath::Max(0.,double(Capsule->GetScaledCapsuleHalfHeight())-2.));
     const double Drop = Expression.IsValid() ? 76.*FMath::Clamp(Expression->SeatedAmount(),0.f,1.f) : 0.;
-    const FVector Eye = Here+FVector::UpVector*(Height-Drop+FMath::Clamp(Offset.Z*.4,-5.,5.)+Bob)
-        + FRotator(0.,Aim.Yaw,0.).Vector()*Reach;
+    const FVector Forward = FRotator(0.,Aim.Yaw,0.).Vector();
+    const double EyeZ = Height-Drop+FMath::Clamp(Offset.Z*.4,-5.,5.)+Bob;
+    const double Down = FMath::SmoothStep(52.,82.,-Aim.Pitch);
+    double Room = 0.;
+    if (Down>0. && EyeWeight>0. && OpticalWeight<1. && Drop<1. && !Modal && !Immediate)
+    {
+        // Read only the last evaluated collar position. No pose refresh,
+        // skull rotation, pitch filtering or additional collision trace.
+        static const FName Collar(TEXT("neck_01"));
+        const auto* Body = Pawn->GetMesh();
+        if (Body && Body->GetBoneIndex(Collar)!=INDEX_NONE)
+        {
+            const FVector Neck = Body->GetSocketLocation(Collar)-Here;
+            Room = FreeGaze::CollarClearance(FVector::DotProduct(Neck,Forward),EyeZ-Neck.Z,Reach);
+        }
+    }
+    LeanRoom = Snap ? Room : FreeGaze::Approach(LeanRoom,Room,Room>LeanRoom ? 35. : 12.,Dt);
+    const FVector Eye = Here + FVector::UpVector*EyeZ +
+        Forward*(Reach+LeanRoom*Down*(1.-OpticalWeight));
     if (Raised)
     {
         LensOffset = Optics.EyeOffset;
@@ -360,11 +378,10 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     }
     // Pass to the chosen side of the head, so the face leaves through
     // the edge of the frame before the owner-only clothing takes over.
-    const double Side = FMath::Clamp(ShoulderCm/22.,-1.,1.);
     const FVector Across = FRotator(0.,Aim.Yaw,0.).RotateVector(FVector::RightVector);
-    const double Arc = EyeWeight*EyeWeight*EyeWeight*(1.-EyeWeight);
+    const double Arc = FreeGaze::ShoulderArc(EyeWeight,ShoulderCm);
     const FVector Target = FMath::Lerp(Third,Eye,EyeWeight) +
-        Across*(Side*365.*Arc) +
+        Across*Arc +
         Aim.RotateVector(LensOffset)*OpticalWeight +
         FVector::UpVector*(72.*EyeWeight*(1.-EyeWeight));
     // The existing arm provides the stock fallback. Its straight-back result

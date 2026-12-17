@@ -1,4 +1,5 @@
 """Dedicated unattended listen-server and client in a single editor. No internet connection."""
+import math
 import time
 import traceback
 import unreal as u
@@ -86,16 +87,25 @@ def tick(dt):
         def host_test(action):
             u.SystemLibrary.execute_console_command(host, "FreeGaze.Check "+action, a.get_controller())
         if frame == 0:
+            # Scope each value to a transient modifier in its own PIE world.
+            mods = [gs.get_player_camera_manager(w, 0).find_camera_modifier_by_class(u.FreeGazeCamera)
+                    for w in (host, peer)]
+            assert all(mods) and mods[0] != mods[1]
+            for mod, angle, side in zip(mods, (82., 71.), (22., -22.)):
+                mod.set_editor_property("eye_fov", angle)
+                mod.set_editor_property("shoulder_cm", side)
+            assert mods[0].get_editor_property("eye_fov") == 82.
+            assert mods[1].get_editor_property("shoulder_cm") == -22.
             check(host, a, False, False, 90)
             check(peer, b, False, False, 90)
             b.get_controller().toggle_view()
         elif frame == 40:
             check(host, a, False, False, 90)
-            check(peer, b, True, True, 90)
+            check(peer, b, True, True, 71)
             host_test("acquire")
         elif frame == 80:
             check(host, a, True, False, 36)
-            check(peer, b, True, True, 90)
+            check(peer, b, True, True, 71)
             b.get_controller().toggle_view()
             a.get_controller().toggle_view()
         elif frame == 120:
@@ -103,12 +113,19 @@ def tick(dt):
             check(peer, b, False, False, 90)
             host_test("release")
         elif frame == 160:
-            check(host, a, True, True, 90)
+            check(host, a, True, True, 82)
             check(peer, b, False, False, 90)
             a.get_controller().toggle_view()
         elif frame == 200:
             check(host, a, False, False, 90)
             check(peer, b, False, False, 90)
+            for current, actor, target in ((host, a, 22.), (peer, b, -22.)):
+                cam = gs.get_player_camera_manager(current, 0)
+                yaw = math.radians(cam.get_camera_rotation().yaw)
+                offset = cam.get_camera_location()-actor.get_actor_location()
+                side = offset.y*math.cos(yaw)-offset.x*math.sin(yaw)
+                u.log(f"GAZE_PAIR_SHOULDER expected={target} observed={side:.2f}")
+                assert abs(target-side) < 2., side
             finish("PASS")
         frame += 1
     except Exception:

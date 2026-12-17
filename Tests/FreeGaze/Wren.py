@@ -104,7 +104,12 @@ def tick(dt):
             body(pawn, False)
         if i in (39, 46):
             body(pawn, True)
-            assert 49 < eye.z < 80 and math.hypot(eye.x, eye.y) < 36, eye
+            # The falling/landing leg permits a bounded forward lean to
+            # clear the collar. Upright views should not move forward.
+            reach = math.hypot(eye.x, eye.y)
+            assert 49 < eye.z < 80 and reach < (55 if face == 3 else 36), eye
+            if face == 3:
+                u.log(f"GAZE_LANDING frame={frame} reach={reach:.2f} height={eye.z:.2f}")
         if i == -43:
             cmd("Input.+key LeftAlt")
         if i == -41:

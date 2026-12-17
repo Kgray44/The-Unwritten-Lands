@@ -15,6 +15,21 @@ inline double Approach(double Current, double Target, double Rate, double Dt)
     return Current+(Target-Current)*Alpha(Rate,Dt);
 }
 
+// Use the upper torso only as a forward clearance constraint when it
+// folds over the legs. Neither the camera axes nor its height follow a bone.
+inline double CollarClearance(double Forward, double Below, double Reach)
+{
+    if (!std::isfinite(Forward+Below+Reach) || Forward<4. || Below<4.) return 0.;
+    // Reserve space for the fabric above the arm and the lower half-frustum.
+    return std::clamp(Forward + std::min(60.,Below)*.55 + 9. - Reach,0.,24.);
+}
+
+inline double ShoulderArc(double Eye, double Shoulder)
+{
+    const double Side=std::clamp(Shoulder/22.,-1.,1.);
+    return Side*550.*Eye*Eye*Eye*(1.-Eye);
+}
+
 // Only soften the downward travel of the boom, never optical pitch.
 // Keep an unobstructed shoulder out of the grass at the walker's feet.
 // Actual slopes and obstacles are still handled by the camera sweep.
