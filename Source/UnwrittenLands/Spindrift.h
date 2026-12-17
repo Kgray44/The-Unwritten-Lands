@@ -51,6 +51,23 @@ private:
     FRandomStream MouthStream{91381};
     FRandomStream RockStream{57179};
     FRandomStream FootStream{15373};
+    // A separate, bounded surface batch. No change to rain or spray RNG or capacity.
+    struct FFleck
+    {
+        FVector P,Velocity,Normal;
+        float Age,Life,Size,Skew;
+        uint32 Id;
+    };
+    static constexpr int32 FleckLimit=48;
+    TArray<FFleck,TInlineAllocator<FleckLimit>> Flecks;
+    TArray<int32,TInlineAllocator<32>> Sources;
+    TArray<FVector> FoamVertices;
+    TArray<FColor> FoamColors;
+    FRandomStream FoamStream{90137};
+    float SourceAge=1.f, SpawnCredit=0.f;
+    uint32 NextFleck=0;
+    bool FoamVisible=false;
+    void CarryFoam(class AIsland& Island,const FVector& Eye,const FVector& Forward,float Delta,double Now,float Light);
     double NextRock=-1.;
     void BreakOnRock(class AIsland& Island,const FVector& Eye,const FVector& Forward,double Now);
     double NextEmit=-1., LastLog=-1.;

@@ -217,8 +217,9 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
     const FVector Right=FRotationMatrix(Camera->GetCameraRotation()).GetUnitAxis(EAxis::Y);
     BreakOnRock(*Coast,Eye,Forward,Now);
     const float Shower=Coast->RainAt(Eye,Now);
-    const float Light=Coast->HasFace() && (Shower>0.f || Drops.Num() || Strength>.005f)
+    const float Light=Coast->HasFace() && (Shower>0.f || Drops.Num() || Strength>.005f || Flecks.Num() || Sources.Num())
         ? FMath::Clamp(Coast->ClimateAt(Now).Light/8.f,.04f,1.f) : 1.f;
+    CarryFoam(*Coast,Eye,Forward,Delta,Now,Light);
     if (Shower>0.f || Raining)
         Rainfall(Eye,Forward,Wind,Shower,Coast->GustAt(Eye,Now,.15f),Light,Delta,Now);
     auto Rand=[&](float A,float B){return float(Stream.FRandRange(A,B));};

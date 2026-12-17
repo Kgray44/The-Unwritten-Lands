@@ -7,6 +7,12 @@ class ContactSurvey:
     def __init__(self,world,island,pawn,stream,mid,along,yaw,now):
         self.world,self.island,self.pawn,self.stream=world,island,pawn,stream
         self.start=now
+        args=u.SystemLibrary.get_command_line()
+        self.foam="-StreamFoamAudit" in args
+        self.control="-StreamFoamControl" in args
+        if self.control:
+            assert self.foam
+            island.set_editor_property("stream_foam",0.)
         self.events=iter([(1.7,"rock"),(2.1,"rock"),(2.5,"rock"),
                           (2.9,"ford"),(4.8,"idle"),(5.05,"idle"),(5.3,"idle"),
                           (6.,"+W"),(6.1,"+D"),(6.23,"turn"),(6.28,"-D"),(6.43,"-W"),
@@ -83,10 +89,18 @@ class ContactSurvey:
         else:
             camera=u.GameplayStatics.get_player_camera_manager(self.world,0)
             assert (camera.get_camera_location()-self.eye).length()<1.
+            if self.foam:
+                r=camera.get_camera_rotation()
+                u.log(f"GENESIS_FOAM_VIEW {action} t={now:.5f} x={self.eye.x:.4f} y={self.eye.y:.4f} "
+                      f"z={self.eye.z:.4f} pitch={r.pitch:.5f} yaw={r.yaw:.5f} fov={camera.get_fov_angle():.4f} "
+                      f"control={int(self.control)}")
             if action in ("idle","side"):
                 assert count==2 and self.pawn.get_velocity().length()<1.
             elif action=="turn":
                 assert self.pawn.get_velocity().length()>60.
             send("Shot")
+        if self.control and due==11.:
+            u.log("GENESIS_FOAM_CONTROL PASS")
+            return True
         self.event=next(self.events)
         return False

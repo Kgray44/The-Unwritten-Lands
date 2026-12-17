@@ -244,6 +244,7 @@ void AIsland::ClearGenerated()
     StreamWater=nullptr;
     CreekNodes.Reset();
     RockLips.Reset();
+    FlowRocks.Reset();
     CreekBounds.Init();
     MouthDepth.Reset();
     Outflow={};

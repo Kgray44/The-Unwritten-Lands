@@ -96,7 +96,11 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     }
     CreekPitch=Course.Pitch*100.;
     const bool Render=GetNetMode()!=NM_DedicatedServer;
-    if (Render) RockLips.SetNum(Obstacles.Num());
+    if (Render)
+    {
+        RockLips.SetNum(Obstacles.Num());
+        FlowRocks=Obstacles;
+    }
     float Gain=0.f;
     const bool Tidal=CreekMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("SwashReach")),Gain);
     const int Mouth=Course.Count-1;
