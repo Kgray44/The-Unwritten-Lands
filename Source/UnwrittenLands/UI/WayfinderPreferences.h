@@ -46,6 +46,9 @@ public:
     TSet<FName> Trimmed;
     FWayfinderOptions Options;
     bool CanWrite = true;
+    bool ShowFPS = false;
+    bool ToggleFPS();
 private:
+    bool CanWriteFPS = false;
     FString Path;
 };

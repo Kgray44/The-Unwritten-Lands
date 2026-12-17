@@ -32,14 +32,62 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
 #endif
     if (!Course.Count) return;
     Coast::Discharge Budget;
+    TArray<Coast::ChannelRock> Obstacles;
     if (Recipe.Version>=5)
     {
-        Budget.Build(Field,Course,[&](double X,double Y)
+        const auto Ground=[&](double X,double Y)
         {
             const auto Q=Coast::RillFace(X/Course.Cell,Y/Course.Cell);
             const int K=(Q.Y+128)*257+Q.X+128;
             return Q.At(Z(K),Z(K+Q.Step),Z(K+257*Q.Step))*.01;
-        });
+        };
+        if (Boulder)
+        {
+            // Visit the same placement cells as Populate, once near the channel.
+            TSet<FIntPoint> Seen;
+            const int Cells=FMath::FloorToInt(Field.Radius/5.5);
+            const FBox Bounds=Boulder->GetBoundingBox();
+            const FVector Span=Bounds.GetExtent();
+            for (int I=0;I<Course.Count;++I)
+            {
+                const auto& Node=Course.Path[I];
+                const int Col=FMath::FloorToInt(Node.X/5.5),Row=FMath::FloorToInt(Node.Y/5.5);
+                for (int Y=Row-2;Y<=Row+2;++Y)
+                for (int X=Col-2;X<=Col+2;++X)
+                {
+                    if (X< -Cells || X>=Cells || Y< -Cells || Y>=Cells) continue;
+                    bool Visited=false;
+                    Seen.Add(FIntPoint(X,Y),&Visited);
+                    Coast::StoneSite Site;
+                    if (Visited || !Coast::BoulderAt(Field,X,Y,true,Z,Site)) continue;
+                    const auto Base=Course.Vertex(Field,Site.X,Site.Y,Site.GroundCm*.01);
+                    const FTransform Pose(FRotator(0.,Site.Yaw,Site.Roll),
+                        FVector(100.*Site.X,100.*Site.Y,100.*Base.Bed-15.*Site.Scale),
+                        FVector(Site.Scale,Site.ScaleY,Site.ScaleZ));
+                    const FVector Axis=Pose.GetUnitAxis(EAxis::X);
+                    const FVector Centre=Pose.TransformPosition(Bounds.GetCenter())*.01;
+                    const double A=.01*Span.X*Site.Scale;
+                    const double B=.01*Pose.TransformVector(FVector(0.,Span.Y,0.)).Size2D();
+                    if (FMath::Min(A,B)<.12) continue;
+                    const double Top=Bounds.TransformBy(Pose).Max.Z*.01;
+                    if (Base.Depth<=0. && Base.Gravel<=0.) continue;
+                    Obstacles.Add(Coast::ChannelRock{Centre.X,Centre.Y,Axis.X,Axis.Y,A,B,Top});
+                }
+            }
+            Course.Rocks={Obstacles.GetData(),size_t(Obstacles.Num())};
+        }
+        Budget.Build(Field,Course,Ground);
+        // A rock can span an entire narrow cross-section. Do not let a
+        // failed fit disable the whole estuary. Keep local deflection.
+        if (!Budget.End && !Obstacles.IsEmpty())
+        {
+            Course.Rocks={};
+            Budget.Build(Field,Course,Ground);
+            Course.Rocks={Obstacles.GetData(),size_t(Obstacles.Num())};
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_ROCK_FLOW blocked section, using open-channel supply"));
+        }
+        if (FParse::Param(FCommandLine::Get(),TEXT("ReachAudit")))
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_ROCK_FLOW candidates=%d rate=%.5f"),Obstacles.Num(),Budget.Rate);
 #if !UE_BUILD_SHIPPING
         if (FParse::Param(FCommandLine::Get(),TEXT("ReachAudit")))
             UE_LOG(LogTemp,Display,TEXT("GENESIS_DISCHARGE rate_m3_s=%.5f sections=%d fit_ms=%.4f"),
@@ -212,7 +260,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
                     P[Id].Z-=100.*Coast::SwellClearance(-H*.01);
             }
             else WaterUV.Emplace(V.Along,V.Cross);
-            if (Outflow.Rate>0.) WaterArea.Emplace(Coast::WetAreaGain(V.Depth),1.);
+            if (Outflow.Rate>0.) WaterArea.Emplace(Coast::WetAreaGain(V.Depth),1.+V.Impact);
             Color.Emplace(float(.5+.25*V.VX),float(.5+.25*V.VY),float(FMath::Max(0.,V.Depth)/.11),float(V.Eddy));
             N.Add(FVector::ZeroVector);
         }

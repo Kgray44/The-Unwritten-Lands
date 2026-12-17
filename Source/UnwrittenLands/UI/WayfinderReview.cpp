@@ -350,6 +350,11 @@ bool AWayfinderHUD::ReviewStep(float)
         case 2:
             if (!Go(TEXT("Performance")) || Readout(TEXT("Engine cadence"))!=TEXT("Unavailable") ||
                 !Go(TEXT("Frame budget")) || !Go(TEXT("In-game graph"))) return Fail();
+            {
+                const FString Previous=Readout(TEXT("Show FPS"));
+                if (Previous.IsEmpty() || !Go(TEXT("Show FPS")) || Readout(TEXT("Show FPS"))==Previous ||
+                    !Go(TEXT("Show FPS")) || Readout(TEXT("Show FPS"))!=Previous) return Fail();
+            }
             break;
         case 3: Shot(TEXT("Meter")); break;
         case 4:

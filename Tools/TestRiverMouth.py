@@ -2,6 +2,7 @@ from pathlib import Path
 import unittest
 
 from RiverMouth import broken_lace,contact_foam,creek_light,foam,surface
+from RiverMouth import ring_clearance,ring_fade,river_motion
 from Swash import motion
 
 
@@ -17,6 +18,17 @@ class TestRiverMouth(unittest.TestCase):
                 pivot=data.index(motion().encode())
                 code=data[data.rindex(b"\0",0,pivot)+1:data.index(b"\0",pivot)].decode()
                 expected=surface(code,creek)
+                if creek:
+                    vertex=ring_clearance(expected)
+                    self.assertLess(vertex.index("RingClearance=1."),vertex.index("return"))
+                    self.assertEqual(vertex.count("RingClearance="),2)
+                    self.assertEqual(vertex.count("sin("),expected.count("sin("))
+                    self.assertIn("z+shift-swashZ",vertex)
+                    self.assertEqual(vertex[vertex.index("float rise="):vertex.index("    if (RiverJet.b>.00001)")].strip(),
+                                     expected[:expected.index("return float3(0.,0.,100.*shift);")].strip())
+                    with self.assertRaises(ValueError):
+                        ring_clearance(vertex)
+                    expected=vertex
                 self.assertIn("spread=.45*smoothstep(.233,.387,Rate)",expected)
                 self.assertEqual(result.count(expected.encode()),1)
 
@@ -41,10 +53,25 @@ class TestRiverMouth(unittest.TestCase):
         self.assertIn(source[source.index("SurfaceOpacity ="):],code)
         with self.assertRaises(ValueError):
             creek_light(code)
+        shade=ring_fade(code)
+        start=shade.index("// Retain the storm exposure")
+        end=shade.index("[branch] if (drops>.001)")
+        self.assertEqual(shade[:start]+shade[end:],code)
+        self.assertIn(".18*fwidth(RingClearance)/max(.001,footprint),.012,.088",shade[start:end])
+        self.assertIn("smoothstep(-.003,ringLip,RingClearance)",shade[start:end])
+        self.assertIn("saturate(OutletRingFade)",shade[start:end])
+        with self.assertRaises(ValueError):
+            ring_fade(shade)
         dest=path.with_name("M_RiverOutlet.uasset").read_bytes()
         if dest.startswith(b"version https://git-lfs"):
             self.skipTest("Need the hydrated river outlet")
-        self.assertEqual(dest.replace(b"\r",b"").count(code.encode()),1)
+        shade=river_motion(shade)
+        self.assertLess(shade.index("area.y=saturate(area.y)"),shade.index("float wetScale"))
+        self.assertIn("float boil=rockHit",shade)
+        self.assertIn("float echo=",shade)
+        with self.assertRaises(ValueError):
+            river_motion(shade)
+        self.assertEqual(dest.replace(b"\r",b"").count(shade.encode()),1)
 
     def test_local_foam(self):
         marker="float foam = saturate(FoamStrength*(shoreFoam + offshoreFoam));"

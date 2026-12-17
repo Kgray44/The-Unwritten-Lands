@@ -167,7 +167,8 @@ void AWayfinderHUD::DrawHUD()
     if (Session && !CleanView && CaptureFrame != GFrameCounter)
     {
         DrawInstruments();
-        if (Session->Performance) DrawPerformance();
+        if (Session->Performance || (Session->Preferences.IsValid() && Session->Preferences->ShowFPS))
+            DrawPerformance();
     }
 }
 

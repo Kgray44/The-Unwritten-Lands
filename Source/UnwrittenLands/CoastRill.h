@@ -3,6 +3,7 @@
 #include "CoastLandform.h"
 #include "CoastDrainage.h"
 #include "CoastCurrent.h"
+#include "CoastObstacle.h"
 #include "Performance/Reach/Terms.h"
 #include <span>
 
@@ -36,12 +37,14 @@ inline void RillPatch(int x,int y,int d,int* ids,const RangeType& range,
 struct RillVertex
 {
     double Depth=-.06, Along=0., Cross=0., VX=0., VY=0., Bed=0., Gravel=0., Wet=0., Eddy=0.;
+    double Impact=0.;
 };
 struct Rill
 {
     std::array<RillPoint,BendCapacity> Path{};
     std::array<double,BendCapacity> Width{},Turn{},Stone{},Apron{};
-    std::array<double,BendCapacity> HalfTurnTangent{};
+    std::array<double,BendCapacity> HalfTurnTangent{},FlowFocus{};
+    std::span<const ChannelRock> Rocks{};
     bool Shelves=false;
     int Count=0;
     double Cell=0., Pitch=0.;
@@ -54,6 +57,7 @@ struct Rill
     void Build(const Field& field, const CreekRoute& route, const HeightCm& height,bool shelves=false,bool drain=false)
     {
         Shelves=shelves;
+        Rocks={};
         Count=0;
         if (route.Count<2 || route.Count>CreekRoute::Capacity ||
             !(field.Radius>=256. && field.Radius<=1024.)) return;
@@ -151,6 +155,16 @@ struct Rill
         }
         for (int i=Count-2;i>=0;--i)
             Path[i].Z=std::min(Path[i].Z,Path[i+1].Z+.72*(Path[i+1].Along-Path[i].Along));
+
+        // Only drainage-fitted courses receive this redistribution. Use the
+        // finished waterline over several edges so one short step cannot
+        // produce a stripe across the river. Fade before the tidal overlap.
+        for (int i=0;i<Count;++i)
+        {
+            const auto& a=Path[std::max(0,i-2)];
+            const auto& b=Path[std::min(Count-1,i+2)];
+            FlowFocus[i]=drain ? Ramp(.75,1.55,Path[i].Z)*CurrentFocus((a.Z-b.Z)/(b.Along-a.Along)) : 0.;
+        }
     }
 
     // Callback accepts integer coordinates in the fine grid. A cell can
@@ -314,11 +328,15 @@ private:
             }
             const double flowHalf=half+(progress-alongSegment/length)*(Width[winner]-Width[winner-1]);
             const double flowTurn=Mix(Turn[winner-1],Turn[winner],progress);
+            const double focus=Mix(FlowFocus[winner-1],FlowFocus[winner],progress);
             const auto flow=ChannelFlow(field,Mix(a.Along,b.Along,progress),std::copysign(dist,v.Cross),
-                                        flowHalf,v.Depth,fall,flowTurn,expansion);
+                                        flowHalf,v.Depth,fall,flowTurn,expansion,focus);
             v.VX=dx*flow.Forward-dy*flow.Left;
             v.VY=dy*flow.Forward+dx*flow.Left;
             v.Eddy=flow.Turbulence;
+            for (const auto& rock:Rocks)
+                rock.Divert(x,y,level,v.VX,v.VY,v.Impact);
+            v.Eddy=std::max(v.Eddy,v.Impact);
         }
         return v;
     }

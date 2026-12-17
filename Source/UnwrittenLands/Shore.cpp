@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "Spindrift.h"
+#include "Character/ExplorerMotion.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
@@ -29,11 +30,17 @@ void AIsland::UpdateShore(double Time)
         const double Feet=Relative.Z-Half;
         FShoreTrack& Track=ShoreTracks.FindOrAdd(Walker);
         const bool Walking=Move->IsMovingOnGround();
+        const auto* Motion=Walker->FindComponentByClass<UExplorerMotion>();
+        const bool Planted=Motion && Motion->Contacts!=Track.ObservedPlants;
+        if (Motion) Track.ObservedPlants=Motion->Contacts;
+        const double LandingSpeed=Walking ? Track.LastFallSpeed : 0.;
+        Track.LastFallSpeed=Move->IsFalling() ? FMath::Max(0.,-Walker->GetVelocity().Z) : 0.;
+        const bool Impact=LandingSpeed>140.;
         // Cosmetic rings originate from locally observed positions, including
         // simulated proxies. No per-step traffic or authority over client water.
         if ((StreamWater || (Water && HasRings && Feet<5.+110.*SwashReach)) && Walking && Feet>=-WadeLimit &&
-            Walker->GetVelocity().Size2D()>30. && Time-Track.RingTime>.17 &&
-            (Time-Track.RingTime>.75 || FVector::DistSquared2D(Track.LastRing,Location)>85.*85.))
+            (Impact || Walker->GetVelocity().Size2D()>30.) && Time-Track.RingTime>.17 &&
+            (Impact || Planted || Time-Track.RingTime>.75 || FVector::DistSquared2D(Track.LastRing,Location)>85.*85.))
         {
             const FCoastalWater Here=WaterAt(Location,Time);
             auto* TargetWater=Here.IsCreek ? StreamWater.Get() : (HasRings ? Water.Get() : nullptr);
@@ -43,9 +50,21 @@ void AIsland::UpdateShore(double Time)
                 FCoastalWater WaterSample=Here;
                 int32 Foot=INDEX_NONE;
                 bool HasPose=false;
-                // Only query toes on a scheduled creek strike. The capsule
-                // stays authoritative for movement and deep-water recovery.
-                if (auto* Mesh=Walker->GetMesh(); Here.IsCreek && Mesh && Mesh->IsVisible())
+                // Prefer a supported animated foot, with a distance fallback
+                // for hidden or throttled poses. Keep land recovery independent.
+                if (!Impact && Planted && FVector::DistSquared2D(Motion->LastSupport,Location)<85.*85.)
+                {
+                    const auto AtPlant=WaterAt(Motion->LastSupport,Time);
+                    if (AtPlant.Valid && AtPlant.SurfaceZ>Motion->LastSupport.Z)
+                    {
+                        Contact=Motion->LastSupport;
+                        WaterSample=AtPlant;
+                        HasPose=true;
+                        Foot=Motion->LastPlantLeft ? 0 : 1;
+                    }
+                }
+                if (auto* Mesh=Walker->GetMesh(); !HasPose && !Impact && Mesh && Mesh->IsVisible() &&
+                    !Mesh->bOwnerNoSee && Mesh->WasRecentlyRendered(.2f))
                 {
                     static const FName Toes[]={TEXT("ball_l"),TEXT("ball_r")};
                     double Best=1.e30;
@@ -57,8 +76,8 @@ void AIsland::UpdateShore(double Time)
                             FMath::Abs(Toe.Z-(Location.Z-Half))>42.) continue;
                         HasPose=true;
                         const auto AtToe=WaterAt(Toe,Time);
-                        if (!AtToe.Valid || !AtToe.IsCreek || Toe.Z>AtToe.SurfaceZ+7.) continue;
-                        const double AboveBed=Toe.Z-AtToe.SurfaceZ+AtToe.MeanDepth;
+                        if (!AtToe.Valid || Toe.Z>AtToe.SurfaceZ+7.) continue;
+                        const double AboveBed=Toe.Z-(Location.Z-Half);
                         const double Score=FMath::Abs(AboveBed-5.)+(Track.LastFoot==I ? 4. : 0.);
                         if (Score>=Best) continue;
                         Best=Score;
@@ -70,12 +89,24 @@ void AIsland::UpdateShore(double Time)
                 if (!HasPose || Foot!=INDEX_NONE)
                 {
                     static const FName Rings[] = {TEXT("WakeA"),TEXT("WakeB"),TEXT("WakeC"),TEXT("WakeD")};
-                    TargetWater->SetVectorParameterValue(Rings[NextRing],FLinearColor(Contact.X*.01,Contact.Y*.01,Time));
+                    const FLinearColor Wave(Contact.X*.01,Contact.Y*.01,Time);
+                    // Let the same wave cross the tidal seam. Both materials
+                    // use the same positions, slot indices and server clock.
+                    if (Water && HasRings && WaterSample.SurfaceZ-GetActorLocation().Z<350.)
+                        Water->SetVectorParameterValue(Rings[NextRing],Wave);
+                    if (StreamWater && (WaterSample.IsCreek || CreekBounds.IsInside(FVector2D(Relative))))
+                        StreamWater->SetVectorParameterValue(Rings[NextRing],Wave);
                     NextRing=(NextRing+1)%4;
                     Track.LastFoot=Foot;
                     Contact.Z=WaterSample.SurfaceZ+3.;
                     if (auto* Spray=FindComponentByClass<USpindrift>())
-                        Spray->Footfall(Contact,Walker->GetVelocity(),WaterSample);
+                    {
+                        FVector Strike=Walker->GetVelocity();
+                        Strike.Z=-LandingSpeed;
+                        if (!WaterSample.IsCreek)
+                            WaterSample.MeanDepth=FMath::Max(0.,WaterSample.SurfaceZ-(Location.Z-Half));
+                        Spray->Footfall(Contact,Strike,WaterSample);
+                    }
                     if (FParse::Param(FCommandLine::Get(),TEXT("WadeTest")))
                         UE_LOG(LogTemp,Display,TEXT("GENESIS_RING x_cm=%.1f depth_cm=%.1f foot=%d offset_cm=%.1f"),
                             Relative.X,WaterSample.MeanDepth,Foot,FVector::Dist2D(Contact,Location));

@@ -484,6 +484,8 @@ private:
         FVector LastRing = FVector::ZeroVector;
         double RingTime = -10.;
         int32 LastFoot = INDEX_NONE;
+        int32 ObservedPlants = 0;
+        double LastFallSpeed = 0.;
         bool HasLanding = false;
     };
     TMap<TWeakObjectPtr<ACharacter>, FShoreTrack> ShoreTracks;

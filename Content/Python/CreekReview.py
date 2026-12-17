@@ -18,6 +18,9 @@ outlet_faces="-OutletFaces" in args
 blend_review="-OutletBlendReview" in args
 lace_review="-OutletLaceReview" in args
 spray_review="-OutletSprayReview" in args
+ring_sweep="-RingSweep" in args
+if ring_sweep:
+    assert spray_review
 if spray_review:
     assert outlet_faces and not (blend_review or lace_review)
     assert "-Deterministic" in args and "-OutletSprayAudit" in args
@@ -25,6 +28,8 @@ if "-HideOutletSpray" in args:
     assert spray_review
 if "-HardFoamJoin" in args:
     assert spray_review and "-HideOutletSpray" not in args
+if "-HardRainJoin" in args:
+    assert spray_review and not any(p in args for p in ("-HideOutletSpray","-HardFoamJoin","-HideWaterBeads"))
 if blend_review or lace_review:
     assert outlet_faces and "-Deterministic" in args
     assert not (blend_review and lace_review)
@@ -266,6 +271,8 @@ def tick(dt):
                     s.floor_z,w.mean_depth,w.surface_z,n.x,n.y,n.z,v.x,v.y,v.z))
                 return s
             widths=[]
+            blocked=0
+            stones=None
             for a,b in zip(route,route[1:]):
                 for p in (a,(a+b)*.5,b):
                     record(p)
@@ -278,7 +285,21 @@ def tick(dt):
                     assert w.valid and w.is_creek and not w.has_swell
                     assert 5.<w.mean_depth<65. and abs(w.surface_z-sample.floor_z-w.mean_depth)<.05
                     assert w.normal.z>.5
-                    assert w.particle_velocity.x*(b.x-a.x)+w.particle_velocity.y*(b.y-a.y)>0.
+                    if w.particle_velocity.x*(b.x-a.x)+w.particle_velocity.y*(b.y-a.y)<=0.:
+                        # A blocked centre point needs a real obstacle AND
+                        # net downstream transport through this exact section.
+                        if stones is None:
+                            stones=[batch.get_instance_transform(i,True).translation
+                                    for batch in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent)
+                                    if batch.get_editor_property("static_mesh").get_name()=="SM_BoulderFit"
+                                    and batch.get_collision_enabled()!=u.CollisionEnabled.NO_COLLISION
+                                    for i in range(batch.get_instance_count())]
+                        distance=min(math.hypot(p.x-q.x,p.y-q.y) for q in stones)
+                        half=(b-a)*.5
+                        flux=cross_sections(island,[(0,p-half,p+half)],2.)[0]
+                        u.log(f"GENESIS_ROCK_SECTION {p} centre={w.particle_velocity} nearest_cm={distance:.1f} net_m3_s={flux:.5f}")
+                        assert distance<350. and flux>0.
+                        blocked+=1
                     checks+=1
                 mid=(a+b)*.5
                 dx,dy=b.x-a.x,b.y-a.y
@@ -311,6 +332,7 @@ def tick(dt):
                               +",".join(f"{h:.3f}" for h in heights))
                 choices.append(((a.x+b.x)**2+(a.y+b.y)**2,a,b))
             u.log(f"GENESIS_RILL reverse={reverse} width_cm={min(widths)}..{max(widths)}")
+            assert blocked<checks*.05
             u.log(f"GENESIS_BED digest={fingerprint.hexdigest()}")
             u.log(f"GENESIS_CHANNEL digest={channel.hexdigest()}")
             assert checks>80 and reverse>10 and max(widths)-min(widths)>60
@@ -360,6 +382,13 @@ def tick(dt):
                         if "-HardFoamJoin" in args:
                             film.set_scalar_parameter_value("OutletFoamJoin",0.)
                         u.log("GENESIS_FOAM_STRENGTH %.4f"%film.get_scalar_parameter_value("OutletFoamJoin"))
+                        channel,=[c.get_material(0) for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                                  if isinstance(c.get_material(0),u.MaterialInstanceDynamic)
+                                  and c.get_material(0).get_editor_property("parent")==island.get_editor_property("creek_material")]
+                        assert 0.<channel.get_scalar_parameter_value("OutletRingFade")<=1.
+                        if "-HardRainJoin" in args:
+                            channel.set_scalar_parameter_value("OutletRingFade",0.)
+                        u.log("GENESIS_RING_STRENGTH %.4f"%channel.get_scalar_parameter_value("OutletRingFade"))
                     heading=math.radians(end_yaw)
                     direction=u.Vector(math.cos(heading),math.sin(heading),0.)
                     if outlet_faces:
@@ -550,6 +579,12 @@ def tick(dt):
                 u.log(f"GENESIS_SPRAY_VIEW i={spray_frame} t={now:.4f} hidden={int('-HideOutletSpray' in args)}")
                 send("Shot")
                 spray_frame+=1
+            elif ring_sweep and abs(t-7.3833333)<.108:
+                # Include six frames either side of the regular 41.7833 s
+                # exposure to follow two rings under the advancing crest.
+                assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
+                u.log(f"GENESIS_RING_SWEEP t={now:.4f}")
+                send("Shot")
         if stage==90 and t>8.:
             assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
             target=island.get_editor_property("faces")[shot]

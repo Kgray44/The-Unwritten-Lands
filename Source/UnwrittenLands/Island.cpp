@@ -1,6 +1,13 @@
 #include "Horizon.h"
 #include "Performance/Ground/GroundProbe.h"
 #include "Character/ExplorerPresence.h"
+#include "Character/ExplorerMotion.h"
+#include "Character/ExplorerExpression.h"
+#include "Character/ExplorerGear.h"
+#include "Character/ExplorerWardrobe.h"
+#include "Engine/SkeletalMesh.h"
+#include "Math/Box2D.h"
+#include "Misc/PackageName.h"
 #include "CoastField.h"
 #include "Habitat.h"
 #include "OutletGrid.h"
@@ -130,9 +137,53 @@ void AIsland::BeginPlay()
 void AIsland::AttachExplorer(APawn* Pawn)
 {
     if (!IsValid(Pawn) || Pawn->GetWorld()!=GetWorld() || !GetWorld()->IsGameWorld()) return;
-    if (Pawn->GetClass()->GetPathName()==TEXT("/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter.BP_ThirdPersonCharacter_C"))
-        if (UExplorerPresence::Install(Cast<ACharacter>(Pawn)))
-            UE_LOG(LogTemp,Display,TEXT("GENESIS_EXPLORER installed pawn=%s role=%d"),*Pawn->GetName(),int32(Pawn->GetLocalRole()));
+    if (Pawn->GetClass()->GetPathName()!=TEXT("/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter.BP_ThirdPersonCharacter_C")) return;
+    auto* Walker=Cast<ACharacter>(Pawn);
+    if (!UExplorerPresence::Install(Walker)) return;
+    UE_LOG(LogTemp,Display,TEXT("GENESIS_EXPLORER installed pawn=%s role=%d"),*Pawn->GetName(),int32(Pawn->GetLocalRole()));
+#if WITH_EDITOR
+    if (FParse::Param(FCommandLine::Get(),TEXT("Embodiment"))) return;
+#endif
+    if (FParse::Param(FCommandLine::Get(),TEXT("ClassicWalker"))) return;
+    if (Walker->HasAuthority())
+    {
+        if (!Walker->FindComponentByClass<UExplorerAttire>())
+            NewObject<UExplorerAttire>(Walker,NAME_None,RF_Transient)->RegisterComponent();
+        UExplorerExpression::Install(Walker);
+    }
+    if (GetNetMode()==NM_DedicatedServer) return;
+    if (!Walker->FindComponentByClass<UExplorerMotion>())
+        NewObject<UExplorerMotion>(Walker,NAME_None,RF_Transient)->RegisterComponent();
+    if (Walker->FindComponentByClass<UExplorerGear>()) return;
+    // Resolve the whole fitted set before replacing any visible body material.
+    const auto Load=[]<typename T>(const TCHAR* Name)->T*
+    {
+        const FString Path=FString(TEXT("/Game/UnwrittenLands/Characters/"))+Name;
+        if (!FPackageName::DoesPackageExist(Path)) return nullptr;
+        return LoadObject<T>(nullptr,*(Path+TEXT(".")+FPackageName::GetShortName(Path)));
+    };
+    auto* Gear=NewObject<UExplorerGear>(Walker,NAME_None,RF_Transient);
+    auto* Dress=NewObject<UExplorerWardrobe>(Walker,NAME_None,RF_Transient);
+    Gear->LayerMaterial=Load.operator()<UMaterialInterface>(TEXT("M_WandererBase"));
+    Dress->TunicAsset=Load.operator()<USkeletalMesh>(TEXT("Tailor/SK_RidgeTunic"));
+    Dress->BootsAsset=Load.operator()<USkeletalMesh>(TEXT("Tailor/SK_HillBoots"));
+    Dress->BootFinish=Load.operator()<UMaterialInterface>(TEXT("Tailor/M_WeltLeather"));
+    Dress->PortraitAsset=Load.operator()<UStaticMesh>(TEXT("Portrait/SM_WrenFace"));
+    Dress->PortraitFinish=Load.operator()<UMaterialInterface>(TEXT("Portrait/M_SmileFace"));
+    Dress->Wool=Load.operator()<UMaterialInterface>(TEXT("M_SaltWool"));
+    if (!Gear->LayerMaterial || !Dress->TunicAsset || !Dress->BootsAsset || !Dress->BootFinish ||
+        !Dress->PortraitAsset || !Dress->PortraitFinish || !Dress->Wool)
+    {
+        UE_LOG(LogTemp,Warning,TEXT("GENESIS_OUTFIT incomplete local set, keeping original walker"));
+        return;
+    }
+    Gear->bSampleBootHeels=true;
+    Dress->bUseBootWaterline=true;
+    Dress->bAdaptiveEyes=true;
+    Dress->TurnResponse=.86f;
+    Gear->RegisterComponent();
+    Dress->RegisterComponent();
+    UE_LOG(LogTemp,Display,TEXT("GENESIS_OUTFIT Wren Ridge Welt role=%d"),int32(Pawn->GetLocalRole()));
 }
 
 void AIsland::EndPlay(const EEndPlayReason::Type Reason)
@@ -553,10 +604,15 @@ void AIsland::Populate(const TArray<FVector>& Points)
     const double Step = Field.Radius/128.;
     // Keep trunks and low branches out of the channel on every role.
     // Confer no dependence on local camera, rain or grass settings.
+    FBox2D BankBounds(ForceInit);
+    for (const FVector& Point : ChannelPath) BankBounds+=FVector2D(Point);
     auto OnBank=[&](double X,double Y,double Scale)
     {
         const FVector2D Trunk(X*100.,Y*100.);
-        const double Reach=FMath::Square(196.+128.*Scale);
+        const double RadiusCm=196.+128.*Scale;
+        // Every projected point lies in this box, including segment ends.
+        if (!BankBounds.ExpandBy(RadiusCm+1.).IsInside(Trunk)) return false;
+        const double Reach=FMath::Square(RadiusCm);
         for (int32 I=1;I<ChannelPath.Num();++I)
         {
             const FVector2D A(ChannelPath[I-1]);
@@ -575,6 +631,17 @@ void AIsland::Populate(const TArray<FVector>& Points)
         for (int32 j=-Cells;j<Cells;++j)
         for (int32 i=-Cells;i<Cells;++i)
         {
+            if (Layer==2)
+            {
+                Coast::StoneSite Site;
+                if (!Coast::BoulderAt(Field,i,j,Coast::HasCoves(Recipe.Version),
+                    [&](int K){return Points[K].Z;},Site)) continue;
+                FVector Pos(Site.X*100.,Site.Y*100.,Site.GroundCm);
+                if (!ChannelPath.IsEmpty()) BedAt(FVector(Pos.X,Pos.Y,0.),Pos.Z);
+                Pos.Z-=15.*Site.Scale;
+                Instances.Emplace(FRotator(0.,Site.Yaw,Site.Roll),Pos,FVector(Site.Scale,Site.ScaleY,Site.ScaleZ));
+                continue;
+            }
             auto Rand = [&](int32 Salt){ return Coast::Unit(Field.Seed,i,j,Layer*16+Salt); };
             const double Roll=Rand(2);
             if (Layer==3 && Roll>GrassCover*(.055+.44)) continue;
@@ -582,8 +649,8 @@ void AIsland::Populate(const TArray<FVector>& Points)
             const double Y = (j+.12+Rand(1)*.76)*Cell;
             const double D2 = X*X+Y*Y;
             if (D2 > .90*Field.Radius*Field.Radius) continue;
-            const bool IsTree = Layer==1, IsRock = Layer==2;
-            if ((IsTree || IsRock) && (D2 < 36. || (X>0. && FMath::Abs(Y)<3.))) continue;
+            const bool IsTree = Layer==1;
+            if (IsTree && (D2 < 36. || (X>0. && FMath::Abs(Y)<3.))) continue;
             const double U=X/Step+128., V=Y/Step+128.;
             const int32 Col=int32(U), Row=int32(V), K=Row*257+Col;
             // Interpolate the actual collision triangle, including the diagonal.
@@ -591,19 +658,13 @@ void AIsland::Populate(const TArray<FVector>& Points)
             double Z = A+B<=1.
                 ? Points[K].Z*(1.-A-B)+Points[K+1].Z*A+Points[K+257].Z*B
                 : Points[K+258].Z*(A+B-1.)+Points[K+1].Z*(1.-B)+Points[K+257].Z*(1.-A);
-            if (Z<(IsRock ? -30. : IsTree ? 420. : 210.)) continue;
+            if (Z<(IsTree ? 420. : 210.)) continue;
             const double Corner=Points[Layer==3 && FollowGrassSlope && A+B>1. ? K+258 : K].Z;
             const double Slope = FMath::Max(FMath::Abs(Points[K+1].Z-Corner),
                                             FMath::Abs(Points[K+257].Z-Corner))/(100.*Step);
             const double Moisture = Field.Noise(X,Y,52.,12)*.5+.5;
             const double Thicket = Coast::Ramp(.23,.7,Moisture+.24*Field.Noise(X,Y,19.,14));
-            double Odds = IsTree ? TreeCover*(.13+.87*Thicket) :
-                IsRock ? .042+.24*Coast::Ramp(.18,.6,Slope) : GrassCover*(.055+.44*Thicket);
-            if (IsRock && Coast::HasCoves(Recipe.Version) && Z<3100.)
-            {
-                const auto Shore=Coast::LandformAt(Field,X,Y,Z*.01);
-                Odds=Odds*(1.-.94*Shore.Sand)+.26*Shore.Rock+.16*Shore.Shelf;
-            }
+            double Odds = IsTree ? TreeCover*(.13+.87*Thicket) : GrassCover*(.055+.44*Thicket);
             double Stature=1.;
             if (Recipe.Version>=2 && IsTree)
             {
@@ -612,12 +673,10 @@ void AIsland::Populate(const TArray<FVector>& Points)
                 Stature=.87+.31*Patch.Woods;
                 if (Rand(9)<.16) Stature*=.56;
             }
-            if (Roll>Odds || (!IsRock && Slope>.58)) continue;
-            const double Scale = IsTree ? Stature*(.64+.78*Rand(3)) : IsRock ? .22+1.55*Rand(3) : .48+.9*Rand(3);
+            if (Roll>Odds || Slope>.58) continue;
+            const double Scale = IsTree ? Stature*(.64+.78*Rand(3)) : .48+.9*Rand(3);
             if (IsTree && !ChannelPath.IsEmpty() && OnBank(X,Y,Scale)) continue;
-            if (IsRock && !ChannelPath.IsEmpty())
-                BedAt(FVector(X*100.,Y*100.,0.),Z);
-            FRotator Rot(0.,Rand(4)*360.,(Rand(5)-.5)*(IsRock?40.:6.));
+            FRotator Rot(0.,Rand(4)*360.,(Rand(5)-.5)*6.);
             if (Layer==3 && FollowGrassSlope)
             {
                 // Match the actual supporting triangle, including its far half.
@@ -625,7 +684,7 @@ void AIsland::Populate(const TArray<FVector>& Points)
                 const FVector Along=A+B<=1. ? Points[K+257]-Points[K] : Points[K+258]-Points[K+1];
                 Rot=FRotationMatrix::MakeFromZX(Across ^ Along,Rot.Vector()).Rotator();
             }
-            Instances.Emplace(Rot,FVector(X*100.,Y*100.,Z-(IsRock?15.:2.)*Scale),
+            Instances.Emplace(Rot,FVector(X*100.,Y*100.,Z-2.*Scale),
                 FVector(Scale,Scale*(.83+.34*Rand(6)),Scale*(.78+.44*Rand(7))));
             if (Layer==3 && !FitGrass(Instances.Last())) Instances.Pop(EAllowShrinking::No);
         }

@@ -137,6 +137,7 @@ void UExplorerMotion::TickComponent(float Delta, ELevelTick Type, FActorComponen
                 return;
             ++Contacts;
             LastSupport = Sole.ImpactPoint;
+            LastPlantLeft = LeftFoot;
             LastSupportNormal = Sole.ImpactNormal;
             if (LocalGear.IsValid()) LocalGear->RecordPlant(LeftFoot, Sole);
             OnFootPlant.Broadcast(LeftFoot, LastSupport);
