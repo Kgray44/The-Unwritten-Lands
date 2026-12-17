@@ -24,6 +24,8 @@ VIEWS = {
 # Bed layout, creek size, trace, prepared walk, island digest. The initial
 # editor preview is always the default v4 world, including on the 109 route.
 SHAPES = {
+    "outlet": ((309, 80321, 147, 873708, 68989), ("238.48", 30012, 363),
+               (5, "212.70", 166, 776791), 9296, "84252641"),
     "preview": ((263, 68465, 132, 802788, 68689), ("219.20", 21505, 301),
                 (4, "219.10", 151, 606100), 8456, "6670f321"),
     1166: ((273, 71009, 134, 818010, 68729), ("218.48", 25227, 374),
@@ -41,7 +43,7 @@ BAD = re.compile(r"GENESIS_\w+ (?:FAIL|DEFER|YIELD)|: (?:Error|Fatal):|Traceback
                  r"Ensure condition failed|Fatal error|Assertion failed|GPU crashed|video memory has been exhausted|"
                  r"marking job queue overflow|Failed to compile Material|Default Material will be used|"
                  r"Capture started\. CSV ID:|CsvProfile (?:start|stop)", re.I)
-KEY = re.compile(r"GENESIS_(?:BED_LAYOUT|CREEK|DRAINAGE|REACH|ISLAND|BED|CHANNEL|PHOTO)\b|"
+KEY = re.compile(r"GENESIS_(?:DISCHARGE|BED_LAYOUT|CREEK|DRAINAGE|REACH|ISLAND|BED|CHANNEL|PHOTO)\b|"
                  r"GENESIS_RILL (?:recipe|reverse=|PASS)|GENESIS_OUTLET PASS|"
                  r"Tracing Screenshot|LogExit: Exiting\.|Log file closed,")
 TWO = r"(\d{1,6}\.\d{2})"
@@ -59,6 +61,11 @@ def build(take, key):
     patches, nodes, fans, indices, scratch = layout
     length, triangles, reverse = creek
     version, raw, reaches, candidates = trace
+    discharge = None
+    if key == "outlet":
+        _, receipt = take(r"GENESIS_DISCHARGE rate_m3_s=0\.23207 sections=685 fit_ms="+FOUR)
+        discharge = float(receipt[1])
+        require(discharge > 0)
     take(f"GENESIS_BED_LAYOUT planned=1 patches={patches} nodes={nodes} fans={fans} "
          f"indices={indices} scratch_bytes={scratch}")
     _, group = take(f"GENESIS_CREEK length_m={re.escape(length)} vertices={nodes} tris={triangles} "
@@ -72,10 +79,11 @@ def build(take, key):
     _, group = take(f"GENESIS_ISLAND digest={digest} vertices=66049 sample_ms={TWO} collision_ms={TWO} total_ms={TWO}")
     sample, section, total = map(float, group.groups())
     # These are nested intervals. Allow for rounding at the source.
-    require(min(creek_ms, walk, section, sample, total) > 0 and trace_ms+fit+walk <= creek_ms+.006)
+    require(min(creek_ms, walk, section, sample, total) > 0)
+    require(trace_ms+fit+(discharge or 0)+walk <= creek_ms+.006)
     require(creek_ms <= sample+.01 and sample+section <= total+.015)
     return dict(recipe=version, vertices=nodes, candidates=candidates, reaches=reaches,
-                trace_ms=trace_ms, fit_ms=fit, walk_ms=walk, creek_ms=creek_ms,
+                trace_ms=trace_ms, fit_ms=fit, discharge_ms=discharge, walk_ms=walk, creek_ms=creek_ms,
                 sample_ms=sample, collision_ms=section, total_ms=total, verified_projections=False)
 
 
@@ -113,6 +121,37 @@ def review(take, route, seed):
     return len(shots)
 
 
+def sequence(text):
+    stream = records(text)
+
+    def take(pattern):
+        tick, item = next(stream, (-1, ""))
+        match = re.fullmatch(pattern, item)
+        require(match)
+        return tick, match
+
+    return stream, take
+
+
+def paired(text):
+    """Verify the promoted outlet geometry in preview, listen host and peer."""
+    prefix, suffix = text.split("GENESIS_PAIR joined ")
+    # Reuse build() without ever treating a screenshot as a profile. Match the
+    # actual layout as well as the digest shared with the earlier, shorter bed.
+    require(not any(KEY.search(line) for line in suffix.splitlines() if "GENESIS_" in line))
+    require("Tracing Screenshot" not in text and "GENESIS_FLOW_AUDIT" not in text)
+    stream, take = sequence(prefix)
+    builds = [build(take, "outlet") for _ in range(3)]
+    require(next(stream, None) is None)
+    for pattern in (r"GENESIS_SHINGLE count=1784\b", r"GENESIS_GROVE SM_FirNanite count=7357 ",
+                    r"GENESIS_STONES count=3128 vertices=74 tiles=1887 radius_cm=490\.1\b"):
+        require(len(re.findall(pattern, prefix)) == 3 and not re.search(pattern, suffix))
+    require("grove=[('SM_BoulderFit', 1784), ('SM_BoulderFit', 3128), ('SM_FirNanite', 7357)]" in suffix.splitlines()[0])
+    require(re.search(r"GENESIS_BANK_PAIR PASS wet=1836 reverse=16 dry=2916\s*$", prefix, re.M))
+    return dict(arm="outlet", capacity_bytes=[9296]*3, checked_nodes=None, builds=builds,
+                walk_ms=[row["walk_ms"] for row in builds], build_ms=[row["creek_ms"] for row in builds])
+
+
 def parse(text, seen):
     Capture.exclude_staging(text)
     require(not BAD.search(text))
@@ -122,14 +161,7 @@ def parse(text, seen):
     command, substitutions = re.subn(r"(?<=-ModelContextProtocolPort=)\d{1,5}\b", "PORT", command)
     require(substitutions == 1)
     (seed, route), = [key for key, flags in ROUTES.items() if command == FLAGS.replace("ROUTE", flags)]
-    stream = records(text)
-
-    def take(pattern):
-        tick, item = next(stream, (-1, ""))
-        match = re.fullmatch(pattern, item)
-        require(match)
-        return tick, match
-
+    stream, take = sequence(text)
     preview = build(take, "preview")
     pie = build(take, seed)
     reverse, bed, channel = RECIPE[seed]

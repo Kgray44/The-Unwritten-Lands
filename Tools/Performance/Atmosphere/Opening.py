@@ -66,6 +66,41 @@ def markers(rows, expected):
     return [(i, t) for i, _, t in anchors]
 
 
+def scope_coverage(header, rows):
+    """Retain anomalous counters without assuming their work falls on the same row."""
+    columns = [i for i, name in enumerate(header) if name.startswith("GPU/")]
+    if len({header[i] for i in columns}) != len(columns):
+        return dict(ambiguous=True)
+    fields = ("RenderThreadTime", "Exclusive/RenderThread/RDG", "GPUTime")
+    for field in fields:
+        require(header.count(field) <= 1)
+    indices = [header.index(field) if field in header else None for field in fields]
+
+    def number(row, index):
+        if index is None or index >= len(row) or row[index] == "":
+            return None
+        value = float(row[index])
+        require(math.isfinite(value) and value >= 0)
+        return value
+
+    paired = above = 0
+    zero_peak = minimum = None
+    for i in range(5, len(rows)-5):
+        row = rows[i]
+        rt, rdg, total = (number(row, j) for j in indices)
+        if rt is not None and rdg is not None:
+            paired += 1
+            above += int(rdg > rt)
+        if total is not None and (minimum is None or total < minimum["ms"]):
+            minimum = dict(raw=i, ms=total)
+        passes = [number(row, j) for j in columns]
+        zeros = passes.count(0.)
+        if columns and (zero_peak is None or zeros > zero_peak["zeros"]):
+            zero_peak = dict(raw=i, zeros=zeros, missing=passes.count(None), gpu_ms=total)
+    return dict(ambiguous=False, pass_fields=len(columns), most_zero_passes=zero_peak, lowest_gpu=minimum,
+                render_and_rdg=paired, rdg_larger_than_render=above)
+
+
 def analyze(header, rows, expected):
     marks = markers(rows, expected)
     cuts = [5, *(i for i, _ in marks[1:-1]), len(rows)-5]
@@ -196,6 +231,7 @@ def analyze(header, rows, expected):
                     context=[dict(raw=i, samples={k: values[k][i] for k in keys if k in values}) for i in around])
 
     return dict(raw=len(rows), anchors=marks, worst_retained_raw=peak, worst_context=context,
+                scope_coverage=scope_coverage(header, rows),
                 physics_waits=physics_waits(),
                 before_slow=preceding(True), before_ordinary=preceding(False),
                 quiet_before_slow=preceding(True, True), quiet_before_ordinary=preceding(False, True),
@@ -211,9 +247,10 @@ def analyze(header, rows, expected):
 
 def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_mips=False,
           budget_probe=False, creek_flow=False, reach=None, glint_control=False, creek_lens=False,
-          shadow_pulse=False, drift_probe=False, fir_arm=None, facet_saved=False):
+          shadow_pulse=False, drift_probe=False, fir_arm=None, facet_saved=False, outlet_saved=False):
     require(soil_arm is None or prelude is None)
     require(not facet_saved or drift_probe)
+    require(not outlet_saved or (drift_probe and not facet_saved and not shadow_pulse))
     if view_audit:
         require(not any((cloud_mips, budget_probe, creek_flow, shadow_pulse, glint_control, creek_lens,
                          drift_probe)) and all(v is None for v in (reach, prelude, soil_arm, fir_arm)))
@@ -236,11 +273,12 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         reach = "audit"
     uid, scene = Pair.evidence(log, reach=reach, glint_control=glint_control, creek_lens=creek_lens,
                                shadow_pulse=shadow_pulse, drift_probe=drift_probe, fir_arm=fir_arm,
-                               view_audit=view_audit, facet_saved=facet_saved)
+                               view_audit=view_audit, facet_saved=facet_saved, outlet_saved=outlet_saved)
     if view_audit:
         require(scene["recipe"] == 4 and scene["firs"] == 7342)
     require((scene["bank"] is not None) == creek_flow)
-    require(scene["quality_groups"] == [2]*5 and scene["creek"] == dict(nodes=152, midpoints=133))
+    creek = dict(nodes=151, midpoints=132) if outlet_saved else dict(nodes=152, midpoints=133)
+    require(scene["quality_groups"] == [2]*5 and scene["creek"] == creek)
     text = log.read_text(encoding="utf-8-sig", errors="replace")
     command, = re.findall(r"LogInit: Command Line: (.*)", text)
 
@@ -253,7 +291,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         BudgetEvidence.control(line, budget_probe)
         Pair.require_flow(line, creek_flow)
         Pair.require_glints(line, glint_control)
-        LensEvidence.control(line, creek_lens, facet_saved=facet_saved)
+        LensEvidence.control(line, creek_lens, facet_saved=facet_saved, outlet_saved=outlet_saved)
         ReachEvidence.control(line, reach, shadow_pulse=shadow_pulse, drift_probe=drift_probe)
         Pulse.control(line, shadow_pulse)
         SoilEvidence.check_command(line, soil_arm)
@@ -289,7 +327,9 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     report["drift_probe"] = drift_probe
     report["facet_saved"] = facet_saved
     report["fir_trial"] = scene.get("fir_trial")
-    report["reach"] = ReachEvidence.verify(text, reach, shadow_pulse=shadow_pulse, drift_probe=drift_probe)
+    report["outlet_saved"] = outlet_saved
+    report["reach"] = (scene["outlet"] if outlet_saved else
+                       ReachEvidence.verify(text, reach, shadow_pulse=shadow_pulse, drift_probe=drift_probe))
     report["shadow_pulse"] = Pulse.analyze(text, header, rows, report["anchors"][1][0], shadow_pulse)
     return report
 
@@ -309,6 +349,7 @@ if __name__ == "__main__":
     cli.add_argument("--reach", choices=ReachEvidence.ARMS, help="Select 053 audit or a separate #17 v3 build")
     cli.add_argument("--shadow-pulse", action="store_true", help="Require the pulse with audit and mips or --drift-probe")
     cli.add_argument("--drift-probe", action="store_true", help="Require all four 054 paired observers")
+    cli.add_argument("--outlet-saved", action="store_true", help="Require v5 outlet with the four observers")
     cli.add_argument("--facet-saved", action="store_true", help="Require 055 FacetSaved with the four observers")
     cli.add_argument("--fir-arm", choices=FirTrial.ARMS, help="Select one isolated #20 fir trial")
     args = cli.parse_args()
@@ -317,7 +358,7 @@ if __name__ == "__main__":
                        prelude=args.prelude, cloud_mips=args.cloud_mips, budget_probe=args.budget_probe,
                        creek_flow=args.creek_flow, reach=args.reach, glint_control=args.glint_control,
                        creek_lens=args.creek_lens, shadow_pulse=args.shadow_pulse, drift_probe=args.drift_probe,
-                       fir_arm=args.fir_arm, facet_saved=args.facet_saved)
+                       fir_arm=args.fir_arm, facet_saved=args.facet_saved, outlet_saved=args.outlet_saved)
         print(json.dumps(result, allow_nan=False, indent=2))
     except (OSError, ValueError, IndexError, OverflowError, ZeroDivisionError, csv.Error):
         cli.error("Invalid, mismatched or unsupported Tempest capture")

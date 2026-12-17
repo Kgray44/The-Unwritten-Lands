@@ -50,6 +50,46 @@ def fixture(seed=1166, route="ford"):
 
 
 class DrainageTest(unittest.TestCase):
+    def test_outlet_metadata_separate_from_earlier_v5_bed(self):
+        from . import LensEvidence, Pair
+        messages = ["GENESIS_DISCHARGE rate_m3_s=0.23207 sections=685 fit_ms=3.1000",
+                    "GENESIS_SHINGLE count=1784", "GENESIS_GROVE SM_FirNanite count=7357 placement_ms=10",
+                    "GENESIS_STONES count=3128 vertices=74 tiles=1887 radius_cm=490.1", *section("outlet")]
+        data = "\n".join("[2026.12.17-00.00.00:123][  1]LogTemp: Display: "+m for m in messages*3)
+        data += ("\nGENESIS_BANK_PAIR PASS wet=1836 reverse=16 dry=2916\nGENESIS_PAIR joined "
+                 "grove=[('SM_BoulderFit', 1784), ('SM_BoulderFit', 3128), ('SM_FirNanite', 7357)]\n")
+        self.assertEqual(Pair.paired_recipe(data, outlet_saved=True), 5)
+        with self.assertRaises(ValueError):
+            Pair.paired_recipe(data)
+        self.assertEqual(d.paired(data)["builds"][2]["discharge_ms"], 3.1)
+        for before, after in (("80321", "71009"), ("3.1000", "10.0000"), ("verify=0", "verify=1"),
+                              ("count=1784", "count=17840"), ("685 fit", "686 fit"),
+                              ("reaches=166", "reaches=150"), ("7357", "7342"), ("GENESIS_REACH", "other")):
+            with self.subTest(before=before), self.assertRaises(ValueError):
+                d.paired(data.replace(before, after, 1))
+        command = "-CreekLensPair -OutletSaved"
+        LensEvidence.control(command, True, outlet_saved=True)
+        for bad in ("-CreekLensPair", command+" -FacetSaved", command+" -OutletSaved",
+                    command.replace("-OutletSaved", "-Other=-OutletSaved")):
+            with self.assertRaises(ValueError):
+                LensEvidence.control(bad, True, outlet_saved=True)
+        with self.assertRaises(ValueError):
+            LensEvidence.control(command, True, facet_saved=True)
+
+    def test_missing_passes_are_distinct_from_zero(self):
+        from ..Atmosphere.Opening import scope_coverage
+        header = ["GPU/Private", "GPU/More", "GPUTime", "RenderThreadTime", "Exclusive/RenderThread/RDG"]
+        rows = [[]]*5+[["0", "", "15", ".001", ".8"], ["1", "2", ".4", "", "8"]]+[[]]*5
+        report = scope_coverage(header, rows)
+        self.assertEqual(report["most_zero_passes"], dict(raw=5, zeros=1, missing=1, gpu_ms=15))
+        self.assertEqual(report["lowest_gpu"], dict(raw=6, ms=.4))
+        self.assertEqual(report["rdg_larger_than_render"], 1)
+        self.assertNotIn("Private", json.dumps(report))
+        self.assertTrue(scope_coverage(header+["GPU/Private"], rows)["ambiguous"])
+        rows[5][0] = "nan"
+        with self.assertRaises(ValueError):
+            scope_coverage(header, rows)
+
     def test_two_recipes_and_no_private_export(self):
         data, _ = fixture()
         seen = set()

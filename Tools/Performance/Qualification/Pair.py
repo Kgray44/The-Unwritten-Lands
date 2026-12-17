@@ -20,13 +20,13 @@ def require_flow(command, enabled):
         raise ValueError("Mismatched bank-current control")
 
 
-def paired_recipe(text):
-    # Only the two public reference islands recognized in Core 051. The
+def paired_recipe(text, *, outlet_saved=False):
+    # Keep the outlet opt-in. A v5 grid hash alone cannot identify the bed. The
     # standard route builds the preview and both PIE worlds before joining.
     islands = list(re.finditer(r"GENESIS_ISLAND\b[^\r\n]*", text))
     if len(islands) != 3 or islands[-1].start() >= text.index("GENESIS_PAIR joined "):
         raise ValueError("Expected three pre-join island builds")
-    recipes = {"65c76b9b": 3, "6670f321": 4}
+    recipes = {"84252641": 5} if outlet_saved else {"65c76b9b": 3, "6670f321": 4}
     observed = []
     for island in islands:
         match = re.match(r"GENESIS_ISLAND digest=([0-9a-f]{8}) vertices=66049\b", island.group())
@@ -71,7 +71,7 @@ def require_glints(command, control):
 
 
 def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_pulse=False,
-             drift_probe=False, fir_arm=None, view_audit=False, facet_saved=False):
+             drift_probe=False, fir_arm=None, view_audit=False, facet_saved=False, outlet_saved=False):
     if log.stat().st_size > 64 << 20:
         raise ValueError("Use one bounded log")
     with log.open(encoding="utf-8-sig", errors="replace") as stream:
@@ -97,7 +97,7 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
                                 drift_probe or flow_control(command)):
         raise ValueError("Use an isolated fir experiment")
     exclude_staging(text, creek_lens=creek_lens, shadow_pulse=shadow_pulse)
-    LensEvidence.control(command, creek_lens, facet_saved=facet_saved)
+    LensEvidence.control(command, creek_lens, facet_saved=facet_saved, outlet_saved=outlet_saved)
     require_glints(command, glint_control)
     controls = list(re.finditer(r"GENESIS_PAIR_CONTROL[^\r\n]*", text))
     if glint_control:
@@ -148,15 +148,22 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
     meadow = None
     if "GENESIS_PAIR_MEADOW" in text:
         meadow = int(one(r"GENESIS_PAIR_MEADOW host=\d+ peer=\d+ shared=(\d+)"))
-    recipe = paired_recipe(text)
-    if drift_probe:
+    recipe = paired_recipe(text, outlet_saved=outlet_saved)
+    outlet = None
+    if outlet_saved:
+        if (not drift_probe or not creek_lens or glint_control or shadow_pulse or reach != "audit"
+                or not flow_control(command) or trees != [7357] or creek != dict(nodes=151, midpoints=132)):
+            raise ValueError("Expected the isolated v5 outlet and four observers")
+        from . import Drainage
+        outlet = Drainage.paired(text)
+    elif drift_probe:
         if not creek_lens or recipe != 4 or glint_control or not flow_control(command) or trees != [7342]:
             raise ValueError("Expected v4 reach, margin, cloud and lens observers")
     elif creek_lens and (recipe != 4 or glint_control or reach is not None or flow_control(command)):
         raise ValueError("Expected an isolated v4 creek lens diagnostic")
-    if reach is not None and recipe != (4 if reach == "audit" else 3):
+    if not outlet_saved and reach is not None and recipe != (4 if reach == "audit" else 3):
         raise ValueError("Wrong reference island for the selected reach diagnostic")
-    return capture, dict(firs=trees[0], quality_groups=quality, recipe=recipe,
+    return capture, dict(firs=trees[0], quality_groups=quality, recipe=recipe, outlet=outlet,
                          fir_trial=FirTrial.verify(text, fir_arm, recipe, trees),
                          boulder_batches=sorted(int(n) for name, n in counts if name == "SM_BoulderFit"),
                          other_batches=sorted(int(n) for name, n in counts

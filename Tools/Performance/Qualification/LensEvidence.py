@@ -2,13 +2,17 @@
 import re
 
 
-def control(command, enabled, *, facet_saved=False):
+def control(command, enabled, *, facet_saved=False, outlet_saved=False):
     flags = [v.strip('"') for v in command.split() if "-creeklenspair" in v.lower()]
     if flags != (["-CreekLensPair"] if enabled else []):
         raise ValueError("Mismatched creek camera diagnostic")
     facets = [v.strip('"') for v in command.split() if "-facet" in v.lower()]
     if (facet_saved and not enabled) or facets != (["-FacetSaved"] if facet_saved else []):
         raise ValueError("Mismatched saved Facets material selector")
+
+    outlets = [v.strip('"') for v in command.split() if "-outlet" in v.lower()]
+    if (outlet_saved and (not enabled or facet_saved)) or outlets != (["-OutletSaved"] if outlet_saved else []):
+        raise ValueError("Mismatched saved river outlet selector")
 
 
 def verify(text):
