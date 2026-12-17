@@ -31,9 +31,8 @@ bool FWayfinderOptions::Decode(const FString& Text, FWayfinderOptions& Out)
     if (Values[0] < 0 || Values[0] > 2 ||
         (Values[1] != 100 && Values[1] != 115 && Values[1] != 130)) return false;
     for (int32 I = 2; I < 5; ++I) if (Values[I] != 0 && Values[I] != 1) return false;
-    if (Values[5] < -1 || Values[5] > 100 || Values[7] < -1 || Values[7] > 100 ||
+    if (Values[8] < -12 || Values[8] > 4 || Values[5] < -1 || Values[5] > 100 || Values[7] < -1 || Values[7] > 100 ||
         (Values[6] != 0 && (Values[6] < 65 || Values[6] > 110))) return false;
-    if (Values[8] < -12 || Values[8] > 4) return false;
     for (int32 I=9; I<=12; ++I) if (Values[I]<0 || Values[I]>100) return false;
     for (int32 I=13; I<=14; ++I) if (Values[I]<25 || Values[I]>200) return false;
     if (Values[15]<0 || Values[15]>40 || (Values[16]&~1) || (Values[17]&~1)) return false;

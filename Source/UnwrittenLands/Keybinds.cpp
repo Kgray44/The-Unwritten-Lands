@@ -1,0 +1,175 @@
+#include "Horizon.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerInput.h"
+#include "HAL/FileManager.h"
+#include "InputKeyEventArgs.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+
+const TArray<FExplorerKey>& AHorizonController::Bindings()
+{
+    static const TArray<FExplorerKey> Keys={
+        {EKeys::W,TEXT("Forward"),TEXT("Travel")},
+        {EKeys::S,TEXT("Backward"),TEXT("Travel")},
+        {EKeys::A,TEXT("Left"),TEXT("Travel")},
+        {EKeys::D,TEXT("Right"),TEXT("Travel")},
+        {EKeys::LeftShift,TEXT("Sprint"),TEXT("Travel")},
+        {EKeys::SpaceBar,TEXT("Jump"),TEXT("Travel")},
+        {EKeys::V,TEXT("Perspective"),TEXT("View")},
+        {EKeys::RightMouseButton,TEXT("Inspect"),TEXT("View")},
+        {EKeys::O,TEXT("Photograph"),TEXT("View")},
+        {EKeys::P,TEXT("Clean view"),TEXT("View")},
+        {EKeys::H,TEXT("Field guide"),TEXT("View")},
+        {EKeys::J,TEXT("Gust display"),TEXT("View")},
+        {EKeys::G,TEXT("Quick graphics"),TEXT("View")},
+        {EKeys::K,TEXT("Save here"),TEXT("Journeys")},
+        {EKeys::L,TEXT("Continue latest"),TEXT("Journeys")},
+        {EKeys::B,TEXT("Earlier waymark"),TEXT("Journeys")},
+        {EKeys::N,TEXT("New island"),TEXT("Journeys")},
+        {EKeys::T,TEXT("Daylight"),TEXT("Environment")},
+        {EKeys::Y,TEXT("Wind"),TEXT("Environment")},
+        {EKeys::R,TEXT("Rain"),TEXT("Environment")},
+        {EKeys::LeftBracket,TEXT("Ease wind"),TEXT("Environment")},
+        {EKeys::RightBracket,TEXT("Raise wind"),TEXT("Environment")},
+        {EKeys::Comma,TEXT("Crosswind view"),TEXT("Environment")},
+        {EKeys::Period,TEXT("Next view"),TEXT("Environment")},
+        {EKeys::One,TEXT("Morning Stillness"),TEXT("Five Faces")},
+        {EKeys::Two,TEXT("Golden Coast"),TEXT("Five Faces")},
+        {EKeys::Three,TEXT("Passing Squall"),TEXT("Five Faces")},
+        {EKeys::Four,TEXT("Ocean Tempest"),TEXT("Five Faces")},
+        {EKeys::Five,TEXT("Moonlit Waters"),TEXT("Five Faces")},
+    };
+    return Keys;
+}
+
+namespace
+{
+bool AllowedBinding(const FKey& Key)
+{
+    // Keep system shortcuts, console, menu navigation and recovery independent.
+    const FString Name=Key.ToString();
+    return Key.IsValid() && ((Name.Len()==1 && Name[0]>='A' && Name[0]<='Z') ||
+        Key==EKeys::LeftShift || Key==EKeys::RightShift || Key==EKeys::SpaceBar ||
+        Key==EKeys::RightMouseButton || Key==EKeys::MiddleMouseButton ||
+        Key==EKeys::ThumbMouseButton || Key==EKeys::ThumbMouseButton2 ||
+        Key==EKeys::Up || Key==EKeys::Down || Key==EKeys::Left || Key==EKeys::Right ||
+        Key==EKeys::LeftBracket || Key==EKeys::RightBracket || Key==EKeys::Comma ||
+        Key==EKeys::Period || Key==EKeys::Slash || Key==EKeys::Semicolon ||
+        Key==EKeys::Zero || Key==EKeys::One || Key==EKeys::Two || Key==EKeys::Three ||
+        Key==EKeys::Four || Key==EKeys::Five || Key==EKeys::Six || Key==EKeys::Seven ||
+        Key==EKeys::Eight || Key==EKeys::Nine);
+}
+}
+
+FString AHorizonController::BindingFile() const
+{
+    const ULocalPlayer* Local=GetLocalPlayer();
+    if (!Local || !GetWorld() || Local->GetLocalPlayerIndex()<0) return {};
+    const FString Folder=GetWorld()->WorldType==EWorldType::PIE
+        ? FString::Printf(TEXT("BindingTest/%d"),int32(GetNetMode())) : TEXT("Preferences");
+    return FPaths::ProjectSavedDir()/Folder/FString::Printf(TEXT("Keys-%d.ini"),Local->GetLocalPlayerIndex());
+}
+
+void AHorizonController::LoadLocalKeys()
+{
+    const FString Path=BindingFile();
+    if (Path.IsEmpty()) return;
+    const int64 Size=IFileManager::Get().FileSize(*Path);
+    if (Size<=0 || Size>8192) return;
+    TArray<FString> Lines;
+    if (!FFileHelper::LoadFileToStringArray(Lines,*Path)) return;
+    TMap<FKey,FKey> Candidate;
+    TSet<FKey> Seen;
+    for (const auto& Line : Lines)
+    {
+        FString A,B;
+        if (!Line.Split(TEXT("="),&A,&B)) return;
+        const FKey Original{FName(*A)}, Physical{FName(*B)};
+        if (Candidate.Contains(Physical) || Seen.Contains(Original) || !AllowedBinding(Physical) ||
+            !Bindings().ContainsByPredicate([&](const FExplorerKey& Row){return Row.Original==Original;})) return;
+        Seen.Add(Original);
+        Candidate.Add(Physical,Original);
+    }
+    for (const auto& Row : Bindings())
+        if (!Seen.Contains(Row.Original) && Candidate.Contains(Row.Original)) return;
+    PhysicalToOriginal=MoveTemp(Candidate);
+}
+
+FKey AHorizonController::BoundKey(FKey Original) const
+{
+    const FKey* Found=PhysicalToOriginal.FindKey(Original);
+    return Found ? *Found : Original;
+}
+
+FString AHorizonController::KeyLabel(FKey Original) const
+{
+    const FKey Key=BoundKey(Original);
+    if (Key==EKeys::RightMouseButton) return TEXT("RMB");
+    if (Key==EKeys::MiddleMouseButton) return TEXT("MMB");
+    if (Key==EKeys::ThumbMouseButton) return TEXT("M4");
+    if (Key==EKeys::ThumbMouseButton2) return TEXT("M5");
+    if (Key==EKeys::LeftShift) return TEXT("Shift");
+    if (Key==EKeys::RightShift) return TEXT("R Shift");
+    if (Key==EKeys::SpaceBar) return TEXT("Space");
+    return Key.GetDisplayName(false).ToString();
+}
+
+bool AHorizonController::StoreKeys(const TMap<FKey,FKey>& Keys, FString& Reason)
+{
+    const FString Path=BindingFile();
+    if (!IsLocalController() || Path.IsEmpty()) { Reason=TEXT("No local player."); return false; }
+    FString Data;
+    for (const auto& Row : Bindings())
+        if (const FKey* Physical=Keys.FindKey(Row.Original))
+            Data+=Row.Original.ToString()+TEXT("=")+Physical->ToString()+LINE_TERMINATOR;
+    const FString Temp=Path+TEXT(".tmp");
+    if (!IFileManager::Get().MakeDirectory(*FPaths::GetPath(Path),true) ||
+        !FFileHelper::SaveStringToFile(Data,*Temp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM) ||
+        !IFileManager::Get().Move(*Path,*Temp,true,false,false,true))
+    { Reason=TEXT("Could not save. Previous bindings kept."); return false; }
+    ReleaseMenuSprint();
+    if (PlayerInput) PlayerInput->FlushPressedKeys();
+    PhysicalToOriginal=Keys;
+    Reason=TEXT("Saved to this device.");
+    return true;
+}
+
+bool AHorizonController::BindLocalKey(FKey Original, FKey Physical, FString& Reason)
+{
+    if (!AllowedBinding(Physical) ||
+        !Bindings().ContainsByPredicate([&](const FExplorerKey& Row){return Row.Original==Original;}))
+    { Reason=TEXT("Reserved key. Choose a letter, number, arrow or mouse button."); return false; }
+    auto Next=PhysicalToOriginal;
+    const FKey Previous=BoundKey(Original);
+    Next.Remove(Previous);
+    for (const auto& Row : Bindings())
+        if (Row.Original!=Original && BoundKey(Row.Original)==Physical)
+        {
+            Next.Remove(Physical);
+            if (Previous!=Row.Original) Next.Add(Previous,Row.Original);
+            break;
+        }
+    if (Physical!=Original) Next.Add(Physical,Original);
+    return StoreKeys(Next,Reason);
+}
+
+bool AHorizonController::ResetLocalKeys(FString& Reason)
+{
+    return StoreKeys({},Reason);
+}
+
+bool AHorizonController::InputKey(const FInputKeyEventArgs& Params)
+{
+    if (PhysicalToOriginal.IsEmpty() || Params.Key.IsAnalog() || Params.bIsTouchEvent || Params.IsGamepad())
+        return Super::InputKey(Params);
+    if (const FKey* Original=PhysicalToOriginal.Find(Params.Key))
+    {
+        FInputKeyEventArgs Routed=Params;
+        Routed.Key=*Original;
+        return Super::InputKey(Routed);
+    }
+    // A vacated key cannot release a different physical key's held action.
+    if (PhysicalToOriginal.FindKey(Params.Key)) return true;
+    return Super::InputKey(Params);
+}

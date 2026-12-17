@@ -49,6 +49,8 @@ void AWayfinderHUD::BeginPlay()
             InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AWayfinderHUD::OpenFieldMenu);
     }
     if (GetNetMode() == NM_Standalone && !FParse::Param(FCommandLine::Get(), TEXT("FiveFaces"))
+        && (!FParse::Param(FCommandLine::Get(), TEXT("unattended")) ||
+            FParse::Param(FCommandLine::Get(), TEXT("WayfinderReview")))
         && !FParse::Param(FCommandLine::Get(), TEXT("WayfinderSkipFront")))
         GetWorldTimerManager().SetTimer(ArrivalTimer, this, &AWayfinderHUD::TryFrontDoor, .15f, true);
 }

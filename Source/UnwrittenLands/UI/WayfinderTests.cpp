@@ -20,9 +20,10 @@ bool FWayfinderPreferencesTest::RunTest(const FString&)
     Original.Wind = 40;
     Original.Stick = 125;
     Original.InvertMouse = true;
+    Original.DaylightTenths = -9;
     TestTrue(TEXT("Round trip"), FWayfinderOptions::Decode(Original.Encode(),Decoded));
     TestEqual(TEXT("All fields"), Decoded.Encode(), Original.Encode());
-    for (const auto* Corrupt : {TEXT(""), TEXT("Wayfinder/3 1 115 0 0 0"), TEXT("Wayfinder/1 3 115 0 0 0"),
+    for (const auto* Corrupt : {TEXT(""), TEXT("Wayfinder/3 1 115 0 0 0"), TEXT("Wayfinder/3 1 115 0 0 0 -1 0 -1 -13"), TEXT("Wayfinder/1 3 115 0 0 0"),
         TEXT("Wayfinder/1 2 0 1 0 0"), TEXT("Wayfinder/1 1 115 0 2 0"), TEXT("Wayfinder/1 1 100 0 0 0extra"),
         TEXT("Wayfinder/2 2 100 0 0 0 101 90 -1"), TEXT("Wayfinder/2 2 100 0 0 0 80 400 -1")})
     {
@@ -35,6 +36,9 @@ bool FWayfinderPreferencesTest::RunTest(const FString&)
     TestTrue(TEXT("Core daylight profile"), FWayfinderOptions::Decode(TEXT("Wayfinder/3 1 115 0 1 0 80 75 10 -7"), Decoded));
     TestEqual(TEXT("Preserve daylight"), Decoded.DaylightTenths, -7);
     TestEqual(TEXT("Existing mix"), Decoded.Wind, 100);
+    TestTrue(TEXT("v2 profile"), FWayfinderOptions::Decode(TEXT("Wayfinder/2 2 100 0 0 0 70 85 10"),Decoded));
+    TestEqual(TEXT("v2 keeps FOV"), Decoded.FieldOfView,85);
+    TestEqual(TEXT("v2 inherits daylight"), Decoded.DaylightTenths,FWayfinderOptions::DefaultDaylight);
     return true;
 }
 #endif

@@ -12,6 +12,7 @@ class UWayfinderLens : public UCameraModifier
 public:
     TWeakObjectPtr<UWayfinderPreferences> Profile;
     TWeakObjectPtr<class AIsland> OpeningIsland;
+    TWeakObjectPtr<class AIsland> Coast;
     bool Photographing = false;
     float Pan = 0.f;
     float Tilt = 0.f;

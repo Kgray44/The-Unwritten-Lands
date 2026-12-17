@@ -85,6 +85,10 @@ private:
     FWayfinderOptions Draft;
     void Settings();
     void OptionsPage();
+    void Keybinds();
+    void CaptureBinding(FKey Physical);
+    FString BindingGroup, BindingNote;
+    FKey Capturing;
     void LensPage();
     void LeaveLens();
     void FrameKey(FKey Key, bool Repeat);

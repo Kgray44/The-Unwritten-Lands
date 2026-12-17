@@ -57,6 +57,12 @@ Use a normal editable UE5 project, not a custom renderer or editor replacement. 
 
 The first goal is walking around in a generated coastal wilderness, not finishing an RPG. Multiplayer, ocean improvements and art may advance independently.
 
+## Field book
+
+Press **F10** or the controller menu button to open the field book. Esc backs out of a menu in standalone play. In the editor, Esc still ends PIE. Choose **Settings → Keybinds** for 29 actions in Travel, View, Journeys, Environment and Five Faces. Select an action, then press a supported key or mouse button. Confirm any proposed swap. Menu navigation and F10 stay available for recovery. The **H** field guide reflects your bindings.
+
+Use **Settings → Camera → Daylight exposure** and **Apply** to adjust the brightness of daylight on this device. The default is −0.5 EV. The correction fades out under moonlight. Photographic exposure compensation is temporary. **Settings → Developer** groups temporary world controls including the host's wading limit.
+
 ## Getting started
 
 Use Windows, Git LFS, UE 5.9.0 CL 61469031 with templates installed, Visual Studio 2022 C++ tools, Windows SDK 10.0.26100 and .NET Framework SDK 4.8.1. From the checkout in PowerShell, point `$Engine` to the directory containing Engine and Templates.
@@ -113,7 +119,7 @@ Select **Marine cloud layer** for altitude, thickness and sampling. The directio
 
 When hosting multiple views in the same editor process above Balanced shadow quality, Windward caps the five scene groups at Balanced for both views. Lower settings stay as they are. This keeps the cloud shadows and reduces scene effects. **G** in either view changes the shared preset. Ending play restores the previous settings. Add the **KeepPIEQuality** actor tag to the cloud layer to opt out. Solo and packaged games keep their original settings.
 
-Walk into the shallows to leave rings and hear splashes. Beyond **Wade Limit** (58 cm by default), the host looks for the last safe spot on the beach and falls back to the clearing. Release forward movement when you return. Save on dry land.
+Walk into the shallows to leave rings and hear splashes. Beyond **Wade Limit** (145 cm by default, measured from mean sea level to your feet), the host looks for the last safe spot on the beach and falls back to the clearing. Release forward movement when you return. Save on dry land.
 
 Under **Water**, edit **Swell Gain**, **Choppiness** and **Shore Detail Depth** and rebuild the preview. The default 5 m band doubles wave mesh resolution in the shallows. Set the depth to zero for the original grid. Land, collision and saved world identity stay the same.
 

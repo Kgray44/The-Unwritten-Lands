@@ -78,7 +78,7 @@ void SWayfinderMenu::Settings()
 {
     Title = TEXT("Interface");
     Kicker = TEXT("SETTINGS     /     ACCESSIBILITY");
-    Detail = TEXT("Local to this player. Menu size adapts to the available space. P still hides the display.");
+    Detail = FString::Printf(TEXT("Local to this player. Press %s for a clean view."),*Session->PC->KeyLabel(EKeys::P));
     const TCHAR* Modes[] = {TEXT("Immersive"), TEXT("Explorer"), TEXT("Expedition")};
     auto Switch = [](bool On){ return On ? TEXT("On") : TEXT("Off"); };
     Choice(TEXT("Field display"), [this](int32 D){
@@ -151,7 +151,7 @@ void SWayfinderMenu::BuildPage()
             });
         Detail = !Ready ? TEXT("Waiting for a landing. You can return to the world at any time.")
             : Showcase ? TEXT("This is a showcase. Open an ordinary solo journey to save or revisit a waymark.")
-            : Solo && !HasSave ? TEXT("Press K on dry ground to save your first waymark.")
+            : Solo && !HasSave ? FString::Printf(TEXT("Press %s on dry ground to save your first waymark."),*Session->PC->KeyLabel(EKeys::K))
             : Solo ? TEXT("Save a waymark before leaving to remember this spot.")
             : TEXT("The world keeps moving. Waymarks are available in solo play.");
         break;
@@ -225,8 +225,9 @@ void SWayfinderMenu::BuildPage()
         break;
     }
     case EFieldPage::Confirm:
-        Title = ReturnTo == EFieldPage::Journal ? TEXT("Revisit a waymark?") : TEXT("Before you leave");
-        if (ReturnTo == EFieldPage::Faces) Title = TEXT("Change weather?");
+        Title = ReturnTo==EFieldPage::Controls ? TEXT("Keybinds") :
+            ReturnTo==EFieldPage::Developer || ReturnTo==EFieldPage::Faces ? TEXT("World settings") : TEXT("Before you leave");
+        if (ReturnTo == EFieldPage::Journal) Title = TEXT("Revisit a waymark?");
         Detail = Question;
         Add(TEXT("Cancel"), [this]{ Back(); });
         Add(Accept, [this]{
@@ -284,6 +285,8 @@ bool SWayfinderMenu::CommitVisit(float)
         const auto State = Session->PC->LocalWalkState();
         if (State.bJourneySucceeded) Offset = 0;
         Result(State.JourneyMessage);
+        // A timer can replace the book after the layout pass, just before paint.
+        SlatePrepass(GetCachedGeometry().GetAccumulatedLayoutTransform().GetScale());
     }
     return false;
 }
@@ -301,6 +304,14 @@ void SWayfinderMenu::Back()
     FTSTicker::RemoveTicker(RequestTimer);
     RequestTimer.Reset();
     Pending = nullptr;
+    if (Page==EFieldPage::Controls && !BindingGroup.IsEmpty())
+    {
+        Capturing=FKey();
+        BindingGroup.Reset();
+        BindingNote.Reset();
+        Show(Page);
+        return;
+    }
     if (Page == EFieldPage::Home) Session->HUD->CloseFieldMenu();
     else if (Page == EFieldPage::Confirm || Page == EFieldPage::Working) Show(ReturnTo, ReturnRow);
     else if (Page == EFieldPage::Write || Page == EFieldPage::Read)
@@ -372,6 +383,11 @@ FReply SWayfinderMenu::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
         FrameKey(Key,Event.IsRepeat());
         return FReply::Handled();
     }
+    if (Capturing.IsValid())
+    {
+        if (!Event.IsRepeat()) CaptureBinding(Key);
+        return FReply::Handled();
+    }
     if (Key == EKeys::Up || Key == EKeys::Gamepad_DPad_Up || (Key == EKeys::Tab && Event.IsShiftDown())) Step(-1);
     else if (Key == EKeys::Down || Key == EKeys::Gamepad_DPad_Down || Key == EKeys::Tab) Step(1);
     else if (!Event.IsRepeat())
@@ -396,6 +412,11 @@ FReply SWayfinderMenu::OnAnalogValueChanged(const FGeometry&, const FAnalogInput
 
 FReply SWayfinderMenu::OnMouseButtonDown(const FGeometry&, const FPointerEvent& Event)
 {
+    if (Capturing.IsValid())
+    {
+        CaptureBinding(Event.GetEffectingButton());
+        return FReply::Handled();
+    }
     if (Event.GetEffectingButton() == EKeys::RightMouseButton) Back();
     else if (Page == EFieldPage::Frame) FrameKey(Event.GetEffectingButton(),false);
     return FReply::Handled();

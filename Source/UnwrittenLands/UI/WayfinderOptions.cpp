@@ -39,7 +39,7 @@ void SWayfinderMenu::OptionsPage()
         Add(TEXT("Camera"), [Open]{ Open(EFieldPage::Camera); },
             Session->PC->LocalWalkState().bFirstPerson ? TEXT("First person") : TEXT("Third person"));
         Add(TEXT("Look sensitivity"), [Open]{ Open(EFieldPage::Look); }, TEXT("Mouse & controller"));
-        Add(TEXT("Controls"), [Open]{ Open(EFieldPage::Controls); });
+        Add(TEXT("Keybinds"), [this]{ BindingGroup.Reset(); BindingNote.Reset(); Show(EFieldPage::Controls); });
         Add(TEXT("Interface"), [Open]{ Open(EFieldPage::Interface); }, TEXT("Accessibility"));
 #if !UE_BUILD_SHIPPING
         Add(TEXT("Developer"), [this]{ Show(EFieldPage::Developer); }, TEXT("Temporary"));
@@ -49,15 +49,7 @@ void SWayfinderMenu::OptionsPage()
     }
     if (Page == EFieldPage::Controls)
     {
-        Title = TEXT("Controls");
-        Detail = TEXT("F10 or controller Menu opens this book. Tab or D-pad moves focus. Enter or A selects. Esc or B goes back.");
-        Add(TEXT("Move   /   Sprint   /   Jump"), nullptr, TEXT("WASD   Shift   Space"));
-        Add(TEXT("View   /   Inspect   /   Photo"), nullptr, TEXT("V   RMB   O"));
-        Add(TEXT("Help   /   Captions   /   Gusts"), nullptr, TEXT("H   P   J"));
-        Add(TEXT("Save   /   Latest   /   Earlier"), nullptr, TEXT("K   L   B"));
-        Add(TEXT("New island   /   Graphics"), nullptr, TEXT("N   G"));
-        Add(TEXT("Sun   /   Wind   /   Rain"), nullptr, TEXT("T   Y   R"));
-        Add(TEXT("Back"), [this]{ Back(); });
+        Keybinds();
         return;
     }
     if (Page == EFieldPage::Audio)
@@ -121,7 +113,7 @@ void SWayfinderMenu::OptionsPage()
     else
     {
         Title = TEXT("Camera");
-        Detail = TEXT("View changes are immediate. Lens and blur preferences apply to normal play. Hold right mouse to inspect.");
+        Detail = FString::Printf(TEXT("Lens and blur apply to normal play. Hold %s to inspect."),*Session->PC->KeyLabel(EKeys::RightMouseButton));
         Add(TEXT("Switch perspective"), [this]{
             Session->PC->ToggleView();
             Session->HUD->CloseFieldMenu();
@@ -134,7 +126,14 @@ void SWayfinderMenu::OptionsPage()
             Draft.Blur = Cycle<int32>({-1,0,10,20,30,40,50,60,70,80,90,100},Draft.Blur,D);
             Show(Page,Focus);
         }, Draft.Blur < 0 ? TEXT("Game default") : FString::Printf(TEXT("%d%%"),Draft.Blur));
-        Add(TEXT("Reset camera"), [this]{ Draft.FieldOfView=0; Draft.Blur=-1; Show(Page,Focus); });
+        Choice(TEXT("Daylight exposure"), [this](int32 D){
+            Draft.DaylightTenths = FMath::Clamp(Draft.DaylightTenths+D,-12,4);
+            Show(Page,Focus);
+        }, FString::Printf(TEXT("%+.1f EV"), Draft.DaylightTenths*.1f));
+        Add(TEXT("Reset camera"), [this]{
+            Draft.FieldOfView=0; Draft.Blur=-1; Draft.DaylightTenths=FWayfinderOptions::DefaultDaylight;
+            Show(Page,Focus);
+        });
     }
     if (Session->Preferences->CanWrite)
         Add(TEXT("Apply"), [this]{
