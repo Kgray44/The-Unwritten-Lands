@@ -20,7 +20,7 @@ STAMP = re.compile(r"^\[([\d.:-]+)\]\[\s*(\d{1,3})\]")
 KEY = re.compile(
     r"Cmd: MAP LOAD FILE=|LogWorld: Bringing World |IpNetDriver listening |LogNet: Join succeeded:|"
     r"GENESIS_(?:SHINGLE|CREEK|SEA|GROVE|ISLAND|CREEK_PAIR|SWASH_PAIR|RUNOFF_PAIR|"
-    r"PAIR_BALANCED|PAIR_RESTORE|GROUND_\w+)\b|GENESIS_PAIR (?:joined|PASS)\b|Capture started\. CSV ID:|"
+    r"PAIR_BALANCED|PAIR_RESTORE|GROUND_\w+|ARRIVAL)\b|GENESIS_PAIR (?:joined|PASS)\b|Capture started\. CSV ID:|"
     r"Capture Ended\. Writing CSV|LogExit: Exiting\.|Log file closed,")
 SMOKE = re.compile(r"LogLoad: (?:LoadMap:|Took .*seconds to LoadMap|\(Engine Initialization\))|"
                    r"GENESIS_EXPLORER|LogCharacterMovement: VeryVerbose: .*FindFloor:|LogCore: Engine exit requested")
@@ -34,6 +34,7 @@ BED_FLAGS = ("-nothrottling -facecontrols -waymarktest -creekreview -determinist
              "-glintsaved -bedfingerprint -wadetest -coastaudio -grovetest -rainaudit -coastshots")
 BED_KEY = re.compile(r"GENESIS_(?:EXPLORER|RILL|BED|CHANNEL)\b")
 LAYOUT = r"GENESIS_BED_LAYOUT planned=1 patches=263 nodes=68465 fans=132 indices=802788 scratch_bytes=68689"
+ARMS = {"control": 1, "normals": 2, "points": 3, "both": 4}
 
 
 def check(valid):
@@ -41,7 +42,7 @@ def check(valid):
         raise ValueError("Unexpected or incomplete B11 evidence")
 
 
-def identity(lines, mode, *, bed=False, current=False):
+def identity(lines, mode, *, bed=False, current=False, scratch=None):
     def launch(label):
         matches = [line[len(label):] for line in lines if line.startswith(label)]
         check(len(matches) == 1)
@@ -56,6 +57,9 @@ def identity(lines, mode, *, bed=False, current=False):
     required = SMOKE_FLAGS if smoke else PAIR_FLAGS
     script = "input.+key w" if smoke else "py companion.py"
     flags = command.split()
+    experiments = [t for t in flags if t.strip('"').startswith("-arrival")]
+    check(scratch is None or (bed and scratch in ARMS))
+    check(experiments == ([] if scratch is None else ["-arrival"+scratch]))
     check(not any(f.strip('"').startswith(("-reach", "-budgetprobe", "-creekflowpair", "-cloudprelude",
                                          "-cloudmips", "-soilarm", "-viewaudit")) for f in flags))
     if bed:
@@ -63,8 +67,10 @@ def identity(lines, mode, *, bed=False, current=False):
         required, script = BED_FLAGS, "py creekreview.py"
         allowed = set((BED_FLAGS+" -unattended -nosound -meadowaudit -nosplash -nolivecoding -nop4 "
                        "-norestoreopenassets -nosourcecontrol -noautorecompile -groundimmediate -ground"+mode).split())
+        if scratch:
+            allowed.add("-arrival"+scratch)
         check(all(t in allowed or re.fullmatch(r"-modelcontextprotocolport=\d{1,5}", t)
-                  for t in command.replace('-execcmds="py creekreview.py"', '').split() if t.startswith("-")))
+                  for t in command.replace('-execcmds="py creekreview.py"', '').split() if t.strip('"').startswith("-")))
     trials = [f for f in flags if f.strip('"').startswith(("-ground", "-channel"))]
     if mode:
         check(mode in ("audit", "verify") and trials.count("-ground"+mode) == 1)
@@ -79,10 +85,11 @@ def identity(lines, mode, *, bed=False, current=False):
         check(sum(line.startswith("LogPakFile: Display: Mounted " + kind) and
                   "/Content/Paks/UnwrittenLands-Windows" + suffix in line for line in lines) == int(smoke))
     stage = "-groundimmediate" not in trials if current and mode else "-groundstage" in trials
+    check(not scratch or stage)
     return smoke, "-groundlayout" in trials, stage
 
 
-def parse(text, *, mode=None, current=False, bed=False):
+def parse(text, *, mode=None, current=False, bed=False, scratch=None):
     check(len(text) <= LIMIT and text.count("\n") < 10000 and "\0" not in text)
     # BedFingerprint exits before the screenshot path. Keep these launches
     # diagnostic only. Never relax the normal timing or actual capture veto.
@@ -91,7 +98,8 @@ def parse(text, *, mode=None, current=False, bed=False):
     lines = text.rstrip().splitlines()
     check("GENESIS_CHANNEL_" not in text)
     check(lines and sum(l.startswith("Log file open,") for l in lines) == 1)
-    smoke, layout, stage = identity(lines, mode, bed=bed, current=current)
+    smoke, layout, stage = identity(lines, mode, bed=bed, current=current, scratch=scratch)
+    check(text.count("GENESIS_ARRIVAL") == (2 if scratch else 0))
     count = 1 if smoke else 2 if bed else 3
     check(text.count("GENESIS_GROUND_") == count*int(bool(mode))*(1+int(layout)))
     check("GENESIS_REACH" not in text and "GENESIS_BANK_PAIR" not in text)
@@ -122,6 +130,7 @@ def parse(text, *, mode=None, current=False, bed=False):
         return frame, stamp, match
 
     roles = {}
+    allocations = {}
     shingles = set()
 
     def build(role):
@@ -182,6 +191,16 @@ def parse(text, *, mode=None, current=False, bed=False):
             roles[role].update(hash_ms=key_ms, register_ms=registration, section_ms=section,
                                soil_ms=soil, body_registered=before, body_section=after,
                                bytes_section=ground_b, bytes_ocean=ocean_b, bytes_populate=populate_b)
+        if scratch:
+            receipt = same(rf"GENESIS_ARRIVAL arm={ARMS[scratch]} ocean=81192 " +
+                           r"normal_bytes=(\d{1,10}) before_points=(\d{1,10}) after_points=(\d{1,10})")
+            normal, before, after = map(int, receipt.groups())
+            check(normal == 0 if scratch in ("normals", "both") else 81192*24 <= normal <= (1 << 30))
+            check(66049*24 <= before <= (1 << 30))
+            check(after == (0 if scratch in ("points", "both") else before))
+            if mode == "audit":
+                check(before == roles[role]["bytes_populate"] and normal <= roles[role]["bytes_ocean"])
+            allocations[role] = dict(normal_bytes=normal, before_points=before, after_points=after)
         return frame
 
     if bed:
@@ -233,7 +252,7 @@ def parse(text, *, mode=None, current=False, bed=False):
     check(next(records, None) is None and next(builds, None) is None and lines[-1].endswith(events[-1][0]))
     report = dict(shingle_count=shingles.pop(), roles=roles, warnings=text.count(": Warning:"))
     if bed:
-        report.update(bed=bed_hash, channel=channel_hash, started=events[0][2])
+        report.update(bed=bed_hash, channel=channel_hash, started=events[0][2], scratch=scratch, allocations=allocations)
     if mode:
         report.update(mode=mode, layout=layout, stage=stage)
     return report
@@ -265,13 +284,13 @@ def motion(take, pawn, probes):
     take(r"LogCore: Engine exit requested \(reason: EngineExit\(\) was called.*\)")
 
 
-def read(path, *, mode=None, current=False, bed=False):
+def read(path, *, mode=None, current=False, bed=False, scratch=None):
     path = Path(path)
     check(path.is_file() and path.stat().st_size <= LIMIT)
     with path.open("rb") as stream:
         data = stream.read(LIMIT + 1)
     check(len(data) <= LIMIT)
-    return parse(data.decode("utf-8-sig"), mode=mode, current=current, bed=bed)
+    return parse(data.decode("utf-8-sig"), mode=mode, current=current, bed=bed, scratch=scratch)
 
 
 def compare(first, second):
