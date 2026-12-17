@@ -55,10 +55,10 @@ def reel(path):
     elif control:
         raise ValueError("Linden required for sheen control")
     model = fitted_head(args)
-    if model in ("SM_RowanFace","SM_AshFace"):
+    if model in ("SM_RowanFace","SM_AshFace","SM_ElmFace"):
         if control:
             raise ValueError("Keep sheen comparisons on Briar")
-        face += " Ash" if model=="SM_AshFace" else " Rowan"
+        face += " "+model[3:-4]
     return face,files,samples
 
 

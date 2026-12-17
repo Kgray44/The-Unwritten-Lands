@@ -244,10 +244,10 @@ def remove_clear_shell(data):
     data["faces"] = triangles
 
 
-def author_rowan(u, ash=False):
-    from EmbodimentTresses import append_ash, append_rowan
+def author_rowan(u, ash=False, elm=False):
+    from EmbodimentTresses import append_ash, append_elm, append_rowan
 
-    name = "SM_AshFace" if ash else "SM_RowanFace"
+    name = "SM_ElmFace" if elm else "SM_AshFace" if ash else "SM_RowanFace"
     assets = u.EditorAssetLibrary
     if assets.does_asset_exist(ROOT + "/" + name):
         raise RuntimeError("Preserving existing " + name)
@@ -257,8 +257,8 @@ def author_rowan(u, ash=False):
     data = json.loads((source / "PortraitMesh.json").read_text(encoding="ascii"))
     assert len(data["faces"])==19734
     remove_clear_shell(data)
-    if ash:
-        append_ash(data)
+    if ash or elm:
+        (append_elm if elm else append_ash)(data)
         assert len(data["vertices"])==22589 and len(data["faces"])==32444
     else:
         append_rowan(data)
@@ -365,11 +365,11 @@ if __name__ == "__main__":
     options = ue.SystemLibrary.get_command_line().split()
     assert "-unattended" in options and "-AuthorWanderer" in options
     try:
-        assert len(set(options) & {"-AuthorIris", "-AuthorAsh", "-AuthorRowan", "-AuthorLinden", "-AuthorWillow", "-AuthorHazel", "-AuthorBriarFace", "-AuthorWindwardFace"}) <= 1
+        assert len(set(options) & {"-AuthorIris", "-AuthorElm", "-AuthorAsh", "-AuthorRowan", "-AuthorLinden", "-AuthorWillow", "-AuthorHazel", "-AuthorBriarFace", "-AuthorWindwardFace"}) <= 1
         if "-AuthorIris" in options:
             author_finish(ue, IRIS)
-        elif "-AuthorRowan" in options or "-AuthorAsh" in options:
-            author_rowan(ue,ash="-AuthorAsh" in options)
+        elif {"-AuthorRowan","-AuthorAsh","-AuthorElm"}.intersection(options):
+            author_rowan(ue,ash="-AuthorAsh" in options,elm="-AuthorElm" in options)
         elif "-AuthorLinden" in options:
             author_finish(ue, LINDEN)
         elif "-AuthorWillow" in options:

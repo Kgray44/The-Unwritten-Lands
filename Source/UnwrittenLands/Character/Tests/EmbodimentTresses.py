@@ -427,3 +427,30 @@ def append_ash(data):
                     data["uv"].append((u+s/2048,v))
                 if i:
                     data["faces"].extend(((k-2,k,k-1),(k-1,k,k+1)))
+
+
+def append_elm(data):
+    """Lay the upper locks against the same curved surface for lighting only.
+
+    Keep the authored cross-section on the loose tips and inner layers.
+    Fade toward an ellipsoid over the upper temples so adjacent cards no
+    longer shade as isolated cylinders. Guard against reversing a curl.
+    """
+    start = len(data["vertices"])
+    append_ash(data)
+
+    def fade(a,b,v):
+        t = max(0.,min(1.,(v-a)/(b-a)))
+        return t*t*(3.-2.*t)
+
+    for i in range(start,len(data["vertices"])):
+        x,y,z = data["vertices"][i]
+        side = fade(3.8,8.6,abs(y))*fade(-7.,-1.,x)
+        band = fade(.5,5.,z)*(1.-fade(12.5,15.6,z))
+        if not (side and band):
+            continue
+        normal = data["normals"][i]
+        scalp = _unit((x/144.,y/100.,(z-5.)/121.))
+        blend = .54*side*band*fade(.10,.55,_dot(normal,scalp))
+        if blend:
+            data["normals"][i] = _unit(_add(normal,_add(scalp,normal,-1.),blend))

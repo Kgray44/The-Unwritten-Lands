@@ -11,7 +11,7 @@ from PIL import Image
 
 from EmbodimentPortrait import remove_clear_shell
 from EmbodimentPortraitProbe import SOURCE, aperture
-from EmbodimentTresses import append_locks, append_windward, append_briar, append_rowan, append_ash
+from EmbodimentTresses import append_locks, append_windward, append_briar, append_rowan, append_ash, append_elm
 
 
 def underside(points, faces, color, normals, uv, atlas, yaw):
@@ -148,6 +148,35 @@ def check(build, atlas):
     assert np.all((0 <= color) & (color <= 1))
     tx, ty = (uv[first:]*2048).astype(int).T
     assert (atlas[ty, tx, 3] >= 250).all()
+    if build==append_elm:
+        original = json.loads((SOURCE / "PortraitMesh.json").read_text(encoding="ascii"))
+        remove_clear_shell(original)
+        append_ash(original)
+        for key in ("vertices","faces","colors","uv"):
+            assert np.array_equal(data[key],original[key])
+        old = np.asarray(original["normals"])
+        diff = np.linalg.norm(normals-old,axis=1)
+        kept = (np.arange(len(points))<first) | (points[:,2]<=.5) | (np.abs(points[:,1])<=3.8)
+        assert np.all(diff[kept]==0.) and np.count_nonzero(diff>.01)>1000
+        assert diff.max()<.56
+        # Compare normals across nearby layers. Skip consecutive rows on
+        # the same ribbon. Preserve variation across the bundle as a whole.
+        x,y,z = points.T
+        ix = np.flatnonzero((np.arange(len(x))>=first) & (np.abs(y)>7.55)
+                            & (x>-1.) & (z>4.) & (z<12.5))
+        pairs = []
+        for i in ix:
+            dist = np.linalg.norm(points[ix]-points[i],axis=1)
+            pairs.extend((i,j) for j in ix[(dist<.26)&(dist>.015)&(ix>i+4)])
+        assert len(pairs)>1000
+        def angle(values):
+            a,b = values[pairs].transpose(1,0,2)
+            return np.median(np.degrees(np.arccos(np.clip((a*b).sum(axis=1),-1.,1.))))
+        before,after = angle(old),angle(normals)
+        assert .45*before<after<.8*before
+        print("Elm neighboring pairs",len(pairs),"median angles",round(before,2),round(after,2),
+              "vertices changed over .01",np.count_nonzero(diff>.01))
+        check_eye_clearance(points, faces, color, uv, atlas, hazel=True, willow=True, linden=True)
     if build==append_ash:
         source = json.loads((SOURCE / "PortraitMesh.json").read_text(encoding="ascii"))
         remove_clear_shell(source)
@@ -221,4 +250,5 @@ if __name__ == "__main__":
     assert (tucked < .10*before).all()
     ash = check(append_ash, texture)
     assert (ash < .10*before).all()
+    assert np.array_equal(check(append_elm, texture),ash)
     print("EMBODY_WINDWARD_CUT PASS")
