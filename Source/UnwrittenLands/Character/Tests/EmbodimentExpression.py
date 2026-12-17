@@ -7,10 +7,17 @@ import math
 import time
 import traceback
 
+from pathlib import Path
+import sys
+
 import unreal as u
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from EmbodimentFinish import desired_finish
 from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().split()
+portrait_override = desired_finish(u,args)
 # PowerShell may split an unquoted dotted address after '='. Refuse a
 # malformed or duplicate multihome before requesting either play world.
 if [s.lower() for s in args if s.lower().startswith("-multihome")] != ["-multihome=127.0.0.1"]:
@@ -122,8 +129,8 @@ def check(dt):
             for pawn, look in zip(pawns, (host_look, peer_look)*2):
                 dress = pawn.get_component_by_class(u.ExplorerWardrobe)
                 mat = dress.portrait.get_material(0)
-                if "-ExplorerHazel" in args or "-ExplorerWillow" in args:
-                    assert mat.get_editor_property("parent").get_name() == ("M_WillowFace" if "-ExplorerWillow" in args else "M_HazelFace")
+                if portrait_override:
+                    assert mat.get_editor_property("parent").get_name() == portrait_override
                 for field, label in (("skin_tone", "SkinTone"), ("iris_color", "IrisColor"),
                                      ("hair_color", "HairColor")):
                     expected = getattr(look, field)
@@ -175,13 +182,13 @@ def check(dt):
                         if "-RidgeLow" in args:
                             tunic.set_forced_lod(2)
                     u.log("EMBODY_REFIT PASS four Ridge followers with two levels and one material")
-                if "-ExplorerHazel" in args or "-ExplorerWillow" in args:
+                if portrait_override:
                     heads = [p.get_component_by_class(u.ExplorerWardrobe).portrait for p in pawns]
                     finishes = [head.get_material(0) for head in heads]
                     assert len({m.get_path_name() for m in finishes}) == 4
                     assert all(head.get_editor_property("static_mesh").get_name() == "SM_BriarFace"
                                for head in heads)
-                    assert all(m.get_editor_property("parent").get_name() == ("M_WillowFace" if "-ExplorerWillow" in args else "M_HazelFace")
+                    assert all(m.get_editor_property("parent").get_name() == portrait_override
                                for m in finishes)
                     material = finishes[0].get_editor_property("parent").get_name()
                     u.log(f"EMBODY_FACES PASS four separate {material} instances on join")

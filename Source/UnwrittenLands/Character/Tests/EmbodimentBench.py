@@ -5,9 +5,16 @@ this Python hook before Core's capture starts. Do not load any extra assets.
 """
 import traceback
 
+from pathlib import Path
+import sys
+
 import unreal as u
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from EmbodimentFinish import desired_finish
+
 args = u.SystemLibrary.get_command_line().split()
+portrait_override = desired_finish(u,args)
 # PowerShell may split an unquoted dotted address after '='. Refuse a
 # malformed or duplicate multihome before requesting either play world.
 if [s.lower() for s in args if s.lower().startswith("-multihome")] != ["-multihome=127.0.0.1"]:
@@ -23,9 +30,9 @@ if "-ExplorerBriar" in args:
     assert "-ExplorerClassicPortrait" not in args
     expected = "SM_BriarFace"
 equipped = "-ExplorerOutfit" in args
-if "-ExplorerHazel" in args or "-ExplorerWillow" in args:
+if portrait_override:
     assert equipped and expected == "SM_BriarFace"
-finish = "M_WillowFace" if "-ExplorerWillow" in args else "M_HazelFace" if "-ExplorerHazel" in args else "M_BriarFace"
+finish = portrait_override or "M_BriarFace"
 
 
 def verify(_delta):

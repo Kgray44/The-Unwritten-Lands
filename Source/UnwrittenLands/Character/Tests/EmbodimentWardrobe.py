@@ -3,10 +3,17 @@ import math
 import time
 import traceback
 
+from pathlib import Path
+import sys
+
 import unreal as u
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from EmbodimentFinish import desired_finish
 from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().split()
+portrait_override = desired_finish(u,args)
 assert all(v in args for v in ("-unattended", "-Embodiment", "-ExplorerOutfit", "-ExplorerStride", "-FaceControls"))
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
@@ -103,12 +110,15 @@ def tick(dt):
             pc.toggle_clean_view()
             assert coast.select_face(1)
             assert all(p.get_collision_enabled() == u.CollisionEnabled.NO_COLLISION for p in pieces)
-            if "-ExplorerHazel" in args or "-ExplorerWillow" in args:
+            if portrait_override:
                 face = outfit.portrait.get_material(0)
-                assert face.get_editor_property("parent").get_name() == ("M_WillowFace" if "-ExplorerWillow" in args else "M_HazelFace")
+                assert face.get_editor_property("parent").get_name() == portrait_override
                 assert abs(face.get_scalar_parameter_value("BrowDensity")-.94) < .001
                 assert abs(face.get_scalar_parameter_value("BrowHalfWidthCm")-.305) < .001
-                label = "WILLOW" if "-ExplorerWillow" in args else "HAZEL"
+                label = portrait_override[2:-4].upper()
+                if label=="LINDEN":
+                    assert abs(face.get_scalar_parameter_value("TempleInsetCm")-.52)<.001
+                    assert abs(face.get_scalar_parameter_value("LockDiffusion")-1.)<.001
                 u.log(f"EMBODY_{label} PASS finish, width and density")
             base = pawn.mesh.get_material(0)
             for name in ("HeadOn", "BootsOn", "TunicOn"):

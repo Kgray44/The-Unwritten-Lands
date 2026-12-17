@@ -2,10 +2,17 @@
 import time
 import traceback
 
+from pathlib import Path
+import sys
+
 import unreal as u
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from EmbodimentFinish import desired_finish
 from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().split()
+portrait_override = desired_finish(u,args)
 assert all(v in args for v in ("-unattended", "-Embodiment", "-ExplorerBody"))
 assert "-ExplorerOutfit" in args or ("-ExplorerLayers" in args and "-ExplorerPack" in args)
 weather = "-ExplorerOutfit" in args and "-FaceControls" in args
@@ -64,10 +71,10 @@ def tick(dt):
                 tunic = pawn.get_component_by_class(u.ExplorerWardrobe).tunic
                 assert tunic.get_skinned_asset().get_name()=="SK_RidgeTunic"
                 u.log("EMBODY_REFIT PASS Ridge before perspective changes")
-            if "-ExplorerHazel" in args or "-ExplorerWillow" in args:
+            if portrait_override:
                 head = pawn.get_component_by_class(u.ExplorerWardrobe).portrait
                 assert head.get_editor_property("static_mesh").get_name() == "SM_BriarFace"
-                assert head.get_material(0).get_editor_property("parent").get_name() == ("M_WillowFace" if "-ExplorerWillow" in args else "M_HazelFace")
+                assert head.get_material(0).get_editor_property("parent").get_name() == portrait_override
                 u.log("EMBODY_HAZEL PASS owner portrait before perspective changes")
             evaluation = pawn.mesh.get_editor_property("visibility_based_anim_tick_option")
             views = [x for x in u.ObjectIterator(u.ExplorerFraming) if isinstance(x.get_outer(), u.LocalPlayer)]

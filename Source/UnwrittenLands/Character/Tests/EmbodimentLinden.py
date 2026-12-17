@@ -5,7 +5,7 @@
 # move a little closer to the skull without suppressing the existing springs.
 LINDEN_ARC = """
 float flare = freeTip*smoothstep(.005,.135,Weight)*(1.-smoothstep(.50,.86,Weight))
-            * smoothstep(6.8,9.8,abs(LocalCm.y))*smoothstep(.5,4.,LocalCm.z)
+            * smoothstep(7.4,9.8,abs(LocalCm.y))*smoothstep(.5,4.,LocalCm.z)
             * (1.-smoothstep(11.5,15.8,LocalCm.z))*smoothstep(-5.,3.,LocalCm.x);
 comb -= right * (sign(LocalCm.y)*flare*clamp(Inset,0.,.64)*(.84+.16*cling));
 """

@@ -5,10 +5,17 @@ import math
 import time
 import traceback
 
+from pathlib import Path
+import sys
+
 import unreal as u
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from EmbodimentFinish import desired_finish
 from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().lower().split()
+portrait_override = desired_finish(u,args)
 # AIsland.SelectFace is called directly on the solo authority. FaceControls
 # only enables keyboard shortcuts and is unnecessary for the camera take.
 required = ("-unattended", "-renderoffscreen", "-waymarktest", "-embodiment",
@@ -73,8 +80,8 @@ def tick(dt):
 
         mode = u.PropertyAccessChangeNotifyMode.NEVER
         if start is None:
-            if "-explorerhazel" in args or "-explorerwillow" in args:
-                assert wardrobe.portrait.get_material(0).get_editor_property("parent").get_name() == ("M_WillowFace" if "-explorerwillow" in args else "M_HazelFace")
+            if portrait_override:
+                assert wardrobe.portrait.get_material(0).get_editor_property("parent").get_name() == portrait_override
             start, first, last = now, pawn, now
             coast = gs.get_actor_of_class(world, u.Island)
             coast.set_editor_property("transition_seconds", 3.)

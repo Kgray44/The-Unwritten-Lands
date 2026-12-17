@@ -58,7 +58,7 @@ def underside(points, faces, color, normals, uv, atlas, yaw):
     return int(inside.sum())
 
 
-def check_eye_clearance(points, faces, color, uv, atlas, hazel=False, willow=False):
+def check_eye_clearance(points, faces, color, uv, atlas, hazel=False, willow=False, linden=False):
     """Estimate lid coverage of the Windward cut at the fitting limits.
 
     Head-local coordinates, no mips. Use equal lateral gusts at all three hair
@@ -104,6 +104,18 @@ def check_eye_clearance(points, faces, color, uv, atlas, hazel=False, willow=Fal
         if hazel:
             base[:, 0] -= (.8 if willow else .62)*fringe
             base[:, 2] += (1.31-.15*cling if willow else .88-.32*cling)*fringe
+        if linden:
+            assert hazel and willow
+            flare = (free*smooth(.005,.135,weight)*(1.-smooth(.50,.86,weight))*
+                     smooth(7.4,9.8,np.abs(y))*smooth(.5,4.,z)*
+                     (1.-smooth(11.5,15.8,z))*smooth(-5.,3.,x))
+            shift = .52*(.84+.16*cling)*flare
+            assert .32 < shift.max() <= .52
+            assert not np.any(shift[(free==0)|(weight==0)|(z<=.5)|(weight>=.86)])
+            max_inset = .64*(.84+.16*cling)*flare
+            assert np.all((np.abs(base[:,1])-max_inset)[shift>0] > 5.1)
+            base[:,1] -= np.sign(y)*shift
+            print("Linden temple vertices", np.count_nonzero(shift), "max inset cm", round(shift.max(),3))
         a, b = np.deg2rad([yaw, pitch])
         vx = np.cos(b)*dx-np.sin(b)*dz
         base[eyes] = pivot + np.column_stack((np.cos(a)*vx-np.sin(a)*dy,
@@ -142,6 +154,7 @@ def check(build, atlas):
         if build == append_briar:
             check_eye_clearance(points, faces, color, uv, atlas, hazel=True)
             check_eye_clearance(points, faces, color, uv, atlas, hazel=True, willow=True)
+            check_eye_clearance(points, faces, color, uv, atlas, hazel=True, willow=True, linden=True)
     results = []
     for yaw, wind in ((0, 0), (-18, 0), (18, 0), (0, -2.5), (0, 2.5)):
         moved = points.copy()
