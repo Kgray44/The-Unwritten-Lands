@@ -21,6 +21,22 @@ fe3b967 in ExplorerDrape.h and ExplorerWardrobe.cpp changes the first 90 Hz phys
 * PASS MSVC standalone Tests/ExplorerDrapeTest.cpp with EXPLORER_TEST_MAIN. Twelve starts across two hip positions, three wind settings and dry or wet cloth. All 441 points retained moisture and started with zero velocity after fitting. The hem continued moving. Existing tests also passed for 21 pins, 25,620 sleeve contacts, 122 opposite-side checks, settling and response to water and wind.
 * On the [Ridge cooperative route](Ridge.md#cooperative-route) substitute `-ExplorerLinden` for `-ExplorerWillow` and add `-CheckRestingCloak`. Tests/EmbodimentExpression.py checks the two host hems at approach, contact and release. At 5b92539 editor-only diagnostics also record the highest center and corner positions for 54 steps after each restart, or fewer if interrupted. The capture route can trigger long frames. Use separate no-shot trials for performance.
 
+## Detail framing
+
+5e12a84 and ce79669 extend the editor-only solo control in ExplorerPresence.h/.cpp and Tests/ExplorerPreview.cpp. Use `Wanderer detail` while stationary in third person, hold right mouse to inspect and use `Wanderer portrait` to see the whole head. The detail framing requests a 69 cm arm, a 58 cm socket height and a 183° yaw offset from the actor. Portrait uses 99 cm, 57 cm and 166°. The inspection lens and collision remain active. Switch back and forth without replacing the original return view. Use `Wanderer follow` or start walking to leave. It still yields to a perspective switch or a replacement camera. The updated Tests/EmbodimentWardrobe.py checks an external arm and aim change, ignores requests in first person, checks the actual horizontal camera distance at each close-up and returns to follow.
+
+### In-game iris visibility
+
+PASS host Tests/EmbodimentIris.py at 11ae38c on the actual 1014 × 550 Linden-face frames. It rejected the blink in 02280 and detected two visible pupils and the intended shade in all seven replacement frames. The test locates dark centers surrounded by lighter iris patches in the known inspection framing and samples displayed RGB on either side. It checks the hazel and green ordering of channels, not a match to the unlit tint. Small changes of pose and lighting are expected.
+
+## Editor evidence
+
+PASS Alder-build at 84ff5e877341a530bc4db95928d3a82202fb6b35. Win64 Development Editor on December 17, with [Rowan](Rowan.md) selectable. See that return for the module and asset hashes. No changes to the shipping path.
+
+### Play status
+
+NOT RUN for the rebuilt detail command, matched crossing and cloak recovery at this checkpoint. The first combined test yielded on a player launch before entering the camera route. The previous Linden module verified the 99 cm command, 69 cm direct camera placement, refitted clothing, live appearance changes, weather and paired gestures. Those tests predate the C++ changes here. Re-run the [Rowan fitting](Rowan.md), a matching Alder-face pass without ExplorerRowan, the solo editor game check, both high-five routes and both creek conditions through the shared admission path. Use new log names and separate runs for performance.
+
 ## Rollback
 
 Disable bWetBootsOnPlant to keep the contact information and original immersion response. To remove the new contact sampling entirely, revert f57e509 and f5a0d70 together in reverse order. Revert 5b92539 and fe3b967 together to restore the earlier cloak behavior. Keep the earlier appearance flags, test slots and private garment assets. Core owns shared testing and release.
