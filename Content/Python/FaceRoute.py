@@ -12,6 +12,12 @@ assert shots != audit
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
+if "-CrossTrial" in options or "-CrossMid" in options:
+    assert "-WildTrial" not in options and "-OriginalWind" not in options
+    coast=gs.get_actor_of_class(editor.get_editor_world(),u.Island)
+    sea=u.load_asset("/Game/UnwrittenLands/Environment/MI_CrossSea")
+    assert sea
+    coast.set_editor_property("ocean_material",sea)
 if "-WildTrial" in options:
     assert "-OriginalWind" not in options
     coast=gs.get_actor_of_class(editor.get_editor_world(),u.Island)
@@ -40,6 +46,8 @@ events.extend([(33.,"Period"), (33.5,"walk"), (36.,"stop"), (37.,"finish")])
 sequence = "-FaceSequence" in options
 motion = "-WindMotion" in options
 dial = "-WindDial" in options
+water_burst = "-WaterBurst" in options
+assert not water_burst or (dial and shots)
 assert not dial or (motion and "-NoAir" not in options)
 if motion:
     assert not sequence
@@ -71,6 +79,10 @@ if motion:
         else:
             cursor+=.6
     events.extend([(cursor,"Period"),(cursor+.5,"walk"),(cursor+3.,"stop"),(cursor+4.,"finish")])
+    if water_burst:
+        # Keep the same clock and first camera as the full route.
+        events=[event for event in events if event[0]<16.]
+        events.extend([(16.5,"walk"),(19.,"stop"),(20.,"finish")])
 if sequence:
     deadline = time.monotonic()+185.
     events = events[:3]
@@ -134,6 +146,13 @@ def tick(dt):
                     island.set_editor_property("wind_velocity",u.Vector2D(0.,0.))
                 if "-NoSpray" in options:
                     island.set_editor_property("spray_density",0.)
+                if "-CrossTrial" in options or "-CrossMid" in options:
+                    sea=next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                             if c.get_name()=="Tide").get_material(0)
+                    assert abs(sea.get_scalar_parameter_value("CrossChop")-1.)<.001
+                    if "-CrossMid" in options:
+                        sea.set_scalar_parameter_value("CrossChop",.65)
+                    u.log(f"GENESIS_CROSS strength={sea.get_scalar_parameter_value('CrossChop'):.2f}")
                 if "-NoFlutter" in options:
                     changed=0
                     for batch in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent):
@@ -224,7 +243,8 @@ def tick(dt):
         elif key=="finish":
             dist=(pawn.get_actor_location()-origin).length()
             assert dist>300 and pawn.character_movement.is_moving_on_ground()
-            u.log(f"GENESIS_FACE PASS samples={50 if dial else 40 if sequence or motion else 8} travel_cm={dist:.1f}")
+            count=10 if water_burst else 50 if dial else 40 if sequence or motion else 8
+            u.log(f"GENESIS_FACE PASS samples={count} travel_cm={dist:.1f}")
             finish()
         else:
             tap(key)

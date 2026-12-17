@@ -32,7 +32,7 @@ FLAGS = ("ShoreWalk", "FrameAudit", "csvGpuStats", "SunsetTest", "InspectTest",
          "MarramTrial", "GroundTrial", "DuneFloor", "LookDown", "GoldenTrial",
          "FiveFaces", "FaceRoute", "FaceAudit", "FaceShots", "FaceSequence", "PairedFace", "FaceControls",
          "WindMotion", "GaleTrial", "NoAir", "OriginalWind", "WindDial", "NoSpray", "NoFlutter",
-         "WildTrial", "GustProbe")
+         "WildTrial", "GustProbe", "CrossTrial", "CrossMid", "WaterBurst")
 
 
 def capture(stream):
