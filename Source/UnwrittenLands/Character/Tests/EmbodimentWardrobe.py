@@ -27,6 +27,7 @@ frames = [
     (14, 224, 3, -4, "Back"), (15, 105, 9, -4, "Braid"),
     (150, 211, 10, -3, "Wave"), (168, 159, 34, -3, "Palm"),
     (203, 183, 25, -3, "Lower"), (117, 210, 7, -3, "Side"),
+    (161, 211, 4, -3, "Base fabric"), (161, 211, 4, -3, "Road clothes"), (161, 211, 4, -3, "Full outfit"),
 ]
 
 
@@ -123,6 +124,15 @@ def tick(dt):
                 last = index
                 a, d, z, p, label = frames[index]
                 camera(yaw+a, d, z, p)
+                if index >= 12:
+                    attire = pawn.get_component_by_class(u.ExplorerAttire)
+                    assert attire.wear(pc, index > 12, index > 12, index == 14)
+                    base = pawn.mesh.get_material(0)
+                    assert outfit.portrait.is_visible() and base.get_scalar_parameter_value("HeadOn") == 1.
+                    assert outfit.cloak.is_visible() == (index == 14)
+                    for part, name in ((outfit.tunic,"TunicOn"), (outfit.boots,"BootsOn")):
+                        assert part.is_visible() == (index > 12)
+                        assert base.get_scalar_parameter_value(name) == float(index > 12)
                 if index == 8 and "-ExplorerExpression" in args:
                     action = pawn.get_component_by_class(u.ExplorerExpression)
                     assert action.perform_gesture(pc, u.ExplorerGesture.WAVE)

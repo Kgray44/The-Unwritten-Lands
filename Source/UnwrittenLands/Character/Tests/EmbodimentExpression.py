@@ -66,6 +66,23 @@ def check(dt):
         x, y, other_x, other_y = components
         pc, pc2, client = (p.get_controller() for p in (a, b, d))
         G = u.ExplorerGesture
+        wardrobe = "-ExplorerOutfit" in args
+        if wardrobe:
+            clothes = [p.get_component_by_class(u.ExplorerAttire) for p in pawns]
+            if not all(clothes):
+                return
+
+        def check_fit(expected):
+            if not wardrobe:
+                return
+            assert [garment.worn for garment in clothes] == expected
+            for p, code in zip(pawns, expected):
+                dress = p.get_component_by_class(u.ExplorerWardrobe)
+                assert dress and dress.portrait.is_visible()
+                parts = (dress.tunic, dress.boots, dress.cloak)
+                assert all(part.is_visible() == bool(code & (1 << i)) for i, part in enumerate(parts))
+                for i, name in enumerate(("TunicOn","BootsOn")):
+                    assert p.mesh.get_material(0).get_scalar_parameter_value(name) == float(bool(code & (1 << i)))
 
         def next_step(name, delay):
             global stage, due
@@ -98,6 +115,11 @@ def check(dt):
             waiting = f"ready={ready}, speeds={[round(p.get_velocity().length(), 1) for p in pawns]}"
             if not pc or not pc2 or not client or not all(ready):
                 return
+            if wardrobe:
+                check_fit([7,7,7,7])
+                assert not clothes[1].wear(pc, False, False, False)
+                assert not clothes[3].wear(client, False, False, False)
+                assert clothes[1].wear(pc2, True, False, False)
             assert x.can_offer_greeting(b) and not x.can_offer_greeting(a)
             assert not x.offer_greeting(pc2, b)
             assert not y.perform_gesture(pc, G.WAVE)
@@ -114,6 +136,9 @@ def check(dt):
             next_step("pending", .65)
 
         elif stage == "pending":
+            if wardrobe:
+                check_fit([7,1,7,1])
+                assert clothes[1].wear(pc2, True, True, True)
             assert [o.expression.gesture for o in components] == [G.OFFERED, G.INVITED]*2
             assert other_x.expression.partner == d and other_y.expression.partner == c
             assert all(abs(v-w) < 12 for v, w in zip(elevations(), baseline)), "pose before consent"
@@ -130,6 +155,7 @@ def check(dt):
             next_step("paired", .95)
 
         elif stage == "paired":
+            check_fit([7,7,7,7])
             assert all_are(G.GREETING)
             frames = [o.expression for o in components]
             assert len({f.ticket.export_text() for f in frames}) == 1

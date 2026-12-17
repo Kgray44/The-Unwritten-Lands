@@ -8,6 +8,8 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/PlayerController.h"
+#include "Net/UnrealNetwork.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 #include "ProfilingDebugging/CsvProfiler.h"
@@ -194,6 +196,44 @@ struct FExplorerMantle
     }
 };
 
+UExplorerAttire::UExplorerAttire()
+{
+    SetIsReplicatedByDefault(true);
+}
+
+void UExplorerAttire::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(UExplorerAttire,Worn);
+}
+
+void UExplorerAttire::BeginPlay()
+{
+    Super::BeginPlay();
+    Refresh();
+}
+
+void UExplorerAttire::Refresh()
+{
+    if (auto* Wardrobe=GetOwner()->FindComponentByClass<UExplorerWardrobe>())
+        Wardrobe->ApplyClothes(Worn);
+}
+
+bool UExplorerAttire::Wear(APlayerController* Requester, bool bTunic, bool bBoots, bool bCloak)
+{
+    const auto* Walker=Cast<ACharacter>(GetOwner());
+    if (!Walker || !Walker->HasAuthority() || !IsValid(Requester) ||
+        Walker->GetController()!=Requester || Requester->GetPawn()!=Walker) return false;
+    const uint8 Selection=(bTunic ? 1 : 0) | (bBoots ? 2 : 0) | (bCloak ? 4 : 0);
+    if (Selection!=Worn)
+    {
+        Worn=Selection;
+        Refresh();
+        GetOwner()->ForceNetUpdate();
+    }
+    return true;
+}
+
 UExplorerWardrobe::UExplorerWardrobe()
 {
     PrimaryComponentTick.bCanEverTick=true;
@@ -250,6 +290,20 @@ void UExplorerWardrobe::BeginPlay()
         Mantle->Make(FMath::Clamp(DropCm,70.f,135.f),FMath::Clamp(HemWidthCm,52.f,110.f),Gear->FabricWetness);
         Mantle->Input.Catch=FMath::Clamp(WindResponse,0.f,2.f);
         Mantle->Input.Pack=IsValid(Gear->Pack);
+    }
+    const auto* Choice=Walker->FindComponentByClass<UExplorerAttire>();
+    ApplyClothes(Choice ? Choice->Worn : 7);
+}
+
+void UExplorerWardrobe::ApplyClothes(uint8 Worn)
+{
+    if (!Gear.IsValid()) return;
+    if (Tunic) Tunic->SetVisibility((Worn&1)!=0);
+    if (Boots) Boots->SetVisibility((Worn&2)!=0);
+    if (Cloak)
+    {
+        Cloak->SetVisibility((Worn&4)!=0);
+        if (Mantle && !(Worn&4)) Mantle->bReset=true;
     }
     Gear->Cover(this);
 }
@@ -335,7 +389,7 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
         Mat->SetScalarParameterValue(TEXT("FabricWetness"),Gear->FabricWetness);
         Mat->SetScalarParameterValue(TEXT("BootWetness"),Gear->BootWetness);
     }
-    if (!Mantle) return;
+    if (!Mantle || !IsValid(Cloak) || !Cloak->IsVisible()) return;
     auto& M=*Mantle;
     const FVector Low=M.bReset ? Here : Cloak->GetComponentTransform().TransformPosition(Hem);
     M.Input.Gust=Air.Gust;
@@ -369,7 +423,7 @@ void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorCompon
     if (!Body.IsValid() || !Gear.IsValid()) return;
     const bool bHidden=Body->bOwnerNoSee;
     View(bHidden,IsValid(Gear->NearBody));
-    if (!Mantle || !IsValid(Cloak)) return;
+    if (!Mantle || !IsValid(Cloak) || !Cloak->IsVisible()) return;
     auto& M=*Mantle;
     const bool bLocal=CastChecked<ACharacter>(GetOwner())->IsLocallyControlled();
     // Preserve local inertia across the V toggle when NearBody keeps the

@@ -72,8 +72,8 @@ void UExplorerGear::Cover(UExplorerWardrobe* Outfit)
     for (auto* Base : {Layers.Get(), NearLayers.Get()})
     {
         if (!Base) continue;
-        Base->SetScalarParameterValue(TEXT("TunicOn"), Outfit && Outfit->Tunic ? 1.f : 0.f);
-        Base->SetScalarParameterValue(TEXT("BootsOn"), Outfit && Outfit->Boots ? 1.f : 0.f);
+        Base->SetScalarParameterValue(TEXT("TunicOn"), Outfit && Outfit->Tunic && Outfit->Tunic->IsVisible() ? 1.f : 0.f);
+        Base->SetScalarParameterValue(TEXT("BootsOn"), Outfit && Outfit->Boots && Outfit->Boots->IsVisible() ? 1.f : 0.f);
         Base->SetScalarParameterValue(TEXT("HeadOn"), Outfit && Outfit->Portrait ? 1.f : 0.f);
         Base->SetScalarParameterValue(TEXT("NearView"), Base == NearLayers ? 1.f : 0.f);
     }

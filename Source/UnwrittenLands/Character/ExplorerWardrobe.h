@@ -13,6 +13,30 @@ class UStaticMeshComponent;
 struct FExplorerMantle;
 struct FIslandSample;
 
+// Only the three choices cross the network. The visual follower exists
+// independently on each viewer and may be created before or after this state.
+UCLASS(ClassGroup=(Character))
+class UExplorerAttire : public UActorComponent
+{
+    GENERATED_BODY()
+
+public:
+    UExplorerAttire();
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Fitting")
+    bool Wear(APlayerController* Requester, bool bTunic, bool bBoots, bool bCloak);
+
+    UPROPERTY(ReplicatedUsing=Refresh, BlueprintReadOnly, Category="Fitting")
+    uint8 Worn = 7;
+
+    UFUNCTION()
+    void Refresh();
+
+protected:
+    virtual void BeginPlay() override;
+};
+
 // An optional visual follower of the existing character. All assets are
 // regular editor references. Empty slots leave the base layer in place.
 UCLASS(ClassGroup=(Character), meta=(BlueprintSpawnableComponent))
@@ -62,6 +86,7 @@ public:
     UPROPERTY(BlueprintReadOnly, Category="Cloak")
     int32 ClothSteps = 0;
 
+    void ApplyClothes(uint8 Worn);
     void ResetExposure(float InitialWetness);
     float DryingRate(const FIslandSample& Air);
     void Sample(const AIsland& Coast, const FIslandSample& Air, double Seconds);

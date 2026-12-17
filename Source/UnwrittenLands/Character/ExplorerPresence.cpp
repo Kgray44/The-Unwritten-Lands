@@ -121,14 +121,19 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
     if (Pawn->GetClass()->GetPathName() == TEXT("/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter.BP_ThirdPersonCharacter_C"))
     {
         auto* Walker = Cast<ACharacter>(Pawn);
-        if (!UExplorerPresence::Install(Walker) || Walker->GetNetMode() == NM_DedicatedServer) return;
+        if (!UExplorerPresence::Install(Walker)) return;
+#if WITH_EDITOR
+        const bool bOutfit = FParse::Param(FCommandLine::Get(), TEXT("ExplorerOutfit"));
+        if (bOutfit && Walker->HasAuthority() && !Walker->FindComponentByClass<UExplorerAttire>())
+            NewObject<UExplorerAttire>(Walker, NAME_None, RF_Transient)->RegisterComponent();
+        if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerExpression")))
+            UExplorerExpression::Install(Walker);
+#endif
+        if (Walker->GetNetMode() == NM_DedicatedServer) return;
         if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerStride")) &&
             !Walker->FindComponentByClass<UExplorerMotion>())
             NewObject<UExplorerMotion>(Walker, NAME_None, RF_Transient)->RegisterComponent();
 #if WITH_EDITOR
-        if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerExpression")))
-            UExplorerExpression::Install(Walker);
-        const bool bOutfit = FParse::Param(FCommandLine::Get(), TEXT("ExplorerOutfit"));
         const bool bPack = FParse::Param(FCommandLine::Get(), TEXT("ExplorerPack"));
         const bool bLayers = bOutfit || FParse::Param(FCommandLine::Get(), TEXT("ExplorerLayers"));
         if ((bPack || bLayers) && !Walker->FindComponentByClass<UExplorerGear>())
