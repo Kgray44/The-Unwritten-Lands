@@ -2,6 +2,7 @@
 import time
 import traceback
 import unreal as u
+from GenesisPlayer import player_launched
 
 options = u.SystemLibrary.get_command_line()
 assert "-WaymarkTest" in options and "-WadeTest" in options
@@ -12,6 +13,8 @@ stage = 0
 done = False
 peak = 0.
 captured = False
+deep = False
+old_limit_x = None
 storm = "-StormWalk" in options
 if "-RockProbe" in options:
     from pathlib import Path
@@ -27,13 +30,17 @@ def finish():
         level.editor_request_end_play()
 
 def tick(dt):
-    global stage, deadline, peak, captured, returned
+    global stage, deadline, peak, captured, returned, deep, old_limit_x
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(token)
             u.SystemLibrary.quit_editor()
         return
     try:
+        if player_launched():
+            u.log("GENESIS_WADE DEFER player")
+            finish()
+            return
         if time.monotonic()>deadline:
             raise RuntimeError(f"Wade timeout stage={stage} peak={peak}")
         world = editor.get_game_world()
@@ -54,6 +61,7 @@ def tick(dt):
         if stage==0:
             assert abs(x)<30
             coast=u.GameplayStatics.get_actor_of_class(world,u.Island)
+            assert abs(coast.get_editor_property("wade_limit")-145.)<.1
             if "-RockProbe" in options:
                 RockFit.probe_rock_fit(coast)
             if storm:
@@ -69,15 +77,26 @@ def tick(dt):
         elif stage==2 and feet<-6.:
             u.log(f"GENESIS_WADE entered x={x:.2f} feet_cm={feet:.2f}")
             pc.save_waymark()
+            assert not pc.local_walk_state().journey_succeeded
             stage=3
         elif stage==3:
+            if feet<-58. and old_limit_x is None:
+                old_limit_x=x
+            if not deep and feet<-120.:
+                assert old_limit_x is not None and x>old_limit_x
+                assert not pc.local_walk_state().can_save
+                deep = True
+                u.log(f"GENESIS_WADE deep x={x:.2f} feet_cm={feet:.2f} old_x={old_limit_x:.2f}")
+                if "-CoastShots" in options:
+                    cmd("Shot")
             if not captured and feet<-27. and "-CoastShots" in options:
                 captured = True
                 cmd("Shot")
             if peak-x>200:
+                assert deep
                 cmd("Input.-key W")
                 returned=now
-                u.log(f"GENESIS_WADE return x={x:.2f} peak={peak:.2f}")
+                u.log(f"GENESIS_WADE return x={x:.2f} peak={peak:.2f} extra_cm={peak-old_limit_x:.2f}")
                 stage=4
         elif stage==4 and now-returned>1.3:
             assert 5000<x<6800 and feet>10 and pawn.character_movement.is_moving_on_ground()

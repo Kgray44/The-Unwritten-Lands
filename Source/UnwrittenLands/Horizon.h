@@ -244,8 +244,9 @@ public:
     // Split wave edges in water shallower than this depth. Zero restores the original mesh.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water", meta=(ClampMin="0",ClampMax="12",Units="m"))
     float ShoreDetailDepth = 5.f;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water", meta=(ClampMin="20",ClampMax="70",Units="cm"))
-    float WadeLimit = 58.f;
+    // Mean surface to capsule base. Storm crests alone never force a return.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Water", meta=(ClampMin="20",ClampMax="155",Units="cm"))
+    float WadeLimit = 145.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound")
     TObjectPtr<USoundBase> Splash;
     UFUNCTION(BlueprintPure, Category="Water")
@@ -371,8 +372,11 @@ public:
 
 protected:
     virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
+    FDelegateHandle ExplorerStarted;
+    void AttachExplorer(APawn* Pawn);
     UPROPERTY(VisibleAnywhere, Category="Island")
     TObjectPtr<UProceduralMeshComponent> Land;
 
