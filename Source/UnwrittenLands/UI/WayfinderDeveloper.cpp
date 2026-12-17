@@ -161,7 +161,7 @@ void SWayfinderMenu::Inspect()
         }
     };
     InspectObject(Session->PC.Get(), AHorizonController::StaticClass());
-    if (auto* Pawn = Session->PC->GetPawn())
+    if (APawn* Pawn = Session->PC->GetPawn())
         if (const auto* Presence = Pawn->FindComponentByClass<UExplorerPresence>())
         {
             const auto& P = Presence->Response;
