@@ -75,3 +75,7 @@ Core `d1d6960` adds a separate steady meadow stop. The guard rejects all three m
 ## 065 · Companion foam check
 
 **PASS** for eight isolated checks with Core `b0f7d54`. The only Companion delta adds the joined foam reading with each outlet lens. The optional v5 fir hook preserves the complete creek-lens function including runoff and material controls. No fir asset or camera change. **NOT RUN** for paired rendering and motion. Omit the trial hook to roll back.
+
+## 069 · Preserve ordinary paired timing
+
+**PASS** for eight checks each with `1a444b3` and the new Companion code on `5c04e32`. The v5 observer preserves the two-callback control and the original controller stop. It rejects both -SettlePair and -ClassicWalker ahead of any trial edits. This comparison still omits the bank sweep. It cannot stand in for the settled Host route. **NOT RUN** for native material derivation, GPU time or quality. Keep the optional hook out of production.
