@@ -67,9 +67,11 @@ def pace(values, target):
 
 
 def read_csv(path, long_run=False, expected_id=None, *, check_command=None, creek_lens=False, shadow_pulse=False,
-             fir_arm=None):
-    if (creek_lens or shadow_pulse or fir_arm is not None) and not (expected_id and check_command):
+             fir_arm=None, rain_profile=False):
+    if (creek_lens or shadow_pulse or fir_arm is not None or rain_profile) and not (expected_id and check_command):
         raise ValueError("Diagnostic requires a bound log and route check")
+    if rain_profile and (long_run or creek_lens or shadow_pulse or fir_arm is not None):
+        raise ValueError("Use the separate fixed-camera rain capture")
     # Bound the raw input and retained cells before using FrameAudit's late-header reader.
     # For long runs project to pacing only before buffering any rows.
     if path.stat().st_size > (2 << 30 if long_run else 32 << 20):
@@ -140,7 +142,14 @@ def read_csv(path, long_run=False, expected_id=None, *, check_command=None, cree
                 raise ValueError("Use the reach diagnostic reader")
             if not check_command and "-glintcontrol" in command.lower():
                 raise ValueError("Use the material control reader")
-            if SHOT.search(command):
+            # CreekReview requires this one legacy switch to enter its
+            # fixed-camera profile branch. No screenshot command is valid.
+            checked = command
+            if rain_profile:
+                if command.count("-CreekRainProfile") != 1 or command.count("-CoastShots") != 1:
+                    raise ValueError("Missing creek profile route")
+                checked = re.sub(r'(?<!\S)-CoastShots(?=[\s"]|$)', "", command)
+            if SHOT.search(checked):
                 raise ValueError("Separate screenshots from timings")
             if check_command:
                 check_command(command)

@@ -1,0 +1,74 @@
+"""Verify explicit material, private identity binding and the no-photography condition."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from . import Capture, RainProfile as rain
+
+
+def fixture():
+    uid = "AB"*16
+    command = ' '.join([*rain.FLAGS, '-ExecCmds="py CreekReview.py"', "-ModelContextProtocolPort=1111",
+                        "-RainDriftTrial"])
+    text = "\n".join([
+        "LogInit: Command Line: "+command,
+        *["GENESIS_ISLAND digest=6670f321 vertices=66049 sample_ms=10"]*2,
+        "GENESIS_STORM RainScatter=0.4200", "GENESIS_STORM WaterSpecular=0.2100",
+        "GENESIS_GLINT material=M_CreekDrift Relief=1.0000",
+        "GENESIS_GLINT material=M_CreekDrift GrainRelief=0.2050",
+        "GENESIS_SLATE contrast=0.530 cover=0.780",
+        "GENESIS_RILL recipe (1166, 512.0, 84.0, 4)", "GENESIS_RILL reverse=92 width_cm=140..550",
+        "GENESIS_BED digest="+rain.BED, "GENESIS_CHANNEL digest="+rain.CHANNEL,
+        "GENESIS_PULLBACK case=return along_cm_s=-52.130 aim=private",
+        "GENESIS_FACE selected=3 from=1.000 sea=1.000", "GENESIS_FACE settled=3 air=2.800 swell=1.880",
+        "GENESIS_CREEK_FACE slot=3 title=Ocean Tempest rain=0.657 runoff=0.502",
+        "Capture started. CSV ID: "+uid, 'CSVEvent "Cmd: CsvProfile STOP" [Frame 359]',
+        "GENESIS_RAIN_SERIES 0.6574,0.7906,0.9027,0.9758"+",1.0000"*20,
+        "Capture Ended. Writing CSV to file : private", "LogCsvProfiler: Display:   Frames : 360",
+        "GENESIS_RAIN_PROFILE PASS material=M_CreekDrift", "LogExit: Exiting.", "Log file closed, now"])
+    header = "EVENTS,FrameTime,GPUTime,GPU/SingleLayerWater,PSO/PSOMisses\n"
+    row = ",11,10,.5,0\n"
+    profile = (header+row*359+"Cmd: CsvProfile STOP##4.100000"+row+header+
+               f"[HasHeaderRowAtEnd],1,[csvmaxfilebytesreached],0,[csvid],{uid},[commandline],{command}\n")
+    return uid, text, profile
+
+
+class Rain(unittest.TestCase):
+    def test_require_the_observed_route(self):
+        uid, text, _ = fixture()
+        self.assertEqual(rain.parse(text), (uid, "-RainDriftTrial"))
+        for old, new in (("slot=3", "slot=1"), ("M_CreekDrift", "None"), ("0.9758", "0.9757"),
+                         ("-RainDriftTrial", "-StormGlintTrial"), ("-RainDriftTrial", ""),
+                         ("-ReachAudit", "-ReachAudit -CreekRainSequence"), ("-fps=30", "-fps=60"),
+                         ("-CoastShots", '"-CoastShots -FaceShots"'), ("PASS material", "FAIL material"),
+                         ("GENESIS_BED", "LogScreenshot: taken\nGENESIS_BED"), ("359", "358"),
+                         ("-RainAudit", "-RainAudit -Other=-CreekRainTrial"), (rain.CHANNEL, rain.BED)):
+            with self.subTest(change=old), self.assertRaises(ValueError):
+                rain.parse(text.replace(old, new, 1))
+
+    def test_bind_profile_without_general_screenshot_exemption(self):
+        uid, text, profile = fixture()
+        with tempfile.TemporaryDirectory() as root:
+            log, csv = Path(root)/"rain.log", Path(root)/"rain.csv"
+            log.write_text(text)
+            csv.write_text(profile)
+            seen = set()
+            result = rain.check(log, csv, seen)
+            self.assertEqual(result["counters"][rain.WATER]["reported"]["median"], .5)
+            self.assertEqual(result["counters"]["PSO/PSOMisses"]["sum"], 0.)
+            self.assertIsNone(result["counters"]["PSO/PSOComputeMisses"])
+            for private in (uid, "private", rain.BED):
+                self.assertNotIn(private, json.dumps(result))
+            with self.assertRaises(ValueError):
+                rain.check(log, csv, seen)
+            with self.assertRaises(ValueError):
+                Capture.read_csv(csv)
+            with self.assertRaises(ValueError):
+                Capture.read_csv(csv, rain_profile=True)
+            for old, new in ((uid, "CD"*16), ("RainDriftTrial", "RainDriftSaved"), ("-CoastShots", "-CoastShots -FaceShots"),
+                             ("STOP", "STOP;Cmd: Shot"), (",11,10,", "Cmd: HighResShot,11,10,"),
+                             (",.5,", ",nan,"), (",.5,", ",0,"), (",.5,", ",,")):
+                csv.write_text(profile.replace(old, new))
+                with self.subTest(change=old), self.assertRaises(ValueError):
+                    rain.check(log, csv, set())
