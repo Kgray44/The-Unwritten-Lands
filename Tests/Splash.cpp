@@ -5,6 +5,26 @@ using namespace Coast;
 
 int main()
 {
+    int saved=0, visible=0;
+    for (int pitch=-90; pitch<=90; pitch+=3)
+    for (int angle=-180; angle<=180; angle+=5)
+    for (double distance : {90.,104.999,105.,106.,203.,490.,606.})
+    for (double cone : {.1,.35,.6,.95})
+    {
+        const double rad=std::acos(-1.)/180.;
+        const double z=std::sin(pitch*rad), dot=distance*std::cos(angle*rad)*std::cos(pitch*rad);
+        const bool admit=MaySeeWater(dot,distance*distance,z,820.,cone);
+        if (!admit) ++saved;
+        for (double below=MinRainClearance-BeadLift; below<=820.; below+=5.)
+        {
+            const double along=dot-z*below, r2=distance*distance+below*below;
+            if (along<MinWaterAlong || r2>820.*820. || along*along<cone*r2) continue;
+            ++visible;
+            assert(admit);
+        }
+    }
+    assert(saved>0 && visible>0);
+    printf("Rain bound PASS rejected=%d retained_visible=%d\n",saved,visible);
     for (int hz : {30,60,90,120,240})
     for (float density : {0.f,.125f,.5f,1.f})
     {

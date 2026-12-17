@@ -906,22 +906,28 @@ def tick(dt):
             start=now
             shot=0
             stage=43
-        elif stage==43 and step_burst and shot<4 and t>=(.05,.083,.116,.15)[shot]:
-            # Short droplets have already fallen back by the old first frame.
+        elif stage==43 and step_burst and t<.18:
             camera=gs.get_player_camera_manager(world,0)
             assert (camera.get_camera_location()-eye).length()<1.
             impact,key=max((stream.get_vector_parameter_value("Wake"+k).b,k) for k in "ABCD")
+            # Read the material every frame. A strike can occur between shots.
             if impact>=start-.001:
                 origin=stream.get_vector_parameter_value("Wake"+key)
                 wake=u.Vector(100.*origin.r,100.*origin.g,0.)
-                mesh=pawn.get_component_by_class(u.SkeletalMeshComponent)
+                mesh=pawn.mesh
+                nearest=math.inf
                 for bone in ("ball_l","ball_r"):
                     toe=mesh.get_socket_location(bone)
                     delta=math.hypot(toe.x-wake.x,toe.y-wake.y)
+                    nearest=min(nearest,delta)
                     u.log(f"GENESIS_STEP_POSE case={case} age={now-impact:.4f} bone={bone} distance_cm={delta:.3f} toe={toe}")
-            u.log(f"GENESIS_STEP_BURST case={case} frame={shot} t={t:.4f} age={now-impact:.4f}")
-            send("Shot")
-            shot+=1
+                if abs(now-impact)<.001:
+                    u.log(f"GENESIS_STEP_ONSET case={case} nearest_cm={nearest:.4f}")
+                    assert nearest<.25,(case,nearest)
+            if shot<4 and t>=(.05,.083,.116,.15)[shot]:
+                u.log(f"GENESIS_STEP_BURST case={case} frame={shot} t={t:.4f} age={now-impact:.4f}")
+                send("Shot")
+                shot+=1
         elif stage==43 and t>=.18:
             send("Input.-key W")
             if step_burst:

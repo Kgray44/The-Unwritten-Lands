@@ -4,6 +4,22 @@
 
 namespace Coast
 {
+inline constexpr double MinRainClearance=18., BeadLift=1., MinWaterAlong=105.;
+
+// Decide only impossible contacts before the surface query. The surface is
+// below the camera. For a downward view, even the deepest eligible hit lies
+// within the impact radius. For an upward view the shallowest hit is best.
+inline bool MaySeeWater(double planarDot,double planarSq,double forwardZ,double radius,double outerCosSq)
+{
+    const double down=std::max(0.,-forwardZ);
+    const double best=planarDot-forwardZ*(forwardZ<0. ? radius : MinRainClearance-BeadLift);
+    if (best<MinWaterAlong-.001) return false;
+    // Cauchy-Schwarz bounds the cosine for every possible water height.
+    // Ignore negative components so a point behind the eye cannot amplify it.
+    const double toward=std::max(0.,planarDot);
+    return toward*toward >= (outerCosSq-down*down-1.e-8)*planarSq;
+}
+
 // Fractional impact count preserves rain intensity across frame rates.
 // After a hitch only the current frame can hit the moving surface.
 inline int WaterTickets(float& remainder,float density,float delta,float rate)

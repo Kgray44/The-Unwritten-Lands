@@ -61,6 +61,7 @@ private:
         int32 Samples=0, PeakQuads=0, SoilHits=0, PlayerHits=0;
         int32 WetQueries=0, RiverHits=0, SeaHits=0, PeakBeads=0;
         int32 WaterRequests=0, BlockedRequests=0, RecoverableRequests=0;
+        int32 RejectedBeforeProbe=0, SavedProbes=0;
         double TotalMs=0., SubmitMs=0., PeakMs=0., PeakSubmitMs=0.;
     };
     FRainStats RainStats;

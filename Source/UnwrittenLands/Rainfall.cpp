@@ -25,6 +25,8 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
                int32(GetWorld()->GetNetMode()),S.Samples,S.WetQueries,S.RiverHits,S.SeaHits,S.PeakBeads);
         UE_LOG(LogTemp,Display,TEXT("GENESIS_RAIN_SLOTS mode=%d frames=%d tickets=%d blocked=%d recoverable=%d"),
                int32(GetWorld()->GetNetMode()),S.Samples,S.WaterRequests,S.BlockedRequests,S.RecoverableRequests);
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_RAIN_BOUND mode=%d frames=%d rejected=%d saved=%d"),
+               int32(GetWorld()->GetNetMode()),S.Samples,S.RejectedBeforeProbe,S.SavedProbes);
     };
     if (Density<.002f)
     {
@@ -215,14 +217,32 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
         const FVector Dir=RainAxis.IsNearlyZero() ? FVector(FMath::Cos(Angle),FMath::Sin(Angle),0.)
             : RainAxis*FMath::Cos(Angle)+Across*FMath::Sin(Angle);
         FVector Hit=Eye+Dir*Range(90.f,606.f);
+        const FVector Plane=Hit-Eye;
+        const bool Rejected=!Coast::MaySeeWater(Plane.X*Forward.X+Plane.Y*Forward.Y,Plane.SizeSquared2D(),
+                                                Forward.Z,ImpactRadius,OuterCos2);
+        if (Rejected)
+        {
+            if (Audit) ++RainStats.RejectedBeforeProbe;
+#if WITH_EDITOR
+            static const bool Verify=Audit && FParse::Param(FCommandLine::Get(),TEXT("VerifyWaterBounds"));
+            if (!Verify)
+#endif
+            {
+                if (Audit) ++RainStats.SavedProbes;
+                continue;
+            }
+        }
         const auto Water=Coast->WaterAt(Hit,Now);
         if (Audit) ++RainStats.WetQueries;
-        if (!Water.Valid || Eye.Z-Water.SurfaceZ<18.) continue;
-        Hit.Z=Water.SurfaceZ+1.;
+        if (!Water.Valid || Eye.Z-Water.SurfaceZ<Coast::MinRainClearance) continue;
+        Hit.Z=Water.SurfaceZ+Coast::BeadLift;
         const FVector Offset=Hit-Eye;
         const double Along=Offset|Forward;
-        if (Along<105. || Offset.SizeSquared()>ImpactRadius*ImpactRadius ||
+        if (Along<Coast::MinWaterAlong || Offset.SizeSquared()>ImpactRadius*ImpactRadius ||
             Along*Along<OuterCos2*Offset.SizeSquared()) continue;
+#if WITH_EDITOR
+        ensureAlwaysMsgf(!Rejected,TEXT("Visible rain contact rejected by the water bound"));
+#endif
         const FVector Carry=FVector(Water.ParticleVelocity.X,Water.ParticleVelocity.Y,0.)*.43+Drift*.035;
         const float Azimuth=Range(0.f,6.2832f);
         const FVector Spread(FMath::Cos(Azimuth),FMath::Sin(Azimuth),0.);
