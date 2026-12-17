@@ -33,22 +33,28 @@ int main()
         Check(C.Record({1,1,.1,7},D) && !C.Record(S,D) && !C.Record({1,1,3.,7},D));
     }
     FClothWindow W;
-    FClothWindow::Add(3,true);
+    FClothWindow::Add(3);
+    FClothWindow::Displayed();
     Check(!W.Moves);
     FClothWindow::Active=&W;
-    FClothWindow::Add(0,true);
-    FClothWindow::Add(2,false);
-    FClothWindow::Add(10,true);
-    Check(!W.Invalid && W.Moves==3 && W.Steps==12 && W.NoStep==1 && W.Displays==1);
-    FClothWindow::Add(11,true);
+    FClothWindow::Displayed();
+    FClothWindow::Add(0);
+    FClothWindow::Add(2);
+    FClothWindow::Displayed();
+    FClothWindow::Add(10);
+    Check(!W.Invalid && W.Moves==3 && W.Steps==12 && W.NoStep==1 && W.Displays==2);
+    FClothWindow::Add(11);
     Check(W.Invalid);
     W={};
-    FClothWindow::Add(-1,false);
+    FClothWindow::Add(-1);
     Check(W.Invalid);
     W={};
-    for (int I=0;I<4096;++I) FClothWindow::Add(10,true);
+    for (int I=0;I<4096;++I) { FClothWindow::Displayed(); FClothWindow::Add(10); }
     Check(!W.Invalid && W.Steps==40960 && W.Displays==4096);
-    FClothWindow::Add(1,false);
+    FClothWindow::Displayed();
+    Check(W.Invalid);
+    W.Invalid=false;
+    FClothWindow::Add(1);
     Check(W.Invalid);
     FClothWindow::Active=nullptr;
 

@@ -7,13 +7,16 @@ from Tools.Performance.Meadow.MeadowPatch import once
 
 MODULE = ViewTrial.MODULE
 WARDROBE = "Source/UnwrittenLands/Character/ExplorerWardrobe.cpp"
+TUNIC = "254fafd0b890169b85f8daac4aa6aae25676c574"  # Embodiment ae26c44
 PINS = {MODULE: "d199238ea844dfd00b07b211595415afaa235ef3",
         WARDROBE: "c4ba4ae02f11f157e0e7034edf14d5daff8b9646"}
 
 
 def generate(name, source):
     raw = source.encode("utf8")
-    if sha1(b"blob %d\0" % len(raw)+raw).hexdigest() != PINS[name]:
+    digest = sha1(b"blob %d\0" % len(raw)+raw).hexdigest()
+    tunic = name == WARDROBE and digest == TUNIC
+    if not tunic and digest != PINS[name]:
         raise ValueError("Review changed work observer inputs")
     if name == MODULE:
         for line, extra in (
@@ -26,13 +29,19 @@ def generate(name, source):
         return source
     line = '#include "ExplorerDrape.h"'
     source = once(source, line, line+'\n#include "../Performance/Observatory/WorkSample.h"')
-    move = '    ClothSteps+=M.Move(*Body.Get(),*Cloak,Delta,!(bLocal && bHidden));'
+    line = '        CSV_SCOPED_TIMING_STAT_GLOBAL(WandererDisplay);'
+    source = once(source, line, line+'''
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+        Unwritten::Observatory::FClothWindow::Displayed();
+#endif''')
+    layer = "Layer," if tunic else ""
+    call = f'M.Move(*Body.Get(),*Cloak,{layer}Delta,!(bLocal && bHidden));'
+    move = '    ClothSteps+='+call
     return once(source, move, '''#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
     check(IsInGameThread());
-    const bool bSubmitCloth=!(bLocal && bHidden);
-    const int32 MovedSteps=M.Move(*Body.Get(),*Cloak,Delta,bSubmitCloth);
+    const int32 MovedSteps='''+call+'''
     ClothSteps+=MovedSteps;
-    Unwritten::Observatory::FClothWindow::Add(MovedSteps,bSubmitCloth);
+    Unwritten::Observatory::FClothWindow::Add(MovedSteps);
 #else
 '''+move+'''
 #endif''')

@@ -29,6 +29,8 @@ class Work(unittest.TestCase):
         diff = WorkTrial.patch()
         self.assertEqual(diff.count("--- a/"), 2)
         self.assertIn("FClothWindow::Add", diff)
+        self.assertIn("FClothWindow::Displayed()", diff)
+        self.assertEqual(diff.count("+    const int32 MovedSteps=M.Move("), 1)
         self.assertLess(diff.index("WorkAudit.Unregister()"), diff.index("if (!Capture) return"))
         for path in WorkTrial.PINS:
             with self.assertRaises(ValueError):
@@ -75,6 +77,20 @@ class Work(unittest.TestCase):
                 W.main(["private-log", "private-profile"])
             self.assertNotIn("private-", err.getvalue())
             self.assertIn("unsupported game-thread diagnostic", err.getvalue())
+
+    def test_zero_step_display_only_with_tunic_path(self):
+        _, log, h, rows, report = fixture()
+        rows[5][8] = "4"
+        log = log.replace("displays=60", "displays=62")
+        with self.assertRaises(ValueError):
+            W.verify(log, h, rows, report, True)
+        h.append("GameThread/WandererTunic")
+        for row in rows:
+            row.append(".2")
+        self.assertEqual(W.verify(log, h, rows, report, True)["retained"]["display_calls"], 42)
+        rows[5][8] = "5"
+        with self.assertRaises(ValueError):
+            W.verify(log.replace("displays=62", "displays=63"), h, rows, report, True)
 
     def test_coarse_clock_and_corruption(self):
         _, log, h, rows, report = fixture()

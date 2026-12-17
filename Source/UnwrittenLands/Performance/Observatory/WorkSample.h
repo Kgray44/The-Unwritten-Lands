@@ -55,7 +55,16 @@ struct FClothWindow
     std::int32_t Moves{}, Steps{}, NoStep{}, Displays{};
     bool Invalid{};
 
-    static void Add(std::int32_t Count, bool Visible)
+    // A posed tunic can cause a display between solves. Count actual method
+    // entries instead of inferring them from step count or visibility.
+    static void Displayed()
+    {
+        if (!Active) return;
+        if (Active->Displays>=4096) Active->Invalid=true;
+        else ++Active->Displays;
+    }
+
+    static void Add(std::int32_t Count)
     {
         auto* W=Active;
         if (!W) return;
@@ -67,7 +76,6 @@ struct FClothWindow
         ++W->Moves;
         W->Steps+=Count;
         if (!Count) ++W->NoStep;
-        else if (Visible) ++W->Displays;
     }
 };
 }

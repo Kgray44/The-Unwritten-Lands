@@ -51,7 +51,9 @@ def verify(text, header, rows, report, enabled):
         order, wall, user, kernel, moves, steps, zero, displays = map(int, cells)
         require(order == index+1 and wall <= 60000000 and max(user, kernel) <= 600000000)
         require((wall == user == kernel == 0) if not index else wall > 0)
-        require(moves <= 4096 and zero+displays <= moves and moves-zero <= steps <= 10*(moves-zero))
+        require(moves <= 4096 and displays <= moves and zero <= moves and moves-zero <= steps <= 10*(moves-zero))
+        if "GameThread/WandererTunic" not in header:
+            require(zero+displays <= moves)
         values.append((wall, user, kernel, moves, steps, zero, displays))
     require([sum(x) for x in zip(*values)] == list(map(int, final.groups()[1:])))
 

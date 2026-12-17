@@ -17,6 +17,18 @@ def data(classic=False):
 
 
 class Character(unittest.TestCase):
+    def test_tunic_and_display_are_disjoint_children(self):
+        h, rows, marks = data()
+        h.append(c.PREFIX+"Tunic")
+        for row in rows:
+            row.append(".6")
+        w = c.measure(h, rows, marks, classic=False)["retained"]["named_gt"]
+        self.assertAlmostEqual(w["selected_ms"]["mean"], 3.2)
+        self.assertAlmostEqual(w["scope_ms_per_recorded_s"]["ClothOutsideDisplayAndTunic"], 55.)
+        rows[10][-1] = "1.8"
+        with self.assertRaises(ValueError):
+            c.measure(h, rows, marks, classic=False)
+
     def test_elapsed_scope_rate_includes_zero_rows_and_excludes_trim(self):
         h, rows, marks = data()
         rows[4][h.index(c.PREFIX+"Cloth")] = "500"
