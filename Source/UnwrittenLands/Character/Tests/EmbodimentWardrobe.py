@@ -286,6 +286,28 @@ def tick(dt):
                     check_cut(.88,.63,1.42)
                 cmd("Wanderer reset")
                 check_cut(original.tip_length_cm,original.rain_clumping,original.hair_response)
+                if "-ExplorerDetail" in args:
+                    def palette():
+                        return tuple(tuple(round(getattr(mat.get_vector_parameter_value(k),c),5) for c in "rgb")
+                                     for k in ("SkinTone","IrisColor","HairColor"))
+                    start_colors = palette()
+                    for setting in ("skin 845944","eyes 44615b","hair 824223"):
+                        cmd("Wanderer "+setting)
+                    combined = palette()
+                    assert all(a!=b for a,b in zip(start_colors,combined))
+                    cmd("Wanderer reset")
+                    cmd("Wanderer style 845944 44615b 824223 1.8 0.63 1.42")
+                    assert palette()==combined
+                    check_cut(1.8,.63,1.42)
+                    for invalid in ("aaaaaa zzzzzz 333333 0 1 1","112233 445566 778899 0 1 2.5",
+                                    "111111 222222 444444 -1 0","111111 222222 333333 0 0 1 1"):
+                        cmd("Wanderer style "+invalid)
+                        assert palette()==combined
+                        check_cut(1.8,.63,1.42)
+                    cmd("Wanderer reset")
+                    assert palette()==start_colors
+                    check_cut(original.tip_length_cm,original.rain_clumping,original.hair_response)
+                    u.log("EMBODY_STYLE PASS combined look equals single edits, malformed edits ignored, restored")
                 u.log("EMBODY_CUT PASS length, rain, wind, invalid settings and reset")
                 for label, expected in (("SkinTone", original.skin_tone), ("IrisColor", original.iris_color),
                                         ("HairColor", original.hair_color)):

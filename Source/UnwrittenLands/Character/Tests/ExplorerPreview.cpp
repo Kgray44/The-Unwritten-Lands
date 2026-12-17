@@ -45,14 +45,20 @@ static void TryOn(const TArray<FString>& Args, UWorld* World)
         return;
     }
     FExplorerAppearance Look=Wardrobe->Appearance;
-    if (Choice==TEXT("cut"))
+    const bool bStyle=Choice==TEXT("style");
+    if (bStyle || Choice==TEXT("cut"))
     {
-        if (Args.Num()!=4) return;
+        // Parse into a local copy. A bad final field must leave the live
+        // palette and physics settings untouched.
+        const int32 FirstNumber=bStyle ? 4 : 1;
+        if (Args.Num()!=FirstNumber+3) return;
+        if (bStyle && (!Swatch(Args[1],Look.SkinTone) || !Swatch(Args[2],Look.IrisColor) ||
+                       !Swatch(Args[3],Look.HairColor))) return;
         float Values[3];
         constexpr float Low[]={-1.f,0.f,0.f}, High[]={2.f,1.f,2.f};
         for (int32 I=0;I<3;++I)
         {
-            const FString& Arg=Args[I+1];
+            const FString& Arg=Args[FirstNumber+I];
             bool HasDigit=false;
             for (TCHAR C : Arg) HasDigit |= FChar::IsDigit(C);
             if (!HasDigit || !Arg.IsNumeric() || !LexTryParseString(Values[I],*Arg) ||
@@ -106,7 +112,7 @@ static void TryOn(const TArray<FString>& Args, UWorld* World)
 
 static FAutoConsoleCommandWithWorldAndArgs FittingCommand(
     TEXT("Wanderer"),
-    TEXT("Solo editor preview. portrait|follow with ExplorerBody, camera distance shoulder [steady] or camera reset, skin|eyes|hair RRGGBB, cut tipCm rainClumping windResponse, restore with reset, wear base|road|outfit, try pose|wave|point|look|rest."),
+    TEXT("Solo editor preview. portrait|follow with ExplorerBody, camera distance shoulder [steady] or camera reset, skin|eyes|hair RRGGBB, cut tipCm rainClumping windResponse, style skinHex irisHex hairHex tipCm rainClumping windResponse, restore with reset, wear base|road|outfit, try pose|wave|point|look|rest."),
     FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&TryOn));
 
 } // namespace ExplorerPreview
