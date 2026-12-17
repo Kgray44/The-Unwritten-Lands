@@ -12,6 +12,9 @@ assert all(flag in args for flag in ("-CreekReview","-WaymarkTest","-unattended"
 timing="-WakeProfile" in args
 side_view="-WakeSide" in args
 step_review="-StepReview" in args
+compare_jet="-CompareJet" in args
+if compare_jet:
+    assert all(flag in args for flag in ("-OutletReview","-OutletSaved","-CoastShots"))
 if step_review:
     assert "-WakeReview" in args and "-WadeTest" in args and not side_view and not timing
 pullback="-StreamPullback" in args
@@ -97,8 +100,9 @@ def finish():
 
 def tick(dt):
     global stage,start,done,mid,along,across,yaw,dry_depth,views,anchor,capture,mouth,end_yaw
-    global footfalls,case,shot,eye,stream,contact,stamp,delay,settle
+    global footfalls,case,shot,eye,stream,contact,stamp,delay,settle,eddy_axis
     global aim,ray,film,night_left,rain_frame,rain_samples
+    global tide,jet,freeze,phase
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(token)
@@ -413,6 +417,27 @@ def tick(dt):
                 # Compare actual steps on the same ground and orientation in
                 # both material runs. Aim the first stride through the sample.
                 speed,eddy,heading=min(returns,key=lambda r:r[0])
+                if step_review:
+                    # Find a pocket wide enough for a boot and a wet starting
+                    # position. Use the measured stride at a fixed input yaw.
+                    # Never move the contact or edit the sampled velocity.
+                    def room(item):
+                        velocity,p,degrees=item
+                        theta=math.radians(degrees)
+                        origin=island.water_at(p-u.Vector(31.,14.,0.),now)
+                        if not origin.is_creek or origin.mean_depth<5.:
+                            return -1.
+                        margin=-velocity
+                        for dx,dy in ((-5.,0.),(5.,0.),(0.,5.),(0.,-5.)):
+                            w=island.water_at(p+u.Vector(dx,dy,0.),now)
+                            if not w.is_creek or w.mean_depth<5.:
+                                return -1.
+                            v=w.particle_velocity
+                            margin=min(margin,-v.x*math.cos(theta)-v.y*math.sin(theta))
+                        return margin
+                    speed,eddy,heading=max(returns,key=room)
+                    u.log(f"GENESIS_WAKE pocket_margin={room((speed,eddy,heading)):.3f}")
+                eddy_axis=u.Vector(math.cos(math.radians(heading)),math.sin(math.radians(heading)),0.)
                 u.log(f"GENESIS_WAKE return_cm_s={speed:.3f}")
                 footfalls=[("down",mid,yaw),("up",mid,yaw+180.),("return",eddy,heading)]
                 if pullback:
@@ -609,8 +634,13 @@ def tick(dt):
                     finish()
                 return
             case,target,heading=footfalls.pop(0)
+            if step_review and case=="return":
+                heading=0.
             rad=math.radians(heading)
-            stand(target-u.Vector(math.cos(rad),math.sin(rad),0.)*12.)
+            approach=target-u.Vector(math.cos(rad),math.sin(rad),0.)*12.
+            if step_review and case=="return":
+                approach=target-u.Vector(31.,14.,0.)
+            stand(approach)
             look(heading,-42.)
             if side_view or step_review:
                 # Hold the lens still in PIE. Choose the lit bank without
@@ -648,12 +678,17 @@ def tick(dt):
                 assert start-.01<=stamp<=now+.01,(start,stamp,now)
                 origin=stream.get_vector_parameter_value(contact)
                 p=u.Vector(100.*origin.r,100.*origin.g,0.)
-                current=island.water_at(p,now).particle_velocity
+                sample=island.water_at(p,stamp)
+                current=sample.particle_velocity
                 camera=gs.get_player_camera_manager(world,0)
                 u.log(f"GENESIS_WAKE {contact} at={p} current={current} fov={camera.get_fov_angle()}")
                 if step_review:
-                    assert island.water_at(p,stamp).is_creek
+                    assert sample.valid and sample.is_creek
                     assert math.hypot(anchor.x-p.x,anchor.y-p.y)<140.
+                    if case=="return":
+                        signed=current.x*eddy_axis.x+current.y*eddy_axis.y
+                        u.log(f"GENESIS_WAKE toe_return_cm_s={signed:.3f} at_s={stamp:.4f}")
+                        assert signed < -5.,signed
                 else:
                     delay=(.25,.50,.75)[2-len(footfalls)]
                     stage=46
@@ -812,7 +847,41 @@ def tick(dt):
             look(end_yaw,-25.)
             stage=36
         elif stage in (36,37,38) and now-capture>4.+(stage-36)*2.1:
+            if compare_jet:
+                # Control only the ocean's response, leaving the flowing river,
+                # the bed and the local weather unchanged in this PIE world.
+                tide=next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                          if c.get_name()=="Tide").get_material(0)
+                assert isinstance(tide,u.MaterialInstanceDynamic)
+                jet=tide.get_vector_parameter_value("RiverJet")
+                assert jet.b>0. and abs(math.hypot(jet.r,jet.g)-1.)<.001
+                assert gs.set_game_paused(world,True)
+                freeze=now
+                phase=stage
+                anchor=gs.get_player_camera_manager(world,0).get_camera_location()
+                settle=time.monotonic()
+                stage=80
+                return
             send("Shot")
+            stage+=1
+        elif stage in (80,81,82,83,84) and time.monotonic()-settle>.65:
+            assert gs.is_game_paused(world) and abs(now-freeze)<.001
+            assert (gs.get_player_camera_manager(world,0).get_camera_location()-anchor).length()<1.
+            if stage==81:
+                tide.set_vector_parameter_value("RiverJet",u.LinearColor(jet.r,jet.g,0.,jet.a))
+            elif stage==83:
+                tide.set_vector_parameter_value("RiverJet",jet)
+            elif stage==84:
+                assert abs(tide.get_vector_parameter_value("RiverJet").b-jet.b)<1.e-5
+                assert gs.set_game_paused(world,False)
+                stage=phase+1
+                return
+            else:
+                rate=tide.get_vector_parameter_value("RiverJet").b
+                assert abs(rate-(jet.b if stage==80 else 0.))<1.e-5
+                u.log(f"GENESIS_JET_PAIR phase={phase} time={now:.4f} ocean_rate={rate:.5f}")
+                send("Shot")
+            settle=time.monotonic()
             stage+=1
         elif stage==39 and now-capture>9.:
             u.log("GENESIS_OUTLET PASS")

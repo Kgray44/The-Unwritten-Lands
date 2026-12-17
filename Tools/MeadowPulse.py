@@ -20,12 +20,15 @@ def intervals(log, count):
     if count>=1000 or (end-start)%1000!=count:
         raise ValueError("Frame count mismatch")
     markers=re.findall(r"\[ *(\d+)\]LogPython: GENESIS_MEADOW_PULSE age=[\d.]+ visible=(\d) batches=(\d+) patches=(\d+)",log)
-    if [m[1] for m in markers]!=list("0101") or len({m[2:] for m in markers})!=1:
+    order="1010" if "-ReverseMeadow" in log else "0101"
+    if [m[1] for m in markers]!=list(order) or len({m[2:] for m in markers})!=1:
         raise ValueError("Missing pulse or changed meadow")
+    if ("-SteadyMeadow" in log or order=="1010") and "GENESIS_MEADOW_STEADY PASS" not in log:
+        raise ValueError("Missing steady wind or restoration")
     edges=[(int(m[0])-start)%1000 for m in markers]+[count]
     if any(b-a<=20 for a,b in zip(edges,edges[1:])):
         raise ValueError("Insufficient samples between changes")
-    return [(bool(i%2),a+8,b-5) for i,(a,b) in enumerate(zip(edges,edges[1:]))]
+    return [(order[i]=="1",a+8,b-5) for i,(a,b) in enumerate(zip(edges,edges[1:]))]
 
 
 def measure(log_path):
