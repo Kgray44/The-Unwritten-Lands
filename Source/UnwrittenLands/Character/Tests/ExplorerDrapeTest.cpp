@@ -3,6 +3,7 @@
 #include "../ExplorerDrape.h"
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 
 int main()
 {
@@ -10,6 +11,38 @@ int main()
     constexpr int Hem=Cloth::N-Cloth::W/2-1;
     Cloth cloth;
     Frame f;
+    // The two-argument path keeps the original unculled sleeve loop.
+    // Compare all three float representations, including signed zero.
+    static_assert(sizeof(Point)==3*sizeof(float));
+    int compared=0, skipped=0, contacts=0;
+    auto project=[&](Point& p,const Frame& frame,float bound)
+    {
+        Point reference=p;
+        Cloth::Project(reference,frame);
+        // Count only definite skips. The body can cull additional points,
+        // and the pack can move points forward before the sleeve test.
+        if (!frame.Pack && p.z>-87.f && p.x<bound) ++skipped;
+        Cloth::Project(p,frame,bound);
+        assert(std::memcmp(&p,&reference,sizeof(Point))==0);
+        ++compared;
+    };
+    {
+        // Reconstructing the far endpoint from the axis can round below
+        // Back. Include both sides of the exact and expanded boundaries.
+        Frame edge;
+        auto& s=edge.Sleeves[0];
+        s.Fit({64,24,-18},{-16.000006f,24,-18},10.f);
+        const float bound=edge.SleeveBack();
+        const float end=s.Start.x+s.Axis.x-s.Radius;
+        assert(bound<end && end<s.Back);
+        for (float x : {bound,end,s.Back})
+        for (float toward : {-100.f,x,100.f})
+        {
+            Point p{std::nextafter(x,toward),24,-18};
+            project(p,edge,bound);
+            assert(p.x<=end);
+        }
+    }
     auto run=[&](float moisture)
     {
         cloth.Fit(116,86,moisture);
@@ -139,17 +172,19 @@ int main()
                 for (float s : {-.95f,-.65f,0.f,.65f,.95f})
                 {
                     Point p{0, center.y+s*sleeve.Radius,center.z};
-                    Cloth::Project(p,swing);
+                    project(p,swing,swing.SleeveBack());
+                    ++contacts;
                     assert(p.x<=center.x-sleeve.Radius*std::sqrt(1.f-s*s)+.001f);
                 }
             }
             Point free{0,-sy*25,-35};
             Point reference=free;
             Cloth::Project(reference,Frame{});
-            Cloth::Project(free,swing);
+            project(free,swing,swing.SleeveBack());
             assert(std::abs(free.x-reference.x)<.001f);
         }
     }
+    assert(contacts==25620);
     std::puts("PASS 25620 sleeve contacts and 122 opposite-side checks");
     const Point still=run(0);
     // A trailing wind must not drive the centred cloth through the tunic.
@@ -214,6 +249,14 @@ int main()
             f.FollowSleeves(Cloth::Step,i==0);
             assert(f.MantleLift>=0.f && f.MantleLift<=2.8f);
             if (i%9==0) cloth.Expose(f,.1);
+            // Reproject the last simulated sheet against each new arm pose
+            // before this step resolves it. Includes turns, jumps and pack.
+            const float bound=f.SleeveBack();
+            for (int k=Cloth::W;k<Cloth::N;++k)
+            {
+                Point p=cloth.Position[k];
+                project(p,f,bound);
+            }
             cloth.Advance(f);
             for(int k=Cloth::W;k<Cloth::N;++k)
             {
@@ -238,6 +281,8 @@ int main()
         cloth.Reset();
         assert(cloth.Position[Hem].x==cloth.Rest[Hem].x);
     }
+    assert(skipped>1000);
+    std::printf("PASS %d bitwise-identical projections, %d definite sleeve loop skips\n",compared,skipped);
     std::puts("PASS");
 }
 #endif

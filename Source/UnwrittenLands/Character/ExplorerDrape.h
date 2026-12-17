@@ -2,6 +2,7 @@
 
 #include "ExplorerDynamics.h"
 #include <array>
+#include <limits>
 
 // Distances in centimetres in a translating, yawing shoulder frame.
 // Store inertia in world space (expressed in the moving basis). No forces
@@ -126,6 +127,20 @@ struct Frame
             Sleeves[2*arm+1].Fit(elbow,joint(i+2),8.5f);
         }
     }
+
+    // Clearance adds a nonnegative term to the segment's x minus its
+    // radius. Allow for cancellation in Start.x + (end.x - Start.x)*t
+    // using the scale of the operands, not the rounded endpoint alone.
+    float SleeveBack() const
+    {
+        float bound=std::numeric_limits<float>::max();
+        for (const auto& s : Sleeves)
+        {
+            const float scale=1.f+std::abs(s.Start.x)+std::abs(s.Axis.x)+s.Radius;
+            bound=std::min(bound,s.Back-8.f*std::numeric_limits<float>::epsilon()*scale);
+        }
+        return bound;
+    }
 };
 
 // Trapezoidal cut. Store warp, weft, bias and bending lengths only at fit
@@ -183,7 +198,7 @@ struct Cloth
 
     // A one-sided back surface stops the cloth wrapping through the body on
     // a reversal. Two tapered leg guards follow animation independently.
-    static void Project(Point& p, const Frame& f)
+    static void Project(Point& p, const Frame& f, float sleeveBack=std::numeric_limits<float>::lowest())
     {
         p.z=std::max(p.z,f.Floor+2);
         const float hips=std::clamp(-p.z/std::max(22.f,-f.Hips.z),0.f,1.f);
@@ -218,7 +233,8 @@ struct Cloth
                 limit=std::min(limit,axis.x-12.f+lateral*.85f);
             }
         }
-        if (p.z>-87.f)
+        // Test after the pack has had a chance to push the cloth forward.
+        if (p.z>-87.f && std::min(limit,p.x)>=sleeveBack)
             for (const auto& sleeve : f.Sleeves) limit=sleeve.Clearance(p,limit);
         p.x=std::min(limit,p.x);
     }
@@ -256,6 +272,7 @@ struct Cloth
             Previous[k]=p;
             Position[k]=p+velocity.Limit(1750.f)*Step+(drag+fold+gravity+damping)*(Step*Step);
         }
+        const float sleeveBack=f.SleeveBack();
         for (int pass=0;pass<4;++pass)
         {
             for (int i=0;i<Count;++i)
@@ -287,7 +304,7 @@ struct Cloth
                 const float length=origin-Rest[k].z;
                 const float rise=origin-.21f*length-.38f*std::min(20.f,length);
                 Position[k].z=std::min(Position[k].z,rise);
-                Project(Position[k],f);
+                Project(Position[k],f,sleeveBack);
             }
         }
         // The initial collision projection fits the pattern over the current
