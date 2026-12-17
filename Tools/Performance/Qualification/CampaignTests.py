@@ -41,6 +41,10 @@ GROUPS = (
     ("ec337fb06842e82a50cb66fb27cb136f0f64424c", ("Motion.DropFloor.TestDropFloor",), DROP),
     (BEFORE_WREN, ("Arrival.Scratch.TestTrial", "Experience.Chart.TestChart",
                    "Ocean.Discharge.TestDischarge", "Ocean.OutletGrid.TestGrid", "Ocean.Rings.TestRings"), COAST),
+    # 069 introduced production slot accounting and changed the ticket loop.
+    # Keep the original comparison on the last reviewed uninstrumented loop.
+    ("1a444b30b9f3412d560dd6b2e3a6b49f6e15ff84", ("Motion.SurfaceDemand.TestTrial",),
+     ("Rainfall.cpp", "CoastRain.h", "Spindrift.h", "Horizon.h")),
 )
 
 

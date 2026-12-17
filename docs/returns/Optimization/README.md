@@ -383,3 +383,9 @@ The initial 065 source composition refused seven stale trial checks. Reviewed up
 [O07](O07.md#068--walker-cost-in-the-local-pair) · `ca318d1` separates the Wren and ClassicWalker controls. The local Wren pair averaged 1.307 ms in five named game-thread scopes, including 1.208 ms cloth. The observed frame p95 gap was +.048 ms over Classic. No quality change or causal FPS claim.
 
 **PASS** for 312 current tests and 73 historical executions on `0769a37` with this reader and the same #11 and #30 revisions as above, plus the prior archive and both 068 captures. **FAIL** for 60 Hz mean. **NOT RUN** for sustained performance or equivalent repeated trials. Core and Embodiment own runtime changes.
+
+## 069 · Walking, the settled pair and rain capacity
+
+[O00](O00.md#069--check-the-stopped-frame-window), [O07](O07.md#069--settled-host-and-chestnut) and [O05](O05.md#069--rain-ticket-conservation) · Core `5c64199`. The screenshot-free recording retained 49.134 Hz low in both windows. Settled paired PIE reached 55.02 Hz mean after trimming. No rain ticket was blocked through the last reported checkpoints. Three read-only reviews returned on these routes. **FAIL** for 60 Hz paired mean. **NOT RUN** for owner-session attribution, sustained play and matched native solver timing.
+
+**PASS** for 323 current and 79 historical executions on `5c64199` plus #9 `c3161c6`, [#11](https://github.com/Kgray44/The-Unwritten-Lands/pull/11) `25c067e`, [#20](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) `e42e977` and [#30](https://github.com/Kgray44/The-Unwritten-Lands/pull/30) `21d5787`. Run CampaignTests on that composition. The new Companion callback first failed the old fir trial source check. The reviewed patch keeps the old ordinary start and excludes settling. The old water observer remains a historical source test. The archive, 069-Host, both Wayfinder reports and the five-face water review passed independently of a game launch.
