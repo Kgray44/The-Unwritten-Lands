@@ -70,6 +70,12 @@ def sequence(host,peer):
     a,b = both(host)
     c,d = both(peer)
     yield .5
+    original = (fov(host),fov(peer))
+    assert all(abs(x-90.)<.2 for x in original)
+    def restored():
+        now = (fov(host),fov(peer))
+        u.log(f"FIELD_PAIR_RESTORED host={now[0]:.2f} peer={now[1]:.2f}")
+        assert all(abs(x-y)<.2 for x,y in zip(original,now))
     for world,local,remote,observer in ((peer,c,b,host),(host,a,d,peer)):
         assert all(kit.camera_phase()==0 for kit in (a,b,c,d))
         yield from tap(world,"C")
@@ -92,6 +98,7 @@ def sequence(host,peer):
         yield .95
         assert local.camera_phase()==remote.camera_phase()==0
         assert not remote.prop.is_visible()
+        restored()
     assert a.verified_prints==c.verified_prints==1 and b.verified_prints==d.verified_prints==0
 
     if "-fieldduo" in args:
@@ -151,6 +158,7 @@ def sequence(host,peer):
         yield from tap(host,"C")
         yield 1.
         assert all(k.camera_phase()==0 and not k.prop.is_visible() for k in (a,b,c,d))
+        restored()
         u.log("FIELD_DUO PASS")
 
 

@@ -136,7 +136,7 @@ public:
     // The controller must keep routing both input edges, gating only stock zoom.
     bool ConsumesInspect() const
     {
-        return Action.Goal!=FieldKit::Intent::Stowed || Latched.Contains(EKeys::RightMouseButton);
+        return WindowGate.AwaitNeutral || Action.Goal!=FieldKit::Intent::Stowed || Latched.Contains(EKeys::RightMouseButton);
     }
     // Opt in only after registering logical Equip (C) and Shutter (LMB).
     void UseCoreBindings(bool Active) { CoreBindings=Active; }

@@ -15,6 +15,9 @@ def verify(log, folder):
     angle = lambda mm: math.degrees(2.*math.atan(18./mm))
     if "FIELD_DUO PASS" in log:
         expected.extend([("peer",70,angle(30),3200),("host",30,angle(70),0)])
+    if not (log.count("FIELD_PRINT ok=")==log.count('Tracing Screenshot "ScreenShot')==
+            log.count("FIELD_INPUT +LeftMouseButton ")==len(expected)):
+        raise ValueError("Unmatched shutter, extra photo or missing print result")
     prints = []
     dropped = []
     current = None
@@ -68,6 +71,9 @@ def verify(log, folder):
         raise ValueError("Lowered before verification on "+", ".join(dropped))
     if not all(p["held"] and p["saved"] for p in prints):
         raise ValueError("Missing a post-shutter hold or saved confirmation")
+    if any(log.count(marker)!=len(expected) for marker in
+           ("FIELD_LENS mm=", "FIELD_HIST pixels=", "FIELD_HOLD side=", "FIELD_CAMERA Photograph saved")):
+        raise ValueError("Unpaired lens, hold or output measurement")
     for (_,mm,_,kelvin),shot in zip(expected,prints):
         focal,horizontal,wb = shot["lens"]
         assert focal==mm and abs(horizontal-angle(mm))<.06 and wb==kelvin and shot["hist"]

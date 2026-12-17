@@ -81,6 +81,12 @@ def route(world,pc,pawn,kit):
             yield .3
     yield .55
     check(0,False)
+    normal = gs.get_player_camera_manager(world,0).get_fov_angle()
+    assert abs(normal-90.)<.25
+    def restored(label):
+        actual = gs.get_player_camera_manager(world,0).get_fov_angle()
+        u.log(f"FIELD_RESTORED {label} initial={normal:.2f} actual={actual:.2f}")
+        assert abs(actual-normal)<.25
     if "-FieldCalibration" in args:
         assert {"-FieldEvidence","-FieldEdges"}<=set(args)
         assert "-FieldTimeStudy" not in args and "-FreeGaze" not in args and pc.local_walk_state().solo
@@ -277,15 +283,19 @@ def route(world,pc,pawn,kit):
         yield .8
         check(4,"-FreeGaze" not in args)
         key("Background",True)
-        yield .5
+        key("RightMouseButton",True)
+        yield .85
         check(0,False)
         assert not kit.prop.is_visible()
         key("C",True)
         key("LeftMouseButton",True)
         yield .2
         key("Background",False)
-        yield .25
+        yield .85
         check(0,False)
+        if "-FreeGaze" in args:
+            restored("held-inspect")
+        key("RightMouseButton",False)
         # A fresh equip edge is still suppressed until the shutter is up.
         key("C",False)
         yield .1
@@ -300,6 +310,7 @@ def route(world,pc,pawn,kit):
         yield .5
         check(0,False)
         assert kit.verified_prints==before
+        restored("focus-loss")
         u.log("FIELD_FOCUS PASS simulated foreground recovery")
     if "-FieldPad" in args:
         assert "-FieldEdges" in args
@@ -321,6 +332,7 @@ def route(world,pc,pawn,kit):
         yield from tap("Gamepad_DPad_Up")
         yield .4
         check(0,False)
+        restored("controller")
         u.log("FIELD_PAD PASS simulated controller")
     if "-FieldShore" in args:
         assert pc.local_walk_state().solo
@@ -346,7 +358,7 @@ def route(world,pc,pawn,kit):
         yield 1.
         check(0,False)
         before = kit.verified_prints
-        normal = gs.get_player_camera_manager(world,0).get_fov_angle()
+        restored("before-shore")
         key("RightMouseButton",True)
         yield .85
         check(0,False)
@@ -378,6 +390,7 @@ def route(world,pc,pawn,kit):
             key("W",False)
         yield .6
         check(0,False)
+        restored("shore")
         assert waded and not kit.prop.is_visible() and kit.verified_prints==before
         assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-normal)<.2
         pc.set_control_rotation(u.Rotator(roll=0,pitch=0,yaw=180))
@@ -437,7 +450,7 @@ def route(world,pc,pawn,kit):
         pc.get_hud().close_field_menu()
         yield .45
         check(0,False)
-        assert abs(lens()-90.)<.25
+        restored("menu")
         yield from walk()
         if "-FieldAperture" in args:
             u.log("FIELD_APERTURE PASS extra focus-only photograph")
