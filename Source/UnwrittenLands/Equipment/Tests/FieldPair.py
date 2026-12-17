@@ -41,7 +41,8 @@ def sequence(host,peer):
     a,b = both(host)
     c,d = both(peer)
     yield .5
-    for world,local,remote,observer in ((peer,c,b,host),(host,a,d,peer)):
+    turns = ((peer,c,b,host),(host,a,d,peer))
+    for world,local,remote,observer in (turns[::-1] if "-fieldhostfirst" in args else turns):
         assert all(kit.camera_phase()==0 for kit in (a,b,c,d))
         yield from tap(world,"C")
         yield .6

@@ -287,7 +287,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         bHeld = false;
         Orbit = FRotator::ZeroRotator;
         Ahead = FVector::ZeroVector;
-        Sprint = LeanRoom = 0.;
+        Sprint = 0.;
     }
     else if (Walker.Get()!=Pawn || !Arm.IsValid() || Dt>.5f ||
         (Here-Previous).SizeSquared()>FMath::Square(120.+1200.*Dt))
