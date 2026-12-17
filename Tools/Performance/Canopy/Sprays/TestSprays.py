@@ -109,6 +109,8 @@ class SpraysTest(unittest.TestCase):
     def test_trial_patch(self):
         original = (Source.ROOT/Trial.HOOK).read_text(encoding="utf8")
         result = Trial.patched(original)
+        version = 5 if "-OutletSaved" in original else 4
+        self.assertIn(f"player_launched, version={version})", result)
         self.assertLess(result.index('fir_test.verify(u, sprays, host, peer, "join")'), result.index("GENESIS_PAIR joined"))
         self.assertLess(result.index("CsvProfile STOP"), result.index('fir_test.verify(u, sprays, host, peer, "finish")'))
         self.assertLess(result.index("fir_test.prepare"), result.index("level.editor_request_begin_play"))
@@ -120,7 +122,8 @@ class SpraysTest(unittest.TestCase):
         for arm in s.ARMS:
             self.assertEqual(Trial.selection(COMMAND+arm), arm)
         bad = COMMAND+"both"
-        for val in (bad+" -FacetSaved", bad+" -CloudMips", bad+" -spraysArm=wind", bad.replace("-unattended", "-game"),
+        for val in (bad+" -OutletSaved", bad+" -ClassicCoast", bad+" -StoneAudit", bad+" -RingAgeTrial",
+                    bad+" -FacetSaved", bad+" -CloudMips", bad+" -spraysArm=wind", bad.replace("-unattended", "-game"),
                     bad+" -CreekLensPair", bad+" -ReachAudit", bad+" -OpaqueTrial",
                     bad+" -csvCategories=GPUMem,VSM", bad+" -ExecCmds=quit", bad.replace("py ", "run "),
                     bad.replace("SpraysArm", "spraysArm"), bad+"x"):
@@ -150,7 +153,7 @@ class SpraysTest(unittest.TestCase):
                             MaterialInstanceDynamic=Dynamic, log=receipts.append)
         host = Properties(**vars(island))
         host.tag = "host"
-        trial = ("spray", mesh, instance)
+        trial = ("spray", mesh, instance, 4)
         Trial.verify(u, trial, host, island, "join")
         for key, wrong in (("spruce_override", object()), ("canopy_motion_distance", 0.), ("spruce", object()),
                            ("recipe", Properties(version=3)), ("get_components_by_class", lambda _: [batch, batch])):
@@ -163,3 +166,14 @@ class SpraysTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             Trial.verify(u, trial, host, island, "finish")
         self.assertEqual(receipts, ["GENESIS_SPRAYS join arm=spray worlds=2 firs_each=7342 authored_m=145"])
+        live.parent = instance
+        outlet = ("spray", mesh, instance, 5)
+        island.recipe.version = 5
+        with self.assertRaises(ValueError):
+            Trial.verify(u, outlet, host, island, "join")
+        batch.get_instance_count = lambda: 7357
+        Trial.verify(u, outlet, host, island, "finish")
+        self.assertEqual(receipts[-1], "GENESIS_SPRAYS finish arm=spray worlds=2 firs_each=7357 authored_m=145")
+        host.recipe = Properties(version=4)
+        with self.assertRaises(ValueError):
+            Trial.verify(u, outlet, host, island, "finish")

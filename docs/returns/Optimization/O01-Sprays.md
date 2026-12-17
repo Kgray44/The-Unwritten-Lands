@@ -53,3 +53,9 @@ For a separate pressure diagnostic use one `-csvCategories=GPUMem,VSM` argument 
 ## 055 · Facets compatibility
 
 **PASS** for the print-only diff against [055](https://github.com/Kgray44/The-Unwritten-Lands/commit/98bedba4afa19b7c0a275a68fa1017dc2719ff72), the prior two source versions and the three original hydrated fir assets. The latest Companion adds the creek material assertion under the optional lens selector. The fir command rejects FacetSaved along with the lens and flow controls. Keep the default map material untouched. **NOT RUN** for a live trial or any material win.
+
+## 056 · Require the correct population for both PIE worlds
+
+Core 056 `1f650b7` changes the default geometry, count and grass handling. Select the expected recipe from the reviewed Companion source. V4 keeps 7,342 trees per world. V5 requires 7,357. The join and finish checks still require both actual parent materials and authored 145 m distance. Abort on map mismatch. Reject the outlet diagnostic, stone, classic coast, creek and lighting selectors in this isolated trial. Unmodified saved materials apply to each version's own control.
+
+**PASS** for eight tests, both generated scripts and original hydrated assets. **NOT RUN** for actual 056 camera or canopy parameters, runtime trial, VSM or speed. Compare each arm within a single recipe. Never infer a shader gain across the map change. Remove the optional hook and selector to roll back.
