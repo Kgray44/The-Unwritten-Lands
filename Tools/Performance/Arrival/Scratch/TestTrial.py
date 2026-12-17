@@ -92,6 +92,10 @@ class TrialTests(unittest.TestCase):
         self.assertLess(code.index("if (Recipe.Version<1"), code.index(activation))
         self.assertLess(code.index(activation), code.index("GroundMesh->CreateMeshSection_LinearColor"))
         self.assertNotIn("P[", code[positions[-3]:positions[-1]])
+        if "OutletEdges" in code:
+            self.assertLess(code.index("Grid.Refine(A,B,C,Mid,Emit)"), code.index("Triangles=MoveTemp(Detailed)"))
+            self.assertLess(code.index("Triangles=MoveTemp(Detailed)"), code.index("Arrival.PrepareOcean("))
+            self.assertLess(code.index("return -P[I].Z"), code.index("Arrival.AfterPopulate(P);"))
 
 
 if __name__ == "__main__":

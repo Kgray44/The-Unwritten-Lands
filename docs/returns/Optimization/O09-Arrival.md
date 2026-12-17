@@ -98,3 +98,7 @@ At `1f650b7`, the new river parameters and revised grass fit retain the order of
 ## 057 · Recheck the last terrain point use
 
 The updated Island.cpp at `552d4c0` calls FitGrass without the old proximity output on layer 3. The change is internal to Populate. No caller reads points after their proposed release. **PASS** for four scratch tests and dry application on 056 and 057 with and without the helper, against the installed engine pins. V5 remains outside this archive trial. **NOT RUN** for game timing.
+
+## 060 · Outlet construction precedes the scratch trial
+
+At `42e1187` depth reads, subdivision and the outlet edge lookup finish before the trial can prepare normals or release points. The v3/v4 activation guard stays in place. No v5 cost or memory claim. **PASS** for the pinned UE 5.9 sources, dry patch on Core 060 and four standalone tests. **NOT RUN** for editor integration. The local outlet lookup expires before AtOcean and is excluded from that reading. Keep the independent row cache trial off.
