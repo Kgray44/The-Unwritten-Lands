@@ -12,9 +12,9 @@
 4. **Refine independently.** Fidelity returns the visual change and its measured or unknown cost. Optimization returns the bottleneck, comparison and quality impact. Both use focused commits based on the recorded checkpoint. Each may return a finding with no code if the evidence supports leaving the implementation alone.
 5. **Integrate as results arrive.** Core checks each change against the latest development revision. Apply compatible changes individually. Resolve conflicting changes with their owners. Verify the combined effect, then offer the improved playable checkpoint again. A new feature can proceed while either review is open.
 
-## One lead chat orchestrates all three roles
+## Genesis Core orchestrates the refinement loop
 
-Core is the only user-facing conversation and owns prioritization, integration, package dispatch and communication. Visual Fidelity and Optimization are bounded delegated tasks within its agent workflow, not independent user-managed sessions. The owner should never need to copy a checkpoint between chats or manually collect results.
+Core is the sole integration and packaging authority and owns prioritization, package dispatch and integration communication. Two owner-launched scoped implementation tracks may run concurrently under [guide 22](22-PLAYER-EXPERIENCE-DELIVERY.md); the rules below concern the Core/Fidelity/Optimization refinement loop. Visual Fidelity and Optimization are bounded delegated tasks within its agent workflow, not independent user-managed sessions. The owner should never need to copy a checkpoint between chats or manually collect results.
 
 At each slice, discover actual available Codex agent capabilities and dispatch the two internal assignments from [guide 18](18-REFINEMENT-MISSIONS.md). Prefer nonblocking dispatch and continue implementing. Keep a small durable ledger with slice ID, base SHA, role, task/agent identifier, ownership, state and result location. At natural checkpoints inspect available completions; do not block waiting on an agent or spin-poll. Process a completed result immediately when its files can be safely integrated. A result on an older slice must be compared with current head, not overwrite it. Reuse a live role agent when available and appropriate; otherwise spawn a fresh bounded task with the exact assignment, project instructions and baseline. Limit active refinement to one task per role by default, with newest applicable pending work and explicit carryover of unresolved findings. Do not recursively spawn uncontrolled subagents.
 
@@ -41,7 +41,7 @@ package_request: "<request ID or explicit dispatch issue>"
 
 ```yaml
 slice: coast-003
-role: "<fidelity or optimization>"
+role: "<fidelity, optimization, embodiment or wayfinder>"
 base: "<same full SHA>"
 changes: ["<ordered commit SHAs or no-change finding>"]
 touched: ["<paths, including any changed binary or dependency>"]
@@ -58,6 +58,8 @@ rollback: "<revert the focused commit or restore the named profile>"
 | Project, game configuration, shared interfaces, default map and gameplay | Core | Agree on inputs and outputs before changing a shared contract |
 | Materials, lighting profiles, motion, audio treatment and dedicated art scenes | Fidelity | Use editable instances and isolated test maps |
 | Profiling, algorithms, hot paths and resource lifetime | Optimization | Preserve appearance, generator identity and networking semantics |
+| Character-specific source/assets and tests | Embodiment | Core approves shared pawn/controller/input integration |
+| Native UI-specific source/assets and tests | Wayfinder | Core approves shared HUD/controller/settings integration |
 | Shared Blueprint, material graph, level, external actor or other binary | One named writer at a time | Second role proposes parameters or a focused change after release |
 
 The person editing in Unreal has priority. Check for unsaved editor changes and locks. Never silently overwrite authored work, auto-resolve binary conflicts, or use another branch's entire project as a replacement. For a collision, retain the latest authored asset and reapply the intended edit in the Editor under one writer. If the base has drifted, compare the base, returned change and current head. Request a refreshed pass only for affected work.
