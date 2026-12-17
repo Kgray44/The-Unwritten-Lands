@@ -140,7 +140,7 @@ def tick(dt):
             mat = outfit.portrait.get_material(0)
             idx = len(detail)-1
             looks = ("reset", "eyes 44615b", "skin 845944", "hair 824223",
-                     "cut 1.80 0.63 1.42", "reset")
+                     "cut 1.80 0.63 1.42", "style 845944 44615b 824223 1.80 0.63 1.42", "reset")
             if idx==len(looks):
                 cmd("Input.-key RightMouseButton")
                 finish(f"PASS hair frames={shots} rain_peak={max(values):.3f} end={values[-1]:.3f} details={idx}")
@@ -166,8 +166,9 @@ def tick(dt):
             if idx==0:
                 default_detail.append(sample)
             different = [k for k,(v,w) in enumerate(zip(sample,default_detail[0])) if v!=w]
-            assert different==([idx-1] if 1<=idx<=4 else []), (idx,different)
-            if idx==4:
+            expected = [0,1,2,3] if idx==5 else [idx-1] if 1<=idx<=4 else []
+            assert different==expected, (idx,different)
+            if idx in (4,5):
                 assert cut==(1.8,.63,1.42)
             u.log(f"EMBODY_DETAIL frame={idx} fov={fov:.2f} action={looks[idx]} values={sample}")
             cmd("Shot")
@@ -187,6 +188,28 @@ def tick(dt):
                 assert pc.get_view_target() == pawn
 
             if mirror_step < 0:
+                if "-ExplorerDetail" in args:
+                    # A preview reset must restore the live fitting, even
+                    # if the authority selected a different look earlier.
+                    def snapshot(look):
+                        return tuple(round(x,5) for color in (look.skin_tone,look.iris_color,look.hair_color)
+                                     for x in (color.r,color.g,color.b)) + (
+                                         look.tip_length_cm,look.rain_clumping,look.hair_response)
+                    attire = pawn.get_component_by_class(u.ExplorerAttire)
+                    before = snapshot(outfit.appearance)
+                    active = outfit.appearance.copy()
+                    active.skin_tone = u.LinearColor(.22,.12,.08,1.)
+                    active.iris_color = u.LinearColor(.03,.07,.045,1.)
+                    active.hair_color = u.LinearColor(.04,.03,.015,1.)
+                    active.tip_length_cm,active.rain_clumping,active.hair_response = .76,.57,1.31
+                    assert attire.choose_appearance(pc,active)
+                    cmd("Wanderer style 845944 44615b 824223 1.8 0.63 1.42")
+                    assert snapshot(outfit.appearance)!=snapshot(active)
+                    cmd("Wanderer reset")
+                    assert snapshot(outfit.appearance)==snapshot(active)
+                    assert attire.restore_appearance(pc)
+                    assert snapshot(outfit.appearance)==before
+                    u.log("EMBODY_STYLE PASS active fitting and authored appearance restored")
                 original_view = (arm_length(), arm.get_editor_property("socket_offset").copy(),
                                  pc.get_control_rotation().copy())
                 assert original_view[0] > 140

@@ -90,7 +90,8 @@ static void TryOn(const TArray<FString>& Args, UWorld* World)
     }
     if (Choice==TEXT("reset"))
     {
-        Wardrobe->SetAppearance(FExplorerAppearance{});
+        const auto* Clothes=Pawn->FindComponentByClass<UExplorerAttire>();
+        Wardrobe->ApplyFitting(Clothes ? Clothes->Fitting() : FExplorerFitting{});
         return;
     }
     if (Choice==TEXT("base") || Choice==TEXT("road") || Choice==TEXT("outfit"))
