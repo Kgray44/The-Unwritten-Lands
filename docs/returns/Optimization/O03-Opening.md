@@ -50,3 +50,27 @@ python -B -m Tools.Performance.Atmosphere.Opening $pairedLog $matchingProfile
 ## 040 follow-up
 
 **PASS** for the tenth matched archive at [Core 040](https://github.com/Kgray44/The-Unwritten-Lands/commit/10c40719c39c91f851951c7f380f94e33bfdbaf3), 025959. One leading raw interval exceeded 33.3 ms. None of the 606 retained intervals exceeded it. Frame p95 was 23.602 ms and maximum 31.453 ms. GPU p95 was 17.423 ms. The sprint between raw rows 5 and 98 inclusive reported a cloud-shadow median of 0.618 ms and a cloud median of 0.558 ms. The original incident did not recur here. A separate rain appearance change landed in this revision, so the run is not an isolated intervention.
+
+## 041 and 042 · After the sprint
+
+**PASS** for seven reader tests and twelve matched archives through [042](https://github.com/Kgray44/The-Unwritten-Lands/commit/c8b3ec9349bd6abc8b123ef0566e8577a3235665) at reader `7b9dd0a`. **FAIL** for pacing on the 041 and 042 outliers. The [041 node reuse](https://github.com/Kgray44/The-Unwritten-Lands/commit/3ff46753f1df69c40dd4c4bdb8648bf02a8fd3d5) and 042 shingle generation completed before these observations. Nothing here identifies either as a cause.
+
+Companion.py releases W and Shift and taps One on the peer on the same raw row. This tests the weather authority check. The peer requests Morning Stillness. ChooseFace rejects a non-authoritative controller and notifies it. Only the initial Tempest selection is logged. Both worlds retain rain. There is no camera switch or accepted weather change on this row.
+
+The new `after_release` field starts with the next interval and ends at the first complete row reaching one second. It never borrows wind commands. The result is absent when there is no complete window. `worst_context` retains up to two adjacent rows either side of the worst retained frame. Only allowlisted counters are exported, with missing cells distinct from measured or filled zeros.
+
+| Pair | First second after release, raw rows | Over 33.3 ms | Max ms | Median game thread / GPU ms |
+|---|---|---:|---:|---:|
+| 039 | 20–29 | 10 | 185.743 | 15.642 / 113.475 |
+| 039 repeat | 99–142 | 2 | 33.494 | 17.822 / 14.844 |
+| 040 | 100–147 | 0 | 31.453 | 16.270 / 15.125 |
+| 041 | 106–149 | 6 | 52.007 | 15.147 / 14.773 |
+| 042 | 101–156 | 0 | 22.503 | 13.724 / 16.155 |
+
+**041** retained 631 intervals with p95 21.693 ms and GPU p95 18.008 ms. Rows 115, 116, 117, 119, 120 and 125 were the only intervals over 33.3 ms. They ended 224.514–564.189 ms into the release window. GPU readings were 13.051–14.184 ms. Row 114 reported 31.8 ms game-thread EventWait. GameThreadTime repeated 51.556 ms on 119 and 120. Exclusive game-thread UI on row 120 was 12.142 ms against a 4.925 ms window median. Graphics misses on rows 121 and 122 were too late to establish a cause for the initial slow frames.
+
+**042** retained 633 intervals with p95 22.503 ms and GPU p95 18.061 ms. Both outliers were later in the release phase, before the first Y input on row 248. The peak at 243 was 56.853 ms, with 29.683 ms game thread, 15.434 ms GPU and 5.179 ms UI. The preceding row recorded 31.625 ms game-thread EventWait. The other hitch on row 245 was 39.246 ms. That timing differs from both the 041 cluster and the 039 opening.
+
+The UE CPUUsage_Idle reading was below 0.25 on five of six 041 slow rows, and below 0.30 on both 042 slow rows. WindowsPlatformProcess.cpp around 1146–1237 derives it from changes in idle processor cycles and a frequency-based denominator. LaunchEngineLoop.cpp around 1470–1479 emits it when available. Use it as an investigation clue only. It cannot identify other processes, exact utilization, thread preemption or thermal state. Scope timings may be shifted or repeated across CSV rows and cannot be added to partition a frame.
+
+**NOT RUN** for causal attribution. Match the same host and peer controls under a quiet resource lease. Trace task dependencies and CPU scheduling through at least the first wind change, alongside the existing GPU comparison. Check peer notification, UI, worker waits and render synchronization on their own timelines. Keep stock weather authority, movement and presentation intact.
