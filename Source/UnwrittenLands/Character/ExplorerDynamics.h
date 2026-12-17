@@ -152,6 +152,46 @@ struct FWetLine
     }
 };
 
+// A lock keeps some of its angular velocity when the head changes
+// direction. Use the world-space offset from the head, in cm. Its
+// difference cancels translation already included in relative air.
+// The change in consecutive interval velocities is the integrated
+// acceleration impulse at their shared boundary. Do not divide twice.
+template<class T>
+struct TTurnLag
+{
+    T Previous = T(0.), Velocity = T(0.);
+    int Samples = 0;
+
+    T Impulse(const T& Offset, double Seconds, double Amount, double Wet,
+              double Clump, bool Restart)
+    {
+        if (Restart || !(Seconds>=.0001 && Seconds<=.11) || !(Amount>0.))
+        {
+            Samples=0;
+            return T(0.);
+        }
+        if (!Samples)
+        {
+            Samples=1;
+            Previous=Offset;
+            return T(0.);
+        }
+        const T Next=(Offset-Previous)*(1./Seconds);
+        if (Samples==1)
+        {
+            // Establish the current rotation first when becoming visible.
+            Samples=2;
+            Velocity=Next;
+        }
+        const double Adhered=std::clamp(Wet,0.,1.)*std::clamp(Clump,0.,1.);
+        const T Change=(Velocity-Next)*(std::clamp(Amount,0.,1.)*(1.-.84*Adhered));
+        Velocity=Next;
+        Previous=Offset;
+        return Change;
+    }
+};
+
 // Damped support at the nape (0) and temples (1 and 2). The response
 // uses the same coefficients in the Unreal vector and scalar fixtures.
 // Air is metres per second relative to each root. Drift is centimetres.

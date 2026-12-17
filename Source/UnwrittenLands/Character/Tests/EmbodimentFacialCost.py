@@ -82,6 +82,10 @@ def tick(dt):
             assert pawn == actor and pc.get_view_target() == pawn
             wardrobe = pawn.get_component_by_class(u.ExplorerWardrobe)
             head = wardrobe.portrait
+            swing = wardrobe.get_editor_property("turn_response")
+            assert abs(swing-(.86 if "-explorerswing" in flags else 0.))<.0001
+            if frames<0:
+                u.log(f"EMBODY_SWING response={swing:.3f}")
             assert head.is_visible() and head.get_editor_property("static_mesh").get_name() == fitted_head(flags)
             assert head.get_material(0).get_editor_property("parent").get_name() == expected
             assert abs(pawn.get_component_by_class(u.CameraComponent).get_editor_property("field_of_view")-45.) < .1

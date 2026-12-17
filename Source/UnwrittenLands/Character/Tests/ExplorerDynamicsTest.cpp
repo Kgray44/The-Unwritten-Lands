@@ -266,6 +266,63 @@ int main()
         assert(Shift<-.99*Goal && Shift>=-Goal);
     }
     assert(FHairSpring(0,0.,0.).Catch==0.);
+    // Simulate opposite temples on a 52-degree turn without any airflow.
+    // Accelerate into the look, hold, then ease back to the starting pose.
+    for (int Group : {0,1,2})
+    {
+        double PeakDry=0., PeakWet=0.;
+        for (int Hz : {240,120,90,60,30,24})
+        for (int Wet : {0,1})
+        {
+            const double Dt=1./Hz;
+            TTurnLag<double> A,B;
+            const FHairSpring Spring(Group,Wet,1.);
+            double X=0., V=0., Min=0., Max=0., First=0.;
+            auto Ease=[](double T){ T=std::clamp(T,0.,1.);return T*T*(3.-2.*T); };
+            for (int I=0;I<Hz*4;++I)
+            {
+                const double T=I*Dt;
+                const double Offset=8.*std::sin(.90757*(Ease((T-.2)/.56)-Ease((T-1.8)/.56)));
+                const double Kick=A.Impulse(Offset,Dt,.86,Wet,.76,false);
+                assert(B.Impulse(-Offset,Dt,.86,Wet,.76,false)==-Kick);
+                V+=Kick;
+                Spring.Advance(X,V,0.,Dt);
+                if (T<.48) First=std::min(First,X);
+                Min=std::min(X,Min);
+                Max=std::max(X,Max);
+                if (T>1.65 && T<1.8) assert(std::abs(X)<.014);
+                assert(std::abs(X)<1.);
+            }
+            assert(First<-.024 && Min<-.05 && Max>.05 && std::abs(X)<.001);
+            const double Excursion=std::max(-Min,Max);
+            double& ReferencePeak=Wet ? PeakWet : PeakDry;
+            if (Hz==240) ReferencePeak=Excursion;
+            assert(std::abs(Excursion-ReferencePeak)<.020);
+            if (Wet) assert(PeakWet<PeakDry);
+            if (Hz==24 || Hz==60)
+                std::printf("TURN group=%d hz=%d wet=%d range=%.4f..%.4f cm\n",Group,Hz,Wet,Min,Max);
+        }
+    }
+    TTurnLag<double> Lag;
+    assert(Lag.Impulse(1.,.02,1.,0.,1.,false)==0.);
+    assert(Lag.Impulse(2.,.02,1.,0.,1.,false)==0.);
+    assert(Lag.Impulse(3.,.02,1.,0.,1.,false)==0.);
+    assert(Lag.Impulse(4.,.02,1.,0.,1.,false)==0.);
+    assert(Lag.Impulse(4.,.02,1.,0.,1.,false)==50.);
+    assert(std::abs(Lag.Impulse(5.,.02,1.,1.,1.,false)+8.)<1.e-10);
+    assert(std::abs(Lag.Impulse(5.,.02,1.,1.,1.,false)-8.)<1.e-10);
+    for (double Step : {0.,.2,-1.,Invalid})
+    {
+        assert(Lag.Impulse(100.,Step,1.,0.,1.,false)==0.);
+        assert(Lag.Impulse(0.,.02,1.,0.,1.,false)==0.);
+        assert(Lag.Impulse(10.,.02,1.,0.,1.,false)==0.);
+    }
+    assert(Lag.Impulse(900.,.01,1.,0.,1.,true)==0.);
+    assert(Lag.Impulse(1.,.01,1.,0.,1.,false)==0.);
+    assert(Lag.Impulse(3.,.01,1.,0.,1.,false)==0.);
+    assert(Lag.Impulse(5.,.01,0.,0.,1.,false)==0.);
+    assert(Lag.Impulse(1.,.01,1.,0.,1.,false)==0.);
+    std::printf("EXPLORER_TURN PASS reset, hold, release and reversal\n");
     std::printf("EXPLORER_HAIR PASS rates=6 groups=3 dry_cm=%.3f soaked_cm=%.3f\n",
                 Reference[0][0],Reference[0][1]);
     double Peak = 0.;

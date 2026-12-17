@@ -177,6 +177,8 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
             if (bOutfit && !Walker->FindComponentByClass<UExplorerWardrobe>())
             {
                 auto* Dress = NewObject<UExplorerWardrobe>(Walker, NAME_None, RF_Transient);
+                if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerSwing")))
+                    Dress->TurnResponse=.86f;
                 // Optional local refit. Keep the same leader-pose follower and material.
                 if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerRidge")) &&
                     FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Tailor/SK_RidgeTunic")))

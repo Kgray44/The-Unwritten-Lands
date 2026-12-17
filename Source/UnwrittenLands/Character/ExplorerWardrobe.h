@@ -134,6 +134,10 @@ public:
     UPROPERTY(BlueprintReadOnly, Category="Portrait")
     float HairWetness = 0.f;
 
+    // Fraction of angular velocity retained at a turn. Independent of wind.
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Portrait", meta=(ClampMin="0", ClampMax="1"))
+    float TurnResponse = 0.f;
+
     UPROPERTY(BlueprintReadOnly, Category="Portrait")
     float LidTension = 0.f;
     UPROPERTY(BlueprintReadOnly, Category="Portrait")

@@ -151,9 +151,24 @@ def tick(dt):
             last = now
             index += 1
             return
+        # Twice on the same cloth, with and without rotational inertia.
+        # Use real Look gestures. The camera returns to its original heading
+        # before rendering this frame, leaving the gesture's accepted aim.
+        turning = "-turnreel" in args
+        if turning:
+            assert portrait_override=="M_SmileFace" and fitted_head(args)=="SM_WrenFace"
+            if index == -72:
+                original_face = wardrobe.portrait.get_material(0)
+            assert original_face == wardrobe.portrait.get_material(0)
+            gain = wardrobe.get_editor_property("turn_response")
+            assert abs(gain-(.86 if "-explorerswing" in args else 0.))<.0001
+            if index in (12,125):
+                pc.set_control_rotation(u.Rotator(yaw=yaw+(52. if index==12 else -48.),pitch=4.))
+                assert expression.perform_gesture(pc,u.ExplorerGesture.LOOK)
+                assert expression.expression.gesture==u.ExplorerGesture.LOOK
         if index == 56:
             assert coast.select_face(3)
-        if index == 102:
+        if not turning and index == 102:
             pc.set_control_rotation(u.Rotator(yaw=yaw+19., pitch=7.))
             assert expression.perform_gesture(pc, u.ExplorerGesture.LOOK)
         if index == 207:
@@ -170,6 +185,8 @@ def tick(dt):
         angle = yaw+158.+44.*pan-55.*retreat
         distance = 126.-42.*pan+54.*retreat
         height = 56.+2.3*pan-4.6*retreat
+        if turning:
+            angle, distance, height = yaw+180., 92., 58.
         arm.set_editor_property("target_arm_length", distance, mode)
         arm.set_editor_property("target_offset", u.Vector(0, 0, height), mode)
         pc.set_control_rotation(u.Rotator(yaw=angle))
@@ -180,6 +197,19 @@ def tick(dt):
             wet = wardrobe.hair_wetness
             shift = wardrobe.hair_drift.length()
             assert math.isfinite(shift) and shift <= 2.501
+            if turning:
+                pose = wardrobe.portrait.get_world_rotation()
+                facing = (pose.yaw-yaw+180.)%360.-180.
+                values = []
+                for pin in ("TempleL","TempleR","HairDrift"):
+                    v = original_face.get_vector_parameter_value(pin)
+                    values.extend([v.r,v.g,v.b])
+                    assert math.sqrt(v.r*v.r+v.g*v.g+v.b*v.b)<=2.501
+                assert abs(shift-math.sqrt(sum(x*x for x in values[-3:])))<.0001
+                data = ",".join(f"{s:.6f}" for s in values)
+                assert pc.get_view_target()==first
+                u.log(f"EMBODY_TURN i={index} gain={gain:.2f} yaw={facing:.4f} pitch={pose.pitch:.4f} "
+                      f"wet={wet:.6f} tips={data}")
             samples.append(wet)
             if index % 24 == 0:
                 if portrait_override in ("M_LindenFace", *ADAPTIVE):

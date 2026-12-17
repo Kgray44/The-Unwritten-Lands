@@ -55,6 +55,7 @@ struct FExplorerHair
 {
     struct FGroup
     {
+        ExplorerDynamics::TTurnLag<FVector> Turn;
         FVector PreviousRoot=FVector::ZeroVector;
         FVector Drift=FVector::ZeroVector;
         FVector Rate=FVector::ZeroVector;
@@ -64,7 +65,7 @@ struct FExplorerHair
     bool bReset=true;
 
     void Update(const UStaticMeshComponent& Head, UMaterialInstanceDynamic& Mat, double Dt,
-                float Saturation, float Response, FVector& Out)
+                float Saturation, const FExplorerAppearance& Look, float Response, FVector& Out)
     {
         CSV_SCOPED_TIMING_STAT_GLOBAL(WandererHair);
         if (Dt<=0.) return;
@@ -79,12 +80,22 @@ struct FExplorerHair
             const FVector Root=Frame.TransformPosition(Anchors[i]);
             const FVector Travel=Root-Lock.PreviousRoot;
             Lock.PreviousRoot=Root;
-            if (bReset || Dt>.11 || Travel.SizeSquared()>10000.)
+            const bool Restart=bReset || Dt>.11 || Travel.SizeSquared()>10000.;
+            // Use the local arc alone. A fast correction of the replicated
+            // pose should never fling a lock through the observer's view.
+            if (Response>0.f)
+            {
+                const FVector Kick=Lock.Turn.Impulse(Frame.TransformVector(Anchors[i]),Dt,Response,
+                    Saturation,Look.RainClumping,Restart);
+                Lock.Rate+=Kick.GetClampedToMaxSize(60.);
+            }
+            else Lock.Turn.Samples=0;
+            if (Restart)
                 Lock.Rate=Lock.Drift=FVector::ZeroVector;
             else
             {
                 const FVector Air=Lock.Wind-(Travel*(.01/Dt)).GetClampedToMaxSize(15.);
-                const ExplorerDynamics::FHairSpring Spring(i,Saturation,Response);
+                const ExplorerDynamics::FHairSpring Spring(i,Saturation,Look.HairResponse);
                 const FVector Goal=(Air*Spring.Catch).GetClampedToMaxSize(Spring.Reach);
                 Spring.Advance(Lock.Drift,Lock.Rate,Goal,Dt);
                 Lock.Drift=Lock.Drift.GetClampedToMaxSize(2.5);
@@ -863,7 +874,7 @@ void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorCompon
         if (!Gear->bHasSample || (bHidden && !bNearView) || !Portrait->WasRecentlyRendered(.6f))
             Hair->bReset=true;
         else
-            Hair->Update(*Portrait,*Face,Delta,HairWetness,Appearance.HairResponse,HairDrift);
+            Hair->Update(*Portrait,*Face,Delta,HairWetness,Appearance,TurnResponse,HairDrift);
     }
     if (!Mantle || !IsValid(Cloak) || !Cloak->IsVisible()) return;
     auto& M=*Mantle;
