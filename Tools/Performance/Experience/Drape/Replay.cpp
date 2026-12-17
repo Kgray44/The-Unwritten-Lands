@@ -5,6 +5,7 @@
 #include "DrapeBoth.h"
 #include "DrapeLimits.h"
 #include "DrapeCombined.h"
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -14,7 +15,12 @@
 using Original::Frame;
 using Original::Point;
 using Original::Cloth;
-constexpr int Steps=360, Routes=5;
+constexpr int Steps=360, LegacyRoutes=5;
+#if defined(UL_TRIAL_BOOTS)
+constexpr int Routes=LegacyRoutes+1;
+#else
+constexpr int Routes=LegacyRoutes;
+#endif
 using Sequence=std::array<Frame,Steps>;
 
 static void require(bool ok, int step, const char* field)
@@ -25,6 +31,45 @@ static void require(bool ok, int step, const char* field)
         std::exit(1);
     }
 }
+
+#if defined(UL_TRIAL_BOOTS)
+// Shoulder-local, synthetic forward sprint. At each crest one folded leg
+// reaches ExplorerGustTest's horizontal shin while the other extends.
+static void sprint(Frame& f, float stride)
+{
+    f.Boots=true;
+    f.Velocity={760.f,0.f,0.f};
+    f.YawRate=0.f;
+    for (int side=0;side<2;++side)
+    {
+        const float sign=side ? 1.f : -1.f;
+        const float lift=.5f+.5f*sign*stride;
+        f.Knees[side]={8.f-16.f*lift,9.f*sign,-92.f+8.f*lift};
+        f.Ankles[side]={16.f-69.f*lift,9.f*sign,-135.f+55.f*lift};
+        f.FitBoot(side,f.Ankles[side]+Point{12.f-20.f*lift,0.f,-12.f});
+    }
+}
+
+template<class A> static void bootContact()
+{
+    for (float sign : {-1.f,1.f})
+    {
+        Frame f;
+        sprint(f,sign);
+        const float y=sign*9.f;
+        Point calf={-40.f,y,-80.f}, heel={-52.f,y,-83.f}, toe={-47.f,y,-96.f};
+        Point control=heel;
+        A::Project(calf,f);
+        A::Project(heel,f);
+        A::Project(toe,f);
+        // Change only the boot flag, leaving the same geometry and no shirt.
+        f.Boots=false;
+        A::Project(control,f);
+        require(calf.x<=-66.f && heel.x<=-66.f && toe.x<=-73.f && control.x>heel.x,
+                -1,"folded boot contact");
+    }
+}
+#endif
 
 // Stand, run, wet turns, changing tide under pack, gusts with shoulder lift.
 static void sequence(int route, Sequence& frames)
@@ -79,6 +124,9 @@ static void sequence(int route, Sequence& frames)
             arms[3*side+1]={-12+12*run*sign,25*sign,-34+lift};
             arms[3*side+2]=arms[3*side+1]+Point{20,3*sign,-15+lift};
         }
+#if defined(UL_TRIAL_BOOTS)
+        if (route==LegacyRoutes) sprint(f,stride);
+#endif
         f.FitSleeves(i ? previous : arms, arms, i%2 ? .5f : 1.f);
         f.FollowSleeves(Cloth::Step,i==0);
         previous=arms;
@@ -88,7 +136,7 @@ static void sequence(int route, Sequence& frames)
 
 template<class A> static void fit(A& c, int route)
 {
-    c.Fit(112.f+2*route,82.f+2*route,route*.25f);
+    c.Fit(112.f+2*route,82.f+2*route,std::min(1.f,route*.25f));
 }
 
 template<class A> static void compare(const Cloth& a, const A& b, int step)
@@ -116,6 +164,7 @@ template<class A> static void compare(const Cloth& a, const A& b, int step)
 #if defined(UL_TRIAL_TUNIC)
     CHECK_FIELD(Wave);
     CHECK_FIELD(AirLoad);
+    CHECK_FIELD(TravelPhase);
 #endif
 #undef CHECK_FIELD
 }
@@ -130,6 +179,10 @@ template<class A> static void advance(A& c, const Frame& f, int i)
 static void verify()
 {
     static_assert(sizeof(Point)==3*sizeof(float));
+#if defined(UL_TRIAL_BOOTS)
+    bootContact<Cloth>(); bootContact<Packed::Cloth>(); bootContact<Prefix::Cloth>();
+    bootContact<Both::Cloth>(); bootContact<Limits::Cloth>(); bootContact<Combined::Cloth>();
+#endif
 #if defined(UL_TRIAL_TUNIC)
     static_assert(sizeof(Cloth::Thread)==20 && sizeof(Packed::Cloth::Thread)==16);
 #else
@@ -196,7 +249,7 @@ int main(int argc, char** argv)
     if (std::strcmp(argv[1],"verify")==0) return 0;
     if (std::strcmp(argv[1],"pairs")!=0) return 2;
     const auto data=std::make_unique<Sequence>();
-    sequence(3,*data);
+    sequence(3,*data); // Preserve the original timing workload. Sprint is verification only.
     const Sequence& frames=*data;
     using Run=double (*)(const Sequence&);
     Run runs[]={measure<Cloth>,measure<Packed::Cloth>,measure<Prefix::Cloth>,measure<Both::Cloth>,

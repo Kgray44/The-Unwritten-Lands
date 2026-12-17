@@ -17,8 +17,10 @@ TEST = "Tests/ExplorerDrapeTest.cpp"
 TUNIC = "ExplorerTunic.h"
 TUNIC_SHA = "f924d09b6c121d8224611e9b264eb461dbc9ac6a4a20a71a99952bf99510a2fb"
 TRAIL_SHA = "ff33a88a45b714aab269500daa64d379864543825b687dfcb3b243323e899e27"
+# e72e036 and integrated db14ecd use the same tunic, dynamics and native test.
+BOOT_SHA = "c2b12c119ef4ff5fb2a6c035d2c385c7e08cc326d012c3cde128a8680d49b3c4"
 PINS = {
-    DRAPE: {"c55be43b32d888d84650f83a31f3d23b865c9a7e7960a775278fce0290ab0a90", TRAIL_SHA},
+    DRAPE: {"c55be43b32d888d84650f83a31f3d23b865c9a7e7960a775278fce0290ab0a90", TRAIL_SHA, BOOT_SHA},
     DYNAMICS: {"06ec279df5fd093c62e0bbcfb7138a6a8528e1c80b35ebdca71f399a25871321",
                # Wren adds FHairSpring.FreeLengthCm only. Drape is unchanged.
                "5fa746837e9e81e2e16f8e3a766687318f3d6d5b0d101bcc857c05cb3b96c13c",
@@ -104,6 +106,8 @@ def build(root, work, fp, test=None):
     if TUNIC in src:
         (work/TUNIC).write_text(src[TUNIC], encoding="utf-8")
         flags.append("/DUL_TRIAL_TUNIC=1")
+        if hashlib.sha256(src[DRAPE].encode()).hexdigest() == BOOT_SHA:
+            flags.append("/DUL_TRIAL_BOOTS=1")
     if test is not None:
         (work/DRAPE).write_text(transform(src[DRAPE], test), encoding="utf-8")
         (work/"Tests").mkdir()
