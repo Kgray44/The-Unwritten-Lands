@@ -34,7 +34,8 @@ FIT = re.compile("GRASS_FIT " + TILE + r"trimmed=(\d+) removed=(\d+) fringe=(\d+
 BATCH = re.compile(r"FOAM_BATCH t=(\d{1,2}\.\d{5}) wet=([01]\.\d{6}) probes=(\d{1,3})")
 ACTION = re.compile(r"FLECK_WEATHER t=(\d+\.\d{5}) target=(\S+) wet=([01]\.\d{6})")
 MEADOW = re.compile(r"MEADOW eye=(-?\d+)/(-?\d+) tiles=(\d+) batches=(\d+) patches=(\d+) lod_scale=0.70")
-WATCH = re.compile(r"GENESIS_(?:ROOTS|GRASS_FIT|MEADOW|FOAM_BATCH|FOAM_VIEW|FLECK_WEATHER|RILL recipe|ISLAND)\b")
+EXTRA_ADD = re.compile(r"CUT_ADD us=(\d{1,9}\.\d{3}) over=([01])")
+WATCH = re.compile(r"GENESIS_(?:ROOTS|GRASS_FIT|MEADOW|CUT_ADD|FOAM_BATCH|FOAM_VIEW|FLECK_WEATHER|RILL recipe|ISLAND)\b")
 
 
 def require(ok, why):
@@ -42,12 +43,13 @@ def require(ok, why):
         raise ValueError(why)
 
 
-def session(text):
+def session(text, study=False):
     Sleeve.check(text)
     command, = re.findall(r"LogInit: Command Line: (.*)", text)
     command, ports = re.subn(r"(?<=-ModelContextProtocolPort=)\d+", "PORT", command)
-    trial = command == COMMAND.replace(" -Deterministic", EXTRA + " -Deterministic")
-    require(ports == 1 and (trial or command == COMMAND) and trial == ("GENESIS_FOAM_STEP " in text)
+    expected = COMMAND.replace("-FleckShower ", "-FleckShower -MeadowCutStudy ") if study else COMMAND
+    trial = command == expected.replace(" -Deterministic", EXTRA + " -Deterministic")
+    require(ports == 1 and (trial or command == expected) and trial == ("GENESIS_FOAM_STEP " in text)
             and "Fleck water mismatch" not in text and "GENESIS_PAIR " not in text, "route mismatch")
     markers = ("LogPlayLevel: Creating play world package:", "LogWorld: Bringing World ",
                "PIE: Play in editor total start time ", "GENESIS_RILL recipe ",
@@ -70,11 +72,13 @@ def session(text):
     return lines[start:end], passed-start, trial
 
 
-def parse(text):
+def parse(text, *, study=False):
     """returns is ordered by generation. frame and time_s are relative to the ford marker."""
     require(len(text) <= LIMIT, "oversized")
     text = text.replace("\r\n", "\n")
-    lines, passed, trial = session(text)
+    lines, passed, trial = session(text, study)
+    extras = [{}, {}, {}]
+    over = set()
     phases = [{}, {}, {}]
     fits = [{}, {}, {}]
     frames = Counter()
@@ -123,6 +127,20 @@ def parse(text):
         # the next batch's prefix. Match that batch on the next loop iteration.
         if phase:
             require(frame == (prior+1) % 1000 and tick < 3930, "unbracketed work")
+        if add := EXTRA_ADD.fullmatch(event):
+            elapsed, late = float(add[1]), int(add[2])
+            at = tick+1-(FORD if phase == 2 else 1260)
+            require(study and phase and phase not in over and at >= 5 and at % 6 in (5, 0)
+                    and (not settled or settled[-1][0] != phase)
+                    and all(at-t >= 5 for t in extras[phase]), "unexpected extra addition")
+            # A logged value of exactly 1500.000 may round from either side.
+            require(0 < elapsed and (elapsed == 1500 or late == int(elapsed > 1500)), "extra cost")
+            if phase == 2:
+                require(frames[phase, frame] == 1, "missing populated extra addition")
+            extras[phase][at] = elapsed
+            if late:
+                over.add(phase)
+            continue
         if meadow := MEADOW.fullmatch(event):
             if phase:
                 eye_x, eye_y, tiles, count, plants = map(int, meadow.groups())
@@ -162,14 +180,17 @@ def parse(text):
         frame = record["frame"]
         returns.append(dict(key=key, count=record["count"], frame=frame, time_s=frame/60, placement_us=cost))
     ticks = sorted({r["frame"] for r in returns})
-    require(ticks[0] == 2 and all((t-2) % 6 == 0 for t in ticks), "unexpected meadow tick")
+    require(ticks[0] == 2 and {t for t in ticks if (t-2) % 6} == set(extras[2])
+            and bool(extras[2]) == study, "unexpected meadow tick")
     timed = [r for r in returns if r["placement_us"] is not None]
     # Sum the printed hundredths within a tick. No estimate for missing
     # fits, bare keys or registration. 1500 us is the post-addition check.
     printed = Counter()
     for row in timed:
         printed[row["frame"]] += round(row["placement_us"]*100)
-    return dict(fleck_trial=trial, phase_keys=list(map(len, phases)), plants=sum(r["count"] for r in returns),
+    return dict(fleck_trial=trial, cut_study=study, extra_adds=len(extras[2]), overrun=2 in over,
+                extra_us=sum(extras[2].values()), mouth_extra_adds=len(extras[1]),
+                phase_keys=list(map(len, phases)), plants=sum(r["count"] for r in returns),
                 largest=max(r["count"] for r in returns), first_frame=ticks[0], last_frame=ticks[-1],
                 first_s=round(ticks[0]/60, 6), last_s=round(ticks[-1]/60, 6),
                 generation_ticks=len(ticks), peak_keys=max(Counter(r["frame"] for r in returns).values()),
@@ -180,19 +201,20 @@ def parse(text):
                 sampled_ticks_over_1500us=sum(value > 150000 for value in printed.values()), returns=returns)
 
 
-def read(path):
+def read(path, *, study=False):
     with Path(path).open("rb") as f:
         data = f.read(LIMIT+1)
     require(len(data) <= LIMIT, "oversized")
-    return parse(data.decode("utf-8-sig"))
+    return parse(data.decode("utf-8-sig"), study=study)
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("log")
+    cli.add_argument("--study", action="store_true", help="Require actual opt-in extra work")
     args = cli.parse_args()
     try:
-        result = read(args.log)
+        result = read(args.log, study=args.study)
     except (OSError, ValueError):
         cli.error("Need a complete matching fixed-clock ford diagnostic")
     result.pop("returns")
