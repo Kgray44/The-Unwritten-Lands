@@ -134,6 +134,17 @@ int main()
     assert(shirt.Behind(0,-68,1)<=-35);
     Frame f;
     f.Shirt=&shirt;
+    {
+        Frame stride=f;
+        stride.Knees[0]={-8,-9,-84};
+        stride.Ankles[0]={-53,-9,-80};
+        stride.FitBoot(0,{-61,-9,-92});
+        Point calf={-40,-9,-80}, heel={-52,-9,-83}, toe={-47,-9,-96};
+        Cloth::Project(calf,stride);
+        Cloth::Project(heel,stride);
+        Cloth::Project(toe,stride);
+        assert(calf.x<=-66.f && heel.x<=-66.f && toe.x<=-73.f);
+    }
     f.Wind={1280,100,0};
     Cloth cape;
     cape.Fit(112.f,83.f,0.f);

@@ -13,7 +13,7 @@ from EmbodimentSeams import ZONES, survey
 
 
 SCHEDULE = [i for i in range(312) if i%6==0 or 50<=i<=80 or 154<=i<=224]
-EVENT = re.compile(r"\[\s*(\d+)\]Log\w+: (?:Display: )?EMBODY_(TUNIC|RAIN|SEAM) (.*)$")
+EVENT = re.compile(r"\[\s*(\d+)\]Log\w+: (?:Display: )?EMBODY_(TUNIC|RAIN|SEAM|SHOE) (.*)$")
 
 
 def read(text):
@@ -25,8 +25,10 @@ def read(text):
     require("Log file closed" in text and text.count("EMBODY_FILM PASS regular frames=312 ")==1 and
             not re.search(r": Error:|LogMaterial: Warning:|EMBODY_\w+ (?:FAIL|DEFER)|GENESIS_REVIEW YIELD",text),
             "Incomplete or interrupted route, material warning or error")
+    boots = "-CheckExplorerBoots" in commands[0].split()
+    scheduled = list(range(312)) if boots else SCHEDULE
     rows, poses = {}, []
-    fit = pending = None
+    fit = pending = shoe = None
     for line in text.splitlines():
         event = EVENT.search(line)
         if not event:
@@ -39,7 +41,7 @@ def read(text):
             fit = frame,int(match[2]),match[3]
         elif kind=="RAIN":
             i = len(poses)
-            require(pending is None and data.startswith(f"i={i} ") and i<312 and fit and
+            require(shoe is None and pending is None and data.startswith(f"i={i} ") and i<312 and fit and
                     (frame-fit[0])%1000<=1, f"Missing, out-of-order or stale pose {i}")
             pose = {}
             for k,value in re.findall(r"(\w+)=(\S+)", data):
@@ -49,8 +51,13 @@ def read(text):
             require(all(len(pose.get(k,()))==3 for k in ("top","nape","hem","wet")) and
                     len(pose.get("speed",()))==1, f"Missing motion data on pose {i}")
             poses.append(pose)
-            if i in SCHEDULE:
+            if i in scheduled:
                 pending = frame,i,fit
+        elif kind=="SHOE":
+            match = re.fullmatch(r"shot=(\d+) lod=(\d+) boots=([1-9]\d*) pairs=(\d+)",data)
+            require(match and shoe==(frame,int(match[1])),f"Missing or stale boot sample at {frame}")
+            rows[int(match[1])]["shoes"] = int(match[4])
+            shoe = None
         else:
             row = survey(data)
             i = row["shot"]
@@ -60,7 +67,9 @@ def read(text):
             row["source"] = pending[2][2]
             rows[i] = row
             pending = None
-    require(len(poses)==312 and list(rows)==SCHEDULE and pending is None, "Incomplete pose or seam evidence")
+            if boots:
+                shoe = frame,i
+    require(len(poses)==312 and list(rows)==scheduled and pending is None and shoe is None, "Incomplete pose or seam evidence")
     return rows,poses
 
 
@@ -79,6 +88,10 @@ def check(text):
             offsets = [p[key] for p in poses[start:end]]
             return max(math.dist(a,b) for i,a in enumerate(offsets) for b in offsets[i:])
         print("Local excursion cm",*(f"{k}={excursion(k):.3f}" for k in ("hem","top","nape")))
+    if "shoes" in rows[0]:
+        caught = [i for i in rows if rows[i]["shoes"]]
+        print("Boot crossings",len(caught),"of",len(rows),"frames",caught[:10])
+        require(not caught,"Sampled boot intersections")
     require(not any(r["pairs"] for r in rows.values()),"Sampled cloak intersections")
     require(excursion("top")>.005 and excursion("nape")>.005,"Stationary hair during tailwind")
     print(f"EMBODY_RAINCHECK PASS {len(rows)} poses with zero crossing pairs")

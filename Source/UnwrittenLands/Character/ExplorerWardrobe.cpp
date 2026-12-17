@@ -619,6 +619,14 @@ struct FExplorerMantle
     void SeatYoke(double Seconds,bool Restart)
     {
         const auto& Shirt=*Input.Shirt;
+        // The embroidered capelet sits over the sewn edge. The tunic
+        // can drive the lower layer through the braid even when it has
+        // cleared both individually. Fit the upper fold after the solve.
+        ExplorerDrape::Tunic Seam;
+        Seam.Clear();
+        for (int32 j=0;j<3*Fabric::W;++j)
+            Seam.Include(float(P[j].X),float(P[j].Y),float(P[j].Z),true);
+        Seam.Finish();
         const float Relax=Restart ? 0.f : FMath::Exp(-float(Seconds)*22.f);
         if (Ease.Num()!=Yoke.Num()) Ease.SetNumZeroed(Yoke.Num());
         // The inner rim lifts vertically. Farther out, slide over the
@@ -643,6 +651,16 @@ struct FExplorerMantle
             Ease[i]=FMath::Max(Ease[i]*Relax,Push);
             V.X+=Ease[i]*dx;
             V.Z+=Ease[i];
+            if (Yoke[i].X<-5. && i<OuterCount)
+            {
+                // Slide the back lip out and up when the cape catches
+                // air. Leave the neck, clasp and sleeve openings alone.
+                const float rear=FMath::SmoothStep(5.f,11.f,float(-Yoke[i].X));
+                const float cover=Seam.Outward(float(V.X),float(V.Y),float(V.Z),-1.f,.35f,.88f);
+                const float move=rear*FMath::SmoothStep(.08f,.45f,float(t))*FMath::Min(cover,8.f);
+                V.X-=move;
+                V.Z+=.35f*move;
+            }
         }
         // The brooch is rigid. Carry the entire casting with the same
         // motion as the central fold underneath it.
@@ -659,7 +677,12 @@ struct FExplorerMantle
         for (int k=0;k<Fabric::N;++k)
         {
             auto Sample=Sheet.Position[k];
-            if (Input.Shirt && Seconds==0.) Sample.x=FMath::Min(Sample.x,Input.BackLimit(Sample.y,Sample.z));
+            if (Input.Shirt && Seconds==0.)
+            {
+                Sample.x=FMath::Min(Sample.x,Input.BackLimit(Sample.y,Sample.z));
+                if (Sample.z<Input.Hips.z+18.f)
+                    for (const auto& Boot:Input.Shins) Sample.x=Boot.Clearance(Sample,Sample.x);
+            }
             P[k]=ClothPoint(Sample);
             Normals[k]=FVector::ZeroVector;
             Tint[k].R=Sheet.Moisture[k];
@@ -749,6 +772,20 @@ struct FExplorerMantle
         PriorCenter=Center;
         PriorYaw=Yaw;
         Input.Shirt=Fit.Pose(Body,Shirt,Frame);
+        auto bone=[&](FName Name){return DrapePoint(Frame.InverseTransformPosition(Body.GetSocketLocation(Name)));};
+        if (Steps || Input.Shirt)
+        {
+            Input.Hips=bone(TEXT("pelvis"));
+            Input.Knees[0]=bone(TEXT("calf_l"));
+            Input.Knees[1]=bone(TEXT("calf_r"));
+            Input.Ankles[0]=bone(TEXT("foot_l"));
+            Input.Ankles[1]=bone(TEXT("foot_r"));
+            if (Input.Shirt)
+            {
+                Input.FitBoot(0,bone(TEXT("ball_l")));
+                Input.FitBoot(1,bone(TEXT("ball_r")));
+            }
+        }
         if (!Steps)
         {
             // Even between 90 Hz solves the tunic can move in a new pose.
@@ -760,16 +797,10 @@ struct FExplorerMantle
         Input.ShoulderTilt=float(FMath::Clamp(Axis.Z*.42,-4.,4.));
         LastAnchor=End;
         LastYaw=EndYaw;
-        auto bone=[&](FName Name){return DrapePoint(Frame.InverseTransformPosition(Body.GetSocketLocation(Name)));};
         const ExplorerDrape::Frame::Arms Arms={
             bone(TEXT("upperarm_l")),bone(TEXT("lowerarm_l")),bone(TEXT("hand_l")),
             bone(TEXT("upperarm_r")),bone(TEXT("lowerarm_r")),bone(TEXT("hand_r"))};
         if (bRestart) LastArms=Arms;
-        Input.Hips=bone(TEXT("pelvis"));
-        Input.Knees[0]=bone(TEXT("calf_l"));
-        Input.Knees[1]=bone(TEXT("calf_r"));
-        Input.Ankles[0]=bone(TEXT("foot_l"));
-        Input.Ankles[1]=bone(TEXT("foot_r"));
         Input.Wind=DrapePoint(Frame.InverseTransformVector(Wind));
         Input.Current=DrapePoint(Frame.InverseTransformVector(Current));
         Input.Sea=float(SeaZ-Center.Z);

@@ -72,6 +72,7 @@ struct Sleeve
 struct Frame
 {
     std::array<Sleeve,4> Sleeves{};
+    std::array<Sleeve,4> Shins{};
     Point Velocity, Wind, Current;
     Point Hips{0,0,-52};
     Point Knees[2]{{0,-10,-92},{0,10,-92}};
@@ -151,6 +152,15 @@ struct Frame
         // The moving seam already lifts both shoulders in a jump.
         // Keep most of the additional ease on the active arm in a wave.
         for (int i=0;i<2;++i) follow(CapLift[i],9.4f*arms[i]-.25f*shared);
+    }
+
+    // A sprint can fold the shin nearly horizontal with the heel as
+    // high as the knee. Interpolating x by height then misses the foot.
+    // Use the same continuous rear support as the sleeve and wrist.
+    void FitBoot(int i,Point ball)
+    {
+        Shins[2*i].Fit(Knees[i],Ankles[i],10.f);
+        Shins[2*i+1].Fit(Ankles[i],ball,13.5f);
     }
 
     void FitSleeves(const Arms& prior,const Arms& current,float alpha)
@@ -319,7 +329,13 @@ struct Cloth
         // Test after the pack has had a chance to push the cloth forward.
         if (p.z>-87.f && std::min(limit,p.x)>=sleeveBack)
             for (const auto& sleeve : f.Sleeves) limit=sleeve.Clearance(p,limit);
-        if (f.Shirt) limit=std::min(limit,f.BackLimit(p.y,p.z));
+        if (f.Shirt)
+        {
+            limit=std::min(limit,f.BackLimit(p.y,p.z));
+            if (p.z<f.Hips.z+18.f)
+                for (const auto& boot:f.Shins)
+                    if (std::min(p.x,limit)>boot.Back) limit=boot.Clearance(p,limit);
+        }
         p.x=std::min(limit,p.x);
     }
 

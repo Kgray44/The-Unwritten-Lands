@@ -154,7 +154,8 @@ def tick(dt):
                   f"wet={dress.hair_wetness:.4f},{w:.4f},{dress.hem_wetness:.4f} "
                   f"red={material.r:.5f},{russet:.5f} hem={v.x:.3f},{v.y:.3f},{v.z:.3f} "
                   f"top={top.x:.4f},{top.y:.4f},{top.z:.4f} nape={nape.x:.4f},{nape.y:.4f},{nape.z:.4f}")
-            if "-checkexplorerseams" in args and (index%6==0 or 50<=index<=80 or 154<=index<=224):
+            if "-checkexplorerseams" in args and (
+                    "-checkexplorerboots" in args or index%6==0 or 50<=index<=80 or 154<=index<=224):
                 cmd(f"ExplorerSeamSurvey {index}")
             cmd("Shot")
         last = now

@@ -56,12 +56,12 @@ struct FTriangle
     }
 };
 
-static bool Sample(UWorld& World,int32 Shot)
+static bool Sample(UWorld& World,int32 Shot,bool Boots)
 {
     auto* PC=World.GetFirstPlayerController();
     auto* Pawn=PC ? PC->GetCharacter() : nullptr;
     auto* Outfit=Pawn ? Pawn->FindComponentByClass<UExplorerWardrobe>() : nullptr;
-    auto* Shirt=Outfit ? Outfit->Tunic.Get() : nullptr;
+    auto* Shirt=Outfit ? (Boots ? Outfit->Boots.Get() : Outfit->Tunic.Get()) : nullptr;
     auto* Cape=Outfit ? Outfit->Cloak.Get() : nullptr;
     if (!IsValid(Shirt) || !IsValid(Cape) || !Shirt->IsVisible() || !Cape->IsVisible() ||
         Shirt->LeaderPoseComponent.Get()!=Pawn->GetMesh()) return false;
@@ -127,6 +127,11 @@ static bool Sample(UWorld& World,int32 Shot)
             }
         });
     }
+    if (Boots)
+    {
+        UE_LOG(LogTemp,Display,TEXT("EMBODY_SHOE shot=%d lod=%d boots=%d pairs=%d"),Shot,Level,Indices.Num()/3,Total);
+        return true;
+    }
     UE_LOG(LogTemp,Display,TEXT("EMBODY_SEAM shot=%d lod=%d tunic=%d cloak=%d pairs=%d collar=%d shoulder=%d back=%d hem=%d pin=%d first=%.2f,%.2f,%.2f speed=%.2f"),
         Shot,Level,Indices.Num()/3,Wool.Num(),Total,Crossings[0],Crossings[1],Crossings[2],Crossings[3],Crossings[4],
         First.X,First.Y,First.Z,Pawn->GetVelocity().Size());
@@ -138,7 +143,9 @@ static void Read(const TArray<FString>& Args,UWorld* World)
     if (!World || World->WorldType!=EWorldType::PIE || World->GetNetMode()!=NM_Standalone ||
         !FParse::Param(FCommandLine::Get(),TEXT("unattended")) ||
         !FParse::Param(FCommandLine::Get(),TEXT("CheckExplorerSeams"))) return;
-    if (Args.Num()!=1 || !Sample(*World,FCString::Atoi(*Args[0])))
+    const bool Boots=FParse::Param(FCommandLine::Get(),TEXT("CheckExplorerBoots"));
+    const int32 Shot=Args.Num()==1 ? FCString::Atoi(*Args[0]) : -1;
+    if (Shot<0 || !Sample(*World,Shot,false) || (Boots && !Sample(*World,Shot,true)))
         UE_LOG(LogTemp,Error,TEXT("EMBODY_SEAM FAIL check the worn tunic, cape, indices and CPU access"));
 }
 
