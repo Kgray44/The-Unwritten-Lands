@@ -1,0 +1,89 @@
+"""Emit one optional Core change for review. Never import UE or write files."""
+import argparse
+import difflib
+from hashlib import sha256
+
+from .Rings import ASSET, LIMITS, ROOT, stock, variant, verify_binary
+
+REVIEW = "Content/Python/CreekReview.py"
+DIGEST = "6144c8147d734299ec25d7710d09fbe7d85486430733f0dbac9e63307b37a268"
+NAMES = {k: "M_CreekRing"+k.title() for k in LIMITS}
+FLAGS = {k: "-Ring"+k.title()+"Trial" for k in LIMITS}
+
+
+def patch(text):
+    if sha256(text.encode()).hexdigest() != DIGEST:
+        raise ValueError("Recheck water selection and pin validation at the new revision")
+    trials = ',\n              '.join(f'"{FLAGS[k]}":"{NAMES[k]}"' for k in LIMITS)
+    pins = ",".join(f'"{name}"' for name in NAMES.values())
+    return (text.replace('"-FacetTrial":"M_CreekFacets"}',
+                         '"-FacetTrial":"M_CreekFacets",\n              '+trials+"}")
+            .replace('"M_CreekDrift","M_CreekFacets"):', '"M_CreekDrift","M_CreekFacets",'+pins+"):"))
+
+
+def review():
+    src = (ROOT/REVIEW).read_text(encoding="utf8")
+    return "".join(difflib.unified_diff(src.splitlines(True), patch(src).splitlines(True),
+                                        "a/"+REVIEW, "b/"+REVIEW))
+
+
+def authoring(arm):
+    """Suggestion for a single, exclusive Core authoring session only."""
+    if arm not in LIMITS:
+        raise ValueError("Duplicate only a proposed trial")
+    return f'''# Run only after Core admits an exclusive native asset writer.
+import unreal as u
+from CoastMaterials import ROOT as directory, MEL
+from Spindrift import assets, tools, finish
+from Performance.Ocean.Rings.Rings import ASSET, ROOT, stock, variant, verify_binary
+
+def duplicate():
+    verify_binary(ROOT/ASSET)
+    source, rise = stock()
+    name = "{NAMES[arm]}"
+    code = variant(source, "{arm}")
+    if directory != "/Game/UnwrittenLands/Environment" or assets.does_asset_exist(directory+"/"+name):
+        raise RuntimeError("Unexpected directory or trial exists. Leave it intact.")
+    base = assets.load_asset(directory+"/M_CreekFacets")
+    def check(mat, expected, original=None):
+        node = MEL.get_material_property_input_node
+        prop = u.MaterialProperty
+        color = node(mat, prop.MP_BASE_COLOR)
+        offset = node(mat, prop.MP_WORLD_POSITION_OFFSET)
+        if (not color or color == original or not offset or node(mat, prop.MP_SPECULAR) != color
+                or color.get_editor_property("code").replace("\\r", "") != expected
+                or offset.get_editor_property("code").replace("\\r", "") != rise):
+            raise RuntimeError("Stop and review material identity, wiring and code")
+        return color
+    original = check(base, source)
+    trial = tools.duplicate_asset(name, directory, base)
+    if not trial or trial == base or trial.get_name() != name:
+        raise RuntimeError("Duplicate failed")
+    check(trial, source, original).set_editor_property("code", code)
+    check(base, source)
+    check(trial, code, original)
+    return finish(trial)
+
+duplicate()
+'''
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    mode = cli.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--review", action="store_true")
+    mode.add_argument("--authoring", choices=LIMITS)
+    mode.add_argument("--check-asset", action="store_true")
+    opt = cli.parse_args()
+    if opt.check_asset:
+        verify_binary(ROOT/ASSET)
+        print("PASS Facets package and both shader bodies")
+    elif opt.review:
+        print(review(), end="")
+    else:
+        variant(stock()[0], opt.authoring)
+        print(authoring(opt.authoring), end="")
+
+
+if __name__ == "__main__":
+    main()
