@@ -120,7 +120,10 @@ def _lock(data, guide, width, rng, child, crown):
     phase = rng.uniform(-pi, pi)
     fork = rng.uniform(-1, 1) * (.12, .72, 1.14, 1.32)[child]
     if crown:
-        fork *= .62
+        # The fringe lies almost flat on the brow. Fine strands should
+        # break its outline without reading as two solid bands.
+        fork *= .50
+        width *= .54 if guide[0][0] > 3 else .64
     rise = (.05, .30, .57, .91)[child] * rng.uniform(.63, 1.21)
     width *= (1, rng.uniform(.29, .46), rng.uniform(.11, .18), rng.uniform(.067, .11))[child]
     centers = []
@@ -129,6 +132,10 @@ def _lock(data, guide, width, rng, child, crown):
         spread = sin(1.92*t)
         loose = fork*spread + (.055+.052*child)*sin(phase+t*8)*sin(pi*t)
         lift = rise*sin(2.5*t)+.08*sin(6*t+phase)*sin(pi*t)
+        if crown:
+            lift *= .68
+            # Set the ends nearest the crown into the underlying sweep.
+            lift -= .66*min(1., max(0., (path[j][2]-12.)/4.))*t**2
         centers.append(_add(_add(path[j], across, loose), normal, lift))
 
     left, right, start, stop = rng.choice(PATCHES)
