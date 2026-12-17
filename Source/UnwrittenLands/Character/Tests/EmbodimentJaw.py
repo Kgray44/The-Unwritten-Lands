@@ -14,12 +14,15 @@ from EmbodimentTresses import append_wren
 from EmbodimentPortrait import remove_clear_shell
 
 
-def load_mesh(lark=False):
+def load_mesh(lark=False,finch=False):
     source = json.loads(Path('Local/Anatomy/PortraitMesh.json').read_text(encoding="ascii"))
     remove_clear_shell(source)
     if lark:
         from EmbodimentLark import append_lark
         append_lark(source)
+        if finch:
+            from EmbodimentFinch import tailor
+            tailor(source)
     else:
         append_wren(source)
     points, faces, colors = (np.asarray(source[s]) for s in ("vertices","faces","colors"))
@@ -114,8 +117,8 @@ def correct(points,weight,shifted):
 
 
 class Probe:
-    def __init__(self,lark=False):
-        skin,self.p,self.w,self.cards = load_mesh(lark)
+    def __init__(self,lark=False,finch=False):
+        skin,self.p,self.w,self.cards = load_mesh(lark,finch)
         self.table = skin_sides(skin)
         if lark:
             assert len(self.p)==5540 and len(self.cards)==6252

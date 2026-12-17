@@ -19,6 +19,11 @@ from GenesisPlayer import player_launched
 args = u.SystemLibrary.get_command_line().lower().split()
 assert {"-unattended","-waymarktest","-benchmark","-fps=24","-islandoutfit","-facecontrols"}<=set(args)
 assert "-embodiment" not in args and "-classicwalker" not in args
+if "-checkexplorerdye" in args:
+    assert {"-checkexplorerboots","-checkexplorerseams","-checkexplorermantle"}<=set(args)
+if "-checkexplorersheet" in args:
+    assert {"-checkexplorerboots","-checkexplorerseams","-checkexplorermantle"}<=set(args)
+    from EmbodimentFolds import survey
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 gs = u.GameplayStatics
@@ -157,9 +162,21 @@ def tick(dt):
             if "-checkexplorerboots" in args:
                 # Inspect actual submitted vertex positions, including
                 # frames where wind presses the sheet against the wearer.
-                points = u.ProceduralMeshLibrary.get_section_from_procedural_mesh(dress.cloak,0)[0]
+                section = u.ProceduralMeshLibrary.get_section_from_procedural_mesh(dress.cloak,0)
+                points = section[0]
                 assert len(points)==2139
                 sheet = [(points[k].x,points[k].y,points[k].z) for k in range(441)]
+                if "-checkexplorersheet" in args:
+                    edge = []
+                    for side in (0,20):
+                        # Corner and its departure from a straight line
+                        # through the last six segments of the side seam.
+                        a,b,c = (sheet[21*j+side][0] for j in (14,17,20))
+                        edge.extend((c,b-.5*(a+c)))
+                    u.log(f"EMBODY_EDGE i={index} samples="+",".join(f"{v:.4f}" for v in edge))
+                    collisions,area = survey(sheet,list(section[1])[:2400])
+                    first_pair = ",".join(map(str,collisions[0])) if collisions else "-"
+                    u.log(f"EMBODY_FOLD i={index} pairs={len(collisions)} area={area:.6f} first={first_pair}")
                 fall = min(sheet[k-21][2]-sheet[k][2] for k in range(21,441))
                 span = min(sheet[k][1]-sheet[k-1][1] for k in range(1,441) if k%21)
                 bend = sheet[220][0]-.5*(sheet[210][0]+sheet[230][0])
