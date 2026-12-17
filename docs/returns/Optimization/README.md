@@ -257,3 +257,7 @@ Lead return [#22](https://github.com/Kgray44/The-Unwritten-Lands/pull/22) `6f574
 * [O10](O10.md#055--validate-camera-samples-before-trimming) · **PASS** for six existing profiles and 183 combined offline tests on 055 with #9, #18–22. No active shader trial or gameplay claim. Player priority held throughout.
 
 Omit the experimental selector patch and duplicate to roll back. The shared checkout, human editor, gameplay session and packaging remain with their owners.
+
+## Early 056 · Generation diagnostics on two worlds
+
+Optimization lead on `codex/optimization-trials` at `1b31e63`. Fidelity and Optimization reviewed the same immutable 055 source and pinned pre-release Slope and Slope109 captures. Both returned. No version claim for the local v5 producer. [O02](O02.md#early-056--separate-preview-and-pie-drainage) and [O10](O10.md#early-056--b11-diagnostic-input) recorded three closed diagnostics, one interrupted setup and 186 passing offline tests. **NOT RUN** for matched terrain-section attribution. Core can separate section and soil cost with GroundAudit before any collision changes. No runtime hook, packaging change or rollout required.
