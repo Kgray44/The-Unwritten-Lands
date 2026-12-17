@@ -1,8 +1,8 @@
-# Launch one lead Codex chat — Genesis Core
+# Launch the lead Codex chat — Genesis Core
 
 [Genesis order](11-CODEX-MISSION.md) · [Assignment and return templates](12-CONTINUOUS-DEVELOPMENT.md) · [Project rules](../AGENTS.md)
 
-Start **one persistent Codex conversation** for the project. The lead owns implementation and uses its own subagents for visual fidelity and optimization. The owner does not launch separate refinement chats. The following first prompt is for the owner; the two later templates are internal instructions for Core to delegate, not additional user tasks.
+Start **one persistent Genesis Core conversation** for integration and world development. [Guide 22](22-PLAYER-EXPERIENCE-DELIVERY.md) permits two additional scoped player-experience implementation chats; this guide governs Core and its internal refinement agents. The lead owns implementation and uses its own subagents for visual fidelity and optimization. The owner does not launch separate refinement chats. The following first prompt is for the owner; the two later templates are internal instructions for Core to delegate, not additional user tasks.
 
 ## 1. Single lead mission (paste into Codex)
 
@@ -13,10 +13,10 @@ through docs/18-REFINEMENT-MISSIONS.md. Inspect current work before changing it.
 If new, immediately get a controllable native UE5 character into Play In Editor.
 Otherwise advance the smallest meaningful player-visible slice from current head.
 
-You are the sole user-facing lead chat. Delegate visual fidelity and optimization
+You are the sole integration and packaging authority. Read guides 19–22 and coordinate the Embodiment and Wayfinder implementation tracks without stopping world development. Delegate visual fidelity and optimization
 to your own Codex subagents using the internal assignments below. Discover the
 actual supported agent mechanism and use nonblocking dispatch when available.
-Do not ask me to create separate chats or relay results. Maintain project context,
+Do not ask me to create separate refinement chats or relay their results. Maintain project context,
 assign exact revisions and safe asset ownership, track task IDs and collect
 results yourself. Give agents concrete work, not open-ended advice requests.
 
@@ -109,4 +109,4 @@ Core adds a forest opening with an ocean view, dispatches its package, and launc
 
 ## Capability and scheduling boundary
 
-Agent prompts do not themselves launch agents or guarantee simultaneous execution. Verify local agent tooling and safe workspace isolation. If the lead can dispatch but cannot specify subagent model or reasoning effort, use available defaults; no separate user chat required. The owner may tune the lead model. Report actual dispatch, completion and integration evidence. One lead conversation remains the operating interface even when a role or package worker is temporarily unavailable.
+Agent prompts do not themselves launch agents or guarantee simultaneous execution. Verify local agent tooling and safe workspace isolation. If the lead can dispatch but cannot specify subagent model or reasoning effort, use available defaults; no separate user chat required. The owner may tune the lead model. Report actual dispatch, completion and integration evidence. Core remains the integration operating interface even when a role or package worker is temporarily unavailable. The two additional implementation tracks follow guide 22.
