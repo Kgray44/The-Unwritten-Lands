@@ -1,0 +1,137 @@
+"""Deterministic key-only shadow experiment. Run with python -B -m ...MeadowReplay."""
+from hashlib import sha256
+import json
+from math import pi
+from pathlib import Path
+
+from .MeadowForecast import HORIZON, MAX_FRAMES, RESERVE, Pose, Shadow, Stock, keys
+
+
+# Only settled observations from closed 070 logs. Frame, rounded eye X/Y
+# and count. Host splits are inferred from the two lanes and their times.
+HOST = ((19, 64, 250, 46), (51, 742, 250, 52), (85, 1343, 250, 58))
+SKY = ((70, -325, 0, 48), (395, -28, 0, 50), (527, -325, 0, 50),
+       (623, -225, 0, 50), (677, 162, 0, 54), (731, 523, 0, 56),
+       (881, 626, 0, 58), (977, 523, 0, 58))
+COSTS = (50, 300, 120)
+
+
+def verify_sources():
+    root = Path(__file__).resolve().parents[3]
+    for name, digest in (
+        ("Source/UnwrittenLands/Meadow.cpp", "3a316dc02edd0db4fa94a238712a5cf01ff4b0af9f1b1e016c2da895945122ed"),
+        ("Tools/Performance/Meadow/MeadowReplay.h", "593a5dab2d35db63d744d92791ba0f9918b0691322d5cf794eec0d9924fa197f"),
+        ("Source/UnwrittenLands/Performance/Meadow/TileBudget.h", "74623a68aaf5b482ffedf6fb86f2004333ae4d2c983ce5e8d4c3aafc57d339fe"),
+    ):
+        with (root/name).open("rb") as source:
+            data = source.read(131073)
+        if len(data) > 131072 or sha256(data.replace(b"\r\n", b"\n")).hexdigest() != digest:
+            raise ValueError("Recheck 070 replay assumptions against "+name)
+
+
+def b05():
+    for tick in range(600):
+        r = tick % 120
+        yield Pose(tick*100_000, 72*min(r, 120-r), 0, 0 if r < 60 else pi, tick > 0 and r % 60 == 0)
+
+
+def pan():
+    for tick in range(97):  # two full turns, non-grid centre
+        yield Pose(tick*100_000, -89, -61, tick*pi/24)
+
+
+def anchors(records, times):
+    """Synthetic +X interpolation through sparse settled receipts.
+
+    Host interval lengths use log timestamp deltas distributed uniformly.
+    Sky uses the deterministic 60 Hz clock. Neither captures full motion.
+    """
+    _, x0, y0, _ = records[0]
+    yield Pose(0, x0, y0, 0)
+    for i, (frame, x, y, _) in enumerate(records[1:], 1):
+        start, x0, y0, _ = records[i-1]
+        for step in range(1, frame-start+1):
+            a = step/(frame-start)
+            yield Pose(round(times[i-1]+a*(times[i]-times[i-1])), x0+a*(x-x0), y0+a*(y-y0), 0)
+
+
+def ratio(n, d):
+    return round(n/d, 5) if d else None
+
+
+def replay(poses, radius=4800, costs=COSTS, latency=200_000, warm=True, predict=True, checkpoints=()):
+    poses = iter(poses)
+    prev = next(poses, None)
+    if prev is None:
+        raise ValueError("Empty route")
+    stock = Stock(prev, radius, costs)
+    shadow = Shadow(latency, warm, predict)
+    total = removed = overs = missing_near = missing_far = queue = peak_remove = 0
+    peak = len(stock.live)
+    audit = sha256()
+    counts = [peak] if 0 in checkpoints else []
+    frames = 1
+    audit.update(repr((prev, sorted(stock.live))).encode("ascii"))
+    for now in poses:
+        if frames >= MAX_FRAMES or prev.epoch != now.epoch:
+            raise ValueError("Split at the frame cap or a world change")
+        delta = stock.tick(now)
+        shadow.update(prev, now, stock, delta)
+        total += len(delta.added)
+        removed += len(delta.retired)
+        peak_remove = max(peak_remove, len(delta.retired))
+        peak = max(peak, len(stock.live))
+        queue += bool(delta.waiting)
+        overs += delta.elapsed > 1500
+        # Regression only, using BudgetReplay.cpp's centre proxies.
+        for k in keys(now, max(2750, radius)):
+            if k not in stock.live:
+                d, ahead = now.relative(k)
+                if d <= 2750:
+                    missing_near += 1
+                elif d <= radius and ahead >= 0:
+                    missing_far += 1
+        audit.update(repr((now, delta, sorted(stock.live))).encode('ascii'))
+        if frames in checkpoints:
+            counts.append(len(stock.live))
+        prev = now
+        frames += 1
+    saved = shadow.reused+shadow.hits
+    return dict(frames=frames, range_cm=radius, costs_us=costs, assumed_ready_us=latency,
+                horizon_us=HORIZON, warm=warm, predict=predict, added=total, retired=removed, peak_live=peak,
+                peak_remove=peak_remove, queued_ticks=queue, over_budget=overs,
+                near_missing=missing_near, forward_missing=missing_far, counts=counts,
+                issued=shadow.issued, hits=shadow.hits, late=shadow.late, cancelled=shadow.cancelled,
+                unused_at_end=shadow.issued-shadow.hits-shadow.late-shadow.cancelled,
+                invalid=shadow.invalid, warm_hits=shadow.reused, evicted=shadow.evicted,
+                expired=shadow.expired, peak_slots=shadow.peak, peak_jobs=shadow.peak_jobs,
+                peak_reserved_bytes=shadow.peak*RESERVE, fallback=total-saved,
+                preparation_recall=ratio(saved, total), prediction_recall=ratio(shadow.hits, total),
+                precision=ratio(shadow.hits, shadow.issued), wasted=shadow.issued-shadow.hits,
+                preparation_count=total-saved+shadow.issued, key_trace=audit.hexdigest())
+
+
+def observations():
+    for name, records, times in (
+        ("Host", HOST, (0, 904_000, 1_692_000)),
+        ("Sky", SKY, [round((r[0]-SKY[0][0])*1e6/60) for r in SKY]),
+    ):
+        ticks = {r[0]-records[0][0] for r in records}
+        yield name, dict(replay(anchors(records, times), checkpoints=ticks), observed=[r[3] for r in records])
+
+
+def cases():
+    yield from observations()
+    yield "Pan", replay(pan())
+    yield "Pan", replay(pan(), predict=False)
+    for radius in (4800, 6200):
+        yield "B05", replay(b05(), radius, predict=False)
+        for latency, warm in ((200_000, False), (200_000, True), (500_000, True)):
+            yield "B05", replay(b05(), radius, latency=latency, warm=warm)
+    yield "B05", replay(b05(), 6200, costs=(50, 700, 300))
+
+
+if __name__ == "__main__":
+    verify_sources()
+    for route, result in cases():
+        print(json.dumps(dict(route=route, **result), sort_keys=True))
