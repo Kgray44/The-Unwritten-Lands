@@ -36,6 +36,7 @@ def portrait_material(u, tools, texture):
     def vector(name, r=0., g=0., b=0.):
         return node("VectorParameter", parameter_name=name, default_value=u.LinearColor(r, g, b, 1.)), ""
 
+    chart = node("TextureCoordinate")
     surface = {"Regions": (colors, ""), "Damp": (wet, "")}
     connect("Complexion, limbal ring, iris and layered hair", props.MP_BASE_COLOR, """
 float rain = saturate(Damp);
@@ -47,7 +48,7 @@ float2 tile = Chart.xy * 2048.0 - float2(512.0,368.0);
 float r = min(length(tile-float2(361.5,152.5)), length(tile-float2(148.5,363.5))) / 59.5;
 float pupil = smoothstep(.285,.35,r);
 float ring = 1.0 - .71*smoothstep(.78,.976,r);
-float detail = clamp(dot(Pigment.rgb,float3(10.,17.,4.)),.32,1.52);
+float detail = clamp(dot(Pigment.rgb,float3(12.,18.,4.)),.40,1.65);
 float3 iris = IrisTint.rgb * detail * ring * lerp(float3(1.11,.86,.54),1.0,smoothstep(.35,.63,r));
 float3 globe = lerp(lerp(float3(.0018,.0012,.001),iris,pupil),
                     Pigment.rgb * .75, smoothstep(.99,1.09,r));
@@ -59,7 +60,7 @@ float3 brow = HairTint.rgb * (1.52 + 6.*intensity);
 float3 base = lerp(skin, lock, Regions.r);
 base = lerp(base, globe, Regions.g);
 return saturate(lerp(base, brow, Regions.b*(1.0-Regions.r)));
-""", Pigment=(sample, ""), Chart=(node("TextureCoordinate"), ""),
+""", Pigment=(sample, ""), Chart=(chart, ""),
             Complexion=vector("SkinTone", .424, .246, .151), IrisTint=vector("IrisColor", .062, .048, .023),
             HairTint=vector("HairColor", .033, .016, .009), **surface)
     connect("Cut strands and clear cornea", props.MP_OPACITY_MASK, """
@@ -74,6 +75,16 @@ float dry = lerp(.60, .535, Regions.r);
 float sheen = lerp(.405, .282, Regions.r);
 return lerp(lerp(dry, sheen, rain), .165, Regions.g);
 """, **surface)
+    connect("Grain along the brushed fibers", props.MP_NORMAL, """
+// Hair atlas columns follow the comb. Filter narrow filaments as the
+// material recedes. Other regions retain their smooth fitted normals.
+float2 px = Chart.xy*2048.;
+float resolved = 1.-smoothstep(.6,3.4,fwidth(px.x));
+float ripple = .4*sin(px.y*.13) + .55*sin(px.x*.42);
+float fine = sin(2.8*px.x+ripple) + .43*cos(5.9*px.x+.22*px.y);
+float tilt = Regions.r * (.12+.044*Damp) * resolved * fine;
+return normalize(float3(tilt,.18*tilt,1.));
+""", Chart=(chart, ""), **surface)
     connect("Spring-driven locks, clumping, gaze and blink", props.MP_WORLD_POSITION_OFFSET, """
 float t = frac((Seconds + Angles.z) / 13.7) * 13.7;
 float d = min(min(abs(t-2.17), abs(t-5.48)), min(abs(t-5.81), abs(t-10.93)));
@@ -96,8 +107,9 @@ hair += rim * (freeTip*curl - cling*(.28+freeTip*.43));
 float change = freeTip*clamp(LengthCm,-1.,2.);
 hair -= Axis.xyz * ((change + cling*.87) * (1.-.85*nape));
 // Relax the inner brow. Keep the lash line attached to the eyelids.
-float arch = (1.-Strand)*Loose*smoothstep(5.58,6.1,LocalCm.z)*(1.-smoothstep(.9,4.5,abs(LocalCm.y)));
-float3 browLift = Axis.xyz*(.30*arch);
+float brow = (1.-Strand)*Loose*(1.-step(.175,Chart.y));
+float arch = brow*(1.-smoothstep(1.1,4.85,abs(LocalCm.y)));
+float3 browLift = Axis.xyz*(.53*arch+.065*brow) + Front.xyz*(.11*arch);
 // Rotate the two eyes independently about their fitted local pivots.
 float3 p = LocalCm.xyz - float3(7.84,sign(LocalCm.y)*3.046,4.119);
 float2 s = sin(Angles.xy), c = cos(Angles.xy);
@@ -106,7 +118,7 @@ float3 delta = float3(c.x*v.x-s.x*v.y,s.x*v.x+c.x*v.y,v.z)-p;
 float3 rotateEye = delta.x*Front.xyz + delta.y*right + delta.z*Axis.xyz;
 return browLift + Weight * lerp(-Axis.xyz * (.93*blink), hair, Strand)+Eye*rotateEye;
 """, Seconds=(node("Time"), ""), Axis=(node("ObjectOrientation"), ""),
-            Strand=(colors, "R"), Weight=(colors, "A"), Drift=(drift, ""), Damp=(wet, ""),
+            Chart=(chart, ""), Strand=(colors, "R"), Weight=(colors, "A"), Drift=(drift, ""), Damp=(wet, ""),
             LeftTip=vector("TempleL"), RightTip=vector("TempleR"), Loose=(colors, "B"),
             Clump=(node("ScalarParameter", parameter_name="RainClumping", default_value=.76), ""),
             LengthCm=(node("ScalarParameter", parameter_name="TipLengthCm", default_value=.45), ""),

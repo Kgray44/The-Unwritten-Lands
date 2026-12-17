@@ -151,6 +151,21 @@ struct FExplorerMantle
             Tint.Emplace(0.f,float(.77+.13*roll+.08*crease),0.f,1.f);
             if (i && j) Quad(k-Segments-2,k-1,k-Segments-1,k);
         }
+        // Turn the wool inward around the neckline. The cloth can pivot
+        // over the shoulders without exposing the open edge of the tunic.
+        for (int j=0;j<=5;++j)
+        for (int i=0;i<=Segments;++i)
+        {
+            const double u=double(i)/Segments, a=2.*UE_PI*u, v=j/5.;
+            const FVector Outer=P[Fabric::N+i];
+            const FVector Inner(1.7+4.55*FMath::Cos(a),4.45*FMath::Sin(a),Outer.Z-2.3);
+            FVector Rim=FMath::Lerp(Outer,Inner,v);
+            Rim.Z+=FMath::Sin(UE_PI*v)*(.98+.15*FMath::Cos(9.*a));
+            const int k=P.Add(Rim);
+            UV.Emplace(u,.92-.045*v);
+            Tint.Emplace(0.f,float(.77-.55*v),0.f,1.f);
+            if (i && j) Quad(k-Segments-2,k-Segments-1,k-1,k);
+        }
         constexpr int Lathe=36;
         for (int j=0;j<=8;++j)
         for (int i=0;i<=Lathe;++i)
