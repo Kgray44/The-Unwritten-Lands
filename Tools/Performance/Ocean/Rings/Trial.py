@@ -6,7 +6,7 @@ from hashlib import sha256
 from .Rings import ASSET, OUTLET, LIMITS, ROOT, stock, variant, verify_binary
 
 REVIEW = "Content/Python/CreekReview.py"
-OUTLET_DIGEST = "ee82728738bd5d2e87c8a603b271114b9c314e7f1b7251879166522f9c2486dd"
+OUTLET_DIGEST = "b500e6cb26e237e32329f6178d719542ca66420c0ec98b05e1ee7fbbb20b52cd"
 DIGEST = "6144c8147d734299ec25d7710d09fbe7d85486430733f0dbac9e63307b37a268"
 NAMES = {k: "M_CreekRing"+k.title() for k in LIMITS}
 FLAGS = {k: "-Ring"+k.title()+"Trial" for k in LIMITS}

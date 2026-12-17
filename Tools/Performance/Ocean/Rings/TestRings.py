@@ -83,6 +83,11 @@ class RingsTest(unittest.TestCase):
         compile(updated, Trial.REVIEW, "exec")
         self.assertEqual(Trial.review().count("@@ -"), 2)
         self.assertIn("assert len(water_selected)+len(saved_water)<=1", updated)
+        if Trial.uses_outlet(text):
+            self.assertIn('"-OutletSaved","M_RiverOutlet"', updated)
+            for marker in ("-FluxAudit", "-DrainageViews", "GENESIS_RILL DEFER player before setup"):
+                self.assertIn(marker, updated)
+            self.assertIn('"M_RiverOutlet","M_CreekRingFixed","M_CreekRingAge"):', updated)
         for arm in ("fixed", "age"):
             self.assertEqual(updated.count(Trial.NAMES[arm]), 2)
             self.assertEqual(updated.count(Trial.FLAGS[arm]), 1)
