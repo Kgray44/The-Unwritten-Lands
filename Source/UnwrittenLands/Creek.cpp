@@ -50,7 +50,13 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
             Range.Y=I;
         }
     }
+    // Only patch boundaries are shared with another patch or the stitch fan.
+    // Reuse one local grid for interiors. The persistent CreekNodes still
+    // covers every point for water, terrain and movement queries.
     TMap<FIntPoint,int32> Index;
+    const int Stride=D+1;
+    TArray<int32> PatchIds;
+    PatchIds.SetNumUninitialized(Stride*Stride);
     TArray<FVector> P,N;
     TArray<FVector2D> WaterUV;
     TArray<FLinearColor> Color;
@@ -58,17 +64,20 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     TArray<int32> Tri;
     const int Offset=Terrain.Num();
     int Reverse=0;
-    auto Node=[&](int I,int J,const FIntPoint& Range)
+    auto Node=[&](int I,int J,const FIntPoint& Range,bool Shared)
     {
         const FIntPoint Key(I,J);
-        if (const int32* Existing=Index.Find(Key)) return *Existing;
+        if (Shared)
+        {
+            if (const int32* Existing=Index.Find(Key)) return *Existing;
+        }
         const double X=I*Course.Pitch,Y=J*Course.Pitch;
         auto F=Coast::RillFace(double(I)/Course.Divisions,double(J)/Course.Divisions);
         const int K=(F.Y+128)*257+128+F.X;
         const double H=F.At(Z(K),Z(K+F.Step),Z(K+257*F.Step));
         auto V=Course.Vertex(Field,X,Y,H*.01,Range.X,Range.Y);
         const int32 Id=P.Emplace(X*100.,Y*100.,100.*(V.Bed+V.Depth));
-        Index.Add(Key,Id);
+        if (Shared) Index.Add(Key,Id);
         CreekBounds+=FVector2D(X*100.,Y*100.);
         if (Tidal && H<69.) MouthDepth.Add(Key,float(-H*.01));
         Bed.Emplace(X*100.,Y*100.,V.Bed*100.);
@@ -109,15 +118,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     {
         const int K=(Y+128)*257+X+128;
         if (const auto* Range=Region.Find(K))
-        {
-            for (int J=Y*D;J<(Y+1)*D;++J)
-            for (int I=X*D;I<(X+1)*D;++I)
-            {
-                const int A=Node(I,J,*Range),B=Node(I+1,J,*Range);
-                const int C=Node(I,J+1,*Range),E=Node(I+1,J+1,*Range);
-                Face(A,C,B); Face(B,C,E);
-            }
-        }
+            Coast::RillPatch(X,Y,D,PatchIds.GetData(),*Range,Node,Face);
         else BedIndices.Append({K,K+257,K+1,K+1,K+257,K+258});
     }
     CreekBounds=CreekBounds.ExpandBy(CreekPitch);

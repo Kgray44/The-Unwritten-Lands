@@ -568,3 +568,15 @@ The live air streaks now use the third response from StreakProjection. Dimension
 040-Walk ran without screenshots or fixed time, returning to follow after inspection. 979 sampled rain frames, mean 0.4632 ms on the game thread including submission, peak 1.4208 ms. 5,570 ground contacts and 193 character contacts. This is one local editor run.
 
 040-Pair passed movement, 27 wet and 21 dry swash probes, 152 nodes, 133 midpoints and storm runoff. Trace 025959 had 606 retained frames, p95 23.60 ms, GPU p95 17.42 ms, peak frame 31.45 ms. No reproduction of the 039 startup cluster. Keep 039 until verified publication. Reviews pending.
+
+040 published from 10c4071 after Win64 verification. F040 and O040 both recommend keeping the change. Peak transient white pixels in the inspection film fell from 10,682 to 5,505. Glints are included. The earlier cloud cost spike remains open.
+
+## 041 · Reuse creek corners during generation
+
+Adapted only the node walk from Living Horizon O02, PR 13 at cb89558. Each coarse patch reuses a scratch grid of (D+1)² IDs. Only perimeter vertices enter the temporary stitch map. The full water map and all render, collision and seam vertices stay in place. O04 water compaction stays out pending separate evidence. Restore the previous Creek.cpp walk and remove RillPatch and its test to roll back.
+
+MSVC Tests/RillPatch.cpp compared ownership, ordered vertices, faces and perimeter IDs at every resolution from 8 to 32. Local/Channel041 replayed the 040 and integrated assembly loops with the campaign's detached types. Of 25 recipes, 13 produced courses. All 52 render/tide comparisons matched ground, flow, banks, tangents, indices, bounds and both water maps. Windward temporary lookups fell from 269,312 to 16,832 and keys from 68,465 to 9,290. The 68,465 water points and 21,505 triangles remain unchanged.
+
+041-Banks kept the 2,714-sample water and bed digest 4c8baa67…, 1,517 stones and 1,454 tilted placements. Two editor creek builds took 48.89/50.53 ms versus 72.63/60.78 in 039-Banks. These are single runs. Shots 1453–56 cover grass, shade, beach and ford. 041-Side shots 1457–62 pair a return current with ring-off controls at 0.25, 0.50 and 0.75 seconds. 041-Ford shots 1463–74 include rain impacts, wet stones and tidal outlet. Ford depth rose from 26.33 to 27.57 cm.
+
+041-Pair passed host/client movement, 152 nodes, 133 midpoints, 27 wet and 21 dry swash probes and storm runoff. Trace 031253 retained 631 frames with p95 21.69 ms and GPU p95 18.01 ms. Six frames exceeded 33.3 ms including a 52.01 ms frame. Investigate the game thread spike separately. Keep 040 until verified. F041 and O041 pending.

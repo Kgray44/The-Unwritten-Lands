@@ -6,6 +6,28 @@
 
 namespace Coast
 {
+// Reuse a (d+1)^2 scratch grid across patches. Each row supplies the top
+// edge of the next. First visits stay in the original corner order, so a
+// shared vertex always samples the same reach as the full lattice walk.
+template<class RangeType,class EmitNode,class EmitFace>
+inline void RillPatch(int x,int y,int d,int* ids,const RangeType& range,
+                      const EmitNode& node,const EmitFace& face)
+{
+    const int stride=d+1;
+    for (int j=0;j<d;++j)
+    for (int i=0;i<d;++i)
+    {
+        const int u=x*d+i,v=y*d+j;
+        const int a=j*stride+i,b=a+1,c=a+stride,e=c+1;
+        if (!i && !j) ids[a]=node(u,v,range,true);
+        if (!j) ids[b]=node(u+1,v,range,true);
+        if (!i) ids[c]=node(u,v+1,range,true);
+        ids[e]=node(u+1,v+1,range,i+1==d || j+1==d);
+        face(ids[a],ids[c],ids[b]);
+        face(ids[b],ids[c],ids[e]);
+    }
+}
+
 // The subdivision divides each original collision triangle exactly. Only
 // cells touching a reach are visited, even on a two-kilometre island.
 // Metres throughout, except for the input height sampler in centimetres.
