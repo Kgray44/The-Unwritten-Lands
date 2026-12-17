@@ -96,8 +96,12 @@ public:
     virtual void DrawHUD() override;
     void Notify(const FString& Message);
     bool CleanView = false;
+    UPROPERTY(BlueprintReadOnly, Category="Weather")
+    bool ShowGusts = false;
     uint64 CaptureFrame = MAX_uint64;
 private:
+    void DrawGusts();
+    TWeakObjectPtr<class AIsland> LocalWeather;
     FString Caption;
     double HideAt = 0.;
 };
@@ -238,6 +242,12 @@ public:
     float MoonLux = .17f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Night", meta=(ClampMin="-6",ClampMax="6"))
     float NightExposureEV = -1.f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Night", meta=(ClampMin="0.5",ClampMax="1.5"))
+    float NightShadowGamma = 1.14f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Night", meta=(ClampMin="0",ClampMax="1"))
+    float MoonSpecular = 1.f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Night", meta=(ClampMin="0.25",ClampMax="1"))
+    float MoonCloudResolution = 1.f;
     bool ReverseDaylight();
     UFUNCTION(BlueprintPure, Category="Weather")
     float GustAt(FVector WorldPosition, double ServerSeconds, float LagSeconds = 0.f) const;
@@ -425,6 +435,7 @@ private:
     uint64 LastDaylightInput = MAX_uint64;
     uint64 LastWindInput = MAX_uint64;
     void ChangeWind();
+    void ToggleGusts();
     void AdjustFaceWind(float Step);
     uint64 LastQualityInput = MAX_uint64;
     uint64 LastViewInput = MAX_uint64;

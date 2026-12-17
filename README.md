@@ -12,7 +12,7 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 One persistent Genesis Core chat owns implementation and integration. At every playable slice it delegates Visual Fidelity and Optimization to its own Codex subagents using the same stable revision, queues a background package, and immediately starts the next slice. The subagents return focused changes to Core for integration. No separate user-managed refinement chats are required. Packaging runs independently, with a strict limit of **four versions including staging**.
 
-Windows Development packages through Local Gusts passed automated launch and movement checks. Trunks and boulders have simple collision. Grass and branches remain cosmetic. The host checks shared island identity before a second player joins.
+Windows Development packages through Moonlit Waters passed automated launch and movement checks. Trunks and boulders have simple collision. Grass and branches remain cosmetic. The host checks shared island identity before a second player joins.
 
 | Guide | Use it to |
 |---|---|
@@ -69,6 +69,8 @@ Hold the **right mouse button** to narrow the field of view and inspect the far 
 **P** hides or restores captions locally. **H** restores the help card. **O** takes a viewport screenshot and logs camera location, rotation and field of view. Look under the active user directory in Saved/Screenshots. Edit **MI_WildSea** for wind sea relief, crest lace, ripple damping and GaleResponse. Assign **MI_BreakingSea** to restore the previous water shader.
 
 In **Play.cmd**, stand near the beach with grass and firs in sight. Tap **Y** for a stronger wind. Keep still as gusts pass across the grass and treetops. The wind builds over seven seconds and the swell takes eighteen. Look along the shoreline for spray peeling off the crests. Press **Y** again to ease the wind.
+
+Press **J** to follow a gust where you stand. The arrow points downwind relative to the camera. The number gives mean wind speed. The three bars show relative gust strength 15 m upwind, here and 15 m downwind. Watch for a rise on the left, then in the middle, then on the right as the gust passes. Gusts can also fade or grow between samples. In a fixed showcase view the center sample follows the camera. Press **J** again to hide the display. Each player controls their own display.
 
 For a wind comparison, use **Showcase.cmd**. Press **4**, then **period** once for the shoreline. Give the swell 18 seconds to build. Watch for streaks of foam and spray leaving raised crests. Press **period** three more times for the clearing. Watch the grass at lower left and fir against the sky. The next two views show boughs and the forest edge. Switch to **1** without moving the camera and watch the trees settle before the sea.
 

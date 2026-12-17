@@ -31,7 +31,7 @@ FLAGS = ("ShoreWalk", "FrameAudit", "csvGpuStats", "SunsetTest", "InspectTest",
          "CloudBudget", "NoCloudShadow", "PairBalanced", "KeepPIEQuality", "ExpectBalanced",
          "MarramTrial", "GroundTrial", "DuneFloor", "LookDown", "GoldenTrial",
          "FiveFaces", "FaceRoute", "FaceAudit", "FaceShots", "FaceSequence", "PairedFace", "FaceControls",
-         "MoonRoute", "PairedMoon",
+         "MoonRoute", "PairedMoon", "MoonShadows", "MoonGlint", "MoonClouds", "GustDisplay",
          "WindMotion", "GaleTrial", "NoAir", "OriginalWind", "WindDial", "NoSpray", "NoFlutter",
          "WildTrial", "GustProbe", "CrossTrial", "CrossMid", "WaterBurst")
 

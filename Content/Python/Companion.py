@@ -18,6 +18,9 @@ paired_wind = "-PairedWind" in u.SystemLibrary.get_command_line()
 paired_face = "-PairedFace" in u.SystemLibrary.get_command_line()
 wind_dial = "-WindDial" in u.SystemLibrary.get_command_line()
 paired_moon = "-PairedMoon" in u.SystemLibrary.get_command_line()
+gust_display = "-GustDisplay" in u.SystemLibrary.get_command_line()
+moon_clouds = "-MoonClouds" in u.SystemLibrary.get_command_line()
+assert not moon_clouds or paired_moon
 assert not paired_moon or (paired_face and not wind_dial)
 weather_key = "Five" if paired_moon else "Four"
 assert not wind_dial or paired_face
@@ -126,6 +129,12 @@ def tick(dt):
             u.log(f"GENESIS_PAIR joined {last} elapsed_s={time.monotonic()-requested:.3f} "
                   f"terrain={joined[-2]} grove={joined[-1]}")
             pc.toggle_view()
+            if gust_display:
+                key("+key J")
+                key("-key J")
+            if moon_clouds:
+                for w in (host,peer):
+                    gs.get_actor_of_class(w,u.Island).set_editor_property("moon_cloud_resolution",.75)
             if paired_face:
                 authority = gs.get_actor_of_class(host,u.Island)
                 authority.set_editor_property("transition_seconds",8.)
@@ -155,6 +164,10 @@ def tick(dt):
         elif stage == 2:
             key("-key W")
             key("-key LeftShift")
+            if gust_display:
+                assert pc.get_hud().get_editor_property("show_gusts")
+                assert not local.get_controller().get_hud().get_editor_property("show_gusts")
+                u.log("GENESIS_GUSTS client only")
             if paired_face:
                 key("+key One")
                 key("-key One")
@@ -210,6 +223,8 @@ def tick(dt):
                         assert .69<island.swell_at(now)<.8
                         assert abs(island.swell_at(now+5.)-.69)<.001
                         light,=island.get_components_by_class(u.DirectionalLightComponent)
+                        assert abs(light.get_editor_property("cloud_shadow_map_resolution_scale")-
+                                   island.get_editor_property("moon_cloud_resolution"))<.001
                         assert abs(light.get_editor_property("intensity")-island.get_editor_property("moon_lux"))<.001
                         u.log(f"GENESIS_PAIRED_MOON direction={light.get_forward_vector()}")
                     else:

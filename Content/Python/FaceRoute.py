@@ -13,6 +13,14 @@ editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
 moon = "-MoonRoute" in options
+if moon:
+    coast=gs.get_actor_of_class(editor.get_editor_world(),u.Island)
+    if "-MoonShadows" in options:
+        coast.set_editor_property("night_shadow_gamma",1.23)
+    if "-MoonGlint" in options:
+        coast.set_editor_property("moon_specular",.7)
+    if "-MoonClouds" in options:
+        coast.set_editor_property("moon_cloud_resolution",.75)
 if "-CrossTrial" in options or "-CrossMid" in options:
     assert "-WildTrial" not in options and "-OriginalWind" not in options
     coast=gs.get_actor_of_class(editor.get_editor_world(),u.Island)

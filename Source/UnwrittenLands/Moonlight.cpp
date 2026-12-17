@@ -60,6 +60,8 @@ void AIsland::ApplyNight(float Amount)
         Key->SetAtmosphereSunLightIndex(1);
         Key->SetAtmosphereSunDiskColorScale(FLinearColor::Black);
         Key->bCastCloudShadows=true;
+        Key->CloudShadowMapResolutionScale=MoonCloudResolution;
+        Key->SetSpecularScale(MoonSpecular);
         Key->SetIntensity(0.f);
         Key->RegisterComponent();
         Moonlight=Key;
@@ -78,7 +80,7 @@ void AIsland::ApplyNight(float Amount)
         S.bOverride_LocalExposureShadowContrastScale=true;
         S.LocalExposureShadowContrastScale=.67f;
         S.bOverride_ColorGammaShadows=true;
-        S.ColorGammaShadows=FVector4(1.0,1.0,1.0,1.14);
+        S.ColorGammaShadows=FVector4(1.0,1.0,1.0,NightShadowGamma);
         Meter->RegisterComponent();
         Eyes=Meter;
 

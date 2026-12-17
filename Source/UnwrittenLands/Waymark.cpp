@@ -5,6 +5,8 @@
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/GameStateBase.h"
+#include "Camera/PlayerCameraManager.h"
 #include "HAL/FileManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Paths.h"
@@ -61,11 +63,63 @@ void AWaymarkHUD::Notify(const FString& Message)
     HideAt = GetWorld()->GetTimeSeconds() + (Caption.Contains(TEXT("\n")) ? 8.0 : 4.5);
 }
 
+void AWaymarkHUD::DrawGusts()
+{
+    if (!LocalWeather.IsValid())
+    {
+        TActorIterator<AIsland> It(GetWorld());
+        if (!It) return;
+        LocalWeather=*It;
+    }
+    auto* PC=GetOwningPlayerController();
+    if (!PC || !PC->PlayerCameraManager || !LocalWeather->Ready) return;
+    const auto* Camera=PC->PlayerCameraManager.Get();
+    const auto* State=GetWorld()->GetGameState();
+    const double Time=State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+    const FVector2D Wind=LocalWeather->WindAt(Time);
+    const double Speed=Wind.Size();
+    const FVector2D Dir=Wind.GetSafeNormal();
+    const FVector Here=PC->GetPawn() && PC->GetViewTarget()==PC->GetPawn()
+        ? PC->GetPawn()->GetActorLocation() : Camera->GetCameraLocation();
+    const float Scale=FMath::Min(FMath::Clamp(Canvas->ClipY/840.f,1.f,2.f),Canvas->ClipX/330.f);
+    const float X=22.f*Scale, Y=22.f*Scale;
+    UFont* Font=GEngine->GetMediumFont();
+    const FLinearColor Ink(.97f,.95f,.83f);
+    const FLinearColor Seafoam(.33f,.87f,.76f);
+    DrawRect(FLinearColor(.008f,.021f,.024f,.83f),X,Y,282*Scale,86*Scale);
+    DrawText(FString::Printf(TEXT("Mean wind   %.1f m/s"),Speed),Ink,X+40*Scale,Y+9*Scale,Font,Scale);
+    DrawText(TEXT("J   Hide"),Ink,X+218*Scale,Y+9*Scale,Font,Scale);
+    if (Speed>.01)
+    {
+        const double Angle=FMath::Atan2(Dir.Y,Dir.X)-FMath::DegreesToRadians(Camera->GetCameraRotation().Yaw);
+        const FVector2D Along(FMath::Sin(Angle),-FMath::Cos(Angle)), Across(-Along.Y,Along.X);
+        const FVector2D Mid(X+22*Scale,Y+18*Scale);
+        const FVector2D Head=Mid+Along*(9*Scale);
+        auto Line=[&](FVector2D A){ DrawLine(A.X,A.Y,Head.X,Head.Y,Seafoam,2*Scale); };
+        Line(Mid-Along*(9*Scale));
+        Line(Head-(Along+Across)*(5*Scale));
+        Line(Head-(Along-Across)*(5*Scale));
+    }
+    // Three simultaneous samples of the shared gust envelope, not a forecast.
+    const TCHAR* Labels[]={TEXT("15 m upwind"),TEXT("Gust here"),TEXT("15 m downwind")};
+    for (int32 Index=0;Index<3;++Index)
+    {
+        const FVector Point=Here+FVector(Dir,0.)*(1500.*(Index-1));
+        const float Fraction=Speed>.01 ? LocalWeather->GustAt(Point,Time) : 0.f;
+        const float Left=X+(12+Index*88)*Scale;
+        DrawText(Labels[Index],Ink,Left,Y+37*Scale,Font,.78f*Scale);
+        DrawRect(FLinearColor(.13f,.19f,.20f,.9f),Left,Y+61*Scale,78*Scale,9*Scale);
+        if (Fraction>0.f)
+            DrawRect(Index==1 ? Ink : Seafoam,Left,Y+61*Scale,78*Scale*Fraction,9*Scale);
+    }
+}
+
 void AWaymarkHUD::DrawHUD()
 {
     Super::DrawHUD();
     if (CleanView || CaptureFrame==GFrameCounter) return;
     if (!Canvas || !GEngine || Canvas->ClipX < 120.f || Canvas->ClipY < 90.f) return;
+    if (ShowGusts) DrawGusts();
     const double Now = GetWorld()->GetTimeSeconds();
     const bool Intro = Caption.IsEmpty();
     const double Remaining = (Intro ? 7.0 : HideAt) - Now;
@@ -110,12 +164,12 @@ void AHorizonController::ShowControls()
     if (auto* Overlay=Cast<AWaymarkHUD>(GetHUD())) Overlay->CleanView=false;
     if (FParse::Param(FCommandLine::Get(),TEXT("FiveFaces")))
     {
-        Notify(TEXT("1-5  Weather     Y  Calm or restore     [  ]  Wind speed\nComma  Crosswind     Period  Next view     P  HUD     O  Photo"));
+        Notify(TEXT("1-5  Weather     Y  Calm or restore     [  ]  Wind speed     J  Gusts\nComma  Crosswind     Period  Next view     P  HUD     O  Photo"));
         return;
     }
     Notify(GetNetMode() == NM_Standalone
-        ? TEXT("K  Save     L  Latest     B  Cycle saves     N  New island\nV  View    T  Sunset    Y  Wind    G  Graphics    P  HUD    O  Photo")
-        : TEXT("WASD  Move     Mouse  Look     Shift  Sprint     Space  Jump\nV  View     G  Graphics     Host only     T  Sunset     Y  Wind"));
+        ? TEXT("K  Save     L  Latest     B  Cycle saves     N  New island\nV  View    T  Sunset    Y  Wind    J  Gusts    G  Graphics    P  HUD    O  Photo")
+        : TEXT("WASD  Move     Mouse  Look     Shift  Sprint     Space  Jump\nV  View     G  Graphics     J  Gusts     Host only     T  Sunset     Y  Wind"));
 }
 
 bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallback)

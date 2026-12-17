@@ -86,6 +86,11 @@ class ShoreWalk:
         self.lens = 0
         self.focus_test = "-InspectTest" in cmdline
         self.wind_test = "-WindTest" in cmdline
+        self.gust_display = "-GustDisplay" in cmdline
+        if self.gust_display:
+            assert self.wind_test and self.focus_test
+            self.overlay = pawn.get_controller().get_hud()
+            assert not self.overlay.get_editor_property("show_gusts")
         self.wind_stage = 0
         self.wind_release = False
         self.wind_last = None
@@ -155,6 +160,17 @@ class ShoreWalk:
         gap = math.dist((eye.x, eye.y, eye.z), (pos.x, pos.y, pos.z))
         if t >= self.next_sample:
             self.next_sample += 1
+            if self.gust_display:
+                if self.next_sample==1:
+                    send("Input.+key J")
+                    send("Input.-key J")
+                elif self.next_sample in (2,7):
+                    assert self.overlay.get_editor_property("show_gusts")
+                    wind=self.island.wind_at(now)
+                    line=[self.island.gust_at(pos+u.Vector(wind.x,wind.y,0.)*(offset/air),now,0.)
+                          for offset in (-1500.,0.,1500.)]
+                    assert all(0.<=g<=1. for g in line)
+                    u.log(f"GENESIS_GUSTS mean={air:.2f} samples={line}")
             u.log(f"GENESIS_ROUTE t={t:.2f} x_cm={x:.1f} y_cm={y:.1f} z_cm={z:.1f} vx={speed:.1f} gap_cm={gap:.1f} grounded={grounded}")
             if shots and self.next_sample in (2,7):
                 send("Shot")
@@ -253,6 +269,9 @@ class ShoreWalk:
                     send("Shot")
                 self.lens = 2
             elif self.lens == 2 and elapsed >= 3.5:
+                if self.gust_display:
+                    send("Input.+key J")
+                    send("Input.-key J")
                 send("Input.-key RightMouseButton")
                 self.lens = 3
             elif self.lens == 3 and elapsed >= 4.5:
@@ -261,6 +280,8 @@ class ShoreWalk:
                 u.log(f"GENESIS_INSPECT restored={fov}")
                 if self.wind_test:
                     assert self.wind_stage == 4 and gain > 1.55
+                if self.gust_display:
+                    assert not self.overlay.get_editor_property("show_gusts")
                 return True
         return False
 

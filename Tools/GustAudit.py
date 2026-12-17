@@ -1,6 +1,7 @@
 """Compare fixed-step scalar wind fields or fixed-camera PNG sequences.
 
     python -B Tools/GustAudit.py trace gusts.txt --interval .1
+    GustTrace display probe | python -B Tools/GustAudit.py trace - --interval .1 --display
     python -B Tools/GustAudit.py images frames/*.png --interval .4 --crop .02 .42 .36 .95
 
 Trace rows are simultaneous scalar samples at distinct locations. Compare the
@@ -78,13 +79,37 @@ def audit(values, interval):
     return result
 
 
-def trace(stream, interval, time_column=False):
+def display_lag(data, interval):
+    """Positive lag means the downwind sample follows the upwind one."""
+    if data.shape[1]!=3:
+        raise ValueError("Display needs upwind, center and downwind columns")
+    span = min(len(data)//3, int(5./interval))
+    pairs = {}
+    for i, name in enumerate(("upwind_to_here", "here_to_downwind")):
+        a,b = data[:,i], data[:,i+1]
+        def correlation(lag):
+            x,y = (a[:-lag], b[lag:]) if lag>0 else (a[-lag:], b[:lag]) if lag<0 else (a,b)
+            return float(normalized(x) @ normalized(y))
+        values = [(lag,correlation(lag)) for lag in range(-span,span+1)]
+        valid = [(lag,r) for lag,r in values if math.isfinite(r)]
+        if not valid:
+            pairs[name] = None
+            continue
+        lag,r = max(valid, key=lambda entry: (entry[1],-abs(entry[0])))
+        pairs[name] = dict(lag_s=round(lag*interval,8), r=r, simultaneous_r=values[span][1])
+    return pairs
+
+
+def trace(stream, interval, time_column=False, display=False):
     data = np.loadtxt(stream, ndmin=2, max_rows=8193)
     if time_column:
         if not np.allclose(np.diff(data[:, 0]), interval, atol=1e-5, rtol=1e-3):
             raise ValueError("Timestamps do not match the specified cadence")
         data = data[:, 1:]
-    return audit(data, interval)
+    report = audit(data, interval)
+    if display:
+        report["display"] = display_lag(data, interval)
+    return report
 
 
 def images(patterns, crop, interval):
@@ -121,6 +146,7 @@ if __name__ == "__main__":
     field = modes.add_parser("trace")
     field.add_argument("file", help="Whitespace table or - for stdin")
     field.add_argument("--time-column", action="store_true")
+    field.add_argument("--display", action="store_true", help="Scan three gust bars for +/- 5 s lag")
     burst = modes.add_parser("images")
     burst.add_argument("frames", nargs="+")
     burst.add_argument("--crop", nargs=4, type=float, default=(0., 0., 1., 1.))
@@ -130,7 +156,7 @@ if __name__ == "__main__":
     try:
         if args.mode == "trace":
             source = sys.stdin if args.file == "-" else args.file
-            report = trace(source, args.interval, args.time_column)
+            report = trace(source, args.interval, args.time_column, args.display)
         else:
             report = images(args.frames, args.crop, args.interval)
         print(json.dumps(report, allow_nan=False, indent=2))

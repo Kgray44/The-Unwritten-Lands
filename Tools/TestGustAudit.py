@@ -18,6 +18,15 @@ except ModuleNotFoundError as exc:
 
 
 class GustTests(unittest.TestCase):
+    def test_display_delay_and_calm(self):
+        a = np.random.default_rng(109).normal(size=240)
+        line = np.column_stack([a,np.roll(a,16),np.roll(a,32)])
+        for samples,expected in ((line,1.6),(line[:,::-1],-1.6)):
+            for pair in GustAudit.display_lag(samples,.1).values():
+                self.assertEqual(pair["lag_s"],expected)
+                self.assertAlmostEqual(pair["r"],1.)
+        self.assertTrue(all(p is None for p in GustAudit.display_lag(line*0,.1).values()))
+
     def test_repeat_and_synchrony(self):
         t = np.arange(1800) * .1
         wave = np.sin(2*np.pi*t/15)

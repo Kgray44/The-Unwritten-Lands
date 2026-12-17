@@ -184,7 +184,7 @@ def enqueue(summary, level, limitations):
             summary=summary,
             map=level,
             limitations=limitations,
-            controls="WASD, mouse, Space, V, Shift, hold RMB to focus, H help, T sunset and Y wind (host), G graphics, P HUD, O photo. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
+            controls="WASD, mouse, Space, V, Shift, hold RMB to focus, H help, T sunset and Y wind (host), J local gusts, G graphics, P HUD, O photo. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
             engine="5.9.0-61469031",
             dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS",
             target="Win64 Development",
