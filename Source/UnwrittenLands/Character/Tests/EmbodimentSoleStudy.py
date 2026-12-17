@@ -18,6 +18,8 @@ done = False
 start = None
 stage = -1
 views = (0.,0.,180.,90.,-90.)
+departure = airborne = landing = 0
+first_motion = None
 frames = 0
 
 
@@ -34,6 +36,9 @@ def advance(now,pawn):
     global start, stage, frames, last_checks
     stage += 1
     if stage==len(views):
+        if "-ExplorerSoleWalk" in args:
+            start = now
+            return
         finish("PASS sole study stances=5 samples=60")
         return
     frames = 0
@@ -49,6 +54,55 @@ def advance(now,pawn):
     boom.set_editor_property("socket_offset",u.Vector(0.,0.,0.),mode)
     boom.set_editor_property("target_offset",u.Vector(0.,0.,9.-half),mode)
     boom.set_editor_property("target_arm_length",98.,mode)
+
+
+def depart(pawn,motion,world):
+    # Camera faces +Y. Walk backwards relative to the camera along -Y,
+    # then jump and land on the same plane. Never move the character by hand.
+    global departure, airborne, landing, first_motion
+    pc = pawn.get_controller()
+    pos = pawn.get_actor_location()
+    vel = pawn.get_velocity()
+    grounded = pawn.character_movement.is_moving_on_ground()
+
+    def key(change):
+        u.SystemLibrary.execute_console_command(world,"Input."+change[0]+"key "+change[1:],pc)
+
+    if departure == 0:
+        assert grounded and vel.length()<1.
+        key("+S")
+    if departure == 19:
+        key("+SpaceBar")
+    if departure == 23:
+        key("-SpaceBar")
+    if departure == 73:
+        key("-S")
+    if vel.length()>1. and first_motion is None:
+        first_motion = motion.sole_checks
+    if 6<=departure<73:
+        assert vel.y < -50. and motion.sole_checks==first_motion, (vel,motion.sole_checks,first_motion)
+    if not grounded:
+        airborne += 1
+    elif airborne and not landing:
+        landing = departure
+    mesh = pawn.mesh
+    joints = [mesh.get_socket_location(name+"_"+side)-pos
+              for side in ("l","r") for name in ("thigh","calf","foot","ball")]
+    coords = [x for p in joints for x in (p.x,p.y,p.z)]
+    assert all(math.isfinite(k) and abs(k)<170. for k in coords)
+    values = ",".join("%.4f"%v for v in coords)
+    u.log(f"EMBODY_DEPART frame={departure} ground={int(grounded)} checks={motion.sole_checks} "
+          f"position={pos.x:.4f},{pos.y:.4f},{pos.z:.4f} joints={values}")
+    if departure == 142:
+        assert airborne>15 and landing>30 and 17300.<pos.y<17700. and grounded and vel.length()<1.
+        assert abs(pos.x-3270.)<10.
+        if "-ExplorerSoleFit" in args:
+            assert first_motion is not None and motion.sole_checks>first_motion
+        else:
+            assert motion.sole_checks==0
+        u.log(f"EMBODY_DEPART PASS flight={airborne} landing={landing}")
+        finish("PASS sole study stances=5 samples=60")
+    departure += 1
 
 
 def tick(dt):
@@ -78,6 +132,9 @@ def tick(dt):
             advance(now,pawn)
             return
         assert pawn==first and now-start<4.
+        if stage==len(views):
+            depart(pawn,pawn.get_component_by_class(u.ExplorerMotion),world)
+            return
         if now-start<1.8:
             return
         motion = pawn.get_component_by_class(u.ExplorerMotion)

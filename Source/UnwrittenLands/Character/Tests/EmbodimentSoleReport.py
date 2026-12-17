@@ -5,7 +5,7 @@ criterion. Classification here is for the sampled tread, not all footwear.
 """
 import argparse
 from collections import Counter
-from math import isfinite
+from math import dist, isfinite
 from pathlib import Path
 import re
 from statistics import median
@@ -77,6 +77,40 @@ def inspect(path):
     return flags,counts,shots,patches
 
 
+def departure(path):
+    s = path.read_text(encoding="utf-8-sig",errors="replace")
+    if "-ExplorerSoleWalk" not in s:
+        return None
+    need("EMBODY_DEPART PASS" in s,"Missing release checks")
+    rows = re.findall(r"EMBODY_DEPART frame=(\d+) ground=(\d) checks=(\d+) position=(\S+) joints=(\S+)",s)
+    need([int(row[0]) for row in rows]==list(range(143)), "Missing release poses")
+    poses = []
+    for _,ground,checks,location,offsets in rows:
+        xyz,joints = list(map(float,location.split(","))),list(map(float,offsets.split(",")))
+        need(len(xyz)==3 and len(joints)==24 and all(isfinite(v) for v in xyz+joints),"Bad release sample")
+        poses.append((xyz,int(ground),[joints[i:i+3] for i in range(0,24,3)]))
+    need(len({row[2] for row in rows[6:73]})==1, "Correction trace while moving")
+    return poses
+
+
+def compare_departure(a,b):
+    if a is None and b is None:
+        return
+    need(a and b, "Require both runs")
+    capsule = max(dist(x[0],y[0]) for x,y in zip(a,b))
+    print(f"Maximum capsule difference {capsule:.4f} cm")
+    need(capsule<=.1 and all(x[1]==y[1] for x,y in zip(a,b)), "Motion or landing changed")
+    span = delta = 0.
+    for x,y in zip(a,b):
+        for i in (0,1,2,4,5,6):
+            span = max(span,abs(dist(*x[2][i:i+2])-dist(*y[2][i:i+2])))
+    for i in range(12,73):
+        delta = max(delta,max(dist(x,y) for x,y in zip(a[i][2],b[i][2])))
+    print(f"Maximum segment length change {span:.4f} cm, moving joint difference after 0.20 s {delta:.4f} cm")
+    need(span<.1 and delta<.25, "Inspect leg lengths or release")
+    print("PASS matched capsule, landing, leg lengths and moving pose")
+
+
 def compare(base,test):
     a,n,ids,x = base
     b,m,other,y = test
@@ -98,3 +132,4 @@ if __name__=="__main__":
     control = inspect(args.control)
     if args.trial:
         compare(control,inspect(args.trial))
+        compare_departure(departure(args.control),departure(args.trial))
