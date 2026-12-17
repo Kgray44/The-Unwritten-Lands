@@ -65,15 +65,73 @@ struct FHeightBlock
     std::array<double, Width * Width> HeightCm;
 };
 
+// For a complete island only. Prepare once, then share a const view until
+// all readers finish. For a few nearby blocks, sample the edges directly.
+class FSharedEdges
+{
+    static constexpr int Side = 257;
+    static constexpr int Step = FHeightBlock::Cells;
+    static constexpr int Internal = (Side - 1) / Step - 1;
+
+    // Coordinates are unsigned lattice offsets (0..256). Horizontal
+    // seams own crossings. Vertical seam columns omit those rows.
+    static int Index(int X, int Y)
+    {
+        if (X < 0 || Y < 0 || X >= Side || Y >= Side) return -1;
+        if (Y > 0 && Y < Side - 1 && Y % Step == 0) return (Y / Step - 1) * Side + X;
+        if (X <= 0 || X >= Side - 1 || X % Step != 0) return -1;
+        return Internal * Side + (X / Step - 1) * (Side - Internal) +
+            Y - (std::min)(Internal, Y / Step);
+    }
+
+public:
+    static constexpr int Samples = Internal * (2 * Side - Internal);
+
+    template<typename Cancelled>
+    bool Prepare(const FRecipe& R, Cancelled IsCancelled)
+    {
+        Recipe.reset();
+        if (!R.Valid()) return false;
+        const Coast::Field Field{R.Seed, R.Radius, R.Relief};
+        const double Pitch = R.Radius / 128.;
+        for (int Y = 0; Y < Side; ++Y)
+        {
+            if (IsCancelled()) return false;
+            const bool WholeRow = Y > 0 && Y < Side - 1 && Y % Step == 0;
+            for (int X = WholeRow ? 0 : Step; X < (WholeRow ? Side : Side - 1); X += WholeRow ? 1 : Step)
+            {
+                const int I = Index(X, Y);
+                Heights[I] = Coast::TerrainHeight(Field, R.Version, (X - 128) * Pitch, (Y - 128) * Pitch) * 100.;
+            }
+        }
+        Recipe = R;
+        return true;
+    }
+
+    bool Matches(const FRecipe& R) const { return Recipe && *Recipe == R; }
+
+    std::optional<double> At(int X, int Y) const
+    {
+        const int I = Index(X, Y);
+        if (I < 0 || !Recipe) return {};
+        return Heights[I];
+    }
+private:
+    std::optional<FRecipe> Recipe;
+    std::array<double, Samples> Heights{};
+};
+
 // Shared edges use the same signed integer lattice as AIsland::Build.
 // These are source heights only. Creek carving and collision still belong to
 // Core. A cancelled or invalid block must never be submitted.
 template<typename Cancelled>
-std::optional<FHeightBlock> Sample(const FIdentity& Id, Cancelled IsCancelled)
+std::optional<FHeightBlock> Sample(const FIdentity& Id, Cancelled IsCancelled,
+                                   const FSharedEdges* Shared = nullptr)
 {
     const auto& R = Id.Recipe;
     const auto& K = Id.Chunk;
     if (!R.Valid() || !K.Valid() || K.Layer == ELayer::Vegetation) return {};
+    if (Shared && !Shared->Matches(R)) return {};
     FHeightBlock Out;
     const Coast::Field Field{R.Seed, R.Radius, R.Relief};
     const double Step = Field.Radius / 128.;
@@ -82,9 +140,11 @@ std::optional<FHeightBlock> Sample(const FIdentity& Id, Cancelled IsCancelled)
         if (IsCancelled()) return {};
         for (int I = 0; I < Out.Width; ++I)
         {
-            const double X = (K.X * Out.Cells + I) * Step;
-            const double Y = (K.Y * Out.Cells + J) * Step;
-            Out.HeightCm[J * Out.Width + I] = Coast::TerrainHeight(Field, R.Version, X, Y) * 100.;
+            const int X = K.X * Out.Cells + I;
+            const int Y = K.Y * Out.Cells + J;
+            const auto Edge = Shared ? Shared->At(X + 128, Y + 128) : std::nullopt;
+            Out.HeightCm[J * Out.Width + I] = Edge ? *Edge :
+                Coast::TerrainHeight(Field, R.Version, X * Step, Y * Step) * 100.;
         }
     }
     return Out;

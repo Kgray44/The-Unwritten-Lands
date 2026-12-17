@@ -26,6 +26,17 @@ void Lattice(const FRecipe& World)
     const double Step = Field.Radius / 128.;
     std::vector<double> Grid(257 * 257, std::numeric_limits<double>::quiet_NaN());
     unsigned Repeated = 0;
+    FSharedEdges Shared;
+    int Rows = 0;
+    const auto Continue = [] { return false; };
+    assert(!Shared.Prepare(World, [&] { return ++Rows == 10; }));
+    assert(!Shared.At(16, 0) && !Shared.Matches(World));
+    assert(Shared.Prepare(World, Continue));
+    assert(!Shared.At(-1, 16) && !Shared.At(16, 257) && !Shared.At(0, 0));
+    auto Edited = World;
+    ++Edited.Assets;
+    assert(!Sample({Edited, Centre}, Continue, &Shared));
+    int Interior = 0;
     // An odd stride permutes the 256 chunks, simulating unordered completion.
     for (int I = 0; I < 256; ++I)
     {
@@ -33,12 +44,15 @@ void Lattice(const FRecipe& World)
         const FChunk Key{Slot % 16 - 8, Slot / 16 - 8, ELayer::Terrain};
         const auto Block = Sample({World, Key}, [] { return false; });
         assert(Block);
+        const auto Cached = Sample({World, Key}, Continue, &Shared);
+        assert(Cached && Cached->HeightCm == Block->HeightCm);
         for (int Y = 0; Y < Block->Width; ++Y)
         for (int X = 0; X < Block->Width; ++X)
         {
             const double Cm = Block->HeightCm[Y * Block->Width + X];
             const int Row = Key.Y * Block->Cells + Y + 128;
             const int Col = Key.X * Block->Cells + X + 128;
+            if (!Shared.At(Col, Row)) ++Interior;
             auto& Height = Grid[Row * 257 + Col];
             if (!std::isnan(Height))
             {
@@ -49,6 +63,9 @@ void Lattice(const FRecipe& World)
         }
     }
     assert(Repeated == 256 * 17 * 17 - 257 * 257);
+    assert(FSharedEdges::Samples == 7485 && Interior + FSharedEdges::Samples == 257 * 257);
+    assert(!Shared.Prepare(World, [] { return true; }) && !Shared.At(16, 0));
+    std::printf("edge_bytes=%zu calls=%d\n", sizeof(Shared), Interior + FSharedEdges::Samples);
     Coast::U32 Full = Coast::Scramble(World.Seed ^ Coast::U32(World.Version));
     auto Tiled = Full;
     for (int Y = -128; Y <= 128; ++Y)
