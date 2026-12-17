@@ -43,7 +43,7 @@ float twill=sin((cm.y+bands.x*5.78)*27.)*sin(cm.x*24.)*saturate(1.-length(fwidth
 float broken=sin(1.68*cm.x+sin(cm.y*.34))+cos(2.76*cm.y+.91*cm.x)+sin(7.5*cm.y+sin(12.*cm.x));
 float2 edge=float2(min(q.x,1.-q.x)*78.,(1.-q.y)*112.);
 float hem=min(edge.x,edge.y);
-float line=saturate(1.-abs(hem-1.35)*3.)+.75*saturate(1.-abs(hem-5.5)*3.);
+float piping=saturate(1.-abs(hem-1.35)*3.)+.75*saturate(1.-abs(hem-5.5)*3.);
 float along=edge.x<edge.y ? cm.y : cm.x;
 float diamond=abs(frac(along/5.6)-.5)*3.+abs(hem-3.45);
 float braid=1.-smoothstep(.17,.51,abs(diamond-1.34));
@@ -51,7 +51,7 @@ float stitch=(1.-smoothstep(.1,.38,abs(hem-.52)))*smoothstep(.13,.29,frac(along*
 float wear=.045*sin(cm.y*.32+.2*sin(cm.x))+.024*broken*f+.09*twill+.12*pow(q.y,5.);
 float3 dye=lerp(Lining.rgb,Wool.rgb,step(0.,Side));
 dye*=lerp(.58,1.,smoothstep(.7,6.,hem));
-dye=lerp(dye,Braid.rgb,saturate(.78*line+.65*braid+.75*stitch*f));
+dye=lerp(dye,Braid.rgb,saturate(.78*piping+.65*braid+.75*stitch*f));
 dye*=Cloth.g*(1.+wear)*(1.-.51*wet);
 float3 brass=Metal.rgb*Cloth.g*(1.+.072*broken);
 return saturate(lerp(dye,brass,Cloth.b));
