@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 
 using Original::Frame;
 using Original::Point;
@@ -26,9 +27,8 @@ static void require(bool ok, int step, const char* field)
 }
 
 // Stand, run, wet turns, changing tide under pack, gusts with shoulder lift.
-static Sequence sequence(int route)
+static void sequence(int route, Sequence& frames)
 {
-    Sequence frames{};
     Frame f;
 #if defined(UL_TRIAL_TUNIC)
     // Fixed, synthetic contact field in the shoulder frame. The same
@@ -84,7 +84,6 @@ static Sequence sequence(int route)
         previous=arms;
         frames[i]=f;
     }
-    return frames;
 }
 
 template<class A> static void fit(A& c, int route)
@@ -139,22 +138,30 @@ static void verify()
     static_assert(sizeof(Cloth)-sizeof(Packed::Cloth)==6*Cloth::N*4);
     static_assert(sizeof(Both::Cloth)==sizeof(Packed::Cloth));
     static_assert(sizeof(Prefix::Cloth)==sizeof(Cloth));
-    Cloth a;
-    Packed::Cloth b;
-    Prefix::Cloth c;
-    Both::Cloth d;
-    Limits::Cloth e;
-    Combined::Cloth g;
+    // Six cloth states and several sequences can exceed the default
+    // Windows thread stack as the production solver grows.
+    struct States
+    {
+        Cloth OriginalState;
+        Packed::Cloth PackedState;
+        Prefix::Cloth PrefixState;
+        Both::Cloth BothState;
+        Limits::Cloth LimitsState;
+        Combined::Cloth CombinedState;
+    };
+    const auto states=std::make_unique<States>();
+    auto& [a,b,c,d,e,g]=*states;
+    const auto frames=std::make_unique<Sequence>();
     for (int route=0;route<Routes;++route)
     {
-        const auto frames=sequence(route);
+        sequence(route,*frames);
         fit(a,route); fit(b,route); fit(c,route); fit(d,route);
         fit(e,route); fit(g,route);
         compare(a,b,-1); compare(a,c,-1); compare(a,d,-1);
         compare(a,e,-1); compare(a,g,-1);
         for (int i=0;i<Steps;++i)
         {
-            const auto& f=frames[i];
+            const auto& f=(*frames)[i];
             advance(a,f,i); advance(b,f,i); advance(c,f,i); advance(d,f,i);
             advance(e,f,i); advance(g,f,i);
             for (const Point p : a.Position)
@@ -188,7 +195,9 @@ int main(int argc, char** argv)
     verify();
     if (std::strcmp(argv[1],"verify")==0) return 0;
     if (std::strcmp(argv[1],"pairs")!=0) return 2;
-    const auto frames=sequence(3);
+    const auto data=std::make_unique<Sequence>();
+    sequence(3,*data);
+    const Sequence& frames=*data;
     using Run=double (*)(const Sequence&);
     Run runs[]={measure<Cloth>,measure<Packed::Cloth>,measure<Prefix::Cloth>,measure<Both::Cloth>,
                 measure<Limits::Cloth>,measure<Combined::Cloth>};
