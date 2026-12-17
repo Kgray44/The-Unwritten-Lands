@@ -20,7 +20,7 @@ STAMP = re.compile(r"^\[([\d.:-]+)\]\[\s*(\d{1,3})\]")
 KEY = re.compile(
     r"Cmd: MAP LOAD FILE=|LogWorld: Bringing World |IpNetDriver listening |LogNet: Join succeeded:|"
     r"GENESIS_(?:SHINGLE|CREEK|SEA|GROVE|ISLAND|CREEK_PAIR|SWASH_PAIR|RUNOFF_PAIR|"
-    r"PAIR_BALANCED|PAIR_RESTORE)\b|GENESIS_PAIR (?:joined|PASS)\b|Capture started\. CSV ID:|"
+    r"PAIR_BALANCED|PAIR_RESTORE|GROUND_\w+)\b|GENESIS_PAIR (?:joined|PASS)\b|Capture started\. CSV ID:|"
     r"Capture Ended\. Writing CSV|LogExit: Exiting\.|Log file closed,")
 SMOKE = re.compile(r"LogLoad: (?:LoadMap:|Took .*seconds to LoadMap|\(Engine Initialization\))|"
                    r"GENESIS_EXPLORER|LogCharacterMovement: VeryVerbose: .*FindFloor:|LogCore: Engine exit requested")
@@ -37,7 +37,7 @@ def check(valid):
         raise ValueError("Unexpected or incomplete B11 evidence")
 
 
-def identity(lines):
+def identity(lines, mode):
     def launch(label):
         matches = [line[len(label):] for line in lines if line.startswith(label)]
         check(len(matches) == 1)
@@ -52,26 +52,29 @@ def identity(lines):
     required = SMOKE_FLAGS if smoke else PAIR_FLAGS
     script = "input.+key w" if smoke else "py companion.py"
     flags = command.split()
-    # Keep diagnostic experiments out of uninstrumented comparisons.
-    check(not any(f.strip('"').partition("=")[0] in {
-        "-groundlayout", "-groundstage", "-groundaudit", "-groundverify",
-        "-channelnodes", "-channelflow", "-channelaudit", "-channelverify",
-    } for f in flags))
+    trials = [f for f in flags if f.strip('"').startswith(("-ground", "-channel"))]
+    if mode:
+        check(mode in ("audit", "verify") and trials.count("-ground"+mode) == 1)
+        check(len(set(trials)) == len(trials) and
+              set(trials) <= {"-ground"+mode, "-groundlayout", "-groundstage"})
+    else:
+        check(not trials)
     check(all(flags.count(f) == 1 for f in (required + " -unattended -nosound -meadowaudit").split()))
     check(command.count("-execcmds=") == 1 and f'-execcmds="{script}"' in command)
     check("-game" not in flags and not set(flags).intersection((PAIR_FLAGS if smoke else SMOKE_FLAGS).split()))
     for kind, suffix in (("IoStore container", '.utoc"'), ("Pak file", ".pak'")):
         check(sum(line.startswith("LogPakFile: Display: Mounted " + kind) and
                   "/Content/Paks/UnwrittenLands-Windows" + suffix in line for line in lines) == int(smoke))
-    return smoke
+    return smoke, "-groundlayout" in trials, "-groundstage" in trials
 
 
-def parse(text):
+def parse(text, *, mode=None):
     check(len(text) <= LIMIT and text.count("\n") < 10000 and "\0" not in text and not FAULT.search(text))
     lines = text.rstrip().splitlines()
-    check("GENESIS_GROUND_" not in text and "GENESIS_CHANNEL_" not in text)
+    check("GENESIS_CHANNEL_" not in text)
     check(lines and sum(l.startswith("Log file open,") for l in lines) == 1)
-    smoke = identity(lines)
+    smoke, layout, stage = identity(lines, mode)
+    check(text.count("GENESIS_GROUND_") == (1 if smoke else 3)*int(bool(mode))*(1+int(layout)))
     # Reject hidden or otherwise unmapped movement probes, including during teardown.
     probes = text.count("FindFloor: ")
     check(probes in (240, 241) if smoke else probes == 0)
@@ -107,6 +110,8 @@ def parse(text):
             return match
 
         creek = milliseconds(same(r"GENESIS_CREEK length_m=219\.20 vertices=68465 tris=21505 reverse=309 ms=" + MS)[1])
+        if layout:
+            same("GENESIS_GROUND_LAYOUT active=1 patches=263 nodes=68465 fans=132 indices=802788")
         sea = milliseconds(same(r"GENESIS_SEA vertices=81192 triangles=161358 depth_m=5\.00 build_ms=" + MS)[1])
         for batch in ("SM_FirNanite count=7342", "SM_BoulderFit count=3128"):
             same("GENESIS_GROVE " + batch + " placement_ms=" + MS + " register_ms=" + MS)
@@ -120,6 +125,29 @@ def parse(text):
         check(0 < creek <= sample and min(mesh, sea) > 0 and sample + mesh + sea + batch_ms <= total + .05)
         roles[role] = dict(creek_inside_sample_ms=creek, sample_ms=sample, ground_mesh_ms=mesh,
                            combined_ground_ms=round(sample + mesh, 2), island_total_ms=total)
+        if mode == "verify":
+            # Digests are compared locally. Verification timings do not qualify.
+            key = same(rf"GENESIS_GROUND_CHECK stage={int(stage)} ground=([A-Fa-f0-9]{{40}}) "
+                       rf"sea=([A-Fa-f0-9]{{40}}) body={-1 if role == 'preview' else 3}")
+            check(key[1] != key[2] and all(len(set(k)) > 1 for k in key.groups()))
+            roles[role] = dict(ground=key[1], sea=key[2])
+        elif mode == "audit":
+            values = same(rf"GENESIS_GROUND_COST stage={int(stage)} " +
+                          "".join(k + r"_ms=(\d{1,7}\.\d{4}) " for k in ("hash", "register", "section", "soil")) +
+                          r"body_registered=(-1|[0-3]) body_section=(-1|[0-3]) " +
+                          r"bytes_section=(\d{1,10}) bytes_ocean=(\d{1,10}) bytes_populate=(\d{1,10})")
+            key_ms, registration, section, soil = map(float, values.groups()[:4])
+            before, after, ground_b, ocean_b, populate_b = map(int, values.groups()[4:])
+            check(creek + key_ms + registration <= sample + .02)
+            check(0 < section <= section + soil <= mesh + .01)
+            check(all(0 < b <= (1 << 30) for b in (ground_b, ocean_b, populate_b)))
+            if role == "preview":
+                check(before == after == -1 and key_ms == registration == 0)
+            else:
+                check(before >= 0 and after == 3 and min(key_ms, registration) > 0)
+            roles[role].update(hash_ms=key_ms, register_ms=registration, section_ms=section,
+                               soil_ms=soil, body_registered=before, body_section=after,
+                               bytes_section=ground_b, bytes_ocean=ocean_b, bytes_populate=populate_b)
         return frame
 
     if smoke:
@@ -152,7 +180,10 @@ def parse(text):
     take(r"LogExit: Exiting\.")
     take(r"Log file closed, \d\d/\d\d/\d\d \d\d:\d\d:\d\d")
     check(next(records, None) is None and next(builds, None) is None and lines[-1].endswith(events[-1][0]))
-    return dict(shingle_count=shingles.pop(), roles=roles, warnings=text.count(": Warning:"))
+    report = dict(shingle_count=shingles.pop(), roles=roles, warnings=text.count(": Warning:"))
+    if mode:
+        report.update(mode=mode, layout=layout, stage=stage)
+    return report
 
 
 def motion(take, pawn, probes):
@@ -181,18 +212,27 @@ def motion(take, pawn, probes):
     take(r"LogCore: Engine exit requested \(reason: EngineExit\(\) was called.*\)")
 
 
-def read(path):
+def read(path, *, mode=None):
     path = Path(path)
     check(path.is_file() and path.stat().st_size <= LIMIT)
     with path.open("rb") as stream:
         data = stream.read(LIMIT + 1)
     check(len(data) <= LIMIT)
-    return parse(data.decode("utf-8-sig"))
+    return parse(data.decode("utf-8-sig"), mode=mode)
 
 
 def compare(first, second):
+    check("mode" not in first and "mode" not in second)
     check(first["shingle_count"] == second["shingle_count"] and first["roles"].keys().isdisjoint(second["roles"]))
     return dict(shingle_count=first["shingle_count"], roles={**first["roles"], **second["roles"]},
+                warnings=first["warnings"] + second["warnings"])
+
+
+def verify(first, second):
+    check(first["mode"] == second["mode"] == "verify")
+    check(not first["stage"] and not first["layout"] and (second["stage"] or second["layout"]))
+    check(first["shingle_count"] == second["shingle_count"] and first["roles"] == second["roles"])
+    return dict(matched=list(first["roles"]), layout=second["layout"], stage=second["stage"],
                 warnings=first["warnings"] + second["warnings"])
 
 
@@ -200,10 +240,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log")
     parser.add_argument("other", nargs="?")
+    parser.add_argument("--mode", choices=("audit", "verify"))
     args = parser.parse_args()
     try:
-        result = read(args.log)
-        if args.other:
+        result = read(args.log, mode=args.mode)
+        if args.mode == "verify":
+            check(args.other)
+            result = verify(result, read(args.other, mode="verify"))
+        elif args.other:
+            check(not args.mode)
             result = compare(result, read(args.other))
         print(json.dumps(result, indent=2, allow_nan=False))
     except (OSError, ValueError, TypeError, KeyError, IndexError):

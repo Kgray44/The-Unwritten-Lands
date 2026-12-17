@@ -40,3 +40,17 @@ python -B -m Tools.Performance.Ground.Archive.Ground $pair042
 | 042 Pair | PIE peer | 59.75 | 86.67 | 65.11 | 151.78 | 260.36 |
 
 **NOT RUN** · New builds, wall-clock startup qualification, collision cooking attribution and controlled A/B trials. The 041 Smoke mesh interval warrants an isolated trace. The 040–041 reader comparison has one packaged observation per revision and unknown cache warmth, clock state and background load. The paired editor worlds share a process and the packaged route is offscreen. Their measurements cannot establish startup savings, cook savings or a causal effect of the node walk. Core can separate section creation, collision readiness and material work on an admitted matched run, retaining the current geometry key and collision behavior.
+
+## 043 · New turf material
+
+**PASS** for [043](https://github.com/Kgray44/The-Unwritten-Lands/commit/7f974b2564d25e4e562755d1a1bc71f5a7bfdd2f) Pair and Repeat, both with 1,507 stones and two warnings. This brings the uninstrumented study to 14 closed logs and 32 island builds (nine editor launches × three worlds and five packaged launches). The ground patch inputs remain identical. The map switched from alluvial shading to loam. Treat the runs as separate baselines.
+
+| Role | 043 creek / mesh / total ms | Repeat creek / mesh / total ms |
+|---|---:|---:|
+| Preview | 60.41 / 8.68 / 138.54 | 61.63 / 8.69 / 150.27 |
+| PIE host | 46.58 / 56.56 / 237.65 | 59.81 / 64.04 / 280.58 |
+| PIE peer | 55.22 / 66.54 / 274.36 | 73.98 / 83.15 / 318.25 |
+
+The 042 host and 043 host ground mesh times were close (56.18 and 56.56 ms). Repeat increased to 64.04 ms. The repeat had fewer gameplay hitches even with slower generation. Keep those clocks independent. Compare at least three alternating matched builds per arm.
+
+The [instrumented reader](../../../Tools/Performance/Ground/Archive/Ground.py) has separate modes for new records. Verification requires matching route, geometry keys and shingle count plus successful post-section body status on game worlds. Audit requires valid timing boundaries and explicit storage counters. Active layout must match the reference patch count, fan count, node count and topology. Stock input rejects the probe flags. Use [O09 instructions](O09-Ground.md) for native follow-up. No new native records are asserted here.

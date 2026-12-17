@@ -75,6 +75,16 @@ def creek(text):
     fan = replace(fan, "Stitched.Append({Mid,Prev,To});", "Emit(Mid,Prev,To);")
     prefix = old[:old.index("        const int Mid=Bed.Add")]
     fallback = "\n".join("    " + s for s in prefix.splitlines())
+    end = "Course.Path[Course.Count-1].Along,P.Num(),Tri.Num()/3,Reverse,(FPlatformTime::Seconds()-Start)*1000.);"
+    text = replace(text, end, end + """
+#if UE_BUILD_DEVELOPMENT
+    if (Cells.Num() && (FParse::Param(FCommandLine::Get(),TEXT("GroundAudit")) ||
+                       FParse::Param(FCommandLine::Get(),TEXT("GroundVerify"))))
+    {
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_GROUND_LAYOUT active=%d patches=%d nodes=%d fans=%d indices=%d"),
+            int(Planned),Region.Num(),P.Num(),Seams.Num(),BedIndices.Num());
+    }
+#endif""")
     return replace(text, old, """    auto Fan=[&](int A,int B,int C,bool Vertical,bool Horizontal,const auto& Emit)
     {
         const bool Lower=B-A==257;

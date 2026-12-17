@@ -25,7 +25,11 @@ class PatchTests(unittest.TestCase):
                             ("        const int Mid=Bed.Add", "        auto Edge=")):
             self.assertEqual(patch.between(self.text, anchor, end), patch.between(full, anchor, end))
         after = "    for (int I=Offset;I<Offset+P.Num();++I)"
-        self.assertEqual(self.text.split(after)[1], full.split(after)[1])
+        last = "(FPlatformTime::Seconds()-Start)*1000.);"
+        self.assertEqual(patch.between(self.text, after, last), patch.between(full, after, last))
+        self.assertIn("GENESIS_GROUND_LAYOUT active=", full.split(last)[1])
+        self.assertEqual(self.text.split("FCoastalWater AIsland::CreekAt")[1],
+                         full.split("FCoastalWater AIsland::CreekAt")[1])
         for call in ("Layout.Defer(", "Stitched.Reserve(", "Layout.Finish(D)", "Coast::RillPatch(",
                      "Index.FindChecked(", "BedIndices=MoveTemp(Stitched);"):
             self.assertEqual(full.count(call), 1)
