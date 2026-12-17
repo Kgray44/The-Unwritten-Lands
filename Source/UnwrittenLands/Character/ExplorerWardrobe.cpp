@@ -237,13 +237,13 @@ struct FExplorerMantle
         TArray<FVector> UnitArea;
         UnitArea.SetNumZeroed(Yoke.Num());
         for (int i=0;i<Yoke.Num();++i)
-            P[Fabric::N+i].Z+=ExplorerDrape::Frame::CapWeight(Yoke[i].Y);
+            P[Fabric::N+i].Z+=ExplorerDrape::Frame::CapWeight(Yoke[i].X,Yoke[i].Y);
         Accumulate(UnitArea,SheetIndices,Faces.Num(),Fabric::N);
         for (int i=0;i<Yoke.Num();++i)
         {
             P[Fabric::N+i]=Yoke[i];
             const FVector D=UnitArea[i]-YokeArea[i];
-            const double Weight=ExplorerDrape::Frame::CapWeight(Yoke[i].Y);
+            const double Weight=ExplorerDrape::Frame::CapWeight(Yoke[i].X,Yoke[i].Y);
             if (Weight!=0. || D.X!=0. || D.Y!=0.)
                 Caps.Add(FCap{Fabric::N+i,Weight,D.X,D.Y});
         }
@@ -319,7 +319,8 @@ struct FExplorerMantle
                 return;
             }
         }
-        UE_LOG(LogTemp,Display,TEXT("EMBODY_YOKE vertices=%d shear=%.6f max=%.4g lift=%.3f caps=%d"),Yoke.Num(),Shear,Peak,Input.MantleLift,Caps.Num());
+        UE_LOG(LogTemp,Display,TEXT("EMBODY_YOKE vertices=%d shear=%.6f max=%.4g lift=%.3f caps=%d left=%.3f right=%.3f"),
+            Yoke.Num(),Shear,Peak,Input.MantleLift,Caps.Num(),Input.CapLift[0],Input.CapLift[1]);
     }
 #endif
 
@@ -351,13 +352,16 @@ struct FExplorerMantle
             Normals[k]=ShearNormal(YokeArea[k-Fabric::N],Shear,BackRise);
             Tint[k].R=Sheet.Moisture[0];
         }
-        if (Input.MantleLift>0.f)
+        if (Input.CapLift[0]>0.f || Input.CapLift[1]>0.f)
         {
+            // The cap supports and their adjacent triangles are separated
+            // by the collar. A single precomputed derivative serves both.
             for (const auto& Cap:Caps)
             {
-                P[Cap.Index].Z+=Cap.Height*Input.MantleLift;
-                Normals[Cap.Index].X+=Cap.AreaX*Input.MantleLift;
-                Normals[Cap.Index].Y+=Cap.AreaY*Input.MantleLift;
+                const double Lift=Input.CapLift[P[Cap.Index].Y>0.];
+                P[Cap.Index].Z+=Cap.Height*Lift;
+                Normals[Cap.Index].X+=Cap.AreaX*Lift;
+                Normals[Cap.Index].Y+=Cap.AreaY*Lift;
             }
         }
         for (int i=0;i<P.Num();++i)

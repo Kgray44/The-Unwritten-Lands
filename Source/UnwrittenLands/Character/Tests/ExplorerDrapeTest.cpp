@@ -119,12 +119,15 @@ int main()
         for (int i=0;i<=320;++i)
         {
             const double y=.1*i;
-            assert(Frame::CapWeight(y)==Frame::CapWeight(-y));
-            if (y<=19.) assert(Frame::CapWeight(y)==0.);
-            if (i) assert(Frame::CapWeight(y)>=Frame::CapWeight(y-.1));
+            for (double x:{-14.,-8.,-4.,0.,8.})
+            {
+                assert(Frame::CapWeight(x,y)==Frame::CapWeight(x,-y));
+                if (y<=12. || (x<=-8. && y<=19.)) assert(Frame::CapWeight(x,y)==0.);
+                if (i) assert(Frame::CapWeight(x,y)>=Frame::CapWeight(x,y-.1));
+            }
         }
         const double sleeve=raised.Rise(0.,29.)+raised.Rise(0.,-29.);
-        assert(sleeve*.5-raised.MantleLift>5. && sleeve*.5<8.);
+        assert(sleeve*.5-raised.MantleLift>7.5 && sleeve*.5<10.5);
         arms[4].z=-33;
         for (int i=0;i<25;++i) pose(false);
         assert(raised.MantleLift<.01f);
@@ -134,6 +137,35 @@ int main()
         assert(raised.MantleLift==0);
         std::printf("EXPLORER_MANTLE PASS pinned=%d lift=%.3f cm\n",Cloth::W,prior);
     }
+    for (int arm:{0,1})
+    {
+        Frame wave;
+        Frame::Arms rest={Point{0,-18,-6},Point{0,-23,-35},Point{0,-23,-63},
+                          Point{0,18,-6},Point{0,23,-35},Point{0,23,-63}};
+        auto up=rest;
+        up[3*arm+1].z=-8;
+        const double side=arm ? 1. : -1.;
+        wave.FitSleeves(rest,up,1.f);
+        for (int i=0;i<18;++i) wave.FollowSleeves(Cloth::Step,false);
+        assert(wave.MantleLift==0 && wave.CapLift[1-arm]==0);
+        assert(wave.Rise(0.,29.*side)>9.3 && wave.Rise(0.,-29.*side)==0.);
+        assert(wave.Rise(0.,21.*side)>3. && wave.Rise(0.,29.*side)<9.5);
+        assert(wave.Rise(15.,0.)==0.);
+        for (int k=0;k<Cloth::W;++k)
+            assert(wave.Rise(cloth.Rest[k].x,cloth.Rest[k].y)==0.);
+        wave.FitSleeves(up,rest,1.f);
+        wave.FollowSleeves(Cloth::Step,false);
+        assert(wave.CapLift[arm]>7.f && wave.CapLift[arm]<8.f);
+        for (int i=0;i<48;++i) wave.FollowSleeves(Cloth::Step,false);
+        assert(wave.CapLift[arm]==0.f);
+        wave.FitSleeves(rest,up,1.f);
+        wave.FollowSleeves(Cloth::Step,true);
+        assert(wave.CapLift[arm]==9.4f);
+        wave.FitSleeves(up,rest,1.f);
+        wave.FollowSleeves(Cloth::Step,true);
+        assert(wave.CapLift[arm]==0.f);
+    }
+    std::puts("PASS mirrored waves, quiet collar, release and re-fit");
     // Sweep both elbows through the back of the garment. A projected
     // point must stay behind each rounded segment, including its end caps.
     Frame motion;

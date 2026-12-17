@@ -74,6 +74,7 @@ struct Frame
     Point Knees[2]{{0,-10,-92},{0,10,-92}};
     Point Ankles[2]{{0,-10,-135},{0,10,-135}};
     float YawRate = 0, ShoulderTilt = 0, MantleLift = 0;
+    float CapLift[2]{};
     float Floor = -170, Sea = -500;
     float Gust = 0, HemGust = 0, Rain = 0, Dry = .02f, Catch = 1;
     bool Pack = false;
@@ -86,17 +87,22 @@ struct Frame
     // the front fold close to the throat. Use exactly the same transform
     // on the pinned row and yoke, even though their widths differ.
     static constexpr double FrontPivot=15.;
-    // Only the free sleeve caps extend beyond the 38 cm sewn edge.
-    // Round the first three centimetres, then carry a constant outer slope.
-    static double CapWeight(double y)
+    // Spread the lift over the rounded sleeve. The rear edge is sewn
+    // into the cape at x <= -8.05, while the neck and pin sit inside 12 cm.
+    static double CapWeight(double x,double y)
     {
-        const double outer=std::max(0.,std::abs(y)-19.);
-        return .215*(outer<3. ? outer*outer/6. : outer-1.5);
+        auto ease=[](double t){t=std::clamp(t,0.,1.);return t*t*(3.-2.*t);};
+        const double width=std::abs(y);
+        const double shoulder=ease((width-12.)/16.)*ease((x+8.)/8.);
+        const double outer=std::max(0.,width-19.);
+        const double edge=std::min(1.,(outer<3. ? outer*outer/6. : outer-1.5)/8.5);
+        return .68*shoulder+.32*edge;
     }
 
     double Rise(double x,double y) const
     {
-        return MantleLift*(1.-x/FrontPivot+CapWeight(y))+double(ShoulderTilt)*y/22.;
+        return MantleLift*(1.-x/FrontPivot)+double(ShoulderTilt)*y/22.+
+               CapLift[y>0.]*CapWeight(x,y);
     }
 
     void FollowSleeves(float seconds,bool reset)
@@ -109,11 +115,19 @@ struct Frame
         };
         // A single wave keeps the other side down. The independent roll
         // still follows the line between the two shoulder sockets.
-        const float goal=2.8f*std::min(raised(0),raised(2));
-        const float rate=goal>MantleLift ? 42.f : 21.f;
-        MantleLift+=(goal-MantleLift)*(reset ? 1.f : 1.f-std::exp(-seconds*rate));
-        // Let the extra work on the caps sleep after an arm raise.
-        if (goal==0.f && MantleLift<.001f) MantleLift=0.f;
+        const float arms[2]={raised(0),raised(2)};
+        const float shared=std::min(arms[0],arms[1]);
+        const float rise=reset ? 1.f : 1.f-std::exp(-seconds*42.f);
+        const float fall=reset ? 1.f : 1.f-std::exp(-seconds*21.f);
+        auto follow=[&](float& out,float goal)
+        {
+            out+=(goal-out)*(goal>out ? rise : fall);
+            if (goal==0.f && out<.001f) out=0.f;
+        };
+        follow(MantleLift,2.8f*shared);
+        // The moving seam already lifts both shoulders in a jump.
+        // Keep most of the additional ease on the active arm in a wave.
+        for (int i=0;i<2;++i) follow(CapLift[i],9.4f*arms[i]-1.8f*shared);
     }
 
     void FitSleeves(const Arms& prior,const Arms& current,float alpha)
