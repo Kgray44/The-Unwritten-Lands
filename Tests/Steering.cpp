@@ -27,6 +27,23 @@ int main()
     {
         KeyboardSteering Keys;
         const double Dt = 1./Hz;
+        for (int F : {-1,1}) for (int R : {-1,1})
+        {
+            KeyboardSteering Tap;
+            KeyboardDirection Held;
+            Tap.Step(F,0,Dt);
+            assert(!Tap.HoldDiagonal(F,R,Held));
+            const auto AfterTap=Tap.Step(F,R,Dt);
+            assert(!Tap.HoldDiagonal(-F,R,Held));
+            assert(!Tap.HoldDiagonal(F,-R,Held));
+            assert(!Tap.HoldDiagonal(F,.9*R,Held));
+            assert(!Tap.HoldDiagonal(0.,0.,Held));
+            assert(Tap.HoldDiagonal(F,R,Held));
+            Near(AfterTap,Held);
+            assert(!Tap.HoldDiagonal(F,R,Held));
+            const auto Back=Tap.Step(F,0,Dt);
+            assert(Back.Right*R>0. && Back.Right*R<Held.Right*R);
+        }
         auto Current = Keys.Step(1,0,Dt);
         Near(Current,{1.,0.});
         for (int I=0; I<Hz/10; ++I)

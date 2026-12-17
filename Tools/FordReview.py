@@ -18,16 +18,21 @@ def check(log):
         if len(gaps)!=route.count("GENESIS_AXIS_GAP") or len(gaps)>1 or any(
                 gap!=("0,0","1.000,1.000","1") for gap in gaps):
             raise ValueError("Unexpected movement between keyboard samples")
-        matches = re.findall(r"GENESIS_STEER axes=1,([01]) direction=([.\d-]+),([.\d-]+) "
+        matches = re.findall(r"GENESIS_STEER axes=(1,[01]|0,0) direction=([.\d-]+),([.\d-]+) "
                              r"strength=([.\d]+) result=([.\d]+)", route)
+        if len(matches)!=route.count("GENESIS_STEER") or sum(row[0]=="0,0" for row in matches)!=len(gaps):
+            raise ValueError("Missing post-correction movement sample")
         headings = []
-        for side, forward, right, strength, result in matches:
+        for axes, forward, right, strength, result in matches:
             angle = math.degrees(math.atan2(float(right), float(forward)))
-            if strength != result or abs(math.hypot(float(right), float(forward))-1.) > .0002:
+            expected=1. if axes=="1,0" else math.sqrt(2.)
+            if strength != result or abs(float(strength)-expected)>.001 or abs(math.hypot(float(right), float(forward))-1.) > .0002:
                 raise ValueError("Input magnitude changed")
+            if axes=="0,0" and (not headings or abs(angle-headings[-1])>.02):
+                raise ValueError("Release frame did not retain filtered heading")
             if headings and abs(angle-headings[-1]) > 12.:
                 raise ValueError(f"Direction snapped from {headings[-1]:.2f} to {angle:.2f}")
-            if headings and ((side=="1" and angle<headings[-1]) or (side=="0" and angle>headings[-1])):
+            if headings and ((axes=="1,1" and angle<headings[-1]) or (axes=="1,0" and angle>headings[-1])):
                 raise ValueError("Turn reversed before target changed")
             headings.append(angle)
         if len(headings)<22 or headings[0]!=0 or not 40.<max(headings)<45. or not 0.<headings[-1]<8.:
