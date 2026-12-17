@@ -16,8 +16,10 @@ compare_jet="-CompareJet" in args
 outlet_cost="-OutletCost" in args
 outlet_faces="-OutletFaces" in args
 blend_review="-OutletBlendReview" in args
-if blend_review:
+lace_review="-OutletLaceReview" in args
+if blend_review or lace_review:
     assert outlet_faces and "-Deterministic" in args
+    assert not (blend_review and lace_review)
 if outlet_cost or outlet_faces:
     assert outlet_cost!=outlet_faces and not compare_jet
     assert all(flag in args for flag in ("-OutletReview","-OutletSaved","-FaceControls"))
@@ -97,7 +99,7 @@ if selected:
     mat=u.load_asset("/Game/UnwrittenLands/Environment/"+selected[0])
     assert mat
     gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("bank_material",mat)
-deadline=time.monotonic()+(110. if blend_review else 85.)
+deadline=time.monotonic()+(110. if blend_review or lace_review else 85.)
 stage=0
 done=False
 
@@ -143,7 +145,7 @@ def tick(dt):
     global footfalls,case,shot,eye,stream,contact,stamp,delay,settle,eddy_axis
     global aim,ray,film,night_left,rain_frame,rain_samples
     global tide,jet,freeze,phase
-    global blends,settings
+    global blends,settings,lace_default,lace_frame
     global dry_flux,flow_sections,dry_jet,tidal_points
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
@@ -551,7 +553,16 @@ def tick(dt):
             finish()
         elif stage==93 and t>10.1:
             assert island.water_at(mouth,now).valid
-            if blend_review and shot in (1,2):
+            if lace_review and shot==3:
+                film=next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                          if c.get_name()=="Tide").get_material(0)
+                assert isinstance(film,u.MaterialInstanceDynamic)
+                settings=("OutletLaceBreak",)
+                lace_default=film.get_scalar_parameter_value(settings[0])
+                assert 0.<lace_default<=1. and film.get_vector_parameter_value("RiverJet").b>0.
+                lace_frame=0
+                blends=[(0.,),(.46,),(1.,),(lace_default,)]
+            elif blend_review and shot in (1,2):
                 # Keep the original clock for the next face. Only the
                 # transient creek instance changes during this pause.
                 film,=[c.get_material(0) for c in island.get_components_by_class(u.ProceduralMeshComponent)
@@ -563,29 +574,45 @@ def tick(dt):
                 blends=[(0.,0.),(a,0.),(0.,b),(a,b)]
                 if shot==2 and "-OutletRainGrade" in args:
                     blends=[(a,b),(.75,b),(.60,b),(a,b)]
-                assert gs.set_game_paused(world,True)
-                freeze=now
-                settle=time.monotonic()
-                stage=95
+            else:
+                send("Shot")
+                stage=94
                 return
-            send("Shot")
-            stage=94
+            assert gs.set_game_paused(world,True)
+            freeze=now
+            settle=time.monotonic()
+            stage=95
+            return
+        elif stage==97 and now-freeze>=.17:
+            # Sample the advancing breaker without moving the next weather
+            # transition. Each pair ends with the authored parameter restored.
+            lace_frame+=1
+            assert film.get_scalar_parameter_value(settings[0])==lace_default
+            assert island.water_at(mouth,now).valid and gs.set_game_paused(world,True)
+            freeze=now
+            blends=[(0.,),(lace_default,)]
+            settle=time.monotonic()
+            stage=95
         elif stage in (95,96) and time.monotonic()-settle>.65:
             assert gs.is_game_paused(world) and abs(now-freeze)<.001
             assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
             if not blends:
                 assert gs.set_game_paused(world,False)
-                stage=94
+                stage=97 if lace_review and lace_frame<3 else 94
                 return
             if stage==95:
                 for k,value in zip(settings,blends[0]):
                     film.set_scalar_parameter_value(k,value)
                 stage=96
             else:
-                a,b=blends.pop(0)
+                values=blends.pop(0)
                 assert all(abs(film.get_scalar_parameter_value(k)-value)<.001
-                           for k,value in zip(settings,(a,b)))
-                u.log(f"GENESIS_TIDAL_BLEND face={shot} t={now:.4f} grade={a:.3f} gloss={b:.3f}")
+                           for k,value in zip(settings,values))
+                if lace_review:
+                    u.log(f"GENESIS_TIDAL_LACE face={shot} t={now:.4f} breakup={values[0]:.3f}")
+                else:
+                    a,b=values
+                    u.log(f"GENESIS_TIDAL_BLEND face={shot} t={now:.4f} grade={a:.3f} gloss={b:.3f}")
                 send("Shot")
                 stage=95
             settle=time.monotonic()
