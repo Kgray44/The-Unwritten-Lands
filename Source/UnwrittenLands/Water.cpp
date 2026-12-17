@@ -79,7 +79,8 @@ FCoastalWater AIsland::WaterAt(FVector WorldPosition, double ServerSeconds) cons
     if (Height>=120. || (Height>=0. && (!HasSwell || SwashReach<=0.f))) return Stream;
     Sample.MeanDepth=FMath::Max(0.,-Height);
     const auto S=Coast::ShorePoint(WorldPosition.X*.01,WorldPosition.Y*.01,ServerSeconds,
-                                -OceanFloor*.01,HasSwell ? SwellAt(ServerSeconds) : 0.,Choppiness,HasSpectrum,SwashReach);
+                                -OceanFloor*.01,HasSwell ? SwellAt(ServerSeconds) : 0.,Choppiness,HasSpectrum,SwashReach,
+                                (OceanFloor-Height)*.01);
     Sample.Valid=OceanFloor==Height ? S.Wet : 100.*S.Height>Height;
     Sample.HasSwell=HasSwell;
     Sample.SurfaceZ=GetActorLocation().Z+100.*S.Height;

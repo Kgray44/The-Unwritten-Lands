@@ -68,7 +68,7 @@ def preflight():
     )
 
 
-def playing():
+def playing(*, include_editor=True):
     if any(ROOT.glob("lease-*")):
         return True
     # Allow a switch between Play and Showcase before admitting more work.
@@ -84,9 +84,9 @@ def playing():
         pass
     for p in psutil.process_iter(["name"]):
         name = (p.info["name"] or "").lower()
-        if name in ("unwrittenlands.exe", "unrealgame.exe"):
+        if re.fullmatch(r"(unwrittenlands|unrealgame)(-win64-\w+)?\.exe", name):
             return True
-        if name == "unrealeditor.exe":
+        if include_editor and name == "unrealeditor.exe":
             try:
                 if any("unwrittenlands.uproject" in v.lower() for v in p.cmdline()):
                     return True

@@ -1,7 +1,8 @@
 #include "CoreMinimal.h"
 #include "Modules/ModuleManager.h"
 
-#if WITH_EDITOR
+#if !UE_BUILD_SHIPPING
+#include "ObservatoryAccess.h"
 #include "Containers/Ticker.h"
 #include "HAL/FileManager.h"
 
@@ -10,33 +11,68 @@
 // authoring editor, cook, packaged game or an interactive play session.
 class FUnwrittenReviewModule final : public FDefaultGameModuleImpl
 {
+    TUniquePtr<Unwritten::Observatory::FEngineSession> Capture;
     FTSTicker::FDelegateHandle PlayerCheck;
+    FDelegateHandle PreExit;
+    bool Review=false;
+    void ReleaseCapture()
+    {
+        if (!Capture) return;
+        Capture->Stop();
+        if (Review)
+        {
+            const auto Result=Capture->Read().Snapshot();
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_OBSERVATORY end_frame_count=%d mean_ms=%.3f"),
+                   int32(Result.Count),Result.MeanMs);
+        }
+        Capture.Reset();
+    }
 public:
+    Unwritten::Observatory::FEngineSession* GetCapture(bool Create)
+    {
+        if (Create && !Capture && !IsEngineExitRequested() && !IsRunningCommandlet())
+            Capture=MakeUnique<Unwritten::Observatory::FEngineSession>();
+        return Capture.Get();
+    }
     void StartupModule() override
     {
         FDefaultGameModuleImpl::StartupModule();
+        PreExit=FCoreDelegates::OnPreExit.AddRaw(this,&FUnwrittenReviewModule::ReleaseCapture);
+#if WITH_EDITOR
         const TCHAR* Args=FCommandLine::Get();
         if (IsRunningCommandlet() || !FParse::Param(Args,TEXT("game")) ||
             !FParse::Param(Args,TEXT("unattended")) || !FParse::Param(Args,TEXT("RenderOffscreen")) ||
             !FParse::Param(Args,TEXT("WaymarkTest"))) return;
         const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT"));
         if (Root.IsEmpty()) return;
-        PlayerCheck=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Root](float)
+        if (FParse::Param(Args,TEXT("ObservatoryReview")))
+            if (auto* Session=GetCapture(true)) Review=Session->Start(1000./60.);
+        const FString Signal=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD"));
+        PlayerCheck=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Root,Signal](float)
         {
             TArray<FString> Markers;
             IFileManager::Get().FindFiles(Markers,*(Root / TEXT("lease-*")),true,false);
-            if (Markers.IsEmpty()) return true;
+            if (Markers.IsEmpty() && (Signal.IsEmpty() || !IFileManager::Get().FileExists(*Signal))) return true;
             UE_LOG(LogTemp,Display,TEXT("GENESIS_REVIEW YIELD player launch"));
-            FPlatformMisc::RequestExit(false);
+            FPlatformMisc::RequestExitWithStatus(false,75);
             return false;
         }),.25f);
+#endif
     }
     void ShutdownModule() override
     {
         FTSTicker::RemoveTicker(PlayerCheck);
+        FCoreDelegates::OnPreExit.Remove(PreExit);
+        ReleaseCapture();
         FDefaultGameModuleImpl::ShutdownModule();
     }
 };
+Unwritten::Observatory::FEngineSession* Unwritten::Observatory::Session(bool Create)
+{
+    check(IsInGameThread());
+    auto* Module=FModuleManager::GetModulePtr<FUnwrittenReviewModule>(TEXT("UnwrittenLands"));
+    return Module ? Module->GetCapture(Create) : nullptr;
+}
 IMPLEMENT_PRIMARY_GAME_MODULE(FUnwrittenReviewModule, UnwrittenLands, "UnwrittenLands");
 #else
 IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, UnwrittenLands, "UnwrittenLands");

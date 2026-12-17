@@ -412,7 +412,7 @@ void AIsland::Build()
     }
     const AGameStateBase* Clock=GetWorld()->GetGameState();
     const double Now=GetWorld()->GetTimeSeconds();
-    ApplyWeather(Clock ? Clock->GetServerWorldTimeSeconds() : Now,Now);
+    ApplyWeather(Clock ? Clock->GetServerWorldTimeSeconds() : Now,Now,0.f);
     Ready = true;
     UE_LOG(LogTemp,Display,TEXT("GENESIS_ISLAND digest=%08x vertices=%d sample_ms=%.2f collision_ms=%.2f total_ms=%.2f"),
         Digest,Count,(MeshStart-Start)*1000.,(CollisionEnd-MeshStart)*1000.,(FPlatformTime::Seconds()-Start)*1000.);
@@ -622,7 +622,7 @@ void AIsland::Tick(float DeltaSeconds)
     if (HasFace()) ApplyFace(Time);
     else UpdateSun(Time);
     UpdateClouds(Time,Now);
-    ApplyWeather(Time,Now);
+    ApplyWeather(Time,Now,DeltaSeconds);
     UpdateShore(Time);
     if (MeadowWind && Ready && Surface)
         if (const auto* Camera=UGameplayStatics::GetPlayerCameraManager(this,0))
@@ -631,7 +631,7 @@ void AIsland::Tick(float DeltaSeconds)
                              GetActorTransform().InverseTransformVectorNoScale(Camera->GetCameraRotation().Vector()),false);
 }
 
-void AIsland::ApplyWeather(double Time, double Now)
+void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
 {
     // Drying continues after the weather profile has finished blending.
     if (Soil || WetStone || StreamWater)
@@ -675,7 +675,7 @@ void AIsland::ApplyWeather(double Time, double Now)
     if (Soil && SwashReach>0.f)
     {
         const float Target=42.f*SwashReach*FMath::Clamp(Gain,0.f,2.f);
-        const float Line=FMath::Max(Target,HighWater-GetWorld()->GetDeltaSeconds()*.8f);
+        const float Line=FMath::Max(Target,HighWater-FMath::Max(Elapsed,0.f)*.8f);
         if (Line!=HighWater)
         {
             Soil->SetScalarParameterValue(TEXT("RunupCm"),Line);

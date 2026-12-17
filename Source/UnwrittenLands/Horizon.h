@@ -453,7 +453,7 @@ private:
     float LastWetness=-1.f, LastRain=-1.f;
     float SwashReach=0.f, HighWater=-1.f;
     bool HasSwell = false;
-    void ApplyWeather(double Time, double Now);
+    void ApplyWeather(double Time, double Now, float Elapsed);
     bool WeatherApplied = false;
     FLinearColor AppliedWind = FLinearColor::Black;
     float AppliedTimeOffset = 0.f, AppliedSwell = 0.f, AppliedChop = 0.f;

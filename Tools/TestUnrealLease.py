@@ -22,11 +22,49 @@ class TestLease(unittest.TestCase):
                 (Path(folder) / "lease-29-1234").touch()
                 self.assertTrue(lease.host.playing())
 
+    def test_direct_player_variants(self):
+        import UnrealLease as lease
+        from types import SimpleNamespace
+        with TemporaryDirectory() as folder, patch.object(lease.host,"ROOT",Path(folder)):
+            for name,active in (("UnwrittenLands-Win64-Shipping.exe",True),
+                                ("UnrealGame-Win64-Development.exe",True),
+                                ("UnrealEditor.exe",False),("UnwrittenLandsEditor.exe",False)):
+                with patch.object(lease.host.psutil,"process_iter",return_value=[SimpleNamespace(info={"name":name})]):
+                    self.assertEqual(lease.host.playing(include_editor=False),active)
+
+    def test_player_during_review(self):
+        import UnrealLease as lease
+        with TemporaryDirectory() as folder, patch.multiple(
+            lease.host, ROOT=Path(folder), LOG=Path(folder)
+        ), patch.object(lease,"reserve"), patch.object(lease,"busy",return_value=False), \
+             patch.object(lease.host,"playing",return_value=True):
+            # Real child with a synthetic process inventory. Only the child's
+            # own voluntary exit can release the lease.
+            script = """import os, sys, time
+from pathlib import Path
+sys.path.insert(0,sys.argv[1])
+import GenesisPlayer as review
+review.ROOT=Path(os.environ['UNWRITTEN_REVIEW_ROOT'])
+for i in range(60):
+    if review.player_launched():
+        assert Path(os.environ['UNWRITTEN_REVIEW_YIELD']).is_file()
+        sys.exit(0)
+    time.sleep(.1)
+sys.exit(2)"""
+            plugin=Path(__file__).resolve().parents[1]/"Content"/"Python"
+            self.assertEqual(lease.run("core","yield",1<<20,1<<20,
+                             [sys.executable,"-B","-c",script,str(plugin)]),75)
+            record,=Path(folder).glob("*.json")
+            data=lease.host.load(record)
+            self.assertEqual((data["outcome"],data["code"],data["childCode"],data["contended"]),
+                             ("released",75,0,True))
+
     def test_contended_and_free(self):
         import UnrealLease as lease
         with TemporaryDirectory() as folder, patch.multiple(
             lease.host, ROOT=Path(folder), LOG=Path(folder)
-        ), patch.object(lease, "reserve") as reserve, patch.object(lease, "busy", return_value=False) as busy:
+        ), patch.object(lease, "reserve") as reserve, patch.object(lease, "busy", return_value=False) as busy, \
+             patch.object(lease.host, "playing", return_value=False):
             def run(role="core"):
                 return lease.run(role, "fixture", 1 << 20, 1 << 20,
                                  [sys.executable, "-B", "-c",

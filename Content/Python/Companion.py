@@ -300,12 +300,14 @@ def tick(dt):
             if paired_face:
                 rain=[]
                 wetness=[]
+                lines=[]
                 for w in (host,peer):
                     island=gs.get_actor_of_class(w,u.Island)
                     sample=island.climate_at(now)
                     rain.append(island.rain_at(here,now))
                     wetness.append(island.ground_wetness(now))
                     soil=island.get_component_by_class(u.GenesisTerrain).get_material(0)
+                    lines.append(soil.get_scalar_parameter_value("RunupCm"))
                     assert abs(soil.get_scalar_parameter_value("GroundWetness")-wetness[-1])<.02
                     if paired_moon:
                         assert rain[-1]==0.
@@ -337,6 +339,11 @@ def tick(dt):
                 assert wetness[0]==0. if paired_moon else wetness[0]>.5
                 u.log(f"GENESIS_PAIRED_SOIL wetness={wetness}")
                 if not paired_moon and "-CreekPair" in u.SystemLibrary.get_command_line():
+                    u.log(f"GENESIS_RUNUP_PAIR cm={lines}")
+                    # The storm is still rising. Separate 10 Hz actor ticks
+                    # can straddle one sample on the same server clock.
+                    assert all(65. < line < 80. for line in lines)
+                    assert abs(lines[0]-lines[1])<2.
                     streams=[gs.get_actor_of_class(w,u.Island) for w in (host,peer)]
                     route=streams[0].trace_creek_course()
                     location=(route[0]+route[1])*.5

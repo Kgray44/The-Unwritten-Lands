@@ -20,7 +20,8 @@ inline double Runup(double x,double y,double t,double d,double strength)
     // SWASH_END
 }
 
-inline SwellSample ShorePoint(double x,double y,double t,double d,double gain,double chop,bool spread,double reach)
+inline SwellSample ShorePoint(double x,double y,double t,double d,double gain,double chop,bool spread,double reach,
+                              double incision=0.)
 {
     SwellSample s=AtPoint(x,y,t,d,gain,chop,spread);
     if (!(reach>0.) || d<=-1.2 || d>=3.9 || !std::isfinite(x) || !std::isfinite(y) ||
@@ -31,7 +32,9 @@ inline SwellSample ShorePoint(double x,double y,double t,double d,double gain,do
     y-=s.OffsetY;
     auto Z=[=](double X,double Y,double T){ return Runup(X,Y,T,d,strength); };
     s.Height+=Z(x,y,t);
-    s.Wet=d+s.Height>0.;
+    // Phase follows the original sea mesh, but a wave may now be
+    // visible over an excavated channel that used to be dry sand.
+    s.Wet=d+incision+s.Height>0.;
     // Differentiate at constant bottom depth, as with the deep water bands.
     if (s.Wet && strength>0.)
     {

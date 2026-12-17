@@ -256,6 +256,7 @@ FCoastalWater AIsland::CreekAt(const FVector& WorldPosition,double ServerSeconds
     // The shared wetness integral outlasts a shower. Match the material's
     // quantized blue vertex channel before interpolating the displaced triangle.
     const double Wet=GroundWetness(ServerSeconds);
+    double Gain=-1.;
     auto Rise=[&](const FVector4f& V,int X,int Y)
     {
         const double Rain=Wet*3.*FMath::RoundToInt(FMath::Clamp(V.X/11.f,0.f,1.f)*255.f)/255.;
@@ -263,7 +264,7 @@ FCoastalWater AIsland::CreekAt(const FVector& WorldPosition,double ServerSeconds
         const float* D=MouthDepth.Find(FIntPoint(X,Y));
         if (!D) return Rain;
         const FVector W=GetActorTransform().TransformPosition(FVector(X*CreekPitch,Y*CreekPitch,0.));
-        const double Gain=HasSwell ? FMath::Clamp(SwellAt(ServerSeconds),0.f,2.f)*SwashReach : 0.;
+        if (Gain<0.) Gain=HasSwell ? FMath::Clamp(SwellAt(ServerSeconds),0.f,2.f)*SwashReach : 0.;
         const double Wave=Coast::Runup(W.X*.01,W.Y*.01,ServerSeconds,*D,Gain);
         return 100.*Coast::MouthShift(*D,V.W*.01,Rain*.01,Wave);
     };

@@ -24,15 +24,20 @@ try {
         if($id -lt 16){throw 'The reference route requires Golden Coast or newer'}
         $options="-UserDir=$PSScriptRoot\Showcase -SaveToUserDir -FiveFaces"
     }
-    $game=Start-Process -FilePath "$slot\Windows\UnwrittenLands.exe" -ArgumentList $options -PassThru
-    # Closing a launcher console must not strand a stale marker. The worker
-    # independently checks game processes and open files before any rotation.
-    $lease="$PSScriptRoot\lease-$id-$($game.Id)"
+    # Announce intent before spawning. The suffix identifies this launcher,
+    # the contents still record the game PID. Closing either console is safe.
+    $lease="$PSScriptRoot\lease-$id-$PID"
     $handle=[IO.FileStream]::new($lease,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,
         [IO.FileShare]::Read,4096,[IO.FileOptions]::DeleteOnClose)
-    $bytes=[Text.Encoding]::ASCII.GetBytes([string]$game.Id)
-    $handle.Write($bytes,0,$bytes.Length)
-    $handle.Flush()
+    try {
+        $game=Start-Process -FilePath "$slot\Windows\UnwrittenLands.exe" -ArgumentList $options -PassThru
+        $bytes=[Text.Encoding]::ASCII.GetBytes([string]$game.Id)
+        $handle.Write($bytes,0,$bytes.Length)
+        $handle.Flush()
+    } catch {
+        $handle.Dispose()
+        throw
+    }
 } finally { $lock.Dispose() }
 try { $game.WaitForExit() } finally {
     try { [IO.File]::WriteAllText("$PSScriptRoot\last-player-exit", [string]$game.Id) }

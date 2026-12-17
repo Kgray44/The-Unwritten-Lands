@@ -13,6 +13,7 @@ done = False
 start = None
 sample_at = 0.
 samples = []
+frames = 0
 shots = set()
 clock_test = "-RunupClock" in options
 elapsed_candidate = "-ElapsedCandidate" in options
@@ -26,7 +27,7 @@ def finish():
 
 def tick(dt):
     global deadline, start, sample_at, centre, touched, exposed
-    global ground, crest, retreat_start, retreat_cm
+    global ground, crest, retreat_start, retreat_cm, frames
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(token)
@@ -43,6 +44,8 @@ def tick(dt):
             return
         now = u.GameplayStatics.get_time_seconds(world)
         pawn = u.GameplayStatics.get_player_character(world,0)
+        if clock_test and start is not None and retreat_start is not None:
+            frames+=1
         if not pawn or now<1. or now<sample_at:
             return
         pc = pawn.get_controller()
@@ -74,6 +77,20 @@ def tick(dt):
                     hi=mid
             centre=(lo+hi)*.5
             here=centre-520.
+            if clock_test:
+                # Centre the visible band on the first 75 cm elevation.
+                # Place the observer uphill so the lens includes dry turf.
+                near,far=centre-2500.,centre
+                for _ in range(12):
+                    probe=(near+far)*.5
+                    if at(probe).floor_z>75.:
+                        near=probe
+                    else:
+                        far=probe
+                here=near-580.
+                cap=30 if "-Review30" in options else 60
+                u.SystemLibrary.execute_console_command(world,f"t.MaxFPS {cap}",pc)
+                u.log(f"GENESIS_RECESS cap={cap} observer={here:.1f} target={near:.1f}")
             pawn.set_actor_location(u.Vector(here,0,at(here).floor_z+110.),False,True)
             pc.set_control_rotation(u.Rotator(roll=0,pitch=-18,yaw=23))
             if clock_test:
@@ -93,12 +110,13 @@ def tick(dt):
         sample_at=now+.10
         if clock_test:
             cm=ground.get_scalar_parameter_value("RunupCm")
-            if crest is None and now-start>3.:
+            # SeaBlend takes 1.8 times the air transition. Allow a full actor tick.
+            if crest is None and now-start>4.3:
                 assert coast.swell_at(now)>1.8 and cm>60.
                 crest=cm
                 assert coast.select_face(0)
                 u.log(f"GENESIS_RECESS storm_cm={cm:.3f} t={now:.3f}")
-            if crest is not None and retreat_start is None and now-start>7.:
+            if crest is not None and retreat_start is None and now-start>10.3:
                 assert coast.swell_at(now)<.4 and cm<=crest
                 retreat_start,retreat_cm=now,cm
             if retreat_start is not None:
@@ -106,14 +124,14 @@ def tick(dt):
                 samples.append(cm)
                 if elapsed>=12.:
                     rate=(retreat_cm-cm)/elapsed
-                    u.log(f"GENESIS_RECESS n={len(samples)} start={retreat_cm:.3f} end={cm:.3f} seconds={elapsed:.3f} rate_cm_s={rate:.4f}")
+                    u.log(f"GENESIS_RECESS n={len(samples)} start={retreat_cm:.3f} end={cm:.3f} seconds={elapsed:.3f} rate_cm_s={rate:.4f} frames_per_game_s={frames/elapsed:.2f}")
                     assert len(samples)>50 and min(samples)==cm and max(samples)<=retreat_cm
                     assert abs(rate-.8)<.025 if elapsed_candidate else 0.<rate<.8
                     u.log("GENESIS_RECESS PASS")
                     finish()
                     return
             if "-CoastShots" in options:
-                for stamp in (2,8,13,18):
+                for stamp in (4,11,16,22):
                     if stamp not in shots and now-start>=stamp:
                         u.SystemLibrary.execute_console_command(world,"Shot",pc)
                         shots.add(stamp)
