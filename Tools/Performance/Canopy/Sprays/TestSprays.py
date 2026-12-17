@@ -1,4 +1,5 @@
 """Source-only regression fixtures. No editor, saved assets, compiler or GPU needed."""
+import ast
 import math
 from struct import pack, unpack
 from types import SimpleNamespace
@@ -109,6 +110,13 @@ class SpraysTest(unittest.TestCase):
     def test_trial_patch(self):
         original = (Source.ROOT/Trial.HOOK).read_text(encoding="utf8")
         result = Trial.patched(original)
+        if "GENESIS_JET_LENS" in original:
+            def lens(text):
+                node, = (n for n in ast.walk(ast.parse(text)) if isinstance(n, ast.FunctionDef)
+                         and n.name == "check_creek_lenses")
+                return ast.get_source_segment(text, node)
+            self.assertIn("GENESIS_JET_LENS", lens(original))
+            self.assertEqual(lens(original), lens(result))
         version = 5 if "-OutletSaved" in original else 4
         self.assertIn(f"player_launched, version={version})", result)
         self.assertLess(result.index('fir_test.verify(u, sprays, host, peer, "join")'), result.index("GENESIS_PAIR joined"))

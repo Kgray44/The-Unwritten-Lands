@@ -11,6 +11,7 @@ REFERENCE = "/Game/UnwrittenLands/Environment/"
 DEST = "/Game/UnwrittenLands/Performance/Canopy"
 HOOK = "Content/Python/Companion.py"
 OUTLET = {"1273e92ae710e35f713dd2b447e479630767ea6ca17feb56aeef42a02be53d70",
+          "044ffa7f959584c7012183608c041a15ef1427bcfe3493d2b3fe664fbe4fd3bd",
           "2152b90446e80e517ab92e49d82cafb29e6ccd37a63addb961990bb1d3ee7044",
           "8ae99da1fb5e051b85dd9b882c0b8c3372513b75a03fe5e81f3fce139b373c6e",
           "bb96214e83b1636255a12507b15cf416f148e510ca7ba1fd7c118096c2dccddd"}
