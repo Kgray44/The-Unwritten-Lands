@@ -74,7 +74,7 @@ def route(world,pc,pawn,kit):
         finally:
             definition.set_editor_property("instrument",original)
         # Exercise a transient definition remap without saving a profile.
-        equip = definition.get_editor_property("equip")
+        equip = definition.get_editor_property("equip").copy()
         try:
             definition.set_editor_property("equip",definition.get_editor_property("focus"))
             yield from tap("C")
@@ -84,6 +84,7 @@ def route(world,pc,pawn,kit):
             check(2,False)
         finally:
             definition.set_editor_property("equip",equip)
+            assert definition.get_editor_property("equip")!=definition.get_editor_property("focus")
         yield from tap("RightMouseButton")
         kit.interrupt()
         kit.interrupt()
