@@ -18,6 +18,8 @@ last = -1
 shots = 0
 values = []
 visited = set()
+mirror_step = -1
+mirror_seen = []
 # Camera moves are local measurements in this disposable test world.
 # yaw from behind, distance cm, height relative to capsule, pitch, role
 frames = [
@@ -41,7 +43,7 @@ def finish(result):
 
 
 def tick(dt):
-    global start, done, shots, last, first, arm, coast, origin, yaw, wet_peak
+    global start, done, shots, last, first, arm, coast, origin, yaw, wet_peak, mirror_step, original_view
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() > deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -120,6 +122,76 @@ def tick(dt):
         assert outfit.hem.z < -32., outfit.hem
         assert (outfit.boots.get_socket_location("ball_l")-pawn.mesh.get_socket_location("ball_l")).length() < .5
         assert abs(outfit.boots.get_material(0).get_scalar_parameter_value("BootWetness")-gear.boot_wetness) < .001
+        if "-FittingMirror" in args:
+            assert "-ExplorerBody" in args and "-PortraitStudy" in args
+            # Preview changes on the same local camera, at the settled coast.
+            # Keep each test independent and restore the defaults before rain.
+            def arm_length():
+                return arm.get_editor_property("target_arm_length")
+
+            def close_up():
+                assert abs(arm_length()-99.) < .01
+                assert abs(arm.get_editor_property("socket_offset").z-57.) < .01
+                assert pc.get_view_target() == pawn
+
+            if mirror_step < 0:
+                original_view = (arm_length(), arm.get_editor_property("socket_offset").copy(),
+                                 pc.get_control_rotation().copy())
+                assert original_view[0] > 140
+                cmd("Wanderer portrait")
+                close_up()
+                cmd("Input.+key RightMouseButton")
+                mirror_step = 0
+            if t < 3.6:
+                return
+            tests = ("reset", "eyes 44615b", "skin 845944", "hair 824223", "reset")
+            if mirror_step < len(tests):
+                if t < 3.6+mirror_step*1.15:
+                    return
+                if mirror_step == len(mirror_seen):
+                    cmd("Wanderer reset")
+                    cmd("Wanderer "+tests[mirror_step])
+                    mirror_seen.append(now)
+                if now-mirror_seen[-1] > .65:
+                    close_up()
+                    pos = gs.get_player_camera_manager(world, 0).get_camera_location()-pawn.get_actor_location()
+                    assert 88. < math.hypot(pos.x,pos.y) < 108. and 47. < pos.z < 76., pos
+                    u.log(f"EMBODY_MIRROR frame={mirror_step} command={tests[mirror_step]} camera={pos}")
+                    if "-ExplorerShots" in args:
+                        cmd("Shot")
+                    mirror_step += 1
+                return
+            if mirror_step == 5:
+                cmd("Input.-key RightMouseButton")
+                cmd("Wanderer follow")
+                a0, s0, r0 = original_view
+                assert abs(arm_length()-a0) < .01 and (arm.get_editor_property("socket_offset")-s0).length() < .01
+                assert abs(pc.get_control_rotation().yaw-r0.yaw) < .01
+                cmd("Wanderer portrait")
+                close_up()
+                pc.toggle_view()
+                mirror_seen.append(now)
+                mirror_step = 6
+                return
+            if mirror_step == 6:
+                if now-mirror_seen[-1] < .5:
+                    return
+                assert arm_length() < .01 and gear.near_body
+                cmd("Wanderer portrait")
+                assert arm_length() < .01
+                pc.toggle_view()
+                mirror_seen.append(now)
+                mirror_step = 7
+                return
+            if mirror_step == 7:
+                if now-mirror_seen[-1] < .6:
+                    return
+                assert not gear.near_body and abs(arm_length()-original_view[0]) < .01
+                assert (arm.get_editor_property("socket_offset")-original_view[1]).length() < .01
+                u.log("EMBODY_MIRROR PASS five looks, follow restore and view switch")
+                mirror_step = 8
+                start = now
+                t = 0.
         if "-PortraitStudy" in args:
             mat = outfit.portrait.get_material(0)
             if last == -1:
