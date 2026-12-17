@@ -180,6 +180,12 @@ class Course:
                       f"slope={self.slope} grounded={ground} frames={self.frames}")
                 self.key("-W")
                 assert self.slope and self.shelf and ground and pos.x < 3880 and abs(z-self.rest) < 4
+                motion = pawn.get_component_by_class(u.ExplorerMotion)
+                if motion:
+                    assert motion.support_checks >= motion.contacts > 5
+                    assert motion.last_support_normal.z > .5 and motion.last_support.z > 15996.
+                    u.log(f"EMBODY_SUPPORT checks={motion.support_checks} contacts={motion.contacts} "
+                          f"last_normal_z={motion.last_support_normal.z:.3f}")
                 finish("PASS")
 
 

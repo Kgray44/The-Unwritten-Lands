@@ -43,6 +43,12 @@ public:
     bool bAccelerating = false;
     UPROPERTY(BlueprintReadOnly, Category="Motion")
     int32 Contacts = 0;
+    UPROPERTY(BlueprintReadOnly, Category="Motion")
+    int32 SupportChecks = 0;
+    UPROPERTY(BlueprintReadOnly, Category="Motion")
+    FVector LastSupport = FVector::ZeroVector;
+    UPROPERTY(BlueprintReadOnly, Category="Motion")
+    FVector LastSupportNormal = FVector::UpVector;
     UPROPERTY(BlueprintAssignable, Category="Motion")
     FExplorerFootPlant OnFootPlant;
 

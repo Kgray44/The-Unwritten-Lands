@@ -100,8 +100,18 @@ void UExplorerMotion::TickComponent(float Delta, ELevelTick Type, FActorComponen
         const double Offset = (Point - Floor.HitResult.ImpactPoint) | Normal;
         if (Foot.Update(Offset, true, Delta))
         {
+            // A foot can be over empty space even when the capsule has a
+            // floor. Validate just the candidate touchdown, not every frame.
+            ++SupportChecks;
+            FHitResult Sole;
+            FCollisionQueryParams Query(SCENE_QUERY_STAT(ExplorerFootPlant), false, Walker);
+            if (!GetWorld()->LineTraceSingleByChannel(Sole, Point+FVector(0,0,6), Point-FVector(0,0,10),
+                                                       ECC_Visibility, Query) || !Move->IsWalkable(Sole))
+                return;
             ++Contacts;
-            OnFootPlant.Broadcast(LeftFoot, Point);
+            LastSupport = Sole.ImpactPoint;
+            LastSupportNormal = Sole.ImpactNormal;
+            OnFootPlant.Broadcast(LeftFoot, LastSupport);
         }
     };
     static const FName L(TEXT("ball_l")), R(TEXT("ball_r"));
