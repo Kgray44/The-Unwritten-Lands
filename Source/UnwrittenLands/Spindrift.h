@@ -14,7 +14,7 @@ class USpindrift : public UProceduralMeshComponent
 public:
     USpindrift(const FObjectInitializer& Initializer);
     virtual void TickComponent(float Delta, ELevelTick Kind, FActorComponentTickFunction* Task) override;
-    void Footfall(FVector Contact,FVector Velocity,const FCoastalWater& Water,double Immersion);
+    void Footfall(AActor& Walker,FVector Contact,FVector Velocity,const FCoastalWater& Water,double Immersion);
 private:
     struct FDrop
     {
@@ -24,7 +24,20 @@ private:
         bool Mist;
         bool CreekStrike=false;
         bool MouthStrike=false;
+        uint8 BowSlot=0;
     };
+    // One pending sheet per local or remote walker. Only unreleased drops
+    // use a slot. Airborne drops are independent of their source.
+    struct FBow
+    {
+        TWeakObjectPtr<AActor> Walker;
+        FVector Start,Flow,Normal;
+        FVector Previous,Offset;
+        int32 Pending=0;
+        float Age=0.f;
+        bool Fresh=false;
+    };
+    FBow Bows[4];
     TArray<FDrop> Drops;
     TArray<FVector> Positions;
     TArray<FColor> Colors;

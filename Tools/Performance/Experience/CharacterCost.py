@@ -1,5 +1,6 @@
 """Character-only scope accounting on the already verified paired Tempest route."""
 import math
+import re
 from collections import Counter
 
 from Tools import FrameAudit
@@ -9,7 +10,7 @@ from Tools.Performance.Qualification import Capture
 # Gear calls DryingRate (Shade) *before* Sample (Exposure). Cloth encloses
 # Display, and Pose encloses optional Soles. Never add those children again.
 DIRECT = ("Cloth", "Pose", "Exposure", "Shade", "Hair")
-CHILDREN = {"Cloth": "Display", "Pose": "Soles", "Hair": "Guides"}
+CHILDREN = {"Cloth": "Display", "Pose": "Soles"}
 PREFIX = "GameThread/Wanderer"
 CONTEXT = ("Exclusive/GameThread/Animation", "Exclusive/GameThread/CharacterMovement",
            "Exclusive/RenderThread/STAT_SkinningSceneExtension", "AnimationParallelEvaluation/TotalTaskTime")
@@ -29,7 +30,20 @@ def stats(values):
                 positive=FrameAudit.summary(x for x in values if x > 0))
 
 
-def measure(header, rows, anchors, *, classic):
+def bindings(text, classic, guides):
+    # Pair.outfit already verified the pawns, role order and outfits. Bind the
+    # solver to each of those installations, rejecting fallback or late swaps.
+    if not guides or classic:
+        require("EMBODY_HAIR" not in text)
+        return None
+    before, after = text.split("GENESIS_PAIR joined ")
+    binding = "EMBODY_HAIR bound mesh=SM_WrenFace finish=M_ChestnutFace guides=336"
+    sequence = re.findall(r"GENESIS_EXPLORER|GENESIS_OUTFIT|EMBODY_HAIR[^\r\n]*", before)
+    require("EMBODY_HAIR" not in after and sequence == ["GENESIS_EXPLORER", binding, "GENESIS_OUTFIT"]*4)
+    return dict(installations=4, guides_per_binding=336)
+
+
+def measure(header, rows, anchors, *, classic, text=None):
     """Call after validating flags, log, roles, route, CSV identity and event order."""
     require(len(anchors) == 5 and 10 < len(rows) <= 3000)
     cuts = [5, *(i for i, _ in anchors[1:-1]), len(rows)-5]
@@ -50,12 +64,16 @@ def measure(header, rows, anchors, *, classic):
     keys = COUNTS if classic else COUNTS+WREN_TICKS
     ticks = {k: read(k, True) for k in keys}
     names = {k for k in header if k.startswith(PREFIX)}
+    hidden = PREFIX+"HiddenHair" in names
+    direct = DIRECT + (("HiddenHair",) if hidden else ())
+    binding = None if text is None else bindings(text, classic, PREFIX+"Guides" in names)
     expected = {PREFIX+k for k in (*DIRECT, "Display")}
     if classic:
         require(not names and not any(k.startswith("Ticks/Explorer") for k in counts)
                 and "WandererAdvances" not in counts)
     else:
-        require(expected <= names <= expected | {PREFIX+"Soles", PREFIX+"Guides"})
+        require(expected <= names <= expected | {PREFIX+"Soles", PREFIX+"Guides", PREFIX+"HiddenHair"})
+        require(not hidden or PREFIX+"Guides" in names)
         require((PREFIX+"Guides" in names) == ("WandererAdvances" in counts))
         if PREFIX+"Guides" in names:
             # Successful solver updates, not simulated or visible hair counts.
@@ -68,7 +86,13 @@ def measure(header, rows, anchors, *, classic):
             if child in scopes:
                 require(all(b <= a+.00011 for a, b in zip(scopes[outer], scopes[child])))
         residual = [max(0., a-b) for a, b in zip(scopes["Cloth"], scopes["Display"])]
-        selected = [math.fsum(v) for v in zip(*(scopes[k] for k in DIRECT))]
+        # Since 070 a hidden near-body solver can advance without an upload.
+        # Both parents can occur on one CSV row across different pawns.
+        if "Guides" in scopes:
+            for i, ms in enumerate(scopes["Guides"]):
+                parents = scopes["Hair"][i] + (scopes["HiddenHair"][i] if hidden else 0.)
+                require(ms <= parents+(.00016 if hidden else .00011))
+        selected = [math.fsum(v) for v in zip(*(scopes[k] for k in direct))]
 
     def window(begin, end):
         indices = range(begin, end)
@@ -101,6 +125,6 @@ def measure(header, rows, anchors, *, classic):
 
     return dict(arm="classic" if classic else "wren", scope="paired PIE process",
                 raw_csv=tail(0), last_512_csv=tail(max(0, len(frame)-512)),
-                selected_fields=[] if classic else list(DIRECT), per_role_ms=None, character_gpu_ms=None,
+                selected_fields=[] if classic else list(direct), binding=binding, per_role_ms=None, character_gpu_ms=None,
                 retained=window(cuts[0], cuts[-1]),
                 phases={phase: window(a, b) for phase, a, b in zip(PHASES, cuts, cuts[1:])})

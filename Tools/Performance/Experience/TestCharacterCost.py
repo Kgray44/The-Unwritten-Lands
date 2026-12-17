@@ -17,6 +17,27 @@ def data(classic=False):
 
 
 class Character(unittest.TestCase):
+    def test_hidden_solver_is_a_parent_and_bindings_are_complete(self):
+        h, rows, marks = data()
+        marker = "EMBODY_HAIR bound mesh=SM_WrenFace finish=M_ChestnutFace guides=336"
+        text = installations().replace("GENESIS_OUTFIT", marker+"\nGENESIS_OUTFIT")
+        h += ["WandererAdvances", c.PREFIX+"Guides", c.PREFIX+"HiddenHair"]
+        for r in rows:
+            r.extend(["3", ".5", ".31"])
+        report = c.measure(h, rows, marks, classic=False, text=text)
+        self.assertEqual(report["binding"], dict(installations=4, guides_per_binding=336))
+        self.assertAlmostEqual(report["retained"]["named_gt"]["selected_ms"]["mean"], 3.51)
+        for bad in (text.replace(marker, "", 1), text.replace("336", "1"), text+"\n"+marker,
+                    text.replace(marker, "EMBODY_HAIR unavailable", 1), installations()):
+            with self.assertRaises(ValueError):
+                c.measure(h, rows, marks, classic=False, text=bad)
+        for bad in (h[:-3]+h[-1:], h+h[-1:]):
+            with self.assertRaises(ValueError):
+                c.measure(bad, rows, marks, classic=False)
+        rows[2][-2] = ".511"
+        with self.assertRaises(ValueError):
+            c.measure(h, rows, marks, classic=False)
+
     def test_guides_are_nested_and_updates_are_counts(self):
         h, rows, marks = data()
         h += ["WandererAdvances", c.PREFIX+"Guides"]

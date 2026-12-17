@@ -10,6 +10,25 @@ inline double Immersion(double depth)
     return t*t*(3.-2.*t);
 }
 
+// Divide one existing burst across a stride. Each time slice has a pair
+// of left/right releases with independent jitter. Keep landings immediate.
+inline double BowDelay(int index,int count,double jitter,double original,double weight)
+{
+    const int pairs=(count+1)/2;
+    if (!pairs || weight<=0.) return original;
+    const double release=.155*(index/2+jitter)/pairs;
+    return original+(release-original)*weight;
+}
+
+// Height change on the contact tangent, carried with the local water.
+// dx,dy are the walker's displacement, not its speed or facing.
+inline double BowRise(double dx,double dy,double seconds,double vx,double vy,double vz,
+                      double nx,double ny,double nz)
+{
+    const double rise=vz*seconds-(nx*(dx-vx*seconds)+ny*(dy-vy*seconds))/std::max(.5,nz);
+    return std::clamp(rise,-25.,25.);
+}
+
 // Signed heights above a local wave tangent. Join the leg to the trunk
 // over the last 15 cm of thigh so alternating legs converge at the waist.
 struct WaterlineWeights

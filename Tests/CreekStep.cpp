@@ -7,6 +7,20 @@ int main()
     using Coast::CreekStep;
     assert(Coast::Immersion(35.)==0. && Coast::Immersion(60.)==1.);
     assert(Coast::Immersion(47.5)==.5);
+    for (int count=2;count<=52;count++)
+    for (int i=0;i<count;++i)
+    for (double jitter:{0.,.37,1.})
+    {
+        assert(Coast::BowDelay(i,count,jitter,.025,0.)==.025);
+        const double delay=Coast::BowDelay(i,count,jitter,.025,1.);
+        assert(delay>=0. && delay<=.155001);
+        if (i>=2) assert(delay>Coast::BowDelay(i-2,count,jitter,.025,1.));
+        if (i%2) assert(delay==Coast::BowDelay(i-1,count,jitter,.025,1.));
+    }
+    // A translating inclined surface and a walker sharing its velocity.
+    assert(Coast::BowRise(10.,-5.,.1,100.,-50.,20.,-.3,.2,1.)==2.);
+    assert(Coast::BowRise(30.,10.,.1,100.,0.,20.,-.3,.2,1.)==6.);
+    assert(Coast::BowRise(100.,0.,.1,0.,0.,0.,-1.,0.,0.)==25.);
     const auto shin=Coast::Waterline(-20.,20.,60.,65.,105.);
     assert(shin.ankle==.5 && shin.knee==.5);
     const auto thigh=Coast::Waterline(-60.,-20.,20.,25.,65.);

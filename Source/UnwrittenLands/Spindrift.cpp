@@ -18,7 +18,7 @@ USpindrift::USpindrift(const FObjectInitializer& Initializer) : Super(Initialize
     SetCanEverAffectNavigation(false);
 }
 
-void USpindrift::Footfall(FVector Contact,FVector Velocity,const FCoastalWater& Water,double Immersion)
+void USpindrift::Footfall(AActor& Walker,FVector Contact,FVector Velocity,const FCoastalWater& Water,double Immersion)
 {
     const auto* Camera=UGameplayStatics::GetPlayerCameraManager(this,0);
     if (!Camera || FVector::DistSquared(Camera->GetCameraLocation(),Contact)>2400.*2400.) return;
@@ -33,8 +33,28 @@ void USpindrift::Footfall(FVector Contact,FVector Velocity,const FCoastalWater& 
     const double Bow=Landing ? 0. : Immersion;
     const FVector Carry(Splash.CarryX,Splash.CarryY,0.);
     const int32 Number=FMath::Min(Budget-Drops.Num(),Splash.Count);
+    uint8 Slot=0;
+    if (Bow>0. && Number>1)
+    {
+        for (uint8 I=0;I<UE_ARRAY_COUNT(Bows);++I)
+        {
+            FBow& Sheet=Bows[I];
+            if (Sheet.Pending) continue;
+            Sheet.Walker=&Walker;
+            Sheet.Start=Walker.GetActorLocation();
+            Sheet.Flow=Flow;
+            Sheet.Normal=Water.Normal;
+            Sheet.Pending=Number;
+            Sheet.Age=0.f;
+            Sheet.Offset=FVector::ZeroVector;
+            Sheet.Fresh=true;
+            Slot=I+1;
+            break;
+        }
+    }
     // Changing gait or observing another player must not reroll the rain.
     auto Rand=[&](float A,float B){return float(BootStream.FRandRange(A,B));};
+    const double Momentum=Bow*FMath::Min(115.,.23*(Velocity-Flow).Size2D());
     for (int32 I=0; I<Number; ++I)
     {
         // A low, heavy bow sheet followed by finer, higher fragments.
@@ -42,7 +62,8 @@ void USpindrift::Footfall(FVector Contact,FVector Velocity,const FCoastalWater& 
         const bool Fine=Rand(0.f,1.f)<.36f;
         // As the boots submerge, part the water around the body in two
         // lower fans. Keep the same number of random draws and particles.
-        const float U=Rand(-1.f,1.f);
+        const float Sample=Rand(-1.f,1.f);
+        const float U=Slot && Bow>=.99 ? (I%2 ? 1.f : -1.f)*FMath::Abs(Sample) : Sample;
         const float Spread=Landing ? UE_PI : Fine ? 2.65f : 1.87f;
         const float Angle=U*Spread+float(Bow)*((U<0.f ? -.62f : .62f)+U*(1.27f-Spread));
         const float Lateral=FMath::Sin(Angle);
@@ -50,15 +71,22 @@ void USpindrift::Footfall(FVector Contact,FVector Velocity,const FCoastalWater& 
         const FVector Origin=Contact+Rim*(Landing ? 13. : 6.+12.*Bow)+Ahead*Rand(-7.f,8.f);
         const double Lift=Splash.Gain*(Fine ? Rand(142.f,268.f) : Rand(64.f,151.f))*(1.-.38*Bow);
         const double Push=Splash.Gain*(Fine ? Rand(50.f,142.f) : Rand(94.f,203.f))*(1.+.16*Bow);
-        const FVector V=Carry+Rim*Push+FVector::UpVector*(Lift+FMath::Clamp(Flow.Z,-95.,95.));
+        const FVector V=Carry+Rim*Push+FVector::UpVector*(Lift+FMath::Clamp(Flow.Z,-95.,95.))
+            +Ahead*Momentum;
         const float Life=float(Coast::Reentry(Lift));
-        const float Size=Fine ? Rand(.36f,.84f) : Rand(.76f,1.54f);
-        Drops.Add({Origin,V,-Rand(0.f,Fine ? .071f : .029f),Life,Size,
-                   Rand(.56f,.92f),Fine ? .29f : .095f,Lateral*.34f,false,true});
+        const float Size=(Fine ? Rand(.36f,.84f) : Rand(.76f,1.54f))*(1.f+.33f*float(Bow));
+        const float Jitter=Rand(0.f,1.f);
+        const float Delay=float(Coast::BowDelay(I,Number,Jitter,Jitter*(Fine ? .071f : .029f),Slot ? Bow : 0.));
+        Drops.Add({Origin,V,-Delay,Life,Size,
+                   Rand(.56f,.92f),Fine ? .29f : .095f,Lateral*.34f,false,true,false,Slot});
     }
     if (FParse::Param(FCommandLine::Get(),TEXT("WadeTest")))
+    {
+        if (Slot)
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_BOW_QUEUE count=%d weight=%.3f"),Number,Bow);
         UE_LOG(LogTemp,Display,TEXT("GENESIS_FOOTFALL emitted=%d speed=%.1f creek=%d depth_cm=%.2f current_cm_s=%.2f/%.2f along_cm_s=%.2f carry_cm_s=%.2f/%.2f gain=%.4f"),
             Number,Velocity.Size2D(),Water.IsCreek,Water.MeanDepth,Flow.X,Flow.Y,Flow|Ahead,Carry.X,Carry.Y,Splash.Gain);
+    }
 }
 
 void USpindrift::Prepare()
@@ -213,12 +241,53 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
     static const bool HideSteps=FParse::Param(FCommandLine::Get(),TEXT("StepBurst")) &&
                                 FParse::Param(FCommandLine::Get(),TEXT("HideStepSpray"));
 #endif
+    // The strike is stamped at the end of this pose tick. Start its
+    // release clock on the next interval, including after a capture hitch.
+    for (auto& Sheet:Bows)
+    {
+        if (!Sheet.Pending || Sheet.Fresh) continue;
+        const auto* Source=Sheet.Walker.Get();
+        if (!Source) continue;
+        const FVector Travel=Source->GetActorLocation()-Sheet.Start;
+        if (Travel.SizeSquared()>175.*175.)
+        {
+            Sheet.Walker.Reset();
+            continue;
+        }
+        const FVector& F=Sheet.Flow;
+        const FVector& N=Sheet.Normal;
+        Sheet.Previous=Sheet.Offset;
+        Sheet.Age+=Delta;
+        Sheet.Offset=FVector(Travel.X,Travel.Y,Coast::BowRise(Travel.X,Travel.Y,Sheet.Age,F.X,F.Y,F.Z,N.X,N.Y,N.Z));
+    }
+    int32 Released=0,Cancelled=0;
     for (int32 i=Drops.Num()-1;i>=0;--i)
     {
         FDrop& D=Drops[i];
+        if (D.BowSlot)
+        {
+            FBow& Sheet=Bows[D.BowSlot-1];
+            if (Sheet.Fresh) continue;
+            // Never drag a queued droplet along a teleport or shore return.
+            if (!Sheet.Walker.IsValid())
+            {
+                --Sheet.Pending;
+                ++Cancelled;
+                Drops.RemoveAtSwap(i,1,EAllowShrinking::No);
+                continue;
+            }
+        }
         D.Age+=Delta;
         if (D.Age<=0.) continue;
         const float Flight=FMath::Min(D.Age,Delta);
+        if (D.BowSlot)
+        {
+            FBow& Sheet=Bows[D.BowSlot-1];
+            --Sheet.Pending;
+            D.BowSlot=0;
+            ++Released;
+            D.P+=FMath::Lerp(Sheet.Previous,Sheet.Offset,1.f-Flight/Delta);
+        }
         const float T=D.Age/D.Life;
         if (T>=1 || D.P.Z<Coast->GetActorLocation().Z-60.)
         {
@@ -266,6 +335,11 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
             Colors[Count++]=C;
         }
     }
+    for (auto& Sheet:Bows) Sheet.Fresh=false;
+    static const bool ReportBow=FParse::Param(FCommandLine::Get(),TEXT("WadeTest"));
+    if (ReportBow && (Released || Cancelled))
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_BOW frame=%llu released=%d cancelled=%d"),
+            static_cast<unsigned long long>(GFrameCounter),Released,Cancelled);
     // Collapse unused quads so they cannot rasterize or extend bounds
     // back to the previous camera after a cut.
     for (int j=Count;j<Colors.Num();++j)

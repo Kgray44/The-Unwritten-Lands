@@ -100,6 +100,11 @@ def analyze(text, header, rows, *, paired, required=False, release=None, trial=N
     """Call only after checking the parent route, closure, CSV identity and frame count."""
     has_beads = "GENESIS_RAIN_WATER" in text
     has_slots = "GENESIS_RAIN_SLOTS" in text
+    has_bound = "GENESIS_RAIN_BOUND" in text
+    if ("-verifywaterbounds" in text.lower() or "-rainsky" in text.lower()
+            or (paired and "GameThread/WandererHiddenHair" in header)):
+        require(has_bound)
+    require(not has_bound or has_slots)
     require(not has_slots or has_beads)
     if paired and ("-settlepair" in text.lower() or "EMBODY_HAIR bound" in text):
         require(has_slots)

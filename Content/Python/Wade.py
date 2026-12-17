@@ -18,6 +18,12 @@ old_limit_x = None
 storm = "-StormWalk" in options
 boots = "-WadeBoots" in options
 bow_shots = "-WadeBow" in options
+shadow_probe = "-WadeShadow" in options
+return_probe = "-WadeEarlyReturn" in options
+changed_shadows = []
+if shadow_probe or return_probe:
+    assert bow_shots and "-Deterministic" in options and "-benchmark" in options and "-fps=60" in options
+    assert not (shadow_probe and return_probe)
 bow_frames = [45.,65.,85.,100.,110.,130.]
 if bow_shots:
     assert "-unattended" in options and "-CoastShots" in options and not boots
@@ -29,8 +35,16 @@ if "-RockProbe" in options:
     sys.path.insert(0,str(Path(u.Paths.project_dir()).resolve()/"Tools"))
     import RockFit
 
+def restore_shadows():
+    while changed_shadows:
+        part=changed_shadows.pop()
+        if u.SystemLibrary.is_valid(part):
+            part.set_cast_shadow(True)
+            assert part.get_editor_property("cast_shadow")
+
 def finish():
     global done, deadline
+    restore_shadows()
     done = True
     deadline = time.monotonic()+12
     if level.is_in_play_in_editor():
@@ -79,6 +93,16 @@ def tick(dt):
             stage=1
         elif stage==1 and x>5550:
             cmd("Input.-key LeftShift")
+            if shadow_probe:
+                # Isolate the local walker's surface and seabed silhouettes.
+                # Only touch live PIE components. Never edit the level or defaults.
+                for part in pawn.get_components_by_class(u.PrimitiveComponent):
+                    if part.get_editor_property("cast_shadow"):
+                        changed_shadows.append(part)
+                        part.set_cast_shadow(False)
+                        assert not part.get_editor_property("cast_shadow")
+                assert changed_shadows
+                u.log(f"GENESIS_WADE shadow casters={len(changed_shadows)}")
             if boots:
                 assert not pc.local_walk_state().first_person
                 pc.toggle_view()
@@ -98,6 +122,12 @@ def tick(dt):
             if bow_shots and bow_frames and -feet>=bow_frames[0]:
                 u.log(f"GENESIS_WADE bow target={bow_frames.pop(0)} feet_cm={feet:.2f}")
                 cmd("Shot")
+                if return_probe and not bow_frames:
+                    # Trigger the normal authority check during the last
+                    # queued sheet on this disposable play world only.
+                    coast=u.GameplayStatics.get_actor_of_class(world,u.Island)
+                    coast.set_editor_property("wade_limit",130.)
+                    u.log("GENESIS_WADE limit probe=130")
             if feet<-58. and old_limit_x is None:
                 old_limit_x=x
             if not deep and feet<-120.:
@@ -113,6 +143,15 @@ def tick(dt):
             if peak-x>200:
                 assert deep
                 cmd("Input.-key W")
+                if return_probe:
+                    coast=u.GameplayStatics.get_actor_of_class(world,u.Island)
+                    coast.set_editor_property("wade_limit",145.)
+                    assert abs(coast.get_editor_property("wade_limit")-145.)<.1
+                    u.log("GENESIS_WADE limit restored")
+                if shadow_probe:
+                    assert changed_shadows
+                    restore_shadows()
+                    u.log("GENESIS_WADE shadows restored")
                 if boots:
                     pc.toggle_view()
                     assert not pc.local_walk_state().first_person

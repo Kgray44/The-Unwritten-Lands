@@ -1,0 +1,13 @@
+# O00 · Stop the paired CPU trace in the PIE world
+
+Optimization · `codex/optimization-release-window`, Core 071 `906db1f`. Unapplied single-function proposal for Core, current [Companion](../../../Content/Python/Companion.py) blob `b7584e9bfcbcfe85695201b7175b49086b8c40e2`. [Release comparison](O00-Outlier070.md) · [pressure replay](O06-Deferral.md).
+
+**FAIL** for treating 071-Trace (132603) as ordinary timing. The editor logged a play-mode error at the same tick as the Trace.Stop CSV event, raw 36. The route emitted its normal gameplay PASS. A stop event alone does not prove a clean trace. Release and the One command occurred at raw 20. The first wind change was raw 82. The trace was requested for four wall-clock seconds. It does not cover the entire comparison interval. Reject the run for performance qualification.
+
+`Companion.py` starts tracing through the paired listen host and local controller. Its stop path calls `get_editor_world()` during PIE. In installed UE 5.9 `UnrealEditorSubsystem.cpp:63–72`, that method checks editor scripting eligibility and returns null on failure. `EditorScriptingHelpers.cpp:158` emits the observed error. The CSV also records the command, so this is evidence of an invalid context lookup, not proof the trace failed to stop.
+
+[TraceStop.py](../../../Tools/Performance/Observatory/TraceStop.py) prints the one-hunk proposal. Resolve the sole host via the same PIE world list and game mode check already used by the route. Send the stop command with the host's local player controller, as already done for CSV stop. If PIE has ended or the controller is gone, record failure without issuing an unrelated editor command. The existing disposable session still owns cleanup. No strong world reference survives the call and inactive sessions skip the lookup.
+
+**PASS** for generating the exact pinned diff, Python compilation, patch applicability on 071 and four isolated tests for single execution, reversed world order, disabled tracing, missing or ambiguous context, absent controller, selector exclusion and drift. No changes to the shared script or running editor. Run `python -B -m Tools.Performance.Observatory.TraceStop` to inspect. Recheck Companion-dependent fixture pins when integrating. Rollback by omitting the hunk.
+
+**NOT RUN** for actual stop callback after the proposed fix, task attribution or trace overhead. Core should use one separately admitted trace-only repeat, verify start, unique stop, no error, file closure and event coverage. Keep control Wren launches free of trace flags. The recording requested CPU, frame and task channels. Do not infer operating-system scheduling or GPU attribution from inclusive CPU scope duration.
