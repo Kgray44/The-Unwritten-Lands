@@ -9,7 +9,7 @@ from Tools import FrameAudit
 from Tools.Performance.Atmosphere import Opening
 from Tools.Performance.Observatory import ViewEvidence
 from Tools.Performance.Qualification import Pair, Capture
-from . import KeyReceipt
+from . import KeyReceipt, StageReceipt
 
 TAG = "GENESIS_PERCEPTION"
 ROW = re.compile(TAG + r" role=(host|peer) n=(\d{1,4}) empty=(\d{1,4}) components=(\d{1,7}) "
@@ -22,11 +22,14 @@ def require(ok):
         raise ValueError("Missing, ambiguous or inconsistent perception diagnostic")
 
 
-def control(line, enabled, keys=False):
+def control(line, enabled, keys=False, stages=False):
     # Remove only the requested diagnostics from the exact settled Wren line.
     ViewEvidence.control(line, True)
     tokens = line.removesuffix('"').split(" ")
     tokens.remove("-ViewAudit")
+    if stages:
+        require(keys)
+        tokens.remove("-PerceptionStages")
     if keys:
         require(enabled)
         tokens.remove("-PerceptionKeys")
@@ -35,8 +38,8 @@ def control(line, enabled, keys=False):
     Opening.wren_control(" ".join(tokens), settled=True)
 
 
-def verify(text, header, rows, enabled, keys=False):
-    require(enabled or not keys)
+def verify(text, header, rows, enabled, keys=False, stages=False):
+    require((enabled or not keys) and (keys or not stages))
     cameras = ViewEvidence.verify(text, header, rows, True)
     matches = list(re.finditer(TAG+r"[^\r\n]*", text, re.I))
     require(len(matches) == (2 if enabled else 0))
@@ -57,12 +60,13 @@ def verify(text, header, rows, enabled, keys=False):
                             observed_us=total, mean_us=total/n, max_us=peak,
                             submitted=None, visible=None, indirect=None, gpu_bytes=None, avoided_work=None)
     KeyReceipt.verify(text, keys, matches, result)
+    StageReceipt.verify(text, stages, matches, result)
     if keys:
-        result["mode"] = "keys"
+        result["mode"] = "stages" if stages else "keys"
     return result
 
 
-def read_profile(stream, uid, enabled, keys_enabled=False):
+def read_profile(stream, uid, enabled, keys_enabled=False, stages=False):
     # Reuse FrameAudit's late-header parser. This paired v5 observer has both
     # creek and view probes and is deliberately ineligible for O10 read_csv.
     footer = []
@@ -88,11 +92,11 @@ def read_profile(stream, uid, enabled, keys_enabled=False):
     require(keys.index("[csvid]")+1 < i and keys.index("[csvmaxfilebytesreached]")+1 < i)
     require(keys[keys.index("[csvid]")+1] == uid.lower() and
             keys[keys.index("[csvmaxfilebytesreached]")+1] == "0")
-    control(",".join(footer[i+1:]), enabled, keys_enabled)
+    control(",".join(footer[i+1:]), enabled, keys_enabled, stages)
     return header, rows
 
 
-def read(log, profile, enabled=True, *, keys=False):
+def read(log, profile, enabled=True, *, keys=False, stages=False):
     def stamp(path):
         stat = path.stat()
         return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
@@ -104,14 +108,14 @@ def read(log, profile, enabled=True, *, keys=False):
     require(scene["recipe"] == 5 and scene["quality_groups"] == [2]*5)
     text = log.read_text(encoding="utf-8-sig", errors="replace")
     command, = re.findall(r"LogInit: Command Line: (.*)", text)
-    control(command, enabled, keys)
+    control(command, enabled, keys, stages)
     with profile.open(encoding="utf-8-sig", newline="") as stream:
-        header, rows = read_profile(stream, uid, enabled, keys)
+        header, rows = read_profile(stream, uid, enabled, keys, stages)
     require(original == (stamp(log), stamp(profile)))
     records = [(int(i), key) for key, i in re.findall(
         r'CSVEvent "Cmd: ((?:Input\.|CsvProfile)[^"]+)" \[Frame (\d+)\]', text)]
     Opening.markers(rows, records)
-    return verify(text, header, rows, enabled, keys)
+    return verify(text, header, rows, enabled, keys, stages)
 
 
 if __name__ == "__main__":
@@ -121,5 +125,7 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--views-only", action="store_true")
     mode.add_argument("--keys", action="store_true")
+    mode.add_argument("--stages", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(read(args.log, args.profile, not args.views_only, keys=args.keys), indent=2))
+    print(json.dumps(read(args.log, args.profile, not args.views_only,
+                          keys=args.keys or args.stages, stages=args.stages), indent=2))
