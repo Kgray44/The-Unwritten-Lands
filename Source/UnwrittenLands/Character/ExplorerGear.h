@@ -77,6 +77,18 @@ public:
     FVector2D GetBootSupportDepthCm() const { return FVector2D(Stance.Left, Stance.Right); }
     UPROPERTY(BlueprintReadOnly, Transient, Category="Footing")
     int32 BootSupportChecks = 0;
+    // Track water on the existing exposure clock between terrain checks.
+    UPROPERTY(EditAnywhere, Category="Footing", meta=(EditCondition="bResolveBootStance"))
+    bool bFollowBootWater = true;
+    UPROPERTY(BlueprintReadOnly, Transient, Category="Footing")
+    int32 BootWaterSamples = 0;
+    // Valid only while GetBootSupportDepthCm returns two nonnegative values.
+    UFUNCTION(BlueprintPure, Category="Footing")
+    FVector GetBootSupportPoint(bool bLeft) const
+    {
+        return Stance.Left >= 0. && Stance.Right >= 0. ?
+            StandingSupports[bLeft ? 0 : 1] : FVector::ZeroVector;
+    }
 
     UPROPERTY(BlueprintReadOnly, Transient, Category="Fabric")
     TObjectPtr<USkeletalMeshComponent> NearBody;
@@ -139,6 +151,7 @@ private:
     ExplorerDynamics::FBootPair PendingBoot;
     ExplorerDynamics::FWetLine Waterline;
     ExplorerDynamics::FBootStance Stance;
+    FVector StandingSupports[2] = {FVector::ZeroVector,FVector::ZeroVector};
     FVector ProbeOrigin = FVector::ZeroVector;
     double ProbeYaw = 0.;
     void SampleStandingBoots(ACharacter& Walker, USkeletalMeshComponent& Body,

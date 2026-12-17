@@ -1,6 +1,7 @@
 // Standalone C++17 check. Compile with EXPLORER_TEST_MAIN.
 #if defined(EXPLORER_TEST_MAIN)
 #include "../ExplorerFoot.h"
+#include "../../CoastSwash.h"
 
 #include <cassert>
 #include <cstdio>
@@ -61,6 +62,70 @@ int main()
         assert((WetLeft ? A : B)<First && (WetLeft ? B : A)==First);
         assert(!Pivot.BeginProbe(.2,2.5,true));
     }
+    // A real Core run-up crosses two planted toes on a 12% slope.
+    // Clock and coordinates are test inputs. No copy of the wave formula.
+    for (bool Mirror : {false,true})
+    {
+        FBootStance Shore, Earlier;
+        FWetLine Stamp;
+        FBootPair None;
+        float A = 0.f, B = 0.f;
+        int Traces=0, Changes=0, Retreat=0, Misses=0, Asymmetric=0;
+        for (int Step=0;Step<300;++Step)
+        {
+            const double Now=Step*.1;
+            auto At=[&](double Distance)
+            {
+                const double Height=11.-12.*Distance;
+                const auto W=Coast::ShorePoint(119.+Distance,0.,Now,-Height*.01,.76,.55,true,1.);
+                return SoleDepth(W.Wet,100.*W.Height,Height);
+            };
+            const double Centre=At(0.);
+            const double L=At(Mirror ? .15 : -.15), R=At(Mirror ? -.15 : .15);
+            const double PrevLeft=Shore.Left, PrevRight=Shore.Right;
+            const bool Probe=Shore.BeginProbe(Now,Centre>0. ? Centre : -4.,true);
+            const bool OldProbe=Earlier.BeginProbe(Now,Centre>0. ? Centre : -4.,true);
+            assert(Probe==OldProbe);
+            if (Probe)
+            {
+                ++Traces;
+                assert(!Shore.NeedsWater());
+                Shore.Record(Now,Centre>0. ? Centre : -4.,L,R,true);
+                Earlier.Record(Now,Centre>0. ? Centre : -4.,L,R);
+            }
+            else
+            {
+                assert(Shore.NeedsWater() && !Earlier.NeedsWater());
+                Shore.UpdateWater(L,R);
+                if ((L>0.)!=(Earlier.Left>0.) || (R>0.)!=(Earlier.Right>0.)) ++Misses;
+                if ((PrevLeft==0. && L>0.) || (PrevRight==0. && R>0.)) ++Changes;
+                if ((PrevLeft>0. && L==0.) || (PrevRight>0. && R==0.)) ++Retreat;
+            }
+            assert(Shore.Left==L && Shore.Right==R);
+            const float BeforeA=A, BeforeB=B;
+            Shore.Sample(None,Stamp,A,B,Centre>0.?Centre:-4.,0.,.1,.16,.02,true);
+            if ((L>0.)!=(R>0.))
+            {
+                ++Asymmetric;
+                assert(L>0. ? A>BeforeA && B<=BeforeB : B>BeforeB && A<=BeforeA);
+            }
+            assert(Stamp.Left>=L && Stamp.Right>=R && Shore.NextProbe==Earlier.NextProbe);
+        }
+        assert(Changes>=2 && Retreat>=2 && Misses>0 && Asymmetric>0 && Traces<80);
+        std::printf("EXPLORER_SWASH mirror=%d checks=%d rises=%d retreats=%d stale=%d split=%d\n",
+                    Mirror,Traces,Changes,Retreat,Misses,Asymmetric);
+        assert(!Shore.BeginProbe(30.,0.,false) && !Shore.NeedsWater());
+        assert(Shore.BeginProbe(31.,0.,true));
+        Shore.Record(31.,0.,0.,0.,true);
+        assert(Shore.NeedsWater() && Shore.BeginProbe(31.1,0.,true,true));
+        assert(!Shore.NeedsWater());
+        Shore.Record(31.1,0.,0.,0.,true);
+        Shore.UpdateWater(2.,Invalid);
+        assert(!Shore.NeedsWater() && Shore.Left<0. && Shore.Right<0.);
+        Shore.Record(31.2,0.,2.,2.,true);
+        assert(!Shore.BeginProbe(31.3,36.,true) && !Shore.NeedsWater());
+    }
+
     // A final walking contact can arrive on the first standing sample.
     FBootStance Stance;
     FWetLine Mark;

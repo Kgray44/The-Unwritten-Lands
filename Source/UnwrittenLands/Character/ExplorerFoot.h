@@ -11,6 +11,7 @@ struct FBootStance
 {
     double Left = -1., Right = -1.;
     double NextProbe = -1.;
+    bool MovingWater = false;
     static constexpr double Cuff = 36.;
 
     bool BeginProbe(double Now, double Depth, bool Eligible, bool PoseChanged = false)
@@ -25,16 +26,33 @@ struct FBootStance
         // Still at most one pair of traces per exposure update.
         if (!PoseChanged && Now < NextProbe) return false;
         Left = Right = -1.;
+        MovingWater = false;
         NextProbe = Now + .35;
         return true;
     }
 
-    void Record(double Now, double Depth, double L, double R)
+    // A dry footprint in the swash band can be covered again before
+    // the next ground trace. Never slide the ground deadline forward
+    // when updating only the water at the previous support points.
+    bool NeedsWater() const { return MovingWater && Left >= 0. && Right >= 0.; }
+
+    void UpdateWater(double L, double R)
     {
-        if (!std::isfinite(L) || !std::isfinite(R) || L < 0. || R < 0.) return;
+        if (!std::isfinite(L) || !std::isfinite(R) || L < 0. || R < 0.)
+        {
+            Left = Right = -1.;
+            MovingWater = false;
+            return;
+        }
         Left = std::min(44., L);
         Right = std::min(44., R);
-        if (Depth < -3. && L == 0. && R == 0.) NextProbe = Now + 1.;
+    }
+
+    void Record(double Now, double Depth, double L, double R, bool Dynamic = false)
+    {
+        MovingWater = Dynamic;
+        UpdateWater(L, R);
+        if (Depth < -3. && Left == 0. && Right == 0.) NextProbe = Now + 1.;
     }
 
     float Sample(FBootPair& Touch, FWetLine& Line, float& L, float& R, double Depth,

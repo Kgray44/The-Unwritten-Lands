@@ -105,7 +105,25 @@ void UExplorerGear::SampleStandingBoots(ACharacter& Walker, USkeletalMeshCompone
     // a boot can move across a bank while the capsule stays put.
     const bool Changed = Stance.Left >= 0. && (FVector::DistSquared(Here, ProbeOrigin) > 4.*4. ||
         FMath::Abs(FMath::FindDeltaAngleDegrees(ProbeYaw, Yaw)) > 8.);
-    if (!Stance.BeginProbe(Now, Depth, Eligible, Changed)) return;
+    const bool Trace = Stance.BeginProbe(Now, Depth, Eligible, Changed);
+    auto SampleWater = [&]()
+    {
+        // WaterAt also reports HasSwell while a run-up point is dry.
+        const auto Left = Island->WaterAt(StandingSupports[0],Now);
+        const auto Right = Island->WaterAt(StandingSupports[1],Now);
+        ++BootWaterSamples;
+        const double L = ExplorerDynamics::SoleDepth(Left.Valid,Left.SurfaceZ,StandingSupports[0].Z);
+        const double R = ExplorerDynamics::SoleDepth(Right.Valid,Right.SurfaceZ,StandingSupports[1].Z);
+        if (Trace)
+            Stance.Record(Now,Depth,L,R,Left.HasSwell || Right.HasSwell || Left.IsCreek || Right.IsCreek);
+        else
+            Stance.UpdateWater(L,R);
+    };
+    if (!Trace)
+    {
+        if (bFollowBootWater && Stance.NeedsWater()) SampleWater();
+        return;
+    }
     ProbeOrigin = Here;
     ProbeYaw = Yaw;
     ++BootSupportChecks;
@@ -113,7 +131,6 @@ void UExplorerGear::SampleStandingBoots(ACharacter& Walker, USkeletalMeshCompone
     // Confirm both supports before requesting any water samples. Reuse
     // the walking trace limits without firing footsteps or changing IK.
     static const FName Toes[] = {TEXT("ball_l"), TEXT("ball_r")};
-    FVector Supports[2];
     FCollisionQueryParams Query(SCENE_QUERY_STAT(ExplorerBootStance), false, &Walker);
     for (int32 I = 0; I < 2; ++I)
     {
@@ -124,14 +141,9 @@ void UExplorerGear::SampleStandingBoots(ACharacter& Walker, USkeletalMeshCompone
         FHitResult Hit;
         if (!GetWorld()->LineTraceSingleByChannel(Hit, Toe + FVector(0,0,6), Toe - FVector(0,0,10),
                                                    ECC_Visibility, Query) || !Move->IsWalkable(Hit)) return;
-        Supports[I] = Hit.ImpactPoint;
+        StandingSupports[I] = Hit.ImpactPoint;
     }
-    auto AtSole = [&](const FVector& Point)
-    {
-        const auto Water = Island->WaterAt(Point, Now);
-        return ExplorerDynamics::SoleDepth(Water.Valid, Water.SurfaceZ, Point.Z);
-    };
-    Stance.Record(Now, Depth, AtSole(Supports[0]), AtSole(Supports[1]));
+    SampleWater();
 }
 
 void UExplorerGear::Cover(UExplorerWardrobe* Outfit)
