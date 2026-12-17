@@ -43,7 +43,11 @@ PASS Lark-rest at 38b11cf and Lark-film with the same live shader and hair geome
 
 Pixel values describe the best-correlated patch on this fixed route, including lighting and occlusion. They are not equivalent to 3D guide positions or calibrated distances.
 
-NOT RUN in this checkpoint after the Core 070 merge. First-person counters, portrait controls, the separate editor game check, the far LOD comparison and the finger study still need isolated Unreal windows. The earlier Arc-baseline real-time take at 5d51a79 is unpaired. No matched new cost, package, internet co-op or owner acceptance result.
+PASS local viewer 7f8bccf. From the checkout run `python -B Source/UnwrittenLands/Character/Tests/EmbodimentGlass.py Local/Lark-film.log Local/LarkMotion.html --control Local/Arc-film.log --rest Local/Lark-rest.log` with a new output filename. Keep the UE screenshots in place. The offline tool verifies matching display and study settings, replays the guide samples, checks the tracking patches and opens at the wet turn. Switch Lark, Wren and Guides off to inspect the same instant. The last option disconnects the guides from this surface, so the displayed guide contribution is zero. The rest of the weather and animation continue. PASS Playwright controls, playback, zoom, responsive layout and source frame selection at 1440 × 900 and 390 × 844. The comparison viewer needs no game or server.
+
+Core 071 at 906db1fffcd30a5244dcc9ff45670f9eca87287c already integrates 170788b, including the Sienna fitting and the comparison material. Its shared island path still selects Wren. The Lark player captures here use the 070 character branch. No claim that the packaged game changed. A separate inspection of 071-Bow frames 03294 and 03298 shows a brown taper to the right of the wading actor below the shoulder. Its tip moves closer as the water rises while the head remains compact. The two images alone do not establish whether the water receives a second shadow. Core can compare this view with shadow casting on the garment and portrait toggled independently in a disposable editor session.
+
+NOT RUN after the Core 070 update. The shared lease deferred the extra first-person return, portrait close-up and separate game preview sessions. The far LOD and walking grip still need a live comparison. The older Arc-baseline real-time take at 5d51a79 is unpaired. No matched new cost, package, internet co-op or owner acceptance result.
 
 ## Empty hands
 
