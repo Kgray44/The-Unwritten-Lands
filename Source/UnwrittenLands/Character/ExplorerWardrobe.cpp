@@ -743,10 +743,14 @@ void UExplorerWardrobe::BeginPlay()
     if (bSimulateHairVolume)
     {
         if (HairField)
+        {
             UE_LOG(LogTemp,Log,TEXT("EMBODY_HAIR bound mesh=%s finish=%s guides=%d"),
                 *GetNameSafe(PortraitAsset.Get()),*GetNameSafe(PortraitFinish.Get()),ExplorerLocks::Rig::Count);
+        }
         else
+        {
             UE_LOG(LogTemp,Warning,TEXT("EMBODY_HAIR unavailable, using legacy motion"));
+        }
     }
     if (Wool && Body->GetBoneIndex(TEXT("neck_01"))!=INDEX_NONE)
     {

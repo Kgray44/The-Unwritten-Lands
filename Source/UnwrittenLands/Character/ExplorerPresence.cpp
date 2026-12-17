@@ -314,8 +314,10 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
                     Dress->Wool = LoadObject<UMaterialInterface>(nullptr,
                         TEXT("/Game/UnwrittenLands/Characters/M_SaltWool.M_SaltWool"));
                 if (FullHair && !Dress->bSimulateHairVolume)
+                {
                     UE_LOG(LogTemp,Warning,TEXT("EMBODY_HAIR unavailable mesh=%s finish=%s"),
                         *GetNameSafe(Dress->PortraitAsset.Get()),*GetNameSafe(Dress->PortraitFinish.Get()));
+                }
                 Dress->RegisterComponent();
                 if (Gear->NearMaterial)
                     NewObject<UExplorerEyesTrial>(Walker,NAME_None,RF_Transient)->RegisterComponent();
