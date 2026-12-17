@@ -25,6 +25,8 @@ Each assignment includes its own Oxx.md here. PRs and records carry candidate re
 
 ## 080 · O11 camera return
 
+[Terrain compatibility](O11-080.md#compatibility-with-the-new-bed-inputs) · `55ad079` and `59a5984`. **PASS** for 466 current and 124 historical tests plus four direct source checks on both reviewed combinations with [#43](https://github.com/Kgray44/The-Unwritten-Lands/pull/43) `9f2fef9`. No change to the recipe 5 restriction on the standalone study. Live qualification remains **NOT RUN**.
+
 [Measured meadow re-entry and the optional cut experiment](O11-080.md) · `51ae5b4`, `8afd943`, `9795950` on `f6857b0`. Three separate closed PIE routes regenerated the same 48 populated keys and 4,295 plants after returning to the ford. The last generation landed 110–116 simulation ticks after the camera command. **PASS** for the bounded native replay, stage cadence repair and populated-key checks. The separate game-thread scheduling proposal remains off. **NOT RUN** for live gains, first visibility, exact transform re-entry, memory, multiplayer qualification or packaging.
 
 ## 17 December · first returns
