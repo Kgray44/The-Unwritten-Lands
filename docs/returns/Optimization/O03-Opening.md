@@ -227,3 +227,16 @@ The process-wide console variable changed at CSV times 0.596277 and 1.502272 s. 
 In the independent 053-Pair run, five consecutive slow rows 337–341 fell between the wind toggles. GPU time stayed within 13.87–14.38 ms. At row 337 physics worker time reached 39.20 ms and the game thread's wait for physics reached 38.63 ms. GameThreadTime peaked locally at 80.05 ms there, while FrameTime reached 70.61 ms on row 338. The two physics counters both exceeded 5 ms on 337–339. Local memory stayed around 4,957 MiB with 626–713 MiB headroom. A separate row 167 coincided with a budget contraction to about 485 MiB headroom. No eviction was established.
 
 Across the prior 31 captures and these two diagnostics, the physics counters were jointly reported on 18,964 retained rows. Both exceeded 5 ms together on 11. Seven of the 11 rows and nine of their successors exceeded 33.3 ms. The two sets can overlap. **NOT RUN** for causal attribution. Use a bounded CPU, scheduling and TaskGraph trace covering 6.5–7.6 s and identify both PIE worlds. Keep the untraced control. Avoid changing physics, material or shadow quality on these observations alone.
+
+## 054 · The GPU recovered before the frame interval
+
+**FAIL** for opening pacing on 054-Pair. Reader 5df5d29 matched twelve events in the CSV and log, the v4 reference, pre-join bank checks, two cloud observers and post-capture camera checks. After both five-row exclusions, 36 of 428 intervals exceeded 50 ms. The frame median, p95 and p99 were 19.105, 107.015 and 127.620 ms. GPU p95 was 106.010 ms. The 36 slow intervals spanned 4.226 s. Raw 40 was still slow after GPUTime fell below 20 ms.
+
+| Retained raw rows | GPU ms | Cloud shadow ms | Cloud ms | Water ms | ShadowDepths ms |
+|---|---:|---:|---:|---:|---:|
+| 5–39, continuous GPU above 50 ms | 110.784 | 66.881 | 25.062 | 0.2126 | 4.141 |
+| 283–432, final 150 | 15.744 | 0.840 | 0.712 | 0.2134 | 3.967 |
+
+These are separate medians. The early GPU group had usable positive local budget and usage readings on 31 of 35 rows, with minimum reported headroom of 661 MiB. No conclusion about the four missing pairs, transient residency or causation. The 053 control also acquired all eleven cloud-mask levels and did not have this severe stall. The additional 054 observers and changed materials prevent a controlled revision comparison.
+
+Next, measure the shadow switch during a reproduced slow start. Keep full shadows for the ordinary pass, use the existing diagnostic only for isolation and retain the volume, texture and render timing measurements. **NOT RUN** for a matched causal intervention or a packaged retest. No recommendation to lower shadows.

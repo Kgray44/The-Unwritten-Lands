@@ -217,3 +217,16 @@ Optimization lead on `codex/optimization-trials` returned 7bb8419. Independent F
 | [O10](O10.md#053--audit-and-pulse-isolation) | **PASS** for 130 offline tests and separate pulse, lens and ordinary readers | Retain uninstrumented controls and report actual onset and recovery |
 
 Core owns publication and rollback. Omit the diagnostic switches to retain the integrated behavior. **NOT RUN** for sustained qualification, a linked grid trial or a repeatable game speedup. The local reserve check cannot control other applications, cloud tasks or processes that did not load it.
+
+## 054 · Filtered fir detail, cloud recovery and rain drift
+
+Optimization lead on `codex/optimization-trials` returned 5df5d29, 0b29433 and 0b64ca9. Fidelity and Optimization reviewed [054](https://github.com/Kgray44/The-Unwritten-Lands/commit/c073d33867695e666d85eef62187226884fd5d64) against 053 on the v4 paired Tempest route, with the after-capture camera readings separate. Both returned. Core retains the live map, script, assets and single package worker.
+
+| Return | Evidence | Next action |
+|---|---|---|
+| [O01](O01.md#054--filtered-fir-trial) · [#20](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) at ac0bc24 | **PASS** for 133,016 CPU cases and DXC path inspection. **NOT RUN** on the GPU | Test bark alone. Compare branch cost and real coverage with the marked control |
+| [O03 / O09](O03-Opening.md#054--the-gpu-recovered-before-the-frame-interval) | **FAIL** for opening pacing. 36 of 428 retained frames exceeded 50 ms. Water held near 0.213 ms through the cloud episode | Trigger the existing diagnostic during a slow opening |
+| [O04 / O05](O04.md#054--signed-drift-and-water-cost) | **PASS** for 1,400 retained fixed-view rows. Drift water median +0.026 ms against the two original controls | Alternate repeat runs and inspect directional motion across a reversal |
+| [O10](O10.md#054--combined-observers-and-fixed-camera-replay) | **PASS** for 168 offline tests on 054 with #9, #18, #19 and #20 together, and five distinct real profiles | Retain the four observer checks separately from uninstrumented controls |
+
+No new game default. Omit the trial and use Core's saved settings to revert. **NOT RUN** for a sustained before/after benchmark, native rendered improvement, GPU visual parity or owner acceptance. The local guard checks cooperative writes. Other applications, cloud processes and programs that did not load the rule remain outside its control.
