@@ -35,7 +35,13 @@ PASS Alder-build at 84ff5e877341a530bc4db95928d3a82202fb6b35. Win64 Development 
 
 ### Play status
 
-NOT RUN for the rebuilt detail command, matched crossing and cloak recovery at this checkpoint. The first combined test yielded on a player launch before entering the camera route. The previous Linden module verified the 99 cm command, 69 cm direct camera placement, refitted clothing, live appearance changes, weather and paired gestures. Those tests predate the C++ changes here. Re-run the [Rowan fitting](Rowan.md), a matching Alder-face pass without ExplorerRowan, the solo editor game check, both high-five routes and both creek conditions through the shared admission path. Use new log names and separate runs for performance.
+PASS [two camera sessions](Rowan.md#play-status) at c19a683 on the 84ff5e8 editor module. 69 cm horizontal distance on all seven detail frames in both sessions. Live inspection zoom, 99 cm portrait to 69 cm detail and back, external arm ownership, the first-person guard, smile, camera return and clothing changes passed. Keep the older solo trial and Core's packages intact.
+
+PASS [Iris-paired](Iris.md#paired-gaze-and-hands) low-detail tunic and cloak checks on the c19a683 module. All four sleeves selected LOD 1. At hand contact the two host hems were 110.25 and 114.44 cm below the neck. Peer values were 110.61 and 113.90 cm. All four centers stayed at least 109 cm below the neck at the approach, contact and release samples. The 54-step turn trace recorded 97.44 cm below for its highest sampled corner. No frame-rate or collision-free claim from these discrete readings.
+
+PASS Alder-boot at 63314eb on the c19a683 module. 525 cm start, 60 Hz fixed-step PIE. Seven plants, three in the creek, dry contacts on both banks and a stop 495.04 cm past the center. The right sole hit 6.440 cm of water at 0.9667 s while the body sample was dry. Boot wetness rose from zero to .1800 at .9833 s, still with a dry body sample. At 1.0833 s the body reported water. Peak .8079. The hair stayed below .05. All seven physical material indices read 0. No surface-specific sound demonstrated.
+
+NOT RUN matched bank comparison and the separate close-sleeve pose on this build. Shared admission returned 75 before the control started. Use the same flags for the control plus `-NoPlantPickup` and compare both logs with Tests/EmbodimentPickup.py. Keep the earlier results and local editor trials available.
 
 ## Rollback
 
