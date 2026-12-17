@@ -185,6 +185,8 @@ void SWayfinderMenu::Compose()
         auto& Highlight = Highlights.AddDefaulted_GetRef();
         auto& Marker = Markers.AddDefaulted_GetRef();
         auto& Name = Names.AddDefaulted_GetRef();
+        TSharedPtr<STextBlock> LocalValue;
+        auto& ValueWidget = Page==EFieldPage::Performance ? MeterWidgets.AddDefaulted_GetRef() : LocalValue;
         auto Arrow = [this,I,Version,&Flat,Brass](int32 Direction) -> TSharedRef<SWidget>{
             if (!Rows[I].Change) return SNullWidget::NullWidget;
             return SNew(SBox).WidthOverride(32).HeightOverride(44)
@@ -229,7 +231,7 @@ void SWayfinderMenu::Compose()
                         + SHorizontalBox::Slot().AutoWidth().Padding(12,0,0,0).VAlign(VAlign_Center)
                         [ Arrow(-1) ]
                         + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-                        [ SNew(STextBlock).Font(Type("Regular",13)).Text(FText::FromString(Row.Value)).ColorAndOpacity(Muted) ]
+                        [ SAssignNew(ValueWidget, STextBlock).Font(Type("Regular",13)).Text(FText::FromString(Row.Value)).ColorAndOpacity(Muted) ]
                         + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
                         [ Arrow(1) ]
                     ]

@@ -56,6 +56,7 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     if (Next != EFieldPage::Print) PrintImage.Reset();
     Page = Next;
     Rows.Reset();
+    MeterWidgets.Reset();
     Detail.Reset();
     Kicker = TEXT("WINDWARD     /     ") + Session->SessionLabel();
     BuildPage();
@@ -213,6 +214,7 @@ void SWayfinderMenu::BuildPage()
     case EFieldPage::KeepDisplay:
     case EFieldPage::Display: Video(); break;
     case EFieldPage::Interface: Settings(); break;
+    case EFieldPage::Performance: PerformancePage(); break;
     case EFieldPage::Tuning: Tuning(); break;
     case EFieldPage::Developer:
     case EFieldPage::Weather:
@@ -334,6 +336,12 @@ void SWayfinderMenu::Back()
     else if (Page == EFieldPage::Frame) Show(EFieldPage::Lens,1);
     else if (Page == EFieldPage::Lens) { LeaveLens(); Show(EFieldPage::Home,HomeRow); }
     else if (Page == EFieldPage::KeepDisplay) { FinishPreview(false); ReadVideo(); Show(EFieldPage::Display); }
+    else if (Page == EFieldPage::Performance && PerformanceReport)
+    {
+        PerformanceReport = false;
+        Show(Page,6);
+    }
+    else if (Page == EFieldPage::Performance) Show(EFieldPage::Developer, Tool);
     else if (Page == EFieldPage::Tuning && TuningGroup >= 0)
     {
         const int32 Old = TuningGroup;

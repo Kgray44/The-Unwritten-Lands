@@ -53,6 +53,7 @@ private:
     void ReleaseMenu(bool RestoreFocus);
     FTimerHandle ArrivalTimer;
     void DrawInstruments();
+    void DrawPerformance();
     void SampleField();
     double NextSample = 0.;
     TArray<FString> Readings;

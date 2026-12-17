@@ -8,7 +8,7 @@
 enum class EFieldPage : uint8
 {
     Home, Journal, Settings, Together, Confirm, Working, Receipt, Notes, Write, Read,
-    Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look, Frame, Tuning, Album, Print
+    Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look, Frame, Tuning, Album, Print, Performance
 };
 
 enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier };
@@ -33,6 +33,13 @@ public:
     void Visit(EWayfinderVisit Operation, const FString& Slot);
     TWeakObjectPtr<UWayfinderPreferences> Preferences;
     TWeakObjectPtr<class UWayfinderLens> Lens;
+    TSharedPtr<class FWayfinderPerformance> Performance;
+    bool OffersPerformance() const;
+#if WITH_EDITOR
+    bool ReviewPerformance(int32 Condition);
+#endif
+    void MarkPerformance(bool Photo);
+    void EndPerformance();
     bool FrontDoor = false;
     TMap<FString,float> TuningDefaults;
     TOptional<FVector2D> OriginalWind;
@@ -104,6 +111,11 @@ private:
     double ShotTime = 0.;
     void Developer();
     void Inspect();
+    void PerformancePage();
+    bool PerformanceReport = false;
+    void UpdateReadout();
+    EActiveTimerReturnType RefreshReadout(double, float, uint32 Revision);
+    TArray<TSharedPtr<class STextBlock>> MeterWidgets;
     int32 PropertyOffset = 0;
     FString Feedback;
     void Reopen(FString Message);

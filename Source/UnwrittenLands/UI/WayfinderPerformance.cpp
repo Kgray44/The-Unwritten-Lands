@@ -1,0 +1,258 @@
+#include "WayfinderMenu.h"
+
+#if !UE_BUILD_SHIPPING
+#include "../ObservatoryAccess.h"
+#include "CanvasItem.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "Styling/CoreStyle.h"
+#include "UnrealClient.h"
+#include "Widgets/Text/STextBlock.h"
+
+namespace WFStats = Unwritten::Observatory;
+
+// The module owns the engine delegate. This HUD only owns the capture it
+// explicitly started. Never cache the module pointer between frames.
+class FWayfinderPerformance
+{
+public:
+    bool Recording = false;
+    bool Started = false;
+    FString Failure;
+
+    void Stop()
+    {
+        if (Recording)
+            if (auto* Source = WFStats::Session()) Source->Stop();
+        Recording = false;
+    }
+    int32 Target = 60;
+    bool Chart = false;
+    double RefreshAt = 0.;
+    FString Legend;
+    TArray<float> Plot;
+    TOptional<double> PreviousMean;
+
+    void Refresh(double Now)
+    {
+        if (Now < RefreshAt) return;
+        RefreshAt = Now + .15;
+        Plot.Reset();
+        const auto* Source = WFStats::Session();
+        if (!Source || !Source->Read().Active()) return;
+        const auto& Window = Source->Read();
+        const auto S = Window.Snapshot();
+        const auto Clock = Source->NowMs();
+        if (!S.Valid() || S.Clock!=WFStats::EClock::EngineEndFrame || !Clock.IsSet() ||
+            Clock.GetValue()-S.CapturedMs>1000.) return;
+        Legend = FString::Printf(TEXT("Engine   %.1f ms    /    p95   %.1f ms"),S.MeanMs,S.P95Ms);
+        const int32 Count = int32(S.Count);
+        for (int32 I=FMath::Max(0,Count-60); I<Count; ++I)
+            if (const auto* Frame=Window.At(I))
+                Plot.Add(float(FMath::Clamp(Frame->Milliseconds/S.BudgetMs,0.,2.)));
+    }
+};
+
+bool FWayfinderSession::OffersPerformance() const
+{
+    return PC.IsValid() && PC->GetWorld() && PC->GetWorld()->WorldType==EWorldType::Game;
+}
+
+void FWayfinderSession::MarkPerformance(bool Photo)
+{
+    if (Performance && Performance->Recording)
+        if (auto* Source=WFStats::Session()) Source->Mark(Photo ? WFStats::EMarker::Photograph : WFStats::EMarker::Menu);
+}
+
+void FWayfinderSession::EndPerformance()
+{
+    if (Performance) Performance->Stop();
+    Performance.Reset();
+}
+
+#if WITH_EDITOR
+bool FWayfinderSession::ReviewPerformance(int32 Condition)
+{
+    if (!OffersPerformance()) return false;
+    EndPerformance();
+    if (!Condition) return true;
+    auto* Source = WFStats::Session(true);
+    if (!Source || !Source->Start(1000./60.)) return false;
+    Performance = MakeShared<FWayfinderPerformance>();
+    Performance->Recording = Performance->Started = true;
+    Performance->Chart = Condition==2;
+    return true;
+}
+#endif
+
+void SWayfinderMenu::PerformancePage()
+{
+    static_assert(WFStats::FSummary::Version == 1);
+    if (!Session->Performance) Session->Performance = MakeShared<FWayfinderPerformance>();
+    auto& State = *Session->Performance;
+    auto* Source = WFStats::Session();
+    const bool Active = State.Recording && Source && Source->Read().Active();
+    const auto Snapshot = State.Started && Source ? Source->Read().Snapshot() : WFStats::FSummary{};
+    Kicker = Active ? TEXT("DEVELOPER     /     RECORDING") :
+        Snapshot.Count ? TEXT("DEVELOPER     /     STOPPED") : TEXT("DEVELOPER     /     LOCAL");
+    Title = PerformanceReport ? TEXT("Frame report") : TEXT("Performance");
+    if (PerformanceReport)
+    {
+        Add(TEXT("Intervals"),nullptr);
+        Add(TEXT("Mean  /  1% low"),nullptr);
+        Add(TEXT("p99  /  Worst"),nullptr);
+        Add(TEXT("Over 33.3  /  50 ms"),nullptr);
+        Add(TEXT("Over budget"),nullptr);
+        Add(TEXT("Free system RAM"),nullptr);
+        Add(TEXT("Previous mean"),nullptr);
+        Add(TEXT("Back"),[this]{ Back(); });
+    }
+    else
+    {
+        Add(Active ? TEXT("Stop capture") : TEXT("Start capture"),[this]{
+            auto& Capture = *Session->Performance;
+            Capture.Failure.Reset();
+            if (Capture.Recording) Capture.Stop();
+            else
+            {
+                auto* Current = WFStats::Session(true);
+                const auto Last = Capture.Started && Current ? Current->Read().Snapshot() : WFStats::FSummary{};
+                if (!Current || !Current->Start(1000./Capture.Target))
+                {
+                    Capture.Failure=TEXT("Could not start. A capture may already be running in this game.");
+                    Show(Page);
+                    return;
+                }
+                Capture.Recording = Capture.Started = true;
+                if (Last.CleanTiming()) Capture.PreviousMean = Last.MeanMs;
+                else Capture.PreviousMean.Reset();
+                Capture.RefreshAt = 0.;
+            }
+            Show(Page);
+        }, Active ? TEXT("Recording") : Snapshot.Count ? TEXT("New window") : TEXT("Local"));
+        const FString Limit = FString::Printf(TEXT("%.2f ms"),1000./State.Target);
+        if (Active) Add(TEXT("Frame budget"),nullptr,Limit);
+        else Choice(TEXT("Frame budget"),[this](int32 D){
+            auto& Rate = Session->Performance->Target;
+            Rate = Cycle<int32>({30,45,60,90,120,144,165,240},Rate,D);
+            Show(Page,Focus);
+        },Limit);
+        Add(TEXT("In-game graph"),[this]{
+            auto& ShowChart = Session->Performance->Chart;
+            ShowChart = !ShowChart;
+            Show(Page,Focus);
+        }, State.Chart ? TEXT("During capture") : TEXT("Off"));
+        Add(TEXT("Engine cadence"),nullptr);
+        Add(TEXT("Median  /  p95"),nullptr);
+        Add(TEXT("Working set"),nullptr);
+        Add(TEXT("Frame report"),[this]{ PerformanceReport=true; Show(Page); });
+        if (!Active && Snapshot.Count)
+            Add(TEXT("Dismiss report"),[this]{
+                auto& Capture = *Session->Performance;
+                const int32 Rate = Capture.Target;
+                const bool Graph = Capture.Chart;
+                Session->Performance = MakeShared<FWayfinderPerformance>();
+                Session->Performance->Target = Rate;
+                Session->Performance->Chart = Graph;
+                Show(Page);
+            });
+        Add(TEXT("Back"),[this]{ Back(); });
+    }
+    UpdateReadout();
+    if (Active) RegisterActiveTimer(.15f,FWidgetActiveTimerDelegate::CreateSP(this,
+        &SWayfinderMenu::RefreshReadout,Generation));
+}
+
+EActiveTimerReturnType SWayfinderMenu::RefreshReadout(double, float, uint32 Revision)
+{
+    if (Page!=EFieldPage::Performance || Revision!=Generation || !Session->HUD.IsValid() ||
+        !Session->Performance || !Session->Performance->Recording) return EActiveTimerReturnType::Stop;
+    UpdateReadout();
+    return EActiveTimerReturnType::Continue;
+}
+
+void SWayfinderMenu::UpdateReadout()
+{
+    TRACE_CPUPROFILER_EVENT_SCOPE(Wayfinder_Readout);
+    const auto& State = *Session->Performance;
+    const auto* Source = WFStats::Session();
+    const auto S = Source && State.Started ? Source->Read().Snapshot() : WFStats::FSummary{};
+    const auto Clock = Source ? Source->NowMs() : TOptional<double>{};
+    const bool Active = State.Recording && Source && Source->Read().Active();
+    const bool Fresh = !Active || (Clock.IsSet() && Clock.GetValue()-S.CapturedMs<1000.);
+    const bool Ready = Fresh && S.Valid() && S.Clock==WFStats::EClock::EngineEndFrame;
+    const FString Missing = TEXT("Unavailable");
+    auto Set = [this](int32 Index,FString Text){
+        if (Text==Rows[Index].Value) return;
+        Rows[Index].Value = MoveTemp(Text);
+        if (!Building && Values.IsValidIndex(Index)) Values[Index]->SetText(FText::FromString(Rows[Index].Value));
+    };
+    auto Ram = [&](WFStats::ECounter Key)->FString{
+        const auto& V = S.Session[static_cast<std::size_t>(Key)];
+        if (!Ready || !V.Valid() || WFStats::Unit(Key)!=WFStats::EUnit::Bytes ||
+            V.Source!=WFStats::ESource::WindowsMemory) return Missing;
+        const auto Age = V.AgeMs(Active ? Clock.GetValue() : S.CapturedMs);
+        if (!Age || *Age>3000.) return Missing;
+        return FString::Printf(TEXT("%.2f GiB"),V.Latest/1073741824.);
+    };
+    if (PerformanceReport)
+    {
+        Set(0,Ready ? FString::Printf(TEXT("%d  /  512"),int32(S.Count)) : Missing);
+        Set(1,Ready ? FString::Printf(TEXT("%.1f  /  %.1f Hz"),S.MeanHz,S.Low1PctHz) : Missing);
+        Set(2,Ready ? FString::Printf(TEXT("%.1f  /  %.1f ms"),S.P99Ms,S.MaximumMs) : Missing);
+        Set(3,Ready ? FString::Printf(TEXT("%d  /  %d"),int32(S.Over33),int32(S.Over50)) : Missing);
+        Set(4,Ready ? FString::Printf(TEXT("%d  >  %.2f ms"),int32(S.OverBudget),S.BudgetMs) : Missing);
+        Set(5,Ram(WFStats::ECounter::AvailableRamBytes));
+        Set(6,State.PreviousMean.IsSet() ? FString::Printf(TEXT("%.2f ms"),State.PreviousMean.GetValue()) : Missing);
+    }
+    else
+    {
+        Set(3,Ready ? FString::Printf(TEXT("%.1f Hz   /   %.1f ms"),S.MeanHz,S.MeanMs) : Missing);
+        Set(4,Ready ? FString::Printf(TEXT("%.1f  /  %.1f ms"),S.MedianMs,S.P95Ms) : Missing);
+        Set(5,Ram(WFStats::ECounter::ProcessResidentBytes));
+    }
+    Detail = !Active && !S.Count ? TEXT("Measure engine frame intervals. The budget is a reference line only. Close the menu to measure play.") :
+        S.HasPhotograph ? TEXT("Includes a photograph. Start a new capture for timing comparisons.") :
+        !Ready ? TEXT("Waiting for valid engine intervals. Display and GPU timings are unavailable.") :
+        !Active ? TEXT("Frozen at stop. Timings cover the last 512 engine intervals at most. No display FPS measurement.") :
+        TEXT("Engine end frame. Readout every 0.15 s. Windows memory about once a second. Display FPS unavailable.");
+    if (!State.Failure.IsEmpty()) Detail=State.Failure;
+    if (!Building && Description && !Description->GetText().ToString().Equals(Detail))
+        Description->SetText(FText::FromString(Detail));
+}
+
+void AWayfinderHUD::DrawPerformance()
+{
+    if (!Session->Performance || !Session->Performance->Chart || !Session->Performance->Recording ||
+        GuideOpen || !Canvas || !GEngine || Canvas->ClipX<640 || Canvas->ClipY<360 ||
+        (FScreenshotRequest::IsScreenshotRequested() && !FScreenshotRequest::ShouldShowUI())) return;
+    auto& State = *Session->Performance;
+    State.Refresh(FPlatformTime::Seconds());
+    if (!State.Plot.Num() || !Session->Preferences.IsValid()) return;
+    const auto& Style = Session->Preferences->Options;
+    const float Scale = FMath::Min(FMath::Clamp(Canvas->ClipY/900.f,1.f,2.f)*Style.Scale*.01f, Canvas->ClipX/645.f);
+    const float X = 22*Scale, Y = 22*Scale;
+    DrawRect(Style.HighContrast ? FLinearColor::Black : SlateSea,X,Y,284*Scale,92*Scale);
+    FCanvasTextItem Header(FVector2D(X+14*Scale,Y+10*Scale),FText::FromString(State.Legend),
+        FCoreStyle::GetDefaultFontStyle("Regular",FMath::RoundToInt(11.f*Scale)),Style.HighContrast ? FLinearColor::White : Paper);
+    Header.Font=GEngine->GetMediumFont();
+    Canvas->DrawItem(Header);
+    for (int32 I=1; I<State.Plot.Num(); ++I)
+    {
+        const float U=X+(266.f+(I-State.Plot.Num()+1)*4.25f)*Scale;
+        DrawLine(U-4.25f*Scale,Y+(80-23*State.Plot[I-1])*Scale,U,Y+(80-23*State.Plot[I])*Scale,Paper,1.5f*Scale);
+    }
+    DrawLine(X+14*Scale,Y+57*Scale,X+270*Scale,Y+57*Scale,Brass,Scale);
+}
+
+#else
+bool FWayfinderSession::OffersPerformance() const { return false; }
+void FWayfinderSession::MarkPerformance(bool) {}
+void FWayfinderSession::EndPerformance() {}
+#if WITH_EDITOR
+bool FWayfinderSession::ReviewPerformance(int32) { return false; }
+#endif
+void SWayfinderMenu::PerformancePage() {}
+void AWayfinderHUD::DrawPerformance() {}
+#endif

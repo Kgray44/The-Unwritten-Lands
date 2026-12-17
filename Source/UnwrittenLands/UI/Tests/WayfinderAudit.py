@@ -17,6 +17,16 @@ def audit(log, profile, route):
         raise ValueError("Wrong game mode.")
     if "LogExit: Exiting." not in source:
         raise ValueError("No engine exit marker.")
+    if route == "cost":
+        conditions = re.findall(r"WAYFINDER condition=(\d)", source)
+        rows = re.findall(r"WAYFINDER profile=(\d+) menu=0 paused=0 n=180 (.*)", source)
+        if conditions != list("012120201") or [int(i) for i, _ in rows] != list(range(9)):
+            raise ValueError("Expected nine rotated unpaused samples.")
+        for mode, (_, row) in zip(conditions, rows):
+            print(["disabled", "hidden", "visible"][int(mode)], row)
+        return
+    if route == "meter" and len(list(profile.rglob("ScreenShot*.png"))) != 1:
+        raise ValueError("Expected one photograph during capture.")
     if route == "profile":
         rows = re.findall(r"WAYFINDER profile=(\d+) menu=(\d) paused=(\d) n=180 (.*)", source)
         if [(int(i),int(opened),int(paused)) for i,opened,paused,_ in rows] != [
@@ -26,6 +36,8 @@ def audit(log, profile, route):
             print("sample", i, "menu" if int(opened) else "field", data)
         return
     expected = {
+        "meter": ("performance controls", ["Tools", "Meter", "Live", "Graph", "Quiet", "Report", "Stopped", "Cleared"]),
+        "creek": ("creek instruments", ["Reflections", "Creek", "CleanCreek"]),
         "actions": ("actions", ["Front", "Confirm", "Settings", "Contrast", "Expedition", "Journal", "Session", "Clean"]),
         "pages": ("page sweep", [f"Page{i:02d}" for i in range(19)]),
         "extras": ("camera and index", [f"Bindings{i}" for i in range(5)] + ["Motion", "Geography", "Ink", "Camera", "Explorer", "Eyes"]),
@@ -61,7 +73,7 @@ def audit(log, profile, route):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("route", choices=["actions", "pages", "faces", "profile", "optics", "options", "deep", "bindings", "extras"])
+    parser.add_argument("route", choices=["actions", "pages", "faces", "profile", "optics", "options", "deep", "bindings", "extras", "creek", "meter", "cost"])
     parser.add_argument("log", type=Path)
     parser.add_argument("profile", type=Path)
     args = parser.parse_args()

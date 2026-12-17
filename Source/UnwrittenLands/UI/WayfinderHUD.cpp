@@ -81,6 +81,7 @@ void AWayfinderHUD::OpenFieldMenu()
         OwnPause = PC->SetPause(true);
     PC->ReleaseMenuSprint();
     if (PC->PlayerInput) PC->PlayerInput->FlushPressedKeys();
+    if (Session->Performance) Session->MarkPerformance(false);
     SAssignNew(Menu, SWayfinderMenu, Session.ToSharedRef());
     Viewport->AddViewportWidgetForPlayer(Player.Get(), Menu.ToSharedRef(), 120);
     PC->SetShowMouseCursor(true);
@@ -113,6 +114,7 @@ void AWayfinderHUD::CloseFieldMenu()
 void AWayfinderHUD::ReleaseMenu(bool RestoreFocus)
 {
     if (!Menu) return;
+    if (Session->Performance) Session->MarkPerformance(false);
     Menu->Cleanup();
     if (Viewport.IsValid() && Player.IsValid())
         Viewport->RemoveViewportWidgetForPlayer(Player.Get(), Menu.ToSharedRef());
@@ -141,6 +143,7 @@ void AWayfinderHUD::EndPlay(const EEndPlayReason::Type Reason)
     if (Session && Session->Preferences.IsValid()) Session->Preferences->ReleaseAudio();
     if (Session && Session->Lens.IsValid() && Session->PC.IsValid() && Session->PC->PlayerCameraManager)
         Session->PC->PlayerCameraManager->RemoveCameraModifier(Session->Lens.Get());
+    if (Session) Session->EndPerformance();
     Session.Reset();
     Super::EndPlay(Reason);
 }
@@ -152,9 +155,14 @@ void AWayfinderHUD::PossessionChanged(APawn*)
 
 void AWayfinderHUD::DrawHUD()
 {
+    if (Session && Session->Performance && CaptureFrame == GFrameCounter) Session->MarkPerformance(true);
     if (Menu) return;
     Super::DrawHUD();
-    if (Session && !CleanView && CaptureFrame != GFrameCounter) DrawInstruments();
+    if (Session && !CleanView && CaptureFrame != GFrameCounter)
+    {
+        DrawInstruments();
+        if (Session->Performance) DrawPerformance();
+    }
 }
 
 AIsland* FWayfinderSession::Island() const

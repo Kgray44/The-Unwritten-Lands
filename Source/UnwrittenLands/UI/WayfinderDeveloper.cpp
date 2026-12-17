@@ -66,6 +66,8 @@ void SWayfinderMenu::Developer()
             if (Session->HUD->ShowGusts) Session->HUD->CleanView = false;
             Show(Page,Focus);
         }, Session->HUD->ShowGusts ? TEXT("On") : TEXT("Off"));
+        if (Session->OffersPerformance())
+            Add(TEXT("Performance"),[this]{ PerformanceReport=false; Show(EFieldPage::Performance); },TEXT("Local"));
         Add(TEXT("Inspect live properties"), [this]{ PropertyOffset = 0; Show(EFieldPage::Inspect); }, TEXT("Read only"));
         Add(TEXT("Back"), [this]{ Back(); });
         return;
@@ -157,7 +159,18 @@ void SWayfinderMenu::Inspect()
                      Struct && Struct->Struct == TBaseStructure<FLinearColor>::Get())
                 Value = TEXT("#")+static_cast<const FLinearColor*>(Data)->ToFColorSRGB().ToHex().Left(6);
             else Value = TEXT("Editor");
-            Values.Emplace(FName::NameToDisplayString(P->GetName(),false),Value);
+            const FName Key = P->GetFName();
+            if (Key==TEXT("WalkSpeed") || Key==TEXT("SprintSpeed")) Value+=TEXT(" cm/s");
+            else if (Key==TEXT("WadeLimit") || Key==TEXT("GrassWindClearance") || Key==TEXT("FollowDistance"))
+                Value+=TEXT(" cm");
+            else if (Key==TEXT("MeadowRange") || Key==TEXT("ShoreDetailDepth") || Key==TEXT("CanopyMotionDistance"))
+                Value+=TEXT(" m");
+            else if (Key==TEXT("InspectFov") || Key==TEXT("EveningTurn") || Key==TEXT("MoonBearing") ||
+                     Key==TEXT("MoonElevation") || Key==TEXT("EveningElevation")) Value+=TEXT("°");
+            else if (Key==TEXT("SprayOnset")) Value+=TEXT(" m/s");
+            FString Label = FName::NameToDisplayString(P->GetName(),false);
+            if (Key==TEXT("InspectFov")) Label=TEXT("Inspect FOV");
+            Values.Emplace(MoveTemp(Label),MoveTemp(Value));
         }
     };
     InspectObject(Session->PC.Get(), AHorizonController::StaticClass());

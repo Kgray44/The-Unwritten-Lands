@@ -1,5 +1,6 @@
 #include "WayfinderMenu.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInterface.h"
 
 // Only settings consumed by the running simulation. No property writes by
 // name, no recipe edits, no player speed changes and no changes in network play.
@@ -30,6 +31,7 @@ void SWayfinderMenu::Tuning()
         {0,TEXT("Choppiness"),&AIsland::Choppiness,0,1,.05f,TEXT("")},
         {0,TEXT("Spray density"),&AIsland::SprayDensity,0,2,.1f,TEXT("")},
         {0,TEXT("Spray onset"),&AIsland::SprayOnset,2,18,.5f,TEXT(" m/s")},
+        {0,TEXT("Daytime reflections"),&AIsland::SunGlintScale,0,1,.05f,TEXT(" ×")},
         {1,TEXT("Wind multiplier"),&AIsland::WindMultiplier,1,3,.1f,TEXT(" ×")},
         {1,TEXT("Swell multiplier"),&AIsland::SwellMultiplier,1,2,.05f,TEXT(" ×")},
         {1,TEXT("Wind rise"),&AIsland::WindRiseSeconds,3,120,1,TEXT(" s")},
@@ -112,6 +114,12 @@ void SWayfinderMenu::Tuning()
         for (const auto& K : Knobs)
         {
             if (K.Group!=TuningGroup) continue;
+            if (K.Member == &AIsland::SunGlintScale)
+            {
+                float Base = 0.f;
+                if (!World->OceanMaterial || !World->OceanMaterial->GetScalarParameterValue(
+                    FHashedMaterialParameterInfo(TEXT("WaterSpecular")),Base) || Base <= 0.f) continue;
+            }
             const float Value = World->*K.Member;
             Session->TuningDefaults.FindOrAdd(K.Name,Value);
             const FString Display = FString::SanitizeFloat(FMath::RoundToFloat(Value*100.f)/100.f) +
