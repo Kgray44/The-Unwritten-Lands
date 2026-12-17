@@ -65,6 +65,65 @@ def sequence(host,peer):
         assert not remote.prop.is_visible()
     assert a.verified_prints==c.verified_prints==1 and b.verified_prints==d.verified_prints==0
 
+    if "-fieldduo" in args:
+        import math
+        assert "-fieldedges" in args and "-freegaze" in args
+        def aim(world,other):
+            here = gs.get_player_character(world,0).get_actor_location()
+            delta = other.get_owner().get_actor_location()-here
+            assert 120.<delta.length()<450.
+            pc = gs.get_player_controller(world,0)
+            pc.set_control_rotation(u.Rotator(roll=0.,pitch=-5.,yaw=math.degrees(math.atan2(delta.y,delta.x))))
+        for world,other in ((host,b),(peer,d)):
+            aim(world,other)
+            yield .3
+            yield from tap(world,"W")
+            yield .5
+        for world,other in ((host,b),(peer,d)):
+            aim(world,other)
+            yield from tap(world,"C")
+            yield .5
+            yield from tap(world,"RightMouseButton")
+            yield .8
+        assert all(k.camera_phase()==4 for k in (a,b,c,d))
+        assert b.prop.is_visible() and d.prop.is_visible()
+        # One wide, scene-balanced view and one tighter, cool scene. Keep both
+        # cameras raised while the two ordinary viewport requests serialize.
+        for _ in range(4):
+            yield from tap(host,"MouseScrollDown")
+            yield from tap(peer,"MouseScrollUp")
+        yield from tap(peer,"End")
+        for world in (host,peer):
+            yield from tap(world,"F")
+        yield .8
+        def independent():
+            for world,mm in ((host,30.),(peer,70.)):
+                assert abs(fov(world)-math.degrees(2.*math.atan(18./mm)))<.12
+                assert not gs.is_game_paused(world)
+        independent()
+        for world,local,other in ((peer,c,a),(host,a,c)):
+            prior = other.verified_prints
+            times = [gs.get_time_seconds(w) for w in (host,peer)]
+            yield from tap(world,"LeftMouseButton")
+            for _ in range(32):
+                if local.verified_prints==2:
+                    break
+                yield .15
+            independent()
+            assert local.verified_prints==2 and other.verified_prints==prior
+            assert not b.verified_prints and not d.verified_prints
+            assert all(gs.get_time_seconds(w)>t for w,t in zip((host,peer),times))
+            assert all(k.camera_phase()==4 for k in (a,b,c,d))
+        u.log(f"FIELD_DUO views host={fov(host):.2f} peer={fov(peer):.2f}")
+        yield from tap(peer,"C")
+        yield 1.
+        assert c.camera_phase()==b.camera_phase()==0 and a.camera_phase()==d.camera_phase()==4
+        assert abs(fov(peer)-90.)<.2 and abs(fov(host)-61.928)<.12
+        yield from tap(host,"C")
+        yield 1.
+        assert all(k.camera_phase()==0 and not k.prop.is_visible() for k in (a,b,c,d))
+        u.log("FIELD_DUO PASS")
+
 
 def tick(dt):
     global steps,due
