@@ -137,3 +137,17 @@ Optimization lead on `codex/optimization-trials` and `codex/optimization-terrain
 | [O03 and O10](O03-Opening.md#045--shadow-depths-and-cloud-residency) · aaf622a, 396b192 | **PASS** for 90 campaign tests and 19 paired capture identities. **FAIL** for opening pacing on 039, 044 and 045 first runs. Only 045 first had over 7 ms ShadowDepths for 209 retained rows | Collect a slow observed start and a smooth control. Compare the zero and five-second prelude arms with equivalent bounded traces through recovery |
 
 Heavy work deferred on the live resource advisory. Hold production changes until matched review. No measured GPU speedup or owner acceptance. Optional source diffs are uninstalled. The local guard applies to cooperating writers and cannot control external applications, cloud tasks or processes that did not load the rule.
+
+## 046–047 · Budget telemetry and excluded frames
+
+Optimization lead on `codex/optimization-trials` and `codex/optimization-gpu-memory`. The new Memory directories under Source/UnwrittenLands/Performance and Tools/Performance belong to O00. Core [047](https://github.com/Kgray44/The-Unwritten-Lands/commit/256f3d815918c95fe8b99b9be8238f530d952a58) remains the reference for this return. Visual Fidelity and Optimization reviewed the same paired route on 046 and 047. Instrumentation review returned independent checks.
+
+| Return | Result | Next action |
+|---|---|---|
+| [O00](O00.md#047--gpu-budget-probe) · [#16](https://github.com/Kgray44/The-Unwritten-Lands/pull/16) | **PASS** for the standalone replay, adapter queries and UE 5.9 syntax. **NOT RUN** for live Unreal overhead | Measure off, hidden and visible capture under Core |
+| [O03](O03-Opening.md#046-and-047--excluded-opening-and-closing-frames) · de73dd9 | **FAIL** for smooth opening in 045-Cloud. 107.806 ms peak within the five excluded frames | Compare matched early frames, command timing and GPU scopes |
+| [O06](O06.md#047--testing-the-sampling-interval) · 6fa5674 | **FAIL** for discriminating stalls with 75/90% thresholds in retained paired data | Keep advisory, verify worker delay and independent memory sources |
+| [O10](O10.md#047--paired-diagnostics) · 01c58fb, bfc4c0f | **PASS** for 104 tests and 22 distinct paired identities. New probe tested synthetically | Verify CSV offset on a live Core trial |
+| [O04](O04.md#047--river-motion) | **PASS** for sampled current agreement. No isolated shader gain | Test reuse of per-reach data without changing bed, motion or queries |
+
+No change to a live module, gameplay settings, owner assets, main or packaging. Omit the diagnostics to roll back. Keep the 047 bank audit separate from timing controls. The storage guard covers cooperating local writes only. It cannot stop external applications, cloud tasks or processes that never loaded the rule.

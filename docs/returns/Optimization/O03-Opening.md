@@ -128,10 +128,30 @@ For a diagnostic only, shift the entire initial command sequence together by fiv
 
 The initial sprint on 045-Pair had median cloud shadow 67.507 ms and cloud 21.578 ms. It also had ShadowDepths 9.898 ms, compared with 3.738 and 3.837 on the two smooth runs. ShadowDepths stayed above 7 ms throughout raw [5,214), median 9.881 ms, falling to 3.798 ms over [214,348). None of the other 18 archived captures crossed 7 ms in a retained row. These empirical thresholds distinguish episodes in this sample. They cannot establish cause. Across raw [45,212), cloud shadow median was 3.103 ms with only one value over 10 ms. Compare 044's 98 such values. The sky-convolution cluster recurred with ten rows and a different frame peak at 28. There is no basis here for simplifying the creek, changing shadow quality or forcing texture residency.
 
-[CloudMips](../../../Tools/Performance/Atmosphere/CloudMips.py) requires `--cloud-mips` to read 045-Cloud. Both five-texture observers used the same world name. Their initial ticks were 1 and 7. Treat them as shared-process observations. CloudPattern, CloudMask and Profile_08 first showed 7/9, 7/11 and 7/9 levels respectively, first requested all levels at engine tick 187 and first showed all at tick 199. The 12-tick observation gap includes polling delay. It does not measure exact IO latency. No CSV tick offset or host/peer mapping is known. The smooth instrumented run shows partial residency can occur without a stall. The slow run had no matching observer.
+[CloudMips](../../../Tools/Performance/Atmosphere/CloudMips.py) requires `--cloud-mips` to read 045-Cloud. Both five-texture observers used the same world name. Their initial ticks were 1 and 7. Treat them as shared-process observations. CloudPattern, CloudMask and Profile_08 first showed 7/9, 7/11 and 7/9 levels respectively, first requested all levels at engine tick 187 and first showed all at tick 199. The 12-tick observation gap includes polling delay. It does not measure exact IO latency. No CSV tick offset or host/peer mapping is known. The observed run did have an opening spike in the excluded rows. It did not have a sustained stall in the retained window. The prolonged 045-Pair stall had no matching observer.
 
 ### Core experiment available
 
 [Prelude](../../../Tools/Performance/Atmosphere/Prelude.py) prints a diff against the exact 044–045 Companion source. Supply `--root` pointing at that checkout. The two optional selectors are `-CloudPrelude=0` and `-CloudPrelude=5`. The five-second arm stays in Slate tick callbacks before any view or input change. It preserves timeout and player-yield handling, checks possession, movement and group drift, and reuses the entire original command sequence and CSV boundaries. Both arms issue the same two Trace.Bookmark commands, TempestReady and TempestInput. The generator starts no trace. Use a separately admitted bounded trace including GPU passes and bookmarks from first view, verify the markers are present, then inspect the pre-input frames. The CSV alone excludes the prelude.
 
 **PASS** for generated Python syntax, dry-apply against Companion blob 53e1db5, mocked state transitions, receipt tests and archive checks. **NOT RUN** for live diagnostic arms or a slow run with cloud residency evidence. Keep observation switches the same across arms, use `--prelude 0` or `--prelude 5` in Opening, and keep material trials separate. Omit the diff and diagnostic flags for rollback.
+
+## 046 and 047 · Excluded opening and closing frames
+
+**PASS** for 22 distinct paired launch and CSV identities from 033–047. In `de73dd9` Opening keeps the five leading and five trailing rows as separate numeric observations. It preserves blank and zero cells and excludes event text and unrecognized columns. The scored window still uses the original five-row trim on each edge. This avoids both truncating a delayed peak at the first recovered frame and changing the historical timing series.
+
+| Leading five rows | Launches with at least one crossing | Total crossings |
+|---|---:|---:|
+| FrameTime above 50 ms | 12 | 27 |
+| GPUTime above 50 ms | 4 | 18 |
+| VolumetricCloudShadow above 10 ms | 4 | 17 |
+
+No trailing row crossed those thresholds. All five initial cloud-shadow readings exceeded 10 ms on 039-Pair, 044-Pair and 045-Pair. On 045-Cloud the first two were 68.162 and 69.049 ms before falling below 0.6 ms. The first three GPU readings exceeded 100 ms. Frame time peaked on raw row three at 107.806 ms, then fell to 72.458 on row four. **FAIL** for a smooth opening even though all 605 retained intervals were within 33.3 ms. There is no demonstrated offset between cloud ticks and CSV rows. Work on different threads and GPU timings can be staggered.
+
+| Shared PIE run | Retained | Frame p95 ms | GPU p95 ms | Above 33.3 ms | First raw frame ms | Largest leading cloud shadow ms |
+|---|---:|---:|---:|---:|---:|---:|
+| 046-Pair | 652 | 20.943 | 17.769 | 0 | 52.380 | 0.898 |
+| 047-Pair | 644 | 21.598 | 17.778 | 0 | 41.592 | 1.076 |
+| 047-Margins | 645 | 21.101 | 17.724 | 0 | 151.102 | 0.869 |
+
+A long opening frame can occur without the high cloud-shadow readings. Keep the pre-join bank diagnostic separate from ordinary runs. **NOT RUN** for causal isolation. `01c58fb` accepts only the two reviewed Companion blobs through 047 and excludes the bank diagnostic from the optional prelude. Both diffs passed generation and syntax checks. The 047 diff passed a dry application. No shared scripts were changed.
