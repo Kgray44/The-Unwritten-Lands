@@ -409,10 +409,16 @@ def check(dt):
             assert not x.offer_portrait(pc, b, mid+u.Vector(2050,0,60))
             assert not other_y.offer_portrait(client, c, target)
             assert x.offer_portrait(pc, b, target)
-            stale = x.expression.ticket
+            # Reflected structs are live views. Freeze the original value
+            # before cancelling so this tests an actual stale reply.
+            stale = x.expression.ticket.copy()
+            old_id = stale.export_text()
             assert y.cancel_expression(pc2, stale)
             assert x.offer_portrait(pc, b, target)
+            assert old_id == stale.export_text() and old_id != y.expression.ticket.export_text()
             assert not y.accept_portrait(pc2, stale)
+            assert not x.accept_portrait(pc, x.expression.ticket)
+            assert y.expression.gesture == G.INVITED
             assert not y.accept_portrait(pc, y.expression.ticket)
             assert not y.accept_view(pc2, y.expression.ticket)
             assert not y.accept_greeting(pc2, y.expression.ticket)
@@ -423,6 +429,7 @@ def check(dt):
             assert all(o.expression.invitation == u.ExplorerInvitation.PORTRAIT for o in components)
             if wardrobe:
                 assert max(p.get_component_by_class(u.ExplorerWardrobe).greeting_smile for p in pawns) < .02
+            assert not other_y.accept_portrait(client, other_y.expression.ticket)
             assert y.accept_portrait(pc2, y.expression.ticket)
             assert not y.accept_portrait(pc2, y.expression.ticket)
             next_step("portrait_pose", 1.47)
