@@ -25,8 +25,9 @@ course.deadline += 70
 def report(band, rate, laps):
     speeds, moves, signed = [], [], []
     short = 0
-    for trial in laps:
+    for lap, trial in enumerate(laps,1):
         for side in (0,1):
+            ns, nm, start_short = len(speeds), len(moves), short
             chain = []
             for points in trial + [None]:
                 if points is None or not -6. <= points[side][2] <= band:
@@ -41,6 +42,12 @@ def report(band, rate, laps):
                 chain.append(p)
                 if len(chain)==4:
                     moves.append(max(math.dist(q,chain[0]) for q in chain))
+            velocity, tracks = speeds[ns:], moves[nm:]
+            if len(velocity)>1 and tracks:
+                u.log(f"EMBODY_FOOT band={band:.2f} rate={rate:.2f} lap={lap} side={side} "
+                      f"n={len(velocity)} p90={stats.quantiles(velocity,n=10)[8]:.2f} "
+                      f"tracks={len(tracks)} short={short-start_short} "
+                      f"median_cm={stats.median(tracks):.2f} max_cm={max(tracks):.2f}")
     assert len(speeds)>40 and len(moves)>8
     u.log(f"EMBODY_SWEEP band={band:.2f} rate={rate:.2f} n={len(speeds)} "
           f"median={stats.median(speeds):.2f} mean={stats.mean(speeds):.2f} "
