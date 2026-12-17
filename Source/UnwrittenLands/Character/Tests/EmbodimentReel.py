@@ -164,6 +164,14 @@ def tick(dt):
             if index == -72:
                 original_face = wardrobe.portrait.get_material(0)
             assert original_face == wardrobe.portrait.get_material(0)
+            if "-explorersienna" in args:
+                ref = tuple(((c/255.+.055)/1.055)**2.4 for c in (153,111,84))
+                for key,rgb in (("SkinTone",ref),("IrisColor",(.062,.048,.023)),
+                                ("HairColor",(.033,.016,.009))):
+                    value = original_face.get_vector_parameter_value(key)
+                    assert max(abs(getattr(value,k)-v) for k,v in zip("rgb",rgb))<.0001,key
+                if index in (0,156,311):
+                    u.log(f"EMBODY_SIENNA film={index} skin=996f54 hazel and chestnut")
             gain = wardrobe.get_editor_property("turn_response")
             assert abs(gain-(.86 if "-explorerswing" in args else 0.))<.0001
             if index in (12,125):

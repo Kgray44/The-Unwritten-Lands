@@ -199,6 +199,11 @@ def tick(dt):
                 assert abs(turn-math.atan(3.046/69.))<.001
                 assert abs(.3175+mat.get_vector_parameter_value("FaceMotion").b-outfit.pupil_radius)<.0001
                 u.log(f"EMBODY_FOCUS frame={idx} radius={outfit.pupil_radius:.4f} turn={math.degrees(turn):.4f}")
+            if "-ExplorerSienna" in args and idx in (0,6):
+                ref = tuple(((c/255.+.055)/1.055)**2.4 for c in (153,111,84))
+                assert all(abs(x-y)<.0001 for x,y in zip(ref,colors[1])),colors
+                assert colors[0]==(.062,.048,.023) and colors[2]==(.033,.016,.009)
+                u.log(f"EMBODY_SIENNA detail={idx} skin=996f54 hazel and chestnut")
             if idx==0:
                 default_detail.append(sample)
             different = [k for k,(v,w) in enumerate(zip(sample,default_detail[0])) if v!=w]

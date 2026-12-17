@@ -179,6 +179,9 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
             if (bOutfit && !Walker->FindComponentByClass<UExplorerWardrobe>())
             {
                 auto* Dress = NewObject<UExplorerWardrobe>(Walker, NAME_None, RF_Transient);
+                // Keep the editable outfit defaults for all other play sessions.
+                if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerSienna")))
+                    Dress->Appearance.SkinTone=FLinearColor::FromSRGBColor(FColor(153,111,84));
                 if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerSwing")))
                     Dress->TurnResponse=.86f;
                 if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerRearEase")))
