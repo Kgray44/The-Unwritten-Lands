@@ -3,6 +3,7 @@ import math
 from collections import Counter
 
 from Tools import FrameAudit
+from Tools.Performance.Qualification import Capture
 
 
 # Gear calls DryingRate (Shade) *before* Sample (Exposure). Cloth encloses
@@ -83,7 +84,17 @@ def measure(header, rows, anchors, *, classic):
                                       cloth_outside_display_ms=stats(residual[begin:end]))
         return result
 
+    def tail(begin):
+        # The CSV and the live end-frame window are distinct clocks. Reuse the
+        # same tail definition, retaining raw indices and both untrimmed ends.
+        count = (len(frame)-begin+99)//100
+        slow = sorted(range(begin, len(frame)), key=frame.__getitem__, reverse=True)[:count]
+        return dict(begin_raw=begin, pace=Capture.pace(frame[begin:], 60),
+                    slowest=[dict(raw=i, ms=frame[i], named_gt_ms=None if classic else selected[i])
+                             for i in slow])
+
     return dict(arm="classic" if classic else "wren", scope="paired PIE process",
+                raw_csv=tail(0), last_512_csv=tail(max(0, len(frame)-512)),
                 selected_fields=[] if classic else list(DIRECT), per_role_ms=None, character_gpu_ms=None,
                 retained=window(cuts[0], cuts[-1]),
                 phases={phase: window(a, b) for phase, a, b in zip(PHASES, cuts, cuts[1:])})
