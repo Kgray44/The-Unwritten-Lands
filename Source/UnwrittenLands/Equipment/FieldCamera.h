@@ -81,8 +81,8 @@ public:
     UPROPERTY(EditAnywhere, Category="Grip") FName CarrySocket = TEXT("hand_r");
     UPROPERTY(EditAnywhere, Category="Grip") FVector HeldCm = FVector(35,3,32);
     UPROPERTY(EditAnywhere, Category="Grip") FVector RaisedCm = FVector(22,1,64);
-    UPROPERTY(EditAnywhere, Category="Grip") FVector RightGrip = FVector(-4,9,-2);
-    UPROPERTY(EditAnywhere, Category="Grip") FVector LeftGrip = FVector(2,-8,-5);
+    UPROPERTY(EditAnywhere, Category="Grip") FVector RightGrip = FVector(-4,11.5,-3.3);
+    UPROPERTY(EditAnywhere, Category="Grip") FVector LeftGrip = FVector(3,-8,-6.5);
     UPROPERTY(EditAnywhere, Category="Controls") FKey Equip = EKeys::C;
     UPROPERTY(EditAnywhere, Category="Controls") FKey Focus = EKeys::F;
     UPROPERTY(EditAnywhere, Category="Controls") FKey Nearer = EKeys::Z;
