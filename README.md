@@ -48,6 +48,9 @@ These guides define intended development, not completed features. World developm
 | [27 · The Living Lens](docs/27-LIVING-LENS.md) | Perception-driven realization and one authoritative world |
 | [28 · Visibility and realization](docs/28-VISIBILITY-AND-REALIZATION.md) | Culling, streaming, simulation LOD and resource strategy catalog |
 | [29 · Living Lens qualification](docs/29-LIVING-LENS-QUALIFICATION.md) | O11.0–O11.11 delivery and P01–P16 stress benchmarks |
+| [30 · Confluence](docs/30-CONFLUENCE.md) | Connected hydrology, adaptive water, physical surface fidelity and future water engineering |
+
+Confluence C0–C7 is a parallel design and implementation direction, not a claim of completed dynamic hydraulics. Future optional engineering will connect actual flow, head, storage and energy conversion to player-built channels, aqueducts, dams and machines. [Gameplay direction](docs/19-GAME-DESIGN-FEEL.md#physics-based-water-engineering--optional-future-gameplay) and [river evidence](docs/research/RIVER-PHYSICS.md) describe the intent and current limitations.
 
 ## Founding documents
 

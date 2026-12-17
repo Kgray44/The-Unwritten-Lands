@@ -23,6 +23,8 @@ Do not spend the first session designing an engine, writing elaborate governance
 
 - [The Living Lens O11](docs/27-LIVING-LENS.md) is an owner-authorized expansion of the existing Optimization Campaign, following [strategy catalog](docs/28-VISIBILITY-AND-REALIZATION.md) and [qualification](docs/29-LIVING-LENS-QUALIFICATION.md). Preserve one authoritative world independent of view, omnidirectional physical readiness, indirect perceptual effects and continuous fallback coverage. Coordinate with existing streaming, adaptive and observatory ownership; no independent publication or duplicate locks.
 
+- [Confluence](docs/30-CONFLUENCE.md) is the owner-authorized connected-water workstream within Genesis, coordinated with Living Horizon O11, Fidelity, Embodiment and Wayfinder. Advance C0–C7 incrementally while preserving qualified water, physical authority, saves, resource limits and ordinary playable delivery. Full hydraulic construction gameplay remains future; isolated interface/solver fixtures may proceed now. Core remains sole integration and packaging authority.
+
 ## Non-negotiables
 - Unreal Engine 5; normal .uproject, native maps/assets/Blueprints. No alternate engine, external renderer, custom editor dependency, or generated-only asset pipeline.
 - One character with local first/third-person switching. Standalone works without a network service or account.

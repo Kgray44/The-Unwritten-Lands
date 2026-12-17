@@ -1,6 +1,10 @@
 # Ocean and water — staged technical design
 Ocean should be visually and mechanically meaningful. Use Rare's published SIGGRAPH 2018 research as inspiration, not copied implementation or art. Their approach combined spectral waves, artist-directed scattering/foam, persistent foam and local shallow-water effects. See [references](10-REFERENCES.md). Our aesthetic is cinematic natural realism.
 
+## Confluence expansion (2026-12-17)
+
+[Confluence](30-CONFLUENCE.md) governs connected hydrology, reach-scale storage and momentum, selective shallow-water patches, surface transport, adaptive realization and future hydraulic engineering. W0–W5 below remain the ocean progression; qualified implementations and rollback controls are preserved. See [river evidence](research/RIVER-PHYSICS.md). The owner has authorized physically motivated candidate comparisons, not arbitrary global velocity changes. Distinguish depth-mean flow, surface transport, wave phase and orbital velocity; preserve authoritative queries independently of visual LOD.
+
 ## Shared wind and review
 
 Read the [environment sample](15-ENVIRONMENTAL-SIMULATION.md) in world space. Blend short ripples toward a gust before larger swells respond. Use the same event for exposed vegetation and coastal sound. Preserve local shelter and offshore swell. At each stage capture a [moving approach to the cove](13-VISUAL-FIDELITY.md) and [profile the ocean passes](14-PERFORMANCE.md) at matched settings. Return changes independently of packaging.

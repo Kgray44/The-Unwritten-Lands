@@ -43,6 +43,10 @@ Run [O00–O11](24-OPTIMIZATION-CAMPAIGN.md) alongside world and player experien
 
 The [Living Lens](27-LIVING-LENS.md) coordinates streaming, view relevance, prediction, culling, simulation LOD, adaptive quality, multiplayer interest and residency. [O11.0–O11.11](29-LIVING-LENS-QUALIFICATION.md) deliver incrementally alongside existing missions, starting with native audit, deterministic state model and local cosmetic trials. No dependency on finishing the whole series before playable releases.
 
+## Parallel hydrology milestones
+
+[Confluence C0–C7](30-CONFLUENCE.md) advances observable water, reach hydraulics, localized dynamics, surface fidelity, O11 adaptive realization, connected qualification and future engineering interfaces alongside Genesis. Core owns integration; no independent package worker or dependency on the entire campaign for ordinary releases. Full construction/engineering remains a later increment. For Age of Mechanisms, begin with one physically functioning water-control or power conversion loop; expand to channels, dams, aqueducts, pumps, power networks and irrigation as foundations qualify.
+
 ## Incremental releases
 0.0.1 First Footsteps: generated region, movement, two views, first ocean, optional network test.
 0.0.2 Living Landscapes: additional biomes, improved terrain/shorelines, authoring preview.
@@ -51,6 +55,6 @@ The [Living Lens](27-LIVING-LENS.md) coordinates streaming, view relevance, pred
 0.0.5 First Tools: simple object interaction, resources and inventory.
 0.0.6 Somewhere to Call Home: placement/building, shared persistent structures.
 0.0.7 Forgotten World: modular ruins, caves, infrastructure and discovery.
-0.0.8 Age of Mechanisms: waterwheel, shaft, gears, loads; optional simplified engineering.
+0.0.8 Age of Mechanisms: optional physics-based water control and power; begin with a functioning channel/gate or waterwheel, then shaft, gears and loads. Available discharge/head and losses constrain output; premade assemblies support casual play. Larger hydraulic works and electrical systems follow as qualified.
 0.0.9 Living Wilderness: wildlife, optional risk/combat, ecology.
 0.1.0 First Adventure: coherent integrated co-op loop and a broader accessibility and performance review. Later sailing, advanced engineering, settlements, photography, optional romance. Reorder as owner desires. Multiplayer compatibility stays throughout; actual feature-dependent network verification before claiming that feature works online, not a blanket advancement gate.

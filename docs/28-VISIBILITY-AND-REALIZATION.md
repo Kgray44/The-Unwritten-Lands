@@ -35,7 +35,7 @@ One O02/O11 contract: canonical key/version → independent channel demand/depen
 | Terrain/obstacles | Recipe, coarse height/horizon, saved edits, stable IDs | Canonical safety collision and detailed independent visual chunks; seams |
 | Forest | Deterministic transforms, biome, shared assets, distant canopy/caster proxies | Trunks/obstacles by safety; visible detail/WPO and indirect lighting |
 | Grass/debris | Seed and deterministic tile data | Local cosmetic tiles, preserve rock clearance, motion phase and turn buffer |
-| Ocean/river | Analytic wave clock, discharge, canonical terrain/query | Multi-resolution visual surface, foam, reflection, local impacts; no camera-dependent WaterAt/FloorAt |
+| Ocean/river | Analytic wave clock, connected hydraulic volume/flux/stage/momentum, canonical terrain/query | Multi-resolution visual surface, foam, reflection, local impacts; no camera-dependent WaterAt/FloorAt; [Confluence](30-CONFLUENCE.md) uses hydraulic dependency closure and conservative coarse/fine transitions independent of view |
 | Weather/sky | Shared clock/field, integrated travel, moisture history | Local rain/spray/atmosphere/audio, necessary light/shadows; reconstruct phase |
 | Characters/wildlife | Stable authoritative state and validated coarse schedules | Native movement/contacts full where required, cosmetic animation/cloth/IK tiers |
 | Settlements/items | Persistent edits/events/inventory | Realize without reset/duplication; future contract |
