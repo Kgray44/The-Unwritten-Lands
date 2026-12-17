@@ -61,7 +61,7 @@ struct Rig
     struct Anchor
     {
         Vec Rest, Normal;
-        double Flex=0., Windage=0.;
+        double Flex=0., Windage=0., Lift=0., FreeTip=0.;
     };
     struct Guide
     {
@@ -116,7 +116,7 @@ struct Rig
     Rig()
     {
         constexpr double Span[]={2.6,8.6,11.,11.45,10.45,9.35,7.85};
-        constexpr double Free[]={.16,.28,.42,.61,.78,.92,1.};
+        constexpr double Free[]={.23,.34,.46,.61,.78,.92,1.};
         for (int I=0; I<Count; ++I)
         {
             const int J=I%Width, R=I%Layer/Width;
@@ -125,8 +125,12 @@ struct Rig
             const bool Outer=I>=Layer;
             const double Variation=std::sin(3.*A+R*.70)*.09+std::cos(7.*A-R*.53)*.07;
             const double Length=Free[R]*(Outer ? 1.08 : .91)*(1.+Variation);
+            // A breeze crosses the part and can get under the back of the cut.
+            // Fade the extra travel out before the temple and jaw contacts.
+            const double Nape=std::max(0.,-X)*std::clamp((R-2)/3.,0.,1.);
+            const double Lift=.39*std::max(0.,1.-.4*R)+Nape*(Outer ? 1.85 : .65);
             Shape[I]={{X*Span[R],Y*Span[R],17.-4.*R},{X,Y,0.},Length,
-                      (Outer ? 1.08 : .91)*(1.+.75*Variation)};
+                      (Outer ? 1.08 : .91)*(1.+.75*Variation),Lift,Outer ? Nape : 0.};
         }
     }
 
@@ -168,6 +172,8 @@ struct Rig
         const double Joined=Wet*std::clamp(In.Clump,0.,1.);
         const double Amount=std::clamp(In.Response,0.,2.);
         const double Bounce=std::clamp(In.Bounce,0.,1.);
+        const double Catch=Amount*(1.-.57*Wet);
+        const double Loose=1.-Joined;
         const Vec Down=In.Head.Local({0.,0.,-1.});
         // Subtract the gravity already combed into the upright rest pose.
         const Vec Gravity=(Down+Vec{0.,0.,1.})*(std::clamp(In.Gravity,0.,1.)*(1.-.46*Joined));
@@ -188,21 +194,29 @@ struct Rig
             const Vec Breeze=In.Wind[0]*Back+(In.Wind[1]*(1.-Side)+In.Wind[2]*Side)*(1.-Back);
             const Vec Air=In.Head.Local(Breeze-Speed.Limit(1500.)*.01).Limit(28.);
             const double Exposure=std::clamp(.86-.046*Air.Dot(A.Normal),.47,1.25);
+            // Pressure from air moving across the head, half lift at 7 m/s.
+            // A wind straight into the nape still lifts the ends when the
+            // skull limits horizontal travel. No forcing in still air.
+            const double CrossFlow=Air.X*Air.X+Air.Y*Air.Y;
+            const double Lift=Catch*Loose*CrossFlow/(49.+CrossFlow);
             for (int K : {I,I+Layer})
             {
                 const auto& B=Shape[K];
                 const double F=B.Flex;
+                const double Tip=B.FreeTip*Loose;
                 const double Omega=(30.-12.*F)*(1.-.24*Wet)*(K>=Layer ? .96 : 1.06);
                 const double Elastic=Omega*Omega;
                 const double Cap=(2.55-1.02*Wet)*F;
                 // Air drag, bent rest shape, gravity and head acceleration
                 // act on *every* node. More exposed ends catch more air.
-                Vec Goal=Air*(.225*F*B.Windage*Amount*Exposure*(1.-.57*Wet));
+                Vec Goal=Air*((.26+.075*Tip)*F*B.Windage*Catch*Exposure);
                 Goal=Goal+(Gravity*(F*(2.75-.88*Back))).Limit(1.65);
-                Goal.Z-=.36*Wet*F;
-                const Vec Inertia=Accel*(.48*F*Bounce*(1.-.65*Joined));
+                Goal.Z+=Lift*B.Lift-.36*Wet*F;
+                // Loose ends trail changes in head speed. Saturated locks
+                // couple back to the inner layer through the existing links.
+                const Vec Inertia=Accel*((.56+.26*Tip)*F*Bounce*(1.-.65*Joined));
                 Loads[K]={Goal.Limit(Cap)*Elastic+Inertia,Elastic,
-                          (1.42+.68*Joined)*Omega,Cap};
+                          (1.42+.68*Joined-.32*Tip)*Omega,Cap};
             }
         }
         Previous=In.Head;
