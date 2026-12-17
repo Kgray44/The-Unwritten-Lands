@@ -167,6 +167,13 @@ def tick(dt):
                 assert len(points)==2139
                 sheet = [(points[k].x,points[k].y,points[k].z) for k in range(441)]
                 if "-checkexplorersheet" in args:
+                    edge = []
+                    for side in (0,20):
+                        # Corner and its departure from a straight line
+                        # through the last six segments of the side seam.
+                        a,b,c = (sheet[21*j+side][0] for j in (14,17,20))
+                        edge.extend((c,b-.5*(a+c)))
+                    u.log(f"EMBODY_EDGE i={index} samples="+",".join(f"{v:.4f}" for v in edge))
                     collisions,area = survey(sheet,list(section[1])[:2400])
                     first_pair = ",".join(map(str,collisions[0])) if collisions else "-"
                     u.log(f"EMBODY_FOLD i={index} pairs={len(collisions)} area={area:.6f} first={first_pair}")
