@@ -17,15 +17,8 @@ assert all(v in args for v in ("-Embodiment", "-ExplorerStride", "-ExplorerOutfi
 if "-ExplorerShots" in args:
     assert "-benchmark" in args and "-fps=60" in args
 sys.path.insert(0, str(Path(u.Paths.project_dir()).resolve() / "Source/UnwrittenLands/Character/Tests"))
-# EditDefaultsOnly. This comparison runs in its own unattended editor.
-# Apply it before the course begins, then restore as soon as the pawn exists.
+assert "-unattended" in args and "-ExplorerCourse" in args
 legacy = "-LegacyStride" in args
-if legacy:
-    assert "-unattended" in args
-    defaults = u.get_default_object(u.ExplorerMotion)
-    assert defaults.get_editor_property("fit_near_stride")
-    defaults.set_editor_property("fit_near_stride", False, u.PropertyAccessChangeNotifyMode.NEVER)
-
 import EmbodimentCourse as course
 
 
@@ -49,8 +42,16 @@ class SameStride(course.Course):
         self.view_samples = set()
         assert self.motion and self.dress and self.gear
         if legacy:
-            defaults.set_editor_property("fit_near_stride", True, u.PropertyAccessChangeNotifyMode.NEVER)
-        assert self.motion.get_editor_property("fit_near_stride") != legacy
+            # Native NewObject construction does not copy this scalar from an
+            # edited CDO. Only select the transient component in the test world.
+            path = self.motion.get_path_name()
+            assert path.startswith(pawn.get_path_name()+".") and "UEDPIE_" in path
+            assert len(path) < 256 and not any(c.isspace() for c in path)
+            assert self.motion.get_editor_property("fit_near_stride")
+            u.SystemLibrary.execute_console_command(world, f"SETNOPEC {path} bFitNearStride false", self.pc)
+        active = self.motion.get_editor_property("fit_near_stride")
+        assert active != legacy
+        u.log(f"EMBODY_CADENCE active={active} control={legacy}")
 
     def preview(self, now):
         def arm():
