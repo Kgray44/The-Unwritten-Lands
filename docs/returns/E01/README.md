@@ -1,6 +1,6 @@
 # Physical Presence • E01
 
-See [Briar](Briar.md) for the current portrait, hair controls, shared pose, view changes and test results.
+See [Hazel](Hazel.md) for the latest portrait, sleeve response and measurements. See [Briar](Briar.md) for the hair controls, shared pose and view changes.
 
 See the [local listener correction and paired launch instructions](WindwardFace.md#local-network-scope) before repeating the older tests.
 
