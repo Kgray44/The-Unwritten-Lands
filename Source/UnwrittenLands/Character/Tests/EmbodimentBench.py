@@ -15,7 +15,9 @@ if [s.lower() for s in args if s.lower().startswith("-multihome")] != ["-multiho
         u.SystemLibrary.quit_editor()
     raise RuntimeError("The paired trial requires one intact loopback address argument")
 assert all(v in args for v in ("-unattended", "-PairAudit", "-CompanionTest"))
-assert not set(args).intersection(("-ExplorerShots", "-benchmark", "-usefixedtimestep"))
+if {arg.strip('"').lower() for arg in args} & {"-explorershots", "-benchmark", "-usefixedtimestep", "-checkexplorermantle"}:
+    u.SystemLibrary.quit_editor()
+    raise RuntimeError("Exclude screenshots, fixed clocks and full mantle verification from paired timing")
 expected = "SM_WindwardFace" if "-ExplorerClassicPortrait" not in args else "SM_WandererHead"
 if "-ExplorerBriar" in args:
     assert "-ExplorerClassicPortrait" not in args

@@ -40,6 +40,8 @@ def trial_options(stream):
     tokens = {word.strip('"') for word in trailer.lower().partition("[commandline],")[2].split()}
     if not tokens:
         raise ValueError("Missing command line in CSV metadata")
+    if "-checkexplorermantle" in tokens:
+        raise ValueError("Run full mantle verification separately from display timing")
     if tokens & {"-benchmark", "-usefixedtimestep", "-deterministic"} or any(
             token.startswith(("-fps=", "-fixedfps=")) for token in tokens):
         raise ValueError("Use a real-time trial for performance comparison")
