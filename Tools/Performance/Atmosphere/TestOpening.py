@@ -364,7 +364,7 @@ class TestOpening(unittest.TestCase):
             report = op.check(Path("fixture"), Path("profile"))
             reader.assert_called_once_with(Path("profile"), expected_id="ID", check_command=ANY,
                                            creek_lens=False, shadow_pulse=False, fir_arm=None, view_audit=False,
-                                           meadow_pulse=False)
+                                           meadow_pulse=False, steady=None)
             verify = reader.call_args.kwargs["check_command"]
             verify(" ".join(op.REQUIRED))
             for trial in ("-SoilArm=Loam", "-SlateStudy", "-DepositTrial", "-CloudBudget=1", "-ViewAudit",

@@ -20,7 +20,7 @@ def require(valid):
         raise ValueError("Missing or inconsistent meadow visibility evidence")
 
 
-def receipts(command, text, meadow):
+def receipts(command, text, meadow, steady=None):
     require([w.strip('"') for w in command.split() if "-meadowpulse" in w.lower()] == ["-MeadowPulse"])
     require(text.lower().count(TAG.lower()) == 4)
     start = text.index("Capture started. CSV ID:")
@@ -33,14 +33,41 @@ def receipts(command, text, meadow):
                              r"batches=(\d{1,3}) patches=(\d{1,6})$", text, re.M))
     require(len(marks) == 4)
     edges = []
-    for i, (m, target) in enumerate(zip(marks, (3.3, 5.3, 7.6, 9.6))):
+    times = (.5, 2.5, 4.5, 6.5) if steady else (3.3, 5.3, 7.6, 9.6)
+    if steady:
+        require(steady in ("direct", "reverse") and text.lower().count("genesis_meadow_steady") == 1)
+        done, = re.finditer(PREFIX + r"GENESIS_MEADOW_STEADY PASS wind=17\.709 restored$", text, re.M)
+        require(stop < done.start() < finish.start() and
+                (int(done[1])+1) % 1000 == int(finish[1]))
+    for i, (m, target) in enumerate(zip(marks, times)):
         age = float(m[2])
-        require(start < m.start() < stop and target <= age < target+.25 and int(m[3]) == i%2)
+        visible = bool(i%2) != (steady == "reverse")
+        require(start < m.start() < stop and target <= age < target+.25 and int(m[3]) == visible)
         require(int(m[4]) == meadow["host"] + meadow["peer"] <= int(m[5]))
-        edges.append(dict(prefix=int(m[1]), age=age, visible=bool(i%2), batches=int(m[4]), patches=int(m[5]),
+        edges.append(dict(prefix=int(m[1]), age=age, visible=visible, batches=int(m[4]), patches=int(m[5]),
                           capture_origin=int(begin[1]), capture_count=(int(finish[1])-int(begin[1])) % 1000))
     require(len({e["patches"] for e in edges}) == 1)
     return edges
+
+
+def columns(header, rows):
+    data = {}
+    for name in (*COUNTERS, ADDED, REMOVED, *POSE):
+        require(header.count(name) == 1)
+        i = header.index(name)
+        column = [float(row[i]) if len(row) > i and row[i] else None for row in rows]
+        require(all(v is None or (math.isfinite(v) and (name in POSE or v >= 0.)) for v in column))
+        data[name] = column
+    return data
+
+
+def summary(data, lo, hi):
+    sample = {}
+    for name in COUNTERS:
+        col = data[name][lo:hi]
+        known = [v for v in col if v is not None]
+        sample[name] = dict(missing=col.count(None), zeros=known.count(0.), reported=FrameAudit.summary(known))
+    return sample
 
 
 def analyze(edges, positions, header, rows, anchors):
@@ -50,13 +77,7 @@ def analyze(edges, positions, header, rows, anchors):
     require(positions and positions["command_anchors"] == 12)
     _, release, wind, restore, _ = (i for i, _ in anchors)
     end = len(rows)-5
-    data = {}
-    for name in (*COUNTERS, ADDED, REMOVED, *POSE):
-        require(header.count(name) == 1)
-        i = header.index(name)
-        column = [float(row[i]) if len(row) > i and row[i] else None for row in rows]
-        require(all(v is None or (math.isfinite(v) and (name in POSE or v >= 0.)) for v in column))
-        data[name] = column
+    data = columns(header, rows)
 
     def numbers(key, start, stop):
         part = data[key][start:stop]
@@ -99,14 +120,6 @@ def analyze(edges, positions, header, rows, anchors):
         require(all(v == n for v in dynamic[lo:hi]))
         require(not any(v >= edges[0]["patches"] for key in (ADDED, REMOVED) for v in numbers(key, lo+1, hi)))
 
-    def summary(lo, hi):
-        sample = {}
-        for name in COUNTERS:
-            col = data[name][lo:hi]
-            known = [v for v in col if v is not None]
-            sample[name] = dict(missing=col.count(None), zeros=known.count(0.), reported=FrameAudit.summary(known))
-        return sample
-
     # Split at wind inputs even when this leaves no usable rows. Exclude
     # transition neighborhoods symmetrically. No visibility or latency
     # inference from GPUSceneInstanceCount or one zero-fill draw cell.
@@ -117,6 +130,6 @@ def analyze(edges, positions, header, rows, anchors):
         n = max(0, hi-lo-2*GUARD)
         windows.append(dict(begin_raw=lo, end_exclusive=hi, kept=n, visible=i in (0, 3, 6),
                             input=labels[i],
-                            counters=summary(lo+GUARD, hi-GUARD) if n else None))
+                            counters=summary(data, lo+GUARD, hi-GUARD) if n else None))
     return dict(qualification="NOT RUN", switches=switches, guard_rows=GUARD, windows=windows,
                 constant_pose_from_raw=start, peer_pose=None, native_output=None, gameplay_baseline=False)

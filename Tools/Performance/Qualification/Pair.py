@@ -1,7 +1,7 @@
 """Bind one completed Companion.py paired PIE log to its UE profile by private ID."""
 import re
 
-from .Capture import SHOT, audit, exclude_staging
+from .Capture import SHOT, audit, check_steady, exclude_staging
 from . import FirTrial, LensEvidence, MeadowPulse, ReachEvidence
 from Tools.Performance.Observatory import ViewEvidence
 
@@ -81,7 +81,7 @@ def require_grass(command, enabled):
         raise ValueError("Keep meadow diagnostics separate")
 
 
-def outlet_meadow(text, field_grass):
+def outlet_meadow(text, field_grass, steady=None):
     # Only an editor assignment is observable. Do not infer a live material.
     controls = list(re.finditer(r"GENESIS_PAIR_CONTROL[^\r\n]*", text))
     if field_grass:
@@ -99,7 +99,9 @@ def outlet_meadow(text, field_grass):
                            opening.group().strip())
     counts = re.fullmatch(r"GENESIS_PAIR_MEADOW host=(\d{1,3}) peer=(\d{1,3}) shared=(\d{1,3})",
                           overlap.group().strip())
-    if not (settled and counts and start < opening.start() < overlap.start() < stop):
+    ordered = (opening.start() < overlap.start() < start if steady else
+               start < opening.start() < overlap.start() < stop)
+    if not (settled and counts and ordered):
         raise ValueError("Missing or misplaced meadow observations")
     host, peer, shared = map(int, counts.groups())
     if not 0 < shared <= min(host, peer):
@@ -110,7 +112,7 @@ def outlet_meadow(text, field_grass):
 
 def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_pulse=False,
              drift_probe=False, fir_arm=None, view_audit=False, facet_saved=False, outlet_saved=False,
-             field_grass=False, meadow_pulse=False):
+             field_grass=False, meadow_pulse=False, steady=None):
     if log.stat().st_size > 64 << 20:
         raise ValueError("Use one bounded log")
     with log.open(encoding="utf-8-sig", errors="replace") as stream:
@@ -140,7 +142,9 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
     if fir_arm is not None and (reach is not None or glint_control or creek_lens or shadow_pulse or
                                 drift_probe or flow_control(command)):
         raise ValueError("Use an isolated fir experiment")
-    exclude_staging(text, creek_lens=creek_lens, shadow_pulse=shadow_pulse, meadow_pulse=meadow_pulse)
+    exclude_staging(text, creek_lens=creek_lens, shadow_pulse=shadow_pulse, meadow_pulse=meadow_pulse,
+                    steady=steady)
+    check_steady(command, steady)
     LensEvidence.control(command, creek_lens, facet_saved=facet_saved, outlet_saved=outlet_saved)
     require_glints(command, glint_control)
     controls = list(re.finditer(r"GENESIS_PAIR_CONTROL[^\r\n]*", text))
@@ -152,7 +156,7 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
     elif controls and not field_grass:
         raise ValueError("Unexpected material control")
     ReachEvidence.control(command, reach, shadow_pulse=shadow_pulse, drift_probe=drift_probe,
-                          meadow_pulse=meadow_pulse)
+                          meadow_pulse=meadow_pulse, steady=steady)
     if reach is None and "GENESIS_REACH" in text:
         raise ValueError("Use the reach diagnostic reader")
     if SHOT.search(command) or "-pairaudit" not in command.lower().split():
@@ -208,9 +212,9 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
             raise ValueError("Expected the isolated v5 outlet and four observers")
         from . import Drainage
         outlet = Drainage.paired(text)
-        planting = outlet_meadow(text, field_grass)
+        planting = outlet_meadow(text, field_grass, steady)
         if meadow_pulse:
-            pulses = MeadowPulse.receipts(command, text, planting)
+            pulses = MeadowPulse.receipts(command, text, planting, steady)
     elif drift_probe:
         if not creek_lens or recipe != 4 or glint_control or not flow_control(command) or trees != [7342]:
             raise ValueError("Expected v4 reach, margin, cloud and lens observers")
