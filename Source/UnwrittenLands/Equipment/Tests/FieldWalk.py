@@ -41,6 +41,23 @@ def route(world,pc,pawn,kit):
         state = pc.local_walk_state()
         u.log(f"FIELD_CHECK phase={kit.camera_phase()} first={state.first_person} prints={kit.verified_prints}")
         assert kit.camera_phase()==phase and state.first_person==first and state.ready
+    def grip(stage):
+        if "-FieldGripAudit" not in args:
+            return
+        prop = kit.prop.get_world_transform()
+        settings = kit.get_editor_property("definition")
+        def local(bone):
+            return prop.inverse_transform_location(pawn.mesh.get_socket_location(bone))
+        left = (local("hand_l")-settings.get_editor_property("left_grip")).length()
+        right = (local("hand_r")-settings.get_editor_property("right_grip")).length()
+        # Distances to authored landmarks in FieldInstrument.py. These last
+        # two are bone proxies only, not skin collision or fingertip contact.
+        button = (local("index_03_r")-u.Vector(2.31,5.67,4.05)).length()
+        glass = u.Vector(-2.96,-.64,4.08)
+        nearest = min((local(f"{finger}_0{joint}_{side}")-glass).length()
+                      for side in ("l","r") for finger in ("index","middle","ring","pinky","thumb")
+                      for joint in (1,2,3))
+        u.log(f"FIELD_FIT {stage} Lcm={left:.2f} Rcm={right:.2f} indexButtonCm={button:.2f} nearestGlassCm={nearest:.2f}")
     def walk():
         before = pawn.get_actor_location()
         key("W",True)
@@ -184,13 +201,21 @@ def route(world,pc,pawn,kit):
         for side in ("l","r"):
             delta = (pawn.mesh.get_socket_location("hand_"+side)-kit.prop.get_world_location()).length()
             u.log(f"FIELD_GRIP {side} wristCm={delta:.2f}")
+        grip("held")
         yield from evidence()
         key("RightMouseButton",True)
-        yield .46
+        if "-FieldGripAudit" in args:
+            for _ in range(6):
+                yield .05
+                grip("raise")
+            yield .16
+        else:
+            yield .46
         u.log(f"FIELD_HELD inspect phase={kit.camera_phase()} fov={gs.get_player_camera_manager(world,0).get_fov_angle():.2f}")
         key("RightMouseButton",False)
         yield .54
         check(4,first if "-FreeGaze" in args else True)
+        grip("eye")
         assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-39.598)<.1
         if first:
             pc.set_control_rotation(u.Rotator(roll=0,pitch=-17,yaw=0))

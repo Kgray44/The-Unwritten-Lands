@@ -9,6 +9,14 @@ from CheckFieldPrints import measure
 from CheckFieldHistogram import stats
 
 
+def parameters(rows):
+    expected = [(4.,4.,1600.,0.),(4.,4.,3200.,0.),(4.,8.,3200.,0.),
+                (math.sqrt(32.),8.,3200.,0.),(math.sqrt(32.),4.,3200.,0.),(4.,4.,1600.,1.)]
+    assert len(rows)==len(expected)
+    for row,planned in zip(rows,expected):
+        assert all(abs(float(value)-reference)<.0001 for value,reference in zip(row,planned)),(row,planned)
+
+
 def plates(text,folder):
     assert "FIELD_WALK PASS" in text and "FIELD_CALIBRATION PASS" in text
     assert not re.search(r"FIELD_WALK (FAIL|DEFER)|Fatal error|Assertion failed|Ensure condition failed|Unhandled Exception",text)
@@ -17,6 +25,7 @@ def plates(text,folder):
     counted = re.findall(r"FIELD_HIST pixels=(\d+) saturated=(\d+) peak=(\d+)",text)
     assert len(rows)==len(shots)==len(counted)==text.count("FIELD_PRINT ok=1")==6
     assert len({(w,h) for _,w,h in shots})==1
+    parameters(rows)
     levels = []
     distinct = set()
     for params,shot,counts,target in zip(rows,shots,counted,(2.,1.,2.,3.,2.,1.)):
