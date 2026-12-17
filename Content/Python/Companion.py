@@ -101,7 +101,7 @@ def finish():
         level.editor_request_end_play()
 
 def tick(dt):
-    global stage, after, start, last, joined
+    global stage, after, start, last, joined, creek_dry
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() > deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -174,6 +174,24 @@ def tick(dt):
                     wet+=int(left.valid)
                 assert 0<wet<48
                 u.log(f"GENESIS_SWASH_PAIR PASS wet={wet} dry={48-wet}")
+                if "-CreekPair" in u.SystemLibrary.get_command_line():
+                    a,b=[c.trace_creek_course() for c in coasts]
+                    assert len(a)==len(b) and len(a)>10
+                    assert all((left-right).length()<.01 for left,right in zip(a,b))
+                    creek_dry=coasts[0].water_at((a[0]+a[1])*.5,12.25).mean_depth
+                    hits=0
+                    for upstream,downstream in zip(a,a[1:]):
+                        if downstream.z<130.:
+                            continue
+                        p=(upstream+downstream)*.5
+                        left,right=[c.water_at(p,12.25) for c in coasts]
+                        assert left.valid and right.valid and left.is_creek and right.is_creek
+                        assert abs(left.surface_z-right.surface_z)<.01
+                        assert abs(left.mean_depth-right.mean_depth)<.01
+                        assert (left.particle_velocity-right.particle_velocity).length()<.01
+                        hits+=1
+                    assert hits>=10
+                    u.log(f"GENESIS_CREEK_PAIR PASS nodes={len(a)} midpoints={hits}")
             u.log(f"GENESIS_PAIR joined {last} elapsed_s={time.monotonic()-requested:.3f} "
                   f"terrain={joined[-2]} grove={joined[-1]}")
             pc.toggle_view()
@@ -282,12 +300,14 @@ def tick(dt):
             if paired_face:
                 rain=[]
                 wetness=[]
+                lines=[]
                 for w in (host,peer):
                     island=gs.get_actor_of_class(w,u.Island)
                     sample=island.climate_at(now)
                     rain.append(island.rain_at(here,now))
                     wetness.append(island.ground_wetness(now))
                     soil=island.get_component_by_class(u.GenesisTerrain).get_material(0)
+                    lines.append(soil.get_scalar_parameter_value("RunupCm"))
                     assert abs(soil.get_scalar_parameter_value("GroundWetness")-wetness[-1])<.02
                     if paired_moon:
                         assert rain[-1]==0.
@@ -318,6 +338,20 @@ def tick(dt):
                 assert abs(wetness[0]-wetness[1])<.001
                 assert wetness[0]==0. if paired_moon else wetness[0]>.5
                 u.log(f"GENESIS_PAIRED_SOIL wetness={wetness}")
+                if not paired_moon and "-CreekPair" in u.SystemLibrary.get_command_line():
+                    u.log(f"GENESIS_RUNUP_PAIR cm={lines}")
+                    # The storm is still rising. Separate 10 Hz actor ticks
+                    # can straddle one sample on the same server clock.
+                    assert all(65. < line < 80. for line in lines)
+                    assert abs(lines[0]-lines[1])<2.
+                    streams=[gs.get_actor_of_class(w,u.Island) for w in (host,peer)]
+                    route=streams[0].trace_creek_course()
+                    location=(route[0]+route[1])*.5
+                    a,b=[stream.water_at(location,now) for stream in streams]
+                    assert a.is_creek and b.is_creek and abs(a.mean_depth-b.mean_depth)<.01
+                    assert (a.particle_velocity-b.particle_velocity).length()<.01
+                    assert wetness[0]>.03 and abs(a.mean_depth-creek_dry-3.*wetness[0])<.08
+                    u.log(f"GENESIS_RUNOFF_PAIR PASS depth_cm={a.mean_depth:.3f}")
                 u.log(f"GENESIS_PAIRED_RAIN sample={rain}")
             if paired_wind:
                 islands = [gs.get_actor_of_class(w,u.Island) for w in (host,peer)]

@@ -8,6 +8,7 @@ import time
 
 import psutil
 import Package as host
+from Performance.Governor.Handoff import wait_for_phase
 
 
 def reserve(c, d):
@@ -16,13 +17,16 @@ def reserve(c, d):
             "-EstimatedDBytes", str(d)], check=True)
 
 
-def busy():
+def busy(*, profiling=False):
     if host.playing() or host.PENDING.exists() or host.ACTIVE.exists():
         return True
     for process in psutil.process_iter(["name"]):
         name = (process.info["name"] or "").lower()
         if name in {"unrealeditor-cmd.exe", "shadercompileworker.exe",
                     "unrealbuildtool.exe", "automationtool.exe"}:
+            return True
+        if profiling and name in {"unrealeditor.exe", "cl.exe", "link.exe",
+                                  "clang-cl.exe", "msbuild.exe"}:
             return True
         if name == "dotnet.exe":
             try:
@@ -54,7 +58,7 @@ def run(role, job, c, d, command, wait=0):
                 reserve(c, d)
             registry = locks.enter_context(contextlib.ExitStack())
             registry.enter_context(host.lock("registry"))
-            if busy():
+            if busy(profiling=role == "optimization"):
                 return 75
         except (PermissionError, psutil.AccessDenied):
             return 75
@@ -68,27 +72,32 @@ def run(role, job, c, d, command, wait=0):
             host.write(receipt, record)
 
         stamp()
-        with sp.Popen(command, env={**os.environ, "UNWRITTEN_REVIEW_ROOT": str(host.ROOT)},
+        signal = receipt.with_suffix(".yield")
+        env = {**os.environ, "UNWRITTEN_REVIEW_ROOT": str(host.ROOT),
+               "UNWRITTEN_REVIEW_YIELD": str(signal)}
+        with sp.Popen(command, env=env,
                       creationflags=sp.CREATE_NO_WINDOW |
                       sp.BELOW_NORMAL_PRIORITY_CLASS) as child:
             registry.close()
             record.update(child=child.pid, outcome="running")
             stamp()
-            while child.poll() is None:
-                try:
-                    child.wait(timeout=60)
-                except sp.TimeoutExpired:
-                    reserve(c, d)
-                    stamp()
-            record.update(finished=time.time(), outcome="released", code=child.returncode)
+            def renew():
+                reserve(c, d)
+                stamp()
+
+            code, contended = wait_for_phase(
+                child, lambda: host.playing(include_editor=False),
+                lambda: host.write(signal, {"yieldRequested": True}), renew)
+            record.update(finished=time.time(), outcome="released", code=code,
+                          childCode=child.returncode, contended=contended)
             stamp()
-            return child.returncode
+            return code
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wait", type=int, default=0, help="Wait up to 180 seconds for another short window")
-    parser.add_argument("role", choices=["core", "embodiment", "wayfinder"])
+    parser.add_argument("role", choices=["core", "embodiment", "wayfinder", "optimization"])
     parser.add_argument("job")
     parser.add_argument("c_bytes", type=int)
     parser.add_argument("d_bytes", type=int)

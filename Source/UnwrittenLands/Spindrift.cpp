@@ -70,7 +70,7 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
     const float Light=Coast->HasFace() && (Shower>0.f || Drops.Num() || Strength>.005f)
         ? FMath::Clamp(Coast->ClimateAt(Now).Light/8.f,.04f,1.f) : 1.f;
     if (Shower>0.f || Raining)
-        Rainfall(Eye,Forward,Wind,Shower,Coast->GustAt(Eye,Now,.15f),Light,Delta);
+        Rainfall(Eye,Forward,Wind,Shower,Coast->GustAt(Eye,Now,.15f),Light,Delta,Now);
     auto Rand=[&](float A,float B){return float(Stream.FRandRange(A,B));};
     if (Strength>.005f && Coast->SprayDensity>0 && Now>=NextEmit)
     {
@@ -88,7 +88,7 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
             const FVector Point=Eye+(n%4 && !Ahead.IsNearlyZero()
                 ? Ahead+Across*Rand(-.85f,.85f) : FVector(Rand(-1,1),Rand(-1,1),0))*R;
             const auto S=Coast->WaterAt(Point,Now);
-            if (!S.Valid || S.MeanDepth<10.) continue;
+            if (!S.Valid || S.IsCreek || S.MeanDepth<10.) continue;
             const float Rise=S.SurfaceZ-Coast->GetActorLocation().Z;
             const bool Shore=S.MeanDepth<155.;
             // Short shore wash and rising, compressed open-water crests.
