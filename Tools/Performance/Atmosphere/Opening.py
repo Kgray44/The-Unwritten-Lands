@@ -27,6 +27,9 @@ SCOPES = ("GameThreadTime", "GPUTime", "GPU/VolumetricCloudShadow", "GPU/Volumet
           "Exclusive/RenderThread/EventWait/Visibility")
 GAUGES = ("RHI/DrawCalls", "PSO/PSOMisses", "PSO/PSOComputeMisses",
           "GPUMem/LocalUsedMB", "GPUMem/LocalBudgetMB")
+DETAIL = ("Exclusive/GameThread/UI", "Slate/GameThread/DrawWindows_Private",
+          "Exclusive/GameThread/GarbageCollection", "Exclusive/GameThread/GarbageCollectionFull",
+          "CPUUsage_Process", "CPUUsage_Idle", "RHIThreadTime")
 
 
 def require(ok):
@@ -59,7 +62,7 @@ def analyze(header, rows, expected):
     require(all(a < b for a, b in zip(cuts, cuts[1:])))
     require(header.count("FrameTime") == 1)
     values = {}
-    for name in ("FrameTime", *SCOPES, *GAUGES):
+    for name in ("FrameTime", *SCOPES, *GAUGES, *DETAIL):
         require(header.count(name) <= 1)
         if name not in header:
             continue
@@ -98,7 +101,31 @@ def analyze(header, rows, expected):
     # Preserve the raw leading run, even where the normal edge trim masks it.
     end = next((i for i, value in enumerate(dt) if value <= 33.3), len(dt))
     peak = max(range(5, len(rows)-5), key=dt.__getitem__)
-    return dict(raw=len(rows), anchors=marks, worst_retained_raw=peak,
+    # The release row contains four commands and may span work before input.
+    # Use the next complete CSV rows up to and including the row crossing
+    # one second. Never enter the first wind command or trim partial frames.
+    first = cuts[1] + 1
+    stop = first
+    elapsed = 0.
+    while stop < cuts[2] and elapsed < 1000.:
+        elapsed += dt[stop]
+        stop += 1
+    release = None
+    if elapsed >= 1000.:
+        release = window(first, stop)
+        slow = [i for i in range(first, stop) if dt[i] > 33.3]
+        # At most 31 rows can each exceed 33.3 ms in this window. Export
+        # only allowlisted numeric fields, never command text or identifiers.
+        release["slow"] = [
+            dict(row=i, through_ms=math.fsum(dt[first:i+1]),
+                 samples={name: column[i] for name, column in values.items()})
+            for i in slow]
+    # Nearby scopes may correspond to work queued on different frames.
+    # Bound this to two rows on either side and respect both trimmed edges.
+    context = [dict(row=i, samples={name: column[i] for name, column in values.items()})
+               for i in range(max(5, peak-2), min(len(rows)-5, peak+3))]
+    return dict(raw=len(rows), anchors=marks, worst_retained_raw=peak, worst_context=context,
+                after_release=release,
                 whole=window(5, len(rows)-5), raw_opening=window(0, end),
                 trimmed_opening=window(5, min(max(5, end), len(rows)-5)),
                 phases={name: window(a, b) for name, a, b in zip(LABELS, cuts, cuts[1:])})

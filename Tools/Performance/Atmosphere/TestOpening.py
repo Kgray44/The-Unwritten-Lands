@@ -48,6 +48,41 @@ class TestOpening(unittest.TestCase):
         self.assertEqual(result["raw_opening"]["end_exclusive"], 1)
         self.assertEqual(result["phases"]["sprint"]["pacing"]["over_33_3_ms"], 3)
 
+    def test_first_second_excludes_commands_and_preserves_hitches(self):
+        h, rows, events = capture()
+        h.append("Exclusive/GameThread/UI")
+        rows[68][1] = "42"
+        rows[70][1] = "51"
+        rows[71][1] = "45"
+        rows[70].append("12")
+        rows[116][1] = "43"
+        result = op.analyze(h, rows, events)["after_release"]
+        self.assertEqual((result["begin_raw"], result["end_exclusive"]), (69, 117))
+        self.assertEqual([s["row"] for s in result["slow"]], [70, 71, 116])
+        self.assertEqual(result["slow"][-1]["through_ms"], 1039)
+        self.assertEqual(result["slow"][0]["samples"][h[-1]], 12)
+        self.assertIsNone(result["slow"][1]["samples"][h[-1]])
+        self.assertNotIn("EVENTS", result["slow"][0]["samples"])
+
+    def test_never_borrow_wind_change_or_invent_waits(self):
+        h, rows, events = capture()
+        for row in rows[69:208]:
+            row[1] = "5"
+        self.assertIsNone(op.analyze(h, rows, events)["after_release"])
+        rows[207][1] = "310"
+        result = op.analyze(h, rows, events)["after_release"]
+        self.assertEqual(result["end_exclusive"], 208)
+        self.assertNotIn("Exclusive/GameThread/EventWait", result["slow"][0]["samples"])
+
+    def test_peak_neighbors_exclude_trim_and_commands(self):
+        h, rows, events = capture()
+        for i, indices in ((5, [5, 6, 7]), (220, list(range(218, 223))), (562, [560, 561, 562])):
+            rows[i][1] = "180"
+            peak = op.analyze(h, rows, events)["worst_context"]
+            self.assertEqual([v["row"] for v in peak], indices)
+            self.assertTrue(all("EVENTS" not in v["samples"] for v in peak))
+            rows[i][1] = "20"
+
     def test_reject_drift_and_faults(self):
         for index, column, value in ((68, 0, ""), (0, 0, "Cmd: Input.-key Four##2.4"),
                                      (567, 0, "Cmd: CsvProfile STOP##nan"), (10, 1, "0"),
