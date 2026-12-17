@@ -16,17 +16,47 @@ SKY = ((70, -325, 0, 48), (395, -28, 0, 50), (527, -325, 0, 50),
 COSTS = (50, 300, 120)
 
 
-def verify_sources():
-    root = Path(__file__).resolve().parents[3]
+# Only the tile scheduling function is byte-identical. Version 073 adds
+# root fitting after acceptance. A matching count says nothing about heights.
+SOURCE_SETS = {
+    "072": ("3a316dc02edd0db4fa94a238712a5cf01ff4b0af9f1b1e016c2da895945122ed",
+            "b2c0d7b27b6523b6f8a0edf266c2f2dce574f344a9fe564959bbf2c5ac74894d", None),
+    "073": ("ffbd41e43a3fd61ff2faaaa3444a1708b52ee493195656a1e826111d4c0e95bb",
+            "0352074c7de6412d8ebad7c98f7168937799dd7cd4832aac75f69e557fd8815d",
+            "c76ddfd51fd316f94e53cf0cbefdfbb957ac10958f32bb84b7b77b10beae5a34"),
+}
+
+
+def source_set(meadow, island, roots):
+    for version, (m, h, r) in SOURCE_SETS.items():
+        if (meadow, island) == (m, h) and (r is None or roots == r):
+            return version
+    raise ValueError("Review changed or mixed meadow inputs")
+
+
+def verify_sources(root=Path(__file__).resolve().parents[3]):
+    def read(name):
+        with (root/name).open("rb") as source:
+            data = source.read(131073)
+        if len(data) > 131072:
+            raise ValueError("Oversized source input")
+        return data.replace(b"\r\n", b"\n")
+
+    base = "Source/UnwrittenLands/"
+    meadow = read(base+"Meadow.cpp")
+    digest = sha256(meadow).hexdigest()
+    roots = sha256(read(base+"CoastRoots.h")).hexdigest() if digest == SOURCE_SETS["073"][0] else None
+    version = source_set(digest, sha256(read(base+"Horizon.h")).hexdigest(), roots)
+    a, b = meadow.index(b"void AIsland::UpdateMeadow"), meadow.index(b"void AIsland::AddMeadowTile")
+    if sha256(meadow[a:b]).hexdigest() != "3c0f6a485bdebdf9b3e02100f91d15ddbe5553f1179e578b859c3c62f6cd0cfe":
+        raise ValueError("Review changed scheduling assumptions")
     for name, digest in (
-        ("Source/UnwrittenLands/Meadow.cpp", "3a316dc02edd0db4fa94a238712a5cf01ff4b0af9f1b1e016c2da895945122ed"),
         ("Tools/Performance/Meadow/MeadowReplay.h", "593a5dab2d35db63d744d92791ba0f9918b0691322d5cf794eec0d9924fa197f"),
         ("Source/UnwrittenLands/Performance/Meadow/TileBudget.h", "74623a68aaf5b482ffedf6fb86f2004333ae4d2c983ce5e8d4c3aafc57d339fe"),
     ):
-        with (root/name).open("rb") as source:
-            data = source.read(131073)
-        if len(data) > 131072 or sha256(data.replace(b"\r\n", b"\n")).hexdigest() != digest:
+        if sha256(read(name)).hexdigest() != digest:
             raise ValueError("Recheck 070 replay assumptions against "+name)
+    return version
 
 
 def b05():

@@ -3,17 +3,18 @@ import difflib
 from hashlib import sha1
 
 from . import ObserverPatch as base
+from .MeadowReplay import verify_sources
 from Tools.Performance.Meadow.MeadowPatch import once
 
 ISLAND = "Source/UnwrittenLands/Horizon.h"
 OBSERVER = "Source/UnwrittenLands/Performance/Perception/MeadowObserver.h"
-PINS = {ISLAND: "5003ceceef6bea260e4eff75a7d3159ee1e06d1d",
-        OBSERVER: "46a77087dc31c19e16ab87bed6806bedbc40b66f"}
+PINS = {ISLAND: ("5003ceceef6bea260e4eff75a7d3159ee1e06d1d", "de942c9c8048549ce4263051c6f8ebed07078bc6"),
+        OBSERVER: ("46a77087dc31c19e16ab87bed6806bedbc40b66f",)}
 
 
 def generate(path, source):
     raw = source.encode("utf8")
-    if sha1(b"blob %d\0" % len(raw)+raw).hexdigest() != PINS[path]:
+    if sha1(b"blob %d\0" % len(raw)+raw).hexdigest() not in PINS[path]:
         raise ValueError("Review changed key observer input")
     if path == ISLAND:
         line = "    bool AddMissingGroveCollision();\n#endif\n\n"
@@ -41,6 +42,7 @@ def generate(path, source):
 
 
 def patch(root=base.ViewTrial.ROOT):
+    verify_sources(root)
     chunks = [base.patch(root)]
     for path in PINS:
         source = (root/path).read_text(encoding="utf8")
