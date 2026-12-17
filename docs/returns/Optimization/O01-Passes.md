@@ -51,3 +51,7 @@ python -B -m Tools.Performance.Canopy.Passes.Review $routeLog $profileCsv
 ```
 
 **NOT RUN** for new rendering, native qualification, current dense-canopy night timing, visual acceptance or implementation changes. Core should measure the current forest, edge and clearing against the same poses at each settled face, separating transition and steady holds. Check VSM page diagnostics, Nanite eligibility, masked foliage and sun motion alongside pressure. Keep paired and single-view timing separate. Confirm internal resolution, power, contention and matched settings before comparisons.
+
+## Core 038
+
+**PASS** for another matched archive using the same reader at `4b8ee17`. 038-Pair 022823 retained 649 frames. For each of the following scopes 647 readings were positive and two zero. Positive median / p95 ms were ShadowDepths 4.097 / 4.856, ShadowProjection 0.610 / 0.873, NaniteVisBuffer 1.722 / 2.045, NaniteBasePass 0.782 / 1.027, VolumetricCloud 0.625 / 0.790 and VolumetricCloudShadow 0.773 / 1.041. All 649 shadow cache and updated-map values were zero. Neither statistic measures usable VSM headroom here. See [O10](O10.md#windward-037038-follow-up) for route coverage. No causal credit assigned to shingle placement.
