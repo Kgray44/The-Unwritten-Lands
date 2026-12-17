@@ -256,3 +256,9 @@ Next, measure the shadow switch during a reproduced slow start. Keep full shadow
 The 054 high-GPU interval ended at raw 39, before either projected observation. That ordering weakens an explanation based solely on reaching full mask residency. The 055-Pulse label belongs to a closed diagnostic collected during development after 054. Its executable and map hash are unconfirmed. Keep the diagnostic outside release comparisons.
 
 055-Pulse requested shadow off at raw 17 and restoration at 58. Shadow time read zero on 18–58 inclusive. Volume remained positive on all 41 rows. Both observed lags were one row compared with two on 053-Pulse. Median GPU was 18.122 ms before the first command, 22.949 ms during the off request and 22.591 ms from restoration until sprint release. Whole retained frame / GPU p95 was 24.858 / 23.098 ms. **NOT RUN** for a pulse during an actual severe episode. Keep the ordinary launch unchanged. Reuse the existing temporary diagnostic if the problem recurs during an admitted test.
+
+## 055 · Keep the excluded first row
+
+The 055-Pair capture on Facets kept 594 rows. Frame median / p95 / p99 were 19.249 / 26.617 / 33.444 ms. GPU median / p95 were 15.952 / 17.479 ms. **FAIL** for a uniformly smooth opening. Raw row zero was 229.472 ms. All six retained rows above 33.3 ms had GPUTime at or below 20 ms and no retained row exceeded 50 ms. The severe 054 cloud sequence did not recur. Keep the isolated 055-Pulse diagnostic on the earlier Drift material separate.
+
+The first command stamp differed from its CSV index by 11. All eleven remaining stamps differed by 10. The reader correctly returned no projected positions for cloud mask changes. Reading the engine tick directly as a CSV row would silently misalign them. **NOT RUN** for the #21 ordinal check on this capture or for a controlled cause of raw row zero.

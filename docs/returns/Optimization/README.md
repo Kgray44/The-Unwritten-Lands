@@ -234,3 +234,17 @@ No new game default. Omit the trial and use Core's saved settings to revert. **N
 ### Cloud diagnostics after 054
 
 52914f8 adds [command alignment](O03-Opening.md#command-timing-and-the-separate-055-pulse) to O03 and O10 on the same branch. **PASS** for 169 combined tests, five command timelines and the distinct 055-Pulse diagnostic. Both pulse runs began without the severe stall. **NOT RUN** for a shadow intervention during a reproduced slow start. Omit the diagnostic switches for ordinary play.
+
+## 055 · Paired camera recorder and creek highlights
+
+Optimization lead on `codex/optimization-trials` returned 12e3200 and 98fd10d. Fidelity and Optimization reviewed [055](https://github.com/Kgray44/The-Unwritten-Lands/commit/98bedba4afa19b7c0a275a68fa1017dc2719ff72) against 054 on the v4 paired Tempest route with post-capture lens readings and separate fixed-camera controls. Both returned. The camera work also had independent game-thread and render-thread source reviews.
+
+| Return | Observed result | Next action |
+|---|---|---|
+| [O00](O00.md#055--bind-both-cameras-to-the-profile) · [#21](https://github.com/Kgray44/The-Unwritten-Lands/pull/21) b832366 | **PASS** for detached replays, synthetic paired evidence and UE header syntax | Core to link the opt-in adapter and compare with its disabled control |
+| [O01](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) 249be32 | **PASS** for the original fir assets and 053–055 trial patches | Keep the lens controls separate from the bark trial |
+| [O03](O03-Opening.md#055--keep-the-excluded-first-row) | **FAIL** for opening smoothness. The first row took 229.472 ms. All 594 retained rows were below 50 ms | Preserve both edges and decline inconsistent log offsets |
+| [O04](O04.md#055--facets-and-the-two-control-runs) | **PASS** for 700 paired fixed-view rows. The +0.00225 ms water median falls inside observed control variation | Repeat matched runs and inspect moving glints and transparency |
+| [O10](O10.md#055--camera-evidence-and-material-selection) | **PASS** for 177 offline tests. The reader requires exact material selection and camera receipts where requested | Keep the observed measurements distinct from unverified native output |
+
+Core retains the shared module, authoring and publication. The diagnostic changes are opt-in. Remove only the trial flags and integration edits to roll back. **NOT RUN** for actual #21 dimensions and overhead, sustained qualification or owner approval. Local storage checks cover participating writes and cannot stop unrelated applications, cloud tasks or processes without the rule.
