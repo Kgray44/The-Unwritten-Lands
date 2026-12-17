@@ -1092,3 +1092,9 @@ F080 and O080 retain the optional preview. 04549 → 04550 and 04552 → 04553 l
 ## Confluence · joined bed candidate
 
 [Five Windward courses](research/CONFLUENCE-SURVEY.md) compare recipe 6 against opt-in 7. PASS standalone MSVC Survey, FlowCache, Discharge, Creek, Footing, Drainage and Rill. The existing Rill test shadows step at line 104. No new default, map, save migration or velocity cap. The incoming momentum comparison stays isolated. Pending editor, collision and package qualification.
+
+## 081 · running cape and river conformance
+
+080 published f6857b0. Verified receipt, slot and latest pointer agreed. 081 runtime 6cb56af integrates #49 at 4435d82. Development Editor PASS. Windward 081-Stride and 081-Profile each passed 312 poses at 24 Hz, no sampled crossing pairs or boot crossings. Matched Tempo-stride control. Peak one-frame lateral hem shift 37.94 → 19.99 cm, synchronized hem response −1.412 → +0.108 cm/degree, interior bending 5.95 → 5.71 cm. Examined 38, 74, 110 and the longest pin segment at 65 in 04585–04896. First row reaches 17.63 cm. No obvious detachment at follow distance. Profile 04897–05208 shows quick recoil on landing, bright dry dust, wind and release. Pack absent.
+
+081-Join with BankVersion=7, FleckSteps, FleckTurn and ReachAudit passed the ford and contact review. 823 IDs, 13197/13197 tracked intervals follow signed velocity, max integrated discrepancy 0.00135 cm over 492 leg intervals. ID 87 from 18.1 to 18.3333 s measured 14.329 cm with 0.00057 cm integration error. Endpoints alone predict 6.838 cm. Inspect 04569–04582. No new standard map or older world changes. 081-Pair FieldLatency passed post-shot ownership in both directions at 39.60° and observer 90°. End-to-end 245.223 and 294.778 ms, no long-gap reproduction this run. This leaves the 080 hitch unresolved. No internet or packaged camera claim. Roll back to protected 080 before generating trial v7 worlds.
