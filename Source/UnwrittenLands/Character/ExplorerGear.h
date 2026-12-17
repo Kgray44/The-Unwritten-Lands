@@ -118,6 +118,7 @@ private:
     TArray<TObjectPtr<UMaterialInterface>> PreviousMaterials;
     TWeakObjectPtr<UExplorerWardrobe> Wardrobe;
     TWeakObjectPtr<AIsland> Island;
+    UPROPERTY(BlueprintReadOnly, Transient, Category="Footing", meta=(AllowPrivateAccess="true"))
     double LastSample = -1.;
     FGuid SampleWorld;
     ExplorerDynamics::FBootContact PendingBoot;

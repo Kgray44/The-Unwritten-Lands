@@ -49,7 +49,11 @@ class Crossing:
         self.axis = u.Vector(-dy,dx,0.)/math.hypot(dx,dy)
         self.yaw = math.degrees(math.atan2(self.axis.y,self.axis.x))
         assert self.coast.sample_environment(self.mid).water.is_creek
-        start = self.mid-self.axis*525.
+        offsets = [float(flag.split("=")[1]) for flag in opts if flag.startswith("-BankStart=")]
+        assert len(offsets)<=1
+        self.bank = offsets[0] if offsets else 525.
+        assert 440.<=self.bank<=690.
+        start = self.mid-self.axis*self.bank
         sample = self.coast.sample_environment(start)
         assert sample.valid and not sample.water.valid
         pawn.set_actor_location(u.Vector(start.x,start.y,sample.floor_z+117.),False,True)
@@ -60,7 +64,7 @@ class Crossing:
         self.walking = False
         self.moved = False
         self.peak = 0.
-        self.last_wet = -1.
+        self.last_exposure = None
 
     def look(self):
         self.pc.set_control_rotation(u.Rotator(yaw=self.yaw,pitch=-29.))
@@ -91,9 +95,9 @@ class Crossing:
         assert 0.<=wet<=1.
         material = self.outfit.boots.get_material(0)
         assert abs(material.get_scalar_parameter_value("BootWetness")-wet)<.001
-        if abs(wet-self.last_wet)>.005:
+        if self.gear.last_sample!=self.last_exposure:
             u.log(f"EMBODY_PICKUP t={t:.4f} along={along:.2f} wet={wet:.4f} body={int(self.gear.water_contact)}")
-            self.last_wet = wet
+            self.last_exposure = self.gear.last_sample
         if self.index!=self.motion.contacts:
             assert self.index+1==self.motion.contacts
             self.index = self.motion.contacts
@@ -121,6 +125,9 @@ class Crossing:
             assert submerged and any(d==0. and x<0. for x,d,_,_ in self.plants)
             assert any(d==0. and x>0. for x,d,_,_ in self.plants)
             assert len({s for _,_,_,s in self.plants})==2
+            # The independent two-log comparison must additionally prove
+            # a submerged sole response before the body enters the water.
+            u.log(f"EMBODY_BANK start_cm={self.bank:.2f}")
             finish(f"PASS pickup={int(self.on)} plants={len(self.plants)} creek={submerged} "
                    f"peak={self.peak:.4f} stop={along:.2f}")
 
