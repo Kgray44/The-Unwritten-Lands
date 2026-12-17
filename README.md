@@ -10,7 +10,7 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 In Windward, stop in moving water and turn across the stream. Watch how the wake changes around each boot. On land, look for temporary pressure in grass and tread marks on damp sand. [River research and measured profiles](docs/research/RIVER-PHYSICS.md) explain the limits of the current simulation.
 
-Follow the small broken patches of foam past a stationary rock or an immersed boot. They move with the sampled current while the pressure crest can stay in place. For authoring, the island's **Hydrology → Stream Foam** controls the local patch budget. Set it to zero to isolate the underlying water.
+Follow the small broken patches of foam past a stationary rock or an immersed boot. They move with the sampled current while the pressure crest can stay in place. Watch the smaller bubbles fade behind each patch as the channel responds to a passing shower. For authoring, the island's **Hydrology → Stream Foam** controls the local patch budget. Set it to zero to isolate the underlying water.
 
 Hold forward, add a strafe key and then release it while continuing forward. The keyboard turn eases in and out. In the stream each immersed leg keeps its own ripple timing through changes in pace and direction.
 

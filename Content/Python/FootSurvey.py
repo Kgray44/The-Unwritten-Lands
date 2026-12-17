@@ -10,6 +10,15 @@ class ContactSurvey:
         args=u.SystemLibrary.get_command_line()
         self.foam="-StreamFoamAudit" in args
         self.control="-StreamFoamControl" in args
+        self.weather=iter(())
+        self.shower="-FleckShower" in args
+        if self.shower:
+            assert self.foam and not self.control and "-CheckFleckWater" in args
+            # Each of the first two ramps is interrupted before its 3 s end.
+            # Keep the pawn in the ford while the inspection lens visits the outlet.
+            self.weather=iter([(12.,1.),(13.5,.12),(14.5,.88),(19.,"mouth"),
+                               (21.,0.),(22.25,1.),(24.5,0.),(26.,"ford")])
+        self.change=next(self.weather,None)
         if self.control:
             assert self.foam
             island.set_editor_property("stream_foam",0.)
@@ -50,8 +59,25 @@ class ContactSurvey:
 
     def tick(self,now,send):
         elapsed=now-self.start
+        if self.change and elapsed>=self.change[0]:
+            _,target=self.change
+            if target=="mouth":
+                mouth=self.island.trace_creek_course()[-1]
+                self.look(mouth,u.Vector(-250.,-115.,295.))
+            elif target=="ford":
+                aim=u.Vector(self.anchor.x,self.anchor.y,self.island.water_at(self.anchor,now).surface_z)
+                self.look(aim,u.Vector(75.,-69.,223.))
+            else:
+                assert self.island.set_rain_intensity(target)
+            u.log(f"GENESIS_FLECK_WEATHER t={now:.5f} target={target} wet={self.island.ground_wetness(now):.6f}")
+            self.change=next(self.weather,None)
         count=int(self.stream.get_scalar_parameter_value("LegCount"))
         assert 0<=count<=2
+        if self.shower:
+            if 19.25<elapsed<25.95:
+                assert count==0, "Remote lens should cull off-camera foot contacts"
+            if 26.25<elapsed<60.:
+                assert count==2, "Both feet should recover on return to the ford"
         if self.audit and count==2:
             pair=self.stream.get_vector_parameter_value("LegPhase0")
             if self.previous:
