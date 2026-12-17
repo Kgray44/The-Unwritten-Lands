@@ -286,3 +286,12 @@ Optimization lead on `codex/optimization-discharge-parity` returned [#23](https:
 * [O09 #18](https://github.com/Kgray44/The-Unwritten-Lands/pull/18) `90fef04` preserves archived scratch ownership. [O01 #20](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) `256b106` rejects mixed overrides before any island edit in the proposed hook. Dry checks only.
 
 **NOT RUN** for controlled live adoption, thermal or sustained qualification, or independent packaged performance. Omit trial diffs for rollback. Keep Core's working checkpoint. The 30 GiB per-volume guard covers participating writes and cannot stop external applications, cloud tasks or pre-existing processes without the instruction.
+
+## 058 · Distinguish the grass trial and locate hitch bursts
+
+Core `78e590a` with `codex/optimization-trials` at `54ea995`. **PASS** for 208 combined offline tests on #9 and #18–24 and for separate replay of Pulse and Baseline. Fidelity and Optimization returned both closed-route reviews. The recipe has fixed blade anchors, but each inspected group of 32 and 64 source vertices also contained moving vertices. The final GPU order is unknown. Keep the existing shader.
+
+* [O10](O10.md#058--separate-visibility-from-ordinary-timing) separates visibility and wind events. [O00](O00.md#058--inspect-hitch-bursts) reports two hitch groups in ordinary two-world PIE. **FAIL** for 60 Hz. Capture an admitted trace before attributing the stalls.
+* [O01 #20](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) `7910bd0` guards against mixed fir and grass trials. [O04 #22](https://github.com/Kgray44/The-Unwritten-Lands/pull/22) `a2cb801` preserves outlet and footstep review. [O02 #24](https://github.com/Kgray44/The-Unwritten-Lands/pull/24) `9507be4` matches both reviewed rock envelopes.
+
+**NOT RUN** for integrated trials, sustained or packaged performance. Revert the readers or omit the trial diffs. No changes to shared assets, primary checkout or build slots.
