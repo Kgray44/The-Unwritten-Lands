@@ -133,6 +133,13 @@ class SpraysTest(unittest.TestCase):
             self.assertEqual(result.count("CsvProfile STOP"), 2)
             self.assertIn('GENESIS_MEADOW_STEADY PASS wind=17.709 restored', result)
         self.assertLess(result.index("fir_test.prepare"), result.index("level.editor_request_begin_play"))
+        if "-SettlePair" in original:
+            start = '            if pair_audit and not steady_grass and "-SettlePair"'
+            stop = "            pc.toggle_view()"
+            callback = original[original.index(start):original.index(stop, original.index(start))]
+            self.assertIn("GENESIS_PAIR settled callbacks=2", callback)
+            self.assertIn(callback, result)
+            self.assertLess(result.index('"-settlepair"'), result.index("steady_grass ="))
         for control in ('if "-FieldGrassControl"', 'if "-GlintControl"', 'grass_pulse = "-MeadowPulse"'):
             if control in original:
                 self.assertLess(result.index("Isolate the fir experiment"), result.index(control))
@@ -148,6 +155,7 @@ class SpraysTest(unittest.TestCase):
                     bad+" -FieldGrassControl", bad+" -Other=-fieldgrasscontrol", bad+" -MeadowChance",
                     bad+" -MeadowNativeLOD", bad+" -MeadowWork", bad+" -MeadowPace",
                     bad+" -MeadowPulse", bad+" -SteadyMeadow", bad+" -ReverseMeadow",
+                    bad+" -SettlePair", bad+" -Other=-settlepair", bad+" -ClassicWalker",
                     bad+" -FacetSaved", bad+" -CloudMips", bad+" -spraysArm=wind", bad.replace("-unattended", "-game"),
                     bad+" -CreekLensPair", bad+" -ReachAudit", bad+" -OpaqueTrial",
                     bad+" -csvCategories=GPUMem,VSM", bad+" -ExecCmds=quit", bad.replace("py ", "run "),
