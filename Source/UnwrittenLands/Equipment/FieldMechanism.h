@@ -69,7 +69,10 @@ struct Mechanism
 struct Optics
 {
     static constexpr double SensorMm = 36.;
-    double Mm = 50., FStop = 4., FocusCm = 500., Bias = 0.;
+    // A 50 mm lens at f/4 with a 0.03 mm circle of confusion has
+    // a hyperfocal distance of about 21 m. Leave margin for distant sea.
+    static constexpr double LandscapeCm = 2500.;
+    double Mm = 50., FStop = 4., FocusCm = LandscapeCm, Bias = 0.;
     int Kelvin = 0;
     double Degrees() const { return 114.59155902616465 * std::atan(SensorMm/(2.*Mm)); }
     bool Valid() const

@@ -85,6 +85,11 @@ void UFieldCamera::Rendered(FViewport* Viewport)
     if (!FrameReady(*PC)) return;
     RecordView(*PC);
     if (!Draft.PhotoId.IsValid()) return;
+#if WITH_EDITOR
+    if (FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
+        UE_LOG(LogTemp,Display,TEXT("FIELD_LENS mm=%.1f horizontal=%.2f focusCm=%.1f f=%.2f bias=%.2f kelvin=%d"),
+            Draft.Lens.Mm,Draft.HorizontalFov,Draft.Lens.FocusCm,Draft.Lens.FStop,Draft.Lens.Bias,Draft.Lens.Kelvin);
+#endif
     PC->Photograph();
     if (!FScreenshotRequest::IsScreenshotRequested())
     {

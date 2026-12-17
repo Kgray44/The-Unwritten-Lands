@@ -37,6 +37,8 @@ int main()
     }
     Optics Lens;
     assert(Lens.Valid() && std::abs(Lens.Degrees()-39.5977527)<1e-6);
+    // Thin-lens infinity blur diameter for this starting focus distance.
+    assert(Lens.Mm*Lens.Mm/(Lens.FStop*(Lens.FocusCm*10.-Lens.Mm))<.03);
     Lens.Mm=24.; assert(std::abs(Lens.Degrees()-73.7397953)<1e-5);
     Lens.Mm=200.; assert(std::abs(Lens.Degrees()-10.285529)<1e-5);
     Lens.FocusCm=std::numeric_limits<double>::quiet_NaN();

@@ -269,8 +269,11 @@ def route(world,pc,pawn,kit):
         yield .45
         assert abs(lens()-26.991)<.1,lens()
         yield from shot()
-        for i in range(6):
+        for i in range(11):
             yield from tap("Z")
+        if "-FieldAperture" in args:
+            yield .5
+            yield from shot()
         key("LeftControl",True)
         yield .08
         for i in range(7):
@@ -281,7 +284,7 @@ def route(world,pc,pawn,kit):
         yield from tap("Home")
         yield .35
         yield from shot()
-        assert abs(lens()-39.598)<.1 and kit.verified_prints==8+int("-FieldPad" in args)
+        assert abs(lens()-39.598)<.1 and kit.verified_prints==8+int("-FieldPad" in args)+int("-FieldAperture" in args)
         pc.get_hud().open_field_menu()
         yield .25
         assert kit.camera_phase()==0
@@ -291,6 +294,8 @@ def route(world,pc,pawn,kit):
         check(0,False)
         assert abs(lens()-90.)<.25
         yield from walk()
+        if "-FieldAperture" in args:
+            u.log("FIELD_APERTURE PASS extra focus-only photograph")
         u.log("FIELD_OPTICS PASS controls and file count")
 
     if "-FieldFaces" in args:
