@@ -24,6 +24,17 @@ class FordReview(unittest.TestCase):
     def test_both_arcs(self):
         self.assertIn("PASS",check(self.log))
 
+    def test_check_release_frame(self):
+        last=next(row for row in reversed(self.log.splitlines()) if "axes=1,1" in row)
+        gap="GENESIS_AXIS_GAP held=0,0 pending=1.000,1.000 chord=1"
+        held=last.replace("axes=1,1","axes=0,0")
+        raw="GENESIS_STEER axes=0,0 direction=0.7071,0.7071 strength=1.414 result=1.414"
+        trace=self.log.replace(last,"\n".join([last,gap,held]))
+        self.assertIn("PASS",check(trace))
+        for wrong in ("",raw):
+            with self.assertRaises(ValueError):
+                check(trace.replace(held,wrong))
+
     def test_reject_regressions(self):
         rows=self.log.splitlines()
         rows[20]=rows[4]

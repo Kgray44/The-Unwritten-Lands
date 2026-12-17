@@ -23,7 +23,7 @@ def details(portrait, flags, skin):
     command, = re.findall(r"LogInit: Command Line: (.+)",a)
     face = {t.lower() for t in command.split()}
     if (not {"-explorerwren","-explorerswing","-explorersmile","-explorerdetail"}<=face or
-            any((key in flags)!=(key in face) for key in ("-explorersienna","-explorerchestnut","-explorerdrapehair","-explorerfullhair","-explorerlark"))):
+            any((key in flags)!=(key in face) for key in ("-explorersienna","-explorerchestnut","-explorerdrapehair","-explorerfullhair","-explorerlark","-explorerfinch"))):
         raise ValueError("Choose the same Wren complexion, hair finish and motion")
     if "-explorerdrapehair" in flags and "EMBODY_DRAPE gravity=0.860 jaw=1" not in a:
         raise ValueError("Unverified hair contact in close-up")
@@ -54,9 +54,10 @@ def build(portrait, reel, control=None, rest=None):
     prior = None
     full = "-explorerfullhair" in flags
     lark = "-explorerlark" in flags
+    finch = "-explorerfinch" in flags
     if control:
         options,previous,base,offsets = read(control,True)
-        change = "-explorerlark" if lark else "-explorerfullhair"
+        change = "-explorerfinch" if finch else "-explorerlark" if lark else "-explorerfullhair"
         if (not full or options!=flags-{change} or set(previous)&set(frames)
                 or not np.allclose(base,pose,rtol=0.,atol=[.02,.02,.001])):
             raise ValueError("Compare matching turns in the same weather with only one change")
@@ -67,11 +68,11 @@ def build(portrait, reel, control=None, rest=None):
         if not (lark and control):
             raise ValueError("Use the Lark take and original sweep with a rest study")
         from EmbodimentLocks import reel as compare
-        compare(reel,control,lark=True)
-        compare(reel,rest,check_pixels=True,lark=True)
+        compare(reel,control,lark=True,finch=finch)
+        compare(reel,rest,check_pixels=True,lark=True,finch=finch)
         _,still,_,_ = read(rest,True)
         frozen = dict(first=int(still[0].stem[10:]),drift=[0.]*312)
-    return dict(frozen=frozen,stills=shots,first=int(frames[0].stem[10:]),skin=skin,full=full,prior=prior,lark=lark,
+    return dict(frozen=frozen,stills=shots,first=int(frames[0].stem[10:]),skin=skin,full=full,prior=prior,lark=lark,finch=finch,
                 moisture=np.round(pose[:,2]*100,1).tolist(),
                 yaw=np.round(pose[:,0]-pose[0,0],1).tolist(),
                 drift=np.round(np.linalg.norm(tips[:,2],axis=1),2).tolist())
@@ -179,10 +180,11 @@ q('models').hidden=!d.prior
 q('frozen').hidden=!d.frozen
 q('frozen').onclick=()=>chooseModel(false,true)
 if(d.lark){
- document.title='Lark · Portrait and motion'
- document.querySelector('h1').textContent='Lark, on the coast'
- q('full').textContent='Lark'
- q('prior').textContent='Wren'
+ const cut=d.finch?'Finch':'Lark'
+ document.title=cut+' · Portrait and motion'
+ document.querySelector('h1').textContent=cut+', on the coast'
+ q('full').textContent=cut
+ q('prior').textContent=d.finch?'Lark':'Wren'
  q('models').setAttribute('aria-label','Haircut')
 }
 function chooseModel(value,rest=false){
@@ -199,7 +201,8 @@ function render(i){
  q('wet').textContent=d.moisture[n].toFixed(1)+'%'
  const take=atRest?d.frozen:earlier?d.prior:d
  yes('prior',earlier);yes('full',!earlier&&!atRest);yes('frozen',atRest)
- if(atRest)q('explain').textContent='The same Lark cut, with the guides disconnected from the hair. The head still turns and water still weighs down the ends. Select Lark to restore the motion at this frame.'
+ if(atRest)q('explain').textContent='The head still turns and the ends still hang lower in rain. Select '+q('full').textContent+' to restore guide motion at this frame.'
+ else if(d.finch)q('explain').textContent='Finch sits closer to the skull at the temples and crown. Compare the same moving locks on Lark.'
  else if(d.lark)q('explain').textContent='Lark adds finer locks at the part, behind the ears and down the nape. Switch to Wren for the previous cut in the same wind and rain.'
  else if(d.full)q('explain').textContent=earlier?'The original three anchors pull the tips. Switch to Full cut to check how the crown and underlayer flex during the same turn.':'Both layers follow 336 connected guides. Nape movement tracks one outer guide. Watch the part, the fringe and the hair below the ear.'
  q('shift').textContent=take.drift[n].toFixed(2)+' cm'

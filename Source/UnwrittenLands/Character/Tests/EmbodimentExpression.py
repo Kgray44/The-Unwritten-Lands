@@ -13,7 +13,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from EmbodimentFinish import ADAPTIVE, desired_finish, fitted_head
+from EmbodimentFinish import ADAPTIVE, desired_finish, fitted_head, fitting_color
 from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().split()
@@ -150,7 +150,7 @@ def check(dt):
                 for field, label in (("skin_tone", "SkinTone"), ("iris_color", "IrisColor"),
                                      ("hair_color", "HairColor")):
                     expected = getattr(look, field)
-                    for actual in (getattr(dress.appearance, field), mat.get_vector_parameter_value(label)):
+                    for actual in (getattr(dress.appearance, field), fitting_color(mat,label)):
                         assert all(abs(getattr(actual, k)-getattr(expected, k)) < .0001 for k in "rgb"), label
                 assert abs(mat.get_scalar_parameter_value("TipLengthCm") - look.tip_length_cm) < .001
                 assert abs(mat.get_scalar_parameter_value("RainClumping") - look.rain_clumping) < .001

@@ -32,6 +32,18 @@ public:
 
     bool HasHeading() const { return Target.Forward!=0. || Target.Right!=0.; }
 
+    // On release only the previous full digital diagonal can still be in
+    // the movement buffer. Hold its heading once, never synthesize a step.
+    bool HoldDiagonal(double Forward, double Right, KeyboardDirection& Out)
+    {
+        if (Gap || Target.Forward==0. || Target.Right==0. ||
+            !(std::abs(Forward-std::copysign(1.,Target.Forward))<.0001 &&
+              std::abs(Right-std::copysign(1.,Target.Right))<.0001)) return false;
+        Gap=true;
+        Out=Heading;
+        return true;
+    }
+
     // Signed digital axes (W-S, D-A). Leave speed and braking to movement.
     KeyboardDirection Step(int Forward, int Right, double DeltaSeconds)
     {

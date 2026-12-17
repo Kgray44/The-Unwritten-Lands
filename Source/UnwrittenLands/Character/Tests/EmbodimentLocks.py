@@ -14,13 +14,13 @@ from EmbodimentPortrait import remove_clear_shell
 from EmbodimentTresses import append_wren
 
 
-def sample(points,loose,weights,nodes,lark=False):
+def sample(points,loose,weights,nodes,radial=True):
     """The vertex expression and bilinear fetch, including the azimuth seam."""
     grid = np.array(nodes,dtype=np.float16).astype(float).reshape(14,24,3)
     x,y,z = points.T
     u = np.arctan2(y,x+.00001)*(.15915494309*24.)
     v = np.clip((17.-z)*.25,0.,6.)
-    if lark:
+    if radial:
         v += (np.minimum(np.hypot(x,y)/8.6,1.4)-v)*smooth(11.5,16.5,z)
     j,k = np.floor(u).astype(int),np.floor(v).astype(int)
     def mix(a,b,t):
@@ -60,7 +60,56 @@ def check_surface_motion(cases,p,loose,w,observed):
         assert min(relative)>.005
 
 
-def coverage(cases,lark=False):
+def scalp_test(cases,moisture,data,changed):
+    """Radial skin depths at the reshaped upper points and triangle centres."""
+    p,c,faces = (np.asarray(data[key]) for key in ("vertices","colors","faces"))
+    origin = np.array([.35,0.,5.55])
+    skin = np.all(c[:,:3]==0.,axis=1)
+    tri = p[faces[skin[faces].all(axis=1)&(p[faces,2].max(axis=1)>3.)]]-origin
+    inv = np.linalg.inv(tri[np.abs(np.linalg.det(tri))>.0001])
+    # For a ray d and triangle with row matrix M, d M^-1 gives
+    # barycentric weights scaled by inverse distance along the ray.
+    def gap(points):
+        minimum = 1.e6
+        near = (np.linalg.norm((points-origin)/(10.3,7.9,10.35),axis=1)<1.045)
+        directions = points[near]-origin
+        for i in range(0,len(directions),96):
+            rays = directions[i:i+96]
+            b = np.einsum("ij,bjk->ibk",rays,inv)
+            depth = np.where((b>=-1.e-8).all(axis=2),b.sum(axis=2),np.inf).min(axis=1)
+            assert np.isfinite(depth).all()
+            minimum = min(minimum,np.min(np.linalg.norm(rays,axis=1)*(1.-1./depth)))
+        return minimum
+
+    remap = np.full(len(p),-1,dtype=int)
+    remap[changed] = np.arange(changed.sum())
+    inner = remap[faces[changed[faces].all(axis=1)]]
+    v = p[changed].astype(np.float32).astype(float)
+    loose,w = c[changed,2:].T
+    w = np.rint(w*255.)/255.
+    x,y,z = v.T
+    nape = 1.-smooth(-8.,2.,x)
+    fringe = loose*smooth(10.4,12.6,x)*(1.-smooth(4.3,6.3,abs(y)))*(1.-smooth(8.4,10.35,z))
+    flare = loose*smooth(.005,.135,w)*(1.-smooth(.5,.86,w))*smooth(7.4,9.8,abs(y))
+    flare *= (1.-smooth(11.5,15.8,z))*smooth(-5.,3.,x)
+    rim = np.column_stack((x,y,np.full_like(z,.001)))
+    rim /= np.linalg.norm(rim,axis=1)[:,None]
+    curl = (.24+.21*np.sin(.73*x+.84*y+.27*z))*loose
+    low = np.full(2,1.e6)
+    for i,nodes in cases:
+        wet = moisture[i] if moisture is not None else float(i==1 or i>=110)
+        cling = .76*wet
+        pushed = v+sample(v,loose,w,nodes,True)
+        pushed += rim*(w*(curl*(1.-cling)-cling*(.28+.43*loose)))[:,None]
+        pushed[:,0] -= .8*fringe
+        pushed[:,1] -= np.sign(y)*flare*.52*(.84+.16*cling)
+        pushed[:,2] += fringe*(1.31-.15*cling)-w*(.45*loose+cling*.87)*(1.-.85*nape)
+        low = np.minimum(low,[gap(pushed),gap(pushed[inner].mean(axis=1))])
+    print("Reshaped points and triangle centers",len(v),len(inner),"minimum tested radial gaps in mm",(10*low).round(3))
+    assert low.min()>=0.
+
+
+def coverage(cases,lark=False,finch=False,moisture=None,radial=True):
     data = json.loads(Path("Local/Anatomy/PortraitMesh.json").read_text(encoding="ascii"))
     remove_clear_shell(data)
     if lark:
@@ -70,6 +119,32 @@ def coverage(cases,lark=False):
         append_wren(data)
     c = np.array(data["colors"])
     hair = c[:,0]==1
+    source = np.asarray(data["vertices"])
+    if finch:
+        from EmbodimentFinch import tailor
+        assert lark
+        tailor(data)
+        final = np.asarray(data["vertices"])
+        changed = np.any(final!=source,axis=1)
+        def radius(points):
+            return np.linalg.norm((points-(.35,0,5.55))/(10.3,7.9,10.35),axis=1)
+        skin = np.all(c[:,:3]==0.,axis=1)&(source[:,2]>=4.8)
+        assert radius(source[skin]).max()<1.04
+        assert np.all(hair[changed]) and min(source[changed,2])>4.8 and min(final[changed,2])>4.8
+        assert min(radius(final[changed]))>1.055 and min(radius(source[changed]))>1.055
+        triangles = np.asarray(data["faces"])
+        triangles = triangles[np.any(changed[triangles],axis=1)]
+        def area(points):
+            a,b,d = points[triangles].transpose(1,0,2)
+            return np.cross(d-a,b-a)
+        original,new = area(source),area(final)
+        size = np.linalg.norm(original,axis=1)
+        ratio = np.linalg.norm(new,axis=1)/size
+        cos = np.sum(original*new,axis=1)/(ratio*size**2)
+        assert cos.min()>.80 and ratio.min()>.40 and ratio.max()<1.5
+        scalp_test(cases,moisture,data,changed)
+        print("Finch",changed.sum(),"shaped vertices, triangle area ratio",
+              np.array([ratio.min(),ratio.max()]).round(3),"minimum facing",round(cos.min(),3))
     p = np.asarray(data["vertices"])[hair]
     loose,w = c[hair,2:].T
     x,y,z = p.T
@@ -109,7 +184,7 @@ def coverage(cases,lark=False):
     distortion = []
     observed = []
     for i,nodes in cases:
-        shift = sample(p,loose,w,nodes,lark)
+        shift = sample(p,loose,w,nodes,radial)
         assert np.isfinite(shift).all()
         observed.append(shift)
         q = p+shift
@@ -119,9 +194,10 @@ def coverage(cases,lark=False):
     assert max(distortion)<.20
     if lark:
         check_surface_motion(cases,p,loose,w,observed)
+    if radial:
         # The top of the underlayer used to translate as one piece.
         # Check differential bending, excluding every loose strand.
-        part = (z>=17.)&(loose==0)
+        part = (source[hair,2]>=17.)&(loose==0)
         assert part.sum()==68
         span = np.ptp(np.asarray(observed)[:,part],axis=1)
         peak = np.max(np.linalg.norm(span,axis=1))
@@ -163,7 +239,7 @@ def jaw(cases,moisture=None,lark=False):
     tool = Probe(lark)
     for index,nodes in cases:
         wet = moisture[index] if moisture is not None else float(index==1 or index>=110)
-        flow = sample(tool.p,np.ones_like(tool.w),tool.w,nodes,lark)
+        flow = sample(tool.p,np.ones_like(tool.w),tool.w,nodes)
         before = displace(tool.p,tool.w,np.zeros((3,3)),wet*.76,.45)+flow
         tool.check(before)
     tool.summary()
@@ -219,9 +295,11 @@ def pixels(prior,frames):
         raise ValueError("Insufficient rendered change at the crown or back. Inspect this cut in motion.")
 
 
-def reel(path,control,check_pixels=False,lark=False):
+def reel(path,control,check_pixels=False,lark=False,finch=False):
     from EmbodimentTurn import read
     flags,frames,pose,_ = read(path,True)
+    if finch!=("-explorerfinch" in flags) or finch and not lark:
+        raise ValueError("Select --finch only for fitted Lark frames")
     if lark!=("-explorerlark" in flags):
         raise ValueError("Select --lark only for Lark frames")
     required = {"-explorerfullhair","-explorerchestnut","-explorerdrapehair"}
@@ -244,7 +322,7 @@ def reel(path,control,check_pixels=False,lark=False):
     if control:
         from PIL import Image
         original,prior,before,_ = read(control,True)
-        change = "-explorerlark" if lark else "-explorerfullhair"
+        change = "-explorerfinch" if finch else "-explorerlark" if lark else "-explorerfullhair"
         expected = flags-{change}
         if lark:
             if study:
@@ -260,7 +338,7 @@ def reel(path,control,check_pixels=False,lark=False):
         if lark:
             # Keep wind, inertia and pose identical when judging only the
             # new strands. Use the same field checks on the original cut.
-            baseline,_ = reel(control,None,lark="-explorerlark" in original)
+            baseline,_ = reel(control,None,lark="-explorerlark" in original,finch="-explorerfinch" in original)
             if not np.allclose(fields,np.array([values for _,values in baseline]),rtol=0.,atol=.0001):
                 raise ValueError("The two cuts have different motion inputs")
             print("Matched guide fields for both takes")
@@ -285,12 +363,17 @@ if __name__=="__main__":
     parser.add_argument("--control",type=Path)
     parser.add_argument("--check-pixels",action="store_true",help="Check the matching 1014 x 550 TurnReel areas")
     parser.add_argument("--lark",action="store_true",help="Check the additional upper layers")
+    parser.add_argument("--finch",action="store_true",help="Check the reduced Lark fit")
+    parser.add_argument("--height-only",action="store_true",help="Historical Chestnut before radial crown")
     args = parser.parse_args()
+    args.lark |= args.finch
+    if args.height_only and args.lark:
+        parser.error("Only the original Wren used height alone")
     if args.check_pixels and not args.control:
         parser.error("Check pixels against a matching --control")
     if args.solver and args.control:
         parser.error("Use --control only with --reel")
-    cases,wet = (standalone(args.solver),None) if args.solver else reel(args.reel,args.control,args.check_pixels,args.lark)
-    coverage(cases,args.lark)
+    cases,wet = (standalone(args.solver),None) if args.solver else reel(args.reel,args.control,args.check_pixels,args.lark,args.finch)
+    coverage(cases,args.lark,args.finch,wet,not args.height_only)
     jaw(cases,wet,args.lark)
     print("EMBODY_LOCKS PASS",len(cases),"fields on original geometry")
