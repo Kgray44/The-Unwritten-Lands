@@ -64,12 +64,12 @@ def counts(sets):
             for kind in KINDS}
 
 
-def audit(paths):
+def audit(paths, *, launch=Launch):
     if not 2 <= len(paths) <= 32:
         raise ValueError("Use 2 to 32 independent closed launches")
     runs, reports, sets = [], [], []
     for path in paths:
-        run = Launch()
+        run = launch()
         report, missed = Replay.replay(path, observer=run)
         if (report["binary"] != "UnwrittenLands" or report["configuration"] != "Development"
                 or (reports and reports[0]["engine"] != report["engine"])

@@ -27,6 +27,7 @@ class Deferred(Exception):
 
 
 def scan(lines, *, observer=None):
+    startup = getattr(observer, "startup", None)
     markers = {}
     facts = {}
     flags = set()
@@ -142,6 +143,8 @@ def scan(lines, *, observer=None):
         region = regions[2 if "quit" in markers else int("motion" in markers)]
         if not forward and "quit" not in markers:
             region = "unphased_before_exit"
+        if startup is not None and region != "shutdown":
+            startup(frame, stamp, body, region, initialized="init" in markers)
         if event := NEW.search(body):
             # A logged encounter is neither an exhaustive miss count nor a frame hitch.
             kind, key, state = event.groups()
