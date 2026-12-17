@@ -1,5 +1,7 @@
 # Wayfinder · Front Door and field book
 
+**Pending Core integration** · [Keyboard focus restoration](#keyboard-focus-restoration) at 828ae9e follows the 037 integration. The historical trials below predate this change.
+
 The independent branch started from 39db314 with journey and sampling API 5eb6d0a. Genesis integrated the first delivery b2c7e61 (PR #3) as dc969ee. The follow-up incorporates bb334cb, the 029 and 030 coast through 2dcded7, Core's 031 admission and meadow change dc2ae6d, the 032 creek, the 033 estuary and the 034 Observatory API through 33f2cfb. It retains Core's default HUD, keybinds, field guide, wading, daylight and shoreline changes. Changes relative to that base are under `Source/UnwrittenLands/UI` and this return. No map, asset, settings file, level, saved journey, controller, worker or package changes. No new dependencies beyond the existing Engine, Slate and SlateCore modules. Native Slate, a Blueprint-editable HUD, a transient per-camera modifier and an owning local-player subsystem.
 
 | Slice | Implementation | What to check |
@@ -107,6 +109,16 @@ Core selected the UI through **73df90c** into [037, a7b1574](https://github.com/
 | 037-Cost | Active, graph visible | 12.900–13.146 | 13.059 |
 
 No retained frame in either run exceeded 33.3 ms. Working set samples in 037-Cost ranged from 3166.0 to 3177.5 MiB. The ranges overlap and sample order matters. Do not infer a ranking or an isolated UI cost. Core's [delivery log](../../STATUS.md) owns publication and broader game evidence.
+
+## Keyboard focus restoration
+
+Branch `codex/wayfinder-i01`, base 847263a, implementation [828ae9e](https://github.com/Kgray44/The-Unwritten-Lands/commit/828ae9e). Only the Wayfinder menu, its editor review and the Python audit changed. No shared input, controller, profile format, camera implementation, content, configuration or binding policy changes. Core can take 12acf63 for the audit support and then 828ae9e, or use the cumulative branch diff. Rebuild the editor before running the new routes. Revert 828ae9e to remove this follow-up.
+
+- **Reproduction.** Open a non-first photo and press Esc. Previously the album highlighted its first photo. A read note returned to Write a note. Canceling a photo draft opened the notes list. Key capture and its group also returned to the top. The original Optics trial reviewed a single print, so row zero happened to match.
+- **Behavior.** Returning restores the row within the current page. Draft cancellation returns to the original print, note, lens or new-entry action. A canceled print draft reloads just that preview with the existing missing-file fallback. Successful saves still open the notes list. Key capture remembers the action and group. Reverting the display dialog manually restores Apply. The timeout still returns to Settings. The existing gold diamond and highlight follow the selected enabled row.
+- **Static PASS.** A local MSVC C++20 syntax-only probe compiled the extracted Show, Choose, Back and Step bodies at constant evaluation with stand-ins for Slate, row construction and engine calls. Eight of 15 assertions failed on 847263a. All 15 passed with the revised navigation. This covers page and row selection only. The probe is private under `Local/WayfinderFocusProbe.py`. Eleven Python regressions passed, as did the 23 earlier audits in historical mode. Both old 037 Bindings and Optics logs failed the new evidence requirement as expected.
+- **Editor NOT RUN for 828ae9e.** No full UE compile or new visual inspection. Core's editor and build activity retained the runtime slot. With an admitted isolated review, run the existing Bindings and Optics routes in separate fresh test profiles. Append `--mode HorizonMode --require-focus` to each production audit. Inspect Rebound and the new ReturnPhoto capture. Verify one visible diamond on the field guide binding and on the second photo after cancel. The routes check disabled-row skipping through ordinary navigation, key capture and conflict cancellation, an editor child taking focus, returning to the selected print, Settings and Journal, closing Exit safely and toggling the field guide with H after menu release. The second shutter still uses a simulated click. All subsequent photo review navigation uses keyboard events.
+- **Packaged and physical NOT RUN.** No packaged launch, hardware keyboard, controller, monitor change, listening, multi-device or owner acceptance claim for this revision. Core owns packaging. In a future isolated attended run, extend the [037 checklist](037-acceptance.md) on the new build by canceling a draft on the second photograph and checking the retained selection, then cancel Exit and exercise walking and look. The identity checker there is specific to 037.
 
 ## 037 qualification follow-up
 
