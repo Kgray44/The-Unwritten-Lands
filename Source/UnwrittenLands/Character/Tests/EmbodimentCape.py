@@ -22,9 +22,15 @@ def bend(p):
     return np.linalg.norm(np.cross(u,v),axis=3)/length
 
 
-def load(file):
+def load(file,*,candidate=False):
     raw = file.read_text(encoding="utf-8-sig")
     rows,poses = read(raw)
+    if candidate:
+        # read() accepts older controls without the tilted separation
+        # probe, but a candidate needs all frames and an actual upturn.
+        layers = re.findall(r"EMBODY_LAYER i=(\d+) clearance=([-\d.]+) rising=(\d+)",raw)
+        require(len(layers)==312 and any(int(n)>0 for _,_,n in layers),
+                "Need the full layer survey including a rising fold")
     require("-capeprofile" in raw.lower() and "-checkexplorersheet" in raw.lower(),"Expected the full profile route")
     require(len(rows)==312 and not any(v["pairs"] or v.get("shoes",1) for v in rows.values()),"Garment contact")
     samples = re.findall(r"\[\s*(\d+)\]LogPython: EMBODY_FALL i=(\d+) strips=([-\d.,]+)",raw)
@@ -56,7 +62,7 @@ def describe(p):
 def compare(old,new):
     require(old.resolve()!=new.resolve(),"Separate captures required")
     a,route = load(old)
-    b,other = load(new)
+    b,other = load(new,candidate=True)
     require(np.allclose(route,other,atol=[.001,.001,.001,.01,.02,.02],rtol=0.),"Different exposure or movement")
     require(np.max(np.abs(a[:,:,0]-b[:,:,0]))<.03,"Shoulder seam moved")
     print(old.stem)
