@@ -2,6 +2,8 @@
 
 On the existing course in standalone PIE only. The camera moves while holding
 the same input. Report the time series before asserting on the matching step.
+Use -benchmark -fps=60 for the matched control and candidate. A screenshot
+can block a variable-step editor long enough to overshoot the flat runway.
 """
 import math
 from pathlib import Path
@@ -12,7 +14,18 @@ import unreal as u
 
 args = u.SystemLibrary.get_command_line().split()
 assert all(v in args for v in ("-Embodiment", "-ExplorerStride", "-ExplorerOutfit", "-ExplorerBody"))
+if "-ExplorerShots" in args:
+    assert "-benchmark" in args and "-fps=60" in args
 sys.path.insert(0, str(Path(u.Paths.project_dir()).resolve() / "Source/UnwrittenLands/Character/Tests"))
+# EditDefaultsOnly. This comparison runs in its own unattended editor.
+# Apply it before the course begins, then restore as soon as the pawn exists.
+legacy = "-LegacyStride" in args
+if legacy:
+    assert "-unattended" in args
+    defaults = u.get_default_object(u.ExplorerMotion)
+    assert defaults.get_editor_property("fit_near_stride")
+    defaults.set_editor_property("fit_near_stride", False, u.PropertyAccessChangeNotifyMode.NEVER)
+
 import EmbodimentCourse as course
 
 
@@ -35,8 +48,9 @@ class SameStride(course.Course):
         self.skipped = 0
         self.view_samples = set()
         assert self.motion and self.dress and self.gear
-        if "-LegacyStride" in args:
-            self.motion.set_editor_property("fit_near_stride", False, u.PropertyAccessChangeNotifyMode.NEVER)
+        if legacy:
+            defaults.set_editor_property("fit_near_stride", True, u.PropertyAccessChangeNotifyMode.NEVER)
+        assert self.motion.get_editor_property("fit_near_stride") != legacy
 
     def preview(self, now):
         def arm():
@@ -97,7 +111,7 @@ class SameStride(course.Course):
         elapsed = now - self.start
         assert elapsed < 6.
         point = pawn.get_actor_location()
-        assert abs(point.y-18000.) < 2. and point.z > 16000 and point.x < 2550.
+        assert abs(point.y-18000.) < 2. and point.z > 16000 and point.x < 2550., point
         speed = pawn.get_velocity().length()
         if self.state == "settle":
             if self.fitting:
@@ -123,7 +137,7 @@ class SameStride(course.Course):
                 u.SystemLibrary.execute_console_command(self.world, "Wanderer camera reset", self.pc)
                 assert self.arm.get_editor_property("target_arm_length") == self.length
             assert len(self.spans)==3 and self.spans[0] > 1.16 and self.spans[2] > 1.16, self.spans
-            if "-LegacyStride" in args:
+            if legacy:
                 assert self.spans[1] == 1. and self.contacts[1] <= 1, self.contacts
                 course.finish("PASS measured the near-view cadence gap in the comparison configuration")
                 return
