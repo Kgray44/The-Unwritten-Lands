@@ -22,7 +22,8 @@ def generate(root, probe=False):
     old = (root / SOURCE).read_text(encoding="utf-8")
     caller = (root / RUNTIME).read_text(encoding="utf-8")
     known = {"dbaa34ba43db4914a534e6d068d9a19fe16ba4ef26da1509c7c294a1f5f8467e",
-             "bcfd2fe37529366b2f5bc759f82698ae128837c78579fa9a1127b91da9f6749e"}
+             "bcfd2fe37529366b2f5bc759f82698ae128837c78579fa9a1127b91da9f6749e",
+             "e12889b1b41390b2b54601ecd580cc30a23273cfd0d687e27f8ec913534f421b"}
     if (hashlib.sha256(old.encode()).hexdigest() not in known
             or old.count(ORIGINAL) != 1 or caller.count("Coast::NearEye(") != 3
             or "constexpr double Radius=1080.," not in caller):

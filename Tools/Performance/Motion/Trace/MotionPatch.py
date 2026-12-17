@@ -10,7 +10,8 @@ SOURCE = "Source/UnwrittenLands/"
 BLOBS = {
     "Spindrift.cpp": {"8eb0488458dd9aa50038d592e0a9381a184c67ad"},
     "Rainfall.cpp": {"57b6966d24c3425ca44ec9bedcba676d3020b23e",
-                     "40a85b584460412e6072a22634dd6e0a0d992548"},  # Lens-scaled body splash
+                     "40a85b584460412e6072a22634dd6e0a0d992548",  # 039 body splash
+                     "f8dff7364629eee2eb26bf545e388a5207119981"},  # 040 airborne streak
 }
 ROOT = Path(__file__).resolve().parents[4]
 

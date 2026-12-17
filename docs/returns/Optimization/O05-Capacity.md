@@ -39,3 +39,9 @@ cl.exe /nologo /std:c++20 /O2 /EHsc /W4 /WX /permissive- "/I$scratch" "/Fo$scrat
 ```
 
 Use the combined `--trace` diff once if instrumenting both files. All generators expect pristine inputs. **NOT RUN** for native frame or visual acceptance. Keep off by default. Core should alternate at least three B07 pairs at matched settings, separating creation spikes from steady submissions. Use the [motion scopes](O05-Trace.md) to verify counts. Inspect 0, 1,535 → 1,536 → 1,537, 2,048 → 2,049, 4,096 → 4,097, saturation, camera cuts, lens changes, dry return and concurrent spray. Confirm matching live vertices, UVs, colors, bounds, contact counts and hits. Reject an extra hitch or visible change even if steady submissions get cheaper. Omit the flag to restore stock size or revert just the three inserted blocks for full rollback.
+
+## 038–040 demand check
+
+**PASS** for a disjoint follow-up on the 038–040 logs available at review. Add `--follow-up` to the History command. Of 25 numbered logs, 15 had no reports. Ten qualified with no exclusions, five in each screenshot group. The highest reported value was 1,250 without a screenshot marker and 1,231 with one. None exceeded 1,535. The original 024–037 series remains the default.
+
+The closed 040-Walk report had 979 active calls, 1,153 peak quads, capacity 2,048, mean calling-thread time 0.4632 ms including 0.1310 ms for submission, 5,570 ground and 193 character contacts. This was the stock section. No compact timing or equivalence claim.

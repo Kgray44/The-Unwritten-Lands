@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 
 NAME = re.compile(r"0(?:2[4-9]|3[0-7])-.+\.log", re.I)
+FOLLOW_UP = re.compile(r"0(?:3[89]|40)-.+\.log", re.I)
 LIMIT = 1 << 20
 MARK = "GENESIS_RAIN_COST "
 ROW = re.compile(
@@ -70,13 +71,14 @@ def group(peaks):
             "above_1535": sum(p > 1535 for p in peaks)}
 
 
-def scan(directory):
+def scan(directory, follow_up=False):
     counts = Counter(matched=0, skipped_size_or_type=0, no_reports=0, with_reports=0, excluded=0)
     excluded = Counter()
     shots, ordinary = [], []
     paths = []
+    pattern = FOLLOW_UP if follow_up else NAME
     for path in Path(directory).iterdir():
-        if NAME.fullmatch(path.name):
+        if pattern.fullmatch(path.name):
             if len(paths) == 300:
                 raise ValueError("Too many numbered logs")
             paths.append(path)
@@ -108,8 +110,9 @@ def scan(directory):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--follow-up", action="store_true", help="Use only 038–040 instead of 024–037")
     args = parser.parse_args()
     try:
-        print(json.dumps(scan(args.directory), sort_keys=True, indent=2))
+        print(json.dumps(scan(args.directory, args.follow_up), sort_keys=True, indent=2))
     except (OSError, ValueError):
         parser.error("Cannot read bounded archive of 300 numbered logs or fewer")

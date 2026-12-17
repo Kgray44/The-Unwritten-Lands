@@ -50,3 +50,7 @@ python -B -m Tools.Performance.Motion.Trace.ReadMotion $profile
 ## Compatibility check
 
 Core 038 `8f5d177` retained the 037 blobs. A later working tree added lens-scaled shoulder splashes. The original guard refused that source. After inspecting the change, the generators also accept the specific Rainfall.cpp `40a85b5` and CoastRain.h `61aef87` inputs. **PASS** for dry application to this working variant, preservation of all original Rainfall.cpp lines in order and byte-identical extracted coordinate and capacity probes. The new camera calculation, body flag and splash formula remain intact. No claim that the working tree was published. Further input changes still require review.
+
+## 040 compatibility
+
+The lens-scaled body variant shipped in source 039 `9b4275f`. [Core 040](https://github.com/Kgray44/The-Unwritten-Lands/commit/10c40719c39c91f851951c7f380f94e33bfdbaf3) additionally reshapes airborne streaks with distance and lens width. The reviewed Rainfall.cpp `f8dff73` and CoastRain.h `84f46ca` are now accepted. **PASS** for 21 tests, dry application of the tracer and compact diff together, the independent coordinate diff and ordered source preservation including both projection functions. The extracted coordinate and capacity probe headers match the 037 versions byte for byte. No rendering test is implied.

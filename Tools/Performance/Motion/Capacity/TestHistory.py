@@ -34,6 +34,14 @@ def archive(*entries):
 
 
 class HistoryTests(unittest.TestCase):
+    def test_follow_up_is_disjoint(self):
+        files = [entry(f"{n:03d}-Pair.log", run(report(n))) for n in (37, 38, 39, 40, 41)]
+        with patch.object(Path, "iterdir", return_value=files):
+            self.assertEqual(scan("fixture", True)["eligible"],
+                             dict(logs=3, peak_quads=40, above_1535=0))
+            self.assertEqual(scan("fixture")["eligible"],
+                             dict(logs=1, peak_quads=37, above_1535=0))
+
     def test_interleaved_streams_contribute_one_maximum_per_file(self):
         result = archive(entry("024-Private.log", run(report(900), report(1536), report(1000),
                                                        report(1536), extra="-FaceShots")),
