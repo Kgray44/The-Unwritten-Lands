@@ -10,6 +10,11 @@ inline double Alpha(double Rate, double Dt)
     return Rate > 0. && std::isfinite(Dt) ? -std::expm1(-Rate * std::max(0., Dt)) : 1.;
 }
 
+inline double Approach(double Current, double Target, double Rate, double Dt)
+{
+    return Current+(Target-Current)*Alpha(Rate,Dt);
+}
+
 // Only soften the downward travel of the boom, never optical pitch.
 // Keep an unobstructed shoulder out of the grass at the walker's feet.
 // Actual slopes and obstacles are still handled by the camera sweep.

@@ -34,6 +34,9 @@ def verify():
     def extent(start, end):
         z = phase(start, end, 0)
         return max(z)-min(z)
+    u.log(f"GAZE_SAMPLE_RANGES idle={extent(38,192):.3f} lift={extent(315,417):.3f} "
+          f"reduced={extent(447,528):.3f} launch={max(phase(266,310,3)):.1f} "
+          f"eye={samples[38]} sprint={samples[604]} rest={samples[760]}")
     assert extent(38, 192) > .12
     assert max(phase(266, 310, 3)) > 740
     assert not all(phase(315, 360, 2)) and all(phase(402, 417, 2))
@@ -41,6 +44,9 @@ def verify():
     assert max(abs(z-64.) for z in phase(38, 429, 0)) < 7.25
     assert all(abs(z-64.) < .05 for z in phase(447, 528, 0))
     assert not all(phase(471, 505, 2))
+    for begin, end, minimum in ((315, 383, 700.), (470, 544, 370.)):
+        touchdown = next(t for t in range(begin+1,end) if samples[t][2] and not samples[t-1][2])
+        assert samples[touchdown][3] > minimum, (touchdown,samples[touchdown])
     assert max(phase(565, 580, 3)) > 370
     assert not any(phase(599, 610, 4)) and all(phase(641, 655, 4))
     assert max(phase(593, 660, 3)) > 740
@@ -79,6 +85,9 @@ def tick(dt):
         if frame == -20:
             cmd("FreeGaze.Check motion")
             pc.set_control_rotation(u.Rotator(yaw=0.,pitch=-6.))
+        # Releasing any forced key flushes all in UE. Zero jump until W ends.
+        if frame in (397,545):
+            cmd("Input.-key SpaceBar")
         if frame >= 0:
             gear = pawn.get_component_by_class(u.ExplorerGear)
             eye = cam.get_camera_location()-pawn.get_actor_location()
@@ -89,9 +98,9 @@ def tick(dt):
             if frame in (0,566,610,668,675,685):
                 pc.toggle_view()
             if frame in (195,256,312,316,383,396,405,425,439,460,464,544,553,585,696,705,730):
-                key = {195:"+W",256:"+LeftShift",312:"+SpaceBar",316:"-SpaceBar",
+                key = {195:"+W",256:"+LeftShift",312:"+SpaceBar",316:"+SpaceBar 0",
                        383:"-LeftShift",396:"-W",405:"+D",425:"-D",439:"+W",
-                       460:"+SpaceBar",464:"-SpaceBar",544:"-W",553:"+W",585:"+LeftShift",
+                       460:"+SpaceBar",464:"+SpaceBar 0",544:"-W",553:"+W",585:"+LeftShift",
                        696:"-LeftShift",705:"-W",730:"-MouseX"}[frame]
                 cmd("Input."+key[0]+"key "+key[1:])
             if frame in (435,550):

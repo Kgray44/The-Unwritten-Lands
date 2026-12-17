@@ -276,12 +276,13 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const FVector Travel = Here-Previous;
     Previous = Here;
     const bool Snap = bReset || Immediate || Modal;
+    const double IncomingFov = View.FOV;
+    const double InspectTarget = Raised || Modal ? BaseFov : InspectGoal;
     if (Submitted)
     {
         ArmCm = BaseDistance;
         ThirdSocket = BaseSocket;
-        const double Desired = Raised || Modal ? BaseFov : InspectGoal;
-        Inspect = Snap ? Desired : FMath::Lerp(Inspect,Desired,FreeGaze::Alpha(11.,Dt));
+        Inspect = Snap ? InspectTarget : FreeGaze::Approach(Inspect,InspectTarget,11.,Dt);
         // The upstream modifier already composed the user's FOV.
         View.FOV = float(FMath::Clamp(View.FOV*Inspect/BaseFov,20.,120.));
     }
@@ -400,13 +401,13 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const double UserFov = Profile && Profile->Options.FieldOfView ? Profile->Options.FieldOfView : 90.;
     const double Normal = Submitted ? BaseFov : 90.;
     const double EyeScale = !Modal && EyeFov>=65.f && EyeFov<=110.f ? EyeFov*90./(Normal*UserFov) : 1.;
-    const double BaseView = View.FOV;
-    const auto LensAt = [&](double Body, double Lens)
+    const auto LensAt = [&](double BaseView, double Run, double Body, double Lens)
     {
-        const double Scale = FMath::Lerp(1.+Sprint*SprintDegrees/90.,EyeScale,Body);
-        return float(FMath::Lerp(FMath::Clamp(BaseView*Scale,5.,120.),double(LensFov),Lens));
+        const double Multiplier = FMath::Lerp(1.+Run*SprintDegrees/90.,EyeScale,Body);
+        return float(FMath::Lerp(FMath::Clamp(BaseView*Multiplier,5.,120.),double(LensFov),Lens));
     };
-    View.FOV = LensAt(EyeWeight,OpticalWeight);
+    const double BaseView = View.FOV;
+    View.FOV = LensAt(BaseView,Sprint,EyeWeight,OpticalWeight);
     if (Raised)
     {
         View.AspectRatioAxisConstraint = AspectRatio_MaintainXFOV;
@@ -488,7 +489,12 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         // Reuse the live transition curve without advancing the displayed view.
         auto FutureEye = Blend;
         auto FutureOptics = Raise;
-        Intent.Predicted.HorizontalFov = LensAt(
+        // Only Core supplies the authoritative inspection goal. Without
+        // its submission hold the upstream lens at the current reading.
+        const double PreviewInspect = FreeGaze::Approach(Inspect,InspectTarget,11.,Horizon);
+        const double PreviewView = Submitted ? FMath::Clamp(IncomingFov*PreviewInspect/BaseFov,20.,120.) : BaseView;
+        const double PreviewRun = Immediate ? 0. : FreeGaze::Approach(Sprint,Running,8.,Horizon);
+        Intent.Predicted.HorizontalFov = LensAt(PreviewView,PreviewRun,
             FutureEye.Advance(First || Raised,Horizon,SwitchSeconds,Snap),
             FutureOptics.Advance(Raised,Horizon,SwitchSeconds,Snap));
     }

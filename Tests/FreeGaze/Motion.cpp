@@ -7,6 +7,27 @@ using namespace FreeGaze;
 
 int main()
 {
+    // A six-frame 60 Hz release and reversal predict the same inspection
+    // and sprint weights as two 100 ms forecasts. Forecasts do not move V.
+    double Lens=45., Speed=1.;
+    for (int I=0; I<6; ++I)
+    {
+        Lens=Approach(Lens,90.,11.,1./60.);
+        Speed=Approach(Speed,0.,8.,1./60.);
+    }
+    const double Release=Approach(45.,90.,11.,.1);
+    assert(Release>75. && Release<75.1 && std::abs(Release-Lens)<1.e-9);
+    assert(std::abs(Speed-Approach(1.,0.,8.,.1))<1.e-9);
+    for (int I=0; I<6; ++I) Lens=Approach(Lens,45.,11.,1./60.);
+    assert(std::abs(Lens-Approach(Release,45.,11.,.1))<1.e-9);
+    FBlend Live;
+    Live.Advance(true,.21,.4,false);
+    FBlend Preview=Live;
+    const double Predicted=Preview.Advance(false,.10,.4,false);
+    assert(std::abs(Live.Phase-.525)<1.e-9);
+    for (int I=0; I<5; ++I) Live.Advance(false,1./60.,.4,false);
+    assert(std::abs(Live.Advance(false,1./60.,.4,false)-Predicted)<1.e-9);
+
     for (const double Length : {150.,325.,600.})
         for (const double Room : {25., 76., 86., 110.})
         {
