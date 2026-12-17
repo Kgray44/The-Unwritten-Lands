@@ -272,3 +272,7 @@ Optimization lead on `codex/optimization-trials` at `d13db1d` and `17856a8`. Bot
 * [#18](https://github.com/Kgray44/The-Unwritten-Lands/pull/18) `0f16af1` leaves archived scratch variants off on v5. [#20](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) `4b4b8b0` verifies version-specific fir populations in both worlds. **NOT RUN** for actual candidate launches or owner acceptance.
 
 Core owns integration and packaging. Keep diagnostic switches off for ordinary play. No managed slot or shared content changed.
+
+## Discharge reuse · independent result
+
+Optimization lead on `codex/optimization-discharge-parity` returned [#23](https://github.com/Kgray44/The-Unwritten-Lands/pull/23) `8fc2120`. **PASS** for 193 combined offline tests on 056 with #9 and #18–23. The [O02 discharge experiment](O02.md#discharge-reuse--core-candidate) saved 6.6471 ms per Windward fit in the standalone comparison. The candidate was Core's local input at the time of testing. The initial performance prototype remains local. No competing implementation, shared change or package request. **NOT RUN** for controlled in-engine comparisons. Track separate host and peer fit times and island totals through the next outlet capture.
