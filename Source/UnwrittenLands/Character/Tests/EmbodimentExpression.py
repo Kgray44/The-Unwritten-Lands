@@ -1109,6 +1109,8 @@ def check(dt):
             assert all(o.seated_amount()>.99 for o in components) and all(abs(z-14.5)<.3 for z in heights),heights
             check_shared_hair("both seated")
             u.log(f"EMBODY_SEATS pelvis_cm={heights}")
+            assert not y.cancel_expression(pc2,seated_tickets[0])
+            assert all_are(G.SIT) and [o.expression.ticket.export_text() for o in components]==serials
             assert not hands[3].request_stand(seated_tickets[0])
             assert hands[3].request_stand(seated_tickets[3])
             assert not hands[3].request_stand(seated_tickets[3])

@@ -984,7 +984,7 @@ struct FPose
             const FVector Out=S ? Right : -Right;
             const FVector Joint=Bones[Shoulder[S]].GetLocation();
             const FVector Balance=Joint+Front*32.+Out*11.-Up*31.;
-            const FVector Place=S ? Origin-Front*26.+Right*31.+Up*9. :
+            const FVector Place=S ? Origin-Front*16.+Right*28.+Up*3.8 :
                 Bones[Knee[0]].GetLocation()+Front*9.+Right*3.+Up*11.;
             const FVector Hold=FMath::Lerp(Balance,Place,Seat.Brace);
             const FVector Rest=Bones[Wrist[S]].GetLocation();
@@ -995,7 +995,18 @@ struct FPose
             const FVector Bend=(Old-Ray*(Old|Ray)).GetSafeNormal();
             ReachFor(Shoulder[S],Elbow[S],Wrist[S],End,FMath::Lerp(Bend,Pole,Seat.Arm));
             FPose Hand{Bones,Skeleton,Required,ActorToMesh,Seat.Brace};
-            Hand.Align(Wrist[S],Knuckle[S],S ? Front*.72+Right*.44-Up*.26 : Front*.67+Right*.35-Up*.52);
+            if (S && Seat.Brace>0.)
+            {
+                // Open the supporting hand toward the ground. Account for
+                // any gap the elbow cannot reach without stretching.
+                const double Height=(Bones[Wrist[S]].GetLocation()-Origin)|Up;
+                const double Dip=FMath::Clamp((Height-1.8)/15.,.06,.42);
+                Hand.Palm(FVector(.82,.57,-Dip),FVector(-.57,.82,0.),false);
+                Hand.Aim(TEXT("thumb_01_r"),TEXT("thumb_02_r"),FVector(.96,-.22,-.16));
+                Hand.Aim(TEXT("thumb_02_r"),TEXT("thumb_03_r"),FVector(.94,.04,-.04));
+            }
+            else if (!S)
+                Hand.Align(Wrist[S],Knuckle[S],Front*.67+Right*.35-Up*.52);
         }
         return true;
     }

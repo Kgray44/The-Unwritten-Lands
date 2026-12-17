@@ -125,6 +125,9 @@ def tick(dt):
             if 54<=i<=262:
                 assert drop>.999 and abs(pelvis.z-16014.5)<.2,(i,drop,pelvis)
                 assert abs(pelvis.x-1984.)<.2 and abs(pelvis.y-18000.)<.2
+                tips = [bone(digit+"_03_r").z-16000. for digit in ("thumb","index","middle","ring","pinky")]
+                assert all(math.isfinite(h) for h in tips)
+                u.log(f"EMBODY_BRACE i={i} distal_cm="+",".join(f"{x:.3f}" for x in tips))
             if i==309:
                 assert expr.expression.gesture==G.IDLE and drop==0. and not hands.request_stand(stale)
             points = u.ProceduralMeshLibrary.get_section_from_procedural_mesh(dress.cloak,0)[0]
