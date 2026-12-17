@@ -100,13 +100,21 @@ PASS Trail-view-e for the functional checks. Eleven samples, four toggles. The e
 
 Embodiment branch integration d1921540560823d462ee934242454b795c590d53 includes the published bb334cbdefd6bb83db82c64f3c99012eba464794 controls, field book and daylight grading. Core's main checkout was untouched. The diff from that base consists exclusively of the two assigned character roots and this return. The older camera and timing trials above retain their original revisions.
 
-New Win64 Development Editor rebuild deferred by the shared heavy-work lease. The last tested character-only head is 8ca6e3e with return 8ac2841. Keep that exact checkpoint for reproducing the tests above. No claim that the combined head or new daylight pass has run yet. Verify the near-view material at −83° and check ordinary travel, inspection and co-op under the new input defaults before enabling any optional component.
+PASS Trail-build-f for Win64 Development Editor on d87dccf9b050290c6baafaac5fe310a3dfc11a47. PASS Trail-fit-a on that build. The only follow-up asset edit was to the opacity mask on our new M_CoastalView. Verified the exact original SHA-256 before writing, retained the prior version in Git and updated the matching optional authoring source. Near clearance went from 32 to 15 cm, and the rest-pose cutoff from 137 to 143 cm. The following trials use that result, 012afc62ab2f7f6b0b7cd398263088945df42c9f.
+
+PASS Trail-view-f. The 11 samples again passed with the same 142.3 cm foot span, motion, stable eye, owner-only visibility, pose correspondence and restoration checks. ScreenShot00072–00082 show this pass with the field book daylight. Compare the same −83° walking view in 00064 versus 00075. The lower-edge opening is no longer visible in that sample. The sleeve, boot and jacket remain visible. The mask change has not been checked at every FOV or skeletal pose. This isolated preview supplies the local caller, so ordinary first person still hides the owner until Core adds the adapter.
+
+The local Windward.html review under Local links original captures from Saved/Screenshots/WindowsEditor. Do not publish those private captures or raw logs to the source repository.
+
+NOT RUN for a third Five Faces pass under the field book lighting. Shared resource admission deferred the additional editor run. The earlier two runs and the 11 newer camera frames are separate observations.
+
+Core moved to 11f242ceafd8f5aff8ff2604b6e694d5c3d6e01d during testing. Character file ownership is disjoint and SampleEnvironment still has the same signature. NOT RUN on the subsequent beach runup and shared water changes. Core should repeat EmbodimentWade.py and the local pair on that combined revision. Retain the same validated server-time water query.
 
 ### Two-player cost
 
 Use the standard Companion.py and `-MULTIHOME=127.0.0.1 -ExpectBalanced -CompanionTest -PairAudit -csvGpuStats -csvCategories=GPUMem` on both runs, adding the four trial switches only for the second. The earlier gear presence check remains separate from performance captures.
 
-NOT RUN for matched pair costs yet.
+NOT RUN for matched pair timings. The shared window was unavailable. The earlier functional pair check passed.
 
 ### Test recipes
 
@@ -147,4 +155,4 @@ if (IsLocalController() && Camera.IsValid() && Boom.IsValid() && GetViewTarget()
 
 Omit the trial switches and the proposed Follow caller. Leave the production E01 installer intact. If integrated using defaults, clear the optional references and remove the motion and gear installers together on all peers. Disable the camera adapter first. The material cleanup restores slots still owned by the trial. No save migration, key reset or map changes. Revert only the scoped changes if removing the source. Keep the known working build.
 
-NOT RUN for an integrated Wayfinder menu and Core camera adapter, physical controller, human comfort review, anatomical clothing or hair simulation, save travel with the trial enabled, standalone packaged smoke, separate processes, LAN or internet. Core owns combined regression, Fidelity/Optimization dispatch and single-worker publication. No owner acceptance inferred.
+NOT RUN for Wayfinder menu navigation with the proposed camera adapter, physical controller, human comfort review, anatomical clothing or hair simulation, save travel with the trial enabled, standalone packaged smoke, separate processes, LAN or internet. Core owns combined regression, Fidelity/Optimization dispatch and single-worker publication. No owner acceptance inferred.
