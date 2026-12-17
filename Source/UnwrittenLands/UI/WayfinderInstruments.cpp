@@ -57,7 +57,10 @@ void AWayfinderHUD::SampleField()
     Readings.Add(FString::Printf(TEXT("Rain %.0f%%    Wetness %.0f%%"), Sample.Rain*100., Sample.Wetness*100.));
     Readings.Add(FString::Printf(TEXT("Swell gain %.2f    /    %s"), Island->SwellAt(Time),
         Walking ? TEXT("Walker") : TEXT("Camera")));
-    if (Sample.Water.Valid)
+    if (Sample.Water.IsCreek)
+        Readings.Add(FString::Printf(TEXT("Creek %.2f m/s    Depth %.0f cm"),
+            Sample.Water.ParticleVelocity.Size2D()*.01, Sample.Water.MeanDepth));
+    else if (Sample.Water.Valid)
         Readings.Add(FString::Printf(TEXT("Sea %+.2f m    Depth %.2f m"),
             (Sample.Water.SurfaceZ-SeaZ)*.01, Sample.Water.MeanDepth*.01));
     else if (Floor < 0.) Readings.Add(TEXT("Surface unavailable"));

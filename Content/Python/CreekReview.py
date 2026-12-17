@@ -1,0 +1,192 @@
+"""Trace the rendered stream, wade at its nearest crossing and check both banks."""
+import math
+import time
+import traceback
+import unreal as u
+from GenesisPlayer import player_launched
+
+args=u.SystemLibrary.get_command_line()
+assert all(flag in args for flag in ("-CreekReview","-WaymarkTest","-unattended"))
+editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
+level=u.get_editor_subsystem(u.LevelEditorSubsystem)
+gs=u.GameplayStatics
+if "-CreekTrial" in args:
+    mat=u.load_asset("/Game/UnwrittenLands/Environment/MI_Riverbed")
+    assert mat
+    gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("bank_material",mat)
+deadline=time.monotonic()+85.
+stage=0
+done=False
+def finish():
+    global deadline,done
+    done=True
+    deadline=time.monotonic()+10
+    if level.is_in_play_in_editor():
+        level.editor_request_end_play()
+
+def tick(dt):
+    global stage,start,done,mid,along,across,yaw,dry_depth,views
+    if done:
+        if not level.is_in_play_in_editor() or time.monotonic()>deadline:
+            u.unregister_slate_post_tick_callback(token)
+            u.SystemLibrary.quit_editor()
+        return
+    try:
+        if player_launched():
+            u.log("GENESIS_RILL DEFER player")
+            finish()
+            return
+        assert time.monotonic()<deadline,stage
+        world=editor.get_game_world()
+        if not world or gs.get_time_seconds(world)<2.:
+            return
+        pawn=gs.get_player_character(world,0)
+        if not pawn or not pawn.get_controller():
+            return
+        pc=pawn.get_controller()
+        island=gs.get_actor_of_class(world,u.Island)
+        now=gs.get_time_seconds(world)
+        def send(cmd):
+            u.SystemLibrary.execute_console_command(world,cmd,pc)
+        def look(degrees,pitch):
+            pc.set_control_rotation(u.Rotator(roll=0.,pitch=pitch,yaw=degrees))
+        def stand(p):
+            pawn.set_actor_location(u.Vector(p.x,p.y,island.sample_environment(p).floor_z+117.),False,True)
+        if not stage:
+            route=island.trace_creek_course()
+            assert len(route)>3
+            recipe=island.get_editor_property("recipe")
+            u.log("GENESIS_RILL recipe "+str(tuple(recipe.get_editor_property(name)
+                                                   for name in ("seed","radius","relief","version"))))
+            assert not island.sample_environment(pawn.get_actor_location()).water.valid
+            choices=[]
+            checks=reverse=0
+            widths=[]
+            for a,b in zip(route,route[1:]):
+                if b.z<130.:
+                    continue
+                for j in range(1,8):
+                    p=a+(b-a)*(j/8.)
+                    sample=island.sample_environment(p)
+                    w=sample.water
+                    assert w.valid and w.is_creek and not w.has_swell
+                    assert 5.<w.mean_depth<65. and abs(w.surface_z-sample.floor_z-w.mean_depth)<.05
+                    assert w.normal.z>.5
+                    assert w.particle_velocity.x*(b.x-a.x)+w.particle_velocity.y*(b.y-a.y)>0.
+                    checks+=1
+                mid=(a+b)*.5
+                dx,dy=b.x-a.x,b.y-a.y
+                lateral=u.Vector(-dy,dx,0.)/math.hypot(dx,dy)
+                count=0
+                for i in range(-40,41):
+                    q=mid+lateral*(10.*i)
+                    w=island.water_at(q,now)
+                    if w.valid and w.is_creek:
+                        count+=1
+                        reverse+=int(w.particle_velocity.x*dx+w.particle_velocity.y*dy<-500.)
+                widths.append(count*10)
+                choices.append(((a.x+b.x)**2+(a.y+b.y)**2,a,b))
+            u.log(f"GENESIS_RILL reverse={reverse} width_cm={min(widths)}..{max(widths)}")
+            assert checks>80 and reverse>10 and max(widths)-min(widths)>60
+            if "-BankReview" in args:
+                views=[choices[widths.index(fn(widths))] for fn in (min,max)]
+                stage=21
+                start=now
+                return
+            _,a,b=min(choices,key=lambda pair:pair[0])
+            mid=(a+b)*.5
+            length=math.hypot(b.x-a.x,b.y-a.y)
+            along=u.Vector((b.x-a.x)/length,(b.y-a.y)/length,0.)
+            across=u.Vector(-along.y,along.x,0.)
+            yaw=math.degrees(math.atan2(along.y,along.x))
+            for side in (-1,1):
+                assert not island.sample_environment(mid+across*(430.*side)).water.valid
+            u.log(f"GENESIS_RILL centre={mid} yaw={yaw} samples={checks}")
+            stand(mid+across*290.)
+            look(yaw-47.,-37.)
+            start=now
+            stage=1
+            return
+        t=now-start
+        if stage==21:
+            if not views:
+                u.log("GENESIS_BANK PASS")
+                finish()
+                return
+            _,a,b=views.pop(0)
+            mid=(a+b)*.5
+            yaw=math.degrees(math.atan2(b.y-a.y,b.x-a.x))
+            stand(mid)
+            look(yaw,-30.)
+            start=now
+            stage=22
+        elif stage==22 and t>2.:
+            send("Shot")
+            stage=23
+        elif stage==23 and t>2.6:
+            look(yaw+155.,-30.)
+            stage=24
+        elif stage==24 and t>3.8:
+            send("Shot")
+            stage=25
+        elif stage==25 and t>4.6:
+            stage=21
+        elif stage==1 and t>2.:
+            assert pawn.character_movement.is_moving_on_ground()
+            send("Shot")
+            stage=2
+        elif stage==2 and t>2.7:
+            stand(mid)
+            look(yaw,-26.)
+            stage=3
+        elif stage==3 and t>4.4:
+            here=pawn.get_actor_location()
+            assert island.sample_environment(here).water.is_creek
+            assert pawn.character_movement.is_moving_on_ground()
+            dry_depth=island.sample_environment(mid).water.mean_depth
+            pc.save_waymark()
+            assert not pc.local_walk_state().journey_succeeded
+            send("Shot")
+            stage=4
+        elif stage==4 and t>5.2:
+            send("Input.+key W")
+            stage=5
+        elif stage==5 and t>5.55:
+            send("Input.-key W")
+            send("Shot")
+            stage=6
+        elif stage==6 and t>6.3:
+            send("Input.+key V")
+            stage=7
+        elif stage==7 and t>6.45:
+            send("Input.-key V")
+            look(yaw,-44.)
+            stage=8
+        elif stage==8 and t>7.8:
+            send("Shot")
+            stage=9
+        elif stage==9 and t>9.:
+            assert pawn.character_movement.is_moving_on_ground()
+            send("Input.+key R")
+            stage=10
+        elif stage==10 and t>9.15:
+            send("Input.-key R")
+            stage=11
+        elif stage==11 and t>20.:
+            wet=island.ground_wetness(now)
+            current=island.water_at(mid,now)
+            assert wet>.03 and current.is_creek
+            assert abs(current.mean_depth-dry_depth-3.*wet)<.08
+            send("Shot")
+            u.log(f"GENESIS_RILL runoff={wet:.3f} dry_cm={dry_depth:.2f} rain_cm={current.mean_depth:.2f}")
+            stage=12
+        elif stage==12 and t>21.:
+            u.log("GENESIS_RILL PASS banks wet_save first third runoff")
+            finish()
+    except Exception:
+        u.log_error(traceback.format_exc())
+        u.log("GENESIS_RILL FAIL")
+        finish()
+
+level.editor_request_begin_play()
+token=u.register_slate_post_tick_callback(tick)

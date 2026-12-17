@@ -39,6 +39,39 @@ float MeadowLODScale(const UStaticMesh* Mesh)
 }
 }
 
+void AIsland::CacheGrassBounds()
+{
+    GrassFitBox.Init();
+    if (!Grass) return;
+    GrassFitBox=Grass->GetBoundingBox();
+    // Marram includes extra XY culling padding, separate from the actual
+    // blade envelope. Keep the full gust budget and leave render bounds alone.
+    if (Grass->GetFName()!=TEXT("SM_Marram")) return;
+    const FVector Lo=Grass->GetNegativeBoundsExtension(), Hi=Grass->GetPositiveBoundsExtension();
+    if (Lo.X<0. || Lo.Y<0. || Hi.X<0. || Hi.Y<0.) return;
+    const FVector A=GrassFitBox.Min+FVector(Lo.X,Lo.Y,0.);
+    const FVector B=GrassFitBox.Max-FVector(Hi.X,Hi.Y,0.);
+    if (A.X<0. && A.Y<0. && B.X>0. && B.Y>0.) GrassFitBox=FBox(A,B);
+}
+
+void AIsland::IndexBank(FVector2D StartCm,FVector2D EndCm,double RadiusCm)
+{
+    // Share the same local exclusion tiles and gust margin as the rocks.
+    // Short capsules let the meadow reach a curving bank without long bare strips.
+    const FVector2D Delta=EndCm-StartCm;
+    const int32 Parts=FMath::Max(1,FMath::CeilToInt(Delta.Size()/180.));
+    const FVector2D Step=Delta/Parts;
+    for (int32 I=0;I<Parts;++I)
+    {
+        const FVector2D A=StartCm+Step*double(I),B=A+Step,C=(A+B)*.5;
+        auto& Outline=StoneTiles.FindOrAdd(StoneCell(C.X,C.Y)).AddDefaulted_GetRef();
+        Outline.Include(A.X,A.Y);
+        Outline.Include(B.X,B.Y);
+        for (double& Limit:Outline.Limits) Limit+=RadiusCm;
+    }
+    StoneRadius=FMath::Max(StoneRadius,.5*Step.Size()+RadiusCm);
+}
+
 void AIsland::IndexStones(const TArray<FTransform>& Instances)
 {
     TArray<FVector> Hull;
@@ -73,7 +106,7 @@ bool AIsland::FitGrass(FTransform& Plant) const
     if (StoneTiles.IsEmpty()) return true;
     const FVector P=Plant.GetLocation();
     const double Gust=FMath::Clamp(GrassWindClearance,0.f,150.f);
-    const FBox Box=Grass->GetBoundingBox();
+    const FBox& Box=GrassFitBox;
     const double Reach=FMath::Max(Box.Min.GetAbsMax(),Box.Max.GetAbsMax())*
         Plant.GetScale3D().GetAbsMax()*1.733;
     const double Range=Reach+Gust+StoneRadius+1.;
@@ -112,7 +145,7 @@ bool AIsland::FitGrass(FTransform& Plant) const
 
 void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look,bool PreviewOnly)
 {
-    if (Grid.ProcVertexBuffer.Num()!=257*257) return;
+    if (Grid.ProcVertexBuffer.Num()<257*257) return;
     Eye.Z=0.;
     Look=Look.GetSafeNormal2D();
     if (MeadowSettled && FVector::DistSquared(Eye,LastMeadowEye)<10000. &&
@@ -194,7 +227,8 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
         const FVector P=Grid.ProcVertexBuffer[K+(Upper ? 258 : 0)].Position;
         const FVector DX=Grid.ProcVertexBuffer[K+(Upper ? 257 : 1)].Position-P;
         const FVector DY=Grid.ProcVertexBuffer[K+(Upper ? 1 : 257)].Position-P;
-        const double Z=P.Z+DX.Z*(Upper ? 1.-A : A)+DY.Z*(Upper ? 1.-B : B);
+        double Z=P.Z+DX.Z*(Upper ? 1.-A : A)+DY.Z*(Upper ? 1.-B : B);
+        if (CreekPitch>0.) BedAt(FVector(X*100.,Y*100.,0.),Z);
         if (Z<=105.) continue;
         if (Recipe.Version==3 && Z<480. && Rand(12)<Coast::LandformAt(Field,X,Y,Z*.01).Sand) continue;
         const FVector Normal=(DX^DY).GetSafeNormal();

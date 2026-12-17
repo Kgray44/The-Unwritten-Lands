@@ -30,15 +30,16 @@ void AIsland::UpdateShore(double Time)
         const bool Walking=Move->IsMovingOnGround();
         // Cosmetic rings originate from locally observed positions, including
         // simulated proxies. No per-step traffic or authority over client water.
-        if (Water && HasRings && Walking && Feet<5.+110.*SwashReach && Feet>=-WadeLimit &&
+        if ((StreamWater || (Water && HasRings && Feet<5.+110.*SwashReach)) && Walking && Feet>=-WadeLimit &&
             Walker->GetVelocity().Size2D()>30. && Time-Track.RingTime>.17 &&
             (Time-Track.RingTime>.75 || FVector::DistSquared2D(Track.LastRing,Location)>85.*85.))
         {
             const FCoastalWater Here=WaterAt(Location,Time);
-            if (Here.Valid && Here.SurfaceZ>Location.Z-Half-3.)
+            auto* TargetWater=Here.IsCreek ? StreamWater.Get() : (HasRings ? Water.Get() : nullptr);
+            if (TargetWater && Here.Valid && Here.SurfaceZ>Location.Z-Half-3.)
             {
                 static const FName Rings[] = {TEXT("WakeA"),TEXT("WakeB"),TEXT("WakeC"),TEXT("WakeD")};
-                Water->SetVectorParameterValue(Rings[NextRing],FLinearColor(Location.X*.01,Location.Y*.01,Time));
+                TargetWater->SetVectorParameterValue(Rings[NextRing],FLinearColor(Location.X*.01,Location.Y*.01,Time));
                 NextRing=(NextRing+1)%4;
                 if (auto* Spray=FindComponentByClass<USpindrift>())
                     Spray->Footfall(FVector(Location.X,Location.Y,Here.SurfaceZ+3.),Walker->GetVelocity());
@@ -53,7 +54,7 @@ void AIsland::UpdateShore(double Time)
         if (Within && Feet>-WadeLimit)
         {
             const auto& Floor=Move->CurrentFloor;
-            if (Walking && Feet>=35. && Floor.IsWalkableFloor() &&
+            if (Walking && Feet>=35. && Floor.IsWalkableFloor() && !CreekAt(Location,Time).Valid &&
                 Floor.HitResult.GetComponent()==Surface && Floor.HitResult.ImpactNormal.Z>.84)
             {
                 Track.HasLanding=true;

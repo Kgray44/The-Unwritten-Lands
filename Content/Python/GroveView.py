@@ -41,6 +41,12 @@ def finish():
         level.editor_request_end_play()
 
 def stone_positions(island, rocks):
+    if "-MatchedStones" in options:
+        # Repeat 031 even when plant counts or tile priority change.
+        positions=[rocks.get_instance_transform(i,True).translation
+                   for i in range(rocks.get_instance_count())]
+        return [next(p for p in positions if math.hypot(p.x-x,p.y-y)<.1)
+                for x,y in ((-974.26,1765.50),(-2975.50,366.69))]
     # Walking from spawn to the nearest rock puts the lens inside a fir.
     # Rank stones by nearby grass patches and room for a reverse angle.
     trees, grass = [], []
@@ -98,7 +104,8 @@ def tick(dt):
             island = gs.get_actor_of_class(w,u.Island)
             meshes = ("SM_BoulderFit",) if stone_review else ("SM_Fir","SM_FirRange","SM_FirNanite","SM_Spruce")
             batch = next(b for b in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent)
-                         if b.get_editor_property("static_mesh").get_name() in meshes)
+                         if b.get_editor_property("static_mesh").get_name() in meshes
+                         and (not stone_review or b.get_collision_enabled()!=u.CollisionEnabled.NO_COLLISION))
             if "-OpenNeedles" in options:
                 assert "-NeedleTrial" in options
                 material = batch.get_material(0)

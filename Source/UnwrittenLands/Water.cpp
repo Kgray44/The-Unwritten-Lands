@@ -1,13 +1,18 @@
 #include "Horizon.h"
 #include "CoastSwash.h"
-#include "CoastCreek.h"
+#include "CoastRill.h"
 
 TArray<FVector> AIsland::TraceCreekCourse() const
 {
     TArray<FVector> Path;
     if (!Ready || !Surface || Recipe.Version!=3) return Path;
     const FProcMeshSection* Section=Surface->GetProcMeshSection(0);
-    if (!Section || Section->ProcVertexBuffer.Num()!=257*257) return Path;
+    if (!Section || Section->ProcVertexBuffer.Num()<257*257) return Path;
+    if (!ChannelPath.IsEmpty())
+    {
+        for (const auto& P:ChannelPath) Path.Add(GetActorTransform().TransformPosition(P));
+        return Path;
+    }
     const auto& Points=Section->ProcVertexBuffer;
     const Coast::Field Field{uint32(Recipe.Seed),FMath::Clamp(Recipe.Radius,256.f,1024.f),
                              FMath::Clamp(Recipe.Relief,10.f,150.f)};
@@ -24,17 +29,31 @@ TArray<FVector> AIsland::TraceCreekCourse() const
     return Path;
 }
 
+bool AIsland::BedAt(const FVector& Local,double& Height) const
+{
+    if (CreekPitch<=0.) return false;
+    const auto F=Coast::RillFace(Local.X/CreekPitch,Local.Y/CreekPitch);
+    auto* A=CreekNodes.Find(FIntPoint(F.X,F.Y));
+    if (!A) return false;
+    auto* B=CreekNodes.Find(FIntPoint(F.X+F.Step,F.Y));
+    auto* C=CreekNodes.Find(FIntPoint(F.X,F.Y+F.Step));
+    if (!B || !C) return false;
+    Height=F.At(A->W-A->X,B->W-B->X,C->W-C->X);
+    return true;
+}
+
 bool AIsland::FloorAt(const FVector& WorldPosition, double& Height) const
 {
     if (!Ready || !Surface || WorldPosition.ContainsNaN()) return false;
     // The gameplay domain ends before the horizon skirt. Interpolate the same
     // triangle as the walker to distinguish shallow wet points from dry sand.
     const FProcMeshSection* Section=Surface->GetProcMeshSection(0);
-    if (!Section || Section->ProcVertexBuffer.Num()!=257*257) return false;
+    if (!Section || Section->ProcVertexBuffer.Num()<257*257) return false;
     const FVector Local=GetActorTransform().InverseTransformPosition(WorldPosition);
     const double Cell=FMath::Clamp(Recipe.Radius,256.f,1024.f)*100./128.;
     const double X=Local.X/Cell+128., Y=Local.Y/Cell+128.;
     if (X<8. || X>=248. || Y<8. || Y>=248.) return false;
+    if (BedAt(Local,Height)) return true;
     const int32 I=int32(X), J=int32(Y), K=J*257+I;
     const double U=X-I, V=Y-J;
     auto Z=[Section,K](int32 Offset){return Section->ProcVertexBuffer[K+Offset].Position.Z;};
@@ -48,7 +67,8 @@ FCoastalWater AIsland::WaterAt(FVector WorldPosition, double ServerSeconds) cons
     FCoastalWater Sample;
     double Height;
     if (!FMath::IsFinite(ServerSeconds) || !FloorAt(WorldPosition,Height)) return Sample;
-    if (Height>=120. || (Height>=0. && (!HasSwell || SwashReach<=0.f))) return Sample;
+    const auto Stream=CreekAt(WorldPosition,ServerSeconds);
+    if (Height>=120. || (Height>=0. && (!HasSwell || SwashReach<=0.f))) return Stream;
     Sample.MeanDepth=FMath::Max(0.,-Height);
     const auto S=Coast::ShorePoint(WorldPosition.X*.01,WorldPosition.Y*.01,ServerSeconds,
                                 -Height*.01,HasSwell ? SwellAt(ServerSeconds) : 0.,Choppiness,HasSpectrum,SwashReach);
@@ -57,5 +77,6 @@ FCoastalWater AIsland::WaterAt(FVector WorldPosition, double ServerSeconds) cons
     Sample.SurfaceZ=GetActorLocation().Z+100.*S.Height;
     Sample.Normal=FVector(-S.SlopeX,-S.SlopeY,1.).GetSafeNormal();
     Sample.ParticleVelocity=FVector(S.VX,S.VY,S.VZ)*100.;
+    if (Stream.Valid && (!Sample.Valid || Stream.SurfaceZ>Sample.SurfaceZ)) return Stream;
     return Sample;
 }

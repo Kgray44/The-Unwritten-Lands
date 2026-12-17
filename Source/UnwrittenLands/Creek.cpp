@@ -1,0 +1,268 @@
+#include "Horizon.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "CoastRill.h"
+#include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
+
+void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TArray<int32>& BedIndices,
+        TArray<FVector>& Normals,TArray<FVector2D>& UV,TArray<FVector2D>& Banks,
+        TArray<FLinearColor>& Colours,TArray<FProcMeshTangent>& Tangents)
+{
+    if (!CreekMaterial || Recipe.Version!=3 || Terrain.Num()!=257*257) return;
+    const double Start=FPlatformTime::Seconds();
+    const Coast::Field Field{uint32(Recipe.Seed),FMath::Clamp(Recipe.Radius,256.f,1024.f),
+                             FMath::Clamp(Recipe.Relief,10.f,150.f)};
+    const auto Z=[&](int K){return Terrain[K].Z;};
+    Coast::Rill Course;
+    Course.Build(Field,Coast::TraceCreek(Field,Recipe.Version,true,Z),Z);
+    if (!Course.Count) return;
+    CreekPitch=Course.Pitch*100.;
+    const bool Render=GetNetMode()!=NM_DedicatedServer;
+    Bed=Terrain;
+    Banks.Init(FVector2D::ZeroVector,Bed.Num());
+    // Only refine coarse cells touched by the banks. The range is also
+    // a compact spatial index for the closest-point projection.
+    const int D=Course.Divisions;
+    TMap<int32,FIntPoint> Region;
+    for (int I=0;I<Course.Count;++I)
+    {
+        const auto& B=Course.Path[I];
+        ChannelPath.Emplace(B.X*100.,B.Y*100.,B.Z*100.);
+        if (!I) continue;
+        const auto& A=Course.Path[I-1];
+        const double Half=FMath::Max(Course.Width[I-1],Course.Width[I]);
+        const double Apron=FMath::Max(Course.Apron[I-1],Course.Apron[I]);
+        if (Render && Grass && GrassCover>0.f)
+            IndexBank(FVector2D(A.X,A.Y)*100.,FVector2D(B.X,B.Y)*100.,
+                FMath::Max(10.,100.*Half-78.+55.*Apron));
+        const double Pad=Half+.09+FMath::Min(3.,1.54*Apron+.11)+1.36+Course.Pitch;
+        for (int Y=FMath::FloorToInt((FMath::Min(A.Y,B.Y)-Pad)/Course.Cell);
+                 Y<=FMath::FloorToInt((FMath::Max(A.Y,B.Y)+Pad)/Course.Cell);++Y)
+        for (int X=FMath::FloorToInt((FMath::Min(A.X,B.X)-Pad)/Course.Cell);
+                 X<=FMath::FloorToInt((FMath::Max(A.X,B.X)+Pad)/Course.Cell);++X)
+        {
+            auto& Range=Region.FindOrAdd((Y+128)*257+X+128,FIntPoint(I,I));
+            Range.Y=I;
+        }
+    }
+    TMap<FIntPoint,int32> Index;
+    TArray<FVector> P,N;
+    TArray<FVector2D> WaterUV;
+    TArray<FLinearColor> Color;
+    TArray<FProcMeshTangent> Tangent;
+    TArray<int32> Tri;
+    const int Offset=Terrain.Num();
+    int Reverse=0;
+    auto Node=[&](int I,int J,const FIntPoint& Range)
+    {
+        const FIntPoint Key(I,J);
+        if (const int32* Existing=Index.Find(Key)) return *Existing;
+        const double X=I*Course.Pitch,Y=J*Course.Pitch;
+        auto F=Coast::RillFace(double(I)/Course.Divisions,double(J)/Course.Divisions);
+        const int K=(F.Y+128)*257+128+F.X;
+        const double H=F.At(Z(K),Z(K+F.Step),Z(K+257*F.Step));
+        auto V=Course.Vertex(Field,X,Y,H*.01,Range.X,Range.Y);
+        const int32 Id=P.Emplace(X*100.,Y*100.,100.*(V.Bed+V.Depth));
+        Index.Add(Key,Id);
+        Bed.Emplace(X*100.,Y*100.,V.Bed*100.);
+        Banks.Emplace(V.Gravel,V.Wet);
+        UV.Emplace(X/4.,Y/4.);
+        Normals.Add(FVector::ZeroVector);
+        Tangents.Emplace(FVector::ForwardVector,false);
+        Colours.Add(Colours[K]*float(1.-F.U-F.V)+Colours[K+F.Step]*float(F.U)+Colours[K+257*F.Step]*float(F.V));
+        if (V.Depth>0.)
+        {
+            const auto& A=Course.Path[Range.X-1];
+            const auto& B=Course.Path[Range.Y];
+            if (V.VX*(B.X-A.X)+V.VY*(B.Y-A.Y)<-.01) ++Reverse;
+        }
+        CreekNodes.Add(Key,FVector4f(float(V.Depth*100.),float(V.VX*100.),float(V.VY*100.),float(P[Id].Z)));
+        if (Render)
+        {
+            WaterUV.Emplace(V.Along,V.Cross);
+            Color.Emplace(float(.5+.25*V.VX),float(.5+.25*V.VY),float(FMath::Max(0.,V.Depth)/.11),float(V.Eddy));
+            N.Add(FVector::ZeroVector);
+        }
+        return Id;
+    };
+    auto Face=[&](int A,int B,int C)
+    {
+        BedIndices.Append({A+Offset,B+Offset,C+Offset});
+        const FVector Up=(Bed[C+Offset]-Bed[A+Offset])^(Bed[B+Offset]-Bed[A+Offset]);
+        Normals[A+Offset]+=Up; Normals[B+Offset]+=Up; Normals[C+Offset]+=Up;
+        if (!Render) return;
+        if (Color[A].B<=0.f && Color[B].B<=0.f && Color[C].B<=0.f) return;
+        Tri.Append({A,B,C});
+        const FVector Normal=(P[C]-P[A])^(P[B]-P[A]);
+        N[A]+=Normal; N[B]+=Normal; N[C]+=Normal;
+    };
+    for (int Y=-128;Y<128;++Y)
+    for (int X=-128;X<128;++X)
+    {
+        const int K=(Y+128)*257+X+128;
+        if (const auto* Range=Region.Find(K))
+        {
+            for (int J=Y*D;J<(Y+1)*D;++J)
+            for (int I=X*D;I<(X+1)*D;++I)
+            {
+                const int A=Node(I,J,*Range),B=Node(I+1,J,*Range);
+                const int C=Node(I,J+1,*Range),E=Node(I+1,J+1,*Range);
+                Face(A,C,B); Face(B,C,E);
+            }
+        }
+        else BedIndices.Append({K,K+257,K+1,K+1,K+257,K+258});
+    }
+    // Stitch the uncut side of every boundary to the fine lattice. A
+    // centroid fan preserves the original diagonal even at L-shaped joins.
+    TArray<int32> Stitched;
+    Stitched.Reserve(BedIndices.Num());
+    for (int I=0;I<BedIndices.Num();I+=3)
+    {
+        const int A=BedIndices[I],B=BedIndices[I+1],C=BedIndices[I+2];
+        if (A>=Offset) { Stitched.Append({A,B,C}); continue; }
+        const bool Lower=B-A==257;
+        const int Left=Lower?A-1:A, Across=Lower?A-257:B;
+        const bool Vertical=Region.Contains(Left),Horizontal=Region.Contains(Across);
+        if (!Vertical && !Horizontal) { Stitched.Append({A,B,C}); continue; }
+        const int Mid=Bed.Add((Bed[A]+Bed[B]+Bed[C])/3.);
+        UV.Add((UV[A]+UV[B]+UV[C])/3.);
+        Colours.Add((Colours[A]+Colours[B]+Colours[C])*(1.f/3.f));
+        Banks.Add(FVector2D::ZeroVector);
+        Normals.Add((Normals[A]+Normals[B]+Normals[C]).GetSafeNormal());
+        Tangents.Emplace(FVector::ForwardVector,false);
+        auto Edge=[&](int From,int To,bool Split)
+        {
+            int Prev=From;
+            if (Split)
+            {
+                const FIntPoint Start((From%257-128)*D,(From/257-128)*D);
+                const FIntPoint Delta(To%257-From%257,To/257-From/257);
+                for (int J=1;J<D;++J)
+                {
+                    int Next=Offset+Index.FindChecked(Start+Delta*J);
+                    Stitched.Append({Mid,Prev,Next});
+                    Prev=Next;
+                }
+            }
+            Stitched.Append({Mid,Prev,To});
+        };
+        if (Lower) { Edge(A,B,Vertical); Edge(B,C,false); Edge(C,A,Horizontal); }
+        else { Edge(A,B,false); Edge(B,C,Horizontal); Edge(C,A,Vertical); }
+    }
+    BedIndices=MoveTemp(Stitched);
+    for (int I=Offset;I<Offset+P.Num();++I)
+    {
+        if (!Normals[I].Normalize()) Normals[I]=FVector::UpVector;
+        Tangents[I]=FProcMeshTangent((FVector::RightVector ^ Normals[I]).GetSafeNormal(),false);
+    }
+    if (Render && Tri.Num())
+    {
+        Tangent.Reserve(N.Num());
+        for (FVector& Normal:N)
+        {
+            if (!Normal.Normalize()) Normal=FVector::UpVector;
+            Tangent.Emplace((FVector::RightVector ^ Normal).GetSafeNormal(),false);
+        }
+        auto* Flow=NewObject<UProceduralMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+        Generated.Add(Flow);
+        Flow->SetupAttachment(Land);
+        Flow->SetCastShadow(false);
+        Flow->SetBoundsScale(1.02f);
+        Flow->SetCanEverAffectNavigation(false);
+        Flow->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Flow->RegisterComponent();
+        Flow->CreateMeshSection_LinearColor(0,P,Tri,N,WaterUV,Color,Tangent,false);
+        Flow->SetMaterial(0,CreekMaterial);
+        if (GetWorld()->IsGameWorld())
+        {
+            StreamWater=Flow->CreateDynamicMaterialInstance(0);
+            if (StreamWater) WindSurfaces.Add(StreamWater);
+        }
+    }
+    if (Render && Boulder)
+    {
+        // Shingle is cosmetic. Keep it small, embedded and close to the
+        // observer. Larger outcrops retain the island's fitted collision.
+        const FBox Box=Boulder->GetBoundingBox();
+        const FVector Size=Box.GetSize();
+        TArray<FTransform> Pebbles;
+        for (int I=1;I<Course.Count;++I)
+        {
+            const auto& A=Course.Path[I-1];
+            const auto& B=Course.Path[I];
+            const double DX=(B.X-A.X)/(B.Along-A.Along),DY=(B.Y-A.Y)/(B.Along-A.Along);
+            for (int Side : {-1,1})
+            {
+                const double Inside=FMath::Clamp(Course.Turn[I]*Side*4.,-1.,1.);
+                const double Load=FMath::Clamp(Course.Stone[I]+.18*Inside,0.,1.);
+                for (int J=0;J<12;++J)
+                {
+                    auto Rand=[&](int Salt){return Coast::Unit(Field.Seed,I,Side*(1+J),215+Salt);};
+                    if (Rand(0)>.028+.73*Load*Load) continue;
+                    const double T=Rand(1);
+                    const double Width=Coast::Mix(Course.Width[I-1],Course.Width[I],T);
+                    const double L=Side*(Width-.23+Rand(2)*(.17+.76*Course.Apron[I]));
+                    FVector Pos(100.*(Coast::Mix(A.X,B.X,T)-DY*L),100.*(Coast::Mix(A.Y,B.Y,T)+DX*L),0.);
+                    if (!BedAt(Pos,Pos.Z)) continue;
+                    const double Long=7.+(10.+24.*Load)*FMath::Square(Rand(3));
+                    const FVector Scale(Long/FMath::Max(Size.X,1.),Long*(.47+.47*Rand(4))/FMath::Max(Size.Y,1.),
+                        Long*(.23+.24*Rand(5))/FMath::Max(Size.Z,1.));
+                    const FQuat Rotation(FVector::UpVector,6.2831853*Rand(6));
+                    Pos-=Rotation.RotateVector(Box.GetCenter()*Scale);
+                    Pebbles.Emplace(Rotation,Pos,Scale);
+                }
+            }
+        }
+        if (!Pebbles.IsEmpty())
+        {
+            auto* Stones=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+            Generated.Add(Stones);
+            Stones->SetupAttachment(Land);
+            Stones->SetStaticMesh(Boulder);
+            if (BoulderOverride) Stones->SetMaterial(0,BoulderOverride);
+            Stones->SetCanEverAffectNavigation(false);
+            Stones->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Stones->SetCastShadow(false);
+            Stones->SetCullDistances(3500,5000);
+            Stones->RegisterComponent();
+            Stones->AddInstances(Pebbles,false,false,false);
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_SHINGLE count=%d"),Pebbles.Num());
+        }
+    }
+    UE_LOG(LogTemp,Display,TEXT("GENESIS_CREEK length_m=%.2f vertices=%d tris=%d reverse=%d ms=%.2f"),
+           Course.Path[Course.Count-1].Along,P.Num(),Tri.Num()/3,Reverse,(FPlatformTime::Seconds()-Start)*1000.);
+}
+
+FCoastalWater AIsland::CreekAt(const FVector& WorldPosition,double ServerSeconds) const
+{
+    FCoastalWater Sample;
+    if (CreekPitch<=0.) return Sample;
+    const FVector P=GetActorTransform().InverseTransformPosition(WorldPosition);
+    const auto F=Coast::RillFace(P.X/CreekPitch,P.Y/CreekPitch);
+    auto* A=CreekNodes.Find(FIntPoint(F.X,F.Y));
+    if (!A) return Sample;
+    auto* B=CreekNodes.Find(FIntPoint(F.X+F.Step,F.Y));
+    auto* C=CreekNodes.Find(FIntPoint(F.X,F.Y+F.Step));
+    if (!B || !C) return Sample;
+    // The shared wetness integral outlasts a shower. Match the material's
+    // quantized blue vertex channel before interpolating the displaced triangle.
+    const double Wet=GroundWetness(ServerSeconds);
+    auto Rise=[Wet](const FVector4f& V)
+    {
+        return Wet*3.*FMath::RoundToInt(FMath::Clamp(V.X/11.f,0.f,1.f)*255.f)/255.;
+    };
+    const double RA=Rise(*A),RB=Rise(*B),RC=Rise(*C);
+    const double Depth=F.At(A->X+RA,B->X+RB,C->X+RC);
+    if (Depth<=0.) return Sample;
+    Sample.Valid=true;
+    Sample.IsCreek=true;
+    Sample.MeanDepth=Depth;
+    Sample.SurfaceZ=GetActorLocation().Z+F.At(A->W+RA,B->W+RB,C->W+RC);
+    const double DX=(B->W+RB-A->W-RA)*F.Step/CreekPitch, DY=(C->W+RC-A->W-RA)*F.Step/CreekPitch;
+    const double Speed=1.+.2*Wet;
+    const double VX=Speed*F.At(A->Y,B->Y,C->Y), VY=Speed*F.At(A->Z,B->Z,C->Z);
+    Sample.Normal=GetActorTransform().TransformVectorNoScale(FVector(-DX,-DY,1.).GetSafeNormal());
+    Sample.ParticleVelocity=GetActorTransform().TransformVectorNoScale(FVector(VX,VY,DX*VX+DY*VY));
+    return Sample;
+}

@@ -36,7 +36,7 @@ bool DryFooting(const ACharacter& Walker, const AIsland& Island)
     const FVector P=Walker.GetActorLocation();
     const double Z=P.Z-Island.GetActorLocation().Z;
     if (Z<105.) return false;
-    if (Z>240.) return true;
+    if (Z>240. && !Island.CreekMaterial) return true;
     // Solo saves use the same current waterline as the walker's footfalls.
     const auto Contact=Island.SampleEnvironment(P);
     return Contact.bValid && !Contact.Water.Valid;

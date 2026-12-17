@@ -4,6 +4,7 @@
 #include "Habitat.h"
 #include "ShoreGrid.h"
 #include "CoastLandform.h"
+#include "CoastCreek.h"
 #include "Spindrift.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -171,6 +172,10 @@ void AIsland::ClearGenerated()
     FaceSettled=false;
     LegacyGust.Reset();
     Water=nullptr;
+    StreamWater=nullptr;
+    CreekNodes.Reset();
+    ChannelPath.Reset();
+    CreekPitch=0.;
     BaseWaterSpecular=LastGlint=-1.f;
     Soil=nullptr;
     LastWetness=LastRain=-1.f;
@@ -300,11 +305,22 @@ void AIsland::Build()
         Color.Add(FMath::Lerp(Beach,FLinearColor(.13f,.115f,.1f),Exposed));
         Color.Last().A=float(Shore.Sand)*(1.f-Exposed);
     }
+    CacheGrassBounds();
+    TArray<FVector> Bed;
+    TArray<int32> BedFaces;
+    TArray<FVector2D> BedUV,Banks;
+    if (Recipe.Version==3 && CreekMaterial)
+    {
+        BedUV=UV;
+        BuildCreek(P,Bed,BedFaces,Normals,BedUV,Banks,Color,Tangents);
+    }
+    auto& GroundPoints=Bed.IsEmpty()?P:Bed;
+    auto& GroundFaces=Bed.IsEmpty()?Triangles:BedFaces;
     if (GetWorld()->IsGameWorld())
     {
         FSHA1 Hash;
-        Hash.Update(reinterpret_cast<const uint8*>(P.GetData()),P.Num()*sizeof(FVector));
-        Hash.Update(reinterpret_cast<const uint8*>(Triangles.GetData()),Triangles.Num()*sizeof(int32));
+        Hash.Update(reinterpret_cast<const uint8*>(GroundPoints.GetData()),GroundPoints.Num()*sizeof(FVector));
+        Hash.Update(reinterpret_cast<const uint8*>(GroundFaces.GetData()),GroundFaces.Num()*sizeof(int32));
         Hash.Final();
         uint8 Bytes[20];
         Hash.GetHash(Bytes);
@@ -312,14 +328,16 @@ void AIsland::Build()
         Surface->RegisterComponent();
     }
     double MeshStart = FPlatformTime::Seconds();
-    GroundMesh->CreateMeshSection_LinearColor(0,P,Triangles,Normals,UV,Color,Tangents,GetWorld()->IsGameWorld());
-    if (TerrainMaterial)
+    GroundMesh->CreateMeshSection_LinearColor(0,GroundPoints,GroundFaces,Normals,Bed.IsEmpty()?UV:BedUV,
+        Banks,{},{},Color,Tangents,GetWorld()->IsGameWorld());
+    auto* SoilMaterial=!Bed.IsEmpty() && BankMaterial ? BankMaterial.Get() : TerrainMaterial.Get();
+    if (SoilMaterial)
     {
-        GroundMesh->SetMaterial(0,TerrainMaterial);
+        GroundMesh->SetMaterial(0,SoilMaterial);
         float DefaultWetness=0.f;
         if (GetWorld()->IsGameWorld() && GetNetMode()!=NM_DedicatedServer &&
-            TerrainMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("GroundWetness")),DefaultWetness))
-            Soil=GroundMesh->CreateDynamicMaterialInstance(0,TerrainMaterial);
+            SoilMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("GroundWetness")),DefaultWetness))
+            Soil=GroundMesh->CreateDynamicMaterialInstance(0,SoilMaterial);
     }
     double CollisionEnd = FPlatformTime::Seconds();
     if (ShoreDetailDepth>0.f)
@@ -402,6 +420,21 @@ void AIsland::Populate(const TArray<FVector>& Points)
 {
     const Coast::Field Field = FieldFor(Recipe);
     const double Step = Field.Radius/128.;
+    // Keep trunks and low branches out of the channel on every role.
+    // Confer no dependence on local camera, rain or grass settings.
+    auto OnBank=[&](double X,double Y,double Scale)
+    {
+        const FVector2D Trunk(X*100.,Y*100.);
+        const double Reach=FMath::Square(196.+128.*Scale);
+        for (int32 I=1;I<ChannelPath.Num();++I)
+        {
+            const FVector2D A(ChannelPath[I-1]);
+            const FVector2D D=FVector2D(ChannelPath[I])-A;
+            const double Along=FMath::Clamp(((Trunk-A)|D)/FMath::Max(.001,D.SizeSquared()),0.,1.);
+            if ((Trunk-A-D*Along).SizeSquared()<Reach) return true;
+        }
+        return false;
+    };
     auto Scatter = [&](UStaticMesh* Mesh, int32 Layer, double Cell, int32 Cull, bool Moves)
     {
         if (!Mesh) return;
@@ -424,7 +457,7 @@ void AIsland::Populate(const TArray<FVector>& Points)
             const int32 Col=int32(U), Row=int32(V), K=Row*257+Col;
             // Interpolate the actual collision triangle, including the diagonal.
             const double A=U-Col, B=V-Row;
-            const double Z = A+B<=1.
+            double Z = A+B<=1.
                 ? Points[K].Z*(1.-A-B)+Points[K+1].Z*A+Points[K+257].Z*B
                 : Points[K+258].Z*(A+B-1.)+Points[K+1].Z*(1.-B)+Points[K+257].Z*(1.-A);
             if (Z<(IsRock ? -30. : IsTree ? 420. : 210.)) continue;
@@ -450,6 +483,9 @@ void AIsland::Populate(const TArray<FVector>& Points)
             }
             if (Roll>Odds || (!IsRock && Slope>.58)) continue;
             const double Scale = IsTree ? Stature*(.64+.78*Rand(3)) : IsRock ? .22+1.55*Rand(3) : .48+.9*Rand(3);
+            if (IsTree && !ChannelPath.IsEmpty() && OnBank(X,Y,Scale)) continue;
+            if (IsRock && !ChannelPath.IsEmpty())
+                BedAt(FVector(X*100.,Y*100.,0.),Z);
             FRotator Rot(0.,Rand(4)*360.,(Rand(5)-.5)*(IsRock?40.:6.));
             if (Layer==3 && FollowGrassSlope)
             {
@@ -596,7 +632,7 @@ void AIsland::Tick(float DeltaSeconds)
 void AIsland::ApplyWeather(double Time, double Now)
 {
     // Drying continues after the weather profile has finished blending.
-    if (Soil || WetStone)
+    if (Soil || WetStone || StreamWater)
     {
         const float Wet=GroundWetness(Time);
         if (FMath::Abs(LastWetness-Wet)>.0005f || (LastWetness>0.f && Wet<.0005f))
@@ -604,6 +640,7 @@ void AIsland::ApplyWeather(double Time, double Now)
             LastWetness=Wet<.0005f ? 0.f : Wet;
             if (Soil) Soil->SetScalarParameterValue(TEXT("GroundWetness"),LastWetness);
             if (WetStone) WetStone->SetScalarParameterValue(TEXT("GroundWetness"),LastWetness);
+            if (StreamWater) StreamWater->SetScalarParameterValue(TEXT("Runoff"),LastWetness);
         }
     }
     if (Water && BaseWaterSpecular>=0.f && GetNetMode()!=NM_DedicatedServer)
@@ -616,13 +653,14 @@ void AIsland::ApplyWeather(double Time, double Now)
             LastGlint=Glint;
         }
     }
-    if (Water && HasRainRipples && GetNetMode()!=NM_DedicatedServer)
+    if ((StreamWater || (Water && HasRainRipples)) && GetNetMode()!=NM_DedicatedServer)
     {
         const auto* View=Climate.RainEpoch>=0. ? UGameplayStatics::GetPlayerCameraManager(this,0) : nullptr;
         const float Rain=View ? RainAt(View->GetCameraLocation(),Time) : 0.f;
         if (LastRain!=Rain)
         {
-            Water->SetScalarParameterValue(TEXT("RainIntensity"),Rain);
+            if (Water && HasRainRipples) Water->SetScalarParameterValue(TEXT("RainIntensity"),Rain);
+            if (StreamWater) StreamWater->SetScalarParameterValue(TEXT("RainIntensity"),Rain);
             LastRain=Rain;
         }
     }
