@@ -16,7 +16,7 @@ float tear = 1.-smoothstep(.01,.095,abs(z-lowerLine+.025));
 skin *= 1.+socket*(float3(.07,.018,.009)*tear-.165*crease)*detailFade;
 float2 ir = tile-float2(361.5,152.5);
 float2 irOther = tile-float2(148.5,363.5);
-ir = dot(ir,ir)<dot(irOther,ir) ? ir : irOther;
+ir = dot(ir,ir)<dot(irOther,irOther) ? ir : irOther;
 float2 radial = ir/max(1.,length(ir));
 float ridges = sin(dot(radial,float2(47.,13.))+.6*sin(radial.y*31.))
              + .57*sin(dot(radial,float2(-24.,49.))+r*4.);

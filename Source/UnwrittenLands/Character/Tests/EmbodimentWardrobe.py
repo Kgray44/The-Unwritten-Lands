@@ -104,7 +104,8 @@ def tick(dt):
                 assert face.get_editor_property("parent").get_name() == ("M_WillowFace" if "-ExplorerWillow" in args else "M_HazelFace")
                 assert abs(face.get_scalar_parameter_value("BrowDensity")-.94) < .001
                 assert abs(face.get_scalar_parameter_value("BrowHalfWidthCm")-.305) < .001
-                u.log("EMBODY_HAZEL PASS finish, width and density")
+                label = "WILLOW" if "-ExplorerWillow" in args else "HAZEL"
+                u.log(f"EMBODY_{label} PASS finish, width and density")
             base = pawn.mesh.get_material(0)
             for name in ("HeadOn", "BootsOn", "TunicOn"):
                 assert base.get_scalar_parameter_value(name) > .9
