@@ -51,7 +51,7 @@ def ease(x):
 
 
 def tick(dt):
-    global done, start, first, arm, coast, yaw, index, last
+    global done, start, first, arm, coast, yaw, index, last, original_face
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() > deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -113,6 +113,7 @@ def tick(dt):
             face = wardrobe.portrait.get_material(0)
             control = "-smilecontrol" in args
             if index==-72:
+                original_face = face
                 assert abs(face.get_scalar_parameter_value("SmileLiftCm")-.08)<.0001
                 if control:
                     face.set_scalar_parameter_value("SmileLiftCm",0.)
@@ -124,7 +125,7 @@ def tick(dt):
                 assert abs(now-last-1./24.)<.003
                 assert pc.get_view_target()==pawn and abs(arm.get_editor_property("target_arm_length")-69.)<.01
                 fov = pawn.get_component_by_class(u.CameraComponent).get_editor_property("field_of_view")
-                assert abs(fov-45.)<.01 and wardrobe.portrait.get_material(0)==face
+                assert abs(fov-45.)<.01 and original_face==face
                 assert abs(wardrobe.convergence_degrees-math.degrees(math.atan(3.046/69.)))<.01
                 lift = face.get_scalar_parameter_value("SmileLiftCm")
                 assert abs(lift-(0. if control else .08))<.0001
