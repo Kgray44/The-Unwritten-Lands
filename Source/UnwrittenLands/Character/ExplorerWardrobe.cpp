@@ -650,7 +650,9 @@ struct FExplorerMantle
         CSV_SCOPED_TIMING_STAT_GLOBAL(WandererDisplay);
         for (int k=0;k<Fabric::N;++k)
         {
-            P[k]=ClothPoint(Sheet.Position[k]);
+            auto Sample=Sheet.Position[k];
+            if (Input.Shirt && Seconds==0.) Sample.x=FMath::Min(Sample.x,Input.BackLimit(Sample.y,Sample.z));
+            P[k]=ClothPoint(Sample);
             Normals[k]=FVector::ZeroVector;
             Tint[k].R=Sheet.Moisture[k];
         }
@@ -742,11 +744,7 @@ struct FExplorerMantle
         if (!Steps)
         {
             // Even between 90 Hz solves the tunic can move in a new pose.
-            if (bVisible && Input.Shirt)
-            {
-                for (auto& V:Sheet.Position) V.x=FMath::Min(V.x,Input.BackLimit(V.y,V.z));
-                Display(Mesh,Delta,false);
-            }
+            if (bVisible && Input.Shirt) Display(Mesh,0.,false);
             return 0;
         }
         Input.Velocity=DrapePoint(Frame.InverseTransformVector((End-LastAnchor)/Seconds)).Limit(1550);
@@ -1305,8 +1303,10 @@ void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorCompon
     USkeletalMeshComponent* Layer=bTunicContact ? Tunic.Get() : nullptr;
 #if WITH_EDITOR
     static const bool bOriginal=FParse::Param(FCommandLine::Get(),TEXT("OriginalCloakStudy"));
-    if (bOriginal) Layer=nullptr;
-    M.Input.Aerodynamics=!bOriginal;
+    static const bool bNoContact=FParse::Param(FCommandLine::Get(),TEXT("NoTunicContactStudy"));
+    static const bool bStiff=FParse::Param(FCommandLine::Get(),TEXT("StiffCloakStudy"));
+    if (bOriginal || bNoContact) Layer=nullptr;
+    M.Input.Aerodynamics=!(bOriginal || bStiff);
 #endif
     ClothSteps+=M.Move(*Body.Get(),*Cloak,Layer,Delta,!(bLocal && bHidden));
     Hem=ClothPoint(M.Sheet.Position[M.Sheet.N-M.Sheet.W/2-1]);

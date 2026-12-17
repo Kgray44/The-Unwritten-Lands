@@ -14,7 +14,7 @@ import re
 import EmbodimentMantle as mantle
 
 
-ORIGINAL = "-OriginalCloakStudy"
+ORIGINAL = {"-OriginalCloakStudy","-NoTunicContactStudy"}
 WORN = [i for i in range(50) if i not in (12, 13)]
 JUMP = range(22, 29)
 ZONES = ("collar", "shoulder", "back", "hem", "pin")
@@ -41,8 +41,8 @@ def survey(data):
 
 def parse(text, original=False):
     run = mantle.parse(text)
-    mantle.require("-CheckExplorerSeams" in run.flags and (ORIGINAL in run.flags) == original,
-                   "Require -CheckExplorerSeams and use -OriginalCloakStudy only on the control")
+    mantle.require("-CheckExplorerSeams" in run.flags and len(ORIGINAL & run.flags) == int(original),
+                   "Require -CheckExplorerSeams and select a single comparison switch only on the control")
     rows = {}
     fit = latest = pending = None
     counts = []
@@ -106,7 +106,7 @@ def check(candidate, control=None):
     trial, rows, counts = parse(candidate.read_text(encoding="utf-8-sig"))
     if control:
         base, before, old_counts = parse(control.read_text(encoding="utf-8-sig"), original=True)
-        mantle.require(base.flags == trial.flags | {ORIGINAL} and base.size == trial.size,
+        mantle.require(base.flags-ORIGINAL == trial.flags and base.size == trial.size,
                        "Route flags or screenshot dimensions differ")
         for i in WORN:
             mantle.require(all(before[i][k] == rows[i][k] for k in ("lod", "tunic", "cloak")),

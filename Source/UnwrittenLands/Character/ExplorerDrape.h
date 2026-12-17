@@ -186,7 +186,7 @@ struct Cloth
 {
     static constexpr int W=21, H=21, N=W*H;
     static constexpr float Step=1.f/90.f;
-    struct Thread { int a, b; float length, strength; };
+    struct Thread { int a, b; float length, strength, loose; };
     std::array<Point,N> Position{}, Previous{}, Rest{};
     std::array<float,N> Moisture{}, Tether{};
     std::array<Point,N> Wave{}, AirLoad{};
@@ -214,9 +214,10 @@ struct Cloth
             const float phase=8.35f*v+2.65f*u+.75f*pleat;
             Wave[k]={std::cos(phase),std::sin(phase),u};
             Tether[k]=1.035f*std::sqrt((Rest[k]-Rest[i]).Square());
-            auto sew=[this,k](int a, float strength)
+            auto sew=[this,k,v](int a, float strength)
             {
-                Threads[Count++]={a,k,std::sqrt((Rest[a]-Rest[k]).Square()),strength};
+                const float bend=strength<.4f ? .78f : strength<.9f ? .36f : 0.f;
+                Threads[Count++]={a,k,std::sqrt((Rest[a]-Rest[k]).Square()),strength,strength*(1.f-bend*v)};
             };
             if (j) sew(k-W,1.f);
             if (i) sew(k-1,.96f);
@@ -370,6 +371,8 @@ struct Cloth
             Position[k]=p+velocity.Limit(1750.f)*Step+(drag+fold+gravity+damping)*(Step*Step);
         }
         const float sleeveBack=f.SleeveBack();
+        const float pressing=std::clamp((f.Wind.x-f.Velocity.x)/480.f,0.f,1.f);
+        const float width=.20f+.22f*pressing;
         for (int pass=0;pass<4;++pass)
         {
             for (int i=0;i<Count;++i)
@@ -382,16 +385,20 @@ struct Cloth
                 const float length=std::sqrt(std::max(.0001f,d.Square()));
                 // Preserve warp and weft. Give the lower folds room to
                 // bend and shear without softening the sewn attachment.
-                const float strength=f.Aerodynamics && link.strength<.9f ?
-                    link.strength*(1.f-(link.strength<.4f ? .78f : .36f)*float(link.b/W)/(H-1)) : link.strength;
+                const float strength=f.Aerodynamics ? link.loose : link.strength;
                 const Point delta=d*((1-link.length/length)*strength*(link.a<W ? 1.f : .5f));
                 if (link.a>=W) a=a+delta;
                 b=b-delta;
             }
             // Long-range strain limits keep a free corner from stretching
             // several times its cut length in rapid compound rotations.
-            for (int k=W;k<N;++k)
+            // Work from each row's center to both edges to avoid
+            // imparting a lateral impulse just from scanning left to right.
+            for (int index=W;index<N;++index)
             {
+                const int pair=index%W;
+                const int side=(pair&1) ? -1 : 1;
+                const int k=f.Aerodynamics ? index-pair+W/2+side*((pair+1)/2) : index;
                 const Point anchor=Position[k%W];
                 Position[k]=anchor+(Position[k]-anchor).Limit(Tether[k]);
                 // The folded yoke resists bending back over the neck.
@@ -411,14 +418,13 @@ struct Cloth
                     // inside itself at the waist. Keep neighboring rows
                     // ordered. Allow a near-horizontal trail when lifted.
                     const Point upper=Position[k-W];
-                    const float into=f.Wind.x-f.Velocity.x;
-                    const float pressing=std::clamp(into/480.f,0.f,1.f);
                     const float spacing=(Rest[k-W].z-Rest[k].z)*(.10f+.39f*pressing);
                     Position[k].z=std::min(Position[k].z,upper.z-spacing);
-                    if (k%W)
+                    if (pair)
                     {
-                        const float width=(Rest[k].y-Rest[k-1].y)*(.20f+.22f*pressing);
-                        Position[k].y=std::max(Position[k].y,Position[k-1].y+width);
+                        const float gap=(Rest[k].y-Rest[k-side].y)*width;
+                        const float limit=Position[k-side].y+gap;
+                        Position[k].y=side>0 ? std::max(Position[k].y,limit) : std::min(Position[k].y,limit);
                     }
                 }
                 const float before=Position[k].x;
