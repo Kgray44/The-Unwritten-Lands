@@ -8,6 +8,19 @@ SAMPLE = "\n".join([END, HOST, "GENESIS_LENS view=host", PEER, "GENESIS_LENS vie
 
 
 class WetLens(unittest.TestCase):
+    def test_foam_belongs_to_matching_views_after_stop(self):
+        a = "GENESIS_FOAM_LENS view=host runoff=0.6281 join=0.9400"
+        b = "GENESIS_FOAM_LENS view=peer runoff=0.6270 join=0.9400"
+        text = SAMPLE.replace(HOST, a+"\n"+HOST).replace(PEER, b+"\n"+PEER)
+        self.assertEqual(lens.runoff(text, outlet_saved=True)["host"]["foam_join"], .94)
+        for old, new in ((a, ""), (b, b+"\n"+b), (a, b), ("0.6281", "0.6282"),
+                         ("0.9400", "0.0000"), ("0.9400", "1.0001"), ("0.9400", "0.9000"),
+                         (END+"\n"+a, a+"\n"+END), (a+"\n"+HOST, HOST+"\n"+a)):
+            with self.assertRaises(ValueError):
+                lens.runoff(text.replace(old, new, 1), outlet_saved=True)
+        with self.assertRaises(ValueError):
+            lens.runoff(a+"\n"+b, outlet_saved=True)
+
     def test_shared_rate(self):
         r = lens.runoff(SAMPLE, outlet_saved=True)
         self.assertEqual(r["peer"]["flow_m3_s"], .28164)

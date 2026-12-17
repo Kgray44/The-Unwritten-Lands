@@ -11,6 +11,19 @@ C = ["COUNTS/GPUMem/"+thread+"/Local"+name+"MB" for thread in ("RHIThread", "Pri
 
 
 class Gaps(unittest.TestCase):
+    def test_repeated_paired_draw_columns_keep_only_unambiguous_gauges(self):
+        header = R+["DrawCall/Basepass"]*2+list(g.WATER)
+        row = ["20", "7", "10", "0", "0", "40", "120", "1", "2", "3", "4", "5", "6"]
+        result = g.account(header, [row], 0, paired_draws=True)
+        self.assertTrue(result["ambiguous_water_draws"])
+        self.assertEqual(result["groups"]["usable"]["water_other"], 1)
+        self.assertEqual(result["groups"]["usable"]["rhi_positive"], 1)
+        for h in (header[:-1], header+[g.DRAW[0]], header+[g.LOCAL[0]], header+[g.WATER[0]]):
+            with self.assertRaises(ValueError):
+                g.account(h, [row], 0, paired_draws=True)
+        with self.assertRaises(ValueError):
+            g.account(header, [row], 0)
+
     def test_trim_and_longest_by_duration(self):
         rows = [["40", "0", "0"], ["2", "", "1"], ["2", "1", "0"], ["4", "1", "2"],
                 ["9", "0", "0"], ["3", "3", "2"], ["4", "0", "0"], ["40", "0", "0"]]

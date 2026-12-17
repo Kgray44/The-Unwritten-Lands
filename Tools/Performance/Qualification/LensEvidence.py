@@ -18,6 +18,9 @@ def control(command, enabled, *, facet_saved=False, outlet_saved=False):
 def runoff(text, *, outlet_saved=False):
     """Validate each rounded 062 reading against the same dry flow interval."""
     marks = list(re.finditer(r"GENESIS_JET_LENS[^\r\n]*", text))
+    foam = list(re.finditer(r"GENESIS_FOAM_LENS[^\r\n]*", text))
+    if foam and (len(foam) != 2 or not marks):
+        raise ValueError("Incomplete post-capture foam observations")
     if not marks:
         return None
     cameras = list(re.finditer(r"GENESIS_LENS view=(?:host|peer)\b", text))
@@ -36,7 +39,6 @@ def runoff(text, *, outlet_saved=False):
         if (not m or not end < mark.start() < camera.start()
                 or camera.group() != "GENESIS_LENS view="+role):
             raise ValueError("Missing or misplaced post-capture jet reading")
-        end = camera.start()
         wet, flow, dry = map(float, m.groups())
         if wet > 1 or dry != .23207:
             raise ValueError("Unexpected runoff or dry discharge")
@@ -47,6 +49,20 @@ def runoff(text, *, outlet_saved=False):
         if low > high+1e-12:
             raise ValueError("Inconsistent wet supply")
         result[role] = dict(wet=wet, flow_m3_s=flow, dry_m3_s=dry)
+        if foam:
+            sample = foam[len(result)-1]
+            join = re.fullmatch(rf"GENESIS_FOAM_LENS view={role} runoff=([01]\.\d{{4}}) "
+                                r"join=([01]\.\d{4})", sample.group().strip())
+            if not join or not end < sample.start() < mark.start():
+                raise ValueError("Missing or misplaced post-capture foam reading")
+            rise, amount = map(float, join.groups())
+            # The two inputs agree within 1e-5 before rounding to four places.
+            if rise > 1 or abs(rise-wet) > .000101 or not 0 < amount <= 1:
+                raise ValueError("Inconsistent foam runoff or join")
+            if role == "peer" and amount != result["host"]["foam_join"]:
+                raise ValueError("Different foam controls")
+            result[role].update(foam_runoff=rise, foam_join=amount)
+        end = camera.start()
     return result
 
 

@@ -277,7 +277,7 @@ def analyze(header, rows, expected):
     return dict(raw=len(rows), anchors=marks, worst_retained_raw=peak, worst_context=context,
                 hitch_bursts=bursts,
                 scope_coverage=scope_coverage(header, rows),
-                budget_coverage=Gaps.account(header, rows),
+                budget_coverage=Gaps.account(header, rows, paired_draws=True),
                 physics_waits=physics_waits(),
                 wait_neighbors=dict(retained=wait_neighbors(values, cuts[0], cuts[-1]),
                                     phases={name: wait_neighbors(values, a, b)
@@ -285,6 +285,7 @@ def analyze(header, rows, expected):
                 before_slow=preceding(True), before_ordinary=preceding(False),
                 quiet_before_slow=preceding(True, True), quiet_before_ordinary=preceding(False, True),
                 cloud_episodes=CloudEpisodes.episodes(values, window),
+                opening_recovery=CloudEpisodes.opening_recovery(values, cuts[1], cuts[2]),
                 stall_signals=CloudEpisodes.stall_signals(values),
                 over_33_3_ms=cohort(True), at_or_below_33_3_ms=cohort(False),
                 ambiguous_columns=ambiguous, edge_rows=edges,
@@ -298,7 +299,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
           budget_probe=False, creek_flow=False, reach=None, glint_control=False, creek_lens=False,
           shadow_pulse=False, drift_probe=False, fir_arm=None, facet_saved=False, outlet_saved=False,
           field_grass=False, meadow_pulse=False, steady=None, require_jet=False, require_rain=False,
-          rain_trial=None):
+          rain_trial=None, require_foam=False):
     require(not require_jet or outlet_saved)
     require(steady is None or (steady in ("direct", "reverse") and not meadow_pulse))
     meadow_pulse = meadow_pulse or steady is not None
@@ -332,6 +333,9 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
                                view_audit=view_audit, facet_saved=facet_saved, outlet_saved=outlet_saved,
                                field_grass=field_grass, meadow_pulse=meadow_pulse, steady=steady)
     require(not require_jet or scene.get("post_capture_jet") is not None)
+    if require_foam:
+        jets = scene.get("post_capture_jet") or {}
+        require(outlet_saved and all(jets.get(k, {}).get("foam_join") == .94 for k in ("host", "peer")))
     if view_audit:
         require(scene["recipe"] == 4 and scene["firs"] == 7342)
     require((scene["bank"] is not None) == creek_flow)
@@ -436,6 +440,7 @@ if __name__ == "__main__":
     cli.add_argument("--outlet-saved", action="store_true", help="Require v5 outlet with the four observers")
     cli.add_argument("--require-jet", action="store_true", help="Require both 062 post-capture wet flow receipts")
     cli.add_argument("--require-rain", action="store_true", help="Require the 063 CPU rain counters and role logs")
+    cli.add_argument("--require-foam", action="store_true", help="Require the 065 outlet runoff and .94 join on both views")
     cli.add_argument("--rain-trial", choices=RainFrames.TRIALS, help="Require the matching DropFloor observer")
     cli.add_argument("--field-grass", action="store_true", help="Require the 057 editor grass control on v5")
     cli.add_argument("--meadow-pulse", action="store_true", help="Require four verified grass visibility changes")
@@ -450,7 +455,8 @@ if __name__ == "__main__":
                        creek_lens=args.creek_lens, shadow_pulse=args.shadow_pulse, drift_probe=args.drift_probe,
                        fir_arm=args.fir_arm, facet_saved=args.facet_saved, outlet_saved=args.outlet_saved,
                        field_grass=args.field_grass, meadow_pulse=args.meadow_pulse, steady=args.steady,
-                       require_jet=args.require_jet, require_rain=args.require_rain, rain_trial=args.rain_trial)
+                       require_jet=args.require_jet, require_rain=args.require_rain, rain_trial=args.rain_trial,
+                       require_foam=args.require_foam)
         print(json.dumps(result, allow_nan=False, indent=2))
     except (OSError, ValueError, IndexError, OverflowError, ZeroDivisionError, csv.Error):
         cli.error("Invalid, mismatched or unsupported Tempest capture")

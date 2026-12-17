@@ -26,6 +26,26 @@ def capture():
 
 
 class TestOpening(unittest.TestCase):
+    def test_shifted_cloud_and_gpu_recovery(self):
+        h, rows, events = capture()
+        self.assertIsNone(op.analyze(h, rows, events)["opening_recovery"])
+        h.extend(["GPUTime", "GPU/VolumetricCloud"])
+        for i, r in enumerate(rows):
+            r[1:3] = ["115" if i < 39 else "19", "69" if i < 35 else ".61"]
+            r.extend(["145" if i < 37 else "15", "31" if i < 35 else ".5"])
+        result = op.analyze(h, rows, events)["opening_recovery"]
+        self.assertEqual(result["shadow_high_before_release"], 35)
+        self.assertTrue(result["already_high_at_capture"])
+        for key, raw in ((h[1], 39), (h[2], 35), ("GPUTime", 37), ("GPU/VolumetricCloud", 35)):
+            self.assertEqual(result["signals"][key]["first_three_below_or_equal_raw"], raw)
+        rows[38][-2], rows[39][-2] = "", "0"
+        gpu = op.analyze(h, rows, events)["opening_recovery"]["signals"]["GPUTime"]
+        self.assertEqual((gpu["first_three_below_or_equal_raw"], gpu["missing_or_zero"]), (40, 2))
+        for r in rows[39:47]:
+            r[-2] = "0"
+        gpu = op.analyze(h, rows, events)["opening_recovery"]["signals"]["GPUTime"]
+        self.assertIsNone(gpu["first_three_below_or_equal_raw"])
+
     def test_bursts_rank_by_excess_and_keep_numeric_context(self):
         h, rows, records = capture()
         h.extend(["Exclusive/GameThread/WorldTickMisc", "COUNTS/Exclusive/RenderThread/EventWait",

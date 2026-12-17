@@ -101,7 +101,8 @@ def parse(text, coarse, stat_counts=False):
 def summarize(header, rows):
     require(100 <= len(rows) <= 3000 and all(row and not row[0] for row in rows[:-1]))
     stop = re.fullmatch(r"Cmd: CsvProfile STOP##(\d+\.\d{6})", rows[-1][0])
-    require(stop and 12 <= float(stop[1]) < 12.25)
+    require(stop and float(stop[1]) < 12.25)
+    stop_time = float(stop[1])
     for name, value in POSE.items():
         require(header.count("View/"+name) == 1)
         j = header.index("View/"+name)
@@ -118,10 +119,16 @@ def summarize(header, rows):
         known = [x for x in values[field] if x is not None]
         stats[field] = dict(zero=known.count(0), blank=len(rows)-10-len(known), reported=FrameAudit.summary(known))
         if field == "FrameTime":
-            require(abs(math.fsum(col)*.001-float(stop[1])) < .12)
+            elapsed = math.fsum(col)*.001
+            require(abs(elapsed-stop_time) < .12)
+            # The STOP event is stamped inside a frame. Accept a fractional
+            # shortfall only when all intervals cover the requested 12 s.
+            if stop_time < 12.:
+                require(elapsed >= 12. and (12.-stop_time)*1000 <= min(col[-1], 33.3))
     used, budget = (values["GPUMem/Local"+name+"MB"] for name in ("Used", "Budget"))
     spare = [b-u for u, b in zip(used, budget) if u and b]
-    return dict(raw=len(rows), pacing=Capture.pace(values["FrameTime"], 60), counters=stats,
+    return dict(raw=len(rows), stop_seconds=stop_time, interval_seconds=elapsed,
+                stop_within_last_interval=stop_time < 12., pacing=Capture.pace(values["FrameTime"], 60), counters=stats,
                 budget_coverage=Gaps.account(header, rows),
                 valid_budget_pairs=len(spare), min_valid_spare_mib=min(spare, default=None))
 

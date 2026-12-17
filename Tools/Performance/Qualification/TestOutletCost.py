@@ -76,7 +76,8 @@ class Outlet(unittest.TestCase):
         t.control(' private.uproject" '+cmd+'"', False)
         for flag in ("-CoarseOutlet", "-ShoreRows", "-OutletCost", "-OutletFaces", "-StepReview", "-CompareJet",
                      "-OutletBlendReview", "GENESIS_TIDAL_BLEND", "-OutletLaceReview", "GENESIS_TIDAL_LACE",
-                     "-OutletSprayReview", "-OutletSprayAudit", "-HideOutletSpray", "GENESIS_SPRAY_VIEW"):
+                     "-OutletSprayReview", "-OutletSprayAudit", "-HideOutletSpray", "GENESIS_SPRAY_VIEW",
+                     "-HardFoamJoin", "GENESIS_FOAM_STRENGTH"):
             with self.assertRaises(ValueError):
                 Capture.exclude_staging(flag)
             with self.assertRaises(ValueError):
@@ -93,6 +94,16 @@ class Outlet(unittest.TestCase):
         self.assertEqual(result["valid_budget_pairs"], 589)
         self.assertEqual(result["budget_coverage"]["longest_unknown"]["first_raw"], 250)
         self.assertEqual(result["pacing"]["n"], 590)
+        rows[-1][0] = "Cmd: CsvProfile STOP##11.996836"
+        self.assertTrue(t.summarize(header, rows)["stop_within_last_interval"])
+        rows[40][1] = "10"
+        with self.assertRaises(ValueError):
+            t.summarize(header, rows)
+        rows[40][1] = "20"
+        rows[-1][0] = "Cmd: CsvProfile STOP##11.979000"
+        with self.assertRaises(ValueError):
+            t.summarize(header, rows)
+        rows[-1][0] = "Cmd: CsvProfile STOP##12.000000"
         for index, key, bad in ((0, "View/PosZ", "0"), (10, "GPUTime", "nan"), (42, "FrameTime", "0"),
                                 (2, "EVENTS", "Shot"), (-1, "EVENTS", "Cmd: CsvProfile STOP##10.000000")):
             cell = header.index(key)

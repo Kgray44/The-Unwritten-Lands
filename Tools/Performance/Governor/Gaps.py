@@ -10,14 +10,20 @@ WATER = ("DrawCall/SingleLayerWater", "DrawCall/SingleLayerWaterDepthPrepass")
 COUNT = re.compile(r"COUNTS/GPUMem/([^/]+)/Local(Used|Budget)MB")
 
 
-def account(header, rows, trim=5):
+def account(header, rows, trim=5, *, paired_draws=False):
     """Use reported frame intervals. A zero gauge never proves recovery."""
     if type(trim) is not int or trim < 0 or len(rows) <= trim*2 or header.count("FrameTime") != 1:
         raise ValueError("Missing interval")
     fields = ("FrameTime", *LOCAL, *SYSTEM, *DRAW, *WATER)
+    # A paired CSV can append a second block of per-pass draw columns.
+    # Do not select, add or equate them. Keep independent memory/RHI gauges.
+    ambiguous = (paired_draws and header.count("DrawCall/Basepass") == 2
+                 and all(header.count(key) == 2 for key in WATER))
     indices = {}
     counts = {}
     for i, key in enumerate(header):
+        if ambiguous and key in WATER:
+            continue
         if key in fields:
             if key in indices:
                 raise ValueError("Duplicate gauge")
@@ -99,5 +105,6 @@ def account(header, rows, trim=5):
             if longest is None or run["ms"] > longest["ms"]:
                 longest = run
     duration = groups["usable"]["ms"] + groups["unknown"]["ms"]
-    return dict(trim_each=trim, local=kinds, groups=groups, usable_ms_pct=100*groups["usable"]["ms"]/duration,
+    return dict(trim_each=trim, ambiguous_water_draws=bool(ambiguous),
+                local=kinds, groups=groups, usable_ms_pct=100*groups["usable"]["ms"]/duration,
                 unknown_runs=runs, longest_unknown=longest, count_threads=len(counts), record_counts=tally)

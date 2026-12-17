@@ -112,3 +112,46 @@ def stall_signals(values):
                               for i in range(max(0, b-2), min(len(dt), b+5))])
     return dict(leading=counts(0, 5), retained=counts(5, len(dt)-5),
                 trailing=counts(len(dt)-5, len(dt)), longest_raw_shadow_span=summary)
+
+def opening_recovery(values, release, wind):
+    """Locate a cloud-heavy opening and independent return below each threshold.
+
+    Keep untrimmed starts and phase boundaries. Different GPU and game-thread
+    channels use different clocks. A shared raw index is not a render frame ID.
+    """
+    shadow = values.get(SHADOW)
+    if shadow is None:
+        return None
+    start = next((i for i, v in enumerate(shadow[:5]) if v and v > 10.), None)
+    if start is None:
+        return None
+    end = next((i for i in range(start, len(shadow)) if not shadow[i] or shadow[i] <= 10.), len(shadow))
+    dt = values["FrameTime"]
+    # Keep processing local to this episode. Do not label a later hitch
+    # after the next control input as recovery of the initial spike.
+    stop = min(end+12, wind)
+    first = max(start, 5)
+    result = {}
+    for key, threshold in ((SHADOW, 10.), ("GPU/VolumetricCloud", 10.), (SKY, 5.),
+                           ("GPUTime", 40.), ("FrameTime", 40.)):
+        column = values.get(key)
+        if column is None:
+            continue
+        hits = [i for i in range(first, min(end, wind)) if column[i] and column[i] > threshold]
+        if not hits:
+            continue
+        # Require three consecutive positive measured values. Don't treat
+        # blank or zero GPU timestamps as a recovered pass.
+        recovered = next((i for i in range(hits[-1]+1, stop-2)
+                          if all(v and v <= threshold for v in column[i:i+3])), None)
+        last = recovered if recovered is not None else stop
+        peak = max((i for i in range(first, last) if column[i]), key=column.__getitem__)
+        result[key] = dict(threshold_ms=threshold, peak_raw=peak, peak_ms=column[peak],
+                           first_three_below_or_equal_raw=recovered,
+                           above=sum(bool(v and v > threshold) for v in column[first:last]),
+                           missing_or_zero=sum(not v for v in column[first:last]))
+    return dict(raw_shadow_start=start, shadow_end_exclusive=end,
+                already_high_at_capture=start == 0, release_raw=release,
+                shadow_high_before_release=sum(i < release for i in range(start, end)),
+                retained_search_end=stop, signals=result,
+                shadow_span_frame_intervals_ms=fsum(dt[start:end]))
