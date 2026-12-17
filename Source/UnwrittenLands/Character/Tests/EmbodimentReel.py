@@ -9,9 +9,14 @@ import unreal as u
 from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().lower().split()
-assert all(flag in args for flag in ("-unattended", "-renderoffscreen", "-waymarktest", "-embodiment",
-                                     "-exploreroutfit", "-explorerexpression", "-facecontrols",
-                                     "-benchmark", "-fps=24", "-explorershots"))
+required = ("-unattended", "-renderoffscreen", "-waymarktest", "-embodiment",
+            "-exploreroutfit", "-explorerexpression", "-facecontrols",
+            "-benchmark", "-fps=24", "-explorershots")
+missing = [flag for flag in required if flag not in args]
+if missing:
+    if "-unattended" in args:
+        u.SystemLibrary.quit_editor()
+    raise RuntimeError("Missing reel arguments " + ", ".join(missing))
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 gs = u.GameplayStatics
