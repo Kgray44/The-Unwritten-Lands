@@ -41,7 +41,9 @@ PASS [Iris-paired](Iris.md#paired-gaze-and-hands) low-detail tunic and cloak che
 
 PASS Alder-boot at 63314eb on the c19a683 module. 525 cm start, 60 Hz fixed-step PIE. Seven plants, three in the creek, dry contacts on both banks and a stop 495.04 cm past the center. The right sole hit 6.440 cm of water at 0.9667 s while the body sample was dry. Boot wetness rose from zero to .1800 at .9833 s, still with a dry body sample. At 1.0833 s the body reported water. Peak .8079. The hair stayed below .05. All seven physical material indices read 0. No surface-specific sound demonstrated.
 
-NOT RUN matched bank comparison and the separate close-sleeve pose on this build. Shared admission returned 75 before the control started. Use the same flags for the control plus `-NoPlantPickup` and compare both logs with Tests/EmbodimentPickup.py. Keep the earlier results and local editor trials available.
+PASS Alder-bank at 329d199 on the newer ff569f7 editor module. Matched the original Alder-boot contacts, first step depth, timings and earlier dry body phase with Tests/EmbodimentPickup.py. At .9833 s the disabled control was dry versus .1800 on the candidate. These two original runs span different module builds. The [new paired test](Ash.md) repeats the comparison with both runs on the same module and verifies the per-side material values separately.
+
+NOT RUN the separate close-sleeve pose on this build.
 
 ## Rollback
 
