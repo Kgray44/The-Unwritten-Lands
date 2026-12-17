@@ -33,6 +33,9 @@ PHYSICS = ("Exclusive/AllWorkers/Physics", "Exclusive/GameThread/EventWait/EndPh
 GAUGES = ("RHI/DrawCalls", "PSO/PSOMisses", "PSO/PSOComputeMisses",
           "GPUMem/LocalUsedMB", "GPUMem/LocalBudgetMB")
 DETAIL = (*PHYSICS, "Exclusive/GameThread/UI", "Slate/GameThread/DrawWindows_Private",
+          "RenderThreadTime", "Exclusive/RenderThread/RenderThreadOther",
+          "Exclusive/GameThread/WorldTickMisc", "COUNTS/Exclusive/GameThread/EventWait",
+          "COUNTS/Exclusive/RenderThread/EventWait",
           "Exclusive/GameThread/GarbageCollection", "Exclusive/GameThread/GarbageCollectionFull",
           "CPUUsage_Process", "CPUUsage_Idle", "RHIThreadTime", "DrawSceneCommand_StartDelay",
           "GPU/Basepass", "GPU/NaniteBasePass", "DrawCall/Basepass", CloudEpisodes.SKY,
@@ -218,6 +221,16 @@ def analyze(header, rows, expected):
     # Bound this to two rows on either side and respect both trimmed edges.
     context = [sample(i) for i in range(max(5, peak-2), min(len(rows)-5, peak+3))]
 
+    # The worst single frame can hide a more expensive burst elsewhere.
+    # Keep raw coordinates for the first, highest and final hit. Preserve
+    # measured zeros and gaps in the neighboring rows, including input cuts.
+    bursts = Capture.hitch_groups(dt[cuts[0]:cuts[-1]], cuts[0], {})
+    for burst in bursts["groups"]:
+        anchors = (burst["first_raw"], burst["peak_raw"], burst["last_raw"])
+        nearby = {i for a in anchors for i in range(max(cuts[0], a-2), min(cuts[-1], a+3))}
+        burst["context"] = [dict(**sample(i), phase=next(
+            label for label, stop in zip(LABELS, cuts[1:]) if i < stop)) for i in sorted(nearby)]
+
     def cohort(slow):
         # Counters on the same CSV rows are observations, not an additive
         # breakdown or proof that the named task caused those intervals.
@@ -261,6 +274,7 @@ def analyze(header, rows, expected):
                     context=[dict(raw=i, samples={k: values[k][i] for k in keys if k in values}) for i in around])
 
     return dict(raw=len(rows), anchors=marks, worst_retained_raw=peak, worst_context=context,
+                hitch_bursts=bursts,
                 scope_coverage=scope_coverage(header, rows),
                 physics_waits=physics_waits(),
                 wait_neighbors=dict(retained=wait_neighbors(values, cuts[0], cuts[-1]),

@@ -26,6 +26,44 @@ def capture():
 
 
 class TestOpening(unittest.TestCase):
+    def test_bursts_rank_by_excess_and_keep_numeric_context(self):
+        h, rows, records = capture()
+        h.extend(["Exclusive/GameThread/WorldTickMisc", "COUNTS/Exclusive/RenderThread/EventWait",
+                  "RenderThreadTime", "PrivateNote"])
+        for i, row in enumerate(rows):
+            row[1] = "20"
+            row.extend(["2", "" if i == 68 else "0", "9", "private"])
+        for i in (4, 5, 562, 563):
+            rows[i][1] = "90"
+        for i in (67, 69, 73):
+            rows[i][1] = "60"
+        rows[69][1] = "63"
+        report = op.analyze(h, rows, records)["hitch_bursts"]
+        self.assertEqual((report["group_count"], report["slow_count"]), (3, 5))
+        main, first, last = report["groups"]
+        self.assertEqual((main["first_raw"], main["peak_raw"], main["last_raw"]), (67, 69, 73))
+        self.assertEqual([r["row"] for r in main["context"]], list(range(65, 76)))
+        self.assertEqual([r["row"] for r in first["context"]], [5, 6, 7])
+        self.assertEqual([r["row"] for r in last["context"]], [560, 561, 562])
+        before, cut = main["context"][2:4]
+        self.assertEqual((before["phase"], cut["phase"]), ("sprint", "released"))
+        self.assertEqual(before["samples"][h[-3]], 0)
+        self.assertIsNone(cut["samples"][h[-3]])
+        self.assertEqual(cut["samples"]["RenderThreadTime"], 9)
+        for label in ("private", "cmd:", "events", "gputime"):
+            self.assertNotIn(label, json.dumps(report, allow_nan=False).lower())
+
+    def test_burst_limit_and_no_spurious_edge_groups(self):
+        h, rows, events = capture()
+        for row in rows[5:-5]:
+            row[1] = "33.3"
+        self.assertEqual(op.analyze(h, rows, events)["hitch_bursts"]["groups"], [])
+        for i in range(10):
+            rows[20+i*20][1] = str(40+i)
+        report = op.analyze(h, rows, events)["hitch_bursts"]
+        self.assertEqual((report["group_count"], report["omitted_groups"]), (10, 2))
+        self.assertEqual([g["peak_raw"] for g in report["groups"]], list(range(200, 40, -20)))
+
     def test_wait_alignment_does_not_cross_an_input_or_the_cut(self):
         h, rows, records = capture()
         h.append("Exclusive/RenderThread/EventWait")
