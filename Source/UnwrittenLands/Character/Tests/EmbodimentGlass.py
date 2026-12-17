@@ -24,7 +24,7 @@ def build(portrait, reel, control=None):
     command, = re.findall(r"LogInit: Command Line: (.+)",a)
     face = {t.lower() for t in command.split()}
     if (not {"-explorerwren","-explorerswing","-explorersmile","-explorerdetail"}<=face or
-            any((key in flags)!=(key in face) for key in ("-explorersienna","-explorerchestnut","-explorerdrapehair","-explorerfullhair"))):
+            any((key in flags)!=(key in face) for key in ("-explorersienna","-explorerchestnut","-explorerdrapehair","-explorerfullhair","-explorerlark"))):
         raise ValueError("Choose the same Wren complexion, hair finish and motion")
     if "-explorerdrapehair" in flags and "EMBODY_DRAPE gravity=0.860 jaw=1" not in a:
         raise ValueError("Unverified hair contact in close-up")

@@ -31,22 +31,44 @@ def sample(points,loose,weights,nodes):
     return mix(layer(0),layer(7),release)
 
 
-def coverage(cases):
+def coverage(cases,lark=False):
     data = json.loads(Path("Local/Anatomy/PortraitMesh.json").read_text(encoding="ascii"))
     remove_clear_shell(data)
-    append_wren(data)
+    if lark:
+        from EmbodimentLark import append_lark
+        append_lark(data)
+    else:
+        append_wren(data)
     c = np.array(data["colors"])
     hair = c[:,0]==1
     p = np.asarray(data["vertices"])[hair]
     loose,w = c[hair,2:].T
     x,y,z = p.T
-    assert len(p)==17112 and np.count_nonzero(loose==0)==5961
+    assert len(p)==(19317 if lark else 17112) and np.count_nonzero(loose==0)==5961
     assert not np.any(c[~hair,0])
     masks = {"crown":z>=12.,"fringe":(z>=5.)&(z<12.)&(x>=7.),
              "nape":(z<12.)&(x<=-4.),"left":(z<12.)&(x>-4.)&((x<7.)|(z<5.))&(y<0.),
              "right":(z<12.)&(x>-4.)&((x<7.)|(z<5.))&(y>=0.)}
     assert np.all(sum(mask.astype(int) for mask in masks.values())==1)
     faces = np.asarray(data["faces"])
+    if lark:
+        # Preserve every vertex and index of the previous cut. The new
+        # arcs stay strictly above the jaw probe. Their transported normals
+        # must follow the same Unreal winding as the existing face.
+        points = np.asarray(data["vertices"])
+        normals = np.asarray(data["normals"])
+        extra = faces[32444:]
+        assert extra.shape==(2400,3) and extra.min()>=22589
+        assert np.all(c[22589:,0]==1) and np.all(c[22589:,2]==1)
+        assert np.min(points[22589:,2])>9. and np.max(points[22589:,2])<18.
+        assert np.count_nonzero(points[22589:,2]>np.max(points[:22589,2]))>=50
+        a,b,d = points[extra].transpose(1,0,2)
+        face_normal = np.cross(d-a,b-a)
+        area = np.linalg.norm(face_normal,axis=1)
+        assert np.min(area)>.0001
+        unit = face_normal/area[:,None]
+        assert np.min((unit*normals[extra].mean(axis=1)).sum(axis=1))>.80
+        print("Lark upper links",len(extra),"triangles, peak z",round(points[:,2].max(),3))
     remap = np.full(len(c),-1,dtype=int)
     remap[hair] = np.arange(len(p))
     tris = remap[faces[hair[faces].all(axis=1)]]
@@ -158,9 +180,11 @@ def pixels(prior,frames):
         raise ValueError("Insufficient rendered change at the crown or back. Inspect this cut in motion.")
 
 
-def reel(path,control,check_pixels=False):
+def reel(path,control,check_pixels=False,lark=False):
     from EmbodimentTurn import read
     flags,frames,pose,_ = read(path,True)
+    if lark!=("-explorerlark" in flags):
+        raise ValueError("Select --lark only for Lark frames")
     required = {"-explorerfullhair","-explorerchestnut","-explorerdrapehair"}
     if not required<=flags:
         raise ValueError("Use Chestnut with full hair and drape")
@@ -199,12 +223,13 @@ if __name__=="__main__":
     mode.add_argument("--reel",type=Path)
     parser.add_argument("--control",type=Path)
     parser.add_argument("--check-pixels",action="store_true",help="Check the matching 1014 x 550 TurnReel areas")
+    parser.add_argument("--lark",action="store_true",help="Check the additional upper layers")
     args = parser.parse_args()
     if args.check_pixels and not args.control:
         parser.error("Check pixels against a matching --control")
     if args.solver and args.control:
         parser.error("Use --control only with --reel")
-    cases,wet = (standalone(args.solver),None) if args.solver else reel(args.reel,args.control,args.check_pixels)
-    coverage(cases)
+    cases,wet = (standalone(args.solver),None) if args.solver else reel(args.reel,args.control,args.check_pixels,args.lark)
+    coverage(cases,args.lark)
     jaw(cases,wet)
     print("EMBODY_LOCKS PASS",len(cases),"fields on original geometry")
