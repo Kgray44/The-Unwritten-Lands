@@ -69,8 +69,8 @@ def audit(source):
             const auto T=Stages->Collect(Start,Raw,*Report);
             if (!T) return false;
             const auto& C=T->Sum;
-            UE_LOG(LogTemp,Display,TEXT("GENESIS_TILE_STAGES role=%s n=%u scans=%u removed=%u destroyed=%u generated=%u batches=%u plants=%u update=%.6f peak=%.6f retire=%.6f place=%.6f setup=%.6f reg=%.6f submit=%.6f"),
-                   Label,Reference.Samples,C.Scans,C.Removed,C.Destroyed,C.Generated,C.Batches,C.Plants,
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_TILE_STAGES role=%s n=%u updates=%u scans=%u removed=%u destroyed=%u generated=%u batches=%u plants=%u update=%.6f peak=%.6f retire=%.6f place=%.6f setup=%.6f reg=%.6f submit=%.6f"),
+                   Label,Reference.Samples,C.Updates,C.Scans,C.Removed,C.Destroyed,C.Generated,C.Batches,C.Plants,
                    C.Update,T->Peak,C.Retirement,C.Placement,C.Setup,C.Registration,C.Submission);
         }
         const auto& S=Report->Sum;""")

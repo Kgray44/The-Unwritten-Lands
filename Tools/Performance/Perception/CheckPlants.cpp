@@ -79,7 +79,7 @@ static FPlantMatches RoundTrip(int Fault,unsigned Population=2,bool Initial=fals
     const auto D=R.Push({Next},Return);
     EXPECT(D.Returned==unsigned(Return<=8.5) && D.Expired==unsigned(Return>8.5));
     EXPECT(D.SameBare==unsigned(!Population && !Next.Plants));
-    if (Population>144) EXPECT(!R.Reads);
+    if (Population>FPlantJournal::Limit) EXPECT(!R.Reads);
     R.Push({Next},Return+.01);
     return R.Finish();
 }
@@ -157,7 +157,10 @@ int main()
     EXPECT(RoundTrip(6).Compared()==0);
     EXPECT(RoundTrip(0,2,true).Missing==1);
     EXPECT(RoundTrip(0,144).Exact==1);
-    EXPECT(RoundTrip(0,145).Oversize==1);
+    EXPECT(RoundTrip(0,153).Exact==1);
+    EXPECT(RoundTrip(1,153).Changed==1);
+    EXPECT(RoundTrip(0,160).Exact==1);
+    EXPECT(RoundTrip(0,161).Oversize==1);
     EXPECT(RoundTrip(0,1440).Oversize==1);
     EXPECT(RoundTrip(0,2,false,8.50001).Compared()==0);
     Burst();

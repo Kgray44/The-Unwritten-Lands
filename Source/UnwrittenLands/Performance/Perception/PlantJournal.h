@@ -16,7 +16,8 @@ struct FPlantMatches
 class FPlantJournal final
 {
 public:
-    static constexpr unsigned Limit=144;
+    // The 077–079 ford returns include a 153-plant fringe tile.
+    static constexpr unsigned Limit=160;
     using FValues=std::array<double,10>; // local XYZ, quaternion XYZW, scale XYZ
     FKeyChanges Changes;
 

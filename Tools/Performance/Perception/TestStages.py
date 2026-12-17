@@ -6,7 +6,7 @@ import unittest
 from . import Receipt, StagePatch as patch
 from .TestKeys import sample, KEY, COMMAND
 
-STAGE = ("GENESIS_TILE_STAGES role=host n=4 scans=2 removed=2 destroyed=1 generated=2 batches=2 plants=12 "
+STAGE = ("GENESIS_TILE_STAGES role=host n=4 updates=3 scans=2 removed=2 destroyed=1 generated=2 batches=2 plants=12 "
          "update=80.000000 peak=35.000000 retire=10.000000 place=30.000000 setup=10.000000 "
          "reg=6.000000 submit=2.000000")
 
@@ -24,11 +24,11 @@ class Stages(unittest.TestCase):
         delta = patch.patch()
         self.assertEqual(delta.count("--- a/"), 8)
         root = patch.ObserverPatch.ViewTrial.ROOT
-        expected = {"073": "4d29482732a4add056c50ad37740bbaae21ad7ab8f02928b6ef8605834a84366",
-                    "074": "cd6cf44228b0495b4eb27258b68110586b7476b023a2587b12450ef0f5e77199"}
+        expected = {"073": "3f5bc51635b2b9d4b1e843db3cbd53e181c4ee9d5e6ac84e137c302e05418b9f",
+                    "074": "86bb2108b7a7bd4780dad33550b3d23ab5ba3a146ed7f627c58f6a8f7692242a"}
         expected["075"] = expected["074"]
-        expected["076"] = "83987824d4e7448186223339142c570bbf1f5bebfe85fe7ed006380430689786"
-        expected["077"] = expected["076"]
+        expected["076"] = "0b1f4efb02398f93542d5e7d9f47f197c0c9b4802b8efd510022c2ceec4287e8"
+        expected["077"] = expected["080"] = expected["076"]
         self.assertEqual(sha256(delta.encode()).hexdigest(), expected[patch.verify_sources(root)])
         subprocess.run(["git", "apply", "--check", "--whitespace=error", "-"],
                        input=delta.encode(), cwd=root, check=True, timeout=10)
@@ -62,15 +62,17 @@ class Stages(unittest.TestCase):
         self.assertEqual(report["mode"], "stages")
         for role in ("host", "peer"):
             data = report[role]["stages"]
-            self.assertEqual(data["unchanged"], 2)
-            self.assertEqual(data["mean_update_us"], 20.)
+            self.assertEqual(data["idle_frames"], 1)
+            self.assertEqual(data["unchanged"], 1)
+            self.assertEqual(data["mean_per_view_frame_us"], 20.)
+            self.assertAlmostEqual(data["mean_update_us"], 80/3)
             self.assertEqual(data["per_call_us"], dict(retire=5., place=15., setup=5., reg=3., submit=1.))
             self.assertIsNone(data["gpu_us"])
             self.assertIsNone(data["saved_us"])
 
     def test_quiet(self):
         text, header, rows = fixture()
-        quiet = ("GENESIS_TILE_STAGES role=host n=4 scans=0 removed=0 destroyed=0 generated=0 batches=0 plants=0 "
+        quiet = ("GENESIS_TILE_STAGES role=host n=4 updates=4 scans=0 removed=0 destroyed=0 generated=0 batches=0 plants=0 "
                  "update=8.000000 peak=3.000000 retire=0.000000 place=0.000000 setup=0.000000 "
                  "reg=0.000000 submit=0.000000")
         steady = ("GENESIS_TILE_KEYS role=host n=4 start=3 end=3 peak=3 keys=12 bare=3 "
@@ -86,7 +88,9 @@ class Stages(unittest.TestCase):
     def test_evidence_rejections(self):
         log, header, rows = fixture()
         for before, after in ((STAGE, ""), (STAGE, STAGE+"\n"+STAGE), (STAGE, STAGE.replace("host", "peer")),
-                              (STAGE+"\n"+KEY, KEY+"\n"+STAGE), ("n=4 scans", "n=5 scans"),
+                              (STAGE+"\n"+KEY, KEY+"\n"+STAGE), ("n=4 updates", "n=5 updates"),
+                              ("updates=3", "updates=2"), ("updates=3", "updates=5"),
+                              ("updates=3", "updates=0"), ("updates=3 ", ""),
                               ("scans=2", "scans=1"), ("scans=2", "scans=6"), ("removed=2", "removed=1"),
                               ("generated=2", "generated=0"), ("plants=12", "plants=10"), ("destroyed=1", "destroyed=3"),
                               ("batches=2", "batches=0"), ("batches=2", "batches=3"), ("peak=35.", "peak=18."),

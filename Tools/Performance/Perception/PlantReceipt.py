@@ -30,7 +30,7 @@ def verify(text, enabled, bounds, result):
         keys = result[role]["keys"]
         small = exact+changed+missing
         require(n == keys["n"] and small+oversize == keys["same_populated"])
-        require(small+145*oversize <= keys["matched_plants"] <= 144*small+1440*oversize)
+        require(small+161*oversize <= keys["matched_plants"] <= 160*small+1440*oversize)
         count_changed = keys["returned"]-keys["same"]
         # Unknown coverage must survive even alongside a positive comparison.
         state = ("mismatch" if count_changed or changed else
