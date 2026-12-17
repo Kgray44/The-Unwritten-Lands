@@ -18,11 +18,14 @@ def prior(source):
     return source.replace(b"namespace Coast\n{", b"namespace Reference051\n{\nusing namespace Coast;", 1)
 
 
-def git(*args):
-    return subprocess.check_output(["git", *args], cwd=t.ROOT)
-
-
 def stage(folder):
+    # A bounded integration rehearsal may run under a subdirectory of the
+    # source checkout. Resolve tree pathspecs relative to the Git root.
+    top = subprocess.check_output(["git", "rev-parse", "--show-toplevel"], cwd=t.ROOT).decode().strip()
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=top)
+
     prefix = t.SOURCE.as_posix()+"/"
     name = prefix+"CoastRill.h"
     changes = git("diff", "--name-only", BEFORE, AFTER, "--", prefix).decode().splitlines()
