@@ -11,6 +11,10 @@ args=u.SystemLibrary.get_command_line()
 assert all(flag in args for flag in ("-CreekReview","-WaymarkTest","-unattended"))
 timing="-WakeProfile" in args
 side_view="-WakeSide" in args
+pullback="-StreamPullback" in args
+if pullback:
+    assert all(flag in args for flag in ("-WakeReview","-Deterministic","-CoastShots"))
+    assert not side_view and not timing
 if side_view:
     assert not timing and "-WakeReview" in args and "-CoastShots" in args
 if timing:
@@ -18,12 +22,12 @@ if timing:
 editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level=u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs=u.GameplayStatics
-if "-EstuaryTrial" in args:
-    mat=u.load_asset("/Game/UnwrittenLands/Environment/M_Estuary")
-    assert mat
-    gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("creek_material",mat)
-if "-WakeTrial" in args:
-    mat=u.load_asset("/Game/UnwrittenLands/Environment/M_CreekWake")
+water_trials={"-EstuaryTrial":"M_Estuary","-WakeTrial":"M_CreekWake",
+              "-StreamersTrial":"M_CreekStreamers"}
+water_selected=[name for flag,name in water_trials.items() if flag in args]
+if water_selected:
+    assert len(water_selected)==1 and "-StreamersSaved" not in args
+    mat=u.load_asset("/Game/UnwrittenLands/Environment/"+water_selected[0])
     assert mat
     gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("creek_material",mat)
 bank_trials={"-CreekTrial":"MI_Riverbed","-SedimentTrial":"MI_Alluvium",
@@ -47,6 +51,7 @@ def finish():
 def tick(dt):
     global stage,start,done,mid,along,across,yaw,dry_depth,views,anchor,capture,mouth,end_yaw
     global footfalls,case,shot,eye,stream,contact,stamp,delay,settle
+    global aim,ray
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(token)
@@ -117,12 +122,15 @@ def tick(dt):
             returns=[]
             checks=reverse=0
             fingerprint=hashlib.sha256()
+            channel=hashlib.sha256()
             def record(point):
                 # Pin water to one time for comparison across editor starts.
                 # Include both dry banks, the carved floor and the tidal seam.
                 s=island.sample_environment(point)
                 w=island.water_at(point,2.)
                 n,v=w.normal,w.particle_velocity
+                channel.update(struct.pack("<3?6d",w.valid,w.is_creek,w.has_swell,
+                    s.floor_z,w.mean_depth,w.surface_z,n.x,n.y,n.z))
                 fingerprint.update(struct.pack("<3?9d",w.valid,w.is_creek,w.has_swell,
                     s.floor_z,w.mean_depth,w.surface_z,n.x,n.y,n.z,v.x,v.y,v.z))
                 return s
@@ -164,13 +172,16 @@ def tick(dt):
                 choices.append(((a.x+b.x)**2+(a.y+b.y)**2,a,b))
             u.log(f"GENESIS_RILL reverse={reverse} width_cm={min(widths)}..{max(widths)}")
             u.log(f"GENESIS_BED digest={fingerprint.hexdigest()}")
+            u.log(f"GENESIS_CHANNEL digest={channel.hexdigest()}")
             assert checks>80 and reverse>10 and max(widths)-min(widths)>60
             if "-BedFingerprint" in args:
                 u.log("GENESIS_BED PASS")
                 finish()
                 return
             if "-OutletReview" in args:
-                expected="M_Estuary" if "-EstuaryTrial" in args else "M_CreekWake"
+                expected="M_CreekStreamers" if "-StreamersSaved" in args else "M_CreekWake"
+                if water_selected:
+                    expected=water_selected[0]
                 assert island.get_editor_property("creek_material").get_name()==expected
                 mouth=route[-1]
                 end_yaw=math.degrees(math.atan2(mouth.y-route[-2].y,mouth.x-route[-2].x))
@@ -218,6 +229,9 @@ def tick(dt):
                 speed,eddy,heading=min(returns,key=lambda r:r[0])
                 u.log(f"GENESIS_WAKE return_cm_s={speed:.3f}")
                 footfalls=[("down",mid,yaw),("up",mid,yaw+180.),("return",eddy,heading)]
+                if pullback:
+                    footfalls=[footfalls[0],footfalls[-1]]
+                    pc.toggle_clean_view()
                 if side_view:
                     footfalls=footfalls[-1:]*3
                     stream=next(c.get_material(0) for c in island.get_components_by_class(u.ProceduralMeshComponent)
@@ -238,7 +252,49 @@ def tick(dt):
             stage=1
             return
         t=now-start
-        if stage==41:
+        if stage==41 and pullback:
+            if not footfalls:
+                u.log("GENESIS_PULLBACK PASS")
+                finish()
+                return
+            case,target,heading=footfalls.pop(0)
+            along=u.Vector(math.cos(math.radians(heading)),math.sin(math.radians(heading)),0.)
+            water=island.water_at(target,now)
+            assert water.valid and water.is_creek
+            flow=water.particle_velocity
+            speed=flow.x*along.x+flow.y*along.y
+            assert speed<0. if case=="return" else speed>0.
+            aim=u.Vector(target.x,target.y,water.surface_z)
+            # Keep the character outside the shot and hold the same world
+            # space centre while fine close-up foam fades into wider flecks.
+            stand(target-along*410.)
+            ray=u.Vector(-along.y,along.x,0.)*.52-along*.68+u.Vector(0.,0.,1.)
+            eye=aim+ray*85.
+            lens=pawn.get_component_by_class(u.CameraComponent)
+            lens.set_absolute(True,True,False)
+            lens.set_world_location_and_rotation(eye,u.MathLibrary.find_look_at_rotation(eye,aim),False,True)
+            u.log(f"GENESIS_PULLBACK case={case} along_cm_s={speed:.3f} aim={aim}")
+            start=now
+            shot=0
+            stage=51
+        elif stage==51:
+            if t<1.:
+                return
+            camera=gs.get_player_camera_manager(world,0)
+            assert (camera.get_camera_location()-eye).length()<1.
+            if shot<18 and t>=1.1+shot*.16:
+                u.log(f"GENESIS_PULLBACK case={case} shot={shot} height_cm={eye.z-aim.z:.2f} t={now:.4f}")
+                send("Shot")
+                shot+=1
+            if t>4.3:
+                assert shot==18
+                stage=41
+                return
+            alpha=min(1.,(t-1.)/2.9)
+            eye=aim+ray*(85.*(9.**alpha))
+            lens=pawn.get_component_by_class(u.CameraComponent)
+            lens.set_world_location_and_rotation(eye,u.MathLibrary.find_look_at_rotation(eye,aim),False,True)
+        elif stage==41:
             if not footfalls:
                 if timing:
                     send("CsvProfile STOP")

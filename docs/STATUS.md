@@ -632,3 +632,19 @@ Development Editor succeeded. 045-Banks (1589–92), Side (1593–98) and Ford (
 045-Pair 041819 had 343 retained frames, p95 frame/GPU 120.43/119.62 ms and 37 over 33.3 ms. The opening GPU spike again dominated cloud shadow and volume, medians 67.49/25.53 ms versus 0.81/0.62 in the last 150. Repeat 042024 had 630 retained frames and p95 22.43/17.79 ms, none over 33.3 ms. These are shared PIE runs, not a packaged speedup.
 
 Added an opt-in PIE-only -CloudMips observer without residency requests. 045-Cloud 041945 was smooth (605 retained, p95 frame/GPU 23.02/17.49 ms) while CloudPattern, CloudMask and Profile_08 started at 7/9, 7/11 and 7/9 resident levels. Full requests at frame 187 completed by 199. Partial residency alone does not reproduce the spike. Need a slow traced capture. Preserve 044 for rollback and revert the 045 source changes to restore the old path. F045/O045 and package verification pending.
+
+F045 and O045 keep ba8e2d3. No visible seam or displaced shingle in 1589–1610. The late footfall was faint. Matched BuildCreek times in ms (044 to 045) were Ford 53.76 to 39.21, Pair 53.94/63.04 to 43.36/34.59 and Repeat 49.82/72.72 to 40.41/36.65. Total Pair host time rose from 242.52 to 245.41 ms, so this is not a general loading-speed claim.
+
+Timing clarification for 041945 above. The retained interval was smooth. The first two raw cloud-shadow frames were 68/69 ms then 0.56 ms on row 2, before the full texture requests. 041819 also had a later slowdown across shadow depths, water and base pass. Keep the raw pre-roll for future trials. Inspect residency and pipeline readiness before changing quality.
+
+045 packaged smoke passed. Worker published ba8e2d3.
+
+## 046 · Broken foam in the ford and return current
+
+Derived M_CreekStreamers in the editor from M_CreekWake. Reuse each signed packet's cross-band, bend and riffle fields to carry short, uneven strands. Blend back to broad flecks between .008 and .028 m per pixel. Footfalls still read the original flecks. Rain rings, tidal motion, banks and gameplay current are unchanged. Reassign M_CreekWake on Windward to roll back. Stock Windward smoke now rejects material warnings for the new graph and previously uncovered Loam and StreamDeposits. 75 Python checks passed.
+
+Matched fixed-step 046-Base (1611–22) and Ribbons (1623–34) passed including 240 tide samples and runoff from 26.33 to 27.59 cm. In the three dry frames starting at 1614 and 1626, mean luma was 139.02 and 138.74. Bright area fell from 6.02% to 4.50% and a width estimate fell from 14.78 to 7.18 px. Local/FoamWidth046.py measures the central crop (418,510) to (1114,929), threshold 19 above a 49 px Gaussian background. Width is twice bright area divided by horizontal and vertical edge crossings. Glints also contribute.
+
+PullBase and Pull passed, 18 stills per pass over the downstream ford (+141.515 cm/s) and the bank return (−50.991 cm/s). Compare 1635–1670 with 1671–1706. Fine strands are strongest nearby. Some round flecks persist at distance. Stills do not bound shimmer. 046-Side passed 1707–12 including the footfall controls. 046-Map assigned the creek reference. Live 046-Ford (1713–24) passed both views, wet save rejection, shingle wet response .280 to .577 and runoff 26.33 to 27.57 cm. Full bed digest unchanged from 045. Channel digest excluding particle velocity is 681ba9eb08fc0ff9f86c29b586f0b79bcd8d2b4d58d339d910e15203c242395d.
+
+046-Pair passed local listen host and client movement, 27 wet and 21 dry shoreline samples, 152 nodes, 133 midpoints and runoff. 043635 retained 652 frames, p95 frame/GPU 20.94/17.77 ms and none over 33.3 ms. This short PIE sample cannot establish isolated shader cost or eliminate the intermittent startup issue. F046/O046 and package verification pending.
