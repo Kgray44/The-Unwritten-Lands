@@ -1,5 +1,6 @@
 """Source-only regression fixtures. No editor, saved assets, compiler or GPU needed."""
 import ast
+from hashlib import sha256
 import math
 from struct import pack, unpack
 from types import SimpleNamespace
@@ -147,11 +148,35 @@ class SpraysTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             Trial.patched(original+"\n")
 
+    def test_072_073_companion_v5(self):
+        # Reconstruct the other reviewed text in memory. Neither the hook
+        # nor its pin check rewrites or normalizes version lists at runtime.
+        original = (Source.ROOT/Trial.HOOK).read_text(encoding="utf8")
+        old = original.replace("in (2,3,4,5,6):", "in (2,3,4,5):").replace("in (3,4,5,6):", "in (3,4,5):")
+
+        def extend(text):
+            return text.replace("in (2,3,4,5):", "in (2,3,4,5,6):").replace("in (3,4,5):", "in (3,4,5,6):")
+
+        new = extend(old)
+        self.assertIn(original, (old, new))
+        self.assertEqual(sha256(old.encode()).hexdigest(),
+                         "12494f39f899d9aca3aa0b9d81a8b7eab253b7a256a7a2756b6b3546c00d2241")
+        self.assertEqual(sha256(new.encode()).hexdigest(),
+                         "f57a1b1ffcbf29c53afda9a7357ed4e64daba17fcca1df4469fb7a9383cff5c4")
+        before, after = Trial.patched(old), Trial.patched(new)
+        self.assertEqual(after, extend(before))
+        self.assertEqual(after.count("fir_test.prepare(u, options, player_launched, version=5)"), 1)
+        for altered in (new.replace("in (2,3,4,5,6):", "in (2,3,4,5):", 1),
+                        new.replace("in (3,4,5,6):", "in (3,4,5,6,7):"), old+"\n"):
+            with self.assertRaises(ValueError):
+                Trial.patched(altered)
+
     def test_selectors(self):
         for arm in s.ARMS:
             self.assertEqual(Trial.selection(COMMAND+arm), arm)
         bad = COMMAND+"both"
         for val in (bad+" -OutletSaved", bad+" -ClassicCoast", bad+" -StoneAudit", bad+" -RingAgeTrial",
+                    bad+" -RootAudit", bad+" -LegAudit", bad+" -RockSprayAudit", bad+" -SteeringAudit",
                     bad+" -FieldGrassControl", bad+" -Other=-fieldgrasscontrol", bad+" -MeadowChance",
                     bad+" -MeadowNativeLOD", bad+" -MeadowWork", bad+" -MeadowPace",
                     bad+" -MeadowPulse", bad+" -SteadyMeadow", bad+" -ReverseMeadow",
@@ -207,6 +232,11 @@ class SpraysTest(unittest.TestCase):
         batch.get_instance_count = lambda: 7357
         Trial.verify(u, outlet, host, island, "finish")
         self.assertEqual(receipts[-1], "GENESIS_SPRAYS finish arm=spray worlds=2 firs_each=7357 authored_m=145")
+        host.recipe = Properties(version=6)
+        with self.assertRaises(ValueError):
+            Trial.verify(u, outlet, host, island, "join")
+        with self.assertRaises(ValueError):
+            Trial.island(u, host, mesh, instance, 6)
         host.recipe = Properties(version=4)
         with self.assertRaises(ValueError):
             Trial.verify(u, outlet, host, island, "finish")

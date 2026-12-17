@@ -12,6 +12,8 @@ DEST = "/Game/UnwrittenLands/Performance/Canopy"
 HOOK = "Content/Python/Companion.py"
 OUTLET = {"1273e92ae710e35f713dd2b447e479630767ea6ca17feb56aeef42a02be53d70",
           "12494f39f899d9aca3aa0b9d81a8b7eab253b7a256a7a2756b6b3546c00d2241",
+          # 073 extends Companion's grass and bank checks to v6. The fir trial still requires v5.
+          "f57a1b1ffcbf29c53afda9a7357ed4e64daba17fcca1df4469fb7a9383cff5c4",
           "044ffa7f959584c7012183608c041a15ef1427bcfe3493d2b3fe664fbe4fd3bd",
           "2152b90446e80e517ab92e49d82cafb29e6ccd37a63addb961990bb1d3ee7044",
           "8ae99da1fb5e051b85dd9b882c0b8c3372513b75a03fe5e81f3fce139b373c6e",
@@ -26,6 +28,7 @@ REQUIRED = ("-CompanionTest", "-unattended", "-PairedFace", "-PairAudit", "-Expe
             "-CreekPair", "-MeadowAudit", "-WaymarkTest", "-FaceControls", "-GustDisplay",
             "-RainAudit", "-SwellTest", "-WindDial", "-csvGpuStats", "-csvCategories=GPUMem")
 CONFLICT = ("-outlet", "-classiccoast", "-ringage", "-ringfixed", "-stoneaudit",
+            "-rootaudit", "-legaudit", "-rocksprayaudit", "-steeringaudit",
             "-fieldgrass", "-meadowchance", "-meadowpace", "-meadowwork", "-meadownativelod",
             "-meadowpulse", "-steadymeadow", "-reversemeadow", "-settlepair", "-pairtrace", "-classicwalker",
             "-glint", "-creekflow", "-creeklens", "-cloud", "-nocloud", "-moonclouds",
