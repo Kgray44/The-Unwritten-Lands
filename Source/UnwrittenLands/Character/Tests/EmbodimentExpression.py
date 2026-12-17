@@ -3,6 +3,7 @@
 Server entry points are exercised with the actual two possessed controllers.
 The peer receives real replicated state and moves by simulated local input.
 """
+import math
 import time
 import traceback
 
@@ -534,7 +535,7 @@ def check(dt):
             u.log(f"EMBODY_HANDS setup={poses} resting={elevations()}")
             assert all_are(G.IDLE) and all(o.can_express() for o in components)
             assert not x.offer_high_five(pc, b), "offer while facing away"
-            a.set_actor_rotation(u.Rotator(yaw=b.get_actor_rotation().yaw+180.), True)
+            a.set_actor_rotation(u.Rotator(yaw=b.get_actor_rotation().yaw+170.), True)
             if "-ExplorerShots" in args:
                 mid = (a.get_actor_location()+b.get_actor_location())*.5
                 arm = a.get_component_by_class(u.SpringArmComponent)
@@ -597,13 +598,23 @@ def check(dt):
             time_s = now-frames[0].start_seconds
             u.log(f"EMBODY_HANDS {stage} t={time_s:.3f} gaps_cm={gaps} offset_cm={misses} "
                   f"upright={upright} across={forward} wrist_cm={elevations()}")
-            capture()
+            # Avoid a readback stall immediately before contact.
+            if stage != "approach" or "-FullHandShots" in args:
+                capture()
             if stage == "approach":
                 assert min(gaps)>12.
                 next_step("touch", max(.02,.81-time_s))
             elif stage == "touch":
                 assert max(misses)<3.6 and 2.8<min(gaps) and max(gaps)<6.
                 assert min(upright)>.96 and min(forward)>.82
+                for part in ("thumb_03_r","index_03_r","middle_03_r","pinky_03_r"):
+                    points = [p.mesh.get_socket_location(part) for p in pawns]
+                    depth = []
+                    for i in (0,2):
+                        axis = origin[i+1]-origin[i]
+                        v = points[i+1]-points[i]
+                        depth.append(round((v.x*axis.x+v.y*axis.y)/math.hypot(axis.x,axis.y),2))
+                    u.log(f"EMBODY_HANDS {part} signed_separation_cm={depth}")
                 if wardrobe:
                     assert min(p.get_component_by_class(u.ExplorerWardrobe).greeting_smile for p in pawns)>.8
                 next_step("release", .44)

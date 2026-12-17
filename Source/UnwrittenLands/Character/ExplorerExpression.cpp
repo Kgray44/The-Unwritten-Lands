@@ -45,7 +45,7 @@ static FVector MeetingPoint(const ACharacter* Walker, const ACharacter* Partner)
 
 // The reach envelope is for the current adult skeleton. Check a corridor
 // across both reaches, including moving blockers. No character is moved.
-static bool FaceToFace(const ACharacter* Walker, const ACharacter* Partner)
+static bool FaceToFace(const ACharacter* Walker, const ACharacter* Partner, bool bTrace = true)
 {
     if (!IsValid(Walker) || !IsValid(Partner) || Walker == Partner ||
         Walker->GetWorld() != Partner->GetWorld()) return false;
@@ -54,6 +54,7 @@ static bool FaceToFace(const ACharacter* Walker, const ACharacter* Partner)
     const FVector Forward = Gap.GetSafeNormal2D();
     if ((Walker->GetActorForwardVector() | Forward) < .978 ||
         (Partner->GetActorForwardVector() | Forward) > -.978) return false;
+    if (!bTrace) return true;
     FCollisionQueryParams Params(SCENE_QUERY_STAT(ExplorerHighFive), false, Walker);
     Params.AddIgnoredActor(Partner);
     const FVector Chest = Walker->GetActorLocation() + FVector::UpVector*55.;
@@ -270,7 +271,7 @@ bool UExplorerExpression::Offer(APlayerController* Requester, ACharacter* Compan
     return true;
 }
 
-bool UExplorerExpression::StillValid() const
+bool UExplorerExpression::StillValid(bool bOnTick) const
 {
     if (!OwnsWalker(OwnerAtStart.Get()) || !ExplorerExpression::AtRest(Cast<ACharacter>(GetOwner())) ||
         ExplorerExpression::Time(GetWorld()) >= Expression.EndSeconds) return false;
@@ -285,7 +286,11 @@ bool UExplorerExpression::StillValid() const
         Current == EExplorerGesture::Look ? EExplorerGesture::Point : EExplorerGesture::Greeting;
     const auto* Walker = CastChecked<ACharacter>(GetOwner());
     const bool Contact = Expression.Invitation == EExplorerInvitation::HighFive;
-    const bool Nearby = Contact ? (ExplorerExpression::FaceToFace(Walker, Expression.Partner) &&
+    // Both authority components tick. Resolve the symmetric sweep once
+    // per pair, while always performing a fresh sweep before acceptance.
+    const bool Trace = !bOnTick || !IsValid(Other) || !Other->IsComponentTickEnabled() ||
+        GetUniqueID() < Other->GetUniqueID();
+    const bool Nearby = Contact ? (ExplorerExpression::FaceToFace(Walker, Expression.Partner, Trace) &&
         (ExplorerExpression::MeetingPoint(Walker, Expression.Partner) - Expression.FocusPoint).SizeSquared() < 4.) :
         WithinReach(Other);
     return Nearby && IsValid(Other) && Other->Expression.Partner == GetOwner() &&
@@ -347,7 +352,7 @@ bool UExplorerExpression::CancelExpression(APlayerController* Requester, FGuid T
 void UExplorerExpression::TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick)
 {
     Super::TickComponent(Delta, Type, Tick);
-    if (GetOwner()->HasAuthority() && !StillValid()) ClearPair();
+    if (GetOwner()->HasAuthority() && !StillValid(true)) ClearPair();
 }
 
 namespace ExplorerExpression
@@ -496,7 +501,7 @@ struct FPose
         Finger(TEXT("pinky_01_r"), TEXT("pinky_02_r"), TEXT("pinky_03_r"), .2);
     }
 
-    void MeetPalm(const FVector& Contact, double T)
+    void MeetPalm(const FVector& Contact, double T, double AimYaw)
     {
         const int32 Shoulder = Find(TEXT("upperarm_r")), Elbow = Find(TEXT("lowerarm_r"));
         const int32 Hand = Find(TEXT("hand_r")), Middle = Find(TEXT("middle_01_r"));
@@ -504,7 +509,10 @@ struct FPose
             Find(TEXT("index_01_r")) < 0 || Find(TEXT("pinky_01_r")) < 0) return;
 
         const FVector Up = ActorToMesh.GetAxisZ();
-        const FVector Forward = ActorToMesh.GetAxisX(), Out = ActorToMesh.GetAxisY();
+        // Each glove is normal to the same plane even if the two actors
+        // are slightly turned. Preserve the elbow's anatomical outside.
+        const FRotator Facing(0., AimYaw, 0.);
+        const FVector Forward = ActorToMesh.RotateVector(Facing.Vector()), Out = ActorToMesh.GetAxisY();
         // Lead with an open glove, pause for contact, then recoil outward.
         // Both players evaluate these arcs on the common server clock.
         const double Away = 1. - Ease((T-.39)/.32)*Ease((1.14-T)/.22);
@@ -527,7 +535,8 @@ struct FPose
         const FVector Joint = Ray*Along + Bend*FMath::Sqrt(FMath::Max(0., Upper*Upper - Along*Along));
         Align(Shoulder, Elbow, Joint);
         Align(Elbow, Hand, Ray*Reach - Joint);
-        Palm(FVector(.16*Away, .08*Away, 1.), FVector::RightVector, false);
+        Palm(Facing.RotateVector(FVector(.16*Away, .08*Away, 1.)),
+            Facing.RotateVector(FVector::RightVector), false);
     }
 
     void Animate(const FExplorerGestureState& State, double T, const FTransform& MeshToWorld)
@@ -535,7 +544,7 @@ struct FPose
         const auto Action = State.Gesture;
         if (Action == Gesture::HighFive)
         {
-            MeetPalm(MeshToWorld.InverseTransformPosition(State.FocusPoint), T);
+            MeetPalm(MeshToWorld.InverseTransformPosition(State.FocusPoint), T, State.AimYaw);
             return;
         }
         const bool Paired = Action == Gesture::Greeting;
@@ -627,6 +636,11 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
         {
             const FVector Direction = Walker->GetActorTransform().InverseTransformPosition(State.Partner->GetActorLocation());
             LastPose.AimYaw = float(FMath::Clamp(Direction.Rotation().Yaw, -65., 65.));
+        }
+        if (State.Gesture == Gesture::HighFive)
+        {
+            const FVector Delta = Walker->GetActorTransform().InverseTransformPosition(State.FocusPoint);
+            LastPose.AimYaw = float(Delta.Rotation().Yaw);
         }
         LastPose.Partner = nullptr;
         LastStrength = Ease((Now - Cue)/.56) * Ease((State.EndSeconds - Now)/.56);

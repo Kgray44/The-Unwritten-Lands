@@ -151,7 +151,7 @@ protected:
 private:
     bool OwnsWalker(const APlayerController* Requester) const;
     bool WithinReach(const UExplorerExpression* Other) const;
-    bool StillValid() const;
+    bool StillValid(bool bOnTick = false) const;
     bool Offer(APlayerController* Requester, ACharacter* Companion, EExplorerInvitation Invitation, FVector Focus);
     bool Accept(APlayerController* Requester, FGuid Ticket, EExplorerInvitation Invitation);
     void Commit(const FExplorerGestureState& Next);
