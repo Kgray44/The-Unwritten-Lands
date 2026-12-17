@@ -5,10 +5,11 @@ opts = u.SystemLibrary.get_command_line().split()
 assert "-ExplorerCourse" in opts and "-unattended" in opts
 first = None
 last = -1
+view = None
 
 
 def check(dt):
-    global first, last
+    global first, last, view
     world = course.editor.get_game_world()
     if not world or course.done or not course.route:
         return
@@ -20,7 +21,12 @@ def check(dt):
         t = u.GameplayStatics.get_time_seconds(world)-first
         if t < 1.15:
             return
-        view = u.SubsystemBlueprintLibrary.get_local_player_subsystem(pc, u.ExplorerFraming)
+        if view is None:
+            # This standalone editor owns exactly one PIE player. UE hides
+            # the BlueprintInternalUseOnly lookup from Python.
+            views = [x for x in u.ObjectIterator(u.ExplorerFraming) if isinstance(x.get_outer(), u.LocalPlayer)]
+            assert len(views) == 1, len(views)
+            view = views[0]
         arm = pawn.get_component_by_class(u.SpringArmComponent)
         stage = min(int((t-1.15)/.45), 3)
         if stage != last:
