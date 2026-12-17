@@ -15,6 +15,7 @@ public:
     USpindrift(const FObjectInitializer& Initializer);
     virtual void TickComponent(float Delta, ELevelTick Kind, FActorComponentTickFunction* Task) override;
     void Footfall(AActor& Walker,FVector Contact,FVector Velocity,const FCoastalWater& Water,double Immersion);
+    void ScatterFoot(const FVector& Point,const FVector& Travel,double Dust,double Droplets,bool Waterline=false);
 private:
     struct FDrop
     {
@@ -25,6 +26,7 @@ private:
         bool CreekStrike=false;
         bool MouthStrike=false;
         uint8 BowSlot=0;
+        bool Dust=false;
     };
     // One pending sheet per local or remote walker. Only unreleased drops
     // use a slot. Airborne drops are independent of their source.
@@ -38,11 +40,19 @@ private:
         bool Fresh=false;
     };
     FBow Bows[4];
+#if WITH_EDITOR
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+    int32 BowQueued=0,BowReleased=0,BowCancelled=0;
+#endif
     TArray<FDrop> Drops;
     TArray<FVector> Positions;
     TArray<FColor> Colors;
     FRandomStream Stream{47653};
     FRandomStream MouthStream{91381};
+    FRandomStream RockStream{57179};
+    FRandomStream FootStream{15373};
+    double NextRock=-1.;
+    void BreakOnRock(class AIsland& Island,const FVector& Eye,const FVector& Forward,double Now);
     double NextEmit=-1., LastLog=-1.;
     bool Active=false;
     static constexpr int32 Budget=640;

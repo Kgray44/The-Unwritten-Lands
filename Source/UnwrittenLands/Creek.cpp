@@ -96,6 +96,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     }
     CreekPitch=Course.Pitch*100.;
     const bool Render=GetNetMode()!=NM_DedicatedServer;
+    if (Render) RockLips.SetNum(Obstacles.Num());
     float Gain=0.f;
     const bool Tidal=CreekMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("SwashReach")),Gain);
     const int Mouth=Course.Count-1;
@@ -218,20 +219,24 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         auto F=Coast::RillFace(double(I)/Course.Divisions,double(J)/Course.Divisions);
         const int K=(F.Y+128)*257+128+F.X;
         const double H=F.At(Z(K),Z(K+F.Step),Z(K+257*F.Step));
-        auto V=Course.Vertex(Field,X,Y,H*.01,Range.X,Range.Y,Reaches);
+        Coast::RockStrike Strike;
+        auto V=Course.Vertex(Field,X,Y,H*.01,Range.X,Range.Y,Reaches,Render ? &Strike : nullptr);
 #if !UE_BUILD_SHIPPING
         Candidates+=Range.Y-Range.X+1;
         if (Verify)
         {
-            const auto Ref=Course.Vertex(Field,X,Y,H*.01,Range.X,Range.Y);
-            if (!Unwritten::Reach::Same(V,Ref))
+            Coast::RockStrike Direct;
+            const auto Ref=Course.Vertex(Field,X,Y,H*.01,Range.X,Range.Y,{},Render ? &Direct : nullptr);
+            if (!Unwritten::Reach::Same(V,Ref) || Strike.Index!=Direct.Index || Strike.Energy!=Direct.Energy ||
+                Strike.NX!=Direct.NX || Strike.NY!=Direct.NY)
             {
                 ++Mismatches;
                 V=Ref;
+                Strike=Direct;
             }
         }
 #endif
-        if (Budget.End) Budget.Apply(Course,V,Range.X,Range.Y);
+        const double FlowScale=Budget.Apply(Course,V,Range.X,Range.Y);
         const int32 Id=P.Emplace(X*100.,Y*100.,100.*(V.Bed+V.Depth));
         if (Shared) Index.Add(Key,Id);
         CreekBounds+=FVector2D(X*100.,Y*100.);
@@ -260,8 +265,16 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
                     P[Id].Z-=100.*Coast::SwellClearance(-H*.01);
             }
             else WaterUV.Emplace(V.Along,V.Cross);
-            if (Outflow.Rate>0.) WaterArea.Emplace(Coast::WetAreaGain(V.Depth),1.+V.Impact);
-            Color.Emplace(float(.5+.25*V.VX),float(.5+.25*V.VY),float(FMath::Max(0.,V.Depth)/.11),float(V.Eddy));
+            const double Impact=Coast::Whitewater(V.Impact,FlowScale);
+            if (Outflow.Rate>0.) WaterArea.Emplace(Coast::WetAreaGain(V.Depth),1.+Impact);
+            Color.Emplace(float(.5+.25*V.VX),float(.5+.25*V.VY),float(FMath::Max(0.,V.Depth)/.11),float(FMath::Max(V.Eddy,Impact)));
+            if (Strike.Index>=0 && V.Depth>.03)
+            {
+                auto& Lip=RockLips[Strike.Index];
+                const double Energy=Strike.Energy*FlowScale*FlowScale*Coast::Ramp(.03,.15,V.Depth);
+                if (Energy>Lip.Energy)
+                    Lip={P[Id],FVector(Strike.NX,Strike.NY,0.),Energy,100.*Obstacles[Strike.Index].Top};
+            }
             N.Add(FVector::ZeroVector);
         }
         return Id;
@@ -291,6 +304,13 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     const uint64 ReachBytes=Rows.GetAllocatedSize();
 #endif
     Rows.Empty();
+    RockLips.RemoveAll([](const FRockLip& Lip){return Lip.Energy<=0.;});
+#if WITH_EDITOR
+    if (FParse::Param(FCommandLine::Get(),TEXT("RockSprayAudit")))
+        for (const auto& Lip:RockLips)
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_ROCK_LIP x=%.2f y=%.2f z=%.2f nx=%.3f ny=%.3f energy=%.6f"),
+                Lip.Local.X,Lip.Local.Y,Lip.Local.Z,Lip.Normal.X,Lip.Normal.Y,Lip.Energy);
+#endif
     CreekBounds=CreekBounds.ExpandBy(CreekPitch);
     // Stitch the uncut side of every boundary to the fine lattice. A
     // centroid fan preserves the original diagonal even at L-shaped joins.

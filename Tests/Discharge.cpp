@@ -44,6 +44,9 @@ int main()
             const auto a=r.Path[i],b=r.Path[i+1];
             const double u=(b.X-a.X)/(b.Along-a.Along),v=(b.Y-a.Y)/(b.Along-a.Along);
             double flux=0.,area=0.,before=0.;
+#ifdef RIVER_PROFILE
+            double fastest=0.;
+#endif
             double rain=0.,partial=0.,oldRain=0.;
             const double halfWidth=Mix(r.Width[i],r.Width[i+1],t)+.16;
             const double delta=2.*halfWidth/103.;
@@ -60,6 +63,9 @@ int main()
                 assert(std::hypot(p.VX,p.VY)<=1.976 && p.Bed==was.Bed && p.Depth==was.Depth);
                 assert(std::abs(p.VX*was.VY-p.VY*was.VX)<1.e-9);
                 flux+=p.Depth*delta*(p.VX*u+p.VY*v);
+#ifdef RIVER_PROFILE
+                fastest=std::max(fastest,p.VX*u+p.VY*v);
+#endif
                 const double rise=.03*std::round(std::min(1.,p.Depth/.11)*255.)/255.;
                 const double through=delta*(p.VX*u+p.VY*v);
                 const double ratio=WetAreaGain(p.Depth);
@@ -69,6 +75,10 @@ int main()
                 reverse+=p.VX*u+p.VY*v<-.01;
             }
             assert(area>0. && flux>0.);
+#ifdef RIVER_PROFILE
+            std::printf("PROFILE %u %.5f %.6f %.5f %.5f %.5f %.5f\n",seed,Mix(a.Along,b.Along,t),
+                (a.Z-b.Z)/(b.Along-a.Along),area,flux/area,fastest,Mix(r.Turn[i],r.Turn[i+1],t));
+#endif
             assert(std::abs(partial/flux-Supply(.5))<.001);
             assert(std::abs(rain/flux-1.35)<.001);
             double e=std::abs(rain/(d.Rate*Supply(1.))-1.);

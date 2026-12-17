@@ -188,17 +188,18 @@ struct Rill
     // A completed course can supply one immutable row per segment for
     // the duration of a patch walk. The immediate path remains the control.
     RillVertex Vertex(const Field& field,double x,double y,double floor,int first=1,int last=BendCapacity-1,
-                      std::span<const Unwritten::Reach::FTerms> rows={}) const
+                      std::span<const Unwritten::Reach::FTerms> rows={},RockStrike* strike=nullptr) const
     {
+        if (strike) *strike={};
         if (Count>1 && rows.size()==size_t(Count-1))
-            return Project<true>(field,x,y,floor,first,last,rows.data());
-        return Project<false>(field,x,y,floor,first,last,nullptr);
+            return Project<true>(field,x,y,floor,first,last,rows.data(),strike);
+        return Project<false>(field,x,y,floor,first,last,nullptr,strike);
     }
 
 private:
     template<bool Prepared>
     RillVertex Project(const Field& field,double x,double y,double floor,int first,int last,
-                       const Unwritten::Reach::FTerms* rows) const
+                       const Unwritten::Reach::FTerms* rows,RockStrike* strike=nullptr) const
     {
         RillVertex v;
         v.Bed=floor;
@@ -334,9 +335,8 @@ private:
             v.VX=dx*flow.Forward-dy*flow.Left;
             v.VY=dy*flow.Forward+dx*flow.Left;
             v.Eddy=flow.Turbulence;
-            for (const auto& rock:Rocks)
-                rock.Divert(x,y,level,v.VX,v.VY,v.Impact);
-            v.Eddy=std::max(v.Eddy,v.Impact);
+            for (size_t i=0;i<Rocks.size();++i)
+                Rocks[i].Divert(x,y,level,v.VX,v.VY,v.Impact,strike,int(i));
         }
         return v;
     }

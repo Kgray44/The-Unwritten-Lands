@@ -22,7 +22,7 @@ void Check(const Field& field, bool reference=false)
 {
     int reads=0;
     auto sample=[&](int k) { ++reads; return HeightCm(field,k); };
-    for (int version : {0,1,2,6})
+    for (int version : {0,1,2,LatestRecipe+1})
         assert(TraceCreek(field,version,true,sample).Count==0);
     assert(TraceCreek(field,3,false,sample).Count==0 && reads==0);
     const auto a=TraceCreek(field,3,true,sample);

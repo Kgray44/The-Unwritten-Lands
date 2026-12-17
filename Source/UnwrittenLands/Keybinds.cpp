@@ -2,6 +2,7 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerInput.h"
+#include "GameFramework/Character.h"
 #include "HAL/FileManager.h"
 #include "InputKeyEventArgs.h"
 #include "Misc/FileHelper.h"
@@ -157,6 +158,46 @@ bool AHorizonController::BindLocalKey(FKey Original, FKey Physical, FString& Rea
 bool AHorizonController::ResetLocalKeys(FString& Reason)
 {
     return StoreKeys({},Reason);
+}
+
+void AHorizonController::PostProcessInput(const float DeltaTime,const bool bGamePaused)
+{
+    Super::PostProcessInput(DeltaTime,bGamePaused);
+    auto* Walker=Cast<ACharacter>(GetPawn());
+    if (Walker!=SteeringPawn.Get())
+    {
+        Steering.Reset();
+        SteeringPawn=Walker;
+    }
+    if (!Walker || !IsLocalController() || bGamePaused || IsMoveInputIgnored() ||
+        FMath::Abs(GetInputAnalogKeyState(EKeys::Gamepad_LeftX))>.1f ||
+        FMath::Abs(GetInputAnalogKeyState(EKeys::Gamepad_LeftY))>.1f)
+    {
+        Steering.Reset();
+        return;
+    }
+    // InputKey has already mapped the physical buttons into logical travel keys.
+    const auto Held=[this](FKey Key){return int(IsInputKeyDown(Key) && !BoundKey(Key).IsMouseButton());};
+    const int ForwardAxis=Held(EKeys::W)-Held(EKeys::S), RightAxis=Held(EKeys::D)-Held(EKeys::A);
+    const FVector Pending=Walker->GetPendingMovementInputVector();
+    const double Strength=Pending.Size2D();
+    const FRotator Basis(0.,GetControlRotation().Yaw,0.);
+    const FVector Target=Basis.RotateVector(FVector(ForwardAxis,RightAxis,0.).GetSafeNormal());
+    if (Strength<.001 || FMath::Abs(Pending.Z)>.001 || (Pending|Target)<.9999*Strength)
+    {
+        Steering.Reset();
+        return;
+    }
+    // Rotate just the confirmed keyboard contribution before movement consumes
+    // it. Do not consume or resubmit the movement buffer, or filter camera yaw.
+    const auto Intent=Steering.Step(ForwardAxis,RightAxis,DeltaTime);
+    const FVector Correction=Basis.RotateVector(FVector(Intent.Forward,Intent.Right,0.))-Target;
+    if (!Correction.IsNearlyZero()) Walker->AddMovementInput(Correction.GetSafeNormal(),float(Strength*Correction.Size()));
+#if WITH_EDITOR
+    static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("SteeringAudit"));
+    if (Audit) UE_LOG(LogTemp,Display,TEXT("GENESIS_STEER axes=%d,%d direction=%.4f,%.4f strength=%.3f result=%.3f"),
+        ForwardAxis,RightAxis,Intent.Forward,Intent.Right,Strength,Walker->GetPendingMovementInputVector().Size2D());
+#endif
 }
 
 bool AHorizonController::InputKey(const FInputKeyEventArgs& Params)
