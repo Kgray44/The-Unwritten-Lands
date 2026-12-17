@@ -117,6 +117,11 @@ void UFieldCamera::EndPlay(const EEndPlayReason::Type Reason)
     if (auto* Pawn=Cast<APawn>(GetOwner())) Pawn->ReceiveControllerChangedDelegate.RemoveDynamic(this,&UFieldCamera::DriverChanged);
     if (Action.Goal==Intent::Raised) RefreshIntent(true);
     Release();
+    // An ordinary shutter may finish after lowering, never after travel.
+    PendingId=0;
+    PendingPath.Reset();
+    Draft=FFieldPrint{};
+    Driver.Reset();
     if (auto* Layer=Hands.Get())
     {
         Layer->Equipment.Reset();

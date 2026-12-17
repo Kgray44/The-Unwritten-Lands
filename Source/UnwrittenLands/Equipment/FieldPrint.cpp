@@ -1,6 +1,7 @@
 #include "FieldCamera.h"
 #include "../Horizon.h"
 #include "../Camera/FreeGazeCamera.h"
+#include "../UI/WayfinderHUD.h"
 #include "Async/Async.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
@@ -236,9 +237,13 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated)
             if (!Temporary.IsEmpty())
             {
                 auto& Files=IFileManager::Get();
+                const auto* Local=Kit ? Kit->Driver.Get() : nullptr;
+                const auto* HUD=Local ? Cast<AWayfinderHUD>(Local->GetHUD()) : nullptr;
                 Ok=Ok && Kit && Kit->FinishingStudy && Kit->PendingId==Ticket &&
                     Kit->PendingPath==Path && Kit->Action.Ticket==Ticket && Kit->Looking() &&
-                    Kit->Driver.IsValid() && Kit->Driver->GetPawn()==Kit->GetOwner() &&
+                    Local && Local->IsLocalController() && Local->GetPawn()==Kit->GetOwner() &&
+                    Local->GetViewTarget()==Kit->GetOwner() && !Local->IsPaused() && !Local->bShowMouseCursor &&
+                    HUD && !HUD->IsFieldMenuOpen() &&
                     FPlatformTime::Seconds()-Kit->Started<=5. &&
                     !FScreenshotRequest::IsScreenshotRequested() && !GIsHighResScreenshot &&
                     Files.Move(*Path,*Temporary,false,false,false,true);
