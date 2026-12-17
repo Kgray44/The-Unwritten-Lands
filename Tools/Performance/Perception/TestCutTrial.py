@@ -59,6 +59,7 @@ class Tests(unittest.TestCase):
                          "1fc66e4a81b584b1b436dff4f14f8452e6160df3f1e6d0b8962b92c0fa5b5450")
         self.assertEqual(diff.count("--- a/"), 4)
         self.assertIn("MeadowCutStudy", diff)
+        self.assertIn("Recipe.Version==5 && MeadowRange==48.f", diff)
         self.assertIn("GetNetMode()==NM_Standalone", diff)
         self.assertIn("MeadowTiles.Contains(Key)", diff)
         self.assertIn("CutWindow.Cancel()", diff)

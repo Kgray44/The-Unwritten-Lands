@@ -28,7 +28,7 @@ class Stages(unittest.TestCase):
                     "074": "86bb2108b7a7bd4780dad33550b3d23ab5ba3a146ed7f627c58f6a8f7692242a"}
         expected["075"] = expected["074"]
         expected["076"] = "0b1f4efb02398f93542d5e7d9f47f197c0c9b4802b8efd510022c2ceec4287e8"
-        expected["077"] = expected["080"] = expected["076"]
+        expected["077"] = expected["080"] = expected["recipe7"] = expected["076"]
         self.assertEqual(sha256(delta.encode()).hexdigest(), expected[patch.verify_sources(root)])
         subprocess.run(["git", "apply", "--check", "--whitespace=error", "-"],
                        input=delta.encode(), cwd=root, check=True, timeout=10)

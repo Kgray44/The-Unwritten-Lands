@@ -21,6 +21,14 @@ HEADERS = {
     "CoastField.h": "ab0bdb421d0ce9b1d87d5411b331baf07124edab",
     "CoastLandform.h": "a43d6023f3a1096b2969966ee4eab63303b5619a",
 }
+# The same Meadow.cpp appears with two terrain revisions. Keep each
+# coastline together. Accepting each file independently permits mixtures.
+SMOOTH_BED = {
+    "CoastField.h": "ac39a494f0f4ae02c092afc38eee2dfae13b1425",
+    "CoastLandform.h": "335c4d9ebf0bf926e7039416112d41ef11b7b6b7",
+    "CoastRill.h": "4e02c11e028b08d04d986d51e4d902bf3642ff63",
+}
+SEATED = "46df23f7aa2dd8be979d90793ce39babba798cf8"
 # Match the complete placement source to one header set and the exact
 # transformed source. 073 keeps the v5 height branch. Its fine bed normal
 # precedes the decision and Marram seating follows FitGrass. Neither is
@@ -32,7 +40,7 @@ MEADOW = {
     "93780f908bce88c9e6a29c9d29a78509e6c61875": (  # 072
         {**LEGACY_HEADERS, "StoneClearance.h": "80184951d10121ed22b4e1a191e811cd332ef003"},
         "f71fa063a1b13a0135c0f4635e2ccc9ac3722f0d"),
-    "46df23f7aa2dd8be979d90793ce39babba798cf8": (  # 073
+    SEATED: (  # 073
         {**HEADERS, "StoneClearance.h": "80184951d10121ed22b4e1a191e811cd332ef003",
          "CoastRill.h": "2dddd953f4511908e358226bc0423be4d3966a40",
          "CoastRoots.h": "fd9ee1d5e8201922a40a4b5fc85b1125eeb3f40a"},
@@ -86,13 +94,17 @@ def checked(path, expected):
     return text
 
 
-def reviewed(root):
+def reviewed(root, *, smooth_bed=None):
     text, digest = bounded(root / SOURCE / "Meadow.cpp")
     if digest not in MEADOW:
         raise ValueError("Review changed placement")
     pins, _ = MEADOW[digest]
-    headers = {name: checked(root / SOURCE / name, pin) for name, pin in pins.items()}
-    return text, {name: headers[name] for name in HEADERS}
+    headers = {name: bounded(root / SOURCE / name) for name in pins}
+    found = {name: pair[1] for name, pair in headers.items()}
+    smooth = digest == SEATED and found == {**pins, **SMOOTH_BED}
+    if (not smooth and found != pins) or (smooth_bed is not None and smooth != smooth_bed):
+        raise ValueError("Review mixed or changed meadow terrain inputs")
+    return text, {name: headers[name][0] for name in HEADERS}
 
 
 def meadow(root):

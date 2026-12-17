@@ -1,6 +1,6 @@
 """Print the standalone, Development Editor-only fixed-lens experiment.
 
-No asset changes or independent engine invocation. Use on clean 080 inputs,
+No asset changes or independent engine invocation. Use on reviewed inputs,
 separately from the paired observer, and remove the complete diff to withdraw.
 """
 import difflib
@@ -24,7 +24,10 @@ IF = "#if WITH_EDITOR && UE_BUILD_DEVELOPMENT\n"
 
 def generate(name, source):
     raw = source.encode()
-    if sha1(b"blob %d\0" % len(raw)+raw).hexdigest() != PINS[name]:
+    allowed = (PINS[name],)
+    if name == "Horizon.h":
+        allowed += ("28d0547a0f757ce2ebd88faf77b8497212f13f2d",)
+    if sha1(b"blob %d\0" % len(raw)+raw).hexdigest() not in allowed:
         raise ValueError("Review changed camera and generation sources")
     if name == "Horizon.h":
         source = once(source, '#pragma once\n\n', '#pragma once\n#include "Performance/Perception/CutWindow.h"\n')
@@ -102,7 +105,7 @@ def generate(name, source):
 
 
 def patch(root=ROOT):
-    if verify_sources(root) != "080":
+    if verify_sources(root) not in ("080", "recipe7"):
         raise ValueError("Review cut trial on the current island")
     parts = []
     for name in PINS:

@@ -122,7 +122,7 @@ def generate(path, text):
 
 
 def patch(root=stage.ObserverPatch.ViewTrial.ROOT):
-    if stage.verify_sources(root) not in ("076", "077", "080"):
+    if stage.verify_sources(root) not in ("076", "077", "080", "recipe7"):
         raise ValueError("Review plant recorder with the selected island")
     chunks = [stage.ObserverPatch.patch(root)]
     for path in PATHS:

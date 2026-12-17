@@ -43,6 +43,23 @@ class ChanceTest(unittest.TestCase):
                                 patch.dict(files, {name: changed}), self.assertRaises(ValueError):
                             Trial.reviewed(Trial.ROOT)
 
+    def test_terrain_generations_are_indivisible(self):
+        pins, _ = Trial.MEADOW[Trial.SEATED]
+        for mask in range(8):
+            files = {"Meadow.cpp": Trial.SEATED, **pins}
+            for bit, (name, digest) in enumerate(Trial.SMOOTH_BED.items()):
+                if mask & (1 << bit):
+                    files[name] = digest
+            with self.subTest(mask=mask), patch.object(
+                    Trial, "bounded", side_effect=lambda p: (p.name, files[p.name])):
+                if mask not in (0, 7):
+                    with self.assertRaises(ValueError):
+                        Trial.reviewed(Trial.ROOT)
+                    continue
+                self.assertEqual(Trial.reviewed(Trial.ROOT, smooth_bed=mask == 7)[0], "Meadow.cpp")
+                with self.assertRaises(ValueError):
+                    Trial.reviewed(Trial.ROOT, smooth_bed=mask != 7)
+
     def test_exact_generated_outputs(self):
         source = Trial.meadow(Trial.ROOT)
         digest = hashlib.sha256(Trial.patch(Trial.ROOT).encode()).hexdigest()
