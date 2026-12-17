@@ -121,13 +121,7 @@ static void verify(int Set,const std::vector<Patch>& Work)
         };
         auto Replay=[&](double X,double Y)
         {
-            demand(Cursor<N,I,"extra sample");
-            if (bits(X)!=Trace[Cursor][0] || bits(Y)!=Trace[Cursor][1])
-            {
-                std::fprintf(stderr,"set=%d index=%u/%u pitch=%.17g stock=(%.17g,%.17g) trial=(%.17g,%.17g)\n",
-                    Set,Cursor,N,P.Pitch,std::bit_cast<double>(Trace[Cursor][0]),std::bit_cast<double>(Trace[Cursor][1]),X,Y);
-                demand(false,I,"sample order");
-            }
+            demand(Cursor<N && bits(X)==Trace[Cursor][0] && bits(Y)==Trace[Cursor][1],I,"sample order");
             ++Cursor;
             return floorAt(X,Y,P.Pitch);
         };

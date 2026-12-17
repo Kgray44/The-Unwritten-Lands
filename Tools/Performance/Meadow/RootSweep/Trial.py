@@ -56,9 +56,6 @@ FILTER = GUARD+"""
     const bool CheckX=Reaches(Base.X,Across.X,Along.X);
     const bool CheckY=Reaches(Base.Y,Across.Y,Along.Y);
     const bool Diagonal=Reaches(Base.X+Base.Y,Across.X+Across.Y,Along.X+Along.Y);
-#else
-    // Fast math can move a tangent sample across a lattice boundary.
-    constexpr bool CheckX=true, CheckY=true, Diagonal=true;
 #endif
 """
 
@@ -67,9 +64,13 @@ def change(source):
     checked(HEADER, source.encode("utf8"))
     line = "    Vec A=Point(7);"
     source = once(source, line, FILTER+line)
+    # Preserve the original calls literally for every unqualified compiler.
+    calls = source[source.index("        Cross(A.X,B.X);"):source.index("        A=B;")]
+    filtered = calls
     for call, flag in (("A.X,B.X", "CheckX"), ("A.Y,B.Y", "CheckY"), ("A.X+A.Y,B.X+B.Y", "Diagonal")):
         line = f"        Cross({call});"
-        source = once(source, line, f"        if ({flag}) Cross({call});")
+        filtered = once(filtered, line, f"        if ({flag}) Cross({call});")
+    source = once(source, calls, GUARD+"\n"+filtered+"#else\n"+calls+"#endif\n")
     line = "    const double Det=Across.X*Along.Y-Across.Y*Along.X;"
     return once(source, line, GUARD+"\n    if (!CheckX || !CheckY) return Gap;\n#endif\n"+line)
 

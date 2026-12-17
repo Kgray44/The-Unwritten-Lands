@@ -24,7 +24,7 @@ class TestRootSweep(unittest.TestCase):
     def test_single_reviewed_header(self):
         output = Trial.change(self.before)
         self.assertEqual(hashlib.sha256(output.encode()).hexdigest(),
-                         "e87e224b0ad3554f5cb1bd2dcd20d1ecd3510a42486d0b3faaac661a00c62784")
+                         "d709ebf3a541f3eceeb233193eed977ba41f541b3644011e7422c8ede682fd96")
         patch = Trial.patch()
         self.assertEqual([line for line in patch.splitlines() if line.startswith(("--- ", "+++ "))],
                          ["--- a/"+Trial.HEADER, "+++ b/"+Trial.HEADER])
@@ -33,10 +33,17 @@ class TestRootSweep(unittest.TestCase):
 
     def test_sampler_and_order_unchanged(self):
         after = Trial.change(self.before)
-        self.assertEqual(after.count(Trial.GUARD), 2)
-        self.assertIn("constexpr bool CheckX=true, CheckY=true, Diagonal=true;", after)
-        interior = Trial.GUARD+"\n    if (!CheckX || !CheckY) return Gap;\n#endif\n"
-        restored = after.replace(Trial.FILTER, "").replace(interior, "")
+        self.assertEqual(after.count(Trial.GUARD), 3)
+        blocks = after.split(Trial.GUARD+"\n")
+        original = optimized = blocks[0]
+        for block in blocks[1:]:
+            active, tail = block.split("#endif\n", 1)
+            fast, _, stock = active.partition("#else\n")
+            original += stock+tail
+            optimized += fast+tail
+        self.assertEqual(original, self.before)
+        interior = "    if (!CheckX || !CheckY) return Gap;\n"
+        restored = optimized.replace(Trial.FILTER.split("\n", 1)[1].split("#endif")[0], "").replace(interior, "")
         for guard in ("CheckX", "CheckY", "Diagonal"):
             restored = restored.replace(f"if ({guard}) Cross(", "Cross(")
         self.assertEqual(restored, self.before)
