@@ -236,6 +236,7 @@ struct Rill
         // Cut a low shelf into broad, sheltered gravel bars. Leave the
         // tight outer bends, narrow springs and steep rapids on their original profile.
         v.Bed=f>=1. ? floor : std::min(floor,Mix(cut,floor,join));
+        v.Gravel=1.-Ramp(.055*bar,bar,bank);
         if (Shelves && bank>0. && f<1. && bar>.52 && inner>-.89 && fall<.16)
         {
             const double deposit=Ramp(.52,1.81,bar)*Ramp(-.62,.67,inner+.27)
@@ -245,10 +246,14 @@ struct Rill
             const double toe=std::max(0.,v.Bed-level-.04);
             const double barEnd=std::min(blend,bar+.45);
             const double shelf=1.-Ramp(std::min(.44*bar,.6*barEnd),barEnd,bank);
-            v.Bed-=deposit*shelf*(.69*toe/(1.+1.65*toe));
+            const double incision=deposit*shelf*(.69*toe/(1.+1.65*toe));
+            v.Bed-=incision;
+            // Expose the finer mineral layer where the shelf cuts through
+            // turf. Break up its edge with the bed's existing sediment fields.
+            const double exposure=Ramp(.03,.10,incision)*(.58+.22*silt+.10*grit);
+            v.Gravel=Mix(v.Gravel,1.,exposure);
         }
         v.Depth=bank>0. ? -std::clamp(v.Bed-level,.001,.13) : level-v.Bed;
-        v.Gravel=1.-Ramp(.055*bar,bar,bank);
         v.Wet=1.-Ramp(0.,std::min(bar*.75,.31+.13*silt),bank);
         if (v.Depth>0.)
         {

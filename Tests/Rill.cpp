@@ -32,8 +32,9 @@ bool Trial(const Field& field)
     Rill bars;
     bars.Build(field,TraceCreek(field,4,true,z),z,true);
     assert(r.Count==bars.Count);
-    int lowered=0;
+    int lowered=0,exposed=0;
     std::map<Key,RillVertex> nodes;
+    std::map<Key,double> modifiedDepths;
     std::set<Key> cells;
     r.Cells([&](int i,int j)
     {
@@ -46,7 +47,12 @@ bool Trial(const Field& field)
             auto v=r.Vertex(field,X,Y,floorM(X,Y));
             const auto shelf=bars.Vertex(field,X,Y,floorM(X,Y));
             assert(shelf.Bed<=v.Bed && v.Bed-shelf.Bed<.42);
-            assert(shelf.Gravel==v.Gravel && shelf.Wet==v.Wet);
+            assert(shelf.Gravel>=v.Gravel && shelf.Gravel<=1. && shelf.Wet==v.Wet);
+            if (shelf.Gravel!=v.Gravel)
+            {
+                assert(v.Depth<0. && v.Bed-shelf.Bed>=.03-1.e-8);
+                exposed+=int(shelf.Gravel>v.Gravel+.08);
+            }
             assert(shelf.VX==v.VX && shelf.VY==v.VY && shelf.Eddy==v.Eddy);
             assert((shelf.Depth>0.)==(v.Depth>0.));
             if (v.Depth>0.) assert(shelf.Depth==v.Depth && shelf.Bed==v.Bed);
@@ -55,6 +61,7 @@ bool Trial(const Field& field)
                 assert(shelf.Depth<=-.03999 && shelf.Depth>=v.Depth);
                 assert(std::hypot(X,Y)>6.);
                 lowered+=int(v.Bed-shelf.Bed>.05);
+                if (shelf.Depth!=v.Depth) modifiedDepths[{x,y}]=shelf.Depth;
             }
             assert(v.Depth>=-.130001 && v.Depth<=Rill::MaxDepth+1.e-6);
             assert(std::isfinite(v.Bed) && v.Gravel>=v.Wet && v.Gravel<=1.);
@@ -72,7 +79,49 @@ bool Trial(const Field& field)
     });
     if (!r.Count) { assert(nodes.empty()); return false; }
     assert(cells.size()<330000);
-    if (field.Seed==1166 && field.Radius==512.) assert(lowered>500);
+    // A dry corner can still move a wet edge. Sample both triangles with
+    // BedAt's signed centimetres and quantized runoff, outside the tide.
+    int mixed=0,expanded=0;
+    double largestChange=0.;
+    for (auto [x,y]:cells)
+    for (int step : {1,-1})
+    {
+        const int i=x+(step<0),j=y+(step<0);
+        const Key keys[]={{i,j},{i+step,j},{i,j+step}};
+        double old[3],next[3],rise[3];
+        int positive=0;
+        bool tidal=false;
+        for (int k=0;k<3;++k)
+        {
+            const auto& node=nodes.at(keys[k]);
+            tidal|=node.Bed+node.Depth<.69;
+            old[k]=float(node.Depth*100.);
+            const auto changed=modifiedDepths.find(keys[k]);
+            next[k]=changed==modifiedDepths.end()?old[k]:float(changed->second*100.);
+            rise[k]=3.*std::round(std::clamp(float(old[k])/11.f,0.f,1.f)*255.f)/255.;
+            positive+=int(old[k]>0.);
+        }
+        if (tidal || !positive || positive==3) continue;
+        ++mixed;
+        for (double wetness : {0.,1.})
+        for (int a=1;a<8;++a)
+        for (int b=1;a+b<8;++b)
+        {
+            const int weights[]={a,b,8-a-b};
+            double before=0.,after=0.;
+            for (int k=0;k<3;++k)
+            {
+                before+=weights[k]*(old[k]+wetness*rise[k])/8.;
+                after+=weights[k]*(next[k]+wetness*rise[k])/8.;
+            }
+            assert(after>=before);
+            expanded+=int(before<=0. && after>0.);
+            largestChange=std::max(largestChange,after-before);
+        }
+    }
+    printf("shelf exposed=%d mixed=%d expanded=%d peak_delta_cm=%.5f\n",exposed,mixed,expanded,largestChange);
+    if (field.Seed==1166 && field.Radius==512.) assert(mixed>0);
+    if (field.Seed==1166 && field.Radius==512.) assert(lowered>500 && exposed>0);
     const auto& src=r.Path[0];
     const auto& mouth=r.Path[r.Count-1];
     // Cross each inland join at walking scale. A hard change of segment

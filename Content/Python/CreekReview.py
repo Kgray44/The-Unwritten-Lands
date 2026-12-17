@@ -255,6 +255,12 @@ def tick(dt):
                 aim.z=island.water_at(mid,now).surface_z+15.
                 eye=mid-across*340.-along*((340.+offset)*math.tan(math.radians(20.)))
                 eye.z=island.sample_environment(eye).floor_z+150.
+                if "-ShelfLow" in args:
+                    # Look down the shelf at grazing incidence. Keep the
+                    # wet margin and the upper grass seam together in frame.
+                    eye=aim-along*280.-across*85.
+                    eye.z=island.sample_environment(eye).floor_z+68.
+                    aim.z=island.sample_environment(aim).floor_z
                 stand(mid-along*760.)
                 lens=pawn.get_component_by_class(u.CameraComponent)
                 lens.set_absolute(True,True,False)

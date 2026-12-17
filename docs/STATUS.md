@@ -720,3 +720,19 @@ Before integration, Local/PostBar051.cpp compared the original and trial vertex 
 051-Margins 061014 repeated the same paired route with extra pre-capture checks. Peers agreed on 1,611 wet / 44 reversing / 3,177 dry margin samples. 619 retained frames, p95 frame/GPU 23.06/17.23 ms and none above 33.3 ms. This does not resolve the intermittent startup problem. 051-Strand and 051-Meadow passed save, new, earlier, continue, selected, invalid and sample checks between versions 2/3 and 1/2. All save tests used isolated Probe slots.
 
 051-Repeat used -CloudMips after the normal repeat window deferred for another editor lease. 061314 retained 647 frames at 21.64/17.59 ms p95 frame/GPU, none over 33.3 ms. T_CloudMask reached 11 of 11 levels at frame 190 in both worlds. The slow start did not recur in this instrumented run. F051/O051 and package publication pending.
+
+F051/O051 keep cac59ce. Sections 115–117 taper naturally and the stones appear seated, but the green turf still dominates parts of the shelf. Check finer gravel at low angle next. The 060810 slow cloud interval lasted about 9.4 s. Residency alone has not explained it. Retain the v4 reader on rollback to the previous new-world default. A 050 binary cannot open v4 visits.
+
+052 work in progress. Use the additional cut on the dry v4 shelf to expose more of the existing mineral material between 3 and 10 cm of lowering. Preserve the soak mask. Compare the same side at 116,1,400 including a new low angle. The new mixed-triangle test samples signed dry and wet depths with no runoff and full runoff. It deliberately excludes tidal displacement. Validation pending.
+
+051 published with the shelf generator on new islands. Keep 051 as the v4 rollback for this material pass.
+
+## 052 · Fine gravel on sheltered bends
+
+F051 requested a close look at the exposed shelf. 052-LowBase and LowTrial use -ShelfLow on section 116, positive 4 m (2003→2005 and 2004→2006). The exposed mineral patch reaches into the green turf in both sun and rain. The wet view still looks smooth. Across the channel 1984→2007 and 1985→2008 the change is slight. No new geometry, materials or scatter pass.
+
+Local/Rill052 on Windward found 699 points gaining over .08 gravel. O051 requested checks between nodes. In 3,703 non-tidal mixed triangles, 154 of 155,526 barycentric observations became wet from v3 to v4 across both runoff endpoints. Peak signed depth change 2.838 cm. This is the shelf introduced in 051. Local/Mask052 compared 051 and 052 on the same v4 nodes over 12 flowing routes. Bed, depth, wet mask, along/across, current and eddy values matched exactly. No gravel loss.
+
+052-Lenses adds -CreekLensPair after the paired capture. With the host and peer cameras over different reaches the local field read .3986 / 1.0000, and the two creek material instances read .3853 / 1.0000. Expected specular is calculated, not read back from the GPU. 052-Ford 2009–20 passed through the tidal outlet and retained 1,507 shingle instances. The standalone Python suite passed 77 tests.
+
+052-Weather 2021–25 passed all five faces. Tempest near-white crop 13.955% versus 13.968% in 051. Bed and channel digests unchanged. 052-Pair 062716 passed runoff at 17.096 cm, 603 retained frames, p95 frame/GPU 24.94/17.71 ms, 5 over 33.3 ms. 052-Lenses 062455 retained the slow start with 36/396 over 50 ms. The first 35 GPU frames over 45 ms had median cloud shadow/cloud 66.94/25.37 ms. Last 150 returned to .83/.74 ms. F052/O052 and package publication pending.

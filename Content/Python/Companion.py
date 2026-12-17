@@ -41,6 +41,47 @@ assert not override_front or paired_wind
 pair_audit = "-PairAudit" in u.SystemLibrary.get_command_line()
 balanced = "-PairBalanced" in u.SystemLibrary.get_command_line()
 quality_keys = ["+key G","-key G","+key G","-key G"] if balanced else []
+creek_lenses = "-CreekLensPair" in u.SystemLibrary.get_command_line()
+lens_targets = []
+
+def place_creek_lenses(worlds,now):
+    # Run after the ordinary paired movement capture. Keep both characters
+    # in place and move only their local cameras along the actual course.
+    island=gs.get_actor_of_class(worlds[0],u.Island)
+    candidates=[p+u.Vector(0.,0.,175.) for p in island.trace_creek_course() if p.z>130.]
+    assert len(candidates)>10
+    eyes=sorted(candidates,key=lambda p:island.rain_at(p,now+.75))
+    lens_targets[:]=[eyes[0],eyes[-1]]
+    for world,eye in zip(worlds,lens_targets):
+        pawn=gs.get_player_character(world,0)
+        lens=pawn.get_component_by_class(u.CameraComponent)
+        lens.set_absolute(True,True,False)
+        lens.set_world_location_and_rotation(eye,u.Rotator(roll=0.,pitch=-70.,yaw=0.),False,True)
+
+def check_creek_lenses(worlds):
+    readings=[]
+    for label,world,target in zip(("host","peer"),worlds,lens_targets):
+        island=gs.get_actor_of_class(world,u.Island)
+        eye=gs.get_player_camera_manager(world,0).get_camera_location()
+        assert (eye-target).length()<1.,(label,eye,target)
+        surface=island.get_editor_property("creek_material")
+        assert surface.get_name()=="M_CreekStorm"
+        film,=[c.get_material(0) for c in island.get_components_by_class(u.ProceduralMeshComponent)
+               if isinstance(c.get_material(0),u.MaterialInstanceDynamic)
+               and c.get_material(0).get_editor_property("parent")==surface]
+        stamp=gs.get_game_state(world).get_server_world_time_seconds()
+        # 10 Hz climate ticks may precede the capture by a frame or more.
+        rain=[island.rain_at(eye,stamp-i*.02) for i in range(9)]
+        read=film.get_scalar_parameter_value
+        local=read("RainIntensity")
+        dry,scatter=read("WaterSpecular"),read("RainScatter")
+        assert abs(dry-.21)<.001 and abs(scatter-.42)<.001
+        assert min(rain)-.005<=local<=max(rain)+.005,(label,local,rain)
+        u.log(f"GENESIS_LENS view={label} time={stamp:.3f} eye={eye} field={rain[0]:.4f} "
+              f"material={local:.4f} expected_specular={dry*(1.-scatter*local):.5f}")
+        readings.append((film,local))
+    assert readings[0][0]!=readings[1][0] and readings[1][1]-readings[0][1]>.04
+    u.log("GENESIS_LENS PASS distinct local creek material inputs")
 
 def scene_quality():
     return [u.SystemLibrary.get_console_variable_int_value("sg."+group+"Quality")
@@ -168,6 +209,11 @@ def tick(dt):
             return
         now = gs.get_time_seconds(host)
         if now < after:
+            return
+        if lens_targets:
+            check_creek_lenses((host,peer))
+            u.log("GENESIS_PAIR PASS local listen server and remote client")
+            finish()
             return
         walkers = [gs.get_all_actors_of_class(w, u.Character) for w in (host,peer)]
         local = gs.get_player_character(host,0)
@@ -420,6 +466,11 @@ def tick(dt):
                     if override_front:
                         assert abs(speed-14.863)<.02 and 1.2<gain<1.25
             assert (here-local.get_actor_location()).length() > 350
+            if creek_lenses:
+                assert paired_face and not paired_moon and "-unattended" in options
+                place_creek_lenses((host,peer),now)
+                after=now+.75
+                return
             u.log("GENESIS_PAIR PASS local listen server and remote client")
             finish()
         stage += 1
