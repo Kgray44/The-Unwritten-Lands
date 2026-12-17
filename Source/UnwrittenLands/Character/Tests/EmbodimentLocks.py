@@ -200,9 +200,17 @@ def reel(path,control,check_pixels=False,lark=False):
     if control:
         from PIL import Image
         original,prior,before,_ = read(control,True)
-        if (original!=flags-{"-explorerfullhair"} or set(prior)&set(frames) or
+        change = "-explorerlark" if lark else "-explorerfullhair"
+        if (original!=flags-{change} or set(prior)&set(frames) or
                 not np.allclose(before,pose,rtol=0.,atol=[.02,.02,.001])):
-            raise ValueError("Need distinct frames of the same take with just the solver changed")
+            raise ValueError("Need distinct frames of the same take changing only "+change)
+        if lark:
+            # Keep wind, inertia and pose identical when judging only the
+            # new strands. Use the same field checks on the original cut.
+            baseline,_ = reel(control,None)
+            if not np.allclose(fields,np.array([values for _,values in baseline]),rtol=0.,atol=.0001):
+                raise ValueError("The two cuts have different motion inputs")
+            print("Matched Wren and Lark guide fields")
         if check_pixels:
             pixels(prior,frames)
         for title,section in (("dry",range(12,35)),("rain",range(125,148))):
@@ -225,6 +233,8 @@ if __name__=="__main__":
     parser.add_argument("--check-pixels",action="store_true",help="Check the matching 1014 x 550 TurnReel areas")
     parser.add_argument("--lark",action="store_true",help="Check the additional upper layers")
     args = parser.parse_args()
+    if args.check_pixels and args.lark:
+        parser.error("Use the motion offset check only for a change of solver on Wren")
     if args.check_pixels and not args.control:
         parser.error("Check pixels against a matching --control")
     if args.solver and args.control:
