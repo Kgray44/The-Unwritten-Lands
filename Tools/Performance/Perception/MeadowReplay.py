@@ -16,17 +16,60 @@ SKY = ((70, -325, 0, 48), (395, -28, 0, 50), (527, -325, 0, 50),
 COSTS = (50, 300, 120)
 
 
-def verify_sources():
-    root = Path(__file__).resolve().parents[3]
+# Only the tile scheduling function is byte-identical. Version 073 adds
+# root fitting after acceptance. A matching count says nothing about heights.
+SOURCE_SETS = {
+    "072": ("3a316dc02edd0db4fa94a238712a5cf01ff4b0af9f1b1e016c2da895945122ed",
+            "b2c0d7b27b6523b6f8a0edf266c2f2dce574f344a9fe564959bbf2c5ac74894d", None),
+    "073": ("ffbd41e43a3fd61ff2faaaa3444a1708b52ee493195656a1e826111d4c0e95bb",
+            "0352074c7de6412d8ebad7c98f7168937799dd7cd4832aac75f69e557fd8815d",
+            "c76ddfd51fd316f94e53cf0cbefdfbb957ac10958f32bb84b7b77b10beae5a34"),
+    "074": ("ffbd41e43a3fd61ff2faaaa3444a1708b52ee493195656a1e826111d4c0e95bb",
+            "6c2ff20acf80370ce37752ee451e90f2da29d2935469234abbb59cd7ad077056",
+            "c76ddfd51fd316f94e53cf0cbefdfbb957ac10958f32bb84b7b77b10beae5a34"),
+}
+
+
+def source_set(meadow, island, roots):
+    for version, (m, h, r) in SOURCE_SETS.items():
+        if (meadow, island) == (m, h) and (r is None or roots == r):
+            return version
+    raise ValueError("Review changed or mixed meadow inputs")
+
+
+def verify_sources(root=Path(__file__).resolve().parents[3]):
+    def read(name):
+        with (root/name).open("rb") as source:
+            data = source.read(131073)
+        if len(data) > 131072:
+            raise ValueError("Oversized source input")
+        return data.replace(b"\r\n", b"\n")
+
+    base = "Source/UnwrittenLands/"
+    meadow = read(base+"Meadow.cpp")
+    digest = sha256(meadow).hexdigest()
+    roots = sha256(read(base+"CoastRoots.h")).hexdigest() if digest == SOURCE_SETS["073"][0] else None
+    version = source_set(digest, sha256(read(base+"Horizon.h")).hexdigest(), roots)
+    if version == "074":
+        if sha256(read(base+"CoastWake.h")).hexdigest() != "dcfc4882026e730e30f739cda97574899310fbfea8257c5177f7ff994c874a06":
+            raise ValueError("Review changed wake dependencies")
+        # Same meadow admission code. A held diagonal can change the input route.
+        version = {
+            "98af2c0581157e915fe3d33166e9a9dbb0cb26a14388885cacf40391d3428411": "074",
+            "b7be8b6210a322392dadf79a2c5f55cc56460e64ce2109d15b491b8b51087f4d": "075",
+        }.get(sha256(read(base+"CoastSteering.h")).hexdigest())
+        if version is None:
+            raise ValueError("Review changed steering dependencies")
+    a, b = meadow.index(b"void AIsland::UpdateMeadow"), meadow.index(b"void AIsland::AddMeadowTile")
+    if sha256(meadow[a:b]).hexdigest() != "3c0f6a485bdebdf9b3e02100f91d15ddbe5553f1179e578b859c3c62f6cd0cfe":
+        raise ValueError("Review changed scheduling assumptions")
     for name, digest in (
-        ("Source/UnwrittenLands/Meadow.cpp", "3a316dc02edd0db4fa94a238712a5cf01ff4b0af9f1b1e016c2da895945122ed"),
         ("Tools/Performance/Meadow/MeadowReplay.h", "593a5dab2d35db63d744d92791ba0f9918b0691322d5cf794eec0d9924fa197f"),
         ("Source/UnwrittenLands/Performance/Meadow/TileBudget.h", "74623a68aaf5b482ffedf6fb86f2004333ae4d2c983ce5e8d4c3aafc57d339fe"),
     ):
-        with (root/name).open("rb") as source:
-            data = source.read(131073)
-        if len(data) > 131072 or sha256(data.replace(b"\r\n", b"\n")).hexdigest() != digest:
+        if sha256(read(name)).hexdigest() != digest:
             raise ValueError("Recheck 070 replay assumptions against "+name)
+    return version
 
 
 def b05():

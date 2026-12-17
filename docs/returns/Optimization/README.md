@@ -396,3 +396,19 @@ The initial 065 source composition refused seven stale trial checks. Reviewed up
 Optimization on [#35](https://github.com/Kgray44/The-Unwritten-Lands/pull/35) based on Core `906db1f`. The [O00/O07 release reader](O00-Outlier070.md) at `05eda4f` separates the hidden solver. 070 peaked at 180.9366 ms, 071 at 30.1427 ms. **FAIL** 60 Hz paired mean. The cause remains unconfirmed. [O06](O06-Deferral.md) found every usable retained local gauge row already in warning across three runs. The [O00 trace stop proposal](O00-TraceStop.md) at `f30a33f` uses the existing PIE host on the instrumented route only. Core owns any actual integration.
 
 [O05 rain bounds](O05-RainBounds.md), `8cc22a2`, reconciled 253 of 1,282 skipped probes on Sky, none on Water. [O04 waterline](O04-Waterline.md), `1137dcb`, verified 27 adjustments across 32 strikes in the two 071 views. No time or visual benefit inferred. **PASS** for 411 current and 79 historical executions on the isolated source merge tree `6305428` combining Core's local `3efae93` (including O11 `6c43bcc`) with `ec1387b`. An initial run had seven Git errors due to the Windows environment mock. This branch includes the one-file [#11](https://github.com/Kgray44/The-Unwritten-Lands/pull/11) fix `25c067e` without changing inherited Git settings. The historical groups use the exact reviewed inputs. **NOT RUN** for the patched trace in PIE, production scheduling, live perception, independent endpoints and packaged performance. Roll back with the individual scoped changes. Keep the untraced repeat separate.
+
+## 072 · O11 key census
+
+The [O11.9–10 return](O11-Keys.md) on `codex/optimization-meadow-keys` at `66e3e6a` adds a bounded read-only turnover experiment to the observer integrated from [#33](https://github.com/Kgray44/The-Unwritten-Lands/pull/33). Native math and Python checks passed. Actual in-engine results remain **NOT RUN**. Core owns the six-file diff and matched diagnostic. Omit the trial for stock behavior.
+
+## 073 · Foot contact and root fit
+
+[073 evidence](O11-073.md) · Core `35f0629`, Optimization through `76e1d67`. All ten retained slow intervals occurred during the first retained second. V5 key decisions remain comparable under fixed inputs. Placement changed. Combined isolated sources passed 446 current and 79 historical checks. Production caching and culling remain disabled.
+
+## 074 · Meadow costs and wake history
+
+[Stage accounting](O11-Stages.md) at `acb30bb` and `03b517b` adds an opt-in editor timing arm to [#36](https://github.com/Kgray44/The-Unwritten-Lands/pull/36). [Limb history](O11-Limbs.md) at `32cccb3` rejects a single delayed update and checks the previous flow at both feet. **PASS** for 539 isolated tests on 074 with the earlier character overlay. **FAIL** for four stale #37 inputs in the separate newer-character rehearsal. **NOT RUN** for either live diagnostic. Keep the stock update and the existing package owner.
+
+## 075 · Sleeve and combined character controls
+
+[Release evidence](O11-075.md) at `05b8afd` supersedes the earlier direction claim on 074. **PASS** for the 075 Sleeve archive and 547 isolated checks against the integrated character, including the four #37 checks previously blocked by changed inputs. **NOT RUN** for live stage or enhanced wake diagnostics. No production promotion.

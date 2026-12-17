@@ -5,9 +5,19 @@ import unittest
 from .MeadowForecast import (Delta, HORIZON, Job, MAX_COLD, MAX_FRAMES, MAX_WARM,
                              Pose, RESERVE, Shadow, Stock, TTL, desired, forecast)
 from .MeadowReplay import COSTS, b05, observations, pan, replay, verify_sources
+from .MeadowReplay import SOURCE_SETS, source_set
 
 
 class MeadowChecks(unittest.TestCase):
+    def test_coherent_source_inputs(self):
+        old, current = SOURCE_SETS["072"], SOURCE_SETS["073"]
+        for version, fields in SOURCE_SETS.items():
+            self.assertEqual(source_set(*fields), version)
+        for bad in ((old[0], current[1], current[2]), (current[0], old[1], current[2]),
+                    (*current[:2], None), (*current[:2], "changed")):
+            with self.assertRaises(ValueError):
+                source_set(*bad)
+
     def test_revision_and_sparse_receipts(self):
         verify_sources()
         host, sky = dict(observations()).values()
