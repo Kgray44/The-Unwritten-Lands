@@ -137,7 +137,7 @@ class SameStride(course.Course):
                 return
             assert all(1.16 < rate < 1.20 for rate in self.spans), self.spans
             assert self.contacts[1] > 1, self.contacts
-            assert min(self.transition) > 1.155, self.transition[:8]
+            assert min(self.transition) > 1.155, [(i,r) for i,r in enumerate(self.transition) if r <= 1.155][:10]
             course.finish("PASS same stride, support and speed through two camera changes")
             return
         assert self.move.is_moving_on_ground()

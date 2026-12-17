@@ -67,4 +67,5 @@ private:
     FVector PreviousVelocity = FVector::ZeroVector;
     bool bScaled = false;
     float AppliedRate = 1.f;
+    float NearReturnTime = 0.f;
 };

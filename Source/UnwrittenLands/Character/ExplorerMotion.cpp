@@ -60,7 +60,8 @@ void UExplorerMotion::TickComponent(float Delta, ELevelTick Type, FActorComponen
     auto* Anim = Mesh->GetAnimInstance();
     // First person hides only the owner's leader, not the walking body.
     // Match gait to the same skeletal clock without adding another graph.
-    const bool HiddenOwner = Mesh->bOwnerNoSee && Walker->IsLocallyControlled();
+    const bool LocalOwner = Walker->IsLocallyControlled();
+    const bool HiddenOwner = Mesh->bOwnerNoSee && LocalOwner;
     const USkeletalMeshComponent* Display = Mesh.Get();
     if (HiddenOwner)
     {
@@ -72,7 +73,15 @@ void UExplorerMotion::TickComponent(float Delta, ELevelTick Type, FActorComponen
     const bool Visible = Display && Display->WasRecentlyRendered(.18f);
     // A glance above the horizon must not slow the legs on the first
     // frame back. Foot traces and lean still require visible geometry.
-    const bool Playing = Visible || (HiddenOwner && Display);
+    // On the return to third person the last-render time on the leader
+    // is stale until the renderer submits it again. Bridge only that gap.
+    if (!LocalOwner || !bFitNearStride || !Mesh->IsVisible())
+        NearReturnTime = 0.f;
+    else if (HiddenOwner)
+        NearReturnTime = Display ? .18f : 0.f;
+    else
+        NearReturnTime = Visible ? 0.f : FMath::Max(0.f, NearReturnTime - Delta);
+    const bool Playing = Visible || (HiddenOwner && Display) || NearReturnTime > 0.f;
     static const FName Unarmed(TEXT("ABP_Unarmed_C"));
     const bool CanScale = bMatchSprint && Playing && Anim && Anim->GetClass()->GetFName() == Unarmed &&
         !Anim->IsAnyMontagePlaying() && !Walker->IsPlayingRootMotion() && !Walker->bIsCrouched;
