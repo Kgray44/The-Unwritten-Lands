@@ -15,6 +15,7 @@ Optimization owns only the new roots below. The campaign began on `codex/optimiz
 | O08 Adaptive Fidelity | Fidelity/ | Lead, local policy only |
 | O09 Seamless Arrival | Arrival/ | Lead, readiness and hitch evidence |
 | O10 Qualification | Qualification/, Meadow/Audit and Meadow/Route | Lead, route matrix, UE CSV metrics and comparisons |
+| [O11 The Living Lens](O11.md) | Perception/ | Lead, world demand, O00 diagnostics and O10 P01–P16 qualification |
 
 Each assignment includes its own Oxx.md here. PRs and records carry candidate revisions. No agent may change shared source, configuration, assets, tools, launcher or worker. Wayfinder owns settings, Embodiment owns the character and Fidelity reviews appearance.
 
