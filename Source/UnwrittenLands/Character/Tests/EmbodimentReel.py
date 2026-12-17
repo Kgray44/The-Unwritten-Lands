@@ -82,6 +82,11 @@ def tick(dt):
         if start is None:
             if portrait_override:
                 assert wardrobe.portrait.get_material(0).get_editor_property("parent").get_name() == portrait_override
+            if "-lindensheencontrol" in args:
+                assert portrait_override=="M_LindenFace"
+                # Change only this pawn's surface. Keep the temple inset,
+                # the mesh, the weather clock and every spring unchanged.
+                wardrobe.portrait.get_material(0).set_scalar_parameter_value("LockDiffusion",0.)
             start, first, last = now, pawn, now
             coast = gs.get_actor_of_class(world, u.Island)
             coast.set_editor_property("transition_seconds", 3.)
@@ -125,6 +130,12 @@ def tick(dt):
             assert math.isfinite(shift) and shift <= 2.501
             samples.append(wet)
             if index % 24 == 0:
+                if portrait_override=="M_LindenFace":
+                    face = wardrobe.portrait.get_material(0)
+                    inset = face.get_scalar_parameter_value("TempleInsetCm")
+                    diffusion = face.get_scalar_parameter_value("LockDiffusion")
+                    assert abs(inset-.52)<.001 and diffusion==float("-lindensheencontrol" not in args)
+                    u.log(f"EMBODY_FINISH frame={index} inset={inset:.3f} diffusion={diffusion:.3f}")
                 fov = pawn.get_component_by_class(u.CameraComponent).get_editor_property("field_of_view")
                 u.log(f"EMBODY_REEL frame={index} wet={wet:.3f} drift={shift:.3f} fov={fov:.1f}")
                 assert abs(fov-45.) < 1.

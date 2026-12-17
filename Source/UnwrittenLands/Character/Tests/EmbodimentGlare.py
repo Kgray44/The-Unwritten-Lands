@@ -45,6 +45,15 @@ def reel(path):
     samples = re.findall(r"EMBODY_REEL frame=(\d+) wet=([\d.]+) drift=([\d.]+) fov=([\d.]+)",text)
     if len(samples)!=13 or any(int(s[0])!=24*i or float(s[3])!=45 for i,s in enumerate(samples)):
         raise ValueError("Mismatched lens readings")
+    control = "-lindensheencontrol" in {k.lower() for k in args}
+    if face=="M_LindenFace":
+        surface = re.findall(r"EMBODY_FINISH frame=(\d+) inset=([\d.]+) diffusion=([\d.]+)",text)
+        if surface!=[(str(24*i),"0.520","0.000" if control else "1.000") for i in range(13)]:
+            raise ValueError("Linden material readings missing or mismatched")
+        if control:
+            face += " sheen control"
+    elif control:
+        raise ValueError("Linden required for sheen control")
     return face,files,samples
 
 
@@ -65,6 +74,12 @@ def compare(a,b):
     runs = [reel(p) for p in (a,b)]
     if runs[0][0]==runs[1][0] or set(runs[0][1]) & set(runs[1][1]) or runs[0][2]!=runs[1][2]:
         raise ValueError("Need separate takes with distinct finishes and matched lens, drift and wetness")
+    if "M_LindenFace sheen control" in (runs[0][0],runs[1][0]):
+        if (runs[0][0],runs[1][0])!=("M_LindenFace sheen control","M_LindenFace"):
+            raise ValueError("Use Linden control then Linden with the same inset")
+        print("Matched inset with LockDiffusion 0 then 1")
+    else:
+        print("Whole portrait comparison, including any difference in lock position")
     for name,files,_ in runs:
         print(name,files[0].name,files[-1].name)
         for region,*spec in REGIONS:
