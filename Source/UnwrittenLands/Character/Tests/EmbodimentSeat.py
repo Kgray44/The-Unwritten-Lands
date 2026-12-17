@@ -1,0 +1,184 @@
+"""Grounded rest on the disposable course. No world, bindings or saved views changed."""
+import math
+import time
+import traceback
+
+import unreal as u
+from GenesisPlayer import player_launched
+
+args = set(u.SystemLibrary.get_command_line().split())
+assert {"-Embodiment","-ExplorerCourse","-ExplorerSoleStudy","-ExplorerOutfit",
+        "-ExplorerExpression","-ExplorerBody","-ExplorerRequests","-CheckExplorerSeams",
+        "-CheckExplorerBoots","-WaymarkTest","-RenderOffscreen","-unattended","-benchmark","-fps=24"} <= args
+level = u.get_editor_subsystem(u.LevelEditorSubsystem)
+editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
+gs = u.GameplayStatics
+G = u.ExplorerGesture
+reel = "-SeatReel" in args
+deadline = time.monotonic()+150.
+done = False
+first = None
+places = (("slope",3270,18000,16036,0),("ledge",2000,18746,16000,90),
+          ("wall",3827,18000,16000,0),("step",2545,18000,16000,0),
+          ("flat",2000,18000,16000,0))
+stage = -1
+index = 0
+mode = u.PropertyAccessChangeNotifyMode.NEVER
+samples = 0
+stills = (6,24,34,50,86,133,172,204,249,279,306,373)
+
+
+def finish(result):
+    global done, deadline
+    u.log("EMBODY_EXPRESSION "+result)
+    done = True
+    deadline = time.monotonic()+8.
+    if level.is_in_play_in_editor():
+        level.editor_request_end_play()
+
+
+def place(pawn):
+    global stage, index
+    stage += 1
+    index = -38
+    name,x,y,z,yaw = places[stage]
+    pawn.set_actor_location(u.Vector(x,y,z+half+8.),False,True)
+    pawn.set_actor_rotation(u.Rotator(yaw=yaw),False)
+    pc.set_control_rotation(u.Rotator(yaw=127.,pitch=-8.))
+    u.log("EMBODY_SEAT placing "+name)
+
+
+def tick(dt):
+    global first, pc, half, index, last, origin, ref, stale, current, samples
+    if done:
+        if not level.is_in_play_in_editor() or time.monotonic()>=deadline:
+            u.unregister_slate_post_tick_callback(token)
+            u.SystemLibrary.quit_editor()
+        return
+    try:
+        if player_launched():
+            finish("DEFER player")
+            return
+        assert time.monotonic()<deadline
+        world = editor.get_game_world()
+        if not world or gs.get_time_seconds(world)<2.:
+            return
+        now = gs.get_time_seconds(world)
+        pawn = gs.get_player_character(world,0)
+        radius = pawn.capsule_component.get_scaled_capsule_half_height()
+        arm = pawn.get_component_by_class(u.SpringArmComponent)
+        expr = pawn.get_component_by_class(u.ExplorerExpression)
+        hands = pawn.get_component_by_class(u.ExplorerHands)
+        dress = pawn.get_component_by_class(u.ExplorerWardrobe)
+        if first is None:
+            first, half, pc = pawn, radius, pawn.get_controller()
+            assert hands and expr and dress and dress.boots.is_visible()
+            pc.toggle_clean_view()
+            arm.set_editor_property("socket_offset",u.Vector(0,0,0),mode)
+            place(pawn)
+            return
+        assert pawn==first and radius==half and pawn.get_controller()==pc and pc.get_view_target()==pawn
+        i = index
+        index += 1
+        if i<0:
+            return
+        assert pawn.character_movement.is_moving_on_ground()
+        pos = pawn.get_actor_location()
+        if i==0:
+            assert expr.can_express() and abs(math.remainder(pawn.get_actor_rotation().yaw-places[stage][4],360.))<.1
+            if stage<4:
+                assert not expr.perform_gesture(pc,G.SIT),places[stage]
+                assert expr.expression.gesture==G.IDLE
+                u.log("EMBODY_SEAT rejected "+places[stage][0])
+                place(pawn)
+                return
+            origin = pos.copy()
+        else:
+            assert abs(now-last-1./24.)<.003,(i,now-last)
+        last = now
+
+        def cmd(name):
+            u.SystemLibrary.execute_console_command(world,name,pc)
+
+        drop = expr.seated_amount()
+        def bone(name):
+            return pawn.mesh.get_socket_location(name)
+        pelvis = bone("pelvis")
+        lengths = [(bone(a+"_"+s)-bone(b+"_"+s)).length() for s in ("l","r")
+                   for a,b in (("thigh","calf"),("calf","foot"),("upperarm","lowerarm"),("lowerarm","hand"))]
+        if i==0:
+            ref = lengths
+            assert min(ref)>15.,ref
+        assert max(abs(a-b) for a,b in zip(lengths,ref))<.15,(i,ref,lengths)
+        if i<=452:
+            assert (pos-origin).length()<.5 and abs(pawn.get_actor_rotation().yaw)<.1,(pos,origin)
+        if i<312:
+            t = min(1.,max(0.,(i-52.)/192.))
+            pc.set_control_rotation(u.Rotator(yaw=127.-323.*t*t*(3.-2.*t),pitch=-8.-6.*drop))
+            arm.set_editor_property("target_arm_length",155.-43.*drop,mode)
+            arm.set_editor_property("target_offset",u.Vector(0.,0.,-5.-44.*drop),mode)
+            if i==12:
+                assert hands.request_sit() and not hands.request_sit()
+                assert expr.expression.gesture==G.SIT
+                stale = expr.expression.ticket.copy()
+            if 54<=i<=262:
+                assert drop>.999 and abs(pelvis.z-16014.5)<.2,(i,drop,pelvis)
+                assert abs(pelvis.x-1984.)<.2 and abs(pelvis.y-18000.)<.2
+            if i==309:
+                assert expr.expression.gesture==G.IDLE and drop==0. and not hands.request_stand(stale)
+            points = u.ProceduralMeshLibrary.get_section_from_procedural_mesh(dress.cloak,0)[0]
+            assert len(points)==2139
+            low = min(p.z for p in points)+dress.cloak.get_world_location().z-16000.
+            assert math.isfinite(low)
+            u.log(f"EMBODY_SITTING i={i} drop={drop:.4f} pelvis={pelvis.z-16000.:.3f} "
+                  f"hand={bone('hand_r').z-16000.:.3f} wool={low:.3f}")
+            if i%3==0 or 12<=i<=54 or 263<=i<=300:
+                cmd(f"ExplorerSeamSurvey {i}")
+                cmd(f"ExplorerSoleSurvey 0 {i}")
+        elif i==312:
+            pc.set_control_rotation(u.Rotator(yaw=0.,pitch=-30.))
+            assert hands.request_sit() and expr.expression.gesture==G.SIT
+            current = expr.expression.ticket.copy()
+            assert not hands.request_stand(stale)
+        elif i==355:
+            assert drop>.999
+            pc.toggle_view()
+        elif i==373:
+            cam = gs.get_player_camera_manager(world,0).get_camera_location()-pos
+            u.log(f"EMBODY_SEAT first eye={cam}")
+            assert dress.portrait.get_editor_property("owner_no_see") and dress.cloak.get_editor_property("owner_no_see")
+            assert abs(cam.z+3.51)<3. and abs(cam.x-30.)<2.,cam
+        elif i==379:
+            assert hands.request_stand(current) and not hands.request_stand(current)
+        elif i==396:
+            cam = gs.get_player_camera_manager(world,0).get_camera_location()-pos
+            assert expr.expression.gesture==G.IDLE and drop==0. and abs(cam.z-72.49)<3.,cam
+            pc.toggle_view()
+        elif i==406:
+            assert hands.request_sit() and expr.expression.gesture==G.SIT
+        elif i==452:
+            assert drop>.999
+            cmd("Input.+key W")
+        elif i==456:
+            assert pawn.get_velocity().length()>30. and expr.expression.gesture==G.IDLE
+            assert not expr.perform_gesture(pc,G.SIT)
+        elif i==470:
+            cmd("Input.-key W")
+            assert drop==0. and pos.x>origin.x+35.
+        elif i==502:
+            assert pawn.get_velocity().length()<1. and expr.can_express()
+            assert samples==(312 if reel else len(stills))
+            if reel:
+                u.log("EMBODY_FILM PASS seat 312 frames")
+            finish("PASS seat slope ledge wall step timed rise first person stand movement")
+            return
+        if (i<312 if reel else i in stills):
+            cmd("Shot")
+            samples += 1
+    except Exception:
+        u.log_error(traceback.format_exc())
+        finish("FAIL")
+
+
+token = u.register_slate_post_tick_callback(tick)
+level.editor_request_begin_play()
