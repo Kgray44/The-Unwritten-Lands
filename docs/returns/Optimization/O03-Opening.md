@@ -193,3 +193,21 @@ In the same four 050 rows of the table, the median preceding CPUUsage_Idle value
 CSV processing time peaked at 4.45, 59.28, 52.60 and 15.08 ms. Only Repeat and Control had a CSV processing spike of this size. The maximum on the six onset predecessors was 1.76 ms. Installed CsvProfiler.cpp records writer elapsed time separately from age since the processing thread's last update. Its explicit game-thread catch-up path has a warning and stall scopes. No such warning was found and no stall counter was available. Missing counters cannot rule out contention.
 
 **NOT RUN** for attribution. In a quiet Core trial retain the opening, sprint and both toggles. Compare one normal capture and one minimal-instrumentation run with an independent lightweight scheduler and TaskGraph trace. Inspect blocked versus ready time, RDG work, profiler workers and other processes around the onset. Keep movement, ambient settings and Storm fixed. A matched Glints comparison needs more than one control. Do not reduce the water shader or change scheduling on this evidence.
+
+## 051 and 052 · Cloud stalls and low-GPU hitches
+
+**FAIL** for reliable opening pacing. In a 31-capture archive through 052-Pair, four runs had rows with all five signals together. FrameTime exceeded 33.3 ms, GPUTime and the render thread's visibility wait exceeded 50 ms each, and cloud shadow and cloud volume each exceeded 10 ms. The retained counts were 31 each on 039-Pair, 044-Pair and 045-Pair, then 71 on 051-Pair. Across the full archive 164 of 296 slow rows met all five thresholds. Another 90 had positive GPUTime at most 20 ms. These descriptive groups do not establish causes or exhaust the slow rows.
+
+| Paired PIE Tempest, Balanced | Retained | Frame / GPU p95 ms | Over 33.3 ms | Five signals together | Slow with GPU ≤20 ms |
+|---|---:|---:|---:|---:|---:|
+| 051-Pair | 221 | 142.11 / 134.46 | 73 | 71 | 1 |
+| 051-Margins, extra pre-join checks | 619 | 23.06 / 17.23 | 0 | 0 | 0 |
+| 051-Repeat, cloud mip observer | 647 | 21.64 / 17.59 | 0 | 0 | 0 |
+| 052-Pair | 603 | 24.94 / 17.71 | 5 | 0 | 5 |
+| 052-Lenses, separate camera diagnostic | 396 | 108.40 / 109.19 | 36 | 33 | 1 |
+
+Raw indices start at zero. The first 76 rows of 051-Pair accounted for 9.385 seconds including the five normally discarded rows. At 75→76 shadow time fell from 80.00 to 3.64 ms and visibility wait from 127.90 to 0.79. At 76→77 GPUTime fell from 129.18 to 17.53. At 77→78 FrameTime fell from 142.73 to 21.21. The independent 052-Lenses run spent about 4.22 seconds in its 36 retained slow rows. Its shadow time fell near 38→39. Desired texture data was 8.43% at this recovery and 100% in 051. Neither observed recovery required an abrupt fall in aggregate local or nonlocal memory use. An aggregate percentage cannot identify the cloud texture's residency.
+
+UE 5.9 SceneVisibility.cpp wraps a dynamic mesh pipe wait in the visibility scope. Tasks can run during the wait. SceneRendering.cpp measures DrawSceneCommand_StartDelay from enqueue to render callback start. These scopes overlap work on other threads and can cover different frames. Do not add them. The five 052-Pair hitches instead fell before sprint release, with 13.48–14.81 ms GPUTime. Trace the scheduler, tasks and CSV workload separately there. Route inputs match, but observed travel varied from 14.74 to 16.01 m.
+
+**NOT RUN** for a controlled intervention. On the same v4 build, alternate the ordinary shadow path and the existing temporary NoCloudShadow control, with identical mip observers. Verify every directional light in each PIE world, keep cloud volume and quality fixed, and separate startup cache conditions. Capture an untreated slow start before drawing conclusions from a smooth control. Revert the diagnostic by omitting the flag and restarting the test editor. No reduced-shadow setting is recommended for play.

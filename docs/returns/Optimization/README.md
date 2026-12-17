@@ -190,3 +190,16 @@ Optimization lead on `codex/optimization-trials` owns the Pipeline subdirectorie
 | [O10](O10.md#050--in-memory-glints-control) | **PASS** for 121 tests, 27 paired captures in the archive suite and one separate Glints control | Record actual per-camera material parameters alongside the next trace |
 
 No live code or material was changed by this return. Roll back by omitting the proposed integration and diagnostic switches. No packaged speedup, sustained qualification or owner acceptance. The local guard checks each drive for participating writes. External applications, cloud tasks and processes that never loaded the guard remain outside its control.
+
+## 051 and 052 · Fine gravel and startup variability
+
+Optimization lead on `codex/optimization-trials` owns the readers. The separate `codex/optimization-rill-pages` branch owns the Runoff subdirectories under both performance roots. Fidelity and Optimization returned independent reviews on [051](https://github.com/Kgray44/The-Unwritten-Lands/commit/cac59cef77def3fa1931961e137bce5a9bf4127d) and [052](https://github.com/Kgray44/The-Unwritten-Lands/commit/07444595d0def9d441040e4679dbcf886512a801) using the reference Tempest route. Core retains integration and all runtime decisions.
+
+| Return | Observed evidence | Next action |
+|---|---|---|
+| [O02 / O05](O02.md#051--fine-grid-water-lookup) · [#19](https://github.com/Kgray44/The-Unwritten-Lands/pull/19) at fd269fb | **PASS** for 50 fields and 36 detached timing pairs. **NOT RUN** against a live Unreal map | Verify every corner first, then time original, reserved and paged storage separately |
+| [O03](O03-Opening.md#051-and-052--cloud-stalls-and-low-gpu-hitches) · 4263068 | **FAIL** for consistent opening pacing. Severe cloud stalls appeared in 051-Pair and 052-Lenses. All five slow frames in 052-Pair had GPUTime below 15 ms | Separate the two profiles and isolate cloud shadows with per-world checks |
+| [O04](O04.md#052--camera-local-creek-response) · b93b6f0 | **PASS** for distinct local material inputs after capture | Verify the gravel channel and wet highlights in motion |
+| [O10](O10.md#051-and-052--separate-reference-worlds-and-camera-diagnostics) | **PASS** for 125 offline tests, 31 matched identities and the separate lens diagnostic | Carry the reference recipe, source revision and control flags into every comparison |
+
+Omit the optional diffs to retain Core behavior. The offline readers change no runtime settings. **NOT RUN** for linked trials, controlled startup, sustained gameplay and owner acceptance. Storage admission checks cover participating local writes only. They cannot stop external applications, cloud jobs or processes that did not load the rule.
