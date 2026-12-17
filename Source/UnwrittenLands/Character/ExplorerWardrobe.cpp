@@ -3,6 +3,7 @@
 #include "ExplorerDrape.h"
 #include "ExplorerLocks.h"
 #include "Engine/Texture2D.h"
+#include "Engine/StaticMesh.h"
 #include "RHITypes.h"
 #include "ExplorerGear.h"
 #include "ExplorerExpression.h"
@@ -110,7 +111,9 @@ struct FExplorerHair
         Load.Response=Look.HairResponse;
         Load.Bounce=Response;
         Load.Gravity=Gravity;
-        Guides->Advance(Load,Dt,bReset);
+        const bool bAdvanced=Guides->Advance(Load,Dt,bReset);
+        CSV_CUSTOM_STAT_GLOBAL(WandererAdvances,int32(bAdvanced),ECsvCustomStatOp::Accumulate);
+        (void)bAdvanced;
         // Retain the old three readouts as samples of the actual simulated
         // outer layer. They are no longer the drives for the visible hair.
         constexpr int Sectors[3]={12,18,6};
@@ -727,9 +730,23 @@ void UExplorerWardrobe::BeginPlay()
             {
                 Face->SetTextureParameterValue(TEXT("HairFlow"),HairField.Get());
                 Face->SetScalarParameterValue(TEXT("UseHairFlow"),1.f);
+                if (Face->K2_GetTextureParameterValue(TEXT("HairFlow"))!=HairField.Get() ||
+                    Face->K2_GetScalarParameterValue(TEXT("UseHairFlow"))!=1.f)
+                {
+                    Face->SetScalarParameterValue(TEXT("UseHairFlow"),0.f);
+                    HairField=nullptr;
+                }
             }
         }
         SetAppearance(Appearance);
+    }
+    if (bSimulateHairVolume)
+    {
+        if (HairField)
+            UE_LOG(LogTemp,Log,TEXT("EMBODY_HAIR bound mesh=%s finish=%s guides=%d"),
+                *GetNameSafe(PortraitAsset.Get()),*GetNameSafe(PortraitFinish.Get()),ExplorerLocks::Rig::Count);
+        else
+            UE_LOG(LogTemp,Warning,TEXT("EMBODY_HAIR unavailable, using legacy motion"));
     }
     if (Wool && Body->GetBoneIndex(TEXT("neck_01"))!=INDEX_NONE)
     {

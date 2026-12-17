@@ -18,6 +18,7 @@ counters = (
     "Ticks/SkeletalMeshComponent",
     "WandererHair",
     "WandererGuides",
+    "WandererAdvances",
     "WandererCloth",
     "WandererDisplay",
     "WandererPose",
@@ -193,8 +194,14 @@ if __name__ == "__main__":
                 if args.full_hair:
                     baseline += ["ExplorerDrapeHair"]
                     candidate = baseline + ["ExplorerFullHair"]
-                    if runs[0][1].get("WandererGuides") or not runs[1][1].get("WandererGuides"):
-                        parser.error("Expect a guide timing only on the second take")
+                    if "ExplorerSienna" in runs[0][0]["character"]:
+                        baseline.append("ExplorerSienna")
+                        candidate.append("ExplorerSienna")
+                    for key in ("WandererGuides","WandererAdvances"):
+                        trial = runs[1][1].get(key)
+                        if (runs[0][1].get(key) or not trial or
+                                trial["n"] < .95*(runs[1][0]["raw_frames"]-10)):
+                            parser.error("Need active guides only on the second take for >=95% of frames")
                 else:
                     candidate = baseline + ["ExplorerDrapeHair"]
                 materials = ("M_ChestnutFace",)*2

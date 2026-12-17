@@ -179,10 +179,16 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
             if (bOutfit && !Walker->FindComponentByClass<UExplorerWardrobe>())
             {
                 auto* Dress = NewObject<UExplorerWardrobe>(Walker, NAME_None, RF_Transient);
+                // A Wren player should not have to know the history of the
+                // portrait experiments to get the complete simulation.
+                const bool FullHair=FParse::Param(FCommandLine::Get(),TEXT("ExplorerFullHair")) ||
+                    (!FParse::Param(FCommandLine::Get(),TEXT("unattended")) &&
+                     FParse::Param(FCommandLine::Get(),TEXT("ExplorerWren")) &&
+                     !FParse::Param(FCommandLine::Get(),TEXT("ExplorerLegacyHair")));
                 // Keep the editable outfit defaults for all other play sessions.
                 if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerSienna")))
                     Dress->Appearance.SkinTone=FLinearColor::FromSRGBColor(FColor(153,111,84));
-                if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerSwing")))
+                if (FullHair || FParse::Param(FCommandLine::Get(), TEXT("ExplorerSwing")))
                     Dress->TurnResponse=.86f;
                 if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerGlance")))
                     Dress->GripGlance=1.f;
@@ -213,10 +219,10 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
                     FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Tailor/M_TrackLeather")))
                     Dress->BootFinish = LoadObject<UMaterialInterface>(nullptr,
                         TEXT("/Game/UnwrittenLands/Characters/Tailor/M_TrackLeather.M_TrackLeather"));
-                if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerBriar")))
+                if (FullHair || FParse::Param(FCommandLine::Get(), TEXT("ExplorerBriar")))
                 {
-                    if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerWren")) &&
-                        FParse::Param(FCommandLine::Get(), TEXT("ExplorerLinden")) &&
+                    if ((FullHair || (FParse::Param(FCommandLine::Get(), TEXT("ExplorerWren")) &&
+                        FParse::Param(FCommandLine::Get(), TEXT("ExplorerLinden")))) &&
                         FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_WrenFace")))
                     {
                         Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
@@ -246,25 +252,19 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
                     if (!Dress->PortraitAsset)
                         Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
                             TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_BriarFace.SM_BriarFace"));
-                    if (Dress->PortraitAsset && FParse::Param(FCommandLine::Get(), TEXT("ExplorerLinden")))
+                    if (Dress->PortraitAsset && (FullHair || FParse::Param(FCommandLine::Get(), TEXT("ExplorerLinden"))))
                     {
                         const bool Adaptive = FParse::Param(FCommandLine::Get(), TEXT("ExplorerIris"));
                         const bool Sable = Adaptive && FParse::Param(FCommandLine::Get(), TEXT("ExplorerSable"));
                         const bool Smile = Sable && FParse::Param(FCommandLine::Get(), TEXT("ExplorerSmile"));
-                        // Interactive Wren follows the full cut. Older reference
-                        // materials remain available for controlled comparisons.
-                        const bool FullHair=FParse::Param(FCommandLine::Get(),TEXT("ExplorerFullHair")) ||
-                            (!FParse::Param(FCommandLine::Get(),TEXT("unattended")) &&
-                             FParse::Param(FCommandLine::Get(),TEXT("ExplorerWren")) &&
-                             !FParse::Param(FCommandLine::Get(),TEXT("ExplorerLegacyHair")));
-                        if (Smile && (FullHair || FParse::Param(FCommandLine::Get(), TEXT("ExplorerChestnut"))) &&
+                        if ((FullHair || (Smile && FParse::Param(FCommandLine::Get(), TEXT("ExplorerChestnut")))) &&
                             FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/M_ChestnutFace")))
                         {
                             Dress->PortraitFinish = LoadObject<UMaterialInterface>(nullptr,
                                 TEXT("/Game/UnwrittenLands/Characters/Portrait/M_ChestnutFace.M_ChestnutFace"));
                             Dress->bAdaptiveEyes = Dress->PortraitFinish != nullptr;
                         }
-                        if (Dress->PortraitFinish && FParse::Param(FCommandLine::Get(), TEXT("ExplorerWren")) &&
+                        if (Dress->PortraitFinish && (FullHair || FParse::Param(FCommandLine::Get(), TEXT("ExplorerWren"))) &&
                             (FullHair || FParse::Param(FCommandLine::Get(), TEXT("ExplorerDrapeHair"))) &&
                             Dress->PortraitAsset->GetFName()==FName(TEXT("SM_WrenFace")))
                         {
@@ -313,6 +313,9 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
                 if (!FParse::Param(FCommandLine::Get(), TEXT("ExplorerNoCloak")))
                     Dress->Wool = LoadObject<UMaterialInterface>(nullptr,
                         TEXT("/Game/UnwrittenLands/Characters/M_SaltWool.M_SaltWool"));
+                if (FullHair && !Dress->bSimulateHairVolume)
+                    UE_LOG(LogTemp,Warning,TEXT("EMBODY_HAIR unavailable mesh=%s finish=%s"),
+                        *GetNameSafe(Dress->PortraitAsset.Get()),*GetNameSafe(Dress->PortraitFinish.Get()));
                 Dress->RegisterComponent();
                 if (Gear->NearMaterial)
                     NewObject<UExplorerEyesTrial>(Walker,NAME_None,RF_Transient)->RegisterComponent();
