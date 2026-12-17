@@ -196,6 +196,8 @@ def tick(dt):
                     if stride:
                         base = pawn.get_actor_transform().inverse_transform_location(dress.cloak.get_world_location())
                         angle = (shoulders-pawn.get_actor_rotation().yaw+180.)%360.-180.
+                        first_row = [math.dist(sheet[k],sheet[k+21]) for k in range(21)]
+                        u.log(f"EMBODY_STITCH i={index} cm="+",".join(f"{v:.4f}" for v in first_row))
                         u.log(f"EMBODY_SWING i={index} yaw={angle:.5f} origin={base.x:.4f},{base.y:.4f},{base.z:.4f}")
                     # Five vertical strips at equal material intervals.
                     # Curvature relative to each chord excludes rigid swing.

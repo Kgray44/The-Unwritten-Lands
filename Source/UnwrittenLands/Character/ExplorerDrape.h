@@ -383,6 +383,15 @@ struct Cloth
 
     using Grid=std::array<Point,N>;
 
+    Point Seam(int i,const Frame& f,double weight) const
+    {
+        Point p=Rest[i];
+        p.z+=float(f.Rise(p.x,p.y,weight));
+        const auto* support=f.Collar ? f.Collar : f.Shirt;
+        if (support) p.x=std::min(p.x,support->Behind(p.y,p.z,f.Separation));
+        return f.FromShoulders(p);
+    }
+
     // The animation can run ahead of the fixed cloth clock. Project
     // the submitted surface only. Do not turn a display correction into
     // movement on the next solve.
@@ -392,8 +401,14 @@ struct Cloth
         for (int k=0;k<N;++k)
         {
             Point p=Position[k];
+            if (k<W)
+            {
+                p=Seam(k,f,FittedEase==f.RearEase ? PinWeights[k] :
+                    Frame::CapWeight(Rest[k].x,Rest[k].y,f.RearEase));
+                changed|=p.y!=Position[k].y;
+            }
+            else p.x=std::min(p.x,f.BackLimit(p.y,p.z));
             p.z=std::max(p.z,f.Floor+2.f);
-            p.x=std::min(p.x,f.BackLimit(p.y,p.z));
             if (f.Boots && p.z<f.Hips.z+18.f)
                 for (const auto& boot:f.Shins) p.x=boot.Clearance(p,p.x);
             surface[k]=p;
@@ -429,9 +444,6 @@ struct Cloth
                 {
                     const Point a=upper[i-1], b=upper[i], c=row[i-1], d=row[i];
                     const float w=b.y-a.y, left=Height(a)-Height(c), right=Height(b)-Height(d);
-                    // A loaded pack can push a layer back into its
-                    // neighbour. A reversed cell has no safe shear ratio.
-                    if (w<=0.f || left<=0.f || right<=0.f) { shear=0.f; break; }
                     const float lossL=(a.y-c.y)*(Height(b)-Height(a));
                     const float lossR=(c.y-a.y)*right-(d.y-b.y)*(Height(b)-Height(c));
                     if (lossL>.82f*w*left) shear=std::min(shear,.81f*w*left/lossL);
@@ -463,15 +475,7 @@ struct Cloth
                 PinWeights[i]=Frame::CapWeight(Rest[i].x,Rest[i].y,f.RearEase);
             FittedEase=f.RearEase;
         }
-        for (int i=0;i<W;++i)
-        {
-            Position[i]=Rest[i];
-            Position[i].z+=float(f.Rise(Rest[i].x,Rest[i].y,PinWeights[i]));
-            const auto* support=f.Collar ? f.Collar : f.Shirt;
-            if (support)
-                Position[i].x=std::min(Rest[i].x,support->Behind(Rest[i].y,Position[i].z,f.Separation));
-            Position[i]=f.FromShoulders(Position[i]);
-        }
+        for (int i=0;i<W;++i) Position[i]=Seam(i,f,PinWeights[i]);
         if (f.Aerodynamics) AirPressure(f,c,s);
         for (int k=W;k<N;++k)
         {

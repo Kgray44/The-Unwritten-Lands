@@ -634,6 +634,7 @@ struct FExplorerMantle
         return n;
     }
 
+    float LastTwist=0.f;
     FExplorerTunicFit Fit;
     TArray<float> Ease;
     static constexpr int32 Ring=65, OuterCount=15*Ring, RimCount=6*Ring;
@@ -837,15 +838,16 @@ struct FExplorerMantle
                 Input.FitBoot(1,bone(TEXT("ball_r")));
             }
         }
+        Input.ShoulderTilt=float(FMath::Clamp(Axis.Z*.42,-4.,4.));
         if (!Steps)
         {
             // Even between 90 Hz solves the tunic can move in a new pose.
-            if (bVisible && (Input.Shirt || Input.Boots)) Display(Mesh,0.,false);
+            if (bVisible && (Input.Shirt || Input.Boots || Radians!=LastTwist)) Display(Mesh,0.,false);
             return 0;
         }
         const auto Speed=DrapePoint(Frame.InverseTransformVector((End-LastAnchor)/Seconds)).Limit(1550);
         Input.YawRate=float(FMath::DegreesToRadians(FMath::FindDeltaAngleDegrees(LastYaw,EndYaw))/Seconds);
-        Input.ShoulderTilt=float(FMath::Clamp(Axis.Z*.42,-4.,4.));
+        if (bRestart) LastTwist=Radians;
         LastAnchor=End;
         LastYaw=EndYaw;
         const ExplorerDrape::Frame::Arms Arms={
@@ -869,7 +871,11 @@ struct FExplorerMantle
             Input.Wind=Air.Turn(C,S);
             Input.Current=Water.Turn(C,S);
             Input.AcrossRun=Side.Turn(C,S);
-            Input.FitSleeves(LastArms,Arms,float(i+1)/float(Steps));
+            const float Alpha=float(i+1)/float(Steps);
+            const float Angle=i+1==Steps ? Radians : FMath::Lerp(LastTwist,Radians,Alpha);
+            Input.SeamCos=std::cos(Angle);
+            Input.SeamSin=std::sin(Angle);
+            Input.FitSleeves(LastArms,Arms,Alpha);
             Input.FollowSleeves(Fabric::Step,bRestart && i==0);
             Sheet.Advance(Input,bRestart && i==0);
 #if WITH_EDITOR
@@ -877,6 +883,7 @@ struct FExplorerMantle
 #endif
         }
         LastArms=Arms;
+        LastTwist=Radians;
         if (bVisible) Display(Mesh,Seconds,bRestart);
         return Steps;
     }
@@ -1323,7 +1330,8 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
     }
     if (!Mantle || !IsValid(Cloak) || !Cloak->IsVisible()) return;
     auto& M=*Mantle;
-    const FVector Low=M.bReset ? Here : Cloak->GetComponentTransform().TransformPosition(Hem);
+    const FVector Low=M.bReset ? Here : Cloak->GetComponentTransform().TransformPosition(
+        ClothPoint(M.Sheet.Position[M.Sheet.N-M.Sheet.W/2-1]));
     M.Input.Gust=Air.Gust;
     M.Input.HemGust=Coast.GustAt(Low,Air.ServerSeconds,.24f);
     M.Wind=Wind*100.;
