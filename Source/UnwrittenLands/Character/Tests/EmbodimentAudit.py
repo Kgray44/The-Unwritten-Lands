@@ -21,6 +21,7 @@ counters = (
     "WandererAdvances",
     "WandererHiddenHair",
     "WandererCloth",
+    "WandererTunic",
     "WandererDisplay",
     "WandererPose",
     "WandererFingers",
@@ -50,6 +51,9 @@ def trial_options(stream):
         raise ValueError("Keep forced tunic detail out of timings")
     if "-checkrestingcloak" in tokens:
         raise ValueError("Keep restart diagnostics out of timings")
+    if tokens & {"-checkexplorerseams","-originalcloakstudy","-notuniccontactstudy",
+                 "-stiffcloakstudy","-tunicpatternstudy","-hairreststudy","-hairlowstudy"}:
+        raise ValueError("Do not mix diagnostic garment or hair controls with live fitting timings")
     if "-checkexplorermantle" in tokens:
         raise ValueError("Run full mantle verification separately from display timing")
     if tokens & {"-benchmark", "-usefixedtimestep", "-deterministic"} or any(
@@ -133,6 +137,7 @@ if __name__ == "__main__":
                       help="Compare two identical Briar outfits with the Hazel material on the second")
     mode.add_argument("--willow", action="store_true",
                       help="Compare the Hazel and Willow materials on matched Briar outfits")
+    mode.add_argument("--finch", action="store_true", help="Compare Lark and Finch with the same moving layers")
     mode.add_argument("--lark", action="store_true", help="Compare Wren and Lark with full physics on both")
     mode.add_argument("--full-hair", action="store_true", help="Compare both moving layers against the three anchors")
     mode.add_argument("--drape", action="store_true", help="Compare gravity and jaw contact on the same Wren material")
@@ -154,12 +159,13 @@ if __name__ == "__main__":
     mode.add_argument("--wardrobe", action="store_true",
                         help="Require the two-player baseline and the full unladen outfit with pose scopes")
     parser.add_argument("--logs", type=Path, nargs=2, metavar=("PRIOR_LOG", "TRIAL_LOG"),
-                        help="Required game logs in profile order for --hazel, --willow, --linden, --rowan, --iris, --ash, --elm, --sable, --smile, --wren, --swing, --drape, --full-hair, --lark, --chestnut or --ridge")
+                        help="Required game logs in profile order for --hazel, --willow, --linden, --rowan, --iris, --ash, --elm, --sable, --smile, --wren, --swing, --drape, --full-hair, --lark, --finch, --chestnut or --ridge")
     args = parser.parse_args()
     runs = [measure(path) for path in (args.baseline, args.candidate)]
     if runs[0][0]["context"] != runs[1][0]["context"]:
         parser.error("Different route flags or capture contexts")
-    full = args.lark or args.full_hair
+    both = args.lark or args.finch
+    full = both or args.full_hair
     finish_check = args.hazel or args.willow or args.linden or args.rowan or args.iris or args.ash or args.elm or args.sable or args.smile or args.wren or args.swing or args.chestnut or args.drape or full
     if args.wardrobe or args.portraits or args.classic or args.briar or finish_check or args.ridge:
         close = finish_check and "PortraitCost" in runs[0][0]["character"]
@@ -197,23 +203,25 @@ if __name__ == "__main__":
                              "ExplorerSmile","ExplorerChestnut","ExplorerSwing"]
                 if full:
                     baseline += ["ExplorerDrapeHair"]
-                    if args.lark:
+                    if both:
                         baseline.append("ExplorerFullHair")
-                    candidate = baseline + ["ExplorerLark" if args.lark else "ExplorerFullHair"]
+                    if args.finch:
+                        baseline.append("ExplorerLark")
+                    candidate = baseline + ["ExplorerFinch" if args.finch else "ExplorerLark" if args.lark else "ExplorerFullHair"]
                     if "ExplorerSienna" in runs[0][0]["character"]:
                         baseline.append("ExplorerSienna")
                         candidate.append("ExplorerSienna")
                     for key in ("WandererGuides","WandererAdvances"):
                         for i,(timing,metrics) in enumerate(runs):
                             samples = metrics.get(key)
-                            if not i and not args.lark:
+                            if not i and not both:
                                 if samples:
                                     parser.error("Unexpected guides on the three-anchor control")
                             elif not samples or samples["n"]<.95*(timing["raw_frames"]-10):
                                 parser.error("Need active guides in >=95% of moving hair frames")
                 else:
                     candidate = baseline + ["ExplorerDrapeHair"]
-                materials = ("M_ChestnutFace","M_LarkFace" if args.lark else "M_ChestnutFace")
+                materials = ("M_LarkFace" if args.finch else "M_ChestnutFace","M_LarkFace" if both else "M_ChestnutFace")
             if args.chestnut:
                 if not close:
                     parser.error("Use the solo close-up for the hair color comparison")
@@ -262,7 +270,7 @@ if __name__ == "__main__":
                     check_finish(runs[i][0], log, profile.name, material, close)
                     if full:
                         mark = "EMBODY_LOCKS enabled="
-                        if log.count(mark)!=1 or not any(line.rstrip().endswith(mark+str(1 if args.lark else i)) for line in log.splitlines()):
+                        if log.count(mark)!=1 or not any(line.rstrip().endswith(mark+str(1 if both else i)) for line in log.splitlines()):
                             raise ValueError("Unexpected moving hair volume")
                     if args.drape or full:
                         marker = "EMBODY_DRAPE gravity="
