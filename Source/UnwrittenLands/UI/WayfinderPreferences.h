@@ -18,11 +18,21 @@ struct FWayfinderOptions
     int32 Blur = -1;
     static constexpr int32 DefaultDaylight = -5;
     int32 DaylightTenths = DefaultDaylight;
+    int32 Wind = 100;
+    int32 Surf = 100;
+    int32 Rain = 100;
+    int32 Steps = 100;
+    int32 Mouse = 100;
+    int32 Stick = 100;
+    int32 DeadZone = 0;
+    bool InvertMouse = false;
+    bool InvertStick = false;
+    int32 Distance = 100;
     static bool Decode(const FString& Text, FWayfinderOptions& Out);
     FString Encode() const;
 };
 
-// Read lazily from the opt-in HUD only, never when the stock game starts.
+// Read on local HUD activation. Waymarks never contain device preferences.
 UCLASS()
 class UWayfinderPreferences : public ULocalPlayerSubsystem
 {
@@ -31,7 +41,9 @@ public:
     void ReadProfile();
     bool Apply(const FWayfinderOptions& Draft);
     FString Directory() const;
-    void ApplyAudio() const;
+    void ApplyAudio();
+    void ReleaseAudio();
+    TSet<FName> Trimmed;
     FWayfinderOptions Options;
     bool CanWrite = true;
 private:

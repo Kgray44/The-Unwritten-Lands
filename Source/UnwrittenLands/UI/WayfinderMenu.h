@@ -1,13 +1,14 @@
 #pragma once
 
 #include "WayfinderHUD.h"
+#include "Containers/Ticker.h"
 #include "WayfinderPreferences.h"
 #include "Widgets/SCompoundWidget.h"
 
 enum class EFieldPage : uint8
 {
     Home, Journal, Settings, Together, Confirm, Working, Receipt, Notes, Write, Read,
-    Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens
+    Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look, Frame, Tuning, Album, Print, Performance
 };
 
 enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier };
@@ -17,6 +18,7 @@ struct FFieldRow
     FString Label;
     FString Value;
     TFunction<void()> Execute;
+    TFunction<void(int32)> Change;
 };
 
 class FWayfinderSession
@@ -31,7 +33,18 @@ public:
     void Visit(EWayfinderVisit Operation, const FString& Slot);
     TWeakObjectPtr<UWayfinderPreferences> Preferences;
     TWeakObjectPtr<class UWayfinderLens> Lens;
+    TSharedPtr<class FWayfinderPerformance> Performance;
+    bool OffersPerformance() const;
+#if WITH_EDITOR
+    bool ReviewPerformance(int32 Condition);
+#endif
+    void MarkPerformance(bool Photo);
+    void EndPerformance();
     bool FrontDoor = false;
+    TMap<FString,float> TuningDefaults;
+    TOptional<FVector2D> OriginalWind;
+    struct FInk { FLinearColor Sea, Paper, Brass; float Fade; };
+    TOptional<FInk> OriginalInk;
 };
 
 class SWayfinderMenu : public SCompoundWidget
@@ -42,6 +55,7 @@ public:
     void Construct(const FArguments& Args, TSharedRef<FWayfinderSession> InSession);
     bool SupportsKeyboardFocus() const override { return true; }
     FReply OnKeyDown(const FGeometry& Layout, const FKeyEvent& Event) override;
+    FReply OnPreviewKeyDown(const FGeometry& Layout, const FKeyEvent& Event) override;
     FReply OnMouseButtonDown(const FGeometry& Layout, const FPointerEvent& Event) override;
     FReply OnAnalogValueChanged(const FGeometry& Layout, const FAnalogInputEvent& Event) override;
     void Show(EFieldPage Next, int32 Preferred = 0);
@@ -63,13 +77,20 @@ private:
     bool Building = false;
     uint32 Generation = 0;
     void Add(FString Label, TFunction<void()> Action, FString Value = {});
+    void Choice(FString Label, TFunction<void(int32)> Change, FString Value);
+    template<typename T> static T Cycle(const TArray<T>& List, const T& Now, int32 Direction)
+    {
+        const int32 I = List.IndexOfByKey(Now);
+        if (I == INDEX_NONE) return Direction < 0 ? List.Last() : List[0];
+        return List[(I + Direction + List.Num()) % List.Num()];
+    }
     void Ask(FString Prompt, FString Yes, TFunction<void()> Action);
     void BuildPage();
     void Compose();
     void RunVisit(EWayfinderVisit Operation, FString Slot = {});
     int32 Offset = 0;
     EWayfinderVisit Travel = EWayfinderVisit::Latest;
-    TWeakPtr<FActiveTimerHandle> RequestTimer;
+    FTSTicker::FDelegateHandle RequestTimer;
     int32 HomeRow = 0;
     FWayfinderOptions Draft;
     void Settings();
@@ -80,11 +101,21 @@ private:
     FKey Capturing;
     void LensPage();
     void LeaveLens();
-    EActiveTimerReturnType CheckShot(double, float);
-    FString ShotPath;
+    void FrameKey(FKey Key, bool Repeat);
+    bool Thirds = true;
+    void Tuning();
+    int32 TuningGroup = -1;
+    bool CheckShot(float);
+    FString ShotPath, PhotoRecord;
+    FTSTicker::FDelegateHandle PhotoTimer;
     double ShotTime = 0.;
     void Developer();
     void Inspect();
+    void PerformancePage();
+    bool PerformanceReport = false;
+    void UpdateReadout();
+    EActiveTimerReturnType RefreshReadout(double, float, uint32 Revision);
+    TArray<TSharedPtr<class STextBlock>> MeterWidgets;
     int32 PropertyOffset = 0;
     FString Feedback;
     void Reopen(FString Message);
@@ -105,22 +136,29 @@ private:
     void FinishPreview(bool Keep);
     void Preview();
     void ReadVideo();
-    EActiveTimerReturnType RevertTimer(double, float);
+    bool RevertTimer(float);
+    TSharedPtr<class STextBlock> Description;
+    FTSTicker::FDelegateHandle Countdown;
 public:
     void Cleanup();
 private:
     void Notes();
     void ComposeEditor(const TSharedRef<class SVerticalBox>& Book);
     void SaveNote();
+    void Album();
+    void LoadPrint();
+    FString SelectedPrint, PrintSize;
+    TSharedPtr<SWidget> PrintImage;
+    int32 PrintOffset = 0;
     void FocusMenu();
     int32 NotesOffset = 0;
     FString DraftNote, CurrentNote, NoteError;
-    TSharedPtr<class SEditableTextBox> Editor;
+    TSharedPtr<class SMultiLineEditableText> Editor;
     FString SaveError;
     EActiveTimerReturnType Reveal(double, float);
     double Opened = 0.;
     void Result(FString Text);
-    EActiveTimerReturnType CommitVisit(double, float);
+    bool CommitVisit(float);
     FString Destination;
     TArray<TSharedPtr<class SBorder>> Highlights;
     TArray<TSharedPtr<class STextBlock>> Markers;

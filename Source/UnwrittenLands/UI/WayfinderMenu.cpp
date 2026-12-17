@@ -18,7 +18,24 @@ void SWayfinderMenu::Construct(const FArguments&, TSharedRef<FWayfinderSession> 
 
 void SWayfinderMenu::Add(FString Label, TFunction<void()> Action, FString Value)
 {
-    Rows.Add({MoveTemp(Label), MoveTemp(Value), MoveTemp(Action)});
+    Rows.Add({MoveTemp(Label), MoveTemp(Value), MoveTemp(Action), nullptr});
+}
+
+void SWayfinderMenu::Choice(FString Label, TFunction<void(int32)> Change, FString Value)
+{
+    Add(MoveTemp(Label), [Change]{ Change(1); }, MoveTemp(Value));
+    Rows.Last().Change = MoveTemp(Change);
+}
+
+FReply SWayfinderMenu::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event)
+{
+    const FKey Key = Event.GetKey();
+    const bool Left = Key == EKeys::Left || Key == EKeys::Gamepad_DPad_Left;
+    const bool Right = Key == EKeys::Right || Key == EKeys::Gamepad_DPad_Right;
+    if ((!Left && !Right) || !Rows.IsValidIndex(Focus) || !Rows[Focus].Change) return FReply::Unhandled();
+    auto Change = Rows[Focus].Change;
+    Change(Left ? -1 : 1);
+    return FReply::Handled();
 }
 
 void SWayfinderMenu::Ask(FString Prompt, FString Yes, TFunction<void()> Action)
@@ -36,8 +53,10 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     if (!Session->HUD.IsValid() || !Session->PC.IsValid()) return;
     Building = true;
     ++Generation;
+    if (Next != EFieldPage::Print) PrintImage.Reset();
     Page = Next;
     Rows.Reset();
+    MeterWidgets.Reset();
     Detail.Reset();
     Kicker = TEXT("WINDWARD     /     ") + Session->SessionLabel();
     BuildPage();
@@ -64,12 +83,12 @@ void SWayfinderMenu::Settings()
     Detail = FString::Printf(TEXT("Local to this player. Press %s for a clean view."),*Session->PC->KeyLabel(EKeys::P));
     const TCHAR* Modes[] = {TEXT("Immersive"), TEXT("Explorer"), TEXT("Expedition")};
     auto Switch = [](bool On){ return On ? TEXT("On") : TEXT("Off"); };
-    Add(TEXT("Field display"), [this]{
-        Draft.Mode = EWayfinderMode((int32(Draft.Mode)+1)%3);
+    Choice(TEXT("Field display"), [this](int32 D){
+        Draft.Mode = EWayfinderMode((int32(Draft.Mode)+D+3)%3);
         Show(Page, Focus);
     }, Modes[int32(Draft.Mode)]);
-    Add(TEXT("Interface size"), [this]{
-        Draft.Scale = Draft.Scale == 130 ? 100 : Draft.Scale+15;
+    Choice(TEXT("Interface size"), [this](int32 D){
+        Draft.Scale = Cycle<int32>({100,115,130}, Draft.Scale, D);
         Show(Page, Focus);
     }, FString::Printf(TEXT("%d%%"), Draft.Scale));
     Add(TEXT("High contrast"), [this]{ Draft.HighContrast = !Draft.HighContrast; Show(Page, Focus); },
@@ -108,7 +127,7 @@ void SWayfinderMenu::BuildPage()
         const bool Showcase = Session->PC->LocalWalkState().bShowcase;
         const TCHAR* Unavailable = Showcase ? TEXT("Outside Showcase") : TEXT("Solo only");
         const bool HasSave = Solo && !Session->PC->WaymarkPage(0,1).IsEmpty();
-        Add(Session->FrontDoor ? TEXT("Enter the clearing") : TEXT("Return to the world"),
+        Add(Session->FrontDoor ? TEXT("Enter Windward") : TEXT("Return to the world"),
             [this]{ Session->HUD->CloseFieldMenu(); });
         if (HasSave)
             Add(TEXT("Continue Journey"), [this]{ RunVisit(EWayfinderVisit::Latest); }, TEXT("Latest"));
@@ -148,6 +167,7 @@ void SWayfinderMenu::BuildPage()
     {
         Title = TEXT("Explorer’s Journal");
         Add(TEXT("Field notes"), [this]{ NotesOffset = 0; Show(EFieldPage::Notes); }, TEXT("Private"));
+        Add(TEXT("Photographs"), [this]{ PrintOffset = 0; Show(EFieldPage::Album); }, TEXT("Local"));
         Detail = TEXT("Waymarks are available in ordinary solo play.");
         if (Session->Solo())
         {
@@ -166,22 +186,25 @@ void SWayfinderMenu::BuildPage()
             for (int32 I = 0; I < FMath::Min(4, Saved.Num()); ++I)
             {
                 const auto& Entry = Saved[I];
-                Add(Entry.SavedUtc.GetTicks() ? Entry.SavedUtc.ToString(TEXT("%d %b %Y   %H:%M"))
+                Add(Entry.SavedUtc.GetTicks() ? Entry.SavedUtc.ToString(TEXT("%Y-%m-%d   %H:%M"))
                     : TEXT("Undated waymark"), [this, Slot=Entry.SlotId]{ RunVisit(EWayfinderVisit::Selected, Slot); },
                     Entry.Number == 1 ? TEXT("Latest") : FString::Printf(TEXT("No. %d"), Entry.Number));
             }
-            if (Offset) Add(TEXT("Newer waymarks"), [this]{ Offset -= 4; Show(Page,1); });
-            if (Saved.Num() > 4) Add(TEXT("Older waymarks"), [this]{ Offset += 4; Show(Page,1); });
+            if (Offset) Add(TEXT("Newer waymarks"), [this]{ Offset -= 4; Show(Page,2); });
+            if (Saved.Num() > 4) Add(TEXT("Older waymarks"), [this]{ Offset += 4; Show(Page,2); });
         }
         Add(TEXT("Back"), [this]{ Back(); });
         break;
     }
+    case EFieldPage::Album:
+    case EFieldPage::Print: Album(); break;
     case EFieldPage::Notes:
     case EFieldPage::Write:
     case EFieldPage::Read:
         Notes();
         break;
     case EFieldPage::Settings:
+    case EFieldPage::Look:
     case EFieldPage::Audio:
     case EFieldPage::Camera:
     case EFieldPage::Controls:
@@ -191,10 +214,13 @@ void SWayfinderMenu::BuildPage()
     case EFieldPage::KeepDisplay:
     case EFieldPage::Display: Video(); break;
     case EFieldPage::Interface: Settings(); break;
+    case EFieldPage::Performance: PerformancePage(); break;
+    case EFieldPage::Tuning: Tuning(); break;
     case EFieldPage::Developer:
     case EFieldPage::Weather:
     case EFieldPage::Faces:
     case EFieldPage::Inspect: Developer(); break;
+    case EFieldPage::Frame:
     case EFieldPage::Lens: LensPage(); break;
     case EFieldPage::Together:
     {
@@ -212,6 +238,7 @@ void SWayfinderMenu::BuildPage()
     case EFieldPage::Confirm:
         Title = ReturnTo==EFieldPage::Controls ? TEXT("Keybinds") :
             ReturnTo==EFieldPage::Developer || ReturnTo==EFieldPage::Faces ? TEXT("World settings") : TEXT("Before you leave");
+        if (ReturnTo == EFieldPage::Journal) Title = TEXT("Revisit a waymark?");
         Detail = Question;
         Add(TEXT("Cancel"), [this]{ Back(); });
         Add(Accept, [this]{
@@ -242,7 +269,7 @@ void SWayfinderMenu::RunVisit(EWayfinderVisit Operation, FString Slot)
         Travel = Operation;
         Destination = Slot;
         Show(EFieldPage::Working);
-        RequestTimer = RegisterActiveTimer(.12f, FWidgetActiveTimerDelegate::CreateSP(this, &SWayfinderMenu::CommitVisit));
+        RequestTimer = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateSP(this, &SWayfinderMenu::CommitVisit),.12f);
     };
     if (Save)
     {
@@ -257,11 +284,11 @@ void SWayfinderMenu::RunVisit(EWayfinderVisit Operation, FString Slot)
         ? TEXT("Begin New Journey") : TEXT("Travel"), Start);
 }
 
-EActiveTimerReturnType SWayfinderMenu::CommitVisit(double, float)
+bool SWayfinderMenu::CommitVisit(float)
 {
     RequestTimer.Reset();
     if (Page != EFieldPage::Working || !Session->HUD.IsValid() || !Session->HUD->IsFieldMenuOpen())
-        return EActiveTimerReturnType::Stop;
+        return false;
     if (!Session->Solo()) Result(TEXT("No solo landing available. No request sent."));
     else
     {
@@ -272,7 +299,7 @@ EActiveTimerReturnType SWayfinderMenu::CommitVisit(double, float)
         // A timer can replace the book after the layout pass, just before paint.
         SlatePrepass(GetCachedGeometry().GetAccumulatedLayoutTransform().GetScale());
     }
-    return EActiveTimerReturnType::Stop;
+    return false;
 }
 
 void SWayfinderMenu::Result(FString Text)
@@ -285,7 +312,7 @@ void SWayfinderMenu::Back()
 {
     if (!Session->HUD.IsValid()) return;
     const auto KeepAlive = SharedThis(this);
-    if (auto Timer = RequestTimer.Pin()) UnRegisterActiveTimer(Timer.ToSharedRef());
+    FTSTicker::RemoveTicker(RequestTimer);
     RequestTimer.Reset();
     Pending = nullptr;
     if (Page==EFieldPage::Controls && !BindingGroup.IsEmpty())
@@ -304,13 +331,28 @@ void SWayfinderMenu::Back()
         Show(EFieldPage::Notes);
     }
     else if (Page == EFieldPage::Notes) Show(EFieldPage::Journal);
+    else if (Page == EFieldPage::Album) Show(EFieldPage::Journal,1);
+    else if (Page == EFieldPage::Print) Show(EFieldPage::Album);
+    else if (Page == EFieldPage::Frame) Show(EFieldPage::Lens,1);
     else if (Page == EFieldPage::Lens) { LeaveLens(); Show(EFieldPage::Home,HomeRow); }
     else if (Page == EFieldPage::KeepDisplay) { FinishPreview(false); ReadVideo(); Show(EFieldPage::Display); }
-    else if (Page == EFieldPage::Weather || Page == EFieldPage::Faces || Page == EFieldPage::Inspect)
+    else if (Page == EFieldPage::Performance && PerformanceReport)
+    {
+        PerformanceReport = false;
+        Show(Page,6);
+    }
+    else if (Page == EFieldPage::Performance) Show(EFieldPage::Developer, Tool);
+    else if (Page == EFieldPage::Tuning && TuningGroup >= 0)
+    {
+        const int32 Old = TuningGroup;
+        TuningGroup = -1;
+        Show(Page, Old);
+    }
+    else if (Page == EFieldPage::Tuning || Page == EFieldPage::Weather || Page == EFieldPage::Faces || Page == EFieldPage::Inspect)
         Show(EFieldPage::Developer, Tool);
     else if (Page == EFieldPage::Interface || Page == EFieldPage::Developer || Page == EFieldPage::Controls ||
              Page == EFieldPage::Graphics || Page == EFieldPage::Display || Page == EFieldPage::Audio ||
-             Page == EFieldPage::Camera) Show(EFieldPage::Settings, Category);
+             Page == EFieldPage::Look || Page == EFieldPage::Camera) Show(EFieldPage::Settings, Category);
     else Show(EFieldPage::Home, HomeRow);
 }
 
@@ -339,7 +381,7 @@ void SWayfinderMenu::FocusRow(int32 Index)
         Markers[I]->SetText(I == Focus ? FText::FromString(TEXT("◆")) : FText::GetEmpty());
         Highlights[I]->SetBorderBackgroundColor(I == Focus ?
             FLinearColor(HUD->Brass.R, HUD->Brass.G, HUD->Brass.B, .15f) : FLinearColor::Transparent);
-        Names[I]->SetColorAndOpacity(I == Focus ? HUD->Brass : HUD->Paper);
+        if (Rows[I].Execute) Names[I]->SetColorAndOpacity(I == Focus ? HUD->Brass : (Page == EFieldPage::Interface ? Draft : Session->Preferences->Options).HighContrast ? FLinearColor::White : HUD->Paper);
     }
 }
 
@@ -355,6 +397,11 @@ void SWayfinderMenu::Step(int32 Direction)
 FReply SWayfinderMenu::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
 {
     const FKey Key = Event.GetKey();
+    if (Page == EFieldPage::Frame)
+    {
+        FrameKey(Key,Event.IsRepeat());
+        return FReply::Handled();
+    }
     if (Capturing.IsValid())
     {
         if (!Event.IsRepeat()) CaptureBinding(Key);
@@ -390,5 +437,6 @@ FReply SWayfinderMenu::OnMouseButtonDown(const FGeometry&, const FPointerEvent& 
         return FReply::Handled();
     }
     if (Event.GetEffectingButton() == EKeys::RightMouseButton) Back();
+    else if (Page == EFieldPage::Frame) FrameKey(Event.GetEffectingButton(),false);
     return FReply::Handled();
 }

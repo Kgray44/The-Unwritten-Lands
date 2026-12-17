@@ -9,6 +9,12 @@ from GenesisPlayer import player_launched
 
 args=u.SystemLibrary.get_command_line()
 assert all(flag in args for flag in ("-CreekReview","-WaymarkTest","-unattended"))
+timing="-WakeProfile" in args
+side_view="-WakeSide" in args
+if side_view:
+    assert not timing and "-WakeReview" in args and "-CoastShots" in args
+if timing:
+    assert "-WakeReview" in args and "-WadeTest" in args and "-CoastShots" not in args
 editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level=u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs=u.GameplayStatics
@@ -37,7 +43,7 @@ def finish():
 
 def tick(dt):
     global stage,start,done,mid,along,across,yaw,dry_depth,views,anchor,capture,mouth,end_yaw
-    global footfalls,case,shot
+    global footfalls,case,shot,eye
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(token)
@@ -161,6 +167,11 @@ def tick(dt):
                 speed,eddy,heading=min(returns,key=lambda r:r[0])
                 u.log(f"GENESIS_WAKE return_cm_s={speed:.3f}")
                 footfalls=[("down",mid,yaw),("up",mid,yaw+180.),("return",eddy,heading)]
+                if side_view:
+                    footfalls=footfalls[-1:]
+                    pc.toggle_clean_view()
+                if timing:
+                    send("CsvProfile START")
                 stage=41
                 start=now
                 return
@@ -175,13 +186,31 @@ def tick(dt):
         t=now-start
         if stage==41:
             if not footfalls:
-                u.log("GENESIS_WAKE PASS motion route")
-                finish()
+                if timing:
+                    send("CsvProfile STOP")
+                    stage=45
+                    start=now
+                else:
+                    u.log("GENESIS_WAKE PASS motion route")
+                    finish()
                 return
             case,target,heading=footfalls.pop(0)
             rad=math.radians(heading)
             stand(target-u.Vector(math.cos(rad),math.sin(rad),0.)*12.)
             look(heading,-42.)
+            if side_view:
+                # Hold the lens still in PIE. The movement heading remains
+                # downstream, independent of which bank faces the light.
+                sun=gs.get_actor_of_class(world,u.DirectionalLight)
+                ray=sun.get_actor_forward_vector()
+                across=u.Vector(-math.sin(rad),math.cos(rad),0.)
+                sign=1. if ray.x*across.x+ray.y*across.y>=0. else -1.
+                aim=u.Vector(target.x,target.y,island.water_at(target,now).surface_z)
+                eye=aim-across*(sign*118.)+u.Vector(0.,0.,139.)
+                lens=pawn.get_component_by_class(u.CameraComponent)
+                lens.set_absolute(True,True,False)
+                lens.set_world_location_and_rotation(eye,u.MathLibrary.find_look_at_rotation(eye,aim),False,True)
+                u.log(f"GENESIS_WAKE side eye={eye} aim={aim} downstream_screen={-sign}")
             start=now
             stage=42
         elif stage==42 and t>2.:
@@ -197,13 +226,19 @@ def tick(dt):
         elif stage==43 and t>=.18:
             send("Input.-key W")
             stage=44
-        elif stage==44 and shot<4 and t>=(.23,.39,.59,.86)[shot]:
+        elif stage==44 and shot<4 and t>=((.25,.50,.75,1.) if side_view else (.23,.39,.59,.86))[shot]:
             assert (pawn.get_actor_location()-anchor).length()>2.
+            if side_view:
+                assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
             u.log(f"GENESIS_WAKE case={case} sample={shot} step_s={t:.3f}")
-            send("Shot")
+            if not timing:
+                send("Shot")
             shot+=1
         elif stage==44 and shot==4 and t>1.55:
             stage=41
+        elif stage==45 and t>1.:
+            u.log("GENESIS_WAKE PASS timing route")
+            finish()
         elif stage==21:
             if not views:
                 u.log("GENESIS_BANK PASS")

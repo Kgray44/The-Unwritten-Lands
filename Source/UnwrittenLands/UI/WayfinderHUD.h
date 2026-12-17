@@ -53,6 +53,8 @@ private:
     void ReleaseMenu(bool RestoreFocus);
     FTimerHandle ArrivalTimer;
     void DrawInstruments();
+    void DrawPerformance();
+    uint64 LastMarkedPhoto = MAX_uint64;
     void SampleField();
     double NextSample = 0.;
     TArray<FString> Readings;
@@ -63,6 +65,7 @@ private:
     void StartReview();
     bool ReviewStep(float Dt);
     int32 ReviewIndex = 0;
+    int32 ReviewPropertyPage = 3;
     double ReviewAt = 0.;
     FGuid FirstWorld;
     TArray<double> ReviewTimes;

@@ -1,6 +1,8 @@
 #include "WayfinderHUD.h"
 #if WITH_EDITOR
 #include "WayfinderMenu.h"
+#include "WayfinderLens.h"
+#include "../ObservatoryAccess.h"
 #include "Containers/Ticker.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
@@ -8,6 +10,8 @@
 #include "UnrealClient.h"
 #include "InputKeyEventArgs.h"
 #include "GameFramework/Character.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/SpringArmComponent.h"
 
 void AWayfinderHUD::StartReview()
 {
@@ -31,10 +35,23 @@ bool AWayfinderHUD::ProfileStep(float Dt)
     if (!Session || !Session->IsReady()) { FPlatformMisc::RequestExit(false); return false; }
     // Alternate menu and clean field on the same live camera. Exclude 45
     // settling frames and all captures. Keep the world clock running.
+    const bool MeterCost = FParse::Param(FCommandLine::Get(), TEXT("WayfinderMeterCost"));
+    static constexpr int32 Conditions[] = {0,1,2, 1,2,0, 2,0,1};
     if (!ReviewTimes.Num())
     {
         const double Start = FPlatformTime::Seconds();
-        if (ReviewIndex % 2) CloseFieldMenu();
+        if (MeterCost)
+        {
+            if (Menu) CloseFieldMenu();
+            if (!Session->ReviewPerformance(Conditions[ReviewIndex]))
+            {
+                UE_LOG(LogTemp,Error,TEXT("WAYFINDER FAIL missing collector"));
+                FPlatformMisc::RequestExit(false);
+                return false;
+            }
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER condition=%d"),Conditions[ReviewIndex]);
+        }
+        else if (ReviewIndex % 2) CloseFieldMenu();
         else
         {
             Session->FrontDoor = true;
@@ -54,7 +71,7 @@ bool AWayfinderHUD::ProfileStep(float Dt)
         ReviewIndex, IsFieldMenuOpen(), Session->PC->IsPaused(),180000./Sum,ReviewTimes[89],ReviewTimes[170],
         ReviewTimes[178], Slow, FPlatformMemory::GetStats().UsedPhysical / 1048576.);
     ReviewTimes.Reset();
-    if (++ReviewIndex < 6) return true;
+    if (++ReviewIndex < (MeterCost ? int32(UE_ARRAY_COUNT(Conditions)) : 6)) return true;
     FPlatformMisc::RequestExit(false);
     return false;
 }
@@ -207,6 +224,7 @@ bool AWayfinderHUD::ReviewStep(float)
         {
         case 0:
             if (Menu || !Island->IsShowcase()) return Fail();
+            CleanView = true;
             Island->TransitionSeconds = 1.f;
             if (!Island->SelectFace(Face)) return Fail();
             if (Face == 0) PC->NextReferenceView();
@@ -217,6 +235,7 @@ bool AWayfinderHUD::ReviewStep(float)
             Shot(FString::Printf(TEXT("CleanFace%d"), Face+1));
             break;
         case 2:
+            CleanView = false;
             OpenFieldMenu();
             if (!At(EFieldPage::Home) || Menu->Rows[1].Execute || Menu->Rows[2].Execute) return Fail();
             break;
@@ -227,13 +246,451 @@ bool AWayfinderHUD::ReviewStep(float)
         ++ReviewIndex;
         return true;
     }
+    if (FParse::Param(FCommandLine::Get(), TEXT("WayfinderExtras")))
+    {
+        static const TCHAR* Groups[] = {TEXT("Travel"),TEXT("View"),TEXT("Journeys"),TEXT("Environment"),TEXT("Five Faces")};
+        if (ReviewIndex < 10)
+        {
+            if (!ReviewIndex && (!Go(TEXT("Settings")) || !Go(TEXT("Keybinds")))) return Fail();
+            if (ReviewIndex%2) Shot(FString::Printf(TEXT("Bindings%d"),ReviewIndex/2));
+            else
+            {
+                if (ReviewIndex) Key(EKeys::Escape);
+                if (!Go(Groups[ReviewIndex/2])) return Fail();
+            }
+        }
+        else switch (ReviewIndex)
+        {
+        case 10:
+            Key(EKeys::Escape); Key(EKeys::Escape);
+            if (!Go(TEXT("Developer")) || !Go(TEXT("Inspect live properties"))) return Fail();
+            break;
+        case 11:
+            if (!Go(TEXT("Next page"))) return Fail();
+            break;
+        case 12: Shot(TEXT("Motion")); break;
+        case 13:
+            if (!Go(TEXT("Next page"))) return Fail();
+            break;
+        case 14: Shot(TEXT("Geography")); break;
+        case 15:
+            if (Go(TEXT("Next page")))
+            {
+                if (++ReviewPropertyPage>32) return Fail();
+                Shot(FString::Printf(TEXT("Property%02d"),ReviewPropertyPage));
+                return true;
+            }
+            if (!At(EFieldPage::Inspect)) return Fail();
+            break;
+        case 16: Shot(TEXT("Ink")); break;
+        case 17:
+            Key(EKeys::Escape); Key(EKeys::Escape);
+            if (!Go(TEXT("Camera")) || !Go(TEXT("Follow distance"))) return Fail();
+            break;
+        case 18: Shot(TEXT("Camera")); break;
+        case 19:
+            if (!Go(TEXT("Apply")) || !Go(TEXT("Interface")) || !Go(TEXT("Field display")) ||
+                !Go(TEXT("Apply"))) return Fail();
+            CloseFieldMenu();
+            break;
+        case 20:
+        {
+            const auto* Arm = PC->GetPawn()->FindComponentByClass<USpringArmComponent>();
+            if (!Arm || !PC->PlayerCameraManager || Session->Preferences->Options.Distance != 65 ||
+                Session->Preferences->Options.Mode != EWayfinderMode::Explorer) return Fail();
+            const float Length = FVector::Dist(Arm->GetComponentLocation()+Arm->TargetOffset,
+                PC->PlayerCameraManager->GetCameraLocation());
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER camera length=%.1f arm=%.1f"),Length,Arm->TargetArmLength);
+            if (Length >= Arm->TargetArmLength*.8f) return Fail();
+            Shot(TEXT("Explorer"));
+            break;
+        }
+        case 21: OpenFieldMenu(); break;
+        case 22:
+            if (!Menu || !Menu->HasKeyboardFocus() || !Go(TEXT("Settings")) || !Go(TEXT("Camera")) ||
+                !Go(TEXT("Switch perspective"))) return Fail();
+            break;
+        case 23:
+            if (Menu || !PC->LocalWalkState().bFirstPerson) return Fail();
+            Shot(TEXT("Eyes"));
+            break;
+        default:
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS camera and index"));
+            FPlatformMisc::RequestExit(false);
+            return false;
+        }
+        ++ReviewIndex;
+        return true;
+    }
+    if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderMeter")))
+    {
+        auto Readout = [this](const FString& Label)->FString{
+            if (!Menu) return {};
+            for (const auto& Row : Menu->Rows)
+                if (Row.Label==Label) return Row.Value;
+            return {};
+        };
+        switch (ReviewIndex)
+        {
+        case 0:
+            if (!Session->OffersPerformance() || !Go(TEXT("Settings")) || !Go(TEXT("Developer"))) return Fail();
+            break;
+        case 1: Shot(TEXT("Tools")); break;
+        case 2:
+            if (!Go(TEXT("Performance")) || Readout(TEXT("Engine cadence"))!=TEXT("Unavailable") ||
+                !Go(TEXT("Frame budget")) || !Go(TEXT("In-game graph"))) return Fail();
+            break;
+        case 3: Shot(TEXT("Meter")); break;
+        case 4:
+            if (!Go(TEXT("Start capture"))) return Fail();
+            ReviewAt = Now + 2.;
+            break;
+        case 5:
+            if (!Readout(TEXT("Engine cadence")).Contains(TEXT("Hz")) ||
+                !Readout(TEXT("Working set")).Contains(TEXT("GiB")) || !Menu->HasKeyboardFocus()) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER live %s working set %s"),
+                *Readout(TEXT("Engine cadence")),*Readout(TEXT("Working set")));
+            Shot(TEXT("Live"));
+            break;
+        case 6:
+            CloseFieldMenu();
+            ReviewAt = Now+2.;
+            break;
+        case 7: Shot(TEXT("Graph")); break;
+        case 8: CleanView = true; break;
+        case 9: Shot(TEXT("Quiet")); break;
+        case 10:
+            CleanView = false;
+            PC->Photograph();
+            break;
+        case 11: OpenFieldMenu(); break;
+        case 12:
+            if (!Menu || !Menu->HasKeyboardFocus() || !Go(TEXT("Settings")) || !Go(TEXT("Developer")) || !Go(TEXT("Performance")) ||
+                !Go(TEXT("Stop capture")) || !Go(TEXT("Frame report"))) return Fail();
+            break;
+        case 13:
+            if (!Readout(TEXT("Intervals")).Contains(TEXT("512"))) return Fail();
+#if !UE_BUILD_SHIPPING
+            if (const auto* Source = Unwritten::Observatory::Session();
+                !Source || Source->Read().Active() || !Source->Read().Snapshot().HasPhotograph) return Fail();
+#endif
+            Shot(TEXT("Report"));
+            break;
+        case 14:
+            Key(EKeys::F10);
+            if (!At(EFieldPage::Performance) || !Menu->HasKeyboardFocus()) return Fail();
+            break;
+        case 15: Shot(TEXT("Stopped")); break;
+        case 16:
+            if (!Go(TEXT("Dismiss report")) || Readout(TEXT("Engine cadence"))!=TEXT("Unavailable")) return Fail();
+            break;
+        case 17: Shot(TEXT("Cleared")); break;
+        case 18:
+            Key(EKeys::Gamepad_FaceButton_Right);
+            if (!At(EFieldPage::Developer)) return Fail();
+            CloseFieldMenu();
+            break;
+        default:
+            if (Menu || PC->bShowMouseCursor || PC->IsPaused()) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS performance controls"));
+            FPlatformMisc::RequestExit(false);
+            return false;
+        }
+        ++ReviewIndex;
+        return true;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("WayfinderCreek")))
+    {
+        // Only the isolated standalone review moves a pawn. Use the actual
+        // course for this recipe and the same world coordinates as gameplay.
+        if (!FParse::Param(FCommandLine::Get(), TEXT("RenderOffscreen")) || !Island || !PC->GetPawn()) return Fail();
+        switch (ReviewIndex)
+        {
+        case 0:
+        {
+            const float Initial = Island->SunGlintScale;
+            if (!Go(TEXT("Settings")) || !Go(TEXT("Developer")) || !Go(TEXT("World tuning")) ||
+                !Go(TEXT("Waves & spray")) || !Go(TEXT("Daytime reflections"))) return Fail();
+            if (Initial == Island->SunGlintScale) Key(EKeys::Left);
+            if (Initial == Island->SunGlintScale || !Go(TEXT("Restore section")) ||
+                Initial != Island->SunGlintScale) return Fail();
+            break;
+        }
+        case 1: Shot(TEXT("Reflections")); break;
+        case 2:
+        {
+            Key(EKeys::Escape); Key(EKeys::Escape); Key(EKeys::Escape);
+            if (!Go(TEXT("Interface")) || !Go(TEXT("Field display")) || !Go(TEXT("Field display")) ||
+                !Go(TEXT("Interface size")) || !Go(TEXT("Interface size")) || !Go(TEXT("Apply"))) return Fail();
+            CloseFieldMenu();
+            const auto Course = Island->TraceCreekCourse();
+            const FVector Here = PC->GetPawn()->GetActorLocation();
+            FVector Point = FVector::ZeroVector;
+            double Best = TNumericLimits<double>::Max();
+            double Heading = 0.;
+            bool Found = false;
+            for (int32 I=1; I<Course.Num(); ++I)
+            {
+                const FVector P = (Course[I-1]+Course[I])*.5;
+                const double Distance = FVector::DistSquared2D(Here,P);
+                if (Distance >= Best || P.Z < 130.) continue;
+                const auto Sample = Island->SampleEnvironment(P);
+                if (!Sample.bValid || !Sample.Water.Valid || !Sample.Water.IsCreek) continue;
+                Point = FVector(P.X,P.Y,Sample.FloorZ+117.);
+                Heading = (Course[I]-Course[I-1]).Rotation().Yaw;
+                Best = Distance;
+                Found = true;
+            }
+            if (!Found || !PC->GetPawn()->SetActorLocation(Point,false,nullptr,ETeleportType::TeleportPhysics)) return Fail();
+            PC->SetControlRotation(FRotator(-27.,Heading,0.));
+            ReviewAt = Now + 2.;
+            break;
+        }
+        case 3:
+        {
+            const auto Measurement = Island->SampleEnvironment(PC->GetPawn()->GetActorLocation());
+            const auto& Water = Measurement.Water;
+            if (!Measurement.bValid || !Water.Valid || !Water.IsCreek || Water.HasSwell ||
+                Readings.Num()<2 || Readings[0].Find(TEXT("°"))!=3 ||
+                !Readings.Last().StartsWith(TEXT("Creek ")) ||
+                !Readings.Last().Contains(TEXT("m/s")) || !Readings.Last().EndsWith(TEXT("cm")) ||
+                Menu || PC->IsPaused()) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER creek velocityCmS=%.2f depthCm=%.2f shown=%s"),
+                Water.ParticleVelocity.Size2D(),Water.MeanDepth,*Readings.Last());
+            Shot(TEXT("Creek"));
+            break;
+        }
+        case 4: CleanView = true; break;
+        case 5: Shot(TEXT("CleanCreek")); break;
+        default:
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS creek instruments"));
+            FPlatformMisc::RequestExit(false);
+            return false;
+        }
+        ++ReviewIndex;
+        return true;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("WayfinderDeep")))
+    {
+        if (!FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))) return Fail();
+        auto* Lens = Session->Lens.Get();
+        if (!Lens) return Fail();
+        switch (ReviewIndex)
+        {
+        case 0:
+            if (!Go(TEXT("Through the Lens")) || !Go(TEXT("Frame the scene"))) return Fail();
+            Key(EKeys::Right); Key(EKeys::Gamepad_DPad_Up);
+            if (Lens->Pan!=2.f || Lens->Tilt!=2.f) return Fail();
+            break;
+        case 1: Shot(TEXT("Frame")); break;
+        case 2:
+            Key(EKeys::SpaceBar); Key(EKeys::Escape); Key(EKeys::Escape);
+            if (!At(EFieldPage::Home) || Lens->Photographing || Lens->Pan!=0.f || Lens->Tilt!=0.f ||
+                !Go(TEXT("Settings")) || !Go(TEXT("Developer")) || !Go(TEXT("World tuning"))) return Fail();
+            break;
+        case 3: Shot(TEXT("Tuning")); break;
+        case 4:
+        {
+            const float Initial = Island->Choppiness;
+            if (!Go(TEXT("Waves & spray")) || !Go(TEXT("Choppiness")) || Initial==Island->Choppiness ||
+                !Go(TEXT("Restore section")) || Island->Choppiness!=Initial) return Fail();
+            break;
+        }
+        case 5: Shot(TEXT("Waves")); break;
+        case 6: Key(EKeys::Escape); if (!Go(TEXT("Wind front"))) return Fail(); break;
+        case 7: Shot(TEXT("Wind")); break;
+        case 8: Key(EKeys::Escape); if (!Go(TEXT("Light & transitions"))) return Fail(); break;
+        case 9: Shot(TEXT("Light")); break;
+        case 10:
+        {
+            Key(EKeys::Escape);
+            const auto Original = Island->WindVelocity;
+            const float Ambience = Island->Ambience;
+            if (!Go(TEXT("Air & sound")) || !Go(TEXT("Base wind")) || !Go(TEXT("Wind toward")) ||
+                !Go(TEXT("Ambient sound gain")) || Island->WindVelocity == Original || Island->Ambience == Ambience ||
+                !Go(TEXT("Restore section")) || Island->WindVelocity != Original || Island->Ambience != Ambience) return Fail();
+            break;
+        }
+        case 11: Shot(TEXT("Air")); break;
+        case 12:
+            Key(EKeys::Escape);
+            if (!Go(TEXT("Menu appearance")) || !Go(TEXT("Brass")) || !Go(TEXT("Slate"))) return Fail();
+            break;
+        case 13: Shot(TEXT("Palette")); break;
+        case 14:
+            if (!Go(TEXT("Restore section"))) return Fail();
+            Key(EKeys::Escape); Key(EKeys::Escape);
+            if (!Go(TEXT("Wading depth")) || !At(EFieldPage::Confirm)) return Fail();
+            break;
+        case 15: Shot(TEXT("Wading")); break;
+        case 16:
+            Key(EKeys::Escape); Key(EKeys::Escape);
+            if (!Go(TEXT("Display")) || !Go(TEXT("Resolution"))) return Fail();
+            if (!Go(TEXT("Apply")) || !At(EFieldPage::KeepDisplay)) return Fail();
+            break;
+        case 17:
+            Shot(TEXT("Revert"));
+            ReviewAt = Now + 16.;
+            break;
+        default:
+            if (!At(EFieldPage::Settings)) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS tuning and timeout"));
+            FPlatformMisc::RequestExit(false);
+            return false;
+        }
+        ++ReviewIndex;
+        return true;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("WayfinderOptions")))
+    {
+        auto* Profile = Session->Preferences.Get();
+        if (!Profile) return Fail();
+        auto Lower = [&](const TCHAR* Name){
+            if (!Go(Name)) return false;
+            Key(EKeys::Left);
+            return true;
+        };
+        switch (ReviewIndex)
+        {
+        case 0:
+            if (!Go(TEXT("Settings")) || !Go(TEXT("Audio")) || !Lower(TEXT("Master volume")) ||
+                !Lower(TEXT("Wind")) || !Lower(TEXT("Surf")) || !Lower(TEXT("Rain")) ||
+                !Lower(TEXT("Footsteps & splashes"))) return Fail();
+            break;
+        case 1: Shot(TEXT("Mix")); break;
+        case 2:
+            if (!Go(TEXT("Apply")) || Profile->Trimmed.Num() < 4 || !Go(TEXT("Look sensitivity")) ||
+                !Go(TEXT("Mouse")) || !Go(TEXT("Right stick")) || !Go(TEXT("Invert mouse Y")) ||
+                !Go(TEXT("Extra dead zone"))) return Fail();
+            break;
+        case 3: Shot(TEXT("Look")); break;
+        case 4:
+            if (!Go(TEXT("Apply")) || !Go(TEXT("Camera")) || !Go(TEXT("Field of view")) ||
+                !Go(TEXT("Cancel")) || !Go(TEXT("Interface")) || !Go(TEXT("Reset interface")) || !Go(TEXT("Apply"))) return Fail();
+            Profile->ReadProfile();
+            if (Profile->Options.Master != 95 || Profile->Options.Wind != 95 || Profile->Options.Stick != 105 ||
+                !Profile->Options.InvertMouse || Profile->Options.FieldOfView || Profile->Options.DeadZone != 5 ||
+                Profile->Trimmed.Num() < 4 || !Go(TEXT("Graphics")) || !Go(TEXT("More detail settings")) ||
+                !Go(TEXT("Textures")) || !Go(TEXT("Reset changes"))) return Fail();
+            break;
+        case 5: Shot(TEXT("Detail")); break;
+        case 6:
+            if (!Go(TEXT("Cancel")) || !Go(TEXT("Display")) || !Go(TEXT("Frame limit")) ||
+                !Go(TEXT("Reset changes")) || !Go(TEXT("Cancel")) || !Go(TEXT("Audio")) ||
+                !Go(TEXT("Reset volume")) || !Go(TEXT("Apply")) || !Profile->Trimmed.IsEmpty()) return Fail();
+            break;
+        default:
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS options"));
+            FPlatformMisc::RequestExit(false);
+            return false;
+        }
+        ++ReviewIndex;
+        return true;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("WayfinderOptics")))
+    {
+        switch (ReviewIndex)
+        {
+        case 0:
+            if (!Go(TEXT("Through the Lens"))) return Fail();
+            break;
+        case 1:
+            if (!Go(TEXT("Field of view")) || !Go(TEXT("Focus distance")) ||
+                !Go(TEXT("Aperture")) || !Go(TEXT("Exposure bias"))) return Fail();
+            break;
+        case 2: Shot(TEXT("Optics")); break;
+        case 3:
+            if (!Go(TEXT("Take photograph"))) return Fail();
+            ReviewAt = Now + 2.;
+            break;
+        case 4:
+            if (!Go(TEXT("Add to field notes"))) return Fail();
+            break;
+        case 5: Shot(TEXT("Entry")); break;
+        case 6:
+            if (!Go(TEXT("Edit text"))) return Fail();
+            Key(EKeys::Enter);
+            if (!Menu->HasKeyboardFocus() || !Go(TEXT("Save entry")) || !At(EFieldPage::Notes)) return Fail();
+            break;
+        case 7: Shot(TEXT("SavedNote")); break;
+        case 8:
+            if (!Menu || Menu->Rows.Num() < 3) return Fail();
+            Menu->Choose(1);
+            if (!At(EFieldPage::Read)) return Fail();
+            break;
+        case 9: Shot(TEXT("Record")); break;
+        case 10:
+            Key(EKeys::Escape); Key(EKeys::Escape); Key(EKeys::Escape);
+            if (!At(EFieldPage::Home) || !Go(TEXT("Settings")) || !Go(TEXT("Developer")) ||
+                !Go(TEXT("Weather controls")) || !Go(TEXT("Passing showers")) ||
+                !FMath::IsNearlyEqual(Island->RainTarget(),.52f)) return Fail();
+            break;
+        case 11:
+            if (!Go(TEXT("Clear rain")) || Island->RainTarget() > .001f) return Fail();
+            Key(EKeys::Escape);
+            if (!Go(TEXT("Five Faces")) || !Go(TEXT("Ocean Tempest"))) return Fail();
+            Key(EKeys::Escape);
+            if (Island->HasFace()) return Fail();
+            break;
+        case 12:
+            Key(EKeys::Escape); Key(EKeys::Escape); Key(EKeys::Escape);
+            if (!Go(TEXT("The Explorer’s Journal")) || !Go(TEXT("Photographs"))) return Fail();
+            break;
+        case 13: Shot(TEXT("Album")); break;
+        case 14:
+            if (!At(EFieldPage::Album) || Menu->Rows.Num() != 2) return Fail();
+            Menu->Choose(0);
+            if (!At(EFieldPage::Print) || Menu->Rows.Num() != 2) return Fail();
+            break;
+        case 15: Shot(TEXT("Print")); break;
+        case 16:
+            Key(EKeys::Escape);
+            if (!At(EFieldPage::Album)) return Fail();
+            break;
+        case 17:
+            Key(EKeys::Escape); Key(EKeys::Escape);
+            if (!At(EFieldPage::Home) || !Go(TEXT("Through the Lens")) || !Go(TEXT("Frame the scene"))) return Fail();
+            break;
+        case 18:
+        {
+            if (!At(EFieldPage::Frame)) return Fail();
+            const auto& Geometry = Menu->GetCachedGeometry();
+            const FVector2D Center = Geometry.GetAbsolutePositionAtCoordinates(FVector2D(.5,.5));
+            const TSet<FKey> Buttons = {EKeys::LeftMouseButton};
+            const FPointerEvent Click(0,Center,Center,Buttons,EKeys::LeftMouseButton,0.f,FModifierKeysState());
+            if (!Menu->OnMouseButtonDown(Geometry,Click).IsEventHandled() || !At(EFieldPage::Lens)) return Fail();
+            ReviewAt = Now + 2.;
+            break;
+        }
+        case 19:
+            if (!At(EFieldPage::Lens) || !Menu->Rows.ContainsByPredicate([](const FFieldRow& Row){
+                return Row.Label == TEXT("Add to field notes");
+            })) return Fail();
+            Shot(TEXT("MouseConfirmation"));
+            break;
+        case 20:
+            Key(EKeys::Escape); Key(EKeys::Escape);
+            break;
+        case 21:
+            if (Menu || PC->IsPaused() || PC->bShowMouseCursor || !Session->Lens.IsValid() ||
+                Session->Lens->Photographing || Session->Lens->OpeningIsland.IsValid()) return Fail();
+            Shot(TEXT("AfterLens"));
+            break;
+        default:
+            UE_LOG(LogTemp, Display, TEXT("WAYFINDER PASS optics and journal"));
+            FPlatformMisc::RequestExit(false);
+            return false;
+        }
+        ++ReviewIndex;
+        return true;
+    }
     if (FParse::Param(FCommandLine::Get(), TEXT("WayfinderPages")))
     {
         if (!Menu) return Fail();
         static const EFieldPage Pages[] = {EFieldPage::Home, EFieldPage::Settings, EFieldPage::Audio, EFieldPage::Graphics,
             EFieldPage::Display, EFieldPage::Camera, EFieldPage::Controls, EFieldPage::Interface, EFieldPage::Developer,
             EFieldPage::Weather, EFieldPage::Faces, EFieldPage::Inspect, EFieldPage::Journal, EFieldPage::Notes,
-            EFieldPage::Write, EFieldPage::Together, EFieldPage::Lens};
+            EFieldPage::Write, EFieldPage::Together, EFieldPage::Lens, EFieldPage::Look, EFieldPage::Graphics};
         const int32 Index = ReviewIndex/2;
         if (Index == UE_ARRAY_COUNT(Pages))
         {
@@ -256,6 +713,7 @@ bool AWayfinderHUD::ReviewStep(float)
                 if (!Go(TEXT("Through the Lens"))) return Fail();
             }
             else Menu->Show(Pages[Index]);
+            if (Index == 18 && !Go(TEXT("More detail settings"))) return Fail();
         }
         ++ReviewIndex;
         return true;

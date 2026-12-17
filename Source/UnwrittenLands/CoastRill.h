@@ -139,6 +139,8 @@ struct Rill
         v.Bed=floor;
         double nearest=Margin*Margin, stage=0., fall=0., turn=0., half=1., expansion=0.;
         double dx=0.,dy=0.,apron=0.,stone=0.;
+        int winner=0;
+        double alongSegment=0.;
         for (int i=first;i<=std::min(Count-1,last);++i)
         {
             const auto& a=Path[i-1];
@@ -151,6 +153,18 @@ struct Rill
             if (d>=nearest) continue;
             nearest=d;
             dx=tx; dy=ty;
+            winner=i;
+            alongSegment=t;
+            v.Along=a.Along+t;
+            v.Cross=w*dx-u*dy;
+        }
+        if (nearest>=Margin*Margin || x*x+y*y<=36.) return v;
+        // Only the closest segment contributes to bed shape and flow.
+        {
+            const int i=winner;
+            const auto& a=Path[i-1];
+            const auto& b=Path[i];
+            const double length=b.Along-a.Along,t=alongSegment;
             stage=Mix(a.Z,b.Z,t/length);
             fall=(a.Z-b.Z)/length;
             turn=Mix(Turn[i-1],Turn[i],t/length);
@@ -158,14 +172,21 @@ struct Rill
             apron=Mix(Apron[i-1],Apron[i],t/length);
             stone=Mix(Stone[i-1],Stone[i],t/length);
             expansion=(Width[i]-Width[i-1])/length;
-            v.Along=a.Along+t;
-            v.Cross=w*dx-u*dy;
         }
-        if (nearest>=Margin*Margin || x*x+y*y<=36.) return v;
         // Vary the wetted perimeter independently of the broad bends. Scour
         // the outside of a turn and deposit a low bar on the inside.
         half+=.083*field.Noise(x,y,.74,198);
         const double dist=std::sqrt(nearest);
+        const double bank=std::max(0.,dist-half);
+        const double level=std::min(stage,floor-.035);
+        // Beyond the maximum blend width, both bank masks have already
+        // reached zero (bar <= 3). The uncut floor still sets dry depth.
+        constexpr double MaxBlend=3.69;
+        if (bank>=MaxBlend)
+        {
+            v.Depth=-std::clamp(floor-level,.001,.13);
+            return v;
+        }
         const double edge=dist/half;
         const double inner=std::clamp(turn*v.Cross*3.,-1.,1.);
         const double pool=field.Noise(x,y,4.6,184);
@@ -175,10 +196,8 @@ struct Rill
                     -.12*inner+.033*silt+.018*grit,.13,MaxDepth);
         // Incision only. No vertex may be raised above the unmodified
         // triangle, including the shallow low bank of an asymmetric valley.
-        const double bank=std::max(0.,dist-half);
         const double bar=std::clamp(apron*(1.+.38*inner+.16*pool)+.11*silt,.19,3.);
-        const double blend=std::min({3.69,bar+1.36,std::max(.7,std::hypot(x,y)-6.)});
-        const double level=std::min(stage,floor-.035);
+        const double blend=std::min({MaxBlend,bar+1.36,std::max(.7,std::hypot(x,y)-6.)});
         const double cut=level-d*(1.-std::min(1.,edge*edge));
         const double f=std::clamp(bank/blend,0.,1.);
         const double join=1.-std::pow(1.-f,1.38+.32*(1.-stone)-.24*inner+.07*silt);

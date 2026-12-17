@@ -4,13 +4,42 @@
 #include "EngineUtils.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "GameFramework/Pawn.h"
 
 void UWayfinderLens::ResetOptics()
 {
+    Pan = Tilt = 0.f;
     Angle = 0;
     FocusMetres = 0;
     Iris = 4.f;
     Compensation = 0.f;
+}
+
+bool UWayfinderLens::ProcessViewRotation(AActor* Target, float, FRotator&, FRotator& Delta)
+{
+    const auto* PC = CameraOwner ? CameraOwner->GetOwningPlayerController() : nullptr;
+    if (!Profile.IsValid() || !PC || !Target || Target != PC->GetPawn() || Photographing) return false;
+    const auto& O = Profile->Options;
+    if (O.Mouse==100 && O.Stick==100 && !O.DeadZone && !O.InvertMouse && !O.InvertStick) return false;
+    float MX, MY, X, Y;
+    PC->GetInputMouseDelta(MX, MY);
+    PC->GetInputAnalogStickState(EControllerAnalogStick::CAS_RightStick, X, Y);
+    const float Radius = FMath::Sqrt(X*X+Y*Y);
+    // Enhanced Input has already combined the devices. Give an active
+    // mouse priority when someone is using both in the same frame.
+    if (!FMath::IsNearlyZero(MX) || !FMath::IsNearlyZero(MY))
+    {
+        Delta.Yaw *= O.Mouse*.01;
+        Delta.Pitch *= O.Mouse*(O.InvertMouse ? -.01 : .01);
+    }
+    else if (Radius > 0.f)
+    {
+        const double Gain = Radius <= O.DeadZone*.01f ? 0. : O.Stick*.01;
+        Delta.Yaw *= Gain;
+        Delta.Pitch *= O.InvertStick ? -Gain : Gain;
+    }
+    return false;
 }
 
 bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
@@ -39,6 +68,20 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
     // reference views and Core's inspection target retain their own values.
     if (PC->GetViewTarget() == PC->GetPawn() && PC->GetPawn())
     {
+        // Shorten only the segment already cleared by the gameplay camera.
+        // A zero length arm is first person. Never move that camera.
+        if (Options.Distance < 100)
+        {
+            const auto* Arm = PC->GetPawn()->FindComponentByClass<USpringArmComponent>();
+            if (Arm && Arm->TargetArmLength > 0.f)
+            {
+                const FVector Pivot = Arm->GetComponentLocation() + Arm->TargetOffset;
+                const FVector Offset = View.Location - Pivot;
+                const double Length = Offset.Size();
+                if (Length > 150.)
+                    View.Location = Pivot + Offset*FMath::Max(150./Length, Options.Distance*.01);
+            }
+        }
         if (Options.FieldOfView)
             View.FOV = FMath::Clamp(View.FOV * (Options.FieldOfView / 90.f), 20.f, 120.f);
         if (Options.Blur >= 0)
@@ -47,7 +90,46 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
             View.PostProcessSettings.MotionBlurAmount = Options.Blur * .01f;
         }
     }
+    // One rendered scene, with a transient POV override only during the
+    // first solo visit to the menu. Never move the walker or set view target.
+    if (auto* Scene = OpeningIsland.Get(); Scene && Scene->Ready && !Scene->ReferenceViews.IsEmpty())
+    {
+        const auto& CoastView = Scene->ReferenceViews[0];
+        if (!FramedWorld.IsSet() || FramedWorld.GetValue() != Scene->WorldId)
+        {
+            FramedWorld = Scene->WorldId;
+            OpeningOffset.Reset();
+            // The v3 beach can extend beyond the authored open-water point.
+            // Sample the actual terrain once per island along its outward radius.
+            const FVector Outward = CoastView.Location.GetSafeNormal2D();
+            if (CoastView.Location.Z > 100. && !CoastView.Location.ContainsNaN())
+                for (int32 I = 0; I <= 60; ++I)
+                {
+                    const FVector Offset = CoastView.Location + Outward * (200. * I);
+                    const FVector At = Scene->GetActorLocation() + Offset;
+                    double Floor = 0.;
+                    if (!Scene->FloorAt(At,Floor)) break;
+                    if (Floor <= -60.)
+                    {
+                        OpeningOffset = Offset;
+                        break;
+                    }
+                }
+        }
+        if (OpeningOffset.IsSet() && !CoastView.Rotation.ContainsNaN() && FMath::IsFinite(CoastView.FieldOfView))
+        {
+            View.Location = Scene->GetActorLocation() + OpeningOffset.GetValue();
+            View.Rotation = CoastView.Rotation;
+            // When the v3 strand pushes the opening seaward, keep the point
+            // of the headland visible beside the book on the left.
+            if (!OpeningOffset.GetValue().Equals(CoastView.Location))
+                View.Rotation.Yaw -= .44f * FMath::Clamp(CoastView.FieldOfView,20.f,110.f);
+            View.FOV = FMath::Clamp(CoastView.FieldOfView,20.f,110.f);
+        }
+    }
     if (!Photographing) return false;
+    View.Rotation.Yaw += Pan;
+    View.Rotation.Pitch = FMath::Clamp(FRotator::NormalizeAxis(View.Rotation.Pitch)+Tilt,-89.,89.);
     View.PostProcessBlendWeight = 1.f;
     if (Angle) View.FOV = Angle;
     auto& Post = View.PostProcessSettings;

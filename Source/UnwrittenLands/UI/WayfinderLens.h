@@ -11,12 +11,18 @@ class UWayfinderLens : public UCameraModifier
     GENERATED_BODY()
 public:
     TWeakObjectPtr<UWayfinderPreferences> Profile;
+    TWeakObjectPtr<class AIsland> OpeningIsland;
     TWeakObjectPtr<class AIsland> Coast;
+    TOptional<FGuid> FramedWorld;
+    TOptional<FVector> OpeningOffset;
     bool Photographing = false;
+    float Pan = 0.f;
+    float Tilt = 0.f;
     int32 Angle = 0;
     int32 FocusMetres = 0;
     float Iris = 4.f;
     float Compensation = 0.f;
     void ResetOptics();
+    virtual bool ProcessViewRotation(AActor* Target, float Dt, FRotator& Rotation, FRotator& Delta) override;
     virtual bool ModifyCamera(float DeltaTime, FMinimalViewInfo& InOutPOV) override;
 };
