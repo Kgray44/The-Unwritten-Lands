@@ -37,6 +37,15 @@ class Stop(unittest.TestCase):
         api.get_editor_subsystem.assert_not_called()
         return SimpleNamespace(api=api, stop=api.SystemLibrary.execute_console_command)
 
+    def test_073_preserves_the_new_recipe_lists(self):
+        source = subprocess.check_output(["git", "--no-lazy-fetch", "cat-file", "blob", trial.PIN_073]).decode("utf8")
+        output = trial.proposed(source)
+        self.assertEqual(source.count("4,5,6)"), 3)
+        self.assertEqual(output.count("4,5,6)"), 3)
+        self.assertEqual(trial.patch(source).count("@@ "), 1)
+        with self.assertRaises(ValueError):
+            trial.proposed(source.replace("4,5,6)", "4,5,7)", 1))
+
     def test_host_context_once(self):
         r = self.invoke()
         r.stop.assert_called_once_with("server", "Trace.Stop", "host controller")

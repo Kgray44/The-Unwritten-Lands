@@ -5,6 +5,7 @@ from pathlib import Path
 
 PATH = "Content/Python/Companion.py"
 PIN = "b7584e9bfcbcfe85695201b7175b49086b8c40e2"
+PIN_073 = "df3fff66208fd6f32847e5405a000fdd2293159d"  # v6 lists only, stop unchanged
 PATCH = '''        # Stop on the original paired PIE context. Querying the editor
         # world while PIE is running emits a LogUtils error in UE 5.9.
         worlds = u.EditorLevelLibrary.get_pie_worlds(False) if level.is_in_play_in_editor() else []
@@ -23,7 +24,7 @@ PATCH = '''        # Stop on the original paired PIE context. Querying the edito
 
 def proposed(source):
     raw = source.encode("utf8")
-    if sha1(b"blob %d\0" % len(raw)+raw).hexdigest() != PIN:
+    if sha1(b"blob %d\0" % len(raw)+raw).hexdigest() not in (PIN, PIN_073):
         raise ValueError("Review the changed Companion trace context")
     old = '''        editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
         u.SystemLibrary.execute_console_command(editor.get_editor_world(),"Trace.Stop")
