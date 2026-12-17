@@ -49,6 +49,11 @@ bool FiniteLook(const FExplorerAppearance& Look)
         FMath::IsFinite(Look.RainClumping);
 }
 
+// Leave the wet specular reflection intact. Sun-facing locks and the
+// broad back panel need more diffuse attenuation than the shaded tunic.
+constexpr float HairAbsorption=.80f;
+constexpr float WoolAbsorption=.82f;
+
 // Wet fibres reflect less diffuse light. Preserve the dry dye in the
 // fitting and attenuate only the rendered value, never the last sample.
 FLinearColor RainDye(FLinearColor Dye,float Moisture,float Absorption)
@@ -255,7 +260,7 @@ void UExplorerWardrobe::SetAppearance(const FExplorerAppearance& NewLook)
     if (!Face) return;
     Face->SetVectorParameterValue(TEXT("SkinTone"),Appearance.SkinTone);
     Face->SetVectorParameterValue(TEXT("IrisColor"),Appearance.IrisColor);
-    Face->SetVectorParameterValue(TEXT("HairColor"),RainDye(Appearance.HairColor,HairWetness,.56f));
+    Face->SetVectorParameterValue(TEXT("HairColor"),RainDye(Appearance.HairColor,HairWetness,HairAbsorption));
     Face->SetScalarParameterValue(TEXT("TipLengthCm"),Appearance.TipLengthCm);
     Face->SetScalarParameterValue(TEXT("RainClumping"),Appearance.RainClumping);
 }
@@ -717,7 +722,7 @@ struct FExplorerMantle
         {
             if (Tint[i].B>.5f) continue;
             const float Saturation=Tint[i].R*(2.f-Tint[i].R);
-            Tint[i].G=DryShade[i]*(1.f-.52f*Saturation);
+            Tint[i].G=DryShade[i]*(1.f-WoolAbsorption*Saturation);
         }
         if (Input.Shirt || Input.Aerodynamics) SeatYoke(Seconds,Restart);
         else Ease.Reset();
@@ -1229,7 +1234,7 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
         HairWetness=float(ExplorerDynamics::Wetness(HairWetness,1.,Seconds,
             .29*Air.Rain+3.3*Dip,1.36*DryRate*(1.-Dip)));
         Face->SetScalarParameterValue(TEXT("HairWetness"),HairWetness);
-        Face->SetVectorParameterValue(TEXT("HairColor"),RainDye(Appearance.HairColor,HairWetness,.56f));
+        Face->SetVectorParameterValue(TEXT("HairColor"),RainDye(Appearance.HairColor,HairWetness,HairAbsorption));
         for (int i=0;i<3;++i)
         {
             // Sample separate points at the nape and temples. A gust
