@@ -102,3 +102,7 @@ The updated Island.cpp at `552d4c0` calls FitGrass without the old proximity out
 ## 060 · Outlet construction precedes the scratch trial
 
 At `42e1187` depth reads, subdivision and the outlet edge lookup finish before the trial can prepare normals or release points. The v3/v4 activation guard stays in place. No v5 cost or memory claim. **PASS** for the pinned UE 5.9 sources, dry patch on Core 060 and four standalone tests. **NOT RUN** for editor integration. The local outlet lookup expires before AtOcean and is excluded from that reading. Keep the independent row cache trial off.
+
+## 065 · Preserve fitted river levels
+
+**PASS** on `b0f7d54` for four isolated source and fixture checks. The helper keeps the new UV1.y level calculation byte-for-byte after subdivision and before ocean normals, preserves RiverMouth.b and still activates only on the original v3/v4 diagnostic route. **NOT RUN** for engine memory or timing. Do not use this as a v5 savings estimate. Omit the optional helper for rollback.

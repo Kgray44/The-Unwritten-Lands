@@ -96,6 +96,13 @@ class TrialTests(unittest.TestCase):
         self.assertEqual(code.count("Arrival.Activate("), 1)
         self.assertLess(code.index("if (Recipe.Version<1"), code.index(activation))
         self.assertLess(code.index(activation), code.index("GroundMesh->CreateMeshSection_LinearColor"))
+        if "GENESIS_FOAM_JOIN" in original:
+            begin = "    // UV1.x retains"
+            level = original[original.index(begin):original.index(trial.NORMAL)]
+            self.assertIn("SignedUV[I].Y=2.+Feed-", level)
+            self.assertEqual(code.count(level), 1)
+            self.assertLess(code.index("GENESIS_FOAM_JOIN"), code.index("Arrival.PrepareOcean("))
+            self.assertIn('TEXT("RiverMouth"),FLinearColor(Outflow.X,Outflow.Y,LastWetness)', code)
         self.assertNotIn("P[", code[positions[-3]:positions[-1]])
         if "OutletEdges" in code:
             self.assertLess(code.index("Grid.Refine(A,B,C,Mid,Emit)"), code.index("Triangles=MoveTemp(Detailed)"))
