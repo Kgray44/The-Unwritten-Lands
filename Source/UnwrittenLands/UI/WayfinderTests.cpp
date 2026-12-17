@@ -1,0 +1,34 @@
+#include "WayfinderPreferences.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWayfinderPreferencesTest, "UnwrittenLands.Wayfinder.LocalPreferences",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FWayfinderPreferencesTest::RunTest(const FString&)
+{
+    FWayfinderOptions Original;
+    FWayfinderOptions Decoded;
+    Original.Mode = EWayfinderMode::Expedition;
+    Original.HighContrast = true;
+    Original.ReducedMotion = true;
+    Original.Scale = 130;
+    Original.FieldOfView = 75;
+    Original.Master = 80;
+    Original.Blur = 30;
+    TestTrue(TEXT("Round trip"), FWayfinderOptions::Decode(Original.Encode(),Decoded));
+    TestEqual(TEXT("All fields"), Decoded.Encode(), Original.Encode());
+    for (const auto* Corrupt : {TEXT(""), TEXT("Wayfinder/3 1 115 0 0 0"), TEXT("Wayfinder/1 3 115 0 0 0"),
+        TEXT("Wayfinder/1 2 0 1 0 0"), TEXT("Wayfinder/1 1 115 0 2 0"), TEXT("Wayfinder/1 1 100 0 0 0extra"),
+        TEXT("Wayfinder/2 2 100 0 0 0 101 90 -1"), TEXT("Wayfinder/2 2 100 0 0 0 80 400 -1")})
+    {
+        TestFalse(TEXT("Invalid or future version rejected"), FWayfinderOptions::Decode(Corrupt,Decoded));
+        TestEqual(TEXT("No partial mutation"),Decoded.Encode(),Original.Encode());
+    }
+    TestTrue(TEXT("Compatible earlier profile"), FWayfinderOptions::Decode(TEXT("Wayfinder/1 1 115 0 1 0"),Decoded));
+    TestEqual(TEXT("Earlier profile leaves audio alone"), Decoded.Master,-1);
+    TestEqual(TEXT("Earlier profile leaves camera alone"), Decoded.FieldOfView,0);
+    return true;
+}
+#endif

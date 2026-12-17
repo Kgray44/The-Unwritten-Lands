@@ -65,5 +65,7 @@ private:
     int32 ReviewIndex = 0;
     double ReviewAt = 0.;
     FGuid FirstWorld;
+    TArray<double> ReviewTimes;
+    bool ProfileStep(float Dt);
 #endif
 };

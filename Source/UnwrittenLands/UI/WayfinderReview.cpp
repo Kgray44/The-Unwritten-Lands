@@ -17,7 +17,44 @@ void AWayfinderHUD::StartReview()
         !FParse::Value(FCommandLine::Get(), TEXT("UserDir="), Dir) ||
         !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-"))) return;
     ReviewAt = FPlatformTime::Seconds() + 3.;
-    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &AWayfinderHUD::ReviewStep), .1f);
+    if (FParse::Param(FCommandLine::Get(), TEXT("WayfinderProfile")))
+        FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &AWayfinderHUD::ProfileStep));
+    else
+        FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &AWayfinderHUD::ReviewStep), .1f);
+}
+
+bool AWayfinderHUD::ProfileStep(float Dt)
+{
+    if (GetWorld()->GetTimeSeconds() < 4.) return true;
+    if (!Session || !Session->IsReady()) { FPlatformMisc::RequestExit(false); return false; }
+    // Alternate menu and clean field on the same live camera. Exclude 45
+    // settling frames and all captures. Keep the world clock running.
+    if (!ReviewTimes.Num())
+    {
+        const double Start = FPlatformTime::Seconds();
+        if (ReviewIndex % 2) CloseFieldMenu();
+        else
+        {
+            Session->FrontDoor = true;
+            OpenFieldMenu();
+        }
+        UE_LOG(LogTemp, Display, TEXT("WAYFINDER transition=%d ms=%.3f"),
+            ReviewIndex,(FPlatformTime::Seconds()-Start)*1000.);
+    }
+    ReviewTimes.Add(Dt*1000.);
+    if (ReviewTimes.Num() < 225) return true;
+    ReviewTimes.RemoveAt(0,45);
+    ReviewTimes.Sort();
+    double Sum = 0.;
+    int32 Slow = 0;
+    for (double T : ReviewTimes) { Sum += T; Slow += T > 33.3; }
+    UE_LOG(LogTemp, Display, TEXT("WAYFINDER profile=%d menu=%d paused=%d n=180 fps=%.2f p50=%.3f p95=%.3f p99=%.3f slow=%d physicalMiB=%.1f"),
+        ReviewIndex, IsFieldMenuOpen(), Session->PC->IsPaused(),180000./Sum,ReviewTimes[89],ReviewTimes[170],
+        ReviewTimes[178], Slow, FPlatformMemory::GetStats().UsedPhysical / 1048576.);
+    ReviewTimes.Reset();
+    if (++ReviewIndex < 6) return true;
+    FPlatformMisc::RequestExit(false);
+    return false;
 }
 
 bool AWayfinderHUD::ReviewStep(float)
