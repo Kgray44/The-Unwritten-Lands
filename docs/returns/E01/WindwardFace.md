@@ -44,12 +44,31 @@ FAIL for listener isolation in E01-pair, Trail-pair-c, Pine-wave, Pine-pair, Pin
 
 A direct PowerShell launch must pass `'-MULTIHOME=127.0.0.1'` as a single argument. In an argument array pass the intact option without literal quote characters. Tests at e1f180f stop before starting play if this option is missing, split, duplicated or incorrect. PASS for 15 parser cases across the three entry points. Check the log for the actual 127.0.0.1 bind, the peer connection and both driver shutdowns. Do not infer listener scope from the peer address.
 
-### Remaining runs
+### Controlled local repeats and film
 
-The local test harness uses Windows Play In Editor via Core's shared admission mechanism. Do not launch a second editor or run the camera or film test during a cook. Receipts and logs are private to the development machine.
+The following sessions ran on 41de970f7ffc7a94b40c344ef5b204fbbfc5eecd on December 17, 2026. The Unreal receipts show code 0 and no reported contention. Checked for route completion separately.
 
-* NOT RUN for the guarded pair repeat, continuous film, separate editor game smoke and fitted camera sprint. For the sprint run EmbodimentStrideView.py with all five switches plus `-ExplorerCourse -FitCamera -ExplorerShots`, comparing the optional `-LegacyStride` control with the same active sprint through two view changes. Report minimum playback rate including transitions, ground contacts and actual camera offsets.
-* NOT RUN for the matched editor cost. Use EmbodimentBench.py with `'-MULTIHOME=127.0.0.1' -ExpectBalanced -CompanionTest -PairAudit -csvGpuStats -csvCategories=GPUMem`. Run first without the character switches, then with all except ExplorerBody, with and without ExplorerClassicPortrait. Require the exact mesh on all four copies, a closed loopback session and a matching route. Compare CSV files with EmbodimentAudit.py and `--wardrobe` or `--portraits`. Keep captures off.
+* PASS Firth-wave and Firth-pair. Each log shows the server on 127.0.0.1 port 17777, the client on loopback and two driver shutdowns. No UDP endpoint on 17777 at the subsequent idle check. Run EmbodimentExpression.py as above with the intact loopback option, `-CompanionTest -ExpectBalanced -ArrivalFitting -ExplorerShots` and all trial flags except ExplorerBody. Run EmbodimentPair.py with all five trial switches, `-ExplorerPack -ExplorerLayers -CompanionTest -ExpectBalanced` and the same loopback option.
+* Firth-wave images 00683–00686. The chosen look reached the material on arrival, including a choice made before peer possession. Verified the per-owner guards, independent overrides and reset, smile on the common cue, 52.54 cm point, 25.25 cm between resting wrists, shared aim with camera retained, expiry, cancellation and recovery after 356.9 cm. Firth-pair found all four gear and stride instances and client-only hiding. Server travel 1,482.9 cm, end sample discrepancy 0.0 cm, camera distances 325.1 and 78.5 cm.
+* PASS Gale-movie. EmbodimentReel.py with `-Embodiment -ExplorerStride -ExplorerOutfit -ExplorerExpression -FaceControls -ExplorerShots -benchmark -fps=24`. Held the 45° inspection lens across Golden Coast, Ocean Tempest and clearing. One pawn. Hair saturation .000 at start, .708 peak and .623 at frame 288. A recorded 2.295 cm nape offset at frame 120 fell to .504 cm at frame 264. The 312 consecutive 1014 × 550 editor frames 00687–00998 span 13.000 s of simulated time. The capture took about 31 s of wall time. The silent H.264 film in Local/WindwardFace.mp4 decoded to 312 frames without reported drops or duplicates. SHA-256 starts 2a5aeff96812. Playback speed is independent of the frame-time trials.
+* Visual limitation in the return to sun. In 00938–00950, the 38 × 87 pixel patch over the screen-right temple at (518,140) contained a median 9.59% very bright pixels and a maximum 14.19% (8-bit R ≥ 250, G ≥ 240, B ≥ 210 together). Earlier 00434–00446 had 10.47% median and 16.79% maximum at that position. These are observations on the original frames with differing motion and tree shadows. They do not isolate the material's contribution. The upper mantle still looks stiff near the neck.
+* PASS revised EmbodimentWindwardCutProbe at c88936351d750f34a556a934b4270b83427d16a4. Four numerical fits include both directions of 2.5 cm lateral deflection, short dry and long clumped ends and gaze changes. The two projected eye openings had 429–435 visible samples each at rest, 366–371 at .114 lid tension, 333–338 at .19 and zero at full blink. No mip or rendering claims. EmbodimentPortraitProbe and EmbodimentTailorCheck also passed, including embedded path checks for all five portrait assets and both levels of the garment sources.
+
+### Sprint and camera
+
+* FAIL Firth-control attempted to write a defaults-only property on the running pawn. Firth-step passed wall collision, easing, malformed input, limits, portrait and V restore. The flat-runway position check failed after three captures in a variable-step session. The first capture alone added about half a second between samples. The log did not record which position bound failed. These runs are excluded from the comparison. At ba44088 the dedicated control editor sets the class default before play and restores it once the pawn exists. The test requires a fixed clock for screenshots.
+* For the paired check use EmbodimentStrideView.py with the five trial switches and `-ExplorerCourse -FitCamera -benchmark -fps=60`. Add `-LegacyStride` only for the control. Hold sprint through third person, first person, an upward glance and a return to third person.
+* NOT RUN for the corrected sprint comparison. Admission deferred both the repeat and the independent editor game launch.
+
+### Viewing the results
+
+PASS Local/WindwardFace.html in Chrome at 1440 and 390 CSS pixels wide, including all seven sections and 51 still references. Verified video playback, press-and-hold haircut and weather comparisons at matching camera cues, the three color command generators and sample presets, reset and shoulder switching. Captures, launcher files and the gallery are local only. Local/PlayWanderer.cmd requests Core's shared Unreal window for the solo editor preview. It yields if another game or build has priority. Keep this separate from the packaged launcher.
+
+### Paired cost
+
+Use EmbodimentBench.py with `'-MULTIHOME=127.0.0.1' -ExpectBalanced -CompanionTest -PairAudit -csvGpuStats -csvCategories=GPUMem`. Run first without the character switches, then with all except ExplorerBody, with and without ExplorerClassicPortrait. Require the exact mesh on all four copies, a closed loopback session and a matching route. Compare CSV files with EmbodimentAudit.py and `--wardrobe` or `--portraits`. Keep captures off.
+
+NOT RUN after shared admission deferred the first matched editor trial. The earlier Pine-plain measurement in [The Wanderer](Wanderer.md) is a control only. It cannot establish the cost of the new outfit or hair.
 
 ## Verification limits and rollback
 
