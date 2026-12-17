@@ -26,6 +26,37 @@ def capture():
 
 
 class TestOpening(unittest.TestCase):
+    def test_common_sprint_excludes_trim_and_release(self):
+        h, rows, records = capture()
+        h.extend(["Ticks/VolumetricCloud", "GPU/PostProcessing"])
+        for i, r in enumerate(rows):
+            r.extend(["2", "0" if i == 12 else "" if i == 18 else ".3" if 5 <= i < 19 else "99"])
+        prefix = op.analyze(h, rows, records)["first_14_sprint"]
+        self.assertEqual((prefix["begin_raw"], prefix["end_exclusive"]), (5, 19))
+        self.assertEqual(prefix["pacing"]["n"], 14)
+        post = prefix["counters"]["GPU/PostProcessing"]
+        self.assertEqual((post["zero"], post["blank"], post["positive"]["maximum"]), (1, 1, .3))
+        self.assertNotIn("GPU/SlateUI", prefix["counters"])
+        rows[19][0], rows[68][0] = rows[68][0], ""
+        records = [(19 if i == 68 else i, key) for i, key in records]
+        self.assertEqual(op.analyze(h, rows, records)["first_14_sprint"], prefix)
+        rows[18][0], rows[19][0] = rows[19][0], ""
+        records = [(18 if i == 19 else i, key) for i, key in records]
+        self.assertIsNone(op.analyze(h, rows, records)["first_14_sprint"])
+
+    def test_reject_ambiguous_or_fractional_counts(self):
+        for name in ("Ticks/VolumetricCloud", "RHI/PrimitivesDrawn"):
+            h, rows, records = capture()
+            h.append(name)
+            for r in rows:
+                r.append("1.5")
+            with self.assertRaises(ValueError):
+                op.analyze(h, rows, records)
+            for r in rows:
+                r[-1] = "1"
+            with self.assertRaises(ValueError):
+                op.analyze(h+[name], rows, records)
+
     def test_shifted_cloud_and_gpu_recovery(self):
         h, rows, events = capture()
         self.assertIsNone(op.analyze(h, rows, events)["opening_recovery"])
