@@ -58,6 +58,10 @@ def tick(dt):
         if not pawn or not pawn.get_controller():
             return
         now = gs.get_time_seconds(world)
+        # Streaming can trigger extra Slate updates before the next
+        # PIE world tick. Never issue another input or Shot for that time.
+        if first is not None and now==last:
+            return
         pc = pawn.get_controller()
         dress = pawn.get_component_by_class(u.ExplorerWardrobe)
         gear = pawn.get_component_by_class(u.ExplorerGear)
@@ -130,7 +134,7 @@ def tick(dt):
             arm.set_editor_property("target_offset",u.Vector(0,0,24.*t+17.*arc),mode)
             pc.set_control_rotation(u.Rotator(yaw=yaw+155.*arc,pitch=-6.+4.*t))
         if index>=0:
-            assert abs(now-last-1./24.)<.003
+            assert abs(now-last-1./24.)<.003, (index,now,last,now-last)
             assert not dress.cloak.get_editor_property("owner_no_see")
             assert dress.cloak.is_visible() and dress.tunic.is_visible()
             material = face.get_vector_parameter_value("HairColor")
