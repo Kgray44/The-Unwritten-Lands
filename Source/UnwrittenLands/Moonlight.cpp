@@ -46,6 +46,7 @@ void BuildStars(UProceduralMeshComponent& Sky, const FVector& Moon)
 
 void AIsland::ApplyNight(float Amount)
 {
+    Daylight=1.f-FMath::Clamp(Amount,0.f,1.f);
     if (GetNetMode()==NM_DedicatedServer || (Amount<=0.f && !Moonlight.IsValid())) return;
     constexpr auto Flags=RF_Transient|RF_DuplicateTransient;
     if (!Moonlight.IsValid())

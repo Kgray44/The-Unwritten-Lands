@@ -1,0 +1,121 @@
+#include "WayfinderHUD.h"
+#include "WayfinderMenu.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "UnrealClient.h"
+
+namespace Wayfinder
+{
+// Instrument bearings use the island's +X as north, increasing toward +Y.
+FString Bearing(double Yaw)
+{
+    const int32 Degree = FMath::RoundToInt(FRotator::ClampAxis(Yaw)) % 360;
+    const TCHAR* Points[] = {TEXT("N"),TEXT("NE"),TEXT("E"),TEXT("SE"),TEXT("S"),TEXT("SW"),TEXT("W"),TEXT("NW")};
+    return FString::Printf(TEXT("%03d° %s"), Degree, Points[((Degree+22)/45)%8]);
+}
+}
+
+void AWayfinderHUD::SampleField()
+{
+    TRACE_CPUPROFILER_EVENT_SCOPE(Wayfinder_Sample);
+    Readings.Reset();
+    HasWind = false;
+    const auto* PC = Session->PC.Get();
+    const auto* Island = Session->Island();
+    if (!PC || !Island || !Island->Ready || !PC->PlayerCameraManager) return;
+    const auto* Camera = PC->PlayerCameraManager.Get();
+    const double Heading = Camera->GetCameraRotation().Yaw;
+    const bool Walking = PC->GetPawn() && PC->GetViewTarget() == PC->GetPawn();
+    const FVector Here = Walking ? PC->GetPawn()->GetActorLocation() : Camera->GetCameraLocation();
+    const auto Sample = Island->SampleEnvironment(Here);
+    if (!Sample.bValid || !FMath::IsFinite(Sample.FloorZ) || Sample.Wind.ContainsNaN())
+    {
+        Readings.Add(TEXT("Outside survey range"));
+        return;
+    }
+    const double Time = Sample.ServerSeconds;
+    const double Speed = Sample.Wind.Size();
+    const double SeaZ = Island->GetActorLocation().Z;
+    const double Floor = (Sample.FloorZ-SeaZ)*.01;
+    Readings.Add(FString::Printf(TEXT("%s     /     Ground %+.1f m"), *Wayfinder::Bearing(Heading), Floor));
+    if (Session->Preferences->Options.Mode == EWayfinderMode::Explorer) return;
+    const FVector2D Toward = Sample.Wind.GetSafeNormal();
+    HasWind = Speed > .01;
+    const double Travel = FMath::Atan2(Toward.Y, Toward.X);
+    WindAngle = Travel - FMath::DegreesToRadians(Heading);
+    Readings.Add(HasWind ? FString::Printf(TEXT("Mean %.1f m/s   to %s"), Speed,
+        *Wayfinder::Bearing(FMath::RadiansToDegrees(Travel))) : TEXT("Calm"));
+    if (HasWind)
+    {
+        const FVector Step = FVector(Toward, 0.) * 1500.;
+        GustLevels = FVector(Island->GustAt(Here-Step,Time), Sample.Gust, Island->GustAt(Here+Step,Time));
+    }
+    else GustLevels = FVector::ZeroVector;
+    Readings.Add(FString::Printf(TEXT("Rain %.0f%%    Wetness %.0f%%"), Sample.Rain*100., Sample.Wetness*100.));
+    Readings.Add(FString::Printf(TEXT("Swell gain %.2f    /    %s"), Island->SwellAt(Time),
+        Walking ? TEXT("Walker") : TEXT("Camera")));
+    if (Sample.Water.Valid)
+        Readings.Add(FString::Printf(TEXT("Sea %+.2f m    Depth %.2f m"),
+            (Sample.Water.SurfaceZ-SeaZ)*.01, Sample.Water.MeanDepth*.01));
+    else if (Floor < 0.) Readings.Add(TEXT("Surface unavailable"));
+}
+
+void AWayfinderHUD::DrawInstruments()
+{
+    if (!Canvas || !GEngine || !Session->PC.IsValid() || !Session->Preferences.IsValid() ||
+        Canvas->ClipX < 320 || Canvas->ClipY < 240 || FScreenshotRequest::IsScreenshotRequested()) return;
+    const auto& Style = Session->Preferences->Options;
+    const float W = Canvas->ClipX, H = Canvas->ClipY;
+    if (Style.Grid && Session->PC->IsInputKeyDown(EKeys::RightMouseButton))
+    {
+        for (int32 I : {1,2})
+        {
+            const float X = W * I / 3, Y = H * I / 3;
+            DrawLine(X,0,X,H,FLinearColor(1,1,1,.45f));
+            DrawLine(0,Y,W,Y,FLinearColor(1,1,1,.45f));
+        }
+    }
+    if (Style.Mode == EWayfinderMode::Immersive) return;
+    TRACE_CPUPROFILER_EVENT_SCOPE(Wayfinder_InstrumentPaint);
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    if (Now >= NextSample)
+    {
+        NextSample = Now + .15;
+        SampleField();
+    }
+    if (Readings.IsEmpty()) return;
+    const bool Bars = Readings.Num() > 1;
+    const float S = FMath::Min3(FMath::Clamp(H/840.f,1.f,2.f)*Style.Scale/100.f, W/(ShowGusts ? 640.f : 360.f), H/440.f);
+    const float Left = W-308*S, Top = 22*S;
+    const auto Ink = Style.HighContrast ? FLinearColor::White : Paper;
+    auto Background = Style.HighContrast ? FLinearColor::Black : SlateSea;
+    Background.A = Style.HighContrast ? 1.f : .94f;
+    UFont* Font = GEngine->GetMediumFont();
+    const float Height = 20.f+Readings.Num()*23.f+(Bars ? 46.f : 0.f);
+    DrawRect(Background,Left,Top,286*S,Height*S);
+    DrawRect(Brass,Left,Top,2*S,Height*S);
+    for (int32 I=0; I<Readings.Num(); ++I)
+        DrawText(Readings[I], I ? Ink : Brass, Left+14*S,Top+(10+I*23)*S,Font,S);
+    if (!Bars) return;
+    const float Base = Top+(Height-43)*S;
+    const TCHAR* Labels[] = {TEXT("15 m upwind"), TEXT("Gust here"), TEXT("15 m down")};
+    for (int32 I=0; I<3; ++I)
+    {
+        const float X = Left + (14+87*I)*S;
+        DrawText(Labels[I], Ink, X,Base,Font,.78f*S);
+        DrawRect(FLinearColor(.11f,.17f,.18f),X,Base+20*S,76*S,6*S);
+        if (GustLevels[I] > 0.) DrawRect(I==1 ? Brass : Paper, X,Base+20*S,76*S*GustLevels[I],6*S);
+    }
+    if (HasWind)
+    {
+        const FVector2D Dir(FMath::Sin(WindAngle), -FMath::Cos(WindAngle)), Across(-Dir.Y,Dir.X);
+        const FVector2D Mid(Left+262*S,Top+42*S), Tip = Mid + Dir*(10*S);
+        auto Line = [&](FVector2D Start){ DrawLine(Start.X,Start.Y,Tip.X,Tip.Y,Brass,1.5f*S); };
+        Line(Mid-Dir*(10*S));
+        Line(Tip-(Dir+Across)*(5*S));
+        Line(Tip-(Dir-Across)*(5*S));
+    }
+}

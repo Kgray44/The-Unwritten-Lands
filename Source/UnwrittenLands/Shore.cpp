@@ -9,7 +9,7 @@
 
 void AHorizonController::ClientReturnToShore_Implementation(bool Nearby)
 {
-    Notify(Nearby ? TEXT("Deep water     Returned to dry ground") : TEXT("Deep water     Returned to the clearing"));
+    Notify(Nearby ? TEXT("Deep water · Returned to shore") : TEXT("Deep water · Returned to the clearing"));
 }
 
 void AIsland::UpdateShore(double Time)

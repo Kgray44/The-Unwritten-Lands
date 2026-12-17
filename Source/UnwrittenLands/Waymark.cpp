@@ -103,7 +103,8 @@ void AWaymarkHUD::DrawGusts()
     const FLinearColor Seafoam(.33f,.87f,.76f);
     DrawRect(FLinearColor(.008f,.021f,.024f,.83f),X,Y,282*Scale,86*Scale);
     DrawText(FString::Printf(TEXT("Mean wind   %.1f m/s"),Speed),Ink,X+40*Scale,Y+9*Scale,Font,Scale);
-    DrawText(TEXT("J   Hide"),Ink,X+218*Scale,Y+9*Scale,Font,Scale);
+    if (const auto* OwnerPC=Cast<AHorizonController>(PC))
+        DrawText(OwnerPC->KeyLabel(EKeys::J)+TEXT("  Hide"),Ink,X+202*Scale,Y+9*Scale,Font,.9f*Scale);
     if (Speed>.01)
     {
         const double Angle=FMath::Atan2(Dir.Y,Dir.X)-FMath::DegreesToRadians(Camera->GetCameraRotation().Yaw);
@@ -129,62 +130,10 @@ void AWaymarkHUD::DrawGusts()
     }
 }
 
-void AWaymarkHUD::DrawHUD()
-{
-    Super::DrawHUD();
-    if (CleanView || CaptureFrame==GFrameCounter) return;
-    if (!Canvas || !GEngine || Canvas->ClipX < 120.f || Canvas->ClipY < 90.f) return;
-    if (ShowGusts) DrawGusts();
-    const double Now = GetWorld()->GetTimeSeconds();
-    const bool Intro = Caption.IsEmpty();
-    const double Remaining = (Intro ? 7.0 : HideAt) - Now;
-    if (Remaining <= 0.) return;
-
-    // Fit two short rows independently of the aspect ratio. Keep the coast
-    // visible and let the panel recede without an abrupt last frame.
-    const FString Text = Intro
-        ? TEXT("WASD  Move     Mouse  Look     Shift  Sprint\nSpace  Jump     V  View     Hold RMB  Focus     H  Help")
-        : Caption;
-    FString Top, Bottom;
-    if (!Text.Split(TEXT("\n"), &Top, &Bottom)) Top = Text;
-    UFont* Font = GEngine->GetMediumFont();
-    float W1 = 0.f, H1 = 0.f, W2 = 0.f, H2 = 0.f;
-    GetTextSize(Top,W1,H1,Font,1.f);
-    if (!Bottom.IsEmpty()) GetTextSize(Bottom,W2,H2,Font,1.f);
-    const float Width = FMath::Max(1.f,FMath::Max(W1,W2));
-    const float Gap = Bottom.IsEmpty() ? 0.f : 4.f;
-    const float Height = H1 + Gap + H2;
-    const float Target = FMath::Clamp(Canvas->ClipY / 840.f,1.f,2.f);
-    const float Scale = FMath::Min3(Target, (Canvas->ClipX - 48.f) / (Width + 26.f),
-                                  (Canvas->ClipY - 40.f) / (Height + 16.f));
-    const float Half = .5f * Canvas->ClipX;
-    const float Y = Canvas->ClipY - FMath::Max(18.f,Canvas->ClipY*.045f) - (Height + 8.f)*Scale;
-    const float Fade = FMath::Clamp(float(Remaining * 2.5),0.f,1.f);
-    const FLinearColor Ink(.98f,.95f,.85f,Fade);
-    DrawRect(FLinearColor(.008f,.021f,.024f,.92f*Fade),
-             Half-(Width*.5f+13.f)*Scale,Y-8.f*Scale,(Width+26.f)*Scale,(Height+16.f)*Scale);
-    DrawText(Top,Ink,Half-W1*.5f*Scale,Y,Font,Scale);
-    if (!Bottom.IsEmpty())
-        DrawText(Bottom,Ink,Half-W2*.5f*Scale,Y+(H1+Gap)*Scale,Font,Scale);
-}
-
 void AHorizonController::Notify(const FString& Message)
 {
     if (auto* Overlay = Cast<AWaymarkHUD>(GetHUD())) Overlay->Notify(Message);
     UE_LOG(LogTemp,Display,TEXT("GENESIS_NOTICE %s"),*Message);
-}
-
-void AHorizonController::ShowControls()
-{
-    if (auto* Overlay=Cast<AWaymarkHUD>(GetHUD())) Overlay->CleanView=false;
-    if (FParse::Param(FCommandLine::Get(),TEXT("FiveFaces")))
-    {
-        Notify(TEXT("1-5  Weather   R  Rain   Y  Calm or restore     [  ]  Wind speed     J  Gusts\nComma  Crosswind     Period  Next view     P  HUD     O  Photo"));
-        return;
-    }
-    Notify(GetNetMode() == NM_Standalone
-        ? TEXT("K  Save     L  Latest     B  Cycle saves     N  New island\nV  View    T  Sunset   Y  Wind   R  Rain   J  Gusts    G  Graphics    P  HUD    O  Photo")
-        : TEXT("WASD  Move     Mouse  Look     Shift  Sprint     Space  Jump\nV  View     G  Graphics     J  Gusts     Host only    T  Sunset    Y  Wind    R  Rain"));
 }
 
 bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallback)
@@ -302,7 +251,7 @@ void AHorizonController::SaveWaymark()
     Mark->LocalPosition=GetCharacter()->GetActorLocation()-Island->GetActorLocation();
     Mark->View=GetControlRotation();
     const bool Saved=Store(Mark,LastSlot);
-    JourneyResult(Saved ? TEXT("Saved this spot. Press L to return.") : TEXT("Could not verify save. Earlier saves kept."),Saved);
+    JourneyResult(Saved ? FString::Printf(TEXT("Waymark saved\nPress %s to return here."),*KeyLabel(EKeys::L)) : TEXT("Could not verify save. Earlier saves kept."),Saved);
 }
 
 void AHorizonController::NewIsland()
@@ -320,7 +269,7 @@ void AHorizonController::NewIsland()
     if (!Store(Mark,LastSlot)) { JourneyResult(TEXT("Unable to save a new island. Staying here.")); return; }
     if (!Island->Visit(*Mark,GetCharacter(),Fallback)) { JourneyResult(TEXT("No safe landing. Staying here.")); return; }
     SetControlRotation(FRotator(0.,0.,0.));
-    JourneyResult(TEXT("New island saved.\nK  Save this spot     B  Cycle saves"),true);
+    JourneyResult(FString::Printf(TEXT("New island saved\n%s  Save here     %s  Earlier waymark"),*KeyLabel(EKeys::K),*KeyLabel(EKeys::B)),true);
 }
 
 void AHorizonController::ContinueWalk() { ReadWaymark(false); }
@@ -334,7 +283,7 @@ void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
     NextVisit=GetWorld()->GetRealTimeSeconds()+.75;
     const auto Slots=WaymarkSlots();
     const FString Folder=FPaths::ProjectSavedDir()/TEXT("SaveGames");
-    if (!Slots.Num()) { JourneyResult(TEXT("No saves yet. Press K on dry ground.")); return; }
+    if (!Slots.Num()) { JourneyResult(FString::Printf(TEXT("No waymarks yet\nPress %s on dry ground."),*KeyLabel(EKeys::K))); return; }
     int32 Index=Earlier ? (Slots.IndexOfByKey(LastSlot+TEXT(".sav"))+1)%Slots.Num() : 0;
     if (Selected)
     {
@@ -348,9 +297,9 @@ void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
     UWaymark* Mark=Size>0 && Size<=65536 ? Cast<UWaymark>(UGameplayStatics::LoadGameFromSlot(LastSlot,0)) : nullptr;
     bool Fallback=false;
     if (!Mark || !Island->Visit(*Mark,GetCharacter(),Fallback))
-    { JourneyResult(TEXT("Incompatible save kept. Press B to try an earlier one.")); return; }
+    { JourneyResult(FString::Printf(TEXT("Incompatible save kept\nPress %s to try an earlier one."),*KeyLabel(EKeys::B))); return; }
     SetControlRotation(Mark->View.ContainsNaN() ? FRotator::ZeroRotator : Mark->View);
     const FString Label = Index == 0 ? FString(TEXT("Latest save"))
         : FString::Printf(TEXT("Save %d of %d, newest first"),Index+1,Slots.Num());
-    JourneyResult(Label + (Fallback ? TEXT("   |   Moved to a safe landing.") : TEXT("   |   Back at your spot.")),true);
+    JourneyResult(Label + (Fallback ? TEXT("\nMoved to a safe landing.") : TEXT("\nBack at your spot.")),true);
 }
