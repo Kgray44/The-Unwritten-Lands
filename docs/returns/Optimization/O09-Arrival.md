@@ -94,3 +94,7 @@ These are existing island build observations with no new scratch trial. Each row
 At `1f650b7`, the new river parameters and revised grass fit retain the order of ground section creation, normal release, ocean section creation, final terrain point use in Populate and audit reporting. The default world is now v5. Its construction is outside this archive experiment. Keep the timer declaration before temporary arrays. Activate only for v3 or v4 after the preview sets the recipe and the validity check succeeds. V5 uses the ordinary fill and point lifetime, even with a stray diagnostic switch.
 
 **PASS** for four offline tests and six dry applications across the original branch, 055 and 056, with and without the helper, using the installed UE 5.9 engine pins. **NOT RUN** for live equivalence or new v5 scratch measurements. Keep the v5 route in #9 separate until a dedicated fingerprint and role check exists. Omit the optional patch to roll back.
+
+## 057 · Recheck the last terrain point use
+
+The updated Island.cpp at `552d4c0` calls FitGrass without the old proximity output on layer 3. The change is internal to Populate. No caller reads points after their proposed release. **PASS** for four scratch tests and dry application on 056 and 057 with and without the helper, against the installed engine pins. V5 remains outside this archive trial. **NOT RUN** for game timing.

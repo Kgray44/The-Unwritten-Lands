@@ -10,7 +10,7 @@ SOURCE = Path("Source/UnwrittenLands")
 ISLAND = SOURCE/"Island.cpp"
 HEADER = SOURCE/"Performance/Arrival/Scratch.h"
 PINS = {ISLAND: {"7191e623379e2529ce585eeb7d2245e601fcc23b", "c2b5d896a65407fc0576c11a64329c9e4f620dff",
-                 "cd0c0c551355e76a4738e360897440c1e4cfcc1a"},
+                 "cd0c0c551355e76a4738e360897440c1e4cfcc1a", "e4cc310bbc8e64244518f43f45b0db8741044f43"},
         SOURCE/"Performance/Ground/GroundProbe.h": {"5f3ef4189425b82bc12db080001583ac425b709f"}}
 # The 5.9 implementation forwards the normals and uses +Z without a matching array.
 # Review both fallback semantics and FVector::UpVector after any engine revision.
