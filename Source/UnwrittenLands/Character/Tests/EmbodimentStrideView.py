@@ -31,6 +31,9 @@ class SameStride(course.Course):
         self.previous = None
         self.samples = []
         self.slip = []
+        self.transition = []
+        self.skipped = 0
+        self.view_samples = set()
         assert self.motion and self.dress and self.gear
         if "-LegacyStride" in args:
             self.motion.set_editor_property("fit_near_stride", False, u.PropertyAccessChangeNotifyMode.NEVER)
@@ -53,10 +56,14 @@ class SameStride(course.Course):
             return
         assert self.pawn == self.pc.get_view_target()
         if self.fit_step == 0:
+            self.pc.set_control_rotation(u.Rotator(roll=0, pitch=0, yaw=0))
             self.length, self.socket = arm(), offset()
             request("camera 395 27")
         elif self.fit_step == 1:
             fit(395, 27, .2)
+            wall = (self.cam.get_camera_location()-self.pawn.get_actor_location()).length()
+            u.log(f"EMBODY_FOLLOW wall_gap={wall:.2f} arm={arm():.2f}")
+            assert 70. < wall < 200., wall
             request("camera 155 broken")
         elif self.fit_step == 2:
             fit(395, 27)
@@ -79,6 +86,7 @@ class SameStride(course.Course):
             request("camera reset")
             fit(self.length, 0)
             u.log(f"EMBODY_FOLLOW PASS arm={self.length:.1f} easing, clamp, invalid input, portrait, V and reset")
+            request("camera 395 27 steady")
             self.fitting = False
         self.start = now
         self.fit_step += 1
@@ -108,6 +116,12 @@ class SameStride(course.Course):
                 return
             assert speed < 1 and pawn.mesh.get_editor_property("global_anim_rate_scale") == 1
             assert self.motion.contacts <= self.motion.support_checks
+            assert len(self.view_samples)==3 and self.transition
+            u.log(f"EMBODY_CHANGE min_rate={min(self.transition):.3f} n={len(self.transition)} "
+                  f"skipped_intervals={self.skipped}")
+            if "-FitCamera" in args:
+                u.SystemLibrary.execute_console_command(self.world, "Wanderer camera reset", self.pc)
+                assert self.arm.get_editor_property("target_arm_length") == self.length
             assert len(self.spans)==3 and self.spans[0] > 1.16 and self.spans[2] > 1.16, self.spans
             if "-LegacyStride" in args:
                 assert self.spans[1] == 1. and self.contacts[1] <= 1, self.contacts
@@ -115,17 +129,35 @@ class SameStride(course.Course):
                 return
             assert all(1.16 < rate < 1.20 for rate in self.spans), self.spans
             assert self.contacts[1] > 1, self.contacts
+            assert min(self.transition) > 1.155, self.transition[:8]
             course.finish("PASS same stride, support and speed through two camera changes")
             return
         assert self.move.is_moving_on_ground()
         near = self.stage == 1
         duration = (1., 1.36, .84)[self.stage]
+        if self.stage > 0:
+            self.transition.append(pawn.mesh.get_editor_property("global_anim_rate_scale"))
+        if self.stage == 1 and .48 < elapsed < .67:
+            self.pc.set_control_rotation(u.Rotator(roll=0, pitch=22, yaw=0))
+        elif self.stage == 1 and elapsed >= .67:
+            self.pc.set_control_rotation(u.Rotator(roll=0, pitch=-74, yaw=0))
         if elapsed > (.62 if self.stage == 0 else .17):
             assert 759 < speed < 761
             assert bool(self.gear.near_body) == near
             assert self.dress.portrait.get_editor_property("owner_no_see") == near
             assert self.dress.cloak.get_editor_property("owner_no_see") == near
             assert self.dress.boots.is_visible() and not self.dress.boots.get_editor_property("owner_no_see")
+            assert self.dress.tunic.is_visible() and not self.dress.tunic.get_editor_property("owner_no_see")
+            if self.stage not in self.view_samples and elapsed >= (.84 if self.stage == 0 else .35):
+                eye = self.cam.get_camera_location()-point
+                u.log(f"EMBODY_CAMERA stage={self.stage} actual_cm={eye}")
+                if near:
+                    assert abs(eye.z-72.49) < 3 and abs(eye.x-30.) < 3, eye
+                elif "-FitCamera" in args:
+                    assert abs(eye.y-self.socket.y-27.) < 2. and 370. < eye.length() < 420., eye
+                if "-ExplorerShots" in args:
+                    u.SystemLibrary.execute_console_command(self.world,"Shot",self.pc)
+                self.view_samples.add(self.stage)
             rate = pawn.mesh.get_editor_property("global_anim_rate_scale")
             self.samples.append(rate)
             bones = [pawn.mesh.get_socket_location(k) for k in ("ball_l","ball_r")]
@@ -134,6 +166,7 @@ class SameStride(course.Course):
                     assert (self.gear.near_body.get_socket_location(name)-loc).length() < .5
             if self.previous:
                 then, old = self.previous
+                self.skipped += int(not 0 < now-then < .05)
                 for a, b in zip(old, bones):
                     if max(a.z, b.z) < 16009 and 0 < now-then < .05:
                         self.slip.append(math.hypot(b.x-a.x,b.y-a.y)/(now-then))
