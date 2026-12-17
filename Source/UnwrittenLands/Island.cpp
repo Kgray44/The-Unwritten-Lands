@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Character/ExplorerPresence.h"
 #include "CoastField.h"
 #include "Habitat.h"
 #include "ShoreGrid.h"
@@ -84,6 +85,7 @@ void AIsland::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeP
     DOREPLIFETIME(AIsland,CloudDrift);
     DOREPLIFETIME(AIsland,SwellGain);
     DOREPLIFETIME(AIsland,Choppiness);
+    DOREPLIFETIME(AIsland,WadeLimit);
     DOREPLIFETIME(AIsland,TreeCover);
     DOREPLIFETIME(AIsland,SunStart);
     DOREPLIFETIME(AIsland,Evening);
@@ -93,6 +95,14 @@ void AIsland::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeP
 void AIsland::BeginPlay()
 {
     Super::BeginPlay();
+    // Match predicted and authoritative ground response, including late joins.
+    // The standalone course can still compare its template control run.
+    if (!FParse::Param(FCommandLine::Get(),TEXT("ExplorerCourse")))
+    {
+        ExplorerStarted=APawn::OnPawnBeginPlay.AddUObject(this,&AIsland::AttachExplorer);
+        for (TActorIterator<ACharacter> It(GetWorld()); It; ++It)
+            if (It->HasActorBegunPlay()) AttachExplorer(*It);
+    }
     if (IsShowcase())
     {
         Recipe=FIslandRecipe();
@@ -104,6 +114,20 @@ void AIsland::BeginPlay()
     if (HasAuthority()) Recipe.Version=FMath::Clamp(NewWorldVersion,1,2);
     if (HasAuthority()) WorldId = FGuid::NewGuid();
     if (!Ready && WorldId.IsValid()) Build();
+}
+
+void AIsland::AttachExplorer(APawn* Pawn)
+{
+    if (!IsValid(Pawn) || Pawn->GetWorld()!=GetWorld() || !GetWorld()->IsGameWorld()) return;
+    if (Pawn->GetClass()->GetPathName()==TEXT("/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter.BP_ThirdPersonCharacter_C"))
+        if (UExplorerPresence::Install(Cast<ACharacter>(Pawn)))
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_EXPLORER installed pawn=%s role=%d"),*Pawn->GetName(),int32(Pawn->GetLocalRole()));
+}
+
+void AIsland::EndPlay(const EEndPlayReason::Type Reason)
+{
+    APawn::OnPawnBeginPlay.Remove(ExplorerStarted);
+    Super::EndPlay(Reason);
 }
 
 // A network session keeps one immutable island. Wait for the initial bunch
@@ -422,7 +446,8 @@ void AIsland::Populate(const TArray<FVector>& Points)
         if (Layer==1 && SpruceOverride) Batch->SetMaterial(0,SpruceOverride);
         // Preserve the close branch silhouette. Reduce the reach of the
         // 21k and 6k triangle levels in the denser version 2 stands.
-        if (Layer==1 && Recipe.Version==2 && Mesh->GetFName()==FName(TEXT("SM_Fir")) &&
+        if (Layer==1 && Recipe.Version==2 &&
+            (Mesh->GetFName()==FName(TEXT("SM_Fir")) || Mesh->GetFName()==FName(TEXT("SM_FirRange"))) &&
             !FParse::Param(FCommandLine::Get(),TEXT("NativeFirLOD")))
             Batch->SetLODDistanceScale(.72f);
         if (Layer==2 && BoulderOverride) Batch->SetMaterial(0,BoulderOverride);

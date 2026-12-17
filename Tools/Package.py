@@ -203,7 +203,19 @@ def player_window():
 
 
 def worker(resume=False):
-    with lock("worker"):
+    with contextlib.ExitStack() as held:
+        # A short Core, character or UI test may hold the shared Unreal
+        # window at dispatch. Keep the durable request alive until admission.
+        # A running packager consumes that same request in its existing loop.
+        while True:
+            try:
+                held.enter_context(lock("worker"))
+                break
+            except PermissionError:
+                if not PENDING.exists() or ACTIVE.exists() or resume:
+                    return
+                time.sleep(5)
+                preflight()
         if resume:
             job = load(ACTIVE)
             if load(SLOTS / str(job["id"]) / "receipt.json") != job:
@@ -318,7 +330,7 @@ def populated_coast(data):
     def layer(mesh):
         return bool(re.search(rf"GENESIS_GROVE SM_{mesh} count=[1-9]\d* ",data))
     meadow = re.search(r"GENESIS_MEADOW eye=[-\d]+/[-\d]+ tiles=[1-9]\d* batches=[1-9]\d* patches=[1-9]\d*\b",data)
-    return layer("(?:Boulder|BoulderFit)") and layer("(?:Spruce|Fir)") and (
+    return layer("(?:Boulder|BoulderFit)") and layer("(?:Spruce|Fir|FirRange)") and (
         layer("(?:Grass|Marram)") or bool(meadow))
 
 
