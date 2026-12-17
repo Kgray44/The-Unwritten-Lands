@@ -122,7 +122,43 @@ def standalone(path):
 
 
 
-def reel(path,control):
+# Diagnostic for the 1014 x 550 fixed TurnReel camera only. Offset of the
+# best matching texture patch in pixels, not a physical guide displacement.
+def texture(frame):
+    from PIL import Image
+    with Image.open(frame) as image:
+        return np.asarray(image,dtype=np.float64)[:,:,:3].mean(axis=2)
+
+
+def track(u,v,x,y,w,h,search=16):
+    target = u[y:y+h,x:x+w].copy()
+    target -= target.mean()
+    patch = v[y-search:y+h+search,x-search:x+w+search]
+    candidates = np.lib.stride_tricks.sliding_window_view(patch,(h,w))
+    norm = np.maximum(1.e-5,candidates.std(axis=(2,3))*target.std()*w*h)
+    match = np.einsum("ijkl,kl->ij",candidates,target)/norm
+    dx,dy = np.unravel_index(np.argmax(match),match.shape)[::-1]
+    return dx-search,dy-search,match[dy,dx],match[search,search]
+
+
+def pixels(prior,frames):
+    regions = {"crown":(422,72,72,40),"fringe":(544,101,64,30),"back":(375,175,50,60),
+               "eye":(548,196,56,52),"background":(74,179,55,58)}
+    shifted = {"crown":0,"back":0}
+    for i in (139,155,156,172):
+        u,v = texture(prior[i]),texture(frames[i])
+        for name,rect in regions.items():
+            x,y,best,center = track(u,v,*rect)
+            print(i,name,"pixel offset",x,y,"best and unshifted correlation",round(best,3),round(center,3))
+            if name in ("eye","background") and (abs(x)+abs(y)>1 or best<.93):
+                raise ValueError("Check camera and weather match before comparing hair")
+            if name in shifted and best>.5 and best>center+.1 and 2.<=np.hypot(x,y)<16.:
+                shifted[name] += 1
+    if min(shifted.values())<3:
+        raise ValueError("Insufficient rendered change at the crown or back. Inspect this cut in motion.")
+
+
+def reel(path,control,check_pixels=False):
     from EmbodimentTurn import read
     flags,frames,pose,_ = read(path,True)
     required = {"-explorerfullhair","-explorerchestnut","-explorerdrapehair"}
@@ -143,6 +179,8 @@ def reel(path,control):
         if (original!=flags-{"-explorerfullhair"} or set(prior)&set(frames) or
                 not np.allclose(before,pose,rtol=0.,atol=[.02,.02,.001])):
             raise ValueError("Need distinct frames of the same take with just the solver changed")
+        if check_pixels:
+            pixels(prior,frames)
         for title,section in (("dry",range(12,35)),("rain",range(125,148))):
             delta = []
             for n in section:
@@ -160,10 +198,13 @@ if __name__=="__main__":
     mode.add_argument("--solver",type=Path)
     mode.add_argument("--reel",type=Path)
     parser.add_argument("--control",type=Path)
+    parser.add_argument("--check-pixels",action="store_true",help="Check the matching 1014 x 550 TurnReel areas")
     args = parser.parse_args()
+    if args.check_pixels and not args.control:
+        parser.error("Check pixels against a matching --control")
     if args.solver and args.control:
         parser.error("Use --control only with --reel")
-    cases,wet = (standalone(args.solver),None) if args.solver else reel(args.reel,args.control)
+    cases,wet = (standalone(args.solver),None) if args.solver else reel(args.reel,args.control,args.check_pixels)
     coverage(cases)
     jaw(cases,wet)
     print("EMBODY_LOCKS PASS",len(cases),"fields on original geometry")
