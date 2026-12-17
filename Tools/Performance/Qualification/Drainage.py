@@ -43,7 +43,7 @@ BAD = re.compile(r"GENESIS_\w+ (?:FAIL|DEFER|YIELD)|: (?:Error|Fatal):|Traceback
                  r"Ensure condition failed|Fatal error|Assertion failed|GPU crashed|video memory has been exhausted|"
                  r"marking job queue overflow|Failed to compile Material|Default Material will be used|"
                  r"Capture started\. CSV ID:|CsvProfile (?:start|stop)", re.I)
-KEY = re.compile(r"GENESIS_(?:DISCHARGE|BED_LAYOUT|CREEK|DRAINAGE|REACH|ISLAND|BED|CHANNEL|PHOTO)\b|"
+KEY = re.compile(r"GENESIS_(?:ROCK_FLOW|DISCHARGE|BED_LAYOUT|CREEK|DRAINAGE|REACH|ISLAND|BED|CHANNEL|PHOTO)\b|"
                  r"GENESIS_RILL (?:recipe|reverse=|PASS)|GENESIS_OUTLET PASS|"
                  r"Tracing Screenshot|LogExit: Exiting\.|Log file closed,")
 TWO = r"(\d{1,6}\.\d{2})"
@@ -56,14 +56,20 @@ def require(valid):
         raise ValueError("Incomplete or mixed drainage diagnostic")
 
 
-def build(take, key, *, audited=True):
+def build(take, key, *, audited=True, wren=False):
     layout, creek, trace, capacity, digest = SHAPES[key]
     patches, nodes, fans, indices, scratch = layout
     length, triangles, reverse = creek
     version, raw, reaches, candidates = trace
     discharge = None
+    require(not wren or key == "outlet" and audited)
     if key == "outlet" and audited:
-        _, receipt = take(r"GENESIS_DISCHARGE rate_m3_s=0\.23207 sections=685 fit_ms="+FOUR)
+        rate = "0.22997" if wren else "0.23207"
+        if wren:
+            rock, _ = take(r"GENESIS_ROCK_FLOW candidates=1 rate=0\.22997")
+            reverse = 367
+        tick, receipt = take("GENESIS_DISCHARGE rate_m3_s="+re.escape(rate)+" sections=685 fit_ms="+FOUR)
+        require(not wren or tick == rock)
         discharge = float(receipt[1])
         require(discharge > 0)
     take(f"GENESIS_BED_LAYOUT planned=1 patches={patches} nodes={nodes} fans={fans} "
@@ -137,7 +143,7 @@ def sequence(text):
     return stream, take
 
 
-def paired(text, *, fir_only=False):
+def paired(text, *, fir_only=False, wren=False):
     """Verify the promoted outlet geometry in preview, listen host and peer."""
     prefix, suffix = text.split("GENESIS_PAIR joined ")
     # Reuse build() without ever treating a screenshot as a profile. Match the
@@ -145,7 +151,7 @@ def paired(text, *, fir_only=False):
     require(not any(KEY.search(line) for line in suffix.splitlines() if "GENESIS_" in line))
     require("Tracing Screenshot" not in text and "GENESIS_FLOW_AUDIT" not in text)
     stream, take = sequence(prefix)
-    builds = [build(take, "outlet", audited=not fir_only) for _ in range(3)]
+    builds = [build(take, "outlet", audited=not fir_only, wren=wren) for _ in range(3)]
     require(next(stream, None) is None)
     # A shared lattice and river digest can accompany two different sea
     # meshes. Never label a run by the island digest alone.
@@ -162,7 +168,8 @@ def paired(text, *, fir_only=False):
     if fir_only:
         require("GENESIS_BANK_PAIR" not in text)
         return
-    require(re.search(r"GENESIS_BANK_PAIR PASS wet=1836 reverse=16 dry=2916\s*$", prefix, re.M))
+    reverse = 8 if wren else 16
+    require(re.search(rf"GENESIS_BANK_PAIR PASS wet=1836 reverse={reverse} dry=2916\s*$", prefix, re.M))
     return dict(arm="outlet", capacity_bytes=[9296]*3, checked_nodes=None, builds=builds,
                 sea=dict(vertices=vertices, triangles=triangles, build_ms=[float(x[2]) for x in sea]),
                 walk_ms=[row["walk_ms"] for row in builds], build_ms=[row["creek_ms"] for row in builds])

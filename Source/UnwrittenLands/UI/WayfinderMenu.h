@@ -38,7 +38,7 @@ public:
 #if WITH_EDITOR
     bool ReviewPerformance(int32 Condition);
 #endif
-    void MarkPerformance(bool Photo);
+    void MarkPerformance(bool Photo, bool Opening=false);
     void EndPerformance();
     bool FrontDoor = false;
     TMap<FString,float> TuningDefaults;

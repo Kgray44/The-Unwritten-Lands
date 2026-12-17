@@ -342,6 +342,53 @@ bool AWayfinderHUD::ReviewStep(float)
                 if (Row.Label==Label) return Row.Value;
             return {};
         };
+        if (FParse::Param(FCommandLine::Get(),TEXT("WalkTiming")))
+        {
+            // No screenshot, photograph or graph during the timed traversal.
+            // Reopen through the real menu and retain both complete windows.
+            auto* Walker=PC->GetCharacter();
+            if (!Walker) return Fail();
+            switch (ReviewIndex)
+            {
+            case 0:
+                if (!Go(TEXT("Settings")) || !Go(TEXT("Developer")) || !Go(TEXT("Performance")) ||
+                    !Go(TEXT("Start capture"))) return Fail();
+                break;
+            case 1:
+                CloseFieldMenu();
+                ReviewTimes={Walker->GetActorLocation().X,Walker->GetActorLocation().Y};
+                PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::W,IE_Pressed,1.f));
+                ReviewAt=Now+10.;
+                break;
+            case 2:
+            {
+                PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::W,IE_Released,0.f));
+                const double Travel=FVector::Dist2D(Walker->GetActorLocation(),FVector(ReviewTimes[0],ReviewTimes[1],0.));
+                UE_LOG(LogTemp,Display,TEXT("WAYFINDER walk cm=%.1f"),Travel);
+                if (Travel<500.) return Fail();
+                OpenFieldMenu();
+                break;
+            }
+            case 3:
+                if (!Go(TEXT("Settings")) || !Go(TEXT("Developer")) || !Go(TEXT("Performance")) ||
+                    !Go(TEXT("Stop capture")) || !Go(TEXT("Frame report"))) return Fail();
+                break;
+            case 4:
+            {
+                const auto* Source=Unwritten::Observatory::Session();
+                if (!Source || Source->Read().Active() || !Source->Read().Snapshot().CleanTiming() ||
+                    !Readout(TEXT("Before menu   ·   Mean / 1% low")).Contains(TEXT("FPS"))) return Fail();
+                Shot(TEXT("Walk"));
+                break;
+            }
+            default:
+                UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS timed walk"));
+                FPlatformMisc::RequestExit(false);
+                return false;
+            }
+            ++ReviewIndex;
+            return true;
+        }
         switch (ReviewIndex)
         {
         case 0:
@@ -387,6 +434,7 @@ bool AWayfinderHUD::ReviewStep(float)
             break;
         case 13:
             if (!Readout(TEXT("Intervals")).Contains(TEXT("512"))) return Fail();
+            if (!Readout(TEXT("Before menu   ·   Mean / 1% low")).Contains(TEXT("FPS"))) return Fail();
 #if !UE_BUILD_SHIPPING
             if (const auto* Source = Unwritten::Observatory::Session();
                 !Source || Source->Read().Active() || !Source->Read().Snapshot().HasPhotograph) return Fail();

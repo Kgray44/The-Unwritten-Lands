@@ -23,6 +23,8 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
                S.TotalMs/S.Samples,S.PeakMs,S.SubmitMs/S.Samples,S.PeakSubmitMs,S.SoilHits,S.PlayerHits);
         UE_LOG(LogTemp,Display,TEXT("GENESIS_RAIN_WATER mode=%d frames=%d probes=%d creek=%d ocean=%d peak_beads=%d"),
                int32(GetWorld()->GetNetMode()),S.Samples,S.WetQueries,S.RiverHits,S.SeaHits,S.PeakBeads);
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_RAIN_SLOTS mode=%d frames=%d tickets=%d blocked=%d recoverable=%d"),
+               int32(GetWorld()->GetNetMode()),S.Samples,S.WaterRequests,S.BlockedRequests,S.RecoverableRequests);
     };
     if (Density<.002f)
     {
@@ -206,7 +208,8 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
     const FVector RainAxis=Forward.GetSafeNormal2D();
     const FVector Across=FVector::UpVector ^ RainAxis;
     auto Range=[&](float Low,float High){return float(RainWaterStream.FRandRange(Low,High));};
-    for (int32 I=0; I<Tickets && WaterBeads.Num()+2<=Available; ++I)
+    int32 Tried=0;
+    for (; Tried<Tickets && WaterBeads.Num()+2<=Available; ++Tried)
     {
         const float Angle=Range(-1.f,1.f)*(1.1f+2.05f*FMath::SmoothStep(.52f,1.f,float(-Forward.Z)));
         const FVector Dir=RainAxis.IsNearlyZero() ? FVector(FMath::Cos(Angle),FMath::Sin(Angle),0.)
@@ -237,6 +240,20 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
         {
             if (Water.IsCreek) ++RainStats.RiverHits; else ++RainStats.SeaHits;
             RainStats.PeakBeads=FMath::Max(RainStats.PeakBeads,WaterBeads.Num());
+        }
+    }
+    if (Audit)
+    {
+        RainStats.WaterRequests+=Tickets;
+        const int32 Blocked=Tickets-Tried;
+        RainStats.BlockedRequests+=Blocked;
+        if (Blocked)
+        {
+            // Upper bound on probes if expired fragments were retired first.
+            // A recovered probe can still miss the water.
+            int32 Live=0;
+            for (const auto& B: WaterBeads) Live+=int32(B.Age<B.Life);
+            RainStats.RecoverableRequests+=FMath::Clamp((Available-Live)/2,0,Blocked);
         }
     }
     // Submit last and only use spare capacity. Never grow the mesh or

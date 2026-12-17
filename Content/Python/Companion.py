@@ -389,6 +389,18 @@ def tick(dt):
                         check_bank_currents(coasts,a)
             u.log(f"GENESIS_PAIR joined {last} elapsed_s={time.monotonic()-requested:.3f} "
                   f"terrain={joined[-2]} grove={joined[-1]}")
+            if pair_audit and not steady_grass and "-SettlePair" in options:
+                # Keep the paired bank sweep out of the first measured interval.
+                # Do not drop any rows or move the input relative to CSV start.
+                stage=-2
+                return
+        elif stage==-2:
+            stage=-1
+            return
+        if stage in (-1,0):
+            if stage==-1:
+                u.log("GENESIS_PAIR settled callbacks=2")
+                stage=0
             pc.toggle_view()
             if rain_dial:
                 u.SystemLibrary.execute_console_command(host,"Input.+key R",local.get_controller())

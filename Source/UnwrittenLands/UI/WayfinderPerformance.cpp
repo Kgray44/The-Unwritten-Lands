@@ -2,6 +2,7 @@
 
 #if !UE_BUILD_SHIPPING
 #include "../ObservatoryAccess.h"
+#include "WayfinderTail.h"
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -21,10 +22,38 @@ public:
     bool Started = false;
     FString Failure;
 
+    // Save only the tail before Slate opens. Log after stopping so log I/O
+    // cannot create a slow frame in the measurement it describes.
+    struct FTail : FWayfinderTail
+    {
+        void Report(const TCHAR* Phase) const
+        {
+            if (!Count) return;
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_FRAME_WINDOW phase=%s frames=%d mean_fps=%.3f low_fps=%.3f tail=%d photo=%d"),
+                Phase,Retained,Mean,Low,Count,int32(Photo));
+            for (int32 I=0; I<Count; ++I)
+            {
+                const auto& F=Frames[I];
+                UE_LOG(LogTemp,Display,TEXT("GENESIS_SLOW_FRAME phase=%s id=%llu ms=%.4f menu=%d photo=%d"),
+                    Phase,static_cast<unsigned long long>(F.Id),F.Ms,
+                    int32((F.Markers & uint32(WFStats::EMarker::Menu))!=0),
+                    int32((F.Markers & uint32(WFStats::EMarker::Photograph))!=0));
+            }
+        }
+    };
+    FTail BeforeMenu;
+
     void Stop()
     {
         if (Recording)
-            if (auto* Source = WFStats::Session()) Source->Stop();
+            if (auto* Source = WFStats::Session())
+            {
+                Source->Stop();
+                FTail Final;
+                Final.Read(Source->Read());
+                BeforeMenu.Report(TEXT("before_menu"));
+                Final.Report(TEXT("stop"));
+            }
         Recording = false;
     }
     int32 Target = 60;
@@ -59,10 +88,14 @@ bool FWayfinderSession::OffersPerformance() const
     return PC.IsValid() && PC->GetWorld() && PC->GetWorld()->WorldType==EWorldType::Game;
 }
 
-void FWayfinderSession::MarkPerformance(bool Photo)
+void FWayfinderSession::MarkPerformance(bool Photo, bool Opening)
 {
     if (Performance && Performance->Recording)
-        if (auto* Source=WFStats::Session()) Source->Mark(Photo ? WFStats::EMarker::Photograph : WFStats::EMarker::Menu);
+        if (auto* Source=WFStats::Session())
+        {
+            if (Opening) Performance->BeforeMenu.Read(Source->Read());
+            Source->Mark(Photo ? WFStats::EMarker::Photograph : WFStats::EMarker::Menu);
+        }
 }
 
 void FWayfinderSession::EndPerformance()
@@ -101,6 +134,7 @@ void SWayfinderMenu::PerformancePage()
     {
         Add(TEXT("Intervals"),nullptr);
         Add(TEXT("FPS   ·   Mean / 1% low"),nullptr);
+        Add(TEXT("Before menu   ·   Mean / 1% low"),nullptr);
         Add(TEXT("Frame time   ·   p99 / Worst"),nullptr);
         Add(TEXT("Over 33.3  /  50 ms"),nullptr);
         Add(TEXT("Over budget"),nullptr);
@@ -125,6 +159,7 @@ void SWayfinderMenu::PerformancePage()
                     return;
                 }
                 Capture.Recording = Capture.Started = true;
+                Capture.BeforeMenu.Count=0;
                 if (Last.CleanTiming()) Capture.PreviousMean = Last.MeanMs;
                 else Capture.PreviousMean.Reset();
                 Capture.RefreshAt = 0.;
@@ -205,11 +240,13 @@ void SWayfinderMenu::UpdateReadout()
     {
         Set(0,Ready ? FString::Printf(TEXT("%d / 512   ·   %.1f s"),int32(S.Count),S.ElapsedMs*.001) : Missing);
         Set(1,Ready ? FString::Printf(TEXT("%.1f FPS  /  %.1f FPS"),S.MeanHz,S.Low1PctHz) : Missing);
-        Set(2,Ready ? FString::Printf(TEXT("%.1f ms  /  %.1f ms"),S.P99Ms,S.MaximumMs) : Missing);
-        Set(3,Ready ? FString::Printf(TEXT("%d  /  %d"),int32(S.Over33),int32(S.Over50)) : Missing);
-        Set(4,Ready ? FString::Printf(TEXT("%d  >  %.2f ms"),int32(S.OverBudget),S.BudgetMs) : Missing);
-        Set(5,Ram(WFStats::ECounter::AvailableRamBytes));
-        Set(6,State.PreviousMean.IsSet() ? FString::Printf(TEXT("%.2f ms"),State.PreviousMean.GetValue()) : Missing);
+        const auto& Before=State.BeforeMenu;
+        Set(2,Before.Count ? FString::Printf(TEXT("%.1f FPS  /  %.1f FPS"),Before.Mean,Before.Low) : Missing);
+        Set(3,Ready ? FString::Printf(TEXT("%.1f ms  /  %.1f ms"),S.P99Ms,S.MaximumMs) : Missing);
+        Set(4,Ready ? FString::Printf(TEXT("%d  /  %d"),int32(S.Over33),int32(S.Over50)) : Missing);
+        Set(5,Ready ? FString::Printf(TEXT("%d  >  %.2f ms"),int32(S.OverBudget),S.BudgetMs) : Missing);
+        Set(6,Ram(WFStats::ECounter::AvailableRamBytes));
+        Set(7,State.PreviousMean.IsSet() ? FString::Printf(TEXT("%.2f ms"),State.PreviousMean.GetValue()) : Missing);
     }
     else
     {
@@ -280,7 +317,7 @@ void AWayfinderHUD::DrawPerformance()
 
 #else
 bool FWayfinderSession::OffersPerformance() const { return false; }
-void FWayfinderSession::MarkPerformance(bool) {}
+void FWayfinderSession::MarkPerformance(bool, bool) {}
 void FWayfinderSession::EndPerformance() {}
 #if WITH_EDITOR
 bool FWayfinderSession::ReviewPerformance(int32) { return false; }

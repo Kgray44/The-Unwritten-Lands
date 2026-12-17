@@ -110,13 +110,38 @@ def outlet_meadow(text, field_grass, steady=None):
                 editor_assignment="M_FieldGrass" if field_grass else None, resolved_material=None)
 
 
+def outfit(text, enabled, classic=False):
+    if enabled and classic:
+        raise ValueError("Mixed walker selectors")
+    if not (enabled or classic):
+        if "GENESIS_OUTFIT" in text or "GENESIS_ROCK_FLOW" in text:
+            raise ValueError("Use the separate Wren route")
+        return None
+    before, after = text.split("GENESIS_PAIR joined ")
+    expected = []
+    roles = [3, 1, 3, 2]
+    for index, role in enumerate(roles):
+        expected.append(f"GENESIS_EXPLORER installed pawn=BP_ThirdPersonCharacter_C_{index//2} role={role}")
+        if enabled:
+            expected.append(f"GENESIS_OUTFIT Wren Ridge Welt role={role}")
+    pattern = r"GENESIS_(?:EXPLORER|OUTFIT)[^\r\n]*"
+    if re.findall(pattern, before) != expected or re.search(pattern, after):
+        raise ValueError("Missing or mixed Wren installations")
+    return dict(outfit="ClassicWalker" if classic else "Wren Ridge Welt", local_roles=roles,
+                rock_candidates=1, discharge_m3_s=.22997)
+
+
 def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_pulse=False,
              drift_probe=False, fir_arm=None, view_audit=False, facet_saved=False, outlet_saved=False,
-             field_grass=False, meadow_pulse=False, steady=None):
+             field_grass=False, meadow_pulse=False, steady=None, wren=False, classic=False):
     if log.stat().st_size > 64 << 20:
         raise ValueError("Use one bounded log")
     with log.open(encoding="utf-8-sig", errors="replace") as stream:
         text = stream.read()
+    rocks = wren or classic
+    if rocks and (not outlet_saved or fir_arm is not None):
+        raise ValueError("Wren requires the obstacle outlet")
+    wardrobe = outfit(text, wren, classic)
     if re.search(r"GENESIS_(?:PAIR (?:FAIL|DEFER)|REVIEW YIELD)|LogPython: Error:|Fatal error|"
                  r"Ensure condition failed|video memory has been exhausted|marking job queue overflow|"
                  r"missing usage flag Nanite|Default Material will be used|Failed to compile Material|"
@@ -143,7 +168,7 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
                                 drift_probe or flow_control(command)):
         raise ValueError("Use an isolated fir experiment")
     exclude_staging(text, creek_lens=creek_lens, shadow_pulse=shadow_pulse, meadow_pulse=meadow_pulse,
-                    steady=steady)
+                    steady=steady, classic=classic)
     check_steady(command, steady)
     LensEvidence.control(command, creek_lens, facet_saved=facet_saved, outlet_saved=outlet_saved)
     require_glints(command, glint_control)
@@ -156,7 +181,7 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
     elif controls and not field_grass:
         raise ValueError("Unexpected material control")
     ReachEvidence.control(command, reach, shadow_pulse=shadow_pulse, drift_probe=drift_probe,
-                          meadow_pulse=meadow_pulse, steady=steady)
+                          meadow_pulse=meadow_pulse, steady=steady, classic=classic)
     if reach is None and "GENESIS_REACH" in text:
         raise ValueError("Use the reach diagnostic reader")
     if SHOT.search(command) or "-pairaudit" not in command.lower().split():
@@ -212,7 +237,9 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
                 or not flow_control(command) or trees != [7357] or creek != dict(nodes=151, midpoints=132)):
             raise ValueError("Expected the isolated v5 outlet and four observers")
         from . import Drainage
-        outlet = Drainage.paired(text)
+        outlet = Drainage.paired(text, wren=rocks)
+        if rocks:
+            outlet["classic" if classic else "wren"] = wardrobe
         planting = outlet_meadow(text, field_grass, steady)
         if meadow_pulse:
             pulses = MeadowPulse.receipts(command, text, planting, steady)
@@ -231,7 +258,7 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
                          creek=creek, bank=bank_receipt(command, text, creek, recipe),
                          swash=swash, shared_meadow_tiles=meadow, outlet_meadow=planting, pulses=pulses,
                          post_capture_lens=LensEvidence.verify(text) if creek_lens else None,
-                         post_capture_jet=LensEvidence.runoff(text, outlet_saved=outlet_saved))
+                         post_capture_jet=LensEvidence.runoff(text, outlet_saved=outlet_saved, wren=rocks))
 
 
 def check(log, profile, *, seen_ids=None, **options):
