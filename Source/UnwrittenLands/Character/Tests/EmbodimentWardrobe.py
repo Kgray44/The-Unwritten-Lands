@@ -162,30 +162,7 @@ def tick(dt):
                         cmd("Shot")
                     mirror_step += 1
                 return
-            if mirror_step == 5 and "-PortraitPose" in args:
-                cmd("Wanderer pose")
-                mirror_seen.append(now)
-                mirror_step = 9
-                return
-            if mirror_step in (9, 10):
-                elapsed = now - mirror_seen[-1]
-                close_up()
-                posture = pawn.get_component_by_class(u.ExplorerExpression)
-                if mirror_step == 9:
-                    if elapsed < 1.15:
-                        return
-                    assert posture.expression.gesture == u.ExplorerGesture.PORTRAIT
-                    assert posture.expression.partner is None
-                    assert outfit.greeting_smile > .85
-                    if "-ExplorerShots" in args:
-                        cmd("Shot")
-                    mirror_step = 10
-                    return
-                if elapsed < 6.55:
-                    return
-                assert posture.can_express() and outfit.greeting_smile < .04
-                u.log("EMBODY_POSE PASS held smile and automatic release with portrait camera retained")
-            if mirror_step in (5, 10):
+            if mirror_step == 5:
                 cmd("Input.-key RightMouseButton")
                 cmd("Wanderer follow")
                 a0, s0, r0 = original_view
@@ -271,6 +248,33 @@ def tick(dt):
             if phase >= 4:
                 assert shots == 16 and len(values) == 16
                 assert values[0] < .05 and values[11] > .55 and values[15] < values[11]
+                # Keep the weather sampling at the same server times as the
+                # original study. An extra six-second pose before rain can
+                # move the camera sampling outside the passing storm.
+                if "-PortraitPose" in args:
+                    assert "-FittingMirror" in args and "-ExplorerExpression" in args
+                    posture = pawn.get_component_by_class(u.ExplorerExpression)
+                    if mirror_step == 8:
+                        cmd("Wanderer pose")
+                        mirror_seen.append(now)
+                        mirror_step = 9
+                        return
+                    assert pc.get_view_target() == pawn and abs(arm_length()-47.) < .01
+                    elapsed = now-mirror_seen[-1]
+                    if mirror_step == 9:
+                        if elapsed < 1.15:
+                            return
+                        assert posture.expression.gesture == u.ExplorerGesture.PORTRAIT
+                        assert posture.expression.partner is None
+                        assert outfit.greeting_smile > .85
+                        if "-ExplorerShots" in args:
+                            cmd("Shot")
+                        mirror_step = 10
+                        return
+                    if elapsed < 6.55:
+                        return
+                    assert posture.can_express() and outfit.greeting_smile < .04
+                    u.log("EMBODY_POSE PASS held smile and automatic release with portrait camera retained")
                 if "-ExplorerClassicPortrait" not in args:
                     assert max(tensions[8:12]) > .07 and tensions[-1] < max(tensions[8:12]), tensions
                     u.log(f"EMBODY_LIDS PASS peak={max(tensions):.3f} end={tensions[-1]:.3f}")
