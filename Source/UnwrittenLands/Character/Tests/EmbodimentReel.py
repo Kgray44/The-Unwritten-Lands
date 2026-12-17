@@ -66,8 +66,8 @@ def tick(dt):
 
         mode = u.PropertyAccessChangeNotifyMode.NEVER
         if start is None:
-            if "-explorerhazel" in args:
-                assert wardrobe.portrait.get_material(0).get_editor_property("parent").get_name() == "M_HazelFace"
+            if "-explorerhazel" in args or "-explorerwillow" in args:
+                assert wardrobe.portrait.get_material(0).get_editor_property("parent").get_name() == ("M_WillowFace" if "-explorerwillow" in args else "M_HazelFace")
             start, first, last = now, pawn, now
             coast = gs.get_actor_of_class(world, u.Island)
             coast.set_editor_property("transition_seconds", 3.)

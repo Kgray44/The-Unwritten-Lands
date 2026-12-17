@@ -23,9 +23,9 @@ if "-ExplorerBriar" in args:
     assert "-ExplorerClassicPortrait" not in args
     expected = "SM_BriarFace"
 equipped = "-ExplorerOutfit" in args
-if "-ExplorerHazel" in args:
+if "-ExplorerHazel" in args or "-ExplorerWillow" in args:
     assert equipped and expected == "SM_BriarFace"
-finish = "M_HazelFace" if "-ExplorerHazel" in args else "M_BriarFace"
+finish = "M_WillowFace" if "-ExplorerWillow" in args else "M_HazelFace" if "-ExplorerHazel" in args else "M_BriarFace"
 
 
 def verify(_delta):

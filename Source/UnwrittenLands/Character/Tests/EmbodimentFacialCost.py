@@ -9,7 +9,7 @@ import unreal as u
 from GenesisPlayer import player_launched
 
 flags = {w.lower().strip('"') for w in u.SystemLibrary.get_command_line().split()}
-expected = "M_HazelFace" if "-explorerhazel" in flags else "M_BriarFace"
+expected = "M_WillowFace" if "-explorerwillow" in flags else "M_HazelFace" if "-explorerhazel" in flags else "M_BriarFace"
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 gs = u.GameplayStatics

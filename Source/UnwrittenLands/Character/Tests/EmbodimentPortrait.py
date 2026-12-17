@@ -9,6 +9,7 @@ MESH = "SM_WandererHead"
 
 
 HAZEL = "M_HazelFace"
+WILLOW = "M_WillowFace"
 
 
 def portrait_material(u, tools, texture, name=MATERIAL):
@@ -45,13 +46,20 @@ def portrait_material(u, tools, texture, name=MATERIAL):
     # Keep the earlier response at zero and expose the new finish in the
     # Material Instance editor. It never changes world lighting or exposure.
     diffuse = node("ScalarParameter", parameter_name="FiberDiffusion",
-                   default_value=1. if name in ("M_BriarFace", HAZEL) else 0.)
+                   default_value=1. if name in ("M_BriarFace", HAZEL, WILLOW) else 0.)
     finish = {"Softness": (diffuse, "")}
     local = node("PreSkinnedPosition")
     acting = vector("FaceMotion")
     detail = {}
     skin_code = mask_code = sweep_code = offset = ""
-    if name == HAZEL:
+    roughness = """
+float silk = saturate(Softness);
+float dry = lerp(.608, .584+.096*silk, Regions.r);
+float sheen = lerp(.463, .362+.198*silk, Regions.r);
+return lerp(lerp(dry, sheen, rain), .165, Regions.g);
+"""
+    gloss = finish
+    if name in (HAZEL, WILLOW):
         from EmbodimentHazel import HAZEL_SKIN, HAZEL_MASK, HAZEL_SWEEP
         interp = node("VertexInterpolator")
         assert lib.connect_material_expressions(local, "", interp, "")
@@ -59,6 +67,12 @@ def portrait_material(u, tools, texture, name=MATERIAL):
                       Width=(node("ScalarParameter", parameter_name="BrowHalfWidthCm", default_value=.305), ""),
                       BrowStrength=(node("ScalarParameter", parameter_name="BrowDensity", default_value=.94), ""))
         skin_code, mask_code, sweep_code, offset = HAZEL_SKIN, HAZEL_MASK, HAZEL_SWEEP, "comb + "
+        if name == WILLOW:
+            from EmbodimentWillow import WILLOW_SKIN, WILLOW_ROUGHNESS, WILLOW_SWEEP
+            skin_code += WILLOW_SKIN
+            sweep_code = WILLOW_SWEEP
+            roughness = WILLOW_ROUGHNESS
+            gloss = dict(Bind=(interp, ""), Chart=(chart, ""))
     connect("Complexion, limbal ring, iris and layered hair", props.MP_BASE_COLOR, """
 float rain = saturate(Damp);
 // Keep the atlas variation of the cheeks, lips and brow under the complexion.
@@ -112,11 +126,7 @@ return lerp(lerp(.34,hair,Regions.r), .53, Regions.g);
 """, SignOfFace=(side, ""), **surface, **finish)
     connect("Damp skin, slick hair and eye gloss", props.MP_ROUGHNESS, """
 float rain = saturate(Damp);
-float silk = saturate(Softness);
-float dry = lerp(.608, .584+.096*silk, Regions.r);
-float sheen = lerp(.463, .362+.198*silk, Regions.r);
-return lerp(lerp(dry, sheen, rain), .165, Regions.g);
-""", **surface, **finish)
+""" + roughness, **surface, **gloss)
     connect("Grain along the brushed fibers", props.MP_NORMAL, """
 // Hair atlas columns follow the comb. Filter narrow filaments as the
 // material recedes. Other regions retain their smooth fitted normals.
@@ -210,14 +220,14 @@ def remove_clear_shell(data):
     data["faces"] = triangles
 
 
-def author_hazel(u):
+def author_finish(u, name):
     assets = u.EditorAssetLibrary
-    if assets.does_asset_exist(ROOT + "/" + HAZEL):
-        raise RuntimeError("Preserving existing " + HAZEL)
+    if assets.does_asset_exist(ROOT + "/" + name):
+        raise RuntimeError("Preserving existing " + name)
     assert assets.does_asset_exist(ROOT + "/SM_BriarFace")
     texture = assets.load_asset(ROOT + "/" + TEXTURE)
     assert isinstance(texture, u.Texture2D)
-    mat = portrait_material(u, u.AssetToolsHelpers.get_asset_tools(), texture, HAZEL)
+    mat = portrait_material(u, u.AssetToolsHelpers.get_asset_tools(), texture, name)
     assert assets.save_loaded_asset(mat, False)
     u.log("EMBODY_PORTRAIT PASS " + mat.get_path_name())
 
@@ -307,9 +317,11 @@ if __name__ == "__main__":
     options = ue.SystemLibrary.get_command_line().split()
     assert "-unattended" in options and "-AuthorWanderer" in options
     try:
-        assert len(set(options) & {"-AuthorHazel", "-AuthorBriarFace", "-AuthorWindwardFace"}) <= 1
-        if "-AuthorHazel" in options:
-            author_hazel(ue)
+        assert len(set(options) & {"-AuthorWillow", "-AuthorHazel", "-AuthorBriarFace", "-AuthorWindwardFace"}) <= 1
+        if "-AuthorWillow" in options:
+            author_finish(ue, WILLOW)
+        elif "-AuthorHazel" in options:
+            author_finish(ue, HAZEL)
         else:
             author(ue, windward="-AuthorWindwardFace" in options, briar="-AuthorBriarFace" in options)
     except Exception:
