@@ -1,0 +1,81 @@
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+
+namespace FieldKit
+{
+enum class Phase : uint8_t { Stowed, Equipping, Held, Raising, Viewing, Focusing, Capturing, Lowering, Stowing };
+enum class Intent : uint8_t { Stowed, Held, Raised };
+
+// Reversals change the destination, never the current transform. The upper
+// segment cannot move until the instrument clears the chest.
+struct Mechanism
+{
+    double Lift = 0., Eye = 0.;
+    Intent Goal = Intent::Stowed;
+    Phase State = Phase::Stowed;
+    uint32_t Ticket = 0;
+
+    bool Set(Intent Next)
+    {
+        if (Next > Intent::Raised) return false;
+        if (Goal == Next) return true;
+        Goal = Next;
+        ++Ticket;
+        State = Eye > 0. ? Phase::Lowering : Phase::Stowed;
+        Advance(0.);
+        return true;
+    }
+
+    void Advance(double Dt, bool Instant=false)
+    {
+        if (!std::isfinite(Dt) || Dt < 0.) return;
+        if (State == Phase::Capturing || State == Phase::Focusing) return;
+        double Remaining = Instant ? 1. : std::min(Dt,1.);
+        auto Move = [&](double& Position, double Target, double Duration)
+        {
+            const double Used = std::min(Remaining, std::abs(Target-Position)*Duration);
+            Position = std::clamp(Position + (Target > Position ? Used : -Used)/Duration,0.,1.);
+            Remaining -= Used;
+            if (std::abs(Position-Target)<1.e-7) Position = Target;
+            return Position == Target;
+        };
+        if (Goal != Intent::Raised && !Move(Eye,0.,.26)) State = Phase::Lowering;
+        else if (Goal == Intent::Stowed) State = Move(Lift,0.,.34) ? Phase::Stowed : Phase::Stowing;
+        else if (!Move(Lift,1.,.34)) State = Phase::Equipping;
+        else if (Goal == Intent::Held) State = Phase::Held;
+        else State = Move(Eye,1.,.26) ? Phase::Viewing : Phase::Raising;
+    }
+
+    uint32_t Start(Phase Operation)
+    {
+        if (State != Phase::Viewing || (Operation != Phase::Capturing && Operation != Phase::Focusing)) return 0;
+        State = Operation;
+        if (!++Ticket) ++Ticket;
+        return Ticket;
+    }
+
+    bool Finish(uint32_t Id)
+    {
+        if (!Id || Id != Ticket || (State != Phase::Capturing && State != Phase::Focusing)) return false;
+        State = Phase::Viewing;
+        return true;
+    }
+    void Interrupt() { Set(Intent::Stowed); Advance(0.,true); }
+};
+
+struct Optics
+{
+    static constexpr double SensorMm = 36.;
+    double Mm = 50., FStop = 4., FocusCm = 500., Bias = 0.;
+    int Kelvin = 0;
+    double Degrees() const { return 114.59155902616465 * std::atan(SensorMm/(2.*Mm)); }
+    bool Valid() const
+    {
+        return Mm>=24. && Mm<=200. && FStop>=1.8 && FStop<=16. && FocusCm>=30. && FocusCm<=1000000.
+            && Bias>=-5. && Bias<=5. && (!Kelvin || (Kelvin>=2000 && Kelvin<=12000));
+    }
+};
+}

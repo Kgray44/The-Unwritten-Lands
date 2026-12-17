@@ -1,0 +1,209 @@
+#include "FieldCamera.h"
+#include "../Horizon.h"
+#include "../UI/WayfinderPreferences.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
+#include "Engine/EngineTypes.h"
+#include "GameFramework/Character.h"
+#include "UnrealClient.h"
+
+UFieldOpticalTrial::UFieldOpticalTrial() { Priority=240; }
+
+bool UFieldOpticalTrial::ModifyCamera(float,FMinimalViewInfo& View)
+{
+    auto* Kit=Owner.Get();
+    if (!Kit || !CameraOwner || CameraOwner->GetViewTarget()!=Kit->GetOwner() || !Kit->Lens.Valid()) return false;
+    const auto& Lens=Kit->Lens;
+    View.FOV=Lens.Degrees();
+    View.AspectRatioAxisConstraint=AspectRatio_MaintainXFOV;
+    View.PostProcessBlendWeight=1.f;
+    auto& Post=View.PostProcessSettings;
+    Post.bOverride_DepthOfFieldSensorWidth=true;
+    Post.DepthOfFieldSensorWidth=Lens.SensorMm;
+    Post.bOverride_DepthOfFieldFocalDistance=true;
+    Post.DepthOfFieldFocalDistance=Lens.FocusCm;
+    Post.bOverride_DepthOfFieldFstop=true;
+    Post.DepthOfFieldFstop=Lens.FStop;
+    Post.bOverride_DepthOfFieldMinFstop=true;
+    Post.DepthOfFieldMinFstop=1.8f;
+    if (Lens.Bias!=0.)
+    {
+        Post.bOverride_AutoExposureBias=true;
+        Post.AutoExposureBias+=Lens.Bias;
+    }
+    if (Lens.Kelvin)
+    {
+        Post.bOverride_WhiteTemp=true;
+        Post.WhiteTemp=Lens.Kelvin;
+    }
+    Kit->Applied=true;
+    return false;
+}
+
+bool UFieldCamera::Acquire(AHorizonController& PC)
+{
+    if (!PC.PlayerCameraManager || Trial.IsValid()) return false;
+    RestoreThird=!PC.LocalWalkState().bFirstPerson;
+    if (RestoreThird) PC.ToggleView();
+    if (!PC.LocalWalkState().bFirstPerson) { RestoreThird=false; return false; }
+    Trial=Cast<UFieldOpticalTrial>(PC.PlayerCameraManager->AddNewCameraModifier(UFieldOpticalTrial::StaticClass()));
+    Applied=false;
+    if (!Trial.IsValid()) { Release(); return false; }
+    Trial->Owner=this;
+    return true;
+}
+
+void UFieldCamera::Release()
+{
+    auto* PC=Driver.Get();
+    if (Trial.IsValid())
+    {
+        Trial->Owner.Reset();
+        if (PC && PC->PlayerCameraManager) PC->PlayerCameraManager->RemoveCameraModifier(Trial.Get());
+        Trial.Reset();
+    }
+    if (RestoreThird && PC && PC->GetPawn()==GetOwner() && PC->LocalWalkState().bFirstPerson)
+        PC->ToggleView();
+    RestoreThird=Applied=false;
+}
+
+void UFieldCamera::Focus(AHorizonController& PC)
+{
+    const auto Id=Action.Start(FieldKit::Phase::Focusing);
+    if (!Id) return;
+    const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
+    FHitResult Hit;
+    if (GetWorld()->LineTraceSingleByChannel(Hit,View.Location,View.Location+View.Rotation.Vector()*1000000.,
+        ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FieldFocus),true,GetOwner())) &&
+        !Hit.bStartPenetrating && Hit.Distance>=30. && Hit.Distance<=1000000.)
+    {
+        Lens.FocusCm=Hit.Distance;
+        Notice(TEXT("Focus locked"));
+    }
+    else Notice(TEXT("No focus target"));
+    Action.Finish(Id);
+}
+
+void UFieldCamera::UpdateInput(AHorizonController& PC)
+{
+    using namespace FieldKit;
+    auto Press=[&](FKey Key){return PC.WasInputKeyJustPressed(Key);};
+    const auto& D=*Definition;
+    auto Free=[&](FKey Key)
+    {
+        if (!Key.IsValid()) return false;
+        for (const auto& Row : PC.Bindings()) if (PC.BoundKey(Row.Original)==Key) return false;
+        return true;
+    };
+    auto Fresh=[&](FKey Key){return Press(Key) && Free(Key);};
+    if (Fresh(D.Equip) || Press(EKeys::Gamepad_DPad_Up))
+    {
+        if (Action.Goal!=Intent::Stowed) Select(Intent::Stowed);
+        else if (PC.LocalWalkState().bReady)
+        {
+            if (auto* Pref=PC.GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>())
+            {
+                Reduced=Pref->Options.ReducedMotion;
+                Grid=Pref->Options.Grid;
+            }
+            Select(Intent::Held);
+        }
+        return;
+    }
+    if (Action.Goal==Intent::Stowed) return;
+    // Core already routes the remapped physical Inspect key to logical RMB.
+    if (Trial.IsValid() && !PC.LocalWalkState().bFirstPerson)
+    {
+        RestoreThird=false;
+        Select(Intent::Held);
+        return;
+    }
+    if (Press(EKeys::BackSpace) || Press(EKeys::Gamepad_FaceButton_Right) ||
+        (!D.bToggleRaise && (PC.WasInputKeyJustReleased(EKeys::RightMouseButton) ||
+                             PC.WasInputKeyJustReleased(EKeys::Gamepad_LeftTrigger))))
+    {
+        Select(Intent::Held);
+        return;
+    }
+    if (Press(EKeys::RightMouseButton) || Press(EKeys::Gamepad_LeftTrigger))
+    {
+        Select(Action.Goal==Intent::Raised && D.bToggleRaise ? Intent::Held : Intent::Raised);
+        return;
+    }
+    if (Action.State!=Phase::Viewing || !Applied) return;
+    if (Fresh(D.Display) || Press(EKeys::Gamepad_FaceButton_Top)) Display=(Display+1)%3;
+    if (Press(EKeys::Insert)) Grid=!Grid;
+    if (Fresh(D.Reset)) Lens=Optics{};
+    if (Fresh(D.WhiteBalance)) Lens.Kelvin=Lens.Kelvin==0 ? 3200 : Lens.Kelvin==3200 ? 5600 : Lens.Kelvin==5600 ? 7000 : 0;
+    const int Step=int(Press(EKeys::MouseScrollUp)||Press(EKeys::Gamepad_DPad_Right))-
+                   int(Press(EKeys::MouseScrollDown)||Press(EKeys::Gamepad_DPad_Left));
+    if (Step)
+    {
+        if (PC.IsInputKeyDown(EKeys::LeftControl) || PC.IsInputKeyDown(EKeys::Gamepad_LeftShoulder))
+            Lens.FStop=FMath::Clamp(Lens.FStop*FMath::Pow(2.,Step/6.),1.8,16.);
+        else if (PC.IsInputKeyDown(EKeys::RightShift) || PC.IsInputKeyDown(EKeys::Gamepad_RightShoulder))
+            Lens.Bias=FMath::Clamp(Lens.Bias+Step/3.,-5.,5.);
+        else Lens.Mm=FMath::Clamp(Lens.Mm+Step*5.,24.,200.);
+    }
+    if (D.bAllowAutofocus && (Fresh(D.Focus) || Press(EKeys::Gamepad_FaceButton_Left))) Focus(PC);
+    if (Fresh(D.Nearer)) Lens.FocusCm=FMath::Max(30.,Lens.FocusCm/1.4);
+    if (Fresh(D.Farther)) Lens.FocusCm=FMath::Min(1000000.,Lens.FocusCm*1.4);
+    if (Fresh(D.Shutter) || Press(EKeys::Gamepad_RightTrigger)) Shutter(PC);
+}
+
+void UFieldCamera::Notice(const FString& Text)
+{
+    Message=Text;
+    MessageUntil=FPlatformTime::Seconds()+1.4;
+    UE_LOG(LogTemp,Display,TEXT("FIELD_CAMERA %s"),*Text);
+}
+
+void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
+{
+    auto* PC=Driver.Get();
+    if (!PC || !Canvas || PC->GetHUD()!=HUD || PC->LocalWalkState().bCleanView ||
+        FScreenshotRequest::IsScreenshotRequested() || PC->bShowMouseCursor || !GEngine) return;
+    const float W=Canvas->SizeX,H=Canvas->SizeY;
+    const auto* Pref=PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>();
+    const float Scale=FMath::Clamp(H/800.f,.85f,2.f)*(Pref ? Pref->Options.Scale*.01f : 1.f);
+    auto Text=[&](const FString& Value,float X,float Y)
+    {
+        Canvas->SetDrawColor(FColor(255,241,204));
+        Canvas->DrawText(GEngine->GetMediumFont(),Value,X,Y,Scale,Scale);
+    };
+    if (Trial.IsValid() && Display!=2)
+    {
+        const FLinearColor Ink(1.f,.86f,.59f,.91f);
+        const float X=W*.5f,Y=H*.5f,Pad=H*.043f;
+        auto Stroke=[&](float A,float B,float C,float D,float Alpha=1.f)
+        {
+            FLinearColor Light=Ink;
+            Light.A*=Alpha;
+            Canvas->K2_DrawLine({A,B},{C,D},Scale+1.6f,{0.f,0.f,0.f,.46f*Alpha});
+            Canvas->K2_DrawLine({A,B},{C,D},Scale,Light);
+        };
+        if (Grid) for (int I=1;I<=2;++I)
+        {
+            Stroke(W*I/3,0,W*I/3,H,.42f);
+            Stroke(0,H*I/3,W,H*I/3,.42f);
+        }
+        for (int I : {-1,1}) for (int J : {-1,1})
+        {
+            const float A=X+I*12*Scale,B=Y+J*9*Scale;
+            Stroke(A,B,A-I*5*Scale,B);
+            Stroke(A,B,A,B-J*4*Scale);
+            if (!Display)
+            {
+                const float C=X+I*(X-Pad),D=Y+J*(Y-Pad);
+                Stroke(C,D,C-I*Pad,D); Stroke(C,D,C,D-J*Pad);
+            }
+        }
+        const FString WB=Lens.Kelvin ? FString::Printf(TEXT("%d K"),Lens.Kelvin) : TEXT("Scene WB");
+        Text(FString::Printf(TEXT("%.0f mm    f/%.1f    %.2f m    %+.1f EV    %s"),Lens.Mm,Lens.FStop,
+            Lens.FocusCm*.01,Lens.Bias,*WB),Pad+12*Scale,H-Pad-25*Scale);
+    }
+    if (MessageUntil>FPlatformTime::Seconds()) Text(Message,W*.07f,H*.08f);
+}

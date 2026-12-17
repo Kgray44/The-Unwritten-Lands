@@ -1,0 +1,239 @@
+#include "FieldCamera.h"
+#include "../Horizon.h"
+#include "../UI/WayfinderHUD.h"
+#include "../UI/WayfinderPreferences.h"
+#include "../Character/ExplorerExpression.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Net/UnrealNetwork.h"
+#include "Camera/PlayerCameraManager.h"
+#include "UnrealClient.h"
+
+using FieldKit::Intent;
+using FieldKit::Phase;
+
+bool UFieldCameraTrial::ShouldCreateSubsystem(UObject* Outer) const
+{
+#if WITH_EDITOR
+    return Super::ShouldCreateSubsystem(Outer) && FParse::Param(FCommandLine::Get(),TEXT("FieldCamera"))
+        && !FParse::Param(FCommandLine::Get(),TEXT("FreeGaze"));
+#else
+    return false;
+#endif
+}
+
+void UFieldCameraTrial::Initialize(FSubsystemCollectionBase& Collection)
+{
+    Super::Initialize(Collection);
+    Listener=APawn::OnPawnBeginPlay.AddUObject(this,&UFieldCameraTrial::Observe);
+}
+
+void UFieldCameraTrial::Deinitialize()
+{
+    APawn::OnPawnBeginPlay.Remove(Listener);
+    Super::Deinitialize();
+}
+
+void UFieldCameraTrial::Observe(APawn* Pawn)
+{
+    if (!Pawn || Pawn->GetWorld()!=GetWorld() || !GetWorld()->IsGameWorld() || !Pawn->HasAuthority() ||
+        Pawn->GetClass()->GetPathName()!=TEXT("/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter.BP_ThirdPersonCharacter_C") ||
+        Pawn->FindComponentByClass<UFieldCamera>()) return;
+    NewObject<UFieldCamera>(Pawn,NAME_None,RF_Transient)->RegisterComponent();
+}
+
+UFieldCamera::UFieldCamera()
+{
+    SetIsReplicatedByDefault(true);
+    PrimaryComponentTick.bCanEverTick=true;
+    PrimaryComponentTick.bTickEvenWhenPaused=true;
+    PrimaryComponentTick.TickGroup=TG_PostPhysics;
+}
+
+void UFieldCamera::BeginPlay()
+{
+    Super::BeginPlay();
+    auto* Body=Cast<ACharacter>(GetOwner());
+    if (!Body) { SetComponentTickEnabled(false); return; }
+    if (!Definition) Definition=NewObject<UHandheldDefinition>(this);
+    LastPosition=Body->GetActorLocation();
+    Body->ReceiveControllerChangedDelegate.AddUniqueDynamic(this,&UFieldCamera::DriverChanged);
+    if (GetNetMode()!=NM_DedicatedServer)
+        DrawHandle=AHUD::OnHUDPostRender.AddUObject(this,&UFieldCamera::Draw);
+}
+
+bool UFieldCamera::PrepareProp()
+{
+    if (Prop || GetNetMode()==NM_DedicatedServer) return true;
+    auto* Body=CastChecked<ACharacter>(GetOwner())->GetMesh();
+    if (!Body || Definition->TypeId.IsNone() || !Body->DoesSocketExist(Definition->CarrySocket)) return false;
+    auto* Mesh=Definition->Instrument.LoadSynchronous();
+    if (!Mesh) return false;
+    Prop=NewObject<UStaticMeshComponent>(GetOwner(),NAME_None,RF_Transient);
+    Prop->SetStaticMesh(Mesh);
+    if (Definition->Finish) Prop->SetMaterial(0,Definition->Finish);
+    Prop->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Prop->SetCanEverAffectNavigation(false);
+    Prop->SetGenerateOverlapEvents(false);
+    Prop->SetupAttachment(GetOwner()->GetRootComponent());
+    Prop->SetVisibility(false);
+    Prop->RegisterComponent();
+#if WITH_EDITOR
+    // Temporary pose adapter on the isolated trial only. Use GripTargets in
+    // Embodiment's evaluated layer for production. Never replace the AnimBP.
+    if (Body->GetAnimInstance() && FParse::Param(FCommandLine::Get(),TEXT("FieldCamera")))
+    {
+        Body->HandleExistingParallelEvaluationTask(true,true);
+        auto* Layer=NewObject<UFieldGripTrial>(Body,NAME_None,RF_Transient);
+        Layer->Equipment=this;
+        Layer->InitializeAnimation();
+        FLinkedInstancesAdapter::AddLinkedInstance(Body,Layer);
+        Hands=Layer;
+    }
+#endif
+    return true;
+}
+
+void UFieldCamera::EndPlay(const EEndPlayReason::Type Reason)
+{
+    AHUD::OnHUDPostRender.Remove(DrawHandle);
+    if (auto* Pawn=Cast<APawn>(GetOwner())) Pawn->ReceiveControllerChangedDelegate.RemoveDynamic(this,&UFieldCamera::DriverChanged);
+    Release();
+    if (auto* Layer=Hands.Get())
+    {
+        Layer->Equipment.Reset();
+        if (auto* Body=Layer->GetSkelMeshComponent())
+        {
+            Body->HandleExistingParallelEvaluationTask(true,true);
+            FLinkedInstancesAdapter::RemoveLinkedInstance(Body,Layer);
+            Layer->UninitializeAnimation();
+        }
+    }
+    if (IsValid(Prop)) Prop->DestroyComponent();
+    Action.Interrupt();
+    Super::EndPlay(Reason);
+}
+
+void UFieldCamera::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const
+{
+    Super::GetLifetimeReplicatedProps(Out);
+    DOREPLIFETIME(UFieldCamera,SharedIntent);
+}
+
+void UFieldCamera::DriverChanged(APawn*,AController*,AController*)
+{
+    Interrupt();
+    Driver.Reset();
+    if (GetOwner()->HasAuthority()) SharedIntent=0;
+}
+
+void UFieldCamera::OnIntent()
+{
+    if (!CastChecked<APawn>(GetOwner())->IsLocallyControlled()) Action.Set(Intent(SharedIntent));
+}
+
+void UFieldCamera::ServerIntent_Implementation(uint8 Next)
+{
+    auto* Pawn=CastChecked<APawn>(GetOwner());
+    const auto* PC=Cast<AHorizonController>(Pawn->GetController());
+    const double Now=GetWorld()->GetRealTimeSeconds();
+    if (!PC || PC->GetPawn()!=Pawn || (!PC->IsLocalController() && !PC->ClientReady)) return;
+    if (Next>2 || (Next && (Now-LastChange<.045 || (Next==2 && !SharedIntent))))
+    {
+        if (!PC->IsLocalController()) Reconcile(SharedIntent);
+        else Action.Set(Intent(SharedIntent));
+        return;
+    }
+    LastChange=Now;
+    SharedIntent=Next;
+    if (!PC->IsLocalController()) OnIntent();
+    Pawn->ForceNetUpdate();
+}
+
+void UFieldCamera::Reconcile_Implementation(uint8 Accepted)
+{
+    if (Accepted!=2) Release();
+    Action.Set(Intent(Accepted));
+}
+
+void UFieldCamera::Select(Intent Next)
+{
+    if (Action.Goal==Next) return;
+    if (Next!=Intent::Stowed && !PrepareProp()) { Notice(TEXT("Camera unavailable")); return; }
+    if (Next!=Intent::Raised) Release();
+    Action.Set(Next);
+    if (CastChecked<APawn>(GetOwner())->IsLocallyControlled()) ServerIntent(uint8(Next));
+}
+
+void UFieldCamera::Interrupt()
+{
+    Select(Intent::Stowed);
+    Release();
+    Action.Interrupt();
+    if (Prop) Prop->SetVisibility(false);
+}
+
+void UFieldCamera::TickComponent(float Dt,ELevelTick Type,FActorComponentTickFunction* Tick)
+{
+    Super::TickComponent(Dt,Type,Tick);
+    auto* Body=CastChecked<ACharacter>(GetOwner());
+    auto* PC=Cast<AHorizonController>(Body->GetController());
+    const bool Local=PC && PC->IsLocalController() && PC->GetPawn()==Body;
+    const bool Jumped=FVector::DistSquared(LastPosition,Body->GetActorLocation())>FMath::Square(400.);
+    LastPosition=Body->GetActorLocation();
+    if (!Local && Driver.IsValid()) { Interrupt(); Driver.Reset(); }
+    if (Local)
+    {
+        Driver=PC;
+        CheckPrint();
+        auto* HUD=Cast<AWayfinderHUD>(PC->GetHUD());
+        if (!HUD || HUD->IsFieldMenuOpen() || PC->IsPaused() || PC->GetViewTarget()!=Body ||
+            Jumped || !PC->PlayerCameraManager || !PC->GetLocalPlayer() ||
+            (!Definition->bAllowAirborne && Body->GetCharacterMovement()->IsFalling()))
+        {
+            Interrupt();
+            return;
+        }
+        UpdateInput(*PC);
+    }
+    if (Action.State==Phase::Stowed) return;
+    if (!PrepareProp()) { Interrupt(); return; }
+    Action.Advance(Dt,Reduced);
+    if (Local && Action.Eye==1. && !Trial.IsValid() && !Acquire(*PC))
+    {
+        Select(Intent::Held);
+        Notice(TEXT("View unavailable"));
+    }
+    Present();
+}
+
+void UFieldCamera::Present()
+{
+    if (!Prop) return;
+    auto Ease=[](double A){return A*A*(3.-2.*A);};
+    double Lift=Ease(Action.Lift), Eye=Ease(Action.Eye);
+    Prop->SetVisibility(Lift>0.);
+    Prop->SetOwnerNoSee(Trial.IsValid());
+    FVector Start=FVector(15,25,-11);
+    if (Lift<1.)
+    {
+        auto* Body=CastChecked<ACharacter>(GetOwner())->GetMesh();
+        Start=GetOwner()->GetActorTransform().InverseTransformPosition(Body->GetSocketLocation(Definition->CarrySocket));
+    }
+    const FVector At=FMath::Lerp(FMath::Lerp(Start,Definition->HeldCm,Lift),Definition->RaisedCm,Eye);
+    Prop->SetRelativeLocationAndRotation(At,FRotator(-37.*(1.-Lift)-9.*(1.-Eye),0.,16.*(1.-Lift)));
+}
+
+bool UFieldCamera::GripTargets(FVector& Left,FVector& Right,float& Weight) const
+{
+    if (!Prop || Action.Lift<=0.) return false;
+    Left=Prop->GetComponentTransform().TransformPosition(Definition->LeftGrip);
+    Right=Prop->GetComponentTransform().TransformPosition(Definition->RightGrip);
+    Weight=float(Action.Lift*Action.Lift*(3.-2.*Action.Lift));
+    return true;
+}

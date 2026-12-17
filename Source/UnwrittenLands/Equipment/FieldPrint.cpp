@@ -1,0 +1,106 @@
+#include "FieldCamera.h"
+#include "../Horizon.h"
+#include "Async/Async.h"
+#include "Engine/GameInstance.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "Camera/PlayerCameraManager.h"
+#include "HAL/FileManager.h"
+#include "ImageUtils.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
+
+namespace FieldPrint
+{
+static bool Verify(const FString& Path,FIntPoint Size)
+{
+    TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*Path));
+    if (!Reader || Reader->TotalSize()<45 || Reader->TotalSize()>32*1024*1024) return false;
+    TArray<uint8> Data;
+    Data.SetNumUninitialized(int32(Reader->TotalSize()));
+    Reader->Serialize(Data.GetData(),Data.Num());
+    if (Reader->IsError()) return false;
+    const uint8 Header[]={137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82};
+    const uint8 End[]={0,0,0,0,73,69,78,68,174,66,96,130};
+    if (FMemory::Memcmp(Data.GetData(),Header,sizeof Header) ||
+        FMemory::Memcmp(Data.GetData()+Data.Num()-sizeof End,End,sizeof End) ||
+        Data[24]!=8 || (Data[25]!=2 && Data[25]!=6)) return false;
+    auto Word=[&](int I){return (uint32(Data[I])<<24)|(uint32(Data[I+1])<<16)|(uint32(Data[I+2])<<8)|Data[I+3];};
+    if (Word(16)!=uint32(Size.X) || Word(20)!=uint32(Size.Y)) return false;
+    FImage Image;
+    return FImageUtils::DecompressImage(Data.GetData(),Data.Num(),Image) && Image.SizeX==Size.X && Image.SizeY==Size.Y;
+}
+}
+
+void UFieldCamera::Shutter(AHorizonController& PC)
+{
+    auto* Viewport=GetWorld()->GetGameViewport();
+    if (!Viewport || !Viewport->Viewport || PC.GetGameInstance()->GetLocalPlayers().Num()!=1 ||
+        !Lens.Valid() || PendingId || Verifying || FScreenshotRequest::IsScreenshotRequested() ||
+        GIsHighResScreenshot || FPlatformTime::Seconds()-LastRequest<.45)
+    {
+        Notice(TEXT("Shutter busy"));
+        return;
+    }
+    const auto Size=Viewport->Viewport->GetSizeXY();
+    uint64 Total=0,Free=0;
+    if (Size.X<=0 || Size.Y<=0 || Size.X>8192 || Size.Y>8192 || int64(Size.X)*Size.Y>9*1024*1024 ||
+        Viewport->Viewport->GetSceneHDREnabled())
+    {
+        Notice(TEXT("Use a standard SDR viewport"));
+        return;
+    }
+    const FString Folder=FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir());
+    if (!IFileManager::Get().MakeDirectory(*Folder,true) ||
+        !FPlatformMisc::GetDiskTotalAndFreeSpace(Folder,Total,Free) || Free<(30ull<<30)+(128ull<<20))
+    {
+        Notice(TEXT("Storage unavailable"));
+        return;
+    }
+    PendingId=Action.Start(FieldKit::Phase::Capturing);
+    if (!PendingId) return;
+    Started=LastRequest=FPlatformTime::Seconds();
+    OutputSize=Size;
+    PC.Photograph();
+    if (!FScreenshotRequest::IsScreenshotRequested())
+    {
+        Action.Finish(PendingId);
+        PendingId=0;
+        Notice(TEXT("Shutter unavailable"));
+        return;
+    }
+    PendingPath=FScreenshotRequest::GetFilename();
+    Notice(TEXT("Checking photograph"));
+}
+
+void UFieldCamera::CheckPrint()
+{
+    if (!PendingId) return;
+    if (FPlatformTime::Seconds()-Started>5.)
+    {
+        if (Action.Finish(PendingId)) Notice(TEXT("Photograph unverified"));
+        PendingId=0;
+        PendingPath.Reset();
+        return;
+    }
+    if (Verifying || FScreenshotRequest::IsScreenshotRequested()) return;
+    Verifying=true;
+    const uint32 Ticket=PendingId;
+    const TWeakObjectPtr<UFieldCamera> Self(this);
+    Async(EAsyncExecution::ThreadPool,[Self,Ticket,Path=PendingPath,Size=OutputSize]{
+        const bool Ok=FieldPrint::Verify(Path,Size);
+        AsyncTask(ENamedThreads::GameThread,[Self,Ticket,Ok]{
+            auto* Kit=Self.Get();
+            if (!Kit) return;
+            Kit->Verifying=false;
+            if (Kit->PendingId!=Ticket) return;
+            Kit->PendingId=0;
+            Kit->PendingPath.Reset();
+            if (!Kit->Action.Finish(Ticket)) return;
+            if (Ok) ++Kit->VerifiedPrints;
+            Kit->Notice(Ok ? TEXT("Photograph saved") : TEXT("Photograph unverified"));
+            UE_LOG(LogTemp,Display,TEXT("FIELD_PRINT ok=%d size=%dx%d throughVerificationMs=%.1f"),
+                int(Ok),Kit->OutputSize.X,Kit->OutputSize.Y,(FPlatformTime::Seconds()-Kit->Started)*1000.);
+        });
+    });
+}
