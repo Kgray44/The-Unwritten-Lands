@@ -77,6 +77,34 @@ def check_log(log, trial, tempo=False):
     return (entries[0], digests[-1]), tuple(map(float, stops[0][:-1])), session(text, tempo)
 
 
+def resolve_work(header, rows):
+    # GazeSweep and GazePresentation are disjoint scopes inside GazeResolve
+    # on the game thread during steady, single-pawn routes. CSV timestamps
+    # are rounded. Report a residual only for complete per-frame accounting.
+    def series(suffix, optional=False):
+        matches = [i for i,k in enumerate(header) if k.lower().split("/")[-1]==suffix]
+        if not matches and optional:
+            return [0.]*len(rows)
+        if len(matches)!=1:
+            raise ValueError("Missing or ambiguous "+suffix)
+        i = matches[0]
+        return [float(r[i]) if len(r)>i and r[i] else 0. for r in rows]
+
+    calls = series("gazecalls")
+    if not all(x==1. for x in calls):
+        raise ValueError("Expected exactly one local camera resolve per measured frame")
+    total = series("gazeresolve")
+    sweep = series("gazesweep")
+    present = series("gazepresentation",optional=True)
+    rest = [r-s-p for r,s,p in zip(total,sweep,present)]
+    # A negative residual greater than the rounding limit means that the
+    # scopes cannot be separated on this capture. Keep the measured scopes.
+    if any(x < -.002 for x in rest):
+        return None
+    rest = [max(0., x) for x in rest]
+    return dict(mean=fmean(rest), **summary(rest))
+
+
 def measure(profile, trial, record, tempo=False):
     with profile.open(encoding="utf-8-sig", errors="replace", newline="") as source:
         header, rows, context, command = check_capture(source, record)
@@ -110,6 +138,8 @@ def measure(profile, trial, record, tempo=False):
         raise ValueError("Stock includes coordinator work")
     result = {k: report[k] for k in ("mean_hz", "low_1pct_hz", "over_33_3_ms", "over_50_ms",
                                      "elapsed_s", "times_ms", "gauges")}
+    if trial:
+        result["resolve_excluding_sweep_and_presentation_ms"] = resolve_work(header,rows)
     result["local_counters"] = counters
     return (context, flags-{"freegaze"}, sorted(arguments)), result
 

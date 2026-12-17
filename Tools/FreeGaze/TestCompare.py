@@ -2,7 +2,7 @@
 import io
 import unittest
 from unittest.mock import Mock
-from Compare import session, check_capture, check_log
+from Compare import session, check_capture, check_log, resolve_work
 
 
 class SessionTests(unittest.TestCase):
@@ -15,6 +15,15 @@ class SessionTests(unittest.TestCase):
     def test_complete(self):
         _, rows, _, command = check_capture(io.StringIO(self.profile), session(self.log))
         self.assertEqual((len(rows), command), (12, "-shorewalk"))
+
+    def test_camera_scope_accounting(self):
+        h = ["GazeResolve","GazeSweep","GazeCalls","GazePresentation"]
+        self.assertAlmostEqual(resolve_work(h,[[".1",".03","1",".02"],[".1",".01","1"]])["mean"],.07)
+        self.assertIsNone(resolve_work(h,[[".01",".05","1"]]))
+        self.assertEqual(resolve_work(h,[[".1",".101","1"]])["mean"],0.)
+        for count in ("2", "0", ""):
+            with self.assertRaises(ValueError):
+                resolve_work(h,[[".1",".02",count]])
 
     def test_ambiguous_consumed_counter(self):
         for column in ("GazeCalls", "GameThreadTime", "GPUMem/LocalUsedMB", "DrawCall/Rock"):
