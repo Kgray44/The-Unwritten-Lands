@@ -58,7 +58,7 @@ def underside(points, faces, color, normals, uv, atlas, yaw):
     return int(inside.sum())
 
 
-def check_eye_clearance(points, faces, color, uv, atlas):
+def check_eye_clearance(points, faces, color, uv, atlas, hazel=False):
     """Estimate lid coverage of the Windward cut at the fitting limits.
 
     Head-local coordinates, no mips. Use equal lateral gusts at all three hair
@@ -71,6 +71,16 @@ def check_eye_clearance(points, faces, color, uv, atlas):
     x, y, z = points.T
     strand, eye, loose, weight = color.T
     free = strand*loose
+    if hazel:
+        # The alternate finish hides the old brow cards and raises the
+        # center sweep. No vertical lift on skin, eyes or pinned roots.
+        eyebrow = (loose > .5) & (strand < .5) & (uv[:, 1] < .175)
+        faces = faces[~eyebrow[faces].all(axis=1)]
+        fringe = (free*smooth(10.4,12.6,x)*(1.-smooth(4.3,6.3,np.abs(y)))*
+                  (1.-smooth(8.4,10.35,z)))
+        assert np.max(fringe) > .9 and np.max(fringe[weight==0]) == 0
+        assert np.all(z[fringe>0] > 6.)
+        print("Hazel fringe vertices", np.count_nonzero(fringe), "masked brow vertices", eyebrow.sum())
     nape = 1-smooth(-8, 2, x)
     phase = np.sin(points @ np.array([.73, .84, .27]))
     rim = np.column_stack((x, y, np.full_like(x, .001)))
@@ -91,6 +101,9 @@ def check_eye_clearance(points, faces, color, uv, atlas):
         delta[:, 1] += drag
         delta[:, 2] -= (free*length+cling*.87)*(1-.85*nape)
         base += delta*(weight*strand)[:, None]
+        if hazel:
+            base[:, 0] -= .62*fringe
+            base[:, 2] += (.88-.32*cling)*fringe
         a, b = np.deg2rad([yaw, pitch])
         vx = np.cos(b)*dx-np.sin(b)*dz
         base[eyes] = pivot + np.column_stack((np.cos(a)*vx-np.sin(a)*dy,
@@ -126,6 +139,8 @@ def check(build, atlas):
     if build in (append_windward, append_briar):
         assert points[first:, 2].max() < 17.4
         check_eye_clearance(points, faces, color, uv, atlas)
+        if build == append_briar:
+            check_eye_clearance(points, faces, color, uv, atlas, hazel=True)
     results = []
     for yaw, wind in ((0, 0), (-18, 0), (18, 0), (0, -2.5), (0, 2.5)):
         moved = points.copy()
