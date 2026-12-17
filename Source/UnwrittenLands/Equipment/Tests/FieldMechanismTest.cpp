@@ -1,5 +1,6 @@
 #if !defined(UE_BUILD_DEVELOPMENT)
 #include "../FieldMechanism.h"
+#include "../FieldHistogram.h"
 #include <cassert>
 #include <limits>
 
@@ -35,6 +36,14 @@ int main()
             assert(M.Eye==0. || M.Lift==1.);
         }
     }
+    PrintHistogram Histogram;
+    const uint8_t Colors[]={0,0,0,255, 255,255,255,0, 0,0,255,0, 0,255,0,1, 255,0,0,5, 1,1,1,255};
+    assert(Histogram.ReadBGRA(Colors,sizeof Colors));
+    assert(Histogram.Pixels==6 && Histogram.Saturated==4 && Histogram.Peak==2);
+    assert(Histogram.Bins[0]==2 && Histogram.Bins[63]==1);
+    assert(Histogram.Bins[13]==1 && Histogram.Bins[45]==1 && Histogram.Bins[4]==1);
+    assert(!Histogram.ReadBGRA(Colors,sizeof Colors-1) && !Histogram.Pixels && !Histogram.Peak);
+    assert(!Histogram.ReadBGRA(nullptr,4) && !Histogram.ReadBGRA(Colors,4ll*9*1024*1024+4));
     Optics Lens;
     assert(Lens.Valid() && std::abs(Lens.Degrees()-39.5977527)<1e-6);
     // Thin-lens infinity blur diameter for this starting focus distance.

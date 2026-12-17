@@ -6,6 +6,7 @@
 #include "Components/ActorComponent.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "FieldMechanism.h"
+#include "FieldHistogram.h"
 #include "Hash/Blake3.h"
 #include "FieldCamera.generated.h"
 
@@ -22,6 +23,7 @@ struct FFieldPrint
     FGuid PhotoId;
     FString Filename;
     FBlake3Hash ImageHash{};
+    FieldKit::PrintHistogram Histogram;
     FString JournalCaption(const FString& Selected,const FBlake3Hash& SelectedHash) const;
     FDateTime Utc;
     FGuid World;
@@ -60,6 +62,7 @@ public:
     UPROPERTY(EditAnywhere, Category="Equipment") TObjectPtr<UMaterialInterface> Finish;
     UPROPERTY(EditAnywhere, Category="Feedback") TSoftObjectPtr<USoundWave> ShutterClick;
     UPROPERTY(EditAnywhere, Category="Feedback", meta=(ClampMin="0",ClampMax="1")) float ShutterGain = .55f;
+    UPROPERTY(EditAnywhere, Category="Controls") FKey LastHistogram = EKeys::I;
     UPROPERTY(EditAnywhere, Category="Controls") FKey ToggleSound = EKeys::M;
     UPROPERTY(EditAnywhere, Category="Grip") FName CarrySocket = TEXT("hand_r");
     UPROPERTY(EditAnywhere, Category="Grip") FVector HeldCm = FVector(35,3,32);
@@ -164,6 +167,7 @@ private:
     bool Applied = false;
     uint64 OpticalFrame=0;
     bool FrameReady(AHorizonController& PC);
+    bool ShowHistogram=false;
     bool CoreBindings = false;
     bool Reduced = false;
     int Display = 0;

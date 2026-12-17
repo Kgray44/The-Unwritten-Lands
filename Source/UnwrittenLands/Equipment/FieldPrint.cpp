@@ -15,7 +15,7 @@
 
 namespace FieldPrint
 {
-static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash)
+static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit::PrintHistogram& Histogram)
 {
     TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*Path));
     if (!Reader || Reader->TotalSize()<45 || Reader->TotalSize()>32*1024*1024) return false;
@@ -33,6 +33,8 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash)
     FImage Image;
     if (!FImageUtils::DecompressImage(Data.GetData(),Data.Num(),Image) ||
         Image.SizeX!=Size.X || Image.SizeY!=Size.Y) return false;
+    if (Image.Format==ERawImageFormat::BGRA8 && Image.RawData.Num()==int64(Size.X)*Size.Y*4)
+        Histogram.ReadBGRA(Image.RawData.GetData(),Image.RawData.Num());
     Hash=FBlake3::HashBuffer(Data.GetData(),Data.Num());
     return true;
 }
@@ -155,8 +157,9 @@ void UFieldCamera::CheckPrint()
     const TWeakObjectPtr<UFieldCamera> Self(this);
     Async(EAsyncExecution::ThreadPool,[Self,Ticket,Path=PendingPath,Size=OutputSize]{
         FBlake3Hash Hash{};
-        const bool Ok=FieldPrint::Verify(Path,Size,Hash);
-        AsyncTask(ENamedThreads::GameThread,[Self,Ticket,Ok,Hash]{
+        FieldKit::PrintHistogram Histogram;
+        const bool Ok=FieldPrint::Verify(Path,Size,Hash,Histogram);
+        AsyncTask(ENamedThreads::GameThread,[Self,Ticket,Ok,Hash,Histogram]{
             auto* Kit=Self.Get();
             if (!Kit) return;
             Kit->Verifying=false;
@@ -169,6 +172,8 @@ void UFieldCamera::CheckPrint()
             {
                 ++Kit->VerifiedPrints;
                 Kit->Draft.ImageHash=Hash;
+                Kit->Draft.Histogram=Histogram;
+                Kit->LatestPrint.Reset();
                 const FFieldPrint Print=Kit->Draft;
                 if (!Print.JournalCaption(Print.Filename,Hash).IsEmpty())
                 {
@@ -177,6 +182,8 @@ void UFieldCamera::CheckPrint()
 #if WITH_EDITOR
                     if (FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
                     {
+                        UE_LOG(LogTemp,Display,TEXT("FIELD_HIST pixels=%u saturated=%u peak=%u"),
+                            Histogram.Pixels,Histogram.Saturated,Histogram.Peak);
                         auto Changed=Hash;
                         Changed.GetBytes()[0]^=1;
                         const bool Rejected=Print.JournalCaption(Print.Filename,Changed).IsEmpty() &&

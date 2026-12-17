@@ -122,8 +122,13 @@ def route(world,pc,pawn,kit):
             yield from tap("M")
             assert bool(kit.silent_shutter)!=first
         yield from tap("Insert")
+        if first and "-FieldHistogram" in args:
+            yield from tap("I")
+            yield .4
         yield from evidence()
         yield from shot()
+        if first and "-FieldHistogram" in args:
+            yield from tap("I")
         if first:
             pc.set_control_rotation(u.Rotator(roll=0,pitch=0,yaw=0))
             yield .2

@@ -287,6 +287,11 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     if (Action.State!=Phase::Viewing || !Applied) return;
     if (Fresh(D.Display) || Press(EKeys::Gamepad_FaceButton_Top)) Display=(Display+1)%3;
     if (Press(EKeys::Insert)) Grid=!Grid;
+    if (Fresh(D.LastHistogram))
+    {
+        if (LatestPrint.IsSet() && LatestPrint->Histogram.Pixels) ShowHistogram=!ShowHistogram;
+        else Notice(TEXT("No recent field photograph"));
+    }
     if (Fresh(D.ToggleSound) || Press(EKeys::Gamepad_DPad_Down))
     {
         bSilentShutter=!bSilentShutter;
@@ -368,6 +373,21 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
                 const float C=X+I*(X-Pad),D=Y+J*(Y-Pad);
                 Stroke(C,D,C-I*Pad,D); Stroke(C,D,C,D-J*Pad);
             }
+        }
+        if (ShowHistogram && LatestPrint.IsSet() && LatestPrint->Histogram.Peak && W>=480 && H>=270)
+        {
+            const auto& Graph=LatestPrint->Histogram;
+            const float Unit=FMath::Min(Scale,H/330.f);
+            const float Left=W-Pad-205.f*Unit,Top=Pad+10.f*Unit;
+            HUD->DrawRect({.012f,.018f,.020f,.78f},Left,Top,198.f*Unit,107.f*Unit);
+            Text(TEXT("Last photo   /   Luma"),Left+10.f*Unit,Top+5.f*Unit);
+            for (int32 I=0; I<Graph.Count; ++I)
+            {
+                const float Bar=49.f*Unit*float(Graph.Bins[I])/Graph.Peak;
+                if (Bar>0.f) HUD->DrawRect(Ink,Left+(11.f+2.75f*I)*Unit,Top+77.f*Unit-Bar,2.75f*Unit,Bar);
+            }
+            const auto Saturation=FString::Printf(TEXT("Channel at max   %.2f%%"),100.*Graph.Saturated/Graph.Pixels);
+            Text(Saturation,Left+10.f*Unit,Top+81.f*Unit);
         }
         const FString WB=Lens.Kelvin ? FString::Printf(TEXT("%d K"),Lens.Kelvin) : TEXT("Scene WB");
         Text(FString::Printf(TEXT("%.0f mm    f/%.1f    %.2f m    %+.1f EV    %s"),Lens.Mm,Lens.FStop,

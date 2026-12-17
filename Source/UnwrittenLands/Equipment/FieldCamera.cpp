@@ -152,6 +152,7 @@ void UFieldCamera::DriverChanged(APawn*,AController*,AController*)
     Lens={};
     Click=nullptr;
     bSilentShutter=false;
+    ShowHistogram=false;
     VerifiedPrints=Display=0;
     MessageUntil=0.;
     Driver.Reset();
