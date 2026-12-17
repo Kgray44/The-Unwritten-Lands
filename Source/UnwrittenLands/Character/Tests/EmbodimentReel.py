@@ -9,8 +9,10 @@ import unreal as u
 from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().lower().split()
+# AIsland.SelectFace is called directly on the solo authority. FaceControls
+# only enables keyboard shortcuts and is unnecessary for the camera take.
 required = ("-unattended", "-renderoffscreen", "-waymarktest", "-embodiment",
-            "-exploreroutfit", "-explorerexpression", "-facecontrols",
+            "-exploreroutfit", "-explorerexpression",
             "-benchmark", "-fps=24", "-explorershots")
 missing = [flag for flag in required if flag not in args]
 if missing:
