@@ -165,7 +165,7 @@ def tick(dt):
                 assert len(points)==2139
                 sheet = [(points[k].x,points[k].y,points[k].z) for k in range(441)]
                 if "-checkexplorersheet" in args:
-                    collisions,area = survey(sheet,section[1][:2400])
+                    collisions,area = survey(sheet,list(section[1])[:2400])
                     first_pair = ",".join(map(str,collisions[0])) if collisions else "-"
                     u.log(f"EMBODY_FOLD i={index} pairs={len(collisions)} area={area:.6f} first={first_pair}")
                 fall = min(sheet[k-21][2]-sheet[k][2] for k in range(21,441))

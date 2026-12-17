@@ -47,7 +47,7 @@ def intersects(a,b):
 
 
 def survey(points,indices):
-    if len(points)!=441 or list(indices)!=INDICES:
+    if len(points)!=441 or indices!=INDICES:
         raise ValueError("Unexpected submitted sheet topology")
     if any(not math.isfinite(x) for p in points for x in p):
         raise ValueError("Nonfinite cloth")
@@ -63,6 +63,9 @@ def survey(points,indices):
         boxes.append((-max(z),-min(z),min(y),max(y),min(x),max(x),i,tri))
     if area2<1.e-16:
         return [],0.
+    def opposite(face,adjacent):
+        return tuple(points[k] for k in face if k not in adjacent)
+
     active = []
     collisions = []
     for box in sorted(boxes):
@@ -77,8 +80,6 @@ def survey(points,indices):
                 # A vertex alone need not prevent a more distant crossing.
                 # A shared endpoint cannot be an interior hit on the
                 # incident edge. Only test the two opposite edges.
-                def opposite(face,adjacent):
-                    return tuple(points[k] for k in face if k not in adjacent)
                 if not (cuts(*opposite(FACES[i],FACES[j]),other) or
                         cuts(*opposite(FACES[j],FACES[i]),tri)):
                     continue
