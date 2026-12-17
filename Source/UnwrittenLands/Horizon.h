@@ -426,7 +426,8 @@ private:
     void BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TArray<int32>& Faces,
         TArray<FVector>& Normals,TArray<FVector2D>& UV,TArray<FVector2D>& Banks,
         TArray<FLinearColor>& Colours,TArray<FProcMeshTangent>& Tangents);
-    bool BedAt(const FVector& Local,double& Height,double Time=0.,FCoastalWater* Stream=nullptr) const;
+    bool BedAt(const FVector& Local,double& Height,double Time=0.,FCoastalWater* Stream=nullptr,
+               FVector* FloorNormal=nullptr) const;
     FCoastalWater CreekAt(const FVector& WorldPosition,double ServerSeconds) const;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Soil;

@@ -43,7 +43,7 @@ def finish():
 
 def tick(dt):
     global stage,start,done,mid,along,across,yaw,dry_depth,views,anchor,capture,mouth,end_yaw
-    global footfalls,case,shot,eye
+    global footfalls,case,shot,eye,stream,contact,stamp,delay,settle
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(token)
@@ -151,6 +151,23 @@ def tick(dt):
                 assert len(tidal)>60 and max(tidal)-min(tidal)>10.
                 u.log(f"GENESIS_OUTLET sea={len(tidal)} range_cm={max(tidal)-min(tidal):.2f}")
             if "-BankReview" in args:
+                if "-ShingleReview" in args:
+                    stones=[c for c in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent)
+                            if c.get_editor_property("static_mesh")==island.get_editor_property("boulder")
+                            and c.get_collision_enabled()==u.CollisionEnabled.NO_COLLISION]
+                    assert len(stones)==1
+                    batch=stones[0]
+                    count=batch.get_instance_count()
+                    tilted=0
+                    for i in range(count):
+                        transform=batch.get_instance_transform(i,False)
+                        q=transform.rotation
+                        # z component of the rotated local up direction.
+                        up=1.-2.*(q.x*q.x+q.y*q.y)
+                        assert 0.<up<=1.
+                        tilted+=int(up<.995)
+                    u.log(f"GENESIS_SHINGLE_REVIEW count={count} tilted={tilted}")
+                    assert 1000<count<1900 and tilted>count*.2
                 views=[choices[widths.index(fn(widths))] for fn in (min,max)]
                 stage=21
                 start=now
@@ -168,7 +185,10 @@ def tick(dt):
                 u.log(f"GENESIS_WAKE return_cm_s={speed:.3f}")
                 footfalls=[("down",mid,yaw),("up",mid,yaw+180.),("return",eddy,heading)]
                 if side_view:
-                    footfalls=footfalls[-1:]
+                    footfalls=footfalls[-1:]*3
+                    stream=next(c.get_material(0) for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                                if isinstance(c.get_material(0),u.MaterialInstanceDynamic)
+                                and c.get_material(0).get_editor_property("parent")==island.get_editor_property("creek_material"))
                     pc.toggle_clean_view()
                 if timing:
                     send("CsvProfile START")
@@ -226,10 +246,44 @@ def tick(dt):
         elif stage==43 and t>=.18:
             send("Input.-key W")
             stage=44
-        elif stage==44 and shot<4 and t>=((.25,.50,.75,1.) if side_view else (.23,.39,.59,.86))[shot]:
-            assert (pawn.get_actor_location()-anchor).length()>2.
             if side_view:
-                assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
+                # Read the actual material write, independent of the delay
+                # between pressing W and the first moving contact.
+                stamp,contact=max((stream.get_vector_parameter_value("Wake"+key).b,"Wake"+key)
+                                  for key in "ABCD")
+                assert start-.01<=stamp<=now+.01,(start,stamp,now)
+                origin=stream.get_vector_parameter_value(contact)
+                p=u.Vector(100.*origin.r,100.*origin.g,0.)
+                current=island.water_at(p,now).particle_velocity
+                camera=gs.get_player_camera_manager(world,0)
+                u.log(f"GENESIS_WAKE {contact} at={p} current={current} fov={camera.get_fov_angle()}")
+                delay=(.25,.50,.75)[2-len(footfalls)]
+                stage=46
+        elif stage==46 and now-stamp>=delay:
+            assert now-stamp<delay+.06
+            assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
+            assert gs.set_game_paused(world,True)
+            settle=time.monotonic()
+            stage=47
+        elif stage in (47,48,49,50) and time.monotonic()-settle>.65:
+            # One age per replay. At the same frozen instant, remove only
+            # this ring on the transient material for a matching control.
+            assert gs.is_game_paused(world) and abs(now-stamp-delay)<.06
+            if stage==48:
+                stream.set_vector_parameter_value(contact,u.LinearColor(0.,0.,-10.,1.))
+                stage=49
+                settle=time.monotonic()
+                return
+            if stage==50:
+                assert gs.set_game_paused(world,False)
+                stage=41
+                return
+            u.log(f"GENESIS_WAKE {contact} age={now-stamp:.3f} control={int(stage==49)}")
+            send("Shot")
+            stage+=1
+            settle=time.monotonic()
+        elif stage==44 and shot<4 and t>=(.23,.39,.59,.86)[shot]:
+            assert (pawn.get_actor_location()-anchor).length()>2.
             u.log(f"GENESIS_WAKE case={case} sample={shot} step_s={t:.3f}")
             if not timing:
                 send("Shot")

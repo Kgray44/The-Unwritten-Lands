@@ -2,6 +2,7 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "CoastRill.h"
+#include "CoastShingle.h"
 #include "CoastEstuary.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -194,33 +195,20 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         const FBox Box=Boulder->GetBoundingBox();
         const FVector Size=Box.GetSize();
         TArray<FTransform> Pebbles;
-        for (int I=1;I<Course.Count;++I)
+        Coast::ScatterShingle(Field,Course,[&](const Coast::Shingle& Stone)
         {
-            const auto& A=Course.Path[I-1];
-            const auto& B=Course.Path[I];
-            const double DX=(B.X-A.X)/(B.Along-A.Along),DY=(B.Y-A.Y)/(B.Along-A.Along);
-            for (int Side : {-1,1})
-            {
-                const double Inside=FMath::Clamp(Course.Turn[I]*Side*4.,-1.,1.);
-                const double Load=FMath::Clamp(Course.Stone[I]+.18*Inside,0.,1.);
-                for (int J=0;J<12;++J)
-                {
-                    auto Rand=[&](int Salt){return Coast::Unit(Field.Seed,I,Side*(1+J),215+Salt);};
-                    if (Rand(0)>.028+.73*Load*Load) continue;
-                    const double T=Rand(1);
-                    const double Width=Coast::Mix(Course.Width[I-1],Course.Width[I],T);
-                    const double L=Side*(Width-.23+Rand(2)*(.17+.76*Course.Apron[I]));
-                    FVector Pos(100.*(Coast::Mix(A.X,B.X,T)-DY*L),100.*(Coast::Mix(A.Y,B.Y,T)+DX*L),0.);
-                    if (!BedAt(Pos,Pos.Z)) continue;
-                    const double Long=7.+(10.+24.*Load)*FMath::Square(Rand(3));
-                    const FVector Scale(Long/FMath::Max(Size.X,1.),Long*(.47+.47*Rand(4))/FMath::Max(Size.Y,1.),
-                        Long*(.23+.24*Rand(5))/FMath::Max(Size.Z,1.));
-                    const FQuat Rotation(FVector::UpVector,6.2831853*Rand(6));
-                    Pos-=Rotation.RotateVector(Box.GetCenter()*Scale);
-                    Pebbles.Emplace(Rotation,Pos,Scale);
-                }
-            }
-        }
+            FVector Pos(100.*Stone.X,100.*Stone.Y,0.);
+            FVector Up;
+            if (!BedAt(Pos,Pos.Z,0.,nullptr,&Up)) return;
+            const FVector Scale(100.*Stone.Length/FMath::Max(Size.X,1.),
+                100.*Stone.Width/FMath::Max(Size.Y,1.),100.*Stone.Height/FMath::Max(Size.Z,1.));
+            // Fit the broad face to the carved triangle, then embed its
+            // centre to keep the bottom of each stone below the bank.
+            const FQuat Rotation=FQuat::FindBetweenNormals(FVector::UpVector,Up)*
+                FQuat(FVector::UpVector,Stone.Heading);
+            Pos-=Rotation.RotateVector(Box.GetCenter()*Scale);
+            Pebbles.Emplace(Rotation,Pos,Scale);
+        });
         if (!Pebbles.IsEmpty())
         {
             auto* Stones=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
@@ -252,7 +240,8 @@ FCoastalWater AIsland::CreekAt(const FVector& WorldPosition,double ServerSeconds
 
 // A true result means we found the refined floor, including dry banks.
 // The optional stream result uses the same three nodes and triangle weights.
-bool AIsland::BedAt(const FVector& P,double& Height,double ServerSeconds,FCoastalWater* Stream) const
+bool AIsland::BedAt(const FVector& P,double& Height,double ServerSeconds,FCoastalWater* Stream,
+                    FVector* FloorNormal) const
 {
     if (CreekPitch<=0. || !CreekBounds.IsInside(FVector2D(P))) return false;
     const auto F=Coast::RillFace(P.X/CreekPitch,P.Y/CreekPitch);
@@ -261,7 +250,10 @@ bool AIsland::BedAt(const FVector& P,double& Height,double ServerSeconds,FCoasta
     auto* B=CreekNodes.Find(FIntPoint(F.X+F.Step,F.Y));
     auto* C=CreekNodes.Find(FIntPoint(F.X,F.Y+F.Step));
     if (!B || !C) return false;
-    Height=F.At(A->W-A->X,B->W-B->X,C->W-C->X);
+    const double HA=A->W-A->X,HB=B->W-B->X,HC=C->W-C->X;
+    Height=F.At(HA,HB,HC);
+    if (FloorNormal)
+        *FloorNormal=FVector((HA-HB)*F.Step,(HA-HC)*F.Step,CreekPitch).GetSafeNormal();
     if (!Stream || (A->X<=0.f && B->X<=0.f && C->X<=0.f)) return true;
     // The shared wetness integral outlasts a shower. Match the material's
     // quantized blue vertex channel before interpolating the displaced triangle.

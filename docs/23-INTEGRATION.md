@@ -93,3 +93,11 @@ Core selected the Observatory headers and replay tools from 0c64481 and owns the
 Requery `Session()` without allocation on each visible 0.15 s refresh. Never retain a pointer across unload. Copy `Read().Snapshot()` (FSummary v1, bounded to 512 intervals) and use `NowMs()` for ages on the same clock. Label EngineEndFrame as engine frame intervals in ms. It cannot establish rendered, presented or generated FPS. Mark unavailable counters and stale samples explicitly. Never fill missing data from a different clock. Suppress overlays in clean photography. No changes to saves or local settings storage.
 
 O06 handoff now flows through the same registry and worker. Launch intent precedes managed spawn. Direct game discovery triggers cooperative yield for instrumented reviews. Finish noninterruptible phases safely and exclude contended measurements. Keep O01 stress reproduction and O10 qualification independent of this opt-in instrument.
+
+### 037 · Windward and the performance page
+
+Core took O02 creek projection from 737dc26 and I01 through 73df90c on a7b1574. See [combined trials](STATUS.md). Wayfinder retains page layout, focus and actions. Carry forward the separate v5 preference file and the isolated review mode argument. Keep performance capture local, explicit and absent from clean photographs. Use the current creek query for any Expedition flow bearing and distinguish it from the wind direction.
+
+Living Horizon retains measurement tooling and independent architecture trials. Record disabled, recording without a graph and recording with the graph as separate conditions. Preserve the shutter marker when adding counters. The 037 engine intervals and the offscreen comparisons in O07 cannot qualify native presentation or input latency. Shared sampling, world geometry, session lifetime and changes to the rendering path stay with Core.
+
+E01 through 6094767 reports fitted clothing and creek contact in isolated tests. Core still needs the combined camera and cooked-reference trial. Keep the current movement installer, shared rain and body contacts intact until then. The near-camera splash proposal is scoped to Core.
