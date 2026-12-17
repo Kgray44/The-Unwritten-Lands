@@ -88,3 +88,9 @@ The 051–052 Island.cpp revision broadens world eligibility to the new recipe. 
 | 052 | 4 | 126.15 | 239.42 | 221.90 | 637.47 |
 
 These are existing island build observations with no new scratch trial. Each row uses a paired editor log and a separate mounted Development smoke. 050-Control, 051-Margins, 051-Repeat and 052-Lenses failed ordinary admission as intended. This table does not measure cold startup, time to player control, frame pacing or a candidate gain. **NOT RUN** for live scratch variants. Use the matching material on the fingerprint route and omit all Arrival switches to return to Core's staged behavior.
+
+## 056 · Keep archive experiments on their measured recipes
+
+At `1f650b7`, the new river parameters and revised grass fit retain the order of ground section creation, normal release, ocean section creation, final terrain point use in Populate and audit reporting. The default world is now v5. Its construction is outside this archive experiment. Keep the timer declaration before temporary arrays. Activate only for v3 or v4 after the preview sets the recipe and the validity check succeeds. V5 uses the ordinary fill and point lifetime, even with a stray diagnostic switch.
+
+**PASS** for four offline tests and six dry applications across the original branch, 055 and 056, with and without the helper, using the installed UE 5.9 engine pins. **NOT RUN** for live equivalence or new v5 scratch measurements. Keep the v5 route in #9 separate until a dedicated fingerprint and role check exists. Omit the optional patch to roll back.

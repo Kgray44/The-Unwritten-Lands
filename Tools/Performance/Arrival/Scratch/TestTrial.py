@@ -87,6 +87,10 @@ class TrialTests(unittest.TestCase):
         positions = [code.index(x) for x in markers]
         self.assertEqual(positions, sorted(positions))
         self.assertIn("#else\n"+trial.NORMAL+"\n#endif", code)
+        activation = "if (Recipe.Version==3 || Recipe.Version==4) Arrival.Activate(Probe);"
+        self.assertEqual(code.count("Arrival.Activate("), 1)
+        self.assertLess(code.index("if (Recipe.Version<1"), code.index(activation))
+        self.assertLess(code.index(activation), code.index("GroundMesh->CreateMeshSection_LinearColor"))
         self.assertNotIn("P[", code[positions[-3]:positions[-1]])
 
 

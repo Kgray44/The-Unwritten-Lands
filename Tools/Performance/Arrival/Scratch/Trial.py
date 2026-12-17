@@ -9,7 +9,8 @@ ROOT = Path(__file__).resolve().parents[4]
 SOURCE = Path("Source/UnwrittenLands")
 ISLAND = SOURCE/"Island.cpp"
 HEADER = SOURCE/"Performance/Arrival/Scratch.h"
-PINS = {ISLAND: {"7191e623379e2529ce585eeb7d2245e601fcc23b", "c2b5d896a65407fc0576c11a64329c9e4f620dff"},
+PINS = {ISLAND: {"7191e623379e2529ce585eeb7d2245e601fcc23b", "c2b5d896a65407fc0576c11a64329c9e4f620dff",
+                 "cd0c0c551355e76a4738e360897440c1e4cfcc1a"},
         SOURCE/"Performance/Ground/GroundProbe.h": {"5f3ef4189425b82bc12db080001583ac425b709f"}}
 # The 5.9 implementation forwards the normals and uses +Z without a matching array.
 # Review both fallback semantics and FVector::UpVector after any engine revision.
@@ -59,9 +60,12 @@ struct FArrivalAudit : FScratch
 BEGIN = '''#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     Unwritten::Arrival::FArrivalAudit Arrival;
 #endif
-    Unwritten::Ground::FGroundProbe Probe;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    Arrival.Activate(Probe);
+    Unwritten::Ground::FGroundProbe Probe;'''
+# Preview version assignment happens after construction of the scope timer.
+# The archive reader verifies only v3/v4 Glints or Storm configurations.
+READY = "    ClearGenerated();\n    UProceduralMeshComponent* GroundMesh = Land;"
+ACTIVATE = '''#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Recipe.Version==3 || Recipe.Version==4) Arrival.Activate(Probe);
 #endif'''
 NORMAL = "    Normals.Init(FVector::UpVector,WaterP.Num());"
 NORMAL_ARM = '''#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -102,6 +106,7 @@ def change(original):
     marker = '#include "PhysicsEngine/BodySetup.h"\n'
     code = replace(original, marker, marker+"\n"+HELPER)
     code = replace(code, "    Unwritten::Ground::FGroundProbe Probe;", BEGIN)
+    code = replace(code, READY, ACTIVATE+"\n"+READY)
     code = replace(code, NORMAL, NORMAL_ARM)
     return replace(code, "    Populate(P);", FINISH)
 
