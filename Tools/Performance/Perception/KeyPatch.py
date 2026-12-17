@@ -16,11 +16,13 @@ def generate(path, source):
     if sha1(b"blob %d\0" % len(raw)+raw).hexdigest() != PINS[path]:
         raise ValueError("Review changed key observer input")
     if path == ISLAND:
-        line = "    static uint32 RecipeDigest(const FIslandRecipe& Data);"
-        return once(source, line, line+'''
-#if WITH_EDITOR
+        line = "    bool AddMissingGroveCollision();\n#endif\n\n"
+        # Use the existing public editor block and its trailing blank line.
+        # Keep downstream GENERATED_BODY line numbers stable during /Zs checks.
+        return once(source, line, """    bool AddMissingGroveCollision();
     const auto& AuditMeadowKeys() const { return MeadowTiles; }
-#endif''')
+#endif
+""")
     source = once(source, '#include "MeadowTrace.h"', '''#include "MeadowTrace.h"
 #include "KeyAudit.h"
 #include "Misc/CommandLine.h"

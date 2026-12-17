@@ -24,6 +24,13 @@ class Keys(unittest.TestCase):
         self.assertNotIn("Meadow.cpp", diff)
         self.assertIn("const auto& AuditMeadowKeys() const", diff)
         self.assertIn("PerceptionKeys", diff)
+        source = (KeyPatch.base.ViewTrial.ROOT/KeyPatch.ISLAND).read_text(encoding="utf8")
+        result = KeyPatch.generate(KeyPatch.ISLAND, source)
+        def generated_lines(text):
+            return [i for i, line in enumerate(text.splitlines(), 1) if "GENERATED_BODY" in line]
+        self.assertTrue(generated_lines(source))
+        self.assertEqual(generated_lines(source), generated_lines(result))
+        self.assertIn("AuditMeadowKeys", result.split("bool AddMissingGroveCollision();")[1].split("#endif")[0])
         for name in KeyPatch.PINS:
             with self.assertRaises(ValueError):
                 KeyPatch.generate(name, "changed")
