@@ -23,6 +23,8 @@ if spray_review:
     assert "-Deterministic" in args and "-OutletSprayAudit" in args
 if "-HideOutletSpray" in args:
     assert spray_review
+if "-HardFoamJoin" in args:
+    assert spray_review and "-HideOutletSpray" not in args
 if blend_review or lace_review:
     assert outlet_faces and "-Deterministic" in args
     assert not (blend_review and lace_review)
@@ -349,6 +351,15 @@ def tick(dt):
                 assert len(tidal)>60 and max(tidal)-min(tidal)>10.
                 u.log(f"GENESIS_OUTLET sea={len(tidal)} range_cm={max(tidal)-min(tidal):.2f}")
                 if outlet_cost or outlet_faces:
+                    if spray_review:
+                        film=next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                                  if c.get_name()=="Tide").get_material(0)
+                        assert isinstance(film,u.MaterialInstanceDynamic)
+                        default_join=film.get_scalar_parameter_value("OutletFoamJoin")
+                        assert 0.<default_join<=1.
+                        if "-HardFoamJoin" in args:
+                            film.set_scalar_parameter_value("OutletFoamJoin",0.)
+                        u.log("GENESIS_FOAM_STRENGTH %.4f"%film.get_scalar_parameter_value("OutletFoamJoin"))
                     heading=math.radians(end_yaw)
                     direction=u.Vector(math.cos(heading),math.sin(heading),0.)
                     if outlet_faces:

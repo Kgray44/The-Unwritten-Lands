@@ -111,6 +111,10 @@ def check_creek_lenses(worlds):
             rate=film.get_vector_parameter_value("RiverJet").b
             assert abs(amount-island.ground_wetness(stamp))<.015
             assert abs(rate-ocean.get_vector_parameter_value("RiverJet").b)<.00001
+            join=ocean.get_scalar_parameter_value("OutletFoamJoin")
+            rise=ocean.get_vector_parameter_value("RiverMouth").b
+            assert 0.<join<=1. and abs(rise-amount)<.00001
+            u.log(f"GENESIS_FOAM_LENS view={label} runoff={rise:.4f} join={join:.4f}")
             outflows.append(rate/((1.+.2*amount)*(1.+.125*amount)))
             u.log(f"GENESIS_JET_LENS view={label} wet={amount:.4f} flow={rate:.5f} dry={outflows[-1]:.5f}")
         dry,scatter=read("WaterSpecular"),read("RainScatter")

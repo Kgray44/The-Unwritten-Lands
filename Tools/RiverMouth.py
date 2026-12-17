@@ -117,6 +117,24 @@ float breakup=saturate(OutletLaceBreak)*nearby*saturate(gale)
 }""")
 
 
+FOAM_JOIN=.94
+
+
+def contact_foam(source):
+    """Soften only the moving lip above the exposed river, before wake/rain."""
+    marker="    foam=lerp(foam,bubbles*(1.-.87*gaps),breakup*smoothstep(.016,.22,foam));\n}"
+    if source.count(marker)!=1 or "float overRiver=" in source:
+        raise ValueError("Review the displaced outlet and lace")
+    return source.replace(marker,marker+"""
+// BeachUV.y is zero outside the channel. Inside, measure the actual
+// interpolated wave against the uncovered stream, including runoff.
+[branch] if (RiverJet.b>.00001 && BeachUV.y>1. && foam>.001) {
+    float overRiver=.01*(DisplacedCm.z-PositionCm.z)-(BeachUV.y-2.+.03*saturate(RiverMouth.b));
+    float softEdge=smoothstep(-.012,.11+.045*(patches.y-patches.z),overRiver);
+    foam*=lerp(1.,softEdge,saturate(OutletFoamJoin));
+}""")
+
+
 BLEND_DEFAULTS={"OutletGradeBlend":.93,"OutletGlossBlend":.9}
 
 
@@ -185,7 +203,7 @@ def create():
         graphs={}
         for pin in (offset,color):
             raw=node(src,pin).get_editor_property("code").replace("\r","")
-            graphs[pin]=surface(raw,creek) if pin==offset else (creek_light(raw) if creek else broken_lace(foam(raw)))
+            graphs[pin]=surface(raw,creek) if pin==offset else (creek_light(raw) if creek else contact_foam(broken_lace(foam(raw))))
         if assets.does_asset_exist(ROOT+"/"+name):
             mat=assets.load_asset(ROOT+"/"+name)
             for pin,expected in graphs.items():
@@ -206,12 +224,13 @@ def create():
             if creek and key=="RiverJet":
                 connect_blend(mat,node(mat,color),value)
         if not creek:
-            knob=MEL.create_material_expression(mat,u.MaterialExpressionScalarParameter,-1400,2180)
-            knob.set_editor_property("parameter_name","OutletLaceBreak")
-            knob.set_editor_property("group","Estuary")
-            knob.set_editor_property("default_value",LACE_BREAK)
-            MEL.add_custom_input(node(mat,color),"OutletLaceBreak")
-            assert MEL.connect_material_expressions(knob,"",node(mat,color),"OutletLaceBreak")
+            for i,(key,value) in enumerate((("OutletLaceBreak",LACE_BREAK),("OutletFoamJoin",FOAM_JOIN))):
+                knob=MEL.create_material_expression(mat,u.MaterialExpressionScalarParameter,-1400,2180+i*180)
+                knob.set_editor_property("parameter_name",key)
+                knob.set_editor_property("group","Estuary")
+                knob.set_editor_property("default_value",value)
+                MEL.add_custom_input(node(mat,color),key)
+                assert MEL.connect_material_expressions(knob,"",node(mat,color),key)
         for pin,code in graphs.items():
             node(mat,pin).set_editor_property("code",code)
         return finish(mat)

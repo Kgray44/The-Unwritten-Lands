@@ -6,6 +6,7 @@
 #include "OutletGrid.h"
 #include "CoastLandform.h"
 #include "CoastCreek.h"
+#include "CoastRill.h"
 #include "Spindrift.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -447,6 +448,33 @@ void AIsland::Build()
                 OutletEdges.Num(),static_cast<unsigned long long>(OutletEdges.GetAllocatedSize()));
         Triangles=MoveTemp(Detailed);
     }
+    // UV1.x retains the original depth that drives the swash. Its spare
+    // component records the uncovered river level under the sea mesh.
+    // Do this once on the final lattice, including all inserted vertices.
+    if (Outflow.Rate>0. && CreekPitch>0. && GetNetMode()!=NM_DedicatedServer)
+    {
+        int32 Contacts=0;
+        for (int32 I=0; I<WaterP.Num(); ++I)
+        {
+            const double D=SignedUV[I].X;
+            if (D<-.69 || D>.65 || !CreekBounds.IsInside(FVector2D(WaterP[I]))) continue;
+            const auto F=Coast::RillFace(WaterP[I].X/CreekPitch,WaterP[I].Y/CreekPitch);
+            const auto* A=CreekNodes.Find(FIntPoint(F.X,F.Y));
+            const auto* B=CreekNodes.Find(FIntPoint(F.X+F.Step,F.Y));
+            const auto* C=CreekNodes.Find(FIntPoint(F.X,F.Y+F.Step));
+            if (!A || !B || !C) continue;
+            const double Cm=F.At(A->X,B->X,C->X);
+            if (Cm<=0.) continue;
+            const double Z=F.At(A->W,B->W,C->W)*.01;
+            // A low tide isolates the feeder term. Recede a little at
+            // the fringes where the runoff rise falls below three cm.
+            const double Feed=Z+Coast::TidalShift(D,Z,0.,-2.);
+            SignedUV[I].Y=2.+Feed-.11*(1.-Coast::Ramp(0.,11.,Cm));
+            ++Contacts;
+        }
+        if (FParse::Param(FCommandLine::Get(),TEXT("CreekReview")))
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_FOAM_JOIN vertices=%d"),Contacts);
+    }
     Normals.Init(FVector::UpVector,WaterP.Num());
     if (Probe.Audit) Probe.AtOcean=GroundBytes();
     OceanMesh->CreateMeshSection_LinearColor(0,WaterP,Triangles,Normals,UV,SignedUV,{},{},Depth,{},false);
@@ -749,7 +777,11 @@ void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
             if (Outflow.Rate>0.)
             {
                 const FLinearColor Jet(Outflow.U,Outflow.V,Outflow.WithRunoff(LastWetness).Rate);
-                if (Water) Water->SetVectorParameterValue(TEXT("RiverJet"),Jet);
+                if (Water)
+                {
+                    Water->SetVectorParameterValue(TEXT("RiverJet"),Jet);
+                    Water->SetVectorParameterValue(TEXT("RiverMouth"),FLinearColor(Outflow.X,Outflow.Y,LastWetness));
+                }
                 if (StreamWater) StreamWater->SetVectorParameterValue(TEXT("RiverJet"),Jet);
             }
         }

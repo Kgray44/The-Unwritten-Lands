@@ -1,7 +1,7 @@
 from pathlib import Path
 import unittest
 
-from RiverMouth import broken_lace,creek_light,foam,surface
+from RiverMouth import broken_lace,contact_foam,creek_light,foam,surface
 from Swash import motion
 
 
@@ -86,7 +86,17 @@ class TestRiverMouth(unittest.TestCase):
             self.assertNotIn(name,trial[branch:end])
         with self.assertRaises(ValueError):
             broken_lace(trial)
+        joined=contact_foam(trial)
+        start=joined.index("\n// BeachUV.y is zero")
+        end=joined.index("\n}",start)+2
+        self.assertEqual(joined[:start]+joined[end:],trial)
+        self.assertLess(end,joined.index("float rainRough"))
+        self.assertLess(end,joined.index("float wetDetail"))
+        for name in ("BeachUV.y>1.","DisplacedCm.z-PositionCm.z","RiverMouth.b","saturate(OutletFoamJoin)"):
+            self.assertIn(name,joined[start:end])
+        with self.assertRaises(ValueError):
+            contact_foam(joined)
         dest=path.with_name("M_RiverSurf.uasset").read_bytes()
         if dest.startswith(b"version https://git-lfs"):
             self.skipTest("Need the hydrated outlet material")
-        self.assertEqual(dest.replace(b"\r",b"").count(trial.encode()),1)
+        self.assertEqual(dest.replace(b"\r",b"").count(joined.encode()),1)
