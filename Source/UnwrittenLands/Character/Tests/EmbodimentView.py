@@ -97,13 +97,21 @@ def tick(dt):
                     if "-ExplorerShots" in args:
                         u.SystemLibrary.execute_console_command(world, "Shot", pc)
                 return
+            # Rain is still entering the cloth while the tempest transitions
+            # to moonlight. Compare two points within the settled dry period.
+            if offset < 29.1:
+                return
             if last != len(pitches)+5:
+                assert len(moisture) == 5 and max(moisture) > .15
+                rain = coast.rain_at(pawn.get_actor_location(), now)
+                assert rain < .001 and not gear.water_contact and gear.near_body
+                assert gear.fabric_wetness < moisture[-1]-.005
+                u.log(f"EMBODY_DRY rain={rain:.4f} moon={moisture[-1]:.3f} end={gear.fabric_wetness:.3f}")
                 last = len(pitches)+5
                 pc.toggle_view()
                 return
-            if offset < 25.5:
+            if offset < 29.65:
                 return
-            assert len(moisture) == 5 and max(moisture) > .15 and moisture[-1] < max(moisture)
         if stage >= len(pitches):
             spread = max(travel)-min(travel)
             u.log(f"EMBODY_SHOE samples={len(sampled)} span_cm={spread:.1f}")
