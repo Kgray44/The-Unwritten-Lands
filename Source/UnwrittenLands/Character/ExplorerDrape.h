@@ -75,6 +75,13 @@ struct Frame
     std::array<Sleeve,4> Shins{};
     bool Boots=false;
     Point Velocity, Wind, Current;
+    // In a run only the yoke and seam follow the full shoulder yaw.
+    // The free panel and its contact surface face the runner's heading.
+    const Tunic* Collar = nullptr;
+    float SeamCos=1.f, SeamSin=0.f;
+    Point AcrossRun;
+    Point FromShoulders(Point p) const { return p.Turn(SeamCos,-SeamSin); }
+    Point ToShoulders(Point p) const { return p.Turn(SeamCos,SeamSin); }
     Point Hips{0,0,-52};
     Point Knees[2]{{0,-10,-92},{0,10,-92}};
     Point Ankles[2]{{0,-10,-135},{0,10,-135}};
@@ -374,7 +381,25 @@ struct Cloth
         return true;
     }
 
+    // A loaded pack can push a point forward again after separation.
+    // Keep depth between the layers without lowering a point into a
+    // different sleeve or boot contact.
+    static void ClearPackFold(Point& p,Point upper)
+    {
+        const float excess=Height(p)-Height(upper)+Gap;
+        if (excess>0.f) p.x-=excess/Slope;
+    }
+
     using Grid=std::array<Point,N>;
+
+    Point Seam(int i,const Frame& f,double weight) const
+    {
+        Point p=Rest[i];
+        p.z+=float(f.Rise(p.x,p.y,weight));
+        const auto* support=f.Collar ? f.Collar : f.Shirt;
+        if (support) p.x=std::min(p.x,support->Behind(p.y,p.z,f.Separation));
+        return f.FromShoulders(p);
+    }
 
     // The animation can run ahead of the fixed cloth clock. Project
     // the submitted surface only. Do not turn a display correction into
@@ -385,8 +410,14 @@ struct Cloth
         for (int k=0;k<N;++k)
         {
             Point p=Position[k];
+            if (k<W)
+            {
+                p=Seam(k,f,FittedEase==f.RearEase ? PinWeights[k] :
+                    Frame::CapWeight(Rest[k].x,Rest[k].y,f.RearEase));
+                changed|=p.y!=Position[k].y;
+            }
+            else p.x=std::min(p.x,f.BackLimit(p.y,p.z));
             p.z=std::max(p.z,f.Floor+2.f);
-            p.x=std::min(p.x,f.BackLimit(p.y,p.z));
             if (f.Boots && p.z<f.Hips.z+18.f)
                 for (const auto& boot:f.Shins) p.x=boot.Clearance(p,p.x);
             surface[k]=p;
@@ -414,6 +445,7 @@ struct Cloth
             {
                 row[i].z=std::max(row[i].z,f.Floor+2.f);
                 if (Unstack(row[i],upper[i],f.Floor+2.f)) Project(row[i],f,sleeveBack);
+                if (f.Pack) ClearPackFold(row[i],upper[i]);
             }
             for (int pass=0;pass<3;++pass)
             {
@@ -422,6 +454,7 @@ struct Cloth
                 {
                     const Point a=upper[i-1], b=upper[i], c=row[i-1], d=row[i];
                     const float w=b.y-a.y, left=Height(a)-Height(c), right=Height(b)-Height(d);
+                    if (w<=0.f || left<=0.f || right<=0.f) { shear=0.f; break; }
                     const float lossL=(a.y-c.y)*(Height(b)-Height(a));
                     const float lossR=(c.y-a.y)*right-(d.y-b.y)*(Height(b)-Height(c));
                     if (lossL>.82f*w*left) shear=std::min(shear,.81f*w*left/lossL);
@@ -437,6 +470,7 @@ struct Cloth
                     const Point before=p;
                     p.y=upper[i].y+shear*(p.y-upper[i].y);
                     Project(p,f,sleeveBack);
+                    if (f.Pack) ClearPackFold(p,upper[i]);
                     if (prior) prior[base+i]=prior[base+i]+(p-before);
                 }
             }
@@ -453,13 +487,7 @@ struct Cloth
                 PinWeights[i]=Frame::CapWeight(Rest[i].x,Rest[i].y,f.RearEase);
             FittedEase=f.RearEase;
         }
-        for (int i=0;i<W;++i)
-        {
-            Position[i]=Rest[i];
-            Position[i].z+=float(f.Rise(Rest[i].x,Rest[i].y,PinWeights[i]));
-            if (f.Shirt)
-                Position[i].x=std::min(Rest[i].x,f.BackLimit(Rest[i].y,Position[i].z));
-        }
+        for (int i=0;i<W;++i) Position[i]=Seam(i,f,PinWeights[i]);
         if (f.Aerodynamics) AirPressure(f,c,s);
         for (int k=W;k<N;++k)
         {
@@ -487,6 +515,11 @@ struct Cloth
             // vertical motion increases. Dissipate upward recoil on landing.
             const float lift=std::clamp((p.z-Rest[k].z)/std::max(6.f,-Rest[k].z),0.f,1.f);
             damping.z+=std::min(0.f,f.Velocity.z-velocity.z)*((f.Aerodynamics ? 5.f : 13.f)*lift);
+            // Dissipate fast lateral motion across the runner's wake.
+            // Low-speed folds feel little resistance. Air pressure and
+            // the individual point velocities still drive the free edge.
+            const float sway=velocity.Dot(f.AcrossRun);
+            damping=damping-f.AcrossRun*(sway*std::min(38.f,.0625f*std::abs(sway))*v);
             Previous[k]=p;
             Position[k]=p+velocity.Limit(1750.f)*Step+(drag+fold+gravity+damping)*(Step*Step);
         }

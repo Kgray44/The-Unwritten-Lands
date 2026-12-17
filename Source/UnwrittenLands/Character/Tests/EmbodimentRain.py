@@ -24,6 +24,9 @@ if "-checkexplorerdye" in args:
 if "-checkexplorersheet" in args:
     assert {"-checkexplorerboots","-checkexplorerseams","-checkexplorermantle"}<=set(args)
     from EmbodimentFolds import survey
+stride = "-capestride" in args
+jump = 117 if stride else 53
+stop = 151 if stride else 87
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 gs = u.GameplayStatics
@@ -109,33 +112,34 @@ def tick(dt):
             cmd("Input.+key W")
         if index==23:
             cmd("Input.+key LeftShift")
-        if index==53:
+        if index==jump:
             cmd("Input.+key SpaceBar")
-        if index==59:
+        if index==jump+6:
             cmd("Input.-key SpaceBar")
-        if index==87:
+        if index==stop:
             cmd("Input.-key LeftShift")
             cmd("Input.-key W")
+        if index==87:
             assert coast.select_face(2)
         if index==230:
             assert coast.select_face(1)
 
         wind = coast.wind_at(now)
-        if 130<=index<=224:
+        if max(130,stop+6)<=index<=224:
             # Turn the stationary wearer in the direction of the gust.
             # Dry and wet colour values still come from the real garments.
             target = math.degrees(math.atan2(wind.y,wind.x))
             delta = (target-yaw+180.)%360.-180.
             yaw += max(-5.,min(5.,delta))
             pawn.set_actor_rotation(u.Rotator(yaw=yaw),False)
-        if index>=104:
+        if index>=max(104,stop):
             mode = u.PropertyAccessChangeNotifyMode.NEVER
-            t = min(1.,(index-104)/38.)
+            t = min(1.,(index-max(104,stop))/38.)
             t = t*t*(3.-2.*t)
             arc = min(1.,max(0.,(index-225)/72.))
             arc = arc*arc*(3.-2.*arc)
             distance = original+(155.-original)*t-39.*arc
-            if "-capeprofile" in args:
+            if stride or "-capeprofile" in args:
                 # Keep the lower hem and the boots in view. Use the same
                 # wearer, controls and weather as the normal rear survey.
                 distance = original+(248.-original)*t
@@ -182,10 +186,24 @@ def tick(dt):
                         a,b,c = (sheet[21*j+side][0] for j in (14,17,20))
                         edge.extend((c,b-.5*(a+c)))
                     u.log(f"EMBODY_EDGE i={index} samples="+",".join(f"{v:.4f}" for v in edge))
+                    # Convert the actual rendered panel back into socket
+                    # space for comparison with earlier captures. Keep all
+                    # triangle, ordering and clearance tests in mesh space.
+                    axis = pawn.mesh.get_socket_location("upperarm_r")-pawn.mesh.get_socket_location("upperarm_l")
+                    shoulders = math.degrees(math.atan2(axis.y,axis.x))-90.
+                    relative = math.radians(dress.cloak.get_world_rotation().yaw-shoulders)
+                    c,s = math.cos(relative),math.sin(relative)
+                    if stride:
+                        base = pawn.get_actor_transform().inverse_transform_location(dress.cloak.get_world_location())
+                        angle = (shoulders-pawn.get_actor_rotation().yaw+180.)%360.-180.
+                        first_row = [math.dist(sheet[k],sheet[k+21]) for k in range(21)]
+                        u.log(f"EMBODY_STITCH i={index} cm="+",".join(f"{v:.4f}" for v in first_row))
+                        u.log(f"EMBODY_SWING i={index} yaw={angle:.5f} origin={base.x:.4f},{base.y:.4f},{base.z:.4f}")
                     # Five vertical strips at equal material intervals.
                     # Curvature relative to each chord excludes rigid swing.
                     strips = (v for col in (0,5,10,15,20) for row in range(0,21,2)
-                              for v in sheet[row*21+col])
+                              for x,y,z in (sheet[row*21+col],)
+                              for v in (c*x-s*y,s*x+c*y,z))
                     u.log(f"EMBODY_FALL i={index} strips="+",".join(f"{v:.3f}" for v in strips))
                     collisions,area = survey(sheet,list(section[1])[:2400])
                     first_pair = ",".join(map(str,collisions[0])) if collisions else "-"

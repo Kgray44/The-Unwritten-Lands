@@ -58,6 +58,9 @@ def sequence(host,peer):
                 break
             yield .15
         assert local.verified_prints==1 and remote.verified_prints==0
+        u.log(f"FIELD_AFTER_PRINT local={local.camera_phase()} remote={remote.camera_phase()} fov={fov(world):.2f} observer={fov(observer):.2f}")
+        assert local.camera_phase()==remote.camera_phase()==4
+        assert abs(fov(world)-39.598)<.1 and abs(fov(observer)-90.)<.2
         assert not gs.is_game_paused(observer) and not gs.is_game_paused(world)
         yield from tap(world,"C")
         yield .95

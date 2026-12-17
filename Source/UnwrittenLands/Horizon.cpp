@@ -252,9 +252,10 @@ void AHorizonController::PlayerTick(float Delta)
     if (!Walker) return;
     if (Walker == Current.Get())
     {
-        const auto* Kit=FieldTrial() && IsLocalController() ? Walker->FindComponentByClass<UFieldCamera>() : nullptr;
-        const bool Inspect=(!Kit || !Kit->ConsumesInspect()) && IsInputKeyDown(EKeys::RightMouseButton);
-        if (UFreeGazeLocal::TrialEnabled() && IsLocalController() && Camera.IsValid() && Boom.IsValid())
+        const bool LocalCamera=Camera.IsValid() && IsLocalController();
+        const auto* Kit=LocalCamera && FieldTrial() ? Walker->FindComponentByClass<UFieldCamera>() : nullptr;
+        const bool Inspect=LocalCamera && (!Kit || !Kit->ConsumesInspect()) && IsInputKeyDown(EKeys::RightMouseButton);
+        if (LocalCamera && UFreeGazeLocal::TrialEnabled() && Boom.IsValid())
         {
             if (auto* Gaze=UFreeGazeCamera::Find(this))
             {
@@ -279,7 +280,7 @@ void AHorizonController::PlayerTick(float Delta)
             else if (auto* Gear=Walker->FindComponentByClass<UExplorerGear>())
                 Gear->ShowNearBody(false);
         }
-        if (Camera.IsValid())
+        if (LocalCamera)
         {
             const float Goal=Inspect ? FMath::Min(OriginalFov,InspectFov) : OriginalFov;
             const float Previous=Camera->FieldOfView;

@@ -273,7 +273,7 @@ struct FExplorerTunicFit
     struct FSample { int32 End; bool Upper; };
     TArray<FTap> Taps;
     TArray<FSample> Samples;
-    ExplorerDrape::Tunic Surface;
+    ExplorerDrape::Tunic Surface, Panel;
     TWeakObjectPtr<USkeletalMesh> Fitted;
     int32 Level=INDEX_NONE;
     int32 Retry=0;
@@ -331,7 +331,8 @@ struct FExplorerTunicFit
         return !Samples.IsEmpty();
     }
 
-    const ExplorerDrape::Tunic* Pose(USkeletalMeshComponent& Body,USkeletalMeshComponent* Shirt,const FTransform& Frame)
+    const ExplorerDrape::Tunic* Pose(USkeletalMeshComponent& Body,USkeletalMeshComponent* Shirt,const FTransform& Frame,
+        const FTransform& FreeFrame,const ExplorerDrape::Frame& Drape)
     {
         CSV_SCOPED_TIMING_STAT_GLOBAL(WandererTunic);
         if (!IsValid(Shirt) || !Shirt->IsVisible() || Shirt->LeaderPoseComponent.Get()!=&Body ||
@@ -350,8 +351,15 @@ struct FExplorerTunicFit
         static const bool bStudy=FParse::Param(FCommandLine::Get(),TEXT("TunicPatternStudy"));
         bPattern|=bStudy;
 #endif
+        const bool bSplit=Drape.SeamSin!=0.f;
+        if (bSplit) Panel.Clear();
         if (bPattern)
         {
+            if (bSplit)
+            {
+                if (!ExplorerTunicPattern::Fit(Panel,Body,FreeFrame)) return nullptr;
+                Panel.Finish();
+            }
             Surface.Clear();
             if (!ExplorerTunicPattern::Fit(Surface,Body,Frame)) return nullptr;
             Surface.Finish();
@@ -372,7 +380,15 @@ struct FExplorerTunicFit
             }
             P=Local.TransformPosition(P);
             Surface.Include(P.X,P.Y,P.Z,Sample.Upper);
+            if (bSplit)
+            {
+                // Reuse the skinning result. Only the shoulder fitting
+                // needs the fan of support planes around the collar.
+                const auto Q=Drape.FromShoulders({P.X,P.Y,P.Z});
+                Panel.Include(Q.x,Q.y,Q.z,false);
+            }
         }
+        if (bSplit) Panel.Finish();
         Surface.Finish();
         return &Surface;
     }
@@ -595,8 +611,9 @@ struct FExplorerMantle
         for (int32 i=0;i<Yoke.Num();++i)
         {
             const auto& V=P[Fabric::N+i];
-            if (FMath::Abs(V.Y)<=11.5 || V.X>=0.) continue;
-            const auto& Arm=Input.Sleeves[V.Y>0. ? 2 : 0];
+            const auto Local=Input.ToShoulders(DrapePoint(V));
+            if (FMath::Abs(Local.y)<=11.5 || Local.x>=0.) continue;
+            const auto& Arm=Input.Sleeves[Local.y>0. ? 2 : 0];
             const FVector Start=ClothPoint(Arm.Start);
             const FVector End=Start+ClothPoint(Arm.Axis);
             const double Gap=FMath::PointDistToSegment(V,Start,End)-Arm.Radius;
@@ -617,20 +634,24 @@ struct FExplorerMantle
         return n;
     }
 
+    float LastTwist=0.f;
     FExplorerTunicFit Fit;
     TArray<float> Ease;
     static constexpr int32 Ring=65, OuterCount=15*Ring, RimCount=6*Ring;
 
     void SeatYoke(double Seconds,bool Restart)
     {
-        const auto* Shirt=Input.Shirt;
+        const auto* Shirt=Input.Collar;
         // The embroidered capelet sits over the sewn edge. The tunic
         // can drive the lower layer through the braid even when it has
         // cleared both individually. Fit the upper fold after the solve.
         ExplorerDrape::Tunic Seam;
         Seam.Clear();
         for (int32 j=0;j<3*Fabric::W;++j)
-            Seam.Include(float(P[j].X),float(P[j].Y),float(P[j].Z),true);
+        {
+            const auto Q=Input.ToShoulders(DrapePoint(P[j]));
+            Seam.Include(Q.x,Q.y,Q.z,true);
+        }
         Seam.Finish();
         const float Relax=Restart ? 0.f : FMath::Exp(-float(Seconds)*22.f);
         if (Ease.Num()!=Yoke.Num()) Ease.SetNumZeroed(Yoke.Num());
@@ -671,6 +692,11 @@ struct FExplorerMantle
         // motion as the central fold underneath it.
         const FVector Delta=P[Fabric::N+9*Ring]-(Yoke[9*Ring]+FVector(0.,0.,Input.Rise(Yoke[9*Ring].X,Yoke[9*Ring].Y)));
         for (int32 i=OuterCount+RimCount;i<Yoke.Num();++i) P[Fabric::N+i]+=Delta;
+        // Bring the fitted yoke into the panel basis before computing
+        // normals. The embroidered rim and clasp still turn with the arms.
+        if (Input.SeamSin!=0.f)
+            for (int32 i=Fabric::N;i<P.Num();++i)
+                P[i]=ClothPoint(Input.FromShoulders(DrapePoint(P[i])));
         // A local push changes normals beyond the analytic sleeve bend.
         for (int32 i=Fabric::N;i<P.Num();++i) Normals[i]=FVector::ZeroVector;
         Accumulate(Normals,SheetIndices,Faces.Num(),0);
@@ -755,7 +781,18 @@ struct FExplorerMantle
         // Never write it back into the shared island exposure sample.
         Input.Floor=float(FMath::Min(FMath::Max(FloorZ,SeatZ)-Center.Z,-45.));
         const FVector Axis=Body.GetSocketLocation(TEXT("upperarm_r"))-Body.GetSocketLocation(TEXT("upperarm_l"));
-        const double Yaw=Axis.Rotation().Yaw-90.;
+        const double Shoulders=Axis.Rotation().Yaw-90.;
+        const FTransform YokeFrame(FRotator(0,Shoulders,0),Center);
+        const FVector Run=Body.GetOwner()->GetVelocity();
+        const double Blend=Input.Aerodynamics ? FMath::SmoothStep(250.,650.,Run.Size2D()) : 0.;
+        // Let steering rotate the contact field. Carry only the residual
+        // swing of the shoulder sockets into the sewn edge and capelet.
+        const double Twist=Blend*FMath::Clamp(
+            FMath::FindDeltaAngleDegrees(Body.GetOwner()->GetActorRotation().Yaw,Shoulders),-32.,32.);
+        const double Yaw=Shoulders-Twist;
+        const float Radians=float(FMath::DegreesToRadians(Twist));
+        Input.SeamCos=std::cos(Radians);
+        Input.SeamSin=std::sin(Radians);
         const FTransform Frame(FRotator(0,Yaw,0),Center);
         Mesh.SetWorldTransform(Frame);
         const double Turn=FMath::FindDeltaAngleDegrees(PriorYaw,Yaw);
@@ -785,7 +822,8 @@ struct FExplorerMantle
         const double EndYaw=Yaw-Turn*Tail;
         PriorCenter=Center;
         PriorYaw=Yaw;
-        Input.Shirt=Fit.Pose(Body,Shirt,Frame);
+        Input.Collar=Fit.Pose(Body,Shirt,YokeFrame,Frame,Input);
+        Input.Shirt=Input.Collar && Input.SeamSin!=0.f ? &Fit.Panel : Input.Collar;
         auto bone=[&](FName Name){return DrapePoint(Frame.InverseTransformPosition(Body.GetSocketLocation(Name)));};
         if (Steps || Input.Shirt || Input.Boots)
         {
@@ -800,27 +838,44 @@ struct FExplorerMantle
                 Input.FitBoot(1,bone(TEXT("ball_r")));
             }
         }
+        Input.ShoulderTilt=float(FMath::Clamp(Axis.Z*.42,-4.,4.));
         if (!Steps)
         {
             // Even between 90 Hz solves the tunic can move in a new pose.
-            if (bVisible && (Input.Shirt || Input.Boots)) Display(Mesh,0.,false);
+            if (bVisible && (Input.Shirt || Input.Boots || Radians!=LastTwist)) Display(Mesh,0.,false);
             return 0;
         }
-        Input.Velocity=DrapePoint(Frame.InverseTransformVector((End-LastAnchor)/Seconds)).Limit(1550);
+        const auto Speed=DrapePoint(Frame.InverseTransformVector((End-LastAnchor)/Seconds)).Limit(1550);
         Input.YawRate=float(FMath::DegreesToRadians(FMath::FindDeltaAngleDegrees(LastYaw,EndYaw))/Seconds);
-        Input.ShoulderTilt=float(FMath::Clamp(Axis.Z*.42,-4.,4.));
+        if (bRestart) LastTwist=Radians;
         LastAnchor=End;
         LastYaw=EndYaw;
         const ExplorerDrape::Frame::Arms Arms={
             bone(TEXT("upperarm_l")),bone(TEXT("lowerarm_l")),bone(TEXT("hand_l")),
             bone(TEXT("upperarm_r")),bone(TEXT("lowerarm_r")),bone(TEXT("hand_r"))};
         if (bRestart) LastArms=Arms;
-        Input.Wind=DrapePoint(Frame.InverseTransformVector(Wind));
-        Input.Current=DrapePoint(Frame.InverseTransformVector(Current));
+        const auto Air=DrapePoint(Frame.InverseTransformVector(Wind));
+        const auto Water=DrapePoint(Frame.InverseTransformVector(Current));
+        const auto Side=DrapePoint(Frame.InverseTransformVector(FVector(-Run.Y,Run.X,0.)*
+            (Blend/FMath::Max(1.,Run.Size2D()))));
         Input.Sea=float(SeaZ-Center.Z);
         for (int i=0;i<Steps;++i)
         {
-            Input.FitSleeves(LastArms,Arms,float(i+1)/float(Steps));
+            // Translation, air and water are world vectors. Express them in
+            // the same moving basis as the cloth at this substep. Using the
+            // final shoulder angle throughout steers a straight sprint.
+            const float Residual=float(FMath::DegreesToRadians(Turn*Tail))+
+                (Steps-1-i)*Fabric::Step*Input.YawRate;
+            const float C=std::cos(Residual), S=-std::sin(Residual);
+            Input.Velocity=Speed.Turn(C,S);
+            Input.Wind=Air.Turn(C,S);
+            Input.Current=Water.Turn(C,S);
+            Input.AcrossRun=Side.Turn(C,S);
+            const float Alpha=float(i+1)/float(Steps);
+            const float Angle=i+1==Steps ? Radians : FMath::Lerp(LastTwist,Radians,Alpha);
+            Input.SeamCos=std::cos(Angle);
+            Input.SeamSin=std::sin(Angle);
+            Input.FitSleeves(LastArms,Arms,Alpha);
             Input.FollowSleeves(Fabric::Step,bRestart && i==0);
             Sheet.Advance(Input,bRestart && i==0);
 #if WITH_EDITOR
@@ -828,6 +883,7 @@ struct FExplorerMantle
 #endif
         }
         LastArms=Arms;
+        LastTwist=Radians;
         if (bVisible) Display(Mesh,Seconds,bRestart);
         return Steps;
     }
@@ -1274,7 +1330,8 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
     }
     if (!Mantle || !IsValid(Cloak) || !Cloak->IsVisible()) return;
     auto& M=*Mantle;
-    const FVector Low=M.bReset ? Here : Cloak->GetComponentTransform().TransformPosition(Hem);
+    const FVector Low=M.bReset ? Here : Cloak->GetComponentTransform().TransformPosition(
+        ClothPoint(M.Sheet.Position[M.Sheet.N-M.Sheet.W/2-1]));
     M.Input.Gust=Air.Gust;
     M.Input.HemGust=Coast.GustAt(Low,Air.ServerSeconds,.24f);
     M.Wind=Wind*100.;
@@ -1366,5 +1423,5 @@ void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorCompon
     if (const auto* Expression=GetOwner()->FindComponentByClass<UExplorerExpression>())
         Expression->SeatedFloor(SeatZ);
     ClothSteps+=M.Move(*Body.Get(),*Cloak,Layer,Delta,!(bLocal && bHidden),SeatZ);
-    Hem=ClothPoint(M.Sheet.Position[M.Sheet.N-M.Sheet.W/2-1]);
+    Hem=ClothPoint(M.Input.ToShoulders(M.Sheet.Position[M.Sheet.N-M.Sheet.W/2-1]));
 }
