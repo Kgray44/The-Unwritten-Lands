@@ -1,0 +1,98 @@
+"""Integrity of the optional plant diagnostic only. No Unreal runtime."""
+from hashlib import sha256
+import io
+import subprocess
+import unittest
+
+from . import PlantPatch as patch, Receipt
+from .TestStages import STAGE, fixture, COMMAND
+
+FLAGS = COMMAND+" -PerceptionKeys -PerceptionStages -PerceptionPlants"
+PLANT = "GENESIS_TILE_PLANTS role=host n=4 exact=1 changed=0 missing=0 oversize=0"
+
+
+def sample():
+    log, header, rows = fixture()
+    for role in ("host", "peer"):
+        stage = STAGE.replace("host", role)
+        log = log.replace(stage, PLANT.replace("host", role)+"\n"+stage)
+    return log, header, rows
+
+
+def result(text, header, rows):
+    return Receipt.verify(text, header, rows, True, True, True, True)
+
+
+class Plants(unittest.TestCase):
+    def test_trial(self):
+        delta = patch.patch()
+        self.assertEqual(delta.count("--- a/"), 9)
+        self.assertEqual(sha256(delta.encode()).hexdigest(),
+                         "f819b930a3a1e0e2240735364f71c1a7e38602d481ac4247fadaabf4cdd6bed5")
+        root = patch.stage.ObserverPatch.ViewTrial.ROOT
+        subprocess.run(["git", "apply", "--check", "--whitespace=error", "-"],
+                       cwd=root, input=delta.encode(), timeout=10, check=True)
+        for name in patch.PATHS:
+            source = (root/name).read_text(encoding="utf8")
+            with self.assertRaises(ValueError):
+                patch.generate(name, source+" ")
+            changed = patch.generate(name, source)
+            if name == patch.stage.KeyPatch.ISLAND:
+                def offsets(data):
+                    return [i for i, line in enumerate(data.splitlines()) if "GENERATED_BODY" in line]
+                self.assertTrue(offsets(source))
+                self.assertEqual(offsets(source), offsets(changed))
+            if name == patch.BUILD:
+                self.assertLess(changed.index("MeadowRecorder.Reset()"), changed.index("MeadowTiles.Reset()"))
+            if name == patch.stage.MEADOW:
+                self.assertLess(changed.index("Recorder->Record"), changed.index("if (Plants.IsEmpty()) return;"))
+                self.assertLess(changed.index("Batch->InstancingRandomSeed="), changed.rindex("Recorder->Record"))
+                self.assertLess(changed.rindex("Recorder->Record"), changed.index("Batch->RegisterComponent();"))
+
+    def test_arm(self):
+        Receipt.control(FLAGS, True, True, True, True)
+        for name in ("-PerceptionPlants", "-PerceptionStages", "-PerceptionKeys", "-ViewAudit"):
+            for bad in (FLAGS.replace(name, ""), FLAGS+" "+name):
+                with self.assertRaises(ValueError):
+                    Receipt.control(bad, True, True, True, True)
+        with self.assertRaises(ValueError):
+            Receipt.control(FLAGS, True, True, True)
+        with self.assertRaises(ValueError):
+            Receipt.verify(*sample(), True, True, True)
+        with self.assertRaises(ValueError):
+            result(*fixture())
+        uid = "a"*32
+        data = ("EVENTS,FrameTime\n"+",17\n"*14+"EVENTS,FrameTime\n"
+                "[HasHeaderRowAtEnd],1,[csvid],"+uid+",[csvmaxfilebytesreached],0,[commandline],"+FLAGS+"\n")
+        Receipt.read_profile(io.StringIO(data), uid, True, True, True, True)
+        with self.assertRaises(ValueError):
+            Receipt.read_profile(io.StringIO(data.replace("-PerceptionPlants", "")), uid, True, True, True, True)
+
+    def test_partition(self):
+        log, header, rows = sample()
+        report = result(log, header, rows)
+        self.assertEqual(report["mode"], "plants")
+        for role in ("host", "peer"):
+            data = report[role]["plants"]
+            self.assertEqual((data["exact"], data["count_changed"], data["state"]), (1, 1, "mismatch"))
+            self.assertIsNone(data["reusable"])
+            self.assertIsNone(data["saved_us"])
+        one = log.replace("returned=2", "returned=1")
+        self.assertEqual(result(one, header, rows)["host"]["plants"]["state"], "observed")
+        missing = one.replace("exact=1", "exact=0").replace("missing=0", "missing=1")
+        self.assertEqual(result(missing, header, rows)["host"]["plants"]["state"], "unavailable")
+        mixed = log.replace("same=1", "same=2").replace("missing=0", "missing=1").replace(
+            "matched_plants=5", "matched_plants=12")
+        self.assertEqual(result(mixed, header, rows)["host"]["plants"]["state"], "partial")
+        zero = one.replace("returned=1 same=1", "returned=0 same=0").replace(
+            "matched_plants=5", "matched_plants=0").replace("exact=1", "exact=0")
+        self.assertEqual(result(zero, header, rows)["peer"]["plants"]["state"], "unavailable")
+
+    def test_corruption(self):
+        log, h, rows = sample()
+        for old, new in ((PLANT, PLANT+"\n"+PLANT), (PLANT, ""), (PLANT, PLANT.replace("host", "peer")),
+                         (PLANT+"\n"+STAGE, STAGE+"\n"+PLANT), ("n=4 exact", "n=5 exact"),
+                         ("changed=0", "changed=1"), ("exact=1", "exact=0"), ("missing=0", "missing=-1"),
+                         ("exact=1 changed=0 missing=0 oversize=0", "exact=0 changed=0 missing=0 oversize=1")):
+            with self.subTest(new=new), self.assertRaises(ValueError):
+                result(log.replace(old, new, 1), h, rows)
