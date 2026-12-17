@@ -28,12 +28,75 @@ void Turn(Pose& P,double T)
     P.Up={-std::cos(A)*std::sin(B),-std::sin(A)*std::sin(B),std::cos(B)};
     P.Origin={60.*T,2.*std::sin(T*6.),2.*std::sin(9.*T)};
 }
+
+void SteadyFlow()
+{
+    constexpr int Tip=Rig::Layer+5*Rig::Width+12;
+    for (int Wet : {0,1})
+    {
+        Rig Hair;
+        Rig::Inputs In;
+        In.Moisture=.4*Wet;
+        for (auto& Wind:In.Wind) Wind={10.,0.,0.};
+        Hair.Advance(In,1./24.,true);
+        double High=-10.,Low=10.;
+        for (int i=0;i<120;++i)
+        {
+            Hair.Advance(In,1./24.,false);
+            if (i<48) continue;
+            const double Y=Hair.SurfacePoint(Tip).Y;
+            High=std::max(High,Y);
+            Low=std::min(Low,Y);
+        }
+        std::printf("Tailwind moisture=%.2f steady nape travel %.4f cm\n",In.Moisture,High-Low);
+        assert(High-Low>(Wet ? .36 : .76));
+    }
+}
+
+void NapeGust()
+{
+    // Inspect the same filtered positions sent to the material. A shared
+    // translation of both layers cannot count as tip separation.
+    constexpr int Rear=(Rig::Rings-1)*Rig::Width+Rig::Width/2;
+    double Pole[2]{}, Split[2]{};
+    Rig Hair;
+    for (int Wet : {0,1})
+    {
+        Rig::Inputs In;
+        In.Moisture=Wet;
+        constexpr double Dt=1./60.;
+        Hair.Advance(In,Dt,true);
+        for (int I=0;I<120;++I) Hair.Advance(In,Dt,false);
+        const Vec Crown=Hair.SurfacePoint(0);
+        const auto Separation=[&] {
+            return Hair.SurfacePoint(Rear+Rig::Layer).Z-Hair.SurfacePoint(Rear).Z;
+        };
+        const double Rest=Separation();
+        for (auto& Wind:In.Wind) Wind={6.,0.,0.};
+        for (int I=0;I<30;++I)
+        {
+            Hair.Advance(In,Dt,false);
+            Pole[Wet]=std::max(Pole[Wet],Hair.SurfacePoint(0).Z-Crown.Z);
+            Split[Wet]=std::max(Split[Wet],Separation()-Rest);
+        }
+        std::printf("NAPE wet=%d peak crown lift=%.4f cm outer lift over base=%.4f cm\n",
+                    Wet,Pole[Wet],Split[Wet]);
+        for (auto& Wind:In.Wind) Wind={};
+        for (int I=0;I<120;++I) Hair.Advance(In,Dt,false);
+        assert(std::abs(Separation()-Rest)<.001);
+        assert((Hair.SurfacePoint(0)-Crown).Squared()<1.e-6);
+    }
+    assert(Pole[0]>.08 && Split[0]>.16);
+    assert(Pole[1]<Pole[0]*.5 && Split[1]<Split[0]*.5);
+}
 }
 
 int main(int argc,char** argv)
 {
     const bool Dump=argc==2 && std::strcmp(argv[1],"--samples")==0;
     using namespace ExplorerLocks;
+    NapeGust();
+    SteadyFlow();
     for (int Hz : {15,24,30,60,120,240})
         assert(Rig::Substeps(double(float(1./Hz)))==std::max(1,120/Hz));
     for (int Hz : {15,24,30,60,90,120,240})

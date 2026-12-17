@@ -4,12 +4,26 @@
 ADAPTIVE = ("M_IrisFace","M_SableFace","M_SmileFace","M_ChestnutFace","M_LarkFace")
 
 
+def fitting_color(material,name):
+    """Recover the dry swatch from the actual rain-darkened parameter."""
+    color = material.get_vector_parameter_value(name)
+    if name=="HairColor":
+        wet = material.get_scalar_parameter_value("HairWetness")
+        assert 0.<=wet<=1.
+        gain = 1.-.56*wet*(2.-wet)
+        for component in "rgb":
+            setattr(color,component,getattr(color,component)/gain)
+    return color
+
+
 def selected_override(args):
     flags = {s.lower().strip('"') for s in args}
     selected = [name for name in ("Hazel","Willow","Linden") if "-explorer"+name.lower() in flags]
     cuts = flags & {"-explorerrowan","-explorerash","-explorerelm","-explorerwren"}
     if cuts and (len(cuts)>1 or selected!=["Linden"]):
         raise ValueError("Choose one fitted cut with the Linden finish")
+    if "-explorerfinch" in flags and "-explorerlark" not in flags:
+        raise ValueError("Finch requires the radial Lark material")
     if "-explorerlark" in flags and "-explorerfullhair" not in flags:
         raise ValueError("Use moving layers for Lark")
     if "-explorerfullhair" in flags and not {"-explorerwren","-explorerchestnut"}<=flags:
@@ -37,6 +51,8 @@ def selected_override(args):
 
 def fitted_head(args):
     flags = {s.lower().strip('"') for s in args}
+    if "-explorerfinch" in flags:
+        return "SM_FinchFace"
     if "-explorerlark" in flags:
         return "SM_LarkFace"
     if "-explorerwren" in flags:

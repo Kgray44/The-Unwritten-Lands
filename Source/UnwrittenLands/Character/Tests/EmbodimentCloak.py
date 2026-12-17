@@ -6,6 +6,57 @@ folder = "/Game/UnwrittenLands/Characters"
 name = "M_SaltWool"
 
 
+def reflection(mat):
+    """Separate the broad dry nap from scattered wet highlights."""
+    lib = u.MaterialEditingLibrary
+    prop = u.MaterialProperty.MP_SPECULAR
+    if lib.get_material_property_input_node(mat,prop):
+        raise RuntimeError("Preserve existing specular input")
+    def node(kind,x,y,**values):
+        expr = lib.create_material_expression(mat,getattr(u,"MaterialExpression"+kind),x,y)
+        for key,value in values.items():
+            expr.set_editor_property(key,value)
+        return expr
+    # Underlayers hold water longer between fibres. Keep the brass response
+    # and the geometry unchanged. Fade the narrow bands at follow distance.
+    value = node("Custom",-380,1050,description="Wet glints between wool fibres",code="""
+float2 cm=Cut.xy*float2(78.,112.);
+float wet=saturate(Cloth.r);
+float resolved=1.-smoothstep(.27,.81,length(fwidth(cm)));
+float stroke=sin(5.3*cm.x+.41*cm.y+.74*sin(2.38*cm.y));
+float glint=resolved*smoothstep(.58,.98,stroke);
+float nap=lerp(DryNap,SoakedNap,wet)+.08*wet*glint;
+return lerp(saturate(nap),.5,Cloth.b);
+""")
+    for pin,source in (("Cloth",node("VertexColor",-760,960)),
+                       ("Cut",node("TextureCoordinate",-760,1160)),
+                       ("DryNap",node("ScalarParameter",-760,1260,parameter_name="DryNap",default_value=.14)),
+                       ("SoakedNap",node("ScalarParameter",-760,1380,parameter_name="SoakedNap",default_value=.23))):
+        lib.add_custom_input(value,pin)
+        assert lib.connect_material_expressions(source,"",value,pin)
+    assert lib.connect_material_property(value,"",prop)
+    assert lib.get_material_property_input_node(mat,prop)==value
+
+
+def tune_nap():
+    """One-time upgrade on the original tracked wool material only."""
+    from pathlib import Path
+    from hashlib import sha256
+    path = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_content_dir()))
+    path /= folder.removeprefix("/Game/")+"/"+name+".uasset"
+    def original():
+        if sha256(path.read_bytes()).hexdigest()!="a5563605b4479d62ca834c805f115d600cd75b713f1484c4e6afc1d3564e58e6":
+            raise ValueError("Preserving edited or upgraded wool")
+    original()
+    mat = u.EditorAssetLibrary.load_asset(folder+"/"+name)
+    reflection(mat)
+    u.MaterialEditingLibrary.recompile_material(mat)
+    original()
+    if not u.EditorAssetLibrary.save_loaded_asset(mat,False):
+        raise RuntimeError("Wool save failed")
+    u.log("EMBODY_WOOL PASS nap "+sha256(path.read_bytes()).hexdigest())
+
+
 def author():
     assets = u.EditorAssetLibrary
     lib = u.MaterialEditingLibrary
@@ -61,6 +112,7 @@ return saturate(lerp(dye,brass,Cloth.b));
     connect("Wool nap and rain", u.MaterialProperty.MP_ROUGHNESS,
             "return lerp(.92-.38*Cloth.r,.38,Cloth.b);")
     connect("Cast pin", u.MaterialProperty.MP_METALLIC, "return .78*Cloth.b;")
+    reflection(mat)
     lib.layout_material_expressions(mat)
     assert not lib.recompile_material(mat)
     assert assets.save_loaded_asset(mat, False)
@@ -70,7 +122,10 @@ return saturate(lerp(dye,brass,Cloth.b));
 if __name__ == "__main__":
     try:
         assert all(flag in u.SystemLibrary.get_command_line().split() for flag in ("-unattended", "-AuthorSaltWool"))
-        author()
+        if "-FitWetNap" in u.SystemLibrary.get_command_line().split():
+            tune_nap()
+        else:
+            author()
     except Exception:
         u.log_error(traceback.format_exc())
         u.log("EMBODY_WOOL FAIL")

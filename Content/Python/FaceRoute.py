@@ -213,7 +213,7 @@ def tick(dt):
         if start is None:
             recipe=island.get_editor_property("recipe")
             assert recipe.get_editor_property("seed")==(109 if classic else 1166)
-            assert recipe.get_editor_property("version")==(2 if classic else 5)
+            assert recipe.get_editor_property("version") in ((2,) if classic else (5,6))
             assert len(island.get_editor_property(views))==8
             if not classic:
                 assert len(island.trace_creek_course())>10

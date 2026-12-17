@@ -1,6 +1,7 @@
 """Derive the creek and ocean outlet materials, preserving their controls."""
 from pathlib import Path
 from Swash import motion
+from WaterContact import BOIL, contact, connect
 from Estuary import displacement
 
 
@@ -206,18 +207,7 @@ area.y=saturate(area.y);""")
     marker="float rain = saturate(RainIntensity);"
     if code.count(marker)!=1:
         raise ValueError("Review creek rain block")
-    code=code.replace(marker,"""
-// Incident pressure peaks on the upstream face. Two moving folds
-// turn through the still pocket, even where the net current is zero.
-float boil=rockHit*closeDetail*smoothstep(.01,.32,water);
-[branch] if (boil>.001)
-{
-    float2 loop=sin(float2(23.*p.x-13.*p.y+4.1*t,27.*p.y+16.*p.x-5.6*t)
-                    +2.7*float2(traces,flecks));
-    slope+=boil*Relief*(loop.yx*.22+float2(-loop.y,loop.x)*.16);
-    foam+=boil*WhiteWater*smoothstep(-.38,.84,loop.x*loop.y+.37*traces+.15);
-}
-"""+marker)
+    code=code.replace(marker,BOIL+marker)
     return code.replace(wave,"""// Separate the outward bow and a slower return crest.
             float3 stepDelta=rings[r]-rings[(r+3)&3];
             float span=sqrt(dot(stepDelta.xy,stepDelta.xy)+.0001);
@@ -294,7 +284,7 @@ def create():
                 code=surface(raw,creek)
                 graphs[pin]=ring_clearance(code) if creek else code
             else:
-                graphs[pin]=river_motion(ring_fade(creek_light(raw))) if creek else contact_foam(broken_lace(foam(raw)))
+                graphs[pin]=contact(river_motion(ring_fade(creek_light(raw))) if creek else contact_foam(broken_lace(foam(raw))),creek)
         if assets.does_asset_exist(ROOT+"/"+name):
             mat=assets.load_asset(ROOT+"/"+name)
             for pin,expected in graphs.items():
@@ -323,6 +313,7 @@ def create():
                 knob.set_editor_property("default_value",value)
                 MEL.add_custom_input(node(mat,color),key)
                 assert MEL.connect_material_expressions(knob,"",node(mat,color),key)
+        connect(mat,node(mat,color))
         for pin,code in graphs.items():
             node(mat,pin).set_editor_property("code",code)
         return finish(mat)

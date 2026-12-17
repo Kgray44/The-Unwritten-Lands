@@ -36,12 +36,30 @@ inline bool BoulderAt(const Field& f,int i,int j,bool coves,const Height& z,Ston
     return true;
 }
 
+// Optional construction-time sample, separate from the flow stored for
+// gameplay. Only exposed upstream faces can throw water into the air.
+struct RockStrike
+{
+    double Energy=0., NX=0., NY=0.;
+    int Index=-1;
+};
+
+// Input is proportional to squared incident speed. Use the same local
+// velocity multiplier as the fitted reach before compressing for display.
+inline double Whitewater(double energy,double gain)
+{
+    if (energy<=0. || gain<=0.) return 0.;
+    const double fitted=energy*gain*gain;
+    return fitted/(.48+fitted);
+}
+
 // Elliptical waterline approximation in metres. Divert streamlines around
 // the rock before the discharge fit so the passing lanes carry the flux.
 struct ChannelRock
 {
     double X,Y,U,V,A,B,Top;
-    void Divert(double x,double y,double level,double& vx,double& vy,double& eddy) const
+    void Divert(double x,double y,double level,double& vx,double& vy,double& eddy,
+                RockStrike* strike=nullptr,int index=0) const
     {
         const double dx=x-X,dy=y-Y,reach=3.6*std::max(A,B);
         if (dx*dx+dy*dy>=reach*reach || level>Top+.16) return;
@@ -72,7 +90,14 @@ struct ChannelRock
         vy=surface*speed*(along*uy-2.*turn*face*ny);
         const double hit=std::max(0.,-face);
         const double pressure=near*(.2+.8*hit*hit)*(1.-Ramp(1.,1.85,radius));
-        eddy=std::max(eddy,std::min(1.,speed*speed*(pressure+support*shadow*.65)));
+        // Do not clip fast approaches before the discharge fit. A slow
+        // post-impact velocity at the nose can still conceal a hard stop.
+        eddy=std::max(eddy,speed*speed*(pressure+support*shadow*.65));
+        if (strike && radius>=1. && hit>0. && level<Top)
+        {
+            const double energy=speed*speed*hit*hit*near*(1.-Ramp(1.1,1.7,radius))*Ramp(0.,.12,Top-level);
+            if (energy>strike->Energy) *strike={energy,nx,ny,index};
+        }
     }
 };
 }

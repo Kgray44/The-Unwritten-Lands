@@ -8,6 +8,12 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 ## Genesis Core, delegated refinement and parallel player experience
 
+In Windward, stop in moving water and turn across the stream. Watch how the wake changes around each boot. On land, look for temporary pressure in grass and tread marks on damp sand. [River research and measured profiles](docs/research/RIVER-PHYSICS.md) explain the limits of the current simulation.
+
+Hold forward, add a strafe key and then release it while continuing forward. The keyboard turn eases in and out. In the stream each immersed leg keeps its own ripple timing through changes in pace and direction.
+
+In third person on Windward, run downwind, jump and turn back into the gusts. Try the same route after rain. The cloak follows the tunic across the shoulders and hem. Watch the ends of the hair at the collar as wet strands settle together.
+
 **[Start the lead chat](docs/18-REFINEMENT-MISSIONS.md)** · [Run a slice](docs/12-CONTINUOUS-DEVELOPMENT.md) · [Deliver a playable build](docs/16-BUILD-PIPELINE.md)
 
 One persistent Genesis Core chat owns implementation and integration. At every playable slice it delegates Visual Fidelity and Optimization to its own Codex subagents using the same stable revision, queues a background package, and immediately starts the next slice. The subagents return focused changes to Core for integration. No separate user-managed refinement chats are required. Three additional scoped implementation tracks, Embodiment, Wayfinder and the owner-authorized Optimization Campaign, may run concurrently under Core's integration authority; see [parallel delivery](docs/22-PLAYER-EXPERIENCE-DELIVERY.md) and [The Living Horizon](docs/24-OPTIMIZATION-CAMPAIGN.md). Packaging runs independently, with a strict limit of **four versions including staging**.

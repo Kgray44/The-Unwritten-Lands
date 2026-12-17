@@ -4,6 +4,8 @@
 #include "CoastRain.h"
 #include "CoastStep.h"
 #include "CoastBreak.h"
+#include "CoastObstacle.h"
+#include "CoastRunoff.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
@@ -17,6 +19,23 @@ USpindrift::USpindrift(const FObjectInitializer& Initializer) : Super(Initialize
     SetCollisionEnabled(ECollisionEnabled::NoCollision);
     SetCanEverAffectNavigation(false);
 }
+
+#if WITH_EDITOR
+void USpindrift::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    // One receipt per PIE world after capture. Zeroes distinguish an
+    // inactive dry route from a missed counter in the paired comparison.
+    if (GetWorld() && (FParse::Param(FCommandLine::Get(),TEXT("PairAudit")) ||
+        FParse::Param(FCommandLine::Get(),TEXT("WadeTest"))))
+    {
+        int32 Remaining=0;
+        for (const auto& Sheet:Bows) Remaining+=Sheet.Pending;
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_SHEET_TOTAL mode=%d queued=%d released=%d cancelled=%d pending=%d"),
+            int32(GetWorld()->GetNetMode()),BowQueued,BowReleased,BowCancelled,Remaining);
+    }
+    Super::EndPlay(EndPlayReason);
+}
+#endif
 
 void USpindrift::Footfall(AActor& Walker,FVector Contact,FVector Velocity,const FCoastalWater& Water,double Immersion)
 {
@@ -45,6 +64,9 @@ void USpindrift::Footfall(AActor& Walker,FVector Contact,FVector Velocity,const 
             Sheet.Flow=Flow;
             Sheet.Normal=Water.Normal;
             Sheet.Pending=Number;
+#if WITH_EDITOR
+            BowQueued+=Number;
+#endif
             Sheet.Age=0.f;
             Sheet.Offset=FVector::ZeroVector;
             Sheet.Fresh=true;
@@ -89,6 +111,77 @@ void USpindrift::Footfall(AActor& Walker,FVector Contact,FVector Velocity,const 
     }
 }
 
+void USpindrift::BreakOnRock(AIsland& Island,const FVector& Eye,const FVector& Forward,double Now)
+{
+    if (Island.RockLips.IsEmpty() || Island.BoulderSpray<=0.f || Island.SprayDensity<=0.f ||
+        Now<NextRock || Drops.Num()>=Budget-16) return;
+    // Take at most one water sample per opportunity. Off-camera rocks
+    // stay part of the current without processing spray at every vertex.
+    NextRock=Now+.1;
+    const auto& Pose=Island.GetActorTransform();
+    const FVector LocalEye=Pose.InverseTransformPosition(Eye);
+    const FVector LocalView=Pose.InverseTransformVectorNoScale(Forward);
+    const AIsland::FRockLip* Chosen=nullptr;
+    double Total=0.;
+    for (const auto& Lip:Island.RockLips)
+    {
+        const FVector To=Lip.Local-LocalEye;
+        if (To.SizeSquared()>1800.*1800. || (To|LocalView)<-.05*To.Size()) continue;
+        const double Weight=Coast::Whitewater(Lip.Energy,1.)/(40000.+To.SizeSquared());
+        Total+=Weight;
+        if (RockStream.FRand()*Total<Weight) Chosen=&Lip;
+    }
+    if (!Chosen) return;
+    const FVector Point=Pose.TransformPosition(Chosen->Local);
+    const auto Water=Island.CreekAt(Point,Now);
+    if (!Water.Valid || Water.MeanDepth<3. || Water.SurfaceZ>=Island.GetActorLocation().Z+Chosen->Top) return;
+    const double Wet=Island.GroundWetness(Now);
+    const double Speed=Island.Outflow.Rate>0. ? Coast::ChannelScale(Wet,Coast::WetAreaGain(Water.MeanDepth*.01)) : 1.+.2*Wet;
+    const double Force=Coast::Whitewater(Chosen->Energy,Speed);
+    NextRock=Now+RockStream.FRandRange(.079f,.19f)*(1.45-.75*Force);
+    if (RockStream.FRand()>=Force*Island.BoulderSpray*Island.SprayDensity) return;
+    const FVector Away=Pose.TransformVectorNoScale(Chosen->Normal);
+    const FVector Side=FVector::UpVector^Away;
+    const FVector Origin(Point.X,Point.Y,Water.SurfaceZ+3.);
+    const double Lateral=FMath::Clamp(Water.ParticleVelocity|Side,-115.,115.);
+    const int32 Count=2+int32(Force*7.)+RockStream.RandRange(0,2);
+    auto Random=[&](float A,float B){return float(RockStream.FRandRange(A,B));};
+    const double Pulse=Random(-1.f,1.f);
+    for (int32 I=0;I<Count;++I)
+    {
+        const double Flank=Random(-1.f,1.f);
+        const double Lift=(.35+.65*Force)*Random(92.f,212.f);
+        const FVector Start=Origin+Side*(Flank*9.)+Away*Random(0.f,5.f);
+        const FVector Launch=Away*(Random(20.f,91.f)*Force)+Side*(Lateral*.58+Force*(Pulse*38.+Flank*68.))
+                             +FVector::UpVector*Lift;
+        Drops.Add({Start,Launch,-Random(0.f,.042f),float(Coast::Reentry(Lift)),
+                   Random(.45f,1.38f),float(.44+.45*Force),Random(.04f,.16f),float(Flank*.19),false});
+    }
+#if WITH_EDITOR
+    if (FParse::Param(FCommandLine::Get(),TEXT("RockSprayAudit")))
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_ROCK_SPRAY t=%.4f wet=%.3f force=%.4f count=%d used=%d"),
+            Now,Wet,Force,Count,Drops.Num());
+#endif
+}
+
+void USpindrift::ScatterFoot(const FVector& Point,const FVector& Travel,double Dust,double Droplets,bool Waterline)
+{
+    const FVector Across=FVector::UpVector^Travel;
+    auto Range=[this](float A,float B){ return float(FootStream.FRandRange(A,B)); };
+    // Reserve the last part of the shared pool for large strikes and breakers.
+    const int32 Grains=FMath::RoundToInt(Dust*9.);
+    const int32 Count=FMath::Min(Budget-64-Drops.Num(),Grains+FMath::RoundToInt(Droplets*(Waterline ? 4. : 15.)));
+    for (int32 I=0;I<Count;++I)
+    {
+        const bool Dry=I<Grains;
+        const FVector Offset=Across*Range(-6,6)+Travel*Range(-5,5)+FVector(0,0,2.);
+        const FVector Kick=Travel*Range(-54,22)+Across*Range(-81,81)+FVector(0,0,Dry ? Range(21,54) : Range(48,156));
+        FDrop& Drop=Drops.Add_GetRef({Point+Offset,Kick,-Range(0,.028f),Dry ? Range(.32f,.69f) : Range(.11f,.27f),
+            Dry ? Range(2.8f,6.1f) : Range(.42f,1.04f),Dry ? .15f : .79f,Dry ? .18f : .09f,Range(-.2f,.2f),Dry,true});
+        Drop.Dust=Dry;
+    }
+}
+
 void USpindrift::Prepare()
 {
     TArray<int32> Indices;
@@ -122,6 +215,7 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
     const FVector Eye=Camera->GetCameraLocation();
     const FVector Forward=Camera->GetCameraRotation().Vector();
     const FVector Right=FRotationMatrix(Camera->GetCameraRotation()).GetUnitAxis(EAxis::Y);
+    BreakOnRock(*Coast,Eye,Forward,Now);
     const float Shower=Coast->RainAt(Eye,Now);
     const float Light=Coast->HasFace() && (Shower>0.f || Drops.Num() || Strength>.005f)
         ? FMath::Clamp(Coast->ClimateAt(Now).Light/8.f,.04f,1.f) : 1.f;
@@ -328,7 +422,8 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
         const float NearFade=D.CreekStrike ? FMath::SmoothStep(38.f,145.f,EyeDepth)
                                           : FMath::SmoothStep(80.f,350.f,EyeDepth);
         const float Tint=Light*(D.Mist ? .56f : D.CreekStrike ? .55f : 1.f);
-        const FColor C=FLinearColor(Tint*.82f,Tint*.91f,Tint,D.Opacity*Fade*NearFade).ToFColor(false);
+        const FColor C=FLinearColor(Tint*(D.Dust ? .79f : .82f),Tint*(D.Dust ? .54f : .91f),
+            Tint*(D.Dust ? .31f : 1.f),D.Opacity*Fade*NearFade).ToFColor(false);
         for (int j=0;j<4;++j)
         {
             Positions[Count]=P+(j&1 ? X:-X)+(j&2 ? Y:-Y);
@@ -336,6 +431,10 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
         }
     }
     for (auto& Sheet:Bows) Sheet.Fresh=false;
+#if WITH_EDITOR
+    BowReleased+=Released;
+    BowCancelled+=Cancelled;
+#endif
     static const bool ReportBow=FParse::Param(FCommandLine::Get(),TEXT("WadeTest"));
     if (ReportBow && (Released || Cancelled))
         UE_LOG(LogTemp,Display,TEXT("GENESIS_BOW frame=%llu released=%d cancelled=%d"),

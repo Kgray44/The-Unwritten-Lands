@@ -1,6 +1,8 @@
 #include "Horizon.h"
 #include "Habitat.h"
 #include "CoastLandform.h"
+#include "CoastRill.h"
+#include "CoastRoots.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -230,6 +232,7 @@ void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look
 void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
 {
     static const bool AuditFit=FParse::Param(FCommandLine::Get(),TEXT("StoneAudit"));
+    static const bool AuditRoots=FParse::Param(FCommandLine::Get(),TEXT("RootAudit"));
     const double Start=AuditFit ? FPlatformTime::Seconds() : 0.;
     // Remember water and bare tiles too, until they leave the active area.
     auto& Handle=MeadowTiles.Add(Key);
@@ -239,6 +242,63 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
     int32 Removed=0, Trimmed=0, Fringe=0;
     Plants.Reserve(TileMetres*TileMetres);
     const double Cell=Field.Radius/128.;
+    const double Pitch=Cell*100.;
+    const bool Marram=Grass && Grass->GetFName()==TEXT("SM_Marram");
+    int32 Seated=0,Narrowed=0;
+    double Worst=0.,Residual=0.;
+    auto Seat=[&](FTransform& Plant)
+    {
+        // FitGrass already accounts for the tilted envelope and gusts. Only
+        // lower or contract it here, keeping its XY centre and aspect ratio.
+        const FVector Base=Plant.TransformPosition(FVector(0.,0.,-6.));
+        const FVector Size=Plant.GetScale3D();
+        const double Radius=88.*FMath::Max(Size.X,Size.Y);
+        bool Fine=false;
+        if (CreekPitch>0. && CreekBounds.ExpandBy(Radius).IsInside(FVector2D(Base)))
+        {
+            // A refined cell always owns its first interior node. Outside
+            // these cells the boundary fans leave the coarse planes intact.
+            const int32 D=FMath::RoundToInt(Pitch/CreekPitch);
+            const int32 Right=FMath::FloorToInt((Base.X+Radius)/Pitch);
+            const int32 Top=FMath::FloorToInt((Base.Y+Radius)/Pitch);
+            for (int32 Row=FMath::FloorToInt((Base.Y-Radius)/Pitch);!Fine && Row<=Top;++Row)
+            for (int32 Col=FMath::FloorToInt((Base.X-Radius)/Pitch);!Fine && Col<=Right;++Col)
+                Fine=CreekNodes.Contains(FIntPoint(Col*D+1,Row*D+1));
+        }
+        auto Floor=[&](double X,double Y)
+        {
+            double Z;
+            if (Fine && BedAt(FVector(X,Y,0.),Z)) return Z;
+            const auto Face=Coast::RillFace(X/Pitch,Y/Pitch);
+            const int32 K=(Face.Y+128)*257+Face.X+128;
+            const auto& Vertices=Grid.ProcVertexBuffer;
+            return Face.At(Vertices[K].Position.Z,Vertices[K+Face.Step].Position.Z,
+                           Vertices[K+257*Face.Step].Position.Z);
+        };
+        const FVector Across=Plant.TransformVector(FVector::ForwardVector);
+        const FVector Along=Plant.TransformVector(FVector::RightVector);
+        auto Gap=[&](double Scale,double Sink)
+        {
+            return Coast::MarramSeat(Base-FVector(0.,0.,Sink),Across*Scale,Along*Scale,
+                                     Fine ? CreekPitch : Pitch,Floor);
+        };
+        double Sink=Gap(1.,0.);
+        if (Sink<=0.) return;
+        ++Seated;
+        Worst=FMath::Max(Worst,Sink);
+        double Scale=1.;
+        if (Sink>4.*Size.Z)
+        {
+            // Keep central blades above a sharp ridge. Check again because
+            // the smaller footprint may cross a different set of faces.
+            Scale=FMath::Clamp((1.+9.*Size.Z)/(1.+6.*Size.Z+Sink),.24,.9);
+            Plant.SetScale3D(Size*FVector(Scale,Scale,1.));
+            Sink=Gap(Scale,0.);
+            ++Narrowed;
+        }
+        Plant.AddToTranslation(FVector(0.,0.,-Sink));
+        if (AuditRoots) Residual=FMath::Max(Residual,Gap(Scale,Sink));
+    };
     // Mark only the square metres touched by the apron around a stone.
     // Do this before sampling the main patch so its density roll and
     // random centre cannot erase all of the smaller plants in a cell.
@@ -291,10 +351,10 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
             const FVector DX=Grid.ProcVertexBuffer[K+(Upper ? 257 : 1)].Position-P;
             const FVector DY=Grid.ProcVertexBuffer[K+(Upper ? 1 : 257)].Position-P;
             double Z=P.Z+DX.Z*(Upper ? 1.-A : A)+DY.Z*(Upper ? 1.-B : B);
-            if (CreekPitch>0.) BedAt(FVector(X*100.,Y*100.,0.),Z);
+            FVector Normal=(DX^DY).GetSafeNormal();
+            if (CreekPitch>0.) BedAt(FVector(X*100.,Y*100.,0.),Z,0.,nullptr,&Normal);
             if (Z<=105.) continue;
             if (Coast::HasCoves(Recipe.Version) && Z<480. && Rand(12)<Coast::LandformAt(Field,X,Y,Z*.01).Sand) continue;
-            const FVector Normal=(DX^DY).GetSafeNormal();
             const double Grade=FMath::Max(FMath::Abs(DX.Z),FMath::Abs(DY.Z))/(100.*Cell);
             const auto Habitat=Coast::HabitatAt(Field,X,Y,Z*.01,Grade);
             // The same soil pocket can continue across several cells.
@@ -320,11 +380,16 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
             {
                 Plants.Pop(EAllowShrinking::No);
                 ++Removed;
+                continue;
             }
-            else if (Part) ++Fringe;
+            if (Part) ++Fringe;
             else if (Plants.Last().GetScale3D().X<Width) ++Trimmed;
+            if (Marram) Seat(Plants.Last());
         }
     }
+    if (AuditRoots && Marram && Plants.Num())
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_ROOTS tile=%d/%d kept=%d seated=%d narrowed=%d initial_cm=%.3f residual_cm=%.5f"),
+               Key.X,Key.Y,Plants.Num(),Seated,Narrowed,Worst,Residual);
     if (AuditFit && (Removed || Trimmed || Fringe))
         UE_LOG(LogTemp,Display,TEXT("GENESIS_GRASS_FIT tile=%d/%d kept=%d trimmed=%d removed=%d fringe=%d placement_us=%.2f"),
                Key.X,Key.Y,Plants.Num(),Trimmed,Removed,Fringe,(FPlatformTime::Seconds()-Start)*1.e6);

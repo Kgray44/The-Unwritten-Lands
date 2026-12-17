@@ -9,7 +9,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from EmbodimentFinish import ADAPTIVE, desired_finish, fitted_head
+from EmbodimentFinish import ADAPTIVE, desired_finish, fitted_head, fitting_color
 from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().split()
@@ -93,6 +93,8 @@ def tick(dt):
 
         def photo(label):
             global shots
+            if "-CheckExplorerSeams" in args and outfit.tunic.is_visible() and outfit.cloak.is_visible():
+                cmd(f"ExplorerSeamSurvey {shots}")
             if "-ExplorerShots" in args:
                 u.log(f"EMBODY_TAKE {shots} {label}")
                 cmd("Shot")
@@ -196,7 +198,7 @@ def tick(dt):
                 return
             fov = pawn.get_component_by_class(u.CameraComponent).get_editor_property("field_of_view")
             assert abs(fov-45.)<1. and pc.get_view_target()==pawn
-            colors = tuple(tuple(round(getattr(mat.get_vector_parameter_value(label),c),5) for c in "rgb")
+            colors = tuple(tuple(round(getattr(fitting_color(mat,label),c),5) for c in "rgb")
                            for label in ("IrisColor","SkinTone","HairColor"))
             cut = (round(mat.get_scalar_parameter_value("TipLengthCm"),3),
                    round(mat.get_scalar_parameter_value("RainClumping"),3),
@@ -353,7 +355,7 @@ def tick(dt):
                     outfit.set_appearance(look)
                     for label, color in (("SkinTone",look.skin_tone), ("IrisColor",look.iris_color),
                                          ("HairColor",look.hair_color)):
-                        actual = mat.get_vector_parameter_value(label)
+                        actual = fitting_color(mat,label)
                         for c in "rgb":
                             assert abs(getattr(actual,c)-getattr(color,c)) < .001
                     assert abs(mat.get_scalar_parameter_value("TipLengthCm")-look.tip_length_cm) < .001
@@ -361,10 +363,10 @@ def tick(dt):
                     assert abs(outfit.appearance.hair_response-look.hair_response) < .001
                 for action, param in (("skin","SkinTone"), ("hair","HairColor"), ("eyes","IrisColor")):
                     cmd("Wanderer "+action+" 804020")
-                    swatch = mat.get_vector_parameter_value(param)
+                    swatch = fitting_color(mat,param)
                     assert abs(swatch.r-.21586) < .001 and abs(swatch.b-.01444) < .001
                     cmd("Wanderer "+action+" invalid")
-                    assert abs(mat.get_vector_parameter_value(param).r-swatch.r) < .001
+                    assert abs(fitting_color(mat,param).r-swatch.r) < .001
                 def check_cut(length, clump, response):
                     assert abs(mat.get_scalar_parameter_value("TipLengthCm")-length) < .001
                     assert abs(mat.get_scalar_parameter_value("RainClumping")-clump) < .001
@@ -372,7 +374,7 @@ def tick(dt):
                 for cut in ((-1,0,0),(2,1,2),(.88,.63,1.42)):
                     cmd("Wanderer cut "+' '.join(map(str,cut)))
                     check_cut(*cut)
-                    assert abs(mat.get_vector_parameter_value("HairColor").r-.21586) < .001
+                    assert abs(fitting_color(mat,"HairColor").r-.21586) < .001
                 for bad in ("1 1", "1 1 .", "1.0 too 1", "1 0 2.1", "2.1 0 1", "1 -1 1", "1 1 1 1"):
                     cmd("Wanderer cut "+bad)
                     check_cut(.88,.63,1.42)
@@ -380,7 +382,7 @@ def tick(dt):
                 check_cut(original.tip_length_cm,original.rain_clumping,original.hair_response)
                 if "-ExplorerDetail" in args:
                     def palette():
-                        return tuple(tuple(round(getattr(mat.get_vector_parameter_value(k),c),5) for c in "rgb")
+                        return tuple(tuple(round(getattr(fitting_color(mat,k),c),5) for c in "rgb")
                                      for k in ("SkinTone","IrisColor","HairColor"))
                     start_colors = palette()
                     for setting in ("skin 845944","eyes 44615b","hair 824223"):
@@ -403,7 +405,7 @@ def tick(dt):
                 u.log("EMBODY_CUT PASS length, rain, wind, invalid settings and reset")
                 for label, expected in (("SkinTone", original.skin_tone), ("IrisColor", original.iris_color),
                                         ("HairColor", original.hair_color)):
-                    assert abs(mat.get_vector_parameter_value(label).r-expected.r) < .001
+                    assert abs(fitting_color(mat,label).r-expected.r) < .001
                 for choice, mask in (("base",0), ("road",3), ("outfit",7)):
                     cmd("Wanderer "+choice)
                     assert pawn.get_component_by_class(u.ExplorerAttire).worn == mask

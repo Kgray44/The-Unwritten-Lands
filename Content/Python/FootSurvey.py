@@ -1,0 +1,92 @@
+"""Repeatable fixed-lens observation of the stock Windward ford in PIE."""
+import math
+import unreal as u
+
+
+class ContactSurvey:
+    def __init__(self,world,island,pawn,stream,mid,along,yaw,now):
+        self.world,self.island,self.pawn,self.stream=world,island,pawn,stream
+        self.start=now
+        self.events=iter([(1.7,"rock"),(2.1,"rock"),(2.5,"rock"),
+                          (2.9,"ford"),(4.8,"idle"),(5.05,"idle"),(5.3,"idle"),
+                          (6.,"+W"),(6.1,"+D"),(6.23,"turn"),(6.28,"-D"),(6.43,"-W"),
+                          (7.5,"reset"),(9.,"low"),(10.,"side"),(10.25,"side"),(10.5,"side"),
+                          (11.,"high"),(60.1,"idle"),(60.35,"idle"),(60.6,"idle"),
+                          (61.3,"+W"),(61.4,"+D"),(61.53,"turn"),(61.58,"-D"),(61.73,"-W"),
+                          (62.5,"bank"),(63.5,"dry")])
+        self.event=next(self.events)
+        self.lens=pawn.get_component_by_class(u.CameraComponent)
+        self.lens.set_absolute(True,True,False)
+        self.heading=u.Rotator(roll=0.,pitch=0.,yaw=yaw)
+        self.anchor=mid-along*12.
+        self.bank=mid+u.Vector(-along.y,along.x,0.)*460.
+        self.phase_checks=0
+        self.audit="-SurveyBaseline" not in u.SystemLibrary.get_command_line()
+        self.previous=None
+        self.maximum=0.
+        self.stand(self.bank)
+        # Reference wet lip from the rock placement audit on the v5 map.
+        lip=u.Vector(50.,-1875.,0.)
+        water=island.water_at(lip,now)
+        assert water.valid and water.is_creek
+        lip.z=water.surface_z
+        self.look(lip+u.Vector(36.,0.,0.),u.Vector(-200.,-80.,191.))
+
+    def look(self,aim,offset):
+        self.eye=aim+offset
+        self.lens.set_world_location_and_rotation(self.eye,u.MathLibrary.find_look_at_rotation(self.eye,aim),False,True)
+
+    def stand(self,p):
+        self.pawn.character_movement.stop_movement_immediately()
+        self.pawn.set_actor_location_and_rotation(
+            u.Vector(p.x,p.y,self.island.sample_environment(p).floor_z+117.),self.heading,False,True)
+        self.pawn.get_controller().set_control_rotation(self.heading)
+
+    def tick(self,now,send):
+        elapsed=now-self.start
+        count=int(self.stream.get_scalar_parameter_value("LegCount"))
+        assert 0<=count<=2
+        if self.audit and count==2:
+            pair=self.stream.get_vector_parameter_value("LegPhase0")
+            if self.previous:
+                stamp,a,b=self.previous
+                jump=max(abs(math.remainder(x-y,200.*math.pi)) for x,y in ((pair.r,a),(pair.g,b)))
+                assert jump<=10.1*(now-stamp)+.0005,(jump,now-stamp)
+                self.maximum=max(self.maximum,jump)
+                self.phase_checks+=1
+            self.previous=(now,pair.r,pair.g)
+        else:
+            self.previous=None
+        due,action=self.event
+        if elapsed<due:
+            return False
+        assert elapsed-due<.065
+        u.log(f"GENESIS_FORD {action} t={elapsed:.4f} legs={count} speed={self.pawn.get_velocity().length():.2f}")
+        if action in ("ford","reset"):
+            self.previous=None
+            self.stand(self.anchor)
+            aim=u.Vector(self.anchor.x,self.anchor.y,self.island.water_at(self.anchor,now).surface_z)
+            self.look(aim,u.Vector(75.,-69.,223.))
+        elif action in ("low","high"):
+            aim=u.Vector(self.anchor.x,self.anchor.y,self.island.water_at(self.anchor,now).surface_z)
+            self.look(aim,u.Vector(115.,-23.,66.) if action=="low" else u.Vector(75.,-69.,223.))
+        elif action=="bank":
+            self.stand(self.bank)
+        elif action=="dry":
+            assert not count and not self.island.water_at(self.pawn.get_actor_location(),now).valid
+            if self.audit:
+                assert self.phase_checks>3000 and self.maximum>.01
+                u.log(f"GENESIS_FORD continuous={self.phase_checks} peak_rad={self.maximum:.6f}")
+            return True
+        elif action[0] in "+-":
+            send("Input."+action[0]+"key "+action[1])
+        else:
+            camera=u.GameplayStatics.get_player_camera_manager(self.world,0)
+            assert (camera.get_camera_location()-self.eye).length()<1.
+            if action in ("idle","side"):
+                assert count==2 and self.pawn.get_velocity().length()<1.
+            elif action=="turn":
+                assert self.pawn.get_velocity().length()>60.
+            send("Shot")
+        self.event=next(self.events)
+        return False
