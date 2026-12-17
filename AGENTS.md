@@ -21,6 +21,8 @@ Do not spend the first session designing an engine, writing elaborate governance
 
 - The [Optimization Campaign](docs/24-OPTIMIZATION-CAMPAIGN.md) is an additional owner-authorized track, not a new integration authority. Follow [architecture](docs/25-PERFORMANCE-ARCHITECTURE.md) and [qualification](docs/26-PERFORMANCE-QUALIFICATION.md). Coordinate new performance roots and shared changes with Core, preserve player priority, and keep world development moving. No independent packaging or duplicate resource locks.
 
+- [The Living Lens O11](docs/27-LIVING-LENS.md) is an owner-authorized expansion of the existing Optimization Campaign, following [strategy catalog](docs/28-VISIBILITY-AND-REALIZATION.md) and [qualification](docs/29-LIVING-LENS-QUALIFICATION.md). Preserve one authoritative world independent of view, omnidirectional physical readiness, indirect perceptual effects and continuous fallback coverage. Coordinate with existing streaming, adaptive and observatory ownership; no independent publication or duplicate locks.
+
 ## Non-negotiables
 - Unreal Engine 5; normal .uproject, native maps/assets/Blueprints. No alternate engine, external renderer, custom editor dependency, or generated-only asset pipeline.
 - One character with local first/third-person switching. Standalone works without a network service or account.
