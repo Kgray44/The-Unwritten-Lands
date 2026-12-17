@@ -461,8 +461,15 @@ private:
     void BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TArray<int32>& Faces,
         TArray<FVector>& Normals,TArray<FVector2D>& UV,TArray<FVector2D>& Banks,
         TArray<FLinearColor>& Colours,TArray<FProcMeshTangent>& Tangents);
+    // Stack lifetime only. One game-thread batch, island, timestamp and wetness.
+    struct FCreekFace
+    {
+        int32 X=0,Y=0,Step=0;
+        FVector4f A{},B{},C{};
+        double RA=0.,RB=0.,RC=0.;
+    };
     bool BedAt(const FVector& Local,double& Height,double Time=0.,FCoastalWater* Stream=nullptr,
-               FVector* FloorNormal=nullptr,const float* BatchWetness=nullptr) const;
+               FVector* FloorNormal=nullptr,const float* BatchWetness=nullptr,FCreekFace* Previous=nullptr) const;
     FCoastalWater CreekAt(const FVector& WorldPosition,double ServerSeconds) const;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Soil;

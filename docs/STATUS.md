@@ -1052,3 +1052,11 @@ PIE timing pilot before Twill, 078-FordCost and MouthCost, Saved/Profiling/CSV/P
 PASS combined 078-Host local listen server plus client, independent V, server travel 1567 cm and sampled discrepancy 0 cm. No new replicated foam, no water-specific agreement test. NOT RUN external multiplayer, two-player seat, full Five Faces, packaged timing and cooked garment LOD inspection. Rollback via 077 or revert the foam and character changes separately.
 
 PASS combined 078-Mantle regular Windward 24 Hz, EmbodimentRainCheck all 312 poses including sheet, boots and dye, zero sampled crossings. Crown travel .369 cm, tailwind lateral nape travel 1.0096 cm. Hair remains subtle. Packaged smoke pending.
+
+### 078 published · Confluence investigations
+
+Verified b99563c on the 078 receipt, verified and published records and latest launcher pointer. F078 and O078 keep. Review found square overlaps near the cuff and low wet-wool contrast. No default change from these findings. At 16:40 101 Audio and Environment files were missing locally after a sparse checkout operation in another worktree with shared directory links. Cause likely, unproven. Restored only absent paths and checked every SHA256 against the LFS object and worker snapshot. Avoid shared directory junctions. Private bindings intact.
+
+PASS editor-only 079-Rain against 078-Tide, exact 319927 water comparisons and 12923 identical logged samples on 773 IDs. Cache and lighter second fragment still opt-in. Midpoint integration over 425 selected leg intervals reproduced motion within .00120 cm. At 63.6 s adjacent endpoints almost cancel. Three actual substeps give 5.816 cm within .0008 cm, undisturbed velocity sampled along those same positions gives 2.687 cm. The earlier endpoint error remains visible. PASS 079-Query Genesis.Confluence.Query engine automation. Native editor build only for these trials.
+
+See [Confluence](33-CONFLUENCE.md). MSVC C++20 PASS FlowEncoding, Reach and Patch, and Python PASS 4 Ports, 4 FoamReview and 5 FoamCost tests. These runs measure synthetic or recorded inputs, no live solver promotion. Keep 078 for rollback.
