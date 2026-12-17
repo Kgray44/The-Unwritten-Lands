@@ -16,6 +16,48 @@ int main()
         for(int i=0;i<450;++i) cloth.Advance(f);
         return cloth.Position[Hem];
     };
+    // A simultaneous raise used to cancel in the shoulder difference.
+    // Check the shared lift, front pivot, tilt and every sewn point.
+    {
+        Frame raised;
+        Frame::Arms arms{};
+        arms[0]={0,-18,-6}; arms[3]={0,18,-6};
+        arms[1]={4,-40,-33}; arms[4]={4,40,-33};
+        auto pose=[&](bool reset)
+        {
+            raised.FitSleeves(arms,arms,1.f);
+            raised.FollowSleeves(Cloth::Step,reset);
+        };
+        pose(true);
+        assert(raised.MantleLift==0);
+        arms[1].z=-4;
+        pose(false);
+        assert(raised.MantleLift==0);
+        arms[4].z=-4;
+        float prior=0;
+        cloth.Fit(116,86,0);
+        for (int i=0;i<18;++i)
+        {
+            pose(false);
+            assert(raised.MantleLift>=prior && raised.MantleLift<=2.8f);
+            prior=raised.MantleLift;
+            raised.ShoulderTilt=(i%2 ? 4.f : -4.f);
+            cloth.Advance(raised);
+            for (int k=0;k<Cloth::W;++k)
+            {
+                const auto pin=cloth.Rest[k];
+                assert(std::abs(cloth.Position[k].z-pin.z-raised.Rise(pin.x,pin.y))<.00001);
+            }
+        }
+        assert(raised.MantleLift>2.79f && std::abs(raised.Rise(15.,0.))<.00001);
+        assert(raised.Rise(-13.,0.)>5. && raised.Rise(10.,0.)<1.);
+        arms[4].z=-33;
+        for (int i=0;i<25;++i) pose(false);
+        assert(raised.MantleLift<.01f);
+        pose(true);
+        assert(raised.MantleLift==0);
+        std::printf("EXPLORER_MANTLE PASS pinned=%d lift=%.3f cm\n",Cloth::W,prior);
+    }
     // Sweep both elbows through the back of the garment. A projected
     // point must stay behind each rounded segment, including its end caps.
     Frame motion;

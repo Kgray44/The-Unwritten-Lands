@@ -256,14 +256,15 @@ struct FExplorerMantle
                 return;
             }
         }
-        UE_LOG(LogTemp,Display,TEXT("EMBODY_YOKE vertices=%d shear=%.6f max=%.4g"),Yoke.Num(),Shear,Peak);
+        UE_LOG(LogTemp,Display,TEXT("EMBODY_YOKE vertices=%d shear=%.6f max=%.4g lift=%.3f"),Yoke.Num(),Shear,Peak,Input.MantleLift);
     }
 #endif
 
-    static FVector ShearNormal(FVector n,double Shear)
+    static FVector ShearNormal(FVector n,double Shear,double BackRise)
     {
-        // Inverse transpose for z' = z + Shear * y. This is exact only
-        // while the entire yoke receives this same affine displacement.
+        // Inverse transpose for z' = z + lift - BackRise*x + Shear*y.
+        // A nonlinear bend would require a fresh set of area normals.
+        n.X+=BackRise*n.Z;
         n.Y-=Shear*n.Z;
         return n;
     }
@@ -279,11 +280,12 @@ struct FExplorerMantle
         }
         Accumulate(Normals,0,SheetIndices,0);
         const double Shear=double(Input.ShoulderTilt)/22.;
+        const double BackRise=Input.MantleLift/ExplorerDrape::Frame::FrontPivot;
         for (int k=Fabric::N;k<P.Num();++k)
         {
             P[k]=Yoke[k-Fabric::N];
-            P[k].Z+=Shear*P[k].Y;
-            Normals[k]=ShearNormal(YokeArea[k-Fabric::N],Shear);
+            P[k].Z+=Input.Rise(P[k].X,P[k].Y);
+            Normals[k]=ShearNormal(YokeArea[k-Fabric::N],Shear,BackRise);
             Tint[k].R=Sheet.Moisture[0];
         }
         for (int i=0;i<P.Num();++i)
@@ -354,6 +356,7 @@ struct FExplorerMantle
         for (int i=0;i<Steps;++i)
         {
             Input.FitSleeves(LastArms,Arms,float(i+1)/float(Steps));
+            Input.FollowSleeves(Fabric::Step,bRestart && i==0);
             Sheet.Advance(Input);
         }
         LastArms=Arms;

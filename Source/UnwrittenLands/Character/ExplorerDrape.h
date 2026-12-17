@@ -72,7 +72,7 @@ struct Frame
     Point Hips{0,0,-52};
     Point Knees[2]{{0,-10,-92},{0,10,-92}};
     Point Ankles[2]{{0,-10,-135},{0,10,-135}};
-    float YawRate = 0, ShoulderTilt = 0;
+    float YawRate = 0, ShoulderTilt = 0, MantleLift = 0;
     float Floor = -170, Sea = -500;
     float Gust = 0, HemGust = 0, Rain = 0, Dry = .02f, Catch = 1;
     bool Pack = false;
@@ -81,6 +81,30 @@ struct Frame
     // one shared elbow at each fixed step rather than jumping to the last
     // animation pose for every substep of a slow render frame.
     using Arms=std::array<Point,6>;
+    // Raise the back and sleeve caps when both arms go up together. Keep
+    // the front fold close to the throat. Use exactly the same transform
+    // on the pinned row and yoke, even though their widths differ.
+    static constexpr double FrontPivot=15.;
+    double Rise(double x,double y) const
+    {
+        return MantleLift*(1.-x/FrontPivot)+double(ShoulderTilt)*y/22.;
+    }
+
+    void FollowSleeves(float seconds,bool reset)
+    {
+        auto raised=[&](int i)
+        {
+            const float drop=-Sleeves[i].Axis.z;
+            const float t=std::clamp((24.f-drop)/20.f,0.f,1.f);
+            return t*t*(3.f-2.f*t);
+        };
+        // A single wave keeps the other side down. The independent roll
+        // still follows the line between the two shoulder sockets.
+        const float goal=2.8f*std::min(raised(0),raised(2));
+        const float rate=goal>MantleLift ? 42.f : 21.f;
+        MantleLift+=(goal-MantleLift)*(reset ? 1.f : 1.f-std::exp(-seconds*rate));
+    }
+
     void FitSleeves(const Arms& prior,const Arms& current,float alpha)
     {
         auto joint=[&](int k){return prior[k]+(current[k]-prior[k])*alpha;};
@@ -196,7 +220,7 @@ struct Cloth
         for (int i=0;i<W;++i)
         {
             Position[i]=Rest[i];
-            Position[i].z+=f.ShoulderTilt*(2.f*i/(W-1)-1);
+            Position[i].z+=float(f.Rise(Rest[i].x,Rest[i].y));
         }
         for (int k=W;k<N;++k)
         {
