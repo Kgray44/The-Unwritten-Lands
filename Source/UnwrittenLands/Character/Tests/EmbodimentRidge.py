@@ -33,7 +33,7 @@ def identify(positions, lod):
                 keys[key].append(((row,col),p))
     result = defaultdict(list)
     for i,p in positions:
-        if p[2]<89. or p[2]>150. or abs(p[0])>23.:
+        if p[2]<88. or p[2]>150. or abs(p[0])>23.:
             continue
         key = tuple(floor(x*5) for x in p)
         choices = keys.get(key,())
