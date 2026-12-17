@@ -45,7 +45,7 @@ def create_fir_nanite():
     if settings.get_editor_property("enabled"):
         raise RuntimeError("Review the control mesh, Nanite is already enabled")
     original = _signature(editor, source)
-    if len(original[0]) != 3 or not original[2]:
+    if len(original[0]) != 3 or len(original[2]) != 1:
         raise RuntimeError("Review the source fir LODs and material slots")
 
     # UE 5.9 StaticMeshBuilder keeps the input for fallback LOD0 at 100% and
@@ -67,13 +67,16 @@ def create_fir_nanite():
         raise RuntimeError("Expected an independent mesh at " + TARGET)
     if mesh.get_editor_property("body_setup") == source.get_editor_property("body_setup"):
         raise RuntimeError("The fir duplicate must own its own collision")
+    needles = create_nanite_needles()
     if not existing:
+        mesh.set_material(0, needles)
         editor.set_nanite_settings(mesh, settings, True)
     actual = editor.get_nanite_settings(mesh)
     for key, value in options.items():
         if actual.get_editor_property(key) != value:
             raise RuntimeError("Review Nanite setting " + key)
-    if _signature(editor, mesh) != original or _signature(editor, source) != original:
+    expected = (*original[:2], ((original[2][0][0], needles),), *original[3:])
+    if _signature(editor, mesh) != expected or _signature(editor, source) != original:
         raise RuntimeError("Review fallback LODs, slots, bounds or trunk collision")
     triangles = mesh.get_num_nanite_triangles()
     if triangles != original[0][0][0] or triangles <= 0 or mesh.get_num_nanite_vertices() <= 0:

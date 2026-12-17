@@ -15,6 +15,9 @@ class TestCoastSmoke(unittest.TestCase):
         self.assertTrue(populated_coast(trees+stone+tile))
         self.assertTrue(populated_coast(trees.replace("SM_Fir","SM_FirRange")+stone+tile))
         self.assertTrue(populated_coast(trees.replace("SM_Fir","SM_FirNanite")+stone+tile))
+        self.assertFalse(populated_coast(trees+stone+tile+
+            "LogMaterial: Warning: Material /Game/UnwrittenLands/Environment/M_BreezeSpruce.M_BreezeSpruce "
+            "missing usage flag Nanite! Default Material will be used in game."))
         for bad in (trees+stone,stone+grass,trees+tile,trees+stone+tile.replace("684","0"),
                     trees+stone+tile.replace("16","0"),trees+stone.replace("Fit","Bad")+tile):
             self.assertFalse(populated_coast(bad))

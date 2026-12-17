@@ -102,5 +102,11 @@ def tick(dt):
         u.log("GENESIS_SWASH FAIL")
         finish()
 
+if "-FilmTrial" in options:
+    island = u.GameplayStatics.get_actor_of_class(editor.get_editor_world(),u.Island)
+    for slot, name in (("ocean_material","MI_Lace"),("terrain_material","MI_Afterwash")):
+        layer=u.load_asset("/Game/UnwrittenLands/Environment/"+name)
+        assert layer
+        island.set_editor_property(slot,layer)
 level.editor_request_begin_play()
 token = u.register_slate_post_tick_callback(tick)
