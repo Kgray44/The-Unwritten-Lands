@@ -22,7 +22,28 @@ PASS offline replay of 14 fields from the existing Arc-film Wren recording on th
 
 PASS Editor build Veil-build at 4f56af1 on Core 069. PASS native material authoring at 4f56af1, saved as 2ba4be6 under Content/UnwrittenLands/Characters/Portrait. The local package and Git LFS pointer for M_LarkFace matched SHA-256 2c5e089e89cb4309c2b93389d4da961a198e637e8d9fcf21f925c775d6a4b73a. Checked for the intended field, jaw, complexion and iris parameters and for private paths. No UE material warning or error.
 
-NOT RUN after the Core 070 merge on the new character track. Lark-build and Lark-author deferred at shared resource admission, so the optional mesh, visual A/B, combined editor game, first-person counters, fingers and costs still require verification. The earlier Arc-baseline real-time take at 5d51a79 is unpaired. No Lark package, online or player acceptance results.
+PASS Lark-build on Core 070 at 033c1e55c41cbc8d42710a85c977773133d82772. UE 5.9 Win64 Development Editor, single parallel action. No claim about package or owner acceptance from editor sessions.
+
+PASS native SM_LarkFace authoring on 25fb942 in the same portrait folder, committed as 38b11cf. LOD0 37,564 triangles and LOD1 9,500. Package and Git LFS pointer matched SHA-256 b58f8ec6e024e039061a1a49b23d5385db59b72000868468f52e75c183daa497. The editor trial assigns M_LarkFace at runtime. The base material in the mesh asset is Linden, as on the other fitted heads. Verify both the mesh and material on the player, including the UseHairFlow scalar. If the optional mesh is missing the editor variant falls back to Wren.
+
+25fb942 extends EmbodimentLocks.py with a second pass on 32-bit positions and estimated eight-bit alpha weights. PASS all 21,816 moving in the packed approximation, including 3,476 zero weights. Peak difference from unquantized inputs was .0187 mm for the 62 standalone poses and .0223 mm for the 14 prior Wren fields. Each of 96 additional locks moved differently at its middle than the mean of both ends. The smallest peak separation from that mean was .155 mm on the standalone sweep. Negative controls correctly rejected fixed geometry, a translating layer and a moving outer layer over a static base. This check does not read back the GPU mesh.
+
+PASS Lark-film. Solo Win64 Development Editor PIE on Windward, module built at 033c1e5. Actual Lark-author and Lark-film receipts identify 25fb942. The same locally authored mesh was committed as 38b11cf. Lark bound SM_LarkFace, M_LarkFace and 336 guides, LayerMotion 1, forced first LOD, Sienna, hazel and chestnut. Two voluntary Look gestures, sun, squall and clearing. 312 raw frames (06031–06342) at 1014 × 550 on a 24 Hz fixed clock. Hair moisture reached 70.8% and ended at 58.6%. The reviewed local 13 s video decoded all 312 frames.
+
+PASS comparison with the earlier Wren take Arc-film. Yaw, pitch and moisture matched within .02 degrees and .001 moisture, and the 14 full guide samples matched within .0001 cm. Different Core revisions. This compares two haircuts, including material changes. The visual improvement is small in this light. Review 06055 for the broad backlit stripe behind the ear and 06170 and 06203 for the wet side and thick fringe. The new geometry has a less uniform grain. Strong direct light still reveals a smooth band and the wet underlayer can read as a continuous mass. A matched input calculation is not direct observation of every rendered vertex.
+
+PASS Lark-rest at 38b11cf and Lark-film with the same live shader and hair geometry. At 24 Hz in the rest study only LayerMotion was set to 0. The head and eye animation, rainfall, drying and the full simulation continued. All 312 original frames are present (06343–06654 for the control). The eye and a fixed background patch had zero best-match pixel offset on each check. Different offsets across the crown, fringe and back are visible in the same frame. Local LarkComparison.mp4 pairs the two Unreal captures at half speed, control left, moving right. All 312 pairs decoded, 26.0 seconds.
+
+| Zero-based frame | Crown x, y px | Fringe x, y px | Back x, y px |
+|---|---|---|---|
+| 139 | 7, 0 | 10, 1 | 8, −7 |
+| 155 | 8, −2 | 9, 1 | 12, −1 |
+| 156 | 8, −2 | 9, 1 | 12, −1 |
+| 172 | 7, 2 | 9, 1 | 13, 2 |
+
+Pixel values describe the best-correlated patch on this fixed route, including lighting and occlusion. They are not equivalent to 3D guide positions or calibrated distances.
+
+NOT RUN in this checkpoint after the Core 070 merge. First-person counters, portrait controls, the separate editor game check, the far LOD comparison and the finger study still need isolated Unreal windows. The earlier Arc-baseline real-time take at 5d51a79 is unpaired. No matched new cost, package, internet co-op or owner acceptance result.
 
 ## Empty hands
 
@@ -32,7 +53,7 @@ Check the first-person route with `-FingerStudy -benchmark -fps=60` on both runs
 
 ## Reproduction and rollback
 
-Use the [Unreal 5.9 setup, Wren mesh and private garment bindings](Wren.md) and the existing [CC0 art and atlas](Portrait.md). No new outside assets or plugins. Local files and restricted template bindings stay out of the repository. Preserve existing assets. The optional authoring procedures in EmbodimentPortrait.py need the prior local PortraitMesh.json bake for the mesh. Use separate clean leased editor invocations with `-AuthorWanderer -AuthorLarkFinish` for M_LarkFace and `-AuthorWanderer -AuthorLark` for SM_LarkFace. Do not enable the optional cut until the native mesh has been authored and verified.
+Use the [Unreal 5.9 setup, Wren mesh and private garment bindings](Wren.md) and the existing [CC0 art and atlas](Portrait.md). No new outside assets or plugins. Local files and restricted template bindings stay out of the repository. Preserve existing assets. The optional authoring procedures in EmbodimentPortrait.py need the prior local PortraitMesh.json bake for the mesh. Use separate clean leased editor invocations with `-AuthorWanderer -AuthorLarkFinish` for M_LarkFace and `-AuthorWanderer -AuthorLark` for SM_LarkFace. The published native assets are intended for direct editor use.
 
 Use the [312-frame TurnReel and detailed portrait routes](HairGravity.md) with the same Sienna, Chestnut, Swing, DrapeHair and FullHair settings on both takes. Add `-ExplorerLark` on the second take. Check EMBODY_HAIR for 336 guides on SM_LarkFace with M_LarkFace. Compare with `EmbodimentLocks.py --lark --reel <Lark log> --control <Wren log>`. To isolate visible guide motion, repeat the Lark take with `-HairRestStudy` as the control and add `--check-pixels`. The transient control sets LayerMotion to zero and keeps the solver running. The camera, moisture, meshes, reflection and face animation stay matched. To test the far mesh at the same magnification, add `-HairLowStudy` to both Lark takes. Neither diagnostic is used in regular play.
 
