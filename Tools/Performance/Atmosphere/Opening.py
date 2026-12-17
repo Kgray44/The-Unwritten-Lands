@@ -43,7 +43,9 @@ DETAIL = (*PHYSICS, "Exclusive/GameThread/UI", "Slate/GameThread/DrawWindows_Pri
           "GPUMem/SystemUsedMB", "TextureStreaming/DesiredDataLoadedPercent",
           "TextureStreaming/PendingStreamInData", "CsvProfiler/ProcessCSVStats",
           "CsvProfiler/UpdateLatencyMs", "CsvProfiler/Stall", "Exclusive/GameThread/CsvProfiler_Stall",
-          "Exclusive/RenderThread/RDG", "Exclusive/RenderThread/EventWait", "GPU/SingleLayerWater")
+          "Exclusive/RenderThread/RDG", "Exclusive/RenderThread/EventWait", "GPU/SingleLayerWater",
+          "GPU/SkyAtmosphereLUTs", "GPU/Prepass", "GPU/PostProcessing", "GPU/SlateUI",
+          "RHI/PrimitivesDrawn", "Ticks/VolumetricCloud")
 
 
 def require(ok):
@@ -154,6 +156,8 @@ def analyze(header, rows, expected):
         idx = header.index(name)
         column = [float(r[idx]) if len(r) > idx and r[idx] else None for r in rows]
         require(all(x is None or (math.isfinite(x) and x >= 0) for x in column))
+        if name in ("Ticks/VolumetricCloud", "RHI/PrimitivesDrawn"):
+            require(all(x is None or x.is_integer() for x in column))
         values[name] = column
     dt = values["FrameTime"]
     require(all(dt))
@@ -286,6 +290,9 @@ def analyze(header, rows, expected):
                 quiet_before_slow=preceding(True, True), quiet_before_ordinary=preceding(False, True),
                 cloud_episodes=CloudEpisodes.episodes(values, window),
                 opening_recovery=CloudEpisodes.opening_recovery(values, cuts[1], cuts[2]),
+                # Common retained prefix of the 039 and 065 incidents and repeats.
+                # Keep the whole sprint alongside it. Never extend beyond release.
+                first_14_sprint=window(5, 19) if cuts[1] >= 19 else None,
                 stall_signals=CloudEpisodes.stall_signals(values),
                 over_33_3_ms=cohort(True), at_or_below_33_3_ms=cohort(False),
                 ambiguous_columns=ambiguous, edge_rows=edges,

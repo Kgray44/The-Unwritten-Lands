@@ -44,7 +44,7 @@ CAMERA = re.compile(r'-creeklenspair|GENESIS_LENS\b', re.I)
 PULSE = re.compile(r'-cloudshadowpulse|GENESIS_SHADOW_PULSE|r\.VolumetricCloud\.ShadowMap\b', re.I)
 MEADOW = re.compile(r'-meadowpulse|GENESIS_MEADOW_PULSE', re.I)
 STEADY = re.compile(r'-(?:Steady|Reverse)Meadow|GENESIS_MEADOW_STEADY', re.I)
-TIDAL = re.compile(r'-(?:CoarseOutlet|OutletCost)|GENESIS_TIDAL_(?:VIEW|COST)', re.I)
+TIDAL = re.compile(r'-(?:CoarseOutlet|OutletCost|SurfaceDemand)|GENESIS_TIDAL_(?:VIEW|COST)', re.I)
 OTHER_COAST = re.compile(r'-(?:ShoreRows|CompareJet|OutletFaces|OutletBlendReview|OutletLaceReview|OutletSprayReview|'
                          r'OutletSprayAudit|HideOutletSpray|HardFoamJoin|StepReview|WaterBeadAudit|HideWaterBeads)|'
                          r'GENESIS_BEAD\b|'
@@ -82,7 +82,9 @@ def pace(values, target):
 
 def read_csv(path, long_run=False, expected_id=None, *, check_command=None, creek_lens=False, shadow_pulse=False,
              fir_arm=None, rain_profile=False, view_audit=False, meadow_pulse=False, steady=None,
-             outlet_cost=False, stat_counts=False):
+             outlet_cost=False, stat_counts=False, surface=False):
+    if surface and (not outlet_cost or not check_command or stat_counts or long_run):
+        raise ValueError("Use the dedicated surface demand route")
     if stat_counts and not outlet_cost:
         raise ValueError("Use the dedicated fixed camera count diagnostic")
     if steady is not None and not meadow_pulse:
@@ -123,6 +125,8 @@ def read_csv(path, long_run=False, expected_id=None, *, check_command=None, cree
                         raise ValueError("Ambiguous soak header")
                     if ViewEvidence.ORDINAL in row:
                         raise ValueError("Viewport audit cannot supply soak timings")
+                    if any(k.lower().startswith("genesissurface") for k in row):
+                        raise ValueError("Water demand audit cannot supply soak timings")
                     if not index:
                         initial = row
                         frame_index = row.index("FrameTime")
@@ -153,6 +157,8 @@ def read_csv(path, long_run=False, expected_id=None, *, check_command=None, cree
     # UE can repeat unrelated DrawCall groups in paired PIE. Only reject
     # ambiguous fields that this reader consumes. Never select a duplicate.
     counts = Counter(header)
+    if any(k.lower().startswith("genesissurface") for k in counts) != surface:
+        raise ValueError("Mismatched surface demand columns")
     if any(k.startswith("COUNTS/") for k in counts) != stat_counts:
         raise ValueError("Mismatched per-stat count columns")
     if counts[ViewEvidence.ORDINAL] != int(view_audit):

@@ -51,6 +51,7 @@ private:
     FRandomStream RainWaterStream{73129};
     float WaterCredit=0.f;
     FRandomStream ImpactStream{57511};
+    FRandomStream BootStream{18317};
     float NextShoulder=0.f;
     TArray<FVector> RainVertices;
     TArray<FColor> RainColors;

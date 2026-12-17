@@ -203,7 +203,7 @@ void SWayfinderMenu::UpdateReadout()
     };
     if (PerformanceReport)
     {
-        Set(0,Ready ? FString::Printf(TEXT("%d  /  512"),int32(S.Count)) : Missing);
+        Set(0,Ready ? FString::Printf(TEXT("%d / 512   ·   %.1f s"),int32(S.Count),S.ElapsedMs*.001) : Missing);
         Set(1,Ready ? FString::Printf(TEXT("%.1f FPS  /  %.1f FPS"),S.MeanHz,S.Low1PctHz) : Missing);
         Set(2,Ready ? FString::Printf(TEXT("%.1f ms  /  %.1f ms"),S.P99Ms,S.MaximumMs) : Missing);
         Set(3,Ready ? FString::Printf(TEXT("%d  /  %d"),int32(S.Over33),int32(S.Over50)) : Missing);
@@ -223,6 +223,12 @@ void SWayfinderMenu::UpdateReadout()
         !Active ? TEXT("1% low uses the slowest frames. 99% of frames took at most the p99 time. Higher FPS and lower frame times are better.") :
         TEXT("Engine end frame. Readout every 0.15 s. Windows memory about once a second. Display FPS unavailable.");
     if (!State.Failure.IsEmpty()) Detail=State.Failure;
+    else if (PerformanceReport && Ready && !S.HasPhotograph)
+    {
+        const int32 Slowest=(int32(S.Count)+99)/100;
+        Detail=FString::Printf(TEXT("1%% low uses the slowest %d %s. 99%% took %.1f ms or less. The longest frame took %.1f ms."),
+            Slowest,Slowest==1 ? TEXT("frame") : TEXT("frames"),S.P99Ms,S.MaximumMs);
+    }
     if (!Building && Description && !Description->GetText().ToString().Equals(Detail))
         Description->SetText(FText::FromString(Detail));
 }

@@ -178,6 +178,7 @@ void AIsland::AttachExplorer(APawn* Pawn)
         return;
     }
     Gear->bSampleBootHeels=true;
+    Gear->NearMaterial=Gear->LayerMaterial;
     Dress->bUseBootWaterline=true;
     Dress->bAdaptiveEyes=true;
     Dress->TurnResponse=.86f;
@@ -662,9 +663,7 @@ void AIsland::Populate(const TArray<FVector>& Points)
             const double Corner=Points[Layer==3 && FollowGrassSlope && A+B>1. ? K+258 : K].Z;
             const double Slope = FMath::Max(FMath::Abs(Points[K+1].Z-Corner),
                                             FMath::Abs(Points[K+257].Z-Corner))/(100.*Step);
-            const double Moisture = Field.Noise(X,Y,52.,12)*.5+.5;
-            const double Thicket = Coast::Ramp(.23,.7,Moisture+.24*Field.Noise(X,Y,19.,14));
-            double Odds = IsTree ? TreeCover*(.13+.87*Thicket) : GrassCover*(.055+.44*Thicket);
+            double Odds;
             double Stature=1.;
             if (Recipe.Version>=2 && IsTree)
             {
@@ -672,6 +671,12 @@ void AIsland::Populate(const TArray<FVector>& Points)
                 Odds=TreeCover*(.014+.16*(1.-Patch.Meadow)+1.26*Patch.Woods);
                 Stature=.87+.31*Patch.Woods;
                 if (Rand(9)<.16) Stature*=.56;
+            }
+            else
+            {
+                const double Moisture = Field.Noise(X,Y,52.,12)*.5+.5;
+                const double Thicket = Coast::Ramp(.23,.7,Moisture+.24*Field.Noise(X,Y,19.,14));
+                Odds = IsTree ? TreeCover*(.13+.87*Thicket) : GrassCover*(.055+.44*Thicket);
             }
             if (Roll>Odds || Slope>.58) continue;
             const double Scale = IsTree ? Stature*(.64+.78*Rand(3)) : .48+.9*Rand(3);

@@ -32,7 +32,8 @@ void USpindrift::Footfall(FVector Contact,FVector Velocity,const FCoastalWater& 
     const bool Landing=Velocity.Z< -140.;
     const FVector Carry(Splash.CarryX,Splash.CarryY,0.);
     const int32 Number=FMath::Min(Budget-Drops.Num(),Splash.Count);
-    auto Rand=[&](float A,float B){return float(ImpactStream.FRandRange(A,B));};
+    // Changing gait or observing another player must not reroll the rain.
+    auto Rand=[&](float A,float B){return float(BootStream.FRandRange(A,B));};
     for (int32 I=0; I<Number; ++I)
     {
         // A low, heavy bow sheet followed by finer, higher fragments.
@@ -201,6 +202,8 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
     // the visibility control. Only omit the submitted mixing-edge quads.
     static const bool HideMouth=FParse::Param(FCommandLine::Get(),TEXT("OutletSprayAudit")) &&
                                 FParse::Param(FCommandLine::Get(),TEXT("HideOutletSpray"));
+    static const bool HideSteps=FParse::Param(FCommandLine::Get(),TEXT("StepBurst")) &&
+                                FParse::Param(FCommandLine::Get(),TEXT("HideStepSpray"));
 #endif
     for (int32 i=Drops.Num()-1;i>=0;--i)
     {
@@ -229,6 +232,7 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
         D.V.Z=RestZ+Vertical*Lift;
 #if WITH_EDITOR
         if (HideMouth && D.MouthStrike) continue;
+        if (HideSteps && D.CreekStrike) continue;
 #endif
         const float Size=D.Size*(D.Mist ? 1.f+1.6f*T : 1.f);
         const float Fade=FMath::SmoothStep(0.f,.13f,T)*(1.f-FMath::SmoothStep(.22f,1.f,T));
