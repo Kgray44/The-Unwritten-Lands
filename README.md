@@ -34,9 +34,12 @@ These guides define intended development, not completed features. World developm
 | [20 · Embodiment](docs/20-EMBODIMENT.md) | Character, movement, animation, appearance and environmental response |
 | [21 · Wayfinder](docs/21-WAYFINDER.md) | Native UI, menus, settings, journal, instruments and photography |
 | [22 · Player experience delivery](docs/22-PLAYER-EXPERIENCE-DELIVERY.md) | Independent milestones, source/asset ownership, integration and resource coordination |
-| [24 · Optimization campaign](docs/24-OPTIMIZATION-CAMPAIGN.md) | O00–O10 parallel performance missions and evidence |
+| [24 · Optimization campaign](docs/24-OPTIMIZATION-CAMPAIGN.md) | O00–O11 parallel performance missions and evidence |
 | [25 · Performance architecture](docs/25-PERFORMANCE-ARCHITECTURE.md) | Canopy, streaming, atmosphere, water, particles and adaptive quality |
 | [26 · Performance qualification](docs/26-PERFORMANCE-QUALIFICATION.md) | B01–B16 benchmarks and native performance observatory |
+| [27 · The Living Lens](docs/27-LIVING-LENS.md) | Perception-driven realization and one authoritative world |
+| [28 · Visibility and realization](docs/28-VISIBILITY-AND-REALIZATION.md) | Culling, streaming, simulation LOD and resource strategy catalog |
+| [29 · Living Lens qualification](docs/29-LIVING-LENS-QUALIFICATION.md) | O11.0–O11.11 delivery and P01–P16 stress benchmarks |
 
 ## Founding documents
 
@@ -92,7 +95,7 @@ Windward now wears the Wren portrait, Ridge tunic, cloak and leather boots when 
 
 Wren’s hair responds to head movement, wind and rain. Use `-ExplorerLegacyHair` to compare the prior hair motion on the same outfit.
 
-At the ford, look down with **V** and turn across the current. Visible boot strikes use the evaluated foot pose in both camera views. The ring starts at contact and then drifts with the water as the boot moves on. When the pose is unavailable the game uses the walker's movement. Deep water still returns you to the last safe shore.
+At the ford, look down with **V** and turn across the current. Visible boot strikes use the animated foot in both camera views. The ring starts at contact and drifts with the water as the boot moves on. Between 35 and 60 cm of water, the splash moves from the toe toward the point where the leg breaks the surface. Wade deeper to see water part around your waist in two low fans. The game falls back to movement when the pose is unavailable. Crossing the wading limit still returns you to safety.
 
 In a Development build, open **Settings → Developer → Performance**. Choose **Start capture**, enable **In-game graph** if desired and return to the field. Walk through the creek in both directions. Return to **Performance**, choose **Stop capture** and open **Frame report**. The report covers up to 512 recent engine frame intervals. Display refresh and input latency require separate measurements. Capture is off by default. Keep photography separate from timing runs.
 

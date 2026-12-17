@@ -39,7 +39,9 @@ Start [Embodiment](20-EMBODIMENT.md) and [Wayfinder](21-WAYFINDER.md) now, follo
 | E08 Shared Presence | I08 Journey Together |
 
 ## Parallel optimization milestones
-Run [O00–O10](24-OPTIMIZATION-CAMPAIGN.md) alongside world and player experience. Start Performance Observatory, Canopy, Resource Governor and Qualification together as capacity allows; then Living Horizon, Atmosphere, Ocean, Environmental Motion, Character & Interface, Adaptive Fidelity and Seamless Arrival according to measured costs and Core grants. [Architecture](25-PERFORMANCE-ARCHITECTURE.md) and [B01–B16 qualification](26-PERFORMANCE-QUALIFICATION.md) govern experiments; these are not completion claims. Core alone publishes.
+Run [O00–O11](24-OPTIMIZATION-CAMPAIGN.md) alongside world and player experience. Start Performance Observatory, Canopy, Resource Governor and Qualification together as capacity allows; then Living Horizon, Atmosphere, Ocean, Environmental Motion, Character & Interface, Adaptive Fidelity and Seamless Arrival according to measured costs and Core grants. [Architecture](25-PERFORMANCE-ARCHITECTURE.md) and [B01–B16 qualification](26-PERFORMANCE-QUALIFICATION.md) govern experiments; these are not completion claims. Core alone publishes.
+
+The [Living Lens](27-LIVING-LENS.md) coordinates streaming, view relevance, prediction, culling, simulation LOD, adaptive quality, multiplayer interest and residency. [O11.0–O11.11](29-LIVING-LENS-QUALIFICATION.md) deliver incrementally alongside existing missions, starting with native audit, deterministic state model and local cosmetic trials. No dependency on finishing the whole series before playable releases.
 
 ## Incremental releases
 0.0.1 First Footsteps: generated region, movement, two views, first ocean, optional network test.

@@ -4,6 +4,36 @@
 
 namespace Coast
 {
+inline double Immersion(double depth)
+{
+    const double t=std::clamp((depth-35.)/25.,0.,1.);
+    return t*t*(3.-2.*t);
+}
+
+// Signed heights above a local wave tangent. Join the leg to the trunk
+// over the last 15 cm of thigh so alternating legs converge at the waist.
+struct WaterlineWeights
+{
+    double ankle,knee,hip,pelvis,chest;
+};
+
+inline WaterlineWeights Waterline(double ankle,double knee,double hip,double pelvis,double chest)
+{
+    auto along=[](double lower,double upper)
+    {
+        if (lower>=0.) return 0.;
+        if (upper<=0.) return 1.;
+        return -lower/(upper-lower);
+    };
+    const double shin=along(ankle,knee);
+    const double thigh=along(knee,hip);
+    const double torso=along(pelvis,chest);
+    const double t=std::clamp(1.-hip/15.,0.,1.);
+    const double body=t*t*(3.-2.*t);
+    return {(1.-shin)*(1.-body),shin*(1.-thigh)*(1.-body),shin*thigh*(1.-body),
+            body*(1.-torso),body*torso};
+}
+
 // Cosmetic only. Use the same cm and seconds as the water query and
 // character velocity. Keep the existing 52-drop maximum per footstep.
 struct StepSpray

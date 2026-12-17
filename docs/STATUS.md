@@ -960,3 +960,21 @@ Windward now updates local wakes in the spray component after pose evaluation. R
 070-Water and 070-Control passed all five profiles with identical impact counts across checkpoints, 484 river and 714 ocean, peak 29 beads and 1,325 queries each. No skipped probes in these views. In 070-Sky the level, up and down camera route used 1,029 queries versus 1,282 in 070-FullSky. The same 253 candidates failed the conservative bound. The control continued through the actual surface query and no visible contact was rejected. No water hits on this dry-land route. No GPU time or FPS gain established. Standalone Splash retained all 3,621,398 eligible synthetic projections.
 
 070-Host PASS for paired listen server and client. Same island digest 84252641, 132 midpoints, 8 reverse bank samples, swash, runoff and independent lenses. Performance regression under investigation. CSV 130949 raw 528 rows, 42.96 FPS mean, 16.36 FPS low, p99 33.38 ms. Six intervals over 33.3 ms, including 180.94 ms at raw index 97. That row reported game thread 35.48 ms and GPU 15.67 ms with zero rain preparation and submission times. No specific attribution. External co-op, package and F070/O070 pending.
+
+## 070 publication and review
+
+Published 48bab626f31809b18927bc1703a9a422669d239c after the packaged walk. Matching stage, verification, publication and launcher receipts. Island 84252641 and 336 Wren hair guides. The smoke test verifies startup and movement, not deep wading or sustained frame rate.
+
+F070 found a 52.4 cm horizontal offset from the body at 94.4 cm water depth and an incorrectly encoded recovery caption. Keep shallow step timing. O070 recommends keeping the conservative rain bound. CSV 130949 shows a render-thread skinning scope near 149 ms at row 95 and a game-thread wait near 160 ms at row 96. Intervals may overlap. Excluding only row 97 still leaves 43.52 FPS versus 54.89 on 069. Investigate the timing independently of the player's reported 13 FPS low. No graphics reductions.
+
+## 071 · Wading at the moving waterline
+
+Shallow ripples keep their current pose timing. Blend from boot to the animated leg across 35–60 cm depth. At the waist, converge on the pelvis and spine. Estimate the intersection with a moving tangent plane and query the shared surface once more at the chosen point. Both materials and spray use the resulting contact. Keep fallback movement, impact crowns, random draw count, drop budget, recovery and save rules. Deep steps push two lower fans aside. Cosmetic approximation, no fluid solver or new replication. Corrected the shore notice.
+
+Reviewed 170788b, 3cb726a, cda492f, 21d5787 and 54b0d17. Wren still has 336 moving guides. Lark surface is for comparisons only. O11 design integrated, no automatic quality adjustment. Standalone MSVC CreekStep passes, 89 Tools tests and 403 campaign cases pass. The motion patch rejects current production inputs by design. Restored its reviewed historical fixtures through CampaignTests, added missing SurfaceDemand tools and a separate Companion digest to the isolated fir trial. Local campaign subprocesses ran without injected Git config pairs after empty values were lost on Windows. No original source checks removed.
+
+071-Stride passed down/up/eddy contacts to within .001 cm of the evaluated toe, backflow -12.546 cm/s. Frames 3264–3287. 071-Wade passed, 17 strikes with 15 depth adjustments. At 106.7 cm depth the toe was 51.96 cm from center, the waterline 2.03 cm. Refused wet save, recovered at -146.3 cm to ground at +36.98 cm. Camera restored. Frames 3288–3290.
+
+071-Host passed paired PIE including 132 midpoints and digest 84252641. Same settled route, CSV 132526 raw 664 frames at 54.84 FPS, 37.92 FPS low, 25.07 ms p99, 30.14 ms worst. The previous 181 ms hitch did not recur in this sample. Cause unresolved. Unattended -PairTrace diagnostic only, file Saved/Profiling/20261217_132603_5265C0.utrace. Separate 071-Trace run passed gameplay but tracing was highly intrusive, 38 intervals over 33.3 ms in CSV 132603. Exclude from native comparison. No attribution of player hitches or packaged speedup.
+
+071-Bow third-person route passed, frames 3291–3299. Spray at the sides is subtle and intermittent. A brown taper appears to the right of the walker in several frames. Review separately. F071/O071 and packaging pending. Roll back with verified 070.

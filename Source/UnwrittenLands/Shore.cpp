@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "Spindrift.h"
+#include "CoastStep.h"
 #include "Character/ExplorerGear.h"
 #include "Character/ExplorerMotion.h"
 #include "Components/CapsuleComponent.h"
@@ -12,7 +13,32 @@
 
 void AHorizonController::ClientReturnToShore_Implementation(bool Nearby)
 {
-    Notify(Nearby ? TEXT("Deep water Â· Returned to shore") : TEXT("Deep water Â· Returned to the clearing"));
+    Notify(Nearby ? TEXT("Deep water. Returned to shore.") : TEXT("Deep water. Returned to the clearing."));
+}
+
+namespace
+{
+bool FindWadeContact(const USkeletalMeshComponent& Mesh,int32 Foot,const FVector& Surface,
+                     const FVector& Normal,FVector& Result)
+{
+    static const FName Bones[][5]={
+        {TEXT("foot_l"),TEXT("calf_l"),TEXT("thigh_l"),TEXT("pelvis"),TEXT("spine_04")},
+        {TEXT("foot_r"),TEXT("calf_r"),TEXT("thigh_r"),TEXT("pelvis"),TEXT("spine_04")}};
+    FVector Points[5];
+    double Heights[5];
+    const FVector Up=Normal.Z>.5 ? Normal : FVector::UpVector;
+    for (int32 I=0;I<5;++I)
+    {
+        const FName Bone=Bones[Foot][I];
+        if (!Mesh.DoesSocketExist(Bone)) return false;
+        Points[I]=Mesh.GetSocketLocation(Bone);
+        if (Points[I].ContainsNaN() || FVector::DistSquared2D(Points[I],Surface)>95.*95.) return false;
+        Heights[I]=(Points[I]-Surface)|Up;
+    }
+    const auto W=Coast::Waterline(Heights[0],Heights[1],Heights[2],Heights[3],Heights[4]);
+    Result=Points[0]*W.ankle+Points[1]*W.knee+Points[2]*W.hip+Points[3]*W.pelvis+Points[4]*W.chest;
+    return true;
+}
 }
 
 void AIsland::UpdateShore(double Time)
@@ -159,6 +185,25 @@ void AIsland::UpdateWakes(double Time, USpindrift* Spray)
                 }
                 if (!HasPose || Foot!=INDEX_NONE)
                 {
+                    // Follow the animated limb where it breaks the surface.
+                    // One additional sample per deep strike, never per drop.
+                    const double Depth=Here.SurfaceZ-(Location.Z-Half);
+                    const double Weight=Coast::Immersion(Depth);
+                    FVector Line;
+                    if (Weight>0. && Foot!=INDEX_NONE && Mesh &&
+                        FindWadeContact(*Mesh,Foot,FVector(Location.X,Location.Y,Here.SurfaceZ),Here.Normal,Line))
+                    {
+                        const FVector Anchor=FMath::Lerp(Contact,Line,Weight);
+                        const auto AtLine=WaterAt(Anchor,Time);
+                        if (AtLine.Valid && AtLine.IsCreek==WaterSample.IsCreek && AtLine.SurfaceZ>Location.Z-Half)
+                        {
+                            if (FParse::Param(FCommandLine::Get(),TEXT("WadeTest")))
+                                UE_LOG(LogTemp,Display,TEXT("GENESIS_WATERLINE depth_cm=%.1f weight=%.3f toe_cm=%.2f final_cm=%.2f shift_cm=%.2f"),
+                                    Depth,Weight,FVector::Dist2D(Contact,Location),FVector::Dist2D(Anchor,Location),FVector::Dist2D(Contact,Anchor));
+                            Contact=Anchor;
+                            WaterSample=AtLine;
+                        }
+                    }
                     static const FName Rings[] = {TEXT("WakeA"),TEXT("WakeB"),TEXT("WakeC"),TEXT("WakeD")};
                     const FLinearColor Wave(Contact.X*.01,Contact.Y*.01,Time);
                     // Let the same wave cross the tidal seam. Both materials
@@ -176,7 +221,7 @@ void AIsland::UpdateWakes(double Time, USpindrift* Spray)
                         Strike.Z=-LandingSpeed;
                         if (!WaterSample.IsCreek)
                             WaterSample.MeanDepth=FMath::Max(0.,WaterSample.SurfaceZ-(Location.Z-Half));
-                        Spray->Footfall(Contact,Strike,WaterSample);
+                        Spray->Footfall(Contact,Strike,WaterSample,Weight);
                     }
                     if (FParse::Param(FCommandLine::Get(),TEXT("WadeTest")))
                     {

@@ -25,6 +25,9 @@ Each route has versioned parameters and expected gameplay assertions. Prefer det
  
 Map existing Five Faces and crosswind/shore routes into fixtures and record actual scene/camera names (shore, meadow/clearing, dense forest, forest edge, exposed coast/crosswind as supported). Cover all five authored weather/lighting profiles as separate cases, not just the average. Test both perspectives, turn, sprint, walk, repeat arrival, water, day/night and rain. Use 60-second warm loops, three matched alternating runs per revision where feasible, longer soaks for stability. Never require all routes before the next world slice. Start O00 with B03/B04/B06/B07/B11 plus B14 if the shared UI owner agrees; O06 supplies safe admission.
  
+## Perception-driven extension
+O11 adds [P01–P16](29-LIVING-LENS-QUALIFICATION.md), including turn, ridge, occlusion, indirect effects, prediction misses, residency churn, dormant simulation and multiplayer union qualification. Retain B01–B16; use one O10 schema, no duplicate benchmark infrastructure. Measure incremental work relative to native culling, including decision and streaming costs. Never translate angular FOV into claimed FPS gain.
+
 ## Measurements and evidence contract
 Version the result schema. Required metadata: benchmark ID/version, baseline/candidate SHA, asset manifest or digest, map/recipe/seed, engine build/config, hardware and driver, viewport/output and measured internal render size, all relevant settings, upscaler, frame-gen state, cap/VSync, trace method/overhead, run mode, scene phases, timestamp and duration, power/thermal and workload state, admission result. Strip usernames, absolute paths, commands/secrets and raw private logs from public commits.
  

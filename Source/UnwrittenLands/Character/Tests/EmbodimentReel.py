@@ -16,6 +16,8 @@ from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().lower().split()
 portrait_override = desired_finish(u,args)
+still = "-hairreststudy" in args
+low = "-hairlowstudy" in args
 # AIsland.SelectFace is called directly on the solo authority. FaceControls
 # only enables keyboard shortcuts and is unnecessary for the camera take.
 required = ("-unattended", "-renderoffscreen", "-waymarktest", "-embodiment",
@@ -80,6 +82,16 @@ def tick(dt):
 
         mode = u.PropertyAccessChangeNotifyMode.NEVER
         if start is None:
+            if still or low:
+                assert portrait_override=="M_LarkFace" and "-turnreel" in args
+            if portrait_override=="M_LarkFace":
+                # A private, transient control on the same material and mesh.
+                # The input solve and uploads continue unchanged for comparison.
+                face = wardrobe.portrait.get_material(0)
+                assert face.get_scalar_parameter_value("LayerMotion")==1.
+                if still:
+                    face.set_scalar_parameter_value("LayerMotion",0.)
+                wardrobe.portrait.set_forced_lod_model(2 if low else 1)
             if portrait_override:
                 assert wardrobe.portrait.get_editor_property("static_mesh").get_name()==fitted_head(args)
                 assert wardrobe.portrait.get_material(0).get_editor_property("parent").get_name() == portrait_override
@@ -88,11 +100,11 @@ def tick(dt):
                 # Change only this pawn's surface. Keep the temple inset,
                 # the mesh, the weather clock and every spring unchanged.
                 wardrobe.portrait.get_material(0).set_scalar_parameter_value("LockDiffusion",0.)
-            if portrait_override=="M_ChestnutFace":
+            if portrait_override in ("M_ChestnutFace","M_LarkFace"):
                 contrast = wardrobe.portrait.get_material(0).get_scalar_parameter_value("CombContrast")
                 assert abs(contrast-.86)<.001
                 u.log(f"EMBODY_COMB contrast={contrast:.3f}")
-            if portrait_override in ("M_SableFace","M_SmileFace","M_ChestnutFace"):
+            if portrait_override in ("M_SableFace","M_SmileFace","M_ChestnutFace","M_LarkFace"):
                 mat = wardrobe.portrait.get_material(0)
                 flat = "-sablecontrol" in args
                 if flat:
@@ -162,14 +174,14 @@ def tick(dt):
         tilt = "-tiltreel" in args
         full = "-explorerfullhair" in args
         if tilt or full or "-explorerdrapehair" in args:
-            assert turning and portrait_override=="M_ChestnutFace"
+            assert turning and portrait_override in ("M_ChestnutFace","M_LarkFace")
             enabled = full or "-explorerdrapehair" in args
             gravity = wardrobe.get_editor_property("hair_gravity")
             assert abs(gravity-(.86 if enabled else 0.))<.001
             assert wardrobe.get_editor_property("fit_hair_at_jaw")==enabled
             assert wardrobe.portrait.get_material(0).get_scalar_parameter_value("JawContact")==float(enabled)
         if turning:
-            assert portrait_override in ("M_SmileFace","M_ChestnutFace") and fitted_head(args) in ("SM_WrenFace","SM_LarkFace")
+            assert portrait_override in ("M_SmileFace","M_ChestnutFace","M_LarkFace") and fitted_head(args) in ("SM_WrenFace","SM_LarkFace")
             if index == -72:
                 original_face = wardrobe.portrait.get_material(0)
             assert original_face == wardrobe.portrait.get_material(0)
@@ -232,6 +244,11 @@ def tick(dt):
                     values.extend([v.r,v.g,v.b])
                     assert math.sqrt(v.r*v.r+v.g*v.g+v.b*v.b)<=2.501
                 assert abs(shift-math.sqrt(sum(x*x for x in values[-3:])))<.0001
+                if portrait_override=="M_LarkFace" and index in (0,24,139,172,311):
+                    level_index = wardrobe.portrait.get_editor_property("forced_lod_model")-1
+                    motion = original_face.get_scalar_parameter_value("LayerMotion")
+                    assert level_index==int(low) and motion==float(not still)
+                    u.log(f"EMBODY_SURFACE frame={index} lod={level_index} motion={motion:.1f}")
                 if full and index in (0,15,24,33,47,65,110,139,156,172,212,245,276,311):
                     from EmbodimentHairField import record
                     record(u,wardrobe,index)

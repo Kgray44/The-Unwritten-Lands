@@ -18,7 +18,7 @@ USpindrift::USpindrift(const FObjectInitializer& Initializer) : Super(Initialize
     SetCanEverAffectNavigation(false);
 }
 
-void USpindrift::Footfall(FVector Contact,FVector Velocity,const FCoastalWater& Water)
+void USpindrift::Footfall(FVector Contact,FVector Velocity,const FCoastalWater& Water,double Immersion)
 {
     const auto* Camera=UGameplayStatics::GetPlayerCameraManager(this,0);
     if (!Camera || FVector::DistSquared(Camera->GetCameraLocation(),Contact)>2400.*2400.) return;
@@ -30,6 +30,7 @@ void USpindrift::Footfall(FVector Contact,FVector Velocity,const FCoastalWater& 
     const FVector Ahead=(Velocity-Flow).GetSafeNormal2D(UE_SMALL_NUMBER,FVector::ForwardVector);
     const FVector Side=FVector::UpVector^Ahead;
     const bool Landing=Velocity.Z< -140.;
+    const double Bow=Landing ? 0. : Immersion;
     const FVector Carry(Splash.CarryX,Splash.CarryY,0.);
     const int32 Number=FMath::Min(Budget-Drops.Num(),Splash.Count);
     // Changing gait or observing another player must not reroll the rain.
@@ -39,12 +40,16 @@ void USpindrift::Footfall(FVector Contact,FVector Velocity,const FCoastalWater& 
         // A low, heavy bow sheet followed by finer, higher fragments.
         // A landing displaces a crown in every direction around both boots.
         const bool Fine=Rand(0.f,1.f)<.36f;
-        const float Angle=Rand(-1.f,1.f)*(Landing ? UE_PI : Fine ? 2.65f : 1.87f);
+        // As the boots submerge, part the water around the body in two
+        // lower fans. Keep the same number of random draws and particles.
+        const float U=Rand(-1.f,1.f);
+        const float Spread=Landing ? UE_PI : Fine ? 2.65f : 1.87f;
+        const float Angle=U*Spread+float(Bow)*((U<0.f ? -.62f : .62f)+U*(1.27f-Spread));
         const float Lateral=FMath::Sin(Angle);
         const FVector Rim=Ahead*FMath::Cos(Angle)+Side*Lateral;
-        const FVector Origin=Contact+Rim*(Landing ? 13. : 6.)+Ahead*Rand(-7.f,8.f);
-        const double Lift=Splash.Gain*(Fine ? Rand(142.f,268.f) : Rand(64.f,151.f));
-        const double Push=Splash.Gain*(Fine ? Rand(50.f,142.f) : Rand(94.f,203.f));
+        const FVector Origin=Contact+Rim*(Landing ? 13. : 6.+12.*Bow)+Ahead*Rand(-7.f,8.f);
+        const double Lift=Splash.Gain*(Fine ? Rand(142.f,268.f) : Rand(64.f,151.f))*(1.-.38*Bow);
+        const double Push=Splash.Gain*(Fine ? Rand(50.f,142.f) : Rand(94.f,203.f))*(1.+.16*Bow);
         const FVector V=Carry+Rim*Push+FVector::UpVector*(Lift+FMath::Clamp(Flow.Z,-95.,95.));
         const float Life=float(Coast::Reentry(Lift));
         const float Size=Fine ? Rand(.36f,.84f) : Rand(.76f,1.54f);

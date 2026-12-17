@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
-from EmbodimentPortrait import portrait_material, IRIS, LINDEN, SABLE, SMILE, CHESTNUT
+from EmbodimentPortrait import portrait_material, IRIS, LINDEN, SABLE, SMILE, CHESTNUT, LARK
 
 
 class Names:
@@ -123,9 +123,19 @@ def check(dxc):
     assert set(chestnut[color].wires)==set(smile[color].wires)|{"CombContrast"}
     control = chestnut[color].wires["CombContrast"][0]
     assert control.parameter_name=="CombContrast" and control.default_value==.86
+    lark = assemble(LARK)
+    normal = "MP_NORMAL"
+    assert set(lark)==set(chestnut)
+    assert {k for k in chestnut if lark[k].code!=chestnut[k].code}=={color,vertex,normal}
+    assert all(set(lark[k].wires)==set(chestnut[k].wires) for k in chestnut if k!=vertex)
+    assert set(lark[vertex].wires)==set(chestnut[vertex].wires)|{"LayerMotion"}
+    assert lark[vertex].wires["LayerMotion"][0].default_value==1.
+    assert "* saturate(LayerMotion)" in lark[vertex].code
+    assert "min(radius/8.6,1.4)" in lark[vertex].code
+    assert lark[vertex].code.count("Texture2DSampleLevel(")==2
     with tempfile.TemporaryDirectory() as tmp:
-        for name, graph in ((LINDEN,old),(IRIS,new),(SABLE,sable),(SMILE,smile),(CHESTNUT,chestnut)):
-            for prop in (color,vertex,specular):
+        for name, graph in ((LINDEN,old),(IRIS,new),(SABLE,sable),(SMILE,smile),(CHESTNUT,chestnut),(LARK,lark)):
+            for prop in (color,vertex,specular,normal):
                 node = graph[prop]
                 target,semantic = ("vs_6_0","SV_Position") if prop==vertex else ("ps_6_0","SV_Target")
                 path = Path(tmp) / f"{name}_{prop}.hlsl"

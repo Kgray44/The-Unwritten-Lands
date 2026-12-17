@@ -14,10 +14,14 @@ from EmbodimentTresses import append_wren
 from EmbodimentPortrait import remove_clear_shell
 
 
-def load_mesh():
+def load_mesh(lark=False):
     source = json.loads(Path('Local/Anatomy/PortraitMesh.json').read_text(encoding="ascii"))
     remove_clear_shell(source)
-    append_wren(source)
+    if lark:
+        from EmbodimentLark import append_lark
+        append_lark(source)
+    else:
+        append_wren(source)
     points, faces, colors = (np.asarray(source[s]) for s in ("vertices","faces","colors"))
     skin = np.all(colors[:,:3]==0.,axis=1)
     # Include both the free ends and shorter tucked sections. Exclude buried roots,
@@ -110,10 +114,13 @@ def correct(points,weight,shifted):
 
 
 class Probe:
-    def __init__(self):
-        skin,self.p,self.w,self.cards = load_mesh()
+    def __init__(self,lark=False):
+        skin,self.p,self.w,self.cards = load_mesh(lark)
         self.table = skin_sides(skin)
-        assert len(self.p)==5182 and len(self.cards)==5949
+        if lark:
+            assert len(self.p)==5540 and len(self.cards)==6252
+        else:
+            assert len(self.p)==5182 and len(self.cards)==5949
         self.count = 0
         self.low = np.full(4,np.inf)
         self.inside = np.zeros(4,dtype=int)

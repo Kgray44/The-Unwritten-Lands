@@ -1,7 +1,7 @@
 """Expected portrait override for the shared Briar head in editor checks."""
 
 
-ADAPTIVE = ("M_IrisFace","M_SableFace","M_SmileFace","M_ChestnutFace")
+ADAPTIVE = ("M_IrisFace","M_SableFace","M_SmileFace","M_ChestnutFace","M_LarkFace")
 
 
 def selected_override(args):
@@ -28,6 +28,8 @@ def selected_override(args):
         raise ValueError("Choose a single material for the Briar mesh")
     if "-exploreriris" in flags:
         if "-explorersmile" in flags:
+            if "-explorerlark" in flags:
+                return "M_LarkFace"
             return "M_ChestnutFace" if "-explorerchestnut" in flags else "M_SmileFace"
         return "M_SableFace" if "-explorersable" in flags else "M_IrisFace"
     return "M_"+selected[0]+"Face"

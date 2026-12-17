@@ -86,7 +86,7 @@ def tick(dt):
             assert abs(swing-(.86 if "-explorerswing" in flags else 0.))<.0001
             if frames<0:
                 u.log(f"EMBODY_SWING response={swing:.3f}")
-            if expected=="M_ChestnutFace":
+            if expected in ("M_ChestnutFace","M_LarkFace"):
                 enabled = "-explorerdrapehair" in flags
                 gravity = wardrobe.get_editor_property("hair_gravity")
                 assert abs(gravity-(.86 if enabled else 0.))<.0001

@@ -11,6 +11,7 @@ REFERENCE = "/Game/UnwrittenLands/Environment/"
 DEST = "/Game/UnwrittenLands/Performance/Canopy"
 HOOK = "Content/Python/Companion.py"
 OUTLET = {"1273e92ae710e35f713dd2b447e479630767ea6ca17feb56aeef42a02be53d70",
+          "12494f39f899d9aca3aa0b9d81a8b7eab253b7a256a7a2756b6b3546c00d2241",
           "044ffa7f959584c7012183608c041a15ef1427bcfe3493d2b3fe664fbe4fd3bd",
           "2152b90446e80e517ab92e49d82cafb29e6ccd37a63addb961990bb1d3ee7044",
           "8ae99da1fb5e051b85dd9b882c0b8c3372513b75a03fe5e81f3fce139b373c6e",
@@ -26,7 +27,7 @@ REQUIRED = ("-CompanionTest", "-unattended", "-PairedFace", "-PairAudit", "-Expe
             "-RainAudit", "-SwellTest", "-WindDial", "-csvGpuStats", "-csvCategories=GPUMem")
 CONFLICT = ("-outlet", "-classiccoast", "-ringage", "-ringfixed", "-stoneaudit",
             "-fieldgrass", "-meadowchance", "-meadowpace", "-meadowwork", "-meadownativelod",
-            "-meadowpulse", "-steadymeadow", "-reversemeadow", "-settlepair", "-classicwalker",
+            "-meadowpulse", "-steadymeadow", "-reversemeadow", "-settlepair", "-pairtrace", "-classicwalker",
             "-glint", "-creekflow", "-creeklens", "-cloud", "-nocloud", "-moonclouds",
             "-pairedmoon", "-pairedwind", "-pairedsun", "-holdsun", "-cleartrial", "-opaquetrial",
             "-viewaudit", "-reach", "-channel", "-soil", "-raincompact", "-motiontrace", "-budgetprobe",
@@ -183,7 +184,7 @@ def patched(source):
     guard = '''if "-sprays" in u.SystemLibrary.get_command_line().lower():
     if any(key in u.SystemLibrary.get_command_line().lower()
            for key in ("-fieldgrass", "-glintcontrol", "-meadowpulse", "-steadymeadow", "-reversemeadow",
-                       "-settlepair", "-classicwalker")):
+                       "-settlepair", "-pairtrace", "-classicwalker")):
         raise ValueError("Isolate the fir experiment from grass and creek controls")
 '''
     begin = "    options = u.SystemLibrary.get_command_line()\n"

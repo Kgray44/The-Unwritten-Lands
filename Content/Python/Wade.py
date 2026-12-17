@@ -17,6 +17,10 @@ deep = False
 old_limit_x = None
 storm = "-StormWalk" in options
 boots = "-WadeBoots" in options
+bow_shots = "-WadeBow" in options
+bow_frames = [45.,65.,85.,100.,110.,130.]
+if bow_shots:
+    assert "-unattended" in options and "-CoastShots" in options and not boots
 if boots:
     assert "-unattended" in options
 if "-RockProbe" in options:
@@ -91,6 +95,9 @@ def tick(dt):
             assert not pc.local_walk_state().journey_succeeded
             stage=3
         elif stage==3:
+            if bow_shots and bow_frames and -feet>=bow_frames[0]:
+                u.log(f"GENESIS_WADE bow target={bow_frames.pop(0)} feet_cm={feet:.2f}")
+                cmd("Shot")
             if feet<-58. and old_limit_x is None:
                 old_limit_x=x
             if not deep and feet<-120.:
@@ -114,6 +121,8 @@ def tick(dt):
                 u.log(f"GENESIS_WADE return x={x:.2f} peak={peak:.2f} extra_cm={peak-old_limit_x:.2f}")
                 stage=4
         elif stage==4 and now-returned>1.3:
+            if bow_shots:
+                assert not bow_frames
             assert 4500<x<peak-200 and feet>10 and pawn.character_movement.is_moving_on_ground()
             if "-CoastShots" in options:
                 cmd("Shot")
