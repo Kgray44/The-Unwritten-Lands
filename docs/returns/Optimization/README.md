@@ -164,3 +164,15 @@ Optimization lead on `codex/optimization-reach` owns the new Reach subdirectorie
 | [O10](O10.md#048--river-trial-isolation) · 2abf55f, f2fba4f | **PASS** for 108 campaign tests, 23 paired log/CSV matches, real stock receipts and simulated diagnostics. **NOT RUN** for live trial receipts | Use three separate arms and keep all other load experiments out |
 
 13,298 of 13,323 retained GPUMem rows had valid local data and remained in the experimental warning band. The earlier conclusion to keep those thresholds advisory still holds. No measured in-game saving, new game launch, owner acceptance or publication. Omit the diff to retain production behavior. Guard checks apply to participating local writes and cannot stop external apps, cloud tasks or already-running processes that never loaded the rule.
+
+## 049 · Ocean staging and the first steps
+
+Optimization lead on `codex/optimization-arrival` owns the new Source/UnwrittenLands/Performance/Arrival and Tools/Performance/Arrival/Scratch paths and the Ground/Archive reader. The arrival cohort and register are on `codex/optimization-trials`. Visual Fidelity and Optimization reviewed the same BedFingerprint route against the blobs published in [Core 049](https://github.com/Kgray44/The-Unwritten-Lands/commit/515261b7098910bd5dde2fc4fb11cd3fc1280e81). The Observatory review traced precompile counters and shutdown order on UE 5.9. Core retains all shared source, native integration, heavy testing and publication.
+
+| Return | Result | Next action |
+|---|---|---|
+| [O04 / O09](https://github.com/Kgray44/The-Unwritten-Lands/blob/0e6f05530fd146d818b21e59d667339fb814292f/docs/returns/Optimization/O09-Arrival.md) · [#18](https://github.com/Kgray44/The-Unwritten-Lands/pull/18) | **PASS** for matching section geometry and 26.39 MiB less tracked capacity before vegetation in the integrated 049 staging change. **FAIL** for repeatable build-time savings. 15 tests and six diagnostics, plus 26 ordinary closed launches | Preserve Core's newer probe. Compare the optional normal and position changes independently before combining |
+| [O09](O09.md#packaged-development-startup-and-exit) · 8bd47d2 | **PASS** for ten independent packaged Development smokes. 63 graphics and four compute miss keys recurred before exit. The ten later graphics keys first appeared at frames 45–119 | Trace first materials and outstanding work in separate phases. Test before changing PSO policy |
+| [O10](O10.md#049--staging-and-arrival-isolation) · f6e4a25 | **PASS** for 114 tests and 24 paired log/CSV identities | Keep Ground and Arrival diagnostics out of ordinary captures |
+
+**NOT RUN** for new runtime trials, controlled cold/warm starts, sustained frame pacing or owner acceptance. Omit the new diagnostic diffs to keep the integrated behavior. No active settings, builds, packages or shared assets changed. The free-space checks cover participating local writers only. They cannot control external applications, cloud tasks or processes that did not load the rule.
