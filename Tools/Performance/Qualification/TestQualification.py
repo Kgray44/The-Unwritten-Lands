@@ -129,6 +129,9 @@ class Qualification(unittest.TestCase):
         log = self.root / f"{i}.log"
         log.write_text("LogInit: Command Line: -PairAudit -CreekPair -ExpectBalanced\n"
                        "GENESIS_PAIR_BALANCED settings=[2, 2, 2, 2, 2]\n"
+                       "GENESIS_ISLAND digest=65c76b9b vertices=66049\n"
+                       "GENESIS_ISLAND digest=65c76b9b vertices=66049\n"
+                       "GENESIS_ISLAND digest=65c76b9b vertices=66049\n"
                        "GENESIS_CREEK_PAIR PASS nodes=152 midpoints=133\n"
                        "GENESIS_PAIR joined host=2 peer=2 local=True remote=True "
                        "grove=[('SM_BoulderFit', 1525), ('SM_BoulderFit', 3128), ('SM_FirNanite', 7342)]\n"
@@ -189,13 +192,16 @@ class Qualification(unittest.TestCase):
         for source in (log, csv):
             clean = source.read_text()
             for flag in ("-GroundImmediate", "-gRoUndAudit", '"-GroundVerify"', "-ArrivalControl",
-                         "-ArrivalNormals", "-ArrivalPoints", "-ArrivalBoth", "-ArrivalBoth=0"):
+                         "-ArrivalNormals", "-ArrivalPoints", "-ArrivalBoth", "-ArrivalBoth=0",
+                         "-RillIndexStock", "-RillIndexReserve", "-RillIndexVerify", "-RILLINDEXPages",
+                         "-CreekLensPair", "-Hidden=-CreekLensPairX"):
                 source.write_text(clean.replace("-PairAudit", "-PairAudit "+flag))
                 with self.subTest(source=source.suffix, flag=flag), self.assertRaises(ValueError):
                     check(log, csv)
             source.write_text(clean)
         clean = log.read_text()
-        for stamp in ("GENESIS_GROUND_COST", "GENESIS_GROUND_CHECK", "GENESIS_ARRIVAL"):
+        for stamp in ("GENESIS_GROUND_COST", "GENESIS_GROUND_CHECK", "GENESIS_ARRIVAL",
+                      "GENESIS_RILL_INDEX", "GENESIS_LENS"):
             log.write_text(stamp+" stage=1\n"+clean)
             with self.subTest(stamp=stamp), self.assertRaises(ValueError):
                 check(log, csv)
@@ -225,6 +231,31 @@ class Qualification(unittest.TestCase):
         log.write_text(run)
         for suffix in ("=0", " -CreekFlowPair", "Extra"):
             csv.write_text(tagged.replace("-CreekFlowPair", "-CreekFlowPair"+suffix))
+            with self.assertRaises(ValueError):
+                check(log, csv)
+
+    def test_pair_binds_reference_worlds_and_v4_bank(self):
+        log, csv = self.paired(0)
+        original = log.read_text()
+        self.assertEqual(check(log, csv)["paired_pie"]["recipe"], 3)
+        marked = original.replace("65c76b9b", "6670f321")
+        island = "GENESIS_ISLAND digest=6670f321 vertices=66049\n"
+        for bad in (marked.replace("6670f321", "65c76b9b", 1), marked.replace("6670f321", "abcabcab"),
+                    marked.replace(island, "", 1), marked.replace(island, ""), island+marked,
+                    marked.replace(island, "", 1)+island, marked.replace("66049", "66048", 1)):
+            log.write_text(bad)
+            with self.assertRaises(ValueError):
+                check(log, csv)
+        csv.write_text(csv.read_text().replace("-PairAudit", "-PairAudit -CreekFlowPair"))
+        run = marked.replace("-CreekPair", "-CreekPair -CreekFlowPair").replace(
+            "GENESIS_PAIR joined", "GENESIS_BANK_PAIR PASS wet=1611 reverse=44 dry=3177\nGENESIS_PAIR joined")
+        log.write_text(run)
+        result = check(log, csv)["paired_pie"]
+        self.assertEqual(result["recipe"], 4)
+        self.assertNotIn("6670f321", json.dumps(result))
+        self.assertEqual(result["bank"], dict(wet=1611, reverse=44, dry=3177))
+        for suffix in ("", " dry=100", " dry=3178", " dry=3177 dry=3177"):
+            log.write_text(run.replace(" dry=3177", suffix))
             with self.assertRaises(ValueError):
                 check(log, csv)
 

@@ -19,22 +19,46 @@ def require_flow(command, enabled):
         raise ValueError("Mismatched bank-current control")
 
 
-def bank_receipt(command, text, creek):
+def paired_recipe(text):
+    # Only the two public reference islands recognized in Core 051. The
+    # standard route builds the preview and both PIE worlds before joining.
+    islands = list(re.finditer(r"GENESIS_ISLAND\b[^\r\n]*", text))
+    if len(islands) != 3 or islands[-1].start() >= text.index("GENESIS_PAIR joined "):
+        raise ValueError("Expected three pre-join island builds")
+    recipes = {"65c76b9b": 3, "6670f321": 4}
+    observed = []
+    for island in islands:
+        match = re.match(r"GENESIS_ISLAND digest=([0-9a-f]{8}) vertices=66049\b", island.group())
+        if not match or match[1] not in recipes:
+            raise ValueError("Unknown reference island")
+        observed.append(recipes[match[1]])
+    if len(set(observed)) != 1:
+        raise ValueError("Mixed reference islands")
+    return observed[0]
+
+
+def bank_receipt(command, text, creek, recipe):
     observed = list(re.finditer(r"GENESIS_BANK_PAIR[^\r\n]*", text))
     if not flow_control(command) and not observed:
         return None
     if not flow_control(command) or len(observed) != 1 or not creek or "-CreekPair" not in command.split():
         raise ValueError("Missing or mixed bank-current route")
     receipt, = observed
-    result = re.fullmatch(r"GENESIS_BANK_PAIR PASS wet=(\d{1,6}) reverse=(\d{1,6})", receipt.group().strip())
+    result = re.fullmatch(r"GENESIS_BANK_PAIR PASS wet=(\d{1,6}) reverse=(\d{1,6})(?: dry=(\d{1,6}))?",
+                          receipt.group().strip())
     if not result or not text.index("GENESIS_CREEK_PAIR PASS") < receipt.start() < text.index("GENESIS_PAIR joined "):
         raise ValueError("Invalid bank-current receipt")
-    wet, reverse = map(int, result.groups())
+    wet, reverse = int(result[1]), int(result[2])
+    dry = int(result[3]) if result[3] is not None else None
     # 36 noncentral offsets from -360 through +360 cm per eligible segment.
     if not (0 < reverse <= wet and 100 < wet <= 36*creek["midpoints"] and
             creek["midpoints"] < creek["nodes"]):
         raise ValueError("Invalid bank-current counts")
-    return dict(wet=wet, reverse=reverse)
+    if dry is None and recipe == 3:
+        return dict(wet=wet, reverse=reverse)
+    if dry is None or dry <= 100 or wet+dry > 36*creek["midpoints"]:
+        raise ValueError("Missing or invalid dry bank count")
+    return dict(wet=wet, reverse=reverse, dry=dry)
 
 
 def require_glints(command, control):
@@ -114,11 +138,14 @@ def evidence(log, *, reach=None, glint_control=False):
     meadow = None
     if "GENESIS_PAIR_MEADOW" in text:
         meadow = int(one(r"GENESIS_PAIR_MEADOW host=\d+ peer=\d+ shared=(\d+)"))
-    return capture, dict(firs=trees[0], quality_groups=quality,
+    recipe = paired_recipe(text)
+    if reach is not None and recipe != 3:
+        raise ValueError("Reach diagnostics require the original reference island")
+    return capture, dict(firs=trees[0], quality_groups=quality, recipe=recipe,
                          boulder_batches=sorted(int(n) for name, n in counts if name == "SM_BoulderFit"),
                          other_batches=sorted(int(n) for name, n in counts
                                               if name not in ("SM_BoulderFit", "SM_FirNanite")),
-                         creek=creek, bank=bank_receipt(command, text, creek),
+                         creek=creek, bank=bank_receipt(command, text, creek, recipe),
                          swash=swash, shared_meadow_tiles=meadow)
 
 

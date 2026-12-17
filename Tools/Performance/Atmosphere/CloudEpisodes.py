@@ -52,3 +52,58 @@ def episodes(values, window):
                 sky_over_5=hits(sky, 5., begin, end),
                 longest_later_shadow_over_2=describe(*run) if run else None,
                 remaining_after_run=describe(run[1], end) if run else None)
+
+
+def stall_signals(values):
+    """Report coincident observations only. Timings on one row may cover different work."""
+    dt = values["FrameTime"]
+    gpu = "GPUTime"
+    visibility = "Exclusive/RenderThread/EventWait/Visibility"
+    cloud = "GPU/VolumetricCloud"
+    delay = "DrawSceneCommand_StartDelay"
+    columns = (SHADOW, cloud, visibility, gpu, "FrameTime", delay)
+    limits = (10., 10., 50., 50., 33.3, 50.)
+
+    def reading(k, i):
+        return values[k][i] if k in values else None
+
+    def high(k, i):
+        v = reading(k, i)
+        return v is not None and v > limits[columns.index(k)]
+
+    def counts(a, b):
+        slow = [i for i in range(a, b) if high("FrameTime", i)]
+        measured = [i for i in slow if reading(gpu, i) and reading(gpu, i) > 0]
+        available = [i for i in measured if all(reading(k, i) is not None for k in columns[:3])]
+        elevated = [i for i in available if all(high(k, i) for k in columns[:4])]
+        return dict(rows=b-a, slow=len(slow), missing_or_zero_gpu=len(slow)-len(measured),
+                    gpu_at_most_20=sum(reading(gpu, i) <= 20. for i in measured),
+                    with_cloud_visibility_gpu=len(available), coincident=len(elevated),
+                    first_coincident=elevated[:8], last_coincident=elevated[-1] if elevated else None)
+
+    # Align to the longest continuous raw shadow episode over 10 ms.
+    # A dropped sample ends an episode but cannot establish recovery.
+    top = None
+    for flag, group in groupby(range(len(dt)), key=lambda i: high(SHADOW, i)):
+        if not flag:
+            continue
+        part = list(group)
+        if not top or len(part) > len(top):
+            top = part
+    summary = None
+    if top:
+        a, b = top[0], top[-1]+1
+        signals = {}
+        for k, threshold in zip(columns, limits):
+            high_rows = [i for i in range(a, b) if high(k, i)]
+            if not high_rows:
+                continue
+            last = high_rows[-1]
+            after = reading(k, last+1) if last+1 < len(dt) else None
+            signals[k] = dict(threshold_ms=threshold, high_rows=len(high_rows),
+                              last_high_in_shadow_span=last, next_raw_value=after)
+        summary = dict(begin_raw=a, end_exclusive=b, span_ms=fsum(dt[a:b]), signals=signals,
+                       edges=[dict(raw=i, samples={k: reading(k, i) for k in columns})
+                              for i in range(max(0, b-2), min(len(dt), b+5))])
+    return dict(leading=counts(0, 5), retained=counts(5, len(dt)-5),
+                trailing=counts(len(dt)-5, len(dt)), longest_raw_shadow_span=summary)

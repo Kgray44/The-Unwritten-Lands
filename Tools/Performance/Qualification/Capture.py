@@ -36,14 +36,15 @@ EVENTS = {"input": "input.", "shader": "shader", "pso": "pso", "gc": "garbagecol
           "stream": "stream", "travel": "travel", "menu": "wayfinder", "island": "genesis_island"}
 
 
-STAGING = re.compile(r'(?:^|[\s",=])-(?:ground|arrival|pipelineaudit)|GENESIS_(?:GROUND_|ARRIVAL|PIPELINE\b)', re.I)
+STAGING = re.compile(r'(?:^|[\s",=])-(?:ground|arrival|pipelineaudit)|-rillindex|-creeklenspair|'
+                     r'GENESIS_(?:GROUND_|ARRIVAL|PIPELINE\b|RILL_INDEX|LENS\b)', re.I)
 
 
 def exclude_staging(text):
     # 049 can change the build order without emitting a receipt. Ordinary
     # BED_LAYOUT markers are expected on the editor route and stay valid.
     if STAGING.search(text):
-        raise ValueError("Separate ground and arrival diagnostics from route timing")
+        raise ValueError("Separate staging, index and camera diagnostics from route timing")
 
 
 def pace(values, target):

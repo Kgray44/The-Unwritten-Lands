@@ -26,6 +26,35 @@ def capture():
 
 
 class TestOpening(unittest.TestCase):
+    def test_cloud_visibility_edges_do_not_assume_synchronous_recovery(self):
+        h, rows, events = capture()
+        h.extend(["GPUTime", "GPU/VolumetricCloud", "Exclusive/RenderThread/EventWait/Visibility",
+                  "DrawSceneCommand_StartDelay"])
+        for i, row in enumerate(rows):
+            row.extend(["80" if i < 7 else "15", "20", "60" if i < 6 else "1", "72"])
+            row[2] = "22" if i < 7 else "1"
+        rows[7][2] = ""
+        rows[1][-4], rows[2][-4] = "0", ""
+        rows[-1][1] = "50"
+        report = op.analyze(h, rows, events)["stall_signals"]
+        self.assertEqual(report["leading"]["missing_or_zero_gpu"], 2)
+        self.assertEqual(report["leading"]["coincident"], 3)
+        self.assertEqual(report["retained"]["first_coincident"], [5])
+        self.assertEqual(report["retained"]["gpu_at_most_20"], 1)
+        self.assertEqual(report["trailing"]["slow"], 1)
+        span = report["longest_raw_shadow_span"]
+        self.assertEqual((span["begin_raw"], span["end_exclusive"], span["span_ms"]), (0, 7, 700.))
+        self.assertEqual(span["signals"][h[-2]]["last_high_in_shadow_span"], 5)
+        self.assertIsNone(span["signals"][h[2]]["next_raw_value"])
+        self.assertEqual(span["edges"][2]["samples"]["GPUTime"], 15.)
+        self.assertEqual(span["edges"][3]["samples"]["FrameTime"], 20.)
+
+    def test_unreported_gpu_is_never_a_fast_gpu(self):
+        report = op.analyze(*capture())["stall_signals"]
+        self.assertEqual(report["retained"]["gpu_at_most_20"], 0)
+        self.assertEqual(report["retained"]["missing_or_zero_gpu"], 3)
+        self.assertIsNone(report["longest_raw_shadow_span"])
+
     def test_predecessors_preserve_edges_and_isolate_onset(self):
         h, rows, events = capture()
         h.append("Exclusive/GameThread/EventWait")

@@ -32,7 +32,7 @@ GAUGES = ("RHI/DrawCalls", "PSO/PSOMisses", "PSO/PSOComputeMisses",
           "GPUMem/LocalUsedMB", "GPUMem/LocalBudgetMB")
 DETAIL = ("Exclusive/GameThread/UI", "Slate/GameThread/DrawWindows_Private",
           "Exclusive/GameThread/GarbageCollection", "Exclusive/GameThread/GarbageCollectionFull",
-          "CPUUsage_Process", "CPUUsage_Idle", "RHIThreadTime",
+          "CPUUsage_Process", "CPUUsage_Idle", "RHIThreadTime", "DrawSceneCommand_StartDelay",
           "GPU/Basepass", "GPU/NaniteBasePass", "DrawCall/Basepass", CloudEpisodes.SKY,
           "GPUMem/SystemUsedMB", "TextureStreaming/DesiredDataLoadedPercent",
           "TextureStreaming/PendingStreamInData", "CsvProfiler/ProcessCSVStats",
@@ -182,6 +182,7 @@ def analyze(header, rows, expected):
                 before_slow=preceding(True), before_ordinary=preceding(False),
                 quiet_before_slow=preceding(True, True), quiet_before_ordinary=preceding(False, True),
                 cloud_episodes=CloudEpisodes.episodes(values, window),
+                stall_signals=CloudEpisodes.stall_signals(values),
                 over_33_3_ms=cohort(True), at_or_below_33_3_ms=cohort(False),
                 ambiguous_columns=ambiguous, edge_rows=edges,
                 after_release=release,
@@ -236,6 +237,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     report["cloud_mips"] = residency
     report["budget_probe"] = BudgetEvidence.verify(text, header, rows, budget_probe)
     report["bank"] = scene["bank"]
+    report["recipe"] = scene.get("recipe")
     report["glint_control"] = glint_control
     report["csv_gt_stall_warning"] = "Game thread stalled waiting for CSV processing thread" in text
     report["reach"] = ReachEvidence.verify(text, reach)
