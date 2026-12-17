@@ -262,6 +262,44 @@ struct FExplorerMantle
     }
 
 #if WITH_EDITOR
+    // After a reset, check the centre and both free corners on the physics
+    // clock. Emit one summary per 0.6 s window, including interrupted ones.
+    int32 Sampled=0;
+    bool bWatching=false;
+    const TCHAR* Cause=TEXT("none");
+    ExplorerDrape::Point Peaks{};
+    float HighestX=0.f;
+
+    void ReportStart(const USkeletalMeshComponent& Body) const
+    {
+        UE_LOG(LogTemp,Display,TEXT("EMBODY_REFLOW body=%u game_s=%.3f cause=%s steps=%d high_cm=%.2f,%.2f,%.2f back_cm=%.2f"),
+            Body.GetUniqueID(),Body.GetWorld()->GetTimeSeconds(),Cause,Sampled,Peaks.x,Peaks.y,Peaks.z,HighestX);
+    }
+
+    void WatchStart(const USkeletalMeshComponent& Body,const TCHAR* Restart)
+    {
+        if (Restart)
+        {
+            if (bWatching) ReportStart(Body);
+            Cause=Restart;
+            Sampled=0;
+            bWatching=true;
+            Peaks={-1.e6f,-1.e6f,-1.e6f};
+            HighestX=0.f;
+        }
+        if (!bWatching) return;
+        const auto* HemRow=&Sheet.Position[Fabric::N-Fabric::W];
+        Peaks.x=FMath::Max(Peaks.x,HemRow[0].z);
+        Peaks.y=FMath::Max(Peaks.y,HemRow[Fabric::W/2].z);
+        Peaks.z=FMath::Max(Peaks.z,HemRow[Fabric::W-1].z);
+        HighestX=FMath::Max(HighestX,-HemRow[Fabric::W/2].x);
+        if (++Sampled==54)
+        {
+            ReportStart(Body);
+            bWatching=false;
+        }
+    }
+
     void VerifyYoke(double Shear) const
     {
         TArray<FVector> Reference;
@@ -347,6 +385,11 @@ struct FExplorerMantle
         const double Turn=FMath::FindDeltaAngleDegrees(PriorYaw,Yaw);
         const FVector Travel=Center-PriorCenter;
         const bool bRestart=bReset || Delta>.11f || Travel.SizeSquared()>100.*100. || FMath::Abs(Turn)>85.;
+#if WITH_EDITOR
+        static const bool bObserve=FParse::Param(FCommandLine::Get(),TEXT("CheckRestingCloak"));
+        const TCHAR* Restart=bRestart && bObserve ? (bReset ? TEXT("init") : Delta>.11f ? TEXT("stall") :
+            Travel.SizeSquared()>100.*100. ? TEXT("warp") : TEXT("turn")) : nullptr;
+#endif
         if (bRestart)
         {
             LastAnchor=PriorCenter=Center;
@@ -391,6 +434,9 @@ struct FExplorerMantle
             Input.FitSleeves(LastArms,Arms,float(i+1)/float(Steps));
             Input.FollowSleeves(Fabric::Step,bRestart && i==0);
             Sheet.Advance(Input,bRestart && i==0);
+#if WITH_EDITOR
+            if (bObserve) WatchStart(Body,i==0 ? Restart : nullptr);
+#endif
         }
         LastArms=Arms;
         if (bVisible) Display(Mesh);
