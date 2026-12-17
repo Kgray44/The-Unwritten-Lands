@@ -39,6 +39,8 @@ int main()
         KeyboardSteering Reference;
         Reference.Step(1,0,0.);
         Near(Current,Reference.Step(1,1,.1));
+        Keys.EmptySample();
+        assert(Keys.HasHeading());
         for (int I=0; I<Hz/10; ++I)
         {
             const auto Next = Keys.Step(1,0,Dt);
@@ -47,6 +49,9 @@ int main()
             Current = Next;
         }
         Near(Current,Reference.Step(1,0,.1));
+        Keys.EmptySample();
+        Keys.EmptySample();
+        assert(!Keys.HasHeading());
         Near(Keys.Step(1,0,1.),{1.,0.});
         Near(Keys.Step(0,0,Dt),{});
         Near(Keys.Step(-1,1,Dt),{-D,D});

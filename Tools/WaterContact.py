@@ -8,6 +8,11 @@ PREVIOUS = {
 }
 
 PINS = [prefix+str(n) for n in range(8) for prefix in ("LegPoint","LegFlow")]
+PHASES = ["LegPhase"+str(i) for i in range(3)]
+CONTACT_073 = {
+    "M_RiverOutlet": "111d16573d38aa59b2c39293e6d470676aedcba92f11ed71cb884e670451d870",
+    "M_RiverSurf": "20feebeffd37a1e2690797d2a9fbc5c2f74fe6f96f493bc3542c830a438e83d1",
+}
 
 BOIL = """
 // Follow the same folded, advected packets as the stream. The slow
@@ -35,6 +40,8 @@ float wadeFoam=0.;
 {
     float3 limb[8]={POINTS};
     float3 slip[8]={FLOWS};
+    float limbPhase[8]={LegPhase0.r,LegPhase0.g,LegPhase0.b,LegPhase1.r,
+                       LegPhase1.g,LegPhase1.b,LegPhase2.r,LegPhase2.g};
     float2 wadePosition=POSITION;
     [loop] for (int leg=0;leg<min(8,(int)LegCount);++leg)
     {
@@ -58,7 +65,7 @@ float wadeFoam=0.;
             float head=collar*(.22+.78*front);
             float aft=max(0.,run);
             float trail=smoothstep(-.4*r,1.1*r,run)*(1.-smoothstep(.09,.48+1.24*push,aft));
-            float age=t*(1.7+min(4.,pace)*2.1);
+            float age=limbPhase[leg];
             float meander=sin(8.4*run-1.61*age+.66*sin(13.*beam+age));
             float offset=beam+.034*meander*trail;
             float arc=abs(offset)-(.88*r+.29*aft+.013*meander);
@@ -69,9 +76,9 @@ float wadeFoam=0.;
             float wash=smoothstep(-.35,1.2,roll+.65*turn+.31*meander);
             float ringPhase=26.*rim-1.86*age+.36*turn;
             float ripple=sin(ringPhase)*exp2(-5.1*abs(rim));
-            wadeSlope+=amount*(radial*((.032+.15*push)*ripple+.28*push*head)
+            wadeSlope+=amount*(radial*(.19*push*ripple+.28*push*head)
                          +push*(across*(sign(offset)*.25*seam+.15*turn*pocket)+axis*(.15*roll*pocket)));
-            wadeFoam+=amount*(.055*collar+push*(.66*head+(.24+.52*wash)*seam+.46*wash*pocket));
+            wadeFoam+=amount*push*(.055*collar+.58*head+(.15+.48*wash)*seam+.33*wash*pocket);
             REDIRECT
         }
     }
@@ -93,13 +100,17 @@ def once(code, old, new):
     return code.replace(old,new)
 
 
-def contact(code, river):
-    if "float2 wadeSlope" in code:
-        raise ValueError("Contact already installed")
+def block_for(river):
     block=CONTACT.replace("POINTS",",".join(k+".rgb" for k in PINS[::2]))
     block=block.replace("FLOWS",",".join(k+".rgb" for k in PINS[1::2]))
     block=block.replace("POSITION","p" if river else "DisplacedCm.xy*.01")
-    block=block.replace("CONTACT_MASK","wadeMask").replace("REDIRECT",REDIRECT if river else "")
+    return block.replace("CONTACT_MASK","wadeMask").replace("REDIRECT",REDIRECT if river else "")
+
+
+def contact(code, river):
+    if "float2 wadeSlope" in code:
+        raise ValueError("Contact already installed")
+    block=block_for(river)
     if river:
         marker="float speed = length(flow);"
         head="""float2 wadeDelta=0.;
@@ -115,10 +126,12 @@ float3 normal = cross(ddy(PositionCm),ddx(PositionCm));""")
                 "slope+=wadeSlope;\nfoam=saturate(foam+wadeFoam*WakeGain);\n"+marker)
 
 
-def connect(mat, node):
+def connect(mat, node, phases_only=False):
     import unreal as u
     from CoastMaterials import MEL
-    for i,key in enumerate(["LegCount"]+PINS):
+    for i,key in enumerate(["LegCount"]+PINS+PHASES):
+        if phases_only and key not in PHASES:
+            continue
         cls=u.MaterialExpressionVectorParameter if i else u.MaterialExpressionScalarParameter
         pin=MEL.create_material_expression(mat,cls,-1960,3120+i*160)
         pin.set_editor_property("parameter_name",key)
@@ -137,15 +150,21 @@ def upgrade():
         mat=assets.load_asset(ROOT+"/"+name)
         node=MEL.get_material_property_input_node(mat,u.MaterialProperty.MP_BASE_COLOR)
         old=node.get_editor_property("code").replace("\r","")
-        if "float2 wadeSlope" in old:
-            assert all(k in MEL.get_material_expression_input_names(node) for k in ["LegCount"]+PINS)
+        installed="float2 wadeSlope" in old
+        names={str(k).casefold() for k in MEL.get_material_expression_input_names(node)}
+        if any((k.casefold() in names)!=installed for k in ["LegCount"]+PINS):
+            raise ValueError("Partial water contact wiring on "+name)
+        phased="float limbPhase[8]" in old
+        if any((k.casefold() in names)!=phased for k in PHASES):
+            raise ValueError("Partial water phase wiring on "+name)
+        if installed and phased and block_for(name=="M_RiverOutlet") in old:
             continue
-        jobs.append((mat,node,updated(name,old)))
-    for mat,node,code in jobs:
-        connect(mat,node)
+        jobs.append((mat,node,updated(name,old),installed))
+    for mat,node,code,installed in jobs:
+        connect(mat,node,installed)
         node.set_editor_property("code",code)
         assert not MEL.recompile_material(mat)
-    for mat,node,code in jobs:
+    for mat,node,code,installed in jobs:
         assert assets.save_loaded_asset(mat,False)
         assert node.get_editor_property("code").replace("\r","")==code
     u.log(f"GENESIS_LIMBS authored={len(jobs)}")
@@ -153,6 +172,10 @@ def upgrade():
 
 def updated(name,old):
     river=name=="M_RiverOutlet"
+    if sha256(old.encode()).hexdigest()==CONTACT_073[name]:
+        start=old.index("\nfloat2 wadeSlope=0.;")
+        end=old.index("flow+=wadeDelta*" if river else "slope+=wadeSlope;",start)
+        return old[:start]+block_for(river)+old[end:]
     digest=PREVIOUS[name]
     if sha256(old.encode()).hexdigest()!=digest:
         raise ValueError("Unexpected edited graph "+name)
