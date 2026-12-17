@@ -4,6 +4,7 @@
 #include "Components/ActorComponent.h"
 #include "ExplorerGear.generated.h"
 
+enum class EVisibilityBasedAnimTickOption : uint8;
 class AIsland;
 class USkeletalMeshComponent;
 class UMaterialInstanceDynamic;
@@ -28,6 +29,11 @@ public:
     // Optional masked material for the owner's first-person view. No new animation graph.
     UPROPERTY(EditDefaultsOnly, Category="Fabric")
     TObjectPtr<UMaterialInterface> NearMaterial;
+
+    // Forward reach inside the template capsule. Leave enough room for
+    // a leaning coat front between the viewpoint and the shoulder line.
+    UPROPERTY(EditDefaultsOnly, Category="View", meta=(ClampMin="0", ClampMax="32"))
+    float EyeLead = 30.f;
 
     // Called after the controller has set the original mesh's owner visibility.
     bool ShowNearBody(bool bFirstPerson);
@@ -73,6 +79,8 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> NearLayers;
     TWeakObjectPtr<AController> NearOwner;
+    TWeakObjectPtr<USkeletalMeshComponent> PoseSource;
+    EVisibilityBasedAnimTickOption PreviousEvaluation{};
     void ReleaseNearBody();
     UPROPERTY(Transient)
     TArray<TObjectPtr<UMaterialInterface>> PreviousMaterials;

@@ -29,7 +29,7 @@ def finish(result):
 
 
 def tick(dt):
-    global start, last, first, view, arm, original, done
+    global start, last, first, view, arm, original, evaluation, done
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() > deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -57,6 +57,7 @@ def tick(dt):
 
         if start is None:
             first, start = pawn, now
+            evaluation = pawn.mesh.get_editor_property("visibility_based_anim_tick_option")
             views = [x for x in u.ObjectIterator(u.ExplorerFraming) if isinstance(x.get_outer(), u.LocalPlayer)]
             assert len(views) == 1
             view = views[0]
@@ -69,6 +70,7 @@ def tick(dt):
         stage = int(t/.85)
         if stage == len(pitches):
             spread = max(travel)-min(travel)
+            u.log(f"EMBODY_SHOE samples={len(sampled)} span_cm={spread:.1f}")
             assert len(sampled)==len(pitches) and spread > 22 and not gear.near_body
             finish(f"PASS samples={len(sampled)} shoe_span_cm={spread:.1f}")
             return
@@ -96,6 +98,8 @@ def tick(dt):
         assert gear.pack.get_editor_property("owner_no_see") == near
         assert bool(gear.near_body) == near
         if near:
+            assert pawn.mesh.get_editor_property("visibility_based_anim_tick_option") == (
+                u.VisibilityBasedAnimTickOption.ALWAYS_TICK_POSE_AND_REFRESH_BONES)
             proxy = gear.near_body
             assert proxy.get_editor_property("only_owner_see") and not proxy.get_editor_property("cast_shadow")
             assert proxy.get_collision_enabled() == u.CollisionEnabled.NO_COLLISION
@@ -103,12 +107,14 @@ def tick(dt):
                 foot = proxy.get_socket_location("ball_l")
                 travel.append((foot-pawn.get_actor_location()).x)
                 assert (foot-pawn.mesh.get_socket_location("ball_l")).length() < .5
+        else:
+            assert pawn.mesh.get_editor_property("visibility_based_anim_tick_option") == evaluation
         if stage not in sampled and t-.85*stage > .54:
             delta = gs.get_player_camera_manager(world, 0).get_camera_location()-pawn.get_actor_location()
             u.log(f"EMBODY_EYE stage={stage} pitch={pitches[stage]} offset={delta} "
                   f"speed={pawn.get_velocity().length():.1f} near={near}")
             if near:
-                assert 58 < delta.z < 86 and -12 < delta.x < 30
+                assert abs(delta.z-72.49) < 3 and abs(delta.x-30.) < 2
             else:
                 assert delta.length() > 180
             if "-ExplorerShots" in args:

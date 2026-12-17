@@ -68,6 +68,10 @@ void UExplorerGear::BeginPlay()
 void UExplorerGear::ReleaseNearBody()
 {
     if (IsValid(NearBody)) NearBody->DestroyComponent();
+    if (PoseSource.IsValid() && PoseSource->VisibilityBasedAnimTickOption ==
+        EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones)
+        PoseSource->VisibilityBasedAnimTickOption = PreviousEvaluation;
+    PoseSource.Reset();
     NearBody = nullptr;
     NearLayers = nullptr;
     NearOwner.Reset();
@@ -104,6 +108,11 @@ bool UExplorerGear::ShowNearBody(bool bFirstPerson)
     NearBody->SetCastShadow(false);
     NearBody->SetHiddenInSceneCapture(true);
     NearBody->SetVisibleInRayTracing(false);
+    // The leader is hidden from its owner. Without this scoped override
+    // Unreal can keep the pose ticking but stop publishing the bone matrices.
+    PoseSource = Body;
+    PreviousEvaluation = Body->VisibilityBasedAnimTickOption;
+    Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
     NearBody->SetLeaderPoseComponent(Body);
     for (int32 Slot = 0; Slot < NearBody->GetNumMaterials(); ++Slot)
         NearBody->SetMaterial(Slot, NearLayers);

@@ -2,6 +2,7 @@
 #include "ExplorerGear.h"
 
 #include "Engine/LocalPlayer.h"
+#include "Components/CapsuleComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 
@@ -43,7 +44,10 @@ FExplorerFrame UExplorerFraming::Follow(APawn* Walker, float OriginalDistance, F
         // socket would orbit the body, placing the boots behind the view.
         const FRotator View = PC->GetControlRotation();
         const FVector Forward = FRotator(0., View.Yaw, 0.).Vector();
-        Target.SocketOffset = View.UnrotateVector(FVector(0., 0., 64.) + Forward*12.);
+        const auto* Capsule = Cast<UCapsuleComponent>(Walker->GetRootComponent());
+        const double Limit = Capsule ? FMath::Clamp(Capsule->GetScaledCapsuleRadius()-4., 0.f, 32.f) : 0.f;
+        const double Ahead = FMath::Clamp(double(Gear->EyeLead), 0., Limit);
+        Target.SocketOffset = View.UnrotateVector(FVector(0., 0., 64.) + Forward*Ahead);
     }
     if (!bFirstPerson)
     {
