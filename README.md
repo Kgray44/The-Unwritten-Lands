@@ -95,7 +95,7 @@ Windward now wears the Wren portrait, Ridge tunic, cloak and leather boots when 
 
 Wren’s hair responds to head movement, wind and rain. Use `-ExplorerLegacyHair` to compare the prior hair motion on the same outfit.
 
-At the ford, look down with **V** and turn across the current. Visible boot strikes use the evaluated foot pose in both camera views. The ring starts at contact and then drifts with the water as the boot moves on. When the pose is unavailable the game uses the walker's movement. Deep water still returns you to the last safe shore.
+At the ford, look down with **V** and turn across the current. Visible boot strikes use the animated foot in both camera views. The ring starts at contact and drifts with the water as the boot moves on. Between 35 and 60 cm of water, the splash moves from the toe toward the point where the leg breaks the surface. Wade deeper to see water part around your waist in two low fans. The game falls back to movement when the pose is unavailable. Crossing the wading limit still returns you to safety.
 
 In a Development build, open **Settings → Developer → Performance**. Choose **Start capture**, enable **In-game graph** if desired and return to the field. Walk through the creek in both directions. Return to **Performance**, choose **Stop capture** and open **Frame report**. The report covers up to 512 recent engine frame intervals. Display refresh and input latency require separate measurements. Capture is off by default. Keep photography separate from timing runs.
 

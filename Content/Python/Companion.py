@@ -5,6 +5,11 @@ import unreal as u
 from GenesisPlayer import player_launched
 
 assert "-CompanionTest" in u.SystemLibrary.get_command_line()
+pair_trace="-PairTrace" in u.SystemLibrary.get_command_line().split()
+trace_end=None
+if pair_trace:
+    assert all(arg in u.SystemLibrary.get_command_line().split()
+               for arg in ("-unattended","-SettlePair","-PairAudit"))
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
 if "-FieldGrassControl" in u.SystemLibrary.get_command_line():
@@ -219,8 +224,17 @@ def check_bank_currents(coasts,course):
     u.log(f"GENESIS_BANK_PAIR PASS wet={wet} reverse={reverse} dry={dry}")
 
 
+def stop_pair_trace():
+    global trace_end
+    if trace_end is not None:
+        trace_end=None
+        editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
+        u.SystemLibrary.execute_console_command(editor.get_editor_world(),"Trace.Stop")
+        u.log("GENESIS_PAIR_TRACE stop")
+
 def finish():
     global done, deadline
+    stop_pair_trace()
     for batch,count in grass_batches:
         if u.SystemLibrary.is_valid(batch):
             batch.set_visibility(True)
@@ -236,6 +250,7 @@ def finish():
         level.editor_request_end_play()
 
 def tick(dt):
+    global trace_end
     global stage, after, start, last, joined, creek_dry
     global shadow_step, shadow_start
     global grass_start, grass_phase
@@ -249,6 +264,8 @@ def tick(dt):
             u.SystemLibrary.quit_editor()
         return
     try:
+        if trace_end is not None and time.monotonic()>=trace_end:
+            stop_pair_trace()
         if player_launched():
             u.log("GENESIS_PAIR DEFER player launched")
             finish()
@@ -390,6 +407,12 @@ def tick(dt):
             u.log(f"GENESIS_PAIR joined {last} elapsed_s={time.monotonic()-requested:.3f} "
                   f"terrain={joined[-2]} grove={joined[-1]}")
             if pair_audit and not steady_grass and "-SettlePair" in options:
+                if pair_trace:
+                    # Diagnostic run only. Keep its timings separate from
+                    # the uninstrumented comparison and any owner session.
+                    u.SystemLibrary.execute_console_command(host,"Trace.File cpu,frame,task",local.get_controller())
+                    trace_end=time.monotonic()+4.
+                    u.log("GENESIS_PAIR_TRACE start")
                 # Keep the paired bank sweep out of the first measured interval.
                 # Do not drop any rows or move the input relative to CSV start.
                 stage=-2

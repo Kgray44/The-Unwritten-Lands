@@ -155,7 +155,7 @@ class SpraysTest(unittest.TestCase):
                     bad+" -FieldGrassControl", bad+" -Other=-fieldgrasscontrol", bad+" -MeadowChance",
                     bad+" -MeadowNativeLOD", bad+" -MeadowWork", bad+" -MeadowPace",
                     bad+" -MeadowPulse", bad+" -SteadyMeadow", bad+" -ReverseMeadow",
-                    bad+" -SettlePair", bad+" -Other=-settlepair", bad+" -ClassicWalker",
+                    bad+" -SettlePair", bad+" -Other=-settlepair", bad+" -PairTrace", bad+" -ClassicWalker",
                     bad+" -FacetSaved", bad+" -CloudMips", bad+" -spraysArm=wind", bad.replace("-unattended", "-game"),
                     bad+" -CreekLensPair", bad+" -ReachAudit", bad+" -OpaqueTrial",
                     bad+" -csvCategories=GPUMem,VSM", bad+" -ExecCmds=quit", bad.replace("py ", "run "),
