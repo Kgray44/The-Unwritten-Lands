@@ -1,0 +1,197 @@
+#pragma once
+#include <algorithm>
+#include <cmath>
+
+// Wren hair guides. Displacements and lengths are in head-local cm.
+// Velocities of moving attachment points are measured in world cm/s.
+// The hairline follows its moving roots. The exposed surface, including
+// the top row, is free to flex around those roots.
+namespace ExplorerLocks
+{
+struct Vec
+{
+    double X=0., Y=0., Z=0.;
+    Vec operator+(Vec B) const { return {X+B.X,Y+B.Y,Z+B.Z}; }
+    Vec operator-(Vec B) const { return {X-B.X,Y-B.Y,Z-B.Z}; }
+    Vec operator*(double K) const { return {X*K,Y*K,Z*K}; }
+    double Dot(Vec B) const { return X*B.X+Y*B.Y+Z*B.Z; }
+    double Squared() const { return Dot(*this); }
+    bool Finite() const { return std::isfinite(X)&&std::isfinite(Y)&&std::isfinite(Z); }
+    Vec Limit(double Cap) const
+    {
+        const double Q=Squared();
+        return Q>Cap*Cap ? *this*(Cap/std::sqrt(Q)) : *this;
+    }
+};
+
+struct Pose
+{
+    Vec Origin, Front{1.,0.,0.}, Right{0.,1.,0.}, Up{0.,0.,1.};
+    Vec Offset(Vec P) const { return Front*P.X+Right*P.Y+Up*P.Z; }
+    Vec Local(Vec V) const { return {V.Dot(Front),V.Dot(Right),V.Dot(Up)}; }
+    bool Valid() const
+    {
+        return Origin.Finite() && Front.Finite() && Right.Finite() && Up.Finite() &&
+               std::abs(Front.Squared()-1.)<.001 && std::abs(Right.Squared()-1.)<.001 &&
+               std::abs(Up.Squared()-1.)<.001;
+    }
+};
+
+struct Rig
+{
+    // One texture row for each ring. The inner and outer rows share the
+    // same angular spacing so rain can gather neighboring layers together.
+    static constexpr int Width=24, Rings=7, Layer=Width*Rings, Count=2*Layer;
+    struct Anchor
+    {
+        Vec Rest, Normal;
+        double Flex=0., Windage=0.;
+    };
+    struct Guide
+    {
+        Vec Shift, Velocity;
+    };
+    struct Inputs
+    {
+        Pose Head;
+        Vec Wind[3]; // Nape and both temples, from the shared island sample.
+        double Moisture=0., Clump=.76, Response=1., Bounce=.86, Gravity=.86;
+    };
+
+    Anchor Shape[Count];
+    Guide Nodes[Count];
+    Pose Previous;
+    Vec PreviousSpeed[Layer];
+    int Samples=0;
+
+    Rig()
+    {
+        constexpr double Span[]={2.6,8.6,11.,11.45,10.45,9.35,7.85};
+        constexpr double Free[]={.16,.28,.42,.61,.78,.92,1.};
+        for (int I=0; I<Count; ++I)
+        {
+            const int J=I%Width, R=I%Layer/Width;
+            const double A=6.283185307179586*J/Width;
+            const double X=std::cos(A),Y=std::sin(A);
+            const bool Outer=I>=Layer;
+            const double Variation=std::sin(3.*A+R*.70)*.09+std::cos(7.*A-R*.53)*.07;
+            const double Length=Free[R]*(Outer ? 1.08 : .91)*(1.+Variation);
+            Shape[I]={{X*Span[R],Y*Span[R],17.-4.*R},{X,Y,0.},Length,
+                      (Outer ? 1.08 : .91)*(1.+.75*Variation)};
+        }
+    }
+
+    void Clear()
+    {
+        Samples=0;
+        for (auto& Node : Nodes) Node={};
+    }
+
+    bool Advance(const Inputs& In,double Dt,bool Restart)
+    {
+        if (!(Dt>=.0001 && Dt<=.11) || !In.Head.Valid() ||
+            !std::isfinite(In.Moisture+In.Clump+In.Gravity+In.Response+In.Bounce) ||
+            !In.Wind[0].Finite() || !In.Wind[1].Finite() || !In.Wind[2].Finite())
+        {
+            Clear();
+            return false;
+        }
+        const Vec Travel=In.Head.Origin-Previous.Origin;
+        const double RotationTrace=In.Head.Front.Dot(Previous.Front)+In.Head.Up.Dot(Previous.Up)+
+                                   In.Head.Right.Dot(Previous.Right);
+        if (Restart || !Samples || Travel.Squared()>10000. || RotationTrace<2.41421356)
+        {
+            Clear();
+            Previous=In.Head;
+            Samples=1;
+            return false;
+        }
+        const double Wet=std::clamp(In.Moisture,0.,1.);
+        const double Joined=Wet*std::clamp(In.Clump,0.,1.);
+        const double Amount=std::clamp(In.Response,0.,2.);
+        const double Bounce=std::clamp(In.Bounce,0.,1.);
+        const Vec Down=In.Head.Local({0.,0.,-1.});
+        // Subtract the gravity already combed into the upright rest pose.
+        const Vec Gravity=(Down+Vec{0.,0.,1.})*(std::clamp(In.Gravity,0.,1.)*(1.-.46*Joined));
+        const int Steps=std::max(1,int(std::ceil(Dt*120.-1.e-8)));
+        const double H=Dt/Steps;
+        struct Drive { Vec Force; double Stiffness, Drag, Limit; };
+        Drive Loads[Count];
+        for (int I=0; I<Layer; ++I)
+        {
+            const auto& A=Shape[I];
+            const Vec Sweep=In.Head.Offset(A.Rest)-Previous.Offset(A.Rest);
+            const Vec Speed=(Travel+Sweep)*(1./Dt);
+            const Vec Accel=Samples<2 ? Vec{} :
+                In.Head.Local((PreviousSpeed[I]-Speed)*(1./Dt)).Limit(2500.);
+            PreviousSpeed[I]=Speed;
+            const double Back=std::clamp(.2-.85*A.Normal.X,0.,1.);
+            const double Side=.5+.5*A.Normal.Y;
+            const Vec Breeze=In.Wind[0]*Back+(In.Wind[1]*(1.-Side)+In.Wind[2]*Side)*(1.-Back);
+            const Vec Air=In.Head.Local(Breeze-Speed.Limit(1500.)*.01).Limit(28.);
+            const double Exposure=std::clamp(.86-.046*Air.Dot(A.Normal),.47,1.25);
+            for (int K : {I,I+Layer})
+            {
+                const auto& B=Shape[K];
+                const double F=B.Flex;
+                const double Omega=(30.-12.*F)*(1.-.24*Wet)*(K>=Layer ? .96 : 1.06);
+                const double Elastic=Omega*Omega;
+                const double Cap=(2.55-1.02*Wet)*F;
+                // Air drag, bent rest shape, gravity and head acceleration
+                // act on *every* node. More exposed ends catch more air.
+                Vec Goal=Air*(.225*F*B.Windage*Amount*Exposure*(1.-.57*Wet));
+                Goal=Goal+(Gravity*(F*(2.75-.88*Back))).Limit(1.65);
+                Goal.Z-=.36*Wet*F;
+                const Vec Inertia=Accel*(.48*F*Bounce*(1.-.65*Joined));
+                Loads[K]={Goal.Limit(Cap)*Elastic+Inertia,Elastic,
+                          (1.42+.68*Joined)*Omega,Cap};
+            }
+        }
+        Previous=In.Head;
+        Samples=2;
+
+        // Tether each guide to the moving scalp and couple it to the next
+        // ring, neighbors and corresponding inner/outer lock. Stage the
+        // velocities before advancing positions to avoid a sweep bias.
+        for (int Step=0; Step<Steps; ++Step)
+        {
+            Vec Top;
+            for (int J=0; J<Width; ++J) Top=Top+Nodes[J].Shift+Nodes[J+Layer].Shift;
+            Top=Top*(.5/Width);
+            for (int I=0; I<Count; ++I)
+            {
+                auto& Node=Nodes[I];
+                const auto& Load=Loads[I];
+                const int J=I%Width, R=I%Layer/Width;
+                const int Left=J ? I-1 : I+Width-1;
+                const int Right=J+1<Width ? I+1 : I+1-Width;
+                const Vec D=Node.Shift;
+                const Vec Circ=Nodes[Left].Shift+Nodes[Right].Shift-D*2.;
+                const Vec Axial=(R ? Nodes[I-Width].Shift : Vec{})+
+                    (R+1<Rings ? Nodes[I+Width].Shift : D)-D*2.;
+                const Vec Pair=Nodes[I<Layer ? I+Layer : I-Layer].Shift-D;
+                Vec Force=Load.Force-D*Load.Stiffness+Circ*(95.+125.*Joined)+
+                          Axial*138.+Pair*(82.+250.*Joined);
+                if (R==0) Force=Force+(Top-D)*540.;
+                Node.Velocity=((Node.Velocity+Force*H)*(1./(1.+Load.Drag*H))).Limit(65.);
+            }
+            for (int I=0; I<Count; ++I)
+            {
+                auto& Node=Nodes[I];
+                const auto& A=Shape[I];
+                Vec P=(Node.Shift+Node.Velocity*H).Limit(Loads[I].Limit);
+                // The skull blocks inward motion. Slide along it instead.
+                const double Into=P.Dot(A.Normal);
+                const double Depth=-.34*A.Flex;
+                if (Into<Depth)
+                {
+                    P=P+A.Normal*(Depth-Into);
+                    Node.Velocity=Node.Velocity-A.Normal*std::min(0.,Node.Velocity.Dot(A.Normal));
+                }
+                Node.Shift=P;
+            }
+        }
+        return true;
+    }
+};
+}

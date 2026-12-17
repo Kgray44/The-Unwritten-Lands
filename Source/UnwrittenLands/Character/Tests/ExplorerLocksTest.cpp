@@ -1,0 +1,99 @@
+#if defined(EXPLORER_TEST_MAIN)
+#include "../ExplorerLocks.h"
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+#include <limits>
+
+namespace
+{
+using namespace ExplorerLocks;
+
+void Capture(const Rig& Hair,int I)
+{
+    std::printf("sample %d",I);
+    for (const auto& N : Hair.Nodes)
+        std::printf(" %.6f %.6f %.6f",N.Shift.X,N.Shift.Y,N.Shift.Z);
+    std::puts("");
+}
+
+void Turn(Pose& P,double T)
+{
+    const double A=.74*std::sin(3.*T), B=.38*std::sin(4.*T);
+    P.Front={std::cos(A)*std::cos(B),std::sin(A)*std::cos(B),std::sin(B)};
+    P.Right={-std::sin(A),std::cos(A),0.};
+    P.Up={-std::cos(A)*std::sin(B),-std::sin(A)*std::sin(B),std::cos(B)};
+    P.Origin={60.*T,2.*std::sin(T*6.),2.*std::sin(9.*T)};
+}
+}
+
+int main(int argc,char** argv)
+{
+    const bool Dump=argc==2 && std::strcmp(argv[1],"--samples")==0;
+    using namespace ExplorerLocks;
+    Rig Hair;
+    Rig::Inputs In;
+    assert(!Hair.Advance(In,.016,true));
+    assert(Hair.Advance(In,.016,false));
+    for (const auto& N: Hair.Nodes) assert(N.Shift.Squared()==0.);
+    double Reference[2][Rig::Count]{};
+    for (int Hz : {240,120,90,60,30,24,15})
+    for (int Wet : {0,1})
+    {
+        In={};
+        In.Moisture=Wet;
+        for (Vec& Wind:In.Wind) Wind={6.,3.,0.};
+        Hair.Advance(In,1./Hz,true);
+        for (int I=0;I<Hz*2;++I) assert(Hair.Advance(In,1./Hz,false));
+        double Min=100.,Max=0.,Diff=0.;
+        for (int I=0; I<Rig::Count; ++I)
+        {
+            // The soaked cut hangs lower in Z even without wind. Compare
+            // its displacement in the horizontal plane of the gust.
+            const auto& P=Hair.Nodes[I].Shift;
+            const double D=std::hypot(P.X,P.Y);
+            assert(D>.025 && D<=3.35);
+            if (Hz==240) Reference[Wet][I]=D;
+            Diff=std::max(Diff,std::abs(D-Reference[Wet][I]));
+            if (Wet) assert(D<Reference[0][I]+.02);
+            Min=std::min(Min,D);
+            Max=std::max(Max,D);
+        }
+        assert(Diff<.003);
+        if (Hz==60)
+        {
+            std::printf("STEADY wet=%d min=%.4f max=%.4f drift=%.6f\n",Wet,Min,Max,Diff);
+            if (Dump) Capture(Hair,Wet);
+        }
+        In={};
+        for (int I=0;I<Hz*2;++I) Hair.Advance(In,1./Hz,false);
+        for (const auto& N: Hair.Nodes) assert(N.Shift.Squared()<1.e-6);
+        for (int I=0;I<Hz*3;++I)
+        {
+            Turn(In.Head,double(I)/Hz);
+            In.Moisture=Wet;
+            Hair.Advance(In,1./Hz,false);
+            for (int K=0;K<Rig::Count;++K)
+            {
+                const auto& N=Hair.Nodes[K];
+                assert(N.Shift.Finite() && N.Velocity.Finite());
+                assert(N.Shift.Squared()<=11.5 && N.Velocity.Squared()<=4225.01);
+                assert(N.Shift.Dot(Hair.Shape[K].Normal)>=-.34001*Hair.Shape[K].Flex);
+            }
+            if (Hz==60 && I%6==0 && Dump) Capture(Hair,10+100*Wet+I/6);
+        }
+        assert(Hair.Nodes[0].Shift.Squared()>.000001);
+        In.Head.Origin.X+=200.;
+        assert(!Hair.Advance(In,1./Hz,false));
+        for (const auto& N: Hair.Nodes) assert(N.Shift.Squared()==0.);
+    }
+    In={};
+    Hair.Advance(In,.016,true);
+    In.Head.Front={-1.,0.,0.}; In.Head.Right={0.,-1.,0.};
+    assert(!Hair.Advance(In,.016,false));
+    In.Head.Origin.Y=std::numeric_limits<double>::quiet_NaN();
+    assert(!Hair.Advance(In,.016,false));
+    assert(!Hair.Advance({},.2,false));
+    std::puts("PASS 336 coupled nodes, wind, rain, release, tilted turns, resets and 15-240 Hz");
+}
+#endif

@@ -251,7 +251,13 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
                         const bool Adaptive = FParse::Param(FCommandLine::Get(), TEXT("ExplorerIris"));
                         const bool Sable = Adaptive && FParse::Param(FCommandLine::Get(), TEXT("ExplorerSable"));
                         const bool Smile = Sable && FParse::Param(FCommandLine::Get(), TEXT("ExplorerSmile"));
-                        if (Smile && FParse::Param(FCommandLine::Get(), TEXT("ExplorerChestnut")) &&
+                        // Interactive Wren follows the full cut. Older reference
+                        // materials remain available for controlled comparisons.
+                        const bool FullHair=FParse::Param(FCommandLine::Get(),TEXT("ExplorerFullHair")) ||
+                            (!FParse::Param(FCommandLine::Get(),TEXT("unattended")) &&
+                             FParse::Param(FCommandLine::Get(),TEXT("ExplorerWren")) &&
+                             !FParse::Param(FCommandLine::Get(),TEXT("ExplorerLegacyHair")));
+                        if (Smile && (FullHair || FParse::Param(FCommandLine::Get(), TEXT("ExplorerChestnut"))) &&
                             FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/M_ChestnutFace")))
                         {
                             Dress->PortraitFinish = LoadObject<UMaterialInterface>(nullptr,
@@ -259,11 +265,12 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
                             Dress->bAdaptiveEyes = Dress->PortraitFinish != nullptr;
                         }
                         if (Dress->PortraitFinish && FParse::Param(FCommandLine::Get(), TEXT("ExplorerWren")) &&
-                            FParse::Param(FCommandLine::Get(), TEXT("ExplorerDrapeHair")) &&
+                            (FullHair || FParse::Param(FCommandLine::Get(), TEXT("ExplorerDrapeHair"))) &&
                             Dress->PortraitAsset->GetFName()==FName(TEXT("SM_WrenFace")))
                         {
                             Dress->HairGravity=.86f;
                             Dress->bFitHairAtJaw=true;
+                            Dress->bSimulateHairVolume=FullHair;
                         }
                         if (!Dress->PortraitFinish && Smile &&
                             FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/M_SmileFace")))

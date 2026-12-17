@@ -11,6 +11,7 @@ class UMaterialInstanceDynamic;
 class UProceduralMeshComponent;
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
+class UTexture2D;
 struct FExplorerMantle;
 struct FExplorerHair;
 struct FIslandSample;
@@ -149,6 +150,13 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Portrait")
     bool bFitHairAtJaw = false;
 
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Portrait")
+    bool bSimulateHairVolume = false;
+
+    // Hair guide positions in head space for fitting and diagnostics.
+    UFUNCTION(BlueprintPure, Category="Portrait")
+    FVector GetHairGuideOffset(int32 Index) const;
+
     UPROPERTY(BlueprintReadOnly, Category="Portrait")
     float LidTension = 0.f;
     UPROPERTY(BlueprintReadOnly, Category="Portrait")
@@ -213,6 +221,8 @@ private:
     TWeakObjectPtr<UExplorerGear> Gear;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Face;
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> HairField;
     UPROPERTY(Transient)
     TArray<TObjectPtr<UMaterialInstanceDynamic>> Garments;
     UPROPERTY(Transient)

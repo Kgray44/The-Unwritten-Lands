@@ -57,7 +57,7 @@ def portrait_material(u, tools, texture, name=MATERIAL):
     local = node("PreSkinnedPosition")
     acting = vector("FaceMotion")
     detail = {}
-    skin_code = mask_code = sweep_code = offset = ""
+    skin_code = mask_code = sweep_code = offset = volume_code = ""
     roughness = """
 float silk = saturate(Softness);
 float dry = lerp(.608, .584+.096*silk, Regions.r);
@@ -91,6 +91,30 @@ return lerp(lerp(dry, sheen, rain), .165, Regions.g);
                 roughness = WILLOW_ROUGHNESS.replace("return lerp(", LINDEN_GLOSS+"return lerp(")
                 assert roughness.count(LINDEN_GLOSS)==1
     if name == CHESTNUT:
+        arc["Flow"] = (node("TextureObjectParameter",parameter_name="HairFlow",texture=texture),"")
+        arc["FullCut"] = (node("ScalarParameter",parameter_name="UseHairFlow",default_value=0.),"")
+        # Map both layers in continuous head space. Never multiply this
+        # displacement by the old mask, which pins most of the crown.
+        volume_code = """
+float3 bodyMotion = 0.;
+if (FullCut > .5 && Strand > .0)
+{
+    float azimuth = atan2(LocalCm.y,LocalCm.x+.00001)*.15915494309;
+    float row = clamp((17.-LocalCm.z)*.25,0.,6.);
+    float2 fieldUV = float2(azimuth+(.5/24.),(row+.5)/14.);
+    float3 baseField = Texture2DSampleLevel(Flow,FlowSampler,fieldUV,0).rgb;
+    float3 endsField = Texture2DSampleLevel(Flow,FlowSampler,fieldUV+float2(0.,.5),0).rgb;
+    // Loose strands leave the surrounding layer smoothly near their
+    // roots. They share its motion before bending out into the breeze.
+    float release = Loose*smoothstep(.01,.34,Weight);
+    float3 localMove = lerp(baseField,endsField,release);
+    bodyMotion = (localMove.x*Front.xyz+localMove.y*right+localMove.z*Axis.xyz)*Strand;
+    follow = 0.;
+}
+"""
+        sweep_code += """
+comb += bodyMotion;
+"""
         # Optional contact for Wren only. Evaluate in the head's frame
         # after the existing offsets. Lift along the side rather than
         # pinning a whole spring when the tucked hair grazes the jaw.
@@ -245,7 +269,7 @@ float cling = damp * saturate(Clump);
 float nape = 1.0-smoothstep(-8.,2.,LocalCm.x);
 float3 temple = lerp(LeftTip.xyz,RightTip.xyz,smoothstep(-3.,3.,LocalCm.y));
 float3 follow = lerp(temple,Drift.xyz,nape);
-// Break up the smooth contour. Each loose lock trails the scalp, then
+""" + volume_code + """// Break up the smooth contour. Each loose lock trails the scalp, then
 // drops closer to the neck in rain. Suppress inward motion near the eyes.
 float3 rim = normalize(Front.xyz*LocalCm.x + right*LocalCm.y + .001*Axis.xyz);
 float phase = dot(LocalCm.xyz, float3(.73,.84,.27));
