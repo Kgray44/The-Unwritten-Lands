@@ -621,12 +621,17 @@ def check(dt):
                 assert min(upright)>.96 and min(forward)>.82
                 for part in ("thumb_03_r","index_03_r","middle_03_r","pinky_03_r"):
                     points = [p.mesh.get_socket_location(part) for p in pawns]
-                    depth = []
+                    depth, individual = [], []
                     for i in (0,2):
                         axis = origin[i+1]-origin[i]
                         v = points[i+1]-points[i]
                         depth.append(round((v.x*axis.x+v.y*axis.y)/math.hypot(axis.x,axis.y),2))
-                    u.log(f"EMBODY_HANDS {part} signed_separation_cm={depth}")
+                        for k,side in ((i,1.),(i+1,-1.)):
+                            gap = frames[k].focus_point-points[k]
+                            individual.append(round(side*(gap.x*axis.x+gap.y*axis.y)/math.hypot(axis.x,axis.y),2))
+                    u.log(f"EMBODY_HANDS {part} signed_separation_cm={depth} plane_margin_cm={individual}")
+                    if part=="thumb_03_r":
+                        assert min(individual)>.35, (part,individual)
                     assert min(depth) > .9, (part,depth)
                 if wardrobe:
                     assert min(p.get_component_by_class(u.ExplorerWardrobe).greeting_smile for p in pawns)>.8
