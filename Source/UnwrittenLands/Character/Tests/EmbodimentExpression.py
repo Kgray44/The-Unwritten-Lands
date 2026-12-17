@@ -117,6 +117,8 @@ def check(dt):
             for pawn, look in zip(pawns, (host_look, peer_look)*2):
                 dress = pawn.get_component_by_class(u.ExplorerWardrobe)
                 mat = dress.portrait.get_material(0)
+                if "-ExplorerHazel" in args:
+                    assert mat.get_editor_property("parent").get_name() == "M_HazelFace"
                 for field, label in (("skin_tone", "SkinTone"), ("iris_color", "IrisColor"),
                                      ("hair_color", "HairColor")):
                     expected = getattr(look, field)
@@ -159,6 +161,15 @@ def check(dt):
                 return
             if wardrobe:
                 check_fit([7,7,7,7])
+                if "-ExplorerHazel" in args:
+                    heads = [p.get_component_by_class(u.ExplorerWardrobe).portrait for p in pawns]
+                    finishes = [head.get_material(0) for head in heads]
+                    assert len({m.get_path_name() for m in finishes}) == 4
+                    assert all(head.get_editor_property("static_mesh").get_name() == "SM_BriarFace"
+                               for head in heads)
+                    assert all(m.get_editor_property("parent").get_name() == "M_HazelFace"
+                               for m in finishes)
+                    u.log("EMBODY_HAZEL PASS four separate face instances on join")
                 assert not clothes[1].wear(pc, False, False, False)
                 assert not clothes[3].wear(client, False, False, False)
                 assert clothes[1].wear(pc2, True, False, False)

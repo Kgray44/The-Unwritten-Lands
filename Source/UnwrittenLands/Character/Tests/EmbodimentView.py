@@ -60,6 +60,11 @@ def tick(dt):
 
         if start is None:
             first, start = pawn, now
+            if "-ExplorerHazel" in args:
+                head = pawn.get_component_by_class(u.ExplorerWardrobe).portrait
+                assert head.get_editor_property("static_mesh").get_name() == "SM_BriarFace"
+                assert head.get_material(0).get_editor_property("parent").get_name() == "M_HazelFace"
+                u.log("EMBODY_HAZEL PASS owner portrait before perspective changes")
             evaluation = pawn.mesh.get_editor_property("visibility_based_anim_tick_option")
             views = [x for x in u.ObjectIterator(u.ExplorerFraming) if isinstance(x.get_outer(), u.LocalPlayer)]
             assert len(views) == 1
