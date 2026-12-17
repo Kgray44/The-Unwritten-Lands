@@ -1,0 +1,275 @@
+"""Two-world Windward PIE. Core's controller transport and bindings remain external.
+
+Server entry points are exercised with the actual two possessed controllers.
+The peer receives real replicated state and moves by simulated local input.
+"""
+import time
+import traceback
+
+import unreal as u
+from GenesisPlayer import player_launched
+
+args = u.SystemLibrary.get_command_line().split()
+assert all(flag in args for flag in ("-unattended", "-CompanionTest", "-Embodiment", "-ExplorerExpression"))
+level = u.get_editor_subsystem(u.LevelEditorSubsystem)
+gs = u.GameplayStatics
+stage = "join"
+due = 0.
+deadline = time.monotonic() + 65
+done = False
+samples = []
+waiting = "joining host and client"
+
+
+def finish(result):
+    global done, deadline
+    u.log("EMBODY_EXPRESSION " + result)
+    done = True
+    deadline = time.monotonic() + 8
+    if level.is_in_play_in_editor():
+        level.editor_request_end_play()
+
+
+def check(dt):
+    global stage, due, stale, origin, steps, baseline, target, facing, waiting
+    if done:
+        if not level.is_in_play_in_editor() or time.monotonic() > deadline:
+            u.unregister_slate_post_tick_callback(handle)
+            u.SystemLibrary.quit_editor()
+        return
+    try:
+        if player_launched():
+            finish("DEFER player launched")
+            return
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"Timed out in {stage} ({waiting})")
+        worlds = u.EditorLevelLibrary.get_pie_worlds(False)
+        host = next((w for w in worlds if gs.get_game_mode(w)), None)
+        peer = next((w for w in worlds if not gs.get_game_mode(w)), None)
+        if not host or not peer:
+            return
+        now = gs.get_time_seconds(host)
+        if now < due or now < 1.:
+            return
+        teams = [gs.get_all_actors_of_class(world, u.Character) for world in (host, peer)]
+        a, d = (gs.get_player_character(world, 0) for world in (host, peer))
+        if not a or not d or any(len(team) != 2 for team in teams):
+            return
+        b = next(p for p in teams[0] if p != a)
+        c = next(p for p in teams[1] if p != d)
+        pawns = (a, b, c, d)  # authority A/B, observer A and autonomous B
+        components = [p.get_component_by_class(u.ExplorerExpression) for p in pawns]
+        waiting = f"installed={[bool(o) for o in components]}"
+        if not all(components):
+            return
+        assert all(len(p.get_components_by_class(u.ExplorerExpression)) == 1 for p in pawns)
+        x, y, other_x, other_y = components
+        pc, pc2, client = (p.get_controller() for p in (a, b, d))
+        G = u.ExplorerGesture
+
+        def next_step(name, delay):
+            global stage, due
+            stage, due = name, now + delay
+            u.log(f"EMBODY_EXPRESSION stage={stage} server_s={now:.3f}")
+
+        def wrist_height(p):
+            return p.mesh.get_socket_location("hand_r").z - p.mesh.get_socket_location("upperarm_r").z
+
+        def elevations():
+            return [round(wrist_height(p), 2) for p in pawns]
+
+        def all_are(action):
+            return all(o.expression.gesture == action for o in components)
+
+        def orientations():
+            return [p.get_actor_rotation().yaw for p in pawns] + [
+                angle for owner in (pc, client) for angle in
+                (owner.get_control_rotation().pitch, owner.get_control_rotation().yaw)]
+
+        def capture():
+            if "-ExplorerShots" in args:
+                u.SystemLibrary.execute_console_command(host, "Shot", pc)
+
+        def key(action):
+            u.SystemLibrary.execute_console_command(peer, "Input." + action + "key W", client)
+
+        if stage == "join":
+            ready = [o.can_express() for o in components]
+            waiting = f"ready={ready}, speeds={[round(p.get_velocity().length(), 1) for p in pawns]}"
+            if not pc or not pc2 or not client or not all(ready):
+                return
+            assert x.can_offer_greeting(b) and not x.can_offer_greeting(a)
+            assert not x.offer_greeting(pc2, b)
+            assert not y.perform_gesture(pc, G.WAVE)
+            assert not x.perform_gesture(pc, G.GREETING)
+            assert not other_y.perform_gesture(client, G.WAVE)
+            origin = b.get_actor_location()
+            baseline = elevations()
+            u.log(f"EMBODY_EXPRESSION resting_wrist_minus_shoulder_cm={baseline}")
+            assert x.offer_greeting(pc, b)
+            assert not x.accept_greeting(pc, x.expression.ticket)
+            assert not y.accept_greeting(pc, y.expression.ticket)
+            assert not y.offer_greeting(pc2, a)
+            assert not y.perform_gesture(pc2, G.POINT)
+            next_step("pending", .65)
+
+        elif stage == "pending":
+            assert [o.expression.gesture for o in components] == [G.OFFERED, G.INVITED]*2
+            assert other_x.expression.partner == d and other_y.expression.partner == c
+            assert all(abs(v-w) < 12 for v, w in zip(elevations(), baseline)), "pose before consent"
+            stale = y.expression.ticket.copy()
+            assert not y.cancel_expression(pc, stale)
+            assert y.cancel_expression(pc2, stale)
+            assert x.can_express() and y.can_express()
+            assert x.offer_greeting(pc, b)
+            assert not y.accept_greeting(pc2, stale)
+            assert not y.accept_view(pc2, y.expression.ticket)
+            assert y.accept_greeting(pc2, y.expression.ticket)
+            assert not y.accept_greeting(pc2, y.expression.ticket)
+            assert not x.cancel_expression(pc, stale)
+            next_step("paired", .95)
+
+        elif stage == "paired":
+            assert all_are(G.GREETING)
+            frames = [o.expression for o in components]
+            assert len({f.ticket.export_text() for f in frames}) == 1
+            assert max(f.start_seconds for f in frames) - min(f.start_seconds for f in frames) < .001
+            assert abs(gs.get_game_state(peer).get_server_world_time_seconds() - now) < .35
+            raised = elevations()
+            u.log(f"EMBODY_EXPRESSION shared_wrist_minus_shoulder_cm={raised}")
+            assert min(raised) > 4., "missing raised arm on a local or observed copy"
+            assert (b.get_actor_location()-origin).length() < 2.
+            samples.append(a.mesh.get_socket_location("index_03_r").y)
+            if len(samples) == 1:
+                capture()
+            if len(samples) < 5:
+                next_step("paired", .14)
+                return
+            assert max(samples)-min(samples) > 4., "stationary hand"
+            assert x.cancel_expression(pc, x.expression.ticket)
+            next_step("released", .62)
+
+        elif stage == "released":
+            assert all_are(G.IDLE)
+            assert all(abs(v-w) < 12 for v, w in zip(elevations(), baseline))
+            assert y.offer_greeting(pc2, a)
+            assert x.accept_greeting(pc, x.expression.ticket)
+            assert x.cancel_expression(pc, x.expression.ticket)
+            assert x.can_express() and y.can_express()
+            assert x.perform_gesture(pc, G.WAVE) and y.perform_gesture(pc2, G.POINT)
+            next_step("solo", 1.)
+
+        elif stage == "solo":
+            assert x.expression.gesture == other_x.expression.gesture == G.WAVE
+            assert y.expression.gesture == other_y.expression.gesture == G.POINT
+            for p in (a, c):
+                assert wrist_height(p) > 4.
+            reaches = [(p.mesh.get_socket_location("hand_r")-p.mesh.get_socket_location("upperarm_r")).x for p in (b, d)]
+            u.log(f"EMBODY_EXPRESSION point_reach_cm={reaches}")
+            assert min(reaches) > 30.
+            capture()
+            next_step("complete", 2.8)
+
+        elif stage == "complete":
+            assert all_are(G.IDLE)
+            pc.set_control_rotation(u.Rotator(roll=0, pitch=12, yaw=30))
+            assert x.perform_gesture(pc, G.LOOK) and y.perform_gesture(pc2, G.REST)
+            next_step("rest", .95)
+
+        elif stage == "rest":
+            assert other_x.expression.gesture == G.LOOK and abs(other_x.expression.aim_yaw-30.) < 1.
+            assert other_y.expression.gesture == G.REST
+            spreads = [(p.mesh.get_socket_location("hand_r")-p.mesh.get_socket_location("hand_l")).length() for p in (b, d)]
+            u.log(f"EMBODY_EXPRESSION resting_wrist_span_cm={spreads}")
+            assert max(spreads) < 32.
+            capture()
+            assert x.cancel_expression(pc, x.expression.ticket)
+            assert y.cancel_expression(pc2, y.expression.ticket)
+            assert x.offer_greeting(pc, b)
+            next_step("expires", x.expression.end_seconds-now+.5)
+
+        elif stage == "expires":
+            assert all_are(G.IDLE), "invitation failed to expire"
+            here = a.get_actor_location()
+            target = here + u.Vector(1500, 800, 850)
+            facing = orientations()
+            assert not x.offer_view(pc2, b, target)
+            assert not x.offer_view(pc, b, here)
+            assert not x.offer_view(pc, b, here + u.Vector(-2100, 0, 0))
+            assert not x.offer_view(pc, b, here + u.Vector(30000, 0, 0))
+            assert not x.offer_view(pc, b, here + u.Vector(1000, 0, 2300))
+            assert x.offer_view(pc, b, target)
+            assert not y.accept_greeting(pc2, y.expression.ticket)
+            assert not y.accept_view(pc, y.expression.ticket)
+            next_step("view_offer", .5)
+
+        elif stage == "view_offer":
+            assert other_y.expression.invitation == u.ExplorerInvitation.SHARED_VIEW
+            assert other_y.expression.gesture == G.INVITED
+            assert y.accept_view(pc2, y.expression.ticket)
+            next_step("point_together", 1.4)
+
+        elif stage == "point_together":
+            frames = [o.expression for o in components]
+            assert [f.gesture for f in frames] == [G.POINT, G.LOOK]*2
+            assert all((f.focus_point-target).length() < .01 for f in frames)
+            assert len({f.ticket.export_text() for f in frames}) == 1
+            assert max(f.start_seconds for f in frames) - min(f.start_seconds for f in frames) < .001
+            angles = [round(f.aim_yaw, 2) for f in frames]
+            assert angles[:2] == angles[2:] and abs(angles[0]-angles[1]) > 1.
+            assert all(abs(v-w) < .5 for v, w in zip(facing, orientations()))
+            assert min(wrist_height(p) for p in (a, c)) > 5.
+            assert max(wrist_height(p) for p in (b, d)) < 0.
+            u.log(f"EMBODY_EXPRESSION shared_view_yaws={angles} camera and facing retained")
+            capture()
+            assert y.cancel_expression(pc2, y.expression.ticket)
+            next_step("view_reset", .56)
+
+        elif stage == "view_reset":
+            assert all_are(G.IDLE)
+            assert x.offer_view(pc, b, target) and y.accept_view(pc2, y.expression.ticket)
+            assert x.cancel_expression(pc, x.expression.ticket)
+            assert x.can_express() and y.can_express()
+            assert x.offer_greeting(pc, b) and y.accept_greeting(pc2, y.expression.ticket)
+            next_step("withdraw", 1.05)
+
+        elif stage == "withdraw":
+            assert all_are(G.GREETING)
+            assert y.cancel_expression(pc2, y.expression.ticket)
+            assert x.can_express() and y.can_express()
+            assert x.offer_greeting(pc, b) and y.accept_greeting(pc2, y.expression.ticket)
+            next_step("move", .98)
+
+        elif stage == "move":
+            assert all_are(G.GREETING)
+            key("+")
+            next_step("stop", .72)
+
+        elif stage == "stop":
+            key("-")
+            assert all_are(G.IDLE)
+            assert not y.perform_gesture(pc2, G.REST)
+            steps = (b.get_actor_location() - origin).length()
+            assert steps > 80.
+            next_step("recover", .9)
+
+        elif stage == "recover":
+            assert x.can_express() and y.can_express() and all_are(G.IDLE)
+            assert (d.get_actor_location() - b.get_actor_location()).length() < 15.
+            finish(f"PASS two PIE worlds, four poses, consent, greeting, shared view, expiry, cancel, movement_cm={steps:.1f}")
+    except Exception:
+        u.log_error(traceback.format_exc())
+        finish("FAIL " + stage)
+
+
+handle = u.register_slate_post_tick_callback(check)
+try:
+    settings = level.get_play_settings()
+    settings.set_editor_property("play_net_mode", u.PlayNetMode.PIE_LISTEN_SERVER)
+    settings.set_editor_property("run_under_one_process", True)
+    settings.set_editor_property("play_number_of_clients", 2)
+    settings.set_editor_property("launch_separate_server", False)
+    level.editor_request_begin_play_with_settings(settings)
+except Exception:
+    u.log_error(traceback.format_exc())
+    finish("FAIL setup")

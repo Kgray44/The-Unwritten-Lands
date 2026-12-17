@@ -1,0 +1,482 @@
+#include "ExplorerExpression.h"
+
+#include "BoneContainer.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerController.h"
+#include "Net/UnrealNetwork.h"
+#include "ProfilingDebugging/CsvProfiler.h"
+
+namespace ExplorerExpression
+{
+using Gesture = EExplorerGesture;
+
+static double Time(const UWorld* World)
+{
+    const auto* State = World->GetGameState();
+    return State ? State->GetServerWorldTimeSeconds() : World->GetTimeSeconds();
+}
+
+static bool AtRest(const ACharacter* Walker)
+{
+    if (!IsValid(Walker) || Walker->IsActorBeingDestroyed() || Walker->bIsCrouched) return false;
+    auto* Move = Walker->GetCharacterMovement();
+    auto* Mesh = Walker->GetMesh();
+    auto* Anim = Mesh ? Mesh->GetAnimInstance() : nullptr;
+    return Move && Move->IsMovingOnGround() && Walker->GetVelocity().SizeSquared() < 16. &&
+        Move->GetCurrentAcceleration().IsNearlyZero() && !Walker->IsPlayingRootMotion() &&
+        Anim && !Anim->IsAnyMontagePlaying() && !Mesh->IsSimulatingPhysics();
+}
+
+static UExplorerExpression* On(const ACharacter* Walker)
+{
+    return IsValid(Walker) ? Walker->FindComponentByClass<UExplorerExpression>() : nullptr;
+}
+
+// Trace only on offer and acceptance. Reject points outside either person's
+// reach without aiming a camera or steering a controller.
+static bool Sightline(const ACharacter* Walker, const ACharacter* Partner, FExplorerGestureState& State)
+{
+    if (State.FocusPoint.ContainsNaN()) return false;
+    const FVector Eyes = Walker->GetPawnViewLocation();
+    const FVector Delta = State.FocusPoint - Eyes;
+    if (Delta.SizeSquared() < 600.*600. || Delta.SizeSquared() > 20000.*20000.) return false;
+    const FRotator Aim = Walker->GetActorQuat().UnrotateVector(Delta).Rotation();
+    if (Aim.Yaw < -50. || Aim.Yaw > 60. || Aim.Pitch < -32. || Aim.Pitch > 40.) return false;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(ExplorerSightline), false, Walker);
+    Params.AddIgnoredActor(Partner);
+    // Permit a selected surface to terminate the ray.
+    const FVector Stop = State.FocusPoint - Delta.GetSafeNormal()*12.;
+    if (Walker->GetWorld()->LineTraceTestByChannel(Eyes, Stop, ECC_Visibility, Params)) return false;
+    State.AimYaw = float(Aim.Yaw);
+    State.AimPitch = float(Aim.Pitch);
+    return true;
+}
+}
+
+UExplorerExpression::UExplorerExpression()
+{
+    PrimaryComponentTick.bCanEverTick = true;
+    PrimaryComponentTick.bStartWithTickEnabled = false;
+    SetIsReplicatedByDefault(true);
+}
+
+UExplorerExpression* UExplorerExpression::Install(ACharacter* Walker)
+{
+    if (!IsValid(Walker)) return nullptr;
+    if (auto* Existing = ExplorerExpression::On(Walker)) return Existing;
+    // Dynamic replicated components are created on peers by the actor channel.
+    if (!Walker->HasAuthority()) return nullptr;
+    auto* Component = NewObject<UExplorerExpression>(Walker, NAME_None, RF_Transient);
+    Component->RegisterComponent();
+    return Component;
+}
+
+void UExplorerExpression::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(UExplorerExpression, Expression);
+}
+
+void UExplorerExpression::BeginPlay()
+{
+    Super::BeginPlay();
+    auto* Walker = Cast<ACharacter>(GetOwner());
+    auto* Body = Walker ? Walker->GetMesh() : nullptr;
+    if (!Body || GetNetMode() == NM_DedicatedServer || !Body->GetAnimInstance() ||
+        !Body->GetSkeletalMeshAsset() || Body->GetBoneIndex(TEXT("hand_r")) == INDEX_NONE) return;
+
+    Body->HandleExistingParallelEvaluationTask(true, true);
+    auto* Instance = NewObject<UExplorerPoseLayer>(Body, NAME_None, RF_Transient);
+    Instance->Source = this;
+    Instance->InitializeAnimation();
+    FLinkedInstancesAdapter::AddLinkedInstance(Body, Instance);
+    Layer = Instance;
+}
+
+void UExplorerExpression::EndPlay(const EEndPlayReason::Type Reason)
+{
+    if (GetOwner() && GetOwner()->HasAuthority()) ClearPair();
+    if (auto* Instance = Layer.Get())
+    {
+        Instance->Source.Reset();
+        auto* Body = Instance->GetSkelMeshComponent();
+        Body->HandleExistingParallelEvaluationTask(true, true);
+        FLinkedInstancesAdapter::RemoveLinkedInstance(Body, Instance);
+        Instance->UninitializeAnimation();
+        Layer.Reset();
+    }
+    Super::EndPlay(Reason);
+}
+
+bool UExplorerExpression::OwnsWalker(const APlayerController* Requester) const
+{
+    const auto* Walker = Cast<ACharacter>(GetOwner());
+    return IsValid(Walker) && Walker->HasAuthority() && IsValid(Requester) &&
+        Walker->GetController() == Requester && Requester->GetPawn() == Walker;
+}
+
+bool UExplorerExpression::CanExpress() const
+{
+    return HasBegunPlay() && Expression.Gesture == EExplorerGesture::Idle &&
+        (GetNetMode() == NM_DedicatedServer || Layer.IsValid()) &&
+        ExplorerExpression::AtRest(Cast<ACharacter>(GetOwner()));
+}
+
+bool UExplorerExpression::WithinReach(const UExplorerExpression* Other) const
+{
+    if (!IsValid(Other) || Other == this || GetWorld() != Other->GetWorld()) return false;
+    const FVector Gap = GetOwner()->GetActorLocation() - Other->GetOwner()->GetActorLocation();
+    const float Range = FMath::Clamp(FMath::Min(GreetingRange, Other->GreetingRange), 150.f, 600.f);
+    return Gap.SizeSquared2D() >= 120.*120. && Gap.SizeSquared() <= FMath::Square(Range) && FMath::Abs(Gap.Z) <= 100.;
+}
+
+bool UExplorerExpression::CanOfferGreeting(ACharacter* Companion) const
+{
+    const auto* Other = ExplorerExpression::On(Companion);
+    return CanExpress() && WithinReach(Other) && Other->CanExpress();
+}
+
+void UExplorerExpression::Commit(const FExplorerGestureState& Next)
+{
+    Expression = Next;
+    const bool Active = Expression.Gesture != EExplorerGesture::Idle;
+    OwnerAtStart = Active ? Cast<APlayerController>(CastChecked<ACharacter>(GetOwner())->GetController()) : nullptr;
+    SetComponentTickEnabled(Active);
+    if (!GetOwner()->IsActorBeingDestroyed()) GetOwner()->ForceNetUpdate();
+}
+
+bool UExplorerExpression::PerformGesture(APlayerController* Requester, EExplorerGesture Gesture)
+{
+    if (!OwnsWalker(Requester) || !CanExpress()) return false;
+    double Length;
+    switch (Gesture)
+    {
+    case EExplorerGesture::Wave:  Length = 2.6; break;
+    case EExplorerGesture::Point: Length = 3.3; break;
+    case EExplorerGesture::Look:  Length = 4.; break;
+    case EExplorerGesture::Rest:  Length = 9.; break;
+    default: return false;
+    }
+    const FRotator Aim = (Requester->GetControlRotation() - GetOwner()->GetActorRotation()).GetNormalized();
+    FExplorerGestureState Next;
+    Next.Gesture = Gesture;
+    Next.Ticket = FGuid::NewGuid();
+    Next.StartSeconds = ExplorerExpression::Time(GetWorld());
+    Next.EndSeconds = Next.StartSeconds + Length;
+    Next.AimYaw = float(FMath::Clamp(Aim.Yaw, -50., 60.));
+    Next.AimPitch = float(FMath::Clamp(Aim.Pitch, -32., 40.));
+    Commit(Next);
+    return true;
+}
+
+bool UExplorerExpression::OfferGreeting(APlayerController* Requester, ACharacter* Companion)
+{
+    return Offer(Requester, Companion, EExplorerInvitation::Greeting, FVector::ZeroVector);
+}
+
+bool UExplorerExpression::OfferView(APlayerController* Requester, ACharacter* Companion, FVector FocusPoint)
+{
+    return Offer(Requester, Companion, EExplorerInvitation::SharedView, FocusPoint);
+}
+
+bool UExplorerExpression::Offer(APlayerController* Requester, ACharacter* Companion, EExplorerInvitation Invitation, FVector Focus)
+{
+    if (!OwnsWalker(Requester) || !CanOfferGreeting(Companion)) return false;
+    auto* Other = ExplorerExpression::On(Companion);
+    if (!Other->OwnsWalker(Cast<APlayerController>(Companion->GetController()))) return false;
+
+    FExplorerGestureState Next;
+    Next.Gesture = EExplorerGesture::Offered;
+    Next.Invitation = Invitation;
+    Next.FocusPoint = Focus;
+    Next.Partner = Companion;
+    Next.Ticket = FGuid::NewGuid();
+    Next.StartSeconds = ExplorerExpression::Time(GetWorld());
+    Next.EndSeconds = Next.StartSeconds + FMath::Clamp(InvitationSeconds, 2.f, 20.f);
+    FExplorerGestureState Reply = Next;
+    Reply.Gesture = EExplorerGesture::Invited;
+    Reply.Partner = CastChecked<ACharacter>(GetOwner());
+    if (Invitation == EExplorerInvitation::SharedView &&
+        (!ExplorerExpression::Sightline(Reply.Partner, Companion, Next) ||
+         !ExplorerExpression::Sightline(Companion, Reply.Partner, Reply))) return false;
+    Commit(Next);
+    Other->Commit(Reply);
+    return true;
+}
+
+bool UExplorerExpression::StillValid() const
+{
+    if (!OwnsWalker(OwnerAtStart.Get()) || !ExplorerExpression::AtRest(Cast<ACharacter>(GetOwner())) ||
+        ExplorerExpression::Time(GetWorld()) >= Expression.EndSeconds) return false;
+    const auto Current = Expression.Gesture;
+    if (Expression.Invitation == EExplorerInvitation::None) return true;
+    const auto* Other = ExplorerExpression::On(Expression.Partner);
+    const auto Expected = Current == EExplorerGesture::Invited ? EExplorerGesture::Offered :
+        Current == EExplorerGesture::Offered ? EExplorerGesture::Invited :
+        Current == EExplorerGesture::Point ? EExplorerGesture::Look :
+        Current == EExplorerGesture::Look ? EExplorerGesture::Point : EExplorerGesture::Greeting;
+    return WithinReach(Other) && Other->Expression.Partner == GetOwner() &&
+        Other->Expression.Invitation == Expression.Invitation &&
+        Other->Expression.Gesture == Expected && Other->Expression.Ticket == Expression.Ticket &&
+        Other->OwnsWalker(Other->OwnerAtStart.Get()) && ExplorerExpression::AtRest(Expression.Partner);
+}
+
+bool UExplorerExpression::AcceptGreeting(APlayerController* Requester, FGuid Ticket)
+{
+    return Accept(Requester, Ticket, EExplorerInvitation::Greeting);
+}
+
+bool UExplorerExpression::AcceptView(APlayerController* Requester, FGuid Ticket)
+{
+    return Accept(Requester, Ticket, EExplorerInvitation::SharedView);
+}
+
+bool UExplorerExpression::Accept(APlayerController* Requester, FGuid Ticket, EExplorerInvitation Invitation)
+{
+    if (!OwnsWalker(Requester) || Invitation != Expression.Invitation || Expression.Gesture != EExplorerGesture::Invited ||
+        Ticket != Expression.Ticket || !StillValid()) return false;
+    auto* Other = ExplorerExpression::On(Expression.Partner);
+    FExplorerGestureState Next = Expression;
+    const bool SharedView = Invitation == EExplorerInvitation::SharedView;
+    Next.Gesture = SharedView ? EExplorerGesture::Look : EExplorerGesture::Greeting;
+    Next.StartSeconds = ExplorerExpression::Time(GetWorld()) + .22;
+    Next.EndSeconds = Next.StartSeconds + (SharedView ? 4.4 : 3.1);
+    FExplorerGestureState Lead = Next;
+    Lead.Partner = CastChecked<ACharacter>(GetOwner());
+    Lead.Gesture = SharedView ? EExplorerGesture::Point : EExplorerGesture::Greeting;
+    if (SharedView &&
+        (!ExplorerExpression::Sightline(Lead.Partner, Next.Partner, Next) ||
+         !ExplorerExpression::Sightline(Next.Partner, Lead.Partner, Lead))) return false;
+    Commit(Next);
+    Other->Commit(Lead);
+    return true;
+}
+
+void UExplorerExpression::ClearPair()
+{
+    if (!Expression.Ticket.IsValid()) return;
+    auto* Other = ExplorerExpression::On(Expression.Partner);
+    if (Other && Other->Expression.Partner == GetOwner() && Other->Expression.Ticket == Expression.Ticket)
+        Other->Commit({});
+    Commit({});
+}
+
+bool UExplorerExpression::CancelExpression(APlayerController* Requester, FGuid Ticket)
+{
+    if (!OwnsWalker(Requester) || !Ticket.IsValid() || Ticket != Expression.Ticket) return false;
+    ClearPair();
+    return true;
+}
+
+void UExplorerExpression::TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick)
+{
+    Super::TickComponent(Delta, Type, Tick);
+    if (GetOwner()->HasAuthority() && !StillValid()) ClearPair();
+}
+
+namespace ExplorerExpression
+{
+static double Ease(double Phase)
+{
+    const double T = FMath::Clamp(Phase, 0., 1.);
+    return T*T*(3. - 2.*T);
+}
+
+// Component-space rotations preserve the evaluated limb lengths. Apply the
+// same rigid transform to each evaluated descendant, including twist bones.
+// Skip digits removed by a skeletal LOD rather than reading stale transforms.
+struct FPose
+{
+    TArray<FTransform>& Bones;
+    const FReferenceSkeleton& Skeleton;
+    const FBoneContainer& Required;
+    const FQuat ActorToMesh;
+    const double Weight;
+
+    int32 Find(FName Name) const
+    {
+        const int32 Index = Skeleton.FindBoneIndex(Name);
+        return Bones.IsValidIndex(Index) && Required.Contains(FBoneIndexType(Index)) ? Index : INDEX_NONE;
+    }
+
+    void Rotate(int32 Root, const FQuat& Delta)
+    {
+        if (Root == INDEX_NONE) return;
+        const FVector Pivot = Bones[Root].GetLocation();
+        const FQuat Swing = FQuat::Slerp(FQuat::Identity, Delta, Weight);
+        for (FBoneIndexType Index : Required.GetBoneIndicesArray())
+        {
+            if (Index != Root && !Skeleton.BoneIsChildOf(Index, Root)) continue;
+            FTransform& Joint = Bones[Index];
+            Joint.SetLocation(Pivot + Swing.RotateVector(Joint.GetLocation() - Pivot));
+            Joint.SetRotation((Swing * Joint.GetRotation()).GetNormalized());
+        }
+    }
+
+    void Turn(FName Name, double Pitch, double Yaw, double Roll = 0.)
+    {
+        Rotate(Find(Name), ActorToMesh * FRotator(Pitch, Yaw, Roll).Quaternion() * ActorToMesh.Inverse());
+    }
+
+    void Aim(FName Base, FName Tip, const FVector& Direction)
+    {
+        const int32 Parent = Find(Base);
+        const int32 Child = Find(Tip);
+        if (Parent == INDEX_NONE || Child == INDEX_NONE) return;
+        const FVector Current = (Bones[Child].GetLocation() - Bones[Parent].GetLocation()).GetSafeNormal();
+        if (!Current.IsNearlyZero())
+            Rotate(Parent, FQuat::FindBetweenNormals(Current, ActorToMesh.RotateVector(Direction.GetSafeNormal())));
+    }
+
+    void Palm(const FVector& Fingers, const FVector& Across, bool bPoint)
+    {
+        const int32 Hand = Find(TEXT("hand_r"));
+        const int32 Middle = Find(TEXT("middle_01_r"));
+        const int32 Pinky = Find(TEXT("pinky_01_r"));
+        const int32 Index = Find(TEXT("index_01_r"));
+        if (Hand < 0 || Middle < 0 || Pinky < 0 || Index < 0) return;
+        const FVector Length = Bones[Middle].GetLocation() - Bones[Hand].GetLocation();
+        const FVector Span = Bones[Pinky].GetLocation() - Bones[Index].GetLocation();
+        if (Length.IsNearlyZero() || Span.IsNearlyZero()) return;
+        const FQuat From = FRotationMatrix::MakeFromZY(Length, Span).ToQuat();
+        const FQuat To = FRotationMatrix::MakeFromZY(Fingers, Across).ToQuat();
+        const FQuat Orient = ActorToMesh * To * From.Inverse();
+        const int32 Elbow = Find(TEXT("lowerarm_r"));
+        if (Elbow >= 0)
+        {
+            // Distribute pronation along Quinn's two forearm twist joints.
+            // Their order and spacing can differ across compatible rigs.
+            const FVector Start = Bones[Elbow].GetLocation();
+            const FVector Arm = Bones[Hand].GetLocation() - Start;
+            if (Arm.SizeSquared() > 1.)
+            {
+                const FVector Axis = Arm.GetSafeNormal();
+                const double Twist = FMath::Clamp(Orient.GetTwistAngle(Axis), -1.9, 1.9);
+                for (FName Joint : {FName(TEXT("lowerarm_twist_01_r")), FName(TEXT("lowerarm_twist_02_r"))})
+                {
+                    const int32 Bone = Find(Joint);
+                    if (Bone < 0 || Skeleton.BoneIsChildOf(Hand, Bone)) continue;
+                    const double Along = ((Bones[Bone].GetLocation() - Start) | Arm)/Arm.SizeSquared();
+                    const FQuat Roll(Axis, Weight*Twist*FMath::Clamp(Along, 0., 1.));
+                    Bones[Bone].SetRotation((Roll * Bones[Bone].GetRotation()).GetNormalized());
+                }
+            }
+        }
+        Rotate(Hand, Orient);
+
+        // Directional curl closes the three trailing fingers for a point.
+        // The open hand keeps a small stagger and space between the fingers.
+        const FVector Ahead = To.GetAxisZ(), Side = To.GetAxisY(), Normal = To.GetAxisX();
+        Aim(TEXT("index_01_r"), TEXT("index_02_r"), Ahead - Side*(bPoint ? 0. : .12));
+        Aim(TEXT("index_02_r"), TEXT("index_03_r"), Ahead - Side*(bPoint ? 0. : .12));
+        auto Finger = [&](FName A, FName B, FName C, double Spread)
+        {
+            Aim(A, B, bPoint ? .22*Ahead + Normal : Ahead + Spread*Side);
+            Aim(B, C, bPoint ? -.89*Ahead + .46*Normal : Ahead + Spread*Side + .08*Normal);
+        };
+        Finger(TEXT("middle_01_r"), TEXT("middle_02_r"), TEXT("middle_03_r"), .01);
+        Finger(TEXT("ring_01_r"), TEXT("ring_02_r"), TEXT("ring_03_r"), .09);
+        Finger(TEXT("pinky_01_r"), TEXT("pinky_02_r"), TEXT("pinky_03_r"), .2);
+    }
+
+    void Animate(const FExplorerGestureState& State, double T)
+    {
+        const auto Action = State.Gesture;
+        const bool Paired = Action == Gesture::Greeting;
+        const double Nod = Paired ? -11.*FMath::Square(FMath::Sin(UE_DOUBLE_PI*FMath::Clamp((T-.42)/.72, 0., 1.))) : 0.;
+        const double Yaw = State.AimYaw;
+        const double Pitch = State.AimPitch;
+        Turn(TEXT("spine_03"), Pitch*.16 + Nod*.21, Yaw*.28);
+        Turn(TEXT("neck_01"), Pitch*.32 + Nod*.37, Yaw*.32);
+        Turn(TEXT("head"), Pitch*.36 + Nod*.42, Yaw*.3);
+        if (Action == Gesture::Look) return;
+        if (Action == Gesture::Rest)
+        {
+            // Let the shoulders drop and place one wrist over the other at
+            // the belt. No assumed chair or movement of the pelvis or feet.
+            Turn(TEXT("spine_04"), -4., 2., 2.);
+            Aim(TEXT("upperarm_l"), TEXT("lowerarm_l"), FVector(.16, -.06, -1.));
+            Aim(TEXT("upperarm_r"), TEXT("lowerarm_r"), FVector(.21, .08, -1.));
+            Aim(TEXT("lowerarm_l"), TEXT("hand_l"), FVector(.55, .82, -.12));
+            Aim(TEXT("lowerarm_r"), TEXT("hand_r"), FVector(.58, -.77, .2));
+            return;
+        }
+        Turn(TEXT("clavicle_r"), 0., -6., -8.);
+        if (Action == Gesture::Point)
+        {
+            const FRotator Direction(Pitch, Yaw, 0.);
+            Aim(TEXT("upperarm_r"), TEXT("lowerarm_r"), Direction.RotateVector(FVector(1., .11, -.17)));
+            Aim(TEXT("lowerarm_r"), TEXT("hand_r"), Direction.RotateVector(FVector(1., -.04, .08)));
+            Palm(Direction.Vector(), Direction.RotateVector(FVector::RightVector), true);
+            return;
+        }
+        const double Beat = FMath::Sin((T-.42)*8.5)*Ease((T-.34)/.36);
+        const FRotator Reach(0., Paired ? Yaw*.62 : 0., 0.);
+        Aim(TEXT("upperarm_r"), TEXT("lowerarm_r"), Reach.RotateVector(FVector(.62, .72, -.22)));
+        Aim(TEXT("lowerarm_r"), TEXT("hand_r"), Reach.RotateVector(FVector(.16, .09 + .16*Beat, 1.)));
+        Palm(Reach.RotateVector(FVector(.05, .05 + .41*Beat, 1.)), Reach.RotateVector(FVector::RightVector), false);
+    }
+};
+}
+
+void UExplorerPoseLayer::NativePostEvaluateAnimation()
+{
+    Super::NativePostEvaluateAnimation();
+    CSV_SCOPED_TIMING_STAT_GLOBAL(WandererPose);
+    using namespace ExplorerExpression;
+    const auto* Component = Source.Get();
+    if (!Component) return;
+    auto* Body = GetSkelMeshComponent();
+    auto* Walker = Cast<ACharacter>(Body->GetOwner());
+    auto* Asset = Body->GetSkeletalMeshAsset();
+    if (!Asset || !Walker || Body->IsSimulatingPhysics() || Body->GetPredictedLODLevel() > 2) return;
+
+    // UE 5.9 calls this only for a newly evaluated pose, before it flips the
+    // editable buffer. Never reapply a rotation to a cached/replayed pose.
+    auto& Bones = Body->GetEditableComponentSpaceTransforms();
+    const auto& Required = GetRequiredBones();
+    if (!Required.IsValid() || Required.GetAsset() != Asset || Bones.Num() != Asset->GetRefSkeleton().GetNum()) return;
+    const FQuat Basis = Body->GetComponentQuat().Inverse() * Walker->GetActorQuat();
+    const double Now = Time(Walker->GetWorld());
+    const auto& State = Component->Expression;
+    const bool Quiet = AtRest(Walker);
+    const bool Following = State.Gesture == Gesture::Look && State.Invitation == EExplorerInvitation::SharedView;
+    const double Cue = State.StartSeconds + (Following ? .32 : 0.);
+    const bool Active = Quiet && State.Gesture != Gesture::Idle && State.Gesture != Gesture::Offered &&
+        State.Gesture != Gesture::Invited && Now >= Cue && Now < State.EndSeconds;
+    if (Active)
+    {
+        LastPose = State;
+        if (State.Gesture == Gesture::Greeting && IsValid(State.Partner))
+        {
+            const FVector Direction = Walker->GetActorTransform().InverseTransformPosition(State.Partner->GetActorLocation());
+            LastPose.AimYaw = float(FMath::Clamp(Direction.Rotation().Yaw, -65., 65.));
+        }
+        LastPose.Partner = nullptr;
+        LastStrength = Ease((Now - Cue)/.56) * Ease((State.EndSeconds - Now)/.56);
+        LastSample = Now;
+        IdleSeconds = 0.;
+    }
+    const double Strength = LastStrength * (1. - Ease((Now - LastSample)/.22));
+    if (Strength > .001)
+    {
+        FPose Pose{Bones, Asset->GetRefSkeleton(), Required, Basis, Strength};
+        Pose.Animate(LastPose, LastSample - LastPose.StartSeconds);
+    }
+    else if (Quiet && !Active && Component->IdleAmount > 0.f)
+    {
+        if (IdleSeconds == 0.) IdleSeconds = Now;
+        const double Weight = Ease((Now - IdleSeconds - .55)/1.2)*Component->IdleAmount;
+        if (Weight <= .001) return;
+        const double Phase = Now + Walker->GetActorLocation().Y*.013;
+        FPose Pose{Bones, Asset->GetRefSkeleton(), Required, Basis, Weight};
+        Pose.Turn(TEXT("spine_04"), .62*FMath::Sin(Phase*1.46), .7*FMath::Sin(Phase*.75));
+        Pose.Turn(TEXT("neck_01"), 1.7*FMath::Sin(Phase*.67), 4.4*FMath::Sin(Phase*.56)*FMath::Cos(Phase*.27));
+    }
+    else IdleSeconds = 0.;
+}

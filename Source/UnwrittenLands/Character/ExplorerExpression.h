@@ -1,0 +1,143 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Animation/AnimInstance.h"
+#include "Components/ActorComponent.h"
+#include "ExplorerExpression.generated.h"
+
+class ACharacter;
+class APlayerController;
+class UExplorerExpression;
+
+UENUM(BlueprintType)
+enum class EExplorerGesture : uint8
+{
+    Idle, Wave, Point, Look, Rest, Offered, Invited, Greeting
+};
+
+UENUM(BlueprintType)
+enum class EExplorerInvitation : uint8
+{
+    None, Greeting, SharedView
+};
+
+// One transition, no per-frame inputs or hand transforms on the wire.
+// A reply must quote this particular invitation, even for the same partner.
+USTRUCT(BlueprintType)
+struct FExplorerGestureState
+{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly, Category="Expression")
+    EExplorerGesture Gesture = EExplorerGesture::Idle;
+
+    UPROPERTY(BlueprintReadOnly, Category="Expression")
+    EExplorerInvitation Invitation = EExplorerInvitation::None;
+
+    UPROPERTY(BlueprintReadOnly, Category="Expression")
+    FVector FocusPoint = FVector::ZeroVector;
+
+    UPROPERTY(BlueprintReadOnly, Category="Expression")
+    FGuid Ticket;
+
+    UPROPERTY(BlueprintReadOnly, Category="Expression")
+    TObjectPtr<ACharacter> Partner = nullptr;
+
+    UPROPERTY(BlueprintReadOnly, Category="Expression")
+    double StartSeconds = 0.;
+
+    UPROPERTY(BlueprintReadOnly, Category="Expression")
+    double EndSeconds = 0.;
+
+    UPROPERTY(BlueprintReadOnly, Category="Expression")
+    float AimYaw = 0.f;
+
+    UPROPERTY(BlueprintReadOnly, Category="Expression")
+    float AimPitch = 0.f;
+};
+
+// This instance receives the evaluated, writable pose on the game thread.
+// It neither replaces the template animation graph nor requests root motion.
+UCLASS(Transient, NotBlueprintable)
+class UExplorerPoseLayer : public UAnimInstance
+{
+    GENERATED_BODY()
+
+public:
+    TWeakObjectPtr<UExplorerExpression> Source;
+    virtual void NativePostEvaluateAnimation() override;
+
+private:
+    FExplorerGestureState LastPose;
+    double LastSample = 0.;
+    double LastStrength = 0.;
+    double IdleSeconds = 0.;
+};
+
+// Call through Core's validated controller actions. The functions below are
+// authority entry points, never client RPCs. A missing component means off.
+UCLASS(ClassGroup=(Character), meta=(BlueprintSpawnableComponent))
+class UExplorerExpression : public UActorComponent
+{
+    GENERATED_BODY()
+
+public:
+    UExplorerExpression();
+    static UExplorerExpression* Install(ACharacter* Walker);
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+
+    UPROPERTY(Replicated, BlueprintReadOnly, Category="Expression")
+    FExplorerGestureState Expression;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Expression", meta=(ClampMin="0",ClampMax="1"))
+    float IdleAmount = 1.f;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Expression", meta=(ClampMin="150",ClampMax="600",Units="cm"))
+    float GreetingRange = 460.f;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Expression", meta=(ClampMin="2",ClampMax="20",Units="s"))
+    float InvitationSeconds = 8.f;
+
+    UFUNCTION(BlueprintPure, Category="Expression")
+    bool CanExpress() const;
+
+    UFUNCTION(BlueprintPure, Category="Expression")
+    bool CanOfferGreeting(ACharacter* Companion) const;
+
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Expression")
+    bool PerformGesture(APlayerController* Requester, EExplorerGesture Gesture);
+
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Expression")
+    bool OfferGreeting(APlayerController* Requester, ACharacter* Companion);
+
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Expression")
+    bool AcceptGreeting(APlayerController* Requester, FGuid Ticket);
+
+    // A shared world-space landmark. Each person has a separate sightline.
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Expression")
+    bool OfferView(APlayerController* Requester, ACharacter* Companion, FVector FocusPoint);
+
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Expression")
+    bool AcceptView(APlayerController* Requester, FGuid Ticket);
+
+    // Declining, withdrawing and stopping all use the same operation.
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Expression")
+    bool CancelExpression(APlayerController* Requester, FGuid Ticket);
+
+protected:
+    virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    virtual void TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick) override;
+
+private:
+    bool OwnsWalker(const APlayerController* Requester) const;
+    bool WithinReach(const UExplorerExpression* Other) const;
+    bool StillValid() const;
+    bool Offer(APlayerController* Requester, ACharacter* Companion, EExplorerInvitation Invitation, FVector Focus);
+    bool Accept(APlayerController* Requester, FGuid Ticket, EExplorerInvitation Invitation);
+    void Commit(const FExplorerGestureState& Next);
+    void ClearPair();
+
+    TWeakObjectPtr<APlayerController> OwnerAtStart;
+    TWeakObjectPtr<UExplorerPoseLayer> Layer;
+};
