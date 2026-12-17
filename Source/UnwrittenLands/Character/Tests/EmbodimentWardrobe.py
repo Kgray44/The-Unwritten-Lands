@@ -141,6 +141,10 @@ def tick(dt):
             assert max(v[0] for v in values)-min(v[0] for v in values) > 12
             assert max(v[1] for v in values) > 1. and max(v[2] for v in values) > .3
             assert motion.contacts > 5 and outfit.cloth_steps > 1700
+            lean = max(abs(v[3]) for v in values)
+            bank = max(abs(v[4]) for v in values)
+            assert .35 < lean <= 10. and .2 < bank <= 6.
+            u.log(f"EMBODY_BALANCE max_pitch={lean:.2f} max_roll={bank:.2f}")
             assert shots == len(frames)+35
             finish(f"PASS frames={shots} steps={outfit.cloth_steps} contacts={motion.contacts} "
                    f"max_wet={wet_peak:.3f} end={outfit.hem_wetness:.3f}")
@@ -162,7 +166,7 @@ def tick(dt):
             cmd("Input.-key SpaceBar")
         camera(yaw+(t*45 if phase < 4 else min(180.,local*33.)), 256, 6, -6)
         wet_peak = max(wet_peak, outfit.hem_wetness)
-        values.append((outfit.hem.x, outfit.hair_drift.length(), outfit.sun_exposure))
+        values.append((outfit.hem.x, outfit.hair_drift.length(), outfit.sun_exposure, motion.torso_pitch, motion.torso_roll))
         k = shots-len(frames)-7*phase
         if 0 <= k < 7 and local >= 3.46+k*.34:
             if k == 3:

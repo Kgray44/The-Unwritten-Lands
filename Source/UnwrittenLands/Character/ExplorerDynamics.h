@@ -39,6 +39,56 @@ struct FFootPlant
     }
 };
 
+// Small critically damped rotations, in degrees. Ground acceleration is the
+// world velocity difference projected onto the current forward/right axes,
+// so even a constant-speed turn has a signed inward acceleration.
+struct FBalance
+{
+    double Pitch = 0., Roll = 0., PitchRate = 0., RollRate = 0.;
+    double PreviousZ = 0.;
+    bool Supported = false;
+    bool Primed = false;
+
+    void Update(double Dt, double Speed, double Ahead, double Across, double Vertical, double Grade, bool Ground)
+    {
+        if (!(Dt > 0. && Dt <= .1) || !std::isfinite(Speed+Ahead+Across+Vertical+Grade))
+        {
+            *this = {};
+            return;
+        }
+        const double Moving = std::clamp(Speed/500., 0., 1.);
+        const double Travel = std::clamp((Speed-380.)/380., 0., 1.);
+        double PitchGoal = 0., RollGoal = 0.;
+        if (Ground)
+        {
+            const double Slope = std::clamp(Grade, -30., 30.)*.11*Moving;
+            PitchGoal = -2.9*Travel - Slope - std::clamp(Ahead*.00165, -3., 4.);
+            RollGoal = std::clamp(Across*.004, -6., 6.)*Moving;
+            // A landing gives the spring a forward angular impulse rather
+            // than a frame-counted pose or a root translation.
+            if (Primed && !Supported)
+                PitchRate -= 205.*std::clamp((-PreviousZ-110.)/530., 0., 1.);
+        }
+        else if (Primed && Supported && Vertical>50.)
+            PitchRate -= 90.*Moving;
+        auto Settle = [Dt](double& Angle, double& Rate, double Goal, double Frequency)
+        {
+            const double Offset = Angle-Goal;
+            const double P = Rate + Offset*Frequency;
+            const double Decay = std::exp(-Frequency*Dt);
+            Angle = Goal + (Offset+P*Dt)*Decay;
+            Rate = (Rate-Frequency*P*Dt)*Decay;
+        };
+        Settle(Pitch, PitchRate, PitchGoal, 15.);
+        Settle(Roll, RollRate, RollGoal, 13.);
+        Pitch = std::clamp(Pitch, -10., 5.);
+        Roll = std::clamp(Roll, -6., 6.);
+        PreviousZ = Vertical;
+        Supported = Ground;
+        Primed = true;
+    }
+};
+
 // Cap cadence rather than scaling the whole animation graph to sprint speed.
 // Airborne, slow locomotion and idles retain their authored timing.
 inline double Cadence(double Speed, double JogSpeed, double Limit, bool Grounded)

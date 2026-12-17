@@ -31,6 +31,12 @@ public:
     float Speed = 0.f;
     UPROPERTY(BlueprintReadOnly, Category="Motion")
     float SlopeDegrees = 0.f;
+    UPROPERTY(EditDefaultsOnly, Category="Stride", meta=(ClampMin="0", ClampMax="1"))
+    float BalanceAmount = .8f;
+    UPROPERTY(BlueprintReadOnly, Category="Motion")
+    float TorsoPitch = 0.f;
+    UPROPERTY(BlueprintReadOnly, Category="Motion")
+    float TorsoRoll = 0.f;
     UPROPERTY(BlueprintReadOnly, Category="Motion")
     bool bGrounded = false;
     UPROPERTY(BlueprintReadOnly, Category="Motion")
@@ -48,6 +54,8 @@ protected:
 private:
     TWeakObjectPtr<USkeletalMeshComponent> Mesh;
     ExplorerDynamics::FFootPlant LeftPlant, RightPlant;
+    ExplorerDynamics::FBalance Balance;
+    FVector PreviousVelocity = FVector::ZeroVector;
     bool bScaled = false;
     float AppliedRate = 1.f;
 };

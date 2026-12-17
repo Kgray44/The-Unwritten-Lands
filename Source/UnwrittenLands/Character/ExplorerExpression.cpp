@@ -1,4 +1,5 @@
 #include "ExplorerExpression.h"
+#include "ExplorerMotion.h"
 
 #include "BoneContainer.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -442,6 +443,20 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
     const auto& Required = GetRequiredBones();
     if (!Required.IsValid() || Required.GetAsset() != Asset || Bones.Num() != Asset->GetRefSkeleton().GetNum()) return;
     const FQuat Basis = Body->GetComponentQuat().Inverse() * Walker->GetActorQuat();
+    // Presentation only. Feet, pelvis and root remain the evaluated IK pose.
+    if (const auto* Motion = Walker->FindComponentByClass<UExplorerMotion>();
+        Motion && Motion->IsComponentTickEnabled() && !Walker->IsPlayingRootMotion() &&
+        Body->GetAnimInstance() && !Body->GetAnimInstance()->IsAnyMontagePlaying())
+    {
+        const double Lean = Motion->TorsoPitch, Bank = Motion->TorsoRoll;
+        if (FMath::Abs(Lean)+FMath::Abs(Bank)>.04)
+        {
+            FPose Posture{Bones, Asset->GetRefSkeleton(), Required, Basis, 1.};
+            Posture.Turn(TEXT("spine_02"), Lean*.56, 0., Bank*.56);
+            Posture.Turn(TEXT("spine_04"), Lean*.44, 0., Bank*.44);
+            Posture.Turn(TEXT("neck_01"), -Lean*.49, 0., -Bank*.62);
+        }
+    }
     const double Now = Time(Walker->GetWorld());
     const auto& State = Component->Expression;
     const bool Quiet = AtRest(Walker);

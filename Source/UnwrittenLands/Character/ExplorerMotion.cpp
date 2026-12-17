@@ -61,6 +61,20 @@ void UExplorerMotion::TickComponent(float Delta, ELevelTick Type, FActorComponen
     static const FName Unarmed(TEXT("ABP_Unarmed_C"));
     const bool CanScale = bMatchSprint && Visible && Anim && Anim->GetClass()->GetFName() == Unarmed &&
         !Anim->IsAnyMontagePlaying() && !Walker->IsPlayingRootMotion() && !Walker->bIsCrouched;
+    if (Visible && Mesh->GetPredictedLODLevel() <= 1 && Anim && Anim->GetClass()->GetFName() == Unarmed &&
+        !Anim->IsAnyMontagePlaying() && !Walker->IsPlayingRootMotion() && !Walker->bIsCrouched &&
+        (bGrounded || Move->IsFalling()))
+    {
+        const FVector Change = Balance.Primed ? Walker->GetVelocity()-PreviousVelocity : FVector::ZeroVector;
+        const FVector Accel = Walker->GetActorTransform().InverseTransformVectorNoScale(Change)/FMath::Max(Delta,.001f);
+        Balance.Update(Delta, Speed, Accel.X, Accel.Y, Vertical, SlopeDegrees, bGrounded);
+        PreviousVelocity = Walker->GetVelocity();
+    }
+    else Balance = {};
+    const float Scale = FMath::Clamp(BalanceAmount, 0.f, 1.f);
+    TorsoPitch = float(Balance.Pitch)*Scale;
+    TorsoRoll = float(Balance.Roll)*Scale;
+
     const float Rate = Mesh->GlobalAnimRateScale;
     if (Rate != AppliedRate) bScaled = false;
     if (Rate == 1.f || bScaled)

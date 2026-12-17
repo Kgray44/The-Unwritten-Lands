@@ -63,6 +63,37 @@ int main()
     assert(Cadence(760., 500., 1.2, true) == 1.2);
     assert(Cadence(760., 500., 1.2, false) == 1.);
     assert(Cadence(760., 0., 1.2, true) == 1.);
+    double Peak = 0.;
+    for (int Hz : {15, 30, 60, 90, 120, 240})
+    {
+        FBalance Posture;
+        auto advance = [&](int Frames, double Along, double Across, double Grade, bool Ground, double Z)
+        {
+            for (int I=0; I<Frames; ++I)
+            {
+                Posture.Update(1./Hz, 600., Along, Across, Z, Grade, Ground);
+                assert(Posture.Pitch>=-10. && Posture.Pitch<=5. && std::abs(Posture.Roll)<=6.);
+            }
+        };
+        advance(Hz, 2200., 590., 12., true, 0.);
+        assert(Posture.Pitch < -6. && Posture.Roll > 2.);
+        advance(Hz, -2000., -590., -15., true, 0.);
+        assert(Posture.Pitch>2. && Posture.Roll<-2.);
+        advance(1, 0., 0., 0., false, 500.);
+        advance(Hz, 0., 0., 0., false, -610.);
+        assert(std::abs(Posture.Pitch)<.01);
+        advance(Hz/15, 0., 0., 0., true, 0.);
+        assert(Posture.Pitch < -4.);
+        if (Peak) assert(std::abs(Posture.Pitch-Peak)<.0001);
+        Peak = Posture.Pitch;
+        for (int I=0;I<Hz;++I) Posture.Update(1./Hz, 0., 0., 0., 0., 0., true);
+        assert(std::abs(Posture.Pitch)<.001 && std::abs(Posture.Roll)<.001);
+        Posture.Update(.35, 520., 320., 120., -500., 3., false);
+        assert(!Posture.Primed && Posture.Pitch==0.);
+        Posture.Update(.02, 520., Invalid, 120., -500., 3., false);
+        assert(!Posture.Primed && Posture.Roll==0.);
+    }
+    std::printf("EXPLORER_BALANCE PASS rates=6 landing=%.4f degrees\n", Peak);
     std::printf("EXPLORER_DYNAMICS PASS wetness_trials=%d worst_error=%.3g contact_rates=4\n", Trials, Worst);
 }
 #endif
