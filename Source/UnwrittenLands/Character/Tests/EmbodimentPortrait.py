@@ -93,8 +93,8 @@ return lerp(lerp(dry, sheen, rain), .165, Regions.g);
         # Two unused components of existing vector uniforms, one extra
         # material connection. Retain the iris rim and all non-eye regions.
         arc.update(Vergence=(gaze, "A"))
-        pupil = """float edge = clamp(Acting.b,-.08,.131);
-float pupil = smoothstep(.285+edge,.35+edge,r);"""
+        pupil = """float pupilShift = clamp(Acting.b,-.08,.131);
+float pupil = smoothstep(.285+pupilShift,.35+pupilShift,r);"""
         rotations = """float2 gazeXY = float2(Angles.x-sign(LocalCm.y)*clamp(Vergence,0.,.05),Angles.y);
 float2 s = sin(gazeXY), c = cos(gazeXY);"""
     connect("Complexion, limbal ring, iris and layered hair", props.MP_BASE_COLOR, """

@@ -720,7 +720,7 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
                 (bLook && State.Invitation==EExplorerInvitation::SharedView ? .32 : 0.);
             if (bAdaptiveEyes)
             {
-                bFreeLook=State.Gesture==EExplorerGesture::Idle;
+                bFreeLook=State.Gesture==EExplorerGesture::Idle || (bPortrait && !State.Partner);
                 if (Air.ServerSeconds>=Cue && Air.ServerSeconds<State.EndSeconds && IsValid(State.Partner))
                 {
                     if (bLook || bPortrait || State.Gesture==EExplorerGesture::Point)
