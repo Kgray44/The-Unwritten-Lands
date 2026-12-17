@@ -334,3 +334,13 @@ No shared UI, material, map or package changes. Core owns live integration, edit
 * [O10](O10.md#062--storm-and-paired-wet-flow) · Host and peer wet-flow checks passed. **FAIL** for the paired 60 Hz objective at 39.39 engine Hz.
 
 These are source and closed-capture checks. No active gameplay, asset, main or package changes by Optimization. Core owns integration and the next live profiling window.
+
+## 063–064 · Rain, spray and pacing
+
+Review against Core `24200f9` and `ec337fb` on the established Storm outlet and paired Host movement routes. The visual, optimization and observatory reviews returned on both snapshots. The lead verified source, fixtures and closed captures. No live Unreal or packaging session was started by Optimization.
+
+* [O00](O00.md#063--check-for-recurrence-after-sprint-release) and [O10](O10.md#063064--validate-rain-demand-before-comparing-costs) · `963f55a`, `6686270`, `2e33cce` in [#9](https://github.com/Kgray44/The-Unwritten-Lands/pull/9). **PASS** for 251 tests on an isolated composition with the scoped returns through #29, 19 closed captures through 064 and two expected rejections of older rain evidence. The suite used #29 at `cb6fd9a` before a documentation-only fast-math update. **FAIL** for 60 Hz on the observed routes. The 064-Host peak followed wind restoration. Causation remains open.
+* [O04](O04.md) · [#22](https://github.com/Kgray44/The-Unwritten-Lands/pull/22) `60d50f5` preserves the new review controls. [#28](https://github.com/Kgray44/The-Unwritten-Lands/pull/28) `9cc7b96` pins the updated package after checking the unchanged displacement expression.
+* [O05](O05.md#063064--frame-level-rain-attribution) · [#29](https://github.com/Kgray44/The-Unwritten-Lands/pull/29) `c9f7f90` offers [two isolated rain trials](https://github.com/Kgray44/The-Unwritten-Lands/blob/c9f7f9025a7b6de70d8fb0139a79eb57a87739d4/docs/returns/Optimization/O05-DropFloor.md). **PASS** for output parity across 3,480 synthetic steps per compiler mode. **FAIL** for demonstrated speedup. Combined work avoided 21.98% of floor calls but took 12.03% longer in the first precise paired batch. Keep stock behavior. Measure actual floor cost and demand separately by world before considering any skip.
+
+**NOT RUN** for live observer overhead, candidate visuals, packaged timing, remote play and owner acceptance. Core can omit all optional trial diffs and revert individual reader commits. No installed asset, save, gameplay default or package is required by these returns.
