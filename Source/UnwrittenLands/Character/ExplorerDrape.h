@@ -275,7 +275,16 @@ struct Cloth
                 *(1.f-.76f*wet)*(relative.x>0.f ? .38f : 1.f);
             const float pressure=through*std::min(4.3f,.0055f*std::abs(through));
             const Point shear={flow.x*.26f,flow.y*.81f,flow.z*.24f};
-            AirLoad[k]=((normal*(pressure+wake)+shear)*(f.Catch/(1.f+1.65f*wet))).Limit(3100.f);
+            // A tailwind presses the centre against the back. At the
+            // edges air spills around both faces of the free cloth. The
+            // pressure there reverses with the same convected wake even
+            // when normal drag at the middle has already saturated.
+            const Point broad=((normal*(pressure+wake)+shear)*(f.Catch/(1.f+1.65f*wet))).Limit(3100.f);
+            const float spill=w.z*w.z*v*std::clamp(relative.x/750.f,0.f,1.f);
+            const float shed=(a*w.x+b*w.y)*.83f+.41f*(b*w.x-a*w.y);
+            const float force=spill*head*3.2f*(1.f-.65f*wet)*shed;
+            const Point edge={-force,force*.9f*w.z,force*.14f};
+            AirLoad[k]=(broad*(1.f-.45f*spill)+edge*f.Catch).Limit(3100.f);
         }
     }
 
@@ -335,6 +344,53 @@ struct Cloth
             for (const auto& boot:f.Shins)
                 if (std::min(p.x,limit)>boot.Back) limit=boot.Clearance(p,limit);
         p.x=std::min(limit,p.x);
+    }
+
+    // Positive row drop and width alone still let a diagonal turn inside
+    // out when a column swings across a sloping row. Limit lateral shear
+    // only at a threatened inversion. Keep all movement in depth.
+    void SeparateFolds(const Frame& f,float sleeveBack)
+    {
+        constexpr float Drop=.22f;
+        for (int j=1;j<H;++j)
+        {
+            const int base=j*W;
+            Point* row=Position.data()+base;
+            const Point* upper=row-W;
+            // Reserve just enough fall for each remaining row when wool
+            // pools on the ground. The sewn row stays on the shoulder.
+            const float clearance=f.Floor+2.f+Drop*(H-1-j);
+            bool height=false;
+            float shear=1.f;
+            for (int i=0;i<W;++i)
+            {
+                Point& p=row[i];
+                const float z=std::max(clearance,std::min(p.z,upper[i].z-Drop));
+                if (z!=p.z) { height=true; p.z=z; }
+                if (!i) continue;
+                const Point a=upper[i-1], b=upper[i], c=row[i-1], d=row[i];
+                // At zero shear C sits under A and D under B. Both
+                // signed double areas in rear projection are positive.
+                // Holding heights fixed, both vary linearly with shear.
+                const float w=b.y-a.y, left=a.z-c.z, right=b.z-d.z;
+                const float lossL=(a.y-c.y)*(b.z-a.z);
+                const float lossR=(c.y-a.y)*right-(d.y-b.y)*(b.z-c.z);
+                if (lossL>.84f*w*left) shear=std::min(shear,.84f*w*left/lossL);
+                if (lossR>.84f*w*right) shear=std::min(shear,.84f*w*right/lossR);
+            }
+            if (shear==1.f && !height) continue;
+            for (int i=0;i<W;++i)
+            {
+                Point& p=row[i];
+                const float y=upper[i].y+shear*(p.y-upper[i].y);
+                Point& previous=Previous[base+i];
+                previous.y+=y-p.y;
+                p.y=y;
+                const float before=p.x;
+                Project(p,f,sleeveBack);
+                if (p.x<before) previous.x=p.x-f.Velocity.x*Step;
+            }
+        }
     }
 
     void Advance(const Frame& f, bool initialFit=false)
@@ -451,6 +507,7 @@ struct Cloth
                 }
             }
         }
+        if (f.Aerodynamics) SeparateFolds(f,sleeveBack);
         // The initial collision projection fits the pattern over the current
         // body. It is not travel over 1/90 s. Start from rest in this pose.
         if (initialFit) Previous=Position;

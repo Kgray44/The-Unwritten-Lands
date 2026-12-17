@@ -43,14 +43,17 @@ Run [O00–O11](24-OPTIMIZATION-CAMPAIGN.md) alongside world and player experien
 
 The [Living Lens](27-LIVING-LENS.md) coordinates streaming, view relevance, prediction, culling, simulation LOD, adaptive quality, multiplayer interest and residency. [O11.0–O11.11](29-LIVING-LENS-QUALIFICATION.md) deliver incrementally alongside existing missions, starting with native audit, deterministic state model and local cosmetic trials. No dependency on finishing the whole series before playable releases.
 
+## First gameplay expansion (owner priority, 2026-12-17)
+Start [The Art of Discovery](30-ART-OF-DISCOVERY.md) now, with [Field Camera FC01–FC10](31-FIELD-CAMERA.md) and [Free Gaze FG01–FG10](32-FREE-GAZE.md) in parallel. Physical photography precedes full inventory, wardrobe/creator, wildlife, construction and engineering. Preserve existing quick photo and world progress. The release labels below are flexible, not gates.
+
 ## Incremental releases
 0.0.1 First Footsteps: generated region, movement, two views, first ocean, optional network test.
 0.0.2 Living Landscapes: additional biomes, improved terrain/shorelines, authoring preview.
 0.0.3 Living Sky: day/night, weather, responsive water/audio.
 0.0.4 Beyond Horizon: chunk streaming, maps/discovery, durable saves.
-0.0.5 First Tools: simple object interaction, resources and inventory.
+0.0.5 First Tools: physical camera and reusable equipment interaction; resources and inventory later.
 0.0.6 Somewhere to Call Home: placement/building, shared persistent structures.
 0.0.7 Forgotten World: modular ruins, caves, infrastructure and discovery.
 0.0.8 Age of Mechanisms: waterwheel, shaft, gears, loads; optional simplified engineering.
 0.0.9 Living Wilderness: wildlife, optional risk/combat, ecology.
-0.1.0 First Adventure: coherent integrated co-op loop and a broader accessibility and performance review. Later sailing, advanced engineering, settlements, photography, optional romance. Reorder as owner desires. Multiplayer compatibility stays throughout; actual feature-dependent network verification before claiming that feature works online, not a blanket advancement gate.
+0.1.0 First Adventure: coherent integrated co-op loop and a broader accessibility and performance review. Later sailing, advanced engineering, settlements, advanced photography, optional romance. Reorder as owner desires. Multiplayer compatibility stays throughout; actual feature-dependent network verification before claiming that feature works online, not a blanket advancement gate.

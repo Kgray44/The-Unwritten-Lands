@@ -3,6 +3,42 @@ import math
 import unreal as u
 
 
+class FoamCost:
+    """Unconstrained time, one fixed lens per run. No per-frame diagnostics."""
+    def __init__(self,island,pawn,mid,along,yaw,now):
+        self.start=now
+        self.stage=0
+        self.island=island
+        outlet="-MeasureOutlet" in u.SystemLibrary.get_command_line()
+        foot=mid-along*12.
+        pawn.character_movement.stop_movement_immediately()
+        pawn.set_actor_location_and_rotation(
+            u.Vector(foot.x,foot.y,island.sample_environment(foot).floor_z+117.),
+            u.Rotator(roll=0.,pitch=0.,yaw=yaw),False,True)
+        aim=island.trace_creek_course()[-1] if outlet else foot
+        eye=aim+(u.Vector(-250.,-115.,295.) if outlet else u.Vector(115.,-23.,66.))
+        self.lens=pawn.get_component_by_class(u.CameraComponent)
+        self.lens.set_absolute(True,True,False)
+        self.lens.set_world_location_and_rotation(eye,u.MathLibrary.find_look_at_rotation(eye,aim),False,True)
+        self.eye=eye
+        self.meter=u.GameplayStatics.get_player_camera_manager(pawn.get_world(),0)
+        assert island.set_rain_intensity(.85)
+        u.log(f"GENESIS_FOAM_COST outlet={int(outlet)} eye={eye}")
+
+    def tick(self,now,send):
+        elapsed=now-self.start
+        if self.stage==0 and elapsed>=4.:
+            assert (self.meter.get_camera_location()-self.eye).length()<1.
+            send("CsvProfile START")
+            self.stage=1
+        elif self.stage==1 and elapsed>=14.:
+            send("CsvProfile STOP")
+            assert (self.meter.get_camera_location()-self.eye).length()<1.
+            assert self.island.ground_wetness(now)>.2
+            self.stage=2
+        return self.stage==2 and elapsed>=16.
+
+
 class ContactSurvey:
     def __init__(self,world,island,pawn,stream,mid,along,yaw,now):
         self.world,self.island,self.pawn,self.stream=world,island,pawn,stream
@@ -10,6 +46,9 @@ class ContactSurvey:
         args=u.SystemLibrary.get_command_line()
         self.foam="-StreamFoamAudit" in args
         self.control="-StreamFoamControl" in args
+        self.legs_hidden="-HideLegFoam" in args
+        if self.legs_hidden:
+            assert self.foam and not self.control
         self.weather=iter(())
         self.shower="-FleckShower" in args
         if self.shower:
@@ -119,7 +158,7 @@ class ContactSurvey:
                 r=camera.get_camera_rotation()
                 u.log(f"GENESIS_FOAM_VIEW {action} t={now:.5f} x={self.eye.x:.4f} y={self.eye.y:.4f} "
                       f"z={self.eye.z:.4f} pitch={r.pitch:.5f} yaw={r.yaw:.5f} fov={camera.get_fov_angle():.4f} "
-                      f"control={int(self.control)}")
+                      f"control={int(self.control)} hidden={int(self.legs_hidden)}")
             if action in ("idle","side"):
                 assert count==2 and self.pawn.get_velocity().length()<1.
             elif action=="turn":
@@ -127,6 +166,9 @@ class ContactSurvey:
             send("Shot")
         if self.control and due==11.:
             u.log("GENESIS_FOAM_CONTROL PASS")
+            return True
+        if self.legs_hidden and due==11.:
+            u.log("GENESIS_LEG_CONTROL PASS")
             return True
         self.event=next(self.events)
         return False

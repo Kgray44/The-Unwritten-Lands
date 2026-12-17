@@ -44,4 +44,7 @@ Record time-to-first-input, input-to-motion behavior where measurable, camera co
 
 ## Decision boundaries
 
-The three roles and two additional tracks in guide 22 own incremental delivery. The owner may revise the visual identity and feature order. Prefer reversible native Unreal assets, settings and focused patches. Do not silently change saved world identity, movement authority, normal gameplay rules, storage constraints or asset licensing. Do not claim any future feature as implemented without evidence.
+The three roles and scoped tracks in guides 22 and 30 own incremental delivery. The owner may revise the visual identity and feature order. Prefer reversible native Unreal assets, settings and focused patches. Do not silently change saved world identity, movement authority, normal gameplay rules, storage constraints or asset licensing. Do not claim any future feature as implemented without evidence.
+
+## First gameplay priority (2026-12-17)
+The owner prioritizes [The Art of Discovery](30-ART-OF-DISCOVERY.md): physical photography and natural first/third-person view as the first new meaningful activity. The camera is available without grinding, the world remains live, and pictures become private personal memories through the existing journal. Full identity/wardrobe, ambient wildlife, construction and engineering are deferred, not removed from the vision.

@@ -4,6 +4,13 @@
 
 int main()
 {
+    assert(Coast::SheddingRate(0.,1.,1.)==0.);
+    assert(Coast::SheddingRate(.08,1.,1.)==0.);
+    assert(Coast::SheddingRate(1.,0.,1.)==0.);
+    assert(Coast::SheddingRate(1.,1.,0.)==0.);
+    assert(Coast::SheddingRate(.4,1.,1.)<Coast::SheddingRate(.75,1.,1.));
+    assert(Coast::SheddingRate(6.,1.,1.)==9.);
+    assert(Coast::SheddingRate(1.,.5,.5)==2.25);
     for (int sign : {-1,1})
     {
         double x=75.,y=0.;

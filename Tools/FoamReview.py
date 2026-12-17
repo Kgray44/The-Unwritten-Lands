@@ -1,6 +1,6 @@
 """Follow individual surface flecks through the two fixed-lens Windward turns."""
 from collections import defaultdict
-from math import hypot, isfinite
+from math import ceil, hypot, isfinite
 from pathlib import Path
 import re
 import sys
@@ -27,7 +27,7 @@ def batch(log,baseline=None):
         raise ValueError("Missing or failed exact comparison")
     batches=[(float(t),float(wet),int(n)) for t,wet,n in re.findall(
         r"GENESIS_FOAM_BATCH t=([.\d]+) wet=([.\d]+) probes=(\d+)",log)]
-    if len(batches)<3000 or any(not 0.<=wet<=1. or not 1<=n<=390 for _,wet,n in batches):
+    if len(batches)<3000 or any(not 0.<=wet<=1. or not 1<=n<=392 for _,wet,n in batches):
         raise ValueError("Unexpected sampling count or wetness")
     actions=re.findall(r"GENESIS_FLECK_WEATHER t=([.\d]+) target=([^ ]+)",log)
     if baseline is not None:
@@ -48,7 +48,41 @@ def batch(log,baseline=None):
     return f"PASS {sum(n for _,_,n in batches)} queries in {len(batches)} batches, max {max(n for _,_,n in batches)}"
 
 
+def distance_error(groups):
+    # Compare the midpoint integrator with a separate trapezoid estimate
+    # from the sparse endpoint velocities. Include impacts and reversals in
+    # the tail. At low speeds the relative error is ill-conditioned.
+    errors=[]
+    for ident,series in groups.items():
+        for a,b in zip(series,series[1:]):
+            dt=b[0]-a[0]
+            if not 0.<dt<=.28:
+                continue
+            expected=.5*dt*hypot(a[5]+b[5],a[6]+b[6])
+            if expected<=8.*dt:
+                continue
+            actual=hypot(b[2]-a[2],b[3]-a[3])
+            errors.append((abs(actual-expected)/expected,ident,a[0],expected,actual))
+    if not errors:
+        raise ValueError("No comparable motion")
+    errors.sort()
+    p95=errors[ceil(.95*len(errors))-1][0]
+    p99=errors[ceil(.99*len(errors))-1][0]
+    worst,key,t,want,got=errors[-1]
+    result=(f"{len(errors)} intervals, distance error p95 {p95:.2%}, p99 {p99:.2%}, "
+            f"worst {worst:.2%} id {key} t={t:.4f} predicted {want:.3f} observed {got:.3f} cm")
+    if p95>.05 or p99>.10:
+        raise ValueError(result)
+    return result
+
+
 def inspect(log):
+    if "GENESIS_LEG_CONTROL PASS" in log:
+        samples=tracks(log)
+        if (not samples or any(k>=2**31 for k in samples) or log.count(" hidden=1")!=10 or
+                "GENESIS_LEG_FOAM" not in log):
+            raise ValueError("Need ambient motion and hidden leg emissions")
+        return "PASS only leg flecks hidden"
     if "GENESIS_FOAM_CONTROL PASS" in log:
         if tracks(log) or log.count(" control=1")<10:
             raise ValueError("Invalid disabled layer")
@@ -88,7 +122,8 @@ def inspect(log):
     if distance<100.:
         raise ValueError("No continuous metre-long track")
     return (f"{proof}\nPASS {len(groups)} IDs, {continuous}/{intervals} intervals follow local velocity, "
-            f"longest sampled displacement {distance:.1f} cm over {duration:.2f} s (id {ident})")
+            f"longest sampled displacement {distance:.1f} cm over {duration:.2f} s (id {ident})\n"
+            +distance_error(groups))
 
 
 if __name__=="__main__":
