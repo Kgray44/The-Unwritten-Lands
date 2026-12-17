@@ -13,6 +13,7 @@
 #include "Engine/LocalPlayer.h"
 #include "ExplorerExpression.h"
 #include "Engine/SkeletalMesh.h"
+#include "Misc/PackageName.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
@@ -170,8 +171,18 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
             if (bOutfit && !Walker->FindComponentByClass<UExplorerWardrobe>())
             {
                 auto* Dress = NewObject<UExplorerWardrobe>(Walker, NAME_None, RF_Transient);
-                Dress->TunicAsset = LoadObject<USkeletalMesh>(nullptr,
-                    TEXT("/Game/UnwrittenLands/Characters/Tailor/SK_HillTunic.SK_HillTunic"));
+                // Optional local refit. Keep the same leader-pose follower and material.
+                if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerRidge")) &&
+                    FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Tailor/SK_RidgeTunic")))
+                {
+                    Dress->TunicAsset = LoadObject<USkeletalMesh>(nullptr,
+                        TEXT("/Game/UnwrittenLands/Characters/Tailor/SK_RidgeTunic.SK_RidgeTunic"));
+                }
+                if (!Dress->TunicAsset)
+                {
+                    Dress->TunicAsset = LoadObject<USkeletalMesh>(nullptr,
+                        TEXT("/Game/UnwrittenLands/Characters/Tailor/SK_HillTunic.SK_HillTunic"));
+                }
                 Dress->BootsAsset = LoadObject<USkeletalMesh>(nullptr,
                     TEXT("/Game/UnwrittenLands/Characters/Tailor/SK_HillBoots.SK_HillBoots"));
                 if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerBriar")))
