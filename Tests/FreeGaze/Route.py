@@ -38,7 +38,10 @@ class Route:
         self.events = [(0.5, "+MouseX 10"), (.75, "-MouseX"), (1., "reset"), (1.2, "+W"),
                        (2.2, "+LeftShift"), (2.8, "-LeftShift"), (3., "-W"),
                        (3.4, "+LeftAlt"), (3.45, "+W"), (3.5, "+MouseX 12"),
-                       (3.8, "-MouseX"), (3.92, "-W"), (4.05, "-LeftAlt"), (4.65, "reset"),
+                       # Removing ANY forced input flushes ALL pressed keys in UE 5.9.
+                       # Send zero and postpone unrelated releases until the hold is complete.
+                       (3.8, "+MouseX 0"), (4.05, "-LeftAlt"), (4.1, "-MouseX"), (4.15, "-W"),
+                       (4.65, "reset"),
                        (4.8, "+RightMouseButton"), (5.6, "-RightMouseButton"),
                        (6.4, "+SpaceBar"), (6.5, "-SpaceBar"), (6.52, "+V"), (6.56, "-V"),
                        (7.5, "+V"), (7.55, "-V"), (8.1, "toggle"), (8.24, "toggle"),
@@ -98,7 +101,12 @@ class Route:
         assert abs(at(2.1)[4]-430) < 2 and abs(at(2.7)[4]-760) < 2
         if trial:
             assert abs(wrap(at(3.85)[7]-at(3.85)[8])) > 2 and abs(wrap(at(3.85)[8])) < 1
+            held = [s[7] for s in self.samples if 3.85 <= s[0] <= 4.05]
+            assert len(held) >= 10 and max(held)-min(held) < .01, held
             assert abs(wrap(at(4.6)[7])) < 1
+            inside = [r[5] for r in self.samples if 8.1 <= r[0] <= 8.94]
+            assert any(130 < gap < 260 for gap in inside)
+            assert max(abs(b-a) for a, b in zip(inside, inside[1:])) < 30.
         assert abs(at(5.55)[10]-45) < 1 and abs(at(6.35)[10]-90) < 1
         assert at(7.1)[5] < 115 and at(7.1)[12] and at(8.05)[5] > 255 and not at(8.05)[12]
         assert max(r[3] for r in self.samples if not r[11]) > 65 and at(7.9)[11]

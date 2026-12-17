@@ -38,6 +38,18 @@ struct FGazeView
     bool bObstructed = false;
 };
 
+// Game-thread hints for Living Lens. Use the existing render view for
+// actual culling. These samples carry no authority or streaming ownership.
+struct FGazeIntent
+{
+    FGazeView Current, Predicted;
+    FVector Destination = FVector::ZeroVector;
+    FVector2D OrbitDegreesPerSecond = FVector2D::ZeroVector;
+    FIntPoint OutputPixels = FIntPoint::ZeroValue;
+    float EyeWeight = 0.f;
+    bool bTowardEye = false, bEquipment = false, bCut = false;
+};
+
 // No world scan, pawn replacement or camera actor. Keep stock when the flag is absent.
 UCLASS()
 class UFreeGazeLocal : public ULocalPlayerSubsystem
@@ -49,6 +61,7 @@ public:
     virtual void Deinitialize() override;
 private:
     TWeakObjectPtr<class APlayerCameraManager> Manager;
+    void PawnChanged(APawn* NewPawn);
 };
 
 UCLASS()
@@ -63,6 +76,7 @@ public:
     EGazePhase Observe(UActorComponent* Owner, FGazeToken Token, FGazeView& Out) const;
     bool Release(UActorComponent* Owner, FGazeToken Token);
     void Discontinuity();
+    bool ReadIntent(FGazeIntent& Out, struct FSceneViewProjectionData& Projection) const;
     virtual bool ProcessViewRotation(AActor* Target, float Dt, FRotator& Rotation, FRotator& Delta) override;
     virtual bool ModifyCamera(float Dt, FMinimalViewInfo& View) override;
 
@@ -77,6 +91,15 @@ public:
     UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="80"))
     float RecoveryRate = 12.f;
 
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="1"))
+    float SwitchSeconds = .4f;
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="4"))
+    float SprintDegrees = 0.f;
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="60"))
+    float LookAheadCm = 0.f;
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="1"))
+    float HeadMotion = 0.f;
+
 private:
     TWeakObjectPtr<ACharacter> Walker;
     TWeakObjectPtr<USpringArmComponent> Arm;
@@ -84,6 +107,14 @@ private:
     uint64 Generation = 0;
     FGazeRequest Optics;
     FGazeView Last;
+    FGazeIntent Intent;
+    FreeGaze::FBlend Blend, Raise;
+    FVector ThirdSocket = FVector::ZeroVector;
+    FVector Ahead = FVector::ZeroVector;
+    double ArmCm = 325., Sprint = 0., BobPhase = 0.;
+    float LensFov = 90.f;
+    FVector LensOffset = FVector::ZeroVector;
+    bool bNearBody = false;
     bool bReady = false;
     FVector Previous = FVector::ZeroVector, Offset = FVector::ZeroVector;
     FRotator Orbit = FRotator::ZeroRotator;
@@ -91,6 +122,7 @@ private:
     bool bHeld = false;
     bool bReset = true;
     FreeGaze::FClearance Clearance;
+    bool Owns(UActorComponent* Owner, FGazeToken Token) const;
     bool Matches(UActorComponent* Owner, FGazeToken Token) const;
     ACharacter* ActiveWalker() const;
     void Cancel();

@@ -34,6 +34,27 @@ int main()
         }
         X=Lag(Peak,-760.*.12,22.,.12,38.);
         assert(X>0. && X<38.);
+        FBlend View;
+        T=0.;
+        double PrevBlend=0.;
+        while (T<.4)
+        {
+            double Dt=std::min(Step(),.4-T);
+            T+=Dt;
+            double AlphaNow=View.Advance(true,Dt,.4,false);
+            assert(AlphaNow>=PrevBlend && AlphaNow<=1.);
+            PrevBlend=AlphaNow;
+        }
+        assert(PrevBlend==1.);
+        for (int I=0; I<100; ++I)
+        {
+            double Up=View.Advance(false,.12,.4,false);
+            assert(Up>0. && Up<1. && View.Advance(true,0.,.4,false)==Up);
+            assert(View.Advance(true,.12,.4,false)==1.);
+        }
+        assert(View.Advance(false,.01,0.,false)==0.);
+        assert(View.Advance(true,.01,.5,true)==1.);
+        assert(View.Advance(false,1.,.5,false)==0.);
         FClearance Arm;
         assert(Arm.Solve(325.,325.,.01,12.,true)==325.);
         assert(Arm.Solve(325.,125.,.01,12.,false)==125.);

@@ -20,6 +20,24 @@ inline double Lag(double Offset, double Travel, double Rate, double Dt, double L
     return std::clamp(Offset * (1.-A) - Travel * (A / (Rate * Dt)), -Limit, Limit);
 }
 
+// A single phase is shared by both directions. Reversal walks back along
+// the same curve from the current value even when neither endpoint was reached.
+struct FBlend
+{
+    double Phase = 0.;
+
+    double Advance(bool In, double Dt, double Duration, bool Snap)
+    {
+        if (Snap || !(Duration>0.) || !std::isfinite(Duration) || !std::isfinite(Dt) || Dt>.5)
+            Phase = In ? 1. : 0.;
+        else if (Dt>0.)
+            Phase = std::clamp(Phase + (In ? Dt : -Dt)/Duration, 0., 1.);
+        if (Phase < 1.e-6) Phase = 0.;
+        if (Phase > 1.-1.e-6) Phase = 1.;
+        return Phase*Phase*(3.-2.*Phase);
+    }
+};
+
 struct FClearance
 {
     double Length = 0.;
