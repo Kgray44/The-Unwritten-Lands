@@ -31,7 +31,44 @@ def meter():
     return "\n".join(rows + lines[-2:])
 
 
+def submitted():
+    log = meter().replace("-WayfinderMeterCost", "-WayfinderMeterCost -WayfinderMeterAudit")
+    for i, condition in enumerate((0, 1, 2, 1, 2, 0, 2, 0, 1)):
+        key = f"WAYFINDER profile={i}"
+        log = log.replace(key, f"GENESIS_METER window={i} condition={condition} first={100+225*i} "
+                          f"last={280+225*i} checked=181 submitted={181 if condition == 2 else 0} "
+                          f"faults=0 wall_us=3000000\n"+key)
+    return log
+
+
 class ExperienceTests(unittest.TestCase):
+    def test_meter_requires_drawing_on_both_ends_of_each_wall_interval(self):
+        r = audit.profile(submitted().splitlines(), require_audit=True)
+        self.assertEqual((r["chart_submission"], r["presentation"], r["timing"]), ("PASS", "NOT RUN", "wall"))
+        self.assertEqual(sum(w["audit"]["submitted"] for w in r["windows"]), 543)
+        self.assertEqual(audit.profile(meter().splitlines())["chart_submission"], "NOT RUN")
+        for old in (meter(), fixture()):
+            with self.assertRaises(ValueError):
+                audit.profile(old.splitlines(), require_audit=True)
+
+    def test_reject_partial_or_mismatched_submission(self):
+        log = submitted()
+        event = next(s for s in log.splitlines() if "window=2" in s)
+        for before, after in [
+            (event, ""), (event, event+"\n"+event), ("submitted=181", "submitted=180"),
+            ("submitted=0", "submitted=1"), ("checked=181", "checked=180"), ("faults=0", "faults=1"),
+            ("window=2", "window=3"), ("window=2 condition=2", "window=2 condition=1"),
+            ("first=550 last=730", "first=551 last=731"), ("last=730", "last=729"),
+            ("wall_us=3000000", "wall_us=2900000"), ("-WayfinderMeterCost", ""),
+            ("-WayfinderMeterAudit", ""), ("-WayfinderMeterAudit", "-WayfinderMeterAudit=1"),
+            ("-game", "-game -WayfinderMeterAudit"), ("-game", "-game -FPS=60"),
+            ("-game", "-game -deterministic"), ("-game", "-game -benchmark"),
+        ]:
+            with self.subTest(before=before, after=after), self.assertRaises(ValueError):
+                audit.profile(log.replace(before, after, 1).splitlines())
+        with self.assertRaises(ValueError):
+            audit.profile(fixture().replace("-game", "-game -WayfinderMeterAudit").splitlines())
+
     def test_meter_compares_within_each_triplet(self):
         r = audit.profile(meter().splitlines())
         self.assertEqual(r["conditions"].count("off"), 3)
