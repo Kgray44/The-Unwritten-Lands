@@ -162,6 +162,48 @@ def route(world,pc,pawn,kit):
         yield from walk()
         u.log("FIELD_OPTICS PASS controls and file count")
 
+    if "-FieldFaces" in args:
+        assert "-FaceControls" in args
+        island = gs.get_actor_of_class(world,u.Island)
+        # Transient PIE copy only. Keep weather interpolation running.
+        island.set_editor_property("transition_seconds",1.5)
+        before = kit.verified_prints
+        yield from tap("C")
+        yield .4
+        if "-FieldEvidence" in args:
+            pc.set_control_rotation(u.Rotator(roll=0,pitch=-6,yaw=157))
+            yield .52
+            yield from evidence()
+            pc.set_control_rotation(u.Rotator(roll=0,pitch=0,yaw=0))
+            yield .45
+        yield from tap("RightMouseButton")
+        yield .72
+        for i,key_name in enumerate(("One","Two","Three","Four","Five")):
+            yield from tap(key_name)
+            yield 2.5
+            now = gs.get_time_seconds(world)
+            sample = island.climate_at(now)
+            expected = island.get_editor_property("faces")[i]
+            assert sample.get_editor_property("title")==expected.get_editor_property("title")
+            for key_name in ("rain","wind","swell","moon","light"):
+                assert abs(sample.get_editor_property(key_name)-expected.get_editor_property(key_name))<.001
+            u.log(f"FIELD_FACE {i} {sample.get_editor_property('title')}")
+            yield from shot()
+            assert gs.get_time_seconds(world)>now
+        yield from tap("C")
+        yield .82
+        check(0,False)
+        assert kit.verified_prints==before+5
+        yield from tap("P")
+        assert pc.local_walk_state().clean_view
+        yield from tap("O")
+        yield .45
+        assert pc.local_walk_state().clean_view
+        yield from tap("P")
+        assert not pc.local_walk_state().clean_view
+        yield from walk()
+        u.log("FIELD_FACES PASS")
+
 
 def tick(dt):
     global start,last,step
@@ -186,10 +228,11 @@ def tick(dt):
             kit = pawn.get_component_by_class(u.FieldCamera)
             assert kit
             start = route(world,pawn.get_controller(),pawn,kit)
-        now = gs.get_real_time_seconds(world)
+        now = gs.get_time_seconds(world)
         if last is None or now>=last:
             step += 1
-            last = now+next(start)
+            delay = next(start)
+            last = 0. if gs.is_game_paused(world) else now+delay
     except StopIteration:
         finish("PASS")
     except Exception:
