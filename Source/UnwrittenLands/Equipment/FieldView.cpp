@@ -1,5 +1,6 @@
 #include "FieldCamera.h"
 #include "../Horizon.h"
+#include "../Character/ExplorerGear.h"
 #include "../UI/WayfinderPreferences.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/Canvas.h"
@@ -95,7 +96,7 @@ bool UFieldCamera::FrameReady(AHorizonController& PC)
     if (PC.GetPawn()!=GetOwner() || PC.GetViewTarget()!=GetOwner() || !PC.PlayerCameraManager ||
         PC.IsPaused() || PC.bShowMouseCursor || Action.State!=FieldKit::Phase::Capturing) return false;
     const auto* HUD=Cast<AWaymarkHUD>(PC.GetHUD());
-    if (!HUD || HUD->CaptureFrame!=GFrameCounter) return false;
+    if (!HUD || HUD->CaptureFrame!=GFrameCounter || FinderFrame!=GFrameCounter) return false;
 #if FIELD_HAS_COORDINATOR
     if (GazeId)
     {
@@ -143,6 +144,20 @@ void UFieldCamera::BeginFinderFrame()
     EndFinderFrame();
     auto* PC=Driver.Get();
     if (!PC || !Looking() || !CanvasOwner.IsValid() || PC->GetGameInstance()->GetLocalPlayers().Num()!=1) return;
+    // The first-person garment and hands are separate owner-only components.
+    // Hide only the local near mesh for the draw. V can recreate it.
+    if (PC->GetPawn()!=GetOwner() || PC->GetViewTarget()!=GetOwner()) return;
+    if (const auto* Gear=GetOwner()->FindComponentByClass<UExplorerGear>(); Gear && IsValid(Gear->NearBody))
+    {
+        const TWeakObjectPtr<UPrimitiveComponent> Near(Gear->NearBody.Get());
+        if (!PC->HiddenPrimitiveComponents.Contains(Near))
+        {
+            PC->HiddenPrimitiveComponents.Add(Near);
+            MaskedBody=Near;
+            MaskOwner=PC;
+        }
+    }
+    FinderFrame=GFrameCounter;
     auto* HUD=Cast<AWaymarkHUD>(PC->GetHUD());
     if (HUD && !HUD->GuideOpen && !HUD->CleanView && HUD->CaptureFrame!=GFrameCounter)
     {
@@ -153,6 +168,9 @@ void UFieldCamera::BeginFinderFrame()
 
 void UFieldCamera::EndFinderFrame()
 {
+    if (auto* PC=MaskOwner.Get()) PC->HiddenPrimitiveComponents.RemoveSingle(MaskedBody);
+    MaskedBody.Reset();
+    MaskOwner.Reset();
     if (Suppressed.IsValid()) Suppressed->CleanView=false;
     Suppressed.Reset();
 }
@@ -328,8 +346,12 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
         {
             FLinearColor Light=Ink;
             Light.A*=Alpha;
-            HUD->DrawLine(A,B,C,D,{0.f,0.f,0.f,.46f*Alpha},Scale+1.6f);
-            HUD->DrawLine(A,B,C,D,Light,Scale);
+            const float Width=FMath::Max(1.f,Scale);
+            const float Left=FMath::Min(A,C)-(A==C ? Width*.5f : 0.f);
+            const float Top=FMath::Min(B,D)-(B==D ? Width*.5f : 0.f);
+            const float DX=FMath::Max(Width,FMath::Abs(C-A)),DY=FMath::Max(Width,FMath::Abs(D-B));
+            HUD->DrawRect({0.f,0.f,0.f,.46f*Alpha},Left-.8f,Top-.8f,DX+1.6f,DY+1.6f);
+            HUD->DrawRect(Light,Left,Top,DX,DY);
         };
         if (Grid) for (int I=1;I<=2;++I)
         {

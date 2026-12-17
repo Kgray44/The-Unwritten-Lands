@@ -138,6 +138,9 @@ private:
     FDelegateHandle DrawHandle, RenderHandle, BeforeHUD, AfterHUD;
     TWeakObjectPtr<class UGameViewportClient> CanvasOwner;
     TWeakObjectPtr<class AWaymarkHUD> Suppressed;
+    TWeakObjectPtr<AHorizonController> MaskOwner;
+    TWeakObjectPtr<UPrimitiveComponent> MaskedBody;
+    uint64 FinderFrame=0;
     void BeginFinderFrame();
     void EndFinderFrame();
     UPROPERTY(Transient) TObjectPtr<USoundWave> Click;

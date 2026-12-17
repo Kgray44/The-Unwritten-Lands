@@ -112,6 +112,9 @@ def route(world,pc,pawn,kit):
         yield .54
         check(4,first if "-FreeGaze" in args else True)
         assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-39.598)<.1
+        if first:
+            pc.set_control_rotation(u.Rotator(roll=0,pitch=-17,yaw=0))
+            yield .3
         yield from tap("F")
         if "-FieldSound" in args:
             assert bool(kit.silent_shutter)==first
@@ -120,6 +123,9 @@ def route(world,pc,pawn,kit):
         yield from tap("Insert")
         yield from evidence()
         yield from shot()
+        if first:
+            pc.set_control_rotation(u.Rotator(roll=0,pitch=0,yaw=0))
+            yield .2
         yield from tap("RightMouseButton")
         yield .41
         check(2,first)
@@ -246,6 +252,7 @@ def route(world,pc,pawn,kit):
         assert abs(lens()-39.598)<.1
         yield from shot()
         key("RightShift",True)
+        yield .08
         for i in range(3):
             yield from tap("MouseScrollUp")
         key("RightShift",False)
@@ -264,6 +271,7 @@ def route(world,pc,pawn,kit):
         for i in range(6):
             yield from tap("Z")
         key("LeftControl",True)
+        yield .08
         for i in range(7):
             yield from tap("MouseScrollDown")
         key("LeftControl",False)
@@ -302,7 +310,8 @@ def route(world,pc,pawn,kit):
         yield .72
         for i,key_name in enumerate(("One","Two","Three","Four","Five")):
             yield from tap(key_name)
-            yield 2.5
+            # Sea settles at 1.8 times the 1.5 second atmosphere duration.
+            yield 3.1
             now = gs.get_time_seconds(world)
             sample = island.climate_at(now)
             expected = island.get_editor_property("faces")[i]

@@ -285,7 +285,7 @@ void UFieldCamera::Present()
         const auto& POView=PC->PlayerCameraManager->GetCameraCacheView();
         const auto Basis=Walker->GetActorTransform().Inverse();
         auto FromEye=[&](FVector Offset){return Basis.TransformPosition(POView.Location+POView.Rotation.RotateVector(Offset));};
-        Hold=FromEye({27.,5.,-12.});
+        Hold=FromEye({23.,4.,-10.});
         Raise=FromEye({15.,.64,-4.08});
         Orientation=Aim+FRotator(-12.*(1.-Eye),0.,9.*(1.-Lift));
     }
