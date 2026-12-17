@@ -109,9 +109,9 @@ struct Discharge
             }
     }
 
-    void Apply(const Rill& river,RillVertex& v,int first,int last) const
+    double Apply(const Rill& river,RillVertex& v,int first,int last) const
     {
-        if (!End || v.Depth<=0.) return;
+        if (!End || v.Depth<=0.) return 1.;
         int i=first-1;
         while (i+1<last && river.Path[i+1].Along<v.Along) ++i;
         const auto& a=river.Path[i];
@@ -124,6 +124,7 @@ struct Discharge
         const double scale=std::min(gain,Cap/std::max(1.e-9,speed));
         v.VX*=scale;
         v.VY*=scale;
+        return scale;
     }
 };
 }

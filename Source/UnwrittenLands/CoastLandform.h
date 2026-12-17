@@ -40,7 +40,7 @@ inline double SmoothMin(double a, double b, double width)
     return std::min(a,b)-.25*overlap*overlap/width;
 }
 
-inline double Height(const Field& field, double x, double y)
+inline double Height(const Field& field, double x, double y, bool erode=false)
 {
     const double scale = field.Radius/512.;
     const double u=x/scale, v=y/scale;
@@ -83,7 +83,22 @@ inline double Height(const Field& field, double x, double y)
     z = Mix(z,route,shore.Bay*Ramp(-52.,-10.,s));
     z = Mix(z,-24.,Ramp(467.,500.,radius));
     const double landing = Mix(9.-.055*x,z,Ramp(10.,46.,std::sqrt(x*x+y*y)));
-    return std::round(100.*landing)*.01;
+    if (!erode || s<=65. || landing<=25.) return std::round(100.*landing)*.01;
+
+    // v6. Replace the folded noise cusp with a quadratic crown matching
+    // both the old flank and its slope at the join. Vary the erosion radius
+    // slowly along the ridge so adjoining peaks keep distinct silhouettes.
+    const double width=.226+.052*field.Noise(u,v,126.,312);
+    const double crown=std::max(0.,width-(1.-ridge));
+    const double worn=ridge-.5*crown*crown/width;
+    const double summit=.47*field.Relief*(worn*worn-ridge*ridge)*Ramp(37.,267.,s);
+    // The beach gradient and scarp vary rapidly between neighbouring bays.
+    // Inland, transition those terms to a broad shoulder with residual rock.
+    const double shoulder=.87*(14.4-run/std::sqrt(1.+run*run/289.))-.44*crags-.48*rise;
+    const double basin=1.-Ramp(112.,172.,radius);
+    const double upland=Ramp(25.+14.*basin,46.+8.*basin,landing);
+    const double exposure=(1.-shore.Bay)*Ramp(10.,46.,std::sqrt(x*x+y*y))*Ramp(65.,158.,s)*upland;
+    return std::round(100.*(landing+exposure*(summit+shoulder)))*.01;
 }
 }
 
@@ -91,7 +106,7 @@ inline double Height(const Field& field, double x, double y)
 // Version selection and rejection of unknown versions belong to the recipe.
 inline double TerrainHeight(const Field& field, int version, double x, double y)
 {
-    return HasCoves(version) ? LandformV3::Height(field,x,y) : field.Height(x,y);
+    return HasCoves(version) ? LandformV3::Height(field,x,y,version==6) : field.Height(x,y);
 }
 
 // Pass the sampled mesh elevation in metres. The masks can be used directly

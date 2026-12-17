@@ -12,6 +12,10 @@ assert all(flag in args for flag in ("-CreekReview","-WaymarkTest","-unattended"
 timing="-WakeProfile" in args
 side_view="-WakeSide" in args
 step_review="-StepReview" in args
+foot_survey="-FootSurvey" in args
+if foot_survey:
+    assert step_review and "-StepBurst" not in args and "-OutletSaved" in args
+    assert "-Deterministic" in args and "-fps=60" in args and "-CoastShots" in args
 step_burst="-StepBurst" in args
 # The 60 Hz review enters the return pocket after turning upstream.
 # Use the measured leading ball offset relative to the starting capsule.
@@ -84,7 +88,7 @@ if player_launched():
     raise SystemExit
 bank_version=next((int(word.split("=")[1]) for word in args.split() if word.startswith("-BankVersion=")),None)
 if bank_version is not None:
-    assert bank_version in (3,4,5) and not player_launched()
+    assert bank_version in (3,4,5,6) and not player_launched()
     gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("new_world_version",bank_version)
 drainage_views="-DrainageViews" in args
 survey_seed=next((int(s.split("=")[1]) for s in args.split() if s.startswith("-DrainageSeed=")),None)
@@ -119,7 +123,7 @@ if selected:
     mat=u.load_asset("/Game/UnwrittenLands/Environment/"+selected[0])
     assert mat
     gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("bank_material",mat)
-deadline=time.monotonic()+(110. if blend_review or lace_review else 85.)
+deadline=time.monotonic()+(165. if foot_survey else 110. if blend_review or lace_review else 85.)
 stage=0
 done=False
 
@@ -167,6 +171,7 @@ def tick(dt):
     global tide,jet,freeze,phase
     global blends,settings,lace_default,lace_frame
     global dry_flux,flow_sections,dry_jet,tidal_points,spray_frame
+    global survey
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(token)
@@ -576,6 +581,13 @@ def tick(dt):
                                 if isinstance(c.get_material(0),u.MaterialInstanceDynamic)
                                 and c.get_material(0).get_editor_property("parent")==island.get_editor_property("creek_material"))
                     pc.toggle_clean_view()
+                    if foot_survey:
+                        from FootSurvey import ContactSurvey
+                        assert recipe.get_editor_property("seed")==1166
+                        survey=ContactSurvey(world,island,pawn,stream,mid,along,yaw,now)
+                        stage=100
+                        start=now
+                        return
                 if timing:
                     send("CsvProfile START")
                 stage=41
@@ -590,6 +602,11 @@ def tick(dt):
             stage=1
             return
         t=now-start
+        if stage==100:
+            if survey.tick(now,send):
+                u.log("GENESIS_CONTACT_SURVEY PASS")
+                finish()
+            return
         if spray_review and shot==3 and stage in (90,93) and spray_frame<24:
             # Sample an approaching and receding wave, including the
             # interval before the ordinary 8 s and 10.1 s review shots.
