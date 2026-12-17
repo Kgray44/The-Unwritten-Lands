@@ -1,4 +1,4 @@
-"""Fit the Lark underlayer to the upper skull, preserving the moving roots.
+"""Fit the crown and reveal the moving ends of the Lark cut at the nape.
 
 This is an authoring transform in head-local centimetres, applied once.
 The same two moving guide layers still drive the entire exported cut.
@@ -13,10 +13,23 @@ def _ease(t):
     return t*t*(3.-2.*t)
 
 
-def _fit(point,release,tip):
+def _nape(point,loose):
+    x,y,z = point
+    if x>=-.4 or z>=3.8:
+        return point
+    # Leave the temple fit and the ear cover alone. Bring the low
+    # curved edge up behind the trailing locks so the tips separate.
+    blend = _ease((3.8-z)/12.)*_ease((-x-.4)/5.8)
+    if loose:
+        fall = _ease((3.8-z)/9.5)*_ease((-x-4.)/4.5)
+        return (x-.12*fall,y,z-(1.78+.72*_ease((3.2-abs(y))/3.2))*fall)
+    return (x-.26*blend,y,z+(2.65+.50*_ease((3.6-abs(y))/3.6))*blend)
+
+
+def _fit(point,release,tip,loose):
     x,y,z = point
     if z<=4.8:
-        return point
+        return _nape(point,loose)
     dx,dz = x-.35,z-5.55
     # The upper skin vertices fit inside the 1.04 ellipsoid. Its
     # smallest principal radius bounds available clearance from below.
@@ -51,12 +64,17 @@ def tailor(data):
         p = points[i]
         release = loose*_ease((weight-.01)/.33)
         tip = loose*_ease((weight-.5)/.45)
-        q = _fit(p,release,tip)
+        # The 96 Lark surface strokes are arches with both ends tucked
+        # into the shell. Follow the shortened base at the neck. Only
+        # the original free-ended locks extend past it.
+        trailing = loose if i<22589 else 0.
+        q = _fit(p,release,tip,trailing)
         if p is q:
             continue
         # Transform the authored normals by the cofactor of the local
         # derivative. Retain the smooth normals across UV seams.
-        a,b,c = (_add(_fit(_add(p,e),release,tip),_fit(_add(p,e,-1.),release,tip),-1.) for e in axes)
+        a,b,c = (_add(_fit(_add(p,e),release,tip,trailing),
+                      _fit(_add(p,e,-1.),release,tip,trailing),-1.) for e in axes)
         u,v,w = _cross(b,c),_cross(c,a),_cross(a,b)
         x,y,z = normals[i]
         normals[i] = _unit(tuple(x*d+y*e+z*f for d,e,f in zip(u,v,w)))
