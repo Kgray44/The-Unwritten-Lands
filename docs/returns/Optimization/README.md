@@ -367,3 +367,19 @@ The initial 065 source composition refused seven stale trial checks. Reviewed up
 [O03 and O00](O03-Opening.md#066--cloud-pass-comparison-before-sprint-release) · `65f24a8` on `codex/optimization-trials` compares the same first 14 retained sprint rows and the complete pre-release segment. Median cloud shadow cost exceeded the corresponding repeat by more than 100× in both incidents and both comparisons. Ordinary shadow, water and post-processing scopes showed much smaller changes. A separate test on 11 later runs found that 159/586 new slow rows followed elevated render waits in the same input phase.
 
 **PASS** for 270 combined tests against `a31d225`, 27 closed timing captures, 26 packaged smoke records and independent recalculation of 14 scope medians for both windows on five runs. **FAIL** for opening frame pacing. **NOT RUN** for causal attribution, live profiling or an integrated speedup. Core retains the unchanged render controls. Next inspect the per-view cloud and wait paths before a quality change.
+
+## Integrated test rehearsal before 067
+
+[O10](O10.md#integrated-campaign-test-inputs) · On Core's local pre-067 integration `59b5135`, combined with [#11](https://github.com/Kgray44/The-Unwritten-Lands/pull/11) `25c067e`, [#30](https://github.com/Kgray44/The-Unwritten-Lands/pull/30) `3137830` and #9 `76ec9b5`, the current 318 tests and 56 historical executions passed. Use `python -B -m Tools.Performance.Qualification.CampaignTests` on the full composition. **FAIL** for naive discovery on a single revision. Three reviewers checked the integration and the 066 contact routes. **NOT RUN** for live timing or 067 acceptance. Later source changes need a separate run.
+
+## 067 · Wren Host
+
+[O10](O10.md#067--wren-at-the-ford) and [O07](O07.md#067--engine-fps-and-wren) · `0d1fee9` verifies Core `1d05797` using `Opening --wren`. Three read-only reviewers returned on the same Host route. Engine frame p95 was 31.07 ms and GPU p95 was 16.14 ms. The earlier cloud slowdown did not recur. The new FPS display measures engine intervals. No attribution to Wren, river changes or overlay.
+
+**PASS** for 306 current and 73 historical executions using the combined 067 tooling rehearsal, plus 28 closed captures and 26 packaged startup records. `bc44dee` preserves 17 historical modules against their reviewed inputs. Keep [#11](https://github.com/Kgray44/The-Unwritten-Lands/pull/11) `25c067e` and [#30](https://github.com/Kgray44/The-Unwritten-Lands/pull/30) `3f5e338` with this return. **FAIL** for the 60 Hz target. **NOT RUN** for live qualification. Core owns the new controls, integration and publication.
+
+## 068 · Isolating character work
+
+[O07](O07.md#068--walker-cost-in-the-local-pair) · `ca318d1` separates the Wren and ClassicWalker controls. The local Wren pair averaged 1.307 ms in five named game-thread scopes, including 1.208 ms cloth. The observed frame p95 gap was +.048 ms over Classic. No quality change or causal FPS claim.
+
+**PASS** for 312 current tests and 73 historical executions on `0769a37` with this reader and the same #11 and #30 revisions as above, plus the prior archive and both 068 captures. **FAIL** for 60 Hz mean. **NOT RUN** for sustained performance or equivalent repeated trials. Core and Embodiment own runtime changes.

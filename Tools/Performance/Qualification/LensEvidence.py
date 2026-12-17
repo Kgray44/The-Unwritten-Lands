@@ -15,7 +15,7 @@ def control(command, enabled, *, facet_saved=False, outlet_saved=False):
         raise ValueError("Mismatched saved river outlet selector")
 
 
-def runoff(text, *, outlet_saved=False):
+def runoff(text, *, outlet_saved=False, wren=False):
     """Validate each rounded 062 reading against the same dry flow interval."""
     marks = list(re.finditer(r"GENESIS_JET_LENS[^\r\n]*", text))
     foam = list(re.finditer(r"GENESIS_FOAM_LENS[^\r\n]*", text))
@@ -27,7 +27,8 @@ def runoff(text, *, outlet_saved=False):
     if not outlet_saved or len(marks) != 2 or len(cameras) != 2:
         raise ValueError("Expected two outlet jet readings")
     end = text.index("Capture Ended. Writing CSV")
-    low, high = .232065, .232075
+    expected = .22997 if wren else .23207
+    low, high = expected-.000005, expected+.000005
     result = {}
 
     def supply(wet):
@@ -40,7 +41,7 @@ def runoff(text, *, outlet_saved=False):
                 or camera.group() != "GENESIS_LENS view="+role):
             raise ValueError("Missing or misplaced post-capture jet reading")
         wet, flow, dry = map(float, m.groups())
-        if wet > 1 or dry != .23207:
+        if wet > 1 or dry != expected:
             raise ValueError("Unexpected runoff or dry discharge")
         # Wetness is printed to four decimals and the two rates to five.
         # Supply increases on [0,1]. Intersect possible dry-rate intervals.
