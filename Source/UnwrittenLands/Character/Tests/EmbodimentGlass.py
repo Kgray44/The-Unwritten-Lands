@@ -15,12 +15,9 @@ from EmbodimentIris import check
 from EmbodimentTurn import read
 
 
-def build(portrait, reel, control=None, rest=None):
+def details(portrait, flags, skin):
     check(portrait)
     a = portrait.read_text(encoding="utf-8-sig",errors="replace")
-    flags,frames,pose,tips = read(reel,True)
-    if {"-hairreststudy","-hairlowstudy"}&flags:
-        raise ValueError("Use the moving full-detail take for the viewer")
     if "EMBODY_OUTFIT FAIL" in a or "GENESIS_REVIEW YIELD" in a:
         raise ValueError("Check editor log")
     command, = re.findall(r"LogInit: Command Line: (.+)",a)
@@ -33,8 +30,6 @@ def build(portrait, reel, control=None, rest=None):
     if "-explorerfullhair" in flags and a.count("EMBODY_FIELD frame=-1 row=")!=14:
         raise ValueError("Missing live full hair field")
     actions = [literal_eval(row.strip()) for row in re.findall(r"EMBODY_DETAIL frame=.*? values=(.+)",a)]
-    sienna = "-explorersienna" in flags
-    skin = "996f54" if sienna else "ae886c"
     if len(actions)!=7 or actions[0]!=actions[-1]:
         raise ValueError("Expected seven looks with a return to the first")
     for i,look in enumerate(actions):
@@ -47,6 +42,15 @@ def build(portrait, reel, control=None, rest=None):
         if tuple(look[3])!=((1.8,.63,1.42) if i in (4,5) else (.45,.76,1.)):
             raise ValueError("Unexpected hair response")
     shots = re.findall(r'Tracing Screenshot "ScreenShot(\d+)"',a)
+    return shots[-7:]
+
+
+def build(portrait, reel, control=None, rest=None):
+    flags,frames,pose,tips = read(reel,True)
+    if {"-hairreststudy","-hairlowstudy"}&flags:
+        raise ValueError("Use the moving full-detail take for the viewer")
+    skin = "996f54" if "-explorersienna" in flags else "ae886c"
+    shots = details(portrait,flags,skin) if portrait else []
     prior = None
     full = "-explorerfullhair" in flags
     lark = "-explorerlark" in flags
@@ -67,7 +71,7 @@ def build(portrait, reel, control=None, rest=None):
         compare(reel,rest,check_pixels=True,lark=True)
         _,still,_,_ = read(rest,True)
         frozen = dict(first=int(still[0].stem[10:]),drift=[0.]*312)
-    return dict(frozen=frozen,stills=shots[-7:],first=int(frames[0].stem[10:]),skin=skin,full=full,prior=prior,lark=lark,
+    return dict(frozen=frozen,stills=shots,first=int(frames[0].stem[10:]),skin=skin,full=full,prior=prior,lark=lark,
                 moisture=np.round(pose[:,2]*100,1).tolist(),
                 yaw=np.round(pose[:,0]-pose[0,0],1).tolist(),
                 drift=np.round(np.linalg.norm(tips[:,2],axis=1),2).tolist())
@@ -105,7 +109,7 @@ input[type=range]{width:100%;margin:.3em 0 1em;accent-color:#e3bd82}#curve{displ
 <path id="area" fill="#32574f"/><polyline id="plot" stroke="#9ac6ba" fill="none" vector-effect="non-scaling-stroke" stroke-width="1.5"/>
 <line id="cursor" y1="0" y2="100" stroke="#f9c889" stroke-width="1"/></svg>
 <input type="range" min="0" max="311" step="1" id="seek" aria-label="Unreal frame">
-<nav><button id="prev" aria-label="Previous frame">←</button><button id="next" aria-label="Next frame">→</button><button id="play">Play</button><button id="slow">Half speed</button></nav></div>
+<nav><button id="prev" aria-label="Previous frame">←</button><button id="next" aria-label="Next frame">→</button><button id="play">Play</button><button id="slow">Half speed</button><button id="zoom" aria-pressed="false">Closer look</button></nav></div>
 <div class="row" id="still"><button id="compare">Compare</button><button id="wide">Closer look</button></div>
 </section>
 <aside id="looks"><small>Daylight &nbsp; / &nbsp; 69 cm</small><h2 id="title"></h2>
@@ -161,7 +165,15 @@ q('plot').setAttribute('points',line)
 q('area').setAttribute('d','M0,100 L'+line+' L311,100 Z')
 const peak=d.moisture.indexOf(Math.max(...d.moisture))
 const marks=[['Sun',24],['Rain',155],['Wettest',peak],['Clearing',311]]
-let earlier=false
+let earlier=false,nearHair=false
+q('zoom').onclick=()=>{
+ nearHair=!nearHair
+ yes('zoom',nearHair)
+ q('zoom').textContent=nearHair?'Full frame':'Closer look'
+ q('shot').classList.toggle('detail',nearHair)
+}
+q('portrait').hidden=!d.stills.length
+if(!d.stills.length)n=155
 let atRest=false
 q('models').hidden=!d.prior
 q('frozen').hidden=!d.frozen
@@ -226,7 +238,7 @@ function select(m){
  stop()
  for(const id of ['weather','timeline'])q(id).hidden=!m
  for(const id of ['looks','still'])q(id).hidden=m
- yes('motion',m);yes('portrait',!m);q('shot').classList.toggle('detail',zoom&&!m)
+ yes('motion',m);yes('portrait',!m);q('shot').classList.toggle('detail',m?nearHair:zoom)
  if(m)render(n);else view(pick)
 }
 function route(){
@@ -235,7 +247,7 @@ function route(){
  if(h==='peak')n=peak
  if(h==='eyes')pick=0
  if(h==='bronze')pick=2
- select(['motion','rain','peak'].includes(h))
+ select(!d.stills.length||['motion','rain','peak'].includes(h))
 }
 q('portrait').onclick=()=>location.hash='portrait'
 q('motion').onclick=()=>location.hash='motion'
@@ -246,7 +258,7 @@ route()
 
 if __name__=="__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("portrait",type=Path)
+    parser.add_argument("portrait",type=Path,nargs="?",help="Omit for a motion-only viewer")
     parser.add_argument("reel",type=Path)
     parser.add_argument("output",type=Path)
     parser.add_argument("--control",type=Path,help="Matching turn with the previous cut or solver")
@@ -258,4 +270,4 @@ if __name__=="__main__":
     with args.output.open("x",encoding="utf8") as out:
         link = '<a href="Wren.html#outfit">See the traveling outfit and cloak →</a>' if Path("Local/Wren.html").is_file() else ""
         out.write(PAGE.replace("__OUTFIT__",link).replace("__DATA__",json.dumps(data,allow_nan=False)))
-    print("PASS portrait and 312 samples",args.output)
+    print("PASS", "portrait and" if args.portrait else "motion only,", "312 samples",args.output)
