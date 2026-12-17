@@ -213,7 +213,7 @@ def enqueue(summary, level, limitations):
             limitations=limitations,
             controls="F10 for Settings, Keybinds and Developer. Defaults include WASD, mouse, Space, V, Shift, hold RMB to focus, H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD, O photo. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
             engine="5.9.0-61469031",
-            dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS + LocalOutfit bindings",
+            dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS + LocalOutfit bindings + Wren hair",
             target="Win64 Development",
         )
         if PENDING.exists():
@@ -414,6 +414,9 @@ def smoke(job):
         and ("LocalOutfit bindings" not in job.get("dependencies", "") or (
             "GENESIS_OUTFIT Wren Ridge Welt" in data and "GENESIS_OUTFIT incomplete" not in data
             and "Failed to compile Material" not in data))
+        and ("Wren hair" not in job.get("dependencies", "") or (
+            "EMBODY_HAIR bound mesh=SM_WrenFace finish=M_ChestnutFace guides=" in data
+            and "EMBODY_HAIR unavailable" not in data))
         and re.search(r"GENESIS_ISLAND digest=[0-9a-f]{8} vertices=66049 ", data)
         and (not job["map"].endswith("/L_Windward") or populated_coast(
             data, (SRC / "Content/UnwrittenLands/Environment/M_Rill.uasset").is_file()))

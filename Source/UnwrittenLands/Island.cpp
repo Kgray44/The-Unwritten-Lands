@@ -169,7 +169,15 @@ void AIsland::AttachExplorer(APawn* Pawn)
     Dress->BootsAsset=Load.operator()<USkeletalMesh>(TEXT("Tailor/SK_HillBoots"));
     Dress->BootFinish=Load.operator()<UMaterialInterface>(TEXT("Tailor/M_WeltLeather"));
     Dress->PortraitAsset=Load.operator()<UStaticMesh>(TEXT("Portrait/SM_WrenFace"));
-    Dress->PortraitFinish=Load.operator()<UMaterialInterface>(TEXT("Portrait/M_SmileFace"));
+    if (!FParse::Param(FCommandLine::Get(),TEXT("ExplorerLegacyHair")))
+        Dress->PortraitFinish=Load.operator()<UMaterialInterface>(TEXT("Portrait/M_ChestnutFace"));
+    if (Dress->PortraitFinish)
+    {
+        Dress->HairGravity=.86f;
+        Dress->bFitHairAtJaw=true;
+        Dress->bSimulateHairVolume=true;
+    }
+    else Dress->PortraitFinish=Load.operator()<UMaterialInterface>(TEXT("Portrait/M_SmileFace"));
     Dress->Wool=Load.operator()<UMaterialInterface>(TEXT("M_SaltWool"));
     if (!Gear->LayerMaterial || !Dress->TunicAsset || !Dress->BootsAsset || !Dress->BootFinish ||
         !Dress->PortraitAsset || !Dress->PortraitFinish || !Dress->Wool)

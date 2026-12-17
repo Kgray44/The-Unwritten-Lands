@@ -910,7 +910,15 @@ def tick(dt):
             # Short droplets have already fallen back by the old first frame.
             camera=gs.get_player_camera_manager(world,0)
             assert (camera.get_camera_location()-eye).length()<1.
-            impact=max(stream.get_vector_parameter_value("Wake"+key).b for key in "ABCD")
+            impact,key=max((stream.get_vector_parameter_value("Wake"+k).b,k) for k in "ABCD")
+            if impact>=start-.001:
+                origin=stream.get_vector_parameter_value("Wake"+key)
+                wake=u.Vector(100.*origin.r,100.*origin.g,0.)
+                mesh=pawn.get_component_by_class(u.SkeletalMeshComponent)
+                for bone in ("ball_l","ball_r"):
+                    toe=mesh.get_socket_location(bone)
+                    delta=math.hypot(toe.x-wake.x,toe.y-wake.y)
+                    u.log(f"GENESIS_STEP_POSE case={case} age={now-impact:.4f} bone={bone} distance_cm={delta:.3f} toe={toe}")
             u.log(f"GENESIS_STEP_BURST case={case} frame={shot} t={t:.4f} age={now-impact:.4f}")
             send("Shot")
             shot+=1

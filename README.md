@@ -84,9 +84,13 @@ Wade upstream, then turn and follow the current. Watch where the spray leaves ea
 
 **F10 → Settings → Developer → Performance → Show FPS** saves a small engine frame counter for this player. It updates about four times per second while walking. Clean view and photographs hide it. Capture can stay off.
 
+To check a stutter, choose **Start capture**, close the menu and walk normally. Reopen Settings, stop the capture and choose **Frame report**. **Before menu** shows the mean and 1% low just before the most recent menu opening during capture. The first FPS row includes time spent navigating back to the report up to the moment you stopped. The windows can overlap. Start a new recording after taking a photograph.
+
 In the frame report, **1% low** converts the average interval of the slowest 1% of frames to FPS. **p99** is the time in milliseconds that 99% of frames took or beat. At 86 FPS the full 512-frame window covers about six seconds. The six slowest frames determine the low. One long stall can make it drop while p99 barely moves. Repeat a walk without taking photographs and compare the counts over 33 and 50 ms to check for recurring hitches.
 
 Windward now wears the Wren portrait, Ridge tunic, cloak and leather boots when the local set is installed. Press **V** to enter first person and look down at the ford to see the boots in the current. The two skeleton-bound meshes are private dependencies. Keep them out of Git. The integration machine checks their SHA-256 hashes with `Tools/LocalOutfit.py` before staging. An editor checkout without the bindings keeps the template body. Use `-ClassicWalker` for the original presentation.
+
+Wren’s hair responds to head movement, wind and rain. Use `-ExplorerLegacyHair` to compare the prior hair motion on the same outfit.
 
 In a Development build, open **Settings → Developer → Performance**. Choose **Start capture**, enable **In-game graph** if desired and return to the field. Walk through the creek in both directions. Return to **Performance**, choose **Stop capture** and open **Frame report**. The report covers up to 512 recent engine frame intervals. Display refresh and input latency require separate measurements. Capture is off by default. Keep photography separate from timing runs.
 

@@ -17,6 +17,8 @@ TEST = "Tests/ExplorerDrapeTest.cpp"
 PINS = {
     DRAPE: {"c55be43b32d888d84650f83a31f3d23b865c9a7e7960a775278fce0290ab0a90"},
     DYNAMICS: {"06ec279df5fd093c62e0bbcfb7138a6a8528e1c80b35ebdca71f399a25871321",
+               # Wren adds FHairSpring.FreeLengthCm only. Drape is unchanged.
+               "5fa746837e9e81e2e16f8e3a766687318f3d6d5b0d101bcc857c05cb3b96c13c",
                "e8a510384408dbf619640f4f64da07b0227f0d41512ff3e9fac91f6481fe9fa7"},
     TEST: {"95221a732b79a3f5a1c682503ef3d83e9fe1c6f2ab7398186efc4cca3e895c41"},
 }

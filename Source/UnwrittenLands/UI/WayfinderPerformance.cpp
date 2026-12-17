@@ -134,6 +134,7 @@ void SWayfinderMenu::PerformancePage()
     {
         Add(TEXT("Intervals"),nullptr);
         Add(TEXT("FPS   ·   Mean / 1% low"),nullptr);
+        Add(TEXT("Before menu   ·   Mean / 1% low"),nullptr);
         Add(TEXT("Frame time   ·   p99 / Worst"),nullptr);
         Add(TEXT("Over 33.3  /  50 ms"),nullptr);
         Add(TEXT("Over budget"),nullptr);
@@ -239,11 +240,13 @@ void SWayfinderMenu::UpdateReadout()
     {
         Set(0,Ready ? FString::Printf(TEXT("%d / 512   ·   %.1f s"),int32(S.Count),S.ElapsedMs*.001) : Missing);
         Set(1,Ready ? FString::Printf(TEXT("%.1f FPS  /  %.1f FPS"),S.MeanHz,S.Low1PctHz) : Missing);
-        Set(2,Ready ? FString::Printf(TEXT("%.1f ms  /  %.1f ms"),S.P99Ms,S.MaximumMs) : Missing);
-        Set(3,Ready ? FString::Printf(TEXT("%d  /  %d"),int32(S.Over33),int32(S.Over50)) : Missing);
-        Set(4,Ready ? FString::Printf(TEXT("%d  >  %.2f ms"),int32(S.OverBudget),S.BudgetMs) : Missing);
-        Set(5,Ram(WFStats::ECounter::AvailableRamBytes));
-        Set(6,State.PreviousMean.IsSet() ? FString::Printf(TEXT("%.2f ms"),State.PreviousMean.GetValue()) : Missing);
+        const auto& Before=State.BeforeMenu;
+        Set(2,Before.Count ? FString::Printf(TEXT("%.1f FPS  /  %.1f FPS"),Before.Mean,Before.Low) : Missing);
+        Set(3,Ready ? FString::Printf(TEXT("%.1f ms  /  %.1f ms"),S.P99Ms,S.MaximumMs) : Missing);
+        Set(4,Ready ? FString::Printf(TEXT("%d  /  %d"),int32(S.Over33),int32(S.Over50)) : Missing);
+        Set(5,Ready ? FString::Printf(TEXT("%d  >  %.2f ms"),int32(S.OverBudget),S.BudgetMs) : Missing);
+        Set(6,Ram(WFStats::ECounter::AvailableRamBytes));
+        Set(7,State.PreviousMean.IsSet() ? FString::Printf(TEXT("%.2f ms"),State.PreviousMean.GetValue()) : Missing);
     }
     else
     {
