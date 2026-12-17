@@ -246,6 +246,10 @@ def check(dt):
             assert all(abs(v-w) < .5 for v, w in zip(facing, orientations()))
             assert min(wrist_height(p) for p in (a, c)) > 5.
             assert max(wrist_height(p) for p in (b, d)) < 0.
+            if wardrobe:
+                for p, frame in zip(pawns, frames):
+                    gaze = p.get_component_by_class(u.ExplorerWardrobe).gaze_degrees
+                    assert abs(gaze.x-frame.aim_yaw*.10) < .5 and abs(gaze.y-frame.aim_pitch*.12) < .5
             u.log(f"EMBODY_EXPRESSION shared_view_yaws={angles} camera and facing retained")
             capture()
             assert y.cancel_expression(pc2, y.expression.ticket)

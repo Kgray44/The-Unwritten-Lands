@@ -82,6 +82,26 @@ def main():
     assert (results["half"] > results["blink"]).all() and max(results["blink"]) < 10
     for case in ("wind-left", "wind-right"):
         assert (results[case] > .90 * results["open"]).all()
+    # Same rigid rotations as the material. The eye surfaces must stay in
+    # their sockets at both extremes, and closed lids still need to cover them.
+    eyes = color[:, 1] > .9
+    pivot = np.column_stack((np.full(eyes.sum(), 7.84), np.sign(vertices[eyes, 1])*3.046,
+                             np.full(eyes.sum(), 4.119)))
+    p = vertices[eyes] - pivot
+    for yaw, pitch in [(-5., -3.84), (6., 4.8)]:
+        a, b = np.deg2rad([yaw, pitch])
+        x, y, z = p.T
+        vx = np.cos(b)*x - np.sin(b)*z
+        delta = np.column_stack((np.cos(a)*vx - np.sin(a)*y, np.sin(a)*vx + np.cos(a)*y,
+                                 np.sin(b)*x + np.cos(b)*z))
+        assert np.allclose(np.linalg.norm(p, axis=1), np.linalg.norm(delta, axis=1))
+        points = vertices.copy()
+        points[eyes] = delta+pivot
+        opened = [aperture(side, points, faces, color, uv, atlas) for side in (-1, 1)]
+        points[:, 2] -= .93*color[:, 3]*(1-color[:, 0])
+        closed = [aperture(side, points, faces, color, uv, atlas) for side in (-1, 1)]
+        print("gaze", yaw, pitch, "open", opened, "closed", closed)
+        assert min(opened) > 350 and max(closed) < 10
     for asset in ASSETS.glob("*.uasset"):
         raw = asset.read_bytes().lower().replace(b"\0", b"").replace(b"\\", b"/")
         assert b":/users/" not in raw and b"base.obj" not in raw and b".target" not in raw, asset

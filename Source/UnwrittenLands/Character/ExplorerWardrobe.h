@@ -85,6 +85,8 @@ public:
     FVector HairDrift = FVector::ZeroVector;
     UPROPERTY(BlueprintReadOnly, Category="Cloak")
     int32 ClothSteps = 0;
+    UPROPERTY(BlueprintReadOnly, Category="Fitting")
+    FVector2D GazeDegrees = FVector2D::ZeroVector;
 
     void ApplyClothes(uint8 Worn);
     void ResetExposure(float InitialWetness);

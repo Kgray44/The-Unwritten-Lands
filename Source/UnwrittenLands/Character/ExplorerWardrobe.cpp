@@ -2,6 +2,8 @@
 
 #include "ExplorerDrape.h"
 #include "ExplorerGear.h"
+#include "ExplorerExpression.h"
+#include "GameFramework/PlayerState.h"
 #include "../Horizon.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -338,6 +340,7 @@ void UExplorerWardrobe::View(bool bFirst, bool bNear)
 void UExplorerWardrobe::ResetExposure(float InitialWetness)
 {
     HairDrift=FVector::ZeroVector;
+    GazeDegrees=FVector2D::ZeroVector;
     LastShadeQuery=-1.;
     bShaded=false;
     if (Mantle)
@@ -376,6 +379,30 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
     const FVector Here=GetOwner()->GetActorLocation();
     if (Face)
     {
+        // The eyes finish a small fraction of a voluntary look. Follow the
+        // same cue as the spine, including the delayed companion response.
+        FVector2D Aim=FVector2D::ZeroVector;
+        if (const auto* Gestures=GetOwner()->FindComponentByClass<UExplorerExpression>())
+        {
+            const auto& State=Gestures->Expression;
+            const bool bLook=State.Gesture==EExplorerGesture::Look;
+            const double Cue=State.StartSeconds+
+                (bLook && State.Invitation==EExplorerInvitation::SharedView ? .32 : 0.);
+            if ((bLook || State.Gesture==EExplorerGesture::Point) &&
+                Air.ServerSeconds>=Cue && Air.ServerSeconds<State.EndSeconds)
+            {
+                const double Weight=FMath::SmoothStep(0.,.29,Air.ServerSeconds-Cue)*
+                    FMath::SmoothStep(0.,.39,State.EndSeconds-Air.ServerSeconds);
+                Aim=FVector2D(State.AimYaw*.10,State.AimPitch*.12)*Weight;
+            }
+        }
+        GazeDegrees=FMath::Lerp(GazeDegrees,Aim,1.-FMath::Exp(-Seconds/.09));
+        const APlayerState* Player=CastChecked<ACharacter>(GetOwner())->GetPlayerState();
+        const float Phase=Player ? FMath::Fmod(float(Player->GetPlayerId())*3.749f,13.7f) : 0.f;
+        Face->SetVectorParameterValue(TEXT("Gaze"),FLinearColor(
+            FMath::DegreesToRadians(GazeDegrees.X),FMath::DegreesToRadians(GazeDegrees.Y),Phase));
+        const FVector Front=Portrait->GetForwardVector();
+        Face->SetVectorParameterValue(TEXT("Facing"),FLinearColor(Front.X,Front.Y,Front.Z));
         const float Pulse=Coast.GustAt(Body->GetSocketLocation(TEXT("head")),Air.ServerSeconds,.055f);
         const FVector Flow=Wind*(.54+.66*Pulse)-GetOwner()->GetVelocity()*.01;
         const FVector Drift=(Flow*.15).GetClampedToMaxSize(2.5);

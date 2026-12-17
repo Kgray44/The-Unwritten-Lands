@@ -55,13 +55,23 @@ float sheen = lerp(.32, .245, Regions.r);
 return lerp(lerp(dry, sheen, rain), .165, Regions.g);
 """, **surface)
     connect("Weighted fringe and eyelids", props.MP_WORLD_POSITION_OFFSET, """
-float t = frac(Seconds / 13.7) * 13.7;
+float t = frac((Seconds + Angles.z) / 13.7) * 13.7;
 float d = min(min(abs(t-2.17), abs(t-5.48)), min(abs(t-5.81), abs(t-10.93)));
 float blink = 1.0 - smoothstep(.024, .122, d);
 float3 hair = Drift.xyz * (1.0 - .45*saturate(Damp));
-return Weight * lerp(-Axis.xyz * (.93*blink), hair, Strand);
+// Rotate the two eyes independently about their fitted local pivots.
+float3 p = LocalCm.xyz - float3(7.84,sign(LocalCm.y)*3.046,4.119);
+float2 s = sin(Angles.xy), c = cos(Angles.xy);
+float3 v = float3(c.y*p.x-s.y*p.z,p.y,s.y*p.x+c.y*p.z);
+float3 delta = float3(c.x*v.x-s.x*v.y,s.x*v.x+c.x*v.y,v.z)-p;
+float3 right = cross(Axis.xyz,Front.xyz);
+float3 rotateEye = delta.x*Front.xyz + delta.y*right + delta.z*Axis.xyz;
+return Weight * lerp(-Axis.xyz * (.93*blink), hair, Strand)+Eye*rotateEye;
 """, Seconds=(node("Time"), ""), Axis=(node("ObjectOrientation"), ""),
-            Strand=(colors, "R"), Weight=(colors, "A"), Drift=(drift, ""), Damp=(wet, ""))
+            Strand=(colors, "R"), Weight=(colors, "A"), Drift=(drift, ""), Damp=(wet, ""),
+            Eye=(colors, "G"), LocalCm=(node("PreSkinnedPosition"), ""),
+            Angles=(node("VectorParameter", parameter_name="Gaze", default_value=u.LinearColor(0,0,0,0)), ""),
+            Front=(node("VectorParameter", parameter_name="Facing", default_value=u.LinearColor(1,0,0,0)), ""))
     lib.layout_material_expressions(mat)
     assert not lib.recompile_material(mat)
     return mat
