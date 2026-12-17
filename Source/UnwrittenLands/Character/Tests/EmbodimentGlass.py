@@ -15,7 +15,7 @@ from EmbodimentIris import check
 from EmbodimentTurn import read
 
 
-def build(portrait, reel, control=None):
+def build(portrait, reel, control=None, rest=None):
     check(portrait)
     a = portrait.read_text(encoding="utf-8-sig",errors="replace")
     flags,frames,pose,tips = read(reel,True)
@@ -58,7 +58,16 @@ def build(portrait, reel, control=None):
             raise ValueError("Compare matching turns in the same weather with only one change")
         prior = dict(first=int(previous[0].stem[10:]),
                      drift=np.round(np.linalg.norm(offsets[:,2],axis=1),2).tolist())
-    return dict(stills=shots[-7:],first=int(frames[0].stem[10:]),skin=skin,full=full,prior=prior,lark=lark,
+    frozen = None
+    if rest:
+        if not (lark and control):
+            raise ValueError("Use the Lark take and original sweep with a rest study")
+        from EmbodimentLocks import reel as compare
+        compare(reel,control,lark=True)
+        compare(reel,rest,check_pixels=True,lark=True)
+        _,still,_,_ = read(rest,True)
+        frozen = dict(first=int(still[0].stem[10:]),drift=[0.]*312)
+    return dict(frozen=frozen,stills=shots[-7:],first=int(frames[0].stem[10:]),skin=skin,full=full,prior=prior,lark=lark,
                 moisture=np.round(pose[:,2]*100,1).tolist(),
                 yaw=np.round(pose[:,0]-pose[0,0],1).tolist(),
                 drift=np.round(np.linalg.norm(tips[:,2],axis=1),2).tolist())
@@ -109,7 +118,7 @@ input[type=range]{width:100%;margin:.3em 0 1em;accent-color:#e3bd82}#curve{displ
 <dl class="nums"><div><dt>Hair moisture</dt><dd id="wet"></dd></div><div><dt>Head turn from start</dt><dd id="turn"></dd></div>
 <div><dt>Nape movement</dt><dd id="shift"></dd></div></dl>
 <p>Drag through the squall. Watch the ends of the hair settle against the jaw as the rain builds, then stay damp after the sky clears.</p>
-<nav id="models" hidden aria-label="Hair simulation"><button id="full">Full cut</button><button id="prior">Three anchors</button></nav>
+<nav id="models" hidden aria-label="Hair simulation"><button id="full">Full cut</button><button id="prior">Three anchors</button><button id="frozen" hidden>Guides off</button></nav>
 <p id="explain">The graph follows hair moisture. Nape movement measures the spring at the back of the neck. Individual strands can move less.</p></aside>
 </main><footer><span>Original Unreal play frames &nbsp; · &nbsp; 1014 × 550 &nbsp; · &nbsp; Solo editor session</span>
 __OUTFIT__</footer>
@@ -153,13 +162,19 @@ q('area').setAttribute('d','M0,100 L'+line+' L311,100 Z')
 const peak=d.moisture.indexOf(Math.max(...d.moisture))
 const marks=[['Sun',24],['Rain',155],['Wettest',peak],['Clearing',311]]
 let earlier=false
+let atRest=false
 q('models').hidden=!d.prior
+q('frozen').hidden=!d.frozen
+q('frozen').onclick=()=>chooseModel(false,true)
 if(d.lark){
- q('full').textContent='Fine sweep'
- q('prior').textContent='Original sweep'
+ document.title='Lark · Portrait and motion'
+ document.querySelector('h1').textContent='Lark, on the coast'
+ q('full').textContent='Lark'
+ q('prior').textContent='Wren'
  q('models').setAttribute('aria-label','Haircut')
 }
-function chooseModel(value){
+function chooseModel(value,rest=false){
+ atRest=!!d.frozen&&rest
  earlier=!!d.prior&&value
  render(n)
 }
@@ -170,13 +185,14 @@ function render(i){
  q('seek').value=n
  q('cursor').setAttribute('x1',n);q('cursor').setAttribute('x2',n)
  q('wet').textContent=d.moisture[n].toFixed(1)+'%'
- const take=earlier?d.prior:d
- yes('prior',earlier);yes('full',!earlier)
- if(d.lark)q('explain').textContent='Both cuts move with the same wind and rain. Watch the fine locks at the part and above the forehead while switching between them.'
+ const take=atRest?d.frozen:earlier?d.prior:d
+ yes('prior',earlier);yes('full',!earlier&&!atRest);yes('frozen',atRest)
+ if(atRest)q('explain').textContent='The same Lark cut, with the guides disconnected from the hair. The head still turns and water still weighs down the ends. Select Lark to restore the motion at this frame.'
+ else if(d.lark)q('explain').textContent='Lark adds finer locks at the part, behind the ears and down the nape. Switch to Wren for the previous cut in the same wind and rain.'
  else if(d.full)q('explain').textContent=earlier?'The original three anchors pull the tips. Switch to Full cut to check how the crown and underlayer flex during the same turn.':'Both layers follow 336 connected guides. Nape movement tracks one outer guide. Watch the part, the fringe and the hair below the ear.'
  q('shift').textContent=take.drift[n].toFixed(2)+' cm'
  q('turn').textContent=d.yaw[n].toFixed(1)+'°'
- q('lens').textContent=(d.full?q(earlier?'prior':'full').textContent:'Inspection camera')+' · 92 cm'
+ q('lens').textContent=(d.full?q(atRest?'frozen':earlier?'prior':'full').textContent:'Inspection camera')+' · 92 cm'
  q('index').textContent=(n/24).toFixed(2)+' s · '+(n+1)+' / 312'
  show(take.first+n,'Turn in coastal weather, frame '+(n+1))
  marks.forEach((m,j)=>yes('m'+j,m[1]===n))
@@ -234,10 +250,11 @@ if __name__=="__main__":
     parser.add_argument("reel",type=Path)
     parser.add_argument("output",type=Path)
     parser.add_argument("--control",type=Path,help="Matching turn with the previous cut or solver")
+    parser.add_argument("--rest",type=Path,help="Matching Lark motion control with LayerMotion zero")
     args = parser.parse_args()
     if args.output.parent.resolve()!=Path("Local").resolve() or args.output.suffix!=".html":
         raise ValueError("Use a new Local/*.html file")
-    data = build(args.portrait,args.reel,args.control)
+    data = build(args.portrait,args.reel,args.control,args.rest)
     with args.output.open("x",encoding="utf8") as out:
         link = '<a href="Wren.html#outfit">See the traveling outfit and cloak →</a>' if Path("Local/Wren.html").is_file() else ""
         out.write(PAGE.replace("__OUTFIT__",link).replace("__DATA__",json.dumps(data,allow_nan=False)))
