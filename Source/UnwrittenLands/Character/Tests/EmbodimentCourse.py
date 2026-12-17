@@ -1,5 +1,6 @@
 """Dedicated standalone PIE, -ExplorerCourse. Add -Embodiment for the candidate."""
 import math
+import statistics
 import time
 import traceback
 
@@ -56,6 +57,9 @@ class Course:
         self.ground_acceleration = self.move.get_editor_property("max_acceleration")
         self.max_height = 0
         self.jumps = 0
+        self.last_sample = None
+        self.slide = []
+        self.heights = []
 
     def key(self, text):
         for event in text.split():
@@ -94,7 +98,26 @@ class Course:
                 self.first = elapsed
             if speed >= target-1 and self.full is None:
                 self.full = elapsed
+            # A low toe is only a proxy for planted contact. Compare like speeds
+            # over the same flat lane, excluding the acceleration interval.
+            if elapsed > .62 and abs(speed-target) < 1:
+                pair = [pawn.mesh.get_socket_location(n) for n in ("ball_l", "ball_r")]
+                self.heights.extend(p.z-16000 for p in pair)
+                if self.last_sample:
+                    when, last = self.last_sample
+                    for prev, point in zip(last, pair):
+                        if max(point.z, prev.z) < 16009 and 0 < now-when < .05:
+                            self.slide.append(math.hypot(point.x-prev.x, point.y-prev.y)/(now-when))
+                self.last_sample = now, pair
             if elapsed > .95:
+                if self.heights:
+                    slide = statistics.median(self.slide) if self.slide else None
+                    u.log(f"EMBODY_TOE {self.state} samples={len(self.slide)} median_cm_s={slide} "
+                          f"height_cm={min(self.heights):.2f}..{max(self.heights):.2f} "
+                          f"rate={pawn.mesh.get_editor_property('global_anim_rate_scale')}")
+                self.last_sample = None
+                self.slide.clear()
+                self.heights.clear()
                 u.log(f"EMBODY_RUN {self.state} first_s={self.first} full_s={self.full} "
                       f"speed={speed:.1f} gap_cm={gap:.1f}")
                 assert self.full and abs(speed-target) < 1 and gap > 250
