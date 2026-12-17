@@ -110,6 +110,10 @@ class SpraysTest(unittest.TestCase):
     def test_trial_patch(self):
         original = (Source.ROOT/Trial.HOOK).read_text(encoding="utf8")
         result = Trial.patched(original)
+        if "GENESIS_FOAM_LENS" in original:
+            self.assertIn('get_vector_parameter_value("RiverMouth").b', result)
+            self.assertIn('get_scalar_parameter_value("OutletFoamJoin")', result)
+            self.assertLess(result.index("GENESIS_FOAM_LENS"), result.index("GENESIS_JET_LENS"))
         if "GENESIS_JET_LENS" in original:
             def lens(text):
                 node, = (n for n in ast.walk(ast.parse(text)) if isinstance(n, ast.FunctionDef)

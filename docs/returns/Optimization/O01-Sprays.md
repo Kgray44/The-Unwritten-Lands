@@ -71,3 +71,7 @@ The paired script at `78e590a` toggles both worlds' grass visibility on a dedica
 ## 059 · Two profile stops
 
 Core `d1d6960` adds a separate steady meadow stop. The guard rejects all three meadow selectors before any island override. The finish check belongs immediately after the ordinary local controller stop. **PASS** for eight tests, pinned dry runs on 057–059 and the local source asset hashes. **NOT RUN** for material creation, UE performance or visual acceptance. Leave the print-only trial out of ordinary play.
+
+## 065 · Companion foam check
+
+**PASS** for eight isolated checks with Core `b0f7d54`. The only Companion delta adds the joined foam reading with each outlet lens. The optional v5 fir hook preserves the complete creek-lens function including runoff and material controls. No fir asset or camera change. **NOT RUN** for paired rendering and motion. Omit the trial hook to roll back.
