@@ -20,11 +20,13 @@ struct Tunic
         std::array<float,Rows> Back;
     };
     std::array<Section,Across> Slices;
+    int Count=0;
     static constexpr float X[]={-1.f,-.965926f,-.866025f,-.707107f,-.5f,-.258819f,
                                 0.f,.258819f,.5f,.707107f,.866025f,.965926f,1.f};
 
     void Clear()
     {
+        Count=0;
         for (auto& S:Slices)
         {
             S.Extent.fill(-Empty);
@@ -36,6 +38,7 @@ struct Tunic
     {
         const int i=int(std::floor(y/Spacing+.5f))+Across/2;
         if (i<0 || i>=Across) return;
+        ++Count;
         auto& s=Slices[i];
         if (upper && z>-25.f)
         {
@@ -79,7 +82,14 @@ struct Tunic
         const int i=int(u), j=int(v);
         const auto& a=Slices[i].Back;
         const auto& b=Slices[i+1].Back;
-        return Mix(Mix(a[j],a[j+1],v-j),Mix(b[j],b[j+1],v-j),u-i)-margin;
+        // A hole is not a point in front of the torso. Extend the last
+        // valid depth to the cell boundary instead of blending with air.
+        auto Depth=[](float l,float r,float t)
+        {
+            if (l==Empty || r==Empty) return std::min(l,r);
+            return Mix(l,r,t);
+        };
+        return Depth(Depth(a[j],a[j+1],v-j),Depth(b[j],b[j+1],v-j),u-i)-margin;
     }
 
     // Return distance along a fixed outward ray. The first separating
@@ -97,7 +107,8 @@ struct Tunic
             const float nx=X[n], nz=X[12-std::abs(n-6)];
             const float speed=nx*dx+nz*dz;
             if (speed<=.12f) continue;
-            const float gap=Mix(a[n],b[n],u-i)+margin-(x*nx+z*nz);
+            const float bound=(a[n]==-Empty || b[n]==-Empty) ? std::max(a[n],b[n]) : Mix(a[n],b[n],u-i);
+            const float gap=bound+margin-(x*nx+z*nz);
             if (gap<=0.f) return 0.f;
             move=std::min(move,gap/speed);
         }

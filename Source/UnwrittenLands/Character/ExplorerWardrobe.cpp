@@ -1,6 +1,7 @@
 #include "ExplorerWardrobe.h"
 
 #include "ExplorerDrape.h"
+#include "ExplorerTunicPattern.h"
 #include "ExplorerLocks.h"
 #include "Engine/Texture2D.h"
 #include "Engine/StaticMesh.h"
@@ -46,6 +47,15 @@ bool FiniteLook(const FExplorerAppearance& Look)
     return Finite(Look.SkinTone) && Finite(Look.HairColor) && Finite(Look.IrisColor) &&
         FMath::IsFinite(Look.HairResponse) && FMath::IsFinite(Look.TipLengthCm) &&
         FMath::IsFinite(Look.RainClumping);
+}
+
+// Wet fibres reflect less diffuse light. Preserve the dry dye in the
+// fitting and attenuate only the rendered value, never the last sample.
+FLinearColor RainDye(FLinearColor Dye,float Moisture,float Absorption)
+{
+    const float W=FMath::Clamp(Moisture,0.f,1.f);
+    const float Gain=1.f-Absorption*W*(2.f-W);
+    return FLinearColor(Dye.R*Gain,Dye.G*Gain,Dye.B*Gain,Dye.A);
 }
 
 float SunOnWool(const FIslandSample& Air)
@@ -245,7 +255,7 @@ void UExplorerWardrobe::SetAppearance(const FExplorerAppearance& NewLook)
     if (!Face) return;
     Face->SetVectorParameterValue(TEXT("SkinTone"),Appearance.SkinTone);
     Face->SetVectorParameterValue(TEXT("IrisColor"),Appearance.IrisColor);
-    Face->SetVectorParameterValue(TEXT("HairColor"),Appearance.HairColor);
+    Face->SetVectorParameterValue(TEXT("HairColor"),RainDye(Appearance.HairColor,HairWetness,.56f));
     Face->SetScalarParameterValue(TEXT("TipLengthCm"),Appearance.TipLengthCm);
     Face->SetScalarParameterValue(TEXT("RainClumping"),Appearance.RainClumping);
 }
@@ -261,6 +271,8 @@ struct FExplorerTunicFit
     ExplorerDrape::Tunic Surface;
     TWeakObjectPtr<USkeletalMesh> Fitted;
     int32 Level=INDEX_NONE;
+    int32 Retry=0;
+    bool bPattern=false;
 
     bool Bind(USkeletalMeshComponent& Shirt,int32 LODIndex)
     {
@@ -315,10 +327,27 @@ struct FExplorerTunicFit
         CSV_SCOPED_TIMING_STAT_GLOBAL(WandererTunic);
         if (!IsValid(Shirt) || !Shirt->IsVisible() || Shirt->LeaderPoseComponent.Get()!=&Body ||
             !Shirt->GetSkeletalMeshAsset()) return nullptr;
+        const auto Name=Shirt->GetSkeletalMeshAsset()->GetFName();
+        if (Name!=TEXT("SK_RidgeTunic") && Name!=TEXT("SK_HillTunic")) return nullptr;
         const int32 LOD=Shirt->GetPredictedLODLevel();
-        if (Fitted.Get()!=Shirt->GetSkeletalMeshAsset() || Level!=LOD)
+        if (LOD<0) return nullptr;
+        if (Fitted.Get()!=Shirt->GetSkeletalMeshAsset() || Level!=LOD || (Samples.IsEmpty() && --Retry<=0))
+        {
+            Retry=90;
             Bind(*Shirt,LOD);
-        if (Samples.IsEmpty()) return nullptr;
+        }
+        bPattern=Samples.IsEmpty();
+#if WITH_EDITOR
+        static const bool bStudy=FParse::Param(FCommandLine::Get(),TEXT("TunicPatternStudy"));
+        bPattern|=bStudy;
+#endif
+        if (bPattern)
+        {
+            Surface.Clear();
+            if (!ExplorerTunicPattern::Fit(Surface,Body,Frame)) return nullptr;
+            Surface.Finish();
+            return &Surface;
+        }
         const auto& Bones=Body.GetComponentSpaceTransforms();
         const FTransform3f Local(Shirt->GetComponentTransform().GetRelativeTransform(Frame));
         Surface.Clear();
@@ -356,6 +385,7 @@ struct FExplorerMantle
     int32 SheetIndices=0;
     TArray<FVector2D> UV;
     TArray<FLinearColor> Tint;
+    TArray<float> DryShade;
     TArray<FProcMeshTangent> Tangents;
     TArray<int32> Faces;
     FVector LastAnchor=FVector::ZeroVector, Wind=FVector::ZeroVector, Current=FVector::ZeroVector;
@@ -447,6 +477,8 @@ struct FExplorerMantle
         }
         SheetIndices=Faces.Num();
         Collar();
+        DryShade.Reserve(Tint.Num());
+        for (const auto& Colour:Tint) DryShade.Add(Colour.G);
         Yoke.Append(P.GetData()+Fabric::N,P.Num()-Fabric::N);
         Normals.SetNumZeroed(P.Num());
         Tangents.SetNum(P.Num());
@@ -543,8 +575,9 @@ struct FExplorerMantle
                 return;
             }
         }
-        UE_LOG(LogTemp,Display,TEXT("EMBODY_TUNIC samples=%d live=%d lod=%d"),
-            Fit.Samples.Num(),int32(Input.Shirt!=nullptr),Fit.Level);
+        UE_LOG(LogTemp,Display,TEXT("EMBODY_TUNIC samples=%d live=%d lod=%d source=%s"),
+            Input.Shirt ? (Fit.bPattern ? 1118 : Fit.Samples.Num()) : 0,int32(Input.Shirt!=nullptr),Fit.Level,
+            !Input.Shirt ? TEXT("off") : Fit.bPattern ? TEXT("pattern") : TEXT("mesh"));
         // Only in the diagnostic route. Sample the actual displaced
         // shoulder fabric against the padded upper arm, excluding the
         // lining and fastening. This is a proxy for the skinned tunic.
@@ -628,7 +661,7 @@ struct FExplorerMantle
         {
             P[k]=Yoke[k-Fabric::N];
             P[k].Z+=Input.MantleLift-BackRise*P[k].X+Shear*P[k].Y;
-            Normals[k]=ShearNormal(YokeArea[k-Fabric::N],Shear,BackRise);
+            if (!Input.Shirt) Normals[k]=ShearNormal(YokeArea[k-Fabric::N],Shear,BackRise);
             Tint[k].R=Sheet.Moisture[0];
         }
         if (Input.CapLift[0]>0.f || Input.CapLift[1]>0.f)
@@ -639,9 +672,18 @@ struct FExplorerMantle
             {
                 const double Lift=Input.CapLift[P[Cap.Index].Y>0.];
                 P[Cap.Index].Z+=Cap.Height*Lift;
+                if (Input.Shirt) continue;
                 Normals[Cap.Index].X+=Cap.AreaX*Lift;
                 Normals[Cap.Index].Y+=Cap.AreaY*Lift;
             }
+        }
+        // Red drives the wool's colour and roughness. Green carries
+        // local absorbency. Preserve the metallic brooch and dry folds.
+        for (int32 i=0;i<Tint.Num();++i)
+        {
+            if (Tint[i].B>.5f) continue;
+            const float Saturation=Tint[i].R*(2.f-Tint[i].R);
+            Tint[i].G=DryShade[i]*(1.f-.52f*Saturation);
         }
         if (Input.Shirt) SeatYoke(Seconds,Restart);
         else Ease.Reset();
@@ -870,6 +912,17 @@ void UExplorerWardrobe::BeginPlay()
         Skin->RegisterComponent();
         auto* Fabric=Skin->CreateDynamicMaterialInstance(0,Finish);
         Garments.Add(Fabric);
+        if (Asset==TunicAsset && Fabric)
+        {
+            TunicCloth=Fabric;
+            for (FName Dye:{FName(TEXT("Russet")),FName(TEXT("Flax")),FName(TEXT("Breeches")),
+                            FName(TEXT("Braid")),FName(TEXT("Thread")),FName(TEXT("Oxhide"))})
+            {
+                FLinearColor Dry;
+                if (Fabric->GetVectorParameterValue(FMaterialParameterInfo(Dye),Dry))
+                    DryFabrics.Add(Dye,Dry);
+            }
+        }
         if (Asset==BootsAsset && Finish) BootLeather=Fabric;
         return Skin;
     };
@@ -929,6 +982,7 @@ void UExplorerWardrobe::BeginPlay()
         Mantle->Input.RearEase=FMath::Clamp(RearShoulderEase,0.f,1.f);
         Mantle->Make(FMath::Clamp(DropCm,70.f,135.f),FMath::Clamp(HemWidthCm,52.f,110.f),Gear->FabricWetness);
         Mantle->Input.Catch=FMath::Clamp(WindResponse,0.f,2.f);
+        Mantle->Input.Flutter=FMath::Clamp(FlutterResponse,0.f,1.5f);
         Mantle->Input.Pack=IsValid(Gear->Pack);
     }
     const auto* Choice=Walker->FindComponentByClass<UExplorerAttire>();
@@ -1135,10 +1189,15 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
         HairWetness=float(ExplorerDynamics::Wetness(HairWetness,1.,Seconds,
             .29*Air.Rain+3.3*Dip,1.36*DryRate*(1.-Dip)));
         Face->SetScalarParameterValue(TEXT("HairWetness"),HairWetness);
+        Face->SetVectorParameterValue(TEXT("HairColor"),RainDye(Appearance.HairColor,HairWetness,.56f));
         for (int i=0;i<3;++i)
         {
-            const float Pulse=Coast.GustAt(Head,Air.ServerSeconds,.042f+.059f*i);
-            Hair->Groups[i].Wind=Wind*(.51+.72*Pulse);
+            // Sample separate points at the nape and temples. A gust
+            // enters on one side before it reaches the sheltered locks.
+            static const FVector Roots[]={{-8.,0.,5.},{3.,-8.,8.},{3.,8.,8.}};
+            const FVector Root=Portrait->GetComponentTransform().TransformPosition(Roots[i]);
+            const float Pulse=Coast.GustAt(Root,Air.ServerSeconds,.042f+.059f*i);
+            Hair->Groups[i].Wind=Wind*(.46+1.12*Pulse);
         }
     }
     for (auto& Mat : Garments)
@@ -1146,6 +1205,14 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
         if (!Mat) continue;
         Mat->SetScalarParameterValue(TEXT("FabricWetness"),Gear->FabricWetness);
         Mat->SetScalarParameterValue(TEXT("BootWetness"),Gear->BootWetness);
+    }
+    if (TunicCloth)
+    {
+        for (const auto& Dye:DryFabrics)
+        {
+            const float Absorption=Dye.Key==TEXT("Oxhide") ? .31f : .57f;
+            TunicCloth->SetVectorParameterValue(Dye.Key,RainDye(Dye.Value,Gear->FabricWetness,Absorption));
+        }
     }
     if (BootLeather)
     {
@@ -1239,6 +1306,7 @@ void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorCompon
 #if WITH_EDITOR
     static const bool bOriginal=FParse::Param(FCommandLine::Get(),TEXT("OriginalCloakStudy"));
     if (bOriginal) Layer=nullptr;
+    M.Input.Aerodynamics=!bOriginal;
 #endif
     ClothSteps+=M.Move(*Body.Get(),*Cloak,Layer,Delta,!(bLocal && bHidden));
     Hem=ClothPoint(M.Sheet.Position[M.Sheet.N-M.Sheet.W/2-1]);

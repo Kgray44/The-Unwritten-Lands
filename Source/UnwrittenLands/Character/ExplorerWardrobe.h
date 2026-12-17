@@ -179,6 +179,9 @@ public:
     UPROPERTY(EditDefaultsOnly, Category="Cloak", meta=(ClampMin="0", ClampMax="2"))
     float WindResponse = 1.f;
 
+    UPROPERTY(EditDefaultsOnly, Category="Cloak", meta=(ClampMin="0", ClampMax="1.5"))
+    float FlutterResponse = 1.f;
+
     // Fitted at creation. Zero keeps the original sleeve curve.
     UPROPERTY(EditDefaultsOnly, Category="Cloak", meta=(ClampMin="0", ClampMax="1"))
     float RearShoulderEase = 0.f;
@@ -240,6 +243,9 @@ private:
     TArray<TObjectPtr<UMaterialInstanceDynamic>> Garments;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> BootLeather;
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> TunicCloth;
+    TMap<FName,FLinearColor> DryFabrics;
     TSharedPtr<FExplorerMantle> Mantle;
     TSharedPtr<FExplorerHair> Hair;
     bool bNearView = false;

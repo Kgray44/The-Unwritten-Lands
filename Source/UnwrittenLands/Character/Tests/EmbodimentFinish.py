@@ -4,6 +4,18 @@
 ADAPTIVE = ("M_IrisFace","M_SableFace","M_SmileFace","M_ChestnutFace","M_LarkFace")
 
 
+def fitting_color(material,name):
+    """Recover the dry swatch from the actual rain-darkened parameter."""
+    color = material.get_vector_parameter_value(name)
+    if name=="HairColor":
+        wet = material.get_scalar_parameter_value("HairWetness")
+        assert 0.<=wet<=1.
+        gain = 1.-.56*wet*(2.-wet)
+        for component in "rgb":
+            setattr(color,component,getattr(color,component)/gain)
+    return color
+
+
 def selected_override(args):
     flags = {s.lower().strip('"') for s in args}
     selected = [name for name in ("Hazel","Willow","Linden") if "-explorer"+name.lower() in flags]

@@ -11,7 +11,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from EmbodimentFinish import ADAPTIVE, desired_finish, fitted_head
+from EmbodimentFinish import ADAPTIVE, desired_finish, fitted_head, fitting_color
 from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().lower().split()
@@ -189,7 +189,7 @@ def tick(dt):
                 ref = tuple(((c/255.+.055)/1.055)**2.4 for c in (153,111,84))
                 for key,rgb in (("SkinTone",ref),("IrisColor",(.062,.048,.023)),
                                 ("HairColor",(.033,.016,.009))):
-                    value = original_face.get_vector_parameter_value(key)
+                    value = fitting_color(original_face,key)
                     assert max(abs(getattr(value,k)-v) for k,v in zip("rgb",rgb))<.0001,key
                 if index in (0,156,311):
                     u.log(f"EMBODY_SIENNA film={index} skin=996f54 hazel and chestnut")
