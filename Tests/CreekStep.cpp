@@ -5,6 +5,27 @@
 int main()
 {
     using Coast::CreekStep;
+    assert(Coast::Immersion(35.)==0. && Coast::Immersion(60.)==1.);
+    assert(Coast::Immersion(47.5)==.5);
+    const auto shin=Coast::Waterline(-20.,20.,60.,65.,105.);
+    assert(shin.ankle==.5 && shin.knee==.5);
+    const auto thigh=Coast::Waterline(-60.,-20.,20.,25.,65.);
+    assert(thigh.knee==.5 && thigh.hip==.5);
+    const auto chest=Coast::Waterline(-105.,-65.,-25.,-20.,20.);
+    assert(chest.pelvis==.5 && chest.chest==.5);
+    double previousX=45.;
+    for (int i=0;i<=1800;++i)
+    {
+        const double d=i*.1;
+        const auto w=Coast::Waterline(10.-d,50.-d,90.-d,95.-d,135.-d);
+        assert(std::abs(w.ankle+w.knee+w.hip+w.pelvis+w.chest-1.)<1.e-9);
+        const double x=std::lerp(45.,w.ankle*30.+w.knee*20.+w.hip*10.+w.chest*4.,Coast::Immersion(d));
+        assert(std::abs(x-previousX)<.25);
+        if (d>=90.) assert(x<=4.);
+        previousX=x;
+    }
+    // Bent leg parallel to the water must not divide by zero.
+    assert(Coast::Waterline(0.,0.,22.,28.,60.).ankle==1.);
     for (double lift : {15.,45.,95.,160.,250.,416.})
     {
         const double t=Coast::Reentry(lift);

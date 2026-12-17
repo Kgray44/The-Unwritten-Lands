@@ -99,6 +99,10 @@ def by_world(header, rows, expected, trial, data, events, initial):
 def analyze(text, header, rows, *, paired, required=False, release=None, trial=None, water=False):
     """Call only after checking the parent route, closure, CSV identity and frame count."""
     has_beads = "GENESIS_RAIN_WATER" in text
+    has_slots = "GENESIS_RAIN_SLOTS" in text
+    require(not has_slots or has_beads)
+    if paired and ("-settlepair" in text.lower() or "EMBODY_HAIR bound" in text):
+        require(has_slots)
     require(not water or has_beads)
     if (trial is None and not required and not has_beads and "GENESIS_RAIN_FRAME" not in text
             and not any(k.startswith("GenesisRain") for k in header)):

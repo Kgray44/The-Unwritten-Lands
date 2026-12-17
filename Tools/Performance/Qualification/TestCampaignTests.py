@@ -11,15 +11,15 @@ from . import CampaignTests as c
 class Campaign(unittest.TestCase):
     def test_plan_is_complete_and_distinguishes_current_motion(self):
         historical = Counter(m for _, modules, _ in c.GROUPS for m in modules)
-        self.assertEqual(len(historical), 17)
+        self.assertEqual(len(historical), 18)
         self.assertEqual({m: n for m, n in historical.items() if n > 1}, {"Motion.DropFloor.TestDropFloor": 2})
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for module in (*historical, "Motion.SurfaceDemand.TestTrial", "Future.TestNew"):
+            for module in (*historical, "Qualification.TestWetRain", "Future.TestNew"):
                 path = (root/c.TOOLS/Path(*module.split("."))).with_suffix(".py")
                 path.parent.mkdir(exist_ok=True, parents=True)
                 path.touch()
-            expected = ["Future.TestNew", "Motion.SurfaceDemand.TestTrial"]
+            expected = ["Future.TestNew", "Qualification.TestWetRain"]
             self.assertEqual(c.plan(root), expected)
             (root/c.TOOLS/"Ground/TestStage.py").unlink()
             with self.assertRaises(ValueError):

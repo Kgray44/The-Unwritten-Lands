@@ -1,9 +1,25 @@
 """Headless preflight for the opt-in cloth experiment."""
 import unittest
+from pathlib import Path
+import tempfile
+from unittest.mock import patch
 from . import Trial as trial
 
 
 class ClothTrial(unittest.TestCase):
+    def test_variant_names_cannot_shadow_the_runtime(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(trial.subprocess, "run") as compiler:
+            root = Path(tmp)
+            trial.build(trial.ROOT, root, "precise")
+            compiler.assert_called_once()
+            replay = (trial.HERE/"Replay.cpp").read_text(encoding="utf-8")
+            self.assertNotIn("limits.h", {p.name.lower() for p in root.iterdir()})
+            for arm in trial.ARMS:
+                header = "Drape"+arm+".h"
+                self.assertIn('#include "'+header+'"', replay)
+                self.assertTrue((root/header).is_file())
+            self.assertIn('#include "DrapeOriginal.h"', (root/"DrapeLimits.h").read_text(encoding="utf-8"))
+
     def test_independent_arms(self):
         original = trial.sources(trial.ROOT)[trial.DRAPE]
         self.assertEqual(original, trial.transform(original, "Original"))
