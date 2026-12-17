@@ -1,6 +1,6 @@
 # Physical Presence • E01
 
-See [Hazel](Hazel.md) for the latest portrait, sleeve response and measurements. See [Briar](Briar.md) for the hair controls, shared pose and view changes.
+See [Ridge](Ridge.md) for the local tunic refit, combined appearance command and follow-up tests. [Willow](Willow.md) covers the current skin, eyes, hair, high five and sprint work. [Hazel](Hazel.md) and [Briar](Briar.md) cover the earlier portrait, sleeve, hair and view changes.
 
 See the [local listener correction and paired launch instructions](WindwardFace.md#local-network-scope) before repeating the older tests.
 
