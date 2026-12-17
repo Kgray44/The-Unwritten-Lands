@@ -16,6 +16,9 @@ struct FViewLayout
     std::int32_t RasterX{}, RasterY{}, OutputX{}, OutputY{};
     float SecondaryFraction{};
     std::uint8_t PrimaryMethod{}, AA{};
+    std::int32_t ViewX{}, ViewY{}, RasterLeft{}, RasterTop{}, OutputLeft{}, OutputTop{};
+    std::uint8_t SecondaryMethod{};
+    bool ScreenPercentage{};
 
     bool operator==(const FViewLayout&) const = default;
 };
