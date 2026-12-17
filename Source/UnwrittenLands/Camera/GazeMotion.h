@@ -61,6 +61,13 @@ inline double ArmPitch(double Aim, double DropRoom, double Distance)
     return Aim<=Knee ? Aim : Knee+Range*std::tanh((Aim-Knee)/Range);
 }
 
+inline double PitchAtWeight(double Limited, double Weight)
+{
+    if (Limited<=0.) return Limited;
+    const double T=std::clamp(Weight/.66,0.,1.);
+    return Limited*(1.-T*T*(3.-2.*T));
+}
+
 // Integrate x' = rate * (target - x) over a linearly travelling target.
 // Store x - target to keep precision far from the origin. At constant speed
 // this converges to -speed / rate, independent of the sampling interval.

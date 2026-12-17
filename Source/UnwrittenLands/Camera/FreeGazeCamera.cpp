@@ -367,14 +367,16 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     FVector Start = PrimaryStart;
     // An upward aim places the shoulder below the feet. Rotate the boom
     // toward level before closing the radius so it cannot cross the abdomen.
-    FRotator Bearing = Aim;
-    const double DropRoom = Start.Z-Here.Z+Offset.Z+PivotHeightCm+
+    const double DropRoom = PrimaryStart.Z-Here.Z+Offset.Z+PivotHeightCm+
         Pawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-45.;
-    if (Bearing.Pitch>0.)
-        Bearing.Pitch = FreeGaze::ArmPitch(Aim.Pitch,DropRoom,Distance)*
-            (1.-FMath::SmoothStep(0.,.66,EyeWeight));
-    const FVector Third = Start + Offset + Ahead + FVector::UpVector*PivotHeightCm +
-        Bearing.RotateVector(ThirdSocket+FVector(-Distance,ShoulderCm,0.));
+    const double LimitedPitch = FreeGaze::ArmPitch(Aim.Pitch,DropRoom,Distance);
+    const FVector Pivot = PrimaryStart + Offset + Ahead + FVector::UpVector*PivotHeightCm;
+    const auto ThirdAt = [&](double Body)
+    {
+        const FRotator Bearing(FreeGaze::PitchAtWeight(LimitedPitch,Body),Aim.Yaw,0.);
+        return Pivot+Bearing.RotateVector(ThirdSocket+FVector(-Distance,ShoulderCm,0.));
+    };
+    const FVector Third = ThirdAt(EyeWeight);
     const auto* Gear = Outfit.Get();
     const auto* Capsule = Pawn->GetCapsuleComponent();
     const double Limit = FMath::Max(0.,double(Capsule->GetScaledCapsuleRadius())-4.);
@@ -419,7 +421,8 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const FVector LensVector = Aim.RotateVector(LensOffset);
     const auto PathAt = [&](double Body, double Lens)
     {
-        return FMath::Lerp(Third,Eye,Body) +
+        const FVector ArmPose = Aim.Pitch>0. && Body!=EyeWeight ? ThirdAt(Body) : Third;
+        return FMath::Lerp(ArmPose,Eye,Body) +
             Across*FreeGaze::ShoulderArc(Body,ShoulderCm) + LensVector*Lens +
             FVector::UpVector*(72.*Body*(1.-Body));
     };
@@ -534,6 +537,8 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const bool NewEyeOrigin = EyeWeight>=.99 && Relocated!=bRelocated;
     bRelocated = Relocated;
     const double Length = Clearance.Solve(Wanted,Safe,Dt,RecoveryRate,Snap || NewEyeOrigin);
+    if (Hit.bBlockingHit) bHorizontalFace = FMath::Abs(Hit.Normal.Z)>.85;
+    else if (!Clearance.Limited) bHorizontalFace = false;
     View.Location = Start+Ray.GetSafeNormal()*Length;
     View.Rotation = Aim;
 
@@ -556,8 +561,8 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         // height. A ceiling or overhang can still veto the entire lift.
         // For a floor or low roof keep the safe height and recover forward
         // reach instead, so the fitted collar does not move into the eye.
-        const bool HorizontalFace = Hit.bBlockingHit && FMath::Abs(Hit.Normal.Z)>.85;
-        const FVector Upright = HorizontalFace ? FVector(Target.X,Target.Y,View.Location.Z)
+        // Hold that axis during hysteresis. The new sweep still has veto.
+        const FVector Upright = bHorizontalFace ? FVector(Target.X,Target.Y,View.Location.Z)
             : FVector(View.Location.X,View.Location.Y,Target.Z);
         const FVector Close = FMath::Lerp(Rear,Upright,FreeGaze::EyeHeightWeight(EyeWeight,OpticalWeight));
         CSV_SCOPED_TIMING_STAT_GLOBAL(GazeSweep);
@@ -589,7 +594,8 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     bReady = Raised && !Last.bObstructed && OpticalWeight==1. && EyeWeight==1.;
     Intent = {};
     Intent.Current = Intent.Predicted = Last;
-    Intent.Destination = First || Raised ? Eye+Aim.RotateVector(Raised ? LensOffset : FVector::ZeroVector) : Third;
+    Intent.Destination = First || Raised ? Eye+(Raised ? LensVector : FVector::ZeroVector) :
+        (Aim.Pitch>0. && EyeWeight>0. ? ThirdAt(0.) : Third);
     Intent.EyeWeight = float(EyeWeight);
     Intent.bEquipment = Raised;
     Intent.bTowardEye = First || Raised;

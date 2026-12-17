@@ -99,7 +99,7 @@ def tick(dt):
             frame += 1
             return
         if frame >= count:
-            assert captures == (33 if barrier_frames else count if "-GazeFilm" in args else 0)
+            assert captures == (35 if barrier_frames else count if "-GazeFilm" in args else 0)
             body(pawn, False)
             if settled:
                 touchdown = next(i for (i, ground, _, _), prior in zip(landing[1:], landing)
@@ -159,9 +159,13 @@ def tick(dt):
                     assert 27. < math.hypot(eye.x,eye.y) < 36., (i,eye)
                 if i == 45:
                     cmd("FreeGaze.Check clear")
-            if i == 50:
-                assert 55. < eye.z < 70. and math.hypot(eye.x,eye.y)>25., (i,eye)
+            if 46 <= i <= 50:
+                assert 49. < eye.z < 70. and 29. < math.hypot(eye.x,eye.y) < 36., (i,eye)
+                if i == 50:
+                    assert eye.z > 55., eye
         if barrier and face==2:
+            if i == 39:
+                cmd("FreeGaze.Check acquire")
             if i == 40:
                 cmd("FreeGaze.Check seal")
             if i == 42:
@@ -242,7 +246,8 @@ def tick(dt):
         u.log(f"GAZE_WREN_SAMPLE {frame} {face} {eye.x:.2f} {eye.y:.2f} {eye.z:.2f} "
               f"{aim.pitch:.1f} {aim.yaw:.1f} {change:.2f} {here.x:.1f}")
         if "-GazeFilm" in args or (barrier_frames and (
-                (face==3 and 33 <= i <= 61) or (face in (0,1) and i in (40,46)))):
+                (face==3 and 33 <= i <= 61) or (face in (0,1) and i in (40,46)) or
+                (face==2 and i in (42,45)))):
             cmd("Shot")
             captures += 1
         frame += 1

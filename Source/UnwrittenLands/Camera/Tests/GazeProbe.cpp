@@ -149,6 +149,11 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         auto* Box = NewObject<UBoxComponent>(Block,NAME_None,RF_Transient);
         Block->SetRootComponent(Box);
         const bool Shelf = Step==TEXT("shelf"), Roof = Step==TEXT("roof"), Seal = Step==TEXT("seal");
+        if (Seal && Camera.Observe(Owner,Token,Eye)==EGazePhase::Rejected)
+        {
+            Block->Destroy();
+            return false;
+        }
         const FVector Delta = Shelf ? FVector(0.,0.,12.) : Roof ? FVector(0.,0.,86.) : Facing.Vector()*50.;
         Box->InitBoxExtent(Seal ? FVector(900.) : Shelf ? FVector(160.,160.,42.) :
             Roof ? FVector(160.,160.,20.) : FVector(5.,200.,300.));
@@ -167,7 +172,9 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         if (!PC || !PC->PlayerCameraManager || Pawn.GetWorld()->GetNetMode()!=NM_Standalone ||
             !FParse::Param(FCommandLine::Get(),TEXT("GazeBarrier"))) return false;
         const auto& View = PC->PlayerCameraManager->GetCameraCacheView();
-        const bool Suppressed = View.PostProcessSettings.bOverride_SceneColorTint &&
+        if (Camera.Observe(Owner,Token,Eye)!=EGazePhase::Rejected ||
+            Camera.Update(Owner,Token,Spec) || Camera.Release(Owner,Token)) return false;
+        const bool Suppressed = View.PostProcessBlendWeight==1.f && View.PostProcessSettings.bOverride_SceneColorTint &&
             View.PostProcessSettings.SceneColorTint==FLinearColor::Black;
         FGazeIntent Live;
         FSceneViewProjectionData Projection;

@@ -59,6 +59,30 @@ int main()
         std::printf("%d Hz fixed rig, linear peak %.2f cm, curve max component %.8f cm\n",
                     Hz,LinearMiss,CorrectedMiss);
     }
+    // The upward arm flattens as the eye approaches. Predicting either
+    // endpoint with the current bearing alone invents vertical motion.
+    for (const int Hz : {24,30,60,90,120,165})
+    {
+        const double Limit=ArmPitch(75.,92.,325.), Dt=1./Hz;
+        auto Z=[&](double W)
+        {
+            const double Angle=PitchAtWeight(Limit,W)*.017453292519943295;
+            return (38.-325.*std::sin(Angle))*(1.-W)+64.*W+72.*W*(1.-W);
+        };
+        FBlend Rig;
+        Rig.Phase=1.;
+        for (int I=0; I<Hz*2; ++I)
+        {
+            const bool In=I>Hz/2 && (I%21)<=10;
+            const double Before=Rig.Weight(), Now=Rig.Advance(In,Dt,.4,false);
+            FBlend Pred=Rig, Replay=Rig;
+            const double Preview=Pred.Advance(In,.1,.4,false);
+            const double Change=ForecastShift(Z(Now)-Z(Before),Z(Before),Z(Now),Z(Preview),.1/Dt);
+            for (int J=0; J<10; ++J) Replay.Advance(In,.01,.4,false);
+            assert(std::abs(Z(Replay.Weight())-Z(Now)-Change)<1.e-6);
+        }
+        assert(PitchAtWeight(-80.,1.)==-80. && PitchAtWeight(Limit,.66)==0.);
+    }
     // Analytic vertical wall at 45 cm, 12 cm probe, 1 cm ray margin.
     // A second ray at the compressed X clears this plane at full eye height.
     // A low overhead blocker must still reject that ray in the engine.
