@@ -191,6 +191,10 @@ def tick(dt):
             assert different==expected, (idx,different)
             if idx in (4,5):
                 assert cut==(1.8,.63,1.42)
+            pos = gs.get_player_camera_manager(world,0).get_camera_location()-pawn.get_actor_location()
+            span = math.hypot(pos.x,pos.y)
+            assert abs(span-69.)<2. and 50.<pos.z<74.,pos
+            u.log(f"EMBODY_LENS frame={idx} horizontal_cm={span:.3f} height_cm={pos.z:.3f}")
             u.log(f"EMBODY_DETAIL frame={idx} fov={fov:.2f} phase={phase_s:.3f} action={looks[idx]} values={sample}")
             cmd("Shot")
             detail.append(now)
@@ -234,6 +238,20 @@ def tick(dt):
                 original_view = (arm_length(), arm.get_editor_property("socket_offset").copy(),
                                  pc.get_control_rotation().copy())
                 assert original_view[0] > 140
+                if "-ExplorerDetail" in args:
+                    a0,s0,r0 = original_view
+                    cmd("Wanderer detail")
+                    assert abs(arm_length()-69.)<.01
+                    mode = u.PropertyAccessChangeNotifyMode.NEVER
+                    arm.set_editor_property("target_arm_length",134.,mode)
+                    pc.set_control_rotation(u.Rotator(yaw=r0.yaw+37.))
+                    cmd("Wanderer follow")
+                    assert abs(arm_length()-134.)<.01
+                    assert abs((pc.get_control_rotation().yaw-r0.yaw-37.+180.)%360.-180.)<.01
+                    arm.set_editor_property("target_arm_length",a0,mode)
+                    arm.set_editor_property("socket_offset",s0,mode)
+                    pc.set_control_rotation(r0)
+                    u.log("EMBODY_EXTERNAL PASS detail yielded to the newer camera and aim")
                 cmd("Wanderer portrait")
                 close_up()
                 cmd("Input.+key RightMouseButton")

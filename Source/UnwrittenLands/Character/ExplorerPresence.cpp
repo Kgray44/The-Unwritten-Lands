@@ -290,12 +290,15 @@ void UExplorerEyesTrial::SetPortrait(bool bEnable, bool bDetail)
     if (!bEnable)
     {
         if (OriginalArm <= 0.f) return;
-        if (Boom.IsValid() && Boom->TargetArmLength == PortraitArm && Boom->SocketOffset == PortraitSocket)
+        const bool bOwned = Boom.IsValid() && Boom->TargetArmLength == PortraitArm && Boom->SocketOffset == PortraitSocket;
+        const bool bFirst = bLocal && Boom.IsValid() && Boom->TargetArmLength <= .01f &&
+            Walker->GetMesh() && Walker->GetMesh()->bOwnerNoSee;
+        if (bOwned)
         {
             Boom->TargetArmLength = OriginalArm;
             Boom->SocketOffset = OriginalSocket;
         }
-        if (bLocal && PC == PortraitOwner.Get()) PC->SetControlRotation(OriginalLook);
+        if (bLocal && PC == PortraitOwner.Get() && (bOwned || bFirst)) PC->SetControlRotation(OriginalLook);
         PortraitOwner.Reset();
         OriginalArm = 0.f;
         return;
@@ -331,7 +334,8 @@ void UExplorerEyesTrial::TickComponent(float Delta, ELevelTick Type, FActorCompo
     auto* Walker = Cast<ACharacter>(GetOwner());
     auto* PC = Walker ? Cast<APlayerController>(Walker->GetController()) : nullptr;
     if (OriginalArm > 0.f && (!Walker || !PC || PC != PortraitOwner.Get() || !Boom.IsValid() ||
-        PC->GetViewTarget() != Walker || Boom->TargetArmLength <= .01f || Walker->GetVelocity().SizeSquared() > 4.))
+        PC->GetViewTarget() != Walker || Boom->TargetArmLength != PortraitArm || Boom->SocketOffset != PortraitSocket ||
+        Walker->GetVelocity().SizeSquared() > 4.))
         SetPortrait(false);
     if (!Gear.IsValid()) return;
     if (BaseArm>0.f && OriginalArm<=0.f)
