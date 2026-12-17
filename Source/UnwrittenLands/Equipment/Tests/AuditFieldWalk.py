@@ -56,7 +56,7 @@ def evidence(source, folder):
             prints.append((path,digest(path),float(latency)))
             pending = captured = None
             field = False
-    expected = 2+6*("FIELD_OPTICS PASS" in source)+5*("FIELD_FACES PASS" in source)
+    expected = 2+int("FIELD_PAD PASS" in source)+6*("FIELD_OPTICS PASS" in source)+5*("FIELD_FACES PASS" in source)
     if len(prints)!=expected or len({row[1] for row in prints})!=expected:
         raise ValueError(f"Expected {expected} distinct, verified field photographs.")
     if field or bool(pending)!=("FIELD_FACES PASS" in source) or bool(pending)!=bool(captured):

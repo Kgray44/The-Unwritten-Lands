@@ -31,7 +31,8 @@ def sequence(host,peer):
         return [p.get_component_by_class(u.FieldCamera) for p in (local,other)]
     def tap(world,name):
         for prefix in ("+","-"):
-            u.SystemLibrary.execute_console_command(world,"Input."+prefix+"key "+name,gs.get_player_controller(world,0))
+            cmd = "FieldCamera.TestKey "+prefix+name if "-fieldedges" in args else "Input."+prefix+"key "+name
+            u.SystemLibrary.execute_console_command(world,cmd,gs.get_player_controller(world,0))
             yield .12
     def fov(world):
         return gs.get_player_camera_manager(world,0).get_fov_angle()

@@ -27,7 +27,9 @@ def finish(message):
 
 def route(world,pc,pawn,kit):
     def key(name,down):
-        u.SystemLibrary.execute_console_command(world,"Input."+("+" if down else "-")+"key "+name,pc)
+        edge = "+" if down else "-"
+        command = "FieldCamera.TestKey "+edge+name if "-FieldEdges" in args else "Input."+edge+"key "+name
+        u.SystemLibrary.execute_console_command(world,command,pc)
     def tap(name):
         key(name,True)
         yield .09
@@ -147,6 +149,27 @@ def route(world,pc,pawn,kit):
     check(0,False)
     assert kit.verified_prints==2 and not gs.is_game_paused(world)
 
+    if "-FieldPad" in args:
+        assert "-FieldEdges" in args
+        before = kit.verified_prints
+        yield from tap("Gamepad_DPad_Up")
+        yield .45
+        check(2,False)
+        yield from tap("Gamepad_LeftTrigger")
+        yield .6
+        check(4,"-FreeGaze" not in args)
+        yield from tap("Gamepad_RightTrigger")
+        until = time.monotonic()+7.
+        while kit.verified_prints==before and time.monotonic()<until:
+            yield .1
+        assert kit.verified_prints==before+1
+        yield from tap("Gamepad_FaceButton_Right")
+        yield .4
+        check(2,False)
+        yield from tap("Gamepad_DPad_Up")
+        yield .4
+        check(0,False)
+        u.log("FIELD_PAD PASS simulated controller")
     if "-FieldShore" in args:
         assert pc.local_walk_state().solo
         island = gs.get_actor_of_class(world,u.Island)
@@ -249,7 +272,7 @@ def route(world,pc,pawn,kit):
         yield from tap("Home")
         yield .35
         yield from shot()
-        assert abs(lens()-39.598)<.1 and kit.verified_prints==8
+        assert abs(lens()-39.598)<.1 and kit.verified_prints==8+int("-FieldPad" in args)
         pc.get_hud().open_field_menu()
         yield .25
         assert kit.camera_phase()==0

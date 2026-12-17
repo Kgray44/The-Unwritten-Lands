@@ -224,11 +224,15 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     auto Free=[&](FKey Key)
     {
         if (!Key.IsValid()) return false;
-        for (const auto& Row : PC.Bindings()) if (PC.BoundKey(Row.Original)==Key) return false;
+        for (const auto& Row : PC.Bindings())
+            if (Row.Original==Key || PC.BoundKey(Row.Original)==Key) return false;
         return true;
     };
     auto Fresh=[&](FKey Key){return Press(Key) && Free(Key);};
-    if (Fresh(D.Equip) || Press(EKeys::Gamepad_DPad_Up))
+    // A registered action arrives as its logical key after Core remapping.
+    // Never perform a second physical-key test on that routed event.
+    auto Routed=[&](FKey Logical,FKey TrialKey){return CoreBindings ? Press(Logical) : Fresh(TrialKey);};
+    if (Routed(EKeys::C,D.Equip) || Press(EKeys::Gamepad_DPad_Up))
     {
         if (Action.Goal!=Intent::Stowed) Select(Intent::Stowed);
         else if (PC.LocalWalkState().bReady)
@@ -286,7 +290,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     if (D.bAllowAutofocus && (Fresh(D.Focus) || Press(EKeys::Gamepad_FaceButton_Left))) Focus(PC);
     if (Fresh(D.Nearer)) Lens.FocusCm=FMath::Max(30.,Lens.FocusCm/1.4);
     if (Fresh(D.Farther)) Lens.FocusCm=FMath::Min(1000000.,Lens.FocusCm*1.4);
-    if (Fresh(D.Shutter) || Press(EKeys::Gamepad_RightTrigger)) Shutter(PC);
+    if (Routed(EKeys::LeftMouseButton,D.Shutter) || Press(EKeys::Gamepad_RightTrigger)) Shutter(PC);
 }
 
 void UFieldCamera::Notice(const FString& Text)

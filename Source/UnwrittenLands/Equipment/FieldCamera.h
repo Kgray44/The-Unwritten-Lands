@@ -110,6 +110,13 @@ public:
     UPROPERTY(Transient, BlueprintReadOnly, Category="Equipment") int32 VerifiedPrints = 0;
     UFUNCTION(BlueprintPure, Category="Equipment") int32 CameraPhase() const { return int32(Action.State); }
     UFUNCTION(BlueprintCallable, Category="Equipment") void Interrupt();
+    // The controller must keep routing both input edges, gating only stock zoom.
+    bool ConsumesInspect() const
+    {
+        return Action.Goal!=FieldKit::Intent::Stowed || Latched.Contains(EKeys::RightMouseButton);
+    }
+    // Opt in only after registering logical Equip (C) and Shutter (LMB).
+    void UseCoreBindings(bool Active) { CoreBindings=Active; }
     UFUNCTION(BlueprintPure, Category="Equipment") bool GripTargets(FVector& Left, FVector& Right, float& Weight) const;
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -149,6 +156,7 @@ private:
     bool Applied = false;
     uint64 OpticalFrame=0;
     bool FrameReady(AHorizonController& PC);
+    bool CoreBindings = false;
     bool Reduced = false;
     int Display = 0;
     bool Grid = false;
