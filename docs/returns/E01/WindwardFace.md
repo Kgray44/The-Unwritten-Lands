@@ -1,5 +1,7 @@
 # Windward · Portraits in motion
 
+See [Briar](Briar.md) for the current portrait, hair controls, shared pose, view changes and test results.
+
 This is the character track's next opt-in trial after [The Wanderer](Wanderer.md) at 6094767847e925909b9dc3a404d4e6af246cab43. Its isolated world and controller are still Core 034 at 33f2cfb37a1935202a13b0688bb2b5bab5ca6d25. The shared checkout, live maps, default appearance, input, UI, world and saves stay with Core and Wayfinder.
 
 ## Fitting

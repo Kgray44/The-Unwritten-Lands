@@ -1,5 +1,7 @@
 # Physical Presence • E01
 
+See [Briar](Briar.md) for the current portrait, hair controls, shared pose, view changes and test results.
+
 See the [local listener correction and paired launch instructions](WindwardFace.md#local-network-scope) before repeating the older tests.
 
 Embodiment, December 16 • UE 5.9.0 CL 61469031 • Win64 Development Editor • L_Windward
