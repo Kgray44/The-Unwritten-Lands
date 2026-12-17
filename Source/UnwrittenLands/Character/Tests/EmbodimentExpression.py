@@ -155,6 +155,9 @@ def check(dt):
                 assert abs(mat.get_scalar_parameter_value("TipLengthCm") - look.tip_length_cm) < .001
                 assert abs(mat.get_scalar_parameter_value("RainClumping") - look.rain_clumping) < .001
                 assert abs(dress.appearance.hair_response - look.hair_response) < .001
+                if "-ExplorerFullHair" in args:
+                    assert mat.get_scalar_parameter_value("UseHairFlow")==1.
+                    assert abs(mat.get_scalar_parameter_value("HairWetness")-dress.hair_wetness)<.001
 
         def next_step(name, delay):
             global stage, due
@@ -231,6 +234,14 @@ def check(dt):
                                for m in finishes)
                     material = finishes[0].get_editor_property("parent").get_name()
                     u.log(f"EMBODY_FACES PASS four separate {material} instances on join")
+                    if "-ExplorerFullHair" in args:
+                        fields = [m.get_texture_parameter_value("HairFlow") for m in finishes]
+                        assert all(m.get_scalar_parameter_value("UseHairFlow")==1. for m in finishes)
+                        assert all(field and field.get_path_name().startswith("/Engine/Transient") and
+                                   field.blueprint_get_size_x()==24 and field.blueprint_get_size_y()==14
+                                   for field in fields)
+                        assert len({field.get_path_name() for field in fields})==4
+                        u.log("EMBODY_SHARED_HAIR PASS four independent 336-guide fields")
                 assert not clothes[1].wear(pc, False, False, False)
                 assert not clothes[3].wear(client, False, False, False)
                 assert clothes[1].wear(pc2, True, False, False)
