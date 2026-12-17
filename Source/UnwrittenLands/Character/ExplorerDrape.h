@@ -104,8 +104,13 @@ struct Cloth
         const float side=std::clamp(std::abs(p.y)*.04f,0.f,1.f);
         const float back=(f.Hips.x-4)*hips-12+5*side*side;
         float limit=back+std::clamp((f.Hips.z-p.z)*.3f,0.f,10.f);
-        if (f.Pack && p.z > f.Hips.z-3 && std::abs(p.y)<23)
-            limit=std::min(limit,-13.f-std::clamp((-p.z-3)*1.6f,0.f,24.f));
+        // An optional loaded pack sits over the cape. Hold the upper cloth
+        // against the back and release it just below the leather bottom.
+        if (f.Pack && p.z > f.Hips.z+2 && std::abs(p.y)<18)
+        {
+            const float release=std::max(0.f,f.Hips.z+13-p.z);
+            p.x=std::max(p.x,back-2.f-release);
+        }
         if (p.z<f.Hips.z+10)
         {
             for (int i=0;i<2;++i)

@@ -6,11 +6,14 @@ import unreal as u
 from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().split()
-assert all(v in args for v in ("-unattended", "-Embodiment", "-ExplorerBody", "-ExplorerLayers", "-ExplorerPack"))
+assert all(v in args for v in ("-unattended", "-Embodiment", "-ExplorerBody"))
+assert "-ExplorerOutfit" in args or ("-ExplorerLayers" in args and "-ExplorerPack" in args)
+weather = "-ExplorerOutfit" in args and "-FaceControls" in args
+moisture = []
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 gs = u.GameplayStatics
-deadline = time.monotonic()+80
+deadline = time.monotonic()+115
 start = None
 done = False
 last = -1
@@ -29,7 +32,7 @@ def finish(result):
 
 
 def tick(dt):
-    global start, last, first, view, arm, original, evaluation, done
+    global start, last, first, view, arm, original, evaluation, done, coast
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() > deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -65,10 +68,43 @@ def tick(dt):
             base = arm.get_editor_property("socket_offset")
             original = u.Vector(base.x, base.y, base.z)
             pc.toggle_clean_view()
+            if weather:
+                coast = gs.get_actor_of_class(world, u.Island)
+                coast.set_editor_property("transition_seconds", 3.)
         assert pawn == first
         t = now-start
         stage = int(t/.85)
-        if stage == len(pitches):
+        if weather and stage >= len(pitches):
+            offset = t-.85*len(pitches)
+            phase = int(offset/5.)
+            if phase < 5:
+                if last != len(pitches)+phase:
+                    last = len(pitches)+phase
+                    assert coast.select_face(phase)
+                    if phase == 0:
+                        pc.toggle_view()
+                        pc.set_control_rotation(u.Rotator(roll=0, pitch=-79, yaw=0))
+                if offset-phase*5 > 4.1 and len(moisture) == phase:
+                    dress = pawn.get_component_by_class(u.ExplorerWardrobe)
+                    assert gear.near_body and dress.portrait.get_editor_property("owner_no_see")
+                    assert dress.cloak.get_editor_property("owner_no_see")
+                    for part in (dress.boots, dress.tunic):
+                        assert not part.get_editor_property("owner_no_see")
+                        assert part.get_material(0).get_scalar_parameter_value("NearView") > .9
+                        assert abs(part.get_material(0).get_scalar_parameter_value("FabricWetness")-gear.fabric_wetness)<.001
+                    moisture.append(gear.fabric_wetness)
+                    u.log(f"EMBODY_NEAR phase={phase} wet={moisture[-1]:.3f} shoe={gear.boot_wetness:.3f}")
+                    if "-ExplorerShots" in args:
+                        u.SystemLibrary.execute_console_command(world, "Shot", pc)
+                return
+            if last != len(pitches)+5:
+                last = len(pitches)+5
+                pc.toggle_view()
+                return
+            if offset < 25.5:
+                return
+            assert len(moisture) == 5 and max(moisture) > .15 and moisture[-1] < max(moisture)
+        if stage >= len(pitches):
             spread = max(travel)-min(travel)
             u.log(f"EMBODY_SHOE samples={len(sampled)} span_cm={spread:.1f}")
             assert len(sampled)==len(pitches) and spread > 22 and not gear.near_body
@@ -100,7 +136,8 @@ def tick(dt):
             arm.set_editor_property("target_arm_length", frame.arm_length, u.PropertyAccessChangeNotifyMode.NEVER)
             arm.set_editor_property("socket_offset", frame.socket_offset, u.PropertyAccessChangeNotifyMode.NEVER)
         assert pawn.mesh.get_editor_property("owner_no_see") == near
-        assert gear.pack.get_editor_property("owner_no_see") == near
+        if "-ExplorerPack" in args:
+            assert gear.pack.get_editor_property("owner_no_see") == near
         assert bool(gear.near_body) == near
         if "-ExplorerOutfit" in args:
             dress = pawn.get_component_by_class(u.ExplorerWardrobe)

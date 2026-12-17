@@ -139,6 +139,8 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
                     TEXT("/Game/UnwrittenLands/Characters/SM_TrailPack.SM_TrailPack"));
             if (bOutfit)
             {
+                if (bPack && !FParse::Param(FCommandLine::Get(), TEXT("ExplorerNoCloak")))
+                    Gear->PackCentre = FVector(-26.5, 0., 33.);
                 Gear->LayerMaterial = LoadObject<UMaterialInterface>(nullptr,
                     TEXT("/Game/UnwrittenLands/Characters/M_WandererBase.M_WandererBase"));
                 if (!Gear->LayerMaterial) return;

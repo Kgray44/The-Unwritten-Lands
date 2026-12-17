@@ -7,7 +7,7 @@ import unreal as u
 from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().split()
-assert all(v in args for v in ("-unattended", "-Embodiment", "-ExplorerOutfit", "-FaceControls"))
+assert all(v in args for v in ("-unattended", "-Embodiment", "-ExplorerOutfit", "-ExplorerStride", "-FaceControls"))
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 gs = u.GameplayStatics
@@ -100,9 +100,14 @@ def tick(dt):
                 assert base.get_scalar_parameter_value(name) > .9
             assert outfit.cloth_steps > 0
             assert outfit.cloak.get_num_sections() == 1
-            assert outfit.portrait.get_attach_socket_name() == "head"
+            assert str(outfit.portrait.get_attach_socket_name()) == "head"
             u.log(f"EMBODY_FIT head={outfit.portrait.get_world_rotation()} actor={pawn.get_actor_rotation()} "
                   f"cloak={outfit.cloak.get_world_rotation()} head_cm={outfit.portrait.get_world_location()-origin}")
+            assert (outfit.portrait.get_world_location()-pawn.mesh.get_socket_location("head")).length() < 2.
+            ahead = pawn.get_actor_forward_vector()
+            for part in (outfit.cloak, outfit.portrait):
+                axis = part.get_forward_vector()
+                assert axis.x*ahead.x+axis.y*ahead.y+axis.z*ahead.z > .5
             wet_peak = 0.
         assert first == pawn
         t = now-start

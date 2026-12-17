@@ -6,6 +6,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
@@ -142,7 +143,7 @@ struct FExplorerMantle
         else Mesh.UpdateMeshSection_LinearColor(0,P,Normals,UV,Tint,Tangents,false);
     }
 
-    int Move(USkeletalMeshComponent& Body, UProceduralMeshComponent& Mesh, float Delta)
+    int Move(USkeletalMeshComponent& Body, UProceduralMeshComponent& Mesh, float Delta, bool bVisible)
     {
         const FVector Center=Body.GetSocketLocation(TEXT("neck_01"));
         const FVector Axis=Body.GetSocketLocation(TEXT("upperarm_r"))-Body.GetSocketLocation(TEXT("upperarm_l"));
@@ -151,23 +152,22 @@ struct FExplorerMantle
         Mesh.SetWorldTransform(Frame);
         const double Turn=FMath::FindDeltaAngleDegrees(PriorYaw,Yaw);
         const FVector Travel=Center-PriorCenter;
-        if (bReset || Delta>.11f || Travel.SizeSquared()>100.*100. || FMath::Abs(Turn)>85.)
+        const bool bRestart=bReset || Delta>.11f || Travel.SizeSquared()>100.*100. || FMath::Abs(Turn)>85.;
+        if (bRestart)
         {
             LastAnchor=PriorCenter=Center;
             LastYaw=PriorYaw=Yaw;
             Sheet.Reset();
             Remainder=0;
             bReset=false;
-            Display(Mesh);
-            return 0;
         }
-        Remainder+=Delta;
+        Remainder+=bRestart ? Fabric::Step : Delta;
         const int Steps=FMath::Min(10,FMath::FloorToInt(Remainder/Fabric::Step));
         const double Seconds=Steps*Fabric::Step;
         Remainder-=Seconds;
         // Interpolate the attachment to the last completed physics step. Using
         // the full render delta here produces alternating impulses at 60 Hz.
-        const double Tail=Delta>0 ? FMath::Clamp(Remainder/Delta,0.,1.) : 0.;
+        const double Tail=!bRestart && Delta>0 ? FMath::Clamp(Remainder/Delta,0.,1.) : 0.;
         const FVector End=Center-Travel*Tail;
         const double EndYaw=Yaw-Turn*Tail;
         PriorCenter=Center;
@@ -189,7 +189,7 @@ struct FExplorerMantle
         Input.Sea=float(SeaZ-Center.Z);
         Input.Floor=float(FMath::Min(FloorZ-Center.Z,-45.));
         for (int i=0;i<Steps;++i) Sheet.Advance(Input);
-        Display(Mesh);
+        if (bVisible) Display(Mesh);
         return Steps;
     }
 };
@@ -281,6 +281,37 @@ void UExplorerWardrobe::View(bool bFirst, bool bNear)
         if (Mat) Mat->SetScalarParameterValue(TEXT("NearView"),bNear ? 1.f : 0.f);
 }
 
+void UExplorerWardrobe::ResetExposure(float InitialWetness)
+{
+    HairDrift=FVector::ZeroVector;
+    LastShadeQuery=-1.;
+    bShaded=false;
+    if (Mantle)
+    {
+        Mantle->bReset=true;
+        Mantle->Sheet.Moisture.fill(FMath::Clamp(InitialWetness,0.f,1.f));
+    }
+}
+
+float UExplorerWardrobe::DryingRate(const FIslandSample& Air)
+{
+    // Core orients the sun along (-Elevation, Yaw). Trace toward it at
+    // shoulder height. Only geometry blocking visibility counts as shelter.
+    const float Light=SunOnWool(Air);
+    if (Light>0 && Body.IsValid() && (LastShadeQuery<0 || Air.ServerSeconds<LastShadeQuery ||
+                                      Air.ServerSeconds-LastShadeQuery>=.32))
+    {
+        const FVector Here=Body->GetSocketLocation(TEXT("neck_01"));
+        const FVector Ray=-FRotator(-Air.Climate.Elevation,Air.Climate.Yaw,0).Vector();
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(ExplorerSun),false,GetOwner());
+        bShaded=GetWorld()->LineTraceTestByChannel(Here,Here+Ray*12000.,ECC_Visibility,Query);
+        LastShadeQuery=Air.ServerSeconds;
+    }
+    SunExposure=Light*(bShaded ? .16f : 1.f);
+    DryRate=ExplorerDrape::Evaporation(SunExposure,float(Air.Wind.Size()));
+    return DryRate;
+}
+
 // One sample from the same server-clock observation as the underlayers.
 // Convey water velocity to the hem only, never to CharacterMovement.
 void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, double Seconds)
@@ -289,8 +320,6 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
     if (!Body.IsValid() || !Gear.IsValid()) return;
     const FVector Wind(Air.Wind,0.);
     const FVector Here=GetOwner()->GetActorLocation();
-    SunExposure=SunOnWool(Air);
-    DryRate=ExplorerDrape::Evaporation(SunExposure,float(Wind.Size()));
     if (Face)
     {
         const float Pulse=Coast.GustAt(Body->GetSocketLocation(TEXT("head")),Air.ServerSeconds,.055f);
@@ -313,8 +342,19 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
     M.Input.HemGust=Coast.GustAt(Low,Air.ServerSeconds,.24f);
     M.Wind=Wind*100.;
     M.FloorZ=Air.FloorZ;
-    M.Current=Air.Water.ParticleVelocity;
-    M.SeaZ=Air.Water.Valid ? Air.Water.SurfaceZ : -1.e6;
+    // The hem may be over the run-up even when the player's feet are dry.
+    // Use the same coast, time and validity rules for the displaced hem.
+    double Height;
+    if (!M.bReset && Coast.FloorAt(Low,Height))
+    {
+        const FTransform IslandToWorld=Coast.GetActorTransform();
+        FVector Local=IslandToWorld.InverseTransformPosition(Low);
+        Local.Z=Height;
+        M.FloorZ=IslandToWorld.TransformPosition(Local).Z;
+    }
+    const auto Water=M.bReset ? Air.Water : Coast.WaterAt(Low,Air.ServerSeconds);
+    M.Current=Water.ParticleVelocity;
+    M.SeaZ=Water.Valid ? Water.SurfaceZ : -1.e6;
     M.Input.Rain=Air.Rain;
     M.Input.Dry=DryRate;
     M.Input.Sea=float(M.SeaZ-Body->GetSocketLocation(TEXT("neck_01")).Z);
@@ -331,9 +371,12 @@ void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorCompon
     View(bHidden,IsValid(Gear->NearBody));
     if (!Mantle || !IsValid(Cloak)) return;
     auto& M=*Mantle;
-    if ((bHidden && CastChecked<ACharacter>(GetOwner())->IsLocallyControlled()) ||
+    const bool bLocal=CastChecked<ACharacter>(GetOwner())->IsLocallyControlled();
+    // Preserve local inertia across the V toggle when NearBody keeps the
+    // skeleton evaluated. Skip hidden buffer uploads and all unseen peers.
+    if ((bHidden && bLocal && !bNearView) ||
         ((!Body->WasRecentlyRendered(.45f) || (Cloak->GetNumSections()>0 && !Cloak->WasRecentlyRendered(1.f))) &&
-         !CastChecked<ACharacter>(GetOwner())->IsLocallyControlled()))
+         !bLocal))
     {
         M.bReset=true;
         return;
@@ -344,6 +387,6 @@ void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorCompon
         M.FloorZ=M.SeaZ=-1.e6;
     }
     CSV_SCOPED_TIMING_STAT_GLOBAL(WandererCloth);
-    ClothSteps+=M.Move(*Body.Get(),*Cloak,Delta);
+    ClothSteps+=M.Move(*Body.Get(),*Cloak,Delta,!(bLocal && bHidden));
     Hem=ClothPoint(M.Sheet.Position[M.Sheet.N-M.Sheet.W/2-1]);
 }

@@ -44,9 +44,14 @@ def check_pair(dt):
                 outfit = walker.get_component_by_class(u.ExplorerWardrobe)
                 if not outfit:
                     return
-                parts = (outfit.tunic, outfit.boots, outfit.cloak, outfit.portrait)
-                if not all(p and p.get_editor_property("owner_no_see") == hidden for p in parts):
+                cover = (outfit.portrait,) if "-ExplorerNoCloak" in opts else (outfit.portrait, outfit.cloak)
+                if not all(p and p.get_editor_property("owner_no_see") == hidden for p in cover):
                     return
+                parts = (outfit.tunic, outfit.boots)
+                if not all(p and p.get_editor_property("owner_no_see") == (hidden and not gear.near_body)
+                           for p in parts):
+                    return
+                parts += cover
                 if not all(p.get_collision_enabled() == u.CollisionEnabled.NO_COLLISION for p in parts):
                     return
             if not walker.get_component_by_class(u.ExplorerMotion):

@@ -2,7 +2,6 @@
 
 #include "ExplorerDynamics.h"
 #include "ExplorerWardrobe.h"
-#include "ExplorerDrape.h"
 #include "../Horizon.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -186,6 +185,7 @@ void UExplorerGear::TickComponent(float Delta, ELevelTick Type, FActorComponentT
         LastSample = -1.;
         FabricWetness = BootWetness = Air.Wetness;
         StrapOffset = FVector::ZeroVector;
+        if (Wardrobe.IsValid()) Wardrobe->ResetExposure(Air.Wetness);
     }
     const double Seconds = LastSample < 0. ? 0. : FMath::Max(0., Air.ServerSeconds - LastSample);
     LastSample = Air.ServerSeconds;
@@ -196,9 +196,7 @@ void UExplorerGear::TickComponent(float Delta, ELevelTick Type, FActorComponentT
     // surface and never alter recovery, capsule or movement at the coast.
     const double Immersion = FMath::Clamp((Depth - 52.) / 88., 0., 1.);
     const double Supply = Uptake * Air.Rain + 1.5 * Immersion;
-    const float Rate = Wardrobe.IsValid() ? ExplorerDrape::Evaporation(
-        ExplorerDrape::Sun(Air.Climate.Light, Air.Climate.Elevation, Air.Climate.CloudDensity, Air.Rain),
-        float(Air.Wind.Size())) : Drying;
+    const float Rate = Wardrobe.IsValid() ? Wardrobe->DryingRate(Air) : Drying;
     FabricWetness = float(ExplorerDynamics::Wetness(FabricWetness, 1., Seconds, Supply, Rate));
     BootWetness = float(ExplorerDynamics::Wetness(BootWetness, bWaterContact ? 1. : Air.Rain, Seconds,
                                                 bWaterContact ? 3. : Uptake, Rate));

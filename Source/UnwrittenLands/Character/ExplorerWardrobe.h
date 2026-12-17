@@ -62,6 +62,8 @@ public:
     UPROPERTY(BlueprintReadOnly, Category="Cloak")
     int32 ClothSteps = 0;
 
+    void ResetExposure(float InitialWetness);
+    float DryingRate(const FIslandSample& Air);
     void Sample(const AIsland& Coast, const FIslandSample& Air, double Seconds);
     void View(bool bFirst, bool bNear);
 
@@ -79,4 +81,6 @@ private:
     TArray<TObjectPtr<UMaterialInstanceDynamic>> Garments;
     TSharedPtr<FExplorerMantle> Mantle;
     bool bNearView = false;
+    bool bShaded = false;
+    double LastShadeQuery = -1.;
 };
