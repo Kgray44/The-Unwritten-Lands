@@ -41,3 +41,19 @@ python -B -m Tools.Performance.Ocean.Rings.Trial --authoring age
 Core can review the two-hunk selector diff and printed duplicate-only authoring code with Tools on the editor Python path. Check the source and package against current work, especially any new drainage views or player checks. Changed review source needs a fresh review. No unattended asset write in this return. Use a clean exclusive authoring session after resource admission. Never replace, resave or redirect the original. Check the compiled duplicate and all pins before testing.
 
 Compare `-FacetSaved` to `-RingAgeTrial` (or separately `-RingFixedTrial`) on the identical 055 regular return route with `-CreekRainProfile`, deterministic 30-step simulation, matching native resolution, cap, quality, hardware and clocks. Run three or more alternating pairs. Validate IDs, 360 rows, 24 rain samples and constant view. Separate overhead and regular motion review, screenshot sequences and timing. Check young craters, fading echoes, negative flow, grid crossings, silhouettes, wakes, grazing reflections, rushes and adjacent frames. Inspect emitted GPU branches, registers and precision. Report whole water, depth, total GPU and frame tails independently, accounting for between-run variability. Reject on mismatch or unresolved cost. Omit the trial or revert only its selector patch for rollback. No runtime system or package depends on it.
+
+## Compiler and outlet follow-up
+
+At `20694d1`, **PASS** for six offline tests and the standalone SDK DXC 1.8.2502.11 optimized pixel shader with HLSL 2021, SM 6.6, O3 and warnings as errors. Run `python -B -m Tools.Performance.Ocean.Rings.Dxil --dxc $dxc`. The wrapper feeds the exact color calculation with runtime inputs and consumes all outputs. The SDK graph retained three rain decisions and all four wake age and distance tests. It has 162 acyclic paths for control and 729 per trial. The shortest path with dry or fully faded rain is 634 IR statements in all three.
+
+| Standalone DXIL | Static IR | Wet with no layers shaded | All three shaded |
+|---|---:|---:|---:|
+| Original | 1,606 | unavailable | 1,309 |
+| Fixed limit | 1,626 | 1,018 (−291, −22.2%) | 1,329 (+20, +1.5%) |
+| Age limit | 1,632 | 1,027 (−282, −21.5%) | 1,335 (+26, +2.0%) |
+
+Path columns hold all four wakes outside their age windows. Percentages use the original wet path. Counts include merge and control-flow statements. They do not measure ISA instructions, hardware scheduling, driver precision, cycles or GPU time. The age test rejects more whole modeled groups but costs more when all three layers run. Compare both bounds if the renderer result is ambiguous.
+
+At `1889af2`, the local 056 outlet candidate contained the same full surface and a distinct offset graph. Verified the old and new hydrated packages and unique strings separately. The 43,121-byte outlet has SHA-256 `0305fb1987d9ecbcc69504523e562192cff0211f4dacc853bd4d5fb949f89514`. The reviewed, still uncommitted Core script has normalized SHA-256 `ee82728738bd5d2e87c8a603b271114b9c314e7f1b7251879166522f9c2486dd`. This is local compatibility evidence, with no new release claim.
+
+For that script the CLI selects M_RiverOutlet and preserves its RiverJet displacement, pins and saved control. Generate both suggestions before applying a review diff. Check the exact material in an exclusive Core window. Never bring an earlier duplicate along. Use OutletSaved as the v5 control and review the outlet separately. The v4 RainProfile reader intentionally excludes v5. An older control would change geometry and displacement together. The fake authoring tests cover 11 cases per base including redirected paths, pre-existing trials, stale outlet availability and shared nodes. **NOT RUN** for real duplication, UE shader output, visual equivalence or frame savings. No editor import or asset writes by these commands.
