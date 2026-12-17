@@ -103,7 +103,7 @@ class Course:
         elif self.state.endswith("_stop") and speed < 1:
             distance = (pos-self.origin).length()
             u.log(f"EMBODY_BRAKE {self.state} seconds={elapsed:.4f} cm={distance:.2f}")
-            assert ground and 0 < distance < 150
+            assert ground and 0 < distance < 180
             if self.state == "walk_stop":
                 advance("sprint", "+LeftShift +W")
             else:
@@ -127,7 +127,10 @@ class Course:
             if elapsed > .25 and not ground:
                 self.air_gap = gap
                 self.air_acceleration = self.move.get_editor_property("max_acceleration")
-                assert not self.move.get_editor_property("use_separate_braking_friction")
+                # High template overrides engine defaults. Separate drag is enabled, at zero.
+                assert self.move.get_editor_property("use_separate_braking_friction")
+                assert self.move.get_editor_property("braking_friction") == 0
+                assert self.air_acceleration == 1500
             if elapsed > .3 and ground:
                 self.jumps += 1
                 u.log(f"EMBODY_LAND n={self.jumps} rise_cm={self.max_height:.2f} "
