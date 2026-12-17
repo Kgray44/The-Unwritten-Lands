@@ -1,5 +1,5 @@
-// Candidate lens response for the airborne rain quads. Run without Unreal
-// before a matched forest trial. No change to drop counts or the impact stream.
+// Compare the live response with two fixed limits and the independent
+// reference calculation used before the matched forest trial.
 #include "../Source/UnwrittenLands/CoastRain.h"
 #include <cassert>
 #include <cstdio>
@@ -31,6 +31,7 @@ int main()
         // The third curve lets the lens magnify drops by part of the zoom.
         const double zoom=trial==2 ? std::max(1.,std::sqrt(1./std::tan(angle*std::acos(-1.)/180.))) : 1.;
         const double k=Coast::ShoulderScale(angle)*zoom;
+        const double live=Coast::StreakBudget(Coast::ShoulderScale(angle));
         const double onset=(trial==0 ? .0019 : .0026)/.0032;
         double widest=0.,longest=0.,old=0.;
         double original=0.,candidate=0.;
@@ -43,6 +44,12 @@ int main()
             for (int distance=65;distance<=1280;++distance)
             {
                 auto q=Streak(size,distance*k,onset);
+                if (trial==2)
+                {
+                    const auto rendered=Coast::ProjectStreak(size,distance*live);
+                    assert(std::abs(q.Scale-rendered.Scale)<1.e-12);
+                    assert(std::abs(q.Opacity-rendered.Opacity)<1.e-12);
+                }
                 assert(q.Scale>=last && q.Scale<=1.);
                 assert(q.Opacity>=.65 && q.Opacity<=1. && q.Opacity>=q.Scale);
                 assert(q.Scale*size<=distance*k+1.e-12);

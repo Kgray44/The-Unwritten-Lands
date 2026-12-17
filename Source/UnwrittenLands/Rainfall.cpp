@@ -67,6 +67,7 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
     const auto* Camera=UGameplayStatics::GetPlayerCameraManager(this,0);
     const double HalfFov=Camera ? Camera->GetFOVAngle()*.5 : 45.;
     const double ShoulderScale=Coast::ShoulderScale(HalfFov);
+    const double StreakScale=Coast::StreakBudget(ShoulderScale);
     // Allow for the diagonal and a streak crossing a viewport edge. Fade in
     // the overscan region so lens transitions never switch whole bands on.
     const double FullAngle=FMath::Clamp(HalfFov+11.,43.,75.);
@@ -168,10 +169,11 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
         if (Alpha<.004f) continue;
         // A short shutter interval gives foreshortening looking along the fall.
         const FVector Travel=V-Forward*(Forward|V);
-        const FVector X=Local.InverseTransformVector(Travel*.011);
-        const FVector Y=Local.InverseTransformVector((Forward ^ Travel).GetSafeNormal()*Drop.Size);
+        const auto Lens=Coast::ProjectStreak(Drop.Size,Along*StreakScale);
+        const FVector X=Local.InverseTransformVector(Travel*(.011*Lens.Scale));
+        const FVector Y=Local.InverseTransformVector((Forward ^ Travel).GetSafeNormal()*(Drop.Size*Lens.Scale));
         const FVector Center=Local.InverseTransformPosition(P);
-        Quad(Center,X,Y,Alpha,Illumination);
+        Quad(Center,X,Y,Alpha*float(Lens.Opacity),Illumination);
     }
     for (int32 I=Splashes.Num()-1;I>=0;--I)
     {
