@@ -77,7 +77,8 @@ static void TryOn(const TArray<FString>& Args, UWorld* World)
     }
     if (auto* Expression=Pawn->FindComponentByClass<UExplorerExpression>())
     {
-        if (Choice==TEXT("wave")) Expression->PerformGesture(PC,EExplorerGesture::Wave);
+        if (Choice==TEXT("pose")) Expression->PerformGesture(PC,EExplorerGesture::Portrait);
+        else if (Choice==TEXT("wave")) Expression->PerformGesture(PC,EExplorerGesture::Wave);
         else if (Choice==TEXT("point")) Expression->PerformGesture(PC,EExplorerGesture::Point);
         else if (Choice==TEXT("look")) Expression->PerformGesture(PC,EExplorerGesture::Look);
         else if (Choice==TEXT("rest")) Expression->PerformGesture(PC,EExplorerGesture::Rest);
@@ -86,7 +87,7 @@ static void TryOn(const TArray<FString>& Args, UWorld* World)
 
 static FAutoConsoleCommandWithWorldAndArgs FittingCommand(
     TEXT("Wanderer"),
-    TEXT("Solo editor preview. portrait|follow with ExplorerBody, camera distance shoulder [steady] or camera reset, skin|eyes|hair RRGGBB, reset colors with reset, wear base|road|outfit, try wave|point|look|rest."),
+    TEXT("Solo editor preview. portrait|follow with ExplorerBody, camera distance shoulder [steady] or camera reset, skin|eyes|hair RRGGBB, reset colors with reset, wear base|road|outfit, try pose|wave|point|look|rest."),
     FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&TryOn));
 
 } // namespace ExplorerPreview

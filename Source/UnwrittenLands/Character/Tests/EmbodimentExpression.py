@@ -26,6 +26,7 @@ done = False
 samples = []
 waiting = "joining host and client"
 arrival = "-ArrivalFitting" in args
+portraits = "-SharedPortrait" in args
 early = None
 
 
@@ -335,6 +336,8 @@ def check(dt):
             assert x.offer_view(pc, b, target)
             assert not y.accept_greeting(pc2, y.expression.ticket)
             assert not y.accept_view(pc, y.expression.ticket)
+            if portraits:
+                assert not y.accept_portrait(pc2, y.expression.ticket)
             next_step("view_offer", .5)
 
         elif stage == "view_offer":
@@ -384,11 +387,84 @@ def check(dt):
             assert all_are(G.GREETING)
             assert y.cancel_expression(pc2, y.expression.ticket)
             assert x.can_express() and y.can_express()
-            assert x.offer_greeting(pc, b) and y.accept_greeting(pc2, y.expression.ticket)
-            next_step("move", .98)
+            if not portraits:
+                assert x.offer_greeting(pc, b) and y.accept_greeting(pc2, y.expression.ticket)
+                next_step("move", .98)
+                return
+            # Choose a lens point between the two eye axes. This fixture sets
+            # up its own camera before the invitation, leaving both owners
+            # untouched through the interaction.
+            mid = (a.get_actor_location()+b.get_actor_location())*.5
+            target = mid + u.Vector(319., 0., 62.)
+            if "-ExplorerShots" in args:
+                arm = a.get_component_by_class(u.SpringArmComponent)
+                quiet = u.PropertyAccessChangeNotifyMode.NEVER
+                arm.set_editor_property("target_offset", mid-a.get_actor_location()+u.Vector(0,0,38), quiet)
+                arm.set_editor_property("target_arm_length", 320., quiet)
+                pc.set_control_rotation(u.Rotator(yaw=180., pitch=-4.3))
+            facing = orientations()
+            assert not x.offer_portrait(pc2, b, target)
+            assert not x.offer_portrait(pc, b, mid)
+            assert not x.offer_portrait(pc, b, mid+u.Vector(-300,0,60))
+            assert not x.offer_portrait(pc, b, mid+u.Vector(2050,0,60))
+            assert not other_y.offer_portrait(client, c, target)
+            assert x.offer_portrait(pc, b, target)
+            stale = x.expression.ticket
+            assert y.cancel_expression(pc2, stale)
+            assert x.offer_portrait(pc, b, target)
+            assert not y.accept_portrait(pc2, stale)
+            assert not y.accept_portrait(pc, y.expression.ticket)
+            assert not y.accept_view(pc2, y.expression.ticket)
+            assert not y.accept_greeting(pc2, y.expression.ticket)
+            next_step("portrait_offer", .9)
+
+        elif stage == "portrait_offer":
+            assert [o.expression.gesture for o in components] == [G.OFFERED, G.INVITED]*2
+            assert all(o.expression.invitation == u.ExplorerInvitation.PORTRAIT for o in components)
+            if wardrobe:
+                assert max(p.get_component_by_class(u.ExplorerWardrobe).greeting_smile for p in pawns) < .02
+            assert y.accept_portrait(pc2, y.expression.ticket)
+            assert not y.accept_portrait(pc2, y.expression.ticket)
+            next_step("portrait_pose", 1.47)
+
+        elif stage == "portrait_pose":
+            assert all_are(G.PORTRAIT)
+            frames = [o.expression for o in components]
+            assert all((f.focus_point-target).length() < .01 for f in frames)
+            assert len({f.ticket.export_text() for f in frames}) == 1
+            assert max(f.start_seconds for f in frames)-min(f.start_seconds for f in frames) < .001
+            assert all(abs(f.end_seconds-f.start_seconds-6.) < .001 for f in frames)
+            assert max(abs(q-r) for q, r in zip(facing, orientations())) < .5
+            angles = [round(f.aim_yaw, 2) for f in frames]
+            assert angles[:2] == angles[2:] and angles[0]*angles[1] < 0.
+            heights = []
+            for p, frame in zip(pawns, frames):
+                # Measure the projected reach of the posed glove from
+                # the shoulder midpoint in each evaluated body.
+                origin_l, origin_r = [p.mesh.get_socket_location("upperarm_"+key) for key in ("l","r")]
+                hand = p.mesh.get_socket_location("hand_r" if frame.aim_yaw < 0 else "hand_l")
+                heights.append(round(hand.z-(origin_l.z+origin_r.z)*.5, 1))
+                if wardrobe:
+                    dress = p.get_component_by_class(u.ExplorerWardrobe)
+                    assert abs(dress.gaze_degrees.x-frame.aim_yaw*.10) < .5
+                    cue = dress.portrait.get_material(0).get_vector_parameter_value("FaceMotion").g
+                    assert dress.greeting_smile > .78 and abs(dress.greeting_smile-cue) < .001
+            u.log(f"EMBODY_PORTRAIT_POSE yaw={angles} wrist_cm={heights} cameras retained")
+            assert min(heights) > -46. and max(heights) < -39., heights
+            assert (b.get_actor_location()-origin).length() < 2.
+            capture()
+            assert x.cancel_expression(pc, x.expression.ticket)
+            next_step("portrait_cancel", .86)
+
+        elif stage == "portrait_cancel":
+            assert all_are(G.IDLE)
+            assert y.offer_portrait(pc2, a, target) and x.accept_portrait(pc, x.expression.ticket)
+            assert x.cancel_expression(pc, x.expression.ticket)
+            assert x.offer_portrait(pc, b, target) and y.accept_portrait(pc2, y.expression.ticket)
+            next_step("move", 1.25)
 
         elif stage == "move":
-            assert all_are(G.GREETING)
+            assert all_are(G.PORTRAIT if portraits else G.GREETING)
             key("+")
             next_step("stop", .72)
 
@@ -403,6 +479,8 @@ def check(dt):
         elif stage == "recover":
             assert x.can_express() and y.can_express() and all_are(G.IDLE)
             assert (d.get_actor_location() - b.get_actor_location()).length() < 15.
+            if portraits:
+                u.log("EMBODY_PORTRAIT_POSE PASS guards, agreement, gaze, release and walk away")
             finish(f"PASS two PIE worlds, four poses, consent, greeting, shared view, expiry, cancel, movement_cm={steps:.1f}")
     except Exception:
         u.log_error(traceback.format_exc())

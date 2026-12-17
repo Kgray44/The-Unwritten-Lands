@@ -45,8 +45,11 @@ static bool Sightline(const ACharacter* Walker, const ACharacter* Partner, FExpl
     if (State.FocusPoint.ContainsNaN()) return false;
     const FVector Eyes = Walker->GetPawnViewLocation();
     const FVector Delta = State.FocusPoint - Eyes;
-    if (Delta.SizeSquared() < 600.*600. || Delta.SizeSquared() > 20000.*20000.) return false;
+    const bool Portrait = State.Invitation == EExplorerInvitation::Portrait;
+    const double Near = Portrait ? 180. : 600., Far = Portrait ? 1800. : 20000.;
+    if (Delta.SizeSquared() < Near*Near || Delta.SizeSquared() > Far*Far) return false;
     const FRotator Aim = Walker->GetActorQuat().UnrotateVector(Delta).Rotation();
+    if (Portrait && (FMath::Abs(Aim.Yaw) > 44. || FMath::Abs(Aim.Pitch) > 24.)) return false;
     if (Aim.Yaw < -50. || Aim.Yaw > 60. || Aim.Pitch < -32. || Aim.Pitch > 40.) return false;
     FCollisionQueryParams Params(SCENE_QUERY_STAT(ExplorerSightline), false, Walker);
     Params.AddIgnoredActor(Partner);
@@ -157,6 +160,7 @@ bool UExplorerExpression::PerformGesture(APlayerController* Requester, EExplorer
     double Length;
     switch (Gesture)
     {
+    case EExplorerGesture::Portrait: Length = 6.; break;
     case EExplorerGesture::Wave:  Length = 2.6; break;
     case EExplorerGesture::Point: Length = 3.3; break;
     case EExplorerGesture::Look:  Length = 4.; break;
@@ -171,6 +175,10 @@ bool UExplorerExpression::PerformGesture(APlayerController* Requester, EExplorer
     Next.EndSeconds = Next.StartSeconds + Length;
     Next.AimYaw = float(FMath::Clamp(Aim.Yaw, -50., 60.));
     Next.AimPitch = float(FMath::Clamp(Aim.Pitch, -32., 40.));
+    // For a solo portrait, face the direction the character is standing.
+    // An inspection camera can be orbiting behind the controller's yaw.
+    if (Gesture == EExplorerGesture::Portrait)
+        Next.AimYaw = Next.AimPitch = 0.f;
     Commit(Next);
     return true;
 }
@@ -183,6 +191,16 @@ bool UExplorerExpression::OfferGreeting(APlayerController* Requester, ACharacter
 bool UExplorerExpression::OfferView(APlayerController* Requester, ACharacter* Companion, FVector FocusPoint)
 {
     return Offer(Requester, Companion, EExplorerInvitation::SharedView, FocusPoint);
+}
+
+bool UExplorerExpression::OfferPortrait(APlayerController* Requester, ACharacter* Companion, FVector LensPoint)
+{
+    return Offer(Requester, Companion, EExplorerInvitation::Portrait, LensPoint);
+}
+
+bool UExplorerExpression::AcceptPortrait(APlayerController* Requester, FGuid Ticket)
+{
+    return Accept(Requester, Ticket, EExplorerInvitation::Portrait);
 }
 
 bool UExplorerExpression::Offer(APlayerController* Requester, ACharacter* Companion, EExplorerInvitation Invitation, FVector Focus)
@@ -202,7 +220,7 @@ bool UExplorerExpression::Offer(APlayerController* Requester, ACharacter* Compan
     FExplorerGestureState Reply = Next;
     Reply.Gesture = EExplorerGesture::Invited;
     Reply.Partner = CastChecked<ACharacter>(GetOwner());
-    if (Invitation == EExplorerInvitation::SharedView &&
+    if ((Invitation == EExplorerInvitation::SharedView || Invitation == EExplorerInvitation::Portrait) &&
         (!ExplorerExpression::Sightline(Reply.Partner, Companion, Next) ||
          !ExplorerExpression::Sightline(Companion, Reply.Partner, Reply))) return false;
     Commit(Next);
@@ -219,6 +237,7 @@ bool UExplorerExpression::StillValid() const
     const auto* Other = ExplorerExpression::On(Expression.Partner);
     const auto Expected = Current == EExplorerGesture::Invited ? EExplorerGesture::Offered :
         Current == EExplorerGesture::Offered ? EExplorerGesture::Invited :
+        Current == EExplorerGesture::Portrait ? EExplorerGesture::Portrait :
         Current == EExplorerGesture::Point ? EExplorerGesture::Look :
         Current == EExplorerGesture::Look ? EExplorerGesture::Point : EExplorerGesture::Greeting;
     return WithinReach(Other) && Other->Expression.Partner == GetOwner() &&
@@ -244,13 +263,15 @@ bool UExplorerExpression::Accept(APlayerController* Requester, FGuid Ticket, EEx
     auto* Other = ExplorerExpression::On(Expression.Partner);
     FExplorerGestureState Next = Expression;
     const bool SharedView = Invitation == EExplorerInvitation::SharedView;
-    Next.Gesture = SharedView ? EExplorerGesture::Look : EExplorerGesture::Greeting;
+    const bool Portrait = Invitation == EExplorerInvitation::Portrait;
+    Next.Gesture = Portrait ? EExplorerGesture::Portrait :
+        SharedView ? EExplorerGesture::Look : EExplorerGesture::Greeting;
     Next.StartSeconds = ExplorerExpression::Time(GetWorld()) + .22;
-    Next.EndSeconds = Next.StartSeconds + (SharedView ? 4.4 : 3.1);
+    Next.EndSeconds = Next.StartSeconds + (Portrait ? 6. : SharedView ? 4.4 : 3.1);
     FExplorerGestureState Lead = Next;
     Lead.Partner = CastChecked<ACharacter>(GetOwner());
-    Lead.Gesture = SharedView ? EExplorerGesture::Point : EExplorerGesture::Greeting;
-    if (SharedView &&
+    Lead.Gesture = SharedView ? EExplorerGesture::Point : Next.Gesture;
+    if ((SharedView || Portrait) &&
         (!ExplorerExpression::Sightline(Lead.Partner, Next.Partner, Next) ||
          !ExplorerExpression::Sightline(Next.Partner, Lead.Partner, Lead))) return false;
     Commit(Next);
@@ -337,7 +358,7 @@ struct FPose
         Align(Find(Base), Find(Tip), ActorToMesh.RotateVector(Direction));
     }
 
-    void RestArms()
+    void RestArms(int32 HandSide = 0)
     {
         const int32 Left = Find(TEXT("upperarm_l")), Right = Find(TEXT("upperarm_r"));
         if (Left < 0 || Right < 0) return;
@@ -371,8 +392,8 @@ struct FPose
             // from the cuff. Reduced LODs can omit the middle knuckle.
             Align(Hand, Knuckle, Front*.16 - Out*(.36 + .04*Side) - Up*.92);
         };
-        Settle(Left, Find(TEXT("lowerarm_l")), Find(TEXT("hand_l")), Find(TEXT("middle_01_l")), -1.);
-        Settle(Right, Find(TEXT("lowerarm_r")), Find(TEXT("hand_r")), Find(TEXT("middle_01_r")), 1.);
+        if (HandSide <= 0) Settle(Left, Find(TEXT("lowerarm_l")), Find(TEXT("hand_l")), Find(TEXT("middle_01_l")), -1.);
+        if (HandSide >= 0) Settle(Right, Find(TEXT("lowerarm_r")), Find(TEXT("hand_r")), Find(TEXT("middle_01_r")), 1.);
     }
 
     void Palm(const FVector& Fingers, const FVector& Across, bool bPoint)
@@ -437,6 +458,17 @@ struct FPose
         Turn(TEXT("neck_01"), Pitch*.32 + Nod*.37, Yaw*.32);
         Turn(TEXT("head"), Pitch*.36 + Nod*.42, Yaw*.3);
         if (Action == Gesture::Look) return;
+        if (Action == Gesture::Portrait)
+        {
+            // Keep one hand on the belt, the other in the relaxed base
+            // animation. Mirror the stance across a shared point of focus.
+            const int32 Side = Yaw < 0. ? 1 : -1;
+            const double Breath = FMath::Sin(1.54*T + Side*.84);
+            Turn(TEXT("spine_04"), -.84 + .52*Breath, 0., Side*1.65);
+            Turn(TEXT("neck_01"), .69 - .34*Breath, 0., -Side*2.7);
+            RestArms(Side);
+            return;
+        }
         if (Action == Gesture::Rest)
         {
             Turn(TEXT("spine_04"), -2.5, 1.5, 1.);

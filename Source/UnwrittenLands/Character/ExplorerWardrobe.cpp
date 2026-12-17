@@ -157,14 +157,14 @@ struct FExplorerMantle
             // Open the front beneath the jaw. Keep the nape over the pinned
             // seam, round the sleeve caps and gather the two folds at the pin.
             const double throat=FMath::Max(x,0.);
-            const double opening=2.65*throat*throat*(1.-v)*(1.-v);
+            const double opening=1.89*throat*throat*(1.-v)*(1.-v);
             const double fall=y*y*(.76+1.65*v);
             const double rise=3.2-1.35*x+2.52*y*y*FMath::Sin(UE_PI*v)-opening-fall;
             const double gather=throat*throat*FMath::Sin(UE_PI*v)*FMath::Cos(16.*a+1.35*v);
             const int k=P.Add(FVector(1.3+x*(9.3+cover*(7.2-1.6*x+4.*y*y)+r+.46*gather),
                 y*(9.5+cover*19.3+r),rise-v*(10.4+4*x*x+.6*x)+r*.71+.32*gather));
             UV.Emplace(u,.845+.155*v);
-            Tint.Emplace(0.f,float(.68+.11*roll+.08*crease+.055*gather),0.f,1.f);
+            Tint.Emplace(0.f,float(.61+.1*roll+.075*crease+.052*gather),0.f,1.f);
             if (i && j) Quad(k-Segments-2,k-1,k-Segments-1,k);
         }
         // Turn the wool inward around the neckline. The cloth can pivot
@@ -177,7 +177,10 @@ struct FExplorerMantle
             const FVector Inner(1.7+4.55*FMath::Cos(a),4.45*FMath::Sin(a),
                                 Outer.Z-2.3+1.3*FMath::Max(FMath::Cos(a),0.));
             FVector Rim=FMath::Lerp(Outer,Inner,v);
-            Rim.Z+=FMath::Sin(UE_PI*v)*(.98+.15*FMath::Cos(9.*a));
+            // A raised turned edge overlaps the flax lining when the
+            // animated tunic collar tips forward beneath the throat.
+            const double Front=FMath::Max(0.,FMath::Cos(a));
+            Rim.Z+=FMath::Sin(UE_PI*v)*(1.46+.13*FMath::Cos(9.*a)+.48*Front);
             const int k=P.Add(Rim);
             UV.Emplace(u,.845-.045*v);
             Tint.Emplace(0.f,float(.68-.47*v),0.f,1.f);
@@ -619,13 +622,14 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
         {
             const auto& State=Gestures->Expression;
             const bool bLook=State.Gesture==EExplorerGesture::Look;
+            const bool bPortrait=State.Gesture==EExplorerGesture::Portrait;
             bIdle=State.Gesture==EExplorerGesture::Idle && Gestures->IdleAmount>0.f;
-            if (State.Gesture==EExplorerGesture::Greeting || State.Gesture==EExplorerGesture::Wave)
+            if (bPortrait || State.Gesture==EExplorerGesture::Greeting || State.Gesture==EExplorerGesture::Wave)
                 Greeting=FMath::SmoothStep(0.,.37,Air.ServerSeconds-State.StartSeconds)*
                          FMath::SmoothStep(0.,.55,State.EndSeconds-Air.ServerSeconds);
             const double Cue=State.StartSeconds+
                 (bLook && State.Invitation==EExplorerInvitation::SharedView ? .32 : 0.);
-            if ((bLook || State.Gesture==EExplorerGesture::Point) &&
+            if ((bLook || bPortrait || State.Gesture==EExplorerGesture::Point) &&
                 Air.ServerSeconds>=Cue && Air.ServerSeconds<State.EndSeconds)
             {
                 const double Weight=FMath::SmoothStep(0.,.29,Air.ServerSeconds-Cue)*

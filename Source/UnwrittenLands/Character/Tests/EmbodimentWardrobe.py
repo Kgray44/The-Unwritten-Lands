@@ -162,7 +162,30 @@ def tick(dt):
                         cmd("Shot")
                     mirror_step += 1
                 return
-            if mirror_step == 5:
+            if mirror_step == 5 and "-PortraitPose" in args:
+                cmd("Wanderer pose")
+                mirror_seen.append(now)
+                mirror_step = 9
+                return
+            if mirror_step in (9, 10):
+                elapsed = now - mirror_seen[-1]
+                close_up()
+                posture = pawn.get_component_by_class(u.ExplorerExpression)
+                if mirror_step == 9:
+                    if elapsed < 1.15:
+                        return
+                    assert posture.expression.gesture == u.ExplorerGesture.PORTRAIT
+                    assert posture.expression.partner is None
+                    assert outfit.greeting_smile > .85
+                    if "-ExplorerShots" in args:
+                        cmd("Shot")
+                    mirror_step = 10
+                    return
+                if elapsed < 6.55:
+                    return
+                assert posture.can_express() and outfit.greeting_smile < .04
+                u.log("EMBODY_POSE PASS held smile and automatic release with portrait camera retained")
+            if mirror_step in (5, 10):
                 cmd("Input.-key RightMouseButton")
                 cmd("Wanderer follow")
                 a0, s0, r0 = original_view

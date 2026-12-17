@@ -12,13 +12,13 @@ class UExplorerExpression;
 UENUM(BlueprintType)
 enum class EExplorerGesture : uint8
 {
-    Idle, Wave, Point, Look, Rest, Offered, Invited, Greeting
+    Idle, Wave, Point, Look, Rest, Offered, Invited, Greeting, Portrait
 };
 
 UENUM(BlueprintType)
 enum class EExplorerInvitation : uint8
 {
-    None, Greeting, SharedView
+    None, Greeting, SharedView, Portrait
 };
 
 // One transition, no per-frame inputs or hand transforms on the wire.
@@ -119,6 +119,14 @@ public:
 
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Expression")
     bool AcceptView(APlayerController* Requester, FGuid Ticket);
+
+    // A pose for an agreed location. Neither the camera nor the shutter
+    // belongs to this component. A portrait invitation is its own consent.
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Expression")
+    bool OfferPortrait(APlayerController* Requester, ACharacter* Companion, FVector LensPoint);
+
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Expression")
+    bool AcceptPortrait(APlayerController* Requester, FGuid Ticket);
 
     // Declining, withdrawing and stopping all use the same operation.
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Expression")
