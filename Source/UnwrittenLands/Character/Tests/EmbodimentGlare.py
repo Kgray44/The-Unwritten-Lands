@@ -54,9 +54,9 @@ def reel(path):
             face += " sheen control"
     elif control:
         raise ValueError("Linden required for sheen control")
-    if face=="M_ChestnutFace" and re.findall(r"EMBODY_COMB contrast=([\d.]+)",text)!=["0.860"]:
+    if face in ("M_ChestnutFace","M_LarkFace") and re.findall(r"EMBODY_COMB contrast=([\d.]+)",text)!=["0.860"]:
         raise ValueError("Chestnut sensitivity mismatch")
-    if face in ("M_SableFace","M_SmileFace","M_ChestnutFace"):
+    if face in ("M_SableFace","M_SmileFace","M_ChestnutFace","M_LarkFace"):
         flat = "-SableControl" in args
         if re.findall(r"EMBODY_FIBER depth=([\d.]+)",text) != ["0.000" if flat else "1.200"]:
             raise ValueError("Missing or mismatched FiberDepth")

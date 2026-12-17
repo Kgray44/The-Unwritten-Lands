@@ -14,12 +14,14 @@ from EmbodimentPortrait import remove_clear_shell
 from EmbodimentTresses import append_wren
 
 
-def sample(points,loose,weights,nodes):
+def sample(points,loose,weights,nodes,lark=False):
     """The vertex expression and bilinear fetch, including the azimuth seam."""
     grid = np.array(nodes,dtype=np.float16).astype(float).reshape(14,24,3)
     x,y,z = points.T
     u = np.arctan2(y,x+.00001)*(.15915494309*24.)
     v = np.clip((17.-z)*.25,0.,6.)
+    if lark:
+        v += (np.minimum(np.hypot(x,y)/8.6,1.4)-v)*smooth(11.5,16.5,z)
     j,k = np.floor(u).astype(int),np.floor(v).astype(int)
     def mix(a,b,t):
         return a+(b-a)*t[:,None]
@@ -44,7 +46,7 @@ def coverage(cases,lark=False):
     p = np.asarray(data["vertices"])[hair]
     loose,w = c[hair,2:].T
     x,y,z = p.T
-    assert len(p)==(19317 if lark else 17112) and np.count_nonzero(loose==0)==5961
+    assert len(p)==(21816 if lark else 17112) and np.count_nonzero(loose==0)==5961
     assert not np.any(c[~hair,0])
     masks = {"crown":z>=12.,"fringe":(z>=5.)&(z<12.)&(x>=7.),
              "nape":(z<12.)&(x<=-4.),"left":(z<12.)&(x>-4.)&((x<7.)|(z<5.))&(y<0.),
@@ -53,14 +55,14 @@ def coverage(cases,lark=False):
     faces = np.asarray(data["faces"])
     if lark:
         # Preserve every vertex and index of the previous cut. The new
-        # arcs stay strictly above the jaw probe. Their transported normals
+        # arcs over the ears also enter the jaw probe. Transported normals
         # must follow the same Unreal winding as the existing face.
         points = np.asarray(data["vertices"])
         normals = np.asarray(data["normals"])
         extra = faces[32444:]
-        assert extra.shape==(2400,3) and extra.min()>=22589
+        assert extra.shape==(5120,3) and extra.min()>=22589
         assert np.all(c[22589:,0]==1) and np.all(c[22589:,2]==1)
-        assert np.min(points[22589:,2])>9. and np.max(points[22589:,2])<18.
+        assert np.min(points[24794:,2])>-2.1 and np.min(points[22589:24794,2])>9. and np.max(points[22589:,2])<18.
         assert np.count_nonzero(points[22589:,2]>np.max(points[:22589,2]))>=50
         a,b,d = points[extra].transpose(1,0,2)
         face_normal = np.cross(d-a,b-a)
@@ -68,7 +70,7 @@ def coverage(cases,lark=False):
         assert np.min(area)>.0001
         unit = face_normal/area[:,None]
         assert np.min((unit*normals[extra].mean(axis=1)).sum(axis=1))>.80
-        print("Lark upper links",len(extra),"triangles, peak z",round(points[:,2].max(),3))
+        print("Lark surface detail",len(extra),"triangles, peak z",round(points[:,2].max(),3))
     remap = np.full(len(c),-1,dtype=int)
     remap[hair] = np.arange(len(p))
     tris = remap[faces[hair[faces].all(axis=1)]]
@@ -80,7 +82,7 @@ def coverage(cases,lark=False):
     distortion = []
     observed = []
     for i,nodes in cases:
-        shift = sample(p,loose,w,nodes)
+        shift = sample(p,loose,w,nodes,lark)
         assert np.isfinite(shift).all()
         observed.append(shift)
         q = p+shift
@@ -88,6 +90,15 @@ def coverage(cases,lark=False):
         distortion.append(np.max(np.abs(ratio-1.)))
     print("Max relative length change at crown above 14 cm",round(max(distortion),4))
     assert max(distortion)<.20
+    if lark:
+        # The top of the underlayer used to translate as one piece.
+        # Check differential bending, excluding every loose strand.
+        part = (z>=17.)&(loose==0)
+        assert part.sum()==68
+        span = np.ptp(np.asarray(observed)[:,part],axis=1)
+        peak = np.max(np.linalg.norm(span,axis=1))
+        print("Spread of displacements over the highest 68 base vertices in mm",round(10*peak,3))
+        assert peak>.01
     movement = np.linalg.norm(np.ptp(observed,axis=0),axis=1)
     for name,mask in masks.items():
         for layer in (0,1):
@@ -120,11 +131,11 @@ def coverage(cases,lark=False):
     return movement
 
 
-def jaw(cases,moisture=None):
-    tool = Probe()
+def jaw(cases,moisture=None,lark=False):
+    tool = Probe(lark)
     for index,nodes in cases:
         wet = moisture[index] if moisture is not None else float(index==1 or index>=110)
-        flow = sample(tool.p,np.ones_like(tool.w),tool.w,nodes)
+        flow = sample(tool.p,np.ones_like(tool.w),tool.w,nodes,lark)
         before = displace(tool.p,tool.w,np.zeros((3,3)),wet*.76,.45)+flow
         tool.check(before)
     tool.summary()
@@ -189,6 +200,11 @@ def reel(path,control,check_pixels=False,lark=False):
     if not required<=flags:
         raise ValueError("Use Chestnut with full hair and drape")
     content = path.read_text(encoding="utf-8-sig",errors="replace")
+    if lark:
+        study = "-hairreststudy" in flags
+        low = "-hairlowstudy" in flags
+        surface = re.findall(r"EMBODY_SURFACE frame=(\d+) lod=(\d+) motion=(\S+)",content)
+        assert surface==[(str(i),str(int(low)),str(float(not study))) for i in (0,24,139,172,311)]
     rows = re.findall(r"EMBODY_FIELD frame=(\d+) row=(\d+) sample=(\S+)",content)
     frameset = (0,15,24,33,47,65,110,139,156,172,212,245,276,311)
     if [(int(i),int(j)) for i,j,_ in rows]!=[(i,j) for i in frameset for j in range(14)]:
@@ -201,16 +217,25 @@ def reel(path,control,check_pixels=False,lark=False):
         from PIL import Image
         original,prior,before,_ = read(control,True)
         change = "-explorerlark" if lark else "-explorerfullhair"
-        if (original!=flags-{change} or set(prior)&set(frames) or
+        expected = flags-{change}
+        if lark:
+            if study:
+                raise ValueError("Use the moving take as --reel")
+            if "-hairreststudy" in original:
+                change = "-hairreststudy"
+                expected = flags|{change}
+            elif low or check_pixels:
+                raise ValueError("Use a matching frozen Lark control for motion checks")
+        if (original!=expected or set(prior)&set(frames) or
                 not np.allclose(before,pose,rtol=0.,atol=[.02,.02,.001])):
             raise ValueError("Need distinct frames of the same take changing only "+change)
         if lark:
             # Keep wind, inertia and pose identical when judging only the
             # new strands. Use the same field checks on the original cut.
-            baseline,_ = reel(control,None)
+            baseline,_ = reel(control,None,lark="-explorerlark" in original)
             if not np.allclose(fields,np.array([values for _,values in baseline]),rtol=0.,atol=.0001):
                 raise ValueError("The two cuts have different motion inputs")
-            print("Matched Wren and Lark guide fields")
+            print("Matched guide fields for both takes")
         if check_pixels:
             pixels(prior,frames)
         for title,section in (("dry",range(12,35)),("rain",range(125,148))):
@@ -233,13 +258,11 @@ if __name__=="__main__":
     parser.add_argument("--check-pixels",action="store_true",help="Check the matching 1014 x 550 TurnReel areas")
     parser.add_argument("--lark",action="store_true",help="Check the additional upper layers")
     args = parser.parse_args()
-    if args.check_pixels and args.lark:
-        parser.error("Use the motion offset check only for a change of solver on Wren")
     if args.check_pixels and not args.control:
         parser.error("Check pixels against a matching --control")
     if args.solver and args.control:
         parser.error("Use --control only with --reel")
     cases,wet = (standalone(args.solver),None) if args.solver else reel(args.reel,args.control,args.check_pixels,args.lark)
     coverage(cases,args.lark)
-    jaw(cases,wet)
+    jaw(cases,wet,args.lark)
     print("EMBODY_LOCKS PASS",len(cases),"fields on original geometry")
