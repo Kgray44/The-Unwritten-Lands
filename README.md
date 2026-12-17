@@ -8,7 +8,11 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 ## Genesis Core, delegated refinement and parallel player experience
 
-In Windward, stop in moving water and turn across the stream. Watch how the wake changes around each boot. On land, look for temporary pressure in grass and tread marks on damp sand. [River research and measured profiles](docs/research/RIVER-PHYSICS.md) explain the limits of the current simulation.
+**Field Camera preview, Development build 080 onward** · Launch with `-FreeGaze -FieldCamera` for the optional camera walk. Press C to equip, tap the right mouse button to raise, click the left button for one picture, then tap the right button to lower and C to stow. F focuses on the subject. Hold Left Alt to look around in third person. Remap controls in Settings → Keybinds under View and Field camera. The regular launch keeps the stock view and O for quick photographs.
+
+[Project Confluence](docs/33-CONFLUENCE.md) tracks river flow, wave interaction and local water effects. The [camera handoff](docs/23-INTEGRATION.md) records the current experimental controls and who owns each integration point.
+
+In Windward, stop in moving water and look down across the stream. Small flecks peel off each shin and drift downstream even when you stand still. On land, look for temporary pressure in grass and tread marks on damp sand. [River research and measured profiles](docs/research/RIVER-PHYSICS.md) explain the limits of the current simulation.
 
 Stand still in the current, turn sideways and watch small bubbles break away from either side of each shin. Follow them downstream while the pressure crest stays beside the boot. Walk out in the rain, then turn your back to the wind to see the wet wool darken and the cape edges lift. For authoring, the island's **Hydrology → Stream Foam** controls the local patch budget. Set it to zero to isolate the underlying water.
 

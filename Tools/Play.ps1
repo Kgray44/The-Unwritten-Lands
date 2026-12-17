@@ -1,5 +1,5 @@
 # Run from the managed root. This is the player-facing game launch.
-param([switch]$Showcase)
+param([switch]$Showcase,[switch]$FieldCamera)
 $ErrorActionPreference='Stop'
 $guard="$env:LOCALAPPDATA\AeroStorageWatch\ReserveGuard.ps1"
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File $guard -EstimatedCBytes 2147483648 -EstimatedDBytes 1073741824
@@ -20,7 +20,12 @@ try {
         throw 'Unverified build'
     }
     $options="-UserDir=$PSScriptRoot\Player -SaveToUserDir"
+    if($FieldCamera) {
+        if($id -lt 80){throw 'This build predates the field camera preview'}
+        $options+=' -FreeGaze -FieldCamera'
+    }
     if($Showcase) {
+        if($FieldCamera){throw 'Choose either the camera walk or the reference showcase'}
         if($id -lt 16){throw 'The reference route requires Golden Coast or newer'}
         $options="-UserDir=$PSScriptRoot\Showcase -SaveToUserDir -FiveFaces"
     }

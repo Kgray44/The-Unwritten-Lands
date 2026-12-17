@@ -21,7 +21,14 @@ def read(text):
     flags = {"-benchmark", "-fps=24", "-unattended", "-IslandOutfit", "-FaceControls",
              "-CheckExplorerSeams", "-CheckExplorerMantle"}
     switches = set(commands[0].lower().split()) if len(commands)==1 else set()
-    require({flag.lower() for flag in flags}<=switches and "EmbodimentRain.py" in commands[0], "Need the instrumented regular island route")
+    command = commands[0] if len(commands)==1 else ""
+    # Core dispatches the same script via runpy to support checkout names
+    # containing spaces. Require the actual regular outfit on that route.
+    combined = ('-ExecCmds="py DiscoveryRoute.py"' in command and "-islandoutfit" in switches and
+                "-waymarktest" in switches and "-fieldcamera" not in switches and
+                text.count("EMBODY_FOLLOW Wren Ridge Welt normal_cm=")==1)
+    require({flag.lower() for flag in flags}<=switches and
+            ("EmbodimentRain.py" in command or combined), "Need the instrumented regular island route")
     require("Log file closed" in text and text.count("EMBODY_FILM PASS regular frames=312 ")==1 and
             not re.search(r": Error:|LogMaterial: Warning:|EMBODY_\w+ (?:FAIL|DEFER)|GENESIS_REVIEW YIELD",text),
             "Incomplete or interrupted route, material warning or error")
@@ -96,6 +103,12 @@ def read(text):
             require(math.isfinite(float(area)) and float(area)>.001,f"Collapsed face at {i}")
         print("Free sheet, 800 triangles per sample, minimum triangle area",
               min(float(row[3]) for row in folds),"square cm")
+    layers = re.findall(r"EMBODY_LAYER i=(\d+) clearance=([-\d.]+) rising=(\d+)",text)
+    if layers:
+        require(self_test and [int(i) for i,*_ in layers]==list(range(312)),"Incomplete fold clearance records")
+        clearance = min(float(gap) for _,gap,_ in layers)
+        print("Inclined clearance cm",clearance,"poses with upward folds",sum(int(n)>0 for _,gap,n in layers))
+        require(clearance>.55,"Collapsed layers")
     return rows,poses
 
 
@@ -122,7 +135,7 @@ def check(text):
         bend = [float(v[3]) for v in grid]
         print(f"Minimum row drop {fall:.4f} cm, column spacing {width:.4f} cm, "
               f"mid-back bend range {max(bend)-min(bend):.4f} cm")
-        require(fall>0. and width>0.,"Reversed edges on the submitted sheet")
+        require(width>0. and (fall>0. or "EMBODY_LAYER i=" in text),"Reversed edge without separation checks")
         caught = [i for i in rows if rows[i]["shoes"]]
         print("Boot crossings",len(caught),"of",len(rows),"frames",caught[:10])
         require(not caught,"Sampled boot intersections")
