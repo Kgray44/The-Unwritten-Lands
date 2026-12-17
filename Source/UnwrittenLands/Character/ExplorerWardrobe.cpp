@@ -122,6 +122,12 @@ struct FExplorerMantle
     ExplorerDrape::Frame Input;
     ExplorerDrape::Frame::Arms LastArms{};
     TArray<FVector> P, Normals, Yoke, YokeArea;
+    struct FCap
+    {
+        int32 Index;
+        double Height, AreaX, AreaY;
+    };
+    TArray<FCap> Caps;
     int32 SheetIndices=0;
     TArray<FVector2D> UV;
     TArray<FLinearColor> Tint;
@@ -223,6 +229,24 @@ struct FExplorerMantle
         // Preserve area weighting and transform their summed normals together.
         YokeArea.SetNumZeroed(Yoke.Num());
         Accumulate(YokeArea,SheetIndices,Faces.Num(),Fabric::N);
+
+        // Each triangle's unnormalized cross product is linear in arbitrary
+        // vertical offsets. Store the exact unit response at the hem and
+        // its one-ring neighbors, including triangles spanning the bend.
+        TArray<FVector> UnitArea;
+        UnitArea.SetNumZeroed(Yoke.Num());
+        for (int i=0;i<Yoke.Num();++i)
+            P[Fabric::N+i].Z+=ExplorerDrape::Frame::CapWeight(Yoke[i].Y);
+        Accumulate(UnitArea,SheetIndices,Faces.Num(),Fabric::N);
+        for (int i=0;i<Yoke.Num();++i)
+        {
+            P[Fabric::N+i]=Yoke[i];
+            const FVector D=UnitArea[i]-YokeArea[i];
+            const double Weight=ExplorerDrape::Frame::CapWeight(Yoke[i].Y);
+            if (Weight!=0. || D.X!=0. || D.Y!=0.)
+                Caps.Add(FCap{Fabric::N+i,Weight,D.X,D.Y});
+        }
+        Caps.Shrink();
     }
 
     void Accumulate(TArray<FVector>& Out, int32 First, int32 End, int32 Offset) const
@@ -256,14 +280,14 @@ struct FExplorerMantle
                 return;
             }
         }
-        UE_LOG(LogTemp,Display,TEXT("EMBODY_YOKE vertices=%d shear=%.6f max=%.4g lift=%.3f"),Yoke.Num(),Shear,Peak,Input.MantleLift);
+        UE_LOG(LogTemp,Display,TEXT("EMBODY_YOKE vertices=%d shear=%.6f max=%.4g lift=%.3f caps=%d"),Yoke.Num(),Shear,Peak,Input.MantleLift,Caps.Num());
     }
 #endif
 
     static FVector ShearNormal(FVector n,double Shear,double BackRise)
     {
         // Inverse transpose for z' = z + lift - BackRise*x + Shear*y.
-        // A nonlinear bend would require a fresh set of area normals.
+        // Add the outer cap response separately before normalization.
         n.X+=BackRise*n.Z;
         n.Y-=Shear*n.Z;
         return n;
@@ -284,9 +308,18 @@ struct FExplorerMantle
         for (int k=Fabric::N;k<P.Num();++k)
         {
             P[k]=Yoke[k-Fabric::N];
-            P[k].Z+=Input.Rise(P[k].X,P[k].Y);
+            P[k].Z+=Input.MantleLift-BackRise*P[k].X+Shear*P[k].Y;
             Normals[k]=ShearNormal(YokeArea[k-Fabric::N],Shear,BackRise);
             Tint[k].R=Sheet.Moisture[0];
+        }
+        if (Input.MantleLift>0.f)
+        {
+            for (const auto& Cap:Caps)
+            {
+                P[Cap.Index].Z+=Cap.Height*Input.MantleLift;
+                Normals[Cap.Index].X+=Cap.AreaX*Input.MantleLift;
+                Normals[Cap.Index].Y+=Cap.AreaY*Input.MantleLift;
+            }
         }
         for (int i=0;i<P.Num();++i)
         {

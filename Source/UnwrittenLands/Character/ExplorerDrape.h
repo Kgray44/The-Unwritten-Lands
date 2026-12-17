@@ -85,9 +85,17 @@ struct Frame
     // the front fold close to the throat. Use exactly the same transform
     // on the pinned row and yoke, even though their widths differ.
     static constexpr double FrontPivot=15.;
+    // Only the free sleeve caps extend beyond the 38 cm sewn edge.
+    // Round the first three centimetres, then carry a constant outer slope.
+    static double CapWeight(double y)
+    {
+        const double outer=std::max(0.,std::abs(y)-19.);
+        return .215*(outer<3. ? outer*outer/6. : outer-1.5);
+    }
+
     double Rise(double x,double y) const
     {
-        return MantleLift*(1.-x/FrontPivot)+double(ShoulderTilt)*y/22.;
+        return MantleLift*(1.-x/FrontPivot+CapWeight(y))+double(ShoulderTilt)*y/22.;
     }
 
     void FollowSleeves(float seconds,bool reset)

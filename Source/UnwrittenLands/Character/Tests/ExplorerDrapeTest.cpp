@@ -51,6 +51,15 @@ int main()
         }
         assert(raised.MantleLift>2.79f && std::abs(raised.Rise(15.,0.))<.00001);
         assert(raised.Rise(-13.,0.)>5. && raised.Rise(10.,0.)<1.);
+        for (int i=0;i<=320;++i)
+        {
+            const double y=.1*i;
+            assert(Frame::CapWeight(y)==Frame::CapWeight(-y));
+            if (y<=19.) assert(Frame::CapWeight(y)==0.);
+            if (i) assert(Frame::CapWeight(y)>=Frame::CapWeight(y-.1));
+        }
+        const double sleeve=raised.Rise(0.,29.)+raised.Rise(0.,-29.);
+        assert(sleeve*.5-raised.MantleLift>5. && sleeve*.5<8.);
         arms[4].z=-33;
         for (int i=0;i<25;++i) pose(false);
         assert(raised.MantleLift<.01f);
