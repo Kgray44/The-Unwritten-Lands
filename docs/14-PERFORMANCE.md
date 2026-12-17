@@ -7,6 +7,8 @@ The primary question is whether a player can turn, sprint and cross a region bou
 ## Dedicated campaign
 The owner has authorized [The Living Horizon optimization campaign](24-OPTIMIZATION-CAMPAIGN.md), including [technical architecture](25-PERFORMANCE-ARCHITECTURE.md) and [benchmark/observatory qualification](26-PERFORMANCE-QUALIFICATION.md). These extend, not replace, the continuous slice-level optimization review. Core owns integration and packaging. Prioritize shadow stability, resource coordination and a controlled baseline. All numeric goals are planning targets, not measured claims.
 
+The [Living Lens O11](27-LIVING-LENS.md) adds perception-driven realization, [visibility and culling strategies](28-VISIBILITY-AND-REALIZATION.md) and [P01–P16 qualification](29-LIVING-LENS-QUALIFICATION.md). Measure incremental cost beyond native culling; preserve physical state, indirect perceptual effects and continuous fallback coverage. Treat theoretical gains as hypotheses.
+
 ## Proposed targets
 
 These are planning targets for the development laptop. Actual results remain unknown until measured. Start with Balanced at 2560 × 1600 output and record the actual internal rendering resolution. Record lower-resolution runs separately.

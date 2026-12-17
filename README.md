@@ -34,9 +34,12 @@ These guides define intended development, not completed features. World developm
 | [20 · Embodiment](docs/20-EMBODIMENT.md) | Character, movement, animation, appearance and environmental response |
 | [21 · Wayfinder](docs/21-WAYFINDER.md) | Native UI, menus, settings, journal, instruments and photography |
 | [22 · Player experience delivery](docs/22-PLAYER-EXPERIENCE-DELIVERY.md) | Independent milestones, source/asset ownership, integration and resource coordination |
-| [24 · Optimization campaign](docs/24-OPTIMIZATION-CAMPAIGN.md) | O00–O10 parallel performance missions and evidence |
+| [24 · Optimization campaign](docs/24-OPTIMIZATION-CAMPAIGN.md) | O00–O11 parallel performance missions and evidence |
 | [25 · Performance architecture](docs/25-PERFORMANCE-ARCHITECTURE.md) | Canopy, streaming, atmosphere, water, particles and adaptive quality |
 | [26 · Performance qualification](docs/26-PERFORMANCE-QUALIFICATION.md) | B01–B16 benchmarks and native performance observatory |
+| [27 · The Living Lens](docs/27-LIVING-LENS.md) | Perception-driven realization and one authoritative world |
+| [28 · Visibility and realization](docs/28-VISIBILITY-AND-REALIZATION.md) | Culling, streaming, simulation LOD and resource strategy catalog |
+| [29 · Living Lens qualification](docs/29-LIVING-LENS-QUALIFICATION.md) | O11.0–O11.11 delivery and P01–P16 stress benchmarks |
 
 ## Founding documents
 
