@@ -120,9 +120,9 @@ void UFieldCamera::EndPlay(const EEndPlayReason::Type Reason)
     Super::EndPlay(Reason);
 }
 
-void UFieldCamera::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const
+void UFieldCamera::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
-    Super::GetLifetimeReplicatedProps(Out);
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(UFieldCamera,SharedIntent);
 }
 
