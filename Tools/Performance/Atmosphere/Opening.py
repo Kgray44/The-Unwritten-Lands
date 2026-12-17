@@ -432,7 +432,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     report = analyze(header, rows, records)
     if wren or classic:
         from Tools.Performance.Experience import CharacterCost
-        report["character"] = CharacterCost.measure(header, rows, report["anchors"], classic=classic)
+        report["character"] = CharacterCost.measure(header, rows, report["anchors"], classic=classic, text=text)
     release = tuple(point[0] for point in report["anchors"][1:3])
     report["rain_frames"] = RainFrames.analyze(text, header, rows, paired=True, required=require_rain,
                                                 release=release, trial=rain_trial, water=require_water)
