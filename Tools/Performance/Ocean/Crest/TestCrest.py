@@ -7,6 +7,16 @@ from . import Crest, Inspect, Support
 
 
 class Trial(unittest.TestCase):
+    def test_join_size_or_role_cannot_admit_any_other_package(self):
+        fake = Mock()
+        fake.stat.return_value.st_size = Crest.JOIN[0]
+        fake.open.return_value = BytesIO(b"x"*Crest.JOIN[0])
+        with self.assertRaisesRegex(ValueError, "hydrated package"):
+            Crest.read_graph(fake, "outlet")
+        fake.open.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "Changed water material"):
+            Crest.read_graph(fake, "surf")
+
     def test_lace_identity_is_surf_only(self):
         fake = Mock()
         fake.stat.return_value.st_size = Crest.LACE[0]

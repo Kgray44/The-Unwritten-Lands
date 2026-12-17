@@ -1,4 +1,4 @@
-"""Print a localized WPO trial on a verified 062–064 graph. No editor or asset writes."""
+"""Print a localized WPO trial on a verified 062–065 graph. No editor or asset writes."""
 import argparse
 from difflib import unified_diff
 from hashlib import sha256
@@ -15,6 +15,7 @@ GRAPHS = {
 }
 # 063/064 changed the foam package but retained the exact displacement expression.
 LACE = (66728, "4d4c751fb8dfc9a189265f894568165f344284a437fbc6e4f22f861e78a8ca56")
+JOIN = (67664, "e34c987c1bfdd029eecdbd26fece80e79a565488c4c669a1e90dedcc479d59ba")
 REGION = "4dc375e6448e97fd2fba42f9751a09410d98ddfa06d354ddccf6cdc0dce88bc9"
 SWASH = "772d10d7058446462cecc2fd32f4b6b46cb94487247b30b956a326a2e0fc85b7"
 ARMS = ("control", "crest", "extent")
@@ -38,15 +39,20 @@ def stock():
 def read_graph(path, name):
     size, package, graph = GRAPHS[name]
     actual = path.stat().st_size
-    if name == "surf" and actual == LACE[0]:
-        size, package = LACE
-    if actual != size:
+    reviewed = {size: package}
+    if name == "surf":
+        reviewed.update((LACE, JOIN))
+    if actual not in reviewed:
         raise ValueError("Expected the reviewed hydrated package")
+    package = reviewed[actual]
     with path.open("rb") as stream:
-        raw = stream.read(size+1)
+        raw = stream.read(actual+1)
     if sha256(raw).hexdigest() != package:
         raise ValueError("Changed water material")
     data = raw.replace(b"\r", b"")
+    if package == JOIN[1] and (data.count(b"float overRiver=") != 1 or
+                               data.count(b"OutletFoamJoin") != 2):
+        raise ValueError("Review the 065 surface color controls")
     pivot = data.index(b"float swashZ=0.;")
     source = data[data.rindex(b"\0", 0, pivot)+1:data.index(b"\0", pivot)].decode("utf-8")
     if sha256(source.encode()).hexdigest() != graph or source.count(stock()[0]) != 1:

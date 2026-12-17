@@ -41,3 +41,7 @@ If admitted, start with the exact arm on isolated duplicates of both materials. 
 ## 063 and 064 · Foam revision
 
 **PASS** for the 66,728-byte river surf package on `24200f9` and `ec337fb`. Its full SHA-256 is pinned separately. The normalized displacement expression is byte-identical to the 062 version. Both hydrated packages passed extraction and the new package was rejected in the outlet role. Five unit checks passed including refusal of a same-size replacement. The 064 mouth spray change does not modify this asset. The existing isolated displacement experiment still applies. **NOT RUN** for rendered comparison or cost on the new surface. Retain the original graph for rollback.
+
+## 065 · Fitted foam edge
+
+**PASS** on `b0f7d54` for six tests and the 67,664-byte hydrated river surf asset. The full digest, two OutletFoamJoin occurrences and one overRiver expression match. Its extracted displacement is identical to the 062 and 063/064 packages. Keep the .94 color control, BeachUV.y and RiverMouth.b unchanged. **NOT RUN** for the proposed displacement branches in the engine. Roll back by retaining stock displacement.
