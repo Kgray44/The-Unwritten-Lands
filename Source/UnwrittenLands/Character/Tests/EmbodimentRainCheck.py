@@ -94,6 +94,14 @@ def check(text):
         require(not caught,"Sampled boot intersections")
     require(not any(r["pairs"] for r in rows.values()),"Sampled cloak intersections")
     require(excursion("top")>.005 and excursion("nape")>.005,"Stationary hair during tailwind")
+    # The camera follows the wearer. Measure the lateral offset between
+    # the local outer nape guide and the moving crown, excluding translation
+    # of the entire cut. Report the exact frames to inspect for visibility.
+    span = {i:poses[i]["nape"][1]-poses[i]["top"][1] for i in range(168,225)}
+    low = min(span,key=span.get)
+    high = max(span,key=span.get)
+    print(f"Tailwind lateral nape travel relative to top {span[high]-span[low]:.4f} cm, frames {low} and {high}")
+    require(span[high]-span[low]>.3,"Insufficient lateral nape motion in tailwind")
     print(f"EMBODY_RAINCHECK PASS {len(rows)} poses with zero crossing pairs")
 
 
