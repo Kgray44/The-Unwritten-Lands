@@ -12,6 +12,13 @@ class ClothTrial(unittest.TestCase):
             root = Path(tmp)
             trial.build(trial.ROOT, root, "precise")
             compiler.assert_called_once()
+            source = trial.sources(trial.ROOT)
+            has_tunic = trial.TUNIC in source
+            self.assertEqual("/DUL_TRIAL_TUNIC=1" in compiler.call_args.args[0], has_tunic)
+            self.assertEqual((root/trial.TUNIC).exists(), has_tunic)
+            if has_tunic:
+                self.assertIn("using ExplorerDrape::Tunic;", (root/"DrapeOriginal.h").read_text(encoding="utf-8"))
+                self.assertEqual((root/trial.TUNIC).read_text(encoding="utf-8"), source[trial.TUNIC])
             replay = (trial.HERE/"Replay.cpp").read_text(encoding="utf-8")
             self.assertNotIn("limits.h", {p.name.lower() for p in root.iterdir()})
             for arm in trial.ARMS:

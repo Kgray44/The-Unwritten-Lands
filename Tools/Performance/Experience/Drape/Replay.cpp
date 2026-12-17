@@ -30,6 +30,21 @@ static Sequence sequence(int route)
 {
     Sequence frames{};
     Frame f;
+#if defined(UL_TRIAL_TUNIC)
+    // Fixed, synthetic contact field in the shoulder frame. The same
+    // immutable fixture remains alive for all five solver comparisons.
+    static const Original::Tunic Shirt=[] {
+        Original::Tunic Surface{};
+        Surface.Clear();
+        for (int i=-12;i<=12;++i)
+            for (int j=0;j<=24;++j)
+                Surface.Include(-15.f-.2f*j+.04f*i*i,2.f*i,-3.f*j,j<8);
+        Surface.Finish();
+        return Surface;
+    }();
+    f.Shirt=route>=2 ? &Shirt : nullptr;
+    f.Aerodynamics=route!=1;
+#endif
     Frame::Arms previous{};
     for (int i=0;i<Steps;++i)
     {
@@ -87,6 +102,9 @@ template<class A> static void compare(const Cloth& a, const A& b, int step)
         require(l.a>=0 && l.a<l.b && l.b<Cloth::N && (l.b<Cloth::W)==(k<39),step,"topology");
         require(l.a==r.a && l.b==r.b && std::memcmp(&l.length,&r.length,sizeof(float))==0 &&
                 std::memcmp(&l.strength,&r.strength,sizeof(float))==0,step,"link");
+#if defined(UL_TRIAL_TUNIC)
+        require(std::memcmp(&l.loose,&r.loose,sizeof(float))==0,step,"loose");
+#endif
     }
 #define CHECK_FIELD(field) require(std::memcmp(&a.field,&b.field,sizeof(a.field))==0,step,#field)
     CHECK_FIELD(Position);
@@ -96,6 +114,10 @@ template<class A> static void compare(const Cloth& a, const A& b, int step)
     CHECK_FIELD(Tether);
     CHECK_FIELD(PinWeights);
     CHECK_FIELD(FittedEase);
+#if defined(UL_TRIAL_TUNIC)
+    CHECK_FIELD(Wave);
+    CHECK_FIELD(AirLoad);
+#endif
 #undef CHECK_FIELD
 }
 
@@ -109,7 +131,11 @@ template<class A> static void advance(A& c, const Frame& f, int i)
 static void verify()
 {
     static_assert(sizeof(Point)==3*sizeof(float));
+#if defined(UL_TRIAL_TUNIC)
+    static_assert(sizeof(Cloth::Thread)==20 && sizeof(Packed::Cloth::Thread)==16);
+#else
     static_assert(sizeof(Cloth::Thread)==16 && sizeof(Packed::Cloth::Thread)==12);
+#endif
     static_assert(sizeof(Cloth)-sizeof(Packed::Cloth)==6*Cloth::N*4);
     static_assert(sizeof(Both::Cloth)==sizeof(Packed::Cloth));
     static_assert(sizeof(Prefix::Cloth)==sizeof(Cloth));
