@@ -299,8 +299,12 @@ struct FExplorerTunicFit
             {
                 const int32 Index=Section.GetVertexBufferIndex()+j;
                 const FVector3f P=Rest.VertexPosition(Index);
-                const bool Upper=P.Z>=130.f;
-                if (P.Z<72.f || FMath::Abs(P.X)>32.f || (!Upper && P.Y>2.f)) continue;
+                // A wool turnback near the elbow in bind pose rises to
+                // shoulder height during gestures and arm drive. Include
+                // its full circumference, down to the top of the linen.
+                const float Across=FMath::Abs(P.X);
+                const bool Upper=P.Z>=130.f || (Across>=20.f && P.Z>=118.f);
+                if (P.Z<72.f || Across>39.f || (!Upper && P.Y>2.f)) continue;
                 const FIntVector Cell(FMath::RoundToInt(P.X*.6f),FMath::RoundToInt(P.Y*.7f),FMath::RoundToInt(P.Z*.6f));
                 bool Duplicate=false;
                 Used.Add(Cell,&Duplicate);
@@ -629,9 +633,13 @@ struct FExplorerMantle
                 continue;
             }
             const double t=i>=OuterCount ? 0. : double(i/Ring)/14.;
-            const float dx=float(t*V.X*.107);
-            const float dz=1.f;
-            const float Push=Shirt.Outward(float(V.X),float(V.Y),float(V.Z),dx,dz,Input.Separation);
+            // An arm raised in front must lift its own corner of the
+            // capelet. A forward ray can slide down the sleeve toward
+            // the elbow and trap the braid underneath the next fold.
+            const float cap=FMath::SmoothStep(9.f,17.f,float(FMath::Abs(V.Y)));
+            const float dx=float(t*V.X*.107)*(1.f-.86f*cap);
+            const float allowance=Input.Separation+.65f*cap;
+            const float Push=Shirt.Outward(float(V.X),float(V.Y),float(V.Z),dx,1.f,allowance);
             Ease[i]=FMath::Max(Ease[i]*Relax,Push);
             V.X+=Ease[i]*dx;
             V.Z+=Ease[i];

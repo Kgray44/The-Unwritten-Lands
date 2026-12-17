@@ -116,7 +116,14 @@ static bool Sample(UWorld& World,int32 Shot)
                 const int32 Zone=A<441 ? (P.Z<-58. ? 3 : P.Z<-15. ? 2 : 1) :
                     A>=1806 ? 4 : FMath::Abs(P.Y)>11. ? 1 : 0;
                 ++Crossings[Zone];
-                if (!Total++) First=P;
+                if (!Total++)
+                {
+                    First=P;
+                    const auto Bind=Rest.VertexPosition(Indices[i]);
+                    UE_LOG(LogTemp,Display,TEXT("EMBODY_OVERLAP shot=%d section=%s v=%d bind=%.2f,%.2f,%.2f local=%.2f,%.2f,%.2f"),
+                        Shot,A<441 ? TEXT("sheet") : A<1806 ? TEXT("capelet") : TEXT("clasp"),A,
+                        Bind.X,Bind.Y,Bind.Z,P.X,P.Y,P.Z);
+                }
             }
         });
     }

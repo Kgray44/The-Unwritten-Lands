@@ -87,6 +87,7 @@ inline bool Fit(ExplorerDrape::Tunic& Surface, USkeletalMeshComponent& Body, con
         double X, Y, Z, Width, Depth, Reach;
     };
     static constexpr FCap Caps[]={
+        {32.,-1.6,122.,6.8,6.6,1.},
         {29.,-1.9,126.,7.9,7.7,1.},
         {26.,-2.0,130.,8.3,8.1,1.},
         {23.,-2.1,134.,8.7,8.4,.98},
@@ -150,7 +151,7 @@ inline bool Fit(ExplorerDrape::Tunic& Surface, USkeletalMeshComponent& Body, con
                 const double Across=Cap.Width*Unit[0]*(J<24 ? 1. : -1.);
                 const double Back=Cap.Depth*Unit[1]*(K<12 ? 1. : -1.);
                 const FVector P(Side*(Cap.X+.8*Across),Cap.Y-Back,Cap.Z+.6*Across);
-                Add(FMath::Lerp(At(Collar,P),At(Arm,P),Cap.Reach),P.Z>=130.);
+                Add(FMath::Lerp(At(Collar,P),At(Arm,P),Cap.Reach),true);
             }
         }
     }
