@@ -27,7 +27,7 @@ counters = (
 
 
 trial_flags = ("Embodiment", "ExplorerStride", "ExplorerLayers", "ExplorerBody", "ExplorerPack",
-               "ExplorerOutfit", "ExplorerExpression", "ExplorerNoCloak", "ExplorerShots")
+               "ExplorerOutfit", "ExplorerExpression", "ExplorerNoCloak", "ExplorerClassicPortrait", "ExplorerShots")
 
 
 def trial_options(stream):
@@ -70,20 +70,24 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path)
     parser.add_argument("candidate", type=Path)
-    parser.add_argument("--wardrobe", action="store_true",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--portraits", action="store_true",
+                      help="Compare the same paired wardrobe with classic and Windward heads")
+    mode.add_argument("--wardrobe", action="store_true",
                         help="Require the two-player baseline and the full unladen outfit with pose scopes")
     args = parser.parse_args()
     runs = [measure(path) for path in (args.baseline, args.candidate)]
     if runs[0][0]["context"] != runs[1][0]["context"]:
         parser.error("Different route flags or capture contexts")
-    if args.wardrobe:
+    if args.wardrobe or args.portraits:
         if "PairAudit" not in runs[0][0]["context"]["flags"]:
             parser.error("Missing expected two-player route")
-        if runs[0][0]["character"] or runs[1][0]["character"] != [
-                "Embodiment", "ExplorerStride", "ExplorerOutfit", "ExplorerExpression"]:
+        equipped = ["Embodiment", "ExplorerStride", "ExplorerOutfit", "ExplorerExpression"]
+        baseline = equipped + ["ExplorerClassicPortrait"] if args.portraits else []
+        if runs[0][0]["character"] != baseline or runs[1][0]["character"] != equipped:
             parser.error("Unexpected character switches")
         for key in ("WandererHair", "WandererCloth", "WandererPose", "WandererExposure"):
-            if runs[0][1].get(key) or not runs[1][1].get(key):
+            if bool(runs[0][1].get(key)) != args.portraits or not runs[1][1].get(key):
                 parser.error("Unexpected or missing candidate scope " + key)
     for label, (timings, observed) in zip(("baseline", "candidate"), runs):
         print(label, timings["raw_frames"] - 10, "measured frames")

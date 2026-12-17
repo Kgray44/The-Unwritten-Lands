@@ -19,6 +19,8 @@ deadline = time.monotonic() + 65
 done = False
 samples = []
 waiting = "joining host and client"
+arrival = "-ArrivalFitting" in args
+early = None
 
 
 def finish(result):
@@ -31,7 +33,7 @@ def finish(result):
 
 
 def check(dt):
-    global stage, due, stale, origin, steps, baseline, target, facing, waiting, original, copper, umber
+    global stage, due, stale, origin, steps, baseline, target, facing, waiting, original, copper, umber, early
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() > deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -46,6 +48,24 @@ def check(dt):
         worlds = u.EditorLevelLibrary.get_pie_worlds(False)
         host = next((w for w in worlds if gs.get_game_mode(w)), None)
         peer = next((w for w in worlds if not gs.get_game_mode(w)), None)
+        if host and arrival and early is None:
+            # Choose once while only the host is present. Never infer this
+            # ordering from the first fully joined frame of the route.
+            lead = gs.get_player_character(host, 0)
+            if lead and lead.get_controller():
+                if len(gs.get_all_actors_of_class(host, u.Character)) != 1 or (
+                        peer and gs.get_all_actors_of_class(peer, u.Character)):
+                    raise RuntimeError("missed the pre-arrival fitting window")
+                dresser = lead.get_component_by_class(u.ExplorerWardrobe)
+                settings = lead.get_component_by_class(u.ExplorerAttire)
+                if dresser and settings:
+                    original = dresser.appearance.copy()
+                    early = original.copy()
+                    early.hair_color = u.LinearColor(.153,.055,.017,1.)
+                    early.iris_color = u.LinearColor(.04,.079,.088,1.)
+                    early.tip_length_cm = 1.8
+                    assert settings.choose_appearance(lead.get_controller(), early)
+                    u.log("EMBODY_ARRIVAL chosen before peer possession")
         if not host or not peer:
             return
         now = gs.get_time_seconds(host)
@@ -135,8 +155,14 @@ def check(dt):
                 assert not clothes[1].wear(pc, False, False, False)
                 assert not clothes[3].wear(client, False, False, False)
                 assert clothes[1].wear(pc2, True, False, False)
-                original = a.get_component_by_class(u.ExplorerWardrobe).appearance.copy()
-                check_looks(original, original)
+                if arrival:
+                    assert early is not None
+                    check_looks(early, original)
+                    u.log("EMBODY_ARRIVAL PASS original choice reached new peer material")
+                    assert clothes[0].restore_appearance(pc)
+                else:
+                    original = a.get_component_by_class(u.ExplorerWardrobe).appearance.copy()
+                    check_looks(original, original)
                 copper = original.copy()
                 copper.skin_tone = u.LinearColor(.29,.137,.082,1.)
                 copper.iris_color = u.LinearColor(.066,.112,.083,1.)
@@ -195,6 +221,8 @@ def check(dt):
             assert [o.expression.gesture for o in components] == [G.OFFERED, G.INVITED]*2
             assert other_x.expression.partner == d and other_y.expression.partner == c
             assert all(abs(v-w) < 12 for v, w in zip(elevations(), baseline)), "pose before consent"
+            if wardrobe:
+                assert all(p.get_component_by_class(u.ExplorerWardrobe).greeting_smile < .001 for p in pawns)
             stale = y.expression.ticket.copy()
             assert not y.cancel_expression(pc, stale)
             assert y.cancel_expression(pc2, stale)
@@ -212,6 +240,8 @@ def check(dt):
             if wardrobe:
                 check_looks(umber, copper)
                 if "-ExplorerClassicPortrait" not in args:
+                    amplitudes = [p.get_component_by_class(u.ExplorerWardrobe).greeting_smile for p in pawns]
+                    u.log(f"EMBODY_SMILES amplitudes={amplitudes}")
                     for p in pawns:
                         dress = p.get_component_by_class(u.ExplorerWardrobe)
                         cue = dress.portrait.get_material(0).get_vector_parameter_value("FaceMotion").g
