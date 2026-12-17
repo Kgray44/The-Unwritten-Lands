@@ -95,9 +95,12 @@ void SWayfinderMenu::Settings()
         Switch(Draft.ReducedMotion));
     Add(TEXT("Inspection grid"), [this]{ Draft.Grid = !Draft.Grid; Show(Page, Focus); }, Switch(Draft.Grid));
     Add(TEXT("Reset interface"), [this]{
-        Draft.Mode = EWayfinderMode::Immersive;
-        Draft.Scale = 100;
-        Draft.HighContrast = Draft.ReducedMotion = Draft.Grid = false;
+        const FWayfinderOptions Defaults;
+        Draft.Mode=Defaults.Mode;
+        Draft.Scale=Defaults.Scale;
+        Draft.HighContrast=Defaults.HighContrast;
+        Draft.ReducedMotion=Defaults.ReducedMotion;
+        Draft.Grid=Defaults.Grid;
         Show(Page, Focus);
     });
     if (Session->Preferences->CanWrite)
@@ -120,14 +123,15 @@ void SWayfinderMenu::BuildPage()
         const bool Ready = Session->IsReady();
         const bool Solo = Session->Solo();
         const bool Showcase = Session->PC->LocalWalkState().bShowcase;
+        const TCHAR* Unavailable = Showcase ? TEXT("Outside Showcase") : TEXT("Solo only");
         const bool HasSave = Solo && !Session->PC->WaymarkPage(0,1).IsEmpty();
         Add(Session->FrontDoor ? TEXT("Enter Windward") : TEXT("Return to the world"),
             [this]{ Session->HUD->CloseFieldMenu(); });
         if (HasSave)
             Add(TEXT("Continue Journey"), [this]{ RunVisit(EWayfinderVisit::Latest); }, TEXT("Latest"));
-        else Add(TEXT("Continue Journey"), nullptr, Solo ? TEXT("No saves") : Showcase ? TEXT("Showcase") : TEXT("Solo only"));
+        else Add(TEXT("Continue Journey"), nullptr, Solo ? TEXT("No saves") : Unavailable);
         if (Solo) Add(TEXT("Begin New Journey"), [this]{ RunVisit(EWayfinderVisit::New); });
-        else Add(TEXT("Begin New Journey"), nullptr, Showcase ? TEXT("Showcase") : TEXT("Solo only"));
+        else Add(TEXT("Begin New Journey"), nullptr, Unavailable);
         Add(TEXT("Journey Together"), [this]{ Show(EFieldPage::Together); }, TEXT("Session"));
         Add(TEXT("The Explorer’s Journal"), [this]{ Show(EFieldPage::Journal); });
         if (Ready && Session->Lens.IsValid())
@@ -150,7 +154,8 @@ void SWayfinderMenu::BuildPage()
                 });
             });
         Detail = !Ready ? TEXT("Waiting for a landing. You can return to the world at any time.")
-            : Showcase ? TEXT("This is a showcase. Open an ordinary solo journey to save or revisit a waymark.")
+            : Showcase ? (Session->PC->IsPaused() ? TEXT("Showcase paused. Waymarks are available in ordinary solo play.")
+                                                  : TEXT("Showcase is running. Waymarks are available in ordinary solo play."))
             : Solo && !HasSave ? FString::Printf(TEXT("Press %s on dry ground to save your first waymark."),*Session->PC->KeyLabel(EKeys::K))
             : Solo ? TEXT("Save a waymark before leaving to remember this spot.")
             : TEXT("The world keeps moving. Waymarks are available in solo play.");

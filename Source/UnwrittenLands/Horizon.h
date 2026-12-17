@@ -263,6 +263,9 @@ public:
     bool FloorAt(const FVector& WorldPosition, double& Height) const;
     UFUNCTION(BlueprintPure, Category="Explorer")
     FIslandSample SampleEnvironment(FVector WorldPosition) const;
+    // Experimental drainage query only. An empty path means no viable outlet.
+    UFUNCTION(BlueprintCallable, Category="Island|Hydrology")
+    TArray<FVector> TraceCreekCourse() const;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
     TObjectPtr<UStaticMesh> Spruce;
@@ -272,7 +275,7 @@ public:
     TObjectPtr<UMaterialInterface> BoulderOverride;
 
     // New islands only. Existing waymarks use their own generator version.
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="1",ClampMax="2"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="1",ClampMax="3"))
     int32 NewWorldVersion=1;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="20",ClampMax="62",Units="m"))
     float MeadowRange=48.f;
@@ -413,6 +416,7 @@ private:
     bool HasRainRipples=false;
     bool HasSpectrum=false;
     float LastWetness=-1.f, LastRain=-1.f;
+    float SwashReach=0.f, HighWater=-1.f;
     bool HasSwell = false;
     void ApplyWeather(double Time, double Now);
     bool WeatherApplied = false;

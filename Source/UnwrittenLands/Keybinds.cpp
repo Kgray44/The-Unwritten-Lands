@@ -67,7 +67,7 @@ FString AHorizonController::BindingFile() const
     const ULocalPlayer* Local=GetLocalPlayer();
     if (!Local || !GetWorld() || Local->GetLocalPlayerIndex()<0) return {};
     const FString Folder=GetWorld()->WorldType==EWorldType::PIE
-        ? FString::Printf(TEXT("BindingTest/%d"),int32(GetNetMode())) : TEXT("Preferences");
+        ? FString::Printf(TEXT("BindingTest/%d"),GetWorld()->GetPackage()->GetPIEInstanceID()) : TEXT("Preferences");
     return FPaths::ProjectSavedDir()/Folder/FString::Printf(TEXT("Keys-%d.ini"),Local->GetLocalPlayerIndex());
 }
 

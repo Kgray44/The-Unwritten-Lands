@@ -9,6 +9,10 @@ wind_test = "-WindTest" in u.SystemLibrary.get_command_line()
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 legacy = "-LegacyMeadow" in u.SystemLibrary.get_command_line()
+strand = "-LegacyStrand" in u.SystemLibrary.get_command_line()
+if strand:
+    assert "-unattended" in u.SystemLibrary.get_command_line() and not legacy
+    u.GameplayStatics.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("new_world_version",2)
 if legacy:
     assert "-unattended" in u.SystemLibrary.get_command_line()
     u.GameplayStatics.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("new_world_version",1)
@@ -57,11 +61,11 @@ def advance(dt):
         assert abs(sample.gust-actor.gust_at(pos,sample.server_seconds,0.))<.001
         assert not actor.sample_environment(u.Vector(200000,200000,0)).valid
         seed = actor.get_editor_property("recipe").get_editor_property("seed")
-        if legacy:
+        if legacy or strand:
             version=actor.get_editor_property("recipe").get_editor_property("version")
-            assert version==(1 if phase<=3 or phase in (6,9) else 2)
+            assert version==(1 if phase<=3 or phase in (6,9) else 2)+int(strand)
             if phase==0:
-                actor.set_editor_property("new_world_version",2)
+                actor.set_editor_property("new_world_version",2+int(strand))
             u.log(f"GENESIS_LAYOUT phase={phase} version={version}")
         u.log(f"WAYMARK_STEP {phase} x={pos.x:.1f} y={pos.y:.1f} z={pos.z:.1f}")
         def input_cmd(key):

@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "Habitat.h"
+#include "CoastLandform.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -112,6 +113,7 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
         const FVector DY=Grid.ProcVertexBuffer[K+(Upper ? 1 : 257)].Position-P;
         const double Z=P.Z+DX.Z*(Upper ? 1.-A : A)+DY.Z*(Upper ? 1.-B : B);
         if (Z<=105.) continue;
+        if (Recipe.Version==3 && Z<480. && Rand(12)<Coast::LandformAt(Field,X,Y,Z*.01).Sand) continue;
         const FVector Normal=(DX^DY).GetSafeNormal();
         const double Grade=FMath::Max(FMath::Abs(DX.Z),FMath::Abs(DY.Z))/(100.*Cell);
         const auto Habitat=Coast::HabitatAt(Field,X,Y,Z*.01,Grade);

@@ -30,7 +30,7 @@ void AIsland::UpdateShore(double Time)
         const bool Walking=Move->IsMovingOnGround();
         // Cosmetic rings originate from locally observed positions, including
         // simulated proxies. No per-step traffic or authority over client water.
-        if (Water && HasRings && Walking && Feet<5. && Feet>=-WadeLimit &&
+        if (Water && HasRings && Walking && Feet<5.+110.*SwashReach && Feet>=-WadeLimit &&
             Walker->GetVelocity().Size2D()>30. && Time-Track.RingTime>.17 &&
             (Time-Track.RingTime>.75 || FVector::DistSquared2D(Track.LastRing,Location)>85.*85.))
         {
