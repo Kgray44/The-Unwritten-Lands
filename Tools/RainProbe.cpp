@@ -8,6 +8,15 @@ int main()
     using namespace Coast;
     assert(RainRamp(0.f,1.f,.26f)==0.f);
     assert(RainRamp(1.f,0.f,.64f)==0.f);
+    assert(SurfaceWater(0.,0.f,1.f,2.,10.)==0.);
+    const double wet=SurfaceWater(0.,0.f,1.f,20.,10.);
+    assert(wet>.8 && wet<.9);
+    const double cleared=SurfaceWater(wet,1.f,0.f,10.,10.);
+    assert(cleared>.65 && cleared<wet);
+    assert(SurfaceWater(cleared,0.f,1.f,0.,10.)==cleared);
+    assert(std::abs(SurfaceWater(wet,1.f,0.f,55.,10.)-cleared/std::exp(1.))<1.e-9);
+    assert(SurfaceWater(wet,1.f,0.f,600.,10.)<.00001);
+    std::printf("Wet after 20 s %.3f, 10 s into clearing %.3f\n",wet,cleared);
     for (int i=0;i<=100;++i)
     {
         const float age=i*.01f;

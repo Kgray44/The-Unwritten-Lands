@@ -1,46 +1,118 @@
 #include "Spindrift.h"
+#include "Horizon.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "GameFramework/Character.h"
+#include "Kismet/GameplayStatics.h"
 #include "CoastRain.h"
+#include "Engine/World.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVector& Wind,
                           float Density,float Gust,float Illumination,float Delta)
 {
+    static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("RainRoute")) ||
+                            FParse::Param(FCommandLine::Get(),TEXT("RainAudit"));
+    auto Report=[this]()
+    {
+        const auto& S=RainStats;
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_RAIN_COST view=%s frames=%d peak_quads=%d capacity=%d mean_ms=%.4f peak_ms=%.4f submit_mean_ms=%.4f submit_peak_ms=%.4f ground=%d character=%d"),
+               *GetWorld()->GetName(),S.Samples,S.PeakQuads,RainVertices.Num()/4,
+               S.TotalMs/S.Samples,S.PeakMs,S.SubmitMs/S.Samples,S.PeakSubmitMs,S.SoilHits,S.PlayerHits);
+    };
     if (Density<.002f)
     {
         if (Raining) SetMeshSectionVisible(1,false);
+        if (Audit && Raining && RainStats.Samples) Report();
         Raining=false;
+        Splashes.Reset();
         return;
     }
+    const double Start=Audit ? FPlatformTime::Seconds() : 0.;
+    const int32 PreviousVertices=RainVertices.Num();
 
     // A second, bounded section uses the same translucent material as spray.
     // Keep a separate stream so a squall never changes crest emitter timing.
-    constexpr int32 Capacity=2400;
-    constexpr double Radius=1450.;
+    constexpr int32 Streaks=7200, Beads=448, Capacity=Streaks+Beads;
+    constexpr double Radius=1080.;
     if (Rain.IsEmpty())
     {
         FRandomStream Seed(18859);
-        TArray<int32> Indices;
-        TArray<FVector2D> UV;
-        Rain.Reserve(Capacity);
-        for (int32 I=0;I<Capacity;++I)
+        Rain.Reserve(Streaks);
+        Splashes.Reserve(Beads);
+        for (int32 I=0;I<Streaks;++I)
         {
-            const int32 B=I*4;
-            Indices.Append({B,B+2,B+1,B+1,B+2,B+3});
-            UV.Append({FVector2D(0,0),FVector2D(1,0),FVector2D(0,1),FVector2D(1,1)});
             const float Size=Seed.FRand();
             const FVector Offset{Seed.FRandRange(-1.f,1.f),Seed.FRandRange(-1.f,1.f),Seed.FRandRange(-1.f,1.f)};
             Rain.Add({Eye+Offset*Radius,500.f+Size*410.f,float(Seed.FRandRange(.42f,.85f)),
-                      .42f+.55f*Size,float(Seed.FRandRange(.18f,.56f))});
+                      .44f+.68f*Size,float(Seed.FRandRange(.29f,.72f))});
         }
-        RainVertices.Init(FVector::ZeroVector,Capacity*4);
-        RainColors.Init(FColor::Transparent,Capacity*4);
+        // Simulate the entire cube, submit only the smaller forward volume.
+        int32 InitialQuads=2048;
+#if WITH_EDITOR
+        // Exercise growth on a normal route without changing the drop field.
+        if (Audit && FParse::Param(FCommandLine::Get(),TEXT("RainSmallMesh"))) InitialQuads=64;
+#endif
+        RainVertices.SetNumUninitialized(InitialQuads*4);
+        RainColors.SetNumUninitialized(InitialQuads*4);
         SetMaterial(1,GetMaterial(0));
-        CreateMeshSection(1,RainVertices,Indices,{},UV,RainColors,{},false);
     }
-    if (!Raining) SetMeshSectionVisible(1,true);
-    Raining=true;
     const FVector Drift=Wind*(55.+45.*Gust);
     const FTransform& Local=GetComponentTransform();
     int32 Written=0;
+    auto Quad=[&](FVector Center,FVector X,FVector Y,float Alpha)
+    {
+        const FColor Tint=FLinearColor(.74f*Illumination,.86f*Illumination,Illumination,Alpha).ToFColor(false);
+        if (Written==RainVertices.Num())
+        {
+            const int32 Next=FMath::Min(Capacity*4,FMath::Max(8192,Written*2));
+            RainVertices.SetNumUninitialized(Next);
+            RainColors.SetNumUninitialized(Next);
+        }
+        for (int J=0;J<4;++J)
+        {
+            RainVertices[Written]=Center+(J&1 ? X:-X)+(J&2 ? Y:-Y);
+            RainColors[Written++]=Tint;
+        }
+    };
+    auto Rand=[&](float A,float B){return float(ImpactStream.FRandRange(A,B));};
+    auto Strike=[&](FVector P,bool Body)
+    {
+        const int32 Count=Body ? 4 : 3;
+        if (Splashes.Num()+Count>Beads) return;
+        if (Audit) { if (Body) ++RainStats.PlayerHits; else ++RainStats.SoilHits; }
+        for (int32 J=0;J<Count;++J)
+        {
+            const double Angle=Rand(0.f,6.2832f);
+            const FVector V=Drift*Rand(.035f,.12f)+FVector(FMath::Cos(Angle),FMath::Sin(Angle),0.)*Rand(23.f,94.f)
+                           +FVector::UpVector*Rand(53.f,128.f);
+            Splashes.Add({P,V,0.f,Rand(.09f,.21f),Rand(.71f,1.64f)});
+        }
+    };
+    // Sample the exposed animated skeleton separately. The small area of a
+    // shoulder rarely intersects the much coarser visible streak population.
+    NextShoulder-=Delta*Density;
+    if (NextShoulder<=0.f)
+    {
+        NextShoulder=Rand(.024f,.084f);
+        if (ACharacter* Walker=UGameplayStatics::GetPlayerCharacter(this,0))
+        {
+            USkeletalMeshComponent* Mesh=Walker->GetMesh();
+            const FVector ToWalker=Walker->GetActorLocation()-Eye;
+            if (Mesh && (ToWalker|Forward)>75. && ToWalker.SizeSquared()<900.*900.)
+            {
+                static const FName Bones[]={TEXT("head"),TEXT("upperarm_l"),TEXT("upperarm_r")};
+                const int32 Index=ImpactStream.RandRange(0,2);
+                if (Mesh->DoesSocketExist(Bones[Index]))
+                {
+                    const FVector Skin=Mesh->GetSocketLocation(Bones[Index])+FVector(Rand(-6,6),Rand(-6,6),Index ? 9. : 17.);
+                    Strike(Skin,true);
+                }
+            }
+        }
+    }
+    const AIsland* Coast=CastChecked<AIsland>(GetOwner());
+    const double Base=Coast->GetActorLocation().Z;
     for (auto& Drop : Rain)
     {
         const FVector V=Drift*Drop.Carry-FVector::UpVector*Drop.Terminal;
@@ -53,6 +125,15 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
         const double Along=Offset|Forward;
         const double R2=Offset.SizeSquared();
         if (Along<65. || R2>Radius*Radius) continue;
+        double Z;
+        if (Coast->FloorAt(P,Z) && P.Z<=Base+Z)
+        {
+            // A single crossing of the real supporting terrain triangle.
+            // Suppress streaks that wrapped underneath the visible surface.
+            if (Z>0. && R2<820.*820. && P.Z-V.Z*Delta>Base+Z && Rand(0,1)<Density)
+                Strike(FVector(P.X,P.Y,Base+Z+1.5),false);
+            continue;
+        }
         const float Fade=FMath::SmoothStep(65.f,235.f,float(Along))*
                          (1.f-FMath::SmoothStep(.54f,1.f,float(R2/(Radius*Radius))));
         // Close streaks cover more pixels. Soften them while retaining
@@ -64,12 +145,20 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
         const FVector X=Local.InverseTransformVector(Travel*.011);
         const FVector Y=Local.InverseTransformVector((Forward ^ Travel).GetSafeNormal()*Drop.Size);
         const FVector Center=Local.InverseTransformPosition(P);
-        const FColor Tint=FLinearColor(.74f*Illumination,.86f*Illumination,Illumination,Alpha).ToFColor(false);
-        for (int J=0;J<4;++J)
-        {
-            RainVertices[Written]=Center+(J&1 ? X:-X)+(J&2 ? Y:-Y);
-            RainColors[Written++]=Tint;
-        }
+        Quad(Center,X,Y,Alpha);
+    }
+    for (int32 I=Splashes.Num()-1;I>=0;--I)
+    {
+        auto& B=Splashes[I];
+        if (B.Age>=B.Life) { Splashes.RemoveAtSwap(I,1,EAllowShrinking::No); continue; }
+        const FVector P=B.P+B.V*B.Age-FVector::UpVector*(490.*B.Age*B.Age);
+        const FVector V=B.V-FVector::UpVector*(980.*B.Age);
+        const FVector Side=(Forward ^ V).GetSafeNormal()*B.Size;
+        const FVector Span=(Side ^ Forward)*(1.+V.Size()*.009);
+        if (((P-Eye)|Forward)>46.)
+            Quad(Local.InverseTransformPosition(P),Local.InverseTransformVector(Span),Local.InverseTransformVector(Side),
+                 .92f*(1.f-B.Age/B.Life)*FMath::Sqrt(Density));
+        B.Age+=Delta;
     }
     const FVector Anchor=Local.InverseTransformPosition(Eye);
     for (int32 I=Written; I<RainVertices.Num(); ++I)
@@ -77,5 +166,40 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
         RainVertices[I]=Anchor;
         RainColors[I]=FColor::Transparent;
     }
-    UpdateMeshSection(1,RainVertices,{}, {},RainColors,{});
+    const double Submit=Audit ? FPlatformTime::Seconds() : 0.;
+    const bool Rebuild=PreviousVertices!=RainVertices.Num();
+    if (Rebuild)
+    {
+        // UE requires an unchanged vertex count for UpdateMeshSection.
+        TArray<int32> Indices;
+        TArray<FVector2D> UV;
+        Indices.Reserve(RainVertices.Num()/4*6);
+        UV.Reserve(RainVertices.Num());
+        for (int32 B=0; B<RainVertices.Num(); B+=4)
+        {
+            Indices.Append({B,B+2,B+1,B+1,B+2,B+3});
+            UV.Append({FVector2D(0,0),FVector2D(1,0),FVector2D(0,1),FVector2D(1,1)});
+        }
+        CreateMeshSection(1,RainVertices,Indices,{},UV,RainColors,{},false);
+    }
+    else
+    {
+        UpdateMeshSection(1,RainVertices,{}, {},RainColors,{});
+        if (!Raining) SetMeshSectionVisible(1,true);
+    }
+    Raining=true;
+    if (Audit)
+    {
+        // Game-thread time, including section creation but excluding logging.
+        const double End=FPlatformTime::Seconds();
+        const double TotalMs=(End-Start)*1000., SubmitMs=(End-Submit)*1000.;
+        auto& S=RainStats;
+        ++S.Samples;
+        S.PeakQuads=FMath::Max(S.PeakQuads,Written/4);
+        S.TotalMs+=TotalMs;
+        S.SubmitMs+=SubmitMs;
+        S.PeakMs=FMath::Max(S.PeakMs,TotalMs);
+        S.PeakSubmitMs=FMath::Max(S.PeakSubmitMs,SubmitMs);
+        if (Rebuild || S.Samples%120==0) Report();
+    }
 }

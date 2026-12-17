@@ -59,6 +59,11 @@ struct FCoastTransition
     FCoastClimate To;
     UPROPERTY()
     double Epoch = 0.;
+    // Water retained on the ground survives an interrupted transition.
+    UPROPERTY()
+    double InitialWetness = 0.;
+    UPROPERTY()
+    double EndWetness = 0.;
     // Wind can be retargeted without restarting the light, fog or sea.
     UPROPERTY()
     double WindEpoch = 0.;

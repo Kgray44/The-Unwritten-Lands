@@ -215,10 +215,14 @@ def tick(dt):
             assert distance > 350 and error < 15 and other.character_movement.is_moving_on_ground()
             if paired_face:
                 rain=[]
+                wetness=[]
                 for w in (host,peer):
                     island=gs.get_actor_of_class(w,u.Island)
                     sample=island.climate_at(now)
                     rain.append(island.rain_at(here,now))
+                    wetness.append(island.ground_wetness(now))
+                    soil=island.get_component_by_class(u.GenesisTerrain).get_material(0)
+                    assert abs(soil.get_scalar_parameter_value("GroundWetness")-wetness[-1])<.02
                     if paired_moon:
                         assert rain[-1]==0.
                         assert sample.get_editor_property("title")=="Moonlit Waters"
@@ -245,6 +249,9 @@ def tick(dt):
                     assert abs(island.swell_at(stamp)-gain)<.035
                     u.log(f"GENESIS_PAIRED_FACE air={island.wind_at(now).length():.3f} gain={gain:.3f} swell={island.swell_at(now):.3f}")
                 assert abs(rain[0]-rain[1])<.001
+                assert abs(wetness[0]-wetness[1])<.001
+                assert wetness[0]==0. if paired_moon else wetness[0]>.5
+                u.log(f"GENESIS_PAIRED_SOIL wetness={wetness}")
                 u.log(f"GENESIS_PAIRED_RAIN sample={rain}")
             if paired_wind:
                 islands = [gs.get_actor_of_class(w,u.Island) for w in (host,peer)]

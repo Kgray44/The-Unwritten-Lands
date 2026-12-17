@@ -34,9 +34,23 @@ private:
         float Terminal, Carry, Size, Opacity;
     };
     TArray<FRaindrop> Rain;
+    struct FSplash
+    {
+        FVector P,V;
+        float Age,Life,Size;
+    };
+    TArray<FSplash> Splashes;
+    FRandomStream ImpactStream{57511};
+    float NextShoulder=0.f;
     TArray<FVector> RainVertices;
     TArray<FColor> RainColors;
     bool Raining=false;
+    struct FRainStats
+    {
+        int32 Samples=0, PeakQuads=0, SoilHits=0, PlayerHits=0;
+        double TotalMs=0., SubmitMs=0., PeakMs=0., PeakSubmitMs=0.;
+    };
+    FRainStats RainStats;
     void Rainfall(const FVector& Eye,const FVector& Forward,const FVector& Wind,
                   float Density,float Gust,float Illumination,float Delta);
 };

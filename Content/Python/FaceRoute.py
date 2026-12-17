@@ -14,6 +14,27 @@ level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
 moon = "-MoonRoute" in options
 rain = "-RainRoute" in options
+wet_route = "-WetRoute" in options
+assert not wet_route or rain
+dry_reference = "-DrySurfaces" in options
+assert not dry_reference or (wet_route and "-WetTrial" not in options)
+if "-WetTrial" in options or dry_reference:
+    assert rain
+    coast=gs.get_actor_of_class(editor.get_editor_world(),u.Island)
+    materials=("MI_DuneFloor","MI_WildSea") if dry_reference else ("MI_RainGround","MI_RainSea")
+    for prop,name in zip(("terrain_material","ocean_material"),materials):
+        mat=u.load_asset("/Game/UnwrittenLands/Environment/"+name)
+        assert mat
+        coast.set_editor_property(prop,mat)
+if "-SpreadTrial" in options or "-StormTrial" in options:
+    coast=gs.get_actor_of_class(editor.get_editor_world(),u.Island)
+    storm="-StormTrial" in options
+    for slot,name in (("spruce_override","MI_CanopyFir"),("grass_override","M_CanopyGrass"),
+                      ("ocean_material","MI_StormWake" if storm else "MI_SpreadSea"),
+                      ("terrain_material","MI_WildFloor" if storm else "MI_RainGround")):
+        asset=u.load_asset("/Game/UnwrittenLands/Environment/"+name)
+        assert asset
+        coast.set_editor_property(slot,asset)
 if "-RainTrial" in options:
     assert rain
     coast=gs.get_actor_of_class(editor.get_editor_world(),u.Island)
@@ -74,6 +95,18 @@ if rain:
                    (23.2,8),(24., "Y"),(26.8,8),(27.5,"Comma"),(28.,"Period"),
                    (30.,0),(31.,"One"),(39.,("settled",0)),(39.5,0),
                    (40.,"Comma"),(40.3,"Comma"),(40.7,"walk"),(43.2,"stop"),(44.2,"finish")])
+    if wet_route:
+        events=events[:3]+[(1.8,"One"),(2.6,"Period"),(3.,"Period"),(3.4,"Period"),(3.8,"Period")]
+        if audit:
+            events.append((4.,"begin"))
+        events.extend([(9.4,"dry"),(10.,3),(11.2,"Four"),(12.,"front"),
+                       (19.,("settled",3)),(19.5,3),(20.,"Comma"),(20.6,"Y"),
+                       (23.1,"storm"),(23.2,8),(23.8,8),(24.4,8),(25.,"Y"),
+                       (27.8,8),(28.5,"Comma"),(29.,"Period"),(29.4,"Period"),
+                       (29.8,"Period"),(30.2,"Period"),(31.,"clear"),
+                       (39.,("settled",0)),(39.2,"retained"),(39.5,3),
+                       (44.5,"drying"),(45.,3),(45.5,"Comma"),(45.9,"Comma"),
+                       (46.5,"walk"),(49.,"stop"),(50.,"finish")])
 if moon:
     assert not sequence and not motion
     events[3:4]=[(2.,"Five"),(11.,("settled",4))]
@@ -202,8 +235,32 @@ def tick(dt):
         if now-start < events[0][0]:
             return
         _,key = events.pop(0)
-        if key=="front":
-            assert island.wind_at(now).length()>6.4
+        if key in ("dry","storm","clear","retained","drying"):
+            soil=island.get_component_by_class(u.GenesisTerrain).get_material(0)
+            tide=next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                      if c.get_name()=="Tide").get_material(0)
+            amount=island.ground_wetness(now)
+            if dry_reference:
+                assert soil.get_name()=="MI_DuneFloor"
+                assert tide.get_editor_property("parent").get_name()=="MI_WildSea"
+                applied=ripple=0.
+            else:
+                applied=soil.get_scalar_parameter_value("GroundWetness")
+                ripple=tide.get_scalar_parameter_value("RainIntensity")
+                assert abs(amount-applied)<.016
+            if key=="dry":
+                assert amount==0. and ripple==0.
+            elif key=="storm":
+                assert island.wind_at(now).length()<.01 and amount>.6 and (dry_reference or ripple>.2)
+            elif key=="clear":
+                assert island.select_face(0)
+                assert abs(island.ground_wetness(now)-amount)<.001
+            else:
+                assert ripple==0. and .4<amount<.92
+                assert island.ground_wetness(now+10.)<amount
+            u.log(f"GENESIS_WET {key} wet={amount:.4f} ground={applied:.4f} impacts={ripple:.4f}")
+        elif key=="front":
+            assert island.wind_at(now).length()>(4. if wet_route else 6.4)
             assert island.rain_at(origin,now)==0.
             assert pc.get_hud().get_editor_property("show_gusts")
             u.log("GENESIS_RAIN dry leading edge")

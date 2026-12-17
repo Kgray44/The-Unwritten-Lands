@@ -12,6 +12,12 @@ stage = 0
 done = False
 peak = 0.
 captured = False
+storm = "-StormWalk" in options
+if "-RockProbe" in options:
+    from pathlib import Path
+    import sys
+    sys.path.insert(0,str(Path(u.Paths.project_dir()).resolve()/"Tools"))
+    import RockFit
 
 def finish():
     global done, deadline
@@ -47,11 +53,18 @@ def tick(dt):
         pc.set_control_rotation(u.Rotator(roll=0, pitch=-29 if x>6000 else -5, yaw=0))
         if stage==0:
             assert abs(x)<30
+            coast=u.GameplayStatics.get_actor_of_class(world,u.Island)
+            if "-RockProbe" in options:
+                RockFit.probe_rock_fit(coast)
+            if storm:
+                assert coast.select_face(3)
             cmd("Input.+key W")
             cmd("Input.+key LeftShift")
             stage=1
         elif stage==1 and x>5550:
             cmd("Input.-key LeftShift")
+            if storm and "-CoastShots" in options:
+                cmd("Shot")
             stage=2
         elif stage==2 and feet<-6.:
             u.log(f"GENESIS_WADE entered x={x:.2f} feet_cm={feet:.2f}")

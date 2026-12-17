@@ -12,6 +12,33 @@ inline float RainRamp(float from,float to,float age)
     return float(Mix(from,to,t));
 }
 
+// Normalized surface water. Wetting and evaporation have different time
+// constants. Integrate the changing front from a transition snapshot, then
+// solve the settled tail directly. No dependence on client frame rate.
+inline double SurfaceWater(double initial,float from,float to,double elapsed,double duration)
+{
+    if (elapsed<=0.) return initial;
+    auto Advance=[](double wet,double intensity,double seconds)
+    {
+        const double supply=intensity/8.;
+        const double rate=supply+(1.-intensity)/45.;
+        return Mix(supply/rate,wet,std::exp(-seconds*rate));
+    };
+    if (from==to) return Advance(initial,to,elapsed);
+    duration=std::max(duration,1.);
+    const double front=std::min(duration,elapsed);
+    // Fixed bins keep completed terms stable across frames and reversals.
+    const double width=duration/64.;
+    double wet=initial;
+    for (int i=0;i<64 && i*width<front;++i)
+    {
+        const double seconds=std::min(width,front-i*width);
+        const float strength=RainRamp(from,to,float((i*width+seconds*.5)/duration));
+        wet=Advance(wet,strength,seconds);
+    }
+    return Advance(wet,to,elapsed-front);
+}
+
 // Coordinates in metres, projected onto the authored wind axes. Travel
 // already integrates changing wind, including stops. The pattern must not
 // turn or jump when the host adjusts the wind speed.

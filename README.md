@@ -12,7 +12,7 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 One persistent Genesis Core chat owns implementation and integration. At every playable slice it delegates Visual Fidelity and Optimization to its own Codex subagents using the same stable revision, queues a background package, and immediately starts the next slice. The subagents return focused changes to Core for integration. No separate user-managed refinement chats are required. Packaging runs independently, with a strict limit of **four versions including staging**.
 
-Windows Development packages through Reading Gusts passed automated launch and movement checks. Trunks and boulders have simple collision. Grass and branches remain cosmetic. The host checks shared island identity before a second player joins.
+Windows Development packages through Wind-driven Showers passed automated launch and movement checks. Trunks and boulders have simple collision. Grass and branches remain cosmetic. The host checks shared island identity before a second player joins.
 
 | Guide | Use it to |
 |---|---|
@@ -80,7 +80,7 @@ Gusts move across the island in overlapping patches with different speeds and di
 
 The optional **Showcase.cmd** launcher uses the same game with `-FiveFaces` and a separate user directory. Standalone showcase mode uses a reference island and disables waymarks. Press **P** for a clean view, then **period** to cycle eight cameras and return to the player. The top number row selects the first lighting and weather profiles. **1** Morning Stillness, **2** Golden Coast, **3** Passing Squall, **4** Ocean Tempest, **5** Moonlit Waters.
 
-Press **3** and **comma** to see the wind pick up before rain arrives. Press **4** for heavier rain. Tap **Y** to let the drops fall straight down, then again to see them slant with the wind. Press **1** to clear the shower and **comma** to walk. Each profile's Rain level scales a moving shower pattern. **Rain At** queries local intensity using a world position and server time. Drops are local visual effects. They do not yet wet the ground or make impact ripples.
+Press **3** and **comma** to see the wind pick up before rain arrives. Press **4** for heavier rain. Tap **Y** to let the drops fall straight down, then again to see them slant with the wind. Press **1** to clear the shower and **comma** to walk. Each profile's Rain level scales a moving shower pattern. **Rain At** queries local intensity using a world position and server time. Look down at the water beside the camera to see individual strikes. Return to shore and walk through the shallows for a foamy wake. Ground moisture follows the shared weather profile and dries gradually. Droplets and small splashes are local visual effects.
 
 For **Moonlit Waters**, press **5** and look across the inlet. Let the sky darken and your view adapt. Try **period** once for the reflected moon and four more times for the firs. Press **1** to return to morning. Edit the island's **Weather → Night** settings for moon direction, illuminance, exposure and material. The Moon value in each profile controls the transition. A fixed star field and a gibbous disk share M_NightSky. The same moving water reflects the sun and moon.
 
@@ -92,9 +92,9 @@ Tap **Y** to raise the wind and again to ease it. Watch the trees and ripples fi
 
 Select **Cape • Island and tide** in the Outliner. The map displays a transient preview on open. In Details, expand **Island**, edit the Recipe seed, radius or relief and use **Preview**. **Clear Preview** removes the generated surfaces. Play rebuilds the region with collision. Terrain is procedural mesh geometry and cannot be sculpted with Landscape tools. The master materials are under `/Game/UnwrittenLands/Environment`.
 
-The **Spruce** mesh slot holds **SM_Fir**. Open that asset in the Static Mesh Editor to inspect the three levels of detail and simple trunk collision. Edit **MI_WildFir** to tune needle density, light transmission and bark contrast. Clear **Spruce Override** to restore the opaque wind material, then reassign **SM_Spruce** to compare the previous silhouette. Rebuild the preview after changing the slot.
+The **Spruce** mesh slot holds **SM_Fir**. Open that asset in the Static Mesh Editor to inspect the three levels of detail and simple trunk collision. Edit **MI_CanopyFir** to tune needle density, light transmission and bark contrast. Clear **Spruce Override** to restore the opaque wind material, then reassign **SM_Spruce** to compare the previous silhouette. Rebuild the preview after changing the slot.
 
-In **Grove**, adjust **Grass Cover** and **Follow Grass Slope**, then rebuild the preview. **SM_Marram** has three detail levels. Use **SM_Grass** with cover 1 and slope following off to restore the earlier tufts. Edit **MI_DuneFloor** for soil exposure, grain relief, tint and loose cover. Assign **M_Meadow** to **Terrain Material** for the earlier ground surface. Neither choice changes collision.
+In **Grove**, adjust **Grass Cover** and **Follow Grass Slope**, then rebuild the preview. **SM_Marram** has three detail levels. Use **SM_Grass** with cover 1 and slope following off to restore the earlier tufts. Edit **MI_WildFloor** for soil exposure, grain relief, tint and loose cover. Assign **M_Meadow** to **Terrain Material** for the earlier ground surface. Neither choice changes collision.
 
 Select **Marine cloud layer** for altitude, thickness and sampling. The directional light controls cloud shadow strength and resolution. In play, **Cloud Drift** on the island scales the layer's horizontal motion. The island looks for the actor tag **WindwardCloud**. Remove it to manage that layer yourself. The cloud material comes from the installed engine.
 
@@ -104,7 +104,7 @@ Walk into the shallows to leave rings and hear splashes. Beyond **Wade Limit** (
 
 Under **Water**, edit **Swell Gain**, **Choppiness** and **Shore Detail Depth** and rebuild the preview. The default 5 m band doubles wave mesh resolution in the shallows. Set the depth to zero for the original grid. Land, collision and saved world identity stay the same.
 
-Open **MI_ClearCove**, the island's Single Layer Water instance. Experiment with **ScatterPerCm**, **AbsorbPerCm**, **PhaseG**, **SeabedLight** and **WaterSpecular**. Its parent is M_CoastalOptics. M_ShoreWash keeps the three waves and foot ripples on an opaque surface. M_BreezeInlet restores the previous flat surface. In play, **Water At** approximates the long waves at a world point and server time. It excludes the outer mesh skirt, dry land and cosmetic ripples. There is no swimming, buoyancy or water collision.
+Open **MI_StormWake**, the island's Single Layer Water instance. Adjust **CrossChopRelief** for wind chop and **WakeGain** for wake foam. Experiment with **ScatterPerCm**, **AbsorbPerCm**, **PhaseG**, **SeabedLight** and **WaterSpecular**. Its parent is M_StormWake. It shares 16 long waves with gameplay water queries. M_ShoreWash keeps the three waves and foot ripples on an opaque surface. M_BreezeInlet restores the previous flat surface. In play, **Water At** approximates the long waves at a world point and server time. It excludes the outer mesh skirt, dry land and cosmetic ripples. There is no swimming, buoyancy or water collision.
 
 For a dedicated unattended test with the interactive editor closed, append `-unattended -NoLiveCoding -ExecCmds="py PIE.py" -HorizonTest -GenesisMetrics` to the editor command. The test ends its own editor session. Look for `GENESIS_PIE` in the project log.
 

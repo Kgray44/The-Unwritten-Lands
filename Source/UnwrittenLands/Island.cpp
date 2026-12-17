@@ -2,6 +2,8 @@
 #include "CoastField.h"
 #include "ShoreGrid.h"
 #include "Spindrift.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Kismet/GameplayStatics.h"
 #include "Containers/Ticker.h"
 #include "Misc/SecureHash.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -134,6 +136,10 @@ void AIsland::ClearGenerated()
     FaceSettled=false;
     LegacyGust.Reset();
     Water=nullptr;
+    Soil=nullptr;
+    LastWetness=LastRain=-1.f;
+    HasRainRipples=false;
+    HasSpectrum=false;
     HasSwell=false;
     HasRings=false;
     NextRing=0;
@@ -263,7 +269,14 @@ void AIsland::Build()
     }
     double MeshStart = FPlatformTime::Seconds();
     GroundMesh->CreateMeshSection_LinearColor(0,P,Triangles,Normals,UV,Color,Tangents,GetWorld()->IsGameWorld());
-    if (TerrainMaterial) GroundMesh->SetMaterial(0,TerrainMaterial);
+    if (TerrainMaterial)
+    {
+        GroundMesh->SetMaterial(0,TerrainMaterial);
+        float DefaultWetness=0.f;
+        if (GetWorld()->IsGameWorld() && GetNetMode()!=NM_DedicatedServer &&
+            TerrainMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("GroundWetness")),DefaultWetness))
+            Soil=GroundMesh->CreateDynamicMaterialInstance(0,TerrainMaterial);
+    }
     double CollisionEnd = FPlatformTime::Seconds();
     if (ShoreDetailDepth>0.f)
     {
@@ -290,6 +303,8 @@ void AIsland::Build()
     {
         float Gain=0.f;
         HasSwell=OceanMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("SwellGain"))),Gain);
+        HasRainRipples=OceanMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("RainIntensity")),Gain);
+        HasSpectrum=OceanMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("CrossChopRelief")),Gain);
         FLinearColor Ring;
         HasRings=OceanMaterial->GetVectorParameterValue(FHashedMaterialParameterInfo(FName(TEXT("WakeA"))),Ring);
         if (GetWorld()->IsGameWorld() || HasSwell)
@@ -482,6 +497,26 @@ void AIsland::Tick(float DeltaSeconds)
 
 void AIsland::ApplyWeather(double Time, double Now)
 {
+    // Drying continues after the weather profile has finished blending.
+    if (Soil)
+    {
+        const float Wet=GroundWetness(Time);
+        if (FMath::Abs(LastWetness-Wet)>.0005f || (LastWetness>0.f && Wet<.0005f))
+        {
+            LastWetness=Wet<.0005f ? 0.f : Wet;
+            Soil->SetScalarParameterValue(TEXT("GroundWetness"),LastWetness);
+        }
+    }
+    if (Water && HasRainRipples && GetNetMode()!=NM_DedicatedServer)
+    {
+        const auto* View=HasFace() ? UGameplayStatics::GetPlayerCameraManager(this,0) : nullptr;
+        const float Rain=View ? RainAt(View->GetCameraLocation(),Time) : 0.f;
+        if (LastRain!=Rain)
+        {
+            Water->SetScalarParameterValue(TEXT("RainIntensity"),Rain);
+            LastRain=Rain;
+        }
+    }
     const float Gain=SwellAt(Time), Chop=FMath::Clamp(Choppiness,0.f,1.f);
     if (Water && HasSwell)
     {

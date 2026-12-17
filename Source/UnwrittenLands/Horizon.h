@@ -179,6 +179,7 @@ public:
     TObjectPtr<USoundBase> Splash;
     UFUNCTION(BlueprintPure, Category="Water")
     FCoastalWater WaterAt(FVector WorldPosition, double ServerSeconds) const;
+    bool FloorAt(const FVector& WorldPosition, double& Height) const;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
     TObjectPtr<UStaticMesh> Spruce;
@@ -253,6 +254,10 @@ public:
     float GustAt(FVector WorldPosition, double ServerSeconds, float LagSeconds = 0.f) const;
     UFUNCTION(BlueprintPure, Category="Weather")
     float RainAt(FVector WorldPosition, double ServerSeconds) const;
+    // Integrated rainfall for the island. Local ground materials determine
+    // how it appears on soil, turf and rock.
+    UFUNCTION(BlueprintPure, Category="Weather")
+    float GroundWetness(double ServerSeconds) const;
 
     UFUNCTION(CallInEditor, Category="Island")
     void Preview();
@@ -293,6 +298,11 @@ private:
 
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Water;
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> Soil;
+    bool HasRainRipples=false;
+    bool HasSpectrum=false;
+    float LastWetness=-1.f, LastRain=-1.f;
     bool HasSwell = false;
     void ApplyWeather(double Time, double Now);
     bool WeatherApplied = false;

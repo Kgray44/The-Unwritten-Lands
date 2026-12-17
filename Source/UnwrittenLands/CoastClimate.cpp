@@ -164,6 +164,17 @@ float AIsland::RainAt(FVector WorldPosition,double ServerSeconds) const
         float(CloudTravelAt(ServerSeconds)*WindVelocity.Size()));
 }
 
+float AIsland::GroundWetness(double ServerSeconds) const
+{
+    if (!HasFace()) return 0.f;
+    const double Age=ServerSeconds-Climate.Epoch;
+    if (Age>=Climate.Duration)
+        return float(Coast::SurfaceWater(Climate.EndWetness,Climate.To.Rain,Climate.To.Rain,
+                                         Age-Climate.Duration,Climate.Duration));
+    return float(Coast::SurfaceWater(Climate.InitialWetness,Climate.From.Rain,Climate.To.Rain,
+                                     Age,Climate.Duration));
+}
+
 double AIsland::CloudTravelAt(double Time) const
 {
     if (!HasFace()) return Time+.6*(WindMultiplier-1.)*ExposureAt(Time);
@@ -182,6 +193,8 @@ bool AIsland::SelectFace(int32 Slot)
     Next.To=Faces[Slot];
     Next.Epoch=Now;
     Next.Duration=FMath::Clamp(TransitionSeconds,1.f,180.f);
+    Next.InitialWetness=GroundWetness(Now);
+    Next.EndWetness=Coast::SurfaceWater(Next.InitialWetness,Next.From.Rain,Next.To.Rain,Next.Duration,Next.Duration);
     Next.WindEpoch=Now;
     Next.WindSeconds=.55f*Next.Duration;
     Next.CloudTravel=CloudTravelAt(Now);
