@@ -4,6 +4,8 @@
 
 The player has first use of the machine. Interactive editing comes next. Dispatch background work immediately and schedule heavy steps around actual capacity. An unavailable resource blocks only the operation that needs it.
 
+The [parallel player-experience tracks](22-PLAYER-EXPERIENCE-DELIVERY.md) share these same host-local resources, not separate budgets or packaging workers. Character and UI source/asset ownership is independent of heavy-operation admission. Coordinate through Core; never create duplicate workers or bypass existing leases.
+
 ## Work that can overlap
 
 | Work | Scheduling rule | Alternative if busy |
