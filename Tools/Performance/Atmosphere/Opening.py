@@ -116,6 +116,14 @@ def analyze(header, rows, expected):
                     counters=counters, usage_pct=FrameAudit.summary(pressure),
                     min_spare_mib=min(spare, default=None))
 
+    def sample(i):
+        return dict(row=i, samples={name: column[i] for name, column in values.items()})
+
+    # Keep both excluded ends independent of the first in-budget row and
+    # the retained windows. GPU counters can settle ahead of frame time.
+    edges = dict(leading=[sample(i) for i in range(cuts[0])],
+                 trailing=[sample(i) for i in range(cuts[-1], len(rows))])
+
     # Preserve the raw leading run, even where the normal edge trim masks it.
     end = next((i for i, value in enumerate(dt) if value <= 33.3), len(dt))
     peak = max(range(5, len(rows)-5), key=dt.__getitem__)
@@ -135,13 +143,12 @@ def analyze(header, rows, expected):
         # At most 31 rows can each exceed 33.3 ms in this window. Export
         # only allowlisted numeric fields, never command text or identifiers.
         release["slow"] = [
-            dict(row=i, through_ms=math.fsum(dt[first:i+1]),
-                 samples={name: column[i] for name, column in values.items()})
+            dict(**sample(i), through_ms=math.fsum(dt[first:i+1]))
             for i in slow]
     # Nearby scopes may correspond to work queued on different frames.
     # Bound this to two rows on either side and respect both trimmed edges.
-    context = [dict(row=i, samples={name: column[i] for name, column in values.items()})
-               for i in range(max(5, peak-2), min(len(rows)-5, peak+3))]
+    context = [sample(i) for i in range(max(5, peak-2), min(len(rows)-5, peak+3))]
+
     def cohort(slow):
         # Counters on the same CSV rows are observations, not an additive
         # breakdown or proof that the named task caused those intervals.
@@ -154,7 +161,7 @@ def analyze(header, rows, expected):
     return dict(raw=len(rows), anchors=marks, worst_retained_raw=peak, worst_context=context,
                 cloud_episodes=CloudEpisodes.episodes(values, window),
                 over_33_3_ms=cohort(True), at_or_below_33_3_ms=cohort(False),
-                ambiguous_columns=ambiguous,
+                ambiguous_columns=ambiguous, edge_rows=edges,
                 after_release=release,
                 whole=window(5, len(rows)-5), raw_opening=window(0, end),
                 trimmed_opening=window(5, min(max(5, end), len(rows)-5)),

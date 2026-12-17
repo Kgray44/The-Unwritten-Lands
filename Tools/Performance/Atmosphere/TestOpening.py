@@ -1,4 +1,5 @@
 """Timing scope, event order, coverage and route rejection tests."""
+import json
 from pathlib import Path
 import unittest
 from unittest.mock import ANY, patch
@@ -25,6 +26,36 @@ def capture():
 
 
 class TestOpening(unittest.TestCase):
+    def test_both_excluded_edges_survive_first_recovery(self):
+        h, rows, events = capture()
+        rows[1][1] = "20"
+        rows[2][0] = "Private event"
+        rows[4][2] = "69.04"
+        rows[-2][2] = "0"
+        rows[-1][2] = ""
+        rows[-1][1] = "140"
+        h.append("Unrelated")
+        rows[0].append("private")
+        result = op.analyze(h, rows, events)
+        edges = result["edge_rows"]
+        self.assertEqual(result["raw_opening"]["end_exclusive"], 1)
+        self.assertEqual([r["row"] for r in edges["leading"]], list(range(5)))
+        self.assertEqual([r["row"] for r in edges["trailing"]], list(range(563, 568)))
+        self.assertEqual(edges["leading"][-1]["samples"][h[2]], 69.04)
+        self.assertEqual(edges["trailing"][-2]["samples"][h[2]], 0)
+        self.assertIsNone(edges["trailing"][-1]["samples"][h[2]])
+        self.assertEqual(result["whole"]["pacing"]["over_33_3_ms"], 3)
+        self.assertEqual(result["worst_retained_raw"], 5)
+        self.assertIsNone(result["cloud_episodes"]["longest_later_shadow_over_2"])
+        for label in ("private", "events", "cmd:", "unrelated", "gputime"):
+            self.assertNotIn(label, json.dumps(edges, allow_nan=False).lower())
+
+    def test_invalid_trailing_timing_fails_even_outside_report(self):
+        h, rows, events = capture()
+        rows[-1][1] = "nan"
+        with self.assertRaises(ValueError):
+            op.analyze(h, rows, events)
+
     def test_depths_can_outlast_high_gpu_opening(self):
         h, rows, events = capture()
         h.append("GPU/ShadowDepths")
