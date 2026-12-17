@@ -108,7 +108,7 @@ def check(quiet, froth):
     require(set(disabled).isdisjoint(enabled) and len({v[-2:] for v in on}) == 1,
             "reused receipt or changed dimensions")
     width, height = off[0][-2:]
-    return (f"PASS 076 Quiet 10 / Froth 14, {width}x{height}, 24 next-frame receipts, "
+    return (f"PASS dry control 10 / enabled 14, {width}x{height}, 24 next-frame receipts, "
             "10 matched requests, 9 eligible for FoamPixels (turn skipped), 4 unpaired. "
             "Exposure, pixel visibility and render timing unverified.")
 
