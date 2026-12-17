@@ -120,6 +120,10 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
         {
             View.Location = Scene->GetActorLocation() + OpeningOffset.GetValue();
             View.Rotation = CoastView.Rotation;
+            // When the v3 strand pushes the opening seaward, keep the point
+            // of the headland visible beside the book on the left.
+            if (!OpeningOffset.GetValue().Equals(CoastView.Location))
+                View.Rotation.Yaw -= .44f * FMath::Clamp(CoastView.FieldOfView,20.f,110.f);
             View.FOV = FMath::Clamp(CoastView.FieldOfView,20.f,110.f);
         }
     }
