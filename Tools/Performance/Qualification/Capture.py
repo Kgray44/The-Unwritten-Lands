@@ -80,7 +80,9 @@ def pace(values, target):
 
 def read_csv(path, long_run=False, expected_id=None, *, check_command=None, creek_lens=False, shadow_pulse=False,
              fir_arm=None, rain_profile=False, view_audit=False, meadow_pulse=False, steady=None,
-             outlet_cost=False):
+             outlet_cost=False, stat_counts=False):
+    if stat_counts and not outlet_cost:
+        raise ValueError("Use the dedicated fixed camera count diagnostic")
     if steady is not None and not meadow_pulse:
         raise ValueError("Steady visibility requires the paired meadow route")
     if meadow_pulse and (not creek_lens or shadow_pulse or fir_arm is not None or long_run):
@@ -149,6 +151,8 @@ def read_csv(path, long_run=False, expected_id=None, *, check_command=None, cree
     # UE can repeat unrelated DrawCall groups in paired PIE. Only reject
     # ambiguous fields that this reader consumes. Never select a duplicate.
     counts = Counter(header)
+    if any(k.startswith("COUNTS/") for k in counts) != stat_counts:
+        raise ValueError("Mismatched per-stat count columns")
     if counts[ViewEvidence.ORDINAL] != int(view_audit):
         raise ValueError("Mismatched camera observer column")
     if any(counts[k] > 1 for k in ("EVENTS", *TIMING, *GAUGES)) or any(len(r) > len(header) for r in rows):
@@ -162,6 +166,8 @@ def read_csv(path, long_run=False, expected_id=None, *, check_command=None, cree
             identifiers.append(trailer[i + 1].upper())
         if key.lower() == "[commandline]":
             command = ",".join(trailer[i + 1:])
+            if ("-csvstatcounts" in command.lower()) != stat_counts:
+                raise ValueError("Mismatched count capture")
             FirTrial.control(command, fir_arm)
             ViewEvidence.control(command, view_audit)
             exclude_staging(command, creek_lens=creek_lens, shadow_pulse=shadow_pulse,

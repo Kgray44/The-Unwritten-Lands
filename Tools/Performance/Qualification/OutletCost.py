@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 
 from Tools import FrameAudit
+from Tools.Performance.Governor import Gaps
 from . import Capture, Drainage, Wake
 
 
@@ -29,12 +30,13 @@ def require(ok):
         raise ValueError("Inconsistent tidal timing capture")
 
 
-def control(line, coarse):
+def control(line, coarse, stat_counts=False):
     line, n = re.subn(r"(?<=-ModelContextProtocolPort=)\d{1,5}\b", "PORT", line)
     require(n == 1)
     # UE's CSV metadata may include the local project prefix. Never emit it.
     line = re.sub(r'^[^"\r\n]*?\.uproject" ', "", line)
-    require(line.removesuffix('"') == FLAGS.replace("MODE", "-CoarseOutlet " if coarse else ""))
+    expected = FLAGS.replace("MODE", "-CoarseOutlet " if coarse else "")
+    require(line.removesuffix('"') == expected+(" -csvStatCounts" if stat_counts else ""))
 
 
 def grids(text, coarse, count):
@@ -56,11 +58,11 @@ def grids(text, coarse, count):
     return reports
 
 
-def parse(text, coarse):
+def parse(text, coarse, stat_counts=False):
     Capture.exclude_staging(text, outlet_cost=True)
     require(not Wake.BAD.search(text))
     command, = re.findall(r"^LogInit: Command Line: (.*)$", text, re.M)
-    control(command, coarse)
+    control(command, coarse, stat_counts)
     stream, take = Drainage.sequence(text)
     builds = [Drainage.build(take, "outlet") for _ in range(2)]
     take(r"GENESIS_RILL recipe \(1166, 512\.0, 84\.0, 5\)")
@@ -120,16 +122,21 @@ def summarize(header, rows):
     used, budget = (values["GPUMem/Local"+name+"MB"] for name in ("Used", "Budget"))
     spare = [b-u for u, b in zip(used, budget) if u and b]
     return dict(raw=len(rows), pacing=Capture.pace(values["FrameTime"], 60), counters=stats,
+                budget_coverage=Gaps.account(header, rows),
                 valid_budget_pairs=len(spare), min_valid_spare_mib=min(spare, default=None))
 
 
-def check(log, csv, coarse):
+def check(log, csv, coarse, stat_counts=False):
     require(log.stat().st_size <= 32 << 20)
-    uid, count, evidence = parse(log.read_text(encoding="utf-8-sig", errors="replace"), coarse)
-    header, rows, _ = Capture.read_csv(csv, expected_id=uid, check_command=lambda line: control(line, coarse),
-                                       outlet_cost=True)
+    uid, count, evidence = parse(log.read_text(encoding="utf-8-sig", errors="replace"), coarse, stat_counts)
+    header, rows, _ = Capture.read_csv(csv, expected_id=uid, outlet_cost=True, stat_counts=stat_counts,
+                                       check_command=lambda line: control(line, coarse, stat_counts))
     require(len(rows) == count)
-    return dict(**evidence, **summarize(header, rows), mode="PIE fixed camera", shader_identity=None,
+    report = summarize(header, rows)
+    if stat_counts:
+        coverage = report["budget_coverage"]
+        require(coverage["count_threads"] and "incomplete" not in coverage["record_counts"])
+    return dict(**evidence, **report, stat_counts=stat_counts, mode="PIE fixed camera", shader_identity=None,
                 native_output=None, gameplay_baseline=False)
 
 
@@ -138,8 +145,9 @@ if __name__ == "__main__":
     cli.add_argument("log", type=Path)
     cli.add_argument("profile", type=Path)
     cli.add_argument("--coarse", action="store_true")
+    cli.add_argument("--stat-counts", action="store_true", help="Dedicated -csvStatCounts diagnostic")
     args = cli.parse_args()
     try:
-        print(json.dumps(check(args.log, args.profile, args.coarse), indent=2, allow_nan=False))
+        print(json.dumps(check(args.log, args.profile, args.coarse, args.stat_counts), indent=2, allow_nan=False))
     except (ValueError, OSError, IndexError, OverflowError):
         cli.error("Unsupported or inconsistent outlet evidence")

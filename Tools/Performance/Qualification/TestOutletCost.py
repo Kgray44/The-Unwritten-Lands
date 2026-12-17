@@ -1,5 +1,6 @@
 """Synthetic controls for the post-060 fixed ocean route."""
 import unittest
+import tempfile
 from pathlib import Path
 
 from . import Capture, OutletCost as t
@@ -25,6 +26,37 @@ def fixture():
 
 
 class Outlet(unittest.TestCase):
+    def test_only_dedicated_capture_accepts_write_counts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            log, profile = Path(temp)/"log", Path(temp)/"profile"
+            command = fixture().splitlines()[0].split("Line: ")[1]+" -csvStatCounts"
+            text = fixture().replace("-RainAudit", "-RainAudit -csvStatCounts")
+            log.write_text(text)
+            header = ["EVENTS", *t.COLUMNS, *("View/"+k for k in t.POSE),
+                      "COUNTS/GPUMem/RHIThread/LocalUsedMB", "COUNTS/GPUMem/RHIThread/LocalBudgetMB"]
+            row = ["", "20", *(["1"]*(len(t.COLUMNS)-1)), *map(str, t.POSE.values()), "1", "1"]
+            head, line = ",".join(header)+"\n", ",".join(row)+"\n"
+            data = (head+line*599+"Cmd: CsvProfile STOP##12.000000"+line+head+
+                    "[HasHeaderRowAtEnd],1,[csvmaxfilebytesreached],0,[csvid],"+"A"*32+",[commandline],"+command)
+            profile.write_text(data)
+            report = t.check(log, profile, False, True)
+            self.assertEqual(report["budget_coverage"]["record_counts"], {"one_each": 590})
+            with self.assertRaises(ValueError):
+                t.check(log, profile, False)
+            with self.assertRaises(ValueError):
+                Capture.read_csv(profile, stat_counts=True)
+            for mutation in (data.replace(" -csvStatCounts", ""), data+" -csvStatCounts",
+                             data.replace("COUNTS/", "Other/"), data.replace("RHIThread/LocalUsed", "RHIThread/X")):
+                profile.write_text(mutation)
+                with self.assertRaises(ValueError):
+                    t.check(log, profile, False, True)
+            log.write_text(fixture())
+            profile.write_text(data)
+            with self.assertRaises(ValueError):
+                t.check(log, profile, False, True)
+            with self.assertRaises(ValueError):
+                t.check(log, profile, False)
+
     def test_bind_mesh_and_timing(self):
         log = fixture()
         self.assertEqual(t.parse(log, False)[2]["sea"][1]["vertices"], 83339)
@@ -57,6 +89,7 @@ class Outlet(unittest.TestCase):
         rows[250][header.index("GPUMem/LocalBudgetMB")] = "0"
         result = t.summarize(header, rows)
         self.assertEqual(result["valid_budget_pairs"], 589)
+        self.assertEqual(result["budget_coverage"]["longest_unknown"]["first_raw"], 250)
         self.assertEqual(result["pacing"]["n"], 590)
         for index, key, bad in ((0, "View/PosZ", "0"), (10, "GPUTime", "nan"), (42, "FrameTime", "0"),
                                 (2, "EVENTS", "Shot"), (-1, "EVENTS", "Cmd: CsvProfile STOP##10.000000")):

@@ -9,7 +9,7 @@ import re
 from Tools import FrameAudit
 from Tools.Performance.Qualification import Capture, FirTrial, LensEvidence, MeadowPulse, Pair, ReachEvidence, SoilEvidence
 from Tools.Performance.Atmosphere import CloudEpisodes, CloudMips, Prelude, Pulse
-from Tools.Performance.Governor import BudgetEvidence
+from Tools.Performance.Governor import BudgetEvidence, Gaps
 from Tools.Performance.Observatory import ViewEvidence
 
 
@@ -276,6 +276,7 @@ def analyze(header, rows, expected):
     return dict(raw=len(rows), anchors=marks, worst_retained_raw=peak, worst_context=context,
                 hitch_bursts=bursts,
                 scope_coverage=scope_coverage(header, rows),
+                budget_coverage=Gaps.account(header, rows),
                 physics_waits=physics_waits(),
                 wait_neighbors=dict(retained=wait_neighbors(values, cuts[0], cuts[-1]),
                                     phases={name: wait_neighbors(values, a, b)
@@ -336,6 +337,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     command, = re.findall(r"LogInit: Command Line: (.*)", text)
 
     def controls(line):
+        require("-csvstatcounts" not in line.lower())
         flags = {s.strip('"') for s in line.lower().split()}
         require(REQUIRED <= flags and not CHANGED.intersection(f.split("=")[0] for f in flags))
         ViewEvidence.control(line, view_audit)
@@ -371,6 +373,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         # No sprint phase or input-event offsets exist in this CSV.
         from Tools.Performance.Qualification import SteadyMeadow
         report = SteadyMeadow.analyze(text, scene["pulses"], header, rows, records, steady)
+        report["budget_coverage"] = Gaps.account(header, rows)
         report["outlet_meadow"] = scene["outlet_meadow"]
         report["sea"] = scene["outlet"]["sea"]
         report["recipe"] = scene["recipe"]
