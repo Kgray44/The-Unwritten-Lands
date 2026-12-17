@@ -43,6 +43,10 @@ Installed UE 5.9 `Runtime/Renderer/Private/Skinning/SkinningSceneExtension.cpp` 
 
 ## Reproduce offline
 
+**071 repeat at `906db1f`.** Closed 071-Host 132526 retained 654 rows. Mean 54.90 Hz, 1% low 38.23 Hz, p95 21.4266 ms, no intervals over 33.3 ms. **FAIL** 60 Hz. The first complete second after release peaked at raw 152, 30.1427 ms. The unique 48-zero landmark at 126 again had 108 draws and one PSO miss, followed by 332 draws, another miss and 233 transient creations. Its interval was 19.8503 ms. Two rows earlier skinning was .2284 ms with 24.0273 ms draw delay. Prior-row game-thread wait was 9.8134 ms. The long stall did not recur in this recording. Neither the two-row pattern nor a single repeat establishes causality or a fix.
+
+**FAIL** for use of 071-Trace in this series. Its explicit `-PairTrace` selector fails the ordinary command gate. The log also contains an editor play-mode error during the stop callback at CSV row 36. No ordinary comparison or inference about the cause of the untraced 070 stall.
+
 Run from the repository root, supplying each closed log and its CSV separately. The eight in-memory tests also participate in campaign discovery.
 
 ```text
