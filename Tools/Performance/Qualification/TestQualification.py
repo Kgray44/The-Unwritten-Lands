@@ -228,6 +228,7 @@ class Qualification(unittest.TestCase):
         self.assertEqual(scene["fir_trial"]["arm"], "bark")
         from .TestDrainage import section
         layout = [s for s in section("outlet") if "GENESIS_DRAINAGE" not in s and "GENESIS_REACH" not in s]
+        layout.insert(-1, "GENESIS_SEA vertices=83339 triangles=165652 depth_m=5.00 build_ms=12.34")
         layout += ["GENESIS_SHINGLE count=1784", "GENESIS_GROVE SM_FirNanite count=7357 placement_ms=1.00",
                    "GENESIS_STONES count=3128 vertices=74 tiles=1887 radius_cm=490.1"]
         build = "\n".join("[2026.12.17-00.00.00:000][  1]LogTemp: Display: "+s for s in layout)
@@ -236,7 +237,7 @@ class Qualification(unittest.TestCase):
                    .replace("nodes=152 midpoints=133", "nodes=151 midpoints=132"))
         log.write_text(current)
         self.assertEqual(Pair.evidence(log, fir_arm="bark")[1]["fir_trial"]["firs_each"], 7357)
-        for old, bad in (("7357", "7342"), ("firs_each=7357", "firs_each=7342"),
+        for old, bad in (("83339", "81192"), ("7357", "7342"), ("firs_each=7357", "firs_each=7342"),
                          ("80321", "71009"), ("nodes=151", "nodes=152")):
             log.write_text(current.replace(old, bad, 1))
             with self.assertRaises(ValueError):
