@@ -58,6 +58,54 @@ def underside(points, faces, color, normals, uv, atlas, yaw):
     return int(inside.sum())
 
 
+def check_eye_clearance(points, faces, color, uv, atlas):
+    """Estimate lid coverage of the Windward cut at the fitting limits.
+
+    Head-local coordinates, no mips. Use equal lateral gusts at all three hair
+    anchors and a neutral mouth. These samples do not predict specular glare.
+    """
+    def smooth(lo, hi, values):
+        t = np.clip((values-lo)/(hi-lo), 0, 1)
+        return t*t*(3-2*t)
+
+    x, y, z = points.T
+    strand, eye, loose, weight = color.T
+    free = strand*loose
+    nape = 1-smooth(-8, 2, x)
+    phase = np.sin(points @ np.array([.73, .84, .27]))
+    rim = np.column_stack((x, y, np.full_like(x, .001)))
+    rim /= np.linalg.norm(rim, axis=1, keepdims=True)
+    eyes = eye > .5
+    pivot = np.column_stack((np.full(eyes.sum(), 7.84), np.sign(y[eyes])*3.046,
+                             np.full(eyes.sum(), 4.119)))
+    dx, dy, dz = (points[eyes]-pivot).T
+    for wind, length, cling, yaw, pitch in ((0, .45, 0, 0, 0),
+                                           (-2.5, -1, 0, -5, -3.84),
+                                           (2.5, 2, 1, 6, 4.8),
+                                           (-2.5, 2, 1, -5, 4.8)):
+        base = points.copy()
+        drag = wind * (.77 + free*.31 + .092*phase)
+        curl = (.24 + .21*phase)*(1-cling)
+        outward = free*curl - cling*(.28+free*.43) - .83*np.minimum(0, drag*rim[:, 1])
+        delta = rim*outward[:, None]
+        delta[:, 1] += drag
+        delta[:, 2] -= (free*length+cling*.87)*(1-.85*nape)
+        base += delta*(weight*strand)[:, None]
+        a, b = np.deg2rad([yaw, pitch])
+        vx = np.cos(b)*dx-np.sin(b)*dz
+        base[eyes] = pivot + np.column_stack((np.cos(a)*vx-np.sin(a)*dy,
+                                              np.sin(a)*vx+np.cos(a)*dy,
+                                              np.sin(b)*dx+np.cos(b)*dz))
+        counts = []
+        for blink in (0, .114, .19, 1):
+            moved = base.copy()
+            moved[:, 2] -= .93*weight*(1-strand)*blink
+            counts.append([aperture(s, moved, faces, color, uv, atlas) for s in (-1, 1)])
+        print("fitting", wind, length, cling, yaw, pitch, "open/rain/limit/blink", counts)
+        assert min(counts[0]) > 350 and min(counts[2]) > 200 and max(counts[3]) < 10
+        assert (np.diff(counts, axis=0) < 0).all()
+
+
 def check(build, atlas):
     data = json.loads((SOURCE / "PortraitMesh.json").read_text(encoding="ascii"))
     remove_clear_shell(data)
@@ -77,6 +125,7 @@ def check(build, atlas):
     assert (atlas[ty, tx, 3] >= 250).all()
     if build is append_windward:
         assert points[first:, 2].max() < 17.4
+        check_eye_clearance(points, faces, color, uv, atlas)
     results = []
     for yaw, wind in ((0, 0), (-18, 0), (18, 0), (0, -2.5), (0, 2.5)):
         moved = points.copy()
