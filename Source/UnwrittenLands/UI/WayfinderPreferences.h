@@ -32,7 +32,7 @@ struct FWayfinderOptions
     FString Encode() const;
 };
 
-// Read lazily from the opt-in HUD only, never when the stock game starts.
+// Read on local HUD activation. Waymarks never contain device preferences.
 UCLASS()
 class UWayfinderPreferences : public ULocalPlayerSubsystem
 {

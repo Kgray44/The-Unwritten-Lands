@@ -23,7 +23,8 @@ void SWayfinderMenu::Tuning()
         float Low, High, Step;
         const TCHAR* Unit;
     };
-    static const TCHAR* Groups[] = {TEXT("Waves & spray"),TEXT("Wind front"),TEXT("Light & transitions")};
+    static const TCHAR* Groups[] = {TEXT("Waves & spray"),TEXT("Wind front"),TEXT("Light & transitions"),
+        TEXT("Air & sound"),TEXT("Menu appearance")};
     static const FKnob Knobs[] = {
         {0,TEXT("Swell gain"),&AIsland::SwellGain,0,2,.05f,TEXT("")},
         {0,TEXT("Choppiness"),&AIsland::Choppiness,0,1,.05f,TEXT("")},
@@ -39,7 +40,8 @@ void SWayfinderMenu::Tuning()
         {2,TEXT("Daylight transition"),&AIsland::EveningSeconds,1,90,1,TEXT(" s")},
         {2,TEXT("Moonlight"),&AIsland::MoonLux,0,2,.01f,TEXT(" lx")},
         {2,TEXT("Profile transition"),&AIsland::TransitionSeconds,1,180,1,TEXT(" s")},
-        {2,TEXT("Wind adjustment"),&AIsland::WindAdjustmentSeconds,.25f,30,.25f,TEXT(" s")}
+        {2,TEXT("Wind adjustment"),&AIsland::WindAdjustmentSeconds,.25f,30,.25f,TEXT(" s")},
+        {3,TEXT("Ambient sound gain"),&AIsland::Ambience,0,1,.02f,TEXT("")}
     };
     if (TuningGroup < 0)
     {
@@ -52,11 +54,61 @@ void SWayfinderMenu::Tuning()
         Title = Groups[TuningGroup];
         Detail = TuningGroup==0 ? TEXT("Resume to see the ocean respond. Weather profiles control their own swell.")
             : TuningGroup==1 ? TEXT("For ordinary wind fronts. Profiles have their own wind. Weather resumes when you return.")
+            : TuningGroup==3 ? TEXT("The base wind sets strength and travel direction before storm effects. Sound gain affects the live world mix.")
+            : TuningGroup==4 ? TEXT("Preview a palette on this local HUD. Reduced motion takes priority over the opening fade.")
             : TEXT("Transition times affect the next change. Evening controls apply outside weather profiles.");
         auto Allowed = [this](AIsland* Current){
             return Current && Current->Ready && Current->GetNetMode()==NM_Standalone && Current->HasAuthority() &&
                 Session->PC.IsValid() && Session->PC->IsLocalController() && Session->PC->HasAuthority();
         };
+        if (TuningGroup == 3)
+        {
+            if (!Session->OriginalWind.IsSet()) Session->OriginalWind = World->WindVelocity;
+            const FVector2D Wind = World->WindVelocity;
+            const double Bearing = FRotator::ClampAxis(FMath::RadiansToDegrees(FMath::Atan2(Wind.Y,Wind.X)));
+            Choice(TEXT("Base wind"), [this,Allowed](int32 D){
+                AIsland* Island = Session->Island();
+                if (!Allowed(Island)) return;
+                const auto V = Island->WindVelocity;
+                const FVector2D Axis = V.IsNearlyZero() ? FVector2D(1.,0.) : V.GetSafeNormal();
+                Island->WindVelocity = Axis * FMath::Clamp(V.Size() + .5*D, .5, 10.);
+                Show(Page, Focus);
+            },FString::Printf(TEXT("%.1f m/s"),Wind.Size()));
+            if (!Wind.IsNearlyZero())
+                Choice(TEXT("Wind toward"), [this,Allowed](int32 D){
+                    AIsland* Island = Session->Island();
+                    if (!Allowed(Island)) return;
+                    Island->WindVelocity = Island->WindVelocity.GetRotated(D*5.);
+                    Show(Page, Focus);
+                },FString::Printf(TEXT("%03d°"),FMath::RoundToInt(Bearing)%360));
+        }
+        if (TuningGroup == 4)
+        {
+            auto* HUD = Session->HUD.Get();
+            if (!Session->OriginalInk.IsSet())
+                Session->OriginalInk = FWayfinderSession::FInk{HUD->SlateSea,HUD->Paper,HUD->Brass,HUD->RevealSeconds};
+            auto Color = [this,Allowed,HUD](FString Name, FLinearColor AWayfinderHUD::*Member,
+                FLinearColor Initial, FColor B, FColor C, FColor D){
+                const TArray<FLinearColor> Palette = {Initial,FLinearColor::FromSRGBColor(B),
+                    FLinearColor::FromSRGBColor(C),FLinearColor::FromSRGBColor(D)};
+                Choice(Name, [this,Allowed,Palette,Member](int32 Sign){
+                    auto* Current = Session->HUD.Get();
+                    if (!Current || !Allowed(Session->Island())) return;
+                    Current->*Member = Cycle(Palette, Current->*Member, Sign);
+                    Show(Page, Focus);
+                },TEXT("#")+(HUD->*Member).ToFColorSRGB().ToHex().Left(6));
+            };
+            const auto& Original = Session->OriginalInk.GetValue();
+            Color(TEXT("Slate"), &AWayfinderHUD::SlateSea, Original.Sea, FColor(10,26,51),FColor(17,38,34),FColor(17,18,23));
+            Color(TEXT("Paper"), &AWayfinderHUD::Paper, Original.Paper,FColor::White,FColor(215,242,248),FColor(238,230,219));
+            Color(TEXT("Brass"), &AWayfinderHUD::Brass, Original.Brass,FColor(129,224,213),FColor(246,177,144),FColor(255,231,167));
+            Choice(TEXT("Opening fade"), [this,Allowed](int32 D){
+                auto* Current = Session->HUD.Get();
+                if (!Current || !Allowed(Session->Island())) return;
+                Current->RevealSeconds = FMath::Clamp(Current->RevealSeconds+.02f*D,0.f,.4f);
+                Show(Page, Focus);
+            }, FString::Printf(TEXT("%.2f s"),HUD->RevealSeconds));
+        }
         for (const auto& K : Knobs)
         {
             if (K.Group!=TuningGroup) continue;
@@ -75,6 +127,16 @@ void SWayfinderMenu::Tuning()
         Add(TEXT("Restore section"), [this,Allowed]{
             AIsland* Island = Session->Island();
             if (!Allowed(Island)) return;
+            if (TuningGroup==3 && Session->OriginalWind.IsSet()) Island->WindVelocity = Session->OriginalWind.GetValue();
+            if (TuningGroup==4 && Session->OriginalInk.IsSet() && Session->HUD.IsValid())
+            {
+                auto* HUD = Session->HUD.Get();
+                const auto& Original = Session->OriginalInk.GetValue();
+                HUD->SlateSea = Original.Sea;
+                HUD->Paper = Original.Paper;
+                HUD->Brass = Original.Brass;
+                HUD->RevealSeconds = Original.Fade;
+            }
             for (const auto& K : Knobs)
                 if (K.Group==TuningGroup)
                     if (const float* Original = Session->TuningDefaults.Find(K.Name)) Island->*K.Member = *Original;

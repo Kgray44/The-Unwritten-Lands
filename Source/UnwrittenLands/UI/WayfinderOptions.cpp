@@ -39,7 +39,8 @@ void SWayfinderMenu::OptionsPage()
         Add(TEXT("Camera"), [Open]{ Open(EFieldPage::Camera); },
             Session->PC->LocalWalkState().bFirstPerson ? TEXT("First person") : TEXT("Third person"));
         Add(TEXT("Look sensitivity"), [Open]{ Open(EFieldPage::Look); }, TEXT("Mouse & controller"));
-        Add(TEXT("Keybinds"), [this]{ BindingGroup.Reset(); BindingNote.Reset(); Show(EFieldPage::Controls); });
+        Add(TEXT("Keybinds"), [this]{ BindingGroup.Reset(); BindingNote.Reset(); Show(EFieldPage::Controls); },
+            FString::Printf(TEXT("%d actions"),AHorizonController::Bindings().Num()));
         Add(TEXT("Interface"), [Open]{ Open(EFieldPage::Interface); }, TEXT("Accessibility"));
 #if !UE_BUILD_SHIPPING
         Add(TEXT("Developer"), [this]{ Show(EFieldPage::Developer); }, TEXT("Temporary"));

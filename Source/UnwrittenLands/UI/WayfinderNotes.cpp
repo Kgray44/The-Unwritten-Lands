@@ -4,7 +4,11 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Styling/CoreStyle.h"
-#include "Widgets/Input/SEditableTextBox.h"
+#include "Widgets/Text/SMultiLineEditableText.h"
+#include "Widgets/Text/STextBlock.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/SOverlay.h"
 #include "Widgets/SBoxPanel.h"
 
 void SWayfinderMenu::FocusMenu()
@@ -14,26 +18,51 @@ void SWayfinderMenu::FocusMenu()
 
 void SWayfinderMenu::ComposeEditor(const TSharedRef<SVerticalBox>& Book)
 {
+    const auto* White = FCoreStyle::Get().GetBrush("WhiteBrush");
+    const auto Ink = Session->Preferences->Options.HighContrast ? FLinearColor::White : Session->HUD->Paper;
+    const auto Font = FCoreStyle::GetDefaultFontStyle("Regular",16);
+    static const FTextBlockStyle Writing = FTextBlockStyle(FCoreStyle::Get().GetWidgetStyle<FTextBlockStyle>("NormalText"))
+        .SetColorAndOpacity(FSlateColor::UseForeground());
+    const auto Weak = SharedThis(this).ToWeakPtr();
     Book->AddSlot().AutoHeight().Padding(0,10)
     [
-        SAssignNew(Editor, SEditableTextBox)
-        .Font(FCoreStyle::GetDefaultFontStyle("Regular",16))
-        .Padding(FMargin(14,12))
-        .ForegroundColor(Session->HUD->Paper)
-        .BackgroundColor(Session->HUD->SlateSea)
-        .HintText(FText::FromString(TEXT("Write an observation…")))
-        .Text(FText::FromString(DraftNote))
-        .ClearKeyboardFocusOnCommit(false)
-        .OnTextChanged_Lambda([Weak=SharedThis(this).ToWeakPtr()](const FText& Text){
-            if (auto Self = Weak.Pin()) Self->DraftNote = Text.ToString();
-        })
-        .OnTextCommitted_Lambda([Weak=SharedThis(this).ToWeakPtr()](const FText&, ETextCommit::Type Commit){
-            if (auto Self = Weak.Pin(); Self && Commit == ETextCommit::OnEnter)
-            {
-                Self->FocusMenu();
-                Self->FocusRow(1);
-            }
-        })
+        SNew(SBorder).BorderImage(White).BorderBackgroundColor(Session->HUD->Brass).Padding(FMargin(2,0,0,0))
+        [
+            SNew(SBorder).BorderImage(White).BorderBackgroundColor(Session->Preferences->Options.HighContrast ?
+                FLinearColor::Black : FLinearColor::FromSRGBColor(FColor(29,52,60)))
+                .ForegroundColor(Ink).Padding(FMargin(15,13))
+            [
+                SNew(SBox).MinDesiredHeight(64).MaxDesiredHeight(186)
+                [
+                    SNew(SOverlay)
+                    + SOverlay::Slot()
+                    [
+                        SAssignNew(Editor, SMultiLineEditableText)
+                        .TextStyle(&Writing).Font(Font).WrapTextAt(422).AllowMultiLine(false)
+                        .Text(FText::FromString(DraftNote)).ClearKeyboardFocusOnCommit(false)
+                        .OnTextChanged_Lambda([Weak](const FText& Text){
+                            if (auto Self = Weak.Pin()) Self->DraftNote = Text.ToString();
+                        })
+                        .OnTextCommitted_Lambda([Weak](const FText&, ETextCommit::Type Commit){
+                            if (auto Self = Weak.Pin(); Self && Commit == ETextCommit::OnEnter)
+                            {
+                                Self->FocusMenu();
+                                Self->FocusRow(1);
+                            }
+                        })
+                    ]
+                    + SOverlay::Slot().Padding(3,0,0,0)
+                    [
+                        SNew(STextBlock).Font(Font).ColorAndOpacity(Ink.CopyWithNewOpacity(.78f))
+                        .Text(FText::FromString(TEXT("Write an observation…")))
+                        .Visibility_Lambda([Weak]{
+                            const auto Self = Weak.Pin();
+                            return Self && Self->DraftNote.IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+                        })
+                    ]
+                ]
+            ]
+        ]
     ];
 }
 
@@ -43,7 +72,7 @@ void SWayfinderMenu::Notes()
     Kicker = TEXT("PERSONAL     /     LOCAL");
     if (Page == EFieldPage::Write)
     {
-        Detail = NoteError.IsEmpty() ? TEXT("One line, up to 180 characters. Enter finishes typing. Saving adds a new entry.") : NoteError;
+        Detail = NoteError.IsEmpty() ? TEXT("Up to 180 characters. Enter finishes typing. Saving adds a new entry.") : NoteError;
         Add(TEXT("Edit text"), [this]{
             FSlateApplication::Get().SetKeyboardFocus(Editor, EFocusCause::SetDirectly);
         });

@@ -258,7 +258,12 @@ bool AWayfinderHUD::ReviewStep(float)
             break;
         case 14: Shot(TEXT("Geography")); break;
         case 15:
-            for (int32 I=0; I<20 && Go(TEXT("Next page")); ++I) {}
+            if (Go(TEXT("Next page")))
+            {
+                if (++ReviewPropertyPage>32) return Fail();
+                Shot(FString::Printf(TEXT("Property%02d"),ReviewPropertyPage));
+                return true;
+            }
             if (!At(EFieldPage::Inspect)) return Fail();
             break;
         case 16: Shot(TEXT("Ink")); break;
@@ -332,17 +337,33 @@ bool AWayfinderHUD::ReviewStep(float)
         case 8: Key(EKeys::Escape); if (!Go(TEXT("Light & transitions"))) return Fail(); break;
         case 9: Shot(TEXT("Light")); break;
         case 10:
+        {
+            Key(EKeys::Escape);
+            const auto Original = Island->WindVelocity;
+            const float Ambience = Island->Ambience;
+            if (!Go(TEXT("Air & sound")) || !Go(TEXT("Base wind")) || !Go(TEXT("Wind toward")) ||
+                !Go(TEXT("Ambient sound gain")) || Island->WindVelocity == Original || Island->Ambience == Ambience ||
+                !Go(TEXT("Restore section")) || Island->WindVelocity != Original || Island->Ambience != Ambience) return Fail();
+            break;
+        }
+        case 11: Shot(TEXT("Air")); break;
+        case 12:
+            Key(EKeys::Escape);
+            if (!Go(TEXT("Menu appearance")) || !Go(TEXT("Brass")) || !Go(TEXT("Slate"))) return Fail();
+            break;
+        case 13: Shot(TEXT("Palette")); break;
+        case 14:
+            if (!Go(TEXT("Restore section"))) return Fail();
             Key(EKeys::Escape); Key(EKeys::Escape);
             if (!Go(TEXT("Wading depth")) || !At(EFieldPage::Confirm)) return Fail();
             break;
-        case 11: Shot(TEXT("Wading")); break;
-        case 12:
+        case 15: Shot(TEXT("Wading")); break;
+        case 16:
             Key(EKeys::Escape); Key(EKeys::Escape);
-            if (!Go(TEXT("Display"))) return Fail();
-            Key(EKeys::Left);
+            if (!Go(TEXT("Display")) || !Go(TEXT("Resolution"))) return Fail();
             if (!Go(TEXT("Apply")) || !At(EFieldPage::KeepDisplay)) return Fail();
             break;
-        case 13:
+        case 17:
             Shot(TEXT("Revert"));
             ReviewAt = Now + 16.;
             break;
@@ -422,7 +443,9 @@ bool AWayfinderHUD::ReviewStep(float)
             break;
         case 5: Shot(TEXT("Entry")); break;
         case 6:
-            if (!Go(TEXT("Save entry")) || !At(EFieldPage::Notes)) return Fail();
+            if (!Go(TEXT("Edit text"))) return Fail();
+            Key(EKeys::Enter);
+            if (!Menu->HasKeyboardFocus() || !Go(TEXT("Save entry")) || !At(EFieldPage::Notes)) return Fail();
             break;
         case 7: Shot(TEXT("SavedNote")); break;
         case 8:
@@ -443,6 +466,21 @@ bool AWayfinderHUD::ReviewStep(float)
             if (!Go(TEXT("Five Faces")) || !Go(TEXT("Ocean Tempest"))) return Fail();
             Key(EKeys::Escape);
             if (Island->HasFace()) return Fail();
+            break;
+        case 12:
+            Key(EKeys::Escape); Key(EKeys::Escape); Key(EKeys::Escape);
+            if (!Go(TEXT("The Explorer’s Journal")) || !Go(TEXT("Photographs"))) return Fail();
+            break;
+        case 13: Shot(TEXT("Album")); break;
+        case 14:
+            if (!At(EFieldPage::Album) || Menu->Rows.Num() != 2) return Fail();
+            Menu->Choose(0);
+            if (!At(EFieldPage::Print) || Menu->Rows.Num() != 2) return Fail();
+            break;
+        case 15: Shot(TEXT("Print")); break;
+        case 16:
+            Key(EKeys::Escape);
+            if (!At(EFieldPage::Album)) return Fail();
             break;
         default:
             UE_LOG(LogTemp, Display, TEXT("WAYFINDER PASS optics and journal"));

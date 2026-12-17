@@ -40,6 +40,19 @@ bool FWayfinderPreferencesTest::RunTest(const FString&)
     TestTrue(TEXT("v2 profile"), FWayfinderOptions::Decode(TEXT("Wayfinder/2 2 100 0 0 0 70 85 10"),Decoded));
     TestEqual(TEXT("v2 keeps FOV"), Decoded.FieldOfView,85);
     TestEqual(TEXT("v2 inherits daylight"), Decoded.DaylightTenths,FWayfinderOptions::DefaultDaylight);
+    const FString Legacy4 = TEXT("Wayfinder/4 2 115 0 0 0 95 80 -1 -2 80 70 60 50 110 150 20 1 0");
+    TestTrue(TEXT("v4 profile"), FWayfinderOptions::Decode(Legacy4,Decoded));
+    TestEqual(TEXT("v4 keeps audio"), Decoded.Surf,70);
+    TestEqual(TEXT("v4 keeps input"), Decoded.DeadZone,20);
+    TestEqual(TEXT("v4 inherits full distance"), Decoded.Distance,100);
+    const auto Valid = Decoded.Encode();
+    for (const FString& Invalid : { Valid.Replace(TEXT("/5 "),TEXT("/6 ")),
+        Valid.Replace(TEXT(" 100"),TEXT(" 64")), Valid.Replace(TEXT(" 150 "),TEXT(" 201 ")),
+        Valid.Replace(TEXT(" 20 "),TEXT(" 41 ")), Valid.Replace(TEXT(" 80 70 "),TEXT(" -5 70 ")) })
+    {
+        TestFalse(TEXT("Reject future profiles and invalid device values"),FWayfinderOptions::Decode(Invalid,Decoded));
+        TestEqual(TEXT("Preserve valid mix"),Decoded.Encode(),Valid);
+    }
     return true;
 }
 #endif

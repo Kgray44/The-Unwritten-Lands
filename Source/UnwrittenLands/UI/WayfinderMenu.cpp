@@ -53,6 +53,7 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     if (!Session->HUD.IsValid() || !Session->PC.IsValid()) return;
     Building = true;
     ++Generation;
+    if (Next != EFieldPage::Print) PrintImage.Reset();
     Page = Next;
     Rows.Reset();
     Detail.Reset();
@@ -165,6 +166,7 @@ void SWayfinderMenu::BuildPage()
     {
         Title = TEXT("Explorer’s Journal");
         Add(TEXT("Field notes"), [this]{ NotesOffset = 0; Show(EFieldPage::Notes); }, TEXT("Private"));
+        Add(TEXT("Photographs"), [this]{ PrintOffset = 0; Show(EFieldPage::Album); }, TEXT("Local"));
         Detail = TEXT("Waymarks are available in ordinary solo play.");
         if (Session->Solo())
         {
@@ -187,12 +189,14 @@ void SWayfinderMenu::BuildPage()
                     : TEXT("Undated waymark"), [this, Slot=Entry.SlotId]{ RunVisit(EWayfinderVisit::Selected, Slot); },
                     Entry.Number == 1 ? TEXT("Latest") : FString::Printf(TEXT("No. %d"), Entry.Number));
             }
-            if (Offset) Add(TEXT("Newer waymarks"), [this]{ Offset -= 4; Show(Page,1); });
-            if (Saved.Num() > 4) Add(TEXT("Older waymarks"), [this]{ Offset += 4; Show(Page,1); });
+            if (Offset) Add(TEXT("Newer waymarks"), [this]{ Offset -= 4; Show(Page,2); });
+            if (Saved.Num() > 4) Add(TEXT("Older waymarks"), [this]{ Offset += 4; Show(Page,2); });
         }
         Add(TEXT("Back"), [this]{ Back(); });
         break;
     }
+    case EFieldPage::Album:
+    case EFieldPage::Print: Album(); break;
     case EFieldPage::Notes:
     case EFieldPage::Write:
     case EFieldPage::Read:
@@ -325,6 +329,8 @@ void SWayfinderMenu::Back()
         Show(EFieldPage::Notes);
     }
     else if (Page == EFieldPage::Notes) Show(EFieldPage::Journal);
+    else if (Page == EFieldPage::Album) Show(EFieldPage::Journal,1);
+    else if (Page == EFieldPage::Print) Show(EFieldPage::Album);
     else if (Page == EFieldPage::Frame) Show(EFieldPage::Lens,1);
     else if (Page == EFieldPage::Lens) { LeaveLens(); Show(EFieldPage::Home,HomeRow); }
     else if (Page == EFieldPage::KeepDisplay) { FinishPreview(false); ReadVideo(); Show(EFieldPage::Display); }

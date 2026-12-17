@@ -8,7 +8,7 @@
 enum class EFieldPage : uint8
 {
     Home, Journal, Settings, Together, Confirm, Working, Receipt, Notes, Write, Read,
-    Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look, Frame, Tuning
+    Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look, Frame, Tuning, Album, Print
 };
 
 enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier };
@@ -35,6 +35,9 @@ public:
     TWeakObjectPtr<class UWayfinderLens> Lens;
     bool FrontDoor = false;
     TMap<FString,float> TuningDefaults;
+    TOptional<FVector2D> OriginalWind;
+    struct FInk { FLinearColor Sea, Paper, Brass; float Fade; };
+    TOptional<FInk> OriginalInk;
 };
 
 class SWayfinderMenu : public SCompoundWidget
@@ -130,10 +133,15 @@ private:
     void Notes();
     void ComposeEditor(const TSharedRef<class SVerticalBox>& Book);
     void SaveNote();
+    void Album();
+    void LoadPrint();
+    FString SelectedPrint, PrintSize;
+    TSharedPtr<SWidget> PrintImage;
+    int32 PrintOffset = 0;
     void FocusMenu();
     int32 NotesOffset = 0;
     FString DraftNote, CurrentNote, NoteError;
-    TSharedPtr<class SEditableTextBox> Editor;
+    TSharedPtr<class SMultiLineEditableText> Editor;
     FString SaveError;
     EActiveTimerReturnType Reveal(double, float);
     double Opened = 0.;

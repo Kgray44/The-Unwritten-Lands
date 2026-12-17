@@ -161,6 +161,7 @@ void SWayfinderMenu::Inspect()
         }
     };
     InspectObject(Session->PC.Get(), AHorizonController::StaticClass());
+    const int32 WalkerStart = Values.Num();
     if (APawn* Pawn = Session->PC->GetPawn())
         if (const auto* Presence = Pawn->FindComponentByClass<UExplorerPresence>())
         {
@@ -171,15 +172,22 @@ void SWayfinderMenu::Inspect()
             Values.Emplace(TEXT("Braking drag"),FString::SanitizeFloat(P.BrakingDrag));
             Values.Emplace(TEXT("Turn speed"),FString::Printf(TEXT("%.0f°/s"),P.TurnDegreesPerSecond));
         }
+    const int32 WorldStart = Values.Num();
     if (const auto* Island = Session->Island())
     {
         Values.Emplace(TEXT("Island radius"),FString::Printf(TEXT("%.0f m"),Island->Recipe.Radius));
         Values.Emplace(TEXT("Relief"),FString::Printf(TEXT("%.0f m"),Island->Recipe.Relief));
     }
     InspectObject(Session->Island(), AIsland::StaticClass());
+    const int32 InkStart = Values.Num();
     InspectObject(Session->HUD.Get(), AWayfinderHUD::StaticClass());
-    Title = TEXT("Live properties");
-    Detail = TEXT("Read only. Edit authoring values in Unreal Details. Asset, recipe and collision changes require an editor pass.");
+    if (PropertyOffset >= Values.Num()) PropertyOffset = 0;
+    Title = PropertyOffset >= InkStart ? TEXT("Interface")
+          : PropertyOffset + 6 > InkStart ? TEXT("World & interface")
+          : PropertyOffset >= WorldStart ? TEXT("Island properties")
+          : PropertyOffset >= WalkerStart ? TEXT("Explorer & island")
+          : TEXT("Player properties");
+    Detail = TEXT("Read only. Use World tuning for live adjustments. Edit assets and world generation in Unreal Details.");
     Kicker = FString::Printf(TEXT("DEVELOPER     /     %02d OF %02d"), 1+PropertyOffset/6, FMath::DivideAndRoundUp(Values.Num(),6));
     for (int32 I = PropertyOffset; I < FMath::Min(PropertyOffset+6,Values.Num()); ++I)
         Add(Values[I].Key,nullptr,Values[I].Value);

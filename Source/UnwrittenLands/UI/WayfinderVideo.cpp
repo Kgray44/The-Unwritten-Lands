@@ -39,13 +39,36 @@ void SWayfinderMenu::Video()
         PendingMode == EWindowMode::WindowedFullscreen ? TEXT("Borderless") : TEXT("Fullscreen");
     Choice(TEXT("Window mode"), [this](int32 D){
         PendingMode = Cycle<EWindowMode::Type>({EWindowMode::Windowed,EWindowMode::WindowedFullscreen,EWindowMode::Fullscreen}, PendingMode,D);
-        if (PendingMode == EWindowMode::WindowedFullscreen) PendingSize = GEngine->GetGameUserSettings()->GetDesktopResolution();
+        if (PendingMode == CurrentMode) PendingSize = CurrentSize;
+        else if (PendingMode == EWindowMode::WindowedFullscreen)
+        {
+            const auto Desktop = GEngine->GetGameUserSettings()->GetDesktopResolution();
+            PendingSize = Desktop.X > 0 && Desktop.Y > 0 ? Desktop : CurrentSize;
+        }
         Show(Page, Focus);
     }, Window);
     TArray<FIntPoint> Sizes;
-    if (PendingMode == EWindowMode::Windowed) UKismetSystemLibrary::GetConvenientWindowedResolutions(Sizes);
+    if (PendingMode == EWindowMode::Windowed)
+    {
+        UKismetSystemLibrary::GetConvenientWindowedResolutions(Sizes);
+        // Headless displays and non-standard aspect ratios may yield no suggestions.
+        FIntPoint Limit = GEngine->GetGameUserSettings()->GetDesktopResolution();
+        if (Limit.X < 960 || Limit.Y < 540) Limit = CurrentSize;
+        const FIntPoint Common[] = {{960,540},{1024,576},{1152,648},{1280,720},{1366,768},
+            {1600,900},{1920,1080},{2560,1440},{3440,1440},{3840,2160}};
+        for (const auto Size : Common)
+            if (Size.X <= Limit.X && Size.Y <= Limit.Y) Sizes.AddUnique(Size);
+        if (CurrentMode == EWindowMode::Windowed) Sizes.AddUnique(CurrentSize);
+    }
     else if (PendingMode == EWindowMode::Fullscreen) UKismetSystemLibrary::GetSupportedFullscreenResolutions(Sizes);
     Sizes.RemoveAll([](FIntPoint S){ return S.X < 960 || S.Y < 540; });
+    Sizes.Sort([](FIntPoint A, FIntPoint B){ return A.X == B.X ? A.Y < B.Y : A.X < B.X; });
+    if (!Sizes.IsEmpty() && !Sizes.Contains(PendingSize) && PendingMode != CurrentMode)
+    {
+        PendingSize = Sizes.Last();
+        for (const auto Size : Sizes)
+            if (Size.X >= CurrentSize.X && Size.Y >= CurrentSize.Y) { PendingSize = Size; break; }
+    }
     const FString Label = FString::Printf(TEXT("%d × %d"), PendingSize.X, PendingSize.Y);
     if (Sizes.Num()) Choice(TEXT("Resolution"), [this, Sizes](int32 D){
         PendingSize = Cycle(Sizes,PendingSize,D);

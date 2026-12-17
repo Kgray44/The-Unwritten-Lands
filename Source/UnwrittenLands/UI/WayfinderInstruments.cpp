@@ -2,6 +2,8 @@
 #include "WayfinderMenu.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/Canvas.h"
+#include "CanvasItem.h"
+#include "Styling/CoreStyle.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -58,14 +60,14 @@ void AWayfinderHUD::SampleField()
     Readings.Add(FString::Printf(TEXT("Swell gain %.2f    /    %s"), Island->SwellAt(Time),
         Walking ? TEXT("Walker") : TEXT("Camera")));
     if (Sample.Water.Valid)
-        Readings.Add(FString::Printf(TEXT("Sea %+.2f m    Depth %.2f m"),
+        Readings.Add(FString::Printf(TEXT("Sea %+.2f m   Mean depth %.2f m"),
             (Sample.Water.SurfaceZ-SeaZ)*.01, Sample.Water.MeanDepth*.01));
     else if (Floor < 0.) Readings.Add(TEXT("Surface unavailable"));
 }
 
 void AWayfinderHUD::DrawInstruments()
 {
-    if (!Canvas || !GEngine || !Session->PC.IsValid() || !Session->Preferences.IsValid() ||
+    if (GuideOpen || !Canvas || !GEngine || !Session->PC.IsValid() || !Session->Preferences.IsValid() ||
         Canvas->ClipX < 320 || Canvas->ClipY < 240 ||
         (FScreenshotRequest::IsScreenshotRequested() && !FScreenshotRequest::ShouldShowUI())) return;
     const auto& Style = Session->Preferences->Options;
@@ -94,19 +96,25 @@ void AWayfinderHUD::DrawInstruments()
     const auto Ink = Style.HighContrast ? FLinearColor::White : Paper;
     auto Background = Style.HighContrast ? FLinearColor::Black : SlateSea;
     Background.A = Style.HighContrast ? 1.f : .94f;
-    UFont* Font = GEngine->GetMediumFont();
+    const auto Type = FCoreStyle::GetDefaultFontStyle("Regular", FMath::Max(7,FMath::RoundToInt(10.5f*S)));
+    const auto Small = FCoreStyle::GetDefaultFontStyle("Regular", FMath::Max(6,FMath::RoundToInt(8.5f*S)));
+    auto Label = [this](const FString& Text, FLinearColor Color, float X, float Y, const FSlateFontInfo& Font){
+        FCanvasTextItem Item(FVector2D(FMath::RoundToFloat(X), FMath::RoundToFloat(Y)),FText::FromString(Text),Font,Color);
+        Item.Font = GEngine->GetMediumFont();
+        Canvas->DrawItem(Item);
+    };
     const float Height = 20.f+Readings.Num()*23.f+(Bars ? 46.f : 0.f);
     DrawRect(Background,Left,Top,286*S,Height*S);
     DrawRect(Brass,Left,Top,2*S,Height*S);
     for (int32 I=0; I<Readings.Num(); ++I)
-        DrawText(Readings[I], I ? Ink : Brass, Left+14*S,Top+(10+I*23)*S,Font,S);
+        Label(Readings[I], I ? Ink : Brass, Left+14*S,Top+(10+I*23)*S,Type);
     if (!Bars) return;
     const float Base = Top+(Height-43)*S;
-    const TCHAR* Labels[] = {TEXT("15 m upwind"), TEXT("Gust here"), TEXT("15 m down")};
+    const TCHAR* Labels[] = {TEXT("15 m upwind"), TEXT("Gust here"), TEXT("15 m downwind")};
     for (int32 I=0; I<3; ++I)
     {
         const float X = Left + (14+87*I)*S;
-        DrawText(Labels[I], Ink, X,Base,Font,.78f*S);
+        Label(Labels[I], Ink, X,Base,Small);
         DrawRect(FLinearColor(.11f,.17f,.18f),X,Base+20*S,76*S,6*S);
         if (GustLevels[I] > 0.) DrawRect(I==1 ? Brass : Paper, X,Base+20*S,76*S*GustLevels[I],6*S);
     }

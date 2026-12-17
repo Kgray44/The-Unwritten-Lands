@@ -27,11 +27,11 @@ def audit(log, profile, route):
         "actions": ("actions", ["Front", "Confirm", "Settings", "Contrast", "Expedition", "Journal", "Session", "Clean"]),
         "pages": ("page sweep", [f"Page{i:02d}" for i in range(19)]),
         "extras": ("camera and index", [f"Bindings{i}" for i in range(5)] + ["Motion", "Geography", "Ink", "Camera", "Explorer", "Eyes"]),
-        "bindings": ("bindings", ["Keybinds", "Rebound", "KeySwap", "FieldGuide", "Exposure"]),
-        "deep": ("tuning and timeout", ["Frame", "Tuning", "Waves", "Wind", "Light", "Wading", "Revert"]),
+        "bindings": ("bindings", ["Keybinds", "Rebound", "KeySwap", "FieldGuide", "Exposure", "ExposureApplied"]),
+        "deep": ("tuning and timeout", ["Frame", "Tuning", "Waves", "Wind", "Light", "Air", "Palette", "Wading", "Revert"]),
         "options": ("options", ["Mix", "Look", "Detail"]),
-        "optics": ("optics and journal", ["Optics", "Entry", "SavedNote", "Record"]),
-        "faces": ("five faces", [f"Face{i}" for i in range(1,6)]),
+        "optics": ("optics and journal", ["Optics", "Entry", "SavedNote", "Record", "Album", "Print"]),
+        "faces": ("five faces", [f"{prefix}Face{i}" for prefix in ("", "Clean") for i in range(1,6)]),
     }
     marker, labels = expected[route]
     if "WAYFINDER PASS " + marker not in source:

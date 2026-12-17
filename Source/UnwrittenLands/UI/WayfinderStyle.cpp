@@ -173,6 +173,8 @@ void SWayfinderMenu::Compose()
     Rule();
     Editor.Reset();
     if (Page == EFieldPage::Write) ComposeEditor(Book);
+    if (Page == EFieldPage::Print && PrintImage)
+        Book->AddSlot().AutoHeight().Padding(0,12,0,18)[ PrintImage.ToSharedRef() ];
     Highlights.Reset();
     Markers.Reset();
     Names.Reset();
