@@ -34,7 +34,10 @@ class Work(unittest.TestCase):
             expected = ("3e8038465af374c249a245dc62874ca2d3368f284ae130f91dc46195971f64b8" if floor else
                         "1f8bfa0869c3032b758ff410469dd5c6073d1dca455e0b6234ae2ec147e74603")
             result = WorkTrial.generate(WorkTrial.WARDROBE, source)
-            self.assertIn("if (bVisible && (Input.Shirt || Input.Boots)) Display(Mesh,0.,false);", result)
+            twist = " || Radians!=LastTwist" if "Radians!=LastTwist" in source else ""
+            if twist:
+                expected = "41654adda27244ea5ff7ebcb1a462bea4b1499b6e5681c4afccd8db3143cfe7a"
+            self.assertIn(f"if (bVisible && (Input.Shirt || Input.Boots{twist})) Display(Mesh,0.,false);", result)
             self.assertIn(f"MovedSteps=M.Move(*Body.Get(),*Cloak,Layer,Delta,!(bLocal && bHidden){floor});", result)
             self.assertIn(f"ClothSteps+=M.Move(*Body.Get(),*Cloak,Layer,Delta,!(bLocal && bHidden){floor});", result)
             self.assertEqual(result.count("FClothWindow::Displayed();"), 1)
