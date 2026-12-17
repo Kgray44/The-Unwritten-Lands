@@ -89,7 +89,10 @@ class RouteTests(unittest.TestCase):
         pc = pawn.get_controller.return_value
         pc.local_walk_state.return_value = SimpleNamespace(local=True, solo=True, ready=True, showcase=False)
         pc.get_editor_property.return_value = 760
-        with patch.dict(sys.modules, {"unreal": u, "GenesisPlayer": player}), patch.dict(os.environ, ENV), \
+        # Restoring os.environ in place can drop empty values from the native
+        # Windows environment inherited by later Git subprocesses.
+        local_os = SimpleNamespace(environ={**os.environ, **ENV}, getpid=os.getpid, getppid=os.getppid)
+        with patch.dict(sys.modules, {"unreal": u, "GenesisPlayer": player}), patch.object(route, "os", local_os), \
              patch.object(Path, "open", mock_open(read_data=json.dumps(PROOF))):
             with self.assertRaises(ValueError):
                 route.run()
