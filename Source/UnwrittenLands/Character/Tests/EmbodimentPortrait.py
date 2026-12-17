@@ -14,6 +14,7 @@ LINDEN = "M_LindenFace"
 IRIS = "M_IrisFace"
 SABLE = "M_SableFace"
 SMILE = "M_SmileFace"
+CHESTNUT = "M_ChestnutFace"
 
 
 def portrait_material(u, tools, texture, name=MATERIAL):
@@ -49,7 +50,7 @@ def portrait_material(u, tools, texture, name=MATERIAL):
     surface = {"Regions": (colors, ""), "Damp": (wet, "")}
     # Keep the earlier response at zero and expose the new finish in the
     # Material Instance editor. It never changes world lighting or exposure.
-    adaptive = name in (IRIS, SABLE, SMILE)
+    adaptive = name in (IRIS, SABLE, SMILE, CHESTNUT)
     diffuse = node("ScalarParameter", parameter_name="FiberDiffusion",
                    default_value=1. if adaptive or name in ("M_BriarFace", HAZEL, WILLOW, LINDEN) else 0.)
     finish = {"Softness": (diffuse, "")}
@@ -89,6 +90,22 @@ return lerp(lerp(dry, sheen, rain), .165, Regions.g);
                 reflection, normal_detail = LINDEN_REFLECTION, LINDEN_NORMAL
                 roughness = WILLOW_ROUGHNESS.replace("return lerp(", LINDEN_GLOSS+"return lerp(")
                 assert roughness.count(LINDEN_GLOSS)==1
+    if name == CHESTNUT:
+        # Only affect hair. The original atlas stores separate color islands
+        # for the bob and loose locks. Both use the same dye and coverage.
+        detail["CombContrast"] = (node("ScalarParameter", parameter_name="CombContrast", default_value=.86), "")
+        skin_code += """
+// Reuse the filtered atlas sample and comb. Unresolved subpixel locks
+// fade to the average dye. The slower grain follows the loose lock UVs,
+// in units of the same 2048 texel chart as the Willow skin.
+float strength = saturate(CombContrast)*Regions.r;
+float dye = strength*smoothstep(.035,.175,intensity);
+lock *= lerp(float3(1.,1.,1.),float3(.80,.91,.98),dye);
+float resolveComb = 1.-smoothstep(2.2,6.0,fwidth(a));
+float group = sin(.451*a+.56*comb+.39*sin(.043*b));
+float fibers = group*(.186+.067*comb) + .086*(.5-group*group);
+lock *= 1.+strength*Regions.b*resolveComb*fibers*(1.-.28*rain);
+"""
     gaze = node("VectorParameter", parameter_name="Gaze", default_value=u.LinearColor(0,0,0,0))
     pupil = "float pupil = smoothstep(.285,.35,r);"
     rotations = "float2 s = sin(Angles.xy), c = cos(Angles.xy);"
@@ -146,7 +163,7 @@ float mask = CoverageAlpha * (1.-fine*(.265 + .19*lash + (.16-.058*saturate(Soft
 """ + mask_code + """return lerp(1.0, mask, coverage*(1.0-Regions.r*Regions.b));
 """, CoverageAlpha=(sample, "A"), Regions=(colors, ""), Chart=(chart, ""), **finish)
     reflection_pins = {}
-    if name in (SABLE, SMILE):
+    if name in (SABLE, SMILE, CHESTNUT):
         # UE maps this low dielectric specular range to micro-occlusion at
         # grazing angles. Evaluate the path across the underlying ribbons
         # before their fine normal detail, so comb noise cannot modulate it.
@@ -181,7 +198,7 @@ float tilt = Regions.r * (.178+.044*Damp) * resolved * fine;
 """ + normal_detail + """return normalize(float3(tilt,.18*tilt,1.));
 """, Chart=(chart, ""), **surface, **fiber)
     smile_code, lids = "", {}
-    if name == SMILE:
+    if name in (SMILE, CHESTNUT):
         lids = {"LidLiftCm": (node("ScalarParameter", parameter_name="SmileLiftCm", default_value=.08), "")}
         smile_code = """
 // Follow the fitted lower lid in head space, including the roots of the
@@ -397,8 +414,10 @@ if __name__ == "__main__":
     options = ue.SystemLibrary.get_command_line().split()
     assert "-unattended" in options and "-AuthorWanderer" in options
     try:
-        assert len(set(options) & {"-AuthorWren", "-AuthorSmile", "-AuthorSable", "-AuthorIris", "-AuthorElm", "-AuthorAsh", "-AuthorRowan", "-AuthorLinden", "-AuthorWillow", "-AuthorHazel", "-AuthorBriarFace", "-AuthorWindwardFace"}) <= 1
-        if "-AuthorSmile" in options:
+        assert len(set(options) & {"-AuthorWren", "-AuthorChestnut", "-AuthorSmile", "-AuthorSable", "-AuthorIris", "-AuthorElm", "-AuthorAsh", "-AuthorRowan", "-AuthorLinden", "-AuthorWillow", "-AuthorHazel", "-AuthorBriarFace", "-AuthorWindwardFace"}) <= 1
+        if "-AuthorChestnut" in options:
+            author_finish(ue, CHESTNUT)
+        elif "-AuthorSmile" in options:
             author_finish(ue, SMILE)
         elif "-AuthorSable" in options:
             author_finish(ue, SABLE)

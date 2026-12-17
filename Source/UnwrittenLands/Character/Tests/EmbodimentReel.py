@@ -88,7 +88,11 @@ def tick(dt):
                 # Change only this pawn's surface. Keep the temple inset,
                 # the mesh, the weather clock and every spring unchanged.
                 wardrobe.portrait.get_material(0).set_scalar_parameter_value("LockDiffusion",0.)
-            if portrait_override in ("M_SableFace","M_SmileFace"):
+            if portrait_override=="M_ChestnutFace":
+                contrast = wardrobe.portrait.get_material(0).get_scalar_parameter_value("CombContrast")
+                assert abs(contrast-.86)<.001
+                u.log(f"EMBODY_COMB contrast={contrast:.3f}")
+            if portrait_override in ("M_SableFace","M_SmileFace","M_ChestnutFace"):
                 mat = wardrobe.portrait.get_material(0)
                 flat = "-sablecontrol" in args
                 if flat:
@@ -156,7 +160,7 @@ def tick(dt):
         # before rendering this frame, leaving the gesture's accepted aim.
         turning = "-turnreel" in args
         if turning:
-            assert portrait_override=="M_SmileFace" and fitted_head(args)=="SM_WrenFace"
+            assert portrait_override in ("M_SmileFace","M_ChestnutFace") and fitted_head(args)=="SM_WrenFace"
             if index == -72:
                 original_face = wardrobe.portrait.get_material(0)
             assert original_face == wardrobe.portrait.get_material(0)

@@ -120,6 +120,8 @@ def tick(dt):
                 assert abs(face.get_scalar_parameter_value("BrowDensity")-.94) < .001
                 assert abs(face.get_scalar_parameter_value("BrowHalfWidthCm")-.305) < .001
                 label = portrait_override[2:-4].upper()
+                if label=="CHESTNUT":
+                    assert abs(face.get_scalar_parameter_value("CombContrast")-.86)<.001
                 if label=="LINDEN":
                     assert abs(face.get_scalar_parameter_value("TempleInsetCm")-.52)<.001
                     assert abs(face.get_scalar_parameter_value("LockDiffusion")-1.)<.001

@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
-from EmbodimentPortrait import portrait_material, IRIS, LINDEN, SABLE, SMILE
+from EmbodimentPortrait import portrait_material, IRIS, LINDEN, SABLE, SMILE, CHESTNUT
 
 
 class Names:
@@ -104,8 +104,14 @@ def check(dxc):
     assert set(smile[vertex].wires)==set(sable[vertex].wires)|{"LidLiftCm"}
     assert smile[vertex].wires["LidLiftCm"][0].parameter_name=="SmileLiftCm"
     assert smile[vertex].wires["LidLiftCm"][0].default_value==.08
+    chestnut = assemble(CHESTNUT)
+    assert set(chestnut)==set(smile)
+    assert {k for k in smile if smile[k].code!=chestnut[k].code} == {color}
+    assert set(chestnut[color].wires)==set(smile[color].wires)|{"CombContrast"}
+    control = chestnut[color].wires["CombContrast"][0]
+    assert control.parameter_name=="CombContrast" and control.default_value==.86
     with tempfile.TemporaryDirectory() as tmp:
-        for name, graph in ((LINDEN,old),(IRIS,new),(SABLE,sable),(SMILE,smile)):
+        for name, graph in ((LINDEN,old),(IRIS,new),(SABLE,sable),(SMILE,smile),(CHESTNUT,chestnut)):
             for prop in (color,vertex,specular):
                 node = graph[prop]
                 target,semantic = ("vs_6_0","SV_Position") if prop==vertex else ("ps_6_0","SV_Target")
