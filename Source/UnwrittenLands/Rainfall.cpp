@@ -1,5 +1,6 @@
 #include "Spindrift.h"
 #include "Horizon.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
@@ -34,7 +35,8 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
     // A second, bounded section uses the same translucent material as spray.
     // Keep a separate stream so a squall never changes crest emitter timing.
     constexpr int32 Streaks=7200, Beads=448, Capacity=Streaks+Beads;
-    constexpr double Radius=1080.;
+    constexpr double Radius=1080., ImpactRadius=820., ForwardBias=200.;
+    static_assert(ImpactRadius+ForwardBias<Radius);
     if (Rain.IsEmpty())
     {
         FRandomStream Seed(18859);
@@ -59,10 +61,20 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
     }
     const FVector Drift=Wind*(55.+45.*Gust);
     const FTransform& Local=GetComponentTransform();
+    // Move only the wrap boundaries and distant fade. Interior trajectories
+    // remain in world space through camera turns, including all soil impacts.
+    const FVector WrapCenter=Eye+Forward*ForwardBias;
+    const auto* Camera=UGameplayStatics::GetPlayerCameraManager(this,0);
+    const double HalfFov=Camera ? Camera->GetFOVAngle()*.5 : 45.;
+    // Allow for the diagonal and a streak crossing a viewport edge. Fade in
+    // the overscan region so lens transitions never switch whole bands on.
+    const double FullAngle=FMath::Clamp(HalfFov+11.,43.,75.);
+    const double FullCos2=FMath::Square(FMath::Cos(FMath::DegreesToRadians(FullAngle)));
+    const double OuterCos2=FMath::Square(FMath::Cos(FMath::DegreesToRadians(FullAngle+7.)));
     int32 Written=0;
-    auto Quad=[&](FVector Center,FVector X,FVector Y,float Alpha)
+    auto Quad=[&](FVector Center,FVector X,FVector Y,float Alpha,float Light)
     {
-        const FColor Tint=FLinearColor(.74f*Illumination,.86f*Illumination,Illumination,Alpha).ToFColor(false);
+        const FColor Tint=FLinearColor(.74f*Light,.86f*Light,Light,Alpha).ToFColor(false);
         if (Written==RainVertices.Num())
         {
             const int32 Next=FMath::Min(Capacity*4,FMath::Max(8192,Written*2));
@@ -118,24 +130,33 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
         const FVector V=Drift*Drop.Carry-FVector::UpVector*Drop.Terminal;
         auto& P=Drop.Location;
         P+=V*Delta;
-        P.X=Coast::NearEye(P.X,Eye.X,Radius);
-        P.Y=Coast::NearEye(P.Y,Eye.Y,Radius);
-        P.Z=Coast::NearEye(P.Z,Eye.Z,Radius);
+        P.X=Coast::NearEye(P.X,WrapCenter.X,Radius);
+        P.Y=Coast::NearEye(P.Y,WrapCenter.Y,Radius);
+        P.Z=Coast::NearEye(P.Z,WrapCenter.Z,Radius);
         const FVector Offset=P-Eye;
         const double Along=Offset|Forward;
+        if (Along<65.) continue;
         const double R2=Offset.SizeSquared();
-        if (Along<65. || R2>Radius*Radius) continue;
+        const bool InCone=Along*Along>OuterCos2*R2;
+        // Keep the original impact sample set and random stream, even if a
+        // splash originates just outside the frame and drifts into view.
+        if (!InCone && R2>=ImpactRadius*ImpactRadius) continue;
+        const double Distance2=(P-WrapCenter).SizeSquared();
+        if (Distance2>=Radius*Radius) continue;
         double Z;
         if (Coast->FloorAt(P,Z) && P.Z<=Base+Z)
         {
             // A single crossing of the real supporting terrain triangle.
             // Suppress streaks that wrapped underneath the visible surface.
-            if (Z>0. && R2<820.*820. && P.Z-V.Z*Delta>Base+Z && Rand(0,1)<Density)
+            if (Z>0. && R2<ImpactRadius*ImpactRadius && P.Z-V.Z*Delta>Base+Z && Rand(0,1)<Density)
                 Strike(FVector(P.X,P.Y,Base+Z+1.5),false);
             continue;
         }
-        const float Fade=FMath::SmoothStep(65.f,235.f,float(Along))*
-                         (1.f-FMath::SmoothStep(.54f,1.f,float(R2/(Radius*Radius))));
+        if (!InCone) continue;
+        const float ViewFade=Along*Along>=FullCos2*R2 ? 1.f :
+            float(FMath::SmoothStep(OuterCos2,FullCos2,Along*Along/R2));
+        const float Fade=ViewFade*FMath::SmoothStep(65.f,235.f,float(Along))*
+                         (1.f-FMath::SmoothStep(.54f,1.f,float(Distance2/(Radius*Radius))));
         // Close streaks cover more pixels. Soften them while retaining
         // thinner, more distant streaks against both slopes and ocean.
         const float Alpha=Drop.Opacity*Density*Fade*(.38f+.55f*FMath::SmoothStep(250.f,850.f,float(Along)));
@@ -145,7 +166,7 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
         const FVector X=Local.InverseTransformVector(Travel*.011);
         const FVector Y=Local.InverseTransformVector((Forward ^ Travel).GetSafeNormal()*Drop.Size);
         const FVector Center=Local.InverseTransformPosition(P);
-        Quad(Center,X,Y,Alpha);
+        Quad(Center,X,Y,Alpha,Illumination);
     }
     for (int32 I=Splashes.Num()-1;I>=0;--I)
     {
@@ -157,7 +178,7 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
         const FVector Span=(Side ^ Forward)*(1.+V.Size()*.009);
         if (((P-Eye)|Forward)>46.)
             Quad(Local.InverseTransformPosition(P),Local.InverseTransformVector(Span),Local.InverseTransformVector(Side),
-                 .92f*(1.f-B.Age/B.Life)*FMath::Sqrt(Density));
+                 .92f*(1.f-B.Age/B.Life)*FMath::Sqrt(Density),.75f*Illumination);
         B.Age+=Delta;
     }
     const FVector Anchor=Local.InverseTransformPosition(Eye);

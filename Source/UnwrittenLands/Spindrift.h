@@ -12,6 +12,7 @@ class USpindrift : public UProceduralMeshComponent
 public:
     USpindrift(const FObjectInitializer& Initializer);
     virtual void TickComponent(float Delta, ELevelTick Kind, FActorComponentTickFunction* Task) override;
+    void Footfall(FVector Contact,FVector Velocity);
 private:
     struct FDrop
     {

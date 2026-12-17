@@ -47,6 +47,11 @@ def island_state(world):
     if len(surface) != 1:
         raise RuntimeError(f"Expected one terrain component, found {len(surface)}")
     batches = island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent)
+    # Camera-local grass is expected to differ. Keep the exact comparison
+    # for all persistent obstacles, then check overlapping tiles after motion.
+    if island.get_editor_property("recipe").get_editor_property("version")==2:
+        grass=island.get_editor_property("grass")
+        batches=[b for b in batches if b.get_editor_property("static_mesh")!=grass]
     grove = sorted((b.get_editor_property("static_mesh").get_name(), b.get_instance_count())
                    for b in batches)
     if not grove:
@@ -59,6 +64,31 @@ def island_state(world):
             island.get_editor_property("recipe").export_text(),
             island.get_editor_property("authored_revision"),
             island.get_editor_property("tree_cover"), surface[0].get_name(), grove)
+
+
+def check_meadow(host,peer):
+    import math
+    samples=[]
+    for world in (host,peer):
+        island=gs.get_actor_of_class(world,u.Island)
+        if island.get_editor_property("recipe").get_editor_property("version")!=2:
+            return
+        tiles={}
+        for batch in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent):
+            if batch.get_editor_property("static_mesh")!=island.get_editor_property("grass"):
+                continue
+            size=batch.get_instance_count()
+            assert size>0
+            point=batch.get_instance_transform(0,False).translation
+            key=math.floor(point.x/1200),math.floor(point.y/1200)
+            assert key not in tiles
+            tiles[key]=(size,tuple(batch.get_instance_transform(i,False).export_text()
+                                   for i in (0,size//2,size-1)))
+        samples.append(tiles)
+    a,b=samples
+    common=a.keys() & b.keys()
+    assert common and all(a[k]==b[k] for k in common)
+    u.log(f"GENESIS_PAIR_MEADOW host={len(a)} peer={len(b)} shared={len(common)}")
 
 
 def finish():
@@ -197,6 +227,7 @@ def tick(dt):
                 u.SystemLibrary.execute_console_command(host,"CsvProfile STOP",local.get_controller())
             if island_state(host) != joined or island_state(peer) != joined:
                 raise RuntimeError("Island state changed during paired movement")
+            check_meadow(host,peer)
             distance = (there-start).length()
             error = (there-here).length()
             host_eye = gs.get_player_camera_manager(host, 0).get_camera_location()

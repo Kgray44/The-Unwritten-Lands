@@ -16,6 +16,7 @@ class UCameraComponent;
 class UMaterialInterface;
 class USoundBase;
 class UAudioComponent;
+class UHierarchicalInstancedStaticMeshComponent;
 
 // In UE 5.9 the body setup key delegates complex geometry identity to the provider.
 UCLASS()
@@ -186,6 +187,14 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
     TObjectPtr<UStaticMesh> Boulder;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
+    TObjectPtr<UMaterialInterface> BoulderOverride;
+
+    // New islands only. Existing waymarks use their own generator version.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="1",ClampMax="2"))
+    int32 NewWorldVersion=1;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="20",ClampMax="62",Units="m"))
+    float MeadowRange=48.f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
     TObjectPtr<UStaticMesh> Grass;
     // Cosmetic ground cover only. One preserves the original patch distribution.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="0",ClampMax="4"))
@@ -300,6 +309,17 @@ private:
     TObjectPtr<UMaterialInstanceDynamic> Water;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Soil;
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> MeadowWind;
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> WetStone;
+    TMap<FIntPoint,TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>> MeadowTiles;
+    FVector LastMeadowEye=FVector::ZeroVector;
+    FVector LastMeadowLook=FVector::ZeroVector;
+    bool MeadowSettled=false;
+    double NextMeadowLog=0.;
+    void UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look,bool PreviewOnly);
+    void AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key);
     bool HasRainRipples=false;
     bool HasSpectrum=false;
     float LastWetness=-1.f, LastRain=-1.f;

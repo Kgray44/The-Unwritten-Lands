@@ -314,6 +314,14 @@ class SmokeFailed(RuntimeError):
     pass
 
 
+def populated_coast(data):
+    def layer(mesh):
+        return bool(re.search(rf"GENESIS_GROVE SM_{mesh} count=[1-9]\d* ",data))
+    meadow = re.search(r"GENESIS_MEADOW eye=[-\d]+/[-\d]+ tiles=[1-9]\d* batches=[1-9]\d* patches=[1-9]\d*\b",data)
+    return layer("(?:Boulder|BoulderFit)") and layer("(?:Spruce|Fir)") and (
+        layer("(?:Grass|Marram)") or bool(meadow))
+
+
 def smoke(job):
     key = f"{job['id']:03}"
     slot = SLOTS / str(job["id"])
@@ -325,6 +333,7 @@ def smoke(job):
             "-NoSound",
             "-nosplash",
             "-RenderOffscreen",
+            "-MeadowAudit",
             "-ResX=1280",
             "-ResY=720",
             "-Windowed",
@@ -351,10 +360,7 @@ def smoke(job):
         job["map"] in data
         and "LogExit: Exiting." in data
         and re.search(r"GENESIS_ISLAND digest=[0-9a-f]{8} vertices=66049 ", data)
-        and (not job["map"].endswith("/L_Windward") or all(
-            re.search(rf"GENESIS_GROVE SM_{mesh} count=[1-9]\d* ", data)
-            for mesh in ("(?:Grass|Marram)", "Boulder", "(?:Spruce|Fir)")
-        ))
+        and (not job["map"].endswith("/L_Windward") or populated_coast(data))
         and "Fatal error" not in data
         and len(locations) > 30
         and locations[-1][0] - locations[0][0] > 150

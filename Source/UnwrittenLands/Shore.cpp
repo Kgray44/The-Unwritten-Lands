@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Spindrift.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -39,6 +40,8 @@ void AIsland::UpdateShore(double Time)
                 static const FName Rings[] = {TEXT("WakeA"),TEXT("WakeB"),TEXT("WakeC"),TEXT("WakeD")};
                 Water->SetVectorParameterValue(Rings[NextRing],FLinearColor(Location.X*.01,Location.Y*.01,Time));
                 NextRing=(NextRing+1)%4;
+                if (auto* Spray=FindComponentByClass<USpindrift>())
+                    Spray->Footfall(FVector(Location.X,Location.Y,Here.SurfaceZ+3.),Walker->GetVelocity());
                 Track.LastRing=Location;
                 Track.RingTime=Time;
                 if (FParse::Param(FCommandLine::Get(),TEXT("WadeTest")))

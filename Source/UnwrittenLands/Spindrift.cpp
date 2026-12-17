@@ -16,6 +16,26 @@ USpindrift::USpindrift(const FObjectInitializer& Initializer) : Super(Initialize
     SetCanEverAffectNavigation(false);
 }
 
+void USpindrift::Footfall(FVector Contact,FVector Velocity)
+{
+    const auto* Camera=UGameplayStatics::GetPlayerCameraManager(this,0);
+    if (!Camera || FVector::DistSquared(Camera->GetCameraLocation(),Contact)>2400.*2400.) return;
+    const FVector Ahead=Velocity.GetSafeNormal2D(), Side=FVector::UpVector^Ahead;
+    const double Speed=FMath::Clamp(Velocity.Size2D()*.002,.45,1.38);
+    const int32 Number=FMath::Min(Budget-Drops.Num(),int32(38.*Speed));
+    auto Rand=[&](float A,float B){return float(ImpactStream.FRandRange(A,B));};
+    for (int32 I=0; I<Number; ++I)
+    {
+        const float Lateral=Rand(-1.f,1.f);
+        const FVector Origin=Contact+Side*(Lateral*13.)+Ahead*Rand(-11.,10.);
+        const FVector V=Side*(Lateral*Rand(85.,225.))+Ahead*Rand(-102.,138.)+FVector::UpVector*Rand(86.,287.);
+        Drops.Add({Origin,V*Speed,-Rand(.0f,.069f),Rand(.18f,.51f),Rand(.71f,2.18f),
+                   Rand(.56f,.92f),Rand(.09f,.32f),Lateral*.34f,false});
+    }
+    if (FParse::Param(FCommandLine::Get(),TEXT("WadeTest")))
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_FOOTFALL emitted=%d speed=%.1f"),Number,Velocity.Size2D());
+}
+
 void USpindrift::Prepare()
 {
     TArray<int32> Indices;

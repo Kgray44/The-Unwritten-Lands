@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "CoastField.h"
+#include "Habitat.h"
 #include "ShoreGrid.h"
 #include "Spindrift.h"
 #include "Camera/PlayerCameraManager.h"
@@ -100,6 +101,7 @@ void AIsland::BeginPlay()
     }
     FindSun();
     FindCloudLayer();
+    if (HasAuthority()) Recipe.Version=FMath::Clamp(NewWorldVersion,1,2);
     if (HasAuthority()) WorldId = FGuid::NewGuid();
     if (!Ready && WorldId.IsValid()) Build();
 }
@@ -131,6 +133,11 @@ void AIsland::ClearGenerated()
     for (UActorComponent* Part : Generated)
         if (IsValid(Part)) Part->DestroyComponent();
     Generated.Reset();
+    MeadowTiles.Reset();
+    MeadowWind=nullptr;
+    WetStone=nullptr;
+    MeadowSettled=false;
+    NextMeadowLog=0.;
     WindSurfaces.Reset();
     WeatherApplied=false;
     FaceSettled=false;
@@ -174,7 +181,8 @@ uint32 AIsland::RecipeDigest(const FIslandRecipe& Data)
 void AIsland::Build()
 {
     Ready = false;
-    if (Recipe.Version != 1) return;
+    if (!GetWorld()->IsGameWorld()) Recipe.Version=FMath::Clamp(NewWorldVersion,1,2);
+    if (Recipe.Version!=1 && Recipe.Version!=2) return;
     ClearGenerated();
     UProceduralMeshComponent* GroundMesh = Land;
     UProceduralMeshComponent* OceanMesh = Sea;
@@ -315,6 +323,18 @@ void AIsland::Build()
         else OceanMesh->SetMaterial(0,OceanMaterial);
     }
     Populate(P);
+    if (Recipe.Version==2 && Grass && GrassCover>0.f && GetNetMode()!=NM_DedicatedServer)
+    {
+        UMaterialInterface* Mat=GrassOverride ? GrassOverride.Get() : Grass->GetMaterial(0);
+        if (Mat && GetWorld()->IsGameWorld())
+        {
+            MeadowWind=UMaterialInstanceDynamic::Create(Mat,this);
+            WindSurfaces.Add(MeadowWind);
+        }
+        else if (!GetWorld()->IsGameWorld())
+            if (const auto* Grid=GroundMesh->GetProcMeshSection(0))
+                UpdateMeadow(*Grid,FVector::ZeroVector,FVector::ForwardVector,true);
+    }
     if (SprayMaterial && Water && GetWorld()->IsGameWorld() && GetNetMode()!=NM_DedicatedServer)
     {
         auto* Spray=NewObject<USpindrift>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
@@ -371,10 +391,18 @@ void AIsland::Populate(const TArray<FVector>& Points)
                                             FMath::Abs(Points[K+257].Z-Corner))/(100.*Step);
             const double Moisture = Field.Noise(X,Y,52.,12)*.5+.5;
             const double Thicket = Coast::Ramp(.23,.7,Moisture+.24*Field.Noise(X,Y,19.,14));
-            const double Odds = IsTree ? TreeCover*(.13+.87*Thicket) :
+            double Odds = IsTree ? TreeCover*(.13+.87*Thicket) :
                 IsRock ? .042+.24*Coast::Ramp(.18,.6,Slope) : GrassCover*(.055+.44*Thicket);
+            double Stature=1.;
+            if (Recipe.Version==2 && IsTree)
+            {
+                const auto Patch=Coast::HabitatAt(Field,X,Y,Z*.01,Slope);
+                Odds=TreeCover*(.014+.16*(1.-Patch.Meadow)+1.26*Patch.Woods);
+                Stature=.87+.31*Patch.Woods;
+                if (Rand(9)<.16) Stature*=.56;
+            }
             if (Roll>Odds || (!IsRock && Slope>.58)) continue;
-            const double Scale = IsTree ? .64+.78*Rand(3) : IsRock ? .22+1.55*Rand(3) : .48+.9*Rand(3);
+            const double Scale = IsTree ? Stature*(.64+.78*Rand(3)) : IsRock ? .22+1.55*Rand(3) : .48+.9*Rand(3);
             FRotator Rot(0.,Rand(4)*360.,(Rand(5)-.5)*(IsRock?40.:6.));
             if (Layer==3 && FollowGrassSlope)
             {
@@ -392,6 +420,7 @@ void AIsland::Populate(const TArray<FVector>& Points)
         Batch->SetupAttachment(Land);
         Batch->SetStaticMesh(Mesh);
         if (Layer==1 && SpruceOverride) Batch->SetMaterial(0,SpruceOverride);
+        if (Layer==2 && BoulderOverride) Batch->SetMaterial(0,BoulderOverride);
         if (Layer==3 && GrassOverride) Batch->SetMaterial(0,GrassOverride);
         const bool Blocks = Layer!=3 && GetWorld()->IsGameWorld() && Mesh->GetBodySetup()
             && Mesh->GetBodySetup()->AggGeom.GetElementCount()>0;
@@ -410,6 +439,12 @@ void AIsland::Populate(const TArray<FVector>& Points)
         Batch->SetCullDistances(Cull*8/10,Cull);
         Batch->RegisterComponent();
         Batch->AddInstances(Instances,false,false,false);
+        if (Layer==2 && BoulderOverride && GetWorld()->IsGameWorld())
+        {
+            float Value=0.f;
+            if (BoulderOverride->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("GroundWetness")),Value))
+                WetStone=Batch->CreateDynamicMaterialInstance(0);
+        }
         const double Registered=FPlatformTime::Seconds();
         if (Blocks && !Instances.IsEmpty() && FParse::Param(FCommandLine::Get(),TEXT("GroveTest")))
         {
@@ -429,9 +464,9 @@ void AIsland::Populate(const TArray<FVector>& Points)
         UE_LOG(LogTemp,Display,TEXT("GENESIS_GROVE %s count=%d placement_ms=%.2f register_ms=%.2f"),
             *Mesh->GetName(),Instances.Num(),1000.*(RegisterStart-PlaceStart),1000.*(Registered-RegisterStart));
     };
-    Scatter(Spruce,1,8.,35000,true);
+    Scatter(Spruce,1,Recipe.Version==2 ? 3.65 : 8.,35000,true);
     Scatter(Boulder,2,5.5,20000,false);
-    Scatter(Grass,3,FMath::Max(1.8,Field.Radius/300.),5800,true);
+    if (Recipe.Version==1) Scatter(Grass,3,FMath::Max(1.8,Field.Radius/300.),5800,true);
 }
 
 #if WITH_EDITOR
@@ -493,18 +528,24 @@ void AIsland::Tick(float DeltaSeconds)
     UpdateClouds(Time,Now);
     ApplyWeather(Time,Now);
     UpdateShore(Time);
+    if (MeadowWind && Ready && Surface)
+        if (const auto* Camera=UGameplayStatics::GetPlayerCameraManager(this,0))
+            if (const auto* Grid=Surface->GetProcMeshSection(0))
+                UpdateMeadow(*Grid,GetActorTransform().InverseTransformPosition(Camera->GetCameraLocation()),
+                             GetActorTransform().InverseTransformVectorNoScale(Camera->GetCameraRotation().Vector()),false);
 }
 
 void AIsland::ApplyWeather(double Time, double Now)
 {
     // Drying continues after the weather profile has finished blending.
-    if (Soil)
+    if (Soil || WetStone)
     {
         const float Wet=GroundWetness(Time);
         if (FMath::Abs(LastWetness-Wet)>.0005f || (LastWetness>0.f && Wet<.0005f))
         {
             LastWetness=Wet<.0005f ? 0.f : Wet;
-            Soil->SetScalarParameterValue(TEXT("GroundWetness"),LastWetness);
+            if (Soil) Soil->SetScalarParameterValue(TEXT("GroundWetness"),LastWetness);
+            if (WetStone) WetStone->SetScalarParameterValue(TEXT("GroundWetness"),LastWetness);
         }
     }
     if (Water && HasRainRipples && GetNetMode()!=NM_DedicatedServer)

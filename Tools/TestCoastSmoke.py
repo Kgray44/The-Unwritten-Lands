@@ -1,0 +1,18 @@
+import sys
+import unittest
+
+
+@unittest.skipUnless(sys.platform=="win32","Win64 packaging")
+class TestCoastSmoke(unittest.TestCase):
+    def test_mesh_and_tile_evidence(self):
+        from Package import populated_coast
+        trees="GENESIS_GROVE SM_Fir count=212 placement_ms=1\n"
+        stone="GENESIS_GROVE SM_BoulderFit count=66 placement_ms=1\n"
+        grass="GENESIS_GROVE SM_Marram count=245 placement_ms=1\n"
+        tile="GENESIS_MEADOW eye=-48/0 tiles=34 batches=16 patches=684\n"
+        self.assertTrue(populated_coast(trees+stone+grass))
+        self.assertTrue(populated_coast(trees+stone.replace("Fit","")+grass))
+        self.assertTrue(populated_coast(trees+stone+tile))
+        for bad in (trees+stone,stone+grass,trees+tile,trees+stone+tile.replace("684","0"),
+                    trees+stone+tile.replace("16","0"),trees+stone.replace("Fit","Bad")+tile):
+            self.assertFalse(populated_coast(bad))

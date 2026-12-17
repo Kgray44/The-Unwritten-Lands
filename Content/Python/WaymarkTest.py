@@ -7,6 +7,10 @@ assert "-WaymarkTest" in u.SystemLibrary.get_command_line()
 wind_test = "-WindTest" in u.SystemLibrary.get_command_line()
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
+legacy = "-LegacyMeadow" in u.SystemLibrary.get_command_line()
+if legacy:
+    assert "-unattended" in u.SystemLibrary.get_command_line()
+    u.GameplayStatics.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("new_world_version",1)
 phase = 0
 next_time = 1.0
 deadline = time.monotonic() + 90
@@ -41,6 +45,12 @@ def advance(dt):
         pos = pawn.get_actor_location()
         actor = u.GameplayStatics.get_actor_of_class(world,u.Island)
         seed = actor.get_editor_property("recipe").get_editor_property("seed")
+        if legacy:
+            version=actor.get_editor_property("recipe").get_editor_property("version")
+            assert version==(1 if phase<=3 or phase==6 else 2)
+            if phase==0:
+                actor.set_editor_property("new_world_version",2)
+            u.log(f"GENESIS_LAYOUT phase={phase} version={version}")
         u.log(f"WAYMARK_STEP {phase} x={pos.x:.1f} y={pos.y:.1f} z={pos.z:.1f}")
         def input_cmd(key):
             u.SystemLibrary.execute_console_command(world, "Input."+key, pc)

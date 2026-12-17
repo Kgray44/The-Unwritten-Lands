@@ -278,7 +278,8 @@ def tick(dt):
             speed=island.wind_at(now).length()
             assert abs(speed-key[1])<.01 and abs(island.swell_at(now)-1.88)<.01
             mats=[c.get_material(0) for c in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent)
-                  if isinstance(c.get_material(0),u.MaterialInstanceDynamic)]
+                  if isinstance(c.get_material(0),u.MaterialInstanceDynamic)
+                  and c.get_editor_property("static_mesh")!=island.get_editor_property("boulder")]
             mats.append(next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
                              if c.get_name()=="Tide").get_material(0))
             assert len(mats)>=3
