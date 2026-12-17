@@ -4,6 +4,16 @@
 
 namespace ExplorerDynamics
 {
+// A heel can be over wet sand without the leather touching the water.
+// Clip the height against both the animated underside and its supporting
+// surface. Only use measurements from a walkable patch in trace range.
+inline double HeelDepth(bool Supported, bool Wet, double SurfaceZ, double FloorZ, double BaseZ)
+{
+    if (!Supported || !std::isfinite(FloorZ) || !std::isfinite(BaseZ) || std::abs(BaseZ-FloorZ)>6.)
+        return -1.;
+    return SoleDepth(Wet,SurfaceZ,std::max(FloorZ,BaseZ));
+}
+
 // The standing pose is a separate observation from a walking footfall.
 // Negative depths mean that no reliable pair of supports is available.
 // Zero is a measured dry support, including a rock above the water.

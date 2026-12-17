@@ -87,6 +87,50 @@ void UExplorerGear::RecordPlant(bool bLeft, const FHitResult& Sole)
     PendingBoot.Record(bLeft,LastFooting.WaterDepthCm);
 }
 
+// Reference-space underside of each boot, transformed by the same ankle
+// that drives the fitted garment. Use the existing movement and distance
+// gates. A hanging heel or a failed heel trace cannot erase a valid toe.
+double UExplorerGear::SampleHeel(ACharacter& Walker, USkeletalMeshComponent& Body,
+                                 int32 Side, double Now, bool Probe, bool& Dynamic)
+{
+    auto* Garment=Wardrobe->Boots.Get();
+    if (!bSampleBootHeels || !Garment->GetSkeletalMeshAsset()) return -1.;
+    if (!Probe && !HeelMoving[Side]) return HeelDepthCm[Side];
+    if (Probe)
+    {
+        HeelMoving[Side]=false;
+        static const FName Ankles[]={TEXT("foot_l"),TEXT("foot_r")};
+        const FName Bone=Ankles[Side];
+        auto* Asset=Garment->GetSkeletalMeshAsset();
+        if (Asset->GetRefSkeleton().FindBoneIndex(Bone)==INDEX_NONE || !Body.DoesSocketExist(Bone))
+            return -1.;
+        const FTransform Ref(Asset->GetComposedRefPoseMatrix(Bone));
+        FVector Rest=LeftHeelCm;
+        if (Side) Rest.X *= -1.;
+        const FVector Heel=Body.GetSocketTransform(Bone).TransformPosition(Ref.InverseTransformPosition(Rest));
+        if (Heel.ContainsNaN() || FVector::DistSquared2D(Heel,StandingSupports[Side])>40.*40. ||
+            FMath::Abs(Heel.Z-StandingSupports[Side].Z)>22.) return -1.;
+        StandingHeels[Side]=Heel;
+    }
+    const FVector Point=StandingHeels[Side];
+    const auto Water=Island->WaterAt(Point,Now);
+    if (Probe)
+    {
+        // No collision work for dry inland heels. A dry beach can still
+        // receive a wave before the next standing pose update.
+        if (!Water.Valid && !Water.HasSwell && !Water.IsCreek) return 0.;
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(ExplorerHeel), false, &Walker);
+        FHitResult Hit;
+        ++HeelSupportChecks;
+        if (!GetWorld()->LineTraceSingleByChannel(Hit,Point+FVector(0,0,6),Point-FVector(0,0,6),
+            ECC_Visibility,Query) || !Walker.GetCharacterMovement()->IsWalkable(Hit)) return -1.;
+        HeelFloorZ[Side]=Hit.ImpactPoint.Z;
+        HeelMoving[Side]=Water.HasSwell || Water.IsCreek;
+        Dynamic|=HeelMoving[Side];
+    }
+    return ExplorerDynamics::HeelDepth(true,Water.Valid,Water.SurfaceZ,HeelFloorZ[Side],Point.Z);
+}
+
 void UExplorerGear::SampleStandingBoots(ACharacter& Walker, USkeletalMeshComponent& Body,
                                         double Now, double Depth, double Feet)
 {
@@ -106,16 +150,25 @@ void UExplorerGear::SampleStandingBoots(ACharacter& Walker, USkeletalMeshCompone
     const bool Changed = Stance.Left >= 0. && (FVector::DistSquared(Here, ProbeOrigin) > 4.*4. ||
         FMath::Abs(FMath::FindDeltaAngleDegrees(ProbeYaw, Yaw)) > 8.);
     const bool Trace = Stance.BeginProbe(Now, Depth, Eligible, Changed);
+    if (Trace || Stance.Left<0. || !bSampleBootHeels) HeelDepthCm=FVector2D(-1.,-1.);
     auto SampleWater = [&]()
     {
         // WaterAt also reports HasSwell while a run-up point is dry.
         const auto Left = Island->WaterAt(StandingSupports[0],Now);
         const auto Right = Island->WaterAt(StandingSupports[1],Now);
         ++BootWaterSamples;
-        const double L = ExplorerDynamics::SoleDepth(Left.Valid,Left.SurfaceZ,StandingSupports[0].Z);
-        const double R = ExplorerDynamics::SoleDepth(Right.Valid,Right.SurfaceZ,StandingSupports[1].Z);
+        bool Dynamic=Left.HasSwell || Right.HasSwell || Left.IsCreek || Right.IsCreek;
+        if (bSampleBootHeels)
+        {
+            HeelDepthCm.X=SampleHeel(Walker,Body,0,Now,Trace,Dynamic);
+            HeelDepthCm.Y=SampleHeel(Walker,Body,1,Now,Trace,Dynamic);
+        }
+        const double L=FMath::Max(HeelDepthCm.X,
+            ExplorerDynamics::SoleDepth(Left.Valid,Left.SurfaceZ,StandingSupports[0].Z));
+        const double R=FMath::Max(HeelDepthCm.Y,
+            ExplorerDynamics::SoleDepth(Right.Valid,Right.SurfaceZ,StandingSupports[1].Z));
         if (Trace)
-            Stance.Record(Now,Depth,L,R,Left.HasSwell || Right.HasSwell || Left.IsCreek || Right.IsCreek);
+            Stance.Record(Now,Depth,L,R,Dynamic);
         else
             Stance.UpdateWater(L,R);
     };
@@ -148,6 +201,11 @@ void UExplorerGear::SampleStandingBoots(ACharacter& Walker, USkeletalMeshCompone
 
 void UExplorerGear::Cover(UExplorerWardrobe* Outfit)
 {
+    if (bSampleBootHeels)
+    {
+        Stance={};
+        HeelDepthCm=FVector2D(-1.,-1.);
+    }
     Wardrobe = Outfit;
     for (auto* Base : {Layers.Get(), NearLayers.Get()})
     {

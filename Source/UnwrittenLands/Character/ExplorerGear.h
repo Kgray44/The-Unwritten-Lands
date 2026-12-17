@@ -72,7 +72,7 @@ public:
     bool bWetBootsOnPlant = true;
     UPROPERTY(EditAnywhere, Category="Footing", meta=(EditCondition="bWetBootsOnPlant"))
     bool bResolveBootStance = true;
-    // Left and right in centimetres. Negative when using the capsule fallback.
+    // Maximum sampled depth per foot, in cm. Negative for capsule fallback.
     UFUNCTION(BlueprintPure, Category="Footing")
     FVector2D GetBootSupportDepthCm() const { return FVector2D(Stance.Left, Stance.Right); }
     UPROPERTY(BlueprintReadOnly, Transient, Category="Footing")
@@ -80,6 +80,22 @@ public:
     // Track water on the existing exposure clock between terrain checks.
     UPROPERTY(EditAnywhere, Category="Footing", meta=(EditCondition="bResolveBootStance"))
     bool bFollowBootWater = true;
+    // Authored for Hill boots. Disable or adjust the reference point for
+    // another garment. The other heel mirrors X in the +Y bind pose.
+    UPROPERTY(EditDefaultsOnly, Category="Footing")
+    bool bSampleBootHeels = false;
+    UPROPERTY(EditDefaultsOnly, Category="Footing", meta=(EditCondition="bSampleBootHeels"))
+    FVector LeftHeelCm = FVector(14.2,-3.04,-.04);
+    UPROPERTY(BlueprintReadOnly, Transient, Category="Footing")
+    FVector2D HeelDepthCm = FVector2D(-1.,-1.);
+    UPROPERTY(BlueprintReadOnly, Transient, Category="Footing")
+    int32 HeelSupportChecks = 0;
+    UFUNCTION(BlueprintPure, Category="Footing")
+    FVector GetBootHeelPoint(bool bLeft) const
+    {
+        const int32 Index=bLeft ? 0 : 1;
+        return HeelDepthCm[Index]>=0. ? StandingHeels[Index] : FVector::ZeroVector;
+    }
     UPROPERTY(BlueprintReadOnly, Transient, Category="Footing")
     int32 BootWaterSamples = 0;
     // Valid only while GetBootSupportDepthCm returns two nonnegative values.
@@ -152,6 +168,11 @@ private:
     ExplorerDynamics::FWetLine Waterline;
     ExplorerDynamics::FBootStance Stance;
     FVector StandingSupports[2] = {FVector::ZeroVector,FVector::ZeroVector};
+    FVector StandingHeels[2] = {FVector::ZeroVector,FVector::ZeroVector};
+    double HeelFloorZ[2]{};
+    bool HeelMoving[2]{};
+    double SampleHeel(ACharacter& Walker, USkeletalMeshComponent& Body,
+                      int32 Side, double Now, bool Probe, bool& Dynamic);
     FVector ProbeOrigin = FVector::ZeroVector;
     double ProbeYaw = 0.;
     void SampleStandingBoots(ACharacter& Walker, USkeletalMeshComponent& Body,

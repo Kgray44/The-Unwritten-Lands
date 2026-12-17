@@ -11,6 +11,35 @@ int main()
 {
     using namespace ExplorerDynamics;
     const double Invalid = std::numeric_limits<double>::quiet_NaN();
+    // Dry tread with a wet heel, and the opposite foot on a rock.
+    assert(HeelDepth(false,true,10.,0.,0.)<0.);
+    assert(HeelDepth(true,true,10.,0.,7.)<0.);
+    assert(HeelDepth(true,true,10.,Invalid,0.)<0.);
+    assert(HeelDepth(true,true,10.,0.,Invalid)<0.);
+    assert(HeelDepth(true,true,Invalid,0.,.5)==0.);
+    assert(HeelDepth(true,false,10.,.5,1.)==0.);
+    assert(HeelDepth(true,true,1.,0.,1.5)==0.);
+    assert(HeelDepth(true,true,1.,1.5,0.)==0.);
+    for (bool Left : {false,true})
+    {
+        FBootStance Test;
+        FBootPair None;
+        FWetLine Line;
+        float A=0.f,B=0.f;
+        const double Depth=HeelDepth(true,true,6.5,1.,2.);
+        assert(Depth==4.5);
+        assert(Test.BeginProbe(0.,-4.,true));
+        Test.Record(0.,-4.,Left ? Depth : 0.,Left ? 0. : Depth,true);
+        for (int i=0;i<3;++i)
+            Test.Sample(None,Line,A,B,-4.,0.,.1,.16,.02,true);
+        assert((Left ? A : B)>.5f && (Left ? B : A)==0.f);
+        assert((Left ? Line.Left : Line.Right)==Depth && (Left ? Line.Right : Line.Left)==0.);
+        assert(Test.NeedsWater() && !Test.BeginProbe(.3,-4.,true));
+        Test.UpdateWater(0.,0.);
+        const float Before=std::max(A,B);
+        assert(Test.Sample(None,Line,A,B,-4.,0.,.1,.16,.02,true)<Before);
+    }
+    std::puts("PASS heel immersion, exposed toe, clearance and drainage");
     FBootPair Touch;
     for (bool WetLeft : {false, true})
     for (double Centre : {-4., 2.5})
