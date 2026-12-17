@@ -437,6 +437,7 @@ float UExplorerWardrobe::DryingRate(const FIslandSample& Air)
     if (Light>0 && Body.IsValid() && (LastShadeQuery<0 || Air.ServerSeconds<LastShadeQuery ||
                                       Air.ServerSeconds-LastShadeQuery>=.32))
     {
+        CSV_SCOPED_TIMING_STAT_GLOBAL(WandererShade);
         const FVector Here=Body->GetSocketLocation(TEXT("neck_01"));
         const FVector Ray=-FRotator(-Air.Climate.Elevation,Air.Climate.Yaw,0).Vector();
         FCollisionQueryParams Query(SCENE_QUERY_STAT(ExplorerSun),false,GetOwner());

@@ -42,7 +42,7 @@ float rain = saturate(Damp);
 // Keep the atlas variation of the cheeks, lips and brow under the complexion.
 float3 skin = Pigment.rgb * Complexion.rgb / float3(.70,.42,.27) * (1.0 - .04*rain);
 // Both irises are painted on a 512px inset. Modulate only within the
-// limbal ring, retaining the photographed radial striae as luminance.
+// limbal ring, retaining the original radial striae as luminance.
 float2 tile = Chart.xy * 2048.0 - float2(512.0,368.0);
 float r = min(length(tile-float2(361.5,152.5)), length(tile-float2(148.5,363.5))) / 59.5;
 float pupil = smoothstep(.285,.35,r);
@@ -94,7 +94,7 @@ float3 hair = follow * (.77+freeTip*.31+.092*sin(phase));
 hair -= rim * min(0.,dot(hair,rim)) * .83;
 hair += rim * (freeTip*curl - cling*(.28+freeTip*.43));
 float change = freeTip*clamp(LengthCm,-1.,2.);
-hair -= Axis.xyz * ((change + cling*.87) * (1.-.6*nape));
+hair -= Axis.xyz * ((change + cling*.87) * (1.-.85*nape));
 // Relax the inner brow. Keep the lash line attached to the eyelids.
 float arch = (1.-Strand)*Loose*smoothstep(5.58,6.1,LocalCm.z)*(1.-smoothstep(.9,4.5,abs(LocalCm.y)));
 float3 browLift = Axis.xyz*(.30*arch);

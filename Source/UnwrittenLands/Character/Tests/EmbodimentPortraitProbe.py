@@ -55,10 +55,16 @@ def check_locks(vertices, faces, color, samples):
     lock = (color[:, 0] == 1) & (color[:, 2] == 1)
     assert lock.sum() == 5682 and lock[11962:].all()
     assert (samples[lock, 3] >= 250).all()
-    x, _, z = vertices[lock].T
-    # Rest-pose collar rises at the nape, relative to the head pivot.
-    clearance = z + 7.12 + 1.35*(x+1.09)/9.3
-    assert clearance.min() > .6
+    x, y, z = vertices[lock].T
+    # Quinn's reference head sits 10.32 cm above the neck attachment.
+    # Check against the nominal top rim with and without the fitting pitch.
+    margin = []
+    for pitch in np.deg2rad([0., 8.]):
+        forward = x*np.cos(pitch) - z*np.sin(pitch) + 1.23
+        height = x*np.sin(pitch) + z*np.cos(pitch) + 10.32
+        rim = 3.2 - 1.35*forward/np.hypot(forward, y)
+        margin.append(float((height-rim).min()))
+    assert min(margin) > .4
     fixed = lock & (color[:, 3] == 0)
     tips = lock & (color[:, 3] == 1)
     assert fixed.sum() == tips.sum() == 352 and z.min() < -6
@@ -82,7 +88,7 @@ def check_locks(vertices, faces, color, samples):
         f = (n*np.cross(u[hit], offset)).sum(axis=1)
         assert ((e >= 0) & (f >= 0) & (e+f <= area)).any(), ray
     print("Tresses", lock.sum(), "vertices,", len(faces)-19734,
-          "triangles, collar margin", round(clearance.min(), 2), "cm")
+          "triangles, collar margin", round(min(margin), 2), "cm")
 
 
 def probe(data, atlas, layered):

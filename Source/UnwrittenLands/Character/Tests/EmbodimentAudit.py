@@ -20,6 +20,7 @@ counters = (
     "WandererCloth",
     "WandererPose",
     "WandererExposure",
+    "WandererShade",
     "RHI/DrawCalls",
     "RHI/PrimitivesDrawn",
 )
