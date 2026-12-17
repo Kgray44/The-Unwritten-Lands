@@ -1,0 +1,96 @@
+#include "ExplorerMotion.h"
+
+#include "Animation/AnimInstance.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+
+UExplorerMotion::UExplorerMotion()
+{
+    PrimaryComponentTick.bCanEverTick = true;
+    PrimaryComponentTick.bAllowTickOnDedicatedServer = false;
+    PrimaryComponentTick.TickGroup = TG_PostPhysics;
+}
+
+void UExplorerMotion::BeginPlay()
+{
+    Super::BeginPlay();
+    ACharacter* Walker = Cast<ACharacter>(GetOwner());
+    if (!Walker || !Walker->GetMesh() || !Walker->GetCharacterMovement())
+    {
+        SetComponentTickEnabled(false);
+        return;
+    }
+    Mesh = Walker->GetMesh();
+    AddTickPrerequisiteComponent(Mesh.Get());
+}
+
+void UExplorerMotion::EndPlay(const EEndPlayReason::Type Reason)
+{
+    if (Mesh.IsValid() && bScaled && Mesh->GlobalAnimRateScale == AppliedRate)
+        Mesh->GlobalAnimRateScale = 1.f;
+    Super::EndPlay(Reason);
+}
+
+void UExplorerMotion::TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick)
+{
+    Super::TickComponent(Delta, Type, Tick);
+    if (!Mesh.IsValid()) return;
+    const auto* Walker = CastChecked<ACharacter>(GetOwner());
+    const auto* Move = Walker->GetCharacterMovement();
+    if (!Move) return;
+
+    const FVector Local = Walker->GetActorTransform().InverseTransformVectorNoScale(Walker->GetVelocity());
+    Forward = float(Local.X);
+    Right = float(Local.Y);
+    Speed = float(Local.Size2D());
+    Vertical = float(Local.Z);
+    bGrounded = Move->IsMovingOnGround();
+    bAccelerating = !Move->GetCurrentAcceleration().IsNearlyZero();
+    const auto& Floor = Move->CurrentFloor;
+    const bool Supported = bGrounded && Floor.IsWalkableFloor();
+    const FVector Normal = Supported ? Floor.HitResult.ImpactNormal : FVector::UpVector;
+    const double Pitch = FMath::RadiansToDegrees(FMath::Atan2(-(Normal | Walker->GetActorForwardVector()), Normal.Z));
+    SlopeDegrees = FMath::Lerp(SlopeDegrees, float(FMath::Clamp(Pitch, -42., 42.)), 1.f-FMath::Exp(-Delta*15.f));
+
+    // Scope the rate adjustment to the in-place locomotion graph. Yield to
+    // custom playback rates, authored montages and new animation classes.
+    auto* Anim = Mesh->GetAnimInstance();
+    const bool Visible = Mesh->WasRecentlyRendered(.18f) && !(Mesh->bOwnerNoSee && Walker->IsLocallyControlled());
+    static const FName Unarmed(TEXT("ABP_Unarmed_C"));
+    const bool CanScale = bMatchSprint && Visible && Anim && Anim->GetClass()->GetFName() == Unarmed &&
+        !Anim->IsAnyMontagePlaying() && !Walker->IsPlayingRootMotion() && !Walker->bIsCrouched;
+    const float Rate = Mesh->GlobalAnimRateScale;
+    if (Rate != AppliedRate) bScaled = false;
+    if (Rate == 1.f || bScaled)
+    {
+        const float Goal = float(ExplorerDynamics::Cadence(Speed, JogSpeed, MaxRate, CanScale && bGrounded));
+        AppliedRate = Goal == 1.f ? 1.f : FMath::Lerp(Rate, Goal, 1.f-FMath::Exp(-Delta*18.f));
+        Mesh->GlobalAnimRateScale = AppliedRate;
+        bScaled = AppliedRate != 1.f;
+    }
+
+    // Existing Control Rig owns IK. Sample the evaluated ball joints over the
+    // current walkable plane, never move the capsule or run another IK solver.
+    if (!Supported || Speed < 40.f || !Visible || Mesh->GetPredictedLODLevel() > 1)
+    {
+        LeftPlant = {};
+        RightPlant = {};
+        return;
+    }
+    auto Contact = [&](FName Bone, bool LeftFoot, ExplorerDynamics::FFootPlant& Foot)
+    {
+        if (!Mesh->DoesSocketExist(Bone)) { Foot = {}; return; }
+        const FVector Point = Mesh->GetSocketLocation(Bone);
+        const double Offset = (Point - Floor.HitResult.ImpactPoint) | Normal;
+        if (Foot.Update(Offset, true, Delta))
+        {
+            ++Contacts;
+            OnFootPlant.Broadcast(LeftFoot, Point);
+        }
+    };
+    static const FName L(TEXT("ball_l")), R(TEXT("ball_r"));
+    Contact(L, true, LeftPlant);
+    Contact(R, false, RightPlant);
+}

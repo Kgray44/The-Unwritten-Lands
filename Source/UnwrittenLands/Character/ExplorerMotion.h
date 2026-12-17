@@ -1,0 +1,53 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "ExplorerDynamics.h"
+#include "ExplorerMotion.generated.h"
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FExplorerFootPlant, bool, bLeft, FVector, Position);
+
+UCLASS(ClassGroup=(Character), meta=(BlueprintSpawnableComponent))
+class UExplorerMotion : public UActorComponent
+{
+    GENERATED_BODY()
+public:
+    UExplorerMotion();
+
+    UPROPERTY(EditDefaultsOnly, Category="Stride")
+    bool bMatchSprint = true;
+    UPROPERTY(EditDefaultsOnly, Category="Stride", meta=(ClampMin="100", ClampMax="900"))
+    float JogSpeed = 500.f;
+    UPROPERTY(EditDefaultsOnly, Category="Stride", meta=(ClampMin="1", ClampMax="1.35"))
+    float MaxRate = 1.18f;
+
+    UPROPERTY(BlueprintReadOnly, Category="Motion")
+    float Forward = 0.f;
+    UPROPERTY(BlueprintReadOnly, Category="Motion")
+    float Right = 0.f;
+    UPROPERTY(BlueprintReadOnly, Category="Motion")
+    float Vertical = 0.f;
+    UPROPERTY(BlueprintReadOnly, Category="Motion")
+    float Speed = 0.f;
+    UPROPERTY(BlueprintReadOnly, Category="Motion")
+    float SlopeDegrees = 0.f;
+    UPROPERTY(BlueprintReadOnly, Category="Motion")
+    bool bGrounded = false;
+    UPROPERTY(BlueprintReadOnly, Category="Motion")
+    bool bAccelerating = false;
+    UPROPERTY(BlueprintReadOnly, Category="Motion")
+    int32 Contacts = 0;
+    UPROPERTY(BlueprintAssignable, Category="Motion")
+    FExplorerFootPlant OnFootPlant;
+
+protected:
+    virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    virtual void TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick) override;
+
+private:
+    TWeakObjectPtr<USkeletalMeshComponent> Mesh;
+    ExplorerDynamics::FFootPlant LeftPlant, RightPlant;
+    bool bScaled = false;
+    float AppliedRate = 1.f;
+};
