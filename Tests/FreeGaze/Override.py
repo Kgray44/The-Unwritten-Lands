@@ -15,6 +15,7 @@ deadline = time.monotonic()+70
 done = False
 frame = -15
 walker = None
+before_gap = None
 
 
 def finish(result):
@@ -27,7 +28,7 @@ def finish(result):
 
 
 def tick(dt):
-    global frame, walker
+    global frame, walker, before_gap
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() >= deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -71,7 +72,16 @@ def tick(dt):
             assert pc.local_walk_state().first_person and gear.near_body and gap < 100
         elif frame == 128:
             assert abs(angle-36) < .1
+            before_gap = cam.get_camera_location(), cam.get_camera_rotation()
             test("hitch")
+        elif frame == 129:
+            position, rotation = before_gap
+            movement = (cam.get_camera_location()-position).length()
+            turn = cam.get_camera_rotation()
+            change = max(abs((a-b+180.)%360.-180.) for a,b in
+                         ((rotation.pitch,turn.pitch),(rotation.yaw,turn.yaw),(rotation.roll,turn.roll)))
+            u.log(f"GAZE_AFTER_GAP fov={angle:.3f} shift={movement:.4f} turn={change:.4f}")
+            assert abs(angle-36.) < .1 and movement < .1 and change < .01 and gear.near_body
         elif frame == 130:
             assert not pc.local_walk_state().first_person and gear.near_body and abs(angle-36) < .1
             test("release")

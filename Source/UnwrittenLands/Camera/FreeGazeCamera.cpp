@@ -278,6 +278,9 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
             Walker.Get()==Pawn && Arm.IsValid(), Instrument.IsValid() &&
             Instrument->IsRegistered() && Instrument->GetOwner()==Pawn))
     {
+        if (FParse::Param(FCommandLine::Get(),TEXT("FieldLatency")))
+            UE_LOG(LogTemp,Display,TEXT("GAZE_GAP frame=%llu dt=%.6f travel=%.2f"),
+                GFrameCounter, Dt, (Here-Previous).Size());
         bReset = true;
         bReady = false;
         bProjectionDirty = true;
