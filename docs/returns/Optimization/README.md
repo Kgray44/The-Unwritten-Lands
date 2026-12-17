@@ -1,5 +1,7 @@
 # The Living Horizon · engineering returns
 
+**077 · O11.7–8.** [Local shared budgets](O11-Shared.md) `86333b2` prevents two cameras spending the same last queue slot in a synthetic replay. **PASS** for 454 current and 119 historical tests in an isolated source rehearsal with [#41](https://github.com/Kgray44/The-Unwritten-Lands/pull/41) `2be40b7` on `8212cf4`. Live costs, display changes and co-op qualification remain **NOT RUN**.
+
 **075 · O11.2 and O11.8.** [Screen bounds and authority](O11-Screen.md) `82c027b` passed both pixel-domain checks on 1,085,800 synthetic point samples and 63,504 synthetic interest decisions. Live costs, visible equivalence and replication remain **NOT RUN**.
 
 **072 · O11.4, O11.5 and O11.9.** The [indirect and occlusion fixtures](O11-Indirect.md) `ccfd663` passed with no sampled false hints. [Warm bytes](O11-WarmBytes.md) `dcad092` reduced modeled matches from 81 to 77 with variable sizes and to nine with half the cap. No production culling or reuse is enabled. Live effects remain **NOT RUN**.
