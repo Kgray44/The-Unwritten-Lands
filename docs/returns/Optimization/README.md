@@ -23,6 +23,10 @@ Optimization owns only the new roots below. The campaign began on `codex/optimiz
 
 Each assignment includes its own Oxx.md here. PRs and records carry candidate revisions. No agent may change shared source, configuration, assets, tools, launcher or worker. Wayfinder owns settings, Embodiment owns the character and Fidelity reviews appearance.
 
+## 080 · O11 camera return
+
+[Measured meadow re-entry and the optional cut experiment](O11-080.md) · `51ae5b4`, `8afd943`, `9795950` on `f6857b0`. Three separate closed PIE routes regenerated the same 48 populated keys and 4,295 plants after returning to the ford. The last generation landed 110–116 simulation ticks after the camera command. **PASS** for the bounded native replay, stage cadence repair and populated-key checks. The separate game-thread scheduling proposal remains off. **NOT RUN** for live gains, first visibility, exact transform re-entry, memory, multiplayer qualification or packaging.
+
 ## 17 December · first returns
 
 Core merged PR 6 and granted the primary optimization lease role at `68ef625`. The first return incorporates the creek source at `de7674e`. Three parallel agents implemented O00, O01 and O06 while the lead handled O10 and the coastal clock. Follow-up assignments cover O02, O01 bank exclusions and O08. No work is implied by a slot alone.
