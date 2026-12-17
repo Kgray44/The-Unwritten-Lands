@@ -138,7 +138,11 @@ bool UFreeGazeCamera::Update(UActorComponent* Owner, FGazeToken Token, const FGa
 
 EGazePhase UFreeGazeCamera::Observe(UActorComponent* Owner, FGazeToken Token, FGazeView& Out) const
 {
-    if (!Matches(Owner, Token)) return EGazePhase::Rejected;
+    if (!Matches(Owner, Token))
+    {
+        Out = {};
+        return EGazePhase::Rejected;
+    }
     Out = Last;
     return bReady && Last.Frame+1>=GFrameCounter ? EGazePhase::Ready : EGazePhase::Accepted;
 }

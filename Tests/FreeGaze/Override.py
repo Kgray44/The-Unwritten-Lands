@@ -16,6 +16,7 @@ done = False
 frame = -15
 walker = None
 before_gap = None
+returns = ([], [])
 
 
 def finish(result):
@@ -55,6 +56,25 @@ def tick(dt):
             u.SystemLibrary.execute_console_command(world, "FreeGaze.Check "+action, pc)
         angle = cam.get_fov_angle()
         gap = (cam.get_camera_location()-pawn.get_actor_location()).length()
+        if 252 <= frame <= 284 or 318 <= frame <= 350:
+            index = 0 if frame <= 284 else 1
+            path = returns[index]
+            path.append((angle, cam.get_camera_location()-pawn.get_actor_location(), bool(gear.near_body)))
+            if len(path)==33:
+                increments = [b[0]-a[0] for a,b in zip(path,path[1:])]
+                distances = [(b[1]-a[1]).length() for a,b in zip(path,path[1:])]
+                swaps = [i for i in range(1,len(path)) if path[i-1][2]!=path[i][2]]
+                u.log(f"GAZE_LOWER removed={1-index} peak_deg={max(increments):.3f} "
+                      f"peak_cm={max(distances):.3f} swaps={swaps}")
+                assert min(increments)>=-.001 and max(increments)<4.
+                assert max(distances)<36. and path[0][2] and not path[-1][2] and len(swaps)==1
+                assert abs(path[24][0]-90.)<.1
+                if index:
+                    pairs = list(zip(*returns))
+                    error = max((a[1]-b[1]).length() for a,b in pairs)
+                    degrees = max(abs(a[0]-b[0]) for a,b in pairs)
+                    u.log(f"GAZE_LOWER_COMPARE samples={len(pairs)} cm={error:.3f} deg={degrees:.4f}")
+                    assert error<.25 and degrees<.01 and all(a[2]==b[2] for a,b in pairs)
         if frame in (0, 91, 180):
             assert abs(angle-90) < .1
             test("acquire")

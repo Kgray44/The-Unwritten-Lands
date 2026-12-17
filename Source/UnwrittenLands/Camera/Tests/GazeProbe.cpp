@@ -107,8 +107,13 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
             auto* Part = NewObject<USceneComponent>(&Pawn,NAME_None,RF_Transient);
             Part->SetupAttachment(Pawn.GetRootComponent());
             Part->RegisterComponent();
+            if (Camera.Request(Part,Spec,Token)!=EGazePhase::Accepted)
+            {
+                Part->DestroyComponent();
+                return false;
+            }
             Temporary = Part;
-            return Camera.Request(Part,Spec,Token)==EGazePhase::Accepted;
+            return true;
         }
         auto* Part = Temporary.Get();
         if (!Part || Part->GetOwner()!=&Pawn) return false;
@@ -118,7 +123,8 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
             Eye.HorizontalFov==36.f && Camera.ReadFrusta(Intent,Views) && Intent.bEquipment;
         Part->DestroyComponent();
         return Valid && !Temporary.IsValid() &&
-            Camera.Observe(Part,Token,Eye)==EGazePhase::Rejected && !Camera.Update(Part,Token,Spec) &&
+            Camera.Observe(Part,Token,Eye)==EGazePhase::Rejected && Eye.Frame==0 &&
+            Eye.HorizontalFov==0.f && !Camera.Update(Part,Token,Spec) &&
             !Camera.Release(Part,Token) && !Camera.ReadFrusta(Intent,Views) &&
             !Intent.bEquipment && !Views.Current.Frustum.Valid && !Views.Predicted.Frustum.Valid;
     }
