@@ -75,6 +75,25 @@ def values(files,indices,x,y,w,h):
             np.median(brightness),np.median(np.abs(np.diff(coverage))))]
 
 
+def banding(files,indices,box):
+    """Contrast of dark-to-gold stripes on the side facing the sun.
+
+    Whole-frame motion and ambient light also affect this image sample.
+    Report mean luma to flag a change caused by darkening everything.
+    """
+    x0,y0,x1,y1 = box
+    contrast,brightness = [],[]
+    for i in indices:
+        with Image.open(files[i]) as img:
+            if img.size!=(1014,550):
+                raise ValueError("Frame dimensions changed")
+            rgb = np.asarray(img)[y0:y1,x0:x1,:3]
+            y = rgb.astype(float)@[.2126,.7152,.0722]
+            contrast.append(np.percentile(np.abs(y[:,4:]-y[:,:-4]),90))
+            brightness.append(y.mean())
+    return [round(float(v),3) for v in (np.median(contrast),max(contrast),np.median(brightness))]
+
+
 def compare(a,b):
     runs = [reel(p) for p in (a,b)]
     if runs[0][0]==runs[1][0] or set(runs[0][1]) & set(runs[1][1]) or runs[0][2]!=runs[1][2]:
@@ -87,6 +106,9 @@ def compare(a,b):
         print("Whole portrait comparison, including any difference in lock position")
     for name,files,_ in runs:
         print(name,files[0].name,files[-1].name)
+        for region,indices,box in (("rain",range(151,160),(624,161,646,242)),
+                                   ("sun",range(251,264),(518,140,556,227))):
+            print(region,"temple p90 contrast median/peak, mean luma median",banding(files,indices,box))
         for region,*spec in REGIONS:
             print(region,"warm median/peak %, median p95 luma, median step pp",values(files,*spec))
 
