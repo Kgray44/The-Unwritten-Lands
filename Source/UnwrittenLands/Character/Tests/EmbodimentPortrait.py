@@ -39,6 +39,11 @@ def portrait_material(u, tools, texture, name=MATERIAL):
     chart = node("TextureCoordinate")
     side = node("TwoSidedSign")
     surface = {"Regions": (colors, ""), "Damp": (wet, "")}
+    # Keep the earlier response at zero and expose the new finish in the
+    # Material Instance editor. It never changes world lighting or exposure.
+    diffuse = node("ScalarParameter", parameter_name="FiberDiffusion",
+                   default_value=1. if name == "M_BriarFace" else 0.)
+    finish = {"Softness": (diffuse, "")}
     connect("Complexion, limbal ring, iris and layered hair", props.MP_BASE_COLOR, """
 float rain = saturate(Damp);
 // Keep the atlas variation of the cheeks, lips and brow under the complexion.
@@ -63,31 +68,40 @@ float3 lock = HairTint.rgb * value * (1.0 - .48*rain) * (1.0+.09*Regions.b+grain
 // Tone down individual lower lashes while preserving the eyelid at small sizes.
 float lower = smoothstep(.275,.299,Chart.y);
 float3 brow = lerp(HairTint.rgb * (1.28 + 4.*intensity), Complexion.rgb, .065+.34*lower);
+// Fine strands retain dye in the highlights. Keep this separate from the
+// scalp shadow and from the iris and skin tints.
+float strand = saturate(Softness) * Regions.b;
+float fiber = sin(Chart.x*6575. + 1.22*sin(Chart.y*74.));
+lock *= 1. + strand * (.035 + .083*fiber*(1.-smoothstep(.00024,.0012,fwidth(Chart.x))));
+brow *= 1. - .11*lower*saturate(Softness);
 float3 base = lerp(skin, lock, Regions.r);
 base = lerp(base, globe, Regions.g);
 return saturate(lerp(base, brow, Regions.b*(1.0-Regions.r)));
 """, Pigment=(sample, ""), Chart=(chart, ""),
             Complexion=vector("SkinTone", .424, .246, .151), IrisTint=vector("IrisColor", .062, .048, .023),
-            HairTint=vector("HairColor", .033, .016, .009), SignOfFace=(side, ""), **surface)
+            HairTint=vector("HairColor", .033, .016, .009), SignOfFace=(side, ""), **surface, **finish)
     connect("Cut strands and clear cornea", props.MP_OPACITY_MASK, """
 // Preserve opaque skin across the margins of small UV charts at distant mips.
 float coverage = saturate(dot(Regions.rgb, float3(1,1,1)));
 float fine = Regions.b*(1.-Regions.r);
 float lash = smoothstep(.175,.183,Chart.y);
 float lower = smoothstep(.275,.299,Chart.y);
-float mask = CoverageAlpha * (1.-fine*(.265 + .19*lash + .16*lower));
+float mask = CoverageAlpha * (1.-fine*(.265 + .19*lash + (.16-.058*saturate(Softness))*lower));
 return lerp(1.0, mask, coverage*(1.0-Regions.r*Regions.b));
-""", CoverageAlpha=(sample, "A"), Regions=(colors, ""), Chart=(chart, ""))
+""", CoverageAlpha=(sample, "A"), Regions=(colors, ""), Chart=(chart, ""), **finish)
     connect("Soft backlit fibers and moist eye surface", props.MP_SPECULAR, """
-float hair = lerp(.14, .31 + .06*Damp, saturate(SignOfFace));
+float previous = lerp(.14, .31 + .06*Damp, saturate(SignOfFace));
+float brushed = lerp(.052, .092 + .045*saturate(Damp), saturate(SignOfFace));
+float hair = lerp(previous, brushed, saturate(Softness));
 return lerp(lerp(.34,hair,Regions.r), .53, Regions.g);
-""", SignOfFace=(side, ""), **surface)
+""", SignOfFace=(side, ""), **surface, **finish)
     connect("Damp skin, slick hair and eye gloss", props.MP_ROUGHNESS, """
 float rain = saturate(Damp);
-float dry = lerp(.608, .584, Regions.r);
-float sheen = lerp(.463, .362, Regions.r);
+float silk = saturate(Softness);
+float dry = lerp(.608, .584+.096*silk, Regions.r);
+float sheen = lerp(.463, .362+.198*silk, Regions.r);
 return lerp(lerp(dry, sheen, rain), .165, Regions.g);
-""", **surface)
+""", **surface, **finish)
     connect("Grain along the brushed fibers", props.MP_NORMAL, """
 // Hair atlas columns follow the comb. Filter narrow filaments as the
 // material recedes. Other regions retain their smooth fitted normals.
@@ -181,29 +195,33 @@ def remove_clear_shell(data):
     data["faces"] = triangles
 
 
-def author(u, windward=False):
+def author(u, windward=False, briar=False):
     assets = u.EditorAssetLibrary
     tools = u.AssetToolsHelpers.get_asset_tools()
     material_name = "M_WindwardFace" if windward else MATERIAL
     mesh_name = "SM_WindwardFace" if windward else MESH
-    slots = (material_name, mesh_name) if windward else (TEXTURE, MATERIAL, MESH)
+    if briar:
+        material_name, mesh_name = "M_BriarFace", "SM_BriarFace"
+    reuse = windward or briar
+    slots = (material_name, mesh_name) if reuse else (TEXTURE, MATERIAL, MESH)
     for name in slots:
         if assets.does_asset_exist(ROOT + "/" + name):
             raise RuntimeError("Preserving existing portrait asset " + name)
     source = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())) / "Local/Anatomy"
     data = json.loads((source / "PortraitMesh.json").read_text(encoding="ascii"))
     assert len(data["faces"]) == 19734
-    from EmbodimentTresses import append_locks, append_windward
+    from EmbodimentTresses import append_briar, append_locks, append_windward
     remove_clear_shell(data)
-    (append_windward if windward else append_locks)(data)
-    if windward:
+    cut = append_briar if briar else append_windward if windward else append_locks
+    cut(data)
+    if reuse:
         texture = assets.load_asset(ROOT + "/" + TEXTURE)
         assert isinstance(texture, u.Texture2D), "Author the original atlas first"
     else:
         texture = import_atlas(u, tools, source)
     mat = portrait_material(u, tools, texture, material_name)
     mesh = build_face(u, lod_data=data, name=mesh_name, mat=mat)
-    for asset in ((mat, mesh) if windward else (texture, mat, mesh)):
+    for asset in ((mat, mesh) if reuse else (texture, mat, mesh)):
         assert assets.save_loaded_asset(asset, False), asset
     u.log("EMBODY_PORTRAIT PASS " + mesh.get_path_name())
 
@@ -262,7 +280,8 @@ if __name__ == "__main__":
     options = ue.SystemLibrary.get_command_line().split()
     assert "-unattended" in options and "-AuthorWanderer" in options
     try:
-        author(ue, windward="-AuthorWindwardFace" in options)
+        assert not ("-AuthorBriarFace" in options and "-AuthorWindwardFace" in options)
+        author(ue, windward="-AuthorWindwardFace" in options, briar="-AuthorBriarFace" in options)
     except Exception:
         ue.log_error(traceback.format_exc())
         ue.log("EMBODY_PORTRAIT FAIL")

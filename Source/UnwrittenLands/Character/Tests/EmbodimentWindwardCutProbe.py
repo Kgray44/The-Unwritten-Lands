@@ -11,7 +11,7 @@ from PIL import Image
 
 from EmbodimentPortrait import remove_clear_shell
 from EmbodimentPortraitProbe import SOURCE, aperture
-from EmbodimentTresses import append_locks, append_windward
+from EmbodimentTresses import append_locks, append_windward, append_briar
 
 
 def underside(points, faces, color, normals, uv, atlas, yaw):
@@ -123,7 +123,7 @@ def check(build, atlas):
     assert np.all((0 <= color) & (color <= 1))
     tx, ty = (uv[first:]*2048).astype(int).T
     assert (atlas[ty, tx, 3] >= 250).all()
-    if build is append_windward:
+    if build in (append_windward, append_briar):
         assert points[first:, 2].max() < 17.4
         check_eye_clearance(points, faces, color, uv, atlas)
     results = []
@@ -144,4 +144,6 @@ if __name__ == "__main__":
     before = check(append_locks, texture)
     after = check(append_windward, texture)
     assert (after < .10*before).all()
+    latest = check(append_briar, texture)
+    assert (latest < .10*before).all()
     print("EMBODY_WINDWARD_CUT PASS")

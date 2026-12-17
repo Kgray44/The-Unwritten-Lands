@@ -115,7 +115,7 @@ PATCHES = ((84, 180, 124, 400), (109, 194, 605, 892),
            (391, 528, 635, 897), (685, 788, 636, 888))
 
 
-def _lock(data, guide, width, rng, child, crown, *, laid=False, tucked=False):
+def _lock(data, guide, width, rng, child, crown, *, laid=False, tucked=False, feather=False):
     segments = (len(guide)-1)*(3 if child == 0 else 2)
     if laid:
         # More samples on the long upper arcs prevent a polygonal skyline.
@@ -155,7 +155,8 @@ def _lock(data, guide, width, rng, child, crown, *, laid=False, tucked=False):
         # Leave a small nonzero width on the end to preserve tangent quality.
         taper = (.54+.46*sin(min(1, t*2.5)*pi*.5))*(1.-.966*t**2.55)
         if tucked:
-            taper = (.50+.5*sin(min(1, t*2.5)*pi*.5))*(1.-.96*t**5)
+            power = 3.35 if feather else 5.
+            taper = (.50+.5*sin(min(1, t*2.5)*pi*.5))*(1.-.96*t**power)
         half = width*taper*.5
         for i in range(columns):
             s = 2.*i/(columns-1)-1
@@ -225,10 +226,11 @@ _SWEEP = (
 )
 
 
-def append_windward(data):
+def append_windward(data, feather=False):
     """Alternative to append_locks. Use on the fresh, unlayered portrait."""
     _cut(data, _SWEEP, True)
     rng = Random(24113)
+    wisps = Random(5141)
     for side in (1, -1):
         # The short edge of the original bob exposes the far inside of the
         # cut beneath each ear. Overlap layers from the jaw to the nape.
@@ -245,6 +247,47 @@ def append_windward(data):
                      (x-.07, y-.32, -3.65),
                      (x+.71, y-.72+.23*cos(i*3.), tip)]
             guide = [(a, b*side, c) for a, b, c in guide]
-            _lock(data, guide, 1.84-.17*cos(i*2.), rng, 0, False, tucked=True)
+            width = (2.0 if feather else 1.84)-.17*cos(i*2.)
+            _lock(data, guide, width, rng, 0, False, tucked=True, feather=feather)
             if i in (1, 3, 5):
-                _lock(data, guide, .74, rng, 1, False, tucked=True)
+                _lock(data, guide, .74, rng, 1, False, tucked=True, feather=feather)
+            if feather:
+                # Slightly longer and independently mobile sections soften
+                # the ends. Keep the roots beneath the previous ear cover.
+                for k in range(2):
+                    reach = wisps.uniform(.32, 1.08)
+                    bend = wisps.uniform(-.22, .4)
+                    layer = []
+                    for j, (px, py, pz) in enumerate(guide):
+                        t = j/(len(guide)-1)
+                        layer.append((px+.34*sin(2.7*t)+bend*t,
+                                      py+side*(.55*sin(2.9*t)+.33*k*t),
+                                      pz-reach*t**3))
+                    _lock(data, layer, .26 if k else .38, wisps, 0, False, tucked=True, feather=True)
+
+
+def append_briar(data):
+    """Softer jaw and temple ends with longer, fine secondary locks."""
+    append_windward(data, feather=True)
+    rng = Random(72972)
+    for side in (-1, 1):
+        for i, (width, *guide) in enumerate(TEMPLE):
+            # Angle loose wisps out then fold them in toward the jaw.
+            for k in range(3):
+                depth = rng.uniform(.12, .64)
+                twist = rng.uniform(-.5, .5)
+                length = rng.uniform(-.48, .58)
+                path = []
+                for j, (x, y, z) in enumerate(guide):
+                    t = j/(len(guide)-1)
+                    along = sin(pi*t)
+                    inset = min(1., max(0., (y-6)/4)) if side < 0 else 0.
+                    px = x*(1-.11*inset)+twist*t+.22*along
+                    py = y-1.68*inset+depth*along+.31*t
+                    pz = z-length*t**3+.52*inset*t
+                    if j == 0:
+                        px *= .8
+                        py *= .76
+                        pz = 5+.78*(pz-5)
+                    path.append((px, side*py, pz))
+                _lock(data, path, .38+.16*width, rng, 2 if k else 1, False)
