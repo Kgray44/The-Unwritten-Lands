@@ -17,6 +17,15 @@ FLAGS = ("-unattended -nosplash -NoSound -NoLiveCoding -NoP4 -NoRestoreOpenAsset
 CHOICES = {"-"+name+mode: mat for name, mat in (("StormGlint", "M_CreekStorm"), ("CreekRain", "M_CreekRain"),
                                                 ("RainDrift", "M_CreekDrift"), ("Facet", "M_CreekFacets"))
            for mode in ("Saved", "Trial")}
+CHOICES.update({"-RingFixedTrial": "M_CreekRingFixed", "-RingAgeTrial": "M_CreekRingAge"})
+# Exact telemetry at the precision present in all six regular 054/055
+# captures. The overhead shot and future drainage routes need separate pins.
+RETURN_VIEW = {
+    "PosX": 6474.2534, "PosY": -2632.7925, "PosZ": 579.4520,
+    "Speed": 0., "Speed2D": 0.,
+    "ForwardX": .3783, "ForwardY": -.5289, "ForwardZ": -.7597,
+    "UpX": .4420, "UpY": -.6179, "UpZ": .6503,
+}
 WATER = "GPU/SingleLayerWater"
 COLUMNS = ("FrameTime", "GPUTime", WATER, "GPU/SingleLayerWaterDepthPrepass",
            "GPU/VolumetricCloudShadow", "GPU/VolumetricCloud", "PSO/PSOMisses", "PSO/PSOComputeMisses",
@@ -69,7 +78,8 @@ def parse(text):
                 "GENESIS_RILL reverse=92 width_cm=140..550", "GENESIS_BED digest="+BED,
                 "GENESIS_CHANNEL digest="+CHANNEL):
         take(re.escape(row))
-    take(r"GENESIS_PULLBACK case=return along_cm_s=-52\.130 aim=.{1,512}")
+    take(r"GENESIS_PULLBACK case=return along_cm_s=-52\.130 aim=<Struct 'Vector' "
+         r"\(0x[0-9a-fA-F]{16}\) \{x: 6593\.479707, y: -2799\.476551, z: 340\.051952\}>")
     take(r"GENESIS_FACE selected=3 from=1\.000 sea=1\.000")
     take(r"GENESIS_FACE settled=3 air=2\.800 swell=1\.880")
     take(r"GENESIS_CREEK_FACE slot=3 title=Ocean Tempest rain=0\.657 runoff=0\.502")
@@ -84,6 +94,18 @@ def parse(text):
     take("Log file closed, .+")
     require(next(records, None) is None)
     return uid, arm
+
+
+def fixed_view(header, rows):
+    require(len(rows) == 360)
+    for field, expected in RETURN_VIEW.items():
+        name = "View/"+field
+        require(header.count(name) == 1)
+        i = header.index(name)
+        # Check both untrimmed ends too. A stationary but displaced view
+        # or a single one-frame jump can invalidate the temporal history.
+        require(all(i < len(row) and float(row[i]) == expected for row in rows))
+    return dict(route="v4-return", stationary_rows=len(rows), fields=len(RETURN_VIEW))
 
 
 def summarize(header, rows):
@@ -134,10 +156,11 @@ def check(log, profile, seen):
     require(uid.upper() not in seen)
     verify = lambda command: require(selector(command) == arm)
     header, rows, _ = Capture.read_csv(profile, expected_id=uid, check_command=verify, rain_profile=True)
+    view = fixed_view(header, rows)
     stats = summarize(header, rows)
     seen.add(uid.upper())
     return dict(material=CHOICES[arm], selector=arm, mode="fixed-step PIE", face=3, recipe=4,
-                rain_samples=24, retained=350, counters=stats, windows=windows(header, rows))
+                rain_samples=24, retained=350, view=view, counters=stats, windows=windows(header, rows))
 
 
 if __name__ == "__main__":
