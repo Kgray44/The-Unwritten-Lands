@@ -11,7 +11,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from EmbodimentFinish import desired_finish
+from EmbodimentFinish import desired_finish, fitted_head
 
 args = u.SystemLibrary.get_command_line().split()
 portrait_override = desired_finish(u,args)
@@ -28,10 +28,10 @@ if {arg.strip('"').lower() for arg in args} & {"-explorershots", "-benchmark", "
 expected = "SM_WindwardFace" if "-ExplorerClassicPortrait" not in args else "SM_WandererHead"
 if "-ExplorerBriar" in args:
     assert "-ExplorerClassicPortrait" not in args
-    expected = "SM_BriarFace"
+    expected = fitted_head(args)
 equipped = "-ExplorerOutfit" in args
 if portrait_override:
-    assert equipped and expected == "SM_BriarFace"
+    assert equipped and expected == fitted_head(args)
 finish = portrait_override or "M_BriarFace"
 
 
@@ -54,7 +54,7 @@ def verify(_delta):
                 if not wardrobe or not wardrobe.portrait:
                     return
                 assert wardrobe.portrait.get_editor_property("static_mesh").get_name() == expected
-                if expected == "SM_BriarFace":
+                if expected == fitted_head(args):
                     face = wardrobe.portrait.get_material(0)
                     assert face.get_editor_property("parent").get_name() == finish
                 tunic = "SK_RidgeTunic" if "-ExplorerRidge" in args else "SK_HillTunic"
@@ -64,7 +64,7 @@ def verify(_delta):
         if equipped:
             u.log(f"EMBODY_TUNIC PASS copies=4 asset={tunic}")
         u.log(f"EMBODY_BENCH PASS copies=4 portrait={expected if equipped else 'none'}"
-              + (f" finish={finish}" if equipped and expected == "SM_BriarFace" else ""))
+              + (f" finish={finish}" if equipped and expected == fitted_head(args) else ""))
     except Exception:
         u.log_error(traceback.format_exc())
         u.log_error("EMBODY_BENCH FAIL")

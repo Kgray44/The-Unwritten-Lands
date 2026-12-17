@@ -54,6 +54,10 @@ def reel(path):
             face += " sheen control"
     elif control:
         raise ValueError("Linden required for sheen control")
+    if "-explorerrowan" in {k.lower() for k in args}:
+        if control:
+            raise ValueError("Keep sheen comparisons on Briar")
+        face += " Rowan"
     return face,files,samples
 
 

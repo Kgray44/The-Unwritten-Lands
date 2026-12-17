@@ -11,7 +11,7 @@ from PIL import Image
 
 from EmbodimentPortrait import remove_clear_shell
 from EmbodimentPortraitProbe import SOURCE, aperture
-from EmbodimentTresses import append_locks, append_windward, append_briar
+from EmbodimentTresses import append_locks, append_windward, append_briar, append_rowan
 
 
 def underside(points, faces, color, normals, uv, atlas, yaw):
@@ -148,6 +148,21 @@ def check(build, atlas):
     assert np.all((0 <= color) & (color <= 1))
     tx, ty = (uv[first:]*2048).astype(int).T
     assert (atlas[ty, tx, 3] >= 250).all()
+    if build==append_rowan:
+        original = json.loads((SOURCE / "PortraitMesh.json").read_text(encoding="ascii"))
+        remove_clear_shell(original)
+        append_briar(original)
+        for key in ("faces","uv","colors"):
+            assert original[key]==data[key]
+        before = np.asarray(original["vertices"])
+        move = points-before
+        affected = move[:,1]>0.
+        assert np.all(move[:,(0,2)]==0.) and move[:,1].min()==0.
+        assert np.all(move[:first]==0.) and np.all(move[color[:,3]==0.]==0.)
+        assert 0.<move[:,1].max()<1.4 and points[affected,1].max()<-7.55
+        assert np.all(np.asarray(original["normals"])[~affected]==normals[~affected])
+        print("Rowan tucked vertices",affected.sum(),"peak cm",round(move[:,1].max(),3))
+        check_eye_clearance(points, faces, color, uv, atlas, hazel=True, willow=True, linden=True)
     if build in (append_windward, append_briar):
         assert points[first:, 2].max() < 17.4
         check_eye_clearance(points, faces, color, uv, atlas)
@@ -175,4 +190,6 @@ if __name__ == "__main__":
     assert (after < .10*before).all()
     latest = check(append_briar, texture)
     assert (latest < .10*before).all()
+    tucked = check(append_rowan, texture)
+    assert (tucked < .10*before).all()
     print("EMBODY_WINDWARD_CUT PASS")

@@ -187,8 +187,16 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
                     TEXT("/Game/UnwrittenLands/Characters/Tailor/SK_HillBoots.SK_HillBoots"));
                 if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerBriar")))
                 {
-                    Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
-                        TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_BriarFace.SM_BriarFace"));
+                    if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerRowan")) &&
+                        FParse::Param(FCommandLine::Get(), TEXT("ExplorerLinden")) &&
+                        FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_RowanFace")))
+                    {
+                        Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
+                            TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_RowanFace.SM_RowanFace"));
+                    }
+                    if (!Dress->PortraitAsset)
+                        Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
+                            TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_BriarFace.SM_BriarFace"));
                     if (Dress->PortraitAsset && FParse::Param(FCommandLine::Get(), TEXT("ExplorerLinden")))
                         Dress->PortraitFinish = LoadObject<UMaterialInterface>(nullptr,
                             TEXT("/Game/UnwrittenLands/Characters/Portrait/M_LindenFace.M_LindenFace"));

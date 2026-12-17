@@ -232,6 +232,26 @@ def remove_clear_shell(data):
     data["faces"] = triangles
 
 
+def author_rowan(u):
+    from EmbodimentTresses import append_rowan
+
+    name = "SM_RowanFace"
+    assets = u.EditorAssetLibrary
+    if assets.does_asset_exist(ROOT + "/" + name):
+        raise RuntimeError("Preserving existing " + name)
+    mat = assets.load_asset(ROOT + "/" + LINDEN)
+    assert isinstance(mat,u.Material)
+    source = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())) / "Local/Anatomy"
+    data = json.loads((source / "PortraitMesh.json").read_text(encoding="ascii"))
+    assert len(data["faces"])==19734
+    remove_clear_shell(data)
+    append_rowan(data)
+    assert len(data["vertices"])==21689 and len(data["faces"])==31644
+    mesh = build_face(u,lod_data=data,name=name,mat=mat)
+    assert assets.save_loaded_asset(mesh,False)
+    u.log("EMBODY_PORTRAIT PASS "+mesh.get_path_name())
+
+
 def author_finish(u, name):
     assets = u.EditorAssetLibrary
     if assets.does_asset_exist(ROOT + "/" + name):
@@ -329,8 +349,10 @@ if __name__ == "__main__":
     options = ue.SystemLibrary.get_command_line().split()
     assert "-unattended" in options and "-AuthorWanderer" in options
     try:
-        assert len(set(options) & {"-AuthorLinden", "-AuthorWillow", "-AuthorHazel", "-AuthorBriarFace", "-AuthorWindwardFace"}) <= 1
-        if "-AuthorLinden" in options:
+        assert len(set(options) & {"-AuthorRowan", "-AuthorLinden", "-AuthorWillow", "-AuthorHazel", "-AuthorBriarFace", "-AuthorWindwardFace"}) <= 1
+        if "-AuthorRowan" in options:
+            author_rowan(ue)
+        elif "-AuthorLinden" in options:
             author_finish(ue, LINDEN)
         elif "-AuthorWillow" in options:
             author_finish(ue, WILLOW)

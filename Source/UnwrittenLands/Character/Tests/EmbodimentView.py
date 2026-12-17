@@ -8,7 +8,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from EmbodimentFinish import desired_finish
+from EmbodimentFinish import desired_finish, fitted_head
 from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().split()
@@ -73,7 +73,7 @@ def tick(dt):
                 u.log("EMBODY_REFIT PASS Ridge before perspective changes")
             if portrait_override:
                 head = pawn.get_component_by_class(u.ExplorerWardrobe).portrait
-                assert head.get_editor_property("static_mesh").get_name() == "SM_BriarFace"
+                assert head.get_editor_property("static_mesh").get_name() == fitted_head(args)
                 assert head.get_material(0).get_editor_property("parent").get_name() == portrait_override
                 u.log("EMBODY_HAZEL PASS owner portrait before perspective changes")
             evaluation = pawn.mesh.get_editor_property("visibility_based_anim_tick_option")

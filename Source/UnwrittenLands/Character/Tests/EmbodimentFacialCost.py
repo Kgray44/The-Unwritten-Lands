@@ -11,7 +11,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from EmbodimentFinish import desired_finish
+from EmbodimentFinish import desired_finish, fitted_head
 from GenesisPlayer import player_launched
 
 flags = {w.lower().strip('"') for w in u.SystemLibrary.get_command_line().split()}
@@ -82,7 +82,7 @@ def tick(dt):
             assert pawn == actor and pc.get_view_target() == pawn
             wardrobe = pawn.get_component_by_class(u.ExplorerWardrobe)
             head = wardrobe.portrait
-            assert head.is_visible() and head.get_editor_property("static_mesh").get_name() == "SM_BriarFace"
+            assert head.is_visible() and head.get_editor_property("static_mesh").get_name() == fitted_head(flags)
             assert head.get_material(0).get_editor_property("parent").get_name() == expected
             assert abs(pawn.get_component_by_class(u.CameraComponent).get_editor_property("field_of_view")-45.) < .1
             offset = lens.get_camera_location()-pawn.get_actor_location()
@@ -100,7 +100,7 @@ def tick(dt):
                 cmd("CsvProfile STOP")
                 assert (offset-focus).length() < .2
         if frames == 220:
-            finish(f"PASS copies=1 portrait=SM_BriarFace finish={expected} FOV=45 distance_cm=84")
+            finish(f"PASS copies=1 portrait={fitted_head(flags)} finish={expected} FOV=45 distance_cm=84")
             return
         frames += 1
     except Exception:

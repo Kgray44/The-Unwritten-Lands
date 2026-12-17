@@ -11,7 +11,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from EmbodimentFinish import desired_finish
+from EmbodimentFinish import desired_finish, fitted_head
 from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().lower().split()
@@ -81,6 +81,7 @@ def tick(dt):
         mode = u.PropertyAccessChangeNotifyMode.NEVER
         if start is None:
             if portrait_override:
+                assert wardrobe.portrait.get_editor_property("static_mesh").get_name()==fitted_head(args)
                 assert wardrobe.portrait.get_material(0).get_editor_property("parent").get_name() == portrait_override
             if "-lindensheencontrol" in args:
                 assert portrait_override=="M_LindenFace"

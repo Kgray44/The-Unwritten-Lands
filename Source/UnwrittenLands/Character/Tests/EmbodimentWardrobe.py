@@ -9,7 +9,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from EmbodimentFinish import desired_finish
+from EmbodimentFinish import desired_finish, fitted_head
 from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().split()
@@ -444,7 +444,7 @@ def tick(dt):
                 if local > 3.74+k*.61:
                     assert abs(mat.get_scalar_parameter_value("HairWetness")-outfit.hair_wetness)<.001
                     if "-ExplorerClassicPortrait" not in args:
-                        expected = "SM_BriarFace" if "-ExplorerBriar" in args else "SM_WindwardFace"
+                        expected = fitted_head(args) if "-ExplorerBriar" in args else "SM_WindwardFace"
                         assert outfit.portrait.get_editor_property("static_mesh").get_name() == expected
                         control = mat.get_vector_parameter_value("FaceMotion")
                         assert 0. <= outfit.lid_tension <= .191 and abs(control.r-outfit.lid_tension)<.001

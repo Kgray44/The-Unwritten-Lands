@@ -291,3 +291,39 @@ def append_briar(data):
                         pz = 5+.78*(pz-5)
                     path.append((px, side*py, pz))
                 _lock(data, path, .38+.16*width, rng, 2 if k else 1, False)
+
+
+def _comb(x,y,z):
+    """Draw the high, tucked side inward to a curved temple silhouette."""
+    def fade(lo,hi,t):
+        a = min(1.,max(0.,(t-lo)/(hi-lo)))
+        return a*a*(3.-2.*a)
+
+    # Ease the outer curls over the temple. The innermost hair must
+    # stay put, with room for the Linden material's damp inward motion.
+    limit = max(7.55,9.25-.078*max(0.,z-6.)**2-.043*max(0.,x-1.6)**2)
+    outside = max(0.,-y-limit)
+    height = fade(1.,5.,z)*(1.-fade(12.,14.,z))
+    forward = fade(-8.,-2.,x)*(1.-fade(6.8,8.5,x))
+    return y+.47*forward*height*outside**2/(outside+.38)
+
+
+def append_rowan(data):
+    """Fit a new set of locks over the unchanged base, with no extra cards."""
+    start = len(data["vertices"])
+    append_briar(data)
+    for i in range(start,len(data["vertices"])):
+        x,y,z = data["vertices"][i]
+        tucked = _comb(x,y,z)
+        if tucked==y:
+            continue
+        # Inverse transpose of (x,comb(x,y,z),z) at this point. Preserve
+        # the authored roundness across each ribbon as the arc turns.
+        h = .0001
+        dx = (_comb(x+h,y,z)-_comb(x-h,y,z))/(2*h)
+        dy = (_comb(x,y+h,z)-_comb(x,y-h,z))/(2*h)
+        dz = (_comb(x,y,z+h)-_comb(x,y,z-h))/(2*h)
+        assert dy>.30
+        a,b,c = data["normals"][i]
+        data["vertices"][i] = (x,tucked,z)
+        data["normals"][i] = _unit((a-dx*b/dy,b/dy,c-dz*b/dy))

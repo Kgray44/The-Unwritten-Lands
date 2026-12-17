@@ -13,7 +13,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from EmbodimentFinish import desired_finish
+from EmbodimentFinish import desired_finish, fitted_head
 from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().split()
@@ -186,7 +186,7 @@ def check(dt):
                     heads = [p.get_component_by_class(u.ExplorerWardrobe).portrait for p in pawns]
                     finishes = [head.get_material(0) for head in heads]
                     assert len({m.get_path_name() for m in finishes}) == 4
-                    assert all(head.get_editor_property("static_mesh").get_name() == "SM_BriarFace"
+                    assert all(head.get_editor_property("static_mesh").get_name() == fitted_head(args)
                                for head in heads)
                     assert all(m.get_editor_property("parent").get_name() == portrait_override
                                for m in finishes)
