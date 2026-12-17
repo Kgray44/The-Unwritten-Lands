@@ -18,7 +18,7 @@ from EmbodimentRainCheck import read, require
 RUN = slice(34,117)
 
 
-def capture(file):
+def capture(file,*,candidate=False):
     raw = file.read_text(encoding="utf-8-sig")
     rows,poses = read(raw)
     require("-capestride" in raw.lower() and "-checkexplorersheet" in raw.lower(),
@@ -30,6 +30,13 @@ def capture(file):
         require(len(data)==312 and all(int(i)==j and int(tick)==rows[j]["tick"]
                 for j,(tick,i,*_) in enumerate(data)),"Missing or stale "+prefix)
         return data
+    if candidate:
+        stitch = samples(r"STITCH i=(\d+) cm=([-\d.,]+)")
+        lengths = np.array([list(map(float,s.split(","))) for _,_,s in stitch])
+        require(lengths.shape==(312,21) and np.isfinite(lengths).all() and np.min(lengths)>.01,
+                "Missing or collapsed pin-to-first-row segment")
+        print("First row length range cm",lengths.min(),lengths.max(),
+              "longest at frame and pin",np.unravel_index(lengths.argmax(),lengths.shape))
     swings = samples(r"SWING i=(\d+) yaw=([-\d.]+) origin=([-\d.,]+)")
     strips = samples(r"FALL i=(\d+) strips=([-\d.,]+)")
     base = np.array([[float(a),*map(float,b.split(","))] for _,_,a,b in swings])
@@ -69,7 +76,7 @@ def movement(data):
 
 def compare(control,trial):
     prior = capture(control)
-    current = capture(trial)
+    current = capture(trial,candidate=True)
     require(np.allclose(prior[2],current[2],atol=[.001,.001,.001,.01,.02,.02],rtol=0.),
             "Different movement or exposure")
     require(np.max(abs(prior[1]-current[1]))<.03 and np.max(abs(prior[0][:,:,0]-current[0][:,:,0]))<.03,
