@@ -11,6 +11,21 @@ LOG = (BED+FLOW+STAMP)*3+JOIN
 
 
 class Reach(unittest.TestCase):
+    def test_adopted_053_reach_requires_separate_audit(self):
+        tag = "GENESIS_REACH prepared=1 verify=0 mismatches=0 vertices=68465 bytes=8456 walk_ms=29.9590\n"
+        text = LOG.replace(STAMP, tag)
+        replays.control("-ReachAudit", "audit")
+        result = replays.verify(text, "audit")
+        self.assertEqual(result["walk_ms"], [29.959]*3)
+        self.assertIsNone(result["checked_nodes"])
+        for flag in ("-ReachImmediate", "-ReachAudit", "-ReachVerify", "-Hidden=-ReachAudit"):
+            with self.assertRaises(ValueError):
+                replays.control(flag, None)
+        for a, b in (("prepared=1", "prepared=0"), ("verify=0", "verify=1"), ("mismatches=0", "mismatches=7"),
+                     ("bytes=8456", "bytes=0"), ("29.9590", "42.0000"), (tag, STAMP)):
+            with self.assertRaises(ValueError):
+                replays.verify(text.replace(a, b, 1), "audit")
+
     def test_isolate_experiments(self):
         for arm, selector in (("verify", "-ReachVerify"), ("terms", "-ReachTerms")):
             line = "UE -unattended "+selector

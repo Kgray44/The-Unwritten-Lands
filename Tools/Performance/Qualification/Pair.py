@@ -69,7 +69,7 @@ def require_glints(command, control):
         raise ValueError("Mismatched material control")
 
 
-def evidence(log, *, reach=None, glint_control=False, creek_lens=False):
+def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_pulse=False):
     if log.stat().st_size > 64 << 20:
         raise ValueError("Use one bounded log")
     with log.open(encoding="utf-8-sig", errors="replace") as stream:
@@ -87,7 +87,7 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False):
         return found[0]
 
     command = one(r"LogInit: Command Line: (.*)")
-    exclude_staging(text, creek_lens=creek_lens)
+    exclude_staging(text, creek_lens=creek_lens, shadow_pulse=shadow_pulse)
     LensEvidence.control(command, creek_lens)
     require_glints(command, glint_control)
     controls = list(re.finditer(r"GENESIS_PAIR_CONTROL[^\r\n]*", text))
@@ -98,7 +98,7 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False):
             raise ValueError("Missing or mixed material confirmation")
     elif controls:
         raise ValueError("Unexpected material control")
-    ReachEvidence.control(command, reach)
+    ReachEvidence.control(command, reach, shadow_pulse=shadow_pulse)
     if reach is None and "GENESIS_REACH" in text:
         raise ValueError("Use the reach diagnostic reader")
     if SHOT.search(command) or "-pairaudit" not in command.lower().split():
@@ -142,8 +142,8 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False):
     recipe = paired_recipe(text)
     if creek_lens and (recipe != 4 or glint_control or reach is not None or flow_control(command)):
         raise ValueError("Expected an isolated v4 creek lens diagnostic")
-    if reach is not None and recipe != 3:
-        raise ValueError("Reach diagnostics require the original reference island")
+    if reach is not None and recipe != (4 if reach == "audit" else 3):
+        raise ValueError("Wrong reference island for the selected reach diagnostic")
     return capture, dict(firs=trees[0], quality_groups=quality, recipe=recipe,
                          boulder_batches=sorted(int(n) for name, n in counts if name == "SM_BoulderFit"),
                          other_batches=sorted(int(n) for name, n in counts

@@ -39,12 +39,14 @@ EVENTS = {"input": "input.", "shader": "shader", "pso": "pso", "gc": "garbagecol
 STAGING = re.compile(r'(?:^|[\s",=])-(?:ground|arrival|pipelineaudit)|-rillindex|'
                      r'GENESIS_(?:GROUND_|ARRIVAL|PIPELINE\b|RILL_INDEX)', re.I)
 CAMERA = re.compile(r'-creeklenspair|GENESIS_LENS\b', re.I)
+PULSE = re.compile(r'-cloudshadowpulse|GENESIS_SHADOW_PULSE|r\.VolumetricCloud\.ShadowMap\b', re.I)
 
 
-def exclude_staging(text, *, creek_lens=False):
+def exclude_staging(text, *, creek_lens=False, shadow_pulse=False):
     # 049 can change the build order without emitting a receipt. Ordinary
     # BED_LAYOUT markers are expected on the editor route and stay valid.
-    if STAGING.search(text) or (not creek_lens and CAMERA.search(text)):
+    if (STAGING.search(text) or (not creek_lens and CAMERA.search(text))
+            or (not shadow_pulse and PULSE.search(text))):
         raise ValueError("Separate staging, index and camera diagnostics from route timing")
 
 
@@ -63,9 +65,9 @@ def pace(values, target):
             "hitches_over_50_per_min": 60000 * sum(v > 50 for v in values) / elapsed}
 
 
-def read_csv(path, long_run=False, expected_id=None, *, check_command=None, creek_lens=False):
-    if creek_lens and not (expected_id and check_command):
-        raise ValueError("Camera diagnostic requires a bound log and route check")
+def read_csv(path, long_run=False, expected_id=None, *, check_command=None, creek_lens=False, shadow_pulse=False):
+    if (creek_lens or shadow_pulse) and not (expected_id and check_command):
+        raise ValueError("Diagnostic requires a bound log and route check")
     # Bound the raw input and retained cells before using FrameAudit's late-header reader.
     # For long runs project to pacing only before buffering any rows.
     if path.stat().st_size > (2 << 30 if long_run else 32 << 20):
@@ -130,7 +132,9 @@ def read_csv(path, long_run=False, expected_id=None, *, check_command=None, cree
             identifiers.append(trailer[i + 1].upper())
         if key.lower() == "[commandline]":
             command = ",".join(trailer[i + 1:])
-            exclude_staging(command, creek_lens=creek_lens)
+            exclude_staging(command, creek_lens=creek_lens, shadow_pulse=shadow_pulse)
+            if not check_command and re.search(r"-reach(?:immediate|audit|verify|terms)", command, re.I):
+                raise ValueError("Use the reach diagnostic reader")
             if not check_command and "-glintcontrol" in command.lower():
                 raise ValueError("Use the material control reader")
             if SHOT.search(command):
@@ -146,6 +150,8 @@ def read_csv(path, long_run=False, expected_id=None, *, check_command=None, cree
             raise ValueError("Capture hit byte limit")
     if expected_id is not None and identifiers != [expected_id.upper()]:
         raise ValueError("Capture and route log do not match")
+    if not shadow_pulse and any(PULSE.search(row[0]) for row in rows):
+        raise ValueError("Unexpected shadow pulse in the timed route")
     if any(SHOT.search(row[0]) for row in rows):
         raise ValueError("Screenshot event in timed run")
     return header, rows, sorted(flags)

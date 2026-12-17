@@ -26,6 +26,24 @@ def capture():
 
 
 class TestOpening(unittest.TestCase):
+    def test_worker_and_end_physics_are_distinct_and_keep_offsets(self):
+        h, rows, records = capture()
+        self.assertIsNone(op.analyze(h, rows, records)["physics_waits"])
+        h.extend(op.PHYSICS)
+        for row in rows:
+            row.extend(["0", "0"])
+        for i in (0, 5, 15, 20, len(rows)-6):
+            rows[i][-2:] = ["6", "7"]
+        rows[16][1], rows[-5][1] = "80", "90"
+        rows[20][-1] = ""
+        rows[21][-2:] = ["5", "10"]
+        result = op.analyze(h, rows, records)["physics_waits"]
+        self.assertEqual(result["first_raw"], [5, 15, len(rows)-6])
+        self.assertEqual(result["reported"], len(rows)-11)
+        self.assertEqual(result["same_row_over_33_3"], 1)
+        self.assertEqual(result["next_row_over_33_3"], 2)
+        self.assertEqual(result["context"][0]["raw"], 4)
+
     def test_cloud_visibility_edges_do_not_assume_synchronous_recovery(self):
         h, rows, events = capture()
         h.extend(["GPUTime", "GPU/VolumetricCloud", "Exclusive/RenderThread/EventWait/Visibility",
@@ -259,12 +277,14 @@ class TestOpening(unittest.TestCase):
              patch.object(op.Capture, "read_csv", return_value=(h, rows, op.FLAGS)) as reader, \
              patch.object(Path, "read_text", return_value=log) as source:
             report = op.check(Path("fixture"), Path("profile"))
-            reader.assert_called_once_with(Path("profile"), expected_id="ID", check_command=ANY, creek_lens=False)
+            reader.assert_called_once_with(Path("profile"), expected_id="ID", check_command=ANY,
+                                           creek_lens=False, shadow_pulse=False)
             verify = reader.call_args.kwargs["check_command"]
             verify(" ".join(op.REQUIRED))
             for trial in ("-SoilArm=Loam", "-SlateStudy", "-DepositTrial", "-CloudBudget=1", "-ViewAudit",
                           "-CloudPrelude=0", "-CloudMips", "-deterministic", "-fps=30", "-BudgetProbe",
-                          "-CreekFlowPair", "-CreekLensPair", "-ReachVerify", "-ReachTerms"):
+                          "-CreekFlowPair", "-CreekLensPair", "-ReachVerify", "-ReachTerms",
+                          "-ReachAudit", "-ReachImmediate", "-CloudShadowPulse"):
                 with self.assertRaises(ValueError):
                     verify(" ".join(op.REQUIRED | {trial}))
             with self.assertRaises(ValueError):

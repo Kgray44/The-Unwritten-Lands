@@ -8,7 +8,7 @@ import re
 
 from Tools import FrameAudit
 from Tools.Performance.Qualification import Capture, LensEvidence, Pair, ReachEvidence, SoilEvidence
-from Tools.Performance.Atmosphere import CloudEpisodes, CloudMips, Prelude
+from Tools.Performance.Atmosphere import CloudEpisodes, CloudMips, Prelude, Pulse
 from Tools.Performance.Governor import BudgetEvidence
 
 
@@ -28,9 +28,10 @@ SCOPES = ("GameThreadTime", "GPUTime", "GPU/VolumetricCloudShadow", "GPU/Volumet
           "GPU/ShadowDepths", "GPU/VolCloudReconstruction", "GPU/VolCloudComposeOverScene",
           "GPU/Unaccounted", "Exclusive/GameThread/EventWait",
           "Exclusive/RenderThread/EventWait/Visibility")
+PHYSICS = ("Exclusive/AllWorkers/Physics", "Exclusive/GameThread/EventWait/EndPhysics")
 GAUGES = ("RHI/DrawCalls", "PSO/PSOMisses", "PSO/PSOComputeMisses",
           "GPUMem/LocalUsedMB", "GPUMem/LocalBudgetMB")
-DETAIL = ("Exclusive/GameThread/UI", "Slate/GameThread/DrawWindows_Private",
+DETAIL = (*PHYSICS, "Exclusive/GameThread/UI", "Slate/GameThread/DrawWindows_Private",
           "Exclusive/GameThread/GarbageCollection", "Exclusive/GameThread/GarbageCollectionFull",
           "CPUUsage_Process", "CPUUsage_Idle", "RHIThreadTime", "DrawSceneCommand_StartDelay",
           "GPU/Basepass", "GPU/NaniteBasePass", "DrawCall/Basepass", CloudEpisodes.SKY,
@@ -178,7 +179,23 @@ def analyze(header, rows, expected):
         return dict(n=len(indices), also_slow=sum(dt[i] > 33.3 for i in indices),
                     counters=summarize(indices))
 
+    def physics_waits():
+        # Keep the worker and waiting thread independent, including neighboring
+        # raw frames. The CSV scopes may straddle different frame boundaries.
+        if not all(key in values for key in PHYSICS):
+            return None
+        paired = [i for i in range(5, len(dt)-5) if all(values[k][i] is not None for k in PHYSICS)]
+        elevated = [i for i in paired if all(values[k][i] > 5. for k in PHYSICS)]
+        around = sorted({i+d for i in elevated[:8] for d in (-1, 0, 1)})
+        keys = ("FrameTime", "GPUTime", "GameThreadTime", *PHYSICS)
+        return dict(reported=len(paired), both_over_5=len(elevated),
+                    same_row_over_33_3=sum(dt[i] > 33.3 for i in elevated),
+                    next_row_over_33_3=sum(i+1 < len(dt)-5 and dt[i+1] > 33.3 for i in elevated),
+                    first_raw=elevated[:8],
+                    context=[dict(raw=i, samples={k: values[k][i] for k in keys if k in values}) for i in around])
+
     return dict(raw=len(rows), anchors=marks, worst_retained_raw=peak, worst_context=context,
+                physics_waits=physics_waits(),
                 before_slow=preceding(True), before_ordinary=preceding(False),
                 quiet_before_slow=preceding(True, True), quiet_before_ordinary=preceding(False, True),
                 cloud_episodes=CloudEpisodes.episodes(values, window),
@@ -192,16 +209,19 @@ def analyze(header, rows, expected):
 
 
 def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_mips=False,
-          budget_probe=False, creek_flow=False, reach=None, glint_control=False, creek_lens=False):
+          budget_probe=False, creek_flow=False, reach=None, glint_control=False, creek_lens=False,
+          shadow_pulse=False):
     require(soil_arm is None or prelude is None)
     require(not creek_flow or (prelude is None and soil_arm is None))
-    require(reach is None or (not any((view_audit, cloud_mips, creek_flow, budget_probe)) and
+    require(reach is None or (not any((view_audit, cloud_mips and reach != "audit", creek_flow, budget_probe)) and
                               prelude is None and soil_arm is None))
     require(not glint_control or (not any((view_audit, cloud_mips, creek_flow, budget_probe))
                                  and reach is None and prelude is None and soil_arm is None))
     require(not creek_lens or (not any((view_audit, cloud_mips, creek_flow, budget_probe, glint_control))
                                and reach is None and prelude is None and soil_arm is None))
-    uid, scene = Pair.evidence(log, reach=reach, glint_control=glint_control, creek_lens=creek_lens)
+    require(not shadow_pulse or (cloud_mips and reach == "audit"))
+    uid, scene = Pair.evidence(log, reach=reach, glint_control=glint_control, creek_lens=creek_lens,
+                               shadow_pulse=shadow_pulse)
     require((scene["bank"] is not None) == creek_flow)
     require(scene["quality_groups"] == [2]*5 and scene["creek"] == dict(nodes=152, midpoints=133))
     text = log.read_text(encoding="utf-8-sig", errors="replace")
@@ -218,7 +238,8 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         Pair.require_flow(line, creek_flow)
         Pair.require_glints(line, glint_control)
         LensEvidence.control(line, creek_lens)
-        ReachEvidence.control(line, reach)
+        ReachEvidence.control(line, reach, shadow_pulse=shadow_pulse)
+        Pulse.control(line, shadow_pulse)
         SoilEvidence.check_command(line, soil_arm)
         Prelude.check_command(line, prelude)
 
@@ -230,7 +251,8 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     require(text.count("GENESIS_RUNOFF_PAIR PASS") == 1)
     records = [(int(i), k) for k, i in re.findall(
         r'CSVEvent "Cmd: ((?:Input\.|CsvProfile)[^"]+)" \[Frame (\d+)\]', text)]
-    header, rows, active = Capture.read_csv(profile, expected_id=uid, check_command=controls, creek_lens=creek_lens)
+    header, rows, active = Capture.read_csv(profile, expected_id=uid, check_command=controls,
+                                             creek_lens=creek_lens, shadow_pulse=shadow_pulse)
     require(FLAGS <= set(active) and not CHANGED.intersection("-"+k.lower() for k in active))
     require(re.findall(r"LogCsvProfiler: Display:\s+Frames : (\d+)", text) == [str(len(rows))])
     report = analyze(header, rows, records)
@@ -244,7 +266,8 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     report["post_capture_lens"] = scene["post_capture_lens"]
     report["glint_control"] = glint_control
     report["csv_gt_stall_warning"] = "Game thread stalled waiting for CSV processing thread" in text
-    report["reach"] = ReachEvidence.verify(text, reach)
+    report["reach"] = ReachEvidence.verify(text, reach, shadow_pulse=shadow_pulse)
+    report["shadow_pulse"] = Pulse.analyze(text, header, rows, report["anchors"][1][0], shadow_pulse)
     return report
 
 
@@ -260,13 +283,14 @@ if __name__ == "__main__":
     cli.add_argument("--creek-flow", action="store_true", help="Require the 047 pre-join bank-current checks")
     cli.add_argument("--glint-control", action="store_true", help="Require the 050 in-memory Glints control")
     cli.add_argument("--creek-lens", action="store_true", help="Require the separate 052 post-capture camera checks")
-    cli.add_argument("--reach", choices=ReachEvidence.ARMS, help="Isolate #17 pre-join river builds on 047 or 048")
+    cli.add_argument("--reach", choices=ReachEvidence.ARMS, help="Select 053 audit or a separate #17 v3 build")
+    cli.add_argument("--shadow-pulse", action="store_true", help="Require the 053 pulse with --reach audit --cloud-mips")
     args = cli.parse_args()
     try:
         result = check(args.log, args.profile, soil_arm=args.soil_arm, view_audit=args.view_audit,
                        prelude=args.prelude, cloud_mips=args.cloud_mips, budget_probe=args.budget_probe,
                        creek_flow=args.creek_flow, reach=args.reach, glint_control=args.glint_control,
-                       creek_lens=args.creek_lens)
+                       creek_lens=args.creek_lens, shadow_pulse=args.shadow_pulse)
         print(json.dumps(result, allow_nan=False, indent=2))
     except (OSError, ValueError, IndexError, OverflowError, ZeroDivisionError, csv.Error):
         cli.error("Invalid, mismatched or unsupported Tempest capture")
