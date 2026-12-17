@@ -49,6 +49,42 @@ int main()
         }
         X=Lag(Peak,-760.*.12,22.,.12,38.);
         assert(X>0. && X<38.);
+        FEyeMotion Eye;
+        double Return=180., Clock=0., Dip=0.;
+        for (int I=0; I<20; ++I)
+            assert(Eye.Sample(.01,0.,-800.,false,true,0.,0.,1.)==0.);
+        while (Clock<1.)
+        {
+            const double Dt=std::min(Step(),1.-Clock);
+            Clock+=Dt;
+            const double Before=Return;
+            Return=ReturnAngle(Return,Dt);
+            assert(Return>=0. && Return<=Before && Before-Return<=330.*Dt+1.e-8);
+            assert(ReturnAngle(-Before,Dt)==-Return);
+            const double Motion=Eye.Sample(Dt,0.,0.,true,false,0.,0.,1.);
+            assert(Motion>=-1.2 && Motion<=0.);
+            if (Clock>.8) assert(Motion==0.);
+            Dip=std::min(Dip,Motion);
+        }
+        assert(Dip<-1. && Return<.02);
+        assert(std::abs(Return-ReturnAngle(ReturnAngle(180.,.5),.5))<1.e-8);
+        Eye={};
+        Clock=0.;
+        double MaxBreath=0.;
+        while (Clock<4.4)
+        {
+            const double Dt=std::min(Step(),4.4-Clock);
+            Clock+=Dt;
+            const double B=Eye.Sample(Dt,0.,-140.,true,false,0.,1.,1.);
+            assert(std::abs(B)<=.18 && std::abs(B-.18*std::sin(Clock*6.283185307179586/4.4))<1.e-9);
+            MaxBreath=std::max(MaxBreath,B);
+        }
+        assert(MaxBreath>.179);
+        for (int I=0; I<400; ++I)
+            assert(std::abs(Eye.Sample(Step(),760.,0.,true,false,1.,1.,1.))<=.8);
+        assert(Eye.Sample(.02,760.,0.,true,false,0.,0.,0.)==0.);
+        assert(Eye.Sample(1.,760.,0.,true,false,1.,1.,1.)==0.);
+        assert(Eye.Sample(.02,760.,0.,true,false,1.,std::numeric_limits<double>::quiet_NaN(),1.)==0.);
         FBlend View;
         T=0.;
         double PrevBlend=0.;
@@ -87,6 +123,7 @@ int main()
             T+=Dt;
             assert(T<.8);
         }
+        std::printf("%d Hz landing %.4f cm idle %.4f cm recenter %.5f deg at 1s\n",Hz,Dip,MaxBreath,Return);
         std::printf("%d Hz sprint %.3f cm slope %.3f cm stop<0.5 %.4fs clear<0.1 %.4fs\n",Hz,Peak,Z,Rest,T);
     }
     assert(Lag(3.,1.,0.,.03,38.)==0.);

@@ -160,7 +160,8 @@ void UFreeGazeCamera::Discontinuity()
     bNearBody = false;
     Ahead = ThirdSocket = FVector::ZeroVector;
     ArmCm = 325.;
-    BobPhase = Sprint = 0.;
+    EyeMotion = {};
+    Sprint = 0.;
     Intent = {};
     Last = {};
     Cancel();
@@ -294,7 +295,10 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const double EyeWeight = Blend.Advance(First || Raised,Dt,SwitchSeconds,Snap);
     const double OpticalWeight = Raise.Advance(Raised,Dt,SwitchSeconds,Snap);
     if (!bHeld || Raised || First)
-        Orbit *= Immediate ? 0. : 1.-FreeGaze::Alpha(14.,Dt);
+    {
+        Orbit.Yaw = Snap ? 0. : FreeGaze::ReturnAngle(Orbit.Yaw,Dt);
+        Orbit.Pitch = Snap ? 0. : FreeGaze::ReturnAngle(Orbit.Pitch,Dt);
+    }
     // Preserve the existing menu viewfinder's pan, tilt, FOV and grading.
     FRotator Aim = Modal ? View.Rotation.GetNormalized() : (PC->GetControlRotation()+Orbit).GetNormalized();
     // Ordinary aim already respects the camera manager's limits. Clamping
@@ -320,8 +324,6 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     Ahead = Immediate ? FVector::ZeroVector :
         FMath::Lerp(Ahead,FVector(Lead.X,Lead.Y,0.),Ease);
     Sprint = Immediate ? 0. : FMath::Lerp(Sprint,Running,Ease);
-    if (!Immediate && Pawn->GetCharacterMovement()->IsMovingOnGround())
-        BobPhase = FMath::Fmod(BobPhase+Dt*FMath::Min(Speed,760.)*.023,2.*UE_DOUBLE_PI);
 
     FVector Start = Boom->GetComponentLocation()+Boom->TargetOffset;
     // An upward aim places the shoulder below the feet. Rotate the boom
@@ -340,8 +342,11 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const double Reach = FMath::Clamp(Gear ? double(Gear->EyeLead) : 0.,0.,FMath::Min(32.,Limit));
     // BaseEyeHeight is posture dependent. Only a small, bounded vertical
     // correction survives at the eye. Raw look never follows the skull.
-    const double Bob = Immediate || Raised ? 0. :
-        HeadMotion*FMath::Min(Speed/600.,1.)*FMath::Sin(BobPhase)*.8;
+    const auto* Movement = Pawn->GetCharacterMovement();
+    if (Snap || !Movement) EyeMotion = {};
+    const double Bob = Snap || !Movement ? 0. : (1.-OpticalWeight)*
+        EyeMotion.Sample(Dt,Speed,Velocity.Z,Movement->IsMovingOnGround(),Movement->IsFalling(),
+                         HeadMotion,Breathing,Landing);
     const double Height = FMath::Clamp(double(Pawn->BaseEyeHeight),0.,
         FMath::Max(0.,double(Capsule->GetScaledCapsuleHalfHeight())-2.));
     const double Drop = Expression.IsValid() ? 76.*FMath::Clamp(Expression->SeatedAmount(),0.f,1.f) : 0.;
@@ -390,7 +395,12 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
             return false;
         }
     }
-    const double Fov = View.FOV + (1.-EyeWeight)*Sprint*SprintDegrees*(View.FOV/90.);
+    // Keep the existing profile and inspection multiplier. The field
+    // viewfinder owns its own zoom and compensation while the menu is open.
+    const double UserFov = Profile && Profile->Options.FieldOfView ? Profile->Options.FieldOfView : 90.;
+    const double Normal = Submitted ? BaseFov : 90.;
+    const double EyeScale = !Modal && EyeFov>=65.f && EyeFov<=110.f ? EyeFov*90./(Normal*UserFov) : 1.;
+    const double Fov = FMath::Clamp(View.FOV*FMath::Lerp(1.+Sprint*SprintDegrees/90.,EyeScale,EyeWeight),5.,120.);
     View.FOV = float(FMath::Lerp(Fov,double(LensFov),OpticalWeight));
     if (Raised)
     {
@@ -435,6 +445,16 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     }
     const double Gap = TorsoGap();
     Present(EyeWeight>=.99 || Gap<(bNearBody ? 67. : 54.));
+    // Leave the global near clip untouched. Constrain the close camera
+    // locally so that the near corners stay inside the swept 12 cm probe
+    // for a landscape viewport up to 120 degrees horizontal FOV.
+    const double NearWeight = FMath::Max(EyeWeight,1.-FMath::SmoothStep(60.,125.,Gap));
+    if (NearWeight>0. || Hit.bBlockingHit)
+    {
+        const float Original = View.GetFinalPerspectiveNearClipPlane();
+        const float Close = FMath::Min(Original,4.f);
+        View.PerspectiveNearClipPlane = FMath::Lerp(Original,Close,Hit.bBlockingHit ? 1.f : float(NearWeight));
+    }
 
     const FGazeView Before = Last;
     Last = {View.Location, Aim, View.FOV, GFrameCounter, Length < Wanted-.01};
