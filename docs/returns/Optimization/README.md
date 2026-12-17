@@ -304,3 +304,12 @@ Core `d1d6960` and `codex/optimization-trials` through `87ae4f4`. The two intern
 * [O10](O10.md#059--steady-wind-in-both-orders) · Correct the population comparison. Direct had 8,269 patches, Reverse 8,361. Both orders show a GPU difference. **FAIL** for matched views and geometry. The final Reverse restoration did not reach the captured renderer counts. Keep grass and motion vectors unchanged.
 
 **NOT RUN** for live adoption, stable 60 Hz, packaged comparisons or owner review. Preserve the working checkpoint. No changes to authoritative world state. Omit the optional patch and use ordinary route flags for rollback.
+
+## 060 · Shoreline storage and fixed camera evidence
+
+Core `42e1187` plus `codex/optimization-trials` through `1fdf7d6`. Both internal reviewers examined the same 060-Coarse route and source. **PASS** for 221 combined offline tests on #9 and #18–26 and seven closed capture replays on the same temporary source tree. This includes the reviewed arrival lifetime at [#18](https://github.com/Kgray44/The-Unwritten-Lands/pull/18) `5cdbd71` and saved outlet at [#22](https://github.com/Kgray44/The-Unwritten-Lands/pull/22) `3ef46a5`.
+
+* [O04](O04.md#060--one-row-of-shoreline-indices) · [#26](https://github.com/Kgray44/The-Unwritten-Lands/pull/26) `56b5662` cuts the first-pass index array by 791,564 bytes with identical native replay on nine fixtures. **NOT RUN** for engine allocations or admissible timings. Preserve the second refinement pass and all visible detail.
+* [O10](O10.md#060--fixed-outlet-and-moving-paired-route) · The moving two-world PIE run averaged 42.82 engine Hz. **FAIL** for the 60 Hz target. The fixed outlet pair changed mesh and foam together. Separate both in a future admitted window.
+
+Keep the optional patches out of ordinary play pending Core integration. The primary checkout, human editor, player and package worker retain priority. No package or map changes by Optimization.
