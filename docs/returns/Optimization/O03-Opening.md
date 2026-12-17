@@ -240,3 +240,19 @@ Across the prior 31 captures and these two diagnostics, the physics counters wer
 These are separate medians. The early GPU group had usable positive local budget and usage readings on 31 of 35 rows, with minimum reported headroom of 661 MiB. No conclusion about the four missing pairs, transient residency or causation. The 053 control also acquired all eleven cloud-mask levels and did not have this severe stall. The additional 054 observers and changed materials prevent a controlled revision comparison.
 
 Next, measure the shadow switch during a reproduced slow start. Keep full shadows for the ordinary pass, use the existing diagnostic only for isolation and retain the volume, texture and render timing measurements. **NOT RUN** for a matched causal intervention or a packaged retest. No recommendation to lower shadows.
+
+## Command timing and the separate 055 pulse
+
+**PASS** at 52914f8 for five private capture replays. Each log has twelve command stamps that differ from their matched CSV event rows by a single constant within that capture. Project the first full T_CloudMask request and the first full residency observation through the **log prefix** only. Require a zero or one tick gap between each observer's stated frame and prefix. Reject a broken anchor, wrap or conflicting offsets. Report multiple projected positions when both worlds observe the same frame with different stamps. This is approximate log ordering. It cannot establish a GPU read or world attribution.
+
+| Capture | Prefix minus CSV row | Request near raw row | Full observation near raw row | Retained frames above 50 ms |
+|---|---:|---:|---:|---:|
+| 051-Repeat | 13 | 163 | 178 | 0 / 647 |
+| 053-Pair | 10 | 142 | 156–157 | 1 / 588 |
+| 053-Pulse | 10 | 122 | 134 | 0 / 573 |
+| 054-Pair | 10 | 44 | 59 | 36 / 428 |
+| 055-Pulse | 10 | 123 | 135 | 0 / 627 |
+
+The 054 high-GPU interval ended at raw 39, before either projected observation. That ordering weakens an explanation based solely on reaching full mask residency. The 055-Pulse label belongs to a closed diagnostic collected during development after 054. Its executable and map hash are unconfirmed. Keep the diagnostic outside release comparisons.
+
+055-Pulse requested shadow off at raw 17 and restoration at 58. Shadow time read zero on 18–58 inclusive. Volume remained positive on all 41 rows. Both observed lags were one row compared with two on 053-Pulse. Median GPU was 18.122 ms before the first command, 22.949 ms during the off request and 22.591 ms from restoration until sprint release. Whole retained frame / GPU p95 was 24.858 / 23.098 ms. **NOT RUN** for a pulse during an actual severe episode. Keep the ordinary launch unchanged. Reuse the existing temporary diagnostic if the problem recurs during an admitted test.

@@ -230,3 +230,7 @@ Optimization lead on `codex/optimization-trials` returned 5df5d29, 0b29433 and 0
 | [O10](O10.md#054--combined-observers-and-fixed-camera-replay) | **PASS** for 168 offline tests on 054 with #9, #18, #19 and #20 together, and five distinct real profiles | Retain the four observer checks separately from uninstrumented controls |
 
 No new game default. Omit the trial and use Core's saved settings to revert. **NOT RUN** for a sustained before/after benchmark, native rendered improvement, GPU visual parity or owner acceptance. The local guard checks cooperative writes. Other applications, cloud processes and programs that did not load the rule remain outside its control.
+
+### Cloud diagnostics after 054
+
+52914f8 adds [command alignment](O03-Opening.md#command-timing-and-the-separate-055-pulse) to O03 and O10 on the same branch. **PASS** for 169 combined tests, five command timelines and the distinct 055-Pulse diagnostic. Both pulse runs began without the severe stall. **NOT RUN** for a shadow intervention during a reproduced slow start. Omit the diagnostic switches for ordinary play.
