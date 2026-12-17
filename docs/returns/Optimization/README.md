@@ -313,3 +313,14 @@ Core `42e1187` plus `codex/optimization-trials` through `1fdf7d6`. Both internal
 * [O10](O10.md#060--fixed-outlet-and-moving-paired-route) · The moving two-world PIE run averaged 42.82 engine Hz. **FAIL** for the 60 Hz target. The fixed outlet pair changed mesh and foam together. Separate both in a future admitted window.
 
 Keep the optional patches out of ordinary play pending Core integration. The primary checkout, human editor, player and package worker retain priority. No package or map changes by Optimization.
+
+## 061 · Memory gaps and chart submission
+
+Core `2090685` plus `codex/optimization-trials` through `ec6e61a`. Both internal reviewers inspected the frozen 061 lighting matrix and fixed Storm route. **PASS** for 232 combined offline tests across #9 and #18–27, eleven closed 058–061 replays and a standalone native chart replay. All optional hooks remain off.
+
+* [O06](O06.md#061--missing-gpu-memory-observations) · Local readings covered only 58.52% of retained Storm time. Use the new separate write-count diagnostic before adjusting pressure policy.
+* [O07](O07.md#061--verify-chart-submission) · [#27](https://github.com/Kgray44/The-Unwritten-Lands/pull/27) `f5757db` gives Wayfinder a print-only proposal to verify Canvas submission with wall timing. Live audit **NOT RUN**.
+* [O04](O04.md#061--reflections-and-rain) · [#22](https://github.com/Kgray44/The-Unwritten-Lands/pull/22) `73e8738` protects 061 lighting during the optional rain experiment.
+* [O10](O10.md#061--outlet-controls-and-frame-pacing) · 061 Host averaged 39.75 engine Hz. **FAIL** for the 60 Hz target. No measured speedup in Storm.
+
+No shared UI, material, map or package changes. Core owns live integration, editor admission and publication.
