@@ -67,6 +67,8 @@ def input_type(source, component):
     if component in ("A","R","G","B"):
         return "float"
     assert not component
+    if source.kind == "MaterialExpressionTextureObjectParameter":
+        return "Texture2D"
     if source.kind == "MaterialExpressionTextureCoordinate":
         return "float2"
     if source.kind in ("MaterialExpressionScalarParameter", "MaterialExpressionTwoSidedSign",
@@ -106,7 +108,18 @@ def check(dxc):
     assert smile[vertex].wires["LidLiftCm"][0].default_value==.08
     chestnut = assemble(CHESTNUT)
     assert set(chestnut)==set(smile)
-    assert {k for k in smile if smile[k].code!=chestnut[k].code} == {color}
+    assert {k for k in smile if smile[k].code!=chestnut[k].code} == {color,vertex}
+    assert set(chestnut[vertex].wires)==set(smile[vertex].wires)|{"Contact","Flow","FullCut"}
+    jaw = chestnut[vertex].wires["Contact"][0]
+    assert jaw.parameter_name=="JawContact" and jaw.default_value==0.
+    assert "freeTip > 0." in chestnut[vertex].code and "hair*Weight" in chestnut[vertex].code
+    assert chestnut[vertex].wires["Flow"][0].parameter_name=="HairFlow"
+    assert chestnut[vertex].wires["FullCut"][0].parameter_name=="UseHairFlow"
+    assert chestnut[vertex].wires["FullCut"][0].default_value==0.
+    assert "comb += bodyMotion;" in chestnut[vertex].code
+    assert chestnut[vertex].code.count("Texture2DSampleLevel(Flow,FlowSampler,")==2
+    assert chestnut[vertex].code.split("float3 bodyMotion")[0].rstrip()==smile[vertex].code.split("// Break up")[0].rstrip()
+    assert chestnut[vertex].code.split("return comb +")[-1]==smile[vertex].code.split("return comb +")[-1]
     assert set(chestnut[color].wires)==set(smile[color].wires)|{"CombContrast"}
     control = chestnut[color].wires["CombContrast"][0]
     assert control.parameter_name=="CombContrast" and control.default_value==.86
@@ -117,6 +130,8 @@ def check(dxc):
                 target,semantic = ("vs_6_0","SV_Position") if prop==vertex else ("ps_6_0","SV_Target")
                 path = Path(tmp) / f"{name}_{prop}.hlsl"
                 pins = "\n".join(f"{input_type(*wire)} {key};" for key,wire in node.wires.items())
+                if "Flow" in node.wires:
+                    pins += "\nSamplerState FlowSampler;\n#define Texture2DSampleLevel(T,S,U,L) T.SampleLevel(S,U,L)"
                 result = "float" if prop == specular else "float3"
                 output = "custom().xxxx" if prop == specular else "float4(custom(),1.)"
                 path.write_text(pins+"\n"+result+" custom(){\n"+node.code+"\n}\nfloat4 main() : "+

@@ -1,6 +1,10 @@
 #include "ExplorerWardrobe.h"
 
 #include "ExplorerDrape.h"
+#include "ExplorerLocks.h"
+#include "Engine/Texture2D.h"
+#include "Engine/StaticMesh.h"
+#include "RHITypes.h"
 #include "ExplorerGear.h"
 #include "ExplorerExpression.h"
 #include "ExplorerPresence.h"
@@ -62,21 +66,104 @@ struct FExplorerHair
         FVector Wind=FVector::ZeroVector;
     };
     FGroup Groups[3];
+    using FSolver=ExplorerLocks::Rig;
+    TUniquePtr<FSolver> Guides;
+    struct FField
+    {
+        FUpdateTextureRegion2D Region{0,0,0,0,FSolver::Width,2*FSolver::Rings};
+        FFloat16Color Samples[FSolver::Count];
+    };
+
+    static UTexture2D* CreateField()
+    {
+        // Per-wearer transient data, linear signed displacement in cm.
+        // X wraps at the part. Y is clamped to the two sets of row centres.
+        uint8 Zero[sizeof(FFloat16Color)*FSolver::Count]={};
+        auto* Data=UTexture2D::CreateTransient(FSolver::Width,2*FSolver::Rings,
+            PF_FloatRGBA,NAME_None,TConstArrayView64<uint8>(Zero,sizeof(Zero)));
+        if (Data)
+        {
+            Data->SRGB=false;
+            Data->NeverStream=true;
+            Data->Filter=TF_Bilinear;
+            Data->AddressX=TA_Wrap;
+            Data->AddressY=TA_Clamp;
+            Data->UpdateResource();
+        }
+        return Data;
+    }
+
+    static ExplorerLocks::Vec Point(const FVector& P) { return {P.X,P.Y,P.Z}; }
+
+    void Simulate(const FTransform& Frame,UTexture2D& Field,double Dt,float Wet,
+                  const FExplorerAppearance& Look,float Response,float Gravity)
+    {
+        CSV_SCOPED_TIMING_STAT_GLOBAL(WandererGuides);
+        if (!Guides) Guides=MakeUnique<FSolver>();
+        FSolver::Inputs Load;
+        Load.Head.Origin=Point(Frame.GetLocation());
+        Load.Head.Front=Point(Frame.GetRotation().GetAxisX());
+        Load.Head.Right=Point(Frame.GetRotation().GetAxisY());
+        Load.Head.Up=Point(Frame.GetRotation().GetAxisZ());
+        for (int I=0; I<3; ++I) Load.Wind[I]=Point(Groups[I].Wind);
+        Load.Moisture=Wet;
+        Load.Clump=Look.RainClumping;
+        Load.Response=Look.HairResponse;
+        Load.Bounce=Response;
+        Load.Gravity=Gravity;
+        const bool bAdvanced=Guides->Advance(Load,Dt,bReset);
+        CSV_CUSTOM_STAT_GLOBAL(WandererAdvances,int32(bAdvanced),ECsvCustomStatOp::Accumulate);
+        (void)bAdvanced;
+        // Retain the old three readouts as samples of the actual simulated
+        // outer layer. They are no longer the drives for the visible hair.
+        constexpr int Sectors[3]={12,18,6};
+        for (int I=0;I<3;++I)
+        {
+            const auto V=Guides->Nodes[FSolver::Layer+5*FSolver::Width+Sectors[I]].Shift;
+            Groups[I].Drift=Frame.TransformVectorNoScale(FVector(V.X,V.Y,V.Z)).GetClampedToMaxSize(2.5);
+        }
+        // The render thread owns a frozen copy until upload completion.
+        // Do not capture the actor, material, component or mutable solver.
+        auto Upload=MakeShared<FField,ESPMode::ThreadSafe>();
+        for (int I=0; I<FSolver::Count; ++I)
+        {
+            const auto V=Guides->SurfacePoint(I);
+            Upload->Samples[I]=FFloat16Color(FLinearColor(float(V.X),float(V.Y),float(V.Z),1.f));
+        }
+        Field.UpdateTextureRegions(0,1,&Upload->Region,FSolver::Width*sizeof(FFloat16Color),
+            sizeof(FFloat16Color),reinterpret_cast<uint8*>(Upload->Samples),
+            [Upload](uint8*,const FUpdateTextureRegion2D*) { (void)Upload; });
+    }
+
     FQuat PreviousFacing=FQuat::Identity;
     bool bReset=true;
 
     void Update(const UStaticMeshComponent& Head, UMaterialInstanceDynamic& Mat, double Dt,
-                float Saturation, const FExplorerAppearance& Look, float Response, FVector& Out)
+                float Saturation, const FExplorerAppearance& Look, float Response, float Gravity, UTexture2D* Field, FVector& Out)
     {
         CSV_SCOPED_TIMING_STAT_GLOBAL(WandererHair);
         if (Dt<=0.) return;
         static const FName Params[]={ TEXT("HairDrift"), TEXT("TempleL"), TEXT("TempleR") };
         static const FVector Anchors[]={ {-8.,0.,6.}, {3.,-8.,9.}, {3.,8.,9.} };
         const FTransform Frame=Head.GetComponentTransform();
-        const bool Reorient=Response>0.f && ExplorerDynamics::HeadCut(Frame.GetRotation() | PreviousFacing);
+        const bool Reorient=(Response>0.f || Gravity>0.f) && ExplorerDynamics::HeadCut(Frame.GetRotation() | PreviousFacing);
         PreviousFacing=Frame.GetRotation();
+        const FVector Up=Frame.GetRotation().GetAxisZ();
+        const FVector Transverse=Up*Up.Z-FVector::UpVector;
         const FVector Front=Head.GetForwardVector();
         Mat.SetVectorParameterValue(TEXT("Facing"),FLinearColor(Front.X,Front.Y,Front.Z));
+        if (Field)
+        {
+            Simulate(Frame,*Field,Dt,Saturation,Look,Response,Gravity);
+            for (int I=0;I<3;++I)
+            {
+                const FVector D=Groups[I].Drift;
+                Mat.SetVectorParameterValue(Params[I],FLinearColor(D.X,D.Y,D.Z));
+            }
+            Out=Groups[0].Drift;
+            bReset=false;
+            return;
+        }
         for (int i=0;i<3;++i)
         {
             auto& Lock=Groups[i];
@@ -100,7 +187,14 @@ struct FExplorerHair
             {
                 const FVector Air=Lock.Wind-(Travel*(.01/Dt)).GetClampedToMaxSize(15.);
                 const ExplorerDynamics::FHairSpring Spring(i,Saturation,Look.HairResponse);
-                const FVector Goal=(Air*Spring.Catch).GetClampedToMaxSize(Spring.Reach);
+                FVector Goal=Air*Spring.Catch;
+                if (Gravity>0.f)
+                {
+                    const double Free=ExplorerDynamics::FHairSpring::FreeLengthCm(i,Gravity,
+                        Saturation,Look.RainClumping);
+                    Goal+=(Transverse*Free).GetClampedToMaxSize(1.6);
+                }
+                Goal=Goal.GetClampedToMaxSize(Spring.Reach);
                 Spring.Advance(Lock.Drift,Lock.Rate,Goal,Dt);
                 Lock.Drift=Lock.Drift.GetClampedToMaxSize(2.5);
             }
@@ -111,6 +205,14 @@ struct FExplorerHair
         bReset=false;
     }
 };
+
+FVector UExplorerWardrobe::GetHairGuideOffset(int32 Index) const
+{
+    if (!Hair || !Hair->Guides || Index<0 || Index>=ExplorerLocks::Rig::Count)
+        return FVector::ZeroVector;
+    const auto P=Hair->Guides->SurfacePoint(Index);
+    return FVector(P.X,P.Y,P.Z);
+}
 
 void UExplorerWardrobe::SetAppearance(const FExplorerAppearance& NewLook)
 {
@@ -619,8 +721,36 @@ void UExplorerWardrobe::BeginPlay()
                                                  Bind.UnrotateVector(HeadOffset)));
         Portrait->RegisterComponent();
         Face=Portrait->CreateDynamicMaterialInstance(0,PortraitFinish.Get());
+        if (Face && bFitHairAtJaw) Face->SetScalarParameterValue(TEXT("JawContact"),1.f);
         Hair=MakeShared<FExplorerHair>();
+        if (Face && bSimulateHairVolume)
+        {
+            HairField=FExplorerHair::CreateField();
+            if (HairField)
+            {
+                Face->SetTextureParameterValue(TEXT("HairFlow"),HairField.Get());
+                Face->SetScalarParameterValue(TEXT("UseHairFlow"),1.f);
+                if (Face->K2_GetTextureParameterValue(TEXT("HairFlow"))!=HairField.Get() ||
+                    Face->K2_GetScalarParameterValue(TEXT("UseHairFlow"))!=1.f)
+                {
+                    Face->SetScalarParameterValue(TEXT("UseHairFlow"),0.f);
+                    HairField=nullptr;
+                }
+            }
+        }
         SetAppearance(Appearance);
+    }
+    if (bSimulateHairVolume)
+    {
+        if (HairField)
+        {
+            UE_LOG(LogTemp,Log,TEXT("EMBODY_HAIR bound mesh=%s finish=%s guides=%d"),
+                *GetNameSafe(PortraitAsset.Get()),*GetNameSafe(PortraitFinish.Get()),ExplorerLocks::Rig::Count);
+        }
+        else
+        {
+            UE_LOG(LogTemp,Warning,TEXT("EMBODY_HAIR unavailable, using legacy motion"));
+        }
     }
     if (Wool && Body->GetBoneIndex(TEXT("neck_01"))!=INDEX_NONE)
     {
@@ -668,6 +798,7 @@ void UExplorerWardrobe::EndPlay(const EEndPlayReason::Type Reason)
     if (IsValid(Tunic)) Tunic->DestroyComponent();
     if (IsValid(Boots)) Boots->DestroyComponent();
     Hair.Reset();
+    HairField=nullptr;
     Mantle.Reset();
     Super::EndPlay(Reason);
 }
@@ -897,7 +1028,7 @@ void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorCompon
         if (!Gear->bHasSample || (bHidden && !bNearView) || !Portrait->WasRecentlyRendered(.6f))
             Hair->bReset=true;
         else
-            Hair->Update(*Portrait,*Face,Delta,HairWetness,Appearance,TurnResponse,HairDrift);
+            Hair->Update(*Portrait,*Face,Delta,HairWetness,Appearance,TurnResponse,HairGravity,HairField.Get(),HairDrift);
     }
     if (!Mantle || !IsValid(Cloak) || !Cloak->IsVisible()) return;
     auto& M=*Mantle;

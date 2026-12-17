@@ -125,6 +125,15 @@ def tick(dt):
                 label = portrait_override[2:-4].upper()
                 if label=="CHESTNUT":
                     assert abs(face.get_scalar_parameter_value("CombContrast")-.86)<.001
+                    enabled = "-ExplorerDrapeHair" in args or "-ExplorerFullHair" in args
+                    gravity = outfit.get_editor_property("hair_gravity")
+                    assert abs(gravity-(.86 if enabled else 0.))<.001
+                    assert outfit.get_editor_property("fit_hair_at_jaw")==enabled
+                    assert face.get_scalar_parameter_value("JawContact")==float(enabled)
+                    u.log(f"EMBODY_DRAPE gravity={gravity:.3f} jaw={int(enabled)}")
+                    if "-ExplorerFullHair" in args:
+                        from EmbodimentHairField import record
+                        record(u,outfit,-1)
                 if label=="LINDEN":
                     assert abs(face.get_scalar_parameter_value("TempleInsetCm")-.52)<.001
                     assert abs(face.get_scalar_parameter_value("LockDiffusion")-1.)<.001

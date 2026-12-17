@@ -159,6 +159,15 @@ def tick(dt):
         # Use real Look gestures. The camera returns to its original heading
         # before rendering this frame, leaving the gesture's accepted aim.
         turning = "-turnreel" in args
+        tilt = "-tiltreel" in args
+        full = "-explorerfullhair" in args
+        if tilt or full or "-explorerdrapehair" in args:
+            assert turning and portrait_override=="M_ChestnutFace"
+            enabled = full or "-explorerdrapehair" in args
+            gravity = wardrobe.get_editor_property("hair_gravity")
+            assert abs(gravity-(.86 if enabled else 0.))<.001
+            assert wardrobe.get_editor_property("fit_hair_at_jaw")==enabled
+            assert wardrobe.portrait.get_material(0).get_scalar_parameter_value("JawContact")==float(enabled)
         if turning:
             assert portrait_override in ("M_SmileFace","M_ChestnutFace") and fitted_head(args)=="SM_WrenFace"
             if index == -72:
@@ -175,7 +184,8 @@ def tick(dt):
             gain = wardrobe.get_editor_property("turn_response")
             assert abs(gain-(.86 if "-explorerswing" in args else 0.))<.0001
             if index in (12,125):
-                pc.set_control_rotation(u.Rotator(yaw=yaw+(52. if index==12 else -48.),pitch=4.))
+                upward = 26. if index==12 else -25.
+                pc.set_control_rotation(u.Rotator(yaw=yaw+(52. if index==12 else -48.),pitch=upward if tilt else 4.))
                 assert expression.perform_gesture(pc,u.ExplorerGesture.LOOK)
                 assert expression.expression.gesture==u.ExplorerGesture.LOOK
         if index == 56:
@@ -222,6 +232,13 @@ def tick(dt):
                     values.extend([v.r,v.g,v.b])
                     assert math.sqrt(v.r*v.r+v.g*v.g+v.b*v.b)<=2.501
                 assert abs(shift-math.sqrt(sum(x*x for x in values[-3:])))<.0001
+                if full and index in (0,15,24,33,47,65,110,139,156,172,212,245,276,311):
+                    from EmbodimentHairField import record
+                    record(u,wardrobe,index)
+                if tilt:
+                    up = wardrobe.portrait.get_up_vector()
+                    u.log(f"EMBODY_TILT i={index} gravity={gravity:.3f} contact={int(enabled)} "
+                          f"up={up.x:.6f},{up.y:.6f},{up.z:.6f}")
                 data = ",".join(f"{s:.6f}" for s in values)
                 assert pc.get_view_target()==first
                 u.log(f"EMBODY_TURN i={index} gain={gain:.2f} world_yaw={facing:.4f} pitch={pose.pitch:.4f} "

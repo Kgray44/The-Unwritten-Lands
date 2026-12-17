@@ -1,0 +1,210 @@
+"""Full Wren guide coverage. Supply a standalone ExplorerLocksTest executable
+or a complete instrumented TurnReel log. Uses the original source mesh.
+"""
+from pathlib import Path
+import argparse
+import json
+import re
+import subprocess
+
+import numpy as np
+
+from EmbodimentJaw import Probe, displace, smooth
+from EmbodimentPortrait import remove_clear_shell
+from EmbodimentTresses import append_wren
+
+
+def sample(points,loose,weights,nodes):
+    """The vertex expression and bilinear fetch, including the azimuth seam."""
+    grid = np.array(nodes,dtype=np.float16).astype(float).reshape(14,24,3)
+    x,y,z = points.T
+    u = np.arctan2(y,x+.00001)*(.15915494309*24.)
+    v = np.clip((17.-z)*.25,0.,6.)
+    j,k = np.floor(u).astype(int),np.floor(v).astype(int)
+    def mix(a,b,t):
+        return a+(b-a)*t[:,None]
+    def row(index):
+        return mix(grid[index,j%24],grid[index,(j+1)%24],u-j)
+    def layer(first):
+        return mix(row(first+k),row(first+np.minimum(6,k+1)),v-k)
+    release = loose*smooth(.01,.34,weights)
+    return mix(layer(0),layer(7),release)
+
+
+def coverage(cases):
+    data = json.loads(Path("Local/Anatomy/PortraitMesh.json").read_text(encoding="ascii"))
+    remove_clear_shell(data)
+    append_wren(data)
+    c = np.array(data["colors"])
+    hair = c[:,0]==1
+    p = np.asarray(data["vertices"])[hair]
+    loose,w = c[hair,2:].T
+    x,y,z = p.T
+    assert len(p)==17112 and np.count_nonzero(loose==0)==5961
+    assert not np.any(c[~hair,0])
+    masks = {"crown":z>=12.,"fringe":(z>=5.)&(z<12.)&(x>=7.),
+             "nape":(z<12.)&(x<=-4.),"left":(z<12.)&(x>-4.)&((x<7.)|(z<5.))&(y<0.),
+             "right":(z<12.)&(x>-4.)&((x<7.)|(z<5.))&(y>=0.)}
+    assert np.all(sum(mask.astype(int) for mask in masks.values())==1)
+    faces = np.asarray(data["faces"])
+    remap = np.full(len(c),-1,dtype=int)
+    remap[hair] = np.arange(len(p))
+    tris = remap[faces[hair[faces].all(axis=1)]]
+    edges = np.concatenate([tris[:,[0,1]],tris[:,[1,2]],tris[:,[2,0]]])
+    edges = np.unique(np.sort(edges,axis=1),axis=0)
+    a,b = edges[(z[edges]>14.).all(axis=1)].T
+    rest = np.linalg.norm(p[a]-p[b],axis=1)
+    major = rest>.05
+    distortion = []
+    observed = []
+    for i,nodes in cases:
+        shift = sample(p,loose,w,nodes)
+        assert np.isfinite(shift).all()
+        observed.append(shift)
+        q = p+shift
+        ratio = np.linalg.norm(q[a]-q[b],axis=1)[major]/rest[major]
+        distortion.append(np.max(np.abs(ratio-1.)))
+    print("Max relative length change at crown above 14 cm",round(max(distortion),4))
+    assert max(distortion)<.20
+    movement = np.linalg.norm(np.ptp(observed,axis=0),axis=1)
+    for name,mask in masks.items():
+        for layer in (0,1):
+            subset = mask&(loose==layer)
+            if not subset.any():
+                continue
+            report = np.percentile(movement[subset],[0,50,95])
+            print(name,("base","outer")[layer],subset.sum(),"original zero weights",
+                  np.sum(subset&(w==0.)),"excursion min/median/p95 cm",report.round(3))
+    assert np.min(movement)>.005
+    zero = np.count_nonzero(w==0.)
+    print("Full hair coverage",np.count_nonzero(movement>.005),"/",len(p),"including",zero,"zero weights")
+    assert np.median(movement[z>12.])<np.median(movement[z<0.])
+    # Remove the best rigid translation and rotation of each base section.
+    # Moving the cap as a solid object must not count as flex.
+    for key,mask in masks.items():
+        surface = mask&(loose==0)
+        shaped = p[surface]-p[surface].mean(axis=0)
+        def residual(offset):
+            changed = shaped+offset[surface]
+            changed -= changed.mean(axis=0)
+            u,_,v = np.linalg.svd(shaped.T@changed)
+            if np.linalg.det(u@v)<0.:
+                u[:,-1] *= -1.
+            error = changed-shaped@u@v
+            return np.sqrt(np.mean((error**2).sum(axis=1)))
+        values = np.asarray(list(map(residual,observed)))
+        print(key,"base peak deviation from rigid fit in mm",round(10*max(values),3))
+        assert max(values)>.01
+    return movement
+
+
+def jaw(cases,moisture=None):
+    tool = Probe()
+    for index,nodes in cases:
+        wet = moisture[index] if moisture is not None else float(index==1 or index>=110)
+        flow = sample(tool.p,np.ones_like(tool.w),tool.w,nodes)
+        before = displace(tool.p,tool.w,np.zeros((3,3)),wet*.76,.45)+flow
+        tool.check(before)
+    tool.summary()
+
+
+def standalone(path):
+    report = subprocess.run([str(path.resolve()),"--samples"],check=True,text=True,capture_output=True)
+    assert "PASS 336 coupled nodes" in report.stdout
+    cases = []
+    for line in report.stdout.splitlines():
+        if line.startswith("sample "):
+            _,i,vectors = line.split(" ",2)
+            cases.append((int(i),np.fromstring(vectors,sep=" ").reshape(336,3)))
+    assert [i for i,_ in cases]==[0,*range(10,40),1,*range(110,140)]
+    print("Dry and wet gusts and turns at 60 Hz")
+    return cases
+
+
+
+# Diagnostic for the 1014 x 550 fixed TurnReel camera only. Offset of the
+# best matching texture patch in pixels, not a physical guide displacement.
+def texture(frame):
+    from PIL import Image
+    with Image.open(frame) as image:
+        return np.asarray(image,dtype=np.float64)[:,:,:3].mean(axis=2)
+
+
+def track(u,v,x,y,w,h,search=16):
+    target = u[y:y+h,x:x+w].copy()
+    target -= target.mean()
+    patch = v[y-search:y+h+search,x-search:x+w+search]
+    candidates = np.lib.stride_tricks.sliding_window_view(patch,(h,w))
+    norm = np.maximum(1.e-5,candidates.std(axis=(2,3))*target.std()*w*h)
+    match = np.einsum("ijkl,kl->ij",candidates,target)/norm
+    dx,dy = np.unravel_index(np.argmax(match),match.shape)[::-1]
+    return dx-search,dy-search,match[dy,dx],match[search,search]
+
+
+def pixels(prior,frames):
+    regions = {"crown":(422,72,72,40),"fringe":(544,101,64,30),"back":(375,175,50,60),
+               "eye":(548,196,56,52),"background":(74,179,55,58)}
+    shifted = {"crown":0,"back":0}
+    for i in (139,155,156,172):
+        u,v = texture(prior[i]),texture(frames[i])
+        for name,rect in regions.items():
+            x,y,best,center = track(u,v,*rect)
+            print(i,name,"pixel offset",x,y,"best and unshifted correlation",round(best,3),round(center,3))
+            if name in ("eye","background") and (abs(x)+abs(y)>1 or best<.93):
+                raise ValueError("Check camera and weather match before comparing hair")
+            if name in shifted and best>.5 and best>center+.1 and 2.<=np.hypot(x,y)<16.:
+                shifted[name] += 1
+    if min(shifted.values())<3:
+        raise ValueError("Insufficient rendered change at the crown or back. Inspect this cut in motion.")
+
+
+def reel(path,control,check_pixels=False):
+    from EmbodimentTurn import read
+    flags,frames,pose,_ = read(path,True)
+    required = {"-explorerfullhair","-explorerchestnut","-explorerdrapehair"}
+    if not required<=flags:
+        raise ValueError("Use Chestnut with full hair and drape")
+    content = path.read_text(encoding="utf-8-sig",errors="replace")
+    rows = re.findall(r"EMBODY_FIELD frame=(\d+) row=(\d+) sample=(\S+)",content)
+    frameset = (0,15,24,33,47,65,110,139,156,172,212,245,276,311)
+    if [(int(i),int(j)) for i,j,_ in rows]!=[(i,j) for i in frameset for j in range(14)]:
+        raise ValueError("Missing or unordered guide samples")
+    fields = np.array([list(map(float,v.split(","))) for _,_,v in rows]).reshape(len(frameset),336,3)
+    assert np.isfinite(fields).all() and np.linalg.norm(fields,axis=2).max()<=3.4
+    assert np.all(fields[:,:24]==fields[:,0:1]) and np.all(fields[:,168:192]==fields[:,0:1])
+    assert np.min(np.linalg.norm(np.ptp(fields,axis=0),axis=1))>.005
+    if control:
+        from PIL import Image
+        original,prior,before,_ = read(control,True)
+        if (original!=flags-{"-explorerfullhair"} or set(prior)&set(frames) or
+                not np.allclose(before,pose,rtol=0.,atol=[.02,.02,.001])):
+            raise ValueError("Need distinct frames of the same take with just the solver changed")
+        if check_pixels:
+            pixels(prior,frames)
+        for title,section in (("dry",range(12,35)),("rain",range(125,148))):
+            delta = []
+            for n in section:
+                with Image.open(prior[n]) as a, Image.open(frames[n]) as b:
+                    diff = np.abs(np.asarray(a,dtype=np.int16)[:,:,:3]-np.asarray(b,dtype=np.int16)[:,:,:3])
+                delta.append([diff[70:440,307:707].mean(),diff[70:440,:200].mean(),diff[70:440,814:].mean()])
+            print(title,"mean absolute RGB change, head and two background regions",
+                  np.mean(delta,axis=0).round(3))
+    return list(zip(frameset,fields)),pose[:,2]
+
+
+if __name__=="__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--solver",type=Path)
+    mode.add_argument("--reel",type=Path)
+    parser.add_argument("--control",type=Path)
+    parser.add_argument("--check-pixels",action="store_true",help="Check the matching 1014 x 550 TurnReel areas")
+    args = parser.parse_args()
+    if args.check_pixels and not args.control:
+        parser.error("Check pixels against a matching --control")
+    if args.solver and args.control:
+        parser.error("Use --control only with --reel")
+    cases,wet = (standalone(args.solver),None) if args.solver else reel(args.reel,args.control,args.check_pixels)
+    coverage(cases)
+    jaw(cases,wet)
+    print("EMBODY_LOCKS PASS",len(cases),"fields on original geometry")

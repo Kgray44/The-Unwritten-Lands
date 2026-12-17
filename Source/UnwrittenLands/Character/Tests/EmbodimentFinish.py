@@ -10,6 +10,8 @@ def selected_override(args):
     cuts = flags & {"-explorerrowan","-explorerash","-explorerelm","-explorerwren"}
     if cuts and (len(cuts)>1 or selected!=["Linden"]):
         raise ValueError("Choose one fitted cut with the Linden finish")
+    if "-explorerfullhair" in flags and not {"-explorerwren","-explorerchestnut"}<=flags:
+        raise ValueError("Use the Wren head and Chestnut material for full hair")
     if "-explorerchestnut" in flags and "-explorersmile" not in flags:
         raise ValueError("Chestnut requires Smile")
     if "-explorersmile" in flags and "-explorersable" not in flags:

@@ -279,6 +279,40 @@ int main()
     assert(Cadence(760., 500., 1.2, true) == 1.2);
     assert(Cadence(760., 500., 1.2, false) == 1.);
     assert(Cadence(760., 0., 1.2, true) == 1.);
+    // Hold either head tilt in still air. The projection of world down
+    // onto local forward is -sin(pitch). After release the tips should
+    // settle back to centre at every supported presentation frequency.
+    using Spring = FHairSpring;
+    assert(Spring::FreeLengthCm(1,0.,0.,0.)==0.);
+    assert(Spring::FreeLengthCm(3,1.,0.,0.)==0.);
+    assert(Spring::FreeLengthCm(0,Invalid,.4,.1)==0.);
+    assert(Spring::FreeLengthCm(2,1.,Invalid,.1)==0.);
+    assert(Spring::FreeLengthCm(2,1.,.4,Invalid)==0.);
+    assert(Spring::FreeLengthCm(2,1.,1.,0.)==Spring::FreeLengthCm(2,1.,0.,1.));
+    double WorstHold=0.,WorstRelease=0.;
+    for (int Hz : {24,30,60,90,120,240})
+    for (int Group=0; Group<3; ++Group)
+    for (int Side : {-1,1})
+    for (double Wet : {0.,.5,1.})
+    {
+        const Spring SpringAtRest(Group,Wet,0.);
+        const double Amount=Spring::FreeLengthCm(Group,.86,Wet,.76);
+        const double Projection=-Side*std::sin(20.*3.141592653589793/180.);
+        const double Target=std::clamp(Projection*Amount,-1.6,1.6);
+        double D=0.,R=0.;
+        for (int I=0; I<Hz; ++I)
+        {
+            SpringAtRest.Advance(D,R,Target,1./Hz);
+            assert(Side*D<0. && std::abs(D)<=std::abs(Target)+1.e-9);
+        }
+        WorstHold=std::max(WorstHold,std::abs(D-Target));
+        if (Hz==60 && Side==1 && Group<2 && Wet!=.5)
+            std::printf("TILT group=%d wet=%.1f target_cm=%.4f held_cm=%.4f\n",Group,Wet,Target,D);
+        for (int I=0; I<Hz; ++I) SpringAtRest.Advance(D,R,0.,1./Hz);
+        WorstRelease=std::max(WorstRelease,std::abs(D));
+    }
+    assert(WorstHold<.002 && WorstRelease<.002);
+    std::printf("EXPLORER_TILT PASS 108 holds, error_cm=%.6f release_cm=%.6f\n",WorstHold,WorstRelease);
     // Dry and soaked cuts in the same gust. Compare half a second of
     // exposure and half a second of release, also at the film timestep.
     double Reference[3][2]{};
