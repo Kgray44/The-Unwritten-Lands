@@ -1,0 +1,357 @@
+# The Living Horizon · engineering returns
+
+Optimization owns only the new roots below. The campaign began on `codex/optimization-observatory` from `3ff8de637daa0b5d6be405aeb8d6c67054eacf55`. The design contract is [PR 6](https://github.com/Kgray44/The-Unwritten-Lands/pull/6) at `5a6ad3d`. Source-only checkout, no heavy window claimed. Core owns integration, the shared lease, all gameplay changes and publication. No default behavior change.
+
+| Mission | Exclusive paths under Source/UnwrittenLands/Performance and Tools/Performance | Assignment |
+|---|---|---|
+| O00 Performance Observatory | Observatory/ | Native collector and replay tests |
+| O01 Canopy | Canopy/ | Fir and shadow analysis |
+| O02 Living Horizon | Streaming/, Meadow/ | Lead, chunk scheduling, seams and seed reuse |
+| O03 Atmosphere | Atmosphere/ | Lead, light motion and pass costs |
+| O04 Ocean | Ocean/ | Lead, coastal geometry and queries |
+| O05 Environmental Motion | Motion/ | Lead, clock and sampling |
+| O06 Resource Governor | Governor/ | Advisory pressure and contention checks |
+| O07 Character and Interface | Experience/ | Lead, track cost evidence |
+| O08 Adaptive Fidelity | Fidelity/ | Lead, local policy only |
+| O09 Seamless Arrival | Arrival/ | Lead, readiness and hitch evidence |
+| O10 Qualification | Qualification/, Meadow/Audit and Meadow/Route | Lead, route matrix, UE CSV metrics and comparisons |
+
+Each assignment includes its own Oxx.md here. PRs and records carry candidate revisions. No agent may change shared source, configuration, assets, tools, launcher or worker. Wayfinder owns settings, Embodiment owns the character and Fidelity reviews appearance.
+
+## 17 December · first returns
+
+Core merged PR 6 and granted the primary optimization lease role at `68ef625`. The first return incorporates the creek source at `de7674e`. Three parallel agents implemented O00, O01 and O06 while the lead handled O10 and the coastal clock. Follow-up assignments cover O02, O01 bank exclusions and O08. No work is implied by a slot alone.
+
+| Record | Candidate | Verified scope | Remaining integration |
+|---|---|---|---|
+| [O00](O00.md) | `d8b79cf` | PASS native replay and SDK syntax | Core session, I01 sampling and overhead |
+| [O01](O01.md) | `6adeae5` | PASS historical detector, FAIL historical overflow | B04 stress and soak |
+| [O06](O06.md) | `76dc6bd` | PASS passive inventory and simulated handoff | Core review of unapplied lease patch |
+| [O10](O10.md) | `7039fc3` | PASS fixture checks and archive replay | Controlled native baseline |
+| [O05](https://github.com/Kgray44/The-Unwritten-Lands/pull/7) | `479131a` on `codex/optimization-coast` | FAIL current decay, PASS candidate math | Core and Fidelity to check the visible rate |
+
+**NOT RUN** for integrated runtime, live contention and matched GPU tests. The player, resident editor and current Core work take precedence. Use only the primary shared lease with role `optimization` in approved quiet windows. Exit 75 defers. No additional build worker or slot, settings, binary, save or world identity edits. ReserveGuard preflights bound this work per volume. The guard cannot enforce other processes, cloud work or applications that never loaded the rule. No owner acceptance inferred.
+
+## Second return · isolated trials
+
+`codex/optimization-trials` builds on [PR 8](https://github.com/Kgray44/The-Unwritten-Lands/pull/8) at `0c64481` with production reference `de7674e`. Optimization lead owns O03 and O04. The three agents returned O01 bank and O09, O02, and O08 and O07 respectively. These are completed assignments. O05 remains a separate [clock return](https://github.com/Kgray44/The-Unwritten-Lands/blob/codex/optimization-coast/docs/returns/Optimization/O05.md).
+
+| Record | Candidate | Actual evidence | Recommendation for Core |
+|---|---|---|---|
+| [O01 bank](O01-Bank.md) | `bf1e874` | PASS 351,863 decisions across 25 recipes | Try the opt-in broad phase first, check transforms and total build |
+| [O02](O02.md) | `637e443`, `bd417db` | PASS legacy and current lattice, scheduling and seams | Keep full-island seam reuse separate from early blocks |
+| [O02 creek](O02.md#033-creek-vertex-trial--78747a6) | `78747a6` | PASS 855,789 exact vertices, 12.7–16.4% shorter median vertex pass | Test whole B11 separately from the kernel |
+| [O03](O03.md) | `41cb94a` | PASS direction replay, visible stepping risk | Keep existing lighting, compare transition traces |
+| [O04](O04.md) | `13605fa`, `066c91a` | PASS coefficient replay, FAIL equivalent-detail geometry | Test only the coefficient proposal, keep geometry |
+| [O07](O07.md) | `ce1ad86` | PASS menu replay, mixed timing results | Retain I01 ticker work, measure after integration |
+| [O08](O08.md) | `313964b` | PASS advisory fixtures, no applied quality changes | Keep fixed benchmarks and settings locks |
+| [O09](O09.md) | `5d430f7`, `0c02f13`, `2998bce` | PASS 030–034 log replay, recurring PSO misses | Trace the shutdown interval and verify stable cache contents |
+| [O10](O10.md) | `699865c` | PASS seven ID-matched editor captures and hitch context | Trace the 033 cluster on a fixed route before attribution |
+
+**NOT RUN** for production gains, fresh GPU timings or package acceptance. During this return the local 033 work introduced an estuary. Repeat O04's B06 contact checks at the outlet using both original ocean and carved bed depth. Core's new creek bounds in floor queries are independent of the O01 fir placement loop. Use the actual revision and asset identity on every run.
+
+## 034 · Core adoption and follow-up
+
+Core [33f2cfb](https://github.com/Kgray44/The-Unwritten-Lands/commit/33f2cfb37a1935202a13b0688bb2b5bab5ca6d25) selected the O00 headers, the O06 player handoff and [O05 elapsed clock](https://github.com/Kgray44/The-Unwritten-Lands/pull/7). Avoid reapplying the 032 lease and clock proposals. The closed offscreen 034 Observer log confirms 512 retained intervals. **NOT RUN** for real contention, interactive developer UI, matched overhead and long-duration stability.
+
+[PR 9](https://github.com/Kgray44/The-Unwritten-Lands/pull/9) remains stacked on PR 8. The O01 shadow and fir proposals, O02 creek diff and O04 wave basis all passed applicability checks on the newer Core source. [PR 10](https://github.com/Kgray44/The-Unwritten-Lands/pull/10) independently builds on 034. Optimization owns its [O00 unit timing trial](https://github.com/Kgray44/The-Unwritten-Lands/blob/codex/optimization-units/docs/returns/Optimization/O00-Units.md), `0a44b35` on `codex/optimization-units`. **PASS** for portable tests, patch check and module syntax. **NOT RUN** for live unit collection. The 034 Observer session predates this trial.
+
+**PASS** for the recession-rate check on Core's closed 034 Elapsed30 and Elapsed60 PIE logs, 0.8022 and 0.8000 cm per game second over 12.049 and 12.006 seconds. Base30 and Base60 measured 0.3098 and 0.1787. All four crested at 78.96 cm. **FAIL** for the earlier Control30 harness, which sampled before the sea blend settled. These screenshot runs measure a material parameter. Keep them out of frame comparisons. Visual acceptance, variable-step play and matched native engine overhead remain open.
+
+## 036 and 037 · B05 turns and paired hitches
+
+Optimization delivered [PR 11](https://github.com/Kgray44/The-Unwritten-Lands/pull/11) at `fd3edcb` on `codex/optimization-meadow` using Windward 034 `33f2cfb` for the common route. Core advanced through 035 and 036 `ddfbcc0` during the pass. The review diff dry-applied to all three. No shared code applied, no package operation and no changes to the owner session. The three agents returned detached seed sampling, the visual checks and log/route validation. The lead returned the scheduler, pool, integration diff and combined verification. The separate assignments finished.
+
+| Mission and owner | Candidate | Result | Next action |
+|---|---|---|---|
+| [O01 firs](https://github.com/Kgray44/The-Unwritten-Lands/blob/fd3edcbf46b3ea57523ec6f81c9702bea941b5c8/docs/returns/Optimization/O01-Tiers.md) · Canopy | `f71e5b5` | PASS 7,342 fir count, FAIL 440-triangle silhouette criterion | Retain Nanite, compare fallback in motion |
+| [O01 sectors](https://github.com/Kgray44/The-Unwritten-Lands/blob/fd3edcbf46b3ea57523ec6f81c9702bea941b5c8/docs/returns/Optimization/O01-MeadowCoverage.md) · Canopy | `a1dacb3` | FAIL equivalent coverage, 95 → 118 affected views at 62 m in the expensive case | Check occupied grass through turns with Fidelity |
+| [O02 submissions](https://github.com/Kgray44/The-Unwritten-Lands/blob/fd3edcbf46b3ea57523ec6f81c9702bea941b5c8/docs/returns/Optimization/O02-Meadow.md) · lead | `ea493c0`, `26182db` | PASS 26 → 4 peak removals, FAIL universal time guarantee in simulation | Try diagnostics first, keep scheduler off |
+| [O02 preparation](https://github.com/Kgray44/The-Unwritten-Lands/blob/fd3edcbf46b3ea57523ec6f81c9702bea941b5c8/docs/returns/Optimization/O02-SeedStage.md) · detached sampling | `cb6b026`, `41e9331` | PASS 6,530 ordered seeds from 233 jobs | Validate final transforms and copy cost |
+| [O02 reuse](https://github.com/Kgray44/The-Unwritten-Lands/blob/fd3edcbf46b3ea57523ec6f81c9702bea941b5c8/docs/returns/Optimization/O02-SeedReuse.md) · lead | `41e9331` | PASS 110 comparisons, 518/670 hits at cover 2.35 in 1,045,872 bytes, zero hits straight | Measure map cover and single-pass costs before adoption |
+| [O10 audit](https://github.com/Kgray44/The-Unwritten-Lands/blob/fd3edcbf46b3ea57523ec6f81c9702bea941b5c8/docs/returns/Optimization/O10-Meadow.md) and [input](https://github.com/Kgray44/The-Unwritten-Lands/blob/fd3edcbf46b3ea57523ec6f81c9702bea941b5c8/docs/returns/Optimization/O10-Route.md) · qualification | `bfa20a9`, `d43b998`, `fd3edcb` | PASS 24 tests across B05 and canopy, 033–036 logs contained no work samples | Core-only measured sprint and matched control |
+
+On `codex/optimization-trials`, [O10](O10.md) `3ee7d37` now groups slow intervals and checks adjacent signals. **PASS** for 11 closed paired captures. The 036 sprint contained 12 slow intervals in two groups. Investigate end-physics waits and host scheduling. [O00 and O07](O07.md) `6939ab8` and `fa7cd5e` validate nine meter-cost windows. The 037 offscreen control review included screenshots and was excluded. The separate 037-Cost run retained 1,620 ticker deltas with no intervals above 33.3 ms. The median chart minus off p95 difference was +0.286 ms. **NOT RUN** for a quiet overhead series or independent multiplayer endpoints. All 55 Python tests in the trials roots passed after fixing two direct-script imports in `68b064f`.
+
+The [seed reuse pilot](O02.md#re-entry-cpu-diagnostic--pr-11-at-fd3edcb) `f5f19a4` saved at most 8.91 ms of median preparation time across an entire synthetic minute. No consistent gain straight ahead. The concurrent compiler and resident editor limit the timing evidence. Prioritize HISM submission and retirement measurements before enabling reuse.
+
+The primary working copy during 037 matched the combined [O02 creek proposal](O02.md#037-working-source-check). Treat working files and the closed 037-Pair log as provisional evidence. Do not reapply the creek edit to identical source. No supported FPS delta. Roll back offline readers by omitting their commits and leave all live behavior with Core. Guard checks bound owned local work only. They cannot stop external applications, cloud work or processes that never loaded the reserve instruction.
+
+## 037–038 · Windward motion and memory pressure
+
+Core integrated the exact O02 creek proposal in [037](https://github.com/Kgray44/The-Unwritten-Lands/commit/a7b1574c59c4d93482b8d65da55e9fae3a886f62). The new [038](https://github.com/Kgray44/The-Unwritten-Lands/commit/8f5d1771762353aff6ad8fc33b6c2d6b95a82604) changes shingle placement. The optimization checkout remains separate. The motion, canopy and qualification agents completed their first assignments against the common 036–037 inputs. On the next round they returned the motion reader, a review of UE mesh behavior and the capacity archive analysis. The lead delivered the coordinate and capacity probes, compatibility checks, budget replay and verification.
+
+| Mission | Candidate | Evidence | Next decision |
+|---|---|---|---|
+| [O01 and O03](O01-Passes.md) | `4b8ee17`, `80019a0` | PASS 13 archived profiles including historical Five Faces. 038-Pair p95 ShadowDepths 4.856 ms and NaniteVisBuffer 2.045 ms | VSM occupancy remains unknown. Obtain current moonlit canopy and B04 soak evidence |
+| [O02](O02.md#core-037-integration) | `78747a6` → `a7b1574` | PASS source match and Core creek checks | Measure end-to-end generation separately |
+| [O05](O05.md) and [PR 12](https://github.com/Kgray44/The-Unwritten-Lands/pull/12) | `4284700` | PASS 20 tests, 72,835,200 axes per mode, 30,596 capacity cases, UE header syntax for combined motion and capacity. FAIL zero additional rebuilds on growth | Measure actual B07 submissions, hitch risk and appearance before any default change |
+| [O06](O06.md#budget-threshold-replay--036038) | `80019a0` | PASS four pressure replays. FAIL warning discrimination. Four raw critical rows become 470 advisory critical rows in 037-Wake | Keep the policy offline. Validate against longer budget and allocation traces |
+| [O10 wake](O10-Wake.md) and [038 pair](O10.md#windward-037038-follow-up) | `805a5be`, `80019a0` | PASS three actual step windows. 038 paired PIE retained 649 intervals, p95 20.870 ms, maximum 24.946 ms | Single-process observations only. Keep B06 and independent B13 open |
+
+**PASS** for 68 trials tests with separate direct-script checks. **NOT RUN** for a new instrumented runtime, paired native comparison, linked motion build or visual acceptance. The passive advisory deferred with an active game and shared resources. The lead launched no Unreal renderer and acquired no heavy lease. No packager, map, production settings or gameplay changes. Omit the offline readers and proposals for rollback. Guard coverage is limited to participating local work and cannot stop external apps, cloud tasks or processes that never loaded the rule.
+
+## 039–040 · Creek, rain and the first Tempest sprint
+
+Optimization lead on `codex/optimization-trials`, `codex/optimization-channel` and `codex/optimization-motion`. Shared reference [040](https://github.com/Kgray44/The-Unwritten-Lands/commit/10c40719c39c91f851951c7f380f94e33bfdbaf3). The scoped reviews returned node reuse, fidelity constraints and build-clock evidence, then the paired timing, memory and cloud analysis. Core owns integration and all playable builds.
+
+| Mission | Evidence | Decision |
+|---|---|---|
+| O02, O04 and B11 · [PR 13](https://github.com/Kgray44/The-Unwritten-Lands/pull/13) [evidence](https://github.com/Kgray44/The-Unwritten-Lands/blob/cb89558f1aa0661c76c919109eb31068a7d09b7e/docs/returns/Optimization/O02-Channel.md) `cb89558` | PASS 12 tests, 24 archived build records and 21 detached comparisons. Windward temporary lookups fell 93.75%. The node-only median fell from 90.468 to 60.643 ms with standard containers. FAIL for a reliable water-only CPU saving | Trial node reuse first. Leave water compaction off. Check exact native mesh digests separately from cost |
+| [O03 and O10](O03-Opening.md) · `99d8dbc` | PASS ten capture and input matches. FAIL for all first 40 raw frames above 50 ms on the original 039 run. The repeat and 040 did not reproduce it | Retain the entire opening in a matched early GPU and render graph trace. No established cause |
+| [O05](O05.md#core-040) · [PR 12](https://github.com/Kgray44/The-Unwritten-Lands/pull/12) `8a53454` | PASS 21 tests and 040 dry application. Ten recent records reported at most 1,250 drops | Keep the new lens behavior. Check growth and retirement under B07 before changing capacity |
+| [O09](O09.md#packaged-development-observations-through-039) | PASS four additional packaged Smoke records. Ground mesh occupied 364–427 ms. FAIL 036 for a probe logged one frame after the exit request | Separate ground collision preparation, registration and materials in the next B11 capture. Preserve the exit check |
+
+**PASS** for 72 trials tests. **NOT RUN** for a fresh linked build, native A/B, independent clients or visual acceptance. Player, renderer and compiler activity restricted local checks. No game launch, packaging, shared or binary edits. Omit the separate proposals and readers to roll back. Preserve the creek work already on main. The storage guard protects participating work only. It cannot stop external applications, cloud work or processes that never loaded the rule.
+
+## 041–042 · Integrated node reuse and gameplay hitches
+
+Optimization lead on `codex/optimization-channel` at [1f70082](https://github.com/Kgray44/The-Unwritten-Lands/blob/1f70082e6325f54dd55fb41ef66f0647dfe4b2b2/docs/returns/Optimization/O02-Channel.md#integrated-replay) and `codex/optimization-trials` at `7b9dd0a`. Fidelity and optimization reviewers checked the frozen 041 pair against 040. The qualification reviewer compared the closed Pair and Banks logs. The lead checked the exact source versions, extended both replays and isolated the recorded frame windows.
+
+- **PASS** for [O02](O02.md#core-041-node-reuse). Core integrated node reuse in `3ff4675`. Leave water compaction off. 15 tests, 52 integrated and 21 experimental replay comparisons, and UE header syntax for the separate probe. [Archived B11 results](https://github.com/Kgray44/The-Unwritten-Lands/blob/1f70082e6325f54dd55fb41ef66f0647dfe4b2b2/docs/returns/Optimization/O10-Channel.md#core-041-integration) show 8.50–27.98 ms less in the creek phase. Two total build intervals were longer. Preserve the newer 042 gravel work.
+- **PASS** for 75 trials tests, 12 stock paired captures and 33 island builds. **FAIL** for [041 and 042 frame outliers](O03-Opening.md#041-and-042--after-the-sprint). The input and timing evidence does not support a quality change. [O10](O10.md#core-041-and-042) separates the new gravel baseline.
+- **NOT RUN** for an independent linked build, new live digests or causal CPU and GPU trace. Other game, editor and compiler activity constrained testing. Core owns all integration, admission and publication. Acquire quiet scheduling and GPU evidence before changing budgets. Omit the readers and probes to roll them back. Follow the 041 rollback separately if needed. No new packages, maps or player settings from this track. The reserve guard covers participating local work only. It cannot stop unrelated applications, cloud tasks or processes that never loaded it.
+
+## 043 · Ground buffers and hitch timing
+
+Optimization lead claims new Ground paths under the performance source and tool roots on `codex/optimization-ground` ([PR 14](https://github.com/Kgray44/The-Unwritten-Lands/pull/14), Core 042 `c8b3ec9`). Rechecked the printed sources on Core 043 `7f974b2`. No shared files, binaries, packaging or settings edits. Fidelity reviewed array lifetimes, materials and seam order. Optimization checked engine physics and supplied independent synthetic layout tests. Qualification supplied the archive reader and reviewed the latest paired intervals. The lead delivered the two independent proposals, replays, diagnostics, validation and reader `674552c` on `codex/optimization-trials`.
+
+| Return | Status and evidence | Next action |
+|---|---|---|
+| [O02 layout](https://github.com/Kgray44/The-Unwritten-Lands/blob/62660b847cccdb55f2961a75fc6af0efa5c7ff5c/docs/returns/Optimization/O02-Ground.md) `1d6ebb9` | PASS 156 mesh comparisons and 75 synthetic layouts. Windward 326,628 → 263 region probes. 2.97 MiB less intermediate element payload after scratch. Detached ten-pair pilot 50.033 → 38.601 ms median | Verify exact native streams, collision and movement before any default change |
+| [O09 staging](https://github.com/Kgray44/The-Unwritten-Lands/blob/62660b847cccdb55f2961a75fc6af0efa5c7ff5c/docs/returns/Optimization/O09-Ground.md) `62660b8` | PASS 90 ocean comparisons and x64 MSVC C++20 syntax for both final generated source files against UE 5.9 Development Editor headers. 2,641,960 bytes of ocean elements deferred | Compare independent clocks and actual peak memory under a quiet lease. Do not add the payload numbers |
+| [O10 archive](https://github.com/Kgray44/The-Unwritten-Lands/blob/62660b847cccdb55f2961a75fc6af0efa5c7ff5c/docs/returns/Optimization/O10-Ground.md) `6d9a7fd` → `62660b8` | PASS 15 ground suite tests, 14 closed launches, 32 island builds. 041 packaged section plus material 441.96 ms | Keep stage, layout, cache and movement evidence separate |
+| [O03 and O07](O03-Opening.md#043--loam-and-the-paired-stalls) `674552c` | PASS 77 trials tests and 14 paired CSV matches. FAIL pacing on 043 with 19 intervals over 33.3 ms, one on repeat. Duplicate 039 draw column unavailable | Capture scheduler and render fences across the actual controls. Keep the 043 material unchanged |
+
+**NOT RUN** for a new linked module, controlled game timings, visual acceptance or separate client. Active editor, player and compiler use limited local work. All candidate switches default off. Omit the generators, private trials and diagnostics to roll back. Retain Core's previously integrated node walk. The guard covers participating local work and cannot stop external applications, cloud jobs or processes that never loaded it.
+
+## 044–045 · Terrain and the recurring opening stall
+
+Optimization lead on `codex/optimization-trials` and `codex/optimization-terrain-shading`. The new Soil directory under Tools/Performance belongs to O02, O08 and O10. Core remains the integration and packaging owner. Reviewed [045](https://github.com/Kgray44/The-Unwritten-Lands/commit/ba8e2d3756245c277e49ff6e4ed46d0c88309025) after following the 043 Loam and 044 sediment revisions. Visual, optimization and instrumentation subagents returned scoped reviews. No additional renderer, editor, worker or primary edit.
+
+| Return | Status | Next action |
+|---|---|---|
+| [O02](O02.md#core-045-adoption) · #14 | **PASS** for Core adoption of the 1d6ebb9 layout, 15 reports and matching sampled bed digests. 326,628 → 263 region probes. Separate ocean staging remains a trial | Preserve 044 rollback and measure allocation and native cost on comparable runs |
+| [O02 / O08 / O10](https://github.com/Kgray44/The-Unwritten-Lands/blob/2596c21c724c3cf1b707fe15dd4dbc38fe6cf1b4/docs/returns/Optimization/O02-Soil.md) · [#15](https://github.com/Kgray44/The-Unwritten-Lands/pull/15) | **PASS** for 13 offline checks, 303,504 numeric comparisons and two surviving conditional skips per reconstructed graph. Signed zero changed and the nearest path grew. **NOT RUN** for graphics or motion | Keep stock. Compare each parent against its own candidate under matched exposures and movement |
+| [O00](O00.md#045--camera-specific-render-dimensions) · 365d9bc | **PASS** for bounded publication replay and UE 5.9 MSVC syntax. **NOT RUN** for live per-role sizes | Attach one fresh view extension per PIE world, verify coverage and measure overhead |
+| [O03 and O10](O03-Opening.md#045--shadow-depths-and-cloud-residency) · aaf622a, 396b192 | **PASS** for 90 campaign tests and 19 paired capture identities. **FAIL** for opening pacing on 039, 044 and 045 first runs. Only 045 first had over 7 ms ShadowDepths for 209 retained rows | Collect a slow observed start and a smooth control. Compare the zero and five-second prelude arms with equivalent bounded traces through recovery |
+
+Heavy work deferred on the live resource advisory. Hold production changes until matched review. No measured GPU speedup or owner acceptance. Optional source diffs are uninstalled. The local guard applies to cooperating writers and cannot control external applications, cloud tasks or processes that did not load the rule.
+
+## 046–047 · Budget telemetry and excluded frames
+
+Optimization lead on `codex/optimization-trials` and `codex/optimization-gpu-memory`. The new Memory directories under Source/UnwrittenLands/Performance and Tools/Performance belong to O00. Core [047](https://github.com/Kgray44/The-Unwritten-Lands/commit/256f3d815918c95fe8b99b9be8238f530d952a58) remains the reference for this return. Visual Fidelity and Optimization reviewed the same paired route on 046 and 047. Instrumentation review returned independent checks.
+
+| Return | Result | Next action |
+|---|---|---|
+| [O00](O00.md#047--gpu-budget-probe) · [#16](https://github.com/Kgray44/The-Unwritten-Lands/pull/16) | **PASS** for the standalone replay, adapter queries and UE 5.9 syntax. **NOT RUN** for live Unreal overhead | Measure off, hidden and visible capture under Core |
+| [O03](O03-Opening.md#046-and-047--excluded-opening-and-closing-frames) · de73dd9 | **FAIL** for smooth opening in 045-Cloud. 107.806 ms peak within the five excluded frames | Compare matched early frames, command timing and GPU scopes |
+| [O06](O06.md#047--testing-the-sampling-interval) · 6fa5674 | **FAIL** for discriminating stalls with 75/90% thresholds in retained paired data | Keep advisory, verify worker delay and independent memory sources |
+| [O10](O10.md#047--paired-diagnostics) · 01c58fb, bfc4c0f | **PASS** for 104 tests and 22 distinct paired identities. New probe tested synthetically | Verify CSV offset on a live Core trial |
+| [O04](O04.md#047--river-motion) | **PASS** for sampled current agreement. No isolated shader gain | Test reuse of per-reach data without changing bed, motion or queries |
+
+No change to a live module, gameplay settings, owner assets, main or packaging. Omit the diagnostics to roll back. Keep the 047 bank audit separate from timing controls. The storage guard covers cooperating local writes only. It cannot stop external applications, cloud tasks or processes that never loaded the rule.
+
+## 048 · First river projection trial
+
+Optimization lead on `codex/optimization-reach` owns the new Reach subdirectories under Source/UnwrittenLands/Performance and Tools/Performance. Campaign and reader updates are on `codex/optimization-trials`. Reviewed [Core 048](https://github.com/Kgray44/The-Unwritten-Lands/commit/9c77b3a37942d1730b31127ae6b97904547b2479). Both refinement reviews returned. Core retains shared source, asset, testing and publication authority.
+
+| Return | Result | Next action |
+|---|---|---|
+| [O02 river projections](https://github.com/Kgray44/The-Unwritten-Lands/blob/43684c4f12b69891c3fc149a2b7e99cbff024231/docs/returns/Optimization/O02-Reach.md) · [#17](https://github.com/Kgray44/The-Unwritten-Lands/pull/17) | **PASS** for 855,789 nodes, 34,671 join samples and five tooling checks. The earlier identical projection code was faster in 41 of 48 detached pairs. Median paired savings across three processes were 0.551–1.023 ms, or 7.82–11.92%. Windward adds 8,456 bytes of elements | Verify original digests and look for a repeatable build-time difference using matched stock and active runs |
+| [O04](O04.md#048--reflection-controls-and-generation-timing) | **PASS** for 048 stock route identity. **NOT RUN** for candidate visuals | Inspect Glints across the shallow transition and the returning bend with the active trial |
+| [O03 / O07](O03-Opening.md#048--slower-opening-sprint) | No long cloud-shadow episode. Sprint p95 increased with lower GPU p95 in this observation | Capture a scheduler trace with UI, input and render fences |
+| [O10](O10.md#048--river-trial-isolation) · 2abf55f, f2fba4f | **PASS** for 108 campaign tests, 23 paired log/CSV matches, real stock receipts and simulated diagnostics. **NOT RUN** for live trial receipts | Use three separate arms and keep all other load experiments out |
+
+13,298 of 13,323 retained GPUMem rows had valid local data and remained in the experimental warning band. The earlier conclusion to keep those thresholds advisory still holds. No measured in-game saving, new game launch, owner acceptance or publication. Omit the diff to retain production behavior. Guard checks apply to participating local writes and cannot stop external apps, cloud tasks or already-running processes that never loaded the rule.
+
+## 049 · Ocean staging and the first steps
+
+Optimization lead on `codex/optimization-arrival` owns the new Source/UnwrittenLands/Performance/Arrival and Tools/Performance/Arrival/Scratch paths and the Ground/Archive reader. The arrival cohort and register are on `codex/optimization-trials`. Visual Fidelity and Optimization reviewed the same BedFingerprint route against the blobs published in [Core 049](https://github.com/Kgray44/The-Unwritten-Lands/commit/515261b7098910bd5dde2fc4fb11cd3fc1280e81). The Observatory review traced precompile counters and shutdown order on UE 5.9. Core retains all shared source, native integration, heavy testing and publication.
+
+| Return | Result | Next action |
+|---|---|---|
+| [O04 / O09](https://github.com/Kgray44/The-Unwritten-Lands/blob/0e6f05530fd146d818b21e59d667339fb814292f/docs/returns/Optimization/O09-Arrival.md) · [#18](https://github.com/Kgray44/The-Unwritten-Lands/pull/18) | **PASS** for matching section geometry and 26.39 MiB less tracked capacity before vegetation in the integrated 049 staging change. **FAIL** for repeatable build-time savings. 15 tests and six diagnostics, plus 26 ordinary closed launches | Preserve Core's newer probe. Compare the optional normal and position changes independently before combining |
+| [O09](O09.md#packaged-development-startup-and-exit) · 8bd47d2 | **PASS** for ten independent packaged Development smokes. 63 graphics and four compute miss keys recurred before exit. The ten later graphics keys first appeared at frames 45–119 | Trace first materials and outstanding work in separate phases. Test before changing PSO policy |
+| [O10](O10.md#049--staging-and-arrival-isolation) · f6e4a25 | **PASS** for 114 tests and 24 paired log/CSV identities | Keep Ground and Arrival diagnostics out of ordinary captures |
+
+**NOT RUN** for new runtime trials, controlled cold/warm starts, sustained frame pacing or owner acceptance. Omit the new diagnostic diffs to keep the integrated behavior. No active settings, builds, packages or shared assets changed. The free-space checks cover participating local writers only. They cannot control external applications, cloud tasks or processes that did not load the rule.
+
+## 050 · Paired stalls and shutdown diagnostics
+
+Optimization lead on `codex/optimization-trials` owns the Pipeline subdirectories under Source/UnwrittenLands/Performance/Arrival and Tools/Performance/Arrival. Fidelity and Optimization independently reviewed [Core 050](https://github.com/Kgray44/The-Unwritten-Lands/commit/e53fe364d568e5af688b13b981af7f1f1f6536b8) against 049 on the paired Tempest route. Both returned. The Observatory review checked engine lifecycle and pipeline counters. Core retains all shared edits, native testing and publication.
+
+| Return | Result | Next action |
+|---|---|---|
+| [O03 / O07](O03-Opening.md#050--six-slowdowns-across-two-creek-materials) · 4a01b35 | **FAIL** for smooth pacing. Six distinct slowdowns and 28 slow rows across four launches. Game-thread waits increased before the first slow row in every run | Trace scheduler, TaskGraph and profiler work with both toggles and sprint included |
+| [O04](O04.md#050--preserve-the-rain-response) | **PASS** for the earlier water fingerprints. Static weather evidence cannot show motion | Preserve the camera-local Storm response and verify movement across a rain edge |
+| [O06](O06.md#050--brief-local-budget-excursions) | **FAIL** for dependable detection of three short critical rows at 1 Hz | Keep GPU budget bands advisory |
+| [O00 / O09](O09.md#050--pipeline-work-at-shutdown) · c5377cc | **PASS** for optional observer syntax and reader tests. **NOT RUN** for a linked game or queue measurements | Collect a separate controlled Development smoke and trace the mixed shutdown interval |
+| [O10](O10.md#050--in-memory-glints-control) | **PASS** for 121 tests, 27 paired captures in the archive suite and one separate Glints control | Record actual per-camera material parameters alongside the next trace |
+
+No live code or material was changed by this return. Roll back by omitting the proposed integration and diagnostic switches. No packaged speedup, sustained qualification or owner acceptance. The local guard checks each drive for participating writes. External applications, cloud tasks and processes that never loaded the guard remain outside its control.
+
+## 051 and 052 · Fine gravel and startup variability
+
+Optimization lead on `codex/optimization-trials` owns the readers. The separate `codex/optimization-rill-pages` branch owns the Runoff subdirectories under both performance roots. Fidelity and Optimization returned independent reviews on [051](https://github.com/Kgray44/The-Unwritten-Lands/commit/cac59cef77def3fa1931961e137bce5a9bf4127d) and [052](https://github.com/Kgray44/The-Unwritten-Lands/commit/07444595d0def9d441040e4679dbcf886512a801) using the reference Tempest route. Core retains integration and all runtime decisions.
+
+| Return | Observed evidence | Next action |
+|---|---|---|
+| [O02 / O05](O02.md#051--fine-grid-water-lookup) · [#19](https://github.com/Kgray44/The-Unwritten-Lands/pull/19) at fd269fb | **PASS** for 50 fields and 36 detached timing pairs. **NOT RUN** against a live Unreal map | Verify every corner first, then time original, reserved and paged storage separately |
+| [O03](O03-Opening.md#051-and-052--cloud-stalls-and-low-gpu-hitches) · 4263068 | **FAIL** for consistent opening pacing. Severe cloud stalls appeared in 051-Pair and 052-Lenses. All five slow frames in 052-Pair had GPUTime below 15 ms | Separate the two profiles and isolate cloud shadows with per-world checks |
+| [O04](O04.md#052--camera-local-creek-response) · b93b6f0 | **PASS** for distinct local material inputs after capture | Verify the gravel channel and wet highlights in motion |
+| [O10](O10.md#051-and-052--separate-reference-worlds-and-camera-diagnostics) | **PASS** for 125 offline tests, 31 matched identities and the separate lens diagnostic | Carry the reference recipe, source revision and control flags into every comparison |
+
+Omit the optional diffs to retain Core behavior. The offline readers change no runtime settings. **NOT RUN** for linked trials, controlled startup, sustained gameplay and owner acceptance. Storage admission checks cover participating local writes only. They cannot stop external applications, cloud jobs or processes that did not load the rule.
+
+## 053 · Core integration and measured diagnostics
+
+Optimization lead on `codex/optimization-trials` returned 7bb8419. Independent Fidelity and Optimization reviews covered [Core 053](https://github.com/Kgray44/The-Unwritten-Lands/commit/44029faa03bd4a4e996c82a98852f9b9d278049d) and 052 on the v4 paired Tempest route. Both returned. The flags changed. The Moonlit Waters issue remains open. Direct-night controls had zero runoff while the full sequence reached night with 0.677 runoff. Match the full sequence, local state and crop on each of the six night frames before assigning cause.
+
+| Return | Evidence | Next action |
+|---|---|---|
+| [O02](O02.md#053--core-adopted-the-segment-table) · [#17](https://github.com/Kgray44/The-Unwritten-Lands/pull/17) | **PASS** for exact adoption of Terms.h and sampled v3/v4 comparisons. One PIE creek observation fell 3.35 ms, preview rose 0.07 ms | Keep Core's immediate control and collect alternating repeats |
+| [O02 / O05](https://github.com/Kgray44/The-Unwritten-Lands/blob/ec2f709e9e49c09b0c64c48a2287902f0ab56683/docs/returns/Optimization/O02-Runoff.md#052--gravel-and-tidal-seams) · ec2f709 | **PASS** for 38,592 detached seam samples including 2,520 with a displaced corner | Preserve Core's new segment table when testing the page lookup |
+| [O03 / O07](O03-Opening.md#053--shadow-pulse-and-a-separate-physics-wait) | **FAIL** for smooth pacing. The cloud stall did not recur. A separate five-frame hitch group coincided with physics waits | Capture worker and scheduling evidence at 6.5–7.6 s |
+| [O09](O09.md#052--shutdown-recurrence) · [#18](https://github.com/Kgray44/The-Unwritten-Lands/pull/18) | **PASS** for 13 closed smokes and v4 material isolation. Shutdown remains slow | Isolate the 42-second teardown interval |
+| [O10](O10.md#053--audit-and-pulse-isolation) | **PASS** for 130 offline tests and separate pulse, lens and ordinary readers | Retain uninstrumented controls and report actual onset and recovery |
+
+Core owns publication and rollback. Omit the diagnostic switches to retain the integrated behavior. **NOT RUN** for sustained qualification, a linked grid trial or a repeatable game speedup. The local reserve check cannot control other applications, cloud tasks or processes that did not load it.
+
+## 054 · Filtered fir detail, cloud recovery and rain drift
+
+Optimization lead on `codex/optimization-trials` returned 5df5d29, 0b29433 and 0b64ca9. Fidelity and Optimization reviewed [054](https://github.com/Kgray44/The-Unwritten-Lands/commit/c073d33867695e666d85eef62187226884fd5d64) against 053 on the v4 paired Tempest route, with the after-capture camera readings separate. Both returned. Core retains the live map, script, assets and single package worker.
+
+| Return | Evidence | Next action |
+|---|---|---|
+| [O01](O01.md#054--filtered-fir-trial) · [#20](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) at ac0bc24 | **PASS** for 133,016 CPU cases and DXC path inspection. **NOT RUN** on the GPU | Test bark alone. Compare branch cost and real coverage with the marked control |
+| [O03 / O09](O03-Opening.md#054--the-gpu-recovered-before-the-frame-interval) | **FAIL** for opening pacing. 36 of 428 retained frames exceeded 50 ms. Water held near 0.213 ms through the cloud episode | Trigger the existing diagnostic during a slow opening |
+| [O04 / O05](O04.md#054--signed-drift-and-water-cost) | **PASS** for 1,400 retained fixed-view rows. Drift water median +0.026 ms against the two original controls | Alternate repeat runs and inspect directional motion across a reversal |
+| [O10](O10.md#054--combined-observers-and-fixed-camera-replay) | **PASS** for 168 offline tests on 054 with #9, #18, #19 and #20 together, and five distinct real profiles | Retain the four observer checks separately from uninstrumented controls |
+
+No new game default. Omit the trial and use Core's saved settings to revert. **NOT RUN** for a sustained before/after benchmark, native rendered improvement, GPU visual parity or owner acceptance. The local guard checks cooperative writes. Other applications, cloud processes and programs that did not load the rule remain outside its control.
+
+### Cloud diagnostics after 054
+
+52914f8 adds [command alignment](O03-Opening.md#command-timing-and-the-separate-055-pulse) to O03 and O10 on the same branch. **PASS** for 169 combined tests, five command timelines and the distinct 055-Pulse diagnostic. Both pulse runs began without the severe stall. **NOT RUN** for a shadow intervention during a reproduced slow start. Omit the diagnostic switches for ordinary play.
+
+## 055 · Paired camera recorder and creek highlights
+
+Optimization lead on `codex/optimization-trials` returned 12e3200 and 98fd10d. Fidelity and Optimization reviewed [055](https://github.com/Kgray44/The-Unwritten-Lands/commit/98bedba4afa19b7c0a275a68fa1017dc2719ff72) against 054 on the v4 paired Tempest route with post-capture lens readings and separate fixed-camera controls. Both returned. The camera work also had independent game-thread and render-thread source reviews.
+
+| Return | Observed result | Next action |
+|---|---|---|
+| [O00](O00.md#055--bind-both-cameras-to-the-profile) · [#21](https://github.com/Kgray44/The-Unwritten-Lands/pull/21) b832366 | **PASS** for detached replays, synthetic paired evidence and UE header syntax | Core to link the opt-in adapter and compare with its disabled control |
+| [O01](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) 249be32 | **PASS** for the original fir assets and 053–055 trial patches | Keep the lens controls separate from the bark trial |
+| [O03](O03-Opening.md#055--keep-the-excluded-first-row) | **FAIL** for opening smoothness. The first row took 229.472 ms. All 594 retained rows were below 50 ms | Preserve both edges and decline inconsistent log offsets |
+| [O04](O04.md#055--facets-and-the-two-control-runs) | **PASS** for 700 paired fixed-view rows. The +0.00225 ms water median falls inside observed control variation | Repeat matched runs and inspect moving glints and transparency |
+| [O10](O10.md#055--camera-evidence-and-material-selection) | **PASS** for 177 offline tests. The reader requires exact material selection and camera receipts where requested | Keep the observed measurements distinct from unverified native output |
+
+Core retains the shared module, authoring and publication. The diagnostic changes are opt-in. Remove only the trial flags and integration edits to roll back. **NOT RUN** for actual #21 dimensions and overhead, sustained qualification or owner approval. Local storage checks cover participating writes and cannot stop unrelated applications, cloud tasks or processes without the rule.
+
+## 055 · Creek rain qualification
+
+Lead return [#22](https://github.com/Kgray44/The-Unwritten-Lands/pull/22) `6f5749d` from Core `98bedba4` on `codex/optimization-creek-rings` and [#9](https://github.com/Kgray44/The-Unwritten-Lands/pull/9) `e50283f` on `codex/optimization-trials`. Fidelity and Optimization independently reviewed the regular Tempest v4 return route, crater extent, grid rotation and divergence. Observatory checked the logged camera pose and missing shader inputs. All returned.
+
+* [O04](O04.md#055--skip-empty-rain-layers) and [O05](O05.md#055--cosmetic-rain-and-signed-flow) · **PASS** for detached support checks. **NOT RUN** in the renderer. Preserve the live material. Core can inspect the proposed age gate on a duplicate after admission.
+* [O10](O10.md#055--validate-camera-samples-before-trimming) · **PASS** for six existing profiles and 183 combined offline tests on 055 with #9, #18–22. No active shader trial or gameplay claim. Player priority held throughout.
+
+Omit the experimental selector patch and duplicate to roll back. The shared checkout, human editor, gameplay session and packaging remain with their owners.
+
+## Early 056 · Generation diagnostics on two worlds
+
+Optimization lead on `codex/optimization-trials` at `1b31e63`. Fidelity and Optimization reviewed the same immutable 055 source and pinned pre-release Slope and Slope109 captures. Both returned. No version claim for the local v5 producer. [O02](O02.md#early-056--separate-preview-and-pie-drainage) and [O10](O10.md#early-056--b11-diagnostic-input) recorded three closed diagnostics, one interrupted setup and 186 passing offline tests. **NOT RUN** for matched terrain-section attribution. Core can separate section and soil cost with GroundAudit before any collision changes. No runtime hook, packaging change or rollout required.
+
+## 056 · Follow the land
+
+Optimization lead on `codex/optimization-trials` at `d13db1d` and `17856a8`. Both Fidelity and Optimization reviewed [Core 056](https://github.com/Kgray44/The-Unwritten-Lands/commit/1f650b7a6e75494f7644f4d4b9af0fe107b8a244) on the same CoastPair Tempest route after independent Pair checks. Both returned. **PASS** for 190 offline tests across #9 and #18–22.
+
+* [O02](O02.md#056--20-m-river-extension) identified 19.74 / 11.93 ms of pre-capture discharge fitting on CoastPair. Investigate reuse on uncapped stations.
+* [O10](O10.md#056--outlet-and-counter-coverage) measured 52.56 / 54.12 engine Hz in two editor captures. **FAIL** for 60 Hz and for render-thread attribution. Keep the anomalous counters visible.
+* [O04](O04.md#056--keep-tidal-displacement-in-the-rain-comparison) returned [#22](https://github.com/Kgray44/The-Unwritten-Lands/pull/22) `7643e3c`. The new outlet selector is distinct from the v4 control. No GPU win established.
+* [#18](https://github.com/Kgray44/The-Unwritten-Lands/pull/18) `0f16af1` leaves archived scratch variants off on v5. [#20](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) `4b4b8b0` verifies version-specific fir populations in both worlds. **NOT RUN** for actual candidate launches or owner acceptance.
+
+Core owns integration and packaging. Keep diagnostic switches off for ordinary play. No managed slot or shared content changed.
+
+## Discharge reuse · independent result
+
+Optimization lead on `codex/optimization-discharge-parity` returned [#23](https://github.com/Kgray44/The-Unwritten-Lands/pull/23) `8fc2120`. **PASS** for 193 combined offline tests on 056 with #9 and #18–23. The [O02 discharge experiment](O02.md#discharge-reuse--core-candidate) saved 6.6471 ms per Windward fit in the standalone comparison. The candidate was Core's local input at the time of testing. The initial performance prototype remains local. No competing implementation, shared change or package request. **NOT RUN** for controlled in-engine comparisons. Track separate host and peer fit times and island totals through the next outlet capture.
+
+## 057 · Grass placement and paired pacing
+
+[Core 057](https://github.com/Kgray44/The-Unwritten-Lands/commit/552d4c094055a7c24fe723006ae223e8afcb6e73) and `codex/optimization-trials` at `b16727c`. Fidelity and Optimization independently reviewed the same closed Tufts route and the committed Pair, Repeat and Control captures. Both returned. **PASS** for 200 combined offline tests on Core 057 plus #9 and #18–24 after resolving three rejected source checks. No editor, asset or package changes by Optimization.
+
+* [O02](O02.md#057--grass-density-gate-and-discharge-in-pie) · Core incorporated the discharge change validated by [#23](https://github.com/Kgray44/The-Unwritten-Lands/pull/23). Local agreement passed. [#24](https://github.com/Kgray44/The-Unwritten-Lands/pull/24) `79f28ab` on `codex/optimization-meadow-chance` preserves every tested density result. Two fixtures won every timing pair. Keep the optional diff off pending full tile tests.
+* [O03](O03-Opening.md#057--event-waits-and-pacing) and [O10](O10.md#057--separate-the-grass-override) · **FAIL** for pacing. The 057 two-world PIE frame p95 reached 30.78 ms versus 21.84 ms for 056-CoastPair. The material control still measured 30.54 ms and changed placement. Isolate wait causes and component submission before making a quality change.
+* [O09 #18](https://github.com/Kgray44/The-Unwritten-Lands/pull/18) `90fef04` preserves archived scratch ownership. [O01 #20](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) `256b106` rejects mixed overrides before any island edit in the proposed hook. Dry checks only.
+
+**NOT RUN** for controlled live adoption, thermal or sustained qualification, or independent packaged performance. Omit trial diffs for rollback. Keep Core's working checkpoint. The 30 GiB per-volume guard covers participating writes and cannot stop external applications, cloud tasks or pre-existing processes without the instruction.
+
+## 058 · Distinguish the grass trial and locate hitch bursts
+
+Core `78e590a` with `codex/optimization-trials` at `54ea995`. **PASS** for 208 combined offline tests on #9 and #18–24 and for separate replay of Pulse and Baseline. Fidelity and Optimization returned both closed-route reviews. The recipe has fixed blade anchors, but each inspected group of 32 and 64 source vertices also contained moving vertices. The final GPU order is unknown. Keep the existing shader.
+
+* [O10](O10.md#058--separate-visibility-from-ordinary-timing) separates visibility and wind events. [O00](O00.md#058--inspect-hitch-bursts) reports two hitch groups in ordinary two-world PIE. **FAIL** for 60 Hz. Capture an admitted trace before attributing the stalls.
+* [O01 #20](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) `7910bd0` guards against mixed fir and grass trials. [O04 #22](https://github.com/Kgray44/The-Unwritten-Lands/pull/22) `a2cb801` preserves outlet and footstep review. [O02 #24](https://github.com/Kgray44/The-Unwritten-Lands/pull/24) `9507be4` matches both reviewed rock envelopes.
+
+**NOT RUN** for integrated trials, sustained or packaged performance. Revert the readers or omit the trial diffs. No changes to shared assets, primary checkout or build slots.
+
+## 059 · Fixed projection loops and steady grass
+
+Core `d1d6960` and `codex/optimization-trials` through `87ae4f4`. The two internal reviewers returned assessments on the exact Direct and Reverse scripts. **PASS** for 215 combined offline tests on #9 and #18–25 after reviewing the new stops in [#20](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) `7b0b796` and discharge comparison in [#22](https://github.com/Kgray44/The-Unwritten-Lands/pull/22) `573895d`. No editor or package work by Optimization.
+
+* [O02](O02.md#059--fixed-size-support-loops) · [#25](https://github.com/Kgray44/The-Unwritten-Lands/pull/25) `c3aceaf` preserved projection bits, face and fit. The speed comparison is preliminary.
+* [O10](O10.md#059--steady-wind-in-both-orders) · Correct the population comparison. Direct had 8,269 patches, Reverse 8,361. Both orders show a GPU difference. **FAIL** for matched views and geometry. The final Reverse restoration did not reach the captured renderer counts. Keep grass and motion vectors unchanged.
+
+**NOT RUN** for live adoption, stable 60 Hz, packaged comparisons or owner review. Preserve the working checkpoint. No changes to authoritative world state. Omit the optional patch and use ordinary route flags for rollback.
+
+## 060 · Shoreline storage and fixed camera evidence
+
+Core `42e1187` plus `codex/optimization-trials` through `1fdf7d6`. Both internal reviewers examined the same 060-Coarse route and source. **PASS** for 221 combined offline tests on #9 and #18–26 and seven closed capture replays on the same temporary source tree. This includes the reviewed arrival lifetime at [#18](https://github.com/Kgray44/The-Unwritten-Lands/pull/18) `5cdbd71` and saved outlet at [#22](https://github.com/Kgray44/The-Unwritten-Lands/pull/22) `3ef46a5`.
+
+* [O04](O04.md#060--one-row-of-shoreline-indices) · [#26](https://github.com/Kgray44/The-Unwritten-Lands/pull/26) `56b5662` cuts the first-pass index array by 791,564 bytes with identical native replay on nine fixtures. **NOT RUN** for engine allocations or admissible timings. Preserve the second refinement pass and all visible detail.
+* [O10](O10.md#060--fixed-outlet-and-moving-paired-route) · The moving two-world PIE run averaged 42.82 engine Hz. **FAIL** for the 60 Hz target. The fixed outlet pair changed mesh and foam together. Separate both in a future admitted window.
+
+Keep the optional patches out of ordinary play pending Core integration. The primary checkout, human editor, player and package worker retain priority. No package or map changes by Optimization.
+
+## 061 · Memory gaps and chart submission
+
+Core `2090685` plus `codex/optimization-trials` through `ec6e61a`. Both internal reviewers inspected the frozen 061 lighting matrix and fixed Storm route. **PASS** for 232 combined offline tests across #9 and #18–27, eleven closed 058–061 replays and a standalone native chart replay. All optional hooks remain off.
+
+* [O06](O06.md#061--missing-gpu-memory-observations) · Local readings covered only 58.52% of retained Storm time. Use the new separate write-count diagnostic before adjusting pressure policy.
+* [O07](O07.md#061--verify-chart-submission) · [#27](https://github.com/Kgray44/The-Unwritten-Lands/pull/27) `f5757db` gives Wayfinder a print-only proposal to verify Canvas submission with wall timing. Live audit **NOT RUN**.
+* [O04](O04.md#061--reflections-and-rain) · [#22](https://github.com/Kgray44/The-Unwritten-Lands/pull/22) `73e8738` protects 061 lighting during the optional rain experiment.
+* [O10](O10.md#061--outlet-controls-and-frame-pacing) · 061 Host averaged 39.75 engine Hz. **FAIL** for the 60 Hz target. No measured speedup in Storm.
+
+No shared UI, material, map or package changes. Core owns live integration, editor admission and publication.
+
+## 062 · Runoff and the paired hitch
+
+**PASS** for 238 offline tests on Core `4be7f60`, #9 through `3b29f8c` and the isolated contributions from #18–28. Thirteen closed replays from 058 through 062 passed. The first combined 062 run rejected seven tests on four outdated proposals. Updated [#18](https://github.com/Kgray44/The-Unwritten-Lands/pull/18) `52c3828` preserves weather updates, [#20](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) `e52ec46` preserves both camera checks, [#22](https://github.com/Kgray44/The-Unwritten-Lands/pull/22) `3661203` accounts for wet material changes and [#26](https://github.com/Kgray44/The-Unwritten-Lands/pull/26) `8ea09d5` retains the dry and fully wet seam checks.
+
+* [O00](O00.md#062--the-hitch-after-movement-release) · The 110.46 ms peak had 14.08 ms GPU time. Render-command delay and CPU-side work increased in adjacent rows. Trace cause remains open.
+* [O04](O04.md#062--isolate-the-local-jet) · [#28](https://github.com/Kgray44/The-Unwritten-Lands/pull/28) `7d13bc5` offers two bounded shader experiments after the shared Jet review. Actual graphics savings **NOT RUN**.
+* [O10](O10.md#062--storm-and-paired-wet-flow) · Host and peer wet-flow checks passed. **FAIL** for the paired 60 Hz objective at 39.39 engine Hz.
+
+These are source and closed-capture checks. No active gameplay, asset, main or package changes by Optimization. Core owns integration and the next live profiling window.
+
+## 063–064 · Rain, spray and pacing
+
+Review against Core `24200f9` and `ec337fb` on the established Storm outlet and paired Host movement routes. The visual, optimization and observatory reviews returned on both snapshots. The lead verified source, fixtures and closed captures. No live Unreal or packaging session was started by Optimization.
+
+* [O00](O00.md#063--check-for-recurrence-after-sprint-release) and [O10](O10.md#063064--validate-rain-demand-before-comparing-costs) · `963f55a`, `6686270`, `2e33cce` in [#9](https://github.com/Kgray44/The-Unwritten-Lands/pull/9). **PASS** for 251 tests on an isolated composition with the scoped returns through #29, 19 closed captures through 064 and two expected rejections of older rain evidence. The suite used #29 at `cb6fd9a` before a documentation-only fast-math update. **FAIL** for 60 Hz on the observed routes. The 064-Host peak followed wind restoration. Causation remains open.
+* [O04](O04.md) · [#22](https://github.com/Kgray44/The-Unwritten-Lands/pull/22) `60d50f5` preserves the new review controls. [#28](https://github.com/Kgray44/The-Unwritten-Lands/pull/28) `9cc7b96` pins the updated package after checking the unchanged displacement expression.
+* [O05](O05.md#063064--frame-level-rain-attribution) · [#29](https://github.com/Kgray44/The-Unwritten-Lands/pull/29) `c9f7f90` offers [two isolated rain trials](https://github.com/Kgray44/The-Unwritten-Lands/blob/c9f7f9025a7b6de70d8fb0139a79eb57a87739d4/docs/returns/Optimization/O05-DropFloor.md). **PASS** for output parity across 3,480 synthetic steps per compiler mode. **FAIL** for demonstrated speedup. Combined work avoided 21.98% of floor calls but took 12.03% longer in the first precise paired batch. Keep stock behavior. Measure actual floor cost and demand separately by world before considering any skip.
+
+**NOT RUN** for live observer overhead, candidate visuals, packaged timing, remote play and owner acceptance. Core can omit all optional trial diffs and revert individual reader commits. No installed asset, save, gameplay default or package is required by these returns.
+
+## 065–066 · Startup exposure and cloud recurrence
+
+Core `b0f7d54` and `a31d225`, scoped work on `codex/optimization-trials`. Visual, optimization and observatory reviewers returned on both revisions. Core retains gameplay, shared source, material and package ownership. No live launch or configuration change by this track.
+
+* [O00/O03](O03.md#065--cloud-passes-were-already-slow-at-capture-start) · `454fa46` retains the 207.55 ms incident and the unchanged repeat. A comparable cloud episode was present on 039. 066 verifies the shadow toggle in a separate diagnostic. Cause remains open.
+* [O09](O09.md#065--frame-zero-and-slow-pipeline-creation) · `194d612` separates slow pipeline creations, wait warnings and movement. All 26 packaged 040–065 smoke logs showed a frame-zero Slate interval. Its median was 5.191 s. Investigate the render-command flush before assigning cost to fonts, menus or shaders.
+* [O05](O05.md#066--separate-water-impact-demand) · `46c0eda` separates cumulative surface impacts by world. Storm had 737 hits from 809 probes over the enclosed 480 updates. Paired captures exercised dry ground. Keep #29 on the isolated source at Core's request.
+* [O10](O10.md#065066--compare-matched-controls-and-preserve-failures) · **PASS** for the combined 065 and 066 tests and 27 closed editor captures. **FAIL** for 60 Hz. **NOT RUN** for causal or live qualification.
+
+The initial 065 source composition refused seven stale trial checks. Reviewed updates in [#18](https://github.com/Kgray44/The-Unwritten-Lands/pull/18) `ed6afa3`, [#20](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) `4be914e`, [#22](https://github.com/Kgray44/The-Unwritten-Lands/pull/22) `ca940bf`, [#26](https://github.com/Kgray44/The-Unwritten-Lands/pull/26) `a67def6` and [#28](https://github.com/Kgray44/The-Unwritten-Lands/pull/28) `63b7d45` preserve the native foam level, runoff and review controls. Omit each optional diff independently for rollback.

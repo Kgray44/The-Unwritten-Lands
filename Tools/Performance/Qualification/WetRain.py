@@ -1,0 +1,78 @@
+"""Reconcile cumulative 066 surface-contact evidence on an already bound rain route."""
+import re
+
+
+TAG = r"^\[[\d.:-]+\]\[\s*(\d{1,3})\]LogTemp: Display: GENESIS_RAIN_"
+COST = re.compile(TAG+r"COST view=L_Windward frames=(\d{1,8}) peak_quads=(\d{1,4}) capacity=(\d{1,4}) "
+                  r"mean_ms=\d+\.\d{4} peak_ms=\d+\.\d{4} submit_mean_ms=\d+\.\d{4} submit_peak_ms=\d+\.\d{4} "
+                  r"ground=(\d{1,9}) character=(\d{1,9})$")
+WATER = re.compile(TAG+r"WATER mode=([023]) frames=(\d{1,8}) probes=(\d{1,9}) creek=(\d{1,9}) "
+                   r"ocean=(\d{1,9}) peak_beads=(\d{1,3})$")
+TOTALS = ("frames", "probes", "creek", "ocean", "ground", "character")
+
+
+def require(ok):
+    if not ok:
+        raise ValueError("Missing or inconsistent water bead records")
+
+
+def account(text, start, stop, data, expected, roles, events):
+    """The two worlds can have the same map name. Only a paired receipt gives a role."""
+    history = {mode: [] for mode in expected}
+    pending = None
+    origin = int(start[1])
+    inside = False
+    allocations = {(e["role"], e["sample"]): e for e in events if e["capacity"] != e["old"]}
+    for line in text.splitlines():
+        if line == start[0]:
+            inside = True
+        if line == stop[0]:
+            inside = False
+        if pending:
+            m = WATER.fullmatch(line)
+            require(m)
+            tag, mode, frames, probes, creek, ocean, peak = map(int, m.groups())
+            tick, samples, quads, capacity, ground, character = map(int, pending.groups())
+            require(mode in expected and frames == samples and tag == tick)
+            prev = history[mode][-1] if history[mode] else dict.fromkeys(
+                (*TOTALS, "peak_beads", "peak_quads", "capacity"), 0)
+            raw = None
+            if inside:
+                raw, = range((tag-origin) % 1000, len(data), 1000)
+                require(data[raw][0] > 0)
+            current = dict(raw=raw, frames=frames, probes=probes, creek=creek, ocean=ocean, ground=ground,
+                           character=character, peak_beads=peak, peak_quads=quads, capacity=capacity)
+            require(all(current[k] >= prev[k] for k in (*TOTALS, "peak_beads", "peak_quads")))
+            n = frames-prev["frames"]
+            hits = creek-prev["creek"]+ocean-prev["ocean"]
+            require(0 < n <= 120 and hits <= probes-prev["probes"] <= 4*n)
+            require(peak <= min(32, prev["peak_beads"]+2*hits) and (peak >= 2) == bool(creek+ocean))
+            require(quads <= capacity and frames <= (prev["frames"]//120+1)*120)
+            if history[mode]:
+                if raw is not None and prev["raw"] is not None:
+                    require(raw-prev["raw"] >= n)
+            else:
+                require(frames == 1)
+            rebuild = allocations.pop((roles[mode], frames), None)
+            if rebuild:
+                require(rebuild["capacity"] == capacity and rebuild["raw"] == raw and
+                        rebuild["old"] == prev["capacity"] and rebuild["quads"] <= quads)
+            else:
+                require(capacity == prev["capacity"] and frames % 120 == 0)
+            history[mode].append(current)
+            require(len(history[mode]) <= 128)
+            pending = None
+        elif "GENESIS_RAIN_COST" in line:
+            pending = COST.fullmatch(line)
+            require(pending)
+        elif "GENESIS_RAIN_WATER" in line:
+            raise ValueError("Unpaired surface contact record")
+    require(not pending and not allocations and not inside)
+    results = {}
+    for mode, records in history.items():
+        retained = [r for r in records if r["raw"] is not None and 5 <= r["raw"] < len(data)-5]
+        require(len(retained) >= 2)
+        first, last = retained[0], retained[-1]
+        results[roles[mode]] = dict(reports=len(records), first=first, last=last,
+                                    interval={k: last[k]-first[k] for k in TOTALS})
+    return results

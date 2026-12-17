@@ -1,0 +1,150 @@
+diff --git a/Tools/Package.py b/Tools/Package.py
+--- a/Tools/Package.py
++++ b/Tools/Package.py
+@@ -68,7 +68,7 @@
+     )
+
+
+-def playing():
++def playing(*, include_editor=True):
+     if any(ROOT.glob("lease-*")):
+         return True
+     # Allow a switch between Play and Showcase before admitting more work.
+@@ -84,9 +84,9 @@
+         pass
+     for p in psutil.process_iter(["name"]):
+         name = (p.info["name"] or "").lower()
+-        if name in ("unwrittenlands.exe", "unrealgame.exe"):
++        if re.fullmatch(r"(unwrittenlands|unrealgame)(-win64-\w+)?\.exe", name):
+             return True
+-        if name == "unrealeditor.exe":
++        if include_editor and name == "unrealeditor.exe":
+             try:
+                 if any("unwrittenlands.uproject" in v.lower() for v in p.cmdline()):
+                     return True
+diff --git a/Tools/UnrealLease.py b/Tools/UnrealLease.py
+--- a/Tools/UnrealLease.py
++++ b/Tools/UnrealLease.py
+@@ -8,6 +8,7 @@
+
+ import psutil
+ import Package as host
++from Performance.Governor.Handoff import wait_for_phase
+
+
+ def reserve(c, d):
+@@ -16,13 +17,16 @@
+             "-EstimatedDBytes", str(d)], check=True)
+
+
+-def busy():
++def busy(*, profiling=False):
+     if host.playing() or host.PENDING.exists() or host.ACTIVE.exists():
+         return True
+     for process in psutil.process_iter(["name"]):
+         name = (process.info["name"] or "").lower()
+         if name in {"unrealeditor-cmd.exe", "shadercompileworker.exe",
+                     "unrealbuildtool.exe", "automationtool.exe"}:
++            return True
++        if profiling and name in {"unrealeditor.exe", "cl.exe", "link.exe",
++                                  "clang-cl.exe", "msbuild.exe"}:
+             return True
+         if name == "dotnet.exe":
+             try:
+@@ -54,7 +58,7 @@
+                 reserve(c, d)
+             registry = locks.enter_context(contextlib.ExitStack())
+             registry.enter_context(host.lock("registry"))
+-            if busy():
++            if busy(profiling=role == "optimization"):
+                 return 75
+         except (PermissionError, psutil.AccessDenied):
+             return 75
+@@ -68,21 +72,26 @@
+             host.write(receipt, record)
+
+         stamp()
+-        with sp.Popen(command, env={**os.environ, "UNWRITTEN_REVIEW_ROOT": str(host.ROOT)},
++        signal = receipt.with_suffix(".yield")
++        env = {**os.environ, "UNWRITTEN_REVIEW_ROOT": str(host.ROOT),
++               "UNWRITTEN_REVIEW_YIELD": str(signal)}
++        with sp.Popen(command, env=env,
+                       creationflags=sp.CREATE_NO_WINDOW |
+                       sp.BELOW_NORMAL_PRIORITY_CLASS) as child:
+             registry.close()
+             record.update(child=child.pid, outcome="running")
+             stamp()
+-            while child.poll() is None:
+-                try:
+-                    child.wait(timeout=60)
+-                except sp.TimeoutExpired:
+-                    reserve(c, d)
+-                    stamp()
+-            record.update(finished=time.time(), outcome="released", code=child.returncode)
++            def renew():
++                reserve(c, d)
++                stamp()
++
++            code, contended = wait_for_phase(
++                child, lambda: host.playing(include_editor=False),
++                lambda: host.write(signal, {"yieldRequested": True}), renew)
++            record.update(finished=time.time(), outcome="released", code=code,
++                          childCode=child.returncode, contended=contended)
+             stamp()
+-            return child.returncode
++            return code
+
+
+ if __name__ == "__main__":
+diff --git a/Tools/Play.ps1 b/Tools/Play.ps1
+--- a/Tools/Play.ps1
++++ b/Tools/Play.ps1
+@@ -24,15 +24,20 @@
+         if($id -lt 16){throw 'The reference route requires Golden Coast or newer'}
+         $options="-UserDir=$PSScriptRoot\Showcase -SaveToUserDir -FiveFaces"
+     }
+-    $game=Start-Process -FilePath "$slot\Windows\UnwrittenLands.exe" -ArgumentList $options -PassThru
+-    # Closing a launcher console must not strand a stale marker. The worker
+-    # independently checks game processes and open files before any rotation.
+-    $lease="$PSScriptRoot\lease-$id-$($game.Id)"
++    # Announce intent before spawning. The suffix identifies this launcher,
++    # the contents still record the game PID. Closing either console is safe.
++    $lease="$PSScriptRoot\lease-$id-$PID"
+     $handle=[IO.FileStream]::new($lease,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,
+         [IO.FileShare]::Read,4096,[IO.FileOptions]::DeleteOnClose)
+-    $bytes=[Text.Encoding]::ASCII.GetBytes([string]$game.Id)
+-    $handle.Write($bytes,0,$bytes.Length)
+-    $handle.Flush()
++    try {
++        $game=Start-Process -FilePath "$slot\Windows\UnwrittenLands.exe" -ArgumentList $options -PassThru
++        $bytes=[Text.Encoding]::ASCII.GetBytes([string]$game.Id)
++        $handle.Write($bytes,0,$bytes.Length)
++        $handle.Flush()
++    } catch {
++        $handle.Dispose()
++        throw
++    }
+ } finally { $lock.Dispose() }
+ try { $game.WaitForExit() } finally {
+     try { [IO.File]::WriteAllText("$PSScriptRoot\last-player-exit", [string]$game.Id) }
+diff --git a/Source/UnwrittenLands/UnwrittenLands.cpp b/Source/UnwrittenLands/UnwrittenLands.cpp
+--- a/Source/UnwrittenLands/UnwrittenLands.cpp
++++ b/Source/UnwrittenLands/UnwrittenLands.cpp
+@@ -21,13 +21,14 @@
+             !FParse::Param(Args,TEXT("WaymarkTest"))) return;
+         const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT"));
+         if (Root.IsEmpty()) return;
+-        PlayerCheck=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Root](float)
++        const FString Signal=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD"));
++        PlayerCheck=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Root,Signal](float)
+         {
+             TArray<FString> Markers;
+             IFileManager::Get().FindFiles(Markers,*(Root / TEXT("lease-*")),true,false);
+-            if (Markers.IsEmpty()) return true;
++            if (Markers.IsEmpty() && (Signal.IsEmpty() || !IFileManager::Get().FileExists(*Signal))) return true;
+             UE_LOG(LogTemp,Display,TEXT("GENESIS_REVIEW YIELD player launch"));
+-            FPlatformMisc::RequestExit(false);
++            FPlatformMisc::RequestExitWithStatus(false,75);
+             return false;
+         }),.25f);
+     }
