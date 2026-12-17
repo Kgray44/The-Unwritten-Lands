@@ -71,9 +71,17 @@ def route(world,pc,pawn,kit):
             assert not kit.prop
         finally:
             definition.set_editor_property("instrument",original)
-        yield from tap("C")
-        yield .45
-        check(2,False)
+        # Exercise a transient definition remap without saving a profile.
+        equip = definition.get_editor_property("equip")
+        try:
+            definition.set_editor_property("equip",definition.get_editor_property("focus"))
+            yield from tap("C")
+            check(0,False)
+            yield from tap("F")
+            yield .45
+            check(2,False)
+        finally:
+            definition.set_editor_property("equip",equip)
         yield from tap("RightMouseButton")
         kit.interrupt()
         kit.interrupt()
@@ -134,6 +142,69 @@ def route(world,pc,pawn,kit):
     yield .42
     check(0,False)
     assert kit.verified_prints==2 and not gs.is_game_paused(world)
+
+    if "-FieldShore" in args:
+        assert pc.local_walk_state().solo
+        island = gs.get_actor_of_class(world,u.Island)
+        # Find the actual beach from the same floor used by SwashReview.
+        def floor(x):
+            sample = island.sample_environment(u.Vector(x,0,0))
+            assert sample.valid
+            return sample.floor_z
+        lo,hi = 4800.,17200.
+        assert floor(lo)>0. and floor(hi)<0.
+        for _ in range(16):
+            mid = (lo+hi)*.5
+            if floor(mid)>0.:
+                lo = mid
+            else:
+                hi = mid
+        # Place only the PIE walker on dry land. Walk through the tide
+        # normally so the real authority performs the only return teleport.
+        start_x = lo-750.
+        pawn.set_actor_location(u.Vector(start_x,0,floor(start_x)+117.),False,True)
+        pc.set_control_rotation(u.Rotator(roll=0,pitch=0,yaw=0))
+        yield 1.
+        check(0,False)
+        before = kit.verified_prints
+        normal = gs.get_player_camera_manager(world,0).get_fov_angle()
+        key("RightMouseButton",True)
+        yield .85
+        check(0,False)
+        assert gs.get_player_camera_manager(world,0).get_fov_angle()<normal-10.
+        key("RightMouseButton",False)
+        yield .85
+        assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-normal)<.2
+        yield from tap("C")
+        yield .45
+        yield from tap("RightMouseButton")
+        yield .65
+        check(4,"-FreeGaze" not in args)
+        furthest = start_x
+        waded = False
+        key("W",True)
+        try:
+            for _ in range(260):
+                yield .04
+                here = pawn.get_actor_location()
+                furthest = max(furthest,here.x)
+                if furthest-here.x>400.:
+                    break
+                if floor(here.x)<-25.:
+                    assert kit.camera_phase()==4
+                    waded = True
+            else:
+                raise RuntimeError("No deep water return on this coast")
+        finally:
+            key("W",False)
+        yield .6
+        check(0,False)
+        assert waded and not kit.prop.is_visible() and kit.verified_prints==before
+        assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-normal)<.2
+        pc.set_control_rotation(u.Rotator(roll=0,pitch=0,yaw=180))
+        yield .35
+        yield from walk()
+        u.log(f"FIELD_SHORE PASS returnCm={furthest-here.x:.1f}")
 
     if "-FieldOptics" in args:
         yield from tap("C")
