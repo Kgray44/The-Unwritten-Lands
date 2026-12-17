@@ -295,3 +295,12 @@ Core `78e590a` with `codex/optimization-trials` at `54ea995`. **PASS** for 208 c
 * [O01 #20](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) `7910bd0` guards against mixed fir and grass trials. [O04 #22](https://github.com/Kgray44/The-Unwritten-Lands/pull/22) `a2cb801` preserves outlet and footstep review. [O02 #24](https://github.com/Kgray44/The-Unwritten-Lands/pull/24) `9507be4` matches both reviewed rock envelopes.
 
 **NOT RUN** for integrated trials, sustained or packaged performance. Revert the readers or omit the trial diffs. No changes to shared assets, primary checkout or build slots.
+
+## 059 · Fixed projection loops and steady grass
+
+Core `d1d6960` and `codex/optimization-trials` through `87ae4f4`. The two internal reviewers returned assessments on the exact Direct and Reverse scripts. **PASS** for 215 combined offline tests on #9 and #18–25 after reviewing the new stops in [#20](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) `7b0b796` and discharge comparison in [#22](https://github.com/Kgray44/The-Unwritten-Lands/pull/22) `573895d`. No editor or package work by Optimization.
+
+* [O02](O02.md#059--fixed-size-support-loops) · [#25](https://github.com/Kgray44/The-Unwritten-Lands/pull/25) `c3aceaf` preserved projection bits, face and fit. The speed comparison is preliminary.
+* [O10](O10.md#059--steady-wind-in-both-orders) · Correct the population comparison. Direct had 8,269 patches, Reverse 8,361. Both orders show a GPU difference. **FAIL** for matched views and geometry. The final Reverse restoration did not reach the captured renderer counts. Keep grass and motion vectors unchanged.
+
+**NOT RUN** for live adoption, stable 60 Hz, packaged comparisons or owner review. Preserve the working checkpoint. No changes to authoritative world state. Omit the optional patch and use ordinary route flags for rollback.
