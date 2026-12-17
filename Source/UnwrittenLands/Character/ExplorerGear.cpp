@@ -101,12 +101,11 @@ void UExplorerGear::SampleStandingBoots(ACharacter& Walker, USkeletalMeshCompone
         (Near ? PoseSource.Get() == &Body : Display->WasRecentlyRendered(.5f));
     const FVector Here = Walker.GetActorLocation();
     const double Yaw = Walker.GetActorRotation().Yaw;
-    // An idle turn or teleport can put the other boot into the creek. Drop
-    // stale contacts without scheduling extra samples during a camera turn.
-    if (Stance.Left >= 0. && (FVector::DistSquared(Here, ProbeOrigin) > 4.*4. ||
-        FMath::Abs(FMath::FindDeltaAngleDegrees(ProbeYaw, Yaw)) > 8.))
-        Stance.Left = Stance.Right = -1.;
-    if (!Stance.BeginProbe(Now, Depth, Eligible)) return;
+    // Test actor orientation, never camera motion. During an idle turn
+    // a boot can move across a bank while the capsule stays put.
+    const bool Changed = Stance.Left >= 0. && (FVector::DistSquared(Here, ProbeOrigin) > 4.*4. ||
+        FMath::Abs(FMath::FindDeltaAngleDegrees(ProbeYaw, Yaw)) > 8.);
+    if (!Stance.BeginProbe(Now, Depth, Eligible, Changed)) return;
     ProbeOrigin = Here;
     ProbeYaw = Yaw;
     ++BootSupportChecks;

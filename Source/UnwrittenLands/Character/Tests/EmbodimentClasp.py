@@ -47,7 +47,7 @@ def read_pose(u, pawns, components, stage, now, dressed, eyes):
     u.log(f"EMBODY_CLASP {stage} t={elapsed:.3f} gaps={r(gaps)} lift={r(lifts)} "
           f"miss={r(miss)} forward={r(forward)} down={r(up)} elbows={r(elbows)} "
           f"thumbs={r(thumb_gap)} wrist={r(wrist)} finger={r(curl)}")
-    if stage in ("reach","withdraw"):
+    if stage in ("reach","clasp_withdraw"):
         assert min(gaps)>11.,gaps
         return elapsed
     assert min(gaps)>2.8 and max(gaps)<6. and max(miss)<3.6
@@ -65,3 +65,48 @@ def read_pose(u, pawns, components, stage, now, dressed, eyes):
             if eyes:
                 assert all(1.45<f.convergence_degrees<1.90 for f in fits)
     return elapsed
+
+
+class GripReel:
+    """One uncut, fixed-step take, after the peer has accepted."""
+    def __init__(self,start):
+        self.start = start
+        self.count = 0
+        self.clearance = []
+        self.gaps = []
+        self.lift = []
+
+    def frame(self,u,host,now):
+        if self.count>=72:
+            return
+        age = now-self.start
+        assert abs(age-(self.count+1)/24.)<.003, (self.count,age)
+        pc = u.GameplayStatics.get_player_controller(host,0)
+        if 1.04<=age<=2.02:
+            people = u.GameplayStatics.get_all_actors_of_class(host,u.Character)
+            assert len(people)==2
+            poses, hands = [],[]
+            for p in people:
+                state = p.get_component_by_class(u.ExplorerExpression).expression
+                assert state.gesture==u.ExplorerGesture.HANDSHAKE
+                bones = p.mesh.get_socket_location
+                palm = bones("hand_r")*.42+bones("middle_01_r")*.58
+                poses.append(palm)
+                points = [bones(f"{finger}_{j:02d}_r") for finger in
+                          ("thumb","index","middle","ring","pinky") for j in (1,2,3)]
+                hands.append([palm,bones("hand_r")]+points)
+            self.gaps.append((poses[0]-poses[1]).length())
+            self.lift.append((poses[0].z+poses[1].z)*.5)
+            # Joint-to-joint spacing is a diagnostic, not surface collision.
+            self.clearance.append(min((a-b).length() for a in hands[0] for b in hands[1]))
+        u.SystemLibrary.execute_console_command(host,"Shot",pc)
+        self.count += 1
+
+    def verify(self,u):
+        assert self.count==72 and len(self.lift)>=22
+        span = max(self.lift)-min(self.lift)
+        u.log(f"EMBODY_REEL_GRIP frames={self.count} contact={len(self.lift)} "
+              f"gaps={min(self.gaps):.3f}/{max(self.gaps):.3f} stroke={span:.3f} "
+              f"closest_joint={min(self.clearance):.3f}")
+        assert min(self.gaps)>2.8 and max(self.gaps)<6. and 5.5<span<7.5
+        assert min(self.clearance)>.3

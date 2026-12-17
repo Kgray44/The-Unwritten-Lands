@@ -45,6 +45,22 @@ int main()
         assert(std::max(Mark.Left,Mark.Right) < 8.);
     }
 
+    for (bool WetLeft : {false,true})
+    {
+        FBootStance Pivot;
+        FWetLine Cuff;
+        float A=0., B=0.;
+        assert(Pivot.BeginProbe(0.,2.5,true));
+        Pivot.Record(0.,2.5,WetLeft ? 5. : 0., WetLeft ? 0. : 5.);
+        Pivot.Sample(Touch,Cuff,A,B,2.5,0.,.1,.16,.02,true);
+        assert(!Pivot.BeginProbe(.1,2.5,true));
+        const float First = std::max(A,B);
+        assert(Pivot.BeginProbe(.1,2.5,true,true));
+        Pivot.Record(.1,2.5,WetLeft ? 0. : 5., WetLeft ? 5. : 0.);
+        Pivot.Sample(Touch,Cuff,A,B,2.5,0.,.1,.16,.02,true);
+        assert((WetLeft ? A : B)<First && (WetLeft ? B : A)==First);
+        assert(!Pivot.BeginProbe(.2,2.5,true));
+    }
     // A final walking contact can arrive on the first standing sample.
     FBootStance Stance;
     FWetLine Mark;

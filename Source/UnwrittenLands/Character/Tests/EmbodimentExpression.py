@@ -42,6 +42,11 @@ handshake = "-SharedHandshake" in args
 if handshake:
     assert high_five and "-BlockHighFive" in args
     deadline += 24
+record = "-ClaspReel" in args
+reel = None
+if record:
+    assert handshake and {"-benchmark","-fps=24","-ExplorerShots"}<=set(args)
+    deadline += 45
 early = None
 
 
@@ -56,7 +61,7 @@ def finish(result):
 
 def check(dt):
     global stage, due, stale, origin, steps, baseline, target, facing, waiting, original, copper, umber, early
-    global barrier, meeting, parked, blocked_ticket, low
+    global barrier, meeting, parked, blocked_ticket, low, reel
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() > deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -92,6 +97,8 @@ def check(dt):
         if not host or not peer:
             return
         now = gs.get_time_seconds(host)
+        if reel is not None:
+            reel.frame(u,host,now)
         if now < due or now < 1.:
             return
         teams = [gs.get_all_actors_of_class(world, u.Character) for world in (host, peer)]
@@ -164,7 +171,7 @@ def check(dt):
                 (owner.get_control_rotation().pitch, owner.get_control_rotation().yaw)]
 
         def capture():
-            if "-ExplorerShots" in args:
+            if not record and "-ExplorerShots" in args:
                 u.SystemLibrary.execute_console_command(host, "Shot", pc)
 
         def key(action):
@@ -564,8 +571,12 @@ def check(dt):
                 arm = a.get_component_by_class(u.SpringArmComponent)
                 quiet = u.PropertyAccessChangeNotifyMode.NEVER
                 arm.set_editor_property("target_offset", mid-a.get_actor_location()+u.Vector(0,0,33), quiet)
-                arm.set_editor_property("target_arm_length", 194., quiet)
-                pc.set_control_rotation(u.Rotator(yaw=b.get_actor_rotation().yaw+86., pitch=-2.))
+                close = "-ClaspClose" in args
+                arm.set_editor_property("target_arm_length", 75. if close else 168. if record else 194., quiet)
+                if close:
+                    arm.set_editor_property("target_offset",mid-a.get_actor_location()+u.Vector(0,0,24),quiet)
+                pc.set_control_rotation(u.Rotator(yaw=b.get_actor_rotation().yaw+(111. if close else 84.),
+                                                   pitch=-24. if close else -5.))
             next_step("face_to_face", .85)
 
         elif stage == "face_to_face":
@@ -783,9 +794,12 @@ def check(dt):
             assert y.accept_handshake(pc2,y.expression.ticket)
             assert not y.accept_handshake(pc2,y.expression.ticket)
             assert not y.cancel_expression(pc2,stale)
+            if record:
+                from EmbodimentClasp import GripReel
+                reel = GripReel(now)
             next_step("reach",.69)
 
-        elif stage in ("reach","grip","lift","dip","withdraw"):
+        elif stage in ("reach","grip","lift","dip","clasp_withdraw"):
             from EmbodimentClasp import read_pose
             assert all((p.get_actor_location()-q).length()<1. for p,q in zip(pawns,origin))
             assert all(abs((v-w+180.)%360.-180.)<.65 for v,w in zip(facing,orientations()))
@@ -793,11 +807,13 @@ def check(dt):
                           portrait_override in ("M_IrisFace","M_SableFace"))
             capture()
             label,cue = {"reach":("grip",.82), "grip":("lift",1.13),
-                         "lift":("dip",1.48),"dip":("withdraw",2.19),
-                         "withdraw":("clasp_rest",3.02)}[stage]
+                         "lift":("dip",1.48),"dip":("clasp_withdraw",2.19),
+                         "clasp_withdraw":("clasp_rest",3.02)}[stage]
             next_step(label,max(.015,cue-t))
 
         elif stage=="clasp_rest":
+            if record:
+                reel.verify(u)
             assert all_are(G.IDLE)
             assert all(abs(v-w)<12. for v,w in zip(elevations(),baseline))
             capture()

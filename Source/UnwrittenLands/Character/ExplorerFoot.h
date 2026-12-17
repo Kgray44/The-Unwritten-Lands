@@ -13,14 +13,17 @@ struct FBootStance
     double NextProbe = -1.;
     static constexpr double Cuff = 36.;
 
-    bool BeginProbe(double Now, double Depth, bool Eligible)
+    bool BeginProbe(double Now, double Depth, bool Eligible, bool PoseChanged = false)
     {
         if (!Eligible || !std::isfinite(Now) || !std::isfinite(Depth) || Depth >= Cuff)
         {
             *this = {};
             return false;
         }
-        if (Now < NextProbe) return false;
+        // Recheck changed feet immediately. Clearing just the depths until
+        // NextProbe would soak both boots from the centre during a turn.
+        // Still at most one pair of traces per exposure update.
+        if (!PoseChanged && Now < NextProbe) return false;
         Left = Right = -1.;
         NextProbe = Now + .35;
         return true;
