@@ -462,7 +462,7 @@ private:
         TArray<FVector>& Normals,TArray<FVector2D>& UV,TArray<FVector2D>& Banks,
         TArray<FLinearColor>& Colours,TArray<FProcMeshTangent>& Tangents);
     bool BedAt(const FVector& Local,double& Height,double Time=0.,FCoastalWater* Stream=nullptr,
-               FVector* FloorNormal=nullptr) const;
+               FVector* FloorNormal=nullptr,const float* BatchWetness=nullptr) const;
     FCoastalWater CreekAt(const FVector& WorldPosition,double ServerSeconds) const;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Soil;

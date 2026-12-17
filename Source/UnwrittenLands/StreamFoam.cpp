@@ -36,9 +36,29 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
         return;
     }
     TRACE_CPUPROFILER_EVENT_SCOPE(WindwardStreamFoam);
+    // All probes here share this island and timestamp. Discard before the
+    // next tick so an interrupted rain transition takes effect immediately.
+    const float Wet=Island.GroundWetness(Now);
+#if WITH_EDITOR
+    static const bool Verify=FParse::Param(FCommandLine::Get(),TEXT("CheckFleckWater"));
+    int32 Probes=0;
+#endif
     auto Sample=[&](FVector& P,FVector& V,FVector& N)
     {
-        const auto Water=Island.CreekAt(P,Now);
+        const FVector Point=Pose.InverseTransformPosition(P);
+        double Bed;
+        FCoastalWater Water;
+        Island.BedAt(Point,Bed,Now,&Water,nullptr,&Wet);
+#if WITH_EDITOR
+        if (Verify)
+        {
+            ++Probes;
+            const auto Reference=Island.CreekAt(P,Now);
+            ensureAlwaysMsgf(Reference.Valid==Water.Valid && Reference.MeanDepth==Water.MeanDepth &&
+                Reference.SurfaceZ==Water.SurfaceZ && Reference.Normal==Water.Normal &&
+                Reference.ParticleVelocity==Water.ParticleVelocity,TEXT("Fleck water mismatch at %.5f"),Now);
+        }
+#endif
         if (!Water.Valid || Water.MeanDepth<2.) return false;
         P.Z=Water.SurfaceZ;
         const FVector Local=Pose.InverseTransformPosition(P)*.01;
@@ -99,6 +119,10 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
         }
     }
 
+#if WITH_EDITOR
+    if (Verify && Probes)
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_FOAM_BATCH t=%.5f wet=%.6f probes=%d"),Now,Wet,Probes);
+#endif
     constexpr int Pieces=4;
     const FTransform& Frame=GetComponentTransform();
     const bool First=FoamVertices.IsEmpty();
@@ -131,7 +155,8 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
             const FVector Centre=P-X*(Trail*Stretch)+Y*(J*Bend*(F.Skew+.41*Split));
             const double R=1.-J*.16;
             const FVector U=(X*Stretch+Y*(.46*Bend*Split))*R,W=Y*(R*(.94+.23*F.Skew));
-            const FColor Color=FLinearColor(.82f*Tint,.95f*Tint,Tint,Fade*(.47f-.065f*J)).ToFColor(false);
+            const float Opacity=Fade*(.47f-.065f*J)*(J>=2 ? .75f : 1.f);
+            const FColor Color=FLinearColor(.82f*Tint,.95f*Tint,Tint,Opacity).ToFColor(false);
             for (int K=0;K<4;++K)
             {
                 FoamVertices[Count]=Centre+(K&1 ? U:-U)+(K&2 ? W:-W);

@@ -535,7 +535,7 @@ FCoastalWater AIsland::CreekAt(const FVector& WorldPosition,double ServerSeconds
 // A true result means we found the refined floor, including dry banks.
 // The optional stream result uses the same three nodes and triangle weights.
 bool AIsland::BedAt(const FVector& P,double& Height,double ServerSeconds,FCoastalWater* Stream,
-                    FVector* FloorNormal) const
+                    FVector* FloorNormal,const float* BatchWetness) const
 {
     if (CreekPitch<=0. || !CreekBounds.IsInside(FVector2D(P))) return false;
     const auto F=Coast::RillFace(P.X/CreekPitch,P.Y/CreekPitch);
@@ -551,7 +551,7 @@ bool AIsland::BedAt(const FVector& P,double& Height,double ServerSeconds,FCoasta
     if (!Stream || (A->X<=0.f && B->X<=0.f && C->X<=0.f)) return true;
     // The shared wetness integral outlasts a shower. Match the material's
     // quantized blue vertex channel before interpolating the displaced triangle.
-    const double Wet=GroundWetness(ServerSeconds);
+    const double Wet=BatchWetness ? *BatchWetness : GroundWetness(ServerSeconds);
     const auto Jet=Outflow.WithRunoff(Wet);
     double Gain=-1.;
     auto Rise=[&](const FVector4f& V,int X,int Y)

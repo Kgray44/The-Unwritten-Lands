@@ -21,6 +21,33 @@ def tracks(log):
     return groups
 
 
+def batch(log,baseline=None):
+    if "-CheckFleckWater" not in log or any(error in log for error in (
+            "Ensure condition failed","Fleck water mismatch","Fatal error","LogPython: Error:")):
+        raise ValueError("Missing or failed exact comparison")
+    batches=[(float(t),float(wet),int(n)) for t,wet,n in re.findall(
+        r"GENESIS_FOAM_BATCH t=([.\d]+) wet=([.\d]+) probes=(\d+)",log)]
+    if len(batches)<3000 or any(not 0.<=wet<=1. or not 1<=n<=390 for _,wet,n in batches):
+        raise ValueError("Unexpected sampling count or wetness")
+    actions=re.findall(r"GENESIS_FLECK_WEATHER t=([.\d]+) target=([^ ]+)",log)
+    if baseline is not None:
+        if actions or "-FleckShower" in log:
+            raise ValueError("Need a matching dry run")
+        def trace(data):
+            return [line.split("GENESIS_FLECK ")[1] for line in data.splitlines() if "GENESIS_FLECK " in line]
+        reference,trial=trace(baseline),trace(log)
+        if len(reference)<5000 or trial!=reference:
+            raise ValueError("Different trajectory samples")
+    else:
+        if [a for _,a in actions]!=["1.0","0.12","0.88","mouth","0.0","1.0","0.0","ford"]:
+            raise ValueError("Missing interrupted rain schedule")
+        for (a,_),(b,_) in zip(actions,actions[1:]):
+            window=[v for t,v,_ in batches if float(a)+.35<t<float(b)]
+            if len(window)<20 or max(window)==min(window):
+                raise ValueError(f"Missing wetness transition after {a}")
+    return f"PASS {sum(n for _,_,n in batches)} queries in {len(batches)} batches, max {max(n for _,_,n in batches)}"
+
+
 def inspect(log):
     if "GENESIS_FOAM_CONTROL PASS" in log:
         if tracks(log) or log.count(" control=1")<10:
@@ -65,4 +92,7 @@ def inspect(log):
 
 
 if __name__=="__main__":
-    print(inspect(Path(sys.argv[1]).read_text(errors="replace")))
+    data=Path(sys.argv[1]).read_text(errors="replace")
+    print(inspect(data))
+    if "-FleckShower" in data or len(sys.argv)>2:
+        print(batch(data,Path(sys.argv[2]).read_text(errors="replace") if len(sys.argv)>2 else None))
