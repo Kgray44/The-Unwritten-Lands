@@ -131,7 +131,7 @@ def check(dxc):
     assert set(lark[vertex].wires)==set(chestnut[vertex].wires)|{"LayerMotion"}
     assert lark[vertex].wires["LayerMotion"][0].default_value==1.
     assert "* saturate(LayerMotion)" in lark[vertex].code
-    assert "min(radius/8.6,1.4)" in lark[vertex].code
+    assert all("min(radius/8.6,1.4)" in graph[vertex].code for graph in (chestnut,lark))
     assert lark[vertex].code.count("Texture2DSampleLevel(")==2
     with tempfile.TemporaryDirectory() as tmp:
         for name, graph in ((LINDEN,old),(IRIS,new),(SABLE,sable),(SMILE,smile),(CHESTNUT,chestnut),(LARK,lark)):

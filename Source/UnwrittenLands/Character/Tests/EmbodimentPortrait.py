@@ -16,6 +16,10 @@ SABLE = "M_SableFace"
 SMILE = "M_SmileFace"
 CHESTNUT = "M_ChestnutFace"
 LARK = "M_LarkFace"
+CROWN = """
+    float radius = length(LocalCm.xy);
+    row = lerp(row, min(radius/8.6,1.4),smoothstep(11.5,16.5,LocalCm.z));
+"""
 
 
 def portrait_material(u, tools, texture, name=MATERIAL):
@@ -95,15 +99,11 @@ return lerp(lerp(dry, sheen, rain), .165, Regions.g);
         # Height alone would collapse the highest locks onto a single
         # offset. At the part, measure distance from the moving pole in
         # the scalp plane. Blend back into the lower rows above the ear.
-        crown = ""
+        crown = CROWN
         scale = ""
         if name==LARK:
             arc["LayerMotion"] = (node("ScalarParameter",parameter_name="LayerMotion",default_value=1.),"")
             scale = " * saturate(LayerMotion)"
-            crown = """
-    float radius = length(LocalCm.xy);
-    row = lerp(row, min(radius/8.6,1.4),smoothstep(11.5,16.5,LocalCm.z));
-"""
             normal_detail += """
 // Small groups break up the broad sheet of reflected light, including
 // the base. Fade before the spacing falls below a few screen pixels.

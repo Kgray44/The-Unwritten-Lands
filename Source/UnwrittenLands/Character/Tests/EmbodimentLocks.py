@@ -14,13 +14,13 @@ from EmbodimentPortrait import remove_clear_shell
 from EmbodimentTresses import append_wren
 
 
-def sample(points,loose,weights,nodes,lark=False):
+def sample(points,loose,weights,nodes,radial=True):
     """The vertex expression and bilinear fetch, including the azimuth seam."""
     grid = np.array(nodes,dtype=np.float16).astype(float).reshape(14,24,3)
     x,y,z = points.T
     u = np.arctan2(y,x+.00001)*(.15915494309*24.)
     v = np.clip((17.-z)*.25,0.,6.)
-    if lark:
+    if radial:
         v += (np.minimum(np.hypot(x,y)/8.6,1.4)-v)*smooth(11.5,16.5,z)
     j,k = np.floor(u).astype(int),np.floor(v).astype(int)
     def mix(a,b,t):
@@ -109,7 +109,7 @@ def scalp_test(cases,moisture,data,changed):
     assert low.min()>=0.
 
 
-def coverage(cases,lark=False,finch=False,moisture=None):
+def coverage(cases,lark=False,finch=False,moisture=None,radial=True):
     data = json.loads(Path("Local/Anatomy/PortraitMesh.json").read_text(encoding="ascii"))
     remove_clear_shell(data)
     if lark:
@@ -184,7 +184,7 @@ def coverage(cases,lark=False,finch=False,moisture=None):
     distortion = []
     observed = []
     for i,nodes in cases:
-        shift = sample(p,loose,w,nodes,lark)
+        shift = sample(p,loose,w,nodes,radial)
         assert np.isfinite(shift).all()
         observed.append(shift)
         q = p+shift
@@ -194,6 +194,7 @@ def coverage(cases,lark=False,finch=False,moisture=None):
     assert max(distortion)<.20
     if lark:
         check_surface_motion(cases,p,loose,w,observed)
+    if radial:
         # The top of the underlayer used to translate as one piece.
         # Check differential bending, excluding every loose strand.
         part = (source[hair,2]>=17.)&(loose==0)
@@ -238,7 +239,7 @@ def jaw(cases,moisture=None,lark=False):
     tool = Probe(lark)
     for index,nodes in cases:
         wet = moisture[index] if moisture is not None else float(index==1 or index>=110)
-        flow = sample(tool.p,np.ones_like(tool.w),tool.w,nodes,lark)
+        flow = sample(tool.p,np.ones_like(tool.w),tool.w,nodes)
         before = displace(tool.p,tool.w,np.zeros((3,3)),wet*.76,.45)+flow
         tool.check(before)
     tool.summary()
@@ -363,13 +364,16 @@ if __name__=="__main__":
     parser.add_argument("--check-pixels",action="store_true",help="Check the matching 1014 x 550 TurnReel areas")
     parser.add_argument("--lark",action="store_true",help="Check the additional upper layers")
     parser.add_argument("--finch",action="store_true",help="Check the reduced Lark fit")
+    parser.add_argument("--height-only",action="store_true",help="Historical Chestnut before radial crown")
     args = parser.parse_args()
     args.lark |= args.finch
+    if args.height_only and args.lark:
+        parser.error("Only the original Wren used height alone")
     if args.check_pixels and not args.control:
         parser.error("Check pixels against a matching --control")
     if args.solver and args.control:
         parser.error("Use --control only with --reel")
     cases,wet = (standalone(args.solver),None) if args.solver else reel(args.reel,args.control,args.check_pixels,args.lark,args.finch)
-    coverage(cases,args.lark,args.finch,wet)
+    coverage(cases,args.lark,args.finch,wet,not args.height_only)
     jaw(cases,wet,args.lark)
     print("EMBODY_LOCKS PASS",len(cases),"fields on original geometry")
