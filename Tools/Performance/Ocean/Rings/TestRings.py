@@ -75,6 +75,10 @@ class RingsTest(unittest.TestCase):
                 self.assertIn("GENESIS_SPRAY_VIEW", Trial.patch(text))
                 self.assertIn("assert outlet_faces and not (blend_review or lace_review)", Trial.patch(text))
                 self.assertIn("assert spray_frame==24", Trial.patch(text))
+            if "-HardFoamJoin" in text:
+                self.assertIn("GENESIS_FOAM_STRENGTH", Trial.patch(text))
+                self.assertIn('assert spray_review and "-HideOutletSpray" not in args', Trial.patch(text))
+                self.assertEqual(Trial.patch(text).count("OutletFoamJoin"), text.count("OutletFoamJoin"))
             runoff = "GENESIS_WET_FLUX" in text
             src, rise = Rings.stock(outlet=True, blend=True, runoff=runoff)
             original, base_rise = Rings.stock()

@@ -98,3 +98,7 @@ At `4be7f60`, normalized CreekReview identifies a distinct 46,687-byte package. 
 ## 063 and 064 · Preserve independent outlet controls
 
 **PASS** against the exact 063 (`24200f9`) and 064 (`ec337fb`) CreekReview sources. Both select the established 062 runoff outlet graph. The local hydrated package passed whole-file and expression checks on both revisions. The patch compiles as Python and preserves the lace and blend exclusion, plus the 064 spray and hidden controls and 24-shot count. The new surf material belongs to the adjacent sheet. It is outside this rain trial. Do not mix these screenshot routes with timing runs. **NOT RUN** for a modified Unreal material or in-motion comparison. Core can omit the optional hunks for rollback.
+
+## 065 · Hard foam control
+
+**PASS** on `b0f7d54` for five tests and the whole outlet package and graph checks. The reviewed CreekReview preserves the mutually exclusive hard-foam and hidden-spray switches. The changed adjacent surf color graph leaves the creek profile and rainfall selector untouched. **NOT RUN** for ring appearance on a moving overtopping edge. Do not use the screenshot control in cost runs. Omit the optional selector to roll back.
