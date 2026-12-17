@@ -22,6 +22,49 @@ def case():
 
 
 class Beads(unittest.TestCase):
+    def test_slot_conservation(self):
+        from . import WetRain
+        log, rows = case()
+        def triple(line):
+            if "GENESIS_RAIN_WATER" not in line:
+                return line
+            tag, mode, n, probes, _, _, _ = map(int, WetRain.WATER.fullmatch(line).groups())
+            blocked = 3 if mode == 3 and n > 1 else 0
+            return (line+"\n"+line.split("WATER")[0]+f"SLOTS mode={mode} frames={n} "
+                    f"tickets={probes+blocked} blocked={blocked} recoverable={min(1, blocked)}")
+        text = "\n".join(triple(line) for line in log.splitlines())
+        report = reader.analyze(text, H, rows, paired=True, water=True)["water"]
+        self.assertEqual(report["peer"]["interval"]["tickets"], 333)
+        self.assertEqual(report["peer"]["last"]["blocked"], 3)
+        self.assertEqual(report["peer"]["last"]["recoverable_pairs"], 1)
+        self.assertEqual(report["host"]["interval"]["tickets"], 297)
+        for a, b in (("SLOTS mode=3", "SLOTS mode=2"), ("recoverable=1", "recoverable=4"),
+                     ("SLOTS mode=3 frames=120", "SLOTS mode=3 frames=119"), ("tickets=335", "tickets=336"),
+                     ("tickets=335 blocked=3", "tickets=533 blocked=201"), ("SLOTS", "slot"),
+                     ("[120]LogTemp: Display: GENESIS_RAIN_SLOTS", "[121]LogTemp: Display: GENESIS_RAIN_SLOTS")):
+            self.assertIn(a, text)
+            with self.subTest(a=a), self.assertRaises(ValueError):
+                reader.analyze(text.replace(a, b, 1), H, rows, paired=True, water=True)
+        with self.assertRaises(ValueError):
+            reader.analyze(log+"\n-SettlePair", H, rows, paired=True)
+        with self.assertRaises(ValueError):
+            WetRain.slot_records(text+"\nGENESIS_RAIN_SLOTS", {2, 3})
+
+    def test_tidal_receipts_are_not_timing(self):
+        from . import WetRain
+        cost = record(1, 0, 1, 2, 1, 0, 2)
+        stamp_line = cost.split("COST")[0]
+        text = "\n".join(["LogInit: Command Line: -unattended -CreekReview -RainAudit -OutletFaces "
+                          "-OutletSaved -Deterministic -CoastShots -benchmark -fps=60 -OutletSprayReview -OutletSprayAudit",
+                          *["GENESIS_TIDAL_VIEW face="+str(i) for i in range(5)], cost,
+                          stamp_line+"SLOTS mode=0 frames=1 tickets=2 blocked=0 recoverable=0",
+                          "GENESIS_TIDAL_FACES PASS", "Log file closed,"])
+        self.assertIsNone(WetRain.tidal_review(text)["timing"])
+        for a, b in (("-benchmark", "-benchmark -HideWaterBeads"), ("face=4", "face=3"),
+                     ("-CoastShots", "-OutletCost"), ("PASS", "FAIL")):
+            with self.assertRaises(ValueError):
+                WetRain.tidal_review(text.replace(a, b))
+
     def test_role_reports_and_enclosed_deltas(self):
         log, rows = case()
         report = reader.analyze(log, H, rows, paired=True, water=True)["water"]
