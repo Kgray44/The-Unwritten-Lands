@@ -50,10 +50,24 @@ def pixels(path):
 def match(a,b,x,y):
     # Same lens and fixed time. Find the integer vertical offset giving the
     # smallest mean absolute difference over the central eye margin.
-    patch=a[y-5:y+6,x-11:x+12]
+    patch=a[y-5:y+6,x-21:x+22]
     if np.std(patch)<5.:
         raise ValueError("No local contrast")
-    return min(range(-4,5),key=lambda dy: np.mean(abs(patch-b[y-5+dy:y+6+dy,x-11:x+12])))
+    return min(range(-4,5),key=lambda dy: np.mean(abs(patch-b[y-5+dy:y+6+dy,x-21:x+22])))
+
+
+def locate(a,x0):
+    # The idle pose shifts the whole head sideways by about 50 px.
+    # Look for a dark pupil between the iris ring and two light sclerae.
+    v,u=np.mgrid[36:89,x0-23:x0+64]
+    def avg(x):
+        return sum(a[v+j,u+x+i] for i in (-2,0,2) for j in (-1,0,1))/9.
+    dark=avg(0)
+    iris=np.minimum(avg(-9),avg(9))
+    edges=np.minimum(avg(-19),avg(19))
+    strength=.6*iris+.4*edges-dark
+    ix=np.unravel_index(np.argmax(strength-.6*dark),dark.shape)
+    return int(u[ix]),int(v[ix]),dark[ix],strength[ix]
 
 
 def compare(old,new):
@@ -61,25 +75,27 @@ def compare(old,new):
     trial,samples=take(new,False)
     if steps!=samples or set(prior)&set(trial):
         raise ValueError("The recorded blink phases or expression controls do not match")
-    for label,span in (("rest",range(2,16)),("smile",range(49,139,2)),("return",range(181,192))):
+    # The face is neutral through frame 19, including the two initial blinks.
+    for label,span in (("rest",range(20)),("smile",range(49,139,2)),("return",range(181,192))):
         values=[]
         for j in span:
             phase,weight,_=samples[j]
             if min(abs(phase-t) for t in (2.17,5.48,5.81,10.93))<.24:
                 continue
-            if not (weight>.96 if label=="smile" else weight<.04):
+            if ((label=="rest" and weight!=0.) or (label=="smile" and weight<=.96)
+                    or (label=="return" and weight>=.04)):
                 raise ValueError(f"Unsettled pose at {j}")
             a,b=pixels(prior[j]),pixels(trial[j])
             row=[]
             for center in (122,261):
-                # Dark central pupil. Reject a lash, a closed lid or drift.
-                patch=a[44:98,center-30:center+30]
-                kernel=sum(np.roll(patch,(i,k),(0,1)) for i in (-2,0,2) for k in (-2,0,2))/9.
-                v,u=np.unravel_index(kernel[4:-4,4:-4].argmin(),kernel[4:-4,4:-4].shape)
-                x,y=center-26+u,48+v
-                if kernel[v+4,u+4]>43. or abs(x-center)>24:
+                x,y,dark,contrast=locate(a,center)
+                if dark>43. or contrast<35.:
                     raise ValueError(f"Check eye position at {j}")
-                row.extend((match(a,b,x,y-9),match(a,b,x,y+10)))
+                if center==122:
+                    left=(x,y)
+                elif not 127<=x-left[0]<=150 or abs(y-left[1])>12:
+                    raise ValueError(f"Check pair at {j}")
+                row.extend((match(a,b,x,y-9),match(a,b,x,y+9)))
             values.append(row)
         if len(values)<4:
             raise ValueError("Too few matched open-eye frames")
