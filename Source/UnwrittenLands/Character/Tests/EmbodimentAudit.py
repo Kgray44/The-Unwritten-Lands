@@ -37,6 +37,11 @@ def trial_options(stream):
         if line.startswith("[HasHeaderRowAtEnd]"):
             trailer = line
     tokens = {word.strip('"') for word in trailer.lower().partition("[commandline],")[2].split()}
+    if not tokens:
+        raise ValueError("Missing command line in CSV metadata")
+    if tokens & {"-benchmark", "-usefixedtimestep", "-deterministic"} or any(
+            token.startswith(("-fps=", "-fixedfps=")) for token in tokens):
+        raise ValueError("Use a real-time trial for performance comparison")
     return [key for key in trial_flags if "-"+key.lower() in tokens]
 
 
@@ -83,6 +88,19 @@ if __name__ == "__main__":
     for label, (timings, observed) in zip(("baseline", "candidate"), runs):
         print(label, timings["raw_frames"] - 10, "measured frames")
         print("Character switches", ", ".join(timings["character"]) or "none")
+        print(f"Elapsed {timings['elapsed_s']:.2f}s, mean {timings['mean_hz']:.2f} Hz, "
+              f"slowest percent {timings['low_1pct_hz']:.2f} Hz, "
+              f"over 33.3 ms {timings['over_33_3_ms']}, over 50 ms {timings['over_50_ms']}")
+        for group, keys, unit in (("times_ms", frame.TIMES, "ms"),
+                                  ("gauges", ("PhysicalUsedMB", "GPUMem/LocalUsedMB",
+                                              "GPUMem/LocalBudgetMB"), "MB")):
+            for name in keys:
+                value = timings[group][name]
+                if value is None:
+                    print(name, "not measured")
+                else:
+                    print(name, f"n={value['n']} median={value['median']:.3f} "
+                          f"p95={value['p95']:.3f} max={value['maximum']:.3f} {unit}")
         for counter in counters:
             value = observed.get(counter)
             if not value:
