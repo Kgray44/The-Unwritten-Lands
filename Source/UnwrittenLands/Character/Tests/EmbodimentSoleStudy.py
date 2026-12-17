@@ -31,12 +31,13 @@ def finish(result):
 
 
 def advance(now,pawn):
-    global start, stage, frames
+    global start, stage, frames, last_checks
     stage += 1
     if stage==len(views):
         finish("PASS sole study stances=5 samples=60")
         return
     frames = 0
+    last_checks = pawn.get_component_by_class(u.ExplorerMotion).sole_checks
     start = now
     half = pawn.capsule_component.get_scaled_capsule_half_height()
     here = u.Vector(3270.,18000.,16036.) if stage else u.Vector(2000.,18000.,16000.)
@@ -83,7 +84,7 @@ def tick(dt):
         if not frames:
             assert motion.get_editor_property("fit_standing_boots")==("-ExplorerSoleFit" in args)
             if "-ExplorerSoleFit" in args:
-                old = last_checks if stage else 0
+                old = last_checks
                 assert 4<=motion.sole_checks-old<=36,(old,motion.sole_checks)
                 last_checks = motion.sole_checks
                 u.log(f"EMBODY_SOLE_CHECKS stage={stage} additional={last_checks-old}")

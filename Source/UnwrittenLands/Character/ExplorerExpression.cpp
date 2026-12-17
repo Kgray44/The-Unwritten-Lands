@@ -493,7 +493,7 @@ struct FPose
                 return Bones[Bone].TransformPosition(FVector(FMatrix(Inverse[Bone]).TransformPosition(P)));
             };
             const FVector Heel=Bind(Foot,FVector(Sign*14.2,-3.04,-.04));
-            const FVector Tread=Bind(Toe,FVector(Sign*16.3,12.,.07));
+            const FVector Tread=Bind(Toe,FVector(Sign*16.49,13.14,.07));
             const FVector Across=Bind(Foot,FVector(Sign*14.2+1.,-3.04,-.04))-Heel;
             const FVector Sole=(Across^(Tread-Heel)).GetSafeNormal();
             if (Now>=Contact.Next || FVector::DistSquared(Origin,Contact.Origin)>4.*4. ||
@@ -556,10 +556,16 @@ struct FPose
         if (Upper<12. || Lower<12. || Distance<.55*(Upper+Lower)) return;
         const FVector Ray=To/Distance;
         const FVector Old=Joint-From;
-        FVector Bend=Old-Ray*(Old|Ray);
-        const FVector Forward=ActorToMesh.RotateVector(FVector::ForwardVector);
-        if (Bend.SizeSquared()<1. || (Bend|Forward)<0.)
+        // Carry the current bend plane to the new ray. This avoids
+        // switching knee poles as the leg straightens for take-off.
+        const FVector Original=(Pivot-From).GetSafeNormal();
+        FVector Bend=Old-Original*(Old|Original);
+        if (Bend.SizeSquared()<.0001)
+        {
+            const FVector Forward=ActorToMesh.RotateVector(FVector::ForwardVector);
             Bend=Forward-Ray*(Forward|Ray);
+        }
+        else Bend=FQuat::FindBetweenNormals(Original,Ray).RotateVector(Bend);
         if (!Bend.Normalize()) return;
         const double Reach=FMath::Min(Distance,Upper+Lower-.01);
         const double Along=.5*(Reach+(Upper*Upper-Lower*Lower)/Reach);
@@ -824,17 +830,27 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
     CSV_SCOPED_TIMING_STAT_GLOBAL(WandererPose);
     using namespace ExplorerExpression;
     const auto* Component = Source.Get();
-    if (!Component) return;
+    auto ResetSupport=[this]()
+    {
+        Soles[0]=Soles[1]={};
+        FittedBody.Reset();
+    };
     auto* Body = GetSkelMeshComponent();
+    if (!Component || !Body) { ResetSupport(); return; }
     auto* Walker = Cast<ACharacter>(Body->GetOwner());
     auto* Asset = Body->GetSkeletalMeshAsset();
-    if (!Asset || !Walker || Body->IsSimulatingPhysics() || Body->GetPredictedLODLevel() > 2) return;
+    if (!Asset || !Walker || Body->IsSimulatingPhysics() || Body->GetPredictedLODLevel() > 2) { ResetSupport(); return; }
+    if (Asset!=FittedBody.Get()) ResetSupport();
 
     // UE 5.9 calls this only for a newly evaluated pose, before it flips the
     // editable buffer. Never reapply a rotation to a cached/replayed pose.
     auto& Bones = Body->GetEditableComponentSpaceTransforms();
     const auto& Required = GetRequiredBones();
-    if (!Required.IsValid() || Required.GetAsset() != Asset || Bones.Num() != Asset->GetRefSkeleton().GetNum()) return;
+    if (!Required.IsValid() || Required.GetAsset() != Asset || Bones.Num() != Asset->GetRefSkeleton().GetNum())
+    {
+        ResetSupport();
+        return;
+    }
     const FQuat Basis = Body->GetComponentQuat().Inverse() * Walker->GetActorQuat();
     // Keep the authored pose unless an eligible fitted garment is
     // visible. The optional ankle correction never moves the capsule.
@@ -852,6 +868,7 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
             !Walker->IsPlayingRootMotion() && !Walker->bIsCrouched;
         if (Eligible)
         {
+            FittedBody=Asset;
             CSV_SCOPED_TIMING_STAT_GLOBAL(WandererSoles);
             const bool Standing=Quiet && Walker->GetCharacterMovement()->CurrentFloor.IsWalkableFloor();
             FPose Stance{Bones, Asset->GetRefSkeleton(), Required, Basis, 1.};
@@ -863,8 +880,9 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
                 else Sole={};
             }
         }
-        else Soles[0]=Soles[1]={};
+        else ResetSupport();
     }
+    else if (!FittedBody.IsExplicitlyNull()) ResetSupport();
     if (Motion && Motion->IsComponentTickEnabled() && !Walker->IsPlayingRootMotion() &&
         Body->GetAnimInstance() && !Body->GetAnimInstance()->IsAnyMontagePlaying())
     {

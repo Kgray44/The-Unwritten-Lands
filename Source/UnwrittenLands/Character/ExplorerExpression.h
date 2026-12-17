@@ -82,6 +82,7 @@ public:
 
 private:
     FExplorerSoleContact Soles[2];
+    TWeakObjectPtr<class USkeletalMesh> FittedBody;
     FExplorerGestureState LastPose;
     double LastSample = 0.;
     double LastStrength = 0.;
