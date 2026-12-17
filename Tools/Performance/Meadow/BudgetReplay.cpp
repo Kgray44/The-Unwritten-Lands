@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <limits>
 #include <set>
+#include <string_view>
 #include <vector>
 
 #ifdef NDEBUG
@@ -115,7 +116,7 @@ public:
     }
 };
 
-void Route(double Range,FCosts Costs,bool Paced,int StepCm=72,bool Variable=false)
+void Route(double Range,FCosts Costs,bool Paced,bool Coverage,int StepCm=72,bool Variable=false)
 {
     FMeadow Scene;
     Scene.Settle({0.,0.,1.,0.},Range,Paced);
@@ -136,6 +137,11 @@ void Route(double Range,FCosts Costs,bool Paced,int StepCm=72,bool Variable=fals
             if (N%181==60) Input.Remove=1690.;
         }
         const auto T=Scene.Update(Eye,Range,Input,Paced);
+        if (Coverage)
+            for (const auto& [X,Y] : Scene.Live)
+                std::printf("%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n",
+                    int(Range),StepCm,int(Costs.Scan),int(Costs.Add),int(Costs.Remove),
+                    int(Variable),int(Paced),N,int(Eye.X),int(Eye.DX),X,Y);
         Adds+=T.Work.Added;
         Removes+=T.Work.Retired;
         Over+=T.Time>TimeUs;
@@ -157,7 +163,7 @@ void Route(double Range,FCosts Costs,bool Paced,int StepCm=72,bool Variable=fals
         PeakFarMiss=std::max(PeakFarMiss,Missing);
         FarMiss+=Missing;
     }
-    std::printf("range=%.0f step=%d %s %s cost=%.0f/%.0f/%.0f added=%d removed=%d max_remove=%d "
+    if (!Coverage) std::printf("range=%.0f step=%d %s %s cost=%.0f/%.0f/%.0f added=%d removed=%d max_remove=%d "
                 "max_live=%d peak_deferred=%d queued_add_ticks=%d missing_near=%d missing_far=%d "
                 "peak_far=%d over=%d max_us=%.0f\n",
                 Range,StepCm,Paced?"paced":"stock",Variable?"varied":"fixed",Costs.Scan,Costs.Add,Costs.Remove,
@@ -200,13 +206,17 @@ void Boundaries()
 }
 }
 
-int main()
+int main(int argc, char** argv)
 {
+    const bool Coverage=argc==2 && std::string_view(argv[1])=="--coverage";
+    if (!Coverage && argc!=1) return 2;
+    if (Coverage) std::puts("range\tstep\tscan\tadd\tretire\tvariable\tpaced\ttick\tcenter_x_cm\tlook_dx\ttile_x\ttile_y");
     Boundaries();
     for (double Range : {2000.,4800.,6200.})
     for (FCosts Costs : {FCosts{50.,200.,60.},FCosts{50.,300.,120.},FCosts{50.,700.,300.}})
-    for (bool Trial : {false,true}) Route(Range,Costs,Trial);
+    for (bool Trial : {false,true}) Route(Range,Costs,Trial,Coverage);
     for (double Range : {4800.,6200.})
-    for (bool Trial : {false,true}) Route(Range,{50.,300.,120.},Trial,76,true);
-    std::puts("PASS budget, fixed-view convergence, cancellation by re-evaluation, caps and saturation");
+    for (bool Trial : {false,true}) Route(Range,{50.,300.,120.},Trial,Coverage,76,true);
+    if (!Coverage) std::puts("PASS budget, fixed-view convergence, cancellation by re-evaluation, caps and saturation");
+    return std::fflush(stdout) || std::ferror(stdout) ? 1 : 0;
 }
