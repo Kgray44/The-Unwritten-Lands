@@ -1,0 +1,74 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "ExplorerPresence.generated.h"
+
+class ACharacter;
+
+// Identical defaults on authority, autonomous and simulated copies. The Horizon
+// controller still owns speed limits and sprint requests.
+USTRUCT(BlueprintType)
+struct FExplorerResponse
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Movement", meta=(ClampMin="500", ClampMax="6000"))
+    float Acceleration = 2850.f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Movement", meta=(ClampMin="500", ClampMax="6000"))
+    float Deceleration = 2400.f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Movement", meta=(ClampMin="0", ClampMax="20"))
+    float SteeringFriction = 9.f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Movement", meta=(ClampMin="0", ClampMax="20"))
+    float BrakingDrag = 7.f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Movement", meta=(ClampMin="90", ClampMax="1080"))
+    float TurnDegreesPerSecond = 640.f;
+};
+
+UCLASS(ClassGroup=(Character), meta=(BlueprintSpawnableComponent))
+class UExplorerPresence : public UActorComponent
+{
+    GENERATED_BODY()
+
+public:
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Embodiment")
+    FExplorerResponse Response;
+
+    // Optional alternative to adding the component to a pawn Blueprint.
+    static UExplorerPresence* Install(ACharacter* Walker);
+
+protected:
+    virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
+private:
+    UFUNCTION()
+    void ModeChanged(ACharacter* Walker, EMovementMode Previous, uint8 PreviousCustom);
+    void SetGroundResponse(ACharacter* Walker, bool bGrounded);
+
+    FExplorerResponse PreviousResponse;
+    float PreviousFactor = 1.f;
+    bool bPreviousSeparate = false;
+    bool bApplied = false;
+};
+
+// Opt-in test adapter. No edits to the parent Blueprint, map or controller.
+// Core can add ExplorerPresence to a game-owned child of the template pawn.
+UCLASS()
+class UEmbodimentTrial : public UWorldSubsystem
+{
+    GENERATED_BODY()
+public:
+    virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
+    virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+    virtual void Deinitialize() override;
+    virtual void OnWorldBeginPlay(UWorld& World) override;
+private:
+    void ObservePawn(APawn* Pawn);
+    FDelegateHandle PawnStarted;
+};
