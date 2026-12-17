@@ -1,5 +1,7 @@
 """Trace the rendered stream, wade at its nearest crossing and check both banks."""
 import math
+import hashlib
+import struct
 import time
 import traceback
 import unreal as u
@@ -14,8 +16,9 @@ if "-EstuaryTrial" in args:
     mat=u.load_asset("/Game/UnwrittenLands/Environment/M_Estuary")
     assert mat
     gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("creek_material",mat)
-if "-CreekTrial" in args:
-    mat=u.load_asset("/Game/UnwrittenLands/Environment/MI_Riverbed")
+if "-CreekTrial" in args or "-SedimentTrial" in args:
+    name="MI_Alluvium" if "-SedimentTrial" in args else "MI_Riverbed"
+    mat=u.load_asset("/Game/UnwrittenLands/Environment/"+name)
     assert mat
     gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("bank_material",mat)
 deadline=time.monotonic()+85.
@@ -60,13 +63,27 @@ def tick(dt):
             route=island.trace_creek_course()
             assert len(route)>3
             recipe=island.get_editor_property("recipe")
+            if "-SedimentTrial" in args or "-SortedBed" in args:
+                assert island.get_editor_property("bank_material").get_name()=="MI_Alluvium"
             u.log("GENESIS_RILL recipe "+str(tuple(recipe.get_editor_property(name)
                                                    for name in ("seed","radius","relief","version"))))
             assert not island.sample_environment(pawn.get_actor_location()).water.valid
             choices=[]
             checks=reverse=0
+            fingerprint=hashlib.sha256()
+            def record(point):
+                # Pin water to one time for comparison across editor starts.
+                # Include both dry banks, the carved floor and the tidal seam.
+                s=island.sample_environment(point)
+                w=island.water_at(point,2.)
+                n,v=w.normal,w.particle_velocity
+                fingerprint.update(struct.pack("<3?9d",w.valid,w.is_creek,w.has_swell,
+                    s.floor_z,w.mean_depth,w.surface_z,n.x,n.y,n.z,v.x,v.y,v.z))
+                return s
             widths=[]
             for a,b in zip(route,route[1:]):
+                for p in (a,(a+b)*.5,b):
+                    record(p)
                 if b.z<130.:
                     continue
                 for j in range(1,8):
@@ -85,13 +102,24 @@ def tick(dt):
                 for i in range(-40,41):
                     q=mid+lateral*(10.*i)
                     w=island.water_at(q,now)
+                    if i%5==0:
+                        detail=record(q)
+                        assert detail.water.valid==w.valid and detail.water.is_creek==w.is_creek
+                        if w.is_creek:
+                            assert abs(detail.floor_z+w.mean_depth-w.surface_z)<.05
+                            assert (detail.water.particle_velocity-w.particle_velocity).length()<.01
                     if w.valid and w.is_creek:
                         count+=1
                         reverse+=int(w.particle_velocity.x*dx+w.particle_velocity.y*dy<-500.)
                 widths.append(count*10)
                 choices.append(((a.x+b.x)**2+(a.y+b.y)**2,a,b))
             u.log(f"GENESIS_RILL reverse={reverse} width_cm={min(widths)}..{max(widths)}")
+            u.log(f"GENESIS_BED digest={fingerprint.hexdigest()}")
             assert checks>80 and reverse>10 and max(widths)-min(widths)>60
+            if "-BedFingerprint" in args:
+                u.log("GENESIS_BED PASS")
+                finish()
+                return
             if "-OutletReview" in args:
                 assert island.get_editor_property("creek_material").get_name()=="M_Estuary"
                 mouth=route[-1]
