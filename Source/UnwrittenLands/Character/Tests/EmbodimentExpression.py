@@ -66,6 +66,7 @@ def finish(result):
 def check(dt):
     global stage, due, stale, origin, steps, baseline, target, facing, waiting, original, copper, umber, early
     global barrier, meeting, parked, blocked_ticket, low, reel, hands, old_request
+    global rejected_offers, rejected_replies, replacement
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() > deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -785,6 +786,7 @@ def check(dt):
             assert not hands[3].end_handshake(old_request)
             assert not hands[3].agree_to_handshake(d,reply)
             assert hands[3].agree_to_handshake(c,reply)
+            assert not hands[3].agree_to_handshake(c,reply)
             assert y.expression.gesture==G.INVITED
             next_step("request_stop",1.36)
 
@@ -793,6 +795,7 @@ def check(dt):
             from EmbodimentClasp import read_pose
             read_pose(u,pawns,components,"remote",now,wardrobe,portrait_override in ADAPTIVE)
             assert hands[3].end_handshake(other_y.expression.ticket)
+            assert not hands[3].end_handshake(other_y.expression.ticket)
             assert all_are(G.HANDSHAKE)
             next_step("request_block",.63)
 
@@ -804,12 +807,17 @@ def check(dt):
             assert other_y.expression.gesture==G.INVITED
             # Queue a reply, then withdraw on the host before dispatch.
             # A new ticket must not inherit the in-flight acceptance.
+            rejected_replies = hands[1].get_editor_property("stale_replies")
             assert hands[3].agree_to_handshake(c,other_y.expression.ticket)
             assert hands[0].end_handshake(x.expression.ticket)
             assert x.offer_handshake(pc,b)
+            replacement = x.expression.ticket.export_text()
+            assert replacement!=other_y.expression.ticket.export_text()
             next_step("request_fresh",.65)
 
         elif stage=="request_fresh":
+            assert hands[1].get_editor_property("stale_replies")==rejected_replies+1
+            assert all(o.expression.ticket.export_text()==replacement for o in components)
             assert [o.expression.gesture for o in components]==[G.OFFERED,G.INVITED]*2
             assert hands[3].end_handshake(other_y.expression.ticket)
             next_step("request_wait",.65)
@@ -821,13 +829,21 @@ def check(dt):
             low = (origin[0]+origin[1])*.5+u.Vector(0,0,6)
             assert barrier.set_actor_location(low,False,True)
             assert not x.can_offer_handshake(b)
+            rejected_offers = hands[1].get_editor_property("rejected_offers")
             assert hands[3].request_handshake(c)
             next_step("request_finish",.65)
 
         elif stage=="request_finish":
+            assert hands[1].get_editor_property("rejected_offers")==rejected_offers+1
             assert all_are(G.IDLE)
             assert barrier.set_actor_location(parked,False,True)
-            u.log("EMBODY_REQUESTS PASS remote offer, decline, assent, grip, peer cancel, stale in-flight reply and obstacle")
+            assert x.offer_handshake(pc,b)
+            previous = x.expression.ticket.copy()
+            pc2.un_possess()
+            assert all(o.expression.gesture==G.IDLE for o in (x,y))
+            pc2.possess(b)
+            assert b.get_controller()==pc2 and not y.accept_handshake(pc2,previous)
+            u.log("EMBODY_REQUESTS PASS offer, decline, assent, grip, peer cancel, stale reply, obstacle and possession")
             next_step("clasp_offer",.45)
 
         elif stage=="clasp_offer":

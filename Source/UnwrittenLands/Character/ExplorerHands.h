@@ -42,6 +42,17 @@ private:
     UFUNCTION(Server, Reliable)
     void ServerEndHand(FGuid Ticket);
 
+#if WITH_EDITORONLY_DATA
+    // Authority-only receipts for the two-world fixture. Never replicated.
+    UPROPERTY(VisibleInstanceOnly, Transient, Category="Expression|Test")
+    int32 StaleReplies = 0;
+
+    UPROPERTY(VisibleInstanceOnly, Transient, Category="Expression|Test")
+    int32 RejectedOffers = 0;
+#endif
+
+    FGuid SentAgreement;
+    FGuid SentEnd;
     double NextLocalOffer = -1.;
     double NextServerOffer = -1.;
 };

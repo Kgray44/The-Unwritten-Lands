@@ -123,6 +123,8 @@ void UExplorerExpression::BeginPlay()
 {
     Super::BeginPlay();
     auto* Walker = Cast<ACharacter>(GetOwner());
+    if (Walker && Walker->HasAuthority())
+        Walker->ReceiveControllerChangedDelegate.AddUniqueDynamic(this,&UExplorerExpression::OnDriverChange);
     auto* Body = Walker ? Walker->GetMesh() : nullptr;
     if (!Body || GetNetMode() == NM_DedicatedServer || !Body->GetAnimInstance() ||
         !Body->GetSkeletalMeshAsset() || Body->GetBoneIndex(TEXT("hand_r")) == INDEX_NONE) return;
@@ -135,9 +137,19 @@ void UExplorerExpression::BeginPlay()
     Layer = Instance;
 }
 
+void UExplorerExpression::OnDriverChange(APawn* Walker, AController* Before, AController* After)
+{
+    // A release and re-possession can happen before the next server tick.
+    if (Walker==GetOwner() && Before!=After && Walker->HasAuthority()) ClearPair();
+}
+
 void UExplorerExpression::EndPlay(const EEndPlayReason::Type Reason)
 {
-    if (GetOwner() && GetOwner()->HasAuthority()) ClearPair();
+    if (auto* Walker=Cast<APawn>(GetOwner()); Walker && Walker->HasAuthority())
+    {
+        Walker->ReceiveControllerChangedDelegate.RemoveDynamic(this,&UExplorerExpression::OnDriverChange);
+        ClearPair();
+    }
     if (auto* Instance = Layer.Get())
     {
         Instance->Source.Reset();

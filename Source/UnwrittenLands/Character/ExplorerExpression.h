@@ -7,6 +7,8 @@
 
 class ACharacter;
 class APlayerController;
+class APawn;
+class AController;
 class UExplorerExpression;
 
 UENUM(BlueprintType)
@@ -166,6 +168,9 @@ private:
     bool Accept(APlayerController* Requester, FGuid Ticket, EExplorerInvitation Invitation);
     void Commit(const FExplorerGestureState& Next);
     void ClearPair();
+
+    UFUNCTION()
+    void OnDriverChange(APawn* Walker, AController* Before, AController* After);
 
     TWeakObjectPtr<APlayerController> OwnerAtStart;
     TWeakObjectPtr<UExplorerPoseLayer> Layer;

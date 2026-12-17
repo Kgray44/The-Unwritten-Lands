@@ -67,6 +67,8 @@ bool UExplorerHands::AgreeToHandshake(ACharacter* Companion, FGuid Ticket)
 {
     if (!LocalWalker() || !IsValid(Companion) || Companion->GetWorld()!=GetWorld() ||
         !ExplorerHands::Current(GetOwner()->FindComponentByClass<UExplorerExpression>(),Companion,Ticket)) return false;
+    if (Ticket==SentAgreement || Ticket==SentEnd) return false;
+    SentAgreement=Ticket;
     ServerAgreeHand(Companion,Ticket);
     return true;
 }
@@ -75,6 +77,8 @@ bool UExplorerHands::EndHandshake(FGuid Ticket)
 {
     if (!LocalWalker(true) ||
         !ExplorerHands::CanEnd(GetOwner()->FindComponentByClass<UExplorerExpression>(),Ticket)) return false;
+    if (Ticket==SentEnd) return false;
+    SentEnd=Ticket;
     ServerEndHand(Ticket);
     return true;
 }
@@ -101,11 +105,20 @@ void UExplorerHands::ServerOfferHand_Implementation(ACharacter* Companion)
     if (Now<NextServerOffer) return;
     NextServerOffer=Now+.75;
     if (auto* State=Action(Companion,FGuid(),false))
-        State->OfferHandshake(ExplorerHands::Driver(Cast<ACharacter>(GetOwner())),Companion);
+    {
+        if (State->OfferHandshake(ExplorerHands::Driver(Cast<ACharacter>(GetOwner())),Companion)) return;
+#if WITH_EDITORONLY_DATA
+        ++RejectedOffers;
+#endif
+    }
 }
 
 void UExplorerHands::ServerAgreeHand_Implementation(ACharacter* Companion, FGuid Ticket)
 {
+#if WITH_EDITORONLY_DATA
+    const auto* Current=GetOwner()->FindComponentByClass<UExplorerExpression>();
+    if (Current && Current->Expression.Ticket!=Ticket) ++StaleReplies;
+#endif
     if (auto* State=Action(Companion,Ticket,true))
         State->AcceptHandshake(ExplorerHands::Driver(Cast<ACharacter>(GetOwner())),Ticket);
 }
