@@ -3,3 +3,41 @@
 Optimization owns `Tools/Performance/Ocean/Rings/` and this return on `codex/optimization-creek-rings` from Core 055 `98bedba4`. Campaign register in [#9](https://github.com/Kgray44/The-Unwritten-Lands/pull/9). Core retains all native assets, shared authoring tools, integration, renderer admission and packaging.
 
 Hypothesis for B07 Windward 1166 v4 Tempest. Reject a layer only when its computed lifetime is zero or all three contributions are outside support. Vary the bound by age to let entire nearby groups skip shading. Divergence and extra arithmetic could outweigh any savings. Compare both with the exact promoted Facets code. No changes to water queries, contact, displacement, weather, wakes, shared paths or live assets.
+
+## Result on the 055 reference
+
+**PASS** for detached support tests. **NOT RUN** for authoring, platform shader compilation, actual GPU time, visual parity, co-op or packaged play. Keep the production material. First test the age bound in an admitted Core comparison. No reason yet to promote either variant.
+
+* At `aeb15e4` the generated surface and displacement each match one complete NUL-terminated string in the hydrated 42,272 byte Facets package, SHA-256 `134516bad9265934563ada610cb23eb284e987b2f8645eda4fdd4d5b279f9047`. Public tooling works from source or checks a local hydrated asset explicitly.
+* Control uses all three rotated grids inside the existing rain branch. For finite FP32, saturated age a, the outer crest ends by .093+.242a, echo by .059+.17a and crater by .071, in cell widths. Test raw squared distance after signed drift against .34² or (.094+.242a)². Both leave slack. The original positive regularizer increases the radius further. If lifetime is zero, both weighted contributions are zero. Leave grid rotation unconditional. No other approximation. No gradient operation moves across the branch. Review signed zero and compiler precision in UE.
+* At `678b949`, four checks passed including adjacent FP32 values, a young crater beyond the narrow crest, scope and pin checks, and rejection of a deliberately undersized .08 radius. An independent NumPy 2.4.4 model found 215,262 potentially contributing layer samples among 2,211,840. Neither gate dropped any. This checks support, excluding rasterization, output rounding, shader translation, branch retention and driver behavior.
+
+### Spatial sensitivity
+
+Fixed-camera 055 BaseCost and TrialCost have identical logged aim, projected pre-weather current, 24 half-second rain readings and constant camera counters. Sample 64 synthetic wet patches near that aim, eight clock offsets, eight signed velocities including the projection-only estimate, three layers, 32 points per group. The material's outer gate passes throughout. Absolute phases, velocity vectors, derivatives, wet coverage and lane arrangement were not recorded. No assumption of actual wave layout or execution savings. Counts below use 8 by 4 square-spaced samples, 4,608 groups per spacing. The control executes all groups.
+
+| Spacing m | Fixed empty | Age empty | Age mixed | Age full | Age points skipped |
+|---:|---:|---:|---:|---:|---:|
+| .002 | 3,081 | 3,965 | 65 | 578 | 86.7% |
+| .008 | 2,872 | 3,817 | 325 | 466 | 86.7% |
+| .030 | 2,023 | 3,212 | 1,242 | 154 | 86.3% |
+| .060 | 1,082 | 2,257 | 2,330 | 21 | 85.8% |
+| .100 | 443 | 1,243 | 3,365 | 0 | 85.9% |
+
+At .002 m the age gate skips 884 additional complete groups over fixed (+19.2 percentage points). At .100 m the age gate skips 27.0% of groups. Rotating the layout to 4 by 8 gives 26.7% there, compressing the 8 by 4 vertical spacing fourfold gives 50.4%. Mixed groups can still pay for shading plus extra control flow. The hash, clock, carry and projection remain. The original 055 median SingleLayerWater change of +.00225 ms compared Drift and Facets only. It cannot measure this proposal.
+
+## Reproduce and hand off
+
+From the tested source root, `Groups` alone requires NumPy 2. Set BLAS and OpenMP threads to one. The last three commands only check or print.
+
+```text
+python -B -m unittest Tools.Performance.Ocean.Rings.TestRings
+python -B -m Tools.Performance.Ocean.Rings.Groups
+python -B -m Tools.Performance.Ocean.Rings.Trial --check-asset
+python -B -m Tools.Performance.Ocean.Rings.Trial --review
+python -B -m Tools.Performance.Ocean.Rings.Trial --authoring age
+```
+
+Core can review the two-hunk selector diff and printed duplicate-only authoring code with Tools on the editor Python path. Check the source and package against current work, especially any new drainage views or player checks. Changed review source needs a fresh review. No unattended asset write in this return. Use a clean exclusive authoring session after resource admission. Never replace, resave or redirect the original. Check the compiled duplicate and all pins before testing.
+
+Compare `-FacetSaved` to `-RingAgeTrial` (or separately `-RingFixedTrial`) on the identical 055 regular return route with `-CreekRainProfile`, deterministic 30-step simulation, matching native resolution, cap, quality, hardware and clocks. Run three or more alternating pairs. Validate IDs, 360 rows, 24 rain samples and constant view. Separate overhead and regular motion review, screenshot sequences and timing. Check young craters, fading echoes, negative flow, grid crossings, silhouettes, wakes, grazing reflections, rushes and adjacent frames. Inspect emitted GPU branches, registers and precision. Report whole water, depth, total GPU and frame tails independently, accounting for between-run variability. Reject on mismatch or unresolved cost. Omit the trial or revert only its selector patch for rollback. No runtime system or package depends on it.
