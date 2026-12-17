@@ -61,7 +61,8 @@ def tick(dt):
             assert len(views) == 1
             view = views[0]
             arm = pawn.get_component_by_class(u.SpringArmComponent)
-            original = arm.get_editor_property("socket_offset")
+            base = arm.get_editor_property("socket_offset")
+            original = u.Vector(base.x, base.y, base.z)
             pc.toggle_clean_view()
         assert pawn == first
         t = now-start
@@ -89,8 +90,8 @@ def tick(dt):
             pc.set_control_rotation(u.Rotator(roll=0, pitch=pitches[stage], yaw=0))
         near = stage not in (8, 10)
         frame = view.follow(pawn, 325., original, near, dt)
-        arm.set_editor_property("target_arm_length", frame.arm_length)
-        arm.set_editor_property("socket_offset", frame.socket_offset)
+        arm.set_editor_property("target_arm_length", frame.arm_length, u.PropertyAccessChangeNotifyMode.NEVER)
+        arm.set_editor_property("socket_offset", frame.socket_offset, u.PropertyAccessChangeNotifyMode.NEVER)
         assert pawn.mesh.get_editor_property("owner_no_see") == near
         assert gear.pack.get_editor_property("owner_no_see") == near
         assert bool(gear.near_body) == near

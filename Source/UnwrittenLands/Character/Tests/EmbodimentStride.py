@@ -38,7 +38,7 @@ class Stride(course.Course):
             assert self.move.is_moving_on_ground()
             active = self.order[self.index]
             self.motion.set_component_tick_enabled(active)
-            pawn.mesh.set_editor_property("global_anim_rate_scale", 1.)
+            pawn.mesh.set_editor_property("global_anim_rate_scale", 1., u.PropertyAccessChangeNotifyMode.NEVER)
             self.key("+LeftShift +W")
             self.last_sample = None
             advance("run")

@@ -53,8 +53,8 @@ def check(dt):
                 return
         # Emulate only Core's proposed two-line arm adapter in test PIE.
         frame = view.follow(pawn, 325, u.Vector(), False, dt)
-        arm.set_editor_property("target_arm_length", frame.arm_length)
-        arm.set_editor_property("socket_offset", frame.socket_offset)
+        arm.set_editor_property("target_arm_length", frame.arm_length, u.PropertyAccessChangeNotifyMode.NEVER)
+        arm.set_editor_property("socket_offset", frame.socket_offset, u.PropertyAccessChangeNotifyMode.NEVER)
     except Exception:
         import traceback
         u.log_error(traceback.format_exc())
