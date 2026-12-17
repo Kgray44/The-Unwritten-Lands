@@ -32,18 +32,37 @@ def load(path, threshold):
         raise ValueError("Unconfirmed or high touchdown on flat course")
     frames = read(text)
     events = []
-    for old,new in zip(frames,frames[1:]):
-        if new[0]!=old[0]:
+    # The first measured frame after a camera turn can itself carry
+    # the confirmed hit. Associate the explicit ray with the immediately
+    # preceding sole sample. Never bridge an unobserved camera interval.
+    markers_at = {}
+    cursor = -1
+    for row in text.splitlines():
+        if "EMBODY_SOLES " in row:
+            cursor += 1
+        if "EMBODY_PLANT stage=" in row:
+            if cursor < 0 or cursor in markers_at or len(markers_at)>=len(markers):
+                raise ValueError("Orphan or duplicate plant")
+            markers_at[cursor] = markers[len(markers_at)]
+    for i,new in enumerate(frames):
+        old = frames[i-1] if i else None
+        if old and new[0]==old[0]:
+            if abs(new[1]-old[1]-1./60.)>.0001:
+                raise ValueError("Missing sole observation")
+            if new[3]-old[3]!=int(i in markers_at):
+                raise ValueError("Ray hit and contact count disagree")
+        if i not in markers_at:
             continue
-        if abs(new[1]-old[1]-1./60.)>.0001:
-            raise ValueError("Missing sole observation")
-        if new[3]==old[3]+1:
-            possible = [i for i in (0,1) if -6. <= new[4][5*i+2] <= threshold+.12]
-            if len(possible)!=1:
-                raise ValueError("Ambiguous foot")
-            events.append((int(new[0]),possible[0],new[1]-frames[0][1],new[4][5*possible[0]+2]))
-        elif new[3]!=old[3]:
-            raise ValueError("Skipped contact events")
+        stage,foot,z,_ = markers_at[i]
+        possible = [side for side in (0,1) if -6. <= new[4][5*side+2] <= threshold+.12]
+        if int(stage)!=new[0] or possible!=[int(foot)]:
+            raise ValueError("Ambiguous foot")
+        height = new[4][5*int(foot)+2]
+        if abs(height-float(z))>.02:
+            raise ValueError("Ray height and observed flat plane disagree")
+        if old and new[3]<=old[3]:
+            raise ValueError("Plant did not advance the contact count")
+        events.append((int(stage),int(foot),new[1]-frames[0][1],height))
     if not events or [(int(stage),int(foot)) for stage,foot,_,_ in markers]!=[(s,f) for s,f,t,h in events]:
         raise ValueError("Ray hit and contact count disagree")
     peaks = [v[2] for v in samples(frames)]
