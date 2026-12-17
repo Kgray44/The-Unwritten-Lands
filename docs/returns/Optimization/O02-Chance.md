@@ -42,3 +42,7 @@ The two 12/12 cases also won every pair in an earlier one-pass pilot (36.24% and
 ## Integration decision
 
 **NOT RUN** for native component submission, UE timings, visibility, VSM pressure, gameplay, network behavior or approval. Keep the trial opt-in. Compare the unpatched code, flag off and flag on with fixed placement inputs. Require per-tile ordered transforms, both clearance modes, preserved river margins, settled populations, no new gaps at tile edges, and moving views of the two rocks in stillness and Tempest. Record all placement, registration, submission, queue, removal and total update costs separately. Sample B05 and B07 with screenshots disabled and retain the slowest addition. Do not attribute the 057 paired slowdown to a density calculation from this test.
+
+## 058 · Keep the authored face direction
+
+The only 058 Meadow.cpp change replaces the old 45° face formula with StoneOutline::Yaw. Preserve its 16-plane rock alignment, eight-plane banks and complete post-acceptance path. Bind each reviewed meadow source to its matching clearance header. **PASS** for four tests, dry application to 057 and 058, and rejection in both crossed configurations. Habitat and terrain inputs are identical. The synthetic rock timing table does not measure the added support planes. **NOT RUN** for actual 058 tile timings.

@@ -8,6 +8,17 @@ from Tools.Performance.Meadow.Chance import Trial
 
 
 class ChanceTest(unittest.TestCase):
+    def test_keep_face_and_clearance_pair(self):
+        src = Trial.meadow(Trial.ROOT)
+        self.assertEqual(Trial.change(src).split(Trial.SIZE)[1], src.split(Trial.SIZE)[1])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / Trial.SOURCE).mkdir(parents=True)
+            (root / Trial.SOURCE / "Meadow.cpp").write_bytes(src.encode())
+            (root / Trial.SOURCE / "StoneClearance.h").write_bytes(b"other yaw mapping")
+            with self.assertRaises(ValueError):
+                Trial.meadow(root)
+
     def test_control_and_trial(self):
         patch = Trial.patch(Trial.ROOT)
         self.assertIn("ChanceFlag && GetNetMode()==NM_Standalone", patch)

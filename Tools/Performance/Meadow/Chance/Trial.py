@@ -16,7 +16,10 @@ HEADERS = {
     "CoastField.h": "cf2f2683e4d76e68421bdfd88f98582a8a005790",
     "CoastLandform.h": "fd46b732604d1348fdbd5c9142e79f29edf84a59",
 }
-MEADOW = "c92d69414af6ea7e766722dcd73d644f73cda22c"
+MEADOW = {
+    "c92d69414af6ea7e766722dcd73d644f73cda22c": "f4b89da20054ab84d7d8f51af53dba753967f160",
+    "93780f908bce88c9e6a29c9d29a78509e6c61875": "80184951d10121ed22b4e1a191e811cd332ef003",
+}
 HABITAT = "            const auto Habitat=Coast::HabitatAt(Field,X,Y,Z*.01,Grade);\n"
 CHANCE = """            // The same soil pocket can continue across several cells.
             // Leave breaks around the stone rather than tracing its outline.
@@ -45,15 +48,28 @@ SELECT = """#if !UE_BUILD_SHIPPING
 """
 
 
-def checked(path, expected):
+def bounded(path):
     with path.open("rb") as stream:
         raw = stream.read(128 * 1024 + 1)
     if len(raw) > 128 * 1024:
         raise ValueError("Unexpected source length")
     data = raw.replace(b"\r\n", b"\n")
-    if hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() != expected:
+    return data.decode("utf-8"), hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def checked(path, expected):
+    text, digest = bounded(path)
+    if digest != expected:
         raise ValueError("Review changed input " + path.name)
-    return data.decode("utf-8")
+    return text
+
+
+def meadow(root):
+    text, digest = bounded(root / SOURCE / "Meadow.cpp")
+    if digest not in MEADOW:
+        raise ValueError("Review changed placement")
+    checked(root / SOURCE / "StoneClearance.h", MEADOW[digest])
+    return text
 
 
 def inputs(root):
@@ -69,7 +85,7 @@ def change(old):
 def patch(root):
     inputs(root)
     path = (SOURCE / "Meadow.cpp").as_posix()
-    old = checked(root / path, MEADOW)
+    old = meadow(root)
     return "".join(difflib.unified_diff(old.splitlines(True), change(old).splitlines(True),
                                         "a/" + path, "b/" + path))
 
@@ -81,7 +97,7 @@ def fragment(text):
 
 
 def build(work, root):
-    change(checked(root / SOURCE / "Meadow.cpp", MEADOW))
+    change(meadow(root))
     for name, data in inputs(root).items():
         (work / name).write_text(data, encoding="utf-8")
     (work / "Reference.inl").write_text(fragment(ORIGINAL), encoding="utf-8")
