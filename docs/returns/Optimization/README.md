@@ -44,6 +44,7 @@ Core merged PR 6 and granted the primary optimization lease role at `68ef625`. T
 | [O04](O04.md) | `13605fa`, `066c91a` | PASS coefficient replay, FAIL equivalent-detail geometry | Test only the coefficient proposal, keep geometry |
 | [O07](O07.md) | `ce1ad86` | PASS menu replay, mixed timing results | Retain I01 ticker work, measure after integration |
 | [O08](O08.md) | `313964b` | PASS advisory fixtures, no applied quality changes | Keep fixed benchmarks and settings locks |
-| [O09](O09.md) | `5d430f7` | PASS log replay, recurring PSO misses | Investigate stable cache availability and first control separately |
+| [O09](O09.md) | `5d430f7`, `0c02f13` | PASS 031–033 log replay, recurring PSO misses | Investigate stable cache availability and first control separately |
+| [O10](O10.md) | `699865c` | PASS six ID-matched editor captures and hitch context | Trace the 033 cluster on a fixed route before attribution |
 
 **NOT RUN** for production gains, fresh GPU timings or package acceptance. During this return the local 033 work introduced an estuary. Repeat O04's B06 contact checks at the outlet using both original ocean and carved bed depth. Core's new creek bounds in floor queries are independent of the O01 fir placement loop. Use the actual revision and asset identity on every run.
