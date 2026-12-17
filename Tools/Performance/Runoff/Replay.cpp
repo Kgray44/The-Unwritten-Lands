@@ -168,16 +168,16 @@ void Benchmark(const Grid& G,const Map& Ref,const std::vector<Query>& Queries)
     }
 }
 
-void Trial(const Coast::Field& Field,Stats& S,bool Windward,bool Time)
+void Trial(const Coast::Field& Field,int Version,Stats& S,Map* Windward=nullptr,bool Time=false)
 {
     const double Step=Field.Radius/128.;
     std::vector<double> Heights(257*257);
     for (int J=-128;J<=128;++J)
     for (int I=-128;I<=128;++I)
-        Heights[Patch(I,J)]=100.*Coast::TerrainHeight(Field,3,I*Step,J*Step);
+        Heights[Patch(I,J)]=100.*Coast::TerrainHeight(Field,Version,I*Step,J*Step);
     const auto Z=[&](int K){return Heights.at(K);};
     Coast::Rill Course;
-    Course.Build(Field,Coast::TraceCreek(Field,3,true,Z),Z);
+    Course.Build(Field,Coast::TraceCreek(Field,Version,true,Z),Z,Version==4);
     if (!Course.Count) { assert(!Windward); ++S.Dry; return; }
 
     // Match BuildCreek's coarse inclusion rather than the wider Rill::Cells.
@@ -281,9 +281,24 @@ void Trial(const Coast::Field& Field,Stats& S,bool Windward,bool Time)
         Compare(G,Ref,Q,S);
         Matched+=S.Hits!=Before;
     }
-    std::printf("windward nodes=%d pages=%d entries=%d page_bytes=%d bytes=%llu mixed_hits=%d\n",
-                G.Num(),G.PageCount(),G.Entries(),Grid::PageBytes(),
+    std::printf("windward version=%d nodes=%d pages=%d entries=%d page_bytes=%d bytes=%llu mixed_hits=%d\n",
+                Version,G.Num(),G.PageCount(),G.Entries(),Grid::PageBytes(),
                 static_cast<unsigned long long>(G.AllocatedBytes()),Matched);
+    if (!Time && Version==3) *Windward=Ref;
+    if (!Time && Version==4)
+    {
+        int Changed=0;
+        assert(Ref.size()==Windward->size());
+        for (const auto& [K,V]:Ref)
+        {
+            const auto& Previous=Windward->at(K);
+            if (Same(&V,&Previous)) continue;
+            assert(V.X<=0.f && Previous.X<=0.f);
+            ++Changed;
+        }
+        assert(Changed>0);
+        std::printf("changed_dry_payloads=%d\n",Changed);
+    }
     if (Time) Benchmark(G,Ref,Samples);
 }
 }
@@ -293,13 +308,21 @@ int main(int argc,char** argv)
     const bool Time=argc==2 && std::string_view(argv[1])=="--time";
     if (argc!=1 && !Time) return 2;
     Stats S;
-    if (!Time) Edges(S);
-    Trial({1166u,512.,84.},S,true,Time);
-    if (Time) return 0;
-    for (double Radius:{256.,512.,1024.})
-    for (Coast::U32 Seed:{31u,109u,781u,87651u,0u,4294967295u,57u,140u})
-        Trial({Seed,Radius,84.},S,false,false);
-    assert(S.Active+S.Dry+S.Fallback==25 && S.Active>10 && S.Dry>0);
+    Map Windward;
+    if (Time)
+    {
+        Trial({1166u,512.,84.},4,S,&Windward,true);
+        return 0;
+    }
+    Edges(S);
+    for (int Version:{3,4})
+    {
+        Trial({1166u,512.,84.},Version,S,&Windward);
+        for (double Radius:{256.,512.,1024.})
+        for (Coast::U32 Seed:{31u,109u,781u,87651u,0u,4294967295u,57u,140u})
+            Trial({Seed,Radius,84.},Version,S);
+    }
+    assert(S.Active+S.Dry+S.Fallback==50 && S.Active>20 && S.Dry>0);
     std::printf("PASS active=%d dry=%d fallback=%d nodes=%llu holes=%llu queries=%llu hits=%llu bytes=%llu raw=%llu\n",
                 S.Active,S.Dry,S.Fallback,S.Nodes,S.Holes,S.Queries,S.Hits,S.Allocated,S.Raw);
 }
