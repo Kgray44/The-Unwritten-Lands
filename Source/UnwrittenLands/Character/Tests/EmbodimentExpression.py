@@ -449,6 +449,11 @@ def check(dt):
                     assert abs(dress.gaze_degrees.x-frame.aim_yaw*.10) < .5
                     cue = dress.portrait.get_material(0).get_vector_parameter_value("FaceMotion").g
                     assert dress.greeting_smile > .78 and abs(dress.greeting_smile-cue) < .001
+            if "-ExplorerShots" in args:
+                lens = gs.get_player_camera_manager(host, 0).get_camera_location()
+                error = (target-lens).length()
+                u.log(f"EMBODY_PORTRAIT_POSE lens_gap_cm={error:.2f}")
+                assert error < 5., (target,lens)
             u.log(f"EMBODY_PORTRAIT_POSE yaw={angles} wrist_cm={heights} cameras retained")
             assert min(heights) > -46. and max(heights) < -39., heights
             assert (b.get_actor_location()-origin).length() < 2.
