@@ -49,7 +49,7 @@ GROUPS = (
     # KeyAudit.h. 076 adds a different surface batch and changes the survey.
     ("1b23ce2de57e6c2db64d359be7c170d2f7ef276e",
      ("Perception.TestKeys", "Perception.TestLimbTrial", "Perception.TestMeadowReplay",
-      "Perception.TestStages"),
+      "Perception.TestStages", "Perception.TestWarmBytes"),
      ("Horizon.h", "Meadow.cpp", "CoastRoots.h", "CoastWake.h", "CoastSteering.h",
       "UnwrittenLands.cpp", "UnwrittenLands.Build.cs", "Performance/Perception/KeyAudit.h",
       "Performance/Perception/MeadowObserver.h", "Performance/Observatory/EngineViews.h",

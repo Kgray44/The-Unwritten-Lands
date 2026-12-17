@@ -44,7 +44,7 @@ def compare(control,trial,root):
         raise ValueError("Need the short disabled route and complete enabled route")
     for (action,a,ref),(event,b,test) in zip(off,on):
         if action!=event or a["control"]!=1. or b["control"]!=0. or any(
-                abs(a[k]-b[k])>.001 for k in ("x","y","z","pitch","yaw","fov")):
+                abs(a[k]-b[k])>.001 for k in ("t","x","y","z","pitch","yaw","fov")):
             raise ValueError("Unmatched lens")
         if action=="turn":
             continue
@@ -69,13 +69,19 @@ def compare(control,trial,root):
                 outer=delta[y-30:y+31,x-30:x+31]
                 # Reject a bright patch already common throughout this neighbourhood.
                 score=float(np.percentile(center,93)-np.percentile(outer,90))
-                if score>10:
+                # A shifted silhouette both brightens and darkens nearby
+                # pixels. Require strong positive support with little loss.
+                bright=int(np.count_nonzero(center>40))
+                dark=int(np.count_nonzero(center< -40))
+                if score>10 and bright>=12 and dark*4<bright:
                     observed[action,ident].append((test,x,y,round(score,1)))
+    confirmed=set()
     for (action,ident),hits in observed.items():
-        if len(hits)>=2:
+        if len(hits)>=2 and math.dist(hits[0][1:3],hits[-1][1:3])>8:
             print(action,ident,hits)
-    if not any(len(hits)>=2 and math.dist(hits[0][1:3],hits[-1][1:3])>8 for hits in observed.values()):
-        raise ValueError("No matched moving highlight across two observations")
+            confirmed.add(action)
+    if not {"rock","idle"}<=confirmed:
+        raise ValueError("Need a moving highlight in both the rock and overhead views")
 
 
 if __name__=="__main__":
