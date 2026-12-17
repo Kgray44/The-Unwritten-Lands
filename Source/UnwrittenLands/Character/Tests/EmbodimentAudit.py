@@ -16,6 +16,9 @@ counters = (
     "AnimationParallelEvaluation/TotalTaskTime",
     "Exclusive/RenderThread/STAT_SkinningSceneExtension",
     "Ticks/SkeletalMeshComponent",
+    "WandererCloth",
+    "WandererPose",
+    "WandererExposure",
     "RHI/DrawCalls",
     "RHI/PrimitivesDrawn",
 )

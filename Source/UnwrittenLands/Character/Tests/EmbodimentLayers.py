@@ -6,7 +6,8 @@ args = u.SystemLibrary.get_command_line().split()
 assert "-unattended" in args and "-AuthorTrailCloth" in args
 root = "/Game/UnwrittenLands/Characters"
 near = "-AuthorCoastalView" in args
-name = "M_CoastalView" if near else "M_CoastalLayers"
+wanderer = "-AuthorWandererBase" in args
+name = "M_WandererBase" if wanderer else ("M_CoastalView" if near else "M_CoastalLayers")
 
 # The reference pose stays fixed under animation. No world-space swimming
 # of the cuffs, seam stitches, boot caps and hems. Distances are cm.
@@ -47,6 +48,10 @@ return saturate(cloth*(1.+wear-.38*damp-.25*tread)+stitches*float3(.12,.085,.05)
 """
 
 
+if wanderer:
+    surface = surface.replace("smoothstep(44.,46.,side)", "smoothstep(33.,35.,side)")
+
+
 def create():
     lib = u.MaterialEditingLibrary
     assets = u.EditorAssetLibrary
@@ -81,7 +86,27 @@ def create():
     output(u.MaterialProperty.MP_ROUGHNESS, "Damp cloth and leather",
            "return lerp(.59-.3*Immersion,.83-.32*Moisture,smoothstep(24.,25.,RestCm.z));",
            RestCm=position, Moisture=rain, Immersion=water)
-    if near:
+    if wanderer:
+        mat.set_editor_property("blend_mode", u.BlendMode.BLEND_MASKED)
+
+        def switch(key):
+            return node("ScalarParameter", parameter_name=key, default_value=0.)
+
+        # Hide only covered regions. The hand cut follows the sloping cuff,
+        # not a horizontal band through the bent forearm. Keep the leather
+        # gloves on the original skeleton, including the articulated fingers.
+        output(u.MaterialProperty.MP_OPACITY_MASK, "Coverage and eye clearance", """
+float z = RestCm.z, x = abs(RestCm.x);
+float wrist = .5*(x-45.47)+.618*(RestCm.y-14.37)-.605*(z-105.44);
+float hand = step(35.,x)*step(-4.,wrist);
+float top = max(hand,step(148.,z));
+float layer = lerp(1.,max(top,1.-step(34.,z)),Coat);
+layer *= lerp(1.,step(35.,z),Boots);
+layer *= lerp(1.,1.-step(153.,z),Face);
+return layer * lerp(1.,step(15.,distance(Eye,Point))*(1.-step(143.,z)),NearView);
+""", Eye=node("CameraPositionWS"), Point=node("WorldPosition"), RestCm=position,
+               Coat=switch("TunicOn"), Boots=switch("BootsOn"), Face=switch("HeadOn"), NearView=switch("NearView"))
+    elif near:
         mat.set_editor_property("blend_mode", u.BlendMode.BLEND_MASKED)
         # Remove the neck and face in the reference pose. A second guard
         # handles sleeves and the upper chest as a stride passes the eye.
@@ -94,10 +119,11 @@ def create():
     u.log("EMBODY_LAYERS PASS "+name)
 
 
-try:
-    create()
-except Exception:
-    u.log_error(traceback.format_exc())
-    u.log("EMBODY_LAYERS FAIL")
-finally:
-    u.SystemLibrary.quit_editor()
+if __name__ == "__main__":
+    try:
+        create()
+    except Exception:
+        u.log_error(traceback.format_exc())
+        u.log("EMBODY_LAYERS FAIL")
+    finally:
+        u.SystemLibrary.quit_editor()

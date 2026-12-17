@@ -40,6 +40,15 @@ def check_pair(dt):
                 return
             if "-ExplorerLayers" in opts and not isinstance(walker.mesh.get_material(0), u.MaterialInstanceDynamic):
                 return
+            if "-ExplorerOutfit" in opts:
+                outfit = walker.get_component_by_class(u.ExplorerWardrobe)
+                if not outfit:
+                    return
+                parts = (outfit.tunic, outfit.boots, outfit.cloak, outfit.portrait)
+                if not all(p and p.get_editor_property("owner_no_see") == hidden for p in parts):
+                    return
+                if not all(p.get_collision_enabled() == u.CollisionEnabled.NO_COLLISION for p in parts):
+                    return
             if not walker.get_component_by_class(u.ExplorerMotion):
                 return
             if len(walker.get_components_by_class(u.ExplorerPresence)) != 1:

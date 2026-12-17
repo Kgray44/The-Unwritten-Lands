@@ -1,6 +1,8 @@
 #include "ExplorerGear.h"
 
 #include "ExplorerDynamics.h"
+#include "ExplorerWardrobe.h"
+#include "ExplorerDrape.h"
 #include "../Horizon.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -65,16 +67,30 @@ void UExplorerGear::BeginPlay()
     Cloth = Pack->CreateDynamicMaterialInstance(0);
 }
 
+void UExplorerGear::Cover(UExplorerWardrobe* Outfit)
+{
+    Wardrobe = Outfit;
+    for (auto* Base : {Layers.Get(), NearLayers.Get()})
+    {
+        if (!Base) continue;
+        Base->SetScalarParameterValue(TEXT("TunicOn"), Outfit && Outfit->Tunic ? 1.f : 0.f);
+        Base->SetScalarParameterValue(TEXT("BootsOn"), Outfit && Outfit->Boots ? 1.f : 0.f);
+        Base->SetScalarParameterValue(TEXT("HeadOn"), Outfit && Outfit->Portrait ? 1.f : 0.f);
+        Base->SetScalarParameterValue(TEXT("NearView"), Base == NearLayers ? 1.f : 0.f);
+    }
+}
+
 void UExplorerGear::ReleaseNearBody()
 {
     if (IsValid(NearBody)) NearBody->DestroyComponent();
     if (PoseSource.IsValid() && PoseSource->VisibilityBasedAnimTickOption ==
         EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones)
         PoseSource->VisibilityBasedAnimTickOption = PreviousEvaluation;
-    PoseSource.Reset();
     NearBody = nullptr;
     NearLayers = nullptr;
     NearOwner.Reset();
+    if (Wardrobe.IsValid()) Wardrobe->View(PoseSource.IsValid() && PoseSource->bOwnerNoSee, false);
+    PoseSource.Reset();
 }
 
 bool UExplorerGear::ShowNearBody(bool bFirstPerson)
@@ -117,6 +133,11 @@ bool UExplorerGear::ShowNearBody(bool bFirstPerson)
     for (int32 Slot = 0; Slot < NearBody->GetNumMaterials(); ++Slot)
         NearBody->SetMaterial(Slot, NearLayers);
     NearBody->RegisterComponent();
+    if (Wardrobe.IsValid())
+    {
+        Cover(Wardrobe.Get());
+        Wardrobe->View(true, true);
+    }
     return true;
 }
 
@@ -175,9 +196,13 @@ void UExplorerGear::TickComponent(float Delta, ELevelTick Type, FActorComponentT
     // surface and never alter recovery, capsule or movement at the coast.
     const double Immersion = FMath::Clamp((Depth - 52.) / 88., 0., 1.);
     const double Supply = Uptake * Air.Rain + 1.5 * Immersion;
-    FabricWetness = float(ExplorerDynamics::Wetness(FabricWetness, 1., Seconds, Supply, Drying));
+    const float Rate = Wardrobe.IsValid() ? ExplorerDrape::Evaporation(
+        ExplorerDrape::Sun(Air.Climate.Light, Air.Climate.Elevation, Air.Climate.CloudDensity, Air.Rain),
+        float(Air.Wind.Size())) : Drying;
+    FabricWetness = float(ExplorerDynamics::Wetness(FabricWetness, 1., Seconds, Supply, Rate));
     BootWetness = float(ExplorerDynamics::Wetness(BootWetness, bWaterContact ? 1. : Air.Rain, Seconds,
-                                                bWaterContact ? 3. : Uptake, Drying));
+                                                bWaterContact ? 3. : Uptake, Rate));
+    if (Wardrobe.IsValid()) Wardrobe->Sample(*Island.Get(), Air, Seconds);
     if (IsValid(Layers))
     {
         Layers->SetScalarParameterValue(TEXT("FabricWetness"), FabricWetness);

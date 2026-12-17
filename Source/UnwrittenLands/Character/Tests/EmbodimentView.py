@@ -91,12 +91,24 @@ def tick(dt):
                 key("-key W")
             pc.set_control_rotation(u.Rotator(roll=0, pitch=pitches[stage], yaw=0))
         near = stage not in (8, 10)
-        frame = view.follow(pawn, 325., original, near, dt)
-        arm.set_editor_property("target_arm_length", frame.arm_length, u.PropertyAccessChangeNotifyMode.NEVER)
-        arm.set_editor_property("socket_offset", frame.socket_offset, u.PropertyAccessChangeNotifyMode.NEVER)
+        if "-ExplorerOutfit" in args:
+            # The native opt-in adapter must be solely responsible for fitting.
+            if t-.85*stage < .15:
+                return
+        else:
+            frame = view.follow(pawn, 325., original, near, dt)
+            arm.set_editor_property("target_arm_length", frame.arm_length, u.PropertyAccessChangeNotifyMode.NEVER)
+            arm.set_editor_property("socket_offset", frame.socket_offset, u.PropertyAccessChangeNotifyMode.NEVER)
         assert pawn.mesh.get_editor_property("owner_no_see") == near
         assert gear.pack.get_editor_property("owner_no_see") == near
         assert bool(gear.near_body) == near
+        if "-ExplorerOutfit" in args:
+            dress = pawn.get_component_by_class(u.ExplorerWardrobe)
+            assert all(p.get_editor_property("owner_no_see") == near for p in (dress.cloak, dress.portrait))
+            for p in (dress.tunic, dress.boots):
+                assert not p.get_editor_property("owner_no_see")
+                assert p.get_material(0).get_scalar_parameter_value("NearView") == float(near)
+                assert p.get_collision_enabled() == u.CollisionEnabled.NO_COLLISION
         if near:
             assert pawn.mesh.get_editor_property("visibility_based_anim_tick_option") == (
                 u.VisibilityBasedAnimTickOption.ALWAYS_TICK_POSE_AND_REFRESH_BONES)

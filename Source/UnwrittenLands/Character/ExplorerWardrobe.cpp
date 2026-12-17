@@ -1,0 +1,349 @@
+#include "ExplorerWardrobe.h"
+
+#include "ExplorerDrape.h"
+#include "ExplorerGear.h"
+#include "../Horizon.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "GameFramework/Character.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "ProceduralMeshComponent.h"
+#include "ProfilingDebugging/CsvProfiler.h"
+
+namespace
+{
+ExplorerDrape::Point DrapePoint(const FVector& V) { return {float(V.X),float(V.Y),float(V.Z)}; }
+FVector ClothPoint(ExplorerDrape::Point V) { return FVector(V.x,V.y,V.z); }
+
+void PrepareGarment(UPrimitiveComponent* Piece, USkeletalMeshComponent* Parent, FName Bone=NAME_None)
+{
+    Piece->SetupAttachment(Parent,Bone);
+    Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Piece->SetGenerateOverlapEvents(false);
+    Piece->SetCanEverAffectNavigation(false);
+    Piece->SetOwnerNoSee(Parent->bOwnerNoSee);
+}
+
+float SunOnWool(const FIslandSample& Air)
+{
+    return ExplorerDrape::Sun(Air.Climate.Light,Air.Climate.Elevation,Air.Climate.CloudDensity,Air.Rain);
+}
+}
+
+struct FExplorerMantle
+{
+    using Fabric=ExplorerDrape::Cloth;
+    Fabric Sheet;
+    ExplorerDrape::Frame Input;
+    TArray<FVector> P, Normals, Yoke;
+    TArray<FVector2D> UV;
+    TArray<FLinearColor> Tint;
+    TArray<FProcMeshTangent> Tangents;
+    TArray<int32> Faces;
+    FVector LastAnchor=FVector::ZeroVector, Wind=FVector::ZeroVector, Current=FVector::ZeroVector;
+    double FloorZ=-1.e6, SeaZ=-1.e6, LastYaw=0, Remainder=0;
+    bool bReset=true;
+    FVector PriorCenter=FVector::ZeroVector;
+    double PriorYaw=0;
+
+    void Quad(int32 A, int32 B, int32 C, int32 D)
+    {
+        Faces.Append({A,C,B,B,C,D});
+    }
+
+    // Gathered capelet over the standing collar. The pleated back sits over
+    // the pinned seam. A circular cast brooch closes the two fronts.
+    void Collar()
+    {
+        constexpr int Segments=64, Rings=14;
+        for (int j=0;j<=Rings;++j)
+        for (int i=0;i<=Segments;++i)
+        {
+            const double u=double(i)/Segments, v=double(j)/Rings;
+            const double a=2.*UE_PI*u;
+            const double x=FMath::Cos(a), y=FMath::Sin(a);
+            const double crease=FMath::Sin(8*a+2*v)+.31*FMath::Cos(17*a-v);
+            const double roll=.67*FMath::Sin(5*UE_PI*v+.51*crease);
+            const double r=crease*v+roll;
+            const double rise=3.2-1.35*x;
+            const int k=P.Add(FVector(1.3+x*(9.3+v*(7.2-1.6*x)+r),
+                y*(9.5+v*18.5+r),rise-v*(10.4+4*x*x+.6*x)+r*.81));
+            UV.Emplace(u,.92+.08*v);
+            Tint.Emplace(0.f,float(.77+.13*roll+.08*crease),0.f,1.f);
+            if (i && j) Quad(k-Segments-2,k-1,k-Segments-1,k);
+        }
+        constexpr int Lathe=36;
+        for (int j=0;j<=8;++j)
+        for (int i=0;i<=Lathe;++i)
+        {
+            const double a=2*UE_PI*i/Lathe;
+            const double radius=.04+j*.35;
+            const double bead=.18*FMath::Cos(a*12.);
+            const double bulge=1.3-.095*j+(j==6 ? .37+bead : 0);
+            const double h=radius*FMath::Sin(a);
+            const int k=P.Add(FVector(15.7+bulge-.46*h,radius*FMath::Cos(a),-9.5+h));
+            UV.Emplace(double(i)/Lathe,double(j)/8);
+            Tint.Emplace(0.f,j==5 || j==7 ? .35f : .91f,1.f,1.f);
+            if (i && j) Quad(k-Lathe-2,k-1,k-Lathe-1,k);
+        }
+    }
+
+    void Make(float Length, float Width, float Wet)
+    {
+        Sheet.Fit(Length,Width,Wet);
+        for (int j=0;j<Fabric::H;++j)
+        for (int i=0;i<Fabric::W;++i)
+        {
+            const int k=P.Add(ClothPoint(Sheet.Position[i+j*Fabric::W]));
+            UV.Emplace(double(i)/(Fabric::W-1),double(j)/(Fabric::H-1));
+            const float shade=.81f+.125f*FMath::Cos((2.f*i/(Fabric::W-1)-1)*14.f+.7f*j/(Fabric::H-1));
+            Tint.Emplace(Wet,shade,0.f,1.f);
+            if (i && j) Quad(k-Fabric::W-1,k-Fabric::W,k-1,k);
+        }
+        Collar();
+        Yoke.Append(P.GetData()+Fabric::N,P.Num()-Fabric::N);
+        Normals.SetNumZeroed(P.Num());
+        Tangents.SetNum(P.Num());
+    }
+
+    void Display(UProceduralMeshComponent& Mesh)
+    {
+        for (int k=0;k<Fabric::N;++k)
+        {
+            P[k]=ClothPoint(Sheet.Position[k]);
+            Tint[k].R=Sheet.Moisture[k];
+        }
+        for (int k=Fabric::N;k<P.Num();++k)
+        {
+            P[k]=Yoke[k-Fabric::N];
+            P[k].Z+=Input.ShoulderTilt*P[k].Y/22.;
+            Tint[k].R=Sheet.Moisture[0];
+        }
+        Normals.Reset();
+        Normals.AddZeroed(P.Num());
+        for (int i=0;i<Faces.Num();i+=3)
+        {
+            const int a=Faces[i], b=Faces[i+1], c=Faces[i+2];
+            const FVector n=(P[c]-P[a])^(P[b]-P[a]);
+            Normals[a]+=n;
+            Normals[b]+=n;
+            Normals[c]+=n;
+        }
+        for (int i=0;i<P.Num();++i)
+        {
+            FVector& n=Normals[i];
+            if (!n.Normalize()) n=FVector::UpVector;
+            const FVector axis=FMath::Abs(n.Z)>.96 ? FVector::ForwardVector : FVector::UpVector;
+            Tangents[i]=FProcMeshTangent((n^axis).GetSafeNormal(),false);
+        }
+        if (!Mesh.GetNumSections())
+            Mesh.CreateMeshSection_LinearColor(0,P,Faces,Normals,UV,Tint,Tangents,false,false);
+        else Mesh.UpdateMeshSection_LinearColor(0,P,Normals,UV,Tint,Tangents,false);
+    }
+
+    int Move(USkeletalMeshComponent& Body, UProceduralMeshComponent& Mesh, float Delta)
+    {
+        const FVector Center=Body.GetSocketLocation(TEXT("neck_01"));
+        const FVector Axis=Body.GetSocketLocation(TEXT("upperarm_r"))-Body.GetSocketLocation(TEXT("upperarm_l"));
+        const double Yaw=Axis.Rotation().Yaw-90.;
+        const FTransform Frame(FRotator(0,Yaw,0),Center);
+        Mesh.SetWorldTransform(Frame);
+        const double Turn=FMath::FindDeltaAngleDegrees(PriorYaw,Yaw);
+        const FVector Travel=Center-PriorCenter;
+        if (bReset || Delta>.11f || Travel.SizeSquared()>100.*100. || FMath::Abs(Turn)>85.)
+        {
+            LastAnchor=PriorCenter=Center;
+            LastYaw=PriorYaw=Yaw;
+            Sheet.Reset();
+            Remainder=0;
+            bReset=false;
+            Display(Mesh);
+            return 0;
+        }
+        Remainder+=Delta;
+        const int Steps=FMath::Min(10,FMath::FloorToInt(Remainder/Fabric::Step));
+        const double Seconds=Steps*Fabric::Step;
+        Remainder-=Seconds;
+        // Interpolate the attachment to the last completed physics step. Using
+        // the full render delta here produces alternating impulses at 60 Hz.
+        const double Tail=Delta>0 ? FMath::Clamp(Remainder/Delta,0.,1.) : 0.;
+        const FVector End=Center-Travel*Tail;
+        const double EndYaw=Yaw-Turn*Tail;
+        PriorCenter=Center;
+        PriorYaw=Yaw;
+        if (!Steps) return 0;
+        Input.Velocity=DrapePoint(Frame.InverseTransformVector((End-LastAnchor)/Seconds)).Limit(1550);
+        Input.YawRate=float(FMath::DegreesToRadians(FMath::FindDeltaAngleDegrees(LastYaw,EndYaw))/Seconds);
+        Input.ShoulderTilt=float(FMath::Clamp(Axis.Z*.42,-4.,4.));
+        LastAnchor=End;
+        LastYaw=EndYaw;
+        auto bone=[&](FName Name){return DrapePoint(Frame.InverseTransformPosition(Body.GetSocketLocation(Name)));};
+        Input.Hips=bone(TEXT("pelvis"));
+        Input.Knees[0]=bone(TEXT("calf_l"));
+        Input.Knees[1]=bone(TEXT("calf_r"));
+        Input.Ankles[0]=bone(TEXT("foot_l"));
+        Input.Ankles[1]=bone(TEXT("foot_r"));
+        Input.Wind=DrapePoint(Frame.InverseTransformVector(Wind));
+        Input.Current=DrapePoint(Frame.InverseTransformVector(Current));
+        Input.Sea=float(SeaZ-Center.Z);
+        Input.Floor=float(FMath::Min(FloorZ-Center.Z,-45.));
+        for (int i=0;i<Steps;++i) Sheet.Advance(Input);
+        Display(Mesh);
+        return Steps;
+    }
+};
+
+UExplorerWardrobe::UExplorerWardrobe()
+{
+    PrimaryComponentTick.bCanEverTick=true;
+    PrimaryComponentTick.bAllowTickOnDedicatedServer=false;
+    PrimaryComponentTick.TickGroup=TG_PostPhysics;
+}
+
+void UExplorerWardrobe::BeginPlay()
+{
+    Super::BeginPlay();
+    auto* Walker=Cast<ACharacter>(GetOwner());
+    Body=Walker ? Walker->GetMesh() : nullptr;
+    Gear=Walker ? Walker->FindComponentByClass<UExplorerGear>() : nullptr;
+    if (!Body.IsValid() || !Gear.IsValid() || !Body->GetSkeletalMeshAsset() || GetNetMode()==NM_DedicatedServer)
+    {
+        SetComponentTickEnabled(false);
+        return;
+    }
+    AddTickPrerequisiteComponent(Body.Get());
+    AddTickPrerequisiteComponent(Gear.Get());
+    auto Dress=[&](USkeletalMesh* Asset) -> USkeletalMeshComponent*
+    {
+        if (!Asset || Asset->GetSkeleton()!=Body->GetSkeletalMeshAsset()->GetSkeleton()) return nullptr;
+        auto* Skin=NewObject<USkeletalMeshComponent>(Walker,NAME_None,RF_Transient);
+        Skin->SetSkeletalMeshAsset(Asset);
+        PrepareGarment(Skin,Body.Get());
+        Skin->SetLeaderPoseComponent(Body.Get());
+        Skin->RegisterComponent();
+        Garments.Add(Skin->CreateDynamicMaterialInstance(0));
+        return Skin;
+    };
+    Tunic=Dress(TunicAsset);
+    Boots=Dress(BootsAsset);
+    const FName Head(TEXT("head"));
+    if (PortraitAsset && Body->GetBoneIndex(Head)!=INDEX_NONE)
+    {
+        const FTransform Bone(Body->GetSkeletalMeshAsset()->GetComposedRefPoseMatrix(Head));
+        Portrait=NewObject<UStaticMeshComponent>(Walker,NAME_None,RF_Transient);
+        Portrait->SetStaticMesh(PortraitAsset);
+        PrepareGarment(Portrait,Body.Get(),Head);
+        const FQuat Bind=Walker->GetBaseRotationOffset()*Bone.GetRotation();
+        Portrait->SetRelativeTransform(FTransform(Bind.Inverse(),Bind.UnrotateVector(HeadOffset)));
+        Portrait->RegisterComponent();
+        Face=Portrait->CreateDynamicMaterialInstance(0);
+    }
+    if (Wool && Body->GetBoneIndex(TEXT("neck_01"))!=INDEX_NONE)
+    {
+        Cloak=NewObject<UProceduralMeshComponent>(Walker,NAME_None,RF_Transient);
+        PrepareGarment(Cloak,Body.Get());
+        Cloak->SetMaterial(0,Wool);
+        Cloak->SetCullDistance(4900.f);
+        Cloak->RegisterComponent();
+        Mantle=MakeShared<FExplorerMantle>();
+        Mantle->Make(FMath::Clamp(DropCm,70.f,135.f),FMath::Clamp(HemWidthCm,52.f,110.f),Gear->FabricWetness);
+        Mantle->Input.Catch=FMath::Clamp(WindResponse,0.f,2.f);
+        Mantle->Input.Pack=IsValid(Gear->Pack);
+    }
+    Gear->Cover(this);
+}
+
+void UExplorerWardrobe::EndPlay(const EEndPlayReason::Type Reason)
+{
+    if (Gear.IsValid()) Gear->Cover(nullptr);
+    if (IsValid(Cloak)) Cloak->DestroyComponent();
+    if (IsValid(Portrait)) Portrait->DestroyComponent();
+    if (IsValid(Tunic)) Tunic->DestroyComponent();
+    if (IsValid(Boots)) Boots->DestroyComponent();
+    Mantle.Reset();
+    Super::EndPlay(Reason);
+}
+
+void UExplorerWardrobe::View(bool bFirst, bool bNear)
+{
+    auto OwnerHide=[](UPrimitiveComponent* Part,bool bHide)
+    {
+        if (IsValid(Part) && Part->bOwnerNoSee!=bHide) Part->SetOwnerNoSee(bHide);
+    };
+    OwnerHide(Portrait,bFirst);
+    OwnerHide(Cloak,bFirst);
+    OwnerHide(Tunic,bFirst && !bNear);
+    OwnerHide(Boots,bFirst && !bNear);
+    if (bNearView==bNear) return;
+    bNearView=bNear;
+    for (auto& Mat : Garments)
+        if (Mat) Mat->SetScalarParameterValue(TEXT("NearView"),bNear ? 1.f : 0.f);
+}
+
+// One sample from the same server-clock observation as the underlayers.
+// Convey water velocity to the hem only, never to CharacterMovement.
+void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, double Seconds)
+{
+    CSV_SCOPED_TIMING_STAT_GLOBAL(WandererExposure);
+    if (!Body.IsValid() || !Gear.IsValid()) return;
+    const FVector Wind(Air.Wind,0.);
+    const FVector Here=GetOwner()->GetActorLocation();
+    SunExposure=SunOnWool(Air);
+    DryRate=ExplorerDrape::Evaporation(SunExposure,float(Wind.Size()));
+    if (Face)
+    {
+        const float Pulse=Coast.GustAt(Body->GetSocketLocation(TEXT("head")),Air.ServerSeconds,.055f);
+        const FVector Flow=Wind*(.54+.66*Pulse)-GetOwner()->GetVelocity()*.01;
+        const FVector Drift=(Flow*.15).GetClampedToMaxSize(2.5);
+        HairDrift=FMath::Lerp(HairDrift,Drift,1-FMath::Exp(-Seconds/.135));
+        Face->SetVectorParameterValue(TEXT("HairDrift"),FLinearColor(HairDrift.X,HairDrift.Y,HairDrift.Z));
+        Face->SetScalarParameterValue(TEXT("FabricWetness"),Gear->FabricWetness);
+    }
+    for (auto& Mat : Garments)
+    {
+        if (!Mat) continue;
+        Mat->SetScalarParameterValue(TEXT("FabricWetness"),Gear->FabricWetness);
+        Mat->SetScalarParameterValue(TEXT("BootWetness"),Gear->BootWetness);
+    }
+    if (!Mantle) return;
+    auto& M=*Mantle;
+    const FVector Low=M.bReset ? Here : Cloak->GetComponentTransform().TransformPosition(Hem);
+    M.Input.Gust=Air.Gust;
+    M.Input.HemGust=Coast.GustAt(Low,Air.ServerSeconds,.24f);
+    M.Wind=Wind*100.;
+    M.FloorZ=Air.FloorZ;
+    M.Current=Air.Water.ParticleVelocity;
+    M.SeaZ=Air.Water.Valid ? Air.Water.SurfaceZ : -1.e6;
+    M.Input.Rain=Air.Rain;
+    M.Input.Dry=DryRate;
+    M.Input.Sea=float(M.SeaZ-Body->GetSocketLocation(TEXT("neck_01")).Z);
+    M.Sheet.Expose(M.Input,Seconds);
+    ShoulderWetness=M.Sheet.Moisture[M.Sheet.W/2];
+    HemWetness=M.Sheet.Moisture[M.Sheet.N-M.Sheet.W/2-1];
+}
+
+void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick)
+{
+    Super::TickComponent(Delta,Type,Tick);
+    if (!Body.IsValid() || !Gear.IsValid()) return;
+    const bool bHidden=Body->bOwnerNoSee;
+    View(bHidden,IsValid(Gear->NearBody));
+    if (!Mantle || !IsValid(Cloak)) return;
+    auto& M=*Mantle;
+    if ((bHidden && CastChecked<ACharacter>(GetOwner())->IsLocallyControlled()) ||
+        ((!Body->WasRecentlyRendered(.45f) || (Cloak->GetNumSections()>0 && !Cloak->WasRecentlyRendered(1.f))) &&
+         !CastChecked<ACharacter>(GetOwner())->IsLocallyControlled()))
+    {
+        M.bReset=true;
+        return;
+    }
+    if (!Gear->bHasSample)
+    {
+        M.Wind=M.Current=FVector::ZeroVector;
+        M.FloorZ=M.SeaZ=-1.e6;
+    }
+    CSV_SCOPED_TIMING_STAT_GLOBAL(WandererCloth);
+    ClothSteps+=M.Move(*Body.Get(),*Cloak,Delta);
+    Hem=ClothPoint(M.Sheet.Position[M.Sheet.N-M.Sheet.W/2-1]);
+}

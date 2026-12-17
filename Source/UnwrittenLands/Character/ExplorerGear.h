@@ -6,6 +6,7 @@
 
 enum class EVisibilityBasedAnimTickOption : uint8;
 class AIsland;
+class UExplorerWardrobe;
 class USkeletalMeshComponent;
 class UMaterialInstanceDynamic;
 class UStaticMeshComponent;
@@ -37,6 +38,7 @@ public:
 
     // Called after the controller has set the original mesh's owner visibility.
     bool ShowNearBody(bool bFirstPerson);
+    void Cover(UExplorerWardrobe* Outfit);
 
     UPROPERTY(BlueprintReadOnly, Transient, Category="Fabric")
     TObjectPtr<USkeletalMeshComponent> NearBody;
@@ -84,6 +86,7 @@ private:
     void ReleaseNearBody();
     UPROPERTY(Transient)
     TArray<TObjectPtr<UMaterialInterface>> PreviousMaterials;
+    TWeakObjectPtr<UExplorerWardrobe> Wardrobe;
     TWeakObjectPtr<AIsland> Island;
     double LastSample = -1.;
     FGuid SampleWorld;

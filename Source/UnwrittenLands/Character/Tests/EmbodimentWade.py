@@ -27,6 +27,12 @@ def observe(dt):
         if "-ExplorerLayers" in options:
             mid = walker.mesh.get_material(0)
             assert abs(mid.get_scalar_parameter_value("BootWetness")-gear.boot_wetness) < .001
+        if "-ExplorerOutfit" in options:
+            dress = walker.get_component_by_class(u.ExplorerWardrobe)
+            assert dress and dress.boots and dress.cloak
+            assert abs(dress.boots.get_material(0).get_scalar_parameter_value("BootWetness")-gear.boot_wetness) < .001
+            assert dress.hem_wetness > .1 and dress.hem_wetness > dress.shoulder_wetness
+            u.log(f"EMBODY_SPLASH PASS hem={dress.hem_wetness:.3f} shoulder={dress.shoulder_wetness:.3f}")
         u.log(f"EMBODY_WATER PASS dry shore, boots={gear.boot_wetness:.3f} pack={gear.fabric_wetness:.3f}")
         u.unregister_slate_post_tick_callback(token)
 

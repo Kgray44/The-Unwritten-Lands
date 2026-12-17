@@ -6,6 +6,24 @@
 #include "ExplorerPresence.generated.h"
 
 class ACharacter;
+class USpringArmComponent;
+class UExplorerGear;
+
+// Only attached by the editor trial. Supplies the first-person fitting for
+// the existing V action. No camera, possession or input mapping of its own.
+UCLASS(Transient)
+class UExplorerEyesTrial : public UActorComponent
+{
+    GENERATED_BODY()
+public:
+    UExplorerEyesTrial();
+    virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    virtual void TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick) override;
+private:
+    TWeakObjectPtr<USpringArmComponent> Boom;
+    TWeakObjectPtr<UExplorerGear> Gear;
+};
 
 // Identical defaults on authority, autonomous and simulated copies. The Horizon
 // controller still owns speed limits and sprint requests.

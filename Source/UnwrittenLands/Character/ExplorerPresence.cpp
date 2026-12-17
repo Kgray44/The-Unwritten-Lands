@@ -5,6 +5,14 @@
 #include "Materials/MaterialInterface.h"
 #include "ExplorerMotion.h"
 #include "ExplorerGear.h"
+#include "ExplorerWardrobe.h"
+#include "ExplorerFraming.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "Engine/LocalPlayer.h"
+#include "ExplorerExpression.h"
+#include "Engine/SkeletalMesh.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
@@ -118,22 +126,87 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
             !Walker->FindComponentByClass<UExplorerMotion>())
             NewObject<UExplorerMotion>(Walker, NAME_None, RF_Transient)->RegisterComponent();
 #if WITH_EDITOR
+        if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerExpression")))
+            UExplorerExpression::Install(Walker);
+        const bool bOutfit = FParse::Param(FCommandLine::Get(), TEXT("ExplorerOutfit"));
         const bool bPack = FParse::Param(FCommandLine::Get(), TEXT("ExplorerPack"));
-        const bool bLayers = FParse::Param(FCommandLine::Get(), TEXT("ExplorerLayers"));
+        const bool bLayers = bOutfit || FParse::Param(FCommandLine::Get(), TEXT("ExplorerLayers"));
         if ((bPack || bLayers) && !Walker->FindComponentByClass<UExplorerGear>())
         {
             auto* Gear = NewObject<UExplorerGear>(Walker, NAME_None, RF_Transient);
             if (bPack)
                 Gear->PackMesh = LoadObject<UStaticMesh>(nullptr,
                     TEXT("/Game/UnwrittenLands/Characters/SM_TrailPack.SM_TrailPack"));
-            if (bLayers)
+            if (bOutfit)
+            {
+                Gear->LayerMaterial = LoadObject<UMaterialInterface>(nullptr,
+                    TEXT("/Game/UnwrittenLands/Characters/M_WandererBase.M_WandererBase"));
+                if (!Gear->LayerMaterial) return;
+            }
+            else if (bLayers)
                 Gear->LayerMaterial = LoadObject<UMaterialInterface>(nullptr,
                     TEXT("/Game/UnwrittenLands/Characters/M_CoastalLayers.M_CoastalLayers"));
             if (bLayers && FParse::Param(FCommandLine::Get(), TEXT("ExplorerBody")))
-                Gear->NearMaterial = LoadObject<UMaterialInterface>(nullptr,
+                Gear->NearMaterial = bOutfit ? Gear->LayerMaterial.Get() : LoadObject<UMaterialInterface>(nullptr,
                     TEXT("/Game/UnwrittenLands/Characters/M_CoastalView.M_CoastalView"));
             Gear->RegisterComponent();
+            if (bOutfit && !Walker->FindComponentByClass<UExplorerWardrobe>())
+            {
+                auto* Dress = NewObject<UExplorerWardrobe>(Walker, NAME_None, RF_Transient);
+                Dress->TunicAsset = LoadObject<USkeletalMesh>(nullptr,
+                    TEXT("/Game/UnwrittenLands/Characters/Tailor/SK_HillTunic.SK_HillTunic"));
+                Dress->BootsAsset = LoadObject<USkeletalMesh>(nullptr,
+                    TEXT("/Game/UnwrittenLands/Characters/Tailor/SK_HillBoots.SK_HillBoots"));
+                Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
+                    TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_WandererHead.SM_WandererHead"));
+                if (!FParse::Param(FCommandLine::Get(), TEXT("ExplorerNoCloak")))
+                    Dress->Wool = LoadObject<UMaterialInterface>(nullptr,
+                        TEXT("/Game/UnwrittenLands/Characters/M_SaltWool.M_SaltWool"));
+                Dress->RegisterComponent();
+                if (Gear->NearMaterial)
+                    NewObject<UExplorerEyesTrial>(Walker,NAME_None,RF_Transient)->RegisterComponent();
+            }
         }
 #endif
     }
+}
+
+UExplorerEyesTrial::UExplorerEyesTrial()
+{
+    PrimaryComponentTick.bCanEverTick = true;
+    PrimaryComponentTick.bAllowTickOnDedicatedServer = false;
+    PrimaryComponentTick.TickGroup = TG_PrePhysics;
+}
+
+void UExplorerEyesTrial::BeginPlay()
+{
+    Super::BeginPlay();
+    Gear = GetOwner()->FindComponentByClass<UExplorerGear>();
+    Boom = GetOwner()->FindComponentByClass<USpringArmComponent>();
+    if (Boom.IsValid()) Boom->AddTickPrerequisiteComponent(this);
+}
+
+void UExplorerEyesTrial::EndPlay(const EEndPlayReason::Type Reason)
+{
+    if (Boom.IsValid()) Boom->RemoveTickPrerequisiteComponent(this);
+    if (Gear.IsValid()) Gear->ShowNearBody(false);
+    Super::EndPlay(Reason);
+}
+
+void UExplorerEyesTrial::TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick)
+{
+    Super::TickComponent(Delta, Type, Tick);
+    auto* Walker = Cast<ACharacter>(GetOwner());
+    auto* PC = Walker ? Cast<APlayerController>(Walker->GetController()) : nullptr;
+    if (!Gear.IsValid()) return;
+    if (!Boom.IsValid() || !PC || !PC->IsLocalController() || PC->GetViewTarget() != Walker ||
+        !Walker->GetMesh() || !Walker->GetMesh()->bOwnerNoSee || Boom->TargetArmLength > .01f)
+    {
+        if (Gear->NearBody) Gear->ShowNearBody(false);
+        return;
+    }
+    // Only correct the rotated socket after the controller enters first
+    // person. Its exit path restores the original boom and shoulder offset.
+    if (auto* View = ULocalPlayer::GetSubsystem<UExplorerFraming>(PC->GetLocalPlayer()))
+        Boom->SocketOffset = View->Follow(Walker, 0.f, FVector::ZeroVector, true, Delta).SocketOffset;
 }

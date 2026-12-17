@@ -1,0 +1,178 @@
+#pragma once
+
+#include "ExplorerDynamics.h"
+#include <array>
+
+// Distances in centimetres in a translating, yawing shoulder frame.
+// Store inertia in world space (expressed in the moving basis). No forces
+// are returned to the pawn or to its network prediction.
+namespace ExplorerDrape
+{
+struct Point
+{
+    float x = 0, y = 0, z = 0;
+    Point operator+(Point b) const { return {x+b.x,y+b.y,z+b.z}; }
+    Point operator-(Point b) const { return {x-b.x,y-b.y,z-b.z}; }
+    Point operator*(float k) const { return {x*k,y*k,z*k}; }
+    float Square() const { return x*x+y*y+z*z; }
+    Point Limit(float n) const { return Square() > n*n ? (*this)*(n/std::sqrt(Square())) : *this; }
+    Point Turn(float c, float s) const { return {c*x+s*y,c*y-s*x,z}; }
+};
+
+inline float Sun(float light, float altitude, float cloud, float rain)
+{
+    return std::clamp(light/8.f,0.f,1.f)*std::clamp(altitude/12.f,0.f,1.f)*
+        (1-std::clamp(2*cloud,0.f,.9f))*(1-.85f*std::clamp(rain,0.f,1.f));
+}
+
+inline float Evaporation(float sun, float wind)
+{
+    return .008f + .038f*sun + .0015f*std::clamp(wind,0.f,16.f);
+}
+
+struct Frame
+{
+    Point Velocity, Wind, Current;
+    Point Hips{0,0,-52};
+    Point Knees[2]{{0,-10,-92},{0,10,-92}};
+    Point Ankles[2]{{0,-10,-135},{0,10,-135}};
+    float YawRate = 0, ShoulderTilt = 0;
+    float Floor = -170, Sea = -500;
+    float Gust = 0, HemGust = 0, Rain = 0, Dry = .02f, Catch = 1;
+    bool Pack = false;
+};
+
+// Trapezoidal cut. Store warp, weft, bias and bending lengths only at fit
+// time. The top edge is sewn inside the mantle. The sides and hem are free.
+struct Cloth
+{
+    static constexpr int W=21, H=21, N=W*H;
+    static constexpr float Step=1.f/90.f;
+    struct Thread { int a, b; float length, strength; };
+    std::array<Point,N> Position{}, Previous{}, Rest{};
+    std::array<float,N> Moisture{}, Tether{};
+    std::array<Thread,6*N> Threads{};
+    int Count = 0;
+
+    void Fit(float drop, float span, float wet)
+    {
+        Count=0;
+        for (int j=0; j<H; ++j)
+        for (int i=0; i<W; ++i)
+        {
+            const float u=2.f*i/(W-1)-1, v=float(j)/(H-1);
+            const float pleat = std::cos(14.f*u+.7f*v)+.32f*std::sin(23.f*u-1.5f*v);
+            const int k=j*W+i;
+            Rest[k]={-13.f+4.f*u*u-12.f*v-(.95f+2.7f*v)*pleat,
+                     (19.f+(span*.5f-19.f)*v)*u,
+                     -3.f-3.f*u*u-v*(drop-8.f*u*u)+.55f*pleat*v};
+            Tether[k]=1.035f*std::sqrt((Rest[k]-Rest[i]).Square());
+            auto sew=[this,k](int a, float strength)
+            {
+                Threads[Count++]={a,k,std::sqrt((Rest[a]-Rest[k]).Square()),strength};
+            };
+            if (j) sew(k-W,1.f);
+            if (i) sew(k-1,.96f);
+            if (j && i) sew(k-W-1,.52f);
+            if (j && i<W-1) sew(k-W+1,.52f);
+            if (j>1) sew(k-2*W,.36f);
+            if (i>1) sew(k-2, .12f);
+        }
+        Moisture.fill(wet);
+        Reset();
+    }
+
+    void Reset() { Position=Previous=Rest; }
+
+    void Expose(const Frame& frame, double seconds)
+    {
+        for (int k=0; k<N; ++k)
+        {
+            const float soak = std::clamp((frame.Sea-Position[k].z+1.f)/5.f,0.f,1.f);
+            const float sky = 1.f-.32f*float(k/W)/(H-1);
+            Moisture[k]=float(ExplorerDynamics::Wetness(Moisture[k],1.,seconds,
+                .205f*frame.Rain*sky+3.4f*soak,frame.Dry*(1.f-soak)));
+        }
+    }
+
+    // A one-sided back surface stops the cloth wrapping through the body on
+    // a reversal. Two tapered leg guards follow animation independently.
+    static void Project(Point& p, const Frame& f)
+    {
+        p.z=std::max(p.z,f.Floor+2);
+        const float hips=std::clamp(-p.z/std::max(22.f,-f.Hips.z),0.f,1.f);
+        const float side=std::clamp(std::abs(p.y)*.04f,0.f,1.f);
+        const float back=(f.Hips.x-4)*hips-12+5*side*side;
+        float limit=back+std::clamp((f.Hips.z-p.z)*.3f,0.f,10.f);
+        if (f.Pack && p.z > f.Hips.z-3 && std::abs(p.y)<23)
+            limit=std::min(limit,-13.f-std::clamp((-p.z-3)*1.6f,0.f,24.f));
+        if (p.z<f.Hips.z+10)
+        {
+            for (int i=0;i<2;++i)
+            {
+                const Point knee=f.Knees[i];
+                const Point a=p.z>knee.z ? f.Hips : knee;
+                const Point b=p.z>knee.z ? knee : f.Ankles[i];
+                const Point axis=a+(b-a)*std::clamp((a.z-p.z)/std::max(1.f,a.z-b.z),0.f,1.f);
+                const float lateral=std::max(0.f,std::abs(p.y-axis.y)-8);
+                limit=std::min(limit,axis.x-10.f+lateral*.85f);
+            }
+        }
+        p.x=std::min(limit,p.x);
+    }
+
+    void Advance(const Frame& f)
+    {
+        const float c=std::cos(Step*f.YawRate), s=std::sin(Step*f.YawRate);
+        const Point travel=f.Velocity*Step;
+        for (int i=0;i<W;++i)
+        {
+            Position[i]=Rest[i];
+            Position[i].z+=f.ShoulderTilt*(2.f*i/(W-1)-1);
+        }
+        for (int k=W;k<N;++k)
+        {
+            const float v=float(k/W)/(H-1);
+            const float wet=Moisture[k];
+            const float underwater=std::clamp((f.Sea-Position[k].z)*.12f,0.f,1.f);
+            const Point p=Position[k].Turn(c,s)-travel;
+            const Point velocity=(Position[k]-Previous[k]).Turn(c,s)*(1.f/Step);
+            const float gust=f.Gust+(f.HemGust-f.Gust)*v;
+            const Point slip=f.Wind*(.58f+.64f*gust)-velocity;
+            const float pressure=std::min(3.5f,.42f+.00245f*std::abs(slip.x))*f.Catch/(1+1.45f*wet);
+            Point air={slip.x,slip.y*.62f,slip.z*.53f};
+            const Point drag=(air*pressure).Limit(2450.f)*(1-underwater)+
+                (f.Current-velocity).Limit(460.f)*(8.f*underwater);
+            // Light restoring torque from sewn pleats, strongest at the yoke.
+            const Point fold=(Rest[k]-p)*(10.f+38.f*(1-v)*(1-v)+46.f*std::max(0.f,1.f-slip.Square()/160000.f));
+            const Point gravity={0,0,-980.f+1090.f*underwater};
+            const Point damping=(f.Velocity-velocity)*(1.8f+1.55f*wet);
+            Previous[k]=p;
+            Position[k]=p+velocity.Limit(1750.f)*Step+(drag+fold+gravity+damping)*(Step*Step);
+        }
+        for (int pass=0;pass<4;++pass)
+        {
+            for (int i=0;i<Count;++i)
+            {
+                const Thread& link=Threads[(pass&1) ? Count-i-1 : i];
+                if (link.b<W) continue;
+                Point& a=Position[link.a];
+                Point& b=Position[link.b];
+                const Point d=b-a;
+                const float length=std::sqrt(std::max(.0001f,d.Square()));
+                const Point delta=d*((1-link.length/length)*link.strength*(link.a<W ? 1.f : .5f));
+                if (link.a>=W) a=a+delta;
+                b=b-delta;
+            }
+            // Long-range strain limits keep a free corner from stretching
+            // several times its cut length in rapid compound rotations.
+            for (int k=W;k<N;++k)
+            {
+                const Point anchor=Position[k%W];
+                Position[k]=anchor+(Position[k]-anchor).Limit(Tether[k]);
+                Project(Position[k],f);
+            }
+        }
+    }
+};
+}

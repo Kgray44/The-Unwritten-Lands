@@ -1,0 +1,82 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "ExplorerWardrobe.generated.h"
+
+class AIsland;
+class UExplorerGear;
+class UMaterialInstanceDynamic;
+class UProceduralMeshComponent;
+class USkeletalMeshComponent;
+class UStaticMeshComponent;
+struct FExplorerMantle;
+struct FIslandSample;
+
+// An optional visual follower of the existing character. All assets are
+// regular editor references. Empty slots leave the base layer in place.
+UCLASS(ClassGroup=(Character), meta=(BlueprintSpawnableComponent))
+class UExplorerWardrobe : public UActorComponent
+{
+    GENERATED_BODY()
+public:
+    UExplorerWardrobe();
+
+    UPROPERTY(EditDefaultsOnly, Category="Fitting")
+    TObjectPtr<USkeletalMesh> TunicAsset;
+    UPROPERTY(EditDefaultsOnly, Category="Fitting")
+    TObjectPtr<USkeletalMesh> BootsAsset;
+    UPROPERTY(EditDefaultsOnly, Category="Fitting")
+    TObjectPtr<UStaticMesh> PortraitAsset;
+    UPROPERTY(EditDefaultsOnly, Category="Fitting")
+    FVector HeadOffset = FVector(0.,0.,-1.);
+    UPROPERTY(EditDefaultsOnly, Category="Cloak")
+    TObjectPtr<UMaterialInterface> Wool;
+    UPROPERTY(EditDefaultsOnly, Category="Cloak", meta=(ClampMin="70", ClampMax="135"))
+    float DropCm = 112.f;
+    UPROPERTY(EditDefaultsOnly, Category="Cloak", meta=(ClampMin="52", ClampMax="110"))
+    float HemWidthCm = 83.f;
+    UPROPERTY(EditDefaultsOnly, Category="Cloak", meta=(ClampMin="0", ClampMax="2"))
+    float WindResponse = 1.f;
+
+    UPROPERTY(BlueprintReadOnly, Transient, Category="Fitting")
+    TObjectPtr<USkeletalMeshComponent> Tunic;
+    UPROPERTY(BlueprintReadOnly, Transient, Category="Fitting")
+    TObjectPtr<USkeletalMeshComponent> Boots;
+    UPROPERTY(BlueprintReadOnly, Transient, Category="Fitting")
+    TObjectPtr<UStaticMeshComponent> Portrait;
+    UPROPERTY(BlueprintReadOnly, Transient, Category="Cloak")
+    TObjectPtr<UProceduralMeshComponent> Cloak;
+    UPROPERTY(BlueprintReadOnly, Category="Cloak")
+    FVector Hem = FVector::ZeroVector;
+    UPROPERTY(BlueprintReadOnly, Category="Cloak")
+    float HemWetness = 0;
+    UPROPERTY(BlueprintReadOnly, Category="Cloak")
+    float ShoulderWetness = 0;
+    UPROPERTY(BlueprintReadOnly, Category="Cloak")
+    float SunExposure = 0;
+    UPROPERTY(BlueprintReadOnly, Category="Cloak")
+    float DryRate = 0;
+    UPROPERTY(BlueprintReadOnly, Category="Cloak")
+    FVector HairDrift = FVector::ZeroVector;
+    UPROPERTY(BlueprintReadOnly, Category="Cloak")
+    int32 ClothSteps = 0;
+
+    void Sample(const AIsland& Coast, const FIslandSample& Air, double Seconds);
+    void View(bool bFirst, bool bNear);
+
+protected:
+    virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    virtual void TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick) override;
+
+private:
+    TWeakObjectPtr<USkeletalMeshComponent> Body;
+    TWeakObjectPtr<UExplorerGear> Gear;
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> Face;
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UMaterialInstanceDynamic>> Garments;
+    TSharedPtr<FExplorerMantle> Mantle;
+    bool bNearView = false;
+};
