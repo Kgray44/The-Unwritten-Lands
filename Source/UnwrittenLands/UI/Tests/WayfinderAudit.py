@@ -9,6 +9,8 @@ def audit(log, profile, route):
     if not profile.name.startswith("WayfinderTest-"):
         raise ValueError("Use an isolated test profile.")
     source = log.read_text(encoding="utf-8", errors="replace")
+    if "GENESIS_REVIEW YIELD" in source:
+        raise ValueError("Deferred for player activity. Retry in a new test profile.")
     if re.search(r"WAYFINDER FAIL|Fatal error|Assertion failed|Ensure condition failed", source):
         raise ValueError("A route failure or engine diagnostic requires inspection.")
     if "Game class is 'WayfinderMode'" not in source:
@@ -30,7 +32,7 @@ def audit(log, profile, route):
         "bindings": ("bindings", ["Keybinds", "Rebound", "KeySwap", "FieldGuide", "Exposure", "ExposureApplied"]),
         "deep": ("tuning and timeout", ["Frame", "Tuning", "Waves", "Wind", "Light", "Air", "Palette", "Wading", "Revert"]),
         "options": ("options", ["Mix", "Look", "Detail"]),
-        "optics": ("optics and journal", ["Optics", "Entry", "SavedNote", "Record", "Album", "Print"]),
+        "optics": ("optics and journal", ["Optics", "Entry", "SavedNote", "Record", "Album", "Print", "MouseConfirmation", "AfterLens"]),
         "faces": ("five faces", [f"{prefix}Face{i}" for prefix in ("", "Clean") for i in range(1,6)]),
     }
     marker, labels = expected[route]
@@ -38,6 +40,8 @@ def audit(log, profile, route):
         raise ValueError("No explicit success marker.")
     if route == "actions" and "keyboard=1 cursor=1" not in source:
         raise ValueError("No local keyboard focus.")
+    if route == "optics" and len(list(profile.rglob("ScreenShot*.png"))) != 2:
+        raise ValueError("Expected two independent clean captures.")
     sizes = set()
     seen = set()
     for label in labels:

@@ -482,6 +482,35 @@ bool AWayfinderHUD::ReviewStep(float)
             Key(EKeys::Escape);
             if (!At(EFieldPage::Album)) return Fail();
             break;
+        case 17:
+            Key(EKeys::Escape); Key(EKeys::Escape);
+            if (!At(EFieldPage::Home) || !Go(TEXT("Through the Lens")) || !Go(TEXT("Frame the scene"))) return Fail();
+            break;
+        case 18:
+        {
+            if (!At(EFieldPage::Frame)) return Fail();
+            const auto& Geometry = Menu->GetCachedGeometry();
+            const FVector2D Center = Geometry.GetAbsolutePositionAtCoordinates(FVector2D(.5,.5));
+            const TSet<FKey> Buttons = {EKeys::LeftMouseButton};
+            const FPointerEvent Click(0,Center,Center,Buttons,EKeys::LeftMouseButton,0.f,FModifierKeysState());
+            if (!Menu->OnMouseButtonDown(Geometry,Click).IsEventHandled() || !At(EFieldPage::Lens)) return Fail();
+            ReviewAt = Now + 2.;
+            break;
+        }
+        case 19:
+            if (!At(EFieldPage::Lens) || !Menu->Rows.ContainsByPredicate([](const FFieldRow& Row){
+                return Row.Label == TEXT("Add to field notes");
+            })) return Fail();
+            Shot(TEXT("MouseConfirmation"));
+            break;
+        case 20:
+            Key(EKeys::Escape); Key(EKeys::Escape);
+            break;
+        case 21:
+            if (Menu || PC->IsPaused() || PC->bShowMouseCursor || !Session->Lens.IsValid() ||
+                Session->Lens->Photographing || Session->Lens->OpeningIsland.IsValid()) return Fail();
+            Shot(TEXT("AfterLens"));
+            break;
         default:
             UE_LOG(LogTemp, Display, TEXT("WAYFINDER PASS optics and journal"));
             FPlatformMisc::RequestExit(false);

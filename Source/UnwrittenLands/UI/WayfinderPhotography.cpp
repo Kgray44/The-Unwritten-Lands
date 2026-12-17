@@ -89,6 +89,8 @@ bool SWayfinderMenu::CheckShot(float)
     ShotPath.Reset();
     if (!Saved) PhotoRecord.Reset();
     Reopen(Saved ? TEXT("Photograph saved in Screenshots.") : TEXT("Could not verify the photograph."));
+    const float Scale = GetCachedGeometry().GetAccumulatedLayoutTransform().GetScale();
+    if (Scale > 0.f) SlatePrepass(Scale);
     return false;
 }
 
