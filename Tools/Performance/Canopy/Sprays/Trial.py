@@ -15,7 +15,8 @@ OUTLET = {"1273e92ae710e35f713dd2b447e479630767ea6ca17feb56aeef42a02be53d70",
           "2152b90446e80e517ab92e49d82cafb29e6ccd37a63addb961990bb1d3ee7044",
           "8ae99da1fb5e051b85dd9b882c0b8c3372513b75a03fe5e81f3fce139b373c6e",
           "bb96214e83b1636255a12507b15cf416f148e510ca7ba1fd7c118096c2dccddd",
-          "dfd31a07677a5fd1740de9fc2334051fee440358918aa6b40ec10b728c5b8241"}
+          "dfd31a07677a5fd1740de9fc2334051fee440358918aa6b40ec10b728c5b8241",
+          "8b9fececbc3aaed498661d71dae15221fa51d918197613307056b07b0d65d730"}
 FIRS = {4: 7342, 5: 7357}
 REVIEWED = {"6f9cfd3a822ece99055518a92ec53bb4215801b03124cf59fbf76d45fd12150a",
             "451adff8b3d72446cc8199f24597764d22744e283c16ff3ab140560ae86d4363",
@@ -25,7 +26,7 @@ REQUIRED = ("-CompanionTest", "-unattended", "-PairedFace", "-PairAudit", "-Expe
             "-RainAudit", "-SwellTest", "-WindDial", "-csvGpuStats", "-csvCategories=GPUMem")
 CONFLICT = ("-outlet", "-classiccoast", "-ringage", "-ringfixed", "-stoneaudit",
             "-fieldgrass", "-meadowchance", "-meadowpace", "-meadowwork", "-meadownativelod",
-            "-meadowpulse", "-steadymeadow", "-reversemeadow",
+            "-meadowpulse", "-steadymeadow", "-reversemeadow", "-settlepair", "-classicwalker",
             "-glint", "-creekflow", "-creeklens", "-cloud", "-nocloud", "-moonclouds",
             "-pairedmoon", "-pairedwind", "-pairedsun", "-holdsun", "-cleartrial", "-opaquetrial",
             "-viewaudit", "-reach", "-channel", "-soil", "-raincompact", "-motiontrace", "-budgetprobe",
@@ -181,7 +182,8 @@ def patched(source):
     anchor = "gs = u.GameplayStatics\n"
     guard = '''if "-sprays" in u.SystemLibrary.get_command_line().lower():
     if any(key in u.SystemLibrary.get_command_line().lower()
-           for key in ("-fieldgrass", "-glintcontrol", "-meadowpulse", "-steadymeadow", "-reversemeadow")):
+           for key in ("-fieldgrass", "-glintcontrol", "-meadowpulse", "-steadymeadow", "-reversemeadow",
+                       "-settlepair", "-classicwalker")):
         raise ValueError("Isolate the fir experiment from grass and creek controls")
 '''
     begin = "    options = u.SystemLibrary.get_command_line()\n"

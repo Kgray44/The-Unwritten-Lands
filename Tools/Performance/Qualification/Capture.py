@@ -53,7 +53,9 @@ OTHER_COAST = re.compile(r'-(?:ShoreRows|CompareJet|OutletFaces|OutletBlendRevie
 
 
 def exclude_staging(text, *, creek_lens=False, shadow_pulse=False, meadow_pulse=False, steady=None,
-                    outlet_cost=False, classic=False):
+                    outlet_cost=False, classic=False, settled=False):
+    if ("-settlepair" in text.lower()) != settled or (not settled and "GENESIS_PAIR settled" in text):
+        raise ValueError("Separate the settled start control")
     if ("-classicwalker" in text.lower()) != classic:
         raise ValueError("Separate the ClassicWalker comparison")
     if steady is not None and (not meadow_pulse or steady not in ("direct", "reverse")):
@@ -85,9 +87,9 @@ def pace(values, target):
 
 def read_csv(path, long_run=False, expected_id=None, *, check_command=None, creek_lens=False, shadow_pulse=False,
              fir_arm=None, rain_profile=False, view_audit=False, meadow_pulse=False, steady=None,
-             outlet_cost=False, stat_counts=False, surface=False, classic=False):
-    if classic and (not creek_lens or not check_command or long_run):
-        raise ValueError("Use the verified paired ClassicWalker route")
+             outlet_cost=False, stat_counts=False, surface=False, classic=False, settled=False):
+    if (classic or settled) and (not creek_lens or not check_command or long_run):
+        raise ValueError("Use the verified paired walker route")
     if surface and (not outlet_cost or not check_command or stat_counts or long_run):
         raise ValueError("Use the dedicated surface demand route")
     if stat_counts and not outlet_cost:
@@ -184,7 +186,8 @@ def read_csv(path, long_run=False, expected_id=None, *, check_command=None, cree
             FirTrial.control(command, fir_arm)
             ViewEvidence.control(command, view_audit)
             exclude_staging(command, creek_lens=creek_lens, shadow_pulse=shadow_pulse,
-                            meadow_pulse=meadow_pulse, steady=steady, outlet_cost=outlet_cost, classic=classic)
+                            meadow_pulse=meadow_pulse, steady=steady, outlet_cost=outlet_cost, classic=classic,
+                            settled=settled)
             check_steady(command, steady)
             pulse = [s.strip('"') for s in command.split() if MEADOW.search(s)]
             if pulse != (["-MeadowPulse"] if meadow_pulse else []):

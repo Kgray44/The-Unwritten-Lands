@@ -131,14 +131,46 @@ def outfit(text, enabled, classic=False):
                 rock_candidates=1, discharge_m3_s=.22997)
 
 
+def walker_route(text, settled):
+    """A single logged eye distance per world, never a matched camera path."""
+    def unique(prefix):
+        matches = list(re.finditer(re.escape(prefix)+r"[^\r\n]*", text))
+        if len(matches) != 1:
+            raise ValueError("Missing or ambiguous walker route record")
+        return matches[0]
+
+    bank = unique("GENESIS_BANK_PAIR PASS ")
+    join = unique("GENESIS_PAIR joined ")
+    start = unique("Capture started. CSV ID:")
+    camera = unique("GENESIS_PAIR server_cm")
+    stop = unique("Capture Ended. Writing CSV")
+    if not bank.start() < join.start() < start.start() < camera.start() < stop.start():
+        raise ValueError("Invalid camera or bank timing")
+    if settled:
+        marker = unique("GENESIS_PAIR settled")
+        if (marker[0] != "GENESIS_PAIR settled callbacks=2" or
+                not join.start() < marker.start() < start.start()):
+            raise ValueError("Missing two-callback separation")
+    elif "GENESIS_PAIR settled" in text:
+        raise ValueError("Unexpected settled route")
+    m = re.fullmatch(r"GENESIS_PAIR server_cm=(\d{1,7}\.\d) discrepancy_cm=(\d{1,7}\.\d) "
+                     r"host_gap_cm=(\d{1,7}\.\d) peer_gap_cm=(\d{1,7}\.\d)", camera[0])
+    if not m or float(m[3]) <= 200 or float(m[4]) >= 120:
+        raise ValueError("Invalid third-person host or first-person peer")
+    return dict(settled_callbacks=2 if settled else 0, server_cm=float(m[1]), discrepancy_cm=float(m[2]),
+                host_gap_cm=float(m[3]), peer_gap_cm=float(m[4]))
+
+
 def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_pulse=False,
              drift_probe=False, fir_arm=None, view_audit=False, facet_saved=False, outlet_saved=False,
-             field_grass=False, meadow_pulse=False, steady=None, wren=False, classic=False):
+             field_grass=False, meadow_pulse=False, steady=None, wren=False, classic=False, settled=False):
     if log.stat().st_size > 64 << 20:
         raise ValueError("Use one bounded log")
     with log.open(encoding="utf-8-sig", errors="replace") as stream:
         text = stream.read()
     rocks = wren or classic
+    if settled and not rocks:
+        raise ValueError("Use an explicit walker selector with the settled control")
     if rocks and (not outlet_saved or fir_arm is not None):
         raise ValueError("Wren requires the obstacle outlet")
     wardrobe = outfit(text, wren, classic)
@@ -168,7 +200,7 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
                                 drift_probe or flow_control(command)):
         raise ValueError("Use an isolated fir experiment")
     exclude_staging(text, creek_lens=creek_lens, shadow_pulse=shadow_pulse, meadow_pulse=meadow_pulse,
-                    steady=steady, classic=classic)
+                    steady=steady, classic=classic, settled=settled)
     check_steady(command, steady)
     LensEvidence.control(command, creek_lens, facet_saved=facet_saved, outlet_saved=outlet_saved)
     require_glints(command, glint_control)
@@ -181,7 +213,7 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
     elif controls and not field_grass:
         raise ValueError("Unexpected material control")
     ReachEvidence.control(command, reach, shadow_pulse=shadow_pulse, drift_probe=drift_probe,
-                          meadow_pulse=meadow_pulse, steady=steady, classic=classic)
+                          meadow_pulse=meadow_pulse, steady=steady, classic=classic, settled=settled)
     if reach is None and "GENESIS_REACH" in text:
         raise ValueError("Use the reach diagnostic reader")
     if SHOT.search(command) or "-pairaudit" not in command.lower().split():
@@ -239,6 +271,7 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
         from . import Drainage
         outlet = Drainage.paired(text, wren=rocks)
         if rocks:
+            wardrobe.update(walker_route(text, settled))
             outlet["classic" if classic else "wren"] = wardrobe
         planting = outlet_meadow(text, field_grass, steady)
         if meadow_pulse:

@@ -79,6 +79,9 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
     if (!Coast || !Coast->Ready || !Camera) return;
     const auto* State=GetWorld()->GetGameState();
     const double Now=State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+    // The walker mesh and ExplorerMotion have evaluated this frame's pose.
+    // Place the ring before emitting the first sheet of droplets.
+    Coast->UpdateWakes(Now,this);
     const FVector Wind(Coast->WindAt(Now),0.);
     const FVector Axis=Wind.GetSafeNormal2D();
     const FVector Crosswind=FVector::UpVector ^ Axis;

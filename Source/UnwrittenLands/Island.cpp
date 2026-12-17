@@ -259,6 +259,7 @@ void AIsland::ClearGenerated()
     HasRings=false;
     NextRing=0;
     ShoreTracks.Reset();
+    ShoreSpray.Reset();
 }
 
 void AIsland::ClearPreview()
@@ -591,6 +592,7 @@ void AIsland::Build()
         Spray->SetupAttachment(Land);
         Spray->SetMaterial(0,SprayMaterial);
         Spray->RegisterComponent();
+        ShoreSpray=Spray;
     }
     for (UMaterialInstanceDynamic* Material : WindSurfaces)
     {

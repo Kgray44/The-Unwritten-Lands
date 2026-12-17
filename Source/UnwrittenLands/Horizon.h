@@ -489,6 +489,9 @@ private:
         bool HasLanding = false;
     };
     TMap<TWeakObjectPtr<ACharacter>, FShoreTrack> ShoreTracks;
+    friend class USpindrift;
+    TWeakObjectPtr<class USpindrift> ShoreSpray;
+    void UpdateWakes(double Time, USpindrift* Spray);
     int32 NextRing = 0;
     bool HasRings = false;
     void UpdateShore(double Time);
