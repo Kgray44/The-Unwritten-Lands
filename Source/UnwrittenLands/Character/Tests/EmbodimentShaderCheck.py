@@ -127,7 +127,10 @@ def check(dxc):
     normal = "MP_NORMAL"
     assert set(lark)==set(chestnut)
     assert {k for k in chestnut if lark[k].code!=chestnut[k].code}=={color,vertex,normal}
-    assert all(set(lark[k].wires)==set(chestnut[k].wires) for k in chestnut)
+    assert all(set(lark[k].wires)==set(chestnut[k].wires) for k in chestnut if k!=vertex)
+    assert set(lark[vertex].wires)==set(chestnut[vertex].wires)|{"LayerMotion"}
+    assert lark[vertex].wires["LayerMotion"][0].default_value==1.
+    assert "* saturate(LayerMotion)" in lark[vertex].code
     assert "min(radius/8.6,1.4)" in lark[vertex].code
     assert lark[vertex].code.count("Texture2DSampleLevel(")==2
     with tempfile.TemporaryDirectory() as tmp:

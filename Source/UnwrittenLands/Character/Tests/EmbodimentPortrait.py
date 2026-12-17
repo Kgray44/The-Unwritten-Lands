@@ -96,7 +96,10 @@ return lerp(lerp(dry, sheen, rain), .165, Regions.g);
         # offset. At the part, measure distance from the moving pole in
         # the scalp plane. Blend back into the lower rows above the ear.
         crown = ""
+        scale = ""
         if name==LARK:
+            arc["LayerMotion"] = (node("ScalarParameter",parameter_name="LayerMotion",default_value=1.),"")
+            scale = " * saturate(LayerMotion)"
             crown = """
     float radius = length(LocalCm.xy);
     row = lerp(row, min(radius/8.6,1.4),smoothstep(11.5,16.5,LocalCm.z));
@@ -125,7 +128,7 @@ if (FullCut > .5 && Strand > .0)
     // Loose strands leave the surrounding layer smoothly near their
     // roots. They share its motion before bending out into the breeze.
     float release = Loose*smoothstep(.01,.34,Weight);
-    float3 localMove = lerp(baseField,endsField,release);
+    float3 localMove = lerp(baseField,endsField,release)""" + scale + """;
     bodyMotion = (localMove.x*Front.xyz+localMove.y*right+localMove.z*Axis.xyz)*Strand;
     follow = 0.;
 }

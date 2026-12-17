@@ -19,6 +19,8 @@ def build(portrait, reel, control=None):
     check(portrait)
     a = portrait.read_text(encoding="utf-8-sig",errors="replace")
     flags,frames,pose,tips = read(reel,True)
+    if {"-hairreststudy","-hairlowstudy"}&flags:
+        raise ValueError("Use the moving full-detail take for the viewer")
     if "EMBODY_OUTFIT FAIL" in a or "GENESIS_REVIEW YIELD" in a:
         raise ValueError("Check editor log")
     command, = re.findall(r"LogInit: Command Line: (.+)",a)

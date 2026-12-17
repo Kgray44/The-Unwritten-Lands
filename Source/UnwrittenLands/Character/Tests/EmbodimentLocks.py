@@ -200,6 +200,11 @@ def reel(path,control,check_pixels=False,lark=False):
     if not required<=flags:
         raise ValueError("Use Chestnut with full hair and drape")
     content = path.read_text(encoding="utf-8-sig",errors="replace")
+    if lark:
+        study = "-hairreststudy" in flags
+        low = "-hairlowstudy" in flags
+        surface = re.findall(r"EMBODY_SURFACE frame=(\d+) lod=(\d+) motion=(\S+)",content)
+        assert surface==[(str(i),str(int(low)),str(float(not study))) for i in (0,24,139,172,311)]
     rows = re.findall(r"EMBODY_FIELD frame=(\d+) row=(\d+) sample=(\S+)",content)
     frameset = (0,15,24,33,47,65,110,139,156,172,212,245,276,311)
     if [(int(i),int(j)) for i,j,_ in rows]!=[(i,j) for i in frameset for j in range(14)]:
@@ -212,16 +217,25 @@ def reel(path,control,check_pixels=False,lark=False):
         from PIL import Image
         original,prior,before,_ = read(control,True)
         change = "-explorerlark" if lark else "-explorerfullhair"
-        if (original!=flags-{change} or set(prior)&set(frames) or
+        expected = flags-{change}
+        if lark:
+            if study:
+                raise ValueError("Use the moving take as --reel")
+            if "-hairreststudy" in original:
+                change = "-hairreststudy"
+                expected = flags|{change}
+            elif low or check_pixels:
+                raise ValueError("Use a matching frozen Lark control for motion checks")
+        if (original!=expected or set(prior)&set(frames) or
                 not np.allclose(before,pose,rtol=0.,atol=[.02,.02,.001])):
             raise ValueError("Need distinct frames of the same take changing only "+change)
         if lark:
             # Keep wind, inertia and pose identical when judging only the
             # new strands. Use the same field checks on the original cut.
-            baseline,_ = reel(control,None)
+            baseline,_ = reel(control,None,lark="-explorerlark" in original)
             if not np.allclose(fields,np.array([values for _,values in baseline]),rtol=0.,atol=.0001):
                 raise ValueError("The two cuts have different motion inputs")
-            print("Matched Wren and Lark guide fields")
+            print("Matched guide fields for both takes")
         if check_pixels:
             pixels(prior,frames)
         for title,section in (("dry",range(12,35)),("rain",range(125,148))):
@@ -244,8 +258,6 @@ if __name__=="__main__":
     parser.add_argument("--check-pixels",action="store_true",help="Check the matching 1014 x 550 TurnReel areas")
     parser.add_argument("--lark",action="store_true",help="Check the additional upper layers")
     args = parser.parse_args()
-    if args.check_pixels and args.lark:
-        parser.error("Use the motion offset check only for a change of solver on Wren")
     if args.check_pixels and not args.control:
         parser.error("Check pixels against a matching --control")
     if args.solver and args.control:
