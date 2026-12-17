@@ -1,0 +1,182 @@
+// C++17. Generated headers come only from the reviewed source in Trial.py.
+#include "Original.h"
+#include "Packed.h"
+#include "Prefix.h"
+#include "Both.h"
+#include "Limits.h"
+#include "Combined.h"
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+using Original::Frame;
+using Original::Point;
+using Original::Cloth;
+constexpr int Steps=360, Routes=5;
+using Sequence=std::array<Frame,Steps>;
+
+static void require(bool ok, int step, const char* field)
+{
+    if (!ok)
+    {
+        std::fprintf(stderr,"Mismatch at %d in %s\n",step,field);
+        std::exit(1);
+    }
+}
+
+// Stand, run, wet turns, changing tide under pack, gusts with shoulder lift.
+static Sequence sequence(int route)
+{
+    Sequence frames{};
+    Frame f;
+    Frame::Arms previous{};
+    for (int i=0;i<Steps;++i)
+    {
+        const float t=i*Cloth::Step;
+        const float wave=std::sin(7*t), stride=std::sin(13*t);
+        const float run=route ? stride : 0.f;
+        f.Pack=route==3;
+        f.RearEase=route==4 ? (i<180 ? .3f : 1.f) : 0.f;
+        f.Hips={2*run,4*run,-50+3*run};
+        f.Floor=-148+8*run;
+        f.Sea=route==3 ? -90+45*wave : -500;
+        f.Rain=route>=2 ? .94f : 0.f;
+        f.Dry=.01f+.01f*wave;
+        f.YawRate=route>=2 ? 6*wave : 0.f;
+        f.ShoulderTilt=3*run;
+        if (route) f.Velocity={410+60*run,128*wave,53*stride};
+        if (route>=2)
+        {
+            f.Current={12,74*wave,3};
+            f.Wind={-750*wave,680+680*run,60};
+            f.Gust=.5f+.5f*wave;
+            f.HemGust=.5f-.5f*stride;
+        }
+        Frame::Arms arms{};
+        for (int side=0;side<2;++side)
+        {
+            const float sign=side==0 ? -1.f : 1.f;
+            const float lift=route==4 ? 23+22*wave : 0.f;
+            f.Knees[side]={15*run*sign,11*sign,-92};
+            f.Ankles[side]={-24*run*sign,11*sign,-135+7*run};
+            arms[3*side]={-2,17*sign,-6};
+            arms[3*side+1]={-12+12*run*sign,25*sign,-34+lift};
+            arms[3*side+2]=arms[3*side+1]+Point{20,3*sign,-15+lift};
+        }
+        f.FitSleeves(i ? previous : arms, arms, i%2 ? .5f : 1.f);
+        f.FollowSleeves(Cloth::Step,i==0);
+        previous=arms;
+        frames[i]=f;
+    }
+    return frames;
+}
+
+template<class A> static void fit(A& c, int route)
+{
+    c.Fit(112.f+2*route,82.f+2*route,route*.25f);
+}
+
+template<class A> static void compare(const Cloth& a, const A& b, int step)
+{
+    require(a.Count==2438 && a.Count==b.Count,step,"Count");
+    for (int k=0;k<a.Count;++k)
+    {
+        const auto& l=a.Threads[k];
+        const auto& r=b.Threads[k];
+        require(l.a>=0 && l.a<l.b && l.b<Cloth::N && (l.b<Cloth::W)==(k<39),step,"topology");
+        require(l.a==r.a && l.b==r.b && std::memcmp(&l.length,&r.length,sizeof(float))==0 &&
+                std::memcmp(&l.strength,&r.strength,sizeof(float))==0,step,"link");
+    }
+#define CHECK_FIELD(field) require(std::memcmp(&a.field,&b.field,sizeof(a.field))==0,step,#field)
+    CHECK_FIELD(Position);
+    CHECK_FIELD(Previous);
+    CHECK_FIELD(Rest);
+    CHECK_FIELD(Moisture);
+    CHECK_FIELD(Tether);
+    CHECK_FIELD(PinWeights);
+    CHECK_FIELD(FittedEase);
+#undef CHECK_FIELD
+}
+
+template<class A> static void advance(A& c, const Frame& f, int i)
+{
+    if (i==Steps/2) c.Reset();
+    if (i%9==0) c.Expose(f,9.*Cloth::Step);
+    c.Advance(f,i==0 || i==Steps/2);
+}
+
+static void verify()
+{
+    static_assert(sizeof(Point)==3*sizeof(float));
+    static_assert(sizeof(Cloth::Thread)==16 && sizeof(Packed::Cloth::Thread)==12);
+    static_assert(sizeof(Cloth)-sizeof(Packed::Cloth)==6*Cloth::N*4);
+    static_assert(sizeof(Both::Cloth)==sizeof(Packed::Cloth));
+    static_assert(sizeof(Prefix::Cloth)==sizeof(Cloth));
+    Cloth a;
+    Packed::Cloth b;
+    Prefix::Cloth c;
+    Both::Cloth d;
+    Limits::Cloth e;
+    Combined::Cloth g;
+    for (int route=0;route<Routes;++route)
+    {
+        const auto frames=sequence(route);
+        fit(a,route); fit(b,route); fit(c,route); fit(d,route);
+        fit(e,route); fit(g,route);
+        compare(a,b,-1); compare(a,c,-1); compare(a,d,-1);
+        compare(a,e,-1); compare(a,g,-1);
+        for (int i=0;i<Steps;++i)
+        {
+            const auto& f=frames[i];
+            advance(a,f,i); advance(b,f,i); advance(c,f,i); advance(d,f,i);
+            advance(e,f,i); advance(g,f,i);
+            for (const Point p : a.Position)
+                require(std::isfinite(p.Square()),i,"finite");
+            compare(a,b,i); compare(a,c,i); compare(a,d,i);
+            compare(a,e,i); compare(a,g,i);
+        }
+    }
+    std::printf("PASS routes=%d steps=%d links=%d pinned=39 bytes=%zu packed=%zu\n",
+                Routes,Steps,a.Count,sizeof(a),sizeof(b));
+}
+
+static volatile float sink;
+template<class A> static double measure(const Sequence& frames)
+{
+    A c;
+    fit(c,3);
+    using Clock=std::chrono::steady_clock;
+    const auto start=Clock::now();
+    for (int i=0;i<Steps;++i) advance(c,frames[i],i);
+    const auto end=Clock::now();
+    float result=0;
+    for (const Point p : c.Position) result+=p.Square();
+    sink=result;
+    return std::chrono::duration<double,std::micro>(end-start).count()/Steps;
+}
+
+int main(int argc, char** argv)
+{
+    if (argc!=2) return 2;
+    verify();
+    if (std::strcmp(argv[1],"verify")==0) return 0;
+    if (std::strcmp(argv[1],"pairs")!=0) return 2;
+    const auto frames=sequence(3);
+    using Run=double (*)(const Sequence&);
+    Run runs[]={measure<Cloth>,measure<Packed::Cloth>,measure<Prefix::Cloth>,measure<Both::Cloth>,
+                measure<Limits::Cloth>,measure<Combined::Cloth>};
+    for (Run run : runs) run(frames);
+    // Each configuration occupies each position twice. Rotate predecessor too.
+    for (int r=0;r<12;++r)
+    {
+        double times[6]{};
+        for (int offset : {0,1,5,2,4,3})
+        {
+            const int j=(offset+r)%6;
+            times[j]=runs[j](frames);
+        }
+        std::printf("us/step %d %.5f %.5f %.5f %.5f %.5f %.5f\n",r,
+                    times[0],times[1],times[2],times[3],times[4],times[5]);
+    }
+}
