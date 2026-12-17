@@ -108,7 +108,13 @@ def measure(header, rows, anchors, *, classic, text=None):
         if not classic:
             peak = max(indices, key=selected.__getitem__)
             require(selected[peak] > 0)
+            # Normalize by the full recorded duration, including zero-tick
+            # rows. These are elapsed scopes. They do not measure CPU time.
+            seconds = math.fsum(frame[begin:end])/1000
+            rates = {key: math.fsum(col[begin:end])/seconds for key, col in scopes.items()}
+            rates["ClothOutsideDisplay"] = math.fsum(residual[begin:end])/seconds
             result["named_gt"] = dict(scopes_ms={k: stats(v[begin:end]) for k, v in scopes.items()},
+                                      scope_ms_per_recorded_s=rates,
                                       selected_ms=stats(selected[begin:end]), selected_peak_raw=peak,
                                       frame_on_selected_peak_ms=frame[peak], selected_on_worst_frame_ms=selected[worst],
                                       cloth_outside_display_ms=stats(residual[begin:end]))

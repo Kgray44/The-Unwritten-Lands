@@ -17,6 +17,20 @@ def data(classic=False):
 
 
 class Character(unittest.TestCase):
+    def test_elapsed_scope_rate_includes_zero_rows_and_excludes_trim(self):
+        h, rows, marks = data()
+        rows[4][h.index(c.PREFIX+"Cloth")] = "500"
+        rows[5][h.index(c.PREFIX+"Cloth")] = "0"
+        rows[5][h.index(c.PREFIX+"Display")] = "0"
+        rows[5][0] = "40"
+        report = c.measure(h, rows, marks, classic=False)
+        rates = report["retained"]["named_gt"]["scope_ms_per_recorded_s"]
+        self.assertAlmostEqual(rates["Cloth"], 58/.62)
+        self.assertAlmostEqual(rates["Display"], 29*.3/.62)
+        self.assertAlmostEqual(rates["ClothOutsideDisplay"], 29*1.7/.62)
+        sprint = report["phases"]["sprint"]["named_gt"]["scope_ms_per_recorded_s"]
+        self.assertAlmostEqual(sprint["Cloth"], 8/.12)
+
     def test_hidden_solver_is_a_parent_and_bindings_are_complete(self):
         h, rows, marks = data()
         marker = "EMBODY_HAIR bound mesh=SM_WrenFace finish=M_ChestnutFace guides=336"
