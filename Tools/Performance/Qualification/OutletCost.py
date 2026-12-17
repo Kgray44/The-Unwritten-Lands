@@ -7,7 +7,7 @@ import re
 
 from Tools import FrameAudit
 from Tools.Performance.Governor import Gaps
-from . import Capture, Drainage, Wake
+from . import Capture, Drainage, RainFrames, Wake
 
 
 FLAGS = ('-unattended -nosplash -NoSound -NoLiveCoding -NoP4 -NoRestoreOpenAssets '
@@ -126,13 +126,15 @@ def summarize(header, rows):
                 valid_budget_pairs=len(spare), min_valid_spare_mib=min(spare, default=None))
 
 
-def check(log, csv, coarse, stat_counts=False):
+def check(log, csv, coarse, stat_counts=False, require_rain=False):
     require(log.stat().st_size <= 32 << 20)
-    uid, count, evidence = parse(log.read_text(encoding="utf-8-sig", errors="replace"), coarse, stat_counts)
+    text = log.read_text(encoding="utf-8-sig", errors="replace")
+    uid, count, evidence = parse(text, coarse, stat_counts)
     header, rows, _ = Capture.read_csv(csv, expected_id=uid, outlet_cost=True, stat_counts=stat_counts,
                                        check_command=lambda line: control(line, coarse, stat_counts))
     require(len(rows) == count)
     report = summarize(header, rows)
+    report["rain_frames"] = RainFrames.analyze(text, header, rows, paired=False, required=require_rain)
     if stat_counts:
         coverage = report["budget_coverage"]
         require(coverage["count_threads"] and "incomplete" not in coverage["record_counts"])
@@ -146,8 +148,10 @@ if __name__ == "__main__":
     cli.add_argument("profile", type=Path)
     cli.add_argument("--coarse", action="store_true")
     cli.add_argument("--stat-counts", action="store_true", help="Dedicated -csvStatCounts diagnostic")
+    cli.add_argument("--require-rain", action="store_true", help="Require the 063 CPU rain counters and role logs")
     args = cli.parse_args()
     try:
-        print(json.dumps(check(args.log, args.profile, args.coarse, args.stat_counts), indent=2, allow_nan=False))
+        print(json.dumps(check(args.log, args.profile, args.coarse, args.stat_counts, args.require_rain),
+                         indent=2, allow_nan=False))
     except (ValueError, OSError, IndexError, OverflowError):
         cli.error("Unsupported or inconsistent outlet evidence")

@@ -11,6 +11,7 @@ from Tools.Performance.Qualification import Capture, FirTrial, LensEvidence, Mea
 from Tools.Performance.Atmosphere import CloudEpisodes, CloudMips, Prelude, Pulse
 from Tools.Performance.Governor import BudgetEvidence, Gaps
 from Tools.Performance.Observatory import ViewEvidence
+from Tools.Performance.Qualification import RainFrames
 
 
 FLAGS = {"ExpectBalanced", "FaceControls", "GustDisplay", "PairAudit", "PairedFace",
@@ -296,7 +297,7 @@ def analyze(header, rows, expected):
 def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_mips=False,
           budget_probe=False, creek_flow=False, reach=None, glint_control=False, creek_lens=False,
           shadow_pulse=False, drift_probe=False, fir_arm=None, facet_saved=False, outlet_saved=False,
-          field_grass=False, meadow_pulse=False, steady=None, require_jet=False):
+          field_grass=False, meadow_pulse=False, steady=None, require_jet=False, require_rain=False):
     require(not require_jet or outlet_saved)
     require(steady is None or (steady in ("direct", "reverse") and not meadow_pulse))
     meadow_pulse = meadow_pulse or steady is not None
@@ -376,6 +377,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         from Tools.Performance.Qualification import SteadyMeadow
         report = SteadyMeadow.analyze(text, scene["pulses"], header, rows, records, steady)
         report["budget_coverage"] = Gaps.account(header, rows)
+        report["rain_frames"] = RainFrames.analyze(text, header, rows, paired=True, required=require_rain)
         report["post_capture_jet"] = scene.get("post_capture_jet")
         report["outlet_meadow"] = scene["outlet_meadow"]
         report["sea"] = scene["outlet"]["sea"]
@@ -383,6 +385,9 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         report["cloud_mips"] = residency
         return report
     report = analyze(header, rows, records)
+    release = tuple(point[0] for point in report["anchors"][1:3])
+    report["rain_frames"] = RainFrames.analyze(text, header, rows, paired=True, required=require_rain,
+                                                release=release)
     report["soil_trial"] = soil
     report["view_audit_requested"] = view_audit
     report["camera_views"] = ViewEvidence.verify(text, header, rows, view_audit)
@@ -428,6 +433,7 @@ if __name__ == "__main__":
     cli.add_argument("--drift-probe", action="store_true", help="Require all four 054 paired observers")
     cli.add_argument("--outlet-saved", action="store_true", help="Require v5 outlet with the four observers")
     cli.add_argument("--require-jet", action="store_true", help="Require both 062 post-capture wet flow receipts")
+    cli.add_argument("--require-rain", action="store_true", help="Require the 063 CPU rain counters and role logs")
     cli.add_argument("--field-grass", action="store_true", help="Require the 057 editor grass control on v5")
     cli.add_argument("--meadow-pulse", action="store_true", help="Require four verified grass visibility changes")
     cli.add_argument("--steady", choices=("direct", "reverse"), help="Separate post-movement 059 diagnostic")
@@ -441,7 +447,7 @@ if __name__ == "__main__":
                        creek_lens=args.creek_lens, shadow_pulse=args.shadow_pulse, drift_probe=args.drift_probe,
                        fir_arm=args.fir_arm, facet_saved=args.facet_saved, outlet_saved=args.outlet_saved,
                        field_grass=args.field_grass, meadow_pulse=args.meadow_pulse, steady=args.steady,
-                       require_jet=args.require_jet)
+                       require_jet=args.require_jet, require_rain=args.require_rain)
         print(json.dumps(result, allow_nan=False, indent=2))
     except (OSError, ValueError, IndexError, OverflowError, ZeroDivisionError, csv.Error):
         cli.error("Invalid, mismatched or unsupported Tempest capture")
