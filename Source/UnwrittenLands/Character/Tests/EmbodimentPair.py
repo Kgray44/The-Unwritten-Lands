@@ -11,6 +11,10 @@ def check_pair(dt):
     global checked, previous
     if checked:
         return
+    if Companion.done:
+        u.log_error("EMBODY_PAIR FAIL missing joint visibility check")
+        u.unregister_slate_post_tick_callback(probe)
+        return
     worlds = u.EditorLevelLibrary.get_pie_worlds(False)
     if len(worlds) != 2:
         return
@@ -33,6 +37,8 @@ def check_pair(dt):
             if hidden != gear.pack.get_editor_property("owner_no_see"):
                 return
             if gear.pack.get_editor_property("static_mesh").get_name() != "SM_TrailPack":
+                return
+            if "-ExplorerLayers" in opts and not isinstance(walker.mesh.get_material(0), u.MaterialInstanceDynamic):
                 return
             if not walker.get_component_by_class(u.ExplorerMotion):
                 return

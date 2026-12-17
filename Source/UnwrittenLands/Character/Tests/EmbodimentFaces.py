@@ -6,7 +6,7 @@ import unreal as u
 from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().split()
-assert all(flag in args for flag in ("-unattended", "-Embodiment", "-ExplorerPack", "-FaceControls"))
+assert all(flag in args for flag in ("-unattended", "-Embodiment", "-ExplorerPack", "-ExplorerStride", "-FaceControls"))
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 gs = u.GameplayStatics

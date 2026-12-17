@@ -110,8 +110,13 @@ void UExplorerGear::TickComponent(float Delta, ELevelTick Type, FActorComponentT
     const double Seconds = LastSample < 0. ? 0. : FMath::Max(0., Air.ServerSeconds - LastSample);
     LastSample = Air.ServerSeconds;
     const double Feet = Here.Z - Walker->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-    bWaterContact = Air.Water.Valid && Air.Water.SurfaceZ >= Feet - 3.;
-    FabricWetness = float(ExplorerDynamics::Wetness(FabricWetness, Air.Rain, Seconds, Uptake, Drying));
+    const double Depth = Air.Water.Valid ? Air.Water.SurfaceZ - Feet : -4.;
+    bWaterContact = Depth >= -3.;
+    // The authority checks mean depth. Cosmetics use the instantaneous
+    // surface and never alter recovery, capsule or movement at the coast.
+    const double Immersion = FMath::Clamp((Depth - 52.) / 88., 0., 1.);
+    const double Supply = Uptake * Air.Rain + 1.5 * Immersion;
+    FabricWetness = float(ExplorerDynamics::Wetness(FabricWetness, 1., Seconds, Supply, Drying));
     BootWetness = float(ExplorerDynamics::Wetness(BootWetness, bWaterContact ? 1. : Air.Rain, Seconds,
                                                 bWaterContact ? 3. : Uptake, Drying));
     if (IsValid(Layers))
