@@ -19,6 +19,8 @@ from GenesisPlayer import player_launched
 args = u.SystemLibrary.get_command_line().lower().split()
 assert {"-unattended","-waymarktest","-benchmark","-fps=24","-islandoutfit","-facecontrols"}<=set(args)
 assert "-embodiment" not in args and "-classicwalker" not in args
+if "-checkexplorerdye" in args:
+    assert {"-checkexplorerboots","-checkexplorerseams","-checkexplorermantle"}<=set(args)
 if "-checkexplorersheet" in args:
     assert {"-checkexplorerboots","-checkexplorerseams","-checkexplorermantle"}<=set(args)
     from EmbodimentFolds import survey

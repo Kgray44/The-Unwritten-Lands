@@ -20,13 +20,14 @@ def read(text):
     commands = re.findall(r"LogInit: Command Line: (.+)", text)
     flags = {"-benchmark", "-fps=24", "-unattended", "-IslandOutfit", "-FaceControls",
              "-CheckExplorerSeams", "-CheckExplorerMantle"}
-    require(len(commands)==1 and "EmbodimentRain.py" in commands[0] and
-            flags <= set(commands[0].split()), "Need the instrumented regular island route")
+    switches = set(commands[0].lower().split()) if len(commands)==1 else set()
+    require({flag.lower() for flag in flags}<=switches and "EmbodimentRain.py" in commands[0], "Need the instrumented regular island route")
     require("Log file closed" in text and text.count("EMBODY_FILM PASS regular frames=312 ")==1 and
             not re.search(r": Error:|LogMaterial: Warning:|EMBODY_\w+ (?:FAIL|DEFER)|GENESIS_REVIEW YIELD",text),
             "Incomplete or interrupted route, material warning or error")
-    boots = "-CheckExplorerBoots" in commands[0].split()
-    self_test = "-CheckExplorerSheet" in commands[0].split()
+    boots = "-checkexplorerboots" in switches
+    self_test = "-checkexplorersheet" in switches
+    dye_test = "-checkexplorerdye" in switches
     require(not self_test or boots,"Self-check requires every pose and boot survey")
     scheduled = list(range(312)) if boots else SCHEDULE
     rows, poses = {}, []
@@ -73,6 +74,19 @@ def read(text):
             if boots:
                 shoe = frame,i
     require(len(poses)==312 and list(rows)==scheduled and pending is None and shoe is None, "Incomplete pose or seam evidence")
+    if dye_test:
+        dye = re.findall(r"\[\s*(\d+)\]LogTemp: Display: EMBODY_WOOL_DYE shot=(\d+) red=(\d+) green=(\d+) max_error=([\d.]+)",text)
+        require(boots and len(dye)==312,"Incomplete submitted colour survey")
+        for i,(frame,k,red,green,error) in enumerate(dye):
+            require(int(k)==i and int(frame)==rows[i]["tick"],f"Stale wool sample at {i}")
+            require(abs(poses[i]["wet"][2]*255-int(red))<=1.1,f"Stale hem moisture at {i}")
+            # Each channel has one byte of quantisation. The green response
+            # changes by up to 1.54 bytes for a one-byte change in moisture.
+            require(float(error)<2.6,f"Unexpected vertex tint at {i}")
+        dry,wet = (f(dye,key=lambda s:int(s[2])) for f in (min,max))
+        require(int(wet[3])<.80*int(dry[3]),"Weak wet response at the submitted hem")
+        print("Centre hem green bytes, driest and wettest",dry[3],wet[3],"max sheet error",
+              max(float(row[4]) for row in dye))
     if self_test:
         folds = re.findall(r"\[\s*(\d+)\]LogPython: EMBODY_FOLD i=(\d+) pairs=(\d+) area=([\d.]+) first=(\S+)",text)
         require(len(folds)==312,"Incomplete self-check")
