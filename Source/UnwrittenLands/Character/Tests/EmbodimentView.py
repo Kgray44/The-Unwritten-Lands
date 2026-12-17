@@ -24,6 +24,8 @@ else:
 outfit = island or "-ExplorerOutfit" in args
 weather = outfit and "-FaceControls" in args
 island_fields = []
+history = []
+returns = []
 moisture = []
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
@@ -44,6 +46,29 @@ def finish(result):
     deadline = time.monotonic()+8
     if level.is_in_play_in_editor():
         level.editor_request_end_play()
+
+
+def continuity(pawn):
+    # Inspect the just-completed game tick before issuing the next
+    # camera command. This also covers the first six visible ticks.
+    dress = pawn.get_component_by_class(u.ExplorerWardrobe)
+    hidden = dress.portrait.get_editor_property("owner_no_see")
+    steps = dress.get_hair_step_count()
+    uploads = dress.get_hair_upload_count()
+    crown = dress.get_hair_guide_offset(0)
+    if history:
+        prior,_,submissions,_ = history[-1]
+        if hidden:
+            assert uploads==submissions, (uploads,submissions)
+        else:
+            assert uploads==submissions+1, (uploads,submissions)
+            if prior:
+                returns.append(len(history))
+            if returns and len(history)-returns[-1]<6:
+                assert crown.length()>.0001, "Crown reset on return"
+                u.log(f"EMBODY_RETURN event={len(returns)} tick={len(history)-returns[-1]} "
+                      f"crown_cm={crown.length():.5f} steps={steps} uploads={uploads}")
+    history.append((hidden,steps,uploads,dress.hair_wetness))
 
 
 def island_hair(pawn,stage):
@@ -119,6 +144,8 @@ def tick(dt):
                 coast = gs.get_actor_of_class(world, u.Island)
                 coast.set_editor_property("transition_seconds", 3.)
         assert pawn == first
+        if island:
+            continuity(pawn)
         t = now-start
         stage = int(t/.85)
         if weather and stage >= len(pitches):
@@ -166,6 +193,14 @@ def tick(dt):
             if island:
                 island_hair(pawn,11)
                 assert len(island_fields)==4
+                assert len(returns)==(3 if weather else 2) and len(history)-returns[-1]>=6
+                hidden = [row for row in history if row[0]]
+                active = sum(b[1]-a[1] for a,b in zip(history,history[1:]) if b[0])
+                assert .44*len(hidden)<active<.56*len(hidden), (active,len(hidden))
+                if weather:
+                    assert max(row[3] for row in hidden)>.15
+                u.log(f"EMBODY_OCCLUDED frames={len(hidden)} steps={active} uploads=0 "
+                      f"returns={len(returns)} wet_peak={max(row[3] for row in hidden):.4f}")
                 assert max((row[2]-island_fields[0][2]).length() for row in island_fields)>.01
                 assert pc.get_view_target()==pawn and not gear.near_body
                 u.log("EMBODY_ISLAND PASS shared Wren, crown response, first person and return")

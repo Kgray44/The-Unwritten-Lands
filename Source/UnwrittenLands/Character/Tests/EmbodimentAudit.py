@@ -19,6 +19,7 @@ counters = (
     "WandererHair",
     "WandererGuides",
     "WandererAdvances",
+    "WandererHiddenHair",
     "WandererCloth",
     "WandererDisplay",
     "WandererPose",

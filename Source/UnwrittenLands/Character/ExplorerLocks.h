@@ -37,6 +37,22 @@ struct Pose
     }
 };
 
+// Preserve the actual elapsed time through the first-person camera.
+// Only the local hidden head can tick more slowly. On a return to the
+// exterior view consume the fractional remainder on the very first tick.
+struct Cadence
+{
+    double Held=0.;
+    double Consume(double Delta,bool Hidden)
+    {
+        Held+=Delta;
+        if (Hidden && Held<1./30.-1.e-6) return 0.;
+        const double Dt=Held;
+        Held=0.;
+        return Dt;
+    }
+};
+
 struct Rig
 {
     // One texture row for each ring. The inner and outer rows share the

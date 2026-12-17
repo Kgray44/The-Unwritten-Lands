@@ -36,6 +36,25 @@ int main(int argc,char** argv)
     using namespace ExplorerLocks;
     for (int Hz : {15,24,30,60,120,240})
         assert(Rig::Substeps(double(float(1./Hz)))==std::max(1,120/Hz));
+    for (int Hz : {15,24,30,60,90,120,240})
+    {
+        Cadence Clock;
+        double Time=0.;
+        int Solves=0;
+        for (int I=0; I<Hz*3-1; ++I)
+        {
+            const double Dt=Clock.Consume(double(float(1./Hz)),true);
+            if (Dt>0.)
+            {
+                ++Solves;
+                assert(Dt<=.067);
+                Time+=Dt;
+            }
+        }
+        const double Return=Clock.Consume(double(float(1./Hz)),false);
+        assert(Return>0. && Clock.Held==0. && std::abs(Time+Return-3.)<.00001);
+        assert(Solves==3*std::min(30,Hz)-1);
+    }
     Rig Hair;
     Rig::Inputs In;
     assert(!Hair.Advance(In,.016,true));
