@@ -16,6 +16,10 @@ if "-EstuaryTrial" in args:
     mat=u.load_asset("/Game/UnwrittenLands/Environment/M_Estuary")
     assert mat
     gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("creek_material",mat)
+if "-WakeTrial" in args:
+    mat=u.load_asset("/Game/UnwrittenLands/Environment/M_CreekWake")
+    assert mat
+    gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("creek_material",mat)
 if "-CreekTrial" in args or "-SedimentTrial" in args:
     name="MI_Alluvium" if "-SedimentTrial" in args else "MI_Riverbed"
     mat=u.load_asset("/Game/UnwrittenLands/Environment/"+name)
@@ -33,6 +37,7 @@ def finish():
 
 def tick(dt):
     global stage,start,done,mid,along,across,yaw,dry_depth,views,anchor,capture,mouth,end_yaw
+    global footfalls,case,shot
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(token)
@@ -69,6 +74,7 @@ def tick(dt):
                                                    for name in ("seed","radius","relief","version"))))
             assert not island.sample_environment(pawn.get_actor_location()).water.valid
             choices=[]
+            returns=[]
             checks=reverse=0
             fingerprint=hashlib.sha256()
             def record(point):
@@ -110,7 +116,10 @@ def tick(dt):
                             assert (detail.water.particle_velocity-w.particle_velocity).length()<.01
                     if w.valid and w.is_creek:
                         count+=1
-                        reverse+=int(w.particle_velocity.x*dx+w.particle_velocity.y*dy<-500.)
+                        downstream=w.particle_velocity.x*dx+w.particle_velocity.y*dy
+                        reverse+=int(downstream<-500.)
+                        if downstream<-500. and w.mean_depth>6.:
+                            returns.append((downstream/math.hypot(dx,dy),q,math.degrees(math.atan2(dy,dx))))
                 widths.append(count*10)
                 choices.append(((a.x+b.x)**2+(a.y+b.y)**2,a,b))
             u.log(f"GENESIS_RILL reverse={reverse} width_cm={min(widths)}..{max(widths)}")
@@ -121,7 +130,8 @@ def tick(dt):
                 finish()
                 return
             if "-OutletReview" in args:
-                assert island.get_editor_property("creek_material").get_name()=="M_Estuary"
+                expected="M_Estuary" if "-EstuaryTrial" in args else "M_CreekWake"
+                assert island.get_editor_property("creek_material").get_name()==expected
                 mouth=route[-1]
                 end_yaw=math.degrees(math.atan2(mouth.y-route[-2].y,mouth.x-route[-2].x))
                 # Compare the exposed stream to a point in the same tidal band.
@@ -145,6 +155,15 @@ def tick(dt):
             along=u.Vector((b.x-a.x)/length,(b.y-a.y)/length,0.)
             across=u.Vector(-along.y,along.x,0.)
             yaw=math.degrees(math.atan2(along.y,along.x))
+            if "-WakeReview" in args:
+                # Compare actual steps on the same ground and orientation in
+                # both material runs. Aim the first stride through the sample.
+                speed,eddy,heading=min(returns,key=lambda r:r[0])
+                u.log(f"GENESIS_WAKE return_cm_s={speed:.3f}")
+                footfalls=[("down",mid,yaw),("up",mid,yaw+180.),("return",eddy,heading)]
+                stage=41
+                start=now
+                return
             for side in (-1,1):
                 assert not island.sample_environment(mid+across*(430.*side)).water.valid
             u.log(f"GENESIS_RILL centre={mid} yaw={yaw} samples={checks}")
@@ -154,7 +173,38 @@ def tick(dt):
             stage=1
             return
         t=now-start
-        if stage==21:
+        if stage==41:
+            if not footfalls:
+                u.log("GENESIS_WAKE PASS motion route")
+                finish()
+                return
+            case,target,heading=footfalls.pop(0)
+            rad=math.radians(heading)
+            stand(target-u.Vector(math.cos(rad),math.sin(rad),0.)*12.)
+            look(heading,-42.)
+            start=now
+            stage=42
+        elif stage==42 and t>2.:
+            assert pawn.character_movement.is_moving_on_ground()
+            anchor=pawn.get_actor_location()
+            w=island.water_at(anchor,now)
+            assert w.valid and w.is_creek
+            u.log(f"GENESIS_WAKE case={case} depth={w.mean_depth:.2f} velocity={w.particle_velocity}")
+            send("Input.+key W")
+            start=now
+            shot=0
+            stage=43
+        elif stage==43 and t>=.18:
+            send("Input.-key W")
+            stage=44
+        elif stage==44 and shot<4 and t>=(.23,.39,.59,.86)[shot]:
+            assert (pawn.get_actor_location()-anchor).length()>2.
+            u.log(f"GENESIS_WAKE case={case} sample={shot} step_s={t:.3f}")
+            send("Shot")
+            shot+=1
+        elif stage==44 and shot==4 and t>1.55:
+            stage=41
+        elif stage==21:
             if not views:
                 u.log("GENESIS_BANK PASS")
                 finish()
