@@ -24,3 +24,5 @@ Installed UE 5.9 sets the main family in `GameViewportClient.cpp:2066`, stamps t
 **PASS** for MSVC C++20 `/Zs` on the generated module, both patched O00 headers and isolated project headers against installed UE 5.9 and the Development Editor definitions. No shared build output or primary checkout changes.
 
 **NOT RUN** for linkage, actual callbacks, renderer visibility, observer CPU overhead, game or GPU memory impact, motion quality, indirect effects, presentation, network and packaging. No display, saved camera or local overlays. Remove both audit flags to disable, omit the four-file patch to withdraw. No assets, package slots or saves change.
+
+The optional [key census](O11-Keys.md) adds D to the same design. Its six-file proposal includes the four inputs above. Use only one generated diff per clean trial.
