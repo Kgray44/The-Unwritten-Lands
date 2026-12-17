@@ -128,7 +128,8 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
             Camera.Release(Owner,Old) && Camera.Request(Owner,Spec,Token)==EGazePhase::Accepted &&
             Token.Generation!=Old.Generation && !Camera.Release(Owner,Old) && !Camera.Update(Owner,Old,Spec);
     }
-    if (Step==TEXT("wall") || Step==TEXT("clear") || Step==TEXT("shelf") || Step==TEXT("roof"))
+    if (Step==TEXT("wall") || Step==TEXT("clear") || Step==TEXT("shelf") || Step==TEXT("roof") ||
+        Step==TEXT("seal"))
     {
         // A camera-only blocker for one jump in a disposable solo world.
         // It cannot change the capsule trajectory, pose, world assets or saved map.
@@ -147,9 +148,9 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         const FRotator Facing(0.,Pawn.GetActorRotation().Yaw,0.);
         auto* Box = NewObject<UBoxComponent>(Block,NAME_None,RF_Transient);
         Block->SetRootComponent(Box);
-        const bool Shelf = Step==TEXT("shelf"), Roof = Step==TEXT("roof");
+        const bool Shelf = Step==TEXT("shelf"), Roof = Step==TEXT("roof"), Seal = Step==TEXT("seal");
         const FVector Delta = Shelf ? FVector(0.,0.,12.) : Roof ? FVector(0.,0.,86.) : Facing.Vector()*50.;
-        Box->InitBoxExtent(Shelf ? FVector(160.,160.,42.) :
+        Box->InitBoxExtent(Seal ? FVector(900.) : Shelf ? FVector(160.,160.,42.) :
             Roof ? FVector(160.,160.,20.) : FVector(5.,200.,300.));
         Box->SetGenerateOverlapEvents(false);
         Box->SetCanEverAffectNavigation(false);
@@ -159,6 +160,22 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         Box->SetWorldLocationAndRotation(Pawn.GetActorLocation()+Delta,Facing);
         Box->RegisterComponent();
         return Box->IsRegistered();
+    }
+    if (Step==TEXT("enclosed") || Step==TEXT("recovered"))
+    {
+        auto* PC = Cast<APlayerController>(Pawn.GetController());
+        if (!PC || !PC->PlayerCameraManager || Pawn.GetWorld()->GetNetMode()!=NM_Standalone ||
+            !FParse::Param(FCommandLine::Get(),TEXT("GazeBarrier"))) return false;
+        const auto& View = PC->PlayerCameraManager->GetCameraCacheView();
+        const bool Suppressed = View.PostProcessSettings.bOverride_SceneColorTint &&
+            View.PostProcessSettings.SceneColorTint==FLinearColor::Black;
+        FGazeIntent Live;
+        FSceneViewProjectionData Projection;
+        if (Step==TEXT("recovered"))
+            return !Suppressed && Camera.ReadIntent(Live,Projection) && !Live.bEquipment;
+        FGazeToken Blocked;
+        return Suppressed && !Camera.ReadIntent(Live,Projection) &&
+            Camera.Request(Owner,Spec,Blocked)==EGazePhase::Rejected;
     }
     if (Step==TEXT("raiseForecast") || Step==TEXT("lowerForecast"))
     {

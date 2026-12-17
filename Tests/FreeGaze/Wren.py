@@ -99,7 +99,7 @@ def tick(dt):
             frame += 1
             return
         if frame >= count:
-            assert captures == (29 if barrier_frames else count if "-GazeFilm" in args else 0)
+            assert captures == (33 if barrier_frames else count if "-GazeFilm" in args else 0)
             body(pawn, False)
             if settled:
                 touchdown = next(i for (i, ground, _, _), prior in zip(landing[1:], landing)
@@ -113,7 +113,7 @@ def tick(dt):
                 assert max(reach) <= 54.1 and max(reach)-min(before) > .25, reach
                 if barrier:
                     assert 33 <= touchdown <= 50
-                    assert any(33 <= i <= 50 and pitch < -78. and abs(i-touchdown)<=4
+                    assert any(33 <= i <= 50 and abs(i-touchdown)<=4 and pitch < -78. and checked[i-33][0]<14.
                                for i, _, _, pitch in landing)
                     assert len(roof_checks)==len(shelf_checks)==12
                     assert len(return_states)==29 and all(return_states[:19]) and not return_states[-1]
@@ -155,8 +155,20 @@ def tick(dt):
                     # Underside at +66. Returning to +64 would intersect the roof.
                     assert 49. < relative <= 54.1 and max(z)<66., (i,relative,z)
                     roof_checks.append(relative)
+                if i in (40,44):
+                    assert 27. < math.hypot(eye.x,eye.y) < 36., (i,eye)
                 if i == 45:
                     cmd("FreeGaze.Check clear")
+            if i == 50:
+                assert 55. < eye.z < 70. and math.hypot(eye.x,eye.y)>25., (i,eye)
+        if barrier and face==2:
+            if i == 40:
+                cmd("FreeGaze.Check seal")
+            if i == 42:
+                cmd("FreeGaze.Check enclosed")
+                cmd("FreeGaze.Check clear")
+            if i == 45:
+                cmd("FreeGaze.Check recovered")
         if barrier and face==3 and 33 <= i <= 61:
             near = bool(pawn.get_component_by_class(u.ExplorerGear).near_body)
             body(pawn, near)
@@ -229,7 +241,8 @@ def tick(dt):
         previous = eye
         u.log(f"GAZE_WREN_SAMPLE {frame} {face} {eye.x:.2f} {eye.y:.2f} {eye.z:.2f} "
               f"{aim.pitch:.1f} {aim.yaw:.1f} {change:.2f} {here.x:.1f}")
-        if "-GazeFilm" in args or (barrier_frames and face==3 and 33 <= i <= 61):
+        if "-GazeFilm" in args or (barrier_frames and (
+                (face==3 and 33 <= i <= 61) or (face in (0,1) and i in (40,46)))):
             cmd("Shot")
             captures += 1
         frame += 1

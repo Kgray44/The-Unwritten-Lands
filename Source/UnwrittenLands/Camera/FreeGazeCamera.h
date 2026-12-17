@@ -152,6 +152,7 @@ private:
     double Distance = 0.;
     bool bHeld = false;
     bool bReset = true;
+    bool bRelocated = false;
     FreeGaze::FClearance Clearance;
     bool Owns(UActorComponent* Owner, FGazeToken Token) const;
     bool Matches(UActorComponent* Owner, FGazeToken Token) const;

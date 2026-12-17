@@ -115,7 +115,7 @@ bool UFreeGazeCamera::Matches(UActorComponent* Owner, FGazeToken Token) const
 
 EGazePhase UFreeGazeCamera::Request(UActorComponent* Owner, const FGazeRequest& Spec, FGazeToken& Out)
 {
-    if (!IsValid(Owner) || !Owner->IsRegistered() || Instrument.IsValid() || !Spec.Valid() ||
+    if (bReset || !IsValid(Owner) || !Owner->IsRegistered() || Instrument.IsValid() || !Spec.Valid() ||
         !Walker.IsValid() || Walker.Get()!=ActiveWalker() || Owner->GetOwner()!=Walker.Get())
         return EGazePhase::Rejected;
     Instrument = Owner;
@@ -363,7 +363,8 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         FMath::Lerp(Ahead,FVector(Lead.X,Lead.Y,0.),Ease);
     Sprint = Immediate ? 0. : FMath::Lerp(Sprint,Running,Ease);
 
-    FVector Start = Boom->GetComponentLocation()+Boom->TargetOffset;
+    const FVector PrimaryStart = Boom->GetComponentLocation()+Boom->TargetOffset;
+    FVector Start = PrimaryStart;
     // An upward aim places the shoulder below the feet. Rotate the boom
     // toward level before closing the radius so it cannot cross the abdomen.
     FRotator Bearing = Aim;
@@ -468,25 +469,35 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
                 return !Centre.ContainsNaN() && !Pawn->GetWorld()->OverlapBlockingTestByChannel(
                     Centre,FQuat::Identity,Boom->ProbeChannel,Probe,Query);
             };
-            bool SafeFallback = Clear(View.Location);
-            if (!SafeFallback && Last.Frame!=0 && Last.Frame+1==GFrameCounter &&
-                Travel.SizeSquared()<FMath::Square(45.) && Clear(Last.Location))
+            if (!Clear(View.Location))
             {
-                View.Location = Last.Location;
-                SafeFallback = true;
+                if (!bReset && !CameraOwner->bGameCameraCutThisFrame &&
+                    Last.Frame!=0 && Last.Frame+1==GFrameCounter &&
+                    Travel.SizeSquared()<FMath::Square(45.) && Clear(Last.Location))
+                    View.Location = Last.Location;
+                else
+                {
+                    // No safe arm or recent sample. Keep the local eye within the
+                    // pawn instead of carrying a stale view through a solid volume.
+                    View.Location = Here+FVector::UpVector*(Height-Drop);
+                    if (!Clear(View.Location))
+                    {
+                        CSV_CUSTOM_STAT_GLOBAL(GazeEnclosed,1,ECsvCustomStatOp::Accumulate);
+                        // No clear camera centre. Suppress a view through the
+                        // blocker only on this player's frame. The HUD remains.
+                        View.PostProcessSettings.bOverride_SceneColorTint = true;
+                        View.PostProcessSettings.SceneColorTint = FLinearColor::Black;
+                        View.PostProcessBlendWeight = 1.f;
+                    }
+                }
             }
             Cancel();
             bReset = true;
             const double Z = FMath::Clamp(View.Location.Z-Here.Z,-Height,Height+12.);
             Present((View.Location-Here-FVector::UpVector*Z).SizeSquared()<FMath::Square(67.));
             View.PerspectiveNearClipPlane = FMath::Min(4.f,View.GetFinalPerspectiveNearClipPlane());
+            // Never refresh an emergency sample's age. Revalidate next tick.
             Last = {};
-            if (SafeFallback)
-            {
-                Last.Frame = GFrameCounter;
-                Last.Location = View.Location;
-                Last.bObstructed = true;
-            }
             return false;
         }
     }
@@ -517,7 +528,12 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const FVector Ray = Target-Start;
     const double Wanted = Ray.Size();
     const double Safe = Hit.bBlockingHit ? FMath::Max(0.,double(Hit.Distance)-1.) : Wanted;
-    const double Length = Clearance.Solve(Wanted,Safe,Dt,RecoveryRate,Snap);
+    // A near-eye sweep restarted above a blocker has a different origin.
+    // Its short ray length cannot safely describe an arm from the waist.
+    const bool Relocated = !Start.Equals(PrimaryStart,.01);
+    const bool NewEyeOrigin = EyeWeight>=.99 && Relocated!=bRelocated;
+    bRelocated = Relocated;
+    const double Length = Clearance.Solve(Wanted,Safe,Dt,RecoveryRate,Snap || NewEyeOrigin);
     View.Location = Start+Ray.GetSafeNormal()*Length;
     View.Rotation = Aim;
 
@@ -538,7 +554,11 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         // At full eye weight the diagonal sweep may compress a forward
         // lean against a wall. Retain its safe XY and try the original
         // height. A ceiling or overhang can still veto the entire lift.
-        const FVector Upright(View.Location.X,View.Location.Y,Target.Z);
+        // For a floor or low roof keep the safe height and recover forward
+        // reach instead, so the fitted collar does not move into the eye.
+        const bool HorizontalFace = Hit.bBlockingHit && FMath::Abs(Hit.Normal.Z)>.85;
+        const FVector Upright = HorizontalFace ? FVector(Target.X,Target.Y,View.Location.Z)
+            : FVector(View.Location.X,View.Location.Y,Target.Z);
         const FVector Close = FMath::Lerp(Rear,Upright,FreeGaze::EyeHeightWeight(EyeWeight,OpticalWeight));
         CSV_SCOPED_TIMING_STAT_GLOBAL(GazeSweep);
         CSV_CUSTOM_STAT_GLOBAL(GazeSweeps,1,ECsvCustomStatOp::Accumulate);
