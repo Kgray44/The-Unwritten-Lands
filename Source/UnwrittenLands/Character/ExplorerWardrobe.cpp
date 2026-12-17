@@ -679,6 +679,7 @@ struct FExplorerMantle
             auto Sample=Sheet.Position[k];
             if (Seconds==0.)
             {
+                Sample.z=FMath::Max(Sample.z,Input.Floor+2.f);
                 Sample.x=FMath::Min(Sample.x,Input.BackLimit(Sample.y,Sample.z));
                 if (Input.Boots && Sample.z<Input.Hips.z+18.f)
                     for (const auto& Boot:Input.Shins) Sample.x=Boot.Clearance(Sample,Sample.x);
@@ -737,9 +738,12 @@ struct FExplorerMantle
     }
 
     int Move(USkeletalMeshComponent& Body, UProceduralMeshComponent& Mesh, USkeletalMeshComponent* Shirt,
-        float Delta, bool bVisible)
+        float Delta, bool bVisible, double SeatZ)
     {
         const FVector Center=Body.GetSocketLocation(TEXT("neck_01"));
+        // Keep the validated local platform while the wearer descends.
+        // Never write it back into the shared island exposure sample.
+        Input.Floor=float(FMath::Min(FMath::Max(FloorZ,SeatZ)-Center.Z,-45.));
         const FVector Axis=Body.GetSocketLocation(TEXT("upperarm_r"))-Body.GetSocketLocation(TEXT("upperarm_l"));
         const double Yaw=Axis.Rotation().Yaw-90.;
         const FTransform Frame(FRotator(0,Yaw,0),Center);
@@ -804,7 +808,6 @@ struct FExplorerMantle
         Input.Wind=DrapePoint(Frame.InverseTransformVector(Wind));
         Input.Current=DrapePoint(Frame.InverseTransformVector(Current));
         Input.Sea=float(SeaZ-Center.Z);
-        Input.Floor=float(FMath::Min(FloorZ-Center.Z,-45.));
         for (int i=0;i<Steps;++i)
         {
             Input.FitSleeves(LastArms,Arms,float(i+1)/float(Steps));
@@ -1349,6 +1352,9 @@ void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorCompon
     if (bOriginal) M.Input.Boots=false;
     M.Input.Aerodynamics=!(bOriginal || bStiff);
 #endif
-    ClothSteps+=M.Move(*Body.Get(),*Cloak,Layer,Delta,!(bLocal && bHidden));
+    double SeatZ=-1.e6;
+    if (const auto* Expression=GetOwner()->FindComponentByClass<UExplorerExpression>())
+        Expression->SeatedFloor(SeatZ);
+    ClothSteps+=M.Move(*Body.Get(),*Cloak,Layer,Delta,!(bLocal && bHidden),SeatZ);
     Hem=ClothPoint(M.Sheet.Position[M.Sheet.N-M.Sheet.W/2-1]);
 }

@@ -28,6 +28,13 @@ static bool Current(const UExplorerExpression* State, ACharacter* Companion, FGu
         State->Expression.Partner==Companion && State->Expression.Gesture==EExplorerGesture::Invited;
 }
 
+static bool CanStand(const UExplorerExpression* State,FGuid Ticket)
+{
+    return State && Ticket.IsValid() && Ticket==State->Expression.Ticket &&
+        State->Expression.Gesture==EExplorerGesture::Sit &&
+        State->Expression.Invitation==EExplorerInvitation::None && !State->Expression.Partner;
+}
+
 static bool CanEnd(const UExplorerExpression* State, FGuid Ticket)
 {
     return State && Ticket.IsValid() && State->Expression.Ticket==Ticket &&
@@ -48,6 +55,44 @@ AHorizonController* UExplorerHands::LocalWalker(bool bEnding) const
     if (bEnding) return PC;
     const auto State=PC->LocalWalkState();
     return State.bReady && !State.bShowcase ? PC : nullptr;
+}
+
+bool UExplorerHands::RequestSit()
+{
+    if (!LocalWalker()) return false;
+    auto* State=GetOwner()->FindComponentByClass<UExplorerExpression>();
+    const double Now=GetWorld()->GetTimeSeconds();
+    if (!State || !State->CanExpress() || Now<NextLocalOffer) return false;
+    NextLocalOffer=Now+.75;
+    ServerSit();
+    return true;
+}
+
+bool UExplorerHands::RequestStand(FGuid Ticket)
+{
+    if (!LocalWalker(true) || SentEnd==Ticket ||
+        !ExplorerHands::CanStand(GetOwner()->FindComponentByClass<UExplorerExpression>(),Ticket)) return false;
+    SentEnd=Ticket;
+    ServerStand(Ticket);
+    return true;
+}
+
+void UExplorerHands::ServerSit_Implementation()
+{
+    const double Now=GetWorld()->GetTimeSeconds();
+    if (Now<NextServerOffer) return;
+    NextServerOffer=Now+.75;
+    auto* Walker=Cast<ACharacter>(GetOwner());
+    if (!ExplorerHands::Admitted(Walker)) return;
+    if (auto* State=Walker->FindComponentByClass<UExplorerExpression>())
+        State->PerformGesture(ExplorerHands::Driver(Walker),EExplorerGesture::Sit);
+}
+
+void UExplorerHands::ServerStand_Implementation(FGuid Ticket)
+{
+    auto* State=GetOwner()->FindComponentByClass<UExplorerExpression>();
+    if (ExplorerHands::CanStand(State,Ticket))
+        State->CancelExpression(ExplorerHands::Driver(Cast<ACharacter>(GetOwner())),Ticket);
 }
 
 bool UExplorerHands::RequestHandshake(ACharacter* Companion)
