@@ -1,6 +1,7 @@
 #if WITH_EDITOR
 #include "../FreeGazeCamera.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
@@ -65,7 +66,7 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
 
 static void Run(const TArray<FString>& Args, UWorld* World)
 {
-    if (!World || World->WorldType!=EWorldType::PIE || World->GetNetMode()!=NM_Standalone ||
+    if (!World || World->WorldType!=EWorldType::PIE || (World->GetNetMode()!=NM_Standalone && !FParse::Param(FCommandLine::Get(),TEXT("GazePair"))) ||
         Args.Num()!=1 || !FParse::Param(FCommandLine::Get(),TEXT("unattended")) ||
         !FParse::Param(FCommandLine::Get(),TEXT("GazeProbe"))) return;
     auto* PC = World->GetFirstPlayerController();

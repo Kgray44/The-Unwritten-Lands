@@ -171,10 +171,11 @@ void UFreeGazeCamera::Present(bool bNear)
 {
     auto* Pawn = Walker.Get();
     if (!Pawn || !Pawn->GetMesh()) return;
+    const bool Changed = bNearBody!=bNear;
     bNearBody = bNear;
     const bool bStockNear = Arm.IsValid() && Arm->TargetArmLength<=.01f;
     bPresentation = bStockNear!=bNear;
-    if (Pawn->GetMesh()->bOwnerNoSee==bNear) return;
+    if (!Changed && Pawn->GetMesh()->bOwnerNoSee==bNear) return;
     CSV_SCOPED_TIMING_STAT_GLOBAL(GazePresentation);
     Pawn->GetMesh()->SetOwnerNoSee(bNear);
     auto* Gear = Pawn->FindComponentByClass<UExplorerGear>();
