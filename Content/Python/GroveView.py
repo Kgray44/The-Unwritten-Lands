@@ -3,6 +3,7 @@ import math
 import time
 import traceback
 import unreal as u
+from GenesisPlayer import player_launched
 
 options = u.SystemLibrary.get_command_line()
 assert "-unattended" in options and "-GroveView" in options
@@ -25,6 +26,7 @@ if "-SecondCoast" in options:
     recipe.set_editor_property("seed", 87651)
     coast.set_editor_property("recipe", recipe)
 shots = "-CoastShots" in options
+stone_review = "-StoneAudit" in options
 deadline = time.monotonic()+75.
 done = False
 stage = 0
@@ -47,6 +49,10 @@ def tick(dt):
             u.SystemLibrary.quit_editor()
         return
     try:
+        if player_launched():
+            u.log("GENESIS_GROVE_VIEW DEFER player")
+            finish()
+            return
         if time.monotonic()>deadline:
             raise RuntimeError("Grove view timeout")
         w = editor.get_game_world()
@@ -63,8 +69,9 @@ def tick(dt):
             u.SystemLibrary.execute_console_command(w,cmd,pc)
         if start is None:
             island = gs.get_actor_of_class(w,u.Island)
+            meshes = ("SM_BoulderFit",) if stone_review else ("SM_Fir","SM_FirRange","SM_FirNanite","SM_Spruce")
             batch = next(b for b in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent)
-                         if b.get_editor_property("static_mesh").get_name() in ("SM_Fir","SM_FirRange","SM_FirNanite","SM_Spruce"))
+                         if b.get_editor_property("static_mesh").get_name() in meshes)
             if "-OpenNeedles" in options:
                 assert "-NeedleTrial" in options
                 material = batch.get_material(0)
@@ -80,6 +87,20 @@ def tick(dt):
             start = now
             u.log(f"GENESIS_VIEWPOINT yaw={yaw:.2f} distance_cm={nearest.length():.1f}")
         t = now-start
+        if stone_review:
+            pc.set_control_rotation(u.Rotator(roll=0.,pitch=-22.,yaw=yaw))
+            events = ((.45,"Input.+key W"),(1.4,"Input.-key W"),(2.8,"Shot"),
+                      (3.1,"Input.+key V"),(3.2,"Input.-key V"),(4.5,"Shot"),(7.8,"Shot"))
+            if stage<len(events) and t>=events[stage][0]:
+                cmd = events[stage][1]
+                if cmd!="Shot" or shots:
+                    send(cmd)
+                stage+=1
+            if t>9.:
+                assert stage==len(events) and pawn.character_movement.is_moving_on_ground()
+                u.log(f"GENESIS_STONE_VIEW PASS travel_cm={(origin-p).length():.1f}")
+                finish()
+            return
         sweep = min(max((t-6.)/4.,0.),1.)
         pitch = 10. + 24.*math.sin(sweep*math.pi)
         if "-LookDown" in options:

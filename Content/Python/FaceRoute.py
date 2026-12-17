@@ -12,6 +12,11 @@ assert shots != audit
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
+if "-GlintTrial" in options:
+    assert shots and "-WaymarkTest" in options
+    coast=gs.get_actor_of_class(editor.get_editor_world(),u.Island)
+    assert coast.get_editor_property("ocean_material").get_name()=="MI_Lace"
+    coast.set_editor_property("sun_glint_scale",.76)
 moon = "-MoonRoute" in options
 rain = "-RainRoute" in options
 wet_route = "-WetRoute" in options
