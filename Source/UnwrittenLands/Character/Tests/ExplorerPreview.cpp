@@ -45,6 +45,25 @@ static void TryOn(const TArray<FString>& Args, UWorld* World)
         return;
     }
     FExplorerAppearance Look=Wardrobe->Appearance;
+    if (Choice==TEXT("cut"))
+    {
+        if (Args.Num()!=4) return;
+        float Values[3];
+        constexpr float Low[]={-1.f,0.f,0.f}, High[]={2.f,1.f,2.f};
+        for (int32 I=0;I<3;++I)
+        {
+            const FString& Arg=Args[I+1];
+            bool HasDigit=false;
+            for (TCHAR C : Arg) HasDigit |= FChar::IsDigit(C);
+            if (!HasDigit || !Arg.IsNumeric() || !LexTryParseString(Values[I],*Arg) ||
+                !FMath::IsFinite(Values[I]) || Values[I]<Low[I] || Values[I]>High[I]) return;
+        }
+        Look.TipLengthCm=Values[0];
+        Look.RainClumping=Values[1];
+        Look.HairResponse=Values[2];
+        Wardrobe->SetAppearance(Look);
+        return;
+    }
     if (Args.Num()==2)
     {
         FLinearColor Color;
@@ -87,7 +106,7 @@ static void TryOn(const TArray<FString>& Args, UWorld* World)
 
 static FAutoConsoleCommandWithWorldAndArgs FittingCommand(
     TEXT("Wanderer"),
-    TEXT("Solo editor preview. portrait|follow with ExplorerBody, camera distance shoulder [steady] or camera reset, skin|eyes|hair RRGGBB, reset colors with reset, wear base|road|outfit, try pose|wave|point|look|rest."),
+    TEXT("Solo editor preview. portrait|follow with ExplorerBody, camera distance shoulder [steady] or camera reset, skin|eyes|hair RRGGBB, cut tipCm rainClumping windResponse, restore with reset, wear base|road|outfit, try pose|wave|point|look|rest."),
     FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&TryOn));
 
 } // namespace ExplorerPreview

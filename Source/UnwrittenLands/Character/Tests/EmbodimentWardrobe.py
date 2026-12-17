@@ -245,7 +245,20 @@ def tick(dt):
                     assert abs(swatch.r-.21586) < .001 and abs(swatch.b-.01444) < .001
                     cmd("Wanderer "+action+" invalid")
                     assert abs(mat.get_vector_parameter_value(param).r-swatch.r) < .001
+                def check_cut(length, clump, response):
+                    assert abs(mat.get_scalar_parameter_value("TipLengthCm")-length) < .001
+                    assert abs(mat.get_scalar_parameter_value("RainClumping")-clump) < .001
+                    assert abs(outfit.appearance.hair_response-response) < .001
+                for cut in ((-1,0,0),(2,1,2),(.88,.63,1.42)):
+                    cmd("Wanderer cut "+' '.join(map(str,cut)))
+                    check_cut(*cut)
+                    assert abs(mat.get_vector_parameter_value("HairColor").r-.21586) < .001
+                for bad in ("1 1", "1 1 .", "1.0 too 1", "1 0 2.1", "2.1 0 1", "1 -1 1", "1 1 1 1"):
+                    cmd("Wanderer cut "+bad)
+                    check_cut(.88,.63,1.42)
                 cmd("Wanderer reset")
+                check_cut(original.tip_length_cm,original.rain_clumping,original.hair_response)
+                u.log("EMBODY_CUT PASS length, rain, wind, invalid settings and reset")
                 for label, expected in (("SkinTone", original.skin_tone), ("IrisColor", original.iris_color),
                                         ("HairColor", original.hair_color)):
                     assert abs(mat.get_vector_parameter_value(label).r-expected.r) < .001
