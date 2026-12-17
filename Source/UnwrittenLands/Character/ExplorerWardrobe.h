@@ -154,6 +154,10 @@ public:
     UPROPERTY(EditDefaultsOnly, Category="Cloak", meta=(ClampMin="0", ClampMax="2"))
     float WindResponse = 1.f;
 
+    // Fitted at creation. Zero keeps the original sleeve curve.
+    UPROPERTY(EditDefaultsOnly, Category="Cloak", meta=(ClampMin="0", ClampMax="1"))
+    float RearShoulderEase = 0.f;
+
     UPROPERTY(BlueprintReadOnly, Transient, Category="Fitting")
     TObjectPtr<USkeletalMeshComponent> Tunic;
     UPROPERTY(BlueprintReadOnly, Transient, Category="Fitting")

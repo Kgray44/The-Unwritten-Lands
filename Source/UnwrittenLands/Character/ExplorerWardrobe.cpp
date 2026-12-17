@@ -252,13 +252,13 @@ struct FExplorerMantle
         TArray<FVector> UnitArea;
         UnitArea.SetNumZeroed(Yoke.Num());
         for (int i=0;i<Yoke.Num();++i)
-            P[Fabric::N+i].Z+=ExplorerDrape::Frame::CapWeight(Yoke[i].X,Yoke[i].Y);
+            P[Fabric::N+i].Z+=ExplorerDrape::Frame::CapWeight(Yoke[i].X,Yoke[i].Y,Input.RearEase);
         Accumulate(UnitArea,SheetIndices,Faces.Num(),Fabric::N);
         for (int i=0;i<Yoke.Num();++i)
         {
             P[Fabric::N+i]=Yoke[i];
             const FVector D=UnitArea[i]-YokeArea[i];
-            const double Weight=ExplorerDrape::Frame::CapWeight(Yoke[i].X,Yoke[i].Y);
+            const double Weight=ExplorerDrape::Frame::CapWeight(Yoke[i].X,Yoke[i].Y,Input.RearEase);
             if (Weight!=0. || D.X!=0. || D.Y!=0.)
                 Caps.Add(FCap{Fabric::N+i,Weight,D.X,D.Y});
         }
@@ -630,6 +630,7 @@ void UExplorerWardrobe::BeginPlay()
         Cloak->SetCullDistance(4900.f);
         Cloak->RegisterComponent();
         Mantle=MakeShared<FExplorerMantle>();
+        Mantle->Input.RearEase=FMath::Clamp(RearShoulderEase,0.f,1.f);
         Mantle->Make(FMath::Clamp(DropCm,70.f,135.f),FMath::Clamp(HemWidthCm,52.f,110.f),Gear->FabricWetness);
         Mantle->Input.Catch=FMath::Clamp(WindResponse,0.f,2.f);
         Mantle->Input.Pack=IsValid(Gear->Pack);

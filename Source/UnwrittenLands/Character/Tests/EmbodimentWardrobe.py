@@ -111,6 +111,9 @@ def tick(dt):
             pc.toggle_clean_view()
             assert coast.select_face(1)
             assert all(p.get_collision_enabled() == u.CollisionEnabled.NO_COLLISION for p in pieces)
+            if "-ExplorerRearEase" in args:
+                assert outfit.get_editor_property("rear_shoulder_ease")==1.
+                u.log("EMBODY_SLEEVE rear_ease=1.000")
             if portrait_override:
                 fitted = outfit.portrait.get_editor_property("static_mesh").get_name()
                 assert fitted==fitted_head(args),fitted

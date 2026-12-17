@@ -181,6 +181,46 @@ int main()
         assert(wave.CapLift[arm]==0.f);
     }
     std::puts("PASS mirrored waves, quiet collar, release and re-fit");
+    // The fitted back can redistribute lift without pulling on the
+    // brooch, changing the front or separating the 21 sewn points.
+    for (double fit : {0.,.35,1.})
+    {
+        Frame cut;
+        cut.RearEase=float(fit);
+        for (double x : {-14.,-8.,-4.,-1.,0.,8.})
+        {
+            double last=0.;
+            for (int i=0;i<=320;++i)
+            {
+                const double y=.1*i;
+                const double old=Frame::CapWeight(x,y);
+                const double next=Frame::CapWeight(x,y,fit);
+                assert(next>=last && next<=1. && next>=old);
+                assert(next==Frame::CapWeight(x,-y,fit));
+                if (x>=0. || y<=11.5 || !fit) assert(next==old);
+                last=next;
+            }
+        }
+        for (int side : {-1,1})
+        {
+            const int which=side>0;
+            cut.CapLift[which]=9.4f;
+            const double lift=cut.Rise(-10.,side*19.);
+            assert(lift>2.7 && lift<6.1 && cut.Rise(-10.,-side*19.)==0.);
+            if (fit==1.) assert(lift>6.);
+            if (fit==0.) assert(lift<3.);
+            cloth.Advance(cut,true);
+            for (int i=0;i<Cloth::W;++i)
+            {
+                const auto pin=cloth.Rest[i];
+                const double z=pin.z+cut.Rise(pin.x,pin.y);
+                assert(std::abs(cloth.Position[i].z-z)<.00001);
+            }
+            cut.CapLift[which]=0.f;
+            assert(cut.Rise(-10.,side*19.)==0.);
+        }
+    }
+    std::puts("PASS rear sleeve rise, quiet front and mirrored pins");
     // Sweep both elbows through the back of the garment. A projected
     // point must stay behind each rounded segment, including its end caps.
     Frame motion;

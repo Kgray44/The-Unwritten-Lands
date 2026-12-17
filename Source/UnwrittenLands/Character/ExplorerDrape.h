@@ -75,6 +75,7 @@ struct Frame
     Point Ankles[2]{{0,-10,-135},{0,10,-135}};
     float YawRate = 0, ShoulderTilt = 0, MantleLift = 0;
     float CapLift[2]{};
+    float RearEase = 0.f;
     float Floor = -170, Sea = -500;
     float Gust = 0, HemGust = 0, Rain = 0, Dry = .02f, Catch = 1;
     bool Pack = false;
@@ -90,20 +91,26 @@ struct Frame
     // Carry the rounded sleeve lift around to the back. The outer
     // attachment points have to travel with the rear of the mantle
     // during a jump. Keep the neck and pin inside the quiet center.
-    static double CapWeight(double x,double y)
+    static double CapWeight(double x,double y,double rearEase=0.)
     {
         auto ease=[](double t){t=std::clamp(t,0.,1.);return t*t*(3.-2.*t);};
         const double width=std::abs(y);
         // Move most of the bend outside the sewn row so the edge is
         // not pumped vertically on each arm reversal.
         const double shoulder=ease((width-11.5)/(14.+ease((x+4.)/10.)));
-        return .54*shoulder+.46*ease((width-19.)/10.);
+        const double base=.54*shoulder+.46*ease((width-19.)/10.);
+        if (rearEase<=0. || x>=0. || width<=11.5) return base;
+        // Carry more lift over the back of a raised sleeve. Keep the
+        // neck, clasp, front and maximum rise fixed. Both curves are
+        // monotone in |y|. Use the same blend at the sewn attachment.
+        const double support=ease((width-11.5)/12.5);
+        return base+(support-base)*ease(-x/8.)*rearEase;
     }
 
     double Rise(double x,double y) const
     {
         return MantleLift*(1.-x/FrontPivot)+double(ShoulderTilt)*y/22.+
-               CapLift[y>0.]*CapWeight(x,y);
+               CapLift[y>0.]*CapWeight(x,y,RearEase);
     }
 
     void FollowSleeves(float seconds,bool reset)

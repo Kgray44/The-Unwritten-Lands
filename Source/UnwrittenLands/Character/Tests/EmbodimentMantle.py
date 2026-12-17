@@ -77,6 +77,8 @@ def parse(text):
     flags = {k for k in commands[0].split() if k.startswith("-") and
              not k.startswith(("-abslog=", "-ExecCmds=", "-ModelContextProtocolPort="))}
     require(FLAGS <= flags, "Expected the full 24 Hz diagnostic route")
+    if "-ExplorerRearEase" in flags:
+        require(text.count("EMBODY_SLEEVE rear_ease=1.000")==1, "Missing fitted rear sleeve curve")
     require("Log file closed" in text and not re.search(
         r": Error:|LogMaterial: Warning:|EMBODY_\w+ (?:FAIL|DEFER)|GENESIS_REVIEW YIELD", text),
         "Incomplete log, error, material warning or interrupted route")
@@ -175,7 +177,8 @@ def report(name, run):
 
 
 def compare(base, trial):
-    require(base.flags == trial.flags and base.size == trial.size,
+    require((trial.flags==base.flags or trial.flags==base.flags|{"-ExplorerRearEase"})
+            and base.size == trial.size and not set(base.ids)&set(trial.ids),
             "Use matching route flags and screenshot dimensions")
     require("gap" in trial.shots[8], "Candidate requires the new rear shoulder diagnostics")
     for i, label in EXAMPLES.items():
