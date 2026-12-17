@@ -1,7 +1,8 @@
 """Check the local Hill tunic's armhole binding. Never modify a source asset.
 
 Run -unattended -ProbeRidge from a dedicated UE 5.9 editor. The fitted
-skeleton and bone influences remain local. Report aggregate diagnostics.
+skeleton and bone influences remain local. Use -AuthorRidge instead to
+create a separate local binding, then -VerifyRidge in a fresh process.
 """
 from collections import defaultdict
 from itertools import product
@@ -89,16 +90,110 @@ def inspect(u,mesh,lod,label):
     return loc,names
 
 
-def run(u):
-    asset = u.EditorAssetLibrary.load_asset(ROOT+"/SK_HillTunic")
+def smooth(a,b,x):
+    t = max(0.,min(1.,(x-a)/(b-a)))
+    return t*t*(3.-2.*t)
+
+
+def refit(point,weights,names,limit):
+    x,_,z = point
+    # Keep the waist and collar intact. Zero arm pull over the ribs,
+    # then ease it back in across the shoulder cap. The sleeve is separate.
+    fade = smooth(7.,12.,abs(x))*smooth(115.,120.,z)*(1.-smooth(132.,145.,z))
+    arms = [k for k in weights if "arm" in names[k] or "hand" in names[k]]
+    if not arms or not fade:
+        return weights
+    out = weights.copy()
+    recovered = 0.
+    for k in arms:
+        recovered += out[k]*fade
+        out[k] *= 1.-fade
+
+    # Some original vertices have *only* arm influences. Approximate
+    # the neighboring rib cage blend even there, without adding clavicle lift.
+    upper = .45+.55*smooth(120.,133.,z)
+    for label,part in (("spine_03",1.-upper),("spine_04",upper)):
+        key = next(k for k,v in names.items() if v==label)
+        out[key] = out.get(key,0.)+part*recovered
+    keys = sorted(out,key=out.get,reverse=True)[:limit]
+    kept = {k:out[k] for k in keys if out[k]>=1./65535}
+    total = sum(kept.values())
+    return {k:v/total for k,v in kept.items()}
+
+
+def apply(u,mesh,lod,loc,names):
+    api = u.GeometryScript_BoneWeights
+    points,span = panel(lod)
+    assert len(loc)==len(points)//(span+1)*span, "Unknown torso cut, preserve original"
+    rows = [(i,points[r*(span+1)+c],influence(api,mesh,i))
+            for (r,c),indices in loc.items() for i in indices]
+    limit = max(len(w) for _,_,w in rows)
+    changed = 0
+    for i,p,w in rows:
+        revised = refit(p,w,names,limit)
+        if w==revised:
+            continue
+        edits = [u.GeometryScriptBoneWeight(bone_index=k,weight=v) for k,v in revised.items()]
+        _,valid = api.set_vertex_bone_weights(mesh,i,edits)
+        assert valid
+        actual = influence(api,mesh,i)
+        assert len(actual)<=limit
+        assert max(abs(actual.get(k,0.)-v) for k,v in revised.items())<.001
+        changed += 1
+    assert 0<changed<len(rows)//2
+    u.log(f"EMBODY_REFIT lod={lod} changed={changed}/{len(rows)} panel_limit={limit}")
+
+
+def read(u,asset,lod):
+    mesh,_ = u.GeometryScript_AssetUtils.copy_mesh_from_skeletal_mesh(
+        asset,u.DynamicMesh(),u.GeometryScriptCopyMeshFromAssetOptions(),
+        u.GeometryScriptMeshReadLOD(lod_type=u.GeometryScriptLODType.SOURCE_MODEL,lod_index=lod))
+    assert u.GeometryScript_BoneWeights.mesh_has_bone_weights(mesh)[-1]
+    return mesh
+
+
+def run(u,author,verify):
+    assets = u.EditorAssetLibrary
+    asset = assets.load_asset(ROOT+"/SK_HillTunic")
     assert asset
-    copy = u.GeometryScript_AssetUtils
+    target = ROOT+"/SK_RidgeTunic"
+    if author:
+        assert not assets.does_asset_exist(target), "Ridge already exists, preserve edits"
+    lods = []
     for lod in (0,1):
-        mesh,_ = copy.copy_mesh_from_skeletal_mesh(
-            asset,u.DynamicMesh(),u.GeometryScriptCopyMeshFromAssetOptions(),
-            u.GeometryScriptMeshReadLOD(lod_type=u.GeometryScriptLODType.SOURCE_MODEL,lod_index=lod))
-        inspect(u,mesh,lod,"Hill")
-    u.log("EMBODY_AUTHOR PASS local Hill binding measurements")
+        mesh = read(u,asset,lod)
+        loc,names = inspect(u,mesh,lod,"Hill")
+        if author:
+            apply(u,mesh,lod,loc,names)
+        lods.append(mesh)
+    skeleton = asset.get_editor_property("skeleton")
+    if author:
+        options = u.GeometryScriptCreateNewSkeletalMeshAssetOptions(
+            enable_recompute_tangents=True,
+            materials={"Cloth":assets.load_asset(ROOT+"/SM_HillTunic").get_material(0)},
+            use_mesh_bone_proportions=True)
+        assert not assets.does_asset_exist(target)
+        fitted,outcome = u.GeometryScript_NewAssetUtils.create_new_skeletal_mesh_asset_from_mesh_lods(
+            lods,skeleton,target,options)
+        assert fitted, outcome
+        assert fitted.get_editor_property("skeleton")==skeleton
+        assert assets.save_loaded_asset(fitted,False)
+    if author or verify:
+        fitted = assets.load_asset(target)
+        assert fitted and fitted.get_editor_property("skeleton")==skeleton
+        for lod,original in enumerate(lods):
+            mesh = read(u,fitted,lod)
+            assert mesh.get_triangle_count()==original.get_triangle_count()
+            loc,names = inspect(u,mesh,lod,"Ridge")
+            points,span = panel(lod)
+            assert len(loc)==len(points)//(span+1)*span
+            for (r,c),ids in loc.items():
+                x,y,z = points[r*(span+1)+c]
+                if abs(x)>=12. and 120.<=z<=132.:
+                    for i in ids:
+                        w = influence(u.GeometryScript_BoneWeights,mesh,i)
+                        assert not any("arm" in names[k] and v>.001 for k,v in w.items())
+    u.log(f"EMBODY_AUTHOR PASS binding measurements authored={author} verified={author or verify}")
 
 
 if __name__=="__main__":
@@ -107,8 +202,8 @@ if __name__=="__main__":
     args = ue.SystemLibrary.get_command_line().split()
     assert "-unattended" in args
     try:
-        assert "-ProbeRidge" in args
-        run(ue)
+        assert sum(args.count(k) for k in ("-ProbeRidge","-AuthorRidge","-VerifyRidge"))==1
+        run(ue,"-AuthorRidge" in args,"-VerifyRidge" in args)
     except Exception:
         ue.log_error(traceback.format_exc())
         ue.log("EMBODY_AUTHOR FAIL")
