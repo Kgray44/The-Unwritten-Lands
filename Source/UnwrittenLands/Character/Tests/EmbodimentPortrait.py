@@ -91,6 +91,26 @@ return lerp(lerp(dry, sheen, rain), .165, Regions.g);
                 roughness = WILLOW_ROUGHNESS.replace("return lerp(", LINDEN_GLOSS+"return lerp(")
                 assert roughness.count(LINDEN_GLOSS)==1
     if name == CHESTNUT:
+        # Optional contact for Wren only. Evaluate in the head's frame
+        # after the existing offsets. Lift along the side rather than
+        # pinning a whole spring when the tucked hair grazes the jaw.
+        arc["Contact"] = (node("ScalarParameter", parameter_name="JawContact", default_value=0.), "")
+        sweep_code += """
+if (Contact > 0. && freeTip > 0. && Weight > .005 && LocalCm.z < 4.)
+{
+    float3 shifted = comb + hair*Weight;
+    float3 q = LocalCm + float3(dot(shifted,Front.xyz),dot(shifted,right),dot(shifted,Axis.xyz));
+    float side = sign(LocalCm.y);
+    float jaw = min(6.60+.17*q.z,min(6.+.455*(q.z+3.),5.34+.785*(q.z+4.)));
+    float edgeX = max(0.,q.x-4.55);
+    float gap = jaw-.085*edgeX*edgeX+.055-side*q.y;
+    float taper = saturate((gap+.10)*5.);
+    float push = min(1.72,max(gap-.10,0.)+.10*taper*taper);
+    float mask = freeTip*smoothstep(.005,.10,Weight)*smoothstep(1.6,3.4,LocalCm.x)
+               * smoothstep(3.5,4.65,abs(LocalCm.y))*(1.-smoothstep(2.5,4.,LocalCm.z));
+    comb += right*(side*mask*push*saturate(Contact));
+}
+"""
         # Only affect hair. The original atlas stores separate color islands
         # for the bob and loose locks. Both use the same dye and coverage.
         detail["CombContrast"] = (node("ScalarParameter", parameter_name="CombContrast", default_value=.86), "")

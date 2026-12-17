@@ -106,7 +106,13 @@ def check(dxc):
     assert smile[vertex].wires["LidLiftCm"][0].default_value==.08
     chestnut = assemble(CHESTNUT)
     assert set(chestnut)==set(smile)
-    assert {k for k in smile if smile[k].code!=chestnut[k].code} == {color}
+    assert {k for k in smile if smile[k].code!=chestnut[k].code} == {color,vertex}
+    assert set(chestnut[vertex].wires)==set(smile[vertex].wires)|{"Contact"}
+    jaw = chestnut[vertex].wires["Contact"][0]
+    assert jaw.parameter_name=="JawContact" and jaw.default_value==0.
+    assert "freeTip > 0." in chestnut[vertex].code and "hair*Weight" in chestnut[vertex].code
+    assert chestnut[vertex].code.split("if (Contact >")[0].rstrip()==smile[vertex].code.split("return comb +")[0].rstrip()
+    assert chestnut[vertex].code.split("return comb +")[-1]==smile[vertex].code.split("return comb +")[-1]
     assert set(chestnut[color].wires)==set(smile[color].wires)|{"CombContrast"}
     control = chestnut[color].wires["CombContrast"][0]
     assert control.parameter_name=="CombContrast" and control.default_value==.86

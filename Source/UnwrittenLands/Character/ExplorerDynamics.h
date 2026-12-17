@@ -237,6 +237,17 @@ struct FHairSpring
 {
     double Frequency, Catch, Reach;
 
+    // Effective free length of the damped tip. Apply this only to the
+    // component of gravity transverse to the head. The existing vertex
+    // weights keep the root pinned. Saturated clumps have less free span.
+    static double FreeLengthCm(int Group, double Amount, double Wet, double Clump)
+    {
+        if (Group<0 || Group>2 || !std::isfinite(Amount) || !std::isfinite(Wet) ||
+            !std::isfinite(Clump)) return 0.;
+        const double Joined=std::clamp(Wet,0.,1.)*std::clamp(Clump,0.,1.);
+        return (Group==0 ? 1.95 : 3.25)*std::clamp(Amount,0.,1.)*(1.-.46*Joined);
+    }
+
     FHairSpring(int Group, double Wet, double Response)
     {
         const double W=std::clamp(Wet,0.,1.);

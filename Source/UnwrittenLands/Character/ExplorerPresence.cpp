@@ -258,6 +258,13 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
                                 TEXT("/Game/UnwrittenLands/Characters/Portrait/M_ChestnutFace.M_ChestnutFace"));
                             Dress->bAdaptiveEyes = Dress->PortraitFinish != nullptr;
                         }
+                        if (Dress->PortraitFinish && FParse::Param(FCommandLine::Get(), TEXT("ExplorerWren")) &&
+                            FParse::Param(FCommandLine::Get(), TEXT("ExplorerDrapeHair")) &&
+                            Dress->PortraitAsset->GetFName()==FName(TEXT("SM_WrenFace")))
+                        {
+                            Dress->HairGravity=.86f;
+                            Dress->bFitHairAtJaw=true;
+                        }
                         if (!Dress->PortraitFinish && Smile &&
                             FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/M_SmileFace")))
                         {

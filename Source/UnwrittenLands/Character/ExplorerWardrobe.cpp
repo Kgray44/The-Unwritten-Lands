@@ -66,15 +66,17 @@ struct FExplorerHair
     bool bReset=true;
 
     void Update(const UStaticMeshComponent& Head, UMaterialInstanceDynamic& Mat, double Dt,
-                float Saturation, const FExplorerAppearance& Look, float Response, FVector& Out)
+                float Saturation, const FExplorerAppearance& Look, float Response, float Gravity, FVector& Out)
     {
         CSV_SCOPED_TIMING_STAT_GLOBAL(WandererHair);
         if (Dt<=0.) return;
         static const FName Params[]={ TEXT("HairDrift"), TEXT("TempleL"), TEXT("TempleR") };
         static const FVector Anchors[]={ {-8.,0.,6.}, {3.,-8.,9.}, {3.,8.,9.} };
         const FTransform Frame=Head.GetComponentTransform();
-        const bool Reorient=Response>0.f && ExplorerDynamics::HeadCut(Frame.GetRotation() | PreviousFacing);
+        const bool Reorient=(Response>0.f || Gravity>0.f) && ExplorerDynamics::HeadCut(Frame.GetRotation() | PreviousFacing);
         PreviousFacing=Frame.GetRotation();
+        const FVector Up=Frame.GetRotation().GetAxisZ();
+        const FVector Transverse=Up*Up.Z-FVector::UpVector;
         const FVector Front=Head.GetForwardVector();
         Mat.SetVectorParameterValue(TEXT("Facing"),FLinearColor(Front.X,Front.Y,Front.Z));
         for (int i=0;i<3;++i)
@@ -100,7 +102,14 @@ struct FExplorerHair
             {
                 const FVector Air=Lock.Wind-(Travel*(.01/Dt)).GetClampedToMaxSize(15.);
                 const ExplorerDynamics::FHairSpring Spring(i,Saturation,Look.HairResponse);
-                const FVector Goal=(Air*Spring.Catch).GetClampedToMaxSize(Spring.Reach);
+                FVector Goal=Air*Spring.Catch;
+                if (Gravity>0.f)
+                {
+                    const double Free=ExplorerDynamics::FHairSpring::FreeLengthCm(i,Gravity,
+                        Saturation,Look.RainClumping);
+                    Goal+=(Transverse*Free).GetClampedToMaxSize(1.6);
+                }
+                Goal=Goal.GetClampedToMaxSize(Spring.Reach);
                 Spring.Advance(Lock.Drift,Lock.Rate,Goal,Dt);
                 Lock.Drift=Lock.Drift.GetClampedToMaxSize(2.5);
             }
@@ -619,6 +628,7 @@ void UExplorerWardrobe::BeginPlay()
                                                  Bind.UnrotateVector(HeadOffset)));
         Portrait->RegisterComponent();
         Face=Portrait->CreateDynamicMaterialInstance(0,PortraitFinish.Get());
+        if (Face && bFitHairAtJaw) Face->SetScalarParameterValue(TEXT("JawContact"),1.f);
         Hair=MakeShared<FExplorerHair>();
         SetAppearance(Appearance);
     }
@@ -897,7 +907,7 @@ void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorCompon
         if (!Gear->bHasSample || (bHidden && !bNearView) || !Portrait->WasRecentlyRendered(.6f))
             Hair->bReset=true;
         else
-            Hair->Update(*Portrait,*Face,Delta,HairWetness,Appearance,TurnResponse,HairDrift);
+            Hair->Update(*Portrait,*Face,Delta,HairWetness,Appearance,TurnResponse,HairGravity,HairDrift);
     }
     if (!Mantle || !IsValid(Cloak) || !Cloak->IsVisible()) return;
     auto& M=*Mantle;

@@ -141,6 +141,14 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Portrait", meta=(ClampMin="0", ClampMax="1"))
     float TurnResponse = 0.f;
 
+    // Keep some of the weight of the cut in world space during head tilts.
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Portrait", meta=(ClampMin="0", ClampMax="1"))
+    float HairGravity = 0.f;
+
+    // The Wren underlayer and the matching JawContact material control.
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Portrait")
+    bool bFitHairAtJaw = false;
+
     UPROPERTY(BlueprintReadOnly, Category="Portrait")
     float LidTension = 0.f;
     UPROPERTY(BlueprintReadOnly, Category="Portrait")
