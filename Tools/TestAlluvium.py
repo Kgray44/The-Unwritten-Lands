@@ -5,10 +5,34 @@ from Alluvium import sorted_bed, CONTROLS
 from Loam import loam
 from Riverbed import riverbed
 from StrandSand import transform
+from StreamDeposits import deposits
 from WildFloor import FLOOR
 
 
 class AlluvialLayer(unittest.TestCase):
+    def test_stream_deposits(self):
+        original=loam(sorted_bed(riverbed(transform(FLOOR))))
+        candidate=deposits(original)
+        self.assertEqual(candidate.count("saturate(SedimentVariety)"),1)
+        self.assertEqual(candidate.count("dot(tilt,normWeight)"),1)
+        for token in ("for (","uint3 bits","ddx(","ddy(","texture","sincos("):
+            self.assertEqual(original.count(token),candidate.count(token))
+        self.assertEqual(original.split("float gravel = ")[1].split("{")[0],
+                         candidate.split("float gravel = ")[1].split("{")[0])
+        self.assertEqual(original[original.index("    turf *= 1.-gravel;"):original.index("        float2 halfSize")],
+                         candidate[candidate.index("    turf *= 1.-gravel;"):candidate.index("        float2 halfSize")])
+        self.assertEqual(original[original.index("        float shape ="):],
+                         candidate[candidate.index("        float shape ="):].replace(".14+.23*variety*j",".14"))
+        # Include the outer contact shade radius at maximum jitter.
+        self.assertIn("float2(.087+.068*h.x,.052+.060*h.y)",candidate)
+        self.assertLess(.27+math.sqrt(2.12)*max(.087+.068,.052+.060),.5)
+        self.assertIn("slope = lerp(slope,bedNormal,gravel*variety);",candidate)
+        self.assertIn("bedTilt.x = visible*weightedTilt",candidate)
+        self.assertIn("bedTilt.y = visible*weightedTilt",candidate)
+        for bad in (candidate,original+original,original.replace("float bar","float fan"),FLOOR):
+            with self.assertRaises(ValueError):
+                deposits(bad)
+
     def test_loam_scope(self):
         original=sorted_bed(riverbed(transform(FLOOR)))
         candidate=loam(original)

@@ -26,7 +26,8 @@ if "-WakeTrial" in args:
     mat=u.load_asset("/Game/UnwrittenLands/Environment/M_CreekWake")
     assert mat
     gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("creek_material",mat)
-bank_trials={"-CreekTrial":"MI_Riverbed","-SedimentTrial":"MI_Alluvium","-LoamTrial":"MI_Loam"}
+bank_trials={"-CreekTrial":"MI_Riverbed","-SedimentTrial":"MI_Alluvium",
+             "-LoamTrial":"MI_Loam","-DepositTrial":"MI_StreamDeposits"}
 selected=[name for flag,name in bank_trials.items() if flag in args]
 if selected:
     assert len(selected)==1
@@ -89,10 +90,26 @@ def tick(dt):
             recipe=island.get_editor_property("recipe")
             if selected:
                 assert island.get_editor_property("bank_material").get_name()==selected[0]
+            elif "-DepositBed" in args:
+                assert island.get_editor_property("bank_material").get_name()=="MI_StreamDeposits"
             elif "-LoamBed" in args:
                 assert island.get_editor_property("bank_material").get_name()=="MI_Loam"
             elif "-SortedBed" in args:
                 assert island.get_editor_property("bank_material").get_name()=="MI_Alluvium"
+            if "-SlateStudy" in args or "-DepositTrial" in args or "-DepositBed" in args:
+                soil=island.get_component_by_class(u.GenesisTerrain).get_material(0)
+                assert isinstance(soil,u.MaterialInstanceDynamic)
+                value=soil.get_scalar_parameter_value
+                assert abs(value("SlateContrast")-.53)<.001
+                cover=value("GravelCover")
+                if "-SlateStudy" in args:
+                    assert island.get_editor_property("bank_material").get_name()=="MI_Loam"
+                    soil.set_scalar_parameter_value("SlateContrast",.32)
+                    assert abs(value("SlateContrast")-.32)<.001
+                else:
+                    assert abs(value("SedimentVariety")-1.)<.001
+                assert abs(value("GravelCover")-cover)<.001
+                u.log(f"GENESIS_SLATE contrast={value('SlateContrast'):.3f} cover={cover:.3f}")
             u.log("GENESIS_RILL recipe "+str(tuple(recipe.get_editor_property(name)
                                                    for name in ("seed","radius","relief","version"))))
             assert not island.sample_environment(pawn.get_actor_location()).water.valid
