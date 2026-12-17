@@ -1,0 +1,53 @@
+#pragma once
+
+#include "../Horizon.h"
+#include "WayfinderHUD.generated.h"
+
+class SWayfinderMenu;
+class FWayfinderSession;
+
+// Selected explicitly by the test URL. Windward's normal mode remains Core's.
+UCLASS()
+class AWayfinderMode : public AHorizonMode
+{
+    GENERATED_BODY()
+public:
+    AWayfinderMode();
+};
+
+UCLASS(Blueprintable)
+class AWayfinderHUD : public AWaymarkHUD
+{
+    GENERATED_BODY()
+public:
+    UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Wayfinder|Ink")
+    FLinearColor SlateSea = FLinearColor::FromSRGBColor(FColor(13,32,40));
+    UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Wayfinder|Ink")
+    FLinearColor Paper = FLinearColor::FromSRGBColor(FColor(251,244,224));
+    UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Wayfinder|Ink")
+    FLinearColor Brass = FLinearColor::FromSRGBColor(FColor(234,199,138));
+    UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Wayfinder|Motion", meta=(ClampMin="0",ClampMax="0.4"))
+    float RevealSeconds = .18f;
+
+    UFUNCTION(BlueprintCallable, Category="Wayfinder")
+    void OpenFieldMenu();
+    UFUNCTION(BlueprintCallable, Category="Wayfinder")
+    void CloseFieldMenu();
+    UFUNCTION(BlueprintPure, Category="Wayfinder")
+    bool IsFieldMenuOpen() const { return Menu.IsValid(); }
+
+    virtual void BeginPlay() override;
+    virtual void DrawHUD() override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    TSharedPtr<FWayfinderSession> Session;
+private:
+    TSharedPtr<SWayfinderMenu> Menu;
+    TWeakObjectPtr<UGameViewportClient> Viewport;
+    TWeakObjectPtr<ULocalPlayer> Player;
+    bool HadCursor = false;
+    bool OwnPause = false;
+    void TryFrontDoor();
+    void PossessionChanged(APawn*);
+    void ReleaseMenu(bool RestoreFocus);
+    FTimerHandle ArrivalTimer;
+};
