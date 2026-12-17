@@ -46,14 +46,16 @@ MEADOW = re.compile(r'-meadowpulse|GENESIS_MEADOW_PULSE', re.I)
 STEADY = re.compile(r'-(?:Steady|Reverse)Meadow|GENESIS_MEADOW_STEADY', re.I)
 TIDAL = re.compile(r'-(?:CoarseOutlet|OutletCost|SurfaceDemand)|GENESIS_TIDAL_(?:VIEW|COST)', re.I)
 OTHER_COAST = re.compile(r'-(?:ShoreRows|CompareJet|OutletFaces|OutletBlendReview|OutletLaceReview|OutletSprayReview|'
-                          r'OutletSprayAudit|HideOutletSpray|HardFoamJoin|HardRainJoin|RingSweep|ClassicWalker|'
+                          r'OutletSprayAudit|HideOutletSpray|HardFoamJoin|HardRainJoin|RingSweep|StepBurst|HideStepSpray|'
                           r'StepReview|WaterBeadAudit|HideWaterBeads)|'
                          r'GENESIS_BEAD\b|'
                          r'GENESIS_(?:SHORE_ROWS|JET_PAIR|TIDAL_FACES|TIDAL_BLEND|TIDAL_LACE|SPRAY_VIEW|FOAM_STRENGTH)', re.I)
 
 
 def exclude_staging(text, *, creek_lens=False, shadow_pulse=False, meadow_pulse=False, steady=None,
-                    outlet_cost=False):
+                    outlet_cost=False, classic=False):
+    if ("-classicwalker" in text.lower()) != classic:
+        raise ValueError("Separate the ClassicWalker comparison")
     if steady is not None and (not meadow_pulse or steady not in ("direct", "reverse")):
         raise ValueError("Invalid steady meadow selection")
     # 049 can change the build order without emitting a receipt. Ordinary
@@ -83,7 +85,9 @@ def pace(values, target):
 
 def read_csv(path, long_run=False, expected_id=None, *, check_command=None, creek_lens=False, shadow_pulse=False,
              fir_arm=None, rain_profile=False, view_audit=False, meadow_pulse=False, steady=None,
-             outlet_cost=False, stat_counts=False, surface=False):
+             outlet_cost=False, stat_counts=False, surface=False, classic=False):
+    if classic and (not creek_lens or not check_command or long_run):
+        raise ValueError("Use the verified paired ClassicWalker route")
     if surface and (not outlet_cost or not check_command or stat_counts or long_run):
         raise ValueError("Use the dedicated surface demand route")
     if stat_counts and not outlet_cost:
@@ -180,7 +184,7 @@ def read_csv(path, long_run=False, expected_id=None, *, check_command=None, cree
             FirTrial.control(command, fir_arm)
             ViewEvidence.control(command, view_audit)
             exclude_staging(command, creek_lens=creek_lens, shadow_pulse=shadow_pulse,
-                            meadow_pulse=meadow_pulse, steady=steady, outlet_cost=outlet_cost)
+                            meadow_pulse=meadow_pulse, steady=steady, outlet_cost=outlet_cost, classic=classic)
             check_steady(command, steady)
             pulse = [s.strip('"') for s in command.split() if MEADOW.search(s)]
             if pulse != (["-MeadowPulse"] if meadow_pulse else []):
