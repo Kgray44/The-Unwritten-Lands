@@ -141,48 +141,60 @@ int main()
     f.Dry=noon;
     cloth.Expose(f,60.);
     assert(cloth.Moisture[Hem]<.06f);
-    float peak=0;
-    for(int i=0;i<1800;++i)
+    const auto prepared=cloth;
+    const Frame dryWeather=f;
+    for (bool moveShoulders : {false,true})
     {
-        f.Wind={i%300<150 ? -2300.f : 2300.f,910.f,0};
-        f.Gust=1;
-        f.Velocity={i%180<90 ? 760.f : -760.f,0,i%80<40 ? -550.f : 550.f};
-        f.YawRate=i%240<120 ? 11.f : -11.f;
-        f.Floor=-115;
-        f.Sea=i%120<60 ? -80.f : -300.f;
-        f.Pack=i>900;
-        f.Ankles[0].x=std::sin(i*.14f)*46;
-        for (int side=0;side<2;++side)
+        cloth=prepared;
+        f=dryWeather;
+        std::puts(moveShoulders ? "Moving shoulders" : "Neutral shoulders");
+        float peak=0;
+        for(int i=0;i<1800;++i)
         {
-            const float sign=side ? 1.f : -1.f;
-            const Point elbow={-5+sign*24.f*std::sin(i*.14f),24*sign,-31};
-            f.Sleeves[2*side].Fit({-2,17*sign,-6},elbow,10.f);
-            f.Sleeves[2*side+1].Fit(elbow,elbow+Point{21,sign,-15},8.5f);
+            f.Wind={i%300<150 ? -2300.f : 2300.f,910.f,0};
+            f.Gust=1;
+            f.Velocity={i%180<90 ? 760.f : -760.f,0,i%80<40 ? -550.f : 550.f};
+            f.YawRate=i%240<120 ? 11.f : -11.f;
+            f.Floor=-115;
+            f.Sea=i%120<60 ? -80.f : -300.f;
+            f.Pack=i>900;
+            f.Ankles[0].x=std::sin(i*.14f)*46;
+            const float raise=moveShoulders ? 10.5f*(1.f+std::sin(i*.065f)) : 0.f;
+            f.ShoulderTilt=moveShoulders ? 4.f*std::sin(i*.11f) : 0.f;
+            for (int side=0;side<2;++side)
+            {
+                const float sign=side ? 1.f : -1.f;
+                const Point elbow={-5+sign*24.f*std::sin(i*.14f),24*sign,-31.f+raise};
+                f.Sleeves[2*side].Fit({-2,17*sign,-6},elbow,10.f);
+                f.Sleeves[2*side+1].Fit(elbow,elbow+Point{21,sign,-15},8.5f);
+            }
+            f.FollowSleeves(Cloth::Step,i==0);
+            assert(f.MantleLift>=0.f && f.MantleLift<=2.8f);
+            if (i%9==0) cloth.Expose(f,.1);
+            cloth.Advance(f);
+            for(int k=Cloth::W;k<Cloth::N;++k)
+            {
+                const Point p=cloth.Position[k];
+                assert(std::isfinite(p.Square()) && p.z>=-113.01 && p.x<=.01);
+                assert(p.z<cloth.Position[k%Cloth::W].z);
+                for (int side : {0,2})
+                    assert((p-f.Sleeves[side+1].Start).Square()>=99.99f);
+                if (k==Hem) assert(p.z < -33.f);
+                peak=std::max(peak,p.Square());
+            }
         }
-        if (i%9==0) cloth.Expose(f,.1);
-        cloth.Advance(f);
-        for(int k=Cloth::W;k<Cloth::N;++k)
-        {
-            const Point p=cloth.Position[k];
-            assert(std::isfinite(p.Square()) && p.z>=-113.01 && p.x<=.01);
-            assert(p.z<cloth.Position[k%Cloth::W].z);
-            for (int side : {0,2})
-                assert((p-f.Sleeves[side+1].Start).Square()>=99.99f);
-            if (k==Hem) assert(p.z < -33.f);
-            peak=std::max(peak,p.Square());
-        }
+        std::printf("Peak distance %.2f cm\n",std::sqrt(peak));
+        std::fflush(stdout);
+        assert(peak<170*170);
+        f={};
+        for(int i=0;i<540;++i) cloth.Advance(f);
+        const Point settled=cloth.Position[Hem]-still;
+        std::printf("Settlement difference x %.2f y %.2f z %.2f\n",settled.x,settled.y,settled.z);
+        std::fflush(stdout);
+        assert(settled.Square()<4.f);
+        cloth.Reset();
+        assert(cloth.Position[Hem].x==cloth.Rest[Hem].x);
     }
-    std::printf("Peak distance %.2f cm\n",std::sqrt(peak));
-    std::fflush(stdout);
-    assert(peak<170*170);
-    f={};
-    for(int i=0;i<540;++i) cloth.Advance(f);
-    const Point settled=cloth.Position[Hem]-still;
-    std::printf("Settlement difference x %.2f y %.2f z %.2f\n",settled.x,settled.y,settled.z);
-    std::fflush(stdout);
-    assert(settled.Square()<4.f);
-    cloth.Reset();
-    assert(cloth.Position[Hem].x==cloth.Rest[Hem].x);
     std::puts("PASS");
 }
 #endif

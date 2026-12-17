@@ -269,8 +269,13 @@ struct Cloth
                 // The folded yoke resists bending back over the neck.
                 // Limit the angle relative to the sewn edge, allowing more
                 // freedom towards the hem. Floor contact takes precedence.
-                const float length=anchor.z-Rest[k].z;
-                const float rise=anchor.z-.21f*length-.38f*std::min(20.f,length);
+                // A sleeve can pull the seam up without lifting the whole
+                // rear skirt over the belt. Fade the extra allowance with
+                // drop, restoring the rest limit below the knee.
+                const float ease=.125f*std::max(0.f,90.f+Rest[k].z);
+                const float origin=std::min(anchor.z,Rest[k%W].z+ease);
+                const float length=origin-Rest[k].z;
+                const float rise=origin-.21f*length-.38f*std::min(20.f,length);
                 Position[k].z=std::min(Position[k].z,rise);
                 Project(Position[k],f);
             }
