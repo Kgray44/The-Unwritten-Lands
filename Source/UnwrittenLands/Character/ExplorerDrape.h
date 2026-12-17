@@ -275,7 +275,16 @@ struct Cloth
                 *(1.f-.76f*wet)*(relative.x>0.f ? .38f : 1.f);
             const float pressure=through*std::min(4.3f,.0055f*std::abs(through));
             const Point shear={flow.x*.26f,flow.y*.81f,flow.z*.24f};
-            AirLoad[k]=((normal*(pressure+wake)+shear)*(f.Catch/(1.f+1.65f*wet))).Limit(3100.f);
+            // A tailwind presses the centre against the back. At the
+            // edges air spills around both faces of the free cloth. The
+            // pressure there reverses with the same convected wake even
+            // when normal drag at the middle has already saturated.
+            const Point broad=((normal*(pressure+wake)+shear)*(f.Catch/(1.f+1.65f*wet))).Limit(3100.f);
+            const float spill=w.z*w.z*v*std::clamp(relative.x/750.f,0.f,1.f);
+            const float shed=(a*w.x+b*w.y)*.83f+.41f*(b*w.x-a*w.y);
+            const float force=spill*head*3.2f*(1.f-.65f*wet)*shed;
+            const Point edge={-force,force*.9f*w.z,force*.14f};
+            AirLoad[k]=(broad*(1.f-.45f*spill)+edge*f.Catch).Limit(3100.f);
         }
     }
 

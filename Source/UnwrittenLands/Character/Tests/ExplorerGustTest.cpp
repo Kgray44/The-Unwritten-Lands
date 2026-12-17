@@ -101,6 +101,45 @@ struct Stats
     }
 };
 
+static void CheckFreeEdge(float speed,float wet)
+{
+    Cloth cape;
+    cape.Fit(112.f,83.f,wet);
+    Frame f;
+    f.Gust=f.HemGust=.67f;
+    f.Wind={speed,.12f*speed,0.f};
+    constexpr int W=Cloth::W;
+    float lo[2]={1000.f,1000.f},hi[2]={-1000.f,-1000.f};
+    float bottom[2]={1000.f,1000.f},top[2]={-1000.f,-1000.f};
+    Stats sample;
+    for (int step=0;step<810;++step)
+    {
+        cape.Advance(f,step==0);
+        sample.Observe(cape,true,true);
+        if (step<450) continue;
+        const auto& p=cape.Position;
+        for (int side=0;side<2;++side)
+        {
+            const int mid=17*W+side*(W-1);
+            const float corner=p[mid+3*W].x;
+            const float bend=p[mid].x-.5f*(p[mid-3*W].x+corner);
+            lo[side]=std::min(lo[side],bend);
+            hi[side]=std::max(hi[side],bend);
+            bottom[side]=std::min(bottom[side],corner);
+            top[side]=std::max(top[side],corner);
+        }
+    }
+    std::printf("back wind %.1f wet %.2f left/right travel %.2f %.2f cm bend %.2f %.2f cm\n",
+        speed,wet,top[0]-bottom[0],top[1]-bottom[1],hi[0]-lo[0],hi[1]-lo[1]);
+    std::fflush(stdout);
+    assert(sample.Folds==0);
+    for (int side=0;side<2;++side)
+    {
+        if (speed==0.f) assert(top[side]-bottom[side]<.1f);
+        else assert(hi[side]-lo[side]>1.f && top[side]-bottom[side]<35.f);
+    }
+}
+
 static Stats Run(bool aero,float wet)
 {
     Frame f;
@@ -181,6 +220,8 @@ int main()
     Stats seat;
     seat.Observe(cape,true,true);
     assert(seat.Folds==0 && Crossings(cape)==0);
+    for (float wind : {0.f,500.f,1040.f})
+        for (float wet : {0.f,.35f,1.f}) CheckFreeEdge(wind,wet);
     const auto original=Run(false,0.f), dry=Run(true,0.f), wet=Run(true,1.f);
     std::fflush(stdout);
     assert(dry.Folds==0 && wet.Folds==0);
