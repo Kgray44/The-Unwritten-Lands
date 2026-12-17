@@ -111,6 +111,8 @@ struct Frame
         const float goal=2.8f*std::min(raised(0),raised(2));
         const float rate=goal>MantleLift ? 42.f : 21.f;
         MantleLift+=(goal-MantleLift)*(reset ? 1.f : 1.f-std::exp(-seconds*rate));
+        // Let the extra work on the caps sleep after an arm raise.
+        if (goal==0.f && MantleLift<.001f) MantleLift=0.f;
     }
 
     void FitSleeves(const Arms& prior,const Arms& current,float alpha)

@@ -63,6 +63,8 @@ int main()
         arms[4].z=-33;
         for (int i=0;i<25;++i) pose(false);
         assert(raised.MantleLift<.01f);
+        for (int i=0;i<15;++i) pose(false);
+        assert(raised.MantleLift==0.f);
         pose(true);
         assert(raised.MantleLift==0);
         std::printf("EXPLORER_MANTLE PASS pinned=%d lift=%.3f cm\n",Cloth::W,prior);
