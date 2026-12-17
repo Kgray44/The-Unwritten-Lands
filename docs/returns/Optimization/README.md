@@ -40,6 +40,7 @@ Core merged PR 6 and granted the primary optimization lease role at `68ef625`. T
 |---|---|---|---|
 | [O01 bank](O01-Bank.md) | `bf1e874` | PASS 351,863 decisions across 25 recipes | Try the opt-in broad phase first, check transforms and total build |
 | [O02](O02.md) | `637e443`, `bd417db` | PASS legacy and current lattice, scheduling and seams | Keep full-island seam reuse separate from early blocks |
+| [O02 creek](O02.md#033-creek-vertex-trial--78747a6) | `78747a6` | PASS 855,789 exact vertices, 12.7–16.4% shorter median vertex pass | Test whole B11 separately from the kernel |
 | [O03](O03.md) | `41cb94a` | PASS direction replay, visible stepping risk | Keep existing lighting, compare transition traces |
 | [O04](O04.md) | `13605fa`, `066c91a` | PASS coefficient replay, FAIL equivalent-detail geometry | Test only the coefficient proposal, keep geometry |
 | [O07](O07.md) | `ce1ad86` | PASS menu replay, mixed timing results | Retain I01 ticker work, measure after integration |
@@ -48,3 +49,9 @@ Core merged PR 6 and granted the primary optimization lease role at `68ef625`. T
 | [O10](O10.md) | `699865c` | PASS six ID-matched editor captures and hitch context | Trace the 033 cluster on a fixed route before attribution |
 
 **NOT RUN** for production gains, fresh GPU timings or package acceptance. During this return the local 033 work introduced an estuary. Repeat O04's B06 contact checks at the outlet using both original ocean and carved bed depth. Core's new creek bounds in floor queries are independent of the O01 fir placement loop. Use the actual revision and asset identity on every run.
+
+## Core handoff observed during 034
+
+The local Core work in progress selects the O00 headers, a player handoff from O06 and the [O05 elapsed clock](https://github.com/Kgray44/The-Unwritten-Lands/pull/7). Treat this as a partial integration pending Core's own revision and checks. Avoid reapplying patches over that work. No live contention, complete observatory UI or sustained perf claim.
+
+**PASS** for the recession-rate check on Core's closed 034 Elapsed30 and Elapsed60 PIE logs, 0.8022 and 0.8000 cm per game second over 12.049 and 12.006 seconds. Base30 and Base60 measured 0.3098 and 0.1787. All four crested at 78.96 cm. **FAIL** for the earlier Control30 harness, which sampled before the sea blend settled. These screenshot runs measure a material parameter. Keep them out of frame comparisons. Visual acceptance, variable-step play and matched native engine overhead remain open.
