@@ -285,3 +285,35 @@ Each fraction is rows at or above 25 ms / rows in that segment. The reader prese
 An elevated render wait preceded a slow row 113/125 times (90.4%), against 173/1,246 (13.9%) for positive shorter waits. Of the 113, 55 began after a row below 25 ms. Only 113 of 323 slow rows had this precursor. Zero wait samples are distinct and may represent absent activity. These are exploratory thresholds on the same captures used to choose them. Consecutive frames are dependent and CPU and GPU measurements overlap. RenderThreadTime is smaller than its RDG scope on every retained row. No reliable subtraction, wall-clock alignment, wait cause or workload attribution follows.
 
 Next compare matched alternating captures of 056 and 057 with fixed power, load, output and internal resolution, VSync, caps, role arrangement and input path. Capture a short Insights trace of thread scheduling, task prerequisites, frame synchronization and RHI/GPU work separately from the baseline. Inspect both long waits and slow frames with no long prior wait. Test the same thresholds on held-out captures. Core alone controls live admission and publication.
+
+## 066 · Cloud pass comparison before sprint release
+
+Reader `65f24a8` adds `first_14_sprint` to the verified Opening route. It spans raw [5,19), the longest common prefix after trim and before sprint release on these five runs. It is absent when release comes earlier. The separate `phases.sprint` window uses every retained row before release. The prefix length was selected after inspecting the two incidents. It is a diagnostic comparison, with no independent trigger threshold.
+
+**PASS** for medians recalculated from raw columns on the closed captures. Timings are ms except for the elapsed column. Every reported scope below has 14 positive observations per prefix. All 70 rows had two cloud ticks each. Ticks do not count GPU dispatches or identify the view.
+
+| Run | Elapsed s | Frame | GPU | Cloud shadow | Cloud | Shadow depths | Reconstruction | Compose | Water | Post |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 039-Pair | 1.4822 | 106.38 | 103.44 | 66.892 | 20.935 | 3.834 | .033 | .054 | .193 | .336 |
+| 039-PairRepeat | .2966 | 20.56 | 15.72 | .607 | .476 | 3.594 | .035 | .060 | .191 | .367 |
+| 065-Host | 1.4906 | 105.96 | 104.27 | 66.686 | 23.088 | 3.852 | .036 | .055 | .197 | .329 |
+| 065-Repeat | .4350 | 31.15 | 15.21 | .576 | .471 | 3.734 | .032 | .057 | .180 | .341 |
+| 066-Host | .4355 | 31.51 | 16.03 | .587 | .478 | 3.745 | .035 | .058 | .195 | .354 |
+
+The 039 incident's median shadow and cloud times were 110.2× and 44.0× the corresponding repeat. On 065 they were 115.7× and 49.1×. Whole-sprint ratios were still 106.4× / 37.2× on 039 (14 vs 93 rows) and 110.8× / 44.1× on 065 (16 vs 74). In the common prefix median total RHI draws were 514 vs 505.5 and 529.5 vs 533. The much smaller changes in ordinary shadow depths, reconstruction, composition, water and post-processing point to inspecting the two cloud scopes first. Do not add overlapping scopes, align their peaks by force, assume matching thermal state or treat the 066 control as a fix.
+
+On the installed UE 5.9 renderer, `VolumetricCloudRendering.cpp` around 1982 groups cloud tracing for shadow and sky AO with conditional filtering in the same GPU scope. The main cloud path around 2735 can use different view and compute paths. The CSV cannot distinguish the shader, view, light, history reset or filter responsible. For the next Core trace, start before the first world view, preserve the original controls and inspect CloudShadow, CloudSkyAO, temporal and spatial filtering, empty space skipping and CloudView by view and queue. Include actual render extents, material fallback, mask requests, residency and clocks. **NOT RUN** for attribution or any production change. Keep shadows enabled. To roll back the reader, revert the two scoped files in `65f24a8`.
+
+## 058–066 · Test the earlier wait thresholds on later captures
+
+The 057 observation used a render thread EventWait of at least 5 ms and an engine frame of at least 25 ms. Keep those thresholds unchanged. The later sample contains 058-Baseline, 060-Pair, 061-Pair and Host, 062-Pair, 063-Pair and Host, 064-Host, 065-Host and Repeat and 066-Host. It excludes pulse, steady-grass experiments and standalone routes. Builds differ. These are ordered samples within runs and the two-world process shares work.
+
+Across 5,434 retained rows, 1,309 reached 25 ms. Whole-route following-row counts were 418/466 (89.7%) after a high wait and 781/4,302 (18.2%) after a shorter positive wait. To test new slowdowns, keep only adjacent rows in the same input phase where the first is below 25 ms. Sum `below_then_slow` and divide by the sum of `n - same` for each RenderThread group in `wait_neighbors.phases`. No wait samples were blank.
+
+| Prior wait | New slow rows / eligible | Fraction |
+|---|---:|---:|
+| At least 5 ms | 159 / 196 | 81.1% |
+| Positive below 5 ms | 371 / 3,378 | 11.0% |
+| Reported zero | 56 / 516 | 10.9% |
+
+All 11 runs had a higher observed fraction for elevated waits than for shorter positive waits. Yet just 159 of the 586 onsets (27.1%) followed an elevated wait. On the two bad cloud openings, frame time was already high at capture start. This test cannot detect that onset. UE 5.9 WindowsPlatformProcess.cpp around 2217 wraps an event wait, and CsvProfiler.h around 146 tracks eligible positive timeouts. The default EventWait name cannot resolve a prerequisite. Match an onset with a long wait to one without it in the next thread trace. Include scheduling, task completion and RHI queue work. **NOT RUN** for cause. Never use these counts to disable work automatically.

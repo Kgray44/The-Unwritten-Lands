@@ -361,3 +361,9 @@ The initial 065 source composition refused seven stale trial checks. Reviewed up
 [O05](O05.md#066--fixed-camera-wet-contact-windows) · [#30](https://github.com/Kgray44/The-Unwritten-Lands/pull/30) `3137830` proposes a Development Editor observer. Reader `6476879` resolved four 120-update intervals on stock Storm. The final two gave 166 and zero creek hits respectively. Compare contact types and elapsed time along with probe volume. No rain tuning or live editor change.
 
 **PASS** for 268 combined tests with Core `a31d225`, including the new five source and five reader tests, exact agreement of all 14 observer fields, the same 27 closed editor captures and 26 packaged smoke logs. All three arm selectors rejected the uninstrumented archive. **NOT RUN** for a compiled observer or measured benefit. Keep Core's existing visual and gameplay evidence separate. The player retained priority.
+
+## 066 · Opening passes and wait timing
+
+[O03 and O00](O03-Opening.md#066--cloud-pass-comparison-before-sprint-release) · `65f24a8` on `codex/optimization-trials` compares the same first 14 retained sprint rows and the complete pre-release segment. Median cloud shadow cost exceeded the corresponding repeat by more than 100× in both incidents and both comparisons. Ordinary shadow, water and post-processing scopes showed much smaller changes. A separate test on 11 later runs found that 159/586 new slow rows followed elevated render waits in the same input phase.
+
+**PASS** for 270 combined tests against `a31d225`, 27 closed timing captures, 26 packaged smoke records and independent recalculation of 14 scope medians for both windows on five runs. **FAIL** for opening frame pacing. **NOT RUN** for causal attribution, live profiling or an integrated speedup. Core retains the unchanged render controls. Next inspect the per-view cloud and wait paths before a quality change.
