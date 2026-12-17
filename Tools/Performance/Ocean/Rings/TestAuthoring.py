@@ -21,7 +21,14 @@ class Pin:
 
 class AuthorTest(unittest.TestCase):
     def test_duplicate_only(self):
+        self.exercise(False)
+        self.exercise(True)
+
+    def exercise(self, outlet):
         source, rise = Rings.stock()
+        base_name = "M_RiverOutlet" if outlet else "M_CreekFacets"
+        if outlet:
+            rise += "// synthetic outlet"
         directory = "/Game/UnwrittenLands/Environment"
 
         def material(name):
@@ -29,10 +36,10 @@ class AuthorTest(unittest.TestCase):
             return SimpleNamespace(color=pin, specular=pin, offset=Pin(rise),
                                    get_path_name=lambda: directory+"/"+name+"."+name)
 
-        for case in ("exists", "base-path", "edited", "missing", "alias", "wrong-path",
+        for case in ("exists", "changed", "base-path", "edited", "missing", "alias", "wrong-path",
                      "shared", "unwired", "rise", "success"):
-            with self.subTest(case=case):
-                base = material("Other" if case == "base-path" else "M_CreekFacets")
+            with self.subTest(case=case, outlet=outlet):
+                base = material("Other" if case == "base-path" else base_name)
                 trial = material("Other" if case == "wrong-path" else Trial.NAMES["age"])
                 if case == "shared":
                     trial.color = trial.specular = base.color
@@ -43,7 +50,7 @@ class AuthorTest(unittest.TestCase):
                 if case == "rise":
                     trial.offset.code += " "
                 api = Mock()
-                api.does_asset_exist.return_value = case == "exists"
+                api.does_asset_exist.side_effect = [case == "exists", outlet != (case == "changed")]
                 api.load_asset.return_value = base
                 api.duplicate_asset.return_value = {"alias": base, "missing": None}.get(case, trial)
                 check = Mock()
@@ -52,21 +59,23 @@ class AuthorTest(unittest.TestCase):
                     "unreal": SimpleNamespace(MaterialProperty=props),
                     "CoastMaterials": SimpleNamespace(ROOT=directory, MEL=SimpleNamespace(get_material_property_input_node=getattr)),
                     "Spindrift": SimpleNamespace(assets=api, tools=api, finish=api.finish),
-                    "Performance.Ocean.Rings.Rings": SimpleNamespace(ASSET=Rings.ASSET, ROOT=Rings.ROOT, stock=lambda: (source, rise),
-                                                                   variant=Rings.variant, verify_binary=check),
+                    "Performance.Ocean.Rings.Rings": SimpleNamespace(
+                        ASSET=Rings.ASSET, OUTLET=Rings.OUTLET, ROOT=Rings.ROOT,
+                        stock=Mock(return_value=(source, rise)), variant=Rings.variant, verify_binary=check),
                 }
                 with patch.dict("sys.modules", modules):
                     if case == "success":
-                        exec(Trial.authoring("age"), {})
+                        exec(Trial.authoring("age", outlet=outlet), {})
                         api.finish.assert_called_once_with(trial)
                         self.assertEqual(trial.color.code, Rings.variant(source, "age"))
                         self.assertEqual(trial.color.edits, ["code"])
                     else:
                         with self.assertRaises(RuntimeError):
-                            exec(Trial.authoring("age"), {})
+                            exec(Trial.authoring("age", outlet=outlet), {})
                         api.finish.assert_not_called()
                         self.assertFalse(trial.color.edits)
-                check.assert_called_once_with(Rings.ROOT/Rings.ASSET)
-                if case in ("exists", "base-path", "edited"):
+                check.assert_called_once_with(Rings.ROOT/(Rings.OUTLET if outlet else Rings.ASSET), outlet=outlet)
+                modules["Performance.Ocean.Rings.Rings"].stock.assert_called_once_with(outlet=outlet)
+                if case in ("exists", "changed", "base-path", "edited"):
                     api.duplicate_asset.assert_not_called()
                 self.assertFalse(base.color.edits or base.offset.edits or trial.offset.edits)

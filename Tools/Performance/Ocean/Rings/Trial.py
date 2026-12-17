@@ -3,22 +3,29 @@ import argparse
 import difflib
 from hashlib import sha256
 
-from .Rings import ASSET, LIMITS, ROOT, stock, variant, verify_binary
+from .Rings import ASSET, OUTLET, LIMITS, ROOT, stock, variant, verify_binary
 
 REVIEW = "Content/Python/CreekReview.py"
+OUTLET_DIGEST = "ee82728738bd5d2e87c8a603b271114b9c314e7f1b7251879166522f9c2486dd"
 DIGEST = "6144c8147d734299ec25d7710d09fbe7d85486430733f0dbac9e63307b37a268"
 NAMES = {k: "M_CreekRing"+k.title() for k in LIMITS}
 FLAGS = {k: "-Ring"+k.title()+"Trial" for k in LIMITS}
 
 
-def patch(text):
-    if sha256(text.encode()).hexdigest() != DIGEST:
+def uses_outlet(text):
+    digest = sha256(text.encode()).hexdigest()
+    if digest not in (DIGEST, OUTLET_DIGEST):
         raise ValueError("Recheck water selection and pin validation at the new revision")
+    return digest == OUTLET_DIGEST
+
+
+def patch(text):
+    last = '"M_RiverOutlet"' if uses_outlet(text) else '"M_CreekFacets"'
     trials = ',\n              '.join(f'"{FLAGS[k]}":"{NAMES[k]}"' for k in LIMITS)
     pins = ",".join(f'"{name}"' for name in NAMES.values())
     return (text.replace('"-FacetTrial":"M_CreekFacets"}',
                          '"-FacetTrial":"M_CreekFacets",\n              '+trials+"}")
-            .replace('"M_CreekDrift","M_CreekFacets"):', '"M_CreekDrift","M_CreekFacets",'+pins+"):"))
+            .replace(last+"):", last+","+pins+"):"))
 
 
 def review():
@@ -27,27 +34,31 @@ def review():
                                         "a/"+REVIEW, "b/"+REVIEW))
 
 
-def authoring(arm):
+def authoring(arm, *, outlet=False):
     """Suggestion for a single, exclusive Core authoring session only."""
     if arm not in LIMITS:
         raise ValueError("Duplicate only a proposed trial")
+    base_name = "M_RiverOutlet" if outlet else "M_CreekFacets"
+    asset = "OUTLET" if outlet else "ASSET"
     return f'''# Run only after Core admits an exclusive native asset writer.
 import unreal as u
 from CoastMaterials import ROOT as directory, MEL
 from Spindrift import assets, tools, finish
-from Performance.Ocean.Rings.Rings import ASSET, ROOT, stock, variant, verify_binary
+from Performance.Ocean.Rings.Rings import {asset}, ROOT, stock, variant, verify_binary
 
 def duplicate():
-    verify_binary(ROOT/ASSET)
-    source, rise = stock()
+    verify_binary(ROOT/{asset}, outlet={outlet})
+    source, rise = stock(outlet={outlet})
     name = "{NAMES[arm]}"
     code = variant(source, "{arm}")
     if directory != "/Game/UnwrittenLands/Environment" or assets.does_asset_exist(directory+"/"+name):
         raise RuntimeError("Unexpected directory or trial exists. Leave it intact.")
-    base = assets.load_asset(directory+"/M_CreekFacets")
+    if assets.does_asset_exist(directory+"/M_RiverOutlet") != {outlet}:
+        raise RuntimeError("Reviewed river outlet availability changed")
+    base = assets.load_asset(directory+"/{base_name}")
     def in_package(mat, asset):
         return mat and mat.get_path_name() == directory+"/"+asset+"."+asset
-    if not in_package(base, "M_CreekFacets"):
+    if not in_package(base, "{base_name}"):
         raise RuntimeError("Unexpected base material or redirect")
     def check(mat, expected, original=None):
         node = MEL.get_material_property_input_node
@@ -79,14 +90,15 @@ def main():
     mode.add_argument("--authoring", choices=LIMITS)
     mode.add_argument("--check-asset", action="store_true")
     opt = cli.parse_args()
+    outlet = uses_outlet((ROOT/REVIEW).read_text(encoding="utf8"))
     if opt.check_asset:
-        verify_binary(ROOT/ASSET)
-        print("PASS Facets package and both shader bodies")
+        verify_binary(ROOT/(OUTLET if outlet else ASSET), outlet=outlet)
+        print("PASS creek package and both shader bodies")
     elif opt.review:
         print(review(), end="")
     else:
-        variant(stock()[0], opt.authoring)
-        print(authoring(opt.authoring), end="")
+        variant(stock(outlet=outlet)[0], opt.authoring)
+        print(authoring(opt.authoring, outlet=outlet), end="")
 
 
 if __name__ == "__main__":

@@ -89,7 +89,7 @@ class RingsTest(unittest.TestCase):
             self.assertIn('"-FacetSaved","M_CreekFacets"', updated)
             suggestion = Trial.authoring(arm)
             compile(suggestion, "Core proposal", "exec")
-            self.assertIn("verify_binary(ROOT/ASSET)", suggestion)
+            self.assertIn("verify_binary(ROOT/ASSET, outlet=False)", suggestion)
             self.assertIn("assets.does_asset_exist", suggestion)
             self.assertIn("check(trial, source, original).set_editor_property", suggestion)
         with self.assertRaises(ValueError):

@@ -5,6 +5,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[4]
 ASSET = "Content/UnwrittenLands/Environment/M_CreekFacets.uasset"
+OUTLET = "Content/UnwrittenLands/Environment/M_RiverOutlet.uasset"
+OUTLET_BINARY = "0305fb1987d9ecbcc69504523e562192cff0211f4dacc853bd4d5fb949f89514"
+OUTLET_RISE = "ca0c7d1d1bc82beb19e4e850ce63f1bb6f6b02ca55ef56faac3e6841f79b1fef"
 BINARY = "134516bad9265934563ada610cb23eb284e987b2f8645eda4fdd4d5b279f9047"
 SURFACE = "921807580260fb602b2ebf046407aea1f5b8d09bb6686b290f10f43d0c920fee"
 RISE = "5bbfbf50df03520c5af7750d342398acffd38d35c847f35db01b74d3f7abc6d0"
@@ -12,7 +15,7 @@ LIMITS = {"fixed": ".34", "age": ".094+.242*age"}
 ARMS = ("control", *LIMITS)
 
 
-def stock():
+def stock(*, outlet=False):
     sys.path.insert(0, str(ROOT/"Tools"))
     try:
         from CreekRain import drifting, impacts
@@ -24,6 +27,8 @@ def stock():
         from Streamers import streamers
         from Storm import storm
         from TestRillShader import footfalls
+        if outlet:
+            from RiverMouth import surface
     finally:
         sys.path.pop(0)
     rings = footfalls()
@@ -33,17 +38,22 @@ def stock():
     rise = displacement()
     if sha256(code.encode()).hexdigest() != SURFACE or sha256(rise.encode()).hexdigest() != RISE:
         raise ValueError("Review changed Facets surface or displacement")
+    if outlet:
+        rise = surface(rise, True)
+        if sha256(rise.encode()).hexdigest() != OUTLET_RISE:
+            raise ValueError("Review changed river outlet displacement")
     return code, rise
 
 
-def verify_binary(path):
+def verify_binary(path, *, outlet=False):
     """Read-only check for the reviewed hydrated package, never hydrate it here."""
-    if path.stat().st_size != 42272:
+    size, digest = (43121, OUTLET_BINARY) if outlet else (42272, BINARY)
+    if path.stat().st_size != size:
         raise ValueError("Expected the reviewed native asset, not a pointer")
     blob = path.read_bytes()
-    if (sha256(blob).hexdigest() != BINARY
-            or any(blob.count(text.encode()+b"\0") != 1 for text in stock())):
-        raise ValueError("Review changed Facets asset")
+    if (sha256(blob).hexdigest() != digest
+            or any(blob.count(text.encode()+b"\0") != 1 for text in stock(outlet=outlet))):
+        raise ValueError("Review changed creek asset")
 
 
 def rain_block(code):
