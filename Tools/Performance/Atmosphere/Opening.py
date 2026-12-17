@@ -310,19 +310,26 @@ WREN_FLAGS = ('-unattended -nosplash -NoSound -NoLiveCoding -NoP4 -NoRestoreOpen
               '-GustDisplay -RainAudit -FaceControls -SwellTest -MULTIHOME=127.0.0.1 -WaymarkTest')
 
 
-def wren_control(line, classic=False):
+def wren_control(line, classic=False, settled=False):
     line = re.sub(r'^[^"\r\n]*?\.uproject" ', "", line)
     line, n = re.subn(r"(?<=-ModelContextProtocolPort=)\d{1,5}\b", "PORT", line)
     expected = WREN_FLAGS.replace("-PairAudit", "-ClassicWalker -PairAudit") if classic else WREN_FLAGS
-    require(n == 1 and line.removesuffix('"') == expected)
+    line = line.removesuffix('"')
+    if settled:
+        tokens = line.split(" ")
+        require(tokens.count("-SettlePair") == 1)
+        tokens.remove("-SettlePair")
+        line = " ".join(tokens)
+    require(n == 1 and line == expected)
 
 
 def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_mips=False,
           budget_probe=False, creek_flow=False, reach=None, glint_control=False, creek_lens=False,
           shadow_pulse=False, drift_probe=False, fir_arm=None, facet_saved=False, outlet_saved=False,
           field_grass=False, meadow_pulse=False, steady=None, require_jet=False, require_rain=False,
-          rain_trial=None, require_foam=False, require_water=False, wren=False, classic=False):
+          rain_trial=None, require_foam=False, require_water=False, wren=False, classic=False, settled=False):
     require(not (wren and classic))
+    require(not settled or wren or classic)
     if wren or classic:
         require(not (field_grass or meadow_pulse or steady or shadow_pulse or rain_trial))
         drift_probe = outlet_saved = require_jet = require_rain = require_foam = require_water = True
@@ -360,7 +367,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
                                shadow_pulse=shadow_pulse, drift_probe=drift_probe, fir_arm=fir_arm,
                                view_audit=view_audit, facet_saved=facet_saved, outlet_saved=outlet_saved,
                                field_grass=field_grass, meadow_pulse=meadow_pulse, steady=steady, wren=wren,
-                               classic=classic)
+                               classic=classic, settled=settled)
     require(not require_jet or scene.get("post_capture_jet") is not None)
     if require_foam:
         jets = scene.get("post_capture_jet") or {}
@@ -375,7 +382,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
 
     def controls(line):
         if wren or classic:
-            wren_control(line, classic)
+            wren_control(line, classic, settled)
         require("-csvstatcounts" not in line.lower())
         flags = {s.strip('"') for s in line.lower().split()}
         require(REQUIRED <= flags and not CHANGED.intersection(f.split("=")[0] for f in flags))
@@ -388,7 +395,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         Pair.require_glints(line, glint_control)
         LensEvidence.control(line, creek_lens, facet_saved=facet_saved, outlet_saved=outlet_saved)
         ReachEvidence.control(line, reach, shadow_pulse=shadow_pulse, drift_probe=drift_probe,
-                              meadow_pulse=meadow_pulse, steady=steady, classic=classic)
+                              meadow_pulse=meadow_pulse, steady=steady, classic=classic, settled=settled)
         Capture.check_steady(line, steady)
         Pulse.control(line, shadow_pulse)
         SoilEvidence.check_command(line, soil_arm)
@@ -405,7 +412,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     header, rows, active = Capture.read_csv(profile, expected_id=uid, check_command=controls,
                                              creek_lens=creek_lens, shadow_pulse=shadow_pulse, fir_arm=fir_arm,
                                              view_audit=view_audit, meadow_pulse=meadow_pulse, steady=steady,
-                                             classic=classic)
+                                             classic=classic, settled=settled)
     require(FLAGS <= set(active) and not CHANGED.intersection("-"+k.lower() for k in active))
     require(re.findall(r"LogCsvProfiler: Display:\s+Frames : (\d+)", text) == [str(len(rows))])
     if steady:
@@ -479,6 +486,7 @@ if __name__ == "__main__":
     cli.add_argument("--require-water", action="store_true", help="Require paired water bead and cost records")
     cli.add_argument("--wren", action="store_true", help="Require the complete 067 Wren Host route")
     cli.add_argument("--classic-walker", action="store_true", help="Require the paired ClassicWalker control")
+    cli.add_argument("--settled", action="store_true", help="Require two callbacks between bank checks and start")
     cli.add_argument("--rain-trial", choices=RainFrames.TRIALS, help="Require the matching DropFloor observer")
     cli.add_argument("--field-grass", action="store_true", help="Require the 057 editor grass control on v5")
     cli.add_argument("--meadow-pulse", action="store_true", help="Require four verified grass visibility changes")
@@ -495,7 +503,7 @@ if __name__ == "__main__":
                        field_grass=args.field_grass, meadow_pulse=args.meadow_pulse, steady=args.steady,
                        require_jet=args.require_jet, require_rain=args.require_rain, rain_trial=args.rain_trial,
                        require_foam=args.require_foam, require_water=args.require_water, wren=args.wren,
-                       classic=args.classic_walker)
+                       classic=args.classic_walker, settled=args.settled)
         print(json.dumps(result, allow_nan=False, indent=2))
     except (OSError, ValueError, IndexError, OverflowError, ZeroDivisionError, csv.Error):
         cli.error("Invalid, mismatched or unsupported Tempest capture")
