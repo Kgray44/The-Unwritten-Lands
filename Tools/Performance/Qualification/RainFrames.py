@@ -26,9 +26,66 @@ def stats(values):
     return dict(**FrameAudit.summary(values), mean=math.fsum(values)/len(values))
 
 
-def analyze(text, header, rows, *, paired, required=False, release=None):
+TRIALS = ("control", "below", "fade", "both")
+TAGS = {0: "Solo", 2: "Host", 3: "Peer"}
+MEASURES = ("Updates", "Floors", "Quads", "PrepareMs", "SubmitMs")
+
+
+def by_world(header, rows, expected, trial, data, events):
+    columns = {mode: ["GenesisRain"+TAGS[mode]+key for key in MEASURES] for mode in sorted(expected)}
+    names = ["GenesisRainTrial"]+[name for group in columns.values() for name in group]
+    extra = [key for key in header if key.startswith("GenesisRain") and key not in FIELDS]
+    if trial is None:
+        require(not extra)
+        return None
+    require(trial in TRIALS and sorted(extra) == sorted(names))
+    arm = 1+TRIALS.index(trial)
+    code = header.index(names[0])
+    indices = {mode: [header.index(k) for k in group] for mode, group in columns.items()}
+    worlds = {mode: [] for mode in columns}
+    activity = []
+    for i, row in enumerate(rows):
+        require(len(row) == len(header))
+        prep, submit, builds, _ = data[i]
+        require(float(row[code]) == (arm if prep else 0))
+        p = s = 0.
+        count = 0
+        for mode, group in indices.items():
+            values = [float(row[j]) for j in group]
+            require(all(math.isfinite(v) and v >= 0 for v in values))
+            on, floors, quads, a, b = values
+            require(on in (0, 1) and floors.is_integer() and floors <= 7200
+                    and quads.is_integer() and quads <= 7648)
+            require((a > 0 and b > 0) if on else not any(values))
+            worlds[mode].append((int(on), int(floors), int(quads), a, b))
+            count += int(on)
+            p += a
+            s += b
+        require(builds <= count and bool(count) == bool(prep))
+        require(abs(p-prep) <= .00021 and abs(s-submit) <= .00021)
+        activity.append(count)
+    for event in events:
+        if event["raw"] is None:
+            continue
+        mode, = [m for m in columns if ROLES[m] == event["role"]]
+        on, _, quads, a, b = worlds[mode][event["raw"]]
+        require(on and quads == event["quads"] and abs(a-event["prepare_ms"]) <= .00011
+                and abs(b-event["submit_ms"]) <= .00011)
+
+    def summarize(updates):
+        active = [v for v in updates[5:-5] if v[0]]
+        require(active)
+        return dict(updates=len(active), floors=sum(v[1] for v in active), quads=sum(v[2] for v in active),
+                    floors_per_update=stats([v[1] for v in active]), quads_per_update=stats([v[2] for v in active]),
+                    prepare_ms=stats([v[3] for v in active]), submit_ms=stats([v[4] for v in active]))
+    return dict(trial=trial, one_active=activity[5:-5].count(1), two_active=activity[5:-5].count(2),
+                retained={ROLES[m]: summarize(updates) for m, updates in worlds.items()})
+
+
+def analyze(text, header, rows, *, paired, required=False, release=None, trial=None):
     """Call only after checking the parent route, closure, CSV identity and frame count."""
-    if not required and "GENESIS_RAIN_FRAME" not in text and not set(FIELDS).intersection(header):
+    if (trial is None and not required and "GENESIS_RAIN_FRAME" not in text
+            and not any(k.startswith("GenesisRain") for k in header)):
         return None
     require(len(rows) > 10 and all(header.count(f) == 1 for f in (*FIELDS, "FrameTime")))
     start, = START.finditer(text)
@@ -102,6 +159,7 @@ def analyze(text, header, rows, *, paired, required=False, release=None):
 
     retained = window(5, len(rows)-5)
     require(retained["positive"])
-    return dict(aggregation="both worlds" if paired else "standalone", per_world_counts=None,
+    per_world = by_world(header, rows, expected, trial, data, events)
+    return dict(aggregation="both worlds" if paired else "standalone", per_world_counts=per_world,
                 retained=retained, released=window(*release) if release else None,
                 logged=len(events), first_events=events[:12])

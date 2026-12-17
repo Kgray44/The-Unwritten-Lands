@@ -23,6 +23,47 @@ def pair():
 
 
 class RainFrames(unittest.TestCase):
+    def test_guarded_world_attribution(self):
+        log, rows = pair()
+        h = H+["GenesisRainTrial"]+["GenesisRain"+role+key for role in ("Host", "Peer") for key in t.MEASURES]
+        off = ["0"]*5
+        first = ["1", "100", "4", "1", ".1"]
+        follow = ["1", "125", "5", "1.5", ".5"]
+        r = [row+["0"]+off+off for row in rows]
+        r[6] = rows[6]+["4"]+off+first
+        r[7] = rows[7]+["4"]+first+follow
+        r[8] = rows[8]+["4"]+follow[:-1]+[".3"]+off
+        result = t.analyze(log, h, r, paired=True, trial="both")["per_world_counts"]
+        self.assertEqual((result["one_active"], result["two_active"]), (2, 1))
+        self.assertEqual(result["retained"]["host"]["floors"], 225)
+        self.assertEqual(result["retained"]["peer"]["quads"], 9)
+        for requested in (None, "unknown", "control", "below", "fade"):
+            with self.assertRaises(ValueError):
+                t.analyze(log, h, r, paired=True, trial=requested)
+        for header in (h[:-1], h+h[-1:], h+["GenesisRainSoloUpdates"], H):
+            with self.assertRaises(ValueError):
+                t.analyze(log, header, r, paired=True, trial="both")
+        for i, j, value in ((6, 4, "0"), (1, 4, "4"), (7, 5, "2"), (6, 6, "1"), (6, 11, "7201"),
+                            (7, 6, ".1"), (7, 7, "5"), (7, 9, "nan"), (8, 7, "7649"), (8, 8, "1.49"),
+                            (6, 10, "0"), (7, 12, "-1"), (7, 14, "inf")):
+            bad = [row.copy() for row in r]
+            bad[i][j] = value
+            with self.subTest(i=i, j=j), self.assertRaises(ValueError):
+                t.analyze(log, h, bad, paired=True, trial="both")
+        r[7][5:] = follow+first
+        with self.assertRaises(ValueError):
+            t.analyze(log, h, r, paired=True, trial="both")
+
+    def test_observed_standalone(self):
+        log = "\n".join([stamp(990, 0), START, END])
+        rows = [["22", "1", ".1", "0", "1", "1", "100", "50", "1", ".1"] for _ in range(20)]
+        h = H+["GenesisRainTrial"]+["GenesisRainSolo"+k for k in t.MEASURES]
+        result = t.analyze(log, h, rows, paired=False, trial="control")["per_world_counts"]
+        self.assertEqual(result["retained"]["standalone"]["floors"], 1000)
+        self.assertEqual(result["one_active"], 10)
+        with self.assertRaises(ValueError):
+            t.analyze("", h[4:], rows, paired=False)
+
     def test_accumulated_work_and_distinct_events(self):
         log, rows = pair()
         result = t.analyze(log, H, rows, paired=True, release=(6, 9))
