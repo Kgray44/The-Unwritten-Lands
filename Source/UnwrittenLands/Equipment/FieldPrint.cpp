@@ -56,7 +56,7 @@ FString FFieldPrint::JournalCaption(const FString& Selected,const FBlake3Hash& S
     const FString White=Lens.Kelvin ? FString::Printf(TEXT("   %d K"),Lens.Kelvin) : FString();
     const FString Timed=IntegratedSamples>1 && IntegratedSeconds>0. ? FString::Printf(TEXT("   %.1f s blend"),IntegratedSeconds) : FString();
     const FString Caption=FString::Printf(TEXT("%s   ·   %.0f°   ·   bearing %03d°   ·   %.0f mm   f/%.1f   %.2f m   %+.1f EV%s%s"),
-        *Filename,HorizontalFov,FMath::RoundToInt(FRotator::ClampAxis(Rotation.Yaw))%360,
+        *Filename,HorizontalFov,int32(FMath::RoundToInt(FRotator::ClampAxis(Rotation.Yaw))%360),
         Lens.Mm,Lens.FStop,Lens.FocusCm*.01,Lens.Bias,*White,*Timed);
     return Caption.Len()<=120 ? Caption : FString();
 }
