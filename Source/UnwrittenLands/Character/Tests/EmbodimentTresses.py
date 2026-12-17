@@ -92,12 +92,15 @@ def _sample(points, t):
                                        points[i+1], points[min(i+2, len(points)-1)]))
 
 
-def _frames(path):
+def _frames(path, tucked=False):
     """Transport the comb direction over the crown without flipping at a curl."""
     previous = None
     for j, (x, y, z) in enumerate(path):
         tangent = _unit(_add(path[min(j+1, len(path)-1)], path[max(j-1, 0)], -1))
         radial = _unit((x/12, y/10, (z-5)/11))
+        if tucked:
+            # The underlayer turns towards the cheek below the ear.
+            radial = _unit(_add(radial, (1., 0., 0.), 1.3))
         across = _unit(_cross(tangent, radial))
         if previous is not None:
             carried = _unit(_add(previous, tangent, -_dot(previous, tangent)))
@@ -112,8 +115,11 @@ PATCHES = ((84, 180, 124, 400), (109, 194, 605, 892),
            (391, 528, 635, 897), (685, 788, 636, 888))
 
 
-def _lock(data, guide, width, rng, child, crown):
+def _lock(data, guide, width, rng, child, crown, *, laid=False, tucked=False):
     segments = (len(guide)-1)*(3 if child == 0 else 2)
+    if laid:
+        # More samples on the long upper arcs prevent a polygonal skyline.
+        segments += len(guide)-1
     columns = 4 if child == 0 else (3 if child == 1 else 2)
     end = 1. if child == 0 else rng.uniform(.76, 1.)
     path = [_sample(guide, end*j/segments) for j in range(segments+1)]
@@ -126,8 +132,11 @@ def _lock(data, guide, width, rng, child, crown):
         width *= .54 if guide[0][0] > 3 else .64
     rise = (.05, .30, .57, .91)[child] * rng.uniform(.63, 1.21)
     width *= (1, rng.uniform(.29, .46), rng.uniform(.11, .18), rng.uniform(.067, .11))[child]
+    if laid:
+        rise *= .31
+        fork *= .65
     centers = []
-    for j, (across, normal) in enumerate(_frames(path)):
+    for j, (across, normal) in enumerate(_frames(path, tucked)):
         t = j/segments
         spread = sin(1.92*t)
         loose = fork*spread + (.055+.052*child)*sin(phase+t*8)*sin(pi*t)
@@ -141,10 +150,12 @@ def _lock(data, guide, width, rng, child, crown):
     left, right, start, stop = rng.choice(PATCHES)
     extent = max(2.5, width*22.)
     u = rng.uniform(left+extent*.5, right-extent*.5)
-    for j, (across, normal) in enumerate(_frames(centers)):
+    for j, (across, normal) in enumerate(_frames(centers, tucked)):
         t = j/segments
         # Leave a small nonzero width on the end to preserve tangent quality.
         taper = (.54+.46*sin(min(1, t*2.5)*pi*.5))*(1.-.966*t**2.55)
+        if tucked:
+            taper = (.50+.5*sin(min(1, t*2.5)*pi*.5))*(1.-.96*t**5)
         half = width*taper*.5
         for i in range(columns):
             s = 2.*i/(columns-1)-1
@@ -152,7 +163,11 @@ def _lock(data, guide, width, rng, child, crown):
             p = _add(_add(centers[j], across, s*half), normal, .34*half*(1-s*s))
             data["vertices"].append(p)
             data["normals"].append(_unit(_add(normal, across, .68*s)))
-            data["colors"].append((1, 0, 1, t**(2.7 if crown else 1.95)))
+            weight = t**(2.7 if crown else 1.95)
+            if tucked:
+                # Short underlayers move less than free tendrils over them.
+                weight *= .42
+            data["colors"].append((1, 0, 1, weight))
             data["uv"].append(((u+.5*s*extent*(.55+.45*taper))/2048,
                                (1024+start+t*(stop-start))/2048))
             if j and i:
@@ -161,10 +176,15 @@ def _lock(data, guide, width, rng, child, crown):
 
 def append_locks(data):
     """Add deterministic geometry to a fresh PortraitMesh dict in place."""
+    _cut(data, PART, False)
+
+
+def _cut(data, part, smooth_crown):
     rng = Random(481509)
-    for width, *guide in PART:
+    for index, (width, *guide) in enumerate(part):
         for child in range(4):
-            _lock(data, guide, width, rng, child, True)
+            _lock(data, guide, width, rng, child, True,
+                  laid=smooth_crown and index in (0, 1, 6))
     for side in (1, -1):
         for index, (width, *guide) in enumerate(TEMPLE + NAPE):
             if side < 0:
@@ -189,3 +209,42 @@ def append_locks(data):
                 guide = [(x, y, z+.95*max(0., min(1., -z/4.))) for x, y, z in guide]
             for child in range(4):
                 _lock(data, guide, width, rng, child, False)
+
+
+# Wider crown stems follow the skull rather than arcing out above the part.
+# Several lower strands cross the temple at different heights.
+_SWEEP = (
+    (.48, (-3,1,16.2), (-1.6,-.25,17.1), (.35,-1.7,16.87), (1.8,-3.5,16.02),
+     (2.6,-5.2,14.7), (2.1,-6.8,13.1), (1.2,-7.6,11.3)),
+    (.55, (1,-1,15.6), (-1.8,1.6,17.15), (-4.4,3,16.47), (-6.8,3.4,15.25),
+     (-9,2.7,13.8), (-10.9,2.4,11.9)),
+    *PART[2:6],
+    (.74, (-1,-2,16.1), (1.6,.2,16.58), (4.3,3.2,15.57), (6.5,5.5,13.8),
+     (7.1,7.4,11.9), (7.7,8.4,10.3), (6.5,9.8,8.6)),
+    PART[7],
+)
+
+
+def append_windward(data):
+    """Alternative to append_locks. Use on the fresh, unlayered portrait."""
+    _cut(data, _SWEEP, True)
+    rng = Random(24113)
+    for side in (1, -1):
+        # The short edge of the original bob exposes the far inside of the
+        # cut beneath each ear. Overlap layers from the jaw to the nape.
+        for i in range(6):
+            s = i/5
+            y = 5.52+3.78*s - (.13*s if side < 0 else 0.)
+            x = 4.5-2.35*s
+            tip = -5.20+.39*sin(2.7*i+.5*side)
+            guide = [(3.-1.7*s, 6.2+.6*s, 6.7+.24*i),
+                     (4.3-1.7*s, 7.4+1.9*s, 3.65),
+                     (x+.75, y+1.05, 1.25),
+                     (x+.3, y+.53, -.79),
+                     (x-.21, y+.12, -2.46),
+                     (x-.07, y-.32, -3.65),
+                     (x+.71, y-.72+.23*cos(i*3.), tip)]
+            guide = [(a, b*side, c) for a, b, c in guide]
+            _lock(data, guide, 1.84-.17*cos(i*2.), rng, 0, False, tucked=True)
+            if i in (1, 3, 5):
+                _lock(data, guide, .74, rng, 1, False, tucked=True)

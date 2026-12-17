@@ -324,14 +324,55 @@ struct FPose
         Rotate(Find(Name), ActorToMesh * FRotator(Pitch, Yaw, Roll).Quaternion() * ActorToMesh.Inverse());
     }
 
-    void Aim(FName Base, FName Tip, const FVector& Direction)
+    void Align(int32 Parent, int32 Child, const FVector& InMesh)
     {
-        const int32 Parent = Find(Base);
-        const int32 Child = Find(Tip);
-        if (Parent == INDEX_NONE || Child == INDEX_NONE) return;
+        if (Parent == INDEX_NONE || Child == INDEX_NONE || InMesh.IsNearlyZero()) return;
         const FVector Current = (Bones[Child].GetLocation() - Bones[Parent].GetLocation()).GetSafeNormal();
         if (!Current.IsNearlyZero())
-            Rotate(Parent, FQuat::FindBetweenNormals(Current, ActorToMesh.RotateVector(Direction.GetSafeNormal())));
+            Rotate(Parent, FQuat::FindBetweenNormals(Current, InMesh.GetSafeNormal()));
+    }
+
+    void Aim(FName Base, FName Tip, const FVector& Direction)
+    {
+        Align(Find(Base), Find(Tip), ActorToMesh.RotateVector(Direction));
+    }
+
+    void RestArms()
+    {
+        const int32 Left = Find(TEXT("upperarm_l")), Right = Find(TEXT("upperarm_r"));
+        if (Left < 0 || Right < 0) return;
+        const FVector L = Bones[Left].GetLocation(), R = Bones[Right].GetLocation();
+        const FVector Centre = (L + R)*.5;
+        const FVector Up = ActorToMesh.GetAxisZ();
+        const FVector Front = ((R - L) ^ Up).GetSafeNormal();
+        if (Front.IsNearlyZero()) return;
+        const FVector Across = Up ^ Front;
+
+        // Rest each glove beside the buckle. Solve against the evaluated arm
+        // lengths, with elbows outboard of the padded waist and thumbs apart.
+        auto Settle = [&](int32 Shoulder, int32 Elbow, int32 Hand, int32 Knuckle, double Side)
+        {
+            if (Elbow < 0 || Hand < 0) return;
+            const FVector A = Bones[Shoulder].GetLocation();
+            const FVector B = Bones[Elbow].GetLocation();
+            const double Upper = (B - A).Size(), Lower = (Bones[Hand].GetLocation() - B).Size();
+            if (Upper < 2. || Lower < 2.) return;
+            const FVector Out = Across*Side;
+            const FVector Target = Centre + Front*(19. + .8*Side) + Out*12.5 - Up*(43. - 1.6*Side);
+            const FVector Ray = (Target - A).GetSafeNormal();
+            const double Reach = FMath::Clamp((Target - A).Size(), FMath::Abs(Upper - Lower) + 1., Upper + Lower - 1.);
+            const double Along = .5*(Reach + (Upper*Upper - Lower*Lower)/Reach);
+            const FVector Pole = Out - Front*.74 - Up*.2;
+            const FVector Bend = (Pole - Ray*(Pole | Ray)).GetSafeNormal();
+            const FVector Joint = Ray*Along + Bend*FMath::Sqrt(FMath::Max(0., Upper*Upper - Along*Along));
+            Align(Shoulder, Elbow, Joint);
+            Align(Elbow, Hand, Ray*Reach - Joint);
+            // Keep the graph's relaxed finger curl and let the glove hang
+            // from the cuff. Reduced LODs can omit the middle knuckle.
+            Align(Hand, Knuckle, Front*.16 - Out*(.36 + .04*Side) - Up*.92);
+        };
+        Settle(Left, Find(TEXT("lowerarm_l")), Find(TEXT("hand_l")), Find(TEXT("middle_01_l")), -1.);
+        Settle(Right, Find(TEXT("lowerarm_r")), Find(TEXT("hand_r")), Find(TEXT("middle_01_r")), 1.);
     }
 
     void Palm(const FVector& Fingers, const FVector& Across, bool bPoint)
@@ -398,13 +439,8 @@ struct FPose
         if (Action == Gesture::Look) return;
         if (Action == Gesture::Rest)
         {
-            // Let the shoulders drop and place one wrist over the other at
-            // the belt. No assumed chair or movement of the pelvis or feet.
-            Turn(TEXT("spine_04"), -4., 2., 2.);
-            Aim(TEXT("upperarm_l"), TEXT("lowerarm_l"), FVector(.16, -.06, -1.));
-            Aim(TEXT("upperarm_r"), TEXT("lowerarm_r"), FVector(.21, .08, -1.));
-            Aim(TEXT("lowerarm_l"), TEXT("hand_l"), FVector(.55, .82, -.12));
-            Aim(TEXT("lowerarm_r"), TEXT("hand_r"), FVector(.58, -.77, .2));
+            Turn(TEXT("spine_04"), -2.5, 1.5, 1.);
+            RestArms();
             return;
         }
         Turn(TEXT("clavicle_r"), 0., -6., -8.);
@@ -491,7 +527,15 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
         const double Phase = Now + Walker->GetActorLocation().Y*.013;
         FPose Pose{Bones, Asset->GetRefSkeleton(), Required, Basis, Weight};
         Pose.Turn(TEXT("spine_04"), .62*FMath::Sin(Phase*1.46), .7*FMath::Sin(Phase*.75));
-        Pose.Turn(TEXT("neck_01"), 1.7*FMath::Sin(Phase*.67), 4.4*FMath::Sin(Phase*.56)*FMath::Cos(Phase*.27));
+        if (!(Body->bOwnerNoSee && Walker->IsLocallyControlled()))
+        {
+            // A quiet, irregular shift of attention on the common clock.
+            // Keep the owner's first-person head and eye position untouched.
+            const double Yaw = 3.1*FMath::PerlinNoise1D(float(Phase*.32))
+                             + .55*FMath::PerlinNoise1D(float(Phase*.701 + 8.4));
+            const double Pitch = 1.3*FMath::PerlinNoise1D(float(Phase*.423 + 23.1));
+            Pose.Turn(TEXT("neck_01"), Pitch, Yaw);
+        }
     }
     else IdleSeconds = 0.;
 }

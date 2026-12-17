@@ -1,0 +1,98 @@
+"""Optional host probe for the Windward cut. Requires numpy and Pillow.
+
+Compare the old and new cuts using identical 1 mm orthographic samples beneath
+both ears. This estimates the area of visible, inward-facing original bob
+triangles. It does not model lighting, the full GPU material or head motion.
+"""
+import json
+
+import numpy as np
+from PIL import Image
+
+from EmbodimentPortrait import remove_clear_shell
+from EmbodimentPortraitProbe import SOURCE, aperture
+from EmbodimentTresses import append_locks, append_windward
+
+
+def underside(points, faces, color, normals, uv, atlas, yaw):
+    angle = np.radians(yaw)
+    forward = np.array([np.cos(angle), np.sin(angle), 0])
+    across = np.array([-forward[1], forward[0], 0])
+    x, y, z = (points @ forward, points @ across, points[:, 2])
+    side = np.arange(5., 10.1, .10)
+    ys = np.concatenate((-side[::-1], side))
+    zs = np.arange(-.60, -4.6, -.10)
+    depth = np.full((len(zs), len(ys)), -100.)
+    inside = np.zeros_like(depth, dtype=bool)
+    ly, hy = y[faces].min(axis=1), y[faces].max(axis=1)
+    lz, hz = z[faces].min(axis=1), z[faces].max(axis=1)
+    relevant = ((ly <= ys.max()) & (hy >= ys.min()) &
+                (lz <= zs.max()) & (hz >= zs.min()) &
+                ((ly <= -5) | (hy >= 5)))
+    for i in np.flatnonzero(relevant):
+        a, b, c = faces[i]
+        du, dv = y[b]-y[a], z[b]-z[a]
+        eu, ev = y[c]-y[a], z[c]-z[a]
+        det = du*ev-dv*eu
+        if abs(det) < 1.e-9:
+            continue
+        cols = np.flatnonzero((ly[i] <= ys) & (ys <= hy[i]))
+        rows = np.flatnonzero((lz[i] <= zs) & (zs <= hz[i]))
+        dy = ys[cols]-y[a]
+        dz = zs[rows, None]-z[a]
+        r = (dy*ev-dz*eu)/det
+        s = (dz*du-dy*dv)/det
+        j, k = np.where((r >= 0) & (s >= 0) & (r+s <= 1))
+        if not len(j):
+            continue
+        t, v = r[j, k], s[j, k]
+        bary = np.array([1-t-v, t, v]).T
+        front = bary @ x[faces[i]]
+        row, col = rows[j], cols[k]
+        tx, ty = (bary @ uv[faces[i]]*2048).astype(int).T
+        keep = (front > depth[row, col]) & (atlas[ty, tx, 3] > .31*255)
+        pos = row[keep], col[keep]
+        depth[pos] = front[keep]
+        inside[pos] = (color[a, 0] == 1 and color[a, 2] == 0 and
+                       normals[faces[i]].mean(axis=0) @ forward < 0)
+    return int(inside.sum())
+
+
+def check(build, atlas):
+    data = json.loads((SOURCE / "PortraitMesh.json").read_text(encoding="ascii"))
+    remove_clear_shell(data)
+    first = len(data["vertices"])
+    base = len(data["faces"])
+    build(data)
+    points, faces, normals, color, uv = (
+        np.asarray(data[k]) for k in ("vertices", "faces", "normals", "colors", "uv"))
+    assert np.allclose(np.linalg.norm(normals, axis=1), 1, atol=1.e-4)
+    a, b, c = points[faces[base:]].transpose(1, 0, 2)
+    outward = np.cross(c-a, b-a)
+    avg = normals[faces[base:]].mean(axis=1)
+    assert ((outward*avg).sum(axis=1) > 1.e-6).all()
+    assert (color[first:, :3] == (1, 0, 1)).all()
+    assert np.all((0 <= color) & (color <= 1))
+    tx, ty = (uv[first:]*2048).astype(int).T
+    assert (atlas[ty, tx, 3] >= 250).all()
+    if build is append_windward:
+        assert points[first:, 2].max() < 17.4
+    results = []
+    for yaw, wind in ((0, 0), (-18, 0), (18, 0), (0, -2.5), (0, 2.5)):
+        moved = points.copy()
+        moved[:, 1] += wind*color[:, 3]*color[:, 0]
+        results.append(underside(moved, faces, color, normals, uv, atlas, yaw))
+        if yaw == 0:
+            for sign in (-1, 1):
+                assert aperture(sign, moved, faces, color, uv, atlas) > 400
+    print(build.__name__, len(points), "vertices", len(faces), "triangles",
+          "exposed under-ear samples", results)
+    return np.array(results)
+
+
+if __name__ == "__main__":
+    texture = np.asarray(Image.open(SOURCE / "T_WandererPortrait.png"))
+    before = check(append_locks, texture)
+    after = check(append_windward, texture)
+    assert (after < .10*before).all()
+    print("EMBODY_WINDWARD_CUT PASS")

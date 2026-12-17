@@ -31,7 +31,7 @@ def finish(result):
 
 
 def check(dt):
-    global stage, due, stale, origin, steps, baseline, target, facing, waiting
+    global stage, due, stale, origin, steps, baseline, target, facing, waiting, original, copper, umber
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() > deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -84,6 +84,21 @@ def check(dt):
                 for i, name in enumerate(("TunicOn","BootsOn")):
                     assert p.mesh.get_material(0).get_scalar_parameter_value(name) == float(bool(code & (1 << i)))
 
+        def check_looks(host_look, peer_look):
+            # Inspect the actual dynamic materials, including both simulated
+            # proxies. A replicated property alone is insufficient.
+            for pawn, look in zip(pawns, (host_look, peer_look)*2):
+                dress = pawn.get_component_by_class(u.ExplorerWardrobe)
+                mat = dress.portrait.get_material(0)
+                for field, label in (("skin_tone", "SkinTone"), ("iris_color", "IrisColor"),
+                                     ("hair_color", "HairColor")):
+                    expected = getattr(look, field)
+                    for actual in (getattr(dress.appearance, field), mat.get_vector_parameter_value(label)):
+                        assert all(abs(getattr(actual, k)-getattr(expected, k)) < .0001 for k in "rgb"), label
+                assert abs(mat.get_scalar_parameter_value("TipLengthCm") - look.tip_length_cm) < .001
+                assert abs(mat.get_scalar_parameter_value("RainClumping") - look.rain_clumping) < .001
+                assert abs(dress.appearance.hair_response - look.hair_response) < .001
+
         def next_step(name, delay):
             global stage, due
             stage, due = name, now + delay
@@ -120,6 +135,32 @@ def check(dt):
                 assert not clothes[1].wear(pc, False, False, False)
                 assert not clothes[3].wear(client, False, False, False)
                 assert clothes[1].wear(pc2, True, False, False)
+                original = a.get_component_by_class(u.ExplorerWardrobe).appearance.copy()
+                check_looks(original, original)
+                copper = original.copy()
+                copper.skin_tone = u.LinearColor(.29,.137,.082,1.)
+                copper.iris_color = u.LinearColor(.066,.112,.083,1.)
+                copper.hair_color = u.LinearColor(.146,.044,.017,1.)
+                copper.tip_length_cm = 1.35
+                copper.hair_response = .86
+                copper.rain_clumping = .61
+                umber = original.copy()
+                umber.skin_tone = u.LinearColor(.151,.071,.045,1.)
+                umber.iris_color = u.LinearColor(.049,.024,.012,1.)
+                umber.hair_color = u.LinearColor(.014,.007,.004,1.)
+                umber.tip_length_cm = -.44
+                umber.hair_response = 1.22
+                umber.rain_clumping = .93
+                assert not clothes[0].choose_appearance(pc2, umber)
+                assert not clothes[3].choose_appearance(client, copper)
+                for field, value in (("tip_length_cm", 2.1), ("hair_response", -.1),
+                                     ("rain_clumping", 1.2), ("iris_color", u.LinearColor(2.,0.,0.,1.))):
+                    bad = copper.copy()
+                    setattr(bad, field, value)
+                    assert not clothes[1].choose_appearance(pc2, bad)
+                assert clothes[1].choose_appearance(pc2, copper)
+                assert clothes[1].choose_appearance(pc2, copper)
+                assert not clothes[1].restore_appearance(pc)
             assert x.can_offer_greeting(b) and not x.can_offer_greeting(a)
             assert not x.offer_greeting(pc2, b)
             assert not y.perform_gesture(pc, G.WAVE)
@@ -148,6 +189,8 @@ def check(dt):
         elif stage == "pending":
             if wardrobe:
                 check_fit([7,1,7,1])
+                check_looks(original, copper)
+                assert clothes[0].choose_appearance(pc, umber)
                 assert clothes[1].wear(pc2, True, True, True)
             assert [o.expression.gesture for o in components] == [G.OFFERED, G.INVITED]*2
             assert other_x.expression.partner == d and other_y.expression.partner == c
@@ -166,6 +209,13 @@ def check(dt):
 
         elif stage == "paired":
             check_fit([7,7,7,7])
+            if wardrobe:
+                check_looks(umber, copper)
+                if "-ExplorerClassicPortrait" not in args:
+                    for p in pawns:
+                        dress = p.get_component_by_class(u.ExplorerWardrobe)
+                        cue = dress.portrait.get_material(0).get_vector_parameter_value("FaceMotion").g
+                        assert dress.greeting_smile > .73 and abs(dress.greeting_smile-cue) < .001
             assert all_are(G.GREETING)
             frames = [o.expression for o in components]
             assert len({f.ticket.export_text() for f in frames}) == 1
@@ -223,7 +273,13 @@ def check(dt):
             assert other_y.expression.gesture == G.REST
             spreads = [(p.mesh.get_socket_location("hand_r")-p.mesh.get_socket_location("hand_l")).length() for p in (b, d)]
             u.log(f"EMBODY_EXPRESSION resting_wrist_span_cm={spreads}")
-            assert max(spreads) < 32.
+            assert 19. < min(spreads) and max(spreads) < 32.
+            for p in (b, d):
+                left, right = (p.mesh.get_socket_location("hand_"+suffix) for suffix in ("l", "r"))
+                span, axis = right-left, p.get_actor_right_vector()
+                assert span.x*axis.x + span.y*axis.y + span.z*axis.z > 18., "crossed gloves"
+                if wardrobe:
+                    assert p.get_component_by_class(u.ExplorerWardrobe).greeting_smile < .01
             capture()
             assert x.cancel_expression(pc, x.expression.ticket)
             assert y.cancel_expression(pc2, y.expression.ticket)
@@ -268,10 +324,16 @@ def check(dt):
                     assert abs(gaze.x-frame.aim_yaw*.10) < .5 and abs(gaze.y-frame.aim_pitch*.12) < .5
             u.log(f"EMBODY_EXPRESSION shared_view_yaws={angles} camera and facing retained")
             capture()
+            if wardrobe:
+                check_looks(umber, copper)
+                assert clothes[1].restore_appearance(pc2)
             assert y.cancel_expression(pc2, y.expression.ticket)
             next_step("view_reset", .56)
 
         elif stage == "view_reset":
+            if wardrobe:
+                check_looks(umber, original)
+                assert clothes[0].restore_appearance(pc)
             assert all_are(G.IDLE)
             assert x.offer_view(pc, b, target) and y.accept_view(pc2, y.expression.ticket)
             assert x.cancel_expression(pc, x.expression.ticket)
@@ -280,6 +342,9 @@ def check(dt):
             next_step("withdraw", 1.05)
 
         elif stage == "withdraw":
+            if wardrobe:
+                check_looks(original, original)
+                u.log("EMBODY_FITTING PASS independent appearance, guards, two worlds and restore")
             assert all_are(G.GREETING)
             assert y.cancel_expression(pc2, y.expression.ticket)
             assert x.can_express() and y.can_express()

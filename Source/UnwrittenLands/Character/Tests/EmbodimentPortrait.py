@@ -8,9 +8,9 @@ MATERIAL = "M_WandererPortrait"
 MESH = "SM_WandererHead"
 
 
-def portrait_material(u, tools, texture):
+def portrait_material(u, tools, texture, name=MATERIAL):
     lib = u.MaterialEditingLibrary
-    mat = tools.create_asset(MATERIAL, ROOT, u.Material, u.MaterialFactoryNew())
+    mat = tools.create_asset(name, ROOT, u.Material, u.MaterialFactoryNew())
     mat.set_editor_property("two_sided", True)
     mat.set_editor_property("blend_mode", u.BlendMode.BLEND_MASKED)
     mat.set_editor_property("opacity_mask_clip_value", .31)
@@ -37,11 +37,12 @@ def portrait_material(u, tools, texture):
         return node("VectorParameter", parameter_name=name, default_value=u.LinearColor(r, g, b, 1.)), ""
 
     chart = node("TextureCoordinate")
+    side = node("TwoSidedSign")
     surface = {"Regions": (colors, ""), "Damp": (wet, "")}
     connect("Complexion, limbal ring, iris and layered hair", props.MP_BASE_COLOR, """
 float rain = saturate(Damp);
 // Keep the atlas variation of the cheeks, lips and brow under the complexion.
-float3 skin = Pigment.rgb * Complexion.rgb / float3(.70,.42,.27) * (1.0 - .04*rain);
+float3 skin = Pigment.rgb * Complexion.rgb / float3(.70,.42,.27) * (.946 - .04*rain);
 // Both irises are painted on a 512px inset. Modulate only within the
 // limbal ring, retaining the original radial striae as luminance.
 float2 tile = Chart.xy * 2048.0 - float2(512.0,368.0);
@@ -55,24 +56,36 @@ float3 globe = lerp(lerp(float3(.0018,.0012,.001),iris,pupil),
 // Differentiate overlapping locks. Soaked fibers absorb more light.
 float intensity = dot(Pigment.rgb,float3(.45,.42,.13));
 float value = .17 + 2.15*intensity/(intensity+.043);
-float3 lock = HairTint.rgb * value * (1.0 - .48*rain) * (1.0+.09*Regions.b);
-float3 brow = HairTint.rgb * (1.52 + 6.*intensity);
+float grain = .055*sin(Chart.x*2310.+.31*sin(Chart.y*166.)) + .032*sin(Chart.x*580.+Chart.y*11.);
+float back = saturate(-SignOfFace);
+float3 lock = HairTint.rgb * value * (1.0 - .48*rain) * (1.0+.09*Regions.b+grain) * (1.-.54*back);
+// The brow, upper fringe and fine lower lashes use independent texture islands.
+// Tone down individual lower lashes while preserving the eyelid at small sizes.
+float lower = smoothstep(.275,.299,Chart.y);
+float3 brow = lerp(HairTint.rgb * (1.28 + 4.*intensity), Complexion.rgb, .065+.34*lower);
 float3 base = lerp(skin, lock, Regions.r);
 base = lerp(base, globe, Regions.g);
 return saturate(lerp(base, brow, Regions.b*(1.0-Regions.r)));
 """, Pigment=(sample, ""), Chart=(chart, ""),
             Complexion=vector("SkinTone", .424, .246, .151), IrisTint=vector("IrisColor", .062, .048, .023),
-            HairTint=vector("HairColor", .033, .016, .009), **surface)
+            HairTint=vector("HairColor", .033, .016, .009), SignOfFace=(side, ""), **surface)
     connect("Cut strands and clear cornea", props.MP_OPACITY_MASK, """
 // Preserve opaque skin across the margins of small UV charts at distant mips.
 float coverage = saturate(dot(Regions.rgb, float3(1,1,1)));
 float fine = Regions.b*(1.-Regions.r);
-return lerp(1.0, CoverageAlpha*(1.-.33*fine), coverage*(1.0-Regions.r*Regions.b));
-""", CoverageAlpha=(sample, "A"), Regions=(colors, ""))
+float lash = smoothstep(.175,.183,Chart.y);
+float lower = smoothstep(.275,.299,Chart.y);
+float mask = CoverageAlpha * (1.-fine*(.265 + .19*lash + .16*lower));
+return lerp(1.0, mask, coverage*(1.0-Regions.r*Regions.b));
+""", CoverageAlpha=(sample, "A"), Regions=(colors, ""), Chart=(chart, ""))
+    connect("Soft backlit fibers and moist eye surface", props.MP_SPECULAR, """
+float hair = lerp(.14, .31 + .06*Damp, saturate(SignOfFace));
+return lerp(lerp(.34,hair,Regions.r), .53, Regions.g);
+""", SignOfFace=(side, ""), **surface)
     connect("Damp skin, slick hair and eye gloss", props.MP_ROUGHNESS, """
 float rain = saturate(Damp);
-float dry = lerp(.60, .535, Regions.r);
-float sheen = lerp(.405, .282, Regions.r);
+float dry = lerp(.608, .584, Regions.r);
+float sheen = lerp(.463, .362, Regions.r);
 return lerp(lerp(dry, sheen, rain), .165, Regions.g);
 """, **surface)
     connect("Grain along the brushed fibers", props.MP_NORMAL, """
@@ -82,13 +95,16 @@ float2 px = Chart.xy*2048.;
 float resolved = 1.-smoothstep(.6,3.4,fwidth(px.x));
 float ripple = .4*sin(px.y*.13) + .55*sin(px.x*.42);
 float fine = sin(2.8*px.x+ripple) + .43*cos(5.9*px.x+.22*px.y);
-float tilt = Regions.r * (.12+.044*Damp) * resolved * fine;
+float tilt = Regions.r * (.178+.044*Damp) * resolved * fine;
 return normalize(float3(tilt,.18*tilt,1.));
 """, Chart=(chart, ""), **surface)
     connect("Spring-driven locks, clumping, gaze and blink", props.MP_WORLD_POSITION_OFFSET, """
 float t = frac((Seconds + Angles.z) / 13.7) * 13.7;
 float d = min(min(abs(t-2.17), abs(t-5.48)), min(abs(t-5.81), abs(t-10.93)));
 float blink = 1.0 - smoothstep(.024, .122, d);
+float narrowing = saturate(Motion.x);
+float smile = saturate(Motion.y);
+blink = lerp(narrowing + .036*smile, 1., blink);
 float3 right = cross(Axis.xyz,Front.xyz);
 float damp = saturate(Damp);
 float cling = damp * saturate(Clump);
@@ -109,17 +125,28 @@ hair -= Axis.xyz * ((change + cling*.87) * (1.-.85*nape));
 // Relax the inner brow. Keep the lash line attached to the eyelids.
 float brow = (1.-Strand)*Loose*(1.-step(.175,Chart.y));
 float arch = brow*(1.-smoothstep(1.1,4.85,abs(LocalCm.y)));
-float3 browLift = Axis.xyz*(.53*arch+.065*brow) + Front.xyz*(.11*arch);
+float3 browLift = Axis.xyz*((.46-.19*narrowing+.042*smile)*arch+.045*brow) + Front.xyz*(.11*arch);
+// Lift the corners of the lips and cheek pads on a voluntary greeting.
+// Work in the head's own coordinates, away from the eyeball and jaw hinge.
+float skin = 1.-saturate(Strand+Loose+Eye);
+float y = abs(LocalCm.y);
+float cheek = skin * smoothstep(5.4,8.3,LocalCm.x);
+float corner = cheek * smoothstep(.4,2.15,y) * (1.-smoothstep(2.45,4.2,y))
+             * (1.-smoothstep(.35,2.,abs(LocalCm.z+2.43)));
+float pad = cheek * (1.-smoothstep(.15,2.7,abs(y-3.9)))
+          * (1.-smoothstep(.42,2.45,abs(LocalCm.z-.67)));
+float3 expression = Axis.xyz * ((.081+.318*smile)*corner + .15*smile*pad);
+expression += smile * (right*sign(LocalCm.y)*.16*corner + Front.xyz*(.083*pad-.074*corner));
 // Rotate the two eyes independently about their fitted local pivots.
 float3 p = LocalCm.xyz - float3(7.84,sign(LocalCm.y)*3.046,4.119);
 float2 s = sin(Angles.xy), c = cos(Angles.xy);
 float3 v = float3(c.y*p.x-s.y*p.z,p.y,s.y*p.x+c.y*p.z);
 float3 delta = float3(c.x*v.x-s.x*v.y,s.x*v.x+c.x*v.y,v.z)-p;
 float3 rotateEye = delta.x*Front.xyz + delta.y*right + delta.z*Axis.xyz;
-return browLift + Weight * lerp(-Axis.xyz * (.93*blink), hair, Strand)+Eye*rotateEye;
+return expression + browLift + Weight * lerp(-Axis.xyz * (.93*blink), hair, Strand)+Eye*rotateEye;
 """, Seconds=(node("Time"), ""), Axis=(node("ObjectOrientation"), ""),
             Chart=(chart, ""), Strand=(colors, "R"), Weight=(colors, "A"), Drift=(drift, ""), Damp=(wet, ""),
-            LeftTip=vector("TempleL"), RightTip=vector("TempleR"), Loose=(colors, "B"),
+            Motion=vector("FaceMotion"), LeftTip=vector("TempleL"), RightTip=vector("TempleR"), Loose=(colors, "B"),
             Clump=(node("ScalarParameter", parameter_name="RainClumping", default_value=.76), ""),
             LengthCm=(node("ScalarParameter", parameter_name="TipLengthCm", default_value=.45), ""),
             Eye=(colors, "G"), LocalCm=(node("PreSkinnedPosition"), ""),
@@ -154,18 +181,34 @@ def remove_clear_shell(data):
     data["faces"] = triangles
 
 
-def author(u):
+def author(u, windward=False):
     assets = u.EditorAssetLibrary
     tools = u.AssetToolsHelpers.get_asset_tools()
-    for name in (TEXTURE, MATERIAL, MESH):
+    material_name = "M_WindwardFace" if windward else MATERIAL
+    mesh_name = "SM_WindwardFace" if windward else MESH
+    slots = (material_name, mesh_name) if windward else (TEXTURE, MATERIAL, MESH)
+    for name in slots:
         if assets.does_asset_exist(ROOT + "/" + name):
             raise RuntimeError("Preserving existing portrait asset " + name)
     source = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())) / "Local/Anatomy"
     data = json.loads((source / "PortraitMesh.json").read_text(encoding="ascii"))
     assert len(data["faces"]) == 19734
-    from EmbodimentTresses import append_locks
+    from EmbodimentTresses import append_locks, append_windward
     remove_clear_shell(data)
-    append_locks(data)
+    (append_windward if windward else append_locks)(data)
+    if windward:
+        texture = assets.load_asset(ROOT + "/" + TEXTURE)
+        assert isinstance(texture, u.Texture2D), "Author the original atlas first"
+    else:
+        texture = import_atlas(u, tools, source)
+    mat = portrait_material(u, tools, texture, material_name)
+    mesh = build_face(u, lod_data=data, name=mesh_name, mat=mat)
+    for asset in ((mat, mesh) if windward else (texture, mat, mesh)):
+        assert assets.save_loaded_asset(asset, False), asset
+    u.log("EMBODY_PORTRAIT PASS " + mesh.get_path_name())
+
+
+def import_atlas(u, tools, source):
     # Explicit TextureFactory keeps only UE's project-relative source metadata.
     task = u.AssetImportTask()
     task.set_editor_property("filename", (source / (TEXTURE + ".png")).as_posix())
@@ -178,7 +221,11 @@ def author(u):
     texture, = task.get_objects()
     assert isinstance(texture, u.Texture2D) and texture.get_name() == TEXTURE
     texture.set_editor_property("srgb", True)
-    mat = portrait_material(u, tools, texture)
+    return texture
+
+
+def build_face(u, lod_data, name, mat):
+    data = lod_data
     buffers = u.GeometryScriptSimpleMeshBuffers(
         vertices=[u.Vector(*p) for p in data["vertices"]],
         triangles=[u.IntVector(*f) for f in data["faces"]],
@@ -197,16 +244,14 @@ def author(u):
     opts = u.GeometryScriptCreateNewStaticMeshAssetOptions(
         enable_collision=False, enable_nanite=False, enable_recompute_tangents=True)
     mesh, status = u.GeometryScript_NewAssetUtils.create_new_static_mesh_asset_from_mesh_lods(
-        lods, ROOT + "/" + MESH, opts)
+        lods, ROOT + "/" + name, opts)
     assert mesh, status
     mesh.set_material(0, mat)
     for direction in ("positive", "negative"):
         mesh.set_editor_property(direction + "_bounds_extension", u.Vector(4, 4, 4))
     sm = u.get_editor_subsystem(u.StaticMeshEditorSubsystem)
     assert sm.get_lod_count(mesh) == 2 and sm.set_lod_screen_sizes(mesh, [1., .051])
-    for asset in (texture, mat, mesh):
-        assert assets.save_loaded_asset(asset, False), asset
-    u.log("EMBODY_PORTRAIT PASS " + mesh.get_path_name())
+    return mesh
 
 
 if __name__ == "__main__":
@@ -217,7 +262,7 @@ if __name__ == "__main__":
     options = ue.SystemLibrary.get_command_line().split()
     assert "-unattended" in options and "-AuthorWanderer" in options
     try:
-        author(ue)
+        author(ue, windward="-AuthorWindwardFace" in options)
     except Exception:
         ue.log_error(traceback.format_exc())
         ue.log("EMBODY_PORTRAIT FAIL")

@@ -30,6 +30,17 @@ void PrepareGarment(UPrimitiveComponent* Piece, USkeletalMeshComponent* Parent, 
     Piece->SetOwnerNoSee(Parent->bOwnerNoSee);
 }
 
+bool FiniteLook(const FExplorerAppearance& Look)
+{
+    const auto Finite=[](const FLinearColor& Color)
+    {
+        return FMath::IsFinite(Color.R) && FMath::IsFinite(Color.G) && FMath::IsFinite(Color.B);
+    };
+    return Finite(Look.SkinTone) && Finite(Look.HairColor) && Finite(Look.IrisColor) &&
+        FMath::IsFinite(Look.HairResponse) && FMath::IsFinite(Look.TipLengthCm) &&
+        FMath::IsFinite(Look.RainClumping);
+}
+
 float SunOnWool(const FIslandSample& Air)
 {
     return ExplorerDrape::Sun(Air.Climate.Light,Air.Climate.Elevation,Air.Climate.CloudDensity,Air.Rain);
@@ -87,6 +98,7 @@ struct FExplorerHair
 
 void UExplorerWardrobe::SetAppearance(const FExplorerAppearance& NewLook)
 {
+    if (!FiniteLook(NewLook)) return;
     Appearance=NewLook;
     Appearance.SkinTone=NewLook.SkinTone.GetClamped();
     Appearance.IrisColor=NewLook.IrisColor.GetClamped();
@@ -94,6 +106,7 @@ void UExplorerWardrobe::SetAppearance(const FExplorerAppearance& NewLook)
     Appearance.TipLengthCm=FMath::Clamp(NewLook.TipLengthCm,-1.f,2.f);
     Appearance.RainClumping=FMath::Clamp(NewLook.RainClumping,0.f,1.f);
     Appearance.HairResponse=FMath::Clamp(NewLook.HairResponse,0.f,2.f);
+    Appearance.SkinTone.A=Appearance.IrisColor.A=Appearance.HairColor.A=1.f;
     if (!Face) return;
     Face->SetVectorParameterValue(TEXT("SkinTone"),Appearance.SkinTone);
     Face->SetVectorParameterValue(TEXT("IrisColor"),Appearance.IrisColor);
@@ -300,12 +313,14 @@ void UExplorerAttire::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(UExplorerAttire,Worn);
+    DOREPLIFETIME(UExplorerAttire,Selection);
 }
 
 void UExplorerAttire::BeginPlay()
 {
     Super::BeginPlay();
     Refresh();
+    OnRep_Fitting();
 }
 
 void UExplorerAttire::Refresh()
@@ -314,15 +329,66 @@ void UExplorerAttire::Refresh()
         Wardrobe->ApplyClothes(Worn);
 }
 
-bool UExplorerAttire::Wear(APlayerController* Requester, bool bTunic, bool bBoots, bool bCloak)
+bool UExplorerAttire::CanFit(const APlayerController* Requester) const
 {
     const auto* Walker=Cast<ACharacter>(GetOwner());
-    if (!Walker || !Walker->HasAuthority() || !IsValid(Requester) ||
-        Walker->GetController()!=Requester || Requester->GetPawn()!=Walker) return false;
-    const uint8 Selection=(bTunic ? 1 : 0) | (bBoots ? 2 : 0) | (bCloak ? 4 : 0);
-    if (Selection!=Worn)
+    return IsValid(Walker) && Walker->HasAuthority() && IsValid(Requester) &&
+        Walker->GetController()==Requester && Requester->GetPawn()==Walker;
+}
+
+void UExplorerAttire::OnRep_Fitting()
+{
+    if (auto* Wardrobe=GetOwner()->FindComponentByClass<UExplorerWardrobe>())
+        Wardrobe->ApplyFitting(Selection);
+}
+
+void UExplorerAttire::PublishFitting()
+{
+    OnRep_Fitting();
+    GetOwner()->ForceNetUpdate();
+}
+
+bool UExplorerAttire::ChooseAppearance(APlayerController* Requester, const FExplorerAppearance& Look)
+{
+    if (!CanFit(Requester) || !FiniteLook(Look)) return false;
+    auto Valid=[](const FLinearColor& Color)
     {
-        Worn=Selection;
+        return Color.R>=0 && Color.R<=1 && Color.G>=0 && Color.G<=1 && Color.B>=0 && Color.B<=1;
+    };
+    if (!Valid(Look.SkinTone) || !Valid(Look.HairColor) || !Valid(Look.IrisColor) ||
+        Look.TipLengthCm < -1 || Look.TipLengthCm > 2 || Look.HairResponse < 0 ||
+        Look.HairResponse > 2 || Look.RainClumping < 0 || Look.RainClumping > 1) return false;
+
+    FExplorerAppearance Clean=Look;
+    Clean.SkinTone.A=Clean.HairColor.A=Clean.IrisColor.A=1.f;
+    const auto& Current=Selection.Look;
+    if (Selection.bCustom && Current.SkinTone==Clean.SkinTone && Current.HairColor==Clean.HairColor &&
+        Current.IrisColor==Clean.IrisColor && Current.TipLengthCm==Clean.TipLengthCm &&
+        Current.HairResponse==Clean.HairResponse && Current.RainClumping==Clean.RainClumping) return true;
+    Selection.Look=Clean;
+    Selection.bCustom=true;
+    PublishFitting();
+    return true;
+}
+
+bool UExplorerAttire::RestoreAppearance(APlayerController* Requester)
+{
+    if (!CanFit(Requester)) return false;
+    if (Selection.bCustom)
+    {
+        Selection=FExplorerFitting{};
+        PublishFitting();
+    }
+    return true;
+}
+
+bool UExplorerAttire::Wear(APlayerController* Requester, bool bTunic, bool bBoots, bool bCloak)
+{
+    if (!CanFit(Requester)) return false;
+    const uint8 Mask=(bTunic ? 1 : 0) | (bBoots ? 2 : 0) | (bCloak ? 4 : 0);
+    if (Mask!=Worn)
+    {
+        Worn=Mask;
         Refresh();
         GetOwner()->ForceNetUpdate();
     }
@@ -339,6 +405,7 @@ UExplorerWardrobe::UExplorerWardrobe()
 void UExplorerWardrobe::BeginPlay()
 {
     Super::BeginPlay();
+    AuthoredLook=Appearance;
     auto* Walker=Cast<ACharacter>(GetOwner());
     Body=Walker ? Walker->GetMesh() : nullptr;
     Gear=Walker ? Walker->FindComponentByClass<UExplorerGear>() : nullptr;
@@ -391,6 +458,14 @@ void UExplorerWardrobe::BeginPlay()
     }
     const auto* Choice=Walker->FindComponentByClass<UExplorerAttire>();
     ApplyClothes(Choice ? Choice->Worn : 7);
+    if (Choice) ApplyFitting(Choice->Fitting());
+}
+
+void UExplorerWardrobe::ApplyFitting(const FExplorerFitting& Fitting)
+{
+    // A replicated component can run before the local portrait is registered.
+    // BeginPlay reads the most recent selection after creating its material.
+    if (Face) SetAppearance(Fitting.bCustom ? Fitting.Look : AuthoredLook);
 }
 
 void UExplorerWardrobe::ApplyClothes(uint8 Worn)
@@ -440,6 +515,7 @@ void UExplorerWardrobe::ResetExposure(float InitialWetness)
     HairWetness=FMath::Clamp(InitialWetness,0.f,1.f);
     if (Hair) *Hair=FExplorerHair{};
     GazeDegrees=FVector2D::ZeroVector;
+    LidTension=GreetingSmile=0.f;
     LastShadeQuery=-1.;
     bShaded=false;
     if (Mantle)
@@ -482,10 +558,16 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
         // The eyes finish a small fraction of a voluntary look. Follow the
         // same cue as the spine, including the delayed companion response.
         FVector2D Aim=FVector2D::ZeroVector;
+        double Greeting=0.;
+        bool bIdle=false;
         if (const auto* Gestures=GetOwner()->FindComponentByClass<UExplorerExpression>())
         {
             const auto& State=Gestures->Expression;
             const bool bLook=State.Gesture==EExplorerGesture::Look;
+            bIdle=State.Gesture==EExplorerGesture::Idle && Gestures->IdleAmount>0.f;
+            if (State.Gesture==EExplorerGesture::Greeting || State.Gesture==EExplorerGesture::Wave)
+                Greeting=FMath::SmoothStep(0.,.37,Air.ServerSeconds-State.StartSeconds)*
+                         FMath::SmoothStep(0.,.55,State.EndSeconds-Air.ServerSeconds);
             const double Cue=State.StartSeconds+
                 (bLook && State.Invitation==EExplorerInvitation::SharedView ? .32 : 0.);
             if ((bLook || State.Gesture==EExplorerGesture::Point) &&
@@ -496,9 +578,29 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
                 Aim=FVector2D(State.AimYaw*.10,State.AimPitch*.12)*Weight;
             }
         }
-        GazeDegrees=FMath::Lerp(GazeDegrees,Aim,1.-FMath::Exp(-Seconds/.09));
         const APlayerState* Player=CastChecked<ACharacter>(GetOwner())->GetPlayerState();
         const float Phase=Player ? FMath::Fmod(float(Player->GetPlayerId())*3.749f,13.7f) : 0.f;
+        // Short off-axis fixations alternate with neutral gaze. Never steer
+        // the actor or consume the player's camera input.
+        if (bIdle && GetOwner()->GetVelocity().SizeSquared()<4.)
+        {
+            const double Beat=(Air.ServerSeconds+Phase)/2.53;
+            const double Count=FMath::FloorToDouble(Beat);
+            const double Fraction=Beat-Count;
+            const double Hold=FMath::SmoothStep(.24,.31,Fraction)*FMath::SmoothStep(.54,.69,Fraction);
+            Aim=FVector2D(2.45*FMath::Sin(Count*2.13+.4),1.13*FMath::Cos(Count*1.73))*Hold;
+        }
+        GazeDegrees=FMath::Lerp(GazeDegrees,Aim,1.-FMath::Exp(-Seconds/.09));
+        // Air in the face narrows the lids briefly. A soaked head alone
+        // does not hold the expression once shelter or clear sky returns.
+        const FVector Forward=Portrait->GetForwardVector();
+        const double Headwind=FMath::Clamp(-(Wind | Forward)*.075,0.,1.);
+        const FVector Sun=-FRotator(-Air.Climate.Elevation,Air.Climate.Yaw,0.).Vector();
+        const double Glare=SunExposure*FMath::SmoothStep(.36,.97,Sun | Forward);
+        const double Narrow=FMath::Clamp(Air.Rain*(.101+.071*Headwind)+.092*Glare,0.,.19);
+        LidTension=float(FMath::Lerp(double(LidTension),Narrow,1.-FMath::Exp(-Seconds/.32)));
+        GreetingSmile=float(FMath::Lerp(double(GreetingSmile),Greeting,1.-FMath::Exp(-Seconds/.126)));
+        Face->SetVectorParameterValue(TEXT("FaceMotion"),FLinearColor(LidTension,GreetingSmile,0.f));
         Face->SetVectorParameterValue(TEXT("Gaze"),FLinearColor(
             FMath::DegreesToRadians(GazeDegrees.X),FMath::DegreesToRadians(GazeDegrees.Y),Phase));
         const FVector Head=Portrait->GetComponentLocation();

@@ -17,6 +17,7 @@ done = False
 last = -1
 shots = 0
 values = []
+tensions = []
 visited = set()
 mirror_step = -1
 mirror_seen = []
@@ -234,6 +235,9 @@ def tick(dt):
             if phase >= 4:
                 assert shots == 16 and len(values) == 16
                 assert values[0] < .05 and values[11] > .55 and values[15] < values[11]
+                if "-ExplorerClassicPortrait" not in args:
+                    assert max(tensions[8:12]) > .07 and tensions[-1] < max(tensions[8:12]), tensions
+                    u.log(f"EMBODY_LIDS PASS peak={max(tensions):.3f} end={tensions[-1]:.3f}")
                 finish(f"PASS hair frames={shots} rain_peak={max(values):.3f} end={values[-1]:.3f}")
                 return
             if phase != last:
@@ -244,6 +248,12 @@ def tick(dt):
                 camera(yaw+110.+(188, 164, 127, 188)[k], (47, 57, 65, 47)[k], 58, 0)
                 if local > 3.74+k*.61:
                     assert abs(mat.get_scalar_parameter_value("HairWetness")-outfit.hair_wetness)<.001
+                    if "-ExplorerClassicPortrait" not in args:
+                        assert outfit.portrait.get_editor_property("static_mesh").get_name() == "SM_WindwardFace"
+                        control = mat.get_vector_parameter_value("FaceMotion")
+                        assert 0. <= outfit.lid_tension <= .191 and abs(control.r-outfit.lid_tension)<.001
+                        assert abs(control.g) < .001
+                        tensions.append(control.r)
                     values.append(outfit.hair_wetness)
                     a, b = (mat.get_vector_parameter_value(x) for x in ("TempleL","TempleR"))
                     assert all(math.isfinite(getattr(s,c)) for s in (a,b) for c in "rgb")

@@ -164,8 +164,12 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
                     TEXT("/Game/UnwrittenLands/Characters/Tailor/SK_HillTunic.SK_HillTunic"));
                 Dress->BootsAsset = LoadObject<USkeletalMesh>(nullptr,
                     TEXT("/Game/UnwrittenLands/Characters/Tailor/SK_HillBoots.SK_HillBoots"));
-                Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
-                    TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_WandererHead.SM_WandererHead"));
+                if (!FParse::Param(FCommandLine::Get(), TEXT("ExplorerClassicPortrait")))
+                    Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
+                        TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_WindwardFace.SM_WindwardFace"));
+                if (!Dress->PortraitAsset)
+                    Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
+                        TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_WandererHead.SM_WandererHead"));
                 if (!FParse::Param(FCommandLine::Get(), TEXT("ExplorerNoCloak")))
                     Dress->Wool = LoadObject<UMaterialInterface>(nullptr,
                         TEXT("/Game/UnwrittenLands/Characters/M_SaltWool.M_SaltWool"));

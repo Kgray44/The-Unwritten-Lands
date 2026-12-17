@@ -14,7 +14,7 @@ struct FExplorerMantle;
 struct FExplorerHair;
 struct FIslandSample;
 
-// A local, editable look. Colours are linear reflectance at the midtone.
+// An editable look. Colours are linear reflectance at the midtone.
 // The iris tint never affects the sclera, pupil or eyelids.
 USTRUCT(BlueprintType)
 struct FExplorerAppearance
@@ -35,8 +35,19 @@ struct FExplorerAppearance
     float RainClumping = .76f;
 };
 
-// Only the three choices cross the network. The visual follower exists
-// independently on each viewer and may be created before or after this state.
+// Only a deliberate fitting crosses the network. Do not duplicate the
+// local rain, blink, gaze or spring histories. A missing override keeps each
+// designer's wardrobe defaults, including on a late-created visual follower.
+USTRUCT()
+struct FExplorerFitting
+{
+    GENERATED_BODY()
+
+    UPROPERTY()
+    FExplorerAppearance Look;
+    UPROPERTY()
+    bool bCustom = false;
+};
 UCLASS(ClassGroup=(Character))
 class UExplorerAttire : public UActorComponent
 {
@@ -49,6 +60,14 @@ public:
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Fitting")
     bool Wear(APlayerController* Requester, bool bTunic, bool bBoots, bool bCloak);
 
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Fitting")
+    bool ChooseAppearance(APlayerController* Requester, const FExplorerAppearance& Look);
+
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Fitting")
+    bool RestoreAppearance(APlayerController* Requester);
+
+    const FExplorerFitting& Fitting() const { return Selection; }
+
     UPROPERTY(ReplicatedUsing=Refresh, BlueprintReadOnly, Category="Fitting")
     uint8 Worn = 7;
 
@@ -57,6 +76,16 @@ public:
 
 protected:
     virtual void BeginPlay() override;
+
+private:
+    UPROPERTY(ReplicatedUsing=OnRep_Fitting)
+    FExplorerFitting Selection;
+
+    UFUNCTION()
+    void OnRep_Fitting();
+
+    bool CanFit(const APlayerController* Requester) const;
+    void PublishFitting();
 };
 
 // An optional visual follower of the existing character. All assets are
@@ -82,6 +111,11 @@ public:
 
     UPROPERTY(BlueprintReadOnly, Category="Portrait")
     float HairWetness = 0.f;
+
+    UPROPERTY(BlueprintReadOnly, Category="Portrait")
+    float LidTension = 0.f;
+    UPROPERTY(BlueprintReadOnly, Category="Portrait")
+    float GreetingSmile = 0.f;
 
     UPROPERTY(EditDefaultsOnly, Category="Fitting")
     FVector HeadOffset = FVector(0.,0.,-1.);
@@ -119,6 +153,7 @@ public:
     UPROPERTY(BlueprintReadOnly, Category="Fitting")
     FVector2D GazeDegrees = FVector2D::ZeroVector;
 
+    void ApplyFitting(const FExplorerFitting& Fitting);
     void ApplyClothes(uint8 Worn);
     void ResetExposure(float InitialWetness);
     float DryingRate(const FIslandSample& Air);
@@ -131,6 +166,7 @@ protected:
     virtual void TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick) override;
 
 private:
+    FExplorerAppearance AuthoredLook;
     TWeakObjectPtr<USkeletalMeshComponent> Body;
     TWeakObjectPtr<UExplorerGear> Gear;
     UPROPERTY(Transient)
