@@ -3,6 +3,12 @@
 #include "Performance/Runoff/Pages.h"
 #include "Performance/Ground/BedLayout.h"
 #include "CoastRill.h"
+#include "CoastEstuary.h"
+#ifdef RUNOFF_COMPARE_BANKS
+#include "Reference051.h"
+#endif
+#include <array>
+#include <bit>
 #include <cassert>
 #include <chrono>
 #include <cstdio>
@@ -70,6 +76,8 @@ void Compare(const Grid& G,const Map& Ref,Query F,Stats& S)
     if (Stock) assert(Same(A,D) && Same(B,E) && Same(C,H));
     else assert(A==&Sentinel && B==A && C==A);
 }
+
+#include "Contacts.h"
 
 void Edges(Stats& S)
 {
@@ -179,6 +187,12 @@ void Trial(const Coast::Field& Field,int Version,Stats& S,Map* Windward=nullptr,
     Coast::Rill Course;
     Course.Build(Field,Coast::TraceCreek(Field,Version,true,Z),Z,Version==4);
     if (!Course.Count) { assert(!Windward); ++S.Dry; return; }
+    Contacts Contact;
+#ifdef RUNOFF_COMPARE_BANKS
+    Reference051::Rill Prior;
+    Prior.Build(Field,Coast::TraceCreek(Field,Version,true,Z),Z,Version==4);
+    assert(Prior.Count==Course.Count && Prior.Pitch==Course.Pitch);
+#endif
 
     // Match BuildCreek's coarse inclusion rather than the wider Rill::Cells.
     std::map<int,Range> Region;
@@ -220,6 +234,10 @@ void Trial(const Coast::Field& Field,int Version,Stats& S,Map* Windward=nullptr,
         const int K=Patch(F.X,F.Y);
         const double H=F.At(Z(K),Z(K+F.Step),Z(K+257*F.Step));
         const auto Vtx=Course.Vertex(Field,U,V,H*.01,R.X,R.Y);
+#ifdef RUNOFF_COMPARE_BANKS
+        Contact.Bank(Version,Prior.Vertex(Field,U,V,H*.01,R.X,R.Y),Vtx);
+#endif
+        if (Windward && !Time && H<69.) Contact.Mouth.emplace(Key(X,Y),float(-H*.01));
         const Point P{float(Vtx.Depth*100.),float(Vtx.VX*100.),float(Vtx.VY*100.),float(100.*(Vtx.Bed+Vtx.Depth))};
         assert(Ref.emplace(Key(X,Y),P).second && G.Store(X,Y,P));
         Keys.push_back({X,Y});
@@ -267,6 +285,12 @@ void Trial(const Coast::Field& Field,int Version,Stats& S,Map* Windward=nullptr,
     S.Allocated+=G.AllocatedBytes();
     if (!Windward) return;
     assert(G.Num()==68465 && G.PageCount()==1195 && Region.size()==263 && D==16);
+    if (!Time) Contact.Check(G,Ref,Keys,Course.Pitch*100.);
+#ifdef RUNOFF_COMPARE_BANKS
+    assert(Version==3 ? Contact.Changed==0 : Contact.Exposed>0);
+    std::printf("uv1 version=%d changed=%d exposed=%d peak=%.8f\n",
+                Version,Contact.Changed,Contact.Exposed,Contact.Peak);
+#endif
     // Repeat a deterministic mix of in-patch and nearby probes. Walk in
     // shuffled order. A hit fraction here is not a distribution from play.
     int Matched=0;

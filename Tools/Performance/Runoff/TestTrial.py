@@ -33,13 +33,28 @@ def unguarded(text):
 
 
 class Integration(unittest.TestCase):
+    def test_reference_header_is_pinned_and_namespaced(self):
+        from . import Banks
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            Banks.stage(root)
+            prior = (root/"Reference051.h").read_bytes()
+            self.assertIn(b"namespace Reference051", prior)
+            current = (root/"CoastRill.h").read_bytes()
+            self.assertIn(b"namespace Coast", current)
+            self.assertTrue((root/"CoastEstuary.h").is_file())
+            self.assertTrue((root/"Performance/Ground/BedLayout.h").is_file())
+            with self.assertRaises(ValueError):
+                Banks.prior(current)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
 
     def test_exact_legacy_and_shelf_inputs(self):
-        for revision in ("e53fe364d568e5af688b13b981af7f1f1f6536b8", "cac59cef77def3fa1931961e137bce5a9bf4127d"):
+        for revision in ("e53fe364d568e5af688b13b981af7f1f1f6536b8", "cac59cef77def3fa1931961e137bce5a9bf4127d",
+                         "07444595d0def9d441040e4679dbcf886512a801"):
             populate(self.root, revision)
             originals, changed = t.change(self.root)
             self.assertEqual(set(changed), {t.HEADER, t.CREEK, *t.HELPERS})

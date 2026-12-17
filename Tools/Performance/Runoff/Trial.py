@@ -27,6 +27,7 @@ SHELVES = {
     "CoastRill.h": "ae2bdb9fe3eba2792b989b4f794f4f9c9ae6462412f2f9245146ddb70884bfae",
     "Performance/Ground/BedLayout.h": PINS["Performance/Ground/BedLayout.h"],
 }
+GRAVEL = {**SHELVES, "CoastRill.h": "1e2ba0a6108804fac960ce5f3129c69a2a3da18ff7024dd93321e4532a10c2ac"}
 
 
 def read(file):
@@ -39,7 +40,7 @@ def change(root):
     base = root / SOURCE
     originals = {name: read(base/name) for name in PINS}
     hashes = {k: sha256(v.encode()).hexdigest() for k, v in originals.items()}
-    if hashes not in (PINS, SHELVES):
+    if hashes not in (PINS, SHELVES, GRAVEL):
         raise ValueError("Review the new build, floor and water implementation")
     before = {name: originals[name] for name in (HEADER, CREEK)}
     after = before.copy()

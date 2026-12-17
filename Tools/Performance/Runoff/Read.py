@@ -13,7 +13,7 @@ BAD = re.compile(r'GENESIS_\w+ (?:FAIL|DEFER|YIELD)|: (?:Error|Fatal):|Ensure co
                  r'Fatal error|Assertion failed|Traceback \(most recent|GPU crashed|video memory has been exhausted|'
                  r'marking job queue overflow|\[VSM\]|Default Material will be used|Failed to compile Material|'
                  r'LogScreenshot:|Tracing Screenshot|Screenshot (?:saved|taken)|\b(?:HighRes)?Shot\b|-\w*shots?\b|'
-                 r'GENESIS_(?:REACH|BANK_PAIR|PAIR_CONTROL|ARRIVAL|GROUND_|PIPELINE)', re.I)
+                 r'GENESIS_(?:REACH|BANK_PAIR|PAIR_CONTROL|ARRIVAL|GROUND_|PIPELINE|LENS)', re.I)
 RECORD = re.compile(r'GENESIS_RILL_INDEX arm=([1-4]) nodes=68465 before=(\d{1,10}) map=(\d{1,10}) '
                     r'capacity=(\d{1,8}) compact=([01]) pages=(\d{1,6}) entries=(\d{1,8}) stride=(\d{1,6}) '
                     r'payload=(\d{1,10}) allocated=(\d{1,10}) checked=(\d{1,7})')
@@ -30,6 +30,7 @@ def require(condition):
 
 def control(command, arm):
     require(arm in ARMS)
+    require("-creeklenspair" not in command.lower())
     flags = [s.lower().strip('"') for s in command.split()]
     selectors = [s for s in flags if "-rillindex" in s]
     require(selectors == ([] if arm == "baseline" else ["-rillindex"+arm]))

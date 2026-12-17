@@ -60,6 +60,7 @@ class Receipts(unittest.TestCase):
         log = capture("pages")
         for old, new in (("-RillIndexPages", "-RillIndexPages=0"), ("-rainaudit", "-rainaudit -RillIndexPages"),
                          ("-rainaudit", "-rainaudit -CreekFlowPair"), ("pages=1195", "pages=1194"),
+                         ("-rainaudit", "-rainaudit -CreekLensPair"), ("LogExit:", "GENESIS_LENS PASS LogExit:"),
                          ("arm=4", "arm=3"), ("map=0", "map=200"), ("entries=2247", "entries=2290"),
                          ("allocated=1250000", "allocated=2000000"), ("allocated=1250000", "allocated=1"),
                          ("6670f321", "65c76b9b"), ("planned=1", "planned=0"), ("GENESIS_RILL_INDEX", "LOST"),
