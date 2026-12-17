@@ -112,7 +112,14 @@ class SpraysTest(unittest.TestCase):
         version = 5 if "-OutletSaved" in original else 4
         self.assertIn(f"player_launched, version={version})", result)
         self.assertLess(result.index('fir_test.verify(u, sprays, host, peer, "join")'), result.index("GENESIS_PAIR joined"))
-        self.assertLess(result.index("CsvProfile STOP"), result.index('fir_test.verify(u, sprays, host, peer, "finish")'))
+        stop = 'u.SystemLibrary.execute_console_command(host,"CsvProfile STOP",local.get_controller())'
+        check = 'fir_test.verify(u, sprays, host, peer, "finish")'
+        self.assertEqual(result.count(check), 1)
+        self.assertIn(stop+'\n                if sprays:\n                    '+check, result)
+        if "steady_grass =" in original:
+            self.assertLess(result.index("Isolate the fir experiment"), result.index("steady_grass ="))
+            self.assertEqual(result.count("CsvProfile STOP"), 2)
+            self.assertIn('GENESIS_MEADOW_STEADY PASS wind=17.709 restored', result)
         self.assertLess(result.index("fir_test.prepare"), result.index("level.editor_request_begin_play"))
         for control in ('if "-FieldGrassControl"', 'if "-GlintControl"', 'grass_pulse = "-MeadowPulse"'):
             if control in original:

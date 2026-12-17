@@ -67,3 +67,7 @@ At `552d4c0`, Companion can set M_FieldGrass before fir preparation. Its clearan
 ## 058 · Keep grass visible during canopy trials
 
 The paired script at `78e590a` toggles both worlds' grass visibility on a dedicated diagnostic. Reject mixed fir / meadow visibility flags before the editor can change scene state. **PASS** for eight tests, four script checks through 058, 28 command simulations and original asset hashes. **NOT RUN** for rendered or visible quality. Keep stock grass, camera, light and weather settings for each future fir arm.
+
+## 059 · Two profile stops
+
+Core `d1d6960` adds a separate steady meadow stop. The guard rejects all three meadow selectors before any island override. The finish check belongs immediately after the ordinary local controller stop. **PASS** for eight tests, pinned dry runs on 057–059 and the local source asset hashes. **NOT RUN** for material creation, UE performance or visual acceptance. Leave the print-only trial out of ordinary play.
