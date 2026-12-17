@@ -71,7 +71,7 @@ def require_glints(command, control):
 
 
 def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_pulse=False,
-             drift_probe=False, fir_arm=None, view_audit=False):
+             drift_probe=False, fir_arm=None, view_audit=False, facet_saved=False):
     if log.stat().st_size > 64 << 20:
         raise ValueError("Use one bounded log")
     with log.open(encoding="utf-8-sig", errors="replace") as stream:
@@ -97,7 +97,7 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
                                 drift_probe or flow_control(command)):
         raise ValueError("Use an isolated fir experiment")
     exclude_staging(text, creek_lens=creek_lens, shadow_pulse=shadow_pulse)
-    LensEvidence.control(command, creek_lens)
+    LensEvidence.control(command, creek_lens, facet_saved=facet_saved)
     require_glints(command, glint_control)
     controls = list(re.finditer(r"GENESIS_PAIR_CONTROL[^\r\n]*", text))
     if glint_control:

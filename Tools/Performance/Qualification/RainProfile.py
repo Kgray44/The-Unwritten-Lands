@@ -1,4 +1,4 @@
-"""Replay a bounded 054 fixed-camera Tempest profile. Exclude photography and paired PIE."""
+"""Replay a bounded 054–055 fixed-camera Tempest profile. Exclude photography and paired PIE."""
 import argparse
 import csv
 import json
@@ -15,17 +15,19 @@ FLAGS = ("-unattended -nosplash -NoSound -NoLiveCoding -NoP4 -NoRestoreOpenAsset
          "-DepositBed -CreekFaces -ReachAudit -CreekRainProfile -csvGpuStats -csvCategories=GPUMem "
          "-WadeTest -CoastAudio -GroveTest -RainAudit -CoastShots").split()
 CHOICES = {"-"+name+mode: mat for name, mat in (("StormGlint", "M_CreekStorm"), ("CreekRain", "M_CreekRain"),
-                                                ("RainDrift", "M_CreekDrift")) for mode in ("Saved", "Trial")}
+                                                ("RainDrift", "M_CreekDrift"), ("Facet", "M_CreekFacets"))
+           for mode in ("Saved", "Trial")}
 WATER = "GPU/SingleLayerWater"
 COLUMNS = ("FrameTime", "GPUTime", WATER, "GPU/SingleLayerWaterDepthPrepass",
-           "GPU/VolumetricCloudShadow", "GPU/VolumetricCloud", "PSO/PSOMisses", "PSO/PSOComputeMisses")
+           "GPU/VolumetricCloudShadow", "GPU/VolumetricCloud", "PSO/PSOMisses", "PSO/PSOComputeMisses",
+           "GameThreadTime", "RenderThreadTime", "RHIThreadTime")
 BED = "d3caa1eccfbdea3019b1adb4db3cca3991735afda6ff94678591d250dd662041"
 CHANNEL = "e5187fb9812474750a82f85674c49a7547ae43cf30227944bc968f3182847491"
 
 
 def require(ok):
     if not ok:
-        raise ValueError("Unexpected 054 fixed-camera rain profile")
+        raise ValueError("Unexpected fixed-camera rain profile")
 
 
 def selector(command):
@@ -105,6 +107,27 @@ def summarize(header, rows):
     return stats
 
 
+def windows(header, rows):
+    # After summarize validated all retained values, compare complete
+    # simulation seconds 1..10. The outer seconds are affected by trimming.
+    # These windows share a process and are not independent runs.
+    index = {name: header.index(name) for name in COLUMNS if name in header}
+
+    def sample(i):
+        row = rows[i]
+        return dict(raw=i, counters={name: float(row[j]) if j < len(row) and row[j] else None
+                                    for name, j in index.items()})
+
+    worst = max(range(5, 355), key=lambda i: float(rows[i][index["FrameTime"]]))
+    blocks = []
+    for first in range(30, 330, 30):
+        medians = {name: FrameAudit.summary(float(row[index[name]]) for row in rows[first:first+30])["median"]
+                   for name in ("FrameTime", "GPUTime", WATER)}
+        blocks.append(dict(begin_raw=first, end_exclusive=first+30, medians=medians))
+    return dict(inner_seconds=blocks, peak_raw=worst,
+                peak_context=[sample(i) for i in range(max(5, worst-2), min(worst+3, 355))])
+
+
 def check(log, profile, seen):
     require(log.stat().st_size <= 64 << 20)
     uid, arm = parse(log.read_text(encoding="utf-8-sig", errors="replace"))
@@ -114,7 +137,7 @@ def check(log, profile, seen):
     stats = summarize(header, rows)
     seen.add(uid.upper())
     return dict(material=CHOICES[arm], selector=arm, mode="fixed-step PIE", face=3, recipe=4,
-                rain_samples=24, retained=350, counters=stats)
+                rain_samples=24, retained=350, counters=stats, windows=windows(header, rows))
 
 
 if __name__ == "__main__":

@@ -211,8 +211,9 @@ def analyze(header, rows, expected):
 
 def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_mips=False,
           budget_probe=False, creek_flow=False, reach=None, glint_control=False, creek_lens=False,
-          shadow_pulse=False, drift_probe=False, fir_arm=None):
+          shadow_pulse=False, drift_probe=False, fir_arm=None, facet_saved=False):
     require(soil_arm is None or prelude is None)
+    require(not facet_saved or drift_probe)
     if view_audit:
         require(not any((cloud_mips, budget_probe, creek_flow, shadow_pulse, glint_control, creek_lens,
                          drift_probe)) and all(v is None for v in (reach, prelude, soil_arm, fir_arm)))
@@ -235,7 +236,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         reach = "audit"
     uid, scene = Pair.evidence(log, reach=reach, glint_control=glint_control, creek_lens=creek_lens,
                                shadow_pulse=shadow_pulse, drift_probe=drift_probe, fir_arm=fir_arm,
-                               view_audit=view_audit)
+                               view_audit=view_audit, facet_saved=facet_saved)
     if view_audit:
         require(scene["recipe"] == 4 and scene["firs"] == 7342)
     require((scene["bank"] is not None) == creek_flow)
@@ -252,7 +253,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         BudgetEvidence.control(line, budget_probe)
         Pair.require_flow(line, creek_flow)
         Pair.require_glints(line, glint_control)
-        LensEvidence.control(line, creek_lens)
+        LensEvidence.control(line, creek_lens, facet_saved=facet_saved)
         ReachEvidence.control(line, reach, shadow_pulse=shadow_pulse, drift_probe=drift_probe)
         Pulse.control(line, shadow_pulse)
         SoilEvidence.check_command(line, soil_arm)
@@ -286,6 +287,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     report["glint_control"] = glint_control
     report["csv_gt_stall_warning"] = "Game thread stalled waiting for CSV processing thread" in text
     report["drift_probe"] = drift_probe
+    report["facet_saved"] = facet_saved
     report["fir_trial"] = scene.get("fir_trial")
     report["reach"] = ReachEvidence.verify(text, reach, shadow_pulse=shadow_pulse, drift_probe=drift_probe)
     report["shadow_pulse"] = Pulse.analyze(text, header, rows, report["anchors"][1][0], shadow_pulse)
@@ -307,6 +309,7 @@ if __name__ == "__main__":
     cli.add_argument("--reach", choices=ReachEvidence.ARMS, help="Select 053 audit or a separate #17 v3 build")
     cli.add_argument("--shadow-pulse", action="store_true", help="Require the pulse with audit and mips or --drift-probe")
     cli.add_argument("--drift-probe", action="store_true", help="Require all four 054 paired observers")
+    cli.add_argument("--facet-saved", action="store_true", help="Require 055 FacetSaved with the four observers")
     cli.add_argument("--fir-arm", choices=FirTrial.ARMS, help="Select one isolated #20 fir trial")
     args = cli.parse_args()
     try:
@@ -314,7 +317,7 @@ if __name__ == "__main__":
                        prelude=args.prelude, cloud_mips=args.cloud_mips, budget_probe=args.budget_probe,
                        creek_flow=args.creek_flow, reach=args.reach, glint_control=args.glint_control,
                        creek_lens=args.creek_lens, shadow_pulse=args.shadow_pulse, drift_probe=args.drift_probe,
-                       fir_arm=args.fir_arm)
+                       fir_arm=args.fir_arm, facet_saved=args.facet_saved)
         print(json.dumps(result, allow_nan=False, indent=2))
     except (OSError, ValueError, IndexError, OverflowError, ZeroDivisionError, csv.Error):
         cli.error("Invalid, mismatched or unsupported Tempest capture")

@@ -35,6 +35,28 @@ def fixture():
 
 
 class Rain(unittest.TestCase):
+    def test_fixed_seconds_and_clipped_peak(self):
+        header = ["EVENTS", "FrameTime", "GPUTime", rain.WATER, "RenderThreadTime"]
+        rows = [["private", str(390-i), "8", str(1+i//30), ""] for i in range(360)]
+        rows[-1][0] = "Cmd: CsvProfile STOP##4.100000"
+        report = rain.windows(header, rows)
+        self.assertEqual([b["medians"][rain.WATER] for b in report["inner_seconds"]], list(range(2, 12)))
+        self.assertEqual(report["peak_raw"], 5)
+        self.assertEqual([v["raw"] for v in report["peak_context"]], [5, 6, 7])
+        self.assertIsNone(report["peak_context"][0]["counters"]["RenderThreadTime"])
+        self.assertNotIn("private", json.dumps(report))
+
+    def test_facets_drift_and_angle_are_distinct(self):
+        uid, log, _ = fixture()
+        trial = log.replace("-RainDriftTrial", "-FacetTrial").replace("M_CreekDrift", "M_CreekFacets")
+        self.assertEqual(rain.parse(trial), (uid, "-FacetTrial"))
+        self.assertEqual(rain.parse(trial.replace("-FacetTrial", "-FacetSaved")), (uid, "-FacetSaved"))
+        for bad in (trial.replace("M_CreekFacets", "M_CreekDrift", 1),
+                    trial.replace("-FacetTrial", "-FacetTrial -CreekOverhead"),
+                    trial.replace("-FacetTrial", "-FacetSaved -RainDriftTrial")):
+            with self.assertRaises(ValueError):
+                rain.parse(bad)
+
     def test_require_the_observed_route(self):
         uid, text, _ = fixture()
         self.assertEqual(rain.parse(text), (uid, "-RainDriftTrial"))

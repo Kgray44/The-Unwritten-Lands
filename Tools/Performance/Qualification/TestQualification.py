@@ -308,6 +308,16 @@ class Qualification(unittest.TestCase):
         log.write_text(run)
         uid, scene = Pair.evidence(log, creek_lens=True)
         self.assertEqual(scene["post_capture_lens"]["host"]["material"], .3853)
+        selected = run.replace("-CreekLensPair", "-CreekLensPair -FacetSaved")
+        log.write_text(selected)
+        Pair.evidence(log, creek_lens=True, facet_saved=True)
+        with self.assertRaises(ValueError):
+            Pair.evidence(log, creek_lens=True)
+        for flag in ("-FacetSavedX", "-FacetTrial", "-Hidden=-FacetSaved", "-facetsaved",
+                     "-FacetSaved -FacetSaved", ""):
+            with self.assertRaises(ValueError):
+                LensEvidence.control("-CreekLensPair "+flag, True, facet_saved=True)
+        log.write_text(run)
         self.assertNotIn("private", json.dumps(scene))
         plain = csv.read_text()
         verify = lambda s: LensEvidence.control(s, True)
