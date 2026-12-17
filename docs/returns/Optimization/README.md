@@ -45,13 +45,15 @@ Core merged PR 6 and granted the primary optimization lease role at `68ef625`. T
 | [O04](O04.md) | `13605fa`, `066c91a` | PASS coefficient replay, FAIL equivalent-detail geometry | Test only the coefficient proposal, keep geometry |
 | [O07](O07.md) | `ce1ad86` | PASS menu replay, mixed timing results | Retain I01 ticker work, measure after integration |
 | [O08](O08.md) | `313964b` | PASS advisory fixtures, no applied quality changes | Keep fixed benchmarks and settings locks |
-| [O09](O09.md) | `5d430f7`, `0c02f13` | PASS 031–033 log replay, recurring PSO misses | Investigate stable cache availability and first control separately |
-| [O10](O10.md) | `699865c` | PASS six ID-matched editor captures and hitch context | Trace the 033 cluster on a fixed route before attribution |
+| [O09](O09.md) | `5d430f7`, `0c02f13`, `2998bce` | PASS 030–034 log replay, recurring PSO misses | Trace the shutdown interval and verify stable cache contents |
+| [O10](O10.md) | `699865c` | PASS seven ID-matched editor captures and hitch context | Trace the 033 cluster on a fixed route before attribution |
 
 **NOT RUN** for production gains, fresh GPU timings or package acceptance. During this return the local 033 work introduced an estuary. Repeat O04's B06 contact checks at the outlet using both original ocean and carved bed depth. Core's new creek bounds in floor queries are independent of the O01 fir placement loop. Use the actual revision and asset identity on every run.
 
-## Core handoff observed during 034
+## 034 · Core adoption and follow-up
 
-The local Core work in progress selects the O00 headers, a player handoff from O06 and the [O05 elapsed clock](https://github.com/Kgray44/The-Unwritten-Lands/pull/7). Treat this as a partial integration pending Core's own revision and checks. Avoid reapplying patches over that work. No live contention, complete observatory UI or sustained perf claim.
+Core [33f2cfb](https://github.com/Kgray44/The-Unwritten-Lands/commit/33f2cfb37a1935202a13b0688bb2b5bab5ca6d25) selected the O00 headers, the O06 player handoff and [O05 elapsed clock](https://github.com/Kgray44/The-Unwritten-Lands/pull/7). Avoid reapplying the 032 lease and clock proposals. The closed offscreen 034 Observer log confirms 512 retained intervals. **NOT RUN** for real contention, interactive developer UI, matched overhead and long-duration stability.
+
+[PR 9](https://github.com/Kgray44/The-Unwritten-Lands/pull/9) remains stacked on PR 8. The O01 shadow and fir proposals, O02 creek diff and O04 wave basis all passed applicability checks on the newer Core source. [PR 10](https://github.com/Kgray44/The-Unwritten-Lands/pull/10) independently builds on 034. Optimization owns its [O00 unit timing trial](https://github.com/Kgray44/The-Unwritten-Lands/blob/codex/optimization-units/docs/returns/Optimization/O00-Units.md), `0a44b35` on `codex/optimization-units`. **PASS** for portable tests, patch check and module syntax. **NOT RUN** for live unit collection. The 034 Observer session predates this trial.
 
 **PASS** for the recession-rate check on Core's closed 034 Elapsed30 and Elapsed60 PIE logs, 0.8022 and 0.8000 cm per game second over 12.049 and 12.006 seconds. Base30 and Base60 measured 0.3098 and 0.1787. All four crested at 78.96 cm. **FAIL** for the earlier Control30 harness, which sampled before the sea blend settled. These screenshot runs measure a material parameter. Keep them out of frame comparisons. Visual acceptance, variable-step play and matched native engine overhead remain open.
