@@ -27,6 +27,11 @@ COAST = ("Island.cpp", "Performance/Ground/GroundProbe.h", "UI/WayfinderHUD.h",
 # The test and generator code always come from the checkout under review.
 # Only these specific production inputs come from earlier Core revisions.
 GROUPS = (
+    # 080 changes the solver and cloth inputs. Retain the exact pre-Twill
+    # experiment and its native harness without changing any current source.
+    ("8212cf43c98d524dbdc54c1f53f334d84fec686d", ("Experience.Drape.TestDrape",),
+     ("Character/ExplorerDrape.h", "Character/ExplorerTunic.h", "Character/ExplorerDynamics.h",
+      "Character/Tests/ExplorerDrapeTest.cpp")),
     ("68ef625e7defa133639f120aa267e83c00dfbc9b", ("Motion.TestRunupClock",), ("Island.cpp", "Horizon.h")),
     ("8f5d1771762353aff6ad8fc33b6c2d6b95a82604", ("Channel.Nodes.TestNodePatch", "Channel.TestFlowPatch"), CREEK),
     ("c8b3ec9349bd6abc8b123ef0566e8577a3235665", ("Ground.TestGroundPatch", "Ground.TestStage"),
@@ -94,6 +99,8 @@ def stage(directory, revision, modules, files):
         paths.append(Path(SRC+"Performance/Arrival/Scratch.h"))
     if "Ocean" in packages:
         paths.append(TOOLS/"Ocean/OutletGrid/Rows.inl")
+    if "Experience.Drape.TestDrape" in modules:
+        paths.append(TOOLS/"Experience/Drape/Replay.cpp")
     if "Ocean.TestFoamWetness" in modules:
         paths.append(TOOLS/"Ocean/FoamProof.inl")
     if len(paths) > 100:

@@ -27,6 +27,12 @@ FOAM = {TARGET: "51bb45d0cec744bfb85806a07da1995420accbe7",
 TIDE = {TARGET: "c4a62919cb5773958ae18e8b8c37412a2e45b00a", SPRAY: FOAM[SPRAY]}
 
 
+SHINS = {TARGET: "6fd7d06e48e305ecafc8bad201548105e93f6759", SPRAY: FOAM[SPRAY],
+         "Content/Python/CreekReview.py": "83f51696c092c91b037518e533106d2239281e5c",
+         "Source/UnwrittenLands/Shore.cpp": "bc2a18144cc76cd5972028288ab5d4b28caa9a65"}
+ARMS = (PINS, {**PINS, **FOAM}, {**PINS, **TIDE}, {**PINS, **SHINS})
+
+
 def advance_error(previous, current, dt, prior_speed):
     # Single-walker Chord survey only. Two continuous wet lanes at fixed 60 Hz.
     # Preserve the sign through float phase wrap. The 0.0005 rad tolerance
@@ -48,7 +54,7 @@ def digest(raw):
 
 def checked(name, raw):
     data = raw.replace(b"\r\n", b"\n")
-    if len(raw) > 131072 or digest(data) not in (PINS[name], FOAM.get(name), TIDE.get(name)):
+    if len(raw) > 131072 or digest(data) not in {arm[name] for arm in ARMS}:
         raise ValueError("Review changed contact input")
     return data.decode("utf8")
 
@@ -59,8 +65,7 @@ def patch(root=ROOT):
         with (root/name).open("rb") as src:
             inputs[name] = checked(name, src.read(131073))
     original = inputs[TARGET]
-    pair = (digest(original.encode()), digest(inputs[SPRAY].encode()))
-    if pair not in {(arm[TARGET], arm[SPRAY]) for arm in (PINS, FOAM, TIDE)}:
+    if {name: digest(text.encode()) for name, text in inputs.items()} not in ARMS:
         raise ValueError("Mixed survey and foam inputs")
     text = instrument(original)
     return "".join(difflib.unified_diff(original.splitlines(True), text.splitlines(True),

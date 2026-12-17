@@ -23,6 +23,8 @@ PINS = {
     # 074 adds wake phase integration and material parameters around the same
     # contact calculation. This probe models neither phase nor rendering.
     "Shore.cpp": (
+        # 080 adds camera cleanup on shore return. Contact blend is unchanged.
+        "3652bc2de7c290e8a5713ba8578d4aec1c778e02c59b10a4301cfd6dbac5b09d",
         "3665bbee18e2e46fa8172f069d0cc6526a1e03c40cd0bf7a5d0506b1fde2e0a0",  # 073
         "71b521d1bed2b73fdfeda7149e9a35a5cf25d5e3e8eb7e85dbe357b5ecbcff16",  # 074
     ),

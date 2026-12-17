@@ -10,7 +10,7 @@ ISLAND = "Source/UnwrittenLands/Horizon.h"
 OBSERVER = "Source/UnwrittenLands/Performance/Perception/MeadowObserver.h"
 PINS = {ISLAND: ("5003ceceef6bea260e4eff75a7d3159ee1e06d1d", "de942c9c8048549ce4263051c6f8ebed07078bc6",
                  "35ddf5bb751e6ddbc63b58c88097a9d7e53bbc25", "64f633c4236211945d0ec58973bfaf50ff849e83",
-                 "c403fa401b9993d7067743d7b9f86f8b10fad569"),
+                 "c403fa401b9993d7067743d7b9f86f8b10fad569", "f0384aeb78063453a8b8045da8aa872775be1b2a"),
         OBSERVER: ("46a77087dc31c19e16ab87bed6806bedbc40b66f",)}
 
 

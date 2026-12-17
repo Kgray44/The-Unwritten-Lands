@@ -30,10 +30,13 @@ class Work(unittest.TestCase):
         diff = WorkTrial.patch()
         source = (WorkTrial.ViewTrial.ROOT / WorkTrial.WARDROBE).read_text(encoding="utf8")
         if "Input.Shirt || Input.Boots" in source:
-            expected = "1f8bfa0869c3032b758ff410469dd5c6073d1dca455e0b6234ae2ec147e74603"
+            floor = ",SeatZ" if "bHidden),SeatZ);" in source else ""
+            expected = ("3e8038465af374c249a245dc62874ca2d3368f284ae130f91dc46195971f64b8" if floor else
+                        "1f8bfa0869c3032b758ff410469dd5c6073d1dca455e0b6234ae2ec147e74603")
             result = WorkTrial.generate(WorkTrial.WARDROBE, source)
             self.assertIn("if (bVisible && (Input.Shirt || Input.Boots)) Display(Mesh,0.,false);", result)
-            self.assertIn("MovedSteps=M.Move(*Body.Get(),*Cloak,Layer,Delta,!(bLocal && bHidden));", result)
+            self.assertIn(f"MovedSteps=M.Move(*Body.Get(),*Cloak,Layer,Delta,!(bLocal && bHidden){floor});", result)
+            self.assertIn(f"ClothSteps+=M.Move(*Body.Get(),*Cloak,Layer,Delta,!(bLocal && bHidden){floor});", result)
             self.assertEqual(result.count("FClothWindow::Displayed();"), 1)
         elif "WandererTunic" in source:
             expected = "c0b7f87ca99758626f1e2c82ac532d937695818a709fb4d58a429c41ef3df045"

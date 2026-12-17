@@ -29,7 +29,8 @@ class Plants(unittest.TestCase):
         # A valid old replay cannot establish that either new diff still fits.
         root = patch.stage.ObserverPatch.ViewTrial.ROOT
         expected = {"076": "3caa5c33112c923ec5de653971fa1268897874a5ea1e37a52aec172291cbb4b2",
-                    "077": "461810d67d58ed7941263f5d0b7d95e2d3dbb258e1842f7a119f0478ed933598"}
+                    "077": "461810d67d58ed7941263f5d0b7d95e2d3dbb258e1842f7a119f0478ed933598",
+                    "080": "f7711bb0f1a14f9f7f415f84d905b6c622e0cef47cb40b98d719bf23d59ffcfe"}
         version = patch.stage.verify_sources(root)
         for delta, expected in (
                 (patch.stage.patch(root), "83987824d4e7448186223339142c570bbf1f5bebfe85fe7ed006380430689786"),

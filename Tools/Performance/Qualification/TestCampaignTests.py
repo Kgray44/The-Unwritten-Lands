@@ -11,7 +11,9 @@ from . import CampaignTests as c
 class Campaign(unittest.TestCase):
     def test_plan_is_complete_and_distinguishes_current_motion(self):
         historical = Counter(m for _, modules, _ in c.GROUPS for m in modules)
-        self.assertEqual(len(historical), 24)
+        self.assertEqual(len(historical), 25)
+        self.assertEqual(historical["Experience.Drape.TestDrape"], 1)
+        self.assertNotIn("Observatory.TestWork", historical)
         self.assertEqual(historical["Ocean.TestFoamWetness"], 1)
         self.assertNotIn("Perception.TestPlants", historical)
         self.assertEqual({m for m in historical if m.startswith("Perception.")},
