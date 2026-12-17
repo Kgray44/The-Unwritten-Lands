@@ -135,9 +135,17 @@ def tick(dt):
             arc = min(1.,max(0.,(index-225)/72.))
             arc = arc*arc*(3.-2.*arc)
             distance = original+(155.-original)*t-39.*arc
-            arm.set_editor_property("target_arm_length",distance,mode)
-            arm.set_editor_property("target_offset",u.Vector(0,0,24.*t+17.*arc),mode)
-            pc.set_control_rotation(u.Rotator(yaw=yaw+155.*arc,pitch=-6.+4.*t))
+            if "-capeprofile" in args:
+                # Keep the lower hem and the boots in view. Use the same
+                # wearer, controls and weather as the normal rear survey.
+                distance = original+(248.-original)*t
+                arm.set_editor_property("target_arm_length",distance,mode)
+                arm.set_editor_property("target_offset",u.Vector(0,0,5.*t),mode)
+                pc.set_control_rotation(u.Rotator(yaw=yaw+38.*t+46.*arc,pitch=-6.+4.*t))
+            else:
+                arm.set_editor_property("target_arm_length",distance,mode)
+                arm.set_editor_property("target_offset",u.Vector(0,0,24.*t+17.*arc),mode)
+                pc.set_control_rotation(u.Rotator(yaw=yaw+155.*arc,pitch=-6.+4.*t))
         if index>=0:
             assert abs(now-last-1./24.)<.003, (index,now,last,now-last)
             assert not dress.cloak.get_editor_property("owner_no_see")
@@ -174,6 +182,11 @@ def tick(dt):
                         a,b,c = (sheet[21*j+side][0] for j in (14,17,20))
                         edge.extend((c,b-.5*(a+c)))
                     u.log(f"EMBODY_EDGE i={index} samples="+",".join(f"{v:.4f}" for v in edge))
+                    # Five vertical strips at equal material intervals.
+                    # Curvature relative to each chord excludes rigid swing.
+                    strips = (v for col in (0,5,10,15,20) for row in range(0,21,2)
+                              for v in sheet[row*21+col])
+                    u.log(f"EMBODY_FALL i={index} strips="+",".join(f"{v:.3f}" for v in strips))
                     collisions,area = survey(sheet,list(section[1])[:2400])
                     first_pair = ",".join(map(str,collisions[0])) if collisions else "-"
                     u.log(f"EMBODY_FOLD i={index} pairs={len(collisions)} area={area:.6f} first={first_pair}")
