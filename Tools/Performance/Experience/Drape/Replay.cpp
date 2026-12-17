@@ -1,10 +1,10 @@
 // C++17. Generated headers come only from the reviewed source in Trial.py.
-#include "Original.h"
-#include "Packed.h"
-#include "Prefix.h"
-#include "Both.h"
-#include "Limits.h"
-#include "Combined.h"
+#include "DrapeOriginal.h"
+#include "DrapePacked.h"
+#include "DrapePrefix.h"
+#include "DrapeBoth.h"
+#include "DrapeLimits.h"
+#include "DrapeCombined.h"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>

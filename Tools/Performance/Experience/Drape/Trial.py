@@ -105,10 +105,11 @@ def build(root, work, fp, test=None):
             else:
                 # Reuse the exact control input types, including sleeve fitting,
                 # so every solver receives the very same precomputed Frame.
-                code = ('#pragma once\n#include "Original.h"\n#include <cstdint>\nnamespace '
+                code = ('#pragma once\n#include "DrapeOriginal.h"\n#include <cstdint>\nnamespace '
                         +arm+' {\nusing Original::Point;\nusing Original::Frame;\n'
                         +code[code.index("struct Cloth\n"):])
-            (work/(arm+".h")).write_text(code, encoding="utf-8")
+            # A bare Limits.h shadows the C runtime limits.h on Windows.
+            (work/("Drape"+arm+".h")).write_text(code, encoding="utf-8")
         flags.extend(["/WX", str(HERE/"Replay.cpp")])
     env = dict(os.environ, TMP=str(work), TEMP=str(work))
     subprocess.run(flags, cwd=work, env=env, timeout=45, check=True)
