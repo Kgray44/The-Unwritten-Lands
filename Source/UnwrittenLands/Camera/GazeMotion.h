@@ -10,6 +10,19 @@ inline double Alpha(double Rate, double Dt)
     return Rate > 0. && std::isfinite(Dt) ? -std::expm1(-Rate * std::max(0., Dt)) : 1.;
 }
 
+// Only soften the downward travel of the boom, never optical pitch.
+// Keep an unobstructed shoulder out of the grass at the walker's feet.
+// Actual slopes and obstacles are still handled by the camera sweep.
+inline double ArmPitch(double Aim, double DropRoom, double Distance)
+{
+    if (Aim <= 0. || !(Distance > 0.)) return Aim;
+    constexpr double Degrees = 57.29577951308232;
+    const double Limit = Degrees*std::asin(std::clamp(DropRoom/Distance,.01,1.));
+    const double Range = .35*Limit;
+    const double Knee = Limit-Range;
+    return Aim<=Knee ? Aim : Knee+Range*std::tanh((Aim-Knee)/Range);
+}
+
 // Integrate x' = rate * (target - x) over a linearly travelling target.
 // Store x - target to keep precision far from the origin. At constant speed
 // this converges to -speed / rate, independent of the sampling interval.

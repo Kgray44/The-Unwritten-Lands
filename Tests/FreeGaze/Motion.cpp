@@ -7,6 +7,21 @@ using namespace FreeGaze;
 
 int main()
 {
+    for (const double Length : {150.,325.,600.})
+        for (const double Room : {25., 76., 86., 110.})
+        {
+            double Previous=0.;
+            for (int I=0; I<=900; ++I)
+            {
+                const double Degrees=I*.1;
+                const double Pitch=ArmPitch(Degrees,Room,Length);
+                assert(Pitch>=Previous && Pitch<=Degrees+1.e-8);
+                assert(Pitch-Previous<=.100001);
+                assert(Length*std::sin(Pitch/57.29577951308232)<=Room+1.e-6);
+                assert(ArmPitch(-Degrees,Room,Length)==-Degrees);
+                Previous=Pitch;
+            }
+        }
     for (const int Hz : {30,60,90,120,165,0})
     {
         const double Variable[] = {.003,.012,.027,.085,.008,.006,.024,.009,.014};

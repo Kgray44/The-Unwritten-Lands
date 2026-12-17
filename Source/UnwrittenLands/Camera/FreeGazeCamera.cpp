@@ -321,8 +321,11 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     // An upward aim places the shoulder below the feet. Rotate the boom
     // toward level before closing the radius so it cannot cross the abdomen.
     FRotator Bearing = Aim;
+    const double DropRoom = Start.Z-Here.Z+Offset.Z+PivotHeightCm+
+        Pawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-45.;
     if (Bearing.Pitch>0.)
-        Bearing.Pitch *= 1.-FMath::SmoothStep(0.,.66,EyeWeight);
+        Bearing.Pitch = FreeGaze::ArmPitch(Aim.Pitch,DropRoom,Distance)*
+            (1.-FMath::SmoothStep(0.,.66,EyeWeight));
     const FVector Third = Start + Offset + Ahead + FVector::UpVector*PivotHeightCm +
         Bearing.RotateVector(ThirdSocket+FVector(-Distance,ShoulderCm,0.));
     const auto* Gear = Outfit.Get();
@@ -343,9 +346,15 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         LensOffset = Optics.EyeOffset;
         LensFov = Optics.HorizontalFov;
     }
+    // Pass to the chosen side of the head, so the face leaves through
+    // the edge of the frame before the owner-only clothing takes over.
+    const double Side = FMath::Clamp(ShoulderCm/22.,-1.,1.);
+    const FVector Across = FRotator(0.,Aim.Yaw,0.).RotateVector(FVector::RightVector);
+    const double Arc = EyeWeight*EyeWeight*EyeWeight*(1.-EyeWeight);
     const FVector Target = FMath::Lerp(Third,Eye,EyeWeight) +
+        Across*(Side*365.*Arc) +
         Aim.RotateVector(LensOffset)*OpticalWeight +
-        FVector::UpVector*(32.*EyeWeight*(1.-EyeWeight));
+        FVector::UpVector*(72.*EyeWeight*(1.-EyeWeight));
     // The existing arm provides the stock fallback. Its straight-back result
     // cannot certify the offset shoulder, raised eye or a free-look ray.
     FHitResult Hit;
