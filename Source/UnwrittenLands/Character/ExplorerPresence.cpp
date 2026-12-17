@@ -36,7 +36,9 @@ void UExplorerPresence::BeginPlay()
 bool UEmbodimentTrial::ShouldCreateSubsystem(UObject* Outer) const
 {
 #if WITH_EDITOR
-    return Super::ShouldCreateSubsystem(Outer) && FParse::Param(FCommandLine::Get(), TEXT("Embodiment"));
+    return Super::ShouldCreateSubsystem(Outer) &&
+        (FParse::Param(FCommandLine::Get(), TEXT("Embodiment")) ||
+         FParse::Param(FCommandLine::Get(), TEXT("ExplorerCourse")));
 #else
     return false;
 #endif
@@ -45,7 +47,8 @@ bool UEmbodimentTrial::ShouldCreateSubsystem(UObject* Outer) const
 void UEmbodimentTrial::Initialize(FSubsystemCollectionBase& Collection)
 {
     Super::Initialize(Collection);
-    PawnStarted = APawn::OnPawnBeginPlay.AddUObject(this, &UEmbodimentTrial::ObservePawn);
+    if (FParse::Param(FCommandLine::Get(), TEXT("Embodiment")))
+        PawnStarted = APawn::OnPawnBeginPlay.AddUObject(this, &UEmbodimentTrial::ObservePawn);
 }
 
 void UEmbodimentTrial::Deinitialize()

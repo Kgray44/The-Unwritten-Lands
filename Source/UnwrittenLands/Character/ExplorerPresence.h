@@ -56,6 +56,7 @@ public:
     virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
     virtual void Initialize(FSubsystemCollectionBase& Collection) override;
     virtual void Deinitialize() override;
+    virtual void OnWorldBeginPlay(UWorld& World) override;
 private:
     void ObservePawn(APawn* Pawn);
     FDelegateHandle PawnStarted;
