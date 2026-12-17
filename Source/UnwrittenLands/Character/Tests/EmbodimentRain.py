@@ -193,6 +193,13 @@ def tick(dt):
                 fall = min(sheet[k-21][2]-sheet[k][2] for k in range(21,441))
                 span = min(sheet[k][1]-sheet[k-1][1] for k in range(1,441) if k%21)
                 bend = sheet[220][0]-.5*(sheet[210][0]+sheet[230][0])
+                if "-checkexplorersheet" in args:
+                    # An upturned fold can be perfectly sound. Measure the
+                    # actual depth separating overlapping rows as well.
+                    gap = min(sheet[k-21][2]-sheet[k][2]+.74*(sheet[k-21][0]-sheet[k][0])
+                              for k in range(21,441))
+                    raised = sum(sheet[k][2]-sheet[k-21][2]>.25 for k in range(21,441))
+                    u.log(f"EMBODY_LAYER i={index} clearance={gap:.5f} rising={raised}")
                 u.log(f"EMBODY_DRAPE_SAMPLE i={index} fall={fall:.4f} span={span:.4f} bend={bend:.4f}")
             if "-checkexplorerseams" in args and (
                     "-checkexplorerboots" in args or index%6==0 or 50<=index<=80 or 154<=index<=224):
