@@ -674,3 +674,17 @@ Matched 30 Hz editor runs at 1628×1062. 048-Original 1743–78, Glint 1779–18
 048-Tide (1887–98) passed, with runoff from 26.33 to 27.59 cm and 240 tidal samples. 048-Map changed just the creek reference in the saved Windward level. 048-Ford (1899–1910) kept 047's full digest, passed wet save rejection and both perspectives. Rain increased depth to 27.57 cm and shingle wetness from .280 to .578. Host/client 048-Pair passed including swash, 152 nodes, 133 midpoints and runoff. 050814 retained 611 frames, p95 frame/GPU 23.96/17.55 ms with no frames over 33.3 ms. PIE route only. 76 Python checks passed. Stock channel package smoke checks now include M_CreekGlints.
 
 048-Weather (1913–17) passed all five climate profiles on the same returning bend. Local rain/runoff was 0/0, 0/0, .492/.323, 1/.726 and 0/.677. Broad bright highlights remain in Golden Coast and Ocean Tempest. 048-Faces sampled early and 048-Settled incorrectly compared local rainfall with the global envelope. The corrected check waits through the 1.8× sea transition, verifies the profile, tests rain against RainAt at the camera and runoff against GroundWetness. F048/O048 and packaging pending.
+
+F048 and O048 keep 9c77b3a. The ford and return-lane controls preserve the foam and ring detail. Broader tempest glare is still visible in 1916. The water pass stayed at .24 ms p95 on the ordinary paired route. Frame p95 rose 21.60→23.96 ms and game thread p95 rose 17.37→19.13 ms. The ten slowest retained frames fell between rows 5 and 35. No isolated shader claim.
+
+048 published from 9c77b3a after 048-Smoke confirmed startup and movement. See 048-verified.json. Keep 048 available during the next rollout.
+
+## 049 · Lower temporary memory use during arrival
+
+Integrated the O09 allocation order from 62660b8. Height, ground collision and the material choice are unchanged. Build the sea inputs after copying the ground section, then release sea scratch before Populate. Keep P until vegetation placement completes. Development -GroundImmediate restores the old order. Replay passed 90 comparisons with 3,531,857 vertices and 7,017,544 triangles (Local/Stage049/Replay.txt).
+
+Windward -GroundVerify in 049-Early and 049-Staged matched section bounds, indices, colors, positions, normals, tangents and all UVs. Both preview and PIE gave ground 3AC8590D92D59DE6F62DA8A8DF863F2AA5EA0E16 and sea 94719BAE999AEBC3C0AAA557B5DAEFD7A8B00A7E with valid game physics state. Same bed digest as 048.
+
+Separate -GroundAudit runs in both orders (LateAudit, EarlyAudit, EarlyRepeat, LateRepeat) consistently cut temporary array allocations by 2,641,960 bytes at ground creation, 17,214,336 at sea creation and 27,669,072 at Populate. These snapshots exclude component storage, GPU allocations and process overhead. They cannot be added. Whole Build including cleanup in PIE took 232.57→273.61 and 243.36→233.91 ms. Inconclusive for load time. 76 Python checks passed.
+
+049-Ford 1918–29 passed both views, wet save rejection and outlet. 049-Pair passed local listen server and remote client, swash and runoff. 052716 retained 629 frames at p95 23.58 ms frame and 17.52 ms GPU with none over 33.3 ms. 049-Weather 1930–34 passed all five profiles. Mean absolute RGB differences from 048 at 30 Hz were 0.15–0.36 of 255. Broad storm glare is still present. Package and reviews pending.
