@@ -210,7 +210,7 @@ def analyze(header, rows, expected):
 
 def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_mips=False,
           budget_probe=False, creek_flow=False, reach=None, glint_control=False, creek_lens=False,
-          shadow_pulse=False):
+          shadow_pulse=False, drift_probe=False):
     require(soil_arm is None or prelude is None)
     require(not creek_flow or (prelude is None and soil_arm is None))
     require(reach is None or (not any((view_audit, cloud_mips and reach != "audit", creek_flow, budget_probe)) and
@@ -220,8 +220,15 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     require(not creek_lens or (not any((view_audit, cloud_mips, creek_flow, budget_probe, glint_control))
                                and reach is None and prelude is None and soil_arm is None))
     require(not shadow_pulse or (cloud_mips and reach == "audit"))
+    if drift_probe:
+        # One observed 054 diagnostic, with pre-join bank work and camera
+        # checks after STOP. Never classify it as an ordinary paired control.
+        require(not any((view_audit, cloud_mips, creek_flow, budget_probe, glint_control, creek_lens,
+                         shadow_pulse)) and soil_arm is None and prelude is None and reach is None)
+        creek_flow = cloud_mips = creek_lens = True
+        reach = "audit"
     uid, scene = Pair.evidence(log, reach=reach, glint_control=glint_control, creek_lens=creek_lens,
-                               shadow_pulse=shadow_pulse)
+                               shadow_pulse=shadow_pulse, drift_probe=drift_probe)
     require((scene["bank"] is not None) == creek_flow)
     require(scene["quality_groups"] == [2]*5 and scene["creek"] == dict(nodes=152, midpoints=133))
     text = log.read_text(encoding="utf-8-sig", errors="replace")
@@ -238,7 +245,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         Pair.require_flow(line, creek_flow)
         Pair.require_glints(line, glint_control)
         LensEvidence.control(line, creek_lens)
-        ReachEvidence.control(line, reach, shadow_pulse=shadow_pulse)
+        ReachEvidence.control(line, reach, shadow_pulse=shadow_pulse, drift_probe=drift_probe)
         Pulse.control(line, shadow_pulse)
         SoilEvidence.check_command(line, soil_arm)
         Prelude.check_command(line, prelude)
@@ -266,7 +273,8 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     report["post_capture_lens"] = scene["post_capture_lens"]
     report["glint_control"] = glint_control
     report["csv_gt_stall_warning"] = "Game thread stalled waiting for CSV processing thread" in text
-    report["reach"] = ReachEvidence.verify(text, reach, shadow_pulse=shadow_pulse)
+    report["drift_probe"] = drift_probe
+    report["reach"] = ReachEvidence.verify(text, reach, shadow_pulse=shadow_pulse, drift_probe=drift_probe)
     report["shadow_pulse"] = Pulse.analyze(text, header, rows, report["anchors"][1][0], shadow_pulse)
     return report
 
@@ -285,12 +293,13 @@ if __name__ == "__main__":
     cli.add_argument("--creek-lens", action="store_true", help="Require the separate 052 post-capture camera checks")
     cli.add_argument("--reach", choices=ReachEvidence.ARMS, help="Select 053 audit or a separate #17 v3 build")
     cli.add_argument("--shadow-pulse", action="store_true", help="Require the 053 pulse with --reach audit --cloud-mips")
+    cli.add_argument("--drift-probe", action="store_true", help="Require all four 054 paired observers")
     args = cli.parse_args()
     try:
         result = check(args.log, args.profile, soil_arm=args.soil_arm, view_audit=args.view_audit,
                        prelude=args.prelude, cloud_mips=args.cloud_mips, budget_probe=args.budget_probe,
                        creek_flow=args.creek_flow, reach=args.reach, glint_control=args.glint_control,
-                       creek_lens=args.creek_lens, shadow_pulse=args.shadow_pulse)
+                       creek_lens=args.creek_lens, shadow_pulse=args.shadow_pulse, drift_probe=args.drift_probe)
         print(json.dumps(result, allow_nan=False, indent=2))
     except (OSError, ValueError, IndexError, OverflowError, ZeroDivisionError, csv.Error):
         cli.error("Invalid, mismatched or unsupported Tempest capture")

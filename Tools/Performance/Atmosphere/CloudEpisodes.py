@@ -47,7 +47,12 @@ def episodes(values, window):
 
     run = longest(shadow, stop, 2.)
     depth = longest(values.get("GPU/ShadowDepths"), begin, 7.)
+    # Identify the GPU episode independently of the first slow engine
+    # frames. A 150-row reference must be complete and disjoint.
+    gpu = longest(values.get("GPUTime"), begin, 50.)
     return dict(opening_over_50=describe(begin, stop),
+                longest_gpu_over_50=describe(*gpu) if gpu else None,
+                tail_150=describe(end-150, end) if end-150 >= begin and (not gpu or gpu[1] <= end-150) else None,
                 longest_shadow_depths_over_7=describe(*depth) if depth else None,
                 sky_over_5=hits(sky, 5., begin, end),
                 longest_later_shadow_over_2=describe(*run) if run else None,

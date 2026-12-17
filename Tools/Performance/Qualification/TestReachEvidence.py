@@ -11,6 +11,26 @@ LOG = (BED+FLOW+STAMP)*3+JOIN
 
 
 class Reach(unittest.TestCase):
+    def test_drift_requires_all_observers(self):
+        flags = "-ReachAudit -CreekFlowPair -CreekLensPair -CloudMips"
+        tag = "GENESIS_REACH prepared=1 verify=0 mismatches=0 vertices=68465 bytes=8456 walk_ms=30.0000\n"
+        bank = "GENESIS_BANK_PAIR PASS wet=1611 reverse=44 dry=3177\n"
+        text = LOG.replace(STAMP, tag).replace(JOIN, bank+JOIN)+"GENESIS_LENS PASS\n"
+        replays.control(flags, "audit", drift_probe=True)
+        self.assertEqual(replays.verify(text, "audit", drift_probe=True)["walk_ms"], [30.]*3)
+        for flag in flags.split():
+            for line in (flags.replace(flag, ""), flags+" "+flag):
+                with self.assertRaises(ValueError):
+                    replays.control(line, "audit", drift_probe=True)
+        for arm in ("terms", "verify", "stock", None):
+            with self.assertRaises(ValueError):
+                replays.control(flags, arm, drift_probe=True)
+        for bad in (text+bank, text.replace(bank, ""), text+"GENESIS_SHADOW_PULSE"):
+            with self.assertRaises(ValueError):
+                replays.verify(bad, "audit", drift_probe=True)
+        with self.assertRaises(ValueError):
+            replays.verify(text, "audit")
+
     def test_adopted_053_reach_requires_separate_audit(self):
         tag = "GENESIS_REACH prepared=1 verify=0 mismatches=0 vertices=68465 bytes=8456 walk_ms=29.9590\n"
         text = LOG.replace(STAMP, tag)

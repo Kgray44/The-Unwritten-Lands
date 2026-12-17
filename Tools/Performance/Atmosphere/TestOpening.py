@@ -26,6 +26,24 @@ def capture():
 
 
 class TestOpening(unittest.TestCase):
+    def test_gpu_episode_can_end_before_frame_recovery(self):
+        h, rows, records = capture()
+        h.append("GPUTime")
+        for i, row in enumerate(rows):
+            row.append("77" if i < 7 else "50")
+        episodes = op.analyze(h, rows, records)["cloud_episodes"]
+        self.assertEqual(episodes["longest_gpu_over_50"]["end_exclusive"], 7)
+        self.assertEqual(episodes["opening_over_50"]["end_exclusive"], 8)
+        self.assertEqual(episodes["tail_150"]["samples"]["pacing"]["n"], 150)
+        for row in rows[-14:-4]:
+            row[-1] = "66"
+        self.assertIsNone(op.analyze(h, rows, records)["cloud_episodes"]["tail_150"])
+
+    def test_drift_is_one_diagnostic(self):
+        for k in ("creek_flow", "creek_lens", "cloud_mips", "glint_control", "view_audit", "shadow_pulse"):
+            with self.assertRaises(ValueError):
+                op.check(Path("unused"), Path("unused"), drift_probe=True, **{k: True})
+
     def test_worker_and_end_physics_are_distinct_and_keep_offsets(self):
         h, rows, records = capture()
         self.assertIsNone(op.analyze(h, rows, records)["physics_waits"])

@@ -69,7 +69,8 @@ def require_glints(command, control):
         raise ValueError("Mismatched material control")
 
 
-def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_pulse=False):
+def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_pulse=False,
+             drift_probe=False):
     if log.stat().st_size > 64 << 20:
         raise ValueError("Use one bounded log")
     with log.open(encoding="utf-8-sig", errors="replace") as stream:
@@ -98,7 +99,7 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
             raise ValueError("Missing or mixed material confirmation")
     elif controls:
         raise ValueError("Unexpected material control")
-    ReachEvidence.control(command, reach, shadow_pulse=shadow_pulse)
+    ReachEvidence.control(command, reach, shadow_pulse=shadow_pulse, drift_probe=drift_probe)
     if reach is None and "GENESIS_REACH" in text:
         raise ValueError("Use the reach diagnostic reader")
     if SHOT.search(command) or "-pairaudit" not in command.lower().split():
@@ -140,7 +141,10 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
     if "GENESIS_PAIR_MEADOW" in text:
         meadow = int(one(r"GENESIS_PAIR_MEADOW host=\d+ peer=\d+ shared=(\d+)"))
     recipe = paired_recipe(text)
-    if creek_lens and (recipe != 4 or glint_control or reach is not None or flow_control(command)):
+    if drift_probe:
+        if not creek_lens or recipe != 4 or glint_control or not flow_control(command) or trees != [7342]:
+            raise ValueError("Expected v4 reach, margin, cloud and lens observers")
+    elif creek_lens and (recipe != 4 or glint_control or reach is not None or flow_control(command)):
         raise ValueError("Expected an isolated v4 creek lens diagnostic")
     if reach is not None and recipe != (4 if reach == "audit" else 3):
         raise ValueError("Wrong reference island for the selected reach diagnostic")

@@ -15,22 +15,30 @@ def require(valid):
         raise ValueError("Invalid or mixed Windward reach trial")
 
 
-def control(command, arm, *, shadow_pulse=False):
-    exclude_staging(command, creek_lens=arm is None, shadow_pulse=shadow_pulse)
+def control(command, arm, *, shadow_pulse=False, drift_probe=False):
+    exclude_staging(command, creek_lens=arm is None or drift_probe, shadow_pulse=shadow_pulse)
     flags = [s.strip('"').lower() for s in command.split()]
     tokens = [t for t in flags if "-reach" in t]
     require(arm is None or arm in ARMS)
-    if arm is not None:
+    if drift_probe:
+        require(arm == "audit" and not shadow_pulse)
+        require([t for t in flags if "-creekflow" in t] == ["-creekflowpair"])
+        require(not any(t.startswith("-channel") for t in flags))
+        for key in ("-creeklenspair", "-cloudmips"):
+            require([t for t in flags if key in t] == [key])
+    elif arm is not None:
         require(not any(t.startswith(("-creekflow", "-channel")) for t in flags))
     require(tokens == ([] if arm in (None, "stock") else [ARMS[arm]]))
 
 
-def verify(text, arm, *, shadow_pulse=False):
-    exclude_staging(text, creek_lens=arm is None, shadow_pulse=shadow_pulse)
+def verify(text, arm, *, shadow_pulse=False, drift_probe=False):
+    exclude_staging(text, creek_lens=arm is None or drift_probe, shadow_pulse=shadow_pulse)
+    if drift_probe:
+        require(arm == "audit" and not shadow_pulse and text.count("GENESIS_BANK_PAIR PASS ") == 1)
     if arm is None:
         require("GENESIS_REACH" not in text)
         return None
-    require(arm in ARMS and "GENESIS_BANK_PAIR" not in text)
+    require(arm in ARMS and (drift_probe or "GENESIS_BANK_PAIR" not in text))
     # 047-Pair has three complete builds before the join and capture.
     join = text.index("GENESIS_PAIR joined ")
     stride = 2 if arm == "stock" else 3
