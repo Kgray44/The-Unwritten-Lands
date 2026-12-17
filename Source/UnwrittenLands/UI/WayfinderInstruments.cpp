@@ -66,7 +66,8 @@ void AWayfinderHUD::SampleField()
 void AWayfinderHUD::DrawInstruments()
 {
     if (!Canvas || !GEngine || !Session->PC.IsValid() || !Session->Preferences.IsValid() ||
-        Canvas->ClipX < 320 || Canvas->ClipY < 240 || FScreenshotRequest::IsScreenshotRequested()) return;
+        Canvas->ClipX < 320 || Canvas->ClipY < 240 ||
+        (FScreenshotRequest::IsScreenshotRequested() && !FScreenshotRequest::ShouldShowUI())) return;
     const auto& Style = Session->Preferences->Options;
     const float W = Canvas->ClipX, H = Canvas->ClipY;
     if (Style.Grid && Session->PC->IsInputKeyDown(EKeys::RightMouseButton))

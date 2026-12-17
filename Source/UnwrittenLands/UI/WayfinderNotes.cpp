@@ -87,7 +87,7 @@ void SWayfinderMenu::Notes()
         Add(Note.Left(24) + (Note.Len()>24 ? TEXT("…") : TEXT("")), [this,Note]{
             CurrentNote = Note;
             Show(EFieldPage::Read);
-        }, Date.ToString(TEXT("%d %b   %H:%M")));
+        }, Date.ToString(TEXT("%Y-%m-%d   %H:%M")));
     }
     if (NotesOffset) Add(TEXT("Newer entries"), [this]{ NotesOffset -= 4; Show(Page); });
     if (Entries.Num() > NotesOffset+4) Add(TEXT("Older entries"), [this]{ NotesOffset += 4; Show(Page); });

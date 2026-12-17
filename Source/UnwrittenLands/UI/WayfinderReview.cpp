@@ -261,7 +261,16 @@ bool AWayfinderHUD::ReviewStep(float)
         break;
     case 16:
         if (!At(EFieldPage::Journal)) return Fail();
-        Key(EKeys::Down); Key(EKeys::Down); Key(EKeys::Down); Key(EKeys::Enter);
+        // A new landing can disable Save, so count only by the actual row.
+        if (const int32 Earlier = Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){
+            return R.Value == TEXT("No. 2");
+        }); Earlier != INDEX_NONE)
+        {
+            for (int32 I=0; Menu && Menu->Focus != Earlier && I<8; ++I) Key(EKeys::Down);
+            if (!Menu || Menu->Focus != Earlier) return Fail();
+            Key(EKeys::Enter);
+        }
+        else return Fail();
         if (!Go(TEXT("Travel"))) return Fail();
         ReviewAt = Now + 1.4;
         break;

@@ -176,7 +176,7 @@ void SWayfinderMenu::BuildPage()
             for (int32 I = 0; I < FMath::Min(4, Saved.Num()); ++I)
             {
                 const auto& Entry = Saved[I];
-                Add(Entry.SavedUtc.GetTicks() ? Entry.SavedUtc.ToString(TEXT("%d %b %Y   %H:%M"))
+                Add(Entry.SavedUtc.GetTicks() ? Entry.SavedUtc.ToString(TEXT("%Y-%m-%d   %H:%M"))
                     : TEXT("Undated waymark"), [this, Slot=Entry.SlotId]{ RunVisit(EWayfinderVisit::Selected, Slot); },
                     Entry.Number == 1 ? TEXT("Latest") : FString::Printf(TEXT("No. %d"), Entry.Number));
             }
@@ -220,7 +220,7 @@ void SWayfinderMenu::BuildPage()
         break;
     }
     case EFieldPage::Confirm:
-        Title = TEXT("Before you leave");
+        Title = ReturnTo == EFieldPage::Journal ? TEXT("Revisit a waymark?") : TEXT("Before you leave");
         if (ReturnTo == EFieldPage::Faces) Title = TEXT("Change weather?");
         Detail = Question;
         Add(TEXT("Cancel"), [this]{ Back(); });
@@ -339,7 +339,7 @@ void SWayfinderMenu::FocusRow(int32 Index)
         Markers[I]->SetText(I == Focus ? FText::FromString(TEXT("◆")) : FText::GetEmpty());
         Highlights[I]->SetBorderBackgroundColor(I == Focus ?
             FLinearColor(HUD->Brass.R, HUD->Brass.G, HUD->Brass.B, .15f) : FLinearColor::Transparent);
-        Names[I]->SetColorAndOpacity(I == Focus ? HUD->Brass : HUD->Paper);
+        Names[I]->SetColorAndOpacity(I == Focus ? HUD->Brass : (Page == EFieldPage::Interface ? Draft : Session->Preferences->Options).HighContrast ? FLinearColor::White : HUD->Paper);
     }
 }
 

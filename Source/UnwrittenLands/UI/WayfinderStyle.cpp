@@ -41,10 +41,12 @@ public:
             const float A = I * UE_PI / 24.f;
             return Origin + FVector2f(FMath::Sin(A), -FMath::Cos(A)) * R;
         };
-        TArray<FVector2f> Ring;
+        TArray<FVector2f> Ring, Bezel;
         for (int I=0; I<=48; ++I)
         {
+            Bezel.Add(At(I, 31));
             Ring.Add(At(I, 24));
+            if (I%3) Stroke({At(I, 28.5f), At(I, 30.f)}, .53f);
             if (I%3 == 0) Stroke({At(I, 26), At(I, I%6 ? 28 : 31)}, .8f);
             if (I%6 == 0)
             {
@@ -54,6 +56,8 @@ public:
             }
         }
         Stroke(MoveTemp(Ring), .67f);
+        Stroke(MoveTemp(Bezel), .34f);
+        Stroke({At(0, 3),At(12, 3),At(24, 3),At(36, 3),At(0, 3)},1.f);
         return Layer;
     }
 private:
@@ -68,20 +72,26 @@ public:
     void Construct(const FArguments&, FLinearColor InSea, float Scale) { Sea = InSea; Width = Scale; }
     FVector2D ComputeDesiredSize(float) const override { return FVector2D::ZeroVector; }
     int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out,
-                  int32 Layer, const FWidgetStyle&, bool) const override
+                  int32 Layer, const FWidgetStyle& Style, bool) const override
     {
         const auto Size = FVector2f(G.GetLocalSize());
-        const float W = FMath::Min(Size.X, Size.Y * .78f * Width);
+        const float W = FMath::Min(Size.X, Size.Y * .61f * Width);
         TArray<FSlateGradientStop> Stops;
         auto Stop = [&](float X, float Alpha){
             auto Color = Sea;
-            Color.A = Alpha;
+            Color.A = Alpha * Style.GetColorAndOpacityTint().A;
             Stops.Emplace(FVector2f(X, 0), Color);
         };
         Stop(0, .99f);
-        Stop(W * .68f, .96f);
-        Stop(W, .90f);
-        if (Size.X > W) Stop(FMath::Min(Size.X, W * 1.76f), .0f);
+        Stop(W * .58f, .95f);
+        Stop(W, .86f);
+        if (Size.X > W)
+        {
+            const float Edge = FMath::Min(Size.X, W + Size.Y * .40f);
+            Stop(FMath::Lerp(W,Edge,.24f),.69f);
+            Stop(FMath::Lerp(W,Edge,.68f),.18f);
+            Stop(Edge,0.f);
+        }
         FSlateDrawElement::MakeGradient(Out, Layer, G.ToPaintGeometry(), MoveTemp(Stops), Orient_Vertical);
         return Layer;
     }
@@ -99,7 +109,7 @@ void SWayfinderMenu::Compose()
     const auto Ivory = Options.HighContrast ? FLinearColor::White : HUD->Paper;
     const auto Brass = HUD->Brass;
     const float Scale = Options.Scale / 100.f;
-    const FLinearColor Muted = FLinearColor::FromSRGBColor(FColor(191,211,210));
+    const FLinearColor Muted = Options.HighContrast ? Ivory : FLinearColor::FromSRGBColor(FColor(197,217,218));
     const auto* White = FCoreStyle::Get().GetBrush("WhiteBrush");
     const auto& Flat = FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder");
     TSharedRef<SVerticalBox> Book = SNew(SVerticalBox);
@@ -135,12 +145,29 @@ void SWayfinderMenu::Compose()
         auto& Highlight = Highlights.AddDefaulted_GetRef();
         auto& Marker = Markers.AddDefaulted_GetRef();
         auto& Name = Names.AddDefaulted_GetRef();
+        auto Arrow = [this,I,Version,&Flat,Brass](int32 Direction) -> TSharedRef<SWidget>{
+            if (!Rows[I].Change) return SNullWidget::NullWidget;
+            return SNew(SBox).WidthOverride(32).HeightOverride(44)
+                [ SNew(SButton).IsFocusable(false).ButtonStyle(&Flat).ContentPadding(0)
+                    .HAlign(HAlign_Center).VAlign(VAlign_Center)
+                    .OnClicked_Lambda([this,I,Version,Direction]{
+                        if (Generation == Version && Rows.IsValidIndex(I) && Rows[I].Change)
+                        {
+                            auto Change = Rows[I].Change;
+                            FocusRow(I);
+                            Change(Direction);
+                        }
+                        return FReply::Handled();
+                    })
+                    [ SNew(STextBlock).Font(Type("Regular",19)).ColorAndOpacity(Brass)
+                        .Text(FText::FromString(Direction > 0 ? TEXT("›") : TEXT("‹"))) ] ];
+        };
         Book->AddSlot().AutoHeight()
         [
             SNew(SBox).HeightOverride(47)
             [
                 SNew(SButton).IsFocusable(false).ButtonStyle(&Flat).ContentPadding(0)
-                .HAlign(HAlign_Fill).VAlign(VAlign_Fill).IsEnabled(!!Row.Execute)
+                .HAlign(HAlign_Fill).VAlign(VAlign_Fill).Visibility(Row.Execute ? EVisibility::Visible : EVisibility::HitTestInvisible)
                 .OnHovered_Lambda([this,I,Version]{ if (Generation == Version) FocusRow(I); })
                 .OnClicked_Lambda([this,I,Version]{
                     if (Generation == Version) Choose(I);
@@ -148,7 +175,7 @@ void SWayfinderMenu::Compose()
                 })
                 [
                     SAssignNew(Highlight, SBorder).BorderImage(White).BorderBackgroundColor(FLinearColor::Transparent)
-                    .Padding(FMargin(10,0,14,0)).VAlign(VAlign_Center)
+                    .Padding(FMargin(10,0,Row.Change ? 0 : 14,0)).VAlign(VAlign_Center)
                     [
                         SNew(SHorizontalBox)
                         + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
@@ -158,10 +185,13 @@ void SWayfinderMenu::Compose()
                         [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
                             .HAlign(HAlign_Left)
                             [ SAssignNew(Name, STextBlock).Font(Type("Regular",18))
-                                .Text(FText::FromString(Row.Label)).ColorAndOpacity(Ivory) ] ]
+                                .Text(FText::FromString(Row.Label)).ColorAndOpacity(Row.Execute ? Ivory : Muted) ] ]
                         + SHorizontalBox::Slot().AutoWidth().Padding(12,0,0,0).VAlign(VAlign_Center)
-                        [ SNew(STextBlock).Font(Type("Regular",13)).Text(FText::FromString(
-                            Row.Change ? TEXT("‹   ") + Row.Value + TEXT("   ›") : Row.Value)).ColorAndOpacity(Muted) ]
+                        [ Arrow(-1) ]
+                        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+                        [ SNew(STextBlock).Font(Type("Regular",13)).Text(FText::FromString(Row.Value)).ColorAndOpacity(Muted) ]
+                        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+                        [ Arrow(1) ]
                     ]
                 ]
             ]
@@ -172,7 +202,9 @@ void SWayfinderMenu::Compose()
     [ SAssignNew(Description, STextBlock).Text(FText::FromString(Detail)).WrapTextAt(452).LineHeightPercentage(1.14f)
         .Font(Type("Regular",14)).ColorAndOpacity(Ivory) ];
     Book->AddSlot().AutoHeight().Padding(0,22,0,0)
-    [ SNew(STextBlock).Text(FText::FromString(TEXT("↑ ↓   Move       Enter / A   Select       Esc / B   Back")))
+    [ SNew(STextBlock).Text(FText::FromString(Rows.ContainsByPredicate([](const FFieldRow& R){ return !!R.Change; }) ?
+        TEXT("↑ ↓  Move     ← →  Adjust     Enter / A  Select     Esc / B  Back") :
+        TEXT("↑ ↓   Move       Enter / A   Select       Esc / B   Back")))
         .Font(Type("Regular",12)).ColorAndOpacity(Muted) ];
     ChildSlot
     [
