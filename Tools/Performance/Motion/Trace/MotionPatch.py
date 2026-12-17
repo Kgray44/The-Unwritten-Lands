@@ -8,8 +8,9 @@ import sys
 
 SOURCE = "Source/UnwrittenLands/"
 BLOBS = {
-    "Spindrift.cpp": "8eb0488458dd9aa50038d592e0a9381a184c67ad",
-    "Rainfall.cpp": "57b6966d24c3425ca44ec9bedcba676d3020b23e",
+    "Spindrift.cpp": {"8eb0488458dd9aa50038d592e0a9381a184c67ad"},
+    "Rainfall.cpp": {"57b6966d24c3425ca44ec9bedcba676d3020b23e",
+                     "40a85b584460412e6072a22634dd6e0a0d992548"},  # Lens-scaled body splash
 }
 ROOT = Path(__file__).resolve().parents[4]
 
@@ -61,8 +62,8 @@ def wrap(source, start, stop, tag):
 def instrument(name, text):
     raw = text.encode("utf-8")
     blob = hashlib.sha1(f"blob {len(raw)}\0".encode("ascii") + raw).hexdigest()
-    if blob != BLOBS[name]:
-        raise ValueError(f"{name} changed since 036, review scope boundaries before generating")
+    if blob not in BLOBS[name]:
+        raise ValueError(f"{name} changed, review scope boundaries before generating")
 
     def before(anchor, extra):
         nonlocal text

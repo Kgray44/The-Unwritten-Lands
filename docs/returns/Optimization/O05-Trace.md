@@ -46,3 +46,7 @@ python -B -m Tools.Performance.Motion.Trace.ReadMotion $profile
 ```
 
 **PASS** for six reader tests. Positive readings come from fixtures only. The uninstrumented 037-Wake profile correctly returned **NOT RUN** with 633 rows after edge trimming and no motion readings. A count summary gives the process total, frames with positive work and rows with the column present. Inclusive timings use only positive samples. Zero fill can mean no call or a duration rounded away. Missing columns remain unmeasured. `RainCreates` can include growth. `UL_RainInitialize` can occur only on first setup, so its samples need not equal creations. Keep captures with multiple views separate from single-view runs.
+
+## Compatibility check
+
+Core 038 `8f5d177` retained the 037 blobs. A later working tree added lens-scaled shoulder splashes. The original guard refused that source. After inspecting the change, the generators also accept the specific Rainfall.cpp `40a85b5` and CoastRain.h `61aef87` inputs. **PASS** for dry application to this working variant, preservation of all original Rainfall.cpp lines in order and byte-identical extracted coordinate and capacity probes. The new camera calculation, body flag and splash formula remain intact. No claim that the working tree was published. Further input changes still require review.
