@@ -23,11 +23,13 @@ private:
         float Carry,Shear;
         bool Mist;
         bool CreekStrike=false;
+        bool MouthStrike=false;
     };
     TArray<FDrop> Drops;
     TArray<FVector> Positions;
     TArray<FColor> Colors;
     FRandomStream Stream{47653};
+    FRandomStream MouthStream{91381};
     double NextEmit=-1., LastLog=-1.;
     bool Active=false;
     static constexpr int32 Budget=640;

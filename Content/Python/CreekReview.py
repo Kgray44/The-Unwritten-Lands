@@ -17,6 +17,12 @@ outlet_cost="-OutletCost" in args
 outlet_faces="-OutletFaces" in args
 blend_review="-OutletBlendReview" in args
 lace_review="-OutletLaceReview" in args
+spray_review="-OutletSprayReview" in args
+if spray_review:
+    assert outlet_faces and not (blend_review or lace_review)
+    assert "-Deterministic" in args and "-OutletSprayAudit" in args
+if "-HideOutletSpray" in args:
+    assert spray_review
 if blend_review or lace_review:
     assert outlet_faces and "-Deterministic" in args
     assert not (blend_review and lace_review)
@@ -146,7 +152,7 @@ def tick(dt):
     global aim,ray,film,night_left,rain_frame,rain_samples
     global tide,jet,freeze,phase
     global blends,settings,lace_default,lace_frame
-    global dry_flux,flow_sections,dry_jet,tidal_points
+    global dry_flux,flow_sections,dry_jet,tidal_points,spray_frame
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(token)
@@ -358,6 +364,7 @@ def tick(dt):
                     pc.toggle_clean_view()
                     island.set_editor_property("transition_seconds",4.)
                     shot=3 if outlet_cost else 0
+                    spray_frame=0
                     assert island.select_face(shot)
                     stage=90
                     start=now
@@ -524,6 +531,14 @@ def tick(dt):
             stage=1
             return
         t=now-start
+        if spray_review and shot==3 and stage in (90,93) and spray_frame<24:
+            # Sample an approaching and receding wave, including the
+            # interval before the ordinary 8 s and 10.1 s review shots.
+            if t>=4.125+.25*spray_frame:
+                assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
+                u.log(f"GENESIS_SPRAY_VIEW i={spray_frame} t={now:.4f} hidden={int('-HideOutletSpray' in args)}")
+                send("Shot")
+                spray_frame+=1
         if stage==90 and t>8.:
             assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
             target=island.get_editor_property("faces")[shot]
@@ -619,6 +634,8 @@ def tick(dt):
         elif stage==94 and t>10.8:
             shot+=1
             if shot==5:
+                if spray_review:
+                    assert spray_frame==24
                 u.log("GENESIS_TIDAL_FACES PASS")
                 finish()
             else:

@@ -3,6 +3,7 @@
 #include "CoastGust.h"
 #include "CoastRain.h"
 #include "CoastStep.h"
+#include "CoastBreak.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
@@ -93,16 +94,63 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
         const FVector Ahead=Forward.GetSafeNormal2D();
         const FVector Across=FVector::UpVector ^ Ahead;
         const int32 Limit=FMath::CeilToInt(Coast->SprayDensity*(1.f+4.f*Strength)*Rand(.48f,1.3f));
+        const auto Outlet=Coast->NearbyOutflow(Eye,Now);
+        const bool TryMouth=Outlet.Rate>0. && MouthStream.FRand()<Coast->MouthSpray;
+        const double FirstSide=TryMouth && MouthStream.FRand()<.5f ? -1. : 1.;
+        bool Released=false;
         for (int32 n=0;n<42 && Bursts<Limit && Drops.Num()<Budget-5;++n)
         {
             // Prefer the first few visible crest lines. Keep a few seeds
             // outside the view so spray can blow into the frame.
             const float R=Rand(600,3000);
-            const FVector Point=Eye+(n%4 && !Ahead.IsNearlyZero()
+            FVector Point=Eye+(n%4 && !Ahead.IsNearlyZero()
                 ? Ahead+Across*Rand(-.85f,.85f) : FVector(Rand(-1,1),Rand(-1,1),0))*R;
+            // Redirect at most two attempts, never the entire crest pass.
+            // The first eligible shoulder wins this emission window.
+            bool Shoulder=false;
+            double Flank=0.;
+            if (TryMouth && !Released && n<2)
+            {
+                Flank=(n==0 ? FirstSide : -FirstSide)*MouthStream.FRandRange(1.28f,2.58f);
+                const double Out=MouthStream.FRandRange(1.f,5.f);
+                const FVector Target(100.*(Outlet.X+Outlet.U*Out-Outlet.V*Flank),
+                                     100.*(Outlet.Y+Outlet.V*Out+Outlet.U*Flank),
+                                     Coast->GetActorLocation().Z);
+                const FVector Relative=Target-Eye;
+                if ((Relative|Forward)>130. && (Relative|Forward)>.48*Relative.Size())
+                {
+                    Point=Target;
+                    Shoulder=true;
+                }
+            }
             const auto S=Coast->WaterAt(Point,Now);
             if (!S.Valid || S.IsCreek || S.MeanDepth<10.) continue;
             const float Rise=S.SurfaceZ-Coast->GetActorLocation().Z;
+            if (Shoulder)
+            {
+                const float Lift=float(::Coast::BreakLift(Outlet,Point.X*.01,Point.Y*.01,
+                    S.MeanDepth*.01,Rise*.01,S.ParticleVelocity.Z*.01));
+                if (Lift<.07f || MouthStream.FRand()>.25f+.75f*Lift) continue;
+                const FVector Cross(-Outlet.V,Outlet.U,0.);
+                const FVector Seed(Point.X,Point.Y,S.SurfaceZ+3.);
+                const FVector Carry(S.ParticleVelocity.X,S.ParticleVelocity.Y,0.);
+                const int32 Number=FMath::Min(Budget-Drops.Num(),MouthStream.RandRange(6,10));
+                auto Scatter=[&](float A,float B){return float(MouthStream.FRandRange(A,B));};
+                for (int32 J=0; J<Number; ++J)
+                {
+                    const float Side=Scatter(-1.f,1.f);
+                    const FVector Velocity=Carry*.65+Wind*Scatter(3.f,8.f)+Cross*(Side*86.)+
+                        FVector::UpVector*(Scatter(135.f,266.f)*(.6f+.4f*Lift)+.38*S.ParticleVelocity.Z);
+                    Drops.Add({Seed+Cross*(Side*13.),Velocity,-Scatter(0.f,.035f),Scatter(.19f,.41f),
+                               Scatter(.62f,1.62f),Strength*(.34f+.45f*Lift),Scatter(.36f,.69f),.17f*Side,false,false,true});
+                }
+                ++Bursts;
+                Released=true;
+                if (FParse::Param(FCommandLine::Get(),TEXT("OutletSprayAudit")))
+                    UE_LOG(LogTemp,Display,TEXT("GENESIS_BREAK_SPRAY t=%.4f side_m=%.2f rise_cm=%.2f up_cm_s=%.2f lift=%.3f count=%d used=%d"),
+                        Now,Flank,Rise,S.ParticleVelocity.Z,Lift,Number,Drops.Num());
+                continue;
+            }
             const bool Shore=S.MeanDepth<155.;
             // Short shore wash and rising, compressed open-water crests.
             if (Shore ? Rise<-.2 : Rise<14. || S.ParticleVelocity.Z<0.) continue;
@@ -143,6 +191,12 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
     const double DropDrag=FMath::Exp(-1.45*Delta);
     const FTransform& Transform=GetComponentTransform();
     int32 Count=0;
+#if WITH_EDITOR
+    // Keep particle history, wind and ordinary breaking spray identical in
+    // the visibility control. Only omit the submitted mixing-edge quads.
+    static const bool HideMouth=FParse::Param(FCommandLine::Get(),TEXT("OutletSprayAudit")) &&
+                                FParse::Param(FCommandLine::Get(),TEXT("HideOutletSpray"));
+#endif
     for (int32 i=Drops.Num()-1;i>=0;--i)
     {
         FDrop& D=Drops[i];
@@ -168,6 +222,9 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
         D.P.Z+=RestZ*Flight+Vertical*((1.-Lift)/(D.Mist?1.8:1.45));
         D.V=Drift+Relative*Retain;
         D.V.Z=RestZ+Vertical*Lift;
+#if WITH_EDITOR
+        if (HideMouth && D.MouthStrike) continue;
+#endif
         const float Size=D.Size*(D.Mist ? 1.f+1.6f*T : 1.f);
         const float Fade=FMath::SmoothStep(0.f,.13f,T)*(1.f-FMath::SmoothStep(.22f,1.f,T));
         // Stretch each wisp along the projected flight path. Streaks shorten

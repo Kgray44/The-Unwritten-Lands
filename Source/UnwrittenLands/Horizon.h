@@ -265,6 +265,9 @@ public:
     float SprayDensity = 1.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water|Spindrift", meta=(ClampMin="2",ClampMax="18",Units="m/s"))
     float SprayOnset = 7.f;
+    // Fraction of available mixing-edge bursts to keep inside the shared spray budget.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water|Spindrift", meta=(ClampMin="0",ClampMax="1"))
+    float MouthSpray = .72f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Water", meta=(ClampMin="0",ClampMax="2"))
     float SwellGain = 1.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Water", meta=(ClampMin="0",ClampMax="1"))
@@ -279,6 +282,7 @@ public:
     TObjectPtr<USoundBase> Splash;
     UFUNCTION(BlueprintPure, Category="Water")
     FCoastalWater WaterAt(FVector WorldPosition, double ServerSeconds) const;
+    Coast::Plume NearbyOutflow(const FVector& Eye,double ServerSeconds) const;
     bool FloorAt(const FVector& WorldPosition, double& Height) const;
     UFUNCTION(BlueprintPure, Category="Explorer")
     FIslandSample SampleEnvironment(FVector WorldPosition) const;

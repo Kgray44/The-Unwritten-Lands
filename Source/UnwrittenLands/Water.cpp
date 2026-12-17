@@ -44,6 +44,14 @@ FCoastalWater AIsland::WaterAt(FVector WorldPosition,double ServerSeconds) const
     return Sample;
 }
 
+Coast::Plume AIsland::NearbyOutflow(const FVector& Eye,double ServerSeconds) const
+{
+    if (Outflow.Rate<=0. || MouthSpray<=0.f) return {};
+    const FVector Origin(100.*Outflow.X,100.*Outflow.Y,GetActorLocation().Z);
+    if (FVector::DistSquared(Eye,Origin)>3200.*3200.) return {};
+    return Outflow.WithRunoff(GroundWetness(ServerSeconds));
+}
+
 bool AIsland::SampleGround(const FVector& WorldPosition,double& Height,double ServerSeconds,FCoastalWater* Contact) const
 {
     if (Contact) *Contact=FCoastalWater{};
