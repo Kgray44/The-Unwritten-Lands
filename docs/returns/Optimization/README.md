@@ -391,12 +391,14 @@ The initial 065 source composition refused seven stale trial checks. Reviewed up
 
 **PASS** for 323 current and 79 historical executions on `5c64199` plus #9 `c3161c6`, [#11](https://github.com/Kgray44/The-Unwritten-Lands/pull/11) `25c067e`, [#20](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) `e42e977` and [#30](https://github.com/Kgray44/The-Unwritten-Lands/pull/30) `21d5787`. Run CampaignTests on that composition. The new Companion callback first failed the old fir trial source check. The reviewed patch keeps the old ordinary start and excludes settling. The old water observer remains a historical source test. The archive, 069-Host, both Wayfinder reports and the five-face water review passed independently of a game launch.
 
+## 072 · Host slowdown
+
+[O00, O06 and O07](O00-Host072.md) · `bc86e21`, `73ff76c` on Core `4b79855`. All 20 retained intervals over 33.3 ms had a warning reading with critical held. Cloth rose 33% per recorded second. **FAIL** 60 Hz mean. No cause isolated. Keep graphics and scheduling unchanged pending a quiet repeat.
+
+[Windows GT and cloth diagnostic](O00-Work.md) · `cb5d0ad` is a separate print-only proposal. The native math, local thread API and isolated overlay passed. Unreal operation and overhead remain **NOT RUN**.
+
 ## 070–071 · Release timing, hidden solver work and waterline checks
 
 Optimization on [#35](https://github.com/Kgray44/The-Unwritten-Lands/pull/35) based on Core `906db1f`. The [O00/O07 release reader](O00-Outlier070.md) at `05eda4f` separates the hidden solver. 070 peaked at 180.9366 ms, 071 at 30.1427 ms. **FAIL** 60 Hz paired mean. The cause remains unconfirmed. [O06](O06-Deferral.md) found every usable retained local gauge row already in warning across three runs. The [O00 trace stop proposal](O00-TraceStop.md) at `f30a33f` uses the existing PIE host on the instrumented route only. Core owns any actual integration.
 
 [O05 rain bounds](O05-RainBounds.md), `8cc22a2`, reconciled 253 of 1,282 skipped probes on Sky, none on Water. [O04 waterline](O04-Waterline.md), `1137dcb`, verified 27 adjustments across 32 strikes in the two 071 views. No time or visual benefit inferred. **PASS** for 411 current and 79 historical executions on the isolated source merge tree `6305428` combining Core's local `3efae93` (including O11 `6c43bcc`) with `ec1387b`. An initial run had seven Git errors due to the Windows environment mock. This branch includes the one-file [#11](https://github.com/Kgray44/The-Unwritten-Lands/pull/11) fix `25c067e` without changing inherited Git settings. The historical groups use the exact reviewed inputs. **NOT RUN** for the patched trace in PIE, production scheduling, live perception, independent endpoints and packaged performance. Roll back with the individual scoped changes. Keep the untraced repeat separate.
-
-## 072 · Host slowdown
-
-[O00, O06 and O07](O00-Host072.md) · `bc86e21`, `73ff76c` on Core `4b79855`. All 20 retained intervals over 33.3 ms had a warning reading with critical held. Cloth rose 33% per recorded second. **FAIL** 60 Hz mean. No cause isolated. Keep graphics and scheduling unchanged pending a quiet repeat.
