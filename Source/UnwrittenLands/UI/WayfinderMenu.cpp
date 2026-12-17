@@ -53,6 +53,18 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     if (!Session->HUD.IsValid() || !Session->PC.IsValid()) return;
     Building = true;
     ++Generation;
+    // Remember the parent before rebuilding the rows. A validation error
+    // refreshes Write in place and must not replace the original return path.
+    if (Next == EFieldPage::Write && Page != EFieldPage::Write)
+    {
+        NoteFrom = Page;
+        DraftRow = Focus;
+    }
+    if (Next == EFieldPage::Read && Page == EFieldPage::Notes) NoteRow = Focus;
+    if (Next == EFieldPage::Print && Page == EFieldPage::Album) AlbumRow = Focus;
+    if (Next == EFieldPage::KeepDisplay) ReturnRow = Focus;
+    if (Next == EFieldPage::Controls && !BindingGroup.IsEmpty() && !Capturing.IsValid())
+        Preferred = BindingRow;
     if (Next != EFieldPage::Print) PrintImage.Reset();
     Page = Next;
     Rows.Reset();
@@ -320,22 +332,27 @@ void SWayfinderMenu::Back()
         Capturing=FKey();
         BindingGroup.Reset();
         BindingNote.Reset();
-        Show(Page);
+        Show(Page, GroupRow);
         return;
     }
     if (Page == EFieldPage::Home) Session->HUD->CloseFieldMenu();
     else if (Page == EFieldPage::Confirm || Page == EFieldPage::Working) Show(ReturnTo, ReturnRow);
-    else if (Page == EFieldPage::Write || Page == EFieldPage::Read)
+    else if (Page == EFieldPage::Write)
     {
         FocusMenu();
-        Show(EFieldPage::Notes);
+        // The print texture was released when its page closed. Reopen only
+        // the selected print, with the existing missing-file fallback.
+        if (NoteFrom == EFieldPage::Print) LoadPrint();
+        if (NoteFrom == EFieldPage::Lens) Session->HUD->Viewfinder(true);
+        Show(NoteFrom, DraftRow);
     }
+    else if (Page == EFieldPage::Read) Show(EFieldPage::Notes, NoteRow);
     else if (Page == EFieldPage::Notes) Show(EFieldPage::Journal);
     else if (Page == EFieldPage::Album) Show(EFieldPage::Journal,1);
-    else if (Page == EFieldPage::Print) Show(EFieldPage::Album);
+    else if (Page == EFieldPage::Print) Show(EFieldPage::Album, AlbumRow);
     else if (Page == EFieldPage::Frame) Show(EFieldPage::Lens,1);
     else if (Page == EFieldPage::Lens) { LeaveLens(); Show(EFieldPage::Home,HomeRow); }
-    else if (Page == EFieldPage::KeepDisplay) { FinishPreview(false); ReadVideo(); Show(EFieldPage::Display); }
+    else if (Page == EFieldPage::KeepDisplay) { FinishPreview(false); ReadVideo(); Show(EFieldPage::Display, ReturnRow); }
     else if (Page == EFieldPage::Performance && PerformanceReport)
     {
         PerformanceReport = false;
@@ -366,6 +383,12 @@ void SWayfinderMenu::Choose(int32 Index)
     if (Page == EFieldPage::Home) HomeRow = Index;
     if (Page == EFieldPage::Settings) Category = Index;
     if (Page == EFieldPage::Developer) Tool = Index;
+    if (Page == EFieldPage::Controls && !Capturing.IsValid())
+    {
+        // Listening temporarily reduces the list to a key and Cancel.
+        if (BindingGroup.IsEmpty()) { GroupRow = Index; BindingRow = 0; }
+        else BindingRow = Index;
+    }
     auto Action = Rows[Index].Execute;
     Action();
 }
@@ -384,6 +407,20 @@ void SWayfinderMenu::FocusRow(int32 Index)
         if (Rows[I].Execute) Names[I]->SetColorAndOpacity(I == Focus ? HUD->Brass : (Page == EFieldPage::Interface ? Draft : Session->Preferences->Options).HighContrast ? FLinearColor::White : HUD->Paper);
     }
 }
+
+#if WITH_EDITOR
+bool SWayfinderMenu::HasReviewFocus(int32 Index) const
+{
+    if (!HasKeyboardFocus() || Focus != Index || !Rows.IsValidIndex(Index) ||
+        !Rows[Index].Execute || Markers.Num() != Rows.Num()) return false;
+    for (int32 I = 0; I < Markers.Num(); ++I)
+    {
+        const bool Marked = Markers[I] && !Markers[I]->GetText().IsEmpty();
+        if (Marked != (I == Index)) return false;
+    }
+    return true;
+}
+#endif
 
 void SWayfinderMenu::Step(int32 Direction)
 {

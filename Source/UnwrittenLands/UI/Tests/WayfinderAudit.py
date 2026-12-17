@@ -46,20 +46,29 @@ def session(source, profile, mode, executable):
     return flags
 
 
-def check_input(source, route, marker):
+def check_input(source, route, marker, require_focus=False):
     rows = re.findall(r"WAYFINDER step=(\d+) page=(-?\d+) focus=(-?\d+) keyboard=([01]) cursor=([01]) pause=([01])$", source, re.M)
     if not rows or len(rows) != source.count("WAYFINDER step="):
         raise ValueError("Missing or malformed input samples.")
+    # Historical reviews predate the second-print and rebind cancellation checks.
+    token = {"optics": "WAYFINDER keyboard return verified", "bindings": "WAYFINDER keyboard bindings verified"}.get(route)
+    verified = bool(token and source.count(token) == 1)
+    if require_focus and not verified:
+        raise ValueError("Missing keyboard return evidence for this route.")
+    extended = route == "optics" and verified
     states = ""
     index = 0
     for step, page, focus, keyboard, cursor, pause in rows:
         # Extras repeats step 15 for up to 32 additional inspector pages.
         repeated = route == "extras" and index == 16 and step == "15" and page == "19"
         playing = page == "-1"
-        expected = "0" if playing else "1"
+        # The print's text editor takes keyboard focus while the cursor stays visible.
+        editing = extended and step == "22" and page == "8"
+        expected_key = "0" if playing or editing else "1"
+        expected_cursor = "0" if playing else "1"
         # Frame is the full-screen viewfinder and deliberately has no rows.
         has_row = not playing and page != "23"
-        if ((int(step) != index and not repeated) or keyboard != expected or cursor != expected
+        if ((int(step) != index and not repeated) or keyboard != expected_key or cursor != expected_cursor
                 or (int(focus) >= 0) != has_row
                 or (playing and (focus != "-1" or pause != "0"))):
             raise ValueError(f"Unexpected input ownership or sequence at step {index}.")
@@ -68,8 +77,15 @@ def check_input(source, route, marker):
         states += "." if playing else pause
     if route == "extras" and (index != 25 or len(rows) > index + 32):
         raise ValueError("Incomplete or excessive inspector sweep.")
-    if route in STATES and states != STATES[route]:
+    expected_states = "0" * 25 + "...." if extended else STATES.get(route)
+    if expected_states and states != expected_states:
         raise ValueError("Unexpected menu, field or pause transitions.")
+    if verified and not source.rindex("WAYFINDER step=") < source.index(token) < source.index("WAYFINDER PASS "):
+        raise ValueError("Keyboard return evidence is out of sequence.")
+    if extended and [r[1:3] for r in rows[21:25]] != [("25", "1"), ("8", "0"), ("25", "1"), ("25", "1")]:
+        raise ValueError("Expected the second photograph before and after canceling the draft.")
+    if route == "bindings" and verified and rows[3][1:3] != ("15", "4"):
+        raise ValueError("Expected the field guide binding to retain focus.")
     # EFieldPage::Confirm must still be visible immediately before Swap keys.
     if route == "bindings" and [r[1] for r in rows[4:7]] != ["15", "4", "4"]:
         raise ValueError("Missing controls to conflict confirmation transition.")
@@ -77,6 +93,7 @@ def check_input(source, route, marker):
             source.index("LogLoad: Game class") < source.index("WAYFINDER step=")
             <= source.rindex("WAYFINDER step=") < source.index("WAYFINDER PASS ") < source.index("LogExit: Exiting.")):
         raise ValueError("Expected one matching success marker after the final step and before exit.")
+    return verified
 
 
 def isolated(profile, *parts):
@@ -176,7 +193,9 @@ def check_saved(source, profile, route, mode):
                 raise ValueError("Expected the seeded v3 exposure to survive migration.")
 
 
-def audit(log, profile, route, mode="WayfinderMode"):
+def audit(log, profile, route, mode="WayfinderMode", require_focus=False):
+    if require_focus and route not in {"bindings", "optics"}:
+        raise ValueError("Use --require-focus with bindings or optics.")
     source = log.read_text(encoding="utf-8", errors="replace")
     flags = session(source, profile, mode, "UnrealEditor.exe")
     if not {"-game", "-unattended", "-renderoffscreen", "-wayfinderreview"} <= flags:
@@ -215,7 +234,8 @@ def audit(log, profile, route, mode="WayfinderMode"):
         "faces": ("five faces", [f"{prefix}Face{i}" for prefix in ("", "Clean") for i in range(1,6)]),
     }
     marker, labels = expected[route]
-    check_input(source, route, marker)
+    if check_input(source, route, marker, require_focus) and route == "optics":
+        labels.append("ReturnPhoto")
     check_saved(source, profile, route, mode)
     sizes = set()
     seen = set()
@@ -237,8 +257,9 @@ if __name__ == "__main__":
     parser.add_argument("log", type=Path)
     parser.add_argument("profile", type=Path)
     parser.add_argument("--mode",choices=["WayfinderMode","HorizonMode"],default="WayfinderMode")
+    parser.add_argument("--require-focus", action="store_true", help="Require the extended bindings or optics keyboard checks.")
     args = parser.parse_args()
     try:
-        audit(args.log, args.profile, args.route, args.mode)
+        audit(args.log, args.profile, args.route, args.mode, args.require_focus)
     except (ValueError, OSError) as error:
         parser.exit(1, f"Review unavailable or invalid. {error}\n")

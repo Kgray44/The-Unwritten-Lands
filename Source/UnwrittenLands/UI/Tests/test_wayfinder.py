@@ -29,6 +29,36 @@ def binding_trace():
 
 
 class InputTests(unittest.TestCase):
+    def test_older_binding_logs_do_not_certify_new_focus(self):
+        old = binding_trace()
+        with self.assertRaisesRegex(ValueError, "Missing keyboard"):
+            audit.check_input(old, "bindings", "bindings", require_focus=True)
+        marked = old.replace("WAYFINDER PASS", "WAYFINDER keyboard bindings verified\nWAYFINDER PASS")
+        with self.assertRaisesRegex(ValueError, "field guide"):
+            audit.check_input(marked, "bindings", "bindings", require_focus=True)
+        restored = marked.replace("step=3 page=15 focus=0", "step=3 page=15 focus=4")
+        self.assertTrue(audit.check_input(restored, "bindings", "bindings", require_focus=True))
+
+    def test_keyboard_return_from_second_photo(self):
+        pages = [0, 21, 21, 21, 21, 8, 8, 7, 7, 9, 9, 17, 18, 25, 25, 26, 26, 25, 23, 21, 21,
+                 25, 8, 25, 25, -1, -1, -1, -1]
+        lines = ["LogLoad: Game class is 'HorizonMode'"]
+        for step, page in enumerate(pages):
+            focus = -1 if page in (-1, 23) else int(step in (21, 23, 24))
+            keyboard = int(page != -1 and step != 22)
+            lines.append(f"WAYFINDER step={step} page={page} focus={focus} keyboard={keyboard} cursor={int(page != -1)} pause=0")
+        source = "\n".join(lines + ["WAYFINDER keyboard return verified", "WAYFINDER PASS optics and journal", "LogExit: Exiting."])
+        self.assertTrue(audit.check_input(source, "optics", "optics and journal", require_focus=True))
+        for old, new in (
+            ("step=23 page=25 focus=1", "step=23 page=25 focus=0"),
+            ("step=22 page=8", "step=22 page=7"),
+            ("step=24 page=25", "step=24 page=7"),
+            ("keyboard=0 cursor=0", "keyboard=0 cursor=1"),
+            ("WAYFINDER keyboard return verified", ""),
+        ):
+            with self.subTest(change=new), self.assertRaises(ValueError):
+                audit.check_input(source.replace(old, new, 1), "optics", "optics and journal", require_focus=True)
+
     def test_focus_and_conflict_sequence(self):
         trace = binding_trace()
         audit.check_input(trace, "bindings", "bindings")

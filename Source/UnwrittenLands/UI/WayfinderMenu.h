@@ -63,6 +63,9 @@ public:
     void Choose(int32 Index);
     void Step(int32 Direction);
     void FocusRow(int32 Index);
+#if WITH_EDITOR
+    bool HasReviewFocus(int32 Index) const;
+#endif
     EFieldPage Page = EFieldPage::Home;
     int32 Focus = INDEX_NONE;
     TArray<FFieldRow> Rows;
@@ -99,6 +102,8 @@ private:
     void CaptureBinding(FKey Physical);
     FString BindingGroup, BindingNote;
     FKey Capturing;
+    int32 GroupRow = 0;
+    int32 BindingRow = 0;
     void LensPage();
     void LeaveLens();
     void FrameKey(FKey Key, bool Repeat);
@@ -150,8 +155,12 @@ private:
     FString SelectedPrint, PrintSize;
     TSharedPtr<SWidget> PrintImage;
     int32 PrintOffset = 0;
+    int32 AlbumRow = 0;
     void FocusMenu();
     int32 NotesOffset = 0;
+    int32 NoteRow = 0;
+    EFieldPage NoteFrom = EFieldPage::Notes;
+    int32 DraftRow = 0;
     FString DraftNote, CurrentNote, NoteError;
     TSharedPtr<class SMultiLineEditableText> Editor;
     FString SaveError;
