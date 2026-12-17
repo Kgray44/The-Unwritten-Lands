@@ -371,3 +371,9 @@ The initial 065 source composition refused seven stale trial checks. Reviewed up
 ## Integrated test rehearsal before 067
 
 [O10](O10.md#integrated-campaign-test-inputs) · On Core's local pre-067 integration `59b5135`, combined with [#11](https://github.com/Kgray44/The-Unwritten-Lands/pull/11) `25c067e`, [#30](https://github.com/Kgray44/The-Unwritten-Lands/pull/30) `3137830` and #9 `76ec9b5`, the current 318 tests and 56 historical executions passed. Use `python -B -m Tools.Performance.Qualification.CampaignTests` on the full composition. **FAIL** for naive discovery on a single revision. Three reviewers checked the integration and the 066 contact routes. **NOT RUN** for live timing or 067 acceptance. Later source changes need a separate run.
+
+## 067 · Wren Host
+
+[O10](O10.md#067--wren-at-the-ford) and [O07](O07.md#067--engine-fps-and-wren) · `0d1fee9` verifies Core `1d05797` using `Opening --wren`. Three read-only reviewers returned on the same Host route. Engine frame p95 was 31.07 ms and GPU p95 was 16.14 ms. The earlier cloud slowdown did not recur. The new FPS display measures engine intervals. No attribution to Wren, river changes or overlay.
+
+**PASS** for 306 current and 73 historical executions using the combined 067 tooling rehearsal, plus 28 closed captures and 26 packaged startup records. `bc44dee` preserves 17 historical modules against their reviewed inputs. Keep [#11](https://github.com/Kgray44/The-Unwritten-Lands/pull/11) `25c067e` and [#30](https://github.com/Kgray44/The-Unwritten-Lands/pull/30) `3f5e338` with this return. **FAIL** for the 60 Hz target. **NOT RUN** for live qualification. Core owns the new controls, integration and publication.
