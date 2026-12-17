@@ -1,0 +1,51 @@
+# O01 · Filtered fir detail
+
+Optimization lead on `codex/optimization-canopy-shading` from [Core 053](https://github.com/Kgray44/The-Unwritten-Lands/commit/44029faa03bd4a4e996c82a98852f9b9d278049d) owns Tools/Performance/Canopy/Sprays under the [campaign register](https://github.com/Kgray44/The-Unwritten-Lands/blob/b986ee3ab0823457305a513828a0f935cab4971f/docs/returns/Optimization/README.md). The lead owns the HLSL candidate, pinned source reconstruction, shader analysis and integration handoff. The Canopy assignment owns only SurfaceReplay.cpp in that directory. The Governor and Observatory reviews are read-only.
+
+Core retains the production material, actor, assets, editor and builds. The experiment seeks to skip work only after the original material's detail weight reaches zero. No changes to geometry, placement, collision, light, shadow distance, weather inputs or the authored transitions.
+
+## Candidate and evidence
+
+579a5c2 supplies the candidate, scalar replay and compiler check. 5bb9950 adds isolated Core trial tooling. **PASS** for 162 offline tests with the [054 source](https://github.com/Kgray44/The-Unwritten-Lands/commit/c073d33867695e666d85eef62187226884fd5d64), #9 b986ee3, #18 5f699ca and #19 68c87bc. The 053 and 054 Companion differences affect creek materials. Both script versions accept the print-only diff. **NOT RUN** in Unreal, on the GPU, in a package or for owner acceptance.
+
+Each of three 054-Pair builds recorded 7,342 SM_FirNanite instances. This counts placements. Surface pixels, shadow samples, visible clusters and invocations reaching the material are unknown. On 053-Pair the broad ShadowDepths median was 4.044 ms over 588 retained rows. There were no VSM-specific counters. Neither observation isolates fir cost. Historical overflow remains open.
+
+The original derivative footprint stays above the palette branch. Only skip the spray when **both** existing fine and group weights are exactly zero. A narrow tall footprint can still carry fine detail after losing the group. Keep the tip and central axis, .19 edge limit, dye, transmission and tilted normal. Opaque bark skips its hash at the original zero sharpness. Motion uses the original per-invocation horizontal root fade, including the 85–135 m transition. The gust path, growth warp, deformation cap and final multiply remain in every nonzero case.
+
+**PASS** for the two source expressions embedded in the hydrated 37,949-byte master, plus source instance and mesh hashes. In an x64 MSVC developer shell at project root run these modules after normal resource admission.
+
+```powershell
+python -B -m Tools.Performance.Canopy.Sprays.Source both --verify-asset .
+python -B -m Tools.Performance.Canopy.Sprays.CheckSurface
+python -B -m unittest Tools.Performance.Canopy.Sprays.TestSprays
+python -B -m Tools.Performance.Canopy.Sprays.Dxil --dxc $dxc
+python -B -m Tools.Performance.Canopy.Sprays.Trial
+```
+
+**PASS** for 66,508 synthetic samples per palette, ten finite FP32 channels and clip decisions. The generated expressions ran through CPU vector adapters with supplied derivatives and a shared unchanged bark hash. Needle skips included 12,796 kept and 18,153 clipped samples. The suite covered 21 clip ties, 163 fine-only and 12,636 group-only cases. All 41,160 bark skips stayed opaque. Signed zero differed in 15,441 needle and 20,435 bark channel comparisons with the specialized scalar reference. An early needle draft lost the dye. Restoring it resolved the mismatch and a deliberate omission failed the regression check. No claim of bit equality or frequency in a real forest.
+
+### Compiler tradeoff
+
+**PASS** for standalone optimized SM6.6 wrappers using Windows SDK 10.0.26100.0 x64 DXC 1.8.2502.11. Counts include branch, phi and return lines on each path. Each arm used the same inputs and flags. The last two columns use `both`. The mask wrapper asks only for clip at .5. The vertex wrapper supplies one transform. Real Nanite, depth, velocity, base pass and shadow permutations can compile differently.
+
+| Path | Original | Detailed | Fully faded |
+|---|---:|---:|---:|
+| Needle surface | 221 | 229 (+3.62%) | 131 (−40.72%) |
+| Bark surface | 260 | 267 (+2.69%) | 77 (−70.38%) |
+| Needle mask | 137 | 140 (+2.19%) | 73 (−46.72%) |
+| Bark mask | 32 | 34 (+6.25%) | No shortcut |
+| Wind | 850 | 856 (+0.71%) | 68 (−92.00%) |
+
+The full surface grew from 420 to 481 lines. Full bark retained 12 integer shifts and full wind 77. Their faded paths retained zero. The isolated `bark` arm costs two extra detailed lines and leaves needle and mask counts unchanged. Test that first. The isolated `spray` arm costs three detailed lines and removes 87 faded lines. Divergent waves can execute both paths. Counts cannot predict instruction latency, occupancy or frame time.
+
+### Core integration and rollback
+
+1. In a separate admitted authoring session with exclusive asset ownership, place the project root on Python's import path. Import `Trial` from `Tools.Performance.Canopy.Sprays` and `player_launched` from `GenesisPlayer`. Call `Trial.derive(unreal, "bark", player_launched)` only for the selected non-control arm. This explicit step duplicates two assets under `/Game/UnwrittenLands/Performance/Canopy`. Existing targets block the operation. Inspect overrides and shader compilation before opening the timed session. Leave partial candidates for Core review on failure. Do not save the map.
+2. Review the printed Companion diff in a disposable unattended editor. Use 054's ordinary paired Tempest command without ReachAudit, CloudMips, CreekFlowPair or CreekLensPair. Keep the existing Companion invocation and GPUMem collection. Append exactly one `-SpraysArm=control` or `-SpraysArm=bark`. The latter changes only the temporary spruce override. Verify the active batch count, mesh, dynamic parent and authored distance in both worlds at join and after STOP. Existing yield and quit paths stay intact. A successful trial requires both receipts, a complete matched route and no fallback warnings. Treat the last row as an edge pending actual STOP timing.
+3. Repeat at least three alternating warm pairs per selected arm. Inspect GPU, frame tails, Nanite visibility and material passes, shadows, shader readiness and budget independently. Keep visualization separate. Review backlight, silhouettes and coverage at fine/group fade boundaries, turns across 85 and 135 m, elevated views, wind reversals, previous-frame motion and shadows through storms and night. Drop any losing arm. To revert, omit the hook and switches, discard unsaved preview changes and retain the original MI_NaniteNeedles. No shared script, map, material or package changed in this return.
+
+### Culling and shadow limits
+
+The saved Windward motion distance was 145 m. Horizon.h defaults to zero and Island.cpp clamps the property, sets centimeters on the HISM and expands bounds by 1.55. UE 5.9 Nanite tests transformed 3D bounds against a view-dependent threshold. View distance scaling, always-evaluate behavior and VSM clipmaps matter. The material instead measures horizontal root distance. Do not assume a 10 m band of WPO execution or any reduction in cache invalidations. Inspect EvaluateWPO and Nanite Mask separately.
+
+For a separate pressure diagnostic use one `-csvCategories=GPUMem,VSM` argument with `-csvGpuStats`. Review signed free pages, requested versus newly allocated pages, static/dynamic caches, invalidations and warning logs. The installed VirtualShadowMapPrintStats.usf writes extra hardware/software cluster totals without advancing its index while VirtualShadowMapCacheManager.cpp consumes a flat sequence. Exclude the sequence from NANITE_TRIANGLES onward pending independent validation, including WPO and overflow fields. Delayed scene-wide feedback cannot attribute pages to this grove.
