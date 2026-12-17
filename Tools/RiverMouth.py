@@ -79,6 +79,41 @@ def foam(source, porous=True):
 """+tail)
 
 
+BLEND_DEFAULTS={"OutletGradeBlend":.93,"OutletGlossBlend":.9}
+
+
+def creek_light(source):
+    # ChannelUV.x stores depth relative to the original sea level, in
+    # metres. Preserve the material on earlier islands without an outflow.
+    normal="SurfaceNormal = normalize(float3(normal.xy-slope,max(normal.z,.25)));"
+    rough="SurfaceRough = saturate(.115+.053*swift+.34*foam+.061*rain-.093*sparkle);"
+    if source.count(normal)!=1 or source.count(rough)!=1:
+        raise ValueError("Review the creek normal and roughness inputs")
+    return source.replace(normal,"""
+// The ocean shades shallow swash from its ripple field. Ease out the
+// riverbed grade in the reflection while retaining all local ripples.
+float tidalMix=step(.00001,RiverJet.b)*smoothstep(-.60,-.04,ChannelUV.x);
+normal.xy*=1.-saturate(OutletGradeBlend)*tidalMix;
+"""+normal).replace(rough,"""
+float coastalRough=.104+.065*saturate(length(wind)/18.);
+float baseRough=lerp(.115+.053*swift,coastalRough,tidalMix*saturate(OutletGlossBlend));
+SurfaceRough=saturate(baseRough+.34*foam+.061*rain-.093*sparkle);""")
+
+
+def connect_blend(mat,colour,jet):
+    import unreal as u
+    from CoastMaterials import MEL
+    for i,(key,value) in enumerate(BLEND_DEFAULTS.items()):
+        knob=MEL.create_material_expression(mat,u.MaterialExpressionScalarParameter,-1400,2060+180*i)
+        knob.set_editor_property("parameter_name",key)
+        knob.set_editor_property("group","Estuary")
+        knob.set_editor_property("default_value",value)
+        MEL.add_custom_input(colour,key)
+        assert MEL.connect_material_expressions(knob,"",colour,key)
+    MEL.add_custom_input(colour,"RiverJet")
+    assert MEL.connect_material_expressions(jet,"",colour,"RiverJet")
+
+
 def create():
     import unreal as u
     from CoastMaterials import MEL,ROOT
@@ -90,9 +125,9 @@ def create():
     def derive(name,old,creek):
         src=assets.load_asset(ROOT+"/"+old)
         graphs={}
-        for pin in ([offset] if creek else [offset,color]):
+        for pin in (offset,color):
             raw=node(src,pin).get_editor_property("code").replace("\r","")
-            graphs[pin]=surface(raw,creek) if pin==offset else foam(raw)
+            graphs[pin]=surface(raw,creek) if pin==offset else (creek_light(raw) if creek else foam(raw))
         if assets.does_asset_exist(ROOT+"/"+name):
             mat=assets.load_asset(ROOT+"/"+name)
             for pin,expected in graphs.items():
@@ -105,11 +140,13 @@ def create():
             value.set_editor_property("parameter_name",key)
             value.set_editor_property("group","Estuary")
             value.set_editor_property("default_value",u.LinearColor(0.,0.,0.,0.))
-            for pin in graphs:
+            for pin in ([offset] if creek else graphs):
                 custom=node(mat,pin)
                 assert custom!=node(src,pin)
                 MEL.add_custom_input(custom,key)
                 assert MEL.connect_material_expressions(value,"",custom,key)
+            if creek and key=="RiverJet":
+                connect_blend(mat,node(mat,color),value)
         for pin,code in graphs.items():
             node(mat,pin).set_editor_property("code",code)
         return finish(mat)

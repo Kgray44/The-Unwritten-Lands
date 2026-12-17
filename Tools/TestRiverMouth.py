@@ -1,10 +1,33 @@
 from pathlib import Path
 import unittest
 
-from RiverMouth import foam
+from RiverMouth import creek_light,foam
 
 
 class TestRiverMouth(unittest.TestCase):
+    def test_tidal_film_preserves_impacts(self):
+        path=Path(__file__).resolve().parents[1]/"Content/UnwrittenLands/Environment/M_CreekFacets.uasset"
+        data=path.read_bytes()
+        if data.startswith(b"version https://git-lfs"):
+            self.skipTest("Need the hydrated creek material")
+        marker="float rain = saturate(RainIntensity);"
+        pivot=data.index(marker.encode())
+        source=data[data.rindex(b"\0",0,pivot)+1:data.index(b"\0",pivot)].decode().replace("\r","")
+        code=creek_light(source)
+        before=source[source.index(marker):source.index("float3 normal =")]
+        self.assertIn(before,code)
+        self.assertIn("step(.00001,RiverJet.b)",code)
+        self.assertIn("smoothstep(-.60,-.04,ChannelUV.x)",code)
+        self.assertGreater(code.index("OutletGradeBlend"),code.index(marker))
+        self.assertIn("baseRough+.34*foam+.061*rain-.093*sparkle",code)
+        self.assertIn(source[source.index("SurfaceOpacity ="):],code)
+        with self.assertRaises(ValueError):
+            creek_light(code)
+        dest=path.with_name("M_RiverOutlet.uasset").read_bytes()
+        if dest.startswith(b"version https://git-lfs"):
+            self.skipTest("Need the hydrated river outlet")
+        self.assertEqual(dest.replace(b"\r",b"").count(code.encode()),1)
+
     def test_local_foam(self):
         marker="float foam = saturate(FoamStrength*(shoreFoam + offshoreFoam));"
         source="float shoreFoam=1.;\n"+marker+"\nreturn foam;"

@@ -15,6 +15,9 @@ step_review="-StepReview" in args
 compare_jet="-CompareJet" in args
 outlet_cost="-OutletCost" in args
 outlet_faces="-OutletFaces" in args
+blend_review="-OutletBlendReview" in args
+if blend_review:
+    assert outlet_faces and "-Deterministic" in args
 if outlet_cost or outlet_faces:
     assert outlet_cost!=outlet_faces and not compare_jet
     assert all(flag in args for flag in ("-OutletReview","-OutletSaved","-FaceControls"))
@@ -94,7 +97,7 @@ if selected:
     mat=u.load_asset("/Game/UnwrittenLands/Environment/"+selected[0])
     assert mat
     gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("bank_material",mat)
-deadline=time.monotonic()+85.
+deadline=time.monotonic()+(110. if blend_review else 85.)
 stage=0
 done=False
 def finish():
@@ -109,6 +112,7 @@ def tick(dt):
     global footfalls,case,shot,eye,stream,contact,stamp,delay,settle,eddy_axis
     global aim,ray,film,night_left,rain_frame,rain_samples
     global tide,jet,freeze,phase
+    global blends,settings
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(token)
@@ -517,8 +521,42 @@ def tick(dt):
             finish()
         elif stage==93 and t>10.1:
             assert island.water_at(mouth,now).valid
+            if blend_review and shot in (1,2):
+                # Keep the original clock for the next face. Only the
+                # transient creek instance changes during this pause.
+                film,=[c.get_material(0) for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                       if isinstance(c.get_material(0),u.MaterialInstanceDynamic)
+                       and c.get_material(0).get_editor_property("parent")==island.get_editor_property("creek_material")]
+                settings=("OutletGradeBlend","OutletGlossBlend")
+                a,b=(film.get_scalar_parameter_value(k) for k in settings)
+                assert 0.<a<=1. and 0.<b<=1. and film.get_vector_parameter_value("RiverJet").b>0.
+                blends=[(0.,0.),(a,0.),(0.,b),(a,b)]
+                assert gs.set_game_paused(world,True)
+                freeze=now
+                settle=time.monotonic()
+                stage=95
+                return
             send("Shot")
             stage=94
+        elif stage in (95,96) and time.monotonic()-settle>.65:
+            assert gs.is_game_paused(world) and abs(now-freeze)<.001
+            assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
+            if not blends:
+                assert gs.set_game_paused(world,False)
+                stage=94
+                return
+            if stage==95:
+                for k,value in zip(settings,blends[0]):
+                    film.set_scalar_parameter_value(k,value)
+                stage=96
+            else:
+                a,b=blends.pop(0)
+                assert all(abs(film.get_scalar_parameter_value(k)-value)<.001
+                           for k,value in zip(settings,(a,b)))
+                u.log(f"GENESIS_TIDAL_BLEND face={shot} t={now:.4f} grade={a:.3f} gloss={b:.3f}")
+                send("Shot")
+                stage=95
+            settle=time.monotonic()
         elif stage==94 and t>10.8:
             shot+=1
             if shot==5:
