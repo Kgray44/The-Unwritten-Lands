@@ -806,7 +806,7 @@ struct FExplorerMantle
             if (bVisible && (Input.Shirt || Input.Boots)) Display(Mesh,0.,false);
             return 0;
         }
-        Input.Velocity=DrapePoint(Frame.InverseTransformVector((End-LastAnchor)/Seconds)).Limit(1550);
+        const auto Speed=DrapePoint(Frame.InverseTransformVector((End-LastAnchor)/Seconds)).Limit(1550);
         Input.YawRate=float(FMath::DegreesToRadians(FMath::FindDeltaAngleDegrees(LastYaw,EndYaw))/Seconds);
         Input.ShoulderTilt=float(FMath::Clamp(Axis.Z*.42,-4.,4.));
         LastAnchor=End;
@@ -815,11 +815,20 @@ struct FExplorerMantle
             bone(TEXT("upperarm_l")),bone(TEXT("lowerarm_l")),bone(TEXT("hand_l")),
             bone(TEXT("upperarm_r")),bone(TEXT("lowerarm_r")),bone(TEXT("hand_r"))};
         if (bRestart) LastArms=Arms;
-        Input.Wind=DrapePoint(Frame.InverseTransformVector(Wind));
-        Input.Current=DrapePoint(Frame.InverseTransformVector(Current));
+        const auto Air=DrapePoint(Frame.InverseTransformVector(Wind));
+        const auto Water=DrapePoint(Frame.InverseTransformVector(Current));
         Input.Sea=float(SeaZ-Center.Z);
         for (int i=0;i<Steps;++i)
         {
+            // Translation, air and water are world vectors. Express them in
+            // the same moving basis as the cloth at this substep. Using the
+            // final shoulder angle throughout steers a straight sprint.
+            const float Residual=float(FMath::DegreesToRadians(Turn*Tail))+
+                (Steps-1-i)*Fabric::Step*Input.YawRate;
+            const float C=std::cos(Residual), S=-std::sin(Residual);
+            Input.Velocity=Speed.Turn(C,S);
+            Input.Wind=Air.Turn(C,S);
+            Input.Current=Water.Turn(C,S);
             Input.FitSleeves(LastArms,Arms,float(i+1)/float(Steps));
             Input.FollowSleeves(Fabric::Step,bRestart && i==0);
             Sheet.Advance(Input,bRestart && i==0);
