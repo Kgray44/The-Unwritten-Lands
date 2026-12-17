@@ -400,8 +400,13 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const double UserFov = Profile && Profile->Options.FieldOfView ? Profile->Options.FieldOfView : 90.;
     const double Normal = Submitted ? BaseFov : 90.;
     const double EyeScale = !Modal && EyeFov>=65.f && EyeFov<=110.f ? EyeFov*90./(Normal*UserFov) : 1.;
-    const double Fov = FMath::Clamp(View.FOV*FMath::Lerp(1.+Sprint*SprintDegrees/90.,EyeScale,EyeWeight),5.,120.);
-    View.FOV = float(FMath::Lerp(Fov,double(LensFov),OpticalWeight));
+    const double BaseView = View.FOV;
+    const auto LensAt = [&](double Body, double Lens)
+    {
+        const double Scale = FMath::Lerp(1.+Sprint*SprintDegrees/90.,EyeScale,Body);
+        return float(FMath::Lerp(FMath::Clamp(BaseView*Scale,5.,120.),double(LensFov),Lens));
+    };
+    View.FOV = LensAt(EyeWeight,OpticalWeight);
     if (Raised)
     {
         View.AspectRatioAxisConstraint = AspectRatio_MaintainXFOV;
@@ -448,12 +453,15 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     // Leave the global near clip untouched. Constrain the close camera
     // locally so that the near corners stay inside the swept 12 cm probe
     // for a landscape viewport up to 120 degrees horizontal FOV.
-    const double NearWeight = FMath::Max(EyeWeight,1.-FMath::SmoothStep(60.,125.,Gap));
-    if (NearWeight>0. || Hit.bBlockingHit)
+    const double NearGoal = Hit.bBlockingHit || Clearance.Limited ? 1. :
+        FMath::Max(EyeWeight,1.-FMath::SmoothStep(60.,125.,Gap));
+    NearBlend = Snap || NearGoal>=NearBlend ? NearGoal :
+        FMath::Lerp(NearBlend,NearGoal,FreeGaze::Alpha(16.,Dt));
+    if (NearBlend>.0001)
     {
         const float Original = View.GetFinalPerspectiveNearClipPlane();
         const float Close = FMath::Min(Original,4.f);
-        View.PerspectiveNearClipPlane = FMath::Lerp(Original,Close,Hit.bBlockingHit ? 1.f : float(NearWeight));
+        View.PerspectiveNearClipPlane = FMath::Lerp(Original,Close,float(NearBlend));
     }
 
     const FGazeView Before = Last;
@@ -477,8 +485,13 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         Intent.Predicted.Rotation.Yaw += Intent.OrbitDegreesPerSecond.X*Horizon;
         Intent.Predicted.Rotation.Pitch = FMath::Clamp(Aim.Pitch+Intent.OrbitDegreesPerSecond.Y*Horizon,-89.9,89.9);
         Intent.Predicted.Location += ((Last.Location-Before.Location)*(Horizon/Dt)).GetClampedToMaxSize(180.);
+        // Reuse the live transition curve without advancing the displayed view.
+        auto FutureEye = Blend;
+        auto FutureOptics = Raise;
+        Intent.Predicted.HorizontalFov = LensAt(
+            FutureEye.Advance(First || Raised,Horizon,SwitchSeconds,Snap),
+            FutureOptics.Advance(Raised,Horizon,SwitchSeconds,Snap));
     }
-    if (!Intent.bCut) Intent.Predicted.HorizontalFov = Raised ? LensFov : float(Fov);
     bProjectionDirty = false;
     bReset = false;
     return false;
@@ -492,10 +505,15 @@ bool UFreeGazeCamera::ReadIntent(FGazeIntent& Out, FSceneViewProjectionData& Pro
     Projection = {};
     if (bReset || bProjectionDirty || !Walker.IsValid() || Walker.Get()!=ActiveWalker() || Last.Frame!=GFrameCounter)
         return false;
+    const auto& Cached = CameraOwner->GetCameraCacheView();
+    if (!Cached.Rotation.Equals(Last.Rotation,.01) ||
+        !FMath::IsNearlyEqual(Cached.FOV,Last.HorizontalFov,.01f)) return false;
     auto* Local = CameraOwner->GetOwningPlayerController()->GetLocalPlayer();
-    if (!Local->ViewportClient || !Local->ViewportClient->Viewport ||
-        !Local->GetProjectionData(Local->ViewportClient->Viewport,Projection) ||
-        !Projection.IsValidViewRectangle() || !Projection.ViewOrigin.Equals(Last.Location,.1)) return false;
+    FSceneViewProjectionData Actual;
+    if (!Local || !Local->ViewportClient || !Local->ViewportClient->Viewport ||
+        !Local->GetProjectionData(Local->ViewportClient->Viewport,Actual) ||
+        !Actual.IsValidViewRectangle() || !Actual.ViewOrigin.Equals(Last.Location,.1)) return false;
+    Projection = Actual;
     Out = Intent;
     return true;
 }
@@ -507,9 +525,6 @@ bool UFreeGazeCamera::ReadFrusta(FGazeIntent& Out, FreeGaze::FViewPair& Views) c
     FSceneViewProjectionData Actual;
     FGazeIntent Sample;
     if (!ReadIntent(Sample,Actual) || !Actual.IsPerspectiveProjection()) return false;
-    const auto& Cached = CameraOwner->GetCameraCacheView();
-    if (!Cached.Rotation.Equals(Sample.Current.Rotation,.01) ||
-        !FMath::IsNearlyEqual(Cached.FOV,Sample.Current.HorizontalFov,.01f)) return false;
 
     const auto Fill = [](FreeGaze::FCameraFrustum& To, const FSceneViewProjectionData& From)
     {

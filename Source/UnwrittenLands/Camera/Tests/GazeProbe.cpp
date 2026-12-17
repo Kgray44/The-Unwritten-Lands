@@ -33,6 +33,19 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
     Spec.SensorMm = 36.f;
     Spec.ExposureEV = 1.f;
     Spec.Kelvin = 5600.f;
+    if (Step==TEXT("motion") || Step==TEXT("reduce") || Step==TEXT("resume"))
+    {
+        auto* PC = Cast<APlayerController>(Pawn.GetController());
+        auto* Profile = PC && PC->GetLocalPlayer() ? PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>() : nullptr;
+        if (!Profile || Pawn.GetWorld()->GetNetMode()!=NM_Standalone ||
+            !FParse::Param(FCommandLine::Get(),TEXT("GazeMotion"))) return false;
+        // Fitted solo PIE only. Leave the player's saved profile untouched.
+        Camera.HeadMotion = Camera.Breathing = Camera.Landing = 1.f;
+        Camera.EyeFov = 76.f;
+        Camera.SprintDegrees = 3.f;
+        Profile->Options.ReducedMotion = Step==TEXT("reduce");
+        return true;
+    }
     if (Step==TEXT("finder") || Step==TEXT("close"))
     {
         auto* PC = Cast<APlayerController>(Pawn.GetController());
