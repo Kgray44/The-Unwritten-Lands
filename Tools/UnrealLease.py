@@ -68,7 +68,8 @@ def run(role, job, c, d, command, wait=0):
             host.write(receipt, record)
 
         stamp()
-        with sp.Popen(command, creationflags=sp.CREATE_NO_WINDOW |
+        with sp.Popen(command, env={**os.environ, "UNWRITTEN_REVIEW_ROOT": str(host.ROOT)},
+                      creationflags=sp.CREATE_NO_WINDOW |
                       sp.BELOW_NORMAL_PRIORITY_CLASS) as child:
             registry.close()
             record.update(child=child.pid, outcome="running")

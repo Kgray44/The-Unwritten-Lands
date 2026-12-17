@@ -34,4 +34,7 @@ try {
     $handle.Write($bytes,0,$bytes.Length)
     $handle.Flush()
 } finally { $lock.Dispose() }
-try { $game.WaitForExit() } finally { $handle.Dispose() }
+try { $game.WaitForExit() } finally {
+    try { [IO.File]::WriteAllText("$PSScriptRoot\last-player-exit", [string]$game.Id) }
+    finally { $handle.Dispose() }
+}

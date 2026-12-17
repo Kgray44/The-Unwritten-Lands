@@ -3,6 +3,7 @@ import math
 import time
 import traceback
 import unreal as u
+from GenesisPlayer import player_launched
 
 options = u.SystemLibrary.get_command_line()
 assert "-unattended" in options and "-GroveView" in options
@@ -25,6 +26,7 @@ if "-SecondCoast" in options:
     recipe.set_editor_property("seed", 87651)
     coast.set_editor_property("recipe", recipe)
 shots = "-CoastShots" in options
+stone_review = "-StoneAudit" in options
 deadline = time.monotonic()+75.
 done = False
 stage = 0
@@ -38,15 +40,44 @@ def finish():
     if level.is_in_play_in_editor():
         level.editor_request_end_play()
 
+def stone_positions(island, rocks):
+    # Walking from spawn to the nearest rock puts the lens inside a fir.
+    # Rank stones by nearby grass patches and room for a reverse angle.
+    trees, grass = [], []
+    for batch in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent):
+        mesh = batch.get_editor_property("static_mesh")
+        if mesh not in (island.get_editor_property("grass"),island.get_editor_property("spruce")):
+            continue
+        pool = grass if mesh==island.get_editor_property("grass") else trees
+        for i in range(batch.get_instance_count()):
+            q=batch.get_instance_transform(i,True).translation
+            if q.x*q.x+q.y*q.y < 5300**2:
+                pool.append((q.x,q.y))
+    ranked=[]
+    for i in range(rocks.get_instance_count()):
+        tr=rocks.get_instance_transform(i,True)
+        q=tr.translation
+        if q.x*q.x+q.y*q.y>4200**2 or q.z<230. or tr.scale3d.x<.7:
+            continue
+        gap=min(((x-q.x)**2+(y-q.y)**2 for x,y in trees),default=5300**2)**.5
+        cover=sum((x-q.x)**2+(y-q.y)**2<430**2 for x,y in grass)
+        ranked.append((min(780.,gap)*.08+cover+12.*tr.scale3d.x,i,q))
+    assert len(ranked)>=2
+    return [q for _,_,q in sorted(ranked,reverse=True)[:2]]
+
 
 def tick(dt):
-    global start, stage, yaw, origin
+    global start, stage, yaw, origin, stones
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(token)
             u.SystemLibrary.quit_editor()
         return
     try:
+        if player_launched():
+            u.log("GENESIS_GROVE_VIEW DEFER player")
+            finish()
+            return
         if time.monotonic()>deadline:
             raise RuntimeError("Grove view timeout")
         w = editor.get_game_world()
@@ -62,9 +93,12 @@ def tick(dt):
         def send(cmd):
             u.SystemLibrary.execute_console_command(w,cmd,pc)
         if start is None:
+            if stone_review and now<2.:
+                return
             island = gs.get_actor_of_class(w,u.Island)
+            meshes = ("SM_BoulderFit",) if stone_review else ("SM_Fir","SM_FirRange","SM_FirNanite","SM_Spruce")
             batch = next(b for b in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent)
-                         if b.get_editor_property("static_mesh").get_name() in ("SM_Fir","SM_FirRange","SM_FirNanite","SM_Spruce"))
+                         if b.get_editor_property("static_mesh").get_name() in meshes)
             if "-OpenNeedles" in options:
                 assert "-NeedleTrial" in options
                 material = batch.get_material(0)
@@ -74,12 +108,38 @@ def tick(dt):
                 assert abs(material.get_scalar_parameter_value("NeedleDensity")-.38)<.001
                 u.log("GENESIS_NEEDLES density=.38 transmission=.45")
             origin = p
+            if stone_review:
+                stones=stone_positions(island,batch)
             nearest = min((batch.get_instance_transform(i,True).translation-p
                            for i in range(batch.get_instance_count())), key=lambda v:v.length())
             yaw = math.degrees(math.atan2(nearest.y,nearest.x))
             start = now
             u.log(f"GENESIS_VIEWPOINT yaw={yaw:.2f} distance_cm={nearest.length():.1f}")
         t = now-start
+        if stone_review:
+            events = ((0.,"front"),(.5,"Input.+key V"),(.6,"Input.-key V"),(2.4,"Shot"),
+                      (3.2,"reverse"),(5.4,"Shot"),(6.1,"second"),(8.6,"Shot"),(9.7,"Shot"))
+            if stage<len(events) and t>=events[stage][0]:
+                cmd = events[stage][1]
+                if cmd in ("front","reverse","second"):
+                    q=stones[int(cmd=="second")]
+                    dx=320. if cmd=="reverse" else -320.
+                    island=gs.get_actor_of_class(w,u.Island)
+                    target=q+u.Vector(dx,75.,0.)
+                    z=island.sample_environment(target).floor_z
+                    pawn.set_actor_location(u.Vector(target.x,target.y,z+117.),False,True)
+                    yaw=math.degrees(math.atan2(-75.,-dx))
+                    pitch=math.degrees(math.atan2(q.z+45.-z-155.,math.hypot(dx,75.)))
+                    pc.set_control_rotation(u.Rotator(roll=0.,pitch=pitch,yaw=yaw))
+                    u.log(f"GENESIS_STONE_VIEW {cmd} stone={q}")
+                elif cmd!="Shot" or shots:
+                    send(cmd)
+                stage+=1
+            if t>10.6:
+                assert stage==len(events) and pawn.character_movement.is_moving_on_ground()
+                u.log("GENESIS_STONE_VIEW PASS two rocks, three angles")
+                finish()
+            return
         sweep = min(max((t-6.)/4.,0.),1.)
         pitch = 10. + 24.*math.sin(sweep*math.pi)
         if "-LookDown" in options:

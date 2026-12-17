@@ -8,6 +8,7 @@
 #include "ProceduralMeshComponent.h"
 #include "Scalability.h"
 #include "CoastClimate.h"
+#include "StoneClearance.h"
 #include "Horizon.generated.h"
 
 class UProceduralMeshComponent;
@@ -240,6 +241,9 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island")
     TObjectPtr<UMaterialInterface> OceanMaterial;
+    // Multiply only the daytime water reflection. Moonlight uses the authored material.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water", meta=(ClampMin="0",ClampMax="1"))
+    float SunGlintScale = 1.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water|Spindrift")
     TObjectPtr<UMaterialInterface> SprayMaterial;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water|Spindrift", meta=(ClampMin="0",ClampMax="2"))
@@ -281,6 +285,9 @@ public:
     float MeadowRange=48.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
     TObjectPtr<UStaticMesh> Grass;
+    // Reserve the maximum lateral displacement of the grass wind shader.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="0",ClampMax="150",Units="cm"))
+    float GrassWindClearance=43.f;
     // Cosmetic ground cover only. One preserves the original patch distribution.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="0",ClampMax="4"))
     float GrassCover = 1.f;
@@ -407,6 +414,10 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> WetStone;
     TMap<FIntPoint,TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>> MeadowTiles;
+    TMap<FIntPoint,TArray<Coast::StoneOutline>> StoneTiles;
+    double StoneRadius=0.;
+    void IndexStones(const TArray<FTransform>& Instances);
+    bool FitGrass(FTransform& Plant) const;
     FVector LastMeadowEye=FVector::ZeroVector;
     FVector LastMeadowLook=FVector::ZeroVector;
     bool MeadowSettled=false;
@@ -422,6 +433,7 @@ private:
     bool WeatherApplied = false;
     FLinearColor AppliedWind = FLinearColor::Black;
     float AppliedTimeOffset = 0.f, AppliedSwell = 0.f, AppliedChop = 0.f;
+    float BaseWaterSpecular=-1.f, LastGlint=-1.f;
     struct FShoreTrack
     {
         FVector DryPosition = FVector::ZeroVector;
