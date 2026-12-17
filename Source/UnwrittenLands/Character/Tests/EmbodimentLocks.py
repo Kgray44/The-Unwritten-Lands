@@ -44,7 +44,7 @@ def coverage(cases,lark=False):
     p = np.asarray(data["vertices"])[hair]
     loose,w = c[hair,2:].T
     x,y,z = p.T
-    assert len(p)==(19317 if lark else 17112) and np.count_nonzero(loose==0)==5961
+    assert len(p)==(21816 if lark else 17112) and np.count_nonzero(loose==0)==5961
     assert not np.any(c[~hair,0])
     masks = {"crown":z>=12.,"fringe":(z>=5.)&(z<12.)&(x>=7.),
              "nape":(z<12.)&(x<=-4.),"left":(z<12.)&(x>-4.)&((x<7.)|(z<5.))&(y<0.),
@@ -53,14 +53,14 @@ def coverage(cases,lark=False):
     faces = np.asarray(data["faces"])
     if lark:
         # Preserve every vertex and index of the previous cut. The new
-        # arcs stay strictly above the jaw probe. Their transported normals
+        # arcs over the ears also enter the jaw probe. Transported normals
         # must follow the same Unreal winding as the existing face.
         points = np.asarray(data["vertices"])
         normals = np.asarray(data["normals"])
         extra = faces[32444:]
-        assert extra.shape==(2400,3) and extra.min()>=22589
+        assert extra.shape==(5120,3) and extra.min()>=22589
         assert np.all(c[22589:,0]==1) and np.all(c[22589:,2]==1)
-        assert np.min(points[22589:,2])>9. and np.max(points[22589:,2])<18.
+        assert np.min(points[24794:,2])>-2.1 and np.min(points[22589:24794,2])>9. and np.max(points[22589:,2])<18.
         assert np.count_nonzero(points[22589:,2]>np.max(points[:22589,2]))>=50
         a,b,d = points[extra].transpose(1,0,2)
         face_normal = np.cross(d-a,b-a)
@@ -68,7 +68,7 @@ def coverage(cases,lark=False):
         assert np.min(area)>.0001
         unit = face_normal/area[:,None]
         assert np.min((unit*normals[extra].mean(axis=1)).sum(axis=1))>.80
-        print("Lark upper links",len(extra),"triangles, peak z",round(points[:,2].max(),3))
+        print("Lark surface detail",len(extra),"triangles, peak z",round(points[:,2].max(),3))
     remap = np.full(len(c),-1,dtype=int)
     remap[hair] = np.arange(len(p))
     tris = remap[faces[hair[faces].all(axis=1)]]
@@ -120,8 +120,8 @@ def coverage(cases,lark=False):
     return movement
 
 
-def jaw(cases,moisture=None):
-    tool = Probe()
+def jaw(cases,moisture=None,lark=False):
+    tool = Probe(lark)
     for index,nodes in cases:
         wet = moisture[index] if moisture is not None else float(index==1 or index>=110)
         flow = sample(tool.p,np.ones_like(tool.w),tool.w,nodes)
@@ -241,5 +241,5 @@ if __name__=="__main__":
         parser.error("Use --control only with --reel")
     cases,wet = (standalone(args.solver),None) if args.solver else reel(args.reel,args.control,args.check_pixels,args.lark)
     coverage(cases,args.lark)
-    jaw(cases,wet)
+    jaw(cases,wet,args.lark)
     print("EMBODY_LOCKS PASS",len(cases),"fields on original geometry")

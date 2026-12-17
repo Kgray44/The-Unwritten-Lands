@@ -355,7 +355,7 @@ def author_rowan(u, ash=False, elm=False, wren=False, lark=False):
     if lark:
         from EmbodimentLark import append_lark
         append_lark(data)
-        assert len(data["vertices"])==24794 and len(data["faces"])==34844
+        assert len(data["vertices"])==27293 and len(data["faces"])==37564
     elif ash or elm or wren:
         (append_wren if wren else append_elm if elm else append_ash)(data)
         assert len(data["vertices"])==22589 and len(data["faces"])==32444

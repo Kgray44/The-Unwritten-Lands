@@ -1,7 +1,7 @@
 """Surface-combed upper layers on the existing Wren haircut.
 
 Each arc is a stroke on the outer envelope in cm. Top strokes use x,y,
-fringe strokes use y,z. The original geometry under the parted hair stays
+front and rear strokes use y,z and both sides use z,x. The original geometry under the parted hair stays
 intact. This also leaves the fitted lower strands and jaw contacts alone.
 """
 from math import cos, floor, pi, sin
@@ -33,7 +33,35 @@ FRINGE = (
 )
 
 
-def envelope(data,axis):
+# Side views use (height, forward distance), following the lay of the
+# hair behind each ear. The left side has a shorter, more swept-back part.
+FALL = (
+    ((13.,2.4),(10.,3.6),(6.,4.3),(3.,3.6),(.4,3.9)),
+    ((14.,.4),(11.,1.6),(7.5,2.9),(3.,2.1),(-1.,2.3)),
+    ((13.,-.8),(10.,-.1),(6.,1.),(2.9,.5),(-1.7,1.1)),
+    ((13.7,-1.5),(10.,-2.1),(6.,-1.8),(2.,-1.1),(-1.4,-1.5)),
+    ((12.1,-3.2),(9.,-4.4),(6.,-4.),(3.1,-3.),(-1.,-2.3)),
+    ((11.,-4.5),(9.,-5.8),(6.,-5.6),(3.,-4.2),(-1.5,-3.6)),
+)
+TUCK = (
+    ((12.,3.5),(9.,3.9),(6.,3.5),(2.4,2.2),(-1.6,1.8)),
+    ((12.8,2.1),(10.,2.6),(7.,1.3),(3.,.2),(-.7,1.)),
+    ((12.8,1.3),(9.,.1),(6.,-1.),(3.,-1.4),(-1.8,-.2)),
+    ((13.,-.7),(9.,-2.5),(6.,-3.),(2.8,-2.6),(-1.3,-1.5)),
+    ((12.9,-2.),(10.,-3.5),(7.,-4.8),(3.4,-3.9),(-.3,-3.4)),
+    ((12.1,-3.2),(9.,-5.9),(6.,-6.2),(3.,-5.),(-.5,-4.3)),
+)
+# The nape sweeps in behind both side sections, in rear (y,z) view.
+BACK = (
+    ((-4.,11.),(-5.7,9.),(-6.1,6.),(-5.4,3.),(-4.3,.4)),
+    ((-1.8,12.9),(-3.8,9.),(-4.,6.),(-3.5,3.),(-1.7,-1.)),
+    ((-.9,13.),(-1.3,9.),(-1.,6.),(-.2,3.),(-.6,-1.4)),
+    ((1.1,13.),(.7,10.),(2.,7.),(2.8,4.),(1.4,-.6)),
+    ((1.7,12.),(3.4,9.),(4.3,6.),(5.5,3.),(4.6,.2)),
+)
+
+
+def envelope(data,axis,sign=1):
     """Project exactly onto the outermost base triangle at this location."""
     cells = {}
     a,b = (axis+1)%3,(axis+2)%3
@@ -42,7 +70,7 @@ def envelope(data,axis):
         if any(colors[i][0]!=1 or colors[i][2] for i in tri):
             continue
         p,q,r = (points[i] for i in tri)
-        if max(p[axis],q[axis],r[axis])<4.:
+        if max(sign*p[axis],sign*q[axis],sign*r[axis])<4.:
             continue
         dx,dy = q[a]-p[a],q[b]-p[b]
         sx,sy = r[a]-p[a],r[b]-p[b]
@@ -60,20 +88,20 @@ def envelope(data,axis):
             u = (x-px)*ux+(y-py)*uy
             v = (x-px)*vx+(y-py)*vy
             if min(u,v,1.-u-v)>=-1.e-6:
-                hit = z+u*s+v*t
+                hit = sign*(z+u*s+v*t)
                 if peak is None or hit>peak:
                     peak = hit
         if peak is None or peak<5.:
             raise ValueError(f"Stroke left the upper Wren shell at {axis}, {x:.2f}, {y:.2f}")
-        return peak
+        return sign*peak
     return project
 
 
 def append_lark(data):
     append_wren(data)
     rng = Random(35729)
-    for strokes,axis in ((TOP,2),(FRINGE,0)):
-        project = envelope(data,axis)
+    for strokes,axis,sign in ((TOP,2,1),(FRINGE,0,1),(FALL,1,1),(TUCK,1,-1),(BACK,0,-1)):
+        project = envelope(data,axis,sign)
         for stroke in strokes:
             for child in range(3):
                 count = 20
@@ -88,8 +116,12 @@ def append_lark(data):
                     cross = (.09+.045*child)*sin(phase+5.*t)+(.18*child-.12)*sin(pi*t)
                     if axis==2:
                         x += cross
-                    else:
+                    elif strokes is FRINGE:
                         y += cross*.68+.50
+                    elif axis==1:
+                        y += cross
+                    else:
+                        x += cross
                     heights.append(project(x,y))
                     path.append((x,y))
                 # Follow the curved surface without reproducing every tiny
@@ -99,8 +131,8 @@ def append_lark(data):
                     t = j/count
                     h = (.25*heights[max(0,j-1)]+.5*heights[j]+.25*heights[min(count,j+1)])
                     wave = sin(pi*t)
-                    h += (rise+.055*cos(phase+8.*t))*wave-.29*(1.-wave)**3
-                    points.append((x,y,h) if axis==2 else (h,x,y))
+                    h += sign*((rise+.055*cos(phase+8.*t))*wave-.29*(1.-wave)**3)
+                    points.append(((h,x,y),(y,h,x),(x,y,h))[axis])
                 left,right,base,tip = rng.choice(PATCHES)
                 u = rng.uniform(left+5.,right-5.)
                 for j,(across,normal) in enumerate(_frames(points)):
