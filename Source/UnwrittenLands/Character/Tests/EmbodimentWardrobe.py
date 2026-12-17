@@ -143,7 +143,20 @@ def tick(dt):
                     assert abs(mat.get_scalar_parameter_value("TipLengthCm")-look.tip_length_cm) < .001
                     assert abs(mat.get_scalar_parameter_value("RainClumping")-look.rain_clumping) < .001
                     assert abs(outfit.appearance.hair_response-look.hair_response) < .001
-                u.log("EMBODY_HAIR PASS live edits and restore")
+                for action, param in (("skin","SkinTone"), ("hair","HairColor"), ("eyes","IrisColor")):
+                    cmd("Wanderer "+action+" 804020")
+                    swatch = mat.get_vector_parameter_value(param)
+                    assert abs(swatch.r-.21586) < .001 and abs(swatch.b-.01444) < .001
+                    cmd("Wanderer "+action+" invalid")
+                    assert abs(mat.get_vector_parameter_value(param).r-swatch.r) < .001
+                cmd("Wanderer reset")
+                for label, expected in (("SkinTone", original.skin_tone), ("IrisColor", original.iris_color),
+                                        ("HairColor", original.hair_color)):
+                    assert abs(mat.get_vector_parameter_value(label).r-expected.r) < .001
+                for choice, mask in (("base",0), ("road",3), ("outfit",7)):
+                    cmd("Wanderer "+choice)
+                    assert pawn.get_component_by_class(u.ExplorerAttire).worn == mask
+                u.log("EMBODY_HAIR PASS live edits, swatches, wardrobe changes and restore")
             phase = int(t/6.)
             local = t-6.*phase
             if phase >= 4:
