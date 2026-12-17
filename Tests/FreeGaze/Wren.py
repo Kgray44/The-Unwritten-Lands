@@ -1,0 +1,132 @@
+"""Solo offscreen Windward, 24 Hz game clock. Shot is only for visual review."""
+import math
+import time
+import traceback
+import unreal as u
+from GenesisPlayer import player_launched
+
+args = set(u.SystemLibrary.get_command_line().split())
+assert {"-FreeGaze", "-GazeWren", "-unattended", "-WaymarkTest", "-benchmark", "-fps=24"} <= args
+assert "-ExplorerCourse" not in args and "-Embodiment" not in args
+gs = u.GameplayStatics
+level = u.get_editor_subsystem(u.LevelEditorSubsystem)
+editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
+deadline = time.monotonic()+155
+done = False
+walker = None
+frame = -24
+captures = 0
+previous = None
+
+
+def finish(result):
+    global done, deadline
+    u.log(f"GAZE_WREN {result} frames={frame} captures={captures}")
+    done = True
+    deadline = time.monotonic()+8
+    if level.is_in_play_in_editor():
+        level.editor_request_end_play()
+
+
+def ease(value):
+    t = min(1, max(0, value))
+    return t*t*(3-2*t)
+
+
+def body(pawn, near):
+    gear = pawn.get_component_by_class(u.ExplorerGear)
+    dress = pawn.get_component_by_class(u.ExplorerWardrobe)
+    assert gear and dress and bool(gear.near_body) == near
+    assert pawn.mesh.get_editor_property("owner_no_see") == near
+    for part in (dress.cloak, dress.portrait):
+        assert part.get_editor_property("owner_no_see") == near
+    for part in (dress.boots, dress.tunic):
+        assert not part.get_editor_property("owner_no_see")
+        assert part.get_material(0).get_scalar_parameter_value("NearView") == float(near)
+    if near:
+        assert gear.near_body.get_editor_property("only_owner_see")
+        assert gear.near_body.get_collision_enabled() == u.CollisionEnabled.NO_COLLISION
+
+
+def tick(dt):
+    global frame, walker, captures, previous
+    if done:
+        if not level.is_in_play_in_editor() or time.monotonic() >= deadline:
+            u.unregister_slate_post_tick_callback(handle)
+            u.SystemLibrary.quit_editor()
+        return
+    try:
+        if player_launched():
+            finish("DEFER")
+            return
+        assert time.monotonic() < deadline
+        world = editor.get_game_world()
+        if not world or gs.get_time_seconds(world) < 1:
+            return
+        pawn = gs.get_player_character(world, 0)
+        if not pawn and not walker:
+            return
+        walker = walker or pawn
+        assert pawn == walker
+        pc = pawn.get_controller()
+        cam = gs.get_player_camera_manager(world, 0)
+        coast = gs.get_actor_of_class(world, u.Island)
+        assert pc.get_view_target() == pawn
+        def cmd(s):
+            u.SystemLibrary.execute_console_command(world, s, pc)
+        if frame < 0:
+            if frame == -24:
+                assert coast.select_face(0)
+                pc.set_control_rotation(u.Rotator(yaw=0, pitch=-10))
+            frame += 1
+            return
+        if frame >= 360:
+            assert captures in (0, 360)
+            body(pawn, False)
+            finish("PASS")
+            return
+        face, i = divmod(frame, 72)
+        if i == 0 and face:
+            assert coast.select_face(face)
+        here = pawn.get_actor_location()
+        eye = cam.get_camera_location()-here
+        aim = cam.get_camera_rotation()
+        assert math.isfinite(eye.length()) and eye.length() < 480 and abs(aim.roll) < .1
+        if frame in (0, 71, 143, 215, 287, 359):
+            body(pawn, False)
+        if i in (39, 46):
+            body(pawn, True)
+            assert 49 < eye.z < 80 and math.hypot(eye.x, eye.y) < 36, eye
+        if i == 0:
+            cmd("Input.+key W")
+        if i == 14:
+            cmd("Input.-key W")
+        if i in (22, 51):
+            pc.toggle_view()
+        if face == 2 and i in (25, 28):
+            pc.toggle_view()
+        if face == 3 and i == 15:
+            cmd("Input.+key SpaceBar")
+        if face == 3 and i == 17:
+            cmd("Input.-key SpaceBar")
+        # Tilt to boots after entry and back toward the horizon before exit.
+        pitch = -10.-66.*(ease((i-29)/10.)-ease((i-44)/10.))
+        if face == 4:
+            pitch += 85.*(ease((i-9)/11.)-ease((i-24)/9.))
+        angle = 30.*math.sin(math.pi*i/36.)
+        pc.set_control_rotation(u.Rotator(yaw=angle, pitch=pitch))
+        change = (eye-previous).length() if previous is not None else 0.
+        previous = eye
+        u.log(f"GAZE_WREN_SAMPLE {frame} {face} {eye.x:.2f} {eye.y:.2f} {eye.z:.2f} "
+              f"{aim.pitch:.1f} {aim.yaw:.1f} {change:.2f} {here.x:.1f}")
+        if "-GazeFilm" in args:
+            cmd("Shot")
+            captures += 1
+        frame += 1
+    except Exception:
+        u.log_error(traceback.format_exc())
+        finish("FAIL")
+
+
+handle = u.register_slate_post_tick_callback(tick)
+level.editor_request_begin_play()

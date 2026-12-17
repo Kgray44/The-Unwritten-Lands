@@ -7,6 +7,19 @@
 #include "InputKeyEventArgs.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#endif
+
+namespace
+{
+bool HasGazeBindings()
+{
+    static const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("FreeGaze")) &&
+        !FParse::Param(FCommandLine::Get(),TEXT("Embodiment"));
+    return Enabled;
+}
+}
 
 const TArray<FExplorerKey>& AHorizonController::Bindings()
 {
@@ -41,7 +54,14 @@ const TArray<FExplorerKey>& AHorizonController::Bindings()
         {EKeys::Four,TEXT("Ocean Tempest"),TEXT("Five Faces")},
         {EKeys::Five,TEXT("Moonlit Waters"),TEXT("Five Faces")},
     };
-    return Keys;
+    if (!HasGazeBindings()) return Keys;
+    static const TArray<FExplorerKey> Trial=[]{
+        auto Rows=Keys;
+        const int32 Index=Rows.IndexOfByPredicate([](const FExplorerKey& Row){return Row.Original==EKeys::V;});
+        Rows.Insert(FExplorerKey{EKeys::LeftAlt,TEXT("Free look (hold)"),TEXT("View")},Index+1);
+        return Rows;
+    }();
+    return Trial;
 }
 
 namespace
@@ -52,6 +72,7 @@ bool AllowedBinding(const FKey& Key)
     const FString Name=Key.ToString();
     return Key.IsValid() && ((Name.Len()==1 && Name[0]>='A' && Name[0]<='Z') ||
         Key==EKeys::LeftShift || Key==EKeys::RightShift || Key==EKeys::SpaceBar ||
+        (HasGazeBindings() && Key==EKeys::LeftAlt) ||
         Key==EKeys::RightMouseButton || Key==EKeys::MiddleMouseButton ||
         Key==EKeys::ThumbMouseButton || Key==EKeys::ThumbMouseButton2 ||
         Key==EKeys::Up || Key==EKeys::Down || Key==EKeys::Left || Key==EKeys::Right ||
@@ -69,13 +90,21 @@ FString AHorizonController::BindingFile() const
     if (!Local || !GetWorld() || Local->GetLocalPlayerIndex()<0) return {};
     const FString Folder=GetWorld()->WorldType==EWorldType::PIE
         ? FString::Printf(TEXT("BindingTest/%d"),GetWorld()->GetPackage()->GetPIEInstanceID()) : TEXT("Preferences");
-    return FPaths::ProjectSavedDir()/Folder/FString::Printf(TEXT("Keys-%d.ini"),Local->GetLocalPlayerIndex());
+    // A trial swap may move an existing action onto Alt. Never save that
+    // extra row to a profile read by the stock camera or older packages.
+    return FPaths::ProjectSavedDir()/Folder/FString::Printf(TEXT("Keys-%d%s.ini"),
+        Local->GetLocalPlayerIndex(),HasGazeBindings() ? TEXT("-FreeGaze") : TEXT(""));
 }
 
 void AHorizonController::LoadLocalKeys()
 {
-    const FString Path=BindingFile();
+    FString Path=BindingFile();
     if (Path.IsEmpty()) return;
+    if (HasGazeBindings() && !IFileManager::Get().FileExists(*Path))
+    {
+        Path.RemoveFromEnd(TEXT("-FreeGaze.ini"));
+        Path+=TEXT(".ini");
+    }
     const int64 Size=IFileManager::Get().FileSize(*Path);
     if (Size<=0 || Size>8192) return;
     TArray<FString> Lines;
@@ -237,3 +266,33 @@ bool AHorizonController::InputKey(const FInputKeyEventArgs& Params)
     if (PhysicalToOriginal.FindKey(Params.Key)) return true;
     return Super::InputKey(Params);
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGenesisViewBindings,"Genesis.Discovery.ViewBindings",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FGenesisViewBindings::RunTest(const FString&)
+{
+    // Exercise the same action list as Settings without touching player INIs.
+    TSet<FKey> Unique;
+    TSet<FString> Closed;
+    FString Group;
+    for (const auto& Row : AHorizonController::Bindings())
+    {
+        TestTrue(TEXT("No duplicate logical keys"),!Unique.Contains(Row.Original));
+        TestTrue(TEXT("Default key accepted on reload"),AllowedBinding(Row.Original));
+        Unique.Add(Row.Original);
+        if (Group!=Row.Group)
+        {
+            Closed.Add(Group);
+            Group=Row.Group;
+            TestFalse(TEXT("Settings groups are contiguous"),Closed.Contains(Group));
+        }
+    }
+    for (const auto& Key : {EKeys::V,EKeys::P,EKeys::O,EKeys::RightMouseButton})
+        TestTrue(TEXT("Preserve existing camera controls"),Unique.Contains(Key));
+    TestEqual(TEXT("Orbit hold follows local trial"),Unique.Contains(EKeys::LeftAlt),HasGazeBindings());
+    TestEqual(TEXT("Alt swap is scoped to trial"),AllowedBinding(EKeys::LeftAlt),HasGazeBindings());
+    return true;
+}
+#endif

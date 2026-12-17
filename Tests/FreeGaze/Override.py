@@ -1,0 +1,89 @@
+"""Use a disposable solo Windward session with -FreeGaze -GazeProbe -benchmark -fps=60.
+Require the eight native GAZE_PROBE PASS records as well as the end marker.
+"""
+import time
+import traceback
+import unreal as u
+from GenesisPlayer import player_launched
+
+args = set(u.SystemLibrary.get_command_line().split())
+assert {"-FreeGaze", "-GazeProbe", "-unattended", "-WaymarkTest", "-benchmark", "-fps=60"} <= args
+gs = u.GameplayStatics
+level = u.get_editor_subsystem(u.LevelEditorSubsystem)
+editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
+deadline = time.monotonic()+70
+done = False
+frame = -15
+walker = None
+
+
+def finish(result):
+    global done, deadline
+    u.log(f"GAZE_RESTORE {result} frame={frame}")
+    done = True
+    deadline = time.monotonic()+8
+    if level.is_in_play_in_editor():
+        level.editor_request_end_play()
+
+
+def tick(dt):
+    global frame, walker
+    if done:
+        if not level.is_in_play_in_editor() or time.monotonic() >= deadline:
+            u.unregister_slate_post_tick_callback(handle)
+            u.SystemLibrary.quit_editor()
+        return
+    try:
+        if player_launched():
+            finish("DEFER")
+            return
+        assert time.monotonic() < deadline
+        world = editor.get_game_world()
+        if not world or gs.get_time_seconds(world) < 1:
+            return
+        pawn = gs.get_player_character(world, 0)
+        if not pawn and not walker:
+            return
+        walker = walker or pawn
+        assert walker == pawn
+        pc = pawn.get_controller()
+        cam = gs.get_player_camera_manager(world, 0)
+        gear = pawn.get_component_by_class(u.ExplorerGear)
+        assert pc.get_view_target() == pawn and gear
+        def test(action):
+            u.SystemLibrary.execute_console_command(world, "FreeGaze.Check "+action, pc)
+        angle = cam.get_fov_angle()
+        gap = (cam.get_camera_location()-pawn.get_actor_location()).length()
+        if frame in (0, 91, 180):
+            assert abs(angle-90) < .1
+            test("acquire")
+        elif frame in (10, 102):
+            pc.toggle_view()
+        elif frame == 37:
+            assert abs(angle-36) < .1 and gear.near_body
+            test("zoom")
+        elif frame == 41:
+            assert abs(angle-22) < .1
+            test("renew")
+        elif frame == 50:
+            test("release")
+        elif frame == 85:
+            assert pc.local_walk_state().first_person and gear.near_body and gap < 100
+        elif frame == 128:
+            assert not pc.local_walk_state().first_person and gear.near_body and abs(angle-36) < .1
+            test("release")
+        elif frame == 170:
+            assert not gear.near_body and gap > 200
+        elif frame == 189:
+            test("cut")
+        elif frame == 220:
+            assert abs(angle-90) < .1 and gap > 200 and not gear.near_body
+            finish("PASS")
+        frame += 1
+    except Exception:
+        u.log_error(traceback.format_exc())
+        finish("FAIL")
+
+
+handle = u.register_slate_post_tick_callback(tick)
+level.editor_request_begin_play()

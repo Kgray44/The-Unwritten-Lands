@@ -1060,3 +1060,9 @@ Verified b99563c on the 078 receipt, verified and published records and latest l
 PASS editor-only 079-Rain against 078-Tide, exact 319927 water comparisons and 12923 identical logged samples on 773 IDs. Cache and lighter second fragment still opt-in. Midpoint integration over 425 selected leg intervals reproduced motion within .00120 cm. At 63.6 s adjacent endpoints almost cancel. Three actual substeps give 5.816 cm within .0008 cm, undisturbed velocity sampled along those same positions gives 2.687 cm. The earlier endpoint error remains visible. PASS 079-Query Genesis.Confluence.Query engine automation. Native editor build only for these trials.
 
 See [Confluence](33-CONFLUENCE.md). MSVC C++20 PASS FlowEncoding, Reach and Patch, and Python PASS 4 Ports, 4 FoamReview and 5 FoamCost tests. These runs measure synthetic or recorded inputs, no live solver promotion. Keep 078 for rollback.
+
+### 079 candidate · held for combined validation
+
+Mouth timing 079-Open, Cache, Cache2 in that order, CSV stamps 165541, 165622, 165704. Foam CPU p50/p95/p99 in ms 0.1425/0.1976/0.3402, 0.1200/0.1504/0.2830 and 0.1225/0.2075/0.4320. Frame p99 29.69, 30.12 and 29.88 ms. 079-Open2 yielded before setup to player 078. Incomplete sequence, no performance claim. Preserve the high tail in the second cache run. Full matched repeats needed before a default switch.
+
+Free Gaze fb39fb5 plus shared Core adapters, held key remapping and test are a local source checkpoint. Standalone branch and combined results are separate in the [register](23-INTEGRATION.md). The player has priority over continued Unreal trials. No 079 publication.

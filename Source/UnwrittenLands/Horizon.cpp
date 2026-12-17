@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Camera/FreeGazeCamera.h"
 #include "UI/WayfinderHUD.h"
 #include "Character/ExplorerFraming.h"
 #include "Character/ExplorerGear.h"
@@ -250,6 +251,15 @@ void AHorizonController::PlayerTick(float Delta)
     if (!Walker) return;
     if (Walker == Current.Get())
     {
+        if (IsLocalController() && Camera.IsValid() && Boom.IsValid() && Walker==GetViewTarget())
+            if (auto* Gaze=UFreeGazeCamera::Find(this))
+            {
+                // The coordinator ignores ordinary inspection during an accepted override.
+                const bool Inspect=IsInputKeyDown(EKeys::RightMouseButton);
+                Gaze->SubmitBase(Walker,FirstPerson,FollowDistance,CameraOffset,OriginalFov,
+                    Inspect ? FMath::Min(OriginalFov,InspectFov) : OriginalFov);
+                return;
+            }
         // First-person clothing follows only the local walk camera. The
         // third-person arm and Wayfinder's lens remain independently authored.
         if (FirstPerson && IsLocalController() && Boom.IsValid())
@@ -333,6 +343,12 @@ void AHorizonController::ToggleView()
     LastViewInput=GFrameCounter;
     if (!IsLocalController() || !Current.IsValid() || !Camera.IsValid() || !Boom.IsValid()) return;
     FirstPerson = !FirstPerson;
+    if (auto* Gaze=UFreeGazeCamera::Find(this))
+    {
+        Gaze->SubmitBase(Current.Get(),FirstPerson,FollowDistance,CameraOffset,OriginalFov,OriginalFov);
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_VIEW first=%d pawn=%s"), FirstPerson, *Current->GetName());
+        return;
+    }
     Boom->TargetArmLength = FirstPerson ? 0 : FollowDistance;
     Boom->SocketOffset = FirstPerson ? FVector(0,0,64) : CameraOffset;
     Current->GetMesh()->SetOwnerNoSee(FirstPerson);

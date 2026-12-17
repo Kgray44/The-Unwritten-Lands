@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Camera/FreeGazeCamera.h"
 #include "Spindrift.h"
 #include "CoastStep.h"
 #include "Character/ExplorerGear.h"
@@ -15,6 +16,7 @@
 
 void AHorizonController::ClientReturnToShore_Implementation(bool Nearby)
 {
+    if (auto* Gaze=UFreeGazeCamera::Find(this)) Gaze->Discontinuity();
     Notify(Nearby ? TEXT("Deep water. Returned to shore.") : TEXT("Deep water. Returned to the clearing."));
 }
 

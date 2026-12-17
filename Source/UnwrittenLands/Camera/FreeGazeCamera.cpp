@@ -1,0 +1,463 @@
+#include "FreeGazeCamera.h"
+#include "../Horizon.h"
+#include "../Character/ExplorerGear.h"
+#include "../Character/ExplorerExpression.h"
+#include "../Character/ExplorerWardrobe.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "../UI/WayfinderHUD.h"
+#include "../UI/WayfinderLens.h"
+#include "../UI/WayfinderPreferences.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/GameViewportClient.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "ProfilingDebugging/CsvProfiler.h"
+#include "SceneView.h"
+#include "Engine/World.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/SpringArmComponent.h"
+
+bool UFreeGazeLocal::ShouldCreateSubsystem(UObject* Outer) const
+{
+    return Super::ShouldCreateSubsystem(Outer) && FParse::Param(FCommandLine::Get(), TEXT("FreeGaze")) &&
+        !FParse::Param(FCommandLine::Get(), TEXT("Embodiment"));
+}
+
+void UFreeGazeLocal::PlayerControllerChanged(APlayerController* PC)
+{
+    if (Manager.IsValid())
+    {
+        if (auto* OldPC = Manager->GetOwningPlayerController())
+            OldPC->GetOnNewPawnNotifier().RemoveAll(this);
+        if (auto* Old = Cast<UFreeGazeCamera>(Manager->FindCameraModifierByClass(UFreeGazeCamera::StaticClass())))
+        {
+            Old->Discontinuity();
+            Manager->RemoveCameraModifier(Old);
+        }
+        Manager.Reset();
+    }
+    if (Cast<AHorizonController>(PC) && PC->PlayerCameraManager && PC->GetLocalPlayer()==GetLocalPlayer())
+    {
+        Manager = PC->PlayerCameraManager;
+        Manager->AddNewCameraModifier(UFreeGazeCamera::StaticClass());
+        PC->GetOnNewPawnNotifier().AddUObject(this,&UFreeGazeLocal::PawnChanged);
+    }
+}
+
+void UFreeGazeLocal::PawnChanged(APawn*)
+{
+    if (Manager.IsValid())
+        if (auto* Camera = UFreeGazeCamera::Find(Manager->GetOwningPlayerController()))
+            Camera->Discontinuity();
+}
+
+void UFreeGazeLocal::Deinitialize()
+{
+    PlayerControllerChanged(nullptr);
+    Super::Deinitialize();
+}
+
+UFreeGazeCamera::UFreeGazeCamera(const FObjectInitializer& Init) : Super(Init)
+{
+    Priority = 240; // after Wayfinder's look response, FOV, daylight and blur
+}
+
+UFreeGazeCamera* UFreeGazeCamera::Find(APlayerController* PC)
+{
+    return IsValid(PC) && PC->IsLocalController() && PC->PlayerCameraManager ?
+        Cast<UFreeGazeCamera>(PC->PlayerCameraManager->FindCameraModifierByClass(StaticClass())) : nullptr;
+}
+
+ACharacter* UFreeGazeCamera::ActiveWalker(bool AllowMenu) const
+{
+    auto* PC = CameraOwner ? CameraOwner->GetOwningPlayerController() : nullptr;
+    if (!IsValid(PC) || !PC->IsLocalController() || !PC->GetLocalPlayer() ||
+        PC->GetViewTarget()!=PC->GetPawn()) return nullptr;
+    const auto* HUD = Cast<AWayfinderHUD>(PC->GetHUD());
+    return !AllowMenu && HUD && HUD->IsFieldMenuOpen() ? nullptr : PC->GetCharacter();
+}
+
+bool FGazeRequest::Valid() const
+{
+    auto Within = [](TOptional<float> Value, float Min, float Max)
+    {
+        return !Value.IsSet() || (FMath::IsFinite(*Value) && *Value>=Min && *Value<=Max);
+    };
+    return !EyeOffset.ContainsNaN() && EyeOffset.SizeSquared() <= 25.*25. &&
+        HorizontalFov>=5.f && HorizontalFov<=120.f && Within(FocusCm, 5.f, 10000000.f) &&
+        Within(SensorMm, 4.f, 72.f) && Within(Kelvin, 1500.f, 15000.f) &&
+        Within(FStop, 1.8f, 32.f) && Within(ExposureEV, -5.f, 5.f) &&
+        (OutputPixels==FIntPoint::ZeroValue || (OutputPixels.X>0 && OutputPixels.Y>0 &&
+         OutputPixels.X<=16384 && OutputPixels.Y<=16384));
+}
+
+bool UFreeGazeCamera::Owns(UActorComponent* Owner, FGazeToken Token) const
+{
+    return Token.Camera.Get()==this && Token.Generation==Generation &&
+        IsValid(Owner) && Owner==Instrument.Get();
+}
+
+bool UFreeGazeCamera::Matches(UActorComponent* Owner, FGazeToken Token) const
+{
+    return Owns(Owner,Token) && Owner->IsRegistered() && Walker.IsValid() &&
+        Owner->GetOwner()==Walker.Get() && Walker.Get()==ActiveWalker();
+}
+
+EGazePhase UFreeGazeCamera::Request(UActorComponent* Owner, const FGazeRequest& Spec, FGazeToken& Out)
+{
+    if (!IsValid(Owner) || !Owner->IsRegistered() || Instrument.IsValid() || !Spec.Valid() ||
+        !Walker.IsValid() || Walker.Get()!=ActiveWalker() || Owner->GetOwner()!=Walker.Get())
+        return EGazePhase::Rejected;
+    Instrument = Owner;
+    Out = {this, ++Generation};
+    Optics = Spec;
+    bReady = false;
+    return EGazePhase::Accepted;
+}
+
+bool UFreeGazeCamera::Update(UActorComponent* Owner, FGazeToken Token, const FGazeRequest& Spec)
+{
+    if (!Spec.Valid() || !Matches(Owner, Token)) return false;
+    if (Spec==Optics) return true;
+    Optics = Spec;
+    bReady = false;
+    return true;
+}
+
+EGazePhase UFreeGazeCamera::Observe(UActorComponent* Owner, FGazeToken Token, FGazeView& Out) const
+{
+    if (!Matches(Owner, Token)) return EGazePhase::Rejected;
+    Out = Last;
+    return bReady && Last.Frame+1>=GFrameCounter ? EGazePhase::Ready : EGazePhase::Accepted;
+}
+
+bool UFreeGazeCamera::Release(UActorComponent* Owner, FGazeToken Token)
+{
+    // A paused menu can suppress ModifyCamera. Always allow a matching cancellation.
+    if (!Owns(Owner, Token)) return false;
+    Cancel();
+    return true;
+}
+
+void UFreeGazeCamera::Cancel()
+{
+    Instrument.Reset();
+    Optics = {};
+    bReady = false;
+}
+
+void UFreeGazeCamera::Discontinuity()
+{
+    if (bPresentation) Present(Arm.IsValid() && Arm->TargetArmLength<=.01f);
+    bPresentation = false;
+    bNearBody = false;
+    Ahead = ThirdSocket = FVector::ZeroVector;
+    ArmCm = 325.;
+    BobPhase = Sprint = 0.;
+    Intent = {};
+    Last = {};
+    Cancel();
+    Walker.Reset();
+    Outfit.Reset();
+    Expression.Reset();
+    Arm.Reset();
+    bReset = true;
+    bHeld = false;
+    Orbit = FRotator::ZeroRotator;
+    Offset = FVector::ZeroVector;
+}
+
+void UFreeGazeCamera::Present(bool bNear)
+{
+    auto* Pawn = Walker.Get();
+    if (!Pawn || !Pawn->GetMesh()) return;
+    const bool Changed = bNearBody!=bNear;
+    bNearBody = bNear;
+    const bool bStockNear = Arm.IsValid() && Arm->TargetArmLength<=.01f;
+    bPresentation = bStockNear!=bNear;
+    if (!Changed && Pawn->GetMesh()->bOwnerNoSee==bNear) return;
+    CSV_SCOPED_TIMING_STAT_GLOBAL(GazePresentation);
+    Pawn->GetMesh()->SetOwnerNoSee(bNear);
+    auto* Gear = Pawn->FindComponentByClass<UExplorerGear>();
+    const bool bLocalBody = Gear && Gear->ShowNearBody(bNear);
+    if (auto* Dress = Pawn->FindComponentByClass<UExplorerWardrobe>())
+        Dress->View(bNear,bLocalBody);
+}
+
+void UFreeGazeCamera::SubmitBase(ACharacter* Pawn, bool bFirst, float FollowCm,
+                                 FVector Socket, float NormalFov, float TargetFov)
+{
+    if (!Pawn || Pawn!=ActiveWalker(true) || !FMath::IsFinite(FollowCm) || Socket.ContainsNaN() ||
+        !FMath::IsFinite(NormalFov) || !FMath::IsFinite(TargetFov)) return;
+    BasePawn = Pawn;
+    BaseFrame = GFrameCounter;
+    bBaseFirst = bFirst;
+    BaseDistance = FMath::Clamp(FollowCm,150.f,600.f);
+    BaseSocket = Socket;
+    BaseFov = FMath::Clamp(NormalFov,20.f,120.f);
+    InspectGoal = FMath::Clamp(TargetFov,20.f,BaseFov);
+}
+
+bool UFreeGazeCamera::ProcessViewRotation(AActor* Target, float, FRotator& Rotation, FRotator& Delta)
+{
+    bHeld = false;
+    auto* Pawn = ActiveWalker();
+    if (!Pawn || Target!=Pawn || Pawn!=Walker.Get() || !Arm.IsValid() ||
+        (BasePawn.Get()==Pawn && BaseFrame==GFrameCounter-1 ? bBaseFirst : Arm->TargetArmLength<=0.f) ||
+        Instrument.IsValid()) return false;
+    auto* PC = CameraOwner->GetOwningPlayerController();
+    if (!PC->IsInputKeyDown(EKeys::LeftAlt)) return false;
+
+    // The device-specific delta already went through Enhanced Input and
+    // Wayfinder. Only divert look while held, leaving the travel basis intact.
+    bHeld = true;
+    Orbit.Yaw = FRotator::NormalizeAxis(Orbit.Yaw+Delta.Yaw);
+    const double Pitch = FRotator::NormalizeAxis(Rotation.Pitch);
+    const double Current = Pitch+Orbit.Pitch;
+    Orbit.Pitch = FMath::Clamp(Current+Delta.Pitch,FMath::Min(Current,-84.),FMath::Max(Current,75.))-Pitch;
+    Delta.Yaw = Delta.Pitch = 0.;
+    return false;
+}
+
+bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
+{
+    TRACE_CPUPROFILER_EVENT_SCOPE(FreeGaze_Resolve);
+    CSV_SCOPED_TIMING_STAT_GLOBAL(GazeResolve);
+    CSV_CUSTOM_STAT_GLOBAL(GazeCalls,1,ECsvCustomStatOp::Accumulate);
+    auto* Pawn = ActiveWalker(true);
+    if (!IsValid(Pawn) || !FMath::IsFinite(Dt) || Dt<0.f)
+    {
+        Discontinuity();
+        return false;
+    }
+    auto* PC = CameraOwner->GetOwningPlayerController();
+    const auto* Menu = Cast<AWayfinderHUD>(PC->GetHUD());
+    const bool Modal = Menu && Menu->IsFieldMenuOpen();
+    if (Modal)
+    {
+        Cancel();
+        bHeld = false;
+        Orbit = FRotator::ZeroRotator;
+        const auto* Lens = Cast<UWayfinderLens>(CameraOwner->FindCameraModifierByClass(UWayfinderLens::StaticClass()));
+        if (Lens && Lens->OpeningIsland.IsValid())
+        {
+            Discontinuity();
+            return false;
+        }
+    }
+    const FVector Here = Pawn->GetActorLocation();
+    if (Walker.Get()!=Pawn || !Arm.IsValid() || Dt>.5f ||
+        (Here-Previous).SizeSquared()>FMath::Square(120.+1200.*Dt))
+    {
+        Discontinuity();
+        Walker = Pawn;
+        Outfit = Pawn->FindComponentByClass<UExplorerGear>();
+        Expression = Pawn->FindComponentByClass<UExplorerExpression>();
+        Arm = Pawn->FindComponentByClass<USpringArmComponent>();
+    }
+    if (!Arm.IsValid()) return false;
+    if (Instrument.IsStale() || (Instrument.IsValid() && (!Instrument->IsRegistered() || Instrument->GetOwner()!=Pawn))) Cancel();
+
+    auto* Profile = PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>();
+    const bool Immediate = Profile && Profile->Options.ReducedMotion;
+    const double Scale = Profile ? Profile->Options.Distance*.01 : 1.;
+    const auto* Boom = Arm.Get();
+    const bool Submitted = BasePawn.Get()==Pawn && (BaseFrame==GFrameCounter || Modal);
+    const bool First = Submitted ? bBaseFirst : Boom->TargetArmLength <= .01f;
+    const bool Raised = Instrument.IsValid();
+    const FVector Travel = Here-Previous;
+    Previous = Here;
+    const bool Snap = bReset || Immediate || Modal;
+    if (Submitted)
+    {
+        ArmCm = BaseDistance;
+        ThirdSocket = BaseSocket;
+        const double Desired = Raised || Modal ? BaseFov : InspectGoal;
+        Inspect = Snap ? Desired : FMath::Lerp(Inspect,Desired,FreeGaze::Alpha(11.,Dt));
+        // The upstream modifier already composed the user's FOV.
+        View.FOV = float(FMath::Clamp(View.FOV*Inspect/BaseFov,20.,120.));
+    }
+    else if (!First)
+    {
+        // Core mutates both of these on V. Never feed the eye socket back
+        // into a partially completed third-person transition.
+        ArmCm = Boom->TargetArmLength;
+        ThirdSocket = Boom->SocketOffset;
+    }
+    const double EyeWeight = Blend.Advance(First || Raised,Dt,SwitchSeconds,Snap);
+    const double OpticalWeight = Raise.Advance(Raised,Dt,SwitchSeconds,Snap);
+    if (!bHeld || Raised || First)
+        Orbit *= Immediate ? 0. : 1.-FreeGaze::Alpha(14.,Dt);
+    // Preserve the existing menu viewfinder's pan, tilt, FOV and grading.
+    FRotator Aim = Modal ? View.Rotation.GetNormalized() : (PC->GetControlRotation()+Orbit).GetNormalized();
+    // Ordinary aim already respects the camera manager's limits. Clamping
+    // only the rendered pitch would leave a dead band on direction reversal.
+    if (!Orbit.IsNearlyZero()) Aim.Pitch = FMath::Clamp(Aim.Pitch,-89.9,89.9);
+    Aim.Roll = 0.;
+    const double Goal = FMath::Clamp(ArmCm*Scale,150.,600.);
+    Distance = Snap ? Goal : Distance + (Goal-Distance)*FreeGaze::Alpha(12.,Dt);
+    if (Snap) Offset = FVector::ZeroVector;
+    else if (Dt>0.f)
+    {
+        Offset.X = FreeGaze::Lag(Offset.X,Travel.X,HorizontalRate,Dt,38.);
+        Offset.Y = FreeGaze::Lag(Offset.Y,Travel.Y,HorizontalRate,Dt,38.);
+        Offset.Z = FreeGaze::Lag(Offset.Z,Travel.Z,VerticalRate,Dt,16.);
+        Offset = Offset.GetClampedToMaxSize2D(38.);
+    }
+
+    const FVector Velocity = Pawn->GetVelocity();
+    const double Speed = Velocity.Size2D();
+    const double Running = FMath::Clamp((Speed-430.)/330.,0.,1.);
+    const double Ease = FreeGaze::Alpha(8.,Dt);
+    const FVector Lead = Velocity.GetClampedToMaxSize2D(760.)*(LookAheadCm/760.);
+    Ahead = Immediate ? FVector::ZeroVector :
+        FMath::Lerp(Ahead,FVector(Lead.X,Lead.Y,0.),Ease);
+    Sprint = Immediate ? 0. : FMath::Lerp(Sprint,Running,Ease);
+    if (!Immediate && Pawn->GetCharacterMovement()->IsMovingOnGround())
+        BobPhase = FMath::Fmod(BobPhase+Dt*FMath::Min(Speed,760.)*.023,2.*UE_DOUBLE_PI);
+
+    FVector Start = Boom->GetComponentLocation()+Boom->TargetOffset;
+    // An upward aim places the shoulder below the feet. Rotate the boom
+    // toward level before closing the radius so it cannot cross the abdomen.
+    FRotator Bearing = Aim;
+    if (Bearing.Pitch>0.)
+        Bearing.Pitch *= 1.-FMath::SmoothStep(0.,.66,EyeWeight);
+    const FVector Third = Start + Offset + Ahead + FVector::UpVector*PivotHeightCm +
+        Bearing.RotateVector(ThirdSocket+FVector(-Distance,ShoulderCm,0.));
+    const auto* Gear = Outfit.Get();
+    const auto* Capsule = Pawn->GetCapsuleComponent();
+    const double Limit = FMath::Max(0.,double(Capsule->GetScaledCapsuleRadius())-4.);
+    const double Reach = FMath::Clamp(Gear ? double(Gear->EyeLead) : 0.,0.,FMath::Min(32.,Limit));
+    // BaseEyeHeight is posture dependent. Only a small, bounded vertical
+    // correction survives at the eye. Raw look never follows the skull.
+    const double Bob = Immediate || Raised ? 0. :
+        HeadMotion*FMath::Min(Speed/600.,1.)*FMath::Sin(BobPhase)*.8;
+    const double Height = FMath::Clamp(double(Pawn->BaseEyeHeight),0.,
+        FMath::Max(0.,double(Capsule->GetScaledCapsuleHalfHeight())-2.));
+    const double Drop = Expression.IsValid() ? 76.*FMath::Clamp(Expression->SeatedAmount(),0.f,1.f) : 0.;
+    const FVector Eye = Here+FVector::UpVector*(Height-Drop+FMath::Clamp(Offset.Z*.4,-5.,5.)+Bob)
+        + FRotator(0.,Aim.Yaw,0.).Vector()*Reach;
+    if (Raised)
+    {
+        LensOffset = Optics.EyeOffset;
+        LensFov = Optics.HorizontalFov;
+    }
+    const FVector Target = FMath::Lerp(Third,Eye,EyeWeight) +
+        Aim.RotateVector(LensOffset)*OpticalWeight +
+        FVector::UpVector*(32.*EyeWeight*(1.-EyeWeight));
+    // The existing arm provides the stock fallback. Its straight-back result
+    // cannot certify the offset shoulder, raised eye or a free-look ray.
+    FHitResult Hit;
+    {
+        TRACE_CPUPROFILER_EVENT_SCOPE(FreeGaze_Sweep);
+        CSV_SCOPED_TIMING_STAT_GLOBAL(GazeSweep);
+        const FCollisionQueryParams Query(SCENE_QUERY_STAT(FreeGaze),false,Pawn);
+        const auto Probe = FCollisionShape::MakeSphere(FMath::Clamp(Boom->ProbeSize,12.f,24.f));
+        auto Sweep = [&](FVector From)
+        {
+            CSV_CUSTOM_STAT_GLOBAL(GazeSweeps,1,ECsvCustomStatOp::Accumulate);
+            Start = From;
+            Hit = FHitResult();
+            Pawn->GetWorld()->SweepSingleByChannel(Hit,From,Target,FQuat::Identity,Boom->ProbeChannel,Probe,Query);
+        };
+        Sweep(Start);
+        // A displaced boom can start inside a low ceiling or camera blocker.
+        // A penetrating trace's zero distance is not a valid camera centre.
+        if (Hit.bStartPenetrating) Sweep(Here);
+        if (Hit.bStartPenetrating) Sweep(Here+FVector::UpVector*(Height*.75));
+        if (Hit.bStartPenetrating)
+        {
+            Cancel();
+            bReset = true;
+            Present(First);
+            Last = {};
+            return false;
+        }
+    }
+    const double Fov = View.FOV + (1.-EyeWeight)*Sprint*SprintDegrees*(View.FOV/90.);
+    View.FOV = float(FMath::Lerp(Fov,double(LensFov),OpticalWeight));
+    if (Raised)
+    {
+        View.AspectRatioAxisConstraint = AspectRatio_MaintainXFOV;
+        auto& Post = View.PostProcessSettings;
+        if (Optics.SensorMm) { Post.bOverride_DepthOfFieldSensorWidth=true; Post.DepthOfFieldSensorWidth=*Optics.SensorMm; }
+        if (Optics.Kelvin) { Post.bOverride_WhiteTemp=true; Post.WhiteTemp=*Optics.Kelvin; }
+        if (Optics.FocusCm) { Post.bOverride_DepthOfFieldFocalDistance=true; Post.DepthOfFieldFocalDistance=*Optics.FocusCm; }
+        if (Optics.FStop) { Post.bOverride_DepthOfFieldMinFstop=true; Post.DepthOfFieldMinFstop=1.8f; Post.bOverride_DepthOfFieldFstop=true; Post.DepthOfFieldFstop=*Optics.FStop; }
+        if (Optics.ExposureEV) { Post.bOverride_AutoExposureBias=true; Post.AutoExposureBias+=*Optics.ExposureEV; }
+        if (Optics.FocusCm || Optics.FStop || Optics.ExposureEV || Optics.SensorMm || Optics.Kelvin) View.PostProcessBlendWeight=1.f;
+    }
+
+    const FVector Ray = Target-Start;
+    const double Wanted = Ray.Size();
+    const double Safe = Hit.bBlockingHit ? FMath::Max(0.,double(Hit.Distance)-1.) : Wanted;
+    const double Length = Clearance.Solve(Wanted,Safe,Dt,RecoveryRate,Snap);
+    View.Location = Start+Ray.GetSafeNormal()*Length;
+    View.Rotation = Aim;
+
+    // Distance to the torso/head axis, not arm length. The eye itself is
+    // taller than a 60 cm arm. A wider exit threshold avoids repeated swaps.
+    auto TorsoGap = [&]()
+    {
+        const double Z = FMath::Clamp(View.Location.Z-Here.Z,-Height,Height+12.);
+        return (View.Location-Here-FVector::UpVector*Z).Size();
+    };
+    // A boom starting at capsule centre hits a flush wall at back height.
+    // Lift onto the eye path as it compresses, without bypassing the corner.
+    const double Lost = Wanted-Length;
+    if (Lost>.01 && EyeWeight<1. && TorsoGap()<92.)
+    {
+        const double Lift = (1.-FMath::SmoothStep(32.,92.,TorsoGap()))*FMath::SmoothStep(0.,20.,Lost);
+        const FVector Close = FMath::Lerp(View.Location,Eye,Lift);
+        CSV_SCOPED_TIMING_STAT_GLOBAL(GazeSweep);
+        CSV_CUSTOM_STAT_GLOBAL(GazeSweeps,1,ECsvCustomStatOp::Accumulate);
+        FHitResult Block;
+        const auto Probe = FCollisionShape::MakeSphere(FMath::Clamp(Boom->ProbeSize,12.f,24.f));
+        Pawn->GetWorld()->SweepSingleByChannel(Block,Start,Close,FQuat::Identity,Boom->ProbeChannel,Probe,
+            FCollisionQueryParams(SCENE_QUERY_STAT(FreeGaze),false,Pawn));
+        if (!Block.bBlockingHit) View.Location = Close;
+    }
+    const double Gap = TorsoGap();
+    Present(EyeWeight>=.99 || Gap<(bNearBody ? 67. : 54.));
+
+    const FGazeView Before = Last;
+    Last = {View.Location, Aim, View.FOV, GFrameCounter, Length < Wanted-.01};
+    bReady = Raised && !Last.bObstructed && OpticalWeight==1. && EyeWeight==1.;
+    Intent = {};
+    Intent.Current = Intent.Predicted = Last;
+    Intent.Destination = First || Raised ? Eye+Aim.RotateVector(Raised ? LensOffset : FVector::ZeroVector) : Third;
+    Intent.EyeWeight = float(EyeWeight);
+    Intent.bEquipment = Raised;
+    Intent.bTowardEye = First || Raised;
+    if (Raised) Intent.OutputPixels = Optics.OutputPixels;
+    const FRotator Turn = (Aim-Before.Rotation).GetNormalized();
+    Intent.bCut = bReset || Dt<=0.f || FMath::Abs(Turn.Yaw)>60. || FMath::Abs(Turn.Pitch)>45. ||
+        CameraOwner->bGameCameraCutThisFrame || (View.Location-Before.Location).Size()>180.;
+    if (!Intent.bCut)
+    {
+        constexpr double Horizon = .10;
+        const FVector2D Rate = FVector2D(Turn.Yaw,Turn.Pitch)/double(Dt);
+        Intent.OrbitDegreesPerSecond = Rate.GetClampedToMaxSize(360.);
+        Intent.Predicted.Rotation.Yaw += Intent.OrbitDegreesPerSecond.X*Horizon;
+        Intent.Predicted.Rotation.Pitch = FMath::Clamp(Aim.Pitch+Intent.OrbitDegreesPerSecond.Y*Horizon,-89.9,89.9);
+        Intent.Predicted.Location += ((Last.Location-Before.Location)*(Horizon/Dt)).GetClampedToMaxSize(180.);
+    }
+    Intent.Predicted.HorizontalFov = Raised ? LensFov : float(Fov);
+    bReset = false;
+    return false;
+}
+
+bool UFreeGazeCamera::ReadIntent(FGazeIntent& Out, FSceneViewProjectionData& Projection) const
+{
+    // On demand only, after the camera cache has been committed. Per-view
+    // output resolution is independent of any requested capture dimensions.
+    if (bReset || !Walker.IsValid() || Walker.Get()!=ActiveWalker() || Last.Frame!=GFrameCounter)
+        return false;
+    auto* Local = CameraOwner->GetOwningPlayerController()->GetLocalPlayer();
+    if (!Local->ViewportClient || !Local->ViewportClient->Viewport ||
+        !Local->GetProjectionData(Local->ViewportClient->Viewport,Projection) ||
+        !Projection.ViewOrigin.Equals(Last.Location,.1)) return false;
+    Out = Intent;
+    return true;
+}
