@@ -1,4 +1,4 @@
-"""Print a localized WPO trial on a verified 062 graph. No editor or asset writes."""
+"""Print a localized WPO trial on a verified 062–064 graph. No editor or asset writes."""
 import argparse
 from difflib import unified_diff
 from hashlib import sha256
@@ -13,6 +13,8 @@ GRAPHS = {
     "surf": (65192, "3f69120d6409272ee2de591d748e96304d36d3dd515fe543b7979cdfb80fda93",
              "5c5c64504519172b4a890bf193cc78eb4bb4b128c40687cf3491274541f8f254"),
 }
+# 063/064 changed the foam package but retained the exact displacement expression.
+LACE = (66728, "4d4c751fb8dfc9a189265f894568165f344284a437fbc6e4f22f861e78a8ca56")
 REGION = "4dc375e6448e97fd2fba42f9751a09410d98ddfa06d354ddccf6cdc0dce88bc9"
 SWASH = "772d10d7058446462cecc2fd32f4b6b46cb94487247b30b956a326a2e0fc85b7"
 ARMS = ("control", "crest", "extent")
@@ -35,9 +37,13 @@ def stock():
 
 def read_graph(path, name):
     size, package, graph = GRAPHS[name]
-    if path.stat().st_size != size:
+    actual = path.stat().st_size
+    if name == "surf" and actual == LACE[0]:
+        size, package = LACE
+    if actual != size:
         raise ValueError("Expected the reviewed hydrated package")
-    raw = path.read_bytes()
+    with path.open("rb") as stream:
+        raw = stream.read(size+1)
     if sha256(raw).hexdigest() != package:
         raise ValueError("Changed water material")
     data = raw.replace(b"\r", b"")

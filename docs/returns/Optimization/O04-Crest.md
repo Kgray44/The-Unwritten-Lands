@@ -37,3 +37,7 @@ python -B -m Tools.Performance.Ocean.Crest.Inspect $dxc outlet $outlet
 ## Core trial
 
 If admitted, start with the exact arm on isolated duplicates of both materials. Record active graph hashes, rate and coefficients. Repeat enabled and zero controls in alternating order, including the 062 Jet phases 26.0, 28.1 and 30.2 s. The existing six paired stills change both ocean foam and displacement, preserve creek flow and always show enabled first. They cannot validate these trials. Compare moving wet boundaries, troughs, foot contact, glints and the independent tidal shift. Check silhouette with fixed view and history controls, then time the same fixed Tempest route without screenshots. Measure water and depth passes separately, retain whole-frame tails and add extent only as its own arm. Core owns asset authoring. Roll back by keeping the original saved materials and omitting the proposals.
+
+## 063 and 064 · Foam revision
+
+**PASS** for the 66,728-byte river surf package on `24200f9` and `ec337fb`. Its full SHA-256 is pinned separately. The normalized displacement expression is byte-identical to the 062 version. Both hydrated packages passed extraction and the new package was rejected in the outlet role. Five unit checks passed including refusal of a same-size replacement. The 064 mouth spray change does not modify this asset. The existing isolated displacement experiment still applies. **NOT RUN** for rendered comparison or cost on the new surface. Retain the original graph for rollback.
