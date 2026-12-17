@@ -101,6 +101,7 @@ void AHorizonController::SetupInputComponent()
     InputComponent->BindKey(EKeys::H, IE_Pressed, this, &AHorizonController::ShowControls);
     InputComponent->BindKey(EKeys::T, IE_Released, this, &AHorizonController::ChangeLight);
     InputComponent->BindKey(EKeys::Y, IE_Released, this, &AHorizonController::ChangeWind);
+    InputComponent->BindKey(EKeys::R, IE_Released, this, &AHorizonController::CycleRain);
     InputComponent->BindKey(EKeys::J, IE_Released, this, &AHorizonController::ToggleGusts);
     InputComponent->BindKey(EKeys::G, IE_Released, this, &AHorizonController::CycleQuality);
     InputComponent->BindKey(EKeys::N, IE_Pressed, this, &AHorizonController::NewIsland);
@@ -137,6 +138,19 @@ void AHorizonController::ToggleGusts()
         Overlay->ShowGusts=!Overlay->ShowGusts;
         if (Overlay->ShowGusts) Overlay->CleanView=false;
         UE_LOG(LogTemp,Display,TEXT("GENESIS_GUSTS visible=%d"),Overlay->ShowGusts);
+    }
+}
+
+void AHorizonController::CycleRain()
+{
+    if (!HasAuthority()) { Notify(TEXT("The host controls rain.")); return; }
+    if (AIsland* Island=FindIsland(GetWorld()))
+    {
+        const float Goal=Island->RainTarget();
+        const float Amount=Goal<.1f ? .52f : Goal<.8f ? 1.f : 0.f;
+        if (Island->SetRainIntensity(Amount))
+            Notify(Amount<=0.f ? TEXT("Clearing     R  Showers") :
+                   Amount<1.f ? TEXT("Showers     R  Heavy rain") : TEXT("Heavy rain     R  Clear"));
     }
 }
 

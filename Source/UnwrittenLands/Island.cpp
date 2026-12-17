@@ -420,6 +420,11 @@ void AIsland::Populate(const TArray<FVector>& Points)
         Batch->SetupAttachment(Land);
         Batch->SetStaticMesh(Mesh);
         if (Layer==1 && SpruceOverride) Batch->SetMaterial(0,SpruceOverride);
+        // Preserve the close branch silhouette. Reduce the reach of the
+        // 21k and 6k triangle levels in the denser version 2 stands.
+        if (Layer==1 && Recipe.Version==2 && Mesh->GetFName()==FName(TEXT("SM_Fir")) &&
+            !FParse::Param(FCommandLine::Get(),TEXT("NativeFirLOD")))
+            Batch->SetLODDistanceScale(.72f);
         if (Layer==2 && BoulderOverride) Batch->SetMaterial(0,BoulderOverride);
         if (Layer==3 && GrassOverride) Batch->SetMaterial(0,GrassOverride);
         const bool Blocks = Layer!=3 && GetWorld()->IsGameWorld() && Mesh->GetBodySetup()
@@ -433,7 +438,8 @@ void AIsland::Populate(const TArray<FVector>& Points)
             // Stable per-plant stiffness and timing across visits and peers.
             Batch->InstancingRandomSeed=int32((Coast::Scramble(Field.Seed^uint32(Layer))&0x7ffffffeu)+1u);
             Batch->SetEvaluateWorldPositionOffset(true);
-            Batch->SetWorldPositionOffsetDisableDistance(0);
+            Batch->SetWorldPositionOffsetDisableDistance(Layer==1 ? FMath::RoundToInt(
+                100.f*FMath::Clamp(CanopyMotionDistance,0.f,350.f)) : 0);
             Batch->SetBoundsScale(Layer==1 ? 1.55f : 1.6f);
         }
         Batch->SetCullDistances(Cull*8/10,Cull);
@@ -550,7 +556,7 @@ void AIsland::ApplyWeather(double Time, double Now)
     }
     if (Water && HasRainRipples && GetNetMode()!=NM_DedicatedServer)
     {
-        const auto* View=HasFace() ? UGameplayStatics::GetPlayerCameraManager(this,0) : nullptr;
+        const auto* View=Climate.RainEpoch>=0. ? UGameplayStatics::GetPlayerCameraManager(this,0) : nullptr;
         const float Rain=View ? RainAt(View->GetCameraLocation(),Time) : 0.f;
         if (LastRain!=Rain)
         {

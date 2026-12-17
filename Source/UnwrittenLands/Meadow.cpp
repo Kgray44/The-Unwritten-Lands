@@ -14,6 +14,17 @@ FVector TileCenter(FIntPoint Key)
 {
     return FVector((Key.X+.5)*TileCm,(Key.Y+.5)*TileCm,0.);
 }
+
+float MeadowLODScale(const UStaticMesh* Mesh)
+{
+    // SM_Marram has 19 crowns per patch. Its wide footprint keeps individual
+    // blades at full detail past the point where they span about one pixel.
+    // Switch to the authored wider blades earlier while retaining the same
+    // patch coverage. The renderer still adapts to view FOV and instance scale.
+    static const FName Marram(TEXT("SM_Marram"));
+    static const bool NativeLOD=FParse::Param(FCommandLine::Get(),TEXT("MeadowNativeLOD"));
+    return !NativeLOD && Mesh && Mesh->GetFName()==Marram ? .70f : 1.f;
+}
 }
 
 void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look,bool PreviewOnly)
@@ -71,8 +82,8 @@ void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look
         int32 Count=0, Batches=0;
         for (const auto& Item:MeadowTiles)
             if (const auto* GrassPart=Item.Value.Get()) { Count+=GrassPart->GetInstanceCount(); ++Batches; }
-        UE_LOG(LogTemp,Display,TEXT("GENESIS_MEADOW eye=%.0f/%.0f tiles=%d batches=%d patches=%d"),
-               Eye.X,Eye.Y,MeadowTiles.Num(),Batches,Count);
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_MEADOW eye=%.0f/%.0f tiles=%d batches=%d patches=%d lod_scale=%.2f"),
+               Eye.X,Eye.Y,MeadowTiles.Num(),Batches,Count,MeadowLODScale(Grass.Get()));
     }
 }
 
@@ -117,6 +128,7 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
     Handle=Batch;
     Batch->SetupAttachment(Land);
     Batch->SetStaticMesh(Grass);
+    Batch->SetLODDistanceScale(MeadowLODScale(Grass.Get()));
     if (MeadowWind) Batch->SetMaterial(0,MeadowWind);
     else if (GrassOverride) Batch->SetMaterial(0,GrassOverride);
     Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);

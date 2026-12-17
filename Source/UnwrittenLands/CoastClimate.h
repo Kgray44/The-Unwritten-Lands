@@ -64,6 +64,10 @@ struct FCoastTransition
     double InitialWetness = 0.;
     UPROPERTY()
     double EndWetness = 0.;
+    UPROPERTY()
+    double RainEpoch = -1.;
+    UPROPERTY()
+    float RainSeconds = 3.f;
     // Wind can be retargeted without restarting the light, fog or sea.
     UPROPERTY()
     double WindEpoch = 0.;

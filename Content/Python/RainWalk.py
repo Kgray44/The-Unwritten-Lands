@@ -1,0 +1,95 @@
+"""Normal walking controls, isolated waymarks, no reference island or face shortcuts."""
+import time
+import traceback
+import unreal as u
+from GenesisPlayer import player_launched
+
+flags=u.SystemLibrary.get_command_line()
+assert all(k in flags for k in ("-unattended","-RainWalk","-WaymarkTest"))
+assert "-FiveFaces" not in flags and "-FaceControls" not in flags
+editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
+level=u.get_editor_subsystem(u.LevelEditorSubsystem)
+gs=u.GameplayStatics
+deadline=time.monotonic()+70
+events=[(1.5,"start"),(2.,"R"),(5.6,.52),(5.8,"R"),(9.5,1.),(10.,"walk"),
+        (12.,"stop"),(12.3,"R"),(12.8,"reverse"),(13.4,"R"),(17.,1.),
+        (17.4,"R"),(23.,0.),(24.,"finish")]
+done=False
+
+def end():
+    global done,deadline
+    done=True
+    deadline=time.monotonic()+9
+    if level.is_in_play_in_editor():
+        level.editor_request_end_play()
+
+def tick(dt):
+    global origin,retained,baseline
+    if done:
+        if not level.is_in_play_in_editor() or time.monotonic()>deadline:
+            u.unregister_slate_post_tick_callback(token)
+            u.SystemLibrary.quit_editor()
+        return
+    try:
+        if player_launched():
+            end()
+            return
+        assert time.monotonic()<deadline
+        world=editor.get_game_world()
+        if not world:
+            return
+        character=gs.get_player_character(world,0)
+        now=gs.get_time_seconds(world)
+        if not character or now<events[0][0]:
+            return
+        pc=character.get_controller()
+        island=gs.get_actor_of_class(world,u.Island)
+        def cmd(text):
+            u.SystemLibrary.execute_console_command(world,text,pc)
+        def rain():
+            cmd("Input.+key R")
+            cmd("Input.-key R")
+        def photo():
+            if "-CoastShots" in flags:
+                cmd("Shot")
+        event=events.pop(0)[1]
+        intensity=island.climate_at(now).get_editor_property("rain")
+        wet=island.ground_wetness(now)
+        position=character.get_actor_location()
+        sun=gs.get_actor_of_class(world,u.DirectionalLight).get_component_by_class(u.DirectionalLightComponent)
+        power=sun.get_editor_property("intensity")
+        if event=="start":
+            assert intensity==0. and wet==0.
+            origin=position
+            baseline=power
+        elif event=="R":
+            rain()
+        elif event=="walk":
+            cmd("Input.+key W")
+        elif event=="stop":
+            cmd("Input.-key W")
+            assert (position-origin).length()>400.
+            photo()
+        elif event=="reverse":
+            assert 0.<intensity<1. and wet>.2
+            retained=wet
+            rain()
+        elif event=="finish":
+            assert 0.<wet<retained+.45 and character.character_movement.is_moving_on_ground()
+            u.log(f"GENESIS_RAIN_WALK PASS cm={(position-origin).length():.1f} retained={wet:.3f}")
+            end()
+        else:
+            local=island.rain_at(position,now)
+            assert abs(intensity-event)<.001 and (local>0.)==(event>0.)
+            assert abs(power-baseline*(1.-.72*event))<.01
+            spray,=island.get_components_by_class(u.Spindrift)
+            assert spray.is_mesh_section_visible(1)==(event>0.)
+            u.log(f"GENESIS_RAIN_WALK target={event} local={local:.3f} wet={wet:.3f} sun={power:.3f}")
+            photo()
+    except Exception:
+        u.log_error(traceback.format_exc())
+        u.log("GENESIS_RAIN_WALK FAIL")
+        end()
+
+level.editor_request_begin_play()
+token=u.register_slate_post_tick_callback(tick)

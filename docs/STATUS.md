@@ -368,3 +368,15 @@ New World Version 2 uses a shared procedural field for tree density, ground cove
 - PASS for 025-Wade on Windward. The island placed 7,992 firs versus 2,191 previously. Four fitted rocks passed both shoulder checks. Three wading contacts each emitted 32 droplets and the character returned to dry ground. Mean game-thread rain time across 480 frames fell from .547 to .440 ms. Visibility varies with exposure, weather and angle. No claim of full fluid simulation.
 
 - PASS for 025-Wet and 025-Shared. The first paired check incorrectly required every local grass batch to match. The revised check still requires an identical island, terrain, trees and rocks. Host and peer saw 48 and 54 grass batches. Counts and three sampled transforms agreed in each of the 39 common tiles. Rain and wetness also agreed. Balanced paired frame p95 increased to 21.06 ms and GPU p95 to 18.94 ms across 673 frames. Dense foliage needs further optimization. No internet co-op or packaged frame timing result.
+
+- PASS for Win64 025 at 05580a5. The offscreen packaged walk generated 48 local tiles and 3,847 patches at the first settled report and reached X 1655 cm. The launcher advanced after verification.
+
+## Local rain • 026
+
+Press R to cycle through showers, heavy rain and clearing. Solo and listen hosts can change the weather while walking. Ordinary islands keep their current wind and daylight clocks. The rain layer changes light, fog and cloud cover, then restores the authored conditions. When a showcase profile is selected it controls the sky, and R adjusts just the rain. Windward uses a native looping stereo Sound Wave, authored from the original signal in Tools/RainSound.py. Local playback gain follows the moving shower and wind exposure.
+
+- PASS for 026-Weather in UE 5.9. The standalone PIE route walked 840 cm across two interrupted transitions and returned to clear conditions. Sun intensity changed from 8 to 5.005 to 2.240 and back to 8. Rain audio reported playback, then silence, with .679 ground wetness retained at finish. Automated playback state does not verify subjective audio quality.
+- PASS for 026-RainDial. Local listen host and peer agreed on rain and moisture. The client could not override the host shower. The peer moved 14.81 m with zero final position discrepancy.
+- PASS for 026-Motion. The new fir shader uses staggered shoots and filtered fine needles. Wind deformation fades from 85 to 135 m. Beyond 145 m the renderer can skip vertex displacement. The grass mesh changes detail earlier without removing patches. The first combined paired run had GPU p95 of 19.12 ms. An additional trial switches fir detail levels earlier.
+
+- PASS for 026-Distance after the fir change. Balanced paired frame p95 measured 20.05 ms and GPU p95 measured 18.29 ms over 682 frames. A single run per setting does not establish a sustained speedup. No packaged frame rate or human co-op result.

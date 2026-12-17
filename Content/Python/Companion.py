@@ -17,6 +17,8 @@ paired_sun = "-PairedSun" in u.SystemLibrary.get_command_line()
 paired_wind = "-PairedWind" in u.SystemLibrary.get_command_line()
 paired_face = "-PairedFace" in u.SystemLibrary.get_command_line()
 wind_dial = "-WindDial" in u.SystemLibrary.get_command_line()
+rain_dial = "-RainDial" in u.SystemLibrary.get_command_line()
+assert not rain_dial or not (paired_face or paired_sun or paired_wind)
 paired_moon = "-PairedMoon" in u.SystemLibrary.get_command_line()
 gust_display = "-GustDisplay" in u.SystemLibrary.get_command_line()
 moon_clouds = "-MoonClouds" in u.SystemLibrary.get_command_line()
@@ -159,6 +161,8 @@ def tick(dt):
             u.log(f"GENESIS_PAIR joined {last} elapsed_s={time.monotonic()-requested:.3f} "
                   f"terrain={joined[-2]} grove={joined[-1]}")
             pc.toggle_view()
+            if rain_dial:
+                u.SystemLibrary.execute_console_command(host,"Input.+key R",local.get_controller())
             if gust_display:
                 key("+key J")
                 key("-key J")
@@ -184,6 +188,8 @@ def tick(dt):
                 u.SystemLibrary.execute_console_command(host,"CsvProfile START",local.get_controller())
             after = now + (1.75 if "-HoldSun" in u.SystemLibrary.get_command_line() else 0.)
         elif stage == 1:
+            if rain_dial:
+                u.SystemLibrary.execute_console_command(host,"Input.-key R",local.get_controller())
             if paired_face:
                 u.SystemLibrary.execute_console_command(host,"Input.-key "+weather_key,local.get_controller())
             if paired_sun:
@@ -201,7 +207,12 @@ def tick(dt):
             if paired_face:
                 key("+key One")
                 key("-key One")
+            if rain_dial:
+                key("+key R")
+                key("-key R")
             after = now + (10.0 if paired_sun or paired_wind or paired_face else 1.0)
+            if rain_dial:
+                after=now+2.3
             if wind_dial:
                 after = now + 2.8
         elif wind_dial and stage in (3,4):
@@ -228,6 +239,14 @@ def tick(dt):
             if island_state(host) != joined or island_state(peer) != joined:
                 raise RuntimeError("Island state changed during paired movement")
             check_meadow(host,peer)
+            if rain_dial:
+                coast=[gs.get_actor_of_class(w,u.Island) for w in (host,peer)]
+                for island in coast:
+                    assert abs(island.climate_at(now).get_editor_property("rain")-.52)<.001
+                    assert island.ground_wetness(now)>.06
+                assert abs(coast[0].rain_at(here,now)-coast[1].rain_at(here,now))<.001
+                assert abs(coast[0].ground_wetness(now)-coast[1].ground_wetness(now))<.001
+                u.log("GENESIS_RAIN_DIAL PASS host shower, client override rejected")
             distance = (there-start).length()
             error = (there-here).length()
             host_eye = gs.get_player_camera_manager(host, 0).get_camera_location()

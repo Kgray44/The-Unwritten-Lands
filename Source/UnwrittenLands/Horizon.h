@@ -153,6 +153,10 @@ public:
     float WindAdjustmentSeconds = 2.f;
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Showcase")
     bool SetFaceWind(float MetresPerSecond);
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Weather")
+    bool SetRainIntensity(float Amount);
+    float RainTarget() const { return Climate.To.Rain; }
+    float RainStrength(double Time) const;
     float FaceWindTarget() const;
     float DefaultFaceWind() const;
 
@@ -205,6 +209,9 @@ public:
     TObjectPtr<UMaterialInterface> GrassOverride;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
     TObjectPtr<UMaterialInterface> SpruceOverride;
+    // In metres. Leave zero for materials without a matching distance fade.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="0",ClampMax="350",Units="m"))
+    float CanopyMotionDistance=0.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing=OnRep_Recipe, Category="Grove", meta=(ClampMin="0.0",ClampMax="1.0"))
     float TreeCover = .64f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island")
@@ -232,6 +239,8 @@ public:
     TObjectPtr<USoundBase> Boughs;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound")
     TObjectPtr<USoundBase> Swash;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound")
+    TObjectPtr<USoundBase> Showers;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound")
     TArray<TObjectPtr<USoundBase>> Treads;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound", meta=(ClampMin="0",ClampMax="1"))
@@ -363,6 +372,8 @@ private:
     TWeakObjectPtr<class USkyLightComponent> Fill;
     TWeakObjectPtr<class UExponentialHeightFogComponent> Mist;
     float DayFill = 0, DayTemperature = 0, LastLight = 0;
+    float DayIntensity=0.f, LastShower=0.f, ClearCoverage=0.f, ClearDensity=0.f;
+    bool HasCloudBaseline=false;
     float Density = 0, Falloff = 0, FogStart = 0;
     UPROPERTY(Replicated)
     double SunStart = 0.;
@@ -467,12 +478,15 @@ private:
     uint64 LastDaylightInput = MAX_uint64;
     uint64 LastWindInput = MAX_uint64;
     void ChangeWind();
+    void CycleRain();
     void ToggleGusts();
     void AdjustFaceWind(float Step);
     uint64 LastQualityInput = MAX_uint64;
     uint64 LastViewInput = MAX_uint64;
     TWeakObjectPtr<AIsland> Soundscape;
-    TWeakObjectPtr<UAudioComponent> WindLoop, SurfLoop;
+    TWeakObjectPtr<UAudioComponent> WindLoop, SurfLoop, RainLoop;
+    float RainLevel=0.f;
+    double NextRainReport=0.;
     float AudioElapsed = 0.f, Stride = 0.f, WindLevel = 0.f, SurfLevel = 0.f;
     int32 Footfall = 0;
     void Listen(ACharacter* Walker, float Delta);

@@ -164,12 +164,12 @@ void AHorizonController::ShowControls()
     if (auto* Overlay=Cast<AWaymarkHUD>(GetHUD())) Overlay->CleanView=false;
     if (FParse::Param(FCommandLine::Get(),TEXT("FiveFaces")))
     {
-        Notify(TEXT("1-5  Weather     Y  Calm or restore     [  ]  Wind speed     J  Gusts\nComma  Crosswind     Period  Next view     P  HUD     O  Photo"));
+        Notify(TEXT("1-5  Weather   R  Rain   Y  Calm or restore     [  ]  Wind speed     J  Gusts\nComma  Crosswind     Period  Next view     P  HUD     O  Photo"));
         return;
     }
     Notify(GetNetMode() == NM_Standalone
-        ? TEXT("K  Save     L  Latest     B  Cycle saves     N  New island\nV  View    T  Sunset    Y  Wind    J  Gusts    G  Graphics    P  HUD    O  Photo")
-        : TEXT("WASD  Move     Mouse  Look     Shift  Sprint     Space  Jump\nV  View     G  Graphics     J  Gusts     Host only     T  Sunset     Y  Wind"));
+        ? TEXT("K  Save     L  Latest     B  Cycle saves     N  New island\nV  View    T  Sunset   Y  Wind   R  Rain   J  Gusts    G  Graphics    P  HUD    O  Photo")
+        : TEXT("WASD  Move     Mouse  Look     Shift  Sprint     Space  Jump\nV  View     G  Graphics     J  Gusts     Host only    T  Sunset    Y  Wind    R  Rain"));
 }
 
 bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallback)

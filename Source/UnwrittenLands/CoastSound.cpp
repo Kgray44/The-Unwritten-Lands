@@ -25,6 +25,7 @@ void AHorizonController::EndPlay(const EEndPlayReason::Type Reason)
     RestoreQuality();
     if (WindLoop.IsValid()) WindLoop->Stop();
     if (SurfLoop.IsValid()) SurfLoop->Stop();
+    if (RainLoop.IsValid()) RainLoop->Stop();
     Super::EndPlay(Reason);
 }
 
@@ -70,6 +71,26 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
     };
     Mix(WindLoop,Island->Boughs,WindLevel);
     Mix(SurfLoop,Island->Swash,SurfLevel);
+    if (Island->Showers)
+    {
+        // Follow the local shower cell, including at a fixed coast camera.
+        // Keep sheltered gusts quieter and let the last drops decay.
+        const float Rain=Island->RainAt(P,Clock);
+        const float Target=Rain*(.58f+.14f*Exposure+.12f*Gust+.08f*Beach);
+        RainLevel=FMath::Lerp(RainLevel,Target,1.f-FMath::Exp(-Dt/(Target>RainLevel?.28f:.62f)));
+        if (RainLevel>.002f) Mix(RainLoop,Island->Showers,RainLevel);
+        else if (RainLoop.IsValid())
+        {
+            RainLoop->Stop();
+            RainLoop.Reset();
+        }
+        if (Clock>=NextRainReport && FParse::Param(FCommandLine::Get(),TEXT("CoastAudio")))
+        {
+            NextRainReport=Clock+.5;
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_RAIN_AUDIO rain=%.3f gain=%.3f playing=%d view=%d"),
+                Rain,Island->Ambience*RainLevel,RainLoop.IsValid() && RainLoop->IsPlaying(),AtView);
+        }
+    }
     const float Move=float(Walker->GetVelocity().Size2D());
     if (AtView || !Walker->GetCharacterMovement()->IsMovingOnGround() || Move<40.f)
     {
