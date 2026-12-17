@@ -12,6 +12,9 @@ assert all(flag in args for flag in ("-CreekReview","-WaymarkTest","-unattended"
 timing="-WakeProfile" in args
 side_view="-WakeSide" in args
 pullback="-StreamPullback" in args
+creek_faces="-CreekFaces" in args
+if creek_faces:
+    assert pullback and "-FaceControls" in args
 if pullback:
     assert all(flag in args for flag in ("-WakeReview","-Deterministic","-CoastShots"))
     assert not side_view and not timing
@@ -23,10 +26,13 @@ editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level=u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs=u.GameplayStatics
 water_trials={"-EstuaryTrial":"M_Estuary","-WakeTrial":"M_CreekWake",
-              "-StreamersTrial":"M_CreekStreamers"}
+              "-StreamersTrial":"M_CreekStreamers","-GlintTrial":"M_CreekGlints"}
 water_selected=[name for flag,name in water_trials.items() if flag in args]
+saved_water=[name for flag,name in (("-StreamersSaved","M_CreekStreamers"),("-GlintSaved","M_CreekGlints"))
+             if flag in args]
+assert len(water_selected)+len(saved_water)<=1
+expected_water=next(iter(water_selected+saved_water),None)
 if water_selected:
-    assert len(water_selected)==1 and "-StreamersSaved" not in args
     mat=u.load_asset("/Game/UnwrittenLands/Environment/"+water_selected[0])
     assert mat
     gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("creek_material",mat)
@@ -51,7 +57,7 @@ def finish():
 def tick(dt):
     global stage,start,done,mid,along,across,yaw,dry_depth,views,anchor,capture,mouth,end_yaw
     global footfalls,case,shot,eye,stream,contact,stamp,delay,settle
-    global aim,ray
+    global aim,ray,film
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(token)
@@ -93,6 +99,26 @@ def tick(dt):
             route=island.trace_creek_course()
             assert len(route)>3
             recipe=island.get_editor_property("recipe")
+            surface=island.get_editor_property("creek_material")
+            if expected_water:
+                assert surface.get_name()==expected_water
+            if pullback:
+                # Change only a PIE instance. Use a separate full replay for
+                # each control so exposure and temporal history can settle.
+                film=next(c.get_material(0) for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                          if isinstance(c.get_material(0),u.MaterialInstanceDynamic)
+                          and c.get_material(0).get_editor_property("parent")==surface)
+                bank=island.get_component_by_class(u.GenesisTerrain).get_material(0)
+                assert isinstance(bank,u.MaterialInstanceDynamic)
+                assert not ("-NoWaterRelief" in args and "-NoGrainRelief" in args)
+                for mat,pin,flag in ((film,"Relief","-NoWaterRelief"),(bank,"GrainRelief","-NoGrainRelief")):
+                    old=mat.get_scalar_parameter_value(pin)
+                    assert old>0.
+                    if flag in args:
+                        mat.set_scalar_parameter_value(pin,0.)
+                    new=mat.get_scalar_parameter_value(pin)
+                    assert new==(0. if flag in args else old)
+                    u.log(f"GENESIS_GLINT material={surface.get_name()} {pin}={new:.4f}")
             if selected:
                 assert island.get_editor_property("bank_material").get_name()==selected[0]
             elif "-DepositBed" in args:
@@ -179,10 +205,7 @@ def tick(dt):
                 finish()
                 return
             if "-OutletReview" in args:
-                expected="M_CreekStreamers" if "-StreamersSaved" in args else "M_CreekWake"
-                if water_selected:
-                    expected=water_selected[0]
-                assert island.get_editor_property("creek_material").get_name()==expected
+                assert surface.get_name()==(expected_water or "M_CreekWake")
                 mouth=route[-1]
                 end_yaw=math.degrees(math.atan2(mouth.y-route[-2].y,mouth.x-route[-2].x))
                 # Compare the exposed stream to a point in the same tidal band.
@@ -231,6 +254,10 @@ def tick(dt):
                 footfalls=[("down",mid,yaw),("up",mid,yaw+180.),("return",eddy,heading)]
                 if pullback:
                     footfalls=[footfalls[0],footfalls[-1]]
+                    if creek_faces:
+                        assert len(island.get_editor_property("faces"))==5
+                        island.set_editor_property("transition_seconds",4.)
+                        footfalls=footfalls[-1:]
                     pc.toggle_clean_view()
                 if side_view:
                     footfalls=footfalls[-1:]*3
@@ -269,7 +296,7 @@ def tick(dt):
             # space centre while fine close-up foam fades into wider flecks.
             stand(target-along*410.)
             ray=u.Vector(-along.y,along.x,0.)*.52-along*.68+u.Vector(0.,0.,1.)
-            eye=aim+ray*85.
+            eye=aim+ray*(239.4 if creek_faces else 85.)
             lens=pawn.get_component_by_class(u.CameraComponent)
             lens.set_absolute(True,True,False)
             lens.set_world_location_and_rotation(eye,u.MathLibrary.find_look_at_rotation(eye,aim),False,True)
@@ -277,6 +304,38 @@ def tick(dt):
             start=now
             shot=0
             stage=51
+            if creek_faces:
+                assert island.select_face(shot)
+                stage=52
+        # Sea state settles last, at 1.8 times the 4 s climate duration.
+        elif stage==52 and t>8.:
+            camera=gs.get_player_camera_manager(world,0)
+            assert (camera.get_camera_location()-eye).length()<1.
+            target=island.get_editor_property("faces")[shot]
+            climate=island.climate_at(now)
+            for key in ("wind","swell","fog","light","moon","rain"):
+                assert abs(climate.get_editor_property(key)-target.get_editor_property(key))<.001,key
+            rain=film.get_scalar_parameter_value("RainIntensity")
+            runoff=film.get_scalar_parameter_value("Runoff")
+            # Ripple intensity follows the moving shower at the camera.
+            # The settled weather profile above controls the island envelope.
+            local_rain=island.rain_at(camera.get_camera_location(),now)
+            assert (local_rain>0.)==(shot in (2,3))
+            assert abs(rain-local_rain)<.01,(rain,local_rain)
+            assert abs(runoff-island.ground_wetness(now))<.01
+            assert island.water_at(aim,now).is_creek
+            u.log(f"GENESIS_CREEK_FACE slot={shot} title={target.get_editor_property('title')} rain={rain:.3f} runoff={runoff:.3f}")
+            send("Shot")
+            stage=53
+        elif stage==53 and t>8.65:
+            shot+=1
+            if shot==5:
+                u.log("GENESIS_CREEK_FACES PASS")
+                finish()
+                return
+            assert island.select_face(shot)
+            start=now
+            stage=52
         elif stage==51:
             if t<1.:
                 return

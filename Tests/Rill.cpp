@@ -60,8 +60,23 @@ bool Trial(const Field& field)
     const auto& mouth=r.Path[r.Count-1];
     // Cross each inland join at walking scale. A hard change of segment
     // heading, grade or width gradient used to kick the current sideways.
+    // Bound the shortest possible distance between adjacent bisectors
+    // on either wet bank, including the full edge noise allowance.
+    double shortest=1.e8;
+    for (int i=1;i<r.Count;++i)
+    {
+        const double radius=std::max(r.Width[i-1],r.Width[i])+.083;
+        for (double side : {-radius,radius})
+        {
+            const double run=r.Path[i].Along-r.Path[i-1].Along
+                -std::max(0.,side*r.HalfTurnTangent[i-1])
+                -std::max(0.,side*r.HalfTurnTangent[i]);
+            shortest=std::min(shortest,run);
+        }
+    }
+    assert(shortest>.01);
     double peakJump=0.,peakSide=0.;
-    int joins=0,reverse=0,sides=0;
+    int joins=0,reverse=0,sides=0,wideSides=0;
     for (int i=1;i+1<r.Count;++i)
     {
         const auto& p=r.Path[i];
@@ -82,7 +97,8 @@ bool Trial(const Field& field)
         // switch no longer projects onto the original centreline join.
         const double norm=std::hypot(ux+vx,uy+vy);
         const double tx=(ux+vx)/norm,ty=(uy+vy)/norm;
-        for (double offset : {-2.,-1.,-.5,.5,1.,2.})
+        const double width=r.Width[i];
+        for (double offset : {-2.,-1.,-.5,.5,1.,2.,-.9*width,-.8*width,.8*width,.9*width})
         {
             if (std::abs(offset)>.92*r.Width[i]) continue;
             const double x=p.X-ty*offset,y=p.Y+tx*offset;
@@ -93,6 +109,7 @@ bool Trial(const Field& field)
             assert(sideJump<.1);
             peakSide=std::max(peakSide,sideJump);
             ++sides;
+            if (std::abs(offset)>2.) ++wideSides;
         }
         for (int k=-9;k<=9;++k)
         {
@@ -101,9 +118,9 @@ bool Trial(const Field& field)
             reverse+=v.VX*vx+v.VY*vy<-.01;
         }
     }
-    printf("flow joins=%d peak_jump_m_s=%.5f reverse=%d sides=%d peak_side_m_s=%.5f\n",
-           joins,peakJump,reverse,sides,peakSide);
-    if (field.Seed==1166 && field.Radius==512.) assert(joins>100 && reverse>40 && sides>350);
+    printf("flow joins=%d peak_jump_m_s=%.5f reverse=%d sides=%d peak_side_m_s=%.5f wide=%d min_run=%.4f\n",
+           joins,peakJump,reverse,sides,peakSide,wideSides,shortest);
+    if (field.Seed==1166 && field.Radius==512.) assert(joins>100 && reverse>40 && sides>350 && wideSides>0);
     // Reject the deep straight-sided trench once cut by limiting every
     // downhill reach to the same maximum grade as a gentle approach.
     if (field.Seed==1166 && field.Radius==512.)
