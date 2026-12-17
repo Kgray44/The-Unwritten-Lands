@@ -46,7 +46,12 @@ def check(world, local, near, first, angle):
         assert bool(gear.near_body) == hidden
         assert dress.portrait.get_editor_property("owner_no_see") == hidden
         assert dress.cloak.get_editor_property("owner_no_see") == hidden
-        assert not dress.boots.get_editor_property("owner_no_see")
+        for part in (dress.boots, dress.tunic):
+            assert not part.get_editor_property("owner_no_see")
+            assert part.get_material(0).get_scalar_parameter_value("NearView") == float(hidden)
+        if hidden:
+            assert gear.near_body.get_editor_property("only_owner_see")
+            assert gear.near_body.get_collision_enabled() == u.CollisionEnabled.NO_COLLISION
     u.log(f"GAZE_PAIR_SAMPLE {frame} near={near} V={first} FOV={angle} gap={gap:.2f}")
 
 
@@ -99,6 +104,15 @@ def tick(dt):
             check(host, a, False, False, 90)
             check(peer, b, False, False, 90)
             b.get_controller().toggle_view()
+        elif frame == 12:
+            check(host, a, False, False, 90)
+            cam = gs.get_player_camera_manager(host, 0)
+            offset = cam.get_camera_location()-a.get_actor_location()
+            yaw = math.radians(cam.get_camera_rotation().yaw)
+            side = offset.y*math.cos(yaw)-offset.x*math.sin(yaw)
+            partial = gs.get_player_camera_manager(peer, 0).get_fov_angle()
+            u.log(f"GAZE_PAIR_BLEND tick={frame} peer={partial:.2f} hostSide={side:.2f}")
+            assert 72. < partial < 89. and abs(side-22.) < 2.
         elif frame == 40:
             check(host, a, False, False, 90)
             check(peer, b, True, True, 71)

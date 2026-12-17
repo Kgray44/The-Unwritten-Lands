@@ -1,5 +1,6 @@
 """Two editor -game processes under ONE primary UnrealLease. No rendered or package claim."""
 import argparse
+import json
 import os
 import re
 import socket
@@ -52,13 +53,48 @@ def verify(host, peer, run):
     return digest, revision
 
 
+def authorized(record, pid, parent, now):
+    return (record.get("outcome")=="running" and record.get("owner")=="freegaze"
+            and record.get("child")==pid and record.get("pid")==parent
+            and record.get("heartbeat",0)<=now<record.get("expires",0))
+
+
+def admitted(signal):
+    # UnrealLease writes the child PID atomically just after Popen returns.
+    for _ in range(25):
+        if signal.exists():
+            return False
+        receipt = json.loads(signal.with_suffix(".json").read_text(encoding="utf-8"))
+        if authorized(receipt,os.getpid(),os.getppid(),time.time()):
+            return True
+        if receipt.get("outcome")!="starting":
+            return False
+        time.sleep(.1)
+    return False
+
+
+def shutdown(folder, children):
+    try:
+        (folder/"stop").touch()
+    finally:
+        # Do not release the shared lock until both of our own children have exited.
+        # Surface a shutdown delay even if a tick never starts or a stop write fails.
+        for child in children:
+            while True:
+                try:
+                    child.wait(timeout=20)
+                    break
+                except subprocess.TimeoutExpired:
+                    print(f"GAZE_LOOP shutdown delayed pid={child.pid}, retaining review lease",flush=True)
+
+
 def run_pair(editor):
     # UnrealLease owns player detection, reserve renewals and release. Never launch
     # either participant outside its child tree. The children yield at their ticks.
     signal = Path(os.environ["UNWRITTEN_REVIEW_YIELD"])
     if signal.suffix!=".yield" or not signal.with_suffix(".json").is_file():
         raise RuntimeError("Needs a live primary review receipt")
-    if signal.exists():
+    if not admitted(signal):
         return 75
     token = uuid.uuid4().hex
     folder = ROOT / "Local" / "Loopback" / token
@@ -70,10 +106,12 @@ def run_pair(editor):
     children = []
 
     def start(role, url, *args):
+        user = folder/role
+        user.mkdir()
         command = [str(editor), str(ROOT/"UnwrittenLands.uproject"), url, "-game", "-unattended",
                    "-nosplash", "-nullrhi", "-NoSound", "-NoLiveCoding", "-NoP4", "-NoCrashDialog",
                    "-NoSourceControl", "-NoAutoRecompile", "-NoSaveConfig", "-NoIniChanges",
-                   "-multihome=127.0.0.1", "-WaymarkTest", "-FreeGaze", "-GazeLoopback",
+                   "-multihome=127.0.0.1", "-SaveToUserDir", "-UserDir="+str(user), "-WaymarkTest", "-FreeGaze", "-GazeLoopback",
                    "-GazeRun="+token, "-ExecCmds=t.MaxFPS 30", "-ABSLOG="+str(folder/(role+".log")), *args]
         children.append(subprocess.Popen(command, cwd=ROOT, creationflags=(
             subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS)))
@@ -86,6 +124,8 @@ def run_pair(editor):
                 if children[0].poll() is not None:
                     break
                 if (folder/"ready").is_file():
+                    if not admitted(signal):
+                        return 75
                     start("peer", "127.0.0.1:"+str(port))
             elif any(child.poll() is not None for child in children):
                 if any(child.returncode for child in children) or all(child.returncode==0 for child in children):
@@ -95,9 +135,7 @@ def run_pair(editor):
             time.sleep(.25)
     finally:
         # Keep the lease through both graceful shutdowns, even on an exception.
-        (folder/"stop").touch()
-        for child in children:
-            child.wait()
+        shutdown(folder, children)
     if signal.exists():
         return 75
     if len(children)!=2 or any(child.returncode for child in children):

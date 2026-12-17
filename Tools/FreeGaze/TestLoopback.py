@@ -1,6 +1,8 @@
 """Synthetic log rejection checks only."""
 import unittest
-from Loopback import verify
+from Loopback import verify, authorized, shutdown
+from unittest.mock import Mock
+import subprocess
 
 TOKEN = "a6"*16
 
@@ -21,6 +23,26 @@ def session(host):
 
 
 class Evidence(unittest.TestCase):
+    def test_receipt(self):
+        live = dict(outcome="running",owner="freegaze",pid=12,child=81,heartbeat=100.,expires=250.)
+        self.assertTrue(authorized(live,81,12,101.))
+        for change in (dict(outcome="starting"),dict(outcome="released"),dict(owner="core"),
+                       dict(pid=14),dict(child=82),dict(heartbeat=102.),dict(expires=101.)):
+            self.assertFalse(authorized({**live,**change},81,12,101.))
+
+    def test_stop_failure_retains_children(self):
+        a, b = Mock(pid=61), Mock(pid=62)
+        a.wait.side_effect = [subprocess.TimeoutExpired("fixture",20),0]
+        stop = Mock()
+        stop.touch.side_effect = OSError("fixture")
+        from unittest.mock import MagicMock, patch
+        folder = MagicMock()
+        folder.__truediv__.return_value = stop
+        with patch("builtins.print"), self.assertRaises(OSError):
+            shutdown(folder,[a,b])
+        self.assertEqual(a.wait.call_count,2)
+        b.wait.assert_called_once_with(timeout=20)
+
     def test_both(self):
         self.assertEqual(verify(session(True),session(False),TOKEN),("84252641","5"))
 

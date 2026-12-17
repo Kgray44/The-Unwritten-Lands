@@ -13,6 +13,7 @@
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "Misc/Paths.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "HAL/FileManager.h"
@@ -49,9 +50,17 @@ struct FRun
     {
         auto* Gear = Pawn->FindComponentByClass<UExplorerGear>();
         auto* Dress = Pawn->FindComponentByClass<UExplorerWardrobe>();
-        return Pawn->GetMesh() && Pawn->GetMesh()->bOwnerNoSee==Near &&
-            Gear && IsValid(Gear->NearBody.Get())==Near && Dress && Dress->Portrait && Dress->Cloak &&
-            Dress->Boots && !Dress->Boots->bOwnerNoSee &&
+        const auto Fitted = [Near](USkeletalMeshComponent* Part)
+        {
+            if (!Part || Part->bOwnerNoSee) return false;
+            auto* Cloth = Cast<UMaterialInstanceDynamic>(Part->GetMaterial(0));
+            return Cloth && Cloth->K2_GetScalarParameterValue(TEXT("NearView"))==(Near ? 1.f : 0.f);
+        };
+        if (!Gear || IsValid(Gear->NearBody.Get())!=Near ||
+            (Near && (!Gear->NearBody->bOnlyOwnerSee ||
+                Gear->NearBody->GetCollisionEnabled()!=ECollisionEnabled::NoCollision))) return false;
+        return Pawn->GetMesh() && Pawn->GetMesh()->bOwnerNoSee==Near && Dress && Dress->Portrait &&
+            Dress->Cloak && Fitted(Dress->Boots.Get()) && Fitted(Dress->Tunic.Get()) &&
             Dress->Portrait->bOwnerNoSee==Near && Dress->Cloak->bOwnerNoSee==Near;
     }
 
