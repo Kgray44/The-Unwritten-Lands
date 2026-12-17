@@ -99,6 +99,12 @@ def tick(dt):
             pc.toggle_clean_view()
             assert coast.select_face(1)
             assert all(p.get_collision_enabled() == u.CollisionEnabled.NO_COLLISION for p in pieces)
+            if "-ExplorerHazel" in args:
+                face = outfit.portrait.get_material(0)
+                assert face.get_editor_property("parent").get_name() == "M_HazelFace"
+                assert abs(face.get_scalar_parameter_value("BrowDensity")-.94) < .001
+                assert abs(face.get_scalar_parameter_value("BrowHalfWidthCm")-.305) < .001
+                u.log("EMBODY_HAZEL PASS finish, width and density")
             base = pawn.mesh.get_material(0)
             for name in ("HeadOn", "BootsOn", "TunicOn"):
                 assert base.get_scalar_parameter_value(name) > .9

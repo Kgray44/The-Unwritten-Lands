@@ -501,7 +501,7 @@ void UExplorerWardrobe::BeginPlay()
         Portrait->SetRelativeTransform(FTransform(Bind.Inverse()*FRotator(8.,0.,0.).Quaternion(),
                                                  Bind.UnrotateVector(HeadOffset)));
         Portrait->RegisterComponent();
-        Face=Portrait->CreateDynamicMaterialInstance(0);
+        Face=Portrait->CreateDynamicMaterialInstance(0,PortraitFinish.Get());
         Hair=MakeShared<FExplorerHair>();
         SetAppearance(Appearance);
     }

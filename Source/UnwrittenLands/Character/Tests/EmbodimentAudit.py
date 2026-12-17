@@ -28,7 +28,8 @@ counters = (
 
 
 trial_flags = ("Embodiment", "ExplorerStride", "ExplorerLayers", "ExplorerBody", "ExplorerPack",
-               "ExplorerOutfit", "ExplorerExpression", "ExplorerNoCloak", "ExplorerClassicPortrait", "ExplorerBriar", "ExplorerShots")
+               "ExplorerOutfit", "ExplorerExpression", "ExplorerNoCloak", "ExplorerClassicPortrait", "ExplorerBriar",
+               "ExplorerHazel", "ExplorerShots")
 
 
 def trial_options(stream):
@@ -88,6 +89,8 @@ if __name__ == "__main__":
                       help="Compare the same paired wardrobe with classic and Windward heads")
     mode.add_argument("--briar", action="store_true",
                       help="Compare the fitted Windward and Briar heads with the same mantle")
+    mode.add_argument("--hazel", action="store_true",
+                      help="Compare two identical Briar outfits with the Hazel material on the second")
     mode.add_argument("--classic", action="store_true",
                       help="Compare the paired baseline with the first wardrobe portrait")
     mode.add_argument("--wardrobe", action="store_true",
@@ -96,7 +99,7 @@ if __name__ == "__main__":
     runs = [measure(path) for path in (args.baseline, args.candidate)]
     if runs[0][0]["context"] != runs[1][0]["context"]:
         parser.error("Different route flags or capture contexts")
-    if args.wardrobe or args.portraits or args.classic or args.briar:
+    if args.wardrobe or args.portraits or args.classic or args.briar or args.hazel:
         if "PairAudit" not in runs[0][0]["context"]["flags"]:
             parser.error("Missing expected two-player route")
         equipped = ["Embodiment", "ExplorerStride", "ExplorerOutfit", "ExplorerExpression"]
@@ -105,10 +108,13 @@ if __name__ == "__main__":
         candidate = classic if args.classic else equipped
         if args.briar:
             baseline, candidate = equipped, equipped + ["ExplorerBriar"]
+        if args.hazel:
+            baseline = equipped + ["ExplorerBriar"]
+            candidate = baseline + ["ExplorerHazel"]
         if runs[0][0]["character"] != baseline or runs[1][0]["character"] != candidate:
             parser.error("Unexpected character switches")
         required = ["WandererHair", "WandererCloth", "WandererPose", "WandererExposure"]
-        if args.briar:
+        if args.briar or args.hazel:
             required.append("WandererDisplay")
         for key in required:
             if ((key in runs[0][1]) != bool(baseline) or

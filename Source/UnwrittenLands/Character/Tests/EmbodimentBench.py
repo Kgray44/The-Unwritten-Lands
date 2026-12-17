@@ -23,6 +23,9 @@ if "-ExplorerBriar" in args:
     assert "-ExplorerClassicPortrait" not in args
     expected = "SM_BriarFace"
 equipped = "-ExplorerOutfit" in args
+if "-ExplorerHazel" in args:
+    assert equipped and expected == "SM_BriarFace"
+finish = "M_HazelFace" if "-ExplorerHazel" in args else "M_BriarFace"
 
 
 def verify(_delta):
@@ -44,9 +47,13 @@ def verify(_delta):
                 if not wardrobe or not wardrobe.portrait:
                     return
                 assert wardrobe.portrait.get_editor_property("static_mesh").get_name() == expected
+                if expected == "SM_BriarFace":
+                    face = wardrobe.portrait.get_material(0)
+                    assert face.get_editor_property("parent").get_name() == finish
                 for garment in (wardrobe.cloak, wardrobe.boots, wardrobe.tunic):
                     assert garment and garment.is_visible()
-        u.log(f"EMBODY_BENCH PASS copies=4 portrait={expected if equipped else 'none'}")
+        u.log(f"EMBODY_BENCH PASS copies=4 portrait={expected if equipped else 'none'}"
+              + (f" finish={finish}" if equipped and expected == "SM_BriarFace" else ""))
     except Exception:
         u.log_error(traceback.format_exc())
         u.log_error("EMBODY_BENCH FAIL")

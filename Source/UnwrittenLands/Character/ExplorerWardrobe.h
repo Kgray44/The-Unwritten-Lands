@@ -103,6 +103,9 @@ public:
     TObjectPtr<USkeletalMesh> BootsAsset;
     UPROPERTY(EditDefaultsOnly, Category="Fitting")
     TObjectPtr<UStaticMesh> PortraitAsset;
+    // Optional compatible face material. Leave empty to use the fitted mesh's own finish.
+    UPROPERTY(EditDefaultsOnly, Category="Portrait")
+    TObjectPtr<UMaterialInterface> PortraitFinish;
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Portrait")
     FExplorerAppearance Appearance;
 
