@@ -45,6 +45,16 @@ def trial_options(stream):
     return [key for key in trial_flags if "-"+key.lower() in tokens]
 
 
+def scope_column(header, name):
+    # In 5.9 global timing scopes still include the emitting thread.
+    # Preserve older captures without selecting worker or exclusive variants.
+    labels = (name, "GameThread/"+name) if name.startswith("Wanderer") else (name,)
+    matches = [i for i, key in enumerate(header) if key in labels]
+    if len(matches) > 1:
+        raise ValueError("Ambiguous counter " + name)
+    return matches[0] if matches else None
+
+
 def measure(path):
     with path.open(encoding="utf-8-sig", errors="replace", newline="") as stream:
         timings = frame.audit(stream, 5)
@@ -56,9 +66,9 @@ def measure(path):
             raise ValueError("Omit -ExplorerShots for timing")
     observed = {}
     for key in counters:
-        if key not in header:
+        col = scope_column(header, key)
+        if col is None:
             continue
-        col = header.index(key)
         values = [float(r[col]) for r in rows[5:-5] if col < len(r) and r[col]]
         if any(v < 0 or not math.isfinite(v) for v in values):
             raise ValueError("Invalid counter " + key)
@@ -73,21 +83,26 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--portraits", action="store_true",
                       help="Compare the same paired wardrobe with classic and Windward heads")
+    mode.add_argument("--classic", action="store_true",
+                      help="Compare the paired baseline with the first wardrobe portrait")
     mode.add_argument("--wardrobe", action="store_true",
                         help="Require the two-player baseline and the full unladen outfit with pose scopes")
     args = parser.parse_args()
     runs = [measure(path) for path in (args.baseline, args.candidate)]
     if runs[0][0]["context"] != runs[1][0]["context"]:
         parser.error("Different route flags or capture contexts")
-    if args.wardrobe or args.portraits:
+    if args.wardrobe or args.portraits or args.classic:
         if "PairAudit" not in runs[0][0]["context"]["flags"]:
             parser.error("Missing expected two-player route")
         equipped = ["Embodiment", "ExplorerStride", "ExplorerOutfit", "ExplorerExpression"]
-        baseline = equipped + ["ExplorerClassicPortrait"] if args.portraits else []
-        if runs[0][0]["character"] != baseline or runs[1][0]["character"] != equipped:
+        classic = equipped + ["ExplorerClassicPortrait"]
+        baseline = classic if args.portraits else []
+        candidate = classic if args.classic else equipped
+        if runs[0][0]["character"] != baseline or runs[1][0]["character"] != candidate:
             parser.error("Unexpected character switches")
         for key in ("WandererHair", "WandererCloth", "WandererPose", "WandererExposure"):
-            if bool(runs[0][1].get(key)) != args.portraits or not runs[1][1].get(key):
+            if ((key in runs[0][1]) != args.portraits or
+                    (args.portraits and not runs[0][1].get(key)) or not runs[1][1].get(key)):
                 parser.error("Unexpected or missing candidate scope " + key)
     for label, (timings, observed) in zip(("baseline", "candidate"), runs):
         print(label, timings["raw_frames"] - 10, "measured frames")
