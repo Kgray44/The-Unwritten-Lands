@@ -248,6 +248,9 @@ public:
     TObjectPtr<UMaterialInterface> CreekMaterial;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island|Hydrology")
     TObjectPtr<UMaterialInterface> BankMaterial;
+    // Blend from the authored boulder surface to washed river shingle.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island|Hydrology", meta=(ClampMin="0",ClampMax="1"))
+    float ShingleWear = 1.f;
     // Multiply only the daytime water reflection. Moonlight uses the authored material.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water", meta=(ClampMin="0",ClampMax="1"))
     float SunGlintScale = 1.f;
@@ -435,6 +438,8 @@ private:
     TObjectPtr<UMaterialInstanceDynamic> MeadowWind;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> WetStone;
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> WetShingle;
     TMap<FIntPoint,TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>> MeadowTiles;
     TMap<FIntPoint,TArray<Coast::StoneOutline>> StoneTiles;
     double StoneRadius=0.;

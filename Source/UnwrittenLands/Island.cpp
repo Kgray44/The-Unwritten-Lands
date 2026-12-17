@@ -165,6 +165,7 @@ void AIsland::ClearGenerated()
     StoneRadius=0.;
     MeadowWind=nullptr;
     WetStone=nullptr;
+    WetShingle=nullptr;
     MeadowSettled=false;
     NextMeadowLog=0.;
     WindSurfaces.Reset();
@@ -634,7 +635,7 @@ void AIsland::Tick(float DeltaSeconds)
 void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
 {
     // Drying continues after the weather profile has finished blending.
-    if (Soil || WetStone || StreamWater)
+    if (Soil || WetStone || WetShingle || StreamWater)
     {
         const float Wet=GroundWetness(Time);
         if (FMath::Abs(LastWetness-Wet)>.0005f || (LastWetness>0.f && Wet<.0005f))
@@ -642,6 +643,8 @@ void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
             LastWetness=Wet<.0005f ? 0.f : Wet;
             if (Soil) Soil->SetScalarParameterValue(TEXT("GroundWetness"),LastWetness);
             if (WetStone) WetStone->SetScalarParameterValue(TEXT("GroundWetness"),LastWetness);
+            if (WetShingle) WetShingle->SetScalarParameterValue(TEXT("GroundWetness"),
+                FMath::Lerp(.28f*FMath::Clamp(ShingleWear,0.f,1.f),1.f,LastWetness));
             if (StreamWater) StreamWater->SetScalarParameterValue(TEXT("Runoff"),LastWetness);
         }
     }

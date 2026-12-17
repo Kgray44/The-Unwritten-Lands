@@ -39,6 +39,7 @@ private:
     {
         FVector P,V;
         float Age,Life,Size;
+        bool bBody=false;
     };
     TArray<FSplash> Splashes;
     FRandomStream ImpactStream{57511};

@@ -66,6 +66,7 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
     const FVector WrapCenter=Eye+Forward*ForwardBias;
     const auto* Camera=UGameplayStatics::GetPlayerCameraManager(this,0);
     const double HalfFov=Camera ? Camera->GetFOVAngle()*.5 : 45.;
+    const double ShoulderScale=Coast::ShoulderScale(HalfFov);
     // Allow for the diagonal and a streak crossing a viewport edge. Fade in
     // the overscan region so lens transitions never switch whole bands on.
     const double FullAngle=FMath::Clamp(HalfFov+11.,43.,75.);
@@ -98,7 +99,7 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
             const double Angle=Rand(0.f,6.2832f);
             const FVector V=Drift*Rand(.035f,.12f)+FVector(FMath::Cos(Angle),FMath::Sin(Angle),0.)*Rand(23.f,94.f)
                            +FVector::UpVector*Rand(53.f,128.f);
-            Splashes.Add({P,V,0.f,Rand(.09f,.21f),Rand(.71f,1.64f)});
+            Splashes.Add({P,V,0.f,Rand(.09f,.21f),Rand(.71f,1.64f),Body});
         }
     };
     // Sample the exposed animated skeleton separately. The small area of a
@@ -178,11 +179,16 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
         if (B.Age>=B.Life) { Splashes.RemoveAtSwap(I,1,EAllowShrinking::No); continue; }
         const FVector P=B.P+B.V*B.Age-FVector::UpVector*(490.*B.Age*B.Age);
         const FVector V=B.V-FVector::UpVector*(980.*B.Age);
-        const FVector Side=(Forward ^ V).GetSafeNormal()*B.Size;
-        const FVector Span=(Side ^ Forward)*(1.+V.Size()*.009);
-        if (((P-Eye)|Forward)>46.)
-            Quad(Local.InverseTransformPosition(P),Local.InverseTransformVector(Span),Local.InverseTransformVector(Side),
-                 .92f*(1.f-B.Age/B.Life)*FMath::Sqrt(Density),.75f*Illumination);
+        const double Along=(P-Eye)|Forward;
+        if (Along>46.)
+        {
+            const auto Shape=Coast::ProjectSplash(B.bBody,Along,ShoulderScale,B.Size,V.Size());
+            const FVector Axis=(Forward ^ V).GetSafeNormal();
+            const FVector Span=(Axis ^ Forward)*Shape.Length;
+            Quad(Local.InverseTransformPosition(P),Local.InverseTransformVector(Span),
+                 Local.InverseTransformVector(Axis*Shape.Width),
+                 .92f*(1.f-B.Age/B.Life)*FMath::Sqrt(Density)*float(Shape.Opacity),.75f*Illumination);
+        }
         B.Age+=Delta;
     }
     const FVector Anchor=Local.InverseTransformPosition(Eye);

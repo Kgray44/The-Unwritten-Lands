@@ -70,6 +70,17 @@ def tick(dt):
             pc.set_control_rotation(u.Rotator(roll=0.,pitch=pitch,yaw=degrees))
         def stand(p):
             pawn.set_actor_location(u.Vector(p.x,p.y,island.sample_environment(p).floor_z+117.),False,True)
+        def check_shingle(wet):
+            stones,=[c for c in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent)
+                     if c.get_editor_property("static_mesh")==island.get_editor_property("boulder")
+                     and c.get_collision_enabled()==u.CollisionEnabled.NO_COLLISION]
+            mat=stones.get_material(0)
+            assert isinstance(mat,u.MaterialInstanceDynamic)
+            assert mat.get_editor_property("parent")==island.get_editor_property("boulder_override")
+            for param,value in (("LichenCover",.12),("VeinWidth",.4),("StoneRelief",.65),
+                                ("GroundWetness",.28+.72*wet)):
+                assert abs(mat.get_scalar_parameter_value(param)-value)<.01,param
+            u.log(f"GENESIS_WASHED rain_wetness={wet:.3f} stone={mat.get_scalar_parameter_value('GroundWetness'):.3f}")
         if not stage:
             route=island.trace_creek_course()
             assert len(route)>3
@@ -348,6 +359,8 @@ def tick(dt):
             look(yaw,-44.)
             stage=8
         elif stage==8 and t>7.8:
+            if "-WashedReview" in args:
+                check_shingle(0.)
             send("Shot")
             if "-OutletReview" in args:
                 capture=now
@@ -372,6 +385,8 @@ def tick(dt):
             current=island.water_at(mid,now)
             assert wet>.03 and current.is_creek
             assert abs(current.mean_depth-dry_depth-3.*wet)<.08
+            if "-WashedReview" in args:
+                check_shingle(wet)
             send("Shot")
             u.log(f"GENESIS_RILL runoff={wet:.3f} dry_cm={dry_depth:.2f} rain_cm={current.mean_depth:.2f}")
             if "-OutletReview" in args:

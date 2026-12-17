@@ -4,6 +4,27 @@
 
 namespace Coast
 {
+// Camera-space half extents in cm. The lens budget is calculated once per
+// view. Soil and water splashes retain their original world-space size.
+struct SplashQuad
+{
+    double Width,Length,Opacity;
+};
+
+inline double ShoulderScale(double halfFovDegrees)
+{
+    return std::tan(halfFovDegrees*.017453292519943295)*.0032;
+}
+
+inline SplashQuad ProjectSplash(bool body,double along,double scale,double size,double speed)
+{
+    const double stretch=1.+speed*.009;
+    if (!body) return {size,size*stretch,1.};
+    const double budget=along*scale;
+    const double width=std::min(size,budget);
+    return {width,std::min(width*stretch,2.*budget),.56+.44*width/size};
+}
+
 // The front leads the shower. When a shower passes, the last rain stops
 // before the sky fully clears. From is the snapshot at the last command.
 inline float RainRamp(float from,float to,float age)

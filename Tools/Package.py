@@ -355,7 +355,7 @@ def populated_coast(data, check_stream=False):
     if check_stream and "GENESIS_ISLAND digest=65c76b9b " in data:
         if not re.search(r"GENESIS_CREEK length_m=[1-9][\d.]* vertices=[1-9]\d* tris=[1-9]\d* ",data):
             return False
-        if re.search(r"LogMaterial: (?:Warning|Error): .*MI?_(?:Rill|Estuary|Riverbed|Alluvium|CreekWake)",data):
+        if re.search(r"LogMaterial: (?:Warning|Error): .*MI?_(?:Rill|Estuary|Riverbed|Alluvium|CreekWake|StoneDetail)",data):
             return False
     def layer(mesh):
         return bool(re.search(rf"GENESIS_GROVE SM_{mesh} count=[1-9]\d* ",data))

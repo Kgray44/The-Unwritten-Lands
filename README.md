@@ -66,6 +66,16 @@ Press **F10** or the controller menu button to open the field book. Esc backs ou
 
 Use **Settings → Camera → Daylight exposure** and **Apply** to adjust the brightness of daylight on this device. The default is −0.5 EV. The correction fades out under moonlight. Photographic exposure compensation is temporary. **Settings → Developer** groups temporary world controls including the host's wading limit.
 
+### Reading the creek
+
+On the original Windward island, face north and turn left from the arrival clearing. The nearest crossing lies about 28 m away on a bearing of 288°. Follow the channel downhill to see the grassy cut give way to gravel bars and a sandy outlet. On other islands a creek requires a downhill route to the sea.
+
+Use **Settings → Interface → Field display → Expedition**, then **Apply**. The three gust bars sample the air 15 m upwind, at your position and 15 m downwind. Standing in the creek also shows water speed and depth. The arrow shows wind direction. Trigger a shower with **R** as host and watch the wet banks, rain rings and rising water. Use **P** to hide the instruments.
+
+### Measuring a crossing
+
+In a Development build, open **Settings → Developer → Performance**. Choose **Start capture**, enable **In-game graph** if desired and return to the field. Walk through the creek in both directions. Return to **Performance**, choose **Stop capture** and open **Frame report**. The report covers up to 512 recent engine frame intervals. Display refresh and input latency require separate measurements. Capture is off by default. Keep photography separate from timing runs.
+
 ## Getting started
 
 Use Windows, Git LFS, UE 5.9.0 CL 61469031 with templates installed, Visual Studio 2022 C++ tools, Windows SDK 10.0.26100 and .NET Framework SDK 4.8.1. From the checkout in PowerShell, point `$Engine` to the directory containing Engine and Templates.

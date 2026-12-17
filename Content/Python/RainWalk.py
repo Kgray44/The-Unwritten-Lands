@@ -14,6 +14,9 @@ deadline=time.monotonic()+70
 events=[(1.5,"start"),(2.,"R"),(5.6,.52),(5.8,"R"),(9.5,1.),(10.,"walk"),
         (12.,"stop"),(12.3,"R"),(12.8,"reverse"),(13.4,"R"),(17.,1.),
         (17.4,"R"),(23.,0.),(24.,"finish")]
+if "-ShoulderReview" in flags:
+    events.extend([(6.3,"inspect"),(7.8,"close"),(8.6,"close"),(9.7,"release"),(11.6,"follow")])
+    events.sort()
 done=False
 
 def end():
@@ -64,6 +67,16 @@ def tick(dt):
             baseline=power
         elif event=="R":
             rain()
+        elif event=="inspect":
+            cmd("Input.+key RightMouseButton")
+        elif event=="release":
+            cmd("Input.-key RightMouseButton")
+        elif event in ("close","follow"):
+            lens=gs.get_player_camera_manager(world,0).get_fov_angle()
+            assert (lens<48.)==(event=="close"),lens
+            assert island.rain_at(position,now)>0.
+            u.log(f"GENESIS_SHOULDER {event} fov={lens:.2f}")
+            photo()
         elif event=="walk":
             cmd("Input.+key W")
         elif event=="stop":

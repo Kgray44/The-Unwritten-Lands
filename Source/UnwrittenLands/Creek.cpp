@@ -221,6 +221,29 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
             Stones->SetCastShadow(false);
             Stones->SetCullDistances(3500,5000);
             Stones->RegisterComponent();
+            // A single override on the small stone batch. Respect custom
+            // boulder materials and leave the island's large outcrops alone.
+            const float Wear=FMath::Clamp(ShingleWear,0.f,1.f);
+            if (BoulderOverride && Wear>0.f)
+            {
+                float Lichen,Vein,Relief,Wet;
+                auto Read=[&](FName Name,float& Value)
+                {
+                    return BoulderOverride->GetScalarParameterValue(FHashedMaterialParameterInfo(Name),Value);
+                };
+                if (Read(TEXT("LichenCover"),Lichen) && Read(TEXT("VeinWidth"),Vein) &&
+                    Read(TEXT("StoneRelief"),Relief) && Read(TEXT("GroundWetness"),Wet))
+                {
+                    WetShingle=Stones->CreateDynamicMaterialInstance(0);
+                    if (WetShingle)
+                    {
+                        WetShingle->SetScalarParameterValue(TEXT("LichenCover"),FMath::Lerp(Lichen,.12f,Wear));
+                        WetShingle->SetScalarParameterValue(TEXT("VeinWidth"),FMath::Lerp(Vein,.4f,Wear));
+                        WetShingle->SetScalarParameterValue(TEXT("StoneRelief"),FMath::Lerp(Relief,.65f,Wear));
+                        WetShingle->SetScalarParameterValue(TEXT("GroundWetness"),FMath::Lerp(Wet,.28f,Wear));
+                    }
+                }
+            }
             Stones->AddInstances(Pebbles,false,false,false);
             UE_LOG(LogTemp,Display,TEXT("GENESIS_SHINGLE count=%d"),Pebbles.Num());
         }
