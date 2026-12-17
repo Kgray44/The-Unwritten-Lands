@@ -27,6 +27,9 @@ samples = []
 waiting = "joining host and client"
 arrival = "-ArrivalFitting" in args
 portraits = "-SharedPortrait" in args
+high_five = "-SharedHighFive" in args
+if high_five:
+    deadline += 20
 early = None
 
 
@@ -513,7 +516,132 @@ def check(dt):
             assert (d.get_actor_location() - b.get_actor_location()).length() < 15.
             if portraits:
                 u.log("EMBODY_PORTRAIT_POSE PASS guards, agreement, gaze, release and walk away")
-            finish(f"PASS two PIE worlds, four poses, consent, greeting, shared view, expiry, cancel, movement_cm={steps:.1f}")
+            if not high_five:
+                finish(f"PASS two PIE worlds, four poses, consent, greeting, shared view, expiry, cancel, movement_cm={steps:.1f}")
+                return
+            assert not x.offer_high_five(pc, b)
+            # Disposable test setup only. Stage the host, leaving the
+            # remotely controlled character and its prediction untouched.
+            spot = b.get_actor_location()+b.get_actor_forward_vector()*100.
+            a.set_actor_location(spot+u.Vector(0,0,5), False, True)
+            a.set_actor_rotation(b.get_actor_rotation(), True)
+            next_step("nearby", .95)
+
+        elif stage == "nearby":
+            # The host has settled one metre ahead of the second player.
+            # Keep both controllers, clocks and transforms independent.
+            poses = [(p.get_actor_location(), p.get_actor_rotation().yaw) for p in pawns]
+            u.log(f"EMBODY_HANDS setup={poses} resting={elevations()}")
+            assert all_are(G.IDLE) and all(o.can_express() for o in components)
+            assert not x.offer_high_five(pc, b), "offer while facing away"
+            a.set_actor_rotation(u.Rotator(yaw=b.get_actor_rotation().yaw+180.), True)
+            if "-ExplorerShots" in args:
+                mid = (a.get_actor_location()+b.get_actor_location())*.5
+                arm = a.get_component_by_class(u.SpringArmComponent)
+                quiet = u.PropertyAccessChangeNotifyMode.NEVER
+                arm.set_editor_property("target_offset", mid-a.get_actor_location()+u.Vector(0,0,33), quiet)
+                arm.set_editor_property("target_arm_length", 194., quiet)
+                pc.set_control_rotation(u.Rotator(yaw=b.get_actor_rotation().yaw+86., pitch=-2.))
+            next_step("face_to_face", .85)
+
+        elif stage == "face_to_face":
+            baseline = elevations()
+            facing = orientations()
+            origin = [p.get_actor_location().copy() for p in pawns]
+            u.log(f"EMBODY_HANDS facing={facing} delta={origin[0]-origin[1]} ready={[o.can_express() for o in components]}")
+            assert x.can_offer_high_five(b) and y.can_offer_high_five(a)
+            assert not x.can_offer_greeting(b) and not x.can_offer_high_five(a)
+            assert not y.offer_high_five(pc, a)
+            assert not x.perform_gesture(pc, G.HIGH_FIVE)
+            assert not other_y.offer_high_five(client, c)
+            assert x.offer_high_five(pc, b)
+            stale = x.expression.ticket.copy()
+            assert y.cancel_expression(pc2, stale)
+            assert x.offer_high_five(pc, b)
+            assert not y.accept_high_five(pc2, stale)
+            assert not x.accept_high_five(pc, x.expression.ticket)
+            assert not y.accept_high_five(pc, y.expression.ticket)
+            assert not y.accept_greeting(pc2, y.expression.ticket)
+            assert not y.accept_view(pc2, y.expression.ticket)
+            assert not y.accept_portrait(pc2, y.expression.ticket)
+            next_step("consent", .57)
+
+        elif stage == "consent":
+            assert [o.expression.gesture for o in components] == [G.OFFERED, G.INVITED]*2
+            assert all(o.expression.invitation == u.ExplorerInvitation.HIGH_FIVE for o in components)
+            assert all(abs(v-w) < 12 for v, w in zip(elevations(), baseline))
+            assert not other_y.accept_high_five(client, other_y.expression.ticket)
+            assert y.accept_high_five(pc2, y.expression.ticket)
+            assert not y.accept_high_five(pc2, y.expression.ticket)
+            assert not y.cancel_expression(pc2, stale)
+            next_step("approach", .71)
+
+        elif stage in ("approach", "touch", "release"):
+            assert all_are(G.HIGH_FIVE)
+            frames = [o.expression for o in components]
+            assert len({f.ticket.export_text() for f in frames}) == 1
+            assert all(abs(f.start_seconds-frames[0].start_seconds)<.001 for f in frames)
+            assert all((f.focus_point-frames[0].focus_point).length()<.01 for f in frames)
+            assert all((p.get_actor_location()-q).length()<1. for p,q in zip(pawns,origin))
+            assert all(abs((v-w+180.)%360.-180.)<.65 for v,w in zip(facing,orientations()))
+            palms, upright, forward = [], [], []
+            for p in pawns:
+                wrist, middle, index, pinky = [p.mesh.get_socket_location(k+"_r") for k in
+                                               ("hand","middle_01","index_01","pinky_01")]
+                palms.append(wrist+(middle-wrist)*.58)
+                upright.append(round((middle.z-wrist.z)/(middle-wrist).length(),3))
+                across, side = pinky-index, p.get_actor_right_vector()
+                forward.append(round((across.x*side.x+across.y*side.y)/across.length(),3))
+            gaps = [round((palms[i]-palms[i+1]).length(),2) for i in (0,2)]
+            misses = [round((q-frames[0].focus_point).length(),2) for q in palms]
+            time_s = now-frames[0].start_seconds
+            u.log(f"EMBODY_HANDS {stage} t={time_s:.3f} gaps_cm={gaps} offset_cm={misses} "
+                  f"upright={upright} across={forward} wrist_cm={elevations()}")
+            capture()
+            if stage == "approach":
+                assert min(gaps)>12.
+                next_step("touch", max(.02,.81-time_s))
+            elif stage == "touch":
+                assert max(misses)<3.6 and 2.8<min(gaps) and max(gaps)<6.
+                assert min(upright)>.96 and min(forward)>.82
+                if wardrobe:
+                    assert min(p.get_component_by_class(u.ExplorerWardrobe).greeting_smile for p in pawns)>.8
+                next_step("release", .44)
+            else:
+                assert min(gaps)>12.
+                next_step("settled", .88)
+
+        elif stage == "settled":
+            assert all_are(G.IDLE)
+            assert all(abs(v-w) < 12 for v, w in zip(elevations(), baseline))
+            # Swap initiator, then cancel after the arm starts moving.
+            assert y.offer_high_five(pc2, a) and x.accept_high_five(pc, x.expression.ticket)
+            next_step("break_contact", .83)
+
+        elif stage == "break_contact":
+            assert all_are(G.HIGH_FIVE)
+            assert not x.cancel_expression(pc2, x.expression.ticket)
+            assert x.cancel_expression(pc, x.expression.ticket)
+            next_step("again", .65)
+
+        elif stage == "again":
+            assert all_are(G.IDLE)
+            assert all(abs(v-w) < 12 for v, w in zip(elevations(), baseline))
+            assert x.offer_high_five(pc, b) and y.accept_high_five(pc2, y.expression.ticket)
+            next_step("leave", .78)
+
+        elif stage == "leave":
+            assert all_are(G.HIGH_FIVE)
+            u.SystemLibrary.execute_console_command(host, "Input.+key W", pc)
+            next_step("walk_free", .47)
+
+        elif stage == "walk_free":
+            u.SystemLibrary.execute_console_command(host, "Input.-key W", pc)
+            assert all_are(G.IDLE)
+            assert (a.get_actor_location()-origin[0]).length()>35.
+            assert not x.offer_high_five(pc, b)
+            u.log("EMBODY_HANDS PASS consent, raised palms in both worlds, release, cancel and movement")
+            finish(f"PASS two PIE worlds, four poses, consent, greeting, shared view, expiry, high five, cancel, movement_cm={steps:.1f}")
     except Exception:
         u.log_error(traceback.format_exc())
         finish("FAIL " + stage)
