@@ -120,6 +120,32 @@ PASS offline projection of the 14 WrenWind-film guide fields on the fitted Finch
 
 Visual Fidelity and Optimization also reviewed a31efb5, af4c5bd and e178352 on the matched routes. Feedback informed the observer checks, nape geometry and tests for nonadjacent regions of the sheet. Inspection of frames 07388, 07407, 07432 and 07458 found no obvious fold back. The left bulge still changes little in that section and the framing crops the lowest edge. Preserve the regular island assets in Core while reviewing the changes in [draft #38](https://github.com/Kgray44/The-Unwritten-Lands/pull/38). The playable module and material commits are given above. All subsequent changes through 2abc13b are isolated tests, optional authoring and results.
 
+## Follow-up on the Windward 075 integration
+
+Base c7e26fc44aac04ac9d4366c37b3ebbd3d299f261 integrated at ef881be. Core had independently included the earlier garment treatment through e72e036. All changes here are scoped to the character source, the optional portrait asset and this return. The seated gesture has its own [route and limitations](Rest.md).
+
+### Hair, colour and motion
+
+PASS Finch-author in UE 5.9 at 6458593. Added Content/UnwrittenLands/Characters/Portrait/SM_FinchFace.uasset at f8d8786 via LFS, 1,896,775 bytes. Reuses the existing CC0 head, authored locks, textures and M_LarkFace override on the optional route. LOD0 has 37,564 triangles and LOD1 has 9,500. No new licensed dependency. No default outfit or head swap. The skin, eye, hair, tip length, rain grouping and motion choices remain editable.
+
+FAIL Finch-day at f8d8786 after the ten shots. A local material name masked the finish callback. Stopped the noninteractive trial and corrected Tests/EmbodimentRinse.py in 86267d6. PASS Finch-light at 60e77d5 after the first change to absorption in 4509a88. Five matching views before and after an actual Ocean Tempest. Viewer Tests/EmbodimentWeatherGlass.py with local FinchDay.html passed 1440 and 390 pixel browser checks including the inspection slider, links, playback and half speed. No change to the engine screenshots.
+
+Tests/EmbodimentDaylight.py reads the original inspection pixels with Pillow. It compares median luma in fixed 1014 by 550 inspection crops. These are display values with wind, motion and automatic exposure, not reflectance measurements. On Rinse-daylight the rear panel darkened just 2.12% and on Finch-light 9.05%, still short of the 10% review threshold. The new crown darkened 20.59%, tunic 24.36%, trim 16.67%. In 7562360 the surface of the wool takes up water sooner. The saturated limit and metallic brooch are unchanged. Keep an eye on shadowed fabric and the bright filament highlights.
+
+PASS Finch-film at 60e77d5, frames 08342 to 08653. Local Finch.mp4 decoded 312 frames. Maximum hair wetness 70.8%. Tests/EmbodimentLocks.py --finch --reel on 14 captured fields passed. The shortest sampled rear gap was 4.747 mm. These measurements use the solver output and the source geometry. The underlayer still has a fairly straight nape in strong sun. The hairstyle uses guides to move the entire cut, without a separate dynamic particle chain per visible filament.
+
+### Diagonal self-contact
+
+FAIL Purl-film on 60e77d5. The new Tests/EmbodimentFolds.py found proper sheet intersections in 29 of the 312 submitted poses during running and jumping. Zero sampled intersections with the tunic, trousers and boots. Ordered rows and columns had been insufficient to protect a diagonal under lateral shear. Tests/ExplorerSeamSurvey.cpp also read all 441 colour samples on each frame. Tests/EmbodimentRainCheck.py checks the colour bytes against local moisture and the original weave, with quantisation allowance, and requires complete fold data when enabled.
+
+Two discarded trials restricted the angles of all rows. One lost too much wind response and another retained a crossing in a synthetic gust. ExplorerDrape.h in 7562360 limits the row's lateral displacement only when the rear projection of either triangle would collapse. It keeps at least 16 percent of its projected area at zero relative shear. Depth stays free to ripple. The last rows keep a small fall on the ground. Retest contact in depth after correction. Tests/ExplorerGustTest.cpp includes an inverted diagonal fixture with positive edge spacings.
+
+PASS MSVC C++17 ExplorerGustTest with 31.473 cm dry hem travel and 11.766 cm soaked. The corresponding midpoint bend ranges were 19.347 and 5.570 cm. No sampled crossing pairs or reversed edges. PASS the same solver in ExplorerDrapeTest including sleeve fit, water and recovery.
+
+PASS Tests/ExplorerShearTest.cpp in aceafcd, 7,560 fixed steps over dry and soaked inputs at 24, 60 and 120 Hz. This counts inverted or collapsed projected cells, not actual crossings. With the header from 60e77d5, 542,283 such observations including flat ground contact. With the revision, zero. Smallest projected area .022900 square cm. Lowest height 2 cm. Four interleaved standalone runs of each with MSVC /O2 gave mean wall times per step of 162.73 to 167.14 microseconds before and 162.03 to 167.06 after. The ranges overlap. This excludes Unreal, rendering, garment skinning and networking. It does not establish a game frame rate.
+
+Repeat the regular route below with -CheckExplorerSheet -CheckExplorerDye in addition to both seam and boot checks. The Python sweep and captures are expensive. Do not use these instrumented runs for timings.
+
 ## Repetition and remaining checks
 
 Use the [same local dependencies and licences](IslandHair.md), including the original public head art, native authoring tools, and private locally bound Ridge and Welt outfit. No new third-party content. Do not upload bound skeletal assets or private samples. Only the original optional Finch fitting needs new head authoring. The regular player uses the tracked Wren assets.
