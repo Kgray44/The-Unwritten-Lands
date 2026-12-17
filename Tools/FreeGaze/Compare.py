@@ -1,4 +1,4 @@
-"""Compare two completed unmodified Windward sprint captures. Print no command lines."""
+"""Compare two completed unmodified Windward sprint or Tempo captures. Print no command lines."""
 import argparse
 import csv
 import json
@@ -14,14 +14,15 @@ from FrameAudit import TIMES, GAUGES, audit, capture, summary
 LOCAL = re.compile(r"gaze|wandererpose|explorerpose|bootcontact|wanderercloth", re.I)
 
 
-def session(text):
+def session(text, tempo=False):
     ids = re.findall(r"Capture started\. CSV ID:\s*([0-9a-fA-F-]+)", text)
     ends = re.findall(r'CSVEvent "Cmd: CsvProfile STOP" \[Frame (\d+)\]', text)
     sizes = re.findall(r"LogCsvProfiler: Display:\s+Frames : (\d+)", text)
     if len(ids)!=1 or len(ends)!=1 or len(sizes)!=1 or int(ends[0])+1!=int(sizes[0]):
         raise ValueError("Missing, incomplete or repeated CSV session")
-    if len(re.findall(r"GENESIS_PIE PASS shore [^\r\n]*grounded=True captures=False ", text))!=1:
-        raise ValueError("Require successful screenshot-free shore route")
+    marker = r"GAZE_TEMPO PASS x_cm=" if tempo else r"GENESIS_PIE PASS shore [^\r\n]*grounded=True captures=False "
+    if len(re.findall(marker, text))!=1:
+        raise ValueError("Require one successful screenshot-free route")
     return ids[0].lower(), int(sizes[0])
 
 
@@ -55,24 +56,28 @@ def check_capture(source, record):
     return header, rows, context, ",".join(keys[command+1:])
 
 
-def check_log(log, trial):
+def check_log(log, trial, tempo=False):
     text = log.read_text(encoding="utf-8", errors="replace")
-    entries = re.findall(r"GAZE_SPRINT (viewport=\d+x\d+ tuning=\([^\r\n]+\))", text)
+    prefix = "GAZE_TEMPO" if tempo else "GAZE_SPRINT"
+    entries = re.findall(prefix+r" (viewport=\d+x\d+ tuning=\([^\r\n]+\))", text)
     if len(entries) != 2 or len(set(entries)) != 1:
         raise ValueError("Missing or unstable viewport or render settings")
-    stops = re.findall(r"GENESIS_STOP elapsed_s=[\d.]+ x_cm=([\d.]+) peak_vx=([\d.]+)", text)
-    if len(stops)!=1 or not 755 < float(stops[0][1]) < 765 or "GENESIS_PIE PASS" not in text:
+    pattern = (r"GAZE_TEMPO PASS x_cm=([\d.]+) y_cm=([\d.]+) peak_vx=([\d.]+) "
+               r"walk=[\d.]+ strafe=[\d.]+ switches=8 close=4 " if tempo else
+               r"GENESIS_STOP elapsed_s=[\d.]+ x_cm=([\d.]+) peak_vx=([\d.]+)")
+    stops = re.findall(pattern, text)
+    if len(stops)!=1 or not 755 < float(stops[0][-1]) < 765:
         raise ValueError("Incomplete or different movement route")
     if ("-FreeGaze" in text) != trial or any(problem in text for problem in (
-            "LogPython: Error:", "Ensure condition failed", "GENESIS_PIE FAIL", "Tracing Screenshot")):
+            "LogPython: Error:", "Ensure condition failed", "GENESIS_PIE FAIL", "GAZE_TEMPO FAIL", "Tracing Screenshot")):
         raise ValueError("Invalid log for camera profile")
     digests = re.findall(r"GENESIS_ISLAND digest=(\w+)", text)
     if not digests:
         raise ValueError("No world identity from PIE")
-    return (entries[0], digests[-1]), float(stops[0][0]), session(text)
+    return (entries[0], digests[-1]), tuple(map(float, stops[0][:-1])), session(text, tempo)
 
 
-def measure(profile, trial, record):
+def measure(profile, trial, record, tempo=False):
     with profile.open(encoding="utf-8-sig", errors="replace", newline="") as source:
         header, rows, context, command = check_capture(source, record)
         source.seek(0)
@@ -82,8 +87,9 @@ def measure(profile, trial, record):
         arguments = [(k,v) for k,v in keys if k not in {"abslog", "modelcontextprotocolport"}]
     if ("freegaze" in flags) != trial:
         raise ValueError("Incorrect camera arm for this profile")
-    if not {"shorewalk", "frameaudit", "balancedroute", "csvgpustats"} <= flags:
-        raise ValueError("Wrong sprint route")
+    route = {"gazetempo"} if tempo else {"shorewalk", "frameaudit", "balancedroute"}
+    if not route | {"csvgpustats"} <= flags or ("gazetempo" in flags) != tempo or ("shorewalk" in flags) == tempo:
+        raise ValueError("Wrong movement route")
     if flags.intersection({"coastshots", "gazefilm", "benchmark", "deterministic", "faceshots"}):
         raise ValueError("Do not mix shot or fixed-step evidence with throughput")
     rows = rows[5:-5]
@@ -114,13 +120,14 @@ if __name__ == "__main__":
     parser.add_argument("trial", type=Path)
     parser.add_argument("stock_log", type=Path)
     parser.add_argument("trial_log", type=Path)
+    parser.add_argument("--tempo", action="store_true", help="Use the fitted walk, sprint, strafe and V route")
     args = parser.parse_args()
-    baseline, x0, log0 = check_log(args.stock_log, False)
-    candidate, x1, log1 = check_log(args.trial_log, True)
-    if log0[0]==log1[0] or baseline != candidate or abs(x0-x1)>80.:
+    baseline, x0, log0 = check_log(args.stock_log, False, args.tempo)
+    candidate, x1, log1 = check_log(args.trial_log, True, args.tempo)
+    if log0[0]==log1[0] or baseline != candidate or math.dist(x0, x1)>80.:
         raise ValueError("Mismatched PIE world, viewport, settings or route")
-    left, stock = measure(args.stock, False, log0)
-    right, trial = measure(args.trial, True, log1)
+    left, stock = measure(args.stock, False, log0, args.tempo)
+    right, trial = measure(args.trial, True, log1, args.tempo)
     if left != right:
         raise ValueError("Different engine, device or route options")
     print(json.dumps(dict(stock=stock, trial=trial), indent=2, allow_nan=False))
