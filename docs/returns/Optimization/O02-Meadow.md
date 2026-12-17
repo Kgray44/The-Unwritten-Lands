@@ -6,7 +6,7 @@ Optimization on `codex/optimization-meadow` against Windward 034 `33f2cfb37a1935
 
 `AIsland::UpdateMeadow` destroys every expired component before the first time check. It then starts at least one pending addition and checks the clock after each completed tile. The four-addition cap and 1.5 ms target leave the retirement burst and a single costly addition unbounded. A fast turn is a reproducible stress case.
 
-[TileBudget.h](../../../Source/UnwrittenLands/Performance/Meadow/TileBudget.h) limits both starts to four of each per update. Count scan time. Prioritize the same pending keys, try removal first at capacity and recompute both sets on the next update. Use the most expensive operation of each type so far in this update as an estimate. Reserve half an addition for the first unknown removal. This last rule is a provisional heuristic. No prediction can preempt a costly tile. If scanning alone takes 1.5 ms persistently, this trial can stall. Reject it under persistent backlog.
+[TileBudget.h](../../../Source/UnwrittenLands/Performance/Meadow/TileBudget.h) allows up to four additions and four removals per update. Count scan time. Prioritize the same pending keys, try removal first at capacity and recompute both sets on the next update. Use the most expensive operation of each type so far in this update as an estimate. Reserve half an addition for the first unknown removal. This last rule is a provisional heuristic. No prediction can preempt a costly tile. If scanning alone takes 1.5 ms persistently, this trial can stall. Reject it under persistent backlog.
 
 At the maximum 62 m range, retained centres lie within 81 m. Disjoint squares with those centres fit within a circle of radius 81 + √72 m, fewer than 175 tile areas. A hard limit of 176 resident keys including bare ground bounds extras during motion. Deferred removal can keep additional HISMs, GPU resources and memory alive. It does not cap pending render-thread cleanup. No persistent queue or component references cross ticks. Tile geometry, fitting, placement, density, wind, materials, culling, collision and recipe remain untouched.
 
@@ -28,6 +28,8 @@ At the maximum 62 m range, retained centres lie within 81 m. Disjoint squares wi
 **FAIL** for a universal time guarantee or equivalent distant coverage. A burst with a cheap first addition and 1,900 µs second addition reached 2,075 µs. In the 62 m expensive fixed case, peak keys rose 37% and missing far observations increased 25%. Count an absent forward-half centre beyond 27.5 m and within range each time it occurs. This proxy cannot establish whether any grass is visible. Variable spikes apply to every operation of that type on a given update, exaggerating the worst burst. There is no run-to-run timing inference. Keep default off.
 
 ## Reproduce and return
+
+Dry application also passed against 036 `ddfbcc0`. The [sector analysis](O01-MeadowCoverage.md) found coverage gaps missed by centre counts. Compare the [seed cache](O02-SeedReuse.md) separately before combining any scheduling changes. The [dedicated PIE route](O10-Route.md) is an offline-tested input driver. No live trial has been accepted.
 
 From an x64 developer shell at the source root with a private ignored Local directory and a storage preflight, use
 

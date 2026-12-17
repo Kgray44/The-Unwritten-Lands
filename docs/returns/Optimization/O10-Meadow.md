@@ -4,13 +4,14 @@ Optimization owns [Audit](../../../Tools/Performance/Meadow/Audit) on `codex/opt
 
 ## Historical coverage
 
-**PASS** for reading the completed local paired PIE logs. All three ended cleanly with a pair PASS marker, one LogTextureGraph warning about a missing serialized variable and one LogModelContextProtocol notice. Both warnings remain counted.
+**PASS** for reading the completed local paired PIE logs. All four ended cleanly with a pair PASS marker, one LogTextureGraph warning about a missing serialized variable and one LogModelContextProtocol notice. Both warnings remain counted.
 
 | Log | Settled snapshots | Tile range | Batch range | Patch range | Host / peer / shared occupied tiles |
 |---|---:|---:|---:|---:|---:|
 | 033-Pair | 4 | 45–54 | 45–54 | 3,502–4,096 | 48 / 55 / 39 |
 | 034-Pair | 4 | 46–55 | 46–55 | 3,611–4,170 | 48 / 55 / 39 |
 | 035-Pair | 4 | 45–55 | 45–55 | 3,502–4,170 | 48 / 55 / 39 |
+| 036-Pair | 4 | 45–55 | 45–55 | 3,502–4,170 | 48 / 55 / 39 |
 
 The settled lines have no actor tag. Meadow.cpp logs at most once per 0.6 s per actor after settlement, skipping unchanged views. Each observed line reported LOD scale 0.70. Tile counts can include bare ground. Patches count instances in resident grass components. Neither the number visible nor the total across worlds follows from those snapshots. Companion.py separately compares the occupied shared tiles by count and first, middle and last transforms. It cannot verify every transform. None of the archives has work timings or the B05 route. No speed comparison is possible.
 
@@ -30,4 +31,4 @@ python -B -m Tools.Performance.Meadow.Audit $WorkLog --expected-ticks $ObservedU
 * Default trim is zero. Symmetric trim applies after validation. Keep raw overrun count and retained interval count separate. FrameAudit summarizes elapsed microseconds including legitimate zero samples. An overrun is strictly greater than 1,500 µs. Per-operation summaries use the largest operation per active update. Absence stays null. They cannot recover individual operation percentiles.
 * Scan is residual time including sorting, decisions and instrumentation. Total ends before output and any settled audit. A launch budget cannot preempt a running tile. Compare maxima, total overruns and queue streaks together. Sustained scans or expensive additions may postpone retirements. A settled observation has zero pending additions and retirements. A queue streak counts updates with backlog, without identifying a specific waiting tile or its elapsed latency.
 
-**NOT RUN** for real work timings, visual continuity, hitch savings or matched gameplay. Core can compare standalone `-MeadowWork` control against `-MeadowWork -MeadowPace` on Windward v3, seed 1166, radius 512 m, relief 84 m. Start at the origin, move +X at 7.2 m/s for 6 s, turn 180 degrees and return for 6 s, five cycles. The portable schedule has 600 ticks at 10 Hz. Verify actual UE cadence, path and update count separately. Match alternating trials, repeat without logging to measure overhead, and check the same turns with Fidelity outside timing captures.
+**NOT RUN** for real work timings, visual continuity, hitch savings or matched gameplay. Core can compare standalone `-MeadowWork` control against `-MeadowWork -MeadowPace` on Windward v3, seed 1166, radius 512 m, relief 84 m. The [leased PIE input route](O10-Route.md) uses normal sprint controls with the 760 cm/s setting, reversing every six seconds for five cycles. The portable fixed schedule uses 720 cm/s and 600 ticks at 10 Hz. Verify actual UE cadence, path and update count separately. Match alternating trials, repeat without logging to measure overhead, and check the same turns with Fidelity outside timing captures.
