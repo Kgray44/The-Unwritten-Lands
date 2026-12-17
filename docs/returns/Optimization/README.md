@@ -324,3 +324,13 @@ Core `2090685` plus `codex/optimization-trials` through `ec6e61a`. Both internal
 * [O10](O10.md#061--outlet-controls-and-frame-pacing) · 061 Host averaged 39.75 engine Hz. **FAIL** for the 60 Hz target. No measured speedup in Storm.
 
 No shared UI, material, map or package changes. Core owns live integration, editor admission and publication.
+
+## 062 · Runoff and the paired hitch
+
+**PASS** for 238 offline tests on Core `4be7f60`, #9 through `3b29f8c` and the isolated contributions from #18–28. Thirteen closed replays from 058 through 062 passed. The first combined 062 run rejected seven tests on four outdated proposals. Updated [#18](https://github.com/Kgray44/The-Unwritten-Lands/pull/18) `52c3828` preserves weather updates, [#20](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) `e52ec46` preserves both camera checks, [#22](https://github.com/Kgray44/The-Unwritten-Lands/pull/22) `3661203` accounts for wet material changes and [#26](https://github.com/Kgray44/The-Unwritten-Lands/pull/26) `8ea09d5` retains the dry and fully wet seam checks.
+
+* [O00](O00.md#062--the-hitch-after-movement-release) · The 110.46 ms peak had 14.08 ms GPU time. Render-command delay and CPU-side work increased in adjacent rows. Trace cause remains open.
+* [O04](O04.md#062--isolate-the-local-jet) · [#28](https://github.com/Kgray44/The-Unwritten-Lands/pull/28) `7d13bc5` offers two bounded shader experiments after the shared Jet review. Actual graphics savings **NOT RUN**.
+* [O10](O10.md#062--storm-and-paired-wet-flow) · Host and peer wet-flow checks passed. **FAIL** for the paired 60 Hz objective at 39.39 engine Hz.
+
+These are source and closed-capture checks. No active gameplay, asset, main or package changes by Optimization. Core owns integration and the next live profiling window.
