@@ -143,9 +143,43 @@ def _needles(mesh, lod, base, tip, angle, width, arch, tint, hinge, flex, seed):
     mesh.faces.extend(((prev[0], prev[1], end), (prev[1], prev[2], end)))
 
 
+def _horizon_trunk(mesh):
+    rings=[]
+    for z,r in ((-54.,24.),(165.,17.),(460.,11.),(700.,7.),(994.,1.)):
+        row=[]
+        for i in range(6):
+            a=tau*i/5
+            row.append(mesh.vertex(_offset(_axis(z),a,r,0), (cos(a),sin(a),.025),
+                                   BARK,_stem_weight(z),(i/5,z/80)))
+        rings.append(row)
+    mesh.column(rings)
+
+
+def _horizon_spray(mesh,path,a,length,tint,weights):
+    # Match a bough's root and drooping centre line. Replace its individual
+    # side shoots with two small sloping wings for the distant silhouette.
+    lateral=(-sin(a),cos(a),0.)
+    start=mesh.vertex(path[0],(0.,0.,1.),_scale(tint,.57),weights[0],(.5,.08))
+    apex=_offset(path[-1],a,length*.21,length*.085)
+    end=mesh.vertex(apex,(0.,0.,1.),_scale(tint,1.16),min(1.,weights[-1]+.22),(.5,.93))
+    centre=mesh.vertex(_lerp(path[1],path[2],.37),(0.,0.,1.),tint,weights[2],(.5,.46))
+    for sign in (-1,1):
+        p=_add(_lerp(path[1],path[2],.51),_scale(lateral,sign*length*.395))
+        p=_add(p,(0.,0.,-length*.23))
+        n=_add((0.,0.,1.),_scale(lateral,.83*sign))
+        wing=mesh.vertex(p,n,_scale(tint,.84),min(1.,weights[2]+.18),(.5+.35*sign,.55))
+        if sign>0:
+            mesh.faces.extend(((start,centre,wing),(centre,end,wing)))
+        else:
+            mesh.faces.extend(((start,wing,centre),(centre,wing,end)))
+
+
 def _fir(lod):
     mesh = _Mesh()
-    _trunk(mesh, lod)
+    if lod==3:
+        _horizon_trunk(mesh)
+    else:
+        _trunk(mesh, lod)
     if lod < 2:
         _foot(mesh, lod)
     # All LODs consume the same sequence. Interior gaps, missing boughs and
@@ -176,9 +210,11 @@ def _fir(lod):
                 radius = 1.1+length*.011
                 _limb(mesh, path, a, (radius, radius*.64, radius*.37, .32),
                       weights, 4 if not lod else 3)
-            else:
+            elif lod==2:
                 _far_limb(mesh, path, a, weights)
             tint = _scale((.034+.025*f, .094+.053*f, .055+.021*f), rnd(.71, 1.20))
+            if lod==3:
+                _horizon_spray(mesh,path,a,length,tint,weights)
             shoots = 10 if length > 123 else (8 if length > 65 else 6)
             for k in range(shoots+1):
                 # Interpolate the actual parent segment and its wind weight.
@@ -195,8 +231,11 @@ def _fir(lod):
                 tip = _offset(start, heading, reach, descent)
                 width = reach*rnd(.175, .305)
                 shade = _scale(tint, rnd(.74, 1.23)*(.84+.30*u))
-                _needles(mesh, lod, start, tip, heading, width, reach*rnd(.03, .19),
-                         shade, hinge, min(1., hinge+rnd(.21, .46)), rng.getrandbits(32))
+                arch=reach*rnd(.03,.19)
+                flex=min(1.,hinge+rnd(.21,.46))
+                seed=rng.getrandbits(32)
+                if lod<3:
+                    _needles(mesh,lod,start,tip,heading,width,arch,shade,hinge,flex,seed)
     return mesh
 
 
@@ -212,9 +251,9 @@ def _dynamic(shape):
     return dynamic
 
 
-def create_fir():
+def create_fir(distant=False):
     """Return SM_Fir without modifying existing meshes or materials."""
-    path = ROOT + "/SM_Fir"
+    path = ROOT + ("/SM_FirRange" if distant else "/SM_Fir")
     assets = ue.EditorAssetLibrary
     if assets.does_asset_exist(path):
         existing = assets.load_asset(path)
@@ -225,7 +264,8 @@ def create_fir():
     if not isinstance(material, ue.MaterialInterface):
         raise RuntimeError("Expected M_BreezeSpruce")
     lods = []
-    for level in range(3):
+    sizes=[1.,.40,.115,.048] if distant else [1.,.40,.115]
+    for level in range(len(sizes)):
         shape = _fir(level)
         lods.append(_dynamic(shape))
         ue.log(f"FIR LOD{level} triangles={len(shape.faces)}")
@@ -239,8 +279,8 @@ def create_fir():
     for direction in ("positive", "negative"):
         mesh.set_editor_property(direction+"_bounds_extension", ue.Vector(20, 20, 0))
     editor = ue.get_editor_subsystem(ue.StaticMeshEditorSubsystem)
-    if editor.get_lod_count(mesh) != 3 or not editor.set_lod_screen_sizes(mesh, [1., .40, .115]):
-        raise RuntimeError("Check the three Fir detail levels")
+    if editor.get_lod_count(mesh) != len(sizes) or not editor.set_lod_screen_sizes(mesh,sizes):
+        raise RuntimeError("Check fir detail levels")
     if not assets.save_loaded_asset(mesh, False):
         raise RuntimeError("Could not save " + path)
     return mesh

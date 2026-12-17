@@ -32,8 +32,14 @@ FString Prefix()
 
 bool DryFooting(const ACharacter& Walker, const AIsland& Island)
 {
-    return Walker.GetCharacterMovement()->IsMovingOnGround() &&
-        Walker.GetActorLocation().Z-Island.GetActorLocation().Z>=105.;
+    if (!Walker.GetCharacterMovement()->IsMovingOnGround()) return false;
+    const FVector P=Walker.GetActorLocation();
+    const double Z=P.Z-Island.GetActorLocation().Z;
+    if (Z<105.) return false;
+    if (Z>240.) return true;
+    // Solo saves use the same current waterline as the walker's footfalls.
+    const auto Contact=Island.SampleEnvironment(P);
+    return Contact.bValid && !Contact.Water.Valid;
 }
 
 TArray<FString> WaymarkSlots()
@@ -140,7 +146,7 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
 {
     if (!Walker || GetNetMode()!=NM_Standalone || !HasAuthority() || Destination.Schema!=1 ||
         Destination.AuthoredRevision!=AuthoredRevision || Destination.Region!=RegionName(GetWorld()) ||
-        !Destination.WorldId.IsValid() || Destination.Recipe.Version<1 || Destination.Recipe.Version>2 ||
+        !Destination.WorldId.IsValid() || Destination.Recipe.Version<1 || Destination.Recipe.Version>3 ||
         !FMath::IsWithinInclusive(Destination.Recipe.Radius,256.f,1024.f) ||
         !FMath::IsWithinInclusive(Destination.Recipe.Relief,10.f,150.f)) return false;
     const FIslandRecipe Previous=Recipe;
@@ -262,7 +268,7 @@ void AHorizonController::NewIsland()
     NextVisit=GetWorld()->GetRealTimeSeconds()+1.;
     UWaymark* Mark=Capture(Island);
     Mark->WorldId=FGuid::NewGuid();
-    Mark->Recipe.Version=FMath::Clamp(Island->NewWorldVersion,1,2);
+    Mark->Recipe.Version=FMath::Clamp(Island->NewWorldVersion,1,3);
     Mark->Recipe.Seed=int32(Mark->WorldId.A);
     Mark->TerrainDigest=AIsland::RecipeDigest(Mark->Recipe);
     bool Fallback=false;

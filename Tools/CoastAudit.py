@@ -39,8 +39,9 @@ def audit(shore, pair):
           pair.count("GENESIS_PAIR PASS") == 1, "Missing or duplicate route result")
     check("GENESIS_CAMERA shore far" in shore and "GENESIS_CAMERA shore near" in shore,
           "Missing shore camera result")
-    tree = "SM_Fir" if "GENESIS_GROVE SM_Fir " in shore else "SM_Spruce"
-    for mesh in (tree, "SM_Boulder"):
+    tree = next((name for name in ("SM_FirNanite", "SM_FirRange", "SM_Fir") if f"GENESIS_GROVE {name} " in shore), "SM_Spruce")
+    stone = "SM_BoulderFit" if "GENESIS_GROVE SM_BoulderFit " in shore else "SM_Boulder"
+    for mesh in (tree, stone):
         check(f"GENESIS_OBSTACLE {mesh} hit=1 item=0" in shore, f"Missing {mesh} probe hit")
     warnings = pair.count("FNetGUIDCache::SupportsObject:")
     check(not warnings, f"{warnings} unsupported network object warnings")

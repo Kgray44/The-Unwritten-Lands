@@ -1,0 +1,45 @@
+#pragma once
+#include "CoastSwell.h"
+
+// Signed depth is positive below the mean surface. A wave leads on deeper
+// contours, steepens on arrival and drains more slowly. A second train crosses
+// it with a different period. The same scalar expression generates the WPO.
+namespace Coast
+{
+inline double Runup(double x,double y,double t,double d,double strength)
+{
+    using std::sin;
+    // SWASH_BEGIN
+    const double band=(1.-Ramp(1.1,3.9,d))*(1.-Ramp(1.2,2.8,-d));
+    const double bend=.57*sin(.041*x+.058*y-.274*t)+.33*sin(.103*x-.022*y+.39*t);
+    const double packet=.84+.16*sin(.027*x-.039*y+.32*t);
+    const double phase=1.064*t+.76*d-.046*x+.037*y+bend;
+    const double rush=sin(phase)+.21*sin(2.*phase+.17);
+    const double crossing=sin(.739*t+.54*d+.063*x+.081*y-.73*bend);
+    return strength*band*(.36*packet*rush+.109*crossing);
+    // SWASH_END
+}
+
+inline SwellSample ShorePoint(double x,double y,double t,double d,double gain,double chop,bool spread,double reach)
+{
+    SwellSample s=AtPoint(x,y,t,d,gain,chop,spread);
+    if (!(reach>0.) || d<=-1.2 || d>=3.9 || !std::isfinite(x) || !std::isfinite(y) ||
+        !std::isfinite(t) || !std::isfinite(d) || !std::isfinite(gain) ||
+        !std::isfinite(chop) || !std::isfinite(reach)) return s;
+    const double strength=std::clamp(gain,0.,2.)*std::clamp(reach,0.,1.);
+    x-=s.OffsetX;
+    y-=s.OffsetY;
+    auto Z=[=](double X,double Y,double T){ return Runup(X,Y,T,d,strength); };
+    s.Height+=Z(x,y,t);
+    s.Wet=d+s.Height>0.;
+    // Differentiate at constant bottom depth, as with the deep water bands.
+    if (s.Wet && strength>0.)
+    {
+        constexpr double e=.015625;
+        s.SlopeX+=(Z(x+e,y,t)-Z(x-e,y,t))/(2.*e);
+        s.SlopeY+=(Z(x,y+e,t)-Z(x,y-e,t))/(2.*e);
+        s.VZ+=(Z(x,y,t+e)-Z(x,y,t-e))/(2.*e);
+    }
+    return s;
+}
+}

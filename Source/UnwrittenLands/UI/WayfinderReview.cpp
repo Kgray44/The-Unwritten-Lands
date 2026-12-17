@@ -165,7 +165,22 @@ bool AWayfinderHUD::ReviewStep(float)
         case 13:
             if (!Go(TEXT("Apply")) || Session->Preferences->Options.DaylightTenths!=-4) return Fail();
             Session->Preferences->ReadProfile();
-            if (Session->Preferences->Options.DaylightTenths!=-4 || !Go(TEXT("Camera")) ||
+            if (Session->Preferences->Options.DaylightTenths!=-4 || !Go(TEXT("Interface")) ||
+                !Go(TEXT("Reset interface")) || !Go(TEXT("Apply"))) return Fail();
+            Session->Preferences->ReadProfile();
+            if (Session->Preferences->Options.DaylightTenths!=-4) return Fail();
+            CloseFieldMenu();
+            ReviewAt=Now+3.;
+            break;
+        case 14:
+            Shot(TEXT("ExposureApplied"));
+            break;
+        case 15:
+            OpenFieldMenu();
+            break;
+        case 16:
+            if (!Menu || !Menu->HasKeyboardFocus()) return Fail();
+            if (!Go(TEXT("Settings")) || !Go(TEXT("Camera")) ||
                 !Go(TEXT("Reset camera")) || !Go(TEXT("Apply")) ||
                 Session->Preferences->Options.DaylightTenths!=FWayfinderOptions::DefaultDaylight) return Fail();
             CloseFieldMenu();
@@ -181,6 +196,7 @@ bool AWayfinderHUD::ReviewStep(float)
     if (FParse::Param(FCommandLine::Get(), TEXT("FiveFaces")))
     {
         const int32 Face = ReviewIndex / 4;
+        if (Face>0 && ReviewIndex%4==0) CloseFieldMenu();
         if (Face == 5)
         {
             UE_LOG(LogTemp, Display, TEXT("WAYFINDER PASS five faces"));
@@ -195,14 +211,18 @@ bool AWayfinderHUD::ReviewStep(float)
             if (!Island->SelectFace(Face)) return Fail();
             if (Face == 0) PC->NextReferenceView();
             if (Face == 4) for (int32 I=0; I<5; ++I) PC->NextReferenceView();
-            ReviewAt = Now + 3.;
+            ReviewAt = Now + (Face==4 ? 8. : 4.);
             break;
-        case 1: OpenFieldMenu(); break;
+        case 1:
+            Shot(FString::Printf(TEXT("CleanFace%d"), Face+1));
+            break;
         case 2:
+            OpenFieldMenu();
             if (!At(EFieldPage::Home) || Menu->Rows[1].Execute || Menu->Rows[2].Execute) return Fail();
+            break;
+        case 3:
             Shot(FString::Printf(TEXT("Face%d"), Face+1));
             break;
-        case 3: CloseFieldMenu(); break;
         }
         ++ReviewIndex;
         return true;

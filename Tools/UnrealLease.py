@@ -34,12 +34,24 @@ def busy():
     return False
 
 
-def run(role, job, c, d, command):
+def run(role, job, c, d, command, wait=0):
     reserve(c, d)
     revision = sp.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     with contextlib.ExitStack() as locks:
         try:
-            locks.enter_context(host.lock("worker"))
+            # Optional bounded wait for a short editor window. Hold nothing
+            # while another owner is working. Always recheck admission below.
+            until = time.monotonic() + min(180, max(0, wait))
+            while True:
+                try:
+                    locks.enter_context(host.lock("worker"))
+                    break
+                except PermissionError:
+                    if time.monotonic() >= until or host.PENDING.exists() or host.ACTIVE.exists():
+                        return 75
+                    time.sleep(.25)
+            if wait:
+                reserve(c, d)
             registry = locks.enter_context(contextlib.ExitStack())
             registry.enter_context(host.lock("registry"))
             if busy():
@@ -74,6 +86,7 @@ def run(role, job, c, d, command):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--wait", type=int, default=0, help="Wait up to 180 seconds for another short window")
     parser.add_argument("role", choices=["core", "embodiment", "wayfinder"])
     parser.add_argument("job")
     parser.add_argument("c_bytes", type=int)
@@ -82,7 +95,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.c_bytes < 0 or args.d_bytes < 1048576 or not args.command:
         parser.error("supply peak bytes including at least 1 MiB for D receipts, then a command")
-    code = run(args.role, args.job, args.c_bytes, args.d_bytes, args.command)
+    code = run(args.role, args.job, args.c_bytes, args.d_bytes, args.command, args.wait)
     if code == 75:
         print("Deferred. Preserve the active session or package and continue source work.")
     raise SystemExit(code)

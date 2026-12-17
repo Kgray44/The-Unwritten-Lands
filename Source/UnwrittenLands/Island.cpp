@@ -3,6 +3,7 @@
 #include "CoastField.h"
 #include "Habitat.h"
 #include "ShoreGrid.h"
+#include "CoastLandform.h"
 #include "Spindrift.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -111,7 +112,8 @@ void AIsland::BeginPlay()
     }
     FindSun();
     FindCloudLayer();
-    if (HasAuthority()) Recipe.Version=FMath::Clamp(NewWorldVersion,1,2);
+    // Keep the authored Five Faces camera positions on their reference geometry.
+    if (HasAuthority()) Recipe.Version=IsShowcase() ? 2 : FMath::Clamp(NewWorldVersion,1,3);
     if (HasAuthority()) WorldId = FGuid::NewGuid();
     if (!Ready && WorldId.IsValid()) Build();
 }
@@ -172,6 +174,8 @@ void AIsland::ClearGenerated()
     HasRainRipples=false;
     HasSpectrum=false;
     HasSwell=false;
+    SwashReach=0.f;
+    HighWater=-1.f;
     HasRings=false;
     NextRing=0;
     ShoreTracks.Reset();
@@ -188,7 +192,7 @@ void AIsland::ClearPreview()
 
 float AIsland::ElevationMetres(FVector2D Metres) const
 {
-    return float(FieldFor(Recipe).Height(Metres.X,Metres.Y));
+    return float(Coast::TerrainHeight(FieldFor(Recipe),Recipe.Version,Metres.X,Metres.Y));
 }
 
 uint32 AIsland::RecipeDigest(const FIslandRecipe& Data)
@@ -198,15 +202,15 @@ uint32 AIsland::RecipeDigest(const FIslandRecipe& Data)
     uint32 Result = Coast::Scramble(uint32(Data.Seed)^Data.Version);
     for (int32 Y=-128; Y<=128; ++Y)
     for (int32 X=-128; X<=128; ++X)
-        Result = Coast::Scramble(Result ^ uint32(FMath::RoundToInt(Field.Height(X*Step,Y*Step)*100.)));
+        Result = Coast::Scramble(Result ^ uint32(FMath::RoundToInt(Coast::TerrainHeight(Field,Data.Version,X*Step,Y*Step)*100.)));
     return Result;
 }
 
 void AIsland::Build()
 {
     Ready = false;
-    if (!GetWorld()->IsGameWorld()) Recipe.Version=FMath::Clamp(NewWorldVersion,1,2);
-    if (Recipe.Version!=1 && Recipe.Version!=2) return;
+    if (!GetWorld()->IsGameWorld()) Recipe.Version=FMath::Clamp(NewWorldVersion,1,3);
+    if (Recipe.Version<1 || Recipe.Version>3) return;
     ClearGenerated();
     UProceduralMeshComponent* GroundMesh = Land;
     UProceduralMeshComponent* OceanMesh = Sea;
@@ -245,7 +249,8 @@ void AIsland::Build()
     const double Step = Field.Radius*2./N;
     TArray<FVector> P,Normals,WaterP;
     TArray<FLinearColor> Color,Depth;
-    TArray<FVector2D> UV;
+    TArray<FVector2D> UV,SignedUV;
+    SignedUV.Reserve(Count);
     TArray<int32> Triangles;
     TArray<FProcMeshTangent> Tangents;
     P.Reserve(Count); WaterP.Reserve(Count); Depth.Reserve(Count);
@@ -256,9 +261,10 @@ void AIsland::Build()
     for (int32 i=0;i<=N;++i)
     {
         const double X=(i-N/2)*Step, Y=(j-N/2)*Step;
-        const double H=Field.Height(X,Y);
+        const double H=Coast::TerrainHeight(Field,Recipe.Version,X,Y);
         P.Emplace(X*100.,Y*100.,H*100.);
         UV.Emplace(X/4.,Y/4.);
+        SignedUV.Emplace(-H,0.);
         Digest = Coast::Scramble(Digest ^ uint32(FMath::RoundToInt(H*100.)));
         // Extend the outer submerged ring toward the horizon, without displacing land.
         WaterP.Emplace(i==0 ? -800000. : i==N ? 800000. : X*100.,
@@ -286,7 +292,10 @@ void AIsland::Build()
         const FLinearColor Sward = FMath::Lerp(FLinearColor(.22f,.185f,.066f), FLinearColor(.044f,.106f,.038f),float(Moisture));
         const FLinearColor Beach = FMath::Lerp(FLinearColor(.39f,.29f,.165f),Sward,float(Coast::Ramp(1.,4.,Z)));
         const float Rock = float(Coast::Ramp(.06,.23,1.-Normal.Z));
-        Color.Add(FMath::Lerp(Beach,FLinearColor(.13f,.115f,.1f),Rock));
+        const auto Shore=Recipe.Version==3 ? Coast::LandformAt(Field,X,Y,Z) : Coast::ShoreLandform{1.,0.,0.,0.};
+        const float Exposed=FMath::Max(Rock,float(Shore.Rock));
+        Color.Add(FMath::Lerp(Beach,FLinearColor(.13f,.115f,.1f),Exposed));
+        Color.Last().A=float(Shore.Sand)*(1.f-Exposed);
     }
     if (GetWorld()->IsGameWorld())
     {
@@ -321,6 +330,7 @@ void AIsland::Build()
             {
                 // Interpolate actual collision depths before encoding to vertex colours.
                 UV.Add((UV[A]+UV[B])*.5);
+                SignedUV.Emplace(D,0.);
                 Depth.Emplace(float(FMath::Clamp(D/8.,0.,1.)),float(.4+.6*Coast::Ramp(0.,9.,D)),1.f,1.f);
                 return WaterP.Add((WaterP[A]+WaterP[B])*.5);
             },
@@ -328,12 +338,14 @@ void AIsland::Build()
         Triangles=MoveTemp(Detailed);
     }
     Normals.Init(FVector::UpVector,WaterP.Num());
-    OceanMesh->CreateMeshSection_LinearColor(0,WaterP,Triangles,Normals,UV,Depth,{},false);
+    OceanMesh->CreateMeshSection_LinearColor(0,WaterP,Triangles,Normals,UV,SignedUV,{},{},Depth,{},false);
     UE_LOG(LogTemp,Display,TEXT("GENESIS_SEA vertices=%d triangles=%d depth_m=%.2f build_ms=%.2f"),
         WaterP.Num(),Triangles.Num()/3,ShoreDetailDepth,(FPlatformTime::Seconds()-CollisionEnd)*1000.);
     if (OceanMaterial)
     {
         float Gain=0.f;
+        OceanMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("SwashReach")),SwashReach);
+        SwashReach=FMath::Clamp(SwashReach,0.f,1.f);
         HasSwell=OceanMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("SwellGain"))),Gain);
         HasRainRipples=OceanMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("RainIntensity")),Gain);
         HasSpectrum=OceanMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("CrossChopRelief")),Gain);
@@ -347,7 +359,7 @@ void AIsland::Build()
         else OceanMesh->SetMaterial(0,OceanMaterial);
     }
     Populate(P);
-    if (Recipe.Version==2 && Grass && GrassCover>0.f && GetNetMode()!=NM_DedicatedServer)
+    if (Recipe.Version>=2 && Grass && GrassCover>0.f && GetNetMode()!=NM_DedicatedServer)
     {
         UMaterialInterface* Mat=GrassOverride ? GrassOverride.Get() : Grass->GetMaterial(0);
         if (Mat && GetWorld()->IsGameWorld())
@@ -417,8 +429,13 @@ void AIsland::Populate(const TArray<FVector>& Points)
             const double Thicket = Coast::Ramp(.23,.7,Moisture+.24*Field.Noise(X,Y,19.,14));
             double Odds = IsTree ? TreeCover*(.13+.87*Thicket) :
                 IsRock ? .042+.24*Coast::Ramp(.18,.6,Slope) : GrassCover*(.055+.44*Thicket);
+            if (IsRock && Recipe.Version==3 && Z<3100.)
+            {
+                const auto Shore=Coast::LandformAt(Field,X,Y,Z*.01);
+                Odds=Odds*(1.-.94*Shore.Sand)+.26*Shore.Rock+.16*Shore.Shelf;
+            }
             double Stature=1.;
-            if (Recipe.Version==2 && IsTree)
+            if (Recipe.Version>=2 && IsTree)
             {
                 const auto Patch=Coast::HabitatAt(Field,X,Y,Z*.01,Slope);
                 Odds=TreeCover*(.014+.16*(1.-Patch.Meadow)+1.26*Patch.Woods);
@@ -446,8 +463,9 @@ void AIsland::Populate(const TArray<FVector>& Points)
         if (Layer==1 && SpruceOverride) Batch->SetMaterial(0,SpruceOverride);
         // Preserve the close branch silhouette. Reduce the reach of the
         // 21k and 6k triangle levels in the denser version 2 stands.
-        if (Layer==1 && Recipe.Version==2 &&
-            (Mesh->GetFName()==FName(TEXT("SM_Fir")) || Mesh->GetFName()==FName(TEXT("SM_FirRange"))) &&
+        if (Layer==1 && Recipe.Version>=2 &&
+            (Mesh->GetFName()==FName(TEXT("SM_Fir")) || Mesh->GetFName()==FName(TEXT("SM_FirRange")) ||
+             Mesh->GetFName()==FName(TEXT("SM_FirNanite"))) &&
             !FParse::Param(FCommandLine::Get(),TEXT("NativeFirLOD")))
             Batch->SetLODDistanceScale(.72f);
         if (Layer==2 && BoulderOverride) Batch->SetMaterial(0,BoulderOverride);
@@ -495,7 +513,7 @@ void AIsland::Populate(const TArray<FVector>& Points)
         UE_LOG(LogTemp,Display,TEXT("GENESIS_GROVE %s count=%d placement_ms=%.2f register_ms=%.2f"),
             *Mesh->GetName(),Instances.Num(),1000.*(RegisterStart-PlaceStart),1000.*(Registered-RegisterStart));
     };
-    Scatter(Spruce,1,Recipe.Version==2 ? 3.65 : 8.,35000,true);
+    Scatter(Spruce,1,Recipe.Version>=2 ? 3.65 : 8.,35000,true);
     Scatter(Boulder,2,5.5,20000,false);
     if (Recipe.Version==1) Scatter(Grass,3,FMath::Max(1.8,Field.Radius/300.),5800,true);
 }
@@ -590,6 +608,16 @@ void AIsland::ApplyWeather(double Time, double Now)
         }
     }
     const float Gain=SwellAt(Time), Chop=FMath::Clamp(Choppiness,0.f,1.f);
+    if (Soil && SwashReach>0.f)
+    {
+        const float Target=42.f*SwashReach*FMath::Clamp(Gain,0.f,2.f);
+        const float Line=FMath::Max(Target,HighWater-GetWorld()->GetDeltaSeconds()*.8f);
+        if (Line!=HighWater)
+        {
+            Soil->SetScalarParameterValue(TEXT("RunupCm"),Line);
+            HighWater=Line;
+        }
+    }
     if (Water && HasSwell)
     {
         if (!WeatherApplied || AppliedSwell!=Gain) Water->SetScalarParameterValue(TEXT("SwellGain"),Gain);

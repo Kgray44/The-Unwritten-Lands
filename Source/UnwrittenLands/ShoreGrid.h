@@ -24,7 +24,7 @@ void ShoreGrid(const int* indices, int count, double limit, int* cache,
                 const int u=i%Width, v=i/Width;
                 return std::min({u,v,Width-1-u,Width-1-v})>=8;
             };
-            mid=std::max(x,y)>0. && std::min(x,y)<limit && interior(a) && interior(b)
+            mid=std::max(x,y)>-1.2 && std::min(x,y)<limit && interior(a) && interior(b)
                 ? insert(a,b,(x+y)*.5) : -2;
         }
         return mid;

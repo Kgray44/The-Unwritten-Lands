@@ -1,4 +1,5 @@
 """Daylight turns in Showcase without changing the level or masking VSM warnings."""
+import math
 import time
 import traceback
 import unreal as u
@@ -7,6 +8,7 @@ from GenesisPlayer import player_launched
 args = u.SystemLibrary.get_command_line().split()
 assert all(k in args for k in ("-unattended","-ShadowWalk"))
 stress = "-ShadowStress" in args
+soak = "-ShadowSoak" in args
 assert stress != ("-FiveFaces" in args)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
@@ -15,14 +17,30 @@ if stress:
     # Replay the island that previously overflowed on arrival, without loading a save.
     island=gs.get_actor_of_class(editor.get_editor_world(), u.Island)
     recipe=island.get_editor_property("recipe")
-    recipe.set_editor_property("seed",-223513981)
+    if not soak:
+        recipe.set_editor_property("seed",-223513981)
     island.set_editor_property("recipe",recipe)
-deadline = time.monotonic()+110.
+    island.set_editor_property("new_world_version",2)
+if "-NaniteTrial" in args:
+    island=gs.get_actor_of_class(editor.get_editor_world(), u.Island)
+    fir=u.load_asset("/Game/UnwrittenLands/Environment/SM_FirNanite")
+    assert fir and u.get_editor_subsystem(u.StaticMeshEditorSubsystem).get_nanite_settings(fir).get_editor_property("enabled")
+    island.set_editor_property("spruce",fir)
+    needles=u.load_asset("/Game/UnwrittenLands/Environment/MI_NaniteNeedles")
+    assert needles
+    island.set_editor_property("spruce_override",needles)
+deadline = time.monotonic()+(650. if soak else 110.)
 done = False
 start = None
 events = [(1.,"Input.+key W"), (7.,"Input.-key W"), (10.,"Shot"), (15.,"Shot"),
           (18.,"Input.+key W"), (21.,"Input.-key W"), (25.,"Shot"), (31.,"Input.+key W"),
           (35.,"Input.-key W"), (37.,"Shot"), (38.,"done")]
+if soak:
+    # Stay near the dense clearing on the ordinary v2 island. Turn through
+    # successive shadow clipmaps beyond the first recorded 442 s overflow.
+    events=[(1.,"Input.+key W"),(6.,"Input.-key W")]
+    events.extend((t,"Shot") for t in (15.,125.,250.,375.,460.))
+    events.append((480.,"done"))
 
 
 def finish():
@@ -74,6 +92,8 @@ def tick(dt):
             send("r.Shadow.Virtual.AllowScreenOverflowMessages")
         t = now-start
         yaw = 0. if t<7 else min(t-7,11)*65. + max(0.,t-21)*-93.
+        if soak and t>=7.:
+            yaw=(t-7.)*46. + 33.*math.sin(t*.73)
         pc.set_control_rotation(u.Rotator(pitch=-10.,yaw=yaw,roll=0.))
         if t>=events[0][0]:
             at,cmd=events.pop(0)
