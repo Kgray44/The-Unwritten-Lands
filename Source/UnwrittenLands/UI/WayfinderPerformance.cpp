@@ -186,7 +186,7 @@ void SWayfinderMenu::UpdateReadout()
     auto Set = [this](int32 Index,FString Text){
         if (Text==Rows[Index].Value) return;
         Rows[Index].Value = MoveTemp(Text);
-        if (!Building && Values.IsValidIndex(Index)) Values[Index]->SetText(FText::FromString(Rows[Index].Value));
+        if (!Building && MeterWidgets.IsValidIndex(Index)) MeterWidgets[Index]->SetText(FText::FromString(Rows[Index].Value));
     };
     auto Ram = [&](WFStats::ECounter Key)->FString{
         const auto& V = S.Session[static_cast<std::size_t>(Key)];
