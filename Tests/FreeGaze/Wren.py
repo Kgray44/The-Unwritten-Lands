@@ -19,6 +19,7 @@ done = False
 walker = None
 frame = -24
 captures = 0
+landing = []
 previous = None
 
 
@@ -90,6 +91,16 @@ def tick(dt):
         if frame >= count:
             assert captures in (0, count)
             body(pawn, False)
+            if settled:
+                touchdown = next(i for (i, ground, _, _), prior in zip(landing[1:], landing)
+                                 if not prior[1] and ground)
+                before = [side for i, _, side, pitch in landing if 32 <= i <= 37 and pitch > -55.]
+                reach = [side for i, _, side, pitch in landing
+                         if touchdown-4 <= i <= touchdown+12 and pitch < -78.]
+                assert reach and before and 15 < touchdown < 58, (touchdown, landing)
+                u.log(f"GAZE_TOUCHDOWN tick={touchdown} baseline={min(before):.2f} "
+                      f"maxReach={max(reach):.2f} forwardDelta={max(reach)-min(before):.2f}")
+                assert max(reach) <= 54.1 and max(reach)-min(before) > .25, reach
             finish("PASS")
             return
         face, index = divmod(frame, 72+lead)
@@ -100,6 +111,9 @@ def tick(dt):
         eye = cam.get_camera_location()-here
         aim = cam.get_camera_rotation()
         assert math.isfinite(eye.length()) and eye.length() < 480 and abs(aim.roll) < .1
+        if face == 3 and settled and 10 <= i <= 60:
+            landing.append((i, pawn.character_movement.is_moving_on_ground(),
+                            math.hypot(eye.x, eye.y), aim.pitch))
         if i in (0, 71):
             body(pawn, False)
         if i in (39, 46):
