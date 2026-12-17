@@ -29,7 +29,7 @@ counters = (
 
 trial_flags = ("Embodiment", "ExplorerStride", "ExplorerLayers", "ExplorerBody", "ExplorerPack",
                "ExplorerOutfit", "ExplorerExpression", "ExplorerNoCloak", "ExplorerClassicPortrait", "ExplorerBriar",
-               "ExplorerHazel", "ExplorerWillow", "ExplorerLinden", "ExplorerRowan", "ExplorerAsh", "ExplorerElm", "ExplorerIris", "ExplorerRidge", "ExplorerTrack", "ExplorerWelt", "PortraitCost", "ExplorerShots")
+               "ExplorerHazel", "ExplorerWillow", "ExplorerLinden", "ExplorerRowan", "ExplorerAsh", "ExplorerElm", "ExplorerIris", "ExplorerSable", "ExplorerRidge", "ExplorerTrack", "ExplorerWelt", "PortraitCost", "ExplorerShots")
 
 
 def trial_options(stream):
@@ -128,6 +128,7 @@ if __name__ == "__main__":
                       help="Compare two identical Briar outfits with the Hazel material on the second")
     mode.add_argument("--willow", action="store_true",
                       help="Compare the Hazel and Willow materials on matched Briar outfits")
+    mode.add_argument("--sable", action="store_true", help="Compare Iris and Sable on the same Ash cut")
     mode.add_argument("--elm", action="store_true", help="Compare two temple normal treatments with Iris")
     mode.add_argument("--ash", action="store_true", help="Compare two jaw cuts with Iris")
     mode.add_argument("--iris", action="store_true", help="Compare eye response on the same Rowan cut")
@@ -141,12 +142,12 @@ if __name__ == "__main__":
     mode.add_argument("--wardrobe", action="store_true",
                         help="Require the two-player baseline and the full unladen outfit with pose scopes")
     parser.add_argument("--logs", type=Path, nargs=2, metavar=("PRIOR_LOG", "TRIAL_LOG"),
-                        help="Required game logs in profile order for --hazel, --willow, --linden, --rowan, --iris, --ash, --elm or --ridge")
+                        help="Required game logs in profile order for --hazel, --willow, --linden, --rowan, --iris, --ash, --elm, --sable or --ridge")
     args = parser.parse_args()
     runs = [measure(path) for path in (args.baseline, args.candidate)]
     if runs[0][0]["context"] != runs[1][0]["context"]:
         parser.error("Different route flags or capture contexts")
-    finish_check = args.hazel or args.willow or args.linden or args.rowan or args.iris or args.ash or args.elm
+    finish_check = args.hazel or args.willow or args.linden or args.rowan or args.iris or args.ash or args.elm or args.sable
     if args.wardrobe or args.portraits or args.classic or args.briar or finish_check or args.ridge:
         close = finish_check and "PortraitCost" in runs[0][0]["character"]
         if not close and "PairAudit" not in runs[0][0]["context"]["flags"]:
@@ -176,6 +177,10 @@ if __name__ == "__main__":
                 baseline += ["ExplorerLinden","ExplorerRowan"]
                 candidate = baseline + ["ExplorerIris"]
                 materials = ("M_LindenFace","M_IrisFace")
+            if args.sable:
+                baseline += ["ExplorerLinden","ExplorerAsh","ExplorerIris"]
+                candidate = baseline + ["ExplorerSable"]
+                materials = ("M_IrisFace","M_SableFace")
             if args.elm:
                 candidate = baseline + ["ExplorerLinden","ExplorerElm","ExplorerIris"]
                 baseline += ["ExplorerLinden","ExplorerAsh","ExplorerIris"]

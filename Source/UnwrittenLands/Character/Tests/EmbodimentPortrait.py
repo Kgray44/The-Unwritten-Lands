@@ -12,6 +12,7 @@ HAZEL = "M_HazelFace"
 WILLOW = "M_WillowFace"
 LINDEN = "M_LindenFace"
 IRIS = "M_IrisFace"
+SABLE = "M_SableFace"
 
 
 def portrait_material(u, tools, texture, name=MATERIAL):
@@ -47,8 +48,9 @@ def portrait_material(u, tools, texture, name=MATERIAL):
     surface = {"Regions": (colors, ""), "Damp": (wet, "")}
     # Keep the earlier response at zero and expose the new finish in the
     # Material Instance editor. It never changes world lighting or exposure.
+    adaptive = name in (IRIS, SABLE)
     diffuse = node("ScalarParameter", parameter_name="FiberDiffusion",
-                   default_value=1. if name in ("M_BriarFace", HAZEL, WILLOW, LINDEN, IRIS) else 0.)
+                   default_value=1. if adaptive or name in ("M_BriarFace", HAZEL, WILLOW, LINDEN) else 0.)
     finish = {"Softness": (diffuse, "")}
     local = node("PreSkinnedPosition")
     acting = vector("FaceMotion")
@@ -63,7 +65,7 @@ return lerp(lerp(dry, sheen, rain), .165, Regions.g);
     gloss = finish
     reflection = normal_detail = ""
     fiber, arc = {}, {}
-    if name in (HAZEL, WILLOW, LINDEN, IRIS):
+    if adaptive or name in (HAZEL, WILLOW, LINDEN):
         from EmbodimentHazel import HAZEL_SKIN, HAZEL_MASK, HAZEL_SWEEP
         interp = node("VertexInterpolator")
         assert lib.connect_material_expressions(local, "", interp, "")
@@ -71,13 +73,13 @@ return lerp(lerp(dry, sheen, rain), .165, Regions.g);
                       Width=(node("ScalarParameter", parameter_name="BrowHalfWidthCm", default_value=.305), ""),
                       BrowStrength=(node("ScalarParameter", parameter_name="BrowDensity", default_value=.94), ""))
         skin_code, mask_code, sweep_code, offset = HAZEL_SKIN, HAZEL_MASK, HAZEL_SWEEP, "comb + "
-        if name in (WILLOW, LINDEN, IRIS):
+        if adaptive or name in (WILLOW, LINDEN):
             from EmbodimentWillow import WILLOW_SKIN, WILLOW_ROUGHNESS, WILLOW_SWEEP
             skin_code += WILLOW_SKIN
             sweep_code = WILLOW_SWEEP
             roughness = WILLOW_ROUGHNESS
             gloss = dict(Bind=(interp, ""), Chart=(chart, ""))
-            if name in (LINDEN, IRIS):
+            if adaptive or name == LINDEN:
                 from EmbodimentLinden import LINDEN_ARC, LINDEN_GLOSS, LINDEN_NORMAL, LINDEN_REFLECTION
                 arc = dict(Inset=(node("ScalarParameter", parameter_name="TempleInsetCm", default_value=.52), ""))
                 fiber = dict(Diffusion=(node("ScalarParameter", parameter_name="LockDiffusion", default_value=1.), ""))
@@ -89,7 +91,7 @@ return lerp(lerp(dry, sheen, rain), .165, Regions.g);
     gaze = node("VectorParameter", parameter_name="Gaze", default_value=u.LinearColor(0,0,0,0))
     pupil = "float pupil = smoothstep(.285,.35,r);"
     rotations = "float2 s = sin(Angles.xy), c = cos(Angles.xy);"
-    if name == IRIS:
+    if adaptive:
         # Two unused components of existing vector uniforms, one extra
         # material connection. Retain the iris rim and all non-eye regions.
         arc.update(Vergence=(gaze, "A"))
@@ -142,12 +144,28 @@ float lower = smoothstep(.275,.299,Chart.y);
 float mask = CoverageAlpha * (1.-fine*(.265 + .19*lash + (.16-.058*saturate(Softness))*lower));
 """ + mask_code + """return lerp(1.0, mask, coverage*(1.0-Regions.r*Regions.b));
 """, CoverageAlpha=(sample, "A"), Regions=(colors, ""), Chart=(chart, ""), **finish)
+    reflection_pins = {}
+    if name == SABLE:
+        # UE maps this low dielectric specular range to micro-occlusion at
+        # grazing angles. Evaluate the path across the underlying ribbons
+        # before their fine normal detail, so comb noise cannot modulate it.
+        reflection_pins = dict(
+            CardNormal=(node("VertexNormalWS"), ""),
+            ToViewer=(node("CameraVectorWS"), ""),
+            Depth=(node("ScalarParameter", parameter_name="FiberDepth", default_value=1.2), ""))
+        reflection += """
+// Approximate transmission through overlapping fibers as 1/(1+optical depth).
+// Excess path length is sec(theta)-1 on either side. Limit it for a finite
+// tuft at the silhouette. Depth zero restores the original Iris reflection.
+float facingCos = clamp(abs(dot(CardNormal.xyz,ToViewer.xyz)),.16,1.);
+hair *= facingCos / (facingCos + clamp(Depth,0.,3.)*(1.-facingCos));
+"""
     connect("Soft backlit fibers and moist eye surface", props.MP_SPECULAR, """
 float previous = lerp(.14, .31 + .06*Damp, saturate(SignOfFace));
 float brushed = lerp(.052, .092 + .045*saturate(Damp), saturate(SignOfFace));
 float hair = lerp(previous, brushed, saturate(Softness));
 """ + reflection + """return lerp(lerp(.34,hair,Regions.r), .53, Regions.g);
-""", SignOfFace=(side, ""), **surface, **finish, **fiber)
+""", SignOfFace=(side, ""), **surface, **finish, **fiber, **reflection_pins)
     connect("Damp skin, slick hair and eye gloss", props.MP_ROUGHNESS, """
 float rain = saturate(Damp);
 """ + roughness, **surface, **gloss)
@@ -365,8 +383,10 @@ if __name__ == "__main__":
     options = ue.SystemLibrary.get_command_line().split()
     assert "-unattended" in options and "-AuthorWanderer" in options
     try:
-        assert len(set(options) & {"-AuthorIris", "-AuthorElm", "-AuthorAsh", "-AuthorRowan", "-AuthorLinden", "-AuthorWillow", "-AuthorHazel", "-AuthorBriarFace", "-AuthorWindwardFace"}) <= 1
-        if "-AuthorIris" in options:
+        assert len(set(options) & {"-AuthorSable", "-AuthorIris", "-AuthorElm", "-AuthorAsh", "-AuthorRowan", "-AuthorLinden", "-AuthorWillow", "-AuthorHazel", "-AuthorBriarFace", "-AuthorWindwardFace"}) <= 1
+        if "-AuthorSable" in options:
+            author_finish(ue, SABLE)
+        elif "-AuthorIris" in options:
             author_finish(ue, IRIS)
         elif {"-AuthorRowan","-AuthorAsh","-AuthorElm"}.intersection(options):
             author_rowan(ue,ash="-AuthorAsh" in options,elm="-AuthorElm" in options)

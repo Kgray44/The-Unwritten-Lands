@@ -88,6 +88,13 @@ def tick(dt):
                 # Change only this pawn's surface. Keep the temple inset,
                 # the mesh, the weather clock and every spring unchanged.
                 wardrobe.portrait.get_material(0).set_scalar_parameter_value("LockDiffusion",0.)
+            if portrait_override=="M_SableFace":
+                mat = wardrobe.portrait.get_material(0)
+                if "-SableControl" in args:
+                    mat.set_scalar_parameter_value("FiberDepth",0.)
+                depth = mat.get_scalar_parameter_value("FiberDepth")
+                assert abs(depth-(0. if "-SableControl" in args else 1.2))<.001
+                u.log(f"EMBODY_FIBER depth={depth:.3f}")
             start, first, last = now, pawn, now
             coast = gs.get_actor_of_class(world, u.Island)
             coast.set_editor_property("transition_seconds", 3.)
@@ -131,7 +138,7 @@ def tick(dt):
             assert math.isfinite(shift) and shift <= 2.501
             samples.append(wet)
             if index % 24 == 0:
-                if portrait_override in ("M_LindenFace","M_IrisFace"):
+                if portrait_override in ("M_LindenFace","M_IrisFace","M_SableFace"):
                     face = wardrobe.portrait.get_material(0)
                     inset = face.get_scalar_parameter_value("TempleInsetCm")
                     diffusion = face.get_scalar_parameter_value("LockDiffusion")

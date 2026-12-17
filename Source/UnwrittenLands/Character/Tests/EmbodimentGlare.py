@@ -46,7 +46,7 @@ def reel(path):
     if len(samples)!=13 or any(int(s[0])!=24*i or float(s[3])!=45 for i,s in enumerate(samples)):
         raise ValueError("Mismatched lens readings")
     control = "-lindensheencontrol" in {k.lower() for k in args}
-    if face in ("M_LindenFace","M_IrisFace"):
+    if face in ("M_LindenFace","M_IrisFace","M_SableFace"):
         surface = re.findall(r"EMBODY_FINISH frame=(\d+) inset=([\d.]+) diffusion=([\d.]+)",text)
         if surface!=[(str(24*i),"0.520","0.000" if control else "1.000") for i in range(13)]:
             raise ValueError("Linden material readings missing or mismatched")
@@ -54,6 +54,12 @@ def reel(path):
             face += " sheen control"
     elif control:
         raise ValueError("Linden required for sheen control")
+    if face=="M_SableFace":
+        flat = "-SableControl" in args
+        if re.findall(r"EMBODY_FIBER depth=([\d.]+)",text) != ["0.000" if flat else "1.200"]:
+            raise ValueError("Missing or mismatched FiberDepth")
+        if flat:
+            face+=" control"
     model = fitted_head(args)
     if model in ("SM_RowanFace","SM_AshFace","SM_ElmFace"):
         if control:
