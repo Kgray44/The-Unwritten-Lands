@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "ExplorerDynamics.h"
 #include "ExplorerGear.generated.h"
 
 enum class EVisibilityBasedAnimTickOption : uint8;
@@ -10,6 +11,29 @@ class UExplorerWardrobe;
 class USkeletalMeshComponent;
 class UMaterialInstanceDynamic;
 class UStaticMeshComponent;
+
+// Updated directly before the motion component broadcasts OnFootPlant.
+// PhysicalSurface is the project's EPhysicalSurface index (0 is default).
+USTRUCT(BlueprintType)
+struct FExplorerFooting
+{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly, Category="Footing")
+    bool bLeft = false;
+    UPROPERTY(BlueprintReadOnly, Category="Footing")
+    uint8 PhysicalSurface = 0;
+    UPROPERTY(BlueprintReadOnly, Category="Footing")
+    bool bHasEnvironment = false;
+    UPROPERTY(BlueprintReadOnly, Category="Footing")
+    bool bCreek = false;
+    UPROPERTY(BlueprintReadOnly, Category="Footing")
+    double ServerSeconds = -1.;
+    UPROPERTY(BlueprintReadOnly, Category="Footing")
+    float GroundWetness = 0.f;
+    UPROPERTY(BlueprintReadOnly, Category="Footing")
+    float WaterDepthCm = 0.f;
+};
 
 // Cosmetic follower. Always optional. No inventory, pawn collision or network tick.
 UCLASS(ClassGroup=(Character), meta=(BlueprintSpawnableComponent))
@@ -39,6 +63,12 @@ public:
     // Called after the controller has set the original mesh's owner visibility.
     bool ShowNearBody(bool bFirstPerson);
     void Cover(UExplorerWardrobe* Outfit);
+    void RecordPlant(bool bLeft, const FHitResult& Sole);
+
+    UPROPERTY(BlueprintReadOnly, Transient, Category="Footing")
+    FExplorerFooting LastFooting;
+    UPROPERTY(EditAnywhere, Category="Footing")
+    bool bWetBootsOnPlant = true;
 
     UPROPERTY(BlueprintReadOnly, Transient, Category="Fabric")
     TObjectPtr<USkeletalMeshComponent> NearBody;
@@ -90,4 +120,5 @@ private:
     TWeakObjectPtr<AIsland> Island;
     double LastSample = -1.;
     FGuid SampleWorld;
+    ExplorerDynamics::FBootContact PendingBoot;
 };

@@ -10,6 +10,33 @@ int main()
 {
     using namespace ExplorerDynamics;
     const double Invalid = std::numeric_limits<double>::quiet_NaN();
+    assert(SoleDepth(false, 30., 0.)==0.);
+    assert(SoleDepth(true, Invalid, 20.)==0.);
+    assert(SoleDepth(true, 25., Invalid)==0.);
+    assert(SoleDepth(true, 10000., 10020.)==0.);
+    assert(SoleDepth(true, -12., -15.)==3.);
+    FBootContact Boot;
+    for (double Time : {0., -.1, .251, Invalid})
+    {
+        Boot.Record(15.);
+        assert(Boot.Apply(.04, Time)==.04);
+        assert(Boot.Apply(.04, .10)==.04);
+    }
+    for (double Dt : {1./15., .1, .15, .25})
+    {
+        Boot.Record(3.);
+        Boot.Record(Invalid);
+        Boot.Record(-1.);
+        Boot.Record(.2);
+        assert(Boot.Apply(0., Dt)==.09);
+        assert(Boot.Apply(0., Dt)==0.);
+        Boot.Record(12.);
+        Boot.Record(4.);
+        assert(Boot.Apply(.12, Dt)==.18);
+        Boot.Record(22.);
+        assert(Boot.Apply(.8, Dt)==.8);
+    }
+    std::printf("EXPLORER_BOOT PASS dry support, shallow and deep water, contact retention and expiry\n");
     assert(Wetness(-1, 0, 0, 1, 1) == 0);
     assert(Wetness(2, 0, 0, 1, 1) == 1);
     assert(Wetness(.5, 1, -1, 1, 1) == .5);

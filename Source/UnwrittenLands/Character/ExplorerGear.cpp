@@ -12,6 +12,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Kismet/GameplayStatics.h"
 
 UExplorerGear::UExplorerGear()
 {
@@ -64,6 +65,25 @@ void UExplorerGear::BeginPlay()
     Pack->SetOwnerNoSee(Body->bOwnerNoSee);
     Pack->RegisterComponent();
     Cloth = Pack->CreateDynamicMaterialInstance(0);
+}
+
+void UExplorerGear::RecordPlant(bool bLeft, const FHitResult& Sole)
+{
+    LastFooting = {};
+    LastFooting.bLeft = bLeft;
+    LastFooting.PhysicalSurface = uint8(UGameplayStatics::GetSurfaceType(Sole));
+    // The normal exposure tick resolves the island. No extra search or
+    // per-frame query, no contact carried across a world change.
+    if (!bHasSample || !Island.IsValid() || !Island->Ready || Island->WorldId != SampleWorld) return;
+    const FIslandSample AtFoot = Island->SampleEnvironment(Sole.ImpactPoint);
+    if (!AtFoot.bValid || !FMath::IsFinite(AtFoot.Wetness)) return;
+    LastFooting.bHasEnvironment = true;
+    LastFooting.ServerSeconds = AtFoot.ServerSeconds;
+    LastFooting.GroundWetness = FMath::Clamp(AtFoot.Wetness, 0.f, 1.f);
+    LastFooting.WaterDepthCm = float(ExplorerDynamics::SoleDepth(
+        AtFoot.Water.Valid, AtFoot.Water.SurfaceZ, Sole.ImpactPoint.Z));
+    LastFooting.bCreek = LastFooting.WaterDepthCm > 0.f && AtFoot.Water.IsCreek;
+    PendingBoot.Record(LastFooting.WaterDepthCm);
 }
 
 void UExplorerGear::Cover(UExplorerWardrobe* Outfit)
@@ -157,6 +177,9 @@ void UExplorerGear::TickComponent(float Delta, ELevelTick Type, FActorComponentT
 {
     Super::TickComponent(Delta, Type, Tick);
     auto* Walker = CastChecked<ACharacter>(GetOwner());
+    // Consume each brief contact at most once, even after missing samples.
+    auto Touch = PendingBoot;
+    PendingBoot = {};
     bHasSample = false;
     bWaterContact = false;
     auto* Body = Walker->GetMesh();
@@ -182,6 +205,7 @@ void UExplorerGear::TickComponent(float Delta, ELevelTick Type, FActorComponentT
     if (SampleWorld != Island->WorldId)
     {
         SampleWorld = Island->WorldId;
+        LastFooting = {};
         LastSample = -1.;
         FabricWetness = BootWetness = Air.Wetness;
         StrapOffset = FVector::ZeroVector;
@@ -200,6 +224,7 @@ void UExplorerGear::TickComponent(float Delta, ELevelTick Type, FActorComponentT
     FabricWetness = float(ExplorerDynamics::Wetness(FabricWetness, 1., Seconds, Supply, Rate));
     BootWetness = float(ExplorerDynamics::Wetness(BootWetness, bWaterContact ? 1. : Air.Rain, Seconds,
                                                 bWaterContact ? 3. : Uptake, Rate));
+    if (bWetBootsOnPlant) BootWetness = float(Touch.Apply(BootWetness, Seconds));
     if (Wardrobe.IsValid()) Wardrobe->Sample(*Island.Get(), Air, Seconds);
     if (IsValid(Layers))
     {

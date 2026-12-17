@@ -130,12 +130,15 @@ void UExplorerMotion::TickComponent(float Delta, ELevelTick Type, FActorComponen
             ++SupportChecks;
             FHitResult Sole;
             FCollisionQueryParams Query(SCENE_QUERY_STAT(ExplorerFootPlant), false, Walker);
+            if (!LocalGear.IsValid()) LocalGear = Walker->FindComponentByClass<UExplorerGear>();
+            Query.bReturnPhysicalMaterial = LocalGear.IsValid();
             if (!GetWorld()->LineTraceSingleByChannel(Sole, Point+FVector(0,0,6), Point-FVector(0,0,10),
                                                        ECC_Visibility, Query) || !Move->IsWalkable(Sole))
                 return;
             ++Contacts;
             LastSupport = Sole.ImpactPoint;
             LastSupportNormal = Sole.ImpactNormal;
+            if (LocalGear.IsValid()) LocalGear->RecordPlant(LeftFoot, Sole);
             OnFootPlant.Broadcast(LeftFoot, LastSupport);
         }
     };

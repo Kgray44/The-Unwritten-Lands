@@ -18,6 +18,36 @@ inline double Wetness(double Initial, double Rain, double Seconds, double Uptake
     return std::clamp(Wet + (Supply/Rate - Wet) * -std::expm1(-Rate * Seconds), 0., 1.);
 }
 
+// The sole trace can touch running water before the capsule centre does.
+// Both heights are absolute world centimetres. A bridge or dry rock above
+// the surface has zero depth, even over a deep section of a creek.
+inline double SoleDepth(bool WaterValid, double SurfaceZ, double SupportZ)
+{
+    const double Depth = SurfaceZ - SupportZ;
+    return WaterValid && std::isfinite(Depth) ? std::max(0., Depth) : 0.;
+}
+
+// Boots currently share one material. A brief touch wets just a fraction
+// of the pair, up to the welt at 6 cm. Keep the strongest recent imprint,
+// never add two impulses or integrate the same interval a second time.
+struct FBootContact
+{
+    double Minimum = 0.;
+
+    void Record(double Depth)
+    {
+        if (!std::isfinite(Depth)) return;
+        Minimum = std::max(Minimum, .18 * std::clamp(Depth / 6., 0., 1.));
+    }
+
+    double Apply(double Wet, double Seconds)
+    {
+        const double Pending = Minimum;
+        Minimum = 0.;
+        return Seconds > 0. && Seconds <= .25 ? std::max(Wet, Pending) : Wet;
+    }
+};
+
 // Damped support at the nape (0) and temples (1 and 2). The response
 // uses the same coefficients in the Unreal vector and scalar fixtures.
 // Air is metres per second relative to each root. Drift is centimetres.
