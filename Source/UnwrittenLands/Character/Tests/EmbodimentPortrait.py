@@ -15,6 +15,7 @@ IRIS = "M_IrisFace"
 SABLE = "M_SableFace"
 SMILE = "M_SmileFace"
 CHESTNUT = "M_ChestnutFace"
+LARK = "M_LarkFace"
 
 
 def portrait_material(u, tools, texture, name=MATERIAL):
@@ -50,7 +51,7 @@ def portrait_material(u, tools, texture, name=MATERIAL):
     surface = {"Regions": (colors, ""), "Damp": (wet, "")}
     # Keep the earlier response at zero and expose the new finish in the
     # Material Instance editor. It never changes world lighting or exposure.
-    adaptive = name in (IRIS, SABLE, SMILE, CHESTNUT)
+    adaptive = name in (IRIS, SABLE, SMILE, CHESTNUT, LARK)
     diffuse = node("ScalarParameter", parameter_name="FiberDiffusion",
                    default_value=1. if adaptive or name in ("M_BriarFace", HAZEL, WILLOW, LINDEN) else 0.)
     finish = {"Softness": (diffuse, "")}
@@ -90,7 +91,24 @@ return lerp(lerp(dry, sheen, rain), .165, Regions.g);
                 reflection, normal_detail = LINDEN_REFLECTION, LINDEN_NORMAL
                 roughness = WILLOW_ROUGHNESS.replace("return lerp(", LINDEN_GLOSS+"return lerp(")
                 assert roughness.count(LINDEN_GLOSS)==1
-    if name == CHESTNUT:
+    if name in (CHESTNUT,LARK):
+        # Height alone would collapse the highest locks onto a single
+        # offset. At the part, measure distance from the moving pole in
+        # the scalp plane. Blend back into the lower rows above the ear.
+        crown = ""
+        if name==LARK:
+            crown = """
+    float radius = length(LocalCm.xy);
+    row = lerp(row, min(radius/8.6,1.4),smoothstep(11.5,16.5,LocalCm.z));
+"""
+            normal_detail += """
+// Small groups break up the broad sheet of reflected light, including
+// the base. Fade before the spacing falls below a few screen pixels.
+float resolvedGroup = 1.-smoothstep(1.8,5.4,fwidth(px.x));
+float bend = .57*px.x + .79*sin(.071*px.y+.08*px.x);
+tilt += Regions.r * resolvedGroup * (.066+.025*Regions.b) * sin(bend);
+"""
+
         arc["Flow"] = (node("TextureObjectParameter",parameter_name="HairFlow",texture=texture),"")
         arc["FullCut"] = (node("ScalarParameter",parameter_name="UseHairFlow",default_value=0.),"")
         # Map both layers in continuous head space. Never multiply this
@@ -101,7 +119,7 @@ if (FullCut > .5 && Strand > .0)
 {
     float azimuth = atan2(LocalCm.y,LocalCm.x+.00001)*.15915494309;
     float row = clamp((17.-LocalCm.z)*.25,0.,6.);
-    float2 fieldUV = float2(azimuth+(.5/24.),(row+.5)/14.);
+""" + crown + """    float2 fieldUV = float2(azimuth+(.5/24.),(row+.5)/14.);
     float3 baseField = Texture2DSampleLevel(Flow,FlowSampler,fieldUV,0).rgb;
     float3 endsField = Texture2DSampleLevel(Flow,FlowSampler,fieldUV+float2(0.,.5),0).rgb;
     // Loose strands leave the surrounding layer smoothly near their
@@ -151,6 +169,12 @@ float resolveComb = 1.-smoothstep(2.2,6.0,fwidth(a));
 float group = sin(.451*a+.56*comb+.39*sin(.043*b));
 float fibers = group*(.186+.067*comb) + .086*(.5-group*group);
 lock *= 1.+strength*Regions.b*resolveComb*fibers*(1.-.28*rain);
+"""
+        if name==LARK:
+            skin_code += """
+// Carry a coarser group through the inner locks, even when wet.
+float waveBand = sin(.246*a+.77*group+.59*sin(.035*b+.022*a));
+lock *= 1.+strength*(1.-smoothstep(4.,9.,fwidth(a)))*(.148-.042*Regions.b)*waveBand;
 """
     gaze = node("VectorParameter", parameter_name="Gaze", default_value=u.LinearColor(0,0,0,0))
     pupil = "float pupil = smoothstep(.285,.35,r);"
@@ -209,7 +233,7 @@ float mask = CoverageAlpha * (1.-fine*(.265 + .19*lash + (.16-.058*saturate(Soft
 """ + mask_code + """return lerp(1.0, mask, coverage*(1.0-Regions.r*Regions.b));
 """, CoverageAlpha=(sample, "A"), Regions=(colors, ""), Chart=(chart, ""), **finish)
     reflection_pins = {}
-    if name in (SABLE, SMILE, CHESTNUT):
+    if name in (SABLE, SMILE, CHESTNUT, LARK):
         # UE maps this low dielectric specular range to micro-occlusion at
         # grazing angles. Evaluate the path across the underlying ribbons
         # before their fine normal detail, so comb noise cannot modulate it.
@@ -244,7 +268,7 @@ float tilt = Regions.r * (.178+.044*Damp) * resolved * fine;
 """ + normal_detail + """return normalize(float3(tilt,.18*tilt,1.));
 """, Chart=(chart, ""), **surface, **fiber)
     smile_code, lids = "", {}
-    if name in (SMILE, CHESTNUT):
+    if name in (SMILE, CHESTNUT, LARK):
         lids = {"LidLiftCm": (node("ScalarParameter", parameter_name="SmileLiftCm", default_value=.08), "")}
         smile_code = """
 // Follow the fitted lower lid in head space, including the roots of the
@@ -464,8 +488,10 @@ if __name__ == "__main__":
     options = ue.SystemLibrary.get_command_line().split()
     assert "-unattended" in options and "-AuthorWanderer" in options
     try:
-        assert len(set(options) & {"-AuthorLark", "-AuthorWren", "-AuthorChestnut", "-AuthorSmile", "-AuthorSable", "-AuthorIris", "-AuthorElm", "-AuthorAsh", "-AuthorRowan", "-AuthorLinden", "-AuthorWillow", "-AuthorHazel", "-AuthorBriarFace", "-AuthorWindwardFace"}) <= 1
-        if "-AuthorChestnut" in options:
+        assert len(set(options) & {"-AuthorLarkFinish", "-AuthorLark", "-AuthorWren", "-AuthorChestnut", "-AuthorSmile", "-AuthorSable", "-AuthorIris", "-AuthorElm", "-AuthorAsh", "-AuthorRowan", "-AuthorLinden", "-AuthorWillow", "-AuthorHazel", "-AuthorBriarFace", "-AuthorWindwardFace"}) <= 1
+        if "-AuthorLarkFinish" in options:
+            author_finish(ue,LARK)
+        elif "-AuthorChestnut" in options:
             author_finish(ue, CHESTNUT)
         elif "-AuthorSmile" in options:
             author_finish(ue, SMILE)

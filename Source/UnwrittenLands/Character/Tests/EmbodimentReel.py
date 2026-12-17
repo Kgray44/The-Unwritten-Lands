@@ -88,11 +88,11 @@ def tick(dt):
                 # Change only this pawn's surface. Keep the temple inset,
                 # the mesh, the weather clock and every spring unchanged.
                 wardrobe.portrait.get_material(0).set_scalar_parameter_value("LockDiffusion",0.)
-            if portrait_override=="M_ChestnutFace":
+            if portrait_override in ("M_ChestnutFace","M_LarkFace"):
                 contrast = wardrobe.portrait.get_material(0).get_scalar_parameter_value("CombContrast")
                 assert abs(contrast-.86)<.001
                 u.log(f"EMBODY_COMB contrast={contrast:.3f}")
-            if portrait_override in ("M_SableFace","M_SmileFace","M_ChestnutFace"):
+            if portrait_override in ("M_SableFace","M_SmileFace","M_ChestnutFace","M_LarkFace"):
                 mat = wardrobe.portrait.get_material(0)
                 flat = "-sablecontrol" in args
                 if flat:
@@ -162,14 +162,14 @@ def tick(dt):
         tilt = "-tiltreel" in args
         full = "-explorerfullhair" in args
         if tilt or full or "-explorerdrapehair" in args:
-            assert turning and portrait_override=="M_ChestnutFace"
+            assert turning and portrait_override in ("M_ChestnutFace","M_LarkFace")
             enabled = full or "-explorerdrapehair" in args
             gravity = wardrobe.get_editor_property("hair_gravity")
             assert abs(gravity-(.86 if enabled else 0.))<.001
             assert wardrobe.get_editor_property("fit_hair_at_jaw")==enabled
             assert wardrobe.portrait.get_material(0).get_scalar_parameter_value("JawContact")==float(enabled)
         if turning:
-            assert portrait_override in ("M_SmileFace","M_ChestnutFace") and fitted_head(args) in ("SM_WrenFace","SM_LarkFace")
+            assert portrait_override in ("M_SmileFace","M_ChestnutFace","M_LarkFace") and fitted_head(args) in ("SM_WrenFace","SM_LarkFace")
             if index == -72:
                 original_face = wardrobe.portrait.get_material(0)
             assert original_face == wardrobe.portrait.get_material(0)

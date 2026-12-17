@@ -16,7 +16,7 @@ def read(path, active):
     material, frames, _ = reel(path)
     text = path.read_text(encoding="utf-8-sig", errors="replace")
     args = re.search(r"LogInit: Command Line: (.+)", text)[1].lower().split()
-    if (material not in ("M_SmileFace Wren","M_ChestnutFace Wren","M_ChestnutFace Lark") or "-turnreel" not in args or
+    if (material not in ("M_SmileFace Wren","M_ChestnutFace Wren","M_LarkFace Lark") or "-turnreel" not in args or
             ("-explorerswing" in args)!=active or "-smilereel" in args):
         raise ValueError("Use the Wren cut with Smile or Chestnut and -TurnReel, baseline first")
     switches = {k for k in args if k.startswith("-") and

@@ -14,12 +14,14 @@ from EmbodimentPortrait import remove_clear_shell
 from EmbodimentTresses import append_wren
 
 
-def sample(points,loose,weights,nodes):
+def sample(points,loose,weights,nodes,lark=False):
     """The vertex expression and bilinear fetch, including the azimuth seam."""
     grid = np.array(nodes,dtype=np.float16).astype(float).reshape(14,24,3)
     x,y,z = points.T
     u = np.arctan2(y,x+.00001)*(.15915494309*24.)
     v = np.clip((17.-z)*.25,0.,6.)
+    if lark:
+        v += (np.minimum(np.hypot(x,y)/8.6,1.4)-v)*smooth(11.5,16.5,z)
     j,k = np.floor(u).astype(int),np.floor(v).astype(int)
     def mix(a,b,t):
         return a+(b-a)*t[:,None]
@@ -80,7 +82,7 @@ def coverage(cases,lark=False):
     distortion = []
     observed = []
     for i,nodes in cases:
-        shift = sample(p,loose,w,nodes)
+        shift = sample(p,loose,w,nodes,lark)
         assert np.isfinite(shift).all()
         observed.append(shift)
         q = p+shift
@@ -88,6 +90,15 @@ def coverage(cases,lark=False):
         distortion.append(np.max(np.abs(ratio-1.)))
     print("Max relative length change at crown above 14 cm",round(max(distortion),4))
     assert max(distortion)<.20
+    if lark:
+        # The top of the underlayer used to translate as one piece.
+        # Check differential bending, excluding every loose strand.
+        part = (z>=17.)&(loose==0)
+        assert part.sum()==68
+        span = np.ptp(np.asarray(observed)[:,part],axis=1)
+        peak = np.max(np.linalg.norm(span,axis=1))
+        print("Spread of displacements over the highest 68 base vertices in mm",round(10*peak,3))
+        assert peak>.01
     movement = np.linalg.norm(np.ptp(observed,axis=0),axis=1)
     for name,mask in masks.items():
         for layer in (0,1):
@@ -124,7 +135,7 @@ def jaw(cases,moisture=None,lark=False):
     tool = Probe(lark)
     for index,nodes in cases:
         wet = moisture[index] if moisture is not None else float(index==1 or index>=110)
-        flow = sample(tool.p,np.ones_like(tool.w),tool.w,nodes)
+        flow = sample(tool.p,np.ones_like(tool.w),tool.w,nodes,lark)
         before = displace(tool.p,tool.w,np.zeros((3,3)),wet*.76,.45)+flow
         tool.check(before)
     tool.summary()

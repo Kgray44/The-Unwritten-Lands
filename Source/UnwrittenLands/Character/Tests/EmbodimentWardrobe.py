@@ -123,7 +123,7 @@ def tick(dt):
                 assert abs(face.get_scalar_parameter_value("BrowDensity")-.94) < .001
                 assert abs(face.get_scalar_parameter_value("BrowHalfWidthCm")-.305) < .001
                 label = portrait_override[2:-4].upper()
-                if label=="CHESTNUT":
+                if label in ("CHESTNUT","LARK"):
                     assert abs(face.get_scalar_parameter_value("CombContrast")-.86)<.001
                     enabled = "-ExplorerDrapeHair" in args or "-ExplorerFullHair" in args
                     gravity = outfit.get_editor_property("hair_gravity")
