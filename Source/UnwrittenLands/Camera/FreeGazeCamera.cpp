@@ -1,4 +1,7 @@
 #include "FreeGazeCamera.h"
+#include "GazeProjection.h"
+#include "Math/InverseRotationMatrix.h"
+#include "Math/RotationMatrix.h"
 #include "../Horizon.h"
 #include "../Character/ExplorerGear.h"
 #include "../Character/ExplorerExpression.h"
@@ -112,6 +115,7 @@ EGazePhase UFreeGazeCamera::Request(UActorComponent* Owner, const FGazeRequest& 
     Instrument = Owner;
     Out = {this, ++Generation};
     Optics = Spec;
+    bProjectionDirty = true;
     bReady = false;
     return EGazePhase::Accepted;
 }
@@ -121,6 +125,7 @@ bool UFreeGazeCamera::Update(UActorComponent* Owner, FGazeToken Token, const FGa
     if (!Spec.Valid() || !Matches(Owner, Token)) return false;
     if (Spec==Optics) return true;
     Optics = Spec;
+    bProjectionDirty = true;
     bReady = false;
     return true;
 }
@@ -144,6 +149,7 @@ void UFreeGazeCamera::Cancel()
 {
     Instrument.Reset();
     Optics = {};
+    bProjectionDirty = true;
     bReady = false;
 }
 
@@ -452,7 +458,8 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         Intent.Predicted.Rotation.Pitch = FMath::Clamp(Aim.Pitch+Intent.OrbitDegreesPerSecond.Y*Horizon,-89.9,89.9);
         Intent.Predicted.Location += ((Last.Location-Before.Location)*(Horizon/Dt)).GetClampedToMaxSize(180.);
     }
-    Intent.Predicted.HorizontalFov = Raised ? LensFov : float(Fov);
+    if (!Intent.bCut) Intent.Predicted.HorizontalFov = Raised ? LensFov : float(Fov);
+    bProjectionDirty = false;
     bReset = false;
     return false;
 }
@@ -461,12 +468,57 @@ bool UFreeGazeCamera::ReadIntent(FGazeIntent& Out, FSceneViewProjectionData& Pro
 {
     // On demand only, after the camera cache has been committed. Per-view
     // output resolution is independent of any requested capture dimensions.
-    if (bReset || !Walker.IsValid() || Walker.Get()!=ActiveWalker() || Last.Frame!=GFrameCounter)
+    Out = {};
+    Projection = {};
+    if (bReset || bProjectionDirty || !Walker.IsValid() || Walker.Get()!=ActiveWalker() || Last.Frame!=GFrameCounter)
         return false;
     auto* Local = CameraOwner->GetOwningPlayerController()->GetLocalPlayer();
     if (!Local->ViewportClient || !Local->ViewportClient->Viewport ||
         !Local->GetProjectionData(Local->ViewportClient->Viewport,Projection) ||
-        !Projection.ViewOrigin.Equals(Last.Location,.1)) return false;
+        !Projection.IsValidViewRectangle() || !Projection.ViewOrigin.Equals(Last.Location,.1)) return false;
     Out = Intent;
+    return true;
+}
+
+bool UFreeGazeCamera::ReadFrusta(FGazeIntent& Out, FreeGaze::FViewPair& Views) const
+{
+    Out = {};
+    Views = {};
+    FSceneViewProjectionData Actual;
+    FGazeIntent Sample;
+    if (!ReadIntent(Sample,Actual) || !Actual.IsPerspectiveProjection()) return false;
+    const auto& Cached = CameraOwner->GetCameraCacheView();
+    if (!Cached.Rotation.Equals(Sample.Current.Rotation,.01) ||
+        !FMath::IsNearlyEqual(Cached.FOV,Sample.Current.HorizontalFov,.01f)) return false;
+
+    const auto Fill = [](FreeGaze::FCameraFrustum& To, const FSceneViewProjectionData& From)
+    {
+        const FVector P = From.ViewOrigin;
+        const FMatrix VP = From.ComputeViewProjectionMatrix();
+        return To.Set(VP.M,{P.X,P.Y,P.Z});
+    };
+    FreeGaze::FViewPair Pair;
+    if (!Fill(Pair.Current,Actual)) return false;
+    Pair.Frame = Sample.Current.Frame;
+    Pair.Cut = Sample.bCut;
+    if (Pair.Cut)
+    {
+        Sample.Predicted = Sample.Current;
+        Pair.Predicted = Pair.Current;
+    }
+    else
+    {
+        FSceneViewProjectionData Future = Actual;
+        Future.ViewOrigin = Sample.Predicted.Location;
+        Future.ViewRotationMatrix = FInverseRotationMatrix(Sample.Predicted.Rotation)*
+            FRotationMatrix(Sample.Current.Rotation)*Actual.ViewRotationMatrix;
+        const double Scale = FreeGaze::ZoomScale(Sample.Current.HorizontalFov,Sample.Predicted.HorizontalFov);
+        if (!(Scale>0.)) return false;
+        Future.ProjectionMatrix.M[0][0] *= Scale;
+        Future.ProjectionMatrix.M[1][1] *= Scale;
+        if (!Fill(Pair.Predicted,Future)) return false;
+    }
+    Out = Sample;
+    Views = Pair;
     return true;
 }

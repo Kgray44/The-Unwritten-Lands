@@ -9,6 +9,7 @@
 class ACharacter;
 class UFreeGazeCamera;
 class USpringArmComponent;
+namespace FreeGaze { struct FViewPair; }
 
 struct FGazeToken
 {
@@ -85,6 +86,9 @@ public:
     FGazeToken ProbeToken;
 #endif
     bool ReadIntent(FGazeIntent& Out, struct FSceneViewProjectionData& Projection) const;
+    // Optional O11 handoff for standard mono views. Query after camera cache update.
+    // Matrices map absolute world metres to clip space. Keep stock coverage on false.
+    bool ReadFrusta(FGazeIntent& Out, FreeGaze::FViewPair& Views) const;
     virtual bool ProcessViewRotation(AActor* Target, float Dt, FRotator& Rotation, FRotator& Delta) override;
     virtual bool ModifyCamera(float Dt, FMinimalViewInfo& View) override;
 
@@ -132,6 +136,7 @@ private:
     FVector LensOffset = FVector::ZeroVector;
     bool bNearBody = false;
     bool bReady = false;
+    bool bProjectionDirty = true;
     FVector Previous = FVector::ZeroVector, Offset = FVector::ZeroVector;
     FRotator Orbit = FRotator::ZeroRotator;
     double Distance = 0.;
