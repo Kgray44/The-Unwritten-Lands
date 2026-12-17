@@ -82,13 +82,22 @@ private:
     FieldKit::Optics Lens;
     UPROPERTY(ReplicatedUsing=OnIntent) uint8 SharedIntent = 0;
     UFUNCTION() void OnIntent();
-    UFUNCTION(Server,Reliable) void ServerIntent(uint8 Next);
-    UFUNCTION(Client,Reliable) void Reconcile(uint8 Accepted);
+    UFUNCTION(Server,Reliable) void ServerIntent(uint8 Next,uint32 Sequence);
+    UFUNCTION(Client,Reliable) void Reconcile(uint8 Accepted,uint32 Sequence);
     UFUNCTION() void DriverChanged(APawn* Pawn,AController* Before,AController* After);
     TWeakObjectPtr<AHorizonController> Driver;
     TWeakObjectPtr<UFieldOpticalTrial> Trial;
     TWeakObjectPtr<UFieldGripTrial> Hands;
-    FDelegateHandle DrawHandle;
+    FDelegateHandle DrawHandle, RenderHandle;
+    uint32 Prediction = 0;
+    uint64 ShutterFrame = 0;
+    void Rendered(class FViewport* Viewport);
+    bool Looking() const { return Trial.IsValid() || GazeId!=0; }
+    TWeakObjectPtr<UCameraModifier> Coordinator;
+    uint64 GazeId = 0;
+    double AwaitSince = 0.;
+    bool Gaze(AHorizonController& PC,bool Initial);
+    void EndGaze();
     FVector LastPosition = FVector::ZeroVector;
     bool RestoreThird = false;
     bool Applied = false;

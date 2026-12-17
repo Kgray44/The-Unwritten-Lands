@@ -3,6 +3,16 @@
 #include "../UI/WayfinderPreferences.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/Canvas.h"
+#include "Engine/GameInstance.h"
+#include "Engine/GameViewportClient.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "CanvasItem.h"
+#if __has_include("../Camera/FreeGazeCamera.h")
+#include "../Camera/FreeGazeCamera.h"
+#define FIELD_HAS_COORDINATOR 1
+#else
+#define FIELD_HAS_COORDINATOR 0
+#endif
 #include "Engine/Engine.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -43,9 +53,55 @@ bool UFieldOpticalTrial::ModifyCamera(float,FMinimalViewInfo& View)
     return false;
 }
 
+bool UFieldCamera::Gaze(AHorizonController& PC,bool Initial)
+{
+#if FIELD_HAS_COORDINATOR
+    auto* Camera=UFreeGazeCamera::Find(&PC);
+    if (!Camera || !Lens.Valid()) return false;
+    FGazeRequest Spec;
+    Spec.HorizontalFov=Lens.Degrees();
+    Spec.FocusCm=Lens.FocusCm;
+    Spec.FStop=Lens.FStop;
+    Spec.ExposureEV=Lens.Bias;
+    Spec.SensorMm=Lens.SensorMm;
+    if (Lens.Kelvin) Spec.Kelvin=Lens.Kelvin;
+    if (auto* Client=GetWorld()->GetGameViewport(); Client && Client->Viewport)
+        Spec.OutputPixels=Client->Viewport->GetRenderTargetTextureSizeXY();
+    FGazeToken Token{Camera,GazeId};
+    if (Initial)
+    {
+        if (Camera->Request(this,Spec,Token)==EGazePhase::Rejected) return false;
+        Coordinator=Camera;
+        GazeId=Token.Generation;
+        AwaitSince=FPlatformTime::Seconds();
+        Applied=false;
+        return true;
+    }
+    if (Camera!=Coordinator.Get()) return false;
+    FGazeView Effective;
+    const auto State=Camera->Observe(this,Token,Effective);
+    if (State==EGazePhase::Rejected) return false;
+    Applied=State==EGazePhase::Ready && !Effective.bObstructed;
+    if (Applied) AwaitSince=FPlatformTime::Seconds();
+    return FPlatformTime::Seconds()-AwaitSince<1.5 && Camera->Update(this,Token,Spec);
+#else
+    return false;
+#endif
+}
+
+void UFieldCamera::EndGaze()
+{
+#if FIELD_HAS_COORDINATOR
+    if (auto* Camera=Cast<UFreeGazeCamera>(Coordinator.Get())) Camera->Release(this,{Camera,GazeId});
+#endif
+    Coordinator.Reset();
+    GazeId=0;
+}
+
 bool UFieldCamera::Acquire(AHorizonController& PC)
 {
     if (!PC.PlayerCameraManager || Trial.IsValid()) return false;
+    if (FParse::Param(FCommandLine::Get(),TEXT("FreeGaze"))) return Gaze(PC,true);
     RestoreThird=!PC.LocalWalkState().bFirstPerson;
     if (RestoreThird) PC.ToggleView();
     if (!PC.LocalWalkState().bFirstPerson) { RestoreThird=false; return false; }
@@ -58,6 +114,7 @@ bool UFieldCamera::Acquire(AHorizonController& PC)
 
 void UFieldCamera::Release()
 {
+    EndGaze();
     auto* PC=Driver.Get();
     if (Trial.IsValid())
     {
@@ -115,7 +172,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     }
     if (Action.Goal==Intent::Stowed) return;
     // Core already routes the remapped physical Inspect key to logical RMB.
-    if (Trial.IsValid() && !PC.LocalWalkState().bFirstPerson)
+    if (Trial.IsValid() && !PC.GetCharacter()->GetMesh()->bOwnerNoSee)
     {
         RestoreThird=false;
         Select(Intent::Held);
@@ -163,18 +220,26 @@ void UFieldCamera::Notice(const FString& Text)
 
 void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
 {
+    if (!Looking() && MessageUntil<=FPlatformTime::Seconds()) return;
     auto* PC=Driver.Get();
-    if (!PC || !Canvas || PC->GetHUD()!=HUD || PC->LocalWalkState().bCleanView ||
+    auto* Overlay=Cast<AWaymarkHUD>(HUD);
+    if (!PC || !Canvas || !Overlay || PC->GetHUD()!=HUD || !PC->GetLocalPlayer() ||
+        PC->GetGameInstance()->GetLocalPlayers().Num()!=1 || Overlay->CleanView || Overlay->GuideOpen ||
+        Overlay->CaptureFrame==GFrameCounter || (Looking() && Display==2) ||
         FScreenshotRequest::IsScreenshotRequested() || PC->bShowMouseCursor || !GEngine) return;
     const float W=Canvas->SizeX,H=Canvas->SizeY;
     const auto* Pref=PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>();
-    const float Scale=FMath::Clamp(H/800.f,.85f,2.f)*(Pref ? Pref->Options.Scale*.01f : 1.f);
+    const float Scale=FMath::Min(W/580.f,FMath::Clamp(H/800.f,.85f,2.f)*(Pref ? Pref->Options.Scale*.01f : 1.f));
     auto Text=[&](const FString& Value,float X,float Y)
     {
-        Canvas->SetDrawColor(FColor(255,241,204));
-        Canvas->DrawText(GEngine->GetMediumFont(),Value,X,Y,Scale,Scale);
+        FCanvasTextItem Label(FVector2D(X,Y),FText::FromString(Value),GEngine->GetMediumFont(),
+            Pref && Pref->Options.HighContrast ? FLinearColor::White : FLinearColor(1.f,.86f,.59f));
+        Label.Scale=FVector2D(Scale,Scale);
+        Label.bOutlined=true;
+        Label.OutlineColor=FLinearColor::Black;
+        Canvas->DrawItem(Label);
     };
-    if (Trial.IsValid() && Display!=2)
+    if (Looking() && Display!=2)
     {
         const FLinearColor Ink(1.f,.86f,.59f,.91f);
         const float X=W*.5f,Y=H*.5f,Pad=H*.043f;

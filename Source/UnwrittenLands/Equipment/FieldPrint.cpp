@@ -42,7 +42,7 @@ void UFieldCamera::Shutter(AHorizonController& PC)
         Notice(TEXT("Shutter busy"));
         return;
     }
-    const auto Size=Viewport->Viewport->GetSizeXY();
+    const auto Size=Viewport->Viewport->GetRenderTargetTextureSizeXY();
     uint64 Total=0,Free=0;
     if (Size.X<=0 || Size.Y<=0 || Size.X>8192 || Size.Y>8192 || int64(Size.X)*Size.Y>9*1024*1024 ||
         Viewport->Viewport->GetSceneHDREnabled())
@@ -61,7 +61,24 @@ void UFieldCamera::Shutter(AHorizonController& PC)
     if (!PendingId) return;
     Started=LastRequest=FPlatformTime::Seconds();
     OutputSize=Size;
-    PC.Photograph();
+    ShutterFrame=GFrameCounter;
+    if (auto* HUD=Cast<AWaymarkHUD>(PC.GetHUD())) HUD->CaptureFrame=ShutterFrame;
+    RenderHandle=UGameViewportClient::OnViewportRendered().AddUObject(this,&UFieldCamera::Rendered);
+}
+
+// UE 5.9 processes the global request immediately after this broadcast.
+// Issue it only on the owning viewport, after suppressing that HUD frame.
+void UFieldCamera::Rendered(FViewport* Viewport)
+{
+    auto* Client=GetWorld()->GetGameViewport();
+    if (!Client || Client->Viewport!=Viewport) return;
+    UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
+    RenderHandle.Reset();
+    auto* PC=Driver.Get();
+    if (!PC || !PendingId || PendingId!=Action.Ticket || ShutterFrame!=GFrameCounter ||
+        FScreenshotRequest::IsScreenshotRequested() || GIsHighResScreenshot ||
+        OutputSize!=Viewport->GetRenderTargetTextureSizeXY()) return;
+    PC->Photograph();
     if (!FScreenshotRequest::IsScreenshotRequested())
     {
         Action.Finish(PendingId);
@@ -76,14 +93,16 @@ void UFieldCamera::Shutter(AHorizonController& PC)
 void UFieldCamera::CheckPrint()
 {
     if (!PendingId) return;
-    if (FPlatformTime::Seconds()-Started>5.)
+    if (FPlatformTime::Seconds()-Started>5. || (PendingPath.IsEmpty() && ShutterFrame!=GFrameCounter))
     {
+        UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
+        RenderHandle.Reset();
         if (Action.Finish(PendingId)) Notice(TEXT("Photograph unverified"));
         PendingId=0;
         PendingPath.Reset();
         return;
     }
-    if (Verifying || FScreenshotRequest::IsScreenshotRequested()) return;
+    if (PendingPath.IsEmpty() || Verifying || FScreenshotRequest::IsScreenshotRequested()) return;
     Verifying=true;
     const uint32 Ticket=PendingId;
     const TWeakObjectPtr<UFieldCamera> Self(this);

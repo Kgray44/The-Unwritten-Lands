@@ -6,6 +6,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
@@ -20,8 +21,7 @@ using FieldKit::Phase;
 bool UFieldCameraTrial::ShouldCreateSubsystem(UObject* Outer) const
 {
 #if WITH_EDITOR
-    return Super::ShouldCreateSubsystem(Outer) && FParse::Param(FCommandLine::Get(),TEXT("FieldCamera"))
-        && !FParse::Param(FCommandLine::Get(),TEXT("FreeGaze"));
+    return Super::ShouldCreateSubsystem(Outer) && FParse::Param(FCommandLine::Get(),TEXT("FieldCamera"));
 #else
     return false;
 #endif
@@ -102,6 +102,7 @@ bool UFieldCamera::PrepareProp()
 void UFieldCamera::EndPlay(const EEndPlayReason::Type Reason)
 {
     AHUD::OnHUDPostRender.Remove(DrawHandle);
+    UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
     if (auto* Pawn=Cast<APawn>(GetOwner())) Pawn->ReceiveControllerChangedDelegate.RemoveDynamic(this,&UFieldCamera::DriverChanged);
     Release();
     if (auto* Layer=Hands.Get())
@@ -128,6 +129,12 @@ void UFieldCamera::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) co
 void UFieldCamera::DriverChanged(APawn*,AController*,AController*)
 {
     Interrupt();
+    ++Prediction;
+    PendingId=0;
+    PendingPath.Reset();
+    Lens={};
+    VerifiedPrints=Display=0;
+    MessageUntil=0.;
     Driver.Reset();
     if (GetOwner()->HasAuthority()) SharedIntent=0;
 }
@@ -137,15 +144,15 @@ void UFieldCamera::OnIntent()
     if (!CastChecked<APawn>(GetOwner())->IsLocallyControlled()) Action.Set(Intent(SharedIntent));
 }
 
-void UFieldCamera::ServerIntent_Implementation(uint8 Next)
+void UFieldCamera::ServerIntent_Implementation(uint8 Next,uint32 Sequence)
 {
     auto* Pawn=CastChecked<APawn>(GetOwner());
     const auto* PC=Cast<AHorizonController>(Pawn->GetController());
     const double Now=GetWorld()->GetRealTimeSeconds();
     if (!PC || PC->GetPawn()!=Pawn || (!PC->IsLocalController() && !PC->ClientReady)) return;
-    if (Next>2 || (Next && (Now-LastChange<.045 || (Next==2 && !SharedIntent))))
+    if (Next>2 || (Next>SharedIntent && (Now-LastChange<.045 || (Next==2 && !SharedIntent))))
     {
-        if (!PC->IsLocalController()) Reconcile(SharedIntent);
+        if (!PC->IsLocalController()) Reconcile(SharedIntent,Sequence);
         else Action.Set(Intent(SharedIntent));
         return;
     }
@@ -155,8 +162,9 @@ void UFieldCamera::ServerIntent_Implementation(uint8 Next)
     Pawn->ForceNetUpdate();
 }
 
-void UFieldCamera::Reconcile_Implementation(uint8 Accepted)
+void UFieldCamera::Reconcile_Implementation(uint8 Accepted,uint32 Sequence)
 {
+    if (Prediction!=Sequence) return;
     if (Accepted!=2) Release();
     Action.Set(Intent(Accepted));
 }
@@ -167,7 +175,7 @@ void UFieldCamera::Select(Intent Next)
     if (Next!=Intent::Stowed && !PrepareProp()) { Notice(TEXT("Camera unavailable")); return; }
     if (Next!=Intent::Raised) Release();
     Action.Set(Next);
-    if (CastChecked<APawn>(GetOwner())->IsLocallyControlled()) ServerIntent(uint8(Next));
+    if (CastChecked<APawn>(GetOwner())->IsLocallyControlled()) ServerIntent(uint8(Next),++Prediction);
 }
 
 void UFieldCamera::Interrupt()
@@ -202,9 +210,15 @@ void UFieldCamera::TickComponent(float Dt,ELevelTick Type,FActorComponentTickFun
         UpdateInput(*PC);
     }
     if (Action.State==Phase::Stowed) return;
+    if (Local)
+    {
+        auto* Gesture=Body->FindComponentByClass<UExplorerExpression>();
+        if (Gesture && Gesture->Expression.Gesture!=EExplorerGesture::Idle) { Interrupt(); return; }
+        if (GazeId && !Gaze(*PC,false)) Select(Intent::Held);
+    }
     if (!PrepareProp()) { Interrupt(); return; }
     Action.Advance(Dt,Reduced);
-    if (Local && Action.Eye==1. && !Trial.IsValid() && !Acquire(*PC))
+    if (Local && Action.Goal==Intent::Raised && Action.Eye==1. && !Looking() && !Acquire(*PC))
     {
         Select(Intent::Held);
         Notice(TEXT("View unavailable"));
@@ -218,15 +232,29 @@ void UFieldCamera::Present()
     auto Ease=[](double A){return A*A*(3.-2.*A);};
     double Lift=Ease(Action.Lift), Eye=Ease(Action.Eye);
     Prop->SetVisibility(Lift>0.);
-    Prop->SetOwnerNoSee(Trial.IsValid());
+    Prop->SetOwnerNoSee(Looking());
     FVector Start=FVector(15,25,-11);
     if (Lift<1.)
     {
         auto* Body=CastChecked<ACharacter>(GetOwner())->GetMesh();
         Start=GetOwner()->GetActorTransform().InverseTransformPosition(Body->GetSocketLocation(Definition->CarrySocket));
     }
-    const FVector At=FMath::Lerp(FMath::Lerp(Start,Definition->HeldCm,Lift),Definition->RaisedCm,Eye);
-    Prop->SetRelativeLocationAndRotation(At,FRotator(-37.*(1.-Lift)-9.*(1.-Eye),0.,16.*(1.-Lift)));
+    auto* Walker=CastChecked<ACharacter>(GetOwner());
+    const auto Aim=(Walker->GetBaseAimRotation()-Walker->GetActorRotation()).GetNormalized();
+    FRotator Orientation(FMath::Clamp(Aim.Pitch,-40.,40.)*Eye-37.*(1.-Lift)-9.*(1.-Eye),
+        FMath::Clamp(Aim.Yaw,-40.,40.)*Eye,16.*(1.-Lift));
+    FVector Hold=Definition->HeldCm, Raise=Definition->RaisedCm;
+    if (auto* PC=Driver.Get(); PC && PC->PlayerCameraManager && Walker->GetMesh()->bOwnerNoSee)
+    {
+        const auto& POView=PC->PlayerCameraManager->GetCameraCacheView();
+        const auto Basis=Walker->GetActorTransform().Inverse();
+        auto FromEye=[&](FVector Offset){return Basis.TransformPosition(POView.Location+POView.Rotation.RotateVector(Offset));};
+        Hold=FromEye({27.,5.,-12.});
+        Raise=FromEye({15.,.64,-4.08});
+        Orientation=Aim+FRotator(-12.*(1.-Eye),0.,9.*(1.-Lift));
+    }
+    const FVector At=FMath::Lerp(FMath::Lerp(Start,Hold,Lift),Raise,Eye);
+    Prop->SetRelativeLocationAndRotation(At,Orientation);
 }
 
 bool UFieldCamera::GripTargets(FVector& Left,FVector& Right,float& Weight) const

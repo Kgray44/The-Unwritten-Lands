@@ -1,0 +1,146 @@
+"""Run in a dedicated, leased editor with -unattended -FieldCamera -WaymarkTest."""
+import time
+import traceback
+import unreal as u
+from GenesisPlayer import player_launched
+
+args = u.SystemLibrary.get_command_line().split()
+assert {"-unattended","-FieldCamera","-WaymarkTest"} <= set(args)
+editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
+level = u.get_editor_subsystem(u.LevelEditorSubsystem)
+gs = u.GameplayStatics
+deadline = time.monotonic()+115
+done = False
+start = None
+last = None
+step = 0
+
+
+def finish(message):
+    global deadline,done
+    u.log("FIELD_WALK "+message)
+    done = True
+    deadline = time.monotonic()+8
+    if level.is_in_play_in_editor():
+        level.editor_request_end_play()
+
+
+def route(world,pc,pawn,kit):
+    def key(name,down):
+        u.SystemLibrary.execute_console_command(world,"Input."+("+" if down else "-")+"key "+name,pc)
+    def tap(name):
+        key(name,True)
+        yield .07
+        key(name,False)
+        yield .12
+    def check(phase,first):
+        state = pc.local_walk_state()
+        u.log(f"FIELD_CHECK phase={kit.camera_phase()} first={state.first_person} prints={kit.verified_prints}")
+        assert kit.camera_phase()==phase and state.first_person==first and state.ready
+    def walk():
+        before = pawn.get_actor_location()
+        key("W",True)
+        yield .48
+        key("W",False)
+        yield .18
+        distance = (pawn.get_actor_location()-before).length()
+        u.log(f"FIELD_WALK distance={distance:.1f}")
+        assert distance > 50.
+    def shot():
+        prior = kit.verified_prints
+        yield from tap("LeftMouseButton")
+        until = time.monotonic()+7.
+        while kit.verified_prints==prior and time.monotonic()<until:
+            yield .1
+        assert kit.verified_prints==prior+1
+        check(4,True)
+    def evidence():
+        if "-FieldEvidence" in args:
+            u.SystemLibrary.execute_console_command(world,"Shot",pc)
+            yield .3
+    yield .55
+    check(0,False)
+    yield from walk()
+    for first in (False,True):
+        if first:
+            yield from tap("V")
+        check(0,first)
+        yield from tap("C")
+        yield .48
+        check(2,first)
+        assert kit.prop and kit.prop.is_visible()
+        assert kit.prop.get_editor_property("static_mesh").get_name()=="SM_FieldCamera"
+        for side in ("l","r"):
+            delta = (pawn.mesh.get_socket_location("hand_"+side)-kit.prop.get_world_location()).length()
+            u.log(f"FIELD_GRIP {side} wristCm={delta:.2f}")
+        yield from evidence()
+        yield from tap("RightMouseButton")
+        yield .54
+        check(4,True)
+        assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-39.598)<.1
+        yield from tap("F")
+        yield from tap("Insert")
+        yield from evidence()
+        yield from shot()
+        yield from tap("RightMouseButton")
+        yield .41
+        check(2,first)
+        yield from tap("C")
+        yield .45
+        check(0,first)
+        assert not kit.prop.is_visible()
+        yield from walk()
+    yield from tap("C")
+    yield from tap("RightMouseButton")
+    yield from tap("C")
+    yield .7
+    check(0,True)
+    yield from tap("C")
+    yield from tap("RightMouseButton")
+    yield .62
+    check(4,True)
+    yield from tap("V")
+    yield .4
+    check(2,False)
+    yield from tap("C")
+    yield .42
+    check(0,False)
+    assert kit.verified_prints==2 and not gs.is_game_paused(world)
+
+
+def tick(dt):
+    global start,last,step
+    if done:
+        if not level.is_in_play_in_editor() or time.monotonic()>deadline:
+            u.unregister_slate_post_tick_callback(handle)
+            u.SystemLibrary.quit_editor()
+        return
+    try:
+        if player_launched():
+            finish("DEFER player")
+            return
+        if time.monotonic()>deadline:
+            raise RuntimeError("Field walk timeout")
+        world = editor.get_game_world()
+        if not world or gs.get_time_seconds(world)<1.:
+            return
+        pawn = gs.get_player_character(world,0)
+        if not pawn or not pawn.get_controller():
+            return
+        if start is None:
+            kit = pawn.get_component_by_class(u.FieldCamera)
+            assert kit
+            start = route(world,pawn.get_controller(),pawn,kit)
+        now = gs.get_time_seconds(world)
+        if last is None or now>=last:
+            step += 1
+            last = now+next(start)
+    except StopIteration:
+        finish("PASS")
+    except Exception:
+        u.log_error(traceback.format_exc())
+        finish(f"FAIL step={step}")
+
+
+handle = u.register_slate_post_tick_callback(tick)
+level.editor_request_begin_play()
