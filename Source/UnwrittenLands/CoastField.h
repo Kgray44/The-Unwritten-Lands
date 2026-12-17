@@ -12,7 +12,9 @@ using U32 = std::uint32_t;
 // Version four changes only the dry banks of the v3 watercourse.
 // Version five fits the centreline to the grade of the uncut island.
 // Version six rounds inland crests above the sheltered drainage basin.
-inline constexpr int LatestRecipe=6;
+// Version seven keeps the v6 ridges and eases the submerged bed grade at joins.
+inline constexpr int LatestRecipe=7;
+inline constexpr bool HasJoinedBed(int version) { return version>=7 && version<=LatestRecipe; }
 inline constexpr bool HasCoves(int version) { return version>=3 && version<=LatestRecipe; }
 inline U32 Scramble(U32 x)
 {
