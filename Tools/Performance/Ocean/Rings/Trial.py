@@ -45,6 +45,10 @@ def duplicate():
     if directory != "/Game/UnwrittenLands/Environment" or assets.does_asset_exist(directory+"/"+name):
         raise RuntimeError("Unexpected directory or trial exists. Leave it intact.")
     base = assets.load_asset(directory+"/M_CreekFacets")
+    def in_package(mat, asset):
+        return mat and mat.get_path_name() == directory+"/"+asset+"."+asset
+    if not in_package(base, "M_CreekFacets"):
+        raise RuntimeError("Unexpected base material or redirect")
     def check(mat, expected, original=None):
         node = MEL.get_material_property_input_node
         prop = u.MaterialProperty
@@ -57,7 +61,7 @@ def duplicate():
         return color
     original = check(base, source)
     trial = tools.duplicate_asset(name, directory, base)
-    if not trial or trial == base or trial.get_name() != name:
+    if not in_package(trial, name) or trial == base:
         raise RuntimeError("Duplicate failed")
     check(trial, source, original).set_editor_property("code", code)
     check(base, source)
