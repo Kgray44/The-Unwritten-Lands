@@ -44,6 +44,17 @@ class ExperienceTests(unittest.TestCase):
         self.assertNotIn("private", str(r))
         self.assertNotIn("menu_minus_field_p50_ms", r)
 
+    def test_keep_warnings_without_private_text(self):
+        f = "LogEditorDataStorageUI: Warning: private\n" + meter()
+        f = f.replace("WAYFINDER transition=4", "SecretName: Warning: private\nWAYFINDER transition=4")
+        r = audit.profile(f.splitlines())
+        self.assertEqual(r["warnings"], {"LogEditorDataStorageUI": 1, "other": 1})
+        self.assertEqual(r["warnings_during_windows"], 1)
+        self.assertNotIn("SecretName", str(r))
+        self.assertNotIn("private", str(r))
+        with self.assertRaises(ValueError):
+            audit.profile(f.replace(": Warning:", ": Error:").splitlines())
+
     def test_mixed_mode_or_partial_meter_never_qualifies(self):
         for before, after in [
             ("-WayfinderMeterCost", ""), ("-game", "-game -ObservatoryReview"),

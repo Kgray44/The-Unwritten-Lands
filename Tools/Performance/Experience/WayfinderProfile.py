@@ -3,6 +3,7 @@
 import argparse
 import json
 import re
+from collections import Counter
 from statistics import median
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from Tools.Performance.Qualification import Capture
 
 REQUIRED = {"-game", "-renderoffscreen", "-unattended", "-waymarktest",
             "-wayfinderreview", "-wayfinderprofile"}
-BAD = re.compile(r"GENESIS_REVIEW YIELD|WAYFINDER FAIL|Assertion failed|Ensure condition failed|"
+BAD = re.compile(r"GENESIS_REVIEW YIELD|WAYFINDER FAIL|Assertion failed|Ensure condition failed|: Error:|"
                  r"Fatal error|out of video memory|marking job queue overflow|"
                  r"Tracing Screenshot|Screenshot (?:saved|taken)|LogScreenshot:", re.I)
 TRANSITION = re.compile(r"transition=(\d) ms=(\d{1,8}\.\d{3})")
@@ -43,6 +44,8 @@ def meter_summary(mode, windows):
 
 def profile(lines):
     mode = transition = None
+    warnings = Counter()
+    in_route = 0
     launched = ended = closed = meter = in_condition = False
     count = 6
     windows = []
@@ -51,6 +54,11 @@ def profile(lines):
             raise ValueError("Data after log closure")
         if BAD.search(line):
             raise ValueError("Yield, capture or engine diagnostic in timing log")
+        if ": Warning:" in line:
+            label = next((k for k in ("LogEditorDataStorageUI", "LogModelContextProtocol", "LogTextureGraph")
+                          if k + ": Warning:" in line), "other")
+            warnings[label] += 1
+            in_route += int((in_condition or transition is not None or bool(windows)) and len(windows) < count)
         if "LogInit: Command Line:" in line:
             command = line.split("LogInit: Command Line:", 1)[1]
             if launched or not REQUIRED <= set(command.lower().split()) or Capture.SHOT.search(command):
@@ -107,13 +115,14 @@ def profile(lines):
         transition = None
     if not ended or not closed:
         raise ValueError("No clean exit")
+    diagnostics = dict(warnings=dict(warnings), warnings_during_windows=in_route)
     if meter:
-        return meter_summary(mode, windows)
+        return dict(meter_summary(mode, windows), **diagnostics)
     # The arrival timer can open the first menu before the profile starts.
     deltas = [round(a["p50_ms"] - b["p50_ms"], 3) for a, b in zip(windows[::2], windows[1::2])]
     return dict(mode=mode, ticks_per_window=180, windows=windows, menu_minus_field_p50_ms=deltas,
                 reopen_ms=[windows[i]["transition_ms"] for i in (2, 4)],
-                close_ms=[w["transition_ms"] for w in windows[1::2]])
+                close_ms=[w["transition_ms"] for w in windows[1::2]], **diagnostics)
 
 
 def pair_scopes(path):
