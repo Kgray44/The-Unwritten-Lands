@@ -185,7 +185,21 @@ void AHorizonController::PostProcessInput(const float DeltaTime,const bool bGame
     const FVector Target=Basis.RotateVector(FVector(ForwardAxis,RightAxis,0.).GetSafeNormal());
     if (Strength<.001 || FMath::Abs(Pending.Z)>.001 || (Pending|Target)<.9999*Strength)
     {
-        Steering.Reset();
+        // During chord release the logical key list can be empty while
+        // Enhanced Input still holds the last full diagonal for one frame.
+        // Leave that vector untouched and retain the filtered direction.
+        const FVector Local=Basis.UnrotateVector(Pending);
+        const bool ReleasedChord=!ForwardAxis && !RightAxis &&
+            FMath::Abs(FMath::Abs(Local.X)-1.)<.0001 && FMath::Abs(FMath::Abs(Local.Y)-1.)<.0001;
+#if WITH_EDITOR
+        if (Steering.HasHeading() && FParse::Param(FCommandLine::Get(),TEXT("SteeringAudit")))
+        {
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_AXIS_GAP held=%d,%d pending=%.3f,%.3f chord=%d"),
+                ForwardAxis,RightAxis,Local.X,Local.Y,int(ReleasedChord));
+        }
+#endif
+        if ((Strength<.001 || ReleasedChord) && FMath::Abs(Pending.Z)<.001) Steering.EmptySample();
+        else Steering.Reset();
         return;
     }
     // Rotate just the confirmed keyboard contribution before movement consumes
