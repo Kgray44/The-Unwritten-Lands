@@ -48,6 +48,14 @@ void UExplorerMotion::TickComponent(float Delta, ELevelTick Type, FActorComponen
     Speed = float(Local.Size2D());
     Vertical = float(Local.Z);
     bGrounded = Move->IsMovingOnGround();
+    if (FingerEase>0.f && Walker->IsLocallyControlled())
+    {
+        // Ease through takeoff and landing rather than popping to a fist.
+        const float Travel=bGrounded ? FMath::Clamp((Speed-12.f)/145.f,0.f,1.f) : 0.f;
+        const float Target=Travel*Travel*(3.f-2.f*Travel)*FMath::Clamp(FingerEase,0.f,1.f);
+        HandRelease=FMath::Lerp(HandRelease,Target,1.f-FMath::Exp(-19.f*FMath::Max(Delta,0.f)));
+    }
+    else HandRelease=0.f;
     bAccelerating = !Move->GetCurrentAcceleration().IsNearlyZero();
     const auto& Floor = Move->CurrentFloor;
     const bool Supported = bGrounded && Floor.IsWalkableFloor();

@@ -39,6 +39,10 @@ public:
     float SlopeDegrees = 0.f;
     UPROPERTY(EditDefaultsOnly, Category="Stride", meta=(ClampMin="0", ClampMax="1"))
     float BalanceAmount = .8f;
+    // Release the grip on the forward swing of an empty hand.
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Stride", meta=(ClampMin="0", ClampMax="1"))
+    float FingerEase = 0.f;
+    float HandRelease = 0.f;
     // Hill boot rest geometry only. Requires the cosmetic post-pose layer.
     UPROPERTY(EditDefaultsOnly, Category="Footing")
     bool bFitStandingBoots = false;

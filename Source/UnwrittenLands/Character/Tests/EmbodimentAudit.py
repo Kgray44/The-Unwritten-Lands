@@ -23,6 +23,7 @@ counters = (
     "WandererCloth",
     "WandererDisplay",
     "WandererPose",
+    "WandererFingers",
     "WandererExposure",
     "WandererShade",
     "RHI/DrawCalls",
@@ -33,7 +34,7 @@ counters = (
 trial_flags = ("Embodiment", "ExplorerStride", "ExplorerLayers", "ExplorerBody", "ExplorerPack",
                "ExplorerOutfit", "ExplorerExpression", "ExplorerNoCloak", "ExplorerClassicPortrait", "ExplorerBriar",
                "ExplorerHazel", "ExplorerWillow", "ExplorerLinden", "ExplorerRowan", "ExplorerAsh", "ExplorerElm", "ExplorerWren", "ExplorerIris", "ExplorerSable", "ExplorerSmile", "ExplorerChestnut", "ExplorerSwing", "ExplorerDrapeHair", "ExplorerFullHair", "ExplorerLark", "ExplorerLegacyHair", "ExplorerSienna",
-               "ExplorerGlance", "ExplorerHeels", "ExplorerSoleFit", "ExplorerRearEase", "ExplorerRidge", "ExplorerTrack", "ExplorerWelt", "PortraitCost", "ExplorerShots")
+               "ExplorerGlance", "ExplorerOpenHands", "ExplorerHeels", "ExplorerSoleFit", "ExplorerRearEase", "ExplorerRidge", "ExplorerTrack", "ExplorerWelt", "PortraitCost", "ExplorerShots")
 
 
 def trial_options(stream):
