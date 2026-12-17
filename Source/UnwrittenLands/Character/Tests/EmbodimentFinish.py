@@ -7,7 +7,7 @@ ADAPTIVE = ("M_IrisFace","M_SableFace","M_SmileFace")
 def selected_override(args):
     flags = {s.lower().strip('"') for s in args}
     selected = [name for name in ("Hazel","Willow","Linden") if "-explorer"+name.lower() in flags]
-    cuts = flags & {"-explorerrowan","-explorerash","-explorerelm"}
+    cuts = flags & {"-explorerrowan","-explorerash","-explorerelm","-explorerwren"}
     if cuts and (len(cuts)>1 or selected!=["Linden"]):
         raise ValueError("Choose one fitted cut with the Linden finish")
     if "-explorersmile" in flags and "-explorersable" not in flags:
@@ -29,6 +29,8 @@ def selected_override(args):
 
 def fitted_head(args):
     flags = {s.lower().strip('"') for s in args}
+    if "-explorerwren" in flags:
+        return "SM_WrenFace"
     if "-explorerelm" in flags:
         return "SM_ElmFace"
     if "-explorerash" in flags:

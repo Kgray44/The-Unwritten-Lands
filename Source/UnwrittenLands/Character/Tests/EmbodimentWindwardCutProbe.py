@@ -11,7 +11,7 @@ from PIL import Image
 
 from EmbodimentPortrait import remove_clear_shell
 from EmbodimentPortraitProbe import SOURCE, aperture
-from EmbodimentTresses import append_locks, append_windward, append_briar, append_rowan, append_ash, append_elm
+from EmbodimentTresses import append_locks, append_windward, append_briar, append_rowan, append_ash, append_elm, append_wren
 
 
 def underside(points, faces, color, normals, uv, atlas, yaw):
@@ -148,6 +148,27 @@ def check(build, atlas):
     assert np.all((0 <= color) & (color <= 1))
     tx, ty = (uv[first:]*2048).astype(int).T
     assert (atlas[ty, tx, 3] >= 250).all()
+    if build==append_wren:
+        previous = json.loads((SOURCE / "PortraitMesh.json").read_text(encoding="ascii"))
+        remove_clear_shell(previous)
+        append_ash(previous)
+        for key in ("faces","uv","colors"):
+            assert previous[key]==data[key]
+        old = np.asarray(previous["vertices"])
+        delta = old-points
+        x,y,z = old.T
+        moved = delta[:,0]>0.
+        assert np.all(delta[:,1:]==0.) and np.all(delta[:,0]>=0.)
+        assert np.all(color[moved,0]==1.) and np.all(z[moved]>6.2)
+        assert np.all(np.abs(y[moved])<8.5) and np.all(x[moved]>8.)
+        assert np.array_equal(normals[~moved],np.asarray(previous["normals"])[~moved])
+        for loose in (0.,1.):
+            section = (color[:,0]==1.)&(color[:,2]==loose)&(np.abs(y)<4.)&(z>7.)
+            a,b = x[section].max(),points[section,0].max()
+            assert 1.23<a-b<1.31
+            print("Wren", "locks" if loose else "bob", "front cm",round(a,3),round(b,3),
+                  "moved", np.count_nonzero(moved&section))
+        check_eye_clearance(points, faces, color, uv, atlas, hazel=True, willow=True, linden=True)
     if build==append_elm:
         original = json.loads((SOURCE / "PortraitMesh.json").read_text(encoding="ascii"))
         remove_clear_shell(original)
@@ -251,4 +272,5 @@ if __name__ == "__main__":
     ash = check(append_ash, texture)
     assert (ash < .10*before).all()
     assert np.array_equal(check(append_elm, texture),ash)
+    assert np.array_equal(check(append_wren, texture),ash)
     print("EMBODY_WINDWARD_CUT PASS")

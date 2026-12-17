@@ -454,3 +454,34 @@ def append_elm(data):
         blend = .54*side*band*fade(.10,.55,_dot(normal,scalp))
         if blend:
             data["normals"][i] = _unit(_add(normal,_add(scalp,normal,-1.),blend))
+
+def _sweep_front(x,y,z):
+    """Bring the leading edge of the bob back toward the forehead in cm."""
+    def ease(t):
+        t = min(1.,max(0.,t))
+        return t*t*(3.-2.*t)
+
+    part = 1.-ease((abs(y)-2.75)/5.75)
+    height = ease((z-6.2)/1.6)*(1.-ease((z-11.7)/4.1))
+    return x-1.30*ease((x-8.)/5.)*part*height
+
+
+def append_wren(data):
+    """Sweep both layers together without changing UVs or spring weights."""
+    append_ash(data)
+    h = .0001
+    for i,(x,y,z) in enumerate(data["vertices"]):
+        if not data["colors"][i][0]:
+            continue
+        fit = _sweep_front(x,y,z)
+        if fit==x:
+            continue
+        # Inverse transpose of (fit(x,y,z), y, z). The bob and each
+        # overlaid lock keep their own curved cross-section normals.
+        dx = (_sweep_front(x+h,y,z)-_sweep_front(x-h,y,z))/(2*h)
+        dy = (_sweep_front(x,y+h,z)-_sweep_front(x,y-h,z))/(2*h)
+        dz = (_sweep_front(x,y,z+h)-_sweep_front(x,y,z-h))/(2*h)
+        assert dx>.60
+        a,b,c = data["normals"][i]
+        data["vertices"][i] = (fit,y,z)
+        data["normals"][i] = _unit((a/dx,b-a*dy/dx,c-a*dz/dx))

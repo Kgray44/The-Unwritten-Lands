@@ -61,7 +61,7 @@ def reel(path):
         if flat:
             face+=" control"
     model = fitted_head(args)
-    if model in ("SM_RowanFace","SM_AshFace","SM_ElmFace"):
+    if model in ("SM_RowanFace","SM_AshFace","SM_ElmFace","SM_WrenFace"):
         if control:
             raise ValueError("Keep sheen comparisons on Briar")
         face += " "+model[3:-4]
