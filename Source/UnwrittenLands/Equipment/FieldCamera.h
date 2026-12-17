@@ -6,6 +6,7 @@
 #include "Components/ActorComponent.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "FieldMechanism.h"
+#include "Hash/Blake3.h"
 #include "FieldCamera.generated.h"
 
 class AHorizonController;
@@ -20,6 +21,8 @@ struct FFieldPrint
     static constexpr uint32 Version=1;
     FGuid PhotoId;
     FString Filename;
+    FBlake3Hash ImageHash{};
+    FString JournalCaption(const FString& Selected,const FBlake3Hash& SelectedHash) const;
     FDateTime Utc;
     FGuid World;
     TOptional<double> ServerSeconds;
@@ -103,6 +106,8 @@ class UFieldCamera : public UActorComponent
 public:
     UFieldCamera();
     FOnFieldPrint OnFieldPrint;
+    // Supply only the bytes already decoded for the selected Wayfinder preview.
+    FString CaptionForPreview(const FString& Selected,TConstArrayView<uint8> Png) const;
     FOnFieldViewIntent OnFieldViewIntent;
     UPROPERTY(EditDefaultsOnly, Category="Equipment") TObjectPtr<UHandheldDefinition> Definition;
     UPROPERTY(Transient, BlueprintReadOnly, Category="Equipment") TObjectPtr<UStaticMeshComponent> Prop;
@@ -166,6 +171,7 @@ private:
     uint32 ViewGeneration=0;
     double NextHint=0.;
     FFieldPrint Draft;
+    TOptional<FFieldPrint> LatestPrint;
     void RefreshIntent(bool Closing);
     void RecordView(AHorizonController& PC);
     double LastChange = -1.;

@@ -15,7 +15,7 @@
 
 namespace FieldPrint
 {
-static bool Verify(const FString& Path,FIntPoint Size)
+static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash)
 {
     TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*Path));
     if (!Reader || Reader->TotalSize()<45 || Reader->TotalSize()>32*1024*1024) return false;
@@ -31,8 +31,39 @@ static bool Verify(const FString& Path,FIntPoint Size)
     auto Word=[&](int I){return (uint32(Data[I])<<24)|(uint32(Data[I+1])<<16)|(uint32(Data[I+2])<<8)|Data[I+3];};
     if (Word(16)!=uint32(Size.X) || Word(20)!=uint32(Size.Y)) return false;
     FImage Image;
-    return FImageUtils::DecompressImage(Data.GetData(),Data.Num(),Image) && Image.SizeX==Size.X && Image.SizeY==Size.Y;
+    if (!FImageUtils::DecompressImage(Data.GetData(),Data.Num(),Image) ||
+        Image.SizeX!=Size.X || Image.SizeY!=Size.Y) return false;
+    Hash=FBlake3::HashBuffer(Data.GetData(),Data.Num());
+    return true;
 }
+}
+
+// Suggested text only. Wayfinder owns editing and the decision to persist it.
+// Leave at least 60 of its 180 characters for the player's own memory.
+FString FFieldPrint::JournalCaption(const FString& Selected,const FBlake3Hash& SelectedHash) const
+{
+    if (!PhotoId.IsValid() || ImageHash.IsZero() || ImageHash!=SelectedHash ||
+        !Filename.Equals(Selected,ESearchCase::CaseSensitive) || Filename.Len()<15 || Filename.Len()>26 ||
+        !Filename.StartsWith(TEXT("ScreenShot")) || !Filename.EndsWith(TEXT(".png")) ||
+        !Lens.Valid() || !FMath::IsNearlyEqual(float(Lens.Degrees()),HorizontalFov,.05f) ||
+        Pixels.X<=0 || Pixels.Y<=0 || Pixels.X>8192 || Pixels.Y>8192 || int64(Pixels.X)*Pixels.Y>9*1024*1024 ||
+        Position.ContainsNaN() || Rotation.ContainsNaN() || Utc.GetTicks()<=0) return {};
+    for (int32 I=10; I<Filename.Len()-4; ++I)
+        if (Filename[I]<'0' || Filename[I]>'9') return {};
+    const FString White=Lens.Kelvin ? FString::Printf(TEXT("   %d K"),Lens.Kelvin) : FString();
+    const FString Caption=FString::Printf(TEXT("%s   ·   %.0f°   ·   bearing %03d°   ·   %.0f mm   f/%.1f   %.2f m   %+.1f EV%s"),
+        *Filename,HorizontalFov,FMath::RoundToInt(FRotator::ClampAxis(Rotation.Yaw))%360,
+        Lens.Mm,Lens.FStop,Lens.FocusCm*.01,Lens.Bias,*White);
+    return Caption.Len()<=120 ? Caption : FString();
+}
+
+FString UFieldCamera::CaptionForPreview(const FString& Selected,TConstArrayView<uint8> Png) const
+{
+    const auto* PC=Driver.Get();
+    if (!PC || !PC->IsLocalController() || PC->GetPawn()!=GetOwner() ||
+        !LatestPrint.IsSet() || LatestPrint->Filename!=Selected ||
+        Png.Num()<45 || Png.Num()>32*1024*1024) return {};
+    return LatestPrint->JournalCaption(Selected,FBlake3::HashBuffer(Png.GetData(),Png.Num()));
 }
 
 void UFieldCamera::Shutter(AHorizonController& PC)
@@ -123,8 +154,9 @@ void UFieldCamera::CheckPrint()
     const uint32 Ticket=PendingId;
     const TWeakObjectPtr<UFieldCamera> Self(this);
     Async(EAsyncExecution::ThreadPool,[Self,Ticket,Path=PendingPath,Size=OutputSize]{
-        const bool Ok=FieldPrint::Verify(Path,Size);
-        AsyncTask(ENamedThreads::GameThread,[Self,Ticket,Ok]{
+        FBlake3Hash Hash{};
+        const bool Ok=FieldPrint::Verify(Path,Size,Hash);
+        AsyncTask(ENamedThreads::GameThread,[Self,Ticket,Ok,Hash]{
             auto* Kit=Self.Get();
             if (!Kit) return;
             Kit->Verifying=false;
@@ -136,7 +168,23 @@ void UFieldCamera::CheckPrint()
             if (Ok)
             {
                 ++Kit->VerifiedPrints;
-                if (Kit->Draft.PhotoId.IsValid()) Kit->OnFieldPrint.Broadcast(Kit->Draft);
+                Kit->Draft.ImageHash=Hash;
+                const FFieldPrint Print=Kit->Draft;
+                if (!Print.JournalCaption(Print.Filename,Hash).IsEmpty())
+                {
+                    Kit->LatestPrint=Print;
+                    Kit->OnFieldPrint.Broadcast(Print);
+#if WITH_EDITOR
+                    if (FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
+                    {
+                        auto Changed=Hash;
+                        Changed.GetBytes()[0]^=1;
+                        const bool Rejected=Print.JournalCaption(Print.Filename,Changed).IsEmpty() &&
+                            Print.JournalCaption(TEXT("other.png"),Hash).IsEmpty();
+                        UE_LOG(LogTemp,Display,TEXT("FIELD_NOTE matched=1 staleRejected=%d"),int(Rejected));
+                    }
+#endif
+                }
             }
             if (StillViewing) Kit->Notice(Ok ? TEXT("Photograph saved") : TEXT("Photograph unverified"));
             UE_LOG(LogTemp,Display,TEXT("FIELD_PRINT ok=%d size=%dx%d throughVerificationMs=%.1f"),
