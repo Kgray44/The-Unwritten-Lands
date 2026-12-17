@@ -355,7 +355,7 @@ def append_ash(data):
         count = 5 if tucked else 4
         bend = rng.uniform(-.32,.25)
         rise = min(.38, width*.23)*rng.uniform(.45,1.)
-        path, edge, weights, tex = [], [], [], []
+        original, path, edge, weights, tex = [], [], [], [], []
         for j in range(count+1):
             k = tip-(count-j)*cols
             a,b = verts[k],verts[k+cols-1]
@@ -369,6 +369,7 @@ def append_ash(data):
             shape = 1.-(.59 if width>.7 else .31)*ease*coverage
             turn = _add((.14,-.17 if a[1]>0. else .17,rise), direction, bend)
             p = _add(center,turn,t*t*coverage)
+            original.append(center)
             path.append(p)
             edge.append(direction)
             weights.append(data["colors"][k][3])
@@ -376,6 +377,23 @@ def append_ash(data):
             if j:
                 for i in range(k,k+cols):
                     verts[i] = _add(p,_add(verts[i],center,-1),shape)
+        # Transport the authored round cross-section into the new tangent
+        # frame. Do not leave the supporting ribbon lit in the old direction
+        # underneath a moving fork.
+        for j in range(1,count+1):
+            k = tip-(count-j)*cols
+            lo,hi = j-1,min(j+1,count)
+            old = _unit(_cross(edge[j],_add(original[hi],original[lo],-1.)))
+            new = _unit(_cross(edge[j],_add(path[hi],path[lo],-1.)))
+            if old==new:
+                continue
+            old_tangent = _cross(old,edge[j])
+            new_tangent = _cross(new,edge[j])
+            for i in range(k,k+cols):
+                n = data["normals"][i]
+                rotated = _add(n,_add(new,old,-1.),_dot(old,n))
+                rotated = _add(rotated,_add(new_tangent,old_tangent,-1.),_dot(old_tangent,n))
+                data["normals"][i] = _unit(rotated)
         if width<.4:
             continue
         for sign in (-1.,1.):

@@ -159,6 +159,9 @@ def check(build, atlas):
         old = np.asarray(source["vertices"])
         same = (old[:,2]>1.) | (np.arange(start)<first) | (color[:start,3]==0.)
         assert np.array_equal(points[:start][same],old[same])
+        previous = np.asarray(source["normals"])
+        assert np.array_equal(normals[:start][same],previous[same])
+        assert np.count_nonzero(np.linalg.norm(normals[:start]-previous,axis=1)>.01)>100
         assert points[start:,2].max()<1. and points[:,2].max()<17.4
         # Fifty forks. Positive widths and smoothly increasing response
         # make the thinner free ends follow the roots through a gust.
