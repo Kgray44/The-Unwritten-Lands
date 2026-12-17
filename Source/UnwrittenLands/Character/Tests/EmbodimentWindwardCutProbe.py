@@ -11,7 +11,7 @@ from PIL import Image
 
 from EmbodimentPortrait import remove_clear_shell
 from EmbodimentPortraitProbe import SOURCE, aperture
-from EmbodimentTresses import append_locks, append_windward, append_briar, append_rowan
+from EmbodimentTresses import append_locks, append_windward, append_briar, append_rowan, append_ash
 
 
 def underside(points, faces, color, normals, uv, atlas, yaw):
@@ -148,6 +148,30 @@ def check(build, atlas):
     assert np.all((0 <= color) & (color <= 1))
     tx, ty = (uv[first:]*2048).astype(int).T
     assert (atlas[ty, tx, 3] >= 250).all()
+    if build==append_ash:
+        source = json.loads((SOURCE / "PortraitMesh.json").read_text(encoding="ascii"))
+        remove_clear_shell(source)
+        append_rowan(source)
+        start = len(source["vertices"])
+        assert len(points)==start+900 and len(faces)==len(source["faces"])+800
+        assert np.array_equal(faces[:len(source["faces"])],source["faces"])
+        assert np.array_equal(color[:start],source["colors"]) and np.array_equal(uv[:start],source["uv"])
+        old = np.asarray(source["vertices"])
+        same = (old[:,2]>1.) | (np.arange(start)<first) | (color[:start,3]==0.)
+        assert np.array_equal(points[:start][same],old[same])
+        assert points[start:,2].max()<1. and points[:,2].max()<17.4
+        # Fifty forks. Positive widths and smoothly increasing response
+        # make the thinner free ends follow the roots through a gust.
+        tips = points[start:].reshape(-1,9,2,3)
+        response = color[start:,3].reshape(-1,9,2)
+        width = np.linalg.norm(tips[:,:,0]-tips[:,:,1],axis=-1)
+        assert np.all((width>.004)&(width<.13))
+        assert np.all(np.diff(response[:,:,0],axis=1)>0.)
+        for sign in (-1,1):
+            blown = tips[:,:,:,1]+sign*response*2.5
+            assert np.max(np.abs(np.diff(blown,axis=1)))<1.6
+        print("Ash forks",len(tips),"minimum tip width mm",round(width.min()*10.,3))
+        check_eye_clearance(points, faces, color, uv, atlas, hazel=True, willow=True, linden=True)
     if build==append_rowan:
         original = json.loads((SOURCE / "PortraitMesh.json").read_text(encoding="ascii"))
         remove_clear_shell(original)
@@ -192,4 +216,6 @@ if __name__ == "__main__":
     assert (latest < .10*before).all()
     tucked = check(append_rowan, texture)
     assert (tucked < .10*before).all()
+    ash = check(append_ash, texture)
+    assert (ash < .10*before).all()
     print("EMBODY_WINDWARD_CUT PASS")

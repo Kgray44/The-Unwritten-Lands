@@ -191,7 +191,14 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
                         TEXT("/Game/UnwrittenLands/Characters/Tailor/M_TrackLeather.M_TrackLeather"));
                 if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerBriar")))
                 {
-                    if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerRowan")) &&
+                    if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerAsh")) &&
+                        FParse::Param(FCommandLine::Get(), TEXT("ExplorerLinden")) &&
+                        FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_AshFace")))
+                    {
+                        Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
+                            TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_AshFace.SM_AshFace"));
+                    }
+                    if (!Dress->PortraitAsset && FParse::Param(FCommandLine::Get(), TEXT("ExplorerRowan")) &&
                         FParse::Param(FCommandLine::Get(), TEXT("ExplorerLinden")) &&
                         FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_RowanFace")))
                     {

@@ -135,6 +135,8 @@ def _lock(data, guide, width, rng, child, crown, *, laid=False, tucked=False, fe
     if laid:
         rise *= .31
         fork *= .65
+    if "_bundles" in data:
+        data["_bundles"].append((len(data["vertices"]),segments,columns,tucked,crown,child,width))
     centers = []
     for j, (across, normal) in enumerate(_frames(path, tucked)):
         t = j/segments
@@ -327,3 +329,83 @@ def append_rowan(data):
         a,b,c = data["normals"][i]
         data["vertices"][i] = (x,tucked,z)
         data["normals"][i] = _unit((a-dx*b/dy,b/dy,c-dz*b/dy))
+
+
+def append_ash(data):
+    """Break up heavy points around the jaw, on top of the Rowan cut.
+
+    Distances in centimetres. Keep the fitted hair above the ear unchanged,
+    including the swept fringe. A short fork is combed into each exposed
+    clump. At its root, it inherits the centerline, motion and UV patch.
+    """
+    assert "_bundles" not in data
+    data["_bundles"] = []
+    append_rowan(data)
+    bundles = data.pop("_bundles")
+    rng = Random(952824)
+    verts = data["vertices"]
+    for root, rows, cols, tucked, crown, child, width in bundles:
+        if crown or child>1 or width<.24:
+            continue
+        tip = root+rows*cols
+        if verts[tip][2]>-3.15 or verts[tip][0]<-5.5:
+            continue
+        # The lower 2-3 cm turn gently in at the ends. Thin the supporting
+        # ribbon before it comes to a point, leaving the ear cover intact.
+        count = 5 if tucked else 4
+        bend = rng.uniform(-.32,.25)
+        rise = min(.38, width*.23)*rng.uniform(.45,1.)
+        path, edge, weights, tex = [], [], [], []
+        for j in range(count+1):
+            k = tip-(count-j)*cols
+            a,b = verts[k],verts[k+cols-1]
+            center = _add(a,_add(b,a,-1.),.5)
+            direction = _unit(_add(b,a,-1.))
+            t = j/count
+            ease = t*t*(3.-2.*t)
+            # Keep the overlap below each ear. Only taper the support
+            # once the ribbon is below the underside of the original bob.
+            coverage = min(1.,max(0.,(-center[2]-4.15)*1.6)) if tucked else 1.
+            shape = 1.-(.59 if width>.7 else .31)*ease*coverage
+            turn = _add((.14,-.17 if a[1]>0. else .17,rise), direction, bend)
+            p = _add(center,turn,t*t*coverage)
+            path.append(p)
+            edge.append(direction)
+            weights.append(data["colors"][k][3])
+            tex.append(_add(data["uv"][k],_add(data["uv"][k+cols-1],data["uv"][k],-1),.5))
+            if j:
+                for i in range(k,k+cols):
+                    verts[i] = _add(p,_add(verts[i],center,-1),shape)
+        if width<.4:
+            continue
+        for sign in (-1.,1.):
+            length = rng.uniform(.22,.84)
+            part = rng.uniform(.16,.38)
+            curl = rng.uniform(-.22,.09)
+            # Sample between guide rows. No new texture, bone or spring.
+            steps = 8
+            line, samples = [], []
+            for i in range(steps+1):
+                t = i/steps
+                spread = sign*(part*sin(t*2.12)+curl*t*t)
+                across = _unit(_sample(edge,t))
+                p = _add(_sample(path,t),across,spread)
+                line.append(_add(p,(.055,sign*.05,-length),t*t))
+                z = t*count
+                j = min(int(z),count-1)
+                w = weights[j]+(z-j)*(weights[j+1]-weights[j])
+                samples.append((across,w,_sample(tex,t)))
+            for i,(across,weight,(u,v)) in enumerate(samples):
+                t = i/steps
+                tangent = _unit(_add(line[min(i+1,steps)],line[max(i-1,0)],-1.))
+                normal = _unit(_cross(across,tangent))
+                axis = _unit(_cross(tangent,normal))
+                half = (.059 if tucked else .046)*(1.-.936*t**1.58)
+                k = len(verts)
+                for s in (-1.,1.):
+                    verts.append(_add(line[i],axis,half*s))
+                    data["normals"].append(normal)
+                    data["colors"].append((1,0,1,weight))
+                    data["uv"].append((u+s/2048,v))
+                if i:
+                    data["faces"].extend(((k-2,k,k-1),(k-1,k,k+1)))

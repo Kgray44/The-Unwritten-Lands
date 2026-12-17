@@ -29,7 +29,7 @@ counters = (
 
 trial_flags = ("Embodiment", "ExplorerStride", "ExplorerLayers", "ExplorerBody", "ExplorerPack",
                "ExplorerOutfit", "ExplorerExpression", "ExplorerNoCloak", "ExplorerClassicPortrait", "ExplorerBriar",
-               "ExplorerHazel", "ExplorerWillow", "ExplorerLinden", "ExplorerRowan", "ExplorerIris", "ExplorerRidge", "ExplorerTrack", "PortraitCost", "ExplorerShots")
+               "ExplorerHazel", "ExplorerWillow", "ExplorerLinden", "ExplorerRowan", "ExplorerAsh", "ExplorerIris", "ExplorerRidge", "ExplorerTrack", "PortraitCost", "ExplorerShots")
 
 
 def trial_options(stream):
@@ -82,7 +82,8 @@ def check_finish(timing, log, profile, material, solo):
     if captures != [profile]:
         raise ValueError("Log and profile differ")
     count = 1 if solo else 4
-    mesh = "SM_RowanFace" if "ExplorerRowan" in timing["character"] else "SM_BriarFace"
+    from EmbodimentFinish import fitted_head
+    mesh = fitted_head(["-"+k for k in timing["character"]])
     marker = f"EMBODY_BENCH PASS copies={count} portrait={mesh} finish={material}"
     if solo:
         marker += " FOV=45 distance_cm=84"
@@ -127,6 +128,7 @@ if __name__ == "__main__":
                       help="Compare two identical Briar outfits with the Hazel material on the second")
     mode.add_argument("--willow", action="store_true",
                       help="Compare the Hazel and Willow materials on matched Briar outfits")
+    mode.add_argument("--ash", action="store_true", help="Compare two jaw cuts with Iris")
     mode.add_argument("--iris", action="store_true", help="Compare eye response on the same Rowan cut")
     mode.add_argument("--rowan", action="store_true", help="Compare fitted cuts with the same Linden finish")
     mode.add_argument("--linden", action="store_true",
@@ -138,12 +140,12 @@ if __name__ == "__main__":
     mode.add_argument("--wardrobe", action="store_true",
                         help="Require the two-player baseline and the full unladen outfit with pose scopes")
     parser.add_argument("--logs", type=Path, nargs=2, metavar=("PRIOR_LOG", "TRIAL_LOG"),
-                        help="Required game logs in profile order for --hazel, --willow, --linden, --rowan or --ridge")
+                        help="Required game logs in profile order for --hazel, --willow, --linden, --rowan, --iris, --ash or --ridge")
     args = parser.parse_args()
     runs = [measure(path) for path in (args.baseline, args.candidate)]
     if runs[0][0]["context"] != runs[1][0]["context"]:
         parser.error("Different route flags or capture contexts")
-    finish_check = args.hazel or args.willow or args.linden or args.rowan or args.iris
+    finish_check = args.hazel or args.willow or args.linden or args.rowan or args.iris or args.ash
     if args.wardrobe or args.portraits or args.classic or args.briar or finish_check or args.ridge:
         close = finish_check and "PortraitCost" in runs[0][0]["character"]
         if not close and "PairAudit" not in runs[0][0]["context"]["flags"]:
@@ -173,6 +175,10 @@ if __name__ == "__main__":
                 baseline += ["ExplorerLinden","ExplorerRowan"]
                 candidate = baseline + ["ExplorerIris"]
                 materials = ("M_LindenFace","M_IrisFace")
+            if args.ash:
+                candidate = baseline + ["ExplorerLinden","ExplorerAsh","ExplorerIris"]
+                baseline += ["ExplorerLinden","ExplorerRowan","ExplorerIris"]
+                materials = ("M_IrisFace",)*2
             if args.ridge:
                 baseline.append("ExplorerWillow")
                 candidate = baseline + ["ExplorerRidge"]

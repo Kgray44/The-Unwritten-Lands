@@ -4,8 +4,9 @@
 def selected_override(args):
     flags = {s.lower().strip('"') for s in args}
     selected = [name for name in ("Hazel","Willow","Linden") if "-explorer"+name.lower() in flags]
-    if "-explorerrowan" in flags and selected!=["Linden"]:
-        raise ValueError("The tucked cut needs the Linden finish")
+    cuts = flags & {"-explorerrowan","-explorerash"}
+    if cuts and (len(cuts)>1 or selected!=["Linden"]):
+        raise ValueError("Choose one fitted cut with the Linden finish")
     if "-exploreriris" in flags and selected!=["Linden"]:
         raise ValueError("Adaptive eyes require the Linden finish")
     if not selected:
@@ -18,7 +19,10 @@ def selected_override(args):
 
 
 def fitted_head(args):
-    return "SM_RowanFace" if "-explorerrowan" in {s.lower().strip('"') for s in args} else "SM_BriarFace"
+    flags = {s.lower().strip('"') for s in args}
+    if "-explorerash" in flags:
+        return "SM_AshFace"
+    return "SM_RowanFace" if "-explorerrowan" in flags else "SM_BriarFace"
 
 
 def desired_finish(u,args):

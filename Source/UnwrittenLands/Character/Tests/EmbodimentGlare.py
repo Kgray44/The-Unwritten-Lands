@@ -11,7 +11,7 @@ import re
 import numpy as np
 from PIL import Image
 
-from EmbodimentFinish import selected_override
+from EmbodimentFinish import fitted_head, selected_override
 
 IMAGES = Path("Saved/Screenshots/WindowsEditor")
 REGIONS = (
@@ -46,7 +46,7 @@ def reel(path):
     if len(samples)!=13 or any(int(s[0])!=24*i or float(s[3])!=45 for i,s in enumerate(samples)):
         raise ValueError("Mismatched lens readings")
     control = "-lindensheencontrol" in {k.lower() for k in args}
-    if face=="M_LindenFace":
+    if face in ("M_LindenFace","M_IrisFace"):
         surface = re.findall(r"EMBODY_FINISH frame=(\d+) inset=([\d.]+) diffusion=([\d.]+)",text)
         if surface!=[(str(24*i),"0.520","0.000" if control else "1.000") for i in range(13)]:
             raise ValueError("Linden material readings missing or mismatched")
@@ -54,10 +54,11 @@ def reel(path):
             face += " sheen control"
     elif control:
         raise ValueError("Linden required for sheen control")
-    if "-explorerrowan" in {k.lower() for k in args}:
+    model = fitted_head(args)
+    if model in ("SM_RowanFace","SM_AshFace"):
         if control:
             raise ValueError("Keep sheen comparisons on Briar")
-        face += " Rowan"
+        face += " Ash" if model=="SM_AshFace" else " Rowan"
     return face,files,samples
 
 
