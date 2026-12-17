@@ -81,7 +81,7 @@ void AWayfinderHUD::OpenFieldMenu()
         OwnPause = PC->SetPause(true);
     PC->ReleaseMenuSprint();
     if (PC->PlayerInput) PC->PlayerInput->FlushPressedKeys();
-    if (Session->Performance) Session->MarkPerformance(false);
+    if (Session->Performance) Session->MarkPerformance(false,true);
     SAssignNew(Menu, SWayfinderMenu, Session.ToSharedRef());
     Viewport->AddViewportWidgetForPlayer(Player.Get(), Menu.ToSharedRef(), 120);
     PC->SetShowMouseCursor(true);
