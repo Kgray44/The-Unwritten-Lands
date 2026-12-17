@@ -322,7 +322,17 @@ int main()
     assert(Lag.Impulse(3.,.01,1.,0.,1.,false)==0.);
     assert(Lag.Impulse(5.,.01,0.,0.,1.,false)==0.);
     assert(Lag.Impulse(1.,.01,1.,0.,1.,false)==0.);
-    std::printf("EXPLORER_TURN PASS reset, hold, release and reversal\n");
+    for (int Hz : {24,60})
+    {
+        double Step=1./Hz;
+        assert(!HeadCut(std::cos(2.*3.14159*Step)));
+        assert(!HeadCut(-std::cos(2.*3.14159*Step)));
+        assert(HeadCut(0.) && HeadCut(.7071) && HeadCut(-.7071));
+        assert(Lag.Impulse(8.,Step,.86,0.,1.,HeadCut(.7071))==0.);
+        assert(Lag.Impulse(-8.,Step,.86,0.,1.,false)==0.);
+        assert(Lag.Impulse(-7.,Step,.86,0.,1.,false)==0.);
+    }
+    std::printf("EXPLORER_TURN PASS reset, sudden correction, hold, release and reversal\n");
     std::printf("EXPLORER_HAIR PASS rates=6 groups=3 dry_cm=%.3f soaked_cm=%.3f\n",
                 Reference[0][0],Reference[0][1]);
     double Peak = 0.;

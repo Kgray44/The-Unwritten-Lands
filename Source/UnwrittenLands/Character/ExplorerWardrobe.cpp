@@ -62,6 +62,7 @@ struct FExplorerHair
         FVector Wind=FVector::ZeroVector;
     };
     FGroup Groups[3];
+    FQuat PreviousFacing=FQuat::Identity;
     bool bReset=true;
 
     void Update(const UStaticMeshComponent& Head, UMaterialInstanceDynamic& Mat, double Dt,
@@ -72,20 +73,23 @@ struct FExplorerHair
         static const FName Params[]={ TEXT("HairDrift"), TEXT("TempleL"), TEXT("TempleR") };
         static const FVector Anchors[]={ {-8.,0.,6.}, {3.,-8.,9.}, {3.,8.,9.} };
         const FTransform Frame=Head.GetComponentTransform();
+        const bool Reorient=Response>0.f && ExplorerDynamics::HeadCut(Frame.GetRotation() | PreviousFacing);
+        PreviousFacing=Frame.GetRotation();
         const FVector Front=Head.GetForwardVector();
         Mat.SetVectorParameterValue(TEXT("Facing"),FLinearColor(Front.X,Front.Y,Front.Z));
         for (int i=0;i<3;++i)
         {
             auto& Lock=Groups[i];
-            const FVector Root=Frame.TransformPosition(Anchors[i]);
+            const FVector Offset=Frame.TransformVector(Anchors[i]);
+            const FVector Root=Frame.GetTranslation()+Offset;
             const FVector Travel=Root-Lock.PreviousRoot;
             Lock.PreviousRoot=Root;
-            const bool Restart=bReset || Dt>.11 || Travel.SizeSquared()>10000.;
+            const bool Restart=bReset || Reorient || Dt>.11 || Travel.SizeSquared()>10000.;
             // Use the local arc alone. A fast correction of the replicated
             // pose should never fling a lock through the observer's view.
             if (Response>0.f)
             {
-                const FVector Kick=Lock.Turn.Impulse(Frame.TransformVector(Anchors[i]),Dt,Response,
+                const FVector Kick=Lock.Turn.Impulse(Offset,Dt,Response,
                     Saturation,Look.RainClumping,Restart);
                 Lock.Rate+=Kick.GetClampedToMaxSize(60.);
             }

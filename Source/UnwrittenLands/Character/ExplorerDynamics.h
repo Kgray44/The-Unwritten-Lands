@@ -152,6 +152,13 @@ struct FWetLine
     }
 };
 
+// A discontinuous orientation correction can happen without translating
+// the character. Both signs of a unit quaternion describe the same pose.
+inline bool HeadCut(double RotationDot)
+{
+    return !(std::abs(RotationDot)>=.9238795325112867); // cos(45 degrees / 2)
+}
+
 // A lock keeps some of its angular velocity when the head changes
 // direction. Use the world-space offset from the head, in cm. Its
 // difference cancels translation already included in relative air.

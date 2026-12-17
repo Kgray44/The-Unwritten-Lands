@@ -21,7 +21,7 @@ def read(path, active):
         raise ValueError("Use the Wren cut with Smile and -TurnReel, baseline first")
     switches = {k for k in args if k.startswith("-") and
                 not k.startswith(("-abslog=", "-execcmds=", "-modelcontextprotocolport="))}
-    found = re.findall(r"EMBODY_TURN i=(\d+) gain=(\S+) yaw=(\S+) pitch=(\S+) wet=(\S+) tips=(\S+)",text)
+    found = re.findall(r"EMBODY_TURN i=(\d+) gain=(\S+) world_yaw=(\S+) pitch=(\S+) wet=(\S+) tips=(\S+)",text)
     if len(found)!=312 or any(int(item[0])!=i for i,item in enumerate(found)):
         raise ValueError("Missing turn records")
     info = np.array([list(map(float, row[1:5])) for row in found])
@@ -33,6 +33,7 @@ def read(path, active):
     if (np.min(info[:,3])<0 or np.max(info[:,3])>1 or
             np.max(info[12:35,3])>.05 or np.min(info[125:148,3])<.25):
         raise ValueError("Need one dry and one wet turn")
+    info[:,1] = np.rad2deg(np.unwrap(np.deg2rad(info[:,1])))
     if abs(np.median(info[42:76,1])-np.median(info[149:184,1]))<50.:
         raise ValueError("Both head turns must play")
     return switches-{"-explorerswing"},frames,info[:,1:],tips
@@ -61,8 +62,11 @@ def compare(a,b):
         yaw = np.deg2rad(pose[start:end,0])
         forward = np.stack((np.cos(yaw),np.sin(yaw)),axis=1)
         signed = (forward*(change[start:end,0,:2]-change[start:end,1,:2])).sum(axis=1)
-        if signed.min()>-.02 or signed.max()<.02:
-            raise ValueError("Missing initial lag or recovery across the temples")
+        direction = pose[end-1,0]-pose[start,0]
+        aligned = signed*np.sign(direction)
+        if (abs(direction)<20. or aligned.min()>-.02 or aligned.max()<.02 or
+                np.argmin(aligned)>=np.argmax(aligned)):
+            raise ValueError("Missing initial lag followed by recovery across the temples")
         print(label,"range cm",np.round([signed.min(),signed.max()],4),
               "peak left/right/nape cm",np.round(peaks,4),
               "frame",most,before[most].name,after[most].name)

@@ -199,7 +199,11 @@ def tick(dt):
             assert math.isfinite(shift) and shift <= 2.501
             if turning:
                 pose = wardrobe.portrait.get_world_rotation()
-                facing = (pose.yaw-yaw+180.)%360.-180.
+                # MID vectors are in world cm. Use the facing axis that
+                # drove this particular material update, not camera yaw.
+                front = original_face.get_vector_parameter_value("Facing")
+                assert math.hypot(front.r,front.g)>.7
+                facing = math.degrees(math.atan2(front.g,front.r))
                 values = []
                 for pin in ("TempleL","TempleR","HairDrift"):
                     v = original_face.get_vector_parameter_value(pin)
@@ -208,7 +212,7 @@ def tick(dt):
                 assert abs(shift-math.sqrt(sum(x*x for x in values[-3:])))<.0001
                 data = ",".join(f"{s:.6f}" for s in values)
                 assert pc.get_view_target()==first
-                u.log(f"EMBODY_TURN i={index} gain={gain:.2f} yaw={facing:.4f} pitch={pose.pitch:.4f} "
+                u.log(f"EMBODY_TURN i={index} gain={gain:.2f} world_yaw={facing:.4f} pitch={pose.pitch:.4f} "
                       f"wet={wet:.6f} tips={data}")
             samples.append(wet)
             if index % 24 == 0:
