@@ -12,6 +12,7 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "Engine/LocalPlayer.h"
 #include "ExplorerExpression.h"
+#include "ExplorerHands.h"
 #include "Engine/SkeletalMesh.h"
 #include "Misc/PackageName.h"
 #include "GameFramework/Character.h"
@@ -128,7 +129,12 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
         if (bOutfit && Walker->HasAuthority() && !Walker->FindComponentByClass<UExplorerAttire>())
             NewObject<UExplorerAttire>(Walker, NAME_None, RF_Transient)->RegisterComponent();
         if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerExpression")))
-            UExplorerExpression::Install(Walker);
+        {
+            if (UExplorerExpression::Install(Walker) && Walker->HasAuthority() &&
+                FParse::Param(FCommandLine::Get(), TEXT("ExplorerRequests")) &&
+                !Walker->FindComponentByClass<UExplorerHands>())
+                NewObject<UExplorerHands>(Walker, NAME_None, RF_Transient)->RegisterComponent();
+        }
 #endif
         if (Walker->GetNetMode() == NM_DedicatedServer) return;
         if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerStride")) &&

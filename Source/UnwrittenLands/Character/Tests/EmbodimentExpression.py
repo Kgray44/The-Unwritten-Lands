@@ -1,4 +1,4 @@
-"""Two-world Windward PIE. Core's controller transport and bindings remain external.
+"""Two-world Windward PIE. Optional requests use the owning connection.
 
 Server entry points are exercised with the actual two possessed controllers.
 The peer receives real replicated state and moves by simulated local input.
@@ -42,6 +42,10 @@ handshake = "-SharedHandshake" in args
 if handshake:
     assert high_five and "-BlockHighFive" in args
     deadline += 24
+requests = "-ExplorerRequests" in args
+if requests:
+    assert handshake
+    deadline += 15
 record = "-ClaspReel" in args
 reel = None
 if record:
@@ -61,7 +65,7 @@ def finish(result):
 
 def check(dt):
     global stage, due, stale, origin, steps, baseline, target, facing, waiting, original, copper, umber, early
-    global barrier, meeting, parked, blocked_ticket, low, reel
+    global barrier, meeting, parked, blocked_ticket, low, reel, hands, old_request
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() > deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -743,7 +747,88 @@ def check(dt):
             assert all_are(G.HIGH_FIVE)
             assert not x.cancel_expression(pc2, x.expression.ticket)
             assert x.cancel_expression(pc, x.expression.ticket)
-            next_step("clasp_offer" if handshake else "again", .65)
+            if requests:
+                next_step("request_begin", .65)
+            else:
+                next_step("clasp_offer" if handshake else "again", .65)
+
+        elif stage=="request_begin":
+            # A and B on the authority, followed by remote A and owned B on
+            # the client. Everything below enters via the local request API.
+            hands = [p.get_component_by_class(u.ExplorerHands) for p in pawns]
+            assert all(hands) and all_are(G.IDLE)
+            home,away,observer,guest = hands
+            assert not observer.request_handshake(d) and not away.request_handshake(a)
+            assert not guest.request_handshake(a) and not guest.request_handshake(d)
+            assert guest.request_handshake(c)
+            assert not guest.request_handshake(c)
+            assert all_are(G.IDLE)
+            next_step("request_decline",.64)
+
+        elif stage=="request_decline":
+            assert [o.expression.gesture for o in components]==[G.INVITED,G.OFFERED]*2
+            old_request = other_y.expression.ticket.copy()
+            assert not hands[3].agree_to_handshake(c,old_request)
+            assert not hands[2].end_handshake(old_request)
+            assert hands[0].end_handshake(old_request)
+            next_step("request_host",.61)
+
+        elif stage=="request_host":
+            assert all_are(G.IDLE)
+            assert hands[0].request_handshake(b)
+            next_step("request_agree",.61)
+
+        elif stage=="request_agree":
+            assert [o.expression.gesture for o in components]==[G.OFFERED,G.INVITED]*2
+            reply = other_y.expression.ticket.copy()
+            assert not hands[3].agree_to_handshake(c,old_request)
+            assert not hands[3].end_handshake(old_request)
+            assert not hands[3].agree_to_handshake(d,reply)
+            assert hands[3].agree_to_handshake(c,reply)
+            assert y.expression.gesture==G.INVITED
+            next_step("request_stop",1.36)
+
+        elif stage=="request_stop":
+            assert all_are(G.HANDSHAKE)
+            from EmbodimentClasp import read_pose
+            read_pose(u,pawns,components,"remote",now,wardrobe,portrait_override in ADAPTIVE)
+            assert hands[3].end_handshake(other_y.expression.ticket)
+            assert all_are(G.HANDSHAKE)
+            next_step("request_block",.63)
+
+        elif stage=="request_block":
+            assert all_are(G.IDLE) and hands[0].request_handshake(b)
+            next_step("request_late",.63)
+
+        elif stage=="request_late":
+            assert other_y.expression.gesture==G.INVITED
+            # Queue a reply, then withdraw on the host before dispatch.
+            # A new ticket must not inherit the in-flight acceptance.
+            assert hands[3].agree_to_handshake(c,other_y.expression.ticket)
+            assert hands[0].end_handshake(x.expression.ticket)
+            assert x.offer_handshake(pc,b)
+            next_step("request_fresh",.65)
+
+        elif stage=="request_fresh":
+            assert [o.expression.gesture for o in components]==[G.OFFERED,G.INVITED]*2
+            assert hands[3].end_handshake(other_y.expression.ticket)
+            next_step("request_wait",.65)
+
+        elif stage=="request_wait":
+            assert all_are(G.IDLE)
+            # Send a valid offer to the host while a real obstacle blocks
+            # the hand corridor. The client cannot decide availability.
+            low = (origin[0]+origin[1])*.5+u.Vector(0,0,6)
+            assert barrier.set_actor_location(low,False,True)
+            assert not x.can_offer_handshake(b)
+            assert hands[3].request_handshake(c)
+            next_step("request_finish",.65)
+
+        elif stage=="request_finish":
+            assert all_are(G.IDLE)
+            assert barrier.set_actor_location(parked,False,True)
+            u.log("EMBODY_REQUESTS PASS remote offer, decline, assent, grip, peer cancel, stale in-flight reply and obstacle")
+            next_step("clasp_offer",.45)
 
         elif stage=="clasp_offer":
             # Use the high five setup with the same pawns, controllers and
