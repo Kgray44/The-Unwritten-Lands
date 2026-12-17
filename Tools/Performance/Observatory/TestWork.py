@@ -1,8 +1,11 @@
 """Process-level diagnostic fixtures without an engine or benchmark archive."""
 import copy
+from contextlib import redirect_stderr
+from io import StringIO
 import json
 import subprocess
 import unittest
+from unittest.mock import patch
 
 from . import WorkReceipt as W, WorkTrial
 from ..Atmosphere import Opening
@@ -65,12 +68,21 @@ class Work(unittest.TestCase):
             with self.assertRaises(ValueError):
                 W.verify(*enabled, rows, report, False)
 
+    def test_private_inputs_stay_out_of_error_output(self):
+        for reason in (ValueError("private-value"), OSError("private-file")):
+            err = StringIO()
+            with patch.object(Opening, "check", side_effect=reason), redirect_stderr(err), self.assertRaises(SystemExit):
+                W.main(["private-log", "private-profile"])
+            self.assertNotIn("private-", err.getvalue())
+            self.assertIn("unsupported game-thread diagnostic", err.getvalue())
+
     def test_coarse_clock_and_corruption(self):
         _, log, h, rows, report = fixture()
         rows[6][3:5] = ["0", "0"]
         rows[7][3:5] = ["200000", "40000"]
         self.assertEqual(W.verify(log, h, rows, report, True)["retained"]["zero_cpu_deltas"], 1)
         for row, col, value in ((0, 2, "1"), (1, 2, "0"), (9, 2, "inf"), (4, 3, "-1"),
+                                (0, 1, "1.00000000000000001"), (0, 3, "-1e-400"), (1, 2, "025000"),
                                 (1, 1, "3"), (8, 6, "0"), (9, 6, "31"), (7, 8, "4"),
                                 (20, 7, "1.5"), (9, 4, "0"), (17, 7, "nan")):
             bad = copy.deepcopy(rows)

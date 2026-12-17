@@ -1,13 +1,14 @@
 """Closed, settled Wren diagnostic. One game thread across the entire PIE process."""
 import argparse
+import csv
 import json
-import math
 from pathlib import Path
 import re
 
 TAG = "GENESIS_WORK"
 FIELDS = ("Ordinal", "WallUs", "User", "Kernel", "Moves", "Steps", "NoStep", "Displays")
 COLUMNS = ["ULWork"+name for name in FIELDS]
+INTEGER = re.compile(r"(?:0|[1-9][0-9]{0,8})")
 SUM = re.compile(TAG+r" complete raw=(\d{1,4})"+
                  "".join(" "+k+r"=(\d{1,13})" for k in ("wall", "user", "kernel", "moves", "steps", "zero", "displays")))
 
@@ -45,10 +46,10 @@ def verify(text, header, rows, report, enabled):
     values = []
     for index, row in enumerate(rows):
         require(len(row) > max(indices))
-        cells = [float(row[j]) for j in indices]
-        require(all(math.isfinite(x) and x.is_integer() and 0 <= x <= 600000000 for x in cells))
+        cells = [row[j] for j in indices]
+        require(all(INTEGER.fullmatch(x) for x in cells))
         order, wall, user, kernel, moves, steps, zero, displays = map(int, cells)
-        require(order == index+1 and wall <= 60000000)
+        require(order == index+1 and wall <= 60000000 and max(user, kernel) <= 600000000)
         require((wall == user == kernel == 0) if not index else wall > 0)
         require(moves <= 4096 and zero+displays <= moves and moves-zero <= steps <= 10*(moves-zero))
         values.append((wall, user, kernel, moves, steps, zero, displays))
@@ -81,11 +82,18 @@ def verify(text, header, rows, report, enabled):
     return dict(scope="paired PIE game thread", retained=retained, phases=phases)
 
 
-if __name__ == "__main__":
+def main(argv=None):
     from Tools.Performance.Atmosphere import Opening
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("log", type=Path)
     cli.add_argument("profile", type=Path)
-    args = cli.parse_args()
-    result = Opening.check(args.log, args.profile, wren=True, settled=True, work_audit=True)
-    print(json.dumps(result["work_audit"], indent=2))
+    args = cli.parse_args(argv)
+    try:
+        result = Opening.check(args.log, args.profile, wren=True, settled=True, work_audit=True)
+        print(json.dumps(result["work_audit"], indent=2, allow_nan=False))
+    except (OSError, ValueError, IndexError, KeyError, OverflowError, ZeroDivisionError, csv.Error):
+        cli.error("Invalid, mismatched or unsupported game-thread diagnostic")
+
+
+if __name__ == "__main__":
+    main()
