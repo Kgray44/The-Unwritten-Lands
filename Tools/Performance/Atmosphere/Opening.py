@@ -327,7 +327,10 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
           budget_probe=False, creek_flow=False, reach=None, glint_control=False, creek_lens=False,
           shadow_pulse=False, drift_probe=False, fir_arm=None, facet_saved=False, outlet_saved=False,
           field_grass=False, meadow_pulse=False, steady=None, require_jet=False, require_rain=False,
-          rain_trial=None, require_foam=False, require_water=False, wren=False, classic=False, settled=False):
+          rain_trial=None, require_foam=False, require_water=False, wren=False, classic=False, settled=False,
+          work_audit=False):
+    from Tools.Performance.Observatory import WorkReceipt
+    require(not work_audit or (wren and settled))
     require(not (wren and classic))
     require(not settled or wren or classic)
     if wren or classic:
@@ -382,7 +385,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
 
     def controls(line):
         if wren or classic:
-            wren_control(line, classic, settled)
+            wren_control(WorkReceipt.control(line, work_audit), classic, settled)
         require("-csvstatcounts" not in line.lower())
         flags = {s.strip('"') for s in line.lower().split()}
         require(REQUIRED <= flags and not CHANGED.intersection(f.split("=")[0] for f in flags))
@@ -433,6 +436,9 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     if wren or classic:
         from Tools.Performance.Experience import CharacterCost
         report["character"] = CharacterCost.measure(header, rows, report["anchors"], classic=classic, text=text)
+        work = WorkReceipt.verify(text, header, rows, report, work_audit)
+        if work_audit:
+            report["work_audit"] = work
     release = tuple(point[0] for point in report["anchors"][1:3])
     report["rain_frames"] = RainFrames.analyze(text, header, rows, paired=True, required=require_rain,
                                                 release=release, trial=rain_trial, water=require_water)
