@@ -107,6 +107,7 @@ struct FExplorerMantle
     using Fabric=ExplorerDrape::Cloth;
     Fabric Sheet;
     ExplorerDrape::Frame Input;
+    ExplorerDrape::Frame::Arms LastArms{};
     TArray<FVector> P, Normals, Yoke;
     TArray<FVector2D> UV;
     TArray<FLinearColor> Tint;
@@ -266,12 +267,10 @@ struct FExplorerMantle
         LastAnchor=End;
         LastYaw=EndYaw;
         auto bone=[&](FName Name){return DrapePoint(Frame.InverseTransformPosition(Body.GetSocketLocation(Name)));};
-        const auto Left=bone(TEXT("lowerarm_l"));
-        const auto Right=bone(TEXT("lowerarm_r"));
-        Input.Sleeves[0].Fit(bone(TEXT("upperarm_l")),Left,10.f);
-        Input.Sleeves[1].Fit(Left,bone(TEXT("hand_l")),8.5f);
-        Input.Sleeves[2].Fit(bone(TEXT("upperarm_r")),Right,10.f);
-        Input.Sleeves[3].Fit(Right,bone(TEXT("hand_r")),8.5f);
+        const ExplorerDrape::Frame::Arms Arms={
+            bone(TEXT("upperarm_l")),bone(TEXT("lowerarm_l")),bone(TEXT("hand_l")),
+            bone(TEXT("upperarm_r")),bone(TEXT("lowerarm_r")),bone(TEXT("hand_r"))};
+        if (bRestart) LastArms=Arms;
         Input.Hips=bone(TEXT("pelvis"));
         Input.Knees[0]=bone(TEXT("calf_l"));
         Input.Knees[1]=bone(TEXT("calf_r"));
@@ -281,7 +280,12 @@ struct FExplorerMantle
         Input.Current=DrapePoint(Frame.InverseTransformVector(Current));
         Input.Sea=float(SeaZ-Center.Z);
         Input.Floor=float(FMath::Min(FloorZ-Center.Z,-45.));
-        for (int i=0;i<Steps;++i) Sheet.Advance(Input);
+        for (int i=0;i<Steps;++i)
+        {
+            Input.FitSleeves(LastArms,Arms,float(i+1)/float(Steps));
+            Sheet.Advance(Input);
+        }
+        LastArms=Arms;
         if (bVisible) Display(Mesh);
         return Steps;
     }

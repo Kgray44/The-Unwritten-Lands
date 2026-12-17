@@ -18,6 +18,23 @@ int main()
     };
     // Sweep both elbows through the back of the garment. A projected
     // point must stay behind each rounded segment, including its end caps.
+    Frame motion;
+    Frame::Arms held{}, pulled{};
+    pulled[1]={-32,-24,-24};
+    pulled[4]={16,24,-32};
+    for (int steps=1;steps<=10;++steps)
+    for (int i=1;i<=steps;++i)
+    {
+        const float t=float(i)/float(steps);
+        motion.FitSleeves(held,pulled,t);
+        for (int arm=0;arm<2;++arm)
+        {
+            const auto& top=motion.Sleeves[arm*2];
+            const auto& fore=motion.Sleeves[arm*2+1];
+            assert((top.Start+top.Axis-fore.Start).Square()<1.e-8f);
+            assert((fore.Start-pulled[3*arm+1]*t).Square()<1.e-8f);
+        }
+    }
     Frame swing;
     for (int side : {-1,1})
     {

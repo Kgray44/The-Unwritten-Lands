@@ -76,6 +76,22 @@ struct Frame
     float Floor = -170, Sea = -500;
     float Gust = 0, HemGust = 0, Rain = 0, Dry = .02f, Catch = 1;
     bool Pack = false;
+
+    // Shoulder, elbow and wrist per side. Refit the two segments around
+    // one shared elbow at each fixed step rather than jumping to the last
+    // animation pose for every substep of a slow render frame.
+    using Arms=std::array<Point,6>;
+    void FitSleeves(const Arms& prior,const Arms& current,float alpha)
+    {
+        auto joint=[&](int k){return prior[k]+(current[k]-prior[k])*alpha;};
+        for (int arm=0;arm<2;++arm)
+        {
+            const int i=arm*3;
+            const Point elbow=joint(i+1);
+            Sleeves[2*arm].Fit(joint(i),elbow,10.f);
+            Sleeves[2*arm+1].Fit(elbow,joint(i+2),8.5f);
+        }
+    }
 };
 
 // Trapezoidal cut. Store warp, weft, bias and bending lengths only at fit
