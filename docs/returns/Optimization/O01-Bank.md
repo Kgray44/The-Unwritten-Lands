@@ -1,6 +1,6 @@
 # O01 · Skip distant creek checks during fir placement
 
-Optimization, `codex/optimization-observatory` on creek source `de7674e`. See the [register](README.md) for return revisions and [shadow record](O01.md) for B04. Scope is a portable CPU experiment and an unapplied opt-in patch. Core owns `Island.cpp`.
+Optimization, `codex/optimization-trials` on creek source `de7674e`. See the [register](README.md) for return revisions and [shadow record](O01.md) for B04. Scope is a portable CPU experiment and an unapplied opt-in patch. Core owns `Island.cpp`.
 
 ## Result
 

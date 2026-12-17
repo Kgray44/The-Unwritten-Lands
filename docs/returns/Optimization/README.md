@@ -1,6 +1,6 @@
 # The Living Horizon · engineering returns
 
-Optimization owns only the new roots below on `codex/optimization-observatory` from `3ff8de637daa0b5d6be405aeb8d6c67054eacf55`. The design contract is [PR 6](https://github.com/Kgray44/The-Unwritten-Lands/pull/6) at `5a6ad3d`. Source-only checkout, no heavy window claimed. Core owns integration, the shared lease, all gameplay changes and publication. No default behavior change.
+Optimization owns only the new roots below. The campaign began on `codex/optimization-observatory` from `3ff8de637daa0b5d6be405aeb8d6c67054eacf55`. The design contract is [PR 6](https://github.com/Kgray44/The-Unwritten-Lands/pull/6) at `5a6ad3d`. Source-only checkout, no heavy window claimed. Core owns integration, the shared lease, all gameplay changes and publication. No default behavior change.
 
 | Mission | Exclusive paths under Source/UnwrittenLands/Performance and Tools/Performance | Assignment |
 |---|---|---|
@@ -31,3 +31,19 @@ Core merged PR 6 and granted the primary optimization lease role at `68ef625`. T
 | [O05](https://github.com/Kgray44/The-Unwritten-Lands/pull/7) | `479131a` on `codex/optimization-coast` | FAIL current decay, PASS candidate math | Core and Fidelity to check the visible rate |
 
 **NOT RUN** for integrated runtime, live contention and matched GPU tests. The player, resident editor and current Core work take precedence. Use only the primary shared lease with role `optimization` in approved quiet windows. Exit 75 defers. No additional build worker or slot, settings, binary, save or world identity edits. ReserveGuard preflights bound this work per volume. The guard cannot enforce other processes, cloud work or applications that never loaded the rule. No owner acceptance inferred.
+
+## Second return · isolated trials
+
+`codex/optimization-trials` builds on [PR 8](https://github.com/Kgray44/The-Unwritten-Lands/pull/8) at `0c64481` with production reference `de7674e`. Optimization lead owns O03 and O04. The three agents returned O01 bank and O09, O02, and O08 and O07 respectively. These are completed assignments. O05 remains a separate [clock return](https://github.com/Kgray44/The-Unwritten-Lands/blob/codex/optimization-coast/docs/returns/Optimization/O05.md).
+
+| Record | Candidate | Actual evidence | Recommendation for Core |
+|---|---|---|---|
+| [O01 bank](O01-Bank.md) | `bf1e874` | PASS 351,863 decisions across 25 recipes | Try the opt-in broad phase first, check transforms and total build |
+| [O02](O02.md) | `637e443`, `bd417db` | PASS legacy and current lattice, scheduling and seams | Keep full-island seam reuse separate from early blocks |
+| [O03](O03.md) | `41cb94a` | PASS direction replay, visible stepping risk | Keep existing lighting, compare transition traces |
+| [O04](O04.md) | `13605fa`, `066c91a` | PASS coefficient replay, FAIL equivalent-detail geometry | Test only the coefficient proposal, keep geometry |
+| [O07](O07.md) | `ce1ad86` | PASS menu replay, mixed timing results | Retain I01 ticker work, measure after integration |
+| [O08](O08.md) | `313964b` | PASS advisory fixtures, no applied quality changes | Keep fixed benchmarks and settings locks |
+| [O09](O09.md) | `5d430f7` | PASS log replay, recurring PSO misses | Investigate stable cache availability and first control separately |
+
+**NOT RUN** for production gains, fresh GPU timings or package acceptance. During this return the local 033 work introduced an estuary. Repeat O04's B06 contact checks at the outlet using both original ocean and carved bed depth. Core's new creek bounds in floor queries are independent of the O01 fir placement loop. Use the actual revision and asset identity on every run.
