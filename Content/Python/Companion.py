@@ -7,6 +7,15 @@ from GenesisPlayer import player_launched
 assert "-CompanionTest" in u.SystemLibrary.get_command_line()
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
+if "-GlintControl" in u.SystemLibrary.get_command_line():
+    assert "-unattended" in u.SystemLibrary.get_command_line() and not player_launched()
+    editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
+    control=gs.get_actor_of_class(editor.get_editor_world(),u.Island)
+    assert control.get_editor_property("creek_material").get_name()=="M_CreekStorm"
+    original=u.load_asset("/Game/UnwrittenLands/Environment/M_CreekGlints")
+    assert original
+    control.set_editor_property("creek_material",original)
+    u.log("GENESIS_PAIR_CONTROL creek="+original.get_name())
 requested = time.monotonic()
 deadline = requested + 42
 done = False

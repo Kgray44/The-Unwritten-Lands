@@ -26,9 +26,11 @@ editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level=u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs=u.GameplayStatics
 water_trials={"-EstuaryTrial":"M_Estuary","-WakeTrial":"M_CreekWake",
-              "-StreamersTrial":"M_CreekStreamers","-GlintTrial":"M_CreekGlints"}
+              "-StreamersTrial":"M_CreekStreamers","-GlintTrial":"M_CreekGlints",
+              "-StormGlintTrial":"M_CreekStorm"}
 water_selected=[name for flag,name in water_trials.items() if flag in args]
-saved_water=[name for flag,name in (("-StreamersSaved","M_CreekStreamers"),("-GlintSaved","M_CreekGlints"))
+saved_water=[name for flag,name in (("-StreamersSaved","M_CreekStreamers"),("-GlintSaved","M_CreekGlints"),
+                                   ("-StormGlintSaved","M_CreekStorm"))
              if flag in args]
 assert len(water_selected)+len(saved_water)<=1
 expected_water=next(iter(water_selected+saved_water),None)
@@ -110,6 +112,10 @@ def tick(dt):
                           and c.get_material(0).get_editor_property("parent")==surface)
                 bank=island.get_component_by_class(u.GenesisTerrain).get_material(0)
                 assert isinstance(bank,u.MaterialInstanceDynamic)
+                if expected_water=="M_CreekStorm":
+                    for pin,value in (("RainScatter",.42),("WaterSpecular",.21)):
+                        assert abs(film.get_scalar_parameter_value(pin)-value)<1.e-5
+                        u.log(f"GENESIS_STORM {pin}={value:.4f}")
                 assert not ("-NoWaterRelief" in args and "-NoGrainRelief" in args)
                 for mat,pin,flag in ((film,"Relief","-NoWaterRelief"),(bank,"GrainRelief","-NoGrainRelief")):
                     old=mat.get_scalar_parameter_value(pin)
