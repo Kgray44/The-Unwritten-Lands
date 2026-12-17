@@ -102,7 +102,9 @@ struct Cloth
         p.z=std::max(p.z,f.Floor+2);
         const float hips=std::clamp(-p.z/std::max(22.f,-f.Hips.z),0.f,1.f);
         const float side=std::clamp(std::abs(p.y)*.04f,0.f,1.f);
-        const float back=(f.Hips.x-4)*hips-12+5*side*side;
+        // Add ease over the padded shoulder blades and raised sleeve seams.
+        const float padding=std::clamp((-p.z-4.f)*.11f,0.f,1.f)*(1.f-.55f*hips);
+        const float back=(f.Hips.x-4)*hips-12+5*side*side-5.6f*padding;
         const float drop=f.Hips.z-p.z;
         float limit=back+std::clamp(drop*.3f,0.f,10.f);
         // The tunic flares below the belt. Enclose the skirt even when the
@@ -158,7 +160,11 @@ struct Cloth
             // Light restoring torque from sewn pleats, strongest at the yoke.
             const Point fold=(Rest[k]-p)*(10.f+38.f*(1-v)*(1-v)+46.f*std::max(0.f,1.f-slip.Square()/160000.f));
             const Point gravity={0,0,-980.f+1090.f*underwater};
-            const Point damping=(f.Velocity-velocity)*(1.8f+1.55f*wet);
+            Point damping=(f.Velocity-velocity)*(2.65f+1.55f*wet);
+            // As the cut approaches horizontal its projected area to
+            // vertical motion increases. Dissipate upward recoil on landing.
+            const float lift=std::clamp((p.z-Rest[k].z)/std::max(6.f,-Rest[k].z),0.f,1.f);
+            damping.z+=std::min(0.f,f.Velocity.z-velocity.z)*(13.f*lift);
             Previous[k]=p;
             Position[k]=p+velocity.Limit(1750.f)*Step+(drag+fold+gravity+damping)*(Step*Step);
         }
@@ -182,6 +188,12 @@ struct Cloth
             {
                 const Point anchor=Position[k%W];
                 Position[k]=anchor+(Position[k]-anchor).Limit(Tether[k]);
+                // The folded yoke resists bending back over the neck.
+                // Limit the angle relative to the sewn edge, allowing more
+                // freedom towards the hem. Floor contact takes precedence.
+                const float length=anchor.z-Rest[k].z;
+                const float rise=anchor.z-.21f*length-.38f*std::min(20.f,length);
+                Position[k].z=std::min(Position[k].z,rise);
                 Project(Position[k],f);
             }
         }

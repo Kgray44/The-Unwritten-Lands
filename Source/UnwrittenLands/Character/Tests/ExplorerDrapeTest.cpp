@@ -66,6 +66,8 @@ int main()
         {
             const Point p=cloth.Position[k];
             assert(std::isfinite(p.Square()) && p.z>=-113.01 && p.x<=.01);
+            assert(p.z<cloth.Position[k%Cloth::W].z);
+            if (k==Hem) assert(p.z < -33.f);
             peak=std::max(peak,p.Square());
         }
     }

@@ -1,0 +1,124 @@
+"""A continuous in-engine close-up using the gameplay inspection camera.
+Unattended editor only. Use -benchmark -fps=24 and a leased review window.
+"""
+import math
+import time
+import traceback
+
+import unreal as u
+from GenesisPlayer import player_launched
+
+args = u.SystemLibrary.get_command_line().lower().split()
+assert all(flag in args for flag in ("-unattended", "-renderoffscreen", "-waymarktest", "-embodiment",
+                                     "-exploreroutfit", "-explorerexpression", "-facecontrols",
+                                     "-benchmark", "-fps=24", "-explorershots"))
+level = u.get_editor_subsystem(u.LevelEditorSubsystem)
+editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
+gs = u.GameplayStatics
+deadline = time.monotonic()+150
+done = False
+start = None
+index = -72
+samples = []
+
+
+def finish(result):
+    global deadline, done
+    u.log("EMBODY_FILM " + result)
+    done = True
+    deadline = time.monotonic()+10
+    if level.is_in_play_in_editor():
+        level.editor_request_end_play()
+
+
+def ease(x):
+    t = min(1., max(0., x))
+    return t*t*(3.-2.*t)
+
+
+def tick(dt):
+    global done, start, first, arm, coast, yaw, index, last
+    if done:
+        if not level.is_in_play_in_editor() or time.monotonic() > deadline:
+            u.unregister_slate_post_tick_callback(handle)
+            u.SystemLibrary.quit_editor()
+        return
+    try:
+        if player_launched():
+            finish("DEFER player launch")
+            return
+        if time.monotonic() > deadline:
+            raise RuntimeError("Portrait shoot timeout")
+        world = editor.get_game_world()
+        if not world:
+            return
+        pawn = gs.get_player_character(world, 0)
+        now = gs.get_time_seconds(world)
+        if not pawn or not pawn.get_controller() or now < 1.7:
+            return
+        pc = pawn.get_controller()
+        wardrobe = pawn.get_component_by_class(u.ExplorerWardrobe)
+        expression = pawn.get_component_by_class(u.ExplorerExpression)
+        assert wardrobe and wardrobe.portrait and wardrobe.cloak and expression
+
+        def cmd(s):
+            u.SystemLibrary.execute_console_command(world, s, pc)
+
+        mode = u.PropertyAccessChangeNotifyMode.NEVER
+        if start is None:
+            start, first, last = now, pawn, now
+            coast = gs.get_actor_of_class(world, u.Island)
+            coast.set_editor_property("transition_seconds", 3.)
+            assert coast.select_face(1)
+            pc.toggle_clean_view()
+            yaw = pawn.get_actor_rotation().yaw+110.
+            pawn.set_actor_rotation(u.Rotator(yaw=yaw), False)
+            arm = pawn.get_component_by_class(u.SpringArmComponent)
+            arm.set_editor_property("socket_offset", u.Vector(0, 0, 0), mode)
+            cmd("Input.+key RightMouseButton")
+            cmd("r.ScreenPercentage 135")
+        assert first == pawn
+        if index == 56:
+            assert coast.select_face(3)
+        if index == 102:
+            pc.set_control_rotation(u.Rotator(yaw=yaw+19., pitch=7.))
+            assert expression.perform_gesture(pc, u.ExplorerGesture.LOOK)
+        if index == 207:
+            assert coast.select_face(1)
+        if index >= 312:
+            assert len(samples) == 312
+            assert samples[0] < .05 and max(samples) > .5 and samples[-1] < max(samples)
+            finish(f"PASS frames={len(samples)} elapsed={now-start-3.:.3f} wet_peak={max(samples):.3f}")
+            return
+        t = index/24.
+        # Pull in, cross the eyeline and drift toward the windward cheek.
+        pan = ease((t+.6)/7.)
+        retreat = ease((t-6.4)/7.1)
+        angle = yaw+158.+44.*pan-55.*retreat
+        distance = 126.-42.*pan+54.*retreat
+        height = 56.+2.3*pan-4.6*retreat
+        arm.set_editor_property("target_arm_length", distance, mode)
+        arm.set_editor_property("target_offset", u.Vector(0, 0, height), mode)
+        pc.set_control_rotation(u.Rotator(yaw=angle))
+        if index >= 0:
+            step = now-last
+            if abs(step-1./24.) > .003:
+                raise RuntimeError(f"Review requires a fixed clock, step={step}")
+            wet = wardrobe.hair_wetness
+            shift = wardrobe.hair_drift.length()
+            assert math.isfinite(shift) and shift <= 2.501
+            samples.append(wet)
+            if index % 24 == 0:
+                fov = pawn.get_component_by_class(u.CameraComponent).get_editor_property("field_of_view")
+                u.log(f"EMBODY_REEL frame={index} wet={wet:.3f} drift={shift:.3f} fov={fov:.1f}")
+                assert abs(fov-45.) < 1.
+            cmd("Shot")
+        index += 1
+        last = now
+    except Exception:
+        u.log_error(traceback.format_exc())
+        finish("FAIL")
+
+
+handle = u.register_slate_post_tick_callback(tick)
+level.editor_request_begin_play()

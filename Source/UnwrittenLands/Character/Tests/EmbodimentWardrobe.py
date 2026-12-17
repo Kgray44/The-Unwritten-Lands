@@ -117,6 +117,7 @@ def tick(dt):
         assert 0 <= outfit.hem_wetness <= 1 and 0 <= outfit.shoulder_wetness <= 1
         assert outfit.hair_drift.length() <= 2.501
         assert math.isfinite(outfit.hem.length()) and outfit.hem.length() < 170
+        assert outfit.hem.z < -32., outfit.hem
         assert (outfit.boots.get_socket_location("ball_l")-pawn.mesh.get_socket_location("ball_l")).length() < .5
         assert abs(outfit.boots.get_material(0).get_scalar_parameter_value("BootWetness")-gear.boot_wetness) < .001
         if "-PortraitStudy" in args:
@@ -156,7 +157,7 @@ def tick(dt):
             k = shots-phase*4
             if k < 4:
                 camera(yaw+110.+(188, 164, 127, 188)[k], (47, 57, 65, 47)[k], 58, 0)
-                if local > 3.42+k*.67:
+                if local > 3.74+k*.61:
                     assert abs(mat.get_scalar_parameter_value("HairWetness")-outfit.hair_wetness)<.001
                     values.append(outfit.hair_wetness)
                     a, b = (mat.get_vector_parameter_value(x) for x in ("TempleL","TempleR"))
