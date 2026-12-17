@@ -954,7 +954,7 @@ struct FPose
             // Roll the extended boot onto its heel. The small lift keeps the
             // back corner of the block heel clear as the toes come up.
             const FVector Plant=Origin+Front*(S ? ExplorerSeat::FrontFoot : ExplorerSeat::NearFoot)
-                +Right*(S ? 21. : -19.)+Up*(S ? 2.15 : .52);
+                +Right*(S ? 21. : -19.)+Up*(S ? 1.43 : .20);
             const FVector GoalHeel=FMath::Lerp(Heel-Shift,Plant,Slide);
             const FVector Goal=GoalHeel+TurnFoot.RotateVector(Bones[A].GetLocation()-Heel);
             const FVector Ray=(Goal-Bones[Thigh[S]].GetLocation()).GetSafeNormal();

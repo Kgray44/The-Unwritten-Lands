@@ -46,6 +46,10 @@ requests = "-ExplorerRequests" in args
 if requests:
     assert handshake
     deadline += 15
+seats = "-SharedSeatTest" in args
+if seats:
+    assert requests
+    deadline += 16
 record = "-ClaspReel" in args
 reel = None
 if record:
@@ -67,7 +71,7 @@ def finish(result):
 def check(dt):
     global stage, due, stale, origin, steps, baseline, target, facing, waiting, original, copper, umber, early
     global barrier, meeting, parked, blocked_ticket, low, reel, hands, old_request
-    global rejected_offers, rejected_replies, replacement
+    global rejected_offers, rejected_replies, replacement, seated_tickets, seat_angles
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() > deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -1064,7 +1068,64 @@ def check(dt):
                 u.log("EMBODY_CLASP PASS consent, low barrier, shared grip, stroke, release, both cancellations and movement")
             else:
                 u.log("EMBODY_HANDS PASS consent, raised palms in both worlds, release, cancel and movement")
-            finish(f"PASS two PIE worlds, four poses, consent, greeting, shared view, expiry, high five, cancel, movement_cm={steps:.1f}")
+            if not seats:
+                finish(f"PASS two PIE worlds, four poses, consent, greeting, shared view, expiry, high five, cancel, movement_cm={steps:.1f}")
+                return
+            next_step("seat_ground",.8)
+
+        elif stage=="seat_ground":
+            # Only authority stages the route. No client-side movement or
+            # gesture state edits. Both actors keep their own controller.
+            assert all_are(G.IDLE)
+            for i,p in enumerate((a,b)):
+                assert p.teleport(u.Vector(2000,17920+i*160,16104),u.Rotator(yaw=0.))
+            next_step("seat_ready",1.65)
+
+        elif stage=="seat_ready":
+            assert all_are(G.IDLE)
+            for i,p in enumerate(pawns):
+                assert (p.get_actor_location()-u.Vector(2000,17920+i%2*160,16092)).length()<1.,p.get_actor_location()
+            seat_angles = orientations()
+            assert not hands[1].request_sit() and not hands[2].request_sit()
+            assert hands[3].request_sit() and not hands[3].request_sit()
+            next_step("guest_seated",2.1)
+
+        elif stage=="guest_seated":
+            assert [o.expression.gesture for o in components]==[G.IDLE,G.SIT]*2
+            assert all(o.seated_amount()>.99 for o in (y,other_y))
+            assert all(o.seated_amount()<.01 for o in (x,other_x))
+            assert not y.cancel_expression(pc,y.expression.ticket)
+            assert not hands[0].request_stand(y.expression.ticket)
+            assert hands[0].request_sit()
+            next_step("side_by_side",2.15)
+
+        elif stage=="side_by_side":
+            assert all_are(G.SIT)
+            seated_tickets = [o.expression.ticket.copy() for o in components]
+            serials = [k.export_text() for k in seated_tickets]
+            assert serials[:2]==serials[2:] and serials[0]!=serials[1]
+            assert max(abs(math.remainder(r-s,360.)) for r,s in zip(orientations(),seat_angles))<.1
+            heights = [round(p.mesh.get_socket_location("pelvis").z-16000.,2) for p in pawns]
+            assert all(o.seated_amount()>.99 for o in components) and all(abs(z-14.5)<.3 for z in heights),heights
+            check_shared_hair("both seated")
+            u.log(f"EMBODY_SEATS pelvis_cm={heights}")
+            assert not hands[3].request_stand(seated_tickets[0])
+            assert hands[3].request_stand(seated_tickets[3])
+            assert not hands[3].request_stand(seated_tickets[3])
+            next_step("guest_stood",.92)
+
+        elif stage=="guest_stood":
+            assert [o.expression.gesture for o in components]==[G.SIT,G.IDLE]*2
+            assert all(o.seated_amount()<.01 for o in (y,other_y))
+            assert all(o.seated_amount()>.99 for o in (x,other_x))
+            assert hands[0].request_stand(seated_tickets[0])
+            next_step("both_up",.93)
+
+        elif stage=="both_up":
+            assert all_are(G.IDLE) and all(o.seated_amount()<.01 for o in components)
+            check_shared_hair("both standing")
+            u.log("EMBODY_SEATS PASS independent requests, two owners, four poses, separate tickets and releases")
+            finish(f"PASS two PIE worlds, four poses, agreement, greeting, shared view, high five, handshake, sit, movement_cm={steps:.1f}")
     except Exception:
         u.log_error(traceback.format_exc())
         finish("FAIL " + stage)

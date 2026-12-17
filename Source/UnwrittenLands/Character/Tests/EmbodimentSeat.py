@@ -49,7 +49,7 @@ def place(pawn):
 
 
 def tick(dt):
-    global first, pc, half, index, last, origin, ref, stale, current, samples
+    global first, pc, half, index, last, origin, ref, stale, current, samples, pivot
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>=deadline:
             u.unregister_slate_post_tick_callback(token)
@@ -74,6 +74,7 @@ def tick(dt):
             first, half, pc = pawn, radius, pawn.get_controller()
             assert hands and expr and dress and dress.boots.is_visible()
             pc.toggle_clean_view()
+            pivot = arm.get_editor_property("target_offset").copy()
             arm.set_editor_property("socket_offset",u.Vector(0,0,0),mode)
             place(pawn)
             return
@@ -115,7 +116,7 @@ def tick(dt):
         if i<312:
             t = min(1.,max(0.,(i-52.)/192.))
             pc.set_control_rotation(u.Rotator(yaw=127.-323.*t*t*(3.-2.*t),pitch=-8.-6.*drop))
-            arm.set_editor_property("target_arm_length",155.-43.*drop,mode)
+            arm.set_editor_property("target_arm_length",160.-21.*drop,mode)
             arm.set_editor_property("target_offset",u.Vector(0.,0.,-5.-44.*drop),mode)
             if i==12:
                 assert hands.request_sit() and not hands.request_sit()
@@ -136,6 +137,7 @@ def tick(dt):
                 cmd(f"ExplorerSeamSurvey {i}")
                 cmd(f"ExplorerSoleSurvey 0 {i}")
         elif i==312:
+            arm.set_editor_property("target_offset",pivot,mode)
             pc.set_control_rotation(u.Rotator(yaw=0.,pitch=-30.))
             assert hands.request_sit() and expr.expression.gesture==G.SIT
             current = expr.expression.ticket.copy()
@@ -168,9 +170,13 @@ def tick(dt):
         elif i==502:
             assert pawn.get_velocity().length()<1. and expr.can_express()
             assert samples==(312 if reel else len(stills))
+            cmd("Wanderer sit")
+            assert expr.expression.gesture==G.SIT
+            cmd("Wanderer stand")
+            assert expr.expression.gesture==G.IDLE
             if reel:
                 u.log("EMBODY_FILM PASS seat 312 frames")
-            finish("PASS seat slope ledge wall step timed rise first person stand movement")
+            finish("PASS seat slope ledge wall step timed rise first person stand movement preview")
             return
         if (i<312 if reel else i in stills):
             cmd("Shot")

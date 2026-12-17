@@ -38,8 +38,13 @@ void UEmbodimentTrial::OnWorldBeginPlay(UWorld& World)
             Panel->RegisterComponent();
         }
     }
-    if (World.WorldType != EWorldType::PIE || World.GetNetMode() != NM_Standalone ||
-        !FParse::Param(FCommandLine::Get(), TEXT("ExplorerCourse"))) return;
+    if (World.WorldType != EWorldType::PIE) return;
+    const bool SeatStudy=World.GetNetMode()!=NM_Standalone &&
+        FParse::Param(FCommandLine::Get(),TEXT("SharedSeatTest")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("CompanionTest")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("unattended"));
+    if (!SeatStudy && (World.GetNetMode()!=NM_Standalone ||
+        !FParse::Param(FCommandLine::Get(), TEXT("ExplorerCourse")))) return;
 
     // In a disposable PIE world only. Clear of the island, admission traces,
     // saved journeys and the editor world. Surfaces are real blocking meshes.
@@ -63,6 +68,13 @@ void UEmbodimentTrial::OnWorldBeginPlay(UWorld& World)
         Mesh->SetCanEverAffectNavigation(false);
     };
 
+    // Matching disposable ground in both PIE worlds. The ordinary
+    // handshake route stays on the island until its final assertion.
+    if (SeatStudy)
+    {
+        Box(2000.,0.,1600.,50.);
+        return;
+    }
     Box(2000., 0., 5000., 50.);
     Box(-160., 300., 40., 300.); // camera compression
     for (int32 Step = 0; Step < 4; ++Step)
