@@ -63,3 +63,7 @@ Core 056 `1f650b7` changes the default geometry, count and grass handling. Selec
 ## 057 · Isolate editor overrides
 
 At `552d4c0`, Companion can set M_FieldGrass before fir preparation. Its clearance rule affects planting. Guard mixed grass or creek material requests before the first control and also reject meadow diagnostic switches at selector validation. The new source still requires 7,357 firs per world. **PASS** for eight offline tests, three temporary dry applications (branch, 056, 057), fifteen command guard simulations and the three original hydrated asset hashes. **NOT RUN** for editor execution, vertex motion, GPU timing or VSM pressure. No editor writes from this return.
+
+## 058 · Keep grass visible during canopy trials
+
+The paired script at `78e590a` toggles both worlds' grass visibility on a dedicated diagnostic. Reject mixed fir / meadow visibility flags before the editor can change scene state. **PASS** for eight tests, four script checks through 058, 28 command simulations and original asset hashes. **NOT RUN** for rendered or visible quality. Keep stock grass, camera, light and weather settings for each future fir arm.
