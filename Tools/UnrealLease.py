@@ -1,0 +1,88 @@
+"""One bounded foreground operation on the same Windows lock as packaging."""
+
+import argparse
+import contextlib
+import os
+import subprocess as sp
+import time
+
+import psutil
+import Package as host
+
+
+def reserve(c, d):
+    sp.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+            "-File", str(host.GUARD), "-EstimatedCBytes", str(c),
+            "-EstimatedDBytes", str(d)], check=True)
+
+
+def busy():
+    if host.playing() or host.PENDING.exists() or host.ACTIVE.exists():
+        return True
+    for process in psutil.process_iter(["name"]):
+        name = (process.info["name"] or "").lower()
+        if name in {"unrealeditor-cmd.exe", "shadercompileworker.exe",
+                    "unrealbuildtool.exe", "automationtool.exe"}:
+            return True
+        if name == "dotnet.exe":
+            try:
+                if any(arg.lower().endswith(("unrealbuildtool.dll", "automationtool.dll"))
+                       for arg in process.cmdline()):
+                    return True
+            except psutil.NoSuchProcess:
+                continue
+    return False
+
+
+def run(role, job, c, d, command):
+    reserve(c, d)
+    revision = sp.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    with contextlib.ExitStack() as locks:
+        try:
+            locks.enter_context(host.lock("worker"))
+            registry = locks.enter_context(contextlib.ExitStack())
+            registry.enter_context(host.lock("registry"))
+            if busy():
+                return 75
+        except (PermissionError, psutil.AccessDenied):
+            return 75
+        now = time.time()
+        receipt = host.LOG / f"window-{role}-{time.time_ns()}.json"
+        record = dict(owner=role, job=job, revision=revision, pid=os.getpid(),
+                      started=now, resource="Unreal heavy / GPU", outcome="starting")
+
+        def stamp():
+            record.update(heartbeat=time.time(), expires=time.time()+150)
+            host.write(receipt, record)
+
+        stamp()
+        with sp.Popen(command, creationflags=sp.CREATE_NO_WINDOW |
+                      sp.BELOW_NORMAL_PRIORITY_CLASS) as child:
+            registry.close()
+            record.update(child=child.pid, outcome="running")
+            stamp()
+            while child.poll() is None:
+                try:
+                    child.wait(timeout=60)
+                except sp.TimeoutExpired:
+                    reserve(c, d)
+                    stamp()
+            record.update(finished=time.time(), outcome="released", code=child.returncode)
+            stamp()
+            return child.returncode
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("role", choices=["core", "embodiment", "wayfinder"])
+    parser.add_argument("job")
+    parser.add_argument("c_bytes", type=int)
+    parser.add_argument("d_bytes", type=int)
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    if args.c_bytes < 0 or args.d_bytes < 1048576 or not args.command:
+        parser.error("supply peak bytes including at least 1 MiB for D receipts, then a command")
+    code = run(args.role, args.job, args.c_bytes, args.d_bytes, args.command)
+    if code == 75:
+        print("Deferred. Preserve the active session or package and continue source work.")
+    raise SystemExit(code)

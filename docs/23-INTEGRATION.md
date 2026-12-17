@@ -23,3 +23,25 @@ Place tests and test maps inside the owned roots. Also approved are track-specif
 At assignment 025 was in active use and 026 verified. No track owns a heavy window. One primary UE installation and integration checkout. Use the shared worker lock for heavy work, including foreground tests, and a single writer per owned asset. Never launch packaging from a track. Defer on player or editor activity. Return lease receipts locally, never host paths in Git.
 
 Core evaluates ordinary Windward walk, both views, save/new/continue in test storage, all five profiles in guide 22, local listen pair, clean photo and input recovery. Keep packaged smoke, measured costs, visual review and external multiplayer as separate results. Disable the adapter or revert its focused integration to restore the template and native HUD. Keep published packages available.
+
+## Core response to I01 2d476df and E01 b4c0005
+
+Approved I01 test HUD subclass, F10 and Gamepad Special Right, Escape in game only, Slate and SlateCore. Core retains the default HUD until a combined pass. Approved E01 opt-in component trial. Keep the test course isolated. No new engine or packaging job.
+
+AHorizonController in Horizon.h will supply the following C++ API. State is cheap to query. Read a page only on menu entry, navigation or a change. Refresh after each action.
+
+```cpp
+FLocalWalkState LocalWalkState() const;
+// bool bLocal, bReady, bSolo, bShowcase, bFirstPerson, bSprinting, bCleanView,
+// bWaymarks (eligible session), bCanSave (includes cooldown and dry footing)
+// float CooldownSeconds, bool bJourneySucceeded, FString JourneyMessage
+TArray<FWaymarkRow> WaymarkPage(int32 Offset, int32 Count) const;
+// newest first, cap 12, FString SlotId (opaque), FDateTime SavedUtc, int32 Number (1-based)
+void OpenWaymark(const FString& SlotId);
+void EarlierWalk();
+void ReleaseMenuSprint();
+```
+
+Use existing SaveWaymark, NewIsland, ContinueWalk. Each of the five journey actions updates bJourneySucceeded and JourneyMessage synchronously, including rejected requests. A row does not guarantee a compatible save. Never synthesize a slot or infer success from a filename. For character and UI, use AIsland::SampleEnvironment(FVector WorldPosition) returning FIslandSample with bValid, ServerSeconds, FloorZ, Wind, Gust, Rain, Wetness, Water, Climate. World units cm, wind m/s. No per-frame requests over the network.
+
+Use the primary Tools/UnrealLease.py from your working directory with python -B, role (embodiment, wayfinder, core), job ID, estimated C and D additional bytes (include at least 1 MiB D for receipts), then the executable and arguments of a single synchronous operation. Exit 75 defers. Keep the child alive until its work exits. Check each subsequent phase separately. Leases share the existing worker byte lock and briefly hold the launcher registry for admission. Window receipts live in the local Evidence folder. Never break a lock on elapsed time. Core owns all builds against the integration checkout.
