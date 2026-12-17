@@ -160,6 +160,40 @@ ExplorerDrape.h in c71dec3 sheds pressure around both free edges during a tailwi
 
 Tests/EmbodimentRain.py in db9afc5 records both corners at every instrumented frame. Tests/EmbodimentEdge.py measures screen motion of the left edge relative to the shoulder above the braid across frames 168 to 224. In Keel-film the 5th to 95th percentile span was 8.2 pixels with a 2 pixel peak step. This diagnostic is specific to the original 1014 by 550 follow camera and the current wool colour. It must be checked alongside the full triangle audit.
 
+### Wind at the ears and crown
+
+602bf55 follows 999824f. A steady wind running along the head barely changed the outline of the hair. In a standalone 10 m/s tailwind the right outer guide at ear level moved only .008 cm dry and .001 cm soaked. Its tangent pointed fore and aft. The layers were already simulated, but their movement was hard to see.
+
+ExplorerLocks.h adds pressure over the part, down the sides and into the wet nape. It uses the existing local relative air and moisture signals. The broader flow advances more slowly than the wake at the tips. The shared part, jaw guard, response setting, clumping, displacement limits and zero wind rest are preserved. This is a guide simulation driving both visible hair layers. No separate groom or per-filament simulation. No new content, network traffic, material or project settings.
+
+PASS MSVC C++17 Tests/ExplorerLocksTest.cpp. After two seconds of settling, four seconds of steady 10 m/s wind at 24 Hz gave the following peak-to-peak motion in cm. The crown is vertical travel, the other samples lateral. All six stayed within .0001 cm at rest.
+
+| Moisture | Crown | Inner sides | Outer sides | Outer nape |
+|---|---:|---:|---:|---:|
+| Dry | .487 | .901 / .836 | 1.115 / 1.037 | 1.759 |
+| 40% | .317 | .687 / .635 | .818 / .759 | .889 |
+| Soaked | .129 | .324 / .295 | .365 / .333 | .254 |
+
+PASS Tests/EmbodimentLocks.py --solver with and without --finch on the same force calculation. 62 fields on each fitted source, 17,112 Wren and 21,816 Finch hair vertices. No new adjacent cheek folds or reversed cheek triangles. The first two trials were discarded after one soaked guide exceeded its dry crosswind displacement beyond tolerance.
+
+The two review passes requested a screen check for simultaneous widening, and separate coverage of both inner and outer sides. The new fixture samples 102, 114, 270 and 282. For native shots Tests/EmbodimentEdge.py reports width in addition to side travel relative to the shoulder. Ear-level pixels include head movement, lighting, antialiasing and rain. Check both the actual footage and the local guide samples. Do not interpret a single screen range as root-relative displacement.
+
+### Native rerun on 602bf55
+
+PASS Win64 Development Editor and UE 5.9 Windward PIE Twill-film on the regular Wren, Chestnut, Ridge and Welt fitting. The shared lease recorded an uncontended release. Tests/EmbodimentRainCheck.py verified all 312 poses, the actual 441 tint samples per pose and all three crossing checks. Zero proper intersections on the free sheet, with the tunic and trousers including shoulders, back, hem and collar, or with the boots. The minimum triangle area was .16036 square cm. Same limitations as Keel-film. The shoulder proxy capsules still overlap the capelet in places. The measured worn triangles are the contact check.
+
+PASS Tests/EmbodimentEdge.py on Keel-film and Twill-film. The air, moisture and pace matched. At 10.436 m/s in the back the visible left edge range relative to the shoulder rose from 8.2 to 15.2 pixels, with the largest step changing from 2 to 4 pixels. From frame 168 through 224 the two corners moved 23.03 and 24.73 cm in depth. Bend ranges were 8.82 and 10.21 cm. The central hem moved slightly less over the full tailwind window, 12.87 versus 13.35 cm. Watch the outside of the cloth from seconds 14 to 18 of the half-speed comparison.
+
+Crown travel in the same 71-frame wind window went from .075 to .369 cm. Relative lateral travel at the nape went from .796 to 1.010 cm in the steady rear view. The width span at ear level was 4 pixels versus 3.6 before. Its largest one-frame change fell from 2.5 to 2 pixels. Compared frame for frame, each outline changed at most one pixel and the top about two. Movement at this camera distance is still hard to see against the sky. This is a remaining visual limitation. No change to the default hairstyle in Core.
+
+PASS Twill-hair on 602bf55, a separate close-up with the optional Finch fitting. Local TwillHair.mp4 decoded all 312 frames, 09600 through 09911. Peak hair wetness 70.8%. Tests/EmbodimentLocks.py --finch --reel verified motion on 21,816 of 21,816 hair vertices when projecting the 14 recorded fields onto the source geometry. Minimum sampled nape radial gap 4.812 mm. The matching frozen control was deferred at the owner pause. No claim of a measured pixel gain on this cut.
+
+Local Twill.mp4 contains frames 09288–09599. TwillCompare.mp4 compares all 312 against Keel at half speed. WrenSides.mp4 shows only frames 168–224, the same captures enlarged four times with no intermediate poses. All three decoded fully. Retain WindwardStudy.html for previous daylight and seated references. The strict daylight background check remains unresolved.
+
+MSVC /O2 diagnostic with 2,100 ticks per run, five solver steps and 336 surface reads per tick at 24 Hz input. Four interleaved observations per revision, 10.436 m/s and .4 moisture. 999824f took 42.41–44.36 microseconds per tick and 602bf55 took 44.04–46.78. The guide structure grew from 52,600 to 57,984 bytes. The diagnostic overlapped editor startup. Repeat in a quiet window for timing decisions. No GPU, frame rate or packaged claim.
+
+Core can take the full character revision from draft #38, keep the current island fitting and test the regular route below. The Finch asset is optional. No shared bindings, configuration, packages or world changes here. Revert 602bf55 for only the additional crown and side force. Use 881dab4 for the tested diagonal correction without the later edge treatment. The shared two-owner seat trial remains NOT RUN at handoff.
+
 ## Repetition and remaining checks
 
 Use the [same local dependencies and licences](IslandHair.md), including the original public head art, native authoring tools, and private locally bound Ridge and Welt outfit. No new third-party content. Do not upload bound skeletal assets or private samples. Only the original optional Finch fitting needs new head authoring. The regular player uses the tracked Wren assets.
