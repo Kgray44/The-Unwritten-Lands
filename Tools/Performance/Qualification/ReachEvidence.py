@@ -15,8 +15,9 @@ def require(valid):
         raise ValueError("Invalid or mixed Windward reach trial")
 
 
-def control(command, arm, *, shadow_pulse=False, drift_probe=False):
-    exclude_staging(command, creek_lens=arm is None or drift_probe, shadow_pulse=shadow_pulse)
+def control(command, arm, *, shadow_pulse=False, drift_probe=False, meadow_pulse=False):
+    exclude_staging(command, creek_lens=arm is None or drift_probe, shadow_pulse=shadow_pulse,
+                    meadow_pulse=meadow_pulse)
     flags = [s.strip('"').lower() for s in command.split()]
     tokens = [t for t in flags if "-reach" in t]
     require(arm is None or arm in ARMS)

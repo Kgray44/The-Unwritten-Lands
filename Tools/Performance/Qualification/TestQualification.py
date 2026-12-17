@@ -42,6 +42,11 @@ class Qualification(unittest.TestCase):
         self.assertNotIn("TestPrivate", json.dumps(r))
         self.assertNotIn("private0", json.dumps(r))
 
+    def test_hidden_meadow_is_not_ordinary_timing(self):
+        for flag in ("-MeadowPulse", "-Other=-meadowpulse", "-MeadowPulse=0"):
+            with self.assertRaises(ValueError):
+                audit(self.profile(0, [19]*24, flag), 0)
+
     def test_group_threshold_and_gap_do_not_hide_stalls(self):
         # Exact 250 ms quiet gap joins. A 251 ms gap starts a fresh group.
         times = [17, 40, *([25]*10), 50, *([25]*10), 1, 80, 33.3, 17]

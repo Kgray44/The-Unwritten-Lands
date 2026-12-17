@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 
 from Tools import FrameAudit
-from Tools.Performance.Qualification import Capture, FirTrial, LensEvidence, Pair, ReachEvidence, SoilEvidence
+from Tools.Performance.Qualification import Capture, FirTrial, LensEvidence, MeadowPulse, Pair, ReachEvidence, SoilEvidence
 from Tools.Performance.Atmosphere import CloudEpisodes, CloudMips, Prelude, Pulse
 from Tools.Performance.Governor import BudgetEvidence
 from Tools.Performance.Observatory import ViewEvidence
@@ -281,8 +281,9 @@ def analyze(header, rows, expected):
 def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_mips=False,
           budget_probe=False, creek_flow=False, reach=None, glint_control=False, creek_lens=False,
           shadow_pulse=False, drift_probe=False, fir_arm=None, facet_saved=False, outlet_saved=False,
-          field_grass=False):
+          field_grass=False, meadow_pulse=False):
     require(soil_arm is None or prelude is None)
+    require(not meadow_pulse or (outlet_saved and not field_grass))
     require(not field_grass or outlet_saved)
     require(not facet_saved or drift_probe)
     require(not outlet_saved or (drift_probe and not facet_saved and not shadow_pulse))
@@ -309,7 +310,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     uid, scene = Pair.evidence(log, reach=reach, glint_control=glint_control, creek_lens=creek_lens,
                                shadow_pulse=shadow_pulse, drift_probe=drift_probe, fir_arm=fir_arm,
                                view_audit=view_audit, facet_saved=facet_saved, outlet_saved=outlet_saved,
-                               field_grass=field_grass)
+                               field_grass=field_grass, meadow_pulse=meadow_pulse)
     if view_audit:
         require(scene["recipe"] == 4 and scene["firs"] == 7342)
     require((scene["bank"] is not None) == creek_flow)
@@ -329,7 +330,8 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         Pair.require_grass(line, field_grass)
         Pair.require_glints(line, glint_control)
         LensEvidence.control(line, creek_lens, facet_saved=facet_saved, outlet_saved=outlet_saved)
-        ReachEvidence.control(line, reach, shadow_pulse=shadow_pulse, drift_probe=drift_probe)
+        ReachEvidence.control(line, reach, shadow_pulse=shadow_pulse, drift_probe=drift_probe,
+                              meadow_pulse=meadow_pulse)
         Pulse.control(line, shadow_pulse)
         SoilEvidence.check_command(line, soil_arm)
         Prelude.check_command(line, prelude)
@@ -344,7 +346,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         r'CSVEvent "Cmd: ((?:Input\.|CsvProfile)[^"]+)" \[Frame (\d+)\]', text)]
     header, rows, active = Capture.read_csv(profile, expected_id=uid, check_command=controls,
                                              creek_lens=creek_lens, shadow_pulse=shadow_pulse, fir_arm=fir_arm,
-                                             view_audit=view_audit)
+                                             view_audit=view_audit, meadow_pulse=meadow_pulse)
     require(FLAGS <= set(active) and not CHANGED.intersection("-"+k.lower() for k in active))
     require(re.findall(r"LogCsvProfiler: Display:\s+Frames : (\d+)", text) == [str(len(rows))])
     report = analyze(header, rows, records)
@@ -366,6 +368,9 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     report["fir_trial"] = scene.get("fir_trial")
     report["outlet_saved"] = outlet_saved
     report["outlet_meadow"] = scene.get("outlet_meadow")
+    if meadow_pulse:
+        report["meadow_pulse"] = MeadowPulse.analyze(scene["pulses"], residency["mask_log_positions"],
+                                                     header, rows, report["anchors"])
     report["reach"] = (scene["outlet"] if outlet_saved else
                        ReachEvidence.verify(text, reach, shadow_pulse=shadow_pulse, drift_probe=drift_probe))
     report["shadow_pulse"] = Pulse.analyze(text, header, rows, report["anchors"][1][0], shadow_pulse)
@@ -389,6 +394,7 @@ if __name__ == "__main__":
     cli.add_argument("--drift-probe", action="store_true", help="Require all four 054 paired observers")
     cli.add_argument("--outlet-saved", action="store_true", help="Require v5 outlet with the four observers")
     cli.add_argument("--field-grass", action="store_true", help="Require the 057 editor grass control on v5")
+    cli.add_argument("--meadow-pulse", action="store_true", help="Require four verified grass visibility changes")
     cli.add_argument("--facet-saved", action="store_true", help="Require 055 FacetSaved with the four observers")
     cli.add_argument("--fir-arm", choices=FirTrial.ARMS, help="Select one isolated #20 fir trial")
     args = cli.parse_args()
@@ -398,7 +404,7 @@ if __name__ == "__main__":
                        creek_flow=args.creek_flow, reach=args.reach, glint_control=args.glint_control,
                        creek_lens=args.creek_lens, shadow_pulse=args.shadow_pulse, drift_probe=args.drift_probe,
                        fir_arm=args.fir_arm, facet_saved=args.facet_saved, outlet_saved=args.outlet_saved,
-                       field_grass=args.field_grass)
+                       field_grass=args.field_grass, meadow_pulse=args.meadow_pulse)
         print(json.dumps(result, allow_nan=False, indent=2))
     except (OSError, ValueError, IndexError, OverflowError, ZeroDivisionError, csv.Error):
         cli.error("Invalid, mismatched or unsupported Tempest capture")

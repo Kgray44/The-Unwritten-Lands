@@ -2,7 +2,7 @@
 import re
 
 from .Capture import SHOT, audit, exclude_staging
-from . import FirTrial, LensEvidence, ReachEvidence
+from . import FirTrial, LensEvidence, MeadowPulse, ReachEvidence
 from Tools.Performance.Observatory import ViewEvidence
 
 
@@ -110,7 +110,7 @@ def outlet_meadow(text, field_grass):
 
 def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_pulse=False,
              drift_probe=False, fir_arm=None, view_audit=False, facet_saved=False, outlet_saved=False,
-             field_grass=False):
+             field_grass=False, meadow_pulse=False):
     if log.stat().st_size > 64 << 20:
         raise ValueError("Use one bounded log")
     with log.open(encoding="utf-8-sig", errors="replace") as stream:
@@ -128,6 +128,8 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
         return found[0]
 
     command = one(r"LogInit: Command Line: (.*)")
+    if meadow_pulse and (not outlet_saved or field_grass or shadow_pulse):
+        raise ValueError("Separate the meadow visibility diagnostic")
     require_grass(command, field_grass)
     if field_grass and (not outlet_saved or glint_control or fir_arm is not None):
         raise ValueError("Use the grass control with the isolated outlet route")
@@ -138,7 +140,7 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
     if fir_arm is not None and (reach is not None or glint_control or creek_lens or shadow_pulse or
                                 drift_probe or flow_control(command)):
         raise ValueError("Use an isolated fir experiment")
-    exclude_staging(text, creek_lens=creek_lens, shadow_pulse=shadow_pulse)
+    exclude_staging(text, creek_lens=creek_lens, shadow_pulse=shadow_pulse, meadow_pulse=meadow_pulse)
     LensEvidence.control(command, creek_lens, facet_saved=facet_saved, outlet_saved=outlet_saved)
     require_glints(command, glint_control)
     controls = list(re.finditer(r"GENESIS_PAIR_CONTROL[^\r\n]*", text))
@@ -149,7 +151,8 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
             raise ValueError("Missing or mixed material confirmation")
     elif controls and not field_grass:
         raise ValueError("Unexpected material control")
-    ReachEvidence.control(command, reach, shadow_pulse=shadow_pulse, drift_probe=drift_probe)
+    ReachEvidence.control(command, reach, shadow_pulse=shadow_pulse, drift_probe=drift_probe,
+                          meadow_pulse=meadow_pulse)
     if reach is None and "GENESIS_REACH" in text:
         raise ValueError("Use the reach diagnostic reader")
     if SHOT.search(command) or "-pairaudit" not in command.lower().split():
@@ -193,6 +196,7 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
     recipe = paired_recipe(text, outlet_saved=outlet_saved, fir_trial=fir_arm is not None)
     outlet = None
     planting = None
+    pulses = None
     if fir_arm is not None and recipe == 5:
         from . import Drainage
         if creek != dict(nodes=151, midpoints=132):
@@ -205,6 +209,8 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
         from . import Drainage
         outlet = Drainage.paired(text)
         planting = outlet_meadow(text, field_grass)
+        if meadow_pulse:
+            pulses = MeadowPulse.receipts(command, text, planting)
     elif drift_probe:
         if not creek_lens or recipe != 4 or glint_control or not flow_control(command) or trees != [7342]:
             raise ValueError("Expected v4 reach, margin, cloud and lens observers")
@@ -218,7 +224,7 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
                          other_batches=sorted(int(n) for name, n in counts
                                               if name not in ("SM_BoulderFit", "SM_FirNanite")),
                          creek=creek, bank=bank_receipt(command, text, creek, recipe),
-                         swash=swash, shared_meadow_tiles=meadow, outlet_meadow=planting,
+                         swash=swash, shared_meadow_tiles=meadow, outlet_meadow=planting, pulses=pulses,
                          post_capture_lens=LensEvidence.verify(text) if creek_lens else None)
 
 

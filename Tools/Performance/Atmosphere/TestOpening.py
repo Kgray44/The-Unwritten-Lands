@@ -325,13 +325,14 @@ class TestOpening(unittest.TestCase):
              patch.object(Path, "read_text", return_value=log) as source:
             report = op.check(Path("fixture"), Path("profile"))
             reader.assert_called_once_with(Path("profile"), expected_id="ID", check_command=ANY,
-                                           creek_lens=False, shadow_pulse=False, fir_arm=None, view_audit=False)
+                                           creek_lens=False, shadow_pulse=False, fir_arm=None, view_audit=False,
+                                           meadow_pulse=False)
             verify = reader.call_args.kwargs["check_command"]
             verify(" ".join(op.REQUIRED))
             for trial in ("-SoilArm=Loam", "-SlateStudy", "-DepositTrial", "-CloudBudget=1", "-ViewAudit",
                           "-CloudPrelude=0", "-CloudMips", "-deterministic", "-fps=30", "-BudgetProbe",
                           "-CreekFlowPair", "-CreekLensPair", "-ReachVerify", "-ReachTerms",
-                          "-ReachAudit", "-ReachImmediate", "-CloudShadowPulse"):
+                          "-ReachAudit", "-ReachImmediate", "-CloudShadowPulse", "-MeadowPulse"):
                 with self.assertRaises(ValueError):
                     verify(" ".join(op.REQUIRED | {trial}))
             with self.assertRaises(ValueError):

@@ -42,14 +42,17 @@ STAGING = re.compile(r'(?:^|[\s",=])-(?:ground|arrival|pipelineaudit)|-rillindex
                      r'GENESIS_(?:GROUND_|ARRIVAL|PIPELINE\b|RILL_INDEX)', re.I)
 CAMERA = re.compile(r'-creeklenspair|GENESIS_LENS\b', re.I)
 PULSE = re.compile(r'-cloudshadowpulse|GENESIS_SHADOW_PULSE|r\.VolumetricCloud\.ShadowMap\b', re.I)
+MEADOW = re.compile(r'-meadowpulse|GENESIS_MEADOW_PULSE', re.I)
 
 
-def exclude_staging(text, *, creek_lens=False, shadow_pulse=False):
+def exclude_staging(text, *, creek_lens=False, shadow_pulse=False, meadow_pulse=False):
     # 049 can change the build order without emitting a receipt. Ordinary
     # BED_LAYOUT markers are expected on the editor route and stay valid.
     if (STAGING.search(text) or (not creek_lens and CAMERA.search(text))
+            or re.search(r"-(?:Steady|Reverse)Meadow|GENESIS_MEADOW_STEADY", text, re.I)
+            or (not meadow_pulse and MEADOW.search(text))
             or (not shadow_pulse and PULSE.search(text))):
-        raise ValueError("Separate staging, index and camera diagnostics from route timing")
+        raise ValueError("Separate staging, meadow, index and camera diagnostics from route timing")
 
 
 def pace(values, target):
@@ -68,7 +71,9 @@ def pace(values, target):
 
 
 def read_csv(path, long_run=False, expected_id=None, *, check_command=None, creek_lens=False, shadow_pulse=False,
-             fir_arm=None, rain_profile=False, view_audit=False):
+             fir_arm=None, rain_profile=False, view_audit=False, meadow_pulse=False):
+    if meadow_pulse and (not creek_lens or shadow_pulse or fir_arm is not None or long_run):
+        raise ValueError("Meadow pulse requires an isolated paired outlet diagnostic")
     diagnostic = creek_lens or shadow_pulse or fir_arm is not None or rain_profile or view_audit
     if diagnostic and not (expected_id and check_command):
         raise ValueError("Diagnostic requires a bound log and route check")
@@ -146,7 +151,11 @@ def read_csv(path, long_run=False, expected_id=None, *, check_command=None, cree
             command = ",".join(trailer[i + 1:])
             FirTrial.control(command, fir_arm)
             ViewEvidence.control(command, view_audit)
-            exclude_staging(command, creek_lens=creek_lens, shadow_pulse=shadow_pulse)
+            exclude_staging(command, creek_lens=creek_lens, shadow_pulse=shadow_pulse,
+                            meadow_pulse=meadow_pulse)
+            pulse = [s.strip('"') for s in command.split() if MEADOW.search(s)]
+            if pulse != (["-MeadowPulse"] if meadow_pulse else []):
+                raise ValueError("Mismatched grass visibility diagnostic")
             if not check_command and re.search(r"-reach(?:immediate|audit|verify|terms)", command, re.I):
                 raise ValueError("Use the reach diagnostic reader")
             if not check_command and "-glintcontrol" in command.lower():
@@ -173,7 +182,7 @@ def read_csv(path, long_run=False, expected_id=None, *, check_command=None, cree
         raise ValueError("Capture and route log do not match")
     if not shadow_pulse and any(PULSE.search(row[0]) for row in rows):
         raise ValueError("Unexpected shadow pulse in the timed route")
-    if any(SHOT.search(row[0]) or FirTrial.SELECTOR.search(row[0]) for row in rows):
+    if any(SHOT.search(row[0]) or FirTrial.SELECTOR.search(row[0]) or MEADOW.search(row[0]) for row in rows):
         raise ValueError("Screenshot or unexpected fir selector in timed events")
     return header, rows, sorted(flags)
 
