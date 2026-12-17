@@ -385,6 +385,10 @@ The initial 065 source composition refused seven stale trial checks. Reviewed up
 
 **PASS** for 312 current tests and 73 historical executions on `0769a37` with this reader and the same #11 and #30 revisions as above, plus the prior archive and both 068 captures. **FAIL** for 60 Hz mean. **NOT RUN** for sustained performance or equivalent repeated trials. Core and Embodiment own runtime changes.
 
+## 073–074 · Grass root crossings
+
+[O02 RootSweep](O02-RootSweep.md) at `86bc364` preserves ordered terrain probes on 48,000 precise fixtures and falls back to the original calls under fast math. **FAIL** for the unguarded tangent case. Mixed synthetic timing, no runtime change. Keep the stock solver until placement cost and visible equivalence are measured.
+
 ## 069 · Walking, the settled pair and rain capacity
 
 [O00](O00.md#069--check-the-stopped-frame-window), [O07](O07.md#069--settled-host-and-chestnut) and [O05](O05.md#069--rain-ticket-conservation) · Core `5c64199`. The screenshot-free recording retained 49.134 Hz low in both windows. Settled paired PIE reached 55.02 Hz mean after trimming. No rain ticket was blocked through the last reported checkpoints. Three read-only reviews returned on these routes. **FAIL** for 60 Hz paired mean. **NOT RUN** for owner-session attribution, sustained play and matched native solver timing.
