@@ -8,6 +8,7 @@ from Tools.Performance.Meadow.MeadowPatch import once
 MODULE = ViewTrial.MODULE
 WARDROBE = "Source/UnwrittenLands/Character/ExplorerWardrobe.cpp"
 TUNIC = "254fafd0b890169b85f8daac4aa6aae25676c574"  # Embodiment ae26c44
+BOOTS = "931bedff40839e1d37603ac9ce2d99deb95bd671"  # Embodiment e72e036
 PINS = {MODULE: "d199238ea844dfd00b07b211595415afaa235ef3",
         WARDROBE: "c4ba4ae02f11f157e0e7034edf14d5daff8b9646"}
 
@@ -15,7 +16,9 @@ PINS = {MODULE: "d199238ea844dfd00b07b211595415afaa235ef3",
 def generate(name, source):
     raw = source.encode("utf8")
     digest = sha1(b"blob %d\0" % len(raw)+raw).hexdigest()
-    tunic = name == WARDROBE and digest == TUNIC
+    # Both Layer variants can display between solves. Count Display entries
+    # directly, including boot-only contact when the shirt fit is unavailable.
+    tunic = name == WARDROBE and digest in (TUNIC, BOOTS)
     if not tunic and digest != PINS[name]:
         raise ValueError("Review changed work observer inputs")
     if name == MODULE:

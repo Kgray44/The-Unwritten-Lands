@@ -1,6 +1,7 @@
 """Process-level diagnostic fixtures without an engine or benchmark archive."""
 import copy
 from contextlib import redirect_stderr
+from hashlib import sha256
 from io import StringIO
 import json
 import subprocess
@@ -27,6 +28,18 @@ def fixture():
 class Work(unittest.TestCase):
     def test_exact_trial_patch(self):
         diff = WorkTrial.patch()
+        source = (WorkTrial.ViewTrial.ROOT / WorkTrial.WARDROBE).read_text(encoding="utf8")
+        if "Input.Shirt || Input.Boots" in source:
+            expected = "1f8bfa0869c3032b758ff410469dd5c6073d1dca455e0b6234ae2ec147e74603"
+            result = WorkTrial.generate(WorkTrial.WARDROBE, source)
+            self.assertIn("if (bVisible && (Input.Shirt || Input.Boots)) Display(Mesh,0.,false);", result)
+            self.assertIn("MovedSteps=M.Move(*Body.Get(),*Cloak,Layer,Delta,!(bLocal && bHidden));", result)
+            self.assertEqual(result.count("FClothWindow::Displayed();"), 1)
+        elif "WandererTunic" in source:
+            expected = "c0b7f87ca99758626f1e2c82ac532d937695818a709fb4d58a429c41ef3df045"
+        else:
+            expected = "a50a9a680d2e5a27523301fa09d91aa7bc1da30eee5221fbd8ea637301e52f42"
+        self.assertEqual(sha256(diff.encode()).hexdigest(), expected)
         self.assertEqual(diff.count("--- a/"), 2)
         self.assertIn("FClothWindow::Add", diff)
         self.assertIn("FClothWindow::Displayed()", diff)
@@ -91,6 +104,21 @@ class Work(unittest.TestCase):
         rows[5][8] = "5"
         with self.assertRaises(ValueError):
             W.verify(log.replace("displays=62", "displays=63"), h, rows, report, True)
+
+    def test_boot_contact_can_display_without_a_solve(self):
+        # Fit.Pose enters the Tunic scope before checking for a usable shirt.
+        # A zero reading cannot distinguish boots alone from a fitted tunic.
+        _, log, h, rows, report = fixture()
+        rows[5][6:9] = ["0", "4", "4"]  # steps, no-step moves, actual displays
+        log = log.replace("steps=180 zero=30 displays=60", "steps=174 zero=33 displays=62")
+        with self.assertRaises(ValueError):
+            W.verify(log, h, rows, report, True)
+        h.append("GameThread/WandererTunic")
+        for row in rows:
+            row.append("0")
+        block = W.verify(log, h, rows, report, True)["phases"]["sprint"]
+        self.assertEqual((block["moves"], block["steps"], block["no_step_moves"], block["display_calls"]),
+                         (20, 24, 8, 12))
 
     def test_coarse_clock_and_corruption(self):
         _, log, h, rows, report = fixture()
