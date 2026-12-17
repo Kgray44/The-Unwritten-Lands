@@ -167,6 +167,29 @@ def check(dt):
         def elevations():
             return [round(wrist_height(p), 2) for p in pawns]
 
+        def check_glance(step):
+            if "-ExplorerGlance" not in args:
+                return
+            assert handshake and wardrobe and portrait_override in ADAPTIVE
+            vertical,near = [],[]
+            for p in pawns:
+                fit = p.get_component_by_class(u.ExplorerWardrobe)
+                assert fit.get_editor_property("grip_glance")==1.
+                aim = fit.gaze_degrees
+                eye = fit.portrait.get_material(0).get_vector_parameter_value("Gaze")
+                assert abs(math.degrees(eye.r)-aim.x)<.001 and abs(math.degrees(eye.g)-aim.y)<.001
+                assert abs(math.degrees(eye.a)-fit.convergence_degrees)<.001
+                assert -13.001<=aim.y<=8.001 and abs(aim.x)<=10.001
+                vertical.append(round(aim.y,3))
+                near.append(round(fit.convergence_degrees,3))
+            u.log(f"EMBODY_GLANCE {step} pitch={vertical} near={near}")
+            if step=="reach":
+                assert max(vertical)<-6. and min(near)>1.94,(vertical,near)
+            elif step in ("dip","lift"):
+                assert min(vertical)>-8. and max(near)<1.91,(vertical,near)
+            elif step in ("clasp_ready","clasp_rest","clasp_swap","walk_free"):
+                assert max(map(abs,vertical))<1.6 and max(near)<.25,(vertical,near)
+
         def all_are(action):
             return all(o.expression.gesture == action for o in components)
 
@@ -885,6 +908,7 @@ def check(dt):
             next_step("clasp_ready",.56)
 
         elif stage=="clasp_ready":
+            check_glance(stage)
             assert [o.expression.gesture for o in components]==[G.OFFERED,G.INVITED]*2
             assert all(o.expression.invitation==u.ExplorerInvitation.HANDSHAKE for o in components)
             assert all(abs(v-w)<12. for v,w in zip(elevations(),baseline))
@@ -906,6 +930,7 @@ def check(dt):
             assert all(abs((v-w+180.)%360.-180.)<.65 for v,w in zip(facing,orientations()))
             t = read_pose(u,pawns,components,stage,now,wardrobe,
                           portrait_override in ADAPTIVE)
+            check_glance(stage)
             capture()
             label,cue = {"reach":("grip",.82), "grip":("lift",1.13),
                          "lift":("dip",1.48),"dip":("clasp_withdraw",2.19),
@@ -913,6 +938,7 @@ def check(dt):
             next_step(label,max(.015,cue-t))
 
         elif stage=="clasp_rest":
+            check_glance(stage)
             if record:
                 reel.verify(u)
             assert all_are(G.IDLE)
@@ -942,6 +968,7 @@ def check(dt):
             next_step("clasp_swap",.56)
 
         elif stage=="clasp_swap":
+            check_glance(stage)
             assert all_are(G.IDLE)
             assert all(abs(v-w)<12. for v,w in zip(elevations(),baseline))
             assert x.offer_handshake(pc,b) and y.accept_handshake(pc2,y.expression.ticket)
@@ -975,6 +1002,7 @@ def check(dt):
             next_step("walk_free", .47)
 
         elif stage == "walk_free":
+            check_glance(stage)
             u.SystemLibrary.execute_console_command(host, "Input.-key W", pc)
             assert all_are(G.IDLE)
             assert (a.get_actor_location()-origin[0]).length()>35.

@@ -123,6 +123,9 @@ public:
     float LightResponse = 1.f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Portrait", meta=(ClampMin="0", ClampMax="1"))
     float NearFocus = 1.f;
+    // Local presentation only, following a mutually accepted handshake.
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Portrait", meta=(ClampMin="0", ClampMax="1"))
+    float GripGlance = 0.f;
     UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Transient, Category="Portrait")
     float PupilRadius = .3175f;
     UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Transient, Category="Portrait")

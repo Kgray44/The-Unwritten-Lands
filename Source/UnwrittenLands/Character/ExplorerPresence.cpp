@@ -184,6 +184,8 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
                     Dress->Appearance.SkinTone=FLinearColor::FromSRGBColor(FColor(153,111,84));
                 if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerSwing")))
                     Dress->TurnResponse=.86f;
+                if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerGlance")))
+                    Dress->GripGlance=1.f;
                 if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerRearEase")))
                     Dress->RearShoulderEase=1.f;
                 // Optional local refit. Keep the same leader-pose follower and material.
