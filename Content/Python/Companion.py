@@ -7,6 +7,15 @@ from GenesisPlayer import player_launched
 assert "-CompanionTest" in u.SystemLibrary.get_command_line()
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
+if "-FieldGrassControl" in u.SystemLibrary.get_command_line():
+    assert "-unattended" in u.SystemLibrary.get_command_line() and not player_launched()
+    editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
+    control=gs.get_actor_of_class(editor.get_editor_world(),u.Island)
+    assert control.get_editor_property("grass_override").get_name()=="M_StoneGrass"
+    previous=u.load_asset("/Game/UnwrittenLands/Environment/M_FieldGrass")
+    assert previous
+    control.set_editor_property("grass_override",previous)
+    u.log("GENESIS_PAIR_CONTROL grass="+previous.get_name())
 if "-GlintControl" in u.SystemLibrary.get_command_line():
     assert "-unattended" in u.SystemLibrary.get_command_line() and not player_launched()
     editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)

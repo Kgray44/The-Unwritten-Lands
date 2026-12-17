@@ -15,6 +15,15 @@ int main()
     Grass.Include(-60,50);
     Grass.Include(60,-50);
     Grass.Include(-60,-50);
+    assert(Rock.EdgeGap(0,0)==-100.);
+    assert(Rock.EdgeGap(-100,10)==0.);
+    assert(Rock.EdgeGap(170,0)==70.);
+    assert(std::abs(Rock.EdgeGap(-140,-140)-40.*std::sqrt(2.))<1.e-9);
+    int face=-1;
+    Rock.EdgeGap(-140,-140,&face);
+    assert(face==5);
+    Rock.EdgeGap(170,0,&face);
+    assert(face==0);
     assert(Rock.Fit(Grass,0,0,43)==0);
     assert(Rock.Fit(Grass,140,0,43)==0);
     assert(std::abs(Rock.Fit(Grass,140,0,43,18)-.5)<1.e-9);
@@ -49,6 +58,7 @@ int main()
             G.Include(GX[J],GY[J]);
         }
         double K=S.Fit(G,X,Y,43.);
+        assert((K>0.)==(S.EdgeGap(X,Y)>44.));
         const double Travel=3.+(Trial%122);
         const double Short=S.Fit(G,X,Y,43.,Travel);
         assert(Short>=K && Short<=1.);

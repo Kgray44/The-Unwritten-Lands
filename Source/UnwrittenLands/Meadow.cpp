@@ -102,17 +102,27 @@ void AIsland::IndexStones(const TArray<FTransform>& Instances)
                Instances.Num(),Hull.Num(),StoneTiles.Num(),StoneRadius);
 }
 
-bool AIsland::FitGrass(FTransform& Plant,bool& NearStone) const
+bool AIsland::FitGrass(FTransform& Plant,bool Fringe) const
 {
     if (StoneTiles.IsEmpty()) return true;
     const FVector P=Plant.GetLocation();
-    const double Gust=FMath::Clamp(GrassWindClearance,0.f,150.f);
+    const double Padding=FMath::Clamp(double(GrassWindClearance),0.,150.);
     const FBox& Box=GrassFitBox;
     // M_FieldGrass normalizes a perpendicular bend. Its offset never
     // exceeds sqrt(2) times the height from the anchored base at -6 cm.
     static const FName FieldGrass(TEXT("M_FieldGrass"));
-    const double Travel=GrassOverride && GrassOverride->GetFName()==FieldGrass &&
-        Grass->GetFName()==TEXT("SM_Marram") ? 1.415*(Box.Max.Z+6.)*Plant.GetScale3D().Z : 1.e30;
+    static const FName StoneGrass(TEXT("M_StoneGrass"));
+    const bool Marram=GrassOverride && Grass->GetFName()==TEXT("SM_Marram");
+    const bool Shelter=Marram && GrassOverride->GetFName()==StoneGrass;
+    const FVector Size=Plant.GetScale3D();
+    // M_StoneGrass distinguishes narrow strips by their aspect ratio.
+    // Allow extra room for transform quantization. Respect extra authored
+    // padding and never relax a custom material's clearance.
+    const double Gust=Shelter ? FMath::Max(Padding,43.) : Padding;
+    const double WallGust=Shelter && Size.Y>=1.55*Size.X && Gust==43.
+        ? FMath::Min(Gust,30.*Size.X+1.) : Gust;
+    const double Travel=Marram && (Shelter || GrassOverride->GetFName()==FieldGrass)
+        ? 1.415*(Box.Max.Z+6.)*Size.Z : 1.e30;
     const double Reach=FMath::Max(Box.Min.GetAbsMax(),Box.Max.GetAbsMax())*
         Plant.GetScale3D().GetAbsMax()*1.733;
     const double Range=Reach+Gust+StoneRadius+1.;
@@ -141,8 +151,14 @@ bool AIsland::FitGrass(FTransform& Plant,bool& NearStone) const
                 }
                 Projected=true;
             }
-            const double Fit=Stone.Fit(Patch,P.X,P.Y,Gust,Travel);
-            if (!Stone.Bank && Fit<.98) NearStone=true;
+            const double Fit=Stone.Fit(Patch,P.X,P.Y,Stone.Bank ? Gust : WallGust,Travel);
+            // Prefer a narrow, upright tuft to a shrunken carpet. Refit
+            // the actual tilted envelope from scratch, including all banks.
+            if (Fringe && !Stone.Bank && Fit<.8)
+            {
+                Plant.SetScale3D(Plant.GetScale3D()*FVector(.53,.53,1.));
+                return FitGrass(Plant,false);
+            }
             Scale=FMath::Min(Scale,Fit);
             if (Fit<(Stone.Bank ? .32 : .14)) return false;
         }
@@ -213,6 +229,8 @@ void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look
 
 void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
 {
+    static const bool AuditFit=FParse::Param(FCommandLine::Get(),TEXT("StoneAudit"));
+    const double Start=AuditFit ? FPlatformTime::Seconds() : 0.;
     // Remember water and bare tiles too, until they leave the active area.
     auto& Handle=MeadowTiles.Add(Key);
     const Coast::Field Field{uint32(Recipe.Seed),FMath::Clamp(Recipe.Radius,256.f,1024.f),
@@ -221,19 +239,49 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
     int32 Removed=0, Trimmed=0, Fringe=0;
     Plants.Reserve(TileMetres*TileMetres);
     const double Cell=Field.Radius/128.;
+    // Mark only the square metres touched by the apron around a stone.
+    // Do this before sampling the main patch so its density roll and
+    // random centre cannot erase all of the smaller plants in a cell.
+    const Coast::StoneOutline* Rim[TileMetres][TileMetres]={};
+    const double Left=Key.X*TileCm,Bottom=Key.Y*TileCm;
+    constexpr double Margin=152.;
+    const int32 Range=FMath::CeilToInt((StoneRadius+Margin)/TileCm);
+    for (int32 Y=-Range;Y<=Range;++Y)
+    for (int32 X=-Range;X<=Range;++X)
+    {
+        const auto* Group=StoneTiles.Find(Key+FIntPoint(X,Y));
+        if (!Group) continue;
+        for (const auto& Stone:*Group)
+        {
+            if (Stone.Bank) continue;
+            const int32 X0=FMath::Max(0,FMath::FloorToInt((-Stone.Limits[4]-Margin-Left)/100.));
+            const int32 Y0=FMath::Max(0,FMath::FloorToInt((-Stone.Limits[6]-Margin-Bottom)/100.));
+            const int32 X1=FMath::Min(TileMetres-1,FMath::FloorToInt((Stone.Limits[0]+Margin-Left)/100.));
+            const int32 Y1=FMath::Min(TileMetres-1,FMath::FloorToInt((Stone.Limits[2]+Margin-Bottom)/100.));
+            for (int32 J=Y0;J<=Y1;++J)
+            for (int32 I=X0;I<=X1;++I)
+            {
+                const double A=Left+I*100.+50.,B=Bottom+J*100.+50.;
+                const double Gap=Stone.EdgeGap(A,B);
+                auto& Closest=Rim[J][I];
+                if (Gap>=-71. && Gap<Margin && (!Closest || Gap<Closest->EdgeGap(A,B))) Closest=&Stone;
+            }
+        }
+    }
     for (int32 J=0;J<TileMetres;++J)
     for (int32 I=0;I<TileMetres;++I)
     {
         const int32 U=Key.X*TileMetres+I, V=Key.Y*TileMetres+J;
-        // Retry only cells clipped by rock. Partition the same square
-        // metre into four independently rooted tufts, each fitted again
-        // against all stones, gust travel and protected river margins.
-        int32 Attempts=1;
+        const auto* Rock=Rim[J][I];
+        const int32 Attempts=Rock ? 10 : 1;
         for (int32 Part=0;Part<Attempts;++Part)
         {
             auto Rand=[&](uint32 Salt){return Coast::Unit(Field.Seed,U,V,114+Salt+Part*401);};
-            const double X=U+(Part ? .05+.5*((Part-1)%2)+.4*Rand(0) : .04+.92*Rand(0));
-            const double Y=V+(Part ? .05+.5*((Part-1)/2)+.4*Rand(1) : .04+.92*Rand(1));
+            const double X=U+(Part ? ((Part-1)%3+.05+.9*Rand(0))/3. : .04+.92*Rand(0));
+            const double Y=V+(Part ? ((Part-1)/3+.05+.9*Rand(1))/3. : .04+.92*Rand(1));
+            int Face=0;
+            const double Gap=Part ? Rock->EdgeGap(X*100.,Y*100.,&Face) : 0.;
+            if (Part && (Gap<13. || Gap>29.+103.*Rand(7))) continue;
             if (X*X+Y*Y>.85*Field.Radius*Field.Radius) continue;
             const double GX=X/Cell+128., GY=Y/Cell+128.;
             const int32 K=int32(GY)*257+int32(GX);
@@ -249,15 +297,25 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
             const FVector Normal=(DX^DY).GetSafeNormal();
             const double Grade=FMath::Max(FMath::Abs(DX.Z),FMath::Abs(DY.Z))/(100.*Cell);
             const auto Habitat=Coast::HabitatAt(Field,X,Y,Z*.01,Grade);
-            if (Rand(2)>=GrassCover*.52*Habitat.Cover*Coast::PathCover(X,Y)) continue;
-            const double Width=Part ? .24+.20*Rand(3) : .84+.62*Rand(3);
-            const double Height=Habitat.Height*(Part ? .38+.28*Rand(4) : .74+.52*Rand(4));
-            FRotator Rot(0.,360.*Rand(5),0.);
-            if (FollowGrassSlope) Rot=FRotationMatrix::MakeFromZX(Normal,Rot.Vector()).Rotator();
-            Plants.Emplace(Rot,FVector(X*100.,Y*100.,Z-1.),FVector(Width,Width*(.78+.4*Rand(6)),Height));
-            bool NearStone=false;
-            const bool Fits=FitGrass(Plants.Last(),NearStone);
-            if (!Part && NearStone && (!Fits || Plants.Last().GetScale3D().X<Width*.74)) Attempts=5;
+            // The same soil pocket can continue across several cells.
+            // Leave breaks around the stone rather than tracing its outline.
+            const double Pocket=Part ? Coast::Ramp(-.48,.38,Field.Noise(X,Y,1.25,413)) : 1.;
+            const double PatchChance=Part ? (.12+.66*Pocket)*(1.-.63*Coast::Ramp(24.,70.,Gap)) : .52;
+            if (Rand(2)>=GrassCover*PatchChance*Habitat.Cover*Coast::PathCover(X,Y)) continue;
+            const double Width=Part ? FMath::Clamp((Gap-3.)*(.005+.00148*Rand(3)),.10,.56) : .84+.62*Rand(3);
+            const double Breadth=Part ? FMath::Max(.26+.17*Rand(6),Width*1.65) : Width*(.78+.4*Rand(6));
+            const double Height=Habitat.Height*(Part ? .31+.32*Rand(4)+.18*Pocket : .74+.52*Rand(4));
+            FRotator Rot(0.,Part ? 45.*Face : 360.*Rand(5),0.);
+            if (FollowGrassSlope)
+            {
+                // On sloping ground, match the grade along the face. Grow
+                // upright across the narrow axis to keep tips off the rock.
+                const FVector Axis=Rot.Vector();
+                const FVector Up=Part ? (Normal-Axis*(Normal|Axis)).GetSafeNormal() : Normal;
+                Rot=FRotationMatrix::MakeFromZX(Up,Axis).Rotator();
+            }
+            Plants.Emplace(Rot,FVector(X*100.,Y*100.,Z-1.),FVector(Width,Breadth,Height));
+            const bool Fits=FitGrass(Plants.Last(),Part!=0);
             if (!Fits || (Part && Plants.Last().GetScale3D().X<.095))
             {
                 Plants.Pop(EAllowShrinking::No);
@@ -267,10 +325,9 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
             else if (Plants.Last().GetScale3D().X<Width) ++Trimmed;
         }
     }
-    static const bool AuditFit=FParse::Param(FCommandLine::Get(),TEXT("StoneAudit"));
-    if (AuditFit && (Removed || Trimmed))
-        UE_LOG(LogTemp,Display,TEXT("GENESIS_GRASS_FIT tile=%d/%d kept=%d trimmed=%d removed=%d fringe=%d"),
-               Key.X,Key.Y,Plants.Num(),Trimmed,Removed,Fringe);
+    if (AuditFit && (Removed || Trimmed || Fringe))
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_GRASS_FIT tile=%d/%d kept=%d trimmed=%d removed=%d fringe=%d placement_us=%.2f"),
+               Key.X,Key.Y,Plants.Num(),Trimmed,Removed,Fringe,(FPlatformTime::Seconds()-Start)*1.e6);
     if (Plants.IsEmpty()) return;
     auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
     Generated.Add(Batch);

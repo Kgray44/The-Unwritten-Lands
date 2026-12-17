@@ -13,6 +13,8 @@ class TestCoastSmoke(unittest.TestCase):
         self.assertTrue(populated_coast(trees+stone+grass))
         self.assertTrue(populated_coast(trees+stone.replace("Fit","")+grass))
         self.assertTrue(populated_coast(trees+stone+tile))
+        self.assertFalse(populated_coast(trees+stone+tile+
+            "LogMaterial: Warning: Failed to compile /Game/UnwrittenLands/Environment/M_StoneGrass.M_StoneGrass"))
         stock=trees+stone+tile+"GENESIS_ISLAND digest=65c76b9b vertices=66049 \n"
         stream="GENESIS_CREEK length_m=230.1 vertices=24000 tris=21001 ms=10.4\n"
         self.assertFalse(populated_coast(stock,True))

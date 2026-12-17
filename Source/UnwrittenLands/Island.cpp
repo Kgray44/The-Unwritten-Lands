@@ -571,8 +571,7 @@ void AIsland::Populate(const TArray<FVector>& Points)
             }
             Instances.Emplace(Rot,FVector(X*100.,Y*100.,Z-(IsRock?15.:2.)*Scale),
                 FVector(Scale,Scale*(.83+.34*Rand(6)),Scale*(.78+.44*Rand(7))));
-            bool NearStone=false;
-            if (Layer==3 && !FitGrass(Instances.Last(),NearStone)) Instances.Pop(EAllowShrinking::No);
+            if (Layer==3 && !FitGrass(Instances.Last())) Instances.Pop(EAllowShrinking::No);
         }
         if (Layer==2 && Grass && GrassCover>0.f && (Recipe.Version==1 || GetNetMode()!=NM_DedicatedServer))
             IndexStones(Instances);

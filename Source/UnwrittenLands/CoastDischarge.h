@@ -1,5 +1,6 @@
 #pragma once
 #include "CoastRill.h"
+#include <vector>
 
 namespace Coast
 {
@@ -17,7 +18,7 @@ struct Discharge
     struct Lane { double Flux, Limit; };
     struct Section
     {
-        std::array<Lane,Strips> Lanes;
+        std::array<Lane,Strips> Lanes{};
         int Count=0;
         double Area=0., Raw=0., Peak=0.;
         void Add(double area,double along,double across)
@@ -81,6 +82,11 @@ struct Discharge
         // change storage there even while the feeder stream is steady.
         End=0;
         Rate=.85;
+        // Uncapped profiles are linear. Retain two scalars per station
+        // until the bottleneck is known, then revisit only saturated lanes.
+        struct Profile { double Raw,Peak; };
+        std::vector<Profile> profiles;
+        profiles.reserve(std::max(0,river.Count-1)*Subdivisions);
         for (int i=0;i+1<river.Count && river.Path[i+1].Z>.75;++i)
         {
             for (int j=0;j<Subdivisions;++j)
@@ -88,13 +94,19 @@ struct Discharge
                 const auto s=Sample(field,river,ground,i,double(j)/Subdivisions);
                 if (!(s.Raw>0. && s.Area>.001)) { End=0; Rate=0.; return; }
                 Rate=std::min(Rate,.84*s.Flow(32.));
+                profiles.push_back({s.Raw,s.Peak});
             }
             ++End;
         }
         if (!End || !(Rate>0.)) { End=0; Rate=0.; return; }
         for (int i=0;i<End;++i)
             for (int j=0;j<Subdivisions;++j)
-                Gains[i*Subdivisions+j]=Sample(field,river,ground,i,double(j)/Subdivisions).Fit(Rate);
+            {
+                const int k=i*Subdivisions+j;
+                const double gain=Rate/profiles[k].Raw;
+                Gains[k]=gain*profiles[k].Peak<=Cap ? gain :
+                    Sample(field,river,ground,i,double(j)/Subdivisions).Fit(Rate);
+            }
     }
 
     void Apply(const Rill& river,RillVertex& v,int first,int last) const

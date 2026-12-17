@@ -453,7 +453,7 @@ private:
     void CacheGrassBounds();
     void IndexStones(const TArray<FTransform>& Instances);
     void IndexBank(FVector2D StartCm,FVector2D EndCm,double RadiusCm);
-    bool FitGrass(FTransform& Plant,bool& NearStone) const;
+    bool FitGrass(FTransform& Plant,bool Fringe=false) const;
     FVector LastMeadowEye=FVector::ZeroVector;
     FVector LastMeadowLook=FVector::ZeroVector;
     bool MeadowSettled=false;

@@ -350,6 +350,8 @@ def populated_coast(data, check_stream=False):
     # references a material without its Nanite permutation. Check both paths.
     if re.search(r"LogMaterial: Warning: Material /Game/UnwrittenLands/.*?missing usage flag Nanite!", data):
         return False
+    if re.search(r"LogMaterial: (?:Warning|Error): .*M_StoneGrass\b",data):
+        return False
     # All stock Windward recipes from v3 onward require a rendered stream.
     # User-generated islands may legitimately have no downhill outlet.
     if check_stream and re.search(r"GENESIS_ISLAND digest=(?:65c76b9b|6670f321|84252641) ",data):

@@ -22,6 +22,21 @@ struct StoneOutline
             Limits[I]=std::max(Limits[I],X[I]*A+Y[I]*B);
     }
 
+    // Signed distance to the most restrictive support plane. A square
+    // metre can straddle the edge even when its centre lies inside.
+    double EdgeGap(double A,double B,int* Face=nullptr) const
+    {
+        double gap=-1.e30;
+        for (int I=0;I<Directions;++I)
+        {
+            const double d=X[I]*A+Y[I]*B-Limits[I];
+            if (d<=gap) continue;
+            gap=d;
+            if (Face) *Face=I;
+        }
+        return gap;
+    }
+
     // The patch shrinks toward its planted anchor. The shader displacement
     // bound does not scale with the mesh, so reserve it before sizing.
     double Fit(const StoneOutline& Patch,double A,double B,double Gust,double BladeTravel=1.e30) const
