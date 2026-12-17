@@ -20,6 +20,52 @@ void UExplorerPresence::BeginPlay()
     auto* Move = Walker ? Walker->GetCharacterMovement() : nullptr;
     if (!Move) return;
 
+    Walker->MovementModeChangedDelegate.AddDynamic(this, &UExplorerPresence::ModeChanged);
+    SetGroundResponse(Walker, Move->IsMovingOnGround());
+}
+
+void UExplorerPresence::EndPlay(const EEndPlayReason::Type Reason)
+{
+    if (ACharacter* Walker = Cast<ACharacter>(GetOwner()))
+    {
+        Walker->MovementModeChangedDelegate.RemoveDynamic(this, &UExplorerPresence::ModeChanged);
+        SetGroundResponse(Walker, false);
+    }
+    Super::EndPlay(Reason);
+}
+
+void UExplorerPresence::ModeChanged(ACharacter* Walker, EMovementMode Previous, uint8 PreviousCustom)
+{
+    SetGroundResponse(Walker, Walker->GetCharacterMovement()->IsMovingOnGround());
+}
+
+void UExplorerPresence::SetGroundResponse(ACharacter* Walker, bool bGrounded)
+{
+    auto* Move = Walker->GetCharacterMovement();
+    if (!Move || bGrounded == bApplied) return;
+    bApplied = bGrounded;
+
+    // Separate braking also applies in PhysFalling. Restore the pawn's own
+    // lateral drag and acceleration on takeoff, including during prediction.
+    if (!bGrounded)
+    {
+        Move->MaxAcceleration = PreviousResponse.Acceleration;
+        Move->BrakingDecelerationWalking = PreviousResponse.Deceleration;
+        Move->GroundFriction = PreviousResponse.SteeringFriction;
+        Move->BrakingFriction = PreviousResponse.BrakingDrag;
+        Move->RotationRate.Yaw = PreviousResponse.TurnDegreesPerSecond;
+        Move->bUseSeparateBrakingFriction = bPreviousSeparate;
+        Move->BrakingFrictionFactor = PreviousFactor;
+        return;
+    }
+    PreviousResponse.Acceleration = Move->MaxAcceleration;
+    PreviousResponse.Deceleration = Move->BrakingDecelerationWalking;
+    PreviousResponse.SteeringFriction = Move->GroundFriction;
+    PreviousResponse.BrakingDrag = Move->BrakingFriction;
+    PreviousResponse.TurnDegreesPerSecond = Move->RotationRate.Yaw;
+    bPreviousSeparate = Move->bUseSeparateBrakingFriction;
+    PreviousFactor = Move->BrakingFrictionFactor;
+
     // Keep native prediction, ground tests, air control, jump and capsule.
     // Let a planted turn grip more than a released stick. Separate braking
     // prevents GroundFriction * the default factor from killing all coast.

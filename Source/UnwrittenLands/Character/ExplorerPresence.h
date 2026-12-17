@@ -44,6 +44,17 @@ public:
 
 protected:
     virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
+private:
+    UFUNCTION()
+    void ModeChanged(ACharacter* Walker, EMovementMode Previous, uint8 PreviousCustom);
+    void SetGroundResponse(ACharacter* Walker, bool bGrounded);
+
+    FExplorerResponse PreviousResponse;
+    float PreviousFactor = 1.f;
+    bool bPreviousSeparate = false;
+    bool bApplied = false;
 };
 
 // Opt-in test adapter. No edits to the parent Blueprint, map or controller.

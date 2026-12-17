@@ -53,6 +53,7 @@ class Course:
             u.log(f"EMBODY_RESPONSE {name}={self.move.get_editor_property(name)}")
         pawn.set_actor_location(u.Vector(0, 18000, 16000+self.half+10), False, True)
         self.first = self.full = self.turn = None
+        self.ground_acceleration = self.move.get_editor_property("max_acceleration")
         self.max_height = 0
         self.jumps = 0
 
@@ -125,10 +126,13 @@ class Course:
             self.max_height = max(self.max_height, z-self.rest)
             if elapsed > .25 and not ground:
                 self.air_gap = gap
+                self.air_acceleration = self.move.get_editor_property("max_acceleration")
+                assert not self.move.get_editor_property("use_separate_braking_friction")
             if elapsed > .3 and ground:
                 self.jumps += 1
                 u.log(f"EMBODY_LAND n={self.jumps} rise_cm={self.max_height:.2f} "
-                      f"feet_cm={z:.2f} air_gap={self.air_gap:.1f}")
+                      f"feet_cm={z:.2f} air_gap={self.air_gap:.1f} air_accel={self.air_acceleration}")
+                assert self.move.get_editor_property("max_acceleration") == self.ground_acceleration
                 assert self.max_height > 50 and abs(self.rest-z) < 4
                 assert self.air_gap < 120 if self.jumps == 1 else self.air_gap > 220
                 self.max_height = 0
