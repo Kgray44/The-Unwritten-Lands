@@ -136,8 +136,10 @@ def change(text, trial):
     text = replace(text, marker, "#if WITH_EDITOR\n"+trial+"#endif\n\n"+marker)
     text = replace(text, "    int Reverse=0;", SETUP+"    int Reverse=0;")
     text = replace(text, ORIGINAL, CALL)
-    marker = "    CreekBounds=CreekBounds.ExpandBy(CreekPitch);"
-    return replace(text, marker, RECEIPT+marker)
+    # Do not charge the candidate for printing the receipt. Keep the
+    # original native timing line and read the receipt immediately after.
+    marker = "Course.Path[Course.Count-1].Along,P.Num(),Tri.Num()/3,Reverse,(FPlatformTime::Seconds()-Start)*1000.);\n"
+    return replace(text, marker, marker+RECEIPT)
 
 
 def generate(root=ROOT, *, replay=False):

@@ -28,6 +28,7 @@ class Reach(unittest.TestCase):
         self.assertEqual(patch.count("Terms.reserve"), 1)
         self.assertIn("V=Original;", patch)
         self.assertIn("GENESIS_REACH FAIL", patch)
+        self.assertLess(patch.index("FPlatformTime::Seconds()-Start"), patch.index("GENESIS_REACH count="))
 
     def test_pinned_inputs(self):
         for name in p.PINS:

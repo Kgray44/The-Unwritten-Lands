@@ -25,6 +25,8 @@ struct Stats
 {
     int Active=0,Dry=0;
     std::uint64_t NodesChecked=0,Projections=0,JoinChecks=0;
+    std::uint64_t WideChecks=0;
+    double Shortest=1.e8;
 };
 
 // Same range inclusion, Y/X order, shared-corner ownership and floor
@@ -126,7 +128,18 @@ void Trial(const Coast::Field& field,Stats& stats,bool windward,bool timing)
     std::vector<FTerms> terms;
     const FProjection sample(c);
     assert(sample.Size()==std::size_t(c.Count-1));
-    for (int i=1;i<c.Count;++i) terms.push_back(FTerms::Read(c,i));
+    for (int i=1;i<c.Count;++i)
+    {
+        terms.push_back(FTerms::Read(c,i));
+        const double radius=std::max(c.Width[i-1],c.Width[i])+.083;
+        for (double offset : {-radius,radius})
+        {
+            const double run=terms.back().Length-std::max(0.,offset*c.HalfTurnTangent[i-1])
+                                                -std::max(0.,offset*c.HalfTurnTangent[i]);
+            assert(run>.01);
+            stats.Shortest=std::min(stats.Shortest,run);
+        }
+    }
     for (int i=1;i+1<c.Count;++i)
     {
         const auto& p=c.Path[i];
@@ -134,7 +147,7 @@ void Trial(const Coast::Field& field,Stats& stats,bool windward,bool timing)
         const auto& right=terms[i];
         const double nx=left.TX+right.TX,ny=left.TY+right.TY,norm=std::hypot(nx,ny);
         assert(norm>0.);
-        for (double side : {-.9,-.5,0.,.5,.9})
+        for (double side : {-.9,-.8,-.5,0.,.5,.8,.9})
         for (double advance : {-.01,0.,.01})
         {
             const double x=p.X+(advance*nx-side*c.Width[i]*ny)/norm;
@@ -145,6 +158,7 @@ void Trial(const Coast::Field& field,Stats& stats,bool windward,bool timing)
             const auto expected=c.Vertex(field,x,y,h);
             assert(Same(expected,sample.Vertex(field,x,y,h,1,c.Count-1)));
             ++stats.JoinChecks;
+            if (std::abs(side*c.Width[i])>2.) ++stats.WideChecks;
         }
     }
     std::uint64_t projections=0,wet=0;
@@ -159,7 +173,7 @@ void Trial(const Coast::Field& field,Stats& stats,bool windward,bool timing)
     stats.NodesChecked+=work.size();
     stats.Projections+=projections;
     if (!windward) return;
-    assert(work.size()==68465 && c.Count==152);
+    assert(work.size()==68465 && c.Count==152 && stats.WideChecks>0);
     std::printf("Windward nodes=%zu wet=%llu projections=%llu reaches=%d terms_bytes=%zu\n",
                 work.size(),static_cast<unsigned long long>(wet),static_cast<unsigned long long>(projections),
                 c.Count-1,(c.Count-1)*sizeof(FTerms));
@@ -202,6 +216,8 @@ int main(int argc,char** argv)
     for (Coast::U32 seed : {31u,109u,781u,87651u,0u,4294967295u,57u,140u})
         Trial({seed,radius,84.},stats,false,false);
     assert(stats.Active+stats.Dry==25 && stats.Active>10 && stats.Dry>0);
+    std::printf("Wide checks=%llu shortest_run_m=%.6f\n",static_cast<unsigned long long>(stats.WideChecks),
+                stats.Shortest);
     std::printf("PASS active=%d dry=%d nodes=%llu projections=%llu join_checks=%llu\n",stats.Active,stats.Dry,
                 static_cast<unsigned long long>(stats.NodesChecked),
                 static_cast<unsigned long long>(stats.Projections),
