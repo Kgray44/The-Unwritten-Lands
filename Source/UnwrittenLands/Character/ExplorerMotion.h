@@ -23,6 +23,9 @@ public:
     // Allow per-character cadence tuning in an editor play session.
     UPROPERTY(EditAnywhere, Category="Stride", meta=(ClampMin="1", ClampMax="1.35"))
     float MaxRate = 1.18f;
+    // Cosmetic contact only. Never alter the floor, IK targets or input.
+    UPROPERTY(EditAnywhere, Category="Stride", meta=(ClampMin="3", ClampMax="7", Units="cm"))
+    float SprintContactCm = 3.15f;
 
     UPROPERTY(BlueprintReadOnly, Category="Motion")
     float Forward = 0.f;

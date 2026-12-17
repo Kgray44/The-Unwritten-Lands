@@ -117,12 +117,13 @@ void UExplorerMotion::TickComponent(float Delta, ELevelTick Type, FActorComponen
         RightPlant = {};
         return;
     }
+    const double Limit = ExplorerDynamics::ContactHeight(CanScale ? Speed : 0., Normal.Z, SprintContactCm);
     auto Contact = [&](FName Bone, bool LeftFoot, ExplorerDynamics::FFootPlant& Foot)
     {
         if (!Mesh->DoesSocketExist(Bone)) { Foot = {}; return; }
         const FVector Point = Mesh->GetSocketLocation(Bone);
         const double Offset = (Point - Floor.HitResult.ImpactPoint) | Normal;
-        if (Foot.Update(Offset, true, Delta))
+        if (Foot.Update(Offset, true, Delta, Limit))
         {
             // A foot can be over empty space even when the capsule has a
             // floor. Validate just the candidate touchdown, not every frame.

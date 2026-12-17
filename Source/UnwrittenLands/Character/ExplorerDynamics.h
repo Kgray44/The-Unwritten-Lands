@@ -44,22 +44,33 @@ struct FHairSpring
     }
 };
 
+// The ball can still be travelling forward at 7 cm in the sprint clip.
+// Blend to the fitted sole height only at speed on near-level ground.
+// Keep the wider tolerance on changing slopes and in the walk cycle.
+inline double ContactHeight(double Speed, double NormalZ, double SprintCm)
+{
+    if (!std::isfinite(Speed) || !std::isfinite(NormalZ) || !std::isfinite(SprintCm)) return 7.;
+    const double Running = std::clamp((Speed-600.)/160., 0., 1.);
+    const double Flat = std::clamp((NormalZ-.99)/.009, 0., 1.);
+    return 7. - Running*Flat*(7.-std::clamp(SprintCm, 3., 7.));
+}
+
 // Only a lifted foot can touch down. Ignore stale poses and large changes of
 // support, e.g. teleport, a skipped update or a step over a ledge.
 struct FFootPlant
 {
     bool Lifted = false;
 
-    bool Update(double ClearanceCm, bool Supported, double Delta)
+    bool Update(double ClearanceCm, bool Supported, double Delta, double LimitCm = 7.)
     {
-        if (!Supported || !std::isfinite(ClearanceCm) || ClearanceCm < -6. ||
+        if (!Supported || !std::isfinite(ClearanceCm) || !std::isfinite(LimitCm) || ClearanceCm < -6. ||
             !(Delta > 0. && Delta <= .1))
         {
             Lifted = false;
             return false;
         }
         if (ClearanceCm >= 13.) Lifted = true;
-        if (!Lifted || ClearanceCm > 7.) return false;
+        if (!Lifted || ClearanceCm > std::clamp(LimitCm, 3., 7.)) return false;
         Lifted = false;
         return true;
     }

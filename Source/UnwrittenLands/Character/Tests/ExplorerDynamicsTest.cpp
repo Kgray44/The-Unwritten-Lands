@@ -59,6 +59,38 @@ int main()
     assert(!Foot.Update(3, true, .016));
     assert(!Foot.Update(18, true, .016));
     assert(!Foot.Update(3, true, .5));
+    assert(ContactHeight(0., 1., 3.15)==7.);
+    assert(ContactHeight(600., 1., 3.15)==7.);
+    assert(ContactHeight(760., .98, 3.15)==7.);
+    assert(ContactHeight(760., 1., 7.)==7.);
+    assert(ContactHeight(760., 1., Invalid)==7.);
+    assert(ContactHeight(760., 1., -1.)==3.);
+    assert(std::abs(ContactHeight(680., 1., 3.15)-5.075)<1.e-6);
+    const double Touch = ContactHeight(760.,1.,3.15);
+    assert(std::abs(Touch-3.15)<1.e-6);
+    for (int Hz : {24, 30, 60, 120})
+    {
+        FFootPlant Runner;
+        int Hits=0;
+        for (int I=0; I<=4*Hz; ++I)
+        {
+            const double Z=1.35+19.*(1.-std::cos(I*4.*3.141592653589793/Hz));
+            if (Runner.Update(Z, true, 1./Hz, Touch))
+            {
+                assert(Z<=3.15);
+                ++Hits;
+            }
+        }
+        assert(Hits==8);
+    }
+    FFootPlant Sprint;
+    for (double Z : {18., 9.8, 6.9, 4.9})
+        assert(!Sprint.Update(Z, true, 1./60., Touch));
+    assert(Sprint.Update(3., true, 1./60., Touch));
+    assert(!Sprint.Update(1.9, true, 1./60., Touch));
+    assert(!Sprint.Update(18., true, 1./60., Touch));
+    assert(!Sprint.Update(2., true, 1./60., Invalid));
+    assert(!Sprint.Update(2., true, 1./60., Touch));
     assert(Cadence(430., 500., 1.2, true) == 1.);
     assert(Cadence(760., 500., 1.2, true) == 1.2);
     assert(Cadence(760., 500., 1.2, false) == 1.);

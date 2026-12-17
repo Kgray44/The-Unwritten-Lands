@@ -43,6 +43,11 @@ class SameStride(course.Course):
         self.supports = Supports()
         self.view_samples = set()
         assert self.motion and self.dress and self.gear
+        if "-EarlierPlant" in args:
+            self.motion.set_editor_property("sprint_contact_cm",7.,u.PropertyAccessChangeNotifyMode.NEVER)
+        band = self.motion.get_editor_property("sprint_contact_cm")
+        assert abs(band-(7. if "-EarlierPlant" in args else 3.15))<.001
+        u.log(f"EMBODY_PLANT threshold_cm={band:.2f}")
         # The comparison applies its settings before registering the component.
         active = self.motion.get_editor_property("fit_near_stride")
         assert active != legacy
@@ -187,6 +192,11 @@ class SameStride(course.Course):
                     assert (self.gear.near_body.get_socket_location(name)-loc).length() < .5
             def xyz(v):
                 return v.x, v.y, v.z
+            if self.motion.contacts != self.supports.count:
+                pair = [math.dist(xyz(v)[:2],xyz(self.motion.last_support)[:2]) for v in bones]
+                which = pair.index(min(pair))
+                impact = bones[which]-self.motion.last_support
+                u.log(f"EMBODY_PLANT stage={self.stage} foot={which} height_cm={impact.z:.3f} xy_cm={min(pair):.4f}")
             self.supports.sample(now, self.motion.contacts, [xyz(v) for v in bones],
                                  xyz(self.motion.last_support), xyz(self.motion.last_support_normal))
             if self.previous:
