@@ -5,6 +5,15 @@
 
 namespace FreeGaze
 {
+// Keep a live optical request across a stalled frame only when the same rig
+// barely moved. A real cut (including a same-position travel notification)
+// clears the walker and its request before the next solve.
+inline bool KeepLensAfterGap(double Dt, double TravelSquared, bool SameRig, bool LiveOwner)
+{
+    return Dt>.5 && std::isfinite(Dt) && SameRig && LiveOwner &&
+        TravelSquared>=0. && TravelSquared<=1.;
+}
+
 inline double Alpha(double Rate, double Dt)
 {
     return Rate > 0. && std::isfinite(Dt) ? -std::expm1(-Rate * std::max(0., Dt)) : 1.;

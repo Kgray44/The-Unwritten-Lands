@@ -127,6 +127,17 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
             Camera.Release(Owner,Old) && Camera.Request(Owner,Spec,Token)==EGazePhase::Accepted &&
             Token.Generation!=Old.Generation && !Camera.Release(Owner,Old) && !Camera.Update(Owner,Old,Spec);
     }
+    if (Step==TEXT("hitch"))
+    {
+        auto* PC = Cast<APlayerController>(Pawn.GetController());
+        if (!PC || !PC->PlayerCameraManager || Pawn.GetWorld()->GetNetMode()!=NM_Standalone ||
+            Camera.Observe(Owner,Token,Eye)!=EGazePhase::Ready || Eye.HorizontalFov!=36.f) return false;
+        // Exercise the live coordinator without blocking a thread or advancing world time.
+        FMinimalViewInfo Scratch = PC->PlayerCameraManager->GetCameraCacheView();
+        Camera.ModifyCamera(.75f,Scratch);
+        return Camera.Observe(Owner,Token,Eye)==EGazePhase::Ready && Eye.HorizontalFov==36.f &&
+            Scratch.FOV==36.f && !Eye.bObstructed && Camera.Update(Owner,Token,Spec);
+    }
     if (Step==TEXT("release"))
         return Camera.Release(Owner,Token) && Camera.Observe(Owner,Token,Eye)==EGazePhase::Rejected;
     if (Step==TEXT("cut"))
