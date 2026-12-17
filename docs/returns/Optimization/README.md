@@ -1,5 +1,7 @@
 # The Living Horizon · engineering returns
 
+**072 · O11.4, O11.5 and O11.9.** The [indirect and occlusion fixtures](O11-Indirect.md) `ccfd663` passed with no sampled false hints. [Warm bytes](O11-WarmBytes.md) `dcad092` reduced modeled matches from 81 to 77 with variable sizes and to nine with half the cap. No production culling or reuse is enabled. Live effects remain **NOT RUN**.
+
 Optimization owns only the new roots below. The campaign began on `codex/optimization-observatory` from `3ff8de637daa0b5d6be405aeb8d6c67054eacf55`. The design contract is [PR 6](https://github.com/Kgray44/The-Unwritten-Lands/pull/6) at `5a6ad3d`. Source-only checkout, no heavy window claimed. Core owns integration, the shared lease, all gameplay changes and publication. No default behavior change.
 
 | Mission | Exclusive paths under Source/UnwrittenLands/Performance and Tools/Performance | Assignment |
