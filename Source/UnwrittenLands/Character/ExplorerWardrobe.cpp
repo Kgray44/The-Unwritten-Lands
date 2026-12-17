@@ -13,6 +13,8 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Rendering/SkeletalMeshRenderData.h"
+#include "Rendering/SkinWeightVertexBuffer.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
@@ -248,6 +250,96 @@ void UExplorerWardrobe::SetAppearance(const FExplorerAppearance& NewLook)
     Face->SetScalarParameterValue(TEXT("RainClumping"),Appearance.RainClumping);
 }
 
+// A sparse copy of the local garment's skin influences. No mesh readback,
+// leader update or game-world collision query is needed while moving.
+struct FExplorerTunicFit
+{
+    struct FTap { FVector3f Offset; float Weight; int32 Bone; };
+    struct FSample { int32 End; bool Upper; };
+    TArray<FTap> Taps;
+    TArray<FSample> Samples;
+    ExplorerDrape::Tunic Surface;
+    TWeakObjectPtr<USkeletalMesh> Fitted;
+    int32 Level=INDEX_NONE;
+
+    bool Bind(USkeletalMeshComponent& Shirt,int32 LODIndex)
+    {
+        Samples.Reset();
+        Taps.Reset();
+        Fitted=Shirt.GetSkeletalMeshAsset();
+        Level=LODIndex;
+        auto* Data=Shirt.GetSkeletalMeshRenderData();
+        if (!Data || !Data->LODRenderData.IsValidIndex(Level)) return false;
+        const auto& LOD=Data->LODRenderData[Level];
+        const auto& Rest=LOD.StaticVertexBuffers.PositionVertexBuffer;
+        auto* Skin=Shirt.GetSkinWeightBuffer(Level);
+        if (!Skin || !Skin->GetNeedsCPUAccess() || !Rest.GetAllowCPUAccess() || !Rest.GetVertexData() ||
+            Rest.GetNumVertices()!=Skin->GetNumVertices()) return false;
+        const auto& Bindings=Fitted->GetRefBasesInvMatrix();
+        const auto& Leader=Shirt.GetLeaderBoneMap();
+        // Keep the crown of each shoulder, neckline, folds, back and
+        // flared hem. Skip the trousers, wrists and front of the skirt.
+        TSet<FIntVector> Used;
+        for (const auto& Section:LOD.RenderSections)
+        {
+            if (!Section.IsValid()) continue;
+            for (int32 j=0;j<Section.GetNumVertices();++j)
+            {
+                const int32 Index=Section.GetVertexBufferIndex()+j;
+                const FVector3f P=Rest.VertexPosition(Index);
+                const bool Upper=P.Z>=130.f;
+                if (P.Z<72.f || FMath::Abs(P.X)>32.f || (!Upper && P.Y>2.f)) continue;
+                const FIntVector Cell(FMath::RoundToInt(P.X*.6f),FMath::RoundToInt(P.Y*.7f),FMath::RoundToInt(P.Z*.6f));
+                bool Duplicate=false;
+                Used.Add(Cell,&Duplicate);
+                if (Duplicate) continue;
+                const int32 First=Taps.Num();
+                for (uint32 k=0;k<Skin->GetMaxBoneInfluences();++k)
+                {
+                    const uint16 W=Skin->GetBoneWeight(Index,k);
+                    if (!W) continue;
+                    const int32 Slot=Skin->GetBoneIndex(Index,k);
+                    if (!Section.BoneMap.IsValidIndex(Slot)) continue;
+                    const int32 Bone=Section.BoneMap[Slot];
+                    if (!Bindings.IsValidIndex(Bone) || !Leader.IsValidIndex(Bone) || Leader[Bone]==INDEX_NONE) continue;
+                    Taps.Add({FVector3f(Bindings[Bone].TransformPosition(P)),float(W)/65535.f,Leader[Bone]});
+                }
+                if (Taps.Num()>First) Samples.Add({Taps.Num(),Upper});
+            }
+        }
+        return !Samples.IsEmpty();
+    }
+
+    const ExplorerDrape::Tunic* Pose(USkeletalMeshComponent& Body,USkeletalMeshComponent* Shirt,const FTransform& Frame)
+    {
+        CSV_SCOPED_TIMING_STAT_GLOBAL(WandererTunic);
+        if (!IsValid(Shirt) || !Shirt->IsVisible() || Shirt->LeaderPoseComponent.Get()!=&Body ||
+            !Shirt->GetSkeletalMeshAsset()) return nullptr;
+        const int32 LOD=Shirt->GetPredictedLODLevel();
+        if (Fitted.Get()!=Shirt->GetSkeletalMeshAsset() || Level!=LOD)
+            Bind(*Shirt,LOD);
+        if (Samples.IsEmpty()) return nullptr;
+        const auto& Bones=Body.GetComponentSpaceTransforms();
+        const FTransform3f Local(Shirt->GetComponentTransform().GetRelativeTransform(Frame));
+        Surface.Clear();
+        int32 k=0;
+        for (const auto& Sample:Samples)
+        {
+            FVector3f P=FVector3f::ZeroVector;
+            for (;k<Sample.End;++k)
+            {
+                const auto& Tap=Taps[k];
+                if (!Bones.IsValidIndex(Tap.Bone)) return nullptr;
+                P+=FVector3f(Bones[Tap.Bone].TransformPosition(FVector(Tap.Offset)))*Tap.Weight;
+            }
+            P=Local.TransformPosition(P);
+            Surface.Include(P.X,P.Y,P.Z,Sample.Upper);
+        }
+        Surface.Finish();
+        return &Surface;
+    }
+};
+
 struct FExplorerMantle
 {
     using Fabric=ExplorerDrape::Cloth;
@@ -451,6 +543,8 @@ struct FExplorerMantle
                 return;
             }
         }
+        UE_LOG(LogTemp,Display,TEXT("EMBODY_TUNIC samples=%d live=%d lod=%d"),
+            Fit.Samples.Num(),int32(Input.Shirt!=nullptr),Fit.Level);
         // Only in the diagnostic route. Sample the actual displaced
         // shoulder fabric against the padded upper arm, excluding the
         // lining and fastening. This is a proxy for the skinned tunic.
@@ -481,7 +575,44 @@ struct FExplorerMantle
         return n;
     }
 
-    void Display(UProceduralMeshComponent& Mesh)
+    FExplorerTunicFit Fit;
+    TArray<float> Ease;
+    static constexpr int32 Ring=65, OuterCount=15*Ring, RimCount=6*Ring;
+
+    void SeatYoke(double Seconds,bool Restart)
+    {
+        const auto& Shirt=*Input.Shirt;
+        const float Relax=Restart ? 0.f : FMath::Exp(-float(Seconds)*22.f);
+        if (Ease.Num()!=Yoke.Num()) Ease.SetNumZeroed(Yoke.Num());
+        // The inner rim lifts vertically. Farther out, slide over the
+        // shoulder in the direction of the cut. Contact is immediate,
+        // release is damped. Reunite the two copies of the neckline.
+        for (int32 i=0;i<OuterCount+RimCount;++i)
+        {
+            FVector& V=P[Fabric::N+i];
+            if (i>=OuterCount && i<OuterCount+Ring)
+            {
+                V=P[Fabric::N+i-OuterCount];
+                continue;
+            }
+            const double t=i>=OuterCount ? 0. : double(i/Ring)/14.;
+            const float dx=float(t*V.X*.107);
+            const float dz=1.f;
+            const float Push=Shirt.Outward(float(V.X),float(V.Y),float(V.Z),dx,dz,Input.Separation);
+            Ease[i]=FMath::Max(Ease[i]*Relax,Push);
+            V.X+=Ease[i]*dx;
+            V.Z+=Ease[i];
+        }
+        // The brooch is rigid. Carry the entire casting with the same
+        // motion as the central fold underneath it.
+        const FVector Delta=P[Fabric::N+9*Ring]-(Yoke[9*Ring]+FVector(0.,0.,Input.Rise(Yoke[9*Ring].X,Yoke[9*Ring].Y)));
+        for (int32 i=OuterCount+RimCount;i<Yoke.Num();++i) P[Fabric::N+i]+=Delta;
+        // A local push changes normals beyond the analytic sleeve bend.
+        for (int32 i=Fabric::N;i<P.Num();++i) Normals[i]=FVector::ZeroVector;
+        Accumulate(Normals,SheetIndices,Faces.Num(),0);
+    }
+
+    void Display(UProceduralMeshComponent& Mesh,double Seconds,bool Restart)
     {
         CSV_SCOPED_TIMING_STAT_GLOBAL(WandererDisplay);
         for (int k=0;k<Fabric::N;++k)
@@ -512,6 +643,8 @@ struct FExplorerMantle
                 Normals[Cap.Index].Y+=Cap.AreaY*Lift;
             }
         }
+        if (Input.Shirt) SeatYoke(Seconds,Restart);
+        else Ease.Reset();
         for (int i=0;i<P.Num();++i)
         {
             FVector& n=Normals[i];
@@ -528,7 +661,8 @@ struct FExplorerMantle
         else Mesh.UpdateMeshSection_LinearColor(0,P,Normals,UV,Tint,Tangents,false);
     }
 
-    int Move(USkeletalMeshComponent& Body, UProceduralMeshComponent& Mesh, float Delta, bool bVisible)
+    int Move(USkeletalMeshComponent& Body, UProceduralMeshComponent& Mesh, USkeletalMeshComponent* Shirt,
+        float Delta, bool bVisible)
     {
         const FVector Center=Body.GetSocketLocation(TEXT("neck_01"));
         const FVector Axis=Body.GetSocketLocation(TEXT("upperarm_r"))-Body.GetSocketLocation(TEXT("upperarm_l"));
@@ -562,7 +696,17 @@ struct FExplorerMantle
         const double EndYaw=Yaw-Turn*Tail;
         PriorCenter=Center;
         PriorYaw=Yaw;
-        if (!Steps) return 0;
+        Input.Shirt=Fit.Pose(Body,Shirt,Frame);
+        if (!Steps)
+        {
+            // Even between 90 Hz solves the tunic can move in a new pose.
+            if (bVisible && Input.Shirt)
+            {
+                for (auto& V:Sheet.Position) V.x=FMath::Min(V.x,Input.BackLimit(V.y,V.z));
+                Display(Mesh,Delta,false);
+            }
+            return 0;
+        }
         Input.Velocity=DrapePoint(Frame.InverseTransformVector((End-LastAnchor)/Seconds)).Limit(1550);
         Input.YawRate=float(FMath::DegreesToRadians(FMath::FindDeltaAngleDegrees(LastYaw,EndYaw))/Seconds);
         Input.ShoulderTilt=float(FMath::Clamp(Axis.Z*.42,-4.,4.));
@@ -592,7 +736,7 @@ struct FExplorerMantle
 #endif
         }
         LastArms=Arms;
-        if (bVisible) Display(Mesh);
+        if (bVisible) Display(Mesh,Seconds,bRestart);
         return Steps;
     }
 };
@@ -1090,6 +1234,12 @@ void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorCompon
         M.FloorZ=M.SeaZ=-1.e6;
     }
     CSV_SCOPED_TIMING_STAT_GLOBAL(WandererCloth);
-    ClothSteps+=M.Move(*Body.Get(),*Cloak,Delta,!(bLocal && bHidden));
+    M.Input.Separation=FMath::Clamp(TunicSeparationCm,.25f,2.5f);
+    USkeletalMeshComponent* Layer=bTunicContact ? Tunic.Get() : nullptr;
+#if WITH_EDITOR
+    static const bool bOriginal=FParse::Param(FCommandLine::Get(),TEXT("OriginalCloakStudy"));
+    if (bOriginal) Layer=nullptr;
+#endif
+    ClothSteps+=M.Move(*Body.Get(),*Cloak,Layer,Delta,!(bLocal && bHidden));
     Hem=ClothPoint(M.Sheet.Position[M.Sheet.N-M.Sheet.W/2-1]);
 }

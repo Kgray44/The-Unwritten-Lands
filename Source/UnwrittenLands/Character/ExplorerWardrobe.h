@@ -183,6 +183,13 @@ public:
     UPROPERTY(EditDefaultsOnly, Category="Cloak", meta=(ClampMin="0", ClampMax="1"))
     float RearShoulderEase = 0.f;
 
+    // Keep the cloak outside the posed tunic. The wearer still owns
+    // movement and collision. This only acts on the outer garment.
+    UPROPERTY(EditDefaultsOnly, Category="Cloak")
+    bool bTunicContact = true;
+    UPROPERTY(EditDefaultsOnly, Category="Cloak", meta=(ClampMin="0.25", ClampMax="2.5", Units="cm"))
+    float TunicSeparationCm = 1.f;
+
     UPROPERTY(BlueprintReadOnly, Transient, Category="Fitting")
     TObjectPtr<USkeletalMeshComponent> Tunic;
     UPROPERTY(BlueprintReadOnly, Transient, Category="Fitting")

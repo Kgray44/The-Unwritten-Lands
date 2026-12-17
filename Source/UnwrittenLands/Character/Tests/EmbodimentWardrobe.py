@@ -93,6 +93,8 @@ def tick(dt):
 
         def photo(label):
             global shots
+            if "-CheckExplorerSeams" in args and outfit.tunic.is_visible() and outfit.cloak.is_visible():
+                cmd(f"ExplorerSeamSurvey {shots}")
             if "-ExplorerShots" in args:
                 u.log(f"EMBODY_TAKE {shots} {label}")
                 cmd("Shot")

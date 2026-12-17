@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ExplorerDynamics.h"
+#include "ExplorerTunic.h"
 #include <array>
 #include <limits>
 
@@ -79,6 +80,13 @@ struct Frame
     float Floor = -170, Sea = -500;
     float Gust = 0, HemGust = 0, Rain = 0, Dry = .02f, Catch = 1;
     bool Pack = false;
+    const Tunic* Shirt = nullptr;
+    float Separation = 1.f;
+
+    float BackLimit(float y,float z) const
+    {
+        return Shirt ? Shirt->Behind(y,z,Separation) : Tunic::Empty;
+    }
 
     // Shoulder, elbow and wrist per side. Refit the two segments around
     // one shared elbow at each fixed step rather than jumping to the last
@@ -264,6 +272,7 @@ struct Cloth
         // Test after the pack has had a chance to push the cloth forward.
         if (p.z>-87.f && std::min(limit,p.x)>=sleeveBack)
             for (const auto& sleeve : f.Sleeves) limit=sleeve.Clearance(p,limit);
+        if (f.Shirt) limit=std::min(limit,f.BackLimit(p.y,p.z));
         p.x=std::min(limit,p.x);
     }
 
@@ -281,6 +290,8 @@ struct Cloth
         {
             Position[i]=Rest[i];
             Position[i].z+=float(f.Rise(Rest[i].x,Rest[i].y,PinWeights[i]));
+            if (f.Shirt)
+                Position[i].x=std::min(Rest[i].x,f.BackLimit(Rest[i].y,Position[i].z));
         }
         for (int k=W;k<N;++k)
         {
