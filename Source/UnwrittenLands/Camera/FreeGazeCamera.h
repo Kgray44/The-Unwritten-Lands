@@ -142,8 +142,7 @@ private:
     FVector Ahead = FVector::ZeroVector;
     FreeGaze::FEyeMotion EyeMotion;
     double ArmCm = 325., Sprint = 0., NearBlend = 0., LeanRoom = 0.;
-    float LensFov = 90.f;
-    FVector LensOffset = FVector::ZeroVector;
+    FGazeRequest RenderedOptics;
     bool bNearBody = false;
     bool bReady = false;
     bool bProjectionDirty = true;

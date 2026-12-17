@@ -232,6 +232,37 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
             int(Up),Distance,Error,Intent.Predicted.HorizontalFov);
         return Distance>3. && Error<1. && FMath::IsNearlyEqual(Intent.Predicted.HorizontalFov,Up ? 36.f : 90.f,.1f);
     }
+    if (Step==TEXT("grade"))
+    {
+        auto* PC = Cast<APlayerController>(Pawn.GetController());
+        if (!PC || !PC->PlayerCameraManager || Pawn.GetWorld()->GetNetMode()!=NM_Standalone) return false;
+        auto* Manager = PC->PlayerCameraManager.Get();
+        const auto& Base = Manager->GetCameraCacheView();
+        const TArray<FPostProcessSettings>* Layers = nullptr;
+        const TArray<float>* Weights = nullptr;
+        const TArray<EViewTargetBlendOrder>* Orders = nullptr;
+        Manager->GetCachedPostProcessBlends(Layers,Weights,Orders);
+        if (!Layers || !Weights || !Orders || Layers->Num()!=Weights->Num() ||
+            Layers->Num()!=Orders->Num()) return false;
+        const float Phase = (90.f-Base.FOV)/54.f;
+        int32 Count = 0;
+        for (int32 I=0; I<Layers->Num(); ++I)
+        {
+            const auto& Post = (*Layers)[I];
+            if ((*Orders)[I]!=VTBlendOrder_Override || !Post.bOverride_WhiteTemp ||
+                !Post.bOverride_DepthOfFieldFocalDistance || !Post.bOverride_DepthOfFieldFstop ||
+                !Post.bOverride_DepthOfFieldSensorWidth || !Post.bOverride_AutoExposureBias) continue;
+            const float Weight = (*Weights)[I];
+            const float EV = Post.AutoExposureBias-Base.PostProcessSettings.AutoExposureBias;
+            UE_LOG(LogTemp,Display,TEXT("GAZE_GRADE phase=%.4f weight=%.4f ev=%.3f"),Phase,Weight,EV);
+            if (!FMath::IsNearlyEqual(Phase,Weight,.001f) || !FMath::IsNearlyEqual(EV,1.f,.001f) ||
+                Weight<.40f || Weight>.60f || Post.WhiteTemp!=5600.f ||
+                Post.DepthOfFieldFocalDistance!=270.f || Post.DepthOfFieldFstop!=4.f ||
+                Post.DepthOfFieldSensorWidth!=36.f) return false;
+            ++Count;
+        }
+        return Count==1;
+    }
     if (Step==TEXT("hitch"))
     {
         auto* PC = Cast<APlayerController>(Pawn.GetController());
