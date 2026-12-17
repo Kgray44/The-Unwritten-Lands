@@ -94,3 +94,7 @@ The visual review found a softer seam and less definition in the Squall region. 
 ## 062 · Keep the wet-current graph
 
 At `4be7f60`, normalized CreekReview identifies a distinct 46,687-byte package. The surface consumes AreaUV.xy and its displacement includes the new runoff spread. **PASS** for the 061 and 062 package and both expression checks, seven tests on the 062 combined source, and dry compilation of the proposed authoring snippets. The lighting and runoff transformation still commutes with both rain arms. Preserve the UV1 input, the two lighting controls, creek and ocean rates and the complete wet-flow checks. The old graph fails on the 062 sources. **NOT RUN** for editor wiring, rendered appearance, updated shader timing or real speed differences. The older standalone Facets compiler numbers do not measure this version. No production changes.
+
+## 063 and 064 · Preserve independent outlet controls
+
+**PASS** against the exact 063 (`24200f9`) and 064 (`ec337fb`) CreekReview sources. Both select the established 062 runoff outlet graph. The local hydrated package passed whole-file and expression checks on both revisions. The patch compiles as Python and preserves the lace and blend exclusion, plus the 064 spray and hidden controls and 24-shot count. The new surf material belongs to the adjacent sheet. It is outside this rain trial. Do not mix these screenshot routes with timing runs. **NOT RUN** for a modified Unreal material or in-motion comparison. Core can omit the optional hunks for rollback.

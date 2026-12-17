@@ -6,7 +6,11 @@ from hashlib import sha256
 from .Rings import ASSET, OUTLET, LIMITS, ROOT, stock, variant, verify_binary
 
 REVIEW = "Content/Python/CreekReview.py"
-RUNOFF = "01d0098b360859abd8ba2c6581c805fa95901960505b11a35f16e92667b4ce25"
+RUNOFF = {
+    "01d0098b360859abd8ba2c6581c805fa95901960505b11a35f16e92667b4ce25",  # 062
+    "85c81cb599ace90e6edc3871e63f1c43ae0562a10a1aaf6959284242a478bee5",  # 063
+    "1763f260f32d7e4a9f078de518e39bc48efcc9d7a7a2a985ae68166f008f6b37",  # 064
+}
 BLEND = "c1cabe4725c610a4269d1e41e5de2e619bb9204369da1e4b6a8e1e40fd167deb"
 OUTLET_DIGESTS = {"b500e6cb26e237e32329f6178d719542ca66420c0ec98b05e1ee7fbbb20b52cd",
                   "92a15914b3764041af49cccbd64d17f5e0f1e17ecbaa4c88bd00895864822b90",
@@ -19,7 +23,7 @@ FLAGS = {k: "-Ring"+k.title()+"Trial" for k in LIMITS}
 
 def uses_outlet(text):
     digest = sha256(text.encode()).hexdigest()
-    if digest in (BLEND, RUNOFF):
+    if digest == BLEND or digest in RUNOFF:
         return True
     if digest != DIGEST and digest not in OUTLET_DIGESTS:
         raise ValueError("Recheck water selection and pin validation at the new revision")
@@ -105,7 +109,7 @@ def main():
     text = (ROOT/REVIEW).read_text(encoding="utf8")
     outlet = uses_outlet(text)
     digest = sha256(text.encode()).hexdigest()
-    profile = dict(outlet=outlet, blend=digest in (BLEND, RUNOFF), runoff=digest == RUNOFF)
+    profile = dict(outlet=outlet, blend=digest == BLEND or digest in RUNOFF, runoff=digest in RUNOFF)
     if opt.check_asset:
         verify_binary(ROOT/(OUTLET if outlet else ASSET), **profile)
         print("PASS creek package and both shader bodies")
