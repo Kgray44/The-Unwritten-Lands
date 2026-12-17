@@ -10,7 +10,7 @@
 #include "Misc/Parse.h"
 
 void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVector& Wind,
-                          float Density,float Gust,float Illumination,float Delta)
+                          float Density,float Gust,float Illumination,float Delta,double Now)
 {
     static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("RainRoute")) ||
                             FParse::Param(FCommandLine::Get(),TEXT("RainAudit"));
@@ -149,7 +149,11 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
             // A single crossing of the real supporting terrain triangle.
             // Suppress streaks that wrapped underneath the visible surface.
             if (Z>0. && R2<ImpactRadius*ImpactRadius && P.Z-V.Z*Delta>Base+Z && Rand(0,1)<Density)
-                Strike(FVector(P.X,P.Y,Base+Z+1.5),false);
+            {
+                // Only query drops chosen for an actual hit, not the entire rain sheet.
+                const auto Contact=Coast->WaterAt(P,Now);
+                Strike(FVector(P.X,P.Y,(Contact.Valid ? Contact.SurfaceZ : Base+Z)+1.5),false);
+            }
             continue;
         }
         if (!InCone) continue;

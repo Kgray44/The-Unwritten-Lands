@@ -47,6 +47,8 @@ struct FCoastalWater
     UPROPERTY(BlueprintReadOnly, Category="Water")
     bool HasSwell = false;
     UPROPERTY(BlueprintReadOnly, Category="Water")
+    bool IsCreek = false;
+    UPROPERTY(BlueprintReadOnly, Category="Water")
     double SurfaceZ = 0.;
     UPROPERTY(BlueprintReadOnly, Category="Water")
     double MeanDepth = 0.;
@@ -241,6 +243,11 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island")
     TObjectPtr<UMaterialInterface> OceanMaterial;
+    // Optional on version 3. Clear to restore the original dry slope.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island|Hydrology")
+    TObjectPtr<UMaterialInterface> CreekMaterial;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island|Hydrology")
+    TObjectPtr<UMaterialInterface> BankMaterial;
     // Multiply only the daytime water reflection. Moonlight uses the authored material.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water", meta=(ClampMin="0",ClampMax="1"))
     float SunGlintScale = 1.f;
@@ -408,6 +415,17 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Water;
     UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> StreamWater;
+    // Depth, horizontal velocity components and surface elevation in centimetres.
+    TMap<FIntPoint,FVector4f> CreekNodes;
+    double CreekPitch=0.;
+    TArray<FVector> ChannelPath;
+    void BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TArray<int32>& Faces,
+        TArray<FVector>& Normals,TArray<FVector2D>& UV,TArray<FVector2D>& Banks,
+        TArray<FLinearColor>& Colours,TArray<FProcMeshTangent>& Tangents);
+    bool BedAt(const FVector& Local,double& Height) const;
+    FCoastalWater CreekAt(const FVector& WorldPosition,double ServerSeconds) const;
+    UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Soil;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> MeadowWind;
@@ -416,7 +434,10 @@ private:
     TMap<FIntPoint,TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>> MeadowTiles;
     TMap<FIntPoint,TArray<Coast::StoneOutline>> StoneTiles;
     double StoneRadius=0.;
+    FBox GrassFitBox{ForceInit};
+    void CacheGrassBounds();
     void IndexStones(const TArray<FTransform>& Instances);
+    void IndexBank(FVector2D StartCm,FVector2D EndCm,double RadiusCm);
     bool FitGrass(FTransform& Plant) const;
     FVector LastMeadowEye=FVector::ZeroVector;
     FVector LastMeadowLook=FVector::ZeroVector;

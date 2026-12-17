@@ -74,8 +74,11 @@ def playing():
     # Allow a switch between Play and Showcase before admitting more work.
     # This does not hold the registry lock or delay either launcher.
     try:
-        age = time.time() - (ROOT / "last-player-exit").stat().st_mtime
-        if 0 <= age < 30:
+        # Read time *after* stat so a concurrent exit cannot appear newer
+        # than this check. Allow for the filesystem's clock granularity.
+        ended = (ROOT / "last-player-exit").stat().st_mtime
+        age = time.time() - ended
+        if -1. <= age < 30:
             return True
     except FileNotFoundError:
         pass
@@ -334,11 +337,18 @@ class SmokeFailed(RuntimeError):
     pass
 
 
-def populated_coast(data):
+def populated_coast(data, check_stream=False):
     # A component override can work in PIE while the cooked mesh itself still
     # references a material without its Nanite permutation. Check both paths.
     if re.search(r"LogMaterial: Warning: Material /Game/UnwrittenLands/.*?missing usage flag Nanite!", data):
         return False
+    # Only the stock 031 terrain has this known drainage expectation.
+    # User-generated islands may legitimately have no downhill outlet.
+    if check_stream and "GENESIS_ISLAND digest=65c76b9b " in data:
+        if not re.search(r"GENESIS_CREEK length_m=[1-9][\d.]* vertices=[1-9]\d* tris=[1-9]\d* ",data):
+            return False
+        if re.search(r"LogMaterial: (?:Warning|Error): .*M_Rill",data):
+            return False
     def layer(mesh):
         return bool(re.search(rf"GENESIS_GROVE SM_{mesh} count=[1-9]\d* ",data))
     meadow = re.search(r"GENESIS_MEADOW eye=[-\d]+/[-\d]+ tiles=[1-9]\d* batches=[1-9]\d* patches=[1-9]\d*\b",data)
@@ -384,7 +394,8 @@ def smoke(job):
         job["map"] in data
         and "LogExit: Exiting." in data
         and re.search(r"GENESIS_ISLAND digest=[0-9a-f]{8} vertices=66049 ", data)
-        and (not job["map"].endswith("/L_Windward") or populated_coast(data))
+        and (not job["map"].endswith("/L_Windward") or populated_coast(
+            data, (SRC / "Content/UnwrittenLands/Environment/M_Rill.uasset").is_file()))
         and "Fatal error" not in data
         and len(locations) > 30
         and locations[-1][0] - locations[0][0] > 150

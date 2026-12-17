@@ -9,6 +9,16 @@ with patch.dict(sys.modules, {"unreal": object()}):
 
 
 class TestMarram(unittest.TestCase):
+    def test_grass_fit_envelope(self):
+        # Placement strips the rendering-only wind padding. A wider distant
+        # crown must never leave the base mesh's undeformed footprint.
+        points = _patch(0).points
+        bounds = [(min(axis), max(axis)) for axis in zip(*points)]
+        for level in (1, 2):
+            for point in _patch(level).points:
+                for x, (lo, hi) in zip(point, bounds, strict=True):
+                    self.assertTrue(lo <= x <= hi, (level, point, lo, hi))
+
     def test_lods(self):
         previous = None
         for level, budget in enumerate([1140,342,57]):

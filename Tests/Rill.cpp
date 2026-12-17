@@ -1,0 +1,135 @@
+#include "../Source/UnwrittenLands/CoastRill.h"
+#include "../Source/UnwrittenLands/CoastLandform.h"
+#include <cassert>
+#include <cstdio>
+#include <map>
+#include <set>
+#include <utility>
+using namespace Coast;
+using Key=std::pair<int,int>;
+
+bool Trial(const Field& field)
+{
+    double step=field.Radius/128.;
+    std::map<int,double> cache;
+    auto z=[&](int k)
+    {
+        assert(k>=0 && k<257*257);
+        auto h=cache.find(k);
+        if (h!=cache.end()) return h->second;
+        return cache[k]=TerrainHeight(field,3,(k%257-128)*step,(k/257-128)*step)*100.;
+    };
+    auto floorM=[&](double x,double y)
+    {
+        const auto f=RillFace(x/step,y/step);
+        const int k=(f.Y+128)*257+128+f.X;
+        return f.At(z(k),z(k+f.Step),z(k+257*f.Step))*.01;
+    };
+    const auto route=TraceCreek(field,3,true,z);
+    Rill r;
+    r.Build(field,route,z);
+    assert(r.Count==0 || (r.Count>2 && r.Count<=BendCapacity && route.Count>=2));
+    std::map<Key,RillVertex> nodes;
+    std::set<Key> cells;
+    r.Cells([&](int i,int j)
+    {
+        if (!cells.emplace(i,j).second) return;
+        for (int y=j;y<=j+1;++y)
+        for (int x=i;x<=i+1;++x)
+        {
+            if (nodes.count({x,y})) continue;
+            const double X=x*r.Pitch,Y=y*r.Pitch;
+            auto v=r.Vertex(field,X,Y,floorM(X,Y));
+            assert(v.Depth>=-.130001 && v.Depth<=Rill::MaxDepth+1.e-6);
+            assert(std::isfinite(v.Bed) && v.Gravel>=v.Wet && v.Gravel<=1.);
+            assert(v.Bed<=floorM(X,Y)+1.e-8);
+            if (std::hypot(X,Y)<=6.) assert(v.Bed==floorM(X,Y));
+            if (v.Depth>0.) assert(v.Bed+v.Depth+.03<floorM(X,Y));
+            assert(v.Eddy>=0. && v.Eddy<=1.);
+            if (v.Depth>0.)
+            {
+                assert(std::hypot(v.VX,v.VY)<=1.980001);
+                assert(v.Gravel==1. && v.Wet==1.);
+            }
+            nodes[{x,y}]=v;
+        }
+    });
+    if (!r.Count) { assert(nodes.empty()); return false; }
+    assert(cells.size()<330000);
+    const auto& src=r.Path[0];
+    const auto& mouth=r.Path[r.Count-1];
+    // Reject the deep straight-sided trench once cut by limiting every
+    // downhill reach to the same maximum grade as a gentle approach.
+    if (field.Seed==1166 && field.Radius==512.)
+    {
+        double narrow=10.,wide=0.;
+        for (int i=0;i<r.Count;++i)
+        {
+            auto& p=r.Path[i];
+            assert(floorM(p.X,p.Y)-p.Z<.85);
+            if (i) assert(p.Z<=r.Path[i-1].Z);
+            narrow=std::min(narrow,r.Width[i]);
+            wide=std::max(wide,r.Width[i]);
+        }
+        assert(narrow<.8 && wide>2.5);
+    }
+    double minH=100.,dry=0.;
+    double nearStart=1.e8;
+    for (int i=1;i<r.Count;++i)
+    {
+        const auto& a=r.Path[i-1];
+        const auto& b=r.Path[i];
+        for (int j=0;j<=100;++j)
+        {
+            const double X=Mix(a.X,b.X,j*.01),Y=Mix(a.Y,b.Y,j*.01);
+            nearStart=std::min(nearStart,std::hypot(X,Y));
+            auto f=RillFace(X/r.Pitch,Y/r.Pitch);
+            double H=f.At(nodes.at({f.X,f.Y}).Depth,nodes.at({f.X+f.Step,f.Y}).Depth,
+                          nodes.at({f.X,f.Y+f.Step}).Depth);
+            minH=std::min(minH,H);
+            if (H<=0.) ++dry;
+        }
+    }
+    int wet=0;
+    for (auto& item:nodes)
+    {
+        if (item.second.Depth<=0.) continue;
+        ++wet;
+        int x=item.first.first,y=item.first.second;
+        for (int i=x-1;i<=x;++i)
+        for (int j=y-1;j<=y;++j)
+            assert(cells.count({i,j}));
+    }
+    assert(std::abs(mouth.Z)<.00001 && wet>0);
+    printf("seed=%u r=%.0f n=%d start=%.0f/%.0f end=%.0f/%.0f length=%.1f closest=%.1f cells=%zu wet=%d minH=%.3f dry=%.0f\n",
+            field.Seed,field.Radius,r.Count,src.X,src.Y,mouth.X,mouth.Y,mouth.Along,nearStart,cells.size(),wet,minH,dry);
+    assert(minH>0. && nearStart>=10.5);
+    return true;
+}
+
+int main()
+{
+    // A valid drainage line can cross the player recovery point. In that
+    // case leave the water mesh absent without changing the terrain query.
+    CreekRoute crossing;
+    crossing.Count=2;
+    crossing.Points[0]={128*257+127,1.,0.};
+    crossing.Points[1]={128*257+128,1.,4.};
+    Rill stopped;
+    stopped.Build({31u,512.,84.},crossing,[](int k){return 160.-(k%257);});
+    assert(stopped.Count==0);
+    const auto upper=RillFace(-.25,-.4);
+    assert(upper.X==0 && upper.Y==0 && upper.Step==-1);
+    assert(std::abs(upper.At(0.,4.,10.)-5.)<.00001);
+    const auto lower=RillFace(-1.75,.5);
+    assert(lower.X==-2 && lower.Y==0 && lower.Step==1);
+    assert(std::abs(lower.At(0.,4.,10.)-6.)<.00001);
+    int valid=0;
+    setvbuf(stdout,nullptr,_IONBF,0);
+    for (double radius : {512.,256.,1024.})
+    for (U32 seed : {31u,109u,781u,87651u,0u,4294967295u,57u,140u})
+        valid+=Trial({seed,radius,84.});
+    assert(Trial({1166u,512.,84.}));
+    assert(valid>=10 && valid<24);
+    printf("Rill PASS %d routes, %d dry\n",valid,24-valid);
+}
