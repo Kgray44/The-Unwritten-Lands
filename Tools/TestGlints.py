@@ -1,5 +1,6 @@
 import unittest
 from CreekRain import drifting, impacts
+from CreekFacets import arcs
 
 from DriftingWake import candidate
 from Estuary import shade
@@ -11,6 +12,24 @@ from TestRillShader import footfalls
 
 
 class InlandNormals(unittest.TestCase):
+    def test_highlight_only(self):
+        rings=footfalls()
+        base=storm(glints(streamers(candidate(shade(surface_code(rings)),rings),rings),rings),rings)
+        source=drifting(impacts(base,rings))
+        trial=arcs(source)
+        self.assertEqual(trial,arcs(source.replace("\n","\r\n")))
+        self.assertIn("Parameters.CameraVector.xy",trial)
+        self.assertIn("rim*dot(band",trial)
+        # The rim multiplier must not steer neighbouring drops or player wakes.
+        def transport(shader,end):
+            body=shader.split("float2 axis =",1)[1].split(end,1)[0]
+            return [line.strip() for line in body.splitlines()
+                    if line.strip() and not line.strip().startswith("//")]
+        self.assertEqual(transport(trial,"float facing ="),transport(source,"sparkle +="))
+        self.assertEqual(trial.split("axis = .8*axis",1)[1],source.split("axis = .8*axis",1)[1])
+        with self.assertRaises(ValueError):
+            arcs(source.replace("sparkle +=","sparkle -="))
+
     def test_travel_keeps_the_current_heading_and_cell_margin(self):
         rings=footfalls()
         base=storm(glints(streamers(candidate(shade(surface_code(rings)),rings),rings),rings),rings)

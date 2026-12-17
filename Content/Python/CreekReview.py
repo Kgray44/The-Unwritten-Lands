@@ -15,6 +15,9 @@ pullback="-StreamPullback" in args
 creek_faces="-CreekFaces" in args
 rain_sequence="-CreekRainSequence" in args
 rain_profile="-CreekRainProfile" in args
+overhead="-CreekOverhead" in args
+if overhead:
+    assert creek_faces
 if rain_sequence:
     assert creek_faces
 night_start="-DirectMoon" in args
@@ -45,11 +48,12 @@ if bank_version is not None:
 shelf_view=next((word.split("=")[1] for word in args.split() if word.startswith("-ShelfView=")),None)
 water_trials={"-EstuaryTrial":"M_Estuary","-WakeTrial":"M_CreekWake",
               "-StreamersTrial":"M_CreekStreamers","-GlintTrial":"M_CreekGlints",
-              "-StormGlintTrial":"M_CreekStorm","-CreekRainTrial":"M_CreekRain","-RainDriftTrial":"M_CreekDrift"}
+              "-StormGlintTrial":"M_CreekStorm","-CreekRainTrial":"M_CreekRain","-RainDriftTrial":"M_CreekDrift",
+              "-FacetTrial":"M_CreekFacets"}
 water_selected=[name for flag,name in water_trials.items() if flag in args]
 saved_water=[name for flag,name in (("-StreamersSaved","M_CreekStreamers"),("-GlintSaved","M_CreekGlints"),
                                    ("-StormGlintSaved","M_CreekStorm"),("-CreekRainSaved","M_CreekRain"),
-                                   ("-RainDriftSaved","M_CreekDrift"))
+                                   ("-RainDriftSaved","M_CreekDrift"),("-FacetSaved","M_CreekFacets"))
              if flag in args]
 assert len(water_selected)+len(saved_water)<=1
 expected_water=next(iter(water_selected+saved_water),None)
@@ -133,7 +137,7 @@ def tick(dt):
                           and c.get_material(0).get_editor_property("parent")==surface)
                 bank=island.get_component_by_class(u.GenesisTerrain).get_material(0)
                 assert isinstance(bank,u.MaterialInstanceDynamic)
-                if expected_water in ("M_CreekStorm","M_CreekRain","M_CreekDrift"):
+                if expected_water in ("M_CreekStorm","M_CreekRain","M_CreekDrift","M_CreekFacets"):
                     for pin,value in (("RainScatter",.42),("WaterSpecular",.21)):
                         assert abs(film.get_scalar_parameter_value(pin)-value)<1.e-5
                         u.log(f"GENESIS_STORM {pin}={value:.4f}")
@@ -364,6 +368,10 @@ def tick(dt):
             # space centre while fine close-up foam fades into wider flecks.
             stand(target-along*410.)
             ray=u.Vector(-along.y,along.x,0.)*.52-along*.68+u.Vector(0.,0.,1.)
+            if overhead:
+                # Same camera distance. Retain a small planar component so
+                # looking down the axis does not produce an ambiguous yaw.
+                ray=(u.Vector(0.,0.,1.)-along*.035)*(ray.length()/math.hypot(1.,.035))
             eye=aim+ray*(239.4 if creek_faces else 85.)
             lens=pawn.get_component_by_class(u.CameraComponent)
             lens.set_absolute(True,True,False)
