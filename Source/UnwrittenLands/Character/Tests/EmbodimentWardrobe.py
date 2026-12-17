@@ -155,6 +155,11 @@ def tick(dt):
                 return
             if now-closeups[-1]<.48:
                 return
+            # Follow the material clock. Preserve the live blink animation
+            # and let the eyelids reopen before photographing the swatches.
+            phase_s = (now+mat.get_vector_parameter_value("Gaze").b)%13.7
+            if min(abs(phase_s-t) for t in (2.17,5.48,5.81,10.93))<.28:
+                return
             fov = pawn.get_component_by_class(u.CameraComponent).get_editor_property("field_of_view")
             assert abs(fov-45.)<1. and pc.get_view_target()==pawn
             colors = tuple(tuple(round(getattr(mat.get_vector_parameter_value(label),c),5) for c in "rgb")
@@ -170,7 +175,7 @@ def tick(dt):
             assert different==expected, (idx,different)
             if idx in (4,5):
                 assert cut==(1.8,.63,1.42)
-            u.log(f"EMBODY_DETAIL frame={idx} fov={fov:.2f} action={looks[idx]} values={sample}")
+            u.log(f"EMBODY_DETAIL frame={idx} fov={fov:.2f} phase={phase_s:.3f} action={looks[idx]} values={sample}")
             cmd("Shot")
             detail.append(now)
             return
