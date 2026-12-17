@@ -395,7 +395,7 @@ The initial 065 source composition refused seven stale trial checks. Reviewed up
 
 [O00, O06 and O07](O00-Host072.md) · `bc86e21`, `73ff76c` on Core `4b79855`. All 20 retained intervals over 33.3 ms had a warning reading with critical held. Cloth rose 33% per recorded second. **FAIL** 60 Hz mean. No cause isolated. Keep graphics and scheduling unchanged pending a quiet repeat.
 
-[Windows GT and cloth diagnostic](O00-Work.md) · `cb5d0ad` is a separate print-only proposal. The native math, local thread API and isolated overlay passed. Unreal operation and overhead remain **NOT RUN**.
+[Windows GT and cloth diagnostic](O00-Work.md) · `747521d` is a separate print-only proposal. The native math, local thread API and isolated overlay passed. [O07](O07.md) extends the solver replay through Embodiment `ae26c44`. Combined source checks passed 434 current and 79 historical tests. Unreal operation and overhead remain **NOT RUN**.
 
 ## 070–071 · Release timing, hidden solver work and waterline checks
 
