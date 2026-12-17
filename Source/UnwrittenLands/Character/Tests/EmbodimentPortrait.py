@@ -10,6 +10,7 @@ MESH = "SM_WandererHead"
 
 HAZEL = "M_HazelFace"
 WILLOW = "M_WillowFace"
+LINDEN = "M_LindenFace"
 
 
 def portrait_material(u, tools, texture, name=MATERIAL):
@@ -46,7 +47,7 @@ def portrait_material(u, tools, texture, name=MATERIAL):
     # Keep the earlier response at zero and expose the new finish in the
     # Material Instance editor. It never changes world lighting or exposure.
     diffuse = node("ScalarParameter", parameter_name="FiberDiffusion",
-                   default_value=1. if name in ("M_BriarFace", HAZEL, WILLOW) else 0.)
+                   default_value=1. if name in ("M_BriarFace", HAZEL, WILLOW, LINDEN) else 0.)
     finish = {"Softness": (diffuse, "")}
     local = node("PreSkinnedPosition")
     acting = vector("FaceMotion")
@@ -59,7 +60,9 @@ float sheen = lerp(.463, .362+.198*silk, Regions.r);
 return lerp(lerp(dry, sheen, rain), .165, Regions.g);
 """
     gloss = finish
-    if name in (HAZEL, WILLOW):
+    reflection = normal_detail = ""
+    fiber, arc = {}, {}
+    if name in (HAZEL, WILLOW, LINDEN):
         from EmbodimentHazel import HAZEL_SKIN, HAZEL_MASK, HAZEL_SWEEP
         interp = node("VertexInterpolator")
         assert lib.connect_material_expressions(local, "", interp, "")
@@ -67,12 +70,21 @@ return lerp(lerp(dry, sheen, rain), .165, Regions.g);
                       Width=(node("ScalarParameter", parameter_name="BrowHalfWidthCm", default_value=.305), ""),
                       BrowStrength=(node("ScalarParameter", parameter_name="BrowDensity", default_value=.94), ""))
         skin_code, mask_code, sweep_code, offset = HAZEL_SKIN, HAZEL_MASK, HAZEL_SWEEP, "comb + "
-        if name == WILLOW:
+        if name in (WILLOW, LINDEN):
             from EmbodimentWillow import WILLOW_SKIN, WILLOW_ROUGHNESS, WILLOW_SWEEP
             skin_code += WILLOW_SKIN
             sweep_code = WILLOW_SWEEP
             roughness = WILLOW_ROUGHNESS
             gloss = dict(Bind=(interp, ""), Chart=(chart, ""))
+            if name == LINDEN:
+                from EmbodimentLinden import LINDEN_ARC, LINDEN_GLOSS, LINDEN_NORMAL, LINDEN_REFLECTION
+                arc = dict(Inset=(node("ScalarParameter", parameter_name="TempleInsetCm", default_value=.52), ""))
+                fiber = dict(Diffusion=(node("ScalarParameter", parameter_name="LockDiffusion", default_value=1.), ""))
+                gloss.update(fiber)
+                sweep_code += LINDEN_ARC
+                reflection, normal_detail = LINDEN_REFLECTION, LINDEN_NORMAL
+                roughness = WILLOW_ROUGHNESS.replace("return lerp(", LINDEN_GLOSS+"return lerp(")
+                assert roughness.count(LINDEN_GLOSS)==1
     connect("Complexion, limbal ring, iris and layered hair", props.MP_BASE_COLOR, """
 float rain = saturate(Damp);
 // Keep the atlas variation of the cheeks, lips and brow under the complexion.
@@ -122,8 +134,8 @@ float mask = CoverageAlpha * (1.-fine*(.265 + .19*lash + (.16-.058*saturate(Soft
 float previous = lerp(.14, .31 + .06*Damp, saturate(SignOfFace));
 float brushed = lerp(.052, .092 + .045*saturate(Damp), saturate(SignOfFace));
 float hair = lerp(previous, brushed, saturate(Softness));
-return lerp(lerp(.34,hair,Regions.r), .53, Regions.g);
-""", SignOfFace=(side, ""), **surface, **finish)
+""" + reflection + """return lerp(lerp(.34,hair,Regions.r), .53, Regions.g);
+""", SignOfFace=(side, ""), **surface, **finish, **fiber)
     connect("Damp skin, slick hair and eye gloss", props.MP_ROUGHNESS, """
 float rain = saturate(Damp);
 """ + roughness, **surface, **gloss)
@@ -135,8 +147,8 @@ float resolved = 1.-smoothstep(.6,3.4,fwidth(px.x));
 float ripple = .4*sin(px.y*.13) + .55*sin(px.x*.42);
 float fine = sin(2.8*px.x+ripple) + .43*cos(5.9*px.x+.22*px.y);
 float tilt = Regions.r * (.178+.044*Damp) * resolved * fine;
-return normalize(float3(tilt,.18*tilt,1.));
-""", Chart=(chart, ""), **surface)
+""" + normal_detail + """return normalize(float3(tilt,.18*tilt,1.));
+""", Chart=(chart, ""), **surface, **fiber)
     connect("Spring-driven locks, clumping, gaze and blink", props.MP_WORLD_POSITION_OFFSET, """
 float t = frac((Seconds + Angles.z) / 13.7) * 13.7;
 float d = min(min(abs(t-2.17), abs(t-5.48)), min(abs(t-5.81), abs(t-10.93)));
@@ -190,7 +202,7 @@ float3 rotateEye = delta.x*Front.xyz + delta.y*right + delta.z*Axis.xyz;
             LengthCm=(node("ScalarParameter", parameter_name="TipLengthCm", default_value=.45), ""),
             Eye=(colors, "G"), LocalCm=(local, ""),
             Angles=(node("VectorParameter", parameter_name="Gaze", default_value=u.LinearColor(0,0,0,0)), ""),
-            Front=(node("VectorParameter", parameter_name="Facing", default_value=u.LinearColor(1,0,0,0)), ""))
+            Front=(node("VectorParameter", parameter_name="Facing", default_value=u.LinearColor(1,0,0,0)), ""), **arc)
     lib.layout_material_expressions(mat)
     assert not lib.recompile_material(mat)
     return mat
@@ -317,8 +329,10 @@ if __name__ == "__main__":
     options = ue.SystemLibrary.get_command_line().split()
     assert "-unattended" in options and "-AuthorWanderer" in options
     try:
-        assert len(set(options) & {"-AuthorWillow", "-AuthorHazel", "-AuthorBriarFace", "-AuthorWindwardFace"}) <= 1
-        if "-AuthorWillow" in options:
+        assert len(set(options) & {"-AuthorLinden", "-AuthorWillow", "-AuthorHazel", "-AuthorBriarFace", "-AuthorWindwardFace"}) <= 1
+        if "-AuthorLinden" in options:
+            author_finish(ue, LINDEN)
+        elif "-AuthorWillow" in options:
             author_finish(ue, WILLOW)
         elif "-AuthorHazel" in options:
             author_finish(ue, HAZEL)
