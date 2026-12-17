@@ -77,6 +77,13 @@ public:
     EGazePhase Observe(UActorComponent* Owner, FGazeToken Token, FGazeView& Out) const;
     bool Release(UActorComponent* Owner, FGazeToken Token);
     void Discontinuity();
+    // Optional Core handoff. Call each local tick instead of writing the
+    // boom, follower and RMB component. A missing handoff uses stock intent.
+    void SubmitBase(ACharacter* Pawn, bool bFirst, float FollowCm, FVector Socket,
+                    float NormalFov, float TargetFov);
+#if WITH_EDITOR
+    FGazeToken ProbeToken;
+#endif
     bool ReadIntent(FGazeIntent& Out, struct FSceneViewProjectionData& Projection) const;
     virtual bool ProcessViewRotation(AActor* Target, float Dt, FRotator& Rotation, FRotator& Delta) override;
     virtual bool ModifyCamera(float Dt, FMinimalViewInfo& View) override;
@@ -104,6 +111,14 @@ public:
 private:
     TWeakObjectPtr<ACharacter> Walker;
     TWeakObjectPtr<USpringArmComponent> Arm;
+    TWeakObjectPtr<class UExplorerGear> Outfit;
+    TWeakObjectPtr<class UExplorerExpression> Expression;
+    TWeakObjectPtr<ACharacter> BasePawn;
+    uint64 BaseFrame = MAX_uint64;
+    bool bBaseFirst = false;
+    float BaseDistance = 325.f, BaseFov = 90.f, InspectGoal = 90.f;
+    double Inspect = 90.;
+    FVector BaseSocket = FVector::ZeroVector;
     TWeakObjectPtr<UActorComponent> Instrument;
     uint64 Generation = 0;
     FGazeRequest Optics;

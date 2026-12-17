@@ -1,6 +1,7 @@
 #include "FreeGazeCamera.h"
 #include "../Horizon.h"
 #include "../Character/ExplorerGear.h"
+#include "../Character/ExplorerExpression.h"
 #include "../Character/ExplorerWardrobe.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "../UI/WayfinderHUD.h"
@@ -157,6 +158,8 @@ void UFreeGazeCamera::Discontinuity()
     Last = {};
     Cancel();
     Walker.Reset();
+    Outfit.Reset();
+    Expression.Reset();
     Arm.Reset();
     bReset = true;
     bHeld = false;
@@ -180,12 +183,27 @@ void UFreeGazeCamera::Present(bool bNear)
         Dress->View(bNear,bLocalBody);
 }
 
+void UFreeGazeCamera::SubmitBase(ACharacter* Pawn, bool bFirst, float FollowCm,
+                                 FVector Socket, float NormalFov, float TargetFov)
+{
+    if (!Pawn || Pawn!=ActiveWalker() || !FMath::IsFinite(FollowCm) || Socket.ContainsNaN() ||
+        !FMath::IsFinite(NormalFov) || !FMath::IsFinite(TargetFov)) return;
+    BasePawn = Pawn;
+    BaseFrame = GFrameCounter;
+    bBaseFirst = bFirst;
+    BaseDistance = FMath::Clamp(FollowCm,150.f,600.f);
+    BaseSocket = Socket;
+    BaseFov = FMath::Clamp(NormalFov,20.f,120.f);
+    InspectGoal = FMath::Clamp(TargetFov,20.f,BaseFov);
+}
+
 bool UFreeGazeCamera::ProcessViewRotation(AActor* Target, float, FRotator& Rotation, FRotator& Delta)
 {
     bHeld = false;
     auto* Pawn = ActiveWalker();
     if (!Pawn || Target!=Pawn || Pawn!=Walker.Get() || !Arm.IsValid() ||
-        Arm->TargetArmLength<=0.f || Instrument.IsValid()) return false;
+        (BasePawn.Get()==Pawn && BaseFrame==GFrameCounter-1 ? bBaseFirst : Arm->TargetArmLength<=0.f) ||
+        Instrument.IsValid()) return false;
     auto* PC = CameraOwner->GetOwningPlayerController();
     if (!PC->IsInputKeyDown(EKeys::LeftAlt)) return false;
 
@@ -216,6 +234,8 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     {
         Discontinuity();
         Walker = Pawn;
+        Outfit = Pawn->FindComponentByClass<UExplorerGear>();
+        Expression = Pawn->FindComponentByClass<UExplorerExpression>();
         Arm = Pawn->FindComponentByClass<USpringArmComponent>();
     }
     if (!Arm.IsValid()) return false;
@@ -226,12 +246,22 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const bool Immediate = Profile && Profile->Options.ReducedMotion;
     const double Scale = Profile ? Profile->Options.Distance*.01 : 1.;
     const auto* Boom = Arm.Get();
-    const bool First = Boom->TargetArmLength <= .01f;
+    const bool Submitted = BasePawn.Get()==Pawn && BaseFrame==GFrameCounter;
+    const bool First = Submitted ? bBaseFirst : Boom->TargetArmLength <= .01f;
     const bool Raised = Instrument.IsValid();
     const FVector Travel = Here-Previous;
     Previous = Here;
     const bool Snap = bReset || Immediate;
-    if (!First)
+    if (Submitted)
+    {
+        ArmCm = BaseDistance;
+        ThirdSocket = BaseSocket;
+        const double Desired = Raised ? BaseFov : InspectGoal;
+        Inspect = Snap ? Desired : FMath::Lerp(Inspect,Desired,FreeGaze::Alpha(11.,Dt));
+        // The upstream modifier already composed the user's FOV.
+        View.FOV = float(FMath::Clamp(View.FOV*Inspect/BaseFov,20.,120.));
+    }
+    else if (!First)
     {
         // Core mutates both of these on V. Never feed the eye socket back
         // into a partially completed third-person transition.
@@ -277,7 +307,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         Bearing.Pitch *= 1.-FMath::SmoothStep(0.,.66,EyeWeight);
     const FVector Third = Start + Offset + Ahead + FVector::UpVector*PivotHeightCm +
         Bearing.RotateVector(ThirdSocket+FVector(-Distance,ShoulderCm,0.));
-    const auto* Gear = Pawn->FindComponentByClass<UExplorerGear>();
+    const auto* Gear = Outfit.Get();
     const auto* Capsule = Pawn->GetCapsuleComponent();
     const double Limit = FMath::Max(0.,double(Capsule->GetScaledCapsuleRadius())-4.);
     const double Reach = FMath::Clamp(Gear ? double(Gear->EyeLead) : 0.,0.,FMath::Min(32.,Limit));
@@ -287,7 +317,8 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         HeadMotion*FMath::Min(Speed/600.,1.)*FMath::Sin(BobPhase)*.8;
     const double Height = FMath::Clamp(double(Pawn->BaseEyeHeight),0.,
         FMath::Max(0.,double(Capsule->GetScaledCapsuleHalfHeight())-2.));
-    const FVector Eye = Here+FVector::UpVector*(Height+FMath::Clamp(Offset.Z*.4,-5.,5.)+Bob)
+    const double Drop = Expression.IsValid() ? 76.*FMath::Clamp(Expression->SeatedAmount(),0.f,1.f) : 0.;
+    const FVector Eye = Here+FVector::UpVector*(Height-Drop+FMath::Clamp(Offset.Z*.4,-5.,5.)+Bob)
         + FRotator(0.,Aim.Yaw,0.).Vector()*Reach;
     if (Raised)
     {
@@ -372,7 +403,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         const FVector2D Rate = FVector2D(Turn.Yaw,Turn.Pitch)/double(Dt);
         Intent.OrbitDegreesPerSecond = Rate.GetClampedToMaxSize(360.);
         Intent.Predicted.Rotation.Yaw += Intent.OrbitDegreesPerSecond.X*Horizon;
-        Intent.Predicted.Rotation.Pitch = FMath::Clamp(Aim.Pitch+Intent.OrbitDegreesPerSecond.Y*Horizon,-84.,75.);
+        Intent.Predicted.Rotation.Pitch = FMath::Clamp(Aim.Pitch+Intent.OrbitDegreesPerSecond.Y*Horizon,-89.9,89.9);
         Intent.Predicted.Location += ((Last.Location-Before.Location)*(Horizon/Dt)).GetClampedToMaxSize(180.);
     }
     Intent.Predicted.HorizontalFov = Raised ? LensFov : float(Fov);
