@@ -95,12 +95,30 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
     if (auto* Scene = OpeningIsland.Get(); Scene && Scene->Ready && !Scene->ReferenceViews.IsEmpty())
     {
         const auto& CoastView = Scene->ReferenceViews[0];
-        const FVector Spot = Scene->GetActorLocation() + CoastView.Location;
-        double Floor = 0.;
-        if (Scene->FloorAt(Spot,Floor) && Floor <= 0. && CoastView.Location.Z > 100. &&
-            !CoastView.Rotation.ContainsNaN() && FMath::IsFinite(CoastView.FieldOfView))
+        if (!FramedWorld.IsSet() || FramedWorld.GetValue() != Scene->WorldId)
         {
-            View.Location = Spot;
+            FramedWorld = Scene->WorldId;
+            OpeningOffset.Reset();
+            // The v3 beach can extend beyond the authored open-water point.
+            // Sample the actual terrain once per island along its outward radius.
+            const FVector Outward = CoastView.Location.GetSafeNormal2D();
+            if (CoastView.Location.Z > 100. && !CoastView.Location.ContainsNaN())
+                for (int32 I = 0; I <= 60; ++I)
+                {
+                    const FVector Offset = CoastView.Location + Outward * (200. * I);
+                    const FVector At = Scene->GetActorLocation() + Offset;
+                    double Floor = 0.;
+                    if (!Scene->FloorAt(At,Floor)) break;
+                    if (Floor <= -60.)
+                    {
+                        OpeningOffset = Offset;
+                        break;
+                    }
+                }
+        }
+        if (OpeningOffset.IsSet() && !CoastView.Rotation.ContainsNaN() && FMath::IsFinite(CoastView.FieldOfView))
+        {
+            View.Location = Scene->GetActorLocation() + OpeningOffset.GetValue();
             View.Rotation = CoastView.Rotation;
             View.FOV = FMath::Clamp(CoastView.FieldOfView,20.f,110.f);
         }
