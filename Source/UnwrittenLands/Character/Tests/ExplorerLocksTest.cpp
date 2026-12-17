@@ -81,6 +81,16 @@ int main(int argc,char** argv)
             for (int K=0;K<Rig::Count;++K)
             {
                 const auto& N=Hair.Nodes[K];
+                const auto P=Hair.SurfacePoint(K);
+                assert(P.Finite() && P.Squared()<=11.5);
+                if (K%Rig::Layer<Rig::Width)
+                    assert((P-Hair.Crown).Squared()==0.);
+                if (K%Rig::Layer/Rig::Width>=4)
+                {
+                    const int J=K%Rig::Width;
+                    if (J==3 || J==4) assert(P.Y>=-.320001);
+                    if (J==Rig::Width-3 || J==Rig::Width-4) assert(P.Y<=.320001);
+                }
                 assert(N.Shift.Finite() && N.Velocity.Finite());
                 assert(N.Shift.Squared()<=11.5 && N.Velocity.Squared()<=4225.01);
                 assert(N.Shift.Dot(Hair.Shape[K].Normal)>=-.34001*Hair.Shape[K].Flex);
@@ -90,7 +100,8 @@ int main(int argc,char** argv)
         assert(Hair.Nodes[0].Shift.Squared()>.000001);
         In.Head.Origin.X+=200.;
         assert(!Hair.Advance(In,1./Hz,false));
-        for (const auto& N: Hair.Nodes) assert(N.Shift.Squared()==0.);
+        for (int K=0; K<Rig::Count; ++K)
+            assert(Hair.SurfacePoint(K).Squared()==0.);
     }
     In={};
     Hair.Advance(In,.016,true);

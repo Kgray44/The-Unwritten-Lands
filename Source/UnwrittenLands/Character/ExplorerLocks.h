@@ -64,12 +64,37 @@ struct Rig
     Vec PreviousSpeed[Layer];
     int Samples=0;
     Vec Crown;
+    Vec UpperMean[2];
 
     // Longitude is undefined on the axis. Share the moving pole across
     // the top row of both layers, then interpolate to independent locks.
     Vec SurfacePoint(int I) const
     {
-        return I%Layer<Width ? Crown : Nodes[I].Shift;
+        const int R=I%Layer/Width;
+        if (!R) return Crown;
+        const int J=I%Width;
+        Vec P=Nodes[I].Shift;
+        if (R==1)
+        {
+            // Short arcs near the part otherwise amplify even a small
+            // difference between adjacent sectors in a crosswind.
+            const Vec L=Nodes[J ? I-1 : I+Width-1].Shift;
+            const Vec H=Nodes[J+1<Width ? I+1 : I+1-Width].Shift;
+            return (L+P*2.+H)*.15+UpperMean[I/Layer]*.40;
+        }
+        // The cheek is flatter than the skull. A forward gust can slide
+        // around the radial limit and still push a temple lock inward.
+        // Restrict just that component on the lower front quarter, fading
+        // at the hairline and ear. Tangential movement stays unimpeded.
+        const int Sector=std::min(J,Width-J);
+        if (R>=3 && Sector>=1 && Sector<=6)
+        {
+            constexpr double Cheek[]={0.,.25,.8,1.,1.,.8,.25};
+            const double Side=J<Width/2 ? 1. : -1.;
+            const double Strength=Cheek[Sector]*(R==3 ? .5 : 1.);
+            P.Y+=Side*Strength*std::max(0.,-P.Y*Side-.32);
+        }
+        return P;
     }
 
     Rig()
@@ -93,6 +118,7 @@ struct Rig
     {
         Samples=0;
         Crown={};
+        UpperMean[0]=UpperMean[1]={};
         for (auto& Node : Nodes) Node={};
     }
 
@@ -211,6 +237,13 @@ struct Rig
         for (int I=0; I<Width; ++I)
             Crown=Crown+Nodes[I].Shift+Nodes[I+Layer].Shift;
         Crown=Crown*(.5/Width);
+        for (int K=0; K<2; ++K)
+        {
+            Vec Sum;
+            for (int I=0; I<Width; ++I)
+                Sum=Sum+Nodes[K*Layer+Width+I].Shift;
+            UpperMean[K]=Sum*(1./Width);
+        }
         return true;
     }
 };
