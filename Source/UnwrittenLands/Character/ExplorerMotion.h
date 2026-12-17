@@ -20,7 +20,8 @@ public:
     bool bFitNearStride = true;
     UPROPERTY(EditDefaultsOnly, Category="Stride", meta=(ClampMin="100", ClampMax="900"))
     float JogSpeed = 500.f;
-    UPROPERTY(EditDefaultsOnly, Category="Stride", meta=(ClampMin="1", ClampMax="1.35"))
+    // Allow per-character cadence tuning in an editor play session.
+    UPROPERTY(EditAnywhere, Category="Stride", meta=(ClampMin="1", ClampMax="1.35"))
     float MaxRate = 1.18f;
 
     UPROPERTY(BlueprintReadOnly, Category="Motion")

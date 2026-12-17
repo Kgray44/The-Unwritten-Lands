@@ -18,6 +18,9 @@ assert "-ExplorerShots" not in args
 sys.path.insert(0, str(Path(u.Paths.project_dir()).resolve()/"Source/UnwrittenLands/Character/Tests"))
 import EmbodimentCourse as course
 
+# Twelve laps take at least 53 seconds at real time.
+course.deadline += 70
+
 
 def report(band, rate, laps):
     speeds, moves, signed = [], [], []
@@ -87,6 +90,8 @@ class Strides(course.Course):
             if len(self.samples)==138:
                 assert self.motion.contacts-self.plants>7
                 self.results[target].append(self.samples)
+                u.log(f"EMBODY_LAP pass={self.index+1} rate={target:.2f} "
+                      f"contacts={self.motion.contacts-self.plants} samples={len(self.samples)}")
                 self.key("-LeftShift -W")
                 self.state,self.start = "stop",now
         elif self.state=="stop" and t>=.7:
