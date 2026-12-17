@@ -418,6 +418,9 @@ private:
     TObjectPtr<UMaterialInstanceDynamic> StreamWater;
     // Depth, horizontal velocity components and surface elevation in centimetres.
     TMap<FIntPoint,FVector4f> CreekNodes;
+    FBox2D CreekBounds{ForceInit};
+    TMap<FIntPoint,float> MouthDepth;
+    bool SampleFloor(const FVector& WorldPosition,double& Height,double* OceanFloor) const;
     double CreekPitch=0.;
     TArray<FVector> ChannelPath;
     void BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TArray<int32>& Faces,

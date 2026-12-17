@@ -2,6 +2,7 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "CoastRill.h"
+#include "CoastEstuary.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -19,6 +20,8 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     if (!Course.Count) return;
     CreekPitch=Course.Pitch*100.;
     const bool Render=GetNetMode()!=NM_DedicatedServer;
+    float Gain=0.f;
+    const bool Tidal=CreekMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("SwashReach")),Gain);
     Bed=Terrain;
     Banks.Init(FVector2D::ZeroVector,Bed.Num());
     // Only refine coarse cells touched by the banks. The range is also
@@ -65,6 +68,8 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         auto V=Course.Vertex(Field,X,Y,H*.01,Range.X,Range.Y);
         const int32 Id=P.Emplace(X*100.,Y*100.,100.*(V.Bed+V.Depth));
         Index.Add(Key,Id);
+        CreekBounds+=FVector2D(X*100.,Y*100.);
+        if (Tidal && H<69.) MouthDepth.Add(Key,float(-H*.01));
         Bed.Emplace(X*100.,Y*100.,V.Bed*100.);
         Banks.Emplace(V.Gravel,V.Wet);
         UV.Emplace(X/4.,Y/4.);
@@ -80,7 +85,8 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         CreekNodes.Add(Key,FVector4f(float(V.Depth*100.),float(V.VX*100.),float(V.VY*100.),float(P[Id].Z)));
         if (Render)
         {
-            WaterUV.Emplace(V.Along,V.Cross);
+            if (Tidal) WaterUV.Emplace(-H*.01,P[Id].Z*.01);
+            else WaterUV.Emplace(V.Along,V.Cross);
             Color.Emplace(float(.5+.25*V.VX),float(.5+.25*V.VY),float(FMath::Max(0.,V.Depth)/.11),float(V.Eddy));
             N.Add(FVector::ZeroVector);
         }
@@ -113,6 +119,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         }
         else BedIndices.Append({K,K+257,K+1,K+1,K+257,K+258});
     }
+    CreekBounds=CreekBounds.ExpandBy(CreekPitch);
     // Stitch the uncut side of every boundary to the fine lattice. A
     // centroid fan preserves the original diagonal even at L-shaped joins.
     TArray<int32> Stitched;
@@ -168,7 +175,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         Generated.Add(Flow);
         Flow->SetupAttachment(Land);
         Flow->SetCastShadow(false);
-        Flow->SetBoundsScale(1.02f);
+        Flow->SetBoundsScale(Tidal ? 1.15f : 1.02f);
         Flow->SetCanEverAffectNavigation(false);
         Flow->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Flow->RegisterComponent();
@@ -239,20 +246,28 @@ FCoastalWater AIsland::CreekAt(const FVector& WorldPosition,double ServerSeconds
     FCoastalWater Sample;
     if (CreekPitch<=0.) return Sample;
     const FVector P=GetActorTransform().InverseTransformPosition(WorldPosition);
+    if (!CreekBounds.IsInside(FVector2D(P))) return Sample;
     const auto F=Coast::RillFace(P.X/CreekPitch,P.Y/CreekPitch);
     auto* A=CreekNodes.Find(FIntPoint(F.X,F.Y));
     if (!A) return Sample;
     auto* B=CreekNodes.Find(FIntPoint(F.X+F.Step,F.Y));
     auto* C=CreekNodes.Find(FIntPoint(F.X,F.Y+F.Step));
-    if (!B || !C) return Sample;
+    if (!B || !C || (A->X<=0.f && B->X<=0.f && C->X<=0.f)) return Sample;
     // The shared wetness integral outlasts a shower. Match the material's
     // quantized blue vertex channel before interpolating the displaced triangle.
     const double Wet=GroundWetness(ServerSeconds);
-    auto Rise=[Wet](const FVector4f& V)
+    auto Rise=[&](const FVector4f& V,int X,int Y)
     {
-        return Wet*3.*FMath::RoundToInt(FMath::Clamp(V.X/11.f,0.f,1.f)*255.f)/255.;
+        const double Rain=Wet*3.*FMath::RoundToInt(FMath::Clamp(V.X/11.f,0.f,1.f)*255.f)/255.;
+        if (V.W>=69.f || MouthDepth.IsEmpty()) return Rain;
+        const float* D=MouthDepth.Find(FIntPoint(X,Y));
+        if (!D) return Rain;
+        const FVector W=GetActorTransform().TransformPosition(FVector(X*CreekPitch,Y*CreekPitch,0.));
+        const double Gain=HasSwell ? FMath::Clamp(SwellAt(ServerSeconds),0.f,2.f)*SwashReach : 0.;
+        const double Wave=Coast::Runup(W.X*.01,W.Y*.01,ServerSeconds,*D,Gain);
+        return 100.*Coast::MouthShift(*D,V.W*.01,Rain*.01,Wave);
     };
-    const double RA=Rise(*A),RB=Rise(*B),RC=Rise(*C);
+    const double RA=Rise(*A,F.X,F.Y),RB=Rise(*B,F.X+F.Step,F.Y),RC=Rise(*C,F.X,F.Y+F.Step);
     const double Depth=F.At(A->X+RA,B->X+RB,C->X+RC);
     if (Depth<=0.) return Sample;
     Sample.Valid=true;

@@ -174,6 +174,8 @@ void AIsland::ClearGenerated()
     Water=nullptr;
     StreamWater=nullptr;
     CreekNodes.Reset();
+    CreekBounds.Init();
+    MouthDepth.Reset();
     ChannelPath.Reset();
     CreekPitch=0.;
     BaseWaterSpecular=LastGlint=-1.f;
@@ -684,6 +686,12 @@ void AIsland::ApplyWeather(double Time, double Now)
     {
         if (!WeatherApplied || AppliedSwell!=Gain) Water->SetScalarParameterValue(TEXT("SwellGain"),Gain);
         if (!WeatherApplied || AppliedChop!=Chop) Water->SetScalarParameterValue(TEXT("Choppiness"),Chop);
+    }
+    if (StreamWater && !MouthDepth.IsEmpty())
+    {
+        if (!WeatherApplied || AppliedSwell!=Gain)
+            StreamWater->SetScalarParameterValue(TEXT("SwellGain"),HasSwell ? Gain : 0.f);
+        if (!WeatherApplied) StreamWater->SetScalarParameterValue(TEXT("SwashReach"),SwashReach);
     }
     const FVector2D Wind=WindAt(Time);
     const FLinearColor Vector(Wind.X,Wind.Y,0);

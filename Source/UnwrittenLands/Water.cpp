@@ -31,7 +31,7 @@ TArray<FVector> AIsland::TraceCreekCourse() const
 
 bool AIsland::BedAt(const FVector& Local,double& Height) const
 {
-    if (CreekPitch<=0.) return false;
+    if (CreekPitch<=0. || !CreekBounds.IsInside(FVector2D(Local))) return false;
     const auto F=Coast::RillFace(Local.X/CreekPitch,Local.Y/CreekPitch);
     auto* A=CreekNodes.Find(FIntPoint(F.X,F.Y));
     if (!A) return false;
@@ -44,6 +44,11 @@ bool AIsland::BedAt(const FVector& Local,double& Height) const
 
 bool AIsland::FloorAt(const FVector& WorldPosition, double& Height) const
 {
+    return SampleFloor(WorldPosition,Height,nullptr);
+}
+
+bool AIsland::SampleFloor(const FVector& WorldPosition,double& Height,double* OceanFloor) const
+{
     if (!Ready || !Surface || WorldPosition.ContainsNaN()) return false;
     // The gameplay domain ends before the horizon skirt. Interpolate the same
     // triangle as the walker to distinguish shallow wet points from dry sand.
@@ -53,26 +58,29 @@ bool AIsland::FloorAt(const FVector& WorldPosition, double& Height) const
     const double Cell=FMath::Clamp(Recipe.Radius,256.f,1024.f)*100./128.;
     const double X=Local.X/Cell+128., Y=Local.Y/Cell+128.;
     if (X<8. || X>=248. || Y<8. || Y>=248.) return false;
-    if (BedAt(Local,Height)) return true;
+    const bool Carved=BedAt(Local,Height);
+    if (Carved && !OceanFloor) return true;
     const int32 I=int32(X), J=int32(Y), K=J*257+I;
     const double U=X-I, V=Y-J;
     auto Z=[Section,K](int32 Offset){return Section->ProcVertexBuffer[K+Offset].Position.Z;};
-    Height=U+V<=1. ? Z(0)*(1.-U-V)+Z(1)*U+Z(257)*V
+    const double Original=U+V<=1. ? Z(0)*(1.-U-V)+Z(1)*U+Z(257)*V
                               : Z(258)*(U+V-1.)+Z(1)*(1.-V)+Z(257)*(1.-U);
+    if (!Carved) Height=Original;
+    if (OceanFloor) *OceanFloor=Original;
     return true;
 }
 
 FCoastalWater AIsland::WaterAt(FVector WorldPosition, double ServerSeconds) const
 {
     FCoastalWater Sample;
-    double Height;
-    if (!FMath::IsFinite(ServerSeconds) || !FloorAt(WorldPosition,Height)) return Sample;
+    double Height,OceanFloor;
+    if (!FMath::IsFinite(ServerSeconds) || !SampleFloor(WorldPosition,Height,&OceanFloor)) return Sample;
     const auto Stream=CreekAt(WorldPosition,ServerSeconds);
     if (Height>=120. || (Height>=0. && (!HasSwell || SwashReach<=0.f))) return Stream;
     Sample.MeanDepth=FMath::Max(0.,-Height);
     const auto S=Coast::ShorePoint(WorldPosition.X*.01,WorldPosition.Y*.01,ServerSeconds,
-                                -Height*.01,HasSwell ? SwellAt(ServerSeconds) : 0.,Choppiness,HasSpectrum,SwashReach);
-    Sample.Valid=S.Wet;
+                                -OceanFloor*.01,HasSwell ? SwellAt(ServerSeconds) : 0.,Choppiness,HasSpectrum,SwashReach);
+    Sample.Valid=OceanFloor==Height ? S.Wet : 100.*S.Height>Height;
     Sample.HasSwell=HasSwell;
     Sample.SurfaceZ=GetActorLocation().Z+100.*S.Height;
     Sample.Normal=FVector(-S.SlopeX,-S.SlopeY,1.).GetSafeNormal();

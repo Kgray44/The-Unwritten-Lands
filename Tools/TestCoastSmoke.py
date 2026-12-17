@@ -18,7 +18,8 @@ class TestCoastSmoke(unittest.TestCase):
         self.assertFalse(populated_coast(stock,True))
         self.assertTrue(populated_coast(stock+stream,True))
         self.assertFalse(populated_coast(stock+stream.replace("21001","0"),True))
-        self.assertFalse(populated_coast(stock+stream+"LogMaterial: Warning: Failed to compile M_Rill",True))
+        for asset in ("M_Rill","M_Estuary","M_Riverbed"):
+            self.assertFalse(populated_coast(stock+stream+"LogMaterial: Warning: Failed to compile "+asset,True))
         self.assertTrue(populated_coast(stock.replace("65c76b9b","7bad5eed"),True))
         self.assertTrue(populated_coast(trees.replace("SM_Fir","SM_FirRange")+stone+tile))
         self.assertTrue(populated_coast(trees.replace("SM_Fir","SM_FirNanite")+stone+tile))

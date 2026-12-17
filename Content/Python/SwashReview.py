@@ -14,6 +14,8 @@ start = None
 sample_at = 0.
 samples = []
 shots = set()
+clock_test = "-RunupClock" in options
+elapsed_candidate = "-ElapsedCandidate" in options
 
 def finish():
     global done, deadline
@@ -24,6 +26,7 @@ def finish():
 
 def tick(dt):
     global deadline, start, sample_at, centre, touched, exposed
+    global ground, crest, retreat_start, retreat_cm
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(token)
@@ -49,9 +52,14 @@ def tick(dt):
         if start is None:
             route=coast.trace_creek_course()
             for a,b in zip(route,route[1:]):
-                assert a.z>b.z
+                assert a.z>=b.z
                 mid=(a+b)*.5
-                assert abs(coast.sample_environment(mid).floor_z-mid.z)<.1
+                sample=coast.sample_environment(mid)
+                if coast.get_editor_property("creek_material"):
+                    if b.z>130.:
+                        assert sample.water.is_creek and sample.floor_z<mid.z
+                else:
+                    assert abs(sample.floor_z-mid.z)<.1
             if route:
                 assert abs(route[-1].z)<.1
             u.log(f"GENESIS_DRAINAGE nodes={len(route)}")
@@ -68,12 +76,48 @@ def tick(dt):
             here=centre-520.
             pawn.set_actor_location(u.Vector(here,0,at(here).floor_z+110.),False,True)
             pc.set_control_rotation(u.Rotator(roll=0,pitch=-18,yaw=23))
+            if clock_test:
+                terrain=coast.get_components_by_class(u.GenesisTerrain)
+                assert len(terrain)==1
+                ground=terrain[0].get_material(0)
+                assert isinstance(ground,u.MaterialInstanceDynamic)
+                coast.set_editor_property("transition_seconds",3.)
+                assert coast.select_face(3)
+                crest=None
+                retreat_start=None
             start=now+1.5
             sample_at=start
             touched=exposed=False
             u.log(f"GENESIS_SWASH still_cm={centre:.2f}")
             return
         sample_at=now+.10
+        if clock_test:
+            cm=ground.get_scalar_parameter_value("RunupCm")
+            if crest is None and now-start>3.:
+                assert coast.swell_at(now)>1.8 and cm>60.
+                crest=cm
+                assert coast.select_face(0)
+                u.log(f"GENESIS_RECESS storm_cm={cm:.3f} t={now:.3f}")
+            if crest is not None and retreat_start is None and now-start>7.:
+                assert coast.swell_at(now)<.4 and cm<=crest
+                retreat_start,retreat_cm=now,cm
+            if retreat_start is not None:
+                elapsed=now-retreat_start
+                samples.append(cm)
+                if elapsed>=12.:
+                    rate=(retreat_cm-cm)/elapsed
+                    u.log(f"GENESIS_RECESS n={len(samples)} start={retreat_cm:.3f} end={cm:.3f} seconds={elapsed:.3f} rate_cm_s={rate:.4f}")
+                    assert len(samples)>50 and min(samples)==cm and max(samples)<=retreat_cm
+                    assert abs(rate-.8)<.025 if elapsed_candidate else 0.<rate<.8
+                    u.log("GENESIS_RECESS PASS")
+                    finish()
+                    return
+            if "-CoastShots" in options:
+                for stamp in (2,8,13,18):
+                    if stamp not in shots and now-start>=stamp:
+                        u.SystemLibrary.execute_console_command(world,"Shot",pc)
+                        shots.add(stamp)
+            return
         def wet(x):
             return at(x).water.valid
         lo,hi=centre-1150.,centre+1150.

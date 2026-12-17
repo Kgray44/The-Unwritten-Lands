@@ -10,6 +10,10 @@ assert all(flag in args for flag in ("-CreekReview","-WaymarkTest","-unattended"
 editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level=u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs=u.GameplayStatics
+if "-EstuaryTrial" in args:
+    mat=u.load_asset("/Game/UnwrittenLands/Environment/M_Estuary")
+    assert mat
+    gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("creek_material",mat)
 if "-CreekTrial" in args:
     mat=u.load_asset("/Game/UnwrittenLands/Environment/MI_Riverbed")
     assert mat
@@ -25,7 +29,7 @@ def finish():
         level.editor_request_end_play()
 
 def tick(dt):
-    global stage,start,done,mid,along,across,yaw,dry_depth,views
+    global stage,start,done,mid,along,across,yaw,dry_depth,views,anchor,capture,mouth,end_yaw
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(token)
@@ -88,6 +92,20 @@ def tick(dt):
                 choices.append(((a.x+b.x)**2+(a.y+b.y)**2,a,b))
             u.log(f"GENESIS_RILL reverse={reverse} width_cm={min(widths)}..{max(widths)}")
             assert checks>80 and reverse>10 and max(widths)-min(widths)>60
+            if "-OutletReview" in args:
+                assert island.get_editor_property("creek_material").get_name()=="M_Estuary"
+                mouth=route[-1]
+                end_yaw=math.degrees(math.atan2(mouth.y-route[-2].y,mouth.x-route[-2].x))
+                # Compare the exposed stream to a point in the same tidal band.
+                # An opaque freshwater cap should never be visible at the end.
+                tidal=[]
+                for i in range(240):
+                    water=island.water_at(mouth,i/10.)
+                    assert not water.is_creek
+                    if water.valid:
+                        tidal.append(water.surface_z)
+                assert len(tidal)>60 and max(tidal)-min(tidal)>10.
+                u.log(f"GENESIS_OUTLET sea={len(tidal)} range_cm={max(tidal)-min(tidal):.2f}")
             if "-BankReview" in args:
                 views=[choices[widths.index(fn(widths))] for fn in (min,max)]
                 stage=21
@@ -164,7 +182,17 @@ def tick(dt):
             stage=8
         elif stage==8 and t>7.8:
             send("Shot")
-            stage=9
+            if "-OutletReview" in args:
+                capture=now
+                anchor=gs.get_player_camera_manager(world,0).get_camera_location()
+                stage=31
+            else:
+                stage=9
+        elif stage in (31,32) and now-capture>=(stage-30)*.5/.71:
+            assert (gs.get_player_camera_manager(world,0).get_camera_location()-anchor).length()<1.
+            u.log(f"GENESIS_OUTLET dry_dt={now-capture:.4f}")
+            send("Shot")
+            stage=32 if stage==31 else 9
         elif stage==9 and t>9.:
             assert pawn.character_movement.is_moving_on_ground()
             send("Input.+key R")
@@ -179,6 +207,26 @@ def tick(dt):
             assert abs(current.mean_depth-dry_depth-3.*wet)<.08
             send("Shot")
             u.log(f"GENESIS_RILL runoff={wet:.3f} dry_cm={dry_depth:.2f} rain_cm={current.mean_depth:.2f}")
+            if "-OutletReview" in args:
+                capture=now
+                stage=33
+            else:
+                stage=12
+        elif stage in (33,34) and now-capture>=(stage-32)*.5/.71:
+            u.log(f"GENESIS_OUTLET rain_dt={now-capture:.4f}")
+            send("Shot")
+            stage=34 if stage==33 else 35
+        elif stage==35 and now-capture>2.2:
+            # Move 3 m inland and watch the joining water in both wave phases.
+            direction=u.Vector(math.cos(math.radians(end_yaw)),math.sin(math.radians(end_yaw)),0.)
+            stand(mouth-direction*310.)
+            look(end_yaw,-25.)
+            stage=36
+        elif stage in (36,37,38) and now-capture>4.+(stage-36)*2.1:
+            send("Shot")
+            stage+=1
+        elif stage==39 and now-capture>9.:
+            u.log("GENESIS_OUTLET PASS")
             stage=12
         elif stage==12 and t>21.:
             u.log("GENESIS_RILL PASS banks wet_save first third runoff")
