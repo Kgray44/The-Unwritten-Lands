@@ -1,0 +1,31 @@
+--- a/Source/UnwrittenLands/Island.cpp
++++ b/Source/UnwrittenLands/Island.cpp
+@@ -10,4 +10,5 @@
+ #include "Kismet/GameplayStatics.h"
+ #include "Containers/Ticker.h"
++#include "Math/Box2D.h"
+ #include "Misc/SecureHash.h"
+ #include "Components/HierarchicalInstancedStaticMeshComponent.h"
+@@ -423,8 +424,21 @@
+     // Keep trunks and low branches out of the channel on every role.
+     // Confer no dependence on local camera, rain or grass settings.
++#if !UE_BUILD_SHIPPING
++    const bool bCheckBankBounds=!ChannelPath.IsEmpty() &&
++        FParse::Param(FCommandLine::Get(),TEXT("FirBankBounds"));
++    FBox2D BankBounds(ForceInit);
++    if (bCheckBankBounds)
++        for (const FVector& Point : ChannelPath) BankBounds+=FVector2D(Point);
++#endif
+     auto OnBank=[&](double X,double Y,double Scale)
+     {
+         const FVector2D Trunk(X*100.,Y*100.);
+-        const double Reach=FMath::Square(196.+128.*Scale);
++        const double RadiusCm=196.+128.*Scale;
++#if !UE_BUILD_SHIPPING
++        // Every clamped projection lies inside this box. The extra cm
++        // only widens the broad phase, never the exclusion distance.
++        if (bCheckBankBounds && !BankBounds.ExpandBy(RadiusCm+1.).IsInside(Trunk)) return false;
++#endif
++        const double Reach=FMath::Square(RadiusCm);
+         for (int32 I=1;I<ChannelPath.Num();++I)
+         {

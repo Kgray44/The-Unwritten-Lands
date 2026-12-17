@@ -8,6 +8,7 @@ from statistics import median
 
 from Tools.FaceAudit import unknown
 from .Capture import audit, SCHEMA
+from .Pair import check
 from .Routes import ROUTES, VERSION
 
 # Record observed scene identity separately from the recipe. For example a creek can
@@ -77,6 +78,7 @@ def compare(paths):
     if len(paths) < 6 or len(paths) % 2:
         raise ValueError("Supply at least three alternating baseline/candidate pairs")
     revisions, results, seen = [], [], set()
+    seen_ids = set()
     previous = None
     for i, path in enumerate(paths):
         if path.stat().st_size > 65536:
@@ -104,7 +106,16 @@ def compare(paths):
         if digest in seen:
             raise ValueError("Repeated CSV")
         seen.add(digest)
-        data = audit(profile, run["trim"], run["target_hz"], run["boundaries"], long_run)
+        options = dict(trim=run["trim"], target=run["target_hz"], boundaries=run["boundaries"], long_run=long_run)
+        if run["mode"] == "paired_pie":
+            if not run.get("pair_log"):
+                raise ValueError("PairAudit needs a matching pair_log")
+            data = check(path.parent / run["pair_log"], profile, seen_ids=seen_ids, **options)
+            if i and scene != data["paired_pie"]:
+                raise ValueError("Different observed paired scenes")
+            scene = data["paired_pie"]
+        else:
+            data = audit(profile, **options)
         if ("PairAudit" in data["flags"]) != (run["mode"] == "paired_pie"):
             raise ValueError("Pair mode disagrees with capture")
         if "QualityTest" in data["flags"] or (i and flags != data["flags"]):
