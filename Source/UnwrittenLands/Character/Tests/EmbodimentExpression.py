@@ -395,13 +395,22 @@ def check(dt):
             # up its own camera before the invitation, leaving both owners
             # untouched through the interaction.
             mid = (a.get_actor_location()+b.get_actor_location())*.5
-            target = mid + u.Vector(319., 0., 62.)
             if "-ExplorerShots" in args:
                 arm = a.get_component_by_class(u.SpringArmComponent)
                 quiet = u.PropertyAccessChangeNotifyMode.NEVER
                 arm.set_editor_property("target_offset", mid-a.get_actor_location()+u.Vector(0,0,38), quiet)
                 arm.set_editor_property("target_arm_length", 320., quiet)
                 pc.set_control_rotation(u.Rotator(yaw=180., pitch=-4.3))
+            next_step("frame_lens", .65)
+
+        elif stage == "frame_lens":
+            mid = (a.get_actor_location()+b.get_actor_location())*.5
+            # Propose the actual settled lens position, including Core's
+            # vertical camera pivot. Do not move the target after consent.
+            if "-ExplorerShots" in args:
+                target = gs.get_player_camera_manager(host, 0).get_camera_location().copy()
+            else:
+                target = mid+u.Vector(319., 0., 62.)
             facing = orientations()
             assert not x.offer_portrait(pc2, b, target)
             assert not x.offer_portrait(pc, b, mid)
