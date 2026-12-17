@@ -7,7 +7,8 @@ from pathlib import Path
 import re
 
 from Tools import FrameAudit
-from Tools.Performance.Qualification import Capture, Pair
+from Tools.Performance.Qualification import Capture, Pair, SoilEvidence
+from Tools.Performance.Atmosphere import CloudEpisodes
 
 
 FLAGS = {"ExpectBalanced", "FaceControls", "GustDisplay", "PairAudit", "PairedFace",
@@ -30,7 +31,8 @@ GAUGES = ("RHI/DrawCalls", "PSO/PSOMisses", "PSO/PSOComputeMisses",
 DETAIL = ("Exclusive/GameThread/UI", "Slate/GameThread/DrawWindows_Private",
           "Exclusive/GameThread/GarbageCollection", "Exclusive/GameThread/GarbageCollectionFull",
           "CPUUsage_Process", "CPUUsage_Idle", "RHIThreadTime",
-          "GPU/Basepass", "GPU/NaniteBasePass", "DrawCall/Basepass")
+          "GPU/Basepass", "GPU/NaniteBasePass", "DrawCall/Basepass", CloudEpisodes.SKY,
+          "GPUMem/SystemUsedMB")
 
 
 def require(ok):
@@ -147,6 +149,7 @@ def analyze(header, rows, expected):
                     counters=summarize(indices))
 
     return dict(raw=len(rows), anchors=marks, worst_retained_raw=peak, worst_context=context,
+                cloud_episodes=CloudEpisodes.episodes(values, window),
                 over_33_3_ms=cohort(True), at_or_below_33_3_ms=cohort(False),
                 ambiguous_columns=ambiguous,
                 after_release=release,
@@ -155,29 +158,38 @@ def analyze(header, rows, expected):
                 phases={name: window(a, b) for name, a, b in zip(LABELS, cuts, cuts[1:])})
 
 
-def check(log, profile):
+def check(log, profile, *, soil_arm=None):
     uid, scene = Pair.evidence(log)
     require(scene["quality_groups"] == [2]*5 and scene["creek"] == dict(nodes=152, midpoints=133))
     text = log.read_text(encoding="utf-8-sig", errors="replace")
     command, = re.findall(r"LogInit: Command Line: (.*)", text)
-    flags = {s.strip('"') for s in command.lower().split()}
-    require(REQUIRED <= flags and not CHANGED.intersection(f.split("=")[0] for f in flags))
+
+    def controls(line):
+        flags = {s.strip('"') for s in line.lower().split()}
+        require(REQUIRED <= flags and not CHANGED.intersection(f.split("=")[0] for f in flags))
+        SoilEvidence.check_command(line, soil_arm)
+
+    controls(command)
+    soil = SoilEvidence.receipts(text, soil_arm)
     require(re.findall(r"GENESIS_FACE selected=(\d+)", text) == ["3"])
     require(text.count("GENESIS_RUNOFF_PAIR PASS") == 1)
     records = [(int(i), k) for k, i in re.findall(
         r'CSVEvent "Cmd: ((?:Input\.|CsvProfile)[^"]+)" \[Frame (\d+)\]', text)]
-    header, rows, active = Capture.read_csv(profile, expected_id=uid)
+    header, rows, active = Capture.read_csv(profile, expected_id=uid, check_command=controls)
     require(FLAGS <= set(active) and not CHANGED.intersection("-"+k.lower() for k in active))
     require(re.findall(r"LogCsvProfiler: Display:\s+Frames : (\d+)", text) == [str(len(rows))])
-    return analyze(header, rows, records)
+    report = analyze(header, rows, records)
+    report["soil_trial"] = soil
+    return report
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("log", type=Path)
     cli.add_argument("profile", type=Path)
+    cli.add_argument("--soil-arm", choices=SoilEvidence.ARMS, help="Require a verified #15 trial in both worlds")
     args = cli.parse_args()
     try:
-        print(json.dumps(check(args.log, args.profile), allow_nan=False, indent=2))
+        print(json.dumps(check(args.log, args.profile, soil_arm=args.soil_arm), allow_nan=False, indent=2))
     except (OSError, ValueError, IndexError, OverflowError, ZeroDivisionError, csv.Error):
         cli.error("Invalid, mismatched or unsupported Tempest capture")

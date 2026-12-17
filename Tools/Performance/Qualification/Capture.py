@@ -51,7 +51,7 @@ def pace(values, target):
             "hitches_over_50_per_min": 60000 * sum(v > 50 for v in values) / elapsed}
 
 
-def read_csv(path, long_run=False, expected_id=None):
+def read_csv(path, long_run=False, expected_id=None, *, check_command=None):
     # Bound the raw input and retained cells before using FrameAudit's late-header reader.
     # For long runs project to pacing only before buffering any rows.
     if path.stat().st_size > (2 << 30 if long_run else 32 << 20):
@@ -109,6 +109,8 @@ def read_csv(path, long_run=False, expected_id=None):
         raise ValueError("Ambiguous counters or oversized row")
     flags = set(context["flags"])
     identifiers = []
+    if check_command and sum(k.lower() == "[commandline]" for k in trailer) != 1:
+        raise ValueError("Missing or ambiguous route command")
     for i, key in enumerate(trailer):
         if key.lower() == "[csvid]" and i + 1 < len(trailer):
             identifiers.append(trailer[i + 1].upper())
@@ -116,6 +118,8 @@ def read_csv(path, long_run=False, expected_id=None):
             command = ",".join(trailer[i + 1:])
             if SHOT.search(command):
                 raise ValueError("Separate screenshots from timings")
+            if check_command:
+                check_command(command)
             # Include value-bearing switches as in FaceAudit. Do not export
             # unknown tokens or the raw command.
             switches = {s.strip('"').lower().split("=", 1)[0] for s in command.split()}

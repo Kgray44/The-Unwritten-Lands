@@ -1,7 +1,7 @@
 """Timing scope, event order, coverage and route rejection tests."""
 from pathlib import Path
 import unittest
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 from . import Opening as op
 
@@ -25,6 +25,37 @@ def capture():
 
 
 class TestOpening(unittest.TestCase):
+    def test_cloud_episodes_with_offset_and_gap(self):
+        h, rows, events = capture()
+        h.append("GPU/CaptureConvolveSkyEnvMap")
+        for i, row in enumerate(rows):
+            row.append("6" if i in (4, 5, 7, 400, 565) else "5")
+        rows[8][1] = "50"
+        for i in range(8, 55):
+            rows[i][2] = "11" if i % 2 == 0 else "10"
+        rows[13][2] = ""
+        rows[20][2] = "0"
+        rows[43][2] = "2"
+        result = op.analyze(h, rows, events)["cloud_episodes"]
+        self.assertEqual(result["opening_over_50"]["end_exclusive"], 8)
+        self.assertEqual(result["sky_over_5"]["first_rows"], [5, 7, 400])
+        tail = result["longest_later_shadow_over_2"]
+        self.assertEqual((tail["begin_raw"], tail["end_exclusive"]), (21, 43))
+        self.assertEqual(tail["over_10_shadow"]["count"], 11)
+        self.assertEqual(tail["span_ms"], 440)
+        self.assertEqual(result["remaining_after_run"]["begin_raw"], 43)
+
+    def test_no_cloud_measurement_or_entirely_slow(self):
+        h, rows, events = capture()
+        h[2] = "Unknown"
+        for row in rows:
+            row[1] = "51"
+        result = op.analyze(h, rows, events)["cloud_episodes"]
+        self.assertIsNone(result["sky_over_5"])
+        self.assertIsNone(result["longest_later_shadow_over_2"])
+        self.assertIsNone(result["opening_over_50"]["over_10_shadow"])
+        self.assertEqual(result["opening_over_50"]["end_exclusive"], 563)
+
     def test_original_and_retained(self):
         data = op.analyze(*capture())
         self.assertEqual(data["raw_opening"]["pacing"]["n"], 8)
@@ -138,13 +169,19 @@ class TestOpening(unittest.TestCase):
              patch.object(op.Capture, "read_csv", return_value=(h, rows, op.FLAGS)) as reader, \
              patch.object(Path, "read_text", return_value=log) as source:
             report = op.check(Path("fixture"), Path("profile"))
-            reader.assert_called_once_with(Path("profile"), expected_id="ID")
+            reader.assert_called_once_with(Path("profile"), expected_id="ID", check_command=ANY)
+            verify = reader.call_args.kwargs["check_command"]
+            verify(" ".join(op.REQUIRED))
+            for trial in ("-SoilArm=Loam", "-SlateStudy", "-DepositTrial", "-CloudBudget=1"):
+                with self.assertRaises(ValueError):
+                    verify(" ".join(op.REQUIRED | {trial}))
             self.assertEqual(report["raw"], 568)
             reader.return_value = (h, rows, op.FLAGS | {"NoCloudShadow"})
             with self.assertRaises(ValueError):
                 op.check(Path("fixture"), Path("profile"))
             reader.return_value = (h, rows, op.FLAGS)
-            for arg in ("-CloudBudget", "-NoCloudShadow", "-ChannelVerify", "-ClearTrial"):
+            for arg in ("-CloudBudget", "-NoCloudShadow", "-ChannelVerify", "-ClearTrial",
+                        "-SoilArm=Loam", "-DepositBed", "-SlateStudy", "-LoamTrial"):
                 source.return_value = log.replace("Line: ", "Line: " + arg + " ")
                 with self.assertRaises(ValueError):
                     op.check(Path("fixture"), Path("profile"))
