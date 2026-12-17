@@ -1,4 +1,4 @@
-"""Print the 074–076 FootSurvey-only diff, or check a full signed survey."""
+"""Print the 074–077 FootSurvey-only diff, or check a full signed survey."""
 import argparse
 import difflib
 from hashlib import sha1
@@ -24,6 +24,7 @@ PINS = {
 SPRAY = "Source/UnwrittenLands/Spindrift.cpp"
 FOAM = {TARGET: "51bb45d0cec744bfb85806a07da1995420accbe7",
         SPRAY: "7b5f57f960796f8eefb4210b8187e346e171f5ec"}
+TIDE = {TARGET: "c4a62919cb5773958ae18e8b8c37412a2e45b00a", SPRAY: FOAM[SPRAY]}
 
 
 def advance_error(previous, current, dt, prior_speed):
@@ -47,7 +48,7 @@ def digest(raw):
 
 def checked(name, raw):
     data = raw.replace(b"\r\n", b"\n")
-    if len(raw) > 131072 or digest(data) not in (PINS[name], FOAM.get(name)):
+    if len(raw) > 131072 or digest(data) not in (PINS[name], FOAM.get(name), TIDE.get(name)):
         raise ValueError("Review changed contact input")
     return data.decode("utf8")
 
@@ -58,7 +59,8 @@ def patch(root=ROOT):
         with (root/name).open("rb") as src:
             inputs[name] = checked(name, src.read(131073))
     original = inputs[TARGET]
-    if (digest(original.encode()) == FOAM[TARGET]) != (digest(inputs[SPRAY].encode()) == FOAM[SPRAY]):
+    pair = (digest(original.encode()), digest(inputs[SPRAY].encode()))
+    if pair not in {(arm[TARGET], arm[SPRAY]) for arm in (PINS, FOAM, TIDE)}:
         raise ValueError("Mixed survey and foam inputs")
     text = instrument(original)
     return "".join(difflib.unified_diff(original.splitlines(True), text.splitlines(True),

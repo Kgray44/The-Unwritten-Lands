@@ -89,6 +89,7 @@ class FoamPairTests(unittest.TestCase):
         self.reject(self.off, "GENESIS_FOAM_CONTROL PASS", "")
         self.reject(self.off, "control=1", "control=0")
         self.reject(self.off, "-StreamFoamControl", "")
+        self.reject(self.on, "-FootSurvey", "-FootSurvey -FleckShower")
         self.reject(self.off, "-fps=60", "-fps=30")
         self.reject(self.on, "GENESIS_FLECK ", "")
         self.reject(self.on, "t=63.53333", "t=62.53333")

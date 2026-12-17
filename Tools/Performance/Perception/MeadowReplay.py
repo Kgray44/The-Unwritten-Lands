@@ -30,6 +30,9 @@ SOURCE_SETS = {
     "076": ("ffbd41e43a3fd61ff2faaaa3444a1708b52ee493195656a1e826111d4c0e95bb",
             "1319dc6c6e6d46118bc27991660dd9142a7fec8611af39491a2ae21e5f86849a",
             "c76ddfd51fd316f94e53cf0cbefdfbb957ac10958f32bb84b7b77b10beae5a34"),
+    "077": ("ffbd41e43a3fd61ff2faaaa3444a1708b52ee493195656a1e826111d4c0e95bb",
+            "0fadb61a1357314b29ea68c42b87ada6d51368ee1e3fa5554d5dd67886d995c9",
+            "c76ddfd51fd316f94e53cf0cbefdfbb957ac10958f32bb84b7b77b10beae5a34"),
 }
 
 
@@ -53,7 +56,7 @@ def verify_sources(root=Path(__file__).resolve().parents[3]):
     digest = sha256(meadow).hexdigest()
     roots = sha256(read(base+"CoastRoots.h")).hexdigest() if digest == SOURCE_SETS["073"][0] else None
     version = source_set(digest, sha256(read(base+"Horizon.h")).hexdigest(), roots)
-    if version in ("074", "076"):
+    if version in ("074", "076", "077"):
         if sha256(read(base+"CoastWake.h")).hexdigest() != "dcfc4882026e730e30f739cda97574899310fbfea8257c5177f7ff994c874a06":
             raise ValueError("Review changed wake dependencies")
         # Same meadow admission code. A held diagonal can change the input route.
@@ -63,7 +66,7 @@ def verify_sources(root=Path(__file__).resolve().parents[3]):
         }.get(sha256(read(base+"CoastSteering.h")).hexdigest())
         if steering is None:
             raise ValueError("Review changed steering dependencies")
-        if version == "076":
+        if version in ("076", "077"):
             if steering != "075" or sha256(read(base+"CoastObstacle.h")).hexdigest() != (
                     "e8e229f86474d6a6c36435b5c4ed5922377d4589a7256c77487f3fe64f90513a"):
                 raise ValueError("Review foam and steering inputs together")

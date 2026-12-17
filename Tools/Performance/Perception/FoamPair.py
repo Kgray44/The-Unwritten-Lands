@@ -38,6 +38,7 @@ def route(log, control):
     commands = re.findall(r"LogInit: Command Line: (.*)", log)
     require(len(commands) == 1, "command line")
     flags = commands[0].lower().split()
+    require("-fleckshower" not in flags and "GENESIS_FLECK_WEATHER" not in log, "weather in dry pair")
     for flag in ("-deterministic", "-fps=60", "-benchmark", "-steeringaudit", "-stepreview",
                  "-footsurvey", "-legaudit", "-outletsaved", "-streamfoamaudit", "-coastshots"):
         require(flags.count(flag) == 1, "missing or duplicate "+flag)

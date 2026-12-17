@@ -24,14 +24,16 @@ def result(text, header, rows):
 
 
 class Plants(unittest.TestCase):
-    def test_076_survey_and_stage_controls(self):
+    def test_current_survey_and_stage_controls(self):
         # Core retains the preceding four suites in the 075 historical group.
         # A valid old replay cannot establish that either new diff still fits.
         root = patch.stage.ObserverPatch.ViewTrial.ROOT
-        self.assertEqual(patch.stage.verify_sources(root), "076")
+        expected = {"076": "3caa5c33112c923ec5de653971fa1268897874a5ea1e37a52aec172291cbb4b2",
+                    "077": "461810d67d58ed7941263f5d0b7d95e2d3dbb258e1842f7a119f0478ed933598"}
+        version = patch.stage.verify_sources(root)
         for delta, expected in (
                 (patch.stage.patch(root), "83987824d4e7448186223339142c570bbf1f5bebfe85fe7ed006380430689786"),
-                (LimbTrial.patch(root), "3caa5c33112c923ec5de653971fa1268897874a5ea1e37a52aec172291cbb4b2")):
+                (LimbTrial.patch(root), expected[version])):
             self.assertEqual(sha256(delta.encode()).hexdigest(), expected)
             subprocess.run(["git", "apply", "--check", "--whitespace=error", "-"],
                            cwd=root, input=delta.encode(), timeout=10, check=True)

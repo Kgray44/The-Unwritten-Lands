@@ -21,6 +21,8 @@ def survey():
         exec(compile(trial.instrument(source), "FootSurvey.py", "exec"), ns)
     cls = ns["ContactSurvey"]
     obj = cls.__new__(cls)
+    obj.change = None
+    obj.shower = False
     obj.audit = obj.advance = True
     obj.maximum = obj.error = obj.start = obj.phase_checks = 0
     obj.previous = obj.slips = None
@@ -40,9 +42,10 @@ class TestLimbTrial(unittest.TestCase):
     def test_patch(self):
         delta = trial.patch()
         self.assertEqual(delta.count("--- a/"), 1)
-        foam = trial.digest((trial.ROOT/trial.TARGET).read_text(encoding="utf8").encode()) == trial.FOAM[trial.TARGET]
-        expected = ("3caa5c33112c923ec5de653971fa1268897874a5ea1e37a52aec172291cbb4b2" if foam else
-                    "833a6a65d57bbd4a9f7d6bef87aacdbb35704ecceb26c1842bfcfbfeb9777c3e")
+        key = trial.digest((trial.ROOT/trial.TARGET).read_text(encoding="utf8").encode())
+        expected = {trial.PINS[trial.TARGET]: "833a6a65d57bbd4a9f7d6bef87aacdbb35704ecceb26c1842bfcfbfeb9777c3e",
+                    trial.FOAM[trial.TARGET]: "3caa5c33112c923ec5de653971fa1268897874a5ea1e37a52aec172291cbb4b2",
+                    trial.TIDE[trial.TARGET]: "461810d67d58ed7941263f5d0b7d95e2d3dbb258e1842f7a119f0478ed933598"}[key]
         self.assertEqual(sha256(delta.encode()).hexdigest(), expected)
         subprocess.run(["git", "apply", "--check", "--whitespace=error", "-"], input=delta.encode(),
                        cwd=trial.ROOT, timeout=10, check=True)
