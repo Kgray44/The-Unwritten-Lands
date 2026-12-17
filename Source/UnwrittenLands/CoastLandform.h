@@ -98,6 +98,8 @@ inline double TerrainHeight(const Field& field, int version, double x, double y)
 // for vertex tint or multiplied by local slope suitability during placement.
 inline ShoreLandform LandformAt(const Field& field, double x, double y, double height)
 {
+    // All four masks vanish below the wet ramp or above the highest bluff.
+    if (height<=-6. || height>=31.) return {};
     const double scale = field.Radius/512.;
     const auto shore = LandformV3::ExposureAt(field,x/scale,y/scale);
     const double wet = Ramp(-6.,-1.,height);

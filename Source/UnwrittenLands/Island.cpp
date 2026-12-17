@@ -608,6 +608,11 @@ void AIsland::ApplyWeather(double Time, double Now)
         }
     }
     const float Gain=SwellAt(Time), Chop=FMath::Clamp(Choppiness,0.f,1.f);
+    const float Offset=float(Time-Now);
+    if (Soil && (!WeatherApplied || AppliedSwell!=Gain))
+        Soil->SetScalarParameterValue(TEXT("WashGain"),SwashReach*Gain);
+    if (Soil && (!WeatherApplied || AppliedTimeOffset!=Offset))
+        Soil->SetScalarParameterValue(TEXT("TimeOffset"),Offset);
     if (Soil && SwashReach>0.f)
     {
         const float Target=42.f*SwashReach*FMath::Clamp(Gain,0.f,2.f);
@@ -625,7 +630,6 @@ void AIsland::ApplyWeather(double Time, double Now)
     }
     const FVector2D Wind=WindAt(Time);
     const FLinearColor Vector(Wind.X,Wind.Y,0);
-    const float Offset=float(Time-Now);
     for (int32 Index=0; Index<WindSurfaces.Num(); ++Index)
     {
         UMaterialInstanceDynamic* Material=WindSurfaces[Index];

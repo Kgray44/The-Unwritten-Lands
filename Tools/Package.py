@@ -327,6 +327,10 @@ class SmokeFailed(RuntimeError):
 
 
 def populated_coast(data):
+    # A component override can work in PIE while the cooked mesh itself still
+    # references a material without its Nanite permutation. Check both paths.
+    if re.search(r"LogMaterial: Warning: Material /Game/UnwrittenLands/.*?missing usage flag Nanite!", data):
+        return False
     def layer(mesh):
         return bool(re.search(rf"GENESIS_GROVE SM_{mesh} count=[1-9]\d* ",data))
     meadow = re.search(r"GENESIS_MEADOW eye=[-\d]+/[-\d]+ tiles=[1-9]\d* batches=[1-9]\d* patches=[1-9]\d*\b",data)
