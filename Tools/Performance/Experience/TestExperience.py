@@ -18,10 +18,42 @@ def fixture():
             f"WAYFINDER profile={i} menu={1-i%2} paused=0 n=180 fps=60.00 "
             f"p50={10 + i}.000 p95=20.000 p99=30.000 slow=0 physicalMiB=1234.5",
         ])
-    return "\n".join([*lines, "LogExit: Exiting."])
+    return "\n".join([*lines, "LogExit: Exiting.", "Log file closed, test"])
+
+
+def meter():
+    lines = fixture().replace("-WayfinderProfile", "-WayfinderProfile -WayfinderMeterCost").splitlines()
+    rows = lines[:3]
+    for i, c in enumerate((0, 1, 2, 1, 2, 0, 2, 0, 1)):
+        rows += [f"WAYFINDER condition={c}", f"WAYFINDER transition={i} ms=0.010",
+                 f"WAYFINDER profile={i} menu=0 paused=0 n=180 fps=60.00 "
+                 f"p50={10+c+i//3}.000 p95=20.000 p99=30.000 slow=0 physicalMiB=1234.5"]
+    return "\n".join(rows + lines[-2:])
 
 
 class ExperienceTests(unittest.TestCase):
+    def test_meter_compares_within_each_triplet(self):
+        r = audit.profile(meter().splitlines())
+        self.assertEqual(r["conditions"].count("off"), 3)
+        self.assertEqual([w["condition"] for w in r["windows"]], r["conditions"])
+        m = r["paired_differences"]
+        self.assertEqual(m["hidden_minus_off"]["p50_ms"]["deltas"], [1., 1., 1.])
+        self.assertEqual(m["chart_minus_off"]["p50_ms"]["deltas"], [2., 2., 2.])
+        self.assertEqual(m["chart_minus_hidden"]["p50_ms"]["median"], 1.)
+        self.assertAlmostEqual(r["windows"][2]["mean_ms_approx"], 1000./60.)
+        self.assertNotIn("private", str(r))
+        self.assertNotIn("menu_minus_field_p50_ms", r)
+
+    def test_mixed_mode_or_partial_meter_never_qualifies(self):
+        for before, after in [
+            ("-WayfinderMeterCost", ""), ("-game", "-game -ObservatoryReview"),
+            ("condition=2", "condition=1"), ("condition=2", "condition=2\nWAYFINDER condition=2"),
+            ("menu=0", "menu=1"), ("profile=8", "profile=6"), ("Log file closed, test", ""),
+            ("-game", "-game -WayfinderMeter"), ("profile=8", "unavailable=8"),
+        ]:
+            with self.subTest(before=before, after=after), self.assertRaises(ValueError):
+                audit.profile(meter().replace(before, after).splitlines())
+
     def test_separate_mode_no_first_open_or_path(self):
         for mode in ("HorizonMode", "WayfinderMode"):
             r = audit.profile(fixture().replace("HorizonMode", mode).splitlines())

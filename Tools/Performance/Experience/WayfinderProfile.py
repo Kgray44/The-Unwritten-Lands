@@ -1,8 +1,9 @@
-"""B14 archive diagnostics. Read Wayfinder's six windows without pooling percentiles."""
+"""B14 archive diagnostics for six menu windows or nine meter windows."""
 
 import argparse
 import json
 import re
+from statistics import median
 from pathlib import Path
 
 from Tools.Performance.Qualification import Capture
@@ -20,19 +21,45 @@ SAMPLE = re.compile(r"profile=(\d) menu=([01]) paused=0 n=180 fps=(\d{1,8}\.\d{2
 PAIR = ("GPU/SlateUI", "Slate/GameThread/DrawWindows_Private", "Exclusive/GameThread/UI",
         "Exclusive/GameThread/Animation", "Exclusive/GameThread/CharacterMovement",
         "Exclusive/GameThread/Camera")
+CONDITIONS = (0, 1, 2, 1, 2, 0, 2, 0, 1)
+LABELS = ("off", "hidden", "chart")
+
+
+def meter_summary(mode, windows):
+    # Within each balanced triplet compare like statistics. Never reconstruct
+    # a pooled percentile from percentiles, or treat ticker deltas as GPU time.
+    groups = [dict(zip(CONDITIONS[i:i+3], windows[i:i+3])) for i in range(0, 9, 3)]
+    comparisons = {}
+    for left, right in ((1, 0), (2, 0), (2, 1)):
+        name = LABELS[left] + "_minus_" + LABELS[right]
+        comparisons[name] = {}
+        for key in ("p50_ms", "p95_ms", "p99_ms", "mean_ms_approx", "over_33_3"):
+            values = [round(g[left][key]-g[right][key], 4) for g in groups]
+            comparisons[name][key] = dict(deltas=values, median=median(values))
+    return dict(mode=mode, ticks_per_window=180, settling_ticks=45,
+                conditions=[LABELS[c] for c in CONDITIONS], windows=windows,
+                paired_differences=comparisons)
 
 
 def profile(lines):
     mode = transition = None
-    launched = ended = False
+    launched = ended = closed = meter = in_condition = False
+    count = 6
     windows = []
     for line in lines:
+        if closed and line.strip():
+            raise ValueError("Data after log closure")
         if BAD.search(line):
             raise ValueError("Yield, capture or engine diagnostic in timing log")
         if "LogInit: Command Line:" in line:
             command = line.split("LogInit: Command Line:", 1)[1]
             if launched or not REQUIRED <= set(command.lower().split()) or Capture.SHOT.search(command):
                 raise ValueError("Expected one isolated offscreen profile command without screenshots")
+            switches = set(command.lower().split())
+            meter = "-wayfindermetercost" in switches
+            if switches.intersection({"-wayfindermeter", "-observatoryreview", "-pairaudit", "-frameaudit"}):
+                raise ValueError("Competing profile or screenshot route")
+            count = len(CONDITIONS) if meter else 6
             launched = True
         if "LogLoad: Game class is" in line:
             match = re.search(r"Game class is '(HorizonMode|WayfinderMode)'", line)
@@ -40,14 +67,23 @@ def profile(lines):
                 raise ValueError("Unexpected mode or world change")
             mode = match[1]
         if "LogExit: Exiting." in line:
-            if ended or len(windows) != 6 or transition is not None:
+            if ended or len(windows) != count or transition is not None or in_condition:
                 raise ValueError("Premature or duplicate exit")
             ended = True
+        if "Log file closed," in line:
+            if not ended:
+                raise ValueError("Closure without exit")
+            closed = True
         if "WAYFINDER " not in line:
             continue
-        if not mode or ended or len(windows) == 6:
+        if not mode or ended or len(windows) == count:
             raise ValueError("Unexpected profile event")
         event = line.partition("WAYFINDER ")[2].strip()
+        if meter and not in_condition:
+            if event != f"condition={CONDITIONS[len(windows)]}":
+                raise ValueError("Wrong meter condition or sequence")
+            in_condition = True
+            continue
         if transition is None:
             m = TRANSITION.fullmatch(event)
             if not m or int(m[1]) != len(windows):
@@ -55,17 +91,24 @@ def profile(lines):
             transition = float(m[2])
             continue
         m = SAMPLE.fullmatch(event)
-        if not m or int(m[1]) != len(windows) or int(m[2]) != 1 - len(windows) % 2:
-            raise ValueError("Expected six ordered unpaused menu and field windows")
-        fps, median, p95, p99, slow, memory = map(float, m.groups()[2:])
-        if fps <= 0 or not 0 < median <= p95 <= p99 or slow > 180 or memory <= 0:
+        expected_menu = 0 if meter else 1 - len(windows) % 2
+        if not m or int(m[1]) != len(windows) or int(m[2]) != expected_menu:
+            raise ValueError("Expected ordered, unpaused windows with consistent menu state")
+        fps, p50, p95, p99, slow, memory = map(float, m.groups()[2:])
+        if fps <= 0 or not 0 < p50 <= p95 <= p99 or slow > 180 or memory <= 0:
             raise ValueError("Invalid window statistics")
-        windows.append(dict(menu=m[2] == "1", engine_hz=fps, p50_ms=median, p95_ms=p95,
+        windows.append(dict(menu=m[2] == "1", engine_hz=fps, p50_ms=p50, p95_ms=p95,
                             p99_ms=p99, over_33_3=int(slow), physical_mib=memory,
                             transition_ms=transition))
+        if meter:
+            windows[-1]["mean_ms_approx"] = 1000. / fps
+            windows[-1]["condition"] = LABELS[CONDITIONS[len(windows)-1]]
+            in_condition = False
         transition = None
-    if not ended:
+    if not ended or not closed:
         raise ValueError("No clean exit")
+    if meter:
+        return meter_summary(mode, windows)
     # The arrival timer can open the first menu before the profile starts.
     deltas = [round(a["p50_ms"] - b["p50_ms"], 3) for a, b in zip(windows[::2], windows[1::2])]
     return dict(mode=mode, ticks_per_window=180, windows=windows, menu_minus_field_p50_ms=deltas,
