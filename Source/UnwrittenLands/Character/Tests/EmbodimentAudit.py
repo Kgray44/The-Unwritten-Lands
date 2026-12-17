@@ -17,6 +17,7 @@ counters = (
     "Exclusive/RenderThread/STAT_SkinningSceneExtension",
     "Ticks/SkeletalMeshComponent",
     "WandererHair",
+    "WandererGuides",
     "WandererCloth",
     "WandererDisplay",
     "WandererPose",
@@ -29,7 +30,7 @@ counters = (
 
 trial_flags = ("Embodiment", "ExplorerStride", "ExplorerLayers", "ExplorerBody", "ExplorerPack",
                "ExplorerOutfit", "ExplorerExpression", "ExplorerNoCloak", "ExplorerClassicPortrait", "ExplorerBriar",
-               "ExplorerHazel", "ExplorerWillow", "ExplorerLinden", "ExplorerRowan", "ExplorerAsh", "ExplorerElm", "ExplorerWren", "ExplorerIris", "ExplorerSable", "ExplorerSmile", "ExplorerChestnut", "ExplorerSwing", "ExplorerDrapeHair", "ExplorerSienna",
+               "ExplorerHazel", "ExplorerWillow", "ExplorerLinden", "ExplorerRowan", "ExplorerAsh", "ExplorerElm", "ExplorerWren", "ExplorerIris", "ExplorerSable", "ExplorerSmile", "ExplorerChestnut", "ExplorerSwing", "ExplorerDrapeHair", "ExplorerFullHair", "ExplorerLegacyHair", "ExplorerSienna",
                "ExplorerGlance", "ExplorerHeels", "ExplorerSoleFit", "ExplorerRearEase", "ExplorerRidge", "ExplorerTrack", "ExplorerWelt", "PortraitCost", "ExplorerShots")
 
 
@@ -129,6 +130,7 @@ if __name__ == "__main__":
                       help="Compare two identical Briar outfits with the Hazel material on the second")
     mode.add_argument("--willow", action="store_true",
                       help="Compare the Hazel and Willow materials on matched Briar outfits")
+    mode.add_argument("--full-hair", action="store_true", help="Compare both moving layers against the three anchors")
     mode.add_argument("--drape", action="store_true", help="Compare gravity and jaw contact on the same Wren material")
     mode.add_argument("--chestnut", action="store_true", help="Compare Wren dyes at the inspection distance")
     mode.add_argument("--swing", action="store_true", help="Compare head-turn springs on the same Smile and Wren portrait")
@@ -148,12 +150,12 @@ if __name__ == "__main__":
     mode.add_argument("--wardrobe", action="store_true",
                         help="Require the two-player baseline and the full unladen outfit with pose scopes")
     parser.add_argument("--logs", type=Path, nargs=2, metavar=("PRIOR_LOG", "TRIAL_LOG"),
-                        help="Required game logs in profile order for --hazel, --willow, --linden, --rowan, --iris, --ash, --elm, --sable, --smile, --wren, --swing, --drape, --chestnut or --ridge")
+                        help="Required game logs in profile order for --hazel, --willow, --linden, --rowan, --iris, --ash, --elm, --sable, --smile, --wren, --swing, --drape, --full-hair, --chestnut or --ridge")
     args = parser.parse_args()
     runs = [measure(path) for path in (args.baseline, args.candidate)]
     if runs[0][0]["context"] != runs[1][0]["context"]:
         parser.error("Different route flags or capture contexts")
-    finish_check = args.hazel or args.willow or args.linden or args.rowan or args.iris or args.ash or args.elm or args.sable or args.smile or args.wren or args.swing or args.chestnut or args.drape
+    finish_check = args.hazel or args.willow or args.linden or args.rowan or args.iris or args.ash or args.elm or args.sable or args.smile or args.wren or args.swing or args.chestnut or args.drape or args.full_hair
     if args.wardrobe or args.portraits or args.classic or args.briar or finish_check or args.ridge:
         close = finish_check and "PortraitCost" in runs[0][0]["character"]
         if not close and "PairAudit" not in runs[0][0]["context"]["flags"]:
@@ -183,12 +185,18 @@ if __name__ == "__main__":
                 baseline += ["ExplorerLinden","ExplorerRowan"]
                 candidate = baseline + ["ExplorerIris"]
                 materials = ("M_LindenFace","M_IrisFace")
-            if args.drape:
+            if args.drape or args.full_hair:
                 if not close:
                     parser.error("Use the solo close-up for hair and jaw contact")
                 baseline += ["ExplorerLinden","ExplorerWren","ExplorerIris","ExplorerSable",
                              "ExplorerSmile","ExplorerChestnut","ExplorerSwing"]
-                candidate = baseline + ["ExplorerDrapeHair"]
+                if args.full_hair:
+                    baseline += ["ExplorerDrapeHair"]
+                    candidate = baseline + ["ExplorerFullHair"]
+                    if runs[0][1].get("WandererGuides") or not runs[1][1].get("WandererGuides"):
+                        parser.error("Expect a guide timing only on the second take")
+                else:
+                    candidate = baseline + ["ExplorerDrapeHair"]
                 materials = ("M_ChestnutFace",)*2
             if args.chestnut:
                 if not close:
@@ -236,14 +244,18 @@ if __name__ == "__main__":
                 try:
                     log = args.logs[i].read_text(encoding="utf-8-sig", errors="replace")
                     check_finish(runs[i][0], log, profile.name, material, close)
-                    if args.drape:
+                    if args.full_hair:
+                        mark = "EMBODY_LOCKS enabled="
+                        if log.count(mark)!=1 or not any(line.rstrip().endswith(mark+str(i)) for line in log.splitlines()):
+                            raise ValueError("Unexpected moving hair volume")
+                    if args.drape or args.full_hair:
                         marker = "EMBODY_DRAPE gravity="
-                        expected = ("0.000 jaw=0","0.860 jaw=1")[i]
+                        expected = "0.860 jaw=1" if args.full_hair else ("0.000 jaw=0","0.860 jaw=1")[i]
                         if log.count(marker)!=1 or not any(
                                 line.rstrip().endswith(marker+expected) for line in log.splitlines()):
                             raise ValueError("Gravity or jaw contact mismatch")
-                    if args.swing or args.chestnut or args.drape:
-                        value = "0.860" if args.chestnut or args.drape else ("0.000","0.860")[i]
+                    if args.swing or args.chestnut or args.drape or args.full_hair:
+                        value = "0.860" if args.chestnut or args.drape or args.full_hair else ("0.000","0.860")[i]
                         if log.count("EMBODY_SWING response=")!=1 or not any(
                                 line.rstrip().endswith("EMBODY_SWING response="+value) for line in log.splitlines()):
                             raise ValueError("Hair response missing or mismatched")

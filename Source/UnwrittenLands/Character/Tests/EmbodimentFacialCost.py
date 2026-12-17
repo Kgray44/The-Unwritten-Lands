@@ -92,12 +92,16 @@ def tick(dt):
                 assert abs(gravity-(.86 if enabled else 0.))<.0001
                 assert wardrobe.get_editor_property("fit_hair_at_jaw")==enabled
                 mat = head.get_material(0)
+                full = "-explorerfullhair" in flags
+                assert wardrobe.get_editor_property("simulate_hair_volume")==full
+                assert mat.get_scalar_parameter_value("UseHairFlow")==float(full)
                 assert mat.get_scalar_parameter_value("JawContact")==float(enabled)
                 assert abs(mat.get_scalar_parameter_value("CombContrast")-.86)<.001
                 if frames<0:
+                    u.log(f"EMBODY_LOCKS enabled={int(full)}")
                     u.log(f"EMBODY_DRAPE gravity={gravity:.3f} jaw={int(enabled)}")
             else:
-                assert "-explorerdrapehair" not in flags
+                assert "-explorerdrapehair" not in flags and "-explorerfullhair" not in flags
             assert head.is_visible() and head.get_editor_property("static_mesh").get_name() == fitted_head(flags)
             assert head.get_material(0).get_editor_property("parent").get_name() == expected
             assert abs(pawn.get_component_by_class(u.CameraComponent).get_editor_property("field_of_view")-45.) < .1
