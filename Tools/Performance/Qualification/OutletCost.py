@@ -7,7 +7,7 @@ import re
 
 from Tools import FrameAudit
 from Tools.Performance.Governor import Gaps
-from . import Capture, Drainage, RainFrames, Wake
+from . import Capture, Drainage, RainFrames, SurfaceDemand, Wake
 
 
 FLAGS = ('-unattended -nosplash -NoSound -NoLiveCoding -NoP4 -NoRestoreOpenAssets '
@@ -30,12 +30,15 @@ def require(ok):
         raise ValueError("Inconsistent tidal timing capture")
 
 
-def control(line, coarse, stat_counts=False):
+def control(line, coarse, stat_counts=False, surface=None):
     line, n = re.subn(r"(?<=-ModelContextProtocolPort=)\d{1,5}\b", "PORT", line)
     require(n == 1)
     # UE's CSV metadata may include the local project prefix. Never emit it.
     line = re.sub(r'^[^"\r\n]*?\.uproject" ', "", line)
     expected = FLAGS.replace("MODE", "-CoarseOutlet " if coarse else "")
+    if surface is not None:
+        require(surface in SurfaceDemand.ARMS and not coarse and not stat_counts)
+        expected += " -SurfaceDemand="+surface
     require(line.removesuffix('"') == expected+(" -csvStatCounts" if stat_counts else ""))
 
 
@@ -58,11 +61,11 @@ def grids(text, coarse, count):
     return reports
 
 
-def parse(text, coarse, stat_counts=False):
+def parse(text, coarse, stat_counts=False, surface=None):
     Capture.exclude_staging(text, outlet_cost=True)
     require(not Wake.BAD.search(text))
     command, = re.findall(r"^LogInit: Command Line: (.*)$", text, re.M)
-    control(command, coarse, stat_counts)
+    control(command, coarse, stat_counts, surface)
     stream, take = Drainage.sequence(text)
     builds = [Drainage.build(take, "outlet") for _ in range(2)]
     take(r"GENESIS_RILL recipe \(1166, 512\.0, 84\.0, 5\)")
@@ -133,16 +136,22 @@ def summarize(header, rows):
                 valid_budget_pairs=len(spare), min_valid_spare_mib=min(spare, default=None))
 
 
-def check(log, csv, coarse, stat_counts=False, require_rain=False, rain_trial=None, require_water=False):
+def check(log, csv, coarse, stat_counts=False, require_rain=False, rain_trial=None, require_water=False,
+          surface=None):
+    observer = surface is not None
+    require(not observer or rain_trial is None)
     require(log.stat().st_size <= 32 << 20)
     text = log.read_text(encoding="utf-8-sig", errors="replace")
-    uid, count, evidence = parse(text, coarse, stat_counts)
+    uid, count, evidence = parse(text, coarse, stat_counts, surface)
     header, rows, _ = Capture.read_csv(csv, expected_id=uid, outlet_cost=True, stat_counts=stat_counts,
-                                       check_command=lambda line: control(line, coarse, stat_counts))
+                                       check_command=lambda line: control(line, coarse, stat_counts, surface),
+                                       surface=observer)
     require(len(rows) == count)
     report = summarize(header, rows)
     report["rain_frames"] = RainFrames.analyze(text, header, rows, paired=False, required=require_rain,
-                                               trial=rain_trial, water=require_water)
+                                               trial=rain_trial, water=require_water or observer)
+    if observer:
+        report["surface_demand"] = SurfaceDemand.analyze(header, rows, surface, report["rain_frames"]["water"])
     if stat_counts:
         coverage = report["budget_coverage"]
         require(coverage["count_threads"] and "incomplete" not in coverage["record_counts"])
@@ -159,10 +168,11 @@ if __name__ == "__main__":
     cli.add_argument("--require-rain", action="store_true", help="Require the 063 CPU rain counters and role logs")
     cli.add_argument("--require-water", action="store_true", help="Require paired water bead and cost records")
     cli.add_argument("--rain-trial", choices=RainFrames.TRIALS, help="Require the matching DropFloor observer")
+    cli.add_argument("--surface-demand", choices=SurfaceDemand.ARMS, help="Require the 066 bead demand observer")
     args = cli.parse_args()
     try:
         print(json.dumps(check(args.log, args.profile, args.coarse, args.stat_counts, args.require_rain,
-                               args.rain_trial, args.require_water),
+                               args.rain_trial, args.require_water, args.surface_demand),
                          indent=2, allow_nan=False))
     except (ValueError, OSError, IndexError, OverflowError):
         cli.error("Unsupported or inconsistent outlet evidence")
