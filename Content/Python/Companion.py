@@ -214,10 +214,13 @@ def tick(dt):
                 assert all(abs(p + 9.) < .2 for p in pitches)
             assert distance > 350 and error < 15 and other.character_movement.is_moving_on_ground()
             if paired_face:
+                rain=[]
                 for w in (host,peer):
                     island=gs.get_actor_of_class(w,u.Island)
                     sample=island.climate_at(now)
+                    rain.append(island.rain_at(here,now))
                     if paired_moon:
+                        assert rain[-1]==0.
                         assert sample.get_editor_property("title")=="Moonlit Waters"
                         assert abs(island.wind_at(now).length()-2.403)<.01
                         assert .69<island.swell_at(now)<.8
@@ -229,6 +232,9 @@ def tick(dt):
                         u.log(f"GENESIS_PAIRED_MOON direction={light.get_forward_vector()}")
                     else:
                         assert sample.get_editor_property("title")=="Ocean Tempest"
+                        assert .21<rain[-1]<=1.
+                        spray,=island.get_components_by_class(u.Spindrift)
+                        assert spray.is_mesh_section_visible(1)
                         assert abs(island.wind_at(now).length()-17.709)<.01
                         assert 1.65<island.swell_at(now)<1.88
                         assert abs(island.swell_at(now+5.)-1.88)<.001
@@ -238,6 +244,8 @@ def tick(dt):
                     gain=tide.get_scalar_parameter_value("SwellGain")
                     assert abs(island.swell_at(stamp)-gain)<.035
                     u.log(f"GENESIS_PAIRED_FACE air={island.wind_at(now).length():.3f} gain={gain:.3f} swell={island.swell_at(now):.3f}")
+                assert abs(rain[0]-rain[1])<.001
+                u.log(f"GENESIS_PAIRED_RAIN sample={rain}")
             if paired_wind:
                 islands = [gs.get_actor_of_class(w,u.Island) for w in (host,peer)]
                 from SwellProbe import check_swell

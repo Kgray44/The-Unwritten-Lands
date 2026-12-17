@@ -33,6 +33,8 @@ struct FCoastClimate
     float CloudCover = -0.2f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Profile", meta=(ClampMin="0",ClampMax="1"))
     float CloudDensity = 0.008f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Profile", meta=(ClampMin="0",ClampMax="1"))
+    float Rain = 0.f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Profile", meta=(ClampMin="0",ClampMax="4"))
     float Wind = 1.f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Profile", meta=(ClampMin="0",ClampMax="1"))

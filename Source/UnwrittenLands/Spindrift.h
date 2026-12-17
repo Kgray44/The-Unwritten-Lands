@@ -28,4 +28,15 @@ private:
     bool Active=false;
     static constexpr int32 Budget=640;
     void Prepare();
+    struct FRaindrop
+    {
+        FVector Location;
+        float Terminal, Carry, Size, Opacity;
+    };
+    TArray<FRaindrop> Rain;
+    TArray<FVector> RainVertices;
+    TArray<FColor> RainColors;
+    bool Raining=false;
+    void Rainfall(const FVector& Eye,const FVector& Forward,const FVector& Wind,
+                  float Density,float Gust,float Illumination,float Delta);
 };

@@ -251,6 +251,8 @@ public:
     bool ReverseDaylight();
     UFUNCTION(BlueprintPure, Category="Weather")
     float GustAt(FVector WorldPosition, double ServerSeconds, float LagSeconds = 0.f) const;
+    UFUNCTION(BlueprintPure, Category="Weather")
+    float RainAt(FVector WorldPosition, double ServerSeconds) const;
 
     UFUNCTION(CallInEditor, Category="Island")
     void Preview();

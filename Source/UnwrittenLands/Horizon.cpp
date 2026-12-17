@@ -147,7 +147,7 @@ void AHorizonController::ChangeWind()
     if (!HasAuthority()) { Notify(TEXT("The host controls the wind.")); return; }
     if (auto* Active=FindIsland(GetWorld()); Active && Active->HasFace()) { AdjustFaceWind(0.f); return; }
     if (AIsland* Island=FindIsland(GetWorld()))
-        Notify(Island->TurnWind() ? TEXT("Wind rising     J  See gusts     Y  Ease the wind") : TEXT("Wind easing     J  See gusts     Y  Raise the wind"));
+        Notify(Island->TurnWind() ? TEXT("Wind rising     J  Gusts     Y  Ease the wind") : TEXT("Wind easing     J  Gusts     Y  Raise the wind"));
 }
 
 void AHorizonController::AdjustFaceWind(float Step)

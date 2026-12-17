@@ -1,6 +1,7 @@
 #include "CoastClimate.h"
 #include "Horizon.h"
 #include "WindRamp.h"
+#include "CoastRain.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -36,6 +37,7 @@ void AIsland::SetFaceDefaults()
     {
         auto& P=Faces.AddDefaulted_GetRef();
         P.Title=TEXT("Passing Squall");
+        P.Rain=.58f;
         P.Elevation=17.f;
         P.Yaw=165.f;
         P.Light=4.5f;
@@ -55,6 +57,7 @@ void AIsland::SetFaceDefaults()
     {
         auto& P=Faces.AddDefaulted_GetRef();
         P.Title=TEXT("Ocean Tempest");
+        P.Rain=1.f;
         P.Elevation=20.f;
         P.Yaw=141.f;
         P.Light=3.2f;
@@ -140,12 +143,25 @@ FCoastClimate AIsland::ClimateAt(double Time) const
     C.StartCm=FMath::Lerp(A.StartCm,B.StartCm,Damp);
     C.CloudCover=FMath::Lerp(A.CloudCover,B.CloudCover,Air);
     C.CloudDensity=FMath::Lerp(A.CloudDensity,B.CloudDensity,Air);
+    C.Rain=Coast::RainRamp(A.Rain,B.Rain,Age);
     C.Wind=Climate.WindAt(Time);
     C.Gust=Climate.GustAt(Time);
     C.Swell=Climate.SwellAt(Time);
     C.Foam=FMath::Lerp(A.Foam,B.Foam,SkyT);
     C.Surf=FMath::Lerp(A.Surf,B.Surf,Climate.SeaBlend(Time));
     return C;
+}
+
+float AIsland::RainAt(FVector WorldPosition,double ServerSeconds) const
+{
+    if (!HasFace()) return 0.f;
+    const float Age=float((ServerSeconds-Climate.Epoch)/Climate.Duration);
+    const float Rain=Coast::RainRamp(Climate.From.Rain,Climate.To.Rain,Age);
+    if (Rain<=0.f) return 0.f;
+    const FVector2D Axis=WindVelocity.IsNearlyZero() ? FVector2D(1.,0.) : WindVelocity.GetSafeNormal();
+    const FVector2D Position=FVector2D(WorldPosition-GetActorLocation())*.01;
+    return Rain*Coast::Shower(float(Position|Axis),float(Position|FVector2D(-Axis.Y,Axis.X)),
+        float(CloudTravelAt(ServerSeconds)*WindVelocity.Size()));
 }
 
 double AIsland::CloudTravelAt(double Time) const

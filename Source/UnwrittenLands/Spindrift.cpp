@@ -1,6 +1,7 @@
 #include "Spindrift.h"
 #include "Horizon.h"
 #include "CoastGust.h"
+#include "CoastRain.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
@@ -45,6 +46,11 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
     const FVector Eye=Camera->GetCameraLocation();
     const FVector Forward=Camera->GetCameraRotation().Vector();
     const FVector Right=FRotationMatrix(Camera->GetCameraRotation()).GetUnitAxis(EAxis::Y);
+    const float Shower=Coast->RainAt(Eye,Now);
+    const float Light=Coast->HasFace() && (Shower>0.f || Drops.Num() || Strength>.005f)
+        ? FMath::Clamp(Coast->ClimateAt(Now).Light/8.f,.04f,1.f) : 1.f;
+    if (Shower>0.f || Raining)
+        Rainfall(Eye,Forward,Wind,Shower,Coast->GustAt(Eye,Now,.15f),Light,Delta);
     auto Rand=[&](float A,float B){return float(Stream.FRandRange(A,B));};
     if (Strength>.005f && Coast->SprayDensity>0 && Now>=NextEmit)
     {
@@ -99,7 +105,6 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
     if (!Positions.Num()) Prepare();
     if (!Active) SetMeshSectionVisible(0,true);
     Active=true;
-    const float Light=Coast->HasFace() ? FMath::Clamp(Coast->ClimateAt(Now).Light/8.f,.04f,1.f) : 1.f;
     const double MistDrag=FMath::Exp(-4.7*Delta);
     const double LiftDrag=FMath::Exp(-1.8*Delta);
     const double DropDrag=FMath::Exp(-1.45*Delta);

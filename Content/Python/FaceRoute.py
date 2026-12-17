@@ -13,6 +13,16 @@ editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
 moon = "-MoonRoute" in options
+rain = "-RainRoute" in options
+if "-RainTrial" in options:
+    assert rain
+    coast=gs.get_actor_of_class(editor.get_editor_world(),u.Island)
+    faces=coast.get_editor_property("faces")
+    for slot,strength in ((2,.58),(3,1.)):
+        profile=faces[slot].copy()
+        profile.set_editor_property("rain",strength)
+        faces[slot]=profile
+    coast.set_editor_property("faces",faces)
 if moon:
     coast=gs.get_actor_of_class(editor.get_editor_world(),u.Island)
     if "-MoonShadows" in options:
@@ -54,6 +64,16 @@ for i in range(8):
 events.extend([(33.,"Period"), (33.5,"walk"), (36.,"stop"), (37.,"finish")])
 sequence = "-FaceSequence" in options
 motion = "-WindMotion" in options
+if rain:
+    assert not sequence and not motion and not moon
+    events=events[:2]+[(1.3,"J"),(1.8,"Three"),(2.5,"front"),(3.,"Comma")]
+    if audit:
+        events.append((3.5,"begin"))
+    events.extend([(9.5,("settled",2)),(10.,8),(10.6,8),(11.2,"Four"),
+                   (19.,("settled",3)),(19.5,8),(20.,8),(20.6,"Y"),
+                   (23.2,8),(24., "Y"),(26.8,8),(27.5,"Comma"),(28.,"Period"),
+                   (30.,0),(31.,"One"),(39.,("settled",0)),(39.5,0),
+                   (40.,"Comma"),(40.3,"Comma"),(40.7,"walk"),(43.2,"stop"),(44.2,"finish")])
 if moon:
     assert not sequence and not motion
     events[3:4]=[(2.,"Five"),(11.,("settled",4))]
@@ -152,7 +172,7 @@ def tick(dt):
         if start is None:
             assert island.get_editor_property("recipe").get_editor_property("seed")==109
             assert len(island.get_editor_property("reference_views"))==8
-            if sequence or motion or moon:
+            if sequence or motion or moon or rain:
                 assert len(island.get_editor_property("faces"))==5
                 island.set_editor_property("transition_seconds",4.)
                 if "-NoAir" in options:
@@ -182,7 +202,12 @@ def tick(dt):
         if now-start < events[0][0]:
             return
         _,key = events.pop(0)
-        if key=="probe":
+        if key=="front":
+            assert island.wind_at(now).length()>6.4
+            assert island.rain_at(origin,now)==0.
+            assert pc.get_hud().get_editor_property("show_gusts")
+            u.log("GENESIS_RAIN dry leading edge")
+        elif key=="probe":
             # Query a settled profile in server time. Do not include this
             # diagnostic or any screenshot readback in performance runs.
             from math import sqrt
@@ -210,12 +235,19 @@ def tick(dt):
             tide=next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
                       if c.get_name()=="Tide").get_material(0)
             assert sample.get_editor_property("title")==goal.get_editor_property("title")
-            for prop in ("wind","swell","gust","fog","foam","light","cloud_cover","moon"):
+            for prop in ("wind","swell","gust","fog","foam","light","cloud_cover","moon","rain"):
                 assert abs(sample.get_editor_property(prop)-goal.get_editor_property(prop))<.0001, prop
             assert abs(tide.get_scalar_parameter_value("SwellGain")-island.swell_at(now))<.003
             assert abs(tide.get_scalar_parameter_value("FoamStrength")-sample.get_editor_property("foam"))<.003
             pitch=gs.get_actor_of_class(world,u.DirectionalLight).get_actor_rotation().pitch
             assert abs(pitch+sample.get_editor_property("elevation"))<.05
+            if rain:
+                local=island.rain_at(gs.get_player_camera_manager(world,0).get_camera_location(),now)
+                wet=key[1] in (2,3)
+                assert (local>0.)==wet
+                spray,=island.get_components_by_class(u.Spindrift)
+                assert spray.is_mesh_section_visible(1)==wet
+                u.log(f"GENESIS_RAIN slot={key[1]} local={local:.3f} visible={wet}")
             if key[1]==4 or moon:
                 night=key[1]==4
                 light,=island.get_components_by_class(u.DirectionalLightComponent)

@@ -12,7 +12,7 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 One persistent Genesis Core chat owns implementation and integration. At every playable slice it delegates Visual Fidelity and Optimization to its own Codex subagents using the same stable revision, queues a background package, and immediately starts the next slice. The subagents return focused changes to Core for integration. No separate user-managed refinement chats are required. Packaging runs independently, with a strict limit of **four versions including staging**.
 
-Windows Development packages through Moonlit Waters passed automated launch and movement checks. Trunks and boulders have simple collision. Grass and branches remain cosmetic. The host checks shared island identity before a second player joins.
+Windows Development packages through Reading Gusts passed automated launch and movement checks. Trunks and boulders have simple collision. Grass and branches remain cosmetic. The host checks shared island identity before a second player joins.
 
 | Guide | Use it to |
 |---|---|
@@ -78,7 +78,9 @@ On the island actor, **Water → Spindrift** sets the onset speed, burst density
 
 Gusts move across the island in overlapping patches with different speeds and directions. Nearby plants share the broad gust but recover individually. **Gust At** takes world coordinates, server time and a response delay in seconds. It returns a normalized gust envelope. **Wind At** returns the mean wind vector in m/s. Wind strength controls the amount of movement.
 
-The optional **Showcase.cmd** launcher uses the same game with `-FiveFaces` and a separate user directory. Standalone showcase mode uses a reference island and disables waymarks. Press **P** for a clean view, then **period** to cycle eight cameras and return to the player. The top number row selects the first lighting and weather profiles. **1** Morning Stillness, **2** Golden Coast, **3** Passing Squall, **4** Ocean Tempest, **5** Moonlit Waters. The storm profiles lack rain.
+The optional **Showcase.cmd** launcher uses the same game with `-FiveFaces` and a separate user directory. Standalone showcase mode uses a reference island and disables waymarks. Press **P** for a clean view, then **period** to cycle eight cameras and return to the player. The top number row selects the first lighting and weather profiles. **1** Morning Stillness, **2** Golden Coast, **3** Passing Squall, **4** Ocean Tempest, **5** Moonlit Waters.
+
+Press **3** and **comma** to see the wind pick up before rain arrives. Press **4** for heavier rain. Tap **Y** to let the drops fall straight down, then again to see them slant with the wind. Press **1** to clear the shower and **comma** to walk. Each profile's Rain level scales a moving shower pattern. **Rain At** queries local intensity using a world position and server time. Drops are local visual effects. They do not yet wet the ground or make impact ripples.
 
 For **Moonlit Waters**, press **5** and look across the inlet. Let the sky darken and your view adapt. Try **period** once for the reflected moon and four more times for the firs. Press **1** to return to morning. Edit the island's **Weather → Night** settings for moon direction, illuminance, exposure and material. The Moon value in each profile controls the transition. A fixed star field and a gibbous disk share M_NightSky. The same moving water reflects the sun and moon.
 
