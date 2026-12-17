@@ -206,7 +206,7 @@ class TestOpening(unittest.TestCase):
         log = ("LogInit: Command Line: " + " ".join(sorted(op.REQUIRED)) + "\n"
                "GENESIS_FACE selected=3\nGENESIS_RUNOFF_PAIR PASS\nLogCsvProfiler: Display: Frames : 568\n")
         log += "\n".join(f'CSVEvent "Cmd: {k}" [Frame {i}]' for i, k in events)
-        scene = dict(quality_groups=[2]*5, creek=dict(nodes=152, midpoints=133))
+        scene = dict(quality_groups=[2]*5, creek=dict(nodes=152, midpoints=133), bank=None)
         with patch.object(op.Pair, "evidence", return_value=("ID", scene)), \
              patch.object(op.Capture, "read_csv", return_value=(h, rows, op.FLAGS)) as reader, \
              patch.object(Path, "read_text", return_value=log) as source:
@@ -215,9 +215,22 @@ class TestOpening(unittest.TestCase):
             verify = reader.call_args.kwargs["check_command"]
             verify(" ".join(op.REQUIRED))
             for trial in ("-SoilArm=Loam", "-SlateStudy", "-DepositTrial", "-CloudBudget=1", "-ViewAudit",
-                          "-CloudPrelude=0", "-CloudMips", "-deterministic", "-fps=30", "-BudgetProbe"):
+                          "-CloudPrelude=0", "-CloudMips", "-deterministic", "-fps=30", "-BudgetProbe",
+                          "-CreekFlowPair"):
                 with self.assertRaises(ValueError):
                     verify(" ".join(op.REQUIRED | {trial}))
+            with self.assertRaises(ValueError):
+                op.check(Path("fixture"), Path("profile"), creek_flow=True)
+            scene["bank"] = dict(wet=1611, reverse=44)
+            source.return_value = log.replace("Line: ", "Line: -CreekFlowPair ")
+            with self.assertRaises(ValueError):
+                op.check(Path("fixture"), Path("profile"))
+            flow = op.check(Path("fixture"), Path("profile"), creek_flow=True)
+            self.assertEqual(flow["bank"], scene["bank"])
+            with self.assertRaises(ValueError):
+                reader.call_args.kwargs["check_command"](" ".join(op.REQUIRED))
+            scene["bank"] = None
+            source.return_value = log
             with self.assertRaises(ValueError):
                 op.check(Path("fixture"), Path("profile"), view_audit=True)
             source.return_value = log.replace("Line: ", "Line: -ViewAudit ")

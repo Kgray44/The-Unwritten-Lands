@@ -30,7 +30,7 @@ class TestPrelude(unittest.TestCase):
         self.assertEqual(read(control), 0)
         self.assertEqual(read(required+" -CloudPrelude=5"), 5)
         for extra in ("-CloudPrelude=5", "-CloudPrelude=0", "-HoldSun", "-CloudBudget", "-deterministic",
-                      "-SoilArm=Loam", "-fps=30", "-CreekShots"):
+                      "-SoilArm=Loam", "-fps=30", "-CreekShots", "-CreekFlowPair", "-CreekFlowPair=0"):
             with self.assertRaises(RuntimeError):
                 read(control+" "+extra)
         for secs in (None, 5):

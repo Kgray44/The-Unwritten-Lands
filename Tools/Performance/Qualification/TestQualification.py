@@ -160,6 +160,32 @@ class Qualification(unittest.TestCase):
                 log.write_text(clean.replace(old, new))
                 check(log, csv)
 
+    def test_bank_checks_must_match_log_and_csv(self):
+        log, csv = self.paired(0)
+        ordinary = log.read_text()
+        tagged = csv.read_text().replace("-PairAudit", "-PairAudit -CreekFlowPair")
+        receipt = "GENESIS_BANK_PAIR PASS wet=1611 reverse=44\n"
+        run = ordinary.replace("-CreekPair", "-CreekPair -CreekFlowPair").replace(
+            "GENESIS_PAIR joined", receipt+"GENESIS_PAIR joined")
+        log.write_text(run)
+        with self.assertRaises(ValueError):
+            check(log, csv)
+        csv.write_text(tagged)
+        self.assertEqual(check(log, csv)["paired_pie"]["bank"], dict(wet=1611, reverse=44))
+        for invalid in (ordinary, run.replace(receipt, ""), run.replace(receipt, receipt*2),
+                        run.replace(receipt, "")+receipt, receipt+run.replace(receipt, ""),
+                        run.replace("wet=1611", "wet=4789"), run.replace("wet=1611", "wet=100"),
+                        run.replace("reverse=44", "reverse=0"), run.replace("reverse=44", "reverse=1612"),
+                        run.replace("-CreekFlowPair", ""), run.replace("-CreekFlowPair", "-creekflowpair")):
+            log.write_text(invalid)
+            with self.assertRaises(ValueError):
+                check(log, csv)
+        log.write_text(run)
+        for suffix in ("=0", " -CreekFlowPair", "Extra"):
+            csv.write_text(tagged.replace("-CreekFlowPair", "-CreekFlowPair"+suffix))
+            with self.assertRaises(ValueError):
+                check(log, csv)
+
     def test_pair_comparison(self):
         paths = self.fixtures()
         for i, path in enumerate(paths):

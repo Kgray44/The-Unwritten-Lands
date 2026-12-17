@@ -168,9 +168,12 @@ def analyze(header, rows, expected):
                 phases={name: window(a, b) for name, a, b in zip(LABELS, cuts, cuts[1:])})
 
 
-def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_mips=False, budget_probe=False):
+def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_mips=False,
+          budget_probe=False, creek_flow=False):
     require(soil_arm is None or prelude is None)
+    require(not creek_flow or (prelude is None and soil_arm is None))
     uid, scene = Pair.evidence(log)
+    require((scene["bank"] is not None) == creek_flow)
     require(scene["quality_groups"] == [2]*5 and scene["creek"] == dict(nodes=152, midpoints=133))
     text = log.read_text(encoding="utf-8-sig", errors="replace")
     command, = re.findall(r"LogInit: Command Line: (.*)", text)
@@ -183,6 +186,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         observers = [s.strip('"') for s in line.lower().split() if s.strip('"').startswith("-cloudmips")]
         require(observers == (["-cloudmips"] if cloud_mips else []))
         BudgetEvidence.control(line, budget_probe)
+        Pair.require_flow(line, creek_flow)
         SoilEvidence.check_command(line, soil_arm)
         Prelude.check_command(line, prelude)
 
@@ -203,6 +207,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     report["prelude"] = elapsed
     report["cloud_mips"] = residency
     report["budget_probe"] = BudgetEvidence.verify(text, header, rows, budget_probe)
+    report["bank"] = scene["bank"]
     return report
 
 
@@ -215,10 +220,12 @@ if __name__ == "__main__":
     cli.add_argument("--prelude", choices=(0, 5), type=int, help="Require the diagnostic pre-input delay")
     cli.add_argument("--cloud-mips", action="store_true", help="Require both original 045 cloud observers")
     cli.add_argument("--budget-probe", action="store_true", help="Require #16 query receipts and CSV sequence pairs")
+    cli.add_argument("--creek-flow", action="store_true", help="Require the 047 pre-join bank-current checks")
     args = cli.parse_args()
     try:
         result = check(args.log, args.profile, soil_arm=args.soil_arm, view_audit=args.view_audit,
-                       prelude=args.prelude, cloud_mips=args.cloud_mips, budget_probe=args.budget_probe)
+                       prelude=args.prelude, cloud_mips=args.cloud_mips, budget_probe=args.budget_probe,
+                       creek_flow=args.creek_flow)
         print(json.dumps(result, allow_nan=False, indent=2))
     except (OSError, ValueError, IndexError, OverflowError, ZeroDivisionError, csv.Error):
         cli.error("Invalid, mismatched or unsupported Tempest capture")

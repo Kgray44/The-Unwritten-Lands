@@ -4,6 +4,38 @@ import re
 from .Capture import SHOT, audit
 
 
+def flow_control(command):
+    # Companion tests an exact-case substring. Reject malformed selectors,
+    # including a matching substring inside an unrelated argument.
+    tokens = [s.strip('"') for s in command.split() if "-creekflowpair" in s.lower()]
+    if tokens and tokens != ["-CreekFlowPair"]:
+        raise ValueError("Ambiguous bank-current control")
+    return bool(tokens)
+
+
+def require_flow(command, enabled):
+    if flow_control(command) != enabled:
+        raise ValueError("Mismatched bank-current control")
+
+
+def bank_receipt(command, text, creek):
+    observed = list(re.finditer(r"GENESIS_BANK_PAIR[^\r\n]*", text))
+    if not flow_control(command) and not observed:
+        return None
+    if not flow_control(command) or len(observed) != 1 or not creek or "-CreekPair" not in command.split():
+        raise ValueError("Missing or mixed bank-current route")
+    receipt, = observed
+    result = re.fullmatch(r"GENESIS_BANK_PAIR PASS wet=(\d{1,6}) reverse=(\d{1,6})", receipt.group().strip())
+    if not result or not text.index("GENESIS_CREEK_PAIR PASS") < receipt.start() < text.index("GENESIS_PAIR joined "):
+        raise ValueError("Invalid bank-current receipt")
+    wet, reverse = map(int, result.groups())
+    # 36 noncentral offsets from -360 through +360 cm per eligible segment.
+    if not (0 < reverse <= wet and 100 < wet <= 36*creek["midpoints"] and
+            creek["midpoints"] < creek["nodes"]):
+        raise ValueError("Invalid bank-current counts")
+    return dict(wet=wet, reverse=reverse)
+
+
 def evidence(log):
     if log.stat().st_size > 64 << 20:
         raise ValueError("Use one bounded log")
@@ -64,12 +96,14 @@ def evidence(log):
                          boulder_batches=sorted(int(n) for name, n in counts if name == "SM_BoulderFit"),
                          other_batches=sorted(int(n) for name, n in counts
                                               if name not in ("SM_BoulderFit", "SM_FirNanite")),
-                         creek=creek, swash=swash, shared_meadow_tiles=meadow)
+                         creek=creek, bank=bank_receipt(command, text, creek),
+                         swash=swash, shared_meadow_tiles=meadow)
 
 
 def check(log, profile, *, seen_ids=None, **options):
     capture, scene = evidence(log)
-    result = audit(profile, expected_id=capture, **options)
+    result = audit(profile, expected_id=capture,
+                   check_command=lambda line: require_flow(line, scene["bank"] is not None), **options)
     if "PairAudit" not in result["flags"]:
         raise ValueError("CSV is missing PairAudit")
     if seen_ids is not None:

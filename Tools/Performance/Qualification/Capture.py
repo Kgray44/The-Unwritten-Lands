@@ -192,10 +192,10 @@ def hitch_groups(frames, trim, signals):
                 slow_rows=context(slow), other_rows=context(ordinary), groups=detail)
 
 
-def audit(path, trim=5, target=60, boundaries=(), long_run=False, expected_id=None):
+def audit(path, trim=5, target=60, boundaries=(), long_run=False, expected_id=None, *, check_command=None):
     if not math.isfinite(target) or target <= 0 or trim < 0:
         raise ValueError("Invalid target or trim")
-    header, raw, flags = read_csv(Path(path), long_run, expected_id)
+    header, raw, flags = read_csv(Path(path), long_run, expected_id, check_command=check_command)
     rows = raw[trim:len(raw) - trim]
     if not rows:
         raise ValueError("No retained frames")

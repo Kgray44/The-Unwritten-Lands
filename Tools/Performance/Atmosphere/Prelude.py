@@ -8,7 +8,8 @@ import re
 import sys
 
 FILE = "Content/Python/Companion.py"
-BLOB = "53e1db5988655336438142c20ef456ad5d39f10c"
+BLOBS = {"53e1db5988655336438142c20ef456ad5d39f10c",    # 044–046
+         "218565f2ae4fcb584c934d4299900fadecc0efe1"}   # 047, without the optional bank audit
 
 SELECT = '''
 prelude = None
@@ -29,7 +30,7 @@ def read_prelude(options):
     switches = {t.lower().split("=")[0] for t in tokens}
     if (values not in (["-CloudPrelude=0"], ["-CloudPrelude=5"]) or
             not all(tokens.count(t) == 1 for t in required.split()) or
-            switches.intersection(exclude.lower().split()) or
+            switches.intersection(exclude.lower().split()) or "-creekflowpair" in options.lower() or
             any(t.endswith(("shot", "shots")) for t in switches)):
         raise RuntimeError("Expected one isolated real-time paired Tempest prelude")
     return int(values[0][-1])
@@ -62,7 +63,7 @@ HOOK = '''            if prelude is not None:
 
 def generate(original):
     raw = original.encode()
-    if hashlib.sha1(b"blob %d\0" % len(raw) + raw).hexdigest() != BLOB:
+    if hashlib.sha1(b"blob %d\0" % len(raw) + raw).hexdigest() not in BLOBS:
         raise ValueError("Review the changed Companion source first")
     code = original
     for token, insert in (("def tick(dt):\n", SELECT+"\ndef tick(dt):\n    global ready\n"),
@@ -111,4 +112,4 @@ if __name__ == "__main__":
     try:
         sys.stdout.buffer.write(generate((args.root / FILE).read_text(encoding="utf8")).encode())
     except (OSError, ValueError):
-        parser.error("Expected the reviewed Companion source from 044")
+        parser.error("Expected the reviewed Companion source from 044 through 047")
