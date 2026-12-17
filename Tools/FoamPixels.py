@@ -40,10 +40,18 @@ def compare(control,trial,root):
     observed=defaultdict(list)
     paths=tracks(trial)
     off,on=list(images(control)),list(images(trial))
-    if len(off)!=10 or len(on)!=14 or "GENESIS_FOAM_CONTROL PASS" not in control:
+    legs="GENESIS_LEG_CONTROL PASS" in control
+    if legs:
+        ambient=tracks(control)
+        if not ambient or any(k>=2**31 or paths.get(k,[])[:len(s)]!=s for k,s in ambient.items()):
+            raise ValueError("Ambient trajectories differ in leg control")
+        paths={k:v for k,v in paths.items() if k>=2**31}
+    if len(off)!=10 or len(on)!=14 or (not legs and "GENESIS_FOAM_CONTROL PASS" not in control):
         raise ValueError("Need the short disabled route and complete enabled route")
     for (action,a,ref),(event,b,test) in zip(off,on):
-        if action!=event or a["control"]!=1. or b["control"]!=0. or any(
+        if a.get("hidden",0)!=int(legs) or b.get("hidden",0)!=0:
+            raise ValueError("Unmatched leg control")
+        if action!=event or a["control"]!=int(not legs) or b["control"]!=0. or any(
                 abs(a[k]-b[k])>.001 for k in ("t","x","y","z","pitch","yaw","fov")):
             raise ValueError("Unmatched lens")
         if action=="turn":
@@ -80,7 +88,10 @@ def compare(control,trial,root):
         if len(hits)>=2 and math.dist(hits[0][1:3],hits[-1][1:3])>8:
             print(action,ident,hits)
             confirmed.add(action)
-    if not {"rock","idle"}<=confirmed:
+    if legs:
+        if not {"idle","side"}<=confirmed:
+            raise ValueError("Need moving leg highlights in the overhead and side views")
+    elif not {"rock","idle"}<=confirmed:
         raise ValueError("Need a moving highlight in both the rock and overhead views")
 
 

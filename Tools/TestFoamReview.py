@@ -1,8 +1,18 @@
 import unittest
-from FoamReview import batch, tracks
+from FoamReview import batch, tracks, distance_error
 
 
 class WetBatch(unittest.TestCase):
+    def test_displacement_including_curved_return_and_wrong_speed(self):
+        # Constant acceleration from (-80,0) to (0,80) cm/s over 0.25 s.
+        a=(0.,0.,0.,0.,0.,-80.,0.,1.)
+        b=(.25,.25,-10.,10.,0.,0.,80.,1.)
+        self.assertIn("p99 0.00%",distance_error({1:[a,b]}))
+        with self.assertRaises(ValueError):
+            distance_error({1:[a,(*b[:2],-5.,5.,*b[4:])]})
+        with self.assertRaises(ValueError):
+            distance_error({1:[a,(1.,*b[1:])]})
+
     def setUp(self):
         self.dry="-CheckFleckWater\n"+"".join(
             f"GENESIS_FOAM_BATCH t={i/60:.5f} wet={i/6000:.6f} probes=74\n" for i in range(3600))
@@ -14,7 +24,7 @@ class WetBatch(unittest.TestCase):
         self.assertIn("266400",batch(self.wet))
         for invalid in (self.wet.replace("target=mouth","target=ford"),
                         self.wet+"Ensure condition failed",
-                        self.wet.replace("probes=74","probes=391",1),
+                        self.wet.replace("probes=74","probes=393",1),
                         self.wet.replace("wet=0.","wet=0.000000 ignored=0.")):
             with self.assertRaises(ValueError):
                 batch(invalid)
