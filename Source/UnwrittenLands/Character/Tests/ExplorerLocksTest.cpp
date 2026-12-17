@@ -29,6 +29,30 @@ void Turn(Pose& P,double T)
     P.Origin={60.*T,2.*std::sin(T*6.),2.*std::sin(9.*T)};
 }
 
+void SteadyFlow()
+{
+    constexpr int Tip=Rig::Layer+5*Rig::Width+12;
+    for (int Wet : {0,1})
+    {
+        Rig Hair;
+        Rig::Inputs In;
+        In.Moisture=.4*Wet;
+        for (auto& Wind:In.Wind) Wind={10.,0.,0.};
+        Hair.Advance(In,1./24.,true);
+        double High=-10.,Low=10.;
+        for (int i=0;i<120;++i)
+        {
+            Hair.Advance(In,1./24.,false);
+            if (i<48) continue;
+            const double Y=Hair.SurfacePoint(Tip).Y;
+            High=std::max(High,Y);
+            Low=std::min(Low,Y);
+        }
+        std::printf("Tailwind moisture=%.2f steady nape travel %.4f cm\n",In.Moisture,High-Low);
+        assert(High-Low>(Wet ? .36 : .76));
+    }
+}
+
 void NapeGust()
 {
     // Inspect the same filtered positions sent to the material. A shared
@@ -72,6 +96,7 @@ int main(int argc,char** argv)
     const bool Dump=argc==2 && std::strcmp(argv[1],"--samples")==0;
     using namespace ExplorerLocks;
     NapeGust();
+    SteadyFlow();
     for (int Hz : {15,24,30,60,120,240})
         assert(Rig::Substeps(double(float(1./Hz)))==std::max(1,120/Hz));
     for (int Hz : {15,24,30,60,90,120,240})

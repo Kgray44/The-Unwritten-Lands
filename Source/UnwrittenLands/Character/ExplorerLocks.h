@@ -62,6 +62,7 @@ struct Rig
     {
         Vec Rest, Normal;
         double Flex=0., Windage=0., Lift=0., FreeTip=0.;
+        double Along=0., Across=0.;
     };
     struct Guide
     {
@@ -81,6 +82,7 @@ struct Rig
     int Samples=0;
     Vec Crown;
     Vec UpperMean[2];
+    double AirTravel=0.;
 
     // Longitude is undefined on the axis. Share the moving pole across
     // the top row of both layers, then interpolate to independent locks.
@@ -129,14 +131,17 @@ struct Rig
             // Fade the extra travel out before the temple and jaw contacts.
             const double Nape=std::max(0.,-X)*std::clamp((R-2)/3.,0.,1.);
             const double Lift=.39*std::max(0.,1.-.4*R)+Nape*(Outer ? 1.85 : .65);
+            // Offset the pressure around the part and down the cut.
+            const double Phase=1.2*Y-.65*X+.69*R+.22*std::sin(3.*A);
             Shape[I]={{X*Span[R],Y*Span[R],17.-4.*R},{X,Y,0.},Length,
-                      (Outer ? 1.08 : .91)*(1.+.75*Variation),Lift,Outer ? Nape : 0.};
+                      (Outer ? 1.08 : .91)*(1.+.75*Variation),Lift,Outer ? Nape : 0.,std::cos(Phase),std::sin(Phase)};
         }
     }
 
     void Clear()
     {
         Samples=0;
+        AirTravel=0.;
         Crown={};
         UpperMean[0]=UpperMean[1]={};
         for (auto& Node : Nodes) Node={};
@@ -179,7 +184,12 @@ struct Rig
         const Vec Gravity=(Down+Vec{0.,0.,1.})*(std::clamp(In.Gravity,0.,1.)*(1.-.46*Joined));
         const int Steps=Substeps(Dt);
         const double H=Dt/Steps;
-        struct Drive { Vec Force; double Stiffness, Drag, Limit; };
+        // Moving air sheds an alternating load across the free ends.
+        // Integrate distance, including head translation. Use the same
+        // substep clock as elasticity so a slow frame cannot alias a gust.
+        const Vec Stream=(In.Wind[0]+In.Wind[1]+In.Wind[2])*(1./3.)-Travel*(.01/Dt);
+        const double TravelRate=std::min(18.,1.63*std::sqrt(Stream.Squared()));
+        struct Drive { Vec Force; double Stiffness, Drag, Limit, Lift; };
         Drive Loads[Count];
         for (int I=0; I<Layer; ++I)
         {
@@ -216,7 +226,8 @@ struct Rig
                 // couple back to the inner layer through the existing links.
                 const Vec Inertia=Accel*((.56+.26*Tip)*F*Bounce*(1.-.65*Joined));
                 Loads[K]={Goal.Limit(Cap)*Elastic+Inertia,Elastic,
-                          (1.42+.68*Joined-.32*Tip)*Omega,Cap};
+                          (1.42+.68*Joined-.32*Tip)*Omega,Cap,
+                          Elastic*Lift*(.34+1.26*B.FreeTip)*F*std::max(0.,.48-.62*B.Normal.X)};
             }
         }
         Previous=In.Head;
@@ -227,6 +238,9 @@ struct Rig
         // velocities before advancing positions to avoid a sweep bias.
         for (int Step=0; Step<Steps; ++Step)
         {
+            const double Pulse=std::sin(AirTravel), Roll=std::cos(AirTravel);
+            AirTravel+=H*TravelRate;
+            if (AirTravel>=6.283185307179586) AirTravel-=6.283185307179586;
             Vec Top;
             for (int J=0; J<Width; ++J) Top=Top+Nodes[J].Shift+Nodes[J+Layer].Shift;
             Top=Top*(.5/Width);
@@ -244,8 +258,19 @@ struct Rig
                 const Vec Pair=Nodes[I<Layer ? I+Layer : I-Layer].Shift-D;
                 Vec Force=Load.Force-D*Load.Stiffness+Circ*(95.+125.*Joined)+
                           Axial*138.+Pair*(82.+250.*Joined);
+                const auto& B=Shape[I];
+                const double Sweep=Load.Lift*(Pulse*B.Along-Roll*B.Across);
+                // Scatter pressure along the comb and across the nape,
+                // never straight into the skull. Wet clumps share drag.
+                Force.X-=B.Normal.Y*Sweep;
+                Force.Y+=B.Normal.X*Sweep;
+                Force.Z+=Load.Lift*(Roll*B.Along+Pulse*B.Across)*.74;
                 if (R==0) Force=Force+(Top-D)*540.;
-                Node.Velocity=((Node.Velocity+Force*H)*(1./(1.+Load.Drag*H))).Limit(65.);
+                // Center damping across the two half-step velocities.
+                // Backward damping alone adds a frame-rate dependent lag
+                // to the periodic load on the tip.
+                const double Friction=.5*Load.Drag*H;
+                Node.Velocity=((Node.Velocity*(1.-Friction)+Force*H)*(1./(1.+Friction))).Limit(65.);
             }
             for (int I=0; I<Count; ++I)
             {
