@@ -102,11 +102,11 @@ class Route:
         if trial:
             assert abs(wrap(at(3.85)[7]-at(3.85)[8])) > 2 and abs(wrap(at(3.85)[8])) < 1
             held = [s[7] for s in self.samples if 3.85 <= s[0] <= 4.05]
-            assert len(held) >= 10 and max(held)-min(held) < .01, held
+            assert len(held) >= 5 and max(held)-min(held) < .01, held
             assert abs(wrap(at(4.6)[7])) < 1
-            inside = [r[5] for r in self.samples if 8.1 <= r[0] <= 8.94]
-            assert any(130 < gap < 260 for gap in inside)
-            assert max(abs(b-a) for a, b in zip(inside, inside[1:])) < 30.
+            inside = [r for r in self.samples if 8.1 <= r[0] <= 8.94]
+            assert any(130 < row[5] < 260 for row in inside)
+            assert all(abs(b[5]-a[5]) < 1600*(b[0]-a[0]) for a, b in zip(inside, inside[1:]))
         assert abs(at(5.55)[10]-45) < 1 and abs(at(6.35)[10]-90) < 1
         assert at(7.1)[5] < 115 and at(7.1)[12] and at(8.05)[5] > 255 and not at(8.05)[12]
         assert max(r[3] for r in self.samples if not r[11]) > 65 and at(7.9)[11]

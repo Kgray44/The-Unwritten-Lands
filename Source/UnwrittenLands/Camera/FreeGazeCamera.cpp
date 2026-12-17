@@ -117,6 +117,7 @@ EGazePhase UFreeGazeCamera::Request(UActorComponent* Owner, const FGazeRequest& 
 bool UFreeGazeCamera::Update(UActorComponent* Owner, FGazeToken Token, const FGazeRequest& Spec)
 {
     if (!Spec.Valid() || !Matches(Owner, Token)) return false;
+    if (Spec==Optics) return true;
     Optics = Spec;
     bReady = false;
     return true;
@@ -242,7 +243,9 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     if (!bHeld || Raised || First)
         Orbit *= Immediate ? 0. : 1.-FreeGaze::Alpha(14.,Dt);
     FRotator Aim = (PC->GetControlRotation()+Orbit).GetNormalized();
-    Aim.Pitch = FMath::Clamp(Aim.Pitch,-84.,75.);
+    // Ordinary aim already respects the camera manager's limits. Clamping
+    // only the rendered pitch would leave a dead band on direction reversal.
+    if (!Orbit.IsNearlyZero()) Aim.Pitch = FMath::Clamp(Aim.Pitch,-89.9,89.9);
     Aim.Roll = 0.;
     const double Goal = FMath::Clamp(ArmCm*Scale,150.,600.);
     Distance = Snap ? Goal : Distance + (Goal-Distance)*FreeGaze::Alpha(12.,Dt);
@@ -267,8 +270,13 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         BobPhase = FMath::Fmod(BobPhase+Dt*FMath::Min(Speed,760.)*.023,2.*UE_DOUBLE_PI);
 
     FVector Start = Boom->GetComponentLocation()+Boom->TargetOffset;
+    // An upward aim places the shoulder below the feet. Rotate the boom
+    // toward level before closing the radius so it cannot cross the abdomen.
+    FRotator Bearing = Aim;
+    if (Bearing.Pitch>0.)
+        Bearing.Pitch *= 1.-FMath::SmoothStep(0.,.66,EyeWeight);
     const FVector Third = Start + Offset + Ahead + FVector::UpVector*PivotHeightCm +
-        Aim.RotateVector(ThirdSocket+FVector(-Distance,ShoulderCm,0.));
+        Bearing.RotateVector(ThirdSocket+FVector(-Distance,ShoulderCm,0.));
     const auto* Gear = Pawn->FindComponentByClass<UExplorerGear>();
     const auto* Capsule = Pawn->GetCapsuleComponent();
     const double Limit = FMath::Max(0.,double(Capsule->GetScaledCapsuleRadius())-4.);

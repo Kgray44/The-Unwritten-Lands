@@ -25,6 +25,7 @@ struct FGazeRequest
     TOptional<float> FocusCm, FStop, ExposureEV, SensorMm, Kelvin;
     FIntPoint OutputPixels = FIntPoint::ZeroValue;
     bool Valid() const;
+    bool operator==(const FGazeRequest&) const = default;
 };
 
 enum class EGazePhase : uint8 { Rejected, Accepted, Ready };
