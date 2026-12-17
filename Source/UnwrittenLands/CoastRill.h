@@ -3,6 +3,8 @@
 #include "CoastLandform.h"
 #include "CoastBends.h"
 #include "CoastCurrent.h"
+#include "Performance/Reach/Terms.h"
+#include <span>
 
 namespace Coast
 {
@@ -165,7 +167,20 @@ struct Rill
         }
     }
 
-    RillVertex Vertex(const Field& field,double x,double y,double floor,int first=1,int last=BendCapacity-1) const
+    // A completed course can supply one immutable row per segment for
+    // the duration of a patch walk. The immediate path remains the control.
+    RillVertex Vertex(const Field& field,double x,double y,double floor,int first=1,int last=BendCapacity-1,
+                      std::span<const Unwritten::Reach::FTerms> rows={}) const
+    {
+        if (Count>1 && rows.size()==size_t(Count-1))
+            return Project<true>(field,x,y,floor,first,last,rows.data());
+        return Project<false>(field,x,y,floor,first,last,nullptr);
+    }
+
+private:
+    template<bool Prepared>
+    RillVertex Project(const Field& field,double x,double y,double floor,int first,int last,
+                       const Unwritten::Reach::FTerms* rows) const
     {
         RillVertex v;
         v.Bed=floor;
@@ -177,10 +192,13 @@ struct Rill
         {
             const auto& a=Path[i-1];
             const auto& b=Path[i];
-            const double length=b.Along-a.Along;
-            const double tx=(b.X-a.X)/length,ty=(b.Y-a.Y)/length;
-            const double t=std::clamp((x-a.X)*tx+(y-a.Y)*ty,0.,length);
-            const double u=x-a.X-t*tx,w=y-a.Y-t*ty;
+            const double length=Prepared ? rows[i-1].Length : b.Along-a.Along;
+            const double tx=Prepared ? rows[i-1].TX : (b.X-a.X)/length;
+            const double ty=Prepared ? rows[i-1].TY : (b.Y-a.Y)/length;
+            const double px=x-(Prepared ? rows[i-1].X : a.X);
+            const double py=y-(Prepared ? rows[i-1].Y : a.Y);
+            const double t=std::clamp(px*tx+py*ty,0.,length);
+            const double u=px-t*tx,w=py-t*ty;
             const double d=u*u+w*w;
             if (d>=nearest) continue;
             nearest=d;
@@ -198,12 +216,12 @@ struct Rill
             const auto& b=Path[i];
             const double length=b.Along-a.Along,t=alongSegment;
             stage=Mix(a.Z,b.Z,t/length);
-            fall=(a.Z-b.Z)/length;
+            fall=Prepared ? rows[i-1].Fall : (a.Z-b.Z)/length;
             turn=Mix(Turn[i-1],Turn[i],t/length);
             half=Mix(Width[i-1],Width[i],t/length);
             apron=Mix(Apron[i-1],Apron[i],t/length);
             stone=Mix(Stone[i-1],Stone[i],t/length);
-            expansion=(Width[i]-Width[i-1])/length;
+            expansion=Prepared ? rows[i-1].Expansion : (Width[i]-Width[i-1])/length;
         }
         // Vary the wetted perimeter independently of the broad bends. Scour
         // the outside of a turn and deposit a low bar on the inside.

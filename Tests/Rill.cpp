@@ -5,6 +5,7 @@
 #include <map>
 #include <set>
 #include <utility>
+#include <vector>
 using namespace Coast;
 using Key=std::pair<int,int>;
 
@@ -32,6 +33,14 @@ bool Trial(const Field& field)
     Rill bars;
     bars.Build(field,TraceCreek(field,4,true,z),z,true);
     assert(r.Count==bars.Count);
+    using Unwritten::Reach::FTerms;
+    using Unwritten::Reach::Same;
+    std::vector<FTerms> legacy,modern;
+    for (int i=1;i<r.Count;++i)
+    {
+        legacy.push_back(FTerms::Read(r,i));
+        modern.push_back(FTerms::Read(bars,i));
+    }
     int lowered=0,exposed=0;
     std::map<Key,RillVertex> nodes;
     std::map<Key,double> modifiedDepths;
@@ -44,8 +53,16 @@ bool Trial(const Field& field)
         {
             if (nodes.count({x,y})) continue;
             const double X=x*r.Pitch,Y=y*r.Pitch;
-            auto v=r.Vertex(field,X,Y,floorM(X,Y));
-            const auto shelf=bars.Vertex(field,X,Y,floorM(X,Y));
+            const double ground=floorM(X,Y);
+            auto v=r.Vertex(field,X,Y,ground);
+            const auto shelf=bars.Vertex(field,X,Y,ground);
+            assert(Same(v,r.Vertex(field,X,Y,ground,1,r.Count-1,legacy)));
+            assert(Same(shelf,bars.Vertex(field,X,Y,ground,1,bars.Count-1,modern)));
+            if (nodes.empty())
+            {
+                const auto partial=std::span<const FTerms>(modern).subspan(1);
+                assert(Same(shelf,bars.Vertex(field,X,Y,ground,1,bars.Count-1,partial)));
+            }
             assert(shelf.Bed<=v.Bed && v.Bed-shelf.Bed<.42);
             assert(shelf.Gravel>=v.Gravel && shelf.Gravel<=1. && shelf.Wet==v.Wet);
             if (shelf.Gravel!=v.Gravel)

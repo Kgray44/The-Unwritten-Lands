@@ -86,6 +86,24 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
             WaterUV.Reserve(Layout.Nodes); Color.Reserve(Layout.Nodes); N.Reserve(Layout.Nodes);
         }
     }
+    // Keep the reach table local to this finished course. It never enters
+    // the save, replication state or steady-state water query path.
+    using FReachRow=Unwritten::Reach::FTerms;
+    TArray<FReachRow> Rows;
+#if !UE_BUILD_SHIPPING
+    const bool Verify=FParse::Param(FCommandLine::Get(),TEXT("ReachVerify"));
+    const bool Prepared=Verify || !FParse::Param(FCommandLine::Get(),TEXT("ReachImmediate"));
+    int Mismatches=0;
+    const double WalkStart=FPlatformTime::Seconds();
+#else
+    constexpr bool Prepared=true;
+#endif
+    if (Prepared)
+    {
+        Rows.Reserve(Course.Count-1);
+        for (int I=1;I<Course.Count;++I) Rows.Add(FReachRow::Read(Course,I));
+    }
+    const std::span<const FReachRow> Reaches(Rows.GetData(),size_t(Rows.Num()));
     int Reverse=0;
     auto Node=[&](int I,int J,const FIntPoint& Range,bool Shared)
     {
@@ -98,7 +116,18 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         auto F=Coast::RillFace(double(I)/Course.Divisions,double(J)/Course.Divisions);
         const int K=(F.Y+128)*257+128+F.X;
         const double H=F.At(Z(K),Z(K+F.Step),Z(K+257*F.Step));
-        auto V=Course.Vertex(Field,X,Y,H*.01,Range.X,Range.Y);
+        auto V=Course.Vertex(Field,X,Y,H*.01,Range.X,Range.Y,Reaches);
+#if !UE_BUILD_SHIPPING
+        if (Verify)
+        {
+            const auto Ref=Course.Vertex(Field,X,Y,H*.01,Range.X,Range.Y);
+            if (!Unwritten::Reach::Same(V,Ref))
+            {
+                ++Mismatches;
+                V=Ref;
+            }
+        }
+#endif
         const int32 Id=P.Emplace(X*100.,Y*100.,100.*(V.Bed+V.Depth));
         if (Shared) Index.Add(Key,Id);
         CreekBounds+=FVector2D(X*100.,Y*100.);
@@ -145,6 +174,11 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         else if (Planned && Layout.NeedsFan(K)) Layout.Defer(K,D,BedIndices,Seams);
         else BedIndices.Append({K,K+257,K+1,K+1,K+257,K+258});
     }
+#if !UE_BUILD_SHIPPING
+    const double WalkMs=(FPlatformTime::Seconds()-WalkStart)*1000.;
+    const uint64 ReachBytes=Rows.GetAllocatedSize();
+#endif
+    Rows.Empty();
     CreekBounds=CreekBounds.ExpandBy(CreekPitch);
     // Stitch the uncut side of every boundary to the fine lattice. A
     // centroid fan preserves the original diagonal even at L-shaped joins.
@@ -336,6 +370,11 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     }
     UE_LOG(LogTemp,Display,TEXT("GENESIS_CREEK length_m=%.2f vertices=%d tris=%d reverse=%d ms=%.2f"),
            Course.Path[Course.Count-1].Along,P.Num(),Tri.Num()/3,Reverse,(FPlatformTime::Seconds()-Start)*1000.);
+#if !UE_BUILD_SHIPPING
+    if (Verify || FParse::Param(FCommandLine::Get(),TEXT("ReachAudit")))
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_REACH prepared=%d verify=%d mismatches=%d vertices=%d bytes=%llu walk_ms=%.4f"),
+            Prepared,Verify,Mismatches,P.Num(),ReachBytes,WalkMs);
+#endif
 }
 
 FCoastalWater AIsland::CreekAt(const FVector& WorldPosition,double ServerSeconds) const

@@ -13,6 +13,13 @@ timing="-WakeProfile" in args
 side_view="-WakeSide" in args
 pullback="-StreamPullback" in args
 creek_faces="-CreekFaces" in args
+night_start="-DirectMoon" in args
+night_frames=6 if "-MoonSequence" in args else 1
+night_cut="-MoonHistoryCut" in args
+if night_cut:
+    assert night_frames==6 and u.SystemLibrary.get_console_variable_int_value("r.Test.CameraCut")==0
+if night_start or night_frames>1:
+    assert creek_faces
 if creek_faces:
     assert pullback and "-FaceControls" in args
 if pullback:
@@ -64,7 +71,7 @@ def finish():
 def tick(dt):
     global stage,start,done,mid,along,across,yaw,dry_depth,views,anchor,capture,mouth,end_yaw
     global footfalls,case,shot,eye,stream,contact,stamp,delay,settle
-    global aim,ray,film
+    global aim,ray,film,night_left
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(token)
@@ -359,6 +366,9 @@ def tick(dt):
             shot=0
             stage=51
             if creek_faces:
+                night_left=night_frames-1
+                if night_start:
+                    shot=4
                 assert island.select_face(shot)
                 stage=52
         # Sea state settles last, at 1.8 times the 4 s climate duration.
@@ -381,6 +391,17 @@ def tick(dt):
             u.log(f"GENESIS_CREEK_FACE slot={shot} title={target.get_editor_property('title')} rain={rain:.3f} runoff={runoff:.3f}")
             send("Shot")
             stage=53
+        elif stage==53 and shot==4 and night_left>0:
+            # Give a single frame a camera cut while keeping the pose fixed.
+            # The probe is restricted to this disposable unattended editor.
+            if night_cut and night_left in (3,2):
+                cut=int(night_left==3)
+                send(f"r.Test.CameraCut {cut}")
+                assert u.SystemLibrary.get_console_variable_int_value("r.Test.CameraCut")==cut
+                u.log(f"GENESIS_MOON_CUT enabled={cut}")
+            u.log(f"GENESIS_MOON followup={night_frames-night_left} time={t:.4f}")
+            send("Shot")
+            night_left-=1
         elif stage==53 and t>8.65:
             shot+=1
             if shot==5:

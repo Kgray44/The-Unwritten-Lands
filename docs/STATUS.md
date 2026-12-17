@@ -736,3 +736,21 @@ Local/Rill052 on Windward found 699 points gaining over .08 gravel. O051 request
 052-Lenses adds -CreekLensPair after the paired capture. With the host and peer cameras over different reaches the local field read .3986 / 1.0000, and the two creek material instances read .3853 / 1.0000. Expected specular is calculated, not read back from the GPU. 052-Ford 2009–20 passed through the tidal outlet and retained 1,507 shingle instances. The standalone Python suite passed 77 tests.
 
 052-Weather 2021–25 passed all five faces. Tempest near-white crop 13.955% versus 13.968% in 051. Bed and channel digests unchanged. 052-Pair 062716 passed runoff at 17.096 cm, 603 retained frames, p95 frame/GPU 24.94/17.71 ms, 5 over 33.3 ms. 052-Lenses 062455 retained the slow start with 36/396 over 50 ms. The first 35 GPU frames over 45 ms had median cloud shadow/cloud 66.94/25.37 ms. Last 150 returned to .83/.74 ms. F052/O052 and package publication pending.
+
+052 published 0744459 and retained after F052/O052. Measured gap about 42 s between Slate user teardown and the next D3D12 pipeline wait in 052-Smoke. This is an observed log gap. The reported wait was 100 ms, insufficient to account for the gap.
+
+F052 spotted red rectangles in Moonlit Waters frame 2025. R>60, R>G+30, R>B+20 identified 1,371 pixels. Repeat 052-NightRepeat 2030–35 showed none. 052-NightStart 2036,2038–41 also clean. Exclude 2037, a daytime editor viewport captured by Shot. 053-Check 2046–51 reproduced the blocks, decreasing from 1,088 pixels to 700 in six frames. Both 053 direct night controls 2052–53 were clean. Keep investigating separately. -MoonSequence adds five adjacent shots and -DirectMoon skips the prior profiles in the disposable creek test.
+
+## 053 · Reuse segment directions while carving the river
+
+Integrated the exact Terms.h from Living Horizon 43684c4. One local table for the completed route, released before stitching. Retain one implementation of bank shape, sediment and currents. No persistent cache. An absent or incomplete table uses the original projection. In Development use -ReachImmediate for that control, -ReachVerify for both with bitwise comparison and per-node fallback, and -ReachAudit for patch timing. Roll back to 0744459 without changing the recipe or visiting older save slots.
+
+Local/Reach053 JoinedLegacy and JoinedShelf compared the integrated path to the pinned 052 Vertex in MSVC C++20. For each recipe 855,789 nodes across 13 flowing routes and 12 dry cases, 8,589,020 segment projections and 34,671 join checks passed. Sixteen alternating Windward trials including table creation showed lower projection time in 13 pairs per recipe. Median paired reductions 9.62% v3 and 8.65% v4. These exclude the rest of the island and say nothing about FPS. Tests/Rill.cpp also passed.
+
+053-Check found zero mismatches in 68,465 nodes per preview and PIE, 8,456 bytes temporary storage on Windward. Bed and channel digests matched. 2042–46 covered all five faces. Tempest crop near-white 13.967%. 053-Baseline and Candidate walk 33.67→33.43 ms preview, 35.39→31.60 ms PIE. Total creek 44.21→44.28 and 44.63→41.28 ms respectively. A single launch per arm is insufficient to estimate startup savings.
+
+053-Ford 2054–65 passed to the outlet. 053-Pair 064254 runoff depth 17.089 cm, 588 retained frames p95 frame/GPU 24.45/17.36 ms, 7 over 33.3 ms. 053-Pulse 064334 tested the disposable PIE -CloudShadowPulse switch from .606 to 1.519 s. Median shadow map cost in raw rows 10–20 / 36–55 / 80–96 was .854 / 0 / .579 ms, cloud .519 / .514 / .596 ms. Neither launch reproduced the long cloud startup, so the cause is open. No shipped lighting or shadow change.
+
+053-Legacy v3 PIE 2066–75 had zero mismatches and reproduced 051-Legacy bed and channel hashes. 053-Surface 2076–85 passed with the prepared table and all five profiles. Neither set showed red in the six Moonlit Waters shots. The Python suite passed 77 tests. Independent O02 seam return ec2f709 also found the 051→052 gravel changes restricted to dry corners and the other eight fields unchanged. The proposed page index remains a separate trial.
+
+053-Cut 2090–95 used -MoonHistoryCut for one frame after three regular shots. No red blocks before or after the cut, so it cannot identify the cause. Keep 2025 and 2046–51 as evidence. F053/O053 and package verification pending.

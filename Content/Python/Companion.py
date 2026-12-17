@@ -39,6 +39,12 @@ assert not paired_face or (not paired_sun and not paired_wind and "-FaceControls
 override_front = "-WindOverrides" in u.SystemLibrary.get_command_line()
 assert not override_front or paired_wind
 pair_audit = "-PairAudit" in u.SystemLibrary.get_command_line()
+shadow_pulse = "-CloudShadowPulse" in u.SystemLibrary.get_command_line()
+if shadow_pulse:
+    assert pair_audit and paired_face and "-unattended" in u.SystemLibrary.get_command_line()
+shadow_var = "r.VolumetricCloud.ShadowMap"
+shadow_start = None
+shadow_step = 0
 balanced = "-PairBalanced" in u.SystemLibrary.get_command_line()
 quality_keys = ["+key G","-key G","+key G","-key G"] if balanced else []
 creek_lenses = "-CreekLensPair" in u.SystemLibrary.get_command_line()
@@ -176,6 +182,11 @@ def check_bank_currents(coasts,course):
 
 def finish():
     global done, deadline
+    if shadow_step==1:
+        # A failed or preempted probe may end inside the pulse. The
+        # disposable editor must never retain a disabled shadow map.
+        editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
+        u.SystemLibrary.execute_console_command(editor.get_editor_world(),shadow_var+" 1")
     done = True
     deadline = time.monotonic() + 10
     if level.is_in_play_in_editor():
@@ -183,6 +194,7 @@ def finish():
 
 def tick(dt):
     global stage, after, start, last, joined, creek_dry
+    global shadow_step, shadow_start
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() > deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -208,6 +220,14 @@ def tick(dt):
             last = f"worlds={len(worlds)}"
             return
         now = gs.get_time_seconds(host)
+        if shadow_start is not None and shadow_step<2:
+            age=now-shadow_start
+            if age>=(.6,1.5)[shadow_step]:
+                value=shadow_step
+                u.SystemLibrary.execute_console_command(host,f"{shadow_var} {value}")
+                assert u.SystemLibrary.get_console_variable_int_value(shadow_var)==value
+                shadow_step+=1
+                u.log(f"GENESIS_SHADOW_PULSE age={age:.4f} enabled={value}")
         if now < after:
             return
         if lens_targets:
@@ -307,6 +327,9 @@ def tick(dt):
             key("+key LeftShift")
             key("+key W")
             if pair_audit:
+                if shadow_pulse:
+                    assert u.SystemLibrary.get_console_variable_int_value(shadow_var)==1
+                    shadow_start=now
                 u.SystemLibrary.execute_console_command(host,"CsvProfile START",local.get_controller())
             after = now + (1.75 if "-HoldSun" in u.SystemLibrary.get_command_line() else 0.)
         elif stage == 1:
@@ -358,6 +381,8 @@ def tick(dt):
         else:
             if pair_audit:
                 u.SystemLibrary.execute_console_command(host,"CsvProfile STOP",local.get_controller())
+                if shadow_pulse:
+                    assert shadow_step==2 and u.SystemLibrary.get_console_variable_int_value(shadow_var)==1
             if island_state(host) != joined or island_state(peer) != joined:
                 raise RuntimeError("Island state changed during paired movement")
             check_meadow(host,peer)
