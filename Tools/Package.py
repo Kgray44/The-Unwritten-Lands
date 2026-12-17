@@ -184,7 +184,7 @@ def enqueue(summary, level, limitations):
             summary=summary,
             map=level,
             limitations=limitations,
-            controls="WASD, mouse, Space, V, Shift, hold RMB to focus, H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD, O photo. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
+            controls="F10 for Settings, Keybinds and Developer. Defaults include WASD, mouse, Space, V, Shift, hold RMB to focus, H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD, O photo. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
             engine="5.9.0-61469031",
             dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS",
             target="Win64 Development",
@@ -330,7 +330,7 @@ def populated_coast(data):
     def layer(mesh):
         return bool(re.search(rf"GENESIS_GROVE SM_{mesh} count=[1-9]\d* ",data))
     meadow = re.search(r"GENESIS_MEADOW eye=[-\d]+/[-\d]+ tiles=[1-9]\d* batches=[1-9]\d* patches=[1-9]\d*\b",data)
-    return layer("(?:Boulder|BoulderFit)") and layer("(?:Spruce|Fir|FirRange)") and (
+    return layer("(?:Boulder|BoulderFit)") and layer("(?:Spruce|Fir|FirRange|FirNanite)") and (
         layer("(?:Grass|Marram)") or bool(meadow))
 
 

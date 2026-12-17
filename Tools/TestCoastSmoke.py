@@ -14,6 +14,7 @@ class TestCoastSmoke(unittest.TestCase):
         self.assertTrue(populated_coast(trees+stone.replace("Fit","")+grass))
         self.assertTrue(populated_coast(trees+stone+tile))
         self.assertTrue(populated_coast(trees.replace("SM_Fir","SM_FirRange")+stone+tile))
+        self.assertTrue(populated_coast(trees.replace("SM_Fir","SM_FirNanite")+stone+tile))
         for bad in (trees+stone,stone+grass,trees+tile,trees+stone+tile.replace("684","0"),
                     trees+stone+tile.replace("16","0"),trees+stone.replace("Fit","Bad")+tile):
             self.assertFalse(populated_coast(bad))

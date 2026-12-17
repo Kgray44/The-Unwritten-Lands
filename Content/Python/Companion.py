@@ -51,7 +51,7 @@ def island_state(world):
     batches = island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent)
     # Camera-local grass is expected to differ. Keep the exact comparison
     # for all persistent obstacles, then check overlapping tiles after motion.
-    if island.get_editor_property("recipe").get_editor_property("version")==2:
+    if island.get_editor_property("recipe").get_editor_property("version") in (2,3):
         grass=island.get_editor_property("grass")
         batches=[b for b in batches if b.get_editor_property("static_mesh")!=grass]
     grove = sorted((b.get_editor_property("static_mesh").get_name(), b.get_instance_count())
@@ -73,7 +73,7 @@ def check_meadow(host,peer):
     samples=[]
     for world in (host,peer):
         island=gs.get_actor_of_class(world,u.Island)
-        if island.get_editor_property("recipe").get_editor_property("version")!=2:
+        if island.get_editor_property("recipe").get_editor_property("version") not in (2,3):
             return
         tiles={}
         for batch in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent):
@@ -158,6 +158,22 @@ def tick(dt):
             joined = island_state(host)
             if island_state(peer) != joined:
                 raise RuntimeError("Host and peer island, terrain or grove differ at possession")
+            coasts=[gs.get_actor_of_class(w,u.Island) for w in (host,peer)]
+            if coasts[0].get_editor_property("recipe").get_editor_property("version")==3:
+                lo,hi=4800.,17200.
+                for _ in range(16):
+                    mid=(lo+hi)*.5
+                    if coasts[0].sample_environment(u.Vector(mid,0,0)).floor_z>0.:
+                        lo=mid
+                    else:
+                        hi=mid
+                wet=0
+                for i in range(48):
+                    left,right=[c.water_at(u.Vector(hi,0,0),i*.25) for c in coasts]
+                    assert left.valid==right.valid and abs(left.surface_z-right.surface_z)<.01
+                    wet+=int(left.valid)
+                assert 0<wet<48
+                u.log(f"GENESIS_SWASH_PAIR PASS wet={wet} dry={48-wet}")
             u.log(f"GENESIS_PAIR joined {last} elapsed_s={time.monotonic()-requested:.3f} "
                   f"terrain={joined[-2]} grove={joined[-1]}")
             pc.toggle_view()

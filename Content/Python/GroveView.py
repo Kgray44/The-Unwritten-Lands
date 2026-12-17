@@ -64,7 +64,7 @@ def tick(dt):
         if start is None:
             island = gs.get_actor_of_class(w,u.Island)
             batch = next(b for b in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent)
-                         if b.get_editor_property("static_mesh").get_name() in ("SM_Fir","SM_Spruce"))
+                         if b.get_editor_property("static_mesh").get_name() in ("SM_Fir","SM_FirRange","SM_FirNanite","SM_Spruce"))
             if "-OpenNeedles" in options:
                 assert "-NeedleTrial" in options
                 material = batch.get_material(0)

@@ -99,7 +99,7 @@ def tick(dt):
                 u.log(f"GENESIS_WADE return x={x:.2f} peak={peak:.2f} extra_cm={peak-old_limit_x:.2f}")
                 stage=4
         elif stage==4 and now-returned>1.3:
-            assert 5000<x<6800 and feet>10 and pawn.character_movement.is_moving_on_ground()
+            assert 4500<x<peak-200 and feet>10 and pawn.character_movement.is_moving_on_ground()
             if "-CoastShots" in options:
                 cmd("Shot")
             u.log(f"GENESIS_WADE PASS dry_x={x:.2f} feet_cm={feet:.2f}")
