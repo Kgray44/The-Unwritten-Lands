@@ -56,13 +56,13 @@ def require(valid):
         raise ValueError("Incomplete or mixed drainage diagnostic")
 
 
-def build(take, key):
+def build(take, key, *, audited=True):
     layout, creek, trace, capacity, digest = SHAPES[key]
     patches, nodes, fans, indices, scratch = layout
     length, triangles, reverse = creek
     version, raw, reaches, candidates = trace
     discharge = None
-    if key == "outlet":
+    if key == "outlet" and audited:
         _, receipt = take(r"GENESIS_DISCHARGE rate_m3_s=0\.23207 sections=685 fit_ms="+FOUR)
         discharge = float(receipt[1])
         require(discharge > 0)
@@ -71,6 +71,10 @@ def build(take, key):
     _, group = take(f"GENESIS_CREEK length_m={re.escape(length)} vertices={nodes} tris={triangles} "
                     f"reverse={reverse} ms="+TWO)
     creek_ms = float(group[1])
+    if not audited:
+        require(key == "outlet" and creek_ms > 0)
+        take(f"GENESIS_ISLAND digest={digest} vertices=66049 sample_ms={TWO} collision_ms={TWO} total_ms={TWO}")
+        return
     _, group = take(f"GENESIS_DRAINAGE version={version} raw_m={re.escape(raw)} trace_ms={FOUR} "
                     f"fit_ms={FOUR} reaches={reaches} candidates={candidates}")
     trace_ms, fit = map(float, group.groups())
@@ -133,7 +137,7 @@ def sequence(text):
     return stream, take
 
 
-def paired(text):
+def paired(text, *, fir_only=False):
     """Verify the promoted outlet geometry in preview, listen host and peer."""
     prefix, suffix = text.split("GENESIS_PAIR joined ")
     # Reuse build() without ever treating a screenshot as a profile. Match the
@@ -141,12 +145,15 @@ def paired(text):
     require(not any(KEY.search(line) for line in suffix.splitlines() if "GENESIS_" in line))
     require("Tracing Screenshot" not in text and "GENESIS_FLOW_AUDIT" not in text)
     stream, take = sequence(prefix)
-    builds = [build(take, "outlet") for _ in range(3)]
+    builds = [build(take, "outlet", audited=not fir_only) for _ in range(3)]
     require(next(stream, None) is None)
     for pattern in (r"GENESIS_SHINGLE count=1784\b", r"GENESIS_GROVE SM_FirNanite count=7357 ",
                     r"GENESIS_STONES count=3128 vertices=74 tiles=1887 radius_cm=490\.1\b"):
         require(len(re.findall(pattern, prefix)) == 3 and not re.search(pattern, suffix))
     require("grove=[('SM_BoulderFit', 1784), ('SM_BoulderFit', 3128), ('SM_FirNanite', 7357)]" in suffix.splitlines()[0])
+    if fir_only:
+        require("GENESIS_BANK_PAIR" not in text)
+        return
     require(re.search(r"GENESIS_BANK_PAIR PASS wet=1836 reverse=16 dry=2916\s*$", prefix, re.M))
     return dict(arm="outlet", capacity_bytes=[9296]*3, checked_nodes=None, builds=builds,
                 walk_ms=[row["walk_ms"] for row in builds], build_ms=[row["creek_ms"] for row in builds])

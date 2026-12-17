@@ -11,7 +11,9 @@ def control(line, arm):
             raise ValueError("Use the fir experiment reader")
         return
     flags = [v.strip('"') for v in line.split() if SELECTOR.search(v)]
-    if arm not in ARMS or flags != ["-SpraysArm="+arm] or "-nativefirlod" in line.lower():
+    if (arm not in ARMS or flags != ["-SpraysArm="+arm] or
+            any(s in line.lower() for s in ("-nativefirlod", "-outlet", "-classiccoast", "-stoneaudit",
+                                             "-ringage", "-ringfixed"))):
         raise ValueError("Missing or mixed fir experiment")
 
 
@@ -21,12 +23,13 @@ def verify(text, arm, recipe, trees):
         return None
     marks = list(re.finditer(r"GENESIS_SPRAYS[^\r\n]*", text, re.I))
     stop = list(re.finditer(r'CSVEvent "Cmd: CsvProfile STOP" \[Frame \d+\]', text))
-    expected = [f"GENESIS_SPRAYS {phase} arm={arm} worlds=2 firs_each=7342 authored_m=145"
+    count = {4: 7342, 5: 7357}.get(recipe)
+    expected = [f"GENESIS_SPRAYS {phase} arm={arm} worlds=2 firs_each={count} authored_m=145"
                 for phase in ("join", "finish")]
-    if (recipe != 4 or trees != [7342] or arm not in ARMS or
+    if (count is None or trees != [count] or arm not in ARMS or
             [m.group().strip() for m in marks] != expected or len(stop) != 1 or
             not text.index("GENESIS_CREEK_PAIR PASS") < marks[0].start() < text.index("GENESIS_PAIR joined ")
             < text.index("Capture started. CSV ID:") < stop[0].start() < marks[1].start()
             < text.index("GENESIS_PAIR PASS local listen server and remote client")):
         raise ValueError("Incomplete or out-of-order fir experiment")
-    return dict(arm=arm, worlds=2, firs_each=7342, authored_m=145)
+    return dict(arm=arm, worlds=2, firs_each=count, authored_m=145)

@@ -20,13 +20,15 @@ def require_flow(command, enabled):
         raise ValueError("Mismatched bank-current control")
 
 
-def paired_recipe(text, *, outlet_saved=False):
+def paired_recipe(text, *, outlet_saved=False, fir_trial=False):
     # Keep the outlet opt-in. A v5 grid hash alone cannot identify the bed. The
     # standard route builds the preview and both PIE worlds before joining.
     islands = list(re.finditer(r"GENESIS_ISLAND\b[^\r\n]*", text))
     if len(islands) != 3 or islands[-1].start() >= text.index("GENESIS_PAIR joined "):
         raise ValueError("Expected three pre-join island builds")
     recipes = {"84252641": 5} if outlet_saved else {"65c76b9b": 3, "6670f321": 4}
+    if fir_trial:
+        recipes = {"6670f321": 4, "84252641": 5}
     observed = []
     for island in islands:
         match = re.match(r"GENESIS_ISLAND digest=([0-9a-f]{8}) vertices=66049\b", island.group())
@@ -148,9 +150,14 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
     meadow = None
     if "GENESIS_PAIR_MEADOW" in text:
         meadow = int(one(r"GENESIS_PAIR_MEADOW host=\d+ peer=\d+ shared=(\d+)"))
-    recipe = paired_recipe(text, outlet_saved=outlet_saved)
+    recipe = paired_recipe(text, outlet_saved=outlet_saved, fir_trial=fir_arm is not None)
     outlet = None
-    if outlet_saved:
+    if fir_arm is not None and recipe == 5:
+        from . import Drainage
+        if creek != dict(nodes=151, midpoints=132):
+            raise ValueError("Expected outlet creek geometry in the 056 fir comparison")
+        Drainage.paired(text, fir_only=True)
+    elif outlet_saved:
         if (not drift_probe or not creek_lens or glint_control or shadow_pulse or reach != "audit"
                 or not flow_control(command) or trees != [7357] or creek != dict(nodes=151, midpoints=132)):
             raise ValueError("Expected the isolated v5 outlet and four observers")

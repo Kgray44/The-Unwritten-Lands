@@ -277,7 +277,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     if view_audit:
         require(scene["recipe"] == 4 and scene["firs"] == 7342)
     require((scene["bank"] is not None) == creek_flow)
-    creek = dict(nodes=151, midpoints=132) if outlet_saved else dict(nodes=152, midpoints=133)
+    creek = dict(nodes=151, midpoints=132) if scene["recipe"] == 5 else dict(nodes=152, midpoints=133)
     require(scene["quality_groups"] == [2]*5 and scene["creek"] == creek)
     text = log.read_text(encoding="utf-8-sig", errors="replace")
     command, = re.findall(r"LogInit: Command Line: (.*)", text)

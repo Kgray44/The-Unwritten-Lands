@@ -62,6 +62,16 @@ class DrainageTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             Pair.paired_recipe(data)
         self.assertEqual(d.paired(data)["builds"][2]["discharge_ms"], 3.1)
+        # The isolated fir route lacks the reach observer but still emits
+        # the ordinary three bed, creek and island receipts under PairAudit.
+        plain = "\n".join(line for line in data.splitlines()
+                          if not any("GENESIS_"+k in line for k in ("DISCHARGE", "REACH", "DRAINAGE", "BANK_PAIR")))
+        self.assertEqual(Pair.paired_recipe(plain, fir_trial=True), 5)
+        d.paired(plain, fir_only=True)
+        with self.assertRaises(ValueError):
+            d.paired(data, fir_only=True)
+        with self.assertRaises(ValueError):
+            d.paired(plain.replace("80321", "71009"), fir_only=True)
         for before, after in (("80321", "71009"), ("3.1000", "10.0000"), ("verify=0", "verify=1"),
                               ("count=1784", "count=17840"), ("685 fit", "686 fit"),
                               ("reaches=166", "reaches=150"), ("7357", "7342"), ("GENESIS_REACH", "other")):
