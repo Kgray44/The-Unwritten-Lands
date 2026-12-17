@@ -21,6 +21,7 @@ tensions = []
 visited = set()
 mirror_step = -1
 mirror_seen = []
+detail, closeups, default_detail = [], [], []
 # Camera moves are local measurements in this disposable test world.
 # yaw from behind, distance cm, height relative to capsule, pitch, role
 frames = [
@@ -133,6 +134,46 @@ def tick(dt):
         assert outfit.hem.z < -32., outfit.hem
         assert (outfit.boots.get_socket_location("ball_l")-pawn.mesh.get_socket_location("ball_l")).length() < .5
         assert abs(outfit.boots.get_material(0).get_scalar_parameter_value("BootWetness")-gear.boot_wetness) < .001
+        if detail:
+            # The camera has already passed the normal fitting and pose.
+            # Hold the actual inspection lens and change only one control at a time.
+            mat = outfit.portrait.get_material(0)
+            idx = len(detail)-1
+            looks = ("reset", "eyes 44615b", "skin 845944", "hair 824223",
+                     "cut 1.80 0.63 1.42", "reset")
+            if idx==len(looks):
+                cmd("Input.-key RightMouseButton")
+                finish(f"PASS hair frames={shots} rain_peak={max(values):.3f} end={values[-1]:.3f} details={idx}")
+                return
+            elapsed = now-detail[-1]
+            if elapsed < (2. if idx==0 else .88):
+                return
+            if len(closeups)==idx:
+                cmd("Wanderer reset")
+                cmd("Wanderer "+looks[idx])
+                closeups.append(now)
+                return
+            if now-closeups[-1]<.48:
+                return
+            fov = pawn.get_component_by_class(u.CameraComponent).get_editor_property("field_of_view")
+            assert abs(fov-45.)<1. and pc.get_view_target()==pawn
+            colors = tuple(tuple(round(getattr(mat.get_vector_parameter_value(label),c),5) for c in "rgb")
+                           for label in ("IrisColor","SkinTone","HairColor"))
+            cut = (round(mat.get_scalar_parameter_value("TipLengthCm"),3),
+                   round(mat.get_scalar_parameter_value("RainClumping"),3),
+                   round(outfit.appearance.hair_response,3))
+            sample = colors+(cut,)
+            if idx==0:
+                default_detail.append(sample)
+            different = [k for k,(v,w) in enumerate(zip(sample,default_detail[0])) if v!=w]
+            assert different==([idx-1] if 1<=idx<=4 else []), (idx,different)
+            if idx==4:
+                assert cut==(1.8,.63,1.42)
+            u.log(f"EMBODY_DETAIL frame={idx} fov={fov:.2f} action={looks[idx]} values={sample}")
+            cmd("Shot")
+            detail.append(now)
+            return
+
         if "-FittingMirror" in args:
             assert "-ExplorerBody" in args and "-PortraitStudy" in args
             # Preview changes on the same local camera, at the settled coast.
@@ -288,6 +329,13 @@ def tick(dt):
                 if "-ExplorerClassicPortrait" not in args:
                     assert max(tensions[8:12]) > .07 and tensions[-1] < max(tensions[8:12]), tensions
                     u.log(f"EMBODY_LIDS PASS peak={max(tensions):.3f} end={tensions[-1]:.3f}")
+                if "-ExplorerDetail" in args:
+                    assert "-ExplorerShots" in args and "-PortraitPose" in args
+                    camera(yaw+110.+183.,69.,58.,0.)
+                    cmd("Input.+key RightMouseButton")
+                    cmd("r.ScreenPercentage 145")
+                    detail.append(now)
+                    return
                 finish(f"PASS hair frames={shots} rain_peak={max(values):.3f} end={values[-1]:.3f}")
                 return
             if phase != last:
