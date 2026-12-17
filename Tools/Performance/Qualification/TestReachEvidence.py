@@ -37,6 +37,13 @@ class Reach(unittest.TestCase):
         self.assertEqual(stock["build_ms"], trial["build_ms"])
         self.assertIsNone(replays.verify("ordinary", None))
 
+    def test_reject_other_load_experiments(self):
+        for flag in ("-GroundImmediate", "-GroundAudit", "-GroundVerify", "-ChannelNodes", "-CreekFlowAudit"):
+            with self.assertRaises(ValueError):
+                replays.control("UE "+flag, "stock")
+        with self.assertRaises(ValueError):
+            replays.verify(LOG+"GENESIS_GROUND_COST", "verify")
+
     def test_reject_mixed_missing_or_failed(self):
         for arm in (None, "stock", "terms"):
             with self.assertRaises(ValueError):

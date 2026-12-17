@@ -155,3 +155,21 @@ No trailing row crossed those thresholds. All five initial cloud-shadow readings
 | 047-Margins | 645 | 21.101 | 17.724 | 0 | 151.102 | 0.869 |
 
 A long opening frame can occur without the high cloud-shadow readings. Keep the pre-join bank diagnostic separate from ordinary runs. **NOT RUN** for causal isolation. `01c58fb` accepts only the two reviewed Companion blobs through 047 and excludes the bank diagnostic from the optional prelude. Both diffs passed generation and syntax checks. The 047 diff passed a dry application. No shared scripts were changed.
+
+## 048 · Slower opening sprint
+
+**PASS** for two stock Tempest routes at 047 and 048. The sprint window begins at raw row five and ends before the W release marker. The remainder includes that marker and stops five rows before the end. These are separate launches with different assets. They cannot isolate a change in performance.
+
+| Observation | 047-Pair | 048-Pair |
+|---|---:|---:|
+| Retained rows | 644 | 611 |
+| Sprint rows | 94 | 83 |
+| Sprint frame p95 ms | 24.255 | 31.920 |
+| Sprint game thread p95 ms | 19.133 | 25.777 |
+| Sprint GPU p95 ms | 18.569 | 17.263 |
+| Sprint exclusive game-thread UI p95 ms | 6.447 | 8.443 |
+| Sprint Slate DrawWindows_Private p95 ms | 0.219 | 0.231 |
+| From release frame p95 ms | 20.590 | 21.739 |
+| From release GPU p95 ms | 17.585 | 17.586 |
+
+On 048, the first two raw frames were 51.07 and 35.45 ms. Eight retained frame intervals exceeded 30 ms, all within raw rows 5–35. None exceeded 33.3 ms. The full retained frame/GPU p95 was 23.959/17.549 ms. Leading cloud-shadow maximum was 0.595 ms. There is no recurrence of the earlier prolonged cloud pattern in this sample. The UI scope includes shared editor work. It does not identify a Wayfinder widget or a cause. Do not sum percentiles across scopes. Compare matching repeats with a scheduler trace and explicit UI/input markers before changing presentation or pacing.

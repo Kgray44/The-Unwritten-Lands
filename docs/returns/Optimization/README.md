@@ -151,3 +151,16 @@ Optimization lead on `codex/optimization-trials` and `codex/optimization-gpu-mem
 | [O04](O04.md#047--river-motion) | **PASS** for sampled current agreement. No isolated shader gain | Test reuse of per-reach data without changing bed, motion or queries |
 
 No change to a live module, gameplay settings, owner assets, main or packaging. Omit the diagnostics to roll back. Keep the 047 bank audit separate from timing controls. The storage guard covers cooperating local writes only. It cannot stop external applications, cloud tasks or processes that never loaded the rule.
+
+## 048 · First river projection trial
+
+Optimization lead on `codex/optimization-reach` owns the new Reach subdirectories under Source/UnwrittenLands/Performance and Tools/Performance. Campaign and reader updates are on `codex/optimization-trials`. Reviewed [Core 048](https://github.com/Kgray44/The-Unwritten-Lands/commit/9c77b3a37942d1730b31127ae6b97904547b2479). Both refinement reviews returned. Core retains shared source, asset, testing and publication authority.
+
+| Return | Result | Next action |
+|---|---|---|
+| [O02 river projections](https://github.com/Kgray44/The-Unwritten-Lands/blob/43684c4f12b69891c3fc149a2b7e99cbff024231/docs/returns/Optimization/O02-Reach.md) · [#17](https://github.com/Kgray44/The-Unwritten-Lands/pull/17) | **PASS** for 855,789 nodes, 34,671 join samples and five tooling checks. The earlier identical projection code was faster in 41 of 48 detached pairs. Median paired savings across three processes were 0.551–1.023 ms, or 7.82–11.92%. Windward adds 8,456 bytes of elements | Verify original digests and look for a repeatable build-time difference using matched stock and active runs |
+| [O04](O04.md#048--reflection-controls-and-generation-timing) | **PASS** for 048 stock route identity. **NOT RUN** for candidate visuals | Inspect Glints across the shallow transition and the returning bend with the active trial |
+| [O03 / O07](O03-Opening.md#048--slower-opening-sprint) | No long cloud-shadow episode. Sprint p95 increased with lower GPU p95 in this observation | Capture a scheduler trace with UI, input and render fences |
+| [O10](O10.md#048--river-trial-isolation) · 2abf55f, f2fba4f | **PASS** for 108 campaign tests, 23 paired log/CSV matches, real stock receipts and simulated diagnostics. **NOT RUN** for live trial receipts | Use three separate arms and keep all other load experiments out |
+
+13,298 of 13,323 retained GPUMem rows had valid local data and remained in the experimental warning band. The earlier conclusion to keep those thresholds advisory still holds. No measured in-game saving, new game launch, owner acceptance or publication. Omit the diff to retain production behavior. Guard checks apply to participating local writes and cannot stop external apps, cloud tasks or already-running processes that never loaded the rule.
