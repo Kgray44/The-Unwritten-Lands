@@ -124,3 +124,16 @@ Optimization lead claims new Ground paths under the performance source and tool 
 | [O03 and O07](O03-Opening.md#043--loam-and-the-paired-stalls) `674552c` | PASS 77 trials tests and 14 paired CSV matches. FAIL pacing on 043 with 19 intervals over 33.3 ms, one on repeat. Duplicate 039 draw column unavailable | Capture scheduler and render fences across the actual controls. Keep the 043 material unchanged |
 
 **NOT RUN** for a new linked module, controlled game timings, visual acceptance or separate client. Active editor, player and compiler use limited local work. All candidate switches default off. Omit the generators, private trials and diagnostics to roll back. Retain Core's previously integrated node walk. The guard covers participating local work and cannot stop external applications, cloud jobs or processes that never loaded it.
+
+## 044–045 · Terrain and the recurring opening stall
+
+Optimization lead on `codex/optimization-trials` and `codex/optimization-terrain-shading`. The new Soil directory under Tools/Performance belongs to O02, O08 and O10. Core remains the integration and packaging owner. Reviewed [045](https://github.com/Kgray44/The-Unwritten-Lands/commit/ba8e2d3756245c277e49ff6e4ed46d0c88309025) after following the 043 Loam and 044 sediment revisions. Visual, optimization and instrumentation subagents returned scoped reviews. No additional renderer, editor, worker or primary edit.
+
+| Return | Status | Next action |
+|---|---|---|
+| [O02](O02.md#core-045-adoption) · #14 | **PASS** for Core adoption of the 1d6ebb9 layout, 15 reports and matching sampled bed digests. 326,628 → 263 region probes. Separate ocean staging remains a trial | Preserve 044 rollback and measure allocation and native cost on comparable runs |
+| [O02 / O08 / O10](https://github.com/Kgray44/The-Unwritten-Lands/blob/2596c21c724c3cf1b707fe15dd4dbc38fe6cf1b4/docs/returns/Optimization/O02-Soil.md) · [#15](https://github.com/Kgray44/The-Unwritten-Lands/pull/15) | **PASS** for 13 offline checks, 303,504 numeric comparisons and two surviving conditional skips per reconstructed graph. Signed zero changed and the nearest path grew. **NOT RUN** for graphics or motion | Keep stock. Compare each parent against its own candidate under matched exposures and movement |
+| [O00](O00.md#045--camera-specific-render-dimensions) · 365d9bc | **PASS** for bounded publication replay and UE 5.9 MSVC syntax. **NOT RUN** for live per-role sizes | Attach one fresh view extension per PIE world, verify coverage and measure overhead |
+| [O03 and O10](O03-Opening.md#045--shadow-depths-and-cloud-residency) · aaf622a, 396b192 | **PASS** for 90 campaign tests and 19 paired capture identities. **FAIL** for opening pacing on 039, 044 and 045 first runs. Only 045 first had over 7 ms ShadowDepths for 209 retained rows | Collect a slow observed start and a smooth control. Compare the zero and five-second prelude arms with equivalent bounded traces through recovery |
+
+Heavy work deferred on the live resource advisory. Hold production changes until matched review. No measured GPU speedup or owner acceptance. Optional source diffs are uninstalled. The local guard applies to cooperating writers and cannot control external applications, cloud tasks or processes that did not load the rule.

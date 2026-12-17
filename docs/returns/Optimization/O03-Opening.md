@@ -88,3 +88,50 @@ The UE CPUUsage_Idle reading was below 0.25 on five of six 041 slow rows, and be
 Each Basepass column had one zero. **FAIL** for pacing on the original 043 run. All 19 slow frames fell on raw rows 144–257, nine before the first Y event and ten after. The repeat had one at raw row 7. The initial 043 frame p95 was 9.022 ms higher than 042, the repeat 1.777 ms higher. Neither establishes a stable regression. The original's 19 slow rows versus the other 501 had median game thread 24.574 vs 17.259 ms, event wait 6.805 vs 3.946 ms, GPU 14.238 vs 15.121 ms, and CPUUsage_Idle 0.702 vs 4.103. Twelve of 19 vs 39 of 501 had positive idle readings below one. The repeat had no such readings. This identifies a useful scheduling trace window. It does not identify a competing process, exact utilization or a particular shader. The original 039 slow subset had a much higher 110.588 ms median GPU time.
 
 The v3 island applies a single bank material to the ground section if the creek bed exists. Loam adds derivative arithmetic on the finest two bands and limits the blended slope. Its relief slider does not guarantee removal of the extra shader work. A candidate can skip only fully faded fine bands, retaining the coarse-slope limiter and gravel mask. The fidelity review found no case in 16,599 finite float32 footprint samples where the third band had faded out but the fourth remained. This is a mathematical observation. **NOT RUN** for a compiled branch, shader occupancy, equivalent motion or matched timings. Keep the current material. A future controlled comparison should use the actual two material references, alternating camera and weather matched runs with independent visual captures and CPU scheduling evidence. CreekReview's material selector is separate from the paired route. Do not compare a shot run with a timing run.
+
+## 044 · Two distinct slow intervals
+
+**FAIL** for sustained pacing in the first [044](https://github.com/Kgray44/The-Unwritten-Lands/commit/7c983b09f7602075e8dc7fb80831eacb577ab03e) paired Tempest run. **PASS** for identity and sequence checks on all 16 archived pairs from 033 through 044, including repeats. `aaf622a` adds [CloudEpisodes](../../../Tools/Performance/Atmosphere/CloudEpisodes.py) to the existing reader. The standard five-row edge trim stays in force. The leading run uses consecutive FrameTime readings above 50 ms from raw index 5. A second statistic finds the longest later run of reported cloud-shadow values above 2 ms. Blank, zero and at-threshold rows break continuity. Record the first 16 sky convolution rows above 5 ms plus the full count. These are diagnostic thresholds chosen after observing the captures. They do not define an acceptance test.
+
+| Paired PIE | Retained | p95 frame / GPU ms | Frames >33.3 ms | Opening >50 ms | Later shadow >2 ms |
+|---|---:|---:|---:|---:|---:|
+| 039 first | 445 | 107.188 / 104.964 | 35 | 35 frames, 4.095 s | None |
+| 039 repeat | 601 | 25.400 / 17.467 | 3 | None | None |
+| 044 first | 334 | 112.493 / 111.600 | 70 | 34 frames, 4.020 s | 174 frames, 4.956 s |
+| 044 repeat | 543 | 26.996 / 16.913 | 1 | None | None |
+
+Only 039 first and 044 first had either a leading >50 ms run or sky convolution samples above 5 ms. Both peaked at raw frame 31 and both had the same nine convolution rows 14, 15, 17, 18, 29, 30, 31, 33 and 34. During the initial sprint, 044 first vs repeat showed median cloud shadow 66.982 vs 0.653 ms, cloud 21.111 vs 0.574 ms, ShadowDepths 4.045 vs 4.065 ms and 514 vs 514 RHI draws. The opening is selective. A general increase in submitted geometry is a poor explanation. CPU, GPU and pass ranges overlap.
+
+| 044 first raw rows | Frame intervals >33.3 ms | Median GPU ms | Cloud shadow ms | Cloud ms | Reconstruction ms |
+|---|---:|---:|---:|---:|---:|
+| [5,39) | 34 | 111.241 | 67.118 | 24.998 | 0.035 |
+| [39,213) | 34 | 25.917 | 11.831 | 1.414 | 0.034 |
+| [213,339) | 2 | 15.422 | 0.825 | 0.712 | 0.036 |
+
+98 of the 174 middle rows exceeded 10 ms of cloud shadow. That span continued through wind restoration at raw 162. The last two intervals shared median reported local/system GPU usage of 4,979.461 / 328.664 MB. Stable reported usage cannot rule out residency, a changing budget or another workload. No scope sum, arbitrary one-frame shift, thermal conclusion, attribution to StreamDeposits or causal warm-cache claim. The first and repeat results are too different for a material comparison.
+
+### Next controlled discriminator
+
+Use the same Windward v3 route, two PIE worlds and eight-second weather transition. First test passive instrumentation overhead. Keep the complete trace from first view through recovery after the second Y. Record both roles' frame IDs, actual sizes, view-state changes, camera cuts, server weather ages and per-light cloud work. The stock CSV View fields can share local player index zero across PIE worlds. They cannot prove the two cameras took the same path. The installed 5.9 cloud shadow path uses temporal filtering only under its specific view-state and weight conditions. A camera cut alone does not prove invalidation.
+
+For a diagnostic only, shift the entire initial command sequence together by five seconds after readiness. Retain all prelude frames and the original command intervals. Compare onset against first draw and first input, with repeated stock and delayed starts in alternating order. Log any earlier exposure or weather drift. The existing HoldSun delay occurs after input and changes a different variable. A separate shadow-off ablation would change appearance and cannot qualify as a comparable improvement. Core owns any such run. **NOT RUN** for controlled reproduction, a fix, or packaged performance. Roll back the offline analysis by omitting the episode fields.
+
+## 045 · Shadow depths and cloud residency
+
+[Core 045](https://github.com/Kgray44/The-Unwritten-Lands/commit/ba8e2d3756245c277e49ff6e4ed46d0c88309025) uses the new creek layout and an optional editor-only cloud mip observer. Three more completed paired Tempest logs matched their CSVs. **FAIL** for opening pacing on 045-Pair. **PASS** for the gameplay probes in all three. `396b192` adds an independent statistic for the longest consecutive run of ShadowDepths above 7 ms. It can overlap both earlier windows.
+
+| Shared PIE | Frames | Frame p95 ms | GPU p95 ms | Over 33.3 ms | Leading >50 ms | ShadowDepths >7 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| 045-Pair | 343 | 120.427 | 119.620 | 37 | 33 rows, 4.184 s | 209 rows, 9.177 s |
+| 045-Cloud with observer | 605 | 23.018 | 17.486 | 0 | None | None |
+| 045-Repeat | 630 | 22.425 | 17.790 | 0 | None | None |
+
+The initial sprint on 045-Pair had median cloud shadow 67.507 ms and cloud 21.578 ms. It also had ShadowDepths 9.898 ms, compared with 3.738 and 3.837 on the two smooth runs. ShadowDepths stayed above 7 ms throughout raw [5,214), median 9.881 ms, falling to 3.798 ms over [214,348). None of the other 18 archived captures crossed 7 ms in a retained row. These empirical thresholds distinguish episodes in this sample. They cannot establish cause. Across raw [45,212), cloud shadow median was 3.103 ms with only one value over 10 ms. Compare 044's 98 such values. The sky-convolution cluster recurred with ten rows and a different frame peak at 28. There is no basis here for simplifying the creek, changing shadow quality or forcing texture residency.
+
+[CloudMips](../../../Tools/Performance/Atmosphere/CloudMips.py) requires `--cloud-mips` to read 045-Cloud. Both five-texture observers used the same world name. Their initial ticks were 1 and 7. Treat them as shared-process observations. CloudPattern, CloudMask and Profile_08 first showed 7/9, 7/11 and 7/9 levels respectively, first requested all levels at engine tick 187 and first showed all at tick 199. The 12-tick observation gap includes polling delay. It does not measure exact IO latency. No CSV tick offset or host/peer mapping is known. The smooth instrumented run shows partial residency can occur without a stall. The slow run had no matching observer.
+
+### Core experiment available
+
+[Prelude](../../../Tools/Performance/Atmosphere/Prelude.py) prints a diff against the exact 044–045 Companion source. Supply `--root` pointing at that checkout. The two optional selectors are `-CloudPrelude=0` and `-CloudPrelude=5`. The five-second arm stays in Slate tick callbacks before any view or input change. It preserves timeout and player-yield handling, checks possession, movement and group drift, and reuses the entire original command sequence and CSV boundaries. Both arms issue the same two Trace.Bookmark commands, TempestReady and TempestInput. The generator starts no trace. Use a separately admitted bounded trace including GPU passes and bookmarks from first view, verify the markers are present, then inspect the pre-input frames. The CSV alone excludes the prelude.
+
+**PASS** for generated Python syntax, dry-apply against Companion blob 53e1db5, mocked state transitions, receipt tests and archive checks. **NOT RUN** for live diagnostic arms or a slow run with cloud residency evidence. Keep observation switches the same across arms, use `--prelude 0` or `--prelude 5` in Opening, and keep material trials separate. Omit the diff and diagnostic flags for rollback.
