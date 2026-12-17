@@ -393,6 +393,8 @@ The initial 065 source composition refused seven stale trial checks. Reviewed up
 
 ## 072 · Host slowdown
 
+[First retained second and updated boots](O00-Opening073.md) · `16b428b`, `a6c922b`, `d609633`. The 073 Host had ten retained intervals above 33.3 ms before the one-second cut and none later. The six-route boot solver replay passed twice with the reviewed #38 inputs. Combined isolated sources passed 544 checks. Keep the trial off pending actual overhead and motion checks.
+
 [O00, O06 and O07](O00-Host072.md) · `bc86e21`, `73ff76c` on Core `4b79855`. All 20 retained intervals over 33.3 ms had a warning reading with critical held. Cloth rose 33% per recorded second. **FAIL** 60 Hz mean. No cause isolated. Keep graphics and scheduling unchanged pending a quiet repeat.
 
 [Windows GT and cloth diagnostic](O00-Work.md) · `747521d` is a separate print-only proposal. The native math, local thread API and isolated overlay passed. [O07](O07.md) extends the solver replay through Embodiment `ae26c44`. Combined source checks passed 434 current and 79 historical tests. Unreal operation and overhead remain **NOT RUN**.
