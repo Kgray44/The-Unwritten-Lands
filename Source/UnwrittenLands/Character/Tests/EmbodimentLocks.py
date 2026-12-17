@@ -60,7 +60,56 @@ def check_surface_motion(cases,p,loose,w,observed):
         assert min(relative)>.005
 
 
-def coverage(cases,lark=False,finch=False):
+def scalp_test(cases,moisture,data,changed):
+    """Radial skin depths at the reshaped upper points and triangle centres."""
+    p,c,faces = (np.asarray(data[key]) for key in ("vertices","colors","faces"))
+    origin = np.array([.35,0.,5.55])
+    skin = np.all(c[:,:3]==0.,axis=1)
+    tri = p[faces[skin[faces].all(axis=1)&(p[faces,2].max(axis=1)>3.)]]-origin
+    inv = np.linalg.inv(tri[np.abs(np.linalg.det(tri))>.0001])
+    # For a ray d and triangle with row matrix M, d M^-1 gives
+    # barycentric weights scaled by inverse distance along the ray.
+    def gap(points):
+        minimum = 1.e6
+        near = (np.linalg.norm((points-origin)/(10.3,7.9,10.35),axis=1)<1.045)
+        directions = points[near]-origin
+        for i in range(0,len(directions),96):
+            rays = directions[i:i+96]
+            b = np.einsum("ij,bjk->ibk",rays,inv)
+            depth = np.where((b>=-1.e-8).all(axis=2),b.sum(axis=2),np.inf).min(axis=1)
+            assert np.isfinite(depth).all()
+            minimum = min(minimum,np.min(np.linalg.norm(rays,axis=1)*(1.-1./depth)))
+        return minimum
+
+    remap = np.full(len(p),-1,dtype=int)
+    remap[changed] = np.arange(changed.sum())
+    inner = remap[faces[changed[faces].all(axis=1)]]
+    v = p[changed].astype(np.float32).astype(float)
+    loose,w = c[changed,2:].T
+    w = np.rint(w*255.)/255.
+    x,y,z = v.T
+    nape = 1.-smooth(-8.,2.,x)
+    fringe = loose*smooth(10.4,12.6,x)*(1.-smooth(4.3,6.3,abs(y)))*(1.-smooth(8.4,10.35,z))
+    flare = loose*smooth(.005,.135,w)*(1.-smooth(.5,.86,w))*smooth(7.4,9.8,abs(y))
+    flare *= (1.-smooth(11.5,15.8,z))*smooth(-5.,3.,x)
+    rim = np.column_stack((x,y,np.full_like(z,.001)))
+    rim /= np.linalg.norm(rim,axis=1)[:,None]
+    curl = (.24+.21*np.sin(.73*x+.84*y+.27*z))*loose
+    low = np.full(2,1.e6)
+    for i,nodes in cases:
+        wet = moisture[i] if moisture is not None else float(i==1 or i>=110)
+        cling = .76*wet
+        pushed = v+sample(v,loose,w,nodes,True)
+        pushed += rim*(w*(curl*(1.-cling)-cling*(.28+.43*loose)))[:,None]
+        pushed[:,0] -= .8*fringe
+        pushed[:,1] -= np.sign(y)*flare*.52*(.84+.16*cling)
+        pushed[:,2] += fringe*(1.31-.15*cling)-w*(.45*loose+cling*.87)*(1.-.85*nape)
+        low = np.minimum(low,[gap(pushed),gap(pushed[inner].mean(axis=1))])
+    print("Reshaped points and triangle centers",len(v),len(inner),"minimum tested radial gaps in mm",(10*low).round(3))
+    assert low.min()>=0.
+
+
+def coverage(cases,lark=False,finch=False,moisture=None):
     data = json.loads(Path("Local/Anatomy/PortraitMesh.json").read_text(encoding="ascii"))
     remove_clear_shell(data)
     if lark:
@@ -93,6 +142,7 @@ def coverage(cases,lark=False,finch=False):
         ratio = np.linalg.norm(new,axis=1)/size
         cos = np.sum(original*new,axis=1)/(ratio*size**2)
         assert cos.min()>.80 and ratio.min()>.40 and ratio.max()<1.5
+        scalp_test(cases,moisture,data,changed)
         print("Finch",changed.sum(),"shaped vertices, triangle area ratio",
               np.array([ratio.min(),ratio.max()]).round(3),"minimum facing",round(cos.min(),3))
     p = np.asarray(data["vertices"])[hair]
@@ -320,6 +370,6 @@ if __name__=="__main__":
     if args.solver and args.control:
         parser.error("Use --control only with --reel")
     cases,wet = (standalone(args.solver),None) if args.solver else reel(args.reel,args.control,args.check_pixels,args.lark,args.finch)
-    coverage(cases,args.lark,args.finch)
+    coverage(cases,args.lark,args.finch,wet)
     jaw(cases,wet,args.lark)
     print("EMBODY_LOCKS PASS",len(cases),"fields on original geometry")

@@ -13,7 +13,7 @@ def _ease(t):
     return t*t*(3.-2.*t)
 
 
-def _fit(point,release):
+def _fit(point,release,tip):
     x,y,z = point
     if z<=4.8:
         return point
@@ -22,8 +22,11 @@ def _fit(point,release):
     # smallest principal radius bounds available clearance from below.
     h = sqrt((dx/10.3)**2+(y/7.9)**2+(dz/10.35)**2)
     room = (h-1.04)*7.9-.12
-    if room<=0.:
+    # Reserve space for the free ends to lie down when soaked.
+    lift = .31*tip*_ease((z-9.)/3.)*_ease((room+.56)/.55)*(1.-_ease((room-.32)/.72))
+    if room<=0. and lift==0.:
         return point
+    room = max(0.,room)
     # Follow the part over the top and behind each ear. Narrow channels
     # break up the highlight. Ease into the inset at the contact boundary.
     along = dx+.31*y+.65*sin(.53*dz+.39*y)
@@ -34,7 +37,7 @@ def _fit(point,release):
     # At the roots use the exact same transformation for both layers.
     # Let the moving arches stand proud without floating at either end.
     inset = ease*(inset-release*(.33*inset+.105))
-    return _add(point,_unit((dx,y,dz)),-inset)
+    return _add(point,_unit((dx,y,dz)),lift-inset)
 
 
 def tailor(data):
@@ -47,12 +50,13 @@ def tailor(data):
             continue
         p = points[i]
         release = loose*_ease((weight-.01)/.33)
-        q = _fit(p,release)
+        tip = loose*_ease((weight-.5)/.45)
+        q = _fit(p,release,tip)
         if p is q:
             continue
         # Transform the authored normals by the cofactor of the local
         # derivative. Retain the smooth normals across UV seams.
-        a,b,c = (_add(_fit(_add(p,e),release),_fit(_add(p,e,-1.),release),-1.) for e in axes)
+        a,b,c = (_add(_fit(_add(p,e),release,tip),_fit(_add(p,e,-1.),release,tip),-1.) for e in axes)
         u,v,w = _cross(b,c),_cross(c,a),_cross(a,b)
         x,y,z = normals[i]
         normals[i] = _unit(tuple(x*d+y*e+z*f for d,e,f in zip(u,v,w)))
