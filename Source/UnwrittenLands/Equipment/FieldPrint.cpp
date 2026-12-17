@@ -11,6 +11,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundWave.h"
 #include "Misc/Paths.h"
+#include "Misc/FileHelper.h"
 #include "UnrealClient.h"
 
 namespace FieldPrint
@@ -53,9 +54,10 @@ FString FFieldPrint::JournalCaption(const FString& Selected,const FBlake3Hash& S
     for (int32 I=10; I<Filename.Len()-4; ++I)
         if (Filename[I]<'0' || Filename[I]>'9') return {};
     const FString White=Lens.Kelvin ? FString::Printf(TEXT("   %d K"),Lens.Kelvin) : FString();
-    const FString Caption=FString::Printf(TEXT("%s   ·   %.0f°   ·   bearing %03d°   ·   %.0f mm   f/%.1f   %.2f m   %+.1f EV%s"),
+    const FString Timed=IntegratedSamples>1 && IntegratedSeconds>0. ? FString::Printf(TEXT("   %.1f s blend"),IntegratedSeconds) : FString();
+    const FString Caption=FString::Printf(TEXT("%s   ·   %.0f°   ·   bearing %03d°   ·   %.0f mm   f/%.1f   %.2f m   %+.1f EV%s%s"),
         *Filename,HorizontalFov,FMath::RoundToInt(FRotator::ClampAxis(Rotation.Yaw))%360,
-        Lens.Mm,Lens.FStop,Lens.FocusCm*.01,Lens.Bias,*White);
+        Lens.Mm,Lens.FStop,Lens.FocusCm*.01,Lens.Bias,*White,*Timed);
     return Caption.Len()<=120 ? Caption : FString();
 }
 
@@ -98,6 +100,9 @@ void UFieldCamera::Shutter(AHorizonController& PC)
     Started=LastRequest=FPlatformTime::Seconds();
     OutputSize=Size;
     RefreshIntent(false);
+#if WITH_EDITOR
+    if (StartStudy(PC)) return;
+#endif
     ShutterFrame=GFrameCounter;
     if (auto* HUD=Cast<AWaymarkHUD>(PC.GetHUD())) HUD->CaptureFrame=ShutterFrame;
     RenderHandle=UGameViewportClient::OnViewportRendered().AddUObject(this,&UFieldCamera::Rendered);
@@ -109,6 +114,9 @@ void UFieldCamera::Rendered(FViewport* Viewport)
 {
     auto* Client=GetWorld()->GetGameViewport();
     if (!Client || Client->Viewport!=Viewport) return;
+#if WITH_EDITOR
+    if (Study) { SampleStudy(Viewport); return; }
+#endif
     UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
     RenderHandle.Reset();
     auto* PC=Driver.Get();
@@ -142,6 +150,15 @@ void UFieldCamera::Rendered(FViewport* Viewport)
 void UFieldCamera::CheckPrint()
 {
     if (!PendingId) return;
+#if WITH_EDITOR
+    if (Study)
+    {
+        if (FPlatformTime::Seconds()-Started>16. || PendingId!=Action.Ticket ||
+            !Looking() || !Driver.IsValid() || !CanvasOwner.IsValid()) StopStudy();
+        else if (auto* HUD=Cast<AWaymarkHUD>(Driver->GetHUD())) HUD->CaptureFrame=GFrameCounter;
+        return;
+    }
+#endif
     if (FPlatformTime::Seconds()-Started>5. || (PendingPath.IsEmpty() && ShutterFrame!=GFrameCounter))
     {
         UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
@@ -152,13 +169,45 @@ void UFieldCamera::CheckPrint()
         return;
     }
     if (PendingPath.IsEmpty() || Verifying || FScreenshotRequest::IsScreenshotRequested()) return;
+    VerifyPrint({});
+}
+
+void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated)
+{
     Verifying=true;
     const uint32 Ticket=PendingId;
     const TWeakObjectPtr<UFieldCamera> Self(this);
-    Async(EAsyncExecution::ThreadPool,[Self,Ticket,Path=PendingPath,Size=OutputSize]{
+    Async(EAsyncExecution::ThreadPool,[Self,Ticket,Path=PendingPath,Size=OutputSize,Pixels=MoveTemp(Integrated)]{
         FBlake3Hash Hash{};
         FieldKit::PrintHistogram Histogram;
-        const bool Ok=FieldPrint::Verify(Path,Size,Hash,Histogram);
+        bool Ok=true;
+#if WITH_EDITOR
+        TOptional<FBlake3Hash> Expected;
+        if (Pixels.Num())
+        {
+            const double Begin=FPlatformTime::Seconds();
+            TArray64<uint8> Bytes;
+            Ok=Pixels.Num()==Size.X*Size.Y &&
+                FImageUtils::CompressImage(Bytes,TEXT("png"),FImageView(Pixels.GetData(),Size.X,Size.Y)) &&
+                Bytes.Num()>0 && Bytes.Num()<32*1024*1024;
+            const double Encoded=FPlatformTime::Seconds();
+            if (Ok)
+            {
+                Expected=FBlake3::HashBuffer(Bytes.GetData(),Bytes.Num());
+                const FString Temp=Path+TEXT(".")+FGuid::NewGuid().ToString()+TEXT(".tmp");
+                auto& Files=IFileManager::Get();
+                Ok=FFileHelper::SaveArrayToFile(Bytes,*Temp,&Files,FILEWRITE_NoReplaceExisting) &&
+                    Files.Move(*Path,*Temp,false,false,false,true);
+                if (!Ok) Files.Delete(*Temp,false,false,true);
+            }
+            UE_LOG(LogTemp,Display,TEXT("FIELD_TIME encodedMs=%.2f publishMs=%.2f bytes=%lld"),
+                1000.*(Encoded-Begin),1000.*(FPlatformTime::Seconds()-Encoded),Bytes.Num());
+        }
+#endif
+        Ok=Ok && FieldPrint::Verify(Path,Size,Hash,Histogram);
+#if WITH_EDITOR
+        if (Expected.IsSet()) Ok=Ok && Hash==Expected.GetValue();
+#endif
         AsyncTask(ENamedThreads::GameThread,[Self,Ticket,Ok,Hash,Histogram]{
             auto* Kit=Self.Get();
             if (!Kit) return;
@@ -195,7 +244,7 @@ void UFieldCamera::CheckPrint()
             }
             if (StillViewing) Kit->Notice(Ok ? TEXT("Photograph saved") : TEXT("Photograph unverified"));
             UE_LOG(LogTemp,Display,TEXT("FIELD_PRINT ok=%d size=%dx%d throughVerificationMs=%.1f"),
-                int(Ok),Kit->OutputSize.X,Kit->OutputSize.Y,(FPlatformTime::Seconds()-Kit->Started)*1000.);
+                int(Ok),Kit->OutputSize.X,Kit->OutputSize.Y,(FPlatformTime::Seconds()-Kit->LastRequest)*1000.);
         });
     });
 }

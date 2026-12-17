@@ -177,6 +177,9 @@ void UFieldCamera::EndFinderFrame()
 
 void UFieldCamera::Release()
 {
+#if WITH_EDITOR
+    StopStudy();
+#endif
     EndFinderFrame();
     if (CanvasOwner.IsValid())
     {
@@ -272,6 +275,11 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         Select(Intent::Held);
         return;
     }
+    if (Action.State==Phase::Viewing && Applied && Fresh(D.LastHistogram))
+    {
+        if (LatestPrint.IsSet() && LatestPrint->Histogram.Pixels) ShowHistogram=!ShowHistogram;
+        else Notice(TEXT("No recent field photograph"));
+    }
     if (Press(EKeys::BackSpace) || Press(EKeys::Gamepad_FaceButton_Right) ||
         (!D.bToggleRaise && (PC.WasInputKeyJustReleased(EKeys::RightMouseButton) ||
                              PC.WasInputKeyJustReleased(EKeys::Gamepad_LeftTrigger))))
@@ -287,11 +295,6 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     if (Action.State!=Phase::Viewing || !Applied) return;
     if (Fresh(D.Display) || Press(EKeys::Gamepad_FaceButton_Top)) Display=(Display+1)%3;
     if (Press(EKeys::Insert)) Grid=!Grid;
-    if (Fresh(D.LastHistogram))
-    {
-        if (LatestPrint.IsSet() && LatestPrint->Histogram.Pixels) ShowHistogram=!ShowHistogram;
-        else Notice(TEXT("No recent field photograph"));
-    }
     if (Fresh(D.ToggleSound) || Press(EKeys::Gamepad_DPad_Down))
     {
         bSilentShutter=!bSilentShutter;

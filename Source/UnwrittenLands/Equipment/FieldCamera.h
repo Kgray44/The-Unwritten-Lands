@@ -33,6 +33,9 @@ struct FFieldPrint
     FVector Position=FVector::ZeroVector;
     FRotator Rotation=FRotator::ZeroRotator;
     FieldKit::Optics Lens;
+    // Nonzero only for time-weighted SDR integrations, never a simulated ISO.
+    double IntegratedSeconds=0.;
+    int32 IntegratedSamples=0;
     float HorizontalFov=0.f;
     FIntPoint Pixels=FIntPoint::ZeroValue;
 };
@@ -197,6 +200,13 @@ private:
     void Focus(AHorizonController& PC);
     void Shutter(AHorizonController& PC);
     void CheckPrint();
+    void VerifyPrint(TArray<FColor>&& Integrated);
+#if WITH_EDITOR
+    TSharedPtr<struct FFieldStudy> Study;
+    void StopStudy();
+    void SampleStudy(FViewport* Viewport);
+    bool StartStudy(AHorizonController& PC);
+#endif
     void Draw(class AHUD* HUD,class UCanvas* Canvas);
 };
 

@@ -62,6 +62,61 @@ def route(world,pc,pawn,kit):
             yield .3
     yield .55
     check(0,False)
+    if "-FieldTimeStudy" in args:
+        import math
+        assert pc.local_walk_state().solo and "-FieldEdges" in args
+        island = gs.get_actor_of_class(world,u.Island)
+        path = island.trace_creek_course()
+        a,b = min(((a,b) for a,b in zip(path,path[1:]) if b.z>=130.),
+                  key=lambda pair:(pair[0].x+pair[1].x)**2+(pair[0].y+pair[1].y)**2)
+        mid = (a+b)*.5
+        heading = math.atan2(b.y-a.y,b.x-a.x)
+        bank = mid+u.Vector(-math.sin(heading),math.cos(heading),0.)*290.
+        sample = island.sample_environment(bank)
+        assert sample.valid and island.sample_environment(mid).water.is_creek
+        pawn.set_actor_location(u.Vector(bank.x,bank.y,sample.floor_z+117.),False,True)
+        pc.set_control_rotation(u.Rotator(roll=0,pitch=-37.,yaw=math.degrees(heading)-47.))
+        yield 1.5
+        yield from tap("V")
+        yield from tap("C")
+        yield .5
+        yield from tap("RightMouseButton")
+        yield 1.
+        check(4,True)
+        yield from tap("F")
+        yield 1.
+        def expose():
+            key("RightShift",True)
+            yield .12
+            yield from tap("LeftMouseButton")
+            key("RightShift",False)
+            check(6,True)
+        yield from expose()
+        yield .45
+        yield from tap("BackSpace")
+        yield .5
+        check(2,True)
+        assert kit.verified_prints==0
+        yield from tap("RightMouseButton")
+        yield 1.
+        yield from shot()
+        yield .75
+        start_world = gs.get_time_seconds(world)
+        yield from expose()
+        until = time.monotonic()+19.
+        while kit.camera_phase()==6 and time.monotonic()<until:
+            yield .1
+        check(4,True)
+        elapsed = gs.get_time_seconds(world)-start_world
+        assert elapsed>=10. and kit.verified_prints==2
+        yield .75
+        yield from shot()
+        yield from tap("C")
+        yield .8
+        check(0,True)
+        assert kit.verified_prints==3
+        u.log(f"FIELD_CREEK PASS elapsedWorld={elapsed:.3f}")
+        return
     if "-FieldFailure" in args:
         definition = kit.get_editor_property("definition")
         original = definition.get_editor_property("instrument")
