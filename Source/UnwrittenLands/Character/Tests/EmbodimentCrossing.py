@@ -38,21 +38,25 @@ class Crossing:
         self.outfit = pawn.get_component_by_class(u.ExplorerWardrobe)
         assert self.gear and self.motion and self.outfit and self.outfit.boots
         assert self.gear.get_editor_property("wet_boots_on_plant")
-        self.track = "-ExplorerTrack" in opts
+        self.welt = "-ExplorerWelt" in opts
+        self.track = "-ExplorerTrack" in opts or self.welt
+        self.early = None
+        self.got_mark = False
         self.lens = "-CreekLens" in opts
         self.shots = 0
         if self.track:
             parent = self.outfit.boots.get_material(0).get_editor_property("parent")
-            assert parent.get_name()=="M_TrackLeather"
+            assert parent.get_name()==("M_WeltLeather" if self.welt else "M_TrackLeather")
             u.log(f"EMBODY_TRACK active={parent.get_name()}")
         if self.lens:
             assert "-ExplorerShots" in opts
             # Match the unobstructed rear camera and stay in third person.
             boom = pawn.get_component_by_class(u.SpringArmComponent)
             mode = u.PropertyAccessChangeNotifyMode.NEVER
-            boom.set_editor_property("target_arm_length",84.,mode)
+            self.pc.toggle_clean_view()
+            boom.set_editor_property("target_arm_length",108.,mode)
             boom.set_editor_property("socket_offset",u.Vector(0,0,0),mode)
-            boom.set_editor_property("target_offset",u.Vector(0,0,-68.),mode)
+            boom.set_editor_property("target_offset",u.Vector(0,0,-77.),mode)
         self.on = "-NoPlantPickup" not in opts
         if not self.on:
             self.gear.set_editor_property("wet_boots_on_plant",False,u.PropertyAccessChangeNotifyMode.NEVER)
@@ -82,7 +86,7 @@ class Crossing:
         self.last_exposure = None
 
     def look(self):
-        self.pc.set_control_rotation(u.Rotator(yaw=self.yaw,pitch=-6. if self.lens else -29.))
+        self.pc.set_control_rotation(u.Rotator(yaw=self.yaw,pitch=-9. if self.lens else -29.))
 
     def input(self,key):
         u.SystemLibrary.execute_console_command(self.world, "Input."+key+"key W", self.pc)
@@ -119,7 +123,32 @@ class Crossing:
             if not self.on:
                 assert abs(l-r)<.0001
             sides = f" left={l:.4f} right={r:.4f}"
-        if self.lens and self.shots<4 and t+.001 >= (.80,1.05,1.45,2.64)[self.shots]:
+            if self.welt:
+                level = material.get_vector_parameter_value("WaterHeightCm")
+                assert abs(level.r-self.gear.boot_waterline_cm.x)<.001
+                assert abs(level.g-self.gear.boot_waterline_cm.y)<.001
+                assert 0.<=min(level.r,level.g)<=max(level.r,level.g)<=44.
+                sides += f" left_cm={level.r:.3f} right_cm={level.g:.3f}"
+        if self.lens and self.track and self.early and self.gear.last_sample!=self.last_exposure and not self.got_mark:
+            # Drive the sample time from the dry-bank side in both recordings,
+            # independent of whether wetting is enabled.
+            is_left,depth = self.early
+            assert not self.gear.water_contact
+            planted,other = (l,r) if is_left else (r,l)
+            assert abs(planted-(min(.18,.03*depth) if self.on else 0.))<.001 and other<.001
+            if self.welt:
+                cm,clear = (level.r,level.g) if is_left else (level.g,level.r)
+                assert abs(cm-(depth if self.on else 0.))<.001 and clear<.001
+            self.got_mark = True
+            self.mark_time = t
+            u.log(f"EMBODY_SPLASH PASS t={t:.4f} body=0{sides}")
+        due = self.shots<4 and t+.001 >= (.80,1.05,1.45,2.64)[self.shots]
+        if self.track and self.shots==1:
+            # Give the renderer two fixed steps to apply the material upload.
+            due = self.got_mark and t-self.mark_time>.03
+            if due:
+                assert not self.gear.water_contact
+        if self.lens and due:
             u.log(f"EMBODY_BOOT_SHOT frame={self.shots} t={t:.4f} wet={wet:.4f}{sides}")
             u.SystemLibrary.execute_console_command(self.world,"Shot",self.pc)
             self.shots += 1
@@ -142,6 +171,8 @@ class Crossing:
                   f"creek={int(s.creek)} depth={depth:.3f} ground={s.ground_wetness:.3f} "
                   f"body={int(self.gear.water_contact)} boots={wet:.4f}")
             self.plants.append((along,depth,s.creek,s.left))
+            if self.track and not self.early and s.creek and depth>.5 and along<0. and not self.gear.water_contact:
+                self.early=(s.left,depth)
         if self.walking and along>=470.:
             self.input("-")
             self.walking = False
@@ -156,7 +187,7 @@ class Crossing:
             # The independent two-log comparison must additionally prove
             # a submerged sole response before the body enters the water.
             if self.lens:
-                assert self.shots==4
+                assert self.shots==4 and (not self.track or self.got_mark)
             u.log(f"EMBODY_BANK start_cm={self.bank:.2f}")
             finish(f"PASS pickup={int(self.on)} plants={len(self.plants)} creek={submerged} "
                    f"peak={self.peak:.4f} stop={along:.2f}")

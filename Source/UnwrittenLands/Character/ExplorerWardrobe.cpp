@@ -798,6 +798,9 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
     {
         BootLeather->SetScalarParameterValue(TEXT("LeftBootWetness"),Gear->LeftBootWetness);
         BootLeather->SetScalarParameterValue(TEXT("RightBootWetness"),Gear->RightBootWetness);
+        if (bUseBootWaterline)
+            BootLeather->SetVectorParameterValue(TEXT("WaterHeightCm"),FLinearColor(
+                float(Gear->BootWaterlineCm.X),float(Gear->BootWaterlineCm.Y),0.f));
     }
     if (!Mantle || !IsValid(Cloak) || !Cloak->IsVisible()) return;
     auto& M=*Mantle;

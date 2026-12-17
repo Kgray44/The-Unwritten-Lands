@@ -106,6 +106,8 @@ public:
     UPROPERTY(EditDefaultsOnly, Category="Fitting")
     TObjectPtr<UMaterialInterface> BootFinish;
     UPROPERTY(EditDefaultsOnly, Category="Fitting")
+    bool bUseBootWaterline = false;
+    UPROPERTY(EditDefaultsOnly, Category="Fitting")
     TObjectPtr<UStaticMesh> PortraitAsset;
     // Optional compatible face material. Leave empty to use the fitted mesh's own finish.
     UPROPERTY(EditDefaultsOnly, Category="Portrait")

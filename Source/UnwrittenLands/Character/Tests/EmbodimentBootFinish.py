@@ -40,10 +40,10 @@ def bindings(u, boots, level):
         yield p.x, names[max(influences, key=lambda b: b.weight).bone_index]
 
 
-def author(u):
+def author(u, welt=False):
     from EmbodimentTailor import ROOT, material
     assets = u.EditorAssetLibrary
-    target = ROOT+"/M_TrackLeather"
+    target = ROOT+("/M_WeltLeather" if welt else "/M_TrackLeather")
     if assets.does_asset_exist(target):
         raise RuntimeError("Preserving existing "+target)
     boots = assets.load_asset(ROOT+"/SK_HillBoots")
@@ -51,7 +51,7 @@ def author(u):
     for level in (0, 1):
         left, right, clearance = check_sides(bindings(u, boots, level))
         u.log(f"EMBODY_BOOTS lod={level} left_pos_x={left} right_neg_x={right} clearance_cm={clearance:.2f}")
-    finish = material(u, track_leather=True)
+    finish = material(u, track_leather=True, welt=welt)
     assert finish and assets.does_asset_exist(target)
 
 
@@ -62,12 +62,13 @@ if __name__ == "__main__":
     location = str(Path(__file__).resolve().parent)
     sys.path.insert(0, location)
     try:
-        assert "-AuthorTrackLeather" in args
-        author(ue)
-        ue.log("EMBODY_AUTHOR PASS M_TrackLeather")
+        assert len(set(args)&{"-AuthorTrackLeather","-AuthorWeltLeather"})==1
+        welt = "-AuthorWeltLeather" in args
+        author(ue,welt)
+        ue.log("EMBODY_AUTHOR PASS "+("M_WeltLeather" if welt else "M_TrackLeather"))
     except Exception:
         ue.log_error(traceback.format_exc())
-        ue.log("EMBODY_AUTHOR FAIL M_TrackLeather")
+        ue.log("EMBODY_AUTHOR FAIL boots")
     finally:
         sys.path.remove(location)
         ue.SystemLibrary.quit_editor()

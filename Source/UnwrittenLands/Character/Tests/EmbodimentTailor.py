@@ -158,6 +158,17 @@ float amount = saturate(footWet < 0. ? Wading : footWet);
 float shaft = smoothstep(1.6,34.,Rest.z);
 float water = lerp(amount*(1.-.18*shaft),saturate(Rain),smoothstep(34.,44.,Rest.z));
 """
+WELT_WATER = """
+// Reference-pose heights in cm keep the tide line on the hide as it flexes.
+float footWet = Rest.x > 0. ? LeftWet : RightWet;
+float amount = saturate(footWet < 0. ? Wading : footWet);
+float markCm = Rest.x > 0. ? Levels.r : Levels.g;
+float uneven = .32*sin(Rest.x*2.26+Rest.y*.43)+.18*sin(Rest.y*3.14);
+float above = smoothstep(markCm-.8,markCm+3.4,Rest.z-.45+uneven);
+float damp = saturate(Rain);
+float water = lerp(max(amount,damp),damp,above);
+water = lerp(water,damp,smoothstep(34.,44.,Rest.z));
+"""
 FINISH = """
 float wet = water*(1.-.13*coarse*tide*(1.-water));
 return saturate(base * Cut.y * (1.+wear) * (1.-(k == 7. ? .11 : lerp(.44,.36,skin))*wet));
@@ -173,8 +184,9 @@ return normalize(float3(fade*finish,1.));
 """
 
 
-def material(u, *, track_leather=False):
-    name = "M_TrackLeather" if track_leather else "M_HillCloth"
+def material(u, *, track_leather=False, welt=False):
+    track_leather = track_leather or welt
+    name = "M_WeltLeather" if welt else "M_TrackLeather" if track_leather else "M_HillCloth"
     assets = u.EditorAssetLibrary
     if assets.does_asset_exist(ROOT+"/"+name):
         if track_leather:
@@ -214,6 +226,9 @@ def material(u, *, track_leather=False):
         water = TRACK_WATER
         wet_inputs.update(LeftWet=scalar("LeftBootWetness", -1.),
                           RightWet=scalar("RightBootWetness", -1.))
+        if welt:
+            water = WELT_WATER
+            wet_inputs["Levels"] = dye("WaterHeightCm",44.,44.,0.)
     uv = node("TextureCoordinate")
     data = node("TextureCoordinate", coordinate_index=1)
     mp = u.MaterialProperty

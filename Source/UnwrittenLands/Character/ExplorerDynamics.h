@@ -62,17 +62,19 @@ inline double SoleDepth(bool WaterValid, double SurfaceZ, double SupportZ)
 struct FBootContact
 {
     double Minimum = 0.;
+    double Height = 0.;
 
     void Record(double Depth)
     {
         if (!std::isfinite(Depth)) return;
+        Height = std::max(Height, std::clamp(Depth,0.,44.));
         Minimum = std::max(Minimum, .18 * std::clamp(Depth / 6., 0., 1.));
     }
 
     double Apply(double Wet, double Seconds)
     {
         const double Pending = Minimum;
-        Minimum = 0.;
+        Minimum = Height = 0.;
         return Seconds > 0. && Seconds <= .25 ? std::max(Wet, Pending) : Wet;
     }
 };
@@ -98,6 +100,28 @@ struct FBootPair
         L=float(Left.Apply(L,Pickup ? Seconds : 0.));
         R=float(Right.Apply(R,Pickup ? Seconds : 0.));
         return std::max(L,R);
+    }
+};
+
+// A higher water mark belongs to one boot until continuous immersion
+// reaches both. Use actual heights in cm, bounded to the boot and cuff.
+struct FWetLine
+{
+    double Left = 0., Right = 0.;
+
+    void Update(const FBootPair& Contacts, double Depth, double Dt, double Rate, bool Pickup)
+    {
+        const double Water=std::isfinite(Depth) ? std::clamp(Depth,0.,44.) : 0.;
+        const bool OnTime=Dt>0. && Dt<=.25;
+        const bool Valid=Dt>0. && std::isfinite(Dt) && std::isfinite(Rate);
+        const double Fade=Valid ? std::exp(-Dt*std::clamp(Rate,0.,1.)*.5) : 1.;
+        Left=std::max(Left*Fade,Water);
+        Right=std::max(Right*Fade,Water);
+        if (Pickup && OnTime)
+        {
+            Left=std::max(Left,Contacts.Left.Height);
+            Right=std::max(Right,Contacts.Right.Height);
+        }
     }
 };
 

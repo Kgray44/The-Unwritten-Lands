@@ -93,6 +93,9 @@ public:
     float LeftBootWetness = 0.f;
     UPROPERTY(BlueprintReadOnly, Category="Fabric")
     float RightBootWetness = 0.f;
+    // X is the left boot and Y the right, in centimetres above the sole.
+    UPROPERTY(BlueprintReadOnly, Transient, Category="Fabric")
+    FVector2D BootWaterlineCm = FVector2D::ZeroVector;
     UPROPERTY(BlueprintReadOnly, Category="Fabric")
     FVector StrapOffset = FVector::ZeroVector;
     UPROPERTY(BlueprintReadOnly, Category="Fabric")
@@ -126,4 +129,5 @@ private:
     double LastSample = -1.;
     FGuid SampleWorld;
     ExplorerDynamics::FBootPair PendingBoot;
+    ExplorerDynamics::FWetLine Waterline;
 };

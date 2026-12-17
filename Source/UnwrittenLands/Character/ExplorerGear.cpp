@@ -205,6 +205,8 @@ void UExplorerGear::TickComponent(float Delta, ELevelTick Type, FActorComponentT
     if (SampleWorld != Island->WorldId)
     {
         SampleWorld = Island->WorldId;
+        Waterline={};
+        BootWaterlineCm=FVector2D::ZeroVector;
         LastFooting = {};
         LastSample = -1.;
         FabricWetness = BootWetness = LeftBootWetness = RightBootWetness = Air.Wetness;
@@ -222,6 +224,8 @@ void UExplorerGear::TickComponent(float Delta, ELevelTick Type, FActorComponentT
     const double Supply = Uptake * Air.Rain + 1.5 * Immersion;
     const float Rate = Wardrobe.IsValid() ? Wardrobe->DryingRate(Air) : Drying;
     FabricWetness = float(ExplorerDynamics::Wetness(FabricWetness, 1., Seconds, Supply, Rate));
+    Waterline.Update(Touch,Depth,Seconds,Rate,bWetBootsOnPlant);
+    BootWaterlineCm=FVector2D(Waterline.Left,Waterline.Right);
     BootWetness = Touch.Sample(LeftBootWetness, RightBootWetness, bWaterContact ? 1. : Air.Rain,
                                 Seconds, bWaterContact ? 3. : Uptake, Rate, bWetBootsOnPlant);
     if (Wardrobe.IsValid()) Wardrobe->Sample(*Island.Get(), Air, Seconds);
