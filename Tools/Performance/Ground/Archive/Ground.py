@@ -30,6 +30,10 @@ FLOOR = (r"LogCharacterMovement: VeryVerbose: \[Role:3\] FindFloor: "
          r"Y=(-?\d{1,7}\.\d+) Z=(\d{1,7}\.\d+)")
 PAIR_FLAGS = "-companiontest -pairaudit -creekpair -expectbalanced -waymarktest -pairedface -winddial -gustdisplay -rainaudit -facecontrols -swelltest -csvgpustats -csvcategories=gpumem"
 SMOKE_FLAGS = "-renderoffscreen -benchmark -fps=60 -seconds=4 -resx=1280 -resy=720 -windowed"
+BED_FLAGS = ("-nothrottling -facecontrols -waymarktest -creekreview -deterministic -fps=30 -depositbed "
+             "-glintsaved -bedfingerprint -wadetest -coastaudio -grovetest -rainaudit -coastshots")
+BED_KEY = re.compile(r"GENESIS_(?:EXPLORER|RILL|BED|CHANNEL)\b")
+LAYOUT = r"GENESIS_BED_LAYOUT planned=1 patches=263 nodes=68465 fans=132 indices=802788 scratch_bytes=68689"
 
 
 def check(valid):
@@ -37,7 +41,7 @@ def check(valid):
         raise ValueError("Unexpected or incomplete B11 evidence")
 
 
-def identity(lines, mode):
+def identity(lines, mode, *, bed=False, current=False):
     def launch(label):
         matches = [line[len(label):] for line in lines if line.startswith(label)]
         check(len(matches) == 1)
@@ -52,11 +56,20 @@ def identity(lines, mode):
     required = SMOKE_FLAGS if smoke else PAIR_FLAGS
     script = "input.+key w" if smoke else "py companion.py"
     flags = command.split()
+    check(not any(f.strip('"').startswith(("-reach", "-budgetprobe", "-creekflowpair", "-cloudprelude",
+                                         "-cloudmips", "-soilarm", "-viewaudit")) for f in flags))
+    if bed:
+        check(not smoke and mode in ("verify", "audit") and current)
+        required, script = BED_FLAGS, "py creekreview.py"
+        allowed = set((BED_FLAGS+" -unattended -nosound -meadowaudit -nosplash -nolivecoding -nop4 "
+                       "-norestoreopenassets -nosourcecontrol -noautorecompile -groundimmediate -ground"+mode).split())
+        check(all(t in allowed or re.fullmatch(r"-modelcontextprotocolport=\d{1,5}", t)
+                  for t in command.replace('-execcmds="py creekreview.py"', '').split() if t.startswith("-")))
     trials = [f for f in flags if f.strip('"').startswith(("-ground", "-channel"))]
     if mode:
         check(mode in ("audit", "verify") and trials.count("-ground"+mode) == 1)
-        check(len(set(trials)) == len(trials) and
-              set(trials) <= {"-ground"+mode, "-groundlayout", "-groundstage"})
+        optional = {"-groundimmediate"} if current else {"-groundlayout", "-groundstage"}
+        check(len(set(trials)) == len(trials) and set(trials) <= {"-ground"+mode} | optional)
     else:
         check(not trials)
     check(all(flags.count(f) == 1 for f in (required + " -unattended -nosound -meadowaudit").split()))
@@ -65,16 +78,25 @@ def identity(lines, mode):
     for kind, suffix in (("IoStore container", '.utoc"'), ("Pak file", ".pak'")):
         check(sum(line.startswith("LogPakFile: Display: Mounted " + kind) and
                   "/Content/Paks/UnwrittenLands-Windows" + suffix in line for line in lines) == int(smoke))
-    return smoke, "-groundlayout" in trials, "-groundstage" in trials
+    stage = "-groundimmediate" not in trials if current and mode else "-groundstage" in trials
+    return smoke, "-groundlayout" in trials, stage
 
 
-def parse(text, *, mode=None):
-    check(len(text) <= LIMIT and text.count("\n") < 10000 and "\0" not in text and not FAULT.search(text))
+def parse(text, *, mode=None, current=False, bed=False):
+    check(len(text) <= LIMIT and text.count("\n") < 10000 and "\0" not in text)
+    # BedFingerprint exits before the screenshot path. Keep these launches
+    # diagnostic only. Never relax the normal timing or actual capture veto.
+    screened = re.sub(r'(?<!\S)-CoastShots(?="*\s|"*$)', "", text, flags=re.I) if bed else text
+    check(not FAULT.search(screened))
     lines = text.rstrip().splitlines()
     check("GENESIS_CHANNEL_" not in text)
     check(lines and sum(l.startswith("Log file open,") for l in lines) == 1)
-    smoke, layout, stage = identity(lines, mode)
-    check(text.count("GENESIS_GROUND_") == (1 if smoke else 3)*int(bool(mode))*(1+int(layout)))
+    smoke, layout, stage = identity(lines, mode, bed=bed, current=current)
+    count = 1 if smoke else 2 if bed else 3
+    check(text.count("GENESIS_GROUND_") == count*int(bool(mode))*(1+int(layout)))
+    check("GENESIS_REACH" not in text and "GENESIS_BANK_PAIR" not in text)
+    if current:
+        check(text.count("GENESIS_BED_LAYOUT") == (0 if smoke else count))
     # Reject hidden or otherwise unmapped movement probes, including during teardown.
     probes = text.count("FindFloor: ")
     check(probes in (240, 241) if smoke else probes == 0)
@@ -82,7 +104,9 @@ def parse(text, *, mode=None):
     builds = iter(island_builds(lines))
     events = []
     for line in lines:
-        key = KEY.search(line) or (SMOKE.search(line) if smoke else None)
+        key = KEY.search(line) or (SMOKE.search(line) if smoke else None) or (BED_KEY.search(line) if bed else None)
+        if current and "GENESIS_BED_LAYOUT" in line:
+            key = re.search("GENESIS_BED_LAYOUT", line)
         if key:
             stamp = STAMP.match(line)
             check(stamp and len(events) < 360)
@@ -101,7 +125,11 @@ def parse(text, *, mode=None):
     shingles = set()
 
     def build(role):
+        if current and not smoke:
+            layout_frame, _, _ = take(LAYOUT)
         frame, _, shingle = take(r"GENESIS_SHINGLE count=(1525|1517|1507)")
+        if current:
+            check((smoke or frame == layout_frame) and shingle[1] == "1507")
         shingles.add(int(shingle[1]))
 
         def same(pattern):
@@ -109,7 +137,8 @@ def parse(text, *, mode=None):
             check(current == frame)
             return match
 
-        creek = milliseconds(same(r"GENESIS_CREEK length_m=219\.20 vertices=68465 tris=21505 reverse=309 ms=" + MS)[1])
+        reverse = 301 if current else 309
+        creek = milliseconds(same(rf"GENESIS_CREEK length_m=219\.20 vertices=68465 tris=21505 reverse={reverse} ms=" + MS)[1])
         if layout:
             same("GENESIS_GROUND_LAYOUT active=1 patches=263 nodes=68465 fans=132 indices=802788")
         sea = milliseconds(same(r"GENESIS_SEA vertices=81192 triangles=161358 depth_m=5\.00 build_ms=" + MS)[1])
@@ -124,7 +153,7 @@ def parse(text, *, mode=None):
         # Creek is inside sample. Only disjoint phases enter the rounding check.
         check(0 < creek <= sample and min(mesh, sea) > 0 and sample + mesh + sea + batch_ms <= total + .05)
         roles[role] = dict(creek_inside_sample_ms=creek, sample_ms=sample, ground_mesh_ms=mesh,
-                           combined_ground_ms=round(sample + mesh, 2), island_total_ms=total)
+                           combined_ground_ms=round(sample + mesh, 2), ocean_ms=sea, island_total_ms=total)
         if mode == "verify":
             # Digests are compared locally. Verification timings do not qualify.
             key = same(rf"GENESIS_GROUND_CHECK stage={int(stage)} ground=([A-Fa-f0-9]{{40}}) "
@@ -132,12 +161,17 @@ def parse(text, *, mode=None):
             check(key[1] != key[2] and all(len(set(k)) > 1 for k in key.groups()))
             roles[role] = dict(ground=key[1], sea=key[2])
         elif mode == "audit":
+            scope = r" scope_ms=(\d{1,7}\.\d{4})" if current else ""
             values = same(rf"GENESIS_GROUND_COST stage={int(stage)} " +
                           "".join(k + r"_ms=(\d{1,7}\.\d{4}) " for k in ("hash", "register", "section", "soil")) +
                           r"body_registered=(-1|[0-3]) body_section=(-1|[0-3]) " +
-                          r"bytes_section=(\d{1,10}) bytes_ocean=(\d{1,10}) bytes_populate=(\d{1,10})")
+                          r"bytes_section=(\d{1,10}) bytes_ocean=(\d{1,10}) bytes_populate=(\d{1,10})" + scope)
             key_ms, registration, section, soil = map(float, values.groups()[:4])
-            before, after, ground_b, ocean_b, populate_b = map(int, values.groups()[4:])
+            before, after, ground_b, ocean_b, populate_b = map(int, values.groups()[4:9])
+            if current:
+                elapsed = float(values[10])
+                check(elapsed+.0051 >= total)
+                roles[role]["scope_ms"] = elapsed
             check(creek + key_ms + registration <= sample + .02)
             check(0 < section <= section + soil <= mesh + .01)
             check(all(0 < b <= (1 << 30) for b in (ground_b, ocean_b, populate_b)))
@@ -150,7 +184,24 @@ def parse(text, *, mode=None):
                                bytes_section=ground_b, bytes_ocean=ocean_b, bytes_populate=populate_b)
         return frame
 
-    if smoke:
+    if bed:
+        take(r'Cmd: MAP LOAD FILE=".+/L_Windward\.umap".*')
+        check(build("preview") == 0)
+        take(r"LogWorld: Bringing World .+/UEDPIE_0_L_Windward\.L_Windward up for play .*")
+        game = build("pie_solo")
+        pawn, _, _ = take(r"GENESIS_EXPLORER installed pawn=BP_ThirdPersonCharacter_C_\d+ role=3")
+        ready, _, _ = take(r"GENESIS_RILL recipe \(1166, 512\.0, 84\.0, 3\)")
+        check(0 < game <= pawn <= ready)
+        def at_check(pattern):
+            frame, _, match = take(pattern)
+            check(frame == ready)
+            return match
+        at_check(r"GENESIS_RILL reverse=92 width_cm=140\.\.550")
+        bed_hash, channel_hash = [at_check("GENESIS_"+tag+r" digest=([a-f0-9]{64})")[1]
+                                  for tag in ("BED", "CHANNEL")]
+        check(bed_hash != channel_hash and all(len(set(h)) > 1 for h in (bed_hash, channel_hash)))
+        at_check("GENESIS_BED PASS")
+    elif smoke:
         take(r"LogLoad: LoadMap: " + MAP + r"(?:\?.*)?")
         take(r"LogWorld: Bringing World " + MAP + r"\.L_Windward up for play .*")
         check(build("packaged_development") == 0)
@@ -181,6 +232,8 @@ def parse(text, *, mode=None):
     take(r"Log file closed, \d\d/\d\d/\d\d \d\d:\d\d:\d\d")
     check(next(records, None) is None and next(builds, None) is None and lines[-1].endswith(events[-1][0]))
     report = dict(shingle_count=shingles.pop(), roles=roles, warnings=text.count(": Warning:"))
+    if bed:
+        report.update(bed=bed_hash, channel=channel_hash, started=events[0][2])
     if mode:
         report.update(mode=mode, layout=layout, stage=stage)
     return report
@@ -212,13 +265,13 @@ def motion(take, pawn, probes):
     take(r"LogCore: Engine exit requested \(reason: EngineExit\(\) was called.*\)")
 
 
-def read(path, *, mode=None):
+def read(path, *, mode=None, current=False, bed=False):
     path = Path(path)
     check(path.is_file() and path.stat().st_size <= LIMIT)
     with path.open("rb") as stream:
         data = stream.read(LIMIT + 1)
     check(len(data) <= LIMIT)
-    return parse(data.decode("utf-8-sig"), mode=mode)
+    return parse(data.decode("utf-8-sig"), mode=mode, current=current, bed=bed)
 
 
 def compare(first, second):
@@ -241,15 +294,16 @@ if __name__ == "__main__":
     parser.add_argument("log")
     parser.add_argument("other", nargs="?")
     parser.add_argument("--mode", choices=("audit", "verify"))
+    parser.add_argument("--current", action="store_true", help="047+ flow counts and 049 probe format")
     args = parser.parse_args()
     try:
-        result = read(args.log, mode=args.mode)
+        result = read(args.log, mode=args.mode, current=args.current)
         if args.mode == "verify":
             check(args.other)
-            result = verify(result, read(args.other, mode="verify"))
+            result = verify(result, read(args.other, mode="verify", current=args.current))
         elif args.other:
             check(not args.mode)
-            result = compare(result, read(args.other))
+            result = compare(result, read(args.other, current=args.current))
         print(json.dumps(result, indent=2, allow_nan=False))
     except (OSError, ValueError, TypeError, KeyError, IndexError):
         parser.error("Incomplete, incompatible or unavailable B11 archives")
