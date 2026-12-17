@@ -11,6 +11,9 @@ args=u.SystemLibrary.get_command_line()
 assert all(flag in args for flag in ("-CreekReview","-WaymarkTest","-unattended"))
 timing="-WakeProfile" in args
 side_view="-WakeSide" in args
+step_review="-StepReview" in args
+if step_review:
+    assert "-WakeReview" in args and "-WadeTest" in args and not side_view and not timing
 pullback="-StreamPullback" in args
 creek_faces="-CreekFaces" in args
 rain_sequence="-CreekRainSequence" in args
@@ -317,6 +320,35 @@ def tick(dt):
                     gaps=sum(not island.water_at(p,i*.2).valid for i in range(120) for p in points)
                     u.log(f"GENESIS_THROAT samples={len(points)*120} dry={gaps}")
                     assert not gaps and dev<.12
+                    if "-OutletSpan" in args:
+                        # A single wet centreline can miss a pinched mouth.
+                        # Measure both sides at the trough and crest of the
+                        # same 24 s interval. Outer sand may legitimately dry.
+                        side=u.Vector(-direction.y,direction.x,0.)
+                        stations=[mouth+direction*(j*25.) for j in range(85)]
+                        low,high=(fn(range(120),key=lambda i:island.water_at(mouth,i*.2).surface_z)
+                                  for fn in (min,max))
+                        for phase in sorted({low,high,*range(0,120,10)}):
+                            widths=[]
+                            boundaries=[]
+                            for p in stations:
+                                half=[]
+                                for sign in (-1.,1.):
+                                    reach=0
+                                    for j in range(1,13):
+                                        w=island.water_at(p+side*(j*sign*12.5),phase*.2)
+                                        if not w.valid:
+                                            break
+                                        reach=j
+                                    half.append(reach)
+                                widths.append(sum(half)*12.5)
+                                boundaries.append(island.water_at(p,phase*.2))
+                            switches=[abs(a.surface_z-b.surface_z) for a,b in zip(boundaries,boundaries[1:])
+                                      if a.is_creek!=b.is_creek]
+                            u.log(f"GENESIS_OUTLET_SPAN t={phase*.2:.1f} min_cm={min(widths):.1f} "
+                                  f"at_m={widths.index(min(widths))*.25:.2f} crossings={len(switches)} "
+                                  f"max_step_cm={max(switches,default=0.):.2f}")
+                            assert min(widths)>0. and not boundaries[-1].is_creek
             if shelf_view:
                 index,side,offset=map(int,shelf_view.split(","))
                 assert 0<=index<len(choices) and side in (-1,1) and 60<=offset<=550
@@ -390,8 +422,9 @@ def tick(dt):
                         island.set_editor_property("transition_seconds",4.)
                         footfalls=footfalls[-1:]
                     pc.toggle_clean_view()
-                if side_view:
-                    footfalls=footfalls[-1:]*3
+                if side_view or step_review:
+                    if side_view:
+                        footfalls=footfalls[-1:]*3
                     stream=next(c.get_material(0) for c in island.get_components_by_class(u.ProceduralMeshComponent)
                                 if isinstance(c.get_material(0),u.MaterialInstanceDynamic)
                                 and c.get_material(0).get_editor_property("parent")==island.get_editor_property("creek_material"))
@@ -579,15 +612,15 @@ def tick(dt):
             rad=math.radians(heading)
             stand(target-u.Vector(math.cos(rad),math.sin(rad),0.)*12.)
             look(heading,-42.)
-            if side_view:
-                # Hold the lens still in PIE. The movement heading remains
-                # downstream, independent of which bank faces the light.
+            if side_view or step_review:
+                # Hold the lens still in PIE. Choose the lit bank without
+                # changing the walker heading.
                 sun=gs.get_actor_of_class(world,u.DirectionalLight)
                 ray=sun.get_actor_forward_vector()
                 across=u.Vector(-math.sin(rad),math.cos(rad),0.)
                 sign=1. if ray.x*across.x+ray.y*across.y>=0. else -1.
                 aim=u.Vector(target.x,target.y,island.water_at(target,now).surface_z)
-                eye=aim-across*(sign*118.)+u.Vector(0.,0.,139.)
+                eye=aim-across*(sign*118.)+u.Vector(0.,0.,58. if step_review else 139.)
                 lens=pawn.get_component_by_class(u.CameraComponent)
                 lens.set_absolute(True,True,False)
                 lens.set_world_location_and_rotation(eye,u.MathLibrary.find_look_at_rotation(eye,aim),False,True)
@@ -607,7 +640,7 @@ def tick(dt):
         elif stage==43 and t>=.18:
             send("Input.-key W")
             stage=44
-            if side_view:
+            if side_view or step_review:
                 # Read the actual material write, independent of the delay
                 # between pressing W and the first moving contact.
                 stamp,contact=max((stream.get_vector_parameter_value("Wake"+key).b,"Wake"+key)
@@ -618,8 +651,12 @@ def tick(dt):
                 current=island.water_at(p,now).particle_velocity
                 camera=gs.get_player_camera_manager(world,0)
                 u.log(f"GENESIS_WAKE {contact} at={p} current={current} fov={camera.get_fov_angle()}")
-                delay=(.25,.50,.75)[2-len(footfalls)]
-                stage=46
+                if step_review:
+                    assert island.water_at(p,stamp).is_creek
+                    assert math.hypot(anchor.x-p.x,anchor.y-p.y)<140.
+                else:
+                    delay=(.25,.50,.75)[2-len(footfalls)]
+                    stage=46
         elif stage==46 and now-stamp>=delay:
             assert now-stamp<delay+.06
             assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
@@ -643,7 +680,7 @@ def tick(dt):
             send("Shot")
             stage+=1
             settle=time.monotonic()
-        elif stage==44 and shot<4 and t>=(.23,.39,.59,.86)[shot]:
+        elif stage==44 and shot<4 and t>=((.18,.25,.35,.50) if step_review else (.23,.39,.59,.86))[shot]:
             assert (pawn.get_actor_location()-anchor).length()>2.
             u.log(f"GENESIS_WAKE case={case} sample={shot} step_s={t:.3f}")
             if not timing:

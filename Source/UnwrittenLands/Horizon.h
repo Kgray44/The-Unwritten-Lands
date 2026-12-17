@@ -475,6 +475,7 @@ private:
         FVector DryPosition = FVector::ZeroVector;
         FVector LastRing = FVector::ZeroVector;
         double RingTime = -10.;
+        int32 LastFoot = INDEX_NONE;
         bool HasLanding = false;
     };
     TMap<TWeakObjectPtr<ACharacter>, FShoreTrack> ShoreTracks;

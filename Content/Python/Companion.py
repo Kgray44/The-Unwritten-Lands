@@ -49,6 +49,13 @@ override_front = "-WindOverrides" in u.SystemLibrary.get_command_line()
 assert not override_front or paired_wind
 pair_audit = "-PairAudit" in u.SystemLibrary.get_command_line()
 shadow_pulse = "-CloudShadowPulse" in u.SystemLibrary.get_command_line()
+grass_pulse = "-MeadowPulse" in u.SystemLibrary.get_command_line()
+grass_start = None
+grass_phase = 0
+grass_batches = []
+if grass_pulse:
+    assert pair_audit and wind_dial and not shadow_pulse
+    assert "-unattended" in u.SystemLibrary.get_command_line()
 if shadow_pulse:
     assert pair_audit and paired_face and "-unattended" in u.SystemLibrary.get_command_line()
 shadow_var = "r.VolumetricCloud.ShadowMap"
@@ -194,6 +201,10 @@ def check_bank_currents(coasts,course):
 
 def finish():
     global done, deadline
+    for batch,count in grass_batches:
+        if u.SystemLibrary.is_valid(batch):
+            batch.set_visibility(True)
+    grass_batches.clear()
     if shadow_step==1:
         # A failed or preempted probe may end inside the pulse. The
         # disposable editor must never retain a disabled shadow map.
@@ -207,6 +218,7 @@ def finish():
 def tick(dt):
     global stage, after, start, last, joined, creek_dry
     global shadow_step, shadow_start
+    global grass_start, grass_phase
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() > deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -232,6 +244,31 @@ def tick(dt):
             last = f"worlds={len(worlds)}"
             return
         now = gs.get_time_seconds(host)
+        if grass_start is not None and grass_phase<4:
+            age=now-grass_start
+            if age>=(3.3,5.3,7.6,9.6)[grass_phase]:
+                # Toggle only rendering in this disposable PIE session.
+                # Keep the planted instances, colliders and wind update alive.
+                current=[]
+                for world in (host,peer):
+                    island=gs.get_actor_of_class(world,u.Island)
+                    mesh=island.get_editor_property("grass")
+                    for batch in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent):
+                        if batch.get_editor_property("static_mesh")==mesh:
+                            current.append((batch,batch.get_instance_count()))
+                assert current
+                if grass_phase==0:
+                    assert all(batch.is_visible() for batch,_ in current)
+                    grass_batches.extend(current)
+                else:
+                    assert dict(current)==dict(grass_batches), "meadow streamed during pulse"
+                visible=bool(grass_phase%2)
+                for batch,_ in grass_batches:
+                    batch.set_visibility(visible)
+                    assert batch.is_visible()==visible
+                grass_phase+=1
+                size=sum(n for _,n in current)
+                u.log(f"GENESIS_MEADOW_PULSE age={age:.4f} visible={int(visible)} batches={len(current)} patches={size}")
         if shadow_start is not None and shadow_step<2:
             age=now-shadow_start
             if age>=(.6,1.5)[shadow_step]:
@@ -343,6 +380,8 @@ def tick(dt):
                     assert u.SystemLibrary.get_console_variable_int_value(shadow_var)==1
                     shadow_start=now
                 u.SystemLibrary.execute_console_command(host,"CsvProfile START",local.get_controller())
+                if grass_pulse:
+                    grass_start=now
             after = now + (1.75 if "-HoldSun" in u.SystemLibrary.get_command_line() else 0.)
         elif stage == 1:
             if rain_dial:
@@ -393,6 +432,8 @@ def tick(dt):
         else:
             if pair_audit:
                 u.SystemLibrary.execute_console_command(host,"CsvProfile STOP",local.get_controller())
+                if grass_pulse:
+                    assert grass_phase==4
                 if shadow_pulse:
                     assert shadow_step==2 and u.SystemLibrary.get_console_variable_int_value(shadow_var)==1
             if island_state(host) != joined or island_state(peer) != joined:

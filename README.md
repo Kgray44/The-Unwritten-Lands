@@ -74,6 +74,8 @@ Use **Settings → Interface → Field display → Expedition**, then **Apply**.
 
 As host, press **R** to start a shower and **P** to hide the instruments. Look down at a bend from the bank. Watch the ripples spread and drift past a submerged stone, then compare them with a sheltered patch where the current turns back. As the rain continues, watch the water creep up the gravel.
 
+Wade upstream, then turn and follow the current. Watch where the spray leaves each foot and how it drifts downstream. At the outlet, watch incoming foam split around the outflow as the waves recede.
+
 ### Measuring a crossing
 
 In a Development build, open **Settings → Developer → Performance**. Choose **Start capture**, enable **In-game graph** if desired and return to the field. Walk through the creek in both directions. Return to **Performance**, choose **Stop capture** and open **Frame report**. The report covers up to 512 recent engine frame intervals. Display refresh and input latency require separate measurements. Capture is off by default. Keep photography separate from timing runs.

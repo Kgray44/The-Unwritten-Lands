@@ -305,7 +305,7 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
             const double Width=Part ? FMath::Clamp((Gap-3.)*(.005+.00148*Rand(3)),.10,.56) : .84+.62*Rand(3);
             const double Breadth=Part ? FMath::Max(.26+.17*Rand(6),Width*1.65) : Width*(.78+.4*Rand(6));
             const double Height=Habitat.Height*(Part ? .31+.32*Rand(4)+.18*Pocket : .74+.52*Rand(4));
-            FRotator Rot(0.,Part ? 45.*Face : 360.*Rand(5),0.);
+            FRotator Rot(0.,Part ? Coast::StoneOutline::Yaw(Face) : 360.*Rand(5),0.);
             if (FollowGrassSlope)
             {
                 // On sloping ground, match the grade along the face. Grow

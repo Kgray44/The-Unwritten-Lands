@@ -2,6 +2,7 @@
 #include "Horizon.h"
 #include "CoastGust.h"
 #include "CoastRain.h"
+#include "CoastStep.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
@@ -16,24 +17,36 @@ USpindrift::USpindrift(const FObjectInitializer& Initializer) : Super(Initialize
     SetCanEverAffectNavigation(false);
 }
 
-void USpindrift::Footfall(FVector Contact,FVector Velocity)
+void USpindrift::Footfall(FVector Contact,FVector Velocity,const FCoastalWater& Water)
 {
     const auto* Camera=UGameplayStatics::GetPlayerCameraManager(this,0);
     if (!Camera || FVector::DistSquared(Camera->GetCameraLocation(),Contact)>2400.*2400.) return;
     const FVector Ahead=Velocity.GetSafeNormal2D(), Side=FVector::UpVector^Ahead;
-    const double Speed=FMath::Clamp(Velocity.Size2D()*.002,.45,1.38);
-    const int32 Number=FMath::Min(Budget-Drops.Num(),int32(38.*Speed));
+    // The existing shore query already includes runoff, local heading
+    // and backflow. Spray inherits current only at release, then air
+    // drag, wind and gravity take over as for wave spray.
+    const auto& Flow=Water.ParticleVelocity;
+    const double Pace=FMath::Clamp(Velocity.Size2D()*.002,.45,1.38);
+    const auto Splash=Water.IsCreek
+        ? Coast::CreekStep(Velocity.X,Velocity.Y,Flow.X,Flow.Y,Water.MeanDepth)
+        : Coast::StepSpray{Pace,0.,0.,int32(38.*Pace)};
+    const FVector Carry(Splash.CarryX,Splash.CarryY,0.);
+    const int32 Number=FMath::Min(Budget-Drops.Num(),Splash.Count);
     auto Rand=[&](float A,float B){return float(ImpactStream.FRandRange(A,B));};
     for (int32 I=0; I<Number; ++I)
     {
         const float Lateral=Rand(-1.f,1.f);
-        const FVector Origin=Contact+Side*(Lateral*13.)+Ahead*Rand(-11.,10.);
+        const FVector Origin=Contact+Side*(Lateral*(Water.IsCreek ? 6. : 13.))+Ahead*Rand(-11.,10.);
         const FVector V=Side*(Lateral*Rand(85.,225.))+Ahead*Rand(-102.,138.)+FVector::UpVector*Rand(86.,287.);
-        Drops.Add({Origin,V*Speed,-Rand(.0f,.069f),Rand(.18f,.51f),Rand(.71f,2.18f),
-                   Rand(.56f,.92f),Rand(.09f,.32f),Lateral*.34f,false});
+        // Foot spray is seen within a metre of the first-person camera.
+        // Reserve the larger glints for distant whitecaps.
+        const float SizeScale=Water.IsCreek ? .63f : 1.f;
+        Drops.Add({Origin,V*Splash.Gain+Carry,-Rand(.0f,.069f),Rand(.18f,.51f),SizeScale*Rand(.71f,2.18f),
+                   Rand(.56f,.92f),Rand(.09f,.32f),Lateral*.34f,false,Water.IsCreek});
     }
     if (FParse::Param(FCommandLine::Get(),TEXT("WadeTest")))
-        UE_LOG(LogTemp,Display,TEXT("GENESIS_FOOTFALL emitted=%d speed=%.1f"),Number,Velocity.Size2D());
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_FOOTFALL emitted=%d speed=%.1f creek=%d depth_cm=%.2f current_cm_s=%.2f/%.2f along_cm_s=%.2f carry_cm_s=%.2f/%.2f gain=%.4f"),
+            Number,Velocity.Size2D(),Water.IsCreek,Water.MeanDepth,Flow.X,Flow.Y,Flow|Ahead,Carry.X,Carry.Y,Splash.Gain);
 }
 
 void USpindrift::Prepare()
@@ -168,8 +181,10 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
         const FVector Y=Transform.InverseTransformVector((Forward ^ Along)*Size*(.78-.39*Stretch));
         // Let thin veils blend with the distant hillside. Very close
         // droplets fade away instead of covering the observer's view.
-        const float NearFade=FMath::SmoothStep(80.f,350.f,float((D.P-Eye)|Forward));
-        const float Tint=Light*(D.Mist?.56f:1.f);
+        const float EyeDepth=float((D.P-Eye)|Forward);
+        const float NearFade=D.CreekStrike ? FMath::SmoothStep(38.f,145.f,EyeDepth)
+                                          : FMath::SmoothStep(80.f,350.f,EyeDepth);
+        const float Tint=Light*(D.Mist ? .56f : D.CreekStrike ? .55f : 1.f);
         const FColor C=FLinearColor(Tint*.82f,Tint*.91f,Tint,D.Opacity*Fade*NearFade).ToFColor(false);
         for (int j=0;j<4;++j)
         {

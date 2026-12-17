@@ -44,4 +44,14 @@ inline double TidalShift(double d,double z,double rise,double wave)
     return Mix(running,tide,Ramp(.46,1.25,d))-z;
     // TIDAL_END
 }
+
+// The ocean adds a long swell to the shared runup. A flat 3.5 cm
+// overlap can break the surface again offshore as the swell recedes.
+// Sink the render lattice with the same depth envelope as Surface().
+// Cover the limited spectrum (.58 m at gain 1, maximum gain 2) plus
+// allowance for the horizontal wave offset and triangle interpolation.
+inline double SwellClearance(double depth)
+{
+    return 1.40*Ramp(0.,4.,depth)*Ramp(.46,1.25,depth);
+}
 }

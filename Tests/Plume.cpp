@@ -9,7 +9,7 @@ int main()
     assert(out.Jet(119.,-16.)>.8 && out.Jet(119.,0.)==0. && out.Jet(143.,-16.)==0.);
     const Plume turn{0.,0.,0.,1.,.232};
     assert(std::abs(turn.Jet(-1.,5.)-out.Jet(124.,-15.))<1.e-10);
-    int gaps=0,filled=0,changed=0;
+    int gaps=0,filled=0,changed=0,exposed=0,breaks=0;
     for (double gain : {0.,.55,1.,2.})
     for (int i=0;i<720;++i)
     {
@@ -35,8 +35,17 @@ int main()
             if (d>=1.25) assert(std::abs(top-crest+.035)<1.e-6);
             if (std::max(old,wave)<=bed) ++gaps;
             if (std::max(top,crest)<=bed) ++filled;
+            if (d<=.46) assert(SwellClearance(d)==0.);
+            if (d>=1.25)
+            {
+                const auto surface=ShorePoint(x,-16.,t,d,gain,.65,true,1.,.35,out);
+                exposed+=top>surface.Height;
+                breaks+=top-SwellClearance(d)>surface.Height;
+            }
         }
     }
     std::printf("Plume disconnected before=%d after=%d changed=%d\n",gaps,filled,changed);
     assert(gaps>0 && filled==0 && changed>100);
+    std::printf("Offshore exposures before=%d after=%d\n",exposed,breaks);
+    assert(exposed>0 && breaks==0);
 }

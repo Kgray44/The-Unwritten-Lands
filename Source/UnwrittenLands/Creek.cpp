@@ -202,7 +202,14 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         CreekNodes.Add(Key,FVector4f(float(V.Depth*100.),float(V.VX*100.),float(V.VY*100.),float(P[Id].Z)));
         if (Render)
         {
-            if (Tidal) WaterUV.Emplace(-H*.01,P[Id].Z*.01);
+            if (Tidal)
+            {
+                // Keep original height in UVs and CreekNodes. The shader
+                // still evaluates the same displacement from this datum.
+                WaterUV.Emplace(-H*.01,P[Id].Z*.01);
+                if (Outflow.Rate>0. && H< -46.)
+                    P[Id].Z-=100.*Coast::SwellClearance(-H*.01);
+            }
             else WaterUV.Emplace(V.Along,V.Cross);
             Color.Emplace(float(.5+.25*V.VX),float(.5+.25*V.VY),float(FMath::Max(0.,V.Depth)/.11),float(V.Eddy));
             N.Add(FVector::ZeroVector);
@@ -483,7 +490,7 @@ bool AIsland::BedAt(const FVector& P,double& Height,double ServerSeconds,FCoasta
         if (Outflow.Rate>0.)
         {
             const double Crest=Outflow.Crest(W.X*.01,W.Y*.01,ServerSeconds,Wave,Gain);
-            return 100.*Coast::TidalShift(*D,V.W*.01,Rain*.01,Crest);
+            return 100.*(Coast::TidalShift(*D,V.W*.01,Rain*.01,Crest)-Coast::SwellClearance(*D));
         }
         return 100.*Coast::MouthShift(*D,V.W*.01,Rain*.01,Wave);
     };

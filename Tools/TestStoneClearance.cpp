@@ -24,6 +24,13 @@ int main()
     assert(face==5);
     Rock.EdgeGap(170,0,&face);
     assert(face==0);
+    for (int i=0;i<StoneOutline::Directions;++i)
+    {
+        double angle=StoneOutline::Yaw(i)*3.141592653589793/180.;
+        assert(std::abs(std::cos(angle)-Rock.X[i])<1.e-12);
+        assert(std::abs(std::sin(angle)-Rock.Y[i])<1.e-12);
+        assert(Rock.X[i^4]==-Rock.X[i] && Rock.Y[i^4]==-Rock.Y[i]);
+    }
     assert(Rock.Fit(Grass,0,0,43)==0);
     assert(Rock.Fit(Grass,140,0,43)==0);
     assert(std::abs(Rock.Fit(Grass,140,0,43,18)-.5)<1.e-9);
@@ -37,7 +44,7 @@ int main()
     assert(Rock.Fit(Grass,180,0,0)==1);
     std::mt19937 Gen(306);
     std::uniform_real_distribution<double> Rand(-1.,1.);
-    int Cut=0,Trimmed=0,Full=0;
+    int Cut=0,Trimmed=0,Full=0,Closer=0;
     for (int Trial=0;Trial<100000;++Trial)
     {
         // Offset across positive and negative 12 m tile boundaries.
@@ -58,6 +65,11 @@ int main()
             G.Include(GX[J],GY[J]);
         }
         double K=S.Fit(G,X,Y,43.);
+        S.Bank=true;
+        const double eight=S.Fit(G,X,Y,43.);
+        S.Bank=false;
+        assert(K>=eight);
+        if (K>eight) ++Closer;
         assert((K>0.)==(S.EdgeGap(X,Y)>44.));
         const double Travel=3.+(Trial%122);
         const double Short=S.Fit(G,X,Y,43.,Travel);
@@ -65,8 +77,8 @@ int main()
         if (Short>0.)
         {
             bool Clear=false;
-            for (int I=0;I<8;++I)
-                Clear|=X*S.X[I]+Y*S.Y[I]-S.Limits[I]-Short*G.Limits[(I+4)%8]
+            for (int I=0;I<StoneOutline::Directions;++I)
+                Clear|=X*S.X[I]+Y*S.Y[I]-S.Limits[I]-Short*G.Limits[I^4]
                        >=.999999+std::min(43.,Short*Travel);
             assert(Clear);
         }
@@ -74,9 +86,9 @@ int main()
         if (K<1.) ++Trimmed; else ++Full;
         // Independently measure full corner separation at the returned size.
         bool Clear=false;
-        for (int I=0;I<8;++I)
+        for (int I=0;I<16;++I)
         {
-            double DX=cos(I*3.141592653589793/4),DY=sin(I*3.141592653589793/4);
+            double DX=cos(I*3.141592653589793/8),DY=sin(I*3.141592653589793/8);
             double Nearest=1.e30;
             for (int J=0;J<4;++J)
             for (int L=0;L<4;++L)
@@ -85,6 +97,7 @@ int main()
         }
         assert(Clear);
     }
-    assert(Cut && Trimmed && Full);
+    assert(Cut && Trimmed && Full && Closer);
+    printf("%d pairs gain room with sixteen support planes\n",Closer);
     printf("PASS rotated pairs only: %d full %d trimmed %d excluded\n",Full,Trimmed,Cut);
 }
