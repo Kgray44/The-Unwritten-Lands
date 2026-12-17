@@ -7,6 +7,7 @@ from .Rings import ASSET, OUTLET, LIMITS, ROOT, stock, variant, verify_binary
 
 REVIEW = "Content/Python/CreekReview.py"
 OUTLET_DIGESTS = {"b500e6cb26e237e32329f6178d719542ca66420c0ec98b05e1ee7fbbb20b52cd",
+                  "4a9217f7f97fb5cb504878ff40c0dde470b38850cef71b126045173b103f0326",
                   "66bf54a7cd6cbb67227fe2a1642dcce95b62c78ac1ce3adac04aae2fe6c8d73b"}
 DIGEST = "6144c8147d734299ec25d7710d09fbe7d85486430733f0dbac9e63307b37a268"
 NAMES = {k: "M_CreekRing"+k.title() for k in LIMITS}

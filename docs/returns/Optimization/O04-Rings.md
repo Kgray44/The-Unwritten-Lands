@@ -65,3 +65,7 @@ For that script the CLI selects M_RiverOutlet and preserves its RiverJet displac
 ## 058 · Trough and toe checks
 
 At `78e590a` the updated CreekReview changes toe selection and offshore probes. The trial edits only the diagnostic selectors and expected material allowlist. Removing both changes reproduces the reviewed script byte for byte after newline normalization. New SwellClearance remains outside the material text blocks. **PASS** for six offline tests, three temporary dry applications across the branch, 057 and 058, and the hydrated outlet with both 058 shader expressions. **NOT RUN** for actual rendering, wet toe quality or timings. Leave the authored asset untouched.
+
+## 059 · Keep the ocean discharge control separate
+
+At `d1d6960` CompareJet requires OutletSaved. The saved water and trial selectors are mutually exclusive. Preserve the held wave phase, restoration of the transient RiverJet value, upstream footstep margin and current material pins. **PASS** for four Rings tests, dry compilation and exact undo on 057–059, and the hydrated outlet shader check. **NOT RUN** for GPU changes. Continue to isolate the ocean comparison from rain profiling. No production edit.

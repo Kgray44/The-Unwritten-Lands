@@ -88,6 +88,11 @@ class RingsTest(unittest.TestCase):
         self.assertEqual(restored.replace(',"M_CreekRingFixed","M_CreekRingAge"', ""), text)
         if Trial.uses_outlet(text):
             self.assertIn('"-OutletSaved","M_RiverOutlet"', updated)
+            if "-CompareJet" in text:
+                self.assertIn('assert all(flag in args for flag in ("-OutletReview","-OutletSaved","-CoastShots"))', updated)
+                self.assertIn('tide.set_vector_parameter_value("RiverJet",jet)', updated)
+                self.assertIn("GENESIS_WAKE pocket_margin=", updated)
+                self.assertIn("GENESIS_JET_PAIR phase=", updated)
             for marker in ("-FluxAudit", "-DrainageViews", "GENESIS_RILL DEFER player before setup"):
                 self.assertIn(marker, updated)
             self.assertIn('"M_RiverOutlet","M_CreekRingFixed","M_CreekRingAge"):', updated)
