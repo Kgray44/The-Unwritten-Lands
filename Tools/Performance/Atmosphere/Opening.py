@@ -35,7 +35,9 @@ DETAIL = ("Exclusive/GameThread/UI", "Slate/GameThread/DrawWindows_Private",
           "CPUUsage_Process", "CPUUsage_Idle", "RHIThreadTime",
           "GPU/Basepass", "GPU/NaniteBasePass", "DrawCall/Basepass", CloudEpisodes.SKY,
           "GPUMem/SystemUsedMB", "TextureStreaming/DesiredDataLoadedPercent",
-          "TextureStreaming/PendingStreamInData")
+          "TextureStreaming/PendingStreamInData", "CsvProfiler/ProcessCSVStats",
+          "CsvProfiler/UpdateLatencyMs", "CsvProfiler/Stall", "Exclusive/GameThread/CsvProfiler_Stall",
+          "Exclusive/RenderThread/RDG", "Exclusive/RenderThread/EventWait", "GPU/SingleLayerWater")
 
 
 def require(ok):
@@ -158,7 +160,27 @@ def analyze(header, rows, expected):
         return dict(n=len(indices), first_raw=indices[0], last_raw=indices[-1],
                     counters=summarize(indices))
 
+    # Compare slow and ordinary successor rows against their own preceding
+    # intervals. Drop row 5 from this analysis alone, as its predecessor is
+    # outside the retained window. Consecutive slow rows remain consecutive.
+    quiet = 0.
+    settled = set()
+    for i in range(5, len(rows)-5):
+        if quiet > 250.:
+            settled.add(i)
+        quiet = quiet+dt[i] if dt[i] <= 33.3 else 0.
+
+    def preceding(slow, isolated=False):
+        indices = [i-1 for i in range(6, len(rows)-5) if (dt[i] > 33.3) == slow
+                   and (not isolated or i in settled)]
+        if not indices:
+            return None
+        return dict(n=len(indices), also_slow=sum(dt[i] > 33.3 for i in indices),
+                    counters=summarize(indices))
+
     return dict(raw=len(rows), anchors=marks, worst_retained_raw=peak, worst_context=context,
+                before_slow=preceding(True), before_ordinary=preceding(False),
+                quiet_before_slow=preceding(True, True), quiet_before_ordinary=preceding(False, True),
                 cloud_episodes=CloudEpisodes.episodes(values, window),
                 over_33_3_ms=cohort(True), at_or_below_33_3_ms=cohort(False),
                 ambiguous_columns=ambiguous, edge_rows=edges,
@@ -169,12 +191,14 @@ def analyze(header, rows, expected):
 
 
 def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_mips=False,
-          budget_probe=False, creek_flow=False, reach=None):
+          budget_probe=False, creek_flow=False, reach=None, glint_control=False):
     require(soil_arm is None or prelude is None)
     require(not creek_flow or (prelude is None and soil_arm is None))
     require(reach is None or (not any((view_audit, cloud_mips, creek_flow, budget_probe)) and
                               prelude is None and soil_arm is None))
-    uid, scene = Pair.evidence(log, reach=reach)
+    require(not glint_control or (not any((view_audit, cloud_mips, creek_flow, budget_probe))
+                                 and reach is None and prelude is None and soil_arm is None))
+    uid, scene = Pair.evidence(log, reach=reach, glint_control=glint_control)
     require((scene["bank"] is not None) == creek_flow)
     require(scene["quality_groups"] == [2]*5 and scene["creek"] == dict(nodes=152, midpoints=133))
     text = log.read_text(encoding="utf-8-sig", errors="replace")
@@ -189,6 +213,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         require(observers == (["-cloudmips"] if cloud_mips else []))
         BudgetEvidence.control(line, budget_probe)
         Pair.require_flow(line, creek_flow)
+        Pair.require_glints(line, glint_control)
         ReachEvidence.control(line, reach)
         SoilEvidence.check_command(line, soil_arm)
         Prelude.check_command(line, prelude)
@@ -211,6 +236,8 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     report["cloud_mips"] = residency
     report["budget_probe"] = BudgetEvidence.verify(text, header, rows, budget_probe)
     report["bank"] = scene["bank"]
+    report["glint_control"] = glint_control
+    report["csv_gt_stall_warning"] = "Game thread stalled waiting for CSV processing thread" in text
     report["reach"] = ReachEvidence.verify(text, reach)
     return report
 
@@ -225,12 +252,13 @@ if __name__ == "__main__":
     cli.add_argument("--cloud-mips", action="store_true", help="Require both original 045 cloud observers")
     cli.add_argument("--budget-probe", action="store_true", help="Require #16 query receipts and CSV sequence pairs")
     cli.add_argument("--creek-flow", action="store_true", help="Require the 047 pre-join bank-current checks")
+    cli.add_argument("--glint-control", action="store_true", help="Require the 050 in-memory Glints control")
     cli.add_argument("--reach", choices=ReachEvidence.ARMS, help="Isolate #17 pre-join river builds on 047 or 048")
     args = cli.parse_args()
     try:
         result = check(args.log, args.profile, soil_arm=args.soil_arm, view_audit=args.view_audit,
                        prelude=args.prelude, cloud_mips=args.cloud_mips, budget_probe=args.budget_probe,
-                       creek_flow=args.creek_flow, reach=args.reach)
+                       creek_flow=args.creek_flow, reach=args.reach, glint_control=args.glint_control)
         print(json.dumps(result, allow_nan=False, indent=2))
     except (OSError, ValueError, IndexError, OverflowError, ZeroDivisionError, csv.Error):
         cli.error("Invalid, mismatched or unsupported Tempest capture")

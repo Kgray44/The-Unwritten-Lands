@@ -26,6 +26,24 @@ def capture():
 
 
 class TestOpening(unittest.TestCase):
+    def test_predecessors_preserve_edges_and_isolate_onset(self):
+        h, rows, events = capture()
+        h.append("Exclusive/GameThread/EventWait")
+        for i, row in enumerate(rows):
+            row.append(str(i))
+        # 5 itself has no retained predecessor. 6 and 7 are consecutive.
+        rows[21][1] = "40"
+        rows[34][1] = "50"
+        rows[-5][1] = "70"
+        result = op.analyze(h, rows, events)
+        pre = result["before_slow"]
+        self.assertEqual((pre["n"], pre["also_slow"]), (4, 2))
+        onset = result["quiet_before_slow"]
+        self.assertEqual(onset["n"], 1)
+        self.assertEqual(onset["counters"][h[-1]]["reported"]["median"], 20)
+        self.assertEqual(result["quiet_before_ordinary"]["also_slow"], 0)
+        self.assertEqual(pre["n"]+result["before_ordinary"]["n"], len(rows)-11)
+
     def test_both_excluded_edges_survive_first_recovery(self):
         h, rows, events = capture()
         rows[1][1] = "20"

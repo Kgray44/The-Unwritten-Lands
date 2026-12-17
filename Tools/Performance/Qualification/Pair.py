@@ -37,7 +37,15 @@ def bank_receipt(command, text, creek):
     return dict(wet=wet, reverse=reverse)
 
 
-def evidence(log, *, reach=None):
+def require_glints(command, control):
+    # Companion checks a case-sensitive substring. A malformed or hidden
+    # selector could otherwise swap materials while looking like a stock run.
+    tokens = [s.strip('"') for s in command.split() if "-glintcontrol" in s.lower()]
+    if tokens != (["-GlintControl"] if control else []):
+        raise ValueError("Mismatched material control")
+
+
+def evidence(log, *, reach=None, glint_control=False):
     if log.stat().st_size > 64 << 20:
         raise ValueError("Use one bounded log")
     with log.open(encoding="utf-8-sig", errors="replace") as stream:
@@ -56,6 +64,15 @@ def evidence(log, *, reach=None):
 
     command = one(r"LogInit: Command Line: (.*)")
     exclude_staging(text)
+    require_glints(command, glint_control)
+    controls = list(re.finditer(r"GENESIS_PAIR_CONTROL[^\r\n]*", text))
+    if glint_control:
+        if (len(controls) != 1 or controls[0].group().strip() != "GENESIS_PAIR_CONTROL creek=M_CreekGlints"
+                or controls[0].start() <= text.index("LogInit: Command Line: ")
+                or controls[0].start() >= text.find("GENESIS_PAIR joined ")):
+            raise ValueError("Missing or mixed material confirmation")
+    elif controls:
+        raise ValueError("Unexpected material control")
     ReachEvidence.control(command, reach)
     if reach is None and "GENESIS_REACH" in text:
         raise ValueError("Use the reach diagnostic reader")
@@ -109,6 +126,7 @@ def check(log, profile, *, seen_ids=None, **options):
     capture, scene = evidence(log)
 
     def controls(line):
+        require_glints(line, False)
         require_flow(line, scene["bank"] is not None)
         ReachEvidence.control(line, None)
 

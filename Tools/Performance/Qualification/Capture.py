@@ -36,7 +36,7 @@ EVENTS = {"input": "input.", "shader": "shader", "pso": "pso", "gc": "garbagecol
           "stream": "stream", "travel": "travel", "menu": "wayfinder", "island": "genesis_island"}
 
 
-STAGING = re.compile(r'(?:^|[\s",=])-(?:ground|arrival)|GENESIS_(?:GROUND_|ARRIVAL)', re.I)
+STAGING = re.compile(r'(?:^|[\s",=])-(?:ground|arrival|pipelineaudit)|GENESIS_(?:GROUND_|ARRIVAL|PIPELINE\b)', re.I)
 
 
 def exclude_staging(text):
@@ -127,6 +127,8 @@ def read_csv(path, long_run=False, expected_id=None, *, check_command=None):
         if key.lower() == "[commandline]":
             command = ",".join(trailer[i + 1:])
             exclude_staging(command)
+            if not check_command and "-glintcontrol" in command.lower():
+                raise ValueError("Use the material control reader")
             if SHOT.search(command):
                 raise ValueError("Separate screenshots from timings")
             if check_command:

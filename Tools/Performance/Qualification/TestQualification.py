@@ -160,6 +160,30 @@ class Qualification(unittest.TestCase):
                 log.write_text(clean.replace(old, new))
                 check(log, csv)
 
+    def test_material_control_cannot_be_treated_as_stock(self):
+        from . import Pair
+        log, csv = self.paired(0)
+        clean, baseline = log.read_text(), csv.read_text()
+        mark = "GENESIS_PAIR_CONTROL creek=M_CreekGlints\n"
+        tagged = clean.replace("-PairAudit", "-PairAudit -GlintControl")
+        run = tagged.replace("GENESIS_PAIR joined", mark+"GENESIS_PAIR joined")
+        log.write_text(run)
+        Pair.evidence(log, glint_control=True)
+        with self.assertRaises(ValueError):
+            check(log, csv)
+        for bad in (clean, tagged, run.replace(mark, mark+mark), run.replace("Glints", "Storm"),
+                    run.replace("-GlintControl", ""), run.replace("-GlintControl", "-glintcontrol"),
+                    tagged+mark, run.replace("-GlintControl", "-GlintControlExtra")):
+            log.write_text(bad)
+            with self.assertRaises(ValueError):
+                Pair.evidence(log, glint_control=True)
+        log.write_text(clean)
+        csv.write_text(baseline.replace("-PairAudit", "-PairAudit -GlintControl"))
+        with self.assertRaises(ValueError):
+            check(log, csv)
+        with self.assertRaises(ValueError):
+            audit(csv)
+
     def test_pair_excludes_staging_controls_and_receipts(self):
         log, csv = self.paired(0)
         for source in (log, csv):
