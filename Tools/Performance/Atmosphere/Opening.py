@@ -372,6 +372,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         from Tools.Performance.Qualification import SteadyMeadow
         report = SteadyMeadow.analyze(text, scene["pulses"], header, rows, records, steady)
         report["outlet_meadow"] = scene["outlet_meadow"]
+        report["sea"] = scene["outlet"]["sea"]
         report["recipe"] = scene["recipe"]
         report["cloud_mips"] = residency
         return report

@@ -44,14 +44,19 @@ CAMERA = re.compile(r'-creeklenspair|GENESIS_LENS\b', re.I)
 PULSE = re.compile(r'-cloudshadowpulse|GENESIS_SHADOW_PULSE|r\.VolumetricCloud\.ShadowMap\b', re.I)
 MEADOW = re.compile(r'-meadowpulse|GENESIS_MEADOW_PULSE', re.I)
 STEADY = re.compile(r'-(?:Steady|Reverse)Meadow|GENESIS_MEADOW_STEADY', re.I)
+TIDAL = re.compile(r'-(?:CoarseOutlet|OutletCost)|GENESIS_TIDAL_(?:VIEW|COST)', re.I)
+OTHER_COAST = re.compile(r'-(?:ShoreRows|CompareJet|OutletFaces|StepReview)|'
+                         r'GENESIS_(?:SHORE_ROWS|JET_PAIR|TIDAL_FACES)', re.I)
 
 
-def exclude_staging(text, *, creek_lens=False, shadow_pulse=False, meadow_pulse=False, steady=None):
+def exclude_staging(text, *, creek_lens=False, shadow_pulse=False, meadow_pulse=False, steady=None,
+                    outlet_cost=False):
     if steady is not None and (not meadow_pulse or steady not in ("direct", "reverse")):
         raise ValueError("Invalid steady meadow selection")
     # 049 can change the build order without emitting a receipt. Ordinary
     # BED_LAYOUT markers are expected on the editor route and stay valid.
     if (STAGING.search(text) or (not creek_lens and CAMERA.search(text))
+            or OTHER_COAST.search(text) or (not outlet_cost and TIDAL.search(text))
             or (steady is None and STEADY.search(text))
             or (not meadow_pulse and MEADOW.search(text))
             or (not shadow_pulse and PULSE.search(text))):
@@ -74,12 +79,15 @@ def pace(values, target):
 
 
 def read_csv(path, long_run=False, expected_id=None, *, check_command=None, creek_lens=False, shadow_pulse=False,
-             fir_arm=None, rain_profile=False, view_audit=False, meadow_pulse=False, steady=None):
+             fir_arm=None, rain_profile=False, view_audit=False, meadow_pulse=False, steady=None,
+             outlet_cost=False):
     if steady is not None and not meadow_pulse:
         raise ValueError("Steady visibility requires the paired meadow route")
     if meadow_pulse and (not creek_lens or shadow_pulse or fir_arm is not None or long_run):
         raise ValueError("Meadow pulse requires an isolated paired outlet diagnostic")
     diagnostic = creek_lens or shadow_pulse or fir_arm is not None or rain_profile or view_audit
+    if outlet_cost and (diagnostic or long_run or not expected_id or not check_command):
+        raise ValueError("Outlet profile requires one isolated log and command")
     if diagnostic and not (expected_id and check_command):
         raise ValueError("Diagnostic requires a bound log and route check")
     if view_audit and (long_run or creek_lens or shadow_pulse or rain_profile or fir_arm is not None):
@@ -157,7 +165,7 @@ def read_csv(path, long_run=False, expected_id=None, *, check_command=None, cree
             FirTrial.control(command, fir_arm)
             ViewEvidence.control(command, view_audit)
             exclude_staging(command, creek_lens=creek_lens, shadow_pulse=shadow_pulse,
-                            meadow_pulse=meadow_pulse, steady=steady)
+                            meadow_pulse=meadow_pulse, steady=steady, outlet_cost=outlet_cost)
             check_steady(command, steady)
             pulse = [s.strip('"') for s in command.split() if MEADOW.search(s)]
             if pulse != (["-MeadowPulse"] if meadow_pulse else []):
@@ -189,7 +197,7 @@ def read_csv(path, long_run=False, expected_id=None, *, check_command=None, cree
     if not shadow_pulse and any(PULSE.search(row[0]) for row in rows):
         raise ValueError("Unexpected shadow pulse in the timed route")
     if any(SHOT.search(row[0]) or FirTrial.SELECTOR.search(row[0]) or MEADOW.search(row[0])
-           or STEADY.search(row[0]) for row in rows):
+           or STEADY.search(row[0]) or TIDAL.search(row[0]) or OTHER_COAST.search(row[0]) for row in rows):
         raise ValueError("Screenshot or unexpected fir selector in timed events")
     return header, rows, sorted(flags)
 

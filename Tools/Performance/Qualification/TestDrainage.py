@@ -53,6 +53,7 @@ class DrainageTest(unittest.TestCase):
     def test_outlet_metadata_separate_from_earlier_v5_bed(self):
         from . import LensEvidence
         messages = ["GENESIS_DISCHARGE rate_m3_s=0.23207 sections=685 fit_ms=3.1000",
+                    "GENESIS_SEA vertices=81192 triangles=161358 depth_m=5.00 build_ms=11.20",
                     "GENESIS_SHINGLE count=1784", "GENESIS_GROVE SM_FirNanite count=7357 placement_ms=10",
                     "GENESIS_STONES count=3128 vertices=74 tiles=1887 radius_cm=490.1", *section("outlet")]
         data = "\n".join("[2026.12.17-00.00.00:123][  1]LogTemp: Display: "+m for m in messages*3)
@@ -62,6 +63,11 @@ class DrainageTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             Pair.paired_recipe(data)
         self.assertEqual(d.paired(data)["builds"][2]["discharge_ms"], 3.1)
+        self.assertEqual(d.paired(data)["sea"]["vertices"], 81192)
+        fine = data.replace("81192 triangles=161358", "83339 triangles=165652")
+        self.assertEqual(d.paired(fine)["sea"]["vertices"], 83339)
+        with self.assertRaises(ValueError):
+            d.paired(fine.replace("83339 triangles=165652", "81192 triangles=161358", 1))
         # The isolated fir route lacks the reach observer but still emits
         # the ordinary three bed, creek and island receipts under PairAudit.
         plain = "\n".join(line for line in data.splitlines()

@@ -147,6 +147,14 @@ def paired(text, *, fir_only=False):
     stream, take = sequence(prefix)
     builds = [build(take, "outlet", audited=not fir_only) for _ in range(3)]
     require(next(stream, None) is None)
+    # A shared lattice and river digest can accompany two different sea
+    # meshes. Never label a run by the island digest alone.
+    sea = re.findall(r"GENESIS_SEA vertices=(\d+) triangles=(\d+) depth_m=5\.00 build_ms="+TWO+r"$",
+                     prefix, re.M)
+    require(len(sea) == prefix.count("GENESIS_SEA ") == 3 and "GENESIS_SEA " not in suffix)
+    sizes = {(int(v), int(t)) for v, t, _ in sea}
+    require(len(sizes) == 1 and sizes <= {(81192, 161358), (83339, 165652)})
+    vertices, triangles = sizes.pop()
     for pattern in (r"GENESIS_SHINGLE count=1784\b", r"GENESIS_GROVE SM_FirNanite count=7357 ",
                     r"GENESIS_STONES count=3128 vertices=74 tiles=1887 radius_cm=490\.1\b"):
         require(len(re.findall(pattern, prefix)) == 3 and not re.search(pattern, suffix))
@@ -156,6 +164,7 @@ def paired(text, *, fir_only=False):
         return
     require(re.search(r"GENESIS_BANK_PAIR PASS wet=1836 reverse=16 dry=2916\s*$", prefix, re.M))
     return dict(arm="outlet", capacity_bytes=[9296]*3, checked_nodes=None, builds=builds,
+                sea=dict(vertices=vertices, triangles=triangles, build_ms=[float(x[2]) for x in sea]),
                 walk_ms=[row["walk_ms"] for row in builds], build_ms=[row["creek_ms"] for row in builds])
 
 
