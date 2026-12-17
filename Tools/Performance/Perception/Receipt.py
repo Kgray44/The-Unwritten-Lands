@@ -1,0 +1,115 @@
+"""Read a closed, settled Wren diagnostic pair. No O10 timing arm is relaxed."""
+import argparse
+import csv
+import json
+import re
+from pathlib import Path
+
+from Tools import FrameAudit
+from Tools.Performance.Atmosphere import Opening
+from Tools.Performance.Observatory import ViewEvidence
+from Tools.Performance.Qualification import Pair, Capture
+
+TAG = "GENESIS_PERCEPTION"
+ROW = re.compile(TAG + r" role=(host|peer) n=(\d{1,4}) empty=(\d{1,4}) components=(\d{1,7}) "
+                 r"instances=(\d{1,16}) potential=(\d{1,7}) outside=(\d{1,7}) unknown=(\d{1,7}) "
+                 r"total_us=(\d{1,13}\.\d{6}) max_us=(\d{1,13}\.\d{6})")
+
+
+def require(ok):
+    if not ok:
+        raise ValueError("Missing, ambiguous or inconsistent perception diagnostic")
+
+
+def control(line, enabled):
+    # Only the two diagnostics may augment Opening's exact settled Wren line.
+    ViewEvidence.control(line, True)
+    tokens = line.removesuffix('"').split(" ")
+    tokens.remove("-ViewAudit")
+    if enabled:
+        tokens.remove("-PerceptionAudit")
+    Opening.wren_control(" ".join(tokens), settled=True)
+
+
+def verify(text, header, rows, enabled):
+    cameras = ViewEvidence.verify(text, header, rows, True)
+    matches = list(re.finditer(TAG+r"[^\r\n]*", text, re.I))
+    require(len(matches) == (2 if enabled else 0))
+    result = dict(cameras=cameras, mode="hidden" if enabled else "views_only")
+    for role, entry in zip(("host", "peer"), matches):
+        require(text.index("Capture Stop requested") < entry.start() <
+                text.index("GENESIS_VIEW_AUDIT role=host"))
+        parts = ROW.fullmatch(entry.group().strip())
+        require(parts and parts[1] == role)
+        n, empty, components, instances, potential, outside, unknown = map(int, parts.groups()[1:8])
+        total, peak = map(float, parts.groups()[8:])
+        require(n == cameras["samples_each"] and 0 <= empty <= n)
+        require(n-empty <= components <= (n-empty)*512 and potential+outside+unknown == components)
+        require(components <= instances <= components*(2**31-1))
+        require(peak <= total and total <= n*peak+(n+1)*.00000051)
+        result[role] = dict(rows=n, empty=empty, component_samples=components, instance_samples=instances,
+                            potential_bounds=potential, outside_bounds=outside, unknown_bounds=unknown,
+                            observed_us=total, mean_us=total/n, max_us=peak,
+                            submitted=None, visible=None, indirect=None, gpu_bytes=None, avoided_work=None)
+    return result
+
+
+def read_profile(stream, uid, enabled):
+    # Reuse FrameAudit's late-header parser. This paired v5 observer has both
+    # creek and view probes and is deliberately ineligible for O10 read_csv.
+    footer = []
+
+    def lines():
+        cells = 0
+        for i, line in enumerate(iter(lambda: stream.readline(1 << 20), "")):
+            cells += line.count(",")+1
+            require(len(line) < 1 << 20 and i <= 20002 and cells <= 4_000_000)
+            if line.startswith("[HasHeaderRowAtEnd]"):
+                footer.extend(next(csv.reader([line])))
+            yield line
+
+    source = lines()
+    header, rows, _ = FrameAudit.capture(source)
+    require(not any(line.strip() for line in source))
+    require(10 < len(rows) <= 3000 and header.count("EVENTS") == 1)
+    require(all(len(row) <= len(header) and not Capture.SHOT.search(row[0]) for row in rows))
+    keys = [s.lower() for s in footer]
+    for key in ("[csvid]", "[commandline]", "[csvmaxfilebytesreached]"):
+        require(keys.count(key) == 1 and keys.index(key)+1 < len(keys))
+    i = keys.index("[commandline]")
+    require(keys.index("[csvid]")+1 < i and keys.index("[csvmaxfilebytesreached]")+1 < i)
+    require(keys[keys.index("[csvid]")+1] == uid.lower() and
+            keys[keys.index("[csvmaxfilebytesreached]")+1] == "0")
+    control(",".join(footer[i+1:]), enabled)
+    return header, rows
+
+
+def read(log, profile, enabled=True):
+    def stamp(path):
+        stat = path.stat()
+        return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
+
+    original = stamp(log), stamp(profile)
+    require(original[0][2] <= 64 << 20 and original[1][2] <= 32 << 20)
+    uid, scene = Pair.evidence(log, view_audit=True, wren=True, settled=True, reach="audit",
+                               creek_lens=True, drift_probe=True, outlet_saved=True)
+    require(scene["recipe"] == 5 and scene["quality_groups"] == [2]*5)
+    text = log.read_text(encoding="utf-8-sig", errors="replace")
+    command, = re.findall(r"LogInit: Command Line: (.*)", text)
+    control(command, enabled)
+    with profile.open(encoding="utf-8-sig", newline="") as stream:
+        header, rows = read_profile(stream, uid, enabled)
+    require(original == (stamp(log), stamp(profile)))
+    records = [(int(i), key) for key, i in re.findall(
+        r'CSVEvent "Cmd: ((?:Input\.|CsvProfile)[^"]+)" \[Frame (\d+)\]', text)]
+    Opening.markers(rows, records)
+    return verify(text, header, rows, enabled)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("log", type=Path)
+    parser.add_argument("profile", type=Path)
+    parser.add_argument("--views-only", action="store_true")
+    args = parser.parse_args()
+    print(json.dumps(read(args.log, args.profile, not args.views_only), indent=2))
