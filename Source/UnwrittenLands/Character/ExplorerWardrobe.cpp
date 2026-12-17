@@ -266,6 +266,12 @@ struct FExplorerMantle
         LastAnchor=End;
         LastYaw=EndYaw;
         auto bone=[&](FName Name){return DrapePoint(Frame.InverseTransformPosition(Body.GetSocketLocation(Name)));};
+        const auto Left=bone(TEXT("lowerarm_l"));
+        const auto Right=bone(TEXT("lowerarm_r"));
+        Input.Sleeves[0].Fit(bone(TEXT("upperarm_l")),Left,10.f);
+        Input.Sleeves[1].Fit(Left,bone(TEXT("hand_l")),8.5f);
+        Input.Sleeves[2].Fit(bone(TEXT("upperarm_r")),Right,10.f);
+        Input.Sleeves[3].Fit(Right,bone(TEXT("hand_r")),8.5f);
         Input.Hips=bone(TEXT("pelvis"));
         Input.Knees[0]=bone(TEXT("calf_l"));
         Input.Knees[1]=bone(TEXT("calf_r"));

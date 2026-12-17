@@ -16,6 +16,39 @@ int main()
         for(int i=0;i<450;++i) cloth.Advance(f);
         return cloth.Position[Hem];
     };
+    // Sweep both elbows through the back of the garment. A projected
+    // point must stay behind each rounded segment, including its end caps.
+    Frame swing;
+    for (int side : {-1,1})
+    {
+        for (int i=0;i<=60;++i)
+        {
+            const float u=float(i)/60.f;
+            const float sy=float(side);
+            const Point shoulder={-3,17*sy,-6}, elbow={-32.f+42*u,24*sy,-25.f-9*u};
+            const Point wrist={elbow.x+28.f*u,25*sy,elbow.z-22.f};
+            swing.Sleeves[0].Fit(shoulder,elbow,10.f);
+            swing.Sleeves[1].Fit(elbow,wrist,8.5f);
+            for (int j=0;j<=20;++j)
+            for (const auto& sleeve : swing.Sleeves)
+            {
+                if (!sleeve.Radius) continue;
+                const Point center=sleeve.Start+sleeve.Axis*(float(j)/20.f);
+                for (float s : {-.95f,-.65f,0.f,.65f,.95f})
+                {
+                    Point p{0, center.y+s*sleeve.Radius,center.z};
+                    Cloth::Project(p,swing);
+                    assert(p.x<=center.x-sleeve.Radius*std::sqrt(1.f-s*s)+.001f);
+                }
+            }
+            Point free{0,-sy*25,-35};
+            Point reference=free;
+            Cloth::Project(reference,Frame{});
+            Cloth::Project(free,swing);
+            assert(std::abs(free.x-reference.x)<.001f);
+        }
+    }
+    std::puts("PASS 25620 sleeve contacts and 122 opposite-side checks");
     const Point still=run(0);
     // A trailing wind must not drive the centred cloth through the tunic.
     for (int z=0;z<=26;++z)
@@ -60,6 +93,13 @@ int main()
         f.Sea=i%120<60 ? -80.f : -300.f;
         f.Pack=i>900;
         f.Ankles[0].x=std::sin(i*.14f)*46;
+        for (int side=0;side<2;++side)
+        {
+            const float sign=side ? 1.f : -1.f;
+            const Point elbow={-5+sign*24.f*std::sin(i*.14f),24*sign,-31};
+            f.Sleeves[2*side].Fit({-2,17*sign,-6},elbow,10.f);
+            f.Sleeves[2*side+1].Fit(elbow,elbow+Point{21,sign,-15},8.5f);
+        }
         if (i%9==0) cloth.Expose(f,.1);
         cloth.Advance(f);
         for(int k=Cloth::W;k<Cloth::N;++k)
@@ -67,6 +107,8 @@ int main()
             const Point p=cloth.Position[k];
             assert(std::isfinite(p.Square()) && p.z>=-113.01 && p.x<=.01);
             assert(p.z<cloth.Position[k%Cloth::W].z);
+            for (int side : {0,2})
+                assert((p-f.Sleeves[side+1].Start).Square()>=99.99f);
             if (k==Hem) assert(p.z < -33.f);
             peak=std::max(peak,p.Square());
         }

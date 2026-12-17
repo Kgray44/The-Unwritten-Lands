@@ -30,8 +30,44 @@ inline float Evaporation(float sun, float wind)
     return .008f + .038f*sun + .0015f*std::clamp(wind,0.f,16.f);
 }
 
+// One-sided contact with a moving, padded sleeve segment. In the plane
+// of the back, a parabola encloses the round sleeve and gives a smooth
+// release at its edges. Minimise along the segment once per contact.
+struct Sleeve
+{
+    Point Start, Axis;
+    float Radius=0.f, InvPlane=0.f, InvDiameter=0.f, Back=0.f;
+    float MinY=0.f, MaxY=0.f, MinZ=0.f, MaxZ=0.f;
+
+    void Fit(Point a, Point b, float r)
+    {
+        Start=a;
+        Axis=b-a;
+        Radius=r;
+        InvPlane=1.f/std::max(.0001f,Axis.y*Axis.y+Axis.z*Axis.z);
+        InvDiameter=.5f/r;
+        Back=std::min(a.x,b.x)-r;
+        const float extent=3.5f*r;
+        MinY=std::min(a.y,b.y)-extent;
+        MaxY=std::max(a.y,b.y)+extent;
+        MinZ=std::min(a.z,b.z)-extent;
+        MaxZ=std::max(a.z,b.z)+extent;
+    }
+
+    float Clearance(Point p,float limit) const
+    {
+        if (limit<=Back || Radius<=0 || p.y<MinY || p.y>MaxY || p.z<MinZ || p.z>MaxZ) return limit;
+        const Point d=p-Start;
+        const float slope=Axis.y*d.y+Axis.z*d.z-Radius*Axis.x;
+        const float t=std::clamp(slope*InvPlane,0.f,1.f);
+        const float y=d.y-Axis.y*t,z=d.z-Axis.z*t;
+        return std::min(limit,Start.x+Axis.x*t-Radius+(y*y+z*z)*InvDiameter);
+    }
+};
+
 struct Frame
 {
+    std::array<Sleeve,4> Sleeves{};
     Point Velocity, Wind, Current;
     Point Hips{0,0,-52};
     Point Knees[2]{{0,-10,-92},{0,10,-92}};
@@ -132,6 +168,8 @@ struct Cloth
                 limit=std::min(limit,axis.x-12.f+lateral*.85f);
             }
         }
+        if (p.z>-87.f)
+            for (const auto& sleeve : f.Sleeves) limit=sleeve.Clearance(p,limit);
         p.x=std::min(limit,p.x);
     }
 
