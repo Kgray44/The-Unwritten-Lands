@@ -147,7 +147,16 @@ void UFieldCamera::Focus(AHorizonController& PC)
 void UFieldCamera::UpdateInput(AHorizonController& PC)
 {
     using namespace FieldKit;
-    auto Press=[&](FKey Key){return PC.WasInputKeyJustPressed(Key);};
+    // Enhanced Input's forced-key route submits IE_Pressed on every
+    // held frame. Consume a single edge until the corresponding release.
+    for (auto It=Latched.CreateIterator(); It; ++It)
+        if (!PC.IsInputKeyDown(*It) || PC.WasInputKeyJustReleased(*It)) It.RemoveCurrent();
+    auto Press=[&](FKey Key)
+    {
+        if (!PC.WasInputKeyJustPressed(Key) || Latched.Contains(Key)) return false;
+        if (PC.IsInputKeyDown(Key)) Latched.Add(Key);
+        return true;
+    };
     const auto& D=*Definition;
     auto Free=[&](FKey Key)
     {

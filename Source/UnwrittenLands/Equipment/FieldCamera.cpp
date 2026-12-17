@@ -104,6 +104,7 @@ void UFieldCamera::EndPlay(const EEndPlayReason::Type Reason)
     AHUD::OnHUDPostRender.Remove(DrawHandle);
     UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
     if (auto* Pawn=Cast<APawn>(GetOwner())) Pawn->ReceiveControllerChangedDelegate.RemoveDynamic(this,&UFieldCamera::DriverChanged);
+    if (Action.Goal==Intent::Raised) RefreshIntent(true);
     Release();
     if (auto* Layer=Hands.Get())
     {
@@ -129,9 +130,11 @@ void UFieldCamera::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 void UFieldCamera::DriverChanged(APawn*,AController*,AController*)
 {
     Interrupt();
+    Latched.Reset();
     ++Prediction;
     PendingId=0;
     PendingPath.Reset();
+    Draft={};
     Lens={};
     VerifiedPrints=Display=0;
     MessageUntil=0.;
@@ -165,7 +168,11 @@ void UFieldCamera::ServerIntent_Implementation(uint8 Next,uint32 Sequence)
 void UFieldCamera::Reconcile_Implementation(uint8 Accepted,uint32 Sequence)
 {
     if (Prediction!=Sequence) return;
-    if (Accepted!=2) Release();
+    if (Accepted!=2)
+    {
+        if (Action.Goal==Intent::Raised) RefreshIntent(true);
+        Release();
+    }
     Action.Set(Intent(Accepted));
 }
 
@@ -173,7 +180,9 @@ void UFieldCamera::Select(Intent Next)
 {
     if (Action.Goal==Next) return;
     if (Next!=Intent::Stowed && !PrepareProp()) { Notice(TEXT("Camera unavailable")); return; }
+    if (Action.Goal==Intent::Raised) RefreshIntent(true);
     if (Next!=Intent::Raised) Release();
+    else { ++ViewGeneration; NextHint=0.; }
     Action.Set(Next);
     if (CastChecked<APawn>(GetOwner())->IsLocallyControlled()) ServerIntent(uint8(Next),++Prediction);
 }
@@ -214,6 +223,11 @@ void UFieldCamera::TickComponent(float Dt,ELevelTick Type,FActorComponentTickFun
     {
         auto* Gesture=Body->FindComponentByClass<UExplorerExpression>();
         if (Gesture && Gesture->Expression.Gesture!=EExplorerGesture::Idle) { Interrupt(); return; }
+        if (Action.Goal==Intent::Raised && FPlatformTime::Seconds()>=NextHint)
+        {
+            NextHint=FPlatformTime::Seconds()+.15;
+            RefreshIntent(false);
+        }
         if (GazeId && !Gaze(*PC,false)) Select(Intent::Held);
     }
     if (!PrepareProp()) { Interrupt(); return; }

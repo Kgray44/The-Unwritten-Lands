@@ -12,6 +12,39 @@ class AHorizonController;
 class UFieldCamera;
 class UStaticMeshComponent;
 
+// Owned by the local player. Wayfinder may consume a completed record without
+// opening another store or changing the world save. No seed, path or peer RPC.
+struct FFieldPrint
+{
+    static constexpr uint32 Version=1;
+    FGuid PhotoId;
+    FString Filename;
+    FDateTime Utc;
+    FGuid World;
+    TOptional<double> ServerSeconds;
+    TOptional<float> Rain;
+    TOptional<FVector2D> Wind;
+    FVector Position=FVector::ZeroVector;
+    FRotator Rotation=FRotator::ZeroRotator;
+    FieldKit::Optics Lens;
+    float HorizontalFov=0.f;
+    FIntPoint Pixels=FIntPoint::ZeroValue;
+};
+
+struct FFieldViewIntent
+{
+    uint32 Generation=0;
+    bool Raising=false, Capturing=false, Released=false;
+    float DesiredHorizontal=0.f, CurrentHorizontal=0.f;
+    FIntPoint Output=FIntPoint::ZeroValue;
+    FVector Position=FVector::ZeroVector;
+    FRotator Rotation=FRotator::ZeroRotator;
+    double ExpiresAt=0.;
+};
+
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnFieldPrint,const FFieldPrint&);
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnFieldViewIntent,const FFieldViewIntent&);
+
 UCLASS(BlueprintType)
 class UHandheldDefinition : public UPrimaryDataAsset
 {
@@ -65,6 +98,8 @@ class UFieldCamera : public UActorComponent
     GENERATED_BODY()
 public:
     UFieldCamera();
+    FOnFieldPrint OnFieldPrint;
+    FOnFieldViewIntent OnFieldViewIntent;
     UPROPERTY(EditDefaultsOnly, Category="Equipment") TObjectPtr<UHandheldDefinition> Definition;
     UPROPERTY(Transient, BlueprintReadOnly, Category="Equipment") TObjectPtr<UStaticMeshComponent> Prop;
     UPROPERTY(Transient, BlueprintReadOnly, Category="Equipment") int32 VerifiedPrints = 0;
@@ -89,6 +124,7 @@ private:
     TWeakObjectPtr<UFieldOpticalTrial> Trial;
     TWeakObjectPtr<UFieldGripTrial> Hands;
     FDelegateHandle DrawHandle, RenderHandle;
+    TSet<FKey> Latched;
     uint32 Prediction = 0;
     uint64 ShutterFrame = 0;
     void Rendered(class FViewport* Viewport);
@@ -104,6 +140,11 @@ private:
     bool Reduced = false;
     int Display = 0;
     bool Grid = false;
+    uint32 ViewGeneration=0;
+    double NextHint=0.;
+    FFieldPrint Draft;
+    void RefreshIntent(bool Closing);
+    void RecordView(AHorizonController& PC);
     double LastChange = -1.;
     double LastRequest = -1.;
     double MessageUntil = 0.;

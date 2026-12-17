@@ -53,7 +53,7 @@ def route(world,pc,pawn,kit):
         while kit.verified_prints==prior and time.monotonic()<until:
             yield .1
         assert kit.verified_prints==prior+1
-        check(4,True)
+        assert kit.camera_phase()==4
     def evidence():
         if "-FieldEvidence" in args:
             u.SystemLibrary.execute_console_command(world,"Shot",pc)
@@ -76,7 +76,7 @@ def route(world,pc,pawn,kit):
         yield from evidence()
         yield from tap("RightMouseButton")
         yield .54
-        check(4,True)
+        check(4,first if "-FreeGaze" in args else True)
         assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-39.598)<.1
         yield from tap("F")
         yield from tap("Insert")
@@ -101,11 +101,66 @@ def route(world,pc,pawn,kit):
     check(4,True)
     yield from tap("V")
     yield .4
+    if "-FreeGaze" in args:
+        check(4,False)
+        yield from tap("RightMouseButton")
+        yield .4
     check(2,False)
     yield from tap("C")
     yield .42
     check(0,False)
     assert kit.verified_prints==2 and not gs.is_game_paused(world)
+
+    if "-FieldOptics" in args:
+        yield from tap("C")
+        yield .4
+        yield from tap("RightMouseButton")
+        yield .55
+        check(4,"-FreeGaze" not in args)
+        yield from tap("Home")
+        yield .5
+        def lens():
+            return gs.get_player_camera_manager(world,0).get_fov_angle()
+        assert abs(lens()-39.598)<.1
+        yield from shot()
+        key("RightShift",True)
+        for i in range(3):
+            yield from tap("MouseScrollUp")
+        key("RightShift",False)
+        yield .65
+        yield from shot()
+        yield from tap("Home")
+        yield from tap("End")
+        yield .4
+        yield from shot()
+        yield from tap("Home")
+        for i in range(5):
+            yield from tap("MouseScrollUp")
+        yield .45
+        assert abs(lens()-26.991)<.1,lens()
+        yield from shot()
+        for i in range(6):
+            yield from tap("Z")
+        key("LeftControl",True)
+        for i in range(7):
+            yield from tap("MouseScrollDown")
+        key("LeftControl",False)
+        yield .5
+        yield from shot()
+        yield from tap("Home")
+        yield .35
+        yield from shot()
+        assert abs(lens()-39.598)<.1 and kit.verified_prints==8
+        pc.get_hud().open_field_menu()
+        yield .25
+        assert kit.camera_phase()==0
+        assert pc.get_hud().is_field_menu_open()
+        pc.get_hud().close_field_menu()
+        yield .45
+        check(0,False)
+        assert abs(lens()-90.)<.25
+        yield from walk()
+        u.log("FIELD_OPTICS PASS controls and file count")
 
 
 def tick(dt):
@@ -131,7 +186,7 @@ def tick(dt):
             kit = pawn.get_component_by_class(u.FieldCamera)
             assert kit
             start = route(world,pawn.get_controller(),pawn,kit)
-        now = gs.get_time_seconds(world)
+        now = gs.get_real_time_seconds(world)
         if last is None or now>=last:
             step += 1
             last = now+next(start)

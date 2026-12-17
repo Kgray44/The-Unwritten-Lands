@@ -4,6 +4,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Camera/PlayerCameraManager.h"
 #include "HAL/FileManager.h"
 #include "ImageUtils.h"
@@ -61,6 +62,7 @@ void UFieldCamera::Shutter(AHorizonController& PC)
     if (!PendingId) return;
     Started=LastRequest=FPlatformTime::Seconds();
     OutputSize=Size;
+    RefreshIntent(false);
     ShutterFrame=GFrameCounter;
     if (auto* HUD=Cast<AWaymarkHUD>(PC.GetHUD())) HUD->CaptureFrame=ShutterFrame;
     RenderHandle=UGameViewportClient::OnViewportRendered().AddUObject(this,&UFieldCamera::Rendered);
@@ -78,6 +80,7 @@ void UFieldCamera::Rendered(FViewport* Viewport)
     if (!PC || !PendingId || PendingId!=Action.Ticket || ShutterFrame!=GFrameCounter ||
         FScreenshotRequest::IsScreenshotRequested() || GIsHighResScreenshot ||
         OutputSize!=Viewport->GetRenderTargetTextureSizeXY()) return;
+    RecordView(*PC);
     PC->Photograph();
     if (!FScreenshotRequest::IsScreenshotRequested())
     {
@@ -87,6 +90,7 @@ void UFieldCamera::Rendered(FViewport* Viewport)
         return;
     }
     PendingPath=FScreenshotRequest::GetFilename();
+    Draft.Filename=FPaths::GetCleanFilename(PendingPath);
     Notice(TEXT("Checking photograph"));
 }
 
@@ -116,10 +120,62 @@ void UFieldCamera::CheckPrint()
             Kit->PendingId=0;
             Kit->PendingPath.Reset();
             if (!Kit->Action.Finish(Ticket)) return;
-            if (Ok) ++Kit->VerifiedPrints;
+            if (Ok)
+            {
+                ++Kit->VerifiedPrints;
+                if (Kit->Draft.PhotoId.IsValid()) Kit->OnFieldPrint.Broadcast(Kit->Draft);
+            }
             Kit->Notice(Ok ? TEXT("Photograph saved") : TEXT("Photograph unverified"));
             UE_LOG(LogTemp,Display,TEXT("FIELD_PRINT ok=%d size=%dx%d throughVerificationMs=%.1f"),
                 int(Ok),Kit->OutputSize.X,Kit->OutputSize.Y,(FPlatformTime::Seconds()-Kit->Started)*1000.);
         });
     });
+}
+
+void UFieldCamera::RefreshIntent(bool Closing)
+{
+    auto* PC=Driver.Get();
+    if (!OnFieldViewIntent.IsBound() || !PC || !PC->PlayerCameraManager) return;
+    const auto& POV=PC->PlayerCameraManager->GetCameraCacheView();
+    FFieldViewIntent IntentView;
+    IntentView.Generation=ViewGeneration;
+    IntentView.Released=Closing;
+    IntentView.Raising=Action.Eye<1.;
+    IntentView.Capturing=Action.State==FieldKit::Phase::Capturing;
+    IntentView.DesiredHorizontal=Lens.Degrees();
+    IntentView.CurrentHorizontal=POV.FOV;
+    IntentView.Position=POV.Location;
+    IntentView.Rotation=POV.Rotation;
+    if (auto* Client=GetWorld()->GetGameViewport(); Client && Client->Viewport)
+        IntentView.Output=Client->Viewport->GetRenderTargetTextureSizeXY();
+    IntentView.ExpiresAt=FPlatformTime::Seconds()+(Closing ? 0. : .35);
+    OnFieldViewIntent.Broadcast(IntentView);
+}
+
+void UFieldCamera::RecordView(AHorizonController& PC)
+{
+    const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
+    Draft={};
+    if (!Lens.Valid() || !FMath::IsNearlyEqual(float(Lens.Degrees()),View.FOV,.05f) ||
+        View.Location.ContainsNaN() || View.Rotation.ContainsNaN()) return;
+    Draft.PhotoId=FGuid::NewGuid();
+    Draft.Utc=FDateTime::UtcNow();
+    Draft.Position=View.Location;
+    Draft.Rotation=View.Rotation;
+    Draft.Lens=Lens;
+    Draft.HorizontalFov=View.FOV;
+    Draft.Pixels=OutputSize;
+    TActorIterator<AIsland> Island(GetWorld());
+    if (Island && Island->Ready)
+    {
+        Draft.World=Island->WorldId;
+        const auto Weather=Island->SampleEnvironment(View.Location);
+        if (Weather.bValid && FMath::IsFinite(Weather.ServerSeconds) &&
+            FMath::IsFinite(Weather.Rain) && !Weather.Wind.ContainsNaN())
+        {
+            Draft.ServerSeconds=Weather.ServerSeconds;
+            Draft.Rain=Weather.Rain;
+            Draft.Wind=Weather.Wind;
+        }
+    }
 }
