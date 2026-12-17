@@ -59,6 +59,23 @@ class RingsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Rings.variant(src, arm)
 
+    def test_lighting_and_rain_commute(self):
+        with self.assertRaises(ValueError):
+            Rings.stock(blend=True)
+        with self.assertRaises(ValueError):
+            Trial.authoring("age", blend=True)
+        text = (Rings.ROOT/Trial.REVIEW).read_text(encoding="utf8")
+        if "-OutletBlendReview" in text:
+            self.assertTrue(Trial.uses_outlet(text))
+            self.assertIn("GENESIS_TIDAL_BLEND", Trial.patch(text))
+            src, rise = Rings.stock(outlet=True, blend=True)
+            original, original_rise = Rings.stock(outlet=True)
+            from RiverMouth import creek_light
+            self.assertEqual(rise, original_rise)
+            self.assertNotEqual(src, original)
+            for arm in Rings.ARMS:
+                self.assertEqual(Rings.variant(src, arm), creek_light(Rings.variant(original, arm)))
+
     def test_support_at_adjacent_float_values(self):
         # Monotone radius. Test even one ULP inside each gate. Age is
         # saturated. Max width, echo speed and crater extent dominate.
@@ -107,7 +124,7 @@ class RingsTest(unittest.TestCase):
             self.assertIn('"-FacetSaved","M_CreekFacets"', updated)
             suggestion = Trial.authoring(arm)
             compile(suggestion, "Core proposal", "exec")
-            self.assertIn("verify_binary(ROOT/ASSET, outlet=False)", suggestion)
+            self.assertIn("verify_binary(ROOT/ASSET, outlet=False, blend=False)", suggestion)
             self.assertIn("assets.does_asset_exist", suggestion)
             self.assertIn("check(trial, source, original).set_editor_property", suggestion)
         with self.assertRaises(ValueError):

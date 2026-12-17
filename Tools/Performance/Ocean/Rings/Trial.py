@@ -6,6 +6,7 @@ from hashlib import sha256
 from .Rings import ASSET, OUTLET, LIMITS, ROOT, stock, variant, verify_binary
 
 REVIEW = "Content/Python/CreekReview.py"
+BLEND = "c1cabe4725c610a4269d1e41e5de2e619bb9204369da1e4b6a8e1e40fd167deb"
 OUTLET_DIGESTS = {"b500e6cb26e237e32329f6178d719542ca66420c0ec98b05e1ee7fbbb20b52cd",
                   "92a15914b3764041af49cccbd64d17f5e0f1e17ecbaa4c88bd00895864822b90",
                   "4a9217f7f97fb5cb504878ff40c0dde470b38850cef71b126045173b103f0326",
@@ -17,6 +18,8 @@ FLAGS = {k: "-Ring"+k.title()+"Trial" for k in LIMITS}
 
 def uses_outlet(text):
     digest = sha256(text.encode()).hexdigest()
+    if digest == BLEND:
+        return True
     if digest != DIGEST and digest not in OUTLET_DIGESTS:
         raise ValueError("Recheck water selection and pin validation at the new revision")
     return digest in OUTLET_DIGESTS
@@ -37,21 +40,22 @@ def review():
                                         "a/"+REVIEW, "b/"+REVIEW))
 
 
-def authoring(arm, *, outlet=False):
+def authoring(arm, *, outlet=False, blend=False):
     """Suggestion for a single, exclusive Core authoring session only."""
-    if arm not in LIMITS:
+    if arm not in LIMITS or (blend and not outlet):
         raise ValueError("Duplicate only a proposed trial")
+    options = f"outlet={outlet}, blend={blend}"
     base_name = "M_RiverOutlet" if outlet else "M_CreekFacets"
     asset = "OUTLET" if outlet else "ASSET"
     return f'''# Run only after Core admits an exclusive native asset writer.
 import unreal as u
 from CoastMaterials import ROOT as directory, MEL
 from Spindrift import assets, tools, finish
-from Performance.Ocean.Rings.Rings import {asset}, ROOT, stock, variant, verify_binary
+from Performance.Ocean.Rings.Rings import {asset}, DEFAULTS, ROOT, stock, variant, verify_binary
 
 def duplicate():
-    verify_binary(ROOT/{asset}, outlet={outlet})
-    source, rise = stock(outlet={outlet})
+    verify_binary(ROOT/{asset}, {options})
+    source, rise = stock({options})
     name = "{NAMES[arm]}"
     code = variant(source, "{arm}")
     if directory != "/Game/UnwrittenLands/Environment" or assets.does_asset_exist(directory+"/"+name):
@@ -68,6 +72,10 @@ def duplicate():
         prop = u.MaterialProperty
         color = node(mat, prop.MP_BASE_COLOR)
         offset = node(mat, prop.MP_WORLD_POSITION_OFFSET)
+        if {blend}:
+            for pin, value in DEFAULTS.items():
+                if not abs(MEL.get_material_default_scalar_parameter_value(mat, pin)-value) < 1.e-5:
+                    raise RuntimeError("Review changed outlet lighting parameter")
         if (not color or color == original or not offset or node(mat, prop.MP_SPECULAR) != color
                 or color.get_editor_property("code").replace("\\r", "") != expected
                 or offset.get_editor_property("code").replace("\\r", "") != rise):
@@ -93,15 +101,17 @@ def main():
     mode.add_argument("--authoring", choices=LIMITS)
     mode.add_argument("--check-asset", action="store_true")
     opt = cli.parse_args()
-    outlet = uses_outlet((ROOT/REVIEW).read_text(encoding="utf8"))
+    text = (ROOT/REVIEW).read_text(encoding="utf8")
+    outlet = uses_outlet(text)
+    blend = sha256(text.encode()).hexdigest() == BLEND
     if opt.check_asset:
-        verify_binary(ROOT/(OUTLET if outlet else ASSET), outlet=outlet)
+        verify_binary(ROOT/(OUTLET if outlet else ASSET), outlet=outlet, blend=blend)
         print("PASS creek package and both shader bodies")
     elif opt.review:
         print(review(), end="")
     else:
-        variant(stock(outlet=outlet)[0], opt.authoring)
-        print(authoring(opt.authoring, outlet=outlet), end="")
+        variant(stock(outlet=outlet, blend=blend)[0], opt.authoring)
+        print(authoring(opt.authoring, outlet=outlet, blend=blend), end="")
 
 
 if __name__ == "__main__":

@@ -73,3 +73,20 @@ At `d1d6960` CompareJet requires OutletSaved. The saved water and trial selector
 ## 060 · Fixed outlet timing and five-face controls
 
 Core `42e1187` requires OutletSaved for either diagnostic and separates photography from timing. Both paths exclude the ring trial through the existing saved/trial count check. **PASS** for four Rings tests, dry compilation and exact undo on 058–060, and the stored 060 Git LFS object against both shader bodies from that revision. **FAIL** for applying the 060 asset check to the later modified local material, as intended. Preserve that work and review its graph separately. **NOT RUN** for UE duplication, live visual comparisons and timings. Leave controls off.
+
+## 061 · Preserve the graded reflection
+
+Core `2090685` added OutletGradeBlend .93 and OutletGlossBlend .90. The fixed-camera cost and photo modes still require OutletSaved. The ring selector diff leaves that exclusion in place. Generate all proposals on the unmodified reviewed Core source. The optional authoring snippet checks both scalar defaults on the loaded base and duplicate and checks the two code nodes before editing the duplicate. If any check fails, stop and leave the assets intact for Core review.
+
+**PASS** for both stored reference packages and their respective surface and displacement code. The 45,115-byte 061 material and 43,121-byte 060 material each fail the other's check. On 061, applying lighting before or after the control, fixed or age rain transform produced byte-identical text per arm. The displacement and rain source outside the trial change remain intact. Fake-object tests include stale base and stale duplicate lighting controls. **NOT RUN** for UE authoring, compiled material permutations, equivalence in motion or engine savings. This proposal changes no live material.
+
+The 061-Grade capture had four frozen settings on each of Golden Coast and Passing Squall. In the 1628 × 1062 stills, compare the magnitude of the difference in mean luma between [710,880) × [517,523) and [710,880) × [534,540). For Squall, average the absolute change three pixels right and three pixels down from each pixel of [705,916) × [613,706). Use stored RGB with coefficients .2126, .7152 and .0722. These local indicators include reflections and do not isolate ring visibility.
+
+| Grade / gloss | Golden Coast seam | Squall spatial contrast |
+|---|---:|---:|
+| 0 / 0 | 20.84 | 6.11 |
+| .93 / 0 | 4.50 | 4.50 |
+| 0 / .90 | 20.34 | 6.05 |
+| .93 / .90 | 4.51 | 4.50 |
+
+The visual review found a softer seam and less definition in the Squall region. Keep the same controls for both arms in motion and examine approaching rain, drawdown and the transition to the sea. Review an intermediate grade in a separate art trial. Neither the old 061-Blend settings nor the unlabelled Storm timing establishes the cost of these controls. Roll back by omitting the trial and keeping the saved material.

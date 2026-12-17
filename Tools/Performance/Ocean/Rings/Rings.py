@@ -7,6 +7,9 @@ ROOT = Path(__file__).resolve().parents[4]
 ASSET = "Content/UnwrittenLands/Environment/M_CreekFacets.uasset"
 OUTLET = "Content/UnwrittenLands/Environment/M_RiverOutlet.uasset"
 OUTLET_BINARY = "0305fb1987d9ecbcc69504523e562192cff0211f4dacc853bd4d5fb949f89514"
+BLEND_BINARY = "a0fb3908bc3d80c4af324982f03dc1c2d32cbab3743576731af7d62200c84d66"
+BLEND_SURFACE = "5fe4e0bc101ca130107556990de0bc99795193f60f2ba4b3425b830752d0a700"
+DEFAULTS = {"OutletGradeBlend": .93, "OutletGlossBlend": .9}
 OUTLET_RISE = "ca0c7d1d1bc82beb19e4e850ce63f1bb6f6b02ca55ef56faac3e6841f79b1fef"
 BINARY = "134516bad9265934563ada610cb23eb284e987b2f8645eda4fdd4d5b279f9047"
 SURFACE = "921807580260fb602b2ebf046407aea1f5b8d09bb6686b290f10f43d0c920fee"
@@ -15,7 +18,9 @@ LIMITS = {"fixed": ".34", "age": ".094+.242*age"}
 ARMS = ("control", *LIMITS)
 
 
-def stock(*, outlet=False):
+def stock(*, outlet=False, blend=False):
+    if blend and not outlet:
+        raise ValueError("Lighting controls require the river outlet")
     sys.path.insert(0, str(ROOT/"Tools"))
     try:
         from CreekRain import drifting, impacts
@@ -29,6 +34,8 @@ def stock(*, outlet=False):
         from TestRillShader import footfalls
         if outlet:
             from RiverMouth import surface
+            if blend:
+                from RiverMouth import BLEND_DEFAULTS, creek_light
     finally:
         sys.path.pop(0)
     rings = footfalls()
@@ -42,17 +49,27 @@ def stock(*, outlet=False):
         rise = surface(rise, True)
         if sha256(rise.encode()).hexdigest() != OUTLET_RISE:
             raise ValueError("Review changed river outlet displacement")
+        if blend:
+            updated = creek_light(code)
+            if (BLEND_DEFAULTS != DEFAULTS or sha256(updated.encode()).hexdigest() != BLEND_SURFACE
+                    or rain_block(updated) != rain_block(code)):
+                raise ValueError("Review changed lighting controls or rain block")
+            code = updated
     return code, rise
 
 
-def verify_binary(path, *, outlet=False):
+def verify_binary(path, *, outlet=False, blend=False):
     """Read-only check for the reviewed hydrated package, never hydrate it here."""
     size, digest = (43121, OUTLET_BINARY) if outlet else (42272, BINARY)
+    if blend:
+        if not outlet:
+            raise ValueError("Unexpected lighting controls")
+        size, digest = 45115, BLEND_BINARY
     if path.stat().st_size != size:
         raise ValueError("Expected the reviewed native asset, not a pointer")
     blob = path.read_bytes()
     if (sha256(blob).hexdigest() != digest
-            or any(blob.count(text.encode()+b"\0") != 1 for text in stock(outlet=outlet))):
+            or any(blob.count(text.encode()+b"\0") != 1 for text in stock(outlet=outlet, blend=blend))):
         raise ValueError("Review changed creek asset")
 
 
@@ -62,7 +79,7 @@ def rain_block(code):
 
 
 def variant(source, arm):
-    if sha256(source.encode()).hexdigest() != SURFACE or arm not in ARMS:
+    if sha256(source.encode()).hexdigest() not in (SURFACE, BLEND_SURFACE) or arm not in ARMS:
         raise ValueError("Unreviewed shader or arm")
     if arm == "control":
         return source
