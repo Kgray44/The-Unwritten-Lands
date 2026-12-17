@@ -18,7 +18,24 @@ void SWayfinderMenu::Construct(const FArguments&, TSharedRef<FWayfinderSession> 
 
 void SWayfinderMenu::Add(FString Label, TFunction<void()> Action, FString Value)
 {
-    Rows.Add({MoveTemp(Label), MoveTemp(Value), MoveTemp(Action)});
+    Rows.Add({MoveTemp(Label), MoveTemp(Value), MoveTemp(Action), nullptr});
+}
+
+void SWayfinderMenu::Choice(FString Label, TFunction<void(int32)> Change, FString Value)
+{
+    Add(MoveTemp(Label), [Change]{ Change(1); }, MoveTemp(Value));
+    Rows.Last().Change = MoveTemp(Change);
+}
+
+FReply SWayfinderMenu::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event)
+{
+    const FKey Key = Event.GetKey();
+    const bool Left = Key == EKeys::Left || Key == EKeys::Gamepad_DPad_Left;
+    const bool Right = Key == EKeys::Right || Key == EKeys::Gamepad_DPad_Right;
+    if ((!Left && !Right) || !Rows.IsValidIndex(Focus) || !Rows[Focus].Change) return FReply::Unhandled();
+    auto Change = Rows[Focus].Change;
+    Change(Left ? -1 : 1);
+    return FReply::Handled();
 }
 
 void SWayfinderMenu::Ask(FString Prompt, FString Yes, TFunction<void()> Action)
@@ -64,12 +81,12 @@ void SWayfinderMenu::Settings()
     Detail = TEXT("Local to this player. Menu size adapts to the available space. P still hides the display.");
     const TCHAR* Modes[] = {TEXT("Immersive"), TEXT("Explorer"), TEXT("Expedition")};
     auto Switch = [](bool On){ return On ? TEXT("On") : TEXT("Off"); };
-    Add(TEXT("Field display"), [this]{
-        Draft.Mode = EWayfinderMode((int32(Draft.Mode)+1)%3);
+    Choice(TEXT("Field display"), [this](int32 D){
+        Draft.Mode = EWayfinderMode((int32(Draft.Mode)+D+3)%3);
         Show(Page, Focus);
     }, Modes[int32(Draft.Mode)]);
-    Add(TEXT("Interface size"), [this]{
-        Draft.Scale = Draft.Scale == 130 ? 100 : Draft.Scale+15;
+    Choice(TEXT("Interface size"), [this](int32 D){
+        Draft.Scale = Cycle<int32>({100,115,130}, Draft.Scale, D);
         Show(Page, Focus);
     }, FString::Printf(TEXT("%d%%"), Draft.Scale));
     Add(TEXT("High contrast"), [this]{ Draft.HighContrast = !Draft.HighContrast; Show(Page, Focus); },
@@ -77,7 +94,12 @@ void SWayfinderMenu::Settings()
     Add(TEXT("Reduce menu motion"), [this]{ Draft.ReducedMotion = !Draft.ReducedMotion; Show(Page, Focus); },
         Switch(Draft.ReducedMotion));
     Add(TEXT("Inspection grid"), [this]{ Draft.Grid = !Draft.Grid; Show(Page, Focus); }, Switch(Draft.Grid));
-    Add(TEXT("Reset to defaults"), [this]{ Draft = {}; Show(Page, Focus); });
+    Add(TEXT("Reset interface"), [this]{
+        Draft.Mode = EWayfinderMode::Immersive;
+        Draft.Scale = 100;
+        Draft.HighContrast = Draft.ReducedMotion = Draft.Grid = false;
+        Show(Page, Focus);
+    });
     if (Session->Preferences->CanWrite)
         Add(TEXT("Apply"), [this]{
             if (Session->Preferences->Apply(Draft)) Back();
@@ -199,6 +221,7 @@ void SWayfinderMenu::BuildPage()
     }
     case EFieldPage::Confirm:
         Title = TEXT("Before you leave");
+        if (ReturnTo == EFieldPage::Faces) Title = TEXT("Change weather?");
         Detail = Question;
         Add(TEXT("Cancel"), [this]{ Back(); });
         Add(Accept, [this]{

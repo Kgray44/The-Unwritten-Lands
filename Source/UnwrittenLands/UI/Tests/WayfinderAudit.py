@@ -1,0 +1,60 @@
+"""Read-only check of one isolated UE review. No access to player save folders."""
+import argparse
+import re
+import struct
+from pathlib import Path
+
+
+def audit(log, profile, route):
+    if not profile.name.startswith("WayfinderTest-"):
+        raise ValueError("Use an isolated test profile.")
+    source = log.read_text(encoding="utf-8", errors="replace")
+    if re.search(r"WAYFINDER FAIL|Fatal error|Assertion failed|Ensure condition failed", source):
+        raise ValueError("A route failure or engine diagnostic requires inspection.")
+    if "Game class is 'WayfinderMode'" not in source:
+        raise ValueError("Wrong game mode.")
+    if "LogExit: Exiting." not in source:
+        raise ValueError("No engine exit marker.")
+    if route == "profile":
+        rows = re.findall(r"WAYFINDER profile=(\d+) menu=(\d) paused=(\d) n=180 (.*)", source)
+        if [(int(i),int(opened),int(paused)) for i,opened,paused,_ in rows] != [
+                (i,1-i%2,0) for i in range(6)]:
+            raise ValueError("Six alternating unpaused samples required.")
+        for i, opened, _, data in rows:
+            print("sample", i, "menu" if int(opened) else "field", data)
+        return
+    expected = {
+        "actions": ("actions", ["Front", "Confirm", "Settings", "Contrast", "Expedition", "Journal", "Session", "Clean"]),
+        "pages": ("page sweep", [f"Page{i:02d}" for i in range(17)]),
+        "optics": ("optics and journal", ["Optics", "Entry", "SavedNote", "Record"]),
+        "faces": ("five faces", [f"Face{i}" for i in range(1,6)]),
+    }
+    marker, labels = expected[route]
+    if "WAYFINDER PASS " + marker not in source:
+        raise ValueError("No explicit success marker.")
+    if route == "actions" and "keyboard=1 cursor=1" not in source:
+        raise ValueError("No local keyboard focus.")
+    sizes = set()
+    seen = set()
+    for label in labels:
+        paths = list(profile.rglob(label + ".png"))
+        if len(paths) != 1:
+            raise ValueError(f"Expected exactly one {label} capture.")
+        with paths[0].open("rb") as png:
+            header = png.read(24)
+        if not header.startswith(b"\x89PNG\r\n\x1a\n") or header[12:16] != b"IHDR":
+            raise ValueError(f"Invalid PNG header in {label}.")
+        sizes.add(struct.unpack(">II", header[16:24]))
+        seen.add(paths[0].stat().st_size)
+    if len(sizes) != 1 or len(seen) < 2:
+        raise ValueError("Check viewport changes or repeated captures.")
+    print("PASS", route, len(labels), "PNG headers", sizes.pop(), "Visual inspection required.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("route", choices=["actions", "pages", "faces", "profile", "optics"])
+    parser.add_argument("log", type=Path)
+    parser.add_argument("profile", type=Path)
+    args = parser.parse_args()
+    audit(args.log, args.profile, args.route)

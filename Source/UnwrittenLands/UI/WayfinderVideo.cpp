@@ -4,12 +4,20 @@
 #include "Engine/World.h"
 #include "GameFramework/GameUserSettings.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "UnrealClient.h"
+#include "Widgets/Text/STextBlock.h"
 
 void SWayfinderMenu::ReadVideo()
 {
     auto* Settings = GEngine->GetGameUserSettings();
     CurrentSize = PendingSize = Settings->GetScreenResolution();
     CurrentMode = PendingMode = Settings->GetFullscreenMode();
+    if (auto* Viewport = Session->PC->GetWorld()->GetGameViewport(); Viewport && Viewport->Viewport)
+    {
+        const FIntPoint Live = Viewport->Viewport->GetSizeXY();
+        if (Live.X > 0 && Live.Y > 0) CurrentSize = PendingSize = Live;
+        CurrentMode = PendingMode = Viewport->Viewport->GetWindowMode();
+    }
     PendingCap = Settings->GetFrameRateLimit();
     PendingSync = Settings->IsVSyncEnabled();
 }
@@ -29,9 +37,8 @@ void SWayfinderMenu::Video()
     Detail = TEXT("Display changes require confirmation within 15 seconds. Esc reverts.");
     const TCHAR* Window = PendingMode == EWindowMode::Windowed ? TEXT("Windowed") :
         PendingMode == EWindowMode::WindowedFullscreen ? TEXT("Borderless") : TEXT("Fullscreen");
-    Add(TEXT("Window mode"), [this]{
-        PendingMode = PendingMode == EWindowMode::Windowed ? EWindowMode::WindowedFullscreen :
-            PendingMode == EWindowMode::WindowedFullscreen ? EWindowMode::Fullscreen : EWindowMode::Windowed;
+    Choice(TEXT("Window mode"), [this](int32 D){
+        PendingMode = Cycle<EWindowMode::Type>({EWindowMode::Windowed,EWindowMode::WindowedFullscreen,EWindowMode::Fullscreen}, PendingMode,D);
         if (PendingMode == EWindowMode::WindowedFullscreen) PendingSize = GEngine->GetGameUserSettings()->GetDesktopResolution();
         Show(Page, Focus);
     }, Window);
@@ -40,14 +47,14 @@ void SWayfinderMenu::Video()
     else if (PendingMode == EWindowMode::Fullscreen) UKismetSystemLibrary::GetSupportedFullscreenResolutions(Sizes);
     Sizes.RemoveAll([](FIntPoint S){ return S.X < 960 || S.Y < 540; });
     const FString Label = FString::Printf(TEXT("%d × %d"), PendingSize.X, PendingSize.Y);
-    if (Sizes.Num()) Add(TEXT("Resolution"), [this, Sizes]{
-        PendingSize = Sizes[(Sizes.IndexOfByKey(PendingSize)+1)%Sizes.Num()];
+    if (Sizes.Num()) Choice(TEXT("Resolution"), [this, Sizes](int32 D){
+        PendingSize = Cycle(Sizes,PendingSize,D);
         Show(Page, Focus);
     }, Label);
     else Add(TEXT("Resolution"), nullptr, Label);
-    Add(TEXT("Frame limit"), [this]{
+    Choice(TEXT("Frame limit"), [this](int32 D){
         const TArray<float> Rates = {0,30,45,60,90,120,144,165,240};
-        PendingCap = Rates[(Rates.IndexOfByKey(PendingCap)+1)%Rates.Num()];
+        PendingCap = Cycle(Rates,PendingCap,D);
         Show(Page, Focus);
     }, PendingCap > 0 ? FString::Printf(TEXT("%.0f fps"), PendingCap) : TEXT("Uncapped"));
     Add(TEXT("Vertical sync"), [this]{ PendingSync = !PendingSync; Show(Page, Focus); }, PendingSync ? TEXT("On") : TEXT("Off"));
@@ -68,7 +75,7 @@ void SWayfinderMenu::Preview()
     PreviewEnds = FPlatformTime::Seconds() + 15.;
     UGameUserSettings::RequestResolutionChange(PendingSize.X, PendingSize.Y, PendingMode, false);
     Show(EFieldPage::KeepDisplay);
-    RegisterActiveTimer(1.f, FWidgetActiveTimerDelegate::CreateSP(this, &SWayfinderMenu::RevertTimer));
+    Countdown = RegisterActiveTimer(.25f, FWidgetActiveTimerDelegate::CreateSP(this, &SWayfinderMenu::RevertTimer));
 }
 
 EActiveTimerReturnType SWayfinderMenu::RevertTimer(double, float)
@@ -76,16 +83,21 @@ EActiveTimerReturnType SWayfinderMenu::RevertTimer(double, float)
     if (!PreviewDisplay) return EActiveTimerReturnType::Stop;
     if (FPlatformTime::Seconds() >= PreviewEnds || !Session->HUD.IsValid())
     {
+        Countdown.Reset();
         FinishPreview(false);
         Show(EFieldPage::Settings, Category);
         return EActiveTimerReturnType::Stop;
     }
-    Show(EFieldPage::KeepDisplay, Focus);
+    if (Description && Page == EFieldPage::KeepDisplay)
+        Description->SetText(FText::FromString(FString::Printf(TEXT("Reverting automatically in %d seconds."),
+            FMath::Max(0,FMath::CeilToInt32(PreviewEnds-FPlatformTime::Seconds())))));
     return EActiveTimerReturnType::Continue;
 }
 
 void SWayfinderMenu::FinishPreview(bool Keep)
 {
+    if (auto Timer = Countdown.Pin()) UnRegisterActiveTimer(Timer.ToSharedRef());
+    Countdown.Reset();
     if (!GEngine) return;
     auto* Settings = GEngine->GetGameUserSettings();
     if (!Settings) return;
@@ -124,7 +136,7 @@ void SWayfinderMenu::Graphics()
     Detail = TEXT("Scene presets leave textures and resolution alone. Apply saves the selected groups on this device.");
     auto Group = [this](FString Name, int32& Value){
         const TCHAR* Names[] = {TEXT("Low"),TEXT("Medium"),TEXT("High"),TEXT("Epic"),TEXT("Cinematic")};
-        Add(Name, [this, &Value]{ Value = (Value+1)%5; Show(Page,Focus); },
+        Choice(Name, [this, &Value](int32 D){ Value = (Value+D+5)%5; Show(Page,Focus); },
             Value >= 0 && Value < 5 ? Names[Value] : TEXT("Custom"));
     };
     if (!QualityPage)
@@ -132,8 +144,8 @@ void SWayfinderMenu::Graphics()
         int32 Preset = Levels.ShadowQuality;
         if (Levels.EffectsQuality != Preset || Levels.ReflectionQuality != Preset ||
             Levels.GlobalIlluminationQuality != Preset || Levels.PostProcessQuality != Preset) Preset = -1;
-        Add(TEXT("Scene preset"), [this,Preset]{
-            const int32 Level = Preset == 1 ? 2 : Preset == 2 ? 3 : 1;
+        Choice(TEXT("Scene preset"), [this,Preset](int32 D){
+            const int32 Level = Cycle<int32>({1,2,3},Preset,D);
             Levels.ShadowQuality = Levels.EffectsQuality = Levels.ReflectionQuality =
                 Levels.GlobalIlluminationQuality = Levels.PostProcessQuality = Level;
             Show(Page,Focus);

@@ -17,6 +17,7 @@ struct FFieldRow
     FString Label;
     FString Value;
     TFunction<void()> Execute;
+    TFunction<void(int32)> Change;
 };
 
 class FWayfinderSession
@@ -42,6 +43,7 @@ public:
     void Construct(const FArguments& Args, TSharedRef<FWayfinderSession> InSession);
     bool SupportsKeyboardFocus() const override { return true; }
     FReply OnKeyDown(const FGeometry& Layout, const FKeyEvent& Event) override;
+    FReply OnPreviewKeyDown(const FGeometry& Layout, const FKeyEvent& Event) override;
     FReply OnMouseButtonDown(const FGeometry& Layout, const FPointerEvent& Event) override;
     FReply OnAnalogValueChanged(const FGeometry& Layout, const FAnalogInputEvent& Event) override;
     void Show(EFieldPage Next, int32 Preferred = 0);
@@ -63,6 +65,13 @@ private:
     bool Building = false;
     uint32 Generation = 0;
     void Add(FString Label, TFunction<void()> Action, FString Value = {});
+    void Choice(FString Label, TFunction<void(int32)> Change, FString Value);
+    template<typename T> static T Cycle(const TArray<T>& List, const T& Now, int32 Direction)
+    {
+        const int32 I = List.IndexOfByKey(Now);
+        if (I == INDEX_NONE) return Direction < 0 ? List.Last() : List[0];
+        return List[(I + Direction + List.Num()) % List.Num()];
+    }
     void Ask(FString Prompt, FString Yes, TFunction<void()> Action);
     void BuildPage();
     void Compose();
@@ -77,7 +86,7 @@ private:
     void LensPage();
     void LeaveLens();
     EActiveTimerReturnType CheckShot(double, float);
-    FString ShotPath;
+    FString ShotPath, PhotoRecord;
     double ShotTime = 0.;
     void Developer();
     void Inspect();
@@ -102,6 +111,8 @@ private:
     void Preview();
     void ReadVideo();
     EActiveTimerReturnType RevertTimer(double, float);
+    TSharedPtr<class STextBlock> Description;
+    TWeakPtr<FActiveTimerHandle> Countdown;
 public:
     void Cleanup();
 private:

@@ -66,8 +66,8 @@ void SWayfinderMenu::OptionsPage()
             Add(TEXT("Back"), [this]{ Back(); });
             return;
         }
-        Add(TEXT("Master volume"), [this]{
-            Draft.Master = Draft.Master < 0 ? 90 : Draft.Master <= 0 ? 100 : FMath::Max(0,Draft.Master-10);
+        Choice(TEXT("Master volume"), [this](int32 D){
+            Draft.Master = Cycle<int32>({0,10,20,30,40,50,60,70,80,90,100}, Draft.Master < 0 ? 100 : Draft.Master, D);
             Show(Page,Focus);
         }, Draft.Master < 0 ? TEXT("Game default") : FString::Printf(TEXT("%d%%"), Draft.Master));
         Add(TEXT("Reset volume"), [this]{ Draft.Master = 100; Show(Page,Focus); });
@@ -80,12 +80,12 @@ void SWayfinderMenu::OptionsPage()
             Session->PC->ToggleView();
             Session->HUD->CloseFieldMenu();
         }, Session->PC->LocalWalkState().bFirstPerson ? TEXT("First person") : TEXT("Third person"));
-        Add(TEXT("Field of view"), [this]{
-            Draft.FieldOfView = Draft.FieldOfView >= 110 ? 0 : Draft.FieldOfView ? Draft.FieldOfView+5 : 65;
+        Choice(TEXT("Field of view"), [this](int32 D){
+            Draft.FieldOfView = Cycle<int32>({0,65,70,75,80,85,90,95,100,105,110},Draft.FieldOfView,D);
             Show(Page,Focus);
         }, Draft.FieldOfView ? FString::Printf(TEXT("%d°"),Draft.FieldOfView) : TEXT("Game default"));
-        Add(TEXT("Motion blur"), [this]{
-            Draft.Blur = Draft.Blur < 0 ? 0 : Draft.Blur >= 100 ? -1 : Draft.Blur+10;
+        Choice(TEXT("Motion blur"), [this](int32 D){
+            Draft.Blur = Cycle<int32>({-1,0,10,20,30,40,50,60,70,80,90,100},Draft.Blur,D);
             Show(Page,Focus);
         }, Draft.Blur < 0 ? TEXT("Game default") : FString::Printf(TEXT("%d%%"),Draft.Blur));
         Add(TEXT("Reset camera"), [this]{ Draft.FieldOfView=0; Draft.Blur=-1; Show(Page,Focus); });

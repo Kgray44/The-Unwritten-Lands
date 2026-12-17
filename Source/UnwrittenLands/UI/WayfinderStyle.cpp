@@ -160,7 +160,8 @@ void SWayfinderMenu::Compose()
                             [ SAssignNew(Name, STextBlock).Font(Type("Regular",18))
                                 .Text(FText::FromString(Row.Label)).ColorAndOpacity(Ivory) ] ]
                         + SHorizontalBox::Slot().AutoWidth().Padding(12,0,0,0).VAlign(VAlign_Center)
-                        [ SNew(STextBlock).Font(Type("Regular",13)).Text(FText::FromString(Row.Value)).ColorAndOpacity(Muted) ]
+                        [ SNew(STextBlock).Font(Type("Regular",13)).Text(FText::FromString(
+                            Row.Change ? TEXT("‹   ") + Row.Value + TEXT("   ›") : Row.Value)).ColorAndOpacity(Muted) ]
                     ]
                 ]
             ]
@@ -168,7 +169,7 @@ void SWayfinderMenu::Compose()
     }
     Rule();
     Book->AddSlot().AutoHeight().Padding(0,6,0,0)
-    [ SNew(STextBlock).Text(FText::FromString(Detail)).WrapTextAt(452).LineHeightPercentage(1.14f)
+    [ SAssignNew(Description, STextBlock).Text(FText::FromString(Detail)).WrapTextAt(452).LineHeightPercentage(1.14f)
         .Font(Type("Regular",14)).ColorAndOpacity(Ivory) ];
     Book->AddSlot().AutoHeight().Padding(0,22,0,0)
     [ SNew(STextBlock).Text(FText::FromString(TEXT("↑ ↓   Move       Enter / A   Select       Esc / B   Back")))

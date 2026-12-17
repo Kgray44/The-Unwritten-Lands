@@ -121,6 +121,57 @@ bool AWayfinderHUD::ReviewStep(float)
         ++ReviewIndex;
         return true;
     }
+    if (FParse::Param(FCommandLine::Get(), TEXT("WayfinderOptics")))
+    {
+        switch (ReviewIndex)
+        {
+        case 0:
+            if (!Go(TEXT("Through the Lens"))) return Fail();
+            break;
+        case 1:
+            if (!Go(TEXT("Field of view")) || !Go(TEXT("Focus distance")) ||
+                !Go(TEXT("Aperture")) || !Go(TEXT("Exposure bias"))) return Fail();
+            break;
+        case 2: Shot(TEXT("Optics")); break;
+        case 3:
+            if (!Go(TEXT("Take photograph"))) return Fail();
+            ReviewAt = Now + 2.;
+            break;
+        case 4:
+            if (!Go(TEXT("Add to field notes"))) return Fail();
+            break;
+        case 5: Shot(TEXT("Entry")); break;
+        case 6:
+            if (!Go(TEXT("Save entry")) || !At(EFieldPage::Notes)) return Fail();
+            break;
+        case 7: Shot(TEXT("SavedNote")); break;
+        case 8:
+            if (!Menu || Menu->Rows.Num() < 3) return Fail();
+            Menu->Choose(1);
+            if (!At(EFieldPage::Read)) return Fail();
+            break;
+        case 9: Shot(TEXT("Record")); break;
+        case 10:
+            Key(EKeys::Escape); Key(EKeys::Escape); Key(EKeys::Escape);
+            if (!At(EFieldPage::Home) || !Go(TEXT("Settings")) || !Go(TEXT("Developer")) ||
+                !Go(TEXT("Weather controls")) || !Go(TEXT("Passing showers")) ||
+                !FMath::IsNearlyEqual(Island->RainTarget(),.52f)) return Fail();
+            break;
+        case 11:
+            if (!Go(TEXT("Clear rain")) || Island->RainTarget() > .001f) return Fail();
+            Key(EKeys::Escape);
+            if (!Go(TEXT("Five Faces")) || !Go(TEXT("Ocean Tempest"))) return Fail();
+            Key(EKeys::Escape);
+            if (Island->HasFace()) return Fail();
+            break;
+        default:
+            UE_LOG(LogTemp, Display, TEXT("WAYFINDER PASS optics and journal"));
+            FPlatformMisc::RequestExit(false);
+            return false;
+        }
+        ++ReviewIndex;
+        return true;
+    }
     if (FParse::Param(FCommandLine::Get(), TEXT("WayfinderPages")))
     {
         if (!Menu) return Fail();
