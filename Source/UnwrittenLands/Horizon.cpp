@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "UI/WayfinderHUD.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
@@ -28,7 +29,7 @@ AHorizonMode::AHorizonMode()
     static ConstructorHelpers::FClassFinder<ACharacter> Walker(TEXT("/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter"));
     DefaultPawnClass = Walker.Class;
     PlayerControllerClass = AHorizonController::StaticClass();
-    HUDClass = AWaymarkHUD::StaticClass();
+    HUDClass = AWayfinderHUD::StaticClass();
 }
 
 void AHorizonMode::HandleStartingNewPlayer_Implementation(APlayerController* Player)
@@ -69,6 +70,7 @@ AHorizonController::AHorizonController()
 void AHorizonController::BeginPlay()
 {
     Super::BeginPlay();
+    if (GetLocalPlayer()) LoadLocalKeys();
     if (auto* Input = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
         for (const auto& Mapping : Mappings)
             if (Mapping) Input->AddMappingContext(Mapping,0);
@@ -116,8 +118,9 @@ void AHorizonController::ChooseFace(int32 Slot)
 {
     if (!HasAuthority()) { Notify(TEXT("The host controls weather.")); return; }
     if (auto* Island=FindIsland(GetWorld()); Island && Island->SelectFace(Slot))
-        Notify(FString::Printf(TEXT("%s    %.1f m/s\nY  Calm or restore     [  ]  Wind speed"),
-            *Island->Faces[Slot].Title,Island->FaceWindTarget()));
+        Notify(FString::Printf(TEXT("%s  ·  %.1f m/s\n%s  Calm or restore     %s / %s  Adjust wind"),
+            *Island->Faces[Slot].Title,Island->FaceWindTarget(),*KeyLabel(EKeys::Y),
+            *KeyLabel(EKeys::LeftBracket),*KeyLabel(EKeys::RightBracket)));
 }
 
 void AHorizonController::ChangeLight()
@@ -126,9 +129,9 @@ void AHorizonController::ChangeLight()
     LastDaylightInput=GFrameCounter;
     if (!HasAuthority()) { Notify(TEXT("The host controls daylight.")); return; }
     AIsland* Island=FindIsland(GetWorld());
-    if (Island && Island->HasFace()) { Notify(TEXT("Choose weather with 1 to 5.")); return; }
+    if (Island && Island->HasFace()) { Notify(TEXT("Choose a weather profile in Developer.")); return; }
     if (!Island || !Island->ReverseDaylight()) Notify(TEXT("No movable sun on this map."));
-    else Notify(TEXT("Changing daylight     T  Reverse"));
+    else Notify(FString::Printf(TEXT("Daylight shifting\nPress %s to reverse."),*KeyLabel(EKeys::T)));
 }
 
 void AHorizonController::ToggleGusts()
@@ -149,8 +152,9 @@ void AHorizonController::CycleRain()
         const float Goal=Island->RainTarget();
         const float Amount=Goal<.1f ? .52f : Goal<.8f ? 1.f : 0.f;
         if (Island->SetRainIntensity(Amount))
-            Notify(Amount<=0.f ? TEXT("Clearing     R  Showers") :
-                   Amount<1.f ? TEXT("Showers     R  Heavy rain") : TEXT("Heavy rain     R  Clear"));
+            Notify(FString::Printf(TEXT("%s\n%s   %s"),Amount<=0.f ? TEXT("Clearing") :
+                Amount<1.f ? TEXT("Showers") : TEXT("Heavy rain"),*KeyLabel(EKeys::R),
+                Amount<=0.f ? TEXT("Start showers") : Amount<1.f ? TEXT("Heavy rain") : TEXT("Clear the sky")));
     }
 }
 
@@ -161,18 +165,20 @@ void AHorizonController::ChangeWind()
     if (!HasAuthority()) { Notify(TEXT("The host controls the wind.")); return; }
     if (auto* Active=FindIsland(GetWorld()); Active && Active->HasFace()) { AdjustFaceWind(0.f); return; }
     if (AIsland* Island=FindIsland(GetWorld()))
-        Notify(Island->TurnWind() ? TEXT("Wind rising     J  Gusts     Y  Ease the wind") : TEXT("Wind easing     J  Gusts     Y  Raise the wind"));
+        Notify(FString::Printf(TEXT("%s\n%s  Gust display     %s  Reverse"),
+            Island->TurnWind() ? TEXT("Wind rising") : TEXT("Wind easing"),*KeyLabel(EKeys::J),*KeyLabel(EKeys::Y)));
 }
 
 void AHorizonController::AdjustFaceWind(float Step)
 {
     if (!HasAuthority()) { Notify(TEXT("The host controls the wind.")); return; }
     AIsland* Island=FindIsland(GetWorld());
-    if (!Island || !Island->HasFace()) { Notify(TEXT("Select weather with 1 to 5 first.")); return; }
+    if (!Island || !Island->HasFace()) { Notify(TEXT("Choose a weather profile first.")); return; }
     const float Target=Island->FaceWindTarget();
     const float Desired=Step!=0.f ? Target+Step : (Target>.001f ? 0.f : Island->DefaultFaceWind());
     if (Island->SetFaceWind(Desired))
-        Notify(FString::Printf(TEXT("Wind target    %.1f m/s     [  ]  Adjust     Y  Calm or restore"),Island->FaceWindTarget()));
+        Notify(FString::Printf(TEXT("Wind target  ·  %.1f m/s\n%s / %s  Adjust     %s  Calm or restore"),
+            Island->FaceWindTarget(),*KeyLabel(EKeys::LeftBracket),*KeyLabel(EKeys::RightBracket),*KeyLabel(EKeys::Y)));
     else Notify(TEXT("Set a wind direction on the island first."));
 }
 
@@ -209,7 +215,7 @@ void AHorizonController::ApplyQuality(int32 Level, bool CapOnly)
     if (Preset>=3)
     {
         RestoreQuality();
-        Notify(TEXT("Graphics restored     G  Cycle"));
+        Notify(TEXT("Graphics restored"));
         return;
     }
     auto Levels=OriginalQuality.GetValue();
@@ -222,7 +228,7 @@ void AHorizonController::ApplyQuality(int32 Level, bool CapOnly)
     Levels.SetGlobalIlluminationQuality(Target(Levels.GlobalIlluminationQuality));
     Scalability::SetQualityLevels(Levels);
     static const TCHAR* Names[]={TEXT("Performance"),TEXT("Balanced"),TEXT("High")};
-    Notify(FString::Printf(TEXT("Graphics     %s     G  Cycle"),Names[Preset]));
+    Notify(FString::Printf(TEXT("Graphics  ·  %s\n%s   Next preset"),Names[Preset],*KeyLabel(EKeys::G)));
 }
 
 void AHorizonController::PlayerTick(float Delta)

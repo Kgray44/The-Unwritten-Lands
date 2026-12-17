@@ -18,6 +18,13 @@ class USoundBase;
 class UAudioComponent;
 class UHierarchicalInstancedStaticMeshComponent;
 
+struct FExplorerKey
+{
+    FKey Original;
+    FString Label;
+    FString Group;
+};
+
 // In UE 5.9 the body setup key delegates complex geometry identity to the provider.
 UCLASS()
 class UGenesisTerrain : public UProceduralMeshComponent
@@ -163,6 +170,7 @@ public:
     virtual void DrawHUD() override;
     void Notify(const FString& Message);
     bool CleanView = false;
+    bool GuideOpen = false;
     UPROPERTY(BlueprintReadOnly, Category="Weather")
     bool ShowGusts = false;
     uint64 CaptureFrame = MAX_uint64;
@@ -221,6 +229,7 @@ public:
     bool SetFaceWind(float MetresPerSecond);
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Weather")
     bool SetRainIntensity(float Amount);
+    float DaylightWeight() const { return Daylight; }
     float RainTarget() const { return Climate.To.Rain; }
     float RainStrength(double Time) const;
     float FaceWindTarget() const;
@@ -425,6 +434,7 @@ private:
     void SetFaceDefaults();
     void ApplyFace(double Time);
     void ApplyNight(float Amount);
+    float Daylight = 1.f;
     TWeakObjectPtr<class UDirectionalLightComponent> Moonlight;
     TWeakObjectPtr<class UPostProcessComponent> Eyes;
     TWeakObjectPtr<UProceduralMeshComponent> NightSky;
@@ -481,6 +491,12 @@ class AHorizonController : public APlayerController
     GENERATED_BODY()
 public:
     AHorizonController();
+    virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+    static const TArray<FExplorerKey>& Bindings();
+    FKey BoundKey(FKey Original) const;
+    FString KeyLabel(FKey Original) const;
+    bool BindLocalKey(FKey Original, FKey Physical, FString& Reason);
+    bool ResetLocalKeys(FString& Reason);
     virtual void SetupInputComponent() override;
     virtual void BeginPlay() override;
     virtual void PlayerTick(float Delta) override;
@@ -530,6 +546,10 @@ public:
     bool ClientReady = false;
 private:
     bool SentReady = false;
+    TMap<FKey,FKey> PhysicalToOriginal;
+    void LoadLocalKeys();
+    FString BindingFile() const;
+    bool StoreKeys(const TMap<FKey,FKey>& Keys, FString& Reason);
     bool FirstPerson = false;
     TWeakObjectPtr<class ACameraActor> ReferenceCamera;
     int32 ReferenceIndex = INDEX_NONE;

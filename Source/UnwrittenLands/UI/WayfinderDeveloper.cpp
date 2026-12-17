@@ -28,11 +28,29 @@ void SWayfinderMenu::Developer()
         {
             Add(TEXT("Weather controls"), [this]{ Feedback.Reset(); Show(EFieldPage::Weather); }, TEXT("Host"));
             Add(TEXT("Five Faces"), [this]{ Feedback.Reset(); Show(EFieldPage::Faces); }, TEXT("Host"));
+            Add(TEXT("Wading depth"), [this]{
+                const auto* Current=Session->Island();
+                if (!Current || !Current->HasAuthority() || !Current->Ready) return;
+                const float Next=Current->WadeLimit<90.f ? 90.f : Current->WadeLimit<120.f ? 120.f :
+                    Current->WadeLimit<145.f ? 145.f : Current->WadeLimit<155.f ? 155.f : 58.f;
+                Ask(FString::Printf(TEXT("Set the limit to %.0f cm for everyone this session? Deeper walkers will return to shore. Default is 145 cm."),Next),
+                    TEXT("Set wading depth"),[this,Next]{
+                        AIsland* Target=Session->Island();
+                        if (Target && Target->Ready && Target->HasAuthority() && Session->PC.IsValid() &&
+                            Session->PC->IsLocalController() && Session->PC->HasAuthority())
+                        {
+                            Target->WadeLimit=Next;
+                            Target->ForceNetUpdate();
+                        }
+                        Show(EFieldPage::Developer,ReturnRow);
+                    });
+            }, FString::Printf(TEXT("%.0f cm"),Island->WadeLimit));
         }
         else
         {
             Add(TEXT("Weather controls"), nullptr, TEXT("Host only"));
             Add(TEXT("Five Faces"), nullptr, TEXT("Host only"));
+            Add(TEXT("Wading depth"), nullptr, TEXT("Host only"));
         }
         if (Island && Island->IsShowcase())
             Add(TEXT("Next reference view"), [this]{

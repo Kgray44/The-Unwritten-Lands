@@ -17,9 +17,10 @@ bool FWayfinderPreferencesTest::RunTest(const FString&)
     Original.FieldOfView = 75;
     Original.Master = 80;
     Original.Blur = 30;
+    Original.DaylightTenths = -9;
     TestTrue(TEXT("Round trip"), FWayfinderOptions::Decode(Original.Encode(),Decoded));
     TestEqual(TEXT("All fields"), Decoded.Encode(), Original.Encode());
-    for (const auto* Corrupt : {TEXT(""), TEXT("Wayfinder/3 1 115 0 0 0"), TEXT("Wayfinder/1 3 115 0 0 0"),
+    for (const auto* Corrupt : {TEXT(""), TEXT("Wayfinder/3 1 115 0 0 0"), TEXT("Wayfinder/3 1 115 0 0 0 -1 0 -1 -13"), TEXT("Wayfinder/1 3 115 0 0 0"),
         TEXT("Wayfinder/1 2 0 1 0 0"), TEXT("Wayfinder/1 1 115 0 2 0"), TEXT("Wayfinder/1 1 100 0 0 0extra"),
         TEXT("Wayfinder/2 2 100 0 0 0 101 90 -1"), TEXT("Wayfinder/2 2 100 0 0 0 80 400 -1")})
     {
@@ -29,6 +30,9 @@ bool FWayfinderPreferencesTest::RunTest(const FString&)
     TestTrue(TEXT("Compatible earlier profile"), FWayfinderOptions::Decode(TEXT("Wayfinder/1 1 115 0 1 0"),Decoded));
     TestEqual(TEXT("Earlier profile leaves audio alone"), Decoded.Master,-1);
     TestEqual(TEXT("Earlier profile leaves camera alone"), Decoded.FieldOfView,0);
+    TestTrue(TEXT("v2 profile"), FWayfinderOptions::Decode(TEXT("Wayfinder/2 2 100 0 0 0 70 85 10"),Decoded));
+    TestEqual(TEXT("v2 keeps FOV"), Decoded.FieldOfView,85);
+    TestEqual(TEXT("v2 inherits daylight"), Decoded.DaylightTenths,FWayfinderOptions::DefaultDaylight);
     return true;
 }
 #endif

@@ -57,6 +57,12 @@ Use a normal editable UE5 project, not a custom renderer or editor replacement. 
 
 The first goal is walking around in a generated coastal wilderness, not finishing an RPG. Multiplayer, ocean improvements and art may advance independently.
 
+## Field book
+
+Press **F10** or the controller menu button to open the field book. Esc backs out of a menu in standalone play. In the editor, Esc still ends PIE. Choose **Settings → Keybinds** for 29 actions in Travel, View, Journeys, Environment and Five Faces. Select an action, then press a supported key or mouse button. Confirm any proposed swap. Menu navigation and F10 stay available for recovery. The **H** field guide reflects your bindings.
+
+Use **Settings → Camera → Daylight exposure** and **Apply** to adjust the brightness of daylight on this device. The default is −0.5 EV. The correction fades out under moonlight. Photographic exposure compensation is temporary. **Settings → Developer** groups temporary world controls including the host's wading limit.
+
 ## Getting started
 
 Use Windows, Git LFS, UE 5.9.0 CL 61469031 with templates installed, Visual Studio 2022 C++ tools, Windows SDK 10.0.26100 and .NET Framework SDK 4.8.1. From the checkout in PowerShell, point `$Engine` to the directory containing Engine and Templates.

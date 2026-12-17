@@ -6,6 +6,8 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+#include "InputKeyEventArgs.h"
+#include "GameFramework/Character.h"
 
 void AWayfinderHUD::StartReview()
 {
@@ -80,9 +82,9 @@ bool AWayfinderHUD::ReviewStep(float)
         FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/(Label+TEXT(".png")), true, false);
     };
     auto At = [this](EFieldPage Page){ return Menu && Menu->Page == Page; };
-    auto Go = [this, Key](const FString& Label){
+    auto Go = [this, Key](const FString& Label, bool ByValue=false){
         if (!Menu) return false;
-        const int32 Index = Menu->Rows.IndexOfByPredicate([&](const FFieldRow& Row){ return Row.Label == Label; });
+        const int32 Index = Menu->Rows.IndexOfByPredicate([&](const FFieldRow& Row){ return (ByValue ? Row.Value : Row.Label) == Label; });
         if (Index < 0 || !Menu->Rows[Index].Execute) return false;
         for (int32 N=0; Menu && Menu->Focus != Index && N<10; ++N) Key(EKeys::Down);
         if (!Menu || Menu->Focus != Index) return false;
@@ -92,6 +94,90 @@ bool AWayfinderHUD::ReviewStep(float)
     UE_LOG(LogTemp, Display, TEXT("WAYFINDER step=%d page=%d focus=%d keyboard=%d cursor=%d pause=%d"),
         ReviewIndex, Menu ? int32(Menu->Page) : -1, Menu ? Menu->Focus : -1,
         Menu && Menu->HasKeyboardFocus(), PC->bShowMouseCursor, PC->IsPaused());
+    if (FParse::Param(FCommandLine::Get(), TEXT("BindingReview")))
+    {
+        auto Input=[PC](FKey K,bool Down){
+            PC->InputKey(FInputKeyEventArgs::CreateSimulated(K,Down ? IE_Pressed : IE_Released,Down ? 1.f : 0.f));
+        };
+        switch (ReviewIndex)
+        {
+        case 0:
+            if (!Go(TEXT("Settings")) || !Go(TEXT("Keybinds"))) return Fail();
+            break;
+        case 1:
+            Shot(TEXT("Keybinds"));
+            break;
+        case 2:
+            if (!Go(TEXT("View")) || !Go(TEXT("Field guide"))) return Fail();
+            Key(EKeys::Escape);
+            if (PC->BoundKey(EKeys::H)!=EKeys::H || !Go(TEXT("Field guide"))) return Fail();
+            Key(EKeys::Q);
+            if (PC->BoundKey(EKeys::H)!=EKeys::Q) return Fail();
+            break;
+        case 3:
+            Shot(TEXT("Rebound"));
+            break;
+        case 4:
+            if (!Go(TEXT("Back")) || !Go(TEXT("Travel")) || !Go(TEXT("Forward"))) return Fail();
+            Key(EKeys::A);
+            if (!At(EFieldPage::Confirm) || PC->BoundKey(EKeys::W)!=EKeys::W) return Fail();
+            break;
+        case 5:
+            Shot(TEXT("KeySwap"));
+            break;
+        case 6:
+            if (!Go(TEXT("Swap keys")) || PC->BoundKey(EKeys::W)!=EKeys::A || PC->BoundKey(EKeys::A)!=EKeys::W) return Fail();
+            CloseFieldMenu();
+            Input(EKeys::H,true);
+            break;
+        case 7:
+            Input(EKeys::H,false);
+            if (GuideOpen || Menu || PC->IsPaused()) return Fail();
+            Input(EKeys::Q,true);
+            break;
+        case 8:
+            Input(EKeys::Q,false);
+            if (!GuideOpen) return Fail();
+            Shot(TEXT("FieldGuide"));
+            break;
+        case 9:
+            Input(EKeys::Q,true);
+            Input(EKeys::LeftShift,true);
+            Input(EKeys::A,true);
+            break;
+        case 10:
+            if (GuideOpen || !PC->LocalWalkState().bSprinting || !PC->GetCharacter() ||
+                PC->GetCharacter()->GetActorLocation().X<100.) return Fail();
+            OpenFieldMenu();
+            Input(EKeys::A,false);
+            Input(EKeys::LeftShift,false);
+            Input(EKeys::Q,false);
+            break;
+        case 11:
+            if (PC->LocalWalkState().bSprinting || !PC->IsPaused() || !Go(TEXT("Settings")) ||
+                !Go(TEXT("Keybinds")) || !Go(TEXT("Restore defaults")) || !Go(TEXT("Restore defaults"))) return Fail();
+            if (PC->BoundKey(EKeys::W)!=EKeys::W || PC->BoundKey(EKeys::H)!=EKeys::H) return Fail();
+            if (!Go(TEXT("Back")) || !Go(TEXT("Camera")) || !Go(TEXT("Daylight exposure"))) return Fail();
+            break;
+        case 12:
+            Shot(TEXT("Exposure"));
+            break;
+        case 13:
+            if (!Go(TEXT("Apply")) || Session->Preferences->Options.DaylightTenths!=-4) return Fail();
+            Session->Preferences->ReadProfile();
+            if (Session->Preferences->Options.DaylightTenths!=-4 || !Go(TEXT("Camera")) ||
+                !Go(TEXT("Reset camera")) || !Go(TEXT("Apply")) ||
+                Session->Preferences->Options.DaylightTenths!=FWayfinderOptions::DefaultDaylight) return Fail();
+            CloseFieldMenu();
+            break;
+        default:
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS bindings"));
+            FPlatformMisc::RequestExit(false);
+            return false;
+        }
+        ++ReviewIndex;
+        return true;
+    }
     if (FParse::Param(FCommandLine::Get(), TEXT("FiveFaces")))
     {
         const int32 Face = ReviewIndex / 4;
@@ -210,7 +296,7 @@ bool AWayfinderHUD::ReviewStep(float)
         break;
     case 16:
         if (!At(EFieldPage::Journal)) return Fail();
-        Key(EKeys::Down); Key(EKeys::Down); Key(EKeys::Down); Key(EKeys::Enter);
+        if (!Go(TEXT("No. 2"),true)) return Fail();
         if (!Go(TEXT("Travel"))) return Fail();
         ReviewAt = Now + 1.4;
         break;

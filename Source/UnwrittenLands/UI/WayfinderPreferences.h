@@ -16,6 +16,8 @@ struct FWayfinderOptions
     int32 Master = -1;
     int32 FieldOfView = 0;
     int32 Blur = -1;
+    static constexpr int32 DefaultDaylight = -5;
+    int32 DaylightTenths = DefaultDaylight;
     static bool Decode(const FString& Text, FWayfinderOptions& Out);
     FString Encode() const;
 };

@@ -11,6 +11,7 @@ class UWayfinderLens : public UCameraModifier
     GENERATED_BODY()
 public:
     TWeakObjectPtr<UWayfinderPreferences> Profile;
+    TWeakObjectPtr<class AIsland> Coast;
     bool Photographing = false;
     int32 Angle = 0;
     int32 FocusMetres = 0;

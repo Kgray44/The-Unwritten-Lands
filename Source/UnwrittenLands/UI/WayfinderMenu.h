@@ -74,6 +74,10 @@ private:
     FWayfinderOptions Draft;
     void Settings();
     void OptionsPage();
+    void Keybinds();
+    void CaptureBinding(FKey Physical);
+    FString BindingGroup, BindingNote;
+    FKey Capturing;
     void LensPage();
     void LeaveLens();
     EActiveTimerReturnType CheckShot(double, float);
