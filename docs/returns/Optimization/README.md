@@ -408,3 +408,7 @@ The [O11.9–10 return](O11-Keys.md) on `codex/optimization-meadow-keys` at `66e
 ## 074 · Meadow costs and wake history
 
 [Stage accounting](O11-Stages.md) at `acb30bb` and `03b517b` adds an opt-in editor timing arm to [#36](https://github.com/Kgray44/The-Unwritten-Lands/pull/36). [Limb history](O11-Limbs.md) at `32cccb3` rejects a single delayed update and checks the previous flow at both feet. **PASS** for 539 isolated tests on 074 with the earlier character overlay. **FAIL** for four stale #37 inputs in the separate newer-character rehearsal. **NOT RUN** for either live diagnostic. Keep the stock update and the existing package owner.
+
+## 075 · Sleeve and combined character controls
+
+[Release evidence](O11-075.md) at `05b8afd` supersedes the earlier direction claim on 074. **PASS** for the 075 Sleeve archive and 547 isolated checks against the integrated character, including the four #37 checks previously blocked by changed inputs. **NOT RUN** for live stage or enhanced wake diagnostics. No production promotion.
