@@ -33,6 +33,33 @@ def sample(points,loose,weights,nodes,lark=False):
     return mix(layer(0),layer(7),release)
 
 
+def check_surface_motion(cases,p,loose,w,observed):
+    # Approximate packed vertex data separately. Keep zero alpha weights
+    # in this check. Their release mask is zero but the base still moves.
+    q = p.astype(np.float32).astype(float)
+    packed = np.rint(w*255.)/255.
+    motion = np.asarray([sample(q,loose,packed,field,True) for _,field in cases])
+    error = np.linalg.norm(motion-observed,axis=2).max()
+    excursion = np.linalg.norm(np.ptp(motion,axis=0),axis=1)
+    print("8-bit alpha approximation, zero weights",np.sum(packed==0.),"peak error mm",round(10*error,4))
+    assert excursion.min()>.005 and error<.02
+
+    # Each comb stroke adds a trio of ribbons with 21 cross-sections
+    # of three, two and two vertices. A moving wisp outside an immobile
+    # mass, or a shared translation of all three, must not pass.
+    strokes = motion[:,17112:].reshape(len(cases),32,147,3)
+    for name,first,n in (("part",0,11),("fringe",11,4),("right",15,6),("left",21,6),("back",27,5)):
+        group = strokes[:,first:first+n]
+        relative = []
+        for start,count in ((0,3),(63,2),(105,2)):
+            curve = group[:,:,start:start+21*count].reshape(len(cases),n,21,count,3).mean(3)
+            delta = curve[:,:,10]-.5*(curve[:,:,0]+curve[:,:,-1])
+            relative.extend(np.linalg.norm(delta,axis=2).max(0))
+        print(name,len(relative),"locks, middle displacement vs mean of ends, min median max mm",
+              (10*np.percentile(relative,[0,50,100])).round(3))
+        assert min(relative)>.005
+
+
 def coverage(cases,lark=False):
     data = json.loads(Path("Local/Anatomy/PortraitMesh.json").read_text(encoding="ascii"))
     remove_clear_shell(data)
@@ -91,6 +118,7 @@ def coverage(cases,lark=False):
     print("Max relative length change at crown above 14 cm",round(max(distortion),4))
     assert max(distortion)<.20
     if lark:
+        check_surface_motion(cases,p,loose,w,observed)
         # The top of the underlayer used to translate as one piece.
         # Check differential bending, excluding every loose strand.
         part = (z>=17.)&(loose==0)
