@@ -16,8 +16,18 @@ compare_jet="-CompareJet" in args
 outlet_cost="-OutletCost" in args
 outlet_faces="-OutletFaces" in args
 blend_review="-OutletBlendReview" in args
-if blend_review:
+lace_review="-OutletLaceReview" in args
+spray_review="-OutletSprayReview" in args
+if spray_review:
+    assert outlet_faces and not (blend_review or lace_review)
+    assert "-Deterministic" in args and "-OutletSprayAudit" in args
+if "-HideOutletSpray" in args:
+    assert spray_review
+if "-HardFoamJoin" in args:
+    assert spray_review and "-HideOutletSpray" not in args
+if blend_review or lace_review:
     assert outlet_faces and "-Deterministic" in args
+    assert not (blend_review and lace_review)
 if outlet_cost or outlet_faces:
     assert outlet_cost!=outlet_faces and not compare_jet
     assert all(flag in args for flag in ("-OutletReview","-OutletSaved","-FaceControls"))
@@ -97,7 +107,7 @@ if selected:
     mat=u.load_asset("/Game/UnwrittenLands/Environment/"+selected[0])
     assert mat
     gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("bank_material",mat)
-deadline=time.monotonic()+(110. if blend_review else 85.)
+deadline=time.monotonic()+(110. if blend_review or lace_review else 85.)
 stage=0
 done=False
 
@@ -143,8 +153,8 @@ def tick(dt):
     global footfalls,case,shot,eye,stream,contact,stamp,delay,settle,eddy_axis
     global aim,ray,film,night_left,rain_frame,rain_samples
     global tide,jet,freeze,phase
-    global blends,settings
-    global dry_flux,flow_sections,dry_jet,tidal_points
+    global blends,settings,lace_default,lace_frame
+    global dry_flux,flow_sections,dry_jet,tidal_points,spray_frame
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(token)
@@ -341,6 +351,15 @@ def tick(dt):
                 assert len(tidal)>60 and max(tidal)-min(tidal)>10.
                 u.log(f"GENESIS_OUTLET sea={len(tidal)} range_cm={max(tidal)-min(tidal):.2f}")
                 if outlet_cost or outlet_faces:
+                    if spray_review:
+                        film=next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                                  if c.get_name()=="Tide").get_material(0)
+                        assert isinstance(film,u.MaterialInstanceDynamic)
+                        default_join=film.get_scalar_parameter_value("OutletFoamJoin")
+                        assert 0.<default_join<=1.
+                        if "-HardFoamJoin" in args:
+                            film.set_scalar_parameter_value("OutletFoamJoin",0.)
+                        u.log("GENESIS_FOAM_STRENGTH %.4f"%film.get_scalar_parameter_value("OutletFoamJoin"))
                     heading=math.radians(end_yaw)
                     direction=u.Vector(math.cos(heading),math.sin(heading),0.)
                     if outlet_faces:
@@ -356,6 +375,7 @@ def tick(dt):
                     pc.toggle_clean_view()
                     island.set_editor_property("transition_seconds",4.)
                     shot=3 if outlet_cost else 0
+                    spray_frame=0
                     assert island.select_face(shot)
                     stage=90
                     start=now
@@ -522,6 +542,14 @@ def tick(dt):
             stage=1
             return
         t=now-start
+        if spray_review and shot==3 and stage in (90,93) and spray_frame<24:
+            # Sample an approaching and receding wave, including the
+            # interval before the ordinary 8 s and 10.1 s review shots.
+            if t>=4.125+.25*spray_frame:
+                assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
+                u.log(f"GENESIS_SPRAY_VIEW i={spray_frame} t={now:.4f} hidden={int('-HideOutletSpray' in args)}")
+                send("Shot")
+                spray_frame+=1
         if stage==90 and t>8.:
             assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
             target=island.get_editor_property("faces")[shot]
@@ -551,7 +579,16 @@ def tick(dt):
             finish()
         elif stage==93 and t>10.1:
             assert island.water_at(mouth,now).valid
-            if blend_review and shot in (1,2):
+            if lace_review and shot==3:
+                film=next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                          if c.get_name()=="Tide").get_material(0)
+                assert isinstance(film,u.MaterialInstanceDynamic)
+                settings=("OutletLaceBreak",)
+                lace_default=film.get_scalar_parameter_value(settings[0])
+                assert 0.<lace_default<=1. and film.get_vector_parameter_value("RiverJet").b>0.
+                lace_frame=0
+                blends=[(0.,),(.46,),(1.,),(lace_default,)]
+            elif blend_review and shot in (1,2):
                 # Keep the original clock for the next face. Only the
                 # transient creek instance changes during this pause.
                 film,=[c.get_material(0) for c in island.get_components_by_class(u.ProceduralMeshComponent)
@@ -563,35 +600,53 @@ def tick(dt):
                 blends=[(0.,0.),(a,0.),(0.,b),(a,b)]
                 if shot==2 and "-OutletRainGrade" in args:
                     blends=[(a,b),(.75,b),(.60,b),(a,b)]
-                assert gs.set_game_paused(world,True)
-                freeze=now
-                settle=time.monotonic()
-                stage=95
+            else:
+                send("Shot")
+                stage=94
                 return
-            send("Shot")
-            stage=94
+            assert gs.set_game_paused(world,True)
+            freeze=now
+            settle=time.monotonic()
+            stage=95
+            return
+        elif stage==97 and now-freeze>=.17:
+            # Sample the advancing breaker without moving the next weather
+            # transition. Each pair ends with the authored parameter restored.
+            lace_frame+=1
+            assert film.get_scalar_parameter_value(settings[0])==lace_default
+            assert island.water_at(mouth,now).valid and gs.set_game_paused(world,True)
+            freeze=now
+            blends=[(0.,),(lace_default,)]
+            settle=time.monotonic()
+            stage=95
         elif stage in (95,96) and time.monotonic()-settle>.65:
             assert gs.is_game_paused(world) and abs(now-freeze)<.001
             assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
             if not blends:
                 assert gs.set_game_paused(world,False)
-                stage=94
+                stage=97 if lace_review and lace_frame<3 else 94
                 return
             if stage==95:
                 for k,value in zip(settings,blends[0]):
                     film.set_scalar_parameter_value(k,value)
                 stage=96
             else:
-                a,b=blends.pop(0)
+                values=blends.pop(0)
                 assert all(abs(film.get_scalar_parameter_value(k)-value)<.001
-                           for k,value in zip(settings,(a,b)))
-                u.log(f"GENESIS_TIDAL_BLEND face={shot} t={now:.4f} grade={a:.3f} gloss={b:.3f}")
+                           for k,value in zip(settings,values))
+                if lace_review:
+                    u.log(f"GENESIS_TIDAL_LACE face={shot} t={now:.4f} breakup={values[0]:.3f}")
+                else:
+                    a,b=values
+                    u.log(f"GENESIS_TIDAL_BLEND face={shot} t={now:.4f} grade={a:.3f} gloss={b:.3f}")
                 send("Shot")
                 stage=95
             settle=time.monotonic()
         elif stage==94 and t>10.8:
             shot+=1
             if shot==5:
+                if spray_review:
+                    assert spray_frame==24
                 u.log("GENESIS_TIDAL_FACES PASS")
                 finish()
             else:

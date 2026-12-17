@@ -8,6 +8,7 @@
 #include "Engine/World.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "ProfilingDebugging/CsvProfiler.h"
 
 void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVector& Wind,
                           float Density,float Gust,float Illumination,float Delta,double Now)
@@ -233,6 +234,19 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
         S.SubmitMs+=SubmitMs;
         S.PeakMs=FMath::Max(S.PeakMs,TotalMs);
         S.PeakSubmitMs=FMath::Max(S.PeakSubmitMs,SubmitMs);
+        // Both PIE worlds contribute to one engine frame. Accumulate their
+        // work directly in the capture alongside GameThreadTime.
+        CSV_CUSTOM_STAT_GLOBAL(GenesisRainPrepareMs,float(TotalMs-SubmitMs),ECsvCustomStatOp::Accumulate);
+        CSV_CUSTOM_STAT_GLOBAL(GenesisRainSubmitMs,float(SubmitMs),ECsvCustomStatOp::Accumulate);
+        CSV_CUSTOM_STAT_GLOBAL(GenesisRainRebuilds,int32(Rebuild),ECsvCustomStatOp::Accumulate);
+        // The paired views share a map name. Mark the first allocation, any
+        // growth and slow updates with the specific world role and frame.
+        if (Rebuild || TotalMs>=4.)
+        {
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_RAIN_FRAME frame=%llu mode=%d sample=%d quads=%d old_capacity=%d capacity=%d prepare_ms=%.4f submit_ms=%.4f total_ms=%.4f"),
+                static_cast<unsigned long long>(GFrameCounter),int32(GetWorld()->GetNetMode()),S.Samples,
+                Written/4,PreviousVertices/4,RainVertices.Num()/4,TotalMs-SubmitMs,SubmitMs,TotalMs);
+        }
         if (Rebuild || S.Samples%120==0) Report();
     }
 }

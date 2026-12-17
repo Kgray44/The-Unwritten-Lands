@@ -79,6 +79,62 @@ def foam(source, porous=True):
 """+tail)
 
 
+LACE_BREAK=.72
+
+
+def broken_lace(source):
+    """Advect short streaks through shallow foam before footsteps and rain."""
+    marker="float foam = saturate(FoamStrength*(shoreFoam + offshoreFoam));"
+    if source.count(marker)!=1 or "float footprintJet=" in source:
+        raise ValueError("Review the coastal foam bands")
+    return source.replace(marker,marker+"""
+// Short streaks in the outflow run across the incoming wind ripples.
+// Use an unwarped footprint for filtering before the local branch.
+float2 estuaryOffset=p.xy-RiverMouth.rg;
+float nearby=1.-smoothstep(36.,196.,dot(estuaryOffset,estuaryOffset));
+float footprintJet=max(fwidth(p.x),fwidth(p.y));
+float breakup=saturate(OutletLaceBreak)*nearby*saturate(gale)
+    *(1.-smoothstep(.35,1.45,depthM))*(1.-smoothstep(.012,.058,footprintJet));
+[branch] if (RiverJet.b>.00001 && breakup>.001 && foam>.001) {
+    float2 run=RiverJet.rg;
+    float2 crossRun=float2(-run.y,run.x);
+    float2 warped=estuaryOffset+.085*wfWarp+.115*drift+.061*(patches.xy-.5);
+    float2 cellJet=float2(dot(warped,run)-t*.48,dot(warped,crossRun))*float2(8.5,25.);
+    float2 gridJet=floor(cellJet);
+    float2 blendJet=frac(cellJet);
+    blendJet=blendJet*blendJet*(3.-2.*blendJet);
+    uint4 grain=asuint((int4)(gridJet.x+float4(0.,1.,0.,1.)))*0x8da6b343u
+               ^asuint((int4)(gridJet.y+float4(0.,0.,1.,1.)))*0xd8163841u;
+    grain=(grain^(grain>>16u))*0x7feb352du;
+    grain^=grain>>15u;
+    float4 grain4=float4(grain>>8u)*(1./16777216.);
+    float2 grain2=lerp(grain4.xz,grain4.yw,blendJet.x);
+    float fibres=lerp(grain2.x,grain2.y,blendJet.y)-.5;
+    float fleck=fibres+.47*(patches.z-patches.x)+.12*wfShiver;
+    float bubbles=smoothstep(.12,.78,foam+.84*fleck);
+    float gaps=smoothstep(.12,.43,-fleck);
+    foam=lerp(foam,bubbles*(1.-.87*gaps),breakup*smoothstep(.016,.22,foam));
+}""")
+
+
+FOAM_JOIN=.94
+
+
+def contact_foam(source):
+    """Soften only the moving lip above the exposed river, before wake/rain."""
+    marker="    foam=lerp(foam,bubbles*(1.-.87*gaps),breakup*smoothstep(.016,.22,foam));\n}"
+    if source.count(marker)!=1 or "float overRiver=" in source:
+        raise ValueError("Review the displaced outlet and lace")
+    return source.replace(marker,marker+"""
+// BeachUV.y is zero outside the channel. Inside, measure the actual
+// interpolated wave against the uncovered stream, including runoff.
+[branch] if (RiverJet.b>.00001 && BeachUV.y>1. && foam>.001) {
+    float overRiver=.01*(DisplacedCm.z-PositionCm.z)-(BeachUV.y-2.+.03*saturate(RiverMouth.b));
+    float softEdge=smoothstep(-.012,.11+.045*(patches.y-patches.z),overRiver);
+    foam*=lerp(1.,softEdge,saturate(OutletFoamJoin));
+}""")
+
+
 BLEND_DEFAULTS={"OutletGradeBlend":.93,"OutletGlossBlend":.9}
 
 
@@ -147,7 +203,7 @@ def create():
         graphs={}
         for pin in (offset,color):
             raw=node(src,pin).get_editor_property("code").replace("\r","")
-            graphs[pin]=surface(raw,creek) if pin==offset else (creek_light(raw) if creek else foam(raw))
+            graphs[pin]=surface(raw,creek) if pin==offset else (creek_light(raw) if creek else contact_foam(broken_lace(foam(raw))))
         if assets.does_asset_exist(ROOT+"/"+name):
             mat=assets.load_asset(ROOT+"/"+name)
             for pin,expected in graphs.items():
@@ -167,6 +223,14 @@ def create():
                 assert MEL.connect_material_expressions(value,"",custom,key)
             if creek and key=="RiverJet":
                 connect_blend(mat,node(mat,color),value)
+        if not creek:
+            for i,(key,value) in enumerate((("OutletLaceBreak",LACE_BREAK),("OutletFoamJoin",FOAM_JOIN))):
+                knob=MEL.create_material_expression(mat,u.MaterialExpressionScalarParameter,-1400,2180+i*180)
+                knob.set_editor_property("parameter_name",key)
+                knob.set_editor_property("group","Estuary")
+                knob.set_editor_property("default_value",value)
+                MEL.add_custom_input(node(mat,color),key)
+                assert MEL.connect_material_expressions(knob,"",node(mat,color),key)
         for pin,code in graphs.items():
             node(mat,pin).set_editor_property("code",code)
         return finish(mat)
