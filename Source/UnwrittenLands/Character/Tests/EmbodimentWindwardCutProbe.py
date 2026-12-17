@@ -131,6 +131,37 @@ def check_eye_clearance(points, faces, color, uv, atlas, hazel=False, willow=Fal
         assert (np.diff(counts, axis=0) < 0).all()
 
 
+def check_sweep(previous, fitted, colors):
+    """Compare the leading edge after Willow and Linden's vertex offsets.
+    Both cuts share the same motion masks and texture coordinates here.
+    Sample wind in local X, with no rotation about the head or jaw.
+    """
+    def smooth(a,b,t):
+        u = np.clip((t-a)/(b-a),0,1)
+        return u*u*(3.-2.*u)
+    mask = (colors[:,0]==1.) & (np.abs(previous[:,1])<=4.) & (previous[:,2]>6.2)
+    loose,weight = colors[mask,2:].T
+
+    def front(points, wind, cling, length):
+        x,y,z=points[mask].T
+        fringe=loose*smooth(10.4,12.6,x)*(1.-smooth(8.4,10.35,z))
+        dx = x/np.sqrt(x*x+y*y+.001**2)
+        phase = np.sin(.73*x+.84*y+.27*z)
+        drag = wind*(.77+loose*.31+.092*phase)
+        outward = loose*(.24+.21*phase)*(1.-cling)-cling*(.28+loose*.43)
+        push = drag + dx*(outward-.83*np.minimum(0.,drag*dx))
+        fore = x+weight*push-.8*fringe
+        tip = z+fringe*(1.31-.15*cling)-weight*(loose*length+cling*.87)
+        return np.array([fore.max(),tip[(fore>10.)&(loose==1.)].min()])
+
+    for wind,cling,length in ((0.,0.,.45),(-2.5,0.,-1.),(2.5,0.,2.),
+                              (0.,.76,.45),(-1.4,1.,2.),(1.4,1.,2.)):
+        old = front(previous,wind,cling,length)
+        new = front(fitted,wind,cling,length)
+        print("Fitted sweep",wind,cling,length,"before and after X/min loose Z",old.round(2),new.round(2))
+        assert .45<old[0]-new[0]<1.35 and new[1]>5.8
+
+
 def check(build, atlas):
     data = json.loads((SOURCE / "PortraitMesh.json").read_text(encoding="ascii"))
     remove_clear_shell(data)
@@ -155,6 +186,7 @@ def check(build, atlas):
         for key in ("faces","uv","colors"):
             assert previous[key]==data[key]
         old = np.asarray(previous["vertices"])
+        check_sweep(old,points,color)
         delta = old-points
         x,y,z = old.T
         moved = delta[:,0]>0.
