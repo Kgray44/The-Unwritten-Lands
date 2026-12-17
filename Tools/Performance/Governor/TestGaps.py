@@ -35,7 +35,7 @@ class Gaps(unittest.TestCase):
         rows = [["2", "0", "0", "0", "0", "3", "4", "5", "4"],
                 ["4", "0", "0", "", "0", "3", "0", "0", "0"], ["1", "1", "1"]]
         groups = g.account(R, rows, 0)["groups"]
-        self.assertEqual(groups["unknown"], dict(rows=2, ms=6., all_four_zero=1, rhi_positive=1,
+        self.assertEqual(groups["unknown"], dict(rows=2, ms=6., at_least_25=0, all_four_zero=1, rhi_positive=1,
                                                 water_zero=1, water_positive=1, water_other=0))
         self.assertEqual(groups["usable"]["water_other"], 1)
 

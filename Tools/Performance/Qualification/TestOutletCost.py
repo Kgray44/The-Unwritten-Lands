@@ -74,7 +74,8 @@ class Outlet(unittest.TestCase):
     def test_bound_command_and_staging(self):
         cmd = t.FLAGS.replace("PORT", "3456").replace("MODE", "")
         t.control(' private.uproject" '+cmd+'"', False)
-        for flag in ("-CoarseOutlet", "-ShoreRows", "-OutletCost", "-OutletFaces", "-StepReview", "-CompareJet"):
+        for flag in ("-CoarseOutlet", "-ShoreRows", "-OutletCost", "-OutletFaces", "-StepReview", "-CompareJet",
+                     "-OutletBlendReview", "GENESIS_TIDAL_BLEND"):
             with self.assertRaises(ValueError):
                 Capture.exclude_staging(flag)
             with self.assertRaises(ValueError):

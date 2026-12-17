@@ -61,7 +61,7 @@ def account(header, rows, trim=5):
 
     kinds = dict(positive=0, both_zero=0, one_zero=0, missing=0)
     tally = {}
-    groups = {name: dict(rows=0, ms=0., all_four_zero=0, rhi_positive=0, water_zero=0,
+    groups = {name: dict(rows=0, ms=0., at_least_25=0, all_four_zero=0, rhi_positive=0, water_zero=0,
                          water_positive=0, water_other=0) for name in ("usable", "unknown")}
     longest = run = before = None
     runs = 0
@@ -80,6 +80,7 @@ def account(header, rows, trim=5):
         group = groups["usable" if good else "unknown"]
         group["rows"] += 1
         group["ms"] += ms
+        group["at_least_25"] += ms >= 25
         group["all_four_zero"] += used == budget == su == sb == 0
         group["rhi_positive"] += bool(draws and prims)
         group["water_zero" if water == depth == 0 else

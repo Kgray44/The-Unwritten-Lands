@@ -45,8 +45,8 @@ PULSE = re.compile(r'-cloudshadowpulse|GENESIS_SHADOW_PULSE|r\.VolumetricCloud\.
 MEADOW = re.compile(r'-meadowpulse|GENESIS_MEADOW_PULSE', re.I)
 STEADY = re.compile(r'-(?:Steady|Reverse)Meadow|GENESIS_MEADOW_STEADY', re.I)
 TIDAL = re.compile(r'-(?:CoarseOutlet|OutletCost)|GENESIS_TIDAL_(?:VIEW|COST)', re.I)
-OTHER_COAST = re.compile(r'-(?:ShoreRows|CompareJet|OutletFaces|StepReview)|'
-                         r'GENESIS_(?:SHORE_ROWS|JET_PAIR|TIDAL_FACES)', re.I)
+OTHER_COAST = re.compile(r'-(?:ShoreRows|CompareJet|OutletFaces|OutletBlendReview|StepReview)|'
+                         r'GENESIS_(?:SHORE_ROWS|JET_PAIR|TIDAL_FACES|TIDAL_BLEND)', re.I)
 
 
 def exclude_staging(text, *, creek_lens=False, shadow_pulse=False, meadow_pulse=False, steady=None,
