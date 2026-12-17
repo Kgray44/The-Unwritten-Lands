@@ -400,3 +400,7 @@ Optimization on [#35](https://github.com/Kgray44/The-Unwritten-Lands/pull/35) ba
 ## 072 · O11 key census
 
 The [O11.9–10 return](O11-Keys.md) on `codex/optimization-meadow-keys` at `66e3e6a` adds a bounded read-only turnover experiment to the observer integrated from [#33](https://github.com/Kgray44/The-Unwritten-Lands/pull/33). Native math and Python checks passed. Actual in-engine results remain **NOT RUN**. Core owns the six-file diff and matched diagnostic. Omit the trial for stock behavior.
+
+## 073 · Foot contact and root fit
+
+[073 evidence](O11-073.md) · Core `35f0629`, Optimization through `76e1d67`. All ten retained slow intervals occurred during the first retained second. V5 key decisions remain comparable under fixed inputs. Placement changed. Combined isolated sources passed 446 current and 79 historical checks. Production caching and culling remain disabled.

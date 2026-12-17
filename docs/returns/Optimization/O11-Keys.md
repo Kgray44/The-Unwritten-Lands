@@ -24,3 +24,5 @@ In the switchback model, reuse alone looked more promising than preparing ahead.
 * **NOT RUN** for a fresh UHT pass, the six-file editor build, live callbacks, actual turnover, visibility, measured overhead, saved time or bytes, motion equivalence, simulation, independent clients or packaged testing. No runtime, network, physics, collision, user settings, assets, saves or packaging changed.
 
 Disable D by dropping `-PerceptionKeys`. Withdraw the optional patch to return to stock. Keep prediction and reuse disabled. If D yields meaningful populated returns, next measure placement identity and the generation, registration, retirement and memory cost of those same tiles in O02.
+
+[073 compatibility](O11-073.md) includes the current v5 scheduling and placement input checks. Apply the same trial design to one revision at a time. Never reuse payloads across 072 and 073.
