@@ -22,6 +22,44 @@ CLOSE = "Log file closed, 2000.01.01\n"
 
 
 class TestWayfinderTail(unittest.TestCase):
+    def test_reject_impossible_overlap_or_trailing_records(self):
+        before = report([200], "before_menu")
+        for bad in (before+report([10, 10])+CLOSE,
+                    before+report([200, 10]).replace("mean_fps=9.524", "mean_fps=3.000")+CLOSE,
+                    report([10]).replace("LogTemp: Display:", "Embedded text:")+CLOSE,
+                    report([10])+CLOSE+"later log\n"):
+            with self.assertRaises(ValueError):
+                tail.parse(bad)
+        self.assertIsNotNone(tail.parse(before+report([200, 15])+CLOSE))
+
+    def test_walk_review_only_after_stop(self):
+        parts = ["LogInit: Command Line: /Game/UnwrittenLands/Worlds/Maps/L_Windward -game -unattended "
+                 "-RenderOffscreen -windowed -ResX=1536 -ResY=864 -nosplash -NoSound -NoLiveCoding -NoP4 "
+                 "-NoRestoreOpenAssets -NoSourceControl -NoAutoRecompile -ModelContextProtocolPort=1 "
+                 "-NoThrottling -WayfinderReview -WayfinderMeter -WalkTiming -WaymarkTest -SaveToUserDir "
+                 "-UserDir=isolated -abslog=fixture.log",
+                 "EMBODY_HAIR bound mesh=SM_WrenFace finish=M_ChestnutFace guides=336",
+                 "GENESIS_OUTFIT Wren Ridge Welt role=3"]
+        for i, sec in enumerate((0, 1, 11, 12, 13, 14)):
+            page = [0, 27, -1, 0, 27, 27][i]
+            focus = [0, 0, -1, 0, 8, 8][i]
+            parts.append(f"[2026.01.01-12.00.{sec:02}:000][  1]LogTemp: Display: WAYFINDER step={i} "
+                         f"page={page} focus={focus} keyboard={int(i!=2)} cursor={int(i!=2)} pause={int(i>=3)}")
+            if i == 2:
+                parts.append("WAYFINDER walk cm=4300.0")
+            if i == 3:
+                parts.extend(report([12]*512, k) for k in ("before_menu", "stop"))
+            if i == 4:
+                parts.append('[  1]LogCore: Display: Tracing Screenshot "Walk" taken with size: 1536 x 864')
+        text = "\n".join(parts+["WAYFINDER PASS timed walk", "LogExit: Exiting.", CLOSE])
+        result = tail.parse(text)
+        self.assertEqual(tail.walk(text, result)["step_span_s"], 10)
+        for a,b in (("4300.0", "490.0"), ("11:000", "10:000"), ("-WalkTiming", "-VerifyFPS"),
+                    ("-game", "-game -VerifyFPS"), ("step=1", "step=2"), ("step=1", "LogScreenshot: step=1"),
+                    ("guides=336", "guides=0"), ("Walk\"", "Live\"")):
+            with self.subTest(marker=a), self.assertRaises(ValueError):
+                tail.walk(text.replace(a, b, 1), result)
+
     def test_screenshot_review_offsets_are_modular(self):
         parts = ["LogInit: Command Line: -game -RenderOffscreen -unattended -WayfinderReview "
                  "-WayfinderMeter -VerifyFPS -WaymarkTest -SaveToUserDir -ResX=1536 -ResY=864"]

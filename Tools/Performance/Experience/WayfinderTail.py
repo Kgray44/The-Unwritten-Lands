@@ -1,5 +1,6 @@
 """Audit the two logged Wayfinder engine windows without inferring presentation."""
 import argparse
+from datetime import datetime
 import json
 import math
 from pathlib import Path
@@ -10,7 +11,9 @@ WINDOW = re.compile(r"GENESIS_FRAME_WINDOW phase=(before_menu|stop) frames=(\d{1
                     r"mean_fps=(\d{1,10}\.\d{3}) low_fps=(\d{1,10}\.\d{3}) tail=([1-6]) photo=([01])")
 FRAME = re.compile(r"GENESIS_SLOW_FRAME phase=(before_menu|stop) id=([1-9]\d{0,19}) "
                    r"ms=(\d{1,8}\.\d{4}) menu=([01]) photo=([01])")
-TAGS = re.compile(r"GENESIS_(?:FRAME_WINDOW|SLOW_FRAME)[^\r\n]*")
+PREFIX = r"(?:\[\d{4}\.\d\d\.\d\d-\d\d\.\d\d\.\d\d:\d{3}\]\[ *\d{1,3}\])?"
+TAGS = re.compile("^"+PREFIX+r"LogTemp: Display: (GENESIS_(?:FRAME_WINDOW|SLOW_FRAME)[^\r\n]*)\r?$", re.M)
+CLOSED = re.compile("^"+PREFIX+r"Log file closed, [^\r\n]{1,64}\s*\Z", re.M)
 MAX_BYTES = 32 << 20
 MS_ERROR = .000050001
 HZ_ERROR = .000500001
@@ -53,6 +56,33 @@ def window(header, frames):
                 session_photograph=photo, slowest=items)
 
 
+def transition(before, stop, previous, current):
+    """Bound retained overlap even when full windows hide the total accepted count."""
+    n, m = before["retained"], stop["retained"]
+    require(n <= m and (not before["session_photograph"] or stop["session_photograph"]))
+    require(all(previous[k] == current[k] for k in previous.keys() & current.keys()))
+    require(max(previous)-min(current) < m)
+    # Any previous ID at or above the oldest reported stop ID must still be
+    # retained. In a short window all earlier IDs are guaranteed to remain.
+    for k in previous.keys()-current.keys():
+        if m < 512 or k >= min(current):
+            require(previous[k]["ms"] <= stop["slowest"][-1]["ms"])
+    for k in current.keys()-previous.keys():
+        if k <= max(n, max(previous)):
+            require(current[k]["ms"] <= before["slowest"][-1]["ms"])
+    if m == 512:
+        return
+    if n == m:
+        require(previous == current and before["mean_engine_hz"] == stop["mean_engine_hz"])
+    added = [f["ms"] for k, f in current.items() if k > n]
+    unknown = m-n-len(added)
+    low = math.fsum(added)-len(added)*MS_ERROR+unknown*.000001
+    high = math.fsum(added)+len(added)*MS_ERROR+unknown*(stop["slowest"][-1]["ms"]+MS_ERROR)
+    first, last = before["mean_engine_hz"], stop["mean_engine_hz"]
+    require(1000*m/(last-HZ_ERROR)-1000*n/(first+HZ_ERROR) >= low)
+    require(1000*m/(last+HZ_ERROR)-1000*n/(first-HZ_ERROR) <= high)
+
+
 def parse(text):
     """One stopped session. Reject concatenated, partial or malformed records."""
     require(len(text) <= MAX_BYTES and not re.search(
@@ -62,30 +92,26 @@ def parse(text):
     for m in TAGS.finditer(text):
         require(len(records) < 14 and m.end()-m.start() < 256)
         records.append(m)
-    closed = list(re.finditer(r"Log file closed,", text))
-    require(records and len(closed) == 1 and records[-1].end() < closed[0].start())
+    closed = CLOSED.search(text)
+    require(records and len(records) == text.count("GENESIS_FRAME_WINDOW")+text.count("GENESIS_SLOW_FRAME"))
+    require(closed and text.count("Log file closed,") == 1 and records[-1].end() < closed.start())
     parsed = {}
     while records:
-        header = WINDOW.fullmatch(records.pop(0)[0])
+        header = WINDOW.fullmatch(records.pop(0)[1])
         require(header and header[1] not in parsed and "stop" not in parsed)
         k = int(header[5])
-        parsed[header[1]] = window(header, [FRAME.fullmatch(row[0]) for row in records[:k]])
+        parsed[header[1]] = window(header, [FRAME.fullmatch(row[1]) for row in records[:k]])
         del records[:k]
     require("stop" in parsed)
     before = parsed.get("before_menu")
     stop = parsed["stop"]
     delta = None
     if before:
-        require(before["retained"] <= stop["retained"])
-        require(not before["session_photograph"] or stop["session_photograph"])
         previous = {x["id"]: x for x in before["slowest"]}
         current = {x["id"]: x for x in stop["slowest"]}
-        require(all(previous[k] == current[k] for k in previous.keys() & current.keys()))
+        transition(before, stop, previous, current)
         # A full ring may have wrapped. An ID found only in the final tail
         # need not be an interval that occurred after opening the menu.
-        require(max(previous)-min(current) < stop["retained"])
-        if before["retained"] == stop["retained"] < 512:
-            require(previous == current and before["mean_engine_hz"] == stop["mean_engine_hz"])
         delta = dict(stop_minus_before_low_hz=stop["low_engine_hz"]-before["low_engine_hz"],
                      common_tail_ids=sorted(previous.keys() & current.keys()),
                      only_in_stop_tail=sorted(current.keys()-previous.keys()))
@@ -143,7 +169,52 @@ def meter(text, result):
                 offsets_mod_1000=alignment, exact_identity=False)
 
 
-def check(path, *, review=False):
+def walk(text, result):
+    """Validate the 069 screenshot-free recording and its later review still."""
+    require(result["before_menu"] and not result["photograph_in_session"])
+    require(all(result[phase]["retained"] == 512 for phase in ("before_menu", "stop")))
+    commands = re.findall(r"LogInit: Command Line: ([^\r\n]*)", text)
+    require(len(commands) == 1)
+    require(re.fullmatch(
+        r"/Game/UnwrittenLands/Worlds/Maps/L_Windward -game -unattended -RenderOffscreen "
+        r"-windowed -ResX=1536 -ResY=864 -nosplash -NoSound -NoLiveCoding -NoP4 -NoRestoreOpenAssets "
+        r"-NoSourceControl -NoAutoRecompile -ModelContextProtocolPort=\d{1,5} -NoThrottling "
+        r"-WayfinderReview -WayfinderMeter -WalkTiming -WaymarkTest -SaveToUserDir "
+        r"-UserDir=\S+ -abslog=\S+", commands[0]))
+    steps = list(STEP.finditer(text))
+    require(len(steps) == text.count("WAYFINDER step=") == 6)
+    times = []
+    controls = [(0,0,1,0), (27,0,1,0), (-1,-1,0,0), (0,0,1,1), (27,8,1,1), (27,8,1,1)]
+    for i, (s, (page, focus, active, paused)) in enumerate(zip(steps, controls)):
+        require(tuple(map(int, s.groups()[1:])) == (i, page, focus, active, active, paused))
+        begin = text.rfind("\n", 0, s.start())+1
+        times.append(datetime.strptime(text[begin:s.start()], "[%Y.%m.%d-%H.%M.%S:%f]"))
+    require(all(a < b for a, b in zip(times, times[1:])))
+    hold = (times[2]-times[1]).total_seconds()
+    require(9.99 <= hold < 11.)
+    require(text.count("EMBODY_HAIR") == 1 and text.count("GENESIS_OUTFIT") == 1)
+    require(0 <= text.find("EMBODY_HAIR bound mesh=SM_WrenFace finish=M_ChestnutFace guides=336") <
+            text.find("GENESIS_OUTFIT Wren Ridge Welt role=3") < steps[0].start())
+    moved = list(re.finditer(r"WAYFINDER walk cm=(\d{1,7}\.\d)(?=\r?$)", text, re.M))
+    require(len(moved) == 1 and float(moved[0][1]) >= 500)
+    require(steps[2].end() < moved[0].start() < steps[3].start() <
+            text.index("GENESIS_FRAME_WINDOW") < text.rindex("GENESIS_SLOW_FRAME") < steps[4].start())
+    shots = list(SHOT.finditer(text))
+    require(len(shots) == text.count("Tracing Screenshot") == 1 and shots[0][2] == "Walk")
+    require(not re.search(r"LogScreenshot:|Screenshot (?:saved|taken)|Capture started\. CSV ID:|"
+                          r"WAYFINDER (?:live|counter|profile=)", text, re.I))
+    require(text.count("WAYFINDER PASS") == 1 and steps[4].end() < shots[0].start() <
+            steps[5].start() < text.find("WAYFINDER PASS timed walk") <
+            text.find("LogExit: Exiting.") < text.index("Log file closed,"))
+    return dict(walk_cm=float(moved[0][1]), step_span_s=hold, review_stills_after_stop=1,
+                start_to_press_s=(times[1]-times[0]).total_seconds(),
+                release_to_stop_s=(times[3]-times[2]).total_seconds(),
+                retained_seconds_approx={k: 512/result[k]["mean_engine_hz"] for k in ("before_menu", "stop")},
+                overlay_enabled=None)
+
+
+def check(path, *, review=False, timed_walk=False):
+    require(not (review and timed_walk))
     with path.open("rb") as stream:
         data = stream.read(MAX_BYTES+1)
     require(len(data) <= MAX_BYTES)
@@ -152,15 +223,20 @@ def check(path, *, review=False):
     result["screenshot_diagnostics"] = "Tracing Screenshot" in text or "LogScreenshot:" in text
     if review:
         result["meter"] = meter(text, result)
+    if timed_walk:
+        result["walk"] = walk(text, result)
     return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
-    parser.add_argument("--meter-review", action="store_true", help="Check the isolated 069 visual review")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--meter-review", action="store_true", help="Check the isolated 069 visual review")
+    modes.add_argument("--timed-walk", action="store_true", help="Check screenshot isolation and the paired windows")
     args = parser.parse_args()
     try:
-        print(json.dumps(check(args.log, review=args.meter_review), allow_nan=False, indent=2))
+        print(json.dumps(check(args.log, review=args.meter_review, timed_walk=args.timed_walk),
+                         allow_nan=False, indent=2))
     except (OSError, ValueError, OverflowError):
         parser.error("Expected one closed Wayfinder log with a complete stopped frame report")
