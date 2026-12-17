@@ -26,7 +26,8 @@ static void TryOn(const TArray<FString>& Args, UWorld* World)
         !FParse::Param(FCommandLine::Get(), TEXT("Embodiment")) ||
         !FParse::Param(FCommandLine::Get(), TEXT("ExplorerOutfit"))) return;
     auto* PC=World->GetFirstPlayerController();
-    auto* Pawn=PC && PC->IsLocalController() ? PC->GetPawn() : nullptr;
+    if (!PC || !PC->IsLocalController()) return;
+    APawn* Pawn=PC->GetPawn();
     if (!Pawn || PC->GetViewTarget()!=Pawn) return;
     auto* Wardrobe=Pawn->FindComponentByClass<UExplorerWardrobe>();
     if (!Wardrobe || Args.IsEmpty()) return;
