@@ -60,6 +60,27 @@ def route(world,pc,pawn,kit):
             yield .3
     yield .55
     check(0,False)
+    if "-FieldFailure" in args:
+        definition = kit.get_editor_property("definition")
+        original = definition.get_editor_property("instrument")
+        assert original
+        try:
+            definition.set_editor_property("instrument",None)
+            yield from tap("C")
+            check(0,False)
+            assert not kit.prop
+        finally:
+            definition.set_editor_property("instrument",original)
+        yield from tap("C")
+        yield .45
+        check(2,False)
+        yield from tap("RightMouseButton")
+        kit.interrupt()
+        kit.interrupt()
+        yield .45
+        check(0,False)
+        assert not kit.prop.is_visible()
+        u.log("FIELD_RECOVERY PASS missing prop and repeated interruption")
     yield from walk()
     for first in (False,True):
         if first:
@@ -74,7 +95,10 @@ def route(world,pc,pawn,kit):
             delta = (pawn.mesh.get_socket_location("hand_"+side)-kit.prop.get_world_location()).length()
             u.log(f"FIELD_GRIP {side} wristCm={delta:.2f}")
         yield from evidence()
-        yield from tap("RightMouseButton")
+        key("RightMouseButton",True)
+        yield .46
+        u.log(f"FIELD_HELD inspect phase={kit.camera_phase()} fov={gs.get_player_camera_manager(world,0).get_fov_angle():.2f}")
+        key("RightMouseButton",False)
         yield .54
         check(4,first if "-FreeGaze" in args else True)
         assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-39.598)<.1
