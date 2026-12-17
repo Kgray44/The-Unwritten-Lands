@@ -16,6 +16,8 @@ TIMING = FrameAudit.TIMES + tuple("GPU/" + k for k in FaceAudit.SCOPES) + (
     "Exclusive/GameThread/UInstancedStaticMeshComponent_AddInstancesInternal",
     "Exclusive/GameThread/AsyncLoading", "Exclusive/GameThread/CsvProfiler",
     "Exclusive/GameThread/EventWait", "Exclusive/GameThread/EventWait/EndPhysics",
+    "Exclusive/GameThread/EventWait/PostPhysics", "Exclusive/GameThread/Effects",
+    "Exclusive/GameThread/NetworkIncoming", "Exclusive/RenderThread/EventWait",
     "Exclusive/GameThread/TickActors", "Exclusive/GameThread/Tickables",
     "Exclusive/GameThread/UpdateStreamingState", "CsvProfiler/UpdateLatencyMs",
     "Exclusive/RenderThread/AddPrimitiveSceneInfos", "Slate/GameThread/DrawWindows_Private",
@@ -26,6 +28,7 @@ GAUGES = FrameAudit.GAUGES + (
     "TextureStreaming/StreamingPool", "GPUSceneInstanceCount", "PSO/PSOMisses", "PSO/PSOComputeMisses",
     "Replication/OutKBytes", "Replication/Ping", "SceneCulling/NumAddedInstances",
     "SceneCulling/NumRemovedInstances",
+    "CPUUsage_Process", "CPUUsage_Idle",
 )
 SHOT = re.compile(r'(?i)(?:^|[\s";,=])(?:-\w*shots?\b|(?:highres)?screenshot\b|(?:highres)?shot\b|'
                   r'takescreenshot\b|bugscreenshot\b)')
@@ -127,6 +130,64 @@ def read_csv(path, long_run=False, expected_id=None):
     return header, rows, sorted(flags)
 
 
+HITCH_SIGNALS = ("GameThreadTime", "GPUTime", "CPUUsage_Idle", "CPUUsage_Process",
+                 "Exclusive/GameThread/EventWait", "Exclusive/GameThread/Effects",
+                 "Exclusive/GameThread/EventWait/EndPhysics", "Exclusive/GameThread/UI",
+                 "Exclusive/GameThread/NetworkIncoming", "Exclusive/RenderThread/EventWait",
+                 "PSO/PSOMisses", "PSO/PSOComputeMisses")
+
+
+def hitch_groups(frames, trim, signals):
+    """Join slow intervals separated by at most 250 ms of ordinary frames.
+
+    Keep all counts and up to eight groups ranked by excess. Scope values
+    on the same rows may refer to different CPU/GPU work. No times are added
+    across scopes and no phase is dropped from the full pacing result.
+    """
+    threshold, gap, limit = 33.3, 250., 8
+    groups = []
+    elapsed = quiet = 0.
+    slow = []
+    ordinary = []
+    for i, dt in enumerate(frames):
+        if dt > threshold:
+            if not groups or quiet > gap:
+                groups.append(dict(start_ms=elapsed, indices=[], excess_ms=0.))
+            group = groups[-1]
+            group["indices"].append(i)
+            group["end_ms"] = elapsed + dt
+            group["excess_ms"] += dt - threshold
+            slow.append(i)
+            quiet = 0.
+        else:
+            quiet += dt
+            ordinary.append(i)
+        elapsed += dt
+
+    def context(indices):
+        result = {}
+        for name, series in signals.items():
+            # Gauge zeros are meaningful logger values. Zero-duration
+            # scopes do not independently establish an active measurement.
+            values = [series[i] for i in indices if series[i] is not None
+                      and (series[i] > 0 or name in GAUGES)]
+            result[name] = FrameAudit.summary(values)
+        return result
+
+    detail = []
+    for g in sorted(groups, key=lambda item: -item["excess_ms"])[:limit]:
+        indices = g.pop("indices")
+        peak = max(indices, key=frames.__getitem__)
+        detail.append(dict(g, first_raw=trim+indices[0], last_raw=trim+indices[-1],
+                           peak_raw=trim+peak, peak_ms=frames[peak], hits=len(indices),
+                           over_50=sum(frames[i] > 50. for i in indices),
+                           coincident_slow_rows=context(indices)))
+    return dict(threshold_ms=threshold, allowed_gap_ms=gap, group_count=len(groups),
+                omitted_groups=max(0, len(groups)-limit), slow_count=len(slow),
+                excess_ms=math.fsum(frames[i]-threshold for i in slow),
+                slow_rows=context(slow), other_rows=context(ordinary), groups=detail)
+
+
 def audit(path, trim=5, target=60, boundaries=(), long_run=False, expected_id=None):
     if not math.isfinite(target) or target <= 0 or trim < 0:
         raise ValueError("Invalid target or trim")
@@ -164,10 +225,13 @@ def audit(path, trim=5, target=60, boundaries=(), long_run=False, expected_id=No
     drilldown = {i: dict(raw_index=trim + i, event_classes=markers(i), values={}) for i in sorted(detail)}
     coincident = {}
     coverage = {}
+    signals = {}
     for key in (("FrameTime",) if long_run else TIMING + GAUGES):
         # UE can write zero for absent scopes. Preserve gauge zeros, and
         # separately count zeros even when reporting only active scope costs.
         samples = [value(r, key) for r in rows]
+        if key in HITCH_SIGNALS:
+            signals[key] = samples
         excluded = key == "RenderThreadTime" and "PairAudit" in flags
         positive_only = key in TIMING or key.endswith("BudgetMB")
         valid = [v for v in samples if v is not None and (v or not positive_only)]
@@ -210,6 +274,7 @@ def audit(path, trim=5, target=60, boundaries=(), long_run=False, expected_id=No
                 segments=[dict(start_s=start, pacing=pace(data, target)) for start, data in zip(edges, parts)],
                 worst=dict(raw_index=trim + worst, event_classes=markers(worst), coincident=coincident),
                 drilldown=list(drilldown.values()), counters=coverage,
+                hitch_groups=None if long_run else hitch_groups(frames, trim, signals),
                 local_usage_pct_of_budget=FrameAudit.summary(pressure))
 
 

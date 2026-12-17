@@ -42,6 +42,36 @@ class Qualification(unittest.TestCase):
         self.assertNotIn("TestPrivate", json.dumps(r))
         self.assertNotIn("private0", json.dumps(r))
 
+    def test_group_threshold_and_gap_do_not_hide_stalls(self):
+        # Exact 250 ms quiet gap joins. A 251 ms gap starts a fresh group.
+        times = [17, 40, *([25]*10), 50, *([25]*10), 1, 80, 33.3, 17]
+        result = audit(self.profile(0, times), 1)
+        h = result["hitch_groups"]
+        self.assertEqual((h["slow_count"], h["group_count"]), (3, 2))
+        self.assertEqual(h["slow_count"], result["pacing"]["over_33_3_ms"])
+        self.assertAlmostEqual(h["excess_ms"], 70.1)
+        a, b = h["groups"]
+        self.assertEqual((a["peak_raw"], a["hits"], a["over_50"]), (24, 1, 1))
+        self.assertEqual((b["first_raw"], b["last_raw"], b["hits"]), (1, 12, 2))
+        self.assertEqual((b["start_ms"], b["end_ms"]), (0, 340))
+        self.assertIsNone(h["slow_rows"]["CPUUsage_Idle"])
+        self.assertIsNone(h["slow_rows"]["GPUTime"])
+        self.assertEqual(h["slow_rows"]["PSO/PSOMisses"]["n"], 3)
+
+    def test_hitch_group_limit_and_real_gauge_zero(self):
+        times = ([40]+[30]*9)*10 + [90]
+        f = self.profile(0, times)
+        f.write_text(f.read_text().replace("PSO/PSOMisses", "CPUUsage_Idle"))
+        h = audit(f, 0)["hitch_groups"]
+        self.assertEqual((h["group_count"], h["omitted_groups"], h["slow_count"]), (11, 3, 11))
+        self.assertEqual(h["groups"][0]["peak_raw"], 100)
+        self.assertEqual(h["slow_rows"]["CPUUsage_Idle"]["median"], 0.)
+        self.assertEqual(h["other_rows"]["CPUUsage_Idle"]["n"], 90)
+        self.assertIsNone(audit(f, 0, long_run=True)["hitch_groups"])
+        clear = audit(self.profile(1, [20]*12), 0)["hitch_groups"]
+        self.assertEqual(clear["groups"], [])
+        self.assertEqual(clear["excess_ms"], 0)
+
     def test_strict_thresholds_and_zero_coverage(self):
         r = audit(self.profile(0, [80, 33.3, 33.3001, 50., 50.0001, 99], "-PairAudit"), 1)
         self.assertEqual([r["pacing"][k] for k in ("over_33_3_ms", "over_50_ms")], [3, 1])
