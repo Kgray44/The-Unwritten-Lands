@@ -420,3 +420,9 @@ The [O11.9–10 return](O11-Keys.md) on `codex/optimization-meadow-keys` at `66e
 ## 075 · Sleeve and combined character controls
 
 [Release evidence](O11-075.md) at `05b8afd` supersedes the earlier direction claim on 074. **PASS** for the 075 Sleeve archive and 547 isolated checks against the integrated character, including the four #37 checks previously blocked by changed inputs. **NOT RUN** for live stage or enhanced wake diagnostics. No production promotion.
+
+## 076 · Plant recurrence and stream foam
+
+Optimization · `codex/optimization-plant-recurrence` through `29d1eda` on Core `64ace97` with [#36](https://github.com/Kgray44/The-Unwritten-Lands/pull/36) and [#37](https://github.com/Kgray44/The-Unwritten-Lands/pull/37) integrated as offline tools. [O11.9–11](O11-Plants.md) tests exact ordered plant recurrence. [O04/O05/O11](O04-076.md) checks the Quiet/Froth timelines and preserves all 101,449 synthetic fleck states while reducing rainfall calls. Keep the two proposed diffs separate.
+
+**PASS** 445 current tests in 72 modules and 104 historical tests via `python -B -m Tools.Performance.Qualification.CampaignTests`. The isolated source rehearsal adding nine perception files from [#39](https://github.com/Kgray44/The-Unwritten-Lands/pull/39) `82c027b` and the RootSweep fixture from [#40](https://github.com/Kgray44/The-Unwritten-Lands/pull/40) `007a4b2` passed 458 current and 104 historical tests. Core's group of 25 pre-foam checks still uses 075. Check the 076 proposals independently in TestPlants. **NOT RUN** for measured live performance, equivalence, network and packaged acceptance. Core owns launch and rollback. No shipping edits.
