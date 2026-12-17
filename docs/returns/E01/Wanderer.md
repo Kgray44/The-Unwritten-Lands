@@ -75,6 +75,7 @@ Use Core's current Tools/UnrealLease.py from the isolated checkout, one synchron
 | EmbodimentWardrobe.py | -FaceControls -ExplorerShots -PortraitStudy | Change and restore all six appearance fields locally. Compare close portraits in Golden Coast, Passing Squall, Ocean Tempest and returning sunlight. Add `-ExplorerBody -FittingMirror` for five independent color captures, camera restoration and V |
 | EmbodimentReel.py | -FaceControls -ExplorerShots -benchmark -fps=24 | 312 consecutive shots with the inspection lens, a voluntary look and a transition into and out of the tempest. Check 24 fixed steps per simulated second. Keep this run separate from performance measurements |
 | EmbodimentView.py | -ExplorerBody -FaceControls -ExplorerShots | Eleven gait and view samples plus all five near-view weather profiles on a single pawn |
+| EmbodimentFord.py | -ExplorerBody -CreekReview | Reuse the Core 034 crossing. Check dry bank, immersion, owner view and rain. Require both EMBODY_FORD PASS and GENESIS_RILL PASS |
 | EmbodimentWade.py | -ExplorerPack -ExplorerLayers -WadeTest -RockProbe | Hem versus shoulder exposure with additional pack and real shore recovery |
 | EmbodimentExpression.py | -CompanionTest -MULTIHOME=127.0.0.1 -ExpectBalanced -ExplorerShots | Two-world local listen pair, consent, motion, stale and expired tickets, cancellation, shared view and unfixed camera |
 | EmbodimentPair.py | -ExplorerBody -ExplorerPack -ExplorerLayers -CompanionTest -MULTIHOME=127.0.0.1 -ExpectBalanced | Native character visibility across both participants, Core client movement and camera switch |
@@ -97,7 +98,15 @@ None of the following trials changes Core's default pawn or publishes a package.
 * PASS Cedar-film. Windward with right-button inspection held, character facing across the sun, camera moving from 126 cm to 84 cm and pulling away, look requested at frame 102. Golden Coast → Ocean Tempest → Golden Coast. ScreenShot00183–00494, all 312 consecutive 1014 × 550 originals read back. The silent H.264 output in Local/Wanderer.mp4 decoded to 312 pictures, 13.000 seconds, no duplicates or drops reported. The simulation ran at fixed 1/24 s and capture took about 31 s of wall time. These are playback figures. Hair saturation .000 to .708, then .623 at frame 288. Crown, loose ends, brow and eyes are visible under multiple exposures.
 * Visual Fidelity and Optimization independently reviewed the same 309760d content and Cedar-film route. In pictures 00282, 00286, 00290, 00296 and 00329 both pupils stayed distinct. The earlier scattered iris artifacts were absent in that sample. Some eyelashes appear evenly spaced, a light underside shows below the bob and individual strips still catch bright light at the temple. No claim that flicker is gone. A few white particles also read as bright discs behind the character in the storm. Authoring counts agree with the asset checks. The camera route alone does not identify which LOD was drawn or establish a frame-rate gain.
 
-NOT RUN on this fitting so far for live console color and lens restore, wearer camera, repeated wet hem motion, final two-world pair or timing. Latest character assets are editor-only trials. No packaged, human or off-host verification.
+### Windward 034
+
+Published Core base 33f2cfb37a1935202a13b0688bb2b5bab5ca6d25 entered the isolated trial at 951595b2622c9d79d7290eb9eb952c82e0f07c92. The newer base adds the creek and direct player-launch handoff. The same eight public character assets and compiled character sources from 309760d remain unchanged. The only additional character test through 998f3558c7889cd603a7bcfa832e3a0ce3d1b102 is EmbodimentFord. Visual Fidelity and Optimization reviewed 8a595be on the same CreekReview route. The observer now checks actual owner visibility, boot exposure on the dry bank and a separate downward view. Only the underlying Core route consumes the throttled player-yield signal.
+
+* PASS Delta-wardrobe, Win64 Development Editor at 998f355. Ordinary Windward map matches Core's published version. All reviewed application code and map changes outside the character roots came directly from the published parent.
+
+NOT RUN at this checkpoint for the post-merge live swatches, wearer camera, repeated wet hem route, two-world pair or matched timings. No human, packaged or off-host acceptance.
+
+See the [near-camera splash handoff](Inspection.md) for the isolated numerical trial and proposed Core adjustment.
 
 ## Integration and rollback
 
