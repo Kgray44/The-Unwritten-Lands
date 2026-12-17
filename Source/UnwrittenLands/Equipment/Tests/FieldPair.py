@@ -12,6 +12,7 @@ gs = u.GameplayStatics
 deadline = time.monotonic()+110
 done = False
 steps = None
+watch = None
 due = 0.
 
 
@@ -29,7 +30,35 @@ def sequence(host,peer):
         local = gs.get_player_character(world,0)
         other, = [p for p in gs.get_all_actors_of_class(world,u.Character) if p!=local]
         return [p.get_component_by_class(u.FieldCamera) for p in (local,other)]
+    def begin_watch(world):
+        # Follow the existing route on each editor tick, including time
+        # spent inside the simulated button hold and worker handoff.
+        global watch
+        assert watch is None
+        local,remote,observer = (c,b,host) if world==peer else (a,d,peer)
+        count = local.verified_prints
+        initial = (fov(world),fov(observer))
+        started = time.monotonic()
+        frames = 0
+        def observe():
+            nonlocal frames
+            frames += 1
+            state = (local.camera_phase(),remote.camera_phase())
+            angles = (fov(world),fov(observer))
+            ok = state[0] in (4,6) and state[1]==4 and remote.prop.is_visible()
+            ok = ok and all(abs(x-y)<.2 for x,y in zip(initial,angles))
+            done = local.verified_prints==count+1
+            elapsed = time.monotonic()-started
+            if not ok or done or elapsed>7.:
+                side = "peer" if world==peer else "host"
+                u.log(f"FIELD_HOLD side={side} ticks={frames} elapsed={elapsed:.3f} "
+                      f"local={state[0]} remote={state[1]} lens={angles[0]:.2f} observer={angles[1]:.2f} saved={int(done)}")
+                assert ok and done and state[0]==4 and elapsed<=7.
+            return done
+        watch = observe
     def tap(world,name):
+        if name=="LeftMouseButton":
+            begin_watch(world)
         for prefix in ("+","-"):
             cmd = "FieldCamera.TestKey "+prefix+name if "-fieldedges" in args else "Input."+prefix+"key "+name
             u.SystemLibrary.execute_console_command(world,cmd,gs.get_player_controller(world,0))
@@ -126,7 +155,7 @@ def sequence(host,peer):
 
 
 def tick(dt):
-    global steps,due
+    global steps,due,watch
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -145,11 +174,13 @@ def tick(dt):
         peer, = [w for w in worlds if not gs.get_game_mode(w)]
         if steps is None:
             steps = sequence(host,peer)
+        if watch is not None and watch():
+            watch = None
         now = gs.get_time_seconds(host)
         if now>=due:
             due = now+next(steps)
     except StopIteration:
-        finish("PASS")
+        finish("PASS" if watch is None else "FAIL missing post-shutter observation")
     except Exception:
         u.log_error(traceback.format_exc())
         finish("FAIL")
