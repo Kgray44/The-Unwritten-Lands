@@ -79,9 +79,23 @@ class TestArrival(unittest.TestCase):
     def test_exit_request_on_last_tick(self):
         events = list(capture())
         events.insert(-4, next(s for s in reversed(events) if "X=234 " in s).replace("01:980", "06:000"))
-        self.assertEqual(scan(events)[0]["floor_probes"], 41)
+        self.assertEqual(scan(events)[0]["floor_probes"], 40)
         events[-5] = events[-5].replace("06:000", "06:001")
+        self.assertEqual(scan(events)[0]["final_tick_probe"], {"dx_cm": 234., "after_request_ms": 1.})
+        events[-5] = events[-5].replace("[  3]", "[  4]")
         with self.assertRaises(ValueError):
+            scan(events)
+
+    def test_shutdown_cannot_complete_motion(self):
+        events = list(capture())
+        last = next(s for s in reversed(events) if "X=234 " in s)
+        events.insert(-4, last.replace("01:980", "06:001"))
+        events.insert(-4, last.replace("01:980", "06:002"))
+        with self.assertRaisesRegex(ValueError, "shutdown floor probe"):
+            scan(events)
+        events.pop(-5)
+        events[events.index(last)] = last.replace("X=234", "X=140")
+        with self.assertRaisesRegex(ValueError, "Incomplete forward movement"):
             scan(events)
 
     def test_missing_counters_not_zero(self):

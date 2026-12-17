@@ -35,6 +35,8 @@ def scan(lines):
     forward = None
     errors = set()
     movement = []
+    quit_frame = None
+    final_tick_probe = None
     actor = None
     encounters = Counter()
     missed = set()
@@ -90,6 +92,8 @@ def scan(lines):
             mark("init", stamp)
             facts["engine_init_s"] = milliseconds(body.split()[-2])
         elif "LogCore: Engine exit requested" in body:
+            if "quit" not in markers:
+                quit_frame = frame
             markers.setdefault("quit", stamp)
         elif "LogExit: Exiting." in body:
             mark("exit", stamp)
@@ -107,10 +111,18 @@ def scan(lines):
                 raise ValueError("Ambiguous floor probes")
             actor = floor[1]
             x, z = map(float, floor.group(2, 3))
-            # The benchmark may request exit at the start of the final sampled tick.
-            if (not math.isfinite(x) or not math.isfinite(z) or z <= 0 or len(movement) >= 65536
-                    or ("quit" in markers and stamp > markers["quit"])):
+            if not math.isfinite(x) or not math.isfinite(z) or z <= 0 or len(movement) >= 65536:
                 raise ValueError("Invalid or excessive floor probes")
+            # The fixed-frame benchmark requests exit as its final tick begins.
+            # The final FindFloor can cross a millisecond boundary. It must
+            # never complete the movement gate or supply the first motion time.
+            if quit_frame is not None:
+                if (not forward or "-benchmark" not in flags or frame != quit_frame or not movement
+                        or final_tick_probe is not None or stamp < markers["quit"] or "exit" in markers):
+                    raise ValueError("Unexpected shutdown floor probe")
+                final_tick_probe = dict(dx_cm=round(x-movement[0], 3),
+                                        after_request_ms=round((stamp-markers["quit"]).total_seconds()*1000, 3))
+                continue
             if not movement:
                 mark("floor", stamp)
             elif x-movement[0] > .5:
@@ -169,7 +181,7 @@ def scan(lines):
                   load_end_to_init_ms=delta("loaded", "init"),
                   init_to_first_forward_probe_ms=delta("init", "motion"),
                   init_to_menu_probe_ms=delta("init", "menu_probe"),
-                  shutdown_ms=delta("quit", "exit"), floor_probes=len(movement),
+                  shutdown_ms=delta("quit", "exit"), floor_probes=len(movement), final_tick_probe=final_tick_probe,
                   final_dx_cm=round(movement[-1]-movement[0], 3) if movement else None,
                   pso=dict(stable_cache_open_errors=cache_errors, disabled_d3d12_caches=sorted(disabled) or None,
                            new_pso_messages=dict(encounters) or None,
