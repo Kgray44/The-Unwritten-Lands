@@ -1,0 +1,61 @@
+--- a/Source/UnwrittenLands/Keybinds.cpp
++++ b/Source/UnwrittenLands/Keybinds.cpp
+@@ -41,6 +41,19 @@
+         {EKeys::Four,TEXT("Ocean Tempest"),TEXT("Five Faces")},
+         {EKeys::Five,TEXT("Moonlit Waters"),TEXT("Five Faces")},
+     };
++    // Trial only. InputKey already routes the remapped physical key
++    // to the original logical action checked in ProcessViewRotation.
++    if (FParse::Param(FCommandLine::Get(),TEXT("FreeGaze")) &&
++        !FParse::Param(FCommandLine::Get(),TEXT("Embodiment")))
++    {
++        static const TArray<FExplorerKey> Trial=[]()
++        {
++            auto Rows=Keys;
++            Rows.Add(FExplorerKey{EKeys::LeftAlt,TEXT("Free look"),TEXT("View")});
++            return Rows;
++        }();
++        return Trial;
++    }
+     return Keys;
+ }
+
+@@ -51,6 +64,8 @@
+     // Keep system shortcuts, console, menu navigation and recovery independent.
+     const FString Name=Key.ToString();
+     return Key.IsValid() && ((Name.Len()==1 && Name[0]>='A' && Name[0]<='Z') ||
++        (Key==EKeys::LeftAlt && FParse::Param(FCommandLine::Get(),TEXT("FreeGaze")) &&
++         !FParse::Param(FCommandLine::Get(),TEXT("Embodiment"))) ||
+         Key==EKeys::LeftShift || Key==EKeys::RightShift || Key==EKeys::SpaceBar ||
+         Key==EKeys::RightMouseButton || Key==EKeys::MiddleMouseButton ||
+         Key==EKeys::ThumbMouseButton || Key==EKeys::ThumbMouseButton2 ||
+@@ -69,13 +84,19 @@
+     if (!Local || !GetWorld() || Local->GetLocalPlayerIndex()<0) return {};
+     const FString Folder=GetWorld()->WorldType==EWorldType::PIE
+         ? FString::Printf(TEXT("BindingTest/%d"),GetWorld()->GetPackage()->GetPIEInstanceID()) : TEXT("Preferences");
+-    return FPaths::ProjectSavedDir()/Folder/FString::Printf(TEXT("Keys-%d.ini"),Local->GetLocalPlayerIndex());
++    const bool Trial=FParse::Param(FCommandLine::Get(),TEXT("FreeGaze")) &&
++        !FParse::Param(FCommandLine::Get(),TEXT("Embodiment"));
++    const int32 Index=Local->GetLocalPlayerIndex();
++    return FPaths::ProjectSavedDir()/Folder/(Trial ? FString::Printf(TEXT("Keys-trial-%d.ini"),Index) :
++        FString::Printf(TEXT("Keys-%d.ini"),Index));
+ }
+
+ void AHorizonController::LoadLocalKeys()
+ {
+-    const FString Path=BindingFile();
++    FString Path=BindingFile();
+     if (Path.IsEmpty()) return;
++    if (Path.Contains(TEXT("Keys-trial-")) && !IFileManager::Get().FileExists(*Path))
++        Path.ReplaceInline(TEXT("Keys-trial-"),TEXT("Keys-"));
+     const int64 Size=IFileManager::Get().FileSize(*Path);
+     if (Size<=0 || Size>8192) return;
+     TArray<FString> Lines;
+@@ -110,6 +131,7 @@
+     if (Key==EKeys::MiddleMouseButton) return TEXT("MMB");
+     if (Key==EKeys::ThumbMouseButton) return TEXT("M4");
+     if (Key==EKeys::ThumbMouseButton2) return TEXT("M5");
++    if (Key==EKeys::LeftAlt) return TEXT("Left Alt");
+     if (Key==EKeys::LeftShift) return TEXT("Shift");
+     if (Key==EKeys::RightShift) return TEXT("R Shift");
+     if (Key==EKeys::SpaceBar) return TEXT("Space");
