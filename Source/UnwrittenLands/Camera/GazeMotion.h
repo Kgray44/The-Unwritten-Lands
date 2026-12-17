@@ -124,6 +124,8 @@ struct FBlend
 {
     double Phase = 0.;
 
+    double Weight() const { return Phase*Phase*(3.-2.*Phase); }
+
     double Advance(bool In, double Dt, double Duration, bool Snap)
     {
         if (Snap || !(Duration>0.) || !std::isfinite(Duration) || !std::isfinite(Dt) || Dt>.5)
@@ -132,9 +134,18 @@ struct FBlend
             Phase = std::clamp(Phase + (In ? Dt : -Dt)/Duration, 0., 1.);
         if (Phase < 1.e-6) Phase = 0.;
         if (Phase > 1.-1.e-6) Phase = 1.;
-        return Phase*Phase*(3.-2.*Phase);
+        return Weight();
     }
 };
+
+// Predict the non-transition motion at its observed speed. The known
+// shoulder / optical path is bounded by its destination, including on reversal.
+template<typename T>
+inline T ForecastShift(const T& ObservedStep, const T& PriorPath, const T& NowPath,
+                       const T& FuturePath, double HorizonOverDt)
+{
+    return (FuturePath-NowPath)+(ObservedStep-(NowPath-PriorPath))*HorizonOverDt;
+}
 
 struct FClearance
 {

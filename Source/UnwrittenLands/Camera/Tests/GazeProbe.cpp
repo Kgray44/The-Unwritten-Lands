@@ -160,6 +160,20 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         Box->RegisterComponent();
         return Box->IsRegistered();
     }
+    if (Step==TEXT("raiseForecast") || Step==TEXT("lowerForecast"))
+    {
+        const bool Up = Step==TEXT("raiseForecast");
+        FGazeIntent Intent;
+        FreeGaze::FViewPair Views;
+        if (!Camera.ReadFrusta(Intent,Views) || Intent.bCut || Views.Cut ||
+            Intent.Current.bObstructed || Intent.bEquipment!=Up || Intent.bTowardEye!=Up ||
+            !Views.Current.Frustum.Valid || !Views.Predicted.Frustum.Valid) return false;
+        const double Distance = FVector::Distance(Intent.Current.Location,Intent.Destination);
+        const double Error = FVector::Distance(Intent.Predicted.Location,Intent.Destination);
+        UE_LOG(LogTemp,Display,TEXT("GAZE_FORECAST raising=%d remaining=%.3f expectedError=%.3f fov=%.3f"),
+            int(Up),Distance,Error,Intent.Predicted.HorizontalFov);
+        return Distance>3. && Error<1. && FMath::IsNearlyEqual(Intent.Predicted.HorizontalFov,Up ? 36.f : 90.f,.1f);
+    }
     if (Step==TEXT("hitch"))
     {
         auto* PC = Cast<APlayerController>(Pawn.GetController());

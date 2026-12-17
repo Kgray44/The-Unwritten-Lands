@@ -329,6 +329,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         ArmCm = Boom->TargetArmLength;
         ThirdSocket = Boom->SocketOffset;
     }
+    const double PriorEye = Blend.Weight(), PriorOptical = Raise.Weight();
     const double EyeWeight = Blend.Advance(First || Raised,Dt,SwitchSeconds,Snap);
     const double OpticalWeight = Raise.Advance(Raised,Dt,SwitchSeconds,Snap);
     if (!bHeld || Raised || First)
@@ -414,11 +415,14 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     // Pass to the chosen side of the head, so the face leaves through
     // the edge of the frame before the owner-only clothing takes over.
     const FVector Across = FRotator(0.,Aim.Yaw,0.).RotateVector(FVector::RightVector);
-    const double Arc = FreeGaze::ShoulderArc(EyeWeight,ShoulderCm);
-    const FVector Target = FMath::Lerp(Third,Eye,EyeWeight) +
-        Across*Arc +
-        Aim.RotateVector(LensOffset)*OpticalWeight +
-        FVector::UpVector*(72.*EyeWeight*(1.-EyeWeight));
+    const FVector LensVector = Aim.RotateVector(LensOffset);
+    const auto PathAt = [&](double Body, double Lens)
+    {
+        return FMath::Lerp(Third,Eye,Body) +
+            Across*FreeGaze::ShoulderArc(Body,ShoulderCm) + LensVector*Lens +
+            FVector::UpVector*(72.*Body*(1.-Body));
+    };
+    const FVector Target = PathAt(EyeWeight,OpticalWeight);
     // The existing arm provides the stock fallback. Its straight-back result
     // cannot certify the offset shoulder, raised eye or a free-look ray.
     FHitResult Hit;
@@ -580,18 +584,27 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         Intent.OrbitDegreesPerSecond = Rate.GetClampedToMaxSize(360.);
         Intent.Predicted.Rotation.Yaw += Intent.OrbitDegreesPerSecond.X*Horizon;
         Intent.Predicted.Rotation.Pitch = FMath::Clamp(Aim.Pitch+Intent.OrbitDegreesPerSecond.Y*Horizon,-89.9,89.9);
-        Intent.Predicted.Location += ((Last.Location-Before.Location)*(Horizon/Dt)).GetClampedToMaxSize(180.);
-        // Reuse the live transition curve without advancing the displayed view.
+        // Preview the same bounded V and optical curves without advancing
+        // either one. Do not extrapolate an obstruction correction through a wall.
         auto FutureEye = Blend;
         auto FutureOptics = Raise;
+        const double NextEye = FutureEye.Advance(First || Raised,Horizon,SwitchSeconds,Snap);
+        const double NextOptical = FutureOptics.Advance(Raised,Horizon,SwitchSeconds,Snap);
+        if (!Last.bObstructed && !Before.bObstructed)
+        {
+            const FVector Step = Last.Location-Before.Location;
+            const bool Changing = PriorEye!=EyeWeight || PriorOptical!=OpticalWeight ||
+                NextEye!=EyeWeight || NextOptical!=OpticalWeight;
+            const FVector Shift = Changing ? FreeGaze::ForecastShift(Step,PathAt(PriorEye,PriorOptical),
+                Target,PathAt(NextEye,NextOptical),Horizon/Dt) : Step*(Horizon/Dt);
+            Intent.Predicted.Location += Shift.GetClampedToMaxSize(180.);
+        }
         // Only Core supplies the authoritative inspection goal. Without
         // its submission hold the upstream lens at the current reading.
         const double PreviewInspect = FreeGaze::Approach(Inspect,InspectTarget,11.,Horizon);
         const double PreviewView = Submitted ? FMath::Clamp(IncomingFov*PreviewInspect/BaseFov,20.,120.) : BaseView;
         const double PreviewRun = Immediate ? 0. : FreeGaze::Approach(Sprint,Running,8.,Horizon);
-        Intent.Predicted.HorizontalFov = LensAt(PreviewView,PreviewRun,
-            FutureEye.Advance(First || Raised,Horizon,SwitchSeconds,Snap),
-            FutureOptics.Advance(Raised,Horizon,SwitchSeconds,Snap));
+        Intent.Predicted.HorizontalFov = LensAt(PreviewView,PreviewRun,NextEye,NextOptical);
     }
     bProjectionDirty = false;
     bReset = false;

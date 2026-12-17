@@ -18,6 +18,47 @@ int main()
     }
     assert(!KeepLensAfterGap(.5,0.,true,true));
     assert(!KeepLensAfterGap(std::numeric_limits<double>::infinity(),0.,true,true));
+    // A fixed rig translates at a known velocity while the player changes
+    // perspective. The next 100 ms must stop at the eye or third-person pose.
+    for (int Hz : {24,30,60,90,120,165})
+    {
+        const double Dt=1./Hz;
+        double LinearMiss=0., CorrectedMiss=0.;
+        for (double Speed : {0.,430.,760.})
+        {
+            FBlend Walk;
+            for (int Step=1; Step<=3*Hz; ++Step)
+            {
+                const bool TowardEye=Step<=Hz || (Step>2*Hz && Step%17<=8);
+                const double Old=Walk.Weight();
+                const double Now=Walk.Advance(TowardEye,Dt,.4,false);
+                FBlend Preview=Walk, Replay=Walk;
+                const double Future=Preview.Advance(TowardEye,.10,.4,false);
+                for (int I=0; I<10; ++I) Replay.Advance(TowardEye,.01,.4,false);
+                assert(std::abs(Replay.Weight()-Future)<1.e-8 && Walk.Weight()==Now);
+                double Miss2=0.;
+                for (int Axis=0; Axis<3; ++Axis)
+                {
+                    auto Path=[Axis](double Weight)
+                    {
+                        return Axis==0 ? -325.+355.*Weight : Axis==1 ?
+                            22.*(1.-Weight)+ShoulderArc(Weight,22.) : 38.+26.*Weight+72.*Weight*(1.-Weight);
+                    };
+                    const double V=Axis==0 ? Speed : 0.;
+                    const double Seen=Path(Now)-Path(Old)+V*Dt;
+                    const double Estimate=ForecastShift(Seen,Path(Old),Path(Now),Path(Future),.10/Dt);
+                    const double Truth=Path(Replay.Weight())-Path(Now)+V*.10;
+                    CorrectedMiss=std::max(CorrectedMiss,std::abs(Estimate-Truth));
+                    const double Error=Seen*.10/Dt-Truth;
+                    Miss2+=Error*Error;
+                }
+                if (Speed==0. && Step<=Hz) LinearMiss=std::max(LinearMiss,std::sqrt(Miss2));
+            }
+        }
+        assert(LinearMiss>60. && CorrectedMiss<1.e-6);
+        std::printf("%d Hz fixed rig, linear peak %.2f cm, curve max component %.8f cm\n",
+                    Hz,LinearMiss,CorrectedMiss);
+    }
     // Analytic vertical wall at 45 cm, 12 cm probe, 1 cm ray margin.
     // A second ray at the compressed X clears this plane at full eye height.
     // A low overhead blocker must still reject that ray in the engine.
