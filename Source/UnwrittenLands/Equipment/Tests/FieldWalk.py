@@ -26,7 +26,9 @@ def finish(message):
 
 
 def route(world,pc,pawn,kit):
+    swapped = {}
     def key(name,down):
+        name = swapped.get(name,name)
         edge = "+" if down else "-"
         command = "FieldCamera.TestKey "+edge+name if "-FieldEdges" in args else "Input."+edge+"key "+name
         u.SystemLibrary.execute_console_command(world,command,pc)
@@ -151,6 +153,10 @@ def route(world,pc,pawn,kit):
     for first in (False,True):
         if first:
             yield from tap("V")
+            if "-DiscoveryKeys" in args:
+                assert {"-FreeGaze","-FieldEdges"} <= set(args)
+                u.SystemLibrary.execute_console_command(world,"Genesis.ViewKey swapField",pc)
+                swapped = {"C":"F","F":"C","LeftMouseButton":"RightMouseButton","RightMouseButton":"LeftMouseButton"}
         check(0,first)
         yield from tap("C")
         yield .48
@@ -195,6 +201,9 @@ def route(world,pc,pawn,kit):
         check(0,first)
         assert not kit.prop.is_visible()
         yield from walk()
+        if swapped:
+            u.SystemLibrary.execute_console_command(world,"Genesis.ViewKey defaults",pc)
+            swapped = {}
     yield from tap("C")
     yield from tap("RightMouseButton")
     yield from tap("C")

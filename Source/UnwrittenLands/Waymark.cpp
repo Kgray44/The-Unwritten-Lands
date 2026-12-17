@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "Camera/FreeGazeCamera.h"
+#include "Equipment/FieldCamera.h"
 #include "CoastField.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -151,6 +152,8 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
         !Destination.WorldId.IsValid() || Destination.Recipe.Version<1 || Destination.Recipe.Version>Coast::LatestRecipe ||
         !FMath::IsWithinInclusive(Destination.Recipe.Radius,256.f,1024.f) ||
         !FMath::IsWithinInclusive(Destination.Recipe.Relief,10.f,150.f)) return false;
+    if (AHorizonController::FieldTrial())
+        if (auto* Kit=Walker->FindComponentByClass<UFieldCamera>()) Kit->Interrupt();
     if (auto* Gaze=UFreeGazeCamera::Find(Cast<APlayerController>(Walker->GetController())))
         Gaze->Discontinuity();
     const FIslandRecipe Previous=Recipe;

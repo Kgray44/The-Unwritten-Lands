@@ -7,6 +7,42 @@ using namespace FreeGaze;
 
 int main()
 {
+    // A six-frame 60 Hz release and reversal predict the same inspection
+    // and sprint weights as two 100 ms forecasts. Forecasts do not move V.
+    double Lens=45., Speed=1.;
+    for (int I=0; I<6; ++I)
+    {
+        Lens=Approach(Lens,90.,11.,1./60.);
+        Speed=Approach(Speed,0.,8.,1./60.);
+    }
+    const double Release=Approach(45.,90.,11.,.1);
+    assert(Release>75. && Release<75.1 && std::abs(Release-Lens)<1.e-9);
+    assert(std::abs(Speed-Approach(1.,0.,8.,.1))<1.e-9);
+    for (int I=0; I<6; ++I) Lens=Approach(Lens,45.,11.,1./60.);
+    assert(std::abs(Lens-Approach(Release,45.,11.,.1))<1.e-9);
+    FBlend Live;
+    Live.Advance(true,.21,.4,false);
+    FBlend Preview=Live;
+    const double Predicted=Preview.Advance(false,.10,.4,false);
+    assert(std::abs(Live.Phase-.525)<1.e-9);
+    for (int I=0; I<5; ++I) Live.Advance(false,1./60.,.4,false);
+    assert(std::abs(Live.Advance(false,1./60.,.4,false)-Predicted)<1.e-9);
+
+    for (const double Length : {150.,325.,600.})
+        for (const double Room : {25., 76., 86., 110.})
+        {
+            double Previous=0.;
+            for (int I=0; I<=900; ++I)
+            {
+                const double Degrees=I*.1;
+                const double Pitch=ArmPitch(Degrees,Room,Length);
+                assert(Pitch>=Previous && Pitch<=Degrees+1.e-8);
+                assert(Pitch-Previous<=.100001);
+                assert(Length*std::sin(Pitch/57.29577951308232)<=Room+1.e-6);
+                assert(ArmPitch(-Degrees,Room,Length)==-Degrees);
+                Previous=Pitch;
+            }
+        }
     for (const int Hz : {30,60,90,120,165,0})
     {
         const double Variable[] = {.003,.012,.027,.085,.008,.006,.024,.009,.014};
@@ -34,6 +70,42 @@ int main()
         }
         X=Lag(Peak,-760.*.12,22.,.12,38.);
         assert(X>0. && X<38.);
+        FEyeMotion Eye;
+        double Return=180., Clock=0., Dip=0.;
+        for (int I=0; I<20; ++I)
+            assert(Eye.Sample(.01,0.,-800.,false,true,0.,0.,1.)==0.);
+        while (Clock<1.)
+        {
+            const double Dt=std::min(Step(),1.-Clock);
+            Clock+=Dt;
+            const double Before=Return;
+            Return=ReturnAngle(Return,Dt);
+            assert(Return>=0. && Return<=Before && Before-Return<=330.*Dt+1.e-8);
+            assert(ReturnAngle(-Before,Dt)==-Return);
+            const double Motion=Eye.Sample(Dt,0.,0.,true,false,0.,0.,1.);
+            assert(Motion>=-1.2 && Motion<=0.);
+            if (Clock>.8) assert(Motion==0.);
+            Dip=std::min(Dip,Motion);
+        }
+        assert(Dip<-1. && Return<.02);
+        assert(std::abs(Return-ReturnAngle(ReturnAngle(180.,.5),.5))<1.e-8);
+        Eye={};
+        Clock=0.;
+        double MaxBreath=0.;
+        while (Clock<4.4)
+        {
+            const double Dt=std::min(Step(),4.4-Clock);
+            Clock+=Dt;
+            const double B=Eye.Sample(Dt,0.,-140.,true,false,0.,1.,1.);
+            assert(std::abs(B)<=.18 && std::abs(B-.18*std::sin(Clock*6.283185307179586/4.4))<1.e-9);
+            MaxBreath=std::max(MaxBreath,B);
+        }
+        assert(MaxBreath>.179);
+        for (int I=0; I<400; ++I)
+            assert(std::abs(Eye.Sample(Step(),760.,0.,true,false,1.,1.,1.))<=.8);
+        assert(Eye.Sample(.02,760.,0.,true,false,0.,0.,0.)==0.);
+        assert(Eye.Sample(1.,760.,0.,true,false,1.,1.,1.)==0.);
+        assert(Eye.Sample(.02,760.,0.,true,false,1.,std::numeric_limits<double>::quiet_NaN(),1.)==0.);
         FBlend View;
         T=0.;
         double PrevBlend=0.;
@@ -72,6 +144,7 @@ int main()
             T+=Dt;
             assert(T<.8);
         }
+        std::printf("%d Hz landing %.4f cm idle %.4f cm recenter %.5f deg at 1s\n",Hz,Dip,MaxBreath,Return);
         std::printf("%d Hz sprint %.3f cm slope %.3f cm stop<0.5 %.4fs clear<0.1 %.4fs\n",Hz,Peak,Z,Rest,T);
     }
     assert(Lag(3.,1.,0.,.03,38.)==0.);

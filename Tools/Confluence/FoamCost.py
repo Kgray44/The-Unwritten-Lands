@@ -7,7 +7,7 @@ route log for the lens, wetness and completion. Trimming only removes capture
 boundaries. Positive scope timings are inclusive game-thread observations.
 Total begins after source refresh. Submit covers mesh creation/update, not GPU
 work. Counters include profiling overhead. Legs counts surviving leg flecks.
-Repeat counts consecutive same-face probes, not cached results.
+Repeat counts consecutive same-face probes. Hits records actual cache reuse.
 """
 
 import argparse
@@ -28,8 +28,8 @@ else:
 
 
 SCOPES = ("StreamFoamTotal", "StreamFoamTransport", "StreamFoamSubmit")
-COUNTERS = ("StreamFoamProbes", "StreamFoamRepeat", "StreamFoamLegs")
-FLAGS = ("FleckCost", "MeasureOutlet", "HideLegFoam", "CheckFleckWater",
+COUNTERS = ("StreamFoamProbes", "StreamFoamRepeat", "StreamFoamLegs", "StreamFoamHits")
+FLAGS = ("FleckCost", "FleckFaceCache", "MeasureOutlet", "HideLegFoam", "CheckFleckWater",
          "StreamFoamAudit", "FootSurvey", "Deterministic", "benchmark", "fps")
 
 
@@ -103,7 +103,7 @@ def audit(stream, trim=5):
         if name == "StreamFoamTotal":
             active = {i for i, _ in samples}
 
-    # All three custom counters are emitted together under -FleckCost on the
+    # Custom counters are emitted together under -FleckCost on the
     # active path, even with no leg flecks. Blank or absent cells stay unknown.
     counts = {name: column(name, sorted(active), True) for name in COUNTERS}
     probes, repeats = counts["StreamFoamProbes"], counts["StreamFoamRepeat"]
@@ -111,6 +111,11 @@ def audit(stream, trim=5):
     if any(repeats[i] > probes[i] for i in paired):
         raise ValueError("More repeats than probes on a paired frame")
     denominator = sum(probes[i] for i in paired)
+    hits = counts["StreamFoamHits"]
+    observed = probes.keys() & hits.keys()
+    if any(hits[i] > probes[i] for i in observed):
+        raise ValueError("More hits than probes on a paired frame")
+    attempts = sum(probes[i] for i in observed)
     return {
         "context": context, "raw_frames": n, "trim_each_end": trim,
         "raw_elapsed_s": math.fsum(frames.values())/1000 if raw_complete else None,
@@ -118,6 +123,8 @@ def audit(stream, trim=5):
         "positive_scope_times_ms": times,
         "counts_on_active_frames": {name: stats(list(data.items())) for name, data in counts.items()},
         "paired_frames": len(paired),
+        "cache_frames": len(observed),
+        "hit_fraction": sum(hits[i] for i in observed)/attempts if attempts else None,
         "repeat_fraction": sum(repeats[i] for i in paired)/denominator if denominator else None,
     }
 

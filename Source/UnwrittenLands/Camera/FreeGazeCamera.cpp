@@ -1,4 +1,7 @@
 #include "FreeGazeCamera.h"
+#include "GazeProjection.h"
+#include "Math/InverseRotationMatrix.h"
+#include "Math/RotationMatrix.h"
 #include "../Horizon.h"
 #include "../Character/ExplorerGear.h"
 #include "../Character/ExplorerExpression.h"
@@ -118,6 +121,7 @@ EGazePhase UFreeGazeCamera::Request(UActorComponent* Owner, const FGazeRequest& 
     Instrument = Owner;
     Out = {this, ++Generation};
     Optics = Spec;
+    bProjectionDirty = true;
     bReady = false;
     return EGazePhase::Accepted;
 }
@@ -127,6 +131,7 @@ bool UFreeGazeCamera::Update(UActorComponent* Owner, FGazeToken Token, const FGa
     if (!Spec.Valid() || !Matches(Owner, Token)) return false;
     if (Spec==Optics) return true;
     Optics = Spec;
+    bProjectionDirty = true;
     bReady = false;
     return true;
 }
@@ -150,6 +155,7 @@ void UFreeGazeCamera::Cancel()
 {
     Instrument.Reset();
     Optics = {};
+    bProjectionDirty = true;
     bReady = false;
 }
 
@@ -170,7 +176,8 @@ void UFreeGazeCamera::Discontinuity()
     bNearBody = false;
     Ahead = ThirdSocket = FVector::ZeroVector;
     ArmCm = 325.;
-    BobPhase = Sprint = 0.;
+    EyeMotion = {};
+    Sprint = 0.;
     Intent = {};
     Last = {};
     Cancel();
@@ -286,12 +293,13 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const FVector Travel = Here-Previous;
     Previous = Here;
     const bool Snap = bReset || Immediate || Modal;
+    const double IncomingFov = View.FOV;
+    const double InspectTarget = Raised || Modal ? BaseFov : InspectGoal;
     if (Submitted)
     {
         ArmCm = BaseDistance;
         ThirdSocket = BaseSocket;
-        const double Desired = Raised || Modal ? BaseFov : InspectGoal;
-        Inspect = Snap ? Desired : FMath::Lerp(Inspect,Desired,FreeGaze::Alpha(11.,Dt));
+        Inspect = Snap ? InspectTarget : FreeGaze::Approach(Inspect,InspectTarget,11.,Dt);
         // The upstream modifier already composed the user's FOV.
         View.FOV = float(FMath::Clamp(View.FOV*Inspect/BaseFov,20.,120.));
     }
@@ -305,7 +313,10 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const double EyeWeight = Blend.Advance(First || Raised,Dt,SwitchSeconds,Snap);
     const double OpticalWeight = Raise.Advance(Raised,Dt,SwitchSeconds,Snap);
     if (!bHeld || Raised || First)
-        Orbit *= Immediate ? 0. : 1.-FreeGaze::Alpha(14.,Dt);
+    {
+        Orbit.Yaw = Snap ? 0. : FreeGaze::ReturnAngle(Orbit.Yaw,Dt);
+        Orbit.Pitch = Snap ? 0. : FreeGaze::ReturnAngle(Orbit.Pitch,Dt);
+    }
     // Preserve the existing menu viewfinder's pan, tilt, FOV and grading.
     FRotator Aim = Modal ? View.Rotation.GetNormalized() : (PC->GetControlRotation()+Orbit).GetNormalized();
     // Ordinary aim already respects the camera manager's limits. Clamping
@@ -331,15 +342,16 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     Ahead = Immediate ? FVector::ZeroVector :
         FMath::Lerp(Ahead,FVector(Lead.X,Lead.Y,0.),Ease);
     Sprint = Immediate ? 0. : FMath::Lerp(Sprint,Running,Ease);
-    if (!Immediate && Pawn->GetCharacterMovement()->IsMovingOnGround())
-        BobPhase = FMath::Fmod(BobPhase+Dt*FMath::Min(Speed,760.)*.023,2.*UE_DOUBLE_PI);
 
     FVector Start = Boom->GetComponentLocation()+Boom->TargetOffset;
     // An upward aim places the shoulder below the feet. Rotate the boom
     // toward level before closing the radius so it cannot cross the abdomen.
     FRotator Bearing = Aim;
+    const double DropRoom = Start.Z-Here.Z+Offset.Z+PivotHeightCm+
+        Pawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-45.;
     if (Bearing.Pitch>0.)
-        Bearing.Pitch *= 1.-FMath::SmoothStep(0.,.66,EyeWeight);
+        Bearing.Pitch = FreeGaze::ArmPitch(Aim.Pitch,DropRoom,Distance)*
+            (1.-FMath::SmoothStep(0.,.66,EyeWeight));
     const FVector Third = Start + Offset + Ahead + FVector::UpVector*PivotHeightCm +
         Bearing.RotateVector(ThirdSocket+FVector(-Distance,ShoulderCm,0.));
     const auto* Gear = Outfit.Get();
@@ -348,8 +360,11 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const double Reach = FMath::Clamp(Gear ? double(Gear->EyeLead) : 0.,0.,FMath::Min(32.,Limit));
     // BaseEyeHeight is posture dependent. Only a small, bounded vertical
     // correction survives at the eye. Raw look never follows the skull.
-    const double Bob = Immediate || Raised ? 0. :
-        HeadMotion*FMath::Min(Speed/600.,1.)*FMath::Sin(BobPhase)*.8;
+    const auto* Movement = Pawn->GetCharacterMovement();
+    if (Snap || !Movement) EyeMotion = {};
+    const double Bob = Snap || !Movement ? 0. : (1.-OpticalWeight)*
+        EyeMotion.Sample(Dt,Speed,Velocity.Z,Movement->IsMovingOnGround(),Movement->IsFalling(),
+                         HeadMotion,Breathing,Landing);
     const double Height = FMath::Clamp(double(Pawn->BaseEyeHeight),0.,
         FMath::Max(0.,double(Capsule->GetScaledCapsuleHalfHeight())-2.));
     const double Drop = Expression.IsValid() ? 76.*FMath::Clamp(Expression->SeatedAmount(),0.f,1.f) : 0.;
@@ -360,9 +375,15 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         LensOffset = Optics.EyeOffset;
         LensFov = Optics.HorizontalFov;
     }
+    // Pass to the chosen side of the head, so the face leaves through
+    // the edge of the frame before the owner-only clothing takes over.
+    const double Side = FMath::Clamp(ShoulderCm/22.,-1.,1.);
+    const FVector Across = FRotator(0.,Aim.Yaw,0.).RotateVector(FVector::RightVector);
+    const double Arc = EyeWeight*EyeWeight*EyeWeight*(1.-EyeWeight);
     const FVector Target = FMath::Lerp(Third,Eye,EyeWeight) +
+        Across*(Side*365.*Arc) +
         Aim.RotateVector(LensOffset)*OpticalWeight +
-        FVector::UpVector*(32.*EyeWeight*(1.-EyeWeight));
+        FVector::UpVector*(72.*EyeWeight*(1.-EyeWeight));
     // The existing arm provides the stock fallback. Its straight-back result
     // cannot certify the offset shoulder, raised eye or a free-look ray.
     FHitResult Hit;
@@ -392,8 +413,18 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
             return false;
         }
     }
-    const double Fov = View.FOV + (1.-EyeWeight)*Sprint*SprintDegrees*(View.FOV/90.);
-    View.FOV = float(FMath::Lerp(Fov,double(LensFov),OpticalWeight));
+    // Keep the existing profile and inspection multiplier. The field
+    // viewfinder owns its own zoom and compensation while the menu is open.
+    const double UserFov = Profile && Profile->Options.FieldOfView ? Profile->Options.FieldOfView : 90.;
+    const double Normal = Submitted ? BaseFov : 90.;
+    const double EyeScale = !Modal && EyeFov>=65.f && EyeFov<=110.f ? EyeFov*90./(Normal*UserFov) : 1.;
+    const auto LensAt = [&](double BaseView, double Run, double Body, double Lens)
+    {
+        const double Multiplier = FMath::Lerp(1.+Run*SprintDegrees/90.,EyeScale,Body);
+        return float(FMath::Lerp(FMath::Clamp(BaseView*Multiplier,5.,120.),double(LensFov),Lens));
+    };
+    const double BaseView = View.FOV;
+    View.FOV = LensAt(BaseView,Sprint,EyeWeight,OpticalWeight);
     if (Raised)
     {
         View.AspectRatioAxisConstraint = AspectRatio_MaintainXFOV;
@@ -437,6 +468,19 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     }
     const double Gap = TorsoGap();
     Present(EyeWeight>=.99 || Gap<(bNearBody ? 67. : 54.));
+    // Leave the global near clip untouched. Constrain the close camera
+    // locally so that the near corners stay inside the swept 12 cm probe
+    // for a landscape viewport up to 120 degrees horizontal FOV.
+    const double NearGoal = Hit.bBlockingHit || Clearance.Limited ? 1. :
+        FMath::Max(EyeWeight,1.-FMath::SmoothStep(60.,125.,Gap));
+    NearBlend = Snap || NearGoal>=NearBlend ? NearGoal :
+        FMath::Lerp(NearBlend,NearGoal,FreeGaze::Alpha(16.,Dt));
+    if (NearBlend>.0001)
+    {
+        const float Original = View.GetFinalPerspectiveNearClipPlane();
+        const float Close = FMath::Min(Original,4.f);
+        View.PerspectiveNearClipPlane = FMath::Lerp(Original,Close,float(NearBlend));
+    }
 
     const FGazeView Before = Last;
     Last = {View.Location, Aim, View.FOV, GFrameCounter, Length < Wanted-.01};
@@ -459,8 +503,19 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         Intent.Predicted.Rotation.Yaw += Intent.OrbitDegreesPerSecond.X*Horizon;
         Intent.Predicted.Rotation.Pitch = FMath::Clamp(Aim.Pitch+Intent.OrbitDegreesPerSecond.Y*Horizon,-89.9,89.9);
         Intent.Predicted.Location += ((Last.Location-Before.Location)*(Horizon/Dt)).GetClampedToMaxSize(180.);
+        // Reuse the live transition curve without advancing the displayed view.
+        auto FutureEye = Blend;
+        auto FutureOptics = Raise;
+        // Only Core supplies the authoritative inspection goal. Without
+        // its submission hold the upstream lens at the current reading.
+        const double PreviewInspect = FreeGaze::Approach(Inspect,InspectTarget,11.,Horizon);
+        const double PreviewView = Submitted ? FMath::Clamp(IncomingFov*PreviewInspect/BaseFov,20.,120.) : BaseView;
+        const double PreviewRun = Immediate ? 0. : FreeGaze::Approach(Sprint,Running,8.,Horizon);
+        Intent.Predicted.HorizontalFov = LensAt(PreviewView,PreviewRun,
+            FutureEye.Advance(First || Raised,Horizon,SwitchSeconds,Snap),
+            FutureOptics.Advance(Raised,Horizon,SwitchSeconds,Snap));
     }
-    Intent.Predicted.HorizontalFov = Raised ? LensFov : float(Fov);
+    bProjectionDirty = false;
     bReset = false;
     return false;
 }
@@ -469,12 +524,59 @@ bool UFreeGazeCamera::ReadIntent(FGazeIntent& Out, FSceneViewProjectionData& Pro
 {
     // On demand only, after the camera cache has been committed. Per-view
     // output resolution is independent of any requested capture dimensions.
-    if (bReset || !Walker.IsValid() || Walker.Get()!=ActiveWalker() || Last.Frame!=GFrameCounter)
+    Out = {};
+    Projection = {};
+    if (bReset || bProjectionDirty || !Walker.IsValid() || Walker.Get()!=ActiveWalker() || Last.Frame!=GFrameCounter)
         return false;
+    const auto& Cached = CameraOwner->GetCameraCacheView();
+    if (!Cached.Rotation.Equals(Last.Rotation,.01) ||
+        !FMath::IsNearlyEqual(Cached.FOV,Last.HorizontalFov,.01f)) return false;
     auto* Local = CameraOwner->GetOwningPlayerController()->GetLocalPlayer();
-    if (!Local->ViewportClient || !Local->ViewportClient->Viewport ||
-        !Local->GetProjectionData(Local->ViewportClient->Viewport,Projection) ||
-        !Projection.ViewOrigin.Equals(Last.Location,.1)) return false;
+    FSceneViewProjectionData Actual;
+    if (!Local || !Local->ViewportClient || !Local->ViewportClient->Viewport ||
+        !Local->GetProjectionData(Local->ViewportClient->Viewport,Actual) ||
+        !Actual.IsValidViewRectangle() || !Actual.ViewOrigin.Equals(Last.Location,.1)) return false;
+    Projection = Actual;
     Out = Intent;
+    return true;
+}
+
+bool UFreeGazeCamera::ReadFrusta(FGazeIntent& Out, FreeGaze::FViewPair& Views) const
+{
+    Out = {};
+    Views = {};
+    FSceneViewProjectionData Actual;
+    FGazeIntent Sample;
+    if (!ReadIntent(Sample,Actual) || !Actual.IsPerspectiveProjection()) return false;
+
+    const auto Fill = [](FreeGaze::FCameraFrustum& To, const FSceneViewProjectionData& From)
+    {
+        const FVector P = From.ViewOrigin;
+        const FMatrix VP = From.ComputeViewProjectionMatrix();
+        return To.Set(VP.M,{P.X,P.Y,P.Z});
+    };
+    FreeGaze::FViewPair Pair;
+    if (!Fill(Pair.Current,Actual)) return false;
+    Pair.Frame = Sample.Current.Frame;
+    Pair.Cut = Sample.bCut;
+    if (Pair.Cut)
+    {
+        Sample.Predicted = Sample.Current;
+        Pair.Predicted = Pair.Current;
+    }
+    else
+    {
+        FSceneViewProjectionData Future = Actual;
+        Future.ViewOrigin = Sample.Predicted.Location;
+        Future.ViewRotationMatrix = FInverseRotationMatrix(Sample.Predicted.Rotation)*
+            FRotationMatrix(Sample.Current.Rotation)*Actual.ViewRotationMatrix;
+        const double Scale = FreeGaze::ZoomScale(Sample.Current.HorizontalFov,Sample.Predicted.HorizontalFov);
+        if (!(Scale>0.)) return false;
+        Future.ProjectionMatrix.M[0][0] *= Scale;
+        Future.ProjectionMatrix.M[1][1] *= Scale;
+        if (!Fill(Pair.Predicted,Future)) return false;
+    }
+    Out = Sample;
+    Views = Pair;
     return true;
 }

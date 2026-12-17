@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "Camera/FreeGazeCamera.h"
+#include "Equipment/FieldCamera.h"
 #include "UI/WayfinderHUD.h"
 #include "Character/ExplorerFraming.h"
 #include "Character/ExplorerGear.h"
@@ -251,6 +252,8 @@ void AHorizonController::PlayerTick(float Delta)
     if (!Walker) return;
     if (Walker == Current.Get())
     {
+        const auto* Kit=FieldTrial() && IsLocalController() ? Walker->FindComponentByClass<UFieldCamera>() : nullptr;
+        const bool Inspect=(!Kit || !Kit->ConsumesInspect()) && IsInputKeyDown(EKeys::RightMouseButton);
         if (UFreeGazeLocal::TrialEnabled() && IsLocalController() && Camera.IsValid() && Boom.IsValid())
         {
             if (auto* Gaze=UFreeGazeCamera::Find(this))
@@ -259,7 +262,6 @@ void AHorizonController::PlayerTick(float Delta)
                 // shot. Applying RMB there would double the zoom on return.
                 if (Walker!=GetViewTarget()) return;
                 // The coordinator ignores ordinary inspection during an accepted override.
-                const bool Inspect=IsInputKeyDown(EKeys::RightMouseButton);
                 Gaze->SubmitBase(Walker,FirstPerson,FollowDistance,CameraOffset,OriginalFov,
                     Inspect ? FMath::Min(OriginalFov,InspectFov) : OriginalFov);
                 return;
@@ -279,7 +281,6 @@ void AHorizonController::PlayerTick(float Delta)
         }
         if (Camera.IsValid())
         {
-            const bool Inspect=IsInputKeyDown(EKeys::RightMouseButton);
             const float Goal=Inspect ? FMath::Min(OriginalFov,InspectFov) : OriginalFov;
             const float Previous=Camera->FieldOfView;
             if (!FMath::IsNearlyEqual(Goal,Previous))

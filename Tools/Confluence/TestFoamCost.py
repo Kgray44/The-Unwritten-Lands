@@ -63,6 +63,16 @@ class FoamTests(unittest.TestCase):
         self.assertIsNone(result["repeat_fraction"])
         self.assertEqual(result["paired_frames"], 1)
 
+    def test_hits_are_measured_independently(self):
+        header=HEADER+",StreamFoamHits"
+        data=profile(",10,.1,.1,0,10,3,0,4",",10,.1,.1,0,90,1,0,",header=header)
+        self.assertEqual(data["cache_frames"],1)
+        self.assertEqual(data["hit_fraction"],.4)
+        self.assertEqual(data["repeat_fraction"],.04)
+        self.assertIsNone(profile(",10,.1,.1,0,10,3,0")["hit_fraction"])
+        with self.assertRaises(ValueError):
+            profile(",10,.1,.1,0,10,3,0,11",header=header)
+
     def test_nearest_rank_and_raw_index(self):
         result = profile(*(f",10,{i}" for i in range(100, 0, -1)))
         total = result["positive_scope_times_ms"]["StreamFoamTotal"]

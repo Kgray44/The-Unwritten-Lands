@@ -9,6 +9,7 @@
 class ACharacter;
 class UFreeGazeCamera;
 class USpringArmComponent;
+namespace FreeGaze { struct FViewPair; }
 
 struct FGazeToken
 {
@@ -87,6 +88,9 @@ public:
     FGazeToken ProbeToken;
 #endif
     bool ReadIntent(FGazeIntent& Out, struct FSceneViewProjectionData& Projection) const;
+    // Optional O11 handoff for standard mono views. Query after camera cache update.
+    // Matrices map absolute world metres to clip space. Keep stock coverage on false.
+    bool ReadFrusta(FGazeIntent& Out, FreeGaze::FViewPair& Views) const;
     virtual bool ProcessViewRotation(AActor* Target, float Dt, FRotator& Rotation, FRotator& Delta) override;
     virtual bool ModifyCamera(float Dt, FMinimalViewInfo& View) override;
 
@@ -109,6 +113,13 @@ public:
     float LookAheadCm = 0.f;
     UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="1"))
     float HeadMotion = 0.f;
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="1"))
+    float Breathing = 0.f;
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="1"))
+    float Landing = 0.f;
+    // Zero inherits Wayfinder. Explicit values use 65 to 110 degrees.
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="110"))
+    float EyeFov = 0.f;
 
 private:
     TWeakObjectPtr<ACharacter> Walker;
@@ -129,11 +140,13 @@ private:
     FreeGaze::FBlend Blend, Raise;
     FVector ThirdSocket = FVector::ZeroVector;
     FVector Ahead = FVector::ZeroVector;
-    double ArmCm = 325., Sprint = 0., BobPhase = 0.;
+    FreeGaze::FEyeMotion EyeMotion;
+    double ArmCm = 325., Sprint = 0., NearBlend = 0.;
     float LensFov = 90.f;
     FVector LensOffset = FVector::ZeroVector;
     bool bNearBody = false;
     bool bReady = false;
+    bool bProjectionDirty = true;
     FVector Previous = FVector::ZeroVector, Offset = FVector::ZeroVector;
     FRotator Orbit = FRotator::ZeroRotator;
     double Distance = 0.;

@@ -293,16 +293,16 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         return;
     }
     if (Action.State!=Phase::Viewing || !Applied) return;
-    if (Fresh(D.Display) || Press(EKeys::Gamepad_FaceButton_Top)) Display=(Display+1)%3;
+    if (Routed(EKeys::Tab,D.Display) || Press(EKeys::Gamepad_FaceButton_Top)) Display=(Display+1)%3;
     if (Press(EKeys::Insert)) Grid=!Grid;
-    if (Fresh(D.ToggleSound) || Press(EKeys::Gamepad_DPad_Down))
+    if (Routed(EKeys::M,D.ToggleSound) || Press(EKeys::Gamepad_DPad_Down))
     {
         bSilentShutter=!bSilentShutter;
         if (bSilentShutter) Notice(TEXT("Silent shutter"));
         else Notice(Click ? TEXT("Shutter sound on") : TEXT("Shutter sound unavailable"));
     }
-    if (Fresh(D.Reset)) Lens=Optics{};
-    if (Fresh(D.WhiteBalance)) Lens.Kelvin=Lens.Kelvin==0 ? 3200 : Lens.Kelvin==3200 ? 5600 : Lens.Kelvin==5600 ? 7000 : 0;
+    if (Routed(EKeys::Home,D.Reset)) Lens=Optics{};
+    if (Routed(EKeys::End,D.WhiteBalance)) Lens.Kelvin=Lens.Kelvin==0 ? 3200 : Lens.Kelvin==3200 ? 5600 : Lens.Kelvin==5600 ? 7000 : 0;
     const int Step=int(Press(EKeys::MouseScrollUp)||Press(EKeys::Gamepad_DPad_Right))-
                    int(Press(EKeys::MouseScrollDown)||Press(EKeys::Gamepad_DPad_Left));
     if (Step)
@@ -313,9 +313,9 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
             Lens.Bias=FMath::Clamp(Lens.Bias+Step/3.,-5.,5.);
         else Lens.Mm=FMath::Clamp(Lens.Mm+Step*5.,24.,200.);
     }
-    if (D.bAllowAutofocus && (Fresh(D.Focus) || Press(EKeys::Gamepad_FaceButton_Left))) Focus(PC);
-    if (Fresh(D.Nearer)) Lens.FocusCm=FMath::Max(30.,Lens.FocusCm/1.4);
-    if (Fresh(D.Farther)) Lens.FocusCm=FMath::Min(1000000.,Lens.FocusCm*1.4);
+    if (D.bAllowAutofocus && (Routed(EKeys::F,D.Focus) || Press(EKeys::Gamepad_FaceButton_Left))) Focus(PC);
+    if (Routed(EKeys::Z,D.Nearer)) Lens.FocusCm=FMath::Max(30.,Lens.FocusCm/1.4);
+    if (Routed(EKeys::X,D.Farther)) Lens.FocusCm=FMath::Min(1000000.,Lens.FocusCm*1.4);
     if (Routed(EKeys::LeftMouseButton,D.Shutter) || Press(EKeys::Gamepad_RightTrigger)) Shutter(PC);
 }
 

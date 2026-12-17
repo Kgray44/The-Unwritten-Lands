@@ -11,7 +11,7 @@ namespace
 using namespace ExplorerDrape;
 struct Trial
 {
-    int Frames=0, Reversed=0, Steps=0;
+    int Frames=0, Reversed=0, Steps=0, Rising=0;
     float Minimum=1.e6f, Lowest=1.e6f, Peak=0.f;
     double Cpu=0.;
     void Observe(const Cloth& cloth,const Frame& f)
@@ -26,9 +26,13 @@ struct Trial
             Peak=std::max(Peak,p[i].Square());
             if (i%W==0) continue;
             const Point a=p[i-W-1],b=p[i-W],c=p[i-1],d=p[i];
-            const float signedArea=.5f*std::min((c-a).Cross(b-a).x,(c-b).Cross(d-b).x);
+            auto h=[](Point v){return Cloth::Height(v);};
+            const float signedArea=.5f*std::min(
+                (h(a)-h(c))*(b.y-a.y)+(c.y-a.y)*(h(b)-h(a)),
+                (h(b)-h(c))*(d.y-b.y)+(c.y-b.y)*(h(d)-h(b)));
             Minimum=std::min(Minimum,signedArea);
-            if (signedArea<=0.f || d.z>=b.z || c.y>=d.y) ++Reversed;
+            if (signedArea<=0.f || h(d)>=h(b) || c.y>=d.y) ++Reversed;
+            if (d.z>b.z+.25f) ++Rising;
         }
     }
 
@@ -90,7 +94,8 @@ int main()
         sample.Frames,sample.Steps,sample.Reversed,sample.Minimum,sample.Lowest,std::sqrt(sample.Peak),sample.Cpu/sample.Steps);
     std::fflush(stdout);
     assert(sample.Steps==7560 && sample.Lowest>1.99f && sample.Peak<180.f*180.f);
-    assert(sample.Reversed==0 && sample.Minimum>.0001f);
+    std::printf("Upturned segments over 2.5 mm: %d\n",sample.Rising);
+    assert(sample.Rising>0 && sample.Reversed==0 && sample.Minimum>.0001f);
     std::puts("EMBODY_SHEAR PASS 24, 60 and 120 Hz inputs, 90 Hz solver");
 }
 #endif

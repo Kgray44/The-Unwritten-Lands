@@ -3,6 +3,19 @@ from FoamReview import batch, tracks, distance_error, midpoints
 
 
 class WetBatch(unittest.TestCase):
+    def test_ambient_turn_requires_each_tick(self):
+        samples=["GENESIS_FLECK id=87 t=18.1 age=4 x=0 y=0 z=0 vx=60 vy=0 fade=1"]
+        for i in range(1,15):
+            v="60,0" if i<=7 else "0,60"
+            samples.append(f"GENESIS_FOAM_STEP id=87 t={18.1+i/60:.6f} dt=.01666667 raw={v} v={v}")
+        samples.append("GENESIS_FLECK id=87 t=18.3333 age=4.233 x=7 y=7 z=0 vx=0 vy=60 fade=1")
+        data="\n".join(samples)
+        self.assertIn("PASS 1",midpoints(data,bend=True))
+        for bad in (data.replace(samples[5],""),data.replace("y=7 ","y=7.01 "),
+                    data.replace("id=87","id=88"),data.replace(samples[1],samples[2])):
+            with self.assertRaises(ValueError):
+                midpoints(bad,bend=True)
+
     def test_midpoint_coverage_and_displacement(self):
         data=("\nGENESIS_FLECK id=2147483656 t=3.1 age=0.1 x=0 y=1 z=4 vx=20 vy=0 fade=1"
               "\nGENESIS_FOAM_STEP id=2147483656 t=3.12 dt=.02 raw=0,2 v=20,-10"

@@ -76,7 +76,7 @@ def distance_error(groups):
     return result
 
 
-def midpoints(log):
+def midpoints(log, *, bend=False):
     steps=defaultdict(list)
     for line in log.splitlines():
         if "GENESIS_FOAM_STEP " not in line:
@@ -91,10 +91,16 @@ def midpoints(log):
     errors=[]
     worst_turn=None
     for ident,samples in tracks(log).items():
-        if ident<2**31 or ident%16!=8:
+        if bend and ident!=87:
+            continue
+        if not bend and (ident<2**31 or ident%16!=8):
             continue
         for a,b in zip(samples,samples[1:]):
+            if bend and (abs(a[0]-18.1)>.0001 or abs(b[0]-18.3333)>.0001):
+                continue
             span=[s for s in steps[ident] if a[0]+.0001<s[0]<=b[0]+.0001]
+            if bend and (len(span)!=14 or any(abs(s[1]-1/60)>.000001 for s in span)):
+                raise ValueError("Expected fourteen 60 Hz steps in the ambient turn")
             time=a[0]
             for t,dt,*_ in span:
                 if abs(t-time-dt)>.00015:
@@ -111,7 +117,7 @@ def midpoints(log):
             miss=abs(hypot(dx,dy)-hypot(x,y))/max(.001,hypot(dx,dy))
             if hypot(dx,dy)>8.*(b[0]-a[0]) and (worst_turn is None or miss>worst_turn[0]):
                 worst_turn=(miss,ident,a[0],hypot(x,y),hypot(delta(4),delta(5)),error)
-    if not errors or worst_turn is None or max(errors)>.003:
+    if not errors or worst_turn is None or max(errors)>.003 or (bend and len(errors)!=1):
         raise ValueError("No sampled motion or inconsistent integrated displacement")
     miss,key,t,observed,raw,err=worst_turn
     return (f"PASS {len(errors)} intervals, peak integrated error {max(errors):.5f} cm. "
@@ -174,5 +180,7 @@ if __name__=="__main__":
     print(inspect(data))
     if "-FleckSteps" in data:
         print(midpoints(data))
+    if "-FleckTurn" in data:
+        print(midpoints(data,bend=True))
     if "-FleckShower" in data or len(sys.argv)>2:
         print(batch(data,Path(sys.argv[2]).read_text(errors="replace") if len(sys.argv)>2 else None))

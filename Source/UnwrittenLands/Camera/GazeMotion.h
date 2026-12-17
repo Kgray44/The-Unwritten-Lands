@@ -10,6 +10,24 @@ inline double Alpha(double Rate, double Dt)
     return Rate > 0. && std::isfinite(Dt) ? -std::expm1(-Rate * std::max(0., Dt)) : 1.;
 }
 
+inline double Approach(double Current, double Target, double Rate, double Dt)
+{
+    return Current+(Target-Current)*Alpha(Rate,Dt);
+}
+
+// Only soften the downward travel of the boom, never optical pitch.
+// Keep an unobstructed shoulder out of the grass at the walker's feet.
+// Actual slopes and obstacles are still handled by the camera sweep.
+inline double ArmPitch(double Aim, double DropRoom, double Distance)
+{
+    if (Aim <= 0. || !(Distance > 0.)) return Aim;
+    constexpr double Degrees = 57.29577951308232;
+    const double Limit = Degrees*std::asin(std::clamp(DropRoom/Distance,.01,1.));
+    const double Range = .35*Limit;
+    const double Knee = Limit-Range;
+    return Aim<=Knee ? Aim : Knee+Range*std::tanh((Aim-Knee)/Range);
+}
+
 // Integrate x' = rate * (target - x) over a linearly travelling target.
 // Store x - target to keep precision far from the origin. At constant speed
 // this converges to -speed / rate, independent of the sampling interval.
@@ -19,6 +37,53 @@ inline double Lag(double Offset, double Travel, double Rate, double Dt, double L
     const double A = Alpha(Rate, Dt);
     return std::clamp(Offset * (1.-A) - Travel * (A / (Rate * Dt)), -Limit, Limit);
 }
+
+// Slew-limit only the released free-look offset. The new input delta is
+// never filtered. Integrate the capped and exponential portions analytically.
+inline double ReturnAngle(double Value, double Dt, double Rate=14., double Cap=330.)
+{
+    if (!std::isfinite(Value) || !std::isfinite(Dt) || !(Rate>0. && Cap>0.) || Dt>.5) return 0.;
+    if (Dt<=0.) return Value;
+    const double A=std::abs(Value);
+    const double Knee=Cap/Rate;
+    const double Linear=std::max(0.,(A-Knee)/Cap);
+    const double Next=Dt<Linear ? A-Cap*Dt : std::min(A,Knee)*std::exp(-Rate*(Dt-Linear));
+    return std::copysign(Next,Value);
+}
+
+// Optional eye translation only, in cm. No transform from the animated skull.
+// A landing uses the last downward flight velocity, never a step down stairs.
+struct FEyeMotion
+{
+    double Breath = 0., Stride = 0., Weight = 0., Impact = 0., Age = 0., Descent = 0.;
+    double Sample(double Dt, double Speed, double Vz, bool Ground, bool Falling,
+                  double Walk, double Breathe, double Land)
+    {
+        if (!(Dt>=0. && Dt<=.5) || !std::isfinite(Speed+Vz+Walk+Breathe+Land) ||
+            !(Walk>0. || Breathe>0. || Land>0.))
+        {
+            *this={};
+            return 0.;
+        }
+        constexpr double Tau=6.283185307179586;
+        Speed=std::clamp(Speed,0.,760.);
+        Breath=std::fmod(Breath+Dt*Tau/4.4,Tau);
+        if (Ground) Stride=std::fmod(Stride+Dt*Speed*.023,Tau);
+        Weight+=((Ground ? std::min(1.,Speed/600.) : 0.)-Weight)*Alpha(14.,Dt);
+        if (Ground && Descent>200.)
+        {
+            Impact=std::clamp((Descent-200.)/480.,0.,1.);
+            Age=0.;
+        }
+        Descent=Falling ? std::max(0.,-Vz) : 0.;
+        Age=std::min(1.,Age+Dt);
+        const double T=Age/.065;
+        const double Dip=Impact>0. && Age<.8 ? 1.2*Impact*T*std::exp(1.-T) : 0.;
+        const double Idle=Ground ? std::max(0.,1.-Speed/90.) : 0.;
+        return .8*Weight*std::sin(Stride)*std::clamp(Walk,0.,1.)+
+            .18*Idle*std::sin(Breath)*std::clamp(Breathe,0.,1.)-Dip*std::clamp(Land,0.,1.);
+    }
+};
 
 // A single phase is shared by both directions. Reversal walks back along
 // the same curve from the current value even when neither endpoint was reached.

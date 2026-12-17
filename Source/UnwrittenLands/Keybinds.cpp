@@ -32,6 +32,16 @@ bool DiscoveryAudit(const UWorld* World)
 #endif
 }
 
+bool AHorizonController::FieldTrial()
+{
+#if !UE_BUILD_SHIPPING
+    static const bool Enabled=HasGazeBindings() && FParse::Param(FCommandLine::Get(),TEXT("FieldCamera"));
+    return Enabled;
+#else
+    return false;
+#endif
+}
+
 const TArray<FExplorerKey>& AHorizonController::Bindings()
 {
     static const TArray<FExplorerKey> Keys={
@@ -70,6 +80,19 @@ const TArray<FExplorerKey>& AHorizonController::Bindings()
         auto Rows=Keys;
         const int32 Index=Rows.IndexOfByPredicate([](const FExplorerKey& Row){return Row.Original==EKeys::V;});
         Rows.Insert(FExplorerKey{EKeys::LeftAlt,TEXT("Free look (hold)"),TEXT("View")},Index+1);
+        if (FieldTrial())
+        {
+            Rows.Add({EKeys::C,TEXT("Equip or stow"),TEXT("Field camera")});
+            Rows.Add({EKeys::LeftMouseButton,TEXT("Shutter"),TEXT("Field camera")});
+            Rows.Add({EKeys::F,TEXT("Autofocus"),TEXT("Field camera")});
+            Rows.Add({EKeys::Z,TEXT("Focus nearer"),TEXT("Field camera")});
+            Rows.Add({EKeys::X,TEXT("Focus farther"),TEXT("Field camera")});
+            Rows.Add({EKeys::Tab,TEXT("Finder guides"),TEXT("Field camera")});
+            Rows.Add({EKeys::Insert,TEXT("Composition grid"),TEXT("Field camera")});
+            Rows.Add({EKeys::Home,TEXT("Reset lens"),TEXT("Field camera")});
+            Rows.Add({EKeys::End,TEXT("White balance"),TEXT("Field camera")});
+            Rows.Add({EKeys::M,TEXT("Shutter sound"),TEXT("Field camera")});
+        }
         return Rows;
     }();
     return Trial;
@@ -84,6 +107,8 @@ bool AllowedBinding(const FKey& Key)
     return Key.IsValid() && ((Name.Len()==1 && Name[0]>='A' && Name[0]<='Z') ||
         Key==EKeys::LeftShift || Key==EKeys::RightShift || Key==EKeys::SpaceBar ||
         (HasGazeBindings() && Key==EKeys::LeftAlt) ||
+        (AHorizonController::FieldTrial() && (Key==EKeys::LeftMouseButton || Key==EKeys::Tab ||
+            Key==EKeys::Insert || Key==EKeys::Home || Key==EKeys::End)) ||
         Key==EKeys::RightMouseButton || Key==EKeys::MiddleMouseButton ||
         Key==EKeys::ThumbMouseButton || Key==EKeys::ThumbMouseButton2 ||
         Key==EKeys::Up || Key==EKeys::Down || Key==EKeys::Left || Key==EKeys::Right ||
@@ -111,13 +136,18 @@ FString AHorizonController::BindingFile() const
     // A trial swap may move an existing action onto Alt. Never save that
     // extra row to a profile read by the stock camera or older packages.
     return FPaths::ProjectSavedDir()/Folder/FString::Printf(TEXT("Keys-%d%s.ini"),
-        Local->GetLocalPlayerIndex(),HasGazeBindings() ? TEXT("-FreeGaze") : TEXT(""));
+        Local->GetLocalPlayerIndex(),FieldTrial() ? TEXT("-FieldCamera") : HasGazeBindings() ? TEXT("-FreeGaze") : TEXT(""));
 }
 
 void AHorizonController::LoadLocalKeys()
 {
     FString Path=BindingFile();
     if (Path.IsEmpty()) return;
+    if (FieldTrial() && !IFileManager::Get().FileExists(*Path))
+    {
+        Path.RemoveFromEnd(TEXT("-FieldCamera.ini"));
+        Path+=TEXT("-FreeGaze.ini");
+    }
     if (HasGazeBindings() && !IFileManager::Get().FileExists(*Path))
     {
         Path.RemoveFromEnd(TEXT("-FreeGaze.ini"));
@@ -154,6 +184,7 @@ FString AHorizonController::KeyLabel(FKey Original) const
 {
     const FKey Key=BoundKey(Original);
     if (Key==EKeys::RightMouseButton) return TEXT("RMB");
+    if (Key==EKeys::LeftMouseButton) return TEXT("LMB");
     if (Key==EKeys::MiddleMouseButton) return TEXT("MMB");
     if (Key==EKeys::ThumbMouseButton) return TEXT("M4");
     if (Key==EKeys::ThumbMouseButton2) return TEXT("M5");
@@ -311,6 +342,8 @@ bool FGenesisViewBindings::RunTest(const FString&)
         TestTrue(TEXT("Preserve existing camera controls"),Unique.Contains(Key));
     TestEqual(TEXT("Orbit hold follows local trial"),Unique.Contains(EKeys::LeftAlt),HasGazeBindings());
     TestEqual(TEXT("Alt swap is scoped to trial"),AllowedBinding(EKeys::LeftAlt),HasGazeBindings());
+    TestEqual(TEXT("Equip only with joint camera"),Unique.Contains(EKeys::C),AHorizonController::FieldTrial());
+    TestEqual(TEXT("Shutter only with joint camera"),Unique.Contains(EKeys::LeftMouseButton),AHorizonController::FieldTrial());
     return true;
 }
 #endif
@@ -330,6 +363,14 @@ void CheckDiscoveryKey(const TArray<FString>& Args,UWorld* World)
     bool Good=false;
     if (Action==TEXT("defaults"))
         Good=PC->ResetLocalKeys(Reason);
+    else if (Action==TEXT("swapField") && AHorizonController::FieldTrial())
+    {
+        Good=PC->BindLocalKey(EKeys::C,EKeys::F,Reason) &&
+            PC->BindLocalKey(EKeys::LeftMouseButton,EKeys::RightMouseButton,Reason) &&
+            PC->BoundKey(EKeys::C)==EKeys::F && PC->BoundKey(EKeys::F)==EKeys::C &&
+            PC->BoundKey(EKeys::LeftMouseButton)==EKeys::RightMouseButton &&
+            PC->BoundKey(EKeys::RightMouseButton)==EKeys::LeftMouseButton;
+    }
     else if (Action==TEXT("swapW") || Action==TEXT("swapV"))
     {
         const FKey Other=Action==TEXT("swapW") ? EKeys::W : EKeys::V;
