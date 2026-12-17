@@ -296,7 +296,8 @@ def analyze(header, rows, expected):
 def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_mips=False,
           budget_probe=False, creek_flow=False, reach=None, glint_control=False, creek_lens=False,
           shadow_pulse=False, drift_probe=False, fir_arm=None, facet_saved=False, outlet_saved=False,
-          field_grass=False, meadow_pulse=False, steady=None):
+          field_grass=False, meadow_pulse=False, steady=None, require_jet=False):
+    require(not require_jet or outlet_saved)
     require(steady is None or (steady in ("direct", "reverse") and not meadow_pulse))
     meadow_pulse = meadow_pulse or steady is not None
     require(soil_arm is None or prelude is None)
@@ -328,6 +329,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
                                shadow_pulse=shadow_pulse, drift_probe=drift_probe, fir_arm=fir_arm,
                                view_audit=view_audit, facet_saved=facet_saved, outlet_saved=outlet_saved,
                                field_grass=field_grass, meadow_pulse=meadow_pulse, steady=steady)
+    require(not require_jet or scene.get("post_capture_jet") is not None)
     if view_audit:
         require(scene["recipe"] == 4 and scene["firs"] == 7342)
     require((scene["bank"] is not None) == creek_flow)
@@ -374,6 +376,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         from Tools.Performance.Qualification import SteadyMeadow
         report = SteadyMeadow.analyze(text, scene["pulses"], header, rows, records, steady)
         report["budget_coverage"] = Gaps.account(header, rows)
+        report["post_capture_jet"] = scene.get("post_capture_jet")
         report["outlet_meadow"] = scene["outlet_meadow"]
         report["sea"] = scene["outlet"]["sea"]
         report["recipe"] = scene["recipe"]
@@ -391,6 +394,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     report["bank"] = scene["bank"]
     report["recipe"] = scene["recipe"]
     report["post_capture_lens"] = scene["post_capture_lens"]
+    report["post_capture_jet"] = scene.get("post_capture_jet")
     report["glint_control"] = glint_control
     report["csv_gt_stall_warning"] = "Game thread stalled waiting for CSV processing thread" in text
     report["drift_probe"] = drift_probe
@@ -423,6 +427,7 @@ if __name__ == "__main__":
     cli.add_argument("--shadow-pulse", action="store_true", help="Require the pulse with audit and mips or --drift-probe")
     cli.add_argument("--drift-probe", action="store_true", help="Require all four 054 paired observers")
     cli.add_argument("--outlet-saved", action="store_true", help="Require v5 outlet with the four observers")
+    cli.add_argument("--require-jet", action="store_true", help="Require both 062 post-capture wet flow receipts")
     cli.add_argument("--field-grass", action="store_true", help="Require the 057 editor grass control on v5")
     cli.add_argument("--meadow-pulse", action="store_true", help="Require four verified grass visibility changes")
     cli.add_argument("--steady", choices=("direct", "reverse"), help="Separate post-movement 059 diagnostic")
@@ -435,7 +440,8 @@ if __name__ == "__main__":
                        creek_flow=args.creek_flow, reach=args.reach, glint_control=args.glint_control,
                        creek_lens=args.creek_lens, shadow_pulse=args.shadow_pulse, drift_probe=args.drift_probe,
                        fir_arm=args.fir_arm, facet_saved=args.facet_saved, outlet_saved=args.outlet_saved,
-                       field_grass=args.field_grass, meadow_pulse=args.meadow_pulse, steady=args.steady)
+                       field_grass=args.field_grass, meadow_pulse=args.meadow_pulse, steady=args.steady,
+                       require_jet=args.require_jet)
         print(json.dumps(result, allow_nan=False, indent=2))
     except (OSError, ValueError, IndexError, OverflowError, ZeroDivisionError, csv.Error):
         cli.error("Invalid, mismatched or unsupported Tempest capture")

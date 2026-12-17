@@ -15,6 +15,41 @@ def control(command, enabled, *, facet_saved=False, outlet_saved=False):
         raise ValueError("Mismatched saved river outlet selector")
 
 
+def runoff(text, *, outlet_saved=False):
+    """Validate each rounded 062 reading against the same dry flow interval."""
+    marks = list(re.finditer(r"GENESIS_JET_LENS[^\r\n]*", text))
+    if not marks:
+        return None
+    cameras = list(re.finditer(r"GENESIS_LENS view=(?:host|peer)\b", text))
+    if not outlet_saved or len(marks) != 2 or len(cameras) != 2:
+        raise ValueError("Expected two outlet jet readings")
+    end = text.index("Capture Ended. Writing CSV")
+    low, high = .232065, .232075
+    result = {}
+
+    def supply(wet):
+        return (1.+.2*wet)*(1.+.125*wet)
+
+    for mark, camera, role in zip(marks, cameras, ("host", "peer")):
+        m = re.fullmatch(rf"GENESIS_JET_LENS view={role} wet=([01]\.\d{{4}}) "
+                         r"flow=(0\.\d{5}) dry=(0\.\d{5})", mark.group().strip())
+        if (not m or not end < mark.start() < camera.start()
+                or camera.group() != "GENESIS_LENS view="+role):
+            raise ValueError("Missing or misplaced post-capture jet reading")
+        end = camera.start()
+        wet, flow, dry = map(float, m.groups())
+        if wet > 1 or dry != .23207:
+            raise ValueError("Unexpected runoff or dry discharge")
+        # Wetness is printed to four decimals and the two rates to five.
+        # Supply increases on [0,1]. Intersect possible dry-rate intervals.
+        low = max(low, (flow-.000005)/supply(min(1., wet+.00005)))
+        high = min(high, (flow+.000005)/supply(max(0., wet-.00005)))
+        if low > high+1e-12:
+            raise ValueError("Inconsistent wet supply")
+        result[role] = dict(wet=wet, flow_m3_s=flow, dry_m3_s=dry)
+    return result
+
+
 def verify(text):
     marks = list(re.finditer(r"GENESIS_LENS[^\r\n]*", text))
     if (len(marks) != 3 or marks[-1].group().strip() != "GENESIS_LENS PASS distinct local creek material inputs"

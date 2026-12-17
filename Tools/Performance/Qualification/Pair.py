@@ -229,7 +229,8 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
                                               if name not in ("SM_BoulderFit", "SM_FirNanite")),
                          creek=creek, bank=bank_receipt(command, text, creek, recipe),
                          swash=swash, shared_meadow_tiles=meadow, outlet_meadow=planting, pulses=pulses,
-                         post_capture_lens=LensEvidence.verify(text) if creek_lens else None)
+                         post_capture_lens=LensEvidence.verify(text) if creek_lens else None,
+                         post_capture_jet=LensEvidence.runoff(text, outlet_saved=outlet_saved))
 
 
 def check(log, profile, *, seen_ids=None, **options):
