@@ -1,4 +1,4 @@
-"""Print the 074–077 FootSurvey-only diff, or check a full signed survey."""
+"""Print the reviewed FootSurvey-only diff, or check a full signed survey."""
 import argparse
 import difflib
 from hashlib import sha1
@@ -30,7 +30,11 @@ TIDE = {TARGET: "c4a62919cb5773958ae18e8b8c37412a2e45b00a", SPRAY: FOAM[SPRAY]}
 SHINS = {TARGET: "6fd7d06e48e305ecafc8bad201548105e93f6759", SPRAY: FOAM[SPRAY],
          "Content/Python/CreekReview.py": "83f51696c092c91b037518e533106d2239281e5c",
          "Source/UnwrittenLands/Shore.cpp": "bc2a18144cc76cd5972028288ab5d4b28caa9a65"}
-ARMS = (PINS, {**PINS, **FOAM}, {**PINS, **TIDE}, {**PINS, **SHINS})
+# The bank survey adds 7 to its accepted version list. The signed
+# contact instrumentation and foot sequence are byte-identical.
+BANK = "Content/Python/CreekReview.py"
+BANK7 = {**PINS, **SHINS, BANK: "ad03c62c265f8f611d503d72407abf4be0a9be6a"}
+ARMS = (PINS, {**PINS, **FOAM}, {**PINS, **TIDE}, {**PINS, **SHINS}, BANK7)
 
 
 def advance_error(previous, current, dt, prior_speed):
@@ -65,8 +69,13 @@ def patch(root=ROOT):
         with (root/name).open("rb") as src:
             inputs[name] = checked(name, src.read(131073))
     original = inputs[TARGET]
-    if {name: digest(text.encode()) for name, text in inputs.items()} not in ARMS:
+    arm = {name: digest(text.encode()) for name, text in inputs.items()}
+    if arm not in ARMS:
         raise ValueError("Mixed survey and foam inputs")
+    if arm[TARGET] == SHINS[TARGET]:
+        from .MeadowReplay import verify_sources
+        if verify_sources(root) != ("recipe7" if arm == BANK7 else "080"):
+            raise ValueError("Mixed bank and contact survey versions")
     text = instrument(original)
     return "".join(difflib.unified_diff(original.splitlines(True), text.splitlines(True),
                                        "a/"+TARGET, "b/"+TARGET))
