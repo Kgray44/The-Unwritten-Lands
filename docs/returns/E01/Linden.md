@@ -40,6 +40,10 @@ PASS Linden-movie and Linden-sheen with the same Linden editor module. Requests 
 
 The matched inset comparison also lowered the median 95th percentile luma in the crown sample from 240.979 to 231.500 and at the temple from 235.503 to 221.483. This measures those fixed rectangles in the final image only. The locks still flare gold outside the selected threshold. Compare 02574 against 02902 for the same camera instant and 02466 for the shadowed cheek and fringe. A few foreground raindrops obscure parts of the portrait. See [the proposed adjustment for Core](Inspection.md).
 
+### Local viewing
+
+PASS initial local gallery with 18 tabs and 170 original still references. Confirmed playback, per-second hair readings, two matching shine takes, the detailed swatches, pose, cut, camera and combined commands, reset, press-and-hold comparisons, deep link to Detail and all images at 1440 × 900 and 390 × 844. The film and portraits use Linden with the earlier Hill tunic. The paired trials and movement frames use Ridge with Willow. The older comparisons are labeled. The viewer generates console commands for the player and does not change the game or save a profile.
+
 ## Integration and rollback
 
 The existing material slot and modular wardrobe stay in place. Carry the portrait and referenced texture in any Core-approved cook. Roll back the look by substituting `-ExplorerWillow` for `-ExplorerLinden`. Omit `-ExplorerRidge` to restore Hill. Remove the opt-in flags to use the original production path. No default map, shared controller, input, packaging or world changes here.

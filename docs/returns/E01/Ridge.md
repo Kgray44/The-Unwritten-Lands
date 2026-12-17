@@ -57,6 +57,13 @@ PASS Ridge-rise and Ridge-low on the December 17 [Linden editor module](Linden.m
 * Compare Hill 02254–02256, Ridge 02632–02634 and simpler Ridge 02640–02642. The diagonal openings in the left player's ribs were no longer visible at contact. Within x 358–391 and y 280–309 of the 1009 × 544 image, there were 180, 3 and 0 pixels respectively with red below 180. The number of adjacent vertical differences greater than 80 red levels went from 44 to 0 on both levels. During approach those edge counts were 26, 4 and 3. During release they were 16, 12 and 13. The fixed rectangle includes some shading under the arm. Capture and idle timing vary. This does not certify the entire garment.
 * FAIL for cloak recoil at contact. On both passes the skirts swung away from one another and curled up, particularly in 02633 and 02641. The screenshot route can stall the renderer. The original captures remain intact for comparison.
 
+### Fitted trail and camera
+
+PASS Ridge-road and Ridge-view with the Willow finish in the Linden module. Requests at 5b92539 and 5f2775c, before rebuilding the new contact and restart changes. No contention, material warnings or logged errors.
+
+* Ridge-road. 02955–03004. Run Tests/EmbodimentWardrobe.py with the wardrobe and refit, `-FaceControls -ExplorerShots -benchmark -fps=24 -CheckExplorerMantle`. Full outfit 02969, boots 02960, storm walk 02993. All five skies, 50 shots, 3,929 physics steps, 69 successful contacts from 69 support checks and 1,052 yoke comparisons. At the storm sample the shoulders had .625 moisture and the hem .495. Final hem moisture was .465 after a peak of .499. Some brown cloth is still visible through the upper back on the storm walk.
+* Ridge-view. 03005–03020. Use Tests/EmbodimentView.py with the refit and `-ExplorerBody -FaceControls -ExplorerShots -CheckExplorerMantle` and a real-time clock. Eleven samples including sleeves, first-person walk, sprint, jump, landing and return to third person. Measured shoe span 141.6 cm. The garment wetness and shoe readings were .000, .000, .183, .513 and .585. 146 yoke comparisons. This does not verify the hand gesture from first person.
+
 ## Remaining checks
 
 The new torso weights resolve the observed contact gap on both levels. Check all garment angles and cloak recovery after a render stall. The original Hill bindings remain available. No human, internet, packaged or combined Core acceptance.
