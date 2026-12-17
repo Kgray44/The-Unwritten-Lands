@@ -967,21 +967,18 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
         FPose Pose{Bones, Asset->GetRefSkeleton(), Required, Basis, Strength};
         Pose.Animate(LastPose, LastSample - LastPose.StartSeconds, Body->GetComponentTransform());
     }
-    else if (Motion && Motion->FingerEase>0.f && !Quiet && !Active &&
+    else if (Motion && Motion->IsComponentTickEnabled() && Motion->HandRelease>.002f && !Active &&
              State.Gesture==Gesture::Idle && Body->GetPredictedLODLevel()<=1 &&
              Walker->IsLocallyControlled() && !Walker->bIsCrouched &&
-             Walker->GetCharacterMovement() && Walker->GetCharacterMovement()->IsMovingOnGround() &&
              Body->GetAnimInstance() && !Body->GetAnimInstance()->IsAnyMontagePlaying() &&
              !Walker->IsPlayingRootMotion())
     {
         IdleSeconds=0.;
         static const FName UnarmedHands(TEXT("ABP_Unarmed_C"));
-        const double Speed=Walker->GetVelocity().Size2D();
-        if (Speed>12. && Body->GetAnimInstance()->GetClass()->GetFName()==UnarmedHands)
+        if (Body->GetAnimInstance()->GetClass()->GetFName()==UnarmedHands)
         {
             CSV_SCOPED_TIMING_STAT_GLOBAL(WandererFingers);
-            const double Amount=Ease((Speed-12.)/145.)*FMath::Clamp(Motion->FingerEase,0.f,1.f);
-            FPose Swing{Bones,Asset->GetRefSkeleton(),Required,Basis,Amount};
+            FPose Swing{Bones,Asset->GetRefSkeleton(),Required,Basis,Motion->HandRelease};
             Swing.OpenHand(false);
             Swing.OpenHand(true);
         }

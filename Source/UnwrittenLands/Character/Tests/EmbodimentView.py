@@ -22,6 +22,8 @@ if island:
 else:
     assert "-Embodiment" in args and "-ExplorerBody" in args
     assert "-ExplorerOutfit" in args or ("-ExplorerLayers" in args and "-ExplorerPack" in args)
+if "-FingerStudy" in args:
+    assert {"-ExplorerExpression","-ExplorerStride","-ExplorerOutfit","-benchmark","-fps=60"}<=set(args)
 outfit = island or "-ExplorerOutfit" in args
 weather = outfit and "-FaceControls" in args
 island_fields = []
