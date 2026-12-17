@@ -11,7 +11,7 @@ from . import CampaignTests as c
 class Campaign(unittest.TestCase):
     def test_plan_is_complete_and_distinguishes_current_motion(self):
         historical = Counter(m for _, modules, _ in c.GROUPS for m in modules)
-        self.assertEqual(len(historical), 12)
+        self.assertEqual(len(historical), 17)
         self.assertEqual({m: n for m, n in historical.items() if n > 1}, {"Motion.DropFloor.TestDropFloor": 2})
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

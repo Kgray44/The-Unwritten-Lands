@@ -17,6 +17,13 @@ SRC = "Source/UnwrittenLands/"
 DROP = ("Rainfall.cpp", "Water.cpp", "Creek.cpp", "CoastRain.h", "CoastGust.h", "CoastField.h",
         "Spindrift.h", "Spindrift.cpp")
 CREEK = ("Creek.cpp", "CoastRill.h", "CoastShingle.h")
+BEFORE_WREN = "a31d225c28dcd251dd35aa99dac4a4d82aef0802"
+COAST = ("Island.cpp", "Performance/Ground/GroundProbe.h", "UI/WayfinderHUD.h",
+         "UI/WayfinderPerformance.cpp", "UI/WayfinderReview.cpp", "ShoreGrid.h", "OutletGrid.h",
+         "CoastLandform.h", "CoastField.h", "CoastSwell.h", "CoastRill.h", "CoastCurrent.h",
+         "CoastDrainage.h", "CoastBends.h", "CoastCreek.h", "CoastSwash.h", "CoastPlume.h",
+         "CoastRunoff.h", "Performance/Reach/Terms.h", "Tests/ShoreGrid.cpp",
+         "Content/Python/CreekReview.py", "Tools/RiverMouth.py")
 # The test and generator code always come from the checkout under review.
 # Only these specific production inputs come from earlier Core revisions.
 GROUPS = (
@@ -32,6 +39,8 @@ GROUPS = (
     ("256f3d815918c95fe8b99b9be8238f530d952a58", ("Reach.TestReach",), ("CoastRill.h", "Creek.cpp")),
     ("24200f9adaf18b52cf9913201d32e9e7957463a1", ("Motion.DropFloor.TestDropFloor",), DROP),
     ("ec337fb06842e82a50cb66fb27cb136f0f64424c", ("Motion.DropFloor.TestDropFloor",), DROP),
+    (BEFORE_WREN, ("Arrival.Scratch.TestTrial", "Experience.Chart.TestChart",
+                   "Ocean.Discharge.TestDischarge", "Ocean.OutletGrid.TestGrid", "Ocean.Rings.TestRings"), COAST),
 )
 
 
@@ -54,10 +63,12 @@ def git(*args):
 
 def stage(directory, revision, modules, files):
     # No engine, LFS, content packages or arbitrary checkout files.
-    package = modules[0].split(".")[0]
-    paths = [p.relative_to(ROOT) for p in (ROOT/TOOLS/package).rglob("*.py")]
-    if package == "Reach":
-        paths.append(Path(SRC+"Performance/Reach/Terms.h"))
+    packages = {m.split(".")[0] for m in modules}
+    paths = [p.relative_to(ROOT) for package in sorted(packages) for p in (ROOT/TOOLS/package).rglob("*.py")]
+    if "Arrival" in packages:
+        paths.append(Path(SRC+"Performance/Arrival/Scratch.h"))
+    if "Ocean" in packages:
+        paths.append(TOOLS/"Ocean/OutletGrid/Rows.inl")
     if len(paths) > 100:
         raise ValueError("Review fixture size")
     total = 0
@@ -78,7 +89,11 @@ def stage(directory, revision, modules, files):
             raise ValueError("Unexpected source path")
         with source.open("rb") as stream:
             write(path, stream.read(256*1024+1))
-    wanted = {name if name.startswith("Content/") else SRC+name for name in files}
+    if "Reach" in packages:
+        # The original helper predates the 067 Impact field. Never mix its
+        # legacy Vertex with the installed 067 comparator.
+        write(SRC+"Performance/Reach/Terms.h", git("cat-file", "blob", "fe959ebc4f6da0a1e53240ccb6381a441cac179f"))
+    wanted = {name if name.startswith(("Content/", "Tests/", "Tools/")) else SRC+name for name in files}
     entries = {}
     for line in git("ls-tree", "--full-tree", "-rl", revision, "--", *sorted(wanted)).decode().splitlines():
         info, path = line.split("\t")
@@ -110,6 +125,8 @@ def run():
             directory = Path(tmp)
             stage(directory, rev, modules, files)
             locations = [str(directory), str(ROOT)]
+            if rev == BEFORE_WREN:
+                locations.append(str(ROOT/"Tools"))
             if modules == ("Motion.TestRunupClock",):
                 # This original script imports RunupClock as a sibling.
                 locations.insert(0, str(directory/TOOLS/"Motion"))
