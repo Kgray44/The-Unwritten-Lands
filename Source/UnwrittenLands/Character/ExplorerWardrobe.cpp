@@ -679,17 +679,19 @@ struct FExplorerMantle
     void Display(UProceduralMeshComponent& Mesh,double Seconds,bool Restart)
     {
         CSV_SCOPED_TIMING_STAT_GLOBAL(WandererDisplay);
+        auto submit=[&](const Fabric::Grid& positions)
+        {
+            for (int k=0;k<Fabric::N;++k) P[k]=ClothPoint(positions[k]);
+        };
+        if (Seconds==0.)
+        {
+            Fabric::Grid surface;
+            Sheet.BetweenSteps(Input,surface);
+            submit(surface);
+        }
+        else submit(Sheet.Position);
         for (int k=0;k<Fabric::N;++k)
         {
-            auto Sample=Sheet.Position[k];
-            if (Seconds==0.)
-            {
-                Sample.z=FMath::Max(Sample.z,Input.Floor+2.f);
-                Sample.x=FMath::Min(Sample.x,Input.BackLimit(Sample.y,Sample.z));
-                if (Input.Boots && Sample.z<Input.Hips.z+18.f)
-                    for (const auto& Boot:Input.Shins) Sample.x=Boot.Clearance(Sample,Sample.x);
-            }
-            P[k]=ClothPoint(Sample);
             Normals[k]=FVector::ZeroVector;
             Tint[k].R=Sheet.Moisture[k];
         }

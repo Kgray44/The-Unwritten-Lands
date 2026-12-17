@@ -35,21 +35,33 @@ static int Crossings(const Cloth& cape)
         add(k-Cloth::W-1,k-1,k-Cloth::W);
         add(k-Cloth::W,k-1,k);
     }
+    // Several faces can lie almost exactly in the same plane on the
+    // back. Evaluate the segment determinant in double like the PIE test.
+    struct D
+    {
+        double x,y,z;
+        D Cross(D v) const { return {y*v.z-z*v.y,z*v.x-x*v.z,x*v.y-y*v.x}; }
+        double Dot(D v) const { return x*v.x+y*v.y+z*v.z; }
+    };
+    auto diff=[&](int a,int b)->D
+    {
+        return {double(p[a].x)-p[b].x,double(p[a].y)-p[b].y,double(p[a].z)-p[b].z};
+    };
     auto cut=[&](const Face& a,const Face& b)
     {
-        const Point e=p[a.j]-p[a.i],g=p[a.k]-p[a.i];
+        const D e=diff(a.j,a.i),g=diff(a.k,a.i);
         auto pierce=[&](int from,int to)
         {
-            const Point ray=p[to]-p[from],h=ray.Cross(g),d=p[from]-p[a.i];
-            const float det=e.Dot(h);
-            if (std::abs(det)<.00001f) return false;
-            const float u=d.Dot(h)/det;
-            if (u<0.f || u>1.f) return false;
-            const Point q=d.Cross(e);
-            const float v=ray.Dot(q)/det;
-            if (v<0.f || u+v>1.f) return false;
-            const float t=g.Dot(q)/det;
-            return t>.00001f && t<.99999f;
+            const D ray=diff(to,from),h=ray.Cross(g),d=diff(from,a.i);
+            const double det=e.Dot(h);
+            if (std::abs(det)<1.e-9) return false;
+            const double u=d.Dot(h)/det;
+            if (u<0. || u>1.) return false;
+            const D q=d.Cross(e);
+            const double v=ray.Dot(q)/det;
+            if (v<0. || u+v>1.) return false;
+            const double t=g.Dot(q)/det;
+            return t>1.e-6 && t<.999999;
         };
         return pierce(b.i,b.j) || pierce(b.j,b.k) || pierce(b.k,b.i);
     };
@@ -83,11 +95,13 @@ struct Stats
             assert(std::isfinite(p[i].Square()) && p[i].Square()<180.f*180.f);
             if (aero && i%w)
             {
-                // Both diagonals must keep their winding, even through
-                // folds where width and drop separately stay positive.
-                assert(p[i-w].z>p[i].z && p[i].y>p[i-1].y);
-                assert((p[i-1]-p[i-w-1]).Cross(p[i-w]-p[i-w-1]).x>.0001f);
-                assert((p[i-1]-p[i-w]).Cross(p[i]-p[i-w]).x>.0001f);
+                // A rising edge is allowed. Look for collapsed layers in
+                // the inclined plane and test the actual 3D sheet too.
+                const Point a=p[i-w-1],b=p[i-w],c=p[i-1],d=p[i];
+                auto h=[](Point v){return Cloth::Height(v);};
+                assert(h(b)>h(d) && d.y>c.y);
+                assert((h(a)-h(c))*(b.y-a.y)+(c.y-a.y)*(h(b)-h(a))>.0001f);
+                assert((h(b)-h(c))*(d.y-b.y)+(c.y-b.y)*(h(d)-h(b))>.0001f);
             }
             if (reversal && (p[i].z>=p[i-w].z || (i%w && p[i].y<=p[i-1].y))) ++Folds;
         }
@@ -132,7 +146,7 @@ static void CheckFreeEdge(float speed,float wet)
     std::printf("back wind %.1f wet %.2f left/right travel %.2f %.2f cm bend %.2f %.2f cm\n",
         speed,wet,top[0]-bottom[0],top[1]-bottom[1],hi[0]-lo[0],hi[1]-lo[1]);
     std::fflush(stdout);
-    assert(sample.Folds==0);
+    if (speed==0.f) assert(sample.Folds==0);
     for (int side=0;side<2;++side)
     {
         if (speed==0.f) assert(top[side]-bottom[side]<.1f);
@@ -154,7 +168,7 @@ static Stats Run(bool aero,float wet)
         f.Wind=i<540 ? Point{-780,135,0} : i<900 ? Point{1190,-210,0} : Point{-640,410,0};
         cape.Advance(f);
         if (i>=270) sample.Observe(cape,i>=540,aero);
-        if (i>=270 && i%3==0) sample.Intersect+=Crossings(cape);
+        if (aero || (i>=270 && i%3==0)) sample.Intersect+=Crossings(cape);
     }
     std::printf("aero=%d wet=%.1f hem travel %.3f cm bend range %.3f cm reversed edges %d crossing pairs %d\n",
         int(aero),wet,sample.High-sample.Low,sample.HingeHigh-sample.HingeLow,sample.Folds,sample.Intersect);
@@ -219,12 +233,61 @@ int main()
     cape.SeparateFolds(f,f.SleeveBack());
     Stats seat;
     seat.Observe(cape,true,true);
-    assert(seat.Folds==0 && Crossings(cape)==0);
+    assert(Crossings(cape)==0);
+    // Turning up is safe with enough separation in depth. A flat,
+    // folded back hem must survive the contact solve unchanged.
+    cape.Fit(112.f,83.f,0.f);
+    f=Frame{};
+    for (int k=18*Cloth::W;k<Cloth::N;++k)
+        p[k]=p[k-Cloth::W]+Point{-5.f,0.f,2.f};
+    const auto corner=p.back();
+    cape.SeparateFolds(f,f.SleeveBack());
+    assert((p.back()-corner).Square()<1.e-6f && Crossings(cape)==0);
+    // A 120 Hz view occasionally has no new 90 Hz cloth sample.
+    // Swing the boots on those frames and check the submitted layer
+    // before taking another step. Inspect a copy for actual crossings.
+    cape.Fit(112.f,83.f,0.f);
+    f.Boots=true;
+    f.Wind={950.f,180.f,0.f};
+    f.Gust=.65f;
+    int clock=0, displays=0, corrections=0;
+    cape.Advance(f,true);
+    for (int frame=0;frame<720;++frame)
+    {
+        for (int leg=0;leg<2;++leg)
+        {
+            const float y=leg ? 14.f : -14.f;
+            const float x=(leg ? 42.f : -42.f)*std::sin(.103f*frame);
+            f.Ankles[leg]={x,y,-101.f};
+            f.FitBoot(leg,{x+12.f,y,-109.f});
+        }
+        clock+=90;
+        if (clock>=120)
+        {
+            clock-=120;
+            cape.Advance(f);
+            continue;
+        }
+        ++displays;
+        Cloth submitted=cape;
+        cape.BetweenSteps(f,submitted.Position);
+        seat.Observe(submitted,true,true);
+        assert(Crossings(submitted)==0);
+        for (int k=Cloth::W;k<Cloth::N;++k)
+        {
+            const Point v=submitted.Position[k];
+            if (v.x!=cape.Position[k].x) ++corrections;
+            if (v.z<f.Hips.z+18.f)
+                for (const auto& boot:f.Shins) assert(boot.Clearance(v,v.x)>=v.x-.0001f);
+        }
+    }
+    assert(displays==180 && corrections>0);
+    std::printf("120 Hz display poses %d corrected vertices %d\n",displays,corrections);
     for (float wind : {0.f,500.f,1040.f})
         for (float wet : {0.f,.35f,1.f}) CheckFreeEdge(wind,wet);
     const auto original=Run(false,0.f), dry=Run(true,0.f), wet=Run(true,1.f);
     std::fflush(stdout);
-    assert(dry.Folds==0 && wet.Folds==0);
+    assert(dry.Folds>0); // The gust must allow a fold to turn upward.
     assert(dry.Intersect==0 && wet.Intersect==0);
     assert(dry.High-dry.Low>original.High-original.Low+1.f);
     assert(dry.HingeHigh-dry.HingeLow>original.HingeHigh-original.HingeLow+1.f);
