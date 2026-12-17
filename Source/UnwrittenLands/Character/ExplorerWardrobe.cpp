@@ -715,7 +715,8 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
             const bool bPortrait=State.Gesture==EExplorerGesture::Portrait;
             bIdle=State.Gesture==EExplorerGesture::Idle && Gestures->IdleAmount>0.f;
             if (bPortrait || State.Gesture==EExplorerGesture::Greeting ||
-                State.Gesture==EExplorerGesture::Wave || State.Gesture==EExplorerGesture::HighFive)
+                State.Gesture==EExplorerGesture::Wave || State.Gesture==EExplorerGesture::HighFive ||
+                State.Gesture==EExplorerGesture::Handshake)
                 Greeting=FMath::SmoothStep(0.,.37,Air.ServerSeconds-State.StartSeconds)*
                          FMath::SmoothStep(0.,.55,State.EndSeconds-Air.ServerSeconds);
             const double Cue=State.StartSeconds+
@@ -727,7 +728,8 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
                 {
                     if (bLook || bPortrait || State.Gesture==EExplorerGesture::Point)
                         FocusCm=FVector::Dist(Portrait->GetComponentLocation(),State.FocusPoint);
-                    else if (State.Gesture==EExplorerGesture::HighFive || State.Gesture==EExplorerGesture::Greeting)
+                    else if (State.Gesture==EExplorerGesture::HighFive || State.Gesture==EExplorerGesture::Greeting ||
+                             State.Gesture==EExplorerGesture::Handshake)
                         FocusCm=FVector::Dist(Here,State.Partner->GetActorLocation());
                 }
             }

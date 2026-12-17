@@ -38,6 +38,10 @@ portraits = "-SharedPortrait" in args
 high_five = "-SharedHighFive" in args
 if high_five:
     deadline += 20
+handshake = "-SharedHandshake" in args
+if handshake:
+    assert high_five and "-BlockHighFive" in args
+    deadline += 24
 early = None
 
 
@@ -52,7 +56,7 @@ def finish(result):
 
 def check(dt):
     global stage, due, stale, origin, steps, baseline, target, facing, waiting, original, copper, umber, early
-    global barrier, meeting, parked, blocked_ticket
+    global barrier, meeting, parked, blocked_ticket, low
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() > deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -615,7 +619,7 @@ def check(dt):
         elif stage == "consent":
             assert [o.expression.gesture for o in components] == [G.OFFERED, G.INVITED]*2
             assert all(o.expression.invitation == u.ExplorerInvitation.HIGH_FIVE for o in components)
-            if portrait_override=="M_IrisFace":
+            if portrait_override in ("M_IrisFace","M_SableFace"):
                 assert all(p.get_component_by_class(u.ExplorerWardrobe).convergence_degrees<.02 for p in pawns)
             assert all(abs(v-w) < 12 for v, w in zip(elevations(), baseline))
             assert not other_y.accept_high_five(client, other_y.expression.ticket)
@@ -684,7 +688,7 @@ def check(dt):
                     assert min(depth) > .9, (part,depth)
                 if wardrobe:
                     assert min(p.get_component_by_class(u.ExplorerWardrobe).greeting_smile for p in pawns)>.8
-                    if portrait_override=="M_IrisFace":
+                    if portrait_override in ("M_IrisFace","M_SableFace"):
                         inward = []
                         for p in pawns:
                             dress = p.get_component_by_class(u.ExplorerWardrobe)
@@ -701,7 +705,7 @@ def check(dt):
         elif stage == "settled":
             assert all_are(G.IDLE)
             assert all(abs(v-w) < 12 for v, w in zip(elevations(), baseline))
-            if portrait_override=="M_IrisFace":
+            if portrait_override in ("M_IrisFace","M_SableFace"):
                 assert all(p.get_component_by_class(u.ExplorerWardrobe).convergence_degrees<.08 for p in pawns)
                 u.log("EMBODY_NEAR PASS delayed until accepted, four copies focused and released")
             # Swap initiator, then cancel after the arm starts moving.
@@ -728,7 +732,119 @@ def check(dt):
             assert all_are(G.HIGH_FIVE)
             assert not x.cancel_expression(pc2, x.expression.ticket)
             assert x.cancel_expression(pc, x.expression.ticket)
-            next_step("again", .65)
+            next_step("clasp_offer" if handshake else "again", .65)
+
+        elif stage=="clasp_offer":
+            # Use the high five setup with the same pawns, controllers and
+            # fixed camera. A low block is clear of the high five sweep.
+            assert all_are(G.IDLE)
+            assert x.can_offer_handshake(b) and y.can_offer_handshake(a)
+            assert not y.offer_handshake(pc,a) and not x.can_offer_handshake(a)
+            assert not x.perform_gesture(pc,G.HANDSHAKE)
+            assert not other_y.offer_handshake(client,c)
+            assert x.offer_high_five(pc,b)
+            assert not y.accept_handshake(pc2,y.expression.ticket)
+            assert x.cancel_expression(pc,x.expression.ticket)
+            low = (origin[0]+origin[1])*.5+u.Vector(0,0,6)
+            assert barrier.set_actor_location(low,False,True)
+            assert x.can_offer_high_five(b) and not x.can_offer_handshake(b)
+            assert not x.offer_handshake(pc,b)
+            assert barrier.set_actor_location(parked,False,True)
+            assert x.offer_handshake(pc,b)
+            assert barrier.set_actor_location(low,False,True)
+            assert not y.accept_handshake(pc2,y.expression.ticket)
+            assert y.cancel_expression(pc2,y.expression.ticket)
+            assert barrier.set_actor_location(parked,False,True)
+            assert x.offer_handshake(pc,b)
+            rot = a.get_actor_rotation()
+            assert a.set_actor_rotation(u.Rotator(yaw=rot.yaw-55.),True)
+            assert not y.accept_handshake(pc2,y.expression.ticket)
+            assert x.cancel_expression(pc,x.expression.ticket)
+            assert a.set_actor_rotation(rot,True)
+            assert x.offer_handshake(pc,b)
+            stale = y.expression.ticket.copy()
+            assert y.cancel_expression(pc2,stale)
+            assert x.offer_handshake(pc,b)
+            assert not y.accept_high_five(pc2,y.expression.ticket)
+            assert not y.accept_greeting(pc2,y.expression.ticket)
+            assert not y.accept_handshake(pc2,stale)
+            assert not y.accept_handshake(pc,y.expression.ticket)
+            assert not x.accept_handshake(pc,x.expression.ticket)
+            next_step("clasp_ready",.56)
+
+        elif stage=="clasp_ready":
+            assert [o.expression.gesture for o in components]==[G.OFFERED,G.INVITED]*2
+            assert all(o.expression.invitation==u.ExplorerInvitation.HANDSHAKE for o in components)
+            assert all(abs(v-w)<12. for v,w in zip(elevations(),baseline))
+            assert not other_y.accept_handshake(client,other_y.expression.ticket)
+            if portrait_override in ("M_IrisFace","M_SableFace"):
+                assert all(p.get_component_by_class(u.ExplorerWardrobe).convergence_degrees<.08 for p in pawns)
+            capture()
+            assert y.accept_handshake(pc2,y.expression.ticket)
+            assert not y.accept_handshake(pc2,y.expression.ticket)
+            assert not y.cancel_expression(pc2,stale)
+            next_step("reach",.69)
+
+        elif stage in ("reach","grip","lift","dip","withdraw"):
+            from EmbodimentClasp import read_pose
+            assert all((p.get_actor_location()-q).length()<1. for p,q in zip(pawns,origin))
+            assert all(abs((v-w+180.)%360.-180.)<.65 for v,w in zip(facing,orientations()))
+            t = read_pose(u,pawns,components,stage,now,wardrobe,
+                          portrait_override in ("M_IrisFace","M_SableFace"))
+            capture()
+            label,cue = {"reach":("grip",.82), "grip":("lift",1.13),
+                         "lift":("dip",1.48),"dip":("withdraw",2.19),
+                         "withdraw":("clasp_rest",3.02)}[stage]
+            next_step(label,max(.015,cue-t))
+
+        elif stage=="clasp_rest":
+            assert all_are(G.IDLE)
+            assert all(abs(v-w)<12. for v,w in zip(elevations(),baseline))
+            capture()
+            assert y.offer_handshake(pc2,a) and x.accept_handshake(pc,x.expression.ticket)
+            next_step("clasp_obstruct",1.20)
+
+        elif stage=="clasp_obstruct":
+            assert all_are(G.HANDSHAKE)
+            stale = x.expression.ticket.copy()
+            assert barrier.set_actor_location(low,False,True)
+            next_step("clasp_blocked",.52)
+
+        elif stage=="clasp_blocked":
+            assert all_are(G.IDLE)
+            assert barrier.set_actor_location(parked,False,True)
+            assert x.offer_handshake(pc,b)
+            assert not y.accept_handshake(pc2,stale)
+            assert y.accept_handshake(pc2,y.expression.ticket)
+            next_step("clasp_cancel",1.08)
+
+        elif stage=="clasp_cancel":
+            assert all_are(G.HANDSHAKE)
+            assert not y.cancel_expression(pc,y.expression.ticket)
+            assert y.cancel_expression(pc2,y.expression.ticket)
+            next_step("clasp_swap",.56)
+
+        elif stage=="clasp_swap":
+            assert all_are(G.IDLE)
+            assert all(abs(v-w)<12. for v,w in zip(elevations(),baseline))
+            assert x.offer_handshake(pc,b) and y.accept_handshake(pc2,y.expression.ticket)
+            next_step("clasp_stop",1.10)
+
+        elif stage=="clasp_stop":
+            assert all_are(G.HANDSHAKE)
+            assert x.cancel_expression(pc,x.expression.ticket)
+            next_step("clasp_again",.56)
+
+        elif stage=="clasp_again":
+            assert all_are(G.IDLE)
+            assert all(abs(v-w)<12. for v,w in zip(elevations(),baseline))
+            assert x.offer_handshake(pc,b) and y.accept_handshake(pc2,y.expression.ticket)
+            next_step("clasp_walk",1.23)
+
+        elif stage=="clasp_walk":
+            assert all_are(G.HANDSHAKE)
+            u.SystemLibrary.execute_console_command(host,"Input.+key W",pc)
+            next_step("walk_free",.47)
 
         elif stage == "again":
             assert all_are(G.IDLE)
@@ -746,7 +862,11 @@ def check(dt):
             assert all_are(G.IDLE)
             assert (a.get_actor_location()-origin[0]).length()>35.
             assert not x.offer_high_five(pc, b)
-            u.log("EMBODY_HANDS PASS consent, raised palms in both worlds, release, cancel and movement")
+            if handshake:
+                assert not x.offer_handshake(pc,b)
+                u.log("EMBODY_CLASP PASS consent, low barrier, shared grip, stroke, release, both cancellations and movement")
+            else:
+                u.log("EMBODY_HANDS PASS consent, raised palms in both worlds, release, cancel and movement")
             finish(f"PASS two PIE worlds, four poses, consent, greeting, shared view, expiry, high five, cancel, movement_cm={steps:.1f}")
     except Exception:
         u.log_error(traceback.format_exc())

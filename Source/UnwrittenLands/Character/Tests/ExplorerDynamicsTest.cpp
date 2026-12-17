@@ -10,6 +10,29 @@ int main()
 {
     using namespace ExplorerDynamics;
     const double Invalid = std::numeric_limits<double>::quiet_NaN();
+    using Shake = FHandshake;
+    for (double Time : {-1., Invalid, Shake::Duration, 20.})
+    {
+        const auto Pose=Shake::Sample(Time);
+        assert(Pose.Apart==1. && Pose.Grip==0. && Pose.Lift==0.);
+    }
+    for (int Rate : {24,30,60,90,120,240})
+    {
+        double Last=0.,Low=0.,High=0.;
+        for (int I=0; I<Rate*3; ++I)
+        {
+            const auto P=Shake::Sample(double(I)/Rate);
+            assert(P.Apart>=0. && P.Apart<=1. && P.Grip>=0. && P.Grip<=1.);
+            if (P.Grip>0. || std::abs(P.Lift)>1.e-6) assert(P.Apart==0.);
+            assert(std::abs(Last-P.Lift)*Rate<28.);
+            Last=P.Lift;
+            Low=std::min(Low,Last);
+            High=std::max(High,Last);
+        }
+        assert(Low < -2.9 && High > 3.3);
+    }
+    assert(Shake::Sample(1.13).Grip==1. && Shake::Sample(1.48).Grip==1.);
+    std::printf("EXPLORER_HANDSHAKE PASS six rates, grip and withdrawal, 6.4 cm stroke\n");
     // The face uses the same 3.046 cm half-separation as the fitted pivots.
     const double Rest = FEyeResponse::Rest;
     FEyeResponse Eyes;

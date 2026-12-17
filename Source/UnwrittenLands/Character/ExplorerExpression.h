@@ -12,13 +12,13 @@ class UExplorerExpression;
 UENUM(BlueprintType)
 enum class EExplorerGesture : uint8
 {
-    Idle, Wave, Point, Look, Rest, Offered, Invited, Greeting, Portrait, HighFive
+    Idle, Wave, Point, Look, Rest, Offered, Invited, Greeting, Portrait, HighFive, Handshake
 };
 
 UENUM(BlueprintType)
 enum class EExplorerInvitation : uint8
 {
-    None, Greeting, SharedView, Portrait, HighFive
+    None, Greeting, SharedView, Portrait, HighFive, Handshake
 };
 
 // One transition, no per-frame inputs or hand transforms on the wire.
@@ -138,6 +138,16 @@ public:
 
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Expression")
     bool AcceptHighFive(APlayerController* Requester, FGuid Ticket);
+
+    // A distinct invitation, even if a high five was previously agreed.
+    UFUNCTION(BlueprintPure, Category="Expression")
+    bool CanOfferHandshake(ACharacter* Companion) const;
+
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Expression")
+    bool OfferHandshake(APlayerController* Requester, ACharacter* Companion);
+
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Expression")
+    bool AcceptHandshake(APlayerController* Requester, FGuid Ticket);
 
     // Declining, withdrawing and stopping all use the same operation.
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Expression")

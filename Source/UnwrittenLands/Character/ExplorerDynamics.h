@@ -18,6 +18,33 @@ inline double Wetness(double Initial, double Rain, double Seconds, double Uptake
     return std::clamp(Wet + (Supply/Rate - Wet) * -std::expm1(-Rate * Seconds), 0., 1.);
 }
 
+// Shared server seconds since the accepted cue, never a local oscillator.
+// Approach with an open hand. Close only after contact, then open before
+// withdrawing. All distances in cm. The actors and their roots stay put.
+struct FHandshake
+{
+    static constexpr double Duration = 2.68;
+    static constexpr double Height = 24.;
+    static constexpr double HalfGap = 2.05;
+    double Apart = 1.;
+    double Grip = 0.;
+    double Lift = 0.;
+
+    static FHandshake Sample(double Time)
+    {
+        if (!std::isfinite(Time) || Time < 0. || Time >= Duration) return {};
+        const auto Ease = [Time](double Begin, double End)
+        {
+            const double A = std::clamp((Time-Begin)/(End-Begin),0.,1.);
+            return A*A*(3.-2.*A);
+        };
+        const double Apart = 1.-Ease(.34,.72)+Ease(1.87,2.18);
+        const double Grip = Ease(.72,.91)-Ease(1.66,1.87);
+        const double Lift = 3.4*Ease(.88,1.13) - 6.4*Ease(1.13,1.48) + 3.*Ease(1.48,1.76);
+        return {Apart,Grip,Lift};
+    }
+};
+
 // Art-directed radius in iris units and inward yaw in radians per eye.
 // Ambient daylight survives shade. The direct term already includes clouds,
 // rain and sun occlusion. No second trace, time source or weather system.
