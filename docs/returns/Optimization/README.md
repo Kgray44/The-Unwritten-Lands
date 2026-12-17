@@ -6,7 +6,7 @@ Optimization owns only the new roots below. The campaign began on `codex/optimiz
 |---|---|---|
 | O00 Performance Observatory | Observatory/ | Native collector and replay tests |
 | O01 Canopy | Canopy/ | Fir and shadow analysis |
-| O02 Living Horizon | Streaming/ | Lead, chunk scheduling and seams |
+| O02 Living Horizon | Streaming/, Meadow/ | Lead, chunk scheduling, seams and seed reuse |
 | O03 Atmosphere | Atmosphere/ | Lead, light motion and pass costs |
 | O04 Ocean | Ocean/ | Lead, coastal geometry and queries |
 | O05 Environmental Motion | Motion/ | Lead, clock and sampling |
@@ -14,7 +14,7 @@ Optimization owns only the new roots below. The campaign began on `codex/optimiz
 | O07 Character and Interface | Experience/ | Lead, track cost evidence |
 | O08 Adaptive Fidelity | Fidelity/ | Lead, local policy only |
 | O09 Seamless Arrival | Arrival/ | Lead, readiness and hitch evidence |
-| O10 Qualification | Qualification/ | Lead, route matrix, UE CSV metrics and comparisons |
+| O10 Qualification | Qualification/, Meadow/Audit and Meadow/Route | Lead, route matrix, UE CSV metrics and comparisons |
 
 Each assignment includes its own Oxx.md here. PRs and records carry candidate revisions. No agent may change shared source, configuration, assets, tools, launcher or worker. Wayfinder owns settings, Embodiment owns the character and Fidelity reviews appearance.
 
@@ -57,3 +57,20 @@ Core [33f2cfb](https://github.com/Kgray44/The-Unwritten-Lands/commit/33f2cfb37a1
 [PR 9](https://github.com/Kgray44/The-Unwritten-Lands/pull/9) remains stacked on PR 8. The O01 shadow and fir proposals, O02 creek diff and O04 wave basis all passed applicability checks on the newer Core source. [PR 10](https://github.com/Kgray44/The-Unwritten-Lands/pull/10) independently builds on 034. Optimization owns its [O00 unit timing trial](https://github.com/Kgray44/The-Unwritten-Lands/blob/codex/optimization-units/docs/returns/Optimization/O00-Units.md), `0a44b35` on `codex/optimization-units`. **PASS** for portable tests, patch check and module syntax. **NOT RUN** for live unit collection. The 034 Observer session predates this trial.
 
 **PASS** for the recession-rate check on Core's closed 034 Elapsed30 and Elapsed60 PIE logs, 0.8022 and 0.8000 cm per game second over 12.049 and 12.006 seconds. Base30 and Base60 measured 0.3098 and 0.1787. All four crested at 78.96 cm. **FAIL** for the earlier Control30 harness, which sampled before the sea blend settled. These screenshot runs measure a material parameter. Keep them out of frame comparisons. Visual acceptance, variable-step play and matched native engine overhead remain open.
+
+## 036 and 037 · B05 turns and paired hitches
+
+Optimization delivered [PR 11](https://github.com/Kgray44/The-Unwritten-Lands/pull/11) at `fd3edcb` on `codex/optimization-meadow` using Windward 034 `33f2cfb` for the common route. Core advanced through 035 and 036 `ddfbcc0` during the pass. The review diff dry-applied to all three. No shared code applied, no package operation and no changes to the owner session. The three agents returned detached seed sampling, the visual checks and log/route validation. The lead returned the scheduler, pool, integration diff and combined verification. The separate assignments finished.
+
+| Mission and owner | Candidate | Result | Next action |
+|---|---|---|---|
+| [O01 firs](https://github.com/Kgray44/The-Unwritten-Lands/blob/fd3edcbf46b3ea57523ec6f81c9702bea941b5c8/docs/returns/Optimization/O01-Tiers.md) · Canopy | `f71e5b5` | PASS 7,342 fir count, FAIL 440-triangle silhouette criterion | Retain Nanite, compare fallback in motion |
+| [O01 sectors](https://github.com/Kgray44/The-Unwritten-Lands/blob/fd3edcbf46b3ea57523ec6f81c9702bea941b5c8/docs/returns/Optimization/O01-MeadowCoverage.md) · Canopy | `a1dacb3` | FAIL equivalent coverage, 95 → 118 affected views at 62 m in the expensive case | Check occupied grass through turns with Fidelity |
+| [O02 submissions](https://github.com/Kgray44/The-Unwritten-Lands/blob/fd3edcbf46b3ea57523ec6f81c9702bea941b5c8/docs/returns/Optimization/O02-Meadow.md) · lead | `ea493c0`, `26182db` | PASS 26 → 4 peak removals, FAIL universal time guarantee in simulation | Try diagnostics first, keep scheduler off |
+| [O02 preparation](https://github.com/Kgray44/The-Unwritten-Lands/blob/fd3edcbf46b3ea57523ec6f81c9702bea941b5c8/docs/returns/Optimization/O02-SeedStage.md) · detached sampling | `cb6b026`, `41e9331` | PASS 6,530 ordered seeds from 233 jobs | Validate final transforms and copy cost |
+| [O02 reuse](https://github.com/Kgray44/The-Unwritten-Lands/blob/fd3edcbf46b3ea57523ec6f81c9702bea941b5c8/docs/returns/Optimization/O02-SeedReuse.md) · lead | `41e9331` | PASS 110 comparisons, 518/670 hits at cover 2.35 in 1,045,872 bytes, zero hits straight | Measure map cover and single-pass costs before adoption |
+| [O10 audit](https://github.com/Kgray44/The-Unwritten-Lands/blob/fd3edcbf46b3ea57523ec6f81c9702bea941b5c8/docs/returns/Optimization/O10-Meadow.md) and [input](https://github.com/Kgray44/The-Unwritten-Lands/blob/fd3edcbf46b3ea57523ec6f81c9702bea941b5c8/docs/returns/Optimization/O10-Route.md) · qualification | `bfa20a9`, `d43b998`, `fd3edcb` | PASS 24 tests across B05 and canopy, 033–036 logs contained no work samples | Core-only measured sprint and matched control |
+
+On `codex/optimization-trials`, [O10](O10.md) `3ee7d37` now groups slow intervals and checks adjacent signals. **PASS** for 11 closed paired captures. The 036 sprint contained 12 slow intervals in two groups. Investigate end-physics waits and host scheduling. [O00 and O07](O07.md) `6939ab8` add an independent reader for nine meter-cost windows. The 037 offscreen control review passed but included screenshots. **NOT RUN** for a verified overhead series, quiet engine measurements or independent multiplayer endpoints. All 54 Python tests in the trials roots passed after fixing two direct-script imports in `68b064f`.
+
+The primary working copy during 037 matched the combined [O02 creek proposal](O02.md#037-working-source-check). Treat working files and the closed 037-Pair log as provisional evidence. Do not reapply the creek edit to identical source. No supported FPS delta. Roll back offline readers by omitting their commits and leave all live behavior with Core. Guard checks bound owned local work only. They cannot stop external applications, cloud work or processes that never loaded the reserve instruction.
