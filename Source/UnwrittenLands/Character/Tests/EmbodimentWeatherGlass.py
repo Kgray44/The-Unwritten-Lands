@@ -85,6 +85,7 @@ footer{font-size:13px;border-top:1px solid #384f4c;padding-top:12px;color:#bbccc
 </main>
 <script>
 const frames=FRAMES_HERE, movies=MOVIES_HERE;
+document.querySelector('header small').textContent+=' · CUT_HERE daylight';
 const q=id=>document.getElementById(id);
 function menu(id,names,fn){
  names.forEach((name,i)=>{const b=document.createElement('button');b.textContent=name;
@@ -126,14 +127,15 @@ if __name__=="__main__":
     p.add_argument("--hair",type=Path)
     a = p.parse_args()
     require(a.output.parent.resolve()==Path("Local").resolve() and a.output.suffix==".html","Save under Local")
+    cut = "Finch" if "EMBODY_RINSE fit=SM_FinchFace" in a.log.read_text(encoding="utf-8-sig") else "Wren"
     clips = []
-    for movie,title,caption in ((a.weather,"Run & rain","Sprint, jump, tailwind and clearing · 24 Hz PIE"),
-                                (a.hair,"Hair in motion","Wren · Two turns, rain and clearing · 24 Hz PIE")):
+    for movie,title,caption in ((a.weather,"Run & rain","Wren · Sprint, jump, tailwind and clearing · 24 Hz PIE"),
+                                (a.hair,"Hair in motion",cut+" · Two turns, rain and clearing · 24 Hz PIE")):
         if movie:
             require(movie.resolve().parent==a.output.parent.resolve() and movie.is_file() and
                     re.fullmatch(r"[A-Za-z0-9_-]+\.mp4",movie.name),"Expected a local MP4")
             clips.append(dict(src=movie.name,title=title,caption=caption))
     page = PAGE.replace("FRAMES_HERE",json.dumps(read(a.log))).replace("MOVIES_HERE",json.dumps(clips))
     with a.output.open("x",encoding="utf-8") as out:
-        out.write(page)
+        out.write(page.replace("CUT_HERE",cut))
     print("PASS daylight viewer",a.output,len(clips),"clips")

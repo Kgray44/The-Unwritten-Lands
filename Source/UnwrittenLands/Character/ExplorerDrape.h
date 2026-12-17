@@ -337,6 +337,53 @@ struct Cloth
         p.x=std::min(limit,p.x);
     }
 
+    // Positive row drop and width alone still let a diagonal turn inside
+    // out when a column swings across a sloping row. Limit lateral shear
+    // only at a threatened inversion. Keep all movement in depth.
+    void SeparateFolds(const Frame& f,float sleeveBack)
+    {
+        constexpr float Drop=.22f;
+        for (int j=1;j<H;++j)
+        {
+            const int base=j*W;
+            Point* row=Position.data()+base;
+            const Point* upper=row-W;
+            // Reserve just enough fall for each remaining row when wool
+            // pools on the ground. The sewn row stays on the shoulder.
+            const float clearance=f.Floor+2.f+Drop*(H-1-j);
+            bool height=false;
+            float shear=1.f;
+            for (int i=0;i<W;++i)
+            {
+                Point& p=row[i];
+                const float z=std::max(clearance,std::min(p.z,upper[i].z-Drop));
+                if (z!=p.z) { height=true; p.z=z; }
+                if (!i) continue;
+                const Point a=upper[i-1], b=upper[i], c=row[i-1], d=row[i];
+                // At zero shear C sits under A and D under B. Both
+                // signed double areas in rear projection are positive.
+                // Holding heights fixed, both vary linearly with shear.
+                const float w=b.y-a.y, left=a.z-c.z, right=b.z-d.z;
+                const float lossL=(a.y-c.y)*(b.z-a.z);
+                const float lossR=(c.y-a.y)*right-(d.y-b.y)*(b.z-c.z);
+                if (lossL>.84f*w*left) shear=std::min(shear,.84f*w*left/lossL);
+                if (lossR>.84f*w*right) shear=std::min(shear,.84f*w*right/lossR);
+            }
+            if (shear==1.f && !height) continue;
+            for (int i=0;i<W;++i)
+            {
+                Point& p=row[i];
+                const float y=upper[i].y+shear*(p.y-upper[i].y);
+                Point& previous=Previous[base+i];
+                previous.y+=y-p.y;
+                p.y=y;
+                const float before=p.x;
+                Project(p,f,sleeveBack);
+                if (p.x<before) previous.x=p.x-f.Velocity.x*Step;
+            }
+        }
+    }
+
     void Advance(const Frame& f, bool initialFit=false)
     {
         const float c=std::cos(Step*f.YawRate), s=std::sin(Step*f.YawRate);
@@ -451,6 +498,7 @@ struct Cloth
                 }
             }
         }
+        if (f.Aerodynamics) SeparateFolds(f,sleeveBack);
         // The initial collision projection fits the pattern over the current
         // body. It is not travel over 1/90 s. Start from rest in this pose.
         if (initialFit) Previous=Position;

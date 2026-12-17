@@ -81,8 +81,8 @@ def read(text):
             require(int(k)==i and int(frame)==rows[i]["tick"],f"Stale wool sample at {i}")
             require(abs(poses[i]["wet"][2]*255-int(red))<=1.1,f"Stale hem moisture at {i}")
             # Each channel has one byte of quantisation. The green response
-            # changes by up to 1.54 bytes for a one-byte change in moisture.
-            require(float(error)<2.6,f"Unexpected vertex tint at {i}")
+            # changes by up to 3.07 bytes for a one-byte change in moisture.
+            require(float(error)<4.1,f"Unexpected vertex tint at {i}")
         dry,wet = (f(dye,key=lambda s:int(s[2])) for f in (min,max))
         require(int(wet[3])<.80*int(dry[3]),"Weak wet response at the submitted hem")
         print("Centre hem green bytes, driest and wettest",dry[3],wet[3],"max sheet error",

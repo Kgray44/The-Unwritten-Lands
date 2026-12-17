@@ -722,7 +722,10 @@ struct FExplorerMantle
         {
             if (Tint[i].B>.5f) continue;
             const float Saturation=Tint[i].R*(2.f-Tint[i].R);
-            Tint[i].G=DryShade[i]*(1.f-WoolAbsorption*Saturation);
+            // Surface fibres darken before the interior is saturated.
+            // Keep the saturated limit and the authored metallic finish.
+            const float Nap=Saturation*(2.f-Saturation);
+            Tint[i].G=DryShade[i]*(1.f-WoolAbsorption*Nap);
         }
         if (Input.Shirt || Input.Aerodynamics) SeatYoke(Seconds,Restart);
         else Ease.Reset();

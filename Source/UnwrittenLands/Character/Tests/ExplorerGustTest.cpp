@@ -74,13 +74,21 @@ struct Stats
 {
     float Low=1.e6f, High=-1.e6f, HingeLow=1.e6f, HingeHigh=-1.e6f;
     int Folds=0,Intersect=0;
-    void Observe(const Cloth& cape,bool reversal)
+    void Observe(const Cloth& cape,bool reversal,bool aero)
     {
         const auto& p=cape.Position;
         constexpr int w=Cloth::W;
         for (int i=w;i<Cloth::N;++i)
         {
             assert(std::isfinite(p[i].Square()) && p[i].Square()<180.f*180.f);
+            if (aero && i%w)
+            {
+                // Both diagonals must keep their winding, even through
+                // folds where width and drop separately stay positive.
+                assert(p[i-w].z>p[i].z && p[i].y>p[i-1].y);
+                assert((p[i-1]-p[i-w-1]).Cross(p[i-w]-p[i-w-1]).x>.0001f);
+                assert((p[i-1]-p[i-w]).Cross(p[i]-p[i-w]).x>.0001f);
+            }
             if (reversal && (p[i].z>=p[i-w].z || (i%w && p[i].y<=p[i-1].y))) ++Folds;
         }
         if (reversal) return;
@@ -106,7 +114,7 @@ static Stats Run(bool aero,float wet)
     {
         f.Wind=i<540 ? Point{-780,135,0} : i<900 ? Point{1190,-210,0} : Point{-640,410,0};
         cape.Advance(f);
-        if (i>=270) sample.Observe(cape,i>=540);
+        if (i>=270) sample.Observe(cape,i>=540,aero);
         if (i>=270 && i%3==0) sample.Intersect+=Crossings(cape);
     }
     std::printf("aero=%d wet=%.1f hem travel %.3f cm bend range %.3f cm reversed edges %d crossing pairs %d\n",
@@ -159,6 +167,20 @@ int main()
         cape.Advance(f,i==0);
         for (const auto& v:cape.Position) assert(v.x<=f.BackLimit(v.y,v.z)+.0001f);
     }
+    // A sharp diagonal roll in an otherwise ordered sheet. The single
+    // edge tests both pass on this fixture before the triangle flips.
+    cape.Fit(112.f,83.f,0.f);
+    auto& p=cape.Position;
+    constexpr int a=4*Cloth::W+7,b=a+1,c=a+Cloth::W;
+    p[b].z=p[a].z-3.5f;
+    for (int i=c-7;i<c-7+Cloth::W;++i) p[i].y+=6.f;
+    p[c].z=p[a].z-.5f;
+    assert(p[c].z<p[a].z && p[b].y>p[a].y && (p[c]-p[a]).Cross(p[b]-p[a]).x<0.f);
+    f.Floor=-64.f;
+    cape.SeparateFolds(f,f.SleeveBack());
+    Stats seat;
+    seat.Observe(cape,true,true);
+    assert(seat.Folds==0 && Crossings(cape)==0);
     const auto original=Run(false,0.f), dry=Run(true,0.f), wet=Run(true,1.f);
     std::fflush(stdout);
     assert(dry.Folds==0 && wet.Folds==0);

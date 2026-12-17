@@ -79,7 +79,8 @@ static bool Sample(UWorld& World,int32 Shot,bool Boots)
             const auto C=Mesh->ProcVertexBuffer[I].Color;
             const double Dry=.81+.125*FMath::Cos((double(I%21)/10.-1.)*14.+.035*(I/21));
             const double W=C.R/255.;
-            const double Expected=Dry*(1.-.82*W*(2.-W));
+            const double Air=1.-W;
+            const double Expected=Dry*(.18+.82*Air*Air*Air*Air);
             Error=FMath::Max(Error,FMath::Abs(C.G-Expected*255.));
         }
         const auto Hem=Mesh->ProcVertexBuffer[430].Color;
