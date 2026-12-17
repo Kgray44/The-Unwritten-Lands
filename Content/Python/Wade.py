@@ -16,6 +16,9 @@ captured = False
 deep = False
 old_limit_x = None
 storm = "-StormWalk" in options
+boots = "-WadeBoots" in options
+if boots:
+    assert "-unattended" in options
 if "-RockProbe" in options:
     from pathlib import Path
     import sys
@@ -57,7 +60,8 @@ def tick(dt):
         assert feet>-170.
         def cmd(text):
             u.SystemLibrary.execute_console_command(world, text, pc)
-        pc.set_control_rotation(u.Rotator(roll=0, pitch=-29 if x>6000 else -5, yaw=0))
+        pitch=-70 if boots and 2<=stage<=3 else (-29 if x>6000 else -5)
+        pc.set_control_rotation(u.Rotator(roll=0, pitch=pitch, yaw=0))
         if stage==0:
             assert abs(x)<30
             coast=u.GameplayStatics.get_actor_of_class(world,u.Island)
@@ -71,10 +75,17 @@ def tick(dt):
             stage=1
         elif stage==1 and x>5550:
             cmd("Input.-key LeftShift")
+            if boots:
+                assert not pc.local_walk_state().first_person
+                pc.toggle_view()
+                assert pc.local_walk_state().first_person
             if storm and "-CoastShots" in options:
                 cmd("Shot")
             stage=2
         elif stage==2 and feet<-6.:
+            if boots:
+                assert pc.local_walk_state().first_person
+                u.log("GENESIS_WADE boots entering")
             u.log(f"GENESIS_WADE entered x={x:.2f} feet_cm={feet:.2f}")
             pc.save_waymark()
             assert not pc.local_walk_state().journey_succeeded
@@ -95,6 +106,10 @@ def tick(dt):
             if peak-x>200:
                 assert deep
                 cmd("Input.-key W")
+                if boots:
+                    pc.toggle_view()
+                    assert not pc.local_walk_state().first_person
+                    u.log("GENESIS_WADE boots restored")
                 returned=now
                 u.log(f"GENESIS_WADE return x={x:.2f} peak={peak:.2f} extra_cm={peak-old_limit_x:.2f}")
                 stage=4
