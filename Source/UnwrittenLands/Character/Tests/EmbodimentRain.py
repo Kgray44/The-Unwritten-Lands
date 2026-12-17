@@ -19,6 +19,11 @@ from GenesisPlayer import player_launched
 args = u.SystemLibrary.get_command_line().lower().split()
 assert {"-unattended","-waymarktest","-benchmark","-fps=24","-islandoutfit","-facecontrols"}<=set(args)
 assert "-embodiment" not in args and "-classicwalker" not in args
+if "-checkexplorerdye" in args:
+    assert {"-checkexplorerboots","-checkexplorerseams","-checkexplorermantle"}<=set(args)
+if "-checkexplorersheet" in args:
+    assert {"-checkexplorerboots","-checkexplorerseams","-checkexplorermantle"}<=set(args)
+    from EmbodimentFolds import survey
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 gs = u.GameplayStatics
@@ -130,9 +135,17 @@ def tick(dt):
             arc = min(1.,max(0.,(index-225)/72.))
             arc = arc*arc*(3.-2.*arc)
             distance = original+(155.-original)*t-39.*arc
-            arm.set_editor_property("target_arm_length",distance,mode)
-            arm.set_editor_property("target_offset",u.Vector(0,0,24.*t+17.*arc),mode)
-            pc.set_control_rotation(u.Rotator(yaw=yaw+155.*arc,pitch=-6.+4.*t))
+            if "-capeprofile" in args:
+                # Keep the lower hem and the boots in view. Use the same
+                # wearer, controls and weather as the normal rear survey.
+                distance = original+(248.-original)*t
+                arm.set_editor_property("target_arm_length",distance,mode)
+                arm.set_editor_property("target_offset",u.Vector(0,0,5.*t),mode)
+                pc.set_control_rotation(u.Rotator(yaw=yaw+38.*t+46.*arc,pitch=-6.+4.*t))
+            else:
+                arm.set_editor_property("target_arm_length",distance,mode)
+                arm.set_editor_property("target_offset",u.Vector(0,0,24.*t+17.*arc),mode)
+                pc.set_control_rotation(u.Rotator(yaw=yaw+155.*arc,pitch=-6.+4.*t))
         if index>=0:
             assert abs(now-last-1./24.)<.003, (index,now,last,now-last)
             assert not dress.cloak.get_editor_property("owner_no_see")
@@ -157,12 +170,36 @@ def tick(dt):
             if "-checkexplorerboots" in args:
                 # Inspect actual submitted vertex positions, including
                 # frames where wind presses the sheet against the wearer.
-                points = u.ProceduralMeshLibrary.get_section_from_procedural_mesh(dress.cloak,0)[0]
+                section = u.ProceduralMeshLibrary.get_section_from_procedural_mesh(dress.cloak,0)
+                points = section[0]
                 assert len(points)==2139
                 sheet = [(points[k].x,points[k].y,points[k].z) for k in range(441)]
+                if "-checkexplorersheet" in args:
+                    edge = []
+                    for side in (0,20):
+                        # Corner and its departure from a straight line
+                        # through the last six segments of the side seam.
+                        a,b,c = (sheet[21*j+side][0] for j in (14,17,20))
+                        edge.extend((c,b-.5*(a+c)))
+                    u.log(f"EMBODY_EDGE i={index} samples="+",".join(f"{v:.4f}" for v in edge))
+                    # Five vertical strips at equal material intervals.
+                    # Curvature relative to each chord excludes rigid swing.
+                    strips = (v for col in (0,5,10,15,20) for row in range(0,21,2)
+                              for v in sheet[row*21+col])
+                    u.log(f"EMBODY_FALL i={index} strips="+",".join(f"{v:.3f}" for v in strips))
+                    collisions,area = survey(sheet,list(section[1])[:2400])
+                    first_pair = ",".join(map(str,collisions[0])) if collisions else "-"
+                    u.log(f"EMBODY_FOLD i={index} pairs={len(collisions)} area={area:.6f} first={first_pair}")
                 fall = min(sheet[k-21][2]-sheet[k][2] for k in range(21,441))
                 span = min(sheet[k][1]-sheet[k-1][1] for k in range(1,441) if k%21)
                 bend = sheet[220][0]-.5*(sheet[210][0]+sheet[230][0])
+                if "-checkexplorersheet" in args:
+                    # An upturned fold can be perfectly sound. Measure the
+                    # actual depth separating overlapping rows as well.
+                    gap = min(sheet[k-21][2]-sheet[k][2]+.74*(sheet[k-21][0]-sheet[k][0])
+                              for k in range(21,441))
+                    raised = sum(sheet[k][2]-sheet[k-21][2]>.25 for k in range(21,441))
+                    u.log(f"EMBODY_LAYER i={index} clearance={gap:.5f} rising={raised}")
                 u.log(f"EMBODY_DRAPE_SAMPLE i={index} fall={fall:.4f} span={span:.4f} bend={bend:.4f}")
             if "-checkexplorerseams" in args and (
                     "-checkexplorerboots" in args or index%6==0 or 50<=index<=80 or 154<=index<=224):

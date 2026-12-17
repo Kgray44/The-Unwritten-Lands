@@ -1,5 +1,6 @@
 #include "ExplorerFraming.h"
 #include "ExplorerGear.h"
+#include "ExplorerExpression.h"
 
 #include "Engine/LocalPlayer.h"
 #include "Components/CapsuleComponent.h"
@@ -47,7 +48,11 @@ FExplorerFrame UExplorerFraming::Follow(APawn* Walker, float OriginalDistance, F
         const auto* Capsule = Cast<UCapsuleComponent>(Walker->GetRootComponent());
         const double Limit = Capsule ? FMath::Clamp(Capsule->GetScaledCapsuleRadius()-4., 0.f, 32.f) : 0.f;
         const double Ahead = FMath::Clamp(double(Gear->EyeLead), 0., Limit);
-        Target.SocketOffset = View.UnrotateVector(FVector(0., 0., 64.) + Forward*Ahead);
+        // Follow the cosmetic change in sitting height only. The view
+        // stays inside the capsule. No pitch, yaw or head-socket bob.
+        const auto* Expression=Walker->FindComponentByClass<UExplorerExpression>();
+        const double Drop=Expression ? Expression->SeatedAmount() : 0.;
+        Target.SocketOffset = View.UnrotateVector(FVector(0., 0., 64.-76.*Drop) + Forward*Ahead);
     }
     if (!bFirstPerson)
     {

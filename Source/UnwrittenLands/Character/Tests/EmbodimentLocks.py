@@ -60,6 +60,83 @@ def check_surface_motion(cases,p,loose,w,observed):
         assert min(relative)>.005
 
 
+def displaced_locks(cases,moisture,v,loose,w):
+    x,y,z = v.T
+    nape = 1.-smooth(-8.,2.,x)
+    fringe = loose*smooth(10.4,12.6,x)*(1.-smooth(4.3,6.3,abs(y)))*(1.-smooth(8.4,10.35,z))
+    flare = loose*smooth(.005,.135,w)*(1.-smooth(.5,.86,w))*smooth(7.4,9.8,abs(y))
+    flare *= smooth(.5,4.,z)*(1.-smooth(11.5,15.8,z))*smooth(-5.,3.,x)
+    rim = np.column_stack((x,y,np.full_like(z,.001)))
+    rim /= np.linalg.norm(rim,axis=1)[:,None]
+    curl = (.24+.21*np.sin(.73*x+.84*y+.27*z))*loose
+    for i,nodes in cases:
+        wet = moisture[i] if moisture is not None else float(i==1 or i>=110)
+        cling = .76*wet
+        pushed = v+sample(v,loose,w,nodes,True)
+        pushed += rim*(w*(curl*(1.-cling)-cling*(.28+.43*loose)))[:,None]
+        pushed[:,0] -= .8*fringe
+        pushed[:,1] -= np.sign(y)*flare*.52*(.84+.16*cling)
+        pushed[:,2] += fringe*(1.31-.15*cling)-w*(.45*loose+cling*.87)*(1.-.85*nape)
+        yield pushed
+
+
+def radial_gaps(tri,points):
+    """Exact ray intersections, grouping directions for the broad phase."""
+    tri = tri[np.abs(np.linalg.det(tri))>.0001]
+    inv = np.linalg.inv(tri)
+    # Normalised positive combinations stay in the cone about the
+    # triangle's central ray. Expand by half a direction bin diagonal.
+    directions = tri/np.linalg.norm(tri,axis=2)[:,:,None]
+    center = directions.mean(axis=1)
+    center /= np.linalg.norm(center,axis=1)[:,None]
+    width = 12.
+    radius = np.max(np.linalg.norm(directions-center[:,None],axis=2),axis=1)
+    assert radius.max()<np.sqrt(2.)
+    radius += np.sqrt(3.)/(2.*width)
+    cells = np.floor(points*(width/np.linalg.norm(points,axis=1))[:,None])
+    keys = cells@np.array([1.,32.,1024.])
+    ordered = np.argsort(keys)
+    gaps = np.empty(len(points))
+    for ids in np.split(ordered,np.nonzero(np.diff(keys[ordered]))[0]+1):
+        target = (cells[ids[0]]+.5)/width
+        use = np.linalg.norm(center-target,axis=1)<=radius
+        rays = points[ids]
+        a,b,c = np.einsum("ij,bjk->kib",rays,inv[use])
+        depth = np.where((a>=-1.e-8)&(b>=-1.e-8)&(c>=-1.e-8),a+b+c,np.inf).min(axis=1)
+        assert np.isfinite(depth).all()
+        gaps[ids] = np.linalg.norm(rays,axis=1)*(1.-1./depth)
+    return gaps
+
+
+def neck_test(cases,moisture,data,changed):
+    """Compare nape samples with the outer skin, in the fitted head's frame."""
+    p,c,faces = (np.asarray(data[key]) for key in ("vertices","colors","faces"))
+    origin = np.array([0.,0.,-1.])
+    skin = np.all(c[:,:3]==0.,axis=1)
+    tri = p[faces[skin[faces].all(axis=1)]]-origin
+
+    region = faces[changed[faces].any(axis=1)]
+    changed = np.zeros(len(p),dtype=bool)
+    changed[region] = True
+    assert np.all(c[changed,0]==1.) and p[changed,0].max()<1.6
+    local = np.full(len(p),-1,dtype=int)
+    local[changed] = np.arange(changed.sum())
+    inner = local[region]
+    v = p[changed].astype(np.float32).astype(float)
+    loose,w = c[changed,2:].T
+    w = np.rint(w*255.)/255.
+    observed = []
+    edges = np.unique(np.sort(inner[:,((0,1),(1,2),(2,0))].reshape(-1,2),axis=1),axis=0)
+    for pushed in displaced_locks(cases,moisture,v,loose,w):
+        observed.append(np.concatenate((pushed,pushed[edges].mean(axis=1),pushed[inner].mean(axis=1))))
+    points = np.asarray(observed)
+    gaps = radial_gaps(tri,points.reshape(-1,3)-origin).reshape(len(cases),-1)
+    low = [s.min() for s in np.split(gaps,[len(v),len(v)+len(edges)],axis=1)]
+    print("Nape vertices, edge midpoints and triangle centers",len(v),len(edges),len(inner),
+          "minimum radial gaps in mm",(10*np.array(low)).round(3))
+    assert min(low)>0.,points[np.unravel_index(gaps.argmin(),gaps.shape)]
+
+
 def scalp_test(cases,moisture,data,changed):
     """Radial skin depths at the reshaped upper points and triangle centres."""
     p,c,faces = (np.asarray(data[key]) for key in ("vertices","colors","faces"))
@@ -87,23 +164,8 @@ def scalp_test(cases,moisture,data,changed):
     v = p[changed].astype(np.float32).astype(float)
     loose,w = c[changed,2:].T
     w = np.rint(w*255.)/255.
-    x,y,z = v.T
-    nape = 1.-smooth(-8.,2.,x)
-    fringe = loose*smooth(10.4,12.6,x)*(1.-smooth(4.3,6.3,abs(y)))*(1.-smooth(8.4,10.35,z))
-    flare = loose*smooth(.005,.135,w)*(1.-smooth(.5,.86,w))*smooth(7.4,9.8,abs(y))
-    flare *= (1.-smooth(11.5,15.8,z))*smooth(-5.,3.,x)
-    rim = np.column_stack((x,y,np.full_like(z,.001)))
-    rim /= np.linalg.norm(rim,axis=1)[:,None]
-    curl = (.24+.21*np.sin(.73*x+.84*y+.27*z))*loose
     low = np.full(2,1.e6)
-    for i,nodes in cases:
-        wet = moisture[i] if moisture is not None else float(i==1 or i>=110)
-        cling = .76*wet
-        pushed = v+sample(v,loose,w,nodes,True)
-        pushed += rim*(w*(curl*(1.-cling)-cling*(.28+.43*loose)))[:,None]
-        pushed[:,0] -= .8*fringe
-        pushed[:,1] -= np.sign(y)*flare*.52*(.84+.16*cling)
-        pushed[:,2] += fringe*(1.31-.15*cling)-w*(.45*loose+cling*.87)*(1.-.85*nape)
+    for pushed in displaced_locks(cases,moisture,v,loose,w):
         low = np.minimum(low,[gap(pushed),gap(pushed[inner].mean(axis=1))])
     print("Reshaped points and triangle centers",len(v),len(inner),"minimum tested radial gaps in mm",(10*low).round(3))
     assert low.min()>=0.
@@ -130,8 +192,15 @@ def coverage(cases,lark=False,finch=False,moisture=None,radial=True):
             return np.linalg.norm((points-(.35,0,5.55))/(10.3,7.9,10.35),axis=1)
         skin = np.all(c[:,:3]==0.,axis=1)&(source[:,2]>=4.8)
         assert radius(source[skin]).max()<1.04
-        assert np.all(hair[changed]) and min(source[changed,2])>4.8 and min(final[changed,2])>4.8
-        assert min(radius(final[changed]))>1.055 and min(radius(source[changed]))>1.055
+        upper = changed&(source[:,2]>4.8)
+        rear = changed&~upper
+        assert np.all(hair[changed]) and min(final[upper,2])>4.8
+        assert min(radius(final[upper]))>1.055 and min(radius(source[upper]))>1.055
+        assert rear.sum()>1500 and source[rear,0].max()<-.39 and source[rear,2].max()<3.81
+        base = rear&(c[:,2]==0)
+        trailing = rear&(c[:,2]==1)
+        assert min(final[base,2])>min(source[base,2])+2.
+        assert min(source[base,2])<min(final[trailing,2])<min(final[base,2])-.8
         triangles = np.asarray(data["faces"])
         triangles = triangles[np.any(changed[triangles],axis=1)]
         def area(points):
@@ -142,7 +211,8 @@ def coverage(cases,lark=False,finch=False,moisture=None,radial=True):
         ratio = np.linalg.norm(new,axis=1)/size
         cos = np.sum(original*new,axis=1)/(ratio*size**2)
         assert cos.min()>.80 and ratio.min()>.40 and ratio.max()<1.5
-        scalp_test(cases,moisture,data,changed)
+        scalp_test(cases,moisture,data,upper)
+        neck_test(cases,moisture,data,rear)
         print("Finch",changed.sum(),"shaped vertices, triangle area ratio",
               np.array([ratio.min(),ratio.max()]).round(3),"minimum facing",round(cos.min(),3))
     p = np.asarray(data["vertices"])[hair]
@@ -235,8 +305,8 @@ def coverage(cases,lark=False,finch=False,moisture=None,radial=True):
     return movement
 
 
-def jaw(cases,moisture=None,lark=False):
-    tool = Probe(lark)
+def jaw(cases,moisture=None,lark=False,finch=False):
+    tool = Probe(lark,finch)
     for index,nodes in cases:
         wet = moisture[index] if moisture is not None else float(index==1 or index>=110)
         flow = sample(tool.p,np.ones_like(tool.w),tool.w,nodes)
@@ -375,5 +445,5 @@ if __name__=="__main__":
         parser.error("Use --control only with --reel")
     cases,wet = (standalone(args.solver),None) if args.solver else reel(args.reel,args.control,args.check_pixels,args.lark,args.finch)
     coverage(cases,args.lark,args.finch,wet,not args.height_only)
-    jaw(cases,wet,args.lark)
+    jaw(cases,wet,args.lark,args.finch)
     print("EMBODY_LOCKS PASS",len(cases),"fields on original geometry")

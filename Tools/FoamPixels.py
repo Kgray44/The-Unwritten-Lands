@@ -9,6 +9,20 @@ import numpy as np
 from PIL import Image
 from FoamReview import tracks
 
+PROJECTION=("width","height","cx","cy","rx","ry","ux","uy")
+
+
+def calibrated(eye):
+    measured=any(k in eye for k in PROJECTION)
+    if not all(math.isfinite(v) for v in eye.values()) or not 0.<eye["fov"]<180.:
+        raise ValueError("Nonfinite or invalid lens")
+    if measured:
+        if not all(k in eye for k in PROJECTION):
+            raise ValueError("Incomplete projection")
+        if eye["rx"]*eye["uy"]-eye["ry"]*eye["ux"]>=-1.:
+            raise ValueError("Invalid projection basis")
+    return measured
+
 
 def images(log):
     view=None
@@ -18,6 +32,8 @@ def images(log):
             view={k:float(v) for k,v in (item.split("=") for item in row)}
         m=re.search(r'Tracing Screenshot "(ScreenShot[0-9]+)"',line)
         if m and view:
+            if not calibrated(view) and "-FleckProjection" in log:
+                raise ValueError("Expected native projection")
             yield action,view,m[1]
             view=None
 
@@ -30,20 +46,37 @@ def project(eye,xyz,w,h):
     depth=along*math.cos(p)+z*math.sin(p)
     if depth<40.:
         return None
-    # Windward's PIE camera keeps the vertical angle derived from the
-    # 16:9 reference lens when the editor viewport is narrower.
+    up=z*math.cos(p)-along*math.sin(p)
+    if calibrated(eye):
+        if (eye["width"],eye["height"])!=(w,h):
+            raise ValueError("Viewport and screenshot sizes disagree")
+        return (round(eye["cx"]+(across*eye["rx"]+up*eye["ux"])/depth),
+                round(eye["cy"]+(across*eye["ry"]+up*eye["uy"])/depth))
+    # Historical fixed-lens runs predate native calibration.
+    if (w,h)!=(1628,1062):
+        raise ValueError("Uncalibrated viewport")
     scale=h*(16/9)*.5/math.tan(math.radians(eye["fov"])*.5)/depth
-    return round(w*.5+scale*across),round(h*.5-scale*(z*math.cos(p)-along*math.sin(p)))
+    return round(w*.5+scale*across),round(h*.5-scale*up)
 
 
 def compare(control,trial,root):
     observed=defaultdict(list)
     paths=tracks(trial)
     off,on=list(images(control)),list(images(trial))
-    if len(off)!=10 or len(on)!=14 or "GENESIS_FOAM_CONTROL PASS" not in control:
+    legs="GENESIS_LEG_CONTROL PASS" in control
+    if legs:
+        ambient=tracks(control)
+        if not ambient or any(k>=2**31 or paths.get(k,[])[:len(s)]!=s for k,s in ambient.items()):
+            raise ValueError("Ambient trajectories differ in leg control")
+        paths={k:v for k,v in paths.items() if k>=2**31}
+    if len(off)!=10 or len(on)!=14 or (not legs and "GENESIS_FOAM_CONTROL PASS" not in control):
         raise ValueError("Need the short disabled route and complete enabled route")
     for (action,a,ref),(event,b,test) in zip(off,on):
-        if action!=event or a["control"]!=1. or b["control"]!=0. or any(
+        if a.get("hidden",0)!=int(legs) or b.get("hidden",0)!=0:
+            raise ValueError("Unmatched leg control")
+        if calibrated(a)!=calibrated(b) or (calibrated(a) and any(abs(a[k]-b[k])>.01 for k in PROJECTION)):
+            raise ValueError("Unmatched projection")
+        if action!=event or a["control"]!=int(not legs) or b["control"]!=0. or any(
                 abs(a[k]-b[k])>.001 for k in ("t","x","y","z","pitch","yaw","fov")):
             raise ValueError("Unmatched lens")
         if action=="turn":
@@ -51,7 +84,10 @@ def compare(control,trial,root):
         def light(name):
             with Image.open(root/(name+".png")) as im:
                 return np.asarray(im.convert("L"),dtype=np.int16)
-        delta=light(test)-light(ref)
+        candidate,reference=light(test),light(ref)
+        if candidate.shape!=reference.shape:
+            raise ValueError("Unmatched image sizes")
+        delta=candidate-reference
         h,w=delta.shape
         for ident,series in paths.items():
             for low,high in zip(series,series[1:]):
@@ -80,7 +116,10 @@ def compare(control,trial,root):
         if len(hits)>=2 and math.dist(hits[0][1:3],hits[-1][1:3])>8:
             print(action,ident,hits)
             confirmed.add(action)
-    if not {"rock","idle"}<=confirmed:
+    if legs:
+        if not {"idle","side"}<=confirmed:
+            raise ValueError("Need moving leg highlights in the overhead and side views")
+    elif not {"rock","idle"}<=confirmed:
         raise ValueError("Need a moving highlight in both the rock and overhead views")
 
 

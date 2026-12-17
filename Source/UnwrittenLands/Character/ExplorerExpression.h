@@ -14,7 +14,7 @@ class UExplorerExpression;
 UENUM(BlueprintType)
 enum class EExplorerGesture : uint8
 {
-    Idle, Wave, Point, Look, Rest, Offered, Invited, Greeting, Portrait, HighFive, Handshake
+    Idle, Wave, Point, Look, Rest, Offered, Invited, Greeting, Portrait, HighFive, Handshake, Sit
 };
 
 UENUM(BlueprintType)
@@ -79,6 +79,8 @@ class UExplorerPoseLayer : public UAnimInstance
 public:
     TWeakObjectPtr<UExplorerExpression> Source;
     virtual void NativePostEvaluateAnimation() override;
+    double SeatDrop = 0.;
+    double SeatFloorZ = 0.;
 
 private:
     FExplorerSoleContact Soles[2];
@@ -86,6 +88,8 @@ private:
     FExplorerGestureState LastPose;
     double LastSample = 0.;
     double LastStrength = 0.;
+    double LastSit = 0.;
+    double PreviousSeatPhase = 0.;
     double IdleSeconds = 0.;
 };
 
@@ -112,6 +116,12 @@ public:
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Expression", meta=(ClampMin="2",ClampMax="20",Units="s"))
     float InvitationSeconds = 8.f;
+
+    // Local presentation readbacks from the most recent evaluated pose.
+    // No eye or cloak offsets are transmitted.
+    UFUNCTION(BlueprintPure, Category="Expression")
+    float SeatedAmount() const;
+    bool SeatedFloor(double& OutZ) const;
 
     UFUNCTION(BlueprintPure, Category="Expression")
     bool CanExpress() const;
@@ -185,6 +195,9 @@ private:
     UFUNCTION()
     void OnDriverChange(APawn* Walker, AController* Before, AController* After);
 
+    // Only authority probes the floor. Never ask a peer to supply a
+    // seat position, tilt or posture.
+    mutable double NextSeatProbe = 0.;
     TWeakObjectPtr<APlayerController> OwnerAtStart;
     TWeakObjectPtr<UExplorerPoseLayer> Layer;
 };

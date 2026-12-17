@@ -8,9 +8,13 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 ## Genesis Core, delegated refinement and parallel player experience
 
-In Windward, stop in moving water and turn across the stream. Watch how the wake changes around each boot. On land, look for temporary pressure in grass and tread marks on damp sand. [River research and measured profiles](docs/research/RIVER-PHYSICS.md) explain the limits of the current simulation.
+**Field Camera preview, Development build 080 onward** · Launch with `-FreeGaze -FieldCamera` for the optional camera walk. Press C to equip, tap the right mouse button to raise, click the left button for one picture, then tap the right button to lower and C to stow. F focuses on the subject. Hold Left Alt to look around in third person. Remap controls in Settings → Keybinds under View and Field camera. The regular launch keeps the stock view and O for quick photographs.
 
-Follow the small broken patches of foam past a stationary rock or an immersed boot. They move with the sampled current while the pressure crest can stay in place. Watch the smaller bubbles fade behind each patch as the channel responds to a passing shower. For authoring, the island's **Hydrology → Stream Foam** controls the local patch budget. Set it to zero to isolate the underlying water.
+[Project Confluence](docs/33-CONFLUENCE.md) tracks river flow, wave interaction and local water effects. The [camera handoff](docs/23-INTEGRATION.md) records the current experimental controls and who owns each integration point.
+
+In Windward, stop in moving water and look down across the stream. Small flecks peel off each shin and drift downstream even when you stand still. On land, look for temporary pressure in grass and tread marks on damp sand. [River research and measured profiles](docs/research/RIVER-PHYSICS.md) explain the limits of the current simulation.
+
+Stand still in the current, turn sideways and watch small bubbles break away from either side of each shin. Follow them downstream while the pressure crest stays beside the boot. Walk out in the rain, then turn your back to the wind to see the wet wool darken and the cape edges lift. For authoring, the island's **Hydrology → Stream Foam** controls the local patch budget. Set it to zero to isolate the underlying water.
 
 Hold forward, add a strafe key and then release it while continuing forward. The keyboard turn eases in and out. In the stream each immersed leg keeps its own ripple timing through changes in pace and direction.
 
@@ -18,7 +22,7 @@ In third person on Windward, run downwind, jump and turn back into the gusts. Tr
 
 **[Start the lead chat](docs/18-REFINEMENT-MISSIONS.md)** · [Run a slice](docs/12-CONTINUOUS-DEVELOPMENT.md) · [Deliver a playable build](docs/16-BUILD-PIPELINE.md)
 
-One persistent Genesis Core chat owns implementation and integration. At every playable slice it delegates Visual Fidelity and Optimization to its own Codex subagents using the same stable revision, queues a background package, and immediately starts the next slice. The subagents return focused changes to Core for integration. No separate user-managed refinement chats are required. Three additional scoped implementation tracks, Embodiment, Wayfinder and the owner-authorized Optimization Campaign, may run concurrently under Core's integration authority; see [parallel delivery](docs/22-PLAYER-EXPERIENCE-DELIVERY.md) and [The Living Horizon](docs/24-OPTIMIZATION-CAMPAIGN.md). Packaging runs independently, with a strict limit of **four versions including staging**.
+One persistent Genesis Core chat owns implementation and integration. At every playable slice it delegates Visual Fidelity and Optimization to its own Codex subagents using the same stable revision, queues a background package, and immediately starts the next slice. The subagents return focused changes to Core for integration. No separate user-managed refinement chats are required. Five additional scoped implementation tracks, Embodiment, Wayfinder, the owner-authorized Optimization Campaign, Field Camera and Free Gaze, may run concurrently under Core's integration authority; see [parallel delivery](docs/22-PLAYER-EXPERIENCE-DELIVERY.md) and [The Living Horizon](docs/24-OPTIMIZATION-CAMPAIGN.md). Packaging runs independently, with a strict limit of **four versions including staging**.
 
 The Woods and Meadows Windows Development build passed automated launch and movement checks. Trunks and boulders have simple collision. Grass and branches remain cosmetic. The host checks shared island identity before a second player joins.
 
@@ -48,6 +52,11 @@ These guides define intended development, not completed features. World developm
 | [27 · The Living Lens](docs/27-LIVING-LENS.md) | Perception-driven realization and one authoritative world |
 | [28 · Visibility and realization](docs/28-VISIBILITY-AND-REALIZATION.md) | Culling, streaming, simulation LOD and resource strategy catalog |
 | [29 · Living Lens qualification](docs/29-LIVING-LENS-QUALIFICATION.md) | O11.0–O11.11 delivery and P01–P16 stress benchmarks |
+| [30 · The Art of Discovery](docs/30-ART-OF-DISCOVERY.md) | First gameplay activity, parallel ownership and shared acceptance |
+| [31 · The Field Camera](docs/31-FIELD-CAMERA.md) | Physical equipment, photography, optics, capture and journal |
+| [32 · The Free Gaze](docs/32-FREE-GAZE.md) | Independent orbit, natural first person and camera transitions |
+
+The owner has prioritized physical photography and a natural camera experience as the next gameplay work, alongside ongoing world/fidelity/optimization. These are targets, not yet verified gameplay; existing quick photography remains supported.
 
 ## Founding documents
 
