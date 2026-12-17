@@ -25,6 +25,21 @@ Add `-ExplorerRidge` for the private refitted tunic. In stationary third person 
 * PASS Linden-face at 0339d7e with Hill. Add `-FittingMirror -PortraitStudy -PortraitPose -ExplorerShots -ExplorerDetail` to the fitting flags and run Tests/EmbodimentWardrobe.py in PIE. Verified active material, three tints, three hair settings, rejected malformed input, reset, perspective return, weather and a six-second smile. Sixteen weather samples. Simulated hair moisture went from zero to .761 and fell to .557 during clearing. The first tempest displacement was 1.723 cm. Lid tension reached .114 and returned to zero.
 * Local captures 02286–02314. Compare daylight in 02291, first rain in 02295, storm in 02299 and smile in 02307. At 45° and 69 cm, 02308 is the default and 02309 changes the iris only. Both eyes are open on the retake after the Willow blink. 02310 changes skin only, 02311 hair only, 02312 the cut, 02313 all six controls and 02314 restores the active fitting. The pose moves slightly between frames. The rim light on the right temple is still bright. A raised arc at the part and sharp ends of several locks remain visible.
 
+### Light on wet hair
+
+PASS Linden-movie and Linden-sheen with the same Linden editor module. Requests at 7136160 and f57e509 respectively. The later source-only changes to boot exposure and tests were not in the module. Uncontended runs with no material warnings or logged errors. Run Tests/EmbodimentReel.py with the play flags minus ExplorerBody and FaceControls, adding `-ExplorerShots -benchmark -fps=24`. For the control add `-LindenSheenControl`. Compare both logs with Tests/EmbodimentGlare.py, control first.
+
+* Local motion captures 02315–02626 and control 02643–02954. Both used a .52 cm inset, with LockDiffusion at 1 and 0 respectively. Thirteen matched readings for lens, simulated drift and moisture at one-second intervals. Hair moisture peaked at .708. The camera uses a 45° inspection lens. The silent H.264 copy of the first take decoded 312 frames at 1014 × 550 over 13 s, no drops or duplicates. Fixed-step capture does not measure real-time frame cost.
+* Median and peak percentage of sampled pixels with R ≥ 250, G ≥ 240 and B ≥ 210. Crown samples are frames 226–234, 73 × 58 pixels at (491,65). Temple samples are frames 251–263, 38 × 87 at (518,140). Frame indices begin at zero.
+
+| Finish | Crown median / peak | Temple median / peak |
+| --- | --- | --- |
+| Willow, previous cut | 3.873 / 4.251 | 2.148 / 2.632 |
+| Linden, diffusion off | 3.991 / 4.346 | 2.329 / 3.690 |
+| Linden, diffusion on | .756 / 2.598 | 0 / 0 |
+
+The matched inset comparison also lowered the median 95th percentile luma in the crown sample from 240.979 to 231.500 and at the temple from 235.503 to 221.483. This measures those fixed rectangles in the final image only. The locks still flare gold outside the selected threshold. Compare 02574 against 02902 for the same camera instant and 02466 for the shadowed cheek and fringe. A few foreground raindrops obscure parts of the portrait. See [the proposed adjustment for Core](Inspection.md).
+
 ## Integration and rollback
 
 The existing material slot and modular wardrobe stay in place. Carry the portrait and referenced texture in any Core-approved cook. Roll back the look by substituting `-ExplorerWillow` for `-ExplorerLinden`. Omit `-ExplorerRidge` to restore Hill. Remove the opt-in flags to use the original production path. No default map, shared controller, input, packaging or world changes here.
