@@ -6,11 +6,11 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **Genesis • 2026-12-16** · Windward runs in Unreal Engine 5.9. Walk downhill through the spruces to the cove, switch into first person and follow the beach. See [test evidence and limitations](docs/STATUS.md).
 
-## One lead Codex chat, two delegated refinement agents
+## Genesis Core, delegated refinement and parallel player experience
 
 **[Start the lead chat](docs/18-REFINEMENT-MISSIONS.md)** · [Run a slice](docs/12-CONTINUOUS-DEVELOPMENT.md) · [Deliver a playable build](docs/16-BUILD-PIPELINE.md)
 
-One persistent Genesis Core chat owns implementation and integration. At every playable slice it delegates Visual Fidelity and Optimization to its own Codex subagents using the same stable revision, queues a background package, and immediately starts the next slice. The subagents return focused changes to Core for integration. No separate user-managed refinement chats are required. Packaging runs independently, with a strict limit of **four versions including staging**.
+One persistent Genesis Core chat owns implementation and integration. At every playable slice it delegates Visual Fidelity and Optimization to its own Codex subagents using the same stable revision, queues a background package, and immediately starts the next slice. The subagents return focused changes to Core for integration. No separate user-managed refinement chats are required. Two additional scoped implementation tracks, Embodiment and Wayfinder, may run concurrently under Core's integration authority; see [parallel delivery](docs/22-PLAYER-EXPERIENCE-DELIVERY.md). Packaging runs independently, with a strict limit of **four versions including staging**.
 
 The Woods and Meadows Windows Development build passed automated launch and movement checks. Trunks and boulders have simple collision. Grass and branches remain cosmetic. The host checks shared island identity before a second player joins.
 
@@ -23,6 +23,17 @@ The Woods and Meadows Windows Development build passed automated launch and move
 | [16 · Build pipeline](docs/16-BUILD-PIPELINE.md) | Queue, rotate, smoke-test and publish a Windows build |
 | [17 · Resource coordination](docs/17-RESOURCE-COORDINATION.md) | Protect play sessions, editor work, disk space and benchmarks |
 | [18 · Refinement missions](docs/18-REFINEMENT-MISSIONS.md) | Launch the single lead chat; use the two internal delegation templates |
+
+## Player experience design (new parallel tracks)
+
+These guides define intended development, not completed features. World development continues independently.
+
+| Guide | Scope |
+|---|---|
+| [19 · Game design and feel](docs/19-GAME-DESIGN-FEEL.md) | Exploration, emotional experience, visual identity and shared discovery |
+| [20 · Embodiment](docs/20-EMBODIMENT.md) | Character, movement, animation, appearance and environmental response |
+| [21 · Wayfinder](docs/21-WAYFINDER.md) | Native UI, menus, settings, journal, instruments and photography |
+| [22 · Player experience delivery](docs/22-PLAYER-EXPERIENCE-DELIVERY.md) | Independent milestones, source/asset ownership, integration and resource coordination |
 
 ## Founding documents
 

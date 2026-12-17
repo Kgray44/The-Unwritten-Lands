@@ -1,5 +1,7 @@
 # Player, cameras and cooperative architecture
 
+For expanded physical presence and interface targets, see [Embodiment](20-EMBODIMENT.md), [Wayfinder](21-WAYFINDER.md) and [parallel delivery](22-PLAYER-EXPERIENCE-DELIVERY.md). This guide retains the binding architectural constraints; new milestones do not replace the existing working pawn, authority or save contracts.
+
 ## Character
 Start with UE template ACharacter/CharacterMovement, existing animations, capsule collision and Enhanced Input. Proposed controls WASD, mouse, Space jump, Shift sprint, Ctrl crouch, V toggle view, wheel third-person distance, Esc pause/quit, F6 hide HUD, F8 diagnostics. Basic movement first; add extras progressively and document implemented bindings. Make input mappings, sensitivity, movement speeds, sprint and camera config editable. Gamepad later or template support if already available.
 

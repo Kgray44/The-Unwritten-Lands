@@ -2,6 +2,8 @@
 
 A world whose creators can still get lost in it. Start as an open-world walking experience, then grow through systems rather than scripted content. One game should accommodate quiet shared discovery, technically ambitious expeditions, or solo exploration. A meaningful home and a challenging expedition are different uses of the same systems, not separate game modes.
 
+The companion design guide [Game design and feel](19-GAME-DESIGN-FEEL.md) develops these pillars into character and interface decisions, with independent implementation tracks in guides [20](20-EMBODIMENT.md), [21](21-WAYFINDER.md) and [22](22-PLAYER-EXPERIENCE-DELIVERY.md).
+
 ## Pillars
 - Discovery: hidden seed, unknown geography, curiosity-driven destinations, a map that is revealed through exploration eventually.
 - Beauty: grounded materials, coastal wilderness, weather, light, environmental sound, readable scale, natural imperfections. Aim for the feeling of a living place rather than an asset showcase.
