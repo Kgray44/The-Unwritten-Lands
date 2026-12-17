@@ -6,6 +6,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/SceneComponent.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "SceneView.h"
@@ -19,8 +20,8 @@
 
 namespace FreeGazeProbe
 {
-// Use two already registered components as identities. No equipment,
-// screenshots, actor creation or lasting changes to either component.
+// Normal requests use existing components as identities. The teardown case
+// destroys only its own transient scene component.
 static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step)
 {
     auto* Owner = Pawn.GetCapsuleComponent();
@@ -93,6 +94,33 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         if (!Profile->Apply(Next)) return false;
         Profile->ReadProfile();
         return Profile->Options.Encode()==Next.Encode();
+    }
+    if (Step==TEXT("attach") || Step==TEXT("detach"))
+    {
+        if (Pawn.GetWorld()->GetNetMode()!=NM_Standalone) return false;
+        // An empty scene component exercises real UObject retirement between a
+        // camera update and a consumer read, without touching any fitted parts.
+        static TWeakObjectPtr<USceneComponent> Temporary;
+        if (Step==TEXT("attach"))
+        {
+            if (Temporary.IsValid()) return false;
+            auto* Part = NewObject<USceneComponent>(&Pawn,NAME_None,RF_Transient);
+            Part->SetupAttachment(Pawn.GetRootComponent());
+            Part->RegisterComponent();
+            Temporary = Part;
+            return Camera.Request(Part,Spec,Token)==EGazePhase::Accepted;
+        }
+        auto* Part = Temporary.Get();
+        if (!Part || Part->GetOwner()!=&Pawn) return false;
+        FGazeIntent Intent;
+        FreeGaze::FViewPair Views;
+        const bool Valid = Camera.Observe(Part,Token,Eye)==EGazePhase::Ready &&
+            Eye.HorizontalFov==36.f && Camera.ReadFrusta(Intent,Views) && Intent.bEquipment;
+        Part->DestroyComponent();
+        return Valid && !Temporary.IsValid() &&
+            Camera.Observe(Part,Token,Eye)==EGazePhase::Rejected && !Camera.Update(Part,Token,Spec) &&
+            !Camera.Release(Part,Token) && !Camera.ReadFrusta(Intent,Views) &&
+            !Intent.bEquipment && !Views.Current.Frustum.Valid && !Views.Predicted.Frustum.Valid;
     }
     if (Step==TEXT("acquire"))
     {

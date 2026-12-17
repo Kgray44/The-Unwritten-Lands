@@ -648,6 +648,10 @@ bool UFreeGazeCamera::ReadIntent(FGazeIntent& Out, FSceneViewProjectionData& Pro
     Projection = {};
     if (bReset || bProjectionDirty || !Walker.IsValid() || Walker.Get()!=ActiveWalker() || Last.Frame!=GFrameCounter)
         return false;
+    // The instrument may have been removed after ModifyCamera committed
+    // this view. Do not advertise its optics or predicted frustum again.
+    if (Intent.bEquipment && (!Instrument.IsValid() || !Instrument->IsRegistered() ||
+        Instrument->GetOwner()!=Walker.Get())) return false;
     const auto& Cached = CameraOwner->GetCameraCacheView();
     if (!Cached.Rotation.Equals(Last.Rotation,.01) ||
         !FMath::IsNearlyEqual(Cached.FOV,Last.HorizontalFov,.01f)) return false;

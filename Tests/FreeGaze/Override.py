@@ -1,5 +1,5 @@
 """Use a disposable solo Windward session with -FreeGaze -GazeProbe -benchmark -fps=60.
-Require the eleven native GAZE_PROBE PASS records as well as the end marker.
+Require the fifteen native GAZE_PROBE PASS records as well as the end marker.
 """
 import time
 import traceback
@@ -94,6 +94,18 @@ def tick(dt):
         elif frame == 189:
             test("cut")
         elif frame == 220:
+            assert abs(angle-90) < .1 and gap > 200 and not gear.near_body
+            test("attach")
+        elif frame == 252:
+            assert abs(angle-36) < .1 and gear.near_body
+            test("detach")
+        elif frame == 286:
+            assert abs(angle-90) < .1 and gap > 200 and not gear.near_body
+            test("acquire")
+        elif frame == 318:
+            assert abs(angle-36) < .1 and gear.near_body
+            test("release")
+        elif frame == 350:
             assert abs(angle-90) < .1 and gap > 200 and not gear.near_body
             finish("PASS")
         frame += 1
