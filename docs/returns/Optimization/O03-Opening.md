@@ -211,3 +211,19 @@ Raw indices start at zero. The first 76 rows of 051-Pair accounted for 9.385 sec
 UE 5.9 SceneVisibility.cpp wraps a dynamic mesh pipe wait in the visibility scope. Tasks can run during the wait. SceneRendering.cpp measures DrawSceneCommand_StartDelay from enqueue to render callback start. These scopes overlap work on other threads and can cover different frames. Do not add them. The five 052-Pair hitches instead fell before sprint release, with 13.48–14.81 ms GPUTime. Trace the scheduler, tasks and CSV workload separately there. Route inputs match, but observed travel varied from 14.74 to 16.01 m.
 
 **NOT RUN** for a controlled intervention. On the same v4 build, alternate the ordinary shadow path and the existing temporary NoCloudShadow control, with identical mip observers. Verify every directional light in each PIE world, keep cloud volume and quality fixed, and separate startup cache conditions. Capture an untreated slow start before drawing conclusions from a smooth control. Revert the diagnostic by omitting the flag and restarting the test editor. No reduced-shadow setting is recommended for play.
+
+## 053 · Shadow pulse and a separate physics wait
+
+**PASS** for the command, readback, restoration and CSV sequence. 053-Pair and 053-Pulse both used ReachAudit and CloudMips. Their retained p95 frame / GPU times were 24.45 / 17.36 ms across 588 rows and 27.23 / 17.33 across 573. Both had seven rows over 33.3 ms. Neither reproduced the severe cloud episode. The ordinary 052 reference omitted both observers.
+
+| 053-Pulse raw rows | Requested shadow map | Median frame / GPU ms | Median shadow / cloud ms |
+|---|---|---:|---:|
+| 0–23 | On | 23.13 / 17.16 | 0.859 / 0.516 |
+| 24–59 | Off | 24.87 / 13.53 | 0 / 0.516 |
+| 60–81 | Restored | 24.08 / 14.93 | 0.608 / 0.585 |
+
+The process-wide console variable changed at CSV times 0.596277 and 1.502272 s. World ages were 0.6061 and 1.5194 s. Shadow time was zero at raw rows 26–61. Positive cloud volume persisted in all 36 rows. The two-row offsets are measured here only. Rows 36 and 41 exceeded 33.3 ms despite zero reported cloud-shadow time. Time, weather and background activity change during this intervention. It cannot estimate an equivalent-quality saving. Leave the default shadows enabled.
+
+In the independent 053-Pair run, five consecutive slow rows 337–341 fell between the wind toggles. GPU time stayed within 13.87–14.38 ms. At row 337 physics worker time reached 39.20 ms and the game thread's wait for physics reached 38.63 ms. GameThreadTime peaked locally at 80.05 ms there, while FrameTime reached 70.61 ms on row 338. The two physics counters both exceeded 5 ms on 337–339. Local memory stayed around 4,957 MiB with 626–713 MiB headroom. A separate row 167 coincided with a budget contraction to about 485 MiB headroom. No eviction was established.
+
+Across the prior 31 captures and these two diagnostics, the physics counters were jointly reported on 18,964 retained rows. Both exceeded 5 ms together on 11. Seven of the 11 rows and nine of their successors exceeded 33.3 ms. The two sets can overlap. **NOT RUN** for causal attribution. Use a bounded CPU, scheduling and TaskGraph trace covering 6.5–7.6 s and identify both PIE worlds. Keep the untraced control. Avoid changing physics, material or shadow quality on these observations alone.

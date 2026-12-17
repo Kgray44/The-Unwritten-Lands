@@ -203,3 +203,17 @@ Optimization lead on `codex/optimization-trials` owns the readers. The separate 
 | [O10](O10.md#051-and-052--separate-reference-worlds-and-camera-diagnostics) | **PASS** for 125 offline tests, 31 matched identities and the separate lens diagnostic | Carry the reference recipe, source revision and control flags into every comparison |
 
 Omit the optional diffs to retain Core behavior. The offline readers change no runtime settings. **NOT RUN** for linked trials, controlled startup, sustained gameplay and owner acceptance. Storage admission checks cover participating local writes only. They cannot stop external applications, cloud jobs or processes that did not load the rule.
+
+## 053 · Core integration and measured diagnostics
+
+Optimization lead on `codex/optimization-trials` returned 7bb8419. Independent Fidelity and Optimization reviews covered [Core 053](https://github.com/Kgray44/The-Unwritten-Lands/commit/44029faa03bd4a4e996c82a98852f9b9d278049d) and 052 on the v4 paired Tempest route. Both returned. The flags changed. The Moonlit Waters issue remains open. Direct-night controls had zero runoff while the full sequence reached night with 0.677 runoff. Match the full sequence, local state and crop on each of the six night frames before assigning cause.
+
+| Return | Evidence | Next action |
+|---|---|---|
+| [O02](O02.md#053--core-adopted-the-segment-table) · [#17](https://github.com/Kgray44/The-Unwritten-Lands/pull/17) | **PASS** for exact adoption of Terms.h and sampled v3/v4 comparisons. One PIE creek observation fell 3.35 ms, preview rose 0.07 ms | Keep Core's immediate control and collect alternating repeats |
+| [O02 / O05](https://github.com/Kgray44/The-Unwritten-Lands/blob/ec2f709e9e49c09b0c64c48a2287902f0ab56683/docs/returns/Optimization/O02-Runoff.md#052--gravel-and-tidal-seams) · ec2f709 | **PASS** for 38,592 detached seam samples including 2,520 with a displaced corner | Preserve Core's new segment table when testing the page lookup |
+| [O03 / O07](O03-Opening.md#053--shadow-pulse-and-a-separate-physics-wait) | **FAIL** for smooth pacing. The cloud stall did not recur. A separate five-frame hitch group coincided with physics waits | Capture worker and scheduling evidence at 6.5–7.6 s |
+| [O09](O09.md#052--shutdown-recurrence) · [#18](https://github.com/Kgray44/The-Unwritten-Lands/pull/18) | **PASS** for 13 closed smokes and v4 material isolation. Shutdown remains slow | Isolate the 42-second teardown interval |
+| [O10](O10.md#053--audit-and-pulse-isolation) | **PASS** for 130 offline tests and separate pulse, lens and ordinary readers | Retain uninstrumented controls and report actual onset and recovery |
+
+Core owns publication and rollback. Omit the diagnostic switches to retain the integrated behavior. **NOT RUN** for sustained qualification, a linked grid trial or a repeatable game speedup. The local reserve check cannot control other applications, cloud tasks or processes that did not load it.
