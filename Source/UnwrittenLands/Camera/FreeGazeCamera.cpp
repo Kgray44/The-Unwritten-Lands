@@ -272,7 +272,22 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         }
     }
     const FVector Here = Pawn->GetActorLocation();
-    if (Walker.Get()!=Pawn || !Arm.IsValid() || Dt>.5f ||
+    // A long frame alone should not lower a stationary photographer's lens.
+    // Recheck current geometry and optics and mark a prediction cut. Explicit
+    // travel, modal entry and possession changes have already revoked ownership.
+    if (Dt>.5f && FreeGaze::KeepLensAfterGap(Dt,(Here-Previous).SizeSquared(),
+            Walker.Get()==Pawn && Arm.IsValid(), Instrument.IsValid() &&
+            Instrument->IsRegistered() && Instrument->GetOwner()==Pawn))
+    {
+        bReset = true;
+        bReady = false;
+        bProjectionDirty = true;
+        bHeld = false;
+        Orbit = FRotator::ZeroRotator;
+        Ahead = FVector::ZeroVector;
+        Sprint = LeanRoom = 0.;
+    }
+    else if (Walker.Get()!=Pawn || !Arm.IsValid() || Dt>.5f ||
         (Here-Previous).SizeSquared()>FMath::Square(120.+1200.*Dt))
     {
         Discontinuity();

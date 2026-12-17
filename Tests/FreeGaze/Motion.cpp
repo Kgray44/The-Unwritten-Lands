@@ -7,6 +7,17 @@ using namespace FreeGaze;
 
 int main()
 {
+    for (double Gap : {.501,.75,1.5,2.})
+    {
+        assert(KeepLensAfterGap(Gap,0.,true,true));
+        assert(KeepLensAfterGap(Gap,1.,true,true));
+        assert(!KeepLensAfterGap(Gap,1.01,true,true));
+        assert(!KeepLensAfterGap(Gap,0.,false,true));
+        assert(!KeepLensAfterGap(Gap,0.,true,false));
+        assert(!KeepLensAfterGap(Gap,std::numeric_limits<double>::quiet_NaN(),true,true));
+    }
+    assert(!KeepLensAfterGap(.5,0.,true,true));
+    assert(!KeepLensAfterGap(std::numeric_limits<double>::infinity(),0.,true,true));
     // A six-frame 60 Hz release and reversal predict the same inspection
     // and sprint weights as two 100 ms forecasts. Forecasts do not move V.
     double Lens=45., Speed=1.;
