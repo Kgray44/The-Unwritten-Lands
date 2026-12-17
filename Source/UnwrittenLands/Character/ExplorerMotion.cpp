@@ -1,4 +1,5 @@
 #include "ExplorerMotion.h"
+#include "ExplorerGear.h"
 
 #include "Animation/AnimInstance.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -57,9 +58,23 @@ void UExplorerMotion::TickComponent(float Delta, ELevelTick Type, FActorComponen
     // Scope the rate adjustment to the in-place locomotion graph. Yield to
     // custom playback rates, authored montages and new animation classes.
     auto* Anim = Mesh->GetAnimInstance();
-    const bool Visible = Mesh->WasRecentlyRendered(.18f) && !(Mesh->bOwnerNoSee && Walker->IsLocallyControlled());
+    // First person hides only the owner's leader, not the walking body.
+    // Match gait to the same skeletal clock without adding another graph.
+    const bool HiddenOwner = Mesh->bOwnerNoSee && Walker->IsLocallyControlled();
+    const USkeletalMeshComponent* Display = Mesh.Get();
+    if (HiddenOwner)
+    {
+        if (!LocalGear.IsValid()) LocalGear = Walker->FindComponentByClass<UExplorerGear>();
+        const auto* Near = bFitNearStride && LocalGear.IsValid() ? LocalGear->NearBody.Get() : nullptr;
+        Display = IsValid(Near) && Near->IsRegistered() && Near->IsVisible() &&
+            Near->GetAttachParent()==Mesh.Get() ? Near : nullptr;
+    }
+    const bool Visible = Display && Display->WasRecentlyRendered(.18f);
+    // A glance above the horizon must not slow the legs on the first
+    // frame back. Foot traces and lean still require visible geometry.
+    const bool Playing = Visible || (HiddenOwner && Display);
     static const FName Unarmed(TEXT("ABP_Unarmed_C"));
-    const bool CanScale = bMatchSprint && Visible && Anim && Anim->GetClass()->GetFName() == Unarmed &&
+    const bool CanScale = bMatchSprint && Playing && Anim && Anim->GetClass()->GetFName() == Unarmed &&
         !Anim->IsAnyMontagePlaying() && !Walker->IsPlayingRootMotion() && !Walker->bIsCrouched;
     if (Visible && Mesh->GetPredictedLODLevel() <= 1 && Anim && Anim->GetClass()->GetFName() == Unarmed &&
         !Anim->IsAnyMontagePlaying() && !Walker->IsPlayingRootMotion() && !Walker->bIsCrouched &&

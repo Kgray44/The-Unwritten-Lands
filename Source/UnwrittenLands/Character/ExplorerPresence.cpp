@@ -200,9 +200,49 @@ void UExplorerEyesTrial::BeginPlay()
 void UExplorerEyesTrial::EndPlay(const EEndPlayReason::Type Reason)
 {
     if (OriginalArm > 0.f) SetPortrait(false);
+    RestoreCamera();
     if (Boom.IsValid()) Boom->RemoveTickPrerequisiteComponent(this);
     if (Gear.IsValid()) Gear->ShowNearBody(false);
     Super::EndPlay(Reason);
+}
+
+// Session-only fitting on the existing spring arm. Capture its live socket
+// once, before any lateral shift, and yield to later external camera edits.
+void UExplorerEyesTrial::PreviewCamera(float DistanceCm, float ShoulderCm, bool bSteady)
+{
+    auto* Walker=Cast<ACharacter>(GetOwner());
+    auto* PC=Walker ? Cast<APlayerController>(Walker->GetController()) : nullptr;
+    if (!PC || !PC->IsLocalController() || PC->GetViewTarget()!=Walker || !Boom.IsValid() ||
+        Walker->GetNetMode()!=NM_Standalone || !Walker->GetMesh() || Walker->GetMesh()->bOwnerNoSee ||
+        Boom->TargetArmLength<=.01f || !FMath::IsFinite(DistanceCm) || !FMath::IsFinite(ShoulderCm)) return;
+    auto* View=ULocalPlayer::GetSubsystem<UExplorerFraming>(PC->GetLocalPlayer());
+    if (!View) return;
+    if (OriginalArm>0.f) SetPortrait(false);
+    if (BaseArm<=0.f)
+    {
+        CameraOwner=PC;
+        BaseArm=LastArm=Boom->TargetArmLength;
+        BaseSocket=LastSocket=Boom->SocketOffset;
+        View->ResetFraming();
+        View->Follow(Walker,BaseArm,BaseSocket,false,0.f);
+    }
+    View->PreviewFraming(DistanceCm,ShoulderCm,bSteady);
+}
+
+void UExplorerEyesTrial::RestoreCamera()
+{
+    if (BaseArm<=0.f) return;
+    if (OriginalArm>0.f) SetPortrait(false);
+    if (Boom.IsValid() && Boom->TargetArmLength==LastArm && Boom->SocketOffset==LastSocket)
+    {
+        Boom->TargetArmLength=BaseArm;
+        Boom->SocketOffset=BaseSocket;
+    }
+    if (CameraOwner.IsValid())
+        if (auto* View=ULocalPlayer::GetSubsystem<UExplorerFraming>(CameraOwner->GetLocalPlayer()))
+            View->ResetFraming();
+    BaseArm=0.f;
+    CameraOwner.Reset();
 }
 
 // The optional solo fitting uses the same spring arm and right-button lens.
@@ -249,6 +289,23 @@ void UExplorerEyesTrial::TickComponent(float Delta, ELevelTick Type, FActorCompo
         PC->GetViewTarget() != Walker || Boom->TargetArmLength <= .01f || Walker->GetVelocity().SizeSquared() > 4.))
         SetPortrait(false);
     if (!Gear.IsValid()) return;
+    if (BaseArm>0.f && OriginalArm<=0.f)
+    {
+        if (!PC || CameraOwner.Get()!=PC || PC->GetViewTarget()!=Walker || !Boom.IsValid() ||
+            !PC->IsLocalController() || !Walker->GetMesh()) RestoreCamera();
+        else if (!Walker->GetMesh()->bOwnerNoSee && Boom->TargetArmLength>.01f)
+        {
+            const bool bUnchanged=Boom->TargetArmLength==LastArm && Boom->SocketOffset==LastSocket;
+            const bool bReturned=Boom->TargetArmLength==BaseArm && Boom->SocketOffset==BaseSocket;
+            if (!bUnchanged && !bReturned) RestoreCamera();
+            else if (auto* View=ULocalPlayer::GetSubsystem<UExplorerFraming>(PC->GetLocalPlayer()))
+            {
+                const auto Frame=View->Follow(Walker,BaseArm,BaseSocket,false,Delta);
+                Boom->TargetArmLength=LastArm=Frame.ArmLength;
+                Boom->SocketOffset=LastSocket=Frame.SocketOffset;
+            }
+        }
+    }
     if (!Boom.IsValid() || !PC || !PC->IsLocalController() || PC->GetViewTarget() != Walker ||
         !Walker->GetMesh() || !Walker->GetMesh()->bOwnerNoSee || Boom->TargetArmLength > .01f)
     {

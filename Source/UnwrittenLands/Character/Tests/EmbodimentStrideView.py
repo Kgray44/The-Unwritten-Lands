@@ -23,12 +23,65 @@ class SameStride(course.Course):
         self.dress = pawn.get_component_by_class(u.ExplorerWardrobe)
         self.gear = pawn.get_component_by_class(u.ExplorerGear)
         self.stage = 0
+        self.fitting = "-FitCamera" in args
+        self.fit_step = 0
+        self.arm = pawn.get_component_by_class(u.SpringArmComponent)
         self.spans = []
         self.contacts = []
         self.previous = None
         self.samples = []
         self.slip = []
         assert self.motion and self.dress and self.gear
+        if "-LegacyStride" in args:
+            self.motion.set_editor_property("fit_near_stride", False, u.PropertyAccessChangeNotifyMode.NEVER)
+
+    def preview(self, now):
+        def arm():
+            return self.arm.get_editor_property("target_arm_length")
+
+        def offset():
+            return self.arm.get_editor_property("socket_offset").copy()
+
+        def fit(distance, shoulder, tolerance=.02):
+            assert abs(arm()-distance) < tolerance, arm()
+            assert (offset()-self.socket-u.Vector(0,shoulder,0)).length() < tolerance, offset()
+
+        def request(name):
+            u.SystemLibrary.execute_console_command(self.world, "Wanderer "+name, self.pc)
+
+        if now-self.start < .59:
+            return
+        assert self.pawn == self.pc.get_view_target()
+        if self.fit_step == 0:
+            self.length, self.socket = arm(), offset()
+            request("camera 395 27")
+        elif self.fit_step == 1:
+            fit(395, 27, .2)
+            request("camera 155 broken")
+        elif self.fit_step == 2:
+            fit(395, 27)
+            request("portrait")
+            assert abs(arm()-99.) < .01
+        elif self.fit_step == 3:
+            request("follow")
+            fit(395, 27)
+            request("camera 635 -67 steady")
+        elif self.fit_step == 4:
+            fit(600, -55)
+            self.pc.toggle_view()
+        elif self.fit_step == 5:
+            assert self.gear.near_body and arm() < .01
+            request("camera 260 10")
+            self.pc.toggle_view()
+        elif self.fit_step == 6:
+            assert not self.gear.near_body
+            fit(600, -55)
+            request("camera reset")
+            fit(self.length, 0)
+            u.log(f"EMBODY_FOLLOW PASS arm={self.length:.1f} easing, clamp, invalid input, portrait, V and reset")
+            self.fitting = False
+        self.start = now
+        self.fit_step += 1
 
     def tick(self, pawn):
         assert pawn == self.pawn and pawn.get_controller() == self.pc
@@ -39,6 +92,9 @@ class SameStride(course.Course):
         assert abs(point.y-18000.) < 2. and point.z > 16000 and point.x < 2550.
         speed = pawn.get_velocity().length()
         if self.state == "settle":
+            if self.fitting:
+                self.preview(now)
+                return
             if elapsed < .8:
                 return
             self.pc.set_control_rotation(u.Rotator(roll=0, pitch=-12, yaw=0))
@@ -52,6 +108,11 @@ class SameStride(course.Course):
                 return
             assert speed < 1 and pawn.mesh.get_editor_property("global_anim_rate_scale") == 1
             assert self.motion.contacts <= self.motion.support_checks
+            assert len(self.spans)==3 and self.spans[0] > 1.16 and self.spans[2] > 1.16, self.spans
+            if "-LegacyStride" in args:
+                assert self.spans[1] == 1. and self.contacts[1] <= 1, self.contacts
+                course.finish("PASS measured the near-view cadence gap in the comparison configuration")
+                return
             assert all(1.16 < rate < 1.20 for rate in self.spans), self.spans
             assert self.contacts[1] > 1, self.contacts
             course.finish("PASS same stride, support and speed through two camera changes")

@@ -22,7 +22,14 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick) override;
     void SetPortrait(bool bEnable);
+    void PreviewCamera(float DistanceCm, float ShoulderCm, bool bSteady);
+    void RestoreCamera();
 private:
+    TWeakObjectPtr<APlayerController> CameraOwner;
+    FVector BaseSocket = FVector::ZeroVector;
+    FVector LastSocket = FVector::ZeroVector;
+    float BaseArm = 0.f;
+    float LastArm = 0.f;
     TWeakObjectPtr<APlayerController> PortraitOwner;
     FRotator OriginalLook = FRotator::ZeroRotator;
     FVector OriginalSocket = FVector::ZeroVector;

@@ -16,6 +16,8 @@ public:
 
     UPROPERTY(EditDefaultsOnly, Category="Stride")
     bool bMatchSprint = true;
+    UPROPERTY(EditDefaultsOnly, Category="Stride")
+    bool bFitNearStride = true;
     UPROPERTY(EditDefaultsOnly, Category="Stride", meta=(ClampMin="100", ClampMax="900"))
     float JogSpeed = 500.f;
     UPROPERTY(EditDefaultsOnly, Category="Stride", meta=(ClampMin="1", ClampMax="1.35"))
@@ -59,6 +61,7 @@ protected:
 
 private:
     TWeakObjectPtr<USkeletalMeshComponent> Mesh;
+    TWeakObjectPtr<class UExplorerGear> LocalGear;
     ExplorerDynamics::FFootPlant LeftPlant, RightPlant;
     ExplorerDynamics::FBalance Balance;
     FVector PreviousVelocity = FVector::ZeroVector;

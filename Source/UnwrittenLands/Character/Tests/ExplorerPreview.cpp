@@ -33,6 +33,17 @@ static void TryOn(const TArray<FString>& Args, UWorld* World)
     auto* Wardrobe=Pawn->FindComponentByClass<UExplorerWardrobe>();
     if (!Wardrobe || Args.IsEmpty()) return;
     const FString Choice=Args[0].ToLower();
+    if (Choice==TEXT("camera"))
+    {
+        auto* Eyes=Pawn->FindComponentByClass<UExplorerEyesTrial>();
+        if (!Eyes) return;
+        if (Args.Num()==2 && Args[1].Equals(TEXT("reset"),ESearchCase::IgnoreCase))
+            Eyes->RestoreCamera();
+        else if ((Args.Num()==3 || (Args.Num()==4 && Args[3].Equals(TEXT("steady"),ESearchCase::IgnoreCase))) &&
+                 Args[1].IsNumeric() && Args[2].IsNumeric())
+            Eyes->PreviewCamera(FCString::Atof(*Args[1]),FCString::Atof(*Args[2]),Args.Num()==4);
+        return;
+    }
     FExplorerAppearance Look=Wardrobe->Appearance;
     if (Args.Num()==2)
     {
@@ -75,7 +86,7 @@ static void TryOn(const TArray<FString>& Args, UWorld* World)
 
 static FAutoConsoleCommandWithWorldAndArgs FittingCommand(
     TEXT("Wanderer"),
-    TEXT("Solo editor preview. portrait|follow with ExplorerBody, skin|eyes|hair RRGGBB, reset colors with reset, wear base|road|outfit, try wave|point|look|rest."),
+    TEXT("Solo editor preview. portrait|follow with ExplorerBody, camera distance shoulder [steady] or camera reset, skin|eyes|hair RRGGBB, reset colors with reset, wear base|road|outfit, try wave|point|look|rest."),
     FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&TryOn));
 
 } // namespace ExplorerPreview
