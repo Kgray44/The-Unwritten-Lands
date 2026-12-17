@@ -186,16 +186,22 @@ def tick(dt):
                         a,b,c = (sheet[21*j+side][0] for j in (14,17,20))
                         edge.extend((c,b-.5*(a+c)))
                     u.log(f"EMBODY_EDGE i={index} samples="+",".join(f"{v:.4f}" for v in edge))
+                    # Convert the actual rendered panel back into socket
+                    # space for comparison with earlier captures. Keep all
+                    # triangle, ordering and clearance tests in mesh space.
+                    axis = pawn.mesh.get_socket_location("upperarm_r")-pawn.mesh.get_socket_location("upperarm_l")
+                    shoulders = math.degrees(math.atan2(axis.y,axis.x))-90.
+                    relative = math.radians(dress.cloak.get_world_rotation().yaw-shoulders)
+                    c,s = math.cos(relative),math.sin(relative)
                     if stride:
-                        # Transform the submitted surface out of its rotating
-                        # shoulder space for measurements relative to the runner.
                         base = pawn.get_actor_transform().inverse_transform_location(dress.cloak.get_world_location())
-                        angle = (dress.cloak.get_world_rotation().yaw-pawn.get_actor_rotation().yaw+180.)%360.-180.
+                        angle = (shoulders-pawn.get_actor_rotation().yaw+180.)%360.-180.
                         u.log(f"EMBODY_SWING i={index} yaw={angle:.5f} origin={base.x:.4f},{base.y:.4f},{base.z:.4f}")
                     # Five vertical strips at equal material intervals.
                     # Curvature relative to each chord excludes rigid swing.
                     strips = (v for col in (0,5,10,15,20) for row in range(0,21,2)
-                              for v in sheet[row*21+col])
+                              for x,y,z in (sheet[row*21+col],)
+                              for v in (c*x-s*y,s*x+c*y,z))
                     u.log(f"EMBODY_FALL i={index} strips="+",".join(f"{v:.3f}" for v in strips))
                     collisions,area = survey(sheet,list(section[1])[:2400])
                     first_pair = ",".join(map(str,collisions[0])) if collisions else "-"
