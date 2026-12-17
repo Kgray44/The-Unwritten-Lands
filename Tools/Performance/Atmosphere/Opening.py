@@ -299,7 +299,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
           budget_probe=False, creek_flow=False, reach=None, glint_control=False, creek_lens=False,
           shadow_pulse=False, drift_probe=False, fir_arm=None, facet_saved=False, outlet_saved=False,
           field_grass=False, meadow_pulse=False, steady=None, require_jet=False, require_rain=False,
-          rain_trial=None, require_foam=False):
+          rain_trial=None, require_foam=False, require_water=False):
     require(not require_jet or outlet_saved)
     require(steady is None or (steady in ("direct", "reverse") and not meadow_pulse))
     meadow_pulse = meadow_pulse or steady is not None
@@ -307,7 +307,9 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     require(not meadow_pulse or (outlet_saved and not field_grass))
     require(not field_grass or outlet_saved)
     require(not facet_saved or drift_probe)
-    require(not outlet_saved or (drift_probe and not facet_saved and not shadow_pulse))
+    require(not outlet_saved or (drift_probe and not facet_saved))
+    if outlet_saved and shadow_pulse:
+        require(require_water and require_foam and not (field_grass or meadow_pulse or steady))
     if view_audit:
         require(not any((cloud_mips, budget_probe, creek_flow, shadow_pulse, glint_control, creek_lens,
                          drift_probe)) and all(v is None for v in (reach, prelude, soil_arm, fir_arm)))
@@ -383,7 +385,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         report = SteadyMeadow.analyze(text, scene["pulses"], header, rows, records, steady)
         report["budget_coverage"] = Gaps.account(header, rows)
         report["rain_frames"] = RainFrames.analyze(text, header, rows, paired=True, required=require_rain,
-                                                   trial=rain_trial)
+                                                   trial=rain_trial, water=require_water)
         report["post_capture_jet"] = scene.get("post_capture_jet")
         report["outlet_meadow"] = scene["outlet_meadow"]
         report["sea"] = scene["outlet"]["sea"]
@@ -393,7 +395,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     report = analyze(header, rows, records)
     release = tuple(point[0] for point in report["anchors"][1:3])
     report["rain_frames"] = RainFrames.analyze(text, header, rows, paired=True, required=require_rain,
-                                                release=release, trial=rain_trial)
+                                                release=release, trial=rain_trial, water=require_water)
     report["soil_trial"] = soil
     report["view_audit_requested"] = view_audit
     report["camera_views"] = ViewEvidence.verify(text, header, rows, view_audit)
@@ -441,6 +443,7 @@ if __name__ == "__main__":
     cli.add_argument("--require-jet", action="store_true", help="Require both 062 post-capture wet flow receipts")
     cli.add_argument("--require-rain", action="store_true", help="Require the 063 CPU rain counters and role logs")
     cli.add_argument("--require-foam", action="store_true", help="Require the 065 outlet runoff and .94 join on both views")
+    cli.add_argument("--require-water", action="store_true", help="Require paired water bead and cost records")
     cli.add_argument("--rain-trial", choices=RainFrames.TRIALS, help="Require the matching DropFloor observer")
     cli.add_argument("--field-grass", action="store_true", help="Require the 057 editor grass control on v5")
     cli.add_argument("--meadow-pulse", action="store_true", help="Require four verified grass visibility changes")
@@ -456,7 +459,7 @@ if __name__ == "__main__":
                        fir_arm=args.fir_arm, facet_saved=args.facet_saved, outlet_saved=args.outlet_saved,
                        field_grass=args.field_grass, meadow_pulse=args.meadow_pulse, steady=args.steady,
                        require_jet=args.require_jet, require_rain=args.require_rain, rain_trial=args.rain_trial,
-                       require_foam=args.require_foam)
+                       require_foam=args.require_foam, require_water=args.require_water)
         print(json.dumps(result, allow_nan=False, indent=2))
     except (OSError, ValueError, IndexError, OverflowError, ZeroDivisionError, csv.Error):
         cli.error("Invalid, mismatched or unsupported Tempest capture")

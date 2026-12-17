@@ -86,7 +86,19 @@ def analyze(text, header, rows, release, active):
                  and all(v is not None and v > 0. for v in shadow[restored:release]))
     observed = None
     if clean:
+        ticks = {}
+        for name in ("Ticks/VolumetricCloud", "Ticks/Total"):
+            if name not in header:
+                continue
+            require(header.count(name) == 1)
+            j = header.index(name)
+            values = [float(r[j]) if len(r) > j and r[j] else None for r in rows[first:restored]]
+            require(all(x is None or (x.is_integer() and 0 <= x < 2**31) for x in values))
+            ticks[name] = dict(missing=values.count(None), zero=values.count(0.),
+                               both_clouds=sum(x == 2 for x in values) if name.endswith("Cloud") else None,
+                               reported=FrameAudit.summary(v for v in values if v is not None))
         observed = dict(zero_start_raw=first, resumed_raw=restored, off_lag_rows=first-off,
+                        ticks=ticks, resumed_shadow_ms=shadow[restored],
                         on_lag_rows=restored-on, zero_window=window(first, restored),
                         cloud_volume_positive_rows=sum(bool(v) for v in data[CLOUD][first:restored]))
     return dict(commands=edges, observed=observed, before=window(0, off),

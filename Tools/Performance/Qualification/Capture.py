@@ -46,7 +46,8 @@ MEADOW = re.compile(r'-meadowpulse|GENESIS_MEADOW_PULSE', re.I)
 STEADY = re.compile(r'-(?:Steady|Reverse)Meadow|GENESIS_MEADOW_STEADY', re.I)
 TIDAL = re.compile(r'-(?:CoarseOutlet|OutletCost)|GENESIS_TIDAL_(?:VIEW|COST)', re.I)
 OTHER_COAST = re.compile(r'-(?:ShoreRows|CompareJet|OutletFaces|OutletBlendReview|OutletLaceReview|OutletSprayReview|'
-                         r'OutletSprayAudit|HideOutletSpray|HardFoamJoin|StepReview)|'
+                         r'OutletSprayAudit|HideOutletSpray|HardFoamJoin|StepReview|WaterBeadAudit|HideWaterBeads)|'
+                         r'GENESIS_BEAD\b|'
                          r'GENESIS_(?:SHORE_ROWS|JET_PAIR|TIDAL_FACES|TIDAL_BLEND|TIDAL_LACE|SPRAY_VIEW|FOAM_STRENGTH)', re.I)
 
 

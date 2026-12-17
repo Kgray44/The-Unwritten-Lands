@@ -77,7 +77,8 @@ class Outlet(unittest.TestCase):
         for flag in ("-CoarseOutlet", "-ShoreRows", "-OutletCost", "-OutletFaces", "-StepReview", "-CompareJet",
                      "-OutletBlendReview", "GENESIS_TIDAL_BLEND", "-OutletLaceReview", "GENESIS_TIDAL_LACE",
                      "-OutletSprayReview", "-OutletSprayAudit", "-HideOutletSpray", "GENESIS_SPRAY_VIEW",
-                     "-HardFoamJoin", "GENESIS_FOAM_STRENGTH"):
+                     "-HardFoamJoin", "GENESIS_FOAM_STRENGTH", "-WaterBeadAudit", "-HideWaterBeads",
+                     "GENESIS_BEAD t=0.0000"):
             with self.assertRaises(ValueError):
                 Capture.exclude_staging(flag)
             with self.assertRaises(ValueError):

@@ -207,7 +207,8 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
             raise ValueError("Expected outlet creek geometry in the 056 fir comparison")
         Drainage.paired(text, fir_only=True)
     elif outlet_saved:
-        if (not drift_probe or not creek_lens or glint_control or shadow_pulse or reach != "audit"
+        if (not drift_probe or not creek_lens or glint_control or reach != "audit"
+                or (shadow_pulse and (field_grass or meadow_pulse or "GENESIS_RAIN_WATER" not in text))
                 or not flow_control(command) or trees != [7357] or creek != dict(nodes=151, midpoints=132)):
             raise ValueError("Expected the isolated v5 outlet and four observers")
         from . import Drainage

@@ -19,6 +19,21 @@ def capture():
 
 
 class TestPulse(unittest.TestCase):
+    def test_separate_shadow_zero_from_inactive_world(self):
+        text, h, rows = capture()
+        h += ["Ticks/VolumetricCloud", "Ticks/Total"]
+        for r in rows:
+            r += ["2", "74"]
+        rows[35][-2], rows[36][-2] = "", "0"
+        result = p.analyze(text, h, rows, 82, True)["observed"]
+        activity = result["ticks"]["Ticks/VolumetricCloud"]
+        self.assertEqual((activity["missing"], activity["zero"], activity["both_clouds"]), (1, 1, 34))
+        self.assertEqual(result["resumed_shadow_ms"], .8)
+        for value in ("NaN", "0.8", "-1"):
+            rows[35][-2] = value
+            with self.assertRaises(ValueError):
+                p.analyze(text, h, rows, 82, True)
+
     def test_response_is_measured(self):
         text, h, rows = capture()
         result = p.analyze(text, h, rows, 82, True)

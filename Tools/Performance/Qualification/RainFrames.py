@@ -96,9 +96,11 @@ def by_world(header, rows, expected, trial, data, events, initial):
                 retained={ROLES[m]: summarize(updates) for m, updates in worlds.items()})
 
 
-def analyze(text, header, rows, *, paired, required=False, release=None, trial=None):
+def analyze(text, header, rows, *, paired, required=False, release=None, trial=None, water=False):
     """Call only after checking the parent route, closure, CSV identity and frame count."""
-    if (trial is None and not required and "GENESIS_RAIN_FRAME" not in text
+    has_beads = "GENESIS_RAIN_WATER" in text
+    require(not water or has_beads)
+    if (trial is None and not required and not has_beads and "GENESIS_RAIN_FRAME" not in text
             and not any(k.startswith("GenesisRain") for k in header)):
         return None
     require(len(rows) > 10 and all(header.count(f) == 1 for f in (*FIELDS, "FrameTime")))
@@ -183,6 +185,11 @@ def analyze(text, header, rows, *, paired, required=False, release=None, trial=N
     retained = window(5, len(rows)-5)
     require(retained["positive"])
     per_world = by_world(header, rows, expected, trial, data, events, initial)
+    beads = None
+    if has_beads:
+        from . import WetRain
+        require(trial is None)
+        beads = WetRain.account(text, start, stop, data, expected, ROLES, events)
     return dict(aggregation="both worlds" if paired else "standalone", per_world_counts=per_world,
                 retained=retained, released=window(*release) if release else None,
-                logged=len(events), first_events=events[:12])
+                logged=len(events), first_events=events[:12], water=beads)

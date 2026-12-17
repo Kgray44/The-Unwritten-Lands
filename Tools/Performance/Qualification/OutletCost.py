@@ -133,7 +133,7 @@ def summarize(header, rows):
                 valid_budget_pairs=len(spare), min_valid_spare_mib=min(spare, default=None))
 
 
-def check(log, csv, coarse, stat_counts=False, require_rain=False, rain_trial=None):
+def check(log, csv, coarse, stat_counts=False, require_rain=False, rain_trial=None, require_water=False):
     require(log.stat().st_size <= 32 << 20)
     text = log.read_text(encoding="utf-8-sig", errors="replace")
     uid, count, evidence = parse(text, coarse, stat_counts)
@@ -142,7 +142,7 @@ def check(log, csv, coarse, stat_counts=False, require_rain=False, rain_trial=No
     require(len(rows) == count)
     report = summarize(header, rows)
     report["rain_frames"] = RainFrames.analyze(text, header, rows, paired=False, required=require_rain,
-                                               trial=rain_trial)
+                                               trial=rain_trial, water=require_water)
     if stat_counts:
         coverage = report["budget_coverage"]
         require(coverage["count_threads"] and "incomplete" not in coverage["record_counts"])
@@ -157,11 +157,12 @@ if __name__ == "__main__":
     cli.add_argument("--coarse", action="store_true")
     cli.add_argument("--stat-counts", action="store_true", help="Dedicated -csvStatCounts diagnostic")
     cli.add_argument("--require-rain", action="store_true", help="Require the 063 CPU rain counters and role logs")
+    cli.add_argument("--require-water", action="store_true", help="Require paired water bead and cost records")
     cli.add_argument("--rain-trial", choices=RainFrames.TRIALS, help="Require the matching DropFloor observer")
     args = cli.parse_args()
     try:
         print(json.dumps(check(args.log, args.profile, args.coarse, args.stat_counts, args.require_rain,
-                               args.rain_trial),
+                               args.rain_trial, args.require_water),
                          indent=2, allow_nan=False))
     except (ValueError, OSError, IndexError, OverflowError):
         cli.error("Unsupported or inconsistent outlet evidence")
