@@ -16,7 +16,7 @@ FString Bearing(double Yaw)
 {
     const int32 Degree = FMath::RoundToInt(FRotator::ClampAxis(Yaw)) % 360;
     const TCHAR* Points[] = {TEXT("N"),TEXT("NE"),TEXT("E"),TEXT("SE"),TEXT("S"),TEXT("SW"),TEXT("W"),TEXT("NW")};
-    return FString::Printf(TEXT("%03dÂ° %s"), Degree, Points[((Degree+22)/45)%8]);
+    return FString::Printf(TEXT("%03d° %s"), Degree, Points[((Degree+22)/45)%8]);
 }
 }
 

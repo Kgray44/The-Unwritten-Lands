@@ -54,6 +54,7 @@ private:
     FTimerHandle ArrivalTimer;
     void DrawInstruments();
     void DrawPerformance();
+    uint64 LastMarkedPhoto = MAX_uint64;
     void SampleField();
     double NextSample = 0.;
     TArray<FString> Readings;

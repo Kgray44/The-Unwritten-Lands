@@ -2,6 +2,7 @@
 #if WITH_EDITOR
 #include "WayfinderMenu.h"
 #include "WayfinderLens.h"
+#include "../ObservatoryAccess.h"
 #include "Containers/Ticker.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
@@ -369,6 +370,10 @@ bool AWayfinderHUD::ReviewStep(float)
             break;
         case 13:
             if (!Readout(TEXT("Intervals")).Contains(TEXT("512"))) return Fail();
+#if !UE_BUILD_SHIPPING
+            if (const auto* Source = Unwritten::Observatory::Session();
+                !Source || Source->Read().Active() || !Source->Read().Snapshot().HasPhotograph) return Fail();
+#endif
             Shot(TEXT("Report"));
             break;
         case 14:
@@ -446,7 +451,8 @@ bool AWayfinderHUD::ReviewStep(float)
             const auto Measurement = Island->SampleEnvironment(PC->GetPawn()->GetActorLocation());
             const auto& Water = Measurement.Water;
             if (!Measurement.bValid || !Water.Valid || !Water.IsCreek || Water.HasSwell ||
-                !Readings.Num() || !Readings.Last().StartsWith(TEXT("Creek ")) ||
+                Readings.Num()<2 || Readings[0].Find(TEXT("°"))!=3 ||
+                !Readings.Last().StartsWith(TEXT("Creek ")) ||
                 !Readings.Last().Contains(TEXT("m/s")) || !Readings.Last().EndsWith(TEXT("cm")) ||
                 Menu || PC->IsPaused()) return Fail();
             UE_LOG(LogTemp,Display,TEXT("WAYFINDER creek velocityCmS=%.2f depthCm=%.2f shown=%s"),

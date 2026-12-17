@@ -155,7 +155,13 @@ void AWayfinderHUD::PossessionChanged(APawn*)
 
 void AWayfinderHUD::DrawHUD()
 {
-    if (Session && Session->Performance && CaptureFrame == GFrameCounter) Session->MarkPerformance(true);
+    // The shutter can run in a ticker before the next viewport frame.
+    // Tag the changed capture ID once, even if rendering skipped its frame.
+    if (LastMarkedPhoto != CaptureFrame)
+    {
+        LastMarkedPhoto = CaptureFrame;
+        if (Session && Session->Performance) Session->MarkPerformance(true);
+    }
     if (Menu) return;
     Super::DrawHUD();
     if (Session && !CleanView && CaptureFrame != GFrameCounter)
