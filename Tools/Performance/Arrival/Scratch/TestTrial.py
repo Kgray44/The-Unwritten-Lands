@@ -79,7 +79,12 @@ class TrialTests(unittest.TestCase):
                     trial.generate(root, root)
 
     def test_lifetimes(self):
-        code = trial.change(trial.read_sources(trial.ROOT))
+        original = trial.read_sources(trial.ROOT)
+        code = trial.change(original)
+        if "Outflow.WithRunoff(LastWetness)" in original:
+            marker = "void AIsland::ApplyWeather("
+            self.assertEqual(code[code.index(marker):], original[original.index(marker):])
+            self.assertEqual(code.count('SetVectorParameterValue(TEXT("RiverJet"),Jet)'), 2)
         markers = ["FArrivalAudit Arrival;", "FGroundProbe Probe;", "GroundMesh->CreateMeshSection_LinearColor",
                    "Normals.Empty();", "Arrival.PrepareOcean(", "Probe.AtOcean=GroundBytes()",
                    "OceanMesh->CreateMeshSection_LinearColor", "Populate(P);", "Arrival.AfterPopulate(P);",
