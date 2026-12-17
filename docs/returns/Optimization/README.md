@@ -276,3 +276,13 @@ Core owns integration and packaging. Keep diagnostic switches off for ordinary p
 ## Discharge reuse · independent result
 
 Optimization lead on `codex/optimization-discharge-parity` returned [#23](https://github.com/Kgray44/The-Unwritten-Lands/pull/23) `8fc2120`. **PASS** for 193 combined offline tests on 056 with #9 and #18–23. The [O02 discharge experiment](O02.md#discharge-reuse--core-candidate) saved 6.6471 ms per Windward fit in the standalone comparison. The candidate was Core's local input at the time of testing. The initial performance prototype remains local. No competing implementation, shared change or package request. **NOT RUN** for controlled in-engine comparisons. Track separate host and peer fit times and island totals through the next outlet capture.
+
+## 057 · Grass placement and paired pacing
+
+[Core 057](https://github.com/Kgray44/The-Unwritten-Lands/commit/552d4c094055a7c24fe723006ae223e8afcb6e73) and `codex/optimization-trials` at `b16727c`. Fidelity and Optimization independently reviewed the same closed Tufts route and the committed Pair, Repeat and Control captures. Both returned. **PASS** for 200 combined offline tests on Core 057 plus #9 and #18–24 after resolving three rejected source checks. No editor, asset or package changes by Optimization.
+
+* [O02](O02.md#057--grass-density-gate-and-discharge-in-pie) · Core incorporated the discharge change validated by [#23](https://github.com/Kgray44/The-Unwritten-Lands/pull/23). Local agreement passed. [#24](https://github.com/Kgray44/The-Unwritten-Lands/pull/24) `79f28ab` on `codex/optimization-meadow-chance` preserves every tested density result. Two fixtures won every timing pair. Keep the optional diff off pending full tile tests.
+* [O03](O03-Opening.md#057--event-waits-and-pacing) and [O10](O10.md#057--separate-the-grass-override) · **FAIL** for pacing. The 057 two-world PIE frame p95 reached 30.78 ms versus 21.84 ms for 056-CoastPair. The material control still measured 30.54 ms and changed placement. Isolate wait causes and component submission before making a quality change.
+* [O09 #18](https://github.com/Kgray44/The-Unwritten-Lands/pull/18) `90fef04` preserves archived scratch ownership. [O01 #20](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) `256b106` rejects mixed overrides before any island edit in the proposed hook. Dry checks only.
+
+**NOT RUN** for controlled live adoption, thermal or sustained qualification, or independent packaged performance. Omit trial diffs for rollback. Keep Core's working checkpoint. The 30 GiB per-volume guard covers participating writes and cannot stop external applications, cloud tasks or pre-existing processes without the instruction.

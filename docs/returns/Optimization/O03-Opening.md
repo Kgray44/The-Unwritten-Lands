@@ -262,3 +262,26 @@ The 054 high-GPU interval ended at raw 39, before either projected observation. 
 The 055-Pair capture on Facets kept 594 rows. Frame median / p95 / p99 were 19.249 / 26.617 / 33.444 ms. GPU median / p95 were 15.952 / 17.479 ms. **FAIL** for a uniformly smooth opening. Raw row zero was 229.472 ms. All six retained rows above 33.3 ms had GPUTime at or below 20 ms and no retained row exceeded 50 ms. The severe 054 cloud sequence did not recur. Keep the isolated 055-Pulse diagnostic on the earlier Drift material separate.
 
 The first command stamp differed from its CSV index by 11. All eleven remaining stamps differed by 10. The reader correctly returned no projected positions for cloud mask changes. Reading the engine tick directly as a CSV row would silently misalign them. **NOT RUN** for the #21 ordinal check on this capture or for a controlled cause of raw row zero.
+
+## 057 · Event waits and pacing
+
+**FAIL** for steady 60 Hz on the two-world PIE Tempest route. The first visible timing difference persists after removing the first five profiler rows. The three 057 captures show 323 retained frames of 25 ms or longer out of 1,565. The selected 056-CoastPair control had 3 out of 643. The earlier 056-Pair observation had 10 out of 626. Wind toggles and movement come from the CSV input events verified against each log.
+
+| Run | Sprint | Released | Wind changed | Restored | Game wait p95 ms | Render wait p95 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| 056-CoastPair | 3/96 | 0/152 | 0/168 | 0/227 | 5.89 | .28 |
+| 057-Pair | 17/84 | 49/116 | 18/134 | 33/183 | 11.69 | 6.59 |
+| 057-Repeat | 41/73 | 10/131 | 17/133 | 63/170 | 12.06 | 6.41 |
+| 057-Control | 46/70 | 15/128 | 10/142 | 4/201 | 12.00 | 6.49 |
+
+Each fraction is rows at or above 25 ms / rows in that segment. The reader preserves exclusions, zero-fill and missing readings. Neighbor counts use the same eligible set for each alignment and never pair a retained row with an excluded edge. Per-phase analyses also exclude transitions across an input boundary. Whole-route counts below include transitions across those inputs.
+
+| 057 run | Render wait ≥5 ms | Same row ≥25 ms | Following row ≥25 ms | Below 25 then ≥25 | Following ≥25 after positive wait <5 ms |
+|---|---:|---:|---:|---:|---:|
+| Pair | 42 | 18 | 34 | 17 | 64/410 |
+| Repeat | 45 | 23 | 43 | 21 | 78/398 |
+| Control | 38 | 21 | 36 | 17 | 31/438 |
+
+An elevated render wait preceded a slow row 113/125 times (90.4%), against 173/1,246 (13.9%) for positive shorter waits. Of the 113, 55 began after a row below 25 ms. Only 113 of 323 slow rows had this precursor. Zero wait samples are distinct and may represent absent activity. These are exploratory thresholds on the same captures used to choose them. Consecutive frames are dependent and CPU and GPU measurements overlap. RenderThreadTime is smaller than its RDG scope on every retained row. No reliable subtraction, wall-clock alignment, wait cause or workload attribution follows.
+
+Next compare matched alternating captures of 056 and 057 with fixed power, load, output and internal resolution, VSync, caps, role arrangement and input path. Capture a short Insights trace of thread scheduling, task prerequisites, frame synchronization and RHI/GPU work separately from the baseline. Inspect both long waits and slow frames with no long prior wait. Test the same thresholds on held-out captures. Core alone controls live admission and publication.
