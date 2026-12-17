@@ -12,6 +12,9 @@ assert all(flag in args for flag in ("-CreekReview","-WaymarkTest","-unattended"
 timing="-WakeProfile" in args
 side_view="-WakeSide" in args
 step_review="-StepReview" in args
+step_burst="-StepBurst" in args
+if step_burst:
+    assert step_review and "-Deterministic" in args and "-fps=60" in args
 compare_jet="-CompareJet" in args
 outlet_cost="-OutletCost" in args
 outlet_faces="-OutletFaces" in args
@@ -527,20 +530,36 @@ def tick(dt):
                     def room(item):
                         velocity,p,degrees=item
                         theta=math.radians(degrees)
-                        origin=island.water_at(p-u.Vector(31.,14.,0.),now)
+                        origin=island.water_at(p-u.Vector(6.,6.,0.) if step_burst else p-u.Vector(31.,14.,0.),now)
                         if not origin.is_creek or origin.mean_depth<5.:
                             return -1.
                         margin=-velocity
-                        for dx,dy in ((-5.,0.),(5.,0.),(0.,5.),(0.,-5.)):
+                        offsets=[(-5.,0.),(5.,0.),(0.,5.),(0.,-5.)]
+                        if step_burst:
+                            # At yaw zero the fixed-rate plants are about
+                            # (-18,-2) and (31,14) cm from the starting point.
+                            offsets.extend(((-24.,-8.),(25.,8.)))
+                        for dx,dy in offsets:
                             w=island.water_at(p+u.Vector(dx,dy,0.),now)
                             if not w.is_creek or w.mean_depth<5.:
                                 return -1.
                             v=w.particle_velocity
                             margin=min(margin,-v.x*math.cos(theta)-v.y*math.sin(theta))
                         return margin
-                    speed,eddy,heading=max(returns,key=room)
+                    pockets=returns
+                    if step_burst:
+                        # Search on the scale of a boot within each promising
+                        # reach. Score the weaker of the two expected plants.
+                        pockets=[(v,p+u.Vector(dx,dy,0.),angle)
+                                 for v,p,angle in sorted(returns,key=room,reverse=True)[:12]
+                                 for dx in range(-16,17,4) for dy in range(-12,13,4)]
+                    speed,eddy,heading=max(pockets,key=room)
                     u.log(f"GENESIS_WAKE pocket_margin={room((speed,eddy,heading)):.3f}")
                 eddy_axis=u.Vector(math.cos(math.radians(heading)),math.sin(math.radians(heading)),0.)
+                if step_burst:
+                    # The refined aim may be off the initial transect.
+                    v=island.water_at(eddy,now).particle_velocity
+                    speed=v.x*eddy_axis.x+v.y*eddy_axis.y
                 u.log(f"GENESIS_WAKE return_cm_s={speed:.3f}")
                 footfalls=[("down",mid,yaw),("up",mid,yaw+180.),("return",eddy,heading)]
                 if pullback:
@@ -859,7 +878,7 @@ def tick(dt):
             rad=math.radians(heading)
             approach=target-u.Vector(math.cos(rad),math.sin(rad),0.)*12.
             if step_review and case=="return":
-                approach=target-u.Vector(31.,14.,0.)
+                approach=target-(u.Vector(6.,6.,0.) if step_burst else u.Vector(31.,14.,0.))
             stand(approach)
             look(heading,-42.)
             if side_view or step_review:
@@ -887,8 +906,19 @@ def tick(dt):
             start=now
             shot=0
             stage=43
+        elif stage==43 and step_burst and shot<4 and t>=(.05,.083,.116,.15)[shot]:
+            # Short droplets have already fallen back by the old first frame.
+            camera=gs.get_player_camera_manager(world,0)
+            assert (camera.get_camera_location()-eye).length()<1.
+            impact=max(stream.get_vector_parameter_value("Wake"+key).b for key in "ABCD")
+            u.log(f"GENESIS_STEP_BURST case={case} frame={shot} t={t:.4f} age={now-impact:.4f}")
+            send("Shot")
+            shot+=1
         elif stage==43 and t>=.18:
             send("Input.-key W")
+            if step_burst:
+                assert shot==4
+                shot=0
             stage=44
             if side_view or step_review:
                 # Read the actual material write, independent of the delay

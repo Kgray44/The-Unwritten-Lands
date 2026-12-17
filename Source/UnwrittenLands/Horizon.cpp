@@ -1,5 +1,8 @@
 #include "Horizon.h"
 #include "UI/WayfinderHUD.h"
+#include "Character/ExplorerFraming.h"
+#include "Character/ExplorerGear.h"
+#include "Engine/LocalPlayer.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
@@ -247,6 +250,18 @@ void AHorizonController::PlayerTick(float Delta)
     if (!Walker) return;
     if (Walker == Current.Get())
     {
+        // First-person clothing follows only the local walk camera. The
+        // third-person arm and Wayfinder's lens remain independently authored.
+        if (FirstPerson && IsLocalController() && Boom.IsValid())
+        {
+            if (GetViewTarget()==Walker)
+            {
+                if (auto* View=ULocalPlayer::GetSubsystem<UExplorerFraming>(GetLocalPlayer()))
+                    Boom->SocketOffset=View->Follow(Walker,FollowDistance,CameraOffset,true,Delta).SocketOffset;
+            }
+            else if (auto* Gear=Walker->FindComponentByClass<UExplorerGear>())
+                Gear->ShowNearBody(false);
+        }
         if (Camera.IsValid())
         {
             const bool Inspect=IsInputKeyDown(EKeys::RightMouseButton);
@@ -321,6 +336,8 @@ void AHorizonController::ToggleView()
     Boom->TargetArmLength = FirstPerson ? 0 : FollowDistance;
     Boom->SocketOffset = FirstPerson ? FVector(0,0,64) : CameraOffset;
     Current->GetMesh()->SetOwnerNoSee(FirstPerson);
+    if (!FirstPerson)
+        if (auto* Gear=Current->FindComponentByClass<UExplorerGear>()) Gear->ShowNearBody(false);
     UE_LOG(LogTemp, Display, TEXT("GENESIS_VIEW first=%d pawn=%s"), FirstPerson, *Current->GetName());
 }
 

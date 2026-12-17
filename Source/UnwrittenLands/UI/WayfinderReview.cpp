@@ -2,6 +2,7 @@
 #if WITH_EDITOR
 #include "WayfinderMenu.h"
 #include "WayfinderLens.h"
+#include "../Character/ExplorerGear.h"
 #include "../ObservatoryAccess.h"
 #include "Containers/Ticker.h"
 #include "Engine/World.h"
@@ -405,6 +406,16 @@ bool AWayfinderHUD::ReviewStep(float)
             Key(EKeys::Gamepad_FaceButton_Right);
             if (!At(EFieldPage::Developer)) return Fail();
             CloseFieldMenu();
+            ReviewAt=Now+1.;
+            break;
+        case 19:
+            if (FParse::Param(FCommandLine::Get(),TEXT("VerifyFPS")))
+            {
+                if (!Session->Preferences->ShowFPS || !RateLabel.EndsWith(TEXT(" FPS")) ||
+                    FCString::Atoi(*RateLabel)<=0) return Fail();
+                UE_LOG(LogTemp,Display,TEXT("WAYFINDER counter without capture %s"),*RateLabel);
+                Shot(TEXT("Counter"));
+            }
             break;
         default:
             if (Menu || PC->bShowMouseCursor || PC->IsPaused()) return Fail();
@@ -478,6 +489,35 @@ bool AWayfinderHUD::ReviewStep(float)
         }
         case 4: CleanView = true; break;
         case 5: Shot(TEXT("CleanCreek")); break;
+        case 6:
+            if (FParse::Param(FCommandLine::Get(),TEXT("VerifyBoots")))
+            {
+                PC->ToggleView();
+                PC->SetControlRotation(FRotator(-79.,PC->GetControlRotation().Yaw,0.));
+                ReviewAt=Now+1.;
+                break;
+            }
+            ReviewIndex=10;
+            break;
+        case 7:
+        {
+            const auto* Gear=PC->GetPawn()->FindComponentByClass<UExplorerGear>();
+            if (!Gear || !Gear->NearBody || !PC->LocalWalkState().bFirstPerson) return Fail();
+            Shot(TEXT("Boots"));
+            break;
+        }
+        case 8:
+            PC->ToggleView();
+            PC->SetControlRotation(FRotator(-27.,PC->GetControlRotation().Yaw,0.));
+            ReviewAt=Now+1.;
+            break;
+        case 9:
+        {
+            const auto* Gear=PC->GetPawn()->FindComponentByClass<UExplorerGear>();
+            if (!Gear || Gear->NearBody || PC->LocalWalkState().bFirstPerson) return Fail();
+            Shot(TEXT("Restored"));
+            break;
+        }
         default:
             UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS creek instruments"));
             FPlatformMisc::RequestExit(false);
