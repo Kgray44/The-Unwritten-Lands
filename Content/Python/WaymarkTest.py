@@ -8,14 +8,11 @@ assert "-WaymarkTest" in u.SystemLibrary.get_command_line()
 wind_test = "-WindTest" in u.SystemLibrary.get_command_line()
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
-legacy = "-LegacyMeadow" in u.SystemLibrary.get_command_line()
-strand = "-LegacyStrand" in u.SystemLibrary.get_command_line()
-if strand:
-    assert "-unattended" in u.SystemLibrary.get_command_line() and not legacy
-    u.GameplayStatics.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("new_world_version",2)
-if legacy:
-    assert "-unattended" in u.SystemLibrary.get_command_line()
-    u.GameplayStatics.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("new_world_version",1)
+args=u.SystemLibrary.get_command_line()
+previous=[i for i,flag in enumerate(("-LegacyMeadow","-LegacyStrand","-LegacyRill"),1) if flag in args]
+if previous:
+    assert "-unattended" in args and len(previous)==1
+    u.GameplayStatics.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("new_world_version",previous[0])
 phase = 0
 next_time = 1.0
 deadline = time.monotonic() + 90
@@ -61,11 +58,11 @@ def advance(dt):
         assert abs(sample.gust-actor.gust_at(pos,sample.server_seconds,0.))<.001
         assert not actor.sample_environment(u.Vector(200000,200000,0)).valid
         seed = actor.get_editor_property("recipe").get_editor_property("seed")
-        if legacy or strand:
+        if previous:
             version=actor.get_editor_property("recipe").get_editor_property("version")
-            assert version==(1 if phase<=3 or phase in (6,9) else 2)+int(strand)
+            assert version==previous[0]+int(phase>3 and phase not in (6,9))
             if phase==0:
-                actor.set_editor_property("new_world_version",2+int(strand))
+                actor.set_editor_property("new_world_version",previous[0]+1)
             u.log(f"GENESIS_LAYOUT phase={phase} version={version}")
         u.log(f"WAYMARK_STEP {phase} x={pos.x:.1f} y={pos.y:.1f} z={pos.z:.1f}")
         def input_cmd(key):

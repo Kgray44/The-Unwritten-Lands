@@ -36,12 +36,12 @@ inline bool CreekOutlet(int mouth, const HeightCm& height)
     return true;
 }
 
-// Opt-in v3 cove experiment. HeightCm reads local Z from the existing
+// Cove drainage on versions 3 and 4. HeightCm reads local Z from the existing
 // 257 x 257 mesh. At most 8*(1+63*6+256) lookups, no allocation or writes.
 template<class HeightCm>
 inline CreekRoute TraceCreek(const Field& field, int version, bool enabled, const HeightCm& height)
 {
-    if (!enabled || version!=3 || !(field.Radius>=256. && field.Radius<=1024.)) return {};
+    if (!enabled || !HasCoves(version) || !(field.Radius>=256. && field.Radius<=1024.)) return {};
     constexpr int width=257;
     const double step=field.Radius/128.;
     for (int attempt=0; attempt<CreekRoute::Sources; ++attempt)

@@ -17,6 +17,10 @@ class TestCoastSmoke(unittest.TestCase):
         stream="GENESIS_CREEK length_m=230.1 vertices=24000 tris=21001 ms=10.4\n"
         self.assertFalse(populated_coast(stock,True))
         self.assertTrue(populated_coast(stock+stream,True))
+        shelves=stock.replace("65c76b9b","6670f321")
+        self.assertFalse(populated_coast(shelves,True))
+        self.assertTrue(populated_coast(shelves+stream,True))
+        self.assertFalse(populated_coast(shelves+stream+"LogMaterial: Error: Failed to compile M_CreekStorm",True))
         self.assertFalse(populated_coast(stock+stream.replace("21001","0"),True))
         for asset in ("M_Rill","M_Estuary","M_Riverbed","M_Alluvium","MI_Alluvium","M_CreekWake",
                       "M_Loam","MI_Loam","M_StreamDeposits","MI_StreamDeposits","M_CreekStreamers",

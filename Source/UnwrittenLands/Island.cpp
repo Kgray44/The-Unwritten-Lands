@@ -115,7 +115,7 @@ void AIsland::BeginPlay()
     FindSun();
     FindCloudLayer();
     // Keep the authored Five Faces camera positions on their reference geometry.
-    if (HasAuthority()) Recipe.Version=IsShowcase() ? 2 : FMath::Clamp(NewWorldVersion,1,3);
+    if (HasAuthority()) Recipe.Version=IsShowcase() ? 2 : FMath::Clamp(NewWorldVersion,1,Coast::LatestRecipe);
     if (HasAuthority()) WorldId = FGuid::NewGuid();
     if (!Ready && WorldId.IsValid()) Build();
 }
@@ -223,8 +223,8 @@ void AIsland::Build()
     // Constructed before all temporary arrays so the audit includes cleanup.
     Unwritten::Ground::FGroundProbe Probe;
     Ready = false;
-    if (!GetWorld()->IsGameWorld()) Recipe.Version=FMath::Clamp(NewWorldVersion,1,3);
-    if (Recipe.Version<1 || Recipe.Version>3) return;
+    if (!GetWorld()->IsGameWorld()) Recipe.Version=FMath::Clamp(NewWorldVersion,1,Coast::LatestRecipe);
+    if (Recipe.Version<1 || Recipe.Version>Coast::LatestRecipe) return;
     ClearGenerated();
     UProceduralMeshComponent* GroundMesh = Land;
     UProceduralMeshComponent* OceanMesh = Sea;
@@ -317,7 +317,7 @@ void AIsland::Build()
         const FLinearColor Sward = FMath::Lerp(FLinearColor(.22f,.185f,.066f), FLinearColor(.044f,.106f,.038f),float(Moisture));
         const FLinearColor Beach = FMath::Lerp(FLinearColor(.39f,.29f,.165f),Sward,float(Coast::Ramp(1.,4.,Z)));
         const float Rock = float(Coast::Ramp(.06,.23,1.-Normal.Z));
-        const auto Shore=Recipe.Version==3 ? Coast::LandformAt(Field,X,Y,Z) : Coast::ShoreLandform{1.,0.,0.,0.};
+        const auto Shore=Coast::HasCoves(Recipe.Version) ? Coast::LandformAt(Field,X,Y,Z) : Coast::ShoreLandform{1.,0.,0.,0.};
         const float Exposed=FMath::Max(Rock,float(Shore.Rock));
         Color.Add(FMath::Lerp(Beach,FLinearColor(.13f,.115f,.1f),Exposed));
         Color.Last().A=float(Shore.Sand)*(1.f-Exposed);
@@ -326,7 +326,7 @@ void AIsland::Build()
     TArray<FVector> Bed;
     TArray<int32> BedFaces;
     TArray<FVector2D> BedUV,Banks;
-    if (Recipe.Version==3 && CreekMaterial)
+    if (Coast::HasCoves(Recipe.Version) && CreekMaterial)
     {
         BedUV=UV;
         BuildCreek(P,Bed,BedFaces,Normals,BedUV,Banks,Color,Tangents);
@@ -531,7 +531,7 @@ void AIsland::Populate(const TArray<FVector>& Points)
             const double Thicket = Coast::Ramp(.23,.7,Moisture+.24*Field.Noise(X,Y,19.,14));
             double Odds = IsTree ? TreeCover*(.13+.87*Thicket) :
                 IsRock ? .042+.24*Coast::Ramp(.18,.6,Slope) : GrassCover*(.055+.44*Thicket);
-            if (IsRock && Recipe.Version==3 && Z<3100.)
+            if (IsRock && Coast::HasCoves(Recipe.Version) && Z<3100.)
             {
                 const auto Shore=Coast::LandformAt(Field,X,Y,Z*.01);
                 Odds=Odds*(1.-.94*Shore.Sand)+.26*Shore.Rock+.16*Shore.Shelf;
