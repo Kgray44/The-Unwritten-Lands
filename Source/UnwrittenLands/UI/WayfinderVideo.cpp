@@ -20,7 +20,7 @@ void SWayfinderMenu::Video()
     if (Page == EFieldPage::KeepDisplay)
     {
         Title = TEXT("Keep this display?");
-        Detail = FString::Printf(TEXT("Reverting automatically in %d seconds."), FMath::Max(0,FMath::CeilToInt(PreviewEnds-FPlatformTime::Seconds())));
+        Detail = FString::Printf(TEXT("Reverting automatically in %d seconds."), FMath::Max(0,FMath::CeilToInt32(PreviewEnds-FPlatformTime::Seconds())));
         Add(TEXT("Revert"), [this]{ Back(); });
         Add(TEXT("Keep changes"), [this]{ FinishPreview(true); Show(EFieldPage::Settings, Category); });
         return;
