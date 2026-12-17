@@ -12,6 +12,10 @@
 #include <utility>
 #include <vector>
 
+#define CHANNEL_DECLARATIONS
+#include "ChannelWork.inl"
+#undef CHANNEL_DECLARATIONS
+
 using int32=std::int32_t;
 enum class EAllowShrinking { No };
 
@@ -98,6 +102,8 @@ inline const FVector FVector::ZeroVector{}, FVector::ForwardVector{1.,0.,0.},
 struct FVector2D
 {
     double X,Y;
+    FVector2D(double A=0.,double B=0.) : X(A),Y(B) {}
+    explicit FVector2D(const FVector& P) : X(P.X),Y(P.Y) {}
     static const FVector2D ZeroVector;
     FVector2D operator+(FVector2D B) const {return {X+B.X,Y+B.Y};}
     FVector2D operator*(double S) const {return {X*S,Y*S};}
@@ -111,7 +117,7 @@ struct FLinearColor
     FLinearColor operator+(FLinearColor V) const {return {R+V.R,G+V.G,B+V.B,A+V.A};}
     FLinearColor operator*(float S) const {return {R*S,G*S,B*S,A*S};}
 };
-using FVector4f=FLinearColor;
+struct FVector4f {float X,Y,Z,W;};
 struct FProcMeshTangent { FVector X; bool Flip; };
 struct Bounds
 {
@@ -122,6 +128,7 @@ struct Bounds
         MaxX=std::max(MaxX,P.X); MaxY=std::max(MaxY,P.Y);
     }
     Bounds ExpandBy(double R) const {return {MinX-R,MinY-R,MaxX+R,MaxY+R};}
+    bool IsInside(FVector2D P) const {return P.X>MinX && P.X<MaxX && P.Y>MinY && P.Y<MaxY;}
 };
 struct FMath
 {

@@ -1,5 +1,6 @@
 """Tests of the source boundary, review variants and replay extraction."""
 import unittest
+from unittest.mock import patch
 
 from . import FlowPatch as flow, ReplaySource
 
@@ -63,6 +64,58 @@ class ChannelTests(unittest.TestCase):
         self.assertEqual(replay.count("PatchNodeIds[E]=Node("), 1)
         self.assertNotIn("NewObject", replay)
         self.assertNotIn("Trial.Report(", replay)
+
+    def test_refuse_changed_floor_and_ambiguous_shingle_fit(self):
+        for changed in (self.source.replace("Height=F.At(HA,HB,HC);", "Height=HA;"),
+                        self.source + "\n        Coast::ScatterShingle("):
+            self.assertNotEqual(changed, self.source)
+            with patch.object(flow, "transform", return_value=changed), self.assertRaises(ValueError):
+                ReplaySource.generate()
+
+    def test_core_uses_both_commits_without_proposals(self):
+        try:
+            replay = ReplaySource.generate(core=True)
+        except ValueError as exc:
+            if str(exc).startswith("Missing local source"):
+                self.skipTest(str(exc))
+            raise
+        self.assertEqual(replay.count("Coast::RillPatch("), 1)
+        self.assertEqual(replay.count("inline void RillPatch("), 1)
+        self.assertIn("bool IsCore=true;", replay)
+        self.assertEqual(replay.count("Course.Vertex("), 2)
+        self.assertIn("const int A=Node(I,J,*Range)", replay)
+        self.assertIn("Height=F.At(HA,HB,HC);", replay)
+        self.assertNotIn("PackFlow(", replay)
+        self.assertNotIn("ChannelNodes", replay)
+        self.assertNotIn("NewObject", replay)
+
+    def test_observation_preserves_each_native_algorithm(self):
+        for revision, scratch in [(ReplaySource.CONTROL, "0"), (ReplaySource.CORE, "PatchIds.Num()")]:
+            try:
+                text = ReplaySource.from_git(flow.ROOT, revision, "Creek.cpp")
+            except ValueError as exc:
+                if str(exc).startswith("Missing local source"):
+                    self.skipTest(str(exc))
+                raise
+            with self.subTest(revision=revision):
+                observed = flow.observe(text)
+                self.assertIn(f"Index.Num(),{scratch});", observed)
+                self.assertNotIn("PackFlow(", observed)
+                self.assertNotIn("ChannelNodes", observed)
+                self.assertNotIn("Trial.Mark(Trial.Remap)", observed)
+                self.assertIn("Trial.Stones(Pebbles);", observed)
+                self.assertLess(observed.index("Trial.Stones("), observed.index("Stones->AddInstances"))
+                native = [line for line in observed.splitlines() if not (
+                    line.startswith(('#include "Performance/', '#if UE_BUILD_DEVELOPMENT', '#endif')) or
+                    line.strip().startswith(("Trial.", "Unwritten::Channel::", "const int32 WaterNodeCount=")))]
+                self.assertEqual(native, text.splitlines())
+                with self.assertRaises(ValueError):
+                    flow.observe(text + "// drift")
+                if revision == ReplaySource.CORE:
+                    with self.assertRaises(ValueError):
+                        flow.transform(text, nodes=True)
+        with self.assertRaises(ValueError):
+            flow.generate(observe_only=True, nodes=True)
 
 
 if __name__ == "__main__":

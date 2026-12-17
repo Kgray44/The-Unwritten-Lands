@@ -66,22 +66,28 @@ def transform(text, nodes=False):
     return text.replace(LOG, LOG.replace("P.Num()", "WaterNodeCount"))
 
 
-def with_measurements(text):
+def with_measurements(text, observation=None):
     """Insert nonoverlapping phase markers outside the vertex and face loops."""
     include = '#include "Horizon.h"\n'
     text = text.replace(include, include + '#include "Performance/Channel/FlowProbe.h"\n', 1)
-    marks = (
+    scratch = observation or "PatchNodeIds.Num()"
+    count = "P.Num()" if observation else "WaterNodeCount"
+    marks = [
         ("    TMap<FIntPoint,int32> Index;", "Unwritten::Channel::FChannelProbe Trial;\n    Trial.Begin();"),
         ("    CreekBounds=CreekBounds.ExpandBy", "Trial.Mark(Trial.Walk);"),
         ("    BedIndices=MoveTemp(Stitched);", "Trial.Mark(Trial.Stitch);"),
-        ("    const int32 WaterNodeCount=", "Trial.Mark(Trial.Ground);"),
+        (START if observation else "    const int32 WaterNodeCount=", "Trial.Mark(Trial.Ground);"),
         ("        Tangent.Reserve(N.Num());", "Trial.Mark(Trial.Remap);"),
         ("        auto* Flow=NewObject", "Trial.Mark(Trial.Tangents);"),
         ("        Flow->CreateMeshSection_LinearColor", "Trial.Mark(Trial.Register);"),
-        ("        Flow->SetMaterial(0,CreekMaterial);", """Trial.Mark(Trial.Create);
-        Trial.Report(*Flow,Bed,BedIndices,WaterNodeCount,P.Num(),Tri.Num(),Index.Num(),PatchNodeIds.Num());"""),
-    )
-    if text.count("TArray<int32> PatchNodeIds;") != 1:
+        ("        Flow->SetMaterial(0,CreekMaterial);", f"""Trial.Mark(Trial.Create);
+        Trial.Report(*Flow,Bed,BedIndices,{count},P.Num(),Tri.Num(),Index.Num(),{scratch});"""),
+        ("        if (!Pebbles.IsEmpty())", "Trial.Stones(Pebbles);"),
+    ]
+    if observation:
+        # The two observed revisions never remap. Keep this field zero.
+        marks = [(at, mark) for at, mark in marks if mark != "Trial.Mark(Trial.Remap);"]
+    elif text.count("TArray<int32> PatchNodeIds;") != 1:
         raise ValueError("Use --nodes to include the common measurement controls")
     for anchor, statement in marks:
         if text.count(anchor) != 1:
@@ -91,9 +97,23 @@ def with_measurements(text):
     return text
 
 
-def generate(root=ROOT, nodes=False, probe=False, audit=False):
+def observe(old):
+    # Refuse to apply the old opt-in proposal over Core's own implementation.
+    reviewed = {
+        "9e16fe1b8d502734a2eb547b0dd69adf982e379f0dbc2377e507ccc6e604390f": "0",
+        "10f214b2c46f6de3dd1620f521191b3741a3120d7cfa72863916fd049ff9e687": "PatchIds.Num()",
+    }
+    scratch = reviewed.get(sha256(old.encode()).hexdigest())
+    if not scratch:
+        raise ValueError("Observation requires the reviewed 040 or 041 creek source")
+    return with_measurements(old, observation=scratch)
+
+
+def generate(root=ROOT, nodes=False, probe=False, audit=False, observe_only=False):
     old = (root / FILE).read_text(encoding="utf-8")
-    new = transform(old, nodes)
+    if observe_only and (nodes or audit):
+        raise ValueError("Observation is independent of the proposed algorithms")
+    new = observe(old) if observe_only else transform(old, nodes)
     if audit:
         new = with_measurements(new)
     if probe:
@@ -108,6 +128,7 @@ if __name__ == "__main__":
     cli.add_argument("--nodes", action="store_true", help="Also include the independent node cache trial")
     cli.add_argument("--audit", action="store_true", help="Include optional verification and cost logging with --nodes")
     cli.add_argument("--probe", action="store_true", help="Print the complete candidate translation unit")
+    cli.add_argument("--observe-only", action="store_true", help="Trace 040 or 041 without changing the algorithms")
     try:
         sys.stdout.buffer.write(generate(**vars(cli.parse_args())).encode("utf-8"))
     except (OSError, ValueError) as exc:

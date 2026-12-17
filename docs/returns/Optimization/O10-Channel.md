@@ -47,3 +47,19 @@ Core 039 `9b4275f` passed the same reader on two closed runs, bringing coverage 
 | 039 repeat | 173.26 / 87.96 | 271.50 / 72.54 | 253.33 / 70.19 |
 
 These costs precede the CSV windows. Keep the initial 039 frame stalls and the shorter repeat separate from island generation. Neither log contains the new channel trial.
+
+## Core 041 integration
+
+**PASS** for [BuildCosts](../../../Tools/Performance/Channel/Builds/BuildCosts.py) on closed 040 and 041 paired PIE, ten logs and 30 builds overall. The 040 and 041 pairs retained 152 nodes, 133 midpoints, 27 wet and 21 dry observations, 1,517 shingle pieces, 7,342 firs, 3,128 boulders, the same geometry inventory and two warnings each. A separate manual log comparison covers Banks preview and solo PIE. Banks includes screenshots. Exclude it from frame pacing. All five comparisons had the same short ground key and 68,465 water points, 21,505 triangles and 309 reverse samples.
+
+| Archive and world | Creek before → after, ms | Creek change | Island before → after, ms | Island change |
+|---|---:|---:|---:|---:|
+| 040 → 041 Pair preview | 76.05 → 48.07 | −27.98 (−36.8%) | 156.69 → 127.46 | −29.23 (−18.7%) |
+| Pair host | 69.33 → 49.04 | −20.29 (−29.3%) | 263.32 → 237.55 | −25.77 (−9.8%) |
+| Pair peer | 59.67 → 51.17 | −8.50 (−14.2%) | 220.70 → 221.99 | +1.29 (+0.6%) |
+| 039 → 041 Banks preview | 72.63 → 48.89 | −23.74 (−32.7%) | 154.05 → 127.69 | −26.36 (−17.1%) |
+| Banks solo | 60.78 → 50.53 | −10.25 (−16.9%) | 256.45 → 259.80 | +3.35 (+1.3%) |
+
+Peer fir and rock registration went from 65.46 to 74.19 ms in aggregate. The additional 8.73 ms is comparable to the entire creek reduction. The host ground mesh interval changed 53.55 → 53.03 ms and the peer 50.08 → 50.44 ms. Logged Pair join changed 2.317 → 2.398 s. Nothing here establishes faster entry to the game. The creek timer is inside sampling and stops before local scratch and map destruction. The portable replay includes those destructors and uses different containers.
+
+**NOT RUN** for controlled alternating editor runs, a separate-process client, direct allocator measurements or an isolated startup result. Single observations per role, shared process, uncontrolled caches and competing workloads, no independent executable hash. Pair and Banks differ in setup. Banks also spans the 040 lens change. Repeat all roles separately and capture component costs before attributing any change in the total. The first 041 gameplay hitch occurred after generation.

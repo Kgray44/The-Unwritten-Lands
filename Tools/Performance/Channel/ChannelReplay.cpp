@@ -1,6 +1,7 @@
 // Execute the real region, node, stitching and stream assembly loops on
 // detached terrain. Test stand-ins are not the UE renderer or collision cook.
 #include "../../../Source/UnwrittenLands/CoastRill.h"
+#include "../../../Source/UnwrittenLands/CoastShingle.h"
 #include "../../../Source/UnwrittenLands/Performance/Channel/FlowLayout.h"
 #include "ReplayTypes.h"
 #include <chrono>
@@ -113,21 +114,50 @@ void Init(Product& P,const TArray<FVector>& Terrain)
 struct Totals
 {
     int Courses=0,Tests=0,Missing=0;
+    int Stones=0,Considered=0;
     long long Generated=0,Kept=0,Corners=0,GroundFaces=0;
 } Stats;
+
+// Test the ordered inputs to the final transforms. The shared mesh box
+// and Unreal quaternion operations remain outside this portable replay.
+void CheckStones(Product& A,Product& B,const Coast::Field& Field,const Coast::Rill& Course)
+{
+    int Count=0;
+    Coast::ScatterShingle(Field,Course,[&](const Coast::Shingle& Stone)
+    {
+        ++Stats.Considered;
+        const FVector P{100.*Stone.X,100.*Stone.Y,0.};
+        double ZA=0.,ZB=0.;
+        FVector NA{},NB{};
+        const bool Accept=A.Fit(P,Course.Pitch*100.,ZA,&NA);
+        assert(Accept==B.Fit(P,Course.Pitch*100.,ZB,&NB));
+        if (!Accept) return;
+        assert(std::isfinite(ZA) && !NA.ContainsNaN() && NA.Z>0.);
+        assert(Same(ZA,ZB) && Same(NA,NB));
+        ++Count;
+    });
+    Stats.Stones+=Count;
+    if (Field.Seed==1166u && Field.Radius==512.)
+    {
+        assert(Count>0);
+        std::printf("windward_stones=%d\n",Count);
+    }
+}
 
 void Timings(const Product& A,const Coast::Field& Field,const Coast::Rill& Course,
              const TArray<FVector>& Terrain)
 {
-    // Each condition occupies each position twice. Compare the two algorithms
-    // independently and measure the guard-only cost against the original loop.
+    // For Core, alternate the order of the two real loops in each pair.
+    // The separate five-condition experiment balances every slot twice.
     using Clock=std::chrono::steady_clock;
     constexpr int Order[]={0,1,4,2,3};
     constexpr const char* Names[]={"stock","off","nodes","flow","both"};
+    constexpr int Conditions=Product::IsCore ? 2 : 5;
     for (int Run=-1; Run<10; ++Run)
-    for (int Slot=0; Slot<5; ++Slot)
+    for (int Slot=0; Slot<Conditions; ++Slot)
     {
-        const int Id=Run<0 ? Slot : (Order[Run%2 ? 4-Slot : Slot]+Run/2)%5;
+        const int Id=Run<0 ? Slot : Product::IsCore ? (Run+Slot)%2 : (Order[Run%2 ? 4-Slot : Slot]+Run/2)%5;
+        const char* Name=Product::IsCore && Id==1 ? "core" : Names[Id];
         Options={Id==2 || Id==4,Id==3 || Id==4};
         Product B;
         Init(B,Terrain);
@@ -137,7 +167,7 @@ void Timings(const Product& A,const Coast::Field& Field,const Coast::Rill& Cours
         const auto Stop=Clock::now();
         CheckGround(A,B);
         CheckFlow(A,B,Options.Flow);
-        if (Run>=0) std::printf("run=%d slot=%d variant=%s ms=%.5f\n",Run+1,Slot+1,Names[Id],
+        if (Run>=0) std::printf("run=%d slot=%d variant=%s ms=%.5f\n",Run+1,Slot+1,Name,
             std::chrono::duration<double,std::milli>(Stop-Start).count());
     }
 }
@@ -185,6 +215,7 @@ void Trial(const Coast::Field Field,bool Windward=false,bool Timed=false)
             else assert(B.Finds==A.Finds && B.Inserts==A.Inserts);
             ++Stats.Tests;
             if (!Main) return;
+            CheckStones(A,B,Field,Course);
             Stats.Generated+=A.Positions.Num(); Stats.Kept+=B.Positions.Num();
             Stats.GroundFaces+=A.BedIndices.Num()/3; Stats.Corners+=A.Faces.Num();
             std::printf("seed=%u radius=%.1f d=%d generated=%d used=%d kept=%d tris=%d "
@@ -192,20 +223,29 @@ void Trial(const Coast::Field Field,bool Windward=false,bool Timed=false)
                         Field.Seed,Field.Radius,Course.Divisions,A.Positions.Num(),Used,B.Positions.Num(),
                         A.Faces.Num()/3,A.Finds,B.Finds,A.Inserts,B.Inserts,A.StitchLookups,A.BedIndices.Num()/3);
         };
-        Compare({},Render && Tidal);
+        Compare({true,!Product::IsCore},Render && Tidal);
         if (Windward && Render && Tidal)
         {
-            Compare({false,false},false); // original walk and original render section
-            Compare({true,false},false);
-            Compare({false,true},false);
-            Compare({true,true,false},false); // preview
-            Compare({true,true,true,true},false); // custom material
-            Compare({true,true,true,false,NM_Client},false);
+            if constexpr (!Product::IsCore)
+            {
+                Compare({false,false},false); // original walk and original render section
+                Compare({true,false},false);
+                Compare({false,true},false);
+                Compare({true,true,false},false); // preview
+                Compare({true,true,true,true},false); // custom material
+                Compare({true,true,true,false,NM_Client},false);
+            }
             if (Timed) Timings(A,Field,Course,Terrain);
         }
     };
     Exercise(true,true);
-    if (Windward) {Exercise(false,true); Exercise(true,false);}
+    if constexpr (Product::IsCore)
+    {
+        Exercise(false,true);
+        Exercise(true,false);
+        Exercise(false,false);
+    }
+    else if (Windward) {Exercise(false,true); Exercise(true,false);}
 }
 
 void Invalid()
@@ -237,6 +277,10 @@ int main(int argc,char** argv)
         for (Coast::U32 Seed : {31u,109u,781u,87651u,0u,4294967295u,57u,140u})
             Trial({Seed,Radius,84.});
     assert(Stats.Generated==855789);
+    assert(Stats.Stones==16917 && Stats.Considered==Stats.Stones);
+    assert(Stats.Tests==(Product::IsCore ? 52 : 21));
+    assert(!Product::IsCore || Stats.Kept==Stats.Generated);
+    std::printf("core=%d shingle_fit=%d/%d\n",int(Product::IsCore),Stats.Stones,Stats.Considered);
     std::printf("PASS courses=%d skipped=%d comparisons=%d vertices=%lld kept=%lld "
                 "corners=%lld ground_triangles=%lld\n",Stats.Courses,Stats.Missing,Stats.Tests,
                 Stats.Generated,Stats.Kept,Stats.Corners,Stats.GroundFaces);

@@ -62,6 +62,31 @@ public:
     void Begin() { if (bMeasure) Last=FPlatformTime::Seconds(); }
     void Mark(double& Value) { Value=Stamp(); }
 
+    void Stones(const TArray<FTransform>& Pebbles) const
+    {
+        if (!bVerify) return;
+        FSHA1 Digest;
+        auto Add=[&](double Value)
+        {
+            Digest.Update(reinterpret_cast<const uint8*>(&Value),sizeof(Value));
+        };
+        for (const FTransform& Item : Pebbles)
+        {
+            if (!Item.IsValid())
+            {
+                UE_LOG(LogTemp,Display,TEXT("GENESIS_CHANNEL_STONES count=%d transforms=invalid"),Pebbles.Num());
+                return;
+            }
+            const auto P=Item.GetTranslation();
+            const auto Q=Item.GetRotation();
+            const auto S=Item.GetScale3D();
+            Add(P.X); Add(P.Y); Add(P.Z);
+            Add(Q.X); Add(Q.Y); Add(Q.Z); Add(Q.W);
+            Add(S.X); Add(S.Y); Add(S.Z);
+        }
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_CHANNEL_STONES count=%d transforms=%s"),Pebbles.Num(),*Finish(Digest));
+    }
+
     void Report(UProceduralMeshComponent& Flow,const TArray<FVector>& Bed,
                 const TArray<int32>& BedIndices,int32 Nodes,int32 Submitted,
                 int32 Corners,int32 Entries,int32 Scratch)
