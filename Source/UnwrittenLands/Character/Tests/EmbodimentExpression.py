@@ -649,6 +649,14 @@ def check(dt):
                 u.log(f"EMBODY_REFIT {stage} predicted_lods={levels}")
                 expected_level = int("-RidgeLow" in args)
                 assert levels[:2]==[expected_level]*2, levels
+                if "-CheckRestingCloak" in args:
+                    hems = [p.get_component_by_class(u.ExplorerWardrobe).hem for p in pawns]
+                    heights = [round(v.z,2) for v in hems]
+                    behind = [round(-v.x,2) for v in hems]
+                    u.log(f"EMBODY_DRAPE {stage} height_cm={heights} back_cm={behind}")
+                    # The host pair stand still at arm's length. A Shot readback
+                    # can cross the restart threshold between poses.
+                    assert all(h<-82. for h in heights[:2]), heights
             # Avoid a readback stall immediately before contact.
             if stage != "approach" or "-FullHandShots" in args:
                 capture()

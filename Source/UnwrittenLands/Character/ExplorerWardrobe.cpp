@@ -390,7 +390,7 @@ struct FExplorerMantle
         {
             Input.FitSleeves(LastArms,Arms,float(i+1)/float(Steps));
             Input.FollowSleeves(Fabric::Step,bRestart && i==0);
-            Sheet.Advance(Input);
+            Sheet.Advance(Input,bRestart && i==0);
         }
         LastArms=Arms;
         if (bVisible) Display(Mesh);

@@ -16,6 +16,38 @@ int main()
         for(int i=0;i<450;++i) cloth.Advance(f);
         return cloth.Position[Hem];
     };
+    // A cold fit over a bent hip can move the points by >15 cm during
+    // projection. That displacement must not enter the next velocity.
+    {
+        for (float hip : {-9.f,0.f})
+        for (float wind : {0.f,-420.f,420.f})
+        for (float wet : {0.f,1.f})
+        {
+            Frame pose;
+            pose.Hips.x=hip;
+            pose.Wind.x=wind;
+            pose.Gust=.3f;
+            Frame::Arms arms={Point{-2,-18,-6},Point{-9,-26,-36},Point{4,-26,-64},
+                              Point{-2,18,-6},Point{19,19,-9},Point{45,19,11}};
+            pose.FitSleeves(arms,arms,1.f);
+            pose.FollowSleeves(Cloth::Step,true);
+            cloth.Fit(116,86,wet);
+            cloth.Advance(pose,true);
+            for (int i=0;i<Cloth::N;++i)
+            {
+                assert((cloth.Position[i]-cloth.Previous[i]).Square()==0.f);
+                assert(cloth.Moisture[i]==wet);
+            }
+            for (int step=1;step<55;++step)
+            {
+                cloth.Advance(pose);
+                assert(cloth.Position[Hem].z<-100.f && cloth.Position[Hem].x>-50.f);
+            }
+            // After fitting, ordinary motion is never cleared.
+            assert((cloth.Position[Hem]-cloth.Previous[Hem]).Square()>0.f);
+        }
+        std::puts("PASS 12 cloak starts with a raised arm");
+    }
     // A simultaneous raise used to cancel in the shoulder difference.
     // Check the shared lift, front pivot, tilt and every sewn point.
     {

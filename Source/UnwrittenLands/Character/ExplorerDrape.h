@@ -223,7 +223,7 @@ struct Cloth
         p.x=std::min(limit,p.x);
     }
 
-    void Advance(const Frame& f)
+    void Advance(const Frame& f, bool initialFit=false)
     {
         const float c=std::cos(Step*f.YawRate), s=std::sin(Step*f.YawRate);
         const Point travel=f.Velocity*Step;
@@ -290,6 +290,9 @@ struct Cloth
                 Project(Position[k],f);
             }
         }
+        // The initial collision projection fits the pattern over the current
+        // body. It is not travel over 1/90 s. Start from rest in this pose.
+        if (initialFit) Previous=Position;
     }
 };
 }
