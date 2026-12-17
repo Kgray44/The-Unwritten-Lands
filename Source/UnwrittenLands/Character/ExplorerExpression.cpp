@@ -537,6 +537,23 @@ struct FPose
         Align(Elbow, Hand, Ray*Reach - Joint);
         Palm(Facing.RotateVector(FVector(.16*Away, .08*Away, 1.)),
             Facing.RotateVector(FVector::RightVector), false);
+        // Open the thumb along the inside edge of the glove. In the
+        // graph's relaxed grip both thumb tips project through the plane.
+        const int32 Base = Find(TEXT("thumb_01_r")), Hinge = Find(TEXT("thumb_02_r"));
+        const int32 Tip = Find(TEXT("thumb_03_r"));
+        if (Base >= 0 && Hinge >= 0 && Tip >= 0)
+        {
+            const FVector Across = ActorToMesh.RotateVector(Facing.RotateVector(FVector::RightVector));
+            const FVector Root = Bones[Base].GetLocation();
+            const double UpperThumb = (Bones[Hinge].GetLocation() - Root).Size();
+            const double LowerThumb = (Bones[Tip].GetLocation() - Bones[Hinge].GetLocation()).Size();
+            // Carry a slight bend, keeping the tip level with the palm.
+            const double Rise = FMath::Clamp(((Target - Root) | Forward) /
+                FMath::Max(UpperThumb + LowerThumb, 1.), -.35, .35);
+            const double Side = FMath::Sqrt(1.-Rise*Rise);
+            Align(Base, Hinge, Forward*Rise + (Up*.61 - Across*.7924)*Side);
+            Align(Hinge, Tip, Forward*Rise + (Up*.82 - Across*.5724)*Side);
+        }
     }
 
     void Animate(const FExplorerGestureState& State, double T, const FTransform& MeshToWorld)

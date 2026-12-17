@@ -173,7 +173,8 @@ def check(dt):
                                for head in heads)
                     assert all(m.get_editor_property("parent").get_name() == ("M_WillowFace" if "-ExplorerWillow" in args else "M_HazelFace")
                                for m in finishes)
-                    u.log("EMBODY_HAZEL PASS four separate face instances on join")
+                    material = finishes[0].get_editor_property("parent").get_name()
+                    u.log(f"EMBODY_FACES PASS four separate {material} instances on join")
                 assert not clothes[1].wear(pc, False, False, False)
                 assert not clothes[3].wear(client, False, False, False)
                 assert clothes[1].wear(pc2, True, False, False)
@@ -523,7 +524,8 @@ def check(dt):
             assert not x.offer_high_five(pc, b)
             # Disposable test setup only. Stage the host, leaving the
             # remotely controlled character and its prediction untouched.
-            spot = b.get_actor_location()+b.get_actor_forward_vector()*100.
+            reach = 106. if "-FarHighFive" in args else 100.
+            spot = b.get_actor_location()+b.get_actor_forward_vector()*reach
             a.set_actor_location(spot+u.Vector(0,0,5), False, True)
             a.set_actor_rotation(b.get_actor_rotation(), True)
             next_step("nearby", .95)
@@ -551,6 +553,8 @@ def check(dt):
             origin = [p.get_actor_location().copy() for p in pawns]
             u.log(f"EMBODY_HANDS facing={facing} delta={origin[0]-origin[1]} ready={[o.can_express() for o in components]}")
             assert x.can_offer_high_five(b) and y.can_offer_high_five(a)
+            if "-FarHighFive" in args:
+                assert abs(math.hypot(origin[0].x-origin[1].x,origin[0].y-origin[1].y)-106.)<.02
             assert not x.can_offer_greeting(b) and not x.can_offer_high_five(a)
             assert not y.offer_high_five(pc, a)
             assert not x.perform_gesture(pc, G.HIGH_FIVE)
@@ -558,6 +562,14 @@ def check(dt):
             assert x.offer_high_five(pc, b)
             stale = x.expression.ticket.copy()
             assert y.cancel_expression(pc2, stale)
+            assert x.offer_high_five(pc, b)
+            # Re-check current alignment on acceptance. A token by itself
+            # cannot authorize the activity after one person turns away.
+            original_yaw = a.get_actor_rotation().yaw
+            a.set_actor_rotation(u.Rotator(yaw=original_yaw-50.), True)
+            assert not y.accept_high_five(pc2, y.expression.ticket)
+            assert x.cancel_expression(pc, x.expression.ticket)
+            a.set_actor_rotation(u.Rotator(yaw=original_yaw), True)
             assert x.offer_high_five(pc, b)
             assert not y.accept_high_five(pc2, stale)
             assert not x.accept_high_five(pc, x.expression.ticket)
@@ -615,6 +627,7 @@ def check(dt):
                         v = points[i+1]-points[i]
                         depth.append(round((v.x*axis.x+v.y*axis.y)/math.hypot(axis.x,axis.y),2))
                     u.log(f"EMBODY_HANDS {part} signed_separation_cm={depth}")
+                    assert min(depth) > .9, (part,depth)
                 if wardrobe:
                     assert min(p.get_component_by_class(u.ExplorerWardrobe).greeting_smile for p in pawns)>.8
                 next_step("release", .44)
