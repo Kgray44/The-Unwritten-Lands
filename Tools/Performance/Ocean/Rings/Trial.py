@@ -6,7 +6,8 @@ from hashlib import sha256
 from .Rings import ASSET, OUTLET, LIMITS, ROOT, stock, variant, verify_binary
 
 REVIEW = "Content/Python/CreekReview.py"
-OUTLET_DIGEST = "b500e6cb26e237e32329f6178d719542ca66420c0ec98b05e1ee7fbbb20b52cd"
+OUTLET_DIGESTS = {"b500e6cb26e237e32329f6178d719542ca66420c0ec98b05e1ee7fbbb20b52cd",
+                  "66bf54a7cd6cbb67227fe2a1642dcce95b62c78ac1ce3adac04aae2fe6c8d73b"}
 DIGEST = "6144c8147d734299ec25d7710d09fbe7d85486430733f0dbac9e63307b37a268"
 NAMES = {k: "M_CreekRing"+k.title() for k in LIMITS}
 FLAGS = {k: "-Ring"+k.title()+"Trial" for k in LIMITS}
@@ -14,9 +15,9 @@ FLAGS = {k: "-Ring"+k.title()+"Trial" for k in LIMITS}
 
 def uses_outlet(text):
     digest = sha256(text.encode()).hexdigest()
-    if digest not in (DIGEST, OUTLET_DIGEST):
+    if digest != DIGEST and digest not in OUTLET_DIGESTS:
         raise ValueError("Recheck water selection and pin validation at the new revision")
-    return digest == OUTLET_DIGEST
+    return digest in OUTLET_DIGESTS
 
 
 def patch(text):

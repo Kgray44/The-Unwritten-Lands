@@ -61,3 +61,7 @@ For that script the CLI selects M_RiverOutlet and preserves its RiverJet displac
 ## Core 056
 
 **PASS** for the committed [056 source](https://github.com/Kgray44/The-Unwritten-Lands/commit/1f650b7a6e75494f7644f4d4b9af0fe107b8a244). The final script added flux validation after the first local review. Its normalized SHA-256 `b500e6cb26e237e32329f6178d719542ca66420c0ec98b05e1ee7fbbb20b52cd` supersedes the earlier outlet pin. The earlier local script now fails closed. The two-hunk proposal retains FluxAudit, DrainageViews, OutletSaved and the early player deferral. Both hydrated reference packages still match their distinct offset and shared surface graphs. Use M_RiverOutlet for 056. Retain RiverMouth, RiverJet and the ocean surf instance. Review the tidal and inland poses and repeat the separate outlet, flux and camera tests. No UE execution of these trials.
+
+## 058 · Trough and toe checks
+
+At `78e590a` the updated CreekReview changes toe selection and offshore probes. The trial edits only the diagnostic selectors and expected material allowlist. Removing both changes reproduces the reviewed script byte for byte after newline normalization. New SwellClearance remains outside the material text blocks. **PASS** for six offline tests, three temporary dry applications across the branch, 057 and 058, and the hydrated outlet with both 058 shader expressions. **NOT RUN** for actual rendering, wet toe quality or timings. Leave the authored asset untouched.
