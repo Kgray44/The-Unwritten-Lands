@@ -268,6 +268,10 @@ public:
     // Fraction of available mixing-edge bursts to keep inside the shared spray budget.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water|Spindrift", meta=(ClampMin="0",ClampMax="1"))
     float MouthSpray = .72f;
+    // Local water-impact samples per second in full rain. Ground, body,
+    // footfalls and breaking waves have independent emission schedules.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water|Spindrift", meta=(ClampMin="0",ClampMax="120"))
+    float RainImpactRate = 108.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Water", meta=(ClampMin="0",ClampMax="2"))
     float SwellGain = 1.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Water", meta=(ClampMin="0",ClampMax="1"))

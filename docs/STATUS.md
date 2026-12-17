@@ -902,3 +902,19 @@ Tests/Break.cpp rejected 1,631 falling samples and accepted 340 / 336 rising can
 Both deterministic five-face runs matched on 24 storm times and 17 spray bursts. Each had 11,160 connected water samples per face. 065-Jet 2801–06 matched all 24 signatures from 064-Jet. 132 flux sections spanning .20655 to .23438 m³/s, average .22604 against .23207 target. No change to this approximation. Tools tests 86 PASS.
 
 065-Repeat 110909 unchanged local host/peer PASS, 510 retained frames, no frame above 40 ms. Frame p95 30.63 ms and peak 35.03, GPU p95 16.41, cloud shadow p95 1.07, water p95 .209 ms. Both worlds matched the ocean runoff input to the creek. This repeat does not eliminate the first spike. Remote hardware and owner acceptance NOT RUN. Package and F065/O065 pending.
+
+## 066 • Rain contacts on moving water
+
+065 verified and published at b0f7d54, retained as rollback. F065 and O065 recommend keeping OutletFoamJoin .94. F065 identified a residual clipped ring in 2743. Testing the rain flecks separately from ring shading. O065 identified a transient cloud cost in 110445. The higher-resolution cloud mask arrived after the recovery. No confirmed cause. Wren 43ba6ec and Living Horizon 4ec6a48 reviewed. Keep the original terrain loop following the campaign's negative DropFloor trial.
+
+Water → Spindrift → Rain Impact Rate defaults to 108 candidate samples per second at full rain, capped at four per frame per view. Set to zero to disable. Independent cosmetic samples use the upper exposed surface from WaterAt and follow the local wave speed and partial horizontal flow. Flight ends by approximate re-entry at constant vertical wave velocity. No individual streak or shader ring linkage. Two fragments per strike, maximum 32 from the existing 448 splash budget, after character and ground impacts. No network state or extra mesh growth. FrameAudit flags now distinguish visual controls and the cloud pulse.
+
+UE 5.9 066-Water 2807–40 and 066-Hidden 2841–74. Run Tests/WaterBeads.py on these two closed logs in that order with --baseline pointing to 065-Fade. Both five-face passes returned 11,160 wet queries per face. Identical 1,370 rain frames and 1,667 existing ground strikes. 1,325 probes, 483 creek / 715 sea contacts, 29 peak beads. Matched all 7,918 early bead projections including offscreen. Rejected a repeated visible log as the hidden control.
+
+Inspect 2826 vs 2860 at (891,717) and (830,796). On 24 storm frames, compare the brightest positive change in mean RGB within 4 pixels of each young bead at the logged simulation time. 135 of 140 in-frame samples exceeded 16/255 against one of 140 shifted 30 px right. Median maxima 96.3 vs 1.0. Some samples share the same strike. Evidence of rendered flecks only. 960 projection cases plus launch budgets, re-entry and capacity checks in Tests/Splash.cpp PASS. 86 Tools tests PASS.
+
+066-Pulse 112427 paired test, cloud shadow maps disabled at .608 s and restored at 1.503 s in disposable PIE. Peak frame 34.24 ms, no recurrence of prior stall. At rain frame 360 both views had zero wet hits over land and the host logged 90 body strikes. Diagnostic only, no production change to cloud quality.
+
+065-Storm 110406 → 066-Storm 112515 retained 564 / 568 frames. Frame p95 29.67 → 29.83 ms, GPU 9.16 → 9.13, water .830 → .873, rain preparation 1.625 → 1.691. Max 32 beads. 066-Host 112556 local listen and peer PASS without the pulse, 536 retained frames, frame p95 30.30 ms and peak 32.87, GPU p95 15.88. At 360 rain frames both views logged zero wet hits over land. 84 body strikes in host view. Runoff .6250 / .6268, normalized discharge .23207 both. Single comparisons, no 60 Hz or remote play qualification.
+
+066-Jet 2884–89 matched all 24 signatures from 065-Jet including flux, wave response, terrain and continuous water. Owner acceptance NOT RUN. Package and F066/O066 pending.

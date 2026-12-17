@@ -21,6 +21,8 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
         UE_LOG(LogTemp,Display,TEXT("GENESIS_RAIN_COST view=%s frames=%d peak_quads=%d capacity=%d mean_ms=%.4f peak_ms=%.4f submit_mean_ms=%.4f submit_peak_ms=%.4f ground=%d character=%d"),
                *GetWorld()->GetName(),S.Samples,S.PeakQuads,RainVertices.Num()/4,
                S.TotalMs/S.Samples,S.PeakMs,S.SubmitMs/S.Samples,S.PeakSubmitMs,S.SoilHits,S.PlayerHits);
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_RAIN_WATER mode=%d frames=%d probes=%d creek=%d ocean=%d peak_beads=%d"),
+               int32(GetWorld()->GetNetMode()),S.Samples,S.WetQueries,S.RiverHits,S.SeaHits,S.PeakBeads);
     };
     if (Density<.002f)
     {
@@ -28,6 +30,8 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
         if (Audit && Raining && RainStats.Samples) Report();
         Raining=false;
         Splashes.Reset();
+        WaterBeads.Reset();
+        WaterCredit=0.f;
         return;
     }
     const double Start=Audit ? FPlatformTime::Seconds() : 0.;
@@ -35,7 +39,7 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
 
     // A second, bounded section uses the same translucent material as spray.
     // Keep a separate stream so a squall never changes crest emitter timing.
-    constexpr int32 Streaks=7200, Beads=448, Capacity=Streaks+Beads;
+    constexpr int32 Streaks=7200, Beads=Coast::RainBeadCapacity, Capacity=Streaks+Beads;
     constexpr double Radius=1080., ImpactRadius=820., ForwardBias=200.;
     static_assert(ImpactRadius+ForwardBias<Radius);
     if (Rain.IsEmpty())
@@ -191,6 +195,82 @@ void USpindrift::Rainfall(const FVector& Eye,const FVector& Forward,const FVecto
             Quad(Local.InverseTransformPosition(P),Local.InverseTransformVector(Span),
                  Local.InverseTransformVector(Axis*Shape.Width),
                  .92f*(1.f-B.Age/B.Life)*FMath::Sqrt(Density)*float(Shape.Opacity),.75f*Illumination);
+        }
+        B.Age+=Delta;
+    }
+    // Sample the water directly. A wet bed crossing can lie metres below
+    // the visible wave or entirely outside the simulated rain volume.
+    // Independent of streaks, the two cosmetic beads follow local flow.
+    const int32 Available=Coast::WaterSlots((RainVertices.Num()-Written)/4,Splashes.Num());
+    const int32 Tickets=Coast::WaterTickets(WaterCredit,Density,Delta,Coast->RainImpactRate);
+    const FVector RainAxis=Forward.GetSafeNormal2D();
+    const FVector Across=FVector::UpVector ^ RainAxis;
+    auto Range=[&](float Low,float High){return float(RainWaterStream.FRandRange(Low,High));};
+    for (int32 I=0; I<Tickets && WaterBeads.Num()+2<=Available; ++I)
+    {
+        const float Angle=Range(-1.f,1.f)*(1.1f+2.05f*FMath::SmoothStep(.52f,1.f,float(-Forward.Z)));
+        const FVector Dir=RainAxis.IsNearlyZero() ? FVector(FMath::Cos(Angle),FMath::Sin(Angle),0.)
+            : RainAxis*FMath::Cos(Angle)+Across*FMath::Sin(Angle);
+        FVector Hit=Eye+Dir*Range(90.f,606.f);
+        const auto Water=Coast->WaterAt(Hit,Now);
+        if (Audit) ++RainStats.WetQueries;
+        if (!Water.Valid || Eye.Z-Water.SurfaceZ<18.) continue;
+        Hit.Z=Water.SurfaceZ+1.;
+        const FVector Offset=Hit-Eye;
+        const double Along=Offset|Forward;
+        if (Along<105. || Offset.SizeSquared()>ImpactRadius*ImpactRadius ||
+            Along*Along<OuterCos2*Offset.SizeSquared()) continue;
+        const FVector Carry=FVector(Water.ParticleVelocity.X,Water.ParticleVelocity.Y,0.)*.43+Drift*.035;
+        const float Azimuth=Range(0.f,6.2832f);
+        const FVector Spread(FMath::Cos(Azimuth),FMath::Sin(Azimuth),0.);
+        // Stagger contacts within the step. Both fragments start from
+        // the same point on the moving surface at the instant of impact.
+        const float Age=Range(0.f,FMath::Min(.025f,Delta));
+        Hit-=Water.ParticleVelocity*Age;
+        for (int32 Side : {-1,1})
+        {
+            const float Lift=Range(45.f,89.f);
+            const FVector V=Carry+Spread*(Side*Range(15.f,47.f))+FVector::UpVector*(Water.ParticleVelocity.Z+Lift);
+            WaterBeads.Add({Hit,V,Age,Coast::WaterLifetime(Lift,Range(.067f,.135f)),Range(.49f,1.07f),false});
+        }
+        if (Audit)
+        {
+            if (Water.IsCreek) ++RainStats.RiverHits; else ++RainStats.SeaHits;
+            RainStats.PeakBeads=FMath::Max(RainStats.PeakBeads,WaterBeads.Num());
+        }
+    }
+    // Submit last and only use spare capacity. Never grow the mesh or
+    // push a more important character or land splash out of its slot.
+#if WITH_EDITOR
+    static const bool HideWaterBeads=Audit && FParse::Param(FCommandLine::Get(),TEXT("HideWaterBeads"));
+    static const bool ProjectBeads=Audit && FParse::Param(FCommandLine::Get(),TEXT("WaterBeadAudit"));
+#endif
+    for (int32 I=WaterBeads.Num()-1; I>=0; --I)
+    {
+        auto& B=WaterBeads[I];
+        if (B.Age>=B.Life || I>=Available) { WaterBeads.RemoveAtSwap(I,1,EAllowShrinking::No); continue; }
+        const FVector P=B.P+B.V*B.Age-FVector::UpVector*(490.*B.Age*B.Age);
+        const FVector V=B.V-FVector::UpVector*(980.*B.Age);
+        const double Along=(P-Eye)|Forward;
+        if (Along>65.)
+        {
+#if WITH_EDITOR
+            // In a fixed-camera comparison, look where a live bead actually
+            // projected instead of attributing every bright pixel to rain.
+            if (ProjectBeads && B.Age<.055f)
+            {
+                FVector2D Pixel;
+                if (UGameplayStatics::ProjectWorldToScreen(UGameplayStatics::GetPlayerController(this,0),P,Pixel,true))
+                    UE_LOG(LogTemp,Display,TEXT("GENESIS_BEAD t=%.4f x=%.1f y=%.1f age=%.4f hidden=%d"),
+                        Now,Pixel.X,Pixel.Y,B.Age,int32(HideWaterBeads));
+            }
+            if (HideWaterBeads) { B.Age+=Delta; continue; }
+#endif
+            const auto Shape=Coast::ProjectSplash(true,Along,ShoulderScale,B.Size,V.Size());
+            const FVector Axis=(Forward ^ V).GetSafeNormal();
+            Quad(Local.InverseTransformPosition(P),Local.InverseTransformVector((Axis ^ Forward)*Shape.Length),
+                 Local.InverseTransformVector(Axis*Shape.Width),
+                 .81f*(1.f-B.Age/B.Life)*FMath::Sqrt(Density)*float(Shape.Opacity),Illumination);
         }
         B.Age+=Delta;
     }

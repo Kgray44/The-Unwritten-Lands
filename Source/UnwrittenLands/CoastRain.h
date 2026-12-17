@@ -4,6 +4,31 @@
 
 namespace Coast
 {
+// Fractional impact count preserves rain intensity across frame rates.
+// After a hitch only the current frame can hit the moving surface.
+inline int WaterTickets(float& remainder,float density,float delta,float rate)
+{
+    const float due=remainder+std::clamp(rate,0.f,120.f)*std::clamp(density,0.f,1.f)*std::clamp(delta,0.f,.25f);
+    const int whole=int(due);
+    remainder=due-whole;
+    return std::min(4,whole);
+}
+
+// Flight relative to the local surface in centimetres. Both the launch
+// point and the bead inherit vertical wave speed. Stop at re-entry.
+inline float WaterLifetime(float lift,float life)
+{
+    return std::min(life,(lift+std::sqrt(lift*lift+1960.f))/980.f);
+}
+
+inline constexpr int RainBeadCapacity=448;
+inline constexpr int WaterBeadCapacity=32;
+
+inline int WaterSlots(int freeQuads,int otherBeads)
+{
+    return std::clamp(std::min(freeQuads,RainBeadCapacity-otherBeads),0,WaterBeadCapacity);
+}
+
 // Camera-space half extents in cm. The lens budget is calculated once per
 // view. Soil and water splashes retain their original world-space size.
 struct SplashQuad
