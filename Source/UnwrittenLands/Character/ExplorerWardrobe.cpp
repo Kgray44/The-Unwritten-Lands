@@ -124,7 +124,7 @@ struct FExplorerHair
         auto Upload=MakeShared<FField,ESPMode::ThreadSafe>();
         for (int I=0; I<FSolver::Count; ++I)
         {
-            const auto& V=Guides->Nodes[I].Shift;
+            const auto V=Guides->SurfacePoint(I);
             Upload->Samples[I]=FFloat16Color(FLinearColor(float(V.X),float(V.Y),float(V.Z),1.f));
         }
         Field.UpdateTextureRegions(0,1,&Upload->Region,FSolver::Width*sizeof(FFloat16Color),
@@ -207,7 +207,7 @@ FVector UExplorerWardrobe::GetHairGuideOffset(int32 Index) const
 {
     if (!Hair || !Hair->Guides || Index<0 || Index>=ExplorerLocks::Rig::Count)
         return FVector::ZeroVector;
-    const auto P=Hair->Guides->Nodes[Index].Shift;
+    const auto P=Hair->Guides->SurfacePoint(Index);
     return FVector(P.X,P.Y,P.Z);
 }
 

@@ -24,8 +24,12 @@ def build(portrait, reel):
     command, = re.findall(r"LogInit: Command Line: (.+)",a)
     face = {t.lower() for t in command.split()}
     if (not {"-explorerwren","-explorerswing","-explorersmile","-explorerdetail"}<=face or
-            any((key in flags)!=(key in face) for key in ("-explorersienna","-explorerchestnut"))):
+            any((key in flags)!=(key in face) for key in ("-explorersienna","-explorerchestnut","-explorerdrapehair","-explorerfullhair"))):
         raise ValueError("Choose the same Wren complexion, hair finish and motion")
+    if "-explorerdrapehair" in flags and "EMBODY_DRAPE gravity=0.860 jaw=1" not in a:
+        raise ValueError("Unverified hair contact in close-up")
+    if "-explorerfullhair" in flags and a.count("EMBODY_FIELD frame=-1 row=")!=14:
+        raise ValueError("Missing live full hair field")
     actions = [literal_eval(row.strip()) for row in re.findall(r"EMBODY_DETAIL frame=.*? values=(.+)",a)]
     sienna = "-explorersienna" in flags
     skin = "996f54" if sienna else "ae886c"
@@ -101,7 +105,7 @@ const swatches=['Hazel','Sea green','Bronze','Auburn','Longer tips','All edits']
 const titles=['Hazel and chestnut','Sea green irises','A deeper complexion','Warm auburn hair','Longer, looser ends','All six changes']
 const colors=['463e2a','44615b','845944','824223','','']
 const notes=['The starting look has muted brown eyes with a darker outer ring.','Only the irises change. Look for the grey green around the pupil.','A deeper skin tone with the original brown hair and hazel eyes.','Only the hair tint changes. Look at the hairline on the shaded side.','The ends extend 1.35 cm farther. This look also changes the response to wind and rain.','The bronze skin, green eyes and auburn hair are combined with the longer cut.']
-let pick=2,ref=2,n=0,speed=1,anim=0,lastTime=0,zoom=false,playing=false
+let pick=d.skin==='996f54'?0:2,ref=2,n=0,speed=1,anim=0,lastTime=0,zoom=false,playing=false
 function show(id,alt){
  q('shot').src='../Saved/Screenshots/WindowsEditor/ScreenShot'+String(id).padStart(5,'0')+'.png'
  q('shot').alt=alt

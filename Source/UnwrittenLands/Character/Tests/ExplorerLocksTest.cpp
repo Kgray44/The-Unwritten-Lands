@@ -12,8 +12,11 @@ using namespace ExplorerLocks;
 void Capture(const Rig& Hair,int I)
 {
     std::printf("sample %d",I);
-    for (const auto& N : Hair.Nodes)
-        std::printf(" %.6f %.6f %.6f",N.Shift.X,N.Shift.Y,N.Shift.Z);
+    for (int K=0; K<Rig::Count; ++K)
+    {
+        const auto P=Hair.SurfacePoint(K);
+        std::printf(" %.6f %.6f %.6f",P.X,P.Y,P.Z);
+    }
     std::puts("");
 }
 
@@ -31,6 +34,8 @@ int main(int argc,char** argv)
 {
     const bool Dump=argc==2 && std::strcmp(argv[1],"--samples")==0;
     using namespace ExplorerLocks;
+    for (int Hz : {15,24,30,60,120,240})
+        assert(Rig::Substeps(double(float(1./Hz)))==std::max(1,120/Hz));
     Rig Hair;
     Rig::Inputs In;
     assert(!Hair.Advance(In,.016,true));

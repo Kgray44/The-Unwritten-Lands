@@ -160,9 +160,10 @@ def tick(dt):
         # before rendering this frame, leaving the gesture's accepted aim.
         turning = "-turnreel" in args
         tilt = "-tiltreel" in args
-        if tilt or "-explorerdrapehair" in args:
+        full = "-explorerfullhair" in args
+        if tilt or full or "-explorerdrapehair" in args:
             assert turning and portrait_override=="M_ChestnutFace"
-            enabled = "-explorerdrapehair" in args
+            enabled = full or "-explorerdrapehair" in args
             gravity = wardrobe.get_editor_property("hair_gravity")
             assert abs(gravity-(.86 if enabled else 0.))<.001
             assert wardrobe.get_editor_property("fit_hair_at_jaw")==enabled
@@ -231,6 +232,9 @@ def tick(dt):
                     values.extend([v.r,v.g,v.b])
                     assert math.sqrt(v.r*v.r+v.g*v.g+v.b*v.b)<=2.501
                 assert abs(shift-math.sqrt(sum(x*x for x in values[-3:])))<.0001
+                if full and index in (0,15,24,33,47,65,110,139,156,172,212,245,276,311):
+                    from EmbodimentHairField import record
+                    record(u,wardrobe,index)
                 if tilt:
                     up = wardrobe.portrait.get_up_vector()
                     u.log(f"EMBODY_TILT i={index} gravity={gravity:.3f} contact={int(enabled)} "

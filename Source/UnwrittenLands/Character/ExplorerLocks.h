@@ -63,6 +63,14 @@ struct Rig
     Pose Previous;
     Vec PreviousSpeed[Layer];
     int Samples=0;
+    Vec Crown;
+
+    // Longitude is undefined on the axis. Share the moving pole across
+    // the top row of both layers, then interpolate to independent locks.
+    Vec SurfacePoint(int I) const
+    {
+        return I%Layer<Width ? Crown : Nodes[I].Shift;
+    }
 
     Rig()
     {
@@ -84,7 +92,15 @@ struct Rig
     void Clear()
     {
         Samples=0;
+        Crown={};
         for (auto& Node : Nodes) Node={};
+    }
+
+    static int Substeps(double Dt)
+    {
+        // TickComponent receives float seconds. Stay at two substeps
+        // for 60 Hz and five at 24 Hz after promotion to double.
+        return std::max(1,int(std::ceil(Dt*120.-1.e-6)));
     }
 
     bool Advance(const Inputs& In,double Dt,bool Restart)
@@ -113,7 +129,7 @@ struct Rig
         const Vec Down=In.Head.Local({0.,0.,-1.});
         // Subtract the gravity already combed into the upright rest pose.
         const Vec Gravity=(Down+Vec{0.,0.,1.})*(std::clamp(In.Gravity,0.,1.)*(1.-.46*Joined));
-        const int Steps=std::max(1,int(std::ceil(Dt*120.-1.e-8)));
+        const int Steps=Substeps(Dt);
         const double H=Dt/Steps;
         struct Drive { Vec Force; double Stiffness, Drag, Limit; };
         Drive Loads[Count];
@@ -191,6 +207,10 @@ struct Rig
                 Node.Shift=P;
             }
         }
+        Crown={};
+        for (int I=0; I<Width; ++I)
+            Crown=Crown+Nodes[I].Shift+Nodes[I+Layer].Shift;
+        Crown=Crown*(.5/Width);
         return true;
     }
 };

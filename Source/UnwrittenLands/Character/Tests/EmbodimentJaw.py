@@ -147,6 +147,9 @@ class Probe:
 
     def pair(self,groups,cling,length):
         before = displace(self.p,self.w,groups,cling,length)
+        self.check(before)
+
+    def check(self,before):
         after = correct(self.p,self.w,before)
         lift = (after[:,1]-before[:,1])*np.sign(before[:,1])
         assert np.isfinite(after).all() and lift.min()>=-1.e-9 and lift.max()<=1.720001
@@ -213,7 +216,7 @@ def stress():
 def recorded(path,enabled):
     from EmbodimentTurn import read
     flags,frames,pose,tips = read(path,True)
-    if (not {"-tiltreel","-explorerchestnut","-explorerwren"}<=flags or
+    if ("-explorerfullhair" in flags or not {"-tiltreel","-explorerchestnut","-explorerwren"}<=flags or
             ("-explorerdrapehair" in flags)!=enabled):
         raise ValueError("Use matched TiltReel takes with the Wren head and Chestnut surface")
     lines = path.read_text(encoding="utf-8-sig",errors="replace")
