@@ -11,14 +11,32 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 SOURCE = Path("Source/UnwrittenLands")
-HEADERS = {
+LEGACY_HEADERS = {
     "Habitat.h": "1695e761ab1e24ca6566bf8a134ebcc1907c6196",
     "CoastField.h": "cf2f2683e4d76e68421bdfd88f98582a8a005790",
     "CoastLandform.h": "fd46b732604d1348fdbd5c9142e79f29edf84a59",
 }
+HEADERS = {
+    "Habitat.h": LEGACY_HEADERS["Habitat.h"],
+    "CoastField.h": "ab0bdb421d0ce9b1d87d5411b331baf07124edab",
+    "CoastLandform.h": "a43d6023f3a1096b2969966ee4eab63303b5619a",
+}
+# Match the complete placement source to one header set and the exact
+# transformed source. 073 keeps the v5 height branch. Its fine bed normal
+# precedes the decision and Marram seating follows FitGrass. Neither is
+# simulated in the detached density replay, which still covers v2 through v5.
 MEADOW = {
-    "c92d69414af6ea7e766722dcd73d644f73cda22c": "f4b89da20054ab84d7d8f51af53dba753967f160",
-    "93780f908bce88c9e6a29c9d29a78509e6c61875": "80184951d10121ed22b4e1a191e811cd332ef003",
+    "c92d69414af6ea7e766722dcd73d644f73cda22c": (  # 057
+        {**LEGACY_HEADERS, "StoneClearance.h": "f4b89da20054ab84d7d8f51af53dba753967f160"},
+        "5f75f3d5383cc58e1206b353a0f29ad22da56488"),
+    "93780f908bce88c9e6a29c9d29a78509e6c61875": (  # 072
+        {**LEGACY_HEADERS, "StoneClearance.h": "80184951d10121ed22b4e1a191e811cd332ef003"},
+        "f71fa063a1b13a0135c0f4635e2ccc9ac3722f0d"),
+    "46df23f7aa2dd8be979d90793ce39babba798cf8": (  # 073
+        {**HEADERS, "StoneClearance.h": "80184951d10121ed22b4e1a191e811cd332ef003",
+         "CoastRill.h": "2dddd953f4511908e358226bc0423be4d3966a40",
+         "CoastRoots.h": "fd9ee1d5e8201922a40a4b5fc85b1125eeb3f40a"},
+        "d8dae5693585c81f35624ce8ecf875597c507e18"),
 }
 HABITAT = "            const auto Habitat=Coast::HabitatAt(Field,X,Y,Z*.01,Grade);\n"
 CHANCE = """            // The same soil pocket can continue across several cells.
@@ -48,13 +66,17 @@ SELECT = """#if !UE_BUILD_SHIPPING
 """
 
 
+def blob(data):
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
 def bounded(path):
     with path.open("rb") as stream:
         raw = stream.read(128 * 1024 + 1)
     if len(raw) > 128 * 1024:
         raise ValueError("Unexpected source length")
     data = raw.replace(b"\r\n", b"\n")
-    return data.decode("utf-8"), hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+    return data.decode("utf-8"), blob(data)
 
 
 def checked(path, expected):
@@ -64,26 +86,34 @@ def checked(path, expected):
     return text
 
 
-def meadow(root):
+def reviewed(root):
     text, digest = bounded(root / SOURCE / "Meadow.cpp")
     if digest not in MEADOW:
         raise ValueError("Review changed placement")
-    checked(root / SOURCE / "StoneClearance.h", MEADOW[digest])
-    return text
+    pins, _ = MEADOW[digest]
+    headers = {name: checked(root / SOURCE / name, pin) for name, pin in pins.items()}
+    return text, {name: headers[name] for name in HEADERS}
+
+
+def meadow(root):
+    return reviewed(root)[0]
 
 
 def inputs(root):
-    return {name: checked(root / SOURCE / name, pin) for name, pin in HEADERS.items()}
+    return reviewed(root)[1]
 
 
 def change(old):
-    if old.count(ANCHOR) != 1 or old.count(ORIGINAL) != 1:
+    digest = blob(old.encode("utf-8"))
+    if digest not in MEADOW or old.count(ANCHOR) != 1 or old.count(ORIGINAL) != 1:
         raise ValueError("Review changed placement")
-    return old.replace(ANCHOR, ANCHOR + SELECT).replace(ORIGINAL, CANDIDATE)
+    result = old.replace(ANCHOR, ANCHOR + SELECT).replace(ORIGINAL, CANDIDATE)
+    if blob(result.encode("utf-8")) != MEADOW[digest][1]:
+        raise ValueError("Review changed placement output")
+    return result
 
 
 def patch(root):
-    inputs(root)
     path = (SOURCE / "Meadow.cpp").as_posix()
     old = meadow(root)
     return "".join(difflib.unified_diff(old.splitlines(True), change(old).splitlines(True),
@@ -97,8 +127,9 @@ def fragment(text):
 
 
 def build(work, root):
-    change(meadow(root))
-    for name, data in inputs(root).items():
+    source, headers = reviewed(root)
+    change(source)
+    for name, data in headers.items():
         (work / name).write_text(data, encoding="utf-8")
     (work / "Reference.inl").write_text(fragment(ORIGINAL), encoding="utf-8")
     (work / "Trial.inl").write_text(fragment(CANDIDATE), encoding="utf-8")
