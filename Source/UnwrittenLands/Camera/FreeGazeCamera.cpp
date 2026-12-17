@@ -274,6 +274,9 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     if (Walker.Get()!=Pawn || !Arm.IsValid() || Dt>.5f ||
         (Here-Previous).SizeSquared()>FMath::Square(120.+1200.*Dt))
     {
+        if (Instrument.IsValid() && FParse::Param(FCommandLine::Get(),TEXT("FieldLatency")))
+            UE_LOG(LogTemp,Display,TEXT("FIELD_CUT frame=%llu dt=%.6f travel=%.2f owner=%d arm=%d"),
+                GFrameCounter,Dt,(Here-Previous).Size(),int(Walker.Get()==Pawn),int(Arm.IsValid()));
         Discontinuity();
         Walker = Pawn;
         Outfit = Pawn->FindComponentByClass<UExplorerGear>();
