@@ -82,10 +82,10 @@ static void TryOn(const TArray<FString>& Args, UWorld* World)
         return;
     }
     if (Args.Num()!=1) return;
-    if (Choice==TEXT("portrait") || Choice==TEXT("follow"))
+    if (Choice==TEXT("portrait") || Choice==TEXT("detail") || Choice==TEXT("follow"))
     {
         if (auto* Eyes=Pawn->FindComponentByClass<UExplorerEyesTrial>())
-            Eyes->SetPortrait(Choice==TEXT("portrait"));
+            Eyes->SetPortrait(Choice!=TEXT("follow"),Choice==TEXT("detail"));
         return;
     }
     if (Choice==TEXT("reset"))
@@ -113,7 +113,7 @@ static void TryOn(const TArray<FString>& Args, UWorld* World)
 
 static FAutoConsoleCommandWithWorldAndArgs FittingCommand(
     TEXT("Wanderer"),
-    TEXT("Solo editor preview. portrait|follow with ExplorerBody, camera distance shoulder [steady] or camera reset, skin|eyes|hair RRGGBB, cut tipCm rainClumping windResponse, style skinHex irisHex hairHex tipCm rainClumping windResponse, restore with reset, wear base|road|outfit, try pose|wave|point|look|rest."),
+    TEXT("Solo editor preview. portrait|detail|follow with ExplorerBody, camera distance shoulder [steady] or camera reset, skin|eyes|hair RRGGBB, cut tipCm rainClumping windResponse, style skinHex irisHex hairHex tipCm rainClumping windResponse, restore with reset, wear base|road|outfit, try pose|wave|point|look|rest."),
     FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&TryOn));
 
 } // namespace ExplorerPreview

@@ -153,6 +153,12 @@ def tick(dt):
                      "cut 1.80 0.63 1.42", "style 845944 44615b 824223 1.80 0.63 1.42", "reset")
             if idx==len(looks):
                 cmd("Input.-key RightMouseButton")
+                cmd("Wanderer follow")
+                a0, s0, r0 = original_view
+                assert abs(arm.get_editor_property("target_arm_length")-a0)<.01
+                assert (arm.get_editor_property("socket_offset")-s0).length()<.01
+                assert abs(pc.get_control_rotation().yaw-r0.yaw)<.01
+                u.log("EMBODY_DETAIL_VIEW PASS portrait, detail, return to the original follow camera")
                 finish(f"PASS hair frames={shots} rain_peak={max(values):.3f} end={values[-1]:.3f} details={idx}")
                 return
             elapsed = now-detail[-1]
@@ -268,6 +274,7 @@ def tick(dt):
                     return
                 assert arm_length() < .01 and gear.near_body
                 cmd("Wanderer portrait")
+                cmd("Wanderer detail")
                 assert arm_length() < .01
                 pc.toggle_view()
                 mirror_seen.append(now)
@@ -391,7 +398,19 @@ def tick(dt):
                     u.log(f"EMBODY_LIDS PASS peak={max(tensions):.3f} end={tensions[-1]:.3f}")
                 if "-ExplorerDetail" in args:
                     assert "-ExplorerShots" in args and "-PortraitPose" in args
-                    camera(yaw+110.+183.,69.,58.,0.)
+                    # Return the arm from the weather sampling angles to
+                    # normal follow, then use only the solo game controls.
+                    a0, s0, r0 = original_view
+                    camera(r0.yaw,a0,0.,r0.pitch)
+                    arm.set_editor_property("socket_offset",s0,u.PropertyAccessChangeNotifyMode.NEVER)
+                    cmd("Wanderer detail")
+                    assert abs(arm_length()-69.)<.01
+                    cmd("Wanderer portrait")
+                    close_up()
+                    cmd("Wanderer detail")
+                    assert abs(arm_length()-69.)<.01
+                    assert (arm.get_editor_property("socket_offset")-u.Vector(0,0,58)).length()<.01
+                    assert abs((pc.get_control_rotation().yaw-pawn.get_actor_rotation().yaw-183.+180.)%360.-180.)<.01
                     cmd("Input.+key RightMouseButton")
                     cmd("r.ScreenPercentage 145")
                     detail.append(now)

@@ -282,17 +282,15 @@ void UExplorerEyesTrial::RestoreCamera()
 
 // The optional solo fitting uses the same spring arm and right-button lens.
 // V replaces arm and socket settings itself. Never overwrite that change.
-void UExplorerEyesTrial::SetPortrait(bool bEnable)
+void UExplorerEyesTrial::SetPortrait(bool bEnable, bool bDetail)
 {
-    constexpr float Distance = 99.f;
-    const FVector PortraitSocket(0., 0., 57.);
     auto* Walker = Cast<ACharacter>(GetOwner());
     auto* PC = Walker ? Cast<APlayerController>(Walker->GetController()) : nullptr;
     const bool bLocal = PC && PC->IsLocalController() && PC->GetViewTarget() == Walker;
     if (!bEnable)
     {
         if (OriginalArm <= 0.f) return;
-        if (Boom.IsValid() && Boom->TargetArmLength == Distance && Boom->SocketOffset == PortraitSocket)
+        if (Boom.IsValid() && Boom->TargetArmLength == PortraitArm && Boom->SocketOffset == PortraitSocket)
         {
             Boom->TargetArmLength = OriginalArm;
             Boom->SocketOffset = OriginalSocket;
@@ -304,15 +302,27 @@ void UExplorerEyesTrial::SetPortrait(bool bEnable)
     }
     if (!bLocal || Walker->GetNetMode() != NM_Standalone || !Boom.IsValid() ||
         !Walker->GetMesh() || Walker->GetMesh()->bOwnerNoSee || Walker->bUseControllerRotationYaw ||
-        OriginalArm > 0.f || Boom->TargetArmLength <= .01f || Walker->GetVelocity().SizeSquared() > 4.)
+        Boom->TargetArmLength <= .01f || Walker->GetVelocity().SizeSquared() > 4.)
         return;
-    PortraitOwner = PC;
-    OriginalArm = Boom->TargetArmLength;
-    OriginalSocket = Boom->SocketOffset;
-    OriginalLook = PC->GetControlRotation();
-    Boom->TargetArmLength = Distance;
+    if (OriginalArm > 0.f)
+    {
+        // Switch framing without recapturing the return camera. Yield
+        // if another camera owner has already taken control of the arm.
+        if (PC != PortraitOwner.Get() || Boom->TargetArmLength != PortraitArm ||
+            Boom->SocketOffset != PortraitSocket) return;
+    }
+    else
+    {
+        PortraitOwner = PC;
+        OriginalArm = Boom->TargetArmLength;
+        OriginalSocket = Boom->SocketOffset;
+        OriginalLook = PC->GetControlRotation();
+    }
+    PortraitArm = bDetail ? 69.f : 99.f;
+    PortraitSocket = FVector(0., 0., bDetail ? 58. : 57.);
+    Boom->TargetArmLength = PortraitArm;
     Boom->SocketOffset = PortraitSocket;
-    PC->SetControlRotation(FRotator(0., Walker->GetActorRotation().Yaw + 166., 0.));
+    PC->SetControlRotation(FRotator(0., Walker->GetActorRotation().Yaw + (bDetail ? 183. : 166.), 0.));
 }
 
 void UExplorerEyesTrial::TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick)

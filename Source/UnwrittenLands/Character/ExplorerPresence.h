@@ -21,7 +21,7 @@ public:
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick) override;
-    void SetPortrait(bool bEnable);
+    void SetPortrait(bool bEnable, bool bDetail = false);
     void PreviewCamera(float DistanceCm, float ShoulderCm, bool bSteady);
     void RestoreCamera();
 private:
@@ -34,6 +34,8 @@ private:
     FRotator OriginalLook = FRotator::ZeroRotator;
     FVector OriginalSocket = FVector::ZeroVector;
     float OriginalArm = 0.f;
+    float PortraitArm = 0.f;
+    FVector PortraitSocket = FVector::ZeroVector;
     TWeakObjectPtr<USpringArmComponent> Boom;
     TWeakObjectPtr<UExplorerGear> Gear;
 };
