@@ -145,7 +145,7 @@ struct FRun
         const bool Raised = Host ? (Stage==2 || Stage==3) : Stage==4;
         const bool Near = First || Raised;
         const float Expected = Raised ? (Host ? 36.f : 44.f) : First ? (Host ? 82.f : 71.f) : 90.f;
-        auto* Manager = PC->PlayerCameraManager;
+        auto* Manager = PC->PlayerCameraManager.Get();
         const FVector Offset = Manager->GetCameraLocation()-Pawn->GetActorLocation();
         const FVector Right = FRotator(0.,Manager->GetCameraRotation().Yaw,0.).RotateVector(FVector::RightVector);
         const double Side = FVector::DotProduct(Offset,Right);
