@@ -1,4 +1,6 @@
 """Headless preflight for the opt-in cloth experiment."""
+import hashlib
+import io
 import unittest
 from pathlib import Path
 import tempfile
@@ -12,6 +14,18 @@ class ClothTrial(unittest.TestCase):
             root = Path(tmp)
             trial.build(trial.ROOT, root, "precise")
             compiler.assert_called_once()
+            source = trial.sources(trial.ROOT)
+            has_tunic = trial.TUNIC in source
+            has_boots = "void FitBoot(" in source[trial.DRAPE]
+            self.assertEqual("/DUL_TRIAL_TUNIC=1" in compiler.call_args.args[0], has_tunic)
+            self.assertEqual("/DUL_TRIAL_BOOTS=1" in compiler.call_args.args[0], has_boots)
+            self.assertEqual(has_boots, hashlib.sha256(source[trial.DRAPE].encode()).hexdigest()
+                             == trial.BOOT_SHA)
+            self.assertFalse(has_boots and not has_tunic)
+            self.assertEqual((root/trial.TUNIC).exists(), has_tunic)
+            if has_tunic:
+                self.assertIn("using ExplorerDrape::Tunic;", (root/"DrapeOriginal.h").read_text(encoding="utf-8"))
+                self.assertEqual((root/trial.TUNIC).read_text(encoding="utf-8"), source[trial.TUNIC])
             replay = (trial.HERE/"Replay.cpp").read_text(encoding="utf-8")
             self.assertNotIn("limits.h", {p.name.lower() for p in root.iterdir()})
             for arm in trial.ARMS:
@@ -19,6 +33,17 @@ class ClothTrial(unittest.TestCase):
                 self.assertIn('#include "'+header+'"', replay)
                 self.assertTrue((root/header).is_file())
             self.assertIn('#include "DrapeOriginal.h"', (root/"DrapeLimits.h").read_text(encoding="utf-8"))
+
+    def test_reviewed_inputs_reject_individual_drift(self):
+        source = trial.sources(trial.ROOT)
+        for changed in source:
+            def read(path, mode):
+                self.assertEqual(mode, "rb")
+                name = path.relative_to(trial.ROOT/trial.SRC).as_posix()
+                return io.BytesIO((source[name] + ("// changed" if name == changed else "")).encode())
+            with self.subTest(changed=changed), patch.object(Path, "open", read):
+                with self.assertRaisesRegex(ValueError, "Review changed input"):
+                    trial.sources(trial.ROOT)
 
     def test_independent_arms(self):
         original = trial.sources(trial.ROOT)[trial.DRAPE]
@@ -35,6 +60,11 @@ class ClothTrial(unittest.TestCase):
                 return source[source.index("                Point& a=Position"):source.index("// Long-range")]
             self.assertEqual(constraints(out), constraints(original))
             self.assertEqual("RiseLimit[k-W]" in out, arm in ("Limits", "Combined"))
+            if "void FitBoot(" in original:
+                def project(source):
+                    return source[source.index("    static void Project("):source.index("    void Advance(")]
+                self.assertIn("if (f.Boots", project(out))
+                self.assertEqual(project(out), project(original))
         both = trial.transform(original, "Combined")
         for arm in trial.ARMS[1:]:
             with self.assertRaises(ValueError):

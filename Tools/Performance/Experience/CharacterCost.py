@@ -72,7 +72,8 @@ def measure(header, rows, anchors, *, classic, text=None):
         require(not names and not any(k.startswith("Ticks/Explorer") for k in counts)
                 and "WandererAdvances" not in counts)
     else:
-        require(expected <= names <= expected | {PREFIX+"Soles", PREFIX+"Guides", PREFIX+"HiddenHair"})
+        require(expected <= names <= expected | {PREFIX+"Soles", PREFIX+"Guides", PREFIX+"HiddenHair",
+                                                  PREFIX+"Tunic"})
         require(not hidden or PREFIX+"Guides" in names)
         require((PREFIX+"Guides" in names) == ("WandererAdvances" in counts))
         if PREFIX+"Guides" in names:
@@ -86,6 +87,11 @@ def measure(header, rows, anchors, *, classic, text=None):
             if child in scopes:
                 require(all(b <= a+.00011 for a, b in zip(scopes[outer], scopes[child])))
         residual = [max(0., a-b) for a, b in zip(scopes["Cloth"], scopes["Display"])]
+        # Tunic fitting precedes the solve and display, including on zero-step
+        # rows. Both children are inside Cloth. Never add them as parents.
+        if "Tunic" in scopes:
+            require(all(fit+display <= outer+.00016 for fit, display, outer in
+                        zip(scopes["Tunic"], scopes["Display"], scopes["Cloth"])))
         # Since 070 a hidden near-body solver can advance without an upload.
         # Both parents can occur on one CSV row across different pawns.
         if "Guides" in scopes:
@@ -108,7 +114,16 @@ def measure(header, rows, anchors, *, classic, text=None):
         if not classic:
             peak = max(indices, key=selected.__getitem__)
             require(selected[peak] > 0)
+            # Normalize by the full recorded duration, including zero-tick
+            # rows. These are elapsed scopes. They do not measure CPU time.
+            seconds = math.fsum(frame[begin:end])/1000
+            rates = {key: math.fsum(col[begin:end])/seconds for key, col in scopes.items()}
+            rates["ClothOutsideDisplay"] = math.fsum(residual[begin:end])/seconds
+            if "Tunic" in scopes:
+                rates["ClothOutsideDisplayAndTunic"] = math.fsum(
+                    max(0., residual[i]-scopes["Tunic"][i]) for i in indices)/seconds
             result["named_gt"] = dict(scopes_ms={k: stats(v[begin:end]) for k, v in scopes.items()},
+                                      scope_ms_per_recorded_s=rates,
                                       selected_ms=stats(selected[begin:end]), selected_peak_raw=peak,
                                       frame_on_selected_peak_ms=frame[peak], selected_on_worst_frame_ms=selected[worst],
                                       cloth_outside_display_ms=stats(residual[begin:end]))

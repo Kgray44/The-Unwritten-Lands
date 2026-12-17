@@ -22,6 +22,15 @@ def field(row, index):
     return round(v * 1048576) or None
 
 
+def instantaneous(policy, used, budget):
+    """Classify this recorded gauge pair alone, without advancing recovery."""
+    if used is None or budget is None:
+        return "unknown"
+    fraction = used / budget
+    return ("critical" if fraction >= policy.critical else
+            "warning" if fraction >= policy.warning else "normal")
+
+
 def replay(header, rows, trim=5, **settings):
     if trim < 0 or len(rows) <= 2*trim or header.count("FrameTime") != 1:
         raise ValueError("Missing timing interval")
@@ -45,12 +54,9 @@ def replay(header, rows, trim=5, **settings):
             raise ValueError("Invalid interval")
         elapsed += ms
         u, b = field(row, used), field(row, budget)
-        if u is None or b is None:
-            band = "unknown"
-        else:
+        band = instantaneous(policy, u, b)
+        if band != "unknown":
             fraction = u / b
-            band = ("critical" if fraction >= policy.critical else
-                    "warning" if fraction >= policy.warning else "normal")
             if peak_pct is None or fraction*100 > peak_pct:
                 peak_pct, peak_raw = fraction*100, i
         if band == "critical":

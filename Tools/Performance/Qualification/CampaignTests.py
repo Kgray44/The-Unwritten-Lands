@@ -45,6 +45,17 @@ GROUPS = (
     # Keep the original comparison on the last reviewed uninstrumented loop.
     ("1a444b30b9f3412d560dd6b2e3a6b49f6e15ff84", ("Motion.SurfaceDemand.TestTrial",),
      ("Rainfall.cpp", "CoastRain.h", "Spindrift.h", "Horizon.h")),
+    # The 075 observer branch includes the exact 075 gameplay inputs plus
+    # KeyAudit.h. 076 adds a different surface batch and changes the survey.
+    ("1b23ce2de57e6c2db64d359be7c170d2f7ef276e",
+     ("Perception.TestKeys", "Perception.TestLimbTrial", "Perception.TestMeadowReplay",
+      "Perception.TestStages"),
+     ("Horizon.h", "Meadow.cpp", "CoastRoots.h", "CoastWake.h", "CoastSteering.h",
+      "UnwrittenLands.cpp", "UnwrittenLands.Build.cs", "Performance/Perception/KeyAudit.h",
+      "Performance/Perception/MeadowObserver.h", "Performance/Observatory/EngineViews.h",
+      "Tools/Performance/Meadow/MeadowReplay.h", "Performance/Meadow/TileBudget.h",
+      "Performance/Observatory/ViewCapture.h", "Content/Python/FootSurvey.py",
+      "Content/Python/CreekReview.py", "Shore.cpp", "Spindrift.cpp", "Tools/WaterContact.py")),
 )
 
 
@@ -69,6 +80,9 @@ def stage(directory, revision, modules, files):
     # No engine, LFS, content packages or arbitrary checkout files.
     packages = {m.split(".")[0] for m in modules}
     paths = [p.relative_to(ROOT) for package in sorted(packages) for p in (ROOT/TOOLS/package).rglob("*.py")]
+    if "Perception" in packages:
+        # ViewTrial locates its checked module relative to its own file.
+        paths.append(TOOLS/"Observatory/ViewTrial.py")
     if "Arrival" in packages:
         paths.append(Path(SRC+"Performance/Arrival/Scratch.h"))
     if "Ocean" in packages:

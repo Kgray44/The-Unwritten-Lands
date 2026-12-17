@@ -391,6 +391,14 @@ The initial 065 source composition refused seven stale trial checks. Reviewed up
 
 **PASS** for 323 current and 79 historical executions on `5c64199` plus #9 `c3161c6`, [#11](https://github.com/Kgray44/The-Unwritten-Lands/pull/11) `25c067e`, [#20](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) `e42e977` and [#30](https://github.com/Kgray44/The-Unwritten-Lands/pull/30) `21d5787`. Run CampaignTests on that composition. The new Companion callback first failed the old fir trial source check. The reviewed patch keeps the old ordinary start and excludes settling. The old water observer remains a historical source test. The archive, 069-Host, both Wayfinder reports and the five-face water review passed independently of a game launch.
 
+## 072 · Host slowdown
+
+[First retained second and updated boots](O00-Opening073.md) · `16b428b`, `a6c922b`, `d609633`. The 073 Host had ten retained intervals above 33.3 ms before the one-second cut and none later. The six-route boot solver replay passed twice with the reviewed #38 inputs. Combined isolated sources passed 544 checks. Keep the trial off pending actual overhead and motion checks.
+
+[O00, O06 and O07](O00-Host072.md) · `bc86e21`, `73ff76c` on Core `4b79855`. All 20 retained intervals over 33.3 ms had a warning reading with critical held. Cloth rose 33% per recorded second. **FAIL** 60 Hz mean. No cause isolated. Keep graphics and scheduling unchanged pending a quiet repeat.
+
+[Windows GT and cloth diagnostic](O00-Work.md) · `747521d` is a separate print-only proposal. The native math, local thread API and isolated overlay passed. [O07](O07.md) extends the solver replay through Embodiment `ae26c44`. Combined source checks passed 434 current and 79 historical tests. Unreal operation and overhead remain **NOT RUN**.
+
 ## 070–071 · Release timing, hidden solver work and waterline checks
 
 Optimization on [#35](https://github.com/Kgray44/The-Unwritten-Lands/pull/35) based on Core `906db1f`. The [O00/O07 release reader](O00-Outlier070.md) at `05eda4f` separates the hidden solver. 070 peaked at 180.9366 ms, 071 at 30.1427 ms. **FAIL** 60 Hz paired mean. The cause remains unconfirmed. [O06](O06-Deferral.md) found every usable retained local gauge row already in warning across three runs. The [O00 trace stop proposal](O00-TraceStop.md) at `f30a33f` uses the existing PIE host on the instrumented route only. Core owns any actual integration.
