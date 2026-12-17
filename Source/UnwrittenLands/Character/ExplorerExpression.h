@@ -12,13 +12,13 @@ class UExplorerExpression;
 UENUM(BlueprintType)
 enum class EExplorerGesture : uint8
 {
-    Idle, Wave, Point, Look, Rest, Offered, Invited, Greeting, Portrait
+    Idle, Wave, Point, Look, Rest, Offered, Invited, Greeting, Portrait, HighFive
 };
 
 UENUM(BlueprintType)
 enum class EExplorerInvitation : uint8
 {
-    None, Greeting, SharedView, Portrait
+    None, Greeting, SharedView, Portrait, HighFive
 };
 
 // One transition, no per-frame inputs or hand transforms on the wire.
@@ -127,6 +127,17 @@ public:
 
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Expression")
     bool AcceptPortrait(APlayerController* Requester, FGuid Ticket);
+
+    // Both players must already face one another at arm's reach. No snap,
+    // movement lock, approach or controller adjustment is requested.
+    UFUNCTION(BlueprintPure, Category="Expression")
+    bool CanOfferHighFive(ACharacter* Companion) const;
+
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Expression")
+    bool OfferHighFive(APlayerController* Requester, ACharacter* Companion);
+
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Expression")
+    bool AcceptHighFive(APlayerController* Requester, FGuid Ticket);
 
     // Declining, withdrawing and stopping all use the same operation.
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Expression")
