@@ -1,6 +1,7 @@
 // C++20. No engine, renderer, game state, or access to private recordings.
 #include "../../../Source/UnwrittenLands/Performance/Perception/Channels.h"
 #include "../../../Source/UnwrittenLands/Performance/Perception/MeadowTrace.h"
+#include "../../../Source/UnwrittenLands/Performance/Perception/TileLedger.h"
 #include <memory>
 #include <cstdio>
 #include <cstdlib>
@@ -215,6 +216,77 @@ static void Trace()
     std::printf("trace bytes per world %zu\n",sizeof(FMeadowTrace));
 }
 
+static void Keys()
+{
+    constexpr int MeadowLimit=Unwritten::Meadow::MaxResident;
+    FTileLedger Ledger;
+    std::array<FTileSample,3> First{{{2,1,0},{-1,0,9},{0,1,1}}};
+    auto R=Ledger.Observe(First,1.,2,10);
+    EXPECT(R && R->Keys==3 && R->Bare==1 && !R->Added && !R->Removed);
+    std::swap(First[0],First[2]);
+    R=Ledger.Observe(First,2.,2,10);
+    EXPECT(R && !R->Added && !R->Removed);
+    std::array<FTileSample,1> Only{{{0,1,3}}};
+    R=Ledger.Observe(Only,3.,1,3);
+    EXPECT(R && R->Removed==2 && R->Resized==1);
+    R=Ledger.Observe(First,9.5,2,10);
+    EXPECT(R && R->Returned==2 && R->SamePopulation==2 && R->ReturnedPlants==9 && R->Added==2);
+    EXPECT(Ledger.Observe({},10.,0,0));
+    First[0].Plants=5;
+    R=Ledger.Observe(First,10.1,2,6);
+    EXPECT(R && R->Returned==3 && R->SamePopulation==2 && R->ReturnedPlants==1);
+    EXPECT(Ledger.Observe({},11.,0,0));
+    R=Ledger.Observe(First,17.51,2,6);
+    EXPECT(R && !R->Returned && R->Expired==3);
+    EXPECT(!Ledger.Observe(First,17.,2,6) && !Ledger.Observe(First,18.,2,6));
+    std::array<FTileSample,MeadowLimit> Full{};
+    for (int I=0;I<MeadowLimit;++I) Full[I].X=I-90;
+    FTileLedger Capacity;
+    EXPECT(Capacity.Observe(Full,0.,0,0));
+    R=Capacity.Observe({},1.,0,0);
+    EXPECT(R && R->Removed==MeadowLimit && R->Evicted==MeadowLimit-24);
+    R=Capacity.Observe(Full,1.1,0,0);
+    EXPECT(R && R->Returned==24 && R->SamePopulation==24 && R->SameBare==24 && R->Bare==MeadowLimit);
+    Full[1]=Full[0];
+    EXPECT(!FTileLedger{}.Observe(Full,0.,0,0));
+    EXPECT(!FTileLedger{}.Observe(First,0.,1,6));
+    EXPECT(!FTileLedger{}.Observe(First,0.,2,5));
+    std::array<FTileSample,MeadowLimit+1> Excess{};
+    EXPECT(!FTileLedger{}.Observe(Excess,0.,0,0));
+    Only[0].Plants=1441;
+    EXPECT(!FTileLedger{}.Observe(Only,0.,1,1441));
+
+    auto J=std::make_unique<FKeyJournal>();
+    FMeadowSummary Ref{};
+    Ref.Samples=4;
+    Ref.Components=5;
+    for (unsigned F=104;F<=109;++F)
+    {
+        const FTurnover Row{F==106 ? 3u : 2u,1u,F==106 ? 1u : 0u,F==107 ? 1u : 0u};
+        EXPECT(J->Push(F,Row,double(F-100)));
+    }
+    auto T=J->Collect(100,14,Ref);
+    EXPECT(T && T->Sum.Keys==9 && T->Sum.Bare==4 && T->PeakKeys==3 && T->MaxRemoved==1);
+    EXPECT(T->StartKeys==2 && T->EndKeys==2 && T->TotalUs==26. && T->PeakUs==8.);
+    EXPECT(!J->Collect(101,14,Ref));
+    --Ref.Components;
+    EXPECT(!J->Collect(100,14,Ref));
+    ++Ref.Components;
+    EXPECT(!J->Push(111,{},2.) && !J->Collect(100,14,Ref));
+    J=std::make_unique<FKeyJournal>();
+    EXPECT(!J->Push(104,{},-1.));
+    J=std::make_unique<FKeyJournal>();
+    EXPECT(!J->Push(104,{},std::numeric_limits<double>::quiet_NaN()));
+    J=std::make_unique<FKeyJournal>();
+    for (unsigned F=105;F<=109;++F) EXPECT(J->Push(F,{},.01));
+    Ref.Components=0;
+    EXPECT(!J->Collect(100,14,Ref)); // absent predecessor
+    EXPECT(!J->Collect((std::numeric_limits<std::uint64_t>::max)()-10,14,Ref));
+    EXPECT(J->Push(110,{},.01) && J->Collect(101,14,Ref));
+    EXPECT(!J->Push(110,{},.01) && !J->Collect(101,14,Ref));
+    std::printf("key ledger %zu journal %zu bytes per world\n",sizeof(FTileLedger),sizeof(FKeyJournal));
+}
+
 int main()
 {
     Views();
@@ -222,5 +294,6 @@ int main()
     Lifetime();
     Scale();
     Trace();
+    Keys();
     std::puts("PASS");
 }

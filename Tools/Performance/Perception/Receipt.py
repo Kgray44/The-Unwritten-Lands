@@ -9,6 +9,7 @@ from Tools import FrameAudit
 from Tools.Performance.Atmosphere import Opening
 from Tools.Performance.Observatory import ViewEvidence
 from Tools.Performance.Qualification import Pair, Capture
+from . import KeyReceipt
 
 TAG = "GENESIS_PERCEPTION"
 ROW = re.compile(TAG + r" role=(host|peer) n=(\d{1,4}) empty=(\d{1,4}) components=(\d{1,7}) "
@@ -21,17 +22,21 @@ def require(ok):
         raise ValueError("Missing, ambiguous or inconsistent perception diagnostic")
 
 
-def control(line, enabled):
-    # Only the two diagnostics may augment Opening's exact settled Wren line.
+def control(line, enabled, keys=False):
+    # Remove only the requested diagnostics from the exact settled Wren line.
     ViewEvidence.control(line, True)
     tokens = line.removesuffix('"').split(" ")
     tokens.remove("-ViewAudit")
+    if keys:
+        require(enabled)
+        tokens.remove("-PerceptionKeys")
     if enabled:
         tokens.remove("-PerceptionAudit")
     Opening.wren_control(" ".join(tokens), settled=True)
 
 
-def verify(text, header, rows, enabled):
+def verify(text, header, rows, enabled, keys=False):
+    require(enabled or not keys)
     cameras = ViewEvidence.verify(text, header, rows, True)
     matches = list(re.finditer(TAG+r"[^\r\n]*", text, re.I))
     require(len(matches) == (2 if enabled else 0))
@@ -51,10 +56,13 @@ def verify(text, header, rows, enabled):
                             potential_bounds=potential, outside_bounds=outside, unknown_bounds=unknown,
                             observed_us=total, mean_us=total/n, max_us=peak,
                             submitted=None, visible=None, indirect=None, gpu_bytes=None, avoided_work=None)
+    KeyReceipt.verify(text, keys, matches, result)
+    if keys:
+        result["mode"] = "keys"
     return result
 
 
-def read_profile(stream, uid, enabled):
+def read_profile(stream, uid, enabled, keys_enabled=False):
     # Reuse FrameAudit's late-header parser. This paired v5 observer has both
     # creek and view probes and is deliberately ineligible for O10 read_csv.
     footer = []
@@ -80,11 +88,11 @@ def read_profile(stream, uid, enabled):
     require(keys.index("[csvid]")+1 < i and keys.index("[csvmaxfilebytesreached]")+1 < i)
     require(keys[keys.index("[csvid]")+1] == uid.lower() and
             keys[keys.index("[csvmaxfilebytesreached]")+1] == "0")
-    control(",".join(footer[i+1:]), enabled)
+    control(",".join(footer[i+1:]), enabled, keys_enabled)
     return header, rows
 
 
-def read(log, profile, enabled=True):
+def read(log, profile, enabled=True, *, keys=False):
     def stamp(path):
         stat = path.stat()
         return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
@@ -96,20 +104,22 @@ def read(log, profile, enabled=True):
     require(scene["recipe"] == 5 and scene["quality_groups"] == [2]*5)
     text = log.read_text(encoding="utf-8-sig", errors="replace")
     command, = re.findall(r"LogInit: Command Line: (.*)", text)
-    control(command, enabled)
+    control(command, enabled, keys)
     with profile.open(encoding="utf-8-sig", newline="") as stream:
-        header, rows = read_profile(stream, uid, enabled)
+        header, rows = read_profile(stream, uid, enabled, keys)
     require(original == (stamp(log), stamp(profile)))
     records = [(int(i), key) for key, i in re.findall(
         r'CSVEvent "Cmd: ((?:Input\.|CsvProfile)[^"]+)" \[Frame (\d+)\]', text)]
     Opening.markers(rows, records)
-    return verify(text, header, rows, enabled)
+    return verify(text, header, rows, enabled, keys)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
     parser.add_argument("profile", type=Path)
-    parser.add_argument("--views-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--views-only", action="store_true")
+    mode.add_argument("--keys", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(read(args.log, args.profile, not args.views_only), indent=2))
+    print(json.dumps(read(args.log, args.profile, not args.views_only, keys=args.keys), indent=2))

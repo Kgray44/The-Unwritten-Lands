@@ -1,0 +1,52 @@
+"""Print the complete optional key census trial, including the O00/O11 base."""
+import difflib
+from hashlib import sha1
+
+from . import ObserverPatch as base
+from Tools.Performance.Meadow.MeadowPatch import once
+
+ISLAND = "Source/UnwrittenLands/Horizon.h"
+OBSERVER = "Source/UnwrittenLands/Performance/Perception/MeadowObserver.h"
+PINS = {ISLAND: "5003ceceef6bea260e4eff75a7d3159ee1e06d1d",
+        OBSERVER: "46a77087dc31c19e16ab87bed6806bedbc40b66f"}
+
+
+def generate(path, source):
+    raw = source.encode("utf8")
+    if sha1(b"blob %d\0" % len(raw)+raw).hexdigest() != PINS[path]:
+        raise ValueError("Review changed key observer input")
+    if path == ISLAND:
+        line = "    static uint32 RecipeDigest(const FIslandRecipe& Data);"
+        return once(source, line, line+'''
+#if WITH_EDITOR
+    const auto& AuditMeadowKeys() const { return MeadowTiles; }
+#endif''')
+    source = once(source, '#include "MeadowTrace.h"', '''#include "MeadowTrace.h"
+#include "KeyAudit.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"''')
+    source = once(source, "    FMeadowTrace Trace;", """    FMeadowTrace Trace;
+    TUniquePtr<FKeyAudit> Audit;""")
+    source = once(source, ": FirstFrame(Start) {}", ''': FirstFrame(Start)
+    {
+        if (FParse::Param(FCommandLine::Get(),TEXT("PerceptionKeys")))
+            Audit=MakeUnique<FKeyAudit>();
+    }''')
+    source = once(source, "        Trace.Append(Row);", """        if (Audit && !Audit->Observe(*Land,Row)) return Trace.Reject();
+        Trace.Append(Row);""")
+    return once(source, "        if (!Out) return false;",
+                "        if (!Out || (Audit && !Audit->Emit(Label,FirstFrame,Raw,*Out))) return false;")
+
+
+def patch(root=base.ViewTrial.ROOT):
+    chunks = [base.patch(root)]
+    for path in PINS:
+        source = (root/path).read_text(encoding="utf8")
+        result = generate(path, source)
+        chunks.extend(difflib.unified_diff(source.splitlines(True), result.splitlines(True),
+                                           "a/"+path, "b/"+path))
+    return "".join(chunks)
+
+
+if __name__ == "__main__":
+    print(patch(), end="")
