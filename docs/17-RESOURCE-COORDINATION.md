@@ -6,6 +6,8 @@ The player has first use of the machine. Interactive editing comes next. Dispatc
 
 The [parallel player-experience tracks](22-PLAYER-EXPERIENCE-DELIVERY.md) share these same host-local resources, not separate budgets or packaging workers. Character and UI source/asset ownership is independent of heavy-operation admission. Coordinate through Core; never create duplicate workers or bypass existing leases.
 
+The [Optimization Campaign](24-OPTIMIZATION-CAMPAIGN.md) shares this same admission and resource domain. O06 may propose extensions to the existing lease/launcher/worker, not an independent lock. Treat video memory exhaustion during overlapping renderers as contaminated evidence. Check managed and unmanaged launches, yield an active automated review at a safe boundary on player arrival, and honor current handoff grace. Never terminate player or human editor. Measure OS-reported GPU budget and memory where available; unavailable counters are explicit. Core owns shared changes and publication.
+
 ## Work that can overlap
 
 | Work | Scheduling rule | Alternative if busy |

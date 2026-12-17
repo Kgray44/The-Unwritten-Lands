@@ -4,6 +4,9 @@
 
 The primary question is whether a player can turn, sprint and cross a region boundary smoothly while the scene keeps its intended appearance. Optimize from the first playable slice. Use editor and standalone development runs as available. A completed package is never required to begin a comparison.
 
+## Dedicated campaign
+The owner has authorized [The Living Horizon optimization campaign](24-OPTIMIZATION-CAMPAIGN.md), including [technical architecture](25-PERFORMANCE-ARCHITECTURE.md) and [benchmark/observatory qualification](26-PERFORMANCE-QUALIFICATION.md). These extend, not replace, the continuous slice-level optimization review. Core owns integration and packaging. Prioritize shadow stability, resource coordination and a controlled baseline. All numeric goals are planning targets, not measured claims.
+
 ## Proposed targets
 
 These are planning targets for the development laptop. Actual results remain unknown until measured. Start with Balanced at 2560 × 1600 output and record the actual internal rendering resolution. Record lower-resolution runs separately.
@@ -11,7 +14,7 @@ These are planning targets for the development laptop. Actual results remain unk
 | Preset | Target rendered FPS | Approximate frame budget | Quality priority |
 |---|---:|---:|---|
 | Performance | 120 | 8.33 ms | Responsiveness and readable silhouettes |
-| Balanced | 60–90 | 16.67–11.11 ms | Full coastal experience with stable traversal |
+| Balanced | 60–90 (aim 90; ordinary 60 goal) | 16.67–11.11 ms | Full coastal experience with stable traversal |
 | High | 60 | 16.67 ms | More near detail, lighting and water quality |
 | Cinematic | 30–60 | 33.33–16.67 ms | Extended distance and atmospheric detail |
 | Photography | Uncapped by policy | Report actual cost | Still composition and capture |

@@ -10,7 +10,7 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **[Start the lead chat](docs/18-REFINEMENT-MISSIONS.md)** · [Run a slice](docs/12-CONTINUOUS-DEVELOPMENT.md) · [Deliver a playable build](docs/16-BUILD-PIPELINE.md)
 
-One persistent Genesis Core chat owns implementation and integration. At every playable slice it delegates Visual Fidelity and Optimization to its own Codex subagents using the same stable revision, queues a background package, and immediately starts the next slice. The subagents return focused changes to Core for integration. No separate user-managed refinement chats are required. Two additional scoped implementation tracks, Embodiment and Wayfinder, may run concurrently under Core's integration authority; see [parallel delivery](docs/22-PLAYER-EXPERIENCE-DELIVERY.md). Packaging runs independently, with a strict limit of **four versions including staging**.
+One persistent Genesis Core chat owns implementation and integration. At every playable slice it delegates Visual Fidelity and Optimization to its own Codex subagents using the same stable revision, queues a background package, and immediately starts the next slice. The subagents return focused changes to Core for integration. No separate user-managed refinement chats are required. Three additional scoped implementation tracks, Embodiment, Wayfinder and the owner-authorized Optimization Campaign, may run concurrently under Core's integration authority; see [parallel delivery](docs/22-PLAYER-EXPERIENCE-DELIVERY.md) and [The Living Horizon](docs/24-OPTIMIZATION-CAMPAIGN.md). Packaging runs independently, with a strict limit of **four versions including staging**.
 
 The Woods and Meadows Windows Development build passed automated launch and movement checks. Trunks and boulders have simple collision. Grass and branches remain cosmetic. The host checks shared island identity before a second player joins.
 
@@ -34,6 +34,9 @@ These guides define intended development, not completed features. World developm
 | [20 · Embodiment](docs/20-EMBODIMENT.md) | Character, movement, animation, appearance and environmental response |
 | [21 · Wayfinder](docs/21-WAYFINDER.md) | Native UI, menus, settings, journal, instruments and photography |
 | [22 · Player experience delivery](docs/22-PLAYER-EXPERIENCE-DELIVERY.md) | Independent milestones, source/asset ownership, integration and resource coordination |
+| [24 · Optimization campaign](docs/24-OPTIMIZATION-CAMPAIGN.md) | O00–O10 parallel performance missions and evidence |
+| [25 · Performance architecture](docs/25-PERFORMANCE-ARCHITECTURE.md) | Canopy, streaming, atmosphere, water, particles and adaptive quality |
+| [26 · Performance qualification](docs/26-PERFORMANCE-QUALIFICATION.md) | B01–B16 benchmarks and native performance observatory |
 
 ## Founding documents
 
