@@ -98,7 +98,7 @@ def correct(points,weight,shifted):
     side = np.sign(points[:,1])
     base = np.minimum(6.6+.17*z, np.minimum(6.0+.455*(z+3.),5.34+.785*(z+4.)))
     cheek = base-.085*np.maximum(0.,x-4.55)**2
-    clearance = cheek+.055-y*side
+    clearance = .60*(cheek+.055-y*side)+.42
     # Smooth the last millimetre before first contact.
     taper = np.clip((clearance+.10)*5.,0.,1.)
     lift = np.maximum(clearance-.10,0.)+.10*taper*taper
@@ -118,6 +118,32 @@ class Probe:
         self.low = np.full(4,np.inf)
         self.inside = np.zeros(4,dtype=int)
         self.lift = 0.
+        self.minimum_ratio = np.inf
+        self.maximum_ratio = 0.
+        self.reversed = 0
+        self.folded = 0
+        owner = {}
+        pairs = []
+        for i,(a,b,c) in enumerate(self.cards):
+            for edge in ((a,b),(b,c),(c,a)):
+                key = tuple(sorted(edge))
+                if key in owner:
+                    pairs.append((owner[key],i))
+                else:
+                    owner[key] = i
+        self.left,self.right = np.asarray(pairs).T
+        self.area = np.inf
+
+    def alignment(self,n):
+        length = np.linalg.norm(n,axis=1)
+        assert length.min()>1.e-10
+        unit = n/length[:,None]
+        return (unit[self.left]*unit[self.right]).sum(axis=1),length
+
+    def shape(self,verts):
+        corners = verts[self.cards]
+        edges = corners[:,[1,2,0]]-corners
+        return np.linalg.norm(edges,axis=2),np.cross(edges[:,0],edges[:,1])
 
     def pair(self,groups,cling,length):
         before = displace(self.p,self.w,groups,cling,length)
@@ -126,6 +152,19 @@ class Probe:
         assert np.isfinite(after).all() and lift.min()>=-1.e-9 and lift.max()<=1.720001
         assert np.array_equal(before[:,(0,2)],after[:,(0,2)])
         self.lift = max(self.lift,float(lift.max()))
+        # Compare each displaced triangle with the same pose before the
+        # jaw response. A sign change flags an excessive change of facing.
+        lengths,normals = self.shape(before)
+        grown,shifted = self.shape(after)
+        valid = lengths>.05
+        ratios = grown[valid]/lengths[valid]
+        self.minimum_ratio = min(self.minimum_ratio,float(ratios.min()))
+        self.maximum_ratio = max(self.maximum_ratio,float(ratios.max()))
+        old_angle,area = self.alignment(normals)
+        new_angle,changed = self.alignment(shifted)
+        self.area = min(self.area,float(np.min(changed/area)))
+        self.folded += int(np.count_nonzero((old_angle>np.cos(np.pi/6))&(new_angle<=0.)))
+        self.reversed += int(np.count_nonzero((normals*shifted).sum(axis=1)<=0.))
         for i,verts in enumerate((before,after)):
             sample = np.concatenate((verts,verts[self.cards].mean(axis=1)))
             d = gaps(self.table,sample)
@@ -140,6 +179,11 @@ class Probe:
         print("Minimum lateral gaps in cm before and after, vertex then centroid",self.low.round(4))
         print("Total samples more than 1 mm inside the lateral envelope",self.inside)
         print("Largest outward correction in cm",round(self.lift,4))
+        print("Edge length ratio range",round(self.minimum_ratio,4),round(self.maximum_ratio,4),
+              "triangles turned 90 degrees or more",self.reversed)
+        print("Min triangle area ratio",round(self.area,4),"new adjacent folds",self.folded)
+        assert self.folded==0 and self.area>.20
+        assert self.reversed==0 and self.minimum_ratio>.25 and self.maximum_ratio<1.25
         assert self.count>0 and np.isfinite(self.low).all() and self.low[2:].min()>=0.
 
 
@@ -151,7 +195,12 @@ def stress():
     for h in np.deg2rad((-35.,0.,35.,65.)):
         for a in np.arange(16)*np.pi/8:
             axis = [np.cos(a)*np.cos(h),np.sin(a)*np.cos(h),np.sin(h)]
-            vectors.append(np.tile(axis,(3,1))*2.5)
+            together = np.tile(axis,(3,1))*2.5
+            vectors.append(together)
+            # Turn in either direction. Drive temples on opposing arcs,
+            # with a perpendicular response at the back of the neck.
+            across = np.array([-axis[1],axis[0],axis[2]])
+            vectors.append(np.array([across,axis,-np.array(axis)])*2.5)
     for length in (-1.,.45,2.):
         for cling in (0.,.76,1.):
             for v in vectors:

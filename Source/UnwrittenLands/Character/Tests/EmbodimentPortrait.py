@@ -103,7 +103,9 @@ if (Contact > 0. && freeTip > 0. && Weight > .005 && LocalCm.z < 4.)
     float side = sign(LocalCm.y);
     float jaw = min(6.60+.17*q.z,min(6.+.455*(q.z+3.),5.34+.785*(q.z+4.)));
     float edgeX = max(0.,q.x-4.55);
-    float gap = jaw-.085*edgeX*edgeX+.055-side*q.y;
+    // Compress the layer gradually. Projecting every intersecting point
+    // directly onto the face folds neighbouring ribbons onto each other.
+    float gap = .60*(jaw-.085*edgeX*edgeX+.055-side*q.y)+.42;
     float taper = saturate((gap+.10)*5.);
     float push = min(1.72,max(gap-.10,0.)+.10*taper*taper);
     float mask = freeTip*smoothstep(.005,.10,Weight)*smoothstep(1.6,3.4,LocalCm.x)
