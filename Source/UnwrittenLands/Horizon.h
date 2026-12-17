@@ -49,6 +49,72 @@ struct FCoastalWater
 };
 
 USTRUCT(BlueprintType)
+struct FIslandSample
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    bool bValid = false;
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    double ServerSeconds = 0.;
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    double FloorZ = 0.;
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    FVector2D Wind = FVector2D::ZeroVector;
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    float Gust = 0.f;
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    float Rain = 0.f;
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    float Wetness = 0.f;
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    FCoastalWater Water;
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    FCoastClimate Climate;
+};
+
+USTRUCT(BlueprintType)
+struct FLocalWalkState
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    bool bLocal = false;
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    bool bReady = false;
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    bool bSolo = false;
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    bool bShowcase = false;
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    bool bFirstPerson = false;
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    bool bSprinting = false;
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    bool bCleanView = false;
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    bool bWaymarks = false;
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    bool bCanSave = false;
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    bool bJourneySucceeded = false;
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    float CooldownSeconds = 0.f;
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    FString JourneyMessage;
+};
+
+USTRUCT(BlueprintType)
+struct FWaymarkRow
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    FString SlotId;
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    FDateTime SavedUtc = FDateTime::MinValue();
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    int32 Number = 0;
+};
+
+USTRUCT(BlueprintType)
 struct FIslandRecipe
 {
     GENERATED_BODY()
@@ -185,6 +251,8 @@ public:
     UFUNCTION(BlueprintPure, Category="Water")
     FCoastalWater WaterAt(FVector WorldPosition, double ServerSeconds) const;
     bool FloorAt(const FVector& WorldPosition, double& Height) const;
+    UFUNCTION(BlueprintPure, Category="Explorer")
+    FIslandSample SampleEnvironment(FVector WorldPosition) const;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
     TObjectPtr<UStaticMesh> Spruce;
@@ -445,6 +513,16 @@ public:
     void SaveWaymark();
     UFUNCTION(BlueprintCallable, Category="Discovery")
     void ContinueWalk();
+    UFUNCTION(BlueprintCallable, Category="Discovery")
+    void EarlierWalk();
+    UFUNCTION(BlueprintPure, Category="Explorer")
+    FLocalWalkState LocalWalkState() const;
+    UFUNCTION(BlueprintCallable, Category="Discovery")
+    TArray<FWaymarkRow> WaymarkPage(int32 Offset, int32 Count) const;
+    UFUNCTION(BlueprintCallable, Category="Discovery")
+    void OpenWaymark(const FString& SlotId);
+    UFUNCTION(BlueprintCallable, Category="Explorer")
+    void ReleaseMenuSprint();
     bool ClientReady = false;
 private:
     bool SentReady = false;
@@ -457,7 +535,6 @@ private:
     void StartSprint();
     void StopSprint();
     void ApplySpeed(bool bSprint);
-    void EarlierWalk();
     void ShowControls();
     void ChangeLight();
     void ChooseFace(int32 Slot);
@@ -467,7 +544,10 @@ private:
     int32 Preset = -1;
     TOptional<Scalability::FQualityLevels> OriginalQuality;
     void Notify(const FString& Message);
-    void ReadWaymark(bool Earlier);
+    void ReadWaymark(bool Earlier, const FString* Selected = nullptr);
+    void JourneyResult(const FString& Message, bool Success = false);
+    FString LastJourneyMessage;
+    bool JourneySucceeded = false;
     FString LastSlot;
     double NextVisit = 0.;
     TWeakObjectPtr<ACharacter> Current;
