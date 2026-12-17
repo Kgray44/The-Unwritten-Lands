@@ -181,7 +181,7 @@ def tick(dt):
             assert wardrobe.get_editor_property("fit_hair_at_jaw")==enabled
             assert wardrobe.portrait.get_material(0).get_scalar_parameter_value("JawContact")==float(enabled)
         if turning:
-            assert portrait_override in ("M_SmileFace","M_ChestnutFace","M_LarkFace") and fitted_head(args) in ("SM_WrenFace","SM_LarkFace")
+            assert portrait_override in ("M_SmileFace","M_ChestnutFace","M_LarkFace") and fitted_head(args) in ("SM_WrenFace","SM_LarkFace","SM_FinchFace")
             if index == -72:
                 original_face = wardrobe.portrait.get_material(0)
             assert original_face == wardrobe.portrait.get_material(0)

@@ -33,7 +33,7 @@ counters = (
 
 trial_flags = ("Embodiment", "ExplorerStride", "ExplorerLayers", "ExplorerBody", "ExplorerPack",
                "ExplorerOutfit", "ExplorerExpression", "ExplorerNoCloak", "ExplorerClassicPortrait", "ExplorerBriar",
-               "ExplorerHazel", "ExplorerWillow", "ExplorerLinden", "ExplorerRowan", "ExplorerAsh", "ExplorerElm", "ExplorerWren", "ExplorerIris", "ExplorerSable", "ExplorerSmile", "ExplorerChestnut", "ExplorerSwing", "ExplorerDrapeHair", "ExplorerFullHair", "ExplorerLark", "ExplorerLegacyHair", "ExplorerSienna",
+               "ExplorerHazel", "ExplorerWillow", "ExplorerLinden", "ExplorerRowan", "ExplorerAsh", "ExplorerElm", "ExplorerWren", "ExplorerIris", "ExplorerSable", "ExplorerSmile", "ExplorerChestnut", "ExplorerSwing", "ExplorerDrapeHair", "ExplorerFullHair", "ExplorerLark", "ExplorerFinch", "ExplorerLegacyHair", "ExplorerSienna",
                "ExplorerGlance", "ExplorerOpenHands", "ExplorerHeels", "ExplorerSoleFit", "ExplorerRearEase", "ExplorerRidge", "ExplorerTrack", "ExplorerWelt", "PortraitCost", "ExplorerShots")
 
 

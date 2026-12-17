@@ -22,6 +22,8 @@ def selected_override(args):
     cuts = flags & {"-explorerrowan","-explorerash","-explorerelm","-explorerwren"}
     if cuts and (len(cuts)>1 or selected!=["Linden"]):
         raise ValueError("Choose one fitted cut with the Linden finish")
+    if "-explorerfinch" in flags and "-explorerlark" not in flags:
+        raise ValueError("Finch requires the radial Lark material")
     if "-explorerlark" in flags and "-explorerfullhair" not in flags:
         raise ValueError("Use moving layers for Lark")
     if "-explorerfullhair" in flags and not {"-explorerwren","-explorerchestnut"}<=flags:
@@ -49,6 +51,8 @@ def selected_override(args):
 
 def fitted_head(args):
     flags = {s.lower().strip('"') for s in args}
+    if "-explorerfinch" in flags:
+        return "SM_FinchFace"
     if "-explorerlark" in flags:
         return "SM_LarkFace"
     if "-explorerwren" in flags:
