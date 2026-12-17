@@ -1,6 +1,6 @@
-"""073 observation only. Print a synthetic check, never a source patch.
+"""073/074 observation only. Print a synthetic check, never a source patch.
 
-Shore.cpp:325-345 blends the waterline into the contact centre. A zero
+Shore.cpp:325-345 (073), 333-353 (074) blends the waterline into the contact centre. A zero
 blend leaves the helper call observable. UE 5.9 SkinnedMeshComponent.cpp
 3678-3709 reaches GetBoneTransform, whose leader and component bounds
 diagnostics include lines 2601, 2607 and 2620. SkinnedMeshComponent.h
@@ -20,14 +20,19 @@ from struct import pack
 
 
 PINS = {
-    "Shore.cpp": "3665bbee18e2e46fa8172f069d0cc6526a1e03c40cd0bf7a5d0506b1fde2e0a0",
-    "CoastStep.h": "fd1ac43e5cd93b6ea560ba7d616bf1d442bfde8fe47fc3ce2c8f65a8bac0efc1",
+    # 074 adds wake phase integration and material parameters around the same
+    # contact calculation. This probe models neither phase nor rendering.
+    "Shore.cpp": (
+        "3665bbee18e2e46fa8172f069d0cc6526a1e03c40cd0bf7a5d0506b1fde2e0a0",  # 073
+        "71b521d1bed2b73fdfeda7149e9a35a5cf25d5e3e8eb7e85dbe357b5ecbcff16",  # 074
+    ),
+    "CoastStep.h": ("fd1ac43e5cd93b6ea560ba7d616bf1d442bfde8fe47fc3ce2c8f65a8bac0efc1",),
 }
 
 
 def check(name, data):
-    if name not in PINS or sha256(data.replace(b"\r\n", b"\n")).hexdigest() != PINS[name]:
-        raise ValueError("Recheck 073 contact semantics after source drift")
+    if name not in PINS or sha256(data.replace(b"\r\n", b"\n")).hexdigest() not in PINS[name]:
+        raise ValueError("Recheck 073/074 contact semantics after source drift")
 
 
 def verify_sources():

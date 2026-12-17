@@ -1,4 +1,4 @@
-"""In-memory 073 threshold and observable-call fixtures. No UE session."""
+"""In-memory 073/074 threshold and observable-call fixtures. No UE session."""
 from math import copysign, inf, nan, nextafter
 from pathlib import Path
 import unittest
@@ -8,16 +8,24 @@ from . import Shallow as S
 
 
 class ShallowTests(unittest.TestCase):
-    def test_073_identity_and_drift(self):
+    def test_073_074_identity_and_drift(self):
         result = S.report()
         self.assertEqual(result["synthetic_callbacks"], 7)
         self.assertEqual(result["decision"], "retain stock socket queries")
         root = Path(__file__).resolve().parents[3] / "Source/UnwrittenLands"
-        for name in S.PINS:
+        for name, before, after in (
+            ("Shore.cpp", b"SmoothStep(4.,19.,Depth)", b"SmoothStep(5.,19.,Depth)"),
+            ("CoastStep.h", b"1.-hip/15.", b"1.-hip/16."),
+        ):
             data = (root / name).read_bytes().replace(b"\r\n", b"\n")
             S.check(name, data.replace(b"\n", b"\r\n"))
+            self.assertIn(before, data)
+            with self.assertRaises(ValueError):
+                S.check(name, data.replace(before, after, 1))
             with self.assertRaises(ValueError):
                 S.check(name, data + b"// changed")
+            with self.assertRaises(ValueError):
+                S.check("Unknown.cpp", data)
 
     def test_shallow_and_boundary_still_query_and_retain_weight(self):
         for depth in (.25, 3.5, nextafter(4., -inf), 4.):
