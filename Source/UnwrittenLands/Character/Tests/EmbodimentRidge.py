@@ -152,6 +152,47 @@ def read(u,asset,lod):
     return mesh
 
 
+def compare(u,original,fitted,lod,loc,names):
+    # A rebuilt skeletal mesh may reorder vertices. Match position and
+    # influence data together so coincident sleeve and seam copies count.
+    query = u.GeometryScript_MeshQueries
+    api = u.GeometryScript_BoneWeights
+    ids = {i for indices in loc.values() for i in indices}
+    after = defaultdict(list)
+    before_names = {b.index:str(b.name) for b in api.get_all_bones_info(original)[-1]}
+    def records(mesh,labels):
+        for i in range(query.get_vertex_count(mesh)):
+            pos,ok = query.get_vertex_position(mesh,i)
+            assert ok
+            p = (pos.x,pos.y,pos.z)
+            w = influence(api,mesh,i)
+            yield i,p,{labels[k]:v for k,v in w.items() if v>0.}
+    for i,p,w in records(fitted,names):
+        after[p].append((i,w))
+    count = changed = outside = max_old = max_new = 0
+    for i,p,w in records(original,before_names):
+        candidates = after[p]
+        assert candidates, ("missing position",lod,i)
+        def difference(item):
+            other = item[1]
+            return max(abs(w.get(k,0.)-other.get(k,0.)) for k in w.keys()|other.keys())
+        chosen = min(candidates,key=difference)
+        candidates.remove(chosen)
+        count += 1
+        max_old = max(max_old,len(w))
+        max_new = max(max_new,len(chosen[1]))
+        delta = difference(chosen)
+        if chosen[0] not in ids or p[2]<=115. or p[2]>=145. or abs(p[0])<=7.:
+            outside += 1
+            assert delta<.001, ("non-target weights changed",lod,i,delta)
+        if delta>=.001:
+            changed += 1
+    assert not any(after.values()) and 0<changed<=count-outside
+    assert max_new<=max_old
+    u.log(f"EMBODY_REFIT verified lod={lod} verts={count} triangles={fitted.get_triangle_count()} "
+          f"outside={outside} changed={changed} max_influences={max_old}/{max_new}")
+
+
 def run(u,author,verify):
     assets = u.EditorAssetLibrary
     asset = assets.load_asset(ROOT+"/SK_HillTunic")
@@ -181,10 +222,16 @@ def run(u,author,verify):
     if author or verify:
         fitted = assets.load_asset(target)
         assert fitted and fitted.get_editor_property("skeleton")==skeleton
+        subsystem = u.get_editor_subsystem(u.SkeletalMeshEditorSubsystem)
         for lod,original in enumerate(lods):
+            sections = [subsystem.get_num_sections(item,lod) for item in (asset,fitted)]
+            u.log(f"EMBODY_REFIT lod={lod} sections={sections}")
+            assert sections==[1,1]
             mesh = read(u,fitted,lod)
             assert mesh.get_triangle_count()==original.get_triangle_count()
             loc,names = inspect(u,mesh,lod,"Ridge")
+            if verify:
+                compare(u,original,mesh,lod,loc,names)
             points,span = panel(lod)
             assert len(loc)==len(points)//(span+1)*span
             for (r,c),ids in loc.items():
