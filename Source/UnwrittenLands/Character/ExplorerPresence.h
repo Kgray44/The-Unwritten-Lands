@@ -6,6 +6,7 @@
 #include "ExplorerPresence.generated.h"
 
 class ACharacter;
+class APlayerController;
 class USpringArmComponent;
 class UExplorerGear;
 
@@ -20,7 +21,12 @@ public:
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick) override;
+    void SetPortrait(bool bEnable);
 private:
+    TWeakObjectPtr<APlayerController> PortraitOwner;
+    FRotator OriginalLook = FRotator::ZeroRotator;
+    FVector OriginalSocket = FVector::ZeroVector;
+    float OriginalArm = 0.f;
     TWeakObjectPtr<USpringArmComponent> Boom;
     TWeakObjectPtr<UExplorerGear> Gear;
 };

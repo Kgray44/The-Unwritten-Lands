@@ -2,6 +2,7 @@
 
 #include "../ExplorerExpression.h"
 #include "../ExplorerWardrobe.h"
+#include "../ExplorerPresence.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -45,6 +46,12 @@ static void TryOn(const TArray<FString>& Args, UWorld* World)
         return;
     }
     if (Args.Num()!=1) return;
+    if (Choice==TEXT("portrait") || Choice==TEXT("follow"))
+    {
+        if (auto* Eyes=Pawn->FindComponentByClass<UExplorerEyesTrial>())
+            Eyes->SetPortrait(Choice==TEXT("portrait"));
+        return;
+    }
     if (Choice==TEXT("reset"))
     {
         Wardrobe->SetAppearance(FExplorerAppearance{});
@@ -68,7 +75,7 @@ static void TryOn(const TArray<FString>& Args, UWorld* World)
 
 static FAutoConsoleCommandWithWorldAndArgs FittingCommand(
     TEXT("Wanderer"),
-    TEXT("Solo editor preview. skin|eyes|hair RRGGBB, reset colors with reset, wear base|road|outfit, try wave|point|look|rest."),
+    TEXT("Solo editor preview. portrait|follow with ExplorerBody, skin|eyes|hair RRGGBB, reset colors with reset, wear base|road|outfit, try wave|point|look|rest."),
     FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&TryOn));
 
 } // namespace ExplorerPreview

@@ -195,9 +195,45 @@ void UExplorerEyesTrial::BeginPlay()
 
 void UExplorerEyesTrial::EndPlay(const EEndPlayReason::Type Reason)
 {
+    if (OriginalArm > 0.f) SetPortrait(false);
     if (Boom.IsValid()) Boom->RemoveTickPrerequisiteComponent(this);
     if (Gear.IsValid()) Gear->ShowNearBody(false);
     Super::EndPlay(Reason);
+}
+
+// The optional solo fitting uses the same spring arm and right-button lens.
+// V replaces arm and socket settings itself. Never overwrite that change.
+void UExplorerEyesTrial::SetPortrait(bool bEnable)
+{
+    constexpr float Distance = 99.f;
+    const FVector PortraitSocket(0., 0., 57.);
+    auto* Walker = Cast<ACharacter>(GetOwner());
+    auto* PC = Walker ? Cast<APlayerController>(Walker->GetController()) : nullptr;
+    const bool bLocal = PC && PC->IsLocalController() && PC->GetViewTarget() == Walker;
+    if (!bEnable)
+    {
+        if (OriginalArm <= 0.f) return;
+        if (Boom.IsValid() && Boom->TargetArmLength == Distance && Boom->SocketOffset == PortraitSocket)
+        {
+            Boom->TargetArmLength = OriginalArm;
+            Boom->SocketOffset = OriginalSocket;
+        }
+        if (bLocal && PC == PortraitOwner.Get()) PC->SetControlRotation(OriginalLook);
+        PortraitOwner.Reset();
+        OriginalArm = 0.f;
+        return;
+    }
+    if (!bLocal || Walker->GetNetMode() != NM_Standalone || !Boom.IsValid() ||
+        !Walker->GetMesh() || Walker->GetMesh()->bOwnerNoSee || Walker->bUseControllerRotationYaw ||
+        OriginalArm > 0.f || Boom->TargetArmLength <= .01f || Walker->GetVelocity().SizeSquared() > 4.)
+        return;
+    PortraitOwner = PC;
+    OriginalArm = Boom->TargetArmLength;
+    OriginalSocket = Boom->SocketOffset;
+    OriginalLook = PC->GetControlRotation();
+    Boom->TargetArmLength = Distance;
+    Boom->SocketOffset = PortraitSocket;
+    PC->SetControlRotation(FRotator(0., Walker->GetActorRotation().Yaw + 166., 0.));
 }
 
 void UExplorerEyesTrial::TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick)
@@ -205,6 +241,9 @@ void UExplorerEyesTrial::TickComponent(float Delta, ELevelTick Type, FActorCompo
     Super::TickComponent(Delta, Type, Tick);
     auto* Walker = Cast<ACharacter>(GetOwner());
     auto* PC = Walker ? Cast<APlayerController>(Walker->GetController()) : nullptr;
+    if (OriginalArm > 0.f && (!Walker || !PC || PC != PortraitOwner.Get() || !Boom.IsValid() ||
+        PC->GetViewTarget() != Walker || Boom->TargetArmLength <= .01f || Walker->GetVelocity().SizeSquared() > 4.))
+        SetPortrait(false);
     if (!Gear.IsValid()) return;
     if (!Boom.IsValid() || !PC || !PC->IsLocalController() || PC->GetViewTarget() != Walker ||
         !Walker->GetMesh() || !Walker->GetMesh()->bOwnerNoSee || Boom->TargetArmLength > .01f)
