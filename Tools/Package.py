@@ -71,6 +71,14 @@ def preflight():
 def playing():
     if any(ROOT.glob("lease-*")):
         return True
+    # Allow a switch between Play and Showcase before admitting more work.
+    # This does not hold the registry lock or delay either launcher.
+    try:
+        age = time.time() - (ROOT / "last-player-exit").stat().st_mtime
+        if 0 <= age < 30:
+            return True
+    except FileNotFoundError:
+        pass
     for p in psutil.process_iter(["name"]):
         name = (p.info["name"] or "").lower()
         if name in ("unwrittenlands.exe", "unrealgame.exe"):

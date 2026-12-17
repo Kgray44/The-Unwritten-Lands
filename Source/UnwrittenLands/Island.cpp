@@ -160,6 +160,8 @@ void AIsland::ClearGenerated()
         if (IsValid(Part)) Part->DestroyComponent();
     Generated.Reset();
     MeadowTiles.Reset();
+    StoneTiles.Reset();
+    StoneRadius=0.;
     MeadowWind=nullptr;
     WetStone=nullptr;
     MeadowSettled=false;
@@ -169,6 +171,7 @@ void AIsland::ClearGenerated()
     FaceSettled=false;
     LegacyGust.Reset();
     Water=nullptr;
+    BaseWaterSpecular=LastGlint=-1.f;
     Soil=nullptr;
     LastWetness=LastRain=-1.f;
     HasRainRipples=false;
@@ -354,6 +357,9 @@ void AIsland::Build()
         if (GetWorld()->IsGameWorld() || HasSwell)
         {
             Water = OceanMesh->CreateDynamicMaterialInstance(0,OceanMaterial);
+            float Specular=0.f;
+            if (Water && OceanMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("WaterSpecular")),Specular))
+                BaseWaterSpecular=Specular;
             if (Water) WindSurfaces.Add(Water);
         }
         else OceanMesh->SetMaterial(0,OceanMaterial);
@@ -454,7 +460,10 @@ void AIsland::Populate(const TArray<FVector>& Points)
             }
             Instances.Emplace(Rot,FVector(X*100.,Y*100.,Z-(IsRock?15.:2.)*Scale),
                 FVector(Scale,Scale*(.83+.34*Rand(6)),Scale*(.78+.44*Rand(7))));
+            if (Layer==3 && !FitGrass(Instances.Last())) Instances.Pop(EAllowShrinking::No);
         }
+        if (Layer==2 && Grass && GrassCover>0.f && (Recipe.Version==1 || GetNetMode()!=NM_DedicatedServer))
+            IndexStones(Instances);
         const double RegisterStart=FPlatformTime::Seconds();
         auto* Batch = NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
         Generated.Add(Batch);
@@ -595,6 +604,16 @@ void AIsland::ApplyWeather(double Time, double Now)
             LastWetness=Wet<.0005f ? 0.f : Wet;
             if (Soil) Soil->SetScalarParameterValue(TEXT("GroundWetness"),LastWetness);
             if (WetStone) WetStone->SetScalarParameterValue(TEXT("GroundWetness"),LastWetness);
+        }
+    }
+    if (Water && BaseWaterSpecular>=0.f && GetNetMode()!=NM_DedicatedServer)
+    {
+        const float Glint=FMath::Lerp(1.f,FMath::Clamp(SunGlintScale,0.f,1.f),DaylightWeight());
+        if (Glint!=LastGlint)
+        {
+            if (Glint!=1.f || LastGlint>=0.f)
+                Water->SetScalarParameterValue(TEXT("WaterSpecular"),BaseWaterSpecular*Glint);
+            LastGlint=Glint;
         }
     }
     if (Water && HasRainRipples && GetNetMode()!=NM_DedicatedServer)

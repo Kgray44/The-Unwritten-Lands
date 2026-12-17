@@ -6,11 +6,22 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "PhysicsEngine/BodySetup.h"
 
 namespace
 {
 constexpr int32 TileMetres=12;
 constexpr double TileCm=TileMetres*100.;
+FIntPoint StoneCell(double X,double Y)
+{
+    return FIntPoint(FMath::FloorToInt(X/TileCm),FMath::FloorToInt(Y/TileCm));
+}
+
+void BoxCorners(const FBox& Box,FVector (&Points)[8])
+{
+    for (int32 I=0;I<8;++I)
+        Points[I]=FVector(I&1 ? Box.Max.X : Box.Min.X,I&2 ? Box.Max.Y : Box.Min.Y,I&4 ? Box.Max.Z : Box.Min.Z);
+}
 FVector TileCenter(FIntPoint Key)
 {
     return FVector((Key.X+.5)*TileCm,(Key.Y+.5)*TileCm,0.);
@@ -26,6 +37,77 @@ float MeadowLODScale(const UStaticMesh* Mesh)
     static const bool NativeLOD=FParse::Param(FCommandLine::Get(),TEXT("MeadowNativeLOD"));
     return !NativeLOD && Mesh && Mesh->GetFName()==Marram ? .70f : 1.f;
 }
+}
+
+void AIsland::IndexStones(const TArray<FTransform>& Instances)
+{
+    TArray<FVector> Hull;
+    if (const auto* Body=Boulder->GetBodySetup(); Body && Boulder->GetFName()==TEXT("SM_BoulderFit"))
+        for (const auto& Shape:Body->AggGeom.ConvexElems)
+            for (const FVector& P:Shape.VertexData)
+                Hull.Add(Shape.GetTransform().TransformPosition(P));
+    if (Hull.IsEmpty())
+    {
+        FVector Corners[8];
+        BoxCorners(Boulder->GetBoundingBox(),Corners);
+        Hull.Append(Corners,8);
+    }
+    for (const FTransform& Stone:Instances)
+    {
+        const FVector P=Stone.GetLocation();
+        auto& Outline=StoneTiles.FindOrAdd(StoneCell(P.X,P.Y)).AddDefaulted_GetRef();
+        for (const FVector& Point:Hull)
+        {
+            const FVector D=Stone.TransformVector(Point);
+            Outline.Include(P.X+D.X,P.Y+D.Y);
+            StoneRadius=FMath::Max(StoneRadius,FMath::Max(FMath::Abs(D.X),FMath::Abs(D.Y)));
+        }
+    }
+    if (FParse::Param(FCommandLine::Get(),TEXT("MeadowAudit")))
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_STONES count=%d vertices=%d tiles=%d radius_cm=%.1f"),
+               Instances.Num(),Hull.Num(),StoneTiles.Num(),StoneRadius);
+}
+
+bool AIsland::FitGrass(FTransform& Plant) const
+{
+    if (StoneTiles.IsEmpty()) return true;
+    const FVector P=Plant.GetLocation();
+    const double Gust=FMath::Clamp(GrassWindClearance,0.f,150.f);
+    const FBox Box=Grass->GetBoundingBox();
+    const double Reach=FMath::Max(Box.Min.GetAbsMax(),Box.Max.GetAbsMax())*
+        Plant.GetScale3D().GetAbsMax()*1.733;
+    const double Range=Reach+Gust+StoneRadius+1.;
+    const FIntPoint Lo=StoneCell(P.X-Range,P.Y-Range), Hi=StoneCell(P.X+Range,P.Y+Range);
+    Coast::StoneOutline Patch;
+    bool Projected=false;
+    double Scale=1.;
+    for (int32 Y=Lo.Y;Y<=Hi.Y;++Y)
+    for (int32 X=Lo.X;X<=Hi.X;++X)
+    {
+        const auto* Group=StoneTiles.Find(FIntPoint(X,Y));
+        if (!Group) continue;
+        for (const auto& Stone:*Group)
+        {
+            const double Edge=Reach+Gust+1.;
+            if (P.X>Stone.Limits[0]+Edge || P.Y>Stone.Limits[2]+Edge ||
+                -P.X>Stone.Limits[4]+Edge || -P.Y>Stone.Limits[6]+Edge) continue;
+            if (!Projected)
+            {
+                FVector Corners[8];
+                BoxCorners(Box,Corners);
+                for (const auto& Corner:Corners)
+                {
+                    const FVector V=Plant.TransformVector(Corner);
+                    Patch.Include(V.X,V.Y);
+                }
+                Projected=true;
+            }
+            Scale=FMath::Min(Scale,Stone.Fit(Patch,P.X,P.Y,Gust));
+            if (Scale<.32) return false;
+        }
+    }
+    if (Scale<1.) Plant.SetScale3D(Plant.GetScale3D()*Scale);
+    return true;
 }
 
 void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look,bool PreviewOnly)
@@ -95,6 +177,7 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
     const Coast::Field Field{uint32(Recipe.Seed),FMath::Clamp(Recipe.Radius,256.f,1024.f),
                              FMath::Clamp(Recipe.Relief,10.f,150.f)};
     TArray<FTransform> Plants;
+    int32 Removed=0, Trimmed=0;
     Plants.Reserve(TileMetres*TileMetres);
     const double Cell=Field.Radius/128.;
     for (int32 J=0;J<TileMetres;++J)
@@ -123,7 +206,17 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
         FRotator Rot(0.,360.*Rand(5),0.);
         if (FollowGrassSlope) Rot=FRotationMatrix::MakeFromZX(Normal,Rot.Vector()).Rotator();
         Plants.Emplace(Rot,FVector(X*100.,Y*100.,Z-1.),FVector(Width,Width*(.78+.4*Rand(6)),Height));
+        if (!FitGrass(Plants.Last()))
+        {
+            Plants.Pop(EAllowShrinking::No);
+            ++Removed;
+        }
+        else if (Plants.Last().GetScale3D().X<Width) ++Trimmed;
     }
+    static const bool AuditFit=FParse::Param(FCommandLine::Get(),TEXT("StoneAudit"));
+    if (AuditFit && (Removed || Trimmed))
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_GRASS_FIT tile=%d/%d kept=%d trimmed=%d removed=%d"),
+               Key.X,Key.Y,Plants.Num(),Trimmed,Removed);
     if (Plants.IsEmpty()) return;
     auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
     Generated.Add(Batch);
