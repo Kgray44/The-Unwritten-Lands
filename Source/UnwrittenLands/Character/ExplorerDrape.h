@@ -228,7 +228,10 @@ struct Cloth
             auto sew=[this,k,v](int a, float strength)
             {
                 const float bend=strength<.4f ? .78f : strength<.9f ? .36f : 0.f;
-                Threads[Count++]={a,k,std::sqrt((Rest[a]-Rest[k]).Square()),strength,strength*(1.f-bend*v)};
+                // Bias shear and bending soften towards the hem. Preserve
+                // the full axial stiffness in both yarn directions.
+                const float scale=strength<.4f ? .42f : strength<.9f ? .68f : 1.f;
+                Threads[Count++]={a,k,std::sqrt((Rest[a]-Rest[k]).Square()),strength,scale*(strength*(1.f-bend*v))};
             };
             if (j) sew(k-W,1.f);
             if (i) sew(k-1,.96f);
@@ -371,14 +374,41 @@ struct Cloth
         return true;
     }
 
+    using Grid=std::array<Point,N>;
+
+    // The animation can run ahead of the fixed cloth clock. Project
+    // the submitted surface only. Do not turn a display correction into
+    // movement on the next solve.
+    void BetweenSteps(const Frame& f,Grid& surface) const
+    {
+        bool changed=false;
+        for (int k=0;k<N;++k)
+        {
+            Point p=Position[k];
+            p.z=std::max(p.z,f.Floor+2.f);
+            p.x=std::min(p.x,f.BackLimit(p.y,p.z));
+            if (f.Boots && p.z<f.Hips.z+18.f)
+                for (const auto& boot:f.Shins) p.x=boot.Clearance(p,p.x);
+            surface[k]=p;
+            changed|=p.x!=Position[k].x || p.z!=Position[k].z;
+        }
+        if (changed && f.Aerodynamics)
+            SeparateLayers(surface,nullptr,f,f.SleeveBack());
+    }
+
     void SeparateFolds(const Frame& f,float sleeveBack)
+    {
+        SeparateLayers(Position,Previous.data(),f,sleeveBack);
+    }
+
+    static void SeparateLayers(Grid& surface,Point* prior,const Frame& f,float sleeveBack)
     {
         // Project each strip only where a triangle threatens to go
         // edge-on in this tilted plane. The upper row is already final.
         for (int j=1;j<H;++j)
         {
             const int base=j*W;
-            Point* row=Position.data()+base;
+            Point* row=surface.data()+base;
             const Point* upper=row-W;
             for (int i=0;i<W;++i)
             {
@@ -407,7 +437,7 @@ struct Cloth
                     const Point before=p;
                     p.y=upper[i].y+shear*(p.y-upper[i].y);
                     Project(p,f,sleeveBack);
-                    Previous[base+i]=Previous[base+i]+(p-before);
+                    if (prior) prior[base+i]=prior[base+i]+(p-before);
                 }
             }
         }
@@ -475,9 +505,7 @@ struct Cloth
                 const float length=std::sqrt(std::max(.0001f,d.Square()));
                 // Preserve warp and weft. Give the lower folds room to
                 // bend and shear without softening the sewn attachment.
-                const float strength=f.Aerodynamics ?
-                    (link.strength<.4f ? .42f*link.loose :
-                     link.strength<.9f ? .68f*link.loose : link.loose) : link.strength;
+                const float strength=f.Aerodynamics ? link.loose : link.strength;
                 const Point delta=d*((1-link.length/length)*strength*(link.a<W ? 1.f : .5f));
                 if (link.a>=W) a=a+delta;
                 b=b-delta;
@@ -519,12 +547,16 @@ struct Cloth
                     Position[k].z=std::max(Position[k].z,f.Floor+2.f);
                     Unstack(Position[k],Position[k-W],f.Floor+2.f);
                 }
+                const float unfolded=Position[k].x;
                 Project(Position[k],f,sleeveBack);
-                if (f.Aerodynamics && pass==3 && Position[k].x<before)
+                if (f.Aerodynamics && pass==3)
                 {
-                    // Cancel inward velocity at a contact. A correction
-                    // from a moving elbow must not become a launch impulse.
-                    Previous[k].x=Position[k].x-f.Velocity.x*Step;
+                    // Layer separation is not a moving elbow. Remove
+                    // only its projection from the integrated velocity.
+                    if (Position[k].x<unfolded)
+                        Previous[k].x=Position[k].x-f.Velocity.x*Step;
+                    else if (unfolded<before)
+                        Previous[k].x+=unfolded-before;
                 }
             }
         }

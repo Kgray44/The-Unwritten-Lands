@@ -96,6 +96,12 @@ def read(text):
             require(math.isfinite(float(area)) and float(area)>.001,f"Collapsed face at {i}")
         print("Free sheet, 800 triangles per sample, minimum triangle area",
               min(float(row[3]) for row in folds),"square cm")
+    layers = re.findall(r"EMBODY_LAYER i=(\d+) clearance=([-\d.]+) rising=(\d+)",text)
+    if layers:
+        require(self_test and [int(i) for i,*_ in layers]==list(range(312)),"Incomplete fold clearance records")
+        clearance = min(float(gap) for _,gap,_ in layers)
+        print("Inclined clearance cm",clearance,"poses with upward folds",sum(int(n)>0 for _,gap,n in layers))
+        require(clearance>.55,"Collapsed layers")
     return rows,poses
 
 
@@ -122,14 +128,7 @@ def check(text):
         bend = [float(v[3]) for v in grid]
         print(f"Minimum row drop {fall:.4f} cm, column spacing {width:.4f} cm, "
               f"mid-back bend range {max(bend)-min(bend):.4f} cm")
-        layers = re.findall(r"EMBODY_LAYER i=(\d+) clearance=([-\d.]+) rising=(\d+)",text)
-        if layers:
-            require([int(i) for i,*_ in layers]==list(range(312)),"Incomplete fold clearance records")
-            clearance = min(float(gap) for _,gap,_ in layers)
-            print("Inclined clearance cm",clearance,"poses with upward folds",sum(int(n)>0 for _,gap,n in layers))
-            require(self_test and clearance>.55 and width>0.,"Missing triangle survey or collapsed layers")
-        else:
-            require(fall>0. and width>0.,"Reversed edges on the original sheet")
+        require(width>0. and (fall>0. or "EMBODY_LAYER i=" in text),"Reversed edge without separation checks")
         caught = [i for i in rows if rows[i]["shoes"]]
         print("Boot crossings",len(caught),"of",len(rows),"frames",caught[:10])
         require(not caught,"Sampled boot intersections")

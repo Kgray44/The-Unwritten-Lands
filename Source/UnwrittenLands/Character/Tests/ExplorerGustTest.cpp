@@ -243,6 +243,46 @@ int main()
     const auto corner=p.back();
     cape.SeparateFolds(f,f.SleeveBack());
     assert((p.back()-corner).Square()<1.e-6f && Crossings(cape)==0);
+    // A 120 Hz view occasionally has no new 90 Hz cloth sample.
+    // Swing the boots on those frames and check the submitted layer
+    // before taking another step. Inspect a copy for actual crossings.
+    cape.Fit(112.f,83.f,0.f);
+    f.Boots=true;
+    f.Wind={950.f,180.f,0.f};
+    f.Gust=.65f;
+    int clock=0, displays=0, corrections=0;
+    cape.Advance(f,true);
+    for (int frame=0;frame<720;++frame)
+    {
+        for (int leg=0;leg<2;++leg)
+        {
+            const float y=leg ? 14.f : -14.f;
+            const float x=(leg ? 42.f : -42.f)*std::sin(.103f*frame);
+            f.Ankles[leg]={x,y,-101.f};
+            f.FitBoot(leg,{x+12.f,y,-109.f});
+        }
+        clock+=90;
+        if (clock>=120)
+        {
+            clock-=120;
+            cape.Advance(f);
+            continue;
+        }
+        ++displays;
+        Cloth submitted=cape;
+        cape.BetweenSteps(f,submitted.Position);
+        seat.Observe(submitted,true,true);
+        assert(Crossings(submitted)==0);
+        for (int k=Cloth::W;k<Cloth::N;++k)
+        {
+            const Point v=submitted.Position[k];
+            if (v.x!=cape.Position[k].x) ++corrections;
+            if (v.z<f.Hips.z+18.f)
+                for (const auto& boot:f.Shins) assert(boot.Clearance(v,v.x)>=v.x-.0001f);
+        }
+    }
+    assert(displays==180 && corrections>0);
+    std::printf("120 Hz display poses %d corrected vertices %d\n",displays,corrections);
     for (float wind : {0.f,500.f,1040.f})
         for (float wet : {0.f,.35f,1.f}) CheckFreeEdge(wind,wet);
     const auto original=Run(false,0.f), dry=Run(true,0.f), wet=Run(true,1.f);
