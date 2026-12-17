@@ -23,6 +23,38 @@ class DeferralTests(unittest.TestCase):
     def replay(self):
         return D.measure(self.h, self.rows, self.opening)
 
+    def test_threshold_and_latch_stay_distinct_through_restore(self):
+        self.rows[5][2] = "90"
+        self.rows[6][2] = "85"
+        self.rows[7][2] = "0"
+        self.rows[130][1:3] = ["35", "86"]
+        self.rows[131][1:3] = ["15", "75"]
+        r = self.replay()
+        win = r["retained"]
+        self.assertEqual(win["gauge_rows"], dict(normal=145, warning=3, critical=1, unknown=1))
+        self.assertEqual(win["advisory_rows"]["critical"], 149)
+        self.assertEqual(win["held_only_critical"], 148)
+        self.assertEqual(win["gauge_over_33_3_ms"]["warning"], 1)
+        self.assertEqual(win["over_33_3_ms"]["critical"], 1)
+        self.assertEqual(win["held_only_critical_over_33_3_ms"], 1)
+        self.assertEqual(win["peak_gauge"], "warning")
+        self.assertEqual(win["peak_level"], "critical")
+        self.assertEqual(r["phases"]["restored"]["held_only_critical"], 25)
+        self.assertEqual(sum(p["known"] for p in r["phases"].values()), win["known"])
+        self.assertEqual(sum(p["identity_rows"] for p in r["phases"].values()), win["identity_rows"])
+
+    def test_actual_crossing_and_missing_slow_frames(self):
+        self.rows[105][1:3] = ["35", "95"]
+        self.rows[106][1:3] = ["35", ""]
+        self.rows[107][1] = "5"
+        win = self.replay()["released"]
+        self.assertEqual(win["gauge_over_33_3_ms"]["critical"], 1)
+        self.assertEqual(win["gauge_over_33_3_ms"]["unknown"], 1)
+        self.assertEqual(win["held_only_critical_over_33_3_ms"], 0)
+        self.opening["anchors"][3] = (116, 8)
+        with self.assertRaises(ValueError):
+            self.replay()
+
     def test_marker_and_wind_never_extend_first_second(self):
         self.rows[55][2] = "75"
         self.rows[96][2] = "90"
