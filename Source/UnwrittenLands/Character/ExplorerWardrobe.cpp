@@ -618,7 +618,7 @@ struct FExplorerMantle
 
     void SeatYoke(double Seconds,bool Restart)
     {
-        const auto& Shirt=*Input.Shirt;
+        const auto* Shirt=Input.Shirt;
         // The embroidered capelet sits over the sewn edge. The tunic
         // can drive the lower layer through the braid even when it has
         // cleared both individually. Fit the upper fold after the solve.
@@ -647,7 +647,7 @@ struct FExplorerMantle
             const float cap=FMath::SmoothStep(9.f,17.f,float(FMath::Abs(V.Y)));
             const float dx=float(t*V.X*.107)*(1.f-.86f*cap);
             const float allowance=Input.Separation+.65f*cap;
-            const float Push=Shirt.Outward(float(V.X),float(V.Y),float(V.Z),dx,1.f,allowance);
+            const float Push=Shirt ? Shirt->Outward(float(V.X),float(V.Y),float(V.Z),dx,1.f,allowance) : 0.f;
             Ease[i]=FMath::Max(Ease[i]*Relax,Push);
             V.X+=Ease[i]*dx;
             V.Z+=Ease[i];
@@ -677,10 +677,10 @@ struct FExplorerMantle
         for (int k=0;k<Fabric::N;++k)
         {
             auto Sample=Sheet.Position[k];
-            if (Input.Shirt && Seconds==0.)
+            if (Seconds==0.)
             {
                 Sample.x=FMath::Min(Sample.x,Input.BackLimit(Sample.y,Sample.z));
-                if (Sample.z<Input.Hips.z+18.f)
+                if (Input.Boots && Sample.z<Input.Hips.z+18.f)
                     for (const auto& Boot:Input.Shins) Sample.x=Boot.Clearance(Sample,Sample.x);
             }
             P[k]=ClothPoint(Sample);
@@ -694,7 +694,7 @@ struct FExplorerMantle
         {
             P[k]=Yoke[k-Fabric::N];
             P[k].Z+=Input.MantleLift-BackRise*P[k].X+Shear*P[k].Y;
-            if (!Input.Shirt) Normals[k]=ShearNormal(YokeArea[k-Fabric::N],Shear,BackRise);
+            if (!Input.Shirt && !Input.Aerodynamics) Normals[k]=ShearNormal(YokeArea[k-Fabric::N],Shear,BackRise);
             Tint[k].R=Sheet.Moisture[0];
         }
         if (Input.CapLift[0]>0.f || Input.CapLift[1]>0.f)
@@ -705,7 +705,7 @@ struct FExplorerMantle
             {
                 const double Lift=Input.CapLift[P[Cap.Index].Y>0.];
                 P[Cap.Index].Z+=Cap.Height*Lift;
-                if (Input.Shirt) continue;
+                if (Input.Shirt || Input.Aerodynamics) continue;
                 Normals[Cap.Index].X+=Cap.AreaX*Lift;
                 Normals[Cap.Index].Y+=Cap.AreaY*Lift;
             }
@@ -718,7 +718,7 @@ struct FExplorerMantle
             const float Saturation=Tint[i].R*(2.f-Tint[i].R);
             Tint[i].G=DryShade[i]*(1.f-.52f*Saturation);
         }
-        if (Input.Shirt) SeatYoke(Seconds,Restart);
+        if (Input.Shirt || Input.Aerodynamics) SeatYoke(Seconds,Restart);
         else Ease.Reset();
         for (int i=0;i<P.Num();++i)
         {
@@ -773,14 +773,14 @@ struct FExplorerMantle
         PriorYaw=Yaw;
         Input.Shirt=Fit.Pose(Body,Shirt,Frame);
         auto bone=[&](FName Name){return DrapePoint(Frame.InverseTransformPosition(Body.GetSocketLocation(Name)));};
-        if (Steps || Input.Shirt)
+        if (Steps || Input.Shirt || Input.Boots)
         {
             Input.Hips=bone(TEXT("pelvis"));
             Input.Knees[0]=bone(TEXT("calf_l"));
             Input.Knees[1]=bone(TEXT("calf_r"));
             Input.Ankles[0]=bone(TEXT("foot_l"));
             Input.Ankles[1]=bone(TEXT("foot_r"));
-            if (Input.Shirt)
+            if (Input.Boots)
             {
                 Input.FitBoot(0,bone(TEXT("ball_l")));
                 Input.FitBoot(1,bone(TEXT("ball_r")));
@@ -789,7 +789,7 @@ struct FExplorerMantle
         if (!Steps)
         {
             // Even between 90 Hz solves the tunic can move in a new pose.
-            if (bVisible && Input.Shirt) Display(Mesh,0.,false);
+            if (bVisible && (Input.Shirt || Input.Boots)) Display(Mesh,0.,false);
             return 0;
         }
         Input.Velocity=DrapePoint(Frame.InverseTransformVector((End-LastAnchor)/Seconds)).Limit(1550);
@@ -1339,12 +1339,14 @@ void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorCompon
     }
     CSV_SCOPED_TIMING_STAT_GLOBAL(WandererCloth);
     M.Input.Separation=FMath::Clamp(TunicSeparationCm,.25f,2.5f);
+    M.Input.Boots=IsValid(Boots) && Boots->IsVisible();
     USkeletalMeshComponent* Layer=bTunicContact ? Tunic.Get() : nullptr;
 #if WITH_EDITOR
     static const bool bOriginal=FParse::Param(FCommandLine::Get(),TEXT("OriginalCloakStudy"));
     static const bool bNoContact=FParse::Param(FCommandLine::Get(),TEXT("NoTunicContactStudy"));
     static const bool bStiff=FParse::Param(FCommandLine::Get(),TEXT("StiffCloakStudy"));
     if (bOriginal || bNoContact) Layer=nullptr;
+    if (bOriginal) M.Input.Boots=false;
     M.Input.Aerodynamics=!(bOriginal || bStiff);
 #endif
     ClothSteps+=M.Move(*Body.Get(),*Cloak,Layer,Delta,!(bLocal && bHidden));

@@ -73,6 +73,7 @@ struct Frame
 {
     std::array<Sleeve,4> Sleeves{};
     std::array<Sleeve,4> Shins{};
+    bool Boots=false;
     Point Velocity, Wind, Current;
     Point Hips{0,0,-52};
     Point Knees[2]{{0,-10,-92},{0,10,-92}};
@@ -329,13 +330,10 @@ struct Cloth
         // Test after the pack has had a chance to push the cloth forward.
         if (p.z>-87.f && std::min(limit,p.x)>=sleeveBack)
             for (const auto& sleeve : f.Sleeves) limit=sleeve.Clearance(p,limit);
-        if (f.Shirt)
-        {
-            limit=std::min(limit,f.BackLimit(p.y,p.z));
-            if (p.z<f.Hips.z+18.f)
-                for (const auto& boot:f.Shins)
-                    if (std::min(p.x,limit)>boot.Back) limit=boot.Clearance(p,limit);
-        }
+        if (f.Shirt) limit=std::min(limit,f.BackLimit(p.y,p.z));
+        if (f.Boots && p.z<f.Hips.z+18.f)
+            for (const auto& boot:f.Shins)
+                if (std::min(p.x,limit)>boot.Back) limit=boot.Clearance(p,limit);
         p.x=std::min(limit,p.x);
     }
 
