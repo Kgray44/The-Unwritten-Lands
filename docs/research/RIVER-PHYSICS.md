@@ -8,7 +8,7 @@ A field and engineering review for Windward. The recommendations below are propo
 
 A bend can put the fastest water on either side. At the entry, follow the water arriving from upstream. At the exit, look at where its momentum has carried it. At both places, look under the surface. A bar, a deep pool or a narrowing can redirect the fastest water more strongly than the outline of the bank suggests.
 
-Our [current calculation](../Source/UnwrittenLands/CoastCurrent.h) uses the local turn twice to favor the outside. The bed and local eddies add variation, but the fast current has no independent history of the previous reach. That makes the owner's observation particularly useful. An earlier proposal to simply slow the inside would reinforce a bias the game already has.
+Our [current calculation](../../Source/UnwrittenLands/CoastCurrent.h) uses the local turn twice to favor the outside. The bed and local eddies add variation, but the fast current has no independent history of the previous reach. That makes the owner's observation particularly useful. An earlier proposal to simply slow the inside would reinforce a bias the game already has.
 
 ## 1. What has to balance
 
@@ -44,6 +44,12 @@ A Swiss field study followed the Riedbach over roughly one kilometre with gradie
 
 The water surface commonly runs slightly higher on the outside of a curve. The resulting pressure gradient helps turn the flow. Differences in velocity with depth can set up a cross-channel circulation, often outward near the surface and inward near the bed. Additional cells can form. Sideways motion toward the inside is different from sustained upstream flow in a separated pocket. [Blanckaert, 2011](https://agupubs.onlinelibrary.wiley.com/doi/10.1029/2010JF001806)
 
+### How one inside bank can have both a fast run and a back current
+
+In a [sharp bend with a mobile bed](https://agupubs.onlinelibrary.wiley.com/doi/full/10.1029/2009WR008303), water accelerated along the inner half as it entered the turn. Farther around, a shallow deposit occupied much of that side. More water took the deeper route. The main stream pulled away from the inner bank, leaving a recirculating patch over the bar between the 40° and 120° sections of this particular bend.
+
+Imagine releasing three leaves. One entering the fast lane could cut across the bend. One near the bar could loop back upstream along the bank. A third caught on the moving boundary between the two could spin briefly and then escape downstream. Those trajectories are an illustration. To predict them we need the surface velocity field, including the sign of the downstream component. A map of speed alone would give the same colour to water moving upstream and downstream at equal speed.
+
 **What to show** — In an S-bend, foam should carry through the inflection. The bank called “outside” can become “inside” before the fastest water has crossed the river. Move the flow continuously with its incoming direction, bar height, depth and confinement. Avoid a fixed lag copied from a much larger river.
 
 ## 4. Rocks, boots and the surface
@@ -76,7 +82,7 @@ At the mouth, an opposing current can shorten and steepen incoming waves, redire
 
 ## 6. What the Windward model actually does
 
-Measured on 17 December. The [portable section test](../Tests/Discharge.cpp) uses the v5 reference field, seed 1166, radius 512 m, relief 84 m, with 103 strips across each sampled cross-section and three stations per path segment. It excludes placed rock meshes, tides and rainfall for this table. Compile with RIVER_PROFILE defined to emit each station’s distance, grade, wet area, signed mean speed, fastest downstream strip and turn. The editor's separate 072-Stride log reported one rock candidate and a target 0.22997 m³/s at 685 fitting stations. These measurements describe the model. They do not measure pixel motion or identify the owner's exact standing position.
+Measured on 17 December. The [portable section test](../../Tests/Discharge.cpp) uses the v5 reference field, seed 1166, radius 512 m, relief 84 m, with 103 strips across each sampled cross-section and three stations per path segment. It excludes placed rock meshes, tides and rainfall for this table. Compile with RIVER_PROFILE defined to emit each station’s distance, grade, wet area, signed mean speed, fastest downstream strip and turn. The editor's separate 072-Stride log reported one rock candidate and a target 0.22997 m³/s at 685 fitting stations. These measurements describe the model. They do not measure pixel motion or identify the owner's exact standing position.
 
 | Local channel fall per horizontal distance | Sample count | Median area | Median mean velocity | Median fastest strip |
 |---|---:|---:|---:|---:|
@@ -87,11 +93,11 @@ Measured on 17 December. The [portable section test](../Tests/Discharge.cpp) use
 
 No sampled section fell below 2.5%. Each column is a separate median. These groups have different channel shapes and unequal lengths. They cannot isolate the causal effect of grade.
 
-- The 411 sections ranged from 0.147 to 1.946 m². Mean absolute error in signed discharge was about 0.9%, with a peak of 6.7%. The full-rain target was 0.31045 m³/s under the current [runoff rule](../Source/UnwrittenLands/CoastRunoff.h).
+- The 411 sections ranged from 0.147 to 1.946 m². Mean absolute error in signed discharge was about 0.9%, with a peak of 6.7%. The full-rain target was 0.31045 m³/s under the current [runoff rule](../../Source/UnwrittenLands/CoastRunoff.h).
 - At 11.89 m along the channel, the steepest sampled segment fell 49% and averaged 1.04 m/s. At 48.81 m, a narrower 31.1% segment averaged 1.57 m/s. At 179.40 m the broad section averaged only 0.119 m/s. At that last speed, one metre takes about 8.4 seconds.
-- In a [controlled test](../Tests/Current.cpp) with the same parabolic section and 0.65 m³/s discharge, grades of 2.5%, 12% and 28% gave peak speeds of 1.126, 1.285 and 1.422 m/s. The margins slowed. The stronger core largely redistributes the same water.
-- [CoastDischarge.h](../Source/UnwrittenLands/CoastDischarge.h) starts with a supply ceiling and reduces the whole reach to the most restrictive sampled section. Its pre-runoff speed limit is 1.975 m/s. [Creek.cpp](../Source/UnwrittenLands/Creek.cpp) encodes signed velocity in two colour channels spanning roughly ±2 m/s. Raising the limit alone could clip velocity and change discharge for the entire river.
-- The [river material](../Tools/RiverMouth.py) blends short moving surface patterns. These lose their identity as they fade. A player may have no persistent object to follow through the bend. That remains a hypothesis until we track a visible feature and compare it with the local current.
+- In a [controlled test](../../Tests/Current.cpp) with the same parabolic section and 0.65 m³/s discharge, grades of 2.5%, 12% and 28% gave peak speeds of 1.126, 1.285 and 1.422 m/s. The margins slowed. The stronger core largely redistributes the same water.
+- [CoastDischarge.h](../../Source/UnwrittenLands/CoastDischarge.h) starts with a supply ceiling and reduces the whole reach to the most restrictive sampled section. Its pre-runoff speed limit is 1.975 m/s. [Creek.cpp](../../Source/UnwrittenLands/Creek.cpp) encodes signed velocity in two colour channels spanning roughly ±2 m/s. Raising the limit alone could clip velocity and change discharge for the entire river.
+- The [river material](../../Tools/RiverMouth.py) blends short moving surface patterns. These lose their identity as they fade. A player may have no persistent object to follow through the bend. That remains a hypothesis until we track a visible feature and compare it with the local current.
 
 ## 7. What I recommend testing
 
@@ -100,5 +106,16 @@ No sampled section fell below 2.5%. Each column is a separate median. These grou
 3. **Carry momentum through bends.** Compare successive cross-sections with an incoming velocity direction. Use the actual submerged bar and pool to steer it. Verify that two consecutive bends can put the fastest lane on different sides without an abrupt switch.
 4. **Give the eye a reference.** Use sparse foam strands and floating debris that persist long enough to cross a reach. Hold pressure crests at obstacles, let the edges shed moving swirls, and fade the disturbance as cover deepens. Check both standing and walking upstream, downstream and across.
 5. **Qualify the tradeoff.** Compare identical routes, native resolution and weather. Check conservation, clipping, visible crossings, shore continuity, CPU and GPU frame times, slowest frames and multiplayer agreement. A prettier surface with diverging gameplay velocity fails the comparison.
+
+### A comparison that could disprove our assumptions
+
+Keep incoming discharge, camera and lighting fixed for each pair. Compare at a settled water level in each run. These are predictions to check, not observations of Windward.
+
+| Change one condition | Record | What would make us reconsider the model |
+|---|---|---|
+| Feed the same bend from a straight reach, then an opposing bend | Position of the fastest lane at entry, apex and exit | The lane switches banks with the sign of curvature regardless of how it entered |
+| Raise a submerged bar in the path of the jet | Depth, signed discharge by strip and length of any reverse-flow patch | The jet travels through exposed ground, or the same back current appears with and without the bar |
+| Exchange a smooth chute for a boulder staircase with the same drop | Travel time, local peak speed, pool depth and locations of breaking | The entire surface shows the same motion and the same whitewater |
+| Raise the ocean at the outlet | Upstream water level, temporary storage and net volume leaving over several waves | Flow still drains at exactly the same speed through a submerged outlet under all conditions |
 
 The leading decision is whether to change the depth and speed together in the broad runs. A global time multiplier would leave the bend bias, visual tracking problem and downstream controls unresolved. The measurements support a controlled comparison before choosing any new speed target.
