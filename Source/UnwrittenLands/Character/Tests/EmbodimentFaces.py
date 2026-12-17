@@ -78,7 +78,7 @@ def tick(dt):
             if phase == 4:
                 key("-key W")
         # Controlled turns keep the route in the clearing.
-        pc.set_control_rotation(u.Rotator(roll=0, pitch=-6, yaw=(t*45 if phase < 4 else 0)))
+        pc.set_control_rotation(u.Rotator(roll=0, pitch=-6, yaw=(t*45 if phase < 4 else 45*min(3., elapsed))))
         wet = gear.fabric_wetness
         assert 0 <= wet <= 1 and gear.strap_offset.length() <= 4.01
         peak = max(wet, peak)
@@ -90,6 +90,10 @@ def tick(dt):
             return
         if elapsed > 4. and phase not in seen:
             seen.add(phase)
+            if "-ExplorerLayers" in args:
+                material = pawn.mesh.get_material(0)
+                assert isinstance(material, u.MaterialInstanceDynamic)
+                assert abs(material.get_scalar_parameter_value("FabricWetness") - wet) < .001
             pos = pawn.get_actor_location()
             local = pawn.get_actor_transform().inverse_transform_location(gear.pack.get_world_location())
             u.log(f"EMBODY_FACE index={phase} rain={coast.rain_at(pos,now):.3f} pack={local} "

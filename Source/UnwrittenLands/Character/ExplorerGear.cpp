@@ -23,10 +23,27 @@ void UExplorerGear::BeginPlay()
     Super::BeginPlay();
     ACharacter* Walker = Cast<ACharacter>(GetOwner());
     auto* Body = Walker ? Walker->GetMesh() : nullptr;
-    if (!Body || !PackMesh || GetNetMode() == NM_DedicatedServer || !Body->GetSkeletalMeshAsset() ||
-        Body->GetBoneIndex(Attachment) == INDEX_NONE)
+    if (!Body || GetNetMode() == NM_DedicatedServer || !Body->GetSkeletalMeshAsset())
     {
         SetComponentTickEnabled(false);
+        return;
+    }
+
+    if (LayerMaterial)
+    {
+        Layers = UMaterialInstanceDynamic::Create(LayerMaterial, this);
+        if (Layers)
+        {
+            for (int32 Slot = 0; Slot < Body->GetNumMaterials(); ++Slot)
+            {
+                PreviousMaterials.Add(Body->GetMaterial(Slot));
+                Body->SetMaterial(Slot, Layers);
+            }
+        }
+    }
+    if (!PackMesh || Body->GetBoneIndex(Attachment) == INDEX_NONE)
+    {
+        SetComponentTickEnabled(IsValid(Layers));
         return;
     }
 
@@ -49,6 +66,12 @@ void UExplorerGear::BeginPlay()
 
 void UExplorerGear::EndPlay(const EEndPlayReason::Type Reason)
 {
+    if (auto* Walker = Cast<ACharacter>(GetOwner()); Walker && Walker->GetMesh() && Layers)
+    {
+        auto* Body = Walker->GetMesh();
+        for (int32 Index = 0; Index < PreviousMaterials.Num() && Index < Body->GetNumMaterials(); ++Index)
+            if (Body->GetMaterial(Index) == Layers) Body->SetMaterial(Index, PreviousMaterials[Index]);
+    }
     if (IsValid(Pack)) Pack->DestroyComponent();
     Super::EndPlay(Reason);
 }
@@ -59,9 +82,10 @@ void UExplorerGear::TickComponent(float Delta, ELevelTick Type, FActorComponentT
     auto* Walker = CastChecked<ACharacter>(GetOwner());
     bHasSample = false;
     bWaterContact = false;
-    if (!IsValid(Pack) || !Walker->GetMesh() || !IsValid(Cloth)) return;
-    Pack->SetOwnerNoSee(Walker->GetMesh()->bOwnerNoSee);
-    if (!Walker->IsLocallyControlled() && !Pack->WasRecentlyRendered(.5f))
+    auto* Body = Walker->GetMesh();
+    if (!Body || (!IsValid(Layers) && !IsValid(Cloth))) return;
+    if (IsValid(Pack) && Pack->bOwnerNoSee != Body->bOwnerNoSee) Pack->SetOwnerNoSee(Body->bOwnerNoSee);
+    if (!Walker->IsLocallyControlled() && !Body->WasRecentlyRendered(.5f))
     {
         LastSample = -1.;
         return;
@@ -90,6 +114,12 @@ void UExplorerGear::TickComponent(float Delta, ELevelTick Type, FActorComponentT
     FabricWetness = float(ExplorerDynamics::Wetness(FabricWetness, Air.Rain, Seconds, Uptake, Drying));
     BootWetness = float(ExplorerDynamics::Wetness(BootWetness, bWaterContact ? 1. : Air.Rain, Seconds,
                                                 bWaterContact ? 3. : Uptake, Drying));
+    if (IsValid(Layers))
+    {
+        Layers->SetScalarParameterValue(TEXT("FabricWetness"), FabricWetness);
+        Layers->SetScalarParameterValue(TEXT("BootWetness"), BootWetness);
+    }
+    if (!IsValid(Cloth) || !IsValid(Pack)) return;
     // A loose end follows the delayed local gust and relaxes toward the
     // mean wind. No noise or private wave/season timer.
     const float Gust = Island->GustAt(Here, Air.ServerSeconds, .18f);

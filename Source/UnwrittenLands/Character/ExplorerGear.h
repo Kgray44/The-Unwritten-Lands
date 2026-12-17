@@ -20,6 +20,10 @@ public:
     UPROPERTY(EditDefaultsOnly, Category="Trail pack")
     TObjectPtr<UStaticMesh> PackMesh;
 
+    // Explicit opt-in for the High template's scale and reference pose only.
+    UPROPERTY(EditDefaultsOnly, Category="Fabric")
+    TObjectPtr<UMaterialInterface> LayerMaterial;
+
     UPROPERTY(EditDefaultsOnly, Category="Trail pack")
     FName Attachment = TEXT("spine_03");
 
@@ -53,6 +57,10 @@ protected:
 private:
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Cloth;
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> Layers;
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UMaterialInterface>> PreviousMaterials;
     TWeakObjectPtr<AIsland> Island;
     double LastSample = -1.;
     FGuid SampleWorld;

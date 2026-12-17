@@ -25,6 +25,9 @@ public:
     UFUNCTION(BlueprintCallable, Category="View")
     void PreviewFraming(float DistanceCm, float ShoulderCm, bool bReduceMotion);
 
+    UFUNCTION(BlueprintPure, Category="View")
+    void CurrentFraming(float DefaultDistanceCm, float& DistanceCm, float& ShoulderCm, bool& bReduceMotion) const;
+
     UFUNCTION(BlueprintCallable, Category="View")
     void ResetFraming();
 

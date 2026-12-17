@@ -2,6 +2,7 @@
 
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "ExplorerMotion.h"
 #include "ExplorerGear.h"
 #include "GameFramework/Character.h"
@@ -117,12 +118,17 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
             !Walker->FindComponentByClass<UExplorerMotion>())
             NewObject<UExplorerMotion>(Walker, NAME_None, RF_Transient)->RegisterComponent();
 #if WITH_EDITOR
-        if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerPack")) &&
-            !Walker->FindComponentByClass<UExplorerGear>())
+        const bool bPack = FParse::Param(FCommandLine::Get(), TEXT("ExplorerPack"));
+        const bool bLayers = FParse::Param(FCommandLine::Get(), TEXT("ExplorerLayers"));
+        if ((bPack || bLayers) && !Walker->FindComponentByClass<UExplorerGear>())
         {
             auto* Gear = NewObject<UExplorerGear>(Walker, NAME_None, RF_Transient);
-            Gear->PackMesh = LoadObject<UStaticMesh>(nullptr,
-                TEXT("/Game/UnwrittenLands/Characters/SM_TrailPack.SM_TrailPack"));
+            if (bPack)
+                Gear->PackMesh = LoadObject<UStaticMesh>(nullptr,
+                    TEXT("/Game/UnwrittenLands/Characters/SM_TrailPack.SM_TrailPack"));
+            if (bLayers)
+                Gear->LayerMaterial = LoadObject<UMaterialInterface>(nullptr,
+                    TEXT("/Game/UnwrittenLands/Characters/M_CoastalLayers.M_CoastalLayers"));
             Gear->RegisterComponent();
         }
 #endif

@@ -11,6 +11,14 @@ void UExplorerFraming::PreviewFraming(float DistanceCm, float ShoulderCm, bool b
     bReduced = bReduceMotion;
 }
 
+void UExplorerFraming::CurrentFraming(float DefaultDistanceCm, float& DistanceCm, float& ShoulderCm,
+                                      bool& bReduceMotion) const
+{
+    DistanceCm = Distance > 0.f ? Distance : DefaultDistanceCm;
+    ShoulderCm = Shoulder;
+    bReduceMotion = bReduced;
+}
+
 void UExplorerFraming::ResetFraming()
 {
     Distance = Shoulder = 0.f;
