@@ -1,0 +1,59 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "ExplorerGear.generated.h"
+
+class AIsland;
+class UMaterialInstanceDynamic;
+class UStaticMeshComponent;
+
+// Cosmetic follower. Always optional. No inventory, pawn collision or network tick.
+UCLASS(ClassGroup=(Character), meta=(BlueprintSpawnableComponent))
+class UExplorerGear : public UActorComponent
+{
+    GENERATED_BODY()
+
+public:
+    UExplorerGear();
+
+    UPROPERTY(EditDefaultsOnly, Category="Trail pack")
+    TObjectPtr<UStaticMesh> PackMesh;
+
+    UPROPERTY(EditDefaultsOnly, Category="Trail pack")
+    FName Attachment = TEXT("spine_03");
+
+    // In character space at the reference pose (capsule centre is zero).
+    UPROPERTY(EditDefaultsOnly, Category="Trail pack")
+    FVector PackCentre = FVector(-19., 0., 40.);
+
+    UPROPERTY(EditDefaultsOnly, Category="Fabric", meta=(ClampMin="0", ClampMax="1"))
+    float Uptake = .16f;
+    UPROPERTY(EditDefaultsOnly, Category="Fabric", meta=(ClampMin="0", ClampMax="1"))
+    float Drying = .02f;
+
+    UPROPERTY(BlueprintReadOnly, Category="Fabric")
+    float FabricWetness = 0.f;
+    UPROPERTY(BlueprintReadOnly, Category="Fabric")
+    float BootWetness = 0.f;
+    UPROPERTY(BlueprintReadOnly, Category="Fabric")
+    FVector StrapOffset = FVector::ZeroVector;
+    UPROPERTY(BlueprintReadOnly, Category="Fabric")
+    bool bWaterContact = false;
+    UPROPERTY(BlueprintReadOnly, Category="Fabric")
+    bool bHasSample = false;
+    UPROPERTY(BlueprintReadOnly, Transient, Category="Trail pack")
+    TObjectPtr<UStaticMeshComponent> Pack;
+
+protected:
+    virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    virtual void TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick) override;
+
+private:
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> Cloth;
+    TWeakObjectPtr<AIsland> Island;
+    double LastSample = -1.;
+    FGuid SampleWorld;
+};

@@ -1,6 +1,9 @@
 #include "ExplorerPresence.h"
 
 #include "Engine/World.h"
+#include "Engine/StaticMesh.h"
+#include "ExplorerMotion.h"
+#include "ExplorerGear.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
@@ -107,5 +110,21 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
 {
     if (!Pawn || Pawn->GetWorld() != GetWorld() || !GetWorld()->IsGameWorld()) return;
     if (Pawn->GetClass()->GetPathName() == TEXT("/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter.BP_ThirdPersonCharacter_C"))
-        UExplorerPresence::Install(Cast<ACharacter>(Pawn));
+    {
+        auto* Walker = Cast<ACharacter>(Pawn);
+        if (!UExplorerPresence::Install(Walker) || Walker->GetNetMode() == NM_DedicatedServer) return;
+        if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerStride")) &&
+            !Walker->FindComponentByClass<UExplorerMotion>())
+            NewObject<UExplorerMotion>(Walker, NAME_None, RF_Transient)->RegisterComponent();
+#if WITH_EDITOR
+        if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerPack")) &&
+            !Walker->FindComponentByClass<UExplorerGear>())
+        {
+            auto* Gear = NewObject<UExplorerGear>(Walker, NAME_None, RF_Transient);
+            Gear->PackMesh = LoadObject<UStaticMesh>(nullptr,
+                TEXT("/Game/UnwrittenLands/Characters/SM_TrailPack.SM_TrailPack"));
+            Gear->RegisterComponent();
+        }
+#endif
+    }
 }
