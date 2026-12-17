@@ -31,7 +31,7 @@ TAGS = {0: "Solo", 2: "Host", 3: "Peer"}
 MEASURES = ("Updates", "Floors", "Quads", "PrepareMs", "SubmitMs")
 
 
-def by_world(header, rows, expected, trial, data, events):
+def by_world(header, rows, expected, trial, data, events, initial):
     columns = {mode: ["GenesisRain"+TAGS[mode]+key for key in MEASURES] for mode in sorted(expected)}
     names = ["GenesisRainTrial"]+[name for group in columns.values() for name in group]
     extra = [key for key in header if key.startswith("GenesisRain") and key not in FIELDS]
@@ -64,13 +64,27 @@ def by_world(header, rows, expected, trial, data, events):
         require(builds <= count and bool(count) == bool(prep))
         require(abs(p-prep) <= .00021 and abs(s-submit) <= .00021)
         activity.append(count)
-    for event in events:
-        if event["raw"] is None:
-            continue
-        mode, = [m for m in columns if ROLES[m] == event["role"]]
-        on, _, quads, a, b = worlds[mode][event["raw"]]
-        require(on and quads == event["quads"] and abs(a-event["prepare_ms"]) <= .00011
-                and abs(b-event["submit_ms"]) <= .00011)
+    stamps = {(event["role"], event["raw"]): event for event in events if event["raw"] is not None}
+    for mode, updates in worlds.items():
+        capacity = initial.get(mode, 0)
+        # A world already wet at CSV start can have unlogged earlier updates.
+        offset = None if capacity else 0
+        samples = 0
+        for i, (on, _, quads, a, b) in enumerate(updates):
+            samples += on
+            event = stamps.get((ROLES[mode], i))
+            if event:
+                require(on and quads == event["quads"] and abs(a-event["prepare_ms"]) <= .00011
+                        and abs(b-event["submit_ms"]) <= .00011)
+                if offset is None:
+                    offset = event["sample"]-samples
+                    require(offset >= 1)
+                require(event["sample"] == offset+samples and event["old"] == capacity)
+                capacity = event["capacity"]
+            else:
+                # Both components are rounded to four decimal places.
+                require(a+b <= 4.00011)
+            require(not on or 0 < capacity and quads <= capacity)
 
     def summarize(updates):
         active = [v for v in updates[5:-5] if v[0]]
@@ -109,6 +123,8 @@ def analyze(text, header, rows, *, paired, required=False, release=None, trial=N
     last = {}
     counts = [0]*len(rows)
     logged = {}
+    initial = {}
+    logged_roles = [0]*len(rows)
     events = []
     previous = -1
     for match in EVENT.finditer(text):
@@ -128,17 +144,24 @@ def analyze(text, header, rows, *, paired, required=False, release=None, trial=N
         rebuild = old != capacity
         require(rebuild or total >= 4.)
         raw = None
+        if match.start() < start.start():
+            initial[mode] = capacity
         if start.start() < match.start() < stop.start():
             # UE prefixes wrap every 1000 frames. Do not choose between
             # multiple possible matches, even when one has a closer time.
             raw, = range((tag-origin) % 1000, len(rows), 1000)
             counts[raw] += int(rebuild)
+            logged_roles[raw] += 1
             p, s = logged.get(raw, (0., 0.))
             logged[raw] = p+prep, s+submit
         events.append(dict(role=ROLES[mode], raw=raw, sample=seq, quads=quads, old=old,
                            capacity=capacity, prepare_ms=prep, submit_ms=submit, total_ms=total))
     require(set(last) == expected and len(events) == text.count("GENESIS_RAIN_FRAME"))
     require(counts == [v[2] for v in data])
+    for i, (a, b, _, _) in enumerate(data):
+        p, s = logged.get(i, (0., 0.))
+        # Each unreported world must be below the slow-update threshold.
+        require(a+b-p-s <= 4.*(len(expected)-logged_roles[i])+.00041)
     for i, (p, s) in logged.items():
         a, b = data[i][:2]
         require(a+.00021 >= p and b+.00021 >= s)
@@ -159,7 +182,7 @@ def analyze(text, header, rows, *, paired, required=False, release=None, trial=N
 
     retained = window(5, len(rows)-5)
     require(retained["positive"])
-    per_world = by_world(header, rows, expected, trial, data, events)
+    per_world = by_world(header, rows, expected, trial, data, events, initial)
     return dict(aggregation="both worlds" if paired else "standalone", per_world_counts=per_world,
                 retained=retained, released=window(*release) if release else None,
                 logged=len(events), first_events=events[:12])

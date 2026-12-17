@@ -50,6 +50,23 @@ class RainFrames(unittest.TestCase):
             bad[i][j] = value
             with self.subTest(i=i, j=j), self.assertRaises(ValueError):
                 t.analyze(log, h, bad, paired=True, trial="both")
+        for value in ("2049", "7648"):
+            r[8][7] = value
+            with self.assertRaises(ValueError):
+                t.analyze(log, h, r, paired=True, trial="both")
+        r[8][7] = "5"
+        r[8][1] = r[8][8] = "4"
+        with self.assertRaises(ValueError):
+            t.analyze(log, h, r, paired=True, trial="both")
+        for sample in (2, 3):
+            event = stamp(1003, 2, sample, 2048, 2048, 5, 4., .3)
+            marked = log.replace(END, event+"\n"+END)
+            if sample == 2:
+                self.assertEqual(t.analyze(marked, h, r, paired=True, trial="both")["logged"], 3)
+            else:
+                with self.assertRaises(ValueError):
+                    t.analyze(marked, h, r, paired=True, trial="both")
+        r[8][1] = r[8][8] = "1.5"
         r[7][5:] = follow+first
         with self.assertRaises(ValueError):
             t.analyze(log, h, r, paired=True, trial="both")
@@ -99,6 +116,17 @@ class RainFrames(unittest.TestCase):
             bad[i][j] = value
             with self.assertRaises(ValueError):
                 t.analyze(log, H, bad, paired=True)
+
+    def test_missing_slow_update(self):
+        log, rows = pair()
+        rows[8][1] = "8.1"
+        with self.assertRaises(ValueError):
+            t.analyze(log, H, rows, paired=True)
+        log = "\n".join([stamp(990, 0), START, END])
+        rows = [["22", "1", ".1", "0"] for _ in range(20)]
+        rows[7][1] = "4"
+        with self.assertRaises(ValueError):
+            t.analyze(log, H, rows, paired=False)
 
     def test_legacy_and_partial_inputs(self):
         log, rows = pair()
