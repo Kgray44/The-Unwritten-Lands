@@ -56,6 +56,13 @@ GROUPS = (
       "Tools/Performance/Meadow/MeadowReplay.h", "Performance/Meadow/TileBudget.h",
       "Performance/Observatory/ViewCapture.h", "Content/Python/FootSurvey.py",
       "Content/Python/CreekReview.py", "Shore.cpp", "Spindrift.cpp", "Tools/WaterContact.py")),
+    # 077 uses its own per-update wetness implementation. Exercise the
+    # original lazy experiment only against the reviewed 076 sources.
+    ("1bd75f92eb6310d196c6be4f3a6a702220529883", ("Ocean.TestFoamWetness",),
+     ("Horizon.h", "Creek.cpp", "StreamFoam.cpp", "Spindrift.h", "Spindrift.cpp",
+      "CoastClimate.cpp", "CoastClimate.h", "CoastRain.h", "CoastFleck.h", "CoastPlume.h",
+      "CoastRunoff.h", "CoastRill.h", "Water.cpp", "Island.cpp", "Shore.cpp", "Meadow.cpp",
+      "CoastGust.h", "CoastField.h")),
 )
 
 
@@ -87,6 +94,8 @@ def stage(directory, revision, modules, files):
         paths.append(Path(SRC+"Performance/Arrival/Scratch.h"))
     if "Ocean" in packages:
         paths.append(TOOLS/"Ocean/OutletGrid/Rows.inl")
+    if "Ocean.TestFoamWetness" in modules:
+        paths.append(TOOLS/"Ocean/FoamProof.inl")
     if len(paths) > 100:
         raise ValueError("Review fixture size")
     total = 0
