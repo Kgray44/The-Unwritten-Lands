@@ -11,7 +11,7 @@ def candidate():
     # The fifth tile moves three ticks earlier, without moving settlement.
     original = next(sample.tile(1003, 5))
     anchor = next(x for x in data.splitlines() if "FOAM_BATCH t=28.08333 " in x)
-    extra = next(sample.tile(1000, 5))+"\n"+sample.row(1000, "CUT_ADD us=1500.003 over=1")
+    extra = next(sample.tile(1000, 5))+"\n"+sample.row(1000, "CUT_ADD us=1500.003 over=1 populated=1")
     return data.replace(original+"\n", "").replace(anchor, extra+"\n"+anchor)
 
 
@@ -29,8 +29,9 @@ class Tests(unittest.TestCase):
 
     def test_invalid_study(self):
         data = candidate()
-        tag = sample.row(1000, "CUT_ADD us=1500.003 over=1")
+        tag = sample.row(1000, "CUT_ADD us=1500.003 over=1 populated=1")
         for old, new in ((tag, tag+"\n"+tag), (tag, ""), ("over=1", "over=0"),
+                         ("populated=1", "populated=0"), (tag, tag+"\n"+next(sample.tile(1000, 6))),
                          ("1500.003", "1400.000"), ("1500.003", "nan"),
                          ("-MeadowCutStudy", "-MeadowCutStudy -MeadowCutStudy"),
                          (next(sample.tile(1000, 5)), ""), (tag, tag.replace("[  0]", "[  1]"))):
@@ -55,7 +56,7 @@ class Tests(unittest.TestCase):
         t = CutTrial
         diff = t.patch()
         self.assertEqual(sha256(diff.encode()).hexdigest(),
-                         "d29e312ce20fc1c943fb92fd24e713deacf4961cf9ac77f61e4e3bf725841f97")
+                         "1fc66e4a81b584b1b436dff4f14f8452e6160df3f1e6d0b8962b92c0fa5b5450")
         self.assertEqual(diff.count("--- a/"), 4)
         self.assertIn("MeadowCutStudy", diff)
         self.assertIn("GetNetMode()==NM_Standalone", diff)

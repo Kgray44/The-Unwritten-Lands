@@ -34,7 +34,7 @@ FIT = re.compile("GRASS_FIT " + TILE + r"trimmed=(\d+) removed=(\d+) fringe=(\d+
 BATCH = re.compile(r"FOAM_BATCH t=(\d{1,2}\.\d{5}) wet=([01]\.\d{6}) probes=(\d{1,3})")
 ACTION = re.compile(r"FLECK_WEATHER t=(\d+\.\d{5}) target=(\S+) wet=([01]\.\d{6})")
 MEADOW = re.compile(r"MEADOW eye=(-?\d+)/(-?\d+) tiles=(\d+) batches=(\d+) patches=(\d+) lod_scale=0.70")
-EXTRA_ADD = re.compile(r"CUT_ADD us=(\d{1,9}\.\d{3}) over=([01])")
+EXTRA_ADD = re.compile(r"CUT_ADD us=(\d{1,9}\.\d{3}) over=([01]) populated=([01])")
 WATCH = re.compile(r"GENESIS_(?:ROOTS|GRASS_FIT|MEADOW|CUT_ADD|FOAM_BATCH|FOAM_VIEW|FLECK_WEATHER|RILL recipe|ISLAND)\b")
 
 
@@ -79,6 +79,8 @@ def parse(text, *, study=False):
     lines, passed, trial = session(text, study)
     extras = [{}, {}, {}]
     over = set()
+    settled_at = {}
+    root_frames = Counter()
     phases = [{}, {}, {}]
     fits = [{}, {}, {}]
     frames = Counter()
@@ -135,9 +137,9 @@ def parse(text, *, study=False):
                     and all(at-t >= 5 for t in extras[phase]), "unexpected extra addition")
             # A logged value of exactly 1500.000 may round from either side.
             require(0 < elapsed and (elapsed == 1500 or late == int(elapsed > 1500)), "extra cost")
-            if phase == 2:
-                require(frames[phase, frame] == 1, "missing populated extra addition")
-            extras[phase][at] = elapsed
+            require((phase != 2 or add[3] == "1") and root_frames[phase, at] == int(add[3]),
+                    "missing or mixed populated extra addition")
+            extras[phase][at] = (elapsed, int(add[3]))
             if late:
                 over.add(phase)
             continue
@@ -149,6 +151,7 @@ def parse(text, *, study=False):
                         and plants == sum(r["count"] for r in phases[phase].values())
                         and (tiles == count if phase == 2 else tiles > count), "settlement")
                 settled.append((phase, count))
+                settled_at[phase] = tick+1-(FORD if phase == 2 else 1260)
             continue
         root = ROOT.fullmatch(event)
         entry = root or FIT.fullmatch(event)
@@ -159,6 +162,10 @@ def parse(text, *, study=False):
         require(1 <= count <= 1440, "population")
         if root:
             require(key not in group and b <= a <= count, "duplicate or inconsistent roots")
+            if phase:
+                at = tick+1-(FORD if phase == 2 else 1260)
+                require(at not in extras[phase], "root after an extra addition")
+                root_frames[phase, at] += 1
             frames[phase, frame] += 1
             require(frames[phase, frame] <= 4, "generation burst")
             group[key] = dict(key=key, count=count, frame=tick+1-FORD, detail=event, index=i, prefix=frame)
@@ -172,6 +179,14 @@ def parse(text, *, study=False):
     require(tick == 3931 and actions == list(WEATHER) and views == list(VIEWS)
             and settled == [(1, len(mouth)), (2, len(final))]
             and initial and mouth and final and not (mouth.keys() & initial.keys()), "incomplete route")
+    for zone in (1, 2):
+        for key, item in phases[zone].items():
+            at = item["frame"] + (420 if zone == 1 else 0)
+            if at in extras[zone] and key in fits[zone]:
+                require(extras[zone][at][0]+.00551 >= fits[zone][key][1], "extra shorter than placement")
+        for at in extras[zone]:
+            require(at < settled_at[zone] and (zone == 1 or
+                    root_frames[zone, at-(3 if at % 6 == 5 else 4)] > 0), "extra without normal work")
     returns = []
     for key, record in final.items():
         fit, cost = fits[2].get(key, (None, None))
@@ -189,7 +204,10 @@ def parse(text, *, study=False):
     for row in timed:
         printed[row["frame"]] += round(row["placement_us"]*100)
     return dict(fleck_trial=trial, cut_study=study, extra_adds=len(extras[2]), overrun=2 in over,
-                extra_us=sum(extras[2].values()), mouth_extra_adds=len(extras[1]),
+                extra_us=sum(t for t, _ in extras[2].values()), mouth_extra_adds=len(extras[1]),
+                mouth_extra_populated=sum(n for _, n in extras[1].values()),
+                mouth_extra_us=sum(t for t, _ in extras[1].values()), mouth_overrun=1 in over,
+                settled_frame=settled_at[2], mouth_settled_frame=settled_at[1],
                 phase_keys=list(map(len, phases)), plants=sum(r["count"] for r in returns),
                 largest=max(r["count"] for r in returns), first_frame=ticks[0], last_frame=ticks[-1],
                 first_s=round(ticks[0]/60, 6), last_s=round(ticks[-1]/60, 6),

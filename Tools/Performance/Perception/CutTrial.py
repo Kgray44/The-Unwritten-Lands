@@ -80,7 +80,8 @@ def generate(name, source):
         GetWorld()->WorldType==EWorldType::PIE && GetNetMode()==NM_Standalone &&
         Recipe.Version==5 && MeadowRange==48.f && Delta>0.f && Delta<=1.f/30.f &&
         Look.Equals(LastMeadowLook,.00001) && Eye.Equals(LastMeadowEye,.01);
-    CutWindow.Try(GFrameCounter,GetWorld()->GetTimeSeconds(),Eligible,MeadowTiles.Num(),
+    const bool Room=CutWindow.Room(GFrameCounter,FPlatformTime::Seconds());
+    CutWindow.Try(GFrameCounter,GetWorld()->GetTimeSeconds(),Eligible,MeadowTiles.Num(),Room,
         [this](int32 X,int32 Y)
         {
             const double Start=FPlatformTime::Seconds();
@@ -89,8 +90,10 @@ def generate(name, source):
             if (!Grid || Grid->ProcVertexBuffer.Num()<257*257 || MeadowTiles.Contains(Key)) return -1.;
             AddMeadowTile(*Grid,Key);
             const double Elapsed=(FPlatformTime::Seconds()-Start)*1.e6;
-            UE_LOG(LogTemp,Display,TEXT("GENESIS_CUT_ADD us=%.3f over=%d"),Elapsed,
-                   int32(Elapsed>Unwritten::Meadow::TimeUs));
+            const auto* Entry=MeadowTiles.Find(Key);
+            if (!Entry) return -1.;
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_CUT_ADD us=%.3f over=%d populated=%d"),Elapsed,
+                   int32(Elapsed>Unwritten::Meadow::TimeUs),int32(Entry->IsValid()));
             return Elapsed;
         });
 }
