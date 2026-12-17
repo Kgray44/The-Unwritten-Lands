@@ -12,6 +12,10 @@ gs = u.GameplayStatics
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 settled = "-GazeSettled" in args
+barrier = "-GazeBarrier" in args
+assert not barrier or (settled and "-GazeProbe" in args and "-GazeFilm" not in args)
+plane = None
+checked = []
 lead = 48 if settled else 0
 count = 5*(lead+72)
 deadline = time.monotonic()+210
@@ -53,7 +57,7 @@ def body(pawn, near):
 
 
 def tick(dt):
-    global frame, walker, captures, previous
+    global frame, walker, captures, previous, plane
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() >= deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -101,6 +105,13 @@ def tick(dt):
                 u.log(f"GAZE_TOUCHDOWN tick={touchdown} baseline={min(before):.2f} "
                       f"maxReach={max(reach):.2f} forwardDelta={max(reach)-min(before):.2f}")
                 assert max(reach) <= 54.1 and max(reach)-min(before) > .25, reach
+                if barrier:
+                    closest = min(r[0] for r in checked)
+                    margin = min(r[1] for r in checked)
+                    low = min(r[2] for r in checked)
+                    u.log(f"GAZE_WALL_EYE samples={len(checked)} closest={closest:.2f} "
+                          f"corners={margin:.2f} low={low:.2f}")
+                    assert len(checked)==18 and 11.9 <= closest < 14 and margin > 0 and low > 49.
             finish("PASS")
             return
         face, index = divmod(frame, 72+lead)
@@ -112,6 +123,23 @@ def tick(dt):
         aim = cam.get_camera_rotation()
         assert math.isfinite(eye.length()) and eye.length() < 480 and abs(aim.roll) < .1
         if face == 3 and settled and 10 <= i <= 60:
+            if barrier:
+                if i == 32:
+                    yaw = math.radians(pawn.get_actor_rotation().yaw)
+                    plane = (here, math.cos(yaw), math.sin(yaw))
+                    cmd("FreeGaze.Check wall")
+                elif 33 <= i <= 50:
+                    base, x, y = plane
+                    def margin(point):
+                        offset = point-base
+                        return 45.-x*offset.x-y*offset.y
+                    width, height = pc.get_viewport_size()
+                    assert width>0 and height>0
+                    corners = [margin(pc.deproject_screen_position_to_world(px,py)[0])
+                               for px in (0.,float(width-1)) for py in (0.,float(height-1))]
+                    checked.append((margin(cam.get_camera_location()), min(corners), eye.z))
+                    if i == 50:
+                        cmd("FreeGaze.Check clear")
             landing.append((i, pawn.character_movement.is_moving_on_ground(),
                             math.hypot(eye.x, eye.y), aim.pitch))
         if i in (0, 71):

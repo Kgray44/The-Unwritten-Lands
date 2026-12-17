@@ -11,11 +11,12 @@ assert not flags.intersection({"-CoastShots", "-OpticsTrial", "-ExplorerCourse"}
 seen = set()
 walker = None
 wet = []
+film_samples = 0
 gs = u.GameplayStatics
 
 
 def observe(dt):
-    global walker
+    global walker, film_samples
     if route.done:
         u.unregister_slate_post_tick_callback(handle)
         if "dry" not in seen:
@@ -36,6 +37,13 @@ def observe(dt):
         eye = cam.get_camera_location()-position
         assert eye.length() < 430 and abs(cam.get_camera_rotation().roll) < .1
         assert math.isfinite(cam.get_fov_angle())
+        # Capture an uninterrupted leg on both sides of recovery. Exclude
+        # the approach from the visual clip. Never mix it with a timing run.
+        if "-GazeFilm" in flags and (film_samples or route.stage in (3,4) or feet < 6.) and film_samples < 480:
+            if not film_samples:
+                u.log(f"GAZE_FORD_FILM begin feet={feet:.2f}")
+            u.SystemLibrary.execute_console_command(world,"Shot",pc)
+            film_samples += 1
         if route.stage == 3:
             wet.append(eye.length())
             if feet < -20. and "out" not in seen:
@@ -55,6 +63,9 @@ def observe(dt):
             if age > 1.:
                 assert feet > 10 and eye.length() > 200. and not gear.near_body
                 assert min(wet) < 100 and max(wet) > 160
+                if "-GazeFilm" in flags:
+                    u.log(f"GAZE_FORD_FILM dry samples={film_samples}")
+                    assert 120 < film_samples < 480
                 seen.add("dry")
                 u.log(f"GAZE_FORD PASS wet={len(wet)} min={min(wet):.1f} max={max(wet):.1f} "
                       f"dry={eye.length():.1f} feet={feet:.1f} age={age:.3f}")

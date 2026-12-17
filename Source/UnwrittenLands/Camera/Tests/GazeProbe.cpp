@@ -5,6 +5,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/BoxComponent.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "SceneView.h"
@@ -126,6 +127,35 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         return Camera.Observe(Owner,Old,Eye)==EGazePhase::Ready && Eye.HorizontalFov==22.f &&
             Camera.Release(Owner,Old) && Camera.Request(Owner,Spec,Token)==EGazePhase::Accepted &&
             Token.Generation!=Old.Generation && !Camera.Release(Owner,Old) && !Camera.Update(Owner,Old,Spec);
+    }
+    if (Step==TEXT("wall") || Step==TEXT("clear"))
+    {
+        // A camera-only blocker for one jump in a disposable solo world.
+        // It cannot change the capsule trajectory, pose, world assets or saved map.
+        UWorld* World = Pawn.GetWorld();
+        if (World->GetNetMode()!=NM_Standalone || !FParse::Param(FCommandLine::Get(),TEXT("GazeBarrier")))
+            return false;
+        static TWeakObjectPtr<AActor> Wall;
+        if (Step==TEXT("clear"))
+            return Wall.IsValid() && Wall->GetWorld()==World && Wall->Destroy();
+        if (Wall.IsValid() || Owner->GetScaledCapsuleRadius()>=45.f) return false;
+        FActorSpawnParameters Params;
+        Params.ObjectFlags |= RF_Transient;
+        AActor* Block = World->SpawnActor<AActor>(Params);
+        if (!Block) return false;
+        Wall = Block;
+        const FRotator Facing(0.,Pawn.GetActorRotation().Yaw,0.);
+        auto* Box = NewObject<UBoxComponent>(Block,NAME_None,RF_Transient);
+        Block->SetRootComponent(Box);
+        Box->InitBoxExtent(FVector(5.,200.,300.));
+        Box->SetGenerateOverlapEvents(false);
+        Box->SetCanEverAffectNavigation(false);
+        Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        Box->SetCollisionResponseToAllChannels(ECR_Ignore);
+        Box->SetCollisionResponseToChannel(ECC_Camera,ECR_Block);
+        Box->SetWorldLocationAndRotation(Pawn.GetActorLocation()+Facing.Vector()*50.,Facing);
+        Box->RegisterComponent();
+        return Box->IsRegistered();
     }
     if (Step==TEXT("hitch"))
     {

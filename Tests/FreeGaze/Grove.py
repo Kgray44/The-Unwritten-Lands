@@ -127,6 +127,10 @@ def tick(dt):
             assert not batch.line_trace_component(centre, eye, False, False, False), (kind, i, distance)
             plane = corners(pc, cam, batch, eye)
             samples.append((i, distance, plane))
+        if "-GazeFilm" in args and i >= 6:
+            if i == 6:
+                u.log(f"GAZE_GROVE_FILM {kind} first={frame}")
+            u.SystemLibrary.execute_console_command(world,"Shot",pc)
         if i == 245:
             blocked = min(d for t, d, _ in samples if t < 30)
             clear = max(d for t, d, _ in samples if 70 < t < 97)
