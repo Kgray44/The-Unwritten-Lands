@@ -11,12 +11,14 @@ struct FCoastClimate
     GENERATED_BODY()
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Profile")
     FString Title;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Profile", meta=(ClampMin="0.2",ClampMax="80"))
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Profile", meta=(ClampMin="-18",ClampMax="80"))
     float Elevation = 9.f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Profile", meta=(ClampMin="-180",ClampMax="180"))
     float Yaw = 157.f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Profile", meta=(ClampMin="0",ClampMax="100"))
     float Light = 8.f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Profile", meta=(ClampMin="0",ClampMax="1"))
+    float Moon = 0.f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Profile", meta=(ClampMin="2000",ClampMax="10000"))
     float Kelvin = 5300.f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Profile", meta=(ClampMin="0",ClampMax="4"))

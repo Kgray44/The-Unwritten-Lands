@@ -228,6 +228,16 @@ public:
     float EveningTurn = 25.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sun", meta=(ClampMin="1",ClampMax="90",Units="s"))
     float EveningSeconds = 10.f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Night")
+    TObjectPtr<UMaterialInterface> NightSkyMaterial;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Night", meta=(ClampMin="1",ClampMax="85",Units="deg"))
+    float MoonElevation = 11.f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Night", meta=(ClampMin="-180",ClampMax="180",Units="deg"))
+    float MoonBearing = -15.f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Night", meta=(ClampMin="0",ClampMax="2"))
+    float MoonLux = .17f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Night", meta=(ClampMin="-6",ClampMax="6"))
+    float NightExposureEV = -1.f;
     bool ReverseDaylight();
     UFUNCTION(BlueprintPure, Category="Weather")
     float GustAt(FVector WorldPosition, double ServerSeconds, float LagSeconds = 0.f) const;
@@ -291,6 +301,11 @@ private:
     FCoastTransition Climate;
     void SetFaceDefaults();
     void ApplyFace(double Time);
+    void ApplyNight(float Amount);
+    TWeakObjectPtr<class UDirectionalLightComponent> Moonlight;
+    TWeakObjectPtr<class UPostProcessComponent> Eyes;
+    TWeakObjectPtr<UProceduralMeshComponent> NightSky;
+    TWeakObjectPtr<UMaterialInstanceDynamic> StarSurface;
     double CloudTravelAt(double Time) const;
     double LastFaceEpoch=-1.;
     bool FaceSettled=false;

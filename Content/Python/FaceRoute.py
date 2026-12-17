@@ -12,6 +12,7 @@ assert shots != audit
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
+moon = "-MoonRoute" in options
 if "-CrossTrial" in options or "-CrossMid" in options:
     assert "-WildTrial" not in options and "-OriginalWind" not in options
     coast=gs.get_actor_of_class(editor.get_editor_world(),u.Island)
@@ -45,6 +46,10 @@ for i in range(8):
 events.extend([(33.,"Period"), (33.5,"walk"), (36.,"stop"), (37.,"finish")])
 sequence = "-FaceSequence" in options
 motion = "-WindMotion" in options
+if moon:
+    assert not sequence and not motion
+    events[3:4]=[(2.,"Five"),(11.,("settled",4))]
+    events[-1:]=[(36.5,"One"),(44.,("settled",0)),(44.5,"finish")]
 dial = "-WindDial" in options
 water_burst = "-WaterBurst" in options
 assert not water_burst or (dial and shots)
@@ -139,7 +144,7 @@ def tick(dt):
         if start is None:
             assert island.get_editor_property("recipe").get_editor_property("seed")==109
             assert len(island.get_editor_property("reference_views"))==8
-            if sequence or motion:
+            if sequence or motion or moon:
                 assert len(island.get_editor_property("faces"))==5
                 island.set_editor_property("transition_seconds",4.)
                 if "-NoAir" in options:
@@ -197,12 +202,26 @@ def tick(dt):
             tide=next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
                       if c.get_name()=="Tide").get_material(0)
             assert sample.get_editor_property("title")==goal.get_editor_property("title")
-            for prop in ("wind","swell","gust","fog","foam","light","cloud_cover"):
+            for prop in ("wind","swell","gust","fog","foam","light","cloud_cover","moon"):
                 assert abs(sample.get_editor_property(prop)-goal.get_editor_property(prop))<.0001, prop
             assert abs(tide.get_scalar_parameter_value("SwellGain")-island.swell_at(now))<.003
             assert abs(tide.get_scalar_parameter_value("FoamStrength")-sample.get_editor_property("foam"))<.003
             pitch=gs.get_actor_of_class(world,u.DirectionalLight).get_actor_rotation().pitch
             assert abs(pitch+sample.get_editor_property("elevation"))<.05
+            if key[1]==4 or moon:
+                night=key[1]==4
+                light,=island.get_components_by_class(u.DirectionalLightComponent)
+                meter,=island.get_components_by_class(u.PostProcessComponent)
+                assert abs(meter.get_editor_property("blend_weight")-float(night))<.001
+                assert abs(light.get_editor_property("intensity")-island.get_editor_property("moon_lux")*night)<.001
+                direction=light.get_forward_vector()
+                assert (direction+u.Rotator(pitch=island.get_editor_property("moon_elevation"),
+                                            yaw=island.get_editor_property("moon_bearing")).to_vector()).length()<.001
+                stars,=[c for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                        if isinstance(c.get_material(0),u.MaterialInstanceDynamic)
+                        and c.get_material(0).get_editor_property("parent")==island.get_editor_property("night_sky_material")]
+                assert stars.is_visible()==night
+                u.log(f"GENESIS_NIGHT night={night} light={direction} exposure={island.get_editor_property('night_exposure_ev')}")
             u.log(f"GENESIS_TARGET index={key[1]} speed={island.wind_at(now).length():.3f} sea={island.swell_at(now):.3f} pitch={pitch:.2f}")
         elif key=="reverse":
             before=island.wind_at(now).length(),island.swell_at(now)

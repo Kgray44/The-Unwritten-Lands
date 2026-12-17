@@ -73,11 +73,12 @@ void AIsland::SetFaceDefaults()
     {
         auto& P=Faces.AddDefaulted_GetRef();
         P.Title=TEXT("Moonlit Waters");
-        P.Elevation=14.f;
+        P.Moon=1.f;
+        P.Elevation=-8.f;
         P.Yaw=-167.f;
-        P.Light=0.17f;
+        P.Light=0.f;
         P.Kelvin=5900.f;
-        P.Sky=0.34f;
+        P.Sky=3.f;
         P.Fog=0.014f;
         P.Falloff=0.3f;
         P.StartCm=700.f;
@@ -131,6 +132,7 @@ FCoastClimate AIsland::ClimateAt(double Time) const
     C.Elevation=FMath::Lerp(A.Elevation,B.Elevation,SkyT);
     C.Yaw=FRotator::NormalizeAxis(A.Yaw+FMath::FindDeltaAngleDegrees(A.Yaw,B.Yaw)*SkyT);
     C.Light=FMath::Lerp(A.Light,B.Light,SkyT);
+    C.Moon=FMath::Lerp(A.Moon,B.Moon,SkyT);
     C.Kelvin=FMath::Lerp(A.Kelvin,B.Kelvin,SkyT);
     C.Sky=FMath::Lerp(A.Sky,B.Sky,SkyT);
     C.Fog=FMath::Lerp(A.Fog,B.Fog,Damp);
@@ -210,9 +212,10 @@ void AIsland::ApplyFace(double Time)
     if (Sun.IsValid())
     {
         Sun->SetWorldRotation(FRotator(-C.Elevation,C.Yaw,0.));
-        Sun->SetIntensity(C.Light);
+        Sun->SetIntensity(C.Light*FMath::Square(1.f-C.Moon));
         Sun->SetTemperature(C.Kelvin);
     }
+    ApplyNight(C.Moon);
     if (Fill.IsValid()) Fill->SetIntensity(DayFill*C.Sky);
     if (Mist.IsValid())
     {

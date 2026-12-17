@@ -17,6 +17,9 @@ paired_sun = "-PairedSun" in u.SystemLibrary.get_command_line()
 paired_wind = "-PairedWind" in u.SystemLibrary.get_command_line()
 paired_face = "-PairedFace" in u.SystemLibrary.get_command_line()
 wind_dial = "-WindDial" in u.SystemLibrary.get_command_line()
+paired_moon = "-PairedMoon" in u.SystemLibrary.get_command_line()
+assert not paired_moon or (paired_face and not wind_dial)
+weather_key = "Five" if paired_moon else "Four"
 assert not wind_dial or paired_face
 assert not paired_face or (not paired_sun and not paired_wind and "-FaceControls" in u.SystemLibrary.get_command_line())
 override_front = "-WindOverrides" in u.SystemLibrary.get_command_line()
@@ -126,7 +129,7 @@ def tick(dt):
             if paired_face:
                 authority = gs.get_actor_of_class(host,u.Island)
                 authority.set_editor_property("transition_seconds",8.)
-                u.SystemLibrary.execute_console_command(host,"Input.+key Four",local.get_controller())
+                u.SystemLibrary.execute_console_command(host,"Input.+key "+weather_key,local.get_controller())
             if paired_sun:
                 u.SystemLibrary.execute_console_command(host,"Input.+key T",local.get_controller())
             if paired_wind:
@@ -143,7 +146,7 @@ def tick(dt):
             after = now + (1.75 if "-HoldSun" in u.SystemLibrary.get_command_line() else 0.)
         elif stage == 1:
             if paired_face:
-                u.SystemLibrary.execute_console_command(host,"Input.-key Four",local.get_controller())
+                u.SystemLibrary.execute_console_command(host,"Input.-key "+weather_key,local.get_controller())
             if paired_sun:
                 u.SystemLibrary.execute_console_command(host,"Input.-key T",local.get_controller())
             if paired_wind:
@@ -201,10 +204,19 @@ def tick(dt):
                 for w in (host,peer):
                     island=gs.get_actor_of_class(w,u.Island)
                     sample=island.climate_at(now)
-                    assert sample.get_editor_property("title")=="Ocean Tempest"
-                    assert abs(island.wind_at(now).length()-17.709)<.01
-                    assert 1.65<island.swell_at(now)<1.88
-                    assert abs(island.swell_at(now+5.)-1.88)<.001
+                    if paired_moon:
+                        assert sample.get_editor_property("title")=="Moonlit Waters"
+                        assert abs(island.wind_at(now).length()-2.403)<.01
+                        assert .69<island.swell_at(now)<.8
+                        assert abs(island.swell_at(now+5.)-.69)<.001
+                        light,=island.get_components_by_class(u.DirectionalLightComponent)
+                        assert abs(light.get_editor_property("intensity")-island.get_editor_property("moon_lux"))<.001
+                        u.log(f"GENESIS_PAIRED_MOON direction={light.get_forward_vector()}")
+                    else:
+                        assert sample.get_editor_property("title")=="Ocean Tempest"
+                        assert abs(island.wind_at(now).length()-17.709)<.01
+                        assert 1.65<island.swell_at(now)<1.88
+                        assert abs(island.swell_at(now+5.)-1.88)<.001
                     tide=next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
                               if c.get_name()=="Tide").get_material(0)
                     stamp=gs.get_game_state(w).get_server_world_time_seconds()
