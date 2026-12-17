@@ -64,6 +64,54 @@ PASS Calf-film at 614dd3b on Core 35f0629. Development Editor PIE on Windward wi
 
 Compare the backlit sprint at 06904 and 07276. The heel now sits below the edge. The rear braid is also continuous in 07411 and 07451. Nape motion is easier to see in close-up than from the follow camera. Frame positions, colour and movement are from PIE. This 24 Hz fixed clock with diagnostic surveys and screenshots cannot establish performance.
 
+## Daylight, hair and camera
+
+PASS Nap-day on 614dd3b after the wool change. Tests/EmbodimentRinse.py ran five matching Golden Coast camera pairs with 11.25 seconds in Ocean Tempest between groups. The first portrait after rain had 67.1% hair moisture, 61.0% tunic and boots and 57.3% at the cloak hem. The comparison returns to daylight, with live idle pose, wind, background and exposure. Tests/EmbodimentWeatherGlass.py opens the original Unreal images and local footage in one offline viewer. The local AfterRain.html controls, image pairs, seeks and half speed playback passed at 1440 × 900 and 390 × 844.
+
+Mean rendered luma from the recorded 1014 × 550 PNGs, .2126 R + .7152 G + .0722 B on 8-bit channels. Bounds start at zero and exclude the upper limit. Measurements describe these frames, including pose and exposure changes. They do not isolate the material or measure reflectance.
+
+| Region | Frame pair | X | Y | Dry | After rain |
+| --- | --- | --- | --- | --- | --- |
+| Tunic in shade | 07547 / 07552 | 440–525 | 300–363 | 134.23 | 103.94 |
+| Forest in the same shot | 07547 / 07552 | 140–215 | 111–166 | 94.66 | 98.51 |
+| Hair at the back | 07548 / 07553 | 364–504 | 118–219 | 164.45 | 141.61 |
+| Mantle in direct sun | 07549 / 07554 | 442–536 | 192–280 | 215.20 | 199.67 |
+| Forest in the same shot | 07549 / 07554 | 146–219 | 225–305 | 60.19 | 66.28 |
+
+PASS WrenWind-film on e72e036, two turns in 13 seconds at 24 Hz. Original captures 07556–07867, local WrenWind.mp4. Sienna, hazel and chestnut remained on the same avatar. Moisture peaked at 70.8% and ended at 58.6%. PASS Tests/EmbodimentLocks.py --reel on 14 fields. All 17,112 source hair vertices changed, including 2,657 without old tip influence. The top 68 now had up to 1.546 mm displacement spread. The minimum jaw estimates were 1.481 mm at vertices and 2.628 mm at triangle centres. This is a source replay, not a GPU readback. Both 312-frame videos decoded fully. The shoulder trim stays visible while the wearer runs. The hair still has a distinct lower edge at the back, isolated locks at the forehead and limited wet movement at follow distance. The cape can still look pale in direct sun.
+
+PASS Calf-after on e72e036 and Calf-pattern on a31efb5. Each had zero sampled intersections in all 48 wardrobe poses using the updated raised-boot and braid support. PASS Veil-view on a31efb5. Regular island Wren, Ridge and Welt at 60 Hz, 11 camera samples across five weather profiles and three returns to third person. During 2,210 hidden frames, 1,102 updates kept motion history alive with zero texture submissions. Hair moisture peaked at 76.6%. The same local face and field resumed on each return.
+
+PASS Tests/EmbodimentLocks.py --reel Local/WrenWind-film.log --control Local/Drape-film.log --check-pixels. Historical three-anchor control 1fd7927. Same head yaw, pitch and moisture to the tolerances of the test. At frames 139, 155, 156 and 172 the best matching crown texture was 8–9 pixels to the right of the control and the rear texture 6–7 pixels to the right. Eye and background patches registered zero horizontal and vertical offset. These are offsets between takes on separate revisions, not travel between frames. Local WindwardHair.mp4 shows both crops at half speed with all 312 pairs and no frame duplication or loss.
+
+## Shared gestures and cost
+
+PASS WrenWind-pair on af4c5bd. UE 5.9 listen server with its client in a second local PIE world. One loopback bind on 127.0.0.1 and both drivers shut down. Use the [Footing handshake route](Footing.md) with -ExplorerChestnut -ExplorerDrapeHair -ExplorerFullHair. Tests/EmbodimentExpression.py checks the two players in each world. Four separate 24 × 14 fields remained bound, guide updates and texture submissions continued between phases, and all four crowns and nape offsets changed through release. The eye material dipped on reach and returned toward the other face. Largest horizontal error to the other rendered eye midpoint at lift or dip was 1.166 degrees. Consent, expired offers, obstruction, movement and both cancellation paths passed. This does not verify two human participants, network conditions or the vertical accuracy of eye contact.
+
+PASS Yarn-off and Yarn-on on af4c5bd. Each shared lease recorded no contention. Matched one-player PIE, PortraitCost, 84 cm from Wren, FOV 45, 171 measured frames after warm-up, common 60 Hz pacing. Capture at real time, no survey, screenshots or benchmark switch. Same clothing and guide simulation both runs, with -NoTunicContactStudy on the control only. Local CSV profiles 20261217_150139 and 20261217_150218. Tests/EmbodimentAudit.py with both profiles, --contact and --logs followed by both complete logs. Each cell gives median / p95 in ms.
+
+| Scope | Control | With contact |
+| --- | --- | --- |
+| Whole frame | 16.667 / 16.706 | 16.667 / 16.688 |
+| Game thread | 9.980 / 11.567 | 9.799 / 11.687 |
+| GPU | 8.513 / 9.210 | 8.421 / 9.101 |
+| Character movement | .1228 / .1555 | .1155 / .1358 |
+| Animation, exclusive game thread | .2967 / .3824 | .2811 / .3825 |
+| Hair guides | .0689 / .0782 | .0659 / .0757 |
+| Cloth including collision and display | .6604 / .9191 | .9227 / 1.2840 |
+| Tunic fit | .0002 / .0003 | .2234 / .3090 |
+| Cloth display | .2121 / .3099 | .2337 / .4004 |
+
+Median physical used 4074.8 / 4077.2 MB, local GPU used 4757.1 / 4754.7 MB (130 / 149 samples) and 305 draw calls in both. Tunic fit and display are nested in cloth. In this short paired observation, median inclusive cloth increased by .2623 ms. The small frame, GPU and memory changes cannot be attributed to the contact algorithm. No extrapolation to many characters, the normal follow view or cooked performance.
+
+## Nape fitting
+
+The 07548 / 07553 close-ups show a continuous curved edge above the collar. The centre back of the Lark underlayer reached -7.55 cm below the head pivot. The free tips above it ended at -4.30 cm. 3061624 refits the optional Finch cut on that source. The underlayer ends at -4.47 cm and the longest tips at -5.98 cm within 5 cm of the centreline, measured with local X below -4 cm. No additional geometry or runtime simulation beyond Lark. FAIL first trial moved the lower end of a double-rooted arch below the original limit. Leave the 96 arches on the moving base and extend only the free locks.
+
+PASS revised Tests/EmbodimentLocks.py --finch --solver WindStrand02.exe, 62 fields. All 21,816 hair vertices moved, including both layers. Transported normals and triangle checks passed, 12,714 changed rest points. Minimum tested upper radial gap .829 mm. Tests/EmbodimentJaw.py now probes the actual Finch geometry. Minimum lateral estimates at the jaw 2.009 and 2.841 mm. A separate rear probe checks all triangles touching the reshaped nape. Test each vertex, unique edge midpoint and triangle centre against the outermost skin along a ray from inside the head. The smallest sampled radial gaps at 2,445 vertices, 5,268 edge midpoints and 2,868 centres were 4.569, 2.884 and 2.902 mm. Matched a brute force reference on 299 rest rays and detected all 299 synthetic inward shifts. This covers source geometry at nominal length and clumping, excluding the collar itself and trimmed LODs. The regular player remains Wren.
+
+The new -FinchRinse option in 4106500 is for the separate -Embodiment fitting with -ExplorerFinch -ExplorerLark -ExplorerFullHair. Use the ordinary -IslandOutfit route without these flags to inspect the default. The first native authoring window for this variant and a separate tips-only control were deferred by the shared lease.
+
 ## Repetition and remaining checks
 
 Use the [same local dependencies and licences](IslandHair.md), including the original public head art, native authoring tools, and private locally bound Ridge and Welt outfit. No new third-party content. Do not upload bound skeletal assets or private samples. Only the original optional Finch fitting needs new head authoring. The regular player uses the tracked Wren assets.
@@ -71,6 +119,6 @@ Use the [same local dependencies and licences](IslandHair.md), including the ori
 1. Use the shared lease and normal Win64 Development Editor build. Run Tests/EmbodimentWardrobe.py on Windward at 24 Hz with the Lark fitting, -ExplorerRearEase -CheckExplorerMantle -CheckExplorerSeams -ExplorerShots -FaceControls. Run a control with only -NoTunicContactStudy added, and a separate fallback with -TunicPatternStudy. Use Tests/EmbodimentSeams.py with control then candidate logs, or just the candidate. The original route can be repeated with -OriginalCloakStudy to disable both contact and aerodynamic pressure. -StiffCloakStudy alone keeps contact.
 2. Tests/ExplorerSeamSurvey.cpp compares the actual follower LOD and the procedural cloak, including metalwork, in 48 worn poses. Inspect wrist and shoulder detail at take 9 and rear sprint, jump and landing at 22–28. A sample precedes Shot and can be one frame before the screenshot. Any proper crossing should be investigated. A clear sample does not prove the intervening poses.
 3. Run Tests/EmbodimentRain.py with -IslandOutfit -FaceControls -CheckExplorerSeams -CheckExplorerMantle -CheckExplorerBoots -WaymarkTest -unattended -RenderOffscreen -benchmark -fps=24. Expect 312 frames at 24 Hz with the regular outfit, its normal follow camera, sprint, jump, wet back, turn and drying. Check the raw footage for catching on the hem, blown-out gold highlights, dark braid or hair disappearing into the collar. Also repeat the first-person and volunteer co-op routes.
-4. For timing use a quiet matched window without the fixed clock, screenshots or diagnostics. Check WandererTunic and WandererDisplay within WandererCloth and the existing WandererGuides. There is additional CPU cost for skinning, support planes and recomputing normals. Timing, GPU, VRAM and cooked LOD coverage remain open. Core owns all native package publication.
+4. For timing use a quiet matched window without the fixed clock, screenshots or diagnostics. Check WandererTunic and WandererDisplay within WandererCloth and the existing WandererGuides. There is additional CPU cost for skinning, support planes and recomputing normals. The paired editor observations above exclude cooked LOD transitions and multi-character costs. Core owns all native package publication.
 
 Rollback by retaining the Core revision or reverting just these character changes. Omit the Finch flags for the previous fitting. Shared settings and saves remain intact. The storage guard checks the planned allocations on each local volume. It cannot impose an OS quota or control unrelated applications, cloud activity or writers that do not use it.
