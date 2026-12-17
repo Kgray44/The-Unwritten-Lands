@@ -60,7 +60,7 @@ def columns(header, rows, name):
     return result
 
 
-def verify(text, header, rows, enabled):
+def verify(text, header, rows, enabled, *, trim=5):
     marks = re.finditer(r"GENESIS_BUDGET [^\n\r]*", text)
     if not enabled:
         require(next(marks, None) is None and DISPATCH not in header and COLLECT not in header)
@@ -71,15 +71,40 @@ def verify(text, header, rows, enabled):
         records.append((mark.start(), mark.group().removeprefix("GENESIS_BUDGET ").strip()))
     require(len(records) >= 3 and records[0][1] == "begin")
     end = re.fullmatch(r"end outstanding=([01])", records[-1][1])
-    require(end and records[0][0] < text.index("Capture started. CSV ID:") <
-            text.index("Capture Ended. Writing CSV") < records[-1][0] < text.index("Log file closed,"))
+    require(isinstance(trim, int) and 0 <= trim < len(rows)/2)
+    start, finish, close = ("Capture started. CSV ID:", "Capture Ended. Writing CSV", "Log file closed,")
+    require(all(text.count(key) == 1 for key in (start, finish, close)))
+    first, last = text.index(start), text.index(finish)
+    require(end and records[0][0] < first < last < records[-1][0] < text.index(close))
+    require(re.fullmatch(r"Log file closed,[^\r\n]*\s*", text[text.index(close):]))
     samples = {}
+    positions = {}
     previous = 0
-    for _, line in records[1:-1]:
+    level = 1
+    recovery = 0
+    for position, line in records[1:-1]:
         obs = decode(line)
         require(obs["sequence"] == len(samples)+1 and obs["dispatched"] >= previous)
+        # Query timestamps are absent. Check possible transitions and the
+        # minimum sample count for a 10 s recovery with <=1.5 s gaps.
+        if obs["local_budget_bytes"] is None:
+            recovery = 0
+        else:
+            fraction = obs["local_bytes"]/obs["local_budget_bytes"]
+            if fraction >= .9 or (level < 3 and fraction >= .75):
+                level = 3 if fraction >= .9 else 2
+                recovery = 0
+            elif level > 1 and fraction < (.85 if level == 3 else .70):
+                recovery += 1
+                if obs["pressure"] == level-1 and recovery >= 8:
+                    level -= 1
+                    recovery = 0
+            else:
+                recovery = 0
+            require(level == obs["pressure"])
         previous = obs["collected"]
         samples[obs["sequence"]] = obs
+        positions[obs["sequence"]] = position
 
     issued = columns(header, rows, DISPATCH)
     received = columns(header, rows, COLLECT)
@@ -90,25 +115,36 @@ def verify(text, header, rows, enabled):
     require(not trailing or trailing == {max(received)+1})
     require(received.keys() <= samples.keys())
     require(max(issued) <= len(samples)+int(end[1]))
-    pairs = sorted(issued.keys() & received.keys())
-    require(pairs)
-    for seq in pairs:
-        require(issued[seq] <= received[seq])
-    for seq in issued:
-        if seq-1 in received:
-            require(received[seq-1] <= issued[seq])
+    complete = sorted(issued.keys() & received.keys())
+    require(complete)
+    # Infer the frame offset from one observed collection. Require all
+    # markers to agree, including those near the capture boundaries.
+    origin = samples[complete[0]]["collected"] - received[complete[0]]
+    require(origin >= 0)
+    for seq, obs in samples.items():
+        for column, key in ((issued, "dispatched"), (received, "collected")):
+            index = obs[key]-origin
+            require(column.get(seq) == (index if 0 <= index < len(rows) else None))
+        if seq in received:
+            require(first < positions[seq] < last)
+    if len(samples)+1 in issued:
+        require(issued[len(samples)+1] >= previous-origin)
+    pairs = [s for s in complete if issued[s] >= trim and received[s] < len(rows)-trim]
 
     aligned = [samples[s] for s in pairs]
     local = [v for v in aligned if v["local_budget_bytes"] is not None]
     system = [v for v in aligned if v["nonlocal_budget_bytes"] is not None]
     def stats(values):
         return FrameAudit.summary(list(values))
-    return dict(samples=len(aligned), leading_collections=len(leading), trailing_requests=len(trailing),
+    return dict(samples=len(aligned), raw_pairs=len(complete), excluded_pairs=len(complete)-len(aligned),
+                leading_collections=len(leading), trailing_requests=len(trailing),
                 valid_local=len(local), valid_nonlocal=len(system),
                 local_pct=stats(100*v["local_bytes"]/v["local_budget_bytes"] for v in local),
-                min_spare_bytes=min((v["local_budget_bytes"]-v["local_bytes"] for v in local), default=None),
+                min_spare_bytes=min((max(0, v["local_budget_bytes"]-v["local_bytes"]) for v in local), default=None),
+                max_excess_bytes=max((max(0, v["local_bytes"]-v["local_budget_bytes"]) for v in local), default=None),
                 nonlocal_bytes=stats(v["nonlocal_bytes"] for v in system),
-                queue_ms=stats(v["queue_ms"] for v in aligned), query_ms=stats(v["query_ms"] for v in aligned),
+                dispatch_to_worker_ms=stats(v["queue_ms"] for v in aligned),
+                query_ms=stats(v["query_ms"] for v in aligned),
                 lag_ms=stats(v["lag_ms"] for v in aligned), csv_gap=stats(received[s]-issued[s] for s in pairs),
                 streaming={k: stats(v[k] for v in aligned if v[k] >= 0)
                            for k in ("pool_bytes", "required_bytes", "cached_bytes", "over_bytes")})

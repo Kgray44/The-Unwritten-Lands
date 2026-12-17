@@ -4,7 +4,10 @@ from . import BudgetEvidence as probe
 
 
 HEADER = ["EVENTS", probe.DISPATCH, probe.COLLECT]
-ROWS = [["", "0", "1"], ["", "2", "0"], ["", "0", "2"], ["", "3", "0"]]
+ROWS = [["", "0", "0"] for _ in range(120)]
+ROWS[0][2] = "1"
+ROWS[59][1] = ROWS[60][2] = "2"
+ROWS[119][1] = "3"
 
 
 def fixture():
@@ -34,6 +37,39 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual((result["valid_local"], result["valid_nonlocal"]), (0, 1))
         self.assertIsNone(result["local_pct"])
         self.assertEqual(result["nonlocal_bytes"]["median"], 0)
+
+    def test_exclude_pair_crossing_trim(self):
+        for sample in (ROWS[55:], ROWS[:65]):
+            result = probe.verify(fixture(), HEADER, sample, True)
+            self.assertEqual((result["raw_pairs"], result["samples"], result["excluded_pairs"]), (1, 0, 1))
+            self.assertIsNone(result["local_pct"])
+            self.assertIsNone(result["csv_gap"])
+        text = fixture().replace("local=80 ", "local=102 ").replace("pressure=2", "pressure=3")
+        data = probe.verify(text, HEADER, ROWS, True)
+        self.assertEqual((data["min_spare_bytes"], data["max_excess_bytes"]), (0, 2))
+        self.assertEqual(data["dispatch_to_worker_ms"]["median"], .42)
+
+    def test_reject_unaligned_or_stale_receipts(self):
+        text = fixture()
+        lines = text.splitlines(keepends=True)
+        for value in (text+"extra", text.replace("collect=121", "collect=179"),
+                      text.replace("pressure=2", "pressure=3"),
+                      "".join(lines[:1]+lines[2:5]+lines[1:2]+lines[5:]),
+                      "".join(lines[:2]+lines[5:6]+lines[2:5]+lines[6:])):
+            with self.assertRaises(ValueError):
+                probe.verify(value, HEADER, ROWS, True)
+        for i in (0, 59, 60, 119):
+            rows = [r.copy() for r in ROWS]
+            rows[i], rows[i-1] = rows[i-1], rows[i]
+            with self.assertRaises(ValueError):
+                probe.verify(text, HEADER, rows, True)
+
+    def test_next_dispatch_can_share_previous_collection(self):
+        rows = [r.copy() for r in ROWS]
+        rows[60][1] = "3"
+        rows[119][1] = "0"
+        data = probe.verify(fixture().replace("dispatch=180", "dispatch=121"), HEADER, rows, True)
+        self.assertEqual((data["samples"], data["trailing_requests"]), (1, 1))
 
     def test_reject_bad_rows(self):
         for old, new in (("seq=2", "seq=7"), ("collect=121", "collect=120"), ("budget=100", "budget=0"),
