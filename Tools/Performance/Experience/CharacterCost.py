@@ -9,7 +9,7 @@ from Tools.Performance.Qualification import Capture
 # Gear calls DryingRate (Shade) *before* Sample (Exposure). Cloth encloses
 # Display, and Pose encloses optional Soles. Never add those children again.
 DIRECT = ("Cloth", "Pose", "Exposure", "Shade", "Hair")
-CHILDREN = {"Cloth": "Display", "Pose": "Soles"}
+CHILDREN = {"Cloth": "Display", "Pose": "Soles", "Hair": "Guides"}
 PREFIX = "GameThread/Wanderer"
 CONTEXT = ("Exclusive/GameThread/Animation", "Exclusive/GameThread/CharacterMovement",
            "Exclusive/RenderThread/STAT_SkinningSceneExtension", "AnimationParallelEvaluation/TotalTaskTime")
@@ -52,9 +52,15 @@ def measure(header, rows, anchors, *, classic):
     names = {k for k in header if k.startswith(PREFIX)}
     expected = {PREFIX+k for k in (*DIRECT, "Display")}
     if classic:
-        require(not names and not any(k.startswith("Ticks/Explorer") for k in counts))
+        require(not names and not any(k.startswith("Ticks/Explorer") for k in counts)
+                and "WandererAdvances" not in counts)
     else:
-        require(expected <= names <= expected | {PREFIX+"Soles"})
+        require(expected <= names <= expected | {PREFIX+"Soles", PREFIX+"Guides"})
+        require((PREFIX+"Guides" in names) == ("WandererAdvances" in counts))
+        if PREFIX+"Guides" in names:
+            # Successful solver updates, not simulated or visible hair counts.
+            ticks["WandererAdvances"] = read("WandererAdvances", True)
+            require(all(v <= n for v, n in zip(ticks["WandererAdvances"], ticks["Ticks/ExplorerWardrobe"])))
     scopes = {k[len(PREFIX):]: read(k) for k in sorted(names)}
     residual = None
     if not classic:

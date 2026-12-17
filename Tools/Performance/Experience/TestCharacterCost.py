@@ -17,6 +17,23 @@ def data(classic=False):
 
 
 class Character(unittest.TestCase):
+    def test_guides_are_nested_and_updates_are_counts(self):
+        h, rows, marks = data()
+        h += ["WandererAdvances", c.PREFIX+"Guides"]
+        for row in rows:
+            row.extend(["2", ".2"])
+        win = c.measure(h, rows, marks, classic=False)["retained"]
+        self.assertEqual(win["tick_histogram"]["WandererAdvances"], {2: 30})
+        self.assertAlmostEqual(win["named_gt"]["selected_ms"]["median"], 3.2)
+        for count, ms in (("2", ".31"), ("4.5", ".1"), ("5", ".2")):
+            rows[7][-2:] = [count, ms]
+            with self.assertRaises(ValueError):
+                c.measure(h, rows, marks, classic=False)
+        rows[7][-2:] = ["2", ".2"]
+        for partial in (h[:-1], h[:-2]+h[-1:]):
+            with self.assertRaises(ValueError):
+                c.measure(partial, rows, marks, classic=False)
+
     def test_raw_and_last_512_keep_trailing_rows(self):
         h, rows, marks = data()
         rows = rows*15
