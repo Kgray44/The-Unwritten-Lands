@@ -18,10 +18,16 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/SpringArmComponent.h"
 
+bool UFreeGazeLocal::TrialEnabled()
+{
+    static const bool Enabled=FParse::Param(FCommandLine::Get(), TEXT("FreeGaze")) &&
+        !FParse::Param(FCommandLine::Get(), TEXT("Embodiment"));
+    return Enabled;
+}
+
 bool UFreeGazeLocal::ShouldCreateSubsystem(UObject* Outer) const
 {
-    return Super::ShouldCreateSubsystem(Outer) && FParse::Param(FCommandLine::Get(), TEXT("FreeGaze")) &&
-        !FParse::Param(FCommandLine::Get(), TEXT("Embodiment"));
+    return TrialEnabled() && Super::ShouldCreateSubsystem(Outer);
 }
 
 void UFreeGazeLocal::PlayerControllerChanged(APlayerController* PC)
@@ -65,7 +71,7 @@ UFreeGazeCamera::UFreeGazeCamera(const FObjectInitializer& Init) : Super(Init)
 
 UFreeGazeCamera* UFreeGazeCamera::Find(APlayerController* PC)
 {
-    return IsValid(PC) && PC->IsLocalController() && PC->PlayerCameraManager ?
+    return UFreeGazeLocal::TrialEnabled() && IsValid(PC) && PC->IsLocalController() && PC->PlayerCameraManager ?
         Cast<UFreeGazeCamera>(PC->PlayerCameraManager->FindCameraModifierByClass(StaticClass())) : nullptr;
 }
 
@@ -147,6 +153,16 @@ void UFreeGazeCamera::Cancel()
     bReady = false;
 }
 
+void UFreeGazeCamera::BeginModal()
+{
+    // Pause can suppress the next camera update. Keep the pose that
+    // belongs to the currently displayed view until that update runs.
+    Cancel();
+    bHeld = false;
+    Orbit = FRotator::ZeroRotator;
+    Intent = {};
+}
+
 void UFreeGazeCamera::Discontinuity()
 {
     if (bPresentation) Present(Arm.IsValid() && Arm->TargetArmLength<=.01f);
@@ -203,8 +219,11 @@ bool UFreeGazeCamera::ProcessViewRotation(AActor* Target, float, FRotator& Rotat
 {
     bHeld = false;
     auto* Pawn = ActiveWalker();
+    // ToggleView can submit during input dispatch, before the normal end-of-tick handoff.
+    const bool Submitted=BasePawn.Get()==Pawn && BaseFrame!=MAX_uint64 &&
+        (BaseFrame==GFrameCounter || BaseFrame+1==GFrameCounter);
     if (!Pawn || Target!=Pawn || Pawn!=Walker.Get() || !Arm.IsValid() ||
-        (BasePawn.Get()==Pawn && BaseFrame==GFrameCounter-1 ? bBaseFirst : Arm->TargetArmLength<=0.f) ||
+        (Submitted ? bBaseFirst : Arm->TargetArmLength<=0.f) ||
         Instrument.IsValid()) return false;
     auto* PC = CameraOwner->GetOwningPlayerController();
     if (!PC->IsInputKeyDown(EKeys::LeftAlt)) return false;
@@ -236,9 +255,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const bool Modal = Menu && Menu->IsFieldMenuOpen();
     if (Modal)
     {
-        Cancel();
-        bHeld = false;
-        Orbit = FRotator::ZeroRotator;
+        BeginModal();
         const auto* Lens = Cast<UWayfinderLens>(CameraOwner->FindCameraModifierByClass(UWayfinderLens::StaticClass()));
         if (Lens && Lens->OpeningIsland.IsValid())
         {

@@ -57,6 +57,7 @@ class UFreeGazeLocal : public ULocalPlayerSubsystem
 {
     GENERATED_BODY()
 public:
+    static bool TrialEnabled();
     virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
     virtual void PlayerControllerChanged(APlayerController* PC) override;
     virtual void Deinitialize() override;
@@ -76,6 +77,7 @@ public:
     bool Update(UActorComponent* Owner, FGazeToken Token, const FGazeRequest& Spec);
     EGazePhase Observe(UActorComponent* Owner, FGazeToken Token, FGazeView& Out) const;
     bool Release(UActorComponent* Owner, FGazeToken Token);
+    void BeginModal();
     void Discontinuity();
     // Optional Core handoff. Call each local tick instead of writing the
     // boom, follower and RMB component. A missing handoff uses stock intent.

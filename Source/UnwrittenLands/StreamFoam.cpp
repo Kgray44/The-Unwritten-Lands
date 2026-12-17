@@ -47,7 +47,6 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
     AIsland::FCreekFace Cached;
     static const bool Cache=FParse::Param(FCommandLine::Get(),TEXT("FleckFaceCache"));
     if (Cache) Batch=&Cached;
-    static const bool Separate=FParse::Param(FCommandLine::Get(),TEXT("FleckThreadTrial"));
     static const bool Detail=FParse::Param(FCommandLine::Get(),TEXT("FleckSteps"));
     FVector Raw;
     static const bool Verify=FParse::Param(FCommandLine::Get(),TEXT("CheckFleckWater"));
@@ -238,9 +237,9 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
             const double R=1.-J*.16;
             const FVector U=(X*Stretch+Y*(.46*Bend*Split))*R,W=Y*(R*(.94+.23*F.Skew));
             float Opacity=Fade*(.47f-.065f*J)*(J>=2 ? .75f : 1.f);
-#if WITH_EDITOR
-            if (Separate && F.FromLeg && J==1) Opacity*=.65f;
-#endif
+            // The first trailing patch overlaps the leading bubble at shin
+            // scale. Let water show through without shortening the wake.
+            if (F.FromLeg && J==1) Opacity*=.65f;
             const FColor Color=FLinearColor(.82f*Tint,.95f*Tint,Tint,Opacity).ToFColor(false);
             for (int K=0;K<4;++K)
             {

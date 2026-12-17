@@ -14,9 +14,15 @@
 
 Core received Free Gaze fb39fb5 against the 078 base. The trial uses -FreeGaze and excludes the separate -Embodiment fitting. Core supplies one base view from Horizon, forwards the latest V intent, and requests a discontinuity on menu release of sprint, waymark travel and shore recovery. Possession remains the local subsystem's responsibility. The trial exposes Settings → Keybinds → View → Free look (hold) with Left Alt. First load falls back to the ordinary keys. Trial swaps and resets write only Keys-N-FreeGaze.ini. O and the numbered Wayfinder album stay on the existing path.
 
-Branch evidence only so far. FG-Blend held 37.8° over 13 samples with no body or control yaw drift. FG-Wren recorded 360 frames. The earlier synthetic dip was caused by releasing a forced key during the hold. Core still needs the combined editor build, Genesis.Discovery.ViewBindings in both modes, Route.py, Override.py with all eight successful probes, Menu.py, Pair.py, Wren.py, normal play, recovery, timing and package. Keep the normal launch unchanged. Omit the flag for stock. The proposed Core.patch is already applied here with one comment clarified.
+Core.patch is already applied with a comment clarification. Keep the normal launch unchanged. Omit the flag for stock.
 
-Field Camera a182d24 compiled separately. FCWalk16 at ad69643 found Stowed instead of Held on fitted Wren. The newer edge latch still needs FieldWalk evidence. Keep equipment off and inspect the next return for physical grip, action routing, final camera ownership and one verified clean photo after lowering. Do not merge untested shutter or grip paths into the ordinary launch.
+079 combined editor checks on 47bc032 with Core fixes
+
+* PASS 079-Lookh and 079-Stockh. Run DiscoveryCheck.py with its listed flags both ways. Count a native PASS for every requested action and zero failures. 35 and 10 actions respectively. Stock and trial maintained 45° through return from a reference camera with Inspect held, then 90° on release. The trial exercised Alt swapped with W, then V, while other keys were held. These are simulated controller events. Physical keyboard and profile reload still need testing. Earlier Lookg failed in the test driver before sending keys, fixed via SystemLibrary.
+* PASS 079-Route, 079-Override and 079-Wren pose assertions. DiscoveryRoute.py dispatches the existing scripts from the checkout. The movement course included airborne V and a wall. The fake equipment requester passed all eight native probes. No physical shutter was exercised.
+* FAIL transition continuity. Wren ran 360 ticks, with 113.96 and 99.81 cm relative position jumps at samples 303 and 313. This reproduces Free Gaze's previous code result. The short test switches weather targets before they settle. Keep the trial off for ordinary players until the revised shoulder arc, settled profiles, menu, pair, recovery and timing pass review.
+
+Field Camera a182d24 compiled separately. FCWalk16 at ad69643 found Stowed instead of Held on fitted Wren. The follow-up at 6ed6395 proposes ConsumesInspect, UseCoreBindings and Interrupt. Verify real edge delivery through the controller and review the next return for physical grip, final camera ownership and one verified clean photo after lowering. Keep the shutter and grip trial out of the ordinary launch.
 
 ## Earlier assignments
 

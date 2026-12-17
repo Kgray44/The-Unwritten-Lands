@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Camera/FreeGazeCamera.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerInput.h"
@@ -7,6 +8,9 @@
 #include "InputKeyEventArgs.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#if WITH_EDITOR
+#include "HAL/IConsoleManager.h"
+#endif
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #endif
@@ -15,10 +19,17 @@ namespace
 {
 bool HasGazeBindings()
 {
-    static const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("FreeGaze")) &&
-        !FParse::Param(FCommandLine::Get(),TEXT("Embodiment"));
-    return Enabled;
+    return UFreeGazeLocal::TrialEnabled();
 }
+
+#if WITH_EDITOR
+bool DiscoveryAudit(const UWorld* World)
+{
+    return World && World->WorldType==EWorldType::PIE && World->GetNetMode()==NM_Standalone &&
+        FParse::Param(FCommandLine::Get(),TEXT("unattended")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("DiscoveryKeys"));
+}
+#endif
 }
 
 const TArray<FExplorerKey>& AHorizonController::Bindings()
@@ -88,8 +99,15 @@ FString AHorizonController::BindingFile() const
 {
     const ULocalPlayer* Local=GetLocalPlayer();
     if (!Local || !GetWorld() || Local->GetLocalPlayerIndex()<0) return {};
-    const FString Folder=GetWorld()->WorldType==EWorldType::PIE
+    FString Folder=GetWorld()->WorldType==EWorldType::PIE
         ? FString::Printf(TEXT("BindingTest/%d"),GetWorld()->GetPackage()->GetPIEInstanceID()) : TEXT("Preferences");
+#if WITH_EDITOR
+    if (DiscoveryAudit(GetWorld()))
+    {
+        static const FString Run=FGuid::NewGuid().ToString();
+        Folder=Folder/TEXT("Discovery")/Run;
+    }
+#endif
     // A trial swap may move an existing action onto Alt. Never save that
     // extra row to a profile read by the stock camera or older packages.
     return FPaths::ProjectSavedDir()/Folder/FString::Printf(TEXT("Keys-%d%s.ini"),
@@ -294,5 +312,49 @@ bool FGenesisViewBindings::RunTest(const FString&)
     TestEqual(TEXT("Orbit hold follows local trial"),Unique.Contains(EKeys::LeftAlt),HasGazeBindings());
     TestEqual(TEXT("Alt swap is scoped to trial"),AllowedBinding(EKeys::LeftAlt),HasGazeBindings());
     return true;
+}
+#endif
+
+#if WITH_EDITOR
+// Synthetic events must pass through the same physical-to-logical map as
+// real input. Removing an Enhanced Input forced key flushes other held keys.
+namespace
+{
+void CheckDiscoveryKey(const TArray<FString>& Args,UWorld* World)
+{
+    if (!DiscoveryAudit(World) || Args.Num()!=1) return;
+    auto* PC=Cast<AHorizonController>(World->GetFirstPlayerController());
+    if (!PC || !PC->IsLocalController() || !PC->GetCharacter()) return;
+    const FString& Action=Args[0];
+    FString Reason;
+    bool Good=false;
+    if (Action==TEXT("defaults"))
+        Good=PC->ResetLocalKeys(Reason);
+    else if (Action==TEXT("swapW") || Action==TEXT("swapV"))
+    {
+        const FKey Other=Action==TEXT("swapW") ? EKeys::W : EKeys::V;
+        Good=PC->BindLocalKey(EKeys::LeftAlt,Other,Reason) &&
+            PC->BoundKey(EKeys::LeftAlt)==Other && PC->BoundKey(Other)==EKeys::LeftAlt;
+    }
+    else
+    {
+        const FKey Key{FName(*Action.Mid(1))};
+        if (Key==EKeys::RightMouseButton || Key==EKeys::Comma || Key==EKeys::W ||
+            Key==EKeys::V || Key==EKeys::LeftAlt)
+        {
+            if (Action.StartsWith(TEXT("+")) || Action.StartsWith(TEXT("-")))
+            {
+                const bool Down=Action.StartsWith(TEXT("+"));
+                PC->InputKey(FInputKeyEventArgs::CreateSimulated(Key,Down ? IE_Pressed : IE_Released,Down ? 1.f : 0.f));
+                Good=true;
+            }
+            else if (Action.StartsWith(TEXT("1")) || Action.StartsWith(TEXT("0")))
+                Good=PC->IsInputKeyDown(Key)==Action.StartsWith(TEXT("1"));
+        }
+    }
+    UE_LOG(LogTemp,Display,TEXT("GENESIS_VIEW_KEY %s %s"),*Action,Good ? TEXT("PASS") : TEXT("FAIL"));
+}
+FAutoConsoleCommandWithWorldAndArgs DiscoveryKey(TEXT("Genesis.ViewKey"),TEXT("Isolated PIE view input check"),
+    FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&CheckDiscoveryKey));
 }
 #endif

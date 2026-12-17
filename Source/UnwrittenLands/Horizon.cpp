@@ -251,15 +251,20 @@ void AHorizonController::PlayerTick(float Delta)
     if (!Walker) return;
     if (Walker == Current.Get())
     {
-        if (IsLocalController() && Camera.IsValid() && Boom.IsValid() && Walker==GetViewTarget())
+        if (UFreeGazeLocal::TrialEnabled() && IsLocalController() && Camera.IsValid() && Boom.IsValid())
+        {
             if (auto* Gaze=UFreeGazeCamera::Find(this))
             {
+                // Leave the walking camera at base FOV throughout a reference
+                // shot. Applying RMB there would double the zoom on return.
+                if (Walker!=GetViewTarget()) return;
                 // The coordinator ignores ordinary inspection during an accepted override.
                 const bool Inspect=IsInputKeyDown(EKeys::RightMouseButton);
                 Gaze->SubmitBase(Walker,FirstPerson,FollowDistance,CameraOffset,OriginalFov,
                     Inspect ? FMath::Min(OriginalFov,InspectFov) : OriginalFov);
                 return;
             }
+        }
         // First-person clothing follows only the local walk camera. The
         // third-person arm and Wayfinder's lens remain independently authored.
         if (FirstPerson && IsLocalController() && Boom.IsValid())

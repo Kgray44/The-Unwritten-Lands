@@ -27,6 +27,6 @@ FIslandSample AIsland::SampleEnvironment(FVector WorldPosition) const
 
 void AHorizonController::ReleaseMenuSprint()
 {
-    if (auto* Gaze=UFreeGazeCamera::Find(this)) Gaze->Discontinuity();
+    if (auto* Gaze=UFreeGazeCamera::Find(this)) Gaze->BeginModal();
     if (IsLocalController() && Sprinting) StopSprint();
 }
