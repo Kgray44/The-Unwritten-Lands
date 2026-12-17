@@ -11,7 +11,8 @@ REFERENCE = "/Game/UnwrittenLands/Environment/"
 DEST = "/Game/UnwrittenLands/Performance/Canopy"
 HOOK = "Content/Python/Companion.py"
 REVIEWED = {"6f9cfd3a822ece99055518a92ec53bb4215801b03124cf59fbf76d45fd12150a",
-            "451adff8b3d72446cc8199f24597764d22744e283c16ff3ab140560ae86d4363"}
+            "451adff8b3d72446cc8199f24597764d22744e283c16ff3ab140560ae86d4363",
+            "07a2baf74c2af0ae461a57dc21dd8e779c09a2681582cec6b1db82bcf10acfcd"}
 REQUIRED = ("-CompanionTest", "-unattended", "-PairedFace", "-PairAudit", "-ExpectBalanced",
             "-CreekPair", "-MeadowAudit", "-WaymarkTest", "-FaceControls", "-GustDisplay",
             "-RainAudit", "-SwellTest", "-WindDial", "-csvGpuStats", "-csvCategories=GPUMem")
@@ -19,7 +20,7 @@ CONFLICT = ("-glint", "-creekflow", "-creeklens", "-cloud", "-nocloud", "-mooncl
             "-pairedmoon", "-pairedwind", "-pairedsun", "-holdsun", "-cleartrial", "-opaquetrial",
             "-viewaudit", "-reach", "-channel", "-soil", "-raincompact", "-motiontrace", "-budgetprobe",
             "-arrival", "-pipelineaudit", "-rillindex", "-ground", "-prelude", "-pairbalanced",
-            "-nativefirlod", "-fps", "-deterministic", "-raindial", "-shot", "-screenshot")
+            "-nativefirlod", "-fps", "-deterministic", "-raindial", "-shot", "-screenshot", "-facet")
 
 
 def require(test):

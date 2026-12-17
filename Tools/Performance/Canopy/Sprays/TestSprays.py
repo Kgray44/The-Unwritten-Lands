@@ -120,7 +120,7 @@ class SpraysTest(unittest.TestCase):
         for arm in s.ARMS:
             self.assertEqual(Trial.selection(COMMAND+arm), arm)
         bad = COMMAND+"both"
-        for val in (bad+" -CloudMips", bad+" -spraysArm=wind", bad.replace("-unattended", "-game"),
+        for val in (bad+" -FacetSaved", bad+" -CloudMips", bad+" -spraysArm=wind", bad.replace("-unattended", "-game"),
                     bad+" -CreekLensPair", bad+" -ReachAudit", bad+" -OpaqueTrial",
                     bad+" -csvCategories=GPUMem,VSM", bad+" -ExecCmds=quit", bad.replace("py ", "run "),
                     bad.replace("SpraysArm", "spraysArm"), bad+"x"):
