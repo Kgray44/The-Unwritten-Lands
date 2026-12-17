@@ -1,6 +1,8 @@
 """Guard the 066 source, experiment boundaries and observer schema."""
 import re
 import subprocess
+import tempfile
+from pathlib import Path
 import unittest
 from . import Trial as T
 
@@ -67,6 +69,23 @@ class Observer(unittest.TestCase):
         for source in (self.patch, self.before.replace(T.TICKET, ""), self.before+T.EXPIRE):
             with self.assertRaises(ValueError):
                 T.instrument({**self.files, T.RAIN: source})
+
+    def test_wren_header_is_the_only_exception(self):
+        added = "        int32 ObservedPlants = 0;\n        double LastFallSpeed = 0.;\n"
+        marker = "        int32 LastFoot = INDEX_NONE;\n"
+        stock = self.files["Horizon.h"].replace(added, "")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root/T.SRC
+            folder.mkdir(parents=True)
+            for name, data in self.files.items():
+                (folder/name).write_bytes(data.encode())
+            for extra in ("", added):
+                (folder/"Horizon.h").write_bytes(T.replace(stock, marker, marker+extra).encode())
+                self.assertEqual(T.proposal(root), T.proposal(T.ROOT))
+            (folder/"Horizon.h").write_bytes((stock+"// later edit\n").encode())
+            with self.assertRaises(ValueError):
+                T.proposal(root)
 
     def test_one_file_diff(self):
         patch = T.proposal(T.ROOT)

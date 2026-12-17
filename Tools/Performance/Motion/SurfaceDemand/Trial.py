@@ -1,4 +1,4 @@
-"""Print the isolated 066 fixed-camera bead observer. Never edit Core or launch Unreal."""
+"""Print the isolated 066/067 fixed-camera bead observer. Never edit Core or launch Unreal."""
 import argparse
 import difflib
 import hashlib
@@ -14,6 +14,7 @@ PINS = {
     "Spindrift.h": "7533d11b2f90cdcd8fd3f53c241f3e5dba87f899",
     "Horizon.h": "6fc61f4c427c773221d2ac9ef4fee9265de0419e",
 }
+WREN = "458ee3e5bc8341d82efaf0025694a9855e0370df"
 GATE = "#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && CSV_PROFILER"
 TICKET = "    const int32 Tickets=Coast::WaterTickets(WaterCredit,Density,Delta,Coast->RainImpactRate);"
 ROOM = "    const int32 Available=Coast::WaterSlots((RainVertices.Num()-Written)/4,Splashes.Num());"
@@ -53,7 +54,11 @@ def load(root):
         with (root/SRC/name).open("rb") as stream:
             raw = stream.read(131073)
         data = raw.replace(b"\r\n", b"\n")
-        if len(raw) > 131072 or hashlib.sha1(b"blob %d\0" % len(data)+data).hexdigest() != pin:
+        key = hashlib.sha1(b"blob %d\0" % len(data)+data).hexdigest()
+        # 067 adds two private foot-contact fields. The rain controls and
+        # the other three complete sources must still match 066 exactly.
+        accepted = (pin, WREN) if name == "Horizon.h" else (pin,)
+        if len(raw) > 131072 or key not in accepted:
             raise ValueError("Review the new source before instrumenting "+name)
         result[name] = data.decode()
     return result
@@ -73,7 +78,7 @@ def guarded(added, original=None):
 def instrument(files):
     original = files[RAIN]
     if "GenesisSurface" in original or "-SurfaceDemand=" in original:
-        raise ValueError("Use a clean 066 source")
+        raise ValueError("Use a clean 066 or 067 source")
     # Derive the requested whole count independently from the exact pinned
     # expression before consuming credit. Only the stock helper changes credit.
     line, = [v for v in files["CoastRain.h"].splitlines() if v.startswith("    const float due=")]
