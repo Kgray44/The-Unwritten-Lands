@@ -34,25 +34,32 @@ def route(world,pawn,pc):
     global recording
     kit = pawn.get_component_by_class(u.FieldCamera)
     assert bool(kit)==("-FieldCamera" in args)
+    assert not kit or "-FieldEdges" in args
     def command(text):
         u.SystemLibrary.execute_console_command(world,text,pc)
     def tap(key):
-        command("Input.+key "+key)
+        command("FieldCamera.TestKey +"+key)
         yield .09
-        command("Input.-key "+key)
+        command("FieldCamera.TestKey -"+key)
         yield .7
+    normal = None
     def window(label,phase):
+        nonlocal normal
         global recording
         assert not kit or kit.camera_phase()==phase
         assert pawn.get_velocity().length()<1
         start = pawn.get_actor_location()
         fov = gs.get_player_camera_manager(world,0).get_fov_angle()
+        if normal is None:
+            normal = fov
+        assert abs(fov-(39.598 if phase==4 else normal))<.2
         u.log(f"FIELD_TIMING begin={label} fov={fov:.3f} position={start}")
         command("CsvProfile START")
         recording = True
         yield 6.
         command("CsvProfile STOP")
         recording = False
+        assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-fov)<.2
         assert (pawn.get_actor_location()-start).length()<1.
         assert not kit or (kit.camera_phase()==phase and kit.verified_prints==0)
         u.log(f"FIELD_TIMING end={label}")
