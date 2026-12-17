@@ -12,6 +12,7 @@
 #include "StoneClearance.h"
 #include "CoastFooting.h"
 #include "CoastWake.h"
+#include "CoastObstacle.h"
 #include "CoastSteering.h"
 #include "Horizon.generated.h"
 
@@ -274,6 +275,9 @@ public:
     // River impacts share the view's spray budget, even on windless days.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water|Spindrift", meta=(ClampMin="0",ClampMax="1"))
     float BoulderSpray = .85f;
+    // Transient flecks carried by the existing creek current. Zero disables this layer.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island|Hydrology", meta=(ClampMin="0",ClampMax="1"))
+    float StreamFoam = .78f;
     // Local water-impact samples per second in full rain. Ground, body,
     // footfalls and breaking waves have independent emission schedules.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water|Spindrift", meta=(ClampMin="0",ClampMax="120"))
@@ -447,6 +451,7 @@ private:
         double Energy=0.,Top=0.;
     };
     TArray<FRockLip> RockLips;
+    TArray<Coast::ChannelRock> FlowRocks;
     FBox2D CreekBounds{ForceInit};
     TMap<FIntPoint,float> MouthDepth;
     Coast::Plume Outflow;

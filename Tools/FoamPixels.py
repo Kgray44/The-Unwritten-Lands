@@ -1,0 +1,82 @@
+"""Compare fixed-lens rock and ford images near independently projected fleck paths."""
+from collections import defaultdict
+from pathlib import Path
+import math
+import re
+import sys
+
+import numpy as np
+from PIL import Image
+from FoamReview import tracks
+
+
+def images(log):
+    view=None
+    for line in log.splitlines():
+        if "GENESIS_FOAM_VIEW " in line:
+            action,*row=line.split("GENESIS_FOAM_VIEW ")[1].split()
+            view={k:float(v) for k,v in (item.split("=") for item in row)}
+        m=re.search(r'Tracing Screenshot "(ScreenShot[0-9]+)"',line)
+        if m and view:
+            yield action,view,m[1]
+            view=None
+
+
+def project(eye,xyz,w,h):
+    x,y,z=(v-eye[k] for k,v in zip("xyz",xyz))
+    p,a=map(math.radians,(eye["pitch"],eye["yaw"]))
+    along=x*math.cos(a)+y*math.sin(a)
+    across=y*math.cos(a)-x*math.sin(a)
+    depth=along*math.cos(p)+z*math.sin(p)
+    if depth<40.:
+        return None
+    # Windward's PIE camera keeps the vertical angle derived from the
+    # 16:9 reference lens when the editor viewport is narrower.
+    scale=h*(16/9)*.5/math.tan(math.radians(eye["fov"])*.5)/depth
+    return round(w*.5+scale*across),round(h*.5-scale*(z*math.cos(p)-along*math.sin(p)))
+
+
+def compare(control,trial,root):
+    observed=defaultdict(list)
+    paths=tracks(trial)
+    off,on=list(images(control)),list(images(trial))
+    if len(off)!=10 or len(on)!=14 or "GENESIS_FOAM_CONTROL PASS" not in control:
+        raise ValueError("Need the short disabled route and complete enabled route")
+    for (action,a,ref),(event,b,test) in zip(off,on):
+        if action!=event or a["control"]!=1. or b["control"]!=0. or any(
+                abs(a[k]-b[k])>.001 for k in ("x","y","z","pitch","yaw","fov")):
+            raise ValueError("Unmatched lens")
+        if action=="turn":
+            continue
+        def light(name):
+            with Image.open(root/(name+".png")) as im:
+                return np.asarray(im.convert("L"),dtype=np.int16)
+        delta=light(test)-light(ref)
+        h,w=delta.shape
+        for ident,series in paths.items():
+            for low,high in zip(series,series[1:]):
+                if not low[0]<=b["t"]<high[0] or high[0]-low[0]>.28 or min(low[-1],high[-1])<.4:
+                    continue
+                weight=(b["t"]-low[0])/(high[0]-low[0])
+                point=[x+(y-x)*weight for x,y in zip(low[2:5],high[2:5])]
+                pixel=project(b,point,w,h)
+                if pixel is None:
+                    continue
+                x,y=pixel
+                if not (32<=x<w-32 and 32<=y<h-32):
+                    continue
+                center=delta[y-10:y+11,x-10:x+11]
+                outer=delta[y-30:y+31,x-30:x+31]
+                # Reject a bright patch already common throughout this neighbourhood.
+                score=float(np.percentile(center,93)-np.percentile(outer,90))
+                if score>10:
+                    observed[action,ident].append((test,x,y,round(score,1)))
+    for (action,ident),hits in observed.items():
+        if len(hits)>=2:
+            print(action,ident,hits)
+    if not any(len(hits)>=2 and math.dist(hits[0][1:3],hits[-1][1:3])>8 for hits in observed.values()):
+        raise ValueError("No matched moving highlight across two observations")
+
+
+if __name__=="__main__":
+    compare(*(Path(p).read_text(errors="replace") for p in sys.argv[1:3]),Path("Saved/Screenshots/WindowsEditor"))
