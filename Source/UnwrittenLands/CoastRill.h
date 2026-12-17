@@ -1,7 +1,7 @@
 #pragma once
 #include "CoastCreek.h"
 #include "CoastLandform.h"
-#include "CoastBends.h"
+#include "CoastDrainage.h"
 #include "CoastCurrent.h"
 #include "Performance/Reach/Terms.h"
 #include <span>
@@ -51,7 +51,7 @@ struct Rill
     static constexpr double Margin=MaxWidth+3.8;
 
     template<class HeightCm>
-    void Build(const Field& field, const CreekRoute& route, const HeightCm& height,bool shelves=false)
+    void Build(const Field& field, const CreekRoute& route, const HeightCm& height,bool shelves=false,bool drain=false)
     {
         Shelves=shelves;
         Count=0;
@@ -81,7 +81,19 @@ struct Rill
             }
             source[i]=p;
         }
-        Count=BendCourse(field,source.data(),route.Count,Path.data());
+        auto ground=[&](double x,double y)
+        {
+            const double i=x/Cell,j=y/Cell;
+            const int X=int(std::floor(i)),Y=int(std::floor(j)),k=(Y+128)*257+128+X;
+            const double u=i-X,v=j-Y;
+            return .01*(u+v<=1. ? height(k)*(1.-u-v)+u*height(k+1)+v*height(k+257)
+                : height(k+258)*(u+v-1.)+(1.-v)*height(k+1)+(1.-u)*height(k+257));
+        };
+        if (drain)
+            Count=FitCourse(field,source.data(),route.Count,Path.data(),
+                [&](const RillPoint* line,double* offsets,int n){ return Bends::Drain(line,offsets,n,ground); });
+        else
+            Count=BendCourse(field,source.data(),route.Count,Path.data());
         if (Count<2) { Count=0; return; }
         for (int i=0;i<Count;++i)
         {
@@ -119,14 +131,6 @@ struct Rill
             // folded reaches, so the incoming and outgoing edges cannot oppose.
             HalfTurnTangent[i]=(x*uy-y*ux)/((p.Along-a.Along)*(b.Along-p.Along)+x*ux+y*uy);
         }
-        auto ground=[&](double x,double y)
-        {
-            const double i=x/Cell,j=y/Cell;
-            const int X=int(std::floor(i)),Y=int(std::floor(j)),k=(Y+128)*257+128+X;
-            const double u=i-X,v=j-Y;
-            return .01*(u+v<=1. ? height(k)*(1.-u-v)+u*height(k+1)+v*height(k+257)
-                : height(k+258)*(u+v-1.)+(1.-v)*height(k+1)+(1.-u)*height(k+257));
-        };
         // Cut below the lower bank, keeping freeboard for a wet-weather
         // rise. Bound the grade in both directions without lifting a point.
         for (int i=0;i<Count;++i)

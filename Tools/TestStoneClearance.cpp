@@ -17,6 +17,10 @@ int main()
     Grass.Include(-60,-50);
     assert(Rock.Fit(Grass,0,0,43)==0);
     assert(Rock.Fit(Grass,140,0,43)==0);
+    assert(std::abs(Rock.Fit(Grass,140,0,43,18)-.5)<1.e-9);
+    Rock.Bank=true;
+    assert(Rock.Fit(Grass,140,0,43,18)==0);
+    Rock.Bank=false;
     assert(Rock.Fit(Grass,174,0,43)==.5);
     assert(Rock.Fit(Grass,-174,0,43)==.5);
     assert(Rock.Fit(Grass,0,-194,43)==1);
@@ -45,6 +49,17 @@ int main()
             G.Include(GX[J],GY[J]);
         }
         double K=S.Fit(G,X,Y,43.);
+        const double Travel=3.+(Trial%122);
+        const double Short=S.Fit(G,X,Y,43.,Travel);
+        assert(Short>=K && Short<=1.);
+        if (Short>0.)
+        {
+            bool Clear=false;
+            for (int I=0;I<8;++I)
+                Clear|=X*S.X[I]+Y*S.Y[I]-S.Limits[I]-Short*G.Limits[(I+4)%8]
+                       >=.999999+std::min(43.,Short*Travel);
+            assert(Clear);
+        }
         if (K<.32) { ++Cut; continue; }
         if (K<1.) ++Trimmed; else ++Full;
         // Independently measure full corner separation at the returned size.

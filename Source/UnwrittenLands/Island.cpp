@@ -106,16 +106,22 @@ void AIsland::BeginPlay()
         for (TActorIterator<ACharacter> It(GetWorld()); It; ++It)
             if (It->HasActorBegunPlay()) AttachExplorer(*It);
     }
-    if (IsShowcase())
+    const bool Showcase=IsShowcase();
+    const bool Classic=Showcase && (NewWorldVersion<5 || WindwardViews.IsEmpty() ||
+        FParse::Param(FCommandLine::Get(),TEXT("ClassicCoast")));
+    if (Classic)
     {
         Recipe=FIslandRecipe();
         Recipe.Seed=109;
         UE_LOG(LogTemp,Display,TEXT("GENESIS_REFERENCE route=1 waymarks=disabled"));
     }
+    else if (Showcase)
+    {
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_REFERENCE route=2 waymarks=disabled"));
+    }
     FindSun();
     FindCloudLayer();
-    // Keep the authored Five Faces camera positions on their reference geometry.
-    if (HasAuthority()) Recipe.Version=IsShowcase() ? 2 : FMath::Clamp(NewWorldVersion,1,Coast::LatestRecipe);
+    if (HasAuthority()) Recipe.Version=Classic ? 2 : FMath::Clamp(NewWorldVersion,1,Coast::LatestRecipe);
     if (HasAuthority()) WorldId = FGuid::NewGuid();
     if (!Ready && WorldId.IsValid()) Build();
 }
@@ -178,6 +184,7 @@ void AIsland::ClearGenerated()
     CreekNodes.Reset();
     CreekBounds.Init();
     MouthDepth.Reset();
+    Outflow={};
     ChannelPath.Reset();
     CreekPitch=0.;
     BaseWaterSpecular=LastGlint=-1.f;
@@ -435,6 +442,11 @@ void AIsland::Build()
         if (GetWorld()->IsGameWorld() || HasSwell)
         {
             Water = OceanMesh->CreateDynamicMaterialInstance(0,OceanMaterial);
+            if (Water && Outflow.Rate>0.)
+            {
+                Water->SetVectorParameterValue(TEXT("RiverMouth"),FLinearColor(Outflow.X,Outflow.Y,0.f));
+                Water->SetVectorParameterValue(TEXT("RiverJet"),FLinearColor(Outflow.U,Outflow.V,Outflow.Rate));
+            }
             float Specular=0.f;
             if (Water && OceanMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("WaterSpecular")),Specular))
                 BaseWaterSpecular=Specular;
@@ -559,7 +571,8 @@ void AIsland::Populate(const TArray<FVector>& Points)
             }
             Instances.Emplace(Rot,FVector(X*100.,Y*100.,Z-(IsRock?15.:2.)*Scale),
                 FVector(Scale,Scale*(.83+.34*Rand(6)),Scale*(.78+.44*Rand(7))));
-            if (Layer==3 && !FitGrass(Instances.Last())) Instances.Pop(EAllowShrinking::No);
+            bool NearStone=false;
+            if (Layer==3 && !FitGrass(Instances.Last(),NearStone)) Instances.Pop(EAllowShrinking::No);
         }
         if (Layer==2 && Grass && GrassCover>0.f && (Recipe.Version==1 || GetNetMode()!=NM_DedicatedServer))
             IndexStones(Instances);

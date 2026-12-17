@@ -41,10 +41,22 @@ if timing:
 editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level=u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs=u.GameplayStatics
+if player_launched():
+    u.log("GENESIS_RILL DEFER player before setup")
+    u.SystemLibrary.quit_editor()
+    raise SystemExit
 bank_version=next((int(word.split("=")[1]) for word in args.split() if word.startswith("-BankVersion=")),None)
 if bank_version is not None:
-    assert bank_version in (3,4) and not player_launched()
+    assert bank_version in (3,4,5) and not player_launched()
     gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("new_world_version",bank_version)
+drainage_views="-DrainageViews" in args
+survey_seed=next((int(s.split("=")[1]) for s in args.split() if s.startswith("-DrainageSeed=")),None)
+if survey_seed is not None:
+    assert drainage_views and not player_launched()
+    actor=gs.get_actor_of_class(editor.get_editor_world(),u.Island)
+    recipe_copy=actor.get_editor_property("recipe").copy()
+    recipe_copy.set_editor_property("seed",survey_seed)
+    actor.set_editor_property("recipe",recipe_copy)
 shelf_view=next((word.split("=")[1] for word in args.split() if word.startswith("-ShelfView=")),None)
 water_trials={"-EstuaryTrial":"M_Estuary","-WakeTrial":"M_CreekWake",
               "-StreamersTrial":"M_CreekStreamers","-GlintTrial":"M_CreekGlints",
@@ -53,7 +65,8 @@ water_trials={"-EstuaryTrial":"M_Estuary","-WakeTrial":"M_CreekWake",
 water_selected=[name for flag,name in water_trials.items() if flag in args]
 saved_water=[name for flag,name in (("-StreamersSaved","M_CreekStreamers"),("-GlintSaved","M_CreekGlints"),
                                    ("-StormGlintSaved","M_CreekStorm"),("-CreekRainSaved","M_CreekRain"),
-                                   ("-RainDriftSaved","M_CreekDrift"),("-FacetSaved","M_CreekFacets"))
+                                   ("-RainDriftSaved","M_CreekDrift"),("-FacetSaved","M_CreekFacets"),
+                                   ("-OutletSaved","M_RiverOutlet"))
              if flag in args]
 assert len(water_selected)+len(saved_water)<=1
 expected_water=next(iter(water_selected+saved_water),None)
@@ -126,6 +139,8 @@ def tick(dt):
             recipe=island.get_editor_property("recipe")
             if bank_version is not None:
                 assert recipe.get_editor_property("version")==bank_version
+            if survey_seed is not None:
+                assert recipe.get_editor_property("seed")==survey_seed
             surface=island.get_editor_property("creek_material")
             if expected_water:
                 assert surface.get_name()==expected_water
@@ -137,7 +152,7 @@ def tick(dt):
                           and c.get_material(0).get_editor_property("parent")==surface)
                 bank=island.get_component_by_class(u.GenesisTerrain).get_material(0)
                 assert isinstance(bank,u.MaterialInstanceDynamic)
-                if expected_water in ("M_CreekStorm","M_CreekRain","M_CreekDrift","M_CreekFacets"):
+                if expected_water in ("M_CreekStorm","M_CreekRain","M_CreekDrift","M_CreekFacets","M_RiverOutlet"):
                     for pin,value in (("RainScatter",.42),("WaterSpecular",.21)):
                         assert abs(film.get_scalar_parameter_value(pin)-value)<1.e-5
                         u.log(f"GENESIS_STORM {pin}={value:.4f}")
@@ -240,6 +255,21 @@ def tick(dt):
             u.log(f"GENESIS_BED digest={fingerprint.hexdigest()}")
             u.log(f"GENESIS_CHANNEL digest={channel.hexdigest()}")
             assert checks>80 and reverse>10 and max(widths)-min(widths)>60
+            if drainage_views:
+                assert "-CoastShots" in args and len(choices)>25
+                assert all(b.z<=a.z+.001 for a,b in zip(route,route[1:]))
+                # Walk down the first sustained steep section, then look
+                # back over the transition and the first broad bends.
+                slope=[(a.z-b.z)/math.hypot(a.x-b.x,a.y-b.y) for _,a,b in choices]
+                edge=next((i for i in range(10,len(slope)-10)
+                           if max(slope[i:i+8])<.12 and max(slope[:i])>.18),len(slope)//2)
+                views=[(k,high) for high in (True,False)
+                       for k in (max(2,edge-18),edge,min(edge+19,len(choices)-6))]
+                anchor=choices
+                pc.toggle_clean_view()
+                stage=71
+                start=now
+                return
             if "-BedFingerprint" in args:
                 u.log("GENESIS_BED PASS")
                 finish()
@@ -253,11 +283,40 @@ def tick(dt):
                 tidal=[]
                 for i in range(240):
                     water=island.water_at(mouth,i/10.)
-                    assert not water.is_creek
+                    if recipe.get_editor_property("version")>=5:
+                        assert water.valid
+                    else:
+                        assert not water.is_creek
                     if water.valid:
                         tidal.append(water.surface_z)
                 assert len(tidal)>60 and max(tidal)-min(tidal)>10.
                 u.log(f"GENESIS_OUTLET sea={len(tidal)} range_cm={max(tidal)-min(tidal):.2f}")
+                if "-FluxAudit" in args:
+                    # Inspect the actual interpolated game mesh. Count negative
+                    # velocities against the net volume. cm^3/s -> m^3/s.
+                    flux=[]
+                    for _,a,b in choices:
+                        dx,dy=b.x-a.x,b.y-a.y
+                        length=math.hypot(dx,dy)
+                        side=u.Vector(-dy/length,dx/length,0.)
+                        section=0.
+                        for j in range(-50,51):
+                            w=island.water_at((a+b)*.5+side*(j*8.),2.)
+                            if w.valid and w.is_creek:
+                                v=w.particle_velocity
+                                section+=8.*w.mean_depth*(v.x*dx+v.y*dy)/(length*1.e6)
+                        flux.append(section)
+                    assert min(flux)>0.
+                    mean=sum(flux)/len(flux)
+                    dev=sum(abs(x/mean-1.) for x in flux)/len(flux)
+                    u.log(f"GENESIS_FLUX n={len(flux)} m3_s={min(flux):.5f}/{mean:.5f}/{max(flux):.5f} mean_deviation={dev:.4f}")
+                    direction=mouth-route[-4]
+                    direction.z=0.
+                    direction=direction/direction.length()
+                    points=route[-9:]+[mouth+direction*(i*25.) for i in range(1,85)]
+                    gaps=sum(not island.water_at(p,i*.2).valid for i in range(120) for p in points)
+                    u.log(f"GENESIS_THROAT samples={len(points)*120} dry={gaps}")
+                    assert not gaps and dev<.12
             if shelf_view:
                 index,side,offset=map(int,shelf_view.split(","))
                 assert 0<=index<len(choices) and side in (-1,1) and 60<=offset<=550
@@ -351,7 +410,37 @@ def tick(dt):
             stage=1
             return
         t=now-start
-        if stage==41 and pullback:
+        if stage==71:
+            if not views:
+                u.log("GENESIS_DRAINAGE PASS transition")
+                finish()
+                return
+            k,high=views.pop(0)
+            _,a,b=anchor[k]
+            aim=(a+b)*.5
+            delta=anchor[k+5][2]-a
+            along=u.Vector(delta.x,delta.y,0.)/math.hypot(delta.x,delta.y)
+            side=u.Vector(-along.y,along.x,0.)
+            stand(aim-side*720.)
+            if high:
+                eye=aim+u.Vector(-25.,0.,3500.)
+            else:
+                eye=aim+side*325.-along*420.
+                eye.z=island.sample_environment(eye).floor_z+163.
+                aim+=along*240.
+            lens=pawn.get_component_by_class(u.CameraComponent)
+            lens.set_absolute(True,True,False)
+            lens.set_world_location_and_rotation(eye,u.MathLibrary.find_look_at_rotation(eye,aim),False,True)
+            u.log(f"GENESIS_DRAINAGE view={k} high={int(high)} eye={eye} aim={aim}")
+            start=now
+            stage=72
+        elif stage==72 and t>2.25:
+            assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
+            send("Shot")
+            stage=73
+        elif stage==73 and t>2.75:
+            stage=71
+        elif stage==41 and pullback:
             if not footfalls:
                 u.log("GENESIS_PULLBACK PASS")
                 finish()

@@ -1,5 +1,6 @@
 #pragma once
 #include "CoastSwell.h"
+#include "CoastPlume.h"
 
 // Signed depth is positive below the mean surface. A wave leads on deeper
 // contours, steepens on arrival and drains more slowly. A second train crosses
@@ -21,7 +22,7 @@ inline double Runup(double x,double y,double t,double d,double strength)
 }
 
 inline SwellSample ShorePoint(double x,double y,double t,double d,double gain,double chop,bool spread,double reach,
-                              double incision=0.)
+                              double incision=0.,const Plume& outflow={})
 {
     SwellSample s=AtPoint(x,y,t,d,gain,chop,spread);
     if (!(reach>0.) || d<=-1.2 || d>=3.9 || !std::isfinite(x) || !std::isfinite(y) ||
@@ -30,13 +31,22 @@ inline SwellSample ShorePoint(double x,double y,double t,double d,double gain,do
     const double strength=std::clamp(gain,0.,2.)*std::clamp(reach,0.,1.);
     x-=s.OffsetX;
     y-=s.OffsetY;
-    auto Z=[=](double X,double Y,double T){ return Runup(X,Y,T,d,strength); };
+    auto Z=[&](double X,double Y,double T)
+    {
+        return outflow.Crest(X,Y,T,Runup(X,Y,T,d,strength),strength);
+    };
     s.Height+=Z(x,y,t);
     // Phase follows the original sea mesh, but a wave may now be
     // visible over an excavated channel that used to be dry sand.
     s.Wet=d+incision+s.Height>0.;
     // Differentiate at constant bottom depth, as with the deep water bands.
-    if (s.Wet && strength>0.)
+    if (s.Wet && outflow.Rate>0.)
+    {
+        const double speed=outflow.Jet(x,y)*.48;
+        s.VX+=speed*outflow.U;
+        s.VY+=speed*outflow.V;
+    }
+    if (s.Wet && (strength>0. || outflow.Rate>0.))
     {
         constexpr double e=.015625;
         s.SlopeX+=(Z(x+e,y,t)-Z(x-e,y,t))/(2.*e);

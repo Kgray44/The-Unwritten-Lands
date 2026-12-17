@@ -13,6 +13,8 @@ TArray<FVector> AIsland::TraceCreekCourse() const
         for (const auto& P:ChannelPath) Path.Add(GetActorTransform().TransformPosition(P));
         return Path;
     }
+    // New maps only expose the channel that survived fitting and carving.
+    if (Recipe.Version>=5) return Path;
     const auto& Points=Section->ProcVertexBuffer;
     const Coast::Field Field{uint32(Recipe.Seed),FMath::Clamp(Recipe.Radius,256.f,1024.f),
                              FMath::Clamp(Recipe.Relief,10.f,150.f)};
@@ -70,7 +72,7 @@ bool AIsland::SampleGround(const FVector& WorldPosition,double& Height,double Se
     Sample.MeanDepth=FMath::Max(0.,-Height);
     const auto S=Coast::ShorePoint(WorldPosition.X*.01,WorldPosition.Y*.01,ServerSeconds,
                                 -Original*.01,HasSwell ? SwellAt(ServerSeconds) : 0.,Choppiness,HasSpectrum,SwashReach,
-                                (Original-Height)*.01);
+                                (Original-Height)*.01,Outflow);
     Sample.Valid=Original==Height ? S.Wet : 100.*S.Height>Height;
     Sample.HasSwell=HasSwell;
     Sample.SurfaceZ=GetActorLocation().Z+100.*S.Height;

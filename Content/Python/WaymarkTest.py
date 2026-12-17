@@ -9,7 +9,7 @@ wind_test = "-WindTest" in u.SystemLibrary.get_command_line()
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 args=u.SystemLibrary.get_command_line()
-previous=[i for i,flag in enumerate(("-LegacyMeadow","-LegacyStrand","-LegacyRill"),1) if flag in args]
+previous=[i for i,flag in enumerate(("-LegacyMeadow","-LegacyStrand","-LegacyRill","-LegacyShelf"),1) if flag in args]
 if previous:
     assert "-unattended" in args and len(previous)==1
     u.GameplayStatics.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("new_world_version",previous[0])

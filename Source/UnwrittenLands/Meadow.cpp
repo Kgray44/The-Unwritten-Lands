@@ -65,6 +65,7 @@ void AIsland::IndexBank(FVector2D StartCm,FVector2D EndCm,double RadiusCm)
     {
         const FVector2D A=StartCm+Step*double(I),B=A+Step,C=(A+B)*.5;
         auto& Outline=StoneTiles.FindOrAdd(StoneCell(C.X,C.Y)).AddDefaulted_GetRef();
+        Outline.Bank=true;
         Outline.Include(A.X,A.Y);
         Outline.Include(B.X,B.Y);
         for (double& Limit:Outline.Limits) Limit+=RadiusCm;
@@ -101,12 +102,17 @@ void AIsland::IndexStones(const TArray<FTransform>& Instances)
                Instances.Num(),Hull.Num(),StoneTiles.Num(),StoneRadius);
 }
 
-bool AIsland::FitGrass(FTransform& Plant) const
+bool AIsland::FitGrass(FTransform& Plant,bool& NearStone) const
 {
     if (StoneTiles.IsEmpty()) return true;
     const FVector P=Plant.GetLocation();
     const double Gust=FMath::Clamp(GrassWindClearance,0.f,150.f);
     const FBox& Box=GrassFitBox;
+    // M_FieldGrass normalizes a perpendicular bend. Its offset never
+    // exceeds sqrt(2) times the height from the anchored base at -6 cm.
+    static const FName FieldGrass(TEXT("M_FieldGrass"));
+    const double Travel=GrassOverride && GrassOverride->GetFName()==FieldGrass &&
+        Grass->GetFName()==TEXT("SM_Marram") ? 1.415*(Box.Max.Z+6.)*Plant.GetScale3D().Z : 1.e30;
     const double Reach=FMath::Max(Box.Min.GetAbsMax(),Box.Max.GetAbsMax())*
         Plant.GetScale3D().GetAbsMax()*1.733;
     const double Range=Reach+Gust+StoneRadius+1.;
@@ -135,8 +141,10 @@ bool AIsland::FitGrass(FTransform& Plant) const
                 }
                 Projected=true;
             }
-            Scale=FMath::Min(Scale,Stone.Fit(Patch,P.X,P.Y,Gust));
-            if (Scale<.32) return false;
+            const double Fit=Stone.Fit(Patch,P.X,P.Y,Gust,Travel);
+            if (!Stone.Bank && Fit<.98) NearStone=true;
+            Scale=FMath::Min(Scale,Fit);
+            if (Fit<(Stone.Bank ? .32 : .14)) return false;
         }
     }
     if (Scale<1.) Plant.SetScale3D(Plant.GetScale3D()*Scale);
@@ -210,47 +218,59 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
     const Coast::Field Field{uint32(Recipe.Seed),FMath::Clamp(Recipe.Radius,256.f,1024.f),
                              FMath::Clamp(Recipe.Relief,10.f,150.f)};
     TArray<FTransform> Plants;
-    int32 Removed=0, Trimmed=0;
+    int32 Removed=0, Trimmed=0, Fringe=0;
     Plants.Reserve(TileMetres*TileMetres);
     const double Cell=Field.Radius/128.;
     for (int32 J=0;J<TileMetres;++J)
     for (int32 I=0;I<TileMetres;++I)
     {
         const int32 U=Key.X*TileMetres+I, V=Key.Y*TileMetres+J;
-        auto Rand=[&](uint32 Salt){return Coast::Unit(Field.Seed,U,V,114+Salt);};
-        const double X=U+.04+.92*Rand(0), Y=V+.04+.92*Rand(1);
-        if (X*X+Y*Y>.85*Field.Radius*Field.Radius) continue;
-        const double GX=X/Cell+128., GY=Y/Cell+128.;
-        const int32 K=int32(GY)*257+int32(GX);
-        const double A=GX-int32(GX), B=GY-int32(GY);
-        const bool Upper=A+B>1.;
-        const FVector P=Grid.ProcVertexBuffer[K+(Upper ? 258 : 0)].Position;
-        const FVector DX=Grid.ProcVertexBuffer[K+(Upper ? 257 : 1)].Position-P;
-        const FVector DY=Grid.ProcVertexBuffer[K+(Upper ? 1 : 257)].Position-P;
-        double Z=P.Z+DX.Z*(Upper ? 1.-A : A)+DY.Z*(Upper ? 1.-B : B);
-        if (CreekPitch>0.) BedAt(FVector(X*100.,Y*100.,0.),Z);
-        if (Z<=105.) continue;
-        if (Coast::HasCoves(Recipe.Version) && Z<480. && Rand(12)<Coast::LandformAt(Field,X,Y,Z*.01).Sand) continue;
-        const FVector Normal=(DX^DY).GetSafeNormal();
-        const double Grade=FMath::Max(FMath::Abs(DX.Z),FMath::Abs(DY.Z))/(100.*Cell);
-        const auto Habitat=Coast::HabitatAt(Field,X,Y,Z*.01,Grade);
-        if (Rand(2)>=GrassCover*.52*Habitat.Cover*Coast::PathCover(X,Y)) continue;
-        const double Width=.84+.62*Rand(3);
-        const double Height=Habitat.Height*(.74+.52*Rand(4));
-        FRotator Rot(0.,360.*Rand(5),0.);
-        if (FollowGrassSlope) Rot=FRotationMatrix::MakeFromZX(Normal,Rot.Vector()).Rotator();
-        Plants.Emplace(Rot,FVector(X*100.,Y*100.,Z-1.),FVector(Width,Width*(.78+.4*Rand(6)),Height));
-        if (!FitGrass(Plants.Last()))
+        // Retry only cells clipped by rock. Partition the same square
+        // metre into four independently rooted tufts, each fitted again
+        // against all stones, gust travel and protected river margins.
+        int32 Attempts=1;
+        for (int32 Part=0;Part<Attempts;++Part)
         {
-            Plants.Pop(EAllowShrinking::No);
-            ++Removed;
+            auto Rand=[&](uint32 Salt){return Coast::Unit(Field.Seed,U,V,114+Salt+Part*401);};
+            const double X=U+(Part ? .05+.5*((Part-1)%2)+.4*Rand(0) : .04+.92*Rand(0));
+            const double Y=V+(Part ? .05+.5*((Part-1)/2)+.4*Rand(1) : .04+.92*Rand(1));
+            if (X*X+Y*Y>.85*Field.Radius*Field.Radius) continue;
+            const double GX=X/Cell+128., GY=Y/Cell+128.;
+            const int32 K=int32(GY)*257+int32(GX);
+            const double A=GX-int32(GX), B=GY-int32(GY);
+            const bool Upper=A+B>1.;
+            const FVector P=Grid.ProcVertexBuffer[K+(Upper ? 258 : 0)].Position;
+            const FVector DX=Grid.ProcVertexBuffer[K+(Upper ? 257 : 1)].Position-P;
+            const FVector DY=Grid.ProcVertexBuffer[K+(Upper ? 1 : 257)].Position-P;
+            double Z=P.Z+DX.Z*(Upper ? 1.-A : A)+DY.Z*(Upper ? 1.-B : B);
+            if (CreekPitch>0.) BedAt(FVector(X*100.,Y*100.,0.),Z);
+            if (Z<=105.) continue;
+            if (Coast::HasCoves(Recipe.Version) && Z<480. && Rand(12)<Coast::LandformAt(Field,X,Y,Z*.01).Sand) continue;
+            const FVector Normal=(DX^DY).GetSafeNormal();
+            const double Grade=FMath::Max(FMath::Abs(DX.Z),FMath::Abs(DY.Z))/(100.*Cell);
+            const auto Habitat=Coast::HabitatAt(Field,X,Y,Z*.01,Grade);
+            if (Rand(2)>=GrassCover*.52*Habitat.Cover*Coast::PathCover(X,Y)) continue;
+            const double Width=Part ? .24+.20*Rand(3) : .84+.62*Rand(3);
+            const double Height=Habitat.Height*(Part ? .38+.28*Rand(4) : .74+.52*Rand(4));
+            FRotator Rot(0.,360.*Rand(5),0.);
+            if (FollowGrassSlope) Rot=FRotationMatrix::MakeFromZX(Normal,Rot.Vector()).Rotator();
+            Plants.Emplace(Rot,FVector(X*100.,Y*100.,Z-1.),FVector(Width,Width*(.78+.4*Rand(6)),Height));
+            bool NearStone=false;
+            const bool Fits=FitGrass(Plants.Last(),NearStone);
+            if (!Part && NearStone && (!Fits || Plants.Last().GetScale3D().X<Width*.74)) Attempts=5;
+            if (!Fits || (Part && Plants.Last().GetScale3D().X<.095))
+            {
+                Plants.Pop(EAllowShrinking::No);
+                ++Removed;
+            }
+            else if (Part) ++Fringe;
+            else if (Plants.Last().GetScale3D().X<Width) ++Trimmed;
         }
-        else if (Plants.Last().GetScale3D().X<Width) ++Trimmed;
     }
     static const bool AuditFit=FParse::Param(FCommandLine::Get(),TEXT("StoneAudit"));
     if (AuditFit && (Removed || Trimmed))
-        UE_LOG(LogTemp,Display,TEXT("GENESIS_GRASS_FIT tile=%d/%d kept=%d trimmed=%d removed=%d"),
-               Key.X,Key.Y,Plants.Num(),Trimmed,Removed);
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_GRASS_FIT tile=%d/%d kept=%d trimmed=%d removed=%d fringe=%d"),
+               Key.X,Key.Y,Plants.Num(),Trimmed,Removed,Fringe);
     if (Plants.IsEmpty()) return;
     auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
     Generated.Add(Batch);

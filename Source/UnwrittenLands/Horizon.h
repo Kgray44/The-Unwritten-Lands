@@ -8,6 +8,7 @@
 #include "ProceduralMeshComponent.h"
 #include "Scalability.h"
 #include "CoastClimate.h"
+#include "CoastPlume.h"
 #include "StoneClearance.h"
 #include "Horizon.generated.h"
 
@@ -216,6 +217,10 @@ public:
     TArray<FCoastView> ReferenceViews;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Showcase")
     FCoastView CrosswindView;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Showcase")
+    TArray<FCoastView> WindwardViews;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Showcase")
+    FCoastView WindwardCrosswind;
     bool IsShowcase() const;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Showcase")
     TArray<FCoastClimate> Faces;
@@ -289,7 +294,7 @@ public:
     TObjectPtr<UMaterialInterface> BoulderOverride;
 
     // New islands only. Existing waymarks use their own generator version.
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="1",ClampMax="4"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="1",ClampMax="5"))
     int32 NewWorldVersion=1;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="20",ClampMax="62",Units="m"))
     float MeadowRange=48.f;
@@ -423,6 +428,7 @@ private:
     TMap<FIntPoint,FVector4f> CreekNodes;
     FBox2D CreekBounds{ForceInit};
     TMap<FIntPoint,float> MouthDepth;
+    Coast::Plume Outflow;
     bool SampleGround(const FVector& WorldPosition,double& Height,double Time,FCoastalWater* Contact) const;
     double CreekPitch=0.;
     TArray<FVector> ChannelPath;
@@ -447,7 +453,7 @@ private:
     void CacheGrassBounds();
     void IndexStones(const TArray<FTransform>& Instances);
     void IndexBank(FVector2D StartCm,FVector2D EndCm,double RadiusCm);
-    bool FitGrass(FTransform& Plant) const;
+    bool FitGrass(FTransform& Plant,bool& NearStone) const;
     FVector LastMeadowEye=FVector::ZeroVector;
     FVector LastMeadowLook=FVector::ZeroVector;
     bool MeadowSettled=false;

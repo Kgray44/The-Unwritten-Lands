@@ -22,7 +22,7 @@ void Check(const Field& field, bool reference=false)
 {
     int reads=0;
     auto sample=[&](int k) { ++reads; return HeightCm(field,k); };
-    for (int version : {0,1,2,5})
+    for (int version : {0,1,2,6})
         assert(TraceCreek(field,version,true,sample).Count==0);
     assert(TraceCreek(field,3,false,sample).Count==0 && reads==0);
     const auto a=TraceCreek(field,3,true,sample);
@@ -77,6 +77,7 @@ int main()
     // surface (and therefore the route inputs) remains bit-identical.
     const Field windward{1166u,512.,84.};
     U32 oldKey=Scramble(windward.Seed^3u),newKey=Scramble(windward.Seed^4u);
+    U32 drainageKey=Scramble(windward.Seed^5u);
     for (int k=0;k<Width*Width;++k)
     {
         const double z=HeightCm(windward,k);
@@ -84,8 +85,11 @@ int main()
         const U32 cm=U32(int(std::round(z)));
         oldKey=Scramble(oldKey^cm);
         newKey=Scramble(newKey^cm);
+        assert(z==TerrainHeight(windward,5,(k%Width-128)*4.,(k/Width-128)*4.)*100.);
+        drainageKey=Scramble(drainageKey^cm);
     }
     assert(oldKey==0x65c76b9bu && newKey==0x6670f321u);
+    assert(drainageKey==0x84252641u);
     std::printf("Windward v3=%08x v4=%08x\n",oldKey,newKey);
     const Field coast{109u,512.,84.};
     Check(coast,true);

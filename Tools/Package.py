@@ -350,12 +350,12 @@ def populated_coast(data, check_stream=False):
     # references a material without its Nanite permutation. Check both paths.
     if re.search(r"LogMaterial: Warning: Material /Game/UnwrittenLands/.*?missing usage flag Nanite!", data):
         return False
-    # Both stock Windward recipes have the same drainage route.
+    # All stock Windward recipes from v3 onward require a rendered stream.
     # User-generated islands may legitimately have no downhill outlet.
-    if check_stream and re.search(r"GENESIS_ISLAND digest=(?:65c76b9b|6670f321) ",data):
+    if check_stream and re.search(r"GENESIS_ISLAND digest=(?:65c76b9b|6670f321|84252641) ",data):
         if not re.search(r"GENESIS_CREEK length_m=[1-9][\d.]* vertices=[1-9]\d* tris=[1-9]\d* ",data):
             return False
-        if re.search(r"LogMaterial: (?:Warning|Error): .*MI?_(?:Rill|Estuary|Riverbed|Alluvium|Loam|StreamDeposits|CreekWake|CreekStreamers|CreekGlints|CreekStorm|CreekRain|CreekDrift|CreekFacets|StoneDetail)",data):
+        if re.search(r"LogMaterial: (?:Warning|Error): .*MI?_(?:Rill|Estuary|Riverbed|Alluvium|Loam|StreamDeposits|CreekWake|CreekStreamers|CreekGlints|CreekStorm|CreekRain|CreekDrift|CreekFacets|RiverSurf|RiverOutlet|StoneDetail)",data):
             return False
     def layer(mesh):
         return bool(re.search(rf"GENESIS_GROVE SM_{mesh} count=[1-9]\d* ",data))

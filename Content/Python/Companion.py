@@ -72,6 +72,8 @@ def check_creek_lenses(worlds):
         assert (eye-target).length()<1.,(label,eye,target)
         surface=island.get_editor_property("creek_material")
         expected="M_CreekFacets" if "-FacetSaved" in u.SystemLibrary.get_command_line() else "M_CreekDrift"
+        if "-OutletSaved" in u.SystemLibrary.get_command_line():
+            expected="M_RiverOutlet"
         assert surface.get_name()==expected
         film,=[c.get_material(0) for c in island.get_components_by_class(u.ProceduralMeshComponent)
                if isinstance(c.get_material(0),u.MaterialInstanceDynamic)
@@ -108,7 +110,7 @@ def island_state(world):
     batches = island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent)
     # Camera-local grass is expected to differ. Keep the exact comparison
     # for all persistent obstacles, then check overlapping tiles after motion.
-    if island.get_editor_property("recipe").get_editor_property("version") in (2,3,4):
+    if island.get_editor_property("recipe").get_editor_property("version") in (2,3,4,5):
         grass=island.get_editor_property("grass")
         batches=[b for b in batches if b.get_editor_property("static_mesh")!=grass]
     grove = sorted((b.get_editor_property("static_mesh").get_name(), b.get_instance_count())
@@ -130,7 +132,7 @@ def check_meadow(host,peer):
     samples=[]
     for world in (host,peer):
         island=gs.get_actor_of_class(world,u.Island)
-        if island.get_editor_property("recipe").get_editor_property("version") not in (2,3,4):
+        if island.get_editor_property("recipe").get_editor_property("version") not in (2,3,4,5):
             return
         tiles={}
         for batch in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent):
@@ -266,7 +268,7 @@ def tick(dt):
             if island_state(peer) != joined:
                 raise RuntimeError("Host and peer island, terrain or grove differ at possession")
             coasts=[gs.get_actor_of_class(w,u.Island) for w in (host,peer)]
-            if coasts[0].get_editor_property("recipe").get_editor_property("version") in (3,4):
+            if coasts[0].get_editor_property("recipe").get_editor_property("version") in (3,4,5):
                 lo,hi=4800.,17200.
                 for _ in range(16):
                     mid=(lo+hi)*.5

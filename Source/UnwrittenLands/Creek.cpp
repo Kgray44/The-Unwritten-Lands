@@ -5,6 +5,7 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "CoastRill.h"
+#include "CoastDischarge.h"
 #include "CoastShingle.h"
 #include "CoastEstuary.h"
 #include "Engine/World.h"
@@ -20,12 +21,64 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
                              FMath::Clamp(Recipe.Relief,10.f,150.f)};
     const auto Z=[&](int K){return Terrain[K].Z;};
     Coast::Rill Course;
-    Course.Build(Field,Coast::TraceCreek(Field,Recipe.Version,true,Z),Z,Recipe.Version==4);
+    const auto Drainage=Coast::TraceCreek(Field,Recipe.Version,true,Z);
+#if !UE_BUILD_SHIPPING
+    const double Traced=FPlatformTime::Seconds();
+#endif
+    Course.Build(Field,Drainage,Z,Recipe.Version>=4,Recipe.Version>=5);
+#if !UE_BUILD_SHIPPING
+    const double Fitted=FPlatformTime::Seconds();
+    int64 Candidates=0;
+#endif
     if (!Course.Count) return;
+    Coast::Discharge Budget;
+    if (Recipe.Version>=5)
+    {
+        Budget.Build(Field,Course,[&](double X,double Y)
+        {
+            const auto Q=Coast::RillFace(X/Course.Cell,Y/Course.Cell);
+            const int K=(Q.Y+128)*257+Q.X+128;
+            return Q.At(Z(K),Z(K+Q.Step),Z(K+257*Q.Step))*.01;
+        });
+#if !UE_BUILD_SHIPPING
+        if (FParse::Param(FCommandLine::Get(),TEXT("ReachAudit")))
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_DISCHARGE rate_m3_s=%.5f sections=%d fit_ms=%.4f"),
+                Budget.Rate,Budget.End*Coast::Discharge::Subdivisions,(FPlatformTime::Seconds()-Fitted)*1000.);
+#endif
+    }
     CreekPitch=Course.Pitch*100.;
     const bool Render=GetNetMode()!=NM_DedicatedServer;
     float Gain=0.f;
     const bool Tidal=CreekMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("SwashReach")),Gain);
+    const int Mouth=Course.Count-1;
+    if (Tidal && Budget.Rate>0.)
+    {
+        const auto& Tip=Course.Path[Mouth];
+        const auto& Upstream=Course.Path[FMath::Max(0,Mouth-3)];
+        const FVector Heading=FVector(Tip.X-Upstream.X,Tip.Y-Upstream.Y,0.).GetSafeNormal();
+        const FVector Origin=GetActorTransform().TransformPosition(FVector(Tip.X,Tip.Y,0.)*100.);
+        const FVector Jet=GetActorTransform().TransformVectorNoScale(Heading);
+        Outflow={Origin.X*.01,Origin.Y*.01,Jet.X,Jet.Y,Budget.Rate};
+        // Carry the excavated thread past the mean waterline. Stop in
+        // permanent water or before meeting a different piece of land.
+        for (int J=1;J<=24 && Course.Count<Coast::BendCapacity;++J)
+        {
+            const double Run=1.25*J;
+            const double X=Tip.X+Heading.X*Run,Y=Tip.Y+Heading.Y*Run;
+            if (FMath::Max(FMath::Abs(X),FMath::Abs(Y))>=119.*Course.Cell) break;
+            const auto Q=Coast::RillFace(X/Course.Cell,Y/Course.Cell);
+            const int K=(Q.Y+128)*257+Q.X+128;
+            const double Ground=Q.At(Z(K),Z(K+Q.Step),Z(K+257*Q.Step))*.01;
+            if (Ground>.02 || Ground< -1.65) break;
+            const int I=Course.Count++;
+            Course.Path[I]={X,Y,-.012*Run,Tip.Along+Run};
+            Course.Width[I]=FMath::Min(Coast::Rill::MaxWidth-.09,Course.Width[Mouth]+.042*Run);
+            Course.Stone[I]=Course.Stone[Mouth];
+            Course.Apron[I]=Course.Apron[Mouth];
+        }
+        for (int I=Mouth-1;I>=0 && Course.Path[I].Z<.69;--I)
+            Course.Path[I].Z=FMath::Max(Course.Path[I].Z,Course.Path[I+1].Z+.002);
+    }
     Bed=Terrain;
     Banks.Init(FVector2D::ZeroVector,Bed.Num());
     // Only refine coarse cells touched by the banks. The range is also
@@ -38,7 +91,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     for (int I=0;I<Course.Count;++I)
     {
         const auto& B=Course.Path[I];
-        ChannelPath.Emplace(B.X*100.,B.Y*100.,B.Z*100.);
+        if (I<=Mouth) ChannelPath.Emplace(B.X*100.,B.Y*100.,B.Z*100.);
         if (!I) continue;
         const auto& A=Course.Path[I-1];
         const double Half=FMath::Max(Course.Width[I-1],Course.Width[I]);
@@ -118,6 +171,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         const double H=F.At(Z(K),Z(K+F.Step),Z(K+257*F.Step));
         auto V=Course.Vertex(Field,X,Y,H*.01,Range.X,Range.Y,Reaches);
 #if !UE_BUILD_SHIPPING
+        Candidates+=Range.Y-Range.X+1;
         if (Verify)
         {
             const auto Ref=Course.Vertex(Field,X,Y,H*.01,Range.X,Range.Y);
@@ -128,6 +182,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
             }
         }
 #endif
+        if (Budget.End) Budget.Apply(Course,V,Range.X,Range.Y);
         const int32 Id=P.Emplace(X*100.,Y*100.,100.*(V.Bed+V.Depth));
         if (Shared) Index.Add(Key,Id);
         CreekBounds+=FVector2D(X*100.,Y*100.);
@@ -273,6 +328,11 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         if (GetWorld()->IsGameWorld())
         {
             StreamWater=Flow->CreateDynamicMaterialInstance(0);
+            if (StreamWater && Outflow.Rate>0.)
+            {
+                StreamWater->SetVectorParameterValue(TEXT("RiverMouth"),FLinearColor(Outflow.X,Outflow.Y,0.f));
+                StreamWater->SetVectorParameterValue(TEXT("RiverJet"),FLinearColor(Outflow.U,Outflow.V,Outflow.Rate));
+            }
             if (StreamWater) WindSurfaces.Add(StreamWater);
 #if WITH_EDITOR
             if (FParse::Param(FCommandLine::Get(),TEXT("CreekFlowAudit")))
@@ -372,8 +432,12 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
            Course.Path[Course.Count-1].Along,P.Num(),Tri.Num()/3,Reverse,(FPlatformTime::Seconds()-Start)*1000.);
 #if !UE_BUILD_SHIPPING
     if (Verify || FParse::Param(FCommandLine::Get(),TEXT("ReachAudit")))
+    {
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_DRAINAGE version=%d raw_m=%.2f trace_ms=%.4f fit_ms=%.4f reaches=%d candidates=%lld"),
+            Recipe.Version,Drainage.Points[Drainage.Count-1].DistanceM,(Traced-Start)*1000.,(Fitted-Traced)*1000.,Course.Count-1,Candidates);
         UE_LOG(LogTemp,Display,TEXT("GENESIS_REACH prepared=%d verify=%d mismatches=%d vertices=%d bytes=%llu walk_ms=%.4f"),
             Prepared,Verify,Mismatches,P.Num(),ReachBytes,WalkMs);
+    }
 #endif
 }
 
@@ -416,6 +480,11 @@ bool AIsland::BedAt(const FVector& P,double& Height,double ServerSeconds,FCoasta
         const FVector W=GetActorTransform().TransformPosition(FVector(X*CreekPitch,Y*CreekPitch,0.));
         if (Gain<0.) Gain=HasSwell ? FMath::Clamp(SwellAt(ServerSeconds),0.f,2.f)*SwashReach : 0.;
         const double Wave=Coast::Runup(W.X*.01,W.Y*.01,ServerSeconds,*D,Gain);
+        if (Outflow.Rate>0.)
+        {
+            const double Crest=Outflow.Crest(W.X*.01,W.Y*.01,ServerSeconds,Wave,Gain);
+            return 100.*Coast::TidalShift(*D,V.W*.01,Rain*.01,Crest);
+        }
         return 100.*Coast::MouthShift(*D,V.W*.01,Rain*.01,Wave);
     };
     const double RA=Rise(*A,F.X,F.Y),RB=Rise(*B,F.X+F.Step,F.Y),RC=Rise(*C,F.X,F.Y+F.Step);

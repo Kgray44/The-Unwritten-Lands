@@ -41,7 +41,9 @@ void AHorizonController::SetReferenceView(bool Crosswind)
     if (!IsLocalController() || !GetPawn()) return;
     TActorIterator<AIsland> Island(GetWorld());
     if (!Island || !Island->IsShowcase()) return;
-    const auto& Views=Island->ReferenceViews;
+    // The front door still uses the original seaward framing.
+    const bool Windward=Island->Recipe.Version>=5 && !Island->WindwardViews.IsEmpty();
+    const auto& Views=Windward ? Island->WindwardViews : Island->ReferenceViews;
     const bool WasWalking=ReferenceIndex==INDEX_NONE;
     const int32 Next=Crosswind ? Views.Num() : ReferenceIndex+1;
     if (Crosswind ? ReferenceIndex==Next : !Views.IsValidIndex(Next))
@@ -62,7 +64,8 @@ void AHorizonController::SetReferenceView(bool Crosswind)
     }
     auto* Rig=ReferenceCamera.Get();
     ReferenceIndex=Next;
-    const auto& V=Crosswind ? Island->CrosswindView : Views[ReferenceIndex];
+    const auto& Cross=Windward ? Island->WindwardCrosswind : Island->CrosswindView;
+    const auto& V=Crosswind ? Cross : Views[ReferenceIndex];
     Rig->SetActorLocationAndRotation(Island->GetActorLocation()+V.Location,V.Rotation);
     Rig->GetCameraComponent()->SetConstraintAspectRatio(false);
     Rig->GetCameraComponent()->SetFieldOfView(FMath::Clamp(V.FieldOfView,20.f,110.f));
