@@ -13,6 +13,12 @@ timing="-WakeProfile" in args
 side_view="-WakeSide" in args
 step_review="-StepReview" in args
 compare_jet="-CompareJet" in args
+outlet_cost="-OutletCost" in args
+outlet_faces="-OutletFaces" in args
+if outlet_cost or outlet_faces:
+    assert outlet_cost!=outlet_faces and not compare_jet
+    assert all(flag in args for flag in ("-OutletReview","-OutletSaved","-FaceControls"))
+    assert ("-CoastShots" in args)==outlet_faces
 if compare_jet:
     assert all(flag in args for flag in ("-OutletReview","-OutletSaved","-CoastShots"))
 if step_review:
@@ -298,6 +304,24 @@ def tick(dt):
                         tidal.append(water.surface_z)
                 assert len(tidal)>60 and max(tidal)-min(tidal)>10.
                 u.log(f"GENESIS_OUTLET sea={len(tidal)} range_cm={max(tidal)-min(tidal):.2f}")
+                if outlet_cost or outlet_faces:
+                    heading=math.radians(end_yaw)
+                    direction=u.Vector(math.cos(heading),math.sin(heading),0.)
+                    stand(mouth-direction*950.)
+                    eye=mouth-direction*320.
+                    eye.z=island.get_actor_location().z+163.
+                    aim=mouth+direction*190.
+                    aim.z=island.get_actor_location().z
+                    lens=pawn.get_component_by_class(u.CameraComponent)
+                    lens.set_absolute(True,True,False)
+                    lens.set_world_location_and_rotation(eye,u.MathLibrary.find_look_at_rotation(eye,aim),False,True)
+                    pc.toggle_clean_view()
+                    island.set_editor_property("transition_seconds",4.)
+                    shot=3 if outlet_cost else 0
+                    assert island.select_face(shot)
+                    stage=90
+                    start=now
+                    return
                 if "-FluxAudit" in args:
                     # Inspect the actual interpolated game mesh. Count negative
                     # velocities against the net volume. cm^3/s -> m^3/s.
@@ -468,7 +492,43 @@ def tick(dt):
             stage=1
             return
         t=now-start
-        if stage==71:
+        if stage==90 and t>8.:
+            assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
+            target=island.get_editor_property("faces")[shot]
+            sample=island.climate_at(now)
+            for key in ("wind","swell","fog","light","moon","rain"):
+                assert abs(sample.get_editor_property(key)-target.get_editor_property(key))<.001,key
+            assert island.water_at(mouth,now).valid
+            u.log(f"GENESIS_TIDAL_VIEW face={shot} title={target.get_editor_property('title')} eye={eye} t={now:.4f}")
+            if outlet_cost:
+                send("CsvProfile START")
+                start=now
+                stage=91
+            else:
+                send("Shot")
+                stage=93
+        elif stage==91 and t>12.:
+            send("CsvProfile STOP")
+            assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
+            assert abs(island.wind_at(now).length()-17.709)<.01
+            stage=92
+        elif stage==92 and t>13.:
+            u.log("GENESIS_TIDAL_COST PASS")
+            finish()
+        elif stage==93 and t>10.1:
+            assert island.water_at(mouth,now).valid
+            send("Shot")
+            stage=94
+        elif stage==94 and t>10.8:
+            shot+=1
+            if shot==5:
+                u.log("GENESIS_TIDAL_FACES PASS")
+                finish()
+            else:
+                assert island.select_face(shot)
+                start=now
+                stage=90
+        elif stage==71:
             if not views:
                 u.log("GENESIS_DRAINAGE PASS transition")
                 finish()

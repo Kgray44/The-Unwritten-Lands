@@ -45,10 +45,10 @@ def surface(source,creek):
     return code
 
 
-def foam(source):
+def foam(source, porous=True):
     marker="float foam = saturate(FoamStrength*"
     assert source.count(marker)==1
-    return source.replace(marker,"""
+    code=source.replace(marker,"""
 // The outgoing thread cuts a dark lane through the breaker. Two
 // broken foam streaks ride the mixing edges on their way offshore.
 [branch] if (RiverJet.b>0. && BeachUV.x>-.9 && BeachUV.x<3.9) {
@@ -63,6 +63,20 @@ def foam(source):
     shoreFoam=shoreFoam*(1.-.66*jet)+mixing*(.28+.43*saturate(SwellGain));
 }
 """+marker)
+    if not porous:
+        return code
+    # Keep the master graph's existing wave displacement and distant surf.
+    # Use the fast and slow moving ripple bands to open small gaps in the
+    # white interiors before saturation. No new samples or additional clock.
+    tail="}\n"+marker
+    assert code.count(tail)==1
+    return code.replace(tail,"""
+    float shearMask=smoothstep(.0,.34,jet)*closeDetail;
+    float streakField=patches.z-.53*patches.y+.21*patches.x+.52*whiteEdge;
+    float gaps=1.-smoothstep(.12,.54,streakField+.07*wfShiver);
+    float jetWhite=smoothstep(.23,.77,FoamStrength*shoreFoam);
+    shoreFoam*=1.-.73*shearMask*jetWhite*gaps;
+"""+tail)
 
 
 def create():

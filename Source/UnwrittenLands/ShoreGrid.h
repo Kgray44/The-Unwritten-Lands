@@ -4,6 +4,37 @@
 
 namespace Coast
 {
+// Emit only when at least one edge is split. Both refinement passes use
+// the same winding and the same transition triangles.
+template<class Emit>
+bool ShoreFan(const int* v,const int* m,Emit&& emit)
+{
+    const int splits=(m[0]>=0)+(m[1]>=0)+(m[2]>=0);
+    if (!splits) return false;
+    if (splits==3)
+    {
+        emit(v[0],m[0],m[2]);
+        emit(v[1],m[1],m[0]);
+        emit(v[2],m[2],m[1]);
+        emit(m[0],m[1],m[2]);
+    }
+    else
+    {
+        // Rotate so the split edge comes first, with any other split next.
+        int j=0;
+        while (m[j]<0 || (splits==2 && m[(j+1)%3]<0)) ++j;
+        const int k=(j+1)%3, c=v[(j+2)%3];
+        emit(v[j],m[j],c);
+        if (splits==1) emit(m[j],v[k],c);
+        else
+        {
+            emit(m[j],v[k],m[k]);
+            emit(m[j],m[k],c);
+        }
+    }
+    return true;
+}
+
 // Each original edge has one owner, indexed by its smaller endpoint and
 // orientation. Adjacent triangles therefore share both topology and phase.
 // Provide 3 * Width * Width cache entries initialized to -1.
@@ -33,29 +64,7 @@ void ShoreGrid(const int* indices, int count, double limit, int* cache,
     {
         const int* v=indices+i;
         const int m[]={edge(v[0],v[1]),edge(v[1],v[2]),edge(v[2],v[0])};
-        const int splits=(m[0]>=0)+(m[1]>=0)+(m[2]>=0);
-        if (!splits) emit(v[0],v[1],v[2]);
-        else if (splits==3)
-        {
-            emit(v[0],m[0],m[2]);
-            emit(v[1],m[1],m[0]);
-            emit(v[2],m[2],m[1]);
-            emit(m[0],m[1],m[2]);
-        }
-        else
-        {
-            // Rotate so the split edge comes first, with any other split next.
-            int j=0;
-            while (m[j]<0 || (splits==2 && m[(j+1)%3]<0)) ++j;
-            const int k=(j+1)%3, c=v[(j+2)%3];
-            emit(v[j],m[j],c);
-            if (splits==1) emit(m[j],v[k],c);
-            else
-            {
-                emit(m[j],v[k],m[k]);
-                emit(m[j],m[k],c);
-            }
-        }
+        if (!ShoreFan(v,m,emit)) emit(v[0],v[1],v[2]);
     }
 }
 }

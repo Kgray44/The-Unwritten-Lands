@@ -1,10 +1,13 @@
 // Check the shipping adaptive topology, including transitions on alternate seeds.
-#include "../Source/UnwrittenLands/ShoreGrid.h"
+#include "../Source/UnwrittenLands/OutletGrid.h"
+#include "../Source/UnwrittenLands/CoastSwash.h"
+#include "../Source/UnwrittenLands/CoastRill.h"
 #include "../Source/UnwrittenLands/CoastSwell.h"
 #include "../Source/UnwrittenLands/CoastLandform.h"
 #include <cassert>
 #include <cstdio>
 #include <vector>
+#include <map>
 
 namespace
 {
@@ -25,13 +28,84 @@ void Trial(unsigned seed, double radius, double relief, int version=2)
         const double x=(i-128)*radius/128., y=(j-128)*radius/128.;
         v.push_back({x,y,-Coast::TerrainHeight(field,version,x,y)});
     }
-    Coast::ShoreGrid<W>(base.data(),int(base.size()),5.,cache.data(),
-        [&](int i){return v[i].d;},
-        [&](int a,int b,double d){
+    auto insert=[&](int a,int b,double d){
             v.push_back({(v[a].x+v[b].x)*.5,(v[a].y+v[b].y)*.5,d});
             assert(d==(v[a].d+v[b].d)*.5);
-            return int(v.size())-1;},
-        [&](int a,int b,int c){faces.push_back({a,b,c});});
+            return int(v.size())-1;};
+    auto emit=[&](int a,int b,int c){faces.push_back({a,b,c});};
+    Coast::ShoreGrid<W>(base.data(),int(base.size()),5.,cache.data(),
+        [&](int i){return v[i].d;},insert,emit);
+    if (version==5)
+    {
+        auto height=[&](int k){return -v.at(k).d*100.;};
+        Coast::Rill river;
+        river.Build(field,Coast::TraceCreek(field,5,true,height),height,true,true);
+        Coast::OutletGrid grid{0.,0.,.6,.8,radius/128.};
+        if (river.Count>=4)
+        {
+            const auto& tip=river.Path[river.Count-1];
+            const auto& up=river.Path[river.Count-4];
+            double len=std::hypot(tip.X-up.X,tip.Y-up.Y);
+            grid={tip.X,tip.Y,(tip.X-up.X)/len,(tip.Y-up.Y)/len,radius/128.};
+        }
+        else
+        {
+            for (const auto& p:v) if (std::abs(p.d)<.2) {grid.X=p.x; grid.Y=p.y; break;}
+        }
+        std::map<std::pair<int,int>,int> added;
+        auto mid=[&](int a,int b,int level){
+            const auto x=v[a],y=v[b];
+            const double d=.5*(x.d+y.d);
+            if (!grid.Split((x.x+y.x)*.5,(x.y+y.y)*.5,d,level)) return -1;
+            auto& index=added[std::minmax(a,b)];
+            if (!index) index=insert(a,b,d);
+            return index;
+        };
+        auto prior=std::move(faces);
+        faces.clear();
+        for (auto [a,b,c]:prior)
+            if (grid.Near(v[a].x,v[a].y)) grid.Refine(a,b,c,mid,emit);
+            else emit(a,b,c);
+        assert(!added.empty() && added.size()<10000);
+        // Compare linear interpolation of the WPO runup to its analytic
+        // value at identical horizontal locations in the mixing zone.
+        const Coast::Plume jet{grid.X,grid.Y,grid.U,grid.V,.23207};
+        auto error=[&](const std::vector<Face>& list){
+            std::vector<double> values;
+            bool sampled[41][21]={};
+            for (auto [i,j,k]:list)
+            {
+                const Point a=v[i],b=v[j],c=v[k];
+                if (!grid.Near(a.x,a.y)) continue;
+                for (int ix=0;ix<41;++ix)
+                for (int iy=-10;iy<=10;++iy)
+                {
+                    if (sampled[ix][iy+10]) continue;
+                    const double x=grid.X+grid.U*(ix*.25-2.)-grid.V*iy*.25;
+                    const double y=grid.Y+grid.V*(ix*.25-2.)+grid.U*iy*.25;
+                    const double z=(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+                    const double u=((x-a.x)*(c.y-a.y)-(y-a.y)*(c.x-a.x))/z;
+                    const double w=((b.x-a.x)*(y-a.y)-(b.y-a.y)*(x-a.x))/z;
+                    if(u<0. || w<0. || u+w>1.) continue;
+                    Point p{x,y,a.d*(1.-u-w)+b.d*u+c.d*w};
+                    if (p.d<-.65 || p.d>1.25) continue;
+                    sampled[ix][iy+10]=true;
+                    for(int frame=0;frame<24;++frame)
+                    {
+                        auto wave=[&](Point q){
+                            return jet.Crest(q.x,q.y,frame,Coast::Runup(q.x,q.y,frame,q.d,1.88),1.88);};
+                        values.push_back(100.*std::abs(wave(a)*(1.-u-w)+wave(b)*u+wave(c)*w-wave(p)));
+                    }
+                }
+            }
+            assert(values.size()>100);
+            std::sort(values.begin(),values.end());
+            return values[(95*values.size()-1)/100];
+        };
+        double before=error(prior),after=error(faces);
+        std::printf("outlet added=%zu runup_p95_cm=%.3f -> %.3f\n",added.size(),before,after);
+        assert(after<before);
+    }
     std::vector<std::uint64_t> edges;
     auto edge=[&](int a,int b){
         edges.push_back((std::uint64_t(std::min(a,b))<<32)|std::max(a,b));};
@@ -73,4 +147,7 @@ int main()
     Trial(87651,512.,84.);
     Trial(109,512.,84.,3);
     Trial(31,512.,84.,3);
+    Trial(1166,512.,84.,5);
+    Trial(109,256.,84.,5);
+    Trial(31,1024.,84.,5);
 }
