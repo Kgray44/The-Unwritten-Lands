@@ -111,6 +111,10 @@ def route(world,pc,pawn,kit):
         check(4,first if "-FreeGaze" in args else True)
         assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-39.598)<.1
         yield from tap("F")
+        if "-FieldSound" in args:
+            assert bool(kit.silent_shutter)==first
+            yield from tap("M")
+            assert bool(kit.silent_shutter)!=first
         yield from tap("Insert")
         yield from evidence()
         yield from shot()

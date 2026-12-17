@@ -5,9 +5,8 @@
 #include "Engine/Canvas.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
-#include "Engine/GameViewportClient.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "CanvasItem.h"
+#include "Sound/SoundWave.h"
 #if __has_include("../Camera/FreeGazeCamera.h")
 #include "../Camera/FreeGazeCamera.h"
 #define FIELD_HAS_COORDINATOR 1
@@ -266,6 +265,12 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     if (Action.State!=Phase::Viewing || !Applied) return;
     if (Fresh(D.Display) || Press(EKeys::Gamepad_FaceButton_Top)) Display=(Display+1)%3;
     if (Press(EKeys::Insert)) Grid=!Grid;
+    if (Fresh(D.ToggleSound) || Press(EKeys::Gamepad_DPad_Down))
+    {
+        bSilentShutter=!bSilentShutter;
+        if (bSilentShutter) Notice(TEXT("Silent shutter"));
+        else Notice(Click ? TEXT("Shutter sound on") : TEXT("Shutter sound unavailable"));
+    }
     if (Fresh(D.Reset)) Lens=Optics{};
     if (Fresh(D.WhiteBalance)) Lens.Kelvin=Lens.Kelvin==0 ? 3200 : Lens.Kelvin==3200 ? 5600 : Lens.Kelvin==5600 ? 7000 : 0;
     const int Step=int(Press(EKeys::MouseScrollUp)||Press(EKeys::Gamepad_DPad_Right))-

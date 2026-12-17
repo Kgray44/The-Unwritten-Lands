@@ -37,6 +37,7 @@ Launch the branch's UnwrittenLandsEditor with the project and `-FieldCamera`, th
 | Home | Reset optics |
 | Tab or gamepad face top | Brackets, minimal, finder off |
 | Insert | Thirds grid |
+| M or D-pad down | Toggle local shutter sound for this possession |
 
 Use the normal field menu's Photography album for optional review and field notes. Field actions yield to existing rebound physical keys. Right Shift avoids the default sprint key. The trial reads Wayfinder's reduced motion, scale, high contrast and initial grid. Tune field keys and grip defaults via UHandheldDefinition. The full Settings UI still requires the shared registration above.
 
@@ -69,3 +70,7 @@ Visual Fidelity and Optimization reviewed d7ba84f and f6f7345 on the same route.
 - PASS FCBuild16.log at ad69643da1a32ea8743a91342da2483842a1b6bc. FAIL FCWalk16.log with the fitted Wren Ridge Welt set. The route traveled 199.6 cm, started loading SM_FieldCamera and found Stowed when it expected Held. The log lacked key events. Duplicate final press is a hypothesis only.
 - PASS FCBuild18.log at a182d24e7c9828db092fde6fb00eff49a24d2b37 on refreshed Core b99563c. Keep the key latched across simultaneous press/release until a neutral sample. FieldEvidence now logs the camera key transitions and phase. The independent idle/held/finder timing fixture, paired PIE fixture and Five Faces route are in Equipment/Tests. No claim of successful calls from their presence.
 - NOT RUN on a182d24 for PIE so far. The shared window deferred for other work and then a live player. First next step is FieldWalk.py with -FieldCamera -FieldEvidence -FieldOptics -FieldFaces -FaceControls, a new local FCWalk log and the same primary lease. Check FIELD_STATE and FIELD_EDGE alongside the actual screenshots. Follow with -FieldFailure, paired, recovery and matched clean timing. Core 7da91c2 changes private creek helpers and leaves the consumed camera interfaces unchanged. Recheck in Core before any promotion.
+
+## Shutter feedback
+
+FieldShutter.py synthesizes an original lever, blade stop and spring catch with no sampled assets. PASS local 48 kHz mono PCM generation and replay of the same source, 9,120 samples, 190 ms, peak 20,500 of 32,767 and RMS −27.32 dBFS. The test WAV stays under ignored Local/Audio. An admitted dedicated editor with -AuthorFieldShutter and that script imports SW_FieldShutter once. Refuse replacement. The editor trial resolves the short wave on equip. A missing, looping or excessively long clip leaves the shutter silent. The sound marks a local request only. Verification still precedes saved feedback. Use -FieldSound to check mute on the first walk and re-enable on the second. The keyboard route cannot establish audible playback. This follow-up needs a fresh native build, asset import and playback review. The active game retained priority.

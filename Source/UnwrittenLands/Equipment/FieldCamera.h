@@ -11,6 +11,7 @@
 class AHorizonController;
 class UFieldCamera;
 class UStaticMeshComponent;
+class USoundWave;
 
 // Owned by the local player. Wayfinder may consume a completed record without
 // opening another store or changing the world save. No seed, path or peer RPC.
@@ -54,6 +55,9 @@ public:
     UPROPERTY(EditAnywhere, Category="Equipment") TSoftObjectPtr<UStaticMesh> Instrument =
         TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/UnwrittenLands/Equipment/SM_FieldCamera.SM_FieldCamera")));
     UPROPERTY(EditAnywhere, Category="Equipment") TObjectPtr<UMaterialInterface> Finish;
+    UPROPERTY(EditAnywhere, Category="Feedback") TSoftObjectPtr<USoundWave> ShutterClick;
+    UPROPERTY(EditAnywhere, Category="Feedback", meta=(ClampMin="0",ClampMax="1")) float ShutterGain = .55f;
+    UPROPERTY(EditAnywhere, Category="Controls") FKey ToggleSound = EKeys::M;
     UPROPERTY(EditAnywhere, Category="Grip") FName CarrySocket = TEXT("hand_r");
     UPROPERTY(EditAnywhere, Category="Grip") FVector HeldCm = FVector(35,3,32);
     UPROPERTY(EditAnywhere, Category="Grip") FVector RaisedCm = FVector(22,1,64);
@@ -102,6 +106,7 @@ public:
     FOnFieldViewIntent OnFieldViewIntent;
     UPROPERTY(EditDefaultsOnly, Category="Equipment") TObjectPtr<UHandheldDefinition> Definition;
     UPROPERTY(Transient, BlueprintReadOnly, Category="Equipment") TObjectPtr<UStaticMeshComponent> Prop;
+    UPROPERTY(Transient, BlueprintReadOnly, Category="Equipment") bool bSilentShutter = false;
     UPROPERTY(Transient, BlueprintReadOnly, Category="Equipment") int32 VerifiedPrints = 0;
     UFUNCTION(BlueprintPure, Category="Equipment") int32 CameraPhase() const { return int32(Action.State); }
     UFUNCTION(BlueprintCallable, Category="Equipment") void Interrupt();
@@ -128,6 +133,7 @@ private:
     TWeakObjectPtr<class AWaymarkHUD> Suppressed;
     void BeginFinderFrame();
     void EndFinderFrame();
+    UPROPERTY(Transient) TObjectPtr<USoundWave> Click;
     TSet<FKey> Latched;
     uint32 Prediction = 0;
     uint64 ShutterFrame = 0;

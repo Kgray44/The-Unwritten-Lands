@@ -14,6 +14,8 @@
 #include "Net/UnrealNetwork.h"
 #include "Camera/PlayerCameraManager.h"
 #include "UnrealClient.h"
+#include "Sound/SoundWave.h"
+#include "Misc/PackageName.h"
 
 using FieldKit::Intent;
 using FieldKit::Phase;
@@ -60,7 +62,15 @@ void UFieldCamera::BeginPlay()
     Super::BeginPlay();
     auto* Body=Cast<ACharacter>(GetOwner());
     if (!Body) { SetComponentTickEnabled(false); return; }
-    if (!Definition) Definition=NewObject<UHandheldDefinition>(this);
+    if (!Definition)
+    {
+        Definition=NewObject<UHandheldDefinition>(this);
+#if WITH_EDITOR
+        if (FParse::Param(FCommandLine::Get(),TEXT("FieldCamera")))
+            Definition->ShutterClick=TSoftObjectPtr<USoundWave>(FSoftObjectPath(
+                TEXT("/Game/UnwrittenLands/Equipment/SW_FieldShutter.SW_FieldShutter")));
+#endif
+    }
     LastPosition=Body->GetActorLocation();
     Body->ReceiveControllerChangedDelegate.AddUniqueDynamic(this,&UFieldCamera::DriverChanged);
     if (GetNetMode()!=NM_DedicatedServer)
@@ -138,6 +148,8 @@ void UFieldCamera::DriverChanged(APawn*,AController*,AController*)
     UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
     RenderHandle.Reset();
     Lens={};
+    Click=nullptr;
+    bSilentShutter=false;
     VerifiedPrints=Display=0;
     MessageUntil=0.;
     Driver.Reset();
@@ -183,6 +195,14 @@ void UFieldCamera::Select(Intent Next)
     if (Action.Goal==Next) return;
     if (Next!=Intent::Stowed && !PrepareProp()) { Notice(TEXT("Camera unavailable")); return; }
     if (Action.Goal==Intent::Raised) RefreshIntent(true);
+    // Resolve the optional, local one-shot on equip, never in the render callback.
+    if (Next==Intent::Held && Action.Goal==Intent::Stowed && Driver.IsValid() &&
+        !Click && !Definition->ShutterClick.IsNull() && Definition->ShutterGain>0.f &&
+        FPackageName::DoesPackageExist(Definition->ShutterClick.ToSoftObjectPath().GetLongPackageName()))
+    {
+        auto* Wave=Definition->ShutterClick.LoadSynchronous();
+        if (Wave && !Wave->IsLooping() && Wave->GetDuration()>0.f && Wave->GetDuration()<=.4f) Click=Wave;
+    }
     if (Next!=Intent::Raised) Release();
     else { ++ViewGeneration; NextHint=0.; }
     Action.Set(Next);

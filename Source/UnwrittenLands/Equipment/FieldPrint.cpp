@@ -8,6 +8,8 @@
 #include "Camera/PlayerCameraManager.h"
 #include "HAL/FileManager.h"
 #include "ImageUtils.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundWave.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 
@@ -93,6 +95,9 @@ void UFieldCamera::Rendered(FViewport* Viewport)
     }
     PendingPath=FScreenshotRequest::GetFilename();
     Draft.Filename=FPaths::GetCleanFilename(PendingPath);
+    // Feedback acknowledges the shutter. Only the decoder can confirm a save.
+    if (Click && !bSilentShutter && FMath::IsFinite(Definition->ShutterGain) && Definition->ShutterGain>0.f)
+        UGameplayStatics::PlaySound2D(this,Click,FMath::Min(Definition->ShutterGain,1.f),1.f,0.f,nullptr,PC,false);
     Notice(TEXT("Checking photograph"));
 }
 
