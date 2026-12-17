@@ -1,13 +1,14 @@
 #pragma once
 
 #include "WayfinderHUD.h"
+#include "Containers/Ticker.h"
 #include "WayfinderPreferences.h"
 #include "Widgets/SCompoundWidget.h"
 
 enum class EFieldPage : uint8
 {
     Home, Journal, Settings, Together, Confirm, Working, Receipt, Notes, Write, Read,
-    Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens
+    Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look
 };
 
 enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier };
@@ -78,15 +79,16 @@ private:
     void RunVisit(EWayfinderVisit Operation, FString Slot = {});
     int32 Offset = 0;
     EWayfinderVisit Travel = EWayfinderVisit::Latest;
-    TWeakPtr<FActiveTimerHandle> RequestTimer;
+    FTSTicker::FDelegateHandle RequestTimer;
     int32 HomeRow = 0;
     FWayfinderOptions Draft;
     void Settings();
     void OptionsPage();
     void LensPage();
     void LeaveLens();
-    EActiveTimerReturnType CheckShot(double, float);
+    bool CheckShot(float);
     FString ShotPath, PhotoRecord;
+    FTSTicker::FDelegateHandle PhotoTimer;
     double ShotTime = 0.;
     void Developer();
     void Inspect();
@@ -110,9 +112,9 @@ private:
     void FinishPreview(bool Keep);
     void Preview();
     void ReadVideo();
-    EActiveTimerReturnType RevertTimer(double, float);
+    bool RevertTimer(float);
     TSharedPtr<class STextBlock> Description;
-    TWeakPtr<FActiveTimerHandle> Countdown;
+    FTSTicker::FDelegateHandle Countdown;
 public:
     void Cleanup();
 private:
@@ -127,7 +129,7 @@ private:
     EActiveTimerReturnType Reveal(double, float);
     double Opened = 0.;
     void Result(FString Text);
-    EActiveTimerReturnType CommitVisit(double, float);
+    bool CommitVisit(float);
     FString Destination;
     TArray<TSharedPtr<class SBorder>> Highlights;
     TArray<TSharedPtr<class STextBlock>> Markers;

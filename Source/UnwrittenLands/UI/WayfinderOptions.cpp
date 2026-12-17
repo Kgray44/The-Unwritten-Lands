@@ -1,5 +1,6 @@
 #include "WayfinderMenu.h"
 #include "AudioDevice.h"
+#include "Sound/SoundWave.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/GameUserSettings.h"
@@ -19,22 +20,25 @@ void SWayfinderMenu::OptionsPage()
             SaveError.Reset();
             Show(Next);
         };
-        Add(TEXT("Audio"), [Open]{ Open(EFieldPage::Audio); });
+        const int32 Volume = Session->Preferences->Options.Master;
+        Add(TEXT("Audio"), [Open]{ Open(EFieldPage::Audio); }, Volume < 0 ? TEXT("Game mix") : FString::Printf(TEXT("%d%%"),Volume));
         if (Device)
         {
             Add(TEXT("Graphics"), [this]{
                 OriginalLevels = Levels = Scalability::GetQualityLevels();
                 QualityPage = 0;
                 Show(EFieldPage::Graphics);
-            });
-            Add(TEXT("Display"), [this]{ ReadVideo(); Show(EFieldPage::Display); });
+            }, TEXT("Scene & detail"));
+            Add(TEXT("Display"), [this]{ ReadVideo(); Show(EFieldPage::Display); }, TEXT("Screen & frame rate"));
         }
         else
         {
             Add(TEXT("Graphics"), nullptr, TEXT("Standalone"));
             Add(TEXT("Display"), nullptr, TEXT("Standalone"));
         }
-        Add(TEXT("Camera"), [Open]{ Open(EFieldPage::Camera); });
+        Add(TEXT("Camera"), [Open]{ Open(EFieldPage::Camera); },
+            Session->PC->LocalWalkState().bFirstPerson ? TEXT("First person") : TEXT("Third person"));
+        Add(TEXT("Look sensitivity"), [Open]{ Open(EFieldPage::Look); }, TEXT("Mouse & controller"));
         Add(TEXT("Controls"), [Open]{ Open(EFieldPage::Controls); });
         Add(TEXT("Interface"), [Open]{ Open(EFieldPage::Interface); }, TEXT("Accessibility"));
 #if !UE_BUILD_SHIPPING
@@ -59,18 +63,60 @@ void SWayfinderMenu::OptionsPage()
     if (Page == EFieldPage::Audio)
     {
         Title = TEXT("Audio");
-        Detail = TEXT("Master volume affects this game only. Wind, surf, showers and footsteps share the coastal mix.");
+        Detail = TEXT("Each level adjusts the local mix. The weather and your surroundings still shape what you hear.");
         if (!Game || !Session->PC->GetWorld()->GetAudioDevice())
         {
             Add(TEXT("Master volume"), nullptr, Game ? TEXT("No audio device") : TEXT("Standalone"));
             Add(TEXT("Back"), [this]{ Back(); });
             return;
         }
-        Choice(TEXT("Master volume"), [this](int32 D){
-            Draft.Master = Cycle<int32>({0,10,20,30,40,50,60,70,80,90,100}, Draft.Master < 0 ? 100 : Draft.Master, D);
+        auto Channel = [this](FString Name, int32& Value){
+            Choice(Name, [this,&Value](int32 D){
+                Value = FMath::Clamp((Value < 0 ? 100 : Value) + D*5,0,100);
+                Show(Page, Focus);
+            }, FString::Printf(TEXT("%d%%"), Value < 0 ? 100 : Value));
+        };
+        Channel(TEXT("Master volume"), Draft.Master);
+        if (auto* Island = Session->Island())
+        {
+            if (Cast<USoundWave>(Island->Boughs)) Channel(TEXT("Wind"), Draft.Wind);
+            if (Cast<USoundWave>(Island->Swash)) Channel(TEXT("Surf"), Draft.Surf);
+            if (Cast<USoundWave>(Island->Showers)) Channel(TEXT("Rain"), Draft.Rain);
+            if (Cast<USoundWave>(Island->Splash) || Island->Treads.ContainsByPredicate([](const auto& Sound){
+                return Cast<USoundWave>(Sound.Get()) != nullptr;
+            })) Channel(TEXT("Footsteps & splashes"), Draft.Steps);
+        }
+        Add(TEXT("Reset volume"), [this]{
+            Draft.Master = Draft.Wind = Draft.Surf = Draft.Rain = Draft.Steps = 100;
             Show(Page,Focus);
-        }, Draft.Master < 0 ? TEXT("Game default") : FString::Printf(TEXT("%d%%"), Draft.Master));
-        Add(TEXT("Reset volume"), [this]{ Draft.Master = 100; Show(Page,Focus); });
+        });
+    }
+    else if (Page == EFieldPage::Look)
+    {
+        Title = TEXT("Look sensitivity");
+        Detail = TEXT("Applies to the walking camera. The extra dead zone filters small right-stick movements after input mapping.");
+        auto Speed = [this](FString Label, int32& Value){
+            Choice(Label, [this,&Value](int32 D){
+                Value = FMath::Clamp(Value + D*5,25,200);
+                Show(Page,Focus);
+            }, FString::Printf(TEXT("%d%%"),Value));
+        };
+        Speed(TEXT("Mouse"), Draft.Mouse);
+        Add(TEXT("Invert mouse Y"), [this]{ Draft.InvertMouse = !Draft.InvertMouse; Show(Page,Focus); },
+            Draft.InvertMouse ? TEXT("On") : TEXT("Off"));
+        Speed(TEXT("Right stick"), Draft.Stick);
+        Add(TEXT("Invert stick Y"), [this]{ Draft.InvertStick = !Draft.InvertStick; Show(Page,Focus); },
+            Draft.InvertStick ? TEXT("On") : TEXT("Off"));
+        Choice(TEXT("Extra dead zone"), [this](int32 D){
+            Draft.DeadZone = FMath::Clamp(Draft.DeadZone+D*5,0,40);
+            Show(Page,Focus);
+        },FString::Printf(TEXT("%d%%"),Draft.DeadZone));
+        Add(TEXT("Reset look"), [this]{
+            Draft.Mouse = Draft.Stick = 100;
+            Draft.InvertMouse = Draft.InvertStick = false;
+            Draft.DeadZone = 0;
+            Show(Page,Focus);
+        });
     }
     else
     {

@@ -17,5 +17,6 @@ public:
     float Iris = 4.f;
     float Compensation = 0.f;
     void ResetOptics();
+    virtual bool ProcessViewRotation(AActor* Target, float Dt, FRotator& Rotation, FRotator& Delta) override;
     virtual bool ModifyCamera(float DeltaTime, FMinimalViewInfo& InOutPOV) override;
 };

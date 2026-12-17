@@ -17,6 +17,9 @@ bool FWayfinderPreferencesTest::RunTest(const FString&)
     Original.FieldOfView = 75;
     Original.Master = 80;
     Original.Blur = 30;
+    Original.Wind = 40;
+    Original.Stick = 125;
+    Original.InvertMouse = true;
     TestTrue(TEXT("Round trip"), FWayfinderOptions::Decode(Original.Encode(),Decoded));
     TestEqual(TEXT("All fields"), Decoded.Encode(), Original.Encode());
     for (const auto* Corrupt : {TEXT(""), TEXT("Wayfinder/3 1 115 0 0 0"), TEXT("Wayfinder/1 3 115 0 0 0"),
@@ -29,6 +32,9 @@ bool FWayfinderPreferencesTest::RunTest(const FString&)
     TestTrue(TEXT("Compatible earlier profile"), FWayfinderOptions::Decode(TEXT("Wayfinder/1 1 115 0 1 0"),Decoded));
     TestEqual(TEXT("Earlier profile leaves audio alone"), Decoded.Master,-1);
     TestEqual(TEXT("Earlier profile leaves camera alone"), Decoded.FieldOfView,0);
+    TestTrue(TEXT("Core daylight profile"), FWayfinderOptions::Decode(TEXT("Wayfinder/3 1 115 0 1 0 80 75 10 -7"), Decoded));
+    TestEqual(TEXT("Preserve daylight"), Decoded.DaylightTenths, -7);
+    TestEqual(TEXT("Existing mix"), Decoded.Wind, 100);
     return true;
 }
 #endif

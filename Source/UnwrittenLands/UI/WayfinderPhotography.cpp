@@ -34,16 +34,16 @@ void SWayfinderMenu::LensPage()
             if (Sample.bValid)
                 PhotoRecord += FString::Printf(TEXT("   ·   wind %.1f m/s   ·   rain %.0f%%"), Sample.Wind.Size(),Sample.Rain*100.f);
         }
-        RegisterActiveTimer(.2f, FWidgetActiveTimerDelegate::CreateSP(this,&SWayfinderMenu::CheckShot));
+        PhotoTimer = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateSP(this, &SWayfinderMenu::CheckShot),.2f);
         Reopen(TEXT("Checking capture…"));
     });
     Choice(TEXT("Field of view"), [this](int32 D){
         auto& Angle = Session->Lens->Angle;
-        Angle = Cycle<int32>({0,20,30,40,50,60,70,80,90,100,110},Angle,D);
+        Angle = Cycle<int32>({20,30,40,50,60,70,0,80,90,100,110},Angle,D);
         Reopen({});
     }, Lens->Angle ? FString::Printf(TEXT("%d°"), Lens->Angle) : TEXT("Current"));
     Choice(TEXT("Focus distance"), [this](int32 D){
-        const TArray<int32> Distances = {0,1,2,3,5,10,20,50,100,200};
+        const TArray<int32> Distances = {1,2,0,3,5,10,20,50,100,200};
         auto& Distance = Session->Lens->FocusMetres;
         Distance = Cycle(Distances,Distance,D);
         Reopen({});
@@ -72,19 +72,21 @@ void SWayfinderMenu::LensPage()
     Add(TEXT("Back"), [this]{ Back(); });
 }
 
-EActiveTimerReturnType SWayfinderMenu::CheckShot(double, float)
+bool SWayfinderMenu::CheckShot(float)
 {
-    if (ShotPath.IsEmpty() || Page != EFieldPage::Lens || !Session->HUD.IsValid()) return EActiveTimerReturnType::Stop;
+    if (ShotPath.IsEmpty() || Page != EFieldPage::Lens || !Session->HUD.IsValid()) return false;
     const bool Saved = IFileManager::Get().FileSize(*ShotPath) > 0;
-    if (!Saved && FPlatformTime::Seconds() - ShotTime < 5.) return EActiveTimerReturnType::Continue;
+    if (!Saved && FPlatformTime::Seconds() - ShotTime < 5.) return true;
     ShotPath.Reset();
     if (!Saved) PhotoRecord.Reset();
     Reopen(Saved ? TEXT("Photograph saved in Screenshots.") : TEXT("Could not verify the photograph."));
-    return EActiveTimerReturnType::Stop;
+    return false;
 }
 
 void SWayfinderMenu::LeaveLens()
 {
+    FTSTicker::RemoveTicker(PhotoTimer);
+    PhotoTimer.Reset();
     if (!ShotPath.IsEmpty()) PhotoRecord.Reset();
     ShotPath.Reset();
     if (Session->HUD.IsValid()) Session->HUD->Viewfinder(false);

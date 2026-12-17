@@ -16,6 +16,17 @@ struct FWayfinderOptions
     int32 Master = -1;
     int32 FieldOfView = 0;
     int32 Blur = -1;
+    static constexpr int32 DefaultDaylight = -5;
+    int32 DaylightTenths = DefaultDaylight;
+    int32 Wind = 100;
+    int32 Surf = 100;
+    int32 Rain = 100;
+    int32 Steps = 100;
+    int32 Mouse = 100;
+    int32 Stick = 100;
+    int32 DeadZone = 0;
+    bool InvertMouse = false;
+    bool InvertStick = false;
     static bool Decode(const FString& Text, FWayfinderOptions& Out);
     FString Encode() const;
 };
@@ -29,7 +40,9 @@ public:
     void ReadProfile();
     bool Apply(const FWayfinderOptions& Draft);
     FString Directory() const;
-    void ApplyAudio() const;
+    void ApplyAudio();
+    void ReleaseAudio();
+    TSet<FName> Trimmed;
     FWayfinderOptions Options;
     bool CanWrite = true;
 private:

@@ -149,7 +149,7 @@ void SWayfinderMenu::BuildPage()
                 });
             });
         Detail = !Ready ? TEXT("Waiting for a landing. You can return to the world at any time.")
-            : Solo && !HasSave ? TEXT("No waymarks yet. Press K on dry ground to save a place.")
+            : Solo && !HasSave ? TEXT("Press K on dry ground to save your first waymark.")
             : Solo ? TEXT("Save a waymark before leaving to remember this spot.")
             : TEXT("The world keeps moving. Waymarks are available in solo play.");
         break;
@@ -192,6 +192,7 @@ void SWayfinderMenu::BuildPage()
         Notes();
         break;
     case EFieldPage::Settings:
+    case EFieldPage::Look:
     case EFieldPage::Audio:
     case EFieldPage::Camera:
     case EFieldPage::Controls:
@@ -252,7 +253,7 @@ void SWayfinderMenu::RunVisit(EWayfinderVisit Operation, FString Slot)
         Travel = Operation;
         Destination = Slot;
         Show(EFieldPage::Working);
-        RequestTimer = RegisterActiveTimer(.12f, FWidgetActiveTimerDelegate::CreateSP(this, &SWayfinderMenu::CommitVisit));
+        RequestTimer = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateSP(this, &SWayfinderMenu::CommitVisit),.12f);
     };
     if (Save)
     {
@@ -267,11 +268,11 @@ void SWayfinderMenu::RunVisit(EWayfinderVisit Operation, FString Slot)
         ? TEXT("Begin New Journey") : TEXT("Travel"), Start);
 }
 
-EActiveTimerReturnType SWayfinderMenu::CommitVisit(double, float)
+bool SWayfinderMenu::CommitVisit(float)
 {
     RequestTimer.Reset();
     if (Page != EFieldPage::Working || !Session->HUD.IsValid() || !Session->HUD->IsFieldMenuOpen())
-        return EActiveTimerReturnType::Stop;
+        return false;
     if (!Session->Solo()) Result(TEXT("No solo landing available. No request sent."));
     else
     {
@@ -280,7 +281,7 @@ EActiveTimerReturnType SWayfinderMenu::CommitVisit(double, float)
         if (State.bJourneySucceeded) Offset = 0;
         Result(State.JourneyMessage);
     }
-    return EActiveTimerReturnType::Stop;
+    return false;
 }
 
 void SWayfinderMenu::Result(FString Text)
@@ -293,7 +294,7 @@ void SWayfinderMenu::Back()
 {
     if (!Session->HUD.IsValid()) return;
     const auto KeepAlive = SharedThis(this);
-    if (auto Timer = RequestTimer.Pin()) UnRegisterActiveTimer(Timer.ToSharedRef());
+    FTSTicker::RemoveTicker(RequestTimer);
     RequestTimer.Reset();
     Pending = nullptr;
     if (Page == EFieldPage::Home) Session->HUD->CloseFieldMenu();
@@ -310,7 +311,7 @@ void SWayfinderMenu::Back()
         Show(EFieldPage::Developer, Tool);
     else if (Page == EFieldPage::Interface || Page == EFieldPage::Developer || Page == EFieldPage::Controls ||
              Page == EFieldPage::Graphics || Page == EFieldPage::Display || Page == EFieldPage::Audio ||
-             Page == EFieldPage::Camera) Show(EFieldPage::Settings, Category);
+             Page == EFieldPage::Look || Page == EFieldPage::Camera) Show(EFieldPage::Settings, Category);
     else Show(EFieldPage::Home, HomeRow);
 }
 
@@ -339,7 +340,7 @@ void SWayfinderMenu::FocusRow(int32 Index)
         Markers[I]->SetText(I == Focus ? FText::FromString(TEXT("◆")) : FText::GetEmpty());
         Highlights[I]->SetBorderBackgroundColor(I == Focus ?
             FLinearColor(HUD->Brass.R, HUD->Brass.G, HUD->Brass.B, .15f) : FLinearColor::Transparent);
-        Names[I]->SetColorAndOpacity(I == Focus ? HUD->Brass : (Page == EFieldPage::Interface ? Draft : Session->Preferences->Options).HighContrast ? FLinearColor::White : HUD->Paper);
+        if (Rows[I].Execute) Names[I]->SetColorAndOpacity(I == Focus ? HUD->Brass : (Page == EFieldPage::Interface ? Draft : Session->Preferences->Options).HighContrast ? FLinearColor::White : HUD->Paper);
     }
 }
 

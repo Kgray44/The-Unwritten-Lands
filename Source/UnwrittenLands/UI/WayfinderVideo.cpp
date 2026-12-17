@@ -75,28 +75,28 @@ void SWayfinderMenu::Preview()
     PreviewEnds = FPlatformTime::Seconds() + 15.;
     UGameUserSettings::RequestResolutionChange(PendingSize.X, PendingSize.Y, PendingMode, false);
     Show(EFieldPage::KeepDisplay);
-    Countdown = RegisterActiveTimer(.25f, FWidgetActiveTimerDelegate::CreateSP(this, &SWayfinderMenu::RevertTimer));
+    Countdown = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateSP(this, &SWayfinderMenu::RevertTimer),.25f);
 }
 
-EActiveTimerReturnType SWayfinderMenu::RevertTimer(double, float)
+bool SWayfinderMenu::RevertTimer(float)
 {
-    if (!PreviewDisplay) return EActiveTimerReturnType::Stop;
+    if (!PreviewDisplay) return false;
     if (FPlatformTime::Seconds() >= PreviewEnds || !Session->HUD.IsValid())
     {
         Countdown.Reset();
         FinishPreview(false);
         Show(EFieldPage::Settings, Category);
-        return EActiveTimerReturnType::Stop;
+        return false;
     }
     if (Description && Page == EFieldPage::KeepDisplay)
         Description->SetText(FText::FromString(FString::Printf(TEXT("Reverting automatically in %d seconds."),
             FMath::Max(0,FMath::CeilToInt32(PreviewEnds-FPlatformTime::Seconds())))));
-    return EActiveTimerReturnType::Continue;
+    return true;
 }
 
 void SWayfinderMenu::FinishPreview(bool Keep)
 {
-    if (auto Timer = Countdown.Pin()) UnRegisterActiveTimer(Timer.ToSharedRef());
+    FTSTicker::RemoveTicker(Countdown);
     Countdown.Reset();
     if (!GEngine) return;
     auto* Settings = GEngine->GetGameUserSettings();
@@ -125,7 +125,7 @@ void SWayfinderMenu::Cleanup()
 {
     if (Page == EFieldPage::Lens) LeaveLens();
     if (PreviewDisplay) FinishPreview(false);
-    if (auto Timer = RequestTimer.Pin()) UnRegisterActiveTimer(Timer.ToSharedRef());
+    FTSTicker::RemoveTicker(RequestTimer);
     RequestTimer.Reset();
 }
 
@@ -149,8 +149,8 @@ void SWayfinderMenu::Graphics()
             Levels.ShadowQuality = Levels.EffectsQuality = Levels.ReflectionQuality =
                 Levels.GlobalIlluminationQuality = Levels.PostProcessQuality = Level;
             Show(Page,Focus);
-        }, Preset == 1 ? TEXT("Performance") : Preset == 2 ? TEXT("Balanced") :
-            Preset == 3 ? TEXT("High") : TEXT("Custom"));
+        }, Preset == 1 ? TEXT("Medium") : Preset == 2 ? TEXT("High") :
+            Preset == 3 ? TEXT("Epic") : TEXT("Custom"));
         Group(TEXT("Shadows"), Levels.ShadowQuality);
         Group(TEXT("Lighting"), Levels.GlobalIlluminationQuality);
         Group(TEXT("Reflections"), Levels.ReflectionQuality);

@@ -11,6 +11,32 @@ void UWayfinderLens::ResetOptics()
     Compensation = 0.f;
 }
 
+bool UWayfinderLens::ProcessViewRotation(AActor* Target, float, FRotator&, FRotator& Delta)
+{
+    const auto* PC = CameraOwner ? CameraOwner->GetOwningPlayerController() : nullptr;
+    if (!Profile.IsValid() || !PC || !Target || Target != PC->GetPawn() || Photographing) return false;
+    const auto& O = Profile->Options;
+    if (O.Mouse==100 && O.Stick==100 && !O.DeadZone && !O.InvertMouse && !O.InvertStick) return false;
+    float MX, MY, X, Y;
+    PC->GetInputMouseDelta(MX, MY);
+    PC->GetInputAnalogStickState(EControllerAnalogStick::CAS_RightStick, X, Y);
+    const float Radius = FMath::Sqrt(X*X+Y*Y);
+    // Enhanced Input has already combined the devices. Give an active
+    // mouse priority when someone is using both in the same frame.
+    if (!FMath::IsNearlyZero(MX) || !FMath::IsNearlyZero(MY))
+    {
+        Delta.Yaw *= O.Mouse*.01;
+        Delta.Pitch *= O.Mouse*(O.InvertMouse ? -.01 : .01);
+    }
+    else if (Radius > 0.f)
+    {
+        const double Gain = Radius <= O.DeadZone*.01f ? 0. : O.Stick*.01;
+        Delta.Yaw *= Gain;
+        Delta.Pitch *= O.InvertStick ? -Gain : Gain;
+    }
+    return false;
+}
+
 bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
 {
     if (!Profile.IsValid() || !CameraOwner || !CameraOwner->GetOwningPlayerController()) return false;

@@ -133,6 +133,7 @@ void AWayfinderHUD::EndPlay(const EEndPlayReason::Type Reason)
     GetWorldTimerManager().ClearTimer(ArrivalTimer);
     if (Session && Session->PC.IsValid()) Session->PC->GetOnNewPawnNotifier().RemoveAll(this);
     ReleaseMenu(Reason != EEndPlayReason::Quit);
+    if (Session && Session->Preferences.IsValid()) Session->Preferences->ReleaseAudio();
     if (Session && Session->Lens.IsValid() && Session->PC.IsValid() && Session->PC->PlayerCameraManager)
         Session->PC->PlayerCameraManager->RemoveCameraModifier(Session->Lens.Get());
     Session.Reset();

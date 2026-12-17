@@ -18,7 +18,10 @@ void SWayfinderMenu::ComposeEditor(const TSharedRef<SVerticalBox>& Book)
     [
         SAssignNew(Editor, SEditableTextBox)
         .Font(FCoreStyle::GetDefaultFontStyle("Regular",16))
-        .HintText(FText::FromString(TEXT("What did you notice?")))
+        .Padding(FMargin(14,12))
+        .ForegroundColor(Session->HUD->Paper)
+        .BackgroundColor(Session->HUD->SlateSea)
+        .HintText(FText::FromString(TEXT("Write an observation…")))
         .Text(FText::FromString(DraftNote))
         .ClearKeyboardFocusOnCommit(false)
         .OnTextChanged_Lambda([Weak=SharedThis(this).ToWeakPtr()](const FText& Text){

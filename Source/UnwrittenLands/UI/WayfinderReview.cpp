@@ -121,6 +121,52 @@ bool AWayfinderHUD::ReviewStep(float)
         ++ReviewIndex;
         return true;
     }
+    if (FParse::Param(FCommandLine::Get(), TEXT("WayfinderOptions")))
+    {
+        auto* Profile = Session->Preferences.Get();
+        if (!Profile) return Fail();
+        auto Lower = [&](const TCHAR* Name){
+            if (!Go(Name)) return false;
+            Key(EKeys::Left);
+            return true;
+        };
+        switch (ReviewIndex)
+        {
+        case 0:
+            if (!Go(TEXT("Settings")) || !Go(TEXT("Audio")) || !Lower(TEXT("Master volume")) ||
+                !Lower(TEXT("Wind")) || !Lower(TEXT("Surf")) || !Lower(TEXT("Rain")) ||
+                !Lower(TEXT("Footsteps & splashes"))) return Fail();
+            break;
+        case 1: Shot(TEXT("Mix")); break;
+        case 2:
+            if (!Go(TEXT("Apply")) || Profile->Trimmed.Num() < 4 || !Go(TEXT("Look sensitivity")) ||
+                !Go(TEXT("Mouse")) || !Go(TEXT("Right stick")) || !Go(TEXT("Invert mouse Y")) ||
+                !Go(TEXT("Extra dead zone"))) return Fail();
+            break;
+        case 3: Shot(TEXT("Look")); break;
+        case 4:
+            if (!Go(TEXT("Apply")) || !Go(TEXT("Camera")) || !Go(TEXT("Field of view")) ||
+                !Go(TEXT("Cancel")) || !Go(TEXT("Interface")) || !Go(TEXT("Reset interface")) || !Go(TEXT("Apply"))) return Fail();
+            Profile->ReadProfile();
+            if (Profile->Options.Master != 95 || Profile->Options.Wind != 95 || Profile->Options.Stick != 105 ||
+                !Profile->Options.InvertMouse || Profile->Options.FieldOfView || Profile->Options.DeadZone != 5 ||
+                Profile->Trimmed.Num() < 4 || !Go(TEXT("Graphics")) || !Go(TEXT("More detail settings")) ||
+                !Go(TEXT("Textures")) || !Go(TEXT("Reset changes"))) return Fail();
+            break;
+        case 5: Shot(TEXT("Detail")); break;
+        case 6:
+            if (!Go(TEXT("Cancel")) || !Go(TEXT("Display")) || !Go(TEXT("Frame limit")) ||
+                !Go(TEXT("Reset changes")) || !Go(TEXT("Cancel")) || !Go(TEXT("Audio")) ||
+                !Go(TEXT("Reset volume")) || !Go(TEXT("Apply")) || !Profile->Trimmed.IsEmpty()) return Fail();
+            break;
+        default:
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS options"));
+            FPlatformMisc::RequestExit(false);
+            return false;
+        }
+        ++ReviewIndex;
+        return true;
+    }
     if (FParse::Param(FCommandLine::Get(), TEXT("WayfinderOptics")))
     {
         switch (ReviewIndex)
@@ -178,7 +224,7 @@ bool AWayfinderHUD::ReviewStep(float)
         static const EFieldPage Pages[] = {EFieldPage::Home, EFieldPage::Settings, EFieldPage::Audio, EFieldPage::Graphics,
             EFieldPage::Display, EFieldPage::Camera, EFieldPage::Controls, EFieldPage::Interface, EFieldPage::Developer,
             EFieldPage::Weather, EFieldPage::Faces, EFieldPage::Inspect, EFieldPage::Journal, EFieldPage::Notes,
-            EFieldPage::Write, EFieldPage::Together, EFieldPage::Lens};
+            EFieldPage::Write, EFieldPage::Together, EFieldPage::Lens, EFieldPage::Look, EFieldPage::Graphics};
         const int32 Index = ReviewIndex/2;
         if (Index == UE_ARRAY_COUNT(Pages))
         {
@@ -201,6 +247,7 @@ bool AWayfinderHUD::ReviewStep(float)
                 if (!Go(TEXT("Through the Lens"))) return Fail();
             }
             else Menu->Show(Pages[Index]);
+            if (Index == 18 && !Go(TEXT("More detail settings"))) return Fail();
         }
         ++ReviewIndex;
         return true;
