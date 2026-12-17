@@ -31,6 +31,10 @@ def observe(dt):
             now = u.GameplayStatics.get_time_seconds(route.editor.get_game_world())
             pc = first.get_controller()
             elapsed = now-when
+            if foot_shots:
+                pc.set_control_rotation(rotation)
+                foot_look = None
+                return
             if elapsed < .08:
                 return
             if elapsed < .38:
@@ -39,8 +43,6 @@ def observe(dt):
             assert abs((pc.get_control_rotation().pitch+79.+180.)%360.-180.) < .5
             u.SystemLibrary.execute_console_command(route.editor.get_game_world(), "Shot", pc)
             u.log(f"EMBODY_FOOTLOOK stage={stage} pitch=-79")
-            pc.set_control_rotation(rotation)
-            foot_look = None
             foot_shots += 1
             return
         if stage not in (2, 4, 6, 9, 12) or stage in sampled:
