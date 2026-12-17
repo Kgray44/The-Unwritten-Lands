@@ -203,6 +203,7 @@ private:
     void VerifyPrint(TArray<FColor>&& Integrated);
 #if WITH_EDITOR
     TSharedPtr<struct FFieldStudy> Study;
+    bool FinishingStudy=false;
     void StopStudy();
     void SampleStudy(FViewport* Viewport);
     bool StartStudy(AHorizonController& PC);

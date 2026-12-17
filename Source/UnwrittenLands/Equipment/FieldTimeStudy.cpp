@@ -17,13 +17,20 @@ struct FFieldStudy
 {
     FieldKit::TimedExposure Exposure;
     TArray<FColor> Frame;
-    double First=0.,Previous=0.,ReadMs=0.,WorstMs=0.,Gap=0.;
+    double First=0.,Previous=0.,ReadMs=0.,WorstMs=0.,Gap=0.,BlendMs=0.,WorstBlendMs=0.;
 };
 
 bool UFieldCamera::StartStudy(AHorizonController& PC)
 {
     if (!FApp::IsUnattended() || !FParse::Param(FCommandLine::Get(),TEXT("FieldTimeStudy")) ||
         !PC.IsInputKeyDown(EKeys::RightShift)) return false;
+    if (GetNetMode()!=NM_Standalone)
+    {
+        Action.Finish(PendingId);
+        PendingId=0;
+        Notice(TEXT("Use a solo study session"));
+        return true;
+    }
     Study=MakeShared<FFieldStudy>();
     if (!Study->Exposure.Open(PendingId,OutputSize.X,OutputSize.Y,10.))
     {
@@ -37,6 +44,14 @@ bool UFieldCamera::StartStudy(AHorizonController& PC)
 
 void UFieldCamera::StopStudy()
 {
+    if (FinishingStudy)
+    {
+        FinishingStudy=false;
+        Action.Finish(PendingId);
+        PendingId=0;
+        PendingPath.Reset();
+        UE_LOG(LogTemp,Display,TEXT("FIELD_TIME cancelled during processing"));
+    }
     if (!Study) return;
     UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
     RenderHandle.Reset();
@@ -90,9 +105,13 @@ void UFieldCamera::SampleStudy(FViewport* Viewport)
     S.Previous=Now;
     auto* Bytes=reinterpret_cast<uint8*>(S.Frame.GetData());
     const int64 Count=int64(S.Frame.Num())*4;
+    const double Blending=FPlatformTime::Seconds();
     const auto Status=S.Exposure.Sample(PendingId,Now,OutputSize.X,OutputSize.Y,Bytes,Count);
+    const double Cost=1000.*(FPlatformTime::Seconds()-Blending);
+    S.BlendMs+=Cost;
+    S.WorstBlendMs=FMath::Max(Cost,S.WorstBlendMs);
     using Result=FieldKit::TimedExposure::Result;
-    if (Status==Result::Rejected || Read>100.) { StopStudy(); return; }
+    if (Status==Result::Rejected || Read+Cost>100.) { StopStudy(); return; }
     if (Status!=Result::Complete) return;
 
     const FString Folder=FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir());
@@ -100,6 +119,7 @@ void UFieldCamera::SampleStudy(FViewport* Viewport)
     FString Path;
     const int Samples=S.Exposure.Samples();
     const int64 Storage=S.Exposure.Storage();
+    const double Finalize=FPlatformTime::Seconds();
     if (!FPlatformMisc::GetDiskTotalAndFreeSpace(Folder,Total,Free) || Free<(30ull<<30)+(128ull<<20) ||
         !FFileHelper::GenerateNextBitmapFilename(Folder/TEXT("ScreenShot"),TEXT("png"),Path) ||
         !S.Exposure.Finish(PendingId,Bytes,Count))
@@ -107,6 +127,8 @@ void UFieldCamera::SampleStudy(FViewport* Viewport)
         StopStudy();
         return;
     }
+    UE_LOG(LogTemp,Display,TEXT("FIELD_TIME blendMeanMs=%.2f blendMaxMs=%.2f finalizeMs=%.2f"),
+        S.BlendMs/Samples,S.WorstBlendMs,1000.*(FPlatformTime::Seconds()-Finalize));
     UE_LOG(LogTemp,Display,TEXT("FIELD_TIME duration=10 samples=%d world=%.4f gap=%.4f readMeanMs=%.2f readMaxMs=%.2f buffer=%lld released=%lld file=%s"),
         Samples,Now-S.First,S.Gap,S.ReadMs/Samples,S.WorstMs,Storage,S.Exposure.Storage(),*FPaths::GetCleanFilename(Path));
     UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
@@ -118,6 +140,7 @@ void UFieldCamera::SampleStudy(FViewport* Viewport)
     TArray<FColor> Output=MoveTemp(S.Frame);
     Study.Reset();
     Started=FPlatformTime::Seconds();
+    FinishingStudy=true;
     VerifyPrint(MoveTemp(Output));
 }
 #endif

@@ -163,6 +163,9 @@ void UFieldCamera::CheckPrint()
     {
         UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
         RenderHandle.Reset();
+#if WITH_EDITOR
+        FinishingStudy=false;
+#endif
         if (Action.Finish(PendingId)) Notice(TEXT("Photograph unverified"));
         PendingId=0;
         PendingPath.Reset();
@@ -181,6 +184,7 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated)
         FBlake3Hash Hash{};
         FieldKit::PrintHistogram Histogram;
         bool Ok=true;
+        FString Temporary;
 #if WITH_EDITOR
         TOptional<FBlake3Hash> Expected;
         if (Pixels.Num())
@@ -195,21 +199,41 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated)
             {
                 Expected=FBlake3::HashBuffer(Bytes.GetData(),Bytes.Num());
                 const FString Temp=Path+TEXT(".")+FGuid::NewGuid().ToString()+TEXT(".tmp");
-                auto& Files=IFileManager::Get();
-                Ok=FFileHelper::SaveArrayToFile(Bytes,*Temp,&Files,FILEWRITE_NoReplaceExisting) &&
-                    Files.Move(*Path,*Temp,false,false,false,true);
-                if (!Ok) Files.Delete(*Temp,false,false,true);
+                TUniquePtr<FArchive> Writer(IFileManager::Get().CreateFileWriter(*Temp,FILEWRITE_NoReplaceExisting));
+                Ok=Writer.IsValid();
+                if (Ok)
+                {
+                    Temporary=Temp;
+                    Writer->Serialize(Bytes.GetData(),Bytes.Num());
+                    Ok=Writer->Close() && !Writer->IsError();
+                }
             }
-            UE_LOG(LogTemp,Display,TEXT("FIELD_TIME encodedMs=%.2f publishMs=%.2f bytes=%lld"),
+            UE_LOG(LogTemp,Display,TEXT("FIELD_TIME encodedMs=%.2f writeMs=%.2f bytes=%lld"),
                 1000.*(Encoded-Begin),1000.*(FPlatformTime::Seconds()-Encoded),Bytes.Num());
         }
 #endif
-        Ok=Ok && FieldPrint::Verify(Path,Size,Hash,Histogram);
+        Ok=Ok && FieldPrint::Verify(Temporary.IsEmpty() ? Path : Temporary,Size,Hash,Histogram);
 #if WITH_EDITOR
         if (Expected.IsSet()) Ok=Ok && Hash==Expected.GetValue();
 #endif
-        AsyncTask(ENamedThreads::GameThread,[Self,Ticket,Ok,Hash,Histogram]{
+        AsyncTask(ENamedThreads::GameThread,[Self,Ticket,Ok,Hash,Histogram,Temporary,Path]() mutable {
             auto* Kit=Self.Get();
+#if WITH_EDITOR
+            // Only this game-thread turn can commit the checked private file.
+            // Cancellations, travel and O can win until the no-replace rename.
+            if (!Temporary.IsEmpty())
+            {
+                auto& Files=IFileManager::Get();
+                Ok=Ok && Kit && Kit->FinishingStudy && Kit->PendingId==Ticket &&
+                    Kit->PendingPath==Path && Kit->Action.Ticket==Ticket && Kit->Looking() &&
+                    Kit->Driver.IsValid() && Kit->Driver->GetPawn()==Kit->GetOwner() &&
+                    FPlatformTime::Seconds()-Kit->Started<=5. &&
+                    !FScreenshotRequest::IsScreenshotRequested() && !GIsHighResScreenshot &&
+                    Files.Move(*Path,*Temporary,false,false,false,true);
+                if (!Ok) Files.Delete(*Temporary,false,false,true);
+            }
+            if (Kit) Kit->FinishingStudy=false;
+#endif
             if (!Kit) return;
             Kit->Verifying=false;
             if (Kit->PendingId!=Ticket) return;
