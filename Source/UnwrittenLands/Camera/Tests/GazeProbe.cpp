@@ -1,5 +1,6 @@
 #if WITH_EDITOR
 #include "../FreeGazeCamera.h"
+#include "../GazeProjection.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -32,6 +33,19 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
     Spec.SensorMm = 36.f;
     Spec.ExposureEV = 1.f;
     Spec.Kelvin = 5600.f;
+    if (Step==TEXT("motion") || Step==TEXT("reduce") || Step==TEXT("resume"))
+    {
+        auto* PC = Cast<APlayerController>(Pawn.GetController());
+        auto* Profile = PC && PC->GetLocalPlayer() ? PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>() : nullptr;
+        if (!Profile || Pawn.GetWorld()->GetNetMode()!=NM_Standalone ||
+            !FParse::Param(FCommandLine::Get(),TEXT("GazeMotion"))) return false;
+        // Fitted solo PIE only. Leave the player's saved profile untouched.
+        Camera.HeadMotion = Camera.Breathing = Camera.Landing = 1.f;
+        Camera.EyeFov = 76.f;
+        Camera.SprintDegrees = 3.f;
+        Profile->Options.ReducedMotion = Step==TEXT("reduce");
+        return true;
+    }
     if (Step==TEXT("finder") || Step==TEXT("close"))
     {
         auto* PC = Cast<APlayerController>(Pawn.GetController());
@@ -93,12 +107,18 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
     if (Step==TEXT("zoom"))
     {
         FGazeIntent Intent;
-        FSceneViewProjectionData Projection;
-        if (!Camera.ReadIntent(Intent,Projection) || !Intent.bEquipment || Intent.EyeWeight!=1.f ||
+        FreeGaze::FViewPair Views;
+        if (!Camera.ReadFrusta(Intent,Views) || !Intent.bEquipment || Intent.EyeWeight!=1.f ||
+            Views.Cut || Views.Frame!=GFrameCounter || !Views.Current.Frustum.Valid ||
+            !Views.Predicted.Frustum.Valid ||
             Camera.Observe(Owner,Token,Eye)!=EGazePhase::Ready || Eye.HorizontalFov!=36.f ||
             !Camera.Update(Owner,Token,Spec) || Camera.Observe(Owner,Token,Eye)!=EGazePhase::Ready) return false;
         Spec.HorizontalFov = 22.f;
-        return Camera.Update(Owner,Token,Spec) && Camera.Observe(Owner,Token,Eye)==EGazePhase::Accepted;
+        const FVector Target = (Eye.Location+Eye.Rotation.Vector()*300.)*.01;
+        const Unwritten::Perception::FBounds Subject{{Target.X,Target.Y,Target.Z},{.01,.01,.01},0.};
+        return Views.Current.Frustum.Potential(Subject) && Views.Predicted.Frustum.Potential(Subject) &&
+            Camera.Update(Owner,Token,Spec) && Camera.Observe(Owner,Token,Eye)==EGazePhase::Accepted &&
+            !Camera.ReadFrusta(Intent,Views) && !Views.Current.Frustum.Valid && !Views.Predicted.Frustum.Valid;
     }
     if (Step==TEXT("renew"))
     {

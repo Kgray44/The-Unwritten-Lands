@@ -11,7 +11,10 @@ assert "-ExplorerCourse" not in args and "-Embodiment" not in args
 gs = u.GameplayStatics
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
-deadline = time.monotonic()+155
+settled = "-GazeSettled" in args
+lead = 48 if settled else 0
+count = 5*(lead+72)
+deadline = time.monotonic()+210
 done = False
 walker = None
 frame = -24
@@ -76,27 +79,42 @@ def tick(dt):
             u.SystemLibrary.execute_console_command(world, s, pc)
         if frame < 0:
             if frame == -24:
+                if settled:
+                    # This actor is the temporary PIE copy. Wait 2 s before
+                    # each walk to include the full 1.8 s environmental settle.
+                    coast.set_editor_property("transition_seconds", 1.)
                 assert coast.select_face(0)
                 pc.set_control_rotation(u.Rotator(yaw=0, pitch=-10))
             frame += 1
             return
-        if frame >= 360:
-            assert captures in (0, 360)
+        if frame >= count:
+            assert captures in (0, count)
             body(pawn, False)
             finish("PASS")
             return
-        face, i = divmod(frame, 72)
-        if i == 0 and face:
+        face, index = divmod(frame, 72+lead)
+        i = index-lead
+        if index == 0 and face:
             assert coast.select_face(face)
         here = pawn.get_actor_location()
         eye = cam.get_camera_location()-here
         aim = cam.get_camera_rotation()
         assert math.isfinite(eye.length()) and eye.length() < 480 and abs(aim.roll) < .1
-        if frame in (0, 71, 143, 215, 287, 359):
+        if i in (0, 71):
             body(pawn, False)
         if i in (39, 46):
             body(pawn, True)
             assert 49 < eye.z < 80 and math.hypot(eye.x, eye.y) < 36, eye
+        if i == -43:
+            cmd("Input.+key LeftAlt")
+        if i == -41:
+            cmd("Input.+key MouseX 8")
+        if i == -26:
+            cmd("Input.+key MouseX 0")
+        if i == -16:
+            cmd("Input.-key LeftAlt")
+        if i == -12:
+            cmd("Input.-key MouseX")
         if i == 0:
             cmd("Input.+key W")
         if i == 14:
@@ -113,9 +131,15 @@ def tick(dt):
         pitch = -10.-66.*(ease((i-29)/10.)-ease((i-44)/10.))
         if face == 4:
             pitch += 85.*(ease((i-9)/11.)-ease((i-24)/9.))
-        angle = 30.*math.sin(math.pi*i/36.)
+        angle = 30.*math.sin(math.pi*max(0,i)/36.)
+        if settled and face != 4:
+            look = ease((i-29)/10.)-ease((i-44)/10.)
+            pitch -= 9.*look
+            angle += look*((pawn.get_actor_rotation().yaw-angle+180.) % 360.-180.)
         pc.set_control_rotation(u.Rotator(yaw=angle, pitch=pitch))
         change = (eye-previous).length() if previous is not None else 0.
+        if settled and face == 4 and 22 <= i <= 31:
+            assert change < 74., (frame, change)
         previous = eye
         u.log(f"GAZE_WREN_SAMPLE {frame} {face} {eye.x:.2f} {eye.y:.2f} {eye.z:.2f} "
               f"{aim.pitch:.1f} {aim.yaw:.1f} {change:.2f} {here.x:.1f}")
