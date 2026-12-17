@@ -620,3 +620,15 @@ For the exposed outlet, the median RMS luma contrast at 5–13 px wavelengths wa
 044-Map changed the Windward bank reference from MI_Loam to MI_StreamDeposits. Reassign MI_Loam for rollback. SedimentVariety=0 restores the earlier contribution within the new graph but retains shader work. 74 Python checks passed.
 
 044-Ford (1577–88) passed the saved map at live speed with runoff 26.33→27.57 cm. 044-Pair/Repeat passed movement, 152 nodes, 133 midpoints, swash and runoff. 040307 had 334 retained frames, p95 112.49 ms, GPU p95 111.60 ms, and 70 frames over 33.3 ms. The 039 cloud spike recurred. The first 33 retained frames had cloud shadow/cloud medians 67.26/25.29 ms, then 0.84/0.73 in the last 150 frames. Repeat 040434 retained 543 frames, p95 27.00 ms, GPU p95 16.91 ms, one frame over 33.3 ms. Both used the same shared PIE Balanced setting. Cause unresolved. No isolated material cost claim. Retain 043 until verified. F044 and O044 pending.
+
+044 packaged smoke passed and the worker published 7c983b0. F044 and O044 keep. Repeated bright ovals at the ford remain. The second slow cloud start coincided with a change in streaming activity. Attribution is open.
+
+## 045 · Riverbed assembly and cloud startup evidence
+
+Core integrated the bounded ground layout from O02 (1d6ebb9). Only the uncut triangles touching the refined edge defer writes. The original stitch pass remains the fallback outside the supported layout. No asset, environment setting, save or movement changes. MSVC layout tests covered 75 cases. Local/Ground045/Replay.txt recorded 156 comparisons on 13 courses, 12 skipped, 855,789 vertices, 3,411,792 terrain triangles and 16,564 matching stone fits. Windward reduced region probes from 326,628 to 263 and exchanged 3,182,424 bytes of logical intermediate indices for 68,689 bytes of scratch. These are generator data sizes, not process memory measurements.
+
+Development Editor succeeded. 045-Banks (1589–92), Side (1593–98) and Ford (1599–1610) passed with unchanged bed digest 4c8baa676ab89cdacade49348a3198661777a2e6313603bd92cab9eb4f555213. Windward used 263 patches, 132 deferred fans, 68,465 nodes, 802,788 ground indices and 309 reverse-current samples. 045-Pair, Cloud and Repeat passed local listen host and client tests including swash, 152 nodes, 133 midpoints and storm runoff.
+
+045-Pair 041819 had 343 retained frames, p95 frame/GPU 120.43/119.62 ms and 37 over 33.3 ms. The opening GPU spike again dominated cloud shadow and volume, medians 67.49/25.53 ms versus 0.81/0.62 in the last 150. Repeat 042024 had 630 retained frames and p95 22.43/17.79 ms, none over 33.3 ms. These are shared PIE runs, not a packaged speedup.
+
+Added an opt-in PIE-only -CloudMips observer without residency requests. 045-Cloud 041945 was smooth (605 retained, p95 frame/GPU 23.02/17.49 ms) while CloudPattern, CloudMask and Profile_08 started at 7/9, 7/11 and 7/9 resident levels. Full requests at frame 187 completed by 199. Partial residency alone does not reproduce the spike. Need a slow traced capture. Preserve 044 for rollback and revert the 045 source changes to restore the old path. F045/O045 and package verification pending.

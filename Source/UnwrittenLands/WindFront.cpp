@@ -4,6 +4,60 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
+#if WITH_EDITOR
+#include "Containers/Ticker.h"
+#include "Engine/Texture.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+namespace
+{
+// A short editor-only observation of the active cloud layer. Weak handles
+// leave texture lifetime and the streamer's residency decisions untouched.
+void TraceCloudMips(UWorld* World,UMaterialInterface* Material)
+{
+    if (World->WorldType!=EWorldType::PIE || !FParse::Param(FCommandLine::Get(),TEXT("CloudMips"))) return;
+    struct FSample
+    {
+        TWeakObjectPtr<UTexture> Texture;
+        int32 Previous=-1;
+    };
+    TArray<UTexture*> Used;
+    Material->GetUsedTextures(Used);
+    TArray<FSample> Samples;
+    for (UTexture* Texture : Used)
+        if (Texture) Samples.Add(FSample{Texture});
+    const FString View=World->GetName();
+    const double Start=FPlatformTime::Seconds();
+    UE_LOG(LogTemp,Display,TEXT("GENESIS_CLOUD_MIPS start view=%s textures=%d frame=%llu"),
+        *View,Samples.Num(),static_cast<unsigned long long>(GFrameCounter));
+    auto Sample=[Owner=TWeakObjectPtr<UWorld>(World),View,Start,Samples=MoveTemp(Samples)](float) mutable
+    {
+        if (!Owner.IsValid()) return false;
+        const double Age=FPlatformTime::Seconds()-Start;
+        for (FSample& Entry : Samples)
+        {
+            const UTexture* Texture=Entry.Texture.Get();
+            if (!Texture) continue;
+            const auto& State=Texture->GetStreamableResourceState();
+            const int32 Key=State.NumResidentLODs | (State.NumRequestedLODs<<8) |
+                (State.MaxNumLODs<<16) | (int32(State.IsValid())<<24) | (int32(State.bSupportsStreaming)<<25);
+            if (Key==Entry.Previous) continue;
+            Entry.Previous=Key;
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_CLOUD_MIPS view=%s age=%.3f frame=%llu asset=%s valid=%d stream=%d resident=%d requested=%d max=%d"),
+                *View,Age,static_cast<unsigned long long>(GFrameCounter),*Texture->GetPathName(),
+                int32(State.IsValid()),int32(State.bSupportsStreaming),int32(State.NumResidentLODs),
+                int32(State.NumRequestedLODs),int32(State.MaxNumLODs));
+        }
+        if (Age<12.) return true;
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_CLOUD_MIPS end view=%s age=%.3f"),*View,Age);
+        return false;
+    };
+    if (Sample(0.f))
+        FTSTicker::GetCoreTicker().AddTicker(TEXT("WindwardCloudMips"),.05f,MoveTemp(Sample));
+}
+}
+#endif
 
 // Replicate the two ramp positions only when the host changes direction.
 // Long swells respond more slowly than wind chop and vegetation. The carrier
@@ -63,6 +117,9 @@ void AIsland::FindCloudLayer()
             if (!CloudSurface) return;
             CloudWindKey=Key;
             Layer->SetMaterial(CloudSurface);
+#if WITH_EDITOR
+            TraceCloudMips(GetWorld(),CloudSurface);
+#endif
             UE_LOG(LogTemp,Display,TEXT("GENESIS_CLOUD linked key=%s initial=%s"),*Key.ToString(),*CloudDefault.ToString());
             return;
         }

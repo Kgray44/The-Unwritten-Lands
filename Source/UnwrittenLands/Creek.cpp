@@ -1,4 +1,7 @@
 #include "Horizon.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Performance/Ground/BedLayout.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "CoastRill.h"
@@ -29,6 +32,9 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     // a compact spatial index for the closest-point projection.
     const int D=Course.Divisions;
     TMap<int32,FIntPoint> Region;
+    TArray<uint8> Cells;
+    Cells.Init(0,Unwritten::Ground::FBedLayout::Size);
+    Unwritten::Ground::FBedLayout Layout({Cells.GetData(),size_t(Cells.Num())});
     for (int I=0;I<Course.Count;++I)
     {
         const auto& B=Course.Path[I];
@@ -48,6 +54,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         {
             auto& Range=Region.FindOrAdd((Y+128)*257+X+128,FIntPoint(I,I));
             Range.Y=I;
+            Layout.Include(X,Y);
         }
     }
     // Only patch boundaries are shared with another patch or the stitch fan.
@@ -63,6 +70,22 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     TArray<FProcMeshTangent> Tangent;
     TArray<int32> Tri;
     const int Offset=Terrain.Num();
+    // All payloads stay in original vertex order. Only uncut triangles
+    // touching a refined edge need deferred slots in the final output.
+    const bool Planned=Layout.Finish(D);
+    TArray<Unwritten::Ground::FSeam> Seams;
+    if (Planned)
+    {
+        const int Total=Offset+Layout.Nodes+Layout.Fans;
+        Bed.Reserve(Total); Banks.Reserve(Total); UV.Reserve(Total);
+        Normals.Reserve(Total); Colours.Reserve(Total); Tangents.Reserve(Total);
+        P.Reserve(Layout.Nodes); Index.Reserve(Layout.Shared);
+        BedIndices.Reserve(Layout.Indices); Seams.Reserve(Layout.Fans);
+        if (Render)
+        {
+            WaterUV.Reserve(Layout.Nodes); Color.Reserve(Layout.Nodes); N.Reserve(Layout.Nodes);
+        }
+    }
     int Reverse=0;
     auto Node=[&](int I,int J,const FIntPoint& Range,bool Shared)
     {
@@ -117,23 +140,17 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     for (int X=-128;X<128;++X)
     {
         const int K=(Y+128)*257+X+128;
-        if (const auto* Range=Region.Find(K))
+        if (const auto* Range=Planned && !Layout.IsPatch(K) ? nullptr : Region.Find(K))
             Coast::RillPatch(X,Y,D,PatchIds.GetData(),*Range,Node,Face);
+        else if (Planned && Layout.NeedsFan(K)) Layout.Defer(K,D,BedIndices,Seams);
         else BedIndices.Append({K,K+257,K+1,K+1,K+257,K+258});
     }
     CreekBounds=CreekBounds.ExpandBy(CreekPitch);
     // Stitch the uncut side of every boundary to the fine lattice. A
     // centroid fan preserves the original diagonal even at L-shaped joins.
-    TArray<int32> Stitched;
-    Stitched.Reserve(BedIndices.Num());
-    for (int I=0;I<BedIndices.Num();I+=3)
+    auto Fan=[&](int A,int B,int C,bool Vertical,bool Horizontal,const auto& Emit)
     {
-        const int A=BedIndices[I],B=BedIndices[I+1],C=BedIndices[I+2];
-        if (A>=Offset) { Stitched.Append({A,B,C}); continue; }
         const bool Lower=B-A==257;
-        const int Left=Lower?A-1:A, Across=Lower?A-257:B;
-        const bool Vertical=Region.Contains(Left),Horizontal=Region.Contains(Across);
-        if (!Vertical && !Horizontal) { Stitched.Append({A,B,C}); continue; }
         const int Mid=Bed.Add((Bed[A]+Bed[B]+Bed[C])/3.);
         UV.Add((UV[A]+UV[B]+UV[C])/3.);
         Colours.Add((Colours[A]+Colours[B]+Colours[C])*(1.f/3.f));
@@ -150,16 +167,52 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
                 for (int J=1;J<D;++J)
                 {
                     int Next=Offset+Index.FindChecked(Start+Delta*J);
-                    Stitched.Append({Mid,Prev,Next});
+                    Emit(Mid,Prev,Next);
                     Prev=Next;
                 }
             }
-            Stitched.Append({Mid,Prev,To});
+            Emit(Mid,Prev,To);
         };
         if (Lower) { Edge(A,B,Vertical); Edge(B,C,false); Edge(C,A,Horizontal); }
         else { Edge(A,B,false); Edge(B,C,Horizontal); Edge(C,A,Vertical); }
+    };
+    if (Planned)
+    {
+        check(Seams.Num()==Layout.Fans && P.Num()==Layout.Nodes && BedIndices.Num()==Layout.Indices);
+        for (const auto& Work : Seams)
+        {
+            int Write=Work.Slot;
+            Fan(Work.A,Work.B,Work.C,Work.Vertical,Work.Horizontal,[&](int A,int B,int C)
+            {
+                BedIndices[Write++]=A; BedIndices[Write++]=B; BedIndices[Write++]=C;
+            });
+            check(Write==Work.Slot+Work.Count(D));
+        }
+        check(Bed.Num()==Offset+Layout.Nodes+Layout.Fans);
     }
-    BedIndices=MoveTemp(Stitched);
+    else
+    {
+        TArray<int32> Stitched;
+        Stitched.Reserve(BedIndices.Num());
+        for (int I=0;I<BedIndices.Num();I+=3)
+        {
+            const int A=BedIndices[I],B=BedIndices[I+1],C=BedIndices[I+2];
+            if (A>=Offset) { Stitched.Append({A,B,C}); continue; }
+            const bool Lower=B-A==257;
+            const int Left=Lower?A-1:A, Across=Lower?A-257:B;
+            const bool Vertical=Region.Contains(Left),Horizontal=Region.Contains(Across);
+            if (!Vertical && !Horizontal) { Stitched.Append({A,B,C}); continue; }
+            Fan(A,B,C,Vertical,Horizontal,[&](int X,int Y,int Z){ Stitched.Append({X,Y,Z}); });
+        }
+        BedIndices=MoveTemp(Stitched);
+    }
+    if (FParse::Param(FCommandLine::Get(),TEXT("CreekReview")) ||
+        FParse::Param(FCommandLine::Get(),TEXT("PairAudit")))
+    {
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_BED_LAYOUT planned=%d patches=%d nodes=%d fans=%d indices=%d scratch_bytes=%llu"),
+            int(Planned),Region.Num(),P.Num(),Seams.Num(),BedIndices.Num(),
+            static_cast<unsigned long long>(Cells.GetAllocatedSize()+Seams.GetAllocatedSize()));
+    }
     for (int I=Offset;I<Offset+P.Num();++I)
     {
         if (!Normals[I].Normalize()) Normals[I]=FVector::UpVector;
