@@ -2,6 +2,7 @@
 import re
 
 from .Capture import SHOT, audit
+from . import ReachEvidence
 
 
 def flow_control(command):
@@ -36,7 +37,7 @@ def bank_receipt(command, text, creek):
     return dict(wet=wet, reverse=reverse)
 
 
-def evidence(log):
+def evidence(log, *, reach=None):
     if log.stat().st_size > 64 << 20:
         raise ValueError("Use one bounded log")
     with log.open(encoding="utf-8-sig", errors="replace") as stream:
@@ -54,6 +55,9 @@ def evidence(log):
         return found[0]
 
     command = one(r"LogInit: Command Line: (.*)")
+    ReachEvidence.control(command, reach)
+    if reach is None and "GENESIS_REACH" in text:
+        raise ValueError("Use the reach diagnostic reader")
     if SHOT.search(command) or "-pairaudit" not in command.lower().split():
         raise ValueError("Expected isolated paired timing route")
     capture = one(r"Capture started\. CSV ID: ([0-9a-fA-F]{32})\b")
@@ -102,8 +106,12 @@ def evidence(log):
 
 def check(log, profile, *, seen_ids=None, **options):
     capture, scene = evidence(log)
-    result = audit(profile, expected_id=capture,
-                   check_command=lambda line: require_flow(line, scene["bank"] is not None), **options)
+
+    def controls(line):
+        require_flow(line, scene["bank"] is not None)
+        ReachEvidence.control(line, None)
+
+    result = audit(profile, expected_id=capture, check_command=controls, **options)
     if "PairAudit" not in result["flags"]:
         raise ValueError("CSV is missing PairAudit")
     if seen_ids is not None:

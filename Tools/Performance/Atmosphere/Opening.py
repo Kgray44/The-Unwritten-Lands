@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 
 from Tools import FrameAudit
-from Tools.Performance.Qualification import Capture, Pair, SoilEvidence
+from Tools.Performance.Qualification import Capture, Pair, ReachEvidence, SoilEvidence
 from Tools.Performance.Atmosphere import CloudEpisodes, CloudMips, Prelude
 from Tools.Performance.Governor import BudgetEvidence
 
@@ -169,10 +169,12 @@ def analyze(header, rows, expected):
 
 
 def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_mips=False,
-          budget_probe=False, creek_flow=False):
+          budget_probe=False, creek_flow=False, reach=None):
     require(soil_arm is None or prelude is None)
     require(not creek_flow or (prelude is None and soil_arm is None))
-    uid, scene = Pair.evidence(log)
+    require(reach is None or (not any((view_audit, cloud_mips, creek_flow, budget_probe)) and
+                              prelude is None and soil_arm is None))
+    uid, scene = Pair.evidence(log, reach=reach)
     require((scene["bank"] is not None) == creek_flow)
     require(scene["quality_groups"] == [2]*5 and scene["creek"] == dict(nodes=152, midpoints=133))
     text = log.read_text(encoding="utf-8-sig", errors="replace")
@@ -187,6 +189,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         require(observers == (["-cloudmips"] if cloud_mips else []))
         BudgetEvidence.control(line, budget_probe)
         Pair.require_flow(line, creek_flow)
+        ReachEvidence.control(line, reach)
         SoilEvidence.check_command(line, soil_arm)
         Prelude.check_command(line, prelude)
 
@@ -208,6 +211,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     report["cloud_mips"] = residency
     report["budget_probe"] = BudgetEvidence.verify(text, header, rows, budget_probe)
     report["bank"] = scene["bank"]
+    report["reach"] = ReachEvidence.verify(text, reach)
     return report
 
 
@@ -221,11 +225,12 @@ if __name__ == "__main__":
     cli.add_argument("--cloud-mips", action="store_true", help="Require both original 045 cloud observers")
     cli.add_argument("--budget-probe", action="store_true", help="Require #16 query receipts and CSV sequence pairs")
     cli.add_argument("--creek-flow", action="store_true", help="Require the 047 pre-join bank-current checks")
+    cli.add_argument("--reach", choices=ReachEvidence.ARMS, help="Isolate #17 pre-join river builds on 047 or 048")
     args = cli.parse_args()
     try:
         result = check(args.log, args.profile, soil_arm=args.soil_arm, view_audit=args.view_audit,
                        prelude=args.prelude, cloud_mips=args.cloud_mips, budget_probe=args.budget_probe,
-                       creek_flow=args.creek_flow)
+                       creek_flow=args.creek_flow, reach=args.reach)
         print(json.dumps(result, allow_nan=False, indent=2))
     except (OSError, ValueError, IndexError, OverflowError, ZeroDivisionError, csv.Error):
         cli.error("Invalid, mismatched or unsupported Tempest capture")

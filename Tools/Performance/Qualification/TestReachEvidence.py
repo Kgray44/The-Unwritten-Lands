@@ -1,0 +1,54 @@
+import unittest
+
+from . import ReachEvidence as replays
+
+
+STAMP = "GENESIS_REACH count=151 nodes=68465 verify=1 mismatches=0 capacity_bytes=8456\n"
+BED = "GENESIS_BED_LAYOUT planned=1 patches=263 nodes=68465 fans=132 indices=802788 scratch_bytes=68689\n"
+FLOW = "GENESIS_CREEK length_m=219.20 vertices=68465 tris=21505 reverse=301 ms=40.81\n"
+JOIN = "GENESIS_PAIR joined session\n"
+LOG = (STAMP+BED+FLOW)*3+JOIN
+
+
+class Reach(unittest.TestCase):
+    def test_isolate_experiments(self):
+        for arm, selector in (("verify", "-ReachVerify"), ("terms", "-ReachTerms")):
+            line = "UE -unattended "+selector
+            replays.control(line, arm)
+            for extra in ("=0", " -ReachVerify", " -ReachTerms", "Extra"):
+                with self.assertRaises(ValueError):
+                    replays.control(line+extra, arm)
+            for other in (None, "stock", "terms" if arm == "verify" else "verify"):
+                with self.assertRaises(ValueError):
+                    replays.control(line, other)
+        replays.control("UE", "stock")
+        with self.assertRaises(ValueError):
+            replays.control("UE", "terms")
+
+    def test_verification_cannot_set_timings(self):
+        report = replays.verify(LOG, "verify")
+        self.assertEqual(report["checked_nodes"], 205395)
+        self.assertIsNone(report["build_ms"])
+        self.assertEqual(report["capacity_bytes"], [8456]*3)
+        trial = replays.verify(LOG.replace("verify=1", "verify=0"), "terms")
+        self.assertIsNone(trial["checked_nodes"])
+        self.assertEqual(trial["build_ms"], [40.81]*3)
+        stock = replays.verify(LOG.replace(STAMP, ""), "stock")
+        self.assertEqual(stock["build_ms"], trial["build_ms"])
+        self.assertIsNone(replays.verify("ordinary", None))
+
+    def test_reject_mixed_missing_or_failed(self):
+        for arm in (None, "stock", "terms"):
+            with self.assertRaises(ValueError):
+                replays.verify(LOG, arm)
+        for bad in (LOG+STAMP, LOG.replace(STAMP, "", 1), LOG.replace("8456", "100", 1),
+                    LOG.replace("mismatches=0", "mismatches=1"), LOG.replace("reverse=301", "reverse=309"),
+                    LOG.replace("verify=1", "verify=0", 1), LOG.replace("40.81", "0.00"),
+                    LOG.replace(BED+FLOW, FLOW+BED), LOG.replace(FLOW, "", 1)+FLOW,
+                    LOG.replace("count=151", "count=150"), LOG+"GENESIS_REACH FAIL\n"):
+            with self.assertRaises(ValueError):
+                replays.verify(bad, "verify")
+
+
+if __name__ == "__main__":
+    unittest.main()

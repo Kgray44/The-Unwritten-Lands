@@ -216,11 +216,14 @@ class TestOpening(unittest.TestCase):
             verify(" ".join(op.REQUIRED))
             for trial in ("-SoilArm=Loam", "-SlateStudy", "-DepositTrial", "-CloudBudget=1", "-ViewAudit",
                           "-CloudPrelude=0", "-CloudMips", "-deterministic", "-fps=30", "-BudgetProbe",
-                          "-CreekFlowPair"):
+                          "-CreekFlowPair", "-ReachVerify", "-ReachTerms"):
                 with self.assertRaises(ValueError):
                     verify(" ".join(op.REQUIRED | {trial}))
             with self.assertRaises(ValueError):
                 op.check(Path("fixture"), Path("profile"), creek_flow=True)
+            for extra in ({"prelude": 0}, {"budget_probe": True}, {"creek_flow": True}):
+                with self.assertRaises(ValueError):
+                    op.check(Path("fixture"), Path("profile"), reach="stock", **extra)
             scene["bank"] = dict(wet=1611, reverse=44)
             source.return_value = log.replace("Line: ", "Line: -CreekFlowPair ")
             with self.assertRaises(ValueError):
