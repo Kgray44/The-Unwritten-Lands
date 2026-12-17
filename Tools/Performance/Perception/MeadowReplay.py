@@ -24,6 +24,9 @@ SOURCE_SETS = {
     "073": ("ffbd41e43a3fd61ff2faaaa3444a1708b52ee493195656a1e826111d4c0e95bb",
             "0352074c7de6412d8ebad7c98f7168937799dd7cd4832aac75f69e557fd8815d",
             "c76ddfd51fd316f94e53cf0cbefdfbb957ac10958f32bb84b7b77b10beae5a34"),
+    "074": ("ffbd41e43a3fd61ff2faaaa3444a1708b52ee493195656a1e826111d4c0e95bb",
+            "6c2ff20acf80370ce37752ee451e90f2da29d2935469234abbb59cd7ad077056",
+            "c76ddfd51fd316f94e53cf0cbefdfbb957ac10958f32bb84b7b77b10beae5a34"),
 }
 
 
@@ -47,6 +50,13 @@ def verify_sources(root=Path(__file__).resolve().parents[3]):
     digest = sha256(meadow).hexdigest()
     roots = sha256(read(base+"CoastRoots.h")).hexdigest() if digest == SOURCE_SETS["073"][0] else None
     version = source_set(digest, sha256(read(base+"Horizon.h")).hexdigest(), roots)
+    if version == "074":
+        for name, expected in (
+            ("CoastWake.h", "dcfc4882026e730e30f739cda97574899310fbfea8257c5177f7ff994c874a06"),
+            ("CoastSteering.h", "98af2c0581157e915fe3d33166e9a9dbb0cb26a14388885cacf40391d3428411"),
+        ):
+            if sha256(read(base+name)).hexdigest() != expected:
+                raise ValueError("Review changed wake and steering dependencies")
     a, b = meadow.index(b"void AIsland::UpdateMeadow"), meadow.index(b"void AIsland::AddMeadowTile")
     if sha256(meadow[a:b]).hexdigest() != "3c0f6a485bdebdf9b3e02100f91d15ddbe5553f1179e578b859c3c62f6cd0cfe":
         raise ValueError("Review changed scheduling assumptions")
