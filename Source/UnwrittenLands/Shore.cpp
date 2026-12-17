@@ -270,6 +270,7 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
         {
             for (auto& Foot:Track.Feet) Foot.Weight=Foot.Pressure=0.;
             Track.Sampled=-10.;
+            Track.PhaseTime=-1.;
             continue;
         }
         auto* Movement=Walker->GetCharacterMovement();
@@ -287,6 +288,13 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
         const auto* Motion=Walker->FindComponentByClass<UExplorerMotion>();
         const bool Plant=Motion && Track.ObservedPlants!=Motion->Contacts &&
             FVector::DistSquared2D(Motion->LastSupport,Origin)<85.*85.;
+        // Integrate the previous sample over the elapsed interval. Even when
+        // the pose is stationary and the next water query is deferred, keep
+        // advancing the pattern without rescaling its accumulated history.
+        if (Track.PhaseTime>=0.)
+            for (auto& Foot:Track.Feet)
+                if (Foot.Weight>.001) Foot.Phase.Advance(Time-Track.PhaseTime,Foot.Slip.Size2D());
+        Track.PhaseTime=Time;
         if (Continuous && Grounded && Track.Grounded && Speed<3. && Travel<1. && Elapsed<.075 && !Plant) continue;
         const double Landing=Grounded ? Track.LastFallSpeed : 0.;
         const bool Fallback=Grounded && Speed>38. && Time-Track.LastStamp>.32 &&
@@ -441,13 +449,20 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
         }
     };
     int32 CreekCount=0,OceanCount=0,BrushCount=0,PressCount=0,PrintCount=0;
+    // The compacted material index can change as another foot leaves the
+    // water. Copy the phase from the same limb as the position and flow.
+    FLinearColor Phases[2][3]{};
     FBox2D GrassBox(ForceInit),SoilBox(ForceInit);
     for (const auto& Pair:ShoreTracks)
     for (const auto& F:Pair.Value.Feet)
     {
         if (F.Weight>.001)
+        {
+            const int32 Index=F.Creek ? CreekCount : OceanCount;
+            if (Index<8) Phases[int32(F.Creek)][Index/3].Component(Index%3)=float(F.Phase.Angle);
             Put(F.Creek ? CreekLegs : SeaLegs,WaterPins,F.Creek ? CreekCount : OceanCount,
                 FLinearColor(F.Point.X*.01,F.Point.Y*.01,F.Radius),FLinearColor(F.Slip.X,F.Slip.Y,F.Weight));
+        }
         if (F.Pressure>.001)
         {
             GrassBox+=FVector2D(F.Brush);
@@ -482,6 +497,9 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
     };
     Enclose(GrassLegs,TEXT("GrassArea"),GrassBox);
     Enclose(BootPrints,TEXT("SoilArea"),SoilBox);
+    static const FName PhasePins[]={TEXT("LegPhase0"),TEXT("LegPhase1"),TEXT("LegPhase2")};
+    for (int32 I=0;I*3<CreekCount;++I) StreamWater->SetVectorParameterValue(PhasePins[I],Phases[1][I]);
+    for (int32 I=0;I*3<OceanCount;++I) Water->SetVectorParameterValue(PhasePins[I],Phases[0][I]);
     End(CreekLegs,WaterPins,CreekCount);
     End(SeaLegs,WaterPins,OceanCount);
     End(GrassLegs,BladePins,BrushCount);

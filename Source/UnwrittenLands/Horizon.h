@@ -11,6 +11,7 @@
 #include "CoastPlume.h"
 #include "StoneClearance.h"
 #include "CoastFooting.h"
+#include "CoastWake.h"
 #include "CoastSteering.h"
 #include "Horizon.generated.h"
 
@@ -493,6 +494,7 @@ private:
     struct FFootContact
     {
         Coast::BootState Sole;
+        Coast::WakePhase Phase;
         FVector Point=FVector::ZeroVector, Slip=FVector::ZeroVector, Previous=FVector::ZeroVector;
         FVector Brush=FVector::ZeroVector, Heading=FVector::ForwardVector;
         double Radius=0., Weight=0., Pressure=0., NextBead=0.;
@@ -501,7 +503,7 @@ private:
     struct FShoreTrack
     {
         FFootContact Feet[2];
-        double Sampled=-10., LastStamp=-10.;
+        double Sampled=-10., LastStamp=-10., PhaseTime=-1.;
         FVector LastSample=FVector::ZeroVector, LastStep=FVector::ZeroVector;
         int32 LastSide=1;
         bool Grounded=false;
