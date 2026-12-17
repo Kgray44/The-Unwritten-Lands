@@ -80,7 +80,7 @@ void SWayfinderMenu::Tuning()
                     if (!Allowed(Island)) return;
                     Island->WindVelocity = Island->WindVelocity.GetRotated(D*5.);
                     Show(Page, Focus);
-                },FString::Printf(TEXT("%03d°"),FMath::RoundToInt(Bearing)%360));
+                },FString::Printf(TEXT("%03d°"),FMath::RoundToInt32(Bearing)%360));
         }
         if (TuningGroup == 4)
         {
