@@ -129,6 +129,9 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
             if (bLayers)
                 Gear->LayerMaterial = LoadObject<UMaterialInterface>(nullptr,
                     TEXT("/Game/UnwrittenLands/Characters/M_CoastalLayers.M_CoastalLayers"));
+            if (bLayers && FParse::Param(FCommandLine::Get(), TEXT("ExplorerBody")))
+                Gear->NearMaterial = LoadObject<UMaterialInterface>(nullptr,
+                    TEXT("/Game/UnwrittenLands/Characters/M_CoastalView.M_CoastalView"));
             Gear->RegisterComponent();
         }
 #endif

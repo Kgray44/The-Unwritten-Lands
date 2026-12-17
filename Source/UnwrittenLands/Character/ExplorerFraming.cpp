@@ -1,4 +1,5 @@
 #include "ExplorerFraming.h"
+#include "ExplorerGear.h"
 
 #include "Engine/LocalPlayer.h"
 #include "GameFramework/Pawn.h"
@@ -36,6 +37,14 @@ FExplorerFrame UExplorerFraming::Follow(APawn* Walker, float OriginalDistance, F
     if (!PC || !PC->IsLocalController() || PC->GetLocalPlayer() != GetLocalPlayer())
         return Target;
 
+    if (auto* Gear = Walker->FindComponentByClass<UExplorerGear>(); Gear && Gear->ShowNearBody(bFirstPerson))
+    {
+        // Keep the eye above the capsule when looking down. A rotated 64 cm
+        // socket would orbit the body, placing the boots behind the view.
+        const FRotator View = PC->GetControlRotation();
+        const FVector Forward = FRotator(0., View.Yaw, 0.).Vector();
+        Target.SocketOffset = View.UnrotateVector(FVector(0., 0., 64.) + Forward*12.);
+    }
     if (!bFirstPerson)
     {
         if (Distance > 0.f) Target.ArmLength = Distance;

@@ -5,7 +5,8 @@ import unreal as u
 args = u.SystemLibrary.get_command_line().split()
 assert "-unattended" in args and "-AuthorTrailCloth" in args
 root = "/Game/UnwrittenLands/Characters"
-name = "M_CoastalLayers"
+near = "-AuthorCoastalView" in args
+name = "M_CoastalView" if near else "M_CoastalLayers"
 
 # The reference pose stays fixed under animation. No world-space swimming
 # of the cuffs, seam stitches, boot caps and hems. Distances are cm.
@@ -80,10 +81,17 @@ def create():
     output(u.MaterialProperty.MP_ROUGHNESS, "Damp cloth and leather",
            "return lerp(.59-.3*Immersion,.83-.32*Moisture,smoothstep(24.,25.,RestCm.z));",
            RestCm=position, Moisture=rain, Immersion=water)
+    if near:
+        mat.set_editor_property("blend_mode", u.BlendMode.BLEND_MASKED)
+        # Remove the neck and face in the reference pose. A second guard
+        # handles sleeves and the upper chest as a stride passes the eye.
+        output(u.MaterialProperty.MP_OPACITY_MASK, "Near eye clearance",
+               "return step(32.,distance(Eye,Point)) * (1.-step(137.,RestCm.z));",
+               Eye=node("CameraPositionWS"), Point=node("WorldPosition"), RestCm=position)
     lib.layout_material_expressions(mat)
     assert not lib.recompile_material(mat)
     assert assets.save_loaded_asset(mat, False)
-    u.log("EMBODY_LAYERS PASS")
+    u.log("EMBODY_LAYERS PASS "+name)
 
 
 try:

@@ -1,0 +1,122 @@
+"""Local controlled-camera test in a disposable Windward PIE world."""
+import time
+import traceback
+
+import unreal as u
+from GenesisPlayer import player_launched
+
+args = u.SystemLibrary.get_command_line().split()
+assert all(v in args for v in ("-unattended", "-Embodiment", "-ExplorerBody", "-ExplorerLayers", "-ExplorerPack"))
+level = u.get_editor_subsystem(u.LevelEditorSubsystem)
+editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
+gs = u.GameplayStatics
+deadline = time.monotonic()+80
+start = None
+done = False
+last = -1
+sampled = set()
+travel = []
+pitches = (0, -45, -78, -83, -65, -82, -44, 25, -24, -77, -12)
+
+
+def finish(result):
+    global done, deadline
+    u.log("EMBODY_VIEW " + result)
+    done = True
+    deadline = time.monotonic()+8
+    if level.is_in_play_in_editor():
+        level.editor_request_end_play()
+
+
+def tick(dt):
+    global start, last, first, view, arm, original, done
+    if done:
+        if not level.is_in_play_in_editor() or time.monotonic() > deadline:
+            u.unregister_slate_post_tick_callback(handle)
+            u.SystemLibrary.quit_editor()
+        return
+    try:
+        if player_launched():
+            finish("DEFER player launch")
+            return
+        if time.monotonic() > deadline:
+            raise RuntimeError("View timeout")
+        world = editor.get_game_world()
+        if not world or gs.get_time_seconds(world) < 1.:
+            return
+        pawn = gs.get_player_character(world, 0)
+        if not pawn or not pawn.get_controller():
+            return
+        pc = pawn.get_controller()
+        now = gs.get_time_seconds(world)
+        gear = pawn.get_component_by_class(u.ExplorerGear)
+        assert gear and gear.has_sample
+
+        def key(text):
+            u.SystemLibrary.execute_console_command(world, "Input."+text, pc)
+
+        if start is None:
+            first, start = pawn, now
+            views = [x for x in u.ObjectIterator(u.ExplorerFraming) if isinstance(x.get_outer(), u.LocalPlayer)]
+            assert len(views) == 1
+            view = views[0]
+            arm = pawn.get_component_by_class(u.SpringArmComponent)
+            original = arm.get_editor_property("socket_offset")
+            pc.toggle_clean_view()
+        assert pawn == first
+        t = now-start
+        stage = int(t/.85)
+        if stage == len(pitches):
+            spread = max(travel)-min(travel)
+            assert len(sampled)==len(pitches) and spread > 22 and not gear.near_body
+            finish(f"PASS samples={len(sampled)} shoe_span_cm={spread:.1f}")
+            return
+        if stage != last:
+            last = stage
+            if stage in (0, 8, 9, 10):
+                pc.toggle_view()
+            if stage == 3:
+                key("+key W")
+            if stage == 4:
+                key("+key LeftShift")
+            if stage == 5:
+                key("+key SpaceBar")
+            if stage == 6:
+                key("-key SpaceBar")
+                key("-key LeftShift")
+            if stage == 7:
+                key("-key W")
+            pc.set_control_rotation(u.Rotator(roll=0, pitch=pitches[stage], yaw=0))
+        near = stage not in (8, 10)
+        frame = view.follow(pawn, 325., original, near, dt)
+        arm.set_editor_property("target_arm_length", frame.arm_length)
+        arm.set_editor_property("socket_offset", frame.socket_offset)
+        assert pawn.mesh.get_editor_property("owner_no_see") == near
+        assert gear.pack.get_editor_property("owner_no_see") == near
+        assert bool(gear.near_body) == near
+        if near:
+            proxy = gear.near_body
+            assert proxy.get_editor_property("only_owner_see") and not proxy.get_editor_property("cast_shadow")
+            assert proxy.get_collision_enabled() == u.CollisionEnabled.NO_COLLISION
+            if stage in (3,4):
+                foot = proxy.get_socket_location("ball_l")
+                travel.append((foot-pawn.get_actor_location()).x)
+                assert (foot-pawn.mesh.get_socket_location("ball_l")).length() < .5
+        if stage not in sampled and t-.85*stage > .54:
+            delta = gs.get_player_camera_manager(world, 0).get_camera_location()-pawn.get_actor_location()
+            u.log(f"EMBODY_EYE stage={stage} pitch={pitches[stage]} offset={delta} "
+                  f"speed={pawn.get_velocity().length():.1f} near={near}")
+            if near:
+                assert 58 < delta.z < 86 and -12 < delta.x < 30
+            else:
+                assert delta.length() > 180
+            if "-ExplorerShots" in args:
+                u.SystemLibrary.execute_console_command(world, "Shot", pc)
+            sampled.add(stage)
+    except Exception:
+        u.log_error(traceback.format_exc())
+        finish("FAIL")
+
+
+handle = u.register_slate_post_tick_callback(tick)
+level.editor_request_begin_play()

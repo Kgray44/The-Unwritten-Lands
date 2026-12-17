@@ -9,6 +9,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
 UExplorerGear::UExplorerGear()
@@ -64,8 +65,55 @@ void UExplorerGear::BeginPlay()
     Cloth = Pack->CreateDynamicMaterialInstance(0);
 }
 
+void UExplorerGear::ReleaseNearBody()
+{
+    if (IsValid(NearBody)) NearBody->DestroyComponent();
+    NearBody = nullptr;
+    NearLayers = nullptr;
+    NearOwner.Reset();
+}
+
+bool UExplorerGear::ShowNearBody(bool bFirstPerson)
+{
+    auto* Walker = Cast<ACharacter>(GetOwner());
+    auto* PC = Walker ? Cast<APlayerController>(Walker->GetController()) : nullptr;
+    auto* Body = Walker ? Walker->GetMesh() : nullptr;
+    if (IsValid(Pack) && Body && Pack->bOwnerNoSee != Body->bOwnerNoSee)
+        Pack->SetOwnerNoSee(Body->bOwnerNoSee);
+    if (!PC || !PC->IsLocalController() || !Body || !Body->GetSkeletalMeshAsset() ||
+        !NearMaterial || !Layers || !bFirstPerson || !Body->bOwnerNoSee)
+    {
+        if (NearBody) ReleaseNearBody();
+        return false;
+    }
+    if (IsValid(NearBody) && NearOwner.Get() == PC &&
+        NearBody->GetSkeletalMeshAsset() == Body->GetSkeletalMeshAsset()) return true;
+    ReleaseNearBody();
+    NearLayers = UMaterialInstanceDynamic::Create(NearMaterial, this);
+    if (!NearLayers) return false;
+    NearOwner = PC;
+    NearLayers->SetScalarParameterValue(TEXT("FabricWetness"), FabricWetness);
+    NearLayers->SetScalarParameterValue(TEXT("BootWetness"), BootWetness);
+    NearBody = NewObject<USkeletalMeshComponent>(Walker, NAME_None, RF_Transient);
+    NearBody->SetSkeletalMeshAsset(Body->GetSkeletalMeshAsset());
+    NearBody->SetupAttachment(Body);
+    NearBody->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    NearBody->SetGenerateOverlapEvents(false);
+    NearBody->SetCanEverAffectNavigation(false);
+    NearBody->SetOnlyOwnerSee(true);
+    NearBody->SetCastShadow(false);
+    NearBody->SetHiddenInSceneCapture(true);
+    NearBody->SetVisibleInRayTracing(false);
+    NearBody->SetLeaderPoseComponent(Body);
+    for (int32 Slot = 0; Slot < NearBody->GetNumMaterials(); ++Slot)
+        NearBody->SetMaterial(Slot, NearLayers);
+    NearBody->RegisterComponent();
+    return true;
+}
+
 void UExplorerGear::EndPlay(const EEndPlayReason::Type Reason)
 {
+    ReleaseNearBody();
     if (auto* Walker = Cast<ACharacter>(GetOwner()); Walker && Walker->GetMesh() && Layers)
     {
         auto* Body = Walker->GetMesh();
@@ -83,6 +131,8 @@ void UExplorerGear::TickComponent(float Delta, ELevelTick Type, FActorComponentT
     bHasSample = false;
     bWaterContact = false;
     auto* Body = Walker->GetMesh();
+    if (NearBody && (!Body || !Body->bOwnerNoSee || !NearOwner.IsValid() ||
+        Walker->GetController() != NearOwner.Get() || !Walker->IsLocallyControlled())) ReleaseNearBody();
     if (!Body || (!IsValid(Layers) && !IsValid(Cloth))) return;
     if (IsValid(Pack) && Pack->bOwnerNoSee != Body->bOwnerNoSee) Pack->SetOwnerNoSee(Body->bOwnerNoSee);
     if (!Walker->IsLocallyControlled() && !Body->WasRecentlyRendered(.5f))
@@ -123,6 +173,11 @@ void UExplorerGear::TickComponent(float Delta, ELevelTick Type, FActorComponentT
     {
         Layers->SetScalarParameterValue(TEXT("FabricWetness"), FabricWetness);
         Layers->SetScalarParameterValue(TEXT("BootWetness"), BootWetness);
+    }
+    if (NearLayers)
+    {
+        NearLayers->SetScalarParameterValue(TEXT("FabricWetness"), FabricWetness);
+        NearLayers->SetScalarParameterValue(TEXT("BootWetness"), BootWetness);
     }
     if (!IsValid(Cloth) || !IsValid(Pack)) return;
     // A loose end follows the delayed local gust and relaxes toward the

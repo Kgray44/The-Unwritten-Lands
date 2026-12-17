@@ -5,6 +5,7 @@
 #include "ExplorerGear.generated.h"
 
 class AIsland;
+class USkeletalMeshComponent;
 class UMaterialInstanceDynamic;
 class UStaticMeshComponent;
 
@@ -23,6 +24,16 @@ public:
     // Explicit opt-in for the High template's scale and reference pose only.
     UPROPERTY(EditDefaultsOnly, Category="Fabric")
     TObjectPtr<UMaterialInterface> LayerMaterial;
+
+    // Optional masked material for the owner's first-person view. No new animation graph.
+    UPROPERTY(EditDefaultsOnly, Category="Fabric")
+    TObjectPtr<UMaterialInterface> NearMaterial;
+
+    // Called after the controller has set the original mesh's owner visibility.
+    bool ShowNearBody(bool bFirstPerson);
+
+    UPROPERTY(BlueprintReadOnly, Transient, Category="Fabric")
+    TObjectPtr<USkeletalMeshComponent> NearBody;
 
     UPROPERTY(EditDefaultsOnly, Category="Trail pack")
     FName Attachment = TEXT("spine_03");
@@ -59,6 +70,10 @@ private:
     TObjectPtr<UMaterialInstanceDynamic> Cloth;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Layers;
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> NearLayers;
+    TWeakObjectPtr<AController> NearOwner;
+    void ReleaseNearBody();
     UPROPERTY(Transient)
     TArray<TObjectPtr<UMaterialInterface>> PreviousMaterials;
     TWeakObjectPtr<AIsland> Island;
