@@ -45,6 +45,7 @@ def finish(result):
 
 def check(dt):
     global stage, due, stale, origin, steps, baseline, target, facing, waiting, original, copper, umber, early
+    global barrier, meeting, parked, blocked_ticket
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() > deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -568,6 +569,22 @@ def check(dt):
             assert not y.offer_high_five(pc, a)
             assert not x.perform_gesture(pc, G.HIGH_FIVE)
             assert not other_y.offer_high_five(client, c)
+            if "-BlockHighFive" in args:
+                tag = "EmbodimentReachTest"
+                barrier, = gs.get_all_actors_with_tag(host, tag)
+                assert not gs.get_all_actors_with_tag(peer, tag)
+                meeting = (origin[0]+origin[1])*.5+u.Vector(0,0,65)
+                parked = meeting+u.Vector(0,120,0)
+                assert barrier.set_actor_location(meeting,False,True)
+                assert not x.can_offer_high_five(b) and not y.can_offer_high_five(a)
+                assert not x.offer_high_five(pc,b)
+                assert barrier.set_actor_location(parked,False,True)
+                assert x.offer_high_five(pc,b)
+                assert barrier.set_actor_location(meeting,False,True)
+                assert not y.accept_high_five(pc2,y.expression.ticket)
+                assert x.cancel_expression(pc,x.expression.ticket)
+                assert barrier.set_actor_location(parked,False,True)
+                u.log("EMBODY_BARRIER PASS obstruction prevented offer and acceptance")
             assert x.offer_high_five(pc, b)
             stale = x.expression.ticket.copy()
             assert y.cancel_expression(pc2, stale)
@@ -660,6 +677,22 @@ def check(dt):
             assert all(abs(v-w) < 12 for v, w in zip(elevations(), baseline))
             # Swap initiator, then cancel after the arm starts moving.
             assert y.offer_high_five(pc2, a) and x.accept_high_five(pc, x.expression.ticket)
+            next_step("obstruct" if "-BlockHighFive" in args else "break_contact", .83)
+
+        elif stage == "obstruct":
+            assert all_are(G.HIGH_FIVE)
+            blocked_ticket = x.expression.ticket.copy()
+            assert barrier.set_actor_location(meeting,False,True)
+            next_step("blocked", .44)
+
+        elif stage == "blocked":
+            assert all_are(G.IDLE), "the new obstruction must end contact on all four copies"
+            assert max((p.get_actor_location()-q).length() for p,q in zip(pawns,origin))<2.
+            assert barrier.set_actor_location(parked,False,True)
+            assert y.offer_high_five(pc2,a)
+            assert not x.accept_high_five(pc,blocked_ticket)
+            assert x.accept_high_five(pc,x.expression.ticket)
+            u.log("EMBODY_BARRIER PASS both worlds released, old ticket rejected, new agreement accepted")
             next_step("break_contact", .83)
 
         elif stage == "break_contact":
