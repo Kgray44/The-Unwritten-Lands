@@ -133,6 +133,16 @@ void UFieldCamera::Rendered(FViewport* Viewport)
         UE_LOG(LogTemp,Display,TEXT("FIELD_LENS mm=%.1f horizontal=%.2f focusCm=%.1f f=%.2f bias=%.2f kelvin=%d"),
             Draft.Lens.Mm,Draft.HorizontalFov,Draft.Lens.FocusCm,Draft.Lens.FStop,Draft.Lens.Bias,Draft.Lens.Kelvin);
 #endif
+#if WITH_EDITOR
+    if (FParse::Param(FCommandLine::Get(),TEXT("FieldCalibration")))
+    {
+        const auto& Post=PC->PlayerCameraManager->GetCameraCacheView().PostProcessSettings;
+        if (Post.AutoExposureMethod!=AEM_Manual || !Post.AutoExposureApplyPhysicalCameraExposure ||
+            Post.CameraISO<=0.f || Post.CameraShutterSpeed<=0.f) return;
+        UE_LOG(LogTemp,Display,TEXT("FIELD_PLATE iris=%.5f inverseSeconds=%.3f ISO=%.0f bias=%.2f"),
+            Post.DepthOfFieldFstop,Post.CameraShutterSpeed,Post.CameraISO,Post.AutoExposureBias);
+    }
+#endif
     PC->Photograph();
     if (!FScreenshotRequest::IsScreenshotRequested())
     {

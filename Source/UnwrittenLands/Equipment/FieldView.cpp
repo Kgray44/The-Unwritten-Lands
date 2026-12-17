@@ -1,4 +1,7 @@
 #include "FieldCamera.h"
+#if WITH_EDITOR
+#include "FieldMeter.h"
+#endif
 #include "../Horizon.h"
 #include "../Character/ExplorerGear.h"
 #include "../UI/WayfinderPreferences.h"
@@ -50,6 +53,34 @@ bool UFieldOpticalTrial::ModifyCamera(float,FMinimalViewInfo& View)
         Post.bOverride_WhiteTemp=true;
         Post.WhiteTemp=Lens.Kelvin;
     }
+#if WITH_EDITOR
+    // Offline sensitometry only. No temporal or live meter claims.
+    static const bool Calibrate=FParse::Param(FCommandLine::Get(),TEXT("FieldCalibration")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("unattended")) && FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest"));
+    if (Calibrate && Kit->GetWorld()->WorldType==EWorldType::PIE && Kit->GetNetMode()==NM_Standalone)
+    {
+        static const FieldKit::ExposureSetting Plates[]={
+            {4.,.25,1600.},{4.,.25,3200.},{4.,.125,3200.},
+            {std::sqrt(32.),.125,3200.},{std::sqrt(32.),.25,3200.},{4.,.25,1600.}
+        };
+        const auto& Plate=Plates[FMath::Clamp(Kit->VerifiedPrints,0,5)];
+        Kit->Lens.FStop=Plate.FStop;
+        Kit->Lens.Bias=Kit->VerifiedPrints==5 ? 1. : 0.;
+        Post.DepthOfFieldFstop=Plate.FStop;
+        Post.bOverride_AutoExposureMethod=true;
+        Post.AutoExposureMethod=AEM_Manual;
+        Post.bOverride_AutoExposureApplyPhysicalCameraExposure=true;
+        Post.AutoExposureApplyPhysicalCameraExposure=true;
+        Post.bOverride_CameraISO=true;
+        Post.CameraISO=Plate.ISO;
+        Post.bOverride_CameraShutterSpeed=true;
+        Post.CameraShutterSpeed=1./Plate.Seconds;
+        Post.bOverride_AutoExposureBiasCurve=true;
+        Post.AutoExposureBiasCurve=nullptr;
+        Post.bOverride_AutoExposureBias=true;
+        Post.AutoExposureBias=Kit->Lens.Bias;
+    }
+#endif
     Kit->OpticalFrame=GFrameCounter;
     Kit->Applied=true;
     return false;

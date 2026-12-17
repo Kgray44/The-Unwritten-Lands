@@ -64,6 +64,24 @@ def route(world,pc,pawn,kit):
             yield .3
     yield .55
     check(0,False)
+    if "-FieldCalibration" in args:
+        assert {"-FieldEvidence","-FieldEdges"}<=set(args)
+        assert "-FieldTimeStudy" not in args and "-FreeGaze" not in args and pc.local_walk_state().solo
+        yield from tap("C")
+        yield .5
+        yield from tap("RightMouseButton")
+        yield .85
+        check(4,True)
+        for index in range(6):
+            yield .9
+            yield from shot()
+            assert kit.verified_prints==index+1
+        yield from tap("C")
+        yield .88
+        check(0,False)
+        yield from walk()
+        u.log("FIELD_CALIBRATION PASS")
+        return
     if "-FieldTimeStudy" in args:
         import math
         assert pc.local_walk_state().solo and "-FieldEdges" in args
