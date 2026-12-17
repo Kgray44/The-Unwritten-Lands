@@ -73,3 +73,18 @@ python -B -m Tools.Performance.Ground.Archive.Staging $control $both --scratch b
 ```
 
 Before any broader trial, confirm all four fingerprints, the independent role counts and the corresponding normal and point allocations. Continue coverage through moving coast views, wet ford, actual floor traces, paired input and older recipes before adoption. Neither a valid physics state nor a matching geometry digest establishes safe control. **NOT RUN** for live candidate observations, display or movement parity, instrument overhead and total process memory. Omit the flags for the existing staged behavior. Remove the generated Island.cpp changes and only the helper introduced by this trial for complete rollback.
+
+## 052 · Keep version and water material together
+
+The 051–052 Island.cpp revision broadens world eligibility to the new recipe. The measured array lifetimes and matching GroundProbe remain unchanged. [Core 052](https://github.com/Kgray44/The-Unwritten-Lands/commit/07444595d0def9d441040e4679dbcf886512a801) keeps the staged ocean path. The print-only trial now accepts this exact additional blob. Use the exact `-StormGlintSaved` selector with the newer material and `-GlintSaved` for historical Glints controls. Select one. Both observation roles must agree on world version. A v4 fingerprint requires Storm. The comparison rejects mixed water materials, mixed recipes and additional camera, channel, pipeline or index diagnostics.
+
+**PASS** at b559ff7 for 16 offline tests, dry applications to both 050 and 052 with and without the helper, and the original six 049 diagnostics. The installed 5.9 engine pins matched. A combined source rehearsal with #9 and #19 passed 148 tests after correcting a nested Git lookup and reviewing the new source pin.
+
+| Closed reference builds, ms | Recipe | Editor preview | PIE host | PIE peer | Packaged Development smoke |
+|---|---:|---:|---:|---:|---:|
+| 049 | 3 | 118.28 | 239.03 | 263.83 | 690.44 |
+| 050 | 3 | 129.09 | 238.27 | 260.08 | 648.41 |
+| 051 | 4 | 118.13 | 259.58 | 261.27 | 695.46 |
+| 052 | 4 | 126.15 | 239.42 | 221.90 | 637.47 |
+
+These are existing island build observations with no new scratch trial. Each row uses a paired editor log and a separate mounted Development smoke. 050-Control, 051-Margins, 051-Repeat and 052-Lenses failed ordinary admission as intended. This table does not measure cold startup, time to player control, frame pacing or a candidate gain. **NOT RUN** for live scratch variants. Use the matching material on the fingerprint route and omit all Arrival switches to return to Core's staged behavior.
