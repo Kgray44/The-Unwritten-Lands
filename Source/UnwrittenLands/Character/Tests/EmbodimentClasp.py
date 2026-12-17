@@ -110,3 +110,52 @@ class GripReel:
               f"closest_joint={min(self.clearance):.3f}")
         assert min(self.gaps)>2.8 and max(self.gaps)<6. and 5.5<span<7.5
         assert min(self.clearance)>.3
+
+
+def verify_route(source):
+    """Check the shared test's top-level dispatch before starting two worlds."""
+    import ast
+    tree = ast.parse(source)
+    branch, = [node for node in ast.walk(tree) if isinstance(node,ast.If)
+               and ast.unparse(node.test)=="stage == 'join'"]
+    steps, destinations = set(), {"join"}
+    while True:
+        test = branch.test
+        assert isinstance(test,ast.Compare) and ast.unparse(test.left)=="stage"
+        values = ast.literal_eval(test.comparators[0])
+        for stage in (values if isinstance(values,tuple) else (values,)):
+            assert stage not in steps, ("Duplicate step",stage)
+            steps.add(stage)
+        if not branch.orelse:
+            break
+        branch, = branch.orelse
+    for node in ast.walk(tree):
+        if not isinstance(node,ast.Call) or not isinstance(node.func,ast.Name) or node.func.id!="next_step":
+            continue
+        first = node.args[0]
+        if isinstance(first,ast.IfExp):
+            destinations.update([ast.literal_eval(first.body),ast.literal_eval(first.orelse)])
+        elif isinstance(first,ast.Name) and first.id=="label":
+            table, = [x.value.value for x in ast.walk(tree) if isinstance(x,ast.Assign)
+                      and isinstance(x.value,ast.Subscript) and isinstance(x.value.value,ast.Dict)
+                      and ast.unparse(x.value.slice)=="stage"]
+            cues = ast.literal_eval(table)
+            assert set(cues)<=steps and all(cue>0 for _,cue in cues.values())
+            destinations.update(name for name,_ in cues.values())
+        else:
+            destinations.add(ast.literal_eval(first))
+    assert steps==destinations, ("Unknown or unused steps",steps^destinations)
+    return len(steps)
+
+
+if __name__=="__main__":
+    from pathlib import Path
+    code = Path(__file__).with_name("EmbodimentExpression.py").read_text(encoding="utf8")
+    print("PASS distinct expression steps with matching destinations",verify_route(code))
+    for broken in (code.replace('"clasp_withdraw"','"withdraw"'),code.replace('next_step("reach",','next_step("lost",')):
+        try:
+            verify_route(broken)
+        except AssertionError:
+            continue
+        raise AssertionError("Test accepted a conflicting step or absent destination")
+    print("PASS duplicate and missing steps rejected")

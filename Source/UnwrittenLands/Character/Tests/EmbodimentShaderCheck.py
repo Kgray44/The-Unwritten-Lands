@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
-from EmbodimentPortrait import portrait_material, IRIS, LINDEN
+from EmbodimentPortrait import portrait_material, IRIS, LINDEN, SABLE
 
 
 class Names:
@@ -74,7 +74,7 @@ def input_type(source, component):
         return "float"
     assert source.kind.removeprefix("MaterialExpression") in (
         "VectorParameter","VertexColor","TextureSample","VertexInterpolator",
-        "PreSkinnedPosition","ObjectOrientation"), source.kind
+        "PreSkinnedPosition","ObjectOrientation","CameraVectorWS","VertexNormalWS"), source.kind
     return "float3"
 
 
@@ -86,15 +86,29 @@ def check(dxc):
     assert wpo["Vergence"] == (wpo["Angles"][0],"A")
     assert new[color].wires["Acting"][0] is wpo["Motion"][0]
     assert "Acting.b" in new[color].code and "Angles.x-sign(LocalCm.y)" in new[vertex].code
+    sable = assemble(SABLE)
+    specular = "MP_SPECULAR"
+    assert set(sable) == set(new)
+    assert {k for k in new if new[k].code!=sable[k].code} == {specular}
+    reflection = sable[specular]
+    assert set(reflection.wires)-set(new[specular].wires) == {"Depth","CardNormal","ToViewer"}
+    assert set(new[specular].wires).issubset(reflection.wires)
+    assert reflection.wires["Depth"][0].parameter_name == "FiberDepth"
+    assert reflection.wires["Depth"][0].default_value == 1.2
+    assert reflection.wires["CardNormal"][0].kind == "MaterialExpressionVertexNormalWS"
+    assert reflection.wires["ToViewer"][0].kind == "MaterialExpressionCameraVectorWS"
+    assert reflection.code.endswith(new[specular].code.splitlines()[-1]+"\n")
     with tempfile.TemporaryDirectory() as tmp:
-        for name, graph in ((LINDEN,old),(IRIS,new)):
-            for prop in (color,vertex):
+        for name, graph in ((LINDEN,old),(IRIS,new),(SABLE,sable)):
+            for prop in (color,vertex,specular):
                 node = graph[prop]
                 target,semantic = ("vs_6_0","SV_Position") if prop==vertex else ("ps_6_0","SV_Target")
-                path = Path(tmp) / f"{name}_{target}.hlsl"
+                path = Path(tmp) / f"{name}_{prop}.hlsl"
                 pins = "\n".join(f"{input_type(*wire)} {key};" for key,wire in node.wires.items())
-                path.write_text(pins+"\nfloat3 custom(){\n"+node.code+"\n}\nfloat4 main() : "+
-                                semantic+" { return float4(custom(),1.); }\n", encoding="ascii")
+                result = "float" if prop == specular else "float3"
+                output = "custom().xxxx" if prop == specular else "float4(custom(),1.)"
+                path.write_text(pins+"\n"+result+" custom(){\n"+node.code+"\n}\nfloat4 main() : "+
+                                semantic+" { return "+output+"; }\n", encoding="ascii")
                 subprocess.run([dxc,"-E","main","-T",target,"-HV","2021","-WX","-Fo",
                                 str(path.with_suffix(".dxil")),str(path)],check=True)
                 print("PASS",name,prop,target)
