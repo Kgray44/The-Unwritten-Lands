@@ -8,6 +8,7 @@ from pathlib import Path
 
 from Tools import FaceAudit, FrameAudit, VisitTiming
 from . import FirTrial
+from Tools.Performance.Observatory import ViewEvidence
 
 SCHEMA = 1
 TIMING = FrameAudit.TIMES + tuple("GPU/" + k for k in FaceAudit.SCOPES) + (
@@ -67,9 +68,12 @@ def pace(values, target):
 
 
 def read_csv(path, long_run=False, expected_id=None, *, check_command=None, creek_lens=False, shadow_pulse=False,
-             fir_arm=None, rain_profile=False):
-    if (creek_lens or shadow_pulse or fir_arm is not None or rain_profile) and not (expected_id and check_command):
+             fir_arm=None, rain_profile=False, view_audit=False):
+    diagnostic = creek_lens or shadow_pulse or fir_arm is not None or rain_profile or view_audit
+    if diagnostic and not (expected_id and check_command):
         raise ValueError("Diagnostic requires a bound log and route check")
+    if view_audit and (long_run or creek_lens or shadow_pulse or rain_profile or fir_arm is not None):
+        raise ValueError("Use the separate paired viewport route")
     if rain_profile and (long_run or creek_lens or shadow_pulse or fir_arm is not None):
         raise ValueError("Use the separate fixed-camera rain capture")
     # Bound the raw input and retained cells before using FrameAudit's late-header reader.
@@ -95,6 +99,8 @@ def read_csv(path, long_run=False, expected_id=None, *, check_command=None, cree
                 if row[:1] == ["EVENTS"]:
                     if row.count("FrameTime") != 1 or row.count("EVENTS") != 1:
                         raise ValueError("Ambiguous soak header")
+                    if ViewEvidence.ORDINAL in row:
+                        raise ValueError("Viewport audit cannot supply soak timings")
                     if not index:
                         initial = row
                         frame_index = row.index("FrameTime")
@@ -125,6 +131,8 @@ def read_csv(path, long_run=False, expected_id=None, *, check_command=None, cree
     # UE can repeat unrelated DrawCall groups in paired PIE. Only reject
     # ambiguous fields that this reader consumes. Never select a duplicate.
     counts = Counter(header)
+    if counts[ViewEvidence.ORDINAL] != int(view_audit):
+        raise ValueError("Mismatched camera observer column")
     if any(counts[k] > 1 for k in ("EVENTS", *TIMING, *GAUGES)) or any(len(r) > len(header) for r in rows):
         raise ValueError("Ambiguous counters or oversized row")
     flags = set(context["flags"])
@@ -137,6 +145,7 @@ def read_csv(path, long_run=False, expected_id=None, *, check_command=None, cree
         if key.lower() == "[commandline]":
             command = ",".join(trailer[i + 1:])
             FirTrial.control(command, fir_arm)
+            ViewEvidence.control(command, view_audit)
             exclude_staging(command, creek_lens=creek_lens, shadow_pulse=shadow_pulse)
             if not check_command and re.search(r"-reach(?:immediate|audit|verify|terms)", command, re.I):
                 raise ValueError("Use the reach diagnostic reader")

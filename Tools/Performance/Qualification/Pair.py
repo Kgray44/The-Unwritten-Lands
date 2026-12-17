@@ -3,6 +3,7 @@ import re
 
 from .Capture import SHOT, audit, exclude_staging
 from . import FirTrial, LensEvidence, ReachEvidence
+from Tools.Performance.Observatory import ViewEvidence
 
 
 def flow_control(command):
@@ -70,7 +71,7 @@ def require_glints(command, control):
 
 
 def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_pulse=False,
-             drift_probe=False, fir_arm=None):
+             drift_probe=False, fir_arm=None, view_audit=False):
     if log.stat().st_size > 64 << 20:
         raise ValueError("Use one bounded log")
     with log.open(encoding="utf-8-sig", errors="replace") as stream:
@@ -89,6 +90,9 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
 
     command = one(r"LogInit: Command Line: (.*)")
     FirTrial.control(command, fir_arm)
+    ViewEvidence.control(command, view_audit)
+    if not view_audit and ViewEvidence.TAG in text:
+        raise ValueError("Use the paired camera observer reader")
     if fir_arm is not None and (reach is not None or glint_control or creek_lens or shadow_pulse or
                                 drift_probe or flow_control(command)):
         raise ValueError("Use an isolated fir experiment")

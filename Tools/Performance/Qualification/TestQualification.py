@@ -329,6 +329,40 @@ class Qualification(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Pair.evidence(log, creek_lens=True)
 
+    def test_observed_views_with_bound_csv_and_trim(self):
+        from Tools.Performance.Atmosphere import Opening, TestOpening
+        log, csv = self.paired(0)
+        uid = f"{10:032x}"
+        header, rows, records = TestOpening.capture()
+        command = " ".join(sorted(Opening.REQUIRED-{"-creekpair", "-expectbalanced", "-pairaudit"}))
+        command += " -PairAudit -CreekPair -ExpectBalanced -ViewAudit"
+        text = log.read_text().replace("65c76b9b", "6670f321").replace("-PairAudit -CreekPair -ExpectBalanced", command)
+        role = ("GENESIS_VIEW_AUDIT role=host n=558 view=1000x620 output=1000x600@0,10 "
+                "raster=669x401@0,0 secondary=1.000000000 primary=1 filter=0 aa=4 screen=1 "
+                "cuts=0 changes=1 unknown=1 fov=74.00000,75.00000\n")
+        marks = ("GENESIS_VIEW_AUDIT begin roles=2 trim=5\nGENESIS_FACE selected=3\nGENESIS_RUNOFF_PAIR PASS\n"
+                 + "".join(f'CSVEvent "Cmd: {key}" [Frame {i}]\n' for i, key in records)
+                 + "Capture Stop requested\n"+role+role.replace("host", "peer")+
+                 "GENESIS_VIEW_AUDIT complete raw=568 trimmed=558\nLogCsvProfiler: Display: Frames : 568\n")
+        text = text.replace("GENESIS_PAIR PASS", marks+"GENESIS_PAIR PASS")
+        log.write_text(text)
+        fields = ",".join(header+["ULViewOrdinal"])+"\n"
+        data = fields+"".join(",".join(r+[str(i)])+"\n" for i, r in enumerate(rows, 1))+fields
+        data += f"[HasHeaderRowAtEnd],1,[csvmaxfilebytesreached],0,[csvid],{uid},[commandline],{command}\n"
+        csv.write_text(data)
+        result = Opening.check(log, csv, view_audit=True)
+        self.assertEqual(result["camera_views"]["samples_each"], result["whole"]["pacing"]["n"])
+        self.assertNotIn(uid, json.dumps(result))
+        with self.assertRaises(ValueError):
+            Opening.check(log, csv)
+        with self.assertRaises(ValueError):
+            check(log, csv)
+        for src, dst in (("ULViewOrdinal", "Other"), (uid, "b"*32), ("-ViewAudit", "-ViewAudit=0"),
+                         (",567\n", ",566\n")):
+            csv.write_text(data.replace(src, dst))
+            with self.assertRaises(ValueError):
+                Opening.check(log, csv, view_audit=True)
+
     def test_pair_comparison(self):
         paths = self.fixtures()
         for i, path in enumerate(paths):

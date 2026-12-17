@@ -10,6 +10,7 @@ from Tools import FrameAudit
 from Tools.Performance.Qualification import Capture, FirTrial, LensEvidence, Pair, ReachEvidence, SoilEvidence
 from Tools.Performance.Atmosphere import CloudEpisodes, CloudMips, Prelude, Pulse
 from Tools.Performance.Governor import BudgetEvidence
+from Tools.Performance.Observatory import ViewEvidence
 
 
 FLAGS = {"ExpectBalanced", "FaceControls", "GustDisplay", "PairAudit", "PairedFace",
@@ -212,6 +213,9 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
           budget_probe=False, creek_flow=False, reach=None, glint_control=False, creek_lens=False,
           shadow_pulse=False, drift_probe=False, fir_arm=None):
     require(soil_arm is None or prelude is None)
+    if view_audit:
+        require(not any((cloud_mips, budget_probe, creek_flow, shadow_pulse, glint_control, creek_lens,
+                         drift_probe)) and all(v is None for v in (reach, prelude, soil_arm, fir_arm)))
     require(not creek_flow or (prelude is None and soil_arm is None))
     require(reach is None or (not any((view_audit, cloud_mips and reach != "audit", creek_flow, budget_probe)) and
                               prelude is None and soil_arm is None))
@@ -230,7 +234,10 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         creek_flow = cloud_mips = creek_lens = True
         reach = "audit"
     uid, scene = Pair.evidence(log, reach=reach, glint_control=glint_control, creek_lens=creek_lens,
-                               shadow_pulse=shadow_pulse, drift_probe=drift_probe, fir_arm=fir_arm)
+                               shadow_pulse=shadow_pulse, drift_probe=drift_probe, fir_arm=fir_arm,
+                               view_audit=view_audit)
+    if view_audit:
+        require(scene["recipe"] == 4 and scene["firs"] == 7342)
     require((scene["bank"] is not None) == creek_flow)
     require(scene["quality_groups"] == [2]*5 and scene["creek"] == dict(nodes=152, midpoints=133))
     text = log.read_text(encoding="utf-8-sig", errors="replace")
@@ -239,8 +246,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     def controls(line):
         flags = {s.strip('"') for s in line.lower().split()}
         require(REQUIRED <= flags and not CHANGED.intersection(f.split("=")[0] for f in flags))
-        views = [s.strip('"') for s in line.lower().split() if s.strip('"').startswith("-viewaudit")]
-        require(views == (["-viewaudit"] if view_audit else []))
+        ViewEvidence.control(line, view_audit)
         observers = [s.strip('"') for s in line.lower().split() if s.strip('"').startswith("-cloudmips")]
         require(observers == (["-cloudmips"] if cloud_mips else []))
         BudgetEvidence.control(line, budget_probe)
@@ -261,12 +267,14 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     records = [(int(i), k) for k, i in re.findall(
         r'CSVEvent "Cmd: ((?:Input\.|CsvProfile)[^"]+)" \[Frame (\d+)\]', text)]
     header, rows, active = Capture.read_csv(profile, expected_id=uid, check_command=controls,
-                                             creek_lens=creek_lens, shadow_pulse=shadow_pulse, fir_arm=fir_arm)
+                                             creek_lens=creek_lens, shadow_pulse=shadow_pulse, fir_arm=fir_arm,
+                                             view_audit=view_audit)
     require(FLAGS <= set(active) and not CHANGED.intersection("-"+k.lower() for k in active))
     require(re.findall(r"LogCsvProfiler: Display:\s+Frames : (\d+)", text) == [str(len(rows))])
     report = analyze(header, rows, records)
     report["soil_trial"] = soil
     report["view_audit_requested"] = view_audit
+    report["camera_views"] = ViewEvidence.verify(text, header, rows, view_audit)
     report["prelude"] = elapsed
     report["cloud_mips"] = residency
     if residency is not None:
@@ -289,7 +297,7 @@ if __name__ == "__main__":
     cli.add_argument("log", type=Path)
     cli.add_argument("profile", type=Path)
     cli.add_argument("--soil-arm", choices=SoilEvidence.ARMS, help="Require a verified #15 trial in both worlds")
-    cli.add_argument("--view-audit", action="store_true", help="Require the opt-in switch, independent of receipts")
+    cli.add_argument("--view-audit", action="store_true", help="Require matching #21 role layouts, ordinals and receipts")
     cli.add_argument("--prelude", choices=(0, 5), type=int, help="Require the diagnostic pre-input delay")
     cli.add_argument("--cloud-mips", action="store_true", help="Require both original 045 cloud observers")
     cli.add_argument("--budget-probe", action="store_true", help="Require #16 query receipts and CSV sequence pairs")

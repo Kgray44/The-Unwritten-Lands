@@ -296,7 +296,7 @@ class TestOpening(unittest.TestCase):
              patch.object(Path, "read_text", return_value=log) as source:
             report = op.check(Path("fixture"), Path("profile"))
             reader.assert_called_once_with(Path("profile"), expected_id="ID", check_command=ANY,
-                                           creek_lens=False, shadow_pulse=False, fir_arm=None)
+                                           creek_lens=False, shadow_pulse=False, fir_arm=None, view_audit=False)
             verify = reader.call_args.kwargs["check_command"]
             verify(" ".join(op.REQUIRED))
             for trial in ("-SoilArm=Loam", "-SlateStudy", "-DepositTrial", "-CloudBudget=1", "-ViewAudit",
@@ -319,12 +319,26 @@ class TestOpening(unittest.TestCase):
             with self.assertRaises(ValueError):
                 reader.call_args.kwargs["check_command"](" ".join(op.REQUIRED))
             scene["bank"] = None
+            scene.update(recipe=4, firs=7342)
             source.return_value = log
             with self.assertRaises(ValueError):
                 op.check(Path("fixture"), Path("profile"), view_audit=True)
             source.return_value = log.replace("Line: ", "Line: -ViewAudit ")
+            with self.assertRaises(ValueError):
+                op.check(Path("fixture"), Path("profile"), view_audit=True)
+            role = ("GENESIS_VIEW_AUDIT role=host n=558 view=1000x620 output=1000x600@0,10 "
+                    "raster=669x401@0,0 secondary=1.000000000 primary=1 filter=0 aa=4 screen=1 "
+                    "cuts=0 changes=1 unknown=1 fov=74.00000,75.00000\n")
+            source.return_value = source.return_value.replace("GENESIS_FACE",
+                "Capture started. CSV ID: private\nGENESIS_VIEW_AUDIT begin roles=2 trim=5\nGENESIS_FACE")
+            source.return_value += ("\nCapture Stop requested\n"+role+role.replace("host", "peer")+
+                                    "GENESIS_VIEW_AUDIT complete raw=568 trimmed=558\nLog file closed,\n")
+            reader.return_value = (h+["ULViewOrdinal"], [r+[str(i+1)] for i, r in enumerate(rows)], op.FLAGS)
             result = op.check(Path("fixture"), Path("profile"), view_audit=True)
             self.assertTrue(result["view_audit_requested"])
+            self.assertEqual(result["camera_views"]["host"]["raster"], [0, 0, 669, 401])
+            self.assertIsNone(report["camera_views"])
+            reader.return_value = (h, rows, op.FLAGS)
             validate = reader.call_args.kwargs["check_command"]
             validate(" ".join(op.REQUIRED | {"-ViewAudit"}))
             with self.assertRaises(ValueError):
