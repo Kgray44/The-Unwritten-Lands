@@ -141,8 +141,12 @@ U32 Grid(const Field& field, Counts& counts, bool transects=false)
         }
         z>0. ? ++dry : ++wet;
         hash = Scramble(hash ^ U32(std::lround(z*100.)));
-        if (z< -6. || z>31.) continue;
         const auto shore = LandformAt(field,x,y,z);
+        if (z<=-6. || z>=31.)
+        {
+            assert(shore.Sand==0. && shore.Rock==0. && shore.Cliff==0. && shore.Shelf==0.);
+            continue;
+        }
         for (double score : {shore.Sand,shore.Rock,shore.Cliff,shore.Shelf})
             assert(score>=0. && score<=1.);
         assert(shore.Cliff<=shore.Rock && shore.Shelf<=shore.Rock);
