@@ -6,6 +6,7 @@ import unittest
 
 from .Capture import audit, builds
 from .Compare import compare, template, validate
+from .Pair import check
 from .Routes import CAMERAS, FACES, cases
 
 
@@ -70,6 +71,80 @@ class Qualification(unittest.TestCase):
         for arg in ("-CoastShots", "-FaceShots=1", "-ShadowShots", "-ExplorerShots", "-CameraShots"):
             with self.assertRaises(ValueError):
                 audit(self.profile(0, [1], arg), 0)
+
+    def test_drilldown(self):
+        data = audit(self.profile(0, [51]*10 + [10, 99, 10, 10, 10], "-PairAudit=1"), 0)
+        rows = data["drilldown"]
+        self.assertEqual([r["raw_index"] for r in rows], list(range(7)) + [9, 10, 11, 12, 13])
+        self.assertEqual(rows[-3]["start_ms_in_window"], 520.)
+        self.assertEqual(rows[-3]["values"]["PSO/PSOMisses"], 0.)
+        self.assertNotIn("RenderThreadTime", rows[-3]["values"])
+        self.assertNotIn("TestPrivate", json.dumps(rows))
+
+    def test_repeated_unrelated_draw_groups(self):
+        p = self.profile(1, [10, 20])
+        p.write_text(p.read_text().replace(",GPU/SlateUI", ",DrawCall/Lights,DrawCall/Lights"))
+        result = audit(p, 0)
+        self.assertEqual(result["pacing"]["median"], 15)
+        self.assertEqual(result["ignored_duplicate_columns"], 1)
+        self.assertEqual(audit(p, 0, long_run=True)["pacing"], result["pacing"])
+        p.write_text(p.read_text().replace("DrawCall/Lights", "GPU/Lights"))
+        with self.assertRaises(ValueError):
+            audit(p, 0)
+
+    def paired(self, i):
+        uid = f"{i + 10:032x}"
+        csv = self.profile(i, [12]*14, "-PairAudit")
+        csv.write_text(csv.read_text().replace("[commandline]", f"[csvid],{uid},[commandline]"))
+        log = self.root / f"{i}.log"
+        log.write_text("LogInit: Command Line: -PairAudit -CreekPair -ExpectBalanced\n"
+                       "GENESIS_PAIR_BALANCED settings=[2, 2, 2, 2, 2]\n"
+                       "GENESIS_CREEK_PAIR PASS nodes=152 midpoints=133\n"
+                       "GENESIS_PAIR joined host=2 peer=2 local=True remote=True "
+                       "grove=[('SM_BoulderFit', 1525), ('SM_BoulderFit', 3128), ('SM_FirNanite', 7342)]\n"
+                       f"LogCsvProfiler: Display: Capture started. CSV ID: {uid.upper()}\n"
+                       "GENESIS_PAIR PASS local listen server and remote client\n"
+                       "GENESIS_PAIR_RESTORE original=[3, 3, 3, 3, 3] restored=[3, 3, 3, 3, 3]\n"
+                       "LogCsvProfiler: Display: Capture Ended. Writing CSV to file : private\n"
+                       "Log file closed,\n")
+        return log, csv
+
+    def test_pair_log_binding(self):
+        log, csv = self.paired(0)
+        seen = set()
+        result = check(log, csv, seen_ids=seen)
+        self.assertEqual(result["paired_pie"]["boulder_batches"], [1525, 3128])
+        self.assertEqual(result["paired_pie"]["creek"]["midpoints"], 133)
+        self.assertNotIn("0"*31, json.dumps(result))
+        self.assertNotIn("private", json.dumps(result))
+        with self.assertRaisesRegex(ValueError, "Repeated paired"):
+            check(log, csv, seen_ids=seen)
+        with self.assertRaisesRegex(ValueError, "do not match"):
+            check(log, self.paired(1)[1])
+        clean = log.read_text()
+        for old, new in (("PASS local", "MISSING local"), ("-CreekPair", "-FaceShots"),
+                         ("-ExpectBalanced", "GENESIS_REVIEW YIELD"), ("7342", "bad"),
+                         ("restored=[3", "restored=[2"), ("Capture Ended", "NO END"),
+                         ("Log file closed,", "GENESIS_PAIR PASS local listen server and remote client\nLog file closed,")):
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                log.write_text(clean.replace(old, new))
+                check(log, csv)
+
+    def test_pair_comparison(self):
+        paths = self.fixtures()
+        for i, path in enumerate(paths):
+            log, csv = self.paired(i)
+            run = json.loads(path.read_text())
+            run.update(mode="paired_pie", pair_log=log.name, csv=csv.name)
+            path.write_text(json.dumps(run))
+        self.assertEqual(compare(paths)["mode"], "paired_pie")
+        log.write_text(log.read_text().replace("7342", "7381"))
+        with self.assertRaisesRegex(ValueError, "observed paired scenes"):
+            compare(paths)
+        del run["pair_log"]
+        path.write_text(json.dumps(run))
+        with self.assertRaisesRegex(ValueError, "pair_log"):
+            compare(paths)
 
     def test_generation(self):
         log = self.root / "build.log"

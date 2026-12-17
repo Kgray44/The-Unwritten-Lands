@@ -1,0 +1,80 @@
+"""Bind one completed Companion.py paired PIE log to its UE profile by private ID."""
+import re
+
+from .Capture import SHOT, audit
+
+
+def evidence(log):
+    if log.stat().st_size > 64 << 20:
+        raise ValueError("Use one bounded log")
+    with log.open(encoding="utf-8-sig", errors="replace") as stream:
+        text = stream.read()
+    if re.search(r"GENESIS_(?:PAIR (?:FAIL|DEFER)|REVIEW YIELD)|LogPython: Error:|Fatal error|"
+                 r"Ensure condition failed|video memory has been exhausted|marking job queue overflow|"
+                 r"missing usage flag Nanite|Default Material will be used|Failed to compile Material|"
+                 r"LogScreenshot:|Screenshot (?:saved|taken)", text, re.I):
+        raise ValueError("Yield, capture or diagnostic in route log")
+
+    def one(pattern):
+        found = re.findall(pattern, text)
+        if len(found) != 1:
+            raise ValueError("Missing or repeated Companion evidence")
+        return found[0]
+
+    command = one(r"LogInit: Command Line: (.*)")
+    if SHOT.search(command) or "-pairaudit" not in command.lower().split():
+        raise ValueError("Expected isolated paired timing route")
+    capture = one(r"Capture started\. CSV ID: ([0-9a-fA-F]{32})\b")
+    ended = one(r"Capture Ended\. Writing CSV")
+    passed = one(r"GENESIS_PAIR PASS local listen server and remote client")
+    closed = one(r"Log file closed,")
+    start = text.index("Capture started. CSV ID:")
+    if not (start < text.index(passed) < text.index(closed) and start < text.index(ended) < text.index(closed)):
+        raise ValueError("Invalid capture, pass and close order")
+    # Preserve separate boulder batches. No inference of collision or visibility
+    # from mesh identity. Compare actual observations, even on equal lattice hashes.
+    batches = one(r"GENESIS_PAIR joined host=2 peer=2 local=True remote=True [^\n]*?grove=\[([^\]]+)\]")
+    if text.index("GENESIS_PAIR joined ") > start or not re.fullmatch(
+            r"\('\w+', \d+\)(?:, \('\w+', \d+\))*", batches):
+        raise ValueError("Incomplete join or malformed grove")
+    counts = re.findall(r"\('(\w+)', (\d+)\)", batches)
+    if not counts or any(int(n) <= 0 for _, n in counts):
+        raise ValueError("Invalid grove")
+    trees = [int(n) for name, n in counts if name == "SM_FirNanite"]
+    if len(trees) != 1:
+        raise ValueError("Expected one Nanite fir batch")
+    quality = None
+    if "-expectbalanced" in command.lower().split() or "GENESIS_PAIR_BALANCED" in text:
+        quality = list(map(int, one(r"GENESIS_PAIR_BALANCED settings=\[(\d+(?:, \d+){4})\]").split(", ")))
+        original, restored = one(r"GENESIS_PAIR_RESTORE original=\[([\d, ]+)\] restored=\[([\d, ]+)\]")
+        if quality != [2] * 5 or original != restored:
+            raise ValueError("Unexpected quality groups or failed restoration")
+    creek = None
+    if "-creekpair" in command.lower().split() or "GENESIS_CREEK_PAIR" in text:
+        nodes, hits = one(r"GENESIS_CREEK_PAIR PASS nodes=(\d+) midpoints=(\d+)")
+        creek = dict(nodes=int(nodes), midpoints=int(hits))
+    swash = None
+    if "GENESIS_SWASH_PAIR" in text:
+        wet, dry = one(r"GENESIS_SWASH_PAIR PASS wet=(\d+) dry=(\d+)")
+        swash = dict(wet=int(wet), dry=int(dry))
+    meadow = None
+    if "GENESIS_PAIR_MEADOW" in text:
+        meadow = int(one(r"GENESIS_PAIR_MEADOW host=\d+ peer=\d+ shared=(\d+)"))
+    return capture, dict(firs=trees[0], quality_groups=quality,
+                         boulder_batches=sorted(int(n) for name, n in counts if name == "SM_BoulderFit"),
+                         other_batches=sorted(int(n) for name, n in counts
+                                              if name not in ("SM_BoulderFit", "SM_FirNanite")),
+                         creek=creek, swash=swash, shared_meadow_tiles=meadow)
+
+
+def check(log, profile, *, seen_ids=None, **options):
+    capture, scene = evidence(log)
+    result = audit(profile, expected_id=capture, **options)
+    if "PairAudit" not in result["flags"]:
+        raise ValueError("CSV is missing PairAudit")
+    if seen_ids is not None:
+        if capture.upper() in seen_ids:
+            raise ValueError("Repeated paired capture")
+        seen_ids.add(capture.upper())
+    result["paired_pie"] = scene
+    return result

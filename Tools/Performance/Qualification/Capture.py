@@ -1,7 +1,9 @@
 """Read bounded UE 5.9 captures. Return only known counters and event classes."""
 import csv
+import heapq
 import math
 import re
+from collections import Counter
 from pathlib import Path
 
 from Tools import FaceAudit, FrameAudit, VisitTiming
@@ -13,6 +15,9 @@ TIMING = FrameAudit.TIMES + tuple("GPU/" + k for k in FaceAudit.SCOPES) + (
     "Exclusive/GameThread/UI", "Exclusive/GameThread/Camera", "Exclusive/GameThread/Physics",
     "Exclusive/GameThread/UInstancedStaticMeshComponent_AddInstancesInternal",
     "Exclusive/GameThread/AsyncLoading", "Exclusive/GameThread/CsvProfiler",
+    "Exclusive/GameThread/EventWait", "Exclusive/GameThread/EventWait/EndPhysics",
+    "Exclusive/GameThread/TickActors", "Exclusive/GameThread/Tickables",
+    "Exclusive/GameThread/UpdateStreamingState", "CsvProfiler/UpdateLatencyMs",
     "Exclusive/RenderThread/AddPrimitiveSceneInfos", "Slate/GameThread/DrawWindows_Private",
 )
 GAUGES = FrameAudit.GAUGES + (
@@ -43,9 +48,9 @@ def pace(values, target):
             "hitches_over_50_per_min": 60000 * sum(v > 50 for v in values) / elapsed}
 
 
-def read_csv(path, long_run=False):
+def read_csv(path, long_run=False, expected_id=None):
     # Bound the raw input and retained cells before using FrameAudit's late-header reader.
-    # Longer runs must be split into ordered, separately labelled windows.
+    # For long runs project to pacing only before buffering any rows.
     if path.stat().st_size > (2 << 30 if long_run else 32 << 20):
         raise ValueError("Use a bounded short capture or the pacing-only soak reader")
     trailer = []
@@ -54,7 +59,9 @@ def read_csv(path, long_run=False):
         cells = 0
         header = False
         frame_index = None
-        for index, line in enumerate(stream):
+        for index, line in enumerate(iter(lambda: stream.readline(1 << 20), "")):
+            if len(line) >= 1 << 20:
+                raise ValueError("Oversized profiler row")
             cells += line.count(",") + 1
             if long_run and index > 400002:
                 raise ValueError("Over 400000 intervals")
@@ -63,7 +70,7 @@ def read_csv(path, long_run=False):
             if long_run and not header:
                 row = next(csv.reader([line], strict=True))
                 if row[:1] == ["EVENTS"]:
-                    if row.count("FrameTime") != 1 or len(set(row)) != len(row):
+                    if row.count("FrameTime") != 1 or row.count("EVENTS") != 1:
                         raise ValueError("Ambiguous soak header")
                     if not index:
                         initial = row
@@ -77,7 +84,11 @@ def read_csv(path, long_run=False):
                     if not row or frame_index is None or len(row) <= frame_index or SHOT.search(row[0]):
                         raise ValueError("Missing frame or screenshot in soak")
                     # Avoid retaining hundreds of columns for a half-hour route.
-                    yield "," + str(float(row[frame_index])) + "\n"
+                    try:
+                        dt = float(row[frame_index])
+                    except ValueError:
+                        raise ValueError("Invalid soak FrameTime") from None
+                    yield "," + str(dt) + "\n"
                 continue
             if line.startswith("[HasHeaderRowAtEnd]"):
                 trailer.extend(next(csv.reader([line])))
@@ -88,24 +99,38 @@ def read_csv(path, long_run=False):
         header, rows, context = FrameAudit.capture(source)
         if any(line.strip() for line in source):
             raise ValueError("Data after profile trailer")
-    if len(header) != len(set(header)) or any(len(r) > len(header) for r in rows):
+    # UE can repeat unrelated DrawCall groups in paired PIE. Only reject
+    # ambiguous fields that this reader consumes. Never select a duplicate.
+    counts = Counter(header)
+    if any(counts[k] > 1 for k in ("EVENTS", *TIMING, *GAUGES)) or any(len(r) > len(header) for r in rows):
         raise ValueError("Ambiguous counters or oversized row")
+    flags = set(context["flags"])
+    identifiers = []
     for i, key in enumerate(trailer):
+        if key.lower() == "[csvid]" and i + 1 < len(trailer):
+            identifiers.append(trailer[i + 1].upper())
         if key.lower() == "[commandline]":
-            if SHOT.search(",".join(trailer[i + 1:])):
+            command = ",".join(trailer[i + 1:])
+            if SHOT.search(command):
                 raise ValueError("Separate screenshots from timings")
+            # Include value-bearing switches as in FaceAudit. Do not export
+            # unknown tokens or the raw command.
+            switches = {s.strip('"').lower().split("=", 1)[0] for s in command.split()}
+            flags.update(k for k in FrameAudit.FLAGS if "-" + k.lower() in switches)
             break
         if key.lower() == "[csvmaxfilebytesreached]" and trailer[i + 1:i + 2] != ["0"]:
             raise ValueError("Capture hit byte limit")
+    if expected_id is not None and identifiers != [expected_id.upper()]:
+        raise ValueError("Capture and route log do not match")
     if any(SHOT.search(row[0]) for row in rows):
         raise ValueError("Screenshot event in timed run")
-    return header, rows, context["flags"]
+    return header, rows, sorted(flags)
 
 
-def audit(path, trim=5, target=60, boundaries=(), long_run=False):
+def audit(path, trim=5, target=60, boundaries=(), long_run=False, expected_id=None):
     if not math.isfinite(target) or target <= 0 or trim < 0:
         raise ValueError("Invalid target or trim")
-    header, raw, flags = read_csv(Path(path), long_run)
+    header, raw, flags = read_csv(Path(path), long_run, expected_id)
     rows = raw[trim:len(raw) - trim]
     if not rows:
         raise ValueError("No retained frames")
@@ -127,7 +152,16 @@ def audit(path, trim=5, target=60, boundaries=(), long_run=False):
     if not all(frames):
         raise ValueError("Missing or zero frame time")
     worst = frames.index(max(frames))
-    events = rows[worst][0].lower()
+
+    def markers(i):
+        return [k for k, v in EVENTS.items() if v in rows[i][0].lower()]
+
+    # Clock origins and producer latency differ. Preserve neighbours around
+    # the peak and show simultaneous readings without assigning blame.
+    detail = set(range(max(0, worst - 2), min(len(rows), worst + 3)))
+    detail.update(heapq.nlargest(8, (i for i, t in enumerate(frames) if t > 33.3),
+                                 key=frames.__getitem__))
+    drilldown = {i: dict(raw_index=trim + i, event_classes=markers(i), values={}) for i in sorted(detail)}
     coincident = {}
     coverage = {}
     for key in (("FrameTime",) if long_run else TIMING + GAUGES):
@@ -146,6 +180,10 @@ def audit(path, trim=5, target=60, boundaries=(), long_run=False):
             coverage[key]["total"] = math.fsum(valid)
         if valid and samples[worst] is not None and (samples[worst] or not positive_only):
             coincident[key] = samples[worst]
+        if not excluded:
+            for i, item in drilldown.items():
+                if samples[i] is not None:
+                    item["values"][key] = samples[i]
     pressure = []
     for row in rows:
         budget, usage = value(row, "GPUMem/LocalBudgetMB"), value(row, "GPUMem/LocalUsedMB")
@@ -158,17 +196,20 @@ def audit(path, trim=5, target=60, boundaries=(), long_run=False):
     parts = [[] for _ in edges[1:]]
     part = 0
     start_ms = 0.
-    for dt in frames:
+    for i, dt in enumerate(frames):
+        if i in drilldown:
+            drilldown[i]["start_ms_in_window"] = start_ms
         while part < len(parts) - 1 and start_ms >= 1000 * edges[part + 1]:
             part += 1
         parts[part].append(dt)
         start_ms += dt
     return dict(schema=SCHEMA, method="UE CsvProfile", pacing_only=long_run,
+                ignored_duplicate_columns=None if long_run else len(header) - len(set(header)),
                 raw_frames=len(raw), trim=trim, target_hz=target,
                 flags=flags, pacing=stats, presented_hz=None, generated_hz=None,
                 segments=[dict(start_s=start, pacing=pace(data, target)) for start, data in zip(edges, parts)],
-                worst=dict(raw_index=trim + worst, event_classes=[k for k, v in EVENTS.items() if v in events],
-                           coincident=coincident), counters=coverage,
+                worst=dict(raw_index=trim + worst, event_classes=markers(worst), coincident=coincident),
+                drilldown=list(drilldown.values()), counters=coverage,
                 local_usage_pct_of_budget=FrameAudit.summary(pressure))
 
 
