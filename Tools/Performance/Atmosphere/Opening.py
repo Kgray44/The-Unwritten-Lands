@@ -1,4 +1,4 @@
-"""Bind stock paired Tempest captures to input events, without exposing raw metadata."""
+"""Bind paired Tempest captures to input events, separating stock and diagnostic arms."""
 import argparse
 import csv
 import json
@@ -8,7 +8,7 @@ import re
 
 from Tools import FrameAudit
 from Tools.Performance.Qualification import Capture, Pair, SoilEvidence
-from Tools.Performance.Atmosphere import CloudEpisodes
+from Tools.Performance.Atmosphere import CloudEpisodes, CloudMips, Prelude
 
 
 FLAGS = {"ExpectBalanced", "FaceControls", "GustDisplay", "PairAudit", "PairedFace",
@@ -17,7 +17,8 @@ REQUIRED = {"-unattended", "-companiontest", "-creekpair", "-meadowaudit",
             "-waymarktest", "-csvcategories=gpumem"} | {"-" + s.lower() for s in FLAGS}
 CHANGED = {"-cloudbudget", "-nocloudshadow", "-cleartrial", "-opaquetrial", "-moonclouds",
            "-pairedmoon", "-holdsun", "-channelnodes", "-channelflow", "-channelverify",
-           "-channelaudit", "-raincompact", "-motiontrace", "-pairedwind", "-pairedsun"}
+           "-channelaudit", "-raincompact", "-motiontrace", "-pairedwind", "-pairedsun",
+           "-fps", "-deterministic"}
 CMD = ("Input.-key Four", "Input.-key W", "Input.-key LeftShift", "Input.+key One",
        "Input.-key One", "Input.+key Y", "Input.-key Y", "Input.+key RightBracket",
        "Input.-key RightBracket", "Input.+key Y", "Input.-key Y", "CsvProfile STOP")
@@ -32,12 +33,13 @@ DETAIL = ("Exclusive/GameThread/UI", "Slate/GameThread/DrawWindows_Private",
           "Exclusive/GameThread/GarbageCollection", "Exclusive/GameThread/GarbageCollectionFull",
           "CPUUsage_Process", "CPUUsage_Idle", "RHIThreadTime",
           "GPU/Basepass", "GPU/NaniteBasePass", "DrawCall/Basepass", CloudEpisodes.SKY,
-          "GPUMem/SystemUsedMB")
+          "GPUMem/SystemUsedMB", "TextureStreaming/DesiredDataLoadedPercent",
+          "TextureStreaming/PendingStreamInData")
 
 
 def require(ok):
     if not ok:
-        raise ValueError("Not a complete stock paired Tempest sequence")
+        raise ValueError("Missing or mismatched paired Tempest evidence")
 
 
 def markers(rows, expected):
@@ -158,7 +160,8 @@ def analyze(header, rows, expected):
                 phases={name: window(a, b) for name, a, b in zip(LABELS, cuts, cuts[1:])})
 
 
-def check(log, profile, *, soil_arm=None):
+def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_mips=False):
+    require(soil_arm is None or prelude is None)
     uid, scene = Pair.evidence(log)
     require(scene["quality_groups"] == [2]*5 and scene["creek"] == dict(nodes=152, midpoints=133))
     text = log.read_text(encoding="utf-8-sig", errors="replace")
@@ -167,10 +170,17 @@ def check(log, profile, *, soil_arm=None):
     def controls(line):
         flags = {s.strip('"') for s in line.lower().split()}
         require(REQUIRED <= flags and not CHANGED.intersection(f.split("=")[0] for f in flags))
+        views = [s.strip('"') for s in line.lower().split() if s.strip('"').startswith("-viewaudit")]
+        require(views == (["-viewaudit"] if view_audit else []))
+        observers = [s.strip('"') for s in line.lower().split() if s.strip('"').startswith("-cloudmips")]
+        require(observers == (["-cloudmips"] if cloud_mips else []))
         SoilEvidence.check_command(line, soil_arm)
+        Prelude.check_command(line, prelude)
 
     controls(command)
     soil = SoilEvidence.receipts(text, soil_arm)
+    elapsed = Prelude.receipt(text, prelude)
+    residency = CloudMips.read(text, cloud_mips)
     require(re.findall(r"GENESIS_FACE selected=(\d+)", text) == ["3"])
     require(text.count("GENESIS_RUNOFF_PAIR PASS") == 1)
     records = [(int(i), k) for k, i in re.findall(
@@ -180,6 +190,9 @@ def check(log, profile, *, soil_arm=None):
     require(re.findall(r"LogCsvProfiler: Display:\s+Frames : (\d+)", text) == [str(len(rows))])
     report = analyze(header, rows, records)
     report["soil_trial"] = soil
+    report["view_audit_requested"] = view_audit
+    report["prelude"] = elapsed
+    report["cloud_mips"] = residency
     return report
 
 
@@ -188,8 +201,13 @@ if __name__ == "__main__":
     cli.add_argument("log", type=Path)
     cli.add_argument("profile", type=Path)
     cli.add_argument("--soil-arm", choices=SoilEvidence.ARMS, help="Require a verified #15 trial in both worlds")
+    cli.add_argument("--view-audit", action="store_true", help="Require the opt-in switch, independent of receipts")
+    cli.add_argument("--prelude", choices=(0, 5), type=int, help="Require the diagnostic pre-input delay")
+    cli.add_argument("--cloud-mips", action="store_true", help="Require both original 045 cloud observers")
     args = cli.parse_args()
     try:
-        print(json.dumps(check(args.log, args.profile, soil_arm=args.soil_arm), allow_nan=False, indent=2))
+        result = check(args.log, args.profile, soil_arm=args.soil_arm, view_audit=args.view_audit,
+                       prelude=args.prelude, cloud_mips=args.cloud_mips)
+        print(json.dumps(result, allow_nan=False, indent=2))
     except (OSError, ValueError, IndexError, OverflowError, ZeroDivisionError, csv.Error):
         cli.error("Invalid, mismatched or unsupported Tempest capture")

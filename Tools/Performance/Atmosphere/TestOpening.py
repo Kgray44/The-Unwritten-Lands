@@ -25,6 +25,17 @@ def capture():
 
 
 class TestOpening(unittest.TestCase):
+    def test_depths_can_outlast_high_gpu_opening(self):
+        h, rows, events = capture()
+        h.append("GPU/ShadowDepths")
+        for i, row in enumerate(rows):
+            row.append("9" if i < 214 else "7")
+        result = op.analyze(h, rows, events)["cloud_episodes"]
+        self.assertEqual(result["opening_over_50"]["end_exclusive"], 8)
+        self.assertIsNone(result["longest_later_shadow_over_2"])
+        self.assertEqual(result["longest_shadow_depths_over_7"]["begin_raw"], 5)
+        self.assertEqual(result["longest_shadow_depths_over_7"]["end_exclusive"], 214)
+
     def test_cloud_episodes_with_offset_and_gap(self):
         h, rows, events = capture()
         h.append("GPU/CaptureConvolveSkyEnvMap")
@@ -172,9 +183,20 @@ class TestOpening(unittest.TestCase):
             reader.assert_called_once_with(Path("profile"), expected_id="ID", check_command=ANY)
             verify = reader.call_args.kwargs["check_command"]
             verify(" ".join(op.REQUIRED))
-            for trial in ("-SoilArm=Loam", "-SlateStudy", "-DepositTrial", "-CloudBudget=1"):
+            for trial in ("-SoilArm=Loam", "-SlateStudy", "-DepositTrial", "-CloudBudget=1", "-ViewAudit",
+                          "-CloudPrelude=0", "-CloudMips", "-deterministic", "-fps=30"):
                 with self.assertRaises(ValueError):
                     verify(" ".join(op.REQUIRED | {trial}))
+            with self.assertRaises(ValueError):
+                op.check(Path("fixture"), Path("profile"), view_audit=True)
+            source.return_value = log.replace("Line: ", "Line: -ViewAudit ")
+            result = op.check(Path("fixture"), Path("profile"), view_audit=True)
+            self.assertTrue(result["view_audit_requested"])
+            validate = reader.call_args.kwargs["check_command"]
+            validate(" ".join(op.REQUIRED | {"-ViewAudit"}))
+            with self.assertRaises(ValueError):
+                validate(" ".join(op.REQUIRED))
+            source.return_value = log
             self.assertEqual(report["raw"], 568)
             reader.return_value = (h, rows, op.FLAGS | {"NoCloudShadow"})
             with self.assertRaises(ValueError):

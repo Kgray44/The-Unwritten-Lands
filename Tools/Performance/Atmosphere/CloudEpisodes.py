@@ -31,19 +31,24 @@ def episodes(values, window):
 
     # Missing, zero or at-threshold readings interrupt a run. Never bridge
     # a gap between separate episodes or impute a recovered frame.
-    run = None
-    if shadow is not None:
+    def longest(column, start, threshold):
+        if column is None:
+            return None
+
         def elevated(i):
-            return shadow[i] is not None and shadow[i] > 2.
+            return column[i] is not None and column[i] > threshold
 
         spans = []
-        for high, indices in groupby(range(stop, end), key=elevated):
+        for high, indices in groupby(range(start, end), key=elevated):
             if high:
                 a = next(indices)
                 spans.append((a, a + 1 + sum(1 for _ in indices)))
-        if spans:
-            run = max(spans, key=lambda span: span[1]-span[0])
+        return max(spans, key=lambda span: span[1]-span[0], default=None)
+
+    run = longest(shadow, stop, 2.)
+    depth = longest(values.get("GPU/ShadowDepths"), begin, 7.)
     return dict(opening_over_50=describe(begin, stop),
+                longest_shadow_depths_over_7=describe(*depth) if depth else None,
                 sky_over_5=hits(sky, 5., begin, end),
                 longest_later_shadow_over_2=describe(*run) if run else None,
                 remaining_after_run=describe(run[1], end) if run else None)
