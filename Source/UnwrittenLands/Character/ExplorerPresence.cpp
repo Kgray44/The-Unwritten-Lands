@@ -143,6 +143,8 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
             auto* Motion=NewObject<UExplorerMotion>(Walker, NAME_None, RF_Transient);
 #if WITH_EDITOR
             Motion->bFitStandingBoots=FParse::Param(FCommandLine::Get(),TEXT("ExplorerSoleFit"));
+            if (FParse::Param(FCommandLine::Get(),TEXT("ExplorerOpenHands")))
+                Motion->FingerEase=.85f;
             // Only the isolated unattended sprint comparison uses the old cadence.
             if (FParse::Param(FCommandLine::Get(),TEXT("ExplorerCourse")) &&
                 FParse::Param(FCommandLine::Get(),TEXT("unattended")) &&

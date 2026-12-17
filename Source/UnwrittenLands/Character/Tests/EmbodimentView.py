@@ -1,4 +1,5 @@
 """Local controlled-camera test in a disposable Windward PIE world."""
+import math
 import time
 import traceback
 
@@ -251,6 +252,21 @@ def tick(dt):
             if stage in (3,4):
                 foot = proxy.get_socket_location("ball_l")
                 travel.append((foot-pawn.get_actor_location()).x)
+                if "-FingerStudy" in args and t-.85*stage > .25:
+                    motion = pawn.get_component_by_class(u.ExplorerMotion)
+                    assert abs(motion.get_editor_property("finger_ease")-(.85 if "-ExplorerOpenHands" in args else 0.))<.001
+                    for side in ("l","r"):
+                        wrist = pawn.mesh.get_socket_location("hand_"+side)
+                        angle = []
+                        for digit in ("index","middle","ring","pinky"):
+                            a,b,c = [pawn.mesh.get_socket_location(f"{digit}_0{k}_{side}") for k in range(1,4)]
+                            assert min((b-a).length(),(c-b).length())>.5
+                            assert (c-proxy.get_socket_location(digit+"_03_"+side)).length()<.5
+                            ab,bc = b-a,c-b
+                            dot = (ab.x*bc.x+ab.y*bc.y+ab.z*bc.z)/(ab.length()*bc.length())
+                            angle.append(f"{math.degrees(math.acos(min(1.,max(-1.,dot)))):.3f}")
+                        x = (wrist-pawn.get_actor_location()).x
+                        u.log(f"EMBODY_FINGERS t={t:.4f} side={side} x={x:.3f} bend={','.join(angle)}")
                 assert (foot-pawn.mesh.get_socket_location("ball_l")).length() < .5
         else:
             assert pawn.mesh.get_editor_property("visibility_based_anim_tick_option") == evaluation

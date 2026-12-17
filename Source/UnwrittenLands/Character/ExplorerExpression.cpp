@@ -580,6 +580,48 @@ struct FPose
         Align(Find(Base), Find(Tip), ActorToMesh.RotateVector(Direction));
     }
 
+    // Follow the actual swing of each arm. Relax the index first and
+    // leave more bend toward the little finger. Do not move the wrist,
+    // thumb or any contact target. Read knuckles from the evaluated pose.
+    void OpenHand(bool RightHand)
+    {
+        static const FName Names[2][13]={
+            {TEXT("hand_l"),TEXT("index_01_l"),TEXT("index_02_l"),TEXT("index_03_l"),
+             TEXT("middle_01_l"),TEXT("middle_02_l"),TEXT("middle_03_l"),
+             TEXT("ring_01_l"),TEXT("ring_02_l"),TEXT("ring_03_l"),
+             TEXT("pinky_01_l"),TEXT("pinky_02_l"),TEXT("pinky_03_l")},
+            {TEXT("hand_r"),TEXT("index_01_r"),TEXT("index_02_r"),TEXT("index_03_r"),
+             TEXT("middle_01_r"),TEXT("middle_02_r"),TEXT("middle_03_r"),
+             TEXT("ring_01_r"),TEXT("ring_02_r"),TEXT("ring_03_r"),
+             TEXT("pinky_01_r"),TEXT("pinky_02_r"),TEXT("pinky_03_r")}
+        };
+        const auto& Hand=Names[RightHand ? 1 : 0];
+        const int32 Wrist=Find(Hand[0]), Centre=Find(Hand[4]);
+        if (Wrist<0 || Centre<0) return;
+        const FVector Root=Bones[Wrist].GetLocation();
+        const FVector Forward=(Bones[Centre].GetLocation()-Root).GetSafeNormal();
+        if (Forward.IsNearlyZero()) return;
+        const double Swing=(Root|ActorToMesh.GetAxisX());
+        constexpr double Release[]={.67,.51,.39,.32};
+        for (int32 Digit=0;Digit<4;++Digit)
+        {
+            const int32 Start=3*Digit+1;
+            const int32 A=Find(Hand[Start]), B=Find(Hand[Start+1]), C=Find(Hand[Start+2]);
+            if (A<0 || B<0 || C<0) continue;
+            const double EaseOut=Release[Digit]*(.38+.62*Ease((Swing+12.-2.*Digit)/44.));
+            const FVector Base=Bones[A].GetLocation();
+            const FVector Ray=Forward*.76+(Base-Root).GetSafeNormal()*.24;
+            const FVector First=(Bones[B].GetLocation()-Base).GetSafeNormal();
+            const FVector Next=(Bones[C].GetLocation()-Bones[B].GetLocation()).GetSafeNormal();
+            if (First.IsNearlyZero() || Next.IsNearlyZero() || (First|Ray)<-.1 || (First|Next)<-.1) continue;
+            // Open the middle hinge first so the second rotation carries
+            // both links. Keep the authored distal curl and segment lengths.
+            FPose Bend{Bones,Skeleton,Required,ActorToMesh,Weight*EaseOut};
+            Bend.Align(B,C,First);
+            Bend.Align(A,B,Ray);
+        }
+    }
+
     void RestArms(int32 HandSide = 0)
     {
         const int32 Left = Find(TEXT("upperarm_l")), Right = Find(TEXT("upperarm_r"));
@@ -924,6 +966,25 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
     {
         FPose Pose{Bones, Asset->GetRefSkeleton(), Required, Basis, Strength};
         Pose.Animate(LastPose, LastSample - LastPose.StartSeconds, Body->GetComponentTransform());
+    }
+    else if (Motion && Motion->FingerEase>0.f && !Quiet && !Active &&
+             State.Gesture==Gesture::Idle && Body->GetPredictedLODLevel()<=1 &&
+             Walker->IsLocallyControlled() && !Walker->bIsCrouched &&
+             Walker->GetCharacterMovement() && Walker->GetCharacterMovement()->IsMovingOnGround() &&
+             Body->GetAnimInstance() && !Body->GetAnimInstance()->IsAnyMontagePlaying() &&
+             !Walker->IsPlayingRootMotion())
+    {
+        IdleSeconds=0.;
+        static const FName UnarmedHands(TEXT("ABP_Unarmed_C"));
+        const double Speed=Walker->GetVelocity().Size2D();
+        if (Speed>12. && Body->GetAnimInstance()->GetClass()->GetFName()==UnarmedHands)
+        {
+            CSV_SCOPED_TIMING_STAT_GLOBAL(WandererFingers);
+            const double Amount=Ease((Speed-12.)/145.)*FMath::Clamp(Motion->FingerEase,0.f,1.f);
+            FPose Swing{Bones,Asset->GetRefSkeleton(),Required,Basis,Amount};
+            Swing.OpenHand(false);
+            Swing.OpenHand(true);
+        }
     }
     else if (Quiet && !Active && Component->IdleAmount > 0.f)
     {
