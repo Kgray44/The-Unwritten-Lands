@@ -70,9 +70,13 @@ bool AIsland::SampleGround(const FVector& WorldPosition,double& Height,double Se
     if (!Contact || Inland()) return true;
     FCoastalWater Sample;
     Sample.MeanDepth=FMath::Max(0.,-Height);
+    // Jet support ends 20 m offshore. Leave ample room for wave offsets
+    // without querying the rainfall history for every open sea sample.
+    const bool NearJet=Outflow.Rate>0. && FMath::Abs(WorldPosition.X*.01-Outflow.X)<30. &&
+        FMath::Abs(WorldPosition.Y*.01-Outflow.Y)<30.;
     const auto S=Coast::ShorePoint(WorldPosition.X*.01,WorldPosition.Y*.01,ServerSeconds,
                                 -Original*.01,HasSwell ? SwellAt(ServerSeconds) : 0.,Choppiness,HasSpectrum,SwashReach,
-                                (Original-Height)*.01,Outflow);
+                                (Original-Height)*.01,NearJet ? Outflow.WithRunoff(GroundWetness(ServerSeconds)) : Outflow);
     Sample.Valid=Original==Height ? S.Wet : 100.*S.Height>Height;
     Sample.HasSwell=HasSwell;
     Sample.SurfaceZ=GetActorLocation().Z+100.*S.Height;

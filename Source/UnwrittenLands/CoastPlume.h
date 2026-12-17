@@ -1,5 +1,6 @@
 #pragma once
 #include "CoastField.h"
+#include "CoastRunoff.h"
 
 namespace Coast
 {
@@ -9,13 +10,19 @@ namespace Coast
 struct Plume
 {
     double X=0., Y=0., U=0., V=0., Rate=0.;
+    Plume WithRunoff(double wet) const
+    {
+        return {X,Y,U,V,Rate*Supply(wet)};
+    }
+
     double Jet(double x,double y) const
     {
         if (!(Rate>0.)) return 0.;
         // JET_BEGIN
         const double along=(x-X)*U+(y-Y)*V;
         const double across=(y-Y)*U-(x-X)*V;
-        const double width=2.1+1.8*Ramp(0.,13.,along);
+        const double spread=.45*Ramp(.233,.387,Rate)*Ramp(-3.,1.,along);
+        const double width=(2.1+1.8*Ramp(0.,13.,along))*(1.+spread);
         return Ramp(0.,.28,Rate)*Ramp(-8.,-1.,along)*(1.-Ramp(4.,20.,along))
             *(1.-Ramp(.15,1.35,std::abs(across)/width));
         // JET_END

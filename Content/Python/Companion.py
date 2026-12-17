@@ -50,6 +50,10 @@ assert not override_front or paired_wind
 pair_audit = "-PairAudit" in u.SystemLibrary.get_command_line()
 shadow_pulse = "-CloudShadowPulse" in u.SystemLibrary.get_command_line()
 grass_pulse = "-MeadowPulse" in u.SystemLibrary.get_command_line()
+steady_grass = "-SteadyMeadow" in u.SystemLibrary.get_command_line()
+reverse_grass = "-ReverseMeadow" in u.SystemLibrary.get_command_line()
+assert not reverse_grass or steady_grass
+assert not steady_grass or grass_pulse
 grass_start = None
 grass_phase = 0
 grass_batches = []
@@ -82,6 +86,7 @@ def place_creek_lenses(worlds,now):
 
 def check_creek_lenses(worlds):
     readings=[]
+    outflows=[]
     for label,world,target in zip(("host","peer"),worlds,lens_targets):
         island=gs.get_actor_of_class(world,u.Island)
         eye=gs.get_player_camera_manager(world,0).get_camera_location()
@@ -99,6 +104,15 @@ def check_creek_lenses(worlds):
         rain=[island.rain_at(eye,stamp-i*.02) for i in range(9)]
         read=film.get_scalar_parameter_value
         local=read("RainIntensity")
+        if expected=="M_RiverOutlet":
+            ocean=next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                       if c.get_name()=="Tide").get_material(0)
+            amount=read("Runoff")
+            rate=film.get_vector_parameter_value("RiverJet").b
+            assert abs(amount-island.ground_wetness(stamp))<.015
+            assert abs(rate-ocean.get_vector_parameter_value("RiverJet").b)<.00001
+            outflows.append(rate/((1.+.2*amount)*(1.+.125*amount)))
+            u.log(f"GENESIS_JET_LENS view={label} wet={amount:.4f} flow={rate:.5f} dry={outflows[-1]:.5f}")
         dry,scatter=read("WaterSpecular"),read("RainScatter")
         assert abs(dry-.21)<.001 and abs(scatter-.42)<.001
         assert min(rain)-.005<=local<=max(rain)+.005,(label,local,rain)
@@ -106,6 +120,8 @@ def check_creek_lenses(worlds):
               f"material={local:.4f} expected_specular={dry*(1.-scatter*local):.5f}")
         readings.append((film,local))
     assert readings[0][0]!=readings[1][0] and readings[1][1]-readings[0][1]>.04
+    if outflows:
+        assert len(outflows)==2 and min(outflows)>0. and abs(outflows[0]-outflows[1])<.00001
     u.log("GENESIS_LENS PASS distinct local creek material inputs")
 
 def scene_quality():
@@ -246,12 +262,15 @@ def tick(dt):
         now = gs.get_time_seconds(host)
         if grass_start is not None and grass_phase<4:
             age=now-grass_start
-            if age>=(3.3,5.3,7.6,9.6)[grass_phase]:
+            schedule=(.5,2.5,4.5,6.5) if steady_grass else (3.3,5.3,7.6,9.6)
+            if age>=schedule[grass_phase]:
                 # Toggle only rendering in this disposable PIE session.
                 # Keep the planted instances, colliders and wind update alive.
                 current=[]
                 for world in (host,peer):
                     island=gs.get_actor_of_class(world,u.Island)
+                    if steady_grass:
+                        assert abs(island.wind_at(now).length()-17.709)<.01
                     mesh=island.get_editor_property("grass")
                     for batch in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent):
                         if batch.get_editor_property("static_mesh")==mesh:
@@ -262,7 +281,7 @@ def tick(dt):
                     grass_batches.extend(current)
                 else:
                     assert dict(current)==dict(grass_batches), "meadow streamed during pulse"
-                visible=bool(grass_phase%2)
+                visible=bool(grass_phase%2) != reverse_grass
                 for batch,_ in grass_batches:
                     batch.set_visibility(visible)
                     assert batch.is_visible()==visible
@@ -278,6 +297,21 @@ def tick(dt):
                 shadow_step+=1
                 u.log(f"GENESIS_SHADOW_PULSE age={age:.4f} enabled={value}")
         if now < after:
+            return
+        if steady_grass and grass_start is not None:
+            assert grass_phase==4
+            u.SystemLibrary.execute_console_command(host,"CsvProfile STOP",gs.get_player_controller(host,0))
+            for batch,_ in grass_batches:
+                batch.set_visibility(True)
+                assert batch.is_visible()
+            grass_start=None
+            u.log("GENESIS_MEADOW_STEADY PASS wind=17.709 restored")
+            if creek_lenses:
+                place_creek_lenses((host,peer),now)
+                after=now+.75
+            else:
+                u.log("GENESIS_PAIR PASS local listen server and remote client")
+                finish()
             return
         if lens_targets:
             check_creek_lenses((host,peer))
@@ -375,7 +409,7 @@ def tick(dt):
                 u.SystemLibrary.execute_console_command(host,"Input.+key Y",local.get_controller())
             key("+key LeftShift")
             key("+key W")
-            if pair_audit:
+            if pair_audit and not steady_grass:
                 if shadow_pulse:
                     assert u.SystemLibrary.get_console_variable_int_value(shadow_var)==1
                     shadow_start=now
@@ -430,7 +464,7 @@ def tick(dt):
                 key("-key RightBracket")
             after = now + (3.0 if stage==3 else 4.2)
         else:
-            if pair_audit:
+            if pair_audit and not steady_grass:
                 u.SystemLibrary.execute_console_command(host,"CsvProfile STOP",local.get_controller())
                 if grass_pulse:
                     assert grass_phase==4
@@ -544,6 +578,12 @@ def tick(dt):
                     if override_front:
                         assert abs(speed-14.863)<.02 and 1.2<gain<1.25
             assert (here-local.get_actor_location()).length() > 350
+            if steady_grass:
+                # Delay measurement until after the last wind key and sprint.
+                u.SystemLibrary.execute_console_command(host,"CsvProfile START",local.get_controller())
+                grass_start=now
+                after=now+8.5
+                return
             if creek_lenses:
                 assert paired_face and not paired_moon and "-unattended" in options
                 place_creek_lenses((host,peer),now)

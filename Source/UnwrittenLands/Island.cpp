@@ -3,7 +3,7 @@
 #include "Character/ExplorerPresence.h"
 #include "CoastField.h"
 #include "Habitat.h"
-#include "ShoreGrid.h"
+#include "OutletGrid.h"
 #include "CoastLandform.h"
 #include "CoastCreek.h"
 #include "Spindrift.h"
@@ -405,18 +405,46 @@ void AIsland::Build()
     {
         TArray<int32> Cache, Detailed;
         Cache.Init(-1,3*Count);
-        Detailed.Reserve(Triangles.Num()+Triangles.Num()/4);
+        bool Refine=Outflow.Rate>0. && GetNetMode()!=NM_DedicatedServer;
+#if WITH_EDITOR
+        if (FParse::Param(FCommandLine::Get(),TEXT("CoarseOutlet"))) Refine=false;
+#endif
+        Detailed.Reserve(Triangles.Num()+Triangles.Num()/4+(Refine ? 20000 : 0));
+        auto Insert=[&](int32 A,int32 B,double D)
+        {
+            // Interpolate collision depth before encoding to vertex colours.
+            UV.Add((UV[A]+UV[B])*.5);
+            SignedUV.Emplace(D,0.);
+            Depth.Emplace(float(FMath::Clamp(D/8.,0.,1.)),float(.4+.6*Coast::Ramp(0.,9.,D)),1.f,1.f);
+            return WaterP.Add((WaterP[A]+WaterP[B])*.5);
+        };
+        auto Emit=[&](int32 A,int32 B,int32 C){ Detailed.Append({A,B,C}); };
+        const FVector Mouth=GetActorTransform().InverseTransformPosition(FVector(Outflow.X,Outflow.Y,0.)*100.);
+        const FVector Axis=GetActorTransform().InverseTransformVectorNoScale(FVector(Outflow.U,Outflow.V,0.));
+        const Coast::OutletGrid Grid{Mouth.X*.01,Mouth.Y*.01,Axis.X,Axis.Y,Step};
+        TMap<uint64,int32> OutletEdges;
+        if (Refine) OutletEdges.Reserve(2600);
+        auto Mid=[&](int32 A,int32 B,int32 Level) -> int32
+        {
+            const FVector Site=(WaterP[A]+WaterP[B])*.005;
+            const double D=.5*(SignedUV[A].X+SignedUV[B].X);
+            if (!Grid.Split(Site.X,Site.Y,D,Level)) return INDEX_NONE;
+            const uint64 Key=(uint64(FMath::Min(A,B))<<32)|uint32(FMath::Max(A,B));
+            if (const int32* Found=OutletEdges.Find(Key)) return *Found;
+            const int32 Id=Insert(A,B,D);
+            OutletEdges.Add(Key,Id);
+            return Id;
+        };
         Coast::ShoreGrid<Width>(Triangles.GetData(),Triangles.Num(),ShoreDetailDepth,Cache.GetData(),
-            [&](int32 I){ return -P[I].Z*.01; },
-            [&](int32 A,int32 B,double D)
+            [&](int32 I){ return -P[I].Z*.01; },Insert,
+            [&](int32 A,int32 B,int32 C)
             {
-                // Interpolate actual collision depths before encoding to vertex colours.
-                UV.Add((UV[A]+UV[B])*.5);
-                SignedUV.Emplace(D,0.);
-                Depth.Emplace(float(FMath::Clamp(D/8.,0.,1.)),float(.4+.6*Coast::Ramp(0.,9.,D)),1.f,1.f);
-                return WaterP.Add((WaterP[A]+WaterP[B])*.5);
-            },
-            [&](int32 A,int32 B,int32 C){ Detailed.Append({A,B,C}); });
+                if (Refine && Grid.Near(WaterP[A].X*.01,WaterP[A].Y*.01)) Grid.Refine(A,B,C,Mid,Emit);
+                else Emit(A,B,C);
+            });
+        if (Probe.Audit || FParse::Param(FCommandLine::Get(),TEXT("CreekReview")))
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_OUTLET_GRID added=%d cache_bytes=%llu"),
+                OutletEdges.Num(),static_cast<unsigned long long>(OutletEdges.GetAllocatedSize()));
         Triangles=MoveTemp(Detailed);
     }
     Normals.Init(FVector::UpVector,WaterP.Num());
@@ -718,6 +746,12 @@ void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
             if (WetShingle) WetShingle->SetScalarParameterValue(TEXT("GroundWetness"),
                 FMath::Lerp(.28f*FMath::Clamp(ShingleWear,0.f,1.f),1.f,LastWetness));
             if (StreamWater) StreamWater->SetScalarParameterValue(TEXT("Runoff"),LastWetness);
+            if (Outflow.Rate>0.)
+            {
+                const FLinearColor Jet(Outflow.U,Outflow.V,Outflow.WithRunoff(LastWetness).Rate);
+                if (Water) Water->SetVectorParameterValue(TEXT("RiverJet"),Jet);
+                if (StreamWater) StreamWater->SetVectorParameterValue(TEXT("RiverJet"),Jet);
+            }
         }
     }
     if (Water && BaseWaterSpecular>=0.f && GetNetMode()!=NM_DedicatedServer)

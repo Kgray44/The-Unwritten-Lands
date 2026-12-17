@@ -12,6 +12,18 @@ assert all(flag in args for flag in ("-CreekReview","-WaymarkTest","-unattended"
 timing="-WakeProfile" in args
 side_view="-WakeSide" in args
 step_review="-StepReview" in args
+compare_jet="-CompareJet" in args
+outlet_cost="-OutletCost" in args
+outlet_faces="-OutletFaces" in args
+blend_review="-OutletBlendReview" in args
+if blend_review:
+    assert outlet_faces and "-Deterministic" in args
+if outlet_cost or outlet_faces:
+    assert outlet_cost!=outlet_faces and not compare_jet
+    assert all(flag in args for flag in ("-OutletReview","-OutletSaved","-FaceControls"))
+    assert ("-CoastShots" in args)==outlet_faces
+if compare_jet:
+    assert all(flag in args for flag in ("-OutletReview","-OutletSaved","-CoastShots"))
 if step_review:
     assert "-WakeReview" in args and "-WadeTest" in args and not side_view and not timing
 pullback="-StreamPullback" in args
@@ -85,9 +97,40 @@ if selected:
     mat=u.load_asset("/Game/UnwrittenLands/Environment/"+selected[0])
     assert mat
     gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("bank_material",mat)
-deadline=time.monotonic()+85.
+deadline=time.monotonic()+(110. if blend_review else 85.)
 stage=0
 done=False
+
+
+def cross_sections(island,sections,stamp):
+    # Signed, including the return currents. Convert cm^3/s to m^3/s.
+    flux=[]
+    for _,a,b in sections:
+        dx,dy=b.x-a.x,b.y-a.y
+        length=math.hypot(dx,dy)
+        side=u.Vector(-dy/length,dx/length,0.)
+        section=0.
+        for j in range(-50,51):
+            w=island.water_at((a+b)*.5+side*(j*8.),stamp)
+            if w.valid and w.is_creek:
+                v=w.particle_velocity
+                section+=8.*w.mean_depth*(v.x*dx+v.y*dy)/(length*1.e6)
+        flux.append(section)
+    assert min(flux)>0.
+    return flux
+
+
+def check_flux(island,stamp):
+    saturation=island.ground_wetness(stamp)
+    supply=(1.+.2*saturation)*(1.+.125*saturation)
+    actual=cross_sections(island,flow_sections,stamp)
+    errors=[abs(a/(b*supply)-1.) for a,b in zip(actual,dry_flux)]
+    u.log(f"GENESIS_WET_FLUX n={len(actual)} wet={saturation:.4f} rate={dry_jet*supply:.5f} "
+          f"mean={sum(actual)/len(actual):.5f} mean_error={sum(errors)/len(errors):.5f} peak={max(errors):.5f}")
+    assert sum(errors)/len(errors)<.015 and max(errors)<.06
+    return saturation
+
+
 def finish():
     global deadline,done
     done=True
@@ -97,8 +140,11 @@ def finish():
 
 def tick(dt):
     global stage,start,done,mid,along,across,yaw,dry_depth,views,anchor,capture,mouth,end_yaw
-    global footfalls,case,shot,eye,stream,contact,stamp,delay,settle
+    global footfalls,case,shot,eye,stream,contact,stamp,delay,settle,eddy_axis
     global aim,ray,film,night_left,rain_frame,rain_samples
+    global tide,jet,freeze,phase
+    global blends,settings
+    global dry_flux,flow_sections,dry_jet,tidal_points
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(token)
@@ -294,22 +340,34 @@ def tick(dt):
                         tidal.append(water.surface_z)
                 assert len(tidal)>60 and max(tidal)-min(tidal)>10.
                 u.log(f"GENESIS_OUTLET sea={len(tidal)} range_cm={max(tidal)-min(tidal):.2f}")
+                if outlet_cost or outlet_faces:
+                    heading=math.radians(end_yaw)
+                    direction=u.Vector(math.cos(heading),math.sin(heading),0.)
+                    if outlet_faces:
+                        tidal_points=route[-9:]+[mouth+direction*(i*25.) for i in range(1,85)]
+                    stand(mouth-direction*950.)
+                    eye=mouth-direction*320.
+                    eye.z=island.get_actor_location().z+163.
+                    aim=mouth+direction*190.
+                    aim.z=island.get_actor_location().z
+                    lens=pawn.get_component_by_class(u.CameraComponent)
+                    lens.set_absolute(True,True,False)
+                    lens.set_world_location_and_rotation(eye,u.MathLibrary.find_look_at_rotation(eye,aim),False,True)
+                    pc.toggle_clean_view()
+                    island.set_editor_property("transition_seconds",4.)
+                    shot=3 if outlet_cost else 0
+                    assert island.select_face(shot)
+                    stage=90
+                    start=now
+                    return
                 if "-FluxAudit" in args:
-                    # Inspect the actual interpolated game mesh. Count negative
-                    # velocities against the net volume. cm^3/s -> m^3/s.
-                    flux=[]
-                    for _,a,b in choices:
-                        dx,dy=b.x-a.x,b.y-a.y
-                        length=math.hypot(dx,dy)
-                        side=u.Vector(-dy/length,dx/length,0.)
-                        section=0.
-                        for j in range(-50,51):
-                            w=island.water_at((a+b)*.5+side*(j*8.),2.)
-                            if w.valid and w.is_creek:
-                                v=w.particle_velocity
-                                section+=8.*w.mean_depth*(v.x*dx+v.y*dy)/(length*1.e6)
-                        flux.append(section)
-                    assert min(flux)>0.
+                    flow_sections=choices
+                    dry_flux=flux=cross_sections(island,choices,2.)
+                    if "-OutletSaved" in args:
+                        tide=next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                                  if c.get_name()=="Tide").get_material(0)
+                        dry_jet=tide.get_vector_parameter_value("RiverJet").b
+                        assert dry_jet>0. and island.ground_wetness(2.)<.001
                     mean=sum(flux)/len(flux)
                     dev=sum(abs(x/mean-1.) for x in flux)/len(flux)
                     u.log(f"GENESIS_FLUX n={len(flux)} m3_s={min(flux):.5f}/{mean:.5f}/{max(flux):.5f} mean_deviation={dev:.4f}")
@@ -413,6 +471,27 @@ def tick(dt):
                 # Compare actual steps on the same ground and orientation in
                 # both material runs. Aim the first stride through the sample.
                 speed,eddy,heading=min(returns,key=lambda r:r[0])
+                if step_review:
+                    # Find a pocket wide enough for a boot and a wet starting
+                    # position. Use the measured stride at a fixed input yaw.
+                    # Never move the contact or edit the sampled velocity.
+                    def room(item):
+                        velocity,p,degrees=item
+                        theta=math.radians(degrees)
+                        origin=island.water_at(p-u.Vector(31.,14.,0.),now)
+                        if not origin.is_creek or origin.mean_depth<5.:
+                            return -1.
+                        margin=-velocity
+                        for dx,dy in ((-5.,0.),(5.,0.),(0.,5.),(0.,-5.)):
+                            w=island.water_at(p+u.Vector(dx,dy,0.),now)
+                            if not w.is_creek or w.mean_depth<5.:
+                                return -1.
+                            v=w.particle_velocity
+                            margin=min(margin,-v.x*math.cos(theta)-v.y*math.sin(theta))
+                        return margin
+                    speed,eddy,heading=max(returns,key=room)
+                    u.log(f"GENESIS_WAKE pocket_margin={room((speed,eddy,heading)):.3f}")
+                eddy_axis=u.Vector(math.cos(math.radians(heading)),math.sin(math.radians(heading)),0.)
                 u.log(f"GENESIS_WAKE return_cm_s={speed:.3f}")
                 footfalls=[("down",mid,yaw),("up",mid,yaw+180.),("return",eddy,heading)]
                 if pullback:
@@ -443,7 +522,83 @@ def tick(dt):
             stage=1
             return
         t=now-start
-        if stage==71:
+        if stage==90 and t>8.:
+            assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
+            target=island.get_editor_property("faces")[shot]
+            sample=island.climate_at(now)
+            for key in ("wind","swell","fog","light","moon","rain"):
+                assert abs(sample.get_editor_property(key)-target.get_editor_property(key))<.001,key
+            assert island.water_at(mouth,now).valid
+            u.log(f"GENESIS_TIDAL_VIEW face={shot} title={target.get_editor_property('title')} eye={eye} t={now:.4f}")
+            if outlet_faces:
+                gaps=sum(not island.water_at(p,now+i*.2).valid for i in range(120) for p in tidal_points)
+                u.log(f"GENESIS_FACE_THROAT face={shot} samples={len(tidal_points)*120} dry={gaps}")
+                assert gaps==0
+            if outlet_cost:
+                send("CsvProfile START")
+                start=now
+                stage=91
+            else:
+                send("Shot")
+                stage=93
+        elif stage==91 and t>12.:
+            send("CsvProfile STOP")
+            assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
+            assert abs(island.wind_at(now).length()-17.709)<.01
+            stage=92
+        elif stage==92 and t>13.:
+            u.log("GENESIS_TIDAL_COST PASS")
+            finish()
+        elif stage==93 and t>10.1:
+            assert island.water_at(mouth,now).valid
+            if blend_review and shot in (1,2):
+                # Keep the original clock for the next face. Only the
+                # transient creek instance changes during this pause.
+                film,=[c.get_material(0) for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                       if isinstance(c.get_material(0),u.MaterialInstanceDynamic)
+                       and c.get_material(0).get_editor_property("parent")==island.get_editor_property("creek_material")]
+                settings=("OutletGradeBlend","OutletGlossBlend")
+                a,b=(film.get_scalar_parameter_value(k) for k in settings)
+                assert 0.<a<=1. and 0.<b<=1. and film.get_vector_parameter_value("RiverJet").b>0.
+                blends=[(0.,0.),(a,0.),(0.,b),(a,b)]
+                if shot==2 and "-OutletRainGrade" in args:
+                    blends=[(a,b),(.75,b),(.60,b),(a,b)]
+                assert gs.set_game_paused(world,True)
+                freeze=now
+                settle=time.monotonic()
+                stage=95
+                return
+            send("Shot")
+            stage=94
+        elif stage in (95,96) and time.monotonic()-settle>.65:
+            assert gs.is_game_paused(world) and abs(now-freeze)<.001
+            assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
+            if not blends:
+                assert gs.set_game_paused(world,False)
+                stage=94
+                return
+            if stage==95:
+                for k,value in zip(settings,blends[0]):
+                    film.set_scalar_parameter_value(k,value)
+                stage=96
+            else:
+                a,b=blends.pop(0)
+                assert all(abs(film.get_scalar_parameter_value(k)-value)<.001
+                           for k,value in zip(settings,(a,b)))
+                u.log(f"GENESIS_TIDAL_BLEND face={shot} t={now:.4f} grade={a:.3f} gloss={b:.3f}")
+                send("Shot")
+                stage=95
+            settle=time.monotonic()
+        elif stage==94 and t>10.8:
+            shot+=1
+            if shot==5:
+                u.log("GENESIS_TIDAL_FACES PASS")
+                finish()
+            else:
+                assert island.select_face(shot)
+                start=now
+                stage=90
+        elif stage==71:
             if not views:
                 u.log("GENESIS_DRAINAGE PASS transition")
                 finish()
@@ -609,8 +764,13 @@ def tick(dt):
                     finish()
                 return
             case,target,heading=footfalls.pop(0)
+            if step_review and case=="return":
+                heading=0.
             rad=math.radians(heading)
-            stand(target-u.Vector(math.cos(rad),math.sin(rad),0.)*12.)
+            approach=target-u.Vector(math.cos(rad),math.sin(rad),0.)*12.
+            if step_review and case=="return":
+                approach=target-u.Vector(31.,14.,0.)
+            stand(approach)
             look(heading,-42.)
             if side_view or step_review:
                 # Hold the lens still in PIE. Choose the lit bank without
@@ -648,12 +808,17 @@ def tick(dt):
                 assert start-.01<=stamp<=now+.01,(start,stamp,now)
                 origin=stream.get_vector_parameter_value(contact)
                 p=u.Vector(100.*origin.r,100.*origin.g,0.)
-                current=island.water_at(p,now).particle_velocity
+                sample=island.water_at(p,stamp)
+                current=sample.particle_velocity
                 camera=gs.get_player_camera_manager(world,0)
                 u.log(f"GENESIS_WAKE {contact} at={p} current={current} fov={camera.get_fov_angle()}")
                 if step_review:
-                    assert island.water_at(p,stamp).is_creek
+                    assert sample.valid and sample.is_creek
                     assert math.hypot(anchor.x-p.x,anchor.y-p.y)<140.
+                    if case=="return":
+                        signed=current.x*eddy_axis.x+current.y*eddy_axis.y
+                        u.log(f"GENESIS_WAKE toe_return_cm_s={signed:.3f} at_s={stamp:.4f}")
+                        assert signed < -5.,signed
                 else:
                     delay=(.25,.50,.75)[2-len(footfalls)]
                     stage=46
@@ -792,6 +957,16 @@ def tick(dt):
             current=island.water_at(mid,now)
             assert wet>.03 and current.is_creek
             assert abs(current.mean_depth-dry_depth-3.*wet)<.08
+            if "-FluxAudit" in args and "-OutletSaved" in args:
+                film,=[c.get_material(0) for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                       if isinstance(c.get_material(0),u.MaterialInstanceDynamic)
+                       and c.get_material(0).get_editor_property("parent")==island.get_editor_property("creek_material")]
+                material_wet=film.get_scalar_parameter_value("Runoff")
+                ocean_rate=tide.get_vector_parameter_value("RiverJet").b
+                assert abs(film.get_vector_parameter_value("RiverJet").b-ocean_rate)<.00001
+                assert abs(material_wet-wet)<.01
+                assert abs(ocean_rate/dry_jet-(1.+.2*material_wet)*(1.+.125*material_wet))<.0001
+                assert check_flux(island,now)<check_flux(island,now+180.)
             if "-WashedReview" in args:
                 check_shingle(wet)
             send("Shot")
@@ -812,9 +987,49 @@ def tick(dt):
             look(end_yaw,-25.)
             stage=36
         elif stage in (36,37,38) and now-capture>4.+(stage-36)*2.1:
+            if compare_jet:
+                # Control only the ocean's response, leaving the flowing river,
+                # the bed and the local weather unchanged in this PIE world.
+                tide=next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                          if c.get_name()=="Tide").get_material(0)
+                assert isinstance(tide,u.MaterialInstanceDynamic)
+                jet=tide.get_vector_parameter_value("RiverJet")
+                assert jet.b>0. and abs(math.hypot(jet.r,jet.g)-1.)<.001
+                assert gs.set_game_paused(world,True)
+                freeze=now
+                phase=stage
+                anchor=gs.get_player_camera_manager(world,0).get_camera_location()
+                settle=time.monotonic()
+                stage=80
+                return
             send("Shot")
             stage+=1
+        elif stage in (80,81,82,83,84) and time.monotonic()-settle>.65:
+            assert gs.is_game_paused(world) and abs(now-freeze)<.001
+            assert (gs.get_player_camera_manager(world,0).get_camera_location()-anchor).length()<1.
+            if stage==81:
+                tide.set_vector_parameter_value("RiverJet",u.LinearColor(jet.r,jet.g,0.,jet.a))
+            elif stage==83:
+                tide.set_vector_parameter_value("RiverJet",jet)
+            elif stage==84:
+                assert abs(tide.get_vector_parameter_value("RiverJet").b-jet.b)<1.e-5
+                assert gs.set_game_paused(world,False)
+                stage=phase+1
+                return
+            else:
+                rate=tide.get_vector_parameter_value("RiverJet").b
+                assert abs(rate-(jet.b if stage==80 else 0.))<1.e-5
+                u.log(f"GENESIS_JET_PAIR phase={phase} time={now:.4f} ocean_rate={rate:.5f}")
+                send("Shot")
+            settle=time.monotonic()
+            stage+=1
         elif stage==39 and now-capture>9.:
+            if "-FluxAudit" in args and "-OutletSaved" in args:
+                # Evaluate the trailing hydrograph without skipping the
+                # simulation clock. No further images use this PIE weather.
+                assert island.set_rain_intensity(0.)
+                assert .05<check_flux(island,now+55.)<island.ground_wetness(now)
+                assert check_flux(island,now+360.)<.001
             u.log("GENESIS_OUTLET PASS")
             stage=12
         elif stage==12 and t>21.:

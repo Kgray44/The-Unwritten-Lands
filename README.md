@@ -66,9 +66,13 @@ Press **F10** or the controller menu button to open the field book. Esc backs ou
 
 Use **Settings → Camera → Daylight exposure** and **Apply** to adjust the brightness of daylight on this device. The default is −0.5 EV. The correction fades out under moonlight. Photographic exposure compensation is temporary. **Settings → Developer** groups temporary world controls including the host's wading limit.
 
+When browsing with the keyboard, **Back** returns to the selected photograph, note or keybinding. Canceling a photo note takes you back to the print or viewfinder where you started it.
+
 ### Reading the creek
 
 On a fresh Windward island, turn left from the arrival clearing and walk about 19 m on a bearing of 250°. Follow the channel downhill to see the grassy cut give way to gravel bars and a sandy outlet. Earlier waymarks keep their original routes. Other islands need a downhill path to open water for a creek to form.
+
+In **Showcase.cmd**, press **period** eight times from the walking view to face the river mouth. Use **2** for the falling water in Golden Coast, then **4** for Ocean Tempest. Watch where the outgoing current parts the foam and the next wave pushes back up the channel. Press **period** again to return to walking.
 
 Use **Settings → Interface → Field display → Expedition**, then **Apply**. The three gust bars sample the air 15 m upwind, at your position and 15 m downwind. Standing in the creek also shows water speed and depth. The arrow shows wind direction.
 
