@@ -5,6 +5,7 @@
 #include "Engine/Texture2D.h"
 #include "Engine/StaticMesh.h"
 #include "RHITypes.h"
+#include "Misc/PackageName.h"
 #include "ExplorerGear.h"
 #include "ExplorerExpression.h"
 #include "ExplorerPresence.h"
@@ -68,6 +69,9 @@ struct FExplorerHair
     FGroup Groups[3];
     using FSolver=ExplorerLocks::Rig;
     TUniquePtr<FSolver> Guides;
+    ExplorerLocks::Cadence Cadence;
+    int64 Steps=0, Uploads=0;
+    float ReturnGrace=.12f;
     struct FField
     {
         FUpdateTextureRegion2D Region{0,0,0,0,FSolver::Width,2*FSolver::Rings};
@@ -95,7 +99,7 @@ struct FExplorerHair
 
     static ExplorerLocks::Vec Point(const FVector& P) { return {P.X,P.Y,P.Z}; }
 
-    void Simulate(const FTransform& Frame,UTexture2D& Field,double Dt,float Wet,
+    void Simulate(const FTransform& Frame,UTexture2D* Field,double Dt,float Wet,
                   const FExplorerAppearance& Look,float Response,float Gravity)
     {
         CSV_SCOPED_TIMING_STAT_GLOBAL(WandererGuides);
@@ -113,7 +117,8 @@ struct FExplorerHair
         Load.Gravity=Gravity;
         const bool bAdvanced=Guides->Advance(Load,Dt,bReset);
         CSV_CUSTOM_STAT_GLOBAL(WandererAdvances,int32(bAdvanced),ECsvCustomStatOp::Accumulate);
-        (void)bAdvanced;
+        if (bAdvanced) ++Steps;
+        if (!Field) return;
         // Retain the old three readouts as samples of the actual simulated
         // outer layer. They are no longer the drives for the visible hair.
         constexpr int Sectors[3]={12,18,6};
@@ -130,7 +135,8 @@ struct FExplorerHair
             const auto V=Guides->SurfacePoint(I);
             Upload->Samples[I]=FFloat16Color(FLinearColor(float(V.X),float(V.Y),float(V.Z),1.f));
         }
-        Field.UpdateTextureRegions(0,1,&Upload->Region,FSolver::Width*sizeof(FFloat16Color),
+        ++Uploads;
+        Field->UpdateTextureRegions(0,1,&Upload->Region,FSolver::Width*sizeof(FFloat16Color),
             sizeof(FFloat16Color),reinterpret_cast<uint8*>(Upload->Samples),
             [Upload](uint8*,const FUpdateTextureRegion2D*) { (void)Upload; });
     }
@@ -154,7 +160,7 @@ struct FExplorerHair
         Mat.SetVectorParameterValue(TEXT("Facing"),FLinearColor(Front.X,Front.Y,Front.Z));
         if (Field)
         {
-            Simulate(Frame,*Field,Dt,Saturation,Look,Response,Gravity);
+            Simulate(Frame,Field,Dt,Saturation,Look,Response,Gravity);
             for (int I=0;I<3;++I)
             {
                 const FVector D=Groups[I].Drift;
@@ -212,6 +218,16 @@ FVector UExplorerWardrobe::GetHairGuideOffset(int32 Index) const
         return FVector::ZeroVector;
     const auto P=Hair->Guides->SurfacePoint(Index);
     return FVector(P.X,P.Y,P.Z);
+}
+
+int64 UExplorerWardrobe::GetHairStepCount() const
+{
+    return Hair ? Hair->Steps : 0;
+}
+
+int64 UExplorerWardrobe::GetHairUploadCount() const
+{
+    return Hair ? Hair->Uploads : 0;
 }
 
 void UExplorerWardrobe::SetAppearance(const FExplorerAppearance& NewLook)
@@ -680,10 +696,40 @@ UExplorerWardrobe::UExplorerWardrobe()
     PrimaryComponentTick.TickGroup=TG_PostPhysics;
 }
 
+void UExplorerWardrobe::FitIslandHair()
+{
+    // Core creates the island outfit at run time with the original Wren
+    // mesh and Smile surface. Preserve hand-authored components, custom
+    // materials and the controlled editor comparisons.
+    if (!HasAnyFlags(RF_Transient) || CreationMethod!=EComponentCreationMethod::Native ||
+        !bAdaptiveEyes || bSimulateHairVolume || !PortraitAsset || !PortraitFinish ||
+        FParse::Param(FCommandLine::Get(),TEXT("ExplorerLegacyHair"))) return;
+#if WITH_EDITOR
+    if (FParse::Param(FCommandLine::Get(),TEXT("Embodiment"))) return;
+#endif
+    if (PortraitAsset->GetPathName()!=TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_WrenFace.SM_WrenFace") ||
+        PortraitFinish->GetPathName()!=TEXT("/Game/UnwrittenLands/Characters/Portrait/M_SmileFace.M_SmileFace")) return;
+    constexpr auto Package=TEXT("/Game/UnwrittenLands/Characters/Portrait/M_ChestnutFace");
+    auto* Finish=FPackageName::DoesPackageExist(Package) ? LoadObject<UMaterialInterface>(nullptr,
+        TEXT("/Game/UnwrittenLands/Characters/Portrait/M_ChestnutFace.M_ChestnutFace")) : nullptr;
+    if (!Finish)
+    {
+        UE_LOG(LogTemp,Warning,TEXT("EMBODY_HAIR island material missing, retaining original fitting"));
+        return;
+    }
+    PortraitFinish=Finish;
+    bSimulateHairVolume=true;
+    bFitHairAtJaw=true;
+    if (HairGravity==0.f) HairGravity=.86f;
+    // Resolve the baseline before the first replicated appearance is
+    // applied. Reset returns here and keeps a designer's custom dye.
+    if (Appearance.SkinTone==FExplorerAppearance{}.SkinTone)
+        Appearance.SkinTone=FLinearColor::FromSRGBColor(FColor(153,111,84));
+}
+
 void UExplorerWardrobe::BeginPlay()
 {
     Super::BeginPlay();
-    AuthoredLook=Appearance;
     auto* Walker=Cast<ACharacter>(GetOwner());
     Body=Walker ? Walker->GetMesh() : nullptr;
     Gear=Walker ? Walker->FindComponentByClass<UExplorerGear>() : nullptr;
@@ -692,6 +738,8 @@ void UExplorerWardrobe::BeginPlay()
         SetComponentTickEnabled(false);
         return;
     }
+    FitIslandHair();
+    AuthoredLook=Appearance;
     AddTickPrerequisiteComponent(Body.Get());
     AddTickPrerequisiteComponent(Gear.Get());
     auto Dress=[&](USkeletalMesh* Asset, UMaterialInterface* Finish) -> USkeletalMeshComponent*
@@ -1023,16 +1071,36 @@ void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorCompon
     if (!Body.IsValid() || !Gear.IsValid()) return;
     const bool bHidden=Body->bOwnerNoSee;
     View(bHidden,IsValid(Gear->NearBody));
+    const bool bLocal=CastChecked<ACharacter>(GetOwner())->IsLocallyControlled();
     if (Hair && Face && IsValid(Portrait))
     {
-        if (!Gear->bHasSample || (bHidden && !bNearView) || !Portrait->WasRecentlyRendered(.6f))
+        const bool bHiddenHere=bLocal && bHidden;
+        Hair->ReturnGrace=bHiddenHere && bNearView ? .12f : FMath::Max(0.f,Hair->ReturnGrace-Delta);
+        // NearBody keeps the bones up to date. Keep motion at a lower
+        // cadence while hidden and skip all hair texture submissions.
+        // On return the local portrait has not yet been drawn, so it
+        // cannot rely on WasRecentlyRendered to resume on this frame.
+        if (!Gear->bHasSample || (bHiddenHere && (!bNearView || !HairField)) ||
+            ((!bLocal || !HairField || Hair->ReturnGrace<=0.f) && !Portrait->WasRecentlyRendered(.6f)))
+        {
+            Hair->Cadence.Held=0.;
             Hair->bReset=true;
-        else
-            Hair->Update(*Portrait,*Face,Delta,HairWetness,Appearance,TurnResponse,HairGravity,HairField.Get(),HairDrift);
+        }
+        else if (const double Dt=Hair->Cadence.Consume(Delta,bHiddenHere); Dt>0.)
+        {
+            if (bHiddenHere)
+            {
+                CSV_SCOPED_TIMING_STAT_GLOBAL(WandererHiddenHair);
+                Hair->Simulate(Portrait->GetComponentTransform(),nullptr,Dt,HairWetness,
+                    Appearance,TurnResponse,HairGravity);
+                Hair->bReset=false;
+            }
+            else
+                Hair->Update(*Portrait,*Face,Dt,HairWetness,Appearance,TurnResponse,HairGravity,HairField.Get(),HairDrift);
+        }
     }
     if (!Mantle || !IsValid(Cloak) || !Cloak->IsVisible()) return;
     auto& M=*Mantle;
-    const bool bLocal=CastChecked<ACharacter>(GetOwner())->IsLocallyControlled();
     // Preserve local inertia across the V toggle when NearBody keeps the
     // skeleton evaluated. Skip hidden buffer uploads and all unseen peers.
     if ((bHidden && bLocal && !bNearView) ||

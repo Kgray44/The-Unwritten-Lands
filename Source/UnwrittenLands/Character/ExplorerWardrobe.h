@@ -157,6 +157,12 @@ public:
     UFUNCTION(BlueprintPure, Category="Portrait")
     FVector GetHairGuideOffset(int32 Index) const;
 
+    // Successful solves and texture submissions since the latest exposure reset.
+    UFUNCTION(BlueprintPure, Category="Portrait")
+    int64 GetHairStepCount() const;
+    UFUNCTION(BlueprintPure, Category="Portrait")
+    int64 GetHairUploadCount() const;
+
     UPROPERTY(BlueprintReadOnly, Category="Portrait")
     float LidTension = 0.f;
     UPROPERTY(BlueprintReadOnly, Category="Portrait")
@@ -215,6 +221,7 @@ protected:
     virtual void TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick) override;
 
 private:
+    void FitIslandHair();
     ExplorerDynamics::FEyeResponse EyeResponse;
     FExplorerAppearance AuthoredLook;
     TWeakObjectPtr<USkeletalMeshComponent> Body;

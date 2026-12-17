@@ -24,7 +24,7 @@ def build(portrait, reel, control=None):
     command, = re.findall(r"LogInit: Command Line: (.+)",a)
     face = {t.lower() for t in command.split()}
     if (not {"-explorerwren","-explorerswing","-explorersmile","-explorerdetail"}<=face or
-            any((key in flags)!=(key in face) for key in ("-explorersienna","-explorerchestnut","-explorerdrapehair","-explorerfullhair"))):
+            any((key in flags)!=(key in face) for key in ("-explorersienna","-explorerchestnut","-explorerdrapehair","-explorerfullhair","-explorerlark"))):
         raise ValueError("Choose the same Wren complexion, hair finish and motion")
     if "-explorerdrapehair" in flags and "EMBODY_DRAPE gravity=0.860 jaw=1" not in a:
         raise ValueError("Unverified hair contact in close-up")
@@ -47,14 +47,16 @@ def build(portrait, reel, control=None):
     shots = re.findall(r'Tracing Screenshot "ScreenShot(\d+)"',a)
     prior = None
     full = "-explorerfullhair" in flags
+    lark = "-explorerlark" in flags
     if control:
         options,previous,base,offsets = read(control,True)
-        if (not full or options!=flags-{"-explorerfullhair"} or set(previous)&set(frames)
+        change = "-explorerlark" if lark else "-explorerfullhair"
+        if (not full or options!=flags-{change} or set(previous)&set(frames)
                 or not np.allclose(base,pose,rtol=0.,atol=[.02,.02,.001])):
-            raise ValueError("Compare matching full and three-anchor turns in the same weather")
+            raise ValueError("Compare matching turns in the same weather with only one change")
         prior = dict(first=int(previous[0].stem[10:]),
                      drift=np.round(np.linalg.norm(offsets[:,2],axis=1),2).tolist())
-    return dict(stills=shots[-7:],first=int(frames[0].stem[10:]),skin=skin,full=full,prior=prior,
+    return dict(stills=shots[-7:],first=int(frames[0].stem[10:]),skin=skin,full=full,prior=prior,lark=lark,
                 moisture=np.round(pose[:,2]*100,1).tolist(),
                 yaw=np.round(pose[:,0]-pose[0,0],1).tolist(),
                 drift=np.round(np.linalg.norm(tips[:,2],axis=1),2).tolist())
@@ -150,6 +152,11 @@ const peak=d.moisture.indexOf(Math.max(...d.moisture))
 const marks=[['Sun',24],['Rain',155],['Wettest',peak],['Clearing',311]]
 let earlier=false
 q('models').hidden=!d.prior
+if(d.lark){
+ q('full').textContent='Fine sweep'
+ q('prior').textContent='Original sweep'
+ q('models').setAttribute('aria-label','Haircut')
+}
 function chooseModel(value){
  earlier=!!d.prior&&value
  render(n)
@@ -163,10 +170,11 @@ function render(i){
  q('wet').textContent=d.moisture[n].toFixed(1)+'%'
  const take=earlier?d.prior:d
  yes('prior',earlier);yes('full',!earlier)
- if(d.full)q('explain').textContent=earlier?'The original three anchors pull the tips. Switch to Full cut to check how the crown and underlayer flex during the same turn.':'Both layers follow 336 connected guides. Nape movement tracks one outer guide. Watch the part, the fringe and the hair below the ear.'
+ if(d.lark)q('explain').textContent='Both cuts move with the same wind and rain. Watch the fine locks at the part and above the forehead while switching between them.'
+ else if(d.full)q('explain').textContent=earlier?'The original three anchors pull the tips. Switch to Full cut to check how the crown and underlayer flex during the same turn.':'Both layers follow 336 connected guides. Nape movement tracks one outer guide. Watch the part, the fringe and the hair below the ear.'
  q('shift').textContent=take.drift[n].toFixed(2)+' cm'
  q('turn').textContent=d.yaw[n].toFixed(1)+'°'
- q('lens').textContent=(earlier?'Three anchors':d.full?'Full cut':'Inspection camera')+' · 92 cm'
+ q('lens').textContent=(d.full?q(earlier?'prior':'full').textContent:'Inspection camera')+' · 92 cm'
  q('index').textContent=(n/24).toFixed(2)+' s · '+(n+1)+' / 312'
  show(take.first+n,'Turn in coastal weather, frame '+(n+1))
  marks.forEach((m,j)=>yes('m'+j,m[1]===n))
@@ -223,7 +231,7 @@ if __name__=="__main__":
     parser.add_argument("portrait",type=Path)
     parser.add_argument("reel",type=Path)
     parser.add_argument("output",type=Path)
-    parser.add_argument("--control",type=Path,help="Matching turn using just the three anchors")
+    parser.add_argument("--control",type=Path,help="Matching turn with the previous cut or solver")
     args = parser.parse_args()
     if args.output.parent.resolve()!=Path("Local").resolve() or args.output.suffix!=".html":
         raise ValueError("Use a new Local/*.html file")
