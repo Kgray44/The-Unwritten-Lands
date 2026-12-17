@@ -1,6 +1,6 @@
 # Physical Presence • E01
 
-See [Rowan](Rowan.md) for the tucked hair trial and [Alder](Alder.md) for cloak recovery, boots and camera controls. [Linden](Linden.md) covers the updated hair and the in-game close-ups. [Ridge](Ridge.md) covers the local tunic refit, combined appearance command and follow-up tests. [Willow](Willow.md) covers the skin, eyes, hair, high five and sprint work. [Hazel](Hazel.md) and [Briar](Briar.md) cover the earlier portrait, sleeve, hair and view changes.
+See [Iris](Iris.md) for pupil response and close focus, [Rowan](Rowan.md) for the in-game haircut comparison and [Alder](Alder.md) for cloak recovery, boots and camera controls. [Linden](Linden.md) covers the updated hair and the in-game close-ups. [Ridge](Ridge.md) covers the local tunic refit, combined appearance command and follow-up tests. [Willow](Willow.md) covers the skin, eyes, hair, high five and sprint work. [Hazel](Hazel.md) and [Briar](Briar.md) cover the earlier portrait, sleeve, hair and view changes.
 
 See the [local listener correction and paired launch instructions](WindwardFace.md#local-network-scope) before repeating the older tests.
 
