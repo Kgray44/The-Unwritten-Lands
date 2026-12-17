@@ -58,7 +58,6 @@ struct FExplorerHair
         if (Dt<=0.) return;
         static const FName Params[]={ TEXT("HairDrift"), TEXT("TempleL"), TEXT("TempleR") };
         static const FVector Anchors[]={ {-8.,0.,6.}, {3.,-8.,9.}, {3.,8.,9.} };
-        static constexpr double Stiffness[]={ 13., 19., 16. };
         const FTransform Frame=Head.GetComponentTransform();
         const FVector Front=Head.GetForwardVector();
         Mat.SetVectorParameterValue(TEXT("Facing"),FLinearColor(Front.X,Front.Y,Front.Z));
@@ -73,14 +72,10 @@ struct FExplorerHair
             else
             {
                 const FVector Air=Lock.Wind-(Travel*(.01/Dt)).GetClampedToMaxSize(15.);
-                const double Spring=Stiffness[i]*(1.-.35*Saturation);
-                const double Catch=(i==0 ? .207 : .162)*Response*(1.-.58*Saturation);
-                const FVector Goal=(Air*Catch).GetClampedToMaxSize(2.5-1.1*Saturation);
-                const FVector Error=Lock.Drift-Goal;
-                const FVector P=Lock.Rate+Error*Spring;
-                const double Decay=FMath::Exp(-Spring*Dt);
-                Lock.Drift=(Goal+(Error+P*Dt)*Decay).GetClampedToMaxSize(2.5);
-                Lock.Rate=(Lock.Rate-P*(Spring*Dt))*Decay;
+                const ExplorerDynamics::FHairSpring Spring(i,Saturation,Response);
+                const FVector Goal=(Air*Spring.Catch).GetClampedToMaxSize(Spring.Reach);
+                Spring.Advance(Lock.Drift,Lock.Rate,Goal,Dt);
+                Lock.Drift=Lock.Drift.GetClampedToMaxSize(2.5);
             }
             const FVector D=Lock.Drift;
             Mat.SetVectorParameterValue(Params[i],FLinearColor(D.X,D.Y,D.Z));

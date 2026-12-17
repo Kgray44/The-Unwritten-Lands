@@ -18,6 +18,32 @@ inline double Wetness(double Initial, double Rain, double Seconds, double Uptake
     return std::clamp(Wet + (Supply/Rate - Wet) * -std::expm1(-Rate * Seconds), 0., 1.);
 }
 
+// Damped support at the nape (0) and temples (1 and 2). The response
+// uses the same coefficients in the Unreal vector and scalar fixtures.
+// Air is metres per second relative to each root. Drift is centimetres.
+struct FHairSpring
+{
+    double Frequency, Catch, Reach;
+
+    FHairSpring(int Group, double Wet, double Response)
+    {
+        const double W=std::clamp(Wet,0.,1.);
+        Frequency=(Group==0 ? 13. : Group==1 ? 19. : 16.)*(1.-.35*W);
+        Catch=(Group==0 ? .207 : .162)*std::clamp(Response,0.,2.)*(1.-.58*W);
+        Reach=2.5-1.1*W;
+    }
+
+    template<class T>
+    void Advance(T& Drift, T& Rate, const T& Target, double Seconds) const
+    {
+        const T Error=Drift-Target;
+        const T P=Rate+Error*Frequency;
+        const double Decay=std::exp(-Frequency*Seconds);
+        Drift=Target+(Error+P*Seconds)*Decay;
+        Rate=(Rate-P*(Frequency*Seconds))*Decay;
+    }
+};
+
 // Only a lifted foot can touch down. Ignore stale poses and large changes of
 // support, e.g. teleport, a skipped update or a step over a ledge.
 struct FFootPlant

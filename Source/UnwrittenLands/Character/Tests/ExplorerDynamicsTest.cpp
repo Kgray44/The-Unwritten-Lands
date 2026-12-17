@@ -63,6 +63,29 @@ int main()
     assert(Cadence(760., 500., 1.2, true) == 1.2);
     assert(Cadence(760., 500., 1.2, false) == 1.);
     assert(Cadence(760., 0., 1.2, true) == 1.);
+    // Dry and soaked cuts in the same gust. Compare half a second of
+    // exposure and half a second of release, also at the film timestep.
+    double Reference[3][2]{};
+    for (int Hz : {24,30,60,90,120,240})
+    for (int Group=0; Group<3; ++Group)
+    for (int Wet=0; Wet<2; ++Wet)
+    {
+        const FHairSpring Spring(Group,Wet,1.);
+        double Shift=0., Rate=0.;
+        const double Goal=std::min(Spring.Reach,8.*Spring.Catch);
+        for (int I=0;I<Hz/2;++I) Spring.Advance(Shift,Rate,Goal,1./Hz);
+        assert(Shift>0. && Shift<=Goal && Shift<=2.5);
+        if (Hz==24) Reference[Group][Wet]=Shift;
+        assert(std::abs(Shift-Reference[Group][Wet])<1.e-10);
+        if (Wet) assert(Shift<Reference[Group][0]*.5);
+        for (int I=0;I<Hz/2;++I) Spring.Advance(Shift,Rate,0.,1./Hz);
+        assert(Shift>=0. && Shift<.07);
+        for (int I=0;I<Hz;++I) Spring.Advance(Shift,Rate,-Goal,1./Hz);
+        assert(Shift<-.99*Goal && Shift>=-Goal);
+    }
+    assert(FHairSpring(0,0.,0.).Catch==0.);
+    std::printf("EXPLORER_HAIR PASS rates=6 groups=3 dry_cm=%.3f soaked_cm=%.3f\n",
+                Reference[0][0],Reference[0][1]);
     double Peak = 0.;
     for (int Hz : {15, 30, 60, 90, 120, 240})
     {
