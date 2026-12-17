@@ -125,7 +125,7 @@ bool UFieldCamera::Acquire(AHorizonController& PC)
     CanvasOwner=GetWorld()->GetGameViewport();
     if (!CanvasOwner.IsValid()) return false;
     BeforeHUD=CanvasOwner->OnBeginDraw().AddUObject(this,&UFieldCamera::BeginFinderFrame);
-    AfterHUD=CanvasOwner->OnDrawn().AddUObject(this,&UFieldCamera::EndFinderFrame);
+    AfterHUD=CanvasOwner->OnEndDraw().AddUObject(this,&UFieldCamera::EndFinderFrame);
     if (FParse::Param(FCommandLine::Get(),TEXT("FreeGaze"))) return Gaze(PC,true);
     RestoreThird=!PC.LocalWalkState().bFirstPerson;
     if (RestoreThird) PC.ToggleView();
@@ -141,6 +141,7 @@ bool UFieldCamera::Acquire(AHorizonController& PC)
 // between frames (P) and the help overlay (H) remain authoritative.
 void UFieldCamera::BeginFinderFrame()
 {
+    EndFinderFrame();
     auto* PC=Driver.Get();
     if (!PC || !Looking() || !CanvasOwner.IsValid() || PC->GetGameInstance()->GetLocalPlayers().Num()!=1) return;
     auto* HUD=Cast<AWaymarkHUD>(PC->GetHUD());
@@ -163,7 +164,7 @@ void UFieldCamera::Release()
     if (CanvasOwner.IsValid())
     {
         CanvasOwner->OnBeginDraw().Remove(BeforeHUD);
-        CanvasOwner->OnDrawn().Remove(AfterHUD);
+        CanvasOwner->OnEndDraw().Remove(AfterHUD);
         CanvasOwner.Reset();
     }
     EndGaze();
@@ -284,21 +285,20 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
     if (!Looking() && MessageUntil<=FPlatformTime::Seconds()) return;
     auto* PC=Driver.Get();
     auto* Overlay=Cast<AWaymarkHUD>(HUD);
+    const bool DebugShot=FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")) && !PendingId;
     if (!PC || !Canvas || !Overlay || PC->GetHUD()!=HUD || !PC->GetLocalPlayer() ||
         PC->GetGameInstance()->GetLocalPlayers().Num()!=1 || (Overlay->CleanView && Suppressed.Get()!=Overlay) || Overlay->GuideOpen ||
         Overlay->CaptureFrame==GFrameCounter || (Looking() && Display==2) ||
-        FScreenshotRequest::IsScreenshotRequested() || PC->bShowMouseCursor || !GEngine) return;
+        (!DebugShot && FScreenshotRequest::IsScreenshotRequested()) || PC->bShowMouseCursor || !GEngine) return;
     const float W=Canvas->SizeX,H=Canvas->SizeY;
     const auto* Pref=PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>();
     const float Scale=FMath::Min(W/580.f,FMath::Clamp(H/800.f,.85f,2.f)*(Pref ? Pref->Options.Scale*.01f : 1.f));
     auto Text=[&](const FString& Value,float X,float Y)
     {
-        FCanvasTextItem Label(FVector2D(X,Y),FText::FromString(Value),GEngine->GetMediumFont(),
-            Pref && Pref->Options.HighContrast ? FLinearColor::White : FLinearColor(1.f,.86f,.59f));
-        Label.Scale=FVector2D(Scale,Scale);
-        Label.bOutlined=true;
-        Label.OutlineColor=FLinearColor::Black;
-        Canvas->DrawItem(Label);
+        auto* Font=GEngine->GetMediumFont();
+        const auto Color=Pref && Pref->Options.HighContrast ? FLinearColor::White : FLinearColor(1.f,.86f,.59f);
+        HUD->DrawText(Value,FLinearColor::Black,X+1.f,Y+1.f,Font,Scale);
+        HUD->DrawText(Value,Color,X,Y,Font,Scale);
     };
     if (Looking() && Display!=2)
     {
@@ -308,8 +308,8 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
         {
             FLinearColor Light=Ink;
             Light.A*=Alpha;
-            Canvas->K2_DrawLine({A,B},{C,D},Scale+1.6f,{0.f,0.f,0.f,.46f*Alpha});
-            Canvas->K2_DrawLine({A,B},{C,D},Scale,Light);
+            HUD->DrawLine(A,B,C,D,{0.f,0.f,0.f,.46f*Alpha},Scale+1.6f);
+            HUD->DrawLine(A,B,C,D,Light,Scale);
         };
         if (Grid) for (int I=1;I<=2;++I)
         {
