@@ -79,6 +79,22 @@ def coverage(cases):
     zero = np.count_nonzero(w==0.)
     print("Full hair coverage",np.count_nonzero(movement>.005),"/",len(p),"including",zero,"zero weights")
     assert np.median(movement[z>12.])<np.median(movement[z<0.])
+    # Remove the best rigid translation and rotation of each base section.
+    # Moving the cap as a solid object must not count as flex.
+    for key,mask in masks.items():
+        surface = mask&(loose==0)
+        shaped = p[surface]-p[surface].mean(axis=0)
+        def residual(offset):
+            changed = shaped+offset[surface]
+            changed -= changed.mean(axis=0)
+            u,_,v = np.linalg.svd(shaped.T@changed)
+            if np.linalg.det(u@v)<0.:
+                u[:,-1] *= -1.
+            error = changed-shaped@u@v
+            return np.sqrt(np.mean((error**2).sum(axis=1)))
+        values = np.asarray(list(map(residual,observed)))
+        print(key,"base peak deviation from rigid fit in mm",round(10*max(values),3))
+        assert max(values)>.01
     return movement
 
 

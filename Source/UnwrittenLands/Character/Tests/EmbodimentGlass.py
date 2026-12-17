@@ -15,7 +15,7 @@ from EmbodimentIris import check
 from EmbodimentTurn import read
 
 
-def build(portrait, reel):
+def build(portrait, reel, control=None):
     check(portrait)
     a = portrait.read_text(encoding="utf-8-sig",errors="replace")
     flags,frames,pose,tips = read(reel,True)
@@ -45,7 +45,16 @@ def build(portrait, reel):
         if tuple(look[3])!=((1.8,.63,1.42) if i in (4,5) else (.45,.76,1.)):
             raise ValueError("Unexpected hair response")
     shots = re.findall(r'Tracing Screenshot "ScreenShot(\d+)"',a)
-    return dict(stills=shots[-7:],first=int(frames[0].stem[10:]),skin=skin,
+    prior = None
+    full = "-explorerfullhair" in flags
+    if control:
+        options,previous,base,offsets = read(control,True)
+        if (not full or options!=flags-{"-explorerfullhair"} or set(previous)&set(frames)
+                or not np.allclose(base,pose,rtol=0.,atol=[.02,.02,.001])):
+            raise ValueError("Compare matching full and three-anchor turns in the same weather")
+        prior = dict(first=int(previous[0].stem[10:]),
+                     drift=np.round(np.linalg.norm(offsets[:,2],axis=1),2).tolist())
+    return dict(stills=shots[-7:],first=int(frames[0].stem[10:]),skin=skin,full=full,prior=prior,
                 moisture=np.round(pose[:,2]*100,1).tolist(),
                 yaw=np.round(pose[:,0]-pose[0,0],1).tolist(),
                 drift=np.round(np.linalg.norm(tips[:,2],axis=1),2).tolist())
@@ -96,7 +105,8 @@ input[type=range]{width:100%;margin:.3em 0 1em;accent-color:#e3bd82}#curve{displ
 <dl class="nums"><div><dt>Hair moisture</dt><dd id="wet"></dd></div><div><dt>Head turn from start</dt><dd id="turn"></dd></div>
 <div><dt>Nape movement</dt><dd id="shift"></dd></div></dl>
 <p>Drag through the squall. Watch the ends of the hair settle against the jaw as the rain builds, then stay damp after the sky clears.</p>
-<p>The graph follows the simulated moisture level. Nape movement measures the spring that drives the hair at the back of the neck. Individual strands can move less.</p></aside>
+<nav id="models" hidden aria-label="Hair simulation"><button id="full">Full cut</button><button id="prior">Three anchors</button></nav>
+<p id="explain">The graph follows hair moisture. Nape movement measures the spring at the back of the neck. Individual strands can move less.</p></aside>
 </main><footer><span>Original Unreal play frames &nbsp; · &nbsp; 1014 × 550 &nbsp; · &nbsp; Solo editor session</span>
 __OUTFIT__</footer>
 <script>
@@ -138,16 +148,27 @@ q('plot').setAttribute('points',line)
 q('area').setAttribute('d','M0,100 L'+line+' L311,100 Z')
 const peak=d.moisture.indexOf(Math.max(...d.moisture))
 const marks=[['Sun',24],['Rain',155],['Wettest',peak],['Clearing',311]]
+let earlier=false
+q('models').hidden=!d.prior
+function chooseModel(value){
+ earlier=!!d.prior&&value
+ render(n)
+}
+q('full').onclick=()=>chooseModel(false)
+q('prior').onclick=()=>chooseModel(true)
 function render(i){
  n=Math.max(0,Math.min(311,i))
  q('seek').value=n
  q('cursor').setAttribute('x1',n);q('cursor').setAttribute('x2',n)
  q('wet').textContent=d.moisture[n].toFixed(1)+'%'
- q('shift').textContent=d.drift[n].toFixed(2)+' cm'
+ const take=earlier?d.prior:d
+ yes('prior',earlier);yes('full',!earlier)
+ if(d.full)q('explain').textContent=earlier?'The original three anchors pull the tips. Switch to Full cut to check how the crown and underlayer flex during the same turn.':'Both layers follow 336 connected guides. Nape movement tracks one outer guide. Watch the part, the fringe and the hair below the ear.'
+ q('shift').textContent=take.drift[n].toFixed(2)+' cm'
  q('turn').textContent=d.yaw[n].toFixed(1)+'°'
- q('lens').textContent='Inspection camera · 92 cm'
+ q('lens').textContent=(earlier?'Three anchors':d.full?'Full cut':'Inspection camera')+' · 92 cm'
  q('index').textContent=(n/24).toFixed(2)+' s · '+(n+1)+' / 312'
- show(d.first+n,'Turn in coastal weather, frame '+(n+1))
+ show(take.first+n,'Turn in coastal weather, frame '+(n+1))
  marks.forEach((m,j)=>yes('m'+j,m[1]===n))
  q('prev').disabled=n===0;q('next').disabled=n===311
 }
@@ -202,10 +223,11 @@ if __name__=="__main__":
     parser.add_argument("portrait",type=Path)
     parser.add_argument("reel",type=Path)
     parser.add_argument("output",type=Path)
+    parser.add_argument("--control",type=Path,help="Matching turn using just the three anchors")
     args = parser.parse_args()
     if args.output.parent.resolve()!=Path("Local").resolve() or args.output.suffix!=".html":
         raise ValueError("Use a new Local/*.html file")
-    data = build(args.portrait,args.reel)
+    data = build(args.portrait,args.reel,args.control)
     with args.output.open("x",encoding="utf8") as out:
         link = '<a href="Wren.html#outfit">See the traveling outfit and cloak →</a>' if Path("Local/Wren.html").is_file() else ""
         out.write(PAGE.replace("__OUTFIT__",link).replace("__DATA__",json.dumps(data,allow_nan=False)))
