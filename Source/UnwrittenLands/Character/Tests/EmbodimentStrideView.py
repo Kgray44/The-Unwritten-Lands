@@ -41,14 +41,7 @@ class SameStride(course.Course):
         self.skipped = 0
         self.view_samples = set()
         assert self.motion and self.dress and self.gear
-        if legacy:
-            # Native NewObject construction does not copy this scalar from an
-            # edited CDO. Only select the transient component in the test world.
-            path = self.motion.get_path_name()
-            assert path.startswith(pawn.get_path_name()+".") and "UEDPIE_" in path
-            assert len(path) < 256 and not any(c.isspace() for c in path)
-            assert self.motion.get_editor_property("fit_near_stride")
-            u.SystemLibrary.execute_console_command(world, f"SETNOPEC {path} bFitNearStride false", self.pc)
+        # The comparison applies its settings before registering the component.
         active = self.motion.get_editor_property("fit_near_stride")
         assert active != legacy
         u.log(f"EMBODY_CADENCE active={active} control={legacy}")

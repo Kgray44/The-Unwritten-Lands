@@ -121,7 +121,8 @@ struct FExplorerMantle
     Fabric Sheet;
     ExplorerDrape::Frame Input;
     ExplorerDrape::Frame::Arms LastArms{};
-    TArray<FVector> P, Normals, Yoke;
+    TArray<FVector> P, Normals, Yoke, YokeArea;
+    int32 SheetIndices=0;
     TArray<FVector2D> UV;
     TArray<FLinearColor> Tint;
     TArray<FProcMeshTangent> Tangents;
@@ -153,11 +154,17 @@ struct FExplorerMantle
             const double r=crease*v+roll;
             // Round the mantle over each sleeve cap before the edge drops.
             const double cover=v+y*y*(FMath::Sin(UE_PI*.5*v)-v);
-            const double rise=3.2-1.35*x+4.15*y*y*FMath::Sin(UE_PI*v);
-            const int k=P.Add(FVector(1.3+x*(9.3+cover*(7.2-1.6*x+4.*y*y)+r),
-                y*(9.5+cover*20.3+r),rise-v*(10.4+4*x*x+.6*x)+r*.81));
-            UV.Emplace(u,.92+.08*v);
-            Tint.Emplace(0.f,float(.77+.13*roll+.08*crease),0.f,1.f);
+            // Open the front beneath the jaw. Keep the nape over the pinned
+            // seam, round the sleeve caps and gather the two folds at the pin.
+            const double throat=FMath::Max(x,0.);
+            const double opening=2.65*throat*throat*(1.-v)*(1.-v);
+            const double fall=y*y*(.76+1.65*v);
+            const double rise=3.2-1.35*x+2.52*y*y*FMath::Sin(UE_PI*v)-opening-fall;
+            const double gather=throat*throat*FMath::Sin(UE_PI*v)*FMath::Cos(16.*a+1.35*v);
+            const int k=P.Add(FVector(1.3+x*(9.3+cover*(7.2-1.6*x+4.*y*y)+r+.46*gather),
+                y*(9.5+cover*19.3+r),rise-v*(10.4+4*x*x+.6*x)+r*.71+.32*gather));
+            UV.Emplace(u,.845+.155*v);
+            Tint.Emplace(0.f,float(.68+.11*roll+.08*crease+.055*gather),0.f,1.f);
             if (i && j) Quad(k-Segments-2,k-1,k-Segments-1,k);
         }
         // Turn the wool inward around the neckline. The cloth can pivot
@@ -167,12 +174,13 @@ struct FExplorerMantle
         {
             const double u=double(i)/Segments, a=2.*UE_PI*u, v=j/5.;
             const FVector Outer=P[Fabric::N+i];
-            const FVector Inner(1.7+4.55*FMath::Cos(a),4.45*FMath::Sin(a),Outer.Z-2.3);
+            const FVector Inner(1.7+4.55*FMath::Cos(a),4.45*FMath::Sin(a),
+                                Outer.Z-2.3+1.3*FMath::Max(FMath::Cos(a),0.));
             FVector Rim=FMath::Lerp(Outer,Inner,v);
             Rim.Z+=FMath::Sin(UE_PI*v)*(.98+.15*FMath::Cos(9.*a));
             const int k=P.Add(Rim);
-            UV.Emplace(u,.92-.045*v);
-            Tint.Emplace(0.f,float(.77-.55*v),0.f,1.f);
+            UV.Emplace(u,.845-.045*v);
+            Tint.Emplace(0.f,float(.68-.47*v),0.f,1.f);
             if (i && j) Quad(k-Segments-2,k-Segments-1,k-1,k);
         }
         constexpr int Lathe=36;
@@ -203,34 +211,77 @@ struct FExplorerMantle
             Tint.Emplace(Wet,shade,0.f,1.f);
             if (i && j) Quad(k-Fabric::W-1,k-Fabric::W,k-1,k);
         }
+        SheetIndices=Faces.Num();
         Collar();
         Yoke.Append(P.GetData()+Fabric::N,P.Num()-Fabric::N);
         Normals.SetNumZeroed(P.Num());
         Tangents.SetNum(P.Num());
+        // Collar, lining and clasp never share vertices with the free cloth.
+        // Preserve area weighting and transform their summed normals together.
+        YokeArea.SetNumZeroed(Yoke.Num());
+        Accumulate(YokeArea,SheetIndices,Faces.Num(),Fabric::N);
+    }
+
+    void Accumulate(TArray<FVector>& Out, int32 First, int32 End, int32 Offset) const
+    {
+        for (int32 i=First;i<End;i+=3)
+        {
+            const int32 a=Faces[i], b=Faces[i+1], c=Faces[i+2];
+            const FVector n=(P[c]-P[a])^(P[b]-P[a]);
+            Out[a-Offset]+=n;
+            Out[b-Offset]+=n;
+            Out[c-Offset]+=n;
+        }
+    }
+
+#if WITH_EDITOR
+    void VerifyYoke(double Shear) const
+    {
+        TArray<FVector> Reference;
+        Reference.SetNumZeroed(Yoke.Num());
+        Accumulate(Reference,SheetIndices,Faces.Num(),Fabric::N);
+        double Peak=0.;
+        for (int32 i=0;i<Yoke.Num();++i)
+        {
+            const auto& n=Normals[Fabric::N+i];
+            FVector correct=Reference[i];
+            if (!correct.Normalize()) correct=FVector::UpVector;
+            Peak=FMath::Max(Peak,(correct-n).Size());
+            if (!correct.Equals(n,1.e-9) || (FMath::Abs(n.Z)>.96)!=(FMath::Abs(correct.Z)>.96))
+            {
+                UE_LOG(LogTemp,Error,TEXT("EMBODY_YOKE FAIL vertex=%d shear=%.6f"),i,Shear);
+                return;
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("EMBODY_YOKE vertices=%d shear=%.6f max=%.4g"),Yoke.Num(),Shear,Peak);
+    }
+#endif
+
+    static FVector ShearNormal(FVector n,double Shear)
+    {
+        // Inverse transpose for z' = z + Shear * y. This is exact only
+        // while the entire yoke receives this same affine displacement.
+        n.Y-=Shear*n.Z;
+        return n;
     }
 
     void Display(UProceduralMeshComponent& Mesh)
     {
+        CSV_SCOPED_TIMING_STAT_GLOBAL(WandererDisplay);
         for (int k=0;k<Fabric::N;++k)
         {
             P[k]=ClothPoint(Sheet.Position[k]);
+            Normals[k]=FVector::ZeroVector;
             Tint[k].R=Sheet.Moisture[k];
         }
+        Accumulate(Normals,0,SheetIndices,0);
+        const double Shear=double(Input.ShoulderTilt)/22.;
         for (int k=Fabric::N;k<P.Num();++k)
         {
             P[k]=Yoke[k-Fabric::N];
-            P[k].Z+=Input.ShoulderTilt*P[k].Y/22.;
+            P[k].Z+=Shear*P[k].Y;
+            Normals[k]=ShearNormal(YokeArea[k-Fabric::N],Shear);
             Tint[k].R=Sheet.Moisture[0];
-        }
-        Normals.Reset();
-        Normals.AddZeroed(P.Num());
-        for (int i=0;i<Faces.Num();i+=3)
-        {
-            const int a=Faces[i], b=Faces[i+1], c=Faces[i+2];
-            const FVector n=(P[c]-P[a])^(P[b]-P[a]);
-            Normals[a]+=n;
-            Normals[b]+=n;
-            Normals[c]+=n;
         }
         for (int i=0;i<P.Num();++i)
         {
@@ -239,6 +290,10 @@ struct FExplorerMantle
             const FVector axis=FMath::Abs(n.Z)>.96 ? FVector::ForwardVector : FVector::UpVector;
             Tangents[i]=FProcMeshTangent((n^axis).GetSafeNormal(),false);
         }
+#if WITH_EDITOR
+        static const bool bCheck=FParse::Param(FCommandLine::Get(),TEXT("CheckExplorerMantle"));
+        if (bCheck) VerifyYoke(Shear);
+#endif
         if (!Mesh.GetNumSections())
             Mesh.CreateMeshSection_LinearColor(0,P,Faces,Normals,UV,Tint,Tangents,false,false);
         else Mesh.UpdateMeshSection_LinearColor(0,P,Normals,UV,Tint,Tangents,false);

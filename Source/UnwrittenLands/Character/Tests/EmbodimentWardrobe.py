@@ -249,7 +249,8 @@ def tick(dt):
                 if local > 3.74+k*.61:
                     assert abs(mat.get_scalar_parameter_value("HairWetness")-outfit.hair_wetness)<.001
                     if "-ExplorerClassicPortrait" not in args:
-                        assert outfit.portrait.get_editor_property("static_mesh").get_name() == "SM_WindwardFace"
+                        expected = "SM_BriarFace" if "-ExplorerBriar" in args else "SM_WindwardFace"
+                        assert outfit.portrait.get_editor_property("static_mesh").get_name() == expected
                         control = mat.get_vector_parameter_value("FaceMotion")
                         assert 0. <= outfit.lid_tension <= .191 and abs(control.r-outfit.lid_tension)<.001
                         assert abs(control.g) < .001

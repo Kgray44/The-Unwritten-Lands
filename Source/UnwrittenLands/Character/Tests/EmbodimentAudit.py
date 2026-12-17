@@ -18,6 +18,7 @@ counters = (
     "Ticks/SkeletalMeshComponent",
     "WandererHair",
     "WandererCloth",
+    "WandererDisplay",
     "WandererPose",
     "WandererExposure",
     "WandererShade",
@@ -27,7 +28,7 @@ counters = (
 
 
 trial_flags = ("Embodiment", "ExplorerStride", "ExplorerLayers", "ExplorerBody", "ExplorerPack",
-               "ExplorerOutfit", "ExplorerExpression", "ExplorerNoCloak", "ExplorerClassicPortrait", "ExplorerShots")
+               "ExplorerOutfit", "ExplorerExpression", "ExplorerNoCloak", "ExplorerClassicPortrait", "ExplorerBriar", "ExplorerShots")
 
 
 def trial_options(stream):
@@ -83,6 +84,8 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--portraits", action="store_true",
                       help="Compare the same paired wardrobe with classic and Windward heads")
+    mode.add_argument("--briar", action="store_true",
+                      help="Compare the fitted Windward and Briar heads with the same mantle")
     mode.add_argument("--classic", action="store_true",
                       help="Compare the paired baseline with the first wardrobe portrait")
     mode.add_argument("--wardrobe", action="store_true",
@@ -91,18 +94,23 @@ if __name__ == "__main__":
     runs = [measure(path) for path in (args.baseline, args.candidate)]
     if runs[0][0]["context"] != runs[1][0]["context"]:
         parser.error("Different route flags or capture contexts")
-    if args.wardrobe or args.portraits or args.classic:
+    if args.wardrobe or args.portraits or args.classic or args.briar:
         if "PairAudit" not in runs[0][0]["context"]["flags"]:
             parser.error("Missing expected two-player route")
         equipped = ["Embodiment", "ExplorerStride", "ExplorerOutfit", "ExplorerExpression"]
         classic = equipped + ["ExplorerClassicPortrait"]
         baseline = classic if args.portraits else []
         candidate = classic if args.classic else equipped
+        if args.briar:
+            baseline, candidate = equipped, equipped + ["ExplorerBriar"]
         if runs[0][0]["character"] != baseline or runs[1][0]["character"] != candidate:
             parser.error("Unexpected character switches")
-        for key in ("WandererHair", "WandererCloth", "WandererPose", "WandererExposure"):
-            if ((key in runs[0][1]) != args.portraits or
-                    (args.portraits and not runs[0][1].get(key)) or not runs[1][1].get(key)):
+        required = ["WandererHair", "WandererCloth", "WandererPose", "WandererExposure"]
+        if args.briar:
+            required.append("WandererDisplay")
+        for key in required:
+            if ((key in runs[0][1]) != bool(baseline) or
+                    (baseline and not runs[0][1].get(key)) or not runs[1][1].get(key)):
                 parser.error("Unexpected or missing candidate scope " + key)
     for label, (timings, observed) in zip(("baseline", "candidate"), runs):
         print(label, timings["raw_frames"] - 10, "measured frames")

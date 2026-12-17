@@ -132,7 +132,17 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
         if (Walker->GetNetMode() == NM_DedicatedServer) return;
         if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerStride")) &&
             !Walker->FindComponentByClass<UExplorerMotion>())
-            NewObject<UExplorerMotion>(Walker, NAME_None, RF_Transient)->RegisterComponent();
+        {
+            auto* Motion=NewObject<UExplorerMotion>(Walker, NAME_None, RF_Transient);
+#if WITH_EDITOR
+            // Only the isolated unattended sprint comparison uses the old cadence.
+            if (FParse::Param(FCommandLine::Get(),TEXT("ExplorerCourse")) &&
+                FParse::Param(FCommandLine::Get(),TEXT("unattended")) &&
+                FParse::Param(FCommandLine::Get(),TEXT("LegacyStride")))
+                Motion->bFitNearStride=false;
+#endif
+            Motion->RegisterComponent();
+        }
 #if WITH_EDITOR
         const bool bPack = FParse::Param(FCommandLine::Get(), TEXT("ExplorerPack"));
         const bool bLayers = bOutfit || FParse::Param(FCommandLine::Get(), TEXT("ExplorerLayers"));
@@ -164,7 +174,10 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
                     TEXT("/Game/UnwrittenLands/Characters/Tailor/SK_HillTunic.SK_HillTunic"));
                 Dress->BootsAsset = LoadObject<USkeletalMesh>(nullptr,
                     TEXT("/Game/UnwrittenLands/Characters/Tailor/SK_HillBoots.SK_HillBoots"));
-                if (!FParse::Param(FCommandLine::Get(), TEXT("ExplorerClassicPortrait")))
+                if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerBriar")))
+                    Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
+                        TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_BriarFace.SM_BriarFace"));
+                if (!Dress->PortraitAsset && !FParse::Param(FCommandLine::Get(), TEXT("ExplorerClassicPortrait")))
                     Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
                         TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_WindwardFace.SM_WindwardFace"));
                 if (!Dress->PortraitAsset)

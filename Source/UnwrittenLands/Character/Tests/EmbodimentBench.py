@@ -17,6 +17,9 @@ if [s.lower() for s in args if s.lower().startswith("-multihome")] != ["-multiho
 assert all(v in args for v in ("-unattended", "-PairAudit", "-CompanionTest"))
 assert not set(args).intersection(("-ExplorerShots", "-benchmark", "-usefixedtimestep"))
 expected = "SM_WindwardFace" if "-ExplorerClassicPortrait" not in args else "SM_WandererHead"
+if "-ExplorerBriar" in args:
+    assert "-ExplorerClassicPortrait" not in args
+    expected = "SM_BriarFace"
 equipped = "-ExplorerOutfit" in args
 
 
