@@ -9,6 +9,7 @@ import re
 from Tools import FrameAudit
 from Tools.Performance.Qualification import Capture, Pair, SoilEvidence
 from Tools.Performance.Atmosphere import CloudEpisodes, CloudMips, Prelude
+from Tools.Performance.Governor import BudgetEvidence
 
 
 FLAGS = {"ExpectBalanced", "FaceControls", "GustDisplay", "PairAudit", "PairedFace",
@@ -160,7 +161,7 @@ def analyze(header, rows, expected):
                 phases={name: window(a, b) for name, a, b in zip(LABELS, cuts, cuts[1:])})
 
 
-def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_mips=False):
+def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_mips=False, budget_probe=False):
     require(soil_arm is None or prelude is None)
     uid, scene = Pair.evidence(log)
     require(scene["quality_groups"] == [2]*5 and scene["creek"] == dict(nodes=152, midpoints=133))
@@ -174,6 +175,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         require(views == (["-viewaudit"] if view_audit else []))
         observers = [s.strip('"') for s in line.lower().split() if s.strip('"').startswith("-cloudmips")]
         require(observers == (["-cloudmips"] if cloud_mips else []))
+        BudgetEvidence.control(line, budget_probe)
         SoilEvidence.check_command(line, soil_arm)
         Prelude.check_command(line, prelude)
 
@@ -193,6 +195,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     report["view_audit_requested"] = view_audit
     report["prelude"] = elapsed
     report["cloud_mips"] = residency
+    report["budget_probe"] = BudgetEvidence.verify(text, header, rows, budget_probe)
     return report
 
 
@@ -204,10 +207,11 @@ if __name__ == "__main__":
     cli.add_argument("--view-audit", action="store_true", help="Require the opt-in switch, independent of receipts")
     cli.add_argument("--prelude", choices=(0, 5), type=int, help="Require the diagnostic pre-input delay")
     cli.add_argument("--cloud-mips", action="store_true", help="Require both original 045 cloud observers")
+    cli.add_argument("--budget-probe", action="store_true", help="Require #16 query receipts and CSV sequence pairs")
     args = cli.parse_args()
     try:
         result = check(args.log, args.profile, soil_arm=args.soil_arm, view_audit=args.view_audit,
-                       prelude=args.prelude, cloud_mips=args.cloud_mips)
+                       prelude=args.prelude, cloud_mips=args.cloud_mips, budget_probe=args.budget_probe)
         print(json.dumps(result, allow_nan=False, indent=2))
     except (OSError, ValueError, IndexError, OverflowError, ZeroDivisionError, csv.Error):
         cli.error("Invalid, mismatched or unsupported Tempest capture")

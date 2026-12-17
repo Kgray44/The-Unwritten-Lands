@@ -184,7 +184,7 @@ class TestOpening(unittest.TestCase):
             verify = reader.call_args.kwargs["check_command"]
             verify(" ".join(op.REQUIRED))
             for trial in ("-SoilArm=Loam", "-SlateStudy", "-DepositTrial", "-CloudBudget=1", "-ViewAudit",
-                          "-CloudPrelude=0", "-CloudMips", "-deterministic", "-fps=30"):
+                          "-CloudPrelude=0", "-CloudMips", "-deterministic", "-fps=30", "-BudgetProbe"):
                 with self.assertRaises(ValueError):
                     verify(" ".join(op.REQUIRED | {trial}))
             with self.assertRaises(ValueError):
