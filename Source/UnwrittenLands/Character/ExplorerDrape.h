@@ -201,7 +201,7 @@ struct Cloth
     std::array<Point,N> Position{}, Previous{}, Rest{};
     std::array<float,N> Moisture{}, Tether{};
     std::array<Point,N> Wave{}, AirLoad{};
-    float TravelPhase=0.f;
+    float TravelPhase=0.f, EddyPhase=0.f;
     std::array<Thread,6*N> Threads{};
     int Count = 0;
     std::array<double,W> PinWeights{};
@@ -228,7 +228,10 @@ struct Cloth
             auto sew=[this,k,v](int a, float strength)
             {
                 const float bend=strength<.4f ? .78f : strength<.9f ? .36f : 0.f;
-                Threads[Count++]={a,k,std::sqrt((Rest[a]-Rest[k]).Square()),strength,strength*(1.f-bend*v)};
+                // Bias shear and bending soften towards the hem. Preserve
+                // the full axial stiffness in both yarn directions.
+                const float scale=strength<.4f ? .42f : strength<.9f ? .68f : 1.f;
+                Threads[Count++]={a,k,std::sqrt((Rest[a]-Rest[k]).Square()),strength,scale*(strength*(1.f-bend*v))};
             };
             if (j) sew(k-W,1.f);
             if (i) sew(k-1,.96f);
@@ -241,7 +244,7 @@ struct Cloth
         Reset();
     }
 
-    void Reset() { Position=Previous=Rest; TravelPhase=0.f; }
+    void Reset() { Position=Previous=Rest; TravelPhase=EddyPhase=0.f; }
 
     void AirPressure(const Frame& f,float c,float s)
     {
@@ -252,6 +255,11 @@ struct Cloth
         const float speed=std::min(std::sqrt(relative.x*relative.x+relative.y*relative.y),1400.f);
         TravelPhase=std::fmod(TravelPhase+speed*Step*.019f,6.2831853f);
         const float a=std::cos(TravelPhase), b=std::sin(TravelPhase);
+        // Flow separates around the shoulders. The slower pulse moves
+        // through the pocket behind the tunic and opens it from inside.
+        EddyPhase=std::fmod(EddyPhase+speed*Step*.0107f,6.2831853f);
+        const float lift=std::sin(EddyPhase), roll=std::cos(EddyPhase);
+        const float following=std::clamp(relative.x/640.f,0.f,1.f);
         const float head=std::min(.0021f*speed*speed,1450.f)*f.Flutter;
         // Freeze geometry for the entire pressure pass. An in-place
         // integration would give neighboring rows different normals.
@@ -271,11 +279,24 @@ struct Cloth
             const auto& w=Wave[k];
             // The lee side sheds alternating pressure. Wet wool is heavier
             // and gathers into larger folds. A trailing wind lays it down.
-            const float wake=head*(.19f+.81f*v)*((b*w.x-a*w.y)+.45f*w.z*(a*w.x+b*w.y))
-                *(1.f-.76f*wet)*(relative.x>0.f ? .38f : 1.f);
-            const float pressure=through*std::min(4.3f,.0055f*std::abs(through));
+            const float wake=head*(.22f+1.09f*v)*((b*w.x-a*w.y)+.45f*w.z*(a*w.x+b*w.y))
+                *(1.f-.76f*wet)*(relative.x>0.f ? .89f : 1.f);
+            const float pressure=through*std::min(3.2f,.0044f*std::abs(through));
             const Point shear={flow.x*.26f,flow.y*.81f,flow.z*.24f};
-            AirLoad[k]=((normal*(pressure+wake)+shear)*(f.Catch/(1.f+1.65f*wet))).Limit(3100.f);
+            // A tailwind presses the centre against the back. At the
+            // edges air spills around both faces of the free cloth. The
+            // pressure there reverses with the same convected wake even
+            // when normal drag at the middle has already saturated.
+            const Point broad=((normal*(pressure+wake)+shear)*(f.Catch/(1.f+1.65f*wet))).Limit(3100.f);
+            const float spill=w.z*w.z*v*std::clamp(relative.x/750.f,0.f,1.f);
+            const float shed=(a*w.x+b*w.y)*.83f+.41f*(b*w.x-a*w.y);
+            const float force=spill*head*3.2f*(1.f-.65f*wet)*shed;
+            const Point edge={-force,force*.9f*w.z,force*.14f};
+            const float pocket=following*v*(2.f-v)*((1.f-w.z*w.z)*(1.f-w.z*w.z));
+            const float eddy=(lift*w.x-roll*w.y)+.38f*(a*w.x+b*w.y);
+            const float billow=head*pocket*(1.f-.58f*wet)*(.41f+1.09f*eddy);
+            const Point under={-billow,.31f*billow*w.z,.14f*billow};
+            AirLoad[k]=(broad*(1.f-.45f*spill-.44f*pocket)+(edge+under)*f.Catch).Limit(3100.f);
         }
     }
 
@@ -337,6 +358,91 @@ struct Cloth
         p.x=std::min(limit,p.x);
     }
 
+    // Use a plane tilted back from the shoulders for layer separation.
+    // Two overlapping folds in the rear view may have opposite normals.
+    // A fold turning up must have enough actual depth behind its neighbour.
+    static constexpr float Slope=.74f, Gap=.56f;
+    static float Height(Point p) { return p.z+Slope*p.x; }
+
+    static bool Unstack(Point& p,Point upper,float ground)
+    {
+        const float pinch=Height(p)-Height(upper)+Gap;
+        if (pinch<=0.f) return false;
+        const float down=std::min(pinch/(1.f+Slope*Slope),std::max(0.f,p.z-ground));
+        p.z-=down;
+        p.x-=(pinch-down)/Slope;
+        return true;
+    }
+
+    using Grid=std::array<Point,N>;
+
+    // The animation can run ahead of the fixed cloth clock. Project
+    // the submitted surface only. Do not turn a display correction into
+    // movement on the next solve.
+    void BetweenSteps(const Frame& f,Grid& surface) const
+    {
+        bool changed=false;
+        for (int k=0;k<N;++k)
+        {
+            Point p=Position[k];
+            p.z=std::max(p.z,f.Floor+2.f);
+            p.x=std::min(p.x,f.BackLimit(p.y,p.z));
+            if (f.Boots && p.z<f.Hips.z+18.f)
+                for (const auto& boot:f.Shins) p.x=boot.Clearance(p,p.x);
+            surface[k]=p;
+            changed|=p.x!=Position[k].x || p.z!=Position[k].z;
+        }
+        if (changed && f.Aerodynamics)
+            SeparateLayers(surface,nullptr,f,f.SleeveBack());
+    }
+
+    void SeparateFolds(const Frame& f,float sleeveBack)
+    {
+        SeparateLayers(Position,Previous.data(),f,sleeveBack);
+    }
+
+    static void SeparateLayers(Grid& surface,Point* prior,const Frame& f,float sleeveBack)
+    {
+        // Project each strip only where a triangle threatens to go
+        // edge-on in this tilted plane. The upper row is already final.
+        for (int j=1;j<H;++j)
+        {
+            const int base=j*W;
+            Point* row=surface.data()+base;
+            const Point* upper=row-W;
+            for (int i=0;i<W;++i)
+            {
+                row[i].z=std::max(row[i].z,f.Floor+2.f);
+                if (Unstack(row[i],upper[i],f.Floor+2.f)) Project(row[i],f,sleeveBack);
+            }
+            for (int pass=0;pass<3;++pass)
+            {
+                float shear=1.f;
+                for (int i=1;i<W;++i)
+                {
+                    const Point a=upper[i-1], b=upper[i], c=row[i-1], d=row[i];
+                    const float w=b.y-a.y, left=Height(a)-Height(c), right=Height(b)-Height(d);
+                    const float lossL=(a.y-c.y)*(Height(b)-Height(a));
+                    const float lossR=(c.y-a.y)*right-(d.y-b.y)*(Height(b)-Height(c));
+                    if (lossL>.82f*w*left) shear=std::min(shear,.81f*w*left/lossL);
+                    if (lossR>.82f*w*right) shear=std::min(shear,.81f*w*right/lossR);
+                }
+                if (shear==1.f) break;
+                // A lateral correction may touch a different sleeve.
+                // Recheck the strip, aligning it only as a last resort.
+                if (pass==2) shear=0.f;
+                for (int i=0;i<W;++i)
+                {
+                    Point& p=row[i];
+                    const Point before=p;
+                    p.y=upper[i].y+shear*(p.y-upper[i].y);
+                    Project(p,f,sleeveBack);
+                    if (prior) prior[base+i]=prior[base+i]+(p-before);
+                }
+            }
+        }
+    }
+
     void Advance(const Frame& f, bool initialFit=false)
     {
         const float c=std::cos(Step*f.YawRate), s=std::sin(Step*f.YawRate);
@@ -368,25 +474,25 @@ struct Cloth
             Point air={slip.x,slip.y*.62f,slip.z*.53f};
             const Point drag=(f.Aerodynamics ? AirLoad[k] : (air*pressure).Limit(2450.f))*(1-underwater)+
                 (f.Current-velocity).Limit(460.f)*(8.f*underwater);
-            // Light restoring torque from sewn pleats, strongest at the yoke.
-            const float quiet=std::max(0.f,1.f-slip.Square()/160000.f);
-            // Increase pleat recovery as relative air speed falls, so a
-            // shoulder lift cannot leave a persistent sideways fold.
-            const float recovery=(f.Aerodynamics ? 3.5f : 10.f)+38.f*(1-v)*(1-v)+46.f*quiet+24.f*quiet*quiet;
+            // Gravity hangs the skirt. Keep the shoulder crease and let
+            // the pleats recover gently when the air is still.
+            const float collar=std::max(0.f,1.f-3.5f*v);
+            const float quiet=std::max(0.f,1.f-slip.Square()/(f.Aerodynamics ? 112000.f : 160000.f));
+            const float recovery=f.Aerodynamics ? 34.f*collar*collar+52.f*quiet*quiet : 10.f+38.f*(1-v)*(1-v)+46.f*quiet+24.f*quiet*quiet;
             const Point fold=(Rest[k]-p)*recovery;
             const Point gravity={0,0,-980.f+1090.f*underwater};
-            const float friction=f.Aerodynamics ? 2.65f-1.35f*v : 2.65f;
-            Point damping=(f.Velocity-velocity)*(friction+1.55f*wet+4.f*quiet*quiet);
+            const float friction=f.Aerodynamics ? 1.95f-.87f*v : 2.65f;
+            Point damping=(f.Velocity-velocity)*(friction+1.55f*wet+(f.Aerodynamics ? 5.3f : 4.f)*quiet*quiet);
             // As the cut approaches horizontal its projected area to
             // vertical motion increases. Dissipate upward recoil on landing.
             const float lift=std::clamp((p.z-Rest[k].z)/std::max(6.f,-Rest[k].z),0.f,1.f);
-            damping.z+=std::min(0.f,f.Velocity.z-velocity.z)*(13.f*lift);
+            damping.z+=std::min(0.f,f.Velocity.z-velocity.z)*((f.Aerodynamics ? 5.f : 13.f)*lift);
             Previous[k]=p;
             Position[k]=p+velocity.Limit(1750.f)*Step+(drag+fold+gravity+damping)*(Step*Step);
         }
         const float sleeveBack=f.SleeveBack();
         const float pressing=std::clamp((f.Wind.x-f.Velocity.x)/480.f,0.f,1.f);
-        const float width=.20f+.22f*pressing;
+        const float width=.12f+.05f*pressing;
         for (int pass=0;pass<4;++pass)
         {
             for (int i=0;i<Count;++i)
@@ -428,12 +534,6 @@ struct Cloth
                 Position[k].z=std::min(Position[k].z,rise);
                 if (f.Aerodynamics)
                 {
-                    // Under compression the free sheet used to curl up
-                    // inside itself at the waist. Keep neighboring rows
-                    // ordered. Allow a near-horizontal trail when lifted.
-                    const Point upper=Position[k-W];
-                    const float spacing=(Rest[k-W].z-Rest[k].z)*(.10f+.39f*pressing);
-                    Position[k].z=std::min(Position[k].z,upper.z-spacing);
                     if (pair)
                     {
                         const float gap=(Rest[k].y-Rest[k-side].y)*width;
@@ -442,15 +542,25 @@ struct Cloth
                     }
                 }
                 const float before=Position[k].x;
-                Project(Position[k],f,sleeveBack);
-                if (f.Aerodynamics && pass==3 && Position[k].x<before)
+                if (f.Aerodynamics)
                 {
-                    // Cancel inward velocity at a contact. A correction
-                    // from a moving elbow must not become a launch impulse.
-                    Previous[k].x=Position[k].x-f.Velocity.x*Step;
+                    Position[k].z=std::max(Position[k].z,f.Floor+2.f);
+                    Unstack(Position[k],Position[k-W],f.Floor+2.f);
+                }
+                const float unfolded=Position[k].x;
+                Project(Position[k],f,sleeveBack);
+                if (f.Aerodynamics && pass==3)
+                {
+                    // Layer separation is not a moving elbow. Remove
+                    // only its projection from the integrated velocity.
+                    if (Position[k].x<unfolded)
+                        Previous[k].x=Position[k].x-f.Velocity.x*Step;
+                    else if (unfolded<before)
+                        Previous[k].x+=unfolded-before;
                 }
             }
         }
+        if (f.Aerodynamics) SeparateFolds(f,sleeveBack);
         // The initial collision projection fits the pattern over the current
         // body. It is not travel over 1/90 s. Start from rest in this pose.
         if (initialFit) Previous=Position;

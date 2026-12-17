@@ -57,6 +57,7 @@ private:
         FVector P,Velocity,Normal;
         float Age,Life,Size,Skew;
         uint32 Id;
+        bool FromLeg=false;
     };
     static constexpr int32 FleckLimit=48;
     TArray<FFleck,TInlineAllocator<FleckLimit>> Flecks;
@@ -64,6 +65,9 @@ private:
     TArray<FVector> FoamVertices;
     TArray<FColor> FoamColors;
     FRandomStream FoamStream{90137};
+    FRandomStream LegStream{67303};
+    uint32 NextLegFleck=0;
+    int32 FirstLeg=0;
     float SourceAge=1.f, SpawnCredit=0.f;
     uint32 NextFleck=0;
     bool FoamVisible=false;

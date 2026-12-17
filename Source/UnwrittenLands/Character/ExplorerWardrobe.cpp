@@ -49,6 +49,11 @@ bool FiniteLook(const FExplorerAppearance& Look)
         FMath::IsFinite(Look.RainClumping);
 }
 
+// Leave the wet specular reflection intact. Sun-facing locks and the
+// broad back panel need more diffuse attenuation than the shaded tunic.
+constexpr float HairAbsorption=.80f;
+constexpr float WoolAbsorption=.82f;
+
 // Wet fibres reflect less diffuse light. Preserve the dry dye in the
 // fitting and attenuate only the rendered value, never the last sample.
 FLinearColor RainDye(FLinearColor Dye,float Moisture,float Absorption)
@@ -255,7 +260,7 @@ void UExplorerWardrobe::SetAppearance(const FExplorerAppearance& NewLook)
     if (!Face) return;
     Face->SetVectorParameterValue(TEXT("SkinTone"),Appearance.SkinTone);
     Face->SetVectorParameterValue(TEXT("IrisColor"),Appearance.IrisColor);
-    Face->SetVectorParameterValue(TEXT("HairColor"),RainDye(Appearance.HairColor,HairWetness,.56f));
+    Face->SetVectorParameterValue(TEXT("HairColor"),RainDye(Appearance.HairColor,HairWetness,HairAbsorption));
     Face->SetScalarParameterValue(TEXT("TipLengthCm"),Appearance.TipLengthCm);
     Face->SetScalarParameterValue(TEXT("RainClumping"),Appearance.RainClumping);
 }
@@ -674,16 +679,19 @@ struct FExplorerMantle
     void Display(UProceduralMeshComponent& Mesh,double Seconds,bool Restart)
     {
         CSV_SCOPED_TIMING_STAT_GLOBAL(WandererDisplay);
+        auto submit=[&](const Fabric::Grid& positions)
+        {
+            for (int k=0;k<Fabric::N;++k) P[k]=ClothPoint(positions[k]);
+        };
+        if (Seconds==0.)
+        {
+            Fabric::Grid surface;
+            Sheet.BetweenSteps(Input,surface);
+            submit(surface);
+        }
+        else submit(Sheet.Position);
         for (int k=0;k<Fabric::N;++k)
         {
-            auto Sample=Sheet.Position[k];
-            if (Seconds==0.)
-            {
-                Sample.x=FMath::Min(Sample.x,Input.BackLimit(Sample.y,Sample.z));
-                if (Input.Boots && Sample.z<Input.Hips.z+18.f)
-                    for (const auto& Boot:Input.Shins) Sample.x=Boot.Clearance(Sample,Sample.x);
-            }
-            P[k]=ClothPoint(Sample);
             Normals[k]=FVector::ZeroVector;
             Tint[k].R=Sheet.Moisture[k];
         }
@@ -716,7 +724,10 @@ struct FExplorerMantle
         {
             if (Tint[i].B>.5f) continue;
             const float Saturation=Tint[i].R*(2.f-Tint[i].R);
-            Tint[i].G=DryShade[i]*(1.f-.52f*Saturation);
+            // Surface fibres darken before the interior is saturated.
+            // Keep the saturated limit and the authored metallic finish.
+            const float Nap=Saturation*(2.f-Saturation);
+            Tint[i].G=DryShade[i]*(1.f-WoolAbsorption*Nap);
         }
         if (Input.Shirt || Input.Aerodynamics) SeatYoke(Seconds,Restart);
         else Ease.Reset();
@@ -737,9 +748,12 @@ struct FExplorerMantle
     }
 
     int Move(USkeletalMeshComponent& Body, UProceduralMeshComponent& Mesh, USkeletalMeshComponent* Shirt,
-        float Delta, bool bVisible)
+        float Delta, bool bVisible, double SeatZ)
     {
         const FVector Center=Body.GetSocketLocation(TEXT("neck_01"));
+        // Keep the validated local platform while the wearer descends.
+        // Never write it back into the shared island exposure sample.
+        Input.Floor=float(FMath::Min(FMath::Max(FloorZ,SeatZ)-Center.Z,-45.));
         const FVector Axis=Body.GetSocketLocation(TEXT("upperarm_r"))-Body.GetSocketLocation(TEXT("upperarm_l"));
         const double Yaw=Axis.Rotation().Yaw-90.;
         const FTransform Frame(FRotator(0,Yaw,0),Center);
@@ -804,7 +818,6 @@ struct FExplorerMantle
         Input.Wind=DrapePoint(Frame.InverseTransformVector(Wind));
         Input.Current=DrapePoint(Frame.InverseTransformVector(Current));
         Input.Sea=float(SeaZ-Center.Z);
-        Input.Floor=float(FMath::Min(FloorZ-Center.Z,-45.));
         for (int i=0;i<Steps;++i)
         {
             Input.FitSleeves(LastArms,Arms,float(i+1)/float(Steps));
@@ -1226,7 +1239,7 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
         HairWetness=float(ExplorerDynamics::Wetness(HairWetness,1.,Seconds,
             .29*Air.Rain+3.3*Dip,1.36*DryRate*(1.-Dip)));
         Face->SetScalarParameterValue(TEXT("HairWetness"),HairWetness);
-        Face->SetVectorParameterValue(TEXT("HairColor"),RainDye(Appearance.HairColor,HairWetness,.56f));
+        Face->SetVectorParameterValue(TEXT("HairColor"),RainDye(Appearance.HairColor,HairWetness,HairAbsorption));
         for (int i=0;i<3;++i)
         {
             // Sample separate points at the nape and temples. A gust
@@ -1349,6 +1362,9 @@ void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorCompon
     if (bOriginal) M.Input.Boots=false;
     M.Input.Aerodynamics=!(bOriginal || bStiff);
 #endif
-    ClothSteps+=M.Move(*Body.Get(),*Cloak,Layer,Delta,!(bLocal && bHidden));
+    double SeatZ=-1.e6;
+    if (const auto* Expression=GetOwner()->FindComponentByClass<UExplorerExpression>())
+        Expression->SeatedFloor(SeatZ);
+    ClothSteps+=M.Move(*Body.Get(),*Cloak,Layer,Delta,!(bLocal && bHidden),SeatZ);
     Hem=ClothPoint(M.Sheet.Position[M.Sheet.N-M.Sheet.W/2-1]);
 }

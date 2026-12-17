@@ -69,6 +69,24 @@ static bool Sample(UWorld& World,int32 Shot,bool Boots)
     auto* Data=Shirt->GetSkeletalMeshRenderData();
     const int32 Level=Shirt->GetPredictedLODLevel();
     if (!Data || !Data->LODRenderData.IsValidIndex(Level) || !Mesh || Mesh->ProcVertexBuffer.Num()!=2139) return false;
+    // Verify submitted colour bytes, independently of the dry cache and
+    // solver. R carries local moisture. G carries fold shade and absorption.
+    if (!Boots && FParse::Param(FCommandLine::Get(),TEXT("CheckExplorerDye")))
+    {
+        double Error=0.;
+        for (int32 I=0;I<441;++I)
+        {
+            const auto C=Mesh->ProcVertexBuffer[I].Color;
+            const double Dry=.81+.125*FMath::Cos((double(I%21)/10.-1.)*14.+.035*(I/21));
+            const double W=C.R/255.;
+            const double Air=1.-W;
+            const double Expected=Dry*(.18+.82*Air*Air*Air*Air);
+            Error=FMath::Max(Error,FMath::Abs(C.G-Expected*255.));
+        }
+        const auto Hem=Mesh->ProcVertexBuffer[430].Color;
+        UE_LOG(LogTemp,Display,TEXT("EMBODY_WOOL_DYE shot=%d red=%d green=%d max_error=%.4f"),
+            Shot,int32(Hem.R),int32(Hem.G),Error);
+    }
     const auto& LOD=Data->LODRenderData[Level];
     const auto& Rest=LOD.StaticVertexBuffers.PositionVertexBuffer;
     auto* Skin=Shirt->GetSkinWeightBuffer(Level);

@@ -1,0 +1,154 @@
+#if WITH_EDITOR
+#include "../FreeGazeCamera.h"
+#include "../GazeProjection.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
+#include "SceneView.h"
+#include "../../UI/WayfinderHUD.h"
+#include "../../UI/WayfinderLens.h"
+#include "../../UI/WayfinderPreferences.h"
+#include "Engine/LocalPlayer.h"
+#include "Camera/PlayerCameraManager.h"
+#include "HAL/FileManager.h"
+#include <limits>
+
+namespace FreeGazeProbe
+{
+// Use two already registered components as identities. No equipment,
+// screenshots, actor creation or lasting changes to either component.
+static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step)
+{
+    auto* Owner = Pawn.GetCapsuleComponent();
+    auto* Other = Pawn.GetCharacterMovement();
+    auto& Token = Camera.ProbeToken;
+    FGazeView Eye;
+    FGazeRequest Spec;
+    Spec.HorizontalFov = 36.f;
+    Spec.FocusCm = 270.f;
+    Spec.FStop = 4.f;
+    Spec.SensorMm = 36.f;
+    Spec.ExposureEV = 1.f;
+    Spec.Kelvin = 5600.f;
+    if (Step==TEXT("motion") || Step==TEXT("reduce") || Step==TEXT("resume"))
+    {
+        auto* PC = Cast<APlayerController>(Pawn.GetController());
+        auto* Profile = PC && PC->GetLocalPlayer() ? PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>() : nullptr;
+        if (!Profile || Pawn.GetWorld()->GetNetMode()!=NM_Standalone ||
+            !FParse::Param(FCommandLine::Get(),TEXT("GazeMotion"))) return false;
+        // Fitted solo PIE only. Leave the player's saved profile untouched.
+        Camera.HeadMotion = Camera.Breathing = Camera.Landing = 1.f;
+        Camera.EyeFov = 76.f;
+        Camera.SprintDegrees = 3.f;
+        Profile->Options.ReducedMotion = Step==TEXT("reduce");
+        return true;
+    }
+    if (Step==TEXT("finder") || Step==TEXT("close"))
+    {
+        auto* PC = Cast<APlayerController>(Pawn.GetController());
+        auto* Hud = PC ? Cast<AWayfinderHUD>(PC->GetHUD()) : nullptr;
+        auto* Lens = Hud ? Cast<UWayfinderLens>(PC->PlayerCameraManager->FindCameraModifierByClass(UWayfinderLens::StaticClass())) : nullptr;
+        if (!Lens) return false;
+        if (Step==TEXT("finder"))
+        {
+            Hud->OpenFieldMenu();
+            if (!Hud->IsFieldMenuOpen()) return false;
+            Hud->Viewfinder(true);
+            Lens->Pan=17.f;
+            Lens->Angle=42;
+            return Lens->Photographing && Camera.Observe(Owner,Token,Eye)==EGazePhase::Rejected;
+        }
+        Hud->Viewfinder(false);
+        Hud->CloseFieldMenu();
+        return !Hud->IsFieldMenuOpen() && !Lens->Photographing && !Camera.Release(Owner,Token);
+    }
+    if (Step==TEXT("draft") || Step==TEXT("defaults"))
+    {
+        auto* PC = Cast<APlayerController>(Pawn.GetController());
+        auto* Profile = PC && PC->GetLocalPlayer() ? PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>() : nullptr;
+        if (!Profile || !Profile->Directory().Contains(TEXT("-PIE")) ||
+            !FParse::Param(FCommandLine::Get(),TEXT("GazeSettings"))) return false;
+        FWayfinderOptions Next;
+        FWayfinderOptions Draft;
+        Draft.Distance=70;
+        Draft.ReducedMotion=true;
+        Draft.FieldOfView=74;
+        Draft.Blur=0;
+        auto& Files = IFileManager::Get();
+        if (Step==TEXT("draft"))
+        {
+            if (Files.FileExists(*(Profile->Directory()/TEXT("Interface.v5.txt"))) ||
+                Files.FileExists(*(Profile->Directory()/TEXT("Interface.txt"))) ||
+                Profile->Options.Encode()!=Next.Encode()) return false;
+            FWayfinderOptions Bad = Draft;
+            Bad.FieldOfView=120;
+            if (Profile->Apply(Bad) || Profile->Options.Encode()!=Next.Encode()) return false;
+            Next=Draft;
+        }
+        else if (Profile->Options.Encode()!=Draft.Encode()) return false;
+        if (!Profile->Apply(Next)) return false;
+        Profile->ReadProfile();
+        return Profile->Options.Encode()==Next.Encode();
+    }
+    if (Step==TEXT("acquire"))
+    {
+        FGazeRequest Bad = Spec;
+        Bad.FocusCm = std::numeric_limits<float>::quiet_NaN();
+        FGazeToken Foreign;
+        return Camera.Request(Owner,Bad,Foreign)==EGazePhase::Rejected &&
+            Camera.Request(Owner,Spec,Token)==EGazePhase::Accepted &&
+            Camera.Request(Other,Spec,Foreign)==EGazePhase::Rejected &&
+            !Camera.Release(Other,Token) && !Camera.Update(Owner,Token,Bad) &&
+            Camera.Observe(Owner,Token,Eye)==EGazePhase::Accepted;
+    }
+    if (Step==TEXT("zoom"))
+    {
+        FGazeIntent Intent;
+        FreeGaze::FViewPair Views;
+        if (!Camera.ReadFrusta(Intent,Views) || !Intent.bEquipment || Intent.EyeWeight!=1.f ||
+            Views.Cut || Views.Frame!=GFrameCounter || !Views.Current.Frustum.Valid ||
+            !Views.Predicted.Frustum.Valid ||
+            Camera.Observe(Owner,Token,Eye)!=EGazePhase::Ready || Eye.HorizontalFov!=36.f ||
+            !Camera.Update(Owner,Token,Spec) || Camera.Observe(Owner,Token,Eye)!=EGazePhase::Ready) return false;
+        Spec.HorizontalFov = 22.f;
+        const FVector Target = (Eye.Location+Eye.Rotation.Vector()*300.)*.01;
+        const Unwritten::Perception::FBounds Subject{{Target.X,Target.Y,Target.Z},{.01,.01,.01},0.};
+        return Views.Current.Frustum.Potential(Subject) && Views.Predicted.Frustum.Potential(Subject) &&
+            Camera.Update(Owner,Token,Spec) && Camera.Observe(Owner,Token,Eye)==EGazePhase::Accepted &&
+            !Camera.ReadFrusta(Intent,Views) && !Views.Current.Frustum.Valid && !Views.Predicted.Frustum.Valid;
+    }
+    if (Step==TEXT("renew"))
+    {
+        const auto Old = Token;
+        return Camera.Observe(Owner,Old,Eye)==EGazePhase::Ready && Eye.HorizontalFov==22.f &&
+            Camera.Release(Owner,Old) && Camera.Request(Owner,Spec,Token)==EGazePhase::Accepted &&
+            Token.Generation!=Old.Generation && !Camera.Release(Owner,Old) && !Camera.Update(Owner,Old,Spec);
+    }
+    if (Step==TEXT("release"))
+        return Camera.Release(Owner,Token) && Camera.Observe(Owner,Token,Eye)==EGazePhase::Rejected;
+    if (Step==TEXT("cut"))
+    {
+        Camera.Discontinuity();
+        return !Camera.Release(Owner,Token) && Camera.Observe(Owner,Token,Eye)==EGazePhase::Rejected;
+    }
+    return false;
+}
+
+static void Run(const TArray<FString>& Args, UWorld* World)
+{
+    if (!World || World->WorldType!=EWorldType::PIE || (World->GetNetMode()!=NM_Standalone && !FParse::Param(FCommandLine::Get(),TEXT("GazePair"))) ||
+        Args.Num()!=1 || !FParse::Param(FCommandLine::Get(),TEXT("unattended")) ||
+        !FParse::Param(FCommandLine::Get(),TEXT("GazeProbe"))) return;
+    auto* PC = World->GetFirstPlayerController();
+    auto* Camera = UFreeGazeCamera::Find(PC);
+    const bool Good = Camera && PC->GetCharacter() && Check(*Camera,*PC->GetCharacter(),Args[0]);
+    UE_LOG(LogTemp,Display,TEXT("GAZE_PROBE %s %s"),*Args[0],Good ? TEXT("PASS") : TEXT("FAIL"));
+}
+
+static FAutoConsoleCommandWithWorldAndArgs Command(TEXT("FreeGaze.Check"),TEXT("Isolated PIE view contract"),
+    FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Run));
+}
+#endif

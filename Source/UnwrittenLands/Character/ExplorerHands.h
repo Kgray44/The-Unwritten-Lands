@@ -29,6 +29,13 @@ public:
     UFUNCTION(BlueprintCallable, Category="Expression")
     bool EndHandshake(FGuid Ticket);
 
+    // Solo requests. End only the current sit, never a companion's invitation.
+    UFUNCTION(BlueprintCallable, Category="Expression")
+    bool RequestSit();
+
+    UFUNCTION(BlueprintCallable, Category="Expression")
+    bool RequestStand(FGuid Ticket);
+
 private:
     AHorizonController* LocalWalker(bool bEnding=false) const;
     UExplorerExpression* Action(ACharacter* Companion, FGuid Ticket, bool bAccept) const;
@@ -50,6 +57,12 @@ private:
     UPROPERTY(VisibleInstanceOnly, Transient, Category="Expression|Test")
     int32 RejectedOffers = 0;
 #endif
+
+    UFUNCTION(Server, Reliable)
+    void ServerSit();
+
+    UFUNCTION(Server, Reliable)
+    void ServerStand(FGuid Ticket);
 
     FGuid SentAgreement;
     FGuid SentEnd;

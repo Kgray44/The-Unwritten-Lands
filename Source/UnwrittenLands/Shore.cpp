@@ -1,4 +1,6 @@
 #include "Horizon.h"
+#include "Camera/FreeGazeCamera.h"
+#include "Equipment/FieldCamera.h"
 #include "Spindrift.h"
 #include "CoastStep.h"
 #include "Character/ExplorerGear.h"
@@ -15,6 +17,9 @@
 
 void AHorizonController::ClientReturnToShore_Implementation(bool Nearby)
 {
+    if (FieldTrial() && GetPawn())
+        if (auto* Kit=GetPawn()->FindComponentByClass<UFieldCamera>()) Kit->Interrupt();
+    if (auto* Gaze=UFreeGazeCamera::Find(this)) Gaze->Discontinuity();
     Notify(Nearby ? TEXT("Deep water. Returned to shore.") : TEXT("Deep water. Returned to the clearing."));
 }
 
@@ -73,6 +78,8 @@ void AIsland::UpdateShore(double Time)
             continue;
         }
         bool Nearby=false, Restored=false;
+        if (AHorizonController::FieldTrial() && Walker->IsLocallyControlled())
+            if (auto* Kit=Walker->FindComponentByClass<UFieldCamera>()) Kit->Interrupt();
         if (Track.HasLanding)
         {
             FHitResult Hit;

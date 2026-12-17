@@ -108,12 +108,15 @@ static void TryOn(const TArray<FString>& Args, UWorld* World)
         else if (Choice==TEXT("point")) Expression->PerformGesture(PC,EExplorerGesture::Point);
         else if (Choice==TEXT("look")) Expression->PerformGesture(PC,EExplorerGesture::Look);
         else if (Choice==TEXT("rest")) Expression->PerformGesture(PC,EExplorerGesture::Rest);
+        else if (Choice==TEXT("sit")) Expression->PerformGesture(PC,EExplorerGesture::Sit);
+        else if (Choice==TEXT("stand") && Expression->Expression.Gesture==EExplorerGesture::Sit)
+            Expression->CancelExpression(PC,Expression->Expression.Ticket);
     }
 }
 
 static FAutoConsoleCommandWithWorldAndArgs FittingCommand(
     TEXT("Wanderer"),
-    TEXT("Solo editor preview. portrait|detail|follow with ExplorerBody, camera distance shoulder [steady] or camera reset, skin|eyes|hair RRGGBB, cut tipCm rainClumping windResponse, style skinHex irisHex hairHex tipCm rainClumping windResponse, restore with reset, wear base|road|outfit, try pose|wave|point|look|rest."),
+    TEXT("Solo editor preview. portrait|detail|follow with ExplorerBody, camera distance shoulder [steady] or camera reset, skin|eyes|hair RRGGBB, cut tipCm rainClumping windResponse, style skinHex irisHex hairHex tipCm rainClumping windResponse, restore with reset, wear base|road|outfit, try pose|wave|point|look|rest|sit|stand."),
     FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&TryOn));
 
 } // namespace ExplorerPreview
