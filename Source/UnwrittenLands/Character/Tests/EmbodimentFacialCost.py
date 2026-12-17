@@ -1,6 +1,7 @@
 """Three seconds of the fitted head at the inspection lens in an unsaved PIE.
 No shots, network, input playback, per-frame material reads or fixed time.
 """
+import math
 import time
 import traceback
 
@@ -78,7 +79,12 @@ def tick(dt):
             assert head.get_material(0).get_editor_property("parent").get_name() == expected
             assert abs(pawn.get_component_by_class(u.CameraComponent).get_editor_property("field_of_view")-45.) < .1
             offset = lens.get_camera_location()-pawn.get_actor_location()
-            assert abs(offset.z-58.) < 2. and abs(offset.length()-102.1) < 2., offset
+            # TargetOffset is relative to the arm attachment. In this rig
+            # that root sits 8.49 cm above the capsule's origin.
+            root = pawn.get_component_by_class(u.SpringArmComponent).get_world_location()
+            base_z = root.z-pawn.get_actor_location().z
+            assert abs(base_z-8.49) < .2, base_z
+            assert abs(offset.z-base_z-58.) < .2 and abs(math.hypot(offset.x,offset.y)-84.) < .2, offset
             if frames < 0:
                 focus = offset
                 u.log(f"EMBODY_LENS fit={expected} offset={offset}")
