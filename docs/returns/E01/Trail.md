@@ -1,5 +1,7 @@
 # Windward field trial · Embodiment
 
+See the [local listener correction and paired launch instructions](WindwardFace.md#local-network-scope) before repeating the older tests.
+
 [Physical Presence](README.md) shipped to Core in [#2](https://github.com/Kgray44/The-Unwritten-Lands/pull/2) at 2735eed87a146fd87eff81ab7043207cd2f9e5e5. Core merged it in eeabf60 and installed it on template walkers in 4898afd172a28ce40ec24f17059dee55f6844678. That is the baseline for [#4](https://github.com/Kgray44/The-Unwritten-Lands/pull/4). Core now installs E01 even with no flags, except on the isolated course. Earlier E01 measurements and the old 58 cm water test are historical. For the new ordinary shoreline run, use the 145 cm limit from this base.
 
 ## Try the trail version
@@ -112,7 +114,7 @@ Core moved to 11f242ceafd8f5aff8ff2604b6e694d5c3d6e01d during testing. Character
 
 ### Two-player cost
 
-Use the standard Companion.py and `-MULTIHOME=127.0.0.1 -ExpectBalanced -CompanionTest -PairAudit -csvGpuStats -csvCategories=GPUMem` on both runs, adding the four trial switches only for the second. The earlier gear presence check remains separate from performance captures.
+Use the standard Companion.py and `'-MULTIHOME=127.0.0.1' -ExpectBalanced -CompanionTest -PairAudit -csvGpuStats -csvCategories=GPUMem` on both runs, adding the four trial switches only for the second. The earlier gear presence check remains separate from performance captures.
 
 NOT RUN for matched pair timings. The shared window was unavailable. The earlier functional pair check passed.
 
@@ -126,7 +128,7 @@ Use the common unattended flags above plus the four trial switches, unless expli
 | EmbodimentFraming.py | -ExplorerCourse | Local preview, shoulder reversal, reset and course completion |
 | EmbodimentStride.py | -ExplorerCourse | Four timed sprint laps and simulated analog response |
 | EmbodimentView.py | -ExplorerBody -ExplorerShots | Same pose, owner-only visibility, stable eye and return to third person |
-| EmbodimentPair.py | -CompanionTest -MULTIHOME=127.0.0.1 -ExpectBalanced | Both the character visibility and Core pair passes |
+| EmbodimentPair.py | -CompanionTest '-MULTIHOME=127.0.0.1' -ExpectBalanced | Both the character visibility and Core pair passes |
 | EmbodimentWade.py | -WadeTest -RockProbe | Damp boots on dry return and Core recovery pass |
 | PIE.py | -HorizonTest -ShoreWalk -BalancedRoute -InspectTest -FrameAudit -csvGpuStats -csvCategories=GPUMem | Compare E01 and trial without capture flags |
 

@@ -1,5 +1,7 @@
 # Physical Presence • E01
 
+See the [local listener correction and paired launch instructions](WindwardFace.md#local-network-scope) before repeating the older tests.
+
 Embodiment, December 16 • UE 5.9.0 CL 61469031 • Win64 Development Editor • L_Windward
 
 Implementation base 39db314e12019185cb7d0e22db15450b918ea1b3 (Windward 026 plus design PR #1). Native build 9cd6c4803c714f125ecbfd4b5386a03aacb5f487, test script 99fedff92a5d6c89806fd5312c9cbc640287ea05. Draft [#2](https://github.com/Kgray44/The-Unwritten-Lands/pull/2). All source, tests and fixtures are in Source/UnwrittenLands/Character. No shared edits, asset writes, additional plugins, maps, packages or third-party files. The licensed local engine, Third Person BP, High Characters and Input packs remain dependencies. Preserve the upstream LFS assets and run the normal project setup on a fresh install.
@@ -52,7 +54,7 @@ These are short capped editor runs. The trajectory changed with acceleration and
 ### Shoreline and pair • PASS
 
 - E01-wade.log with `Wade.py -WadeTest -RockProbe -Embodiment -WaymarkTest`. Four rock probes against two heights passed. Feet entered water at X 6873 cm, peak X 7117, automatic dry return to X 6688, grounded with feet 38 cm above mean sea level.
-- E01-pair.log with `Companion.py -CompanionTest -MULTIHOME=127.0.0.1 -ExpectBalanced -SwellTest -Embodiment`. Two PIE worlds in one editor. Terrain admission matched. Client sprint 1474.9 cm on server. Settled discrepancy 0.0 cm at log precision. Host third-person gap 325.1 cm, peer first-person 72.5 cm. All five quality groups restored. No claim about correction frequency, network impairment or physical human play.
+- E01-pair.log with `Companion.py -CompanionTest '-MULTIHOME=127.0.0.1' -ExpectBalanced -SwellTest -Embodiment`. Two PIE worlds in one editor. Terrain admission matched. Client sprint 1474.9 cm on server. Settled discrepancy 0.0 cm at log precision. Host third-person gap 325.1 cm, peer first-person 72.5 cm. All five quality groups restored. No claim about correction frequency, network impairment or physical human play.
 - NOT RUN for packaged trial, cross-process clients, LAN, internet, human play or acceptance. The tests used offscreen rendering and synthetic input. Existing first person hides the owner mesh. Camera comfort, remapping, crouch and analog hardware remain open. The trial added no step audio. Core retains its original distance-based footsteps.
 
 ## Integration and rollback

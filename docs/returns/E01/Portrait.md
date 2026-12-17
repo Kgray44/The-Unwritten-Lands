@@ -1,5 +1,7 @@
 # The Wanderer · asset record
 
+For the current portrait, editable shared appearance, camera controls and corrected local test arguments see [Portraits in motion](WindwardFace.md). This earlier record covers the original fit.
+
 A fictional adult explorer. The silhouette, garments, cloak and fastenings were designed for this project. The portrait uses a cropped and fitted [MakeHuman hm08 asset set](https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data) and selected [system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html). The [upstream asset license](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.md#c-the-license-for-the-bundled-assets) identifies graphical assets separately from application source. Only CC0 graphical data was used. The local upstream headers credit Data Collection AB, Joel Palmius and Jonas Hauquier. No MakeHuman program code, user-contributed gallery files, likeness or raw body mesh in this return.
 
 ## Native authoring

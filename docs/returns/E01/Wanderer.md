@@ -1,5 +1,7 @@
 # Windward · The Wanderer
 
+For the current portrait, editable shared appearance, camera controls and corrected local test arguments see [Portraits in motion](WindwardFace.md). This earlier record covers the original fit.
+
 Independent character return for Genesis Core. The earlier [trail version](Trail.md) stays available. The opt-in installer in Character/ExplorerPresence.cpp still uses the existing BP_ThirdPersonCharacter. No edits to the template, shared controller, map, collision, production input, save format, default appearance, launcher or packaging configuration by this track.
 
 ## Try the character
@@ -77,9 +79,9 @@ Use Core's current Tools/UnrealLease.py from the isolated checkout, one synchron
 | EmbodimentView.py | -ExplorerBody -FaceControls -ExplorerShots | Eleven gait and view samples plus all five near-view weather profiles on a single pawn |
 | EmbodimentFord.py | -ExplorerBody -CreekReview | Reuse the Core 034 crossing. Check dry bank, immersion, owner view and rain. Require both EMBODY_FORD PASS and GENESIS_RILL PASS |
 | EmbodimentWade.py | -ExplorerPack -ExplorerLayers -WadeTest -RockProbe | Hem versus shoulder exposure with additional pack and real shore recovery |
-| EmbodimentExpression.py | -CompanionTest -MULTIHOME=127.0.0.1 -ExpectBalanced -ExplorerShots | Two-world local listen pair, consent, motion, stale and expired tickets, cancellation, shared view and unfixed camera |
-| EmbodimentPair.py | -ExplorerBody -ExplorerPack -ExplorerLayers -CompanionTest -MULTIHOME=127.0.0.1 -ExpectBalanced | Native character visibility across both participants, Core client movement and camera switch |
-| Content/Python/Companion.py | -CompanionTest -MULTIHOME=127.0.0.1 -ExpectBalanced -PairAudit -csvGpuStats -csvCategories=GPUMem | Compare with all four trial switches omitted. No captures. Run EmbodimentAudit.py with --wardrobe. Check GPU timing, draw, animation, skinning, process/graphics memory and the explicit WandererCloth, WandererPose, WandererHair, WandererShade and WandererExposure scopes |
+| EmbodimentExpression.py | -CompanionTest '-MULTIHOME=127.0.0.1' -ExpectBalanced -ExplorerShots | Two-world local listen pair, consent, motion, stale and expired tickets, cancellation, shared view and unfixed camera |
+| EmbodimentPair.py | -ExplorerBody -ExplorerPack -ExplorerLayers -CompanionTest '-MULTIHOME=127.0.0.1' -ExpectBalanced | Native character visibility across both participants, Core client movement and camera switch |
+| Content/Python/Companion.py | -CompanionTest '-MULTIHOME=127.0.0.1' -ExpectBalanced -PairAudit -csvGpuStats -csvCategories=GPUMem | Compare with all four trial switches omitted. No captures. Run EmbodimentAudit.py with --wardrobe. Check GPU timing, draw, animation, skinning, process/graphics memory and the explicit WandererCloth, WandererPose, WandererHair, WandererShade and WandererExposure scopes |
 
 ### Native observations
 
