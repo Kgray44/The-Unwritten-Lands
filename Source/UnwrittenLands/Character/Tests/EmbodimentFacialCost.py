@@ -86,6 +86,12 @@ def tick(dt):
             assert abs(swing-(.86 if "-explorerswing" in flags else 0.))<.0001
             if frames<0:
                 u.log(f"EMBODY_SWING response={swing:.3f}")
+                if "-explorerridge" in flags:
+                    assert wardrobe.cloak.is_visible() and wardrobe.tunic.is_visible()
+                    assert wardrobe.get_editor_property("tunic_contact")
+                    asset = wardrobe.tunic.get_skinned_asset().get_name()
+                    contact = "-notuniccontactstudy" not in flags
+                    u.log(f"EMBODY_WOOL_COST tunic={asset} contact={int(contact)}")
             if expected in ("M_ChestnutFace","M_LarkFace"):
                 enabled = "-explorerdrapehair" in flags
                 gravity = wardrobe.get_editor_property("hair_gravity")
