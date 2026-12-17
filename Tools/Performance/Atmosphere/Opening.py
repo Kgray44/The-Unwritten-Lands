@@ -1,0 +1,132 @@
+"""Bind stock paired Tempest captures to input events, without exposing raw metadata."""
+import argparse
+import csv
+import json
+import math
+from pathlib import Path
+import re
+
+from Tools import FrameAudit
+from Tools.Performance.Qualification import Capture, Pair
+
+
+FLAGS = {"ExpectBalanced", "FaceControls", "GustDisplay", "PairAudit", "PairedFace",
+         "RainAudit", "SwellTest", "WindDial", "csvGpuStats"}
+REQUIRED = {"-unattended", "-companiontest", "-creekpair", "-meadowaudit",
+            "-waymarktest", "-csvcategories=gpumem"} | {"-" + s.lower() for s in FLAGS}
+CHANGED = {"-cloudbudget", "-nocloudshadow", "-cleartrial", "-opaquetrial", "-moonclouds",
+           "-pairedmoon", "-holdsun", "-channelnodes", "-channelflow", "-channelverify",
+           "-channelaudit", "-raincompact", "-motiontrace", "-pairedwind", "-pairedsun"}
+CMD = ("Input.-key Four", "Input.-key W", "Input.-key LeftShift", "Input.+key One",
+       "Input.-key One", "Input.+key Y", "Input.-key Y", "Input.+key RightBracket",
+       "Input.-key RightBracket", "Input.+key Y", "Input.-key Y", "CsvProfile STOP")
+LABELS = ("sprint", "released", "wind_change", "restored")
+SCOPES = ("GameThreadTime", "GPUTime", "GPU/VolumetricCloudShadow", "GPU/VolumetricCloud",
+          "GPU/ShadowDepths", "GPU/VolCloudReconstruction", "GPU/VolCloudComposeOverScene",
+          "GPU/Unaccounted", "Exclusive/GameThread/EventWait",
+          "Exclusive/RenderThread/EventWait/Visibility")
+GAUGES = ("RHI/DrawCalls", "PSO/PSOMisses", "PSO/PSOComputeMisses",
+          "GPUMem/LocalUsedMB", "GPUMem/LocalBudgetMB")
+
+
+def require(ok):
+    if not ok:
+        raise ValueError("Not a complete stock paired Tempest sequence")
+
+
+def markers(rows, expected):
+    points = []
+    for i, row in enumerate(rows):
+        for cell in row[0].split(";"):
+            if cell.startswith(("Cmd: Input.", "Cmd: CsvProfile")):
+                key, seconds = cell[5:].split("##")
+                points.append((i, key, float(seconds)))
+    require(tuple(v[1] for v in points) == CMD)
+    require([(i, key) for i, key, _ in points] == expected)
+    require(all(math.isfinite(t) and t >= 0 for _, _, t in points))
+    require(all(a[2] <= b[2] for a, b in zip(points, points[1:])))
+    for start, end in ((1, 4), (5, 8), (9, 10)):
+        require(points[start][0] == points[end][0] and points[end][2]-points[start][2] < .1)
+    anchors = [points[i] for i in (0, 1, 5, 9, 11)]
+    require(anchors[0][0] == 0 and anchors[-1][0] == len(rows)-1)
+    require(all(abs(p[2]-t) < .55 for p, t in zip(anchors, (0., 2., 4.8, 7.8, 12.))))
+    return [(i, t) for i, _, t in anchors]
+
+
+def analyze(header, rows, expected):
+    marks = markers(rows, expected)
+    cuts = [5, *(i for i, _ in marks[1:-1]), len(rows)-5]
+    require(all(a < b for a, b in zip(cuts, cuts[1:])))
+    require(header.count("FrameTime") == 1)
+    values = {}
+    for name in ("FrameTime", *SCOPES, *GAUGES):
+        require(header.count(name) <= 1)
+        if name not in header:
+            continue
+        idx = header.index(name)
+        column = [float(r[idx]) if len(r) > idx and r[idx] else None for r in rows]
+        require(all(x is None or (math.isfinite(x) and x >= 0) for x in column))
+        values[name] = column
+    dt = values["FrameTime"]
+    require(all(dt))
+
+    def window(a, b):
+        if a == b:
+            return None
+        counters = {}
+        for name, full in values.items():
+            if name == "FrameTime":
+                continue
+            cells = full[a:b]
+            known = [x for x in cells if x is not None]
+            # Wait times can include zero fill. Report coverage and both
+            # quantiles so loss of activity does not masquerade as faster work.
+            counters[name] = dict(blank=cells.count(None), zero=known.count(0),
+                                  reported=FrameAudit.summary(known),
+                                  positive=FrameAudit.summary(x for x in known if x))
+            if name.startswith("PSO/") and known:
+                counters[name]["sum"] = math.fsum(known)
+        pressure, spare = [], []
+        for u, limit in zip(values.get(GAUGES[-2], [])[a:b], values.get(GAUGES[-1], [])[a:b]):
+            if u and limit:
+                pressure.append(100*u/limit)
+                spare.append(limit-u)
+        return dict(begin_raw=a, end_exclusive=b, pacing=Capture.pace(dt[a:b], 60),
+                    counters=counters, usage_pct=FrameAudit.summary(pressure),
+                    min_spare_mib=min(spare, default=None))
+
+    # Preserve the raw leading run, even where the normal edge trim masks it.
+    end = next((i for i, value in enumerate(dt) if value <= 33.3), len(dt))
+    peak = max(range(5, len(rows)-5), key=dt.__getitem__)
+    return dict(raw=len(rows), anchors=marks, worst_retained_raw=peak,
+                whole=window(5, len(rows)-5), raw_opening=window(0, end),
+                trimmed_opening=window(5, min(max(5, end), len(rows)-5)),
+                phases={name: window(a, b) for name, a, b in zip(LABELS, cuts, cuts[1:])})
+
+
+def check(log, profile):
+    uid, scene = Pair.evidence(log)
+    require(scene["quality_groups"] == [2]*5 and scene["creek"] == dict(nodes=152, midpoints=133))
+    text = log.read_text(encoding="utf-8-sig", errors="replace")
+    command, = re.findall(r"LogInit: Command Line: (.*)", text)
+    flags = {s.strip('"') for s in command.lower().split()}
+    require(REQUIRED <= flags and not CHANGED.intersection(f.split("=")[0] for f in flags))
+    require(re.findall(r"GENESIS_FACE selected=(\d+)", text) == ["3"])
+    require(text.count("GENESIS_RUNOFF_PAIR PASS") == 1)
+    records = [(int(i), k) for k, i in re.findall(
+        r'CSVEvent "Cmd: ((?:Input\.|CsvProfile)[^"]+)" \[Frame (\d+)\]', text)]
+    header, rows, active = Capture.read_csv(profile, expected_id=uid)
+    require(FLAGS <= set(active) and not CHANGED.intersection("-"+k.lower() for k in active))
+    require(re.findall(r"LogCsvProfiler: Display:\s+Frames : (\d+)", text) == [str(len(rows))])
+    return analyze(header, rows, records)
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("log", type=Path)
+    cli.add_argument("profile", type=Path)
+    args = cli.parse_args()
+    try:
+        print(json.dumps(check(args.log, args.profile), allow_nan=False, indent=2))
+    except (OSError, ValueError, IndexError, OverflowError, ZeroDivisionError, csv.Error):
+        cli.error("Invalid, mismatched or unsupported Tempest capture")

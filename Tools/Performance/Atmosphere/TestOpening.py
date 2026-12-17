@@ -1,0 +1,88 @@
+"""Timing scope, event order, coverage and route rejection tests."""
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+
+from . import Opening as op
+
+
+def capture():
+    header = ["EVENTS", "FrameTime", "GPU/VolumetricCloudShadow", "GPUMem/LocalUsedMB",
+              "GPUMem/LocalBudgetMB", "PSO/PSOMisses"]
+    rows = [["", "100" if i < 8 else "20", "0" if i == 6 else ".75", "85", "100", "0"]
+            for i in range(568)]
+    records = []
+    for group, i, t in (([0], 0, .01), (range(1, 5), 68, 2.), (range(5, 9), 208, 4.8),
+                        (range(9, 11), 358, 7.8), ([11], 567, 12.)):
+        events = []
+        for j in group:
+            records.append((i, op.CMD[j]))
+            events.append(f"Cmd: {op.CMD[j]}##{t:.6f}")
+        rows[i][0] = ";".join(events)
+    rows[5][4] = "0"
+    rows[7][5] = "2"
+    return header, rows, records
+
+
+class TestOpening(unittest.TestCase):
+    def test_original_and_retained(self):
+        data = op.analyze(*capture())
+        self.assertEqual(data["raw_opening"]["pacing"]["n"], 8)
+        retained = data["trimmed_opening"]
+        self.assertEqual(retained["pacing"]["n"], 3)
+        self.assertEqual(retained["usage_pct"]["n"], 2)
+        self.assertEqual(retained["min_spare_mib"], 15)
+        self.assertEqual(retained["counters"]["PSO/PSOMisses"]["sum"], 2)
+        scope = retained["counters"]["GPU/VolumetricCloudShadow"]
+        self.assertEqual((scope["zero"], scope["reported"]["n"], scope["positive"]["n"]), (1, 3, 2))
+        self.assertNotIn("GPUTime", retained["counters"])
+        lengths = [w["pacing"]["n"] for w in data["phases"].values()]
+        self.assertEqual(lengths, [63, 140, 150, 205])
+        self.assertEqual(sum(lengths), data["whole"]["pacing"]["n"])
+
+    def test_short_opening_is_not_a_trimmed_stall(self):
+        h, rows, events = capture()
+        rows[1][1] = "33.3"
+        result = op.analyze(h, rows, events)
+        self.assertIsNone(result["trimmed_opening"])
+        self.assertEqual(result["raw_opening"]["end_exclusive"], 1)
+        self.assertEqual(result["phases"]["sprint"]["pacing"]["over_33_3_ms"], 3)
+
+    def test_reject_drift_and_faults(self):
+        for index, column, value in ((68, 0, ""), (0, 0, "Cmd: Input.-key Four##2.4"),
+                                     (567, 0, "Cmd: CsvProfile STOP##nan"), (10, 1, "0"),
+                                     (510, 2, "nan"), (60, 5, "-1")):
+            h, rows, events = capture()
+            rows[index][column] = value
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                op.analyze(h, rows, events)
+        h, rows, events = capture()
+        with self.assertRaises(ValueError):
+            op.analyze(h, rows, [(1, events[0][1])] + events[1:])
+        with self.assertRaises(ValueError):
+            op.analyze(h + [h[2]], rows, events)
+
+    def test_route_id_and_controls(self):
+        h, rows, events = capture()
+        log = ("LogInit: Command Line: " + " ".join(sorted(op.REQUIRED)) + "\n"
+               "GENESIS_FACE selected=3\nGENESIS_RUNOFF_PAIR PASS\nLogCsvProfiler: Display: Frames : 568\n")
+        log += "\n".join(f'CSVEvent "Cmd: {k}" [Frame {i}]' for i, k in events)
+        scene = dict(quality_groups=[2]*5, creek=dict(nodes=152, midpoints=133))
+        with patch.object(op.Pair, "evidence", return_value=("ID", scene)), \
+             patch.object(op.Capture, "read_csv", return_value=(h, rows, op.FLAGS)) as reader, \
+             patch.object(Path, "read_text", return_value=log) as source:
+            report = op.check(Path("fixture"), Path("profile"))
+            reader.assert_called_once_with(Path("profile"), expected_id="ID")
+            self.assertEqual(report["raw"], 568)
+            reader.return_value = (h, rows, op.FLAGS | {"NoCloudShadow"})
+            with self.assertRaises(ValueError):
+                op.check(Path("fixture"), Path("profile"))
+            reader.return_value = (h, rows, op.FLAGS)
+            for arg in ("-CloudBudget", "-NoCloudShadow", "-ChannelVerify", "-ClearTrial"):
+                source.return_value = log.replace("Line: ", "Line: " + arg + " ")
+                with self.assertRaises(ValueError):
+                    op.check(Path("fixture"), Path("profile"))
+
+
+if __name__ == "__main__":
+    unittest.main()
