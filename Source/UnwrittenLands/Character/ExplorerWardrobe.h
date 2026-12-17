@@ -221,7 +221,6 @@ protected:
     virtual void TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick) override;
 
 private:
-    void FitIslandHair();
     ExplorerDynamics::FEyeResponse EyeResponse;
     FExplorerAppearance AuthoredLook;
     TWeakObjectPtr<USkeletalMeshComponent> Body;
