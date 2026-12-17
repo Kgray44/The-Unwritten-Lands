@@ -7,6 +7,12 @@
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "SceneView.h"
+#include "../../UI/WayfinderHUD.h"
+#include "../../UI/WayfinderLens.h"
+#include "../../UI/WayfinderPreferences.h"
+#include "Engine/LocalPlayer.h"
+#include "Camera/PlayerCameraManager.h"
+#include "HAL/FileManager.h"
 #include <limits>
 
 namespace FreeGazeProbe
@@ -26,6 +32,53 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
     Spec.SensorMm = 36.f;
     Spec.ExposureEV = 1.f;
     Spec.Kelvin = 5600.f;
+    if (Step==TEXT("finder") || Step==TEXT("close"))
+    {
+        auto* PC = Cast<APlayerController>(Pawn.GetController());
+        auto* Hud = PC ? Cast<AWayfinderHUD>(PC->GetHUD()) : nullptr;
+        auto* Lens = Hud ? Cast<UWayfinderLens>(PC->PlayerCameraManager->FindCameraModifierByClass(UWayfinderLens::StaticClass())) : nullptr;
+        if (!Lens) return false;
+        if (Step==TEXT("finder"))
+        {
+            Hud->OpenFieldMenu();
+            if (!Hud->IsFieldMenuOpen()) return false;
+            Hud->Viewfinder(true);
+            Lens->Pan=17.f;
+            Lens->Angle=42;
+            return Lens->Photographing && Camera.Observe(Owner,Token,Eye)==EGazePhase::Rejected;
+        }
+        Hud->Viewfinder(false);
+        Hud->CloseFieldMenu();
+        return !Hud->IsFieldMenuOpen() && !Lens->Photographing && !Camera.Release(Owner,Token);
+    }
+    if (Step==TEXT("draft") || Step==TEXT("defaults"))
+    {
+        auto* PC = Cast<APlayerController>(Pawn.GetController());
+        auto* Profile = PC && PC->GetLocalPlayer() ? PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>() : nullptr;
+        if (!Profile || !Profile->Directory().Contains(TEXT("-PIE")) ||
+            !FParse::Param(FCommandLine::Get(),TEXT("GazeSettings"))) return false;
+        FWayfinderOptions Next;
+        FWayfinderOptions Draft;
+        Draft.Distance=70;
+        Draft.ReducedMotion=true;
+        Draft.FieldOfView=74;
+        Draft.Blur=0;
+        auto& Files = IFileManager::Get();
+        if (Step==TEXT("draft"))
+        {
+            if (Files.FileExists(*(Profile->Directory()/TEXT("Interface.v5.txt"))) ||
+                Files.FileExists(*(Profile->Directory()/TEXT("Interface.txt"))) ||
+                Profile->Options.Encode()!=Next.Encode()) return false;
+            FWayfinderOptions Bad = Draft;
+            Bad.FieldOfView=120;
+            if (Profile->Apply(Bad) || Profile->Options.Encode()!=Next.Encode()) return false;
+            Next=Draft;
+        }
+        else if (Profile->Options.Encode()!=Draft.Encode()) return false;
+        if (!Profile->Apply(Next)) return false;
+        Profile->ReadProfile();
+        return Profile->Options.Encode()==Next.Encode();
+    }
     if (Step==TEXT("acquire"))
     {
         FGazeRequest Bad = Spec;

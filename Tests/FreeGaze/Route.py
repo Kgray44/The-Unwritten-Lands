@@ -46,6 +46,7 @@ class Route:
                        (6.4, "+SpaceBar"), (6.5, "-SpaceBar"), (6.52, "+V"), (6.56, "-V"),
                        (7.5, "+V"), (7.55, "-V"), (8.1, "toggle"), (8.24, "toggle"),
                        (8.35, "toggle"), (8.95, "toggle"), (9.6, "stairs")]
+        self.finish_leg = None
         self.samples = []
         self.rest_yaw = pawn.get_actor_rotation().yaw
         arm = pawn.get_component_by_class(u.SpringArmComponent)
@@ -85,9 +86,42 @@ class Route:
                 self.key("+W")
             else:
                 self.key(action)
-        if not self.events and pos.x > 3820 and speed < 2:
+        if self.finish_leg is not None:
+            self.wall(t, off)
+        elif not self.events and pos.x > 3820 and speed < 2:
             self.key("-W")
             self.verify()
+            self.finish_leg = t
+            self.place(-95)
+            self.edge = 0
+            self.wall_samples = []
+
+    def wall(self, t, off):
+        # Block's near face is x=-140. A 45 cm gap leaves the capsule clear.
+        age = t-self.finish_leg
+        pitch = self.cam.get_camera_rotation().pitch
+        self.wall_samples.append((age, off.x, off.z, pitch))
+        tests = [(.4, "toggle"), (.52, "toggle"), (.68, "toggle"), (1.25, "toggle"),
+                 (1.9, "high"), (2., "+LeftAlt"), (2.25, "-LeftAlt"),
+                 (2.38, "low"), (2.5, "+LeftAlt"), (2.75, "-LeftAlt")]
+        if self.edge < len(tests) and age >= tests[self.edge][0]:
+            step = tests[self.edge][1]
+            self.edge += 1
+            if step in ("high", "low"):
+                self.pc.set_control_rotation(u.Rotator(yaw=0, pitch=88 if step == "high" else -88))
+            elif step == "toggle":
+                self.pc.toggle_view()
+            else:
+                self.key(step)
+        if age > 2.88:
+            data = self.wall_samples
+            level = [s for s in data if .25 <= s[0] < 1.86]
+            assert level and min(s[1] for s in level) > -34
+            if trial:
+                assert min(s[2] for s in level) > 44, min(level, key=lambda row: row[2])
+                assert all(s[3] > 87 for s in data if 2.08 < s[0] < 2.2)
+                assert all(s[3] < -87 for s in data if 2.58 < s[0] < 2.7)
+            u.log(f"GAZE_WALL minX={min(s[1] for s in level):.2f} lowZ={min(s[2] for s in level):.2f}")
             finish("PASS")
 
     def key(self, event):

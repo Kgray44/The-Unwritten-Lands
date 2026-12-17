@@ -140,7 +140,7 @@ private:
     FreeGaze::FClearance Clearance;
     bool Owns(UActorComponent* Owner, FGazeToken Token) const;
     bool Matches(UActorComponent* Owner, FGazeToken Token) const;
-    ACharacter* ActiveWalker() const;
+    ACharacter* ActiveWalker(bool AllowMenu=false) const;
     void Cancel();
     void Present(bool bNear);
     bool bPresentation = false;
