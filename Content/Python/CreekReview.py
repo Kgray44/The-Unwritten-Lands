@@ -26,9 +26,11 @@ if "-WakeTrial" in args:
     mat=u.load_asset("/Game/UnwrittenLands/Environment/M_CreekWake")
     assert mat
     gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("creek_material",mat)
-if "-CreekTrial" in args or "-SedimentTrial" in args:
-    name="MI_Alluvium" if "-SedimentTrial" in args else "MI_Riverbed"
-    mat=u.load_asset("/Game/UnwrittenLands/Environment/"+name)
+bank_trials={"-CreekTrial":"MI_Riverbed","-SedimentTrial":"MI_Alluvium","-LoamTrial":"MI_Loam"}
+selected=[name for flag,name in bank_trials.items() if flag in args]
+if selected:
+    assert len(selected)==1
+    mat=u.load_asset("/Game/UnwrittenLands/Environment/"+selected[0])
     assert mat
     gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("bank_material",mat)
 deadline=time.monotonic()+85.
@@ -85,7 +87,11 @@ def tick(dt):
             route=island.trace_creek_course()
             assert len(route)>3
             recipe=island.get_editor_property("recipe")
-            if "-SedimentTrial" in args or "-SortedBed" in args:
+            if selected:
+                assert island.get_editor_property("bank_material").get_name()==selected[0]
+            elif "-LoamBed" in args:
+                assert island.get_editor_property("bank_material").get_name()=="MI_Loam"
+            elif "-SortedBed" in args:
                 assert island.get_editor_property("bank_material").get_name()=="MI_Alluvium"
             u.log("GENESIS_RILL recipe "+str(tuple(recipe.get_editor_property(name)
                                                    for name in ("seed","radius","relief","version"))))

@@ -22,23 +22,28 @@ def sorted_bed(source):
 
 
 def create():
+    return derive("Riverbed","Alluvium",sorted_bed,CONTROLS)
+
+
+def derive(source,target,transform,controls):
+    """Duplicate a matched master and instance without editing the source pair."""
     import unreal as u
     from CoastMaterials import MEL, ROOT
     from Spindrift import assets, tools, finish
     get=lambda name: assets.load_asset(ROOT+"/"+name)
-    base,old=get("M_Riverbed"),get("MI_Riverbed")
+    base,old=get("M_"+source),get("MI_"+source)
     assert base and old and old.get_editor_property("parent")==base
     node=lambda m:MEL.get_material_property_input_node(m,u.MaterialProperty.MP_BASE_COLOR)
-    code=sorted_bed(node(base).get_editor_property("code"))
-    if assets.does_asset_exist(ROOT+"/M_Alluvium"):
-        master=get("M_Alluvium")
+    code=transform(node(base).get_editor_property("code"))
+    if assets.does_asset_exist(ROOT+"/M_"+target):
+        master=get("M_"+target)
         assert node(master).get_editor_property("code").replace("\r","")==code
     else:
-        master=tools.duplicate_asset("M_Alluvium",ROOT,base)
+        master=tools.duplicate_asset("M_"+target,ROOT,base)
         assert master and master!=base
         graph=node(master)
         assert graph and graph!=node(base)
-        for name,value in CONTROLS.items():
+        for name,value in controls.items():
             param=MEL.create_material_expression(master,u.MaterialExpressionScalarParameter)
             param.set_editor_property("parameter_name",name)
             param.set_editor_property("default_value",value)
@@ -47,11 +52,11 @@ def create():
             assert MEL.connect_material_expressions(param,"",graph,name)
         graph.set_editor_property("code",code)
         finish(master)
-    if assets.does_asset_exist(ROOT+"/MI_Alluvium"):
-        instance=get("MI_Alluvium")
+    if assets.does_asset_exist(ROOT+"/MI_"+target):
+        instance=get("MI_"+target)
         assert instance.get_editor_property("parent")==master
         return instance
-    instance=tools.duplicate_asset("MI_Alluvium",ROOT,old)
+    instance=tools.duplicate_asset("MI_"+target,ROOT,old)
     assert instance and instance!=old
     MEL.set_material_instance_parent(instance,master)
     MEL.update_material_instance(instance)
