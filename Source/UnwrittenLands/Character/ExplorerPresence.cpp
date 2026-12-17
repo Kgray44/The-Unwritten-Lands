@@ -225,7 +225,15 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
                     if (Dress->PortraitAsset && FParse::Param(FCommandLine::Get(), TEXT("ExplorerLinden")))
                     {
                         const bool Adaptive = FParse::Param(FCommandLine::Get(), TEXT("ExplorerIris"));
-                        if (Adaptive && FParse::Param(FCommandLine::Get(), TEXT("ExplorerSable")) &&
+                        const bool Sable = Adaptive && FParse::Param(FCommandLine::Get(), TEXT("ExplorerSable"));
+                        if (Sable && FParse::Param(FCommandLine::Get(), TEXT("ExplorerSmile")) &&
+                            FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/M_SmileFace")))
+                        {
+                            Dress->PortraitFinish = LoadObject<UMaterialInterface>(nullptr,
+                                TEXT("/Game/UnwrittenLands/Characters/Portrait/M_SmileFace.M_SmileFace"));
+                            Dress->bAdaptiveEyes = Dress->PortraitFinish != nullptr;
+                        }
+                        if (!Dress->PortraitFinish && Sable &&
                             FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/M_SableFace")))
                         {
                             Dress->PortraitFinish = LoadObject<UMaterialInterface>(nullptr,

@@ -13,7 +13,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from EmbodimentFinish import desired_finish, fitted_head
+from EmbodimentFinish import ADAPTIVE, desired_finish, fitted_head
 from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().split()
@@ -630,7 +630,7 @@ def check(dt):
         elif stage == "consent":
             assert [o.expression.gesture for o in components] == [G.OFFERED, G.INVITED]*2
             assert all(o.expression.invitation == u.ExplorerInvitation.HIGH_FIVE for o in components)
-            if portrait_override in ("M_IrisFace","M_SableFace"):
+            if portrait_override in ADAPTIVE:
                 assert all(p.get_component_by_class(u.ExplorerWardrobe).convergence_degrees<.02 for p in pawns)
             assert all(abs(v-w) < 12 for v, w in zip(elevations(), baseline))
             assert not other_y.accept_high_five(client, other_y.expression.ticket)
@@ -699,7 +699,7 @@ def check(dt):
                     assert min(depth) > .9, (part,depth)
                 if wardrobe:
                     assert min(p.get_component_by_class(u.ExplorerWardrobe).greeting_smile for p in pawns)>.8
-                    if portrait_override in ("M_IrisFace","M_SableFace"):
+                    if portrait_override in ADAPTIVE:
                         inward = []
                         for p in pawns:
                             dress = p.get_component_by_class(u.ExplorerWardrobe)
@@ -716,7 +716,7 @@ def check(dt):
         elif stage == "settled":
             assert all_are(G.IDLE)
             assert all(abs(v-w) < 12 for v, w in zip(elevations(), baseline))
-            if portrait_override in ("M_IrisFace","M_SableFace"):
+            if portrait_override in ADAPTIVE:
                 assert all(p.get_component_by_class(u.ExplorerWardrobe).convergence_degrees<.08 for p in pawns)
                 u.log("EMBODY_NEAR PASS delayed until accepted, four copies focused and released")
             # Swap initiator, then cancel after the arm starts moving.
@@ -788,7 +788,7 @@ def check(dt):
             assert all(o.expression.invitation==u.ExplorerInvitation.HANDSHAKE for o in components)
             assert all(abs(v-w)<12. for v,w in zip(elevations(),baseline))
             assert not other_y.accept_handshake(client,other_y.expression.ticket)
-            if portrait_override in ("M_IrisFace","M_SableFace"):
+            if portrait_override in ADAPTIVE:
                 assert all(p.get_component_by_class(u.ExplorerWardrobe).convergence_degrees<.08 for p in pawns)
             capture()
             assert y.accept_handshake(pc2,y.expression.ticket)
@@ -804,7 +804,7 @@ def check(dt):
             assert all((p.get_actor_location()-q).length()<1. for p,q in zip(pawns,origin))
             assert all(abs((v-w+180.)%360.-180.)<.65 for v,w in zip(facing,orientations()))
             t = read_pose(u,pawns,components,stage,now,wardrobe,
-                          portrait_override in ("M_IrisFace","M_SableFace"))
+                          portrait_override in ADAPTIVE)
             capture()
             label,cue = {"reach":("grip",.82), "grip":("lift",1.13),
                          "lift":("dip",1.48),"dip":("clasp_withdraw",2.19),

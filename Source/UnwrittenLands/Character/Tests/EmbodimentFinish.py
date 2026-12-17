@@ -1,12 +1,17 @@
 """Expected portrait override for the shared Briar head in editor checks."""
 
 
+ADAPTIVE = ("M_IrisFace","M_SableFace","M_SmileFace")
+
+
 def selected_override(args):
     flags = {s.lower().strip('"') for s in args}
     selected = [name for name in ("Hazel","Willow","Linden") if "-explorer"+name.lower() in flags]
     cuts = flags & {"-explorerrowan","-explorerash","-explorerelm"}
     if cuts and (len(cuts)>1 or selected!=["Linden"]):
         raise ValueError("Choose one fitted cut with the Linden finish")
+    if "-explorersmile" in flags and "-explorersable" not in flags:
+        raise ValueError("Smile requires Sable")
     if "-explorersable" in flags and "-exploreriris" not in flags:
         raise ValueError("Sable requires Iris")
     if "-exploreriris" in flags and selected!=["Linden"]:
@@ -16,6 +21,8 @@ def selected_override(args):
     if len(selected)!=1 or "-explorerbriar" not in flags or "-explorerclassicportrait" in flags:
         raise ValueError("Choose a single material for the Briar mesh")
     if "-exploreriris" in flags:
+        if "-explorersmile" in flags:
+            return "M_SmileFace"
         return "M_SableFace" if "-explorersable" in flags else "M_IrisFace"
     return "M_"+selected[0]+"Face"
 

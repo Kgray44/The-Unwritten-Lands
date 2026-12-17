@@ -9,7 +9,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from EmbodimentFinish import desired_finish, fitted_head
+from EmbodimentFinish import ADAPTIVE, desired_finish, fitted_head
 from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().split()
@@ -188,7 +188,7 @@ def tick(dt):
                    round(mat.get_scalar_parameter_value("RainClumping"),3),
                    round(outfit.appearance.hair_response,3))
             sample = colors+(cut,)
-            if portrait_override in ("M_IrisFace","M_SableFace"):
+            if portrait_override in ADAPTIVE:
                 turn = mat.get_vector_parameter_value("Gaze").a
                 assert abs(math.degrees(turn)-outfit.convergence_degrees)<.001
                 assert abs(turn-math.atan(3.046/69.))<.001
@@ -422,7 +422,7 @@ def tick(dt):
                     assert posture.can_express() and outfit.greeting_smile < .04
                     u.log("EMBODY_POSE PASS held smile and automatic release with portrait camera retained")
                 if "-ExplorerClassicPortrait" not in args:
-                    if portrait_override in ("M_IrisFace","M_SableFace"):
+                    if portrait_override in ADAPTIVE:
                         assert len(radii)==16 and max(radii[8:12])>min(radii[:4])+.015, radii
                         assert radii[-1]<max(radii[8:12])-.01, radii
                         u.log(f"EMBODY_PUPILS PASS sun={radii[0]:.4f} storm={max(radii[8:12]):.4f} end={radii[-1]:.4f}")
@@ -464,7 +464,7 @@ def tick(dt):
                         assert 0. <= outfit.lid_tension <= .191 and abs(control.r-outfit.lid_tension)<.001
                         assert abs(control.g) < .001
                         tensions.append(control.r)
-                        if portrait_override in ("M_IrisFace","M_SableFace"):
+                        if portrait_override in ADAPTIVE:
                             radius = outfit.pupil_radius
                             assert .2379<=radius<=.4481 and abs(.3175+control.b-radius)<.0001
                             assert outfit.convergence_degrees<.04

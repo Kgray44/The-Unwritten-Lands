@@ -13,6 +13,7 @@ WILLOW = "M_WillowFace"
 LINDEN = "M_LindenFace"
 IRIS = "M_IrisFace"
 SABLE = "M_SableFace"
+SMILE = "M_SmileFace"
 
 
 def portrait_material(u, tools, texture, name=MATERIAL):
@@ -48,7 +49,7 @@ def portrait_material(u, tools, texture, name=MATERIAL):
     surface = {"Regions": (colors, ""), "Damp": (wet, "")}
     # Keep the earlier response at zero and expose the new finish in the
     # Material Instance editor. It never changes world lighting or exposure.
-    adaptive = name in (IRIS, SABLE)
+    adaptive = name in (IRIS, SABLE, SMILE)
     diffuse = node("ScalarParameter", parameter_name="FiberDiffusion",
                    default_value=1. if adaptive or name in ("M_BriarFace", HAZEL, WILLOW, LINDEN) else 0.)
     finish = {"Softness": (diffuse, "")}
@@ -145,7 +146,7 @@ float mask = CoverageAlpha * (1.-fine*(.265 + .19*lash + (.16-.058*saturate(Soft
 """ + mask_code + """return lerp(1.0, mask, coverage*(1.0-Regions.r*Regions.b));
 """, CoverageAlpha=(sample, "A"), Regions=(colors, ""), Chart=(chart, ""), **finish)
     reflection_pins = {}
-    if name == SABLE:
+    if name in (SABLE, SMILE):
         # UE maps this low dielectric specular range to micro-occlusion at
         # grazing angles. Evaluate the path across the underlying ribbons
         # before their fine normal detail, so comb noise cannot modulate it.
@@ -179,6 +180,19 @@ float fine = sin(2.8*px.x+ripple) + .43*cos(5.9*px.x+.22*px.y);
 float tilt = Regions.r * (.178+.044*Damp) * resolved * fine;
 """ + normal_detail + """return normalize(float3(tilt,.18*tilt,1.));
 """, Chart=(chart, ""), **surface, **fiber)
+    smile_code, lids = "", {}
+    if name == SMILE:
+        lids = {"LidLiftCm": (node("ScalarParameter", parameter_name="SmileLiftCm", default_value=.08), "")}
+        smile_code = """
+// Follow the fitted lower lid in head space, including the roots of the
+// lashes across the UV seam. Leave the moving upper lid and eyes alone.
+float smileD = y - 3.04;
+float smileH = LocalCm.z - (3.57 + .045*smileD + .126*smileD*smileD);
+float lidBand = (1.-saturate(Strand+Eye))*smoothstep(7.6,8.32,LocalCm.x)
+              * (1.-smoothstep(.70,1.32,abs(smileD)))
+              * smoothstep(-.85,-.15,smileH)*(1.-smoothstep(.11,.21,smileH));
+expression += (Axis.xyz + Front.xyz*.375) * (clamp(LidLiftCm,0.,.10)*smile*(1.-blink)*lidBand);
+"""
     connect("Spring-driven locks, clumping, gaze and blink", props.MP_WORLD_POSITION_OFFSET, """
 float t = frac((Seconds + Angles.z) / 13.7) * 13.7;
 float d = min(min(abs(t-2.17), abs(t-5.48)), min(abs(t-5.81), abs(t-10.93)));
@@ -218,7 +232,7 @@ float pad = cheek * (1.-smoothstep(.15,2.7,abs(y-3.9)))
           * (1.-smoothstep(.42,2.45,abs(LocalCm.z-.67)));
 float3 expression = Axis.xyz * ((.081+.318*smile)*corner + .15*smile*pad);
 expression += smile * (right*sign(LocalCm.y)*.16*corner + Front.xyz*(.083*pad-.074*corner));
-// Rotate the two eyes independently about their fitted local pivots.
+""" + smile_code + """// Rotate the two eyes independently about their fitted local pivots.
 float3 p = LocalCm.xyz - float3(7.84,sign(LocalCm.y)*3.046,4.119);
 """ + rotations + """
 float3 v = float3(c.y*p.x-s.y*p.z,p.y,s.y*p.x+c.y*p.z);
@@ -232,7 +246,7 @@ float3 rotateEye = delta.x*Front.xyz + delta.y*right + delta.z*Axis.xyz;
             LengthCm=(node("ScalarParameter", parameter_name="TipLengthCm", default_value=.45), ""),
             Eye=(colors, "G"), LocalCm=(local, ""),
             Angles=(gaze, ""),
-            Front=(node("VectorParameter", parameter_name="Facing", default_value=u.LinearColor(1,0,0,0)), ""), **arc)
+            Front=(node("VectorParameter", parameter_name="Facing", default_value=u.LinearColor(1,0,0,0)), ""), **arc, **lids)
     lib.layout_material_expressions(mat)
     assert not lib.recompile_material(mat)
     return mat
@@ -383,8 +397,10 @@ if __name__ == "__main__":
     options = ue.SystemLibrary.get_command_line().split()
     assert "-unattended" in options and "-AuthorWanderer" in options
     try:
-        assert len(set(options) & {"-AuthorSable", "-AuthorIris", "-AuthorElm", "-AuthorAsh", "-AuthorRowan", "-AuthorLinden", "-AuthorWillow", "-AuthorHazel", "-AuthorBriarFace", "-AuthorWindwardFace"}) <= 1
-        if "-AuthorSable" in options:
+        assert len(set(options) & {"-AuthorSmile", "-AuthorSable", "-AuthorIris", "-AuthorElm", "-AuthorAsh", "-AuthorRowan", "-AuthorLinden", "-AuthorWillow", "-AuthorHazel", "-AuthorBriarFace", "-AuthorWindwardFace"}) <= 1
+        if "-AuthorSmile" in options:
+            author_finish(ue, SMILE)
+        elif "-AuthorSable" in options:
             author_finish(ue, SABLE)
         elif "-AuthorIris" in options:
             author_finish(ue, IRIS)

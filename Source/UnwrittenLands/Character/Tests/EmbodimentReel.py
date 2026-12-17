@@ -11,7 +11,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from EmbodimentFinish import desired_finish, fitted_head
+from EmbodimentFinish import ADAPTIVE, desired_finish, fitted_head
 from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().lower().split()
@@ -88,7 +88,7 @@ def tick(dt):
                 # Change only this pawn's surface. Keep the temple inset,
                 # the mesh, the weather clock and every spring unchanged.
                 wardrobe.portrait.get_material(0).set_scalar_parameter_value("LockDiffusion",0.)
-            if portrait_override=="M_SableFace":
+            if portrait_override in ("M_SableFace","M_SmileFace"):
                 mat = wardrobe.portrait.get_material(0)
                 flat = "-sablecontrol" in args
                 if flat:
@@ -139,7 +139,7 @@ def tick(dt):
             assert math.isfinite(shift) and shift <= 2.501
             samples.append(wet)
             if index % 24 == 0:
-                if portrait_override in ("M_LindenFace","M_IrisFace","M_SableFace"):
+                if portrait_override in ("M_LindenFace", *ADAPTIVE):
                     face = wardrobe.portrait.get_material(0)
                     inset = face.get_scalar_parameter_value("TempleInsetCm")
                     diffusion = face.get_scalar_parameter_value("LockDiffusion")

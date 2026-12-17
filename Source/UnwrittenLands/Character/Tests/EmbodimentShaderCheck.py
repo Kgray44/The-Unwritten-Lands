@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
-from EmbodimentPortrait import portrait_material, IRIS, LINDEN, SABLE
+from EmbodimentPortrait import portrait_material, IRIS, LINDEN, SABLE, SMILE
 
 
 class Names:
@@ -98,8 +98,14 @@ def check(dxc):
     assert reflection.wires["CardNormal"][0].kind == "MaterialExpressionVertexNormalWS"
     assert reflection.wires["ToViewer"][0].kind == "MaterialExpressionCameraVectorWS"
     assert reflection.code.endswith(new[specular].code.splitlines()[-1]+"\n")
+    smile = assemble(SMILE)
+    assert set(sable)==set(smile)
+    assert {k for k in sable if smile[k].code!=sable[k].code} == {vertex}
+    assert set(smile[vertex].wires)==set(sable[vertex].wires)|{"LidLiftCm"}
+    assert smile[vertex].wires["LidLiftCm"][0].parameter_name=="SmileLiftCm"
+    assert smile[vertex].wires["LidLiftCm"][0].default_value==.08
     with tempfile.TemporaryDirectory() as tmp:
-        for name, graph in ((LINDEN,old),(IRIS,new),(SABLE,sable)):
+        for name, graph in ((LINDEN,old),(IRIS,new),(SABLE,sable),(SMILE,smile)):
             for prop in (color,vertex,specular):
                 node = graph[prop]
                 target,semantic = ("vs_6_0","SV_Position") if prop==vertex else ("ps_6_0","SV_Target")
