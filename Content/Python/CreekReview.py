@@ -13,6 +13,10 @@ timing="-WakeProfile" in args
 side_view="-WakeSide" in args
 step_review="-StepReview" in args
 step_burst="-StepBurst" in args
+# The 60 Hz review enters the return pocket after turning upstream.
+# Use the measured leading ball offset relative to the starting capsule.
+# The unconstrained walk has a different cadence and approach.
+return_stride=u.Vector(-19.6,-11.2,0.) if step_burst else u.Vector(31.,14.,0.)
 if step_burst:
     assert step_review and "-Deterministic" in args and "-fps=60" in args
 compare_jet="-CompareJet" in args
@@ -530,15 +534,11 @@ def tick(dt):
                     def room(item):
                         velocity,p,degrees=item
                         theta=math.radians(degrees)
-                        origin=island.water_at(p-u.Vector(6.,6.,0.) if step_burst else p-u.Vector(31.,14.,0.),now)
+                        origin=island.water_at(p-return_stride,now)
                         if not origin.is_creek or origin.mean_depth<5.:
                             return -1.
-                        margin=-velocity
-                        offsets=[(-5.,0.),(5.,0.),(0.,5.),(0.,-5.)]
-                        if step_burst:
-                            # At yaw zero the fixed-rate plants are about
-                            # (-18,-2) and (31,14) cm from the starting point.
-                            offsets.extend(((-24.,-8.),(25.,8.)))
+                        margin=math.inf
+                        offsets=[(0.,0.),(-5.,0.),(5.,0.),(0.,5.),(0.,-5.)]
                         for dx,dy in offsets:
                             w=island.water_at(p+u.Vector(dx,dy,0.),now)
                             if not w.is_creek or w.mean_depth<5.:
@@ -548,8 +548,8 @@ def tick(dt):
                         return margin
                     pockets=returns
                     if step_burst:
-                        # Search on the scale of a boot within each promising
-                        # reach. Score the weaker of the two expected plants.
+                        # Check the water at the refined center too, since it
+                        # can be off the transect that supplied the candidate.
                         pockets=[(v,p+u.Vector(dx,dy,0.),angle)
                                  for v,p,angle in sorted(returns,key=room,reverse=True)[:12]
                                  for dx in range(-16,17,4) for dy in range(-12,13,4)]
@@ -878,7 +878,7 @@ def tick(dt):
             rad=math.radians(heading)
             approach=target-u.Vector(math.cos(rad),math.sin(rad),0.)*12.
             if step_review and case=="return":
-                approach=target-(u.Vector(6.,6.,0.) if step_burst else u.Vector(31.,14.,0.))
+                approach=target-return_stride
             stand(approach)
             look(heading,-42.)
             if side_view or step_review:

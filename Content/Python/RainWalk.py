@@ -17,6 +17,11 @@ events=[(1.5,"start"),(2.,"R"),(5.6,.52),(5.8,"R"),(9.5,1.),(10.,"walk"),
 if "-ShoulderReview" in flags:
     events.extend([(6.3,"inspect"),(7.8,"close"),(8.6,"close"),(9.7,"release"),(11.6,"follow")])
     events.sort()
+if "-RainSky" in flags:
+    assert all(k in flags.split() for k in ("-Deterministic","-RainAudit","-fps=60"))
+    assert "-ShoulderReview" not in flags
+    events.extend([(6.5,"up"),(7.4,"sky"),(8.7,"level"),(14.6,"down"),(16.2,"level")])
+    events.sort()
 if "-StreakFilm" in flags:
     # Capture one frame per simulation step at each focal length. This
     # route measures appearance only. Never mix it into a timing sample.
@@ -76,6 +81,13 @@ def tick(dt):
             baseline=power
         elif event=="R":
             rain()
+        elif event in ("up","level","down"):
+            pitch={"up":72.,"level":0.,"down":-47.}[event]
+            pc.set_control_rotation(u.Rotator(roll=0,pitch=pitch,yaw=0))
+        elif event=="sky":
+            view=gs.get_player_camera_manager(world,0).get_camera_rotation().pitch
+            assert view>65. and island.rain_at(position,now)>0.
+            u.log(f"GENESIS_RAIN_SKY pitch={view:.2f}")
         elif event=="inspect":
             cmd("Input.+key RightMouseButton")
         elif event=="release":
