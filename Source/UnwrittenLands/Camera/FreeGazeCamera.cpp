@@ -489,10 +489,15 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     // A boom starting at capsule centre hits a flush wall at back height.
     // Lift onto the eye path as it compresses, without bypassing the corner.
     const double Lost = Wanted-Length;
-    if (Lost>.01 && EyeWeight<1. && TorsoGap()<92.)
+    if (Lost>.01 && (EyeWeight<1. || OpticalWeight<1.) && TorsoGap()<92.)
     {
         const double Lift = (1.-FMath::SmoothStep(32.,92.,TorsoGap()))*FMath::SmoothStep(0.,20.,Lost);
-        const FVector Close = FMath::Lerp(View.Location,Eye,Lift);
+        const FVector Rear = FMath::Lerp(View.Location,Eye,Lift);
+        // At full eye weight the diagonal sweep may compress a forward
+        // lean against a wall. Retain its safe XY and try the original
+        // height. A ceiling or overhang can still veto the entire lift.
+        const FVector Upright(View.Location.X,View.Location.Y,Target.Z);
+        const FVector Close = FMath::Lerp(Rear,Upright,FreeGaze::EyeHeightWeight(EyeWeight,OpticalWeight));
         CSV_SCOPED_TIMING_STAT_GLOBAL(GazeSweep);
         CSV_CUSTOM_STAT_GLOBAL(GazeSweeps,1,ECsvCustomStatOp::Accumulate);
         FHitResult Block;

@@ -18,6 +18,41 @@ int main()
     }
     assert(!KeepLensAfterGap(.5,0.,true,true));
     assert(!KeepLensAfterGap(std::numeric_limits<double>::infinity(),0.,true,true));
+    // Analytic vertical wall at 45 cm, 12 cm probe, 1 cm ray margin.
+    // A second ray at the compressed X clears this plane at full eye height.
+    // A low overhead blocker must still reject that ray in the engine.
+    double MinCompressed=100., MinCorrected=100.;
+    for (int I=0; I<=100; ++I)
+    {
+        const double T=.01*I;
+        const double Weight=EyeHeightWeight(T,0.);
+        assert(Weight>=0. && Weight<=1. && Weight>=EyeHeightWeight(T-.01,0.));
+        assert(EyeHeightWeight(T,1.)==0.);
+        if (T<=.70) assert(Weight==0.);
+        if (T>=.95) assert(Weight==1.);
+    }
+    for (double Height : {59.,64.,69.})
+    {
+        FClearance Arm;
+        for (int I=0; I<=480; ++I)
+        {
+            const double Reach=54.-std::abs(I-240)*.1;
+            const double Wanted=std::hypot(Reach,Height);
+            const double Safe=Reach<=33. ? Wanted : Wanted*33./Reach-1.;
+            const double Ratio=Arm.Solve(Wanted,Safe,1./120.,12.,I==0)/Wanted;
+            const double X=Reach*Ratio, Z=Height*Ratio;
+            const double Lifted=Z+(Height-Z)*EyeHeightWeight(1.,0.);
+            assert(X<=33.+1.e-9 && X<=Reach+1.e-9 && std::abs(Lifted-Height)<1.e-9);
+            if (Height==64.)
+            {
+                MinCompressed=std::min(MinCompressed,Z);
+                MinCorrected=std::min(MinCorrected,Lifted);
+            }
+        }
+    }
+    assert(MinCompressed<39. && MinCorrected>=63.99);
+    std::printf("45 cm wall at 64 cm eye height, minimum diagonal %.3f cm corrected %.3f cm\n",
+                MinCompressed,MinCorrected);
     // A six-frame 60 Hz release and reversal predict the same inspection
     // and sprint weights as two 100 ms forecasts. Forecasts do not move V.
     double Lens=45., Speed=1.;

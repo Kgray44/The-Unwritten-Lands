@@ -39,6 +39,15 @@ inline double ShoulderArc(double Eye, double Shoulder)
     return Side*550.*Eye*Eye*Eye*(1.-Eye);
 }
 
+// Blend away from a rear obstruction's inward lift as the camera approaches
+// the eye. At the eye, keep the compressed horizontal reach and ask the
+// world sweep to validate the posture height instead of diving into the chest.
+inline double EyeHeightWeight(double Eye, double Optical)
+{
+    const double T=std::clamp((Eye-.70)/.25,0.,1.);
+    return T*T*(3.-2.*T)*(1.-std::clamp(Optical,0.,1.));
+}
+
 // Only soften the downward travel of the boom, never optical pitch.
 // Keep an unobstructed shoulder out of the grass at the walker's feet.
 // Actual slopes and obstacles are still handled by the camera sweep.
