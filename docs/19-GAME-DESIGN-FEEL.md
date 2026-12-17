@@ -30,6 +30,30 @@ Controls should communicate weight visually without making intent sluggish. Use 
 
 **Later:** map revelation, hand-authored and generated landmarks, shelter, gathering, building, engineering, travel by boat, optional ecology/risk, settlements, consent-based interactions. A meaningful home may accumulate photographs and practical machines. A functional windmill or sailing instrument should use environmental state instead of arbitrary stats. Engineering may be sophisticated but must remain optional and approachable. No premature decisions on lore, era, monetization, classes, economy or combat.
 
+## Physics-based water engineering — optional, future gameplay
+
+[Confluence](30-CONFLUENCE.md) defines the physical water foundations. Engineering is an optional creative pursuit and a reason to explore, not a mandatory technology tree. The world offers real opportunities: a ravine has usable head, a broad slow river may carry significant discharge, a sheltered cove offers boat access, and rainfall or a downstream obstruction changes what is possible.
+
+**Discover → survey → design → build → observe → refine.** Walk the land, measure elevations, depths, current and discharge with accessible instruments, compare sites, sketch a route, place a modular structure and watch water actually respond. Wayfinder may show a simple available head/flow/power estimate and optional flow arrows; advanced players can inspect cross sections, stage, flow balance, losses, shaft speed and load. Clearly label estimates, actual simulation outputs and unavailable values. No permanent HUD or exposed private seed.
+
+| Future activity | Meaningful physical outcome |
+|---|---|
+| Divert a stream into a hand-built channel or aqueduct | Route water within available head; deliver finite discharge to a garden, settlement or machine |
+| Build a dam, reservoir, sluice or spillway | Store water, raise upstream stage, control releases and overflow |
+| Construct culverts and penstocks | Convey water through terrain or to a lower machine using appropriate open-channel or pressurized models |
+| Irrigate fields or split a water supply | Allocate finite water among branches; downstream users see the effects |
+| Install a waterwheel or turbine | Convert available flow and head (or calibrated kinetic extraction for current-driven wheels) into bounded mechanical power |
+| Connect shafts, gears, pumps and generators | Transmit torque/speed, lift water at an energy cost, or supply electrical loads; losses and capacity matter |
+| Restore a ruined mill or develop a shared home | Discover infrastructure and make it useful; keep a persistent record of player work |
+
+No automatic power merely because a machine touches a water material. Usable hydraulic power is approximately rho*g*Q*H*eta, with model-appropriate head, flow and efficiency. A machine with insufficient head/flow or excessive load slows or cannot meet demand. An undershot wheel need not be treated as an ideal head turbine. Closing a gate can cause storage/backwater and reduce downstream supply; pumps consume energy, reservoirs empty and outlets share available water. Keep models internally consistent but accessible, not certified engineering software.
+
+Support premade assemblies and clear placement previews for casual players, with optional detailed construction/instrumentation for enthusiasts. Show predicted direction, blocked paths, plausible level changes and estimated capacity before committing edits. Offer understandable feedback for dry channels, leaks/overflow, reversed flow, insufficient head and overload; avoid mandatory upkeep or punishing timers. Structural safety/failure, erosion and flooding gameplay are later decisions, not permission for destructive world changes. Persist shared structures and water state with ownership, co-op permissions, preview/confirmation and undo or repair where appropriate. Upstream and downstream players share physical outcomes even out of view. Visual presets cannot change production or construction feasibility.
+
+Example future journey: two explorers survey a hillside spring, route a gravity aqueduct to their home, construct a controlled storage pond and run water through a wheel to power a workshop. They observe changes after rain, tune a gate, and later choose to connect a generator or pump. They can also simply picnic beside the stream; engineering is never required.
+
+**Scope boundary:** Confluence C7 prepares interfaces and controlled fixtures now. Full building tools, inventories, crafting, structural failure, economy, power grids, advanced pressurized machinery, agriculture and boat gameplay remain future scoped increments. The first engineering slice should be one small comprehensible mechanism or controlled channel connected to authoritative water, not an entire industrial simulator.
+
 ## Art direction and sensory language
 
 Natural scale, weathered surfaces, uneven edges, believable material response, atmospheric depth, differentiated vegetation, quiet environmental audio. The explorer wears practical, timeless clothing; no compulsory fantasy armor or modern tactical uniform. The UI takes inspiration from cartography, expedition journals and finely made instruments: restrained brass/ink/glass accents, typography with excellent contrast, subtle ornament, not a steampunk cockpit or a pile of brown panels. Distinguish aesthetic material treatments from actual UI readability. Original/licensed assets only; public Git excludes restricted source assets and personal data.
