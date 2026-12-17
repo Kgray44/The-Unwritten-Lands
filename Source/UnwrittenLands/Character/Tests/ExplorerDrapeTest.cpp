@@ -122,12 +122,12 @@ int main()
             for (double x:{-14.,-8.,-4.,0.,8.})
             {
                 assert(Frame::CapWeight(x,y)==Frame::CapWeight(x,-y));
-                if (y<=12. || (x<=-8. && y<=19.)) assert(Frame::CapWeight(x,y)==0.);
+                if (y<=11.5) assert(Frame::CapWeight(x,y)==0.);
                 if (i) assert(Frame::CapWeight(x,y)>=Frame::CapWeight(x,y-.1));
             }
         }
         const double sleeve=raised.Rise(0.,29.)+raised.Rise(0.,-29.);
-        assert(sleeve*.5-raised.MantleLift>7.5 && sleeve*.5<10.5);
+        assert(sleeve*.5-raised.MantleLift>9.1 && sleeve*.5<12.);
         arms[4].z=-33;
         for (int i=0;i<25;++i) pose(false);
         assert(raised.MantleLift<.01f);
@@ -151,8 +151,23 @@ int main()
         assert(wave.Rise(0.,29.*side)>9.3 && wave.Rise(0.,-29.*side)==0.);
         assert(wave.Rise(0.,21.*side)>3. && wave.Rise(0.,29.*side)<9.5);
         assert(wave.Rise(15.,0.)==0.);
+        // The outer attachment on the raised side must rise in unison
+        // with the cap. The opposite side, front pin and neck stay put.
+        assert(wave.Rise(-10.,19.*side)>2.7 && wave.Rise(-10.,19.*side)<3.);
+        assert(wave.Rise(-10.,25.*side)>7.5);
+        assert(wave.Rise(-10.,-19.*side)==0. && wave.Rise(0.,10.*side)==0.);
+        cloth.Advance(wave,true);
         for (int k=0;k<Cloth::W;++k)
-            assert(wave.Rise(cloth.Rest[k].x,cloth.Rest[k].y)==0.);
+        {
+            const auto pin=cloth.Rest[k];
+            assert(std::abs(cloth.Position[k].z-pin.z-wave.Rise(pin.x,pin.y))<.00001);
+            if (k)
+            {
+                const auto oldEdge=pin-cloth.Rest[k-1];
+                const auto newEdge=cloth.Position[k]-cloth.Position[k-1];
+                assert(newEdge.Square()<1.15f*1.15f*oldEdge.Square());
+            }
+        }
         wave.FitSleeves(up,rest,1.f);
         wave.FollowSleeves(Cloth::Step,false);
         assert(wave.CapLift[arm]>7.f && wave.CapLift[arm]<8.f);

@@ -319,8 +319,24 @@ struct FExplorerMantle
                 return;
             }
         }
-        UE_LOG(LogTemp,Display,TEXT("EMBODY_YOKE vertices=%d shear=%.6f max=%.4g lift=%.3f caps=%d left=%.3f right=%.3f"),
-            Yoke.Num(),Shear,Peak,Input.MantleLift,Caps.Num(),Input.CapLift[0],Input.CapLift[1]);
+        // Only in the diagnostic route. Sample the actual displaced
+        // shoulder fabric against the padded upper arm, excluding the
+        // lining and fastening. This is a proxy for the skinned tunic.
+        double Closest=1.e6;
+        int32 Inside=0;
+        for (int32 i=0;i<Yoke.Num();++i)
+        {
+            const auto& V=P[Fabric::N+i];
+            if (FMath::Abs(V.Y)<=11.5 || V.X>=0.) continue;
+            const auto& Arm=Input.Sleeves[V.Y>0. ? 2 : 0];
+            const FVector Start=ClothPoint(Arm.Start);
+            const FVector End=Start+ClothPoint(Arm.Axis);
+            const double Gap=FMath::PointDistToSegment(V,Start,End)-Arm.Radius;
+            Closest=FMath::Min(Closest,Gap);
+            if (Gap<0.) ++Inside;
+        }
+        UE_LOG(LogTemp,Display,TEXT("EMBODY_YOKE vertices=%d shear=%.6f max=%.4g lift=%.3f caps=%d left=%.3f right=%.3f inside=%d gap=%.3f"),
+            Yoke.Num(),Shear,Peak,Input.MantleLift,Caps.Num(),Input.CapLift[0],Input.CapLift[1],Inside,Closest);
     }
 #endif
 

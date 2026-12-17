@@ -87,16 +87,17 @@ struct Frame
     // the front fold close to the throat. Use exactly the same transform
     // on the pinned row and yoke, even though their widths differ.
     static constexpr double FrontPivot=15.;
-    // Spread the lift over the rounded sleeve. The rear edge is sewn
-    // into the cape at x <= -8.05, while the neck and pin sit inside 12 cm.
+    // Carry the rounded sleeve lift around to the back. The outer
+    // attachment points have to travel with the rear of the mantle
+    // during a jump. Keep the neck and pin inside the quiet center.
     static double CapWeight(double x,double y)
     {
         auto ease=[](double t){t=std::clamp(t,0.,1.);return t*t*(3.-2.*t);};
         const double width=std::abs(y);
-        const double shoulder=ease((width-12.)/16.)*ease((x+8.)/8.);
-        const double outer=std::max(0.,width-19.);
-        const double edge=std::min(1.,(outer<3. ? outer*outer/6. : outer-1.5)/8.5);
-        return .68*shoulder+.32*edge;
+        // Move most of the bend outside the sewn row so the edge is
+        // not pumped vertically on each arm reversal.
+        const double shoulder=ease((width-11.5)/(14.+ease((x+4.)/10.)));
+        return .54*shoulder+.46*ease((width-19.)/10.);
     }
 
     double Rise(double x,double y) const
@@ -127,7 +128,7 @@ struct Frame
         follow(MantleLift,2.8f*shared);
         // The moving seam already lifts both shoulders in a jump.
         // Keep most of the additional ease on the active arm in a wave.
-        for (int i=0;i<2;++i) follow(CapLift[i],9.4f*arms[i]-1.8f*shared);
+        for (int i=0;i<2;++i) follow(CapLift[i],9.4f*arms[i]-.25f*shared);
     }
 
     void FitSleeves(const Arms& prior,const Arms& current,float alpha)
@@ -276,9 +277,12 @@ struct Cloth
             const Point drag=(air*pressure).Limit(2450.f)*(1-underwater)+
                 (f.Current-velocity).Limit(460.f)*(8.f*underwater);
             // Light restoring torque from sewn pleats, strongest at the yoke.
-            const Point fold=(Rest[k]-p)*(10.f+38.f*(1-v)*(1-v)+46.f*std::max(0.f,1.f-slip.Square()/160000.f));
+            const float quiet=std::max(0.f,1.f-slip.Square()/160000.f);
+            // Increase pleat recovery as relative air speed falls, so a
+            // shoulder lift cannot leave a persistent sideways fold.
+            const Point fold=(Rest[k]-p)*(10.f+38.f*(1-v)*(1-v)+46.f*quiet+24.f*quiet*quiet);
             const Point gravity={0,0,-980.f+1090.f*underwater};
-            Point damping=(f.Velocity-velocity)*(2.65f+1.55f*wet);
+            Point damping=(f.Velocity-velocity)*(2.65f+1.55f*wet+4.f*quiet*quiet);
             // As the cut approaches horizontal its projected area to
             // vertical motion increases. Dissipate upward recoil on landing.
             const float lift=std::clamp((p.z-Rest[k].z)/std::max(6.f,-Rest[k].z),0.f,1.f);
