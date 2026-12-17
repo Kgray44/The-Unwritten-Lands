@@ -26,7 +26,7 @@ class Deferred(Exception):
     pass
 
 
-def scan(lines):
+def scan(lines, *, observer=None):
     markers = {}
     facts = {}
     flags = set()
@@ -62,6 +62,8 @@ def scan(lines):
         if line.startswith("LogInit: Command Line:"):
             if forward is not None or Capture.SHOT.search(line):
                 raise ValueError("Multiple launches or screenshots")
+            if observer is not None:
+                observer.command(line.rstrip())
             tokens = {t.lower() for t in line.split()}
             flags = tokens & {"-game", "-renderoffscreen", "-benchmark", "-nosound", "-wayfinderprofile"}
             forward = bool(re.search(r'-ExecCmds="?Input\.\+key W(?=["\s]|$)', line, re.I))
@@ -146,6 +148,8 @@ def scan(lines):
             encounters[kind + "/" + state] += 1
             if state == "Missed" and region != "shutdown":
                 missed.add((kind, key))
+                if observer is not None:
+                    observer.miss(kind, key, frame, stamp, region)
         if wait := WAIT.search(body):
             # D3D12 doubles the warning threshold within a single outstanding wait.
             thresholds[region] = max(milliseconds(wait[1]), thresholds.get(region, 0.))
@@ -210,14 +214,16 @@ def scan(lines):
                            new_pso_messages=dict(encounters) or None,
                            runtime_creation_milestones=milestones or None, skewed_splits=skew if milestones else None,
                            max_logged_wait_threshold_ms=thresholds or None))
+    if observer is not None:
+        observer.finish(markers)
     return report, missed
 
 
-def replay(path):
+def replay(path, *, observer=None):
     if path.stat().st_size > 16 << 20:
         raise ValueError("Use one bounded startup log")
     with path.open(encoding="utf-8-sig", errors="replace") as stream:
-        report, missed = scan(stream)
+        report, missed = scan(stream, observer=observer)
     build, = Capture.builds(path)
     report["island"] = build
     return report, missed
