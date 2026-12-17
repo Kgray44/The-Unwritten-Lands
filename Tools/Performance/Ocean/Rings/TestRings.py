@@ -93,6 +93,11 @@ class RingsTest(unittest.TestCase):
                 self.assertIn('tide.set_vector_parameter_value("RiverJet",jet)', updated)
                 self.assertIn("GENESIS_WAKE pocket_margin=", updated)
                 self.assertIn("GENESIS_JET_PAIR phase=", updated)
+            if "-OutletCost" in text:
+                self.assertIn("assert outlet_cost!=outlet_faces and not compare_jet", updated)
+                self.assertIn('assert ("-CoastShots" in args)==outlet_faces', updated)
+                self.assertIn('("-OutletReview","-OutletSaved","-FaceControls")', updated)
+                self.assertIn("GENESIS_TIDAL_COST PASS", updated)
             for marker in ("-FluxAudit", "-DrainageViews", "GENESIS_RILL DEFER player before setup"):
                 self.assertIn(marker, updated)
             self.assertIn('"M_RiverOutlet","M_CreekRingFixed","M_CreekRingAge"):', updated)

@@ -69,3 +69,7 @@ At `78e590a` the updated CreekReview changes toe selection and offshore probes. 
 ## 059 · Keep the ocean discharge control separate
 
 At `d1d6960` CompareJet requires OutletSaved. The saved water and trial selectors are mutually exclusive. Preserve the held wave phase, restoration of the transient RiverJet value, upstream footstep margin and current material pins. **PASS** for four Rings tests, dry compilation and exact undo on 057–059, and the hydrated outlet shader check. **NOT RUN** for GPU changes. Continue to isolate the ocean comparison from rain profiling. No production edit.
+
+## 060 · Fixed outlet timing and five-face controls
+
+Core `42e1187` requires OutletSaved for either diagnostic and separates photography from timing. Both paths exclude the ring trial through the existing saved/trial count check. **PASS** for four Rings tests, dry compilation and exact undo on 058–060, and the stored 060 Git LFS object against both shader bodies from that revision. **FAIL** for applying the 060 asset check to the later modified local material, as intended. Preserve that work and review its graph separately. **NOT RUN** for UE duplication, live visual comparisons and timings. Leave controls off.
