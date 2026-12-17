@@ -31,3 +31,7 @@ LoopMs is a nested game-thread wall interval from immediately before the slot ca
 ## 067 · Wren and obstacle flow
 
 **PASS** for six structural tests. Core `1d05797` changes only two private foot-contact fields among the four files this observer inspects. The extra reviewed Horizon.h blob and the earlier header generate identical Rainfall.cpp diffs. Other header edits remain refused. This proves applicability of the observer only. 067 changes current, water interactions and character behavior outside the patch. Start with a new matched baseline. The existing 066 fixed-camera reader expects the old outlet discharge. It must not qualify new 067 Storm captures until that separate route is measured and bound. The new `Opening --wren` reader covers Host only. **NOT RUN** for native runtime, hidden/visible parity and timing.
+
+## 068 · Independent boot spray
+
+Core `1a444b3` separates the boot stream from ImpactStream. The observer still addresses rain and water beads only. **PASS** for six structural tests covering exactly the 066, 067 and 068 header pairs and the same two rain blobs. Each produces the same one-file proposal. The unreviewed pre-Wren plus new spray combination and arbitrary edits to either header fail closed. Keep boot tests, paired captures, heavy storm measurements and hidden controls separate. **NOT RUN** for 068 fixed-view timing or live parity. Recheck inputs before adapting to Core's next audit. Do not add this observer on top of a new production counter without review.

@@ -1,4 +1,4 @@
-"""Print the isolated 066/067 fixed-camera bead observer. Never edit Core or launch Unreal."""
+"""Print the isolated 066–068 fixed-camera bead observer. Never edit Core or launch Unreal."""
 import argparse
 import difflib
 import hashlib
@@ -15,6 +15,7 @@ PINS = {
     "Horizon.h": "6fc61f4c427c773221d2ac9ef4fee9265de0419e",
 }
 WREN = "458ee3e5bc8341d82efaf0025694a9855e0370df"
+BOOTS = "d9bae97df00a6778d268c984c30077cde1effeef"
 GATE = "#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && CSV_PROFILER"
 TICKET = "    const int32 Tickets=Coast::WaterTickets(WaterCredit,Density,Delta,Coast->RainImpactRate);"
 ROOM = "    const int32 Available=Coast::WaterSlots((RainVertices.Num()-Written)/4,Splashes.Num());"
@@ -50,17 +51,21 @@ FIELDS = {
 
 def load(root):
     result = {}
+    keys = {}
     for name, pin in PINS.items():
         with (root/SRC/name).open("rb") as stream:
             raw = stream.read(131073)
         data = raw.replace(b"\r\n", b"\n")
         key = hashlib.sha1(b"blob %d\0" % len(data)+data).hexdigest()
-        # 067 adds two private foot-contact fields. The rain controls and
-        # the other three complete sources must still match 066 exactly.
-        accepted = (pin, WREN) if name == "Horizon.h" else (pin,)
+        accepted = (pin,)+{"Horizon.h": (WREN,), "Spindrift.h": (BOOTS,)}.get(name, ())
         if len(raw) > 131072 or key not in accepted:
             raise ValueError("Review the new source before instrumenting "+name)
+        keys[name] = key
         result[name] = data.decode()
+    # Only 068 pairs a separate boot random stream with Wren. Refuse the
+    # unreviewed combination of the new stream and pre-Wren contact fields.
+    if keys["Spindrift.h"] == BOOTS and keys["Horizon.h"] != WREN:
+        raise ValueError("Unreviewed combination of contact and spray headers")
     return result
 
 

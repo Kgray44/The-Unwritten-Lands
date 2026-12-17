@@ -70,7 +70,7 @@ class Observer(unittest.TestCase):
             with self.assertRaises(ValueError):
                 T.instrument({**self.files, T.RAIN: source})
 
-    def test_wren_header_is_the_only_exception(self):
+    def test_only_three_reviewed_header_pairs(self):
         added = "        int32 ObservedPlants = 0;\n        double LastFallSpeed = 0.;\n"
         marker = "        int32 LastFoot = INDEX_NONE;\n"
         stock = self.files["Horizon.h"].replace(added, "")
@@ -80,9 +80,22 @@ class Observer(unittest.TestCase):
             folder.mkdir(parents=True)
             for name, data in self.files.items():
                 (folder/name).write_bytes(data.encode())
+            stream = "    FRandomStream ImpactStream{57511};\n"
+            boot = "    FRandomStream BootStream{18317};\n"
+            base = self.files["Spindrift.h"].replace(boot, "")
             for extra in ("", added):
                 (folder/"Horizon.h").write_bytes(T.replace(stock, marker, marker+extra).encode())
-                self.assertEqual(T.proposal(root), T.proposal(T.ROOT))
+                for foot in ("", boot):
+                    (folder/"Spindrift.h").write_bytes(T.replace(base, stream, stream+foot).encode())
+                    if foot and not extra:
+                        with self.assertRaises(ValueError):
+                            T.proposal(root)
+                    else:
+                        self.assertEqual(T.proposal(root), T.proposal(T.ROOT))
+            (folder/"Spindrift.h").write_bytes((base+"// changed\n").encode())
+            with self.assertRaises(ValueError):
+                T.proposal(root)
+            (folder/"Spindrift.h").write_bytes(base.encode())
             (folder/"Horizon.h").write_bytes((stock+"// later edit\n").encode())
             with self.assertRaises(ValueError):
                 T.proposal(root)
