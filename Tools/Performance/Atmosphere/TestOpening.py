@@ -83,6 +83,37 @@ class TestOpening(unittest.TestCase):
             self.assertTrue(all("EVENTS" not in v["samples"] for v in peak))
             rows[i][1] = "20"
 
+    def test_hitch_cohorts_separate_zeros_and_missing_readings(self):
+        h, rows, events = capture()
+        h += ["CPUUsage_Idle", "GPU/Basepass", "GPU/NaniteBasePass"]
+        rows[5].extend(["0", ".45", "1.7"])
+        rows[6].extend([".75", "0", "1.2"])
+        rows[8].extend(["1", ".4", "1"])
+        rows[8][1] = "33.3"
+        result = op.analyze(h, rows, events)
+        slow = result["over_33_3_ms"]
+        self.assertEqual((slow["n"], slow["first_raw"], slow["last_raw"]), (3, 5, 7))
+        idle = slow["counters"]["CPUUsage_Idle"]
+        self.assertEqual((idle["positive_below_one"], idle["zero"], idle["blank"]), (1, 1, 1))
+        self.assertEqual(slow["counters"]["GPU/Basepass"]["positive"]["median"], .45)
+        self.assertEqual(slow["counters"]["GPU/NaniteBasePass"]["reported"]["median"], 1.45)
+        self.assertEqual(result["at_or_below_33_3_ms"]["first_raw"], 8)
+        for row in rows:
+            row[1] = "20"
+        self.assertIsNone(op.analyze(h, rows, events)["over_33_3_ms"])
+
+    def test_late_duplicate_draws_never_overwrite_valid_timings(self):
+        h, rows, events = capture()
+        h.extend(["DrawCall/Basepass", "GPU/Basepass", "DrawCall/Basepass"])
+        rows[5].extend(["123", ".4", "87"])
+        result = op.analyze(h, rows, events)
+        self.assertEqual(result["ambiguous_columns"], ["DrawCall/Basepass"])
+        counters = result["over_33_3_ms"]["counters"]
+        self.assertNotIn("DrawCall/Basepass", counters)
+        self.assertEqual(counters["GPU/Basepass"]["reported"]["median"], .4)
+        with self.assertRaises(ValueError):
+            op.analyze(h + ["GPU/Basepass"], rows, events)
+
     def test_reject_drift_and_faults(self):
         for index, column, value in ((68, 0, ""), (0, 0, "Cmd: Input.-key Four##2.4"),
                                      (567, 0, "Cmd: CsvProfile STOP##nan"), (10, 1, "0"),

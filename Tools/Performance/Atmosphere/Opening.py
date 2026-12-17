@@ -29,7 +29,8 @@ GAUGES = ("RHI/DrawCalls", "PSO/PSOMisses", "PSO/PSOComputeMisses",
           "GPUMem/LocalUsedMB", "GPUMem/LocalBudgetMB")
 DETAIL = ("Exclusive/GameThread/UI", "Slate/GameThread/DrawWindows_Private",
           "Exclusive/GameThread/GarbageCollection", "Exclusive/GameThread/GarbageCollectionFull",
-          "CPUUsage_Process", "CPUUsage_Idle", "RHIThreadTime")
+          "CPUUsage_Process", "CPUUsage_Idle", "RHIThreadTime",
+          "GPU/Basepass", "GPU/NaniteBasePass", "DrawCall/Basepass")
 
 
 def require(ok):
@@ -62,7 +63,13 @@ def analyze(header, rows, expected):
     require(all(a < b for a, b in zip(cuts, cuts[1:])))
     require(header.count("FrameTime") == 1)
     values = {}
+    ambiguous = []
     for name in ("FrameTime", *SCOPES, *GAUGES, *DETAIL):
+        # In 039 the late header repeats the supplementary draw counter.
+        # Keep independent timings, but never guess which draw count to use.
+        if name == "DrawCall/Basepass" and header.count(name) > 1:
+            ambiguous.append(name)
+            continue
         require(header.count(name) <= 1)
         if name not in header:
             continue
@@ -73,14 +80,12 @@ def analyze(header, rows, expected):
     dt = values["FrameTime"]
     require(all(dt))
 
-    def window(a, b):
-        if a == b:
-            return None
+    def summarize(indices):
         counters = {}
         for name, full in values.items():
             if name == "FrameTime":
                 continue
-            cells = full[a:b]
+            cells = [full[i] for i in indices]
             known = [x for x in cells if x is not None]
             # Wait times can include zero fill. Report coverage and both
             # quantiles so loss of activity does not masquerade as faster work.
@@ -89,6 +94,14 @@ def analyze(header, rows, expected):
                                   positive=FrameAudit.summary(x for x in known if x))
             if name.startswith("PSO/") and known:
                 counters[name]["sum"] = math.fsum(known)
+            if name == "CPUUsage_Idle":
+                counters[name]["positive_below_one"] = sum(0 < x < 1 for x in known)
+        return counters
+
+    def window(a, b):
+        if a == b:
+            return None
+        counters = summarize(range(a, b))
         pressure, spare = [], []
         for u, limit in zip(values.get(GAUGES[-2], [])[a:b], values.get(GAUGES[-1], [])[a:b]):
             if u and limit:
@@ -124,7 +137,18 @@ def analyze(header, rows, expected):
     # Bound this to two rows on either side and respect both trimmed edges.
     context = [dict(row=i, samples={name: column[i] for name, column in values.items()})
                for i in range(max(5, peak-2), min(len(rows)-5, peak+3))]
+    def cohort(slow):
+        # Counters on the same CSV rows are observations, not an additive
+        # breakdown or proof that the named task caused those intervals.
+        indices = [i for i in range(5, len(rows)-5) if (dt[i] > 33.3) == slow]
+        if not indices:
+            return None
+        return dict(n=len(indices), first_raw=indices[0], last_raw=indices[-1],
+                    counters=summarize(indices))
+
     return dict(raw=len(rows), anchors=marks, worst_retained_raw=peak, worst_context=context,
+                over_33_3_ms=cohort(True), at_or_below_33_3_ms=cohort(False),
+                ambiguous_columns=ambiguous,
                 after_release=release,
                 whole=window(5, len(rows)-5), raw_opening=window(0, end),
                 trimmed_opening=window(5, min(max(5, end), len(rows)-5)),
