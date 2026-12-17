@@ -574,7 +574,11 @@ bool AIsland::BedAt(const FVector& P,double& Height,double ServerSeconds,FCoasta
     const double RA=Hit ? Previous->RA : Rise(*A,F.X,F.Y);
     const double RB=Hit ? Previous->RB : Rise(*B,F.X+F.Step,F.Y);
     const double RC=Hit ? Previous->RC : Rise(*C,F.X,F.Y+F.Step);
-    if (Previous && !Hit) *Previous={F.X,F.Y,F.Step,*A,*B,*C,RA,RB,RC};
+    if (Previous)
+    {
+        if (Hit) ++Previous->Hits;
+        else *Previous={F.X,F.Y,F.Step,*A,*B,*C,RA,RB,RC,Previous->Hits};
+    }
     const double Depth=F.At(A->X+RA,B->X+RB,C->X+RC);
     if (Depth<=0.) return true;
     auto& Sample=*Stream;

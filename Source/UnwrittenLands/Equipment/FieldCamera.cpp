@@ -25,7 +25,8 @@ bool UFieldCameraTrial::ShouldCreateSubsystem(UObject* Outer) const
 #if WITH_EDITOR
     return Super::ShouldCreateSubsystem(Outer) && FParse::Param(FCommandLine::Get(),TEXT("FieldCamera"));
 #else
-    return false;
+    // The Development preview always uses the shared local coordinator.
+    return AHorizonController::FieldTrial() && Super::ShouldCreateSubsystem(Outer);
 #endif
 }
 
@@ -65,13 +66,12 @@ void UFieldCamera::BeginPlay()
     if (!Definition)
     {
         Definition=NewObject<UHandheldDefinition>(this);
-#if WITH_EDITOR
         if (FParse::Param(FCommandLine::Get(),TEXT("FieldCamera")))
             Definition->ShutterClick=TSoftObjectPtr<USoundWave>(FSoftObjectPath(
                 TEXT("/Game/UnwrittenLands/Equipment/SW_FieldShutter.SW_FieldShutter")));
-#endif
     }
     LastPosition=Body->GetActorLocation();
+    UseCoreBindings(AHorizonController::FieldTrial());
     Body->ReceiveControllerChangedDelegate.AddUniqueDynamic(this,&UFieldCamera::DriverChanged);
     if (GetNetMode()!=NM_DedicatedServer)
         DrawHandle=AHUD::OnHUDPostRender.AddUObject(this,&UFieldCamera::Draw);
@@ -93,7 +93,7 @@ bool UFieldCamera::PrepareProp()
     Prop->SetupAttachment(GetOwner()->GetRootComponent());
     Prop->SetVisibility(false);
     Prop->RegisterComponent();
-#if WITH_EDITOR
+#if !UE_BUILD_SHIPPING
     // Temporary pose adapter on the isolated trial only. Use GripTargets in
     // Embodiment's evaluated layer for production. Never replace the AnimBP.
     if (Body->GetAnimInstance() && FParse::Param(FCommandLine::Get(),TEXT("FieldCamera")))

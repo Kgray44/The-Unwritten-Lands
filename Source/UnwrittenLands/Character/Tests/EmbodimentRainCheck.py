@@ -21,7 +21,14 @@ def read(text):
     flags = {"-benchmark", "-fps=24", "-unattended", "-IslandOutfit", "-FaceControls",
              "-CheckExplorerSeams", "-CheckExplorerMantle"}
     switches = set(commands[0].lower().split()) if len(commands)==1 else set()
-    require({flag.lower() for flag in flags}<=switches and "EmbodimentRain.py" in commands[0], "Need the instrumented regular island route")
+    command = commands[0] if len(commands)==1 else ""
+    # Core dispatches the same script via runpy to support checkout names
+    # containing spaces. Require the actual regular outfit on that route.
+    combined = ('-ExecCmds="py DiscoveryRoute.py"' in command and "-islandoutfit" in switches and
+                "-waymarktest" in switches and "-fieldcamera" not in switches and
+                text.count("EMBODY_FOLLOW Wren Ridge Welt normal_cm=")==1)
+    require({flag.lower() for flag in flags}<=switches and
+            ("EmbodimentRain.py" in command or combined), "Need the instrumented regular island route")
     require("Log file closed" in text and text.count("EMBODY_FILM PASS regular frames=312 ")==1 and
             not re.search(r": Error:|LogMaterial: Warning:|EMBODY_\w+ (?:FAIL|DEFER)|GENESIS_REVIEW YIELD",text),
             "Incomplete or interrupted route, material warning or error")

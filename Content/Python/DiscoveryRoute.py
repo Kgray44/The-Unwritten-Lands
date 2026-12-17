@@ -1,4 +1,4 @@
-"""Run a scoped Free Gaze regression in the integration checkout, including paths with spaces."""
+"""Run a scoped regression in the integration checkout, including paths with spaces."""
 from pathlib import Path
 import runpy
 import unreal as u
@@ -6,10 +6,21 @@ import unreal as u
 options = set(u.SystemLibrary.get_command_line().split())
 assert {"-WaymarkTest", "-unattended"} <= options
 routes = {"-GazeWren": "Wren", "-GazeRoute": "Route", "-GazePair": "Pair",
-          "-GazeSettings": "Menu"}
+          "-GazeSettings": "Menu", "-GazeGrove": "Grove", "-GazeMotion": "Comfort"}
 chosen = [script for flag, script in routes.items() if flag in options]
-if not chosen and "-GazeProbe" in options:
-    chosen.append("Override")
-assert len(chosen) == 1
 root = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))
-runpy.run_path(str(root / "Tests" / "FreeGaze" / (chosen[0] + ".py")), run_name="__main__")
+source = root / "Source" / "UnwrittenLands"
+if "-IslandOutfit" in options:
+    assert not chosen and "-FieldCamera" not in options
+    script = source / "Character" / "Tests" / "EmbodimentRain.py"
+elif "-FieldCamera" in options:
+    assert not chosen and {"-FreeGaze", "-FieldEdges"} <= options
+    name = "FieldPair.py" if "-CompanionTest" in options else "FieldWalk.py"
+    script = source / "Equipment" / "Tests" / name
+elif not chosen and "-GazeProbe" in options:
+    chosen.append("Override")
+else:
+    assert len(chosen) == 1
+if chosen:
+    script = root / "Tests" / "FreeGaze" / (chosen[0] + ".py")
+runpy.run_path(str(script), run_name="__main__")

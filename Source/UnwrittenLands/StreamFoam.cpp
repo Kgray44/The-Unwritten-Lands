@@ -48,6 +48,8 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
     static const bool Cache=FParse::Param(FCommandLine::Get(),TEXT("FleckFaceCache"));
     if (Cache) Batch=&Cached;
     static const bool Detail=FParse::Param(FCommandLine::Get(),TEXT("FleckSteps"));
+    static const bool BendAudit=Detail && FParse::Param(FCommandLine::Get(),TEXT("FleckTurn"));
+    static const bool Slim=FParse::Param(FCommandLine::Get(),TEXT("FleckSlim"));
     FVector Raw;
     static const bool Verify=FParse::Param(FCommandLine::Get(),TEXT("CheckFleckWater"));
     static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("StreamFoamAudit"));
@@ -124,7 +126,8 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
                 Alive=Sample(Mid,V,N);
                 if (!Alive) break;
 #if WITH_EDITOR
-                if (Detail && F.FromLeg && (F.Id&0x7FFFFFFFu)%16u==8u)
+                if ((Detail && F.FromLeg && (F.Id&0x7FFFFFFFu)%16u==8u) ||
+                    (BendAudit && F.Id==87 && Now>=18.05 && Now<=18.4))
                     UE_LOG(LogTemp,Display,TEXT("GENESIS_FOAM_STEP id=%u t=%.6f dt=%.8f raw=%.5f,%.5f v=%.5f,%.5f"),
                         F.Id,Now-Delta+(J+1)*Dt,Dt,Raw.X,Raw.Y,V.X,V.Y);
 #endif
@@ -195,6 +198,7 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
     {
         CSV_CUSTOM_STAT_GLOBAL(StreamFoamProbes,Probes,ECsvCustomStatOp::Accumulate);
         CSV_CUSTOM_STAT_GLOBAL(StreamFoamRepeat,Repeats,ECsvCustomStatOp::Accumulate);
+        CSV_CUSTOM_STAT_GLOBAL(StreamFoamHits,Cached.Hits,ECsvCustomStatOp::Accumulate);
         CSV_CUSTOM_STAT_GLOBAL(StreamFoamLegs,ActiveLegs,ECsvCustomStatOp::Accumulate);
     }
     if (Verify && Probes)
@@ -235,7 +239,11 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
             const double Bend=J==2 ? -1. : .58;
             const FVector Centre=P-X*(Trail*Stretch)+Y*(J*Bend*(F.Skew+.41*Split));
             const double R=1.-J*.16;
-            const FVector U=(X*Stretch+Y*(.46*Bend*Split))*R,W=Y*(R*(.94+.23*F.Skew));
+            const FVector U=(X*Stretch+Y*(.46*Bend*Split))*R;
+            FVector W=Y*(R*(.94+.23*F.Skew));
+#if WITH_EDITOR
+            if (Slim && F.FromLeg && J==0) W*=.85;
+#endif
             float Opacity=Fade*(.47f-.065f*J)*(J>=2 ? .75f : 1.f);
             // The first trailing patch overlaps the leading bubble at shin
             // scale. Let water show through without shortening the wake.
