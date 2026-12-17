@@ -40,8 +40,10 @@ class TestLimbTrial(unittest.TestCase):
     def test_patch(self):
         delta = trial.patch()
         self.assertEqual(delta.count("--- a/"), 1)
-        self.assertEqual(sha256(delta.encode()).hexdigest(),
-                         "833a6a65d57bbd4a9f7d6bef87aacdbb35704ecceb26c1842bfcfbfeb9777c3e")
+        foam = trial.digest((trial.ROOT/trial.TARGET).read_text(encoding="utf8").encode()) == trial.FOAM[trial.TARGET]
+        expected = ("3caa5c33112c923ec5de653971fa1268897874a5ea1e37a52aec172291cbb4b2" if foam else
+                    "833a6a65d57bbd4a9f7d6bef87aacdbb35704ecceb26c1842bfcfbfeb9777c3e")
+        self.assertEqual(sha256(delta.encode()).hexdigest(), expected)
         subprocess.run(["git", "apply", "--check", "--whitespace=error", "-"], input=delta.encode(),
                        cwd=trial.ROOT, timeout=10, check=True)
         for path in trial.PINS:
@@ -92,6 +94,7 @@ class TestLimbTrial(unittest.TestCase):
             self.assertIn("comparisons=7148", trial.receipt(text))
             original.assert_called_once_with(text)
             for old, new in (("7148", "3574"), ("0.000010000", "0.000500001"), ("-FootSurvey", ""),
+                             ("-FootSurvey", "-FootSurvey -StreamFoamControl"),
                              ("-fps=60", "-fps=60 -fps=30"), ("-LegAudit", "-LegAudit -SurveyBaseline"),
                              ("Log file closed,", ""), ("-CheckLimbAdvance", "-CheckLimbAdvance -CheckLimbAdvance")):
                 with self.assertRaises(ValueError):

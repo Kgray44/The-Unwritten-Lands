@@ -1,4 +1,4 @@
-"""Print the 074–075 FootSurvey-only diff, or check the extra receipt on Sleeve."""
+"""Print the 074–076 FootSurvey-only diff, or check a full signed survey."""
 import argparse
 import difflib
 from hashlib import sha1
@@ -21,6 +21,9 @@ PINS = {
     "Source/UnwrittenLands/Spindrift.cpp": "ef33c4e57cb52c448c0b29a4909e336cacd48740",
     "Tools/WaterContact.py": "8a0b6acecf1a7ee34088a904cf08affa2f8e5833",
 }
+SPRAY = "Source/UnwrittenLands/Spindrift.cpp"
+FOAM = {TARGET: "51bb45d0cec744bfb85806a07da1995420accbe7",
+        SPRAY: "7b5f57f960796f8eefb4210b8187e346e171f5ec"}
 
 
 def advance_error(previous, current, dt, prior_speed):
@@ -38,9 +41,13 @@ def advance_error(previous, current, dt, prior_speed):
     return error
 
 
+def digest(raw):
+    return sha1(b"blob %d\0" % len(raw)+raw).hexdigest()
+
+
 def checked(name, raw):
     data = raw.replace(b"\r\n", b"\n")
-    if len(raw) > 131072 or sha1(b"blob %d\0" % len(data)+data).hexdigest() != PINS[name]:
+    if len(raw) > 131072 or digest(data) not in (PINS[name], FOAM.get(name)):
         raise ValueError("Review changed contact input")
     return data.decode("utf8")
 
@@ -51,6 +58,8 @@ def patch(root=ROOT):
         with (root/name).open("rb") as src:
             inputs[name] = checked(name, src.read(131073))
     original = inputs[TARGET]
+    if (digest(original.encode()) == FOAM[TARGET]) != (digest(inputs[SPRAY].encode()) == FOAM[SPRAY]):
+        raise ValueError("Mixed survey and foam inputs")
     text = instrument(original)
     return "".join(difflib.unified_diff(original.splitlines(True), text.splitlines(True),
                                        "a/"+TARGET, "b/"+TARGET))
@@ -86,6 +95,7 @@ def receipt(log):
                  "-fps=60", "-steeringaudit", "-coastshots", "-outletsaved"):
         require(words.count(flag) == 1)
     require(flags.split().count("-CheckLimbAdvance") == 1)
+    require("-streamfoamcontrol" not in flags.lower() and "GENESIS_FOAM_CONTROL" not in log)
     require("-surveybaseline" not in flags.lower() and "-stepburst" not in flags.lower())
     require(len([s for s in words if s.startswith("-fps=")]) == 1)
     require(not re.search(r"Traceback \(most recent|GENESIS_\w+ (?:FAIL|YIELD|DEFER)|"

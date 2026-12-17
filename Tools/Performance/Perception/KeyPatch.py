@@ -9,7 +9,7 @@ from Tools.Performance.Meadow.MeadowPatch import once
 ISLAND = "Source/UnwrittenLands/Horizon.h"
 OBSERVER = "Source/UnwrittenLands/Performance/Perception/MeadowObserver.h"
 PINS = {ISLAND: ("5003ceceef6bea260e4eff75a7d3159ee1e06d1d", "de942c9c8048549ce4263051c6f8ebed07078bc6",
-                 "35ddf5bb751e6ddbc63b58c88097a9d7e53bbc25"),
+                 "35ddf5bb751e6ddbc63b58c88097a9d7e53bbc25", "64f633c4236211945d0ec58973bfaf50ff849e83"),
         OBSERVER: ("46a77087dc31c19e16ab87bed6806bedbc40b66f",)}
 
 

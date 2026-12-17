@@ -1,4 +1,4 @@
-"""Print one complete, editor-only 073–075 timing experiment. Never apply it."""
+"""Print one complete, editor-only 073–076 timing experiment. Never apply it."""
 import difflib
 from hashlib import sha1
 import sys
@@ -80,7 +80,7 @@ def generate(path, text):
     if path == KeyPatch.OBSERVER:
         return KeyPatch.generate(path, text)
     data = text.encode("utf8")
-    accepted = (PINS[path], "35ddf5bb751e6ddbc63b58c88097a9d7e53bbc25") if path == KeyPatch.ISLAND else (PINS[path],)
+    accepted = KeyPatch.PINS[path][1:] if path == KeyPatch.ISLAND else (PINS[path],)
     if sha1(b"blob %d\0" % len(data)+data).hexdigest() not in accepted:
         raise ValueError("Review changed stage diagnostic inputs")
     if path == MEADOW:

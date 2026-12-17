@@ -27,6 +27,9 @@ SOURCE_SETS = {
     "074": ("ffbd41e43a3fd61ff2faaaa3444a1708b52ee493195656a1e826111d4c0e95bb",
             "6c2ff20acf80370ce37752ee451e90f2da29d2935469234abbb59cd7ad077056",
             "c76ddfd51fd316f94e53cf0cbefdfbb957ac10958f32bb84b7b77b10beae5a34"),
+    "076": ("ffbd41e43a3fd61ff2faaaa3444a1708b52ee493195656a1e826111d4c0e95bb",
+            "1319dc6c6e6d46118bc27991660dd9142a7fec8611af39491a2ae21e5f86849a",
+            "c76ddfd51fd316f94e53cf0cbefdfbb957ac10958f32bb84b7b77b10beae5a34"),
 }
 
 
@@ -50,16 +53,22 @@ def verify_sources(root=Path(__file__).resolve().parents[3]):
     digest = sha256(meadow).hexdigest()
     roots = sha256(read(base+"CoastRoots.h")).hexdigest() if digest == SOURCE_SETS["073"][0] else None
     version = source_set(digest, sha256(read(base+"Horizon.h")).hexdigest(), roots)
-    if version == "074":
+    if version in ("074", "076"):
         if sha256(read(base+"CoastWake.h")).hexdigest() != "dcfc4882026e730e30f739cda97574899310fbfea8257c5177f7ff994c874a06":
             raise ValueError("Review changed wake dependencies")
         # Same meadow admission code. A held diagonal can change the input route.
-        version = {
+        steering = {
             "98af2c0581157e915fe3d33166e9a9dbb0cb26a14388885cacf40391d3428411": "074",
             "b7be8b6210a322392dadf79a2c5f55cc56460e64ce2109d15b491b8b51087f4d": "075",
         }.get(sha256(read(base+"CoastSteering.h")).hexdigest())
-        if version is None:
+        if steering is None:
             raise ValueError("Review changed steering dependencies")
+        if version == "076":
+            if steering != "075" or sha256(read(base+"CoastObstacle.h")).hexdigest() != (
+                    "e8e229f86474d6a6c36435b5c4ed5922377d4589a7256c77487f3fe64f90513a"):
+                raise ValueError("Review foam and steering inputs together")
+        else:
+            version = steering
     a, b = meadow.index(b"void AIsland::UpdateMeadow"), meadow.index(b"void AIsland::AddMeadowTile")
     if sha256(meadow[a:b]).hexdigest() != "3c0f6a485bdebdf9b3e02100f91d15ddbe5553f1179e578b859c3c62f6cd0cfe":
         raise ValueError("Review changed scheduling assumptions")
