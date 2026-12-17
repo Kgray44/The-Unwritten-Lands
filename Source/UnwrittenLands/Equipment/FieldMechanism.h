@@ -9,6 +9,25 @@ namespace FieldKit
 enum class Phase : uint8_t { Stowed, Equipping, Held, Raising, Viewing, Focusing, Capturing, Lowering, Stowing };
 enum class Intent : uint8_t { Stowed, Held, Raised };
 
+// Never process replayed equipment keys on the return from another window.
+struct ForegroundGate
+{
+    enum class Decision { Process, Cancel, Ignore };
+    bool AwaitNeutral=false;
+    Decision Sample(bool Foreground,bool CommandDown)
+    {
+        if (!Foreground)
+        {
+            const bool FirstLoss=!AwaitNeutral;
+            AwaitNeutral=true;
+            return FirstLoss ? Decision::Cancel : Decision::Ignore;
+        }
+        if (!AwaitNeutral) return Decision::Process;
+        AwaitNeutral=CommandDown;
+        return Decision::Ignore;
+    }
+};
+
 // Reversals change the destination, never the current transform. The upper
 // segment cannot move until the instrument clears the chest.
 struct Mechanism

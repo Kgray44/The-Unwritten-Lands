@@ -25,6 +25,12 @@ static void Send(const TArray<FString>& Args,UWorld* World)
     const bool Down=Action.StartsWith(TEXT("+"));
     if (!Down && !Action.StartsWith(TEXT("-"))) return;
     const FString Name=Action.Mid(1);
+    if (Name==TEXT("Background") && World->GetNetMode()==NM_Standalone &&
+        FParse::Param(FCommandLine::Get(),TEXT("FieldFocusLoss")))
+    {
+        PC->GetPawn()->FindComponentByClass<UFieldCamera>()->SimulateBackground(Down);
+        return;
+    }
     static const FKey Allowed[]={
         EKeys::W,EKeys::V,EKeys::C,EKeys::F,EKeys::I,EKeys::M,EKeys::P,EKeys::O,EKeys::Z,
         EKeys::BackSpace,EKeys::Home,EKeys::End,EKeys::Insert,EKeys::LeftControl,EKeys::RightShift,

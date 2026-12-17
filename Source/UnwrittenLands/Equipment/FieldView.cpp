@@ -23,6 +23,7 @@
 #include "Engine/EngineTypes.h"
 #include "GameFramework/Character.h"
 #include "UnrealClient.h"
+#include "Misc/App.h"
 
 UFieldOpticalTrial::UFieldOpticalTrial() { Priority=240; }
 
@@ -122,8 +123,21 @@ bool UFieldCamera::Gaze(AHorizonController& PC,bool Initial)
 #endif
 }
 
+bool UFieldCamera::HasFieldWindow() const
+{
+    // Offscreen and paired automation have no interactive foreground owner.
+    // The regression fixture can simulate losing it without changing OS focus.
+#if WITH_EDITOR
+    if (TestBackground) return false;
+#endif
+    if (FApp::IsUnattended()) return true;
+    auto* Client=GetWorld()->GetGameViewport();
+    return Client && Client->Viewport && Client->Viewport->IsForegroundWindow();
+}
+
 bool UFieldCamera::FrameReady(AHorizonController& PC)
 {
+    if (!HasFieldWindow()) return false;
     if (PC.GetPawn()!=GetOwner() || PC.GetViewTarget()!=GetOwner() || !PC.PlayerCameraManager ||
         PC.IsPaused() || PC.bShowMouseCursor || Action.State!=FieldKit::Phase::Capturing) return false;
     const auto* HUD=Cast<AWaymarkHUD>(PC.GetHUD());
@@ -269,6 +283,26 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         return true;
     };
     const auto& D=*Definition;
+    const FKey EquipKey=CoreBindings ? EKeys::C : D.Equip;
+    // Avoid a native window lookup on ordinary unequipped frames.
+    if (Action.State!=Phase::Stowed || WindowGate.AwaitNeutral ||
+        PC.WasInputKeyJustPressed(EquipKey) || PC.WasInputKeyJustPressed(EKeys::Gamepad_DPad_Up))
+    {
+        bool Replayed=false;
+        if (WindowGate.AwaitNeutral)
+        {
+            for (const FKey& Key : {EquipKey,CoreBindings ? EKeys::LeftMouseButton : D.Shutter,
+                EKeys::RightMouseButton,EKeys::Gamepad_DPad_Up,EKeys::Gamepad_LeftTrigger,EKeys::Gamepad_RightTrigger})
+                if (PC.IsInputKeyDown(Key) || PC.WasInputKeyJustPressed(Key)) { Replayed=true; break; }
+        }
+        const auto Decision=WindowGate.Sample(HasFieldWindow(),Replayed);
+        if (Decision==ForegroundGate::Decision::Cancel)
+        {
+            Interrupt();
+            Latched.Reset();
+        }
+        if (Decision!=ForegroundGate::Decision::Process) return;
+    }
 #if WITH_EDITOR
     static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence"));
     if (Audit)

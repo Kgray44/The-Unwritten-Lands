@@ -268,6 +268,39 @@ def route(world,pc,pawn,kit):
     check(0,False)
     assert kit.verified_prints==2 and not gs.is_game_paused(world)
 
+    if "-FieldFocusLoss" in args:
+        assert "-FieldEdges" in args and pc.local_walk_state().solo
+        before = kit.verified_prints
+        yield from tap("C")
+        yield .48
+        yield from tap("RightMouseButton")
+        yield .8
+        check(4,"-FreeGaze" not in args)
+        key("Background",True)
+        yield .5
+        check(0,False)
+        assert not kit.prop.is_visible()
+        key("C",True)
+        key("LeftMouseButton",True)
+        yield .2
+        key("Background",False)
+        yield .25
+        check(0,False)
+        # A fresh equip edge is still suppressed until the shutter is up.
+        key("C",False)
+        yield .1
+        yield from tap("C")
+        check(0,False)
+        key("LeftMouseButton",False)
+        yield .35
+        yield from tap("C")
+        yield .45
+        check(2,False)
+        yield from tap("C")
+        yield .5
+        check(0,False)
+        assert kit.verified_prints==before
+        u.log("FIELD_FOCUS PASS simulated foreground recovery")
     if "-FieldPad" in args:
         assert "-FieldEdges" in args
         before = kit.verified_prints

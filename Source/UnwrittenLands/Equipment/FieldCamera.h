@@ -140,6 +140,9 @@ public:
     }
     // Opt in only after registering logical Equip (C) and Shutter (LMB).
     void UseCoreBindings(bool Active) { CoreBindings=Active; }
+#if WITH_EDITOR
+    void SimulateBackground(bool Lost) { TestBackground=Lost; }
+#endif
     UFUNCTION(BlueprintPure, Category="Equipment") bool GripTargets(FVector& Left, FVector& Right, float& Weight) const;
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -168,6 +171,11 @@ private:
     void EndFinderFrame();
     UPROPERTY(Transient) TObjectPtr<USoundWave> Click;
     TSet<FKey> Latched;
+#if WITH_EDITOR
+    bool TestBackground=false;
+#endif
+    FieldKit::ForegroundGate WindowGate;
+    bool HasFieldWindow() const;
     uint32 Prediction = 0;
     uint64 ShutterFrame = 0;
     void Rendered(class FViewport* Viewport);

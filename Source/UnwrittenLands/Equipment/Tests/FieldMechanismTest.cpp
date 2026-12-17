@@ -36,6 +36,24 @@ int main()
             assert(M.Eye==0. || M.Lift==1.);
         }
     }
+    ForegroundGate Window;
+    using Decision=ForegroundGate::Decision;
+    assert(Window.Sample(true,true)==Decision::Process);
+    for (auto Request : {Intent::Held,Intent::Raised})
+    {
+        Mechanism M;
+        M.Set(Request);
+        M.Advance(0.,true);
+        const auto Ticket=M.Start(Phase::Capturing);
+        assert(Window.Sample(false,true)==Decision::Cancel);
+        M.Interrupt();
+        assert(M.State==Phase::Stowed && !M.Finish(Ticket));
+        assert(Window.Sample(false,false)==Decision::Ignore);
+        for (int I=0; I<100; ++I) assert(Window.Sample(true,true)==Decision::Ignore);
+        assert(Window.Sample(false,true)==Decision::Ignore);
+        assert(Window.Sample(true,false)==Decision::Ignore);
+        assert(Window.Sample(true,true)==Decision::Process);
+    }
     PrintHistogram Histogram;
     const uint8_t Colors[]={0,0,0,255, 255,255,255,0, 0,0,255,0, 0,255,0,1, 255,0,0,5, 1,1,1,255};
     assert(Histogram.ReadBGRA(Colors,sizeof Colors));
