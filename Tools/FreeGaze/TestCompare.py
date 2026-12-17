@@ -15,6 +15,15 @@ class SessionTests(unittest.TestCase):
         _, rows, _, command = check_capture(io.StringIO(self.profile), session(self.log))
         self.assertEqual((len(rows), command), (12, "-shorewalk"))
 
+    def test_ambiguous_consumed_counter(self):
+        for column in ("GazeCalls", "GameThreadTime", "GPUMem/LocalUsedMB", "DrawCall/Rock"):
+            data = self.profile.replace("FrameTime", "FrameTime,"+column+","+column)
+            if column.startswith("DrawCall/"):
+                check_capture(io.StringIO(data), session(self.log))
+            else:
+                with self.assertRaises(ValueError):
+                    check_capture(io.StringIO(data), session(self.log))
+
     def test_invalid_log(self):
         for bad in (self.log.replace("False", "True"), self.log.replace("11", "10"), self.log*2,
                     self.log.replace("Frames : 12", "Frames : 13"), self.log.replace("PASS", "FAIL")):

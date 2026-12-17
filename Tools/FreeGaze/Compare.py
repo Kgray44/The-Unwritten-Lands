@@ -9,7 +9,9 @@ from pathlib import Path
 from statistics import fmean
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from FrameAudit import audit, capture, summary
+from FrameAudit import TIMES, GAUGES, audit, capture, summary
+
+LOCAL = re.compile(r"gaze|wandererpose|explorerpose|bootcontact|wanderercloth", re.I)
 
 
 def session(text):
@@ -37,7 +39,9 @@ def check_capture(source, record):
     uid, count = record
     if count!=len(rows) or any(line.strip() for line in stream):
         raise ValueError("Profile size mismatch or trailing data")
-    if len(set(header))!=len(header) or any(len(row)>len(header) for row in rows):
+    # Some UE 5.9 captures repeat unused DrawCall columns (O03).
+    observed = [k.lower() for k in header if k in ("EVENTS", *TIMES, *GAUGES) or LOCAL.search(k)]
+    if len(set(observed))!=len(observed) or any(len(row)>len(header) for row in rows):
         raise ValueError("Duplicate or missing profile columns")
     keys = [k.lower() for k in footer]
     for key in ("[csvid]", "[csvmaxfilebytesreached]", "[commandline]"):
@@ -85,7 +89,7 @@ def measure(profile, trial, record):
     rows = rows[5:-5]
     counters = {}
     for i, name in enumerate(header):
-        if not re.search(r"gaze|wandererpose|explorerpose|bootcontact|wanderercloth", name, re.I):
+        if not LOCAL.search(name):
             continue
         values = [float(row[i]) if len(row)>i and row[i] else 0. for row in rows]
         if any(x < 0 or not math.isfinite(x) for x in values):

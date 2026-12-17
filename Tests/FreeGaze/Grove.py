@@ -60,6 +60,27 @@ def places(island, origin, radius):
             raise AssertionError(f"No collidable {kind} within local route")
 
 
+def corners(pc, cam, batch, eye):
+    # FSceneView deprojects z=1 at the current view's near plane. The
+    # returned origins exercise the actual camera cache and viewport.
+    width, height = pc.get_viewport_size()
+    assert width > 0 and height > 0
+    aim = cam.get_camera_rotation()
+    yaw, pitch = math.radians(aim.yaw), math.radians(aim.pitch)
+    forward = (math.cos(yaw)*math.cos(pitch), math.sin(yaw)*math.cos(pitch), math.sin(pitch))
+    depths = []
+    for x, y in ((0, 0), (width-1, 0), (0, height-1), (width-1, height-1)):
+        origin, direction = pc.deproject_screen_position_to_world(float(x), float(y))
+        assert .99 < direction.length() < 1.01
+        delta = origin-eye
+        depth = delta.x*forward[0]+delta.y*forward[1]+delta.z*forward[2]
+        assert 0. < depth < 50., depth
+        depths.append(depth)
+        assert not batch.line_trace_component(eye, origin, False, False, False), (x, y, depth)
+    assert max(depths)-min(depths) < .05
+    return max(depths)
+
+
 def tick(dt):
     global frame, walker
     if done:
@@ -104,12 +125,17 @@ def tick(dt):
             assert math.isfinite(distance) and distance < 400.
             assert (centre-here).length() < 24.
             assert not batch.line_trace_component(centre, eye, False, False, False), (kind, i, distance)
-            samples.append((i, distance, cam.get_camera_rotation().yaw))
+            plane = corners(pc, cam, batch, eye)
+            samples.append((i, distance, plane))
         if i == 245:
             blocked = min(d for t, d, _ in samples if t < 30)
             clear = max(d for t, d, _ in samples if 70 < t < 97)
             near = max(d for t, d, _ in samples if 188 < t < 200)
             u.log(f"GAZE_OBSTACLE {kind} blocked={blocked:.1f} clear={clear:.1f} near={near:.1f}")
+            contact = max(plane for t, d, plane in samples if t < 30 and d < 285)
+            released = max(plane for t, _, plane in samples if 70 < t < 97)
+            u.log(f"GAZE_CORNERS {kind} checked={4*len(samples)} near={contact:.3f} recovered={released:.3f}")
+            assert contact <= 4.05 and released >= contact-.05
             assert blocked < 285 and clear > 285 and near < 100
             assert not pc.local_walk_state().first_person
             if leg == 1:
