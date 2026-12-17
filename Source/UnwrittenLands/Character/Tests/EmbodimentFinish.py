@@ -6,10 +6,14 @@ def selected_override(args):
     selected = [name for name in ("Hazel","Willow","Linden") if "-explorer"+name.lower() in flags]
     if "-explorerrowan" in flags and selected!=["Linden"]:
         raise ValueError("The tucked cut needs the Linden finish")
+    if "-exploreriris" in flags and selected!=["Linden"]:
+        raise ValueError("Adaptive eyes require the Linden finish")
     if not selected:
         return None
     if len(selected)!=1 or "-explorerbriar" not in flags or "-explorerclassicportrait" in flags:
         raise ValueError("Choose a single material for the Briar mesh")
+    if "-exploreriris" in flags:
+        return "M_IrisFace"
     return "M_"+selected[0]+"Face"
 
 

@@ -10,6 +10,45 @@ int main()
 {
     using namespace ExplorerDynamics;
     const double Invalid = std::numeric_limits<double>::quiet_NaN();
+    // The face uses the same 3.046 cm half-separation as the fitted pivots.
+    const double Rest = FEyeResponse::Rest;
+    FEyeResponse Eyes;
+    Eyes.Update(1., 46., 69., .1, 1., 1.);
+    assert(Eyes.Radius >= .237 && Eyes.Radius < .25);
+    assert(Eyes.Inward > .02 && Eyes.Inward < .05);
+    const double Bright = Eyes.Radius;
+    Eyes.Update(0., -12., 0., .20, 1., 1.);
+    const double Darkening = Eyes.Radius - Bright;
+    assert(Darkening > 0. && Eyes.Inward < .009);
+    Eyes.Update(0., -12., 0., 30., 1., 1.);
+    const double Dark = Eyes.Radius;
+    assert(Dark > .43 && Dark < .46);
+    Eyes.Update(1., 46., 0., .20, 1., 1.);
+    assert(Dark-Eyes.Radius > 2.*Darkening);
+    for (int Rate : {5,10,30,60,120})
+    {
+        FEyeResponse Partition, Single;
+        for (auto* Item : {&Partition,&Single}) Item->Update(1., 60., 0., .1, 1., 1.);
+        for (int i=0; i<Rate; ++i) Partition.Update(.04, 40., 100., 1./Rate, 1., 1.);
+        Single.Update(.04, 40., 100., 1., 1., 1.);
+        assert(std::abs(Single.Radius-Partition.Radius)<1.e-10);
+        assert(std::abs(Single.Inward-Partition.Inward)<1.e-10);
+        assert(Single.Inward>.030 && Single.Inward<.031);
+        assert(Single.Radius>Bright && Single.Radius<Dark);
+    }
+    for (double Bad : {0., -1., Invalid})
+    {
+        FEyeResponse Initial;
+        Initial.Update(1., 75., 80., Bad, 1., 1.);
+        assert(Initial.Radius == Rest && Initial.Inward == 0.);
+        Initial.Update(Bad, Bad, Bad, .1, 0., 0.);
+        assert(Initial.Radius == Rest && Initial.Inward == 0.);
+    }
+    Eyes.Update(1., 12., .01, 3., 1., 1.);
+    assert(Eyes.Inward<=.05 && Eyes.Inward>.049);
+    Eyes.Update(Invalid, Invalid, Invalid, .1, Invalid, Invalid);
+    assert(Eyes.Radius == Rest && Eyes.Inward == 0.);
+    std::printf("EXPLORER_EYES PASS bright=%.3f dark=%.3f close/far, release, invalid, 5-120 Hz\n", Bright, Dark);
     assert(SoleDepth(false, 30., 0.)==0.);
     assert(SoleDepth(true, Invalid, 20.)==0.);
     assert(SoleDepth(true, 25., Invalid)==0.);

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "ExplorerDynamics.h"
 #include "ExplorerWardrobe.generated.h"
 
 class AIsland;
@@ -109,6 +110,19 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Portrait")
     FExplorerAppearance Appearance;
 
+    // Optional material channels. One is pupil radius offset, the other
+    // counter-rotates the eyes about their own pivots for close targets.
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Portrait")
+    bool bAdaptiveEyes = false;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Portrait", meta=(ClampMin="0", ClampMax="1"))
+    float LightResponse = 1.f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Portrait", meta=(ClampMin="0", ClampMax="1"))
+    float NearFocus = 1.f;
+    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Transient, Category="Portrait")
+    float PupilRadius = .3175f;
+    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Transient, Category="Portrait")
+    float ConvergenceDegrees = 0.f;
+
     UFUNCTION(BlueprintCallable, Category="Portrait")
     void SetAppearance(const FExplorerAppearance& NewLook);
 
@@ -169,6 +183,7 @@ protected:
     virtual void TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick) override;
 
 private:
+    ExplorerDynamics::FEyeResponse EyeResponse;
     FExplorerAppearance AuthoredLook;
     TWeakObjectPtr<USkeletalMeshComponent> Body;
     TWeakObjectPtr<UExplorerGear> Gear;

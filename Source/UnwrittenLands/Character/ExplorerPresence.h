@@ -22,6 +22,7 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick) override;
     void SetPortrait(bool bEnable, bool bDetail = false);
+    float PortraitDistanceCm() const;
     void PreviewCamera(float DistanceCm, float ShoulderCm, bool bSteady);
     void RestoreCamera();
 private:

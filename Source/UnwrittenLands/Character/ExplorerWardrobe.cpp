@@ -3,6 +3,7 @@
 #include "ExplorerDrape.h"
 #include "ExplorerGear.h"
 #include "ExplorerExpression.h"
+#include "ExplorerPresence.h"
 #include "GameFramework/PlayerState.h"
 #include "../Horizon.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -656,6 +657,9 @@ void UExplorerWardrobe::ResetExposure(float InitialWetness)
     if (Hair) *Hair=FExplorerHair{};
     GazeDegrees=FVector2D::ZeroVector;
     LidTension=GreetingSmile=0.f;
+    EyeResponse={};
+    PupilRadius=float(EyeResponse.Radius);
+    ConvergenceDegrees=0.f;
     LastShadeQuery=-1.;
     bShaded=false;
     if (Mantle)
@@ -699,6 +703,8 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
         // same cue as the spine, including the delayed companion response.
         FVector2D Aim=FVector2D::ZeroVector;
         double Greeting=0.;
+        double FocusCm=0.;
+        bool bFreeLook=true;
         bool bIdle=false;
         if (const auto* Gestures=GetOwner()->FindComponentByClass<UExplorerExpression>())
         {
@@ -712,6 +718,17 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
                          FMath::SmoothStep(0.,.55,State.EndSeconds-Air.ServerSeconds);
             const double Cue=State.StartSeconds+
                 (bLook && State.Invitation==EExplorerInvitation::SharedView ? .32 : 0.);
+            if (bAdaptiveEyes)
+            {
+                bFreeLook=State.Gesture==EExplorerGesture::Idle;
+                if (Air.ServerSeconds>=Cue && Air.ServerSeconds<State.EndSeconds && IsValid(State.Partner))
+                {
+                    if (bLook || bPortrait || State.Gesture==EExplorerGesture::Point)
+                        FocusCm=FVector::Dist(Portrait->GetComponentLocation(),State.FocusPoint);
+                    else if (State.Gesture==EExplorerGesture::HighFive || State.Gesture==EExplorerGesture::Greeting)
+                        FocusCm=FVector::Dist(Here,State.Partner->GetActorLocation());
+                }
+            }
             if ((bLook || bPortrait || State.Gesture==EExplorerGesture::Point) &&
                 Air.ServerSeconds>=Cue && Air.ServerSeconds<State.EndSeconds)
             {
@@ -742,9 +759,22 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
         const double Narrow=FMath::Clamp(Air.Rain*(.101+.071*Headwind)+.092*Glare,0.,.19);
         LidTension=float(FMath::Lerp(double(LidTension),Narrow,1.-FMath::Exp(-Seconds/.32)));
         GreetingSmile=float(FMath::Lerp(double(GreetingSmile),Greeting,1.-FMath::Exp(-Seconds/.126)));
-        Face->SetVectorParameterValue(TEXT("FaceMotion"),FLinearColor(LidTension,GreetingSmile,0.f));
+        if (bAdaptiveEyes)
+        {
+            // Only the owner's explicit standalone portrait uses the lens.
+            // Shared poses use a replicated target or the accepted partner.
+            if (bFreeLook && GetOwner()->GetNetMode()==NM_Standalone)
+                if (const auto* Lens=GetOwner()->FindComponentByClass<UExplorerEyesTrial>())
+                    FocusCm=Lens->PortraitDistanceCm();
+            EyeResponse.Update(SunExposure,Air.Climate.Elevation,FocusCm,Seconds,LightResponse,NearFocus);
+            PupilRadius=float(EyeResponse.Radius);
+            ConvergenceDegrees=float(FMath::RadiansToDegrees(EyeResponse.Inward));
+        }
+        Face->SetVectorParameterValue(TEXT("FaceMotion"),FLinearColor(LidTension,GreetingSmile,
+            bAdaptiveEyes ? float(EyeResponse.Radius-ExplorerDynamics::FEyeResponse::Rest) : 0.f));
         Face->SetVectorParameterValue(TEXT("Gaze"),FLinearColor(
-            FMath::DegreesToRadians(GazeDegrees.X),FMath::DegreesToRadians(GazeDegrees.Y),Phase));
+            FMath::DegreesToRadians(GazeDegrees.X),FMath::DegreesToRadians(GazeDegrees.Y),Phase,
+            bAdaptiveEyes ? float(EyeResponse.Inward) : 0.f));
         const FVector Head=Portrait->GetComponentLocation();
         const float Dip=Air.Water.Valid ? FMath::Clamp(float(Air.Water.SurfaceZ-Head.Z+5.)*.12f,0.f,1.f) : 0.f;
         HairWetness=float(ExplorerDynamics::Wetness(HairWetness,1.,Seconds,

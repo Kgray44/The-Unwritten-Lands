@@ -11,6 +11,7 @@ MESH = "SM_WandererHead"
 HAZEL = "M_HazelFace"
 WILLOW = "M_WillowFace"
 LINDEN = "M_LindenFace"
+IRIS = "M_IrisFace"
 
 
 def portrait_material(u, tools, texture, name=MATERIAL):
@@ -47,7 +48,7 @@ def portrait_material(u, tools, texture, name=MATERIAL):
     # Keep the earlier response at zero and expose the new finish in the
     # Material Instance editor. It never changes world lighting or exposure.
     diffuse = node("ScalarParameter", parameter_name="FiberDiffusion",
-                   default_value=1. if name in ("M_BriarFace", HAZEL, WILLOW, LINDEN) else 0.)
+                   default_value=1. if name in ("M_BriarFace", HAZEL, WILLOW, LINDEN, IRIS) else 0.)
     finish = {"Softness": (diffuse, "")}
     local = node("PreSkinnedPosition")
     acting = vector("FaceMotion")
@@ -62,7 +63,7 @@ return lerp(lerp(dry, sheen, rain), .165, Regions.g);
     gloss = finish
     reflection = normal_detail = ""
     fiber, arc = {}, {}
-    if name in (HAZEL, WILLOW, LINDEN):
+    if name in (HAZEL, WILLOW, LINDEN, IRIS):
         from EmbodimentHazel import HAZEL_SKIN, HAZEL_MASK, HAZEL_SWEEP
         interp = node("VertexInterpolator")
         assert lib.connect_material_expressions(local, "", interp, "")
@@ -70,13 +71,13 @@ return lerp(lerp(dry, sheen, rain), .165, Regions.g);
                       Width=(node("ScalarParameter", parameter_name="BrowHalfWidthCm", default_value=.305), ""),
                       BrowStrength=(node("ScalarParameter", parameter_name="BrowDensity", default_value=.94), ""))
         skin_code, mask_code, sweep_code, offset = HAZEL_SKIN, HAZEL_MASK, HAZEL_SWEEP, "comb + "
-        if name in (WILLOW, LINDEN):
+        if name in (WILLOW, LINDEN, IRIS):
             from EmbodimentWillow import WILLOW_SKIN, WILLOW_ROUGHNESS, WILLOW_SWEEP
             skin_code += WILLOW_SKIN
             sweep_code = WILLOW_SWEEP
             roughness = WILLOW_ROUGHNESS
             gloss = dict(Bind=(interp, ""), Chart=(chart, ""))
-            if name == LINDEN:
+            if name in (LINDEN, IRIS):
                 from EmbodimentLinden import LINDEN_ARC, LINDEN_GLOSS, LINDEN_NORMAL, LINDEN_REFLECTION
                 arc = dict(Inset=(node("ScalarParameter", parameter_name="TempleInsetCm", default_value=.52), ""))
                 fiber = dict(Diffusion=(node("ScalarParameter", parameter_name="LockDiffusion", default_value=1.), ""))
@@ -85,6 +86,17 @@ return lerp(lerp(dry, sheen, rain), .165, Regions.g);
                 reflection, normal_detail = LINDEN_REFLECTION, LINDEN_NORMAL
                 roughness = WILLOW_ROUGHNESS.replace("return lerp(", LINDEN_GLOSS+"return lerp(")
                 assert roughness.count(LINDEN_GLOSS)==1
+    gaze = node("VectorParameter", parameter_name="Gaze", default_value=u.LinearColor(0,0,0,0))
+    pupil = "float pupil = smoothstep(.285,.35,r);"
+    rotations = "float2 s = sin(Angles.xy), c = cos(Angles.xy);"
+    if name == IRIS:
+        # Two unused components of existing vector uniforms, one extra
+        # material connection. Retain the iris rim and all non-eye regions.
+        arc.update(Vergence=(gaze, "A"))
+        pupil = """float edge = clamp(Acting.b,-.08,.131);
+float pupil = smoothstep(.285+edge,.35+edge,r);"""
+        rotations = """float2 gazeXY = float2(Angles.x-sign(LocalCm.y)*clamp(Vergence,0.,.05),Angles.y);
+float2 s = sin(gazeXY), c = cos(gazeXY);"""
     connect("Complexion, limbal ring, iris and layered hair", props.MP_BASE_COLOR, """
 float rain = saturate(Damp);
 // Keep the atlas variation of the cheeks, lips and brow under the complexion.
@@ -93,7 +105,7 @@ float3 skin = Pigment.rgb * Complexion.rgb / float3(.70,.42,.27) * (.946 - .04*r
 // limbal ring, retaining the original radial striae as luminance.
 float2 tile = Chart.xy * 2048.0 - float2(512.0,368.0);
 float r = min(length(tile-float2(361.5,152.5)), length(tile-float2(148.5,363.5))) / 59.5;
-float pupil = smoothstep(.285,.35,r);
+""" + pupil + """
 float ring = 1.0 - .71*smoothstep(.78,.976,r);
 float detail = clamp(dot(Pigment.rgb,float3(12.,18.,4.)),.40,1.65);
 float3 iris = IrisTint.rgb * detail * ring * lerp(float3(1.11,.86,.54),1.0,smoothstep(.35,.63,r));
@@ -190,7 +202,7 @@ float3 expression = Axis.xyz * ((.081+.318*smile)*corner + .15*smile*pad);
 expression += smile * (right*sign(LocalCm.y)*.16*corner + Front.xyz*(.083*pad-.074*corner));
 // Rotate the two eyes independently about their fitted local pivots.
 float3 p = LocalCm.xyz - float3(7.84,sign(LocalCm.y)*3.046,4.119);
-float2 s = sin(Angles.xy), c = cos(Angles.xy);
+""" + rotations + """
 float3 v = float3(c.y*p.x-s.y*p.z,p.y,s.y*p.x+c.y*p.z);
 float3 delta = float3(c.x*v.x-s.x*v.y,s.x*v.x+c.x*v.y,v.z)-p;
 float3 rotateEye = delta.x*Front.xyz + delta.y*right + delta.z*Axis.xyz;
@@ -201,7 +213,7 @@ float3 rotateEye = delta.x*Front.xyz + delta.y*right + delta.z*Axis.xyz;
             Clump=(node("ScalarParameter", parameter_name="RainClumping", default_value=.76), ""),
             LengthCm=(node("ScalarParameter", parameter_name="TipLengthCm", default_value=.45), ""),
             Eye=(colors, "G"), LocalCm=(local, ""),
-            Angles=(node("VectorParameter", parameter_name="Gaze", default_value=u.LinearColor(0,0,0,0)), ""),
+            Angles=(gaze, ""),
             Front=(node("VectorParameter", parameter_name="Facing", default_value=u.LinearColor(1,0,0,0)), ""), **arc)
     lib.layout_material_expressions(mat)
     assert not lib.recompile_material(mat)
@@ -349,8 +361,10 @@ if __name__ == "__main__":
     options = ue.SystemLibrary.get_command_line().split()
     assert "-unattended" in options and "-AuthorWanderer" in options
     try:
-        assert len(set(options) & {"-AuthorRowan", "-AuthorLinden", "-AuthorWillow", "-AuthorHazel", "-AuthorBriarFace", "-AuthorWindwardFace"}) <= 1
-        if "-AuthorRowan" in options:
+        assert len(set(options) & {"-AuthorIris", "-AuthorRowan", "-AuthorLinden", "-AuthorWillow", "-AuthorHazel", "-AuthorBriarFace", "-AuthorWindwardFace"}) <= 1
+        if "-AuthorIris" in options:
+            author_finish(ue, IRIS)
+        elif "-AuthorRowan" in options:
             author_rowan(ue)
         elif "-AuthorLinden" in options:
             author_finish(ue, LINDEN)

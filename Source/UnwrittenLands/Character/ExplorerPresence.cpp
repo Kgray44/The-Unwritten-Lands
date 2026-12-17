@@ -198,8 +198,18 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
                         Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
                             TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_BriarFace.SM_BriarFace"));
                     if (Dress->PortraitAsset && FParse::Param(FCommandLine::Get(), TEXT("ExplorerLinden")))
-                        Dress->PortraitFinish = LoadObject<UMaterialInterface>(nullptr,
-                            TEXT("/Game/UnwrittenLands/Characters/Portrait/M_LindenFace.M_LindenFace"));
+                    {
+                        if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerIris")) &&
+                            FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/M_IrisFace")))
+                        {
+                            Dress->PortraitFinish = LoadObject<UMaterialInterface>(nullptr,
+                                TEXT("/Game/UnwrittenLands/Characters/Portrait/M_IrisFace.M_IrisFace"));
+                            Dress->bAdaptiveEyes = Dress->PortraitFinish != nullptr;
+                        }
+                        if (!Dress->PortraitFinish)
+                            Dress->PortraitFinish = LoadObject<UMaterialInterface>(nullptr,
+                                TEXT("/Game/UnwrittenLands/Characters/Portrait/M_LindenFace.M_LindenFace"));
+                    }
                     else if (Dress->PortraitAsset && FParse::Param(FCommandLine::Get(), TEXT("ExplorerWillow")))
                         Dress->PortraitFinish = LoadObject<UMaterialInterface>(nullptr,
                             TEXT("/Game/UnwrittenLands/Characters/Portrait/M_WillowFace.M_WillowFace"));
@@ -290,6 +300,13 @@ void UExplorerEyesTrial::RestoreCamera()
 
 // The optional solo fitting uses the same spring arm and right-button lens.
 // V replaces arm and socket settings itself. Never overwrite that change.
+float UExplorerEyesTrial::PortraitDistanceCm() const
+{
+    const auto* PC=PortraitOwner.Get();
+    return PC && OriginalArm>0.f && Boom.IsValid() && PC->GetViewTarget()==GetOwner() &&
+        Boom->TargetArmLength==PortraitArm && Boom->SocketOffset==PortraitSocket ? PortraitArm : 0.f;
+}
+
 void UExplorerEyesTrial::SetPortrait(bool bEnable, bool bDetail)
 {
     auto* Walker = Cast<ACharacter>(GetOwner());

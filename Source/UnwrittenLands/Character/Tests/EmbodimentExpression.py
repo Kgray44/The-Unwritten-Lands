@@ -615,6 +615,8 @@ def check(dt):
         elif stage == "consent":
             assert [o.expression.gesture for o in components] == [G.OFFERED, G.INVITED]*2
             assert all(o.expression.invitation == u.ExplorerInvitation.HIGH_FIVE for o in components)
+            if portrait_override=="M_IrisFace":
+                assert all(p.get_component_by_class(u.ExplorerWardrobe).convergence_degrees<.02 for p in pawns)
             assert all(abs(v-w) < 12 for v, w in zip(elevations(), baseline))
             assert not other_y.accept_high_five(client, other_y.expression.ticket)
             assert y.accept_high_five(pc2, y.expression.ticket)
@@ -682,6 +684,15 @@ def check(dt):
                     assert min(depth) > .9, (part,depth)
                 if wardrobe:
                     assert min(p.get_component_by_class(u.ExplorerWardrobe).greeting_smile for p in pawns)>.8
+                    if portrait_override=="M_IrisFace":
+                        inward = []
+                        for p in pawns:
+                            dress = p.get_component_by_class(u.ExplorerWardrobe)
+                            turn = dress.portrait.get_material(0).get_vector_parameter_value("Gaze").a
+                            assert abs(math.degrees(turn)-dress.convergence_degrees)<.001
+                            inward.append(round(dress.convergence_degrees,4))
+                        assert len(inward)==4 and min(inward)>1.51 and max(inward)<1.79, inward
+                        u.log(f"EMBODY_NEAR accepted={inward}")
                 next_step("release", .44)
             else:
                 assert min(gaps)>12.
@@ -690,6 +701,9 @@ def check(dt):
         elif stage == "settled":
             assert all_are(G.IDLE)
             assert all(abs(v-w) < 12 for v, w in zip(elevations(), baseline))
+            if portrait_override=="M_IrisFace":
+                assert all(p.get_component_by_class(u.ExplorerWardrobe).convergence_degrees<.08 for p in pawns)
+                u.log("EMBODY_NEAR PASS delayed until accepted, four copies focused and released")
             # Swap initiator, then cancel after the arm starts moving.
             assert y.offer_high_five(pc2, a) and x.accept_high_five(pc, x.expression.ticket)
             next_step("obstruct" if "-BlockHighFive" in args else "break_contact", .83)

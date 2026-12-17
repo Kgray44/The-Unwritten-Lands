@@ -131,7 +131,7 @@ def tick(dt):
             assert math.isfinite(shift) and shift <= 2.501
             samples.append(wet)
             if index % 24 == 0:
-                if portrait_override=="M_LindenFace":
+                if portrait_override in ("M_LindenFace","M_IrisFace"):
                     face = wardrobe.portrait.get_material(0)
                     inset = face.get_scalar_parameter_value("TempleInsetCm")
                     diffusion = face.get_scalar_parameter_value("LockDiffusion")

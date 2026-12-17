@@ -18,6 +18,35 @@ inline double Wetness(double Initial, double Rain, double Seconds, double Uptake
     return std::clamp(Wet + (Supply/Rate - Wet) * -std::expm1(-Rate * Seconds), 0., 1.);
 }
 
+// Art-directed radius in iris units and inward yaw in radians per eye.
+// Ambient daylight survives shade. The direct term already includes clouds,
+// rain and sun occlusion. No second trace, time source or weather system.
+struct FEyeResponse
+{
+    static constexpr double Rest = .3175;
+    double Radius = Rest;
+    double Inward = 0.;
+    bool Started = false;
+
+    void Update(double Direct, double Altitude, double DistanceCm, double Dt,
+                double Adaptation, double Convergence)
+    {
+        if (!(Dt>0.) || !std::isfinite(Dt)) return;
+        const auto Unit = [](double X){return std::isfinite(X) ? std::clamp(X,0.,1.) : 0.;};
+        const double Sky = Unit((Altitude+6.)/27.);
+        const double Light = std::sqrt(.29*Sky+.71*Unit(Direct));
+        const double Gain = Unit(Adaptation);
+        const double Target = Rest+Gain*(.448-.210*Light-Rest);
+        // Quick contraction, slower recovery. Seed directly at spawn.
+        Radius = Started && Gain>0. ? Radius+(Target-Radius)*-std::expm1(-Dt/(Target<Radius ? .23 : 1.16)) : Target;
+        Started = true;
+        const double Strength = Unit(Convergence);
+        const double Yaw = DistanceCm>0. && std::isfinite(DistanceCm)
+            ? Strength*std::min(.05,std::atan(3.046/DistanceCm)) : 0.;
+        Inward = Strength>0. ? Inward+(Yaw-Inward)*-std::expm1(-Dt/.098) : 0.;
+    }
+};
+
 // The sole trace can touch running water before the capsule centre does.
 // Both heights are absolute world centimetres. A bridge or dry rock above
 // the surface has zero depth, even over a deep section of a creek.

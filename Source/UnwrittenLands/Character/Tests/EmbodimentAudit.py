@@ -29,7 +29,7 @@ counters = (
 
 trial_flags = ("Embodiment", "ExplorerStride", "ExplorerLayers", "ExplorerBody", "ExplorerPack",
                "ExplorerOutfit", "ExplorerExpression", "ExplorerNoCloak", "ExplorerClassicPortrait", "ExplorerBriar",
-               "ExplorerHazel", "ExplorerWillow", "ExplorerLinden", "ExplorerRowan", "ExplorerRidge", "PortraitCost", "ExplorerShots")
+               "ExplorerHazel", "ExplorerWillow", "ExplorerLinden", "ExplorerRowan", "ExplorerIris", "ExplorerRidge", "PortraitCost", "ExplorerShots")
 
 
 def trial_options(stream):
@@ -127,6 +127,7 @@ if __name__ == "__main__":
                       help="Compare two identical Briar outfits with the Hazel material on the second")
     mode.add_argument("--willow", action="store_true",
                       help="Compare the Hazel and Willow materials on matched Briar outfits")
+    mode.add_argument("--iris", action="store_true", help="Compare eye response on the same Rowan cut")
     mode.add_argument("--rowan", action="store_true", help="Compare fitted cuts with the same Linden finish")
     mode.add_argument("--linden", action="store_true",
                       help="Compare Willow and Linden on matched Briar outfits")
@@ -142,7 +143,7 @@ if __name__ == "__main__":
     runs = [measure(path) for path in (args.baseline, args.candidate)]
     if runs[0][0]["context"] != runs[1][0]["context"]:
         parser.error("Different route flags or capture contexts")
-    finish_check = args.hazel or args.willow or args.linden or args.rowan
+    finish_check = args.hazel or args.willow or args.linden or args.rowan or args.iris
     if args.wardrobe or args.portraits or args.classic or args.briar or finish_check or args.ridge:
         close = finish_check and "PortraitCost" in runs[0][0]["character"]
         if not close and "PairAudit" not in runs[0][0]["context"]["flags"]:
@@ -168,6 +169,10 @@ if __name__ == "__main__":
                 baseline.append("ExplorerLinden")
                 candidate = baseline + ["ExplorerRowan"]
                 materials = ("M_LindenFace",)*2
+            if args.iris:
+                baseline += ["ExplorerLinden","ExplorerRowan"]
+                candidate = baseline + ["ExplorerIris"]
+                materials = ("M_LindenFace","M_IrisFace")
             if args.ridge:
                 baseline.append("ExplorerWillow")
                 candidate = baseline + ["ExplorerRidge"]
