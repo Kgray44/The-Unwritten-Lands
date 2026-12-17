@@ -72,8 +72,45 @@ def require_glints(command, control):
         raise ValueError("Mismatched material control")
 
 
+def require_grass(command, enabled):
+    # Companion.py uses a substring switch in the editor before starting PIE.
+    flags = [s.strip('"') for s in command.split() if "-fieldgrass" in s.lower()]
+    if flags != (["-FieldGrassControl"] if enabled else []):
+        raise ValueError("Mismatched grass control")
+    if re.search(r"-(?:MeadowChance|MeadowPace|MeadowWork|MeadowNativeLOD|StoneAudit)", command, re.I):
+        raise ValueError("Keep meadow diagnostics separate")
+
+
+def outlet_meadow(text, field_grass):
+    # Only an editor assignment is observable. Do not infer a live material.
+    controls = list(re.finditer(r"GENESIS_PAIR_CONTROL[^\r\n]*", text))
+    if field_grass:
+        islands = [m.start() for m in re.finditer(r"GENESIS_ISLAND\b", text)]
+        if (len(controls) != 1 or controls[0].group().strip() != "GENESIS_PAIR_CONTROL grass=M_FieldGrass"
+                or len(islands) != 3 or not islands[0] < controls[0].start() < islands[1]):
+            raise ValueError("Missing pre-PIE grass assignment")
+    elif controls:
+        raise ValueError("Unexpected grass assignment")
+    start = text.index("Capture started. CSV ID:")
+    stop = text.index("Capture Ended. Writing CSV")
+    opening, = re.finditer(r"GENESIS_MEADOW eye=-325/0 [^\r\n]*", text)
+    overlap, = re.finditer(r"GENESIS_PAIR_MEADOW[^\r\n]*", text)
+    settled = re.fullmatch(r"GENESIS_MEADOW eye=-325/0 tiles=48 batches=48 patches=([1-9]\d{0,5}) lod_scale=0\.70",
+                           opening.group().strip())
+    counts = re.fullmatch(r"GENESIS_PAIR_MEADOW host=(\d{1,3}) peer=(\d{1,3}) shared=(\d{1,3})",
+                          overlap.group().strip())
+    if not (settled and counts and start < opening.start() < overlap.start() < stop):
+        raise ValueError("Missing or misplaced meadow observations")
+    host, peer, shared = map(int, counts.groups())
+    if not 0 < shared <= min(host, peer):
+        raise ValueError("Invalid meadow overlap")
+    return dict(opening_patches=int(settled[1]), host=host, peer=peer, shared=shared,
+                editor_assignment="M_FieldGrass" if field_grass else None, resolved_material=None)
+
+
 def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_pulse=False,
-             drift_probe=False, fir_arm=None, view_audit=False, facet_saved=False, outlet_saved=False):
+             drift_probe=False, fir_arm=None, view_audit=False, facet_saved=False, outlet_saved=False,
+             field_grass=False):
     if log.stat().st_size > 64 << 20:
         raise ValueError("Use one bounded log")
     with log.open(encoding="utf-8-sig", errors="replace") as stream:
@@ -91,6 +128,9 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
         return found[0]
 
     command = one(r"LogInit: Command Line: (.*)")
+    require_grass(command, field_grass)
+    if field_grass and (not outlet_saved or glint_control or fir_arm is not None):
+        raise ValueError("Use the grass control with the isolated outlet route")
     FirTrial.control(command, fir_arm)
     ViewEvidence.control(command, view_audit)
     if not view_audit and ViewEvidence.TAG in text:
@@ -107,7 +147,7 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
                 or controls[0].start() <= text.index("LogInit: Command Line: ")
                 or controls[0].start() >= text.find("GENESIS_PAIR joined ")):
             raise ValueError("Missing or mixed material confirmation")
-    elif controls:
+    elif controls and not field_grass:
         raise ValueError("Unexpected material control")
     ReachEvidence.control(command, reach, shadow_pulse=shadow_pulse, drift_probe=drift_probe)
     if reach is None and "GENESIS_REACH" in text:
@@ -152,6 +192,7 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
         meadow = int(one(r"GENESIS_PAIR_MEADOW host=\d+ peer=\d+ shared=(\d+)"))
     recipe = paired_recipe(text, outlet_saved=outlet_saved, fir_trial=fir_arm is not None)
     outlet = None
+    planting = None
     if fir_arm is not None and recipe == 5:
         from . import Drainage
         if creek != dict(nodes=151, midpoints=132):
@@ -163,6 +204,7 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
             raise ValueError("Expected the isolated v5 outlet and four observers")
         from . import Drainage
         outlet = Drainage.paired(text)
+        planting = outlet_meadow(text, field_grass)
     elif drift_probe:
         if not creek_lens or recipe != 4 or glint_control or not flow_control(command) or trees != [7342]:
             raise ValueError("Expected v4 reach, margin, cloud and lens observers")
@@ -176,7 +218,7 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
                          other_batches=sorted(int(n) for name, n in counts
                                               if name not in ("SM_BoulderFit", "SM_FirNanite")),
                          creek=creek, bank=bank_receipt(command, text, creek, recipe),
-                         swash=swash, shared_meadow_tiles=meadow,
+                         swash=swash, shared_meadow_tiles=meadow, outlet_meadow=planting,
                          post_capture_lens=LensEvidence.verify(text) if creek_lens else None)
 
 
@@ -184,6 +226,7 @@ def check(log, profile, *, seen_ids=None, **options):
     capture, scene = evidence(log)
 
     def controls(line):
+        require_grass(line, False)
         require_glints(line, False)
         require_flow(line, scene["bank"] is not None)
         ReachEvidence.control(line, None)

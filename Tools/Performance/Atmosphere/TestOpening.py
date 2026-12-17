@@ -26,6 +26,35 @@ def capture():
 
 
 class TestOpening(unittest.TestCase):
+    def test_wait_alignment_does_not_cross_an_input_or_the_cut(self):
+        h, rows, records = capture()
+        h.append("Exclusive/RenderThread/EventWait")
+        for row in rows:
+            row.append("0")
+            row[1] = "20"
+        for i in (4, 6, 67, len(rows)-6):
+            rows[i][-1] = "5"
+            rows[i+1][1] = "25"
+        rows[11][-1] = ""
+        rows[12][-1] = "4.999"
+        rows[13][1] = "26"
+        report = op.analyze(h, rows, records)["wait_neighbors"]
+        all_rows = report["retained"]
+        self.assertEqual((all_rows["rows"], all_rows["at_least_25"]), (558, 4))
+        self.assertEqual(all_rows["budget_zero_at_least_25"], 1)
+        self.assertNotIn("GameThread", all_rows["waits"])
+        rt = all_rows["waits"]["RenderThread"]
+        self.assertEqual(rt["missing"], 1)
+        self.assertEqual(rt["under_5"]["following"], 1)
+        self.assertEqual(rt["at_least_5"], {"n": 2, "same": 0, "following": 2, "below_then_slow": 2})
+        sprint = report["phases"]["sprint"]
+        self.assertEqual(sprint["waits"]["RenderThread"]["at_least_5"]["following"], 1)
+        self.assertEqual(sum(v["rows"] for v in report["phases"].values()), 558)
+
+    def test_field_control_requires_outlet(self):
+        with self.assertRaises(ValueError):
+            op.check(Path("unused"), Path("unused"), field_grass=True)
+
     def test_gpu_episode_can_end_before_frame_recovery(self):
         h, rows, records = capture()
         h.append("GPUTime")

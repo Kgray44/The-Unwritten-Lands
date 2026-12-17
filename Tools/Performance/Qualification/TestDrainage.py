@@ -4,7 +4,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from . import Drainage as d
+from . import Drainage as d, Pair
 
 
 def section(key):
@@ -51,7 +51,7 @@ def fixture(seed=1166, route="ford"):
 
 class DrainageTest(unittest.TestCase):
     def test_outlet_metadata_separate_from_earlier_v5_bed(self):
-        from . import LensEvidence, Pair
+        from . import LensEvidence
         messages = ["GENESIS_DISCHARGE rate_m3_s=0.23207 sections=685 fit_ms=3.1000",
                     "GENESIS_SHINGLE count=1784", "GENESIS_GROVE SM_FirNanite count=7357 placement_ms=10",
                     "GENESIS_STONES count=3128 vertices=74 tiles=1887 radius_cm=490.1", *section("outlet")]
@@ -146,3 +146,40 @@ class DrainageTest(unittest.TestCase):
                                  (f"recipe ({seed},", "recipe (31,"), ("PASS transition", "PASS")):
                     with self.subTest(old=old), self.assertRaises(ValueError):
                         d.parse(data.replace(old, new, 1), set())
+
+
+def meadow_sample():
+    return "\n".join([
+        "GENESIS_ISLAND preview", "GENESIS_PAIR_CONTROL grass=M_FieldGrass",
+        "GENESIS_ISLAND first", "GENESIS_ISLAND second", "Capture started. CSV ID: fixture",
+        "GENESIS_MEADOW eye=-325/0 tiles=48 batches=48 patches=3829 lod_scale=0.70",
+        "GENESIS_PAIR_MEADOW host=48 peer=55 shared=39", "Capture Ended. Writing CSV"])
+
+
+class MeadowControl(unittest.TestCase):
+    def test_exact_grass_switch(self):
+        flag = "-FieldGrassControl"
+        Pair.require_grass(flag, True)
+        Pair.require_grass("-MeadowAudit", False)
+        for malformed in ("", flag.lower(), flag+" "+flag, "-Other="+flag, flag+"=1", flag+" -StoneAudit"):
+            with self.assertRaises(ValueError):
+                Pair.require_grass(malformed, True)
+        for hidden in (flag, "-x="+flag.lower(), "-MeadowChance", "-MeadowNativeLOD"):
+            with self.assertRaises(ValueError):
+                Pair.require_grass(hidden, False)
+
+    def test_opening_and_assignment(self):
+        data = meadow_sample()
+        obs = Pair.outlet_meadow(data, True)
+        self.assertEqual((obs["opening_patches"], obs["editor_assignment"]), (3829, "M_FieldGrass"))
+        self.assertIsNone(obs["resolved_material"])
+        marker = "GENESIS_PAIR_CONTROL grass=M_FieldGrass\n"
+        default = data.replace(marker, "")
+        self.assertIsNone(Pair.outlet_meadow(default, False)["editor_assignment"])
+        with self.assertRaises(ValueError):
+            Pair.outlet_meadow(data, False)
+        for bad in (default, marker+default, data+marker, data.replace("M_FieldGrass", "M_StoneGrass"),
+                    data.replace("shared=39", "shared=49"), data.replace("eye=-325", "eye=325"),
+                    data.replace("tiles=48", "tiles=47"), data.replace("patches=3829", "patches=0")):
+            with self.assertRaises(ValueError):
+                Pair.outlet_meadow(bad, True)

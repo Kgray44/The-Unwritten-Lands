@@ -101,6 +101,36 @@ def scope_coverage(header, rows):
                 render_and_rdg=paired, rdg_larger_than_render=above)
 
 
+def wait_neighbors(values, begin, end):
+    """Compare neighboring CSV rows inside one interval. Neither alignment implies causality."""
+    frame = values["FrameTime"]
+    indices = range(begin, end)
+    out = dict(rows=end-begin, at_least_25=sum(frame[i] >= 25 for i in indices), waits={})
+    budget = values.get("GPUMem/LocalBudgetMB")
+    if budget is not None:
+        out["budget_missing"] = sum(budget[i] is None for i in indices)
+        out["budget_zero"] = sum(budget[i] == 0 for i in indices)
+        out["budget_zero_at_least_25"] = sum(budget[i] == 0 and frame[i] >= 25 for i in indices)
+    for thread in ("GameThread", "RenderThread"):
+        wait = values.get(f"Exclusive/{thread}/EventWait")
+        if wait is None:
+            continue
+        # Same eligible indices for same-row and following-row observations.
+        # Intervals end one pair early so an input or excluded edge cannot leak in.
+        eligible = range(begin, end-1)
+        def counts(group):
+            return dict(n=len(group), same=sum(frame[i] >= 25 for i in group),
+                        following=sum(frame[i+1] >= 25 for i in group),
+                        below_then_slow=sum(frame[i] < 25 <= frame[i+1] for i in group))
+
+        out["waits"][thread] = dict(
+            missing=sum(wait[i] is None for i in eligible),
+            zero=counts([i for i in eligible if wait[i] == 0]),
+            under_5=counts([i for i in eligible if wait[i] is not None and 0 < wait[i] < 5]),
+            at_least_5=counts([i for i in eligible if wait[i] is not None and wait[i] >= 5]))
+    return out
+
+
 def analyze(header, rows, expected):
     marks = markers(rows, expected)
     cuts = [5, *(i for i, _ in marks[1:-1]), len(rows)-5]
@@ -233,6 +263,9 @@ def analyze(header, rows, expected):
     return dict(raw=len(rows), anchors=marks, worst_retained_raw=peak, worst_context=context,
                 scope_coverage=scope_coverage(header, rows),
                 physics_waits=physics_waits(),
+                wait_neighbors=dict(retained=wait_neighbors(values, cuts[0], cuts[-1]),
+                                    phases={name: wait_neighbors(values, a, b)
+                                            for name, a, b in zip(LABELS, cuts, cuts[1:])}),
                 before_slow=preceding(True), before_ordinary=preceding(False),
                 quiet_before_slow=preceding(True, True), quiet_before_ordinary=preceding(False, True),
                 cloud_episodes=CloudEpisodes.episodes(values, window),
@@ -247,8 +280,10 @@ def analyze(header, rows, expected):
 
 def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_mips=False,
           budget_probe=False, creek_flow=False, reach=None, glint_control=False, creek_lens=False,
-          shadow_pulse=False, drift_probe=False, fir_arm=None, facet_saved=False, outlet_saved=False):
+          shadow_pulse=False, drift_probe=False, fir_arm=None, facet_saved=False, outlet_saved=False,
+          field_grass=False):
     require(soil_arm is None or prelude is None)
+    require(not field_grass or outlet_saved)
     require(not facet_saved or drift_probe)
     require(not outlet_saved or (drift_probe and not facet_saved and not shadow_pulse))
     if view_audit:
@@ -273,7 +308,8 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         reach = "audit"
     uid, scene = Pair.evidence(log, reach=reach, glint_control=glint_control, creek_lens=creek_lens,
                                shadow_pulse=shadow_pulse, drift_probe=drift_probe, fir_arm=fir_arm,
-                               view_audit=view_audit, facet_saved=facet_saved, outlet_saved=outlet_saved)
+                               view_audit=view_audit, facet_saved=facet_saved, outlet_saved=outlet_saved,
+                               field_grass=field_grass)
     if view_audit:
         require(scene["recipe"] == 4 and scene["firs"] == 7342)
     require((scene["bank"] is not None) == creek_flow)
@@ -290,6 +326,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
         require(observers == (["-cloudmips"] if cloud_mips else []))
         BudgetEvidence.control(line, budget_probe)
         Pair.require_flow(line, creek_flow)
+        Pair.require_grass(line, field_grass)
         Pair.require_glints(line, glint_control)
         LensEvidence.control(line, creek_lens, facet_saved=facet_saved, outlet_saved=outlet_saved)
         ReachEvidence.control(line, reach, shadow_pulse=shadow_pulse, drift_probe=drift_probe)
@@ -328,6 +365,7 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     report["facet_saved"] = facet_saved
     report["fir_trial"] = scene.get("fir_trial")
     report["outlet_saved"] = outlet_saved
+    report["outlet_meadow"] = scene.get("outlet_meadow")
     report["reach"] = (scene["outlet"] if outlet_saved else
                        ReachEvidence.verify(text, reach, shadow_pulse=shadow_pulse, drift_probe=drift_probe))
     report["shadow_pulse"] = Pulse.analyze(text, header, rows, report["anchors"][1][0], shadow_pulse)
@@ -350,6 +388,7 @@ if __name__ == "__main__":
     cli.add_argument("--shadow-pulse", action="store_true", help="Require the pulse with audit and mips or --drift-probe")
     cli.add_argument("--drift-probe", action="store_true", help="Require all four 054 paired observers")
     cli.add_argument("--outlet-saved", action="store_true", help="Require v5 outlet with the four observers")
+    cli.add_argument("--field-grass", action="store_true", help="Require the 057 editor grass control on v5")
     cli.add_argument("--facet-saved", action="store_true", help="Require 055 FacetSaved with the four observers")
     cli.add_argument("--fir-arm", choices=FirTrial.ARMS, help="Select one isolated #20 fir trial")
     args = cli.parse_args()
@@ -358,7 +397,8 @@ if __name__ == "__main__":
                        prelude=args.prelude, cloud_mips=args.cloud_mips, budget_probe=args.budget_probe,
                        creek_flow=args.creek_flow, reach=args.reach, glint_control=args.glint_control,
                        creek_lens=args.creek_lens, shadow_pulse=args.shadow_pulse, drift_probe=args.drift_probe,
-                       fir_arm=args.fir_arm, facet_saved=args.facet_saved, outlet_saved=args.outlet_saved)
+                       fir_arm=args.fir_arm, facet_saved=args.facet_saved, outlet_saved=args.outlet_saved,
+                       field_grass=args.field_grass)
         print(json.dumps(result, allow_nan=False, indent=2))
     except (OSError, ValueError, IndexError, OverflowError, ZeroDivisionError, csv.Error):
         cli.error("Invalid, mismatched or unsupported Tempest capture")
