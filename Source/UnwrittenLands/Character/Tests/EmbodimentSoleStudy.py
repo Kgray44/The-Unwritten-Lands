@@ -51,7 +51,7 @@ def advance(now,pawn):
 
 
 def tick(dt):
-    global first, contacts, frames
+    global first, contacts, frames, last_checks
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>=deadline:
             u.unregister_slate_post_tick_callback(token)
@@ -81,6 +81,14 @@ def tick(dt):
             return
         motion = pawn.get_component_by_class(u.ExplorerMotion)
         if not frames:
+            assert motion.get_editor_property("fit_standing_boots")==("-ExplorerSoleFit" in args)
+            if "-ExplorerSoleFit" in args:
+                old = last_checks if stage else 0
+                assert 4<=motion.sole_checks-old<=36,(old,motion.sole_checks)
+                last_checks = motion.sole_checks
+                u.log(f"EMBODY_SOLE_CHECKS stage={stage} additional={last_checks-old}")
+            else:
+                assert motion.sole_checks==0
             contacts = motion.contacts
         assert contacts==motion.contacts and pawn.get_velocity().length()<1.
         assert pawn.character_movement.is_moving_on_ground()

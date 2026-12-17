@@ -39,6 +39,11 @@ public:
     float SlopeDegrees = 0.f;
     UPROPERTY(EditDefaultsOnly, Category="Stride", meta=(ClampMin="0", ClampMax="1"))
     float BalanceAmount = .8f;
+    // Hill boot rest geometry only. Requires the cosmetic post-pose layer.
+    UPROPERTY(EditDefaultsOnly, Category="Footing")
+    bool bFitStandingBoots = false;
+    UPROPERTY(BlueprintReadOnly, Transient, Category="Footing")
+    int32 SoleChecks = 0;
     UPROPERTY(BlueprintReadOnly, Category="Motion")
     float TorsoPitch = 0.f;
     UPROPERTY(BlueprintReadOnly, Category="Motion")

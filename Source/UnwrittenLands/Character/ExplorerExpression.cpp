@@ -1,5 +1,6 @@
 #include "ExplorerExpression.h"
 #include "ExplorerMotion.h"
+#include "ExplorerWardrobe.h"
 #include "ExplorerDynamics.h"
 
 #include "BoneContainer.h"
@@ -451,6 +452,123 @@ struct FPose
             Rotate(Parent, FQuat::FindBetweenNormals(Current, InMesh.GetSafeNormal()));
     }
 
+    // Apply a short-reach correction after the authored Control Rig.
+    // The fitted foot can still lean on one edge even though its ball
+    // socket is well positioned. Only accept a plane under both ends.
+    void FitBoot(ACharacter& Walker, USkeletalMeshComponent& Body, UExplorerMotion& Motion,
+                 FExplorerSoleContact& Contact, int32 Side, bool Idle)
+    {
+        static const FName HipNames[]={TEXT("thigh_l"),TEXT("thigh_r")};
+        static const FName KneeNames[]={TEXT("calf_l"),TEXT("calf_r")};
+        static const FName FootNames[]={TEXT("foot_l"),TEXT("foot_r")};
+        static const FName ToeNames[]={TEXT("ball_l"),TEXT("ball_r")};
+        const int32 Hip=Find(HipNames[Side]), Knee=Find(KneeNames[Side]);
+        const int32 Foot=Find(FootNames[Side]), Toe=Find(ToeNames[Side]);
+        if (Hip<0 || Knee<0 || Foot<0 || Toe<0) { Contact={}; return; }
+        UWorld* World=Walker.GetWorld();
+        const double Now=World->GetTimeSeconds();
+        const double Elapsed=Now-Contact.Previous;
+        const FVector Origin=Walker.GetActorLocation();
+        const double Yaw=Walker.GetActorRotation().Yaw;
+        if (Elapsed<0. || Elapsed>.25 || FVector::DistSquared(Origin,Contact.Origin)>25.*25. ||
+            FMath::Abs(FMath::FindDeltaAngleDegrees(Contact.Yaw,Yaw))>25.) Contact={};
+        Contact.Previous=Now;
+        const FTransform& ToWorld=Body.GetComponentTransform();
+        const FVector From=Bones[Hip].GetLocation();
+        const FVector Joint=Bones[Knee].GetLocation();
+        const FVector Pivot=Bones[Foot].GetLocation();
+        const FQuat Rotation=Bones[Foot].GetRotation();
+        const FVector Up=ToWorld.InverseTransformVectorNoScale(FVector::UpVector);
+        FQuat Target=FQuat::Identity;
+        double Vertical=0.;
+        if (Idle)
+        {
+            // Contact patches in the original Hill pattern in cm. Map
+            // each through its dominant bone, retaining idle toe flex.
+            const auto& Inverse=Body.GetSkeletalMeshAsset()->GetRefBasesInvMatrix();
+            if (!Inverse.IsValidIndex(Foot) || !Inverse.IsValidIndex(Toe)) { Contact={}; return; }
+            const double Sign=Side==0 ? 1. : -1.;
+            auto Bind=[&](int32 Bone, FVector P)
+            {
+                return Bones[Bone].TransformPosition(FVector(FMatrix(Inverse[Bone]).TransformPosition(P)));
+            };
+            const FVector Heel=Bind(Foot,FVector(Sign*14.2,-3.04,-.04));
+            const FVector Tread=Bind(Toe,FVector(Sign*16.3,12.,.07));
+            const FVector Across=Bind(Foot,FVector(Sign*14.2+1.,-3.04,-.04))-Heel;
+            const FVector Sole=(Across^(Tread-Heel)).GetSafeNormal();
+            if (Now>=Contact.Next || FVector::DistSquared(Origin,Contact.Origin)>4.*4. ||
+                FMath::Abs(FMath::FindDeltaAngleDegrees(Contact.Yaw,Yaw))>8.)
+            {
+                Contact.Normal=FVector::ZeroVector;
+                Contact.Origin=Origin;
+                Contact.Yaw=Yaw;
+                Contact.Next=Now+.32;
+                FHitResult A,B;
+                auto Floor=[&](FVector P,FHitResult& Hit)
+                {
+                    P=ToWorld.TransformPosition(P);
+                    if (P.ContainsNaN() || FVector::DistSquared2D(P,Origin)>55.*55.) return false;
+                    const FVector Offset(0.,0.,9.);
+                    FCollisionQueryParams Query(SCENE_QUERY_STAT(ExplorerSole),false,&Walker);
+                    ++Motion.SoleChecks;
+                    return World->LineTraceSingleByChannel(Hit,P+Offset,P-Offset,ECC_Visibility,Query) &&
+                        Walker.GetCharacterMovement()->IsWalkable(Hit) && Hit.ImpactNormal.Z>.78;
+                };
+                if (Floor(Heel,A) && Floor(Tread,B) && (A.ImpactNormal|B.ImpactNormal)>.985 &&
+                    FMath::Abs((B.ImpactPoint-A.ImpactPoint)|A.ImpactNormal)<.9 &&
+                    FMath::Abs((B.ImpactPoint-A.ImpactPoint)|B.ImpactNormal)<.9)
+                {
+                    Contact.Normal=(A.ImpactNormal+B.ImpactNormal).GetSafeNormal();
+                    Contact.Point=(A.ImpactPoint+B.ImpactPoint)*.5;
+                }
+            }
+            const FVector N=ToWorld.InverseTransformVectorNoScale(Contact.Normal);
+            const double Dot=N|Sole;
+            if (Dot>.88 && (N|Up)>.77)
+            {
+                const double Angle=FMath::Acos(FMath::Min(1.,Dot));
+                Target=FQuat::Slerp(FQuat::Identity,FQuat::FindBetweenNormals(Sole,N),
+                    FMath::Min(1.,FMath::DegreesToRadians(17.)/FMath::Max(Angle,.0001)));
+                const FVector Centre=Pivot+Target.RotateVector((Heel+Tread)*.5-Pivot);
+                const double Gap=(Centre-ToWorld.InverseTransformPosition(Contact.Point))|N;
+                if (FMath::Abs(Gap)<6.)
+                    Vertical=FMath::Clamp((.04-Gap)/(N|Up),-3.5,5.5);
+                else Target=FQuat::Identity;
+            }
+        }
+        else
+        {
+            Contact.Next=0.;
+            Contact.Normal=FVector::ZeroVector;
+            Contact.Origin=Origin;
+            Contact.Yaw=Yaw;
+        }
+
+        const double Alpha=1.-FMath::Exp(-FMath::Clamp(Elapsed,0.,.08)*(Idle ? 16. : 44.));
+        Contact.Turn=FQuat::Slerp(Contact.Turn,Target,Alpha);
+        Contact.Lift=FMath::Lerp(Contact.Lift,Vertical,Alpha);
+        if (FMath::Abs(Contact.Lift)<.005 && Contact.Turn.W>.99999995) return;
+        // Preserve both segment lengths. Project the knee's current
+        // bending plane onto the target ray, without moving the pelvis.
+        const double Upper=(Joint-From).Size(), Lower=(Pivot-Joint).Size();
+        const FVector To=Pivot+Up*Contact.Lift-From;
+        const double Distance=To.Size();
+        if (Upper<12. || Lower<12. || Distance<.55*(Upper+Lower)) return;
+        const FVector Ray=To/Distance;
+        const FVector Old=Joint-From;
+        FVector Bend=Old-Ray*(Old|Ray);
+        const FVector Forward=ActorToMesh.RotateVector(FVector::ForwardVector);
+        if (Bend.SizeSquared()<1. || (Bend|Forward)<0.)
+            Bend=Forward-Ray*(Forward|Ray);
+        if (!Bend.Normalize()) return;
+        const double Reach=FMath::Min(Distance,Upper+Lower-.01);
+        const double Along=.5*(Reach+(Upper*Upper-Lower*Lower)/Reach);
+        const FVector K=Ray*Along+Bend*FMath::Sqrt(FMath::Max(0.,Upper*Upper-Along*Along));
+        Align(Hip,Knee,K);
+        Align(Knee,Foot,Ray*Reach-K);
+        Rotate(Foot,(Contact.Turn*Rotation*Bones[Foot].GetRotation().Inverse()).GetNormalized());
+    }
+
     void Aim(FName Base, FName Tip, const FVector& Direction)
     {
         Align(Find(Base), Find(Tip), ActorToMesh.RotateVector(Direction));
@@ -718,9 +836,36 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
     const auto& Required = GetRequiredBones();
     if (!Required.IsValid() || Required.GetAsset() != Asset || Bones.Num() != Asset->GetRefSkeleton().GetNum()) return;
     const FQuat Basis = Body->GetComponentQuat().Inverse() * Walker->GetActorQuat();
-    // Presentation only. Feet, pelvis and root remain the evaluated IK pose.
-    if (const auto* Motion = Walker->FindComponentByClass<UExplorerMotion>();
-        Motion && Motion->IsComponentTickEnabled() && !Walker->IsPlayingRootMotion() &&
+    // Keep the authored pose unless an eligible fitted garment is
+    // visible. The optional ankle correction never moves the capsule.
+    auto* Motion=Walker->FindComponentByClass<UExplorerMotion>();
+    const bool Quiet = AtRest(Walker);
+    if (Motion && Motion->bFitStandingBoots && Motion->IsComponentTickEnabled())
+    {
+        const auto* Dress=Walker->FindComponentByClass<UExplorerWardrobe>();
+        const auto* Boots=Dress ? Dress->Boots.Get() : nullptr;
+        auto* Anim=Body->GetAnimInstance();
+        static const FName Unarmed(TEXT("ABP_Unarmed_C"));
+        const bool Eligible=IsValid(Boots) && Boots->IsVisible() && Boots->IsRegistered() &&
+            Boots->WasRecentlyRendered(.35f) && Body->GetPredictedLODLevel()<=1 &&
+            Anim && Anim->GetClass()->GetFName()==Unarmed && !Anim->IsAnyMontagePlaying() &&
+            !Walker->IsPlayingRootMotion() && !Walker->bIsCrouched;
+        if (Eligible)
+        {
+            CSV_SCOPED_TIMING_STAT_GLOBAL(WandererSoles);
+            const bool Standing=Quiet && Walker->GetCharacterMovement()->CurrentFloor.IsWalkableFloor();
+            FPose Stance{Bones, Asset->GetRefSkeleton(), Required, Basis, 1.};
+            for (int32 Side=0;Side<2;++Side)
+            {
+                auto& Sole=Soles[Side];
+                if (Standing || FMath::Abs(Sole.Lift)>.005 || Sole.Turn.W<.99999995)
+                    Stance.FitBoot(*Walker,*Body,*Motion,Sole,Side,Standing);
+                else Sole={};
+            }
+        }
+        else Soles[0]=Soles[1]={};
+    }
+    if (Motion && Motion->IsComponentTickEnabled() && !Walker->IsPlayingRootMotion() &&
         Body->GetAnimInstance() && !Body->GetAnimInstance()->IsAnyMontagePlaying())
     {
         const double Lean = Motion->TorsoPitch, Bank = Motion->TorsoRoll;
@@ -734,7 +879,6 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
     }
     const double Now = Time(Walker->GetWorld());
     const auto& State = Component->Expression;
-    const bool Quiet = AtRest(Walker);
     const bool Following = State.Gesture == Gesture::Look && State.Invitation == EExplorerInvitation::SharedView;
     const double Cue = State.StartSeconds + (Following ? .32 : 0.);
     const bool Active = Quiet && State.Gesture != Gesture::Idle && State.Gesture != Gesture::Offered &&

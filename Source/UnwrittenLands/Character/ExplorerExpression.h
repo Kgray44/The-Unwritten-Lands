@@ -58,6 +58,17 @@ struct FExplorerGestureState
     float AimPitch = 0.f;
 };
 
+// Two independent resting contacts, valid for only one mesh and idle pose.
+// The movement floor and the evaluated animation retain authority.
+struct FExplorerSoleContact
+{
+    FVector Point=FVector::ZeroVector;
+    FVector Normal=FVector::ZeroVector;
+    FVector Origin=FVector::ZeroVector;
+    double Yaw=0., Next=0., Previous=-1., Lift=0.;
+    FQuat Turn=FQuat::Identity;
+};
+
 // This instance receives the evaluated, writable pose on the game thread.
 // It neither replaces the template animation graph nor requests root motion.
 UCLASS(Transient, NotBlueprintable)
@@ -70,6 +81,7 @@ public:
     virtual void NativePostEvaluateAnimation() override;
 
 private:
+    FExplorerSoleContact Soles[2];
     FExplorerGestureState LastPose;
     double LastSample = 0.;
     double LastStrength = 0.;

@@ -40,6 +40,10 @@ def inspect(path):
         ("-abslog=", "-execcmds=", "-modelcontextprotocolport="))}
     need({"-ExplorerSoleStudy","-ExplorerCourse","-ExplorerOutfit","-ExplorerWelt","-ExplorerShots",
           "-benchmark","-fps=60"}<=flags, "Incorrect boot route")
+    if "-ExplorerSoleFit" in flags:
+        extra = re.findall(r"EMBODY_SOLE_CHECKS stage=(\d+) additional=(\d+)",s)
+        need([int(i) for i,_ in extra]==list(range(5)) and all(4<=int(v)<=36 for _,v in extra),
+             "Missing or excessive correction traces")
     views = re.findall(r"EMBODY_SOLE_VIEW stage=(\d+) yaw=(\S+) pitch=(\S+)",s)
     shots = re.findall(r'Tracing Screenshot "(ScreenShot\d+)" taken with size: 1014 x 550',s)
     need(len(views)==len(shots)==len(set(shots))==5,"Missing screenshot or view")
