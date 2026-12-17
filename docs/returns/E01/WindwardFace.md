@@ -58,17 +58,59 @@ The following sessions ran on 41de970f7ffc7a94b40c344ef5b204fbbfc5eecd on Decemb
 
 * FAIL Firth-control attempted to write a defaults-only property on the running pawn. Firth-step passed wall collision, easing, malformed input, limits, portrait and V restore. The flat-runway position check failed after three captures in a variable-step session. The first capture alone added about half a second between samples. The log did not record which position bound failed. These runs are excluded from the comparison. At ba44088 the dedicated control editor sets the class default before play and restores it once the pawn exists. The test requires a fixed clock for screenshots.
 * For the paired check use EmbodimentStrideView.py with the five trial switches and `-ExplorerCourse -FitCamera -benchmark -fps=60`. Add `-LegacyStride` only for the control. Hold sprint through third person, first person, an upward glance and a return to third person.
-* NOT RUN for the corrected sprint comparison. Admission deferred both the repeat and the independent editor game launch.
+* NOT RUN for the corrected sprint comparison after shared admission deferred the repeat.
 
 ### Viewing the results
 
 PASS Local/WindwardFace.html in Chrome at 1440 and 390 CSS pixels wide, including all seven sections and 51 still references. Verified video playback, press-and-hold haircut and weather comparisons at matching camera cues, the three color command generators and sample presets, reset and shoulder switching. Captures, launcher files and the gallery are local only. Local/PlayWanderer.cmd requests Core's shared Unreal window for the solo editor preview. It yields if another game or build has priority. Keep this separate from the packaged launcher.
 
+PASS local game startup in WandererCheck20261217-030829 on 6113eb2. Used the local launcher with `--check`, `-game -RenderOffscreen -unattended -seconds=8` and the same five switches. Confirmed the live motion and wardrobe objects on BP_ThirdPersonCharacter, SM_WindwardFace loaded and normal exit. The optional editor MCP service failed to bind the occupied local port 8000. No project setting or existing process was changed. The launcher now requests `-DisablePlugins=ModelContextProtocol` for its own process only and rejects error logs during verification. NOT RUN for this repeat.
+
 ### Paired cost
 
-Use EmbodimentBench.py with `'-MULTIHOME=127.0.0.1' -ExpectBalanced -CompanionTest -PairAudit -csvGpuStats -csvCategories=GPUMem`. Run first without the character switches, then with all except ExplorerBody, with and without ExplorerClassicPortrait. Require the exact mesh on all four copies, a closed loopback session and a matching route. Compare CSV files with EmbodimentAudit.py and `--wardrobe` or `--portraits`. Keep captures off.
+Use EmbodimentBench.py with `'-MULTIHOME=127.0.0.1' -ExpectBalanced -CompanionTest -PairAudit -csvGpuStats -csvCategories=GPUMem`. Run first without the character switches, then with all except ExplorerBody, with and without ExplorerClassicPortrait. Require the exact mesh on all four copies, a closed loopback session and a matching route. Compare CSV files with EmbodimentAudit.py and `--classic`, `--wardrobe` and `--portraits`. Keep captures off.
 
-NOT RUN after shared admission deferred the first matched editor trial. The earlier Pine-plain measurement in [The Wanderer](Wanderer.md) is a control only. It cannot establish the cost of the new outfit or hair.
+Raw local profiles are under Saved/Profiling/CSV. Gale-base and Gale-classic ran on 6113eb20af41a109e8e484ff9fd40006122a9850. All scopes below belong to the same runtime and compiled module as the film. The comparator at c469d32 recognizes the emitted GameThread prefix and rejects ambiguous columns. Verified global and qualified names, omission, wrong thread, duplicates and three mismatched pairs. The capture probe confirms the requested portrait on all four copies before the route begins, then removes itself.
+
+Development WindowsEditor 5.9.0-61469031, D3D12 SM6, RTX 5070 Laptop 621.01. The CSV system size was 640 × 480, which does not establish the two render sizes. The active plan was STAR_CITIZEN_CPU_BOOST_GAMING. Balanced [2,2,2,2,2] at possession, [3,3,3,3,3] restored, same island counts, peer in first person without the near-body trial. The existing editor chooser stayed open. Core ran its own reviews between sessions. Lease receipts were released with code 0 and contention false. No claim of complete external load isolation.
+
+Read paired values as median / p95. Five frames trimmed at each end, about 2.85 s of real time per run. Positive sample counts are in parentheses for character timers. Costs span the whole editor process with two worlds. Cloth includes skin-joint sampling, solver and visible mesh update. Shade is included in exposure. Background animation work can overlap. No separate IK, hair rendering or garment GPU timings. The very low general render and RHI thread fields are omitted as unreliable indicators of active work here.
+
+PASS the two controls with `--classic`. NOT RUN for the final portrait comparison after shared admission deferred Gale-current.
+
+### Paired capture results
+
+| Metric | Core | Outfit with earlier head |
+|---|---:|---:|
+| Measured frames | 170 | 165 |
+| Mean Hz | 59.71 | 57.84 |
+| Slowest 1% Hz | 51.77 | 44.18 |
+| Frames over 33.3 ms | 0 | 0 |
+| Frame ms | 16.668 / 17.007 | 16.673 / 19.777 |
+| Game thread ms | 13.134 / 15.278 | 13.679 / 17.239 |
+| GPU ms | 11.367 / 12.796 | 11.786 / 12.939 |
+| Process MB | 4189.4 / 4198.1 | 4197.4 / 4208.0 |
+| Local graphics use MB | 4531.8 / 4587.6 | 4531.2 / 4620.0 |
+| Local graphics budget MB | 5711.7 / 5802.3 | 5746.9 / 5792.8 |
+| Character movement ms | 0.3802 / 0.5708 | 0.4095 / 0.5430 |
+| Animation ms | 0.4405 / 0.6056 | 0.5176 / 0.8763 |
+| Parallel animation tasks ms | 1.3431 / 2.1893 | 1.1866 / 2.4724 |
+| Skinning scene extension ms | 0.2063 / 0.6099 | 0.1988 / 0.3799 |
+| WandererHair ms | absent | 0.0179 / 0.0334 (165) |
+| WandererPose ms | absent | 0.0337 / 0.0861 (165) |
+| WandererCloth ms | absent | 0.8658 / 1.4510 (165) |
+| WandererExposure ms | absent | 0.0820 / 0.1050 (40) |
+| WandererShade ms | absent | 0.0256 / 0.0708 (16) |
+| Ticks/SkeletalMeshComponent | 4 / 4 | 12 / 12 |
+| RHI/DrawCalls | 519 / 526 | 550 / 555 |
+| RHI/PrimitivesDrawn | 2,006,256 / 2,163,944 | 2,237,512 / 2,501,836 |
+
+* Gale-base, Profile(20261217_031128).csv. Travel 1477.1 cm, discrepancy 0.0 cm, host camera 325.1 cm, client camera 72.5 cm.
+* Gale-classic, Profile(20261217_031331).csv. Travel 1477.2 cm, discrepancy 0.0 cm, host camera 325.1 cm, client camera 72.5 cm.
+
+The first outfit adds 31 median draw calls and eight skeletal component ticks against Core. In that single sample the median game thread rose by .545 ms, while the frame p95 rose by 2.770 ms. Nothing in these profiles assigns the whole delta to hair. The cloak is the largest measured character-specific CPU scope. Its timer combines garment motion and mesh display.
+
+A local math check (Local/YokeNormals.py) reproduced the present collar, turned edge and clasp over 129 shoulder tilts from −4 to +4 cm. Those 1,698 vertices and 3,008 triangles move by shear. For z′ = z + s y, applying (nx, ny − s nz, nz) to the rest area normals before normalization agreed with a full triangle rebuild to within 8.3e−14 per component in double precision. The tangent axis choice also matched. This is a candidate for a future display optimization. The running build still rebuilds the normals. No measured speedup or proposal to simplify the 800 simulated triangles.
 
 ## Verification limits and rollback
 
