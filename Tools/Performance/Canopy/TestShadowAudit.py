@@ -1,7 +1,10 @@
 import json
 import unittest
 
-from ShadowAudit import ROUTES, audit, compare_views
+if __package__:
+    from .ShadowAudit import ROUTES, audit, compare_views
+else:
+    from ShadowAudit import ROUTES, audit, compare_views
 
 
 def line(t, message):

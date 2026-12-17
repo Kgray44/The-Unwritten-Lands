@@ -1,6 +1,9 @@
 import unittest
 
-from SunMotion import simulate, sample, angle
+if __package__:
+    from .SunMotion import simulate, sample, angle
+else:
+    from SunMotion import simulate, sample, angle
 
 
 class Motion(unittest.TestCase):
