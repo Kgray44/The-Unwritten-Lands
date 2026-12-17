@@ -20,10 +20,13 @@ boots = "-WadeBoots" in options
 bow_shots = "-WadeBow" in options
 shadow_probe = "-WadeShadow" in options
 return_probe = "-WadeEarlyReturn" in options
+volume_probe = "-WadeVolume" in options
 changed_shadows = []
-if shadow_probe or return_probe:
+volume_original = []
+if shadow_probe or return_probe or volume_probe:
     assert bow_shots and "-Deterministic" in options and "-benchmark" in options and "-fps=60" in options
-    assert not (shadow_probe and return_probe)
+    assert sum((shadow_probe,return_probe,volume_probe))==1
+    assert not storm and "-OpticsTrial" not in options
 bow_frames = [45.,65.,85.,100.,110.,130.]
 if bow_shots:
     assert "-unattended" in options and "-CoastShots" in options and not boots
@@ -42,9 +45,37 @@ def restore_shadows():
             part.set_cast_shadow(True)
             assert part.get_editor_property("cast_shadow")
 
+def restore_volume():
+    while volume_original:
+        film,key,color=volume_original.pop()
+        if u.SystemLibrary.is_valid(film):
+            film.set_vector_parameter_value(key,color)
+            actual=film.get_vector_parameter_value(key)
+            assert all(abs(getattr(actual,c)-getattr(color,c))<1.e-8 for c in "rgb")
+
+def compare_volume(world):
+    # Change only this PIE world's existing dynamic instance. Keep each
+    # channel's extinction fixed and leave all shadow casters enabled.
+    island=u.GameplayStatics.get_actor_of_class(world,u.Island)
+    tide,=[c for c in island.get_components_by_class(u.ProceduralMeshComponent) if c.get_name()=="Tide"]
+    film=tide.get_material(0)
+    assert isinstance(film,u.MaterialInstanceDynamic)
+    keys=("ScatterPerCm","AbsorbPerCm")
+    scatter,absorb=[film.get_vector_parameter_value(key) for key in keys]
+    assert all(getattr(v,c)>0. for v in (scatter,absorb) for c in "rgb")
+    volume_original.extend(((film,keys[0],scatter),(film,keys[1],absorb)))
+    film.set_vector_parameter_value(keys[0],u.LinearColor(*[getattr(scatter,c)*.85 for c in "rgb"],scatter.a))
+    film.set_vector_parameter_value(keys[1],u.LinearColor(*[getattr(absorb,c)+getattr(scatter,c)*.15 for c in "rgb"],absorb.a))
+    after,other=[film.get_vector_parameter_value(key) for key in keys]
+    for c in "rgb":
+        assert abs(getattr(after,c)-.85*getattr(scatter,c))<1.e-8
+        assert abs(getattr(after,c)+getattr(other,c)-getattr(scatter,c)-getattr(absorb,c))<1.e-8
+    u.log("GENESIS_WADE scatter scale=0.85 extinction=matched")
+
 def finish():
     global done, deadline
     restore_shadows()
+    restore_volume()
     done = True
     deadline = time.monotonic()+12
     if level.is_in_play_in_editor():
@@ -93,6 +124,8 @@ def tick(dt):
             stage=1
         elif stage==1 and x>5550:
             cmd("Input.-key LeftShift")
+            if volume_probe:
+                compare_volume(world)
             if shadow_probe:
                 # Isolate the local walker's surface and seabed silhouettes.
                 # Only touch live PIE components. Never edit the level or defaults.
@@ -143,6 +176,10 @@ def tick(dt):
             if peak-x>200:
                 assert deep
                 cmd("Input.-key W")
+                if volume_probe:
+                    assert len(volume_original)==2
+                    restore_volume()
+                    u.log("GENESIS_WADE volume restored")
                 if return_probe:
                     coast=u.GameplayStatics.get_actor_of_class(world,u.Island)
                     coast.set_editor_property("wade_limit",145.)
