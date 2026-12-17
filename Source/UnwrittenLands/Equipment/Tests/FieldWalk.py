@@ -1,0 +1,380 @@
+"""Run in a dedicated, leased editor with -unattended -FieldCamera -WaymarkTest."""
+import time
+import traceback
+import unreal as u
+from GenesisPlayer import player_launched
+
+args = u.SystemLibrary.get_command_line().split()
+assert {"-unattended","-FieldCamera","-WaymarkTest"} <= set(args)
+editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
+level = u.get_editor_subsystem(u.LevelEditorSubsystem)
+gs = u.GameplayStatics
+deadline = time.monotonic()+115
+done = False
+start = None
+last = None
+step = 0
+
+
+def finish(message):
+    global deadline,done
+    u.log("FIELD_WALK "+message)
+    done = True
+    deadline = time.monotonic()+8
+    if level.is_in_play_in_editor():
+        level.editor_request_end_play()
+
+
+def route(world,pc,pawn,kit):
+    def key(name,down):
+        edge = "+" if down else "-"
+        command = "FieldCamera.TestKey "+edge+name if "-FieldEdges" in args else "Input."+edge+"key "+name
+        u.SystemLibrary.execute_console_command(world,command,pc)
+    def tap(name):
+        key(name,True)
+        yield .09
+        key(name,False)
+        yield .12
+    def check(phase,first):
+        state = pc.local_walk_state()
+        u.log(f"FIELD_CHECK phase={kit.camera_phase()} first={state.first_person} prints={kit.verified_prints}")
+        assert kit.camera_phase()==phase and state.first_person==first and state.ready
+    def walk():
+        before = pawn.get_actor_location()
+        key("W",True)
+        yield .48
+        key("W",False)
+        yield .18
+        distance = (pawn.get_actor_location()-before).length()
+        u.log(f"FIELD_WALK distance={distance:.1f}")
+        assert distance > 50.
+    def shot():
+        prior = kit.verified_prints
+        yield from tap("LeftMouseButton")
+        until = time.monotonic()+7.
+        while kit.verified_prints==prior and time.monotonic()<until:
+            yield .1
+        assert kit.verified_prints==prior+1
+        assert kit.camera_phase()==4
+    def evidence():
+        if "-FieldEvidence" in args:
+            u.SystemLibrary.execute_console_command(world,"Shot",pc)
+            yield .3
+    yield .55
+    check(0,False)
+    if "-FieldFailure" in args:
+        definition = kit.get_editor_property("definition")
+        original = definition.get_editor_property("instrument")
+        assert original
+        try:
+            definition.set_editor_property("instrument",None)
+            yield from tap("C")
+            check(0,False)
+            assert not kit.prop
+        finally:
+            definition.set_editor_property("instrument",original)
+        # Exercise a transient definition remap without saving a profile.
+        equip = definition.get_editor_property("equip")
+        try:
+            definition.set_editor_property("equip",definition.get_editor_property("focus"))
+            yield from tap("C")
+            check(0,False)
+            yield from tap("F")
+            yield .45
+            check(2,False)
+        finally:
+            definition.set_editor_property("equip",equip)
+        yield from tap("RightMouseButton")
+        kit.interrupt()
+        kit.interrupt()
+        yield .45
+        check(0,False)
+        assert not kit.prop.is_visible()
+        u.log("FIELD_RECOVERY PASS missing prop and repeated interruption")
+    yield from walk()
+    for first in (False,True):
+        if first:
+            yield from tap("V")
+        check(0,first)
+        yield from tap("C")
+        yield .48
+        check(2,first)
+        assert kit.prop and kit.prop.is_visible()
+        assert kit.prop.get_editor_property("static_mesh").get_name()=="SM_FieldCamera"
+        for side in ("l","r"):
+            delta = (pawn.mesh.get_socket_location("hand_"+side)-kit.prop.get_world_location()).length()
+            u.log(f"FIELD_GRIP {side} wristCm={delta:.2f}")
+        yield from evidence()
+        key("RightMouseButton",True)
+        yield .46
+        u.log(f"FIELD_HELD inspect phase={kit.camera_phase()} fov={gs.get_player_camera_manager(world,0).get_fov_angle():.2f}")
+        key("RightMouseButton",False)
+        yield .54
+        check(4,first if "-FreeGaze" in args else True)
+        assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-39.598)<.1
+        if first:
+            pc.set_control_rotation(u.Rotator(roll=0,pitch=-17,yaw=0))
+            yield .3
+        yield from tap("F")
+        if "-FieldSound" in args:
+            assert bool(kit.silent_shutter)==first
+            yield from tap("M")
+            assert bool(kit.silent_shutter)!=first
+        yield from tap("Insert")
+        yield from evidence()
+        yield from shot()
+        if first:
+            pc.set_control_rotation(u.Rotator(roll=0,pitch=0,yaw=0))
+            yield .2
+        yield from tap("RightMouseButton")
+        yield .41
+        check(2,first)
+        yield from tap("C")
+        yield .45
+        check(0,first)
+        assert not kit.prop.is_visible()
+        yield from walk()
+    yield from tap("C")
+    yield from tap("RightMouseButton")
+    yield from tap("C")
+    yield .7
+    check(0,True)
+    yield from tap("C")
+    yield from tap("RightMouseButton")
+    yield .62
+    check(4,True)
+    yield from tap("V")
+    yield .4
+    if "-FreeGaze" in args:
+        check(4,False)
+        yield from tap("RightMouseButton")
+        yield .4
+    check(2,False)
+    yield from tap("C")
+    yield .42
+    check(0,False)
+    assert kit.verified_prints==2 and not gs.is_game_paused(world)
+
+    if "-FieldPad" in args:
+        assert "-FieldEdges" in args
+        before = kit.verified_prints
+        yield from tap("Gamepad_DPad_Up")
+        yield .45
+        check(2,False)
+        yield from tap("Gamepad_LeftTrigger")
+        yield .6
+        check(4,"-FreeGaze" not in args)
+        yield from tap("Gamepad_RightTrigger")
+        until = time.monotonic()+7.
+        while kit.verified_prints==before and time.monotonic()<until:
+            yield .1
+        assert kit.verified_prints==before+1
+        yield from tap("Gamepad_FaceButton_Right")
+        yield .4
+        check(2,False)
+        yield from tap("Gamepad_DPad_Up")
+        yield .4
+        check(0,False)
+        u.log("FIELD_PAD PASS simulated controller")
+    if "-FieldShore" in args:
+        assert pc.local_walk_state().solo
+        island = gs.get_actor_of_class(world,u.Island)
+        # Find the actual beach from the same floor used by SwashReview.
+        def floor(x):
+            sample = island.sample_environment(u.Vector(x,0,0))
+            assert sample.valid
+            return sample.floor_z
+        lo,hi = 4800.,17200.
+        assert floor(lo)>0. and floor(hi)<0.
+        for _ in range(16):
+            mid = (lo+hi)*.5
+            if floor(mid)>0.:
+                lo = mid
+            else:
+                hi = mid
+        # Place only the PIE walker on dry land. Walk through the tide
+        # normally so the real authority performs the only return teleport.
+        start_x = lo-750.
+        pawn.set_actor_location(u.Vector(start_x,0,floor(start_x)+117.),False,True)
+        pc.set_control_rotation(u.Rotator(roll=0,pitch=0,yaw=0))
+        yield 1.
+        check(0,False)
+        before = kit.verified_prints
+        normal = gs.get_player_camera_manager(world,0).get_fov_angle()
+        key("RightMouseButton",True)
+        yield .85
+        check(0,False)
+        assert gs.get_player_camera_manager(world,0).get_fov_angle()<normal-10.
+        key("RightMouseButton",False)
+        yield .85
+        assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-normal)<.2
+        yield from tap("C")
+        yield .45
+        yield from tap("RightMouseButton")
+        yield .65
+        check(4,"-FreeGaze" not in args)
+        furthest = start_x
+        waded = False
+        key("W",True)
+        try:
+            for _ in range(260):
+                yield .04
+                here = pawn.get_actor_location()
+                furthest = max(furthest,here.x)
+                if furthest-here.x>400.:
+                    break
+                if floor(here.x)<-25.:
+                    assert kit.camera_phase()==4
+                    waded = True
+            else:
+                raise RuntimeError("No deep water return on this coast")
+        finally:
+            key("W",False)
+        yield .6
+        check(0,False)
+        assert waded and not kit.prop.is_visible() and kit.verified_prints==before
+        assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-normal)<.2
+        pc.set_control_rotation(u.Rotator(roll=0,pitch=0,yaw=180))
+        yield .35
+        yield from walk()
+        u.log(f"FIELD_SHORE PASS returnCm={furthest-here.x:.1f}")
+
+    if "-FieldOptics" in args:
+        yield from tap("C")
+        yield .4
+        yield from tap("RightMouseButton")
+        yield .55
+        check(4,"-FreeGaze" not in args)
+        yield from tap("Home")
+        yield .5
+        def lens():
+            return gs.get_player_camera_manager(world,0).get_fov_angle()
+        assert abs(lens()-39.598)<.1
+        yield from shot()
+        key("RightShift",True)
+        yield .08
+        for i in range(3):
+            yield from tap("MouseScrollUp")
+        key("RightShift",False)
+        yield .65
+        yield from shot()
+        yield from tap("Home")
+        yield from tap("End")
+        yield .4
+        yield from shot()
+        yield from tap("Home")
+        for i in range(5):
+            yield from tap("MouseScrollUp")
+        yield .45
+        assert abs(lens()-26.991)<.1,lens()
+        yield from shot()
+        for i in range(6):
+            yield from tap("Z")
+        key("LeftControl",True)
+        yield .08
+        for i in range(7):
+            yield from tap("MouseScrollDown")
+        key("LeftControl",False)
+        yield .5
+        yield from shot()
+        yield from tap("Home")
+        yield .35
+        yield from shot()
+        assert abs(lens()-39.598)<.1 and kit.verified_prints==8+int("-FieldPad" in args)
+        pc.get_hud().open_field_menu()
+        yield .25
+        assert kit.camera_phase()==0
+        assert pc.get_hud().is_field_menu_open()
+        pc.get_hud().close_field_menu()
+        yield .45
+        check(0,False)
+        assert abs(lens()-90.)<.25
+        yield from walk()
+        u.log("FIELD_OPTICS PASS controls and file count")
+
+    if "-FieldFaces" in args:
+        assert "-FaceControls" in args
+        island = gs.get_actor_of_class(world,u.Island)
+        # Transient PIE copy only. Keep weather interpolation running.
+        island.set_editor_property("transition_seconds",1.5)
+        before = kit.verified_prints
+        yield from tap("C")
+        yield .4
+        if "-FieldEvidence" in args:
+            pc.set_control_rotation(u.Rotator(roll=0,pitch=-6,yaw=157))
+            yield .52
+            yield from evidence()
+            pc.set_control_rotation(u.Rotator(roll=0,pitch=0,yaw=0))
+            yield .45
+        yield from tap("RightMouseButton")
+        yield .72
+        for i,key_name in enumerate(("One","Two","Three","Four","Five")):
+            yield from tap(key_name)
+            # Sea settles at 1.8 times the 1.5 second atmosphere duration.
+            yield 3.1
+            now = gs.get_time_seconds(world)
+            sample = island.climate_at(now)
+            expected = island.get_editor_property("faces")[i]
+            assert sample.get_editor_property("title")==expected.get_editor_property("title")
+            for key_name in ("rain","wind","swell","moon","light"):
+                assert abs(sample.get_editor_property(key_name)-expected.get_editor_property(key_name))<.001
+            u.log(f"FIELD_FACE {i} {sample.get_editor_property('title')}")
+            yield from shot()
+            assert gs.get_time_seconds(world)>now
+        yield from tap("C")
+        yield .82
+        check(0,False)
+        assert kit.verified_prints==before+5
+        yield from tap("P")
+        assert pc.local_walk_state().clean_view
+        yield from tap("O")
+        yield .45
+        assert pc.local_walk_state().clean_view
+        yield from tap("P")
+        assert not pc.local_walk_state().clean_view
+        yield from walk()
+        u.log("FIELD_FACES PASS")
+
+
+def tick(dt):
+    global start,last,step
+    if done:
+        if not level.is_in_play_in_editor() or time.monotonic()>deadline:
+            u.unregister_slate_post_tick_callback(handle)
+            u.SystemLibrary.quit_editor()
+        return
+    try:
+        if player_launched():
+            finish("DEFER player")
+            return
+        if time.monotonic()>deadline:
+            raise RuntimeError("Field walk timeout")
+        world = editor.get_game_world()
+        if not world or gs.get_time_seconds(world)<1.:
+            return
+        pawn = gs.get_player_character(world,0)
+        if not pawn or not pawn.get_controller():
+            return
+        if start is None:
+            kit = pawn.get_component_by_class(u.FieldCamera)
+            assert kit
+            start = route(world,pawn.get_controller(),pawn,kit)
+        kit = pawn.get_component_by_class(u.FieldCamera)
+        state = kit.camera_phase()
+        if getattr(tick,"phase",-1)!=state:
+            tick.phase = state
+            u.log(f"FIELD_STATE phase={state} step={step} held={bool(kit.prop)}")
+        now = gs.get_time_seconds(world)
+        if last is None or now>=last:
+            step += 1
+            delay = next(start)
+            last = 0. if gs.is_game_paused(world) else now+delay
+    except StopIteration:
+        finish("PASS")
+    except Exception:
+        u.log_error(traceback.format_exc())
+        finish(f"FAIL step={step}")
+
+
+handle = u.register_slate_post_tick_callback(tick)
+level.editor_request_begin_play()
