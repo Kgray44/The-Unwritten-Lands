@@ -10,6 +10,12 @@ import unreal as u
 from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().split()
+# PowerShell may split an unquoted dotted address after '='. Refuse a
+# malformed or duplicate multihome before requesting either play world.
+if [s.lower() for s in args if s.lower().startswith("-multihome")] != ["-multihome=127.0.0.1"]:
+    if "-unattended" in args:
+        u.SystemLibrary.quit_editor()
+    raise RuntimeError("The paired trial requires one intact loopback address argument")
 assert all(flag in args for flag in ("-unattended", "-CompanionTest", "-Embodiment", "-ExplorerExpression"))
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics

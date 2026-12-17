@@ -8,6 +8,12 @@ import traceback
 import unreal as u
 
 args = u.SystemLibrary.get_command_line().split()
+# PowerShell may split an unquoted dotted address after '='. Refuse a
+# malformed or duplicate multihome before requesting either play world.
+if [s.lower() for s in args if s.lower().startswith("-multihome")] != ["-multihome=127.0.0.1"]:
+    if "-unattended" in args:
+        u.SystemLibrary.quit_editor()
+    raise RuntimeError("The paired trial requires one intact loopback address argument")
 assert all(v in args for v in ("-unattended", "-PairAudit", "-CompanionTest"))
 assert not set(args).intersection(("-ExplorerShots", "-benchmark", "-usefixedtimestep"))
 expected = "SM_WindwardFace" if "-ExplorerClassicPortrait" not in args else "SM_WandererHead"

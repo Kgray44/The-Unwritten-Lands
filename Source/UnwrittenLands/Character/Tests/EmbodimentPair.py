@@ -2,6 +2,12 @@
 import unreal as u
 
 opts = u.SystemLibrary.get_command_line().split()
+# PowerShell may split an unquoted dotted address after '='. Refuse a
+# malformed or duplicate multihome before requesting either play world.
+if [s.lower() for s in opts if s.lower().startswith("-multihome")] != ["-multihome=127.0.0.1"]:
+    if "-unattended" in opts:
+        u.SystemLibrary.quit_editor()
+    raise RuntimeError("The paired trial requires one intact loopback address argument")
 assert all(f in opts for f in ("-unattended", "-CompanionTest", "-ExplorerStride", "-ExplorerPack", "-Embodiment"))
 checked = False
 previous = 0
