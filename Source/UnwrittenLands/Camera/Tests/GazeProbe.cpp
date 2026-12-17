@@ -128,7 +128,7 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
             Camera.Release(Owner,Old) && Camera.Request(Owner,Spec,Token)==EGazePhase::Accepted &&
             Token.Generation!=Old.Generation && !Camera.Release(Owner,Old) && !Camera.Update(Owner,Old,Spec);
     }
-    if (Step==TEXT("wall") || Step==TEXT("clear"))
+    if (Step==TEXT("wall") || Step==TEXT("clear") || Step==TEXT("shelf") || Step==TEXT("roof"))
     {
         // A camera-only blocker for one jump in a disposable solo world.
         // It cannot change the capsule trajectory, pose, world assets or saved map.
@@ -147,13 +147,16 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         const FRotator Facing(0.,Pawn.GetActorRotation().Yaw,0.);
         auto* Box = NewObject<UBoxComponent>(Block,NAME_None,RF_Transient);
         Block->SetRootComponent(Box);
-        Box->InitBoxExtent(FVector(5.,200.,300.));
+        const bool Shelf = Step==TEXT("shelf"), Roof = Step==TEXT("roof");
+        const FVector Delta = Shelf ? FVector(0.,0.,12.) : Roof ? FVector(0.,0.,86.) : Facing.Vector()*50.;
+        Box->InitBoxExtent(Shelf ? FVector(160.,160.,42.) :
+            Roof ? FVector(160.,160.,20.) : FVector(5.,200.,300.));
         Box->SetGenerateOverlapEvents(false);
         Box->SetCanEverAffectNavigation(false);
         Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
         Box->SetCollisionResponseToAllChannels(ECR_Ignore);
         Box->SetCollisionResponseToChannel(ECC_Camera,ECR_Block);
-        Box->SetWorldLocationAndRotation(Pawn.GetActorLocation()+Facing.Vector()*50.,Facing);
+        Box->SetWorldLocationAndRotation(Pawn.GetActorLocation()+Delta,Facing);
         Box->RegisterComponent();
         return Box->IsRegistered();
     }

@@ -14,7 +14,13 @@ editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 settled = "-GazeSettled" in args
 barrier = "-GazeBarrier" in args
 assert not barrier or (settled and "-GazeProbe" in args and "-GazeFilm" not in args)
+barrier_frames = "-GazeBarrierFrames" in args
+assert not barrier_frames or barrier
 plane = None
+fixed_z = None
+roof_checks = []
+shelf_checks = []
+return_states = []
 checked = []
 lead = 48 if settled else 0
 count = 5*(lead+72)
@@ -57,7 +63,7 @@ def body(pawn, near):
 
 
 def tick(dt):
-    global frame, walker, captures, previous, plane
+    global frame, walker, captures, previous, plane, fixed_z
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() >= deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -93,7 +99,7 @@ def tick(dt):
             frame += 1
             return
         if frame >= count:
-            assert captures in (0, count)
+            assert captures == (29 if barrier_frames else count if "-GazeFilm" in args else 0)
             body(pawn, False)
             if settled:
                 touchdown = next(i for (i, ground, _, _), prior in zip(landing[1:], landing)
@@ -106,12 +112,20 @@ def tick(dt):
                       f"maxReach={max(reach):.2f} forwardDelta={max(reach)-min(before):.2f}")
                 assert max(reach) <= 54.1 and max(reach)-min(before) > .25, reach
                 if barrier:
+                    assert 33 <= touchdown <= 50
+                    assert any(33 <= i <= 50 and pitch < -78. and abs(i-touchdown)<=4
+                               for i, _, _, pitch in landing)
+                    assert len(roof_checks)==len(shelf_checks)==12
+                    assert len(return_states)==29 and all(return_states[:19]) and not return_states[-1]
+                    assert sum(a!=b for a,b in zip(return_states,return_states[1:]))==1
+                    u.log(f"GAZE_ANCHORS shelf={min(shelf_checks):.2f} roof={max(roof_checks):.2f} "
+                          f"restore={33+return_states.index(False)}")
                     closest = min(r[0] for r in checked)
                     margin = min(r[1] for r in checked)
                     low = min(r[2] for r in checked)
                     u.log(f"GAZE_WALL_EYE samples={len(checked)} closest={closest:.2f} "
                           f"corners={margin:.2f} low={low:.2f}")
-                    assert len(checked)==18 and 11.9 <= closest < 14 and margin > 0 and low > 49.
+                    assert len(checked)==18 and 11.9 <= closest < 14 and margin > 0 and low >= 58.9 and max(r[2] for r in checked)<=69.1
             finish("PASS")
             return
         face, index = divmod(frame, 72+lead)
@@ -122,6 +136,31 @@ def tick(dt):
         eye = cam.get_camera_location()-here
         aim = cam.get_camera_rotation()
         assert math.isfinite(eye.length()) and eye.length() < 480 and abs(aim.roll) < .1
+        if barrier and face in (0,1):
+            if i == 33:
+                fixed_z = here.z
+                cmd("FreeGaze.Check "+("shelf" if face==0 else "roof"))
+            if 34 <= i <= 45:
+                body(pawn, True)
+                relative = cam.get_camera_location().z-fixed_z
+                assert abs(here.z-fixed_z)<1.
+                width, height = pc.get_viewport_size()
+                z = [pc.deproject_screen_position_to_world(px,py)[0].z-fixed_z
+                     for px in (0.,float(width-1)) for py in (0.,float(height-1))]
+                if face == 0:
+                    # Top is at +54, enclosing the capsule centre and +48 retry.
+                    assert 65.9 <= relative < 80. and min(z)>54., (i,relative,z)
+                    shelf_checks.append(relative)
+                else:
+                    # Underside at +66. Returning to +64 would intersect the roof.
+                    assert 49. < relative <= 54.1 and max(z)<66., (i,relative,z)
+                    roof_checks.append(relative)
+                if i == 45:
+                    cmd("FreeGaze.Check clear")
+        if barrier and face==3 and 33 <= i <= 61:
+            near = bool(pawn.get_component_by_class(u.ExplorerGear).near_body)
+            body(pawn, near)
+            return_states.append(near)
         if face == 3 and settled and 10 <= i <= 60:
             if barrier:
                 if i == 32:
@@ -190,7 +229,7 @@ def tick(dt):
         previous = eye
         u.log(f"GAZE_WREN_SAMPLE {frame} {face} {eye.x:.2f} {eye.y:.2f} {eye.z:.2f} "
               f"{aim.pitch:.1f} {aim.yaw:.1f} {change:.2f} {here.x:.1f}")
-        if "-GazeFilm" in args:
+        if "-GazeFilm" in args or (barrier_frames and face==3 and 33 <= i <= 61):
             cmd("Shot")
             captures += 1
         frame += 1

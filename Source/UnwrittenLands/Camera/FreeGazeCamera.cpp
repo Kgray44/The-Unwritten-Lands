@@ -436,15 +436,53 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         };
         Sweep(Start);
         // A displaced boom can start inside a low ceiling or camera blocker.
-        // A penetrating trace's zero distance is not a valid camera centre.
-        if (Hit.bStartPenetrating) Sweep(Here);
-        if (Hit.bStartPenetrating) Sweep(Here+FVector::UpVector*(Height*.75));
+        // Do not repeat the same centre ray. A penetrating trace's zero
+        // distance is not a valid camera centre.
+        if (Hit.bStartPenetrating && !Start.Equals(Here,.01)) Sweep(Here);
+        const FVector Upper = Here+FVector::UpVector*(Height*.75);
+        if (Hit.bStartPenetrating && !Start.Equals(Upper,.01)) Sweep(Upper);
         if (Hit.bStartPenetrating)
         {
+            // The engine's minimum separation is only a candidate. Limit
+            // it to the walker and re-sweep in case a second face blocks it.
+            const double Depth = Hit.PenetrationDepth;
+            const double Cap = Capsule->GetScaledCapsuleHalfHeight()-Probe.GetSphereRadius()-1.;
+            const FVector Escaped = Start+Hit.Normal*(Depth+1.);
+            if (Depth>0. && Depth<Limit && Hit.Normal.IsNormalized() &&
+                !Escaped.ContainsNaN() && FMath::Abs(Escaped.Z-Here.Z)<=Cap)
+                Sweep(Escaped);
+            else if (Cap>Height*.75+.01)
+                Sweep(Here+FVector::UpVector*Cap);
+        }
+        if (Hit.bStartPenetrating)
+        {
+            // The normal anchors are enclosed. Reuse a safe recent view
+            // only on this walker, never across a cut or a fresh possession.
+            auto Clear = [&](const FVector& Centre)
+            {
+                CSV_CUSTOM_STAT_GLOBAL(GazeOverlaps,1,ECsvCustomStatOp::Accumulate);
+                return !Centre.ContainsNaN() && !Pawn->GetWorld()->OverlapBlockingTestByChannel(
+                    Centre,FQuat::Identity,Boom->ProbeChannel,Probe,Query);
+            };
+            bool SafeFallback = Clear(View.Location);
+            if (!SafeFallback && Last.Frame!=0 && Last.Frame+1==GFrameCounter &&
+                Travel.SizeSquared()<FMath::Square(45.) && Clear(Last.Location))
+            {
+                View.Location = Last.Location;
+                SafeFallback = true;
+            }
             Cancel();
             bReset = true;
-            Present(First);
+            const double Z = FMath::Clamp(View.Location.Z-Here.Z,-Height,Height+12.);
+            Present((View.Location-Here-FVector::UpVector*Z).SizeSquared()<FMath::Square(67.));
+            View.PerspectiveNearClipPlane = FMath::Min(4.f,View.GetFinalPerspectiveNearClipPlane());
             Last = {};
+            if (SafeFallback)
+            {
+                Last.Frame = GFrameCounter;
+                Last.Location = View.Location;
+                Last.bObstructed = true;
+            }
             return false;
         }
     }
