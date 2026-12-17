@@ -221,7 +221,7 @@ void AIsland::UpdateWakes(double Time, USpindrift* Spray)
                         Strike.Z=-LandingSpeed;
                         if (!WaterSample.IsCreek)
                             WaterSample.MeanDepth=FMath::Max(0.,WaterSample.SurfaceZ-(Location.Z-Half));
-                        Spray->Footfall(Contact,Strike,WaterSample,Weight);
+                        Spray->Footfall(*Walker,Contact,Strike,WaterSample,Weight);
                     }
                     if (FParse::Param(FCommandLine::Get(),TEXT("WadeTest")))
                     {
