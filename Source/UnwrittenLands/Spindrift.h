@@ -47,6 +47,9 @@ private:
         bool bBody=false;
     };
     TArray<FSplash> Splashes;
+    TArray<FSplash,TInlineAllocator<32>> WaterBeads;
+    FRandomStream RainWaterStream{73129};
+    float WaterCredit=0.f;
     FRandomStream ImpactStream{57511};
     float NextShoulder=0.f;
     TArray<FVector> RainVertices;
@@ -55,6 +58,7 @@ private:
     struct FRainStats
     {
         int32 Samples=0, PeakQuads=0, SoilHits=0, PlayerHits=0;
+        int32 WetQueries=0, RiverHits=0, SeaHits=0, PeakBeads=0;
         double TotalMs=0., SubmitMs=0., PeakMs=0., PeakSubmitMs=0.;
     };
     FRainStats RainStats;

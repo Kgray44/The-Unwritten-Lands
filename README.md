@@ -150,6 +150,10 @@ Under **Hydrology**, **Creek Material** uses **M_RiverOutlet** for rain rings, f
 
 In **Showcase.cmd**, press **period** once for the bend, three times from walking for a view down the hillside, or eight times for the outlet. Press **period** again after the last camera to walk.
 
+At the outlet, select **4** for Ocean Tempest. Watch the sides of the current as the wave rises, then follow the rain rings back upstream as it recedes. Select **2** for Golden Coast to inspect the waterline in clear light.
+
+In the island's **Water → Spindrift** settings, **Mouth Spray** controls how often the crest emitter looks for rising waves beside the current. **Rain Impact Rate** sets the maximum number of local water samples per second at full rain. Set it to zero to disable the extra airborne droplets while keeping the rings, ground and character splashes. On **M_RiverSurf**, **Outlet Foam Join** softens incoming foam at the crossing and **Outlet Lace Break** controls how the current breaks it into streaks.
+
 New islands trace a downhill route to an open outlet where one is available. Bends follow steep falls more closely than gentle slopes. The steady current uses the wet cross section to estimate how fast the water must travel, including local reverse currents. Rain raises the channel by up to 3 cm. Waves interact with a localized outflow in the shallows. This approximates mixing and does not simulate individual obstacles, sediment transport or a full fluid volume. Small loose stones are cosmetic. Earlier waymarks retain their original generator versions and channel layouts.
 
 Under **Water**, edit **Swell Gain**, **Choppiness** and **Shore Detail Depth** and rebuild the preview. The default 5 m band doubles wave mesh resolution in the shallows and extends across the dry edge. **SwashReach** on **MI_Lace** controls the advancing and retreating waves. Set it to zero to disable runup. Set the depth to zero for the original grid. Land, collision and saved world identity stay the same.
