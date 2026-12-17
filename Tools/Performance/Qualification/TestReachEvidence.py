@@ -17,6 +17,11 @@ class Reach(unittest.TestCase):
         bank = "GENESIS_BANK_PAIR PASS wet=1611 reverse=44 dry=3177\n"
         text = LOG.replace(STAMP, tag).replace(JOIN, bank+JOIN)+"GENESIS_LENS PASS\n"
         replays.control(flags, "audit", drift_probe=True)
+        replays.control(flags+" -CloudShadowPulse", "audit", drift_probe=True, shadow_pulse=True)
+        with self.assertRaises(ValueError):
+            replays.control(flags, "audit", drift_probe=True, shadow_pulse=True)
+        with self.assertRaises(ValueError):
+            replays.control(flags+" -CloudShadowPulse", "audit", drift_probe=True)
         self.assertEqual(replays.verify(text, "audit", drift_probe=True)["walk_ms"], [30.]*3)
         for flag in flags.split():
             for line in (flags.replace(flag, ""), flags+" "+flag):

@@ -219,11 +219,11 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
                                  and reach is None and prelude is None and soil_arm is None))
     require(not creek_lens or (not any((view_audit, cloud_mips, creek_flow, budget_probe, glint_control))
                                and reach is None and prelude is None and soil_arm is None))
-    require(not shadow_pulse or (cloud_mips and reach == "audit"))
+    require(not shadow_pulse or drift_probe or (cloud_mips and reach == "audit"))
     if drift_probe or fir_arm is not None:
         require(not drift_probe or fir_arm is None)
-        require(not any((view_audit, cloud_mips, creek_flow, budget_probe, glint_control, creek_lens,
-                         shadow_pulse)) and soil_arm is None and prelude is None and reach is None)
+        require(not any((view_audit, cloud_mips, creek_flow, budget_probe, glint_control, creek_lens))
+                and soil_arm is None and prelude is None and reach is None)
     if drift_probe:
         # One observed 054 diagnostic, with pre-join bank work and camera
         # checks after STOP. Never classify it as an ordinary paired control.
@@ -269,6 +269,8 @@ def check(log, profile, *, soil_arm=None, view_audit=False, prelude=None, cloud_
     report["view_audit_requested"] = view_audit
     report["prelude"] = elapsed
     report["cloud_mips"] = residency
+    if residency is not None:
+        residency["mask_log_positions"] = CloudMips.positions(text, records, residency["assets"]["T_CloudMask"])
     report["budget_probe"] = BudgetEvidence.verify(text, header, rows, budget_probe)
     report["bank"] = scene["bank"]
     report["recipe"] = scene["recipe"]
@@ -295,7 +297,7 @@ if __name__ == "__main__":
     cli.add_argument("--glint-control", action="store_true", help="Require the 050 in-memory Glints control")
     cli.add_argument("--creek-lens", action="store_true", help="Require the separate 052 post-capture camera checks")
     cli.add_argument("--reach", choices=ReachEvidence.ARMS, help="Select 053 audit or a separate #17 v3 build")
-    cli.add_argument("--shadow-pulse", action="store_true", help="Require the 053 pulse with --reach audit --cloud-mips")
+    cli.add_argument("--shadow-pulse", action="store_true", help="Require the pulse with audit and mips or --drift-probe")
     cli.add_argument("--drift-probe", action="store_true", help="Require all four 054 paired observers")
     cli.add_argument("--fir-arm", choices=FirTrial.ARMS, help="Select one isolated #20 fir trial")
     args = cli.parse_args()

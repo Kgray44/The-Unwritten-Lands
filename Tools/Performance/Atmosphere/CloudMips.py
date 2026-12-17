@@ -70,3 +70,40 @@ def read(text, enabled):
                             first_full_observation=full,
                             observed_tick_gap=None if full is None else full-request)
     return dict(assets=result, observer_start_ticks=frames, role_mapping=None, csv_row_offset=None)
+
+
+def positions(text, records, mask):
+    """Project log prefixes using verified CSV command anchors only.
+
+    A prefix can differ from the observer's own frame. Report both if
+    two worlds log a shared observation on consecutive ticks. Do not
+    infer the moment of GPU use, queue latency or exact world identity.
+    """
+    stamp = r"^\[[\d.:-]+\]\[\s*(\d{1,3})\]"
+    events = re.findall(stamp+r'LogCsvProfiler: Display: CSVEvent "Cmd: ((?:Input\.|CsvProfile)[^"]+)" '
+                        r'\[Frame (\d+)\]', text, re.M)
+    if (len(records) != 12 or [(int(i), key) for _, key, i in events] != records
+            or records[0][0] != 0 or records[-1][0] >= 1000):
+        return None
+    offsets = {int(prefix)-int(i) for prefix, _, i in events}
+    if len(offsets) != 1:
+        return None
+    offset, = offsets
+    tags = {}
+    for prefix, row in re.findall(stamp+r"LogTemp: Display: GENESIS_CLOUD_MIPS (view=[^\r\n]+)", text, re.M):
+        entry = SAMPLE.fullmatch(row.strip())
+        if not entry or entry[3] != "T_CloudMask":
+            continue
+        tick = int(entry[2])
+        if int(prefix)-tick not in (0, 1):
+            return None
+        tags.setdefault(tick, set()).add(int(prefix)-offset)
+
+    def at(key):
+        values = tags.get(mask[key])
+        if not values or min(values) < 0 or max(values) > records[-1][0]:
+            return None
+        return sorted(values)
+
+    return dict(command_anchors=len(events), prefix_minus_raw=offset,
+                request_near_raw=at("first_full_request"), resident_near_raw=at("first_full_observation"))

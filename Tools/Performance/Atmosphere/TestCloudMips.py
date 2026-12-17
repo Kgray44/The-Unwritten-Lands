@@ -20,6 +20,28 @@ def log(*changes):
 
 
 class CloudMips(unittest.TestCase):
+    def test_use_all_command_prefixes_without_assigning_gpu_or_world(self):
+        records = [(i*10, "Input.-key W") for i in range(11)]+[(110, "CsvProfile STOP")]
+
+        def prefix(frame):
+            return f"[2026.12.17-12.06.29:620][{frame:3d}]"
+
+        commands = [prefix(i+10)+f'LogCsvProfiler: Display: CSVEvent "Cmd: {key}" [Frame {i}]'
+                    for i, key in records]
+        stamps = [prefix(value)+"LogTemp: Display: "+m.PREFIX+event("T_CloudMask", tick, n, 9)
+                  for value, tick, n in ((54, 53, 7), (68, 68, 9), (69, 68, 9))]
+        text = "\n".join(commands+stamps)
+        mask = dict(first_full_request=53, first_full_observation=68)
+        result = m.positions(text, records, mask)
+        self.assertEqual(result["command_anchors"], 12)
+        self.assertEqual(result["request_near_raw"], [44])
+        self.assertEqual(result["resident_near_raw"], [58, 59])
+        for bad in (text.replace(commands[1], ""), text.replace(prefix(40), prefix(42)),
+                    text.replace(prefix(54), prefix(55)), text.replace(prefix(120), prefix(0))):
+            self.assertIsNone(m.positions(bad, records, mask))
+        self.assertIsNone(m.positions(text, records[:-1], mask))
+        self.assertIsNone(m.positions(text, records, dict(mask, first_full_request=5))["request_near_raw"])
+
     def test_shared_tick_and_missing_completion(self):
         request = event("T_CloudPattern", 187, 7, 9)
         full = event("T_CloudPattern", 199, 9, 9)

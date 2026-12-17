@@ -40,7 +40,7 @@ class TestOpening(unittest.TestCase):
         self.assertIsNone(op.analyze(h, rows, records)["cloud_episodes"]["tail_150"])
 
     def test_drift_is_one_diagnostic(self):
-        for k in ("creek_flow", "creek_lens", "cloud_mips", "glint_control", "view_audit", "shadow_pulse"):
+        for k in ("creek_flow", "creek_lens", "cloud_mips", "glint_control", "view_audit"):
             with self.assertRaises(ValueError):
                 op.check(Path("unused"), Path("unused"), drift_probe=True, **{k: True})
 

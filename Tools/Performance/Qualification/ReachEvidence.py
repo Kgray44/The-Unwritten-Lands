@@ -21,7 +21,8 @@ def control(command, arm, *, shadow_pulse=False, drift_probe=False):
     tokens = [t for t in flags if "-reach" in t]
     require(arm is None or arm in ARMS)
     if drift_probe:
-        require(arm == "audit" and not shadow_pulse)
+        require(arm == "audit")
+        require([t for t in flags if "-cloudshadowpulse" in t] == (["-cloudshadowpulse"] if shadow_pulse else []))
         require([t for t in flags if "-creekflow" in t] == ["-creekflowpair"])
         require(not any(t.startswith("-channel") for t in flags))
         for key in ("-creeklenspair", "-cloudmips"):
@@ -34,7 +35,7 @@ def control(command, arm, *, shadow_pulse=False, drift_probe=False):
 def verify(text, arm, *, shadow_pulse=False, drift_probe=False):
     exclude_staging(text, creek_lens=arm is None or drift_probe, shadow_pulse=shadow_pulse)
     if drift_probe:
-        require(arm == "audit" and not shadow_pulse and text.count("GENESIS_BANK_PAIR PASS ") == 1)
+        require(arm == "audit" and text.count("GENESIS_BANK_PAIR PASS ") == 1)
     if arm is None:
         require("GENESIS_REACH" not in text)
         return None
