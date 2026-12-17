@@ -25,6 +25,11 @@ if timing:
 editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level=u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs=u.GameplayStatics
+bank_version=next((int(word.split("=")[1]) for word in args.split() if word.startswith("-BankVersion=")),None)
+if bank_version is not None:
+    assert bank_version in (3,4) and not player_launched()
+    gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("new_world_version",bank_version)
+shelf_view=next((word.split("=")[1] for word in args.split() if word.startswith("-ShelfView=")),None)
 water_trials={"-EstuaryTrial":"M_Estuary","-WakeTrial":"M_CreekWake",
               "-StreamersTrial":"M_CreekStreamers","-GlintTrial":"M_CreekGlints",
               "-StormGlintTrial":"M_CreekStorm"}
@@ -101,6 +106,8 @@ def tick(dt):
             route=island.trace_creek_course()
             assert len(route)>3
             recipe=island.get_editor_property("recipe")
+            if bank_version is not None:
+                assert recipe.get_editor_property("version")==bank_version
             surface=island.get_editor_property("creek_material")
             if expected_water:
                 assert surface.get_name()==expected_water
@@ -201,6 +208,15 @@ def tick(dt):
                         if downstream<-500. and w.mean_depth>6.:
                             returns.append((downstream/math.hypot(dx,dy),q,math.degrees(math.atan2(dy,dx))))
                 widths.append(count*10)
+                if "-ShelfSurvey" in args:
+                    # Fixed world positions on both sides of every inland reach.
+                    # Include the bar toe, dry shoulder and undisturbed ground.
+                    for side in (-1,1):
+                        heights=[island.sample_environment(mid+lateral*(side*20.*j)).floor_z
+                                 for j in range(31)]
+                        assert all(math.isfinite(h) for h in heights)
+                        u.log(f"GENESIS_SHELF section={len(choices)} side={side} cm="
+                              +",".join(f"{h:.3f}" for h in heights))
                 choices.append(((a.x+b.x)**2+(a.y+b.y)**2,a,b))
             u.log(f"GENESIS_RILL reverse={reverse} width_cm={min(widths)}..{max(widths)}")
             u.log(f"GENESIS_BED digest={fingerprint.hexdigest()}")
@@ -224,6 +240,32 @@ def tick(dt):
                         tidal.append(water.surface_z)
                 assert len(tidal)>60 and max(tidal)-min(tidal)>10.
                 u.log(f"GENESIS_OUTLET sea={len(tidal)} range_cm={max(tidal)-min(tidal):.2f}")
+            if shelf_view:
+                index,side,offset=map(int,shelf_view.split(","))
+                assert 0<=index<len(choices) and side in (-1,1) and 60<=offset<=550
+                assert "-FaceControls" in args and "-CoastShots" in args
+                _,a,b=choices[index]
+                mid=(a+b)*.5
+                heading=math.atan2(b.y-a.y,b.x-a.x)
+                along=u.Vector(math.cos(heading),math.sin(heading),0.)
+                across=u.Vector(-along.y,along.x,0.)*side
+                aim=mid+across*offset
+                # Hold the same lens target even when the dry bank is cut.
+                # The course centre and sampled surface stay fixed across recipes.
+                aim.z=island.water_at(mid,now).surface_z+15.
+                eye=mid-across*340.-along*((340.+offset)*math.tan(math.radians(20.)))
+                eye.z=island.sample_environment(eye).floor_z+150.
+                stand(mid-along*760.)
+                lens=pawn.get_component_by_class(u.CameraComponent)
+                lens.set_absolute(True,True,False)
+                lens.set_world_location_and_rotation(eye,u.MathLibrary.find_look_at_rotation(eye,aim),False,True)
+                pc.toggle_clean_view()
+                island.set_editor_property("transition_seconds",4.)
+                assert island.select_face(0)
+                start=now
+                shot=0
+                stage=61
+                return
             if "-BankReview" in args:
                 if "-ShingleReview" in args:
                     stones=[c for c in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent)
@@ -448,6 +490,26 @@ def tick(dt):
         elif stage==45 and t>1.:
             u.log("GENESIS_WAKE PASS timing route")
             finish()
+        elif stage==61 and t>8.:
+            assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
+            w=island.water_at(mid,now)
+            assert w.valid and w.is_creek
+            if shot==0:
+                dry_depth=w.mean_depth
+            else:
+                assert w.mean_depth>dry_depth
+            u.log(f"GENESIS_BAR view={shelf_view} shot={shot} eye={eye} aim={aim} depth_cm={w.mean_depth:.3f}")
+            send("Shot")
+            stage=62
+        elif stage==62 and t>8.65:
+            if shot==1:
+                u.log("GENESIS_BAR PASS")
+                finish()
+                return
+            assert island.select_face(3)
+            start=now
+            shot=1
+            stage=61
         elif stage==21:
             if not views:
                 u.log("GENESIS_BANK PASS")

@@ -350,9 +350,9 @@ def populated_coast(data, check_stream=False):
     # references a material without its Nanite permutation. Check both paths.
     if re.search(r"LogMaterial: Warning: Material /Game/UnwrittenLands/.*?missing usage flag Nanite!", data):
         return False
-    # Only the stock 031 terrain has this known drainage expectation.
+    # Both stock Windward recipes have the same drainage route.
     # User-generated islands may legitimately have no downhill outlet.
-    if check_stream and "GENESIS_ISLAND digest=65c76b9b " in data:
+    if check_stream and re.search(r"GENESIS_ISLAND digest=(?:65c76b9b|6670f321) ",data):
         if not re.search(r"GENESIS_CREEK length_m=[1-9][\d.]* vertices=[1-9]\d* tris=[1-9]\d* ",data):
             return False
         if re.search(r"LogMaterial: (?:Warning|Error): .*MI?_(?:Rill|Estuary|Riverbed|Alluvium|Loam|StreamDeposits|CreekWake|CreekStreamers|CreekGlints|CreekStorm|StoneDetail)",data):

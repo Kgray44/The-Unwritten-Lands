@@ -8,6 +8,10 @@
 namespace Coast
 {
 using U32 = std::uint32_t;
+
+// Version four changes only the dry banks of the v3 watercourse.
+inline constexpr int LatestRecipe=4;
+inline constexpr bool HasCoves(int version) { return version==3 || version==4; }
 inline U32 Scramble(U32 x)
 {
     x ^= x >> 16;

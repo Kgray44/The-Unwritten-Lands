@@ -14,13 +14,13 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         TArray<FVector>& Normals,TArray<FVector2D>& UV,TArray<FVector2D>& Banks,
         TArray<FLinearColor>& Colours,TArray<FProcMeshTangent>& Tangents)
 {
-    if (!CreekMaterial || Recipe.Version!=3 || Terrain.Num()!=257*257) return;
+    if (!CreekMaterial || !Coast::HasCoves(Recipe.Version) || Terrain.Num()!=257*257) return;
     const double Start=FPlatformTime::Seconds();
     const Coast::Field Field{uint32(Recipe.Seed),FMath::Clamp(Recipe.Radius,256.f,1024.f),
                              FMath::Clamp(Recipe.Relief,10.f,150.f)};
     const auto Z=[&](int K){return Terrain[K].Z;};
     Coast::Rill Course;
-    Course.Build(Field,Coast::TraceCreek(Field,Recipe.Version,true,Z),Z);
+    Course.Build(Field,Coast::TraceCreek(Field,Recipe.Version,true,Z),Z,Recipe.Version==4);
     if (!Course.Count) return;
     CreekPitch=Course.Pitch*100.;
     const bool Render=GetNetMode()!=NM_DedicatedServer;

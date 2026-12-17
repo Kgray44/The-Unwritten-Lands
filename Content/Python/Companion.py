@@ -60,7 +60,7 @@ def island_state(world):
     batches = island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent)
     # Camera-local grass is expected to differ. Keep the exact comparison
     # for all persistent obstacles, then check overlapping tiles after motion.
-    if island.get_editor_property("recipe").get_editor_property("version") in (2,3):
+    if island.get_editor_property("recipe").get_editor_property("version") in (2,3,4):
         grass=island.get_editor_property("grass")
         batches=[b for b in batches if b.get_editor_property("static_mesh")!=grass]
     grove = sorted((b.get_editor_property("static_mesh").get_name(), b.get_instance_count())
@@ -82,7 +82,7 @@ def check_meadow(host,peer):
     samples=[]
     for world in (host,peer):
         island=gs.get_actor_of_class(world,u.Island)
-        if island.get_editor_property("recipe").get_editor_property("version") not in (2,3):
+        if island.get_editor_property("recipe").get_editor_property("version") not in (2,3,4):
             return
         tiles={}
         for batch in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent):
@@ -105,7 +105,7 @@ def check_meadow(host,peer):
 def check_bank_currents(coasts,course):
     # Midpoints alone miss backflow. Sample both margins at the same
     # server time and require the peer to agree on wetness and direction.
-    wet=reverse=0
+    wet=reverse=dry=0
     for a,b in zip(course,course[1:]):
         if b.z<130.:
             continue
@@ -119,14 +119,18 @@ def check_bank_currents(coasts,course):
             host,peer=[c.water_at(p,12.25) for c in coasts]
             assert (host.valid,host.is_creek)==(peer.valid,peer.is_creek)
             if not host.is_creek:
+                if not host.valid:
+                    left,right=[c.sample_environment(p) for c in coasts]
+                    assert left.valid and right.valid and abs(left.floor_z-right.floor_z)<.01
+                    dry+=1
                 continue
             assert abs(host.mean_depth-peer.mean_depth)<.01
             v=host.particle_velocity
             assert (v-peer.particle_velocity).length()<.01
             wet+=1
             reverse+=int(v.x*d.x+v.y*d.y < -5.*length)
-    assert wet>100 and reverse>0,(wet,reverse)
-    u.log(f"GENESIS_BANK_PAIR PASS wet={wet} reverse={reverse}")
+    assert wet>100 and reverse>0 and dry>100,(wet,reverse,dry)
+    u.log(f"GENESIS_BANK_PAIR PASS wet={wet} reverse={reverse} dry={dry}")
 
 
 def finish():
@@ -195,7 +199,7 @@ def tick(dt):
             if island_state(peer) != joined:
                 raise RuntimeError("Host and peer island, terrain or grove differ at possession")
             coasts=[gs.get_actor_of_class(w,u.Island) for w in (host,peer)]
-            if coasts[0].get_editor_property("recipe").get_editor_property("version")==3:
+            if coasts[0].get_editor_property("recipe").get_editor_property("version") in (3,4):
                 lo,hi=4800.,17200.
                 for _ in range(16):
                     mid=(lo+hi)*.5

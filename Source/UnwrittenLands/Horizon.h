@@ -243,7 +243,7 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island")
     TObjectPtr<UMaterialInterface> OceanMaterial;
-    // Optional on version 3. Clear to restore the original dry slope.
+    // Optional on versions 3 and 4. Clear to restore the original dry slope.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island|Hydrology")
     TObjectPtr<UMaterialInterface> CreekMaterial;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island|Hydrology")
@@ -289,7 +289,7 @@ public:
     TObjectPtr<UMaterialInterface> BoulderOverride;
 
     // New islands only. Existing waymarks use their own generator version.
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="1",ClampMax="3"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="1",ClampMax="4"))
     int32 NewWorldVersion=1;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="20",ClampMax="62",Units="m"))
     float MeadowRange=48.f;

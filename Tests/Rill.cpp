@@ -29,6 +29,10 @@ bool Trial(const Field& field)
     Rill r;
     r.Build(field,route,z);
     assert(r.Count==0 || (r.Count>2 && r.Count<=BendCapacity && route.Count>=2));
+    Rill bars;
+    bars.Build(field,TraceCreek(field,4,true,z),z,true);
+    assert(r.Count==bars.Count);
+    int lowered=0;
     std::map<Key,RillVertex> nodes;
     std::set<Key> cells;
     r.Cells([&](int i,int j)
@@ -40,6 +44,18 @@ bool Trial(const Field& field)
             if (nodes.count({x,y})) continue;
             const double X=x*r.Pitch,Y=y*r.Pitch;
             auto v=r.Vertex(field,X,Y,floorM(X,Y));
+            const auto shelf=bars.Vertex(field,X,Y,floorM(X,Y));
+            assert(shelf.Bed<=v.Bed && v.Bed-shelf.Bed<.42);
+            assert(shelf.Gravel==v.Gravel && shelf.Wet==v.Wet);
+            assert(shelf.VX==v.VX && shelf.VY==v.VY && shelf.Eddy==v.Eddy);
+            assert((shelf.Depth>0.)==(v.Depth>0.));
+            if (v.Depth>0.) assert(shelf.Depth==v.Depth && shelf.Bed==v.Bed);
+            if (shelf.Bed<v.Bed)
+            {
+                assert(shelf.Depth<=-.03999 && shelf.Depth>=v.Depth);
+                assert(std::hypot(X,Y)>6.);
+                lowered+=int(v.Bed-shelf.Bed>.05);
+            }
             assert(v.Depth>=-.130001 && v.Depth<=Rill::MaxDepth+1.e-6);
             assert(std::isfinite(v.Bed) && v.Gravel>=v.Wet && v.Gravel<=1.);
             assert(v.Bed<=floorM(X,Y)+1.e-8);
@@ -56,6 +72,7 @@ bool Trial(const Field& field)
     });
     if (!r.Count) { assert(nodes.empty()); return false; }
     assert(cells.size()<330000);
+    if (field.Seed==1166 && field.Radius==512.) assert(lowered>500);
     const auto& src=r.Path[0];
     const auto& mouth=r.Path[r.Count-1];
     // Cross each inland join at walking scale. A hard change of segment

@@ -230,7 +230,7 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
         double Z=P.Z+DX.Z*(Upper ? 1.-A : A)+DY.Z*(Upper ? 1.-B : B);
         if (CreekPitch>0.) BedAt(FVector(X*100.,Y*100.,0.),Z);
         if (Z<=105.) continue;
-        if (Recipe.Version==3 && Z<480. && Rand(12)<Coast::LandformAt(Field,X,Y,Z*.01).Sand) continue;
+        if (Coast::HasCoves(Recipe.Version) && Z<480. && Rand(12)<Coast::LandformAt(Field,X,Y,Z*.01).Sand) continue;
         const FVector Normal=(DX^DY).GetSafeNormal();
         const double Grade=FMath::Max(FMath::Abs(DX.Z),FMath::Abs(DY.Z))/(100.*Cell);
         const auto Habitat=Coast::HabitatAt(Field,X,Y,Z*.01,Grade);
