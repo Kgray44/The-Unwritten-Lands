@@ -104,14 +104,17 @@ struct Frame
         // neck, clasp, front and maximum rise fixed. Both curves are
         // monotone in |y|. Use the same blend at the sewn attachment.
         const double support=ease((width-11.5)/12.5);
-        return base+(support-base)*ease(-x/8.)*rearEase;
+        // Full interpolation stretched the outer seam by over 30%
+        // at maximum roll. Keep 40% of the change at full setting.
+        return base+(support-base)*ease(-x/8.)*(.4*rearEase);
     }
 
-    double Rise(double x,double y) const
+    double Rise(double x,double y,double cap) const
     {
-        return MantleLift*(1.-x/FrontPivot)+double(ShoulderTilt)*y/22.+
-               CapLift[y>0.]*CapWeight(x,y,RearEase);
+        return MantleLift*(1.-x/FrontPivot)+double(ShoulderTilt)*y/22.+CapLift[y>0.]*cap;
     }
+
+    double Rise(double x,double y) const { return Rise(x,y,CapWeight(x,y,RearEase)); }
 
     void FollowSleeves(float seconds,bool reset)
     {
@@ -176,10 +179,13 @@ struct Cloth
     std::array<float,N> Moisture{}, Tether{};
     std::array<Thread,6*N> Threads{};
     int Count = 0;
+    std::array<double,W> PinWeights{};
+    float FittedEase = -1.f;
 
     void Fit(float drop, float span, float wet)
     {
         Count=0;
+        FittedEase=-1.f;
         for (int j=0; j<H; ++j)
         for (int i=0; i<W; ++i)
         {
@@ -265,10 +271,16 @@ struct Cloth
     {
         const float c=std::cos(Step*f.YawRate), s=std::sin(Step*f.YawRate);
         const Point travel=f.Velocity*Step;
+        if (FittedEase!=f.RearEase)
+        {
+            for (int i=0;i<W;++i)
+                PinWeights[i]=Frame::CapWeight(Rest[i].x,Rest[i].y,f.RearEase);
+            FittedEase=f.RearEase;
+        }
         for (int i=0;i<W;++i)
         {
             Position[i]=Rest[i];
-            Position[i].z+=float(f.Rise(Rest[i].x,Rest[i].y));
+            Position[i].z+=float(f.Rise(Rest[i].x,Rest[i].y,PinWeights[i]));
         }
         for (int k=W;k<N;++k)
         {

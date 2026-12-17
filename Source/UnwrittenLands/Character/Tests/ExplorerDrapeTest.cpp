@@ -201,24 +201,41 @@ int main()
                 last=next;
             }
         }
+        float worst=1.f;
         for (int side : {-1,1})
+        for (float roll : {-4.f,0.f,4.f})
+        for (bool both : {false,true})
         {
             const int which=side>0;
             cut.CapLift[which]=9.4f;
             const double lift=cut.Rise(-10.,side*19.);
-            assert(lift>2.7 && lift<6.1 && cut.Rise(-10.,-side*19.)==0.);
-            if (fit==1.) assert(lift>6.);
+            assert(lift>2.7 && lift<4.2 && cut.Rise(-10.,-side*19.)==0.);
+            if (fit==1.) assert(lift>4.1);
             if (fit==0.) assert(lift<3.);
+            cut.ShoulderTilt=roll;
+            if (both)
+            {
+                cut.CapLift[0]=cut.CapLift[1]=9.15f;
+                cut.MantleLift=2.8f;
+            }
             cloth.Advance(cut,true);
             for (int i=0;i<Cloth::W;++i)
             {
                 const auto pin=cloth.Rest[i];
                 const double z=pin.z+cut.Rise(pin.x,pin.y);
                 assert(std::abs(cloth.Position[i].z-z)<.00001);
+                if (i)
+                {
+                    const float after=(cloth.Position[i]-cloth.Position[i-1]).Square();
+                    const float before=(pin-cloth.Rest[i-1]).Square();
+                    worst=std::max(worst,std::sqrt(after/before));
+                    assert(after<1.15f*1.15f*before);
+                }
             }
-            cut.CapLift[which]=0.f;
+            cut.ShoulderTilt=cut.MantleLift=cut.CapLift[0]=cut.CapLift[1]=0.f;
             assert(cut.Rise(-10.,side*19.)==0.);
         }
+        std::printf("PASS rear ease=%.2f max seam length ratio %.5f\n",fit,worst);
     }
     std::puts("PASS rear sleeve rise, quiet front and mirrored pins");
     // Sweep both elbows through the back of the garment. A projected
