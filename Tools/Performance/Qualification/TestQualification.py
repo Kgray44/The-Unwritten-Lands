@@ -194,19 +194,53 @@ class Qualification(unittest.TestCase):
             for flag in ("-GroundImmediate", "-gRoUndAudit", '"-GroundVerify"', "-ArrivalControl",
                          "-ArrivalNormals", "-ArrivalPoints", "-ArrivalBoth", "-ArrivalBoth=0",
                          "-RillIndexStock", "-RillIndexReserve", "-RillIndexVerify", "-RILLINDEXPages",
-                         "-CreekLensPair", "-Hidden=-CreekLensPairX"):
+                         "-CreekLensPair", "-Hidden=-CreekLensPairX", "-SpraysArm=bark", "-bad=-SPRAYSarm=control"):
                 source.write_text(clean.replace("-PairAudit", "-PairAudit "+flag))
                 with self.subTest(source=source.suffix, flag=flag), self.assertRaises(ValueError):
                     check(log, csv)
             source.write_text(clean)
         clean = log.read_text()
         for stamp in ("GENESIS_GROUND_COST", "GENESIS_GROUND_CHECK", "GENESIS_ARRIVAL",
-                      "GENESIS_RILL_INDEX", "GENESIS_LENS"):
+                      "GENESIS_RILL_INDEX", "GENESIS_LENS", "GENESIS_SPRAYS"):
             log.write_text(stamp+" stage=1\n"+clean)
             with self.subTest(stamp=stamp), self.assertRaises(ValueError):
                 check(log, csv)
         log.write_text("GENESIS_BED_LAYOUT planned=1\n"+clean)
         check(log, csv)
+
+    def test_fir_experiment_requires_matched_worlds(self):
+        from . import Capture, FirTrial, Pair
+        log, csv = self.paired(0)
+        start = "GENESIS_SPRAYS join arm=bark worlds=2 firs_each=7342 authored_m=145\n"
+        end = start.replace(" join ", " finish ")
+        stop = 'CSVEvent "Cmd: CsvProfile STOP" [Frame 13]\n'
+        flag = "-PairAudit -SpraysArm=bark"
+        run = log.read_text().replace("65c76b9b", "6670f321").replace("-PairAudit", flag)
+        run = run.replace("GENESIS_PAIR joined", start+"GENESIS_PAIR joined")
+        run = run.replace("GENESIS_PAIR PASS", stop+end+"GENESIS_PAIR PASS")
+        log.write_text(run)
+        uid, scene = Pair.evidence(log, fir_arm="bark")
+        self.assertEqual(scene["fir_trial"]["arm"], "bark")
+        with self.assertRaises(ValueError):
+            Pair.evidence(log)
+        for a, b in ((start, ""), (end, ""), (stop+end, end+stop), (start, start+start),
+                     ("7342", "7341"), ("145", "0"), ("6670f321", "65c76b9b"),
+                     ("-SpraysArm=bark", "-SpraysArm=control"), ("arm=bark", "arm=both")):
+            log.write_text(run.replace(a, b))
+            with self.assertRaises(ValueError):
+                Pair.evidence(log, fir_arm="bark")
+        profile = csv.read_text().replace("-PairAudit", flag)
+        verify = lambda text: FirTrial.control(text, "bark")
+        for bad in ("-PairAudit", flag+" "+flag, flag+" -NativeFirLOD", flag.replace("bark", "both")):
+            csv.write_text(profile.replace(flag, bad))
+            with self.assertRaises(ValueError):
+                Capture.read_csv(csv, expected_id=uid, check_command=verify, fir_arm="bark")
+        csv.write_text(profile)
+        Capture.read_csv(csv, expected_id=uid, check_command=verify, fir_arm="bark")
+        with self.assertRaises(ValueError):
+            Capture.read_csv(csv, fir_arm="bark")
+        with self.assertRaises(ValueError):
+            audit(csv)
 
     def test_bank_checks_must_match_log_and_csv(self):
         log, csv = self.paired(0)

@@ -7,6 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 from Tools import FaceAudit, FrameAudit, VisitTiming
+from . import FirTrial
 
 SCHEMA = 1
 TIMING = FrameAudit.TIMES + tuple("GPU/" + k for k in FaceAudit.SCOPES) + (
@@ -65,8 +66,9 @@ def pace(values, target):
             "hitches_over_50_per_min": 60000 * sum(v > 50 for v in values) / elapsed}
 
 
-def read_csv(path, long_run=False, expected_id=None, *, check_command=None, creek_lens=False, shadow_pulse=False):
-    if (creek_lens or shadow_pulse) and not (expected_id and check_command):
+def read_csv(path, long_run=False, expected_id=None, *, check_command=None, creek_lens=False, shadow_pulse=False,
+             fir_arm=None):
+    if (creek_lens or shadow_pulse or fir_arm is not None) and not (expected_id and check_command):
         raise ValueError("Diagnostic requires a bound log and route check")
     # Bound the raw input and retained cells before using FrameAudit's late-header reader.
     # For long runs project to pacing only before buffering any rows.
@@ -132,6 +134,7 @@ def read_csv(path, long_run=False, expected_id=None, *, check_command=None, cree
             identifiers.append(trailer[i + 1].upper())
         if key.lower() == "[commandline]":
             command = ",".join(trailer[i + 1:])
+            FirTrial.control(command, fir_arm)
             exclude_staging(command, creek_lens=creek_lens, shadow_pulse=shadow_pulse)
             if not check_command and re.search(r"-reach(?:immediate|audit|verify|terms)", command, re.I):
                 raise ValueError("Use the reach diagnostic reader")
@@ -152,8 +155,8 @@ def read_csv(path, long_run=False, expected_id=None, *, check_command=None, cree
         raise ValueError("Capture and route log do not match")
     if not shadow_pulse and any(PULSE.search(row[0]) for row in rows):
         raise ValueError("Unexpected shadow pulse in the timed route")
-    if any(SHOT.search(row[0]) for row in rows):
-        raise ValueError("Screenshot event in timed run")
+    if any(SHOT.search(row[0]) or FirTrial.SELECTOR.search(row[0]) for row in rows):
+        raise ValueError("Screenshot or unexpected fir selector in timed events")
     return header, rows, sorted(flags)
 
 

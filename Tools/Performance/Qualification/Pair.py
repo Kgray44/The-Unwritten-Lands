@@ -2,7 +2,7 @@
 import re
 
 from .Capture import SHOT, audit, exclude_staging
-from . import LensEvidence, ReachEvidence
+from . import FirTrial, LensEvidence, ReachEvidence
 
 
 def flow_control(command):
@@ -70,7 +70,7 @@ def require_glints(command, control):
 
 
 def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_pulse=False,
-             drift_probe=False):
+             drift_probe=False, fir_arm=None):
     if log.stat().st_size > 64 << 20:
         raise ValueError("Use one bounded log")
     with log.open(encoding="utf-8-sig", errors="replace") as stream:
@@ -88,6 +88,10 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
         return found[0]
 
     command = one(r"LogInit: Command Line: (.*)")
+    FirTrial.control(command, fir_arm)
+    if fir_arm is not None and (reach is not None or glint_control or creek_lens or shadow_pulse or
+                                drift_probe or flow_control(command)):
+        raise ValueError("Use an isolated fir experiment")
     exclude_staging(text, creek_lens=creek_lens, shadow_pulse=shadow_pulse)
     LensEvidence.control(command, creek_lens)
     require_glints(command, glint_control)
@@ -149,6 +153,7 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
     if reach is not None and recipe != (4 if reach == "audit" else 3):
         raise ValueError("Wrong reference island for the selected reach diagnostic")
     return capture, dict(firs=trees[0], quality_groups=quality, recipe=recipe,
+                         fir_trial=FirTrial.verify(text, fir_arm, recipe, trees),
                          boulder_batches=sorted(int(n) for name, n in counts if name == "SM_BoulderFit"),
                          other_batches=sorted(int(n) for name, n in counts
                                               if name not in ("SM_BoulderFit", "SM_FirNanite")),
