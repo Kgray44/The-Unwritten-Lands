@@ -14,7 +14,7 @@ def checked(ok):
 def summarize(text):
     lines = text.splitlines()
     checked(len(lines) == 17)
-    checked(re.fullmatch(r"Windward nodes=68465 wet=\d+ projections=\d+ reaches=151 terms_bytes=8456", lines[0]))
+    checked(lines[0] == "Windward nodes=68465 wet=9733 projections=606100 reaches=151 terms_bytes=8456")
     stock, cached = [], []
     for i, line in enumerate(lines[1:]):
         row = re.fullmatch(r"pair (\d+) (\d+\.\d{6}) (\d+\.\d{6})", line)

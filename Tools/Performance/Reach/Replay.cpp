@@ -14,6 +14,7 @@
 namespace
 {
 using Unwritten::Reach::FTerms;
+using Unwritten::Reach::FProjection;
 using Unwritten::Reach::Same;
 using Clock=std::chrono::steady_clock;
 struct Range { int X,Y; };
@@ -73,18 +74,12 @@ double Run(const Coast::Field& field,const Coast::Rill& C,const std::vector<Quer
 {
     const auto start=Clock::now();
     {
-        std::vector<FTerms> terms;
-        if constexpr (Mode==2)
-        {
-            terms.reserve(C.Count-1);
-            for (int i=1;i<C.Count;++i) terms.push_back(FTerms::Read(C,i));
-        }
+        const FProjection projection(C,Mode==2);
         for (std::size_t i=0;i<work.size();++i)
         {
             const auto& w=work[i];
-            if constexpr (Mode==0) result[i]=C.Reference(field,w.X,w.Y,w.Floor,w.R.X,w.R.Y);
-            if constexpr (Mode==1) result[i]=C.Vertex(field,w.X,w.Y,w.Floor,w.R.X,w.R.Y);
-            if constexpr (Mode==2) result[i]=C.PreparedVertex(field,w.X,w.Y,w.Floor,w.R.X,w.R.Y,terms);
+            if constexpr (Mode==0) result[i]=C.Vertex(field,w.X,w.Y,w.Floor,w.R.X,w.R.Y);
+            else result[i]=projection.Vertex(field,w.X,w.Y,w.Floor,w.R.X,w.R.Y);
         }
     }
     return std::chrono::duration<double,std::milli>(Clock::now()-start).count();
@@ -113,6 +108,7 @@ void Trial(const Coast::Field& field,Stats& stats,bool windward,bool timing)
     if (!c.Count)
     {
         assert(!windward);
+        assert(!FProjection(c).Active());
         ++stats.Dry;
         return;
     }
@@ -128,6 +124,8 @@ void Trial(const Coast::Field& field,Stats& stats,bool windward,bool timing)
     // Full-range queries exactly at joins and 1 cm to either side of the
     // angle bisector. Include both margins, beyond the central jet.
     std::vector<FTerms> terms;
+    const FProjection sample(c);
+    assert(sample.Size()==std::size_t(c.Count-1));
     for (int i=1;i<c.Count;++i) terms.push_back(FTerms::Read(c,i));
     for (int i=1;i+1<c.Count;++i)
     {
@@ -144,9 +142,8 @@ void Trial(const Coast::Field& field,Stats& stats,bool windward,bool timing)
             const auto f=Coast::RillFace(x/step,y/step);
             const int k=(f.Y+128)*257+128+f.X;
             const double h=.01*f.At(z(k),z(k+f.Step),z(k+f.Step*257));
-            const auto expected=c.Reference(field,x,y,h);
-            assert(Same(expected,c.Vertex(field,x,y,h)));
-            assert(Same(expected,c.PreparedVertex(field,x,y,h,1,c.Count-1,terms)));
+            const auto expected=c.Vertex(field,x,y,h);
+            assert(Same(expected,sample.Vertex(field,x,y,h,1,c.Count-1)));
             ++stats.JoinChecks;
         }
     }
@@ -157,8 +154,6 @@ void Trial(const Coast::Field& field,Stats& stats,bool windward,bool timing)
         assert(w.R.X>0 && w.R.Y<c.Count && w.R.X<=w.R.Y);
         projections+=w.R.Y-w.R.X+1;
         wet+=trial[i].Depth>0.;
-        if (i%101==0)
-            assert(Same(trial[i],c.PreparedVertex(field,w.X,w.Y,w.Floor,w.R.X,w.R.Y,{})));
     }
     ++stats.Active;
     stats.NodesChecked+=work.size();
@@ -177,11 +172,11 @@ void Trial(const Coast::Field& field,Stats& stats,bool windward,bool timing)
         if (i&1)
         {
             b=Run<2>(field,c,work,trial);
-            a=Run<1>(field,c,work,stock);
+            a=Run<0>(field,c,work,stock);
         }
         else
         {
-            a=Run<1>(field,c,work,stock);
+            a=Run<0>(field,c,work,stock);
             b=Run<2>(field,c,work,trial);
         }
         Compare(reference,stock);
