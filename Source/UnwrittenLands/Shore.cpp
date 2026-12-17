@@ -10,6 +10,8 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Kismet/GameplayStatics.h"
 
 void AHorizonController::ClientReturnToShore_Implementation(bool Nearby)
 {
@@ -105,6 +107,7 @@ void AIsland::UpdateShore(double Time)
 void AIsland::UpdateWakes(double Time, USpindrift* Spray)
 {
     if (!Ready || !Surface || Spray!=ShoreSpray.Get()) return;
+    UpdateFooting(Time,Spray);
     for (auto& Entry : ShoreTracks)
     {
         ACharacter* Walker=Entry.Key.Get();
@@ -243,4 +246,245 @@ void AIsland::UpdateWakes(double Time, USpindrift* Spray)
             }
         }
     }
+}
+
+// Keep actor-local films and stationary contact independent of the four impulse
+// slots. Cosmetic only. Either side can be wet while the other stands on land.
+void AIsland::UpdateFooting(double Time, USpindrift* Spray)
+{
+    const auto* Camera=UGameplayStatics::GetPlayerCameraManager(this,0);
+    if (!Camera) return;
+    const FVector Eye=Camera->GetCameraLocation();
+    static const FName Ball[]={TEXT("ball_l"),TEXT("ball_r")};
+    static const FName FootBone[]={TEXT("foot_l"),TEXT("foot_r")};
+    static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("LegAudit"));
+    const Coast::Field Field{uint32(Recipe.Seed),FMath::Clamp(Recipe.Radius,256.f,1024.f),
+        FMath::Clamp(Recipe.Relief,10.f,150.f)};
+    BootMarks.RemoveAll([Time](const FBootMark& M){return Time<M.Start || Time-M.Start>M.Duration;});
+    for (auto& Pair : ShoreTracks)
+    {
+        auto* Walker=Pair.Key.Get();
+        auto& Track=Pair.Value;
+        if (!Walker || (!Walker->IsPlayerControlled() && !Walker->GetPlayerState()) ||
+            FVector::DistSquared(Eye,Walker->GetActorLocation())>2400.*2400.)
+        {
+            for (auto& Foot:Track.Feet) Foot.Weight=Foot.Pressure=0.;
+            Track.Sampled=-10.;
+            continue;
+        }
+        auto* Movement=Walker->GetCharacterMovement();
+        const FVector Origin=Walker->GetActorLocation();
+        const FVector Base=Origin-FVector(0.,0.,Walker->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+        const FVector LocalBase=GetActorTransform().InverseTransformPosition(Base);
+        const bool NearWater=(Water && HasRings && LocalBase.Z<5.+110.*SwashReach) ||
+            (StreamWater && CreekPitch>0. && CreekBounds.ExpandBy(95.).IsInside(FVector2D(LocalBase)));
+        const FVector Velocity=Walker->GetVelocity();
+        const double Speed=Velocity.Size2D();
+        const bool Grounded=Movement->IsMovingOnGround();
+        const double Elapsed=Time-Track.Sampled;
+        const double Travel=FVector::DistSquared(Origin,Track.LastSample);
+        const bool Continuous=Elapsed>0. && Elapsed<.25 && Travel<150.*150.;
+        const auto* Motion=Walker->FindComponentByClass<UExplorerMotion>();
+        const bool Plant=Motion && Track.ObservedPlants!=Motion->Contacts &&
+            FVector::DistSquared2D(Motion->LastSupport,Origin)<85.*85.;
+        if (Continuous && Grounded && Track.Grounded && Speed<3. && Travel<1. && Elapsed<.075 && !Plant) continue;
+        const double Landing=Grounded ? Track.LastFallSpeed : 0.;
+        const bool Fallback=Grounded && Speed>38. && Time-Track.LastStamp>.32 &&
+            FVector::DistSquared2D(Track.LastStep,Base)>88.*88.;
+        const int32 Side=Plant ? (Motion->LastPlantLeft ? 0 : 1) : Fallback ? 1-Track.LastSide : INDEX_NONE;
+        const auto& Floor=Movement->CurrentFloor.HitResult;
+        const auto* Mesh=Walker->GetMesh();
+        const FVector Ahead=Walker->GetActorForwardVector().GetSafeNormal2D(UE_SMALL_NUMBER,FVector::ForwardVector);
+        for (int32 I=0;I<2;++I)
+        {
+            auto& F=Track.Feet[I];
+            const bool HadContact=F.Weight>0.;
+            F.Weight=F.Pressure=0.;
+            FVector Heel=Base+Walker->GetActorRightVector()*(I ? 13. : -13.);
+            FVector Toe=Heel+Ahead*12.;
+            if (Mesh && Mesh->IsRegistered() && Mesh->DoesSocketExist(Ball[I]) && Mesh->DoesSocketExist(FootBone[I]))
+            {
+                const FVector A=Mesh->GetSocketLocation(FootBone[I]), B=Mesh->GetSocketLocation(Ball[I]);
+                if (!A.ContainsNaN() && !B.ContainsNaN() && FVector::DistSquared(B,Base)<88.*88. &&
+                    FVector::DistSquared(A,B)<32.*32.)
+                {
+                    Heel=A;
+                    Toe=B;
+                }
+            }
+            const FVector Heading=(Toe-Heel).GetSafeNormal2D(UE_SMALL_NUMBER,Ahead);
+            FVector Centre=FMath::Lerp(Heel,Toe,.4);
+            Centre.Z=Toe.Z-4.;
+            if (Grounded && Floor.ImpactNormal.Z>.4)
+            {
+                const double Lift=((Centre-Floor.ImpactPoint)|Floor.ImpactNormal)/Floor.ImpactNormal.Z;
+                F.Brush=Centre-FVector(0.,0.,Lift);
+                F.Heading=Velocity.GetSafeNormal2D(1.,Heading);
+                F.Pressure=1.-FMath::SmoothStep(4.,34.,Lift);
+            }
+            const auto WaterHere=NearWater ? WaterAt(Centre,Time) : FCoastalWater{};
+            const double Depth=WaterHere.Valid ? WaterHere.SurfaceZ-Centre.Z : -100.;
+            if (Depth>0.)
+            {
+                FVector At=Centre;
+                const double Immersed=WaterHere.SurfaceZ-Base.Z;
+                FVector Line;
+                if (Mesh && FindWadeContact(*Mesh,I,FVector(Centre.X,Centre.Y,WaterHere.SurfaceZ),WaterHere.Normal,Line))
+                    At=FMath::Lerp(Centre,Line,FMath::SmoothStep(4.,19.,Depth));
+                const double Merge=FMath::SmoothStep(68.,94.,Immersed);
+                At=FMath::Lerp(At,Base,Merge);
+                At.Z=WaterHere.SurfaceZ;
+                const FVector LimbVelocity=Continuous && HadContact && F.Creek==WaterHere.IsCreek ?
+                    FMath::Lerp(Velocity,((At-F.Previous)/Elapsed).GetClampedToMaxSize2D(850.),.62) : Velocity;
+                const FVector Slip=(WaterHere.ParticleVelocity-LimbVelocity)*.01;
+                F.Slip=Continuous && HadContact && F.Creek==WaterHere.IsCreek ?
+                    FMath::Lerp(F.Slip,Slip,1.-FMath::Exp(-Elapsed*18.)) : Slip;
+                F.Previous=F.Point=At;
+                F.Creek=WaterHere.IsCreek;
+                F.Radius=.079+.031*FMath::SmoothStep(24.,66.,Immersed)+.112*Merge;
+                F.Weight=FMath::SmoothStep(0.,3.5,Depth)*(I ? 1.-Merge : 1.);
+                F.Sole={1.,Time};
+                const double Force=F.Weight*FMath::SmoothStep(.28,2.6,F.Slip.Size2D());
+                if (Spray && Force>.04 && Time>=F.NextBead)
+                {
+                    const FVector Front=-F.Slip.GetSafeNormal2D();
+                    Spray->ScatterFoot(At+Front*(100.*F.Radius),Front,0.,.12+.88*Force,true);
+                    F.NextBead=Time+.036+.083*(1.-Force);
+                }
+            }
+            if (!Grounded || (I!=Side && Landing<=140.) || !Floor.bBlockingHit) continue;
+            const bool Supported=Plant && Side==I;
+            FVector Normal=Supported ? Motion->LastSupportNormal : Floor.ImpactNormal;
+            FVector PlantPos=Supported ? Motion->LastSupport-Heading*7. : F.Brush;
+            if (!Supported || FVector::DistSquared(PlantPos,F.Brush)>26.*26.)
+            {
+                FHitResult Hit;
+                FCollisionQueryParams Params(SCENE_QUERY_STAT(SoleSupport),false,Walker);
+                if (!GetWorld()->LineTraceSingleByChannel(Hit,Centre+FVector(0,0,9),Centre-FVector(0,0,17),
+                    ECC_Visibility,Params) || !Movement->IsWalkable(Hit)) continue;
+                Normal=Hit.ImpactNormal;
+                PlantPos=Hit.ImpactPoint;
+            }
+            if (Normal.Z<.4) continue;
+            if (Supported) PlantPos.Z-=((PlantPos-Motion->LastSupport)|Normal)/Normal.Z;
+            Track.LastStamp=Time;
+            Track.LastStep=Base;
+            Track.LastSide=I;
+            const auto Local=GetActorTransform().InverseTransformPosition(PlantPos)*.01;
+            const bool Stone=Floor.GetComponent()!=Surface;
+            const auto Site=Coast::FootSurfaceAt(Field,Recipe.Version,Local.X,Local.Y,Local.Z,Normal.Size2D()/Normal.Z,Stone);
+            const double WetDepth=WaterHere.Valid ? WaterHere.SurfaceZ-PlantPos.Z : 0.;
+            const auto Fx=Coast::PlantFoot(F.Sole,Site,Time,GroundWetness(Time),RainAt(PlantPos,Time),WetDepth,Speed,Landing);
+            if (Spray && (Fx.Dust>.04 || Fx.Droplets>.04)) Spray->ScatterFoot(PlantPos,Heading,Fx.Dust,Fx.Droplets);
+            if (!Stone && (Fx.Imprint>0. || Fx.Bend>0.))
+            {
+                if (BootMarks.Num()==8) BootMarks.RemoveAt(0,1,EAllowShrinking::No);
+                BootMarks.Add({PlantPos,Heading,Time,FMath::Max(1.65,Fx.Duration),Fx.Imprint,Fx.Bend});
+            }
+            if (Audit) UE_LOG(LogTemp,Display,TEXT("GENESIS_PLANT side=%d dust=%.3f beads=%.3f print=%.3f grass=%.3f film=%.3f"),
+                I,Fx.Dust,Fx.Droplets,Fx.Imprint,Fx.Bend,F.Sole.Wetness);
+        }
+        if (Audit && (int32(Time*4.)!=int32(Track.Sampled*4.) || !Continuous))
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_LIMB t=%.3f speed=%.2f left=%.3f right=%.3f creek=%d slip=%.3f"),
+                Time,Speed,Track.Feet[0].Weight,Track.Feet[1].Weight,int(Track.Feet[0].Creek),Track.Feet[0].Slip.Size2D());
+        Track.Sampled=Time;
+        Track.LastSample=Origin;
+        Track.Grounded=Grounded;
+    }
+
+    // Set named pins only when their value changes. A zero count immediately
+    // clears remote departures, shore returns, dry boots and expired prints.
+    struct FNames
+    {
+        FName Count, P[8], D[8];
+        FNames(const TCHAR* Label,const TCHAR* Point,const TCHAR* Direction) : Count(Label)
+        {
+            for (int32 I=0;I<8;++I)
+            {
+                P[I]=FName(*FString::Printf(TEXT("%s%d"),Point,I));
+                D[I]=FName(*FString::Printf(TEXT("%s%d"),Direction,I));
+            }
+        }
+    };
+    static const FNames WaterPins(TEXT("LegCount"),TEXT("LegPoint"),TEXT("LegFlow"));
+    static const FNames BladePins(TEXT("GrassLegCount"),TEXT("GrassLeg"),TEXT("GrassLegDir"));
+    static const FNames PressPins(TEXT("GrassPrintCount"),TEXT("GrassPrint"),TEXT("GrassPrintDir"));
+    static const FNames TreadPins(TEXT("SoilPrintCount"),TEXT("SoilPrint"),TEXT("SoilPrintDir"));
+    auto Bind=[](FContactBuffer& B,UMaterialInstanceDynamic* Mat,const FNames& Pins)
+    {
+        if (Mat!=B.Material.Get())
+        {
+            B.Material=Mat;
+            float Value;
+            B.Count=Mat && Mat->GetScalarParameterValue(FHashedMaterialParameterInfo(Pins.Count),Value) ? -1 : -2;
+        }
+    };
+    Bind(CreekLegs,StreamWater,WaterPins);
+    Bind(SeaLegs,Water,WaterPins);
+    Bind(GrassLegs,MeadowWind,BladePins);
+    Bind(PressedGrass,MeadowWind,PressPins);
+    Bind(BootPrints,Soil,TreadPins);
+    auto Put=[](FContactBuffer& B,const FNames& Names,int32& N,FLinearColor P,FLinearColor D)
+    {
+        auto* Mat=B.Material.Get();
+        if (!Mat || B.Count==-2 || N>=8) return;
+        if (N>=B.Count || !B.Points[N].Equals(P,.00001f)) Mat->SetVectorParameterValue(Names.P[N],B.Points[N]=P);
+        if (N>=B.Count || !B.Directions[N].Equals(D,.0001f)) Mat->SetVectorParameterValue(Names.D[N],B.Directions[N]=D);
+        ++N;
+    };
+    auto End=[](FContactBuffer& B,const FNames& Pins,int32 N)
+    {
+        if (auto* Mat=B.Material.Get(); Mat && B.Count!=-2 && B.Count!=N)
+        {
+            B.Count=N;
+            Mat->SetScalarParameterValue(Pins.Count,float(N));
+        }
+    };
+    int32 CreekCount=0,OceanCount=0,BrushCount=0,PressCount=0,PrintCount=0;
+    FBox2D GrassBox(ForceInit),SoilBox(ForceInit);
+    for (const auto& Pair:ShoreTracks)
+    for (const auto& F:Pair.Value.Feet)
+    {
+        if (F.Weight>.001)
+            Put(F.Creek ? CreekLegs : SeaLegs,WaterPins,F.Creek ? CreekCount : OceanCount,
+                FLinearColor(F.Point.X*.01,F.Point.Y*.01,F.Radius),FLinearColor(F.Slip.X,F.Slip.Y,F.Weight));
+        if (F.Pressure>.001)
+        {
+            GrassBox+=FVector2D(F.Brush);
+            Put(GrassLegs,BladePins,BrushCount,FLinearColor(F.Brush.X,F.Brush.Y,F.Pressure),
+                FLinearColor(F.Heading.X,F.Heading.Y,F.Brush.Z));
+        }
+    }
+    for (const auto& Mark:BootMarks)
+    {
+        const double Age=Time-Mark.Start;
+        const auto& P=Mark.Position;
+        const FLinearColor D(Mark.Heading.X,Mark.Heading.Y,P.Z);
+        const double Bend=Mark.Bend*(1.-FMath::SmoothStep(.12,1.65,Age));
+        if (Bend>.005)
+        {
+            GrassBox+=FVector2D(P);
+            Put(PressedGrass,PressPins,PressCount,FLinearColor(P.X,P.Y,Bend),D);
+        }
+        const double Print=Mark.Strength*(1.-FMath::SmoothStep(.18,1.,Age/Mark.Duration));
+        if (Print>.005)
+        {
+            SoilBox+=FVector2D(P);
+            Put(BootPrints,TreadPins,PrintCount,FLinearColor(P.X,P.Y,Print),D);
+        }
+    }
+    auto Enclose=[](FContactBuffer& B,FName Name,const FBox2D& Box)
+    {
+        if (!Box.bIsValid || !B.Material.IsValid() || B.Count==-2) return;
+        const auto C=Box.GetCenter();
+        const FLinearColor Bounds(C.X,C.Y,Box.GetExtent().Size()+1.);
+        if (B.Count<0 || !B.Area.Equals(Bounds,.1f)) B.Material->SetVectorParameterValue(Name,B.Area=Bounds);
+    };
+    Enclose(GrassLegs,TEXT("GrassArea"),GrassBox);
+    Enclose(BootPrints,TEXT("SoilArea"),SoilBox);
+    End(CreekLegs,WaterPins,CreekCount);
+    End(SeaLegs,WaterPins,OceanCount);
+    End(GrassLegs,BladePins,BrushCount);
+    End(PressedGrass,PressPins,PressCount);
+    End(BootPrints,TreadPins,PrintCount);
 }

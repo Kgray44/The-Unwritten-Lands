@@ -243,6 +243,7 @@ void AIsland::ClearGenerated()
     Water=nullptr;
     StreamWater=nullptr;
     CreekNodes.Reset();
+    RockLips.Reset();
     CreekBounds.Init();
     MouthDepth.Reset();
     Outflow={};
@@ -259,6 +260,7 @@ void AIsland::ClearGenerated()
     HasRings=false;
     NextRing=0;
     ShoreTracks.Reset();
+    BootMarks.Reset();
     ShoreSpray.Reset();
 }
 

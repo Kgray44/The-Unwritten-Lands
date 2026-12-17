@@ -4,6 +4,7 @@ import unittest
 from RiverMouth import broken_lace,contact_foam,creek_light,foam,surface
 from RiverMouth import ring_clearance,ring_fade,river_motion
 from Swash import motion
+from WaterContact import contact
 
 
 class TestRiverMouth(unittest.TestCase):
@@ -71,7 +72,9 @@ class TestRiverMouth(unittest.TestCase):
         self.assertIn("float echo=",shade)
         with self.assertRaises(ValueError):
             river_motion(shade)
-        self.assertEqual(dest.replace(b"\r",b"").count(shade.encode()),1)
+        self.assertNotIn("loop.x*loop.y",shade)
+        self.assertIn(".86*flecks+.64*traces",shade)
+        self.assertEqual(dest.replace(b"\r",b"").count(contact(shade,True).encode()),1)
 
     def test_local_foam(self):
         marker="float foam = saturate(FoamStrength*(shoreFoam + offshoreFoam));"
@@ -126,4 +129,4 @@ class TestRiverMouth(unittest.TestCase):
         dest=path.with_name("M_RiverSurf.uasset").read_bytes()
         if dest.startswith(b"version https://git-lfs"):
             self.skipTest("Need the hydrated outlet material")
-        self.assertEqual(dest.replace(b"\r",b"").count(joined.encode()),1)
+        self.assertEqual(dest.replace(b"\r",b"").count(contact(joined,False).encode()),1)

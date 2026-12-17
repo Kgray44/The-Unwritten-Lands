@@ -10,6 +10,8 @@
 #include "CoastClimate.h"
 #include "CoastPlume.h"
 #include "StoneClearance.h"
+#include "CoastFooting.h"
+#include "CoastSteering.h"
 #include "Horizon.generated.h"
 
 class UProceduralMeshComponent;
@@ -268,6 +270,9 @@ public:
     // Fraction of available mixing-edge bursts to keep inside the shared spray budget.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water|Spindrift", meta=(ClampMin="0",ClampMax="1"))
     float MouthSpray = .72f;
+    // River impacts share the view's spray budget, even on windless days.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water|Spindrift", meta=(ClampMin="0",ClampMax="1"))
+    float BoulderSpray = .85f;
     // Local water-impact samples per second in full rain. Ground, body,
     // footfalls and breaking waves have independent emission schedules.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water|Spindrift", meta=(ClampMin="0",ClampMax="120"))
@@ -302,7 +307,7 @@ public:
     TObjectPtr<UMaterialInterface> BoulderOverride;
 
     // New islands only. Existing waymarks use their own generator version.
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="1",ClampMax="5"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="1",ClampMax="6"))
     int32 NewWorldVersion=1;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="20",ClampMax="62",Units="m"))
     float MeadowRange=48.f;
@@ -434,6 +439,13 @@ private:
     TObjectPtr<UMaterialInstanceDynamic> StreamWater;
     // Depth, horizontal velocity components and surface elevation in centimetres.
     TMap<FIntPoint,FVector4f> CreekNodes;
+    struct FRockLip
+    {
+        FVector Local=FVector::ZeroVector;
+        FVector Normal=FVector::ZeroVector;
+        double Energy=0.,Top=0.;
+    };
+    TArray<FRockLip> RockLips;
     FBox2D CreekBounds{ForceInit};
     TMap<FIntPoint,float> MouthDepth;
     Coast::Plume Outflow;
@@ -478,8 +490,21 @@ private:
     FLinearColor AppliedWind = FLinearColor::Black;
     float AppliedTimeOffset = 0.f, AppliedSwell = 0.f, AppliedChop = 0.f;
     float BaseWaterSpecular=-1.f, LastGlint=-1.f;
+    struct FFootContact
+    {
+        Coast::BootState Sole;
+        FVector Point=FVector::ZeroVector, Slip=FVector::ZeroVector, Previous=FVector::ZeroVector;
+        FVector Brush=FVector::ZeroVector, Heading=FVector::ForwardVector;
+        double Radius=0., Weight=0., Pressure=0., NextBead=0.;
+        bool Creek=false;
+    };
     struct FShoreTrack
     {
+        FFootContact Feet[2];
+        double Sampled=-10., LastStamp=-10.;
+        FVector LastSample=FVector::ZeroVector, LastStep=FVector::ZeroVector;
+        int32 LastSide=1;
+        bool Grounded=false;
         FVector DryPosition = FVector::ZeroVector;
         FVector LastRing = FVector::ZeroVector;
         double RingTime = -10.;
@@ -489,6 +514,20 @@ private:
         bool HasLanding = false;
     };
     TMap<TWeakObjectPtr<ACharacter>, FShoreTrack> ShoreTracks;
+    struct FBootMark
+    {
+        FVector Position, Heading;
+        double Start, Duration, Strength, Bend;
+    };
+    TArray<FBootMark,TInlineAllocator<8>> BootMarks;
+    struct FContactBuffer
+    {
+        TWeakObjectPtr<UMaterialInstanceDynamic> Material;
+        int32 Count=-1;
+        FLinearColor Points[8]{}, Directions[8]{}, Area{};
+    };
+    FContactBuffer CreekLegs, SeaLegs, GrassLegs, PressedGrass, BootPrints;
+    void UpdateFooting(double Time, class USpindrift* Spray);
     friend class USpindrift;
     TWeakObjectPtr<class USpindrift> ShoreSpray;
     void UpdateWakes(double Time, USpindrift* Spray);
@@ -558,6 +597,7 @@ class AHorizonController : public APlayerController
 public:
     AHorizonController();
     virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+    virtual void PostProcessInput(const float DeltaTime, const bool bGamePaused) override;
     static const TArray<FExplorerKey>& Bindings();
     FKey BoundKey(FKey Original) const;
     FString KeyLabel(FKey Original) const;
@@ -613,6 +653,8 @@ public:
 private:
     bool SentReady = false;
     TMap<FKey,FKey> PhysicalToOriginal;
+    Coast::KeyboardSteering Steering;
+    TWeakObjectPtr<APawn> SteeringPawn;
     void LoadLocalKeys();
     FString BindingFile() const;
     bool StoreKeys(const TMap<FKey,FKey>& Keys, FString& Reason);
