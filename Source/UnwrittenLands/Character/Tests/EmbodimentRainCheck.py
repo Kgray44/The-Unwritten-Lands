@@ -26,6 +26,8 @@ def read(text):
             not re.search(r": Error:|LogMaterial: Warning:|EMBODY_\w+ (?:FAIL|DEFER)|GENESIS_REVIEW YIELD",text),
             "Incomplete or interrupted route, material warning or error")
     boots = "-CheckExplorerBoots" in commands[0].split()
+    self_test = "-CheckExplorerSheet" in commands[0].split()
+    require(not self_test or boots,"Self-check requires every pose and boot survey")
     scheduled = list(range(312)) if boots else SCHEDULE
     rows, poses = {}, []
     fit = pending = shoe = None
@@ -65,11 +67,21 @@ def read(text):
                     i not in rows and abs(row["speed"]-poses[i]["speed"][0])<.025,
                     f"Unexpected survey or different pose at {i}")
             row["source"] = pending[2][2]
+            row["tick"] = frame
             rows[i] = row
             pending = None
             if boots:
                 shoe = frame,i
     require(len(poses)==312 and list(rows)==scheduled and pending is None and shoe is None, "Incomplete pose or seam evidence")
+    if self_test:
+        folds = re.findall(r"\[\s*(\d+)\]LogPython: EMBODY_FOLD i=(\d+) pairs=(\d+) area=([\d.]+) first=(\S+)",text)
+        require(len(folds)==312,"Incomplete self-check")
+        for i,(frame,k,count,area,first) in enumerate(folds):
+            require(int(k)==i and int(frame)==rows[i]["tick"],f"Stale sheet at {i}")
+            require(int(count)==0 and first=="-",f"Self-intersection at {i}, first faces {first}")
+            require(math.isfinite(float(area)) and float(area)>.001,f"Collapsed face at {i}")
+        print("Free sheet, 800 triangles per sample, minimum triangle area",
+              min(float(row[3]) for row in folds),"square cm")
     return rows,poses
 
 
