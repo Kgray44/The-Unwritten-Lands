@@ -149,7 +149,9 @@ class SameStride(course.Course):
             return
         assert self.move.is_moving_on_ground()
         near = self.stage == 1
-        duration = (1., 1.36, .84)[self.stage]
+        # Include the last descending right toe and 50 ms of follow-through
+        # in both traces. The old sprint ended mid-strike at 3.77 cm.
+        duration = (1., 1.36, .93 if "-SoleTrace" in args else .84)[self.stage]
         if self.stage > 0:
             self.transition.append(pawn.mesh.get_editor_property("global_anim_rate_scale"))
         if self.stage == 1 and .48 < elapsed < .67:
