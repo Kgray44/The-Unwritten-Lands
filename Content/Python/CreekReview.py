@@ -13,8 +13,14 @@ timing="-WakeProfile" in args
 side_view="-WakeSide" in args
 pullback="-StreamPullback" in args
 creek_faces="-CreekFaces" in args
+rain_sequence="-CreekRainSequence" in args
+rain_profile="-CreekRainProfile" in args
+if rain_sequence:
+    assert creek_faces
 night_start="-DirectMoon" in args
 night_frames=6 if "-MoonSequence" in args else 1
+if rain_profile:
+    assert creek_faces and not (rain_sequence or night_start) and night_frames==1
 night_cut="-MoonHistoryCut" in args
 if night_cut:
     assert night_frames==6 and u.SystemLibrary.get_console_variable_int_value("r.Test.CameraCut")==0
@@ -39,10 +45,11 @@ if bank_version is not None:
 shelf_view=next((word.split("=")[1] for word in args.split() if word.startswith("-ShelfView=")),None)
 water_trials={"-EstuaryTrial":"M_Estuary","-WakeTrial":"M_CreekWake",
               "-StreamersTrial":"M_CreekStreamers","-GlintTrial":"M_CreekGlints",
-              "-StormGlintTrial":"M_CreekStorm"}
+              "-StormGlintTrial":"M_CreekStorm","-CreekRainTrial":"M_CreekRain","-RainDriftTrial":"M_CreekDrift"}
 water_selected=[name for flag,name in water_trials.items() if flag in args]
 saved_water=[name for flag,name in (("-StreamersSaved","M_CreekStreamers"),("-GlintSaved","M_CreekGlints"),
-                                   ("-StormGlintSaved","M_CreekStorm"))
+                                   ("-StormGlintSaved","M_CreekStorm"),("-CreekRainSaved","M_CreekRain"),
+                                   ("-RainDriftSaved","M_CreekDrift"))
              if flag in args]
 assert len(water_selected)+len(saved_water)<=1
 expected_water=next(iter(water_selected+saved_water),None)
@@ -71,7 +78,7 @@ def finish():
 def tick(dt):
     global stage,start,done,mid,along,across,yaw,dry_depth,views,anchor,capture,mouth,end_yaw
     global footfalls,case,shot,eye,stream,contact,stamp,delay,settle
-    global aim,ray,film,night_left
+    global aim,ray,film,night_left,rain_frame,rain_samples
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(token)
@@ -126,7 +133,7 @@ def tick(dt):
                           and c.get_material(0).get_editor_property("parent")==surface)
                 bank=island.get_component_by_class(u.GenesisTerrain).get_material(0)
                 assert isinstance(bank,u.MaterialInstanceDynamic)
-                if expected_water=="M_CreekStorm":
+                if expected_water in ("M_CreekStorm","M_CreekRain","M_CreekDrift"):
                     for pin,value in (("RainScatter",.42),("WaterSpecular",.21)):
                         assert abs(film.get_scalar_parameter_value(pin)-value)<1.e-5
                         u.log(f"GENESIS_STORM {pin}={value:.4f}")
@@ -369,6 +376,8 @@ def tick(dt):
                 night_left=night_frames-1
                 if night_start:
                     shot=4
+                elif rain_profile:
+                    shot=3
                 assert island.select_face(shot)
                 stage=52
         # Sea state settles last, at 1.8 times the 4 s climate duration.
@@ -389,8 +398,22 @@ def tick(dt):
             assert abs(runoff-island.ground_wetness(now))<.01
             assert island.water_at(aim,now).is_creek
             u.log(f"GENESIS_CREEK_FACE slot={shot} title={target.get_editor_property('title')} rain={rain:.3f} runoff={runoff:.3f}")
+            if rain_profile:
+                rain_samples=[rain]
+                send("CsvProfile START")
+                start=now
+                stage=54
+                return
+            rain_frame=1
             send("Shot")
             stage=53
+        elif stage==53 and rain_sequence and shot in (2,3) and rain_frame<=5:
+            # Same half-second of the settled shower in both material runs.
+            if t>=8.+.1*rain_frame:
+                assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
+                u.log(f"GENESIS_IMPACT slot={shot} sample={rain_frame} time={t:.4f}")
+                send("Shot")
+                rain_frame+=1
         elif stage==53 and shot==4 and night_left>0:
             # Give a single frame a camera cut while keeping the pose fixed.
             # The probe is restricted to this disposable unattended editor.
@@ -411,6 +434,23 @@ def tick(dt):
             assert island.select_face(shot)
             start=now
             stage=52
+        elif stage==54:
+            # The storm front moves through the fixed view. Record its
+            # actual strength so two runs can be checked before comparison.
+            if t<12.:
+                if t>=len(rain_samples)*.5:
+                    rain_samples.append(film.get_scalar_parameter_value("RainIntensity"))
+                return
+            send("CsvProfile STOP")
+            assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
+            assert len(rain_samples)==24 and min(rain_samples)>0.
+            u.log("GENESIS_RAIN_SERIES "+",".join(f"{sample:.4f}" for sample in rain_samples))
+            assert island.water_at(aim,now).is_creek
+            start=now
+            stage=55
+        elif stage==55 and t>1.:
+            u.log(f"GENESIS_RAIN_PROFILE PASS material={expected_water}")
+            finish()
         elif stage==51:
             if t<1.:
                 return

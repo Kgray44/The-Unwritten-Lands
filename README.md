@@ -70,7 +70,9 @@ Use **Settings → Camera → Daylight exposure** and **Apply** to adjust the br
 
 On the original Windward island, face north and turn left from the arrival clearing. The nearest crossing lies about 28 m away on a bearing of 288°. Follow the channel downhill to see the grassy cut give way to gravel bars and a sandy outlet. On other islands a creek requires a downhill route to the sea.
 
-Use **Settings → Interface → Field display → Expedition**, then **Apply**. The three gust bars sample the air 15 m upwind, at your position and 15 m downwind. Standing in the creek also shows water speed and depth. The arrow shows wind direction. Trigger a shower with **R** as host and watch the wet banks, rain rings and rising water. Use **P** to hide the instruments.
+Use **Settings → Interface → Field display → Expedition**, then **Apply**. The three gust bars sample the air 15 m upwind, at your position and 15 m downwind. Standing in the creek also shows water speed and depth. The arrow shows wind direction.
+
+As host, press **R** to start a shower and **P** to hide the instruments. Look down at a bend from the bank. Watch the ripples spread and drift past a submerged stone, then compare them with a sheltered patch where the current turns back. As the rain continues, watch the water creep up the gravel.
 
 ### Measuring a crossing
 

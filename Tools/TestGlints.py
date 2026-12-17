@@ -1,4 +1,5 @@
 import unittest
+from CreekRain import drifting, impacts
 
 from DriftingWake import candidate
 from Estuary import shade
@@ -10,6 +11,45 @@ from TestRillShader import footfalls
 
 
 class InlandNormals(unittest.TestCase):
+    def test_travel_keeps_the_current_heading_and_cell_margin(self):
+        rings=footfalls()
+        base=storm(glints(streamers(candidate(shade(surface_code(rings)),rings),rings),rings),rings)
+        source=impacts(base,rings)
+        trial=drifting(source)
+        self.assertIn("float2(dot(flow,axis),dot(flow,tangent))",trial)
+        self.assertIn("float carry = min(1.,min(portion.x,portion.y))",trial)
+        self.assertIn("centre-travel*(carry*age)",trial)
+        self.assertEqual(source.split("float radius =",1)[1],trial.split("float radius =",1)[1])
+        with self.assertRaises(ValueError):
+            drifting(source.replace("frac(uv)-centre","0."))
+        for x in (.332,.36,.5,.51,.668):
+            for y in (.332,.46,.5,.66,.668):
+                for dx,dy in ((.3,.01),(-.3,-.1),(-.2,.1),(0.,0.),(0.,-.13)):
+                    def room(c,d):
+                        return max(0.,.168-(c-.5)*(1 if d>0 else -1))
+                    carry=min(1.,room(x,dx)/max(abs(dx),.00001),room(y,dy)/max(abs(dy),.00001))
+                    # Both centre and wave radius are affine in age. The
+                    # first and last visible endpoints bound the whole path.
+                    for age in (0.,.97):
+                        a,b=x+age*carry*dx,y+age*carry*dy
+                        self.assertGreater(min(a,b,1.-a,1.-b),.036+.242*age+.057)
+                        self.assertAlmostEqual((a-x)*dy,(b-y)*dx)
+                        self.assertGreaterEqual((a-x)*dx+(b-y)*dy,0.)
+
+    def test_trailing_wave_only(self):
+        rings=footfalls()
+        base=storm(glints(streamers(candidate(shade(surface_code(rings)),rings),rings),rings),rings)
+        trial=impacts(base,rings)
+        self.assertEqual(trial,impacts(base.replace("\n","\r\n"),rings))
+        self.assertIn("float2(.242,echoSpeed)",trial)
+        self.assertIn("band.y *= echoGain*smoothstep(.12,.32,age)",trial)
+        self.assertEqual(base.split("float2 wave = radius")[0],trial.split("float echoSpeed =")[0])
+        self.assertEqual(base.split("float kick =")[1:],trial.split("float kick =")[1:])
+        # Even at maximum width the trailing crest dies inside its own cell.
+        self.assertLess(.002+.17*.97+.057,.332)
+        with self.assertRaises(ValueError):
+            impacts(base+"// artist update",rings)
+
     def test_isolate_normal_source(self):
         rings=footfalls()
         base=streamers(candidate(shade(surface_code(rings)),rings),rings)

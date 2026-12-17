@@ -11,7 +11,7 @@ if "-GlintControl" in u.SystemLibrary.get_command_line():
     assert "-unattended" in u.SystemLibrary.get_command_line() and not player_launched()
     editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
     control=gs.get_actor_of_class(editor.get_editor_world(),u.Island)
-    assert control.get_editor_property("creek_material").get_name()=="M_CreekStorm"
+    assert control.get_editor_property("creek_material").get_name() in ("M_CreekStorm","M_CreekDrift")
     original=u.load_asset("/Game/UnwrittenLands/Environment/M_CreekGlints")
     assert original
     control.set_editor_property("creek_material",original)
@@ -71,7 +71,7 @@ def check_creek_lenses(worlds):
         eye=gs.get_player_camera_manager(world,0).get_camera_location()
         assert (eye-target).length()<1.,(label,eye,target)
         surface=island.get_editor_property("creek_material")
-        assert surface.get_name()=="M_CreekStorm"
+        assert surface.get_name()=="M_CreekDrift"
         film,=[c.get_material(0) for c in island.get_components_by_class(u.ProceduralMeshComponent)
                if isinstance(c.get_material(0),u.MaterialInstanceDynamic)
                and c.get_material(0).get_editor_property("parent")==surface]
