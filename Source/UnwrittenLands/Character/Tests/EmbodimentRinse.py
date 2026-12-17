@@ -1,4 +1,4 @@
-"""Dry and rain-soaked Wren in the same daylight. Actual local PIE exposures.
+"""Dry and rain-soaked Wren or a separate Finch study in the same daylight. Actual local PIE exposures.
 
 No wetness overrides, time dilation, frozen motion, material swaps or lighting
 edits. Compare equal angles under Golden Coast before and after Ocean Tempest.
@@ -15,8 +15,15 @@ from EmbodimentFinish import fitting_color
 from GenesisPlayer import player_launched
 
 args = set(u.SystemLibrary.get_command_line().lower().split())
-assert {"-waymarktest","-unattended","-facecontrols","-islandoutfit","-benchmark","-fps=24"}<=args
-assert not any(flag.startswith(("-embodiment","-explorer","-classicwalker")) for flag in args)
+assert {"-waymarktest","-unattended","-facecontrols","-benchmark","-fps=24"}<=args
+fit = "-finchrinse" in args
+if fit:
+    assert "-islandoutfit" not in args
+    assert {"-embodiment","-explorerfinch","-explorerlark","-explorerfullhair","-explorersienna",
+            "-explorerridge","-explorerwelt","-exploreroutfit"}<=args
+else:
+    assert "-islandoutfit" in args
+    assert not any(flag.startswith(("-embodiment","-explorer","-classicwalker")) for flag in args)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 gs = u.GameplayStatics
@@ -81,8 +88,12 @@ def tick(dt):
             arm.set_editor_property("socket_offset",u.Vector(0,0,0),mode)
             yaw = pawn.get_actor_rotation().yaw+110.
             pawn.set_actor_rotation(u.Rotator(yaw=yaw),False)
-            assert dress.portrait.get_editor_property("static_mesh").get_name()=="SM_WrenFace"
-            assert mat.get_editor_property("parent").get_name()=="M_ChestnutFace"
+            mesh,finish = ("SM_FinchFace","M_LarkFace") if fit else ("SM_WrenFace","M_ChestnutFace")
+            assert dress.portrait.get_editor_property("static_mesh").get_name()==mesh
+            assert mat.get_editor_property("parent").get_name()==finish
+            assert abs(mat.get_vector_parameter_value("SkinTone").r-.31855)<.001
+            assert dress.boots.get_material(0).get_editor_property("parent").get_name()=="M_WeltLeather"
+            u.log(f"EMBODY_RINSE fit={mesh} finish={finish}")
             assert mat.get_scalar_parameter_value("UseHairFlow")==1.
             assert dress.tunic.get_skinned_asset().get_name()=="SK_RidgeTunic"
             pc.toggle_clean_view()
