@@ -176,3 +176,17 @@ Optimization lead on `codex/optimization-arrival` owns the new Source/UnwrittenL
 | [O10](O10.md#049--staging-and-arrival-isolation) · f6e4a25 | **PASS** for 114 tests and 24 paired log/CSV identities | Keep Ground and Arrival diagnostics out of ordinary captures |
 
 **NOT RUN** for new runtime trials, controlled cold/warm starts, sustained frame pacing or owner acceptance. Omit the new diagnostic diffs to keep the integrated behavior. No active settings, builds, packages or shared assets changed. The free-space checks cover participating local writers only. They cannot control external applications, cloud tasks or processes that did not load the rule.
+
+## 050 · Paired stalls and shutdown diagnostics
+
+Optimization lead on `codex/optimization-trials` owns the Pipeline subdirectories under Source/UnwrittenLands/Performance/Arrival and Tools/Performance/Arrival. Fidelity and Optimization independently reviewed [Core 050](https://github.com/Kgray44/The-Unwritten-Lands/commit/e53fe364d568e5af688b13b981af7f1f1f6536b8) against 049 on the paired Tempest route. Both returned. The Observatory review checked engine lifecycle and pipeline counters. Core retains all shared edits, native testing and publication.
+
+| Return | Result | Next action |
+|---|---|---|
+| [O03 / O07](O03-Opening.md#050--six-slowdowns-across-two-creek-materials) · 4a01b35 | **FAIL** for smooth pacing. Six distinct slowdowns and 28 slow rows across four launches. Game-thread waits increased before the first slow row in every run | Trace scheduler, TaskGraph and profiler work with both toggles and sprint included |
+| [O04](O04.md#050--preserve-the-rain-response) | **PASS** for the earlier water fingerprints. Static weather evidence cannot show motion | Preserve the camera-local Storm response and verify movement across a rain edge |
+| [O06](O06.md#050--brief-local-budget-excursions) | **FAIL** for dependable detection of three short critical rows at 1 Hz | Keep GPU budget bands advisory |
+| [O00 / O09](O09.md#050--pipeline-work-at-shutdown) · c5377cc | **PASS** for optional observer syntax and reader tests. **NOT RUN** for a linked game or queue measurements | Collect a separate controlled Development smoke and trace the mixed shutdown interval |
+| [O10](O10.md#050--in-memory-glints-control) | **PASS** for 121 tests, 27 paired captures in the archive suite and one separate Glints control | Record actual per-camera material parameters alongside the next trace |
+
+No live code or material was changed by this return. Roll back by omitting the proposed integration and diagnostic switches. No packaged speedup, sustained qualification or owner acceptance. The local guard checks each drive for participating writes. External applications, cloud tasks and processes that never loaded the guard remain outside its control.

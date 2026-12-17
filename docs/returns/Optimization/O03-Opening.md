@@ -173,3 +173,23 @@ A long opening frame can occur without the high cloud-shadow readings. Keep the 
 | From release GPU p95 ms | 17.585 | 17.586 |
 
 On 048, the first two raw frames were 51.07 and 35.45 ms. Eight retained frame intervals exceeded 30 ms, all within raw rows 5–35. None exceeded 33.3 ms. The full retained frame/GPU p95 was 23.959/17.549 ms. Leading cloud-shadow maximum was 0.595 ms. There is no recurrence of the earlier prolonged cloud pattern in this sample. The UI scope includes shared editor work. It does not identify a Wayfinder widget or a cause. Do not sum percentiles across scopes. Compare matching repeats with a scheduler trace and explicit UI/input markers before changing presentation or pacing.
+
+## 050 · Six slowdowns across two creek materials
+
+On [050](https://github.com/Kgray44/The-Unwritten-Lands/commit/e53fe364d568e5af688b13b981af7f1f1f6536b8) four paired Tempest runs had seven retained frames above 33.3 ms each. [Opening](../../../Tools/Performance/Atmosphere/Opening.py) at 4a01b35 groups them by their preceding quiet period. After trimming five rows at each edge, mark an onset only when more than 250 ms of consecutive ordinary frames preceded a slow one. The control population uses the same quiet period before an ordinary successor. Compare the **preceding** CSV row for both populations. Consecutive slow frames can inflate an apparent relationship. The report also keeps the unfiltered split and counts predecessors that were slow themselves.
+
+| Paired PIE capture | Retained | Frame / GPU p95 ms | Slow frames | Onsets | Preceding game-thread wait, onset / ordinary median ms | GPU max on slow rows ms |
+|---|---:|---:|---:|---:|---:|---:|
+| 049 Pair | 629 | 23.58 / 17.52 | 0 | 0 | — / 3.96 | — |
+| 050 Pair | 585 | 25.25 / 17.33 | 7 | 2 | 19.80 / 4.21 | 14.99 |
+| 050 Repeat | 576 | 26.93 / 17.65 | 7 | 1 | 13.91 / 4.27 | 15.56 |
+| 050 Control | 596 | 24.40 / 17.22 | 7 | 2 | 35.03 / 4.10 | 14.70 |
+| 050 Bracket | 600 | 24.19 / 17.59 | 7 | 1 | 19.45 / 4.16 | 14.25 |
+
+**FAIL** for smooth pacing through 050. In Pair six slow rows followed the second wind toggle. Repeat clustered earlier. Control and Bracket had clusters in the opening sprint. Pair also had one slow row in the first five and 049 had two. The 050 stock sprint p95 through release was 24.95 ms against 27.10 in 049. A single whole-window comparison would obscure the change in where the slowdown appeared.
+
+In the same four 050 rows of the table, the median preceding CPUUsage_Idle values at onset were 0.632, 0.786, 0.246 and 0.271. Ordinary controls were 5.366, 4.598, 5.100 and 5.912. UE 5.9 WindowsPlatformProcess.cpp uses deltas of idle and process cycle counters normalized by elapsed time, performance counter frequency and logical cores. Treat these as relative signals. Per-frame cycle readings cannot identify a competing process or establish thread scheduling delay. The CSV also cannot align queued GPU work exactly to input.
+
+CSV processing time peaked at 4.45, 59.28, 52.60 and 15.08 ms. Only Repeat and Control had a CSV processing spike of this size. The maximum on the six onset predecessors was 1.76 ms. Installed CsvProfiler.cpp records writer elapsed time separately from age since the processing thread's last update. Its explicit game-thread catch-up path has a warning and stall scopes. No such warning was found and no stall counter was available. Missing counters cannot rule out contention.
+
+**NOT RUN** for attribution. In a quiet Core trial retain the opening, sprint and both toggles. Compare one normal capture and one minimal-instrumentation run with an independent lightweight scheduler and TaskGraph trace. Inspect blocked versus ready time, RDG work, profiler workers and other processes around the onset. Keep movement, ambient settings and Storm fixed. A matched Glints comparison needs more than one control. Do not reduce the water shader or change scheduling on this evidence.
