@@ -111,7 +111,8 @@ class TestTurnSurvey(unittest.TestCase):
         editor.get_game_world.return_value = None
         u.GameplayStatics.get_current_level_name.return_value = "L_Windward"
         player.player_launched.side_effect = [False, True, False]
-        with patch.dict(sys.modules, unreal=u, GenesisPlayer=player), patch.dict(os.environ, ENV), \
+        with patch.dict(sys.modules, unreal=u, GenesisPlayer=player), \
+                patch.object(T, 'os', Obj(environ=ENV, getpid=os.getpid, getppid=os.getppid)), \
                 patch.object(T.time, "time", return_value=22.), patch.object(Path, "is_file", return_value=False), \
                 patch.object(Path, "open", side_effect=lambda *_: BytesIO(json.dumps(RECORD).encode())):
             with self.assertRaisesRegex(T.SurveyError, "existing-session"):
@@ -160,7 +161,8 @@ class TestTurnSurvey(unittest.TestCase):
         u.SystemLibrary.get_component_bounds.return_value = box
         island.get_components_by_class.side_effect = [[terrain], [b]]
         stamps = iter((RECORD, RECORD, RECORD | dict(outcome="released")))
-        with patch.dict(sys.modules, unreal=u, GenesisPlayer=player), patch.dict(os.environ, ENV), \
+        with patch.dict(sys.modules, unreal=u, GenesisPlayer=player), \
+                patch.object(T, 'os', Obj(environ=ENV, getpid=os.getpid, getppid=os.getppid)), \
                 patch.object(T.time, "time", return_value=22.), patch.object(Path, "is_file", return_value=False), \
                 patch.object(T.time, "monotonic", side_effect=[1., 2., 4., 5., 6.]), \
                 patch.object(Path, "open", side_effect=lambda *_: BytesIO(json.dumps(next(stamps)).encode())):
