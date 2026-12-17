@@ -89,6 +89,14 @@ def check(text):
             return max(math.dist(a,b) for i,a in enumerate(offsets) for b in offsets[i:])
         print("Local excursion cm",*(f"{k}={excursion(k):.3f}" for k in ("hem","top","nape")))
     if "shoes" in rows[0]:
+        grid = re.findall(r"EMBODY_DRAPE_SAMPLE i=(\d+) fall=([-\d.]+) span=([-\d.]+) bend=([-\d.]+)",text)
+        require([int(i) for i,*_ in grid]==list(range(312)),"Missing sheet data")
+        fall = min(float(v[1]) for v in grid)
+        width = min(float(v[2]) for v in grid)
+        bend = [float(v[3]) for v in grid]
+        print(f"Minimum row drop {fall:.4f} cm, column spacing {width:.4f} cm, "
+              f"mid-back bend range {max(bend)-min(bend):.4f} cm")
+        require(fall>0. and width>0.,"Reversed edges on the submitted sheet")
         caught = [i for i in rows if rows[i]["shoes"]]
         print("Boot crossings",len(caught),"of",len(rows),"frames",caught[:10])
         require(not caught,"Sampled boot intersections")

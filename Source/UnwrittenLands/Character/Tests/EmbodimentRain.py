@@ -154,6 +154,16 @@ def tick(dt):
                   f"wet={dress.hair_wetness:.4f},{w:.4f},{dress.hem_wetness:.4f} "
                   f"red={material.r:.5f},{russet:.5f} hem={v.x:.3f},{v.y:.3f},{v.z:.3f} "
                   f"top={top.x:.4f},{top.y:.4f},{top.z:.4f} nape={nape.x:.4f},{nape.y:.4f},{nape.z:.4f}")
+            if "-checkexplorerboots" in args:
+                # Inspect actual submitted vertex positions, including
+                # frames where wind presses the sheet against the wearer.
+                points = u.ProceduralMeshLibrary.get_section_from_procedural_mesh(dress.cloak,0)[0]
+                assert len(points)==2139
+                sheet = [(points[k].x,points[k].y,points[k].z) for k in range(441)]
+                fall = min(sheet[k-21][2]-sheet[k][2] for k in range(21,441))
+                span = min(sheet[k][1]-sheet[k-1][1] for k in range(1,441) if k%21)
+                bend = sheet[220][0]-.5*(sheet[210][0]+sheet[230][0])
+                u.log(f"EMBODY_DRAPE_SAMPLE i={index} fall={fall:.4f} span={span:.4f} bend={bend:.4f}")
             if "-checkexplorerseams" in args and (
                     "-checkexplorerboots" in args or index%6==0 or 50<=index<=80 or 154<=index<=224):
                 cmd(f"ExplorerSeamSurvey {index}")
