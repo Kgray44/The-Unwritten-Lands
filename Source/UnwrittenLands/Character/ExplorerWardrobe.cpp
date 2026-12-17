@@ -576,7 +576,7 @@ struct FExplorerMantle
             }
         }
         UE_LOG(LogTemp,Display,TEXT("EMBODY_TUNIC samples=%d live=%d lod=%d source=%s"),
-            Input.Shirt ? (Fit.bPattern ? 1118 : Fit.Samples.Num()) : 0,int32(Input.Shirt!=nullptr),Fit.Level,
+            Input.Shirt ? Fit.Surface.Count : 0,int32(Input.Shirt!=nullptr),Fit.Level,
             !Input.Shirt ? TEXT("off") : Fit.bPattern ? TEXT("pattern") : TEXT("mesh"));
         // Only in the diagnostic route. Sample the actual displaced
         // shoulder fabric against the padded upper arm, excluding the
