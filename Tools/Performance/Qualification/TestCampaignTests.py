@@ -11,10 +11,10 @@ from . import CampaignTests as c
 class Campaign(unittest.TestCase):
     def test_plan_is_complete_and_distinguishes_current_motion(self):
         historical = Counter(m for _, modules, _ in c.GROUPS for m in modules)
-        self.assertEqual(len(historical), 22)
+        self.assertEqual(len(historical), 23)
         self.assertEqual({m for m in historical if m.startswith("Perception.")},
                          {"Perception.TestKeys", "Perception.TestLimbTrial",
-                          "Perception.TestMeadowReplay", "Perception.TestStages"})
+                          "Perception.TestMeadowReplay", "Perception.TestStages", "Perception.TestWarmBytes"})
         self.assertNotIn("Perception.TestSleeve", historical)
         self.assertEqual({m: n for m, n in historical.items() if n > 1}, {"Motion.DropFloor.TestDropFloor": 2})
         with tempfile.TemporaryDirectory() as tmp:
