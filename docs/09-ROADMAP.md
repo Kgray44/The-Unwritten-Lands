@@ -19,9 +19,24 @@ Ranges overlap, not additive, and depend strongly on actual setup. First evening
 
 ## Parallel work allocation
 
-Launch the [single lead mission](18-REFINEMENT-MISSIONS.md). Core delegates both refinement roles as subagents, rather than asking the owner to maintain separate conversations. Core implements and integrates gameplay, world generation, controls, persistence and co-op. Fidelity owns environmental art and motion. Optimization owns measurement and efficiency. Coordinate ownership of every shared asset through the [assignment record](12-CONTINUOUS-DEVELOPMENT.md).
+Launch the [Genesis Core mission](18-REFINEMENT-MISSIONS.md). Core delegates both refinement roles as subagents, rather than asking the owner to maintain separate conversations. Core implements and integrates gameplay, world generation, controls, persistence and co-op. Fidelity owns environmental art and motion. Optimization owns measurement and efficiency. Coordinate ownership of every shared asset through the [assignment record](12-CONTINUOUS-DEVELOPMENT.md).
 
 Each release below is a sequence of small playable changes. Queue each useful checkpoint independently through [background packaging](16-BUILD-PIPELINE.md). Windows delivery estimates describe worker time and can overlap development. Begin wind and interaction tests when the first consumers exist. Apply both refinement passes throughout, including to early prototypes.
+
+## Parallel player-experience milestones
+
+Start [Embodiment](20-EMBODIMENT.md) and [Wayfinder](21-WAYFINDER.md) now, following [game feel](19-GAME-DESIGN-FEEL.md) and [guide 22](22-PLAYER-EXPERIENCE-DELIVERY.md). Core remains integration and packaging authority; world development continues. These are independent playable increments, not dates or claims of completion.
+
+| Character | Interface |
+|---|---|
+| E01 Physical Presence | I01 The Front Door |
+| E02 Natural Motion | I02 Quiet Interface |
+| E03 Embodied Perspective | I03 Personal Settings |
+| E04 Uneven Ground | I04 Journey Management |
+| E05 The Wanderer | I05 Explorer's Journal |
+| E06 Weathered Clothing | I06 Environmental Instruments |
+| E07 Equipment and Expression | I07 Through the Lens |
+| E08 Shared Presence | I08 Journey Together |
 
 ## Incremental releases
 0.0.1 First Footsteps: generated region, movement, two views, first ocean, optional network test.
