@@ -50,8 +50,12 @@ def verify(_delta):
                 if expected == "SM_BriarFace":
                     face = wardrobe.portrait.get_material(0)
                     assert face.get_editor_property("parent").get_name() == finish
+                tunic = "SK_RidgeTunic" if "-ExplorerRidge" in args else "SK_HillTunic"
+                assert wardrobe.tunic.get_skinned_asset().get_name() == tunic
                 for garment in (wardrobe.cloak, wardrobe.boots, wardrobe.tunic):
                     assert garment and garment.is_visible()
+        if equipped:
+            u.log(f"EMBODY_TUNIC PASS copies=4 asset={tunic}")
         u.log(f"EMBODY_BENCH PASS copies=4 portrait={expected if equipped else 'none'}"
               + (f" finish={finish}" if equipped and expected == "SM_BriarFace" else ""))
     except Exception:

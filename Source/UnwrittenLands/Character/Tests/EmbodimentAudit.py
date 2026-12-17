@@ -29,7 +29,7 @@ counters = (
 
 trial_flags = ("Embodiment", "ExplorerStride", "ExplorerLayers", "ExplorerBody", "ExplorerPack",
                "ExplorerOutfit", "ExplorerExpression", "ExplorerNoCloak", "ExplorerClassicPortrait", "ExplorerBriar",
-               "ExplorerHazel", "ExplorerWillow", "PortraitCost", "ExplorerShots")
+               "ExplorerHazel", "ExplorerWillow", "ExplorerRidge", "PortraitCost", "ExplorerShots")
 
 
 def trial_options(stream):
@@ -41,6 +41,8 @@ def trial_options(stream):
     tokens = {word.strip('"') for word in trailer.lower().partition("[commandline],")[2].split()}
     if not tokens:
         raise ValueError("Missing command line in CSV metadata")
+    if "-ridgelow" in tokens:
+        raise ValueError("Keep forced tunic detail out of timings")
     if "-checkexplorermantle" in tokens:
         raise ValueError("Run full mantle verification separately from display timing")
     if tokens & {"-benchmark", "-usefixedtimestep", "-deterministic"} or any(
@@ -122,17 +124,19 @@ if __name__ == "__main__":
                       help="Compare two identical Briar outfits with the Hazel material on the second")
     mode.add_argument("--willow", action="store_true",
                       help="Compare the Hazel and Willow materials on matched Briar outfits")
+    mode.add_argument("--ridge", action="store_true",
+                      help="Compare the two Willow tunics in a paired walk")
     mode.add_argument("--classic", action="store_true",
                       help="Compare the paired baseline with the first wardrobe portrait")
     mode.add_argument("--wardrobe", action="store_true",
                         help="Require the two-player baseline and the full unladen outfit with pose scopes")
     parser.add_argument("--logs", type=Path, nargs=2, metavar=("PRIOR_LOG", "TRIAL_LOG"),
-                        help="Required game logs in profile order for --hazel or --willow")
+                        help="Required game logs in profile order for --hazel, --willow or --ridge")
     args = parser.parse_args()
     runs = [measure(path) for path in (args.baseline, args.candidate)]
     if runs[0][0]["context"] != runs[1][0]["context"]:
         parser.error("Different route flags or capture contexts")
-    if args.wardrobe or args.portraits or args.classic or args.briar or args.hazel or args.willow:
+    if args.wardrobe or args.portraits or args.classic or args.briar or args.hazel or args.willow or args.ridge:
         close = (args.hazel or args.willow) and "PortraitCost" in runs[0][0]["character"]
         if not close and "PairAudit" not in runs[0][0]["context"]["flags"]:
             parser.error("Missing expected two-player route")
@@ -142,13 +146,17 @@ if __name__ == "__main__":
         candidate = classic if args.classic else equipped
         if args.briar:
             baseline, candidate = equipped, equipped + ["ExplorerBriar"]
-        if args.hazel or args.willow:
+        if args.hazel or args.willow or args.ridge:
             baseline = equipped + ["ExplorerBriar"]
             candidate = baseline + ["ExplorerWillow" if args.willow else "ExplorerHazel"]
             materials = ("M_BriarFace","M_HazelFace")
             if args.willow:
                 baseline.append("ExplorerHazel")
                 materials = ("M_HazelFace","M_WillowFace")
+            if args.ridge:
+                baseline.append("ExplorerWillow")
+                candidate = baseline + ["ExplorerRidge"]
+                materials = ("M_WillowFace",)*2
             if close:
                 baseline.append("PortraitCost")
                 candidate.append("PortraitCost")
@@ -158,12 +166,18 @@ if __name__ == "__main__":
                 try:
                     log = args.logs[i].read_text(encoding="utf-8-sig", errors="replace")
                     check_finish(runs[i][0], log, profile.name, material, close)
+                    if args.ridge:
+                        tunic = ("SK_HillTunic","SK_RidgeTunic")[i]
+                        marker = "EMBODY_TUNIC PASS copies=4 asset="
+                        if log.count(marker)!=1 or not any(
+                                line.rstrip().endswith(marker+tunic) for line in log.splitlines()):
+                            raise ValueError("Missing or unexpected paired tunic")
                 except ValueError as exc:
                     parser.error(str(exc))
         if runs[0][0]["character"] != baseline or runs[1][0]["character"] != candidate:
             parser.error("Unexpected character switches")
         required = ["WandererHair", "WandererCloth", "WandererPose", "WandererExposure"]
-        if args.briar or args.hazel or args.willow:
+        if args.briar or args.hazel or args.willow or args.ridge:
             required.append("WandererDisplay")
         for key in required:
             if ((key in runs[0][1]) != bool(baseline) or

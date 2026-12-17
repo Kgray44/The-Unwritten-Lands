@@ -60,6 +60,10 @@ def tick(dt):
 
         if start is None:
             first, start = pawn, now
+            if "-ExplorerRidge" in args:
+                tunic = pawn.get_component_by_class(u.ExplorerWardrobe).tunic
+                assert tunic.get_skinned_asset().get_name()=="SK_RidgeTunic"
+                u.log("EMBODY_REFIT PASS Ridge before perspective changes")
             if "-ExplorerHazel" in args or "-ExplorerWillow" in args:
                 head = pawn.get_component_by_class(u.ExplorerWardrobe).portrait
                 assert head.get_editor_property("static_mesh").get_name() == "SM_BriarFace"

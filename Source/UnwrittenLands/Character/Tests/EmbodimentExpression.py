@@ -165,6 +165,15 @@ def check(dt):
                 return
             if wardrobe:
                 check_fit([7,7,7,7])
+                if "-ExplorerRidge" in args:
+                    for p in pawns:
+                        tunic = p.get_component_by_class(u.ExplorerWardrobe).tunic
+                        assert tunic.get_skinned_asset().get_name()=="SK_RidgeTunic"
+                        assert tunic.get_editor_property("leader_pose_component")==p.mesh
+                        assert tunic.get_num_materials()==1 and tunic.get_num_lods()==2
+                        if "-RidgeLow" in args:
+                            tunic.set_forced_lod(2)
+                    u.log("EMBODY_REFIT PASS four Ridge followers with two levels and one material")
                 if "-ExplorerHazel" in args or "-ExplorerWillow" in args:
                     heads = [p.get_component_by_class(u.ExplorerWardrobe).portrait for p in pawns]
                     finishes = [head.get_material(0) for head in heads]
@@ -610,6 +619,12 @@ def check(dt):
             time_s = now-frames[0].start_seconds
             u.log(f"EMBODY_HANDS {stage} t={time_s:.3f} gaps_cm={gaps} offset_cm={misses} "
                   f"upright={upright} across={forward} wrist_cm={elevations()}")
+            if "-ExplorerRidge" in args:
+                levels = [p.get_component_by_class(u.ExplorerWardrobe).tunic.get_predicted_lod_level()
+                          for p in pawns]
+                u.log(f"EMBODY_REFIT {stage} predicted_lods={levels}")
+                expected_level = int("-RidgeLow" in args)
+                assert levels[:2]==[expected_level]*2, levels
             # Avoid a readback stall immediately before contact.
             if stage != "approach" or "-FullHandShots" in args:
                 capture()

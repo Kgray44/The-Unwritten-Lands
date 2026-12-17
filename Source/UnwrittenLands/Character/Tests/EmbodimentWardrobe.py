@@ -91,6 +91,9 @@ def tick(dt):
 
         if start is None:
             start, first = now, pawn
+            if "-ExplorerRidge" in args:
+                assert outfit.tunic.get_skinned_asset().get_name()=="SK_RidgeTunic"
+                u.log("EMBODY_REFIT PASS Ridge before fitting")
             origin = pawn.get_actor_location()
             yaw = pawn.get_actor_rotation().yaw
             arm = pawn.get_component_by_class(u.SpringArmComponent)
