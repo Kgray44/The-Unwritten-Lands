@@ -111,6 +111,9 @@ def tick(dt):
             assert coast.select_face(1)
             assert all(p.get_collision_enabled() == u.CollisionEnabled.NO_COLLISION for p in pieces)
             if portrait_override:
+                fitted = outfit.portrait.get_editor_property("static_mesh").get_name()
+                assert fitted==fitted_head(args),fitted
+                u.log(f"EMBODY_CUT_MESH PASS active={fitted}")
                 face = outfit.portrait.get_material(0)
                 assert face.get_editor_property("parent").get_name() == portrait_override
                 assert abs(face.get_scalar_parameter_value("BrowDensity")-.94) < .001
