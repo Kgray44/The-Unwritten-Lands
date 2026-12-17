@@ -80,7 +80,9 @@ void UFieldCamera::Rendered(FViewport* Viewport)
     if (!PC || !PendingId || PendingId!=Action.Ticket || ShutterFrame!=GFrameCounter ||
         FScreenshotRequest::IsScreenshotRequested() || GIsHighResScreenshot ||
         OutputSize!=Viewport->GetRenderTargetTextureSizeXY()) return;
+    if (!FrameReady(*PC)) return;
     RecordView(*PC);
+    if (!Draft.PhotoId.IsValid()) return;
     PC->Photograph();
     if (!FScreenshotRequest::IsScreenshotRequested())
     {
@@ -119,13 +121,14 @@ void UFieldCamera::CheckPrint()
             if (Kit->PendingId!=Ticket) return;
             Kit->PendingId=0;
             Kit->PendingPath.Reset();
-            if (!Kit->Action.Finish(Ticket)) return;
+            const bool StillViewing=Kit->Action.Finish(Ticket);
+            if (!Kit->Driver.IsValid() || Kit->Driver->GetPawn()!=Kit->GetOwner()) return;
             if (Ok)
             {
                 ++Kit->VerifiedPrints;
                 if (Kit->Draft.PhotoId.IsValid()) Kit->OnFieldPrint.Broadcast(Kit->Draft);
             }
-            Kit->Notice(Ok ? TEXT("Photograph saved") : TEXT("Photograph unverified"));
+            if (StillViewing) Kit->Notice(Ok ? TEXT("Photograph saved") : TEXT("Photograph unverified"));
             UE_LOG(LogTemp,Display,TEXT("FIELD_PRINT ok=%d size=%dx%d throughVerificationMs=%.1f"),
                 int(Ok),Kit->OutputSize.X,Kit->OutputSize.Y,(FPlatformTime::Seconds()-Kit->Started)*1000.);
         });

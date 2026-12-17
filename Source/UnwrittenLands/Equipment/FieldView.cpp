@@ -50,6 +50,7 @@ bool UFieldOpticalTrial::ModifyCamera(float,FMinimalViewInfo& View)
         Post.bOverride_WhiteTemp=true;
         Post.WhiteTemp=Lens.Kelvin;
     }
+    Kit->OpticalFrame=GFrameCounter;
     Kit->Applied=true;
     return false;
 }
@@ -88,6 +89,25 @@ bool UFieldCamera::Gaze(AHorizonController& PC,bool Initial)
 #else
     return false;
 #endif
+}
+
+bool UFieldCamera::FrameReady(AHorizonController& PC)
+{
+    if (PC.GetPawn()!=GetOwner() || PC.GetViewTarget()!=GetOwner() || !PC.PlayerCameraManager ||
+        PC.IsPaused() || PC.bShowMouseCursor || Action.State!=FieldKit::Phase::Capturing) return false;
+    const auto* HUD=Cast<AWaymarkHUD>(PC.GetHUD());
+    if (!HUD || HUD->CaptureFrame!=GFrameCounter) return false;
+#if FIELD_HAS_COORDINATOR
+    if (GazeId)
+    {
+        auto* Camera=Cast<UFreeGazeCamera>(Coordinator.Get());
+        FGazeView View;
+        return Camera && Camera->Observe(this,{Camera,GazeId},View)==EGazePhase::Ready &&
+            View.Frame==GFrameCounter && !View.bObstructed &&
+            FMath::IsNearlyEqual(View.HorizontalFov,float(Lens.Degrees()),.05f);
+    }
+#endif
+    return Trial.IsValid() && Applied && OpticalFrame==GFrameCounter;
 }
 
 void UFieldCamera::EndGaze()
@@ -154,7 +174,7 @@ void UFieldCamera::Release()
         if (PC && PC->PlayerCameraManager) PC->PlayerCameraManager->RemoveCameraModifier(Trial.Get());
         Trial.Reset();
     }
-    if (RestoreThird && PC && PC->GetPawn()==GetOwner() && PC->LocalWalkState().bFirstPerson)
+    if (RestoreThird && PC && PC->GetPawn()==GetOwner() && PC->GetCharacter()->GetMesh()->bOwnerNoSee)
         PC->ToggleView();
     RestoreThird=Applied=false;
 }

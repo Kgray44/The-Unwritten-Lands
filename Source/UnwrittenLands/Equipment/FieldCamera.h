@@ -141,6 +141,8 @@ private:
     FVector LastPosition = FVector::ZeroVector;
     bool RestoreThird = false;
     bool Applied = false;
+    uint64 OpticalFrame=0;
+    bool FrameReady(AHorizonController& PC);
     bool Reduced = false;
     int Display = 0;
     bool Grid = false;
