@@ -240,6 +240,38 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         {
             StreamWater=Flow->CreateDynamicMaterialInstance(0);
             if (StreamWater) WindSurfaces.Add(StreamWater);
+#if WITH_EDITOR
+            if (FParse::Param(FCommandLine::Get(),TEXT("CreekFlowAudit")))
+            {
+                // Compare actual packed section colours against the gameplay
+                // query at the same barycentric point, before wind or wakes.
+                const auto* Section=Flow->GetProcMeshSection(0);
+                check(Section);
+                const auto& StreamIndices=Section->ProcIndexBuffer;
+                const auto& Points=Section->ProcVertexBuffer;
+                constexpr double AtTime=2.;
+                const double Scale=1.+.2*GroundWetness(AtTime);
+                double Peak=0.;
+                int32 WetFaces=0,Reversed=0;
+                for (int32 I=0;I+2<StreamIndices.Num();I+=3)
+                {
+                    const auto& A=Points[StreamIndices[I]];
+                    const auto& B=Points[StreamIndices[I+1]];
+                    const auto& C=Points[StreamIndices[I+2]];
+                    const FVector Center=(A.Position+B.Position+C.Position)/3.;
+                    const auto StreamSample=CreekAt(GetActorTransform().TransformPosition(Center),AtTime);
+                    if (!StreamSample.IsCreek) continue;
+                    ++WetFaces;
+                    const FVector Local=GetActorTransform().InverseTransformVectorNoScale(StreamSample.ParticleVelocity);
+                    const double X=400.*Scale*((A.Color.R+B.Color.R+C.Color.R)/765.-.5);
+                    const double Y=400.*Scale*((A.Color.G+B.Color.G+C.Color.G)/765.-.5);
+                    Peak=FMath::Max(Peak,FVector2D(X-Local.X,Y-Local.Y).Size());
+                    if (Local.SizeSquared2D()>25. && X*Local.X+Y*Local.Y<=0.) ++Reversed;
+                }
+                UE_LOG(LogTemp,Display,TEXT("GENESIS_FLOW_AUDIT wet=%d reversed=%d peak_cm_s=%.5f"),
+                    WetFaces,Reversed,Peak);
+            }
+#endif
         }
     }
     if (Render && Boulder)

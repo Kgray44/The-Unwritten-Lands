@@ -93,6 +93,33 @@ def check_meadow(host,peer):
     u.log(f"GENESIS_PAIR_MEADOW host={len(a)} peer={len(b)} shared={len(common)}")
 
 
+def check_bank_currents(coasts,course):
+    # Midpoints alone miss backflow. Sample both margins at the same
+    # server time and require the peer to agree on wetness and direction.
+    wet=reverse=0
+    for a,b in zip(course,course[1:]):
+        if b.z<130.:
+            continue
+        d=b-a
+        length=(d.x*d.x+d.y*d.y)**.5
+        across=u.Vector(-d.y/length,d.x/length,0.)
+        for offset in range(-360,361,20):
+            if not offset:
+                continue
+            p=(a+b)*.5+across*offset
+            host,peer=[c.water_at(p,12.25) for c in coasts]
+            assert (host.valid,host.is_creek)==(peer.valid,peer.is_creek)
+            if not host.is_creek:
+                continue
+            assert abs(host.mean_depth-peer.mean_depth)<.01
+            v=host.particle_velocity
+            assert (v-peer.particle_velocity).length()<.01
+            wet+=1
+            reverse+=int(v.x*d.x+v.y*d.y < -5.*length)
+    assert wet>100 and reverse>0,(wet,reverse)
+    u.log(f"GENESIS_BANK_PAIR PASS wet={wet} reverse={reverse}")
+
+
 def finish():
     global done, deadline
     done = True
@@ -192,6 +219,8 @@ def tick(dt):
                         hits+=1
                     assert hits>=10
                     u.log(f"GENESIS_CREEK_PAIR PASS nodes={len(a)} midpoints={hits}")
+                    if "-CreekFlowPair" in u.SystemLibrary.get_command_line():
+                        check_bank_currents(coasts,a)
             u.log(f"GENESIS_PAIR joined {last} elapsed_s={time.monotonic()-requested:.3f} "
                   f"terrain={joined[-2]} grove={joined[-1]}")
             pc.toggle_view()

@@ -39,6 +39,7 @@ struct Rill
 {
     std::array<RillPoint,BendCapacity> Path{};
     std::array<double,BendCapacity> Width{},Turn{},Stone{},Apron{};
+    std::array<double,BendCapacity> HalfTurnTangent{};
     int Count=0;
     double Cell=0., Pitch=0.;
     int Divisions=0;
@@ -103,9 +104,16 @@ struct Rill
             const double room=std::hypot(p.X,p.Y)-7.2;
             Width[i]=std::min(Width[i],room-1.42);
             Apron[i]=std::min(Apron[i],std::min(3.,room-Width[i]-.72));
-            if (!i || i==Count-1) continue;
+            if (!i || i==Count-1)
+            {
+                Turn[i]=HalfTurnTangent[i]=0.;
+                continue;
+            }
             const double x=p.X-a.X,y=p.Y-a.Y,ux=b.X-p.X,uy=b.Y-p.Y;
             Turn[i]=std::clamp(2.*std::atan2(x*uy-y*ux,x*ux+y*uy)/(b.Along-a.Along),-.6,.6);
+            // tan(theta/2) = sin(theta)/(1+cos(theta)). BendCourse rejects
+            // folded reaches, so the incoming and outgoing edges cannot oppose.
+            HalfTurnTangent[i]=(x*uy-y*ux)/((p.Along-a.Along)*(b.Along-p.Along)+x*ux+y*uy);
         }
         auto ground=[&](double x,double y)
         {
@@ -229,7 +237,43 @@ struct Rill
         v.Wet=1.-Ramp(0.,std::min(bar*.75,.31+.13*silt),bank);
         if (v.Depth>0.)
         {
-            const auto flow=ChannelFlow(field,v.Along,v.Cross,half,v.Depth,fall,turn,expansion);
+            // Blend the incoming and outgoing reach over a short interval
+            // around each join. Both sides arrive at the same speed driver
+            // and tangent. Keep the actual carved profile and grade intact.
+            const auto& a=Path[winner-1];
+            const auto& b=Path[winner];
+            const double length=b.Along-a.Along;
+            // On the inside of a bend the nearest reach switches on the
+            // angle bisector, short of the actual endpoint. Measure progress
+            // between those two cuts so the eddy phase crosses with the jet.
+            const double head=std::max(0.,v.Cross*HalfTurnTangent[winner-1]);
+            const double tail=std::max(0.,v.Cross*HalfTurnTangent[winner]);
+            const double run=length-head-tail;
+            const double progress=run>.01 ? std::clamp((alongSegment-head)/run,0.,1.) : alongSegment/length;
+            const double reachDistance=length*std::min(progress,1.-progress);
+            const int other=progress<.5 ? winner-1 : winner+1;
+            const double blendLength=std::min(.75,.5*length);
+            if (reachDistance<blendLength && other>0 && other<Count)
+            {
+                const auto& from=Path[other-1];
+                const auto& to=Path[other];
+                const double span=to.Along-from.Along;
+                const double weight=.5*(1.-Ramp(0.,blendLength,reachDistance));
+                const double ux=Mix(dx,(to.X-from.X)/span,weight);
+                const double uy=Mix(dy,(to.Y-from.Y)/span,weight);
+                const double norm=std::sqrt(ux*ux+uy*uy);
+                if (norm>1.e-5)
+                {
+                    dx=ux/norm;
+                    dy=uy/norm;
+                }
+                fall=Mix(fall,(from.Z-to.Z)/span,weight);
+                expansion=Mix(expansion,(Width[other]-Width[other-1])/span,weight);
+            }
+            const double flowHalf=half+(progress-alongSegment/length)*(Width[winner]-Width[winner-1]);
+            const double flowTurn=Mix(Turn[winner-1],Turn[winner],progress);
+            const auto flow=ChannelFlow(field,Mix(a.Along,b.Along,progress),std::copysign(dist,v.Cross),
+                                        flowHalf,v.Depth,fall,flowTurn,expansion);
             v.VX=dx*flow.Forward-dy*flow.Left;
             v.VY=dy*flow.Forward+dx*flow.Left;
             v.Eddy=flow.Turbulence;

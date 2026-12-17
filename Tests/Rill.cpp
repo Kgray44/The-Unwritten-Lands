@@ -58,6 +58,52 @@ bool Trial(const Field& field)
     assert(cells.size()<330000);
     const auto& src=r.Path[0];
     const auto& mouth=r.Path[r.Count-1];
+    // Cross each inland join at walking scale. A hard change of segment
+    // heading, grade or width gradient used to kick the current sideways.
+    double peakJump=0.,peakSide=0.;
+    int joins=0,reverse=0,sides=0;
+    for (int i=1;i+1<r.Count;++i)
+    {
+        const auto& p=r.Path[i];
+        if (p.Z<1.3) continue;
+        const auto& a=r.Path[i-1];
+        const auto& b=r.Path[i+1];
+        const double ux=(p.X-a.X)/(p.Along-a.Along),uy=(p.Y-a.Y)/(p.Along-a.Along);
+        const double vx=(b.X-p.X)/(b.Along-p.Along),vy=(b.Y-p.Y)/(b.Along-p.Along);
+        auto sample=[&](double x,double y){return r.Vertex(field,x,y,floorM(x,y));};
+        const auto in=sample(p.X-.01*ux,p.Y-.01*uy);
+        const auto out=sample(p.X+.01*vx,p.Y+.01*vy);
+        assert(in.VX*ux+in.VY*uy>0. && out.VX*vx+out.VY*vy>0.);
+        const double jump=std::hypot(out.VX-in.VX,out.VY-in.VY);
+        assert(jump<.1);
+        peakJump=std::max(peakJump,jump);
+        ++joins;
+        // Probe the bisector on both banks, where the nearest-segment
+        // switch no longer projects onto the original centreline join.
+        const double norm=std::hypot(ux+vx,uy+vy);
+        const double tx=(ux+vx)/norm,ty=(uy+vy)/norm;
+        for (double offset : {-2.,-1.,-.5,.5,1.,2.})
+        {
+            if (std::abs(offset)>.92*r.Width[i]) continue;
+            const double x=p.X-ty*offset,y=p.Y+tx*offset;
+            const auto before=sample(x-.01*tx,y-.01*ty);
+            const auto after=sample(x+.01*tx,y+.01*ty);
+            if (before.Depth<.04 || after.Depth<.04) continue;
+            const double sideJump=std::hypot(before.VX-after.VX,before.VY-after.VY);
+            assert(sideJump<.1);
+            peakSide=std::max(peakSide,sideJump);
+            ++sides;
+        }
+        for (int k=-9;k<=9;++k)
+        {
+            const double side=.1*k*r.Width[i];
+            const auto v=sample(p.X-side*vy,p.Y+side*vx);
+            reverse+=v.VX*vx+v.VY*vy<-.01;
+        }
+    }
+    printf("flow joins=%d peak_jump_m_s=%.5f reverse=%d sides=%d peak_side_m_s=%.5f\n",
+           joins,peakJump,reverse,sides,peakSide);
+    if (field.Seed==1166 && field.Radius==512.) assert(joins>100 && reverse>40 && sides>350);
     // Reject the deep straight-sided trench once cut by limiting every
     // downhill reach to the same maximum grade as a gentle approach.
     if (field.Seed==1166 && field.Radius==512.)
