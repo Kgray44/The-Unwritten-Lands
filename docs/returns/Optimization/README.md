@@ -261,3 +261,14 @@ Omit the experimental selector patch and duplicate to roll back. The shared chec
 ## Early 056 · Generation diagnostics on two worlds
 
 Optimization lead on `codex/optimization-trials` at `1b31e63`. Fidelity and Optimization reviewed the same immutable 055 source and pinned pre-release Slope and Slope109 captures. Both returned. No version claim for the local v5 producer. [O02](O02.md#early-056--separate-preview-and-pie-drainage) and [O10](O10.md#early-056--b11-diagnostic-input) recorded three closed diagnostics, one interrupted setup and 186 passing offline tests. **NOT RUN** for matched terrain-section attribution. Core can separate section and soil cost with GroundAudit before any collision changes. No runtime hook, packaging change or rollout required.
+
+## 056 · Follow the land
+
+Optimization lead on `codex/optimization-trials` at `d13db1d` and `17856a8`. Both Fidelity and Optimization reviewed [Core 056](https://github.com/Kgray44/The-Unwritten-Lands/commit/1f650b7a6e75494f7644f4d4b9af0fe107b8a244) on the same CoastPair Tempest route after independent Pair checks. Both returned. **PASS** for 190 offline tests across #9 and #18–22.
+
+* [O02](O02.md#056--20-m-river-extension) identified 19.74 / 11.93 ms of pre-capture discharge fitting on CoastPair. Investigate reuse on uncapped stations.
+* [O10](O10.md#056--outlet-and-counter-coverage) measured 52.56 / 54.12 engine Hz in two editor captures. **FAIL** for 60 Hz and for render-thread attribution. Keep the anomalous counters visible.
+* [O04](O04.md#056--keep-tidal-displacement-in-the-rain-comparison) returned [#22](https://github.com/Kgray44/The-Unwritten-Lands/pull/22) `7643e3c`. The new outlet selector is distinct from the v4 control. No GPU win established.
+* [#18](https://github.com/Kgray44/The-Unwritten-Lands/pull/18) `0f16af1` leaves archived scratch variants off on v5. [#20](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) `4b4b8b0` verifies version-specific fir populations in both worlds. **NOT RUN** for actual candidate launches or owner acceptance.
+
+Core owns integration and packaging. Keep diagnostic switches off for ordinary play. No managed slot or shared content changed.
