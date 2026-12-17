@@ -1,0 +1,61 @@
+#pragma once
+
+#include "ExplorerDynamics.h"
+
+namespace ExplorerDynamics
+{
+// The standing pose is a separate observation from a walking footfall.
+// Negative depths mean that no reliable pair of supports is available.
+// Zero is a measured dry support, including a rock above the water.
+struct FBootStance
+{
+    double Left = -1., Right = -1.;
+    double NextProbe = -1.;
+    static constexpr double Cuff = 36.;
+
+    bool BeginProbe(double Now, double Depth, bool Eligible)
+    {
+        if (!Eligible || !std::isfinite(Now) || !std::isfinite(Depth) || Depth >= Cuff)
+        {
+            *this = {};
+            return false;
+        }
+        if (Now < NextProbe) return false;
+        Left = Right = -1.;
+        NextProbe = Now + .35;
+        return true;
+    }
+
+    void Record(double Now, double Depth, double L, double R)
+    {
+        if (!std::isfinite(L) || !std::isfinite(R) || L < 0. || R < 0.) return;
+        Left = std::min(44., L);
+        Right = std::min(44., R);
+        if (Depth < -3. && L == 0. && R == 0.) NextProbe = Now + 1.;
+    }
+
+    float Sample(FBootPair& Touch, FWetLine& Line, float& L, float& R, double Depth,
+                 double Rain, double Dt, double Uptake, double Drying, bool Pickup) const
+    {
+        const bool Resolved = Pickup && Left >= 0. && Right >= 0. && Depth < Cuff;
+        // Advance the existing drying model and consume each plant once.
+        // The capsule still supplies both boots during locomotion, deep
+        // immersion and missing/unsupported poses.
+        Line.Update(Touch, Resolved ? 0. : Depth, Dt, Drying, Pickup);
+        if (!Resolved)
+            return Touch.Sample(L, R, Depth >= -3. ? 1. : Rain, Dt,
+                                Depth >= -3. ? 3. : Uptake, Drying, Pickup);
+
+        Line.Left = std::max(Line.Left, Left);
+        Line.Right = std::max(Line.Right, Right);
+        auto Soak = [&](float Wet, double Cm, FBootContact& Plant)
+        {
+            const double Next = Wetness(Wet, Cm > 0. ? 1. : Rain, Dt, Cm > 0. ? 3. : Uptake, Drying);
+            return float(Plant.Apply(Next, Dt));
+        };
+        L = Soak(L, Left, Touch.Left);
+        R = Soak(R, Right, Touch.Right);
+        return std::max(L,R);
+    }
+};
+}

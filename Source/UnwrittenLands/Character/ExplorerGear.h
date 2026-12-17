@@ -2,11 +2,12 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
-#include "ExplorerDynamics.h"
+#include "ExplorerFoot.h"
 #include "ExplorerGear.generated.h"
 
 enum class EVisibilityBasedAnimTickOption : uint8;
 class AIsland;
+class ACharacter;
 class UExplorerWardrobe;
 class USkeletalMeshComponent;
 class UMaterialInstanceDynamic;
@@ -69,6 +70,13 @@ public:
     FExplorerFooting LastFooting;
     UPROPERTY(EditAnywhere, Category="Footing")
     bool bWetBootsOnPlant = true;
+    UPROPERTY(EditAnywhere, Category="Footing", meta=(EditCondition="bWetBootsOnPlant"))
+    bool bResolveBootStance = true;
+    // Left and right in centimetres. Negative when using the capsule fallback.
+    UFUNCTION(BlueprintPure, Category="Footing")
+    FVector2D GetBootSupportDepthCm() const { return FVector2D(Stance.Left, Stance.Right); }
+    UPROPERTY(BlueprintReadOnly, Transient, Category="Footing")
+    int32 BootSupportChecks = 0;
 
     UPROPERTY(BlueprintReadOnly, Transient, Category="Fabric")
     TObjectPtr<USkeletalMeshComponent> NearBody;
@@ -130,4 +138,9 @@ private:
     FGuid SampleWorld;
     ExplorerDynamics::FBootPair PendingBoot;
     ExplorerDynamics::FWetLine Waterline;
+    ExplorerDynamics::FBootStance Stance;
+    FVector ProbeOrigin = FVector::ZeroVector;
+    double ProbeYaw = 0.;
+    void SampleStandingBoots(ACharacter& Walker, USkeletalMeshComponent& Body,
+                             double Now, double Depth, double Feet);
 };

@@ -10,6 +10,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Kismet/GameplayStatics.h"
@@ -84,6 +85,54 @@ void UExplorerGear::RecordPlant(bool bLeft, const FHitResult& Sole)
         AtFoot.Water.Valid, AtFoot.Water.SurfaceZ, Sole.ImpactPoint.Z));
     LastFooting.bCreek = LastFooting.WaterDepthCm > 0.f && AtFoot.Water.IsCreek;
     PendingBoot.Record(bLeft,LastFooting.WaterDepthCm);
+}
+
+void UExplorerGear::SampleStandingBoots(ACharacter& Walker, USkeletalMeshComponent& Body,
+                                        double Now, double Depth, double Feet)
+{
+    const auto* Move = Walker.GetCharacterMovement();
+    const bool Near = Walker.IsLocallyControlled() && Body.bOwnerNoSee;
+    const auto* Display = Near ? NearBody.Get() : &Body;
+    const bool Eligible = bWetBootsOnPlant && bResolveBootStance && Wardrobe.IsValid() &&
+        IsValid(Wardrobe->Boots) && Wardrobe->Boots->IsVisible() && Move && Move->IsMovingOnGround() &&
+        Move->CurrentFloor.IsWalkableFloor() && Walker.GetVelocity().SizeSquared2D() <= 25. &&
+        Body.GetPredictedLODLevel() <= 1 && Body.GetAnimInstance() && IsValid(Display) &&
+        Display->IsRegistered() && Display->IsVisible() &&
+        (Near ? PoseSource.Get() == &Body : Display->WasRecentlyRendered(.5f));
+    const FVector Here = Walker.GetActorLocation();
+    const double Yaw = Walker.GetActorRotation().Yaw;
+    // An idle turn or teleport can put the other boot into the creek. Drop
+    // stale contacts without scheduling extra samples during a camera turn.
+    if (Stance.Left >= 0. && (FVector::DistSquared(Here, ProbeOrigin) > 4.*4. ||
+        FMath::Abs(FMath::FindDeltaAngleDegrees(ProbeYaw, Yaw)) > 8.))
+        Stance.Left = Stance.Right = -1.;
+    if (!Stance.BeginProbe(Now, Depth, Eligible)) return;
+    ProbeOrigin = Here;
+    ProbeYaw = Yaw;
+    ++BootSupportChecks;
+
+    // Confirm both supports before requesting any water samples. Reuse
+    // the walking trace limits without firing footsteps or changing IK.
+    static const FName Toes[] = {TEXT("ball_l"), TEXT("ball_r")};
+    FVector Supports[2];
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(ExplorerBootStance), false, &Walker);
+    for (int32 I = 0; I < 2; ++I)
+    {
+        if (!Body.DoesSocketExist(Toes[I])) return;
+        const FVector Toe = Body.GetSocketLocation(Toes[I]);
+        if (Toe.ContainsNaN() || FVector::DistSquared2D(Toe, Here) > 60.*60. ||
+            FMath::Abs(Toe.Z - Feet) > 24.) return;
+        FHitResult Hit;
+        if (!GetWorld()->LineTraceSingleByChannel(Hit, Toe + FVector(0,0,6), Toe - FVector(0,0,10),
+                                                   ECC_Visibility, Query) || !Move->IsWalkable(Hit)) return;
+        Supports[I] = Hit.ImpactPoint;
+    }
+    auto AtSole = [&](const FVector& Point)
+    {
+        const auto Water = Island->WaterAt(Point, Now);
+        return ExplorerDynamics::SoleDepth(Water.Valid, Water.SurfaceZ, Point.Z);
+    };
+    Stance.Record(Now, Depth, AtSole(Supports[0]), AtSole(Supports[1]));
 }
 
 void UExplorerGear::Cover(UExplorerWardrobe* Outfit)
@@ -213,6 +262,7 @@ void UExplorerGear::TickComponent(float Delta, ELevelTick Type, FActorComponentT
         StrapOffset = FVector::ZeroVector;
         if (Wardrobe.IsValid()) Wardrobe->ResetExposure(Air.Wetness);
     }
+    if (LastSample < 0. || Air.ServerSeconds < LastSample) Stance = {};
     const double Seconds = LastSample < 0. ? 0. : FMath::Max(0., Air.ServerSeconds - LastSample);
     LastSample = Air.ServerSeconds;
     const double Feet = Here.Z - Walker->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
@@ -224,10 +274,10 @@ void UExplorerGear::TickComponent(float Delta, ELevelTick Type, FActorComponentT
     const double Supply = Uptake * Air.Rain + 1.5 * Immersion;
     const float Rate = Wardrobe.IsValid() ? Wardrobe->DryingRate(Air) : Drying;
     FabricWetness = float(ExplorerDynamics::Wetness(FabricWetness, 1., Seconds, Supply, Rate));
-    Waterline.Update(Touch,Depth,Seconds,Rate,bWetBootsOnPlant);
-    BootWaterlineCm=FVector2D(Waterline.Left,Waterline.Right);
-    BootWetness = Touch.Sample(LeftBootWetness, RightBootWetness, bWaterContact ? 1. : Air.Rain,
-                                Seconds, bWaterContact ? 3. : Uptake, Rate, bWetBootsOnPlant);
+    SampleStandingBoots(*Walker, *Body, Air.ServerSeconds, Depth, Feet);
+    BootWetness = Stance.Sample(Touch, Waterline, LeftBootWetness, RightBootWetness,
+                                Depth, Air.Rain, Seconds, Uptake, Rate, bWetBootsOnPlant);
+    BootWaterlineCm = FVector2D(Waterline.Left, Waterline.Right);
     if (Wardrobe.IsValid()) Wardrobe->Sample(*Island.Get(), Air, Seconds);
     if (IsValid(Layers))
     {
