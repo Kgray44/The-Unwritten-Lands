@@ -1,5 +1,6 @@
 #include "WayfinderPreferences.h"
 #include "Engine/LocalPlayer.h"
+#include "AudioDevice.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
@@ -7,21 +8,25 @@
 
 FString FWayfinderOptions::Encode() const
 {
-    return FString::Printf(TEXT("Wayfinder/1 %d %d %d %d %d"), int32(Mode), Scale, HighContrast, ReducedMotion, Grid);
+    return FString::Printf(TEXT("Wayfinder/2 %d %d %d %d %d %d %d %d"), int32(Mode), Scale, HighContrast, ReducedMotion, Grid, Master, FieldOfView, Blur);
 }
 
 bool FWayfinderOptions::Decode(const FString& Text, FWayfinderOptions& Out)
 {
     TArray<FString> Fields;
     Text.ParseIntoArray(Fields, TEXT(" "), false);
-    if (Fields.Num() != 6 || Fields[0] != TEXT("Wayfinder/1")) return false;
-    int32 Values[5];
-    for (int32 I = 0; I < 5; ++I)
+    if (!(Fields.Num() == 6 && Fields[0] == TEXT("Wayfinder/1")) &&
+        !(Fields.Num() == 9 && Fields[0] == TEXT("Wayfinder/2"))) return false;
+    int32 Values[8] = {0,0,0,0,0,-1,0,-1};
+    for (int32 I = 0; I < Fields.Num()-1; ++I)
         if (!LexTryParseString(Values[I], *Fields[I+1]) || Fields[I+1] != LexToString(Values[I])) return false;
     if (Values[0] < 0 || Values[0] > 2 ||
         (Values[1] != 100 && Values[1] != 115 && Values[1] != 130)) return false;
     for (int32 I = 2; I < 5; ++I) if (Values[I] != 0 && Values[I] != 1) return false;
-    Out = {EWayfinderMode(Values[0]), Values[1], Values[2]!=0, Values[3]!=0, Values[4]!=0};
+    if (Values[5] < -1 || Values[5] > 100 || Values[7] < -1 || Values[7] > 100 ||
+        (Values[6] != 0 && (Values[6] < 65 || Values[6] > 110))) return false;
+    Out = {EWayfinderMode(Values[0]), Values[1], Values[2]!=0, Values[3]!=0, Values[4]!=0,
+        Values[5], Values[6], Values[7]};
     return true;
 }
 
@@ -43,6 +48,13 @@ void UWayfinderPreferences::ReadProfile()
     FString Content;
     CanWrite = !Files.FileExists(*Path) || (Files.FileSize(*Path) <= 256 &&
         FFileHelper::LoadFileToString(Content, *Path) && FWayfinderOptions::Decode(Content, Options));
+    ApplyAudio();
+}
+
+void UWayfinderPreferences::ApplyAudio() const
+{
+    if (!GetWorld() || GetWorld()->WorldType != EWorldType::Game || Options.Master < 0) return;
+    if (auto Device = GetWorld()->GetAudioDevice()) Device->SetTransientPrimaryVolume(Options.Master * .01f);
 }
 
 bool UWayfinderPreferences::Apply(const FWayfinderOptions& Draft)
@@ -54,6 +66,8 @@ bool UWayfinderPreferences::Apply(const FWayfinderOptions& Draft)
     if (!Files.MakeDirectory(*Directory(), true) ||
         !FFileHelper::SaveStringToFile(Draft.Encode(), *Temp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM) ||
         !Files.Move(*Path, *Temp, true, false, false, true)) return false;
+    const int32 OldMaster = Options.Master;
     Options = Checked;
+    if (Options.Master != OldMaster) ApplyAudio();
     return true;
 }

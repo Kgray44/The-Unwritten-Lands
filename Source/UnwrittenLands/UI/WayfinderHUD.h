@@ -35,6 +35,7 @@ public:
     void CloseFieldMenu();
     UFUNCTION(BlueprintPure, Category="Wayfinder")
     bool IsFieldMenuOpen() const { return Menu.IsValid(); }
+    void Viewfinder(bool Active);
 
     virtual void BeginPlay() override;
     virtual void DrawHUD() override;
@@ -46,6 +47,7 @@ private:
     TWeakObjectPtr<ULocalPlayer> Player;
     bool HadCursor = false;
     bool OwnPause = false;
+    bool ResumePause = false;
     void TryFrontDoor();
     void PossessionChanged(APawn*);
     void ReleaseMenu(bool RestoreFocus);

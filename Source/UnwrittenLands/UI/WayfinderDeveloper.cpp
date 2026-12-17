@@ -1,0 +1,144 @@
+#include "WayfinderMenu.h"
+#include "Engine/World.h"
+#include "UObject/UnrealType.h"
+
+void SWayfinderMenu::Reopen(FString Message)
+{
+    Feedback = MoveTemp(Message);
+    Show(Page, Focus);
+}
+
+void SWayfinderMenu::Developer()
+{
+#if !UE_BUILD_SHIPPING
+    Kicker = TEXT("DEVELOPER     /     TEMPORARY");
+    auto* Island = Session->Island();
+    const bool Authority = Island && Island->Ready && Island->HasAuthority() && Session->PC->HasAuthority();
+    if (Page == EFieldPage::Inspect)
+    {
+        Inspect();
+        return;
+    }
+    if (Page == EFieldPage::Developer)
+    {
+        Title = TEXT("Developer");
+        Detail = Authority ? TEXT("Weather affects everyone here. Developer tools are hidden in Shipping builds.")
+                           : TEXT("Only the host can change the environment. View tools stay local.");
+        if (Authority)
+        {
+            Add(TEXT("Weather controls"), [this]{ Feedback.Reset(); Show(EFieldPage::Weather); }, TEXT("Host"));
+            Add(TEXT("Five Faces"), [this]{ Feedback.Reset(); Show(EFieldPage::Faces); }, TEXT("Host"));
+        }
+        else
+        {
+            Add(TEXT("Weather controls"), nullptr, TEXT("Host only"));
+            Add(TEXT("Five Faces"), nullptr, TEXT("Host only"));
+        }
+        if (Island && Island->IsShowcase())
+            Add(TEXT("Next reference view"), [this]{
+                Session->PC->NextReferenceView();
+                Session->HUD->CloseFieldMenu();
+            }, TEXT("Showcase"));
+        Add(TEXT("Gust comparison"), [this]{
+            Session->HUD->ShowGusts = !Session->HUD->ShowGusts;
+            if (Session->HUD->ShowGusts) Session->HUD->CleanView = false;
+            Show(Page,Focus);
+        }, Session->HUD->ShowGusts ? TEXT("On") : TEXT("Off"));
+        Add(TEXT("Inspect live properties"), [this]{ PropertyOffset = 0; Show(EFieldPage::Inspect); }, TEXT("Read only"));
+        Add(TEXT("Back"), [this]{ Back(); });
+        return;
+    }
+    if (!Authority)
+    {
+        Title = TEXT("Weather");
+        Detail = TEXT("Host controls unavailable.");
+    }
+    else if (Page == EFieldPage::Faces)
+    {
+        Title = TEXT("Five Faces");
+        Detail = TEXT("Selecting a face takes over daylight for this session. Reload to restore ordinary daylight.");
+        for (int32 I=0; I<Island->Faces.Num(); ++I)
+            Add(Island->Faces[I].Title, [this,I]{
+                Ask(TEXT("Apply this profile to the whole world for this session?"), TEXT("Apply profile"), [this,I]{
+                    auto* Current = Session->Island();
+                    Feedback = Current && Current->HasAuthority() && Current->Ready && Current->SelectFace(I) ?
+                        TEXT("Transition started.") : TEXT("The world rejected the profile.");
+                    Show(EFieldPage::Faces, ReturnRow);
+                });
+            }, FString::Printf(TEXT("%02d"), I+1));
+    }
+    else
+    {
+        Title = TEXT("Weather");
+        Detail = FString::Printf(TEXT("Rain target %.0f%%. Changes take effect in world time. Resume to see the transition."),
+            Island->RainTarget()*100.f);
+        auto Command = [this](FString Label, TFunction<bool(AIsland*)> Action, FString Value = {}){
+            Add(Label, [this,Action]{
+                auto* Target = Session->Island();
+                const bool Applied = Target && Target->Ready && Target->HasAuthority() && Action(Target);
+                Reopen(Applied ? TEXT("Change requested. Resume to see it in motion.") : TEXT("Control unavailable in this world."));
+            }, Value);
+        };
+        if (!Island->HasFace())
+        {
+            Command(TEXT("Reverse daylight"), [](AIsland* A){ return !A->HasFace() && A->ReverseDaylight(); });
+            Command(TEXT("Raise or ease wind"), [](AIsland* A){ return !A->HasFace() && A->TurnWind(); });
+        }
+        else
+        {
+            Command(TEXT("Calm or restore wind"), [](AIsland* A){
+                return A->SetFaceWind(A->FaceWindTarget() > .001f ? 0.f : A->DefaultFaceWind());
+            }, FString::Printf(TEXT("%.1f m/s"),Island->FaceWindTarget()));
+            Command(TEXT("Increase wind"), [](AIsland* A){ return A->SetFaceWind(A->FaceWindTarget()+2.f); }, TEXT("+2 m/s"));
+            Command(TEXT("Decrease wind"), [](AIsland* A){ return A->SetFaceWind(A->FaceWindTarget()-2.f); }, TEXT("−2 m/s"));
+        }
+        Command(TEXT("Clear rain"), [](AIsland* A){ return A->SetRainIntensity(0.f); });
+        Command(TEXT("Passing showers"), [](AIsland* A){ return A->SetRainIntensity(.52f); });
+        Command(TEXT("Heavy rain"), [](AIsland* A){ return A->SetRainIntensity(1.f); });
+    }
+    if (!Feedback.IsEmpty()) Detail = Feedback;
+    Add(TEXT("Back"), [this]{ Back(); });
+#endif
+}
+
+// Enumerate only the project's explicitly editable fields, never raw UObject
+// state. In particular, never export a recipe, save, arbitrary struct or path.
+void SWayfinderMenu::Inspect()
+{
+#if !UE_BUILD_SHIPPING
+    TArray<TPair<FString, FString>> Values;
+    auto InspectObject = [&Values](UObject* Target, UClass* Owner){
+        if (!Target) return;
+        for (TFieldIterator<FProperty> It(Owner,EFieldIteratorFlags::ExcludeSuper); It; ++It)
+        {
+            const FProperty* P = *It;
+            if (!P->HasAnyPropertyFlags(CPF_Edit) || P->HasAnyPropertyFlags(CPF_Transient)) continue;
+            const auto* Data = P->ContainerPtrToValuePtr<void>(Target);
+            FString Value;
+            if (const auto* Number = CastField<FNumericProperty>(P))
+                Value = Number->IsFloatingPoint() ? FString::SanitizeFloat(Number->GetFloatingPointPropertyValue(Data))
+                    : LexToString(Number->GetSignedIntPropertyValue(Data));
+            else if (const auto* Flag = CastField<FBoolProperty>(P)) Value = Flag->GetPropertyValue(Data) ? TEXT("On") : TEXT("Off");
+            else if (const auto* Object = CastField<FObjectPropertyBase>(P))
+                Value = GetNameSafe(Object->GetObjectPropertyValue(Data)).Left(22);
+            else if (const auto* Array = CastField<FArrayProperty>(P))
+                Value = FString::Printf(TEXT("%d entries"), FScriptArrayHelper(Array,Data).Num());
+            else if (P->GetFName() == TEXT("WindVelocity") && Owner == AIsland::StaticClass())
+                Value = FString::Printf(TEXT("%.1f m/s"), CastChecked<AIsland>(Target)->WindVelocity.Size());
+            else Value = TEXT("Editor");
+            Values.Emplace(FName::NameToDisplayString(P->GetName(),false),Value);
+        }
+    };
+    InspectObject(Session->PC.Get(), AHorizonController::StaticClass());
+    InspectObject(Session->Island(), AIsland::StaticClass());
+    InspectObject(Session->HUD.Get(), AWayfinderHUD::StaticClass());
+    Title = TEXT("Live properties");
+    Detail = TEXT("Read only. Edit authoring values in Unreal Details. Asset, recipe and collision changes require an editor pass.");
+    Kicker = FString::Printf(TEXT("DEVELOPER     /     %02d OF %02d"), 1+PropertyOffset/6, FMath::DivideAndRoundUp(Values.Num(),6));
+    for (int32 I = PropertyOffset; I < FMath::Min(PropertyOffset+6,Values.Num()); ++I)
+        Add(Values[I].Key,nullptr,Values[I].Value);
+    if (PropertyOffset+6 < Values.Num()) Add(TEXT("Next page"), [this]{ PropertyOffset+=6; Show(Page); });
+    if (PropertyOffset) Add(TEXT("Previous page"), [this]{ PropertyOffset-=6; Show(Page); });
+    Add(TEXT("Back"), [this]{ Back(); });
+#endif
+}

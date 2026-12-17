@@ -13,6 +13,9 @@ struct FWayfinderOptions
     bool HighContrast = false;
     bool ReducedMotion = false;
     bool Grid = false;
+    int32 Master = -1;
+    int32 FieldOfView = 0;
+    int32 Blur = -1;
     static bool Decode(const FString& Text, FWayfinderOptions& Out);
     FString Encode() const;
 };
@@ -26,6 +29,7 @@ public:
     void ReadProfile();
     bool Apply(const FWayfinderOptions& Draft);
     FString Directory() const;
+    void ApplyAudio() const;
     FWayfinderOptions Options;
     bool CanWrite = true;
 private:

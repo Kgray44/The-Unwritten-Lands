@@ -1,5 +1,7 @@
 #include "WayfinderHUD.h"
 #include "WayfinderMenu.h"
+#include "WayfinderLens.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/InputComponent.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/GameInstance.h"
@@ -28,6 +30,11 @@ void AWayfinderHUD::BeginPlay()
     Session->Preferences = Player->GetSubsystem<UWayfinderPreferences>();
     if (!Session->Preferences.IsValid()) { Session.Reset(); return; }
     Session->Preferences->ReadProfile();
+    if (OwnerPC->PlayerCameraManager)
+    {
+        Session->Lens = Cast<UWayfinderLens>(OwnerPC->PlayerCameraManager->AddNewCameraModifier(UWayfinderLens::StaticClass()));
+        if (Session->Lens.IsValid()) Session->Lens->Profile = Session->Preferences;
+    }
 
     OwnerPC->GetOnNewPawnNotifier().AddUObject(this, &AWayfinderHUD::PossessionChanged);
 #if WITH_EDITOR
@@ -76,6 +83,24 @@ void AWayfinderHUD::OpenFieldMenu()
     PC->SetInputMode(FInputModeUIOnly().SetWidgetToFocus(Menu).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
 }
 
+void AWayfinderHUD::Viewfinder(bool Active)
+{
+    if (!Session || !Session->PC.IsValid() || !Session->Lens.IsValid()) return;
+    Session->Lens->Photographing = Active;
+    Session->Lens->ResetOptics();
+    if (GetNetMode() != NM_Standalone) return;
+    if (Active && OwnPause)
+    {
+        ResumePause = Session->PC->SetPause(false);
+        OwnPause = !ResumePause;
+    }
+    if (!Active && ResumePause)
+    {
+        if (!Session->PC->IsPaused()) OwnPause = Session->PC->SetPause(true);
+        ResumePause = false;
+    }
+}
+
 void AWayfinderHUD::CloseFieldMenu()
 {
     ReleaseMenu(true);
@@ -84,6 +109,7 @@ void AWayfinderHUD::CloseFieldMenu()
 void AWayfinderHUD::ReleaseMenu(bool RestoreFocus)
 {
     if (!Menu) return;
+    Menu->Cleanup();
     if (Viewport.IsValid() && Player.IsValid())
         Viewport->RemoveViewportWidgetForPlayer(Player.Get(), Menu.ToSharedRef());
     Menu.Reset();
@@ -107,6 +133,8 @@ void AWayfinderHUD::EndPlay(const EEndPlayReason::Type Reason)
     GetWorldTimerManager().ClearTimer(ArrivalTimer);
     if (Session && Session->PC.IsValid()) Session->PC->GetOnNewPawnNotifier().RemoveAll(this);
     ReleaseMenu(Reason != EEndPlayReason::Quit);
+    if (Session && Session->Lens.IsValid() && Session->PC.IsValid() && Session->PC->PlayerCameraManager)
+        Session->PC->PlayerCameraManager->RemoveCameraModifier(Session->Lens.Get());
     Session.Reset();
     Super::EndPlay(Reason);
 }

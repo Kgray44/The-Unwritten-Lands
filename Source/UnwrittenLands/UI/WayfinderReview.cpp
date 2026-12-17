@@ -84,6 +84,39 @@ bool AWayfinderHUD::ReviewStep(float)
         ++ReviewIndex;
         return true;
     }
+    if (FParse::Param(FCommandLine::Get(), TEXT("WayfinderPages")))
+    {
+        if (!Menu) return Fail();
+        static const EFieldPage Pages[] = {EFieldPage::Home, EFieldPage::Settings, EFieldPage::Audio, EFieldPage::Graphics,
+            EFieldPage::Display, EFieldPage::Camera, EFieldPage::Controls, EFieldPage::Interface, EFieldPage::Developer,
+            EFieldPage::Weather, EFieldPage::Faces, EFieldPage::Inspect, EFieldPage::Journal, EFieldPage::Notes,
+            EFieldPage::Write, EFieldPage::Together, EFieldPage::Lens};
+        const int32 Index = ReviewIndex/2;
+        if (Index == UE_ARRAY_COUNT(Pages))
+        {
+            UE_LOG(LogTemp, Display, TEXT("WAYFINDER PASS page sweep"));
+            CloseFieldMenu();
+            FPlatformMisc::RequestExit(false);
+            return false;
+        }
+        if (ReviewIndex%2) Shot(FString::Printf(TEXT("Page%02d"),Index));
+        else
+        {
+            if (Pages[Index] == EFieldPage::Display || Pages[Index] == EFieldPage::Graphics)
+            {
+                Menu->Show(EFieldPage::Settings);
+                if (!Go(Pages[Index] == EFieldPage::Display ? TEXT("Display") : TEXT("Graphics"))) return Fail();
+            }
+            else if (Pages[Index] == EFieldPage::Lens)
+            {
+                Menu->Show(EFieldPage::Home);
+                if (!Go(TEXT("Through the Lens"))) return Fail();
+            }
+            else Menu->Show(Pages[Index]);
+        }
+        ++ReviewIndex;
+        return true;
+    }
     switch (ReviewIndex)
     {
     case 0:
@@ -106,13 +139,13 @@ bool AWayfinderHUD::ReviewStep(float)
         break;
     case 4: Shot(TEXT("Settings")); break;
     case 5:
-        if (!Go(TEXT("Field display")) || !Go(TEXT("Field display")) || !Go(TEXT("Interface size"))
+        if (!Go(TEXT("Interface")) || !Go(TEXT("Field display")) || !Go(TEXT("Field display")) || !Go(TEXT("Interface size"))
             || !Go(TEXT("High contrast")) || !Go(TEXT("Reduce menu motion"))) return Fail();
         break;
     case 6: Shot(TEXT("Contrast")); break;
     case 7:
-        if (!Go(TEXT("Apply")) || !At(EFieldPage::Home) || Session->Preferences->Options.Mode != EWayfinderMode::Expedition) return Fail();
-        Key(EKeys::Escape);
+        if (!Go(TEXT("Apply")) || !At(EFieldPage::Settings) || Session->Preferences->Options.Mode != EWayfinderMode::Expedition) return Fail();
+        Key(EKeys::Escape); Key(EKeys::Escape);
         if (Menu || PC->bShowMouseCursor) return Fail();
         break;
     case 8: Shot(TEXT("Expedition")); break;

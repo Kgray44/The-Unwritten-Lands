@@ -4,7 +4,11 @@
 #include "WayfinderPreferences.h"
 #include "Widgets/SCompoundWidget.h"
 
-enum class EFieldPage : uint8 { Home, Journal, Settings, Together, Confirm, Working, Receipt, Notes, Write, Read };
+enum class EFieldPage : uint8
+{
+    Home, Journal, Settings, Together, Confirm, Working, Receipt, Notes, Write, Read,
+    Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens
+};
 
 enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier };
 
@@ -26,6 +30,7 @@ public:
     FString SessionLabel() const;
     void Visit(EWayfinderVisit Operation, const FString& Slot);
     TWeakObjectPtr<UWayfinderPreferences> Preferences;
+    TWeakObjectPtr<class UWayfinderLens> Lens;
     bool FrontDoor = false;
 };
 
@@ -68,6 +73,38 @@ private:
     int32 HomeRow = 0;
     FWayfinderOptions Draft;
     void Settings();
+    void OptionsPage();
+    void LensPage();
+    void LeaveLens();
+    EActiveTimerReturnType CheckShot(double, float);
+    FString ShotPath;
+    double ShotTime = 0.;
+    void Developer();
+    void Inspect();
+    int32 PropertyOffset = 0;
+    FString Feedback;
+    void Reopen(FString Message);
+    int32 Category = 0;
+    int32 Tool = 0;
+    int32 QualityPage = 0;
+    Scalability::FQualityLevels OriginalLevels;
+    Scalability::FQualityLevels Levels;
+    FIntPoint CurrentSize, PendingSize;
+    EWindowMode::Type CurrentMode = EWindowMode::Windowed;
+    EWindowMode::Type PendingMode = EWindowMode::Windowed;
+    bool PendingSync = false;
+    float PendingCap = 0.f;
+    bool PreviewDisplay = false;
+    double PreviewEnds = 0.;
+    void Video();
+    void Graphics();
+    void FinishPreview(bool Keep);
+    void Preview();
+    void ReadVideo();
+    EActiveTimerReturnType RevertTimer(double, float);
+public:
+    void Cleanup();
+private:
     void Notes();
     void ComposeEditor(const TSharedRef<class SVerticalBox>& Book);
     void SaveNote();

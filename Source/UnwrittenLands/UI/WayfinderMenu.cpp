@@ -59,7 +59,8 @@ EActiveTimerReturnType SWayfinderMenu::Reveal(double Now, float)
 
 void SWayfinderMenu::Settings()
 {
-    Title = TEXT("Settings");
+    Title = TEXT("Interface");
+    Kicker = TEXT("SETTINGS     /     ACCESSIBILITY");
     Detail = TEXT("Local to this player. Menu size adapts to the available space. P still hides the display.");
     const TCHAR* Modes[] = {TEXT("Immersive"), TEXT("Explorer"), TEXT("Expedition")};
     auto Switch = [](bool On){ return On ? TEXT("On") : TEXT("Off"); };
@@ -106,6 +107,12 @@ void SWayfinderMenu::BuildPage()
         else Add(TEXT("Begin New Journey"), nullptr, TEXT("Solo only"));
         Add(TEXT("Journey Together"), [this]{ Show(EFieldPage::Together); }, TEXT("Session"));
         Add(TEXT("The Explorer’s Journal"), [this]{ Show(EFieldPage::Journal); });
+        if (Ready && Session->Lens.IsValid())
+            Add(TEXT("Through the Lens"), [this]{
+                Session->HUD->Viewfinder(true);
+                Feedback.Reset();
+                Show(EFieldPage::Lens);
+            });
         Add(TEXT("Settings"), [this]{
             Draft = Session->Preferences->Options;
             SaveError.Reset();
@@ -163,8 +170,20 @@ void SWayfinderMenu::BuildPage()
         Notes();
         break;
     case EFieldPage::Settings:
-        Settings();
+    case EFieldPage::Audio:
+    case EFieldPage::Camera:
+    case EFieldPage::Controls:
+        OptionsPage();
         break;
+    case EFieldPage::Graphics: Graphics(); break;
+    case EFieldPage::KeepDisplay:
+    case EFieldPage::Display: Video(); break;
+    case EFieldPage::Interface: Settings(); break;
+    case EFieldPage::Developer:
+    case EFieldPage::Weather:
+    case EFieldPage::Faces:
+    case EFieldPage::Inspect: Developer(); break;
+    case EFieldPage::Lens: LensPage(); break;
     case EFieldPage::Together:
     {
         Title = TEXT("Journey Together");
@@ -262,6 +281,13 @@ void SWayfinderMenu::Back()
         Show(EFieldPage::Notes);
     }
     else if (Page == EFieldPage::Notes) Show(EFieldPage::Journal);
+    else if (Page == EFieldPage::Lens) { LeaveLens(); Show(EFieldPage::Home,HomeRow); }
+    else if (Page == EFieldPage::KeepDisplay) { FinishPreview(false); ReadVideo(); Show(EFieldPage::Display); }
+    else if (Page == EFieldPage::Weather || Page == EFieldPage::Faces || Page == EFieldPage::Inspect)
+        Show(EFieldPage::Developer, Tool);
+    else if (Page == EFieldPage::Interface || Page == EFieldPage::Developer || Page == EFieldPage::Controls ||
+             Page == EFieldPage::Graphics || Page == EFieldPage::Display || Page == EFieldPage::Audio ||
+             Page == EFieldPage::Camera) Show(EFieldPage::Settings, Category);
     else Show(EFieldPage::Home, HomeRow);
 }
 
@@ -273,6 +299,8 @@ void SWayfinderMenu::Choose(int32 Index)
     // The callback can replace Rows or remove the menu from the player layer.
     const auto KeepAlive = SharedThis(this);
     if (Page == EFieldPage::Home) HomeRow = Index;
+    if (Page == EFieldPage::Settings) Category = Index;
+    if (Page == EFieldPage::Developer) Tool = Index;
     auto Action = Rows[Index].Execute;
     Action();
 }

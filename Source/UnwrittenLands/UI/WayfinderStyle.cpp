@@ -95,7 +95,7 @@ void SWayfinderMenu::Compose()
 {
     using namespace Wayfinder;
     const auto* HUD = Session->HUD.Get();
-    const auto& Options = Page == EFieldPage::Settings ? Draft : Session->Preferences->Options;
+    const auto& Options = Page == EFieldPage::Interface ? Draft : Session->Preferences->Options;
     const auto Ivory = Options.HighContrast ? FLinearColor::White : HUD->Paper;
     const auto Brass = HUD->Brass;
     const float Scale = Options.Scale / 100.f;
