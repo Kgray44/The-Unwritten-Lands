@@ -36,14 +36,15 @@ EVENTS = {"input": "input.", "shader": "shader", "pso": "pso", "gc": "garbagecol
           "stream": "stream", "travel": "travel", "menu": "wayfinder", "island": "genesis_island"}
 
 
-STAGING = re.compile(r'(?:^|[\s",=])-(?:ground|arrival|pipelineaudit)|-rillindex|-creeklenspair|'
-                     r'GENESIS_(?:GROUND_|ARRIVAL|PIPELINE\b|RILL_INDEX|LENS\b)', re.I)
+STAGING = re.compile(r'(?:^|[\s",=])-(?:ground|arrival|pipelineaudit)|-rillindex|'
+                     r'GENESIS_(?:GROUND_|ARRIVAL|PIPELINE\b|RILL_INDEX)', re.I)
+CAMERA = re.compile(r'-creeklenspair|GENESIS_LENS\b', re.I)
 
 
-def exclude_staging(text):
+def exclude_staging(text, *, creek_lens=False):
     # 049 can change the build order without emitting a receipt. Ordinary
     # BED_LAYOUT markers are expected on the editor route and stay valid.
-    if STAGING.search(text):
+    if STAGING.search(text) or (not creek_lens and CAMERA.search(text)):
         raise ValueError("Separate staging, index and camera diagnostics from route timing")
 
 
@@ -62,7 +63,9 @@ def pace(values, target):
             "hitches_over_50_per_min": 60000 * sum(v > 50 for v in values) / elapsed}
 
 
-def read_csv(path, long_run=False, expected_id=None, *, check_command=None):
+def read_csv(path, long_run=False, expected_id=None, *, check_command=None, creek_lens=False):
+    if creek_lens and not (expected_id and check_command):
+        raise ValueError("Camera diagnostic requires a bound log and route check")
     # Bound the raw input and retained cells before using FrameAudit's late-header reader.
     # For long runs project to pacing only before buffering any rows.
     if path.stat().st_size > (2 << 30 if long_run else 32 << 20):
@@ -127,7 +130,7 @@ def read_csv(path, long_run=False, expected_id=None, *, check_command=None):
             identifiers.append(trailer[i + 1].upper())
         if key.lower() == "[commandline]":
             command = ",".join(trailer[i + 1:])
-            exclude_staging(command)
+            exclude_staging(command, creek_lens=creek_lens)
             if not check_command and "-glintcontrol" in command.lower():
                 raise ValueError("Use the material control reader")
             if SHOT.search(command):

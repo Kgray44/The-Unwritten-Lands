@@ -259,6 +259,42 @@ class Qualification(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check(log, csv)
 
+    def test_separate_creek_lens_route_and_private_eye(self):
+        from . import Capture, LensEvidence, Pair
+        log, csv = self.paired(0)
+        marks = ("GENESIS_LENS view=host time=14.292 eye=<private> field=0.3986 material=0.3853 "
+                 "expected_specular=0.17602\n"
+                 "GENESIS_LENS view=peer time=14.323 eye=<private> field=1.0000 material=1.0000 "
+                 "expected_specular=0.12180\n"
+                 "GENESIS_LENS PASS distinct local creek material inputs\n")
+        bare = log.read_text().replace("65c76b9b", "6670f321").replace("-PairAudit", "-PairAudit -CreekLensPair")
+        stop = "LogCsvProfiler: Display: Capture Ended. Writing CSV to file : private\n"
+        bare = bare.replace(stop, "").replace("GENESIS_PAIR PASS", stop+"GENESIS_PAIR PASS")
+        run = bare.replace("GENESIS_PAIR PASS", marks+"GENESIS_PAIR PASS")
+        log.write_text(run)
+        uid, scene = Pair.evidence(log, creek_lens=True)
+        self.assertEqual(scene["post_capture_lens"]["host"]["material"], .3853)
+        self.assertNotIn("private", json.dumps(scene))
+        plain = csv.read_text()
+        verify = lambda s: LensEvidence.control(s, True)
+        with self.assertRaises(ValueError):
+            Capture.read_csv(csv, expected_id=uid, check_command=verify, creek_lens=True)
+        csv.write_text(plain.replace("-PairAudit", "-PairAudit -CreekLensPair"))
+        Capture.read_csv(csv, expected_id=uid, check_command=verify, creek_lens=True)
+        with self.assertRaises(ValueError):
+            Capture.read_csv(csv)
+        with self.assertRaises(ValueError):
+            check(log, csv)
+        for bad in (bare, marks+bare, bare+marks, run+marks, run.replace("host", "peer", 1),
+                    run.replace("view=peer", "view=host"), run.replace("6670f321", "65c76b9b"),
+                    run.replace("0.17602", "0.21000"), run.replace("field=1.0000", "field=1.0001"),
+                    run.replace("1.0000 expected_specular=0.12180", "0.3853 expected_specular=0.17602"),
+                    run.replace("-CreekLensPair", ""), run.replace("-CreekLensPair", "-CreekLensPairX"),
+                    run.replace("-CreekLensPair", "-CreekLensPair -RillIndexPages")):
+            log.write_text(bad)
+            with self.assertRaises(ValueError):
+                Pair.evidence(log, creek_lens=True)
+
     def test_pair_comparison(self):
         paths = self.fixtures()
         for i, path in enumerate(paths):

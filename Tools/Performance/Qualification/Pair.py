@@ -2,7 +2,7 @@
 import re
 
 from .Capture import SHOT, audit, exclude_staging
-from . import ReachEvidence
+from . import LensEvidence, ReachEvidence
 
 
 def flow_control(command):
@@ -69,7 +69,7 @@ def require_glints(command, control):
         raise ValueError("Mismatched material control")
 
 
-def evidence(log, *, reach=None, glint_control=False):
+def evidence(log, *, reach=None, glint_control=False, creek_lens=False):
     if log.stat().st_size > 64 << 20:
         raise ValueError("Use one bounded log")
     with log.open(encoding="utf-8-sig", errors="replace") as stream:
@@ -87,7 +87,8 @@ def evidence(log, *, reach=None, glint_control=False):
         return found[0]
 
     command = one(r"LogInit: Command Line: (.*)")
-    exclude_staging(text)
+    exclude_staging(text, creek_lens=creek_lens)
+    LensEvidence.control(command, creek_lens)
     require_glints(command, glint_control)
     controls = list(re.finditer(r"GENESIS_PAIR_CONTROL[^\r\n]*", text))
     if glint_control:
@@ -139,6 +140,8 @@ def evidence(log, *, reach=None, glint_control=False):
     if "GENESIS_PAIR_MEADOW" in text:
         meadow = int(one(r"GENESIS_PAIR_MEADOW host=\d+ peer=\d+ shared=(\d+)"))
     recipe = paired_recipe(text)
+    if creek_lens and (recipe != 4 or glint_control or reach is not None or flow_control(command)):
+        raise ValueError("Expected an isolated v4 creek lens diagnostic")
     if reach is not None and recipe != 3:
         raise ValueError("Reach diagnostics require the original reference island")
     return capture, dict(firs=trees[0], quality_groups=quality, recipe=recipe,
@@ -146,7 +149,8 @@ def evidence(log, *, reach=None, glint_control=False):
                          other_batches=sorted(int(n) for name, n in counts
                                               if name not in ("SM_BoulderFit", "SM_FirNanite")),
                          creek=creek, bank=bank_receipt(command, text, creek, recipe),
-                         swash=swash, shared_meadow_tiles=meadow)
+                         swash=swash, shared_meadow_tiles=meadow,
+                         post_capture_lens=LensEvidence.verify(text) if creek_lens else None)
 
 
 def check(log, profile, *, seen_ids=None, **options):

@@ -16,7 +16,7 @@ def require(valid):
 
 
 def control(command, arm):
-    exclude_staging(command)
+    exclude_staging(command, creek_lens=arm is None)
     flags = [s.strip('"').lower() for s in command.split()]
     tokens = [t for t in flags if t.startswith(CONTROL)]
     require(arm is None or arm in ARMS)
@@ -26,7 +26,7 @@ def control(command, arm):
 
 
 def verify(text, arm):
-    exclude_staging(text)
+    exclude_staging(text, creek_lens=arm is None)
     if arm is None:
         require("GENESIS_REACH" not in text)
         return None

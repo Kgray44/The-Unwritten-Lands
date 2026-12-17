@@ -253,17 +253,18 @@ class TestOpening(unittest.TestCase):
         log = ("LogInit: Command Line: " + " ".join(sorted(op.REQUIRED)) + "\n"
                "GENESIS_FACE selected=3\nGENESIS_RUNOFF_PAIR PASS\nLogCsvProfiler: Display: Frames : 568\n")
         log += "\n".join(f'CSVEvent "Cmd: {k}" [Frame {i}]' for i, k in events)
-        scene = dict(quality_groups=[2]*5, creek=dict(nodes=152, midpoints=133), bank=None)
+        scene = dict(quality_groups=[2]*5, creek=dict(nodes=152, midpoints=133), bank=None,
+                     recipe=3, post_capture_lens=None)
         with patch.object(op.Pair, "evidence", return_value=("ID", scene)), \
              patch.object(op.Capture, "read_csv", return_value=(h, rows, op.FLAGS)) as reader, \
              patch.object(Path, "read_text", return_value=log) as source:
             report = op.check(Path("fixture"), Path("profile"))
-            reader.assert_called_once_with(Path("profile"), expected_id="ID", check_command=ANY)
+            reader.assert_called_once_with(Path("profile"), expected_id="ID", check_command=ANY, creek_lens=False)
             verify = reader.call_args.kwargs["check_command"]
             verify(" ".join(op.REQUIRED))
             for trial in ("-SoilArm=Loam", "-SlateStudy", "-DepositTrial", "-CloudBudget=1", "-ViewAudit",
                           "-CloudPrelude=0", "-CloudMips", "-deterministic", "-fps=30", "-BudgetProbe",
-                          "-CreekFlowPair", "-ReachVerify", "-ReachTerms"):
+                          "-CreekFlowPair", "-CreekLensPair", "-ReachVerify", "-ReachTerms"):
                 with self.assertRaises(ValueError):
                     verify(" ".join(op.REQUIRED | {trial}))
             with self.assertRaises(ValueError):
