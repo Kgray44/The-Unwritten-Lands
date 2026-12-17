@@ -381,6 +381,15 @@ struct Cloth
         return true;
     }
 
+    // A loaded pack can push a point forward again after separation.
+    // Keep depth between the layers without lowering a point into a
+    // different sleeve or boot contact.
+    static void ClearPackFold(Point& p,Point upper)
+    {
+        const float excess=Height(p)-Height(upper)+Gap;
+        if (excess>0.f) p.x-=excess/Slope;
+    }
+
     using Grid=std::array<Point,N>;
 
     Point Seam(int i,const Frame& f,double weight) const
@@ -436,6 +445,7 @@ struct Cloth
             {
                 row[i].z=std::max(row[i].z,f.Floor+2.f);
                 if (Unstack(row[i],upper[i],f.Floor+2.f)) Project(row[i],f,sleeveBack);
+                if (f.Pack) ClearPackFold(row[i],upper[i]);
             }
             for (int pass=0;pass<3;++pass)
             {
@@ -444,6 +454,7 @@ struct Cloth
                 {
                     const Point a=upper[i-1], b=upper[i], c=row[i-1], d=row[i];
                     const float w=b.y-a.y, left=Height(a)-Height(c), right=Height(b)-Height(d);
+                    if (w<=0.f || left<=0.f || right<=0.f) { shear=0.f; break; }
                     const float lossL=(a.y-c.y)*(Height(b)-Height(a));
                     const float lossR=(c.y-a.y)*right-(d.y-b.y)*(Height(b)-Height(c));
                     if (lossL>.82f*w*left) shear=std::min(shear,.81f*w*left/lossL);
@@ -459,6 +470,7 @@ struct Cloth
                     const Point before=p;
                     p.y=upper[i].y+shear*(p.y-upper[i].y);
                     Project(p,f,sleeveBack);
+                    if (f.Pack) ClearPackFold(p,upper[i]);
                     if (prior) prior[base+i]=prior[base+i]+(p-before);
                 }
             }

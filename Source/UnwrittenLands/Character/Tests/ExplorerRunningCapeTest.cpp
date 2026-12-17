@@ -9,7 +9,7 @@
 namespace
 {
 using namespace ExplorerDrape;
-void Run(int fps,float wet)
+void Run(int fps,float wet,bool pack=false)
 {
     Cloth cape;
     cape.Fit(112.f,83.f,wet);
@@ -20,6 +20,7 @@ void Run(int fps,float wet)
     f.AcrossRun={0.f,1.f,0.f};
     f.Hips={-17.f,0.f,-52.f};
     f.Boots=true;
+    f.Pack=pack;
     Tunic shirt,collar;
     f.Shirt=&shirt;
     f.Collar=&collar;
@@ -34,7 +35,7 @@ void Run(int fps,float wet)
     {
         const float phase=i*12.5663706f/fps;
         const float wave=std::sin(phase);
-        const float angle=.34f*wave;
+        const float angle=(pack ? .55850536f : .34f)*wave;
         twist(angle);
         f.ShoulderTilt=2.6f*std::cos(phase);
         shirt.Clear();
@@ -121,6 +122,9 @@ void Run(int fps,float wet)
 int main()
 {
     for (int fps:{24,60,120}) for (float wet:{0.f,1.f}) Run(fps,wet);
+    std::puts("Pack at 32 degrees");
+    Run(120,0.f,true);
+    Run(120,1.f,true);
     std::puts("EMBODY_RUNNING_CAPE PASS");
 }
 #endif
