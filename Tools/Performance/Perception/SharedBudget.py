@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 
 from Tools.Performance.Fidelity import Adaptive
 from Tools.Performance.Governor.Pressure import byte_count
-from .Budget import Interest, Plan, Replay, Window, Work
+from .Budget import Interest, Plan, Replay, Window, Work, _time, _valid
 
 
 @dataclass(frozen=True)
@@ -62,15 +62,22 @@ class SharedReplay:
         self.roles = frozenset(roles)
         self.replay = Replay(epoch, target_hz)
         self.history = None
+        self.outstanding = {}
+        self.last_table = None
 
-    def observe(self, now, sample, table, views, *, mode="disabled", pass_ms=None, transition=None):
+    def observe(self, now, sample, table, views, *, mode="disabled", pass_ms=None,
+                transition=None, resolved=()):
         """Bind all claims before calling the existing budget advisor exactly once.
 
         Pass costs and transitions are measured for the entire view family.
         Sharing a token indicates identical incremental work including every
         dependency. Keep distinct work separate even if it serves one tile.
+        resolved is a trusted O02 receipt for completed ownership transfer
+        into the measured baseline or confirmed reclamation after all fences.
+        Never recycle an ordinal during this epoch.
         """
-        _require(len(table) <= 256 and len(views) <= 4)
+        _require(len(table) <= 256 and len(views) <= 4 and len(resolved) <= 256)
+        _require(_time(now) and (self.replay.advisor.last is None or now > self.replay.advisor.last))
         jobs = {}
         for w in table:
             _require(type(w) is Work and _token(w.token) and w.token not in jobs and w.channel and
@@ -78,20 +85,50 @@ class SharedReplay:
                      (w.stage == "required" or w.channel in {"Prepared", "Predict"}))
             jobs[w.token] = w
 
+        device_known = False
+
         def hold(reason):
             # Never cancel anything on a partial roster. Even previous-frame
             # work unavailable to this call cannot be released by this result.
             self.history = None
             self.replay.observe(now, None, (), contexts=(), controls={}, pass_ms={})
-            return Plan(reason, tuple(sorted(jobs)))
+            level = "unknown"
+            if device_known:
+                level = self.replay.pressure.sample(now, sample.used.vram_bytes, sample.limit.vram_bytes)
+            return Plan(reason, tuple(sorted(jobs.keys() | self.outstanding.keys())), pressure=level)
 
         if mode != "opt-in":
             return hold(mode if mode in ("disabled", "clean", "fixed") else "unsupported")
         if type(sample) is not Window or sample.trusted is not True:
             return hold("untrusted")
         if (type(sample.epoch) is not int or sample.epoch != self.replay.epoch or
+                not _time(sample.at) or not 0 <= now-sample.at <= .5 or
+                (self.last_table is not None and sample.at <= self.last_table) or
                 any(type(w.epoch) is not int or w.epoch != sample.epoch for w in table)):
             return hold("stale")
+        self.last_table = sample.at
+        if not _valid(sample.used) or not _valid(sample.limit) or min(sample.limit) <= 0:
+            return hold("missing")
+        device_known = True
+        # A disappearing owner or request to cancel cannot by itself
+        # recover a slot. Keep this guard bounded by the same table limit.
+        if (any(not _token(t) or t not in self.outstanding or t in jobs for t in resolved)
+                or len(set(resolved)) != len(resolved)):
+            return hold("invalid-resolution")
+        for t, previous in self.outstanding.items():
+            if t in resolved:
+                continue
+            w = jobs.get(t)
+            if (w is None or w.channel != previous.channel or w.stage == "offer" or
+                    (previous.stage == "draining" and w.stage != "draining") or
+                    not _valid(w.cost) or previous.cost.excess(w.cost)):
+                return hold("ownership-unconfirmed")
+        if any(not _valid(w.cost) for w in table if w.stage != "offer"):
+            return hold("missing")
+        # Device ownership is independent of camera receipts. A reservation
+        # first seen during a cut still needs a later resolution.
+        self.outstanding = {w.token: w for w in table
+                            if w.stage in ("pending", "draining") or w.token in self.outstanding}
         if (len(views) != len(self.roles) or
                 any(type(v) is not View or not _token(v.role) for v in views) or
                 frozenset(v.role for v in views) != self.roles):
@@ -131,7 +168,7 @@ class SharedReplay:
                 if token not in benefits or score > benefits[token].score():
                     benefits[token] = value
 
-        if any(jobs[t].stage == "draining" for t in demands):
+        if any(jobs[t].stage in ("offer", "draining") for t in demands):
             return hold("fallback-required")
         combined = []
         for t, w in sorted(jobs.items()):

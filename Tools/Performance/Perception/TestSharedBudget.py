@@ -72,10 +72,21 @@ class Shared(unittest.TestCase):
         self.assertEqual(p.reason, "cut")
         # The first trusted sample after a gap is held by Replay.
         used = BASE._replace(vram_bytes=6000*MiB)
-        self.assertEqual(family(self.r, 2, (PREDICT, OTHER), SPLIT, used).reason, "gap")
-        p = family(self.r, 3, (PREDICT, OTHER), SPLIT, used)
+        self.assertEqual(family(self.r, 2, (PENDING, OTHER), SPLIT, used).reason, "gap")
+        p = family(self.r, 3, (PENDING, OTHER), SPLIT, used)
         self.assertEqual(p.pressure, "warning")
         self.assertFalse(p.prepare)
+
+    def test_first_warning_and_pending_reservation_at_cut(self):
+        cut = (replace(MEADOW, cut=True), BEACH)
+        used = BASE._replace(vram_bytes=6144*MiB)
+        p = family(self.r, 0, (PENDING,), cut, used)
+        self.assertEqual((p.reason, p.pressure, p.cancel), ("cut", "warning", ()))
+        stale = self.r.observe(.1, Window(7, 0, 16, BASE, CAP, True), (), BOTH,
+                               mode="opt-in", resolved=(2,))
+        self.assertEqual(stale.reason, "stale")
+        self.assertEqual(family(self.r, .2, ()).reason, "ownership-unconfirmed")
+        self.assertEqual(family(self.r, .3, (PENDING,)).pressure, "warning")
 
     def test_camera_swap_restarts_dwell_even_with_unchanged_scene_union(self):
         for t in range(2):
@@ -88,6 +99,29 @@ class Shared(unittest.TestCase):
         decisions = [(t, p.quality.control) for t in range(5, 13)
                      if (p := family(self.r, t, (), swapped, STRESS)).quality]
         self.assertEqual(decisions, [(7, "cloud_shadows"), (12, "cloud_shadows")])
+
+    def test_missing_drain_cannot_reopen_capacity(self):
+        draining = replace(PENDING, stage="draining")
+        family(self.r, 0, (draining,))
+        for i, jobs in enumerate(((), (PENDING,), (replace(draining, cost=TILE._replace(slots=0)),)), 1):
+            p = family(self.r, i/10, jobs)
+            self.assertEqual((p.reason, p.preserve), ("ownership-unconfirmed", (2,)))
+            self.assertFalse(p.prepare or p.cancel or p.quality)
+        for i, tokens in enumerate(((2, 2), (9,)), 4):
+            self.assertEqual(family(self.r, i/10, (), resolved=tokens).reason, "invalid-resolution")
+        self.assertEqual(family(self.r, .6, (draining,), resolved=(2,)).reason, "invalid-resolution")
+        p = family(self.r, .7, (OTHER,), (MEADOW, SPLIT[1]), resolved=(2,))
+        self.assertEqual((p.reason, p.prepare), ("hold", ()))
+        family(self.r, 1.5, (OTHER,), (MEADOW, SPLIT[1]))
+        self.assertEqual(family(self.r, 2, (OTHER,), (MEADOW, SPLIT[1])).prepare, (3,))
+
+    def test_stale_and_unissued_coverage(self):
+        p = family(self.r, 0, (PREDICT,), (MEADOW, replace(BEACH, required=(2,))))
+        self.assertEqual(p.reason, "fallback-required")
+        family(self.r, 1, (PENDING,))
+        stale = Window(7, 1, 16, BASE, CAP, True)
+        self.assertEqual(self.r.observe(2, stale, (), BOTH, mode="opt-in", resolved=(2,)).reason, "stale")
+        self.assertEqual(family(self.r, 3, ()).reason, "ownership-unconfirmed")
 
     def test_lock_overlap_and_opt_in(self):
         for peer in (replace(BEACH, quality=False), replace(BEACH, controls={}),
@@ -109,5 +143,5 @@ class Shared(unittest.TestCase):
             family(self.r, 6, (PREDICT, replace(PREDICT, cost=BASE)))
         for i, mode in enumerate(("fixed", "disabled", "clean"), 7):
             self.assertEqual(family(self.r, i, (PREDICT,), SPLIT, mode=mode).reason, mode)
-        p = self.r.observe(10, Window(7, 10, 16, BASE, CAP, True), (PREDICT,), SPLIT, mode="opt-in")
+        p = self.r.observe(10, Window(7, 10, 16, BASE, CAP, True), (PENDING,), SPLIT, mode="opt-in")
         self.assertEqual(p.reason, "unaligned")
