@@ -344,3 +344,14 @@ Review against Core `24200f9` and `ec337fb` on the established Storm outlet and 
 * [O05](O05.md#063064--frame-level-rain-attribution) · [#29](https://github.com/Kgray44/The-Unwritten-Lands/pull/29) `c9f7f90` offers [two isolated rain trials](https://github.com/Kgray44/The-Unwritten-Lands/blob/c9f7f9025a7b6de70d8fb0139a79eb57a87739d4/docs/returns/Optimization/O05-DropFloor.md). **PASS** for output parity across 3,480 synthetic steps per compiler mode. **FAIL** for demonstrated speedup. Combined work avoided 21.98% of floor calls but took 12.03% longer in the first precise paired batch. Keep stock behavior. Measure actual floor cost and demand separately by world before considering any skip.
 
 **NOT RUN** for live observer overhead, candidate visuals, packaged timing, remote play and owner acceptance. Core can omit all optional trial diffs and revert individual reader commits. No installed asset, save, gameplay default or package is required by these returns.
+
+## 065–066 · Startup exposure and cloud recurrence
+
+Core `b0f7d54` and `a31d225`, scoped work on `codex/optimization-trials`. Visual, optimization and observatory reviewers returned on both revisions. Core retains gameplay, shared source, material and package ownership. No live launch or configuration change by this track.
+
+* [O00/O03](O03.md#065--cloud-passes-were-already-slow-at-capture-start) · `454fa46` retains the 207.55 ms incident and the unchanged repeat. A comparable cloud episode was present on 039. 066 verifies the shadow toggle in a separate diagnostic. Cause remains open.
+* [O09](O09.md#065--frame-zero-and-slow-pipeline-creation) · `194d612` separates slow pipeline creations, wait warnings and movement. All 26 packaged 040–065 smoke logs showed a frame-zero Slate interval. Its median was 5.191 s. Investigate the render-command flush before assigning cost to fonts, menus or shaders.
+* [O05](O05.md#066--separate-water-impact-demand) · `46c0eda` separates cumulative surface impacts by world. Storm had 737 hits from 809 probes over the enclosed 480 updates. Paired captures exercised dry ground. Keep #29 on the isolated source at Core's request.
+* [O10](O10.md#065066--compare-matched-controls-and-preserve-failures) · **PASS** for the combined 065 and 066 tests and 27 closed editor captures. **FAIL** for 60 Hz. **NOT RUN** for causal or live qualification.
+
+The initial 065 source composition refused seven stale trial checks. Reviewed updates in [#18](https://github.com/Kgray44/The-Unwritten-Lands/pull/18) `ed6afa3`, [#20](https://github.com/Kgray44/The-Unwritten-Lands/pull/20) `4be914e`, [#22](https://github.com/Kgray44/The-Unwritten-Lands/pull/22) `ca940bf`, [#26](https://github.com/Kgray44/The-Unwritten-Lands/pull/26) `a67def6` and [#28](https://github.com/Kgray44/The-Unwritten-Lands/pull/28) `63b7d45` preserve the native foam level, runoff and review controls. Omit each optional diff independently for rollback.
