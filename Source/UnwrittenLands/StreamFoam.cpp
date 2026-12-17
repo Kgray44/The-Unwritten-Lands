@@ -1,7 +1,9 @@
 #include "Spindrift.h"
 #include "Horizon.h"
 #include "CoastFleck.h"
+#include "CoastRill.h"
 #include "Materials/MaterialInterface.h"
+#include "ProfilingDebugging/CsvProfiler.h"
 
 void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& Forward,
                            float Delta,double Now,float Light)
@@ -36,12 +38,17 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
         return;
     }
     TRACE_CPUPROFILER_EVENT_SCOPE(WindwardStreamFoam);
+    CSV_SCOPED_TIMING_STAT_GLOBAL(StreamFoamTotal);
     // All probes here share this island and timestamp. Discard before the
     // next tick so an interrupted rain transition takes effect immediately.
     const float Wet=Island.GroundWetness(Now);
 #if WITH_EDITOR
     static const bool Verify=FParse::Param(FCommandLine::Get(),TEXT("CheckFleckWater"));
-    int32 Probes=0;
+    static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("StreamFoamAudit"));
+    static const bool Profile=FParse::Param(FCommandLine::Get(),TEXT("FleckCost"));
+    static const bool HideLegs=FParse::Param(FCommandLine::Get(),TEXT("HideLegFoam"));
+    Coast::RillTriangle Previous{};
+    int32 Probes=0,Repeats=0;
 #endif
     auto Sample=[&](FVector& P,FVector& V,FVector& N)
     {
@@ -50,9 +57,15 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
         FCoastalWater Water;
         Island.BedAt(Point,Bed,Now,&Water,nullptr,&Wet);
 #if WITH_EDITOR
+        if (Profile)
+        {
+            const auto Face=Coast::RillFace(Point.X/Island.CreekPitch,Point.Y/Island.CreekPitch);
+            Repeats+=Face.X==Previous.X && Face.Y==Previous.Y && Face.Step==Previous.Step;
+            Previous=Face;
+        }
+        if (Profile || Verify) ++Probes;
         if (Verify)
         {
-            ++Probes;
             const auto Reference=Island.CreekAt(P,Now);
             ensureAlwaysMsgf(Reference.Valid==Water.Valid && Reference.MeanDepth==Water.MeanDepth &&
                 Reference.SurfaceZ==Water.SurfaceZ && Reference.Normal==Water.Normal &&
@@ -85,41 +98,88 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
     // turning jets. Retire at a dry sample instead of projecting onto soil.
     const int Steps=FMath::Clamp(FMath::CeilToInt(Delta*20.f),1,4);
     const double Dt=double(Delta)/Steps;
-    for (int I=Flecks.Num()-1;I>=0;--I)
+    int ActiveLegs=0;
     {
-        FFleck& F=Flecks[I];
-        F.Age+=Delta;
-        bool Alive=F.Age<F.Life && FVector::DistSquared(Eye,F.P)<1650.*1650.;
-        for (int J=0;Alive && J<Steps;++J)
+        CSV_SCOPED_TIMING_STAT_GLOBAL(StreamFoamTransport);
+        for (int I=Flecks.Num()-1;I>=0;--I)
         {
-            FVector Mid=F.P+F.Velocity*(.5*Dt),V,N;
-            Alive=Sample(Mid,V,N);
-            if (!Alive) break;
-            F.P+=V*Dt;
-            Alive=Sample(F.P,F.Velocity,F.Normal);
+            FFleck& F=Flecks[I];
+            F.Age+=Delta;
+            bool Alive=F.Age<F.Life && FVector::DistSquared(Eye,F.P)<1650.*1650.;
+            for (int J=0;Alive && J<Steps;++J)
+            {
+                FVector Mid=F.P+F.Velocity*(.5*Dt),V,N;
+                Alive=Sample(Mid,V,N);
+                if (!Alive) break;
+                F.P+=V*Dt;
+                Alive=Sample(F.P,F.Velocity,F.Normal);
+            }
+            if (!Alive) Flecks.RemoveAtSwap(I,1,EAllowShrinking::No);
+            else if (F.FromLeg) ++ActiveLegs;
         }
-        if (!Alive) Flecks.RemoveAtSwap(I,1,EAllowShrinking::No);
-    }
-    if (!Sources.IsEmpty())
-    {
-        const int Limit=FMath::RoundToInt(FleckLimit*Density);
-        SpawnCredit=FMath::Min(6.f,SpawnCredit+Delta*(Flecks.Num()<Limit/2 ? 82.f : 25.f));
-        while (Flecks.Num()<Limit && SpawnCredit>=1.f)
+        if (!Sources.IsEmpty())
         {
-            --SpawnCredit;
-            const int I=Sources[FoamStream.RandRange(0,Sources.Num()-1)];
-            const FVector Edge=Path[I]-Path[I-1];
-            const FVector Side=FVector::UpVector^Edge.GetSafeNormal2D();
-            FVector P=Pose.TransformPosition(Path[I-1]+Edge*FoamStream.FRand()+Side*FoamStream.FRandRange(-185.f,185.f));
-            FVector V,N;
-            if (!Sample(P,V,N) || V.SizeSquared2D()<36. || FVector::DistSquared(P,Eye)>1420.*1420.) continue;
-            const float Size=FoamStream.FRandRange(1.25f,3.4f);
-            Flecks.Add({P,V,N,0.f,float(FoamStream.FRandRange(4.2f,8.6f)),Size,
-                        float(FoamStream.FRandRange(-1.f,1.f)),++NextFleck});
+            const int Limit=FMath::RoundToInt(FleckLimit*Density);
+            SpawnCredit=FMath::Min(6.f,SpawnCredit+Delta*(Flecks.Num()-ActiveLegs<Limit/2 ? 82.f : 25.f));
+            const int Reserved=Island.CreekLegs.Count>0 ? FMath::RoundToInt(8.f*Density) : 0;
+            const int Ambient=FMath::Min(Limit,FleckLimit-Reserved);
+            while (Flecks.Num()-ActiveLegs<Ambient && Flecks.Num()<FleckLimit && SpawnCredit>=1.f)
+            {
+                --SpawnCredit;
+                const int I=Sources[FoamStream.RandRange(0,Sources.Num()-1)];
+                const FVector Edge=Path[I]-Path[I-1];
+                const FVector Side=FVector::UpVector^Edge.GetSafeNormal2D();
+                FVector P=Pose.TransformPosition(Path[I-1]+Edge*FoamStream.FRand()+Side*FoamStream.FRandRange(-185.f,185.f));
+                FVector V,N;
+                if (!Sample(P,V,N) || V.SizeSquared2D()<36. || FVector::DistSquared(P,Eye)>1420.*1420.) continue;
+                const float Size=FoamStream.FRandRange(1.25f,3.4f);
+                Flecks.Add({P,V,N,0.f,float(FoamStream.FRandRange(4.2f,8.6f)),Size,
+                            float(FoamStream.FRandRange(-1.f,1.f)),++NextFleck});
+            }
+        }
+        // Seed at the accelerated shoulders of a submerged leg. Let them go
+        // downstream independently of the walker from the very next update.
+        // Never displace ambient trails or share emission randomness with them.
+        const auto& Legs=Island.CreekLegs;
+        if (Legs.Count>0 && Delta>0.f && Delta<=.2f)
+        {
+            int Attempts=0;
+            for (int K=0;K<Legs.Count && Attempts<2 && ActiveLegs<10 && Flecks.Num()<FleckLimit;++K)
+            {
+                const int I=(FirstLeg+K)%Legs.Count;
+                const auto& Q=Legs.Points[I];
+                const auto& D=Legs.Directions[I];
+                const FVector Foot(100.*Q.R,100.*Q.G,0.);
+                if (FVector::DistSquared2D(Foot,Eye)>850.*850.) continue;
+                const FVector Slip(D.R,D.G,0.);
+                const double Rate=Coast::SheddingRate(Slip.Size2D(),D.B,Density);
+                if (Rate<=0. || LegStream.FRand()>=1.-FMath::Exp(-Rate*Delta)) continue;
+                ++Attempts;
+                const FVector Axis=Slip.GetSafeNormal();
+                const double Side=(LegStream.FRand()<.5 ? -1. : 1.)*LegStream.FRandRange(1.10f,1.33f);
+                FVector P=Foot+(Axis*LegStream.FRandRange(-.35f,.42f)+(FVector::UpVector^Axis)*Side)*(100.*Q.B);
+                FVector V,N;
+                if (!Sample(P,V,N) || FVector::DistSquared(P,Eye)>900.*900.) continue;
+                const uint32 Id=0x80000000u|(++NextLegFleck);
+                Flecks.Add({P,V,N,0.f,float(LegStream.FRandRange(.53f,1.14f)),float(LegStream.FRandRange(.86f,2.05f)),
+                            float(LegStream.FRandRange(-1.f,1.f)),Id,true});
+                ++ActiveLegs;
+#if WITH_EDITOR
+                if (Audit) UE_LOG(LogTemp,Display,TEXT("GENESIS_LEG_FOAM id=%u t=%.4f leg=%d side=%.2f slip=%.3f"),
+                    Id,Now,I,Side,Slip.Size2D());
+#endif
+            }
+            FirstLeg=(FirstLeg+1)%Legs.Count;
         }
     }
 
 #if WITH_EDITOR
+    if (Profile)
+    {
+        CSV_CUSTOM_STAT_GLOBAL(StreamFoamProbes,Probes,ECsvCustomStatOp::Accumulate);
+        CSV_CUSTOM_STAT_GLOBAL(StreamFoamRepeat,Repeats,ECsvCustomStatOp::Accumulate);
+        CSV_CUSTOM_STAT_GLOBAL(StreamFoamLegs,ActiveLegs,ECsvCustomStatOp::Accumulate);
+    }
     if (Verify && Probes)
         UE_LOG(LogTemp,Display,TEXT("GENESIS_FOAM_BATCH t=%.5f wet=%.6f probes=%d"),Now,Wet,Probes);
 #endif
@@ -129,10 +189,14 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
     int Count=0;
     for (const FFleck& F:Flecks)
     {
+#if WITH_EDITOR
+        if (F.FromLeg && HideLegs) continue;
+#endif
         const FVector Offset=F.P-Eye;
         const double Depth=Offset|Forward;
         if (Depth<20.) continue;
-        const float Fade=FMath::SmoothStep(0.f,.52f,F.Age)*FMath::SmoothStep(0.f,.88f,F.Life-F.Age)*
+        const float Fade=FMath::SmoothStep(0.f,F.FromLeg ? .085f : .52f,F.Age)*
+            FMath::SmoothStep(0.f,F.FromLeg ? .38f : .88f,F.Life-F.Age)*
             float(FMath::SmoothStep(20.,95.,Depth)*(1.-FMath::SmoothStep(850.,1380.,Offset.Size())));
         if (Fade<=.01f) continue;
         if (FoamVertices.IsEmpty())
@@ -164,8 +228,8 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
             }
         }
 #if WITH_EDITOR
-        static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("StreamFoamAudit"));
-        if (Audit && FMath::FloorToInt(4.*F.Age)!=FMath::FloorToInt(4.*(F.Age-Delta)))
+        const float Samples=F.FromLeg ? 20.f : 4.f;
+        if (Audit && FMath::FloorToInt(Samples*F.Age)!=FMath::FloorToInt(Samples*(F.Age-Delta)))
             UE_LOG(LogTemp,Display,TEXT("GENESIS_FLECK id=%u t=%.4f age=%.4f x=%.3f y=%.3f z=%.3f vx=%.3f vy=%.3f fade=%.3f"),
                 F.Id,Now,F.Age,F.P.X,F.P.Y,F.P.Z,F.Velocity.X,F.Velocity.Y,Fade);
 #endif
@@ -181,6 +245,7 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
         FoamVertices[Count]=FoamVertices[0];
         FoamColors[Count]=FColor::Transparent;
     }
+    CSV_SCOPED_TIMING_STAT_GLOBAL(StreamFoamSubmit);
     if (First)
     {
         TArray<int32> Faces;

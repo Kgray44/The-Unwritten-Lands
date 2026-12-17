@@ -13,6 +13,10 @@ timing="-WakeProfile" in args
 side_view="-WakeSide" in args
 step_review="-StepReview" in args
 foot_survey="-FootSurvey" in args
+foam_cost="-FleckCost" in args
+if foam_cost:
+    assert not any(s in args for s in ("-CheckFleckWater","-StreamFoamAudit","-FootSurvey",
+                                      "-CoastShots","-Deterministic","-benchmark","-fps="))
 if foot_survey:
     assert step_review and "-StepBurst" not in args and "-OutletSaved" in args
     assert "-Deterministic" in args and "-fps=60" in args and "-CoastShots" in args
@@ -528,6 +532,12 @@ def tick(dt):
             along=u.Vector((b.x-a.x)/length,(b.y-a.y)/length,0.)
             across=u.Vector(-along.y,along.x,0.)
             yaw=math.degrees(math.atan2(along.y,along.x))
+            if foam_cost:
+                from FootSurvey import FoamCost
+                survey=FoamCost(island,pawn,mid,along,yaw,now)
+                stage=101
+                start=now
+                return
             if "-WakeReview" in args:
                 # Compare actual steps on the same ground and orientation in
                 # both material runs. Aim the first stride through the sample.
@@ -602,6 +612,11 @@ def tick(dt):
             stage=1
             return
         t=now-start
+        if stage==101:
+            if survey.tick(now,send):
+                u.log("GENESIS_FOAM_COST PASS")
+                finish()
+            return
         if stage==100:
             if survey.tick(now,send):
                 u.log("GENESIS_CONTACT_SURVEY PASS")

@@ -10,7 +10,7 @@ def fitting_color(material,name):
     if name=="HairColor":
         wet = material.get_scalar_parameter_value("HairWetness")
         assert 0.<=wet<=1.
-        gain = 1.-.56*wet*(2.-wet)
+        gain = 1.-.80*wet*(2.-wet)
         for component in "rgb":
             setattr(color,component,getattr(color,component)/gain)
     return color

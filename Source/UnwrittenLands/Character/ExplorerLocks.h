@@ -62,7 +62,7 @@ struct Rig
     {
         Vec Rest, Normal;
         double Flex=0., Windage=0., Lift=0., FreeTip=0.;
-        double Along=0., Across=0.;
+        double Along=0., Across=0., Part=0., Side=0.;
     };
     struct Guide
     {
@@ -82,7 +82,7 @@ struct Rig
     int Samples=0;
     Vec Crown;
     Vec UpperMean[2];
-    double AirTravel=0.;
+    double AirTravel=0., CrossTravel=0.;
 
     // Longitude is undefined on the axis. Share the moving pole across
     // the top row of both layers, then interpolate to independent locks.
@@ -134,14 +134,15 @@ struct Rig
             // Offset the pressure around the part and down the cut.
             const double Phase=1.2*Y-.65*X+.69*R+.22*std::sin(3.*A);
             Shape[I]={{X*Span[R],Y*Span[R],17.-4.*R},{X,Y,0.},Length,
-                      (Outer ? 1.08 : .91)*(1.+.75*Variation),Lift,Outer ? Nape : 0.,std::cos(Phase),std::sin(Phase)};
+                      (Outer ? 1.08 : .91)*(1.+.75*Variation),Lift,Outer ? Nape : 0.,std::cos(Phase),std::sin(Phase),
+                      std::max(0.,1.-.29*R),Y*Y*Y*Y*std::clamp((R-1)*.5,0.,1.)};
         }
     }
 
     void Clear()
     {
         Samples=0;
-        AirTravel=0.;
+        AirTravel=CrossTravel=0.;
         Crown={};
         UpperMean[0]=UpperMean[1]={};
         for (auto& Node : Nodes) Node={};
@@ -189,7 +190,7 @@ struct Rig
         // substep clock as elasticity so a slow frame cannot alias a gust.
         const Vec Stream=(In.Wind[0]+In.Wind[1]+In.Wind[2])*(1./3.)-Travel*(.01/Dt);
         const double TravelRate=std::min(18.,1.63*std::sqrt(Stream.Squared()));
-        struct Drive { Vec Force; double Stiffness, Drag, Limit, Lift; };
+        struct Drive { Vec Force; double Stiffness, Drag, Limit, Lift, Spill; };
         Drive Loads[Count];
         for (int I=0; I<Layer; ++I)
         {
@@ -209,6 +210,7 @@ struct Rig
             // skull limits horizontal travel. No forcing in still air.
             const double CrossFlow=Air.X*Air.X+Air.Y*Air.Y;
             const double Lift=Catch*Loose*CrossFlow/(49.+CrossFlow);
+            const double Spill=Catch*(1.-.25*Joined)*CrossFlow/(52.+CrossFlow);
             for (int K : {I,I+Layer})
             {
                 const auto& B=Shape[K];
@@ -227,7 +229,8 @@ struct Rig
                 const Vec Inertia=Accel*((.56+.26*Tip)*F*Bounce*(1.-.65*Joined));
                 Loads[K]={Goal.Limit(Cap)*Elastic+Inertia,Elastic,
                           (1.42+.68*Joined-.32*Tip)*Omega,Cap,
-                          Elastic*Lift*(.34+1.26*B.FreeTip)*F*std::max(0.,.48-.62*B.Normal.X)};
+                          Elastic*Lift*(.34+1.26*B.FreeTip)*F*std::max(0.,.48-.62*B.Normal.X),
+                          Elastic*Spill*F*B.Windage};
             }
         }
         Previous=In.Head;
@@ -239,6 +242,11 @@ struct Rig
         for (int Step=0; Step<Steps; ++Step)
         {
             const double Pulse=std::sin(AirTravel), Roll=std::cos(AirTravel);
+            // The broad flow over the part varies more slowly than
+            // the wake at the tips. Advance both by relative air travel.
+            const double Ripple=std::cos(CrossTravel), Surge=std::sin(CrossTravel);
+            CrossTravel+=H*TravelRate*.657;
+            if (CrossTravel>=6.283185307179586) CrossTravel-=6.283185307179586;
             AirTravel+=H*TravelRate;
             if (AirTravel>=6.283185307179586) AirTravel-=6.283185307179586;
             Vec Top;
@@ -265,6 +273,12 @@ struct Rig
                 Force.X-=B.Normal.Y*Sweep;
                 Force.Y+=B.Normal.X*Sweep;
                 Force.Z+=Load.Lift*(Roll*B.Along+Pulse*B.Across)*.74;
+                // A tangent alone runs fore and aft at the ears. Air
+                // spilling over the part also pushes the sides out and
+                // lets them fall back. Wet ends move as heavier groups.
+                const double Gust=Load.Spill*(Ripple*B.Along+Surge*B.Across);
+                Force.Z+=Load.Spill*B.Part*(1.15*Surge+.84*Roll);
+                Force.Y+=Gust*(1.72*B.Side+1.56*Joined*B.FreeTip*B.FreeTip);
                 if (R==0) Force=Force+(Top-D)*540.;
                 // Center damping across the two half-step velocities.
                 // Backward damping alone adds a frame-rate dependent lag

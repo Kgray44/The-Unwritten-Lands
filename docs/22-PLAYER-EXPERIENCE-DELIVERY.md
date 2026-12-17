@@ -1,6 +1,6 @@
 # 22 · Parallel player-experience delivery
 
-Owner-directed expansion, 2026-12-16. Applies alongside AGENTS.md and guides 12–18. Genesis Core remains the sole integration and packaging authority. The owner explicitly wants two additional launchable tracks, Embodiment (guide 20) and Wayfinder (guide 21), while world development continues. The previous single-user-facing-chat policy remains for the Fidelity and Optimization refinement loop; these two additional scoped implementation tracks may be separate user-managed Codex chats or delegated by Core, not both simultaneously for the same work. Do not stop world progress to redesign orchestration.
+Owner-directed expansion, 2026-12-16. Applies alongside AGENTS.md and guides 12–18. Genesis Core remains the sole integration and packaging authority. The owner explicitly wants two additional launchable tracks, Embodiment (guide 20) and Wayfinder (guide 21), while world development continues. The previous single-user-facing-chat policy remains for the Fidelity and Optimization refinement loop; these additional scoped implementation tracks may be separate user-managed Codex chats or delegated by Core, not both simultaneously for the same work. Do not stop world progress to redesign orchestration.
 
 ## Immediate start and isolation
 
@@ -13,6 +13,8 @@ All tracks read current main and guides 19–22; if these docs are on an open de
 | Optimization | Existing measurements and scoped efficiency work | Character/UI cost review via Core |
 | Embodiment | Proposed Character source/Characters content, isolated test course, animation/appearance/presentation tests | Pawn selection, shared controller/input, environment queries, save/replication |
 | Wayfinder | Proposed UI source/content, isolated UI test scene and tests | HUD/menu registration, command APIs, settings, project/module config |
+| Field Camera | Equipment and photo optics/capture, isolated props and tests | Embodiment poses, Wayfinder bindings/journal, Free Gaze override, Core adapters |
+| Free Gaze | Local camera coordinator and isolated camera tests | Embodiment body/pose, Wayfinder preferences, Field Camera override, Core adapters |
 
 Core should expose narrowly scoped interfaces or accept small adapter patches for existing AHorizonController/AWaymarkHUD/AIsland and related classes. Reinspect actual current signatures. Do not split Horizon wholesale merely to begin work. Commands use authority checks and readiness, UI owns presentation, character consumes environmental samples. No duplicate world generator, separate climate, competing save system or per-frame RPC. Preserve prior keys, ordinary play, both views, showcase, local co-op, world IDs and saves. Input actions and settings are a shared contract: record current mappings, avoid conflicts, request Core integration for shared changes; document actual bindings.
 
@@ -46,3 +48,6 @@ Core should expose narrowly scoped interfaces or accept small adapter patches fo
 | E08 Shared Presence | I08 Journey Together |
 
 The world continues its own milestones. Cross-dependencies: E03/I03 share camera preferences; E07/I02 share interaction prompts and input; E06/I06 consume the same world data; E08/I08 require actual authoritative interaction/session contracts. Agree on interfaces before integration, never build fake functionality to fill an unavailable dependency. Scope, art choices and implementation alternatives remain reversible proposals; record material deviations and owner decisions.
+
+## Owner expansion: The Art of Discovery (2026-12-17)
+[Guide 30](30-ART-OF-DISCOVERY.md) authorizes two additional independent workstreams now: FC01–FC10 ([guide 31](31-FIELD-CAMERA.md)) and FG01–FG10 ([guide 32](32-FREE-GAZE.md)). Start small playable slices in parallel; agree on the single local camera override contract first. E03/E07/I07 responsibilities are specialized, not duplicated. Existing world, refinement and optimization delivery and shared resource limits stay intact. Core remains sole integration/package authority and may fetch the design PR without checking out stale source.

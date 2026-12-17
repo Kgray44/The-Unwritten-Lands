@@ -46,12 +46,17 @@ requests = "-ExplorerRequests" in args
 if requests:
     assert handshake
     deadline += 15
+seats = "-SharedSeatTest" in args
+if seats:
+    assert requests
+    deadline += 16
 record = "-ClaspReel" in args
 reel = None
 if record:
     assert handshake and {"-benchmark","-fps=24","-ExplorerShots"}<=set(args)
     deadline += 45
 early = None
+shared_hair = {}
 
 
 def finish(result):
@@ -66,7 +71,7 @@ def finish(result):
 def check(dt):
     global stage, due, stale, origin, steps, baseline, target, facing, waiting, original, copper, umber, early
     global barrier, meeting, parked, blocked_ticket, low, reel, hands, old_request
-    global rejected_offers, rejected_replies, replacement
+    global rejected_offers, rejected_replies, replacement, seated_tickets, seat_angles
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() > deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -155,6 +160,9 @@ def check(dt):
                 assert abs(mat.get_scalar_parameter_value("TipLengthCm") - look.tip_length_cm) < .001
                 assert abs(mat.get_scalar_parameter_value("RainClumping") - look.rain_clumping) < .001
                 assert abs(dress.appearance.hair_response - look.hair_response) < .001
+                if "-ExplorerFullHair" in args:
+                    assert mat.get_scalar_parameter_value("UseHairFlow")==1.
+                    assert abs(mat.get_scalar_parameter_value("HairWetness")-dress.hair_wetness)<.001
 
         def next_step(name, delay):
             global stage, due
@@ -167,12 +175,44 @@ def check(dt):
         def elevations():
             return [round(wrist_height(p), 2) for p in pawns]
 
+        def check_shared_hair(step):
+            if "-ExplorerFullHair" not in args:
+                return
+            travel = []
+            for i,p in enumerate(pawns):
+                fit = p.get_component_by_class(u.ExplorerWardrobe)
+                mat = fit.portrait.get_material(0)
+                assert not fit.portrait.get_editor_property("owner_no_see")
+                assert mat.get_scalar_parameter_value("UseHairFlow")==1.
+                assert abs(mat.get_scalar_parameter_value("HairWetness")-fit.hair_wetness)<.001
+                field = mat.get_texture_parameter_value("HairFlow")
+                steps = fit.get_hair_step_count()
+                uploads = fit.get_hair_upload_count()
+                crown = fit.get_hair_guide_offset(0)
+                end = fit.get_hair_guide_offset(168+5*24+12)-crown
+                if step!="clasp_ready":
+                    tex,n,m,top,tip = shared_hair[i]
+                    assert field==tex and steps>n and uploads>m, (i,step,steps,n,uploads,m)
+                    motion = (crown-top).length(),(end-tip).length()
+                    assert min(motion)>1e-6, (i,step,motion)
+                    travel.append(tuple(round(v,5) for v in motion))
+                shared_hair[i] = field,steps,uploads,crown,end
+            assert len({entry[0].get_path_name() for entry in shared_hair.values()})==4
+            u.log(f"EMBODY_SHARED_HAIR {step} crown_and_relative_nape_cm={travel}")
+
         def check_glance(step):
+            if step in ("clasp_ready","reach","grip","lift","dip","clasp_withdraw","clasp_rest"):
+                check_shared_hair(step)
             if "-ExplorerGlance" not in args:
                 return
             assert handshake and wardrobe and portrait_override in ADAPTIVE
-            vertical,near = [],[]
-            for p in pawns:
+            vertical,near,errors = [],[],[]
+            heads = [p.get_component_by_class(u.ExplorerWardrobe).portrait for p in pawns]
+            # Check the two rendered eye midpoints, independently of the
+            # root separation the game uses to avoid cross-tick coupling.
+            eyes = [h.get_world_location()+h.get_forward_vector()*7.84+h.get_up_vector()*4.119
+                    for h in heads]
+            for i,p in enumerate(pawns):
                 fit = p.get_component_by_class(u.ExplorerWardrobe)
                 assert fit.get_editor_property("grip_glance")==1.
                 aim = fit.gaze_degrees
@@ -182,11 +222,19 @@ def check(dt):
                 assert -13.001<=aim.y<=8.001 and abs(aim.x)<=10.001
                 vertical.append(round(aim.y,3))
                 near.append(round(fit.convergence_degrees,3))
-            u.log(f"EMBODY_GLANCE {step} pitch={vertical} near={near}")
+                if step in ("dip","lift"):
+                    ray = eyes[i^1]-eyes[i]
+                    def project(axis):
+                        return ray.x*axis.x+ray.y*axis.y+ray.z*axis.z
+                    side = project(heads[i].get_right_vector())
+                    front = project(heads[i].get_forward_vector())
+                    errors.append(round(math.degrees(math.atan2(side,front)-eye.r),3))
+            u.log(f"EMBODY_GLANCE {step} pitch={vertical} near={near} yaw_error_deg={errors}")
             if step=="reach":
                 assert max(vertical)<-6. and min(near)>1.94,(vertical,near)
             elif step in ("dip","lift"):
                 assert min(vertical)>-8. and max(near)<1.91,(vertical,near)
+                assert max(map(abs,errors))<5.,errors
             elif step in ("clasp_ready","clasp_rest","clasp_swap","walk_free"):
                 assert max(map(abs,vertical))<1.6 and max(near)<.25,(vertical,near)
 
@@ -231,6 +279,14 @@ def check(dt):
                                for m in finishes)
                     material = finishes[0].get_editor_property("parent").get_name()
                     u.log(f"EMBODY_FACES PASS four separate {material} instances on join")
+                    if "-ExplorerFullHair" in args:
+                        fields = [m.get_texture_parameter_value("HairFlow") for m in finishes]
+                        assert all(m.get_scalar_parameter_value("UseHairFlow")==1. for m in finishes)
+                        assert all(field and field.get_path_name().startswith("/Engine/Transient") and
+                                   field.blueprint_get_size_x()==24 and field.blueprint_get_size_y()==14
+                                   for field in fields)
+                        assert len({field.get_path_name() for field in fields})==4
+                        u.log("EMBODY_SHARED_HAIR PASS four independent 336-guide fields")
                 assert not clothes[1].wear(pc, False, False, False)
                 assert not clothes[3].wear(client, False, False, False)
                 assert clothes[1].wear(pc2, True, False, False)
@@ -1012,7 +1068,66 @@ def check(dt):
                 u.log("EMBODY_CLASP PASS consent, low barrier, shared grip, stroke, release, both cancellations and movement")
             else:
                 u.log("EMBODY_HANDS PASS consent, raised palms in both worlds, release, cancel and movement")
-            finish(f"PASS two PIE worlds, four poses, consent, greeting, shared view, expiry, high five, cancel, movement_cm={steps:.1f}")
+            if not seats:
+                finish(f"PASS two PIE worlds, four poses, consent, greeting, shared view, expiry, high five, cancel, movement_cm={steps:.1f}")
+                return
+            next_step("seat_ground",.8)
+
+        elif stage=="seat_ground":
+            # Only authority stages the route. No client-side movement or
+            # gesture state edits. Both actors keep their own controller.
+            assert all_are(G.IDLE)
+            for i,p in enumerate((a,b)):
+                assert p.teleport(u.Vector(2000,17920+i*160,16104),u.Rotator(yaw=0.))
+            next_step("seat_ready",1.65)
+
+        elif stage=="seat_ready":
+            assert all_are(G.IDLE)
+            for i,p in enumerate(pawns):
+                assert (p.get_actor_location()-u.Vector(2000,17920+i%2*160,16092)).length()<1.,p.get_actor_location()
+            seat_angles = orientations()
+            assert not hands[1].request_sit() and not hands[2].request_sit()
+            assert hands[3].request_sit() and not hands[3].request_sit()
+            next_step("guest_seated",2.1)
+
+        elif stage=="guest_seated":
+            assert [o.expression.gesture for o in components]==[G.IDLE,G.SIT]*2
+            assert all(o.seated_amount()>.99 for o in (y,other_y))
+            assert all(o.seated_amount()<.01 for o in (x,other_x))
+            assert not y.cancel_expression(pc,y.expression.ticket)
+            assert not hands[0].request_stand(y.expression.ticket)
+            assert hands[0].request_sit()
+            next_step("side_by_side",2.15)
+
+        elif stage=="side_by_side":
+            assert all_are(G.SIT)
+            seated_tickets = [o.expression.ticket.copy() for o in components]
+            serials = [k.export_text() for k in seated_tickets]
+            assert serials[:2]==serials[2:] and serials[0]!=serials[1]
+            assert max(abs(math.remainder(r-s,360.)) for r,s in zip(orientations(),seat_angles))<.1
+            heights = [round(p.mesh.get_socket_location("pelvis").z-16000.,2) for p in pawns]
+            assert all(o.seated_amount()>.99 for o in components) and all(abs(z-14.5)<.3 for z in heights),heights
+            check_shared_hair("both seated")
+            u.log(f"EMBODY_SEATS pelvis_cm={heights}")
+            assert not y.cancel_expression(pc2,seated_tickets[0])
+            assert all_are(G.SIT) and [o.expression.ticket.export_text() for o in components]==serials
+            assert not hands[3].request_stand(seated_tickets[0])
+            assert hands[3].request_stand(seated_tickets[3])
+            assert not hands[3].request_stand(seated_tickets[3])
+            next_step("guest_stood",.92)
+
+        elif stage=="guest_stood":
+            assert [o.expression.gesture for o in components]==[G.SIT,G.IDLE]*2
+            assert all(o.seated_amount()<.01 for o in (y,other_y))
+            assert all(o.seated_amount()>.99 for o in (x,other_x))
+            assert hands[0].request_stand(seated_tickets[0])
+            next_step("both_up",.93)
+
+        elif stage=="both_up":
+            assert all_are(G.IDLE) and all(o.seated_amount()<.01 for o in components)
+            check_shared_hair("both standing")
+            u.log("EMBODY_SEATS PASS independent requests, two owners, four poses, separate tickets and releases")
+            finish(f"PASS two PIE worlds, four poses, agreement, greeting, shared view, high five, handshake, sit, movement_cm={steps:.1f}")
     except Exception:
         u.log_error(traceback.format_exc())
         finish("FAIL " + stage)

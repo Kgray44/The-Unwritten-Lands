@@ -53,6 +53,54 @@ void SteadyFlow()
     }
 }
 
+void PartingWind()
+{
+    // With the wearer still the shared crown and sides must keep
+    // responding after the first push. Check the filtered surface that
+    // the material sees, including the layer underneath the loose ends.
+    double Dry[6]{};
+    for (double Wind: {10.,0.})
+    for (double Wet: {0.,.4,1.})
+    {
+        Rig Hair;
+        Rig::Inputs In;
+        In.Moisture=Wet;
+        for (auto& V:In.Wind) V={Wind,0.,0.};
+        constexpr int R=4*Rig::Width;
+        double High[6]{}, Low[6]{};
+        Hair.Advance(In,1./24.,true);
+        for (int I=0;I<144;++I)
+        {
+            Hair.Advance(In,1./24.,false);
+            if (I<48) continue;
+            const double P[]={Hair.SurfacePoint(0).Z,
+                Hair.SurfacePoint(R+6).Y,Hair.SurfacePoint(R+18).Y,
+                Hair.SurfacePoint(Rig::Layer+R+6).Y,Hair.SurfacePoint(Rig::Layer+R+18).Y,
+                Hair.SurfacePoint(Rig::Layer+5*Rig::Width+12).Y};
+            for (int J=0;J<6;++J)
+            {
+                if (I==48) High[J]=Low[J]=P[J];
+                High[J]=std::max(High[J],P[J]);
+                Low[J]=std::min(Low[J],P[J]);
+            }
+        }
+        std::printf("AIR %.1f wet=%.1f crown Z, inner and outer sides Y, nape Y (cm)",Wind,Wet);
+        for (int J=0;J<6;++J)
+        {
+            const double D=High[J]-Low[J];
+            std::printf(" %.4f",D);
+            if (Wind==0.) assert(D<.0001);
+            else
+            {
+                assert(D>(J==0 ? .10 : .20));
+                if (Wet==0.) Dry[J]=D;
+                else assert(D<Dry[J]);
+            }
+        }
+        std::puts("");
+    }
+}
+
 void NapeGust()
 {
     // Inspect the same filtered positions sent to the material. A shared
@@ -97,6 +145,7 @@ int main(int argc,char** argv)
     using namespace ExplorerLocks;
     NapeGust();
     SteadyFlow();
+    PartingWind();
     for (int Hz : {15,24,30,60,120,240})
         assert(Rig::Substeps(double(float(1./Hz)))==std::max(1,120/Hz));
     for (int Hz : {15,24,30,60,90,120,240})
