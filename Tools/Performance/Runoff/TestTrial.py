@@ -5,11 +5,11 @@ import subprocess
 import tempfile
 import unittest
 
-from . import Trial as t
+from . import Banks, Trial as t
 
 
 def populate(base, revision):
-    for name in t.PINS:
+    for name in [*t.PINS, *([t.TERMS] if revision == Banks.INTEGRATED else [])]:
         path = t.SOURCE / name
         data = subprocess.check_output(["git", "show", revision+":"+path.as_posix()], cwd=t.ROOT)
         (base/path).parent.mkdir(parents=True, exist_ok=True)
@@ -34,12 +34,11 @@ def unguarded(text):
 
 class Integration(unittest.TestCase):
     def test_reference_header_is_pinned_and_namespaced(self):
-        from . import Banks
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             Banks.stage(root)
-            prior = (root/"Reference051.h").read_bytes()
-            self.assertIn(b"namespace Reference051", prior)
+            prior = (root/"PriorCoast.h").read_bytes()
+            self.assertIn(b"namespace PriorCoast", prior)
             current = (root/"CoastRill.h").read_bytes()
             self.assertIn(b"namespace Coast", current)
             self.assertTrue((root/"CoastEstuary.h").is_file())
@@ -54,7 +53,7 @@ class Integration(unittest.TestCase):
 
     def test_exact_legacy_and_shelf_inputs(self):
         for revision in ("e53fe364d568e5af688b13b981af7f1f1f6536b8", "cac59cef77def3fa1931961e137bce5a9bf4127d",
-                         "07444595d0def9d441040e4679dbcf886512a801"):
+                         "07444595d0def9d441040e4679dbcf886512a801", Banks.INTEGRATED):
             populate(self.root, revision)
             originals, changed = t.change(self.root)
             self.assertEqual(set(changed), {t.HEADER, t.CREEK, *t.HELPERS})
@@ -71,6 +70,18 @@ class Integration(unittest.TestCase):
             self.assertNotIn("#line ", diff)
             subprocess.run(["git", "apply", "--check", "-"], cwd=self.root, input=diff.encode(), check=True)
             self.assertFalse((self.root/t.SOURCE/t.HELPERS[0]).exists())
+
+    def test_053_preserves_the_integrated_segment_table(self):
+        populate(self.root, Banks.INTEGRATED)
+        before, changed = t.change(self.root)
+        for position in (before, changed):
+            creek = position[t.CREEK]
+            self.assertEqual(creek.count("H*.01,Range.X,Range.Y,Reaches)"), 1)
+            self.assertEqual(creek.count("Rows.Empty();"), 1)
+        self.assertLess(changed[t.CREEK].index("Rows.Empty();"), changed[t.CREEK].index("CreekNodes.Complete"))
+        (self.root/t.SOURCE/t.TERMS).write_text("modified terms")
+        with self.assertRaises(ValueError):
+            t.change(self.root)
 
     def test_existing_helpers_and_collision(self):
         populate(self.root, "cac59cef77def3fa1931961e137bce5a9bf4127d")

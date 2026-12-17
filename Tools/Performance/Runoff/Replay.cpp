@@ -5,7 +5,7 @@
 #include "CoastRill.h"
 #include "CoastEstuary.h"
 #ifdef RUNOFF_COMPARE_BANKS
-#include "Reference051.h"
+#include "PriorCoast.h"
 #endif
 #include <array>
 #include <bit>
@@ -189,7 +189,7 @@ void Trial(const Coast::Field& Field,int Version,Stats& S,Map* Windward=nullptr,
     if (!Course.Count) { assert(!Windward); ++S.Dry; return; }
     Contacts Contact;
 #ifdef RUNOFF_COMPARE_BANKS
-    Reference051::Rill Prior;
+    PriorCoast::Rill Prior;
     Prior.Build(Field,Coast::TraceCreek(Field,Version,true,Z),Z,Version==4);
     assert(Prior.Count==Course.Count && Prior.Pitch==Course.Pitch);
 #endif
@@ -225,6 +225,12 @@ void Trial(const Coast::Field& Field,int Version,Stats& S,Map* Windward=nullptr,
     }
     Map Ref;
     Ref.reserve(Layout.Nodes);
+#ifdef RUNOFF_PREPARED
+    using Terms=Unwritten::Reach::FTerms;
+    std::vector<Terms> Rows;
+    Rows.reserve(Course.Count-1);
+    for (int I=1;I<Course.Count;++I) Rows.push_back(Terms::Read(Course,I));
+#endif
     std::vector<XY> Keys;
     auto Node=[&](int X,int Y,const Range& R,bool Shared)
     {
@@ -233,9 +239,18 @@ void Trial(const Coast::Field& Field,int Version,Stats& S,Map* Windward=nullptr,
         const auto F=Coast::RillFace(double(X)/D,double(Y)/D);
         const int K=Patch(F.X,F.Y);
         const double H=F.At(Z(K),Z(K+F.Step),Z(K+257*F.Step));
+#ifdef RUNOFF_PREPARED
+        const auto Vtx=Course.Vertex(Field,U,V,H*.01,R.X,R.Y,Rows);
+        const auto Old=Prior.Vertex(Field,U,V,H*.01,R.X,R.Y);
+        const auto Direct=Course.Vertex(Field,U,V,H*.01,R.X,R.Y);
+        assert(Unwritten::Reach::Same(Vtx,Direct));
+        assert(std::bit_cast<U64>(Old.Gravel)==std::bit_cast<U64>(Vtx.Gravel));
+        Contact.Bank(Version,Old,Vtx);
+#else
         const auto Vtx=Course.Vertex(Field,U,V,H*.01,R.X,R.Y);
 #ifdef RUNOFF_COMPARE_BANKS
         Contact.Bank(Version,Prior.Vertex(Field,U,V,H*.01,R.X,R.Y),Vtx);
+#endif
 #endif
         if (Windward && !Time && H<69.) Contact.Mouth.emplace(Key(X,Y),float(-H*.01));
         const Point P{float(Vtx.Depth*100.),float(Vtx.VX*100.),float(Vtx.VY*100.),float(100.*(Vtx.Bed+Vtx.Depth))};
@@ -247,6 +262,10 @@ void Trial(const Coast::Field& Field,int Version,Stats& S,Map* Windward=nullptr,
     for (const auto& [K,R]:Region)
         Coast::RillPatch(K%257-128,K/257-128,D,Scratch.data(),R,Node,[](int,int,int){});
     assert(G.Num()==Layout.Nodes && Ref.size()==std::size_t(G.Num()));
+#ifdef RUNOFF_PREPARED
+    std::vector<Terms>().swap(Rows);
+    assert(!Contact.Changed);
+#endif
     int Checked=0;
     G.ForEach([&](int X,int Y,const Point& P){assert(Same(&P,Read(Ref,X,Y))); ++Checked;});
     assert(Checked==G.Num());
@@ -287,7 +306,11 @@ void Trial(const Coast::Field& Field,int Version,Stats& S,Map* Windward=nullptr,
     assert(G.Num()==68465 && G.PageCount()==1195 && Region.size()==263 && D==16);
     if (!Time) Contact.Check(G,Ref,Keys,Course.Pitch*100.);
 #ifdef RUNOFF_COMPARE_BANKS
+#ifdef RUNOFF_PREPARED
+    assert(Contact.Changed==0);
+#else
     assert(Version==3 ? Contact.Changed==0 : Contact.Exposed>0);
+#endif
     std::printf("uv1 version=%d changed=%d exposed=%d peak=%.8f\n",
                 Version,Contact.Changed,Contact.Exposed,Contact.Peak);
 #endif

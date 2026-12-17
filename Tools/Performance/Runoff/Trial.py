@@ -28,6 +28,10 @@ SHELVES = {
     "Performance/Ground/BedLayout.h": PINS["Performance/Ground/BedLayout.h"],
 }
 GRAVEL = {**SHELVES, "CoastRill.h": "1e2ba0a6108804fac960ce5f3129c69a2a3da18ff7024dd93321e4532a10c2ac"}
+TERMS = "Performance/Reach/Terms.h"
+TERMS_HASH = "3b10050e6419ab50a2f15a90a329bbfd551780be67b925ccec9f3cbef2dd2ee5"
+PREPARED = {**GRAVEL, CREEK: "b249c6e24affc0f5c7dc0763bd3f4411d23a40341a6719663b5fc4166ca3d43b",
+            "CoastRill.h": "108d4846d85aa9c098f114e0cb5227b141bea8dd4ce45f4812c786796d6ecfd3"}
 
 
 def read(file):
@@ -40,7 +44,10 @@ def change(root):
     base = root / SOURCE
     originals = {name: read(base/name) for name in PINS}
     hashes = {k: sha256(v.encode()).hexdigest() for k, v in originals.items()}
-    if hashes not in (PINS, SHELVES, GRAVEL):
+    if hashes == PREPARED:
+        if not (base/TERMS).is_file() or sha256(read(base/TERMS).encode()).hexdigest() != TERMS_HASH:
+            raise ValueError("Review Core's segment table before staging the index")
+    elif hashes not in (PINS, SHELVES, GRAVEL):
         raise ValueError("Review the new build, floor and water implementation")
     before = {name: originals[name] for name in (HEADER, CREEK)}
     after = before.copy()
