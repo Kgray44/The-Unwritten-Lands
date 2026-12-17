@@ -174,6 +174,14 @@ class SameStride(course.Course):
             rate = pawn.mesh.get_editor_property("global_anim_rate_scale")
             self.samples.append(rate)
             bones = [pawn.mesh.get_socket_location(k) for k in ("ball_l","ball_r")]
+            if "-SoleTrace" in args:
+                # Static flat course lies at 16000 cm. Compare the rising
+                # ankle to the toe as the shoe rolls off the ground.
+                ankles = [pawn.mesh.get_socket_location(k) for k in ("foot_l","foot_r")]
+                values = [now, point.x, self.motion.contacts]
+                for toe, ankle in zip(bones, ankles):
+                    values.extend((toe.x, toe.y-18000., toe.z-16000., ankle.x, ankle.z-16000.))
+                u.log(f"EMBODY_SOLES {self.stage} " + " ".join(f"{v:.5f}" for v in values))
             if near:
                 for name, loc in zip(("ball_l","ball_r"), bones):
                     assert (self.gear.near_body.get_socket_location(name)-loc).length() < .5

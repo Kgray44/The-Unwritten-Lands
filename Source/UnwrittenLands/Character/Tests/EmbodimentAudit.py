@@ -29,7 +29,7 @@ counters = (
 
 trial_flags = ("Embodiment", "ExplorerStride", "ExplorerLayers", "ExplorerBody", "ExplorerPack",
                "ExplorerOutfit", "ExplorerExpression", "ExplorerNoCloak", "ExplorerClassicPortrait", "ExplorerBriar",
-               "ExplorerHazel", "ExplorerShots")
+               "ExplorerHazel", "PortraitCost", "ExplorerShots")
 
 
 def trial_options(stream):
@@ -57,6 +57,35 @@ def scope_column(header, name):
     if len(matches) > 1:
         raise ValueError("Ambiguous counter " + name)
     return matches[0] if matches else None
+
+
+def check_finish(timing, log, profile, material, solo):
+    flags = timing["context"]["flags"]
+    gpu = timing["times_ms"]["GPUTime"]
+    n = timing["raw_frames"] - 2*timing["trim_each_end"]
+    if ("csvGpuStats" not in flags or not gpu or n < 90 or gpu["n"] < .95*n):
+        raise ValueError("Need real GPU timings on at least 95% of the trimmed frames")
+    if solo:
+        if "FaceControls" not in flags or "PairAudit" in flags or "World NetDriver shutdown" in log:
+            raise ValueError("Unexpected network or climate options in close-up")
+    elif ("PairAudit" not in flags or "GENESIS_PAIR PASS" not in log or
+          "Created socket for bind address: 127.0.0.1:17777" not in log or
+          log.count("World NetDriver shutdown") < 2 or "Invalid multihome" in log or
+          "Created socket for bind address: 0.0.0.0:17777" in log):
+        raise ValueError("Incomplete local pair")
+    captures = [line.strip().replace("\\","/").rsplit("/",1)[-1] for line in log.splitlines()
+                if "Capture Ended. Writing CSV to file" in line]
+    if captures != [profile]:
+        raise ValueError("Log and profile differ")
+    count = 1 if solo else 4
+    marker = f"EMBODY_BENCH PASS copies={count} portrait=SM_BriarFace finish={material}"
+    if solo:
+        marker += " FOV=45 distance_cm=84"
+    if (sum(line.rstrip().endswith(marker) for line in log.splitlines()) != 1 or
+            any(s in log for s in ("EMBODY_BENCH FAIL", "GENESIS_PAIR FAIL", ": Error:",
+                                   "LogMaterial: Warning:", "GENESIS_REVIEW YIELD", "Fatal error")) or
+            "Log file closed" not in log):
+        raise ValueError("Missing live finish or incomplete game route")
 
 
 def measure(path):
@@ -95,12 +124,15 @@ if __name__ == "__main__":
                       help="Compare the paired baseline with the first wardrobe portrait")
     mode.add_argument("--wardrobe", action="store_true",
                         help="Require the two-player baseline and the full unladen outfit with pose scopes")
+    parser.add_argument("--logs", type=Path, nargs=2, metavar=("PRIOR_LOG", "TRIAL_LOG"),
+                        help="Required game logs in profile order for --hazel")
     args = parser.parse_args()
     runs = [measure(path) for path in (args.baseline, args.candidate)]
     if runs[0][0]["context"] != runs[1][0]["context"]:
         parser.error("Different route flags or capture contexts")
     if args.wardrobe or args.portraits or args.classic or args.briar or args.hazel:
-        if "PairAudit" not in runs[0][0]["context"]["flags"]:
+        close = args.hazel and "PortraitCost" in runs[0][0]["character"]
+        if not close and "PairAudit" not in runs[0][0]["context"]["flags"]:
             parser.error("Missing expected two-player route")
         equipped = ["Embodiment", "ExplorerStride", "ExplorerOutfit", "ExplorerExpression"]
         classic = equipped + ["ExplorerClassicPortrait"]
@@ -111,6 +143,17 @@ if __name__ == "__main__":
         if args.hazel:
             baseline = equipped + ["ExplorerBriar"]
             candidate = baseline + ["ExplorerHazel"]
+            if close:
+                baseline.append("PortraitCost")
+                candidate.append("PortraitCost")
+            if not args.logs or args.baseline.name == args.candidate.name:
+                parser.error("Supply distinct CSVs with their two game logs")
+            for i, (profile, material) in enumerate(((args.baseline,"M_BriarFace"),(args.candidate,"M_HazelFace"))):
+                try:
+                    log = args.logs[i].read_text(encoding="utf-8-sig", errors="replace")
+                    check_finish(runs[i][0], log, profile.name, material, close)
+                except ValueError as exc:
+                    parser.error(str(exc))
         if runs[0][0]["character"] != baseline or runs[1][0]["character"] != candidate:
             parser.error("Unexpected character switches")
         required = ["WandererHair", "WandererCloth", "WandererPose", "WandererExposure"]
