@@ -78,7 +78,8 @@ class WakeTests(unittest.TestCase):
         for csv in (True, False):
             for flag in Wake.FLAGS:
                 self.reject(flag, flag + "Extra", csv)
-            for extra in ("-CoastShots", "-WakeTrial", "-WakeSide", "-PairAudit", "-GroundImmediate", "-ArrivalBoth"):
+            for extra in ("-CoastShots", "-WakeTrial", "-WakeSide", "-PairAudit", "-GroundImmediate", "-ArrivalBoth",
+                          "-StepReview", "-CompareJet", "-Other=-StepReviewExtra", "-CompareJet=1"):
                 self.reject("-wakeprofile", "-wakeprofile "+extra, csv)
         self.reject("Cmd: Input.+key W", "Cmd: Shot##1.900;Cmd: Input.+key W", True)
         for problem in ("Tracing Screenshot", "GENESIS_REVIEW YIELD", "GENESIS_RILL DEFER player",

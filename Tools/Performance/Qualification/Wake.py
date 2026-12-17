@@ -11,7 +11,7 @@ from . import Capture
 FLAGS = ("-unattended -nosound -nothrottling -meadowaudit -facecontrols -waymarktest "
          "-creekreview -wakereview -sortedbed -wadetest -coastaudio -grovetest "
          "-rainaudit -wakeprofile -csvgpustats -csvcategories=gpumem").split()
-BLOCK = re.compile(r"-(?:\w*trial|wakeside|bankreview|bedfingerprint|outletreview|pairaudit|"
+BLOCK = re.compile(r"-stepreview|-comparejet|-(?:\w*trial|wakeside|bankreview|bedfingerprint|outletreview|pairaudit|"
                    r"shorewalk|frameaudit|faceaudit|renderoffscreen|nullrhi|game)\b", re.I)
 BAD = re.compile(
     r"GENESIS_\w+ (?:FAIL|DEFER|YIELD)|: (?:Error|Fatal):|Fatal error|Ensure condition failed|"

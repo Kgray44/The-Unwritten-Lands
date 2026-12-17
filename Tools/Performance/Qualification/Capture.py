@@ -75,6 +75,8 @@ def pace(values, target):
 
 def read_csv(path, long_run=False, expected_id=None, *, check_command=None, creek_lens=False, shadow_pulse=False,
              fir_arm=None, rain_profile=False, view_audit=False, meadow_pulse=False, steady=None):
+    if steady is not None and not meadow_pulse:
+        raise ValueError("Steady visibility requires the paired meadow route")
     if meadow_pulse and (not creek_lens or shadow_pulse or fir_arm is not None or long_run):
         raise ValueError("Meadow pulse requires an isolated paired outlet diagnostic")
     diagnostic = creek_lens or shadow_pulse or fir_arm is not None or rain_profile or view_audit
