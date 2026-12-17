@@ -30,45 +30,86 @@ def portrait_material(u, tools, texture):
 
     sample = node("TextureSample", texture=texture)
     colors = node("VertexColor")
-    wet = node("ScalarParameter", parameter_name="FabricWetness", default_value=0.)
+    wet = node("ScalarParameter", parameter_name="HairWetness", default_value=0.)
     drift = node("VectorParameter", parameter_name="HairDrift", default_value=u.LinearColor(0, 0, 0, 0))
     props = u.MaterialProperty
+    def vector(name, r=0., g=0., b=0.):
+        return node("VectorParameter", parameter_name=name, default_value=u.LinearColor(r, g, b, 1.)), ""
+
     surface = {"Regions": (colors, ""), "Damp": (wet, "")}
-    connect("Skin, iris and chestnut strands", props.MP_BASE_COLOR, """
+    connect("Complexion, limbal ring, iris and layered hair", props.MP_BASE_COLOR, """
 float rain = saturate(Damp);
-float3 skin = Pigment.rgb * float3(.79, .82, .81) * (1.0 - .055*rain);
-float3 lock = Pigment.rgb * float3(1.65, 1.05, .73) * (1.0 - .40*rain);
-float3 brow = Pigment.rgb + float3(.022, .010, .007);
+// Keep the atlas variation of the cheeks, lips and brow under the complexion.
+float3 skin = Pigment.rgb * Complexion.rgb / float3(.70,.42,.27) * (1.0 - .04*rain);
+// Both irises are painted on a 512px inset. Modulate only within the
+// limbal ring, retaining the photographed radial striae as luminance.
+float2 tile = Chart.xy * 2048.0 - float2(512.0,368.0);
+float r = min(length(tile-float2(361.5,152.5)), length(tile-float2(148.5,363.5))) / 59.5;
+float pupil = smoothstep(.285,.35,r);
+float ring = 1.0 - .71*smoothstep(.78,.976,r);
+float detail = clamp(dot(Pigment.rgb,float3(10.,17.,4.)),.32,1.52);
+float3 iris = IrisTint.rgb * detail * ring * lerp(float3(1.11,.86,.54),1.0,smoothstep(.35,.63,r));
+float3 globe = lerp(lerp(float3(.0018,.0012,.001),iris,pupil),
+                    Pigment.rgb * .75, smoothstep(.99,1.09,r));
+// Differentiate overlapping locks. Soaked fibers absorb more light.
+float intensity = dot(Pigment.rgb,float3(.45,.42,.13));
+float value = .17 + 2.15*intensity/(intensity+.043);
+float3 lock = HairTint.rgb * value * (1.0 - .48*rain) * (1.0+.09*Regions.b);
+float3 brow = HairTint.rgb * (1.52 + 6.*intensity);
 float3 base = lerp(skin, lock, Regions.r);
-base = lerp(base, Pigment.rgb, Regions.g);
-return saturate(lerp(base, brow, Regions.b));
-""", Pigment=(sample, ""), **surface)
+base = lerp(base, globe, Regions.g);
+return saturate(lerp(base, brow, Regions.b*(1.0-Regions.r)));
+""", Pigment=(sample, ""), Chart=(node("TextureCoordinate"), ""),
+            Complexion=vector("SkinTone", .424, .246, .151), IrisTint=vector("IrisColor", .062, .048, .023),
+            HairTint=vector("HairColor", .033, .016, .009), **surface)
     connect("Cut strands and clear cornea", props.MP_OPACITY_MASK, """
 // Preserve opaque skin across the margins of small UV charts at distant mips.
 float coverage = saturate(dot(Regions.rgb, float3(1,1,1)));
-return lerp(1.0, CoverageAlpha, coverage);
+float fine = Regions.b*(1.-Regions.r);
+return lerp(1.0, CoverageAlpha*(1.-.33*fine), coverage*(1.0-Regions.r*Regions.b));
 """, CoverageAlpha=(sample, "A"), Regions=(colors, ""))
     connect("Damp skin, slick hair and eye gloss", props.MP_ROUGHNESS, """
 float rain = saturate(Damp);
-float dry = lerp(.55, .47, Regions.r);
-float sheen = lerp(.32, .245, Regions.r);
+float dry = lerp(.60, .535, Regions.r);
+float sheen = lerp(.405, .282, Regions.r);
 return lerp(lerp(dry, sheen, rain), .165, Regions.g);
 """, **surface)
-    connect("Weighted fringe and eyelids", props.MP_WORLD_POSITION_OFFSET, """
+    connect("Spring-driven locks, clumping, gaze and blink", props.MP_WORLD_POSITION_OFFSET, """
 float t = frac((Seconds + Angles.z) / 13.7) * 13.7;
 float d = min(min(abs(t-2.17), abs(t-5.48)), min(abs(t-5.81), abs(t-10.93)));
 float blink = 1.0 - smoothstep(.024, .122, d);
-float3 hair = Drift.xyz * (1.0 - .45*saturate(Damp));
+float3 right = cross(Axis.xyz,Front.xyz);
+float damp = saturate(Damp);
+float cling = damp * saturate(Clump);
+float nape = 1.0-smoothstep(-8.,2.,LocalCm.x);
+float3 temple = lerp(LeftTip.xyz,RightTip.xyz,smoothstep(-3.,3.,LocalCm.y));
+float3 follow = lerp(temple,Drift.xyz,nape);
+// Break up the smooth contour. Each loose lock trails the scalp, then
+// drops closer to the neck in rain. Suppress inward motion near the eyes.
+float3 rim = normalize(Front.xyz*LocalCm.x + right*LocalCm.y + .001*Axis.xyz);
+float phase = dot(LocalCm.xyz, float3(.73,.84,.27));
+float curl = (.24+.21*sin(phase)) * (1.-cling);
+float freeTip = Strand * Loose;
+float3 hair = follow * (.77+freeTip*.31+.092*sin(phase));
+hair -= rim * min(0.,dot(hair,rim)) * .83;
+hair += rim * (freeTip*curl - cling*(.28+freeTip*.43));
+float change = freeTip*clamp(LengthCm,-1.,2.);
+hair -= Axis.xyz * ((change + cling*.87) * (1.-.6*nape));
+// Relax the inner brow. Keep the lash line attached to the eyelids.
+float arch = (1.-Strand)*Loose*smoothstep(5.58,6.1,LocalCm.z)*(1.-smoothstep(.9,4.5,abs(LocalCm.y)));
+float3 browLift = Axis.xyz*(.30*arch);
 // Rotate the two eyes independently about their fitted local pivots.
 float3 p = LocalCm.xyz - float3(7.84,sign(LocalCm.y)*3.046,4.119);
 float2 s = sin(Angles.xy), c = cos(Angles.xy);
 float3 v = float3(c.y*p.x-s.y*p.z,p.y,s.y*p.x+c.y*p.z);
 float3 delta = float3(c.x*v.x-s.x*v.y,s.x*v.x+c.x*v.y,v.z)-p;
-float3 right = cross(Axis.xyz,Front.xyz);
 float3 rotateEye = delta.x*Front.xyz + delta.y*right + delta.z*Axis.xyz;
-return Weight * lerp(-Axis.xyz * (.93*blink), hair, Strand)+Eye*rotateEye;
+return browLift + Weight * lerp(-Axis.xyz * (.93*blink), hair, Strand)+Eye*rotateEye;
 """, Seconds=(node("Time"), ""), Axis=(node("ObjectOrientation"), ""),
             Strand=(colors, "R"), Weight=(colors, "A"), Drift=(drift, ""), Damp=(wet, ""),
+            LeftTip=vector("TempleL"), RightTip=vector("TempleR"), Loose=(colors, "B"),
+            Clump=(node("ScalarParameter", parameter_name="RainClumping", default_value=.76), ""),
+            LengthCm=(node("ScalarParameter", parameter_name="TipLengthCm", default_value=.45), ""),
             Eye=(colors, "G"), LocalCm=(node("PreSkinnedPosition"), ""),
             Angles=(node("VectorParameter", parameter_name="Gaze", default_value=u.LinearColor(0,0,0,0)), ""),
             Front=(node("VectorParameter", parameter_name="Facing", default_value=u.LinearColor(1,0,0,0)), ""))
@@ -86,6 +127,8 @@ def author(u):
     source = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())) / "Local/Anatomy"
     data = json.loads((source / "PortraitMesh.json").read_text(encoding="ascii"))
     assert len(data["faces"]) == 19734
+    from EmbodimentTresses import append_locks
+    append_locks(data)
     # Explicit TextureFactory keeps only UE's project-relative source metadata.
     task = u.AssetImportTask()
     task.set_editor_property("filename", (source / (TEXTURE + ".png")).as_posix())
@@ -106,7 +149,7 @@ def author(u):
         vertex_colors=[u.LinearColor(*c) for c in data["colors"]],
         uv0=[u.Vector2D(*t) for t in data["uv"]])
     lods = []
-    for count in (len(data["faces"]), 6500):
+    for count in (len(data["faces"]), 9500):
         dynamic = u.DynamicMesh()
         u.GeometryScript_MeshEdits.append_buffers_to_mesh(dynamic, buffers)
         if lods:
@@ -131,6 +174,8 @@ def author(u):
 
 if __name__ == "__main__":
     import traceback
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     import unreal as ue
     options = ue.SystemLibrary.get_command_line().split()
     assert "-unattended" in options and "-AuthorWanderer" in options

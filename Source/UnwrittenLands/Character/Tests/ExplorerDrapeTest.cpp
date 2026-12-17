@@ -17,6 +17,13 @@ int main()
         return cloth.Position[Hem];
     };
     const Point still=run(0);
+    // A trailing wind must not drive the centred cloth through the tunic.
+    for (int z=0;z<=26;++z)
+    {
+        Point p{15,0,f.Hips.z-z};
+        Cloth::Project(p,f);
+        assert(p.x<=f.Hips.x-25.f);
+    }
     f.Wind={-940,420,0};
     f.Gust=f.HemGust=.55f;
     const Point dry=run(0);

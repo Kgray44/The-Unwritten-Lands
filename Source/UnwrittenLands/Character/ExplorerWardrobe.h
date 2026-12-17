@@ -11,7 +11,29 @@ class UProceduralMeshComponent;
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
 struct FExplorerMantle;
+struct FExplorerHair;
 struct FIslandSample;
+
+// A local, editable look. Colours are linear reflectance at the midtone.
+// The iris tint never affects the sclera, pupil or eyelids.
+USTRUCT(BlueprintType)
+struct FExplorerAppearance
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Portrait", meta=(HideAlphaChannel))
+    FLinearColor SkinTone = FLinearColor(.424f,.246f,.151f);
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Portrait", meta=(HideAlphaChannel))
+    FLinearColor IrisColor = FLinearColor(.062f,.048f,.023f);
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Portrait", meta=(HideAlphaChannel))
+    FLinearColor HairColor = FLinearColor(.033f,.016f,.009f);
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Portrait", meta=(ClampMin="-1",ClampMax="2"))
+    float TipLengthCm = .45f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Portrait", meta=(ClampMin="0",ClampMax="2"))
+    float HairResponse = 1.f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Portrait", meta=(ClampMin="0",ClampMax="1"))
+    float RainClumping = .76f;
+};
 
 // Only the three choices cross the network. The visual follower exists
 // independently on each viewer and may be created before or after this state.
@@ -52,6 +74,15 @@ public:
     TObjectPtr<USkeletalMesh> BootsAsset;
     UPROPERTY(EditDefaultsOnly, Category="Fitting")
     TObjectPtr<UStaticMesh> PortraitAsset;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Portrait")
+    FExplorerAppearance Appearance;
+
+    UFUNCTION(BlueprintCallable, Category="Portrait")
+    void SetAppearance(const FExplorerAppearance& NewLook);
+
+    UPROPERTY(BlueprintReadOnly, Category="Portrait")
+    float HairWetness = 0.f;
+
     UPROPERTY(EditDefaultsOnly, Category="Fitting")
     FVector HeadOffset = FVector(0.,0.,-1.);
     UPROPERTY(EditDefaultsOnly, Category="Cloak")
@@ -81,7 +112,7 @@ public:
     float SunExposure = 0;
     UPROPERTY(BlueprintReadOnly, Category="Cloak")
     float DryRate = 0;
-    UPROPERTY(BlueprintReadOnly, Category="Cloak")
+    UPROPERTY(BlueprintReadOnly, Category="Portrait")
     FVector HairDrift = FVector::ZeroVector;
     UPROPERTY(BlueprintReadOnly, Category="Cloak")
     int32 ClothSteps = 0;
@@ -107,6 +138,7 @@ private:
     UPROPERTY(Transient)
     TArray<TObjectPtr<UMaterialInstanceDynamic>> Garments;
     TSharedPtr<FExplorerMantle> Mantle;
+    TSharedPtr<FExplorerHair> Hair;
     bool bNearView = false;
     bool bShaded = false;
     double LastShadeQuery = -1.;

@@ -1,0 +1,184 @@
+"""Hand-combed locks on the Wanderer's portrait, in head-local centimetres.
+
+Each guide lists ribbon width and Catmull-Rom points from buried root to tip.
+Edit the part, temple and nape guides independently of material/weather controls.
+Requires only Python's standard library, including in the UE authoring process.
+"""
+from math import cos, sin, pi, sqrt
+from random import Random
+
+
+# Keep the swept fringe above the brows, then split it into a few lighter
+# pieces that turn towards the fuller side of the cut.
+PART = (
+    (.21, (-3,1,16.2), (-1.3,-.6,17.7), (.9,-2.4,17.4), (2.2,-4.6,16),
+     (2,-6.5,14.3), (1.1,-7.6,13)),
+    (.32, (1,-1,15.6), (-1.8,2.1,17.5), (-4.4,3.4,16.8), (-6.8,3,15.7),
+     (-9,2.3,14), (-10.9,2.4,11.9)),
+    (.68, (4,-2,14.7), (9,-4,13.2), (11.7,-2.9,10.8), (12.9,.4,9.9),
+     (12.2,3.8,9.8), (10.4,6.4,9.5), (8.2,8.8,10.3)),
+    (.47, (7,-4,12), (10.6,-4.7,10.6), (12.2,-3.2,9.1), (13,.5,8.7),
+     (12.3,3.5,8.8), (11.1,5.9,8.1), (9.8,7.1,6.8)),
+    (.35, (9.4,-4,10.8), (11.8,-3.6,9.2), (12.8,-.9,8.4),
+     (12.2,2.3,8.2), (11.2,4.8,8.6), (9.4,6.7,8.5)),
+    (.49, (8,-4.3,11.3), (9,-5.7,10.4), (8.3,-6.7,9),
+     (7.4,-7.1,7.7), (7.9,-6.2,6.2), (7.8,-6.5,5.2)),
+    (.52, (-1,-2,16.1), (2,.6,17.5), (5,3.7,15.8), (6.5,6,13.9),
+     (7.4,7.4,12), (7.6,8.8,10.7), (6.4,9.8,9.9)),
+    (.39, (4,-2.6,14), (7,-1.2,14.9), (10.2,.3,12.9),
+     (12,3.1,11.7), (10.9,6.1,10.8), (8.2,8.8,10.8)),
+)
+
+
+# Positive Y is the heavier side. The opposite side is tucked closer to
+# the ear. The front wisps fall away from the eye and turn back at the jaw.
+TEMPLE = (
+    (.82, (8,5.8,10), (9.2,7.8,7.5), (8.4,8.1,4.8), (7.6,7.5,2.7),
+     (7.9,7.3,.4), (8.6,7.7,-2), (8.1,7.4,-4.6), (7.1,6.5,-6.1)),
+    (.36, (8,7.1,8.2), (9.2,6.9,6.6), (8.7,6.7,4.5),
+     (8.3,6.8,2.1), (8.5,6.4,-.5), (9.2,6.4,-2), (9.1,5.7,-4.3)),
+    (1.10, (4.4,7.2,12.4), (6.1,9.9,10.1), (6.3,10.4,7.2),
+     (6.8,9.9,4.9), (6.9,9,2), (6.2,9,-.6), (5.7,9.4,-2.9), (6.6,8.3,-5.5)),
+    (.65, (6.5,7.7,10), (7.5,9.6,7.6), (7.2,9.8,5.4),
+     (7.7,8.6,3.5), (7.4,8.3,1.5), (6.2,9.3,.1), (5.3,9.1,-2.1)),
+    (.79, (1.8,8.7,13), (2.1,11.4,10.2), (3.2,11.9,7.7), (4.4,11.5,5.3),
+     (4.6,10.5,2.7), (4.1,10.9,.4), (4.6,10.8,-2.1), (5.8,9.7,-4.5)),
+    (1.03, (-2,7.9,13.5), (-1.4,11.7,10.9), (-.9,12.4,8.2), (-.7,12,5.5),
+     (.5,11.5,3.1), (1.5,11.8,.8), (1.9,11.3,-1.9), (1.2,9.7,-4.9)),
+    (.55, (1.8,10,10), (3,11.8,8.2), (2.6,12.1,5.7),
+     (2.1,11.7,3.4), (2.5,11.1,1), (3.6,10.7,-1.4), (3.2,9.5,-4.4)),
+)
+
+
+NAPE = (
+    (.89, (-1.8,8.3,12.4), (-4.5,10.4,10), (-5.6,10.7,7), (-5,10.3,4.5),
+     (-3.3,10.8,2.3), (-3.8,10.5,-.5), (-4.7,9.5,-2.8), (-4,8.7,-5.3)),
+    (.59, (-7,5.4,11.5), (-8.5,8,9.6), (-8,8.9,7), (-7.3,9.3,4),
+     (-8.4,8.1,1.3), (-8.1,7.4,-1.1), (-6.5,7.9,-3.6), (-6.7,7.4,-5.1)),
+    (.92, (-6,4.6,13.1), (-9.9,5.4,11.5), (-11,6,8.4), (-10.1,6.5,5.6),
+     (-9.6,6.1,2.3), (-10,4.8,.2), (-9.6,4.5,-2.5), (-8.2,5.2,-4.8)),
+    (.86, (-6.2,1.7,13.4), (-10.7,3.8,11.6), (-12.2,4,8.1), (-11.7,3,5),
+     (-11.1,3.6,2), (-10.7,3.9,-.4), (-9.1,2.6,-2.4), (-8.5,1.7,-4.3)),
+    (.64, (-8.8,-.9,11.7), (-12.3,.5,9.6), (-13.3,1.3,7.1), (-12.4,1.5,4),
+     (-11.6,.5,1.5), (-10.8,-.1,-.6), (-9.4,.5,-2.5), (-7.8,2,-4.8)),
+)
+
+
+def _add(a, b, weight=1.):
+    return tuple(x+weight*y for x, y in zip(a, b))
+
+
+def _dot(a, b):
+    return sum(x*y for x, y in zip(a, b))
+
+
+def _unit(v):
+    size = sqrt(_dot(v, v))
+    return tuple(k/size for k in v)
+
+
+def _cross(a, b):
+    x, y, z = a
+    l, m, n = b
+    return y*n-z*m, z*l-x*n, x*m-y*l
+
+
+def _sample(points, t):
+    u = t*(len(points)-1)
+    i = min(int(u), len(points)-2)
+    s = u-i
+    return tuple(b+.5*s*(c-a+s*((2*a-5*b+4*c-d)+s*(3*(b-c)+d-a)))
+                 for a, b, c, d in zip(points[max(0, i-1)], points[i],
+                                       points[i+1], points[min(i+2, len(points)-1)]))
+
+
+def _frames(path):
+    """Transport the comb direction over the crown without flipping at a curl."""
+    previous = None
+    for j, (x, y, z) in enumerate(path):
+        tangent = _unit(_add(path[min(j+1, len(path)-1)], path[max(j-1, 0)], -1))
+        radial = _unit((x/12, y/10, (z-5)/11))
+        across = _unit(_cross(tangent, radial))
+        if previous is not None:
+            carried = _unit(_add(previous, tangent, -_dot(previous, tangent)))
+            across = _unit(_add(carried, across, .55))
+        previous = across
+        yield across, _cross(across, tangent)
+
+
+# Interior portions of the original, opaque bob texture in 2048 atlas pixels.
+# Their vertical grain follows a strand from root to tip.
+PATCHES = ((84, 180, 124, 400), (109, 194, 605, 892),
+           (391, 528, 635, 897), (685, 788, 636, 888))
+
+
+def _lock(data, guide, width, rng, child, crown):
+    segments = (len(guide)-1)*(3 if child == 0 else 2)
+    columns = 4 if child == 0 else (3 if child == 1 else 2)
+    end = 1. if child == 0 else rng.uniform(.76, 1.)
+    path = [_sample(guide, end*j/segments) for j in range(segments+1)]
+    phase = rng.uniform(-pi, pi)
+    fork = rng.uniform(-1, 1) * (.12, .72, 1.14, 1.32)[child]
+    if crown:
+        fork *= .62
+    rise = (.05, .30, .57, .91)[child] * rng.uniform(.63, 1.21)
+    width *= (1, rng.uniform(.29, .46), rng.uniform(.11, .18), rng.uniform(.067, .11))[child]
+    centers = []
+    for j, (across, normal) in enumerate(_frames(path)):
+        t = j/segments
+        spread = sin(1.92*t)
+        loose = fork*spread + (.055+.052*child)*sin(phase+t*8)*sin(pi*t)
+        lift = rise*sin(2.5*t)+.08*sin(6*t+phase)*sin(pi*t)
+        centers.append(_add(_add(path[j], across, loose), normal, lift))
+
+    left, right, start, stop = rng.choice(PATCHES)
+    extent = max(2.5, width*22.)
+    u = rng.uniform(left+extent*.5, right-extent*.5)
+    for j, (across, normal) in enumerate(_frames(centers)):
+        t = j/segments
+        # Leave a small nonzero width on the end to preserve tangent quality.
+        taper = (.54+.46*sin(min(1, t*2.5)*pi*.5))*(1.-.966*t**2.55)
+        half = width*taper*.5
+        for i in range(columns):
+            s = 2.*i/(columns-1)-1
+            k = len(data["vertices"])
+            p = _add(_add(centers[j], across, s*half), normal, .34*half*(1-s*s))
+            data["vertices"].append(p)
+            data["normals"].append(_unit(_add(normal, across, .68*s)))
+            data["colors"].append((1, 0, 1, t**(2.7 if crown else 1.95)))
+            data["uv"].append(((u+.5*s*extent*(.55+.45*taper))/2048,
+                               (1024+start+t*(stop-start))/2048))
+            if j and i:
+                data["faces"].extend(((k-columns-1, k-1, k-columns), (k-columns, k-1, k)))
+
+
+def append_locks(data):
+    """Add deterministic geometry to a fresh PortraitMesh dict in place."""
+    rng = Random(481509)
+    for width, *guide in PART:
+        for child in range(4):
+            _lock(data, guide, width, rng, child, True)
+    for side in (1, -1):
+        for index, (width, *guide) in enumerate(TEMPLE + NAPE):
+            if side < 0:
+                # Less volume over the tucked ear. Offset the curls so the
+                # outline stays asymmetric from the back as well as the front.
+                def tuck(x, y, z):
+                    tucked = min(1., max(0., (y-6)/4))
+                    below = min(1., max(0., (6-z)/9))
+                    return (x*(1-.11*tucked) + .34*sin(z*.65+index),
+                            -y + 1.68*tucked - .21*cos(z*.54+index),
+                            z + below*(.54+.78*sin(index*2.43)))
+                guide = [tuck(*p) for p in guide]
+                # Bury the roots on this thinner side of the part.
+                x, y, z = guide[0]
+                guide[0] = (.88*x, .88*y, 5+.88*(z-5))
+                if index < 2:
+                    guide[0] = (5.1+.7*index, -6.4, 10.1-.3*index)
+                elif index == 4:
+                    guide[0] = (1.8, -6., 11.7)
+            # Leave room for the eight-degree head pitch over the high collar.
+            if index >= len(TEMPLE):
+                guide = [(x, y, z+.95*max(0., min(1., -z/4.))) for x, y, z in guide]
+            for child in range(4):
+                _lock(data, guide, width, rng, child, False)

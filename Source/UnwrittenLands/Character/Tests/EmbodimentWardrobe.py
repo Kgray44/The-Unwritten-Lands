@@ -21,13 +21,13 @@ visited = set()
 # Camera moves are local measurements in this disposable test world.
 # yaw from behind, distance cm, height relative to capsule, pitch, role
 frames = [
-    (155, 210, 5, -3, "Three-quarter"), (180, 195, 2, -2, "Front"),
-    (167, 86, 54, -2, "Collar"), (188, 56, 75, 0, "Portrait"),
-    (115, 69, 73, 0, "Profile"), (73, 90, -64, -6, "Boots"),
-    (14, 224, 3, -4, "Back"), (15, 105, 9, -4, "Braid"),
-    (150, 211, 10, -3, "Wave"), (168, 159, 34, -3, "Palm"),
-    (203, 183, 25, -3, "Lower"), (117, 210, 7, -3, "Side"),
-    (161, 211, 4, -3, "Base fabric"), (161, 211, 4, -3, "Road clothes"), (161, 211, 4, -3, "Full outfit"),
+    (155, 244, -5, -3, "Three-quarter"), (190, 233, -6, -2, "Front"),
+    (167, 97, 43, -2, "Collar"), (188, 63, 55, 0, "Portrait"),
+    (115, 72, 56, 0, "Profile"), (110, 101, -69, -6, "Boots"),
+    (14, 234, -4, -4, "Back"), (15, 124, 4, -4, "Braid"),
+    (150, 229, 3, -3, "Wave"), (168, 167, 30, -3, "Palm"),
+    (203, 190, 24, -3, "Lower"), (117, 243, -5, -3, "Side"),
+    (161, 235, -5, -3, "Base fabric"), (161, 235, -5, -3, "Road clothes"), (161, 235, -5, -3, "Full outfit"),
 ]
 
 
@@ -109,6 +109,8 @@ def tick(dt):
             for part in (outfit.cloak, outfit.portrait):
                 axis = part.get_forward_vector()
                 assert axis.x*ahead.x+axis.y*ahead.y+axis.z*ahead.z > .5
+            # Turn across the low sun for the static wardrobe comparison.
+            pawn.set_actor_rotation(u.Rotator(yaw=yaw+110.), False)
             wet_peak = 0.
         assert first == pawn
         t = now-start
@@ -117,13 +119,59 @@ def tick(dt):
         assert math.isfinite(outfit.hem.length()) and outfit.hem.length() < 170
         assert (outfit.boots.get_socket_location("ball_l")-pawn.mesh.get_socket_location("ball_l")).length() < .5
         assert abs(outfit.boots.get_material(0).get_scalar_parameter_value("BootWetness")-gear.boot_wetness) < .001
+        if "-PortraitStudy" in args:
+            mat = outfit.portrait.get_material(0)
+            if last == -1:
+                # Exercise all the live parameters and then put the original
+                # settings back on this pawn before the first capture.
+                original = outfit.appearance.copy()
+                other = outfit.appearance.copy()
+                other.skin_tone = u.LinearColor(.25, .13, .087, 1.)
+                other.iris_color = u.LinearColor(.04, .09, .10, 1.)
+                other.hair_color = u.LinearColor(.12, .04, .01, 1.)
+                other.tip_length_cm = 1.8
+                other.rain_clumping = .48
+                other.hair_response = .68
+                for look in (other, original):
+                    outfit.set_appearance(look)
+                    for label, color in (("SkinTone",look.skin_tone), ("IrisColor",look.iris_color),
+                                         ("HairColor",look.hair_color)):
+                        actual = mat.get_vector_parameter_value(label)
+                        for c in "rgb":
+                            assert abs(getattr(actual,c)-getattr(color,c)) < .001
+                    assert abs(mat.get_scalar_parameter_value("TipLengthCm")-look.tip_length_cm) < .001
+                    assert abs(mat.get_scalar_parameter_value("RainClumping")-look.rain_clumping) < .001
+                    assert abs(outfit.appearance.hair_response-look.hair_response) < .001
+                u.log("EMBODY_HAIR PASS live edits and restore")
+            phase = int(t/6.)
+            local = t-6.*phase
+            if phase >= 4:
+                assert shots == 16 and len(values) == 16
+                assert values[0] < .05 and values[11] > .55 and values[15] < values[11]
+                finish(f"PASS hair frames={shots} rain_peak={max(values):.3f} end={values[-1]:.3f}")
+                return
+            if phase != last:
+                last = phase
+                assert coast.select_face((1, 2, 3, 1)[phase])
+            k = shots-phase*4
+            if k < 4:
+                camera(yaw+110.+(188, 164, 127, 188)[k], (47, 57, 65, 47)[k], 58, 0)
+                if local > 3.42+k*.67:
+                    assert abs(mat.get_scalar_parameter_value("HairWetness")-outfit.hair_wetness)<.001
+                    values.append(outfit.hair_wetness)
+                    a, b = (mat.get_vector_parameter_value(x) for x in ("TempleL","TempleR"))
+                    assert all(math.isfinite(getattr(s,c)) for s in (a,b) for c in "rgb")
+                    u.log(f"EMBODY_LOCKS phase={phase} wet={values[-1]:.3f} drift={outfit.hair_drift.length():.3f} "
+                          f"temples_x={a.r:.3f},{b.r:.3f} sun={outfit.sun_exposure:.3f}")
+                    photo(f"Hair {phase} angle {k}")
+            return
         beat = .93
         index = int(t/beat)
         if index < len(frames):
             if index != last:
                 last = index
                 a, d, z, p, label = frames[index]
-                camera(yaw+a, d, z, p)
+                camera(yaw+110.+a, d, z, p)
                 if index >= 12:
                     attire = pawn.get_component_by_class(u.ExplorerAttire)
                     assert attire.wear(pc, index > 12, index > 12, index == 14)
@@ -164,6 +212,7 @@ def tick(dt):
             visited.add(phase)
             assert coast.select_face(phase)
             if phase == 0:
+                pawn.set_actor_rotation(u.Rotator(yaw=yaw), False)
                 cmd("Input.+key W")
             if phase == 1:
                 cmd("Input.+key LeftShift")

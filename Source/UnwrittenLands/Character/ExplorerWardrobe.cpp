@@ -36,6 +36,77 @@ float SunOnWool(const FIslandSample& Air)
 }
 }
 
+// Each lock group follows a different point on the head. Its velocity
+// includes head rotation, stride, gravity during a jump and quick turns.
+// Exact critically damped response to a held wind target between samples.
+struct FExplorerHair
+{
+    struct FGroup
+    {
+        FVector PreviousRoot=FVector::ZeroVector;
+        FVector Drift=FVector::ZeroVector;
+        FVector Rate=FVector::ZeroVector;
+        FVector Wind=FVector::ZeroVector;
+    };
+    FGroup Groups[3];
+    bool bReset=true;
+
+    void Update(const UStaticMeshComponent& Head, UMaterialInstanceDynamic& Mat, double Dt,
+                float Saturation, float Response, FVector& Out)
+    {
+        CSV_SCOPED_TIMING_STAT_GLOBAL(WandererHair);
+        if (Dt<=0.) return;
+        static const FName Params[]={ TEXT("HairDrift"), TEXT("TempleL"), TEXT("TempleR") };
+        static const FVector Anchors[]={ {-8.,0.,6.}, {3.,-8.,9.}, {3.,8.,9.} };
+        static constexpr double Stiffness[]={ 13., 19., 16. };
+        const FTransform Frame=Head.GetComponentTransform();
+        const FVector Front=Head.GetForwardVector();
+        Mat.SetVectorParameterValue(TEXT("Facing"),FLinearColor(Front.X,Front.Y,Front.Z));
+        for (int i=0;i<3;++i)
+        {
+            auto& Lock=Groups[i];
+            const FVector Root=Frame.TransformPosition(Anchors[i]);
+            const FVector Travel=Root-Lock.PreviousRoot;
+            Lock.PreviousRoot=Root;
+            if (bReset || Dt>.11 || Travel.SizeSquared()>10000.)
+                Lock.Rate=Lock.Drift=FVector::ZeroVector;
+            else
+            {
+                const FVector Air=Lock.Wind-(Travel*(.01/Dt)).GetClampedToMaxSize(15.);
+                const double Spring=Stiffness[i]*(1.-.35*Saturation);
+                const double Catch=(i==0 ? .207 : .162)*Response*(1.-.58*Saturation);
+                const FVector Goal=(Air*Catch).GetClampedToMaxSize(2.5-1.1*Saturation);
+                const FVector Error=Lock.Drift-Goal;
+                const FVector P=Lock.Rate+Error*Spring;
+                const double Decay=FMath::Exp(-Spring*Dt);
+                Lock.Drift=(Goal+(Error+P*Dt)*Decay).GetClampedToMaxSize(2.5);
+                Lock.Rate=(Lock.Rate-P*(Spring*Dt))*Decay;
+            }
+            const FVector D=Lock.Drift;
+            Mat.SetVectorParameterValue(Params[i],FLinearColor(D.X,D.Y,D.Z));
+        }
+        Out=Groups[0].Drift;
+        bReset=false;
+    }
+};
+
+void UExplorerWardrobe::SetAppearance(const FExplorerAppearance& NewLook)
+{
+    Appearance=NewLook;
+    Appearance.SkinTone=NewLook.SkinTone.GetClamped();
+    Appearance.IrisColor=NewLook.IrisColor.GetClamped();
+    Appearance.HairColor=NewLook.HairColor.GetClamped();
+    Appearance.TipLengthCm=FMath::Clamp(NewLook.TipLengthCm,-1.f,2.f);
+    Appearance.RainClumping=FMath::Clamp(NewLook.RainClumping,0.f,1.f);
+    Appearance.HairResponse=FMath::Clamp(NewLook.HairResponse,0.f,2.f);
+    if (!Face) return;
+    Face->SetVectorParameterValue(TEXT("SkinTone"),Appearance.SkinTone);
+    Face->SetVectorParameterValue(TEXT("IrisColor"),Appearance.IrisColor);
+    Face->SetVectorParameterValue(TEXT("HairColor"),Appearance.HairColor);
+    Face->SetScalarParameterValue(TEXT("TipLengthCm"),Appearance.TipLengthCm);
+    Face->SetScalarParameterValue(TEXT("RainClumping"),Appearance.RainClumping);
+}
+
 struct FExplorerMantle
 {
     using Fabric=ExplorerDrape::Cloth;
@@ -71,9 +142,11 @@ struct FExplorerMantle
             const double crease=FMath::Sin(8*a+2*v)+.31*FMath::Cos(17*a-v);
             const double roll=.67*FMath::Sin(5*UE_PI*v+.51*crease);
             const double r=crease*v+roll;
-            const double rise=3.2-1.35*x;
-            const int k=P.Add(FVector(1.3+x*(9.3+v*(7.2-1.6*x)+r),
-                y*(9.5+v*18.5+r),rise-v*(10.4+4*x*x+.6*x)+r*.81));
+            // Round the mantle over each sleeve cap before the edge drops.
+            const double cover=v+y*y*(FMath::Sin(UE_PI*.5*v)-v);
+            const double rise=3.2-1.35*x+4.15*y*y*FMath::Sin(UE_PI*v);
+            const int k=P.Add(FVector(1.3+x*(9.3+cover*(7.2-1.6*x+4.*y*y)+r),
+                y*(9.5+cover*20.3+r),rise-v*(10.4+4*x*x+.6*x)+r*.81));
             UV.Emplace(u,.92+.08*v);
             Tint.Emplace(0.f,float(.77+.13*roll+.08*crease),0.f,1.f);
             if (i && j) Quad(k-Segments-2,k-1,k-Segments-1,k);
@@ -87,7 +160,7 @@ struct FExplorerMantle
             const double bead=.18*FMath::Cos(a*12.);
             const double bulge=1.3-.095*j+(j==6 ? .37+bead : 0);
             const double h=radius*FMath::Sin(a);
-            const int k=P.Add(FVector(15.7+bulge-.46*h,radius*FMath::Cos(a),-9.5+h));
+            const int k=P.Add(FVector(16.38+bulge-.46*h,radius*FMath::Cos(a),-9.5+h));
             UV.Emplace(double(i)/Lathe,double(j)/8);
             Tint.Emplace(0.f,j==5 || j==7 ? .35f : .91f,1.f,1.f);
             if (i && j) Quad(k-Lathe-2,k-1,k-Lathe-1,k);
@@ -277,9 +350,12 @@ void UExplorerWardrobe::BeginPlay()
         Portrait->SetStaticMesh(PortraitAsset);
         PrepareGarment(Portrait,Body.Get(),Head);
         const FQuat Bind=Walker->GetBaseRotationOffset()*Bone.GetRotation();
-        Portrait->SetRelativeTransform(FTransform(Bind.Inverse(),Bind.UnrotateVector(HeadOffset)));
+        Portrait->SetRelativeTransform(FTransform(Bind.Inverse()*FRotator(8.,0.,0.).Quaternion(),
+                                                 Bind.UnrotateVector(HeadOffset)));
         Portrait->RegisterComponent();
         Face=Portrait->CreateDynamicMaterialInstance(0);
+        Hair=MakeShared<FExplorerHair>();
+        SetAppearance(Appearance);
     }
     if (Wool && Body->GetBoneIndex(TEXT("neck_01"))!=INDEX_NONE)
     {
@@ -317,6 +393,7 @@ void UExplorerWardrobe::EndPlay(const EEndPlayReason::Type Reason)
     if (IsValid(Portrait)) Portrait->DestroyComponent();
     if (IsValid(Tunic)) Tunic->DestroyComponent();
     if (IsValid(Boots)) Boots->DestroyComponent();
+    Hair.Reset();
     Mantle.Reset();
     Super::EndPlay(Reason);
 }
@@ -340,6 +417,8 @@ void UExplorerWardrobe::View(bool bFirst, bool bNear)
 void UExplorerWardrobe::ResetExposure(float InitialWetness)
 {
     HairDrift=FVector::ZeroVector;
+    HairWetness=FMath::Clamp(InitialWetness,0.f,1.f);
+    if (Hair) *Hair=FExplorerHair{};
     GazeDegrees=FVector2D::ZeroVector;
     LastShadeQuery=-1.;
     bShaded=false;
@@ -401,14 +480,16 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
         const float Phase=Player ? FMath::Fmod(float(Player->GetPlayerId())*3.749f,13.7f) : 0.f;
         Face->SetVectorParameterValue(TEXT("Gaze"),FLinearColor(
             FMath::DegreesToRadians(GazeDegrees.X),FMath::DegreesToRadians(GazeDegrees.Y),Phase));
-        const FVector Front=Portrait->GetForwardVector();
-        Face->SetVectorParameterValue(TEXT("Facing"),FLinearColor(Front.X,Front.Y,Front.Z));
-        const float Pulse=Coast.GustAt(Body->GetSocketLocation(TEXT("head")),Air.ServerSeconds,.055f);
-        const FVector Flow=Wind*(.54+.66*Pulse)-GetOwner()->GetVelocity()*.01;
-        const FVector Drift=(Flow*.15).GetClampedToMaxSize(2.5);
-        HairDrift=FMath::Lerp(HairDrift,Drift,1-FMath::Exp(-Seconds/.135));
-        Face->SetVectorParameterValue(TEXT("HairDrift"),FLinearColor(HairDrift.X,HairDrift.Y,HairDrift.Z));
-        Face->SetScalarParameterValue(TEXT("FabricWetness"),Gear->FabricWetness);
+        const FVector Head=Portrait->GetComponentLocation();
+        const float Dip=Air.Water.Valid ? FMath::Clamp(float(Air.Water.SurfaceZ-Head.Z+5.)*.12f,0.f,1.f) : 0.f;
+        HairWetness=float(ExplorerDynamics::Wetness(HairWetness,1.,Seconds,
+            .29*Air.Rain+3.3*Dip,1.36*DryRate*(1.-Dip)));
+        Face->SetScalarParameterValue(TEXT("HairWetness"),HairWetness);
+        for (int i=0;i<3;++i)
+        {
+            const float Pulse=Coast.GustAt(Head,Air.ServerSeconds,.042f+.059f*i);
+            Hair->Groups[i].Wind=Wind*(.51+.72*Pulse);
+        }
     }
     for (auto& Mat : Garments)
     {
@@ -450,6 +531,13 @@ void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorCompon
     if (!Body.IsValid() || !Gear.IsValid()) return;
     const bool bHidden=Body->bOwnerNoSee;
     View(bHidden,IsValid(Gear->NearBody));
+    if (Hair && Face && IsValid(Portrait))
+    {
+        if (!Gear->bHasSample || (bHidden && !bNearView) || !Portrait->WasRecentlyRendered(.6f))
+            Hair->bReset=true;
+        else
+            Hair->Update(*Portrait,*Face,Delta,HairWetness,Appearance.HairResponse,HairDrift);
+    }
     if (!Mantle || !IsValid(Cloak) || !Cloak->IsVisible()) return;
     auto& M=*Mantle;
     const bool bLocal=CastChecked<ACharacter>(GetOwner())->IsLocallyControlled();

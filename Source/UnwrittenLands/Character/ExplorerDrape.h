@@ -103,7 +103,14 @@ struct Cloth
         const float hips=std::clamp(-p.z/std::max(22.f,-f.Hips.z),0.f,1.f);
         const float side=std::clamp(std::abs(p.y)*.04f,0.f,1.f);
         const float back=(f.Hips.x-4)*hips-12+5*side*side;
-        float limit=back+std::clamp((f.Hips.z-p.z)*.3f,0.f,10.f);
+        const float drop=f.Hips.z-p.z;
+        float limit=back+std::clamp(drop*.3f,0.f,10.f);
+        // The tunic flares below the belt. Enclose the skirt even when the
+        // shoulders twist against the pelvis. Release below the split hem.
+        const float flare=std::clamp((drop+26.f)/24.f,0.f,1.f)*std::clamp((44.f-drop)/16.f,0.f,1.f);
+        const float offset=std::clamp((p.y-f.Hips.y)/28.f,-1.f,1.f);
+        if (flare>0.f)
+            limit=std::min(limit,back+flare*(f.Hips.x-26.f+6.f*offset*offset-back));
         // An optional loaded pack sits over the cape. Hold the upper cloth
         // against the back and release it just below the leather bottom.
         if (f.Pack && p.z > f.Hips.z+2 && std::abs(p.y)<18)
@@ -120,7 +127,7 @@ struct Cloth
                 const Point b=p.z>knee.z ? knee : f.Ankles[i];
                 const Point axis=a+(b-a)*std::clamp((a.z-p.z)/std::max(1.f,a.z-b.z),0.f,1.f);
                 const float lateral=std::max(0.f,std::abs(p.y-axis.y)-8);
-                limit=std::min(limit,axis.x-10.f+lateral*.85f);
+                limit=std::min(limit,axis.x-12.f+lateral*.85f);
             }
         }
         p.x=std::min(limit,p.x);

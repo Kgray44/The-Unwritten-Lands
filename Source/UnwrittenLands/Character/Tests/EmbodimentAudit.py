@@ -16,6 +16,7 @@ counters = (
     "AnimationParallelEvaluation/TotalTaskTime",
     "Exclusive/RenderThread/STAT_SkinningSceneExtension",
     "Ticks/SkeletalMeshComponent",
+    "WandererHair",
     "WandererCloth",
     "WandererPose",
     "WandererExposure",
@@ -75,7 +76,7 @@ if __name__ == "__main__":
         if runs[0][0]["character"] or runs[1][0]["character"] != [
                 "Embodiment", "ExplorerStride", "ExplorerOutfit", "ExplorerExpression"]:
             parser.error("Unexpected character switches")
-        for key in ("WandererCloth", "WandererPose", "WandererExposure"):
+        for key in ("WandererHair", "WandererCloth", "WandererPose", "WandererExposure"):
             if runs[0][1].get(key) or not runs[1][1].get(key):
                 parser.error("Unexpected or missing candidate scope " + key)
     for label, (timings, observed) in zip(("baseline", "candidate"), runs):

@@ -10,6 +10,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from EmbodimentTresses import append_locks
+
 SOURCE = Path("Local/Anatomy")
 ASSETS = Path("Content/UnwrittenLands/Characters/Portrait")
 
@@ -48,19 +50,59 @@ def aperture(side, points, faces, regions, uv, atlas):
     return int(visible.sum())
 
 
-def main():
-    data = json.loads((SOURCE / "PortraitMesh.json").read_text(encoding="ascii"))
+def check_locks(vertices, faces, color, samples):
+    """Check outward normals, UV opacity, buried roots and collar clearance."""
+    lock = (color[:, 0] == 1) & (color[:, 2] == 1)
+    assert lock.sum() == 5682 and lock[11962:].all()
+    assert (samples[lock, 3] >= 250).all()
+    x, _, z = vertices[lock].T
+    # Rest-pose collar rises at the nape, relative to the head pivot.
+    clearance = z + 7.12 + 1.35*(x+1.09)/9.3
+    assert clearance.min() > .6
+    fixed = lock & (color[:, 3] == 0)
+    tips = lock & (color[:, 3] == 1)
+    assert fixed.sum() == tips.sum() == 352 and z.min() < -6
+
+    # Every root must sit under an existing bob triangle. Cast a ray from
+    # the cranium through each pinned vertex and test barycentric inclusion.
+    crown = np.array([0., 0., 5.])
+    bob = (color[:, 0] == 1) & ~lock
+    a, b, c = (vertices[faces[bob[faces[:, 0]]]] - crown).transpose(1, 0, 2)
+    u, v = b-a, c-a
+    normal = np.cross(u, v)
+    plane = (normal*a).sum(axis=1)
+    for ray in vertices[fixed] - crown:
+        den = normal @ ray
+        t = np.divide(plane, den, out=np.zeros_like(den), where=np.abs(den) > 1.e-12)
+        hit = t > 1
+        offset = t[hit, None]*ray - a[hit]
+        n = normal[hit]
+        area = (n*n).sum(axis=1)
+        e = (n*np.cross(offset, v[hit])).sum(axis=1)
+        f = (n*np.cross(u[hit], offset)).sum(axis=1)
+        assert ((e >= 0) & (f >= 0) & (e+f <= area)).any(), ray
+    print("Tresses", lock.sum(), "vertices,", len(faces)-19734,
+          "triangles, collar margin", round(clearance.min(), 2), "cm")
+
+
+def probe(data, atlas, layered):
+    print("Layered cut" if layered else "Original cut")
     vertices, faces, normals, color, uv = (
         np.array(data[key]) for key in ("vertices", "faces", "normals", "colors", "uv"))
-    assert len(vertices) == 11962 and len(faces) == 19734
+    assert (len(vertices), len(faces)) == ((17644, 26704) if layered else (11962, 19734))
     assert np.allclose(np.linalg.norm(normals, axis=1), 1, atol=1.e-4)
     assert len(np.unique(np.sort(faces, axis=1), axis=0)) == len(faces)
     edges = Counter(tuple(sorted((a, b))) for f in faces for a, b in zip(f, (f[1], f[2], f[0])))
     assert max(edges.values()) == 2
     assert np.array_equal(np.unique(faces), np.arange(len(vertices)))
     assert np.all((0 <= color) & (color <= 1)) and np.all((0 <= uv) & (uv < 1))
-    atlas = np.asarray(Image.open(SOURCE / "T_WandererPortrait.png"))
-    assert atlas.shape == (2048, 2048, 4)
+    if layered:
+        tx, ty = (uv*2048).astype(int).T
+        check_locks(vertices, faces, color, atlas[ty, tx])
+        a, b, c = vertices[faces[19734:]].transpose(1, 0, 2)
+        outward = np.cross(c-a, b-a)
+        avg = normals[faces[19734:]].mean(axis=1)
+        assert ((outward*avg).sum(axis=1) > 1.e-6).all()
     skin = color[:, :3].sum(axis=1) == 0
     tx, ty = (uv[skin]*2048).astype(int).T
     assert (atlas[ty, tx, 3] == 255).all()
@@ -102,6 +144,15 @@ def main():
         closed = [aperture(side, points, faces, color, uv, atlas) for side in (-1, 1)]
         print("gaze", yaw, pitch, "open", opened, "closed", closed)
         assert min(opened) > 350 and max(closed) < 10
+
+
+def main():
+    data = json.loads((SOURCE / "PortraitMesh.json").read_text(encoding="ascii"))
+    atlas = np.asarray(Image.open(SOURCE / "T_WandererPortrait.png"))
+    assert atlas.shape == (2048, 2048, 4)
+    probe(data, atlas, False)
+    append_locks(data)
+    probe(data, atlas, True)
     for asset in ASSETS.glob("*.uasset"):
         raw = asset.read_bytes().lower().replace(b"\0", b"").replace(b"\\", b"/")
         assert b":/users/" not in raw and b"base.obj" not in raw and b".target" not in raw, asset
