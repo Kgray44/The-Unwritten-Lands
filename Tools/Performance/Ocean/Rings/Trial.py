@@ -6,6 +6,7 @@ from hashlib import sha256
 from .Rings import ASSET, OUTLET, LIMITS, ROOT, stock, variant, verify_binary
 
 REVIEW = "Content/Python/CreekReview.py"
+RUNOFF = "01d0098b360859abd8ba2c6581c805fa95901960505b11a35f16e92667b4ce25"
 BLEND = "c1cabe4725c610a4269d1e41e5de2e619bb9204369da1e4b6a8e1e40fd167deb"
 OUTLET_DIGESTS = {"b500e6cb26e237e32329f6178d719542ca66420c0ec98b05e1ee7fbbb20b52cd",
                   "92a15914b3764041af49cccbd64d17f5e0f1e17ecbaa4c88bd00895864822b90",
@@ -18,7 +19,7 @@ FLAGS = {k: "-Ring"+k.title()+"Trial" for k in LIMITS}
 
 def uses_outlet(text):
     digest = sha256(text.encode()).hexdigest()
-    if digest == BLEND:
+    if digest in (BLEND, RUNOFF):
         return True
     if digest != DIGEST and digest not in OUTLET_DIGESTS:
         raise ValueError("Recheck water selection and pin validation at the new revision")
@@ -40,11 +41,11 @@ def review():
                                         "a/"+REVIEW, "b/"+REVIEW))
 
 
-def authoring(arm, *, outlet=False, blend=False):
+def authoring(arm, *, outlet=False, blend=False, runoff=False):
     """Suggestion for a single, exclusive Core authoring session only."""
-    if arm not in LIMITS or (blend and not outlet):
+    if arm not in LIMITS or (blend and not outlet) or (runoff and not blend):
         raise ValueError("Duplicate only a proposed trial")
-    options = f"outlet={outlet}, blend={blend}"
+    options = f"outlet={outlet}, blend={blend}, runoff={runoff}"
     base_name = "M_RiverOutlet" if outlet else "M_CreekFacets"
     asset = "OUTLET" if outlet else "ASSET"
     return f'''# Run only after Core admits an exclusive native asset writer.
@@ -103,15 +104,16 @@ def main():
     opt = cli.parse_args()
     text = (ROOT/REVIEW).read_text(encoding="utf8")
     outlet = uses_outlet(text)
-    blend = sha256(text.encode()).hexdigest() == BLEND
+    digest = sha256(text.encode()).hexdigest()
+    profile = dict(outlet=outlet, blend=digest in (BLEND, RUNOFF), runoff=digest == RUNOFF)
     if opt.check_asset:
-        verify_binary(ROOT/(OUTLET if outlet else ASSET), outlet=outlet, blend=blend)
+        verify_binary(ROOT/(OUTLET if outlet else ASSET), **profile)
         print("PASS creek package and both shader bodies")
     elif opt.review:
         print(review(), end="")
     else:
-        variant(stock(outlet=outlet, blend=blend)[0], opt.authoring)
-        print(authoring(opt.authoring, outlet=outlet, blend=blend), end="")
+        variant(stock(**profile)[0], opt.authoring)
+        print(authoring(opt.authoring, **profile), end="")
 
 
 if __name__ == "__main__":

@@ -24,8 +24,9 @@ class AuthorTest(unittest.TestCase):
         self.exercise(False)
         self.exercise(True)
         self.exercise(True, True)
+        self.exercise(True, True, True)
 
-    def exercise(self, outlet, blend=False):
+    def exercise(self, outlet, blend=False, runoff=False):
         source, rise = Rings.stock()
         base_name = "M_RiverOutlet" if outlet else "M_CreekFacets"
         if outlet:
@@ -42,7 +43,7 @@ class AuthorTest(unittest.TestCase):
         if blend:
             cases += ("stale-base", "stale-copy")
         for case in cases:
-            with self.subTest(case=case, outlet=outlet, blend=blend):
+            with self.subTest(case=case, outlet=outlet, blend=blend, runoff=runoff):
                 base = material("Other" if case == "base-path" else base_name)
                 trial = material("Other" if case == "wrong-path" else Trial.NAMES["age"])
                 if case == "shared":
@@ -77,18 +78,19 @@ class AuthorTest(unittest.TestCase):
                 }
                 with patch.dict("sys.modules", modules):
                     if case == "success":
-                        exec(Trial.authoring("age", outlet=outlet, blend=blend), {})
+                        exec(Trial.authoring("age", outlet=outlet, blend=blend, runoff=runoff), {})
                         api.finish.assert_called_once_with(trial)
                         self.assertEqual(trial.color.code, Rings.variant(source, "age"))
                         self.assertEqual(trial.color.edits, ["code"])
                     else:
                         with self.assertRaises(RuntimeError):
-                            exec(Trial.authoring("age", outlet=outlet, blend=blend), {})
+                            exec(Trial.authoring("age", outlet=outlet, blend=blend, runoff=runoff), {})
                         api.finish.assert_not_called()
                         self.assertFalse(trial.color.edits)
                 check.assert_called_once_with(Rings.ROOT/(Rings.OUTLET if outlet else Rings.ASSET),
-                                              outlet=outlet, blend=blend)
-                modules["Performance.Ocean.Rings.Rings"].stock.assert_called_once_with(outlet=outlet, blend=blend)
+                                              outlet=outlet, blend=blend, runoff=runoff)
+                modules["Performance.Ocean.Rings.Rings"].stock.assert_called_once_with(
+                    outlet=outlet, blend=blend, runoff=runoff)
                 if case in ("exists", "changed", "base-path", "edited", "stale-base"):
                     api.duplicate_asset.assert_not_called()
                 self.assertFalse(base.color.edits or base.offset.edits or trial.offset.edits)

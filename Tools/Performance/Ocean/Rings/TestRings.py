@@ -68,8 +68,19 @@ class RingsTest(unittest.TestCase):
         if "-OutletBlendReview" in text:
             self.assertTrue(Trial.uses_outlet(text))
             self.assertIn("GENESIS_TIDAL_BLEND", Trial.patch(text))
-            src, rise = Rings.stock(outlet=True, blend=True)
-            original, original_rise = Rings.stock(outlet=True)
+            runoff = "GENESIS_WET_FLUX" in text
+            src, rise = Rings.stock(outlet=True, blend=True, runoff=runoff)
+            original, base_rise = Rings.stock()
+            if runoff:
+                self.assertIn("float2 area = AreaUV.xy;", src)
+                self.assertIn("float spread=", rise)
+                self.assertIn("GENESIS_WET_FLUX", Trial.patch(text))
+                with self.assertRaises(ValueError):
+                    Rings.stock(outlet=True, blend=True)
+                with self.assertRaises(ValueError):
+                    Trial.authoring("age", outlet=True, runoff=True)
+            from RiverMouth import surface
+            original_rise = surface(base_rise, True)
             from RiverMouth import creek_light
             self.assertEqual(rise, original_rise)
             self.assertNotEqual(src, original)
@@ -124,7 +135,7 @@ class RingsTest(unittest.TestCase):
             self.assertIn('"-FacetSaved","M_CreekFacets"', updated)
             suggestion = Trial.authoring(arm)
             compile(suggestion, "Core proposal", "exec")
-            self.assertIn("verify_binary(ROOT/ASSET, outlet=False, blend=False)", suggestion)
+            self.assertIn("verify_binary(ROOT/ASSET, outlet=False, blend=False, runoff=False)", suggestion)
             self.assertIn("assets.does_asset_exist", suggestion)
             self.assertIn("check(trial, source, original).set_editor_property", suggestion)
         with self.assertRaises(ValueError):

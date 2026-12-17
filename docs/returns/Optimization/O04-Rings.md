@@ -90,3 +90,7 @@ The 061-Grade capture had four frozen settings on each of Golden Coast and Passi
 | .93 / .90 | 4.51 | 4.50 |
 
 The visual review found a softer seam and less definition in the Squall region. Keep the same controls for both arms in motion and examine approaching rain, drawdown and the transition to the sea. Review an intermediate grade in a separate art trial. Neither the old 061-Blend settings nor the unlabelled Storm timing establishes the cost of these controls. Roll back by omitting the trial and keeping the saved material.
+
+## 062 · Keep the wet-current graph
+
+At `4be7f60`, normalized CreekReview identifies a distinct 46,687-byte package. The surface consumes AreaUV.xy and its displacement includes the new runoff spread. **PASS** for the 061 and 062 package and both expression checks, seven tests on the 062 combined source, and dry compilation of the proposed authoring snippets. The lighting and runoff transformation still commutes with both rain arms. Preserve the UV1 input, the two lighting controls, creek and ocean rates and the complete wet-flow checks. The old graph fails on the 062 sources. **NOT RUN** for editor wiring, rendered appearance, updated shader timing or real speed differences. The older standalone Facets compiler numbers do not measure this version. No production changes.
