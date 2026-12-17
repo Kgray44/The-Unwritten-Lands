@@ -92,13 +92,45 @@ void Contracts()
     assert(Disabled.Count()==0 && Disabled.Begin(K,Out)==ELookup::Rejected);
 }
 
+void Pressure()
+{
+    // Force partial pages, multi-entry evictions, full and empty tiles,
+    // reuse of previously released storage and many epoch changes.
+    for (auto Capacity : {FSeedCache::ECapacity::Small,FSeedCache::ECapacity::Dense})
+    for (int Size : {1,2,4,16,FSeedCache::MaxEntries})
+    {
+        FSeedCache Cache(Size,Capacity);
+        assert(Cache.Bytes() <= (Capacity==FSeedCache::ECapacity::Dense ? 1048576 : 530000));
+        FSeedBatch Input{}, Output{};
+        for (std::uint64_t Epoch=1; Epoch<=3; ++Epoch)
+        {
+            assert(Cache.Open(Epoch));
+            for (int I=0; I<=SiteCount*3; ++I)
+            {
+                auto Key=Request(I,0,2*I+1);
+                Key.Epoch=Epoch;
+                assert(Cache.Begin(Key,Output)==ELookup::Miss);
+                Input.Request=Key;
+                Input.Count=(I*37)%(SiteCount+1);
+                for (int J=0; J<Input.Count; ++J)
+                    Input.Plants[J].PositionCm={double(I),double(J),double(Epoch)};
+                assert(Cache.Complete(Input) && Cache.Count()<=Size);
+                ++Key.Serial;
+                assert(Cache.Begin(Key,Output)==ELookup::Hit && Output.Matches(Key,Epoch));
+                assert(Input.Count==Output.Count);
+                for (int J=0; J<Output.Count; ++J) assert(Input.Plants[J]==Output.Plants[J]);
+            }
+        }
+    }
+}
+
 struct FInput
 {
     FSeedRequest Key;
     FSeedStage Copy;
 };
 
-std::vector<FInput> Capture(const FSurface& World, int Range, bool Straight, bool Paced)
+std::vector<FInput> Capture(const FSurface& World, int Range, bool Straight, bool Paced, float Cover)
 {
     FMeadow Scene;
     std::vector<FKey> Keys;
@@ -114,7 +146,8 @@ std::vector<FInput> Capture(const FSurface& World, int Range, bool Straight, boo
     Inputs.reserve(Keys.size());
     for (auto [X,Y] : Keys)
     {
-        const auto K=Request(X,Y,Inputs.size()+1);
+        auto K=Request(X,Y,Inputs.size()+1);
+        K.Cover=Cover;
         const auto Stage=FSeedStage::Capture(K,World.Grid.size(),
             [&](int Index){return World.Grid.at(Index);},
             [&](double A,double B){return World.BedAt(A,B);});
@@ -132,10 +165,10 @@ struct FRun
     double Milliseconds = 0.;
 };
 
-FRun ReplayKeys(const std::vector<FInput>& Inputs, int Size, bool Verify)
+FRun ReplayKeys(const std::vector<FInput>& Inputs, int Size, bool Verify, bool Dense=false)
 {
     FRun Run;
-    FSeedCache Cache(Size);
+    FSeedCache Cache(Size,Dense ? FSeedCache::ECapacity::Dense : FSeedCache::ECapacity::Small);
     Run.Bytes = Size ? Cache.Bytes() : 0;
     assert(Cache.Open(1));
     std::atomic<std::uint64_t> Epoch{1};
@@ -175,24 +208,30 @@ FRun ReplayKeys(const std::vector<FInput>& Inputs, int Size, bool Verify)
     return Run;
 }
 
-void Compare(const FSurface& World,int Range,bool Straight,bool Paced,bool Time)
+void Compare(const FSurface& World,int Range,bool Straight,bool Paced,bool Time,float Cover=1.f)
 {
-    const auto Inputs=Capture(World,Range,Straight,Paced);
+    const auto Inputs=Capture(World,Range,Straight,Paced,Cover);
     const auto Control=ReplayKeys(Inputs,0,false);
-    std::printf("range=%d straight=%d paced=%d requests=%zu plants=%d bare=%d\n",
-                Range,int(Straight),int(Paced),Inputs.size(),Control.Plants,Control.Bare);
+    std::printf("range=%d straight=%d paced=%d cover=%.2f requests=%zu plants=%d bare=%d\n",
+                Range,int(Straight),int(Paced),Cover,Inputs.size(),Control.Plants,Control.Bare);
     for (int Size : {16,32,48,64,80,96,112,128,160})
     {
         const auto Trial=ReplayKeys(Inputs,Size,true);
         assert(Trial.Hash==Control.Hash && Trial.Plants==Control.Plants && Trial.Bare==Control.Bare);
         std::printf("slots=%d bytes=%zu hits=%d\n",Size,Trial.Bytes,Trial.Hits);
     }
+    for (int Size : {112,160})
+    {
+        const auto Trial=ReplayKeys(Inputs,Size,true,true);
+        assert(Trial.Hash==Control.Hash && Trial.Plants==Control.Plants && Trial.Bare==Control.Bare);
+        std::printf("dense=%d bytes=%zu hits=%d\n",Size,Trial.Bytes,Trial.Hits);
+    }
     if (!Time || Paced) return;
     for (int I=0; I<8; ++I)
     {
         const int Size=Range==4800 ? 112 : 160;
-        const auto First=ReplayKeys(Inputs,I%2 ? Size : 0,false);
-        const auto Next=ReplayKeys(Inputs,I%2 ? 0 : Size,false);
+        const auto First=ReplayKeys(Inputs,I%2 ? Size : 0,false,Cover>1.f);
+        const auto Next=ReplayKeys(Inputs,I%2 ? 0 : Size,false,Cover>1.f);
         assert(Control.Hash==First.Hash && Control.Hash==Next.Hash);
         std::printf("pair=%d baseline_ms=%.4f cached_ms=%.4f\n",I+1,
                     I%2 ? Next.Milliseconds : First.Milliseconds,I%2 ? First.Milliseconds : Next.Milliseconds);
@@ -205,12 +244,15 @@ int main(int argc,char** argv)
     const bool Time=argc==2 && std::string_view(argv[1])=="--time";
     if (!Time && argc!=1) return 2;
     Contracts();
+    Pressure();
     const FSurface World({1166,512.,84.},3);
     for (int Range : {4800,6200})
     {
         Compare(World,Range,false,false,Time);
         Compare(World,Range,false,true,Time);
         Compare(World,Range,true,false,Time);
+        Compare(World,Range,false,false,Time,2.35f);
+        Compare(World,Range,false,false,Time,4.f);
     }
     std::puts("PASS ticket lifecycle, eviction, invalidation, bounds and ordered plant equality");
 }

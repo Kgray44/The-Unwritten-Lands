@@ -129,7 +129,7 @@ void Compare(const FSurface& World, FSeedRequest Key, FCounts& Stats)
     assert(!Actual->Matches(Key, Epoch.load()) && !Copy->Prepare(Epoch, Cancel));
 }
 
-void Replay(const FSurface& World)
+void CompareRecipe(const FSurface& World)
 {
     FSeedRequest Key{1, 1, 0, 0, World.Field.Seed, World.Version, float(World.Field.Radius),
                      float(World.Field.Relief), 1.f, false, World.Course.Count > 0};
@@ -187,7 +187,7 @@ void Malformed()
 int main()
 {
     Malformed();
-    Replay(FSurface({1166, 512., 84.}, 3));
-    Replay(FSurface({109, 256., 84.}, 2));
+    CompareRecipe(FSurface({1166, 512., 84.}, 3));
+    CompareRecipe(FSurface({109, 256., 84.}, 2));
     std::printf("PASS detached seed stage input_bytes=%zu output_bytes=%zu\n", sizeof(FSeedStage), sizeof(FSeedBatch));
 }
