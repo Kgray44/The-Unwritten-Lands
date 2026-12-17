@@ -29,7 +29,7 @@ UnrealEditor.exe <project> /Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Scr
 python -B Source/UnwrittenLands/UI/Tests/WayfinderAudit.py <route> <log> <profile>
 ```
 
-The actions route needs no extra switch. Use `-WayfinderPages` for pages, `-WayfinderOptics` for optics, `-FiveFaces` for faces, `-BindingReview` for bindings, `-WayfinderOptions -AudioRenderOffscreen` for options, `-WayfinderDeep` for deep, `-WayfinderExtras` for extras and `-WayfinderProfile` for profile. The offscreen process must inherit UNWRITTEN_REVIEW_ROOT via the current primary UnrealLease entry point. A GENESIS_REVIEW YIELD or a missing success marker defers the run. The opt-in lens route requires two distinct clean shutter files, then returns to the walker. Review screenshots directly. Engine exit alone does not pass a route. Keep interactive testing separate and omit all test switches.
+The actions route needs no extra switch. Use `-WayfinderPages` for pages, `-WayfinderOptics` for optics, `-FiveFaces` for faces, `-BindingReview` for bindings, `-WayfinderOptions -AudioRenderOffscreen` for options, `-WayfinderDeep` for deep, `-WayfinderExtras` for extras and `-WayfinderProfile` for profile. The offscreen process must inherit UNWRITTEN_REVIEW_ROOT via the current primary UnrealLease entry point. A GENESIS_REVIEW YIELD or a missing success marker defers the run. The opt-in lens route requires two distinct clean shutter files, then returns to the walker. Review screenshots directly. Engine exit alone does not pass a route. Keep ordinary play separate from the isolated acceptance profile described below.
 
 
 ## Developer coverage
@@ -107,6 +107,16 @@ Core selected the UI through **73df90c** into [037, a7b1574](https://github.com/
 | 037-Cost | Active, graph visible | 12.900–13.146 | 13.059 |
 
 No retained frame in either run exceeded 33.3 ms. Working set samples in 037-Cost ranged from 3166.0 to 3177.5 MiB. The ranges overlap and sample order matters. Do not infer a ranking or an isolated UI cost. Core's [delivery log](../../STATUS.md) owns publication and broader game evidence.
+
+## 037 qualification follow-up
+
+**[Packaged acceptance and read-only replay](037-acceptance.md)** covers the two-launch test, the exact build identity and the manual checks for effective input, saved settings and the journal. The launcher advanced beyond 037. The editor-only menu driver is absent from the package. This follow-up used existing evidence. It launched no game, editor, build or packaging job and left the player profile untouched.
+
+The independent branch advanced from dbbf508 to 12acf63 for test tooling only. Core can take that commit under `Source/UnwrittenLands/UI/Tests` without a rebuild. Python 3.11+ and its standard library are sufficient. Revert the test commit to restore the old reader. No shared integration changes are needed.
+
+- FAIL on the old audit, resolved in 12acf63. Four in-memory changes to the recorded trials still passed. The changed samples left the cursor visible at Actions step 21, replaced the Bindings conflict page at step 5, renamed the first Optics trace and mixed the Options profiler and launch profile paths. The new audit rejected all four. These were verification defects. The original logs and profiles remained intact.
+- PASS. Nine synthetic test cases, all 12 original 037 HorizonMode runs and 11 independent WayfinderMode runs. The inspector deliberately repeats step 15 while paging. The input audit permits this bounded loop and checks the ordinary focus, cursor and pause transitions. The photo check matches the note to the first camera and both files to their screenshot traces. PNG chunk checks do not measure visual quality.
+- PASS for retained 037 receipt and executable identity. NOT RUN for actual packaged UI or cross-process UI read-back. The comparison tool was exercised with synthetic sessions only. The package smoke under Core used movement input. The editor's v3 migration and same-process profile reload remain separate evidence.
 
 ## Coverage limits
 
