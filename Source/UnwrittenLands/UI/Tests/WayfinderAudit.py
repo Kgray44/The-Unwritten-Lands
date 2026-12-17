@@ -26,6 +26,8 @@ def audit(log, profile, route):
     expected = {
         "actions": ("actions", ["Front", "Confirm", "Settings", "Contrast", "Expedition", "Journal", "Session", "Clean"]),
         "pages": ("page sweep", [f"Page{i:02d}" for i in range(19)]),
+        "bindings": ("bindings", ["Keybinds", "Rebound", "KeySwap", "FieldGuide", "Exposure"]),
+        "deep": ("tuning and timeout", ["Frame", "Tuning", "Waves", "Wind", "Light", "Wading", "Revert"]),
         "options": ("options", ["Mix", "Look", "Detail"]),
         "optics": ("optics and journal", ["Optics", "Entry", "SavedNote", "Record"]),
         "faces": ("five faces", [f"Face{i}" for i in range(1,6)]),
@@ -47,14 +49,14 @@ def audit(log, profile, route):
             raise ValueError(f"Invalid PNG header in {label}.")
         sizes.add(struct.unpack(">II", header[16:24]))
         seen.add(paths[0].stat().st_size)
-    if len(sizes) != 1 or len(seen) < 2:
+    if (len(sizes) != 1 and route != "deep") or len(seen) < 2:
         raise ValueError("Check viewport changes or repeated captures.")
-    print("PASS", route, len(labels), "PNG headers", sizes.pop(), "Visual inspection required.")
+    print("PASS", route, len(labels), "PNG headers", sorted(sizes), "Visual inspection required.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("route", choices=["actions", "pages", "faces", "profile", "optics", "options"])
+    parser.add_argument("route", choices=["actions", "pages", "faces", "profile", "optics", "options", "deep", "bindings"])
     parser.add_argument("log", type=Path)
     parser.add_argument("profile", type=Path)
     args = parser.parse_args()

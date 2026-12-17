@@ -1,6 +1,7 @@
 #include "WayfinderHUD.h"
 #if WITH_EDITOR
 #include "WayfinderMenu.h"
+#include "WayfinderLens.h"
 #include "Containers/Ticker.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
@@ -203,6 +204,61 @@ bool AWayfinderHUD::ReviewStep(float)
             Shot(FString::Printf(TEXT("Face%d"), Face+1));
             break;
         case 3: CloseFieldMenu(); break;
+        }
+        ++ReviewIndex;
+        return true;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("WayfinderDeep")))
+    {
+        if (!FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))) return Fail();
+        auto* Lens = Session->Lens.Get();
+        if (!Lens) return Fail();
+        switch (ReviewIndex)
+        {
+        case 0:
+            if (!Go(TEXT("Through the Lens")) || !Go(TEXT("Frame the scene"))) return Fail();
+            Key(EKeys::Right); Key(EKeys::Gamepad_DPad_Up);
+            if (Lens->Pan!=2.f || Lens->Tilt!=2.f) return Fail();
+            break;
+        case 1: Shot(TEXT("Frame")); break;
+        case 2:
+            Key(EKeys::SpaceBar); Key(EKeys::Escape); Key(EKeys::Escape);
+            if (!At(EFieldPage::Home) || Lens->Photographing || Lens->Pan!=0.f || Lens->Tilt!=0.f ||
+                !Go(TEXT("Settings")) || !Go(TEXT("Developer")) || !Go(TEXT("World tuning"))) return Fail();
+            break;
+        case 3: Shot(TEXT("Tuning")); break;
+        case 4:
+        {
+            const float Initial = Island->Choppiness;
+            if (!Go(TEXT("Waves & spray")) || !Go(TEXT("Choppiness")) || Initial==Island->Choppiness ||
+                !Go(TEXT("Restore section")) || Island->Choppiness!=Initial) return Fail();
+            break;
+        }
+        case 5: Shot(TEXT("Waves")); break;
+        case 6: Key(EKeys::Escape); if (!Go(TEXT("Wind front"))) return Fail(); break;
+        case 7: Shot(TEXT("Wind")); break;
+        case 8: Key(EKeys::Escape); if (!Go(TEXT("Light & transitions"))) return Fail(); break;
+        case 9: Shot(TEXT("Light")); break;
+        case 10:
+            Key(EKeys::Escape); Key(EKeys::Escape);
+            if (!Go(TEXT("Wading depth")) || !At(EFieldPage::Confirm)) return Fail();
+            break;
+        case 11: Shot(TEXT("Wading")); break;
+        case 12:
+            Key(EKeys::Escape); Key(EKeys::Escape);
+            if (!Go(TEXT("Display"))) return Fail();
+            Key(EKeys::Left);
+            if (!Go(TEXT("Apply")) || !At(EFieldPage::KeepDisplay)) return Fail();
+            break;
+        case 13:
+            Shot(TEXT("Revert"));
+            ReviewAt = Now + 16.;
+            break;
+        default:
+            if (!At(EFieldPage::Settings)) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS tuning and timeout"));
+            FPlatformMisc::RequestExit(false);
+            return false;
         }
         ++ReviewIndex;
         return true;
