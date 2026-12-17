@@ -12,7 +12,7 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 One persistent Genesis Core chat owns implementation and integration. At every playable slice it delegates Visual Fidelity and Optimization to its own Codex subagents using the same stable revision, queues a background package, and immediately starts the next slice. The subagents return focused changes to Core for integration. No separate user-managed refinement chats are required. Packaging runs independently, with a strict limit of **four versions including staging**.
 
-Windows Development packages through Wind and Spindrift passed automated launch and movement checks. Trunks and boulders have simple collision. Grass and branches remain cosmetic. The host checks shared island identity before a second player joins.
+Windows Development packages through Crosswind passed automated launch and movement checks. Trunks and boulders have simple collision. Grass and branches remain cosmetic. The host checks shared island identity before a second player joins.
 
 | Guide | Use it to |
 |---|---|
@@ -66,11 +66,13 @@ In solo play, **K** saves a spot on dry ground. **N** creates a new island with 
 
 Hold the **right mouse button** to narrow the field of view and inspect the far shore. Release to return to the original lens. Tap **V**, **T** or **G** to change the view, daylight or graphics on key release.
 
-**P** hides or restores captions locally. **H** restores the help card. **O** takes a viewport screenshot and logs camera location, rotation and field of view. Look under the active user directory in Saved/Screenshots. Edit **MI_BreakingSea** for wind sea relief, crest lace, ripple damping and GaleResponse. Assign **MI_GoldenCoast** to restore the previous water shader.
+**P** hides or restores captions locally. **H** restores the help card. **O** takes a viewport screenshot and logs camera location, rotation and field of view. Look under the active user directory in Saved/Screenshots. Edit **MI_WildSea** for wind sea relief, crest lace, ripple damping and GaleResponse. Assign **MI_BreakingSea** to restore the previous water shader.
 
 For a wind comparison, use **Showcase.cmd**. Press **4**, then **period** once for the shoreline. Give the swell 18 seconds to build. Watch for streaks of foam and spray leaving raised crests. Press **period** three more times for the clearing. Watch the grass at lower left and fir against the sky. The next two views show boughs and the forest edge. Switch to **1** without moving the camera and watch the trees settle before the sea.
 
-On the island actor, **Water → Spindrift** sets the onset speed, burst density and spray material. Spray is cosmetic and local to the camera. Clear the material to disable it. **M_GaleGrass** and **MI_GaleFir** have separate bending controls. To revert, restore the grass and spruce overrides to **M_BreezeGrass** and **MI_OpenFir**.
+On the island actor, **Water → Spindrift** sets the onset speed, burst density and spray material. Spray is cosmetic and local to the camera. Clear the material to disable it. **M_WildGrass** and **MI_WildFir** have separate bending controls. To revert the foliage, restore the grass and spruce overrides to **M_GaleGrass** and **MI_GaleFir**.
+
+Gusts move across the island in overlapping patches with different speeds and directions. Nearby plants share the broad gust but recover individually. **Gust At** takes world coordinates, server time and a response delay in seconds. It returns a normalized gust envelope. **Wind At** returns the mean wind vector in m/s. Wind strength controls the amount of movement.
 
 The optional **Showcase.cmd** launcher uses the same game with `-FiveFaces` and a separate user directory. Standalone showcase mode uses a reference island and disables waymarks. Press **P** for a clean view, then **period** to cycle eight cameras and return to the player. The top number row selects the first lighting and weather profiles. **1** Morning Stillness, **2** Golden Coast, **3** Passing Squall, **4** Ocean Tempest, **5** Moonlit Waters. The storm profiles lack rain. The fifth is an early lighting test with no moon or stars yet.
 
@@ -82,7 +84,7 @@ Tap **Y** to raise the wind and again to ease it. Watch the trees and ripples fi
 
 Select **Cape • Island and tide** in the Outliner. The map displays a transient preview on open. In Details, expand **Island**, edit the Recipe seed, radius or relief and use **Preview**. **Clear Preview** removes the generated surfaces. Play rebuilds the region with collision. Terrain is procedural mesh geometry and cannot be sculpted with Landscape tools. The master materials are under `/Game/UnwrittenLands/Environment`.
 
-The **Spruce** mesh slot holds **SM_Fir**. Open that asset in the Static Mesh Editor to inspect the three levels of detail and simple trunk collision. Edit **MI_GaleFir** to tune needle density, light transmission and bark contrast. Clear **Spruce Override** to restore the opaque wind material, then reassign **SM_Spruce** to compare the previous silhouette. Rebuild the preview after changing the slot.
+The **Spruce** mesh slot holds **SM_Fir**. Open that asset in the Static Mesh Editor to inspect the three levels of detail and simple trunk collision. Edit **MI_WildFir** to tune needle density, light transmission and bark contrast. Clear **Spruce Override** to restore the opaque wind material, then reassign **SM_Spruce** to compare the previous silhouette. Rebuild the preview after changing the slot.
 
 In **Grove**, adjust **Grass Cover** and **Follow Grass Slope**, then rebuild the preview. **SM_Marram** has three detail levels. Use **SM_Grass** with cover 1 and slope following off to restore the earlier tufts. Edit **MI_DuneFloor** for soil exposure, grain relief, tint and loose cover. Assign **M_Meadow** to **Terrain Material** for the earlier ground surface. Neither choice changes collision.
 

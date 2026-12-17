@@ -2,6 +2,7 @@
 import time
 import traceback
 import unreal as u
+from GenesisPlayer import player_launched
 
 assert "-CompanionTest" in u.SystemLibrary.get_command_line()
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
@@ -73,6 +74,10 @@ def tick(dt):
             u.SystemLibrary.quit_editor()
         return
     try:
+        if player_launched():
+            u.log("GENESIS_PAIR DEFER player launched")
+            finish()
+            return
         if time.monotonic() > deadline:
             raise RuntimeError("Companion timeout " + last)
         if not level.is_in_play_in_editor():

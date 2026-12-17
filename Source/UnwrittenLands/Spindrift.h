@@ -17,13 +17,14 @@ private:
     {
         FVector P,V;
         float Age,Life,Size,Opacity;
+        float Carry,Shear;
         bool Mist;
     };
     TArray<FDrop> Drops;
     TArray<FVector> Positions;
     TArray<FColor> Colors;
     FRandomStream Stream{47653};
-    double LastEmit=-1., LastLog=-1.;
+    double NextEmit=-1., LastLog=-1.;
     bool Active=false;
     static constexpr int32 Budget=640;
     void Prepare();

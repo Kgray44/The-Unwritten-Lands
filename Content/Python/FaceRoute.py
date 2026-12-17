@@ -2,6 +2,7 @@
 import time
 import traceback
 import unreal as u
+from GenesisPlayer import player_launched
 
 options = u.SystemLibrary.get_command_line()
 assert all(k in options for k in ("-unattended","-FiveFaces","-FaceRoute"))
@@ -11,6 +12,14 @@ assert shots != audit
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
+if "-WildTrial" in options:
+    assert "-OriginalWind" not in options
+    coast=gs.get_actor_of_class(editor.get_editor_world(),u.Island)
+    for slot,name in (("spruce_override","MI_WildFir"),("grass_override","M_WildGrass"),
+                      ("ocean_material","MI_WildSea")):
+        asset=u.load_asset("/Game/UnwrittenLands/Environment/"+name)
+        assert asset
+        coast.set_editor_property(slot,asset)
 if "-OriginalWind" in options:
     coast=gs.get_actor_of_class(editor.get_editor_world(),u.Island)
     coast.set_editor_property("spray_material",None)
@@ -38,6 +47,9 @@ if motion:
     if audit:
         events.append((2.1,"begin"))
     cursor=10.
+    if "-GustProbe" in options:
+        assert shots
+        events.append((9.6,"probe"))
     if dial:
         events.append((cursor,"Comma"))
         for j in range(10):
@@ -92,6 +104,10 @@ def tick(dt):
             u.SystemLibrary.quit_editor()
         return
     try:
+        if player_launched():
+            u.log("GENESIS_FACE DEFER player launched")
+            finish()
+            return
         if time.monotonic()>deadline:
             raise RuntimeError("Reference route timeout")
         world = editor.get_game_world()
@@ -134,7 +150,17 @@ def tick(dt):
         if now-start < events[0][0]:
             return
         _,key = events.pop(0)
-        if isinstance(key,tuple) and key[0]=="speed":
+        if key=="probe":
+            # Query a settled profile in server time. Do not include this
+            # diagnostic or any screenshot readback in performance runs.
+            from math import sqrt
+            points=[u.Vector(100.*(3*x-y)/sqrt(10),100.*(x+3*y)/sqrt(10),0.)
+                    for x,y in ((0,0),(.5,.4),(5,-4),(12,18),(-22,15),(33,0),(0,-42),(57,35),(-71,-30))]
+            for j in range(1800):
+                row=[island.gust_at(p,20.+j*.1,0.) for p in points]
+                assert all(0.<=v<=1. for v in row)
+                u.log("GENESIS_FLOW "+" ".join(f"{v:.7f}" for v in row))
+        elif isinstance(key,tuple) and key[0]=="speed":
             speed=island.wind_at(now).length()
             assert abs(speed-key[1])<.01 and abs(island.swell_at(now)-1.88)<.01
             mats=[c.get_material(0) for c in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent)

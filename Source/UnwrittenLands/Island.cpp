@@ -386,6 +386,8 @@ void AIsland::Populate(const TArray<FVector>& Points)
         Batch->SetCastShadow(Layer!=3);
         if (Moves)
         {
+            // Stable per-plant stiffness and timing across visits and peers.
+            Batch->InstancingRandomSeed=int32((Coast::Scramble(Field.Seed^uint32(Layer))&0x7ffffffeu)+1u);
             Batch->SetEvaluateWorldPositionOffset(true);
             Batch->SetWorldPositionOffsetDisableDistance(0);
             Batch->SetBoundsScale(Layer==1 ? 1.55f : 1.6f);

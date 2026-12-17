@@ -78,7 +78,9 @@ class TestRoute(unittest.TestCase):
         island.get_actor_location.return_value = NS(x=0, y=0, z=0)
         island.get_editor_property.return_value.get_editor_property.return_value = 512
         island.elevation_metres.side_effect = lambda point: 53 - point.x
-        with patch.dict("sys.modules", unreal=self.ue, GenesisMetrics=NS(PieMetrics=PieMetrics)):
+        self.playing = False
+        with patch.dict("sys.modules", unreal=self.ue, GenesisMetrics=NS(PieMetrics=PieMetrics),
+                        GenesisPlayer=NS(player_launched=lambda: self.playing)):
             run_path(str(SCRIPTS / "PIE.py"))
         self.tick = self.ue.register_slate_post_tick_callback.call_args.args[0]
 
@@ -124,6 +126,14 @@ class TestRoute(unittest.TestCase):
             if pos[0] == 32:
                 self.sample(33, 1000)
             self.assertIn("GENESIS_PIE FAIL", self.result())
+
+    def test_yield_to_packaged_player(self):
+        self.boot()
+        self.sample(0)
+        self.playing=True
+        self.sample(1)
+        self.assertIn("GENESIS_PIE DEFER player launched",self.result())
+        self.assertNotIn("GENESIS_PIE PASS",self.result())
 
     def test_missing_possession_times_out(self):
         self.boot()

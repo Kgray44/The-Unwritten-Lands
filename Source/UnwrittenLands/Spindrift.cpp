@@ -1,5 +1,6 @@
 #include "Spindrift.h"
 #include "Horizon.h"
+#include "CoastGust.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
@@ -38,19 +39,22 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
     const auto* State=GetWorld()->GetGameState();
     const double Now=State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
     const FVector Wind(Coast->WindAt(Now),0.);
+    const FVector Axis=Wind.GetSafeNormal2D();
+    const FVector Crosswind=FVector::UpVector ^ Axis;
     const float Strength=FMath::SmoothStep(Coast->SprayOnset,FMath::Max(17.f,Coast->SprayOnset+4.f),float(Wind.Size()));
     const FVector Eye=Camera->GetCameraLocation();
     const FVector Forward=Camera->GetCameraRotation().Vector();
     const FVector Right=FRotationMatrix(Camera->GetCameraRotation()).GetUnitAxis(EAxis::Y);
     auto Rand=[&](float A,float B){return float(Stream.FRandRange(A,B));};
-    if (Strength>.005f && Coast->SprayDensity>0 && Now-LastEmit>=.075)
+    if (Strength>.005f && Coast->SprayDensity>0 && Now>=NextEmit)
     {
-        LastEmit=Now;
+        const float Local=Coast->GustAt(Eye,Now,.35f);
+        NextEmit=Now+Rand(.046f,.128f)*(1.26f-.54f*Local);
         int32 Bursts=0;
         const FVector Ahead=Forward.GetSafeNormal2D();
         const FVector Across=FVector::UpVector ^ Ahead;
-        const int32 Limit=FMath::CeilToInt(Coast->SprayDensity*(1.f+4.f*Strength));
-        for (int32 n=0;n<42 && Bursts<Limit && Drops.Num()<Budget-19;++n)
+        const int32 Limit=FMath::CeilToInt(Coast->SprayDensity*(1.f+4.f*Strength)*Rand(.48f,1.3f));
+        for (int32 n=0;n<42 && Bursts<Limit && Drops.Num()<Budget-5;++n)
         {
             // Prefer the first few visible crest lines. Keep a few seeds
             // outside the view so spray can blow into the frame.
@@ -64,18 +68,25 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
             // Short shore wash and rising, compressed open-water crests.
             if (Shore ? Rise<-.2 : Rise<14. || S.ParticleVelocity.Z<0.) continue;
             const float Gust=Coast->GustAt(Point,Now,.35f);
-            if (Rand(0,1)>.35f+Strength*.48f+Gust*.17f) continue;
+            if (Rand(0,1)>.08f+Strength*.24f+Gust*.68f) continue;
             ++Bursts;
+            const auto Air=::Coast::Air(float((Point|Axis)*.01),float((Point|Crosswind)*.01),float(Now-.35));
             const FVector Seed(Point.X,Point.Y,S.SurfaceZ+3.);
-            const float Force=Strength*(.82f+.35f*Gust)*(Shore?.74f:1.f);
-            for (int32 i=0;i<19;++i)
+            const float Force=Strength*(.68f+.56f*Gust)*(Shore?.74f:1.f);
+            const int32 Number=FMath::Min(Budget-Drops.Num(),Stream.RandRange(6,16)+int32(Gust*11.f));
+            const float Spread=Rand(14,90);
+            const float Lift=Rand(.78f,1.18f);
+            const float Shear=.22f*Air.Eddy+.18f*Air.Ripple;
+            for (int32 i=0;i<Number;++i)
             {
-                const bool Mist=i<7;
-                const float Width=Mist ? Rand(4,12) : Rand(.65f,1.95f);
-                const FVector Velocity=Wind*Rand(6,16)+FVector(Rand(-84,84),Rand(-84,84),Rand(135,420))*Force;
-                const FVector P=Seed+FVector(Rand(-30,30),Rand(-30,30),0.);
-                Drops.Add({P,Velocity,0.f,Mist ? Rand(.70f,1.15f) : Rand(.34f,.76f),Width,
-                           Strength*(Mist?.07f:.86f),Mist});
+                const bool Mist=Rand(0,1)<.25f+.24f*Gust;
+                const float Width=Mist ? Rand(3,13) : Rand(.55f,2.f);
+                const FVector Velocity=Wind*Rand(5,19)+FVector(Rand(-84,84),Rand(-84,84),Rand(135,420)*Lift)*Force;
+                const FVector P=Seed+Crosswind*Rand(-Spread,Spread)+Axis*Rand(-18,18);
+                // Scatter the release time and carry. A single crest sheds
+                // a fan of droplets instead of a line of identical puffs.
+                Drops.Add({P,Velocity,-Rand(0,.105f),Mist ? Rand(.64f,1.22f) : Rand(.29f,.77f),Width,
+                           Strength*(Mist?.085f:.86f),Rand(.59f,1.05f)+.22f*Gust,Shear+Rand(-.11f,.11f),Mist});
             }
         }
     }
@@ -98,6 +109,8 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
     {
         FDrop& D=Drops[i];
         D.Age+=Delta;
+        if (D.Age<=0.) continue;
+        const float Flight=FMath::Min(D.Age,Delta);
         const float T=D.Age/D.Life;
         if (T>=1 || D.P.Z<Coast->GetActorLocation().Z-60.)
         {
@@ -107,14 +120,14 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
         // Fine mist picks up wind sooner and settles more slowly.
         // Integrate drag over the whole frame, including a long capture
         // frame. Mist lifts above the wave as it picks up horizontal speed.
-        const FVector Drift=Wind*(D.Mist?58.:34.);
+        const FVector Drift=(Wind+Crosswind*(D.Shear*Wind.Size()))*(D.Mist?58.:34.)*D.Carry;
         const double RestZ=D.Mist ? -165./1.8 : -980./1.45;
         const FVector Relative(D.V.X-Drift.X,D.V.Y-Drift.Y,0.);
         const double Vertical=D.V.Z-RestZ;
-        const double Retain=D.Mist ? MistDrag : DropDrag;
-        const double Lift=D.Mist ? LiftDrag : DropDrag;
-        D.P+=Drift*Delta+Relative*((1.-Retain)/(D.Mist?4.7:1.45));
-        D.P.Z+=RestZ*Delta+Vertical*((1.-Lift)/(D.Mist?1.8:1.45));
+        const double Retain=Flight<Delta ? FMath::Exp(-Flight*(D.Mist?4.7:1.45)) : (D.Mist ? MistDrag : DropDrag);
+        const double Lift=Flight<Delta ? FMath::Exp(-Flight*(D.Mist?1.8:1.45)) : (D.Mist ? LiftDrag : DropDrag);
+        D.P+=Drift*Flight+Relative*((1.-Retain)/(D.Mist?4.7:1.45));
+        D.P.Z+=RestZ*Flight+Vertical*((1.-Lift)/(D.Mist?1.8:1.45));
         D.V=Drift+Relative*Retain;
         D.V.Z=RestZ+Vertical*Lift;
         const float Size=D.Size*(D.Mist ? 1.f+1.6f*T : 1.f);

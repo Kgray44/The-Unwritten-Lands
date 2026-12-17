@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "CoastField.h"
+#include "CoastGust.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
@@ -13,9 +14,10 @@
 float AIsland::GustAt(FVector WorldPosition, double ServerSeconds, float LagSeconds) const
 {
     if (WindVelocity.Size()<.001) return 0.f;
-    const double Metres=FVector2D::DotProduct(FVector2D(WorldPosition),WindVelocity.GetSafeNormal())*.01;
-    return float(Coast::Ramp(.2,1.,FMath::Sin(.42*(ServerSeconds-LagSeconds-Metres/12.))))*
-        (HasFace() ? Climate.GustAt(ServerSeconds) : 1.f);
+    const FVector2D Dir=WindVelocity.GetSafeNormal();
+    const FVector2D P=FVector2D(WorldPosition)*.01;
+    const auto Local=Coast::Air(float(P|Dir),float(P|FVector2D(-Dir.Y,Dir.X)),float(ServerSeconds-LagSeconds));
+    return Local.Front*(HasFace() ? Climate.GustAt(ServerSeconds) : 1.f);
 }
 
 void AHorizonController::EndPlay(const EEndPlayReason::Type Reason)

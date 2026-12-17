@@ -6,6 +6,7 @@ import time
 import traceback
 import unreal as u
 from GenesisMetrics import PieMetrics
+from GenesisPlayer import player_launched
 
 cmdline = u.SystemLibrary.get_command_line()
 shore = "-ShoreWalk" in cmdline
@@ -284,6 +285,9 @@ def test_tick(dt):
                 return
             u.unregister_slate_post_tick_callback(handle)
             u.SystemLibrary.quit_editor()
+            return
+        if player_launched():
+            finish("DEFER player launched")
             return
         if time.monotonic() > deadline:
             finish("FAIL timeout=" + ("traversal" if start else "possession"))
