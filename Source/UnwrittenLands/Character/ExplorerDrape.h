@@ -1,0 +1,352 @@
+#pragma once
+
+#include "ExplorerDynamics.h"
+#include <array>
+#include <limits>
+
+// Distances in centimetres in a translating, yawing shoulder frame.
+// Store inertia in world space (expressed in the moving basis). No forces
+// are returned to the pawn or to its network prediction.
+namespace ExplorerDrape
+{
+struct Point
+{
+    float x = 0, y = 0, z = 0;
+    Point operator+(Point b) const { return {x+b.x,y+b.y,z+b.z}; }
+    Point operator-(Point b) const { return {x-b.x,y-b.y,z-b.z}; }
+    Point operator*(float k) const { return {x*k,y*k,z*k}; }
+    float Square() const { return x*x+y*y+z*z; }
+    Point Limit(float n) const { return Square() > n*n ? (*this)*(n/std::sqrt(Square())) : *this; }
+    Point Turn(float c, float s) const { return {c*x+s*y,c*y-s*x,z}; }
+};
+
+inline float Sun(float light, float altitude, float cloud, float rain)
+{
+    return std::clamp(light/8.f,0.f,1.f)*std::clamp(altitude/12.f,0.f,1.f)*
+        (1-std::clamp(2*cloud,0.f,.9f))*(1-.85f*std::clamp(rain,0.f,1.f));
+}
+
+inline float Evaporation(float sun, float wind)
+{
+    return .008f + .038f*sun + .0015f*std::clamp(wind,0.f,16.f);
+}
+
+// One-sided contact with a moving, padded sleeve segment. In the plane
+// of the back, a parabola encloses the round sleeve and gives a smooth
+// release at its edges. Minimise along the segment once per contact.
+struct Sleeve
+{
+    Point Start, Axis;
+    float Radius=0.f, InvPlane=0.f, InvDiameter=0.f, Back=0.f;
+    float MinY=0.f, MaxY=0.f, MinZ=0.f, MaxZ=0.f;
+
+    void Fit(Point a, Point b, float r)
+    {
+        Start=a;
+        Axis=b-a;
+        Radius=r;
+        InvPlane=1.f/std::max(.0001f,Axis.y*Axis.y+Axis.z*Axis.z);
+        InvDiameter=.5f/r;
+        Back=std::min(a.x,b.x)-r;
+        const float extent=3.5f*r;
+        MinY=std::min(a.y,b.y)-extent;
+        MaxY=std::max(a.y,b.y)+extent;
+        MinZ=std::min(a.z,b.z)-extent;
+        MaxZ=std::max(a.z,b.z)+extent;
+    }
+
+    float Clearance(Point p,float limit) const
+    {
+        if (limit<=Back || Radius<=0 || p.y<MinY || p.y>MaxY || p.z<MinZ || p.z>MaxZ) return limit;
+        const Point d=p-Start;
+        const float slope=Axis.y*d.y+Axis.z*d.z-Radius*Axis.x;
+        const float t=std::clamp(slope*InvPlane,0.f,1.f);
+        const float y=d.y-Axis.y*t,z=d.z-Axis.z*t;
+        return std::min(limit,Start.x+Axis.x*t-Radius+(y*y+z*z)*InvDiameter);
+    }
+};
+
+struct Frame
+{
+    std::array<Sleeve,4> Sleeves{};
+    Point Velocity, Wind, Current;
+    Point Hips{0,0,-52};
+    Point Knees[2]{{0,-10,-92},{0,10,-92}};
+    Point Ankles[2]{{0,-10,-135},{0,10,-135}};
+    float YawRate = 0, ShoulderTilt = 0, MantleLift = 0;
+    float CapLift[2]{};
+    float RearEase = 0.f;
+    float Floor = -170, Sea = -500;
+    float Gust = 0, HemGust = 0, Rain = 0, Dry = .02f, Catch = 1;
+    bool Pack = false;
+
+    // Shoulder, elbow and wrist per side. Refit the two segments around
+    // one shared elbow at each fixed step rather than jumping to the last
+    // animation pose for every substep of a slow render frame.
+    using Arms=std::array<Point,6>;
+    // Raise the back and sleeve caps when both arms go up together. Keep
+    // the front fold close to the throat. Use exactly the same transform
+    // on the pinned row and yoke, even though their widths differ.
+    static constexpr double FrontPivot=15.;
+    // Carry the rounded sleeve lift around to the back. The outer
+    // attachment points have to travel with the rear of the mantle
+    // during a jump. Keep the neck and pin inside the quiet center.
+    static double CapWeight(double x,double y,double rearEase=0.)
+    {
+        auto ease=[](double t){t=std::clamp(t,0.,1.);return t*t*(3.-2.*t);};
+        const double width=std::abs(y);
+        // Move most of the bend outside the sewn row so the edge is
+        // not pumped vertically on each arm reversal.
+        const double shoulder=ease((width-11.5)/(14.+ease((x+4.)/10.)));
+        const double base=.54*shoulder+.46*ease((width-19.)/10.);
+        if (rearEase<=0. || x>=0. || width<=11.5) return base;
+        // Carry more lift over the back of a raised sleeve. Keep the
+        // neck, clasp, front and maximum rise fixed. Both curves are
+        // monotone in |y|. Use the same blend at the sewn attachment.
+        const double support=ease((width-11.5)/12.5);
+        // Full interpolation stretched the outer seam by over 30%
+        // at maximum roll. Keep 40% of the change at full setting.
+        return base+(support-base)*ease(-x/8.)*(.4*rearEase);
+    }
+
+    double Rise(double x,double y,double cap) const
+    {
+        return MantleLift*(1.-x/FrontPivot)+double(ShoulderTilt)*y/22.+CapLift[y>0.]*cap;
+    }
+
+    double Rise(double x,double y) const { return Rise(x,y,CapWeight(x,y,RearEase)); }
+
+    void FollowSleeves(float seconds,bool reset)
+    {
+        auto raised=[&](int i)
+        {
+            const float drop=-Sleeves[i].Axis.z;
+            const float t=std::clamp((24.f-drop)/20.f,0.f,1.f);
+            return t*t*(3.f-2.f*t);
+        };
+        // A single wave keeps the other side down. The independent roll
+        // still follows the line between the two shoulder sockets.
+        const float arms[2]={raised(0),raised(2)};
+        const float shared=std::min(arms[0],arms[1]);
+        const float rise=reset ? 1.f : 1.f-std::exp(-seconds*42.f);
+        const float fall=reset ? 1.f : 1.f-std::exp(-seconds*21.f);
+        auto follow=[&](float& out,float goal)
+        {
+            out+=(goal-out)*(goal>out ? rise : fall);
+            if (goal==0.f && out<.001f) out=0.f;
+        };
+        follow(MantleLift,2.8f*shared);
+        // The moving seam already lifts both shoulders in a jump.
+        // Keep most of the additional ease on the active arm in a wave.
+        for (int i=0;i<2;++i) follow(CapLift[i],9.4f*arms[i]-.25f*shared);
+    }
+
+    void FitSleeves(const Arms& prior,const Arms& current,float alpha)
+    {
+        auto joint=[&](int k){return prior[k]+(current[k]-prior[k])*alpha;};
+        for (int arm=0;arm<2;++arm)
+        {
+            const int i=arm*3;
+            const Point elbow=joint(i+1);
+            Sleeves[2*arm].Fit(joint(i),elbow,10.f);
+            Sleeves[2*arm+1].Fit(elbow,joint(i+2),8.5f);
+        }
+    }
+
+    // Clearance adds a nonnegative term to the segment's x minus its
+    // radius. Allow for cancellation in Start.x + (end.x - Start.x)*t
+    // using the scale of the operands, not the rounded endpoint alone.
+    float SleeveBack() const
+    {
+        float bound=std::numeric_limits<float>::max();
+        for (const auto& s : Sleeves)
+        {
+            const float scale=1.f+std::abs(s.Start.x)+std::abs(s.Axis.x)+s.Radius;
+            bound=std::min(bound,s.Back-8.f*std::numeric_limits<float>::epsilon()*scale);
+        }
+        return bound;
+    }
+};
+
+// Trapezoidal cut. Store warp, weft, bias and bending lengths only at fit
+// time. The top edge is sewn inside the mantle. The sides and hem are free.
+struct Cloth
+{
+    static constexpr int W=21, H=21, N=W*H;
+    static constexpr float Step=1.f/90.f;
+    struct Thread { int a, b; float length, strength; };
+    std::array<Point,N> Position{}, Previous{}, Rest{};
+    std::array<float,N> Moisture{}, Tether{};
+    std::array<Thread,6*N> Threads{};
+    int Count = 0;
+    std::array<double,W> PinWeights{};
+    float FittedEase = -1.f;
+
+    void Fit(float drop, float span, float wet)
+    {
+        Count=0;
+        FittedEase=-1.f;
+        for (int j=0; j<H; ++j)
+        for (int i=0; i<W; ++i)
+        {
+            const float u=2.f*i/(W-1)-1, v=float(j)/(H-1);
+            const float pleat = std::cos(14.f*u+.7f*v)+.32f*std::sin(23.f*u-1.5f*v);
+            const int k=j*W+i;
+            Rest[k]={-13.f+4.f*u*u-12.f*v-(.95f+2.7f*v)*pleat,
+                     (19.f+(span*.5f-19.f)*v)*u,
+                     -3.f-3.f*u*u-v*(drop-8.f*u*u)+.55f*pleat*v};
+            Tether[k]=1.035f*std::sqrt((Rest[k]-Rest[i]).Square());
+            auto sew=[this,k](int a, float strength)
+            {
+                Threads[Count++]={a,k,std::sqrt((Rest[a]-Rest[k]).Square()),strength};
+            };
+            if (j) sew(k-W,1.f);
+            if (i) sew(k-1,.96f);
+            if (j && i) sew(k-W-1,.52f);
+            if (j && i<W-1) sew(k-W+1,.52f);
+            if (j>1) sew(k-2*W,.36f);
+            if (i>1) sew(k-2, .12f);
+        }
+        Moisture.fill(wet);
+        Reset();
+    }
+
+    void Reset() { Position=Previous=Rest; }
+
+    void Expose(const Frame& frame, double seconds)
+    {
+        for (int k=0; k<N; ++k)
+        {
+            const float soak = std::clamp((frame.Sea-Position[k].z+1.f)/5.f,0.f,1.f);
+            const float sky = 1.f-.32f*float(k/W)/(H-1);
+            Moisture[k]=float(ExplorerDynamics::Wetness(Moisture[k],1.,seconds,
+                .205f*frame.Rain*sky+3.4f*soak,frame.Dry*(1.f-soak)));
+        }
+    }
+
+    // A one-sided back surface stops the cloth wrapping through the body on
+    // a reversal. Two tapered leg guards follow animation independently.
+    static void Project(Point& p, const Frame& f, float sleeveBack=std::numeric_limits<float>::lowest())
+    {
+        p.z=std::max(p.z,f.Floor+2);
+        const float hips=std::clamp(-p.z/std::max(22.f,-f.Hips.z),0.f,1.f);
+        const float side=std::clamp(std::abs(p.y)*.04f,0.f,1.f);
+        // Add ease over the padded shoulder blades and raised sleeve seams.
+        const float padding=std::clamp((-p.z-4.f)*.11f,0.f,1.f)*(1.f-.55f*hips);
+        const float back=(f.Hips.x-4)*hips-12+5*side*side-5.6f*padding;
+        const float drop=f.Hips.z-p.z;
+        float limit=back+std::clamp(drop*.3f,0.f,10.f);
+        // The tunic flares below the belt. Enclose the skirt even when the
+        // shoulders twist against the pelvis. Release below the split hem.
+        const float flare=std::clamp((drop+26.f)/24.f,0.f,1.f)*std::clamp((44.f-drop)/16.f,0.f,1.f);
+        const float offset=std::clamp((p.y-f.Hips.y)/28.f,-1.f,1.f);
+        if (flare>0.f)
+            limit=std::min(limit,back+flare*(f.Hips.x-26.f+6.f*offset*offset-back));
+        // An optional loaded pack sits over the cape. Hold the upper cloth
+        // against the back and release it just below the leather bottom.
+        if (f.Pack && p.z > f.Hips.z+2 && std::abs(p.y)<18)
+        {
+            const float release=std::max(0.f,f.Hips.z+13-p.z);
+            p.x=std::max(p.x,back-2.f-release);
+        }
+        if (p.z<f.Hips.z+10)
+        {
+            for (int i=0;i<2;++i)
+            {
+                const Point knee=f.Knees[i];
+                const Point a=p.z>knee.z ? f.Hips : knee;
+                const Point b=p.z>knee.z ? knee : f.Ankles[i];
+                const Point axis=a+(b-a)*std::clamp((a.z-p.z)/std::max(1.f,a.z-b.z),0.f,1.f);
+                const float lateral=std::max(0.f,std::abs(p.y-axis.y)-8);
+                limit=std::min(limit,axis.x-12.f+lateral*.85f);
+            }
+        }
+        // Test after the pack has had a chance to push the cloth forward.
+        if (p.z>-87.f && std::min(limit,p.x)>=sleeveBack)
+            for (const auto& sleeve : f.Sleeves) limit=sleeve.Clearance(p,limit);
+        p.x=std::min(limit,p.x);
+    }
+
+    void Advance(const Frame& f, bool initialFit=false)
+    {
+        const float c=std::cos(Step*f.YawRate), s=std::sin(Step*f.YawRate);
+        const Point travel=f.Velocity*Step;
+        if (FittedEase!=f.RearEase)
+        {
+            for (int i=0;i<W;++i)
+                PinWeights[i]=Frame::CapWeight(Rest[i].x,Rest[i].y,f.RearEase);
+            FittedEase=f.RearEase;
+        }
+        for (int i=0;i<W;++i)
+        {
+            Position[i]=Rest[i];
+            Position[i].z+=float(f.Rise(Rest[i].x,Rest[i].y,PinWeights[i]));
+        }
+        for (int k=W;k<N;++k)
+        {
+            const float v=float(k/W)/(H-1);
+            const float wet=Moisture[k];
+            const float underwater=std::clamp((f.Sea-Position[k].z)*.12f,0.f,1.f);
+            const Point p=Position[k].Turn(c,s)-travel;
+            const Point velocity=(Position[k]-Previous[k]).Turn(c,s)*(1.f/Step);
+            const float gust=f.Gust+(f.HemGust-f.Gust)*v;
+            const Point slip=f.Wind*(.58f+.64f*gust)-velocity;
+            const float pressure=std::min(3.5f,.42f+.00245f*std::abs(slip.x))*f.Catch/(1+1.45f*wet);
+            Point air={slip.x,slip.y*.62f,slip.z*.53f};
+            const Point drag=(air*pressure).Limit(2450.f)*(1-underwater)+
+                (f.Current-velocity).Limit(460.f)*(8.f*underwater);
+            // Light restoring torque from sewn pleats, strongest at the yoke.
+            const float quiet=std::max(0.f,1.f-slip.Square()/160000.f);
+            // Increase pleat recovery as relative air speed falls, so a
+            // shoulder lift cannot leave a persistent sideways fold.
+            const Point fold=(Rest[k]-p)*(10.f+38.f*(1-v)*(1-v)+46.f*quiet+24.f*quiet*quiet);
+            const Point gravity={0,0,-980.f+1090.f*underwater};
+            Point damping=(f.Velocity-velocity)*(2.65f+1.55f*wet+4.f*quiet*quiet);
+            // As the cut approaches horizontal its projected area to
+            // vertical motion increases. Dissipate upward recoil on landing.
+            const float lift=std::clamp((p.z-Rest[k].z)/std::max(6.f,-Rest[k].z),0.f,1.f);
+            damping.z+=std::min(0.f,f.Velocity.z-velocity.z)*(13.f*lift);
+            Previous[k]=p;
+            Position[k]=p+velocity.Limit(1750.f)*Step+(drag+fold+gravity+damping)*(Step*Step);
+        }
+        const float sleeveBack=f.SleeveBack();
+        for (int pass=0;pass<4;++pass)
+        {
+            for (int i=0;i<Count;++i)
+            {
+                const Thread& link=Threads[(pass&1) ? Count-i-1 : i];
+                if (link.b<W) continue;
+                Point& a=Position[link.a];
+                Point& b=Position[link.b];
+                const Point d=b-a;
+                const float length=std::sqrt(std::max(.0001f,d.Square()));
+                const Point delta=d*((1-link.length/length)*link.strength*(link.a<W ? 1.f : .5f));
+                if (link.a>=W) a=a+delta;
+                b=b-delta;
+            }
+            // Long-range strain limits keep a free corner from stretching
+            // several times its cut length in rapid compound rotations.
+            for (int k=W;k<N;++k)
+            {
+                const Point anchor=Position[k%W];
+                Position[k]=anchor+(Position[k]-anchor).Limit(Tether[k]);
+                // The folded yoke resists bending back over the neck.
+                // Limit the angle relative to the sewn edge, allowing more
+                // freedom towards the hem. Floor contact takes precedence.
+                // A sleeve can pull the seam up without lifting the whole
+                // rear skirt over the belt. Fade the extra allowance with
+                // drop, restoring the rest limit below the knee.
+                const float ease=.125f*std::max(0.f,90.f+Rest[k].z);
+                const float origin=std::min(anchor.z,Rest[k%W].z+ease);
+                const float length=origin-Rest[k].z;
+                const float rise=origin-.21f*length-.38f*std::min(20.f,length);
+                Position[k].z=std::min(Position[k].z,rise);
+                Project(Position[k],f,sleeveBack);
+            }
+        }
+        // The initial collision projection fits the pattern over the current
+        // body. It is not travel over 1/90 s. Start from rest in this pose.
+        if (initialFit) Previous=Position;
+    }
+};
+}

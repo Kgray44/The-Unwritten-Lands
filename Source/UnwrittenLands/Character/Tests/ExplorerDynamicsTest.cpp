@@ -10,6 +10,156 @@ int main()
 {
     using namespace ExplorerDynamics;
     const double Invalid = std::numeric_limits<double>::quiet_NaN();
+    using Shake = FHandshake;
+    for (double Time : {-1., Invalid, Shake::Duration, 20.})
+    {
+        const auto Pose=Shake::Sample(Time);
+        assert(Pose.Apart==1. && Pose.Grip==0. && Pose.Lift==0.);
+    }
+    for (int Rate : {24,30,60,90,120,240})
+    {
+        double Last=0.,Low=0.,High=0.;
+        for (int I=0; I<Rate*3; ++I)
+        {
+            const auto P=Shake::Sample(double(I)/Rate);
+            assert(P.Apart>=0. && P.Apart<=1. && P.Grip>=0. && P.Grip<=1.);
+            if (P.Grip>0. || std::abs(P.Lift)>1.e-6) assert(P.Apart==0.);
+            assert(std::abs(Last-P.Lift)*Rate<28.);
+            Last=P.Lift;
+            Low=std::min(Low,Last);
+            High=std::max(High,Last);
+        }
+        assert(Low < -2.9 && High > 3.3);
+    }
+    assert(Shake::Sample(1.13).Grip==1. && Shake::Sample(1.48).Grip==1.);
+    std::printf("EXPLORER_HANDSHAKE PASS six rates, grip and withdrawal, 6.4 cm stroke\n");
+    // The face uses the same 3.046 cm half-separation as the fitted pivots.
+    const double Rest = FEyeResponse::Rest;
+    FEyeResponse Eyes;
+    Eyes.Update(1., 46., 69., .1, 1., 1.);
+    assert(Eyes.Radius >= .237 && Eyes.Radius < .25);
+    assert(Eyes.Inward > .02 && Eyes.Inward < .05);
+    const double Bright = Eyes.Radius;
+    Eyes.Update(0., -12., 0., .20, 1., 1.);
+    const double Darkening = Eyes.Radius - Bright;
+    assert(Darkening > 0. && Eyes.Inward < .009);
+    Eyes.Update(0., -12., 0., 30., 1., 1.);
+    const double Dark = Eyes.Radius;
+    assert(Dark > .43 && Dark < .46);
+    Eyes.Update(1., 46., 0., .20, 1., 1.);
+    assert(Dark-Eyes.Radius > 2.*Darkening);
+    for (int Rate : {5,10,30,60,120})
+    {
+        FEyeResponse Partition, Single;
+        for (auto* Item : {&Partition,&Single}) Item->Update(1., 60., 0., .1, 1., 1.);
+        for (int i=0; i<Rate; ++i) Partition.Update(.04, 40., 100., 1./Rate, 1., 1.);
+        Single.Update(.04, 40., 100., 1., 1., 1.);
+        assert(std::abs(Single.Radius-Partition.Radius)<1.e-10);
+        assert(std::abs(Single.Inward-Partition.Inward)<1.e-10);
+        assert(Single.Inward>.030 && Single.Inward<.031);
+        assert(Single.Radius>Bright && Single.Radius<Dark);
+    }
+    for (double Bad : {0., -1., Invalid})
+    {
+        FEyeResponse Initial;
+        Initial.Update(1., 75., 80., Bad, 1., 1.);
+        assert(Initial.Radius == Rest && Initial.Inward == 0.);
+        Initial.Update(Bad, Bad, Bad, .1, 0., 0.);
+        assert(Initial.Radius == Rest && Initial.Inward == 0.);
+    }
+    Eyes.Update(1., 12., .01, 3., 1., 1.);
+    assert(Eyes.Inward<=.05 && Eyes.Inward>.049);
+    Eyes.Update(Invalid, Invalid, Invalid, .1, Invalid, Invalid);
+    assert(Eyes.Radius == Rest && Eyes.Inward == 0.);
+    std::printf("EXPLORER_EYES PASS bright=%.3f dark=%.3f close/far, release, invalid, 5-120 Hz\n", Bright, Dark);
+    assert(SoleDepth(false, 30., 0.)==0.);
+    assert(SoleDepth(true, Invalid, 20.)==0.);
+    assert(SoleDepth(true, 25., Invalid)==0.);
+    assert(SoleDepth(true, 10000., 10020.)==0.);
+    assert(SoleDepth(true, -12., -15.)==3.);
+    FBootContact Boot;
+    for (double Time : {0., -.1, .251, Invalid})
+    {
+        Boot.Record(15.);
+        assert(Boot.Apply(.04, Time)==.04);
+        assert(Boot.Apply(.04, .10)==.04);
+    }
+    for (double Dt : {1./15., .1, .15, .25})
+    {
+        Boot.Record(3.);
+        Boot.Record(Invalid);
+        Boot.Record(-1.);
+        Boot.Record(.2);
+        assert(Boot.Apply(0., Dt)==.09);
+        assert(Boot.Apply(0., Dt)==0.);
+        Boot.Record(12.);
+        Boot.Record(4.);
+        assert(Boot.Apply(.12, Dt)==.18);
+        Boot.Record(22.);
+        assert(Boot.Apply(.8, Dt)==.8);
+    }
+    std::printf("EXPLORER_BOOT PASS dry support, shallow and deep water, contact retention and expiry\n");
+    // Distinct contacts with one material slot. The legacy parameter stays
+    // equal to the stronger result even after a crossing or a dry interval.
+    FBootPair Pair;
+    float Left=0.f, Right=0.f;
+    Pair.Record(false,7.);
+    Pair.Record(true,1.);
+    Pair.Record(true,Invalid);
+    float Both=Pair.Sample(Left,Right,0.,.1,.16,.01,true);
+    assert(Both==Right && Right==.18f && Left==.03f);
+    Pair.Record(true,8.);
+    Both=Pair.Sample(Left,Right,0.,.1,.16,.01,true);
+    assert(Both==Left && Left==.18f && Right<.18f);
+    Pair.Record(true,8.);
+    Both=Pair.Sample(Left,Right,0.,.2,.16,.01,false);
+    assert(Both==Left && Left<.18f);
+    float DryLeft=Left;
+    Pair.Sample(Left,Right,0.,.1,.16,.01,true);
+    assert(Left<DryLeft);
+    Left=Right=0.f;
+    Pair.Record(true,3.);
+    Pair.Sample(Left,Right,0.,.35,.16,.01,true);
+    assert(Left==0.f && Right==0.f);
+    float Legacy=0.f;
+    FBootContact Single;
+    for(int i=0;i<240;++i)
+    {
+        double Rain=i>120 ? 1. : .0;
+        double Step=(i%7==0) ? .08 : .12;
+        double Depth=(i%11==0) ? (i%9) : 0.;
+        double Uptake=i>200 ? 3. : .16;
+        Single.Record(Depth);
+        Pair.Record(i%2==0,Depth);
+        Legacy=float(Wetness(Legacy,Rain,Step,Uptake,.03));
+        Legacy=float(Single.Apply(Legacy,Step));
+        Both=Pair.Sample(Left,Right,Rain,Step,Uptake,.03,true);
+        assert(Both==Legacy && Both==std::max(Left,Right));
+    }
+    std::printf("EXPLORER_PAIR_BOOT PASS left, right, dry, expiry, disabled, 240 matched legacy samples\n");
+    FBootPair Steps;
+    FWetLine Edge;
+    Steps.Record(false,6.44);
+    Steps.Record(false,1.);
+    Steps.Record(true,Invalid);
+    Edge.Update(Steps,-4.,.1,.03,true);
+    assert(Edge.Left==0. && Edge.Right==6.44);
+    Edge.Update({},2.,.1,.03,true);
+    assert(Edge.Left==2. && Edge.Right>6.4 && Edge.Right<6.44);
+    Edge.Update({},21.,.1,.03,true);
+    assert(Edge.Left==21. && Edge.Right==21.);
+    Edge.Update({},99.,.1,.03,true);
+    assert(Edge.Left==44. && Edge.Right==44.);
+    Edge.Update({},0.,20.,.05,true);
+    assert(Edge.Left<27. && Edge.Left==Edge.Right);
+    Edge={};
+    Edge.Update(Steps,Invalid,.35,.03,true);
+    Edge.Update(Steps,0.,.1,.03,false);
+    assert(Edge.Left==0. && Edge.Right==0.);
+    Steps.Sample(Left,Right,0.,.1,.16,.01,true);
+    Edge.Update(Steps,0.,.1,.03,true);
+    assert(Edge.Left==0. && Edge.Right==0.);
+    std::printf("EXPLORER_WELT PASS asymmetric contact, water mark, cap, drying, discard\n");
     assert(Wetness(-1, 0, 0, 1, 1) == 0);
     assert(Wetness(2, 0, 0, 1, 1) == 1);
     assert(Wetness(.5, 1, -1, 1, 1) == .5);
@@ -59,10 +209,163 @@ int main()
     assert(!Foot.Update(3, true, .016));
     assert(!Foot.Update(18, true, .016));
     assert(!Foot.Update(3, true, .5));
+    assert(ContactHeight(0., 1., 3.15)==7.);
+    assert(ContactHeight(600., 1., 3.15)==7.);
+    assert(ContactHeight(760., .98, 3.15)==7.);
+    assert(ContactHeight(760., 1., 7.)==7.);
+    assert(ContactHeight(760., 1., Invalid)==7.);
+    assert(ContactHeight(760., 1., -1.)==3.);
+    assert(std::abs(ContactHeight(680., 1., 3.15)-5.075)<1.e-6);
+    const double Touch = ContactHeight(760.,1.,3.15);
+    assert(std::abs(Touch-3.15)<1.e-6);
+    for (int Hz : {24, 30, 60, 120})
+    {
+        FFootPlant Runner;
+        int Hits=0;
+        for (int I=0; I<=4*Hz; ++I)
+        {
+            const double Z=1.35+19.*(1.-std::cos(I*4.*3.141592653589793/Hz));
+            if (Runner.Update(Z, true, 1./Hz, Touch))
+            {
+                assert(Z<=3.15);
+                ++Hits;
+            }
+        }
+        assert(Hits==8);
+    }
+    FFootPlant Sprint;
+    for (double Z : {18., 9.8, 6.9, 4.9})
+        assert(!Sprint.Update(Z, true, 1./60., Touch));
+    assert(Sprint.Update(3., true, 1./60., Touch));
+    assert(!Sprint.Update(1.9, true, 1./60., Touch));
+    assert(!Sprint.Update(18., true, 1./60., Touch));
+    assert(!Sprint.Update(2., true, 1./60., Invalid));
+    assert(!Sprint.Update(2., true, 1./60., Touch));
     assert(Cadence(430., 500., 1.2, true) == 1.);
     assert(Cadence(760., 500., 1.2, true) == 1.2);
     assert(Cadence(760., 500., 1.2, false) == 1.);
     assert(Cadence(760., 0., 1.2, true) == 1.);
+    // Dry and soaked cuts in the same gust. Compare half a second of
+    // exposure and half a second of release, also at the film timestep.
+    double Reference[3][2]{};
+    for (int Hz : {24,30,60,90,120,240})
+    for (int Group=0; Group<3; ++Group)
+    for (int Wet=0; Wet<2; ++Wet)
+    {
+        const FHairSpring Spring(Group,Wet,1.);
+        double Shift=0., Rate=0.;
+        const double Goal=std::min(Spring.Reach,8.*Spring.Catch);
+        for (int I=0;I<Hz/2;++I) Spring.Advance(Shift,Rate,Goal,1./Hz);
+        assert(Shift>0. && Shift<=Goal && Shift<=2.5);
+        if (Hz==24) Reference[Group][Wet]=Shift;
+        assert(std::abs(Shift-Reference[Group][Wet])<1.e-10);
+        if (Wet) assert(Shift<Reference[Group][0]*.5);
+        for (int I=0;I<Hz/2;++I) Spring.Advance(Shift,Rate,0.,1./Hz);
+        assert(Shift>=0. && Shift<.07);
+        for (int I=0;I<Hz;++I) Spring.Advance(Shift,Rate,-Goal,1./Hz);
+        assert(Shift<-.99*Goal && Shift>=-Goal);
+    }
+    assert(FHairSpring(0,0.,0.).Catch==0.);
+    // Simulate opposite temples on a 52-degree turn without any airflow.
+    // Accelerate into the look, hold, then ease back to the starting pose.
+    for (int Group : {0,1,2})
+    {
+        double PeakDry=0., PeakWet=0.;
+        for (int Hz : {240,120,90,60,30,24})
+        for (int Wet : {0,1})
+        {
+            const double Dt=1./Hz;
+            TTurnLag<double> A,B;
+            const FHairSpring Spring(Group,Wet,1.);
+            double X=0., V=0., Min=0., Max=0., First=0.;
+            auto Ease=[](double T){ T=std::clamp(T,0.,1.);return T*T*(3.-2.*T); };
+            for (int I=0;I<Hz*4;++I)
+            {
+                const double T=I*Dt;
+                const double Offset=8.*std::sin(.90757*(Ease((T-.2)/.56)-Ease((T-1.8)/.56)));
+                const double Kick=A.Impulse(Offset,Dt,.86,Wet,.76,false);
+                assert(B.Impulse(-Offset,Dt,.86,Wet,.76,false)==-Kick);
+                V+=Kick;
+                Spring.Advance(X,V,0.,Dt);
+                if (T<.48) First=std::min(First,X);
+                Min=std::min(X,Min);
+                Max=std::max(X,Max);
+                if (T>1.65 && T<1.8) assert(std::abs(X)<.014);
+                assert(std::abs(X)<1.);
+            }
+            assert(First<-.024 && Min<-.05 && Max>.05 && std::abs(X)<.001);
+            const double Excursion=std::max(-Min,Max);
+            double& ReferencePeak=Wet ? PeakWet : PeakDry;
+            if (Hz==240) ReferencePeak=Excursion;
+            assert(std::abs(Excursion-ReferencePeak)<.020);
+            if (Wet) assert(PeakWet<PeakDry);
+            if (Hz==24 || Hz==60)
+                std::printf("TURN group=%d hz=%d wet=%d range=%.4f..%.4f cm\n",Group,Hz,Wet,Min,Max);
+        }
+    }
+    TTurnLag<double> Lag;
+    assert(Lag.Impulse(1.,.02,1.,0.,1.,false)==0.);
+    assert(Lag.Impulse(2.,.02,1.,0.,1.,false)==0.);
+    assert(Lag.Impulse(3.,.02,1.,0.,1.,false)==0.);
+    assert(Lag.Impulse(4.,.02,1.,0.,1.,false)==0.);
+    assert(Lag.Impulse(4.,.02,1.,0.,1.,false)==50.);
+    assert(std::abs(Lag.Impulse(5.,.02,1.,1.,1.,false)+8.)<1.e-10);
+    assert(std::abs(Lag.Impulse(5.,.02,1.,1.,1.,false)-8.)<1.e-10);
+    for (double Step : {0.,.2,-1.,Invalid})
+    {
+        assert(Lag.Impulse(100.,Step,1.,0.,1.,false)==0.);
+        assert(Lag.Impulse(0.,.02,1.,0.,1.,false)==0.);
+        assert(Lag.Impulse(10.,.02,1.,0.,1.,false)==0.);
+    }
+    assert(Lag.Impulse(900.,.01,1.,0.,1.,true)==0.);
+    assert(Lag.Impulse(1.,.01,1.,0.,1.,false)==0.);
+    assert(Lag.Impulse(3.,.01,1.,0.,1.,false)==0.);
+    assert(Lag.Impulse(5.,.01,0.,0.,1.,false)==0.);
+    assert(Lag.Impulse(1.,.01,1.,0.,1.,false)==0.);
+    for (int Hz : {24,60})
+    {
+        double Step=1./Hz;
+        assert(!HeadCut(std::cos(2.*3.14159*Step)));
+        assert(!HeadCut(-std::cos(2.*3.14159*Step)));
+        assert(HeadCut(0.) && HeadCut(.7071) && HeadCut(-.7071));
+        assert(Lag.Impulse(8.,Step,.86,0.,1.,HeadCut(.7071))==0.);
+        assert(Lag.Impulse(-8.,Step,.86,0.,1.,false)==0.);
+        assert(Lag.Impulse(-7.,Step,.86,0.,1.,false)==0.);
+    }
+    std::printf("EXPLORER_TURN PASS reset, sudden correction, hold, release and reversal\n");
+    std::printf("EXPLORER_HAIR PASS rates=6 groups=3 dry_cm=%.3f soaked_cm=%.3f\n",
+                Reference[0][0],Reference[0][1]);
+    double Peak = 0.;
+    for (int Hz : {15, 30, 60, 90, 120, 240})
+    {
+        FBalance Posture;
+        auto advance = [&](int Frames, double Along, double Across, double Grade, bool Ground, double Z)
+        {
+            for (int I=0; I<Frames; ++I)
+            {
+                Posture.Update(1./Hz, 600., Along, Across, Z, Grade, Ground);
+                assert(Posture.Pitch>=-10. && Posture.Pitch<=5. && std::abs(Posture.Roll)<=6.);
+            }
+        };
+        advance(Hz, 2200., 590., 12., true, 0.);
+        assert(Posture.Pitch < -6. && Posture.Roll > 2.);
+        advance(Hz, -2000., -590., -15., true, 0.);
+        assert(Posture.Pitch>2. && Posture.Roll<-2.);
+        advance(1, 0., 0., 0., false, 500.);
+        advance(Hz, 0., 0., 0., false, -610.);
+        assert(std::abs(Posture.Pitch)<.01);
+        advance(Hz/15, 0., 0., 0., true, 0.);
+        assert(Posture.Pitch < -4.);
+        if (Peak) assert(std::abs(Posture.Pitch-Peak)<.0001);
+        Peak = Posture.Pitch;
+        for (int I=0;I<Hz;++I) Posture.Update(1./Hz, 0., 0., 0., 0., 0., true);
+        assert(std::abs(Posture.Pitch)<.001 && std::abs(Posture.Roll)<.001);
+        Posture.Update(.35, 520., 320., 120., -500., 3., false);
+        assert(!Posture.Primed && Posture.Pitch==0.);
+        Posture.Update(.02, 520., Invalid, 120., -500., 3., false);
+        assert(!Posture.Primed && Posture.Roll==0.);
+    }
+    std::printf("EXPLORER_BALANCE PASS rates=6 landing=%.4f degrees\n", Peak);
     std::printf("EXPLORER_DYNAMICS PASS wetness_trials=%d worst_error=%.3g contact_rates=4\n", Trials, Worst);
 }
 #endif

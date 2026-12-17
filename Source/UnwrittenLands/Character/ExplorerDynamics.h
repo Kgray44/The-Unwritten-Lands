@@ -18,24 +18,292 @@ inline double Wetness(double Initial, double Rain, double Seconds, double Uptake
     return std::clamp(Wet + (Supply/Rate - Wet) * -std::expm1(-Rate * Seconds), 0., 1.);
 }
 
+// Shared server seconds since the accepted cue, never a local oscillator.
+// Approach with an open hand. Close only after contact, then open before
+// withdrawing. All distances in cm. The actors and their roots stay put.
+struct FHandshake
+{
+    static constexpr double Duration = 2.68;
+    static constexpr double Height = 24.;
+    static constexpr double HalfGap = 2.05;
+    double Apart = 1.;
+    double Grip = 0.;
+    double Lift = 0.;
+
+    static FHandshake Sample(double Time)
+    {
+        if (!std::isfinite(Time) || Time < 0. || Time >= Duration) return {};
+        const auto Ease = [Time](double Begin, double End)
+        {
+            const double A = std::clamp((Time-Begin)/(End-Begin),0.,1.);
+            return A*A*(3.-2.*A);
+        };
+        const double Apart = 1.-Ease(.34,.72)+Ease(1.87,2.18);
+        const double Grip = Ease(.72,.91)-Ease(1.66,1.87);
+        const double Lift = 3.4*Ease(.88,1.13) - 6.4*Ease(1.13,1.48) + 3.*Ease(1.48,1.76);
+        return {Apart,Grip,Lift};
+    }
+};
+
+// Art-directed radius in iris units and inward yaw in radians per eye.
+// Ambient daylight survives shade. The direct term already includes clouds,
+// rain and sun occlusion. No second trace, time source or weather system.
+struct FEyeResponse
+{
+    static constexpr double Rest = .3175;
+    double Radius = Rest;
+    double Inward = 0.;
+    bool Started = false;
+
+    void Update(double Direct, double Altitude, double DistanceCm, double Dt,
+                double Adaptation, double Convergence)
+    {
+        if (!(Dt>0.) || !std::isfinite(Dt)) return;
+        const auto Unit = [](double X){return std::isfinite(X) ? std::clamp(X,0.,1.) : 0.;};
+        const double Sky = Unit((Altitude+6.)/27.);
+        const double Light = std::sqrt(.29*Sky+.71*Unit(Direct));
+        const double Gain = Unit(Adaptation);
+        const double Target = Rest+Gain*(.448-.210*Light-Rest);
+        // Quick contraction, slower recovery. Seed directly at spawn.
+        Radius = Started && Gain>0. ? Radius+(Target-Radius)*-std::expm1(-Dt/(Target<Radius ? .23 : 1.16)) : Target;
+        Started = true;
+        const double Strength = Unit(Convergence);
+        const double Yaw = DistanceCm>0. && std::isfinite(DistanceCm)
+            ? Strength*std::min(.05,std::atan(3.046/DistanceCm)) : 0.;
+        Inward = Strength>0. ? Inward+(Yaw-Inward)*-std::expm1(-Dt/.098) : 0.;
+    }
+};
+
+// The sole trace can touch running water before the capsule centre does.
+// Both heights are absolute world centimetres. A bridge or dry rock above
+// the surface has zero depth, even over a deep section of a creek.
+inline double SoleDepth(bool WaterValid, double SurfaceZ, double SupportZ)
+{
+    const double Depth = SurfaceZ - SupportZ;
+    return WaterValid && std::isfinite(Depth) ? std::max(0., Depth) : 0.;
+}
+
+// Boots currently share one material. A brief touch wets just a fraction
+// of the pair, up to the welt at 6 cm. Keep the strongest recent imprint,
+// never add two impulses or integrate the same interval a second time.
+struct FBootContact
+{
+    double Minimum = 0.;
+    double Height = 0.;
+
+    void Record(double Depth)
+    {
+        if (!std::isfinite(Depth)) return;
+        Height = std::max(Height, std::clamp(Depth,0.,44.));
+        Minimum = std::max(Minimum, .18 * std::clamp(Depth / 6., 0., 1.));
+    }
+
+    double Apply(double Wet, double Seconds)
+    {
+        const double Pending = Minimum;
+        Minimum = Height = 0.;
+        return Seconds > 0. && Seconds <= .25 ? std::max(Wet, Pending) : Wet;
+    }
+};
+
+// A dry step cannot spread moisture to the other boot. Rain and sustained
+// immersion still feed both shoes on the same exposure sample. Keep the
+// old scalar at the higher value for clothing without a per-side mask.
+struct FBootPair
+{
+    FBootContact Left,Right;
+
+    void Record(bool IsLeft, double Depth)
+    {
+        (IsLeft ? Left : Right).Record(Depth);
+    }
+
+    float Sample(float& L, float& R, double Rain, double Seconds,
+                 double Uptake, double Drying, bool Pickup)
+    {
+        const bool Equal=L==R;
+        L=float(Wetness(L,Rain,Seconds,Uptake,Drying));
+        R=Equal ? L : float(Wetness(R,Rain,Seconds,Uptake,Drying));
+        L=float(Left.Apply(L,Pickup ? Seconds : 0.));
+        R=float(Right.Apply(R,Pickup ? Seconds : 0.));
+        return std::max(L,R);
+    }
+};
+
+// A higher water mark belongs to one boot until continuous immersion
+// reaches both. Use actual heights in cm, bounded to the boot and cuff.
+struct FWetLine
+{
+    double Left = 0., Right = 0.;
+
+    void Update(const FBootPair& Contacts, double Depth, double Dt, double Rate, bool Pickup)
+    {
+        const double Water=std::isfinite(Depth) ? std::clamp(Depth,0.,44.) : 0.;
+        const bool OnTime=Dt>0. && Dt<=.25;
+        const bool Valid=Dt>0. && std::isfinite(Dt) && std::isfinite(Rate);
+        const double Fade=Valid ? std::exp(-Dt*std::clamp(Rate,0.,1.)*.5) : 1.;
+        Left=std::max(Left*Fade,Water);
+        Right=std::max(Right*Fade,Water);
+        if (Pickup && OnTime)
+        {
+            Left=std::max(Left,Contacts.Left.Height);
+            Right=std::max(Right,Contacts.Right.Height);
+        }
+    }
+};
+
+// A discontinuous orientation correction can happen without translating
+// the character. Both signs of a unit quaternion describe the same pose.
+inline bool HeadCut(double RotationDot)
+{
+    return !(std::abs(RotationDot)>=.9238795325112867); // cos(45 degrees / 2)
+}
+
+// A lock keeps some of its angular velocity when the head changes
+// direction. Use the world-space offset from the head, in cm. Its
+// difference cancels translation already included in relative air.
+// The change in consecutive interval velocities is the integrated
+// acceleration impulse at their shared boundary. Do not divide twice.
+template<class T>
+struct TTurnLag
+{
+    T Previous = T(0.), Velocity = T(0.);
+    int Samples = 0;
+
+    T Impulse(const T& Offset, double Seconds, double Amount, double Wet,
+              double Clump, bool Restart)
+    {
+        if (Restart || !(Seconds>=.0001 && Seconds<=.11) || !(Amount>0.))
+        {
+            Samples=0;
+            return T(0.);
+        }
+        if (!Samples)
+        {
+            Samples=1;
+            Previous=Offset;
+            return T(0.);
+        }
+        const T Next=(Offset-Previous)*(1./Seconds);
+        if (Samples==1)
+        {
+            // Establish the current rotation first when becoming visible.
+            Samples=2;
+            Velocity=Next;
+        }
+        const double Adhered=std::clamp(Wet,0.,1.)*std::clamp(Clump,0.,1.);
+        const T Change=(Velocity-Next)*(std::clamp(Amount,0.,1.)*(1.-.84*Adhered));
+        Velocity=Next;
+        Previous=Offset;
+        return Change;
+    }
+};
+
+// Damped support at the nape (0) and temples (1 and 2). The response
+// uses the same coefficients in the Unreal vector and scalar fixtures.
+// Air is metres per second relative to each root. Drift is centimetres.
+struct FHairSpring
+{
+    double Frequency, Catch, Reach;
+
+    FHairSpring(int Group, double Wet, double Response)
+    {
+        const double W=std::clamp(Wet,0.,1.);
+        Frequency=(Group==0 ? 13. : Group==1 ? 19. : 16.)*(1.-.35*W);
+        Catch=(Group==0 ? .207 : .162)*std::clamp(Response,0.,2.)*(1.-.58*W);
+        Reach=2.5-1.1*W;
+    }
+
+    template<class T>
+    void Advance(T& Drift, T& Rate, const T& Target, double Seconds) const
+    {
+        const T Error=Drift-Target;
+        const T P=Rate+Error*Frequency;
+        const double Decay=std::exp(-Frequency*Seconds);
+        Drift=Target+(Error+P*Seconds)*Decay;
+        Rate=(Rate-P*(Frequency*Seconds))*Decay;
+    }
+};
+
+// The ball can still be travelling forward at 7 cm in the sprint clip.
+// Blend to the fitted sole height only at speed on near-level ground.
+// Keep the wider tolerance on changing slopes and in the walk cycle.
+inline double ContactHeight(double Speed, double NormalZ, double SprintCm)
+{
+    if (!std::isfinite(Speed) || !std::isfinite(NormalZ) || !std::isfinite(SprintCm)) return 7.;
+    const double Running = std::clamp((Speed-600.)/160., 0., 1.);
+    const double Flat = std::clamp((NormalZ-.99)/.009, 0., 1.);
+    return 7. - Running*Flat*(7.-std::clamp(SprintCm, 3., 7.));
+}
+
 // Only a lifted foot can touch down. Ignore stale poses and large changes of
 // support, e.g. teleport, a skipped update or a step over a ledge.
 struct FFootPlant
 {
     bool Lifted = false;
 
-    bool Update(double ClearanceCm, bool Supported, double Delta)
+    bool Update(double ClearanceCm, bool Supported, double Delta, double LimitCm = 7.)
     {
-        if (!Supported || !std::isfinite(ClearanceCm) || ClearanceCm < -6. ||
+        if (!Supported || !std::isfinite(ClearanceCm) || !std::isfinite(LimitCm) || ClearanceCm < -6. ||
             !(Delta > 0. && Delta <= .1))
         {
             Lifted = false;
             return false;
         }
         if (ClearanceCm >= 13.) Lifted = true;
-        if (!Lifted || ClearanceCm > 7.) return false;
+        if (!Lifted || ClearanceCm > std::clamp(LimitCm, 3., 7.)) return false;
         Lifted = false;
         return true;
+    }
+};
+
+// Small critically damped rotations, in degrees. Ground acceleration is the
+// world velocity difference projected onto the current forward/right axes,
+// so even a constant-speed turn has a signed inward acceleration.
+struct FBalance
+{
+    double Pitch = 0., Roll = 0., PitchRate = 0., RollRate = 0.;
+    double PreviousZ = 0.;
+    bool Supported = false;
+    bool Primed = false;
+
+    void Update(double Dt, double Speed, double Ahead, double Across, double Vertical, double Grade, bool Ground)
+    {
+        if (!(Dt > 0. && Dt <= .1) || !std::isfinite(Speed+Ahead+Across+Vertical+Grade))
+        {
+            *this = {};
+            return;
+        }
+        const double Moving = std::clamp(Speed/500., 0., 1.);
+        const double Travel = std::clamp((Speed-380.)/380., 0., 1.);
+        double PitchGoal = 0., RollGoal = 0.;
+        if (Ground)
+        {
+            const double Slope = std::clamp(Grade, -30., 30.)*.11*Moving;
+            PitchGoal = -2.9*Travel - Slope - std::clamp(Ahead*.00165, -3., 4.);
+            RollGoal = std::clamp(Across*.004, -6., 6.)*Moving;
+            // A landing gives the spring a forward angular impulse rather
+            // than a frame-counted pose or a root translation.
+            if (Primed && !Supported)
+                PitchRate -= 205.*std::clamp((-PreviousZ-110.)/530., 0., 1.);
+        }
+        else if (Primed && Supported && Vertical>50.)
+            PitchRate -= 90.*Moving;
+        auto Settle = [Dt](double& Angle, double& Rate, double Goal, double Frequency)
+        {
+            const double Offset = Angle-Goal;
+            const double P = Rate + Offset*Frequency;
+            const double Decay = std::exp(-Frequency*Dt);
+            Angle = Goal + (Offset+P*Dt)*Decay;
+            Rate = (Rate-Frequency*P*Dt)*Decay;
+        };
+        Settle(Pitch, PitchRate, PitchGoal, 15.);
+        Settle(Roll, RollRate, RollGoal, 13.);
+        Pitch = std::clamp(Pitch, -10., 5.);
+        Roll = std::clamp(Roll, -6., 6.);
+        PreviousZ = Vertical;
+        Supported = Ground;
+        Primed = true;
     }
 };
 

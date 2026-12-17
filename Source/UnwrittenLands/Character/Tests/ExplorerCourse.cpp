@@ -2,6 +2,7 @@
 
 #if WITH_EDITOR
 #include "Components/StaticMeshComponent.h"
+#include "Components/BoxComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
@@ -11,6 +12,32 @@ void UEmbodimentTrial::OnWorldBeginPlay(UWorld& World)
 {
     Super::OnWorldBeginPlay(World);
 #if WITH_EDITOR
+    // Disposable server-only sight barrier. The paired test moves it between
+    // the two palms without pushing either capsule or moving either camera.
+    if (World.WorldType == EWorldType::PIE && World.GetNetMode() == NM_ListenServer &&
+        FParse::Param(FCommandLine::Get(), TEXT("unattended")) &&
+        FParse::Param(FCommandLine::Get(), TEXT("CompanionTest")) &&
+        FParse::Param(FCommandLine::Get(), TEXT("BlockHighFive")))
+    {
+        FActorSpawnParameters Params;
+        Params.ObjectFlags |= RF_Transient;
+        Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        if (auto* Screen = World.SpawnActor<AActor>(FVector::ZeroVector, FRotator::ZeroRotator, Params))
+        {
+            auto* Panel = NewObject<UBoxComponent>(Screen, NAME_None, RF_Transient);
+            Panel->SetMobility(EComponentMobility::Movable);
+            Panel->InitBoxExtent(FVector(4., 4., 18.));
+            Panel->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+            Panel->SetCollisionResponseToAllChannels(ECR_Ignore);
+            Panel->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+            Panel->SetGenerateOverlapEvents(false);
+            Panel->SetCanEverAffectNavigation(false);
+            Screen->SetRootComponent(Panel);
+            Screen->Tags.Add(TEXT("EmbodimentReachTest"));
+            Panel->SetWorldLocation(FVector(0., 0., 18000.));
+            Panel->RegisterComponent();
+        }
+    }
     if (World.WorldType != EWorldType::PIE || World.GetNetMode() != NM_Standalone ||
         !FParse::Param(FCommandLine::Get(), TEXT("ExplorerCourse"))) return;
 

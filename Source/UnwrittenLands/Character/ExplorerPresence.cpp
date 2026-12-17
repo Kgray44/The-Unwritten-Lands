@@ -1,6 +1,20 @@
 #include "ExplorerPresence.h"
 
 #include "Engine/World.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
+#include "ExplorerMotion.h"
+#include "ExplorerGear.h"
+#include "ExplorerWardrobe.h"
+#include "ExplorerFraming.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "Engine/LocalPlayer.h"
+#include "ExplorerExpression.h"
+#include "ExplorerHands.h"
+#include "Engine/SkeletalMesh.h"
+#include "Misc/PackageName.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
@@ -107,5 +121,344 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
 {
     if (!Pawn || Pawn->GetWorld() != GetWorld() || !GetWorld()->IsGameWorld()) return;
     if (Pawn->GetClass()->GetPathName() == TEXT("/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter.BP_ThirdPersonCharacter_C"))
-        UExplorerPresence::Install(Cast<ACharacter>(Pawn));
+    {
+        auto* Walker = Cast<ACharacter>(Pawn);
+        if (!UExplorerPresence::Install(Walker)) return;
+#if WITH_EDITOR
+        const bool bOutfit = FParse::Param(FCommandLine::Get(), TEXT("ExplorerOutfit"));
+        if (bOutfit && Walker->HasAuthority() && !Walker->FindComponentByClass<UExplorerAttire>())
+            NewObject<UExplorerAttire>(Walker, NAME_None, RF_Transient)->RegisterComponent();
+        if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerExpression")))
+        {
+            if (UExplorerExpression::Install(Walker) && Walker->HasAuthority() &&
+                FParse::Param(FCommandLine::Get(), TEXT("ExplorerRequests")) &&
+                !Walker->FindComponentByClass<UExplorerHands>())
+                NewObject<UExplorerHands>(Walker, NAME_None, RF_Transient)->RegisterComponent();
+        }
+#endif
+        if (Walker->GetNetMode() == NM_DedicatedServer) return;
+        if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerStride")) &&
+            !Walker->FindComponentByClass<UExplorerMotion>())
+        {
+            auto* Motion=NewObject<UExplorerMotion>(Walker, NAME_None, RF_Transient);
+#if WITH_EDITOR
+            Motion->bFitStandingBoots=FParse::Param(FCommandLine::Get(),TEXT("ExplorerSoleFit"));
+            // Only the isolated unattended sprint comparison uses the old cadence.
+            if (FParse::Param(FCommandLine::Get(),TEXT("ExplorerCourse")) &&
+                FParse::Param(FCommandLine::Get(),TEXT("unattended")) &&
+                FParse::Param(FCommandLine::Get(),TEXT("LegacyStride")))
+                Motion->bFitNearStride=false;
+#endif
+            Motion->RegisterComponent();
+        }
+#if WITH_EDITOR
+        const bool bPack = FParse::Param(FCommandLine::Get(), TEXT("ExplorerPack"));
+        const bool bLayers = bOutfit || FParse::Param(FCommandLine::Get(), TEXT("ExplorerLayers"));
+        if ((bPack || bLayers) && !Walker->FindComponentByClass<UExplorerGear>())
+        {
+            auto* Gear = NewObject<UExplorerGear>(Walker, NAME_None, RF_Transient);
+            if (bPack)
+                Gear->PackMesh = LoadObject<UStaticMesh>(nullptr,
+                    TEXT("/Game/UnwrittenLands/Characters/SM_TrailPack.SM_TrailPack"));
+            if (bOutfit)
+            {
+                Gear->bSampleBootHeels=FParse::Param(FCommandLine::Get(),TEXT("ExplorerHeels"));
+                if (bPack && !FParse::Param(FCommandLine::Get(), TEXT("ExplorerNoCloak")))
+                    Gear->PackCentre = FVector(-26.5, 0., 33.);
+                Gear->LayerMaterial = LoadObject<UMaterialInterface>(nullptr,
+                    TEXT("/Game/UnwrittenLands/Characters/M_WandererBase.M_WandererBase"));
+                if (!Gear->LayerMaterial) return;
+            }
+            else if (bLayers)
+                Gear->LayerMaterial = LoadObject<UMaterialInterface>(nullptr,
+                    TEXT("/Game/UnwrittenLands/Characters/M_CoastalLayers.M_CoastalLayers"));
+            if (bLayers && FParse::Param(FCommandLine::Get(), TEXT("ExplorerBody")))
+                Gear->NearMaterial = bOutfit ? Gear->LayerMaterial.Get() : LoadObject<UMaterialInterface>(nullptr,
+                    TEXT("/Game/UnwrittenLands/Characters/M_CoastalView.M_CoastalView"));
+            Gear->RegisterComponent();
+            if (bOutfit && !Walker->FindComponentByClass<UExplorerWardrobe>())
+            {
+                auto* Dress = NewObject<UExplorerWardrobe>(Walker, NAME_None, RF_Transient);
+                // Keep the editable outfit defaults for all other play sessions.
+                if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerSienna")))
+                    Dress->Appearance.SkinTone=FLinearColor::FromSRGBColor(FColor(153,111,84));
+                if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerSwing")))
+                    Dress->TurnResponse=.86f;
+                if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerRearEase")))
+                    Dress->RearShoulderEase=1.f;
+                // Optional local refit. Keep the same leader-pose follower and material.
+                if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerRidge")) &&
+                    FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Tailor/SK_RidgeTunic")))
+                {
+                    Dress->TunicAsset = LoadObject<USkeletalMesh>(nullptr,
+                        TEXT("/Game/UnwrittenLands/Characters/Tailor/SK_RidgeTunic.SK_RidgeTunic"));
+                }
+                if (!Dress->TunicAsset)
+                {
+                    Dress->TunicAsset = LoadObject<USkeletalMesh>(nullptr,
+                        TEXT("/Game/UnwrittenLands/Characters/Tailor/SK_HillTunic.SK_HillTunic"));
+                }
+                Dress->BootsAsset = LoadObject<USkeletalMesh>(nullptr,
+                    TEXT("/Game/UnwrittenLands/Characters/Tailor/SK_HillBoots.SK_HillBoots"));
+                if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerWelt")) &&
+                    FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Tailor/M_WeltLeather")))
+                {
+                    Dress->BootFinish = LoadObject<UMaterialInterface>(nullptr,
+                        TEXT("/Game/UnwrittenLands/Characters/Tailor/M_WeltLeather.M_WeltLeather"));
+                    Dress->bUseBootWaterline = Dress->BootFinish!=nullptr;
+                }
+                if (!Dress->BootFinish && FParse::Param(FCommandLine::Get(), TEXT("ExplorerTrack")) &&
+                    FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Tailor/M_TrackLeather")))
+                    Dress->BootFinish = LoadObject<UMaterialInterface>(nullptr,
+                        TEXT("/Game/UnwrittenLands/Characters/Tailor/M_TrackLeather.M_TrackLeather"));
+                if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerBriar")))
+                {
+                    if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerWren")) &&
+                        FParse::Param(FCommandLine::Get(), TEXT("ExplorerLinden")) &&
+                        FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_WrenFace")))
+                    {
+                        Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
+                            TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_WrenFace.SM_WrenFace"));
+                    }
+                    if (!Dress->PortraitAsset && FParse::Param(FCommandLine::Get(), TEXT("ExplorerElm")) &&
+                        FParse::Param(FCommandLine::Get(), TEXT("ExplorerLinden")) &&
+                        FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_ElmFace")))
+                    {
+                        Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
+                            TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_ElmFace.SM_ElmFace"));
+                    }
+                    if (!Dress->PortraitAsset && FParse::Param(FCommandLine::Get(), TEXT("ExplorerAsh")) &&
+                        FParse::Param(FCommandLine::Get(), TEXT("ExplorerLinden")) &&
+                        FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_AshFace")))
+                    {
+                        Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
+                            TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_AshFace.SM_AshFace"));
+                    }
+                    if (!Dress->PortraitAsset && FParse::Param(FCommandLine::Get(), TEXT("ExplorerRowan")) &&
+                        FParse::Param(FCommandLine::Get(), TEXT("ExplorerLinden")) &&
+                        FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_RowanFace")))
+                    {
+                        Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
+                            TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_RowanFace.SM_RowanFace"));
+                    }
+                    if (!Dress->PortraitAsset)
+                        Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
+                            TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_BriarFace.SM_BriarFace"));
+                    if (Dress->PortraitAsset && FParse::Param(FCommandLine::Get(), TEXT("ExplorerLinden")))
+                    {
+                        const bool Adaptive = FParse::Param(FCommandLine::Get(), TEXT("ExplorerIris"));
+                        const bool Sable = Adaptive && FParse::Param(FCommandLine::Get(), TEXT("ExplorerSable"));
+                        const bool Smile = Sable && FParse::Param(FCommandLine::Get(), TEXT("ExplorerSmile"));
+                        if (Smile && FParse::Param(FCommandLine::Get(), TEXT("ExplorerChestnut")) &&
+                            FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/M_ChestnutFace")))
+                        {
+                            Dress->PortraitFinish = LoadObject<UMaterialInterface>(nullptr,
+                                TEXT("/Game/UnwrittenLands/Characters/Portrait/M_ChestnutFace.M_ChestnutFace"));
+                            Dress->bAdaptiveEyes = Dress->PortraitFinish != nullptr;
+                        }
+                        if (!Dress->PortraitFinish && Smile &&
+                            FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/M_SmileFace")))
+                        {
+                            Dress->PortraitFinish = LoadObject<UMaterialInterface>(nullptr,
+                                TEXT("/Game/UnwrittenLands/Characters/Portrait/M_SmileFace.M_SmileFace"));
+                            Dress->bAdaptiveEyes = Dress->PortraitFinish != nullptr;
+                        }
+                        if (!Dress->PortraitFinish && Sable &&
+                            FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/M_SableFace")))
+                        {
+                            Dress->PortraitFinish = LoadObject<UMaterialInterface>(nullptr,
+                                TEXT("/Game/UnwrittenLands/Characters/Portrait/M_SableFace.M_SableFace"));
+                            Dress->bAdaptiveEyes = Dress->PortraitFinish != nullptr;
+                        }
+                        if (!Dress->PortraitFinish && Adaptive &&
+                            FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Characters/Portrait/M_IrisFace")))
+                        {
+                            Dress->PortraitFinish = LoadObject<UMaterialInterface>(nullptr,
+                                TEXT("/Game/UnwrittenLands/Characters/Portrait/M_IrisFace.M_IrisFace"));
+                            Dress->bAdaptiveEyes = Dress->PortraitFinish != nullptr;
+                        }
+                        if (!Dress->PortraitFinish)
+                            Dress->PortraitFinish = LoadObject<UMaterialInterface>(nullptr,
+                                TEXT("/Game/UnwrittenLands/Characters/Portrait/M_LindenFace.M_LindenFace"));
+                    }
+                    else if (Dress->PortraitAsset && FParse::Param(FCommandLine::Get(), TEXT("ExplorerWillow")))
+                        Dress->PortraitFinish = LoadObject<UMaterialInterface>(nullptr,
+                            TEXT("/Game/UnwrittenLands/Characters/Portrait/M_WillowFace.M_WillowFace"));
+                    else if (Dress->PortraitAsset && FParse::Param(FCommandLine::Get(), TEXT("ExplorerHazel")))
+                        Dress->PortraitFinish = LoadObject<UMaterialInterface>(nullptr,
+                            TEXT("/Game/UnwrittenLands/Characters/Portrait/M_HazelFace.M_HazelFace"));
+                }
+                if (!Dress->PortraitAsset && !FParse::Param(FCommandLine::Get(), TEXT("ExplorerClassicPortrait")))
+                    Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
+                        TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_WindwardFace.SM_WindwardFace"));
+                if (!Dress->PortraitAsset)
+                    Dress->PortraitAsset = LoadObject<UStaticMesh>(nullptr,
+                        TEXT("/Game/UnwrittenLands/Characters/Portrait/SM_WandererHead.SM_WandererHead"));
+                if (!FParse::Param(FCommandLine::Get(), TEXT("ExplorerNoCloak")))
+                    Dress->Wool = LoadObject<UMaterialInterface>(nullptr,
+                        TEXT("/Game/UnwrittenLands/Characters/M_SaltWool.M_SaltWool"));
+                Dress->RegisterComponent();
+                if (Gear->NearMaterial)
+                    NewObject<UExplorerEyesTrial>(Walker,NAME_None,RF_Transient)->RegisterComponent();
+            }
+        }
+#endif
+    }
+}
+
+UExplorerEyesTrial::UExplorerEyesTrial()
+{
+    PrimaryComponentTick.bCanEverTick = true;
+    PrimaryComponentTick.bAllowTickOnDedicatedServer = false;
+    PrimaryComponentTick.TickGroup = TG_PrePhysics;
+}
+
+void UExplorerEyesTrial::BeginPlay()
+{
+    Super::BeginPlay();
+    Gear = GetOwner()->FindComponentByClass<UExplorerGear>();
+    Boom = GetOwner()->FindComponentByClass<USpringArmComponent>();
+    if (Boom.IsValid()) Boom->AddTickPrerequisiteComponent(this);
+}
+
+void UExplorerEyesTrial::EndPlay(const EEndPlayReason::Type Reason)
+{
+    if (OriginalArm > 0.f) SetPortrait(false);
+    RestoreCamera();
+    if (Boom.IsValid()) Boom->RemoveTickPrerequisiteComponent(this);
+    if (Gear.IsValid()) Gear->ShowNearBody(false);
+    Super::EndPlay(Reason);
+}
+
+// Session-only fitting on the existing spring arm. Capture its live socket
+// once, before any lateral shift, and yield to later external camera edits.
+void UExplorerEyesTrial::PreviewCamera(float DistanceCm, float ShoulderCm, bool bSteady)
+{
+    auto* Walker=Cast<ACharacter>(GetOwner());
+    auto* PC=Walker ? Cast<APlayerController>(Walker->GetController()) : nullptr;
+    if (!PC || !PC->IsLocalController() || PC->GetViewTarget()!=Walker || !Boom.IsValid() ||
+        Walker->GetNetMode()!=NM_Standalone || !Walker->GetMesh() || Walker->GetMesh()->bOwnerNoSee ||
+        Boom->TargetArmLength<=.01f || !FMath::IsFinite(DistanceCm) || !FMath::IsFinite(ShoulderCm)) return;
+    auto* View=ULocalPlayer::GetSubsystem<UExplorerFraming>(PC->GetLocalPlayer());
+    if (!View) return;
+    if (OriginalArm>0.f) SetPortrait(false);
+    if (BaseArm<=0.f)
+    {
+        CameraOwner=PC;
+        BaseArm=LastArm=Boom->TargetArmLength;
+        BaseSocket=LastSocket=Boom->SocketOffset;
+        View->ResetFraming();
+        View->Follow(Walker,BaseArm,BaseSocket,false,0.f);
+    }
+    View->PreviewFraming(DistanceCm,ShoulderCm,bSteady);
+}
+
+void UExplorerEyesTrial::RestoreCamera()
+{
+    if (BaseArm<=0.f) return;
+    if (OriginalArm>0.f) SetPortrait(false);
+    if (Boom.IsValid() && Boom->TargetArmLength==LastArm && Boom->SocketOffset==LastSocket)
+    {
+        Boom->TargetArmLength=BaseArm;
+        Boom->SocketOffset=BaseSocket;
+    }
+    if (CameraOwner.IsValid())
+        if (auto* View=ULocalPlayer::GetSubsystem<UExplorerFraming>(CameraOwner->GetLocalPlayer()))
+            View->ResetFraming();
+    BaseArm=0.f;
+    CameraOwner.Reset();
+}
+
+// The optional solo fitting uses the same spring arm and right-button lens.
+// V replaces arm and socket settings itself. Never overwrite that change.
+float UExplorerEyesTrial::PortraitDistanceCm() const
+{
+    const auto* PC=PortraitOwner.Get();
+    return PC && OriginalArm>0.f && Boom.IsValid() && PC->GetViewTarget()==GetOwner() &&
+        Boom->TargetArmLength==PortraitArm && Boom->SocketOffset==PortraitSocket ? PortraitArm : 0.f;
+}
+
+void UExplorerEyesTrial::SetPortrait(bool bEnable, bool bDetail)
+{
+    auto* Walker = Cast<ACharacter>(GetOwner());
+    auto* PC = Walker ? Cast<APlayerController>(Walker->GetController()) : nullptr;
+    const bool bLocal = PC && PC->IsLocalController() && PC->GetViewTarget() == Walker;
+    if (!bEnable)
+    {
+        if (OriginalArm <= 0.f) return;
+        const bool bOwned = Boom.IsValid() && Boom->TargetArmLength == PortraitArm && Boom->SocketOffset == PortraitSocket;
+        const bool bFirst = bLocal && Boom.IsValid() && Boom->TargetArmLength <= .01f &&
+            Walker->GetMesh() && Walker->GetMesh()->bOwnerNoSee;
+        if (bOwned)
+        {
+            Boom->TargetArmLength = OriginalArm;
+            Boom->SocketOffset = OriginalSocket;
+        }
+        if (bLocal && PC == PortraitOwner.Get() && (bOwned || bFirst)) PC->SetControlRotation(OriginalLook);
+        PortraitOwner.Reset();
+        OriginalArm = 0.f;
+        return;
+    }
+    if (!bLocal || Walker->GetNetMode() != NM_Standalone || !Boom.IsValid() ||
+        !Walker->GetMesh() || Walker->GetMesh()->bOwnerNoSee || Walker->bUseControllerRotationYaw ||
+        Boom->TargetArmLength <= .01f || Walker->GetVelocity().SizeSquared() > 4.)
+        return;
+    if (OriginalArm > 0.f)
+    {
+        // Switch framing without recapturing the return camera. Yield
+        // if another camera owner has already taken control of the arm.
+        if (PC != PortraitOwner.Get() || Boom->TargetArmLength != PortraitArm ||
+            Boom->SocketOffset != PortraitSocket) return;
+    }
+    else
+    {
+        PortraitOwner = PC;
+        OriginalArm = Boom->TargetArmLength;
+        OriginalSocket = Boom->SocketOffset;
+        OriginalLook = PC->GetControlRotation();
+    }
+    PortraitArm = bDetail ? 69.f : 99.f;
+    PortraitSocket = FVector(0., 0., bDetail ? 58. : 57.);
+    Boom->TargetArmLength = PortraitArm;
+    Boom->SocketOffset = PortraitSocket;
+    PC->SetControlRotation(FRotator(0., Walker->GetActorRotation().Yaw + (bDetail ? 183. : 166.), 0.));
+}
+
+void UExplorerEyesTrial::TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick)
+{
+    Super::TickComponent(Delta, Type, Tick);
+    auto* Walker = Cast<ACharacter>(GetOwner());
+    auto* PC = Walker ? Cast<APlayerController>(Walker->GetController()) : nullptr;
+    if (OriginalArm > 0.f && (!Walker || !PC || PC != PortraitOwner.Get() || !Boom.IsValid() ||
+        PC->GetViewTarget() != Walker || Boom->TargetArmLength != PortraitArm || Boom->SocketOffset != PortraitSocket ||
+        Walker->GetVelocity().SizeSquared() > 4.))
+        SetPortrait(false);
+    if (!Gear.IsValid()) return;
+    if (BaseArm>0.f && OriginalArm<=0.f)
+    {
+        if (!PC || CameraOwner.Get()!=PC || PC->GetViewTarget()!=Walker || !Boom.IsValid() ||
+            !PC->IsLocalController() || !Walker->GetMesh()) RestoreCamera();
+        else if (!Walker->GetMesh()->bOwnerNoSee && Boom->TargetArmLength>.01f)
+        {
+            const bool bUnchanged=Boom->TargetArmLength==LastArm && Boom->SocketOffset==LastSocket;
+            const bool bReturned=Boom->TargetArmLength==BaseArm && Boom->SocketOffset==BaseSocket;
+            if (!bUnchanged && !bReturned) RestoreCamera();
+            else if (auto* View=ULocalPlayer::GetSubsystem<UExplorerFraming>(PC->GetLocalPlayer()))
+            {
+                const auto Frame=View->Follow(Walker,BaseArm,BaseSocket,false,Delta);
+                Boom->TargetArmLength=LastArm=Frame.ArmLength;
+                Boom->SocketOffset=LastSocket=Frame.SocketOffset;
+            }
+        }
+    }
+    if (!Boom.IsValid() || !PC || !PC->IsLocalController() || PC->GetViewTarget() != Walker ||
+        !Walker->GetMesh() || !Walker->GetMesh()->bOwnerNoSee || Boom->TargetArmLength > .01f)
+    {
+        if (Gear->NearBody) Gear->ShowNearBody(false);
+        return;
+    }
+    // Only correct the rotated socket after the controller enters first
+    // person. Its exit path restores the original boom and shoulder offset.
+    if (auto* View = ULocalPlayer::GetSubsystem<UExplorerFraming>(PC->GetLocalPlayer()))
+        Boom->SocketOffset = View->Follow(Walker, 0.f, FVector::ZeroVector, true, Delta).SocketOffset;
 }

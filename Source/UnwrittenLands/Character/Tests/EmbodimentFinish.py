@@ -1,0 +1,49 @@
+"""Expected portrait override for the shared Briar head in editor checks."""
+
+
+ADAPTIVE = ("M_IrisFace","M_SableFace","M_SmileFace","M_ChestnutFace")
+
+
+def selected_override(args):
+    flags = {s.lower().strip('"') for s in args}
+    selected = [name for name in ("Hazel","Willow","Linden") if "-explorer"+name.lower() in flags]
+    cuts = flags & {"-explorerrowan","-explorerash","-explorerelm","-explorerwren"}
+    if cuts and (len(cuts)>1 or selected!=["Linden"]):
+        raise ValueError("Choose one fitted cut with the Linden finish")
+    if "-explorerchestnut" in flags and "-explorersmile" not in flags:
+        raise ValueError("Chestnut requires Smile")
+    if "-explorersmile" in flags and "-explorersable" not in flags:
+        raise ValueError("Smile requires Sable")
+    if "-explorersable" in flags and "-exploreriris" not in flags:
+        raise ValueError("Sable requires Iris")
+    if "-exploreriris" in flags and selected!=["Linden"]:
+        raise ValueError("Adaptive eyes require the Linden finish")
+    if not selected:
+        return None
+    if len(selected)!=1 or "-explorerbriar" not in flags or "-explorerclassicportrait" in flags:
+        raise ValueError("Choose a single material for the Briar mesh")
+    if "-exploreriris" in flags:
+        if "-explorersmile" in flags:
+            return "M_ChestnutFace" if "-explorerchestnut" in flags else "M_SmileFace"
+        return "M_SableFace" if "-explorersable" in flags else "M_IrisFace"
+    return "M_"+selected[0]+"Face"
+
+
+def fitted_head(args):
+    flags = {s.lower().strip('"') for s in args}
+    if "-explorerwren" in flags:
+        return "SM_WrenFace"
+    if "-explorerelm" in flags:
+        return "SM_ElmFace"
+    if "-explorerash" in flags:
+        return "SM_AshFace"
+    return "SM_RowanFace" if "-explorerrowan" in flags else "SM_BriarFace"
+
+
+def desired_finish(u,args):
+    try:
+        return selected_override(args)
+    except ValueError:
+        if "-unattended" in args:
+            u.SystemLibrary.quit_editor()
+        raise
