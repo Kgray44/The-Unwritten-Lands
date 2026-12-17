@@ -1,0 +1,149 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Camera/CameraModifier.h"
+#include "Subsystems/LocalPlayerSubsystem.h"
+#include "GazeMotion.h"
+#include "FreeGazeCamera.generated.h"
+
+class ACharacter;
+class UFreeGazeCamera;
+class USpringArmComponent;
+
+struct FGazeToken
+{
+    TWeakObjectPtr<UFreeGazeCamera> Camera;
+    uint64 Generation = 0;
+};
+
+// Relative to the stabilized eye, in local view axes. Photographic calculations
+// stay with equipment. Optional focus uses centimetres. EV is additive to daylight.
+struct FGazeRequest
+{
+    FVector EyeOffset = FVector::ZeroVector;
+    float HorizontalFov = 50.f;
+    TOptional<float> FocusCm, FStop, ExposureEV, SensorMm, Kelvin;
+    FIntPoint OutputPixels = FIntPoint::ZeroValue;
+    bool Valid() const;
+    bool operator==(const FGazeRequest&) const = default;
+};
+
+enum class EGazePhase : uint8 { Rejected, Accepted, Ready };
+
+struct FGazeView
+{
+    FVector Location = FVector::ZeroVector;
+    FRotator Rotation = FRotator::ZeroRotator;
+    float HorizontalFov = 0.f;
+    uint64 Frame = 0;
+    bool bObstructed = false;
+};
+
+// Game-thread hints for Living Lens. Use the existing render view for
+// actual culling. These samples carry no authority or streaming ownership.
+struct FGazeIntent
+{
+    FGazeView Current, Predicted;
+    FVector Destination = FVector::ZeroVector;
+    FVector2D OrbitDegreesPerSecond = FVector2D::ZeroVector;
+    FIntPoint OutputPixels = FIntPoint::ZeroValue;
+    float EyeWeight = 0.f;
+    bool bTowardEye = false, bEquipment = false, bCut = false;
+};
+
+// No world scan, pawn replacement or camera actor. Keep stock when the flag is absent.
+UCLASS()
+class UFreeGazeLocal : public ULocalPlayerSubsystem
+{
+    GENERATED_BODY()
+public:
+    static bool TrialEnabled();
+    virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
+    virtual void PlayerControllerChanged(APlayerController* PC) override;
+    virtual void Deinitialize() override;
+private:
+    TWeakObjectPtr<class APlayerCameraManager> Manager;
+    void PawnChanged(APawn* NewPawn);
+};
+
+UCLASS()
+class UFreeGazeCamera : public UCameraModifier
+{
+    GENERATED_BODY()
+public:
+    UFreeGazeCamera(const FObjectInitializer& Init);
+    static UFreeGazeCamera* Find(APlayerController* PC);
+    EGazePhase Request(UActorComponent* Owner, const FGazeRequest& Spec, FGazeToken& Out);
+    bool Update(UActorComponent* Owner, FGazeToken Token, const FGazeRequest& Spec);
+    EGazePhase Observe(UActorComponent* Owner, FGazeToken Token, FGazeView& Out) const;
+    bool Release(UActorComponent* Owner, FGazeToken Token);
+    void BeginModal();
+    void Discontinuity();
+    // Optional Core handoff. Call each local tick instead of writing the
+    // boom, follower and RMB component. A missing handoff uses stock intent.
+    void SubmitBase(ACharacter* Pawn, bool bFirst, float FollowCm, FVector Socket,
+                    float NormalFov, float TargetFov);
+#if WITH_EDITOR
+    FGazeToken ProbeToken;
+#endif
+    bool ReadIntent(FGazeIntent& Out, struct FSceneViewProjectionData& Projection) const;
+    virtual bool ProcessViewRotation(AActor* Target, float Dt, FRotator& Rotation, FRotator& Delta) override;
+    virtual bool ModifyCamera(float Dt, FMinimalViewInfo& View) override;
+
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="-55",ClampMax="55"))
+    float ShoulderCm = 22.f;
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="65"))
+    float PivotHeightCm = 38.f;
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="80"))
+    float HorizontalRate = 22.f;
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="80"))
+    float VerticalRate = 14.f;
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="80"))
+    float RecoveryRate = 12.f;
+
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="1"))
+    float SwitchSeconds = .4f;
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="4"))
+    float SprintDegrees = 0.f;
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="60"))
+    float LookAheadCm = 0.f;
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="1"))
+    float HeadMotion = 0.f;
+
+private:
+    TWeakObjectPtr<ACharacter> Walker;
+    TWeakObjectPtr<USpringArmComponent> Arm;
+    TWeakObjectPtr<class UExplorerGear> Outfit;
+    TWeakObjectPtr<class UExplorerExpression> Expression;
+    TWeakObjectPtr<ACharacter> BasePawn;
+    uint64 BaseFrame = MAX_uint64;
+    bool bBaseFirst = false;
+    float BaseDistance = 325.f, BaseFov = 90.f, InspectGoal = 90.f;
+    double Inspect = 90.;
+    FVector BaseSocket = FVector::ZeroVector;
+    TWeakObjectPtr<UActorComponent> Instrument;
+    uint64 Generation = 0;
+    FGazeRequest Optics;
+    FGazeView Last;
+    FGazeIntent Intent;
+    FreeGaze::FBlend Blend, Raise;
+    FVector ThirdSocket = FVector::ZeroVector;
+    FVector Ahead = FVector::ZeroVector;
+    double ArmCm = 325., Sprint = 0., BobPhase = 0.;
+    float LensFov = 90.f;
+    FVector LensOffset = FVector::ZeroVector;
+    bool bNearBody = false;
+    bool bReady = false;
+    FVector Previous = FVector::ZeroVector, Offset = FVector::ZeroVector;
+    FRotator Orbit = FRotator::ZeroRotator;
+    double Distance = 0.;
+    bool bHeld = false;
+    bool bReset = true;
+    FreeGaze::FClearance Clearance;
+    bool Owns(UActorComponent* Owner, FGazeToken Token) const;
+    bool Matches(UActorComponent* Owner, FGazeToken Token) const;
+    ACharacter* ActiveWalker(bool AllowMenu=false) const;
+    void Cancel();
+    void Present(bool bNear);
+    bool bPresentation = false;
+};

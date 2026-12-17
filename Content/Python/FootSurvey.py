@@ -3,6 +3,34 @@ import math
 import unreal as u
 
 
+def projection(camera,pc):
+    """Sample the committed UE projection in a yaw/pitch basis once per shot."""
+    eye=camera.get_camera_location()
+    r=camera.get_camera_rotation()
+    p,a=map(math.radians,(r.pitch,r.yaw))
+    cp,sp,ca,sa=math.cos(p),math.sin(p),math.cos(a),math.sin(a)
+    axis=u.Vector(cp*ca,cp*sa,sp)
+    right=u.Vector(-sa,ca,0.)
+    up=u.Vector(-sp*ca,-sp*sa,cp)
+    width,height=pc.get_viewport_size()
+    assert width>0 and height>0
+
+    def screen(d,x,y):
+        hit=u.GameplayStatics.project_world_to_screen(pc,eye+axis*d+right*x+up*y,False)
+        assert hit is not None
+        return hit.x,hit.y
+
+    cx,cy=screen(200.,0.,0.)
+    rx,ry=screen(200.,20.,0.)
+    ux,uy=screen(200.,0.,20.)
+    rx,ry,ux,uy=[10.*v for v in (rx-cx,ry-cy,ux-cx,uy-cy)]
+    # A fourth point behind the calibration plane also checks perspective.
+    measured=screen(400.,-32.,24.)
+    assert math.dist(measured,(cx-.08*rx+.06*ux,cy-.08*ry+.06*uy))<.1
+    return (f" width={width} height={height} cx={cx:.5f} cy={cy:.5f}"
+            f" rx={rx:.5f} ry={ry:.5f} ux={ux:.5f} uy={uy:.5f}")
+
+
 class FoamCost:
     """Unconstrained time, one fixed lens per run. No per-frame diagnostics."""
     def __init__(self,island,pawn,mid,along,yaw,now):
@@ -45,6 +73,7 @@ class ContactSurvey:
         self.start=now
         args=u.SystemLibrary.get_command_line()
         self.foam="-StreamFoamAudit" in args
+        self.project="-FleckProjection" in args
         self.control="-StreamFoamControl" in args
         self.legs_hidden="-HideLegFoam" in args
         if self.legs_hidden:
@@ -156,9 +185,11 @@ class ContactSurvey:
             assert (camera.get_camera_location()-self.eye).length()<1.
             if self.foam:
                 r=camera.get_camera_rotation()
-                u.log(f"GENESIS_FOAM_VIEW {action} t={now:.5f} x={self.eye.x:.4f} y={self.eye.y:.4f} "
-                      f"z={self.eye.z:.4f} pitch={r.pitch:.5f} yaw={r.yaw:.5f} fov={camera.get_fov_angle():.4f} "
-                      f"control={int(self.control)} hidden={int(self.legs_hidden)}")
+                eye=camera.get_camera_location() if self.project else self.eye
+                matrix=projection(camera,self.pawn.get_controller()) if self.project else ""
+                u.log(f"GENESIS_FOAM_VIEW {action} t={now:.5f} x={eye.x:.4f} y={eye.y:.4f} "
+                      f"z={eye.z:.4f} pitch={r.pitch:.5f} yaw={r.yaw:.5f} fov={camera.get_fov_angle():.4f} "
+                      f"control={int(self.control)} hidden={int(self.legs_hidden)}{matrix}")
             if action in ("idle","side"):
                 assert count==2 and self.pawn.get_velocity().length()<1.
             elif action=="turn":

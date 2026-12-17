@@ -1052,3 +1052,25 @@ PIE timing pilot before Twill, 078-FordCost and MouthCost, Saved/Profiling/CSV/P
 PASS combined 078-Host local listen server plus client, independent V, server travel 1567 cm and sampled discrepancy 0 cm. No new replicated foam, no water-specific agreement test. NOT RUN external multiplayer, two-player seat, full Five Faces, packaged timing and cooked garment LOD inspection. Rollback via 077 or revert the foam and character changes separately.
 
 PASS combined 078-Mantle regular Windward 24 Hz, EmbodimentRainCheck all 312 poses including sheet, boots and dye, zero sampled crossings. Crown travel .369 cm, tailwind lateral nape travel 1.0096 cm. Hair remains subtle. Packaged smoke pending.
+
+### 078 published · Confluence investigations
+
+Verified b99563c on the 078 receipt, verified and published records and latest launcher pointer. F078 and O078 keep. Review found square overlaps near the cuff and low wet-wool contrast. No default change from these findings. At 16:40 101 Audio and Environment files were missing locally after a sparse checkout operation in another worktree with shared directory links. Cause likely, unproven. Restored only absent paths and checked every SHA256 against the LFS object and worker snapshot. Avoid shared directory junctions. Private bindings intact.
+
+PASS editor-only 079-Rain against 078-Tide, exact 319927 water comparisons and 12923 identical logged samples on 773 IDs. Cache and lighter second fragment still opt-in. Midpoint integration over 425 selected leg intervals reproduced motion within .00120 cm. At 63.6 s adjacent endpoints almost cancel. Three actual substeps give 5.816 cm within .0008 cm, undisturbed velocity sampled along those same positions gives 2.687 cm. The earlier endpoint error remains visible. PASS 079-Query Genesis.Confluence.Query engine automation. Native editor build only for these trials.
+
+See [Confluence](33-CONFLUENCE.md). MSVC C++20 PASS FlowEncoding, Reach and Patch, and Python PASS 4 Ports, 4 FoamReview and 5 FoamCost tests. These runs measure synthetic or recorded inputs, no live solver promotion. Keep 078 for rollback.
+
+### 079 candidate · held for combined validation
+
+Mouth timing 079-Open, Cache, Cache2 in that order, CSV stamps 165541, 165622, 165704. Foam CPU p50/p95/p99 in ms 0.1425/0.1976/0.3402, 0.1200/0.1504/0.2830 and 0.1225/0.2075/0.4320. Frame p99 29.69, 30.12 and 29.88 ms. 079-Open2 yielded before setup to player 078. Incomplete sequence, no performance claim. Preserve the high tail in the second cache run. Full matched repeats needed before a default switch.
+
+Free Gaze fb39fb5 plus shared Core adapters, held key remapping and test are a local source checkpoint. Standalone branch and combined results are separate in the [register](23-INTEGRATION.md). The player has priority over continued Unreal trials. No 079 publication.
+
+### 079 · ford detail and combined input checks
+
+PASS integrated UE 5.9 Development Editor. 079-WideRef and WideOn ran CreekReview with the 078 foot survey switches, LevelEditor.ToggleImmersive, RenderOffscreen, FleckProjection and FleckThreadTrial. HideLegFoam only for the reference. Native calibration and fourth-point reprojection passed at 2048×1280. FoamPixels confirmed four overhead and three side tracks. ScreenShot04210 still shows small bright clusters close up. The second overlapping patch now uses 65% of its former opacity only on foam from legs. The path, lifetime, river speed, rock foam and particle limits stay unchanged. Seven offline foam checks passed. Cache remains editor-only.
+
+PASS Genesis.Discovery.ViewBindings both ways (079-Keys, 079-Ordinary). F079 and O079 preflight found a double inspection risk, a stock lookup and held-key edge cases. Core gated the lookup, avoided stock camera writes under a trial reference view, preserved the displayed pose during pause and accepted same-frame perspective intent. See [camera evidence and transition failure](23-INTEGRATION.md). Leave Free Gaze disabled by default. Keep O, normal V and 078 rollback. FCWalk20 and FCPair20 passed separately on 6ed6395. Pending integrated equipment validation. No camera release claim.
+
+PASS 079-WideFinal with the new default and FleckSteps. 823 IDs, 13,196 movement intervals. Endpoint distance errors p95 1.24%, p99 2.07%, worst 107.07% on ambient id 87 at 18.10 s. Endpoint estimates can miss turns. For 492 sampled leg intervals peak integrated error was .00120 cm. WideRef vs WideFinal confirmed the same four overhead and three side IDs at 2048×1280. Screens 04219–04221 and 04223–04225. No packaged acceptance implied.

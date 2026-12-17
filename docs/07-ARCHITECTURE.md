@@ -1,4 +1,7 @@
 # Architecture, save model and subsystem boundaries
+
+Use [Confluence](33-CONFLUENCE.md) for the SI water query, network boundary, local refinement and physical persistence contracts. Keep existing saves on their original recipe.
+
 Design intent, not implemented API. Use smallest viable UE game module; split plugins/modules only when justified. Native template classes/Blueprints are valid initial implementations. No framework construction before first Play.
 
 ## Proposed responsibilities

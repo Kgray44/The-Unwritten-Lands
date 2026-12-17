@@ -535,14 +535,15 @@ FCoastalWater AIsland::CreekAt(const FVector& WorldPosition,double ServerSeconds
 // A true result means we found the refined floor, including dry banks.
 // The optional stream result uses the same three nodes and triangle weights.
 bool AIsland::BedAt(const FVector& P,double& Height,double ServerSeconds,FCoastalWater* Stream,
-                    FVector* FloorNormal,const float* BatchWetness) const
+                    FVector* FloorNormal,const float* BatchWetness,FCreekFace* Previous) const
 {
     if (CreekPitch<=0. || !CreekBounds.IsInside(FVector2D(P))) return false;
     const auto F=Coast::RillFace(P.X/CreekPitch,P.Y/CreekPitch);
-    auto* A=CreekNodes.Find(FIntPoint(F.X,F.Y));
+    const bool Hit=Previous && Previous->X==F.X && Previous->Y==F.Y && Previous->Step==F.Step;
+    const auto* A=Hit ? &Previous->A : CreekNodes.Find(FIntPoint(F.X,F.Y));
     if (!A) return false;
-    auto* B=CreekNodes.Find(FIntPoint(F.X+F.Step,F.Y));
-    auto* C=CreekNodes.Find(FIntPoint(F.X,F.Y+F.Step));
+    const auto* B=Hit ? &Previous->B : CreekNodes.Find(FIntPoint(F.X+F.Step,F.Y));
+    const auto* C=Hit ? &Previous->C : CreekNodes.Find(FIntPoint(F.X,F.Y+F.Step));
     if (!B || !C) return false;
     const double HA=A->W-A->X,HB=B->W-B->X,HC=C->W-C->X;
     Height=F.At(HA,HB,HC);
@@ -570,7 +571,10 @@ bool AIsland::BedAt(const FVector& P,double& Height,double ServerSeconds,FCoasta
         }
         return 100.*Coast::MouthShift(*D,V.W*.01,Rain*.01,Wave);
     };
-    const double RA=Rise(*A,F.X,F.Y),RB=Rise(*B,F.X+F.Step,F.Y),RC=Rise(*C,F.X,F.Y+F.Step);
+    const double RA=Hit ? Previous->RA : Rise(*A,F.X,F.Y);
+    const double RB=Hit ? Previous->RB : Rise(*B,F.X+F.Step,F.Y);
+    const double RC=Hit ? Previous->RC : Rise(*C,F.X,F.Y+F.Step);
+    if (Previous && !Hit) *Previous={F.X,F.Y,F.Step,*A,*B,*C,RA,RB,RC};
     const double Depth=F.At(A->X+RA,B->X+RB,C->X+RC);
     if (Depth<=0.) return true;
     auto& Sample=*Stream;

@@ -1,8 +1,19 @@
 import unittest
-from FoamReview import batch, tracks, distance_error
+from FoamReview import batch, tracks, distance_error, midpoints
 
 
 class WetBatch(unittest.TestCase):
+    def test_midpoint_coverage_and_displacement(self):
+        data=("\nGENESIS_FLECK id=2147483656 t=3.1 age=0.1 x=0 y=1 z=4 vx=20 vy=0 fade=1"
+              "\nGENESIS_FOAM_STEP id=2147483656 t=3.12 dt=.02 raw=0,2 v=20,-10"
+              "\nGENESIS_FOAM_STEP id=2147483656 t=3.14 dt=.02 raw=0,2 v=10,20"
+              "\nGENESIS_FLECK id=2147483656 t=3.14 age=0.14 x=.6 y=1.2 z=4 vx=10 vy=20 fade=1")
+        self.assertIn("PASS 1",midpoints(data))
+        for wrong in (data.replace("v=10,20","v=10,-20"),data.replace("dt=.02","dt=.01"),
+                      data.replace("t=3.12","t=3.13")):
+            with self.assertRaises(ValueError):
+                midpoints(wrong)
+
     def test_displacement_including_curved_return_and_wrong_speed(self):
         # Constant acceleration from (-80,0) to (0,80) cm/s over 0.25 s.
         a=(0.,0.,0.,0.,0.,-80.,0.,1.)

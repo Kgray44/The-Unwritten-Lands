@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Camera/FreeGazeCamera.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerInput.h"
@@ -7,6 +8,29 @@
 #include "InputKeyEventArgs.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#if WITH_EDITOR
+#include "HAL/IConsoleManager.h"
+#endif
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#endif
+
+namespace
+{
+bool HasGazeBindings()
+{
+    return UFreeGazeLocal::TrialEnabled();
+}
+
+#if WITH_EDITOR
+bool DiscoveryAudit(const UWorld* World)
+{
+    return World && World->WorldType==EWorldType::PIE && World->GetNetMode()==NM_Standalone &&
+        FParse::Param(FCommandLine::Get(),TEXT("unattended")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("DiscoveryKeys"));
+}
+#endif
+}
 
 const TArray<FExplorerKey>& AHorizonController::Bindings()
 {
@@ -41,7 +65,14 @@ const TArray<FExplorerKey>& AHorizonController::Bindings()
         {EKeys::Four,TEXT("Ocean Tempest"),TEXT("Five Faces")},
         {EKeys::Five,TEXT("Moonlit Waters"),TEXT("Five Faces")},
     };
-    return Keys;
+    if (!HasGazeBindings()) return Keys;
+    static const TArray<FExplorerKey> Trial=[]{
+        auto Rows=Keys;
+        const int32 Index=Rows.IndexOfByPredicate([](const FExplorerKey& Row){return Row.Original==EKeys::V;});
+        Rows.Insert(FExplorerKey{EKeys::LeftAlt,TEXT("Free look (hold)"),TEXT("View")},Index+1);
+        return Rows;
+    }();
+    return Trial;
 }
 
 namespace
@@ -52,6 +83,7 @@ bool AllowedBinding(const FKey& Key)
     const FString Name=Key.ToString();
     return Key.IsValid() && ((Name.Len()==1 && Name[0]>='A' && Name[0]<='Z') ||
         Key==EKeys::LeftShift || Key==EKeys::RightShift || Key==EKeys::SpaceBar ||
+        (HasGazeBindings() && Key==EKeys::LeftAlt) ||
         Key==EKeys::RightMouseButton || Key==EKeys::MiddleMouseButton ||
         Key==EKeys::ThumbMouseButton || Key==EKeys::ThumbMouseButton2 ||
         Key==EKeys::Up || Key==EKeys::Down || Key==EKeys::Left || Key==EKeys::Right ||
@@ -67,15 +99,30 @@ FString AHorizonController::BindingFile() const
 {
     const ULocalPlayer* Local=GetLocalPlayer();
     if (!Local || !GetWorld() || Local->GetLocalPlayerIndex()<0) return {};
-    const FString Folder=GetWorld()->WorldType==EWorldType::PIE
+    FString Folder=GetWorld()->WorldType==EWorldType::PIE
         ? FString::Printf(TEXT("BindingTest/%d"),GetWorld()->GetPackage()->GetPIEInstanceID()) : TEXT("Preferences");
-    return FPaths::ProjectSavedDir()/Folder/FString::Printf(TEXT("Keys-%d.ini"),Local->GetLocalPlayerIndex());
+#if WITH_EDITOR
+    if (DiscoveryAudit(GetWorld()))
+    {
+        static const FString Run=FGuid::NewGuid().ToString();
+        Folder=Folder/TEXT("Discovery")/Run;
+    }
+#endif
+    // A trial swap may move an existing action onto Alt. Never save that
+    // extra row to a profile read by the stock camera or older packages.
+    return FPaths::ProjectSavedDir()/Folder/FString::Printf(TEXT("Keys-%d%s.ini"),
+        Local->GetLocalPlayerIndex(),HasGazeBindings() ? TEXT("-FreeGaze") : TEXT(""));
 }
 
 void AHorizonController::LoadLocalKeys()
 {
-    const FString Path=BindingFile();
+    FString Path=BindingFile();
     if (Path.IsEmpty()) return;
+    if (HasGazeBindings() && !IFileManager::Get().FileExists(*Path))
+    {
+        Path.RemoveFromEnd(TEXT("-FreeGaze.ini"));
+        Path+=TEXT(".ini");
+    }
     const int64 Size=IFileManager::Get().FileSize(*Path);
     if (Size<=0 || Size>8192) return;
     TArray<FString> Lines;
@@ -237,3 +284,77 @@ bool AHorizonController::InputKey(const FInputKeyEventArgs& Params)
     if (PhysicalToOriginal.FindKey(Params.Key)) return true;
     return Super::InputKey(Params);
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGenesisViewBindings,"Genesis.Discovery.ViewBindings",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FGenesisViewBindings::RunTest(const FString&)
+{
+    // Exercise the same action list as Settings without touching player INIs.
+    TSet<FKey> Unique;
+    TSet<FString> Closed;
+    FString Group;
+    for (const auto& Row : AHorizonController::Bindings())
+    {
+        TestTrue(TEXT("No duplicate logical keys"),!Unique.Contains(Row.Original));
+        TestTrue(TEXT("Default key accepted on reload"),AllowedBinding(Row.Original));
+        Unique.Add(Row.Original);
+        if (Group!=Row.Group)
+        {
+            Closed.Add(Group);
+            Group=Row.Group;
+            TestFalse(TEXT("Settings groups are contiguous"),Closed.Contains(Group));
+        }
+    }
+    for (const auto& Key : {EKeys::V,EKeys::P,EKeys::O,EKeys::RightMouseButton})
+        TestTrue(TEXT("Preserve existing camera controls"),Unique.Contains(Key));
+    TestEqual(TEXT("Orbit hold follows local trial"),Unique.Contains(EKeys::LeftAlt),HasGazeBindings());
+    TestEqual(TEXT("Alt swap is scoped to trial"),AllowedBinding(EKeys::LeftAlt),HasGazeBindings());
+    return true;
+}
+#endif
+
+#if WITH_EDITOR
+// Synthetic events must pass through the same physical-to-logical map as
+// real input. Removing an Enhanced Input forced key flushes other held keys.
+namespace
+{
+void CheckDiscoveryKey(const TArray<FString>& Args,UWorld* World)
+{
+    if (!DiscoveryAudit(World) || Args.Num()!=1) return;
+    auto* PC=Cast<AHorizonController>(World->GetFirstPlayerController());
+    if (!PC || !PC->IsLocalController() || !PC->GetCharacter()) return;
+    const FString& Action=Args[0];
+    FString Reason;
+    bool Good=false;
+    if (Action==TEXT("defaults"))
+        Good=PC->ResetLocalKeys(Reason);
+    else if (Action==TEXT("swapW") || Action==TEXT("swapV"))
+    {
+        const FKey Other=Action==TEXT("swapW") ? EKeys::W : EKeys::V;
+        Good=PC->BindLocalKey(EKeys::LeftAlt,Other,Reason) &&
+            PC->BoundKey(EKeys::LeftAlt)==Other && PC->BoundKey(Other)==EKeys::LeftAlt;
+    }
+    else
+    {
+        const FKey Key{FName(*Action.Mid(1))};
+        if (Key==EKeys::RightMouseButton || Key==EKeys::Comma || Key==EKeys::W ||
+            Key==EKeys::V || Key==EKeys::LeftAlt)
+        {
+            if (Action.StartsWith(TEXT("+")) || Action.StartsWith(TEXT("-")))
+            {
+                const bool Down=Action.StartsWith(TEXT("+"));
+                PC->InputKey(FInputKeyEventArgs::CreateSimulated(Key,Down ? IE_Pressed : IE_Released,Down ? 1.f : 0.f));
+                Good=true;
+            }
+            else if (Action.StartsWith(TEXT("1")) || Action.StartsWith(TEXT("0")))
+                Good=PC->IsInputKeyDown(Key)==Action.StartsWith(TEXT("1"));
+        }
+    }
+    UE_LOG(LogTemp,Display,TEXT("GENESIS_VIEW_KEY %s %s"),*Action,Good ? TEXT("PASS") : TEXT("FAIL"));
+}
+FAutoConsoleCommandWithWorldAndArgs DiscoveryKey(TEXT("Genesis.ViewKey"),TEXT("Isolated PIE view input check"),
+    FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&CheckDiscoveryKey));
+}
+#endif

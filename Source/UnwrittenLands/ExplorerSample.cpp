@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Camera/FreeGazeCamera.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 
@@ -26,5 +27,6 @@ FIslandSample AIsland::SampleEnvironment(FVector WorldPosition) const
 
 void AHorizonController::ReleaseMenuSprint()
 {
+    if (auto* Gaze=UFreeGazeCamera::Find(this)) Gaze->BeginModal();
     if (IsLocalController() && Sprinting) StopSprint();
 }

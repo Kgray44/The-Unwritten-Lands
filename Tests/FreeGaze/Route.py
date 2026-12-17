@@ -38,11 +38,15 @@ class Route:
         self.events = [(0.5, "+MouseX 10"), (.75, "-MouseX"), (1., "reset"), (1.2, "+W"),
                        (2.2, "+LeftShift"), (2.8, "-LeftShift"), (3., "-W"),
                        (3.4, "+LeftAlt"), (3.45, "+W"), (3.5, "+MouseX 12"),
-                       (3.8, "-MouseX"), (3.92, "-W"), (4.05, "-LeftAlt"), (4.65, "reset"),
+                       # Removing ANY forced input flushes ALL pressed keys in UE 5.9.
+                       # Send zero and postpone unrelated releases until the hold is complete.
+                       (3.8, "+MouseX 0"), (4.05, "-LeftAlt"), (4.1, "-MouseX"), (4.15, "-W"),
+                       (4.65, "reset"),
                        (4.8, "+RightMouseButton"), (5.6, "-RightMouseButton"),
                        (6.4, "+SpaceBar"), (6.5, "-SpaceBar"), (6.52, "+V"), (6.56, "-V"),
                        (7.5, "+V"), (7.55, "-V"), (8.1, "toggle"), (8.24, "toggle"),
                        (8.35, "toggle"), (8.95, "toggle"), (9.6, "stairs")]
+        self.finish_leg = None
         self.samples = []
         self.rest_yaw = pawn.get_actor_rotation().yaw
         arm = pawn.get_component_by_class(u.SpringArmComponent)
@@ -82,9 +86,42 @@ class Route:
                 self.key("+W")
             else:
                 self.key(action)
-        if not self.events and pos.x > 3820 and speed < 2:
+        if self.finish_leg is not None:
+            self.wall(t, off)
+        elif not self.events and pos.x > 3820 and speed < 2:
             self.key("-W")
             self.verify()
+            self.finish_leg = t
+            self.place(-95)
+            self.edge = 0
+            self.wall_samples = []
+
+    def wall(self, t, off):
+        # Block's near face is x=-140. A 45 cm gap leaves the capsule clear.
+        age = t-self.finish_leg
+        pitch = self.cam.get_camera_rotation().pitch
+        self.wall_samples.append((age, off.x, off.z, pitch))
+        tests = [(.4, "toggle"), (.52, "toggle"), (.68, "toggle"), (1.25, "toggle"),
+                 (1.9, "high"), (2., "+LeftAlt"), (2.25, "-LeftAlt"),
+                 (2.38, "low"), (2.5, "+LeftAlt"), (2.75, "-LeftAlt")]
+        if self.edge < len(tests) and age >= tests[self.edge][0]:
+            step = tests[self.edge][1]
+            self.edge += 1
+            if step in ("high", "low"):
+                self.pc.set_control_rotation(u.Rotator(yaw=0, pitch=88 if step == "high" else -88))
+            elif step == "toggle":
+                self.pc.toggle_view()
+            else:
+                self.key(step)
+        if age > 2.88:
+            data = self.wall_samples
+            level = [s for s in data if .25 <= s[0] < 1.86]
+            assert level and min(s[1] for s in level) > -34
+            if trial:
+                assert min(s[2] for s in level) > 44, min(level, key=lambda row: row[2])
+                assert all(s[3] > 87 for s in data if 2.08 < s[0] < 2.2)
+                assert all(s[3] < -87 for s in data if 2.58 < s[0] < 2.7)
+            u.log(f"GAZE_WALL minX={min(s[1] for s in level):.2f} lowZ={min(s[2] for s in level):.2f}")
             finish("PASS")
 
     def key(self, event):
@@ -98,7 +135,12 @@ class Route:
         assert abs(at(2.1)[4]-430) < 2 and abs(at(2.7)[4]-760) < 2
         if trial:
             assert abs(wrap(at(3.85)[7]-at(3.85)[8])) > 2 and abs(wrap(at(3.85)[8])) < 1
+            held = [s[7] for s in self.samples if 3.85 <= s[0] <= 4.05]
+            assert len(held) >= 5 and max(held)-min(held) < .01, held
             assert abs(wrap(at(4.6)[7])) < 1
+            inside = [r for r in self.samples if 8.1 <= r[0] <= 8.94]
+            assert any(130 < row[5] < 260 for row in inside)
+            assert all(abs(b[5]-a[5]) < 1600*(b[0]-a[0]) for a, b in zip(inside, inside[1:]))
         assert abs(at(5.55)[10]-45) < 1 and abs(at(6.35)[10]-90) < 1
         assert at(7.1)[5] < 115 and at(7.1)[12] and at(8.05)[5] > 255 and not at(8.05)[12]
         assert max(r[3] for r in self.samples if not r[11]) > 65 and at(7.9)[11]

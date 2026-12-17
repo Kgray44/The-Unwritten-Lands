@@ -1,5 +1,13 @@
 # Performance and optimization
 
+## Confluence · water qualification
+
+See [the water contracts](33-CONFLUENCE.md) and [evidence](STATUS.md). Compare the same revision, native resolution, preset, power, warmup, weather, view, trajectory and load. Separate dry ford, rain, tidal outlet, moving legs, foreground photography and startup. Do not mix audit logging and screenshots into timing. Record raw, steady, excluded frames with reasons, p50/p95/p99, maximum and threshold counts. Distinguish package from PIE.
+
+For the current stationary pilot use CreekReview with -FleckCost and repeat with -MeasureOutlet. Use Tools/Confluence/FoamCost.py on each CSV. Investigate foam CPU above 0.21 ms p95 or 0.42 ms p99 on this route, rounded from the slower of the two 078 samples. These are provisional investigation thresholds. Source refresh, actual render submission and GPU work need separate budgets. StreamFoamSubmit is game-thread mesh work. Repeated face counts estimate opportunity only.
+
+Living Horizon owns trace attribution and admission. Separate generation, hydraulic steps, active tiles and cells, query times/counts, verified hits, boundary exchange, mesh generation, upload, draw, water GPU, reflections/refraction, rain, spray, particle counts and allocations. Measure RAM/VRAM, per-peer bytes, migration and first-visible latency, plus long-session drift. Publish unavailable fields as missing. Keep stock conservative coverage until matched temporal, quality, multiplayer and resource checks pass.
+
 [Delivery evidence](08-DELIVERY.md) · [Resource coordination](17-RESOURCE-COORDINATION.md) · [Visual review](13-VISUAL-FIDELITY.md)
 
 The primary question is whether a player can turn, sprint and cross a region boundary smoothly while the scene keeps its intended appearance. Optimize from the first playable slice. Use editor and standalone development runs as available. A completed package is never required to begin a comparison.

@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Camera/FreeGazeCamera.h"
 #include "CoastField.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -150,6 +151,8 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
         !Destination.WorldId.IsValid() || Destination.Recipe.Version<1 || Destination.Recipe.Version>Coast::LatestRecipe ||
         !FMath::IsWithinInclusive(Destination.Recipe.Radius,256.f,1024.f) ||
         !FMath::IsWithinInclusive(Destination.Recipe.Relief,10.f,150.f)) return false;
+    if (auto* Gaze=UFreeGazeCamera::Find(Cast<APlayerController>(Walker->GetController())))
+        Gaze->Discontinuity();
     const FIslandRecipe Previous=Recipe;
     // Only the first schema's fresh arrival marks lacked a grid digest. Version 1
     // uses the original quantized grid to validate these before travel.
