@@ -88,7 +88,7 @@ class TestLimbTrial(unittest.TestCase):
                 "GENESIS_CONTACT_SURVEY PASS\nLog file closed,")
         with self.assertRaises(ValueError):
             trial.receipt(text)
-        with patch.object(trial.FordReview, "check", return_value="synthetic") as original:
+        with patch.object(trial.Sleeve, "check", return_value="synthetic") as original:
             self.assertIn("comparisons=7148", trial.receipt(text))
             original.assert_called_once_with(text)
             for old, new in (("7148", "3574"), ("0.000010000", "0.000500001"), ("-FootSurvey", ""),

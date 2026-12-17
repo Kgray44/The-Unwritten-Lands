@@ -26,6 +26,7 @@ class Stages(unittest.TestCase):
         root = patch.ObserverPatch.ViewTrial.ROOT
         expected = {"073": "4d29482732a4add056c50ad37740bbaae21ad7ab8f02928b6ef8605834a84366",
                     "074": "cd6cf44228b0495b4eb27258b68110586b7476b023a2587b12450ef0f5e77199"}
+        expected["075"] = expected["074"]
         self.assertEqual(sha256(delta.encode()).hexdigest(), expected[patch.verify_sources(root)])
         subprocess.run(["git", "apply", "--check", "--whitespace=error", "-"],
                        input=delta.encode(), cwd=root, check=True, timeout=10)

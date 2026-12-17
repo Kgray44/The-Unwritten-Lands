@@ -51,12 +51,15 @@ def verify_sources(root=Path(__file__).resolve().parents[3]):
     roots = sha256(read(base+"CoastRoots.h")).hexdigest() if digest == SOURCE_SETS["073"][0] else None
     version = source_set(digest, sha256(read(base+"Horizon.h")).hexdigest(), roots)
     if version == "074":
-        for name, expected in (
-            ("CoastWake.h", "dcfc4882026e730e30f739cda97574899310fbfea8257c5177f7ff994c874a06"),
-            ("CoastSteering.h", "98af2c0581157e915fe3d33166e9a9dbb0cb26a14388885cacf40391d3428411"),
-        ):
-            if sha256(read(base+name)).hexdigest() != expected:
-                raise ValueError("Review changed wake and steering dependencies")
+        if sha256(read(base+"CoastWake.h")).hexdigest() != "dcfc4882026e730e30f739cda97574899310fbfea8257c5177f7ff994c874a06":
+            raise ValueError("Review changed wake dependencies")
+        # Same meadow admission code. A held diagonal can change the input route.
+        version = {
+            "98af2c0581157e915fe3d33166e9a9dbb0cb26a14388885cacf40391d3428411": "074",
+            "b7be8b6210a322392dadf79a2c5f55cc56460e64ce2109d15b491b8b51087f4d": "075",
+        }.get(sha256(read(base+"CoastSteering.h")).hexdigest())
+        if version is None:
+            raise ValueError("Review changed steering dependencies")
     a, b = meadow.index(b"void AIsland::UpdateMeadow"), meadow.index(b"void AIsland::AddMeadowTile")
     if sha256(meadow[a:b]).hexdigest() != "3c0f6a485bdebdf9b3e02100f91d15ddbe5553f1179e578b859c3c62f6cd0cfe":
         raise ValueError("Review changed scheduling assumptions")

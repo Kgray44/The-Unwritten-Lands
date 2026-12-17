@@ -1,4 +1,4 @@
-"""Print one complete, editor-only 073 or 074 timing experiment. Never apply it."""
+"""Print one complete, editor-only 073–075 timing experiment. Never apply it."""
 import difflib
 from hashlib import sha1
 import sys

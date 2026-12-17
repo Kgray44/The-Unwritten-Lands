@@ -1,4 +1,4 @@
-"""Print a reviewed 074 FootSurvey-only diff, or check the extra receipt."""
+"""Print the 074–075 FootSurvey-only diff, or check the extra receipt on Sleeve."""
 import argparse
 import difflib
 from hashlib import sha1
@@ -8,7 +8,7 @@ import math
 import re
 import sys
 
-from Tools import FordReview
+from . import Sleeve
 from Tools.Performance.Meadow.MeadowPatch import once
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -99,7 +99,7 @@ def receipt(log):
     intervals, = re.findall(r"GENESIS_FORD continuous=(\d{1,5}) ", log)
     require(3000 < int(intervals) <= 3820 and int(count.split("=")[1]) == 2*int(intervals))
     require(float(peak.split("=")[1]) <= .0005)
-    return FordReview.check(log)+" "+count+" "+peak
+    return Sleeve.check(log)+" "+count+" "+peak
 
 
 if __name__ == "__main__":
