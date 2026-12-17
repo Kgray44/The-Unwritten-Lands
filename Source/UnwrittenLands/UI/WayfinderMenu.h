@@ -4,7 +4,7 @@
 #include "WayfinderPreferences.h"
 #include "Widgets/SCompoundWidget.h"
 
-enum class EFieldPage : uint8 { Home, Journal, Settings, Together, Confirm, Working, Receipt };
+enum class EFieldPage : uint8 { Home, Journal, Settings, Together, Confirm, Working, Receipt, Notes, Write, Read };
 
 enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier };
 
@@ -68,6 +68,13 @@ private:
     int32 HomeRow = 0;
     FWayfinderOptions Draft;
     void Settings();
+    void Notes();
+    void ComposeEditor(const TSharedRef<class SVerticalBox>& Book);
+    void SaveNote();
+    void FocusMenu();
+    int32 NotesOffset = 0;
+    FString DraftNote, CurrentNote, NoteError;
+    TSharedPtr<class SEditableTextBox> Editor;
     FString SaveError;
     EActiveTimerReturnType Reveal(double, float);
     double Opened = 0.;

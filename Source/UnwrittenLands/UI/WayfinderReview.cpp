@@ -23,6 +23,7 @@ void AWayfinderHUD::StartReview()
 bool AWayfinderHUD::ReviewStep(float)
 {
     const double Now = FPlatformTime::Seconds();
+    if (ReviewIndex == 0 && GetWorld()->GetTimeSeconds() < 2.5 && Now < ReviewAt + 60.) return true;
     if (Now < ReviewAt || FScreenshotRequest::IsScreenshotRequested()) return true;
     ReviewAt = Now + .65;
     auto Fail = [this](){
@@ -139,7 +140,7 @@ bool AWayfinderHUD::ReviewStep(float)
         break;
     case 16:
         if (!At(EFieldPage::Journal)) return Fail();
-        Key(EKeys::Down); Key(EKeys::Down); Key(EKeys::Enter);
+        Key(EKeys::Down); Key(EKeys::Down); Key(EKeys::Down); Key(EKeys::Enter);
         if (!Go(TEXT("Travel"))) return Fail();
         ReviewAt = Now + 1.4;
         break;

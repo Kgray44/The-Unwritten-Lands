@@ -123,6 +123,8 @@ void SWayfinderMenu::Compose()
         .StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left)
         [ SNew(STextBlock).Text(FText::FromString(Title)).Font(Type("Light", 43, -12)).ColorAndOpacity(Ivory) ] ] ];
     Rule();
+    Editor.Reset();
+    if (Page == EFieldPage::Write) ComposeEditor(Book);
     Highlights.Reset();
     Markers.Reset();
     Names.Reset();

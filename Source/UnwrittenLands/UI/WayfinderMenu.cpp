@@ -128,6 +128,7 @@ void SWayfinderMenu::BuildPage()
     case EFieldPage::Journal:
     {
         Title = TEXT("Explorer’s Journal");
+        Add(TEXT("Field notes"), [this]{ NotesOffset = 0; Show(EFieldPage::Notes); }, TEXT("Private"));
         Detail = TEXT("Waymarks are available in ordinary solo play.");
         if (Session->Solo())
         {
@@ -156,6 +157,11 @@ void SWayfinderMenu::BuildPage()
         Add(TEXT("Back"), [this]{ Back(); });
         break;
     }
+    case EFieldPage::Notes:
+    case EFieldPage::Write:
+    case EFieldPage::Read:
+        Notes();
+        break;
     case EFieldPage::Settings:
         Settings();
         break;
@@ -250,6 +256,12 @@ void SWayfinderMenu::Back()
     Pending = nullptr;
     if (Page == EFieldPage::Home) Session->HUD->CloseFieldMenu();
     else if (Page == EFieldPage::Confirm || Page == EFieldPage::Working) Show(ReturnTo, ReturnRow);
+    else if (Page == EFieldPage::Write || Page == EFieldPage::Read)
+    {
+        FocusMenu();
+        Show(EFieldPage::Notes);
+    }
+    else if (Page == EFieldPage::Notes) Show(EFieldPage::Journal);
     else Show(EFieldPage::Home, HomeRow);
 }
 
