@@ -37,6 +37,8 @@ def scan(lines):
     movement = []
     quit_frame = None
     final_tick_probe = None
+    slate_destroyed = 0
+    warnings_in_band = 0
     actor = None
     encounters = Counter()
     missed = set()
@@ -97,6 +99,11 @@ def scan(lines):
             markers.setdefault("quit", stamp)
         elif "LogExit: Exiting." in body:
             mark("exit", stamp)
+        elif "quit" in markers and body.startswith("LogSlate: Slate User Destroyed."):
+            slate_destroyed += 1
+            markers.setdefault("slate", stamp)
+        elif "quit" in markers and body.startswith("LogExit: Preparing to exit."):
+            mark("pre_exit", stamp)
         elif body.startswith("Log file closed,"):
             mark("closed", stamp)
             closed = True
@@ -141,6 +148,9 @@ def scan(lines):
         if wait := WAIT.search(body):
             # D3D12 doubles the warning threshold within a single outstanding wait.
             thresholds[region] = max(milliseconds(wait[1]), thresholds.get(region, 0.))
+            if "slate" in markers and "pre_exit" not in markers and body.startswith("LogD3D12RHI:"):
+                markers.setdefault("first_warning", stamp)
+                warnings_in_band += 1
         if hitch := HITCH.search(body):
             total, graphics, compute, precached = map(int, hitch.groups())
             # UE reads these atomics separately every 50 runtime creation hitches.
@@ -175,13 +185,25 @@ def scan(lines):
     def delta(a, b):
         return round((markers[b]-markers[a]).total_seconds()*1000, 3) if b in markers else None
 
+    # Optional log boundaries, never assume the entire gap is a PSO wait.
+    band = None
+    if (slate_destroyed == 1 and "pre_exit" in markers
+            and markers["quit"] <= markers["slate"] <= markers.get("first_warning", markers["pre_exit"])
+            <= markers["pre_exit"] <= markers["exit"]):
+        band = dict(request_to_slate_ms=delta("quit", "slate"),
+                    slate_to_pre_exit_ms=delta("slate", "pre_exit"),
+                    slate_to_first_pso_warning_ms=delta("slate", "first_warning"),
+                    pso_warning_messages=warnings_in_band,
+                    pre_exit_to_log_exit_ms=delta("pre_exit", "exit"))
+
     report = dict(schema=1, **facts, flags=sorted(flags), injected_forward=forward,
                   cache_state=None, control_ms=None, qualification="NOT RUN",
                   island_to_character_ms=delta("island", "character"),
                   load_end_to_init_ms=delta("loaded", "init"),
                   init_to_first_forward_probe_ms=delta("init", "motion"),
                   init_to_menu_probe_ms=delta("init", "menu_probe"),
-                  shutdown_ms=delta("quit", "exit"), floor_probes=len(movement), final_tick_probe=final_tick_probe,
+                  shutdown_ms=delta("quit", "exit"), shutdown_log_intervals=band,
+                  floor_probes=len(movement), final_tick_probe=final_tick_probe,
                   final_dx_cm=round(movement[-1]-movement[0], 3) if movement else None,
                   pso=dict(stable_cache_open_errors=cache_errors, disabled_d3d12_caches=sorted(disabled) or None,
                            new_pso_messages=dict(encounters) or None,

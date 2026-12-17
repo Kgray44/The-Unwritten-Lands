@@ -98,6 +98,23 @@ class TestArrival(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Incomplete forward movement"):
             scan(events)
 
+    def test_shutdown_intervals_are_bounded_by_markers(self):
+        events = list(capture())
+        self.assertIsNone(scan(events)[0]["shutdown_log_intervals"])
+        events.insert(-3, line(6020, "LogSlate: Slate User Destroyed."))
+        events.insert(-2, line(7000, "LogExit: Preparing to exit."))
+        events.insert(-2, line(7050, "LogD3D12RHI: Waited for PSO creation for 100.000000ms"))
+        data = scan(events)[0]["shutdown_log_intervals"]
+        self.assertEqual(data, dict(request_to_slate_ms=20, slate_to_pre_exit_ms=980,
+                                    slate_to_first_pso_warning_ms=440, pso_warning_messages=1,
+                                    pre_exit_to_log_exit_ms=500))
+        without_warning = [s for s in events if "Waited for" not in s]
+        gap = scan(without_warning)[0]["shutdown_log_intervals"]
+        self.assertIsNone(gap["slate_to_first_pso_warning_ms"])
+        self.assertEqual(gap["pso_warning_messages"], 0)
+        events.insert(-5, line(6030, "LogSlate: Slate User Destroyed."))
+        self.assertIsNone(scan(events)[0]["shutdown_log_intervals"])
+
     def test_missing_counters_not_zero(self):
         replay, _ = scan(capture(menu=True))
         self.assertIsNone(replay["pso"]["new_pso_messages"])
