@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(u.Paths.project_dir()).resolve() / "Source/Unwritten
 assert "-unattended" in args and "-ExplorerCourse" in args
 legacy = "-LegacyStride" in args
 import EmbodimentCourse as course
+from EmbodimentSupport import Supports
 
 
 class SameStride(course.Course):
@@ -39,6 +40,7 @@ class SameStride(course.Course):
         self.slip = []
         self.transition = []
         self.skipped = 0
+        self.supports = Supports()
         self.view_samples = set()
         assert self.motion and self.dress and self.gear
         # The comparison applies its settings before registering the component.
@@ -149,7 +151,10 @@ class SameStride(course.Course):
             self.pc.set_control_rotation(u.Rotator(roll=0, pitch=22, yaw=0))
         elif self.stage == 1 and elapsed >= .67:
             self.pc.set_control_rotation(u.Rotator(roll=0, pitch=-74, yaw=0))
-        if elapsed > (.62 if self.stage == 0 else .17):
+        measuring = elapsed > (.62 if self.stage == 0 else .17)
+        if not measuring:
+            self.supports.count = self.motion.contacts
+        if measuring:
             assert 759 < speed < 761
             assert bool(self.gear.near_body) == near
             assert self.dress.portrait.get_editor_property("owner_no_see") == near
@@ -172,6 +177,10 @@ class SameStride(course.Course):
             if near:
                 for name, loc in zip(("ball_l","ball_r"), bones):
                     assert (self.gear.near_body.get_socket_location(name)-loc).length() < .5
+            def xyz(v):
+                return v.x, v.y, v.z
+            self.supports.sample(now, self.motion.contacts, [xyz(v) for v in bones],
+                                 xyz(self.motion.last_support), xyz(self.motion.last_support_normal))
             if self.previous:
                 then, old = self.previous
                 self.skipped += int(not 0 < now-then < .05)
@@ -182,6 +191,11 @@ class SameStride(course.Course):
         if elapsed < duration:
             return
         assert self.samples and self.slip
+        self.supports.close()
+        tracks = [("LR"[foot], round(peak,2)) for foot,peak in self.supports.accepted]
+        u.log(f"EMBODY_SUPPORT stage={self.stage} peak_cm_50ms={tracks} "
+              f"short={self.supports.short} unresolved={self.supports.unresolved}")
+        self.supports = Supports()
         self.spans.append(statistics.median(self.samples))
         self.contacts.append(self.motion.contacts-self.plants)
         u.log(f"EMBODY_CADENCE stage={self.stage} near={near} speed={speed:.1f} rate={self.spans[-1]:.3f} "
