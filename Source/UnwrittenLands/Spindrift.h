@@ -53,5 +53,5 @@ private:
     };
     FRainStats RainStats;
     void Rainfall(const FVector& Eye,const FVector& Forward,const FVector& Wind,
-                  float Density,float Gust,float Illumination,float Delta);
+                  float Density,float Gust,float Illumination,float Delta,double Now);
 };
