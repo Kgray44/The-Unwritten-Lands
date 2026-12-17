@@ -126,6 +126,16 @@ def check(dt):
             assert not x.perform_gesture(pc, G.GREETING)
             assert not other_y.perform_gesture(client, G.WAVE)
             origin = b.get_actor_location()
+            if "-ExplorerShots" in args:
+                # In the disposable host view, frame both faces and keep
+                # the client camera untouched. No pawn rotation or teleport.
+                pc.toggle_clean_view()
+                arm = a.get_component_by_class(u.SpringArmComponent)
+                center = (origin-a.get_actor_location())*.5 + u.Vector(0,0,13)
+                quiet = u.PropertyAccessChangeNotifyMode.NEVER
+                arm.set_editor_property("target_offset", center, quiet)
+                arm.set_editor_property("target_arm_length", 266., quiet)
+                pc.set_control_rotation(u.Rotator(yaw=167., pitch=-5.))
             baseline = elevations()
             u.log(f"EMBODY_EXPRESSION resting_wrist_minus_shoulder_cm={baseline}")
             assert x.offer_greeting(pc, b)
@@ -182,7 +192,11 @@ def check(dt):
             assert x.accept_greeting(pc, x.expression.ticket)
             assert x.cancel_expression(pc, x.expression.ticket)
             assert x.can_express() and y.can_express()
+            if "-ExplorerShots" in args:
+                pc.set_control_rotation(u.Rotator(yaw=0.))
             assert x.perform_gesture(pc, G.WAVE) and y.perform_gesture(pc2, G.POINT)
+            if "-ExplorerShots" in args:
+                pc.set_control_rotation(u.Rotator(yaw=147., pitch=-3.))
             next_step("solo", 1.)
 
         elif stage == "solo":
@@ -200,6 +214,8 @@ def check(dt):
             assert all_are(G.IDLE)
             pc.set_control_rotation(u.Rotator(roll=0, pitch=12, yaw=30))
             assert x.perform_gesture(pc, G.LOOK) and y.perform_gesture(pc2, G.REST)
+            if "-ExplorerShots" in args:
+                pc.set_control_rotation(u.Rotator(yaw=191., pitch=-3.))
             next_step("rest", .95)
 
         elif stage == "rest":
