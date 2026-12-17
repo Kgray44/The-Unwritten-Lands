@@ -19,6 +19,29 @@ public:
     {
         Heading = {};
         Target = {};
+        Gap = false;
+    }
+
+    // Never emit movement on an empty sample. Remember the direction for
+    // one missing callback at a chord boundary, then forget it entirely.
+    void EmptySample()
+    {
+        if (Gap) Reset();
+        else Gap = true;
+    }
+
+    bool HasHeading() const { return Target.Forward!=0. || Target.Right!=0.; }
+
+    // On release only the previous full digital diagonal can still be in
+    // the movement buffer. Hold its heading once, never synthesize a step.
+    bool HoldDiagonal(double Forward, double Right, KeyboardDirection& Out)
+    {
+        if (Gap || Target.Forward==0. || Target.Right==0. ||
+            !(std::abs(Forward-std::copysign(1.,Target.Forward))<.0001 &&
+              std::abs(Right-std::copysign(1.,Target.Right))<.0001)) return false;
+        Gap=true;
+        Out=Heading;
+        return true;
     }
 
     // Signed digital axes (W-S, D-A). Leave speed and braking to movement.
@@ -33,6 +56,7 @@ public:
         constexpr double Diagonal = .7071067811865475244;
         const double Scale = Forward && Right ? Diagonal : 1.;
         const KeyboardDirection Next{Forward*Scale, Right*Scale};
+        Gap = false;
         // Compare raw intents too. A reversal mid-arc must never invent
         // a sideways turn while the filtered heading is catching up.
         const bool Starting = !Target.Forward && !Target.Right;
@@ -57,5 +81,6 @@ public:
 private:
     KeyboardDirection Heading;
     KeyboardDirection Target;
+    bool Gap = false;
 };
 }
