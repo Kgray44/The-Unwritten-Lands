@@ -5,6 +5,7 @@
 #include "Engine/Canvas.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/GameViewportClient.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "CanvasItem.h"
 #if __has_include("../Camera/FreeGazeCamera.h")
@@ -101,6 +102,10 @@ void UFieldCamera::EndGaze()
 bool UFieldCamera::Acquire(AHorizonController& PC)
 {
     if (!PC.PlayerCameraManager || Trial.IsValid()) return false;
+    CanvasOwner=GetWorld()->GetGameViewport();
+    if (!CanvasOwner.IsValid()) return false;
+    BeforeHUD=CanvasOwner->OnBeginDraw().AddUObject(this,&UFieldCamera::BeginFinderFrame);
+    AfterHUD=CanvasOwner->OnDrawn().AddUObject(this,&UFieldCamera::EndFinderFrame);
     if (FParse::Param(FCommandLine::Get(),TEXT("FreeGaze"))) return Gaze(PC,true);
     RestoreThird=!PC.LocalWalkState().bFirstPerson;
     if (RestoreThird) PC.ToggleView();
@@ -112,8 +117,35 @@ bool UFieldCamera::Acquire(AHorizonController& PC)
     return true;
 }
 
+// Scoped to a single draw, so changes to the saved clean-view preference
+// between frames (P) and the help overlay (H) remain authoritative.
+void UFieldCamera::BeginFinderFrame()
+{
+    auto* PC=Driver.Get();
+    if (!PC || !Looking() || !CanvasOwner.IsValid() || PC->GetGameInstance()->GetLocalPlayers().Num()!=1) return;
+    auto* HUD=Cast<AWaymarkHUD>(PC->GetHUD());
+    if (HUD && !HUD->GuideOpen && !HUD->CleanView && HUD->CaptureFrame!=GFrameCounter)
+    {
+        Suppressed=HUD;
+        HUD->CleanView=true;
+    }
+}
+
+void UFieldCamera::EndFinderFrame()
+{
+    if (Suppressed.IsValid()) Suppressed->CleanView=false;
+    Suppressed.Reset();
+}
+
 void UFieldCamera::Release()
 {
+    EndFinderFrame();
+    if (CanvasOwner.IsValid())
+    {
+        CanvasOwner->OnBeginDraw().Remove(BeforeHUD);
+        CanvasOwner->OnDrawn().Remove(AfterHUD);
+        CanvasOwner.Reset();
+    }
     EndGaze();
     auto* PC=Driver.Get();
     if (Trial.IsValid())
@@ -233,7 +265,7 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
     auto* PC=Driver.Get();
     auto* Overlay=Cast<AWaymarkHUD>(HUD);
     if (!PC || !Canvas || !Overlay || PC->GetHUD()!=HUD || !PC->GetLocalPlayer() ||
-        PC->GetGameInstance()->GetLocalPlayers().Num()!=1 || Overlay->CleanView || Overlay->GuideOpen ||
+        PC->GetGameInstance()->GetLocalPlayers().Num()!=1 || (Overlay->CleanView && Suppressed.Get()!=Overlay) || Overlay->GuideOpen ||
         Overlay->CaptureFrame==GFrameCounter || (Looking() && Display==2) ||
         FScreenshotRequest::IsScreenshotRequested() || PC->bShowMouseCursor || !GEngine) return;
     const float W=Canvas->SizeX,H=Canvas->SizeY;

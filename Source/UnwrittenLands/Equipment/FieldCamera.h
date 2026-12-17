@@ -123,7 +123,11 @@ private:
     TWeakObjectPtr<AHorizonController> Driver;
     TWeakObjectPtr<UFieldOpticalTrial> Trial;
     TWeakObjectPtr<UFieldGripTrial> Hands;
-    FDelegateHandle DrawHandle, RenderHandle;
+    FDelegateHandle DrawHandle, RenderHandle, BeforeHUD, AfterHUD;
+    TWeakObjectPtr<class UGameViewportClient> CanvasOwner;
+    TWeakObjectPtr<class AWaymarkHUD> Suppressed;
+    void BeginFinderFrame();
+    void EndFinderFrame();
     TSet<FKey> Latched;
     uint32 Prediction = 0;
     uint64 ShutterFrame = 0;

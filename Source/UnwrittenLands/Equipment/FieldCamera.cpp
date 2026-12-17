@@ -134,7 +134,9 @@ void UFieldCamera::DriverChanged(APawn*,AController*,AController*)
     ++Prediction;
     PendingId=0;
     PendingPath.Reset();
-    Draft={};
+    Draft=FFieldPrint{};
+    UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
+    RenderHandle.Reset();
     Lens={};
     VerifiedPrints=Display=0;
     MessageUntil=0.;
