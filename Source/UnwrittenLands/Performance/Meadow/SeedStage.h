@@ -20,6 +20,12 @@ struct FSeedRequest
     float Radius, Relief, Cover;
     bool FollowSlope, InspectBed;
     bool operator==(const FSeedRequest&) const = default;
+
+    bool Supported() const
+    {
+        return Epoch && Serial && (Version == 2 || Version == 3) && (Version == 3 || !InspectBed)
+            && std::isfinite(Radius) && std::isfinite(Relief) && Cover >= 0.f && Cover <= 4.f;
+    }
 };
 
 struct FPoint
@@ -58,10 +64,7 @@ public:
     static std::optional<FSeedStage> Capture(FSeedRequest Key, std::size_t VertexCount,
         GridReader ReadPosition, BedReader ReadBed)
     {
-        if (!Key.Epoch || !Key.Serial || VertexCount < 257 * 257 ||
-            (Key.Version != 2 && Key.Version != 3) || (Key.Version == 2 && Key.InspectBed) ||
-            !std::isfinite(Key.Radius) || !std::isfinite(Key.Relief) ||
-            !(Key.Cover >= 0.f && Key.Cover <= 4.f)) return {};
+        if (!Key.Supported() || VertexCount < 257 * 257) return {};
 
         FSeedStage Copy;
         Copy.Request = Key;
