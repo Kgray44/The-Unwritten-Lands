@@ -108,6 +108,48 @@ def tick(dt):
             cmd("Input.+key RightMouseButton")
             cmd("r.ScreenPercentage 135")
         assert first == pawn
+        if "-smilereel" in args:
+            assert portrait_override=="M_SmileFace" and "-explorerbody" in args
+            face = wardrobe.portrait.get_material(0)
+            control = "-smilecontrol" in args
+            if index==-72:
+                assert abs(face.get_scalar_parameter_value("SmileLiftCm")-.08)<.0001
+                if control:
+                    face.set_scalar_parameter_value("SmileLiftCm",0.)
+            if index==-60:
+                cmd("Wanderer detail")
+            if index==18:
+                cmd("Wanderer pose")
+            if index>=0:
+                assert abs(now-last-1./24.)<.003
+                assert pc.get_view_target()==pawn and abs(arm.get_editor_property("target_arm_length")-69.)<.01
+                fov = pawn.get_component_by_class(u.CameraComponent).get_editor_property("field_of_view")
+                assert abs(fov-45.)<.01 and wardrobe.portrait.get_material(0)==face
+                assert abs(wardrobe.convergence_degrees-math.degrees(math.atan(3.046/69.)))<.01
+                lift = face.get_scalar_parameter_value("SmileLiftCm")
+                assert abs(lift-(0. if control else .08))<.0001
+                drive = face.get_vector_parameter_value("FaceMotion")
+                assert abs(wardrobe.greeting_smile-drive.g)<.001
+                if index==192:
+                    assert len(samples)==192 and abs(now-start-11.)<.004
+                    assert expression.can_express() and max(samples[:18])<.02
+                    assert min(samples[48:140])>.96 and max(samples[-12:])<.04
+                    cmd("Input.-key RightMouseButton")
+                    cmd("Wanderer follow")
+                    assert arm.get_editor_property("target_arm_length")>140.
+                    finish(f"PASS smile frames=192 elapsed=8.000 lift={lift:.3f}")
+                    return
+                if 18<=index<159:
+                    assert expression.expression.gesture==u.ExplorerGesture.PORTRAIT
+                    assert expression.expression.partner is None
+                phase = (now+face.get_vector_parameter_value("Gaze").b)%13.7
+                samples.append(drive.g)
+                u.log(f"EMBODY_SMILE frame={index} phase={phase:.4f} weight={drive.g:.4f} "
+                      f"squint={drive.r:.4f} fov={fov:.2f} lift={lift:.3f}")
+                cmd("Shot")
+            last = now
+            index += 1
+            return
         if index == 56:
             assert coast.select_face(3)
         if index == 102:
