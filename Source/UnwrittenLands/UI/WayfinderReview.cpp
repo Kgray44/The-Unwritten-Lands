@@ -1,0 +1,174 @@
+#include "WayfinderHUD.h"
+#if WITH_EDITOR
+#include "WayfinderMenu.h"
+#include "Containers/Ticker.h"
+#include "Engine/World.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
+
+void AWayfinderHUD::StartReview()
+{
+    FString Dir;
+    if (GetWorld()->WorldType != EWorldType::Game || GetNetMode() != NM_Standalone ||
+        !FParse::Param(FCommandLine::Get(), TEXT("WayfinderReview")) ||
+        !FParse::Param(FCommandLine::Get(), TEXT("unattended")) ||
+        !FParse::Param(FCommandLine::Get(), TEXT("WaymarkTest")) ||
+        !FParse::Value(FCommandLine::Get(), TEXT("UserDir="), Dir) ||
+        !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-"))) return;
+    ReviewAt = FPlatformTime::Seconds() + 3.;
+    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &AWayfinderHUD::ReviewStep), .1f);
+}
+
+bool AWayfinderHUD::ReviewStep(float)
+{
+    const double Now = FPlatformTime::Seconds();
+    if (Now < ReviewAt || FScreenshotRequest::IsScreenshotRequested()) return true;
+    ReviewAt = Now + .65;
+    auto Fail = [this](){
+        UE_LOG(LogTemp, Error, TEXT("WAYFINDER FAIL step=%d"), ReviewIndex);
+        FPlatformMisc::RequestExit(false);
+        return false;
+    };
+    if (!Session || !Session->PC.IsValid() || !Session->IsReady()) return Fail();
+    auto* PC = Session->PC.Get();
+    auto* Island = Session->Island();
+    auto Key = [](FKey K){
+        const FKeyEvent Event(K, FModifierKeysState(), 0, false, 0, 0);
+        FSlateApplication::Get().ProcessKeyDownEvent(Event);
+        FSlateApplication::Get().ProcessKeyUpEvent(Event);
+    };
+    auto Shot = [](const FString& Label){
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/(Label+TEXT(".png")), true, false);
+    };
+    auto At = [this](EFieldPage Page){ return Menu && Menu->Page == Page; };
+    auto Go = [this, Key](const FString& Label){
+        if (!Menu) return false;
+        const int32 Index = Menu->Rows.IndexOfByPredicate([&](const FFieldRow& Row){ return Row.Label == Label; });
+        if (Index < 0 || !Menu->Rows[Index].Execute) return false;
+        for (int32 N=0; Menu && Menu->Focus != Index && N<10; ++N) Key(EKeys::Down);
+        if (!Menu || Menu->Focus != Index) return false;
+        Key(EKeys::Enter);
+        return true;
+    };
+    UE_LOG(LogTemp, Display, TEXT("WAYFINDER step=%d page=%d focus=%d keyboard=%d cursor=%d pause=%d"),
+        ReviewIndex, Menu ? int32(Menu->Page) : -1, Menu ? Menu->Focus : -1,
+        Menu && Menu->HasKeyboardFocus(), PC->bShowMouseCursor, PC->IsPaused());
+    if (FParse::Param(FCommandLine::Get(), TEXT("FiveFaces")))
+    {
+        const int32 Face = ReviewIndex / 4;
+        if (Face == 5)
+        {
+            UE_LOG(LogTemp, Display, TEXT("WAYFINDER PASS five faces"));
+            FPlatformMisc::RequestExit(false);
+            return false;
+        }
+        switch (ReviewIndex % 4)
+        {
+        case 0:
+            if (Menu || !Island->IsShowcase()) return Fail();
+            Island->TransitionSeconds = 1.f;
+            if (!Island->SelectFace(Face)) return Fail();
+            if (Face == 0) PC->NextReferenceView();
+            if (Face == 4) for (int32 I=0; I<5; ++I) PC->NextReferenceView();
+            ReviewAt = Now + 3.;
+            break;
+        case 1: OpenFieldMenu(); break;
+        case 2:
+            if (!At(EFieldPage::Home) || Menu->Rows[1].Execute || Menu->Rows[2].Execute) return Fail();
+            Shot(FString::Printf(TEXT("Face%d"), Face+1));
+            break;
+        case 3: CloseFieldMenu(); break;
+        }
+        ++ReviewIndex;
+        return true;
+    }
+    switch (ReviewIndex)
+    {
+    case 0:
+        if (!At(EFieldPage::Home) || !Menu->HasKeyboardFocus() || PC->IsPaused() ||
+            Menu->Rows[1].Execute || !PC->WaymarkPage(0,1).IsEmpty()) return Fail();
+        FirstWorld = Island->WorldId;
+        Shot(TEXT("Front"));
+        break;
+    case 1:
+        Key(EKeys::Gamepad_DPad_Down);
+        if (!Menu || Menu->Focus != 2) return Fail();
+        Key(EKeys::Gamepad_FaceButton_Bottom);
+        if (!At(EFieldPage::Confirm) || Menu->Focus != 0) return Fail();
+        break;
+    case 2: Shot(TEXT("Confirm")); break;
+    case 3:
+        Key(EKeys::Gamepad_FaceButton_Right);
+        if (!At(EFieldPage::Home) || Menu->Focus != 2 || Island->WorldId != FirstWorld) return Fail();
+        if (!Go(TEXT("Settings"))) return Fail();
+        break;
+    case 4: Shot(TEXT("Settings")); break;
+    case 5:
+        if (!Go(TEXT("Field display")) || !Go(TEXT("Field display")) || !Go(TEXT("Interface size"))
+            || !Go(TEXT("High contrast")) || !Go(TEXT("Reduce menu motion"))) return Fail();
+        break;
+    case 6: Shot(TEXT("Contrast")); break;
+    case 7:
+        if (!Go(TEXT("Apply")) || !At(EFieldPage::Home) || Session->Preferences->Options.Mode != EWayfinderMode::Expedition) return Fail();
+        Key(EKeys::Escape);
+        if (Menu || PC->bShowMouseCursor) return Fail();
+        break;
+    case 8: Shot(TEXT("Expedition")); break;
+    case 9:
+        Key(EKeys::F10);
+        break;
+    case 10:
+        if (!At(EFieldPage::Home) || !PC->IsPaused() || !Go(TEXT("The Explorer’s Journal"))) return Fail();
+        break;
+    case 11:
+        if (!Go(TEXT("Save this spot"))) return Fail();
+        break;
+    case 12:
+        if (!At(EFieldPage::Receipt) || !PC->LocalWalkState().bJourneySucceeded || !Go(TEXT("View journal"))) return Fail();
+        break;
+    case 13: Shot(TEXT("Journal")); break;
+    case 14:
+        Key(EKeys::Escape);
+        if (!Go(TEXT("Begin New Journey")) || !Go(TEXT("Begin New Journey"))) return Fail();
+        ReviewAt = Now + 1.5;
+        break;
+    case 15:
+        if (!At(EFieldPage::Receipt) || !PC->LocalWalkState().bJourneySucceeded || FirstWorld == Island->WorldId ||
+            PC->WaymarkPage(0,3).Num() != 2 || !Go(TEXT("View journal"))) return Fail();
+        break;
+    case 16:
+        if (!At(EFieldPage::Journal)) return Fail();
+        Key(EKeys::Down); Key(EKeys::Down); Key(EKeys::Enter);
+        if (!Go(TEXT("Travel"))) return Fail();
+        ReviewAt = Now + 1.4;
+        break;
+    case 17:
+        if (FirstWorld != Island->WorldId || !PC->LocalWalkState().bJourneySucceeded) return Fail();
+        Key(EKeys::Escape);
+        if (!Go(TEXT("Continue Journey")) || !Go(TEXT("Travel"))) return Fail();
+        ReviewAt = Now + 1.5;
+        break;
+    case 18:
+        if (FirstWorld == Island->WorldId || !PC->LocalWalkState().bJourneySucceeded) return Fail();
+        Key(EKeys::Escape);
+        if (!Go(TEXT("Journey Together"))) return Fail();
+        break;
+    case 19: Shot(TEXT("Session")); break;
+    case 20:
+        Key(EKeys::Escape);
+        if (!Go(TEXT("Exit")) || !At(EFieldPage::Confirm)) return Fail();
+        Key(EKeys::Escape); Key(EKeys::Escape);
+        if (Menu || PC->bShowMouseCursor || PC->IsPaused()) return Fail();
+        PC->ToggleCleanView();
+        break;
+    case 21: Shot(TEXT("Clean")); break;
+    default:
+        UE_LOG(LogTemp, Display, TEXT("WAYFINDER PASS actions"));
+        FPlatformMisc::RequestExit(false);
+        return false;
+    }
+    ++ReviewIndex;
+    return true;
+}
+#endif

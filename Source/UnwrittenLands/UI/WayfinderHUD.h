@@ -50,4 +50,18 @@ private:
     void PossessionChanged(APawn*);
     void ReleaseMenu(bool RestoreFocus);
     FTimerHandle ArrivalTimer;
+    void DrawInstruments();
+    void SampleField();
+    double NextSample = 0.;
+    TArray<FString> Readings;
+    FVector GustLevels = FVector::ZeroVector;
+    float WindAngle = 0.f;
+    bool HasWind = false;
+#if WITH_EDITOR
+    void StartReview();
+    bool ReviewStep(float Dt);
+    int32 ReviewIndex = 0;
+    double ReviewAt = 0.;
+    FGuid FirstWorld;
+#endif
 };

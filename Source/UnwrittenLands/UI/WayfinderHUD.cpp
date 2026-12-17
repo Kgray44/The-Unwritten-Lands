@@ -30,6 +30,9 @@ void AWayfinderHUD::BeginPlay()
     Session->Preferences->ReadProfile();
 
     OwnerPC->GetOnNewPawnNotifier().AddUObject(this, &AWayfinderHUD::PossessionChanged);
+#if WITH_EDITOR
+    StartReview();
+#endif
     EnableInput(OwnerPC);
     if (InputComponent)
     {
@@ -115,7 +118,9 @@ void AWayfinderHUD::PossessionChanged(APawn*)
 
 void AWayfinderHUD::DrawHUD()
 {
-    if (!Menu) Super::DrawHUD();
+    if (Menu) return;
+    Super::DrawHUD();
+    if (Session && !CleanView && CaptureFrame != GFrameCounter) DrawInstruments();
 }
 
 AIsland* FWayfinderSession::Island() const
