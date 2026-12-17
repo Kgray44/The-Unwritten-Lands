@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from . import FoamWetness as trial
+from . import FoamProof
 
 
 def source(name):
@@ -12,6 +13,13 @@ def source(name):
 
 
 class FoamWetnessTests(unittest.TestCase):
+    def test_transport_replay(self):
+        source_text = FoamProof.source()
+        self.assertNotIn("// @", source_text)
+        self.assertEqual(source_text.count("++Calls;"), 1)
+        self.assertEqual(sha256(source_text.encode()).hexdigest(),
+                         "552835f112a58b909d7697229656869d0e11c4a1cd7ff747337d96ba4236814b")
+
     def test_complete_reviewed_diff(self):
         delta = trial.patch()  # Includes git apply --check --whitespace=error.
         self.assertEqual([s for s in delta.splitlines() if s.startswith("+++ ")],
