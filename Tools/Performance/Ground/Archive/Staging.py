@@ -15,6 +15,7 @@ def compare(verify, audits, *, scratch=None):
     """Retain both worlds separately. Exclude the hash verification run times."""
     check(len(verify) == 2 and len(audits) <= 24 and len(audits) % 2 == 0)
     all_runs = [*verify, *audits]
+    check(len({(x["recipe"], x["material"]) for x in all_runs}) == 1)
     check(len({x["started"] for x in all_runs}) == len(all_runs))
     check(len({(x["bed"], x["channel"]) for x in all_runs}) == 1)
     check(all(tuple(x["roles"]) == ROLES and x["shingle_count"] == 1507 for x in all_runs))
@@ -54,7 +55,8 @@ def compare(verify, audits, *, scratch=None):
                     state_codes=[[row["roles"][role]["body_registered"], row["roles"][role]["body_section"]]
                                  for row in ordered])
 
-    return dict(route="Windward v3 BedFingerprint, fixed 30 Hz PIE",
+    return dict(route=f"Windward v{verify[0]['recipe']} BedFingerprint, fixed 30 Hz PIE",
+                material=verify[0]["material"],
                 coast_shots_flag=True, screenshot_receipts=0,
                 observations=len(all_runs), warning_records=sum(r["warnings"] for r in all_runs),
                 matched=["ground_section", "ocean_section", "bed", "channel"],

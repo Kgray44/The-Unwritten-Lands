@@ -24,6 +24,7 @@ def current(frame, total, preview, stage, mode):
 def fingerprint(stage, mode, day):
     command = ("-meadowaudit -unattended -nosound "+g.BED_FLAGS.replace("-coastshots", "-CoastShots")+
                ' -ExecCmds="py CreekReview.py" -Ground'+mode.title()+("" if stage else " -GroundImmediate"))
+    command = command.replace("-glintsaved", "-GlintSaved")
     hdr = header(False).split("LogInit: Command Line: ")[0]+"LogInit: Command Line: "+command+"\n"
     return (hdr+event(0, 'Cmd: MAP LOAD FILE="private/L_Windward.umap"') +
             current(0, 117, True, stage, mode) +
@@ -76,7 +77,7 @@ class StagingTests(unittest.TestCase):
     def test_reject_mixed_commands_bad_probe_or_shots(self):
         sample = fingerprint(0, "audit", 3)
         for old, new in (("GroundImmediate", "GroundStage"), ("GroundAudit", "GroundVerify"),
-                         ("-glintsaved", "-glintsaved -ReachTerms"), ("-CoastShots", "-CoastShots -FaceShots"),
+                         ("-GlintSaved", "-GlintSaved -ReachTerms"), ("-CoastShots", "-CoastShots -FaceShots"),
                          ("-fps=30", "-fps=60"), ("RILL recipe", "RILL other"),
                          ("width_cm=140..550", "width_cm=140..540"), ("scope_ms=211", "scope_ms=101"),
                          ("body_section=3", "body_section=1"), ("bytes_section=200", "bytes_section=0"),
@@ -92,6 +93,25 @@ class StagingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse(fingerprint(0, "verify", 3), "audit")
 
+    def test_reference_version_and_saved_material(self):
+        def v4(stage, day):
+            return (fingerprint(stage, "verify", day).replace("65c76b9b", "6670f321")
+                    .replace("84.0, 3)", "84.0, 4)").replace("-GlintSaved", "-StormGlintSaved"))
+        runs = [parse(v4(i, 3+i), "verify") for i in (0, 1)]
+        result = Staging.compare(runs, [])
+        self.assertIn("v4", result["route"])
+        self.assertEqual(result["material"], "Storm")
+        for first in (self.verify[0], dict(runs[0], material="Glints")):
+            with self.assertRaises(ValueError):
+                Staging.compare([first, runs[1]], [])
+        valid = v4(1, 3)
+        for token in ("-GlintSaved", "-StormGlintSaved -GlintSaved", "-stormglintsaved", ""):
+            with self.assertRaises(ValueError):
+                parse(valid.replace("-StormGlintSaved", token), "verify")
+        for text in (valid.replace("84.0, 4)", "84.0, 3)"), valid.replace("6670f321", "65c76b9b", 1)):
+            with self.assertRaises(ValueError):
+                parse(text, "verify")
+
     def test_ordinary_pair_and_packaged_are_distinct(self):
         # Ordinary editor runs have the layout marker, packaged Smoke does not.
         original = pair().replace("1517", "1507").replace("reverse=309", "reverse=301")
@@ -101,6 +121,13 @@ class StagingTests(unittest.TestCase):
         game = smoke("").replace("1517", "1507").replace("reverse=309", "reverse=301")
         pair_report, smoke_report = [g.parse(log, current=True) for log in (original, game)]
         self.assertEqual(len(g.compare(pair_report, smoke_report)["roles"]), 4)
+        v4_pair, v4_smoke = [g.parse(s.replace("65c76b9b", "6670f321"), current=True) for s in (original, game)]
+        self.assertEqual(g.compare(v4_pair, v4_smoke)["recipe"], 4)
+        with self.assertRaises(ValueError):
+            g.compare(pair_report, v4_smoke)
+        for flag in ("-CreekLensPair", "-RillIndexStock", "-ReachImmediate", "-GlintControl", "-PipelineAudit"):
+            with self.assertRaises(ValueError):
+                g.parse(original.replace("-pairaudit", "-pairaudit "+flag), current=True)
         for bad in (original.replace(event(1, g.LAYOUT), ""), game.replace("301", "309"),
                     original.replace("-pairaudit", "-pairaudit -GroundImmediate")):
             with self.assertRaises(ValueError):

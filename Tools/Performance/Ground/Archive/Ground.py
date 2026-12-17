@@ -52,7 +52,11 @@ def identity(lines, mode, *, bed=False, current=False, scratch=None):
     check(binary in ("UnrealEditor.exe", "UnwrittenLands.exe"))
     check(launch("LogInit: Build Configuration: ") == "Development")
     check(launch("LogInit: Engine Version: ").split("+")[0] == "5.9.0-61469031")
-    command = launch("LogInit: Command Line: ").lower()
+    raw_command = launch("LogInit: Command Line: ")
+    command = raw_command.lower()
+    check(not any(token in command for token in ("-creeklenspair", "-rillindex", "-glintcontrol",
+                                                 "-pipelineaudit", "-pairedmoon", "-cleartrial", "-opaquetrial",
+                                                 "-cloudbudget", "-nocloudshadow")))
     smoke = binary == "UnwrittenLands.exe"
     required = SMOKE_FLAGS if smoke else PAIR_FLAGS
     script = "input.+key w" if smoke else "py companion.py"
@@ -62,10 +66,14 @@ def identity(lines, mode, *, bed=False, current=False, scratch=None):
     check(experiments == ([] if scratch is None else ["-arrival"+scratch]))
     check(not any(f.strip('"').startswith(("-reach", "-budgetprobe", "-creekflowpair", "-cloudprelude",
                                          "-cloudmips", "-soilarm", "-viewaudit")) for f in flags))
+    material = None
     if bed:
         check(not smoke and mode in ("verify", "audit") and current)
-        required, script = BED_FLAGS, "py creekreview.py"
-        allowed = set((BED_FLAGS+" -unattended -nosound -meadowaudit -nosplash -nolivecoding -nop4 "
+        water = [v for v in raw_command.split() if "glintsaved" in v.lower()]
+        check(water in (["-GlintSaved"], ["-StormGlintSaved"]))
+        material = "Storm" if water == ["-StormGlintSaved"] else "Glints"
+        required, script = BED_FLAGS.replace("-glintsaved", water[0].lower()), "py creekreview.py"
+        allowed = set((required+" -unattended -nosound -meadowaudit -nosplash -nolivecoding -nop4 "
                        "-norestoreopenassets -nosourcecontrol -noautorecompile -groundimmediate -ground"+mode).split())
         if scratch:
             allowed.add("-arrival"+scratch)
@@ -86,7 +94,7 @@ def identity(lines, mode, *, bed=False, current=False, scratch=None):
                   "/Content/Paks/UnwrittenLands-Windows" + suffix in line for line in lines) == int(smoke))
     stage = "-groundimmediate" not in trials if current and mode else "-groundstage" in trials
     check(not scratch or stage)
-    return smoke, "-groundlayout" in trials, stage
+    return smoke, "-groundlayout" in trials, stage, material
 
 
 def parse(text, *, mode=None, current=False, bed=False, scratch=None):
@@ -98,9 +106,14 @@ def parse(text, *, mode=None, current=False, bed=False, scratch=None):
     lines = text.rstrip().splitlines()
     check("GENESIS_CHANNEL_" not in text)
     check(lines and sum(l.startswith("Log file open,") for l in lines) == 1)
-    smoke, layout, stage = identity(lines, mode, bed=bed, current=current, scratch=scratch)
+    smoke, layout, stage, material = identity(lines, mode, bed=bed, current=current, scratch=scratch)
+    check(not re.search(r"GENESIS_(?:RILL_INDEX|PAIR_CONTROL|LENS|PIPELINE)", text, re.I))
     check(text.count("GENESIS_ARRIVAL") == (2 if scratch else 0))
     count = 1 if smoke else 2 if bed else 3
+    islands = re.findall(r"GENESIS_ISLAND digest=(65c76b9b|6670f321) ", text)
+    check(len(islands) == count and len(set(islands)) == 1)
+    recipe = 3 if islands[0] == "65c76b9b" else 4
+    check(recipe == 3 or (current and (not bed or material == "Storm")))
     check(text.count("GENESIS_GROUND_") == count*int(bool(mode))*(1+int(layout)))
     check("GENESIS_REACH" not in text and "GENESIS_BANK_PAIR" not in text)
     if current:
@@ -153,7 +166,7 @@ def parse(text, *, mode=None, current=False, bed=False, scratch=None):
         sea = milliseconds(same(r"GENESIS_SEA vertices=81192 triangles=161358 depth_m=5\.00 build_ms=" + MS)[1])
         for batch in ("SM_FirNanite count=7342", "SM_BoulderFit count=3128"):
             same("GENESIS_GROVE " + batch + " placement_ms=" + MS + " register_ms=" + MS)
-        same("GENESIS_ISLAND digest=65c76b9b vertices=66049 sample_ms=" + MS +
+        same(f"GENESIS_ISLAND digest={islands[0]} vertices=66049 sample_ms=" + MS +
              " collision_ms=" + MS + " total_ms=" + MS)
         item = next(builds, None)
         check(item and len(item["batches"]) == 2)
@@ -209,7 +222,7 @@ def parse(text, *, mode=None, current=False, bed=False, scratch=None):
         take(r"LogWorld: Bringing World .+/UEDPIE_0_L_Windward\.L_Windward up for play .*")
         game = build("pie_solo")
         pawn, _, _ = take(r"GENESIS_EXPLORER installed pawn=BP_ThirdPersonCharacter_C_\d+ role=3")
-        ready, _, _ = take(r"GENESIS_RILL recipe \(1166, 512\.0, 84\.0, 3\)")
+        ready, _, _ = take(rf"GENESIS_RILL recipe \(1166, 512\.0, 84\.0, {recipe}\)")
         check(0 < game <= pawn <= ready)
         def at_check(pattern):
             frame, _, match = take(pattern)
@@ -250,9 +263,10 @@ def parse(text, *, mode=None, current=False, bed=False, scratch=None):
     take(r"LogExit: Exiting\.")
     take(r"Log file closed, \d\d/\d\d/\d\d \d\d:\d\d:\d\d")
     check(next(records, None) is None and next(builds, None) is None and lines[-1].endswith(events[-1][0]))
-    report = dict(shingle_count=shingles.pop(), roles=roles, warnings=text.count(": Warning:"))
+    report = dict(recipe=recipe, shingle_count=shingles.pop(), roles=roles, warnings=text.count(": Warning:"))
     if bed:
-        report.update(bed=bed_hash, channel=channel_hash, started=events[0][2], scratch=scratch, allocations=allocations)
+        report.update(bed=bed_hash, channel=channel_hash, started=events[0][2], scratch=scratch,
+                      allocations=allocations, material=material)
     if mode:
         report.update(mode=mode, layout=layout, stage=stage)
     return report
@@ -295,13 +309,15 @@ def read(path, *, mode=None, current=False, bed=False, scratch=None):
 
 def compare(first, second):
     check("mode" not in first and "mode" not in second)
+    check(first["recipe"] == second["recipe"])
     check(first["shingle_count"] == second["shingle_count"] and first["roles"].keys().isdisjoint(second["roles"]))
-    return dict(shingle_count=first["shingle_count"], roles={**first["roles"], **second["roles"]},
+    return dict(recipe=first["recipe"], shingle_count=first["shingle_count"], roles={**first["roles"], **second["roles"]},
                 warnings=first["warnings"] + second["warnings"])
 
 
 def verify(first, second):
     check(first["mode"] == second["mode"] == "verify")
+    check(first["recipe"] == second["recipe"] and first.get("material") == second.get("material"))
     check(not first["stage"] and not first["layout"] and (second["stage"] or second["layout"]))
     check(first["shingle_count"] == second["shingle_count"] and first["roles"] == second["roles"])
     return dict(matched=list(first["roles"]), layout=second["layout"], stage=second["stage"],

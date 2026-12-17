@@ -9,8 +9,8 @@ ROOT = Path(__file__).resolve().parents[4]
 SOURCE = Path("Source/UnwrittenLands")
 ISLAND = SOURCE/"Island.cpp"
 HEADER = SOURCE/"Performance/Arrival/Scratch.h"
-PINS = {ISLAND: "7191e623379e2529ce585eeb7d2245e601fcc23b",
-        SOURCE/"Performance/Ground/GroundProbe.h": "5f3ef4189425b82bc12db080001583ac425b709f"}
+PINS = {ISLAND: {"7191e623379e2529ce585eeb7d2245e601fcc23b", "c2b5d896a65407fc0576c11a64329c9e4f620dff"},
+        SOURCE/"Performance/Ground/GroundProbe.h": {"5f3ef4189425b82bc12db080001583ac425b709f"}}
 # The 5.9 implementation forwards the normals and uses +Z without a matching array.
 # Review both fallback semantics and FVector::UpVector after any engine revision.
 ENGINE = {
@@ -32,7 +32,7 @@ struct FArrivalAudit : FScratch
         const auto* Args=FCommandLine::Get();
         if (!Probe.Stage || !FParse::Param(Args,TEXT("unattended")) ||
             !FParse::Param(Args,TEXT("CreekReview")) || !FParse::Param(Args,TEXT("BedFingerprint")) ||
-            !FParse::Param(Args,TEXT("GlintSaved")) ||
+            FParse::Param(Args,TEXT("GlintSaved"))==FParse::Param(Args,TEXT("StormGlintSaved")) ||
             FParse::Param(Args,TEXT("GroundVerify"))==FParse::Param(Args,TEXT("GroundAudit"))) return;
         const bool Control=FParse::Param(Args,TEXT("ArrivalControl"));
         const bool Skip=FParse::Param(Args,TEXT("ArrivalNormals"));
@@ -92,7 +92,7 @@ def read_sources(root):
     sources = {}
     for name, expected in PINS.items():
         raw = (root/name).read_text(encoding="utf8").encode()
-        if sha1(b"blob %d\0" % len(raw)+raw).hexdigest() != expected:
+        if sha1(b"blob %d\0" % len(raw)+raw).hexdigest() not in expected:
             raise ValueError("Review changed terrain and ocean lifetimes")
         sources[name] = raw.decode()
     return sources[ISLAND]
