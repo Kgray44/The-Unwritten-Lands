@@ -90,10 +90,11 @@ def tick(dt):
                 wardrobe.portrait.get_material(0).set_scalar_parameter_value("LockDiffusion",0.)
             if portrait_override=="M_SableFace":
                 mat = wardrobe.portrait.get_material(0)
-                if "-SableControl" in args:
+                flat = "-sablecontrol" in args
+                if flat:
                     mat.set_scalar_parameter_value("FiberDepth",0.)
                 depth = mat.get_scalar_parameter_value("FiberDepth")
-                assert abs(depth-(0. if "-SableControl" in args else 1.2))<.001
+                assert abs(depth-(0. if flat else 1.2))<.001
                 u.log(f"EMBODY_FIBER depth={depth:.3f}")
             start, first, last = now, pawn, now
             coast = gs.get_actor_of_class(world, u.Island)
