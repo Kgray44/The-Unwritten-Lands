@@ -1,5 +1,6 @@
 #include "FieldCamera.h"
 #include "../Horizon.h"
+#include "../Camera/FreeGazeCamera.h"
 #include "Async/Async.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
@@ -99,7 +100,8 @@ void UFieldCamera::Shutter(AHorizonController& PC)
     if (!PendingId) return;
     Started=LastRequest=FPlatformTime::Seconds();
     OutputSize=Size;
-    RefreshIntent(false);
+    Detail=EFieldReadiness::Unknown;
+    NextHint=0.;
 #if WITH_EDITOR
     if (StartStudy(PC)) return;
 #endif
@@ -276,11 +278,26 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated)
 void UFieldCamera::RefreshIntent(bool Closing)
 {
     auto* PC=Driver.Get();
-    if (!OnFieldViewIntent.IsBound() || !PC || !PC->PlayerCameraManager) return;
+#if WITH_EDITOR
+    static const bool Probe=FParse::Param(FCommandLine::Get(),TEXT("FieldProjection"));
+#else
+    constexpr bool Probe=false;
+#endif
+    if (!Probe && !OnFieldViewIntent.IsBound() && !ReadFieldReadiness.IsBound()) return;
+    if (Closing)
+    {
+        FFieldViewIntent End;
+        End.Generation=ViewGeneration;
+        End.Released=true;
+        End.ExpiresAt=FPlatformTime::Seconds();
+        OnFieldViewIntent.Broadcast(End);
+        if (Probe) UE_LOG(LogTemp,Display,TEXT("FIELD_VIEW release=%u"),ViewGeneration);
+        return;
+    }
+    if (!PC || !PC->PlayerCameraManager || !Lens.Valid()) return;
     const auto& POV=PC->PlayerCameraManager->GetCameraCacheView();
     FFieldViewIntent IntentView;
     IntentView.Generation=ViewGeneration;
-    IntentView.Released=Closing;
     IntentView.Raising=Action.Eye<1.;
     IntentView.Capturing=Action.State==FieldKit::Phase::Capturing;
     IntentView.DesiredHorizontal=Lens.Degrees();
@@ -289,8 +306,33 @@ void UFieldCamera::RefreshIntent(bool Closing)
     IntentView.Rotation=POV.Rotation;
     if (auto* Client=GetWorld()->GetGameViewport(); Client && Client->Viewport)
         IntentView.Output=Client->Viewport->GetRenderTargetTextureSizeXY();
-    IntentView.ExpiresAt=FPlatformTime::Seconds()+(Closing ? 0. : .35);
+    IntentView.ExpiresAt=FPlatformTime::Seconds()+.35;
+    if (IntentView.Output.X>0 && IntentView.Output.Y>0)
+        IntentView.CentreScale=Lens.Mm*IntentView.Output.X/Lens.SensorMm;
+    if (const auto* Camera=Cast<UFreeGazeCamera>(Coordinator.Get()))
+    {
+        FGazeIntent GazeIntent;
+        FreeGaze::FViewPair Views;
+        if (Camera->ReadFrusta(GazeIntent,Views) && GazeIntent.bEquipment &&
+            GazeIntent.OutputPixels==IntentView.Output && Views.Frame==GFrameCounter &&
+            Views.Current.Frustum.Valid && Views.Predicted.Frustum.Valid)
+        {
+            IntentView.Views=Views;
+            IntentView.Raising=GazeIntent.EyeWeight<1.f || !FMath::IsNearlyEqual(
+                IntentView.CurrentHorizontal,IntentView.DesiredHorizontal,.05f);
+        }
+    }
     OnFieldViewIntent.Broadcast(IntentView);
+    if (!IntentView.Capturing) return;
+    // Standard photography always uses the current world. This advisory
+    // read cannot promote the request to a larger image or stall a shutter.
+    Detail=IntentView.Views.IsSet() && !IntentView.Views->Cut &&
+        !IntentView.Raising && ReadFieldReadiness.IsBound() ?
+        ReadFieldReadiness.Execute(IntentView) : EFieldReadiness::Unknown;
+    if (Probe)
+        UE_LOG(LogTemp,Display,TEXT("FIELD_VIEW capture=%u frame=%llu frusta=%d cut=%d ready=%d width=%d centre=%.3f fov=%.3f"),
+            ViewGeneration,GFrameCounter,int(IntentView.Views.IsSet()),int(!IntentView.Views.IsSet() || IntentView.Views->Cut),
+            int(Detail),IntentView.Output.X,IntentView.CentreScale,IntentView.CurrentHorizontal);
 }
 
 void UFieldCamera::RecordView(AHorizonController& PC)
@@ -300,6 +342,7 @@ void UFieldCamera::RecordView(AHorizonController& PC)
     if (!Lens.Valid() || !FMath::IsNearlyEqual(float(Lens.Degrees()),View.FOV,.05f) ||
         View.Location.ContainsNaN() || View.Rotation.ContainsNaN()) return;
     Draft.PhotoId=FGuid::NewGuid();
+    Draft.DetailAtShutter=Detail;
     Draft.Utc=FDateTime::UtcNow();
     Draft.Position=View.Location;
     Draft.Rotation=View.Rotation;

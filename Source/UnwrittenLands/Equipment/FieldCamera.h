@@ -7,6 +7,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "FieldMechanism.h"
 #include "FieldHistogram.h"
+#include "../Camera/GazeProjection.h"
 #include "Hash/Blake3.h"
 #include "FieldCamera.generated.h"
 
@@ -15,12 +16,15 @@ class UFieldCamera;
 class UStaticMeshComponent;
 class USoundWave;
 
+enum class EFieldReadiness : uint8 { Unknown, Preparing, Ready };
+
 // Owned by the local player. Wayfinder may consume a completed record without
 // opening another store or changing the world save. No seed, path or peer RPC.
 struct FFieldPrint
 {
     static constexpr uint32 Version=1;
     FGuid PhotoId;
+    EFieldReadiness DetailAtShutter=EFieldReadiness::Unknown;
     FString Filename;
     FBlake3Hash ImageHash{};
     FieldKit::PrintHistogram Histogram;
@@ -48,9 +52,16 @@ struct FFieldViewIntent
     FIntPoint Output=FIntPoint::ZeroValue;
     FVector Position=FVector::ZeroVector;
     FRotator Rotation=FRotator::ZeroRotator;
+    // Requested central image scale in pixels per metre at 1 m. Use
+    // actual frusta for coverage, including indirect contributors.
+    double CentreScale=0.;
+    TOptional<FreeGaze::FViewPair> Views;
     double ExpiresAt=0.;
 };
 
+// The provider only looks up an existing readiness result for this view.
+// Never wait, allocate residency or trigger another render in this callback.
+DECLARE_DELEGATE_RetVal_OneParam(EFieldReadiness,FReadFieldReadiness,const FFieldViewIntent&);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnFieldPrint,const FFieldPrint&);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnFieldViewIntent,const FFieldViewIntent&);
 
@@ -115,6 +126,7 @@ public:
     // Supply only the bytes already decoded for the selected Wayfinder preview.
     FString CaptionForPreview(const FString& Selected,TConstArrayView<uint8> Png) const;
     FOnFieldViewIntent OnFieldViewIntent;
+    FReadFieldReadiness ReadFieldReadiness;
     UPROPERTY(EditDefaultsOnly, Category="Equipment") TObjectPtr<UHandheldDefinition> Definition;
     UPROPERTY(Transient, BlueprintReadOnly, Category="Equipment") TObjectPtr<UStaticMeshComponent> Prop;
     UPROPERTY(Transient, BlueprintReadOnly, Category="Equipment") bool bSilentShutter = false;
@@ -178,6 +190,7 @@ private:
     uint32 ViewGeneration=0;
     double NextHint=0.;
     FFieldPrint Draft;
+    EFieldReadiness Detail=EFieldReadiness::Unknown;
     TOptional<FFieldPrint> LatestPrint;
     void RefreshIntent(bool Closing);
     void RecordView(AHorizonController& PC);

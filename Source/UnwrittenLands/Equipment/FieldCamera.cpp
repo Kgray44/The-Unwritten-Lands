@@ -248,7 +248,7 @@ void UFieldCamera::TickComponent(float Dt,ELevelTick Type,FActorComponentTickFun
     {
         auto* Gesture=Body->FindComponentByClass<UExplorerExpression>();
         if (Gesture && Gesture->Expression.Gesture!=EExplorerGesture::Idle) { Interrupt(); return; }
-        if (Action.Goal==Intent::Raised && FPlatformTime::Seconds()>=NextHint)
+        if (Action.Goal==Intent::Raised && !Looking() && FPlatformTime::Seconds()>=NextHint)
         {
             NextHint=FPlatformTime::Seconds()+.15;
             RefreshIntent(false);

@@ -158,6 +158,11 @@ void UFieldCamera::BeginFinderFrame()
         }
     }
     FinderFrame=GFrameCounter;
+    if (FPlatformTime::Seconds()>=NextHint)
+    {
+        NextHint=FPlatformTime::Seconds()+.15;
+        RefreshIntent(false);
+    }
     auto* HUD=Cast<AWaymarkHUD>(PC->GetHUD());
     if (HUD && !HUD->GuideOpen && !HUD->CleanView && HUD->CaptureFrame!=GFrameCounter)
     {
@@ -301,12 +306,13 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         if (bSilentShutter) Notice(TEXT("Silent shutter"));
         else Notice(Click ? TEXT("Shutter sound on") : TEXT("Shutter sound unavailable"));
     }
-    if (Routed(EKeys::Home,D.Reset)) Lens=Optics{};
+    if (Routed(EKeys::Home,D.Reset)) { Lens=Optics{}; NextHint=0.; }
     if (Routed(EKeys::End,D.WhiteBalance)) Lens.Kelvin=Lens.Kelvin==0 ? 3200 : Lens.Kelvin==3200 ? 5600 : Lens.Kelvin==5600 ? 7000 : 0;
     const int Step=int(Press(EKeys::MouseScrollUp)||Press(EKeys::Gamepad_DPad_Right))-
                    int(Press(EKeys::MouseScrollDown)||Press(EKeys::Gamepad_DPad_Left));
     if (Step)
     {
+        NextHint=0.;
         if (PC.IsInputKeyDown(EKeys::LeftControl) || PC.IsInputKeyDown(EKeys::Gamepad_LeftShoulder))
             Lens.FStop=FMath::Clamp(Lens.FStop*FMath::Pow(2.,Step/6.),1.8,16.);
         else if (PC.IsInputKeyDown(EKeys::RightShift) || PC.IsInputKeyDown(EKeys::Gamepad_RightShoulder))
