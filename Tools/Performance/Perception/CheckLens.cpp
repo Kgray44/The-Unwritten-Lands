@@ -1,5 +1,7 @@
 // C++20. No engine, renderer, game state, or access to private recordings.
 #include "../../../Source/UnwrittenLands/Performance/Perception/Channels.h"
+#include "../../../Source/UnwrittenLands/Performance/Perception/MeadowTrace.h"
+#include <memory>
 #include <cstdio>
 #include <cstdlib>
 #include <set>
@@ -172,11 +174,53 @@ static void Scale()
     EXPECT(!Traverse(0,0,18,12.,-8.,16.,2.,32,[](const auto&){return true;},[](auto...){ }).Complete);
 }
 
+static void Trace()
+{
+    namespace O=Unwritten::Observatory;
+    const auto Projection=Camera(1.,1.,.1,500.);
+    const auto Render=std::make_unique<O::FViewJournal>(O::EViewRole::Host);
+    const O::FViewLayout Layout{500,300,800,480,1.f};
+    for (unsigned T=105;T<=109;++T) Render->Append({T,Layout,T+3,75.f,false});
+    for (unsigned Fault=0;Fault<=8;++Fault)
+    {
+        auto Game=std::make_unique<FMeadowTrace>();
+        for (unsigned T=105;T<=109;++T)
+        {
+            if ((Fault==1 && T==106) || (Fault==2 && T==109)) continue;
+            FMeadowRow Row{};
+            Row.Frame=T;
+            Row.ViewKey=T+3+(Fault==3 && T==107 ? 1:0);
+            Row.Microseconds=T-100.;
+            if (T!=107)
+            {
+                Row.Add(Projection,{{0,0,8},{1,1,1}},7);
+                Row.Add(Projection,{{0,0,-10},{1,1,1}},10);
+                Row.Add({},{{0,0,-8},{1,1,1}},12);
+            }
+            if (Fault==4) Row.Microseconds=-1.;
+            if (Fault==5) Row.Potential=513;
+            if (Fault==6) Row.Instances=1;
+            Game->Append(Row);
+            if (Fault==7) Game->Append(Row);
+        }
+        if (Fault==8) Game->Reject();
+        const auto Result=Game->Finish(*Render,100,14);
+        EXPECT(bool(Result)==(Fault==0));
+        if (!Result) continue;
+        EXPECT(Result->Samples==4 && Result->Empty==1 && Result->Components==9);
+        EXPECT(Result->Instances==87 && Result->Outside==3 && Result->Unknown==3 && Result->Potential==3);
+        EXPECT(Result->MaxUs==8. && Result->TotalUs==26.);
+        EXPECT(!Game->Finish(*Render,101,14) && !Game->Finish(*Render,100,10));
+    }
+    std::printf("trace bytes per world %zu\n",sizeof(FMeadowTrace));
+}
+
 int main()
 {
     Views();
     Interest();
     Lifetime();
     Scale();
+    Trace();
     std::puts("PASS");
 }
