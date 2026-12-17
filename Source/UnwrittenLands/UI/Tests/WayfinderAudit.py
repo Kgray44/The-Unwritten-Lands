@@ -5,7 +5,7 @@ import struct
 from pathlib import Path
 
 
-def audit(log, profile, route):
+def audit(log, profile, route, mode="WayfinderMode"):
     if not profile.name.startswith("WayfinderTest-"):
         raise ValueError("Use an isolated test profile.")
     source = log.read_text(encoding="utf-8", errors="replace")
@@ -13,7 +13,7 @@ def audit(log, profile, route):
         raise ValueError("Deferred for player activity. Retry in a new test profile.")
     if re.search(r"WAYFINDER FAIL|Fatal error|Assertion failed|Ensure condition failed", source):
         raise ValueError("A route failure or engine diagnostic requires inspection.")
-    if "Game class is 'WayfinderMode'" not in source:
+    if f"Game class is '{mode}'" not in source:
         raise ValueError("Wrong game mode.")
     if "LogExit: Exiting." not in source:
         raise ValueError("No engine exit marker.")
@@ -76,5 +76,6 @@ if __name__ == "__main__":
     parser.add_argument("route", choices=["actions", "pages", "faces", "profile", "optics", "options", "deep", "bindings", "extras", "creek", "meter", "cost"])
     parser.add_argument("log", type=Path)
     parser.add_argument("profile", type=Path)
+    parser.add_argument("--mode",choices=["WayfinderMode","HorizonMode"],default="WayfinderMode")
     args = parser.parse_args()
-    audit(args.log, args.profile, args.route)
+    audit(args.log, args.profile, args.route, args.mode)

@@ -56,12 +56,15 @@ FString UWayfinderPreferences::Directory() const
 
 void UWayfinderPreferences::ReadProfile()
 {
-    Path = Directory() / TEXT("Interface.txt");
+    // 036 and earlier reject v5. Keep the last compatible profile intact
+    // for a rollback, even after the first settings change on a new build.
+    Path = Directory() / TEXT("Interface.v5.txt");
     Options = {};
     auto& Files = IFileManager::Get();
+    const FString Source = Files.FileExists(*Path) ? Path : Directory() / TEXT("Interface.txt");
     FString Content;
-    CanWrite = !Files.FileExists(*Path) || (Files.FileSize(*Path) <= 256 &&
-        FFileHelper::LoadFileToString(Content, *Path) && FWayfinderOptions::Decode(Content, Options));
+    CanWrite = !Files.FileExists(*Source) || (Files.FileSize(*Source) <= 256 &&
+        FFileHelper::LoadFileToString(Content, *Source) && FWayfinderOptions::Decode(Content, Options));
     ApplyAudio();
 }
 

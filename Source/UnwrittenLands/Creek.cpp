@@ -245,14 +245,24 @@ FCoastalWater AIsland::CreekAt(const FVector& WorldPosition,double ServerSeconds
 {
     FCoastalWater Sample;
     if (CreekPitch<=0.) return Sample;
-    const FVector P=GetActorTransform().InverseTransformPosition(WorldPosition);
-    if (!CreekBounds.IsInside(FVector2D(P))) return Sample;
+    double Bed;
+    BedAt(GetActorTransform().InverseTransformPosition(WorldPosition),Bed,ServerSeconds,&Sample);
+    return Sample;
+}
+
+// A true result means we found the refined floor, including dry banks.
+// The optional stream result uses the same three nodes and triangle weights.
+bool AIsland::BedAt(const FVector& P,double& Height,double ServerSeconds,FCoastalWater* Stream) const
+{
+    if (CreekPitch<=0. || !CreekBounds.IsInside(FVector2D(P))) return false;
     const auto F=Coast::RillFace(P.X/CreekPitch,P.Y/CreekPitch);
     auto* A=CreekNodes.Find(FIntPoint(F.X,F.Y));
-    if (!A) return Sample;
+    if (!A) return false;
     auto* B=CreekNodes.Find(FIntPoint(F.X+F.Step,F.Y));
     auto* C=CreekNodes.Find(FIntPoint(F.X,F.Y+F.Step));
-    if (!B || !C || (A->X<=0.f && B->X<=0.f && C->X<=0.f)) return Sample;
+    if (!B || !C) return false;
+    Height=F.At(A->W-A->X,B->W-B->X,C->W-C->X);
+    if (!Stream || (A->X<=0.f && B->X<=0.f && C->X<=0.f)) return true;
     // The shared wetness integral outlasts a shower. Match the material's
     // quantized blue vertex channel before interpolating the displaced triangle.
     const double Wet=GroundWetness(ServerSeconds);
@@ -270,7 +280,8 @@ FCoastalWater AIsland::CreekAt(const FVector& WorldPosition,double ServerSeconds
     };
     const double RA=Rise(*A,F.X,F.Y),RB=Rise(*B,F.X+F.Step,F.Y),RC=Rise(*C,F.X,F.Y+F.Step);
     const double Depth=F.At(A->X+RA,B->X+RB,C->X+RC);
-    if (Depth<=0.) return Sample;
+    if (Depth<=0.) return true;
+    auto& Sample=*Stream;
     Sample.Valid=true;
     Sample.IsCreek=true;
     Sample.MeanDepth=Depth;
@@ -280,5 +291,5 @@ FCoastalWater AIsland::CreekAt(const FVector& WorldPosition,double ServerSeconds
     const double VX=Speed*F.At(A->Y,B->Y,C->Y), VY=Speed*F.At(A->Z,B->Z,C->Z);
     Sample.Normal=GetActorTransform().TransformVectorNoScale(FVector(-DX,-DY,1.).GetSafeNormal());
     Sample.ParticleVelocity=GetActorTransform().TransformVectorNoScale(FVector(VX,VY,DX*VX+DY*VY));
-    return Sample;
+    return true;
 }

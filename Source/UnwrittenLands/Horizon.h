@@ -420,13 +420,13 @@ private:
     TMap<FIntPoint,FVector4f> CreekNodes;
     FBox2D CreekBounds{ForceInit};
     TMap<FIntPoint,float> MouthDepth;
-    bool SampleFloor(const FVector& WorldPosition,double& Height,double* OceanFloor) const;
+    bool SampleGround(const FVector& WorldPosition,double& Height,double Time,FCoastalWater* Contact) const;
     double CreekPitch=0.;
     TArray<FVector> ChannelPath;
     void BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TArray<int32>& Faces,
         TArray<FVector>& Normals,TArray<FVector2D>& UV,TArray<FVector2D>& Banks,
         TArray<FLinearColor>& Colours,TArray<FProcMeshTangent>& Tangents);
-    bool BedAt(const FVector& Local,double& Height) const;
+    bool BedAt(const FVector& Local,double& Height,double Time=0.,FCoastalWater* Stream=nullptr) const;
     FCoastalWater CreekAt(const FVector& WorldPosition,double ServerSeconds) const;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Soil;

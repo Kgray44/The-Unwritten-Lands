@@ -28,9 +28,30 @@ class TestLease(unittest.TestCase):
         with TemporaryDirectory() as folder, patch.object(lease.host,"ROOT",Path(folder)):
             for name,active in (("UnwrittenLands-Win64-Shipping.exe",True),
                                 ("UnrealGame-Win64-Development.exe",True),
-                                ("UnrealEditor.exe",False),("UnwrittenLandsEditor.exe",False)):
+                                ("UnwrittenLandsEditor.exe",False)):
                 with patch.object(lease.host.psutil,"process_iter",return_value=[SimpleNamespace(info={"name":name})]):
-                    self.assertEqual(lease.host.playing(include_editor=False),active)
+                    self.assertEqual(lease.host.playing(review_pid=42),active)
+
+    def test_only_review_tree_is_exempt(self):
+        import UnrealLease as lease
+        from unittest.mock import Mock
+        def editor(pid, parent=None):
+            process=Mock(pid=pid,info={"name":"UnrealEditor.exe"})
+            process.cmdline.return_value=["UnwrittenLands.uproject"]
+            process.parents.return_value=[] if parent is None else [parent]
+            return process
+        wrapper=Mock(pid=42)
+        direct,wrapped,human=editor(42),editor(43,wrapper),editor(44)
+        with TemporaryDirectory() as folder, patch.object(lease.host,"ROOT",Path(folder)), \
+             patch.object(lease.host.psutil,"process_iter") as inventory:
+            for owned in (direct,wrapped):
+                inventory.return_value=[owned]
+                self.assertTrue(lease.host.playing())
+                self.assertFalse(lease.host.playing(review_pid=42))
+                inventory.return_value=[owned,human]
+                self.assertTrue(lease.host.playing(review_pid=42))
+            human.cmdline.side_effect=lease.psutil.AccessDenied(44)
+            self.assertTrue(lease.host.playing(review_pid=42))
 
     def test_player_during_review(self):
         import UnrealLease as lease

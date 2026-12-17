@@ -68,7 +68,7 @@ def preflight():
     )
 
 
-def playing(*, include_editor=True):
+def playing(*, review_pid=None):
     if any(ROOT.glob("lease-*")):
         return True
     # Allow a switch between Play and Showcase before admitting more work.
@@ -86,12 +86,20 @@ def playing(*, include_editor=True):
         name = (p.info["name"] or "").lower()
         if re.fullmatch(r"(unwrittenlands|unrealgame)(-win64-\w+)?\.exe", name):
             return True
-        if include_editor and name == "unrealeditor.exe":
+        if name == "unrealeditor.exe":
             try:
                 if any("unwrittenlands.uproject" in v.lower() for v in p.cmdline()):
+                    # Reviews may start the editor directly or through a
+                    # leased wrapper. Never exempt other project sessions.
+                    if review_pid is not None and (
+                        p.pid == review_pid or any(parent.pid == review_pid for parent in p.parents())
+                    ):
+                        continue
                     return True
             except psutil.NoSuchProcess:
                 continue
+            except psutil.AccessDenied:
+                return True
     return False
 
 
@@ -347,7 +355,7 @@ def populated_coast(data, check_stream=False):
     if check_stream and "GENESIS_ISLAND digest=65c76b9b " in data:
         if not re.search(r"GENESIS_CREEK length_m=[1-9][\d.]* vertices=[1-9]\d* tris=[1-9]\d* ",data):
             return False
-        if re.search(r"LogMaterial: (?:Warning|Error): .*M_(?:Rill|Estuary|Riverbed)",data):
+        if re.search(r"LogMaterial: (?:Warning|Error): .*MI?_(?:Rill|Estuary|Riverbed|Alluvium|CreekWake)",data):
             return False
     def layer(mesh):
         return bool(re.search(rf"GENESIS_GROVE SM_{mesh} count=[1-9]\d* ",data))
