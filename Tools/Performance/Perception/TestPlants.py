@@ -4,7 +4,7 @@ import io
 import subprocess
 import unittest
 
-from . import PlantPatch as patch, Receipt
+from . import LimbTrial, PlantPatch as patch, Receipt
 from .TestStages import STAGE, fixture, COMMAND
 
 FLAGS = COMMAND+" -PerceptionKeys -PerceptionStages -PerceptionPlants"
@@ -24,6 +24,18 @@ def result(text, header, rows):
 
 
 class Plants(unittest.TestCase):
+    def test_076_survey_and_stage_controls(self):
+        # Core retains the preceding four suites in the 075 historical group.
+        # A valid old replay cannot establish that either new diff still fits.
+        root = patch.stage.ObserverPatch.ViewTrial.ROOT
+        self.assertEqual(patch.stage.verify_sources(root), "076")
+        for delta, expected in (
+                (patch.stage.patch(root), "83987824d4e7448186223339142c570bbf1f5bebfe85fe7ed006380430689786"),
+                (LimbTrial.patch(root), "3caa5c33112c923ec5de653971fa1268897874a5ea1e37a52aec172291cbb4b2")):
+            self.assertEqual(sha256(delta.encode()).hexdigest(), expected)
+            subprocess.run(["git", "apply", "--check", "--whitespace=error", "-"],
+                           cwd=root, input=delta.encode(), timeout=10, check=True)
+
     def test_trial(self):
         delta = patch.patch()
         self.assertEqual(delta.count("--- a/"), 9)
