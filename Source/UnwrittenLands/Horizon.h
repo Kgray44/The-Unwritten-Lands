@@ -8,6 +8,7 @@
 #include "ProceduralMeshComponent.h"
 #include "Scalability.h"
 #include "CoastClimate.h"
+#include "CoastPlume.h"
 #include "StoneClearance.h"
 #include "Horizon.generated.h"
 
@@ -216,6 +217,10 @@ public:
     TArray<FCoastView> ReferenceViews;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Showcase")
     FCoastView CrosswindView;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Showcase")
+    TArray<FCoastView> WindwardViews;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Showcase")
+    FCoastView WindwardCrosswind;
     bool IsShowcase() const;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Showcase")
     TArray<FCoastClimate> Faces;
@@ -243,11 +248,14 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island")
     TObjectPtr<UMaterialInterface> OceanMaterial;
-    // Optional on version 3. Clear to restore the original dry slope.
+    // Optional on versions 3 and 4. Clear to restore the original dry slope.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island|Hydrology")
     TObjectPtr<UMaterialInterface> CreekMaterial;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island|Hydrology")
     TObjectPtr<UMaterialInterface> BankMaterial;
+    // Blend from the authored boulder surface to washed river shingle.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island|Hydrology", meta=(ClampMin="0",ClampMax="1"))
+    float ShingleWear = 1.f;
     // Multiply only the daytime water reflection. Moonlight uses the authored material.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water", meta=(ClampMin="0",ClampMax="1"))
     float SunGlintScale = 1.f;
@@ -286,7 +294,7 @@ public:
     TObjectPtr<UMaterialInterface> BoulderOverride;
 
     // New islands only. Existing waymarks use their own generator version.
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="1",ClampMax="3"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="1",ClampMax="5"))
     int32 NewWorldVersion=1;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="20",ClampMax="62",Units="m"))
     float MeadowRange=48.f;
@@ -420,13 +428,15 @@ private:
     TMap<FIntPoint,FVector4f> CreekNodes;
     FBox2D CreekBounds{ForceInit};
     TMap<FIntPoint,float> MouthDepth;
-    bool SampleFloor(const FVector& WorldPosition,double& Height,double* OceanFloor) const;
+    Coast::Plume Outflow;
+    bool SampleGround(const FVector& WorldPosition,double& Height,double Time,FCoastalWater* Contact) const;
     double CreekPitch=0.;
     TArray<FVector> ChannelPath;
     void BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TArray<int32>& Faces,
         TArray<FVector>& Normals,TArray<FVector2D>& UV,TArray<FVector2D>& Banks,
         TArray<FLinearColor>& Colours,TArray<FProcMeshTangent>& Tangents);
-    bool BedAt(const FVector& Local,double& Height) const;
+    bool BedAt(const FVector& Local,double& Height,double Time=0.,FCoastalWater* Stream=nullptr,
+               FVector* FloorNormal=nullptr) const;
     FCoastalWater CreekAt(const FVector& WorldPosition,double ServerSeconds) const;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Soil;
@@ -434,6 +444,8 @@ private:
     TObjectPtr<UMaterialInstanceDynamic> MeadowWind;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> WetStone;
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> WetShingle;
     TMap<FIntPoint,TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>> MeadowTiles;
     TMap<FIntPoint,TArray<Coast::StoneOutline>> StoneTiles;
     double StoneRadius=0.;
@@ -441,7 +453,7 @@ private:
     void CacheGrassBounds();
     void IndexStones(const TArray<FTransform>& Instances);
     void IndexBank(FVector2D StartCm,FVector2D EndCm,double RadiusCm);
-    bool FitGrass(FTransform& Plant) const;
+    bool FitGrass(FTransform& Plant,bool Fringe=false) const;
     FVector LastMeadowEye=FVector::ZeroVector;
     FVector LastMeadowLook=FVector::ZeroVector;
     bool MeadowSettled=false;
@@ -463,6 +475,7 @@ private:
         FVector DryPosition = FVector::ZeroVector;
         FVector LastRing = FVector::ZeroVector;
         double RingTime = -10.;
+        int32 LastFoot = INDEX_NONE;
         bool HasLanding = false;
     };
     TMap<TWeakObjectPtr<ACharacter>, FShoreTrack> ShoreTracks;

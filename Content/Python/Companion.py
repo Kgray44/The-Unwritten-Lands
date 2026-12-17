@@ -7,6 +7,24 @@ from GenesisPlayer import player_launched
 assert "-CompanionTest" in u.SystemLibrary.get_command_line()
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
+if "-FieldGrassControl" in u.SystemLibrary.get_command_line():
+    assert "-unattended" in u.SystemLibrary.get_command_line() and not player_launched()
+    editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
+    control=gs.get_actor_of_class(editor.get_editor_world(),u.Island)
+    assert control.get_editor_property("grass_override").get_name()=="M_StoneGrass"
+    previous=u.load_asset("/Game/UnwrittenLands/Environment/M_FieldGrass")
+    assert previous
+    control.set_editor_property("grass_override",previous)
+    u.log("GENESIS_PAIR_CONTROL grass="+previous.get_name())
+if "-GlintControl" in u.SystemLibrary.get_command_line():
+    assert "-unattended" in u.SystemLibrary.get_command_line() and not player_launched()
+    editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
+    control=gs.get_actor_of_class(editor.get_editor_world(),u.Island)
+    assert control.get_editor_property("creek_material").get_name() in ("M_CreekStorm","M_CreekDrift","M_CreekFacets")
+    original=u.load_asset("/Game/UnwrittenLands/Environment/M_CreekGlints")
+    assert original
+    control.set_editor_property("creek_material",original)
+    u.log("GENESIS_PAIR_CONTROL creek="+original.get_name())
 requested = time.monotonic()
 deadline = requested + 42
 done = False
@@ -30,8 +48,65 @@ assert not paired_face or (not paired_sun and not paired_wind and "-FaceControls
 override_front = "-WindOverrides" in u.SystemLibrary.get_command_line()
 assert not override_front or paired_wind
 pair_audit = "-PairAudit" in u.SystemLibrary.get_command_line()
+shadow_pulse = "-CloudShadowPulse" in u.SystemLibrary.get_command_line()
+grass_pulse = "-MeadowPulse" in u.SystemLibrary.get_command_line()
+grass_start = None
+grass_phase = 0
+grass_batches = []
+if grass_pulse:
+    assert pair_audit and wind_dial and not shadow_pulse
+    assert "-unattended" in u.SystemLibrary.get_command_line()
+if shadow_pulse:
+    assert pair_audit and paired_face and "-unattended" in u.SystemLibrary.get_command_line()
+shadow_var = "r.VolumetricCloud.ShadowMap"
+shadow_start = None
+shadow_step = 0
 balanced = "-PairBalanced" in u.SystemLibrary.get_command_line()
 quality_keys = ["+key G","-key G","+key G","-key G"] if balanced else []
+creek_lenses = "-CreekLensPair" in u.SystemLibrary.get_command_line()
+lens_targets = []
+
+def place_creek_lenses(worlds,now):
+    # Run after the ordinary paired movement capture. Keep both characters
+    # in place and move only their local cameras along the actual course.
+    island=gs.get_actor_of_class(worlds[0],u.Island)
+    candidates=[p+u.Vector(0.,0.,175.) for p in island.trace_creek_course() if p.z>130.]
+    assert len(candidates)>10
+    eyes=sorted(candidates,key=lambda p:island.rain_at(p,now+.75))
+    lens_targets[:]=[eyes[0],eyes[-1]]
+    for world,eye in zip(worlds,lens_targets):
+        pawn=gs.get_player_character(world,0)
+        lens=pawn.get_component_by_class(u.CameraComponent)
+        lens.set_absolute(True,True,False)
+        lens.set_world_location_and_rotation(eye,u.Rotator(roll=0.,pitch=-70.,yaw=0.),False,True)
+
+def check_creek_lenses(worlds):
+    readings=[]
+    for label,world,target in zip(("host","peer"),worlds,lens_targets):
+        island=gs.get_actor_of_class(world,u.Island)
+        eye=gs.get_player_camera_manager(world,0).get_camera_location()
+        assert (eye-target).length()<1.,(label,eye,target)
+        surface=island.get_editor_property("creek_material")
+        expected="M_CreekFacets" if "-FacetSaved" in u.SystemLibrary.get_command_line() else "M_CreekDrift"
+        if "-OutletSaved" in u.SystemLibrary.get_command_line():
+            expected="M_RiverOutlet"
+        assert surface.get_name()==expected
+        film,=[c.get_material(0) for c in island.get_components_by_class(u.ProceduralMeshComponent)
+               if isinstance(c.get_material(0),u.MaterialInstanceDynamic)
+               and c.get_material(0).get_editor_property("parent")==surface]
+        stamp=gs.get_game_state(world).get_server_world_time_seconds()
+        # 10 Hz climate ticks may precede the capture by a frame or more.
+        rain=[island.rain_at(eye,stamp-i*.02) for i in range(9)]
+        read=film.get_scalar_parameter_value
+        local=read("RainIntensity")
+        dry,scatter=read("WaterSpecular"),read("RainScatter")
+        assert abs(dry-.21)<.001 and abs(scatter-.42)<.001
+        assert min(rain)-.005<=local<=max(rain)+.005,(label,local,rain)
+        u.log(f"GENESIS_LENS view={label} time={stamp:.3f} eye={eye} field={rain[0]:.4f} "
+              f"material={local:.4f} expected_specular={dry*(1.-scatter*local):.5f}")
+        readings.append((film,local))
+    assert readings[0][0]!=readings[1][0] and readings[1][1]-readings[0][1]>.04
+    u.log("GENESIS_LENS PASS distinct local creek material inputs")
 
 def scene_quality():
     return [u.SystemLibrary.get_console_variable_int_value("sg."+group+"Quality")
@@ -51,7 +126,7 @@ def island_state(world):
     batches = island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent)
     # Camera-local grass is expected to differ. Keep the exact comparison
     # for all persistent obstacles, then check overlapping tiles after motion.
-    if island.get_editor_property("recipe").get_editor_property("version") in (2,3):
+    if island.get_editor_property("recipe").get_editor_property("version") in (2,3,4,5):
         grass=island.get_editor_property("grass")
         batches=[b for b in batches if b.get_editor_property("static_mesh")!=grass]
     grove = sorted((b.get_editor_property("static_mesh").get_name(), b.get_instance_count())
@@ -73,7 +148,7 @@ def check_meadow(host,peer):
     samples=[]
     for world in (host,peer):
         island=gs.get_actor_of_class(world,u.Island)
-        if island.get_editor_property("recipe").get_editor_property("version") not in (2,3):
+        if island.get_editor_property("recipe").get_editor_property("version") not in (2,3,4,5):
             return
         tiles={}
         for batch in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent):
@@ -93,8 +168,48 @@ def check_meadow(host,peer):
     u.log(f"GENESIS_PAIR_MEADOW host={len(a)} peer={len(b)} shared={len(common)}")
 
 
+def check_bank_currents(coasts,course):
+    # Midpoints alone miss backflow. Sample both margins at the same
+    # server time and require the peer to agree on wetness and direction.
+    wet=reverse=dry=0
+    for a,b in zip(course,course[1:]):
+        if b.z<130.:
+            continue
+        d=b-a
+        length=(d.x*d.x+d.y*d.y)**.5
+        across=u.Vector(-d.y/length,d.x/length,0.)
+        for offset in range(-360,361,20):
+            if not offset:
+                continue
+            p=(a+b)*.5+across*offset
+            host,peer=[c.water_at(p,12.25) for c in coasts]
+            assert (host.valid,host.is_creek)==(peer.valid,peer.is_creek)
+            if not host.is_creek:
+                if not host.valid:
+                    left,right=[c.sample_environment(p) for c in coasts]
+                    assert left.valid and right.valid and abs(left.floor_z-right.floor_z)<.01
+                    dry+=1
+                continue
+            assert abs(host.mean_depth-peer.mean_depth)<.01
+            v=host.particle_velocity
+            assert (v-peer.particle_velocity).length()<.01
+            wet+=1
+            reverse+=int(v.x*d.x+v.y*d.y < -5.*length)
+    assert wet>100 and reverse>0 and dry>100,(wet,reverse,dry)
+    u.log(f"GENESIS_BANK_PAIR PASS wet={wet} reverse={reverse} dry={dry}")
+
+
 def finish():
     global done, deadline
+    for batch,count in grass_batches:
+        if u.SystemLibrary.is_valid(batch):
+            batch.set_visibility(True)
+    grass_batches.clear()
+    if shadow_step==1:
+        # A failed or preempted probe may end inside the pulse. The
+        # disposable editor must never retain a disabled shadow map.
+        editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
+        u.SystemLibrary.execute_console_command(editor.get_editor_world(),shadow_var+" 1")
     done = True
     deadline = time.monotonic() + 10
     if level.is_in_play_in_editor():
@@ -102,6 +217,8 @@ def finish():
 
 def tick(dt):
     global stage, after, start, last, joined, creek_dry
+    global shadow_step, shadow_start
+    global grass_start, grass_phase
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() > deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -127,7 +244,45 @@ def tick(dt):
             last = f"worlds={len(worlds)}"
             return
         now = gs.get_time_seconds(host)
+        if grass_start is not None and grass_phase<4:
+            age=now-grass_start
+            if age>=(3.3,5.3,7.6,9.6)[grass_phase]:
+                # Toggle only rendering in this disposable PIE session.
+                # Keep the planted instances, colliders and wind update alive.
+                current=[]
+                for world in (host,peer):
+                    island=gs.get_actor_of_class(world,u.Island)
+                    mesh=island.get_editor_property("grass")
+                    for batch in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent):
+                        if batch.get_editor_property("static_mesh")==mesh:
+                            current.append((batch,batch.get_instance_count()))
+                assert current
+                if grass_phase==0:
+                    assert all(batch.is_visible() for batch,_ in current)
+                    grass_batches.extend(current)
+                else:
+                    assert dict(current)==dict(grass_batches), "meadow streamed during pulse"
+                visible=bool(grass_phase%2)
+                for batch,_ in grass_batches:
+                    batch.set_visibility(visible)
+                    assert batch.is_visible()==visible
+                grass_phase+=1
+                size=sum(n for _,n in current)
+                u.log(f"GENESIS_MEADOW_PULSE age={age:.4f} visible={int(visible)} batches={len(current)} patches={size}")
+        if shadow_start is not None and shadow_step<2:
+            age=now-shadow_start
+            if age>=(.6,1.5)[shadow_step]:
+                value=shadow_step
+                u.SystemLibrary.execute_console_command(host,f"{shadow_var} {value}")
+                assert u.SystemLibrary.get_console_variable_int_value(shadow_var)==value
+                shadow_step+=1
+                u.log(f"GENESIS_SHADOW_PULSE age={age:.4f} enabled={value}")
         if now < after:
+            return
+        if lens_targets:
+            check_creek_lenses((host,peer))
+            u.log("GENESIS_PAIR PASS local listen server and remote client")
+            finish()
             return
         walkers = [gs.get_all_actors_of_class(w, u.Character) for w in (host,peer)]
         local = gs.get_player_character(host,0)
@@ -159,7 +314,7 @@ def tick(dt):
             if island_state(peer) != joined:
                 raise RuntimeError("Host and peer island, terrain or grove differ at possession")
             coasts=[gs.get_actor_of_class(w,u.Island) for w in (host,peer)]
-            if coasts[0].get_editor_property("recipe").get_editor_property("version")==3:
+            if coasts[0].get_editor_property("recipe").get_editor_property("version") in (3,4,5):
                 lo,hi=4800.,17200.
                 for _ in range(16):
                     mid=(lo+hi)*.5
@@ -192,6 +347,8 @@ def tick(dt):
                         hits+=1
                     assert hits>=10
                     u.log(f"GENESIS_CREEK_PAIR PASS nodes={len(a)} midpoints={hits}")
+                    if "-CreekFlowPair" in u.SystemLibrary.get_command_line():
+                        check_bank_currents(coasts,a)
             u.log(f"GENESIS_PAIR joined {last} elapsed_s={time.monotonic()-requested:.3f} "
                   f"terrain={joined[-2]} grove={joined[-1]}")
             pc.toggle_view()
@@ -219,7 +376,12 @@ def tick(dt):
             key("+key LeftShift")
             key("+key W")
             if pair_audit:
+                if shadow_pulse:
+                    assert u.SystemLibrary.get_console_variable_int_value(shadow_var)==1
+                    shadow_start=now
                 u.SystemLibrary.execute_console_command(host,"CsvProfile START",local.get_controller())
+                if grass_pulse:
+                    grass_start=now
             after = now + (1.75 if "-HoldSun" in u.SystemLibrary.get_command_line() else 0.)
         elif stage == 1:
             if rain_dial:
@@ -270,6 +432,10 @@ def tick(dt):
         else:
             if pair_audit:
                 u.SystemLibrary.execute_console_command(host,"CsvProfile STOP",local.get_controller())
+                if grass_pulse:
+                    assert grass_phase==4
+                if shadow_pulse:
+                    assert shadow_step==2 and u.SystemLibrary.get_console_variable_int_value(shadow_var)==1
             if island_state(host) != joined or island_state(peer) != joined:
                 raise RuntimeError("Island state changed during paired movement")
             check_meadow(host,peer)
@@ -378,6 +544,11 @@ def tick(dt):
                     if override_front:
                         assert abs(speed-14.863)<.02 and 1.2<gain<1.25
             assert (here-local.get_actor_location()).length() > 350
+            if creek_lenses:
+                assert paired_face and not paired_moon and "-unattended" in options
+                place_creek_lenses((host,peer),now)
+                after=now+.75
+                return
             u.log("GENESIS_PAIR PASS local listen server and remote client")
             finish()
         stage += 1

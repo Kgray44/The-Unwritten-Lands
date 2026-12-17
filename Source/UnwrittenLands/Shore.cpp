@@ -1,6 +1,7 @@
 #include "Horizon.h"
 #include "Spindrift.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
@@ -38,15 +39,49 @@ void AIsland::UpdateShore(double Time)
             auto* TargetWater=Here.IsCreek ? StreamWater.Get() : (HasRings ? Water.Get() : nullptr);
             if (TargetWater && Here.Valid && Here.SurfaceZ>Location.Z-Half-3.)
             {
-                static const FName Rings[] = {TEXT("WakeA"),TEXT("WakeB"),TEXT("WakeC"),TEXT("WakeD")};
-                TargetWater->SetVectorParameterValue(Rings[NextRing],FLinearColor(Location.X*.01,Location.Y*.01,Time));
-                NextRing=(NextRing+1)%4;
-                if (auto* Spray=FindComponentByClass<USpindrift>())
-                    Spray->Footfall(FVector(Location.X,Location.Y,Here.SurfaceZ+3.),Walker->GetVelocity());
+                FVector Contact=Location;
+                FCoastalWater WaterSample=Here;
+                int32 Foot=INDEX_NONE;
+                bool HasPose=false;
+                // Only query toes on a scheduled creek strike. The capsule
+                // stays authoritative for movement and deep-water recovery.
+                if (auto* Mesh=Walker->GetMesh(); Here.IsCreek && Mesh && Mesh->IsVisible())
+                {
+                    static const FName Toes[]={TEXT("ball_l"),TEXT("ball_r")};
+                    double Best=1.e30;
+                    for (int32 I=0;I<2;++I)
+                    {
+                        if (!Mesh->DoesSocketExist(Toes[I])) continue;
+                        const FVector Toe=Mesh->GetSocketLocation(Toes[I]);
+                        if (Toe.ContainsNaN() || FVector::DistSquared2D(Toe,Location)>85.*85. ||
+                            FMath::Abs(Toe.Z-(Location.Z-Half))>42.) continue;
+                        HasPose=true;
+                        const auto AtToe=WaterAt(Toe,Time);
+                        if (!AtToe.Valid || !AtToe.IsCreek || Toe.Z>AtToe.SurfaceZ+7.) continue;
+                        const double AboveBed=Toe.Z-AtToe.SurfaceZ+AtToe.MeanDepth;
+                        const double Score=FMath::Abs(AboveBed-5.)+(Track.LastFoot==I ? 4. : 0.);
+                        if (Score>=Best) continue;
+                        Best=Score;
+                        Contact=Toe;
+                        WaterSample=AtToe;
+                        Foot=I;
+                    }
+                }
+                if (!HasPose || Foot!=INDEX_NONE)
+                {
+                    static const FName Rings[] = {TEXT("WakeA"),TEXT("WakeB"),TEXT("WakeC"),TEXT("WakeD")};
+                    TargetWater->SetVectorParameterValue(Rings[NextRing],FLinearColor(Contact.X*.01,Contact.Y*.01,Time));
+                    NextRing=(NextRing+1)%4;
+                    Track.LastFoot=Foot;
+                    Contact.Z=WaterSample.SurfaceZ+3.;
+                    if (auto* Spray=FindComponentByClass<USpindrift>())
+                        Spray->Footfall(Contact,Walker->GetVelocity(),WaterSample);
+                    if (FParse::Param(FCommandLine::Get(),TEXT("WadeTest")))
+                        UE_LOG(LogTemp,Display,TEXT("GENESIS_RING x_cm=%.1f depth_cm=%.1f foot=%d offset_cm=%.1f"),
+                            Relative.X,WaterSample.MeanDepth,Foot,FVector::Dist2D(Contact,Location));
+                }
                 Track.LastRing=Location;
                 Track.RingTime=Time;
-                if (FParse::Param(FCommandLine::Get(),TEXT("WadeTest")))
-                    UE_LOG(LogTemp,Display,TEXT("GENESIS_RING x_cm=%.1f depth_cm=%.1f"),Relative.X,Here.MeanDepth);
             }
         }
         if (!HasAuthority()) continue;

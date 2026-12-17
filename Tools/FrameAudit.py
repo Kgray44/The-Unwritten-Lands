@@ -34,7 +34,8 @@ FLAGS = ("ShoreWalk", "FrameAudit", "csvGpuStats", "SunsetTest", "InspectTest",
          "MoonRoute", "PairedMoon", "MoonShadows", "MoonGlint", "MoonClouds", "GustDisplay",
          "RainRoute", "RainTrial", "WetRoute", "WetTrial", "DrySurfaces", "RainAudit", "RainSmallMesh",
          "WindMotion", "GaleTrial", "NoAir", "OriginalWind", "WindDial", "NoSpray", "NoFlutter",
-         "WildTrial", "GustProbe", "CrossTrial", "CrossMid", "WaterBurst")
+         "WildTrial", "GustProbe", "CrossTrial", "CrossMid", "WaterBurst",
+         "CreekReview", "WakeReview", "WakeProfile", "WadeTest", "CreekPair", "SortedBed")
 
 
 def capture(stream):

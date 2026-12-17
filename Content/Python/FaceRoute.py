@@ -5,6 +5,9 @@ import unreal as u
 from GenesisPlayer import player_launched
 
 options = u.SystemLibrary.get_command_line()
+classic="-ClassicCoast" in options
+views="reference_views" if classic else "windward_views"
+crosswind="crosswind_view" if classic else "windward_crosswind"
 assert all(k in options for k in ("-unattended","-FiveFaces","-FaceRoute"))
 shots = "-FaceShots" in options
 audit = "-FaceAudit" in options
@@ -208,8 +211,12 @@ def tick(dt):
             send("Input.-key "+key)
         island = gs.get_actor_of_class(world,u.Island)
         if start is None:
-            assert island.get_editor_property("recipe").get_editor_property("seed")==109
-            assert len(island.get_editor_property("reference_views"))==8
+            recipe=island.get_editor_property("recipe")
+            assert recipe.get_editor_property("seed")==(109 if classic else 1166)
+            assert recipe.get_editor_property("version")==(2 if classic else 5)
+            assert len(island.get_editor_property(views))==8
+            if not classic:
+                assert len(island.trace_creek_course())>10
             if sequence or motion or moon or rain:
                 assert len(island.get_editor_property("faces"))==5
                 island.set_editor_property("transition_seconds",4.)
@@ -334,8 +341,8 @@ def tick(dt):
             u.log(f"GENESIS_REVERSAL before={before} after={after}")
         elif isinstance(key,int):
             camera=gs.get_player_camera_manager(world,0)
-            view=(island.get_editor_property("crosswind_view") if key==8
-                  else island.get_editor_property("reference_views")[key])
+            view=(island.get_editor_property(crosswind) if key==8
+                  else island.get_editor_property(views)[key])
             target=island.get_actor_location()+view.get_editor_property("location")
             error=(camera.get_camera_location()-target).length()
             angle=camera.get_camera_rotation()

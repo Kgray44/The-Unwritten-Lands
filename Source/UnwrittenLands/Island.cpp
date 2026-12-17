@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Performance/Ground/GroundProbe.h"
 #include "Character/ExplorerPresence.h"
 #include "CoastField.h"
 #include "Habitat.h"
@@ -105,16 +106,22 @@ void AIsland::BeginPlay()
         for (TActorIterator<ACharacter> It(GetWorld()); It; ++It)
             if (It->HasActorBegunPlay()) AttachExplorer(*It);
     }
-    if (IsShowcase())
+    const bool Showcase=IsShowcase();
+    const bool Classic=Showcase && (NewWorldVersion<5 || WindwardViews.IsEmpty() ||
+        FParse::Param(FCommandLine::Get(),TEXT("ClassicCoast")));
+    if (Classic)
     {
         Recipe=FIslandRecipe();
         Recipe.Seed=109;
         UE_LOG(LogTemp,Display,TEXT("GENESIS_REFERENCE route=1 waymarks=disabled"));
     }
+    else if (Showcase)
+    {
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_REFERENCE route=2 waymarks=disabled"));
+    }
     FindSun();
     FindCloudLayer();
-    // Keep the authored Five Faces camera positions on their reference geometry.
-    if (HasAuthority()) Recipe.Version=IsShowcase() ? 2 : FMath::Clamp(NewWorldVersion,1,3);
+    if (HasAuthority()) Recipe.Version=Classic ? 2 : FMath::Clamp(NewWorldVersion,1,Coast::LatestRecipe);
     if (HasAuthority()) WorldId = FGuid::NewGuid();
     if (!Ready && WorldId.IsValid()) Build();
 }
@@ -165,6 +172,7 @@ void AIsland::ClearGenerated()
     StoneRadius=0.;
     MeadowWind=nullptr;
     WetStone=nullptr;
+    WetShingle=nullptr;
     MeadowSettled=false;
     NextMeadowLog=0.;
     WindSurfaces.Reset();
@@ -176,6 +184,7 @@ void AIsland::ClearGenerated()
     CreekNodes.Reset();
     CreekBounds.Init();
     MouthDepth.Reset();
+    Outflow={};
     ChannelPath.Reset();
     CreekPitch=0.;
     BaseWaterSpecular=LastGlint=-1.f;
@@ -218,9 +227,11 @@ uint32 AIsland::RecipeDigest(const FIslandRecipe& Data)
 
 void AIsland::Build()
 {
+    // Constructed before all temporary arrays so the audit includes cleanup.
+    Unwritten::Ground::FGroundProbe Probe;
     Ready = false;
-    if (!GetWorld()->IsGameWorld()) Recipe.Version=FMath::Clamp(NewWorldVersion,1,3);
-    if (Recipe.Version<1 || Recipe.Version>3) return;
+    if (!GetWorld()->IsGameWorld()) Recipe.Version=FMath::Clamp(NewWorldVersion,1,Coast::LatestRecipe);
+    if (Recipe.Version<1 || Recipe.Version>Coast::LatestRecipe) return;
     ClearGenerated();
     UProceduralMeshComponent* GroundMesh = Land;
     UProceduralMeshComponent* OceanMesh = Sea;
@@ -263,7 +274,24 @@ void AIsland::Build()
     SignedUV.Reserve(Count);
     TArray<int32> Triangles;
     TArray<FProcMeshTangent> Tangents;
-    P.Reserve(Count); WaterP.Reserve(Count); Depth.Reserve(Count);
+    auto OwnedBytes=[&]() -> uint64
+    {
+        return uint64(P.GetAllocatedSize())+Normals.GetAllocatedSize()+WaterP.GetAllocatedSize()+
+            Color.GetAllocatedSize()+Depth.GetAllocatedSize()+UV.GetAllocatedSize()+
+            SignedUV.GetAllocatedSize()+Triangles.GetAllocatedSize()+Tangents.GetAllocatedSize();
+    };
+    auto AddOffshore=[&](int32 i,int32 j,const FVector& Site,double H)
+    {
+        // Extend the outer submerged ring toward the horizon, without displacing land.
+        WaterP.Emplace(i==0 ? -800000. : i==N ? 800000. : Site.X,
+                       j==0 ? -800000. : j==N ? 800000. : Site.Y,0.);
+        // Fade displacement before the stretched offshore skirt.
+        const double Edge=FMath::Min(FMath::Min(i,N-i),FMath::Min(j,N-j));
+        Depth.Emplace(float(FMath::Clamp(-H/8.,0.,1.)),float(.4+.6*Coast::Ramp(0.,9.,-H)),
+                      float(Coast::Ramp(1.,8.,Edge)),1.f);
+    };
+    P.Reserve(Count);
+    if (!Probe.Stage) { WaterP.Reserve(Count); Depth.Reserve(Count); }
     Color.Reserve(Count); UV.Reserve(Count); Tangents.Reserve(Count);
     Normals.Reserve(Count); Triangles.Reserve(6*N*N);
     Digest = Coast::Scramble(uint32(Recipe.Seed)^Recipe.Version);
@@ -276,13 +304,7 @@ void AIsland::Build()
         UV.Emplace(X/4.,Y/4.);
         SignedUV.Emplace(-H,0.);
         Digest = Coast::Scramble(Digest ^ uint32(FMath::RoundToInt(H*100.)));
-        // Extend the outer submerged ring toward the horizon, without displacing land.
-        WaterP.Emplace(i==0 ? -800000. : i==N ? 800000. : X*100.,
-                       j==0 ? -800000. : j==N ? 800000. : Y*100.,0.);
-        // Fade displacement before the stretched offshore skirt.
-        const double Edge=FMath::Min(FMath::Min(i,N-i),FMath::Min(j,N-j));
-        Depth.Emplace(float(FMath::Clamp(-H/8.,0.,1.)),float(.4+.6*Coast::Ramp(0.,9.,-H)),
-                      float(Coast::Ramp(1.,8.,Edge)),1.f);
+        if (!Probe.Stage) AddOffshore(i,j,P.Last(),H);
         if (i<N && j<N)
         {
             int32 K = j*Width+i;
@@ -302,7 +324,7 @@ void AIsland::Build()
         const FLinearColor Sward = FMath::Lerp(FLinearColor(.22f,.185f,.066f), FLinearColor(.044f,.106f,.038f),float(Moisture));
         const FLinearColor Beach = FMath::Lerp(FLinearColor(.39f,.29f,.165f),Sward,float(Coast::Ramp(1.,4.,Z)));
         const float Rock = float(Coast::Ramp(.06,.23,1.-Normal.Z));
-        const auto Shore=Recipe.Version==3 ? Coast::LandformAt(Field,X,Y,Z) : Coast::ShoreLandform{1.,0.,0.,0.};
+        const auto Shore=Coast::HasCoves(Recipe.Version) ? Coast::LandformAt(Field,X,Y,Z) : Coast::ShoreLandform{1.,0.,0.,0.};
         const float Exposed=FMath::Max(Rock,float(Shore.Rock));
         Color.Add(FMath::Lerp(Beach,FLinearColor(.13f,.115f,.1f),Exposed));
         Color.Last().A=float(Shore.Sand)*(1.f-Exposed);
@@ -311,7 +333,7 @@ void AIsland::Build()
     TArray<FVector> Bed;
     TArray<int32> BedFaces;
     TArray<FVector2D> BedUV,Banks;
-    if (Recipe.Version==3 && CreekMaterial)
+    if (Coast::HasCoves(Recipe.Version) && CreekMaterial)
     {
         BedUV=UV;
         BuildCreek(P,Bed,BedFaces,Normals,BedUV,Banks,Color,Tangents);
@@ -320,6 +342,7 @@ void AIsland::Build()
     auto& GroundFaces=Bed.IsEmpty()?Triangles:BedFaces;
     if (GetWorld()->IsGameWorld())
     {
+        const double HashStart=Probe.Now();
         FSHA1 Hash;
         Hash.Update(reinterpret_cast<const uint8*>(GroundPoints.GetData()),GroundPoints.Num()*sizeof(FVector));
         Hash.Update(reinterpret_cast<const uint8*>(GroundFaces.GetData()),GroundFaces.Num()*sizeof(int32));
@@ -327,11 +350,36 @@ void AIsland::Build()
         uint8 Bytes[20];
         Hash.GetHash(Bytes);
         Surface->GeometryKey = TEXT("Genesis_") + BytesToHex(Bytes,20);
-        Surface->RegisterComponent();
+        const double RegisterStart=Probe.Now();
+        {
+            TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(GenesisGroundRegister,Probe.Audit);
+            Surface->RegisterComponent();
+        }
+        if (Probe.Audit)
+        {
+            Probe.HashMs=(RegisterStart-HashStart)*1000.;
+            Probe.RegisterMs=(Probe.Now()-RegisterStart)*1000.;
+            Probe.AfterRegistration=Probe.State(*GroundMesh);
+        }
     }
+    auto GroundBytes=[&]() -> uint64
+    {
+        return OwnedBytes()+Bed.GetAllocatedSize()+BedFaces.GetAllocatedSize()+
+            BedUV.GetAllocatedSize()+Banks.GetAllocatedSize();
+    };
+    if (Probe.Audit) Probe.AtSection=GroundBytes();
     double MeshStart = FPlatformTime::Seconds();
-    GroundMesh->CreateMeshSection_LinearColor(0,GroundPoints,GroundFaces,Normals,Bed.IsEmpty()?UV:BedUV,
-        Banks,{},{},Color,Tangents,GetWorld()->IsGameWorld());
+    {
+        TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(GenesisGroundSection,Probe.Audit);
+        GroundMesh->CreateMeshSection_LinearColor(0,GroundPoints,GroundFaces,Normals,Bed.IsEmpty()?UV:BedUV,
+            Banks,{},{},Color,Tangents,GetWorld()->IsGameWorld());
+    }
+    if (Probe.Audit)
+    {
+        Probe.SectionMs=(Probe.Now()-MeshStart)*1000.;
+        if (GetWorld()->IsGameWorld()) Probe.AfterSection=Probe.State(*GroundMesh);
+    }
+    const double SoilStart=Probe.Now();
     auto* SoilMaterial=!Bed.IsEmpty() && BankMaterial ? BankMaterial.Get() : TerrainMaterial.Get();
     if (SoilMaterial)
     {
@@ -342,6 +390,17 @@ void AIsland::Build()
             Soil=GroundMesh->CreateDynamicMaterialInstance(0,SoilMaterial);
     }
     double CollisionEnd = FPlatformTime::Seconds();
+    if (Probe.Audit) Probe.SoilMs=(CollisionEnd-SoilStart)*1000.;
+    if (Probe.Stage)
+    {
+        // The section has copied its streams. The material decision above
+        // still needed Bed. Leave P, UV and Triangles intact on all routes.
+        Bed.Empty(); BedFaces.Empty(); BedUV.Empty(); Banks.Empty();
+        Color.Empty(); Tangents.Empty(); Normals.Empty();
+        WaterP.Reserve(Count); Depth.Reserve(Count);
+        for (int32 k=0;k<Count;++k)
+            AddOffshore(k%Width,k/Width,P[k],-SignedUV[k].X);
+    }
     if (ShoreDetailDepth>0.f)
     {
         TArray<int32> Cache, Detailed;
@@ -361,9 +420,15 @@ void AIsland::Build()
         Triangles=MoveTemp(Detailed);
     }
     Normals.Init(FVector::UpVector,WaterP.Num());
+    if (Probe.Audit) Probe.AtOcean=GroundBytes();
     OceanMesh->CreateMeshSection_LinearColor(0,WaterP,Triangles,Normals,UV,SignedUV,{},{},Depth,{},false);
     UE_LOG(LogTemp,Display,TEXT("GENESIS_SEA vertices=%d triangles=%d depth_m=%.2f build_ms=%.2f"),
         WaterP.Num(),Triangles.Num()/3,ShoreDetailDepth,(FPlatformTime::Seconds()-CollisionEnd)*1000.);
+    if (Probe.Stage)
+    {
+        WaterP.Empty(); Triangles.Empty(); Normals.Empty();
+        UV.Empty(); SignedUV.Empty(); Depth.Empty();
+    }
     if (OceanMaterial)
     {
         float Gain=0.f;
@@ -377,6 +442,11 @@ void AIsland::Build()
         if (GetWorld()->IsGameWorld() || HasSwell)
         {
             Water = OceanMesh->CreateDynamicMaterialInstance(0,OceanMaterial);
+            if (Water && Outflow.Rate>0.)
+            {
+                Water->SetVectorParameterValue(TEXT("RiverMouth"),FLinearColor(Outflow.X,Outflow.Y,0.f));
+                Water->SetVectorParameterValue(TEXT("RiverJet"),FLinearColor(Outflow.U,Outflow.V,Outflow.Rate));
+            }
             float Specular=0.f;
             if (Water && OceanMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("WaterSpecular")),Specular))
                 BaseWaterSpecular=Specular;
@@ -384,6 +454,7 @@ void AIsland::Build()
         }
         else OceanMesh->SetMaterial(0,OceanMaterial);
     }
+    if (Probe.Audit) Probe.AtPopulate=GroundBytes();
     Populate(P);
     if (Recipe.Version>=2 && Grass && GrassCover>0.f && GetNetMode()!=NM_DedicatedServer)
     {
@@ -416,6 +487,8 @@ void AIsland::Build()
     Ready = true;
     UE_LOG(LogTemp,Display,TEXT("GENESIS_ISLAND digest=%08x vertices=%d sample_ms=%.2f collision_ms=%.2f total_ms=%.2f"),
         Digest,Count,(MeshStart-Start)*1000.,(CollisionEnd-MeshStart)*1000.,(FPlatformTime::Seconds()-Start)*1000.);
+    if (Probe.Audit || Probe.Verify)
+        Probe.Report(*GroundMesh,*OceanMesh,GetWorld()->IsGameWorld());
 }
 
 void AIsland::Populate(const TArray<FVector>& Points)
@@ -470,7 +543,7 @@ void AIsland::Populate(const TArray<FVector>& Points)
             const double Thicket = Coast::Ramp(.23,.7,Moisture+.24*Field.Noise(X,Y,19.,14));
             double Odds = IsTree ? TreeCover*(.13+.87*Thicket) :
                 IsRock ? .042+.24*Coast::Ramp(.18,.6,Slope) : GrassCover*(.055+.44*Thicket);
-            if (IsRock && Recipe.Version==3 && Z<3100.)
+            if (IsRock && Coast::HasCoves(Recipe.Version) && Z<3100.)
             {
                 const auto Shore=Coast::LandformAt(Field,X,Y,Z*.01);
                 Odds=Odds*(1.-.94*Shore.Sand)+.26*Shore.Rock+.16*Shore.Shelf;
@@ -634,7 +707,7 @@ void AIsland::Tick(float DeltaSeconds)
 void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
 {
     // Drying continues after the weather profile has finished blending.
-    if (Soil || WetStone || StreamWater)
+    if (Soil || WetStone || WetShingle || StreamWater)
     {
         const float Wet=GroundWetness(Time);
         if (FMath::Abs(LastWetness-Wet)>.0005f || (LastWetness>0.f && Wet<.0005f))
@@ -642,6 +715,8 @@ void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
             LastWetness=Wet<.0005f ? 0.f : Wet;
             if (Soil) Soil->SetScalarParameterValue(TEXT("GroundWetness"),LastWetness);
             if (WetStone) WetStone->SetScalarParameterValue(TEXT("GroundWetness"),LastWetness);
+            if (WetShingle) WetShingle->SetScalarParameterValue(TEXT("GroundWetness"),
+                FMath::Lerp(.28f*FMath::Clamp(ShingleWear,0.f,1.f),1.f,LastWetness));
             if (StreamWater) StreamWater->SetScalarParameterValue(TEXT("Runoff"),LastWetness);
         }
     }

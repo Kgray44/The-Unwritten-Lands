@@ -1,6 +1,8 @@
 #include "WayfinderMenu.h"
 #include "Engine/World.h"
 #include "UObject/UnrealType.h"
+#include "../Character/ExplorerPresence.h"
+#include "GameFramework/Pawn.h"
 
 void SWayfinderMenu::Reopen(FString Message)
 {
@@ -57,11 +59,15 @@ void SWayfinderMenu::Developer()
                 Session->PC->NextReferenceView();
                 Session->HUD->CloseFieldMenu();
             }, TEXT("Showcase"));
+        if (Authority && Island->GetNetMode() == NM_Standalone)
+            Add(TEXT("World tuning"), [this]{ TuningGroup=-1; Show(EFieldPage::Tuning); }, TEXT("Solo session"));
         Add(TEXT("Gust comparison"), [this]{
             Session->HUD->ShowGusts = !Session->HUD->ShowGusts;
             if (Session->HUD->ShowGusts) Session->HUD->CleanView = false;
             Show(Page,Focus);
         }, Session->HUD->ShowGusts ? TEXT("On") : TEXT("Off"));
+        if (Session->OffersPerformance())
+            Add(TEXT("Performance"),[this]{ PerformanceReport=false; Show(EFieldPage::Performance); },TEXT("Local"));
         Add(TEXT("Inspect live properties"), [this]{ PropertyOffset = 0; Show(EFieldPage::Inspect); }, TEXT("Read only"));
         Add(TEXT("Back"), [this]{ Back(); });
         return;
@@ -110,6 +116,12 @@ void SWayfinderMenu::Developer()
             Command(TEXT("Increase wind"), [](AIsland* A){ return A->SetFaceWind(A->FaceWindTarget()+2.f); }, TEXT("+2 m/s"));
             Command(TEXT("Decrease wind"), [](AIsland* A){ return A->SetFaceWind(A->FaceWindTarget()-2.f); }, TEXT("−2 m/s"));
         }
+        Choice(TEXT("Rain target"), [this](int32 D){
+            auto* Current = Session->Island();
+            if (!Current || !Current->Ready || !Current->HasAuthority()) return;
+            Current->SetRainIntensity(FMath::Clamp(Current->RainTarget()+D*.05f,0.f,1.f));
+            Reopen({});
+        },FString::Printf(TEXT("%.0f%%"),Island->RainTarget()*100.f));
         Command(TEXT("Clear rain"), [](AIsland* A){ return A->SetRainIntensity(0.f); });
         Command(TEXT("Passing showers"), [](AIsland* A){ return A->SetRainIntensity(.52f); });
         Command(TEXT("Heavy rain"), [](AIsland* A){ return A->SetRainIntensity(1.f); });
@@ -143,15 +155,52 @@ void SWayfinderMenu::Inspect()
                 Value = FString::Printf(TEXT("%d entries"), FScriptArrayHelper(Array,Data).Num());
             else if (P->GetFName() == TEXT("WindVelocity") && Owner == AIsland::StaticClass())
                 Value = FString::Printf(TEXT("%.1f m/s"), CastChecked<AIsland>(Target)->WindVelocity.Size());
+            else if (const auto* Struct = CastField<FStructProperty>(P);
+                     Struct && Struct->Struct == TBaseStructure<FLinearColor>::Get())
+                Value = TEXT("#")+static_cast<const FLinearColor*>(Data)->ToFColorSRGB().ToHex().Left(6);
             else Value = TEXT("Editor");
-            Values.Emplace(FName::NameToDisplayString(P->GetName(),false),Value);
+            const FName Key = P->GetFName();
+            if (Key==TEXT("WalkSpeed") || Key==TEXT("SprintSpeed")) Value+=TEXT(" cm/s");
+            else if (Key==TEXT("WadeLimit") || Key==TEXT("GrassWindClearance") || Key==TEXT("FollowDistance"))
+                Value+=TEXT(" cm");
+            else if (Key==TEXT("MeadowRange") || Key==TEXT("ShoreDetailDepth") || Key==TEXT("CanopyMotionDistance"))
+                Value+=TEXT(" m");
+            else if (Key==TEXT("InspectFov") || Key==TEXT("EveningTurn") || Key==TEXT("MoonBearing") ||
+                     Key==TEXT("MoonElevation") || Key==TEXT("EveningElevation")) Value+=TEXT("°");
+            else if (Key==TEXT("SprayOnset")) Value+=TEXT(" m/s");
+            FString Label = FName::NameToDisplayString(P->GetName(),false);
+            if (Key==TEXT("InspectFov")) Label=TEXT("Inspect FOV");
+            Values.Emplace(MoveTemp(Label),MoveTemp(Value));
         }
     };
     InspectObject(Session->PC.Get(), AHorizonController::StaticClass());
+    const int32 WalkerStart = Values.Num();
+    if (APawn* Pawn = Session->PC->GetPawn())
+        if (const auto* Presence = Pawn->FindComponentByClass<UExplorerPresence>())
+        {
+            const auto& P = Presence->Response;
+            Values.Emplace(TEXT("Acceleration"),FString::Printf(TEXT("%.0f cm/s²"),P.Acceleration));
+            Values.Emplace(TEXT("Deceleration"),FString::Printf(TEXT("%.0f cm/s²"),P.Deceleration));
+            Values.Emplace(TEXT("Steering friction"),FString::SanitizeFloat(P.SteeringFriction));
+            Values.Emplace(TEXT("Braking drag"),FString::SanitizeFloat(P.BrakingDrag));
+            Values.Emplace(TEXT("Turn speed"),FString::Printf(TEXT("%.0f°/s"),P.TurnDegreesPerSecond));
+        }
+    const int32 WorldStart = Values.Num();
+    if (const auto* Island = Session->Island())
+    {
+        Values.Emplace(TEXT("Island radius"),FString::Printf(TEXT("%.0f m"),Island->Recipe.Radius));
+        Values.Emplace(TEXT("Relief"),FString::Printf(TEXT("%.0f m"),Island->Recipe.Relief));
+    }
     InspectObject(Session->Island(), AIsland::StaticClass());
+    const int32 InkStart = Values.Num();
     InspectObject(Session->HUD.Get(), AWayfinderHUD::StaticClass());
-    Title = TEXT("Live properties");
-    Detail = TEXT("Read only. Edit authoring values in Unreal Details. Asset, recipe and collision changes require an editor pass.");
+    if (PropertyOffset >= Values.Num()) PropertyOffset = 0;
+    Title = PropertyOffset >= InkStart ? TEXT("Interface")
+          : PropertyOffset + 6 > InkStart ? TEXT("World & interface")
+          : PropertyOffset >= WorldStart ? TEXT("Island properties")
+          : PropertyOffset >= WalkerStart ? TEXT("Explorer & island")
+          : TEXT("Player properties");
+    Detail = TEXT("Read only. Use World tuning for live adjustments. Edit assets and world generation in Unreal Details.");
     Kicker = FString::Printf(TEXT("DEVELOPER     /     %02d OF %02d"), 1+PropertyOffset/6, FMath::DivideAndRoundUp(Values.Num(),6));
     for (int32 I = PropertyOffset; I < FMath::Min(PropertyOffset+6,Values.Num()); ++I)
         Add(Values[I].Key,nullptr,Values[I].Value);

@@ -4,6 +4,8 @@
 #include "ProceduralMeshComponent.h"
 #include "Spindrift.generated.h"
 
+struct FCoastalWater;
+
 // Local visual particles. One dynamic mesh and a fixed upper bound per view.
 UCLASS(Transient)
 class USpindrift : public UProceduralMeshComponent
@@ -12,7 +14,7 @@ class USpindrift : public UProceduralMeshComponent
 public:
     USpindrift(const FObjectInitializer& Initializer);
     virtual void TickComponent(float Delta, ELevelTick Kind, FActorComponentTickFunction* Task) override;
-    void Footfall(FVector Contact,FVector Velocity);
+    void Footfall(FVector Contact,FVector Velocity,const FCoastalWater& Water);
 private:
     struct FDrop
     {
@@ -20,6 +22,7 @@ private:
         float Age,Life,Size,Opacity;
         float Carry,Shear;
         bool Mist;
+        bool CreekStrike=false;
     };
     TArray<FDrop> Drops;
     TArray<FVector> Positions;
@@ -39,6 +42,7 @@ private:
     {
         FVector P,V;
         float Age,Life,Size;
+        bool bBody=false;
     };
     TArray<FSplash> Splashes;
     FRandomStream ImpactStream{57511};

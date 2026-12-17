@@ -13,12 +13,26 @@ class TestCoastSmoke(unittest.TestCase):
         self.assertTrue(populated_coast(trees+stone+grass))
         self.assertTrue(populated_coast(trees+stone.replace("Fit","")+grass))
         self.assertTrue(populated_coast(trees+stone+tile))
+        self.assertFalse(populated_coast(trees+stone+tile+
+            "LogMaterial: Warning: Failed to compile /Game/UnwrittenLands/Environment/M_StoneGrass.M_StoneGrass"))
         stock=trees+stone+tile+"GENESIS_ISLAND digest=65c76b9b vertices=66049 \n"
         stream="GENESIS_CREEK length_m=230.1 vertices=24000 tris=21001 ms=10.4\n"
         self.assertFalse(populated_coast(stock,True))
         self.assertTrue(populated_coast(stock+stream,True))
+        shelves=stock.replace("65c76b9b","6670f321")
+        self.assertFalse(populated_coast(shelves,True))
+        self.assertTrue(populated_coast(shelves+stream,True))
+        drainage=stock.replace("65c76b9b","84252641")
+        self.assertFalse(populated_coast(drainage,True))
+        self.assertTrue(populated_coast(drainage+stream,True))
+        for asset in ("M_RiverSurf","MI_RiverSurf","M_RiverOutlet"):
+            self.assertFalse(populated_coast(drainage+stream+"LogMaterial: Error: Failed to compile "+asset,True))
+        self.assertFalse(populated_coast(shelves+stream+"LogMaterial: Error: Failed to compile M_CreekStorm",True))
         self.assertFalse(populated_coast(stock+stream.replace("21001","0"),True))
-        for asset in ("M_Rill","M_Estuary","M_Riverbed"):
+        for asset in ("M_Rill","M_Estuary","M_Riverbed","M_Alluvium","MI_Alluvium","M_CreekWake",
+                      "M_Loam","MI_Loam","M_StreamDeposits","MI_StreamDeposits","M_CreekStreamers",
+                      "M_CreekGlints","M_CreekStorm","M_CreekRain","M_CreekDrift","M_CreekFacets",
+                      "M_StoneDetail","MI_StoneDetail"):
             self.assertFalse(populated_coast(stock+stream+"LogMaterial: Warning: Failed to compile "+asset,True))
         self.assertTrue(populated_coast(stock.replace("65c76b9b","7bad5eed"),True))
         self.assertTrue(populated_coast(trees.replace("SM_Fir","SM_FirRange")+stone+tile))

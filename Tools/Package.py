@@ -68,7 +68,7 @@ def preflight():
     )
 
 
-def playing(*, include_editor=True):
+def playing(*, review_pid=None):
     if any(ROOT.glob("lease-*")):
         return True
     # Allow a switch between Play and Showcase before admitting more work.
@@ -86,12 +86,20 @@ def playing(*, include_editor=True):
         name = (p.info["name"] or "").lower()
         if re.fullmatch(r"(unwrittenlands|unrealgame)(-win64-\w+)?\.exe", name):
             return True
-        if include_editor and name == "unrealeditor.exe":
+        if name == "unrealeditor.exe":
             try:
                 if any("unwrittenlands.uproject" in v.lower() for v in p.cmdline()):
+                    # Reviews may start the editor directly or through a
+                    # leased wrapper. Never exempt other project sessions.
+                    if review_pid is not None and (
+                        p.pid == review_pid or any(parent.pid == review_pid for parent in p.parents())
+                    ):
+                        continue
                     return True
             except psutil.NoSuchProcess:
                 continue
+            except psutil.AccessDenied:
+                return True
     return False
 
 
@@ -342,12 +350,14 @@ def populated_coast(data, check_stream=False):
     # references a material without its Nanite permutation. Check both paths.
     if re.search(r"LogMaterial: Warning: Material /Game/UnwrittenLands/.*?missing usage flag Nanite!", data):
         return False
-    # Only the stock 031 terrain has this known drainage expectation.
+    if re.search(r"LogMaterial: (?:Warning|Error): .*M_StoneGrass\b",data):
+        return False
+    # All stock Windward recipes from v3 onward require a rendered stream.
     # User-generated islands may legitimately have no downhill outlet.
-    if check_stream and "GENESIS_ISLAND digest=65c76b9b " in data:
+    if check_stream and re.search(r"GENESIS_ISLAND digest=(?:65c76b9b|6670f321|84252641) ",data):
         if not re.search(r"GENESIS_CREEK length_m=[1-9][\d.]* vertices=[1-9]\d* tris=[1-9]\d* ",data):
             return False
-        if re.search(r"LogMaterial: (?:Warning|Error): .*M_(?:Rill|Estuary|Riverbed)",data):
+        if re.search(r"LogMaterial: (?:Warning|Error): .*MI?_(?:Rill|Estuary|Riverbed|Alluvium|Loam|StreamDeposits|CreekWake|CreekStreamers|CreekGlints|CreekStorm|CreekRain|CreekDrift|CreekFacets|RiverSurf|RiverOutlet|StoneDetail)",data):
             return False
     def layer(mesh):
         return bool(re.search(rf"GENESIS_GROVE SM_{mesh} count=[1-9]\d* ",data))

@@ -61,6 +61,8 @@ void AWayfinderHUD::TryFrontDoor()
     GetWorldTimerManager().ClearTimer(ArrivalTimer);
     Session->FrontDoor = true;
     OpenFieldMenu();
+    if (Menu && Session->Lens.IsValid() && !FParse::Param(FCommandLine::Get(), TEXT("WayfinderProfile")))
+        Session->Lens->OpeningIsland = Session->Island();
 }
 
 void AWayfinderHUD::OpenFieldMenu()
@@ -79,6 +81,7 @@ void AWayfinderHUD::OpenFieldMenu()
         OwnPause = PC->SetPause(true);
     PC->ReleaseMenuSprint();
     if (PC->PlayerInput) PC->PlayerInput->FlushPressedKeys();
+    if (Session->Performance) Session->MarkPerformance(false);
     SAssignNew(Menu, SWayfinderMenu, Session.ToSharedRef());
     Viewport->AddViewportWidgetForPlayer(Player.Get(), Menu.ToSharedRef(), 120);
     PC->SetShowMouseCursor(true);
@@ -111,11 +114,13 @@ void AWayfinderHUD::CloseFieldMenu()
 void AWayfinderHUD::ReleaseMenu(bool RestoreFocus)
 {
     if (!Menu) return;
+    if (Session->Performance) Session->MarkPerformance(false);
     Menu->Cleanup();
     if (Viewport.IsValid() && Player.IsValid())
         Viewport->RemoveViewportWidgetForPlayer(Player.Get(), Menu.ToSharedRef());
     Menu.Reset();
     Session->FrontDoor = false;
+    if (Session->Lens.IsValid()) Session->Lens->OpeningIsland.Reset();
     if (Session->PC.IsValid())
     {
         auto* PC = Session->PC.Get();
@@ -135,8 +140,10 @@ void AWayfinderHUD::EndPlay(const EEndPlayReason::Type Reason)
     GetWorldTimerManager().ClearTimer(ArrivalTimer);
     if (Session && Session->PC.IsValid()) Session->PC->GetOnNewPawnNotifier().RemoveAll(this);
     ReleaseMenu(Reason != EEndPlayReason::Quit);
+    if (Session && Session->Preferences.IsValid()) Session->Preferences->ReleaseAudio();
     if (Session && Session->Lens.IsValid() && Session->PC.IsValid() && Session->PC->PlayerCameraManager)
         Session->PC->PlayerCameraManager->RemoveCameraModifier(Session->Lens.Get());
+    if (Session) Session->EndPerformance();
     Session.Reset();
     Super::EndPlay(Reason);
 }
@@ -148,9 +155,20 @@ void AWayfinderHUD::PossessionChanged(APawn*)
 
 void AWayfinderHUD::DrawHUD()
 {
+    // The shutter can run in a ticker before the next viewport frame.
+    // Tag the changed capture ID once, even if rendering skipped its frame.
+    if (LastMarkedPhoto != CaptureFrame)
+    {
+        LastMarkedPhoto = CaptureFrame;
+        if (Session && Session->Performance) Session->MarkPerformance(true);
+    }
     if (Menu) return;
     Super::DrawHUD();
-    if (Session && !CleanView && CaptureFrame != GFrameCounter) DrawInstruments();
+    if (Session && !CleanView && CaptureFrame != GFrameCounter)
+    {
+        DrawInstruments();
+        if (Session->Performance) DrawPerformance();
+    }
 }
 
 AIsland* FWayfinderSession::Island() const

@@ -4,6 +4,51 @@
 
 namespace Coast
 {
+// Camera-space half extents in cm. The lens budget is calculated once per
+// view. Soil and water splashes retain their original world-space size.
+struct SplashQuad
+{
+    double Width,Length,Opacity;
+};
+
+inline double ShoulderScale(double halfFovDegrees)
+{
+    return std::tan(halfFovDegrees*.017453292519943295)*.0032;
+}
+
+// Use the same angular reference as body impacts. Allow part of the
+// magnification when inspecting a narrow field of view.
+inline double StreakBudget(double shoulderScale)
+{
+    return shoulderScale>=.0032 ? shoulderScale : std::sqrt(.0032*shoulderScale);
+}
+
+struct StreakResponse
+{
+    double Scale,Opacity;
+};
+
+// A smooth knee preserves the shape of thin marks. Scale both axes to
+// retain wind slant, foreshortening and aspect without changing flight.
+inline StreakResponse ProjectStreak(double halfQuad,double budget)
+{
+    const double start=budget*(.0026/.0032);
+    if (halfQuad<=start) return {1.,1.};
+    const double excess=halfQuad-start;
+    const double room=budget-start;
+    const double scale=(start+excess*room/(room+excess))/halfQuad;
+    return {scale,.65+.35*scale};
+}
+
+inline SplashQuad ProjectSplash(bool body,double along,double scale,double size,double speed)
+{
+    const double stretch=1.+speed*.009;
+    if (!body) return {size,size*stretch,1.};
+    const double budget=along*scale;
+    const double width=std::min(size,budget);
+    return {width,std::min(width*stretch,2.*budget),.56+.44*width/size};
+}
+
 // The front leads the shower. When a shower passes, the last rain stops
 // before the sky fully clears. From is the snapshot at the last command.
 inline float RainRamp(float from,float to,float age)

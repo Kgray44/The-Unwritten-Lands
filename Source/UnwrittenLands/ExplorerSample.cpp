@@ -6,11 +6,11 @@ FIslandSample AIsland::SampleEnvironment(FVector WorldPosition) const
 {
     FIslandSample Result;
     double Height;
-    if (!GetWorld() || !FloorAt(WorldPosition,Height)) return Result;
+    if (!GetWorld()) return Result;
     const AGameStateBase* State=GetWorld()->GetGameState();
     if (!State && GetNetMode()==NM_Client) return Result;
     const double Time=State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
-    if (!FMath::IsFinite(Time)) return Result;
+    if (!FMath::IsFinite(Time) || !SampleGround(WorldPosition,Height,Time,&Result.Water)) return Result;
     Result.ServerSeconds=Time;
     FVector Local=GetActorTransform().InverseTransformPosition(WorldPosition);
     Local.Z=Height;
@@ -19,7 +19,6 @@ FIslandSample AIsland::SampleEnvironment(FVector WorldPosition) const
     Result.Gust=GustAt(WorldPosition,Time);
     Result.Rain=RainAt(WorldPosition,Time);
     Result.Wetness=GroundWetness(Time);
-    Result.Water=WaterAt(WorldPosition,Time);
     Result.Climate=ClimateAt(Time);
     Result.bValid=true;
     return Result;

@@ -27,6 +27,7 @@ if "-SecondCoast" in options:
     coast.set_editor_property("recipe", recipe)
 shots = "-CoastShots" in options
 stone_review = "-StoneAudit" in options
+weather_review = stone_review and "-StoneWeather" in options
 deadline = time.monotonic()+75.
 done = False
 stage = 0
@@ -70,6 +71,27 @@ def stone_positions(island, rocks):
         ranked.append((min(780.,gap)*.08+cover+12.*tr.scale3d.x,i,q))
     assert len(ranked)>=2
     return [q for _,_,q in sorted(ranked,reverse=True)[:2]]
+
+
+def check_margin(island,rocks,centre):
+    # Trace the collision surface at blade height, along each root's
+    # horizontal bearing. Ignore misses on the buried side of a slope.
+    distances=[]
+    for batch in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent):
+        if batch.get_editor_property("static_mesh")!=island.get_editor_property("grass"):
+            continue
+        for i in range(batch.get_instance_count()):
+            tr=batch.get_instance_transform(i,True)
+            p=tr.translation
+            if math.hypot(p.x-centre.x,p.y-centre.y)>360.:
+                continue
+            origin=p+u.Vector(0.,0.,12.)
+            hit=rocks.line_trace_component(origin,u.Vector(centre.x,centre.y,origin.z),False,False,False)
+            if hit:
+                distances.append((round((hit[0]-origin).length(),1),round(tr.scale3d.x,2),
+                                  round(tr.scale3d.z,2),round(p.x-centre.x),round(p.y-centre.y)))
+    assert distances
+    u.log(f"GENESIS_STONE_MARGIN roots={len(distances)} within50={sum(d[0]<=50 for d in distances)} closest={sorted(distances)[:6]}")
 
 
 def tick(dt):
@@ -117,6 +139,10 @@ def tick(dt):
             origin = p
             if stone_review:
                 stones=stone_positions(island,batch)
+                if weather_review:
+                    assert shots and "-FaceControls" in options
+                    island.set_editor_property("transition_seconds",1.)
+                    assert island.select_face(0)
             nearest = min((batch.get_instance_transform(i,True).translation-p
                            for i in range(batch.get_instance_count())), key=lambda v:v.length())
             yaw = math.degrees(math.atan2(nearest.y,nearest.x))
@@ -126,9 +152,14 @@ def tick(dt):
         if stone_review:
             events = ((0.,"front"),(.5,"Input.+key V"),(.6,"Input.-key V"),(2.4,"Shot"),
                       (3.2,"reverse"),(5.4,"Shot"),(6.1,"second"),(8.6,"Shot"),(9.7,"Shot"))
+            if weather_review:
+                events += ((10.,"tempest"),(14.,"Shot"),(14.8,"Shot"),(15.3,"reverse"),
+                           (17.5,"Shot"),(18.2,"front"),(20.6,"Shot"),(21.4,"Shot"))
             if stage<len(events) and t>=events[stage][0]:
                 cmd = events[stage][1]
-                if cmd in ("front","reverse","second"):
+                if cmd=="tempest":
+                    assert gs.get_actor_of_class(w,u.Island).select_face(3)
+                elif cmd in ("front","reverse","second"):
                     q=stones[int(cmd=="second")]
                     dx=320. if cmd=="reverse" else -320.
                     island=gs.get_actor_of_class(w,u.Island)
@@ -140,9 +171,20 @@ def tick(dt):
                     pc.set_control_rotation(u.Rotator(roll=0.,pitch=pitch,yaw=yaw))
                     u.log(f"GENESIS_STONE_VIEW {cmd} stone={q}")
                 elif cmd!="Shot" or shots:
+                    if weather_review and cmd=="Shot":
+                        island=gs.get_actor_of_class(w,u.Island)
+                        if stage==3:
+                            rocks=next(b for b in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent)
+                                       if b.get_editor_property("static_mesh").get_name()=="SM_BoulderFit"
+                                       and b.get_collision_enabled()!=u.CollisionEnabled.NO_COLLISION)
+                            for stone in stones:
+                                check_margin(island,rocks,stone)
+                        title=island.climate_at(now).get_editor_property("title")
+                        assert title==("Ocean Tempest" if t>10. else "Morning Stillness")
+                        u.log(f"GENESIS_STONE_SKY {title} wind={island.wind_at(now).length():.3f}")
                     send(cmd)
                 stage+=1
-            if t>10.6:
+            if t>events[-1][0]+.9:
                 assert stage==len(events) and pawn.character_movement.is_moving_on_ground()
                 u.log("GENESIS_STONE_VIEW PASS two rocks, three angles")
                 finish()

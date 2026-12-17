@@ -72,7 +72,8 @@ inline bool Safe(const RillPoint* p,int count)
 
 // Metres in island space. Input Along is horizontal arc distance from zero.
 // Caller supplies BendCapacity slots. A zero result leaves no usable course.
-inline int BendCourse(const Field& field,const RillPoint* input,int count,RillPoint* output)
+template<class Fit>
+inline int FitCourse(const Field& field,const RillPoint* input,int count,RillPoint* output,const Fit& fit)
 {
     if (!input || !output || count<2 || count>BendCapacity || input[0].Along!=0.) return 0;
     const double length=input[count-1].Along;
@@ -121,6 +122,8 @@ inline int BendCourse(const Field& field,const RillPoint* input,int count,RillPo
         offsets[i]=(swing+bars)*Ramp(0.,13.,std::min(s,length-s));
     }
 
+    if (!fit(centre.data(),offsets.data(),n)) return 0;
+
     // Ease the added displacement on tight turns. Retry with gentler
     // offsets if the resulting banks overlap or approach the landing.
     for (double gain : {1.,.68,.4})
@@ -164,5 +167,10 @@ inline int BendCourse(const Field& field,const RillPoint* input,int count,RillPo
         if (Bends::Safe(output,m)) return m;
     }
     return 0;
+}
+
+inline int BendCourse(const Field& field,const RillPoint* input,int count,RillPoint* output)
+{
+    return FitCourse(field,input,count,output,[](const RillPoint*,double*,int){return true;});
 }
 }

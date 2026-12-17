@@ -86,7 +86,7 @@ def run(role, job, c, d, command, wait=0):
                 stamp()
 
             code, contended = wait_for_phase(
-                child, lambda: host.playing(include_editor=False),
+                child, lambda: host.playing(review_pid=child.pid),
                 lambda: host.write(signal, {"yieldRequested": True}), renew)
             record.update(finished=time.time(), outcome="released", code=code,
                           childCode=child.returncode, contended=contended)

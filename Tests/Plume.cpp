@@ -1,0 +1,51 @@
+#include "../Source/UnwrittenLands/CoastSwash.h"
+#include "../Source/UnwrittenLands/CoastEstuary.h"
+#include <cassert>
+#include <cstdio>
+using namespace Coast;
+int main()
+{
+    const Plume out{119.,-16.,1.,0.,.232};
+    assert(out.Jet(119.,-16.)>.8 && out.Jet(119.,0.)==0. && out.Jet(143.,-16.)==0.);
+    const Plume turn{0.,0.,0.,1.,.232};
+    assert(std::abs(turn.Jet(-1.,5.)-out.Jet(124.,-15.))<1.e-10);
+    int gaps=0,filled=0,changed=0,exposed=0,breaks=0;
+    for (double gain : {0.,.55,1.,2.})
+    for (int i=0;i<720;++i)
+    {
+        double t=i/30.;
+        const auto sea=ShorePoint(119.,-16.,t,0.,gain,.65,true,1.,.35,out);
+        const auto base=ShorePoint(119.,-16.,t,0.,gain,.65,true,1.,.35);
+        changed+=std::abs(sea.Height-base.Height)>.01;
+        const auto far=ShorePoint(119.,0.,t,0.,gain,.65,true,1.,.35,out);
+        const auto untouched=ShorePoint(119.,0.,t,0.,gain,.65,true,1.,.35);
+        assert(far.Height==untouched.Height && far.VX==untouched.VX);
+        for (int k=-80;k<=155;k+=2)
+        {
+            double d=.01*k,x=119.+d/.075;
+            double z=std::min(std::max(0.,-d-.24),-d-.035);
+            const double rise=.03;
+            const double wave=Runup(x,-16.,t,d,gain);
+            const double crest=out.Crest(x,-16.,t,wave,gain);
+            const double top=z+TidalShift(d,z,rise,crest);
+            const double old=z+MouthShift(d,z,rise,wave);
+            const double bed=z-.22;
+            assert(std::isfinite(top));
+            if (d<=-.69) assert(std::abs(top-z-rise)<1.e-6);
+            if (d>=1.25) assert(std::abs(top-crest+.035)<1.e-6);
+            if (std::max(old,wave)<=bed) ++gaps;
+            if (std::max(top,crest)<=bed) ++filled;
+            if (d<=.46) assert(SwellClearance(d)==0.);
+            if (d>=1.25)
+            {
+                const auto surface=ShorePoint(x,-16.,t,d,gain,.65,true,1.,.35,out);
+                exposed+=top>surface.Height;
+                breaks+=top-SwellClearance(d)>surface.Height;
+            }
+        }
+    }
+    std::printf("Plume disconnected before=%d after=%d changed=%d\n",gaps,filled,changed);
+    assert(gaps>0 && filled==0 && changed>100);
+    std::printf("Offshore exposures before=%d after=%d\n",exposed,breaks);
+    assert(exposed>0 && breaks==0);
+}

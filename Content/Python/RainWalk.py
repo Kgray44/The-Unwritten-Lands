@@ -14,6 +14,18 @@ deadline=time.monotonic()+70
 events=[(1.5,"start"),(2.,"R"),(5.6,.52),(5.8,"R"),(9.5,1.),(10.,"walk"),
         (12.,"stop"),(12.3,"R"),(12.8,"reverse"),(13.4,"R"),(17.,1.),
         (17.4,"R"),(23.,0.),(24.,"finish")]
+if "-ShoulderReview" in flags:
+    events.extend([(6.3,"inspect"),(7.8,"close"),(8.6,"close"),(9.7,"release"),(11.6,"follow")])
+    events.sort()
+if "-StreakFilm" in flags:
+    # Capture one frame per simulation step at each focal length. This
+    # route measures appearance only. Never mix it into a timing sample.
+    assert all(k in flags.split() for k in ("-ShoulderReview","-CoastShots","-Deterministic","-fps=30"))
+    assert "-PairAudit" not in flags and "-csvGpuStats" not in flags
+    for start,shot in ((8.86,"inspection"),(10.74,"walking")):
+        events.extend((start+i/30.,shot) for i in range(15))
+    events.sort()
+    previous={}
 done=False
 
 def end():
@@ -64,6 +76,24 @@ def tick(dt):
             baseline=power
         elif event=="R":
             rain()
+        elif event=="inspect":
+            cmd("Input.+key RightMouseButton")
+        elif event=="release":
+            cmd("Input.-key RightMouseButton")
+        elif event in ("inspection","walking"):
+            lens=gs.get_player_camera_manager(world,0).get_fov_angle()
+            assert abs(lens-(45. if event=="inspection" else 90.))<.2,lens
+            if event in previous:
+                assert abs(now-previous[event]-1./30.)<.001
+            previous[event]=now
+            u.log(f"GENESIS_STREAK {event} t={now:.4f} fov={lens:.2f} rain={island.rain_at(position,now):.4f}")
+            photo()
+        elif event in ("close","follow"):
+            lens=gs.get_player_camera_manager(world,0).get_fov_angle()
+            assert (lens<48.)==(event=="close"),lens
+            assert island.rain_at(position,now)>0.
+            u.log(f"GENESIS_SHOULDER {event} fov={lens:.2f}")
+            photo()
         elif event=="walk":
             cmd("Input.+key W")
         elif event=="stop":

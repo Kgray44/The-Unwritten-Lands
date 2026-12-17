@@ -4,12 +4,20 @@
 #include "Engine/World.h"
 #include "GameFramework/GameUserSettings.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "UnrealClient.h"
+#include "Widgets/Text/STextBlock.h"
 
 void SWayfinderMenu::ReadVideo()
 {
     auto* Settings = GEngine->GetGameUserSettings();
     CurrentSize = PendingSize = Settings->GetScreenResolution();
     CurrentMode = PendingMode = Settings->GetFullscreenMode();
+    if (auto* Viewport = Session->PC->GetWorld()->GetGameViewport(); Viewport && Viewport->Viewport)
+    {
+        const FIntPoint Live = Viewport->Viewport->GetSizeXY();
+        if (Live.X > 0 && Live.Y > 0) CurrentSize = PendingSize = Live;
+        CurrentMode = PendingMode = Viewport->Viewport->GetWindowMode();
+    }
     PendingCap = Settings->GetFrameRateLimit();
     PendingSync = Settings->IsVSyncEnabled();
 }
@@ -29,25 +37,47 @@ void SWayfinderMenu::Video()
     Detail = TEXT("Display changes require confirmation within 15 seconds. Esc reverts.");
     const TCHAR* Window = PendingMode == EWindowMode::Windowed ? TEXT("Windowed") :
         PendingMode == EWindowMode::WindowedFullscreen ? TEXT("Borderless") : TEXT("Fullscreen");
-    Add(TEXT("Window mode"), [this]{
-        PendingMode = PendingMode == EWindowMode::Windowed ? EWindowMode::WindowedFullscreen :
-            PendingMode == EWindowMode::WindowedFullscreen ? EWindowMode::Fullscreen : EWindowMode::Windowed;
-        if (PendingMode == EWindowMode::WindowedFullscreen) PendingSize = GEngine->GetGameUserSettings()->GetDesktopResolution();
+    Choice(TEXT("Window mode"), [this](int32 D){
+        PendingMode = Cycle<EWindowMode::Type>({EWindowMode::Windowed,EWindowMode::WindowedFullscreen,EWindowMode::Fullscreen}, PendingMode,D);
+        if (PendingMode == CurrentMode) PendingSize = CurrentSize;
+        else if (PendingMode == EWindowMode::WindowedFullscreen)
+        {
+            const auto Desktop = GEngine->GetGameUserSettings()->GetDesktopResolution();
+            PendingSize = Desktop.X > 0 && Desktop.Y > 0 ? Desktop : CurrentSize;
+        }
         Show(Page, Focus);
     }, Window);
     TArray<FIntPoint> Sizes;
-    if (PendingMode == EWindowMode::Windowed) UKismetSystemLibrary::GetConvenientWindowedResolutions(Sizes);
+    if (PendingMode == EWindowMode::Windowed)
+    {
+        UKismetSystemLibrary::GetConvenientWindowedResolutions(Sizes);
+        // Headless displays and non-standard aspect ratios may yield no suggestions.
+        FIntPoint Limit = GEngine->GetGameUserSettings()->GetDesktopResolution();
+        if (Limit.X < 960 || Limit.Y < 540) Limit = CurrentSize;
+        const FIntPoint Common[] = {{960,540},{1024,576},{1152,648},{1280,720},{1366,768},
+            {1600,900},{1920,1080},{2560,1440},{3440,1440},{3840,2160}};
+        for (const auto Size : Common)
+            if (Size.X <= Limit.X && Size.Y <= Limit.Y) Sizes.AddUnique(Size);
+        if (CurrentMode == EWindowMode::Windowed) Sizes.AddUnique(CurrentSize);
+    }
     else if (PendingMode == EWindowMode::Fullscreen) UKismetSystemLibrary::GetSupportedFullscreenResolutions(Sizes);
     Sizes.RemoveAll([](FIntPoint S){ return S.X < 960 || S.Y < 540; });
+    Sizes.Sort([](FIntPoint A, FIntPoint B){ return A.X == B.X ? A.Y < B.Y : A.X < B.X; });
+    if (!Sizes.IsEmpty() && !Sizes.Contains(PendingSize) && PendingMode != CurrentMode)
+    {
+        PendingSize = Sizes.Last();
+        for (const auto Size : Sizes)
+            if (Size.X >= CurrentSize.X && Size.Y >= CurrentSize.Y) { PendingSize = Size; break; }
+    }
     const FString Label = FString::Printf(TEXT("%d × %d"), PendingSize.X, PendingSize.Y);
-    if (Sizes.Num()) Add(TEXT("Resolution"), [this, Sizes]{
-        PendingSize = Sizes[(Sizes.IndexOfByKey(PendingSize)+1)%Sizes.Num()];
+    if (Sizes.Num()) Choice(TEXT("Resolution"), [this, Sizes](int32 D){
+        PendingSize = Cycle(Sizes,PendingSize,D);
         Show(Page, Focus);
     }, Label);
     else Add(TEXT("Resolution"), nullptr, Label);
-    Add(TEXT("Frame limit"), [this]{
+    Choice(TEXT("Frame limit"), [this](int32 D){
         const TArray<float> Rates = {0,30,45,60,90,120,144,165,240};
-        PendingCap = Rates[(Rates.IndexOfByKey(PendingCap)+1)%Rates.Num()];
+        PendingCap = Cycle(Rates,PendingCap,D);
         Show(Page, Focus);
     }, PendingCap > 0 ? FString::Printf(TEXT("%.0f fps"), PendingCap) : TEXT("Uncapped"));
     Add(TEXT("Vertical sync"), [this]{ PendingSync = !PendingSync; Show(Page, Focus); }, PendingSync ? TEXT("On") : TEXT("Off"));
@@ -68,24 +98,29 @@ void SWayfinderMenu::Preview()
     PreviewEnds = FPlatformTime::Seconds() + 15.;
     UGameUserSettings::RequestResolutionChange(PendingSize.X, PendingSize.Y, PendingMode, false);
     Show(EFieldPage::KeepDisplay);
-    RegisterActiveTimer(1.f, FWidgetActiveTimerDelegate::CreateSP(this, &SWayfinderMenu::RevertTimer));
+    Countdown = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateSP(this, &SWayfinderMenu::RevertTimer),.25f);
 }
 
-EActiveTimerReturnType SWayfinderMenu::RevertTimer(double, float)
+bool SWayfinderMenu::RevertTimer(float)
 {
-    if (!PreviewDisplay) return EActiveTimerReturnType::Stop;
+    if (!PreviewDisplay) return false;
     if (FPlatformTime::Seconds() >= PreviewEnds || !Session->HUD.IsValid())
     {
+        Countdown.Reset();
         FinishPreview(false);
         Show(EFieldPage::Settings, Category);
-        return EActiveTimerReturnType::Stop;
+        return false;
     }
-    Show(EFieldPage::KeepDisplay, Focus);
-    return EActiveTimerReturnType::Continue;
+    if (Description && Page == EFieldPage::KeepDisplay)
+        Description->SetText(FText::FromString(FString::Printf(TEXT("Reverting automatically in %d seconds."),
+            FMath::Max(0,FMath::CeilToInt32(PreviewEnds-FPlatformTime::Seconds())))));
+    return true;
 }
 
 void SWayfinderMenu::FinishPreview(bool Keep)
 {
+    FTSTicker::RemoveTicker(Countdown);
+    Countdown.Reset();
     if (!GEngine) return;
     auto* Settings = GEngine->GetGameUserSettings();
     if (!Settings) return;
@@ -111,9 +146,9 @@ void SWayfinderMenu::FinishPreview(bool Keep)
 
 void SWayfinderMenu::Cleanup()
 {
-    if (Page == EFieldPage::Lens) LeaveLens();
+    if (Page == EFieldPage::Lens || Page == EFieldPage::Frame) LeaveLens();
     if (PreviewDisplay) FinishPreview(false);
-    if (auto Timer = RequestTimer.Pin()) UnRegisterActiveTimer(Timer.ToSharedRef());
+    FTSTicker::RemoveTicker(RequestTimer);
     RequestTimer.Reset();
 }
 
@@ -124,7 +159,7 @@ void SWayfinderMenu::Graphics()
     Detail = TEXT("Scene presets leave textures and resolution alone. Apply saves the selected groups on this device.");
     auto Group = [this](FString Name, int32& Value){
         const TCHAR* Names[] = {TEXT("Low"),TEXT("Medium"),TEXT("High"),TEXT("Epic"),TEXT("Cinematic")};
-        Add(Name, [this, &Value]{ Value = (Value+1)%5; Show(Page,Focus); },
+        Choice(Name, [this, &Value](int32 D){ Value = (Value+D+5)%5; Show(Page,Focus); },
             Value >= 0 && Value < 5 ? Names[Value] : TEXT("Custom"));
     };
     if (!QualityPage)
@@ -132,13 +167,13 @@ void SWayfinderMenu::Graphics()
         int32 Preset = Levels.ShadowQuality;
         if (Levels.EffectsQuality != Preset || Levels.ReflectionQuality != Preset ||
             Levels.GlobalIlluminationQuality != Preset || Levels.PostProcessQuality != Preset) Preset = -1;
-        Add(TEXT("Scene preset"), [this,Preset]{
-            const int32 Level = Preset == 1 ? 2 : Preset == 2 ? 3 : 1;
+        Choice(TEXT("Scene preset"), [this,Preset](int32 D){
+            const int32 Level = Cycle<int32>({1,2,3},Preset,D);
             Levels.ShadowQuality = Levels.EffectsQuality = Levels.ReflectionQuality =
                 Levels.GlobalIlluminationQuality = Levels.PostProcessQuality = Level;
             Show(Page,Focus);
-        }, Preset == 1 ? TEXT("Performance") : Preset == 2 ? TEXT("Balanced") :
-            Preset == 3 ? TEXT("High") : TEXT("Custom"));
+        }, Preset == 1 ? TEXT("Medium") : Preset == 2 ? TEXT("High") :
+            Preset == 3 ? TEXT("Epic") : TEXT("Custom"));
         Group(TEXT("Shadows"), Levels.ShadowQuality);
         Group(TEXT("Lighting"), Levels.GlobalIlluminationQuality);
         Group(TEXT("Reflections"), Levels.ReflectionQuality);

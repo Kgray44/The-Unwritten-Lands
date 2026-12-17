@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "CoastField.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -146,7 +147,7 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
 {
     if (!Walker || GetNetMode()!=NM_Standalone || !HasAuthority() || Destination.Schema!=1 ||
         Destination.AuthoredRevision!=AuthoredRevision || Destination.Region!=RegionName(GetWorld()) ||
-        !Destination.WorldId.IsValid() || Destination.Recipe.Version<1 || Destination.Recipe.Version>3 ||
+        !Destination.WorldId.IsValid() || Destination.Recipe.Version<1 || Destination.Recipe.Version>Coast::LatestRecipe ||
         !FMath::IsWithinInclusive(Destination.Recipe.Radius,256.f,1024.f) ||
         !FMath::IsWithinInclusive(Destination.Recipe.Relief,10.f,150.f)) return false;
     const FIslandRecipe Previous=Recipe;
@@ -268,7 +269,7 @@ void AHorizonController::NewIsland()
     NextVisit=GetWorld()->GetRealTimeSeconds()+1.;
     UWaymark* Mark=Capture(Island);
     Mark->WorldId=FGuid::NewGuid();
-    Mark->Recipe.Version=FMath::Clamp(Island->NewWorldVersion,1,3);
+    Mark->Recipe.Version=FMath::Clamp(Island->NewWorldVersion,1,Coast::LatestRecipe);
     Mark->Recipe.Seed=int32(Mark->WorldId.A);
     Mark->TerrainDigest=AIsland::RecipeDigest(Mark->Recipe);
     bool Fallback=false;
