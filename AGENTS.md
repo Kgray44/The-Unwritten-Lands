@@ -19,15 +19,15 @@ Follow [guide 34: Tangible playable progress](docs/34-TANGIBLE-PLAYABLE-PROGRESS
 
 ## Specialist execution and handoff · owner directive, 18 December 2026
 
-Prioritize playable progress per unit of model usage. This rule supersedes standing rotations and automatic continuation in earlier guides. An assignment establishes ownership. Run only while there is a concrete deliverable and a short path to integration.
+Prioritize playable progress per unit of model usage. **Continue meaningful development while waiting for integration openings.** A busy editor, pending review, test queue or package delays only the dependent step. Hand off small, separable changes and keep implementing the next useful player improvement, independent validation or real defect fix within the assigned scope. Track the state of each return separately from the specialist's current work.
 
 - **ACTIVE** — Implement an authorized, independent player action, working system, substantial visible improvement, measured performance fix, genuine defect correction or necessary integration. Bound each increment.
-- **READY FOR INTEGRATION** — The focused return is published for Core review. Hand off and stop.
-- **BLOCKED** — Name the missing dependency or decision and stop.
+- **READY FOR INTEGRATION** — The focused return is published for Core review. Hand it off and advance the next useful increment.
+- **BLOCKED** — Name the missing dependency or decision. Continue other substantive work that does not depend on it.
 - **PARKED** — No further worthwhile independent work is authorized. Stop.
-- **COMPLETE** — The assignment is fulfilled. End execution.
+- **COMPLETE** — The assignment is fulfilled. Move to the next authorized improvement if one is available.
 
-At a safe checkpoint preserve work, branches, worktrees, evidence and chats. Reference the existing return and supply only missing details covering branch and commit, delivered behavior, validation, integration requirements, blockers, next meaningful increment and exact resumption condition. End the turn and pause any ongoing specialist goal. Never poll or keep reasoning while waiting. Resume only on an actionable integration result, newly available dependency, genuine defect, specific authorized increment or owner request.
+Park only when no worthwhile independent work remains or the owner requests a pause. At a safe checkpoint preserve work, branches, worktrees, evidence and chats. Reference the existing return and supply only missing details covering branch and commit, delivered behavior, validation, integration requirements, blockers, next meaningful increment and exact resumption condition. End idle execution without polling. Resume on an actionable integration result, newly available dependency, genuine defect, specific authorized increment or owner request.
 
 Core admits compatible returns together and shares validation where possible. Bound refinement reviews to the changed slice and end them on delivery. Avoid unchanged reruns and rebuilds, repeated audits and document reviews, unnecessary reports, refactors, low-value cosmetics, speculative optimization and branch growth while waiting. Preserve existing safety, ownership, player priority, resource, evidence and publication rules. Distinguish instructions sent from confirmed execution state.
 
