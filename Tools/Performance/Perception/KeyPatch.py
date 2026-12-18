@@ -9,8 +9,10 @@ from Tools.Performance.Meadow.MeadowPatch import once
 ISLAND = "Source/UnwrittenLands/Horizon.h"
 OBSERVER = "Source/UnwrittenLands/Performance/Perception/MeadowObserver.h"
 PINS = {ISLAND: ("5003ceceef6bea260e4eff75a7d3159ee1e06d1d", "de942c9c8048549ce4263051c6f8ebed07078bc6",
-                 "35ddf5bb751e6ddbc63b58c88097a9d7e53bbc25"),
-        OBSERVER: ("46a77087dc31c19e16ab87bed6806bedbc40b66f",)}
+                 "35ddf5bb751e6ddbc63b58c88097a9d7e53bbc25", "64f633c4236211945d0ec58973bfaf50ff849e83",
+                 "c403fa401b9993d7067743d7b9f86f8b10fad569", "f0384aeb78063453a8b8045da8aa872775be1b2a",
+                 "28d0547a0f757ce2ebd88faf77b8497212f13f2d", "4a60acf77aae19290319fc0a4e6e9aae871701c0"),
+        OBSERVER: ("46a77087dc31c19e16ab87bed6806bedbc40b66f", "89bd065429fe7c4ca55f65b48d0081d92b8e5e7b")}
 
 
 def generate(path, source):
@@ -38,8 +40,12 @@ def generate(path, source):
     }''')
     source = once(source, "        Trace.Append(Row);", """        if (Audit && !Audit->Observe(*Land,Row)) return Trace.Reject();
         Trace.Append(Row);""")
-    return once(source, "        if (!Out) return false;",
-                "        if (!Out || (Audit && !Audit->Emit(Label,FirstFrame,Raw,*Out))) return false;")
+    guard = "        if (!Out) return false;"
+    if "GENESIS_OBSERVER_WORLD" in source:
+        marker = '        UE_LOG(LogTemp,Display,TEXT("GENESIS_PERCEPTION'
+        return once(source, marker, '        if (Audit && !Audit->Emit(Label,FirstFrame,Raw,*Out)) '
+                    'return false;\n'+marker)
+    return once(source, guard, "        if (!Out || (Audit && !Audit->Emit(Label,FirstFrame,Raw,*Out))) return false;")
 
 
 def patch(root=base.ViewTrial.ROOT):

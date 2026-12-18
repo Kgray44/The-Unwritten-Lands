@@ -23,6 +23,16 @@ Optimization owns only the new roots below. The campaign began on `codex/optimiz
 
 Each assignment includes its own Oxx.md here. PRs and records carry candidate revisions. No agent may change shared source, configuration, assets, tools, launcher or worker. Wayfinder owns settings, Embodiment owns the character and Fidelity reviews appearance.
 
+## 083 · O11 meadow and Windward v7
+
+[Camera columns and the paired observer](O11-083.md) · `5cb6df7`. Two dry PIE logs agree on 81 populated arrivals. Sixteen retained tiles could matter again after one camera change. The replay advances the last candidate by six simulation ticks at a 2 m margin with zero work saved. Live collection and visual acceptance remain **NOT RUN**.
+
+## 080 · O11 camera return
+
+[Terrain compatibility](O11-080.md#compatibility-with-the-new-bed-inputs) · `55ad079` and `59a5984`. **PASS** for 466 current and 124 historical tests plus four direct source checks on both reviewed combinations with [#43](https://github.com/Kgray44/The-Unwritten-Lands/pull/43) `9f2fef9`. No change to the recipe 5 restriction on the standalone study. Live qualification remains **NOT RUN**.
+
+[Measured meadow re-entry and the optional cut experiment](O11-080.md) · `51ae5b4`, `8afd943`, `9795950` on `f6857b0`. Three separate closed PIE routes regenerated the same 48 populated keys and 4,295 plants after returning to the ford. The last generation landed 110–116 simulation ticks after the camera command. **PASS** for the bounded native replay, stage cadence repair and populated-key checks. The separate game-thread scheduling proposal remains off. **NOT RUN** for live gains, first visibility, exact transform re-entry, memory, multiplayer qualification or packaging.
+
 ## 17 December · first returns
 
 Core merged PR 6 and granted the primary optimization lease role at `68ef625`. The first return incorporates the creek source at `de7674e`. Three parallel agents implemented O00, O01 and O06 while the lead handled O10 and the coastal clock. Follow-up assignments cover O02, O01 bank exclusions and O08. No work is implied by a slot alone.
@@ -424,3 +434,35 @@ The [O11.9–10 return](O11-Keys.md) on `codex/optimization-meadow-keys` at `66e
 ## 075 · Sleeve and combined character controls
 
 [Release evidence](O11-075.md) at `05b8afd` supersedes the earlier direction claim on 074. **PASS** for the 075 Sleeve archive and 547 isolated checks against the integrated character, including the four #37 checks previously blocked by changed inputs. **NOT RUN** for live stage or enhanced wake diagnostics. No production promotion.
+
+## 076 · Plant recurrence and stream foam
+
+Optimization · `codex/optimization-plant-recurrence` through `29d1eda` on Core `64ace97` with [#36](https://github.com/Kgray44/The-Unwritten-Lands/pull/36) and [#37](https://github.com/Kgray44/The-Unwritten-Lands/pull/37) integrated as offline tools. [O11.9–11](O11-Plants.md) tests exact ordered plant recurrence. [O04/O05/O11](O04-076.md) checks the Quiet/Froth timelines and preserves all 101,449 synthetic fleck states while reducing rainfall calls. Keep the two proposed diffs separate.
+
+**PASS** 445 current tests in 72 modules and 104 historical tests via `python -B -m Tools.Performance.Qualification.CampaignTests`. The isolated source rehearsal adding nine perception files from [#39](https://github.com/Kgray44/The-Unwritten-Lands/pull/39) `82c027b` and the RootSweep fixture from [#40](https://github.com/Kgray44/The-Unwritten-Lands/pull/40) `007a4b2` passed 458 current and 104 historical tests. Core's group of 25 pre-foam checks still uses 075. Check the 076 proposals independently in TestPlants. **NOT RUN** for measured live performance, equivalence, network and packaged acceptance. Core owns launch and rollback. No shipping edits.
+
+## 077 · Core wetness reuse and current evidence
+
+[077 qualification](O11-077.md) · Optimization `1f59b56` on `8212cf4`. The [#39](https://github.com/Kgray44/The-Unwritten-Lands/pull/39) visibility fixtures are integrated. Core independently shares rainfall across each active foam pass. The 076 trial is historical. **PASS** 443 current and 119 historical tests and verification of 552,084 probes across Bubbles and Tide. **NOT RUN** for measured speedup, first-visible continuity and engine plant diagnostics.
+
+## 086 · O11 paired controls
+
+[Waterline input and receipt checks](O11-083.md#086--separate-the-waterline-evidence) · `9aa731e` separates the two v7 revisions and rejects mixed inputs. 501 current and 124 historical tests passed in the combined source check with #43, #50 and #51. Live paired observation remains **NOT RUN**.
+
+## After 086 · O11.2 and O11.11 sprint
+
+[Read-only grass bounds at camera reversals](O11-Sprint.md) · `dad7fe2` with Core `94f54cc` and survey guards `95b906a`. **PASS** for 507 current and 124 historical combined checks and the remaining installed-header syntax checks. The optional lens arm has no production hook. Live sprint and measured savings remain **NOT RUN**.
+
+## 087 · O11 prediction and residency
+
+[The sprint replay](O11-Sprint.md#o113-and-o119--test-predictions-against-observed-arrivals) at `ff0676b` scores bounded requests against populated arrivals. **FAIL** for fewer starts with prediction on the synthetic route. Keep it disabled. `2ff59aa` also separates 086 and 087 waterline controls from older captures. **PASS** for 515 current and 124 historical combined checks. Live collection, cost and equivalence remain **NOT RUN**.
+
+## 088 · O11.9 and O11.11 grass memory and timing
+
+[Grass placement and retention](O11-Work.md) · `4ff70ea` on `8ed4ff0`. Only 55 of 81 populated additions had placement times in each of five earlier editor runs. The proposed development-only recorder covers bare and populated additions, removals and both array capacities. **PASS** for the standalone C++ fixture, UE header syntax check, 529 current and 124 historical tests plus five budget simulations in a combined source rehearsal. **NOT RUN** for the live trial. Prediction and retention remain disabled.
+
+[Ordered grass return check](O11-Work.md#ordered-placement-on-every-return) · `6a59e56` adds an optional correctness arm independent of the cost report. **PASS** for the three portable C++ fixtures, 533 current and 124 historical checks and five budget simulations. **NOT RUN** for the revised Unreal adapter and live exact placement.
+
+## O11.3 · Pending grass and preparation deadlines
+
+[Native pending lists and prediction](O11-Demand.md) · `3302611` on `c89d3fd`. **PASS** for isolated UE 5.9 syntax, 540 current checks, 124 historical checks and five budget simulations. **FAIL** for fewer total starts in the synthetic sprint. The selective rule wasted 12 starts at each assumed delay. **NOT RUN** for the live diagnostic. Keep prediction disabled.

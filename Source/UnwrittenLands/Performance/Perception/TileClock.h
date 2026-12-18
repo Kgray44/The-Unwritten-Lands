@@ -9,14 +9,14 @@ namespace Unwritten::Perception
 struct FTileStages
 {
     double Update{}, Retirement{}, Placement{}, Setup{}, Registration{}, Submission{};
-    std::uint32_t Removed{}, Destroyed{}, Generated{}, Batches{}, Plants{}, Scans{};
+    std::uint32_t Removed{}, Destroyed{}, Generated{}, Batches{}, Plants{}, Scans{}, Updates{};
 };
 
 class FTileClock
 {
     enum class EStep { Empty, Tick, Remove, Generate, Configure, Register, Submit, Finished, Invalid };
     EStep Step{};
-    std::uint64_t Frame{};
+    std::uint64_t Frame{}, Sequence{};
     double Start{}, Last{}, Mark{};
     FTileStages Values{};
 
@@ -36,6 +36,7 @@ public:
     void Begin(std::uint64_t Tick, double Now)
     {
         const bool Duplicate=Step!=EStep::Empty && Tick<=Frame;
+        ++Sequence;
         Frame=Tick;
         Step=Duplicate || !std::isfinite(Now) || Now<0. ? EStep::Invalid : EStep::Tick;
         Start=Last=Now;
@@ -94,9 +95,23 @@ public:
     void End(double Now)
     {
         if (!At(EStep::Tick,EStep::Finished,Now)) return;
+        Values.Updates=1;
         Values.Update=(Now-Start)*1.e6;
         if ((!Values.Scans && (Values.Generated || Values.Removed)) ||
             Values.Update>6.e7 || Values.Removed>176) Step=EStep::Invalid;
+    }
+    // AIsland runs at 10 Hz. The view family can observe the same
+    // completed update repeatedly. Never charge the same work twice.
+    bool Sample(std::uint64_t Tick, bool First, std::uint64_t& Prior, FTileStages& Out) const
+    {
+        Out={};
+        if (Step==EStep::Empty) return Prior==0;
+        if (Step!=EStep::Finished || Frame>Tick) return false;
+        if (!First && Sequence==Prior) return Frame<Tick;
+        if (!First && (Frame!=Tick || Sequence!=Prior+1)) return false;
+        Prior=Sequence;
+        if (Frame==Tick) Out=Values;
+        return true;
     }
     const FTileStages* Read(std::uint64_t Tick) const
     {

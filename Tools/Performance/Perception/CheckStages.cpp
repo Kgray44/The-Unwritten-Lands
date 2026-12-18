@@ -25,8 +25,53 @@ static void Add(FTileClock& C,std::uint64_t Frame,double T,unsigned N)
     }
 }
 
+static void Sparse()
+{
+    // 60 Hz main view, 10 Hz island. Start between island ticks.
+    auto J=std::make_unique<FStageJournal>();
+    FTileClock C;
+    C.Begin(96,0.); C.End(.01);
+    for (unsigned I=0;I<24;++I)
+    {
+        if (I%6==2)
+        {
+            C.Begin(100+I,I);
+            if (I==8) C.Scan();
+            C.End(I+.001);
+        }
+        EXPECT(J->Push(C,100+I,{}));
+    }
+    const auto R=J->Collect(100,24,{});
+    EXPECT(R && R->Sum.Updates==2 && R->Sum.Scans==1);
+    EXPECT(std::abs(R->Sum.Update-2000.)<1.e-6 && std::abs(R->Peak-1000.)<1.e-6);
+    for (unsigned Failure=0;Failure<6;++Failure)
+    {
+        J=std::make_unique<FStageJournal>();
+        FTileClock Clock;
+        EXPECT(J->Push(Clock,10,{}));
+        if (Failure==0) // No actor updates over the entire capture is unavailable.
+        {
+            for (unsigned I=1;I<16;++I) EXPECT(J->Push(Clock,10+I,{}));
+            EXPECT(!J->Collect(10,16,{}));
+            continue;
+        }
+        FTurnover T{};
+        if (Failure==1) { T.Added=1; T.Keys=1; T.Bare=1; }
+        if (Failure==2) { Clock.Begin(12,1.); Clock.End(2.); }
+        if (Failure==3) { Clock.Begin(10,1.); Clock.End(2.); }
+        if (Failure==4) Clock.Begin(11,1.);
+        if (Failure==5)
+        {
+            Clock.Begin(10,1.); Clock.End(2.);
+            Clock.Begin(11,3.); Clock.End(4.);
+        }
+        EXPECT(!J->Push(Clock,11,T));
+    }
+}
+
 int main()
 {
+    Sparse();
     FTileClock C;
     FKeyTotals Keys;
     auto J=std::make_unique<FStageJournal>();

@@ -19,6 +19,15 @@ COSTS = (50, 300, 120)
 # Only the tile scheduling function is byte-identical. Version 073 adds
 # root fitting after acceptance. A matching count says nothing about heights.
 SOURCE_SETS = {
+    "windward7": ("ffbd41e43a3fd61ff2faaaa3444a1708b52ee493195656a1e826111d4c0e95bb",
+                  "457854346ba87cf16126be44dab6763402fa5499bd03df621a5e30e3179ebc3d",
+                  "c76ddfd51fd316f94e53cf0cbefdfbb957ac10958f32bb84b7b77b10beae5a34"),
+    "recipe7": ("ffbd41e43a3fd61ff2faaaa3444a1708b52ee493195656a1e826111d4c0e95bb",
+                "9505a91dd24e2198f26c7d4d9d7fd59b47d08d74a1721cf472d87bfce1ac4e3e",
+                "c76ddfd51fd316f94e53cf0cbefdfbb957ac10958f32bb84b7b77b10beae5a34"),
+    "080": ("ffbd41e43a3fd61ff2faaaa3444a1708b52ee493195656a1e826111d4c0e95bb",
+            "bc54e3547c134592af928476c36cb144e4f4ac0ea9297daed720a0cc9db30484",
+            "c76ddfd51fd316f94e53cf0cbefdfbb957ac10958f32bb84b7b77b10beae5a34"),
     "072": ("3a316dc02edd0db4fa94a238712a5cf01ff4b0af9f1b1e016c2da895945122ed",
             "b2c0d7b27b6523b6f8a0edf266c2f2dce574f344a9fe564959bbf2c5ac74894d", None),
     "073": ("ffbd41e43a3fd61ff2faaaa3444a1708b52ee493195656a1e826111d4c0e95bb",
@@ -26,6 +35,12 @@ SOURCE_SETS = {
             "c76ddfd51fd316f94e53cf0cbefdfbb957ac10958f32bb84b7b77b10beae5a34"),
     "074": ("ffbd41e43a3fd61ff2faaaa3444a1708b52ee493195656a1e826111d4c0e95bb",
             "6c2ff20acf80370ce37752ee451e90f2da29d2935469234abbb59cd7ad077056",
+            "c76ddfd51fd316f94e53cf0cbefdfbb957ac10958f32bb84b7b77b10beae5a34"),
+    "076": ("ffbd41e43a3fd61ff2faaaa3444a1708b52ee493195656a1e826111d4c0e95bb",
+            "1319dc6c6e6d46118bc27991660dd9142a7fec8611af39491a2ae21e5f86849a",
+            "c76ddfd51fd316f94e53cf0cbefdfbb957ac10958f32bb84b7b77b10beae5a34"),
+    "077": ("ffbd41e43a3fd61ff2faaaa3444a1708b52ee493195656a1e826111d4c0e95bb",
+            "0fadb61a1357314b29ea68c42b87ada6d51368ee1e3fa5554d5dd67886d995c9",
             "c76ddfd51fd316f94e53cf0cbefdfbb957ac10958f32bb84b7b77b10beae5a34"),
 }
 
@@ -35,6 +50,23 @@ def source_set(meadow, island, roots):
         if (meadow, island) == (m, h) and (r is None or roots == r):
             return version
     raise ValueError("Review changed or mixed meadow inputs")
+
+
+# The 086 route logs a fitted obstacle and clips foam at its waterline.
+# The three files changed together. Do not imply that old tracer paths
+# qualify the new build even when all meadow scheduling inputs agree.
+WATER_INPUTS = ("Creek.cpp", "CoastObstacle.h", "StreamFoam.cpp")
+WATER_REVISIONS = (
+    ("d8bb9eaba91d7a61ed1c1eb06e1e03eb947d48af", "03af61373ebedfc75ac2a0885008f6ee4212e576",
+     "7445acefc9262342d99022e5d51a8f6b7d809191"),
+    ("fb97762ad58ddc432f5c7abbc68316fc9cc2e48c", "7002fe1bdd3b48d723141c2a1fc01f80c479b39c",
+     "4acc33b3c0bac730f2dc72f413cc553cdb3ea229"),
+)
+
+
+def verify_water(digests):
+    if tuple(digests) not in WATER_REVISIONS:
+        raise ValueError("Review changed or mixed creek and waterline inputs")
 
 
 def verify_sources(root=Path(__file__).resolve().parents[3]):
@@ -50,16 +82,33 @@ def verify_sources(root=Path(__file__).resolve().parents[3]):
     digest = sha256(meadow).hexdigest()
     roots = sha256(read(base+"CoastRoots.h")).hexdigest() if digest == SOURCE_SETS["073"][0] else None
     version = source_set(digest, sha256(read(base+"Horizon.h")).hexdigest(), roots)
-    if version == "074":
+    if version in ("080", "recipe7", "windward7"):
+        # Cross-check the actor's version ceiling with the complete bank
+        # and bed inputs, even though the scheduling function is unchanged.
+        from Tools.Performance.Meadow.Chance import Trial
+        Trial.reviewed(root, smooth_bed=version != "080")
+        creek = {"080": "76a662929a5270189ff2be1d43cf51b796faccd2",
+                 "recipe7": "d8bb9eaba91d7a61ed1c1eb06e1e03eb947d48af"}
+        if version == "windward7":
+            verify_water(Trial.bounded(root/base/name)[1] for name in WATER_INPUTS)
+        else:
+            Trial.checked(root/base/"Creek.cpp", creek[version])
+    if version in ("074", "076", "077", "080", "recipe7", "windward7"):
         if sha256(read(base+"CoastWake.h")).hexdigest() != "dcfc4882026e730e30f739cda97574899310fbfea8257c5177f7ff994c874a06":
             raise ValueError("Review changed wake dependencies")
         # Same meadow admission code. A held diagonal can change the input route.
-        version = {
+        steering = {
             "98af2c0581157e915fe3d33166e9a9dbb0cb26a14388885cacf40391d3428411": "074",
             "b7be8b6210a322392dadf79a2c5f55cc56460e64ce2109d15b491b8b51087f4d": "075",
         }.get(sha256(read(base+"CoastSteering.h")).hexdigest())
-        if version is None:
+        if steering is None:
             raise ValueError("Review changed steering dependencies")
+        if version in ("076", "077", "080", "recipe7", "windward7"):
+            if steering != "075" or (version != "windward7" and sha256(read(base+"CoastObstacle.h")).hexdigest()
+                    != "e8e229f86474d6a6c36435b5c4ed5922377d4589a7256c77487f3fe64f90513a"):
+                raise ValueError("Review foam and steering inputs together")
+        else:
+            version = steering
     a, b = meadow.index(b"void AIsland::UpdateMeadow"), meadow.index(b"void AIsland::AddMeadowTile")
     if sha256(meadow[a:b]).hexdigest() != "3c0f6a485bdebdf9b3e02100f91d15ddbe5553f1179e578b859c3c62f6cd0cfe":
         raise ValueError("Review changed scheduling assumptions")

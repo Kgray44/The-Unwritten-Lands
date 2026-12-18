@@ -27,6 +27,11 @@ COAST = ("Island.cpp", "Performance/Ground/GroundProbe.h", "UI/WayfinderHUD.h",
 # The test and generator code always come from the checkout under review.
 # Only these specific production inputs come from earlier Core revisions.
 GROUPS = (
+    # 080 changes the solver and cloth inputs. Retain the exact pre-Twill
+    # experiment and its native harness without changing any current source.
+    ("8212cf43c98d524dbdc54c1f53f334d84fec686d", ("Experience.Drape.TestDrape",),
+     ("Character/ExplorerDrape.h", "Character/ExplorerTunic.h", "Character/ExplorerDynamics.h",
+      "Character/Tests/ExplorerDrapeTest.cpp")),
     ("68ef625e7defa133639f120aa267e83c00dfbc9b", ("Motion.TestRunupClock",), ("Island.cpp", "Horizon.h")),
     ("8f5d1771762353aff6ad8fc33b6c2d6b95a82604", ("Channel.Nodes.TestNodePatch", "Channel.TestFlowPatch"), CREEK),
     ("c8b3ec9349bd6abc8b123ef0566e8577a3235665", ("Ground.TestGroundPatch", "Ground.TestStage"),
@@ -56,6 +61,13 @@ GROUPS = (
       "Tools/Performance/Meadow/MeadowReplay.h", "Performance/Meadow/TileBudget.h",
       "Performance/Observatory/ViewCapture.h", "Content/Python/FootSurvey.py",
       "Content/Python/CreekReview.py", "Shore.cpp", "Spindrift.cpp", "Tools/WaterContact.py")),
+    # 077 uses its own per-update wetness implementation. Exercise the
+    # original lazy experiment only against the reviewed 076 sources.
+    ("1bd75f92eb6310d196c6be4f3a6a702220529883", ("Ocean.TestFoamWetness",),
+     ("Horizon.h", "Creek.cpp", "StreamFoam.cpp", "Spindrift.h", "Spindrift.cpp",
+      "CoastClimate.cpp", "CoastClimate.h", "CoastRain.h", "CoastFleck.h", "CoastPlume.h",
+      "CoastRunoff.h", "CoastRill.h", "Water.cpp", "Island.cpp", "Shore.cpp", "Meadow.cpp",
+      "CoastGust.h", "CoastField.h")),
 )
 
 
@@ -87,6 +99,10 @@ def stage(directory, revision, modules, files):
         paths.append(Path(SRC+"Performance/Arrival/Scratch.h"))
     if "Ocean" in packages:
         paths.append(TOOLS/"Ocean/OutletGrid/Rows.inl")
+    if "Experience.Drape.TestDrape" in modules:
+        paths.append(TOOLS/"Experience/Drape/Replay.cpp")
+    if "Ocean.TestFoamWetness" in modules:
+        paths.append(TOOLS/"Ocean/FoamProof.inl")
     if len(paths) > 100:
         raise ValueError("Review fixture size")
     total = 0

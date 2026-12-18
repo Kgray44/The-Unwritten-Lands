@@ -1,4 +1,4 @@
-"""Print the 074–075 FootSurvey-only diff, or check the extra receipt on Sleeve."""
+"""Print the reviewed FootSurvey-only diff, or check a full signed survey."""
 import argparse
 import difflib
 from hashlib import sha1
@@ -21,6 +21,32 @@ PINS = {
     "Source/UnwrittenLands/Spindrift.cpp": "ef33c4e57cb52c448c0b29a4909e336cacd48740",
     "Tools/WaterContact.py": "8a0b6acecf1a7ee34088a904cf08affa2f8e5833",
 }
+SPRAY = "Source/UnwrittenLands/Spindrift.cpp"
+FOAM = {TARGET: "51bb45d0cec744bfb85806a07da1995420accbe7",
+        SPRAY: "7b5f57f960796f8eefb4210b8187e346e171f5ec"}
+TIDE = {TARGET: "c4a62919cb5773958ae18e8b8c37412a2e45b00a", SPRAY: FOAM[SPRAY]}
+
+
+SHINS = {TARGET: "6fd7d06e48e305ecafc8bad201548105e93f6759", SPRAY: FOAM[SPRAY],
+         "Content/Python/CreekReview.py": "83f51696c092c91b037518e533106d2239281e5c",
+         "Source/UnwrittenLands/Shore.cpp": "bc2a18144cc76cd5972028288ab5d4b28caa9a65"}
+# The bank survey adds 7 to its accepted version list. The signed
+# contact instrumentation and foot sequence are byte-identical.
+BANK = "Content/Python/CreekReview.py"
+BANK7 = {**PINS, **SHINS, BANK: "ad03c62c265f8f611d503d72407abf4be0a9be6a"}
+# The optional wake comparison and dust tint are separate from foot phase.
+WINDWARD = {**BANK7, TARGET: "232662a55b704f4251093ef5712d342f4c04778b",
+            SPRAY: "552dfc20bd3f56228fc97ae1027a69639e45fec2"}
+# SurveyWakePartial changes the side-view material control only. Never
+# mix that visual arm into a signed leg-phase reference capture.
+PARTIAL = {**WINDWARD, TARGET: "1458c2704c967a7ce3c22690c99ece83b81a03f3"}
+# Per-boot foam weighting changes shading but leaves the signed phase inputs
+# alone. Require the revised survey alongside this authoring program.
+BOOT = {**PARTIAL, "Tools/WaterContact.py": "2384d4e017153edef5eb1c8040e04d016172d73e"}
+# 088 adds a transient material recompile to the optional flat-slope arm.
+# Accept only the matching survey and reject the actual override below.
+SLOPE = {**BOOT, BANK: "a9fe5c584c82659a6f860afc4909f7d07e6ecd84"}
+ARMS = (PINS, {**PINS, **FOAM}, {**PINS, **TIDE}, {**PINS, **SHINS}, BANK7, WINDWARD, PARTIAL, BOOT, SLOPE)
 
 
 def advance_error(previous, current, dt, prior_speed):
@@ -38,9 +64,13 @@ def advance_error(previous, current, dt, prior_speed):
     return error
 
 
+def digest(raw):
+    return sha1(b"blob %d\0" % len(raw)+raw).hexdigest()
+
+
 def checked(name, raw):
     data = raw.replace(b"\r\n", b"\n")
-    if len(raw) > 131072 or sha1(b"blob %d\0" % len(data)+data).hexdigest() != PINS[name]:
+    if len(raw) > 131072 or digest(data) not in {arm[name] for arm in ARMS}:
         raise ValueError("Review changed contact input")
     return data.decode("utf8")
 
@@ -51,6 +81,14 @@ def patch(root=ROOT):
         with (root/name).open("rb") as src:
             inputs[name] = checked(name, src.read(131073))
     original = inputs[TARGET]
+    arm = {name: digest(text.encode()) for name, text in inputs.items()}
+    if arm not in ARMS:
+        raise ValueError("Mixed survey and foam inputs")
+    if arm[TARGET] in (SHINS[TARGET], WINDWARD[TARGET], PARTIAL[TARGET]):
+        from .MeadowReplay import verify_sources
+        expected = "windward7" if arm in (WINDWARD, PARTIAL, BOOT, SLOPE) else "recipe7" if arm == BANK7 else "080"
+        if verify_sources(root) != expected:
+            raise ValueError("Mixed bank and contact survey versions")
     text = instrument(original)
     return "".join(difflib.unified_diff(original.splitlines(True), text.splitlines(True),
                                        "a/"+TARGET, "b/"+TARGET))
@@ -86,7 +124,10 @@ def receipt(log):
                  "-fps=60", "-steeringaudit", "-coastshots", "-outletsaved"):
         require(words.count(flag) == 1)
     require(flags.split().count("-CheckLimbAdvance") == 1)
+    require("-streamfoamcontrol" not in flags.lower() and "GENESIS_FOAM_CONTROL" not in log)
     require("-surveybaseline" not in flags.lower() and "-stepburst" not in flags.lower())
+    require(not re.search("-surveywake|-surveyflatlimb", flags, re.I)
+            and not re.search("GENESIS_(?:WAKE_TRIAL|LIMB_SLOPE)", log, re.I))
     require(len([s for s in words if s.startswith("-fps=")]) == 1)
     require(not re.search(r"Traceback \(most recent|GENESIS_\w+ (?:FAIL|YIELD|DEFER)|"
                           r"Capture started\. CSV ID:|: (?:Error|Fatal):|Ensure condition failed", log, re.I))
