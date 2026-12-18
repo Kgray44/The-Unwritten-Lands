@@ -57,6 +57,10 @@ TRACKING = SOLO | {
     SRC+"Camera/FreeGazeCamera.h": "65b388128bba73c18e7e3dc9223673e47c24d7a2",
     SRC+"Camera/GazeMotion.h": "afd5409ba7b8408d04398ae714a9923c0864833f",
 }
+# 091 lengthens the retirement window on top of the tracked camera.
+# No earlier camera was reviewed with this cache configuration.
+CACHE = SRC+"Performance/Perception/MeadowResidency.h"
+SPRINT = TRACKING | {CACHE: "ebd4d81c4f2ef1817849e859db7a9a0cba8568b7"}
 
 
 def generate(source):
@@ -146,7 +150,10 @@ def verified(root=ROOT):
         if header == SOLO[SRC+"Horizon.h"]:
             verify_water((bounded(root/(SRC+name))[1] for name in WATER_INPUTS), corrected=True)
             camera = SRC+"Camera/FreeGazeCamera.cpp"
-            expected = TRACKING if bounded(root/camera)[1] == TRACKING[camera] else SOLO
+            if bounded(root/CACHE)[1] == SPRINT[CACHE]:
+                expected = SPRINT
+            else:
+                expected = TRACKING if bounded(root/camera)[1] == TRACKING[camera] else SOLO
         else:
             if verify_sources(root) != "windward7":
                 raise ValueError("Unexpected island input for camera review")

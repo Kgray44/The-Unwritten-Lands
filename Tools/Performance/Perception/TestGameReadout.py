@@ -37,7 +37,7 @@ class GameReadout(unittest.TestCase):
         from .MeadowReplay import WATER_INPUTS
 
         profile, _ = G.verified()
-        self.assertIn(profile,(G.SOLO,G.TRACKING))
+        self.assertIn(profile,(G.SOLO,G.TRACKING,G.SPRINT))
         with TemporaryDirectory() as folder:
             root = Path(folder)
             for name in list(profile)+[G.SRC+item for item in WATER_INPUTS]:
@@ -57,6 +57,12 @@ class GameReadout(unittest.TestCase):
                 with self.subTest(name=name), self.assertRaises(ValueError):
                     G.verified(root)
                 target.write_bytes(data)
+
+    def test_sprint_uses_tracking_set_only(self):
+        self.assertEqual({k for k in G.SPRINT if G.SPRINT[k]!=G.TRACKING[k]}, {G.CACHE})
+        self.assertEqual({k for k in G.SPRINT if G.SPRINT[k]!=G.SOLO[k]}, {
+            G.CACHE,G.SRC+"Camera/FreeGazeCamera.cpp",G.SRC+"Camera/FreeGazeCamera.h",
+            G.SRC+"Camera/GazeMotion.h"})
 
     def test_camera_controls_are_separate_from_meter_cost(self):
         for arm in ("-FreeGaze", "-GazePreferences", "-GazeRestart", "-FieldCamera", "-FieldEvidence",
