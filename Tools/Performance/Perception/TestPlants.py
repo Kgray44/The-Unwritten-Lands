@@ -45,6 +45,13 @@ class Plants(unittest.TestCase):
             subprocess.run(["git", "apply", "--check", "--whitespace=error", "-"],
                            cwd=root, input=delta.encode(), timeout=10, check=True)
 
+    def test_per_boot_control_requires_the_revised_survey(self):
+        key = "Tools/WaterContact.py"
+        self.assertNotEqual(LimbTrial.PARTIAL[key], LimbTrial.BOOT[key])
+        for source in (LimbTrial.WINDWARD, LimbTrial.BANK7, LimbTrial.PINS):
+            self.assertNotIn({**source, key: LimbTrial.BOOT[key]}, LimbTrial.ARMS)
+        self.assertIn(LimbTrial.BOOT, LimbTrial.ARMS)
+
     def test_signed_limb_excludes_wake_trials(self):
         text = ("LogInit: Command Line: -FootSurvey -LegAudit -StepReview -CheckLimbAdvance "
                 "-Deterministic -fps=60 -SteeringAudit -CoastShots -OutletSaved\n"

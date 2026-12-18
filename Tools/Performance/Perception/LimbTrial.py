@@ -40,7 +40,10 @@ WINDWARD = {**BANK7, TARGET: "232662a55b704f4251093ef5712d342f4c04778b",
 # SurveyWakePartial changes the side-view material control only. Never
 # mix that visual arm into a signed leg-phase reference capture.
 PARTIAL = {**WINDWARD, TARGET: "1458c2704c967a7ce3c22690c99ece83b81a03f3"}
-ARMS = (PINS, {**PINS, **FOAM}, {**PINS, **TIDE}, {**PINS, **SHINS}, BANK7, WINDWARD, PARTIAL)
+# Per-boot foam weighting changes shading but leaves the signed phase inputs
+# alone. Require the revised survey alongside this authoring program.
+BOOT = {**PARTIAL, "Tools/WaterContact.py": "2384d4e017153edef5eb1c8040e04d016172d73e"}
+ARMS = (PINS, {**PINS, **FOAM}, {**PINS, **TIDE}, {**PINS, **SHINS}, BANK7, WINDWARD, PARTIAL, BOOT)
 
 
 def advance_error(previous, current, dt, prior_speed):
@@ -80,7 +83,7 @@ def patch(root=ROOT):
         raise ValueError("Mixed survey and foam inputs")
     if arm[TARGET] in (SHINS[TARGET], WINDWARD[TARGET], PARTIAL[TARGET]):
         from .MeadowReplay import verify_sources
-        expected = "windward7" if arm in (WINDWARD, PARTIAL) else "recipe7" if arm == BANK7 else "080"
+        expected = "windward7" if arm in (WINDWARD, PARTIAL, BOOT) else "recipe7" if arm == BANK7 else "080"
         if verify_sources(root) != expected:
             raise ValueError("Mixed bank and contact survey versions")
     text = instrument(original)
