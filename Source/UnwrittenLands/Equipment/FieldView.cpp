@@ -319,8 +319,9 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
                     Consider(Mesh->GetSocketLocation(Bone),Bone==TEXT("head") ? 11. : 17.);
         }
     }
-    if (Explicit && Action.Finish(Id))
-        Notice(DistantFocus ? TEXT("Distant focus") : TEXT("Autofocus on"));
+    // The live brackets and distance already distinguish lock, centre AF
+    // and distant AF. A timed message can outlive the actual focus mode.
+    if (Explicit) Action.Finish(Id);
 }
 
 void UFieldCamera::UpdateInput(AHorizonController& PC)
@@ -690,7 +691,8 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
         if (Display==1 && !PadHints)
         {
             const FString Lock=D.bAllowAutofocus ?
-                FString::Printf(TEXT("[ Hold %s ]  Lock focus     "),*Key(EKeys::F,D.Focus)) : FString();
+                FString::Printf(TEXT("[ %s %s ]  %s     "),FocusHold.IsValid() ? TEXT("Release") : TEXT("Hold"),
+                    *Key(EKeys::F,D.Focus),FocusHold.IsValid() ? TEXT("Track focus") : TEXT("Lock focus")) : FString();
             Row(FString::Printf(TEXT("%s[ L Ctrl + %s / %s ]  Fine focus     Hold to turn ring"),
                 *Lock,*Key(EKeys::Z,D.Nearer),*Key(EKeys::X,D.Farther)),Base-96*Scale,false);
         }

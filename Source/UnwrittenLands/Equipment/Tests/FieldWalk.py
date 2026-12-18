@@ -322,6 +322,16 @@ def route(world,pc,pawn,kit):
                 check_thumb(stage)
                 for finger in ("index","thumb","middle","ring","pinky"):
                     u.log("FIELD_KNUCKLE "+finger+" "+" ".join(str(local(f"{finger}_0{j}_r")) for j in range(1,4)))
+            if phase==4 and "-FieldBezel" in args:
+                key("F",True)
+                yield .35
+                yield from tap("Tab")
+                snap("locked-controls")
+                yield .35
+                key("F",False)
+                yield from tap("Tab")
+                yield from tap("Tab")
+                yield .25
             snap(stage+"-shadow")
             yield .35
             for i in range(1,121):
