@@ -470,3 +470,13 @@ Optimization · `codex/optimization-plant-recurrence` through `29d1eda` on Core 
 ## 089 · River boundary, grass and camera compatibility
 
 [River correction and six matched controls](O11-Sprint.md#089--separate-the-waterline-velocity-correction) · [Placement coverage](O11-Work.md#089--timing-coverage-and-proof-check) · [Demand replay](O11-Demand.md). **FAIL → PASS** for six proposal checks after Core `ea90478`. Combined source tree `72a45cd` at `1569e20` with #51 `604631e`, #50 `4e84ed2` and #43 `9f2fef9` passed 542 current and 124 historical checks and five shared budget simulations. The initial diagnostics through `275f5d3` are in Core's local `84428f1`. The compatibility return is separate. A merge or an integration-only session cannot establish measured performance.
+
+## 090 · O11.11 Windward in standalone PIE
+
+[Clock and placement comparison](O11-Comparison.md) · Optimization `8dfabac` on #54, with two Core integration windows on `88b625b`. **PASS** for 108 exact populated returns, 8,532 plants, two bare returns and agreement on all 1,441 recorded camera samples and populated inventories. **FAIL** for identical native scheduling with 14 warmup differences and four changes in retirement order. **NOT RUN** for measured savings or rendered equivalence. The first trial on `10ee146` remains rejected.
+
+## 090 · O11.9 and O11.11 standalone reuse trial
+
+[Four-run comparison and motion review windows](O11-Comparison.md#090--standalone-cache-trial-at-68ec903) · Optimization `d7a2fd3` on #57, Core trial `68ec903`. **PASS** on 250 independently replayed cache reports including the separate placement proof. Reuse supplied 74 and 82 of 108 returning grass batches. Instrumented meadow update totals were 31.4% and 32.6% lower. **FAIL** for identical schedules. Both reuse runs had four later arrivals than either control. Inspect ticks 608–614 and 656–668. **NOT RUN** for visible equivalence and quiet frame time. Combined rehearsal passed 563 current tests, 124 historical tests and five budget simulations.
+
+[Core 090 default](O11-Comparison.md#core-090-solo-default-and-replay-checks) · Core enabled solo reuse at `dd995fc`. The four-run evidence covers the explicit A/B trial on `68ec903`. Keep `-MeadowStock` available. The subsequent combined camera and comparison rehearsal passed 532 current and 157 historical tests plus five budget simulations. Rendered turn review, packaged behavior and long pressure testing remain open.
