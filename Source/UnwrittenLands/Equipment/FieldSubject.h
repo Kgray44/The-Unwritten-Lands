@@ -8,19 +8,26 @@ namespace FieldKit
 // cannot extend the deadline. A late frame cannot revive an expired hold.
 struct SubjectWindow
 {
-    double LastClear=0.;
+    double LastClear=0.,FirstMiss=0.;
     bool Waiting=false;
     void Seen(double Now) { LastClear=Now; Waiting=false; }
     bool CanResume(double Now) const
     {
-        return !Waiting || (Now>=LastClear && Now<LastClear+.18);
+        return !Waiting || (Now>=FirstMiss && Now<FirstMiss+.18);
     }
     bool Obscured(double Now)
     {
-        Waiting=true;
+        if (!Waiting)
+        {
+            // Give a real miss a full recovery interval, even when the
+            // preceding successful sample was nearly a tick earlier.
+            if (!(Now>=LastClear && Now<LastClear+.18)) return false;
+            FirstMiss=Now;
+            Waiting=true;
+        }
         return CanResume(Now);
     }
-    double Retry(double Now) const { return std::min(Now+.03,LastClear+.18); }
+    double Retry(double Now) const { return std::min(Now+.03,FirstMiss+.18); }
 };
 
 // Camera-space centimetres. U and V are signed offsets as a fraction of the

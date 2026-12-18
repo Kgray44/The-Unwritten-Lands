@@ -33,22 +33,27 @@ int main()
         assert(Track.Obscured(20.060) && Track.Waiting);
         assert(std::abs(Track.Retry(20.060)-20.090)<1.e-8);
         assert(Track.Obscured(20.090));
-        assert(Track.CanResume(20.145));
-        Track.Seen(20.145);
-        assert(!Track.Waiting && Track.Obscured(20.205));
-        assert(Track.Obscured(20.315) && Track.Retry(20.315)==20.145+.18);
-        assert(!Track.CanResume(20.145+.18) && !Track.Obscured(20.34));
+        // A 120 ms interruption starts 55 ms after the clear sample.
+        // Even if the retry lands at +181 ms, it can resume the same bird.
+        assert(Track.Obscured(20.150) && Track.CanResume(20.181));
+        Track.Seen(20.181);
+        assert(!Track.Waiting && Track.Obscured(20.241));
+        assert(Track.Obscured(20.411) && Track.Retry(20.411)==20.241+.18);
+        assert(!Track.CanResume(20.241+.18) && !Track.Obscured(20.45));
         assert(!Track.CanResume(21.) && !Track.CanResume(19.));
         assert(!Track.CanResume(std::numeric_limits<double>::quiet_NaN()));
         for (int Hz : {15,24,30,60,90,120,165,240})
         {
             Track.Seen(0.);
+            assert(!Track.Obscured(.4)); // First miss after a hitch.
+            Track.Seen(0.);
+            const double Expiry=std::ceil(.06*Hz)/Hz+.18;
             for (int Frame=1;Frame<=Hz;++Frame)
             {
                 const double Now=double(Frame)/Hz;
                 if (Now<.06) continue;
-                assert(Track.Obscured(Now)==(Now<.18));
-                if (Now<.18) assert(Track.Retry(Now)>Now && Track.Retry(Now)<=.18);
+                assert(Track.Obscured(Now)==(Now<Expiry));
+                if (Now<Expiry) assert(Track.Retry(Now)>Now && Track.Retry(Now)<=Expiry);
                 else assert(!Track.CanResume(Now));
             }
         }
