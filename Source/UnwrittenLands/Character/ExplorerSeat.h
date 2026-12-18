@@ -26,6 +26,15 @@ inline double Phase(double Elapsed,double Remaining)
     return std::clamp(std::min(Elapsed/Down,Remaining/Up),0.,1.);
 }
 
+// The replicated server clock may still predate an idle state already
+// received. Time since receipt is a lower bound, never a fresh start.
+inline double PresentationTime(double Released,double ServerNow,double Received,double LocalNow)
+{
+    if (Received<0. || LocalNow<Received || ServerNow<Released-.10 ||
+        !std::isfinite(Released+ServerNow+Received+LocalNow)) return ServerNow;
+    return std::max(ServerNow,Released+(LocalNow-Received));
+}
+
 // Only a transition out of the same ground sit can unwind its pose.
 // The last evaluation may have happened long before the player stood.
 inline double ReturnPhase(double Start,double End,double Released,double Now,bool Still)

@@ -46,6 +46,28 @@ int main()
         assert(std::abs(fromAuthority-expected)<1.e-10);
         ++count;
     }
+    // Re-entry recorded at 60 Hz with an estimated clock lagging
+    // authority by 1.492 frames. Check receipt on this tick or the next.
+    for (int delay:{0,1})
+    for (int f=277;f<=285;++f)
+    {
+        const double at=258./60.,now=f/60.;
+        const double estimate=now-1.492/60.;
+        const double shown=PresentationTime(at,estimate,31.+(258+delay)/60.,31.+now);
+        const auto Drop=[at](double x){return Form(ReturnPhase(0.,12.,at,x,true),0.).Drop;};
+        const double gap=std::abs(Drop(shown)-Drop(now));
+        assert(gap<.07 && gap*80.31<5.5);
+        if (f==277)
+        {
+            assert(Drop(shown)>.10 && Drop(shown)<.35);
+            assert(std::abs(Drop(estimate)-Drop(now))>.07);
+        }
+        ++count;
+    }
+    assert(PresentationTime(3.,3.32,2.,2.1)==3.32);
+    assert(PresentationTime(3.,2.99,-1.,20.)==2.99);
+    assert(PresentationTime(3.,2.99,2.,1.)==2.99);
+    assert(PresentationTime(3.,2.7,2.,2.3)==2.7);
     std::printf("PASS %d pose samples\n",count);
 }
 #endif

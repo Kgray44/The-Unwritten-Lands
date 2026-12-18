@@ -257,7 +257,7 @@ float UExplorerExpression::SeatedAmount() const
     // seated character indefinitely. Respect a separate raised seat.
     if (ReleasedSeat.IsValid() && Layer->GroundTicket==ReleasedSeat && GetWorld())
     {
-        const double Age=ExplorerExpression::Time(GetWorld())-Expression.StartSeconds;
+        const double Age=StandTime(ExplorerExpression::Time(GetWorld()))-Expression.StartSeconds;
         if (!(Age>=-.10 && Age<ExplorerSeat::Stop)) return 0.f;
     }
     return float(Layer->SeatDrop);
@@ -312,11 +312,21 @@ bool UExplorerExpression::CanOfferGreeting(ACharacter* Companion) const
 void UExplorerExpression::OnRep_Expression(const FExplorerGestureState& Previous)
 {
     ReleasedSeat.Invalidate();
+    StandReceived=-1.;
     if (Previous.Gesture==EExplorerGesture::Sit && Expression.Gesture==EExplorerGesture::Idle &&
         Previous.Ticket.IsValid())
     {
         ReleasedSeat=Previous.Ticket;
+        if (const UWorld* World=GetWorld(); World && World->GetNetMode()==NM_Client)
+            StandReceived=World->GetTimeSeconds();
     }
+}
+
+double UExplorerExpression::StandTime(double ServerNow) const
+{
+    const UWorld* World=GetWorld();
+    return StandReceived>=0. && World ? ExplorerSeat::PresentationTime(Expression.StartSeconds,
+        ServerNow,StandReceived,World->GetTimeSeconds()) : ServerNow;
 }
 
 void UExplorerExpression::Commit(const FExplorerGestureState& Next)
@@ -1374,7 +1384,7 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
     const bool Released=State.Gesture==Gesture::Idle && LastPose.Gesture==Gesture::Sit &&
         Component->ReleasedSeat.IsValid() && LastPose.Ticket==Component->ReleasedSeat;
     const double Unwind=Released ? ExplorerSeat::ReturnPhase(LastPose.StartSeconds,
-        LastPose.EndSeconds,State.StartSeconds,Now,Quiet) : 0.;
+        LastPose.EndSeconds,State.StartSeconds,Component->StandTime(Now),Quiet) : 0.;
     const bool Rising=Unwind>.001;
     if (!Sitting && !Rising && Motion && (Motion->bFitStandingBoots || Motion->bPlantFeet) && Motion->IsComponentTickEnabled())
     {

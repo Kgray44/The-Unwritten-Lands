@@ -233,6 +233,8 @@ private:
     UFUNCTION()
     void OnRep_Expression(const FExplorerGestureState& Previous);
     FGuid ReleasedSeat;
+    double StandReceived=-1.;
+    double StandTime(double ServerNow) const;
     void Commit(const FExplorerGestureState& Next);
     void ClearPair();
 
