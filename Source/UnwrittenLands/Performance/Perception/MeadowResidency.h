@@ -21,6 +21,9 @@ struct FMeadowResidency
     static constexpr SIZE_T Budget=1536*1024;
     static constexpr int32 MaxRetired=48;
     static constexpr int32 MaxKeys=176+MaxRetired;
+    // A Windward sprint reversal can take 10.53 wall seconds before the last
+    // patch is needed again. Slot and byte limits always evict sooner if full.
+    static constexpr double ReturnSeconds=11.;
     struct FExpiry { FIntPoint Key; double Until; };
     TMap<FIntPoint,TArray<FTransform>> Arrays;
     TArray<FExpiry,TInlineAllocator<MaxRetired>> Retired;
@@ -64,7 +67,7 @@ struct FMeadowResidency
     {
         if (!Arrays.Contains(Key)) return;
         if (Retired.Num()==MaxRetired) DiscardOldest();
-        Retired.Add(FExpiry{Key,Now+6.5});
+        Retired.Add(FExpiry{Key,Now+ReturnSeconds});
     }
 
     bool Take(FIntPoint Key,TArray<FTransform>& Plants)
