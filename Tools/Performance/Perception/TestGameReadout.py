@@ -19,13 +19,29 @@ def fixture():
 
 class GameReadout(unittest.TestCase):
     def test_patches_reviewed_separately(self):
+        profile, _ = G.verified()
+        expected = ("e803922d50a123c9d807b972c8f08b466930ef1fb6680183cc7bb3cd2d12d804"
+                    if profile == G.DISCOVERY else
+                    "b5f392fc7405984782e9ef8a117e0b3dd1501c3ccc81d4733fce0eb491cf615d")
         for patch, n, digest in (
             (G.patch(), 1, "7b9a64d8d6cae5c765e6b5d43a7d9979d49c52056763dab6de0d271fb2cad7a8"),
-            (T.patch(), 3, "b5f392fc7405984782e9ef8a117e0b3dd1501c3ccc81d4733fce0eb491cf615d")):
+            (T.patch(), 3, expected)):
             self.assertEqual(patch.count("+++ b/"), n)
             self.assertEqual(sha256(patch.encode()).hexdigest(), digest)
             subprocess.run(["git", "apply", "--check", "--whitespace=error", "-"],
                            cwd=G.ROOT, check=True, input=patch.encode(), timeout=10)
+
+    def test_camera_controls_are_separate_from_meter_cost(self):
+        for arm in ("-FreeGaze", "-GazePreferences", "-GazeRestart", "-FieldCamera", "-FieldEvidence",
+                    "-TurnSurvey"):
+            with self.subTest(arm=arm), self.assertRaises(ValueError):
+                P.report(fixture().replace("-game", "-game "+arm))
+        view = (G.ROOT/(G.SRC+"Equipment/FieldView.cpp")).read_text(encoding="utf8")
+        shutter = (G.ROOT/(G.SRC+"Equipment/FieldPrint.cpp")).read_text(encoding="utf8")
+        self.assertIn("HUD->CleanView=true", view)
+        self.assertIn("Suppressed->CleanView=false", view)
+        self.assertIn("HUD->CaptureFrame=ShutterFrame", shutter)
+        self.assertIn("FScreenshotRequest::IsScreenshotRequested()", shutter)
 
     def test_report_focus_and_capture_order(self):
         source = (G.ROOT/G.PAGE).read_text(encoding="utf8")

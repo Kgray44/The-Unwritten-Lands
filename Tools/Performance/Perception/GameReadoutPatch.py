@@ -20,6 +20,21 @@ PINS = {
     UI+"WayfinderReview.cpp": "11b643d7b868484aeda2493814f317c60bb393c9",
     SRC+"Horizon.h": "4a60acf77aae19290319fc0a4e6e9aae871701c0",
     SRC+"Performance/Perception/MeadowBounds.h": "4726617850866471a44ed57c10af8cdda00169aa",
+    SRC+"Equipment/FieldPrint.cpp": "0acf74c569952098360000091bd2277c7e0a5b85",
+    SRC+"Equipment/FieldView.cpp": "9c634c2f025aac90089e6a33ab2ae27f450b1c29",
+    SRC+"Camera/FreeGazeCamera.cpp": "b2bf59e9a62808e02f0cff07905a1f9c371f2759",
+}
+# The 088 menu adds nested camera navigation and a separate verification
+# path for the shutter. Keep each complete UI and suppression set together.
+DISCOVERY = {
+    **PINS,
+    UI+"WayfinderMenu.h": "08c1feba493283a9516c35023ec18c335257dc5a",
+    UI+"WayfinderMenu.cpp": "8d05ec7129bc8e591b46a37c9fc67f3f82bdcd0a",
+    UI+"WayfinderReview.cpp": "d0c6ec649aeddf5578445b018961d0ce6f823055",
+    SRC+"Equipment/FieldPrint.cpp": "929f9e97b93778507ce6d1416f5663a20daeb5ba",
+    SRC+"Equipment/FieldView.cpp": "d6cca45bc1b0952cb80d48a5d66094484ba7a273",
+    SRC+"Camera/FreeGazeCamera.cpp": "d891f71ec1ffb7d8733e9a0515e2db79c6c87acb",
+    SRC+"DiscoveryMode.h": "fda54d535c2a791781655ae5b8ce26c0d2c7c8b6",
 }
 
 
@@ -99,14 +114,20 @@ namespace WFLens = Unwritten::Perception;''')
     return source
 
 
-def patch(root=ROOT):
-    for name, pin in PINS.items():
+def verified(root=ROOT):
+    expected = DISCOVERY if (root/(SRC+"DiscoveryMode.h")).exists() else PINS
+    for name, pin in expected.items():
         with (root/name).open("rb") as stream:
             data = stream.read(131073).replace(b"\r\n", b"\n")
         if len(data) > 131072 or sha1(b"blob %d\0" % len(data)+data).hexdigest() != pin:
             raise ValueError("Review changed readout inputs")
         if name == PAGE:
             source = data.decode("utf8")
+    return expected, source
+
+
+def patch(root=ROOT):
+    _, source = verified(root)
     return "".join(difflib.unified_diff(source.splitlines(True), generate(source).splitlines(True),
                                         "a/"+PAGE, "b/"+PAGE))
 

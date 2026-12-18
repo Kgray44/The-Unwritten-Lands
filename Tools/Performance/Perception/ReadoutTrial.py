@@ -98,12 +98,12 @@ def transform(path, source):
 
 
 def patch(root=G.ROOT):
-    G.patch(root)  # verify every UI and sampler pin before emitting any text
+    pins, _ = G.verified(root)  # check camera suppression and UI as one coherent revision
     changes = []
     for name in (CHART, HUD, REVIEW, G.PAGE):
         with (root/name).open("rb") as stream:
             raw = stream.read(131073).replace(b"\r\n", b"\n")
-        if len(raw) > 131072 or sha1(b"blob %d\0" % len(raw)+raw).hexdigest() != (G.PINS | PINS)[name]:
+        if len(raw) > 131072 or sha1(b"blob %d\0" % len(raw)+raw).hexdigest() != (pins | PINS)[name]:
             raise ValueError("Check the reviewed Wayfinder and O07 inputs")
         if name != CHART:
             source = raw.decode("utf8")

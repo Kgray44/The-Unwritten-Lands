@@ -27,3 +27,9 @@ Generate only one patch from the original source. If testing alongside the separ
 **PASS** · The first integrated test found two stale diagnostic diff hashes. The old and new key, stage and plant insertions and removals were identical. `ba551c3` refreshed the remaining context hashes. Nineteen targeted checks passed. With the reader, [#50](https://github.com/Kgray44/The-Unwritten-Lands/pull/50) water protection, [#43](https://github.com/Kgray44/The-Unwritten-Lands/pull/43) and Core through `75239fd`, 499 current tests and 124 historical tests passed in a source-only rehearsal. No assets were copied.
 
 **NOT RUN** · Fresh UHT, linking, in-game data, cost, submitted HUD text, visible layout, clean-photo pixels, multiplayer equivalence and packaged trials. The shared profiling lease was occupied. No game setting, save, simulation, authoritative state or package changed. Omit the optional diffs to withdraw. Before promotion Core and Wayfinder must review the inputs and run the live conditions. No gain or owner acceptance is claimed.
+
+## Camera and shutter review on Core 088
+
+**FAIL → PASS** · The old review input set rejected the camera menu changes on `dacd8ea`. Both proposed patches now check the matching menu, review, camera, clean view and shutter files as a group. The single panel diff is unchanged. The three-file trial preserves nested gaze navigation and the separate preference check. Five focused tests passed, including strict dry application and rejection of camera, shutter and sprint controls in a cost log.
+
+**NOT RUN** · Live 088 cost and image checks remain with Core and Wayfinder. Exercise the camera subpage, cancel and return focus, ordinary clean photos, shutter capture and cancellation with the graph displayed. The source checks cannot establish that labels were absent from the final photo. No UI is enabled by this return.

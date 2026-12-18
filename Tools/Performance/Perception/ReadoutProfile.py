@@ -20,7 +20,9 @@ def report(text):
     for flag in required:
         require([w for w in tokens if w.startswith(flag)] == [flag], "launch flags")
     require(not any(w.startswith(("-wayfindermeteraudit", "-benchmark", "-fps", "-deterministic",
-                                  "-usefixedtimestep", "-perceptionaudit")) for w in tokens), "mixed controls")
+                                  "-usefixedtimestep", "-perceptionaudit", "-freegaze", "-gazepreferences",
+                                  "-gazerestart", "-fieldcamera", "-fieldevidence", "-turnsurvey"))
+                    for w in tokens), "mixed controls")
 
     # Validate the additional marker between each transition and its summary.
     # Hand only the original, unmodified B14 events to its strict route parser.
