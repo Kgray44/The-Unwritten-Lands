@@ -2,6 +2,7 @@
 // optional metadata record, outside the journal. Never create another PNG.
 #if WITH_EDITOR
 #include "../FieldCamera.h"
+#include "../FieldAtlas.h"
 #include "Async/Async.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
@@ -65,6 +66,35 @@ void Reopen(const UWorld* World)
         const auto Parsed=FFieldPrint::ReadDetails(Leaf,Digest,Bytes);
         if (!Parsed || Parsed->PhotoId!=Target || Parsed->PackDetails()!=Bytes ||
             Parsed->JournalCaption(Leaf,Digest).IsEmpty()) return;
+        if (FParse::Param(FCommandLine::Get(),TEXT("FieldAtlasProbe")))
+        {
+            int32 Visits=0;
+            auto Seen=[&](const FVector& P){ ++Visits; return P==Parsed->Position; };
+            if (!Parsed->World.IsValid() ||
+                FieldAtlas::Pin(*Parsed,Leaf,Digest,FGuid(),Seen) ||
+                FieldAtlas::Pin(*Parsed,Leaf,Digest,FGuid::NewGuid(),Seen) ||
+                FieldAtlas::Pin(*Parsed,Leaf,Digest,Parsed->World,[](const FVector&){return false;}) ||
+                FieldAtlas::Pin(*Parsed,TEXT("../other.png"),Digest,Parsed->World,Seen) || Visits!=0) return;
+            auto Wrong=Digest;
+            Wrong.GetBytes()[0]^=1;
+            if (FieldAtlas::Pin(*Parsed,Leaf,Wrong,Parsed->World,Seen) || Visits!=0) return;
+            const auto Location=FieldAtlas::Pin(*Parsed,Leaf,Digest,Parsed->World,Seen);
+            if (!Location || Location->PhotoId!=Target || Visits!=1 || Location->Utc!=Parsed->Utc ||
+                Location->Position!=Parsed->Position) return;
+            std::atomic<bool> Stop{true};
+            if (FieldAtlas::LoadFrame(*Parsed,Leaf,Digest,&Stop) ||
+                FieldAtlas::LoadFrame(*Parsed,Leaf,Wrong) ||
+                FieldAtlas::LoadFrame(*Parsed,TEXT("../other.png"),Digest)) return;
+            auto Changed=*Parsed;
+            Changed.ImageHash=Wrong;
+            if (FieldAtlas::LoadFrame(Changed,Leaf,Wrong)) return;
+            const auto Image=FieldAtlas::LoadFrame(*Parsed,Leaf,Digest);
+            if (!Image || Image->Size.X<1 || Image->Size.Y<1 || FMath::Max(Image->Size.X,Image->Size.Y)>FieldAtlas::MaxEdge ||
+                Image->BGRA.Num()!=int64(Image->Size.X)*Image->Size.Y*4) return;
+            for (int64 I=3; I<Image->BGRA.Num(); I+=4) if (Image->BGRA[I]!=255) return;
+            UE_LOG(LogTemp,Display,TEXT("FIELD_ATLAS verified=1 world=1 surveyed=1 staleRejected=1 cancelled=1 size=%dx%d"),
+                Image->Size.X,Image->Size.Y);
+        }
         Digest.GetBytes()[0]^=1;
         if (FFieldPrint::ReadDetails(Leaf,Digest,Bytes)) return;
         auto Copy=Parsed->ImageOnlyCopy(Album);

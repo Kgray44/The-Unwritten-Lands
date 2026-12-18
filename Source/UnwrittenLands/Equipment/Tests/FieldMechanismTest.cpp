@@ -1,5 +1,6 @@
 #if !defined(UE_BUILD_DEVELOPMENT)
 #include "../FieldMechanism.h"
+#include "../FieldSubject.h"
 #include "../FieldHistogram.h"
 #include <cassert>
 #include <limits>
@@ -7,6 +8,37 @@
 int main()
 {
     using namespace FieldKit;
+    for (double Mm : {24.,50.,99.,135.,200.})
+    {
+        for (double Depth : {30.,800.,2000.,25000.})
+        {
+            const double Width=Depth*36./Mm;
+            const auto Test=[&](double U,double V,bool Held)
+            {
+                return SubjectRay::Project(Depth,U*Width,-V*Width,Width*.01,Mm,16./9.,Held);
+            };
+            assert(Test(0.,0.,false).Depth==Depth);
+            assert(Test(.009,0.,false).Depth==Depth);
+            assert(Test(.018,0.,false).Depth==Depth);
+            assert(!Test(.020,0.,false).Depth);
+            const auto Cross=Test(.08,-.05,true);
+            assert(Cross.Depth==Depth && std::abs(Cross.U-.08)<1.e-6 && std::abs(Cross.V+.05)<1.e-6);
+            assert(!Cross.Eligible(false,Depth*.8));
+            assert(Cross.Eligible(true,Depth*.8));
+            assert(Cross.Eligible(false,Depth+5.));
+            assert(!Test(.10,.10,true).Eligible(true,Depth+5.));
+            assert(!Test(.10,.10,true).Depth);
+            assert(!Test(.121,0.,true).Depth);
+        }
+    }
+    // 10 m/s lateral motion over one 30 Hz frame. The gull overlaps
+    // the centre bracket at 120 mm. Reject insects well outside the body.
+    assert(SubjectRay::Project(7500.,33.34,0.,16.74,120.,1.6,false).Depth);
+    assert(!SubjectRay::Project(7500.,33.34,0.,1.,120.,1.6,false).Depth);
+    for (double Depth : {-100.,0.,29.,25001.,std::numeric_limits<double>::quiet_NaN()})
+        assert(!SubjectRay::Project(Depth,0.,0.,6.,200.,1.,true).Depth);
+    assert(!SubjectRay::Project(2000.,0.,40.,6.,200.,5.,true).Depth);
+    assert(!SubjectRay::Project(2000.,0.,0.,6.,200.,0.,true).Depth);
     for (int Hz : {24,30,60,90,120,165})
     {
         Mechanism M;

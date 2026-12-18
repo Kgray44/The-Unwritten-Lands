@@ -250,13 +250,14 @@ private:
     FString PendingPath;
     double Started = 0.;
     double RequestedAt=0.,ProcessedAt=0.;
-    FDelegateHandle ProcessedHandle;
+    FDelegateHandle ProcessedHandle, PixelHandle;
+    void CapturePixels(int32 Width,int32 Height,const TArray<FColor>& Colors);
     void ClearCaptureProbe();
     void CaptureProcessed();
     uint32 PendingId = 0;
     bool Verifying = false;
     void Notice(const FString& Text);
-    bool HasActiveGesture() const;
+    bool HandsOccupied() const;
     void UpdateInput(AHorizonController& PC);
     void Present();
     bool PrepareProp();
@@ -265,6 +266,9 @@ private:
     void Release();
     bool ManualFocus=false, DistantFocus=false, PadHints=false;
     double NextFocus=0., FirstHintUntil=0.;
+    FGuid TrackedWorld;
+    uint32 TrackedId=0;
+    FVector2D TrackOffset=FVector2D::ZeroVector;
     FKey FocusHold, RingKey;
     double RingStart=0., RingSample=0.;
     int RingDirection=0;
@@ -272,7 +276,7 @@ private:
     void Focus(AHorizonController& PC,bool Explicit);
     void Shutter(AHorizonController& PC);
     void CheckPrint();
-    void VerifyPrint(TArray<FColor>&& Integrated);
+    void VerifyPrint(TArray<FColor>&& Integrated,bool FromViewport=false);
 #if WITH_EDITOR
     TSharedPtr<struct FFieldStudy> Study;
     bool FinishingStudy=false;
