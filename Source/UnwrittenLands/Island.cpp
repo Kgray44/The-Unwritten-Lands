@@ -366,13 +366,33 @@ void AIsland::Build()
     if (!Probe.Stage) { WaterP.Reserve(Count); Depth.Reserve(Count); }
     Color.Reserve(Count); UV.Reserve(Count); Tangents.Reserve(Count);
     Normals.Reserve(Count); Triangles.Reserve(6*N*N);
+#if UE_BUILD_DEVELOPMENT && !WITH_EDITOR
+    const bool ReuseShore=FParse::Param(FCommandLine::Get(),TEXT("IslandReuseShore")) &&
+        GetWorld()->IsGameWorld() && GetNetMode()==NM_Standalone && Coast::HasCoves(Recipe.Version);
+#else
+    constexpr bool ReuseShore=false;
+#endif
     Digest = Coast::Scramble(uint32(Recipe.Seed)^Recipe.Version);
     for (int32 j=0;j<=N;++j)
     for (int32 i=0;i<=N;++i)
     {
         const double X=(i-N/2)*Step, Y=(j-N/2)*Step;
-        const double H=Coast::TerrainHeight(Field,Recipe.Version,X,Y);
+        Coast::LandformV3::Exposure ShoreSample{};
+        const double H=ReuseShore ? Coast::SampleTerrain(Field,Recipe.Version,X,Y,ShoreSample)
+                                  : Coast::TerrainHeight(Field,Recipe.Version,X,Y);
         P.Emplace(X*100.,Y*100.,H*100.);
+        if (ReuseShore)
+        {
+            // Only reuse the original exposure at precisely the same tint coordinates.
+            // The deep radial skirt returns before sampling and is outside the mask band.
+            const double TintX=P.Last().X*.01,TintY=P.Last().Y*.01,TintZ=P.Last().Z*.01;
+            Coast::ShoreLandform Masks{};
+            if (TintZ> -6. && TintZ<31.)
+                Masks=TintX==X && TintY==Y ? Coast::ShoreMasks(ShoreSample,TintZ)
+                    : Coast::LandformAt(Field,TintX,TintY,TintZ);
+            // Reuse the reserved output slots and the original float casts.
+            Color.Emplace(float(Masks.Rock),0.f,0.f,float(Masks.Sand));
+        }
         UV.Emplace(X/4.,Y/4.);
         SignedUV.Emplace(-H,0.);
         Digest = Coast::Scramble(Digest ^ uint32(FMath::RoundToInt(H*100.)));
@@ -396,10 +416,13 @@ void AIsland::Build()
         const FLinearColor Sward = FMath::Lerp(FLinearColor(.22f,.185f,.066f), FLinearColor(.044f,.106f,.038f),float(Moisture));
         const FLinearColor Beach = FMath::Lerp(FLinearColor(.39f,.29f,.165f),Sward,float(Coast::Ramp(1.,4.,Z)));
         const float Rock = float(Coast::Ramp(.06,.23,1.-Normal.Z));
-        const auto Shore=Coast::HasCoves(Recipe.Version) ? Coast::LandformAt(Field,X,Y,Z) : Coast::ShoreLandform{1.,0.,0.,0.};
+        const auto Shore=ReuseShore ? Coast::ShoreLandform{Color[k].A,Color[k].R,0.,0.} :
+            Coast::HasCoves(Recipe.Version) ? Coast::LandformAt(Field,X,Y,Z) : Coast::ShoreLandform{1.,0.,0.,0.};
         const float Exposed=FMath::Max(Rock,float(Shore.Rock));
-        Color.Add(FMath::Lerp(Beach,FLinearColor(.13f,.115f,.1f),Exposed));
-        Color.Last().A=float(Shore.Sand)*(1.f-Exposed);
+        FLinearColor Tint=FMath::Lerp(Beach,FLinearColor(.13f,.115f,.1f),Exposed);
+        Tint.A=float(Shore.Sand)*(1.f-Exposed);
+        if (ReuseShore) Color[k]=Tint;
+        else Color.Add(Tint);
     }
     CacheGrassBounds();
     TArray<FVector> Bed;
@@ -615,6 +638,8 @@ void AIsland::Build()
     Ready = true;
     UE_LOG(LogTemp,Display,TEXT("GENESIS_ISLAND digest=%08x vertices=%d sample_ms=%.2f collision_ms=%.2f total_ms=%.2f"),
         Digest,Count,(MeshStart-Start)*1000.,(CollisionEnd-MeshStart)*1000.,(FPlatformTime::Seconds()-Start)*1000.);
+    if (ReuseShore)
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_REUSE_SHORE version=%d vertices=%d"),Recipe.Version,Count);
     if (Probe.Audit || Probe.Verify)
         Probe.Report(*GroundMesh,*OceanMesh,GetWorld()->IsGameWorld());
 }
