@@ -6,6 +6,7 @@
 #include "ForgeRecord.h"
 #include "ForgeWiringArt.h"
 #include "FlumeView.h"
+#include "TackleView.h"
 #include "Camera/CameraActor.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -56,6 +57,8 @@ struct FStation
     Composer C;
     Fittings::FPlateView Water;
     bool WaterMode=false;
+    Rigging::FTackleView Tackle;
+    bool TackleMode=false;
     USceneComponent* Root=nullptr;
     UMaterialInterface* Finish=nullptr;
     struct FModel

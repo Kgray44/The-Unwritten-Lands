@@ -63,13 +63,20 @@ inline bool FStation::Key(APlayerController& PC,const FInputKeyEventArgs& Event)
 {
     const auto K=Event.Key;
     if (Event.Event!=IE_Pressed && Event.Event!=IE_Repeat) return false;
-    if (K==EKeys::Zero)
+    if (K==EKeys::Zero || (K==EKeys::A && !WaterMode))
     {
         if (Event.Event==IE_Repeat) return true;
         if (WaterMode)
         {
             if (Water.Rig.Held) Water.Rig.Cancel();
             Water.Clear();
+            WaterMode=false;
+        }
+        else if (TackleMode)
+        {
+            if (Tackle.Kit.Held) Tackle.Kit.Cancel();
+            Tackle.Clear();
+            TackleMode=false;
         }
         else
         {
@@ -79,14 +86,15 @@ inline bool FStation::Key(APlayerController& PC,const FInputKeyEventArgs& Event)
             for (auto& Path:Paths) Path.Clear();
             for (int I=0;I<=MaxWires;++I) LeadView(I,nullptr);
             Shown=MovingId=0;
+            WaterMode=K==EKeys::Zero;
+            TackleMode=!WaterMode;
         }
-        WaterMode=!WaterMode;
         Dirty=true;
         return true;
     }
-    if (WaterMode && K!=EKeys::Q && K!=EKeys::E)
+    if ((WaterMode || TackleMode) && K!=EKeys::Q && K!=EKeys::E)
     {
-        const bool Used=Water.Key(K,Event.Event==IE_Repeat);
+        const bool Used=WaterMode ? Water.Key(K,Event.Event==IE_Repeat) : Tackle.Key(K,Event.Event==IE_Repeat);
         Dirty|=Used;
         return Used;
     }
@@ -237,8 +245,14 @@ inline void FStation::Tick(APlayerController& PC,float Seconds)
     }
     // Switching plates changes rendering and interaction only.
     if (!Water.Rig.Advance(Seconds)) {Water.Rig.Note="Water transfer refused"; Failed=true;}
+    const bool Winding=Tackle.Kit.Installed.Motion!=0;
+    if (Winding && !Tackle.Kit.Advance(Seconds)) Failed=true;
     if (Automated) Review(PC);
     if (WaterMode) Water.Present(Root,Finish,Dirty);
+    else if (TackleMode)
+    {
+        if (Dirty || Winding) Tackle.Present(Root,Finish);
+    }
     else
     {
         if (Dirty) PreviewPath();
