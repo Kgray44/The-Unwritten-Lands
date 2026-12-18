@@ -62,6 +62,34 @@ class Crossover(unittest.TestCase):
         c = path({0:[1],3:[3]})
         self.assertEqual(X.envelope([a,b,c,a])["unpaired_keys"],3)
 
+    def test_placement_from_independent_cumulative_counts(self):
+        def row(seq,counts):
+            return dict(seq=seq,game=seq/10,added=[
+                (k,n,0,0,0,10*k) for k,n in enumerate(counts,1)])
+        rows = [row(1,[10,10,20,0]),row(2,[10,10,20,0]),row(3,[10,10])]
+        stock = dict(start=.1,storage="stock",native=rows,cache_reports=None)
+        reports = {1:(0,0),2:(1,20),3:(2,30)}
+        reuse = stock | dict(storage="reuse",cache_reports=reports)
+        groups = X.placement(stock,reuse)
+        self.assertEqual(groups["hit"]["plants"],20)
+        self.assertEqual(groups["regenerated"]["batches"],2)
+        self.assertEqual(groups["bare"]["batches"],1)
+        # Both 10-plant returns could be the second hit. Neither gets credit.
+        self.assertEqual(groups["ambiguous"]["batches"],2)
+        self.assertEqual(groups["ambiguous"]["stock"]["median_ns"],15.)
+        self.assertEqual(groups["hit"]["lower_in_reuse_run"],0)
+        self.assertIsNone(X.placement(stock | dict(native=rows[:-1]),reuse))
+        for bad in ((1,19),(3,40),(0,20),(5,40)):
+            with self.assertRaises(ValueError):
+                X.visits(reuse | dict(cache_reports=reports | {2:bad}))
+
+    def test_new_visits_and_equal_subset_totals(self):
+        rows = [dict(seq=i,game=i/10,added=[
+                    (k,n,0,0,0,0) for k,n in enumerate([1,2,3,4],1)]) for i in (2,3)]
+        groups = X.visits(dict(start=.1,storage="reuse",native=rows,
+                               cache_reports={2:(0,0),3:(2,5)}))
+        self.assertEqual([row[2] for row in groups.values()],["first"]*4+["ambiguous"]*4)
+
     def test_nominal_rectangle(self):
         self.assertEqual(X.footprint([1,-100,600,180,[]],5101),(100.,180.))
         self.assertEqual(X.footprint([1,600,600,0,[]],5101),(0.,None))

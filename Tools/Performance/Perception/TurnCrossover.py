@@ -4,6 +4,9 @@ Report earlier and later populated arrivals beyond the two observed controls.
 No performance, rendered, cache causality or network verdict follows.
 """
 import argparse
+from collections import Counter
+from itertools import combinations
+from statistics import median
 import json
 import math
 import sys
@@ -77,6 +80,68 @@ def check_windows(records,revision):
               all(a["finished"] <= b["started"] for a,b in zip(records,records[1:])))
 
 
+def visits(run):
+    """Disaggregate cumulative counters without guessing which tile hit.
+
+    At most four arrivals per update. Keep all subsets consistent with
+    the increment in batch and plant totals. No inference from duration.
+    """
+    reports = run["cache_reports"]
+    C.require((reports is not None)==(run["storage"]=="reuse"))
+    first = C.tick_at(run["start"])
+    hits = plants = 0
+    seen = Counter()
+    result = {}
+    for row in run["native"]:
+        t = C.tick_at(row["game"])-first
+        entries = row["added"]
+        if not entries or t>C.T.TOTAL:
+            continue
+        C.require(1 <= len(entries) <= 4)
+        h,n = reports[row["seq"]][:2] if reports is not None else (0,0)
+        candidates = [(k,count) for k,count,*_ in entries if count and seen[k]]
+        C.require(0 <= h-hits <= len(candidates) and plants <= n)
+        choices = [dict(group) for group in combinations(candidates,h-hits)
+                   if sum(count for _,count in group)==n-plants]
+        C.require(choices)
+        for key,count,_,_,_,ns in entries:
+            if t>0:
+                possibilities = {key in group for group in choices}
+                if not count:
+                    mode = "bare"
+                elif not seen[key]:
+                    mode = "first"
+                elif len(possibilities)>1:
+                    mode = "ambiguous"
+                else:
+                    mode = "hit" if True in possibilities else "regenerated"
+                result[key,seen[key]] = (count,ns,mode,t)
+            seen[key] += 1
+        hits,plants = h,n
+    return result
+
+
+def placement(stock,reuse):
+    """Pairs only measured placements of equal keys with the same visit ordinal."""
+    C.require(stock["storage"]=="stock" and reuse["storage"]=="reuse")
+    a,b = visits(stock),visits(reuse)
+    if a.keys()!=b.keys() or any(a[k][0]!=b[k][0] for k in a):
+        return None
+    groups = {}
+    for mode in ("first","hit","regenerated","bare","ambiguous"):
+        keys = [k for k in b if b[k][2]==mode]
+        if not keys:
+            continue
+        def summary(rows):
+            values = [rows[k][1] for k in keys]
+            return dict(sum_ns=sum(values),median_ns=median(values),peak_ns=max(values))
+        groups[mode] = dict(batches=len(keys),plants=sum(b[k][0] for k in keys),
+                            equal_arrival_ticks=sum(a[k][3]==b[k][3] for k in keys),
+                            lower_in_reuse_run=sum(b[k][1]<a[k][1] for k in keys),
+                            stock=summary(a),reuse_run=summary(b))
+    return groups
+
+
 def evaluate(runs):
     C.require([a["storage"] for a in runs]==["stock","reuse","reuse","stock"])
     C.require(all(a["arm"]=="work" and a["native"] for a in runs))
@@ -101,6 +166,7 @@ def evaluate(runs):
                                  observed_reuse=arm["report"].get("reuse")))
     return dict(integration_only=True, timings_qualified=False, rendered_equivalence=None,
                 arrivals=outcome, observations=observations,
+                placement_ns=dict(forward=placement(a1,b1),reverse=placement(a2,b2)),
                 forward=comparisons[0], reverse=comparisons[1],
                 stock_repeat=comparisons[2], reuse_repeat=comparisons[3])
 

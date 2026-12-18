@@ -55,7 +55,7 @@ struct Window
     double MinEyeX;
 };
 
-void Review(const std::vector<Point>& Centers,Window W)
+bool Review(const std::vector<Point>& Centers,Window W,int ExpectedRoots,int ExpectedPadded,double ExpectedMin)
 {
     // All eyes are east of every candidate, Y=0. Round the two-decimal
     // XY log outwards by 0.01 cm in distance, including both components.
@@ -86,6 +86,8 @@ void Review(const std::vector<Point>& Centers,Window W)
     std::printf("[%d,%d) all_min_cm=%.2f all_near=%d candidates=%d min_cm=%.2f near=%d plus43=%d\n",
         W.Start,W.End,std::floor(100.*Unfiltered)/100.,AllNear,Roots,
         std::floor(100.*Minimum)/100.,Near,Padded);
+    return Near==0 && Padded==ExpectedPadded && Roots==ExpectedRoots &&
+           Minimum>=ExpectedMin && Minimum<ExpectedMin+.01;
 }
 }
 
@@ -94,6 +96,6 @@ int main()
     std::vector<Point> Centers;
     if (!Build(Centers)) return 1;
     if (!PossibleRim({{692.2,50.}},0,0) || PossibleRim({{692.3,50.}},0,0)) return 2;
-    Review(Centers,{608,614,-3,-3,2,1744.74});
-    Review(Centers,{656,668,-1,-5,4,1060.74});
+    if (!Review(Centers,{608,614,-3,-3,2,1744.74},1188,1,4819.23)) return 3;
+    if (!Review(Centers,{656,668,-1,-5,4,1060.74},972,0,4931.24)) return 4;
 }
