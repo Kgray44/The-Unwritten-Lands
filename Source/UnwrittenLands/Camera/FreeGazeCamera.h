@@ -5,6 +5,7 @@
 #include "Subsystems/LocalPlayerSubsystem.h"
 #include "GazeMotion.h"
 #include "GazeOptions.h"
+#include "GazeSeat.h"
 #include "FreeGazeCamera.generated.h"
 
 class ACharacter;
@@ -95,6 +96,13 @@ public:
     bool ApplyOptions(const FreeGaze::FCameraOptions& Options);
     void BeginModal();
     void Discontinuity();
+    // One local pose provider, independent of the exclusive optical token.
+    // Submit before the camera each frame. On exit stop submitting.
+    UFUNCTION(BlueprintCallable, Category="Free Gaze")
+    bool SubmitSeat(UActorComponent* Provider, FVector SupportUp, float Weight, float EyeDropCm, float Pull);
+    // Stabilization controls only induced pitch and roll, never device input.
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Free Gaze", meta=(ClampMin="0",ClampMax="1"))
+    float HorizonStabilization = 1.f;
     // Optional Core handoff. Call each local tick instead of writing the
     // boom, follower and RMB component. A missing handoff uses stock intent.
     void SubmitBase(ACharacter* Pawn, bool bFirst, float FollowCm, FVector Socket,
@@ -161,6 +169,11 @@ private:
     double Inspect = 90.;
     FVector BaseSocket = FVector::ZeroVector;
     TWeakObjectPtr<UActorComponent> Instrument;
+    TWeakObjectPtr<UActorComponent> SeatProvider;
+    uint64 SeatFrame=MAX_uint64;
+    FreeGaze::FSeatSample SeatInput;
+    FreeGaze::FSeatMotion Ride;
+    bool bRiding = false;
     uint64 Generation = 0;
     FGazeRequest Optics;
     FGazeView Last;
@@ -172,6 +185,8 @@ private:
     FreeGaze::FEyeMotion EyeMotion;
     FreeGaze::FShoulderMotion ShoulderMotion;
     FRotator PreviousAim = FRotator::ZeroRotator;
+    double PairWeight = 0.;
+    FVector PairCentre = FVector::ZeroVector;
     double ArmCm = 325., Sprint = 0., NearBlend = 0., LeanRoom = 0.;
     FGazeLensSample RenderedOptics, PriorLens;
     FreeGaze::FBlend Exchange;
