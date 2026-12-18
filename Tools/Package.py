@@ -35,7 +35,16 @@ def write(file, data):
         json.dump(data, f, indent=2)
         f.flush()
         os.fsync(f.fileno())
-    os.replace(tmp, file)
+    # A short-lived Windows reader can deny delete sharing on the previous
+    # receipt. Keep the old record visible until the complete new one wins.
+    for delay in (.01, .02, .04, .08, .16, None):
+        try:
+            os.replace(tmp, file)
+            return
+        except OSError as error:
+            if delay is None or getattr(error, "winerror", None) not in (5, 32, 33):
+                raise
+            time.sleep(delay)
 
 
 @contextlib.contextmanager

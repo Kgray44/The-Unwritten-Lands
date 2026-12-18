@@ -7,6 +7,40 @@ from unittest.mock import patch
 
 @unittest.skipUnless(sys.platform == "win32", "Windows byte lock")
 class TestLease(unittest.TestCase):
+    def test_busy_receipt_remains_atomic(self):
+        import UnrealLease as lease
+        host = lease.host
+        with TemporaryDirectory() as folder:
+            receipt = Path(folder) / "window.json"
+            host.write(receipt, {"outcome": "starting"})
+            replace = host.os.replace
+            failures = [5, 32, 33]
+            def transient(src, dst):
+                self.assertEqual(host.load(receipt)["outcome"], "starting")
+                if failures:
+                    raise OSError(0, "busy", str(dst), failures.pop())
+                replace(src, dst)
+            with patch.object(host.os, "replace", side_effect=transient):
+                host.write(receipt, {"outcome": "running"})
+            self.assertEqual(host.load(receipt)["outcome"], "running")
+            self.assertFalse(receipt.with_suffix(".part").exists())
+
+    def test_receipt_errors_are_bounded(self):
+        import UnrealLease as lease
+        host = lease.host
+        with TemporaryDirectory() as folder:
+            receipt = Path(folder) / "window.json"
+            host.write(receipt, {"outcome": "starting"})
+            for winerror, attempts in ((5, 6), (112, 1)):
+                error = OSError(0, "failed", str(receipt), winerror)
+                with patch.object(host.os, "replace", side_effect=error) as replace, \
+                     patch.object(host.time, "sleep"):
+                    with self.assertRaises(OSError):
+                        host.write(receipt, {"outcome": "running"})
+                    self.assertEqual(replace.call_count, attempts)
+                self.assertEqual(host.load(receipt)["outcome"], "starting")
+                self.assertEqual(host.load(receipt.with_suffix(".part"))["outcome"], "running")
+
     def test_switch_between_player_modes(self):
         import UnrealLease as lease
         with TemporaryDirectory() as folder, patch.object(lease.host, "ROOT", Path(folder)), \
