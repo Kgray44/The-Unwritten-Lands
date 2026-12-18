@@ -42,7 +42,7 @@ def stock_frames(poses, costs=M.COSTS, radius=4800):
     return frames
 
 
-def native():
+def native(edge=False):
     # Only two keys are populated. All bare attempts and removals must
     # reconcile with the same HISM witness and the full pending suffix.
     poses = iter(sprint())
@@ -61,6 +61,9 @@ def native():
             live = min(4*i+4,len(initial))
         else:
             pose = next(poses)
+            # Independent oracle. No watcher or envelope in the producer.
+            if edge and set(F.desired(pose,4800))-stock.live:
+                stock.settled = False
             change = stock.tick(pose)
             live = len(stock.live)
         if t >= 0:
@@ -94,6 +97,8 @@ class Demand(unittest.TestCase):
         self.assertIsNone(result["pre_submission_equality"])
         self.assertEqual((report["updates"],report["arrivals"],report["populated"]),(240,168,2))
         self.assertEqual(report["same_tick_camera"],240)
+        self.assertEqual(report["edge_shadow"],dict(stock_skip_gates=115,triggers=28,
+                                                    eligible_tile_updates=68,peak_watch=4,overflow_skips=0))
         self.assertEqual((report["peak_waiting"], report["pending_then_added"],report["pending_still_waiting"]),
                          (8,26,12))
         self.assertNotIn('"eye"', json.dumps(report,allow_nan=False))
