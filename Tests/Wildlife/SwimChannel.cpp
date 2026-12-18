@@ -114,11 +114,11 @@ static Report Trial(Coast::Field field)
                 double yaw=0.;
                 if (std::hypot(center.VX,center.VY)>.05)
                     yaw=std::atan2(center.VY,center.VX)-std::atan2(dy,dx);
-                yaw+=(std::cos(yaw)>=0. ? fish.Downstream : 0.)*(j==1 ? -1. : 1.)*tau*.5;
+                yaw=Wilds::SwimYaw(std::cos(yaw),std::sin(yaw),fish.Travel,j);
                 yaw+=(8.*std::sin(t*2.+phase)+12.*alarm)*tau/360.;
                 const double co=std::cos(yaw),si=std::sin(yaw);
-                const auto nose=point(x-.12*co,y-.12*si);
-                const auto tail=point(x+.16*co,y+.16*si);
+                const auto nose=point(x+.12*co,y+.12*si);
+                const auto tail=point(x-.16*co,y-.16*si);
                 report.MinCenter=std::min(report.MinCenter,center.Depth);
                 report.MinEnd=std::min({report.MinEnd,nose.Depth,tail.Depth});
                 ++report.Checks;

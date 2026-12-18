@@ -69,8 +69,24 @@ inline int SwimReach(int direction,Water wet)
 
 struct Drift
 {
-    double Along,Across,Downstream;
+    double Along,Across,Travel;
 };
+
+// Yaw from the surveyed downstream axis. A feeding trout holds into
+// local flow. In transit steer along the actual swim path in either
+// direction, including when the local velocity points across the pool.
+inline double SwimYaw(double along,double across,double travel,int index)
+{
+    const double weight=std::abs(travel);
+    const double direction=travel>0. ? 1. : -1.;
+    // Interpolate the angle rather than a vector through zero. Keep
+    // the same turn side through small changes in a head-on current.
+    constexpr double Pi=3.141592653589793;
+    double from=std::atan2(-across*direction,-along*direction);
+    if (index==1 && from< -2.48) from+=2.*Pi;
+    if (index!=1 && from>2.48) from-=2.*Pi;
+    return (direction<0. ? Pi : 0.)+from*(1.-weight);
+}
 
 inline Drift Swim(uint32_t key,int index,double now,double up,double down)
 {
@@ -100,7 +116,8 @@ inline Drift Swim(uint32_t key,int index,double now,double up,double down)
     const double wake=std::min(.04+.3*PathUnit(id,n,251u),.5*(1.-transit));
     const double settle=std::max(.8+.18*PathUnit(id,n,773u),wake+transit);
     const double run=Ramp(wake,settle,t);
-    const double turn=Ramp(10.,48.,to-from)*( Ramp(wake-.04,wake+.13,t)*(1.-Ramp(settle-.16,settle,t)));
+    const double turn=std::copysign(Ramp(10.,48.,std::abs(to-from)),to-from)*
+        Ramp(wake-.04,wake+.09,t)*(1.-Ramp(settle-.10,settle,t));
     return {Coast::Mix(from,to,run)+2.*std::sin(1.68*now+seed*17.),
         14.*(index-1)+3.5*std::sin(.76*now+seed*23.),turn};
 }

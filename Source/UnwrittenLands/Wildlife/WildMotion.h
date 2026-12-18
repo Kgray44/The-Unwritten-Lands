@@ -9,7 +9,7 @@ namespace Wilds
 inline constexpr double Tau=2.*UE_DOUBLE_PI;
 
 inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
-                   double Active,double Gust,const FVector& Breeze)
+                   double Active,double Gust,const FVector& Breeze,const Drift* SurveyedTrip=nullptr)
 {
     const auto Type=Species(S.Kind);
     const auto& Info=Catalogue[Type];
@@ -85,7 +85,7 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
     }
     case Trout:
     {
-        const auto Leg=Swim(S.Key,Index,T,S.UpstreamCm,S.DownstreamCm);
+        const auto Leg=SurveyedTrip ? *SurveyedTrip : Swim(S.Key,Index,T,S.UpstreamCm,S.DownstreamCm);
         A.Position+=F*(Leg.Along+Alert*S.Refuge)+L*Leg.Across;
         const auto W=Confluence::At(Land,A.Position);
         A.Valid=W.Body==Confluence::EBody::Channel && W.SurfaceM.IsSet() && W.DepthM>.108;
@@ -94,11 +94,8 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
         FVector Current=F;
         if (W.DepthMeanEstimateMps && W.DepthMeanEstimateMps->SizeSquared()>.0025)
             Current=FVector(W.DepthMeanEstimateMps.GetValue(),0.).GetSafeNormal();
-        A.Facing=(-Current).Rotation();
-        // Face into the measured current to feed. Turn with it for a
-        // downstream run and pivot back as the fish brakes.
-        const double WithFlow=(Current|F)>=0. ? Leg.Downstream : 0.;
-        A.Facing.Yaw+=(Index==1 ? -180. : 180.)*WithFlow;
+        A.Facing=F.Rotation();
+        A.Facing.Yaw+=FMath::RadiansToDegrees(SwimYaw(Current|F,Current|L,Leg.Travel,Index));
         A.Facing.Yaw+=8.*FMath::Sin(T*2.+Seed)+12.*Alert;
         const FVector Body=A.Facing.Vector();
         const auto Nose=Confluence::At(Land,A.Position+Body*12.);
@@ -107,7 +104,7 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
             Nose.DepthM>.098 && Tail.DepthM>.098;
         if (A.Valid) A.Facing.Pitch=FMath::RadiansToDegrees(
             FMath::Atan2((Nose.BedM-Tail.BedM+Nose.SurfaceM.GetValue()-Tail.SurfaceM.GetValue())*.5,.28));
-        A.Effort=FMath::Min(1.,.41+.26*Active+.33*Alert+.21*Leg.Downstream);
+        A.Effort=FMath::Min(1.,.41+.26*Active+.33*Alert+.21*FMath::Abs(Leg.Travel));
         break;
     }
     case Rabbit:

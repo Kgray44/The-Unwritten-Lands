@@ -158,6 +158,7 @@ void ALivingWilds::Draw(double Now)
         // A feeding site can lie beyond the draw boundary even while a
         // shoal member swims toward the observer. Use the nearest live
         // horizontal position for fade and cadence. No extra water probes.
+        TArray<Drift,TInlineAllocator<4>> Trips;
         if (Type==Trout && Distance<=Info.DrawRange+.01*ReachCm[Trout])
         {
             const FVector Right(-S.Forward.Y,S.Forward.X,0.);
@@ -165,7 +166,7 @@ void ALivingWilds::Draw(double Now)
             Distance=1.e10;
             for (int Fish=0;Fish<Info.Group;++Fish)
             {
-                const auto Trip=Swim(S.Key,Fish,Now,S.UpstreamCm,S.DownstreamCm);
+                const auto& Trip=Trips.Add_GetRef(Swim(S.Key,Fish,Now,S.UpstreamCm,S.DownstreamCm));
                 const FVector AtFish=S.Origin+S.Forward*(Trip.Along+Startle)+Right*Trip.Across;
                 for (const auto& Ear:Ears)
                     Distance=FMath::Min(Distance,FVector::Distance(Ear,AtFish)*.01);
@@ -242,7 +243,8 @@ void ALivingWilds::Draw(double Now)
             FVector Root=FVector::ZeroVector;
             for (int J=0;J<Info.Group;++J)
             {
-                auto& P=Animals.Add_GetRef(Motion(*Island,S,J,Now,ActivityLevel,Gust,Wind));
+                auto& P=Animals.Add_GetRef(Motion(*Island,S,J,Now,ActivityLevel,Gust,Wind,
+                    Trips.IsValidIndex(J) ? &Trips[J] : nullptr));
                 Root+=P.Position;
             }
 #if WITH_EDITOR

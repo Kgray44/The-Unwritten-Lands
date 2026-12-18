@@ -33,6 +33,25 @@ int main()
     assert(SwimReach(-1,[](int x,int y){return x>-120 || y!=-36;})==73);
     assert(SwimReach(1,[](int,int){return false;})==25);
     assert(SwimReach(-1,[](int,int){return true;})==625);
+    for (int deg=-180;deg<=180;++deg)
+    for (int j=0;j<3;++j)
+    {
+        const double a=deg*3.141592653589793/180.,x=std::cos(a),y=std::sin(a);
+        const double rest=SwimYaw(x,y,0.,j);
+        assert(x*std::cos(rest)+y*std::sin(rest)<-.99999);
+        assert(std::cos(SwimYaw(x,y,1.,j))>.99999);
+        assert(std::cos(SwimYaw(x,y,-1.,j))<-.99999);
+        for (double sign:{-1.,1.})
+        {
+            double previous=rest;
+            for (int i=1;i<=100;++i)
+            {
+                const double yaw=SwimYaw(x,y,sign*.01*i,j);
+                assert(std::cos(yaw-previous)>std::cos(.039));
+                previous=yaw;
+            }
+        }
+    }
     for (double reach:{265.,625.})
     {
         double top=0.,minRun=9999.;
@@ -46,7 +65,7 @@ int main()
                 const auto p=Swim(k,i,j/60.,reach,reach);
                 const double v=60.*(p.Along-last);
                 assert(std::abs(p.Across)<=17.5 && std::abs(p.Along)<=reach+2.);
-                assert(p.Downstream>=0. && p.Downstream<=1.);
+                assert(std::abs(p.Travel)<=1.);
                 forward|=v>18.;
                 back|=v<-18.;
                 top=std::max(top,std::abs(v));
