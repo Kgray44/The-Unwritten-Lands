@@ -182,6 +182,9 @@ bool UFieldCamera::Acquire(AHorizonController& PC)
     if (!CanvasOwner.IsValid()) return false;
     BeforeHUD=CanvasOwner->OnBeginDraw().AddUObject(this,&UFieldCamera::BeginFinderFrame);
     AfterHUD=CanvasOwner->OnEndDraw().AddUObject(this,&UFieldCamera::EndFinderFrame);
+#if WITH_EDITOR
+    StartLightProbe();
+#endif
     if (FParse::Param(FCommandLine::Get(),TEXT("FreeGaze"))) return Gaze(PC,true);
     RestoreThird=!PC.LocalWalkState().bFirstPerson;
     if (RestoreThird) PC.ToggleView();
@@ -240,6 +243,7 @@ void UFieldCamera::Release()
 {
     CloseReview();
 #if WITH_EDITOR
+    LightProbe.Reset();
     StopStudy();
 #endif
     EndFinderFrame();

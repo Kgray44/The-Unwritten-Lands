@@ -184,6 +184,8 @@ private:
     UPROPERTY(Transient) TObjectPtr<USoundWave> Click;
     TSet<FKey> Latched;
 #if WITH_EDITOR
+    TSharedPtr<class FFieldLightProbe,ESPMode::ThreadSafe> LightProbe;
+    void StartLightProbe();
     bool TestBackground=false;
     bool SimulatedFullDisk=false;
 #endif
