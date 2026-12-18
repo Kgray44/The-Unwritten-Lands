@@ -233,7 +233,6 @@ private:
     UFUNCTION()
     void OnRep_Expression(const FExplorerGestureState& Previous);
     FGuid ReleasedSeat;
-    double ReleasedAt=0.;
     void Commit(const FExplorerGestureState& Next);
     void ClearPair();
 

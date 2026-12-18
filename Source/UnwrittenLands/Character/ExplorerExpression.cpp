@@ -257,8 +257,8 @@ float UExplorerExpression::SeatedAmount() const
     // seated character indefinitely. Respect a separate raised seat.
     if (ReleasedSeat.IsValid() && Layer->GroundTicket==ReleasedSeat && GetWorld())
     {
-        const double Age=ExplorerExpression::Time(GetWorld())-ReleasedAt;
-        if (!(Age>=0. && Age<ExplorerSeat::Stop)) return 0.f;
+        const double Age=ExplorerExpression::Time(GetWorld())-Expression.StartSeconds;
+        if (!(Age>=-.10 && Age<ExplorerSeat::Stop)) return 0.f;
     }
     return float(Layer->SeatDrop);
 }
@@ -313,10 +313,9 @@ void UExplorerExpression::OnRep_Expression(const FExplorerGestureState& Previous
 {
     ReleasedSeat.Invalidate();
     if (Previous.Gesture==EExplorerGesture::Sit && Expression.Gesture==EExplorerGesture::Idle &&
-        Previous.Ticket.IsValid() && GetWorld())
+        Previous.Ticket.IsValid())
     {
         ReleasedSeat=Previous.Ticket;
-        ReleasedAt=ExplorerExpression::Time(GetWorld());
     }
 }
 
@@ -324,6 +323,10 @@ void UExplorerExpression::Commit(const FExplorerGestureState& Next)
 {
     const FExplorerGestureState Previous=Expression;
     Expression = Next;
+    // Stand starts idle immediately. Date this one transition on authority
+    // so replication delay cannot restart the visual rise on each client.
+    if (Previous.Gesture==EExplorerGesture::Sit && Next.Gesture==EExplorerGesture::Idle && GetWorld())
+        Expression.StartSeconds=ExplorerExpression::Time(GetWorld());
     OnRep_Expression(Previous);
     const bool Active = Expression.Gesture != EExplorerGesture::Idle;
     OwnerAtStart = Active ? Cast<APlayerController>(CastChecked<ACharacter>(GetOwner())->GetController()) : nullptr;
@@ -1371,7 +1374,7 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
     const bool Released=State.Gesture==Gesture::Idle && LastPose.Gesture==Gesture::Sit &&
         Component->ReleasedSeat.IsValid() && LastPose.Ticket==Component->ReleasedSeat;
     const double Unwind=Released ? ExplorerSeat::ReturnPhase(LastPose.StartSeconds,
-        LastPose.EndSeconds,Component->ReleasedAt,Now,Quiet) : 0.;
+        LastPose.EndSeconds,State.StartSeconds,Now,Quiet) : 0.;
     const bool Rising=Unwind>.001;
     if (!Sitting && !Rising && Motion && (Motion->bFitStandingBoots || Motion->bPlantFeet) && Motion->IsComponentTickEnabled())
     {

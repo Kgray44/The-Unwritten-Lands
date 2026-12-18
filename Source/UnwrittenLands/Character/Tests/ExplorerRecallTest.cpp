@@ -34,8 +34,18 @@ int main()
     for (double at:{bad,-1.,12.,13.}) assert(ReturnPhase(0.,12.,at,at,true)==0.);
     assert(ReturnPhase(0.,12.,3.,2.8,true)==0.);
     assert(ReturnPhase(0.,12.,3.,bad,true)==0.);
-    for (int i:{273,277,280,285,315})
-        std::printf("f%d old=0 new=%.6f\n",i,Form(ReturnPhase(0.,12.,258./60.,i/60.,true),0.).Drop);
+    assert(ReturnPhase(0.,12.,3.,2.95,true)==1.);
+    // Simulate a release that reaches the client after up to eight
+    // missed evaluations. The authority timestamp is shared on arrival.
+    for (int delay=0;delay<=8;++delay)
+    for (int frame=258+delay;frame<=315;++frame)
+    {
+        const double mark=258./60., now=frame/60.;
+        const double fromAuthority=ReturnPhase(0.,12.,mark,now,true);
+        const double expected=std::max(0.,1.-(frame-258)/28.8);
+        assert(std::abs(fromAuthority-expected)<1.e-10);
+        ++count;
+    }
     std::printf("PASS %d pose samples\n",count);
 }
 #endif

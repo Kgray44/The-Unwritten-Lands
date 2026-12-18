@@ -13,7 +13,11 @@ root = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))
 source = root / "Source" / "UnwrittenLands"
 body_routes = {"-GroundWalk":"EmbodimentGround", "-DuetWalk":"EmbodimentDuet"}
 body = [script for flag,script in body_routes.items() if flag in options]
-if body:
+if "-OrbitWalk" in options:
+    assert not body and chosen == ["Pair"] and "-CompanionTest" in options
+    chosen.clear()
+    script = source / "Character" / "Tests" / "EmbodimentOrbit.py"
+elif body:
     assert len(body) == 1 and not chosen
     assert not {"-IslandOutfit","-GazeWalk","-GazeProbe","-FieldCamera"}.intersection(options)
     assert ("-CompanionTest" in options) == ("-DuetWalk" in options)

@@ -1,6 +1,6 @@
 # Genesis delivery log
 
-## Windward · Stream controls and keyboard shortcuts · 18 December 2026
+## Windward 102 · Stream controls and keyboard shortcuts · 18 December 2026
 
 ### WHAT YOU WILL NOTICE IN THE GAME
 
@@ -13,7 +13,8 @@
 - PASS 102-Streams Development Editor on 54cd13ba, module 3738B6AB. The added foam location diagnostic only runs in the opt-in editor trial. At 62af2c2b only the review script and documentation changed after compilation.
 - PASS 102-Reference. The 50 camera views, 328,804 water queries in 3,811 batches and 13,128 tracked intervals matched 099-FordB. The largest endpoint estimate error was a turning fleck at 18.3667 s. Integrating all 14 measured steps reproduced its 14.412 cm displacement within 0.00044 cm.
 - FAIL 102-Crossing visual target. The same module with -SeparateBootFoam matched the crossing but changed no opacity at 18.60–18.97 s. This experimental treatment stays off. Visible overlap by the ankle remains.
-- PASS 102-Controls in the offscreen editor game on Windward 84a44bd3, with Free Gaze, Field Camera and Living Wilds active. 43 page steps and 18 shortcut steps, 29 checked 1536 × 864 PNG files. All five values changed and restored. Quick settings audio changed from 1.000 to 0.950. The audit counted 7,666 physical trees and 3,000 rocks, ignoring the decorative batch. A mixed forest swap and packaged UI remain unverified. Keep 101 as the published build until the new package passes.
+- PASS 102-Controls in the offscreen editor game on Windward 84a44bd3, with Free Gaze, Field Camera and Living Wilds active. 43 page steps and 18 shortcut steps, 29 checked 1536 × 864 PNG files. All five values changed and restored. Quick settings audio changed from 1.000 to 0.950. The audit counted 7,666 physical trees and 3,000 rocks, ignoring the decorative batch. A mixed forest swap and packaged UI remain unverified.
+- PASS Windows Development 102 at [23dbc647](https://github.com/Kgray44/The-Unwritten-Lands/commit/23dbc647ab891433acb5b98bba99de8560ead6f4). Published and verified against the slot receipt, request and launch selection. Wren walked 16.84 m, Free Gaze and Field Camera were active and the survey found 33 groups. Exit completed after D3D12 pipeline creation waits. Retained 098, 099 and 101.
 
 ### Continuing development
 

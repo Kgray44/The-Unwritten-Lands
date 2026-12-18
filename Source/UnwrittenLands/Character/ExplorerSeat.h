@@ -30,10 +30,11 @@ inline double Phase(double Elapsed,double Remaining)
 // The last evaluation may have happened long before the player stood.
 inline double ReturnPhase(double Start,double End,double Released,double Now,bool Still)
 {
+    // A slightly slow client clock should still show the seated pose.
     const double Age=Now-Released;
     const double Span=Still ? Stop : .28;
-    if (!(Age>=0. && Age<Span && Released>=Start && Released<End)) return 0.;
-    return Phase(Released-Start,End-Released)*(1.-Age/Span);
+    if (!(Age>=-.10 && Age<Span && Released>=Start && Released<End)) return 0.;
+    return Phase(Released-Start,End-Released)*(1.-std::max(0.,Age)/Span);
 }
 
 struct Form
