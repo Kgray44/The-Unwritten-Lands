@@ -3,17 +3,21 @@
 #include "Assembly.h"
 #include "Hydraulics.h"
 #include "Power.h"
+#include "Distribution.h"
+#include "Transmission.h"
 #include "Reciprocator.h"
 
 namespace Ingenuity
 {
-enum class Action { Snap, Remove, Open, Close, Shift, Select, Brake, WindClutch };
+enum class Action { Snap, Remove, Open, Close, Shift, Select, Brake, WindClutch,
+                    Circuit, Clutch, FloatStop };
 enum Service { Lift, Charge, Lamp, ReturnPump, Saw };
 
 struct Reading
 {
     FWaterStep Water, Return;
     PowerStep Electric;
+    DistributionStep Board;
     double DriveNm=0., ShaftW=0., WindW=0., LiftW=0.;
 };
 
@@ -22,7 +26,11 @@ struct Machine
     static constexpr double Step=1./60., Top=1.5, Drum=.1, Mass=35., GearEfficiency=.88;
     static constexpr double Weight=Mass*9.80665, MaxSpeed=9.;
     int Parts=0, Gate=0, Ratio=3, Mode=Lift;
-    bool Wind=false;
+    bool Wind=false, Unloaded=false, FloatStop=false;
+    Wiring Circuit=Wiring::Off;
+    static constexpr double LowM3=.70;
+    bool LowWater() const { return FloatStop && Tanks.UpperM3<=LowM3; }
+    bool Wired() const { return Mode==Charge && Circuit!=Wiring::Off && Circuit!=Wiring::Fault; }
     FTanks Tanks;
     Battery Cell;
     Reciprocator Tool;
@@ -31,8 +39,9 @@ struct Machine
 
     double Inertia() const
     {
-        const double Radius=Drum/Ratio;
-        return 3. + (Mode==Lift ? Mass*Radius*Radius : 0.);
+        const auto& Train=WinchTrain(Ratio==6);
+        return Train.Inertia()+((Mode==Lift && !Unloaded) ?
+            Train.ReflectedInertia(DrumShaft,Mass*Drum*Drum) : 0.);
     }
     double KineticJ() const { return .5*Inertia()*Speed*Speed; }
     double ResidualJ() const
@@ -44,6 +53,8 @@ struct Machine
     {
         return Fits(Parts) && Gate>=0 && Gate<=4 && (Ratio==3 || Ratio==6) &&
             Mode>=Lift && Mode<=Saw && (Parts==4 || Mode==Lift) &&
+            Circuit>=Wiring::Off && Circuit<=Wiring::Fault && (Circuit==Wiring::Off || Mode==Charge) &&
+            (Parts>=3 || (!Unloaded && !FloatStop)) && (!LowWater() || Gate==0) &&
             Tool.Angle>=0. && Tool.Angle<1.e10 &&
             (Parts>=3 || (!Gate && !Wind && Speed==0.)) &&
             Tanks.Valid() && Tanks.UpperBaseM==1.5 && Tanks.LowerBaseM==0. &&
@@ -73,9 +84,10 @@ struct Machine
             // Disassemble in reverse order only. Packed modules keep their stores.
             if (!Parts || Gate || Speed!=0. || Wind || Mode!=Lift) return false;
             --Parts;
+            if (Parts<3) Unloaded=FloatStop=false;
             break;
         case Action::Open:
-            if (Parts<3 || Gate>=4) return false;
+            if (Parts<3 || Gate>=4 || LowWater()) return false;
             ++Gate;
             break;
         case Action::Close:
@@ -91,12 +103,32 @@ struct Machine
             if (Parts<4) return false;
             Stop();
             Mode=(Mode+1)%(Saw+1);
+            Circuit=Wiring::Off;
             break;
         case Action::Brake:
             Stop();
             Gate=0;
             Wind=false;
             Mode=Lift;
+            Circuit=Wiring::Off;
+            Unloaded=false;
+            break;
+        case Action::Circuit:
+            if (Parts<4) return false;
+            // Moving the selector into generator service brakes the old
+            // drive. Rewiring the load alone does not arrest the shaft.
+            if (Mode!=Charge) { Stop(); Mode=Charge; }
+            Circuit=Circuit==Wiring::Fault ? Wiring::Off : Wiring(int(Circuit)+1);
+            break;
+        case Action::Clutch:
+            if (Parts<3) return false;
+            Stop(); // synchronizing brake accounts for the old reflected mass
+            Unloaded=!Unloaded;
+            break;
+        case Action::FloatStop:
+            if (Parts<3) return false;
+            FloatStop=!FloatStop;
+            if (LowWater()) Gate=0;
             break;
         case Action::WindClutch:
             if (Parts<3) return false;
@@ -110,7 +142,7 @@ struct Machine
     bool Quiet() const
     {
         return Parts<3 || (!Wind && (!Gate || Tanks.UpperM3==0. || Tanks.LowerM3==1.) &&
-            Speed==0. && (Mode<Lamp || Cell.StoredJ==0.));
+            Speed==0. && ((Mode<Lamp && !Wired()) || Cell.StoredJ==0.));
     }
 
     // Rigid flywheel, one-way clutch, ratcheted winch. Solve for the maximum
@@ -122,6 +154,8 @@ struct Machine
         Drive(Dt,WindMps,Transfer);
     }
 
+private:
+    friend struct FStoreDrive;
     // One admitted transfer only. Its two stores have already changed. The
     // closed fixture admits locally, the paired adapter uses a Core receipt.
     void Drive(double Dt, double WindMps, const FWaterStep& Transfer)
@@ -132,7 +166,9 @@ struct Machine
         WindJ+=R.WindW*Dt;
         const double Supply=R.Water.ShaftJ+R.WindW*Dt;
         const double Bearing=.8+1.35*Speed;
-        const double Load=Mode==Lift ? Weight*Drum/(Ratio*GearEfficiency) : 19.;
+        const auto& Train=WinchTrain(Ratio==6);
+        const double Load=Unloaded ? 0. : Mode==Lift ?
+            Train.ReflectedLoad(DrumShaft,Weight*Drum) : 19.;
         const double Resistance=Bearing+Load;
         const double I=Inertia();
         const double A=.5*Dt*Dt/I, B=Speed*Dt-A*Resistance;
@@ -146,7 +182,7 @@ struct Machine
         const double FreeTurn=std::max(0.,(Speed+.5*Alpha*Accelerate)*Accelerate+
                                       MaxSpeed*(TravelTime-Accelerate));
         const double Before=KineticJ();
-        const bool AtStop=Mode==Lift && FreeTurn>=(Top-Height)*Ratio/Drum;
+        const bool AtStop=Mode==Lift && !Unloaded && FreeTurn>=(Top-Height)*Ratio/Drum;
         const double Turn=AtStop ? (Top-Height)*Ratio/Drum : FreeTurn;
         Speed=AtStop ? 0. : std::clamp(Speed+Alpha*Dt,0.,MaxSpeed);
         Angle+=Turn;
@@ -160,22 +196,29 @@ struct Machine
         if (Mode==Lift)
         {
             const double Old=Height;
-            Height=AtStop ? Top : std::min(Top,Height+Turn*Drum/Ratio);
+            if (!Unloaded) Height=AtStop ? Top : std::min(Top,Height-Turn*Drum*Train.Ratio(DrumShaft));
             R.LiftW=Weight*(Height-Old)/Dt;
             LostJ+=Work-R.LiftW*Dt;
         }
         else
         {
             const auto Switch=Mode==Lamp ? DCLoad::Lamp : Mode>=ReturnPump ? DCLoad::Motor : DCLoad::Off;
-            R.Electric=RunDC(Cell,Work,Switch,Dt);
+            if (Mode==Charge && Circuit!=Wiring::Off)
+            {
+                R.Board=Distribute(Cell,Work,Circuit,Dt);
+                R.Electric=R.Board.Electric;
+            }
+            else R.Electric=RunDC(Cell,Work,Switch,Dt);
             const double Cut=Mode==Saw ? Tool.Advance(R.Electric.MotorJ,Dt) : 0.;
             R.Return=Pump(Tanks,Mode==ReturnPump ? R.Electric.MotorJ : 0.,Dt);
             LightJ+=R.Electric.LampJ;
             LostJ+=R.Electric.HeatJ+R.Return.LossJ+(R.Electric.MotorJ-R.Return.PumpJ-Cut);
         }
+        if (LowWater()) Gate=0; // normally closed float, one fixed step of travel at most
         Meter=R;
     }
 
+public:
     // Negative wind denotes unavailable. The owner submits elapsed simulation
     // time, never viewport visibility. Retain unpaid steps and reject invalid time.
     bool Advance(double Seconds, double WindMps=-1.)
