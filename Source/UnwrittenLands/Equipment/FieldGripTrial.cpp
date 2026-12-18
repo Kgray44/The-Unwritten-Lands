@@ -61,6 +61,21 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
         // The support hand follows the barrel through pitch and yaw.
         // Point the palm across the underside, clear of the glass at X=8.
         const auto Instrument=Kit->Prop->GetComponentTransform().GetRelativeTransform(Body->GetComponentTransform());
+        // Use only the three validated phalanges of the trial skeleton.
+        // No second scan through every required bone for each joint.
+        auto BendFinger=[&](int32 Parent,int32 Child,int32 End,const FVector& Direction,double Amount)
+        {
+            const auto Pivot=Position(Parent);
+            const auto Swing=FQuat::FindBetweenVectors(Position(Child)-Pivot,Direction);
+            const auto Delta=FQuat::Slerp(FQuat::Identity,Swing,Amount);
+            for (const int32 Bone : {Parent,Child,End})
+            {
+                auto& T=Bones[Bone];
+                T.SetLocation(Pivot+Delta.RotateVector(T.GetLocation()-Pivot));
+                T.SetRotation((Delta*T.GetRotation()).GetNormalized());
+                if (Bone==End) break;
+            }
+        };
         if (Side<0.)
         {
             Turn(C,D,Instrument.TransformVectorNoScale({.21,1.,.24}));
@@ -77,6 +92,30 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
             const double Roll=FMath::Atan2(FVector::DotProduct(Axis,FVector::CrossProduct(Bend,Up)),FVector::DotProduct(Bend,Up));
             const FQuat Twist(Axis,Roll*FMath::SmoothStep(.5f,1.f,Weight));
             Rotate(C,Twist);
+            // The relaxed grip curls through the rear display. Lay each
+            // finger along the base plate (bottom Z=-4.08 cm), leaving
+            // room for the pad before the last segment curls upward.
+            auto Support=[&](FName KnuckleName,FName JointName,FName EndName,double Spread)
+            {
+                const int32 Root=Skeleton.FindBoneIndex(KnuckleName);
+                const int32 Middle=Skeleton.FindBoneIndex(JointName);
+                const int32 End=Skeleton.FindBoneIndex(EndName);
+                for (int32 I : {Root,Middle,End})
+                    if (!Bones.IsValidIndex(I) || !Required.Contains(FBoneIndexType(I))) return;
+                if (Skeleton.GetParentIndex(End)!=Middle || Skeleton.GetParentIndex(Middle)!=Root ||
+                    !Skeleton.BoneIsChildOf(Root,C)) return;
+                const auto Base=Instrument.InverseTransformPosition(Position(Root));
+                const double Length=(Position(Middle)-Position(Root)).Size()+(Position(End)-Position(Middle)).Size();
+                if (Length<1.) return;
+                const double Rise=FMath::Clamp((-5.3-Base.Z)/Length,-.2,.34);
+                const double Amount=FMath::SmoothStep(.5f,1.f,Weight);
+                BendFinger(Root,Middle,End,Instrument.TransformVectorNoScale({Spread,1.,Rise-.045}),Amount);
+                BendFinger(Middle,End,End,Instrument.TransformVectorNoScale({Spread,1.,Rise+.06}),Amount);
+            };
+            Support(TEXT("index_01_l"),TEXT("index_02_l"),TEXT("index_03_l"),.07);
+            Support(TEXT("middle_01_l"),TEXT("middle_02_l"),TEXT("middle_03_l"),.12);
+            Support(TEXT("ring_01_l"),TEXT("ring_02_l"),TEXT("ring_03_l"),.16);
+            Support(TEXT("pinky_01_l"),TEXT("pinky_02_l"),TEXT("pinky_03_l"),.18);
             return;
         }
         Turn(C,D,Basis.RotateVector({1.,-.35*Side,.38}));
@@ -118,23 +157,8 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
         const double Length=FMath::Clamp(Span.Size(),FMath::Sqrt(Min2),First+Second-.01);
         const double Advance=(First*First-Second*Second+Length*Length)/(2.*Length);
         const auto Bend=Axis*Advance+Arch*FMath::Sqrt(FMath::Max(0.,First*First-Advance*Advance));
-        // Use only the three validated phalanges of the trial skeleton.
-        // No second scan through every required bone for each joint.
-        auto BendFinger=[&](int32 Parent,int32 Child,const FVector& Direction)
-        {
-            const auto Pivot=Position(Parent);
-            const auto Swing=FQuat::FindBetweenVectors(Position(Child)-Pivot,Direction);
-            const auto Delta=FQuat::Slerp(FQuat::Identity,Swing,Weight*Close);
-            for (const int32 Bone : {Parent,Child,End})
-            {
-                auto& T=Bones[Bone];
-                T.SetLocation(Pivot+Delta.RotateVector(T.GetLocation()-Pivot));
-                T.SetRotation((Delta*T.GetRotation()).GetNormalized());
-                if (Bone==End) break;
-            }
-        };
-        BendFinger(Root,Middle,Bend);
-        BendFinger(Middle,End,Knuckle+Axis*Length-Position(Middle));
+        BendFinger(Root,Middle,End,Bend,Weight*Close);
+        BendFinger(Middle,End,End,Knuckle+Axis*Length-Position(Middle),Weight*Close);
         // This terminal joint has no child bone on the current rig.
         const auto Distal=Position(End)-Position(Middle);
         const auto Tip=Pad-Position(End);

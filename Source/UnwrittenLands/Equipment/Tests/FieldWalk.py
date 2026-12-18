@@ -132,7 +132,9 @@ def route(world,pc,pawn,kit):
                 return prop.inverse_transform_location(pawn.mesh.get_socket_location(bone))
             base,tip=point("middle_01_l"),point("middle_03_l")
             u.log(f"FIELD_SUPPORT {stage} base={base} tip={tip} riseCm={tip.z-base.z:.3f}")
-            assert tip.z>base.z, "The supporting fingers point down"
+            assert base.z<tip.z<-4.08, "The support finger must rise and stay below the camera body"
+            for finger in ("index","middle","ring","pinky"):
+                assert point(f"{finger}_03_l").z<-4.08, "Support finger above the base plate"
             # Distance from each joint to the forward cylinder of the
             # objective, in camera space. Does not measure skin contact.
             for side in ("l","r"):
