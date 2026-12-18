@@ -267,6 +267,8 @@ void UFieldCamera::Release()
 void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
 {
     if (Action.State!=FieldKit::Phase::Viewing || !Applied || ReviewWanted) return;
+    const uint32 Id=Explicit ? Action.Start(FieldKit::Phase::Focusing) : 0;
+    if (Explicit && !Id) return;
     NextFocus=FPlatformTime::Seconds()+.15;
     ManualFocus=false;
     const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
@@ -283,8 +285,8 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
         DistantFocus=true;
         Lens.FocusCm=Lens.DistantCm();
     }
-    if (Explicit) Notice(DistantFocus ? TEXT("No centre hit   /   Distant focus") : TEXT("Autofocus on"));
-
+    if (Explicit && Action.Finish(Id))
+        Notice(DistantFocus ? TEXT("Distant focus") : TEXT("Autofocus on"));
 }
 
 void UFieldCamera::UpdateInput(AHorizonController& PC)
@@ -439,6 +441,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     if (Routed(EKeys::End,D.WhiteBalance)) Lens.Kelvin=Lens.Kelvin==0 ? 3200 : Lens.Kelvin==3200 ? 5600 : Lens.Kelvin==5600 ? 7000 : 0;
     const int Step=int(Press(EKeys::MouseScrollUp)||Press(EKeys::Gamepad_DPad_Right))-
                    int(Press(EKeys::MouseScrollDown)||Press(EKeys::Gamepad_DPad_Left));
+    const double OldMm=Lens.Mm,OldAperture=Lens.FStop;
     if (Step)
     {
         NextHint=0.;
@@ -453,11 +456,15 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     const int Manual=int(Routed(EKeys::X,D.Farther))-int(Routed(EKeys::Z,D.Nearer));
     if (Manual)
     {
+#if WITH_EDITOR
+        if (!ManualFocus && FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
+            UE_LOG(LogTemp,Display,TEXT("FIELD_MANUAL startCm=%.6f"),Lens.FocusCm);
+#endif
         ManualFocus=true;
         DistantFocus=false;
         Lens.FocusCm=FMath::Clamp(Lens.FocusCm*(Manual>0 ? 1.4 : 1./1.4),30.,1000000.);
     }
-    else if (D.bAllowAutofocus && (Auto || (!ManualFocus && (Step || Snap || FPlatformTime::Seconds()>=NextFocus))))
+    else if (D.bAllowAutofocus && (Auto || (!ManualFocus && (Lens.Mm!=OldMm || Lens.FStop!=OldAperture || Snap || FPlatformTime::Seconds()>=NextFocus))))
         Focus(PC,Auto);
     if (Snap) Shutter(PC);
 }
@@ -599,9 +606,9 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
                 PadHints ? TEXT("X") : *Key(EKeys::F,D.Focus),Tracking ? TEXT("Refocus") : TEXT("Auto focus"));
             const FString Adjust=PadHints ? TEXT("[ D-pad L/R ]  Zoom") :
                 FString::Printf(TEXT("[ Wheel ]  Zoom      [ %s / %s ]  Near / Far"),*Key(EKeys::Z,D.Nearer),*Key(EKeys::X,D.Farther));
-            const FString Guide=FString::Printf(TEXT("[ %s ]  Shoot      %s%s      [ %s ]  Lower      [ %s ]  Guides"),
+            const FString Guide=FString::Printf(TEXT("[ %s ]  Shoot      %s%s      %s[ %s ]  Lower      [ %s ]  Guides"),
                 PadHints ? TEXT("RT") : *Key(EKeys::LeftMouseButton,D.Shutter),*AF,*Adjust,
-                PadHints ? TEXT("LT") : *PC->KeyLabel(EKeys::RightMouseButton),
+                D.bToggleRaise ? TEXT("") : TEXT("Release "),PadHints ? TEXT("LT") : *PC->KeyLabel(EKeys::RightMouseButton),
                 PadHints ? TEXT("Y") : *Key(EKeys::Tab,D.Display));
             Row(Guide,Base,false);
         }

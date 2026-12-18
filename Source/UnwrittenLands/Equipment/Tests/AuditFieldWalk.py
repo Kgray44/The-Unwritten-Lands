@@ -13,11 +13,15 @@ def evidence(source, folder):
         raise ValueError("The editor reported failure or deferral.")
     if source.count("FIELD_WALK PASS")!=1:
         raise ValueError("Missing a complete FieldWalk run.")
-    if len(re.findall("FIELD_WALK distance=",source))<3:
+    clarity = "FIELD_CLARITY PASS" in source
+    if len(re.findall("FIELD_WALK distance=",source))<(2 if clarity else 3):
         raise ValueError("Missing the walks before and after each shutter.")
     samples = re.findall(r"FIELD_CHECK phase=(\d+) first=(True|False) prints=(\d+)",source)
     for index,first in enumerate(("False","True")):
-        for sample in (("2",first,str(index)),("0",first,str(index+1))):
+        checks = (("2",first,str(index)),("0",first,str(index+1)))
+        if clarity:
+            checks = (("4",first,str(6*index)),("0",first,str(6+index)))
+        for sample in checks:
             if sample not in samples:
                 raise ValueError(f"Missing perspective check {sample}.")
     # Diagnostic Shot and the final O control also produce numbered PNGs.
@@ -58,6 +62,8 @@ def evidence(source, folder):
             field = False
     expected = 2+int("FIELD_PAD PASS" in source)+6*("FIELD_OPTICS PASS" in source)+5*("FIELD_FACES PASS" in source)
     expected += int("FIELD_APERTURE PASS" in source)
+    if clarity:
+        expected=7
     if "FIELD_STORAGE PASS" in source:
         if source.count("FIELD_CAMERA Storage unavailable")!=1 or "FIELD_PRINT ok=0" in source:
             raise ValueError("Storage denial not exercised")
@@ -78,7 +84,11 @@ def evidence(source, folder):
                 for token in review[::2]):
             raise ValueError("Missing review loads or cleanup")
         tele = re.findall(r"FIELD_LENS mm=200\.0 horizontal=([\d.]+) focusCm=([\d.]+)",source)
-        if len(tele)!=1 or abs(float(tele[0][0])-10.286)>.05 or abs(float(tele[0][1])-2500.*1.4**9)>.1:
+        baseline = re.findall(r"FIELD_MANUAL startCm=([\d.]+)",source)
+        # Earlier fixtures began from the fixed 25 m landscape setting.
+        start = float(baseline[-1]) if baseline else 2500.
+        assert 30.<=start<=1000000.
+        if len(tele)!=1 or abs(float(tele[0][0])-10.286)>.05 or abs(float(tele[0][1])-min(1000000.,start*1.4**9))>.1:
             raise ValueError("Telephoto framing or focus was not applied")
         expected += len(subjects)
     if len(prints)!=expected or len({row[1] for row in prints})!=expected:

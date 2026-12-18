@@ -695,10 +695,16 @@ def route(world,pc,pawn,kit):
         yield .45
         assert abs(lens()-26.991)<.1,lens()
         yield from shot()
-        # At 0.617 m even f/4 exceeds the default 2.5% background radius.
-        # Keep the extreme case reproducible and compare at 2.37 m instead.
-        for i in range(7 if "-FieldAperture" in args and "-FieldCloseLimit" not in args else 11):
+        # Start from measured centre focus. Use the nearest available
+        # manual step to the same close and moderate reference distances.
+        import math
+        target_cm = 237. if "-FieldAperture" in args and "-FieldCloseLimit" not in args else 61.7
+        start_cm = kit.field_focus_distance_cm()
+        steps = round(math.log(start_cm/target_cm,1.4))
+        assert 0<steps<=32
+        for _ in range(steps):
             yield from tap("Z")
+        assert 1/1.19<=kit.field_focus_distance_cm()/target_cm<=1.19
         if "-FieldAperture" in args:
             yield .5
             yield from shot()

@@ -157,6 +157,8 @@ void UFieldCamera::DriverChanged(APawn*,AController*,AController*)
 {
     ClearCaptureProbe();
     Interrupt();
+    ManualFocus=DistantFocus=PadHints=ShownEquip=false;
+    NextFocus=FirstHintUntil=0.;
     Latched.Reset();
     ++Prediction;
     PendingId=0;
