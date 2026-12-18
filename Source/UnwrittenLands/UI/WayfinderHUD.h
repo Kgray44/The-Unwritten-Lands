@@ -65,6 +65,7 @@ private:
     void WatchPrints();
     void RememberPrint(const struct FFieldPrint& Print);
     FGuid LastInvitation;
+    FString InvitationNotice;
     double NextInvitation = 0.;
     void DrawPerformance();
     double RateStart = 0.;
