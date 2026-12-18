@@ -84,20 +84,29 @@ void AWayfinderHUD::CheckInvitation()
 {
     if (!Session->PC.IsValid() || Session->PC->GetNetMode()==NM_Standalone || GuideOpen) return;
     const double Now=FPlatformTime::Seconds();
-    if (Now<NextInvitation) return;
+    // Poll sparingly for new offers. Retire a visible prompt on the first
+    // frame after the server closes its ticket, including on menu return.
+    if (InvitationNotice.IsEmpty() && Now<NextInvitation) return;
     NextInvitation=Now+.35;
     auto* Walker=Session->PC->GetCharacter();
     const auto State=FieldActions::Read(Walker);
     const bool Sent=State.Gesture==EExplorerGesture::Offered;
-    if ((!Sent && State.Gesture!=EExplorerGesture::Invited) || !State.Ticket.IsValid() ||
-        State.Ticket==LastInvitation || !IsValid(State.Partner)) return;
+    const bool Active=(Sent || State.Gesture==EExplorerGesture::Invited) &&
+        State.Ticket.IsValid() && IsValid(State.Partner);
+    if (!InvitationNotice.IsEmpty() && (!Active || State.Ticket!=LastInvitation))
+    {
+        DismissNotification(InvitationNotice);
+        InvitationNotice.Reset();
+    }
+    if (!Active || State.Ticket==LastInvitation) return;
     const auto* Equipment=Walker->FindComponentByClass<UFieldCamera>();
     if (Equipment && Equipment->ConsumesInspect()) return;
     LastInvitation=State.Ticket;
     const FString Who=FieldActions::Name(State.Partner);
-    Notify((Sent ? TEXT("Invited ") + Who : Who + TEXT(" invited you")) +
+    InvitationNotice=(Sent ? TEXT("Invited ") + Who : Who + TEXT(" invited you")) +
         TEXT("   ·   ") + FieldActions::Activity(State.Invitation) + TEXT("\n") +
-        FieldActions::Shortcut(Session->PC.Get()) + (Sent ? TEXT("   Field actions to withdraw") : TEXT("   Field actions to respond")));
+        FieldActions::Shortcut(Session->PC.Get()) + (Sent ? TEXT("   Field actions to withdraw") : TEXT("   Field actions to respond"));
+    Notify(InvitationNotice);
 }
 
 void SWayfinderMenu::OfferActions()
@@ -173,13 +182,20 @@ EActiveTimerReturnType SWayfinderMenu::RefreshAction(double,float,uint32 Revisio
     if (Revision!=Generation || !Session->PC.IsValid() || !Session->HUD.IsValid() ||
         !Session->HUD->IsFieldMenuOpen()) return EActiveTimerReturnType::Stop;
     const auto Current=FieldActions::Read(Session->PC->GetCharacter());
+    // A Slate active timer can replace the child tree between measurement
+    // and paint. Measure the new scale boxes before this frame arranges them.
+    auto RebuildForPaint=[this](EFieldPage Next,int32 Preferred){
+        const float Scale=GetCachedGeometry().GetAccumulatedLayoutTransform().GetScale();
+        Show(Next,Preferred);
+        SlatePrepass(Scale>0.f ? Scale : 1.f);
+    };
     if (Page==EFieldPage::Home || Page==EFieldPage::Together)
     {
         const bool Invited=Current.Gesture==EExplorerGesture::Invited;
         if (Invited!=(ActionGesture==uint8(EExplorerGesture::Invited)) || (Invited && ActionTicket!=Current.Ticket))
         {
             // A new invitation may update a hint, never jump into a reply.
-            Show(Page,Focus);
+            RebuildForPaint(Page,Focus);
             return EActiveTimerReturnType::Stop;
         }
         return EActiveTimerReturnType::Continue;
@@ -188,7 +204,7 @@ EActiveTimerReturnType SWayfinderMenu::RefreshAction(double,float,uint32 Revisio
         (Page==EFieldPage::Invite && !Companion.IsValid()))
     {
         // Never replace a focused gesture with a live consent button.
-        Show(EFieldPage::Actions,INDEX_NONE);
+        RebuildForPaint(EFieldPage::Actions,INDEX_NONE);
         FocusRow(Rows.Num()-1);
         return EActiveTimerReturnType::Stop;
     }
