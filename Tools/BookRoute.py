@@ -32,7 +32,8 @@ def run(target, suffix):
     if target == 'editor':
         cmd = [host.UE / 'Engine/Binaries/Win64/UnrealEditor.exe',
                Path('UnwrittenLands.uproject').resolve(), '/Game/UnwrittenLands/Worlds/Maps/L_Windward',
-               '-game', '-NoLiveCoding', '-NoAutoRecompile', '-NoP4', '-NoRestoreOpenAssets']
+               '-game', '-NoLiveCoding', '-NoAutoRecompile', '-NoP4', '-NoRestoreOpenAssets',
+               '-FreeGaze', '-FieldCamera']
     else:
         slot = host.SLOTS / str(int(target))
         job = host.load(slot / 'receipt.json')
@@ -41,9 +42,11 @@ def run(target, suffix):
         cmd = [slot / 'Windows/UnwrittenLands/Binaries/Win64/UnwrittenLands.exe']
     events = route()
     last = max(events) + 30
+    # Benchmark mode removes the audio device and changes the navigation rows.
+    # Use the fixed simulation clock without dropping the offscreen mixer.
     cmd += ['-unattended', '-RenderOffscreen', '-AudioRenderOffscreen', '-nosplash', '-Windowed',
             '-ForceRes', '-ResX=1536', '-ResY=864', '-SaveToUserDir', '-UserDir='+profile.as_posix(),
-            '-abslog='+log.as_posix(), '-WaymarkTest', '-BookRoute', '-benchmark', '-fps=60',
+            '-abslog='+log.as_posix(), '-WaymarkTest', '-BookRoute', '-Deterministic', '-fps=60',
             f'-seconds={last//60+2}', '-LogCmds=LogCharacterMovement VeryVerbose',
             f'-ExecCmds=CsvProfile FRAMES={last}', '-csvExecCmds='+','.join(
                 f'{k}:{v}' for k,v in events.items())]
@@ -53,6 +56,7 @@ def run(target, suffix):
         sys.exit(rc)
     text = log.read_text(errors='replace')
     assert 'LogExit: Exiting' in text and 'GENESIS_ISLAND digest=84a44bd3' in text
+    assert 'all audio being disabled' not in text, 'Quick settings needs an audio device'
     assert not re.search('Ensure condition failed|Fatal error|: Error:', text)
     keys = [v.split()[-1] for v in events.values() if v.startswith('Genesis.') and not v.endswith('Frame')]
     assert re.findall(r'GENESIS_BOOK key=(\w+) handled=1', text) == keys
