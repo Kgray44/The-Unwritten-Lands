@@ -7,6 +7,7 @@
 
 class AIsland;
 class UStaticMesh;
+class UMaterialInstanceDynamic;
 
 // One native palette, referenced as a unit by the visual layer. Keep tree
 // bases, flexibility and bounds compatible with the stock trunk and wind.
@@ -60,6 +61,7 @@ public:
     virtual TStatId GetStatId() const override;
     // Call only from local Record with the actual camera. Each query returns
     // one observed feature, never a list of undiscovered positions.
+    void ContactSurfaces(const AIsland& Island,UMaterialInstanceDynamic* (&Out)[3]) const;
     bool ObserveGrove(const FVector& Eye,const FVector& Forward,uint64& StableKey) const;
     bool ObserveArch(const FVector& Eye,const FVector& Forward,uint64& StableKey) const;
 private:

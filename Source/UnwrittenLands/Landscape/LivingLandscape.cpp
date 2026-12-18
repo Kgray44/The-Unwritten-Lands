@@ -28,6 +28,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Crc.h"
 #include "Misc/Parse.h"
+#include "Misc/PackageName.h"
 
 namespace Living
 {
@@ -44,6 +45,19 @@ constexpr const TCHAR* Names[]={TEXT("Fir"), TEXT("Pine"), TEXT("Birch"), TEXT("
     TEXT("Bilberry"),TEXT("Sapling"),TEXT("Yarrow"),TEXT("Fireweed"),TEXT("Oat"),TEXT("Fescue"),
     TEXT("Sedge"),TEXT("Reed"),TEXT("Lyme"),TEXT("Shale"),TEXT("Arch"),TEXT("Stack"),TEXT("Wrack"),TEXT("Scarp")};
 static_assert(UE_ARRAY_COUNT(Names)==Total);
+int StemClass(int K)
+{
+    if (K<Floor || K>=Arch) return 0;
+    using H=Mosaic::Herb;
+    switch (H(K-Floor))
+    {
+    case H::Fireweed: case H::Yarrow: case H::Reed: case H::Sapling: case H::Bilberry: return 1;
+    case H::Oat: case H::Fescue: case H::Sedge: case H::Lyme: return 2;
+    case H::Fern: case H::Sorrel: return 3;
+    default: return 0;
+    }
+}
+
 FSoftObjectPath PalettePath()
 {
     return FSoftObjectPath(TEXT("/Game/UnwrittenLands/Landscape/DA_WindwardPlanting.DA_WindwardPlanting"));
@@ -62,7 +76,10 @@ struct FWindwardStand
     Coast::Field Field;
     FTransform Origin;
     TSharedPtr<FStreamableHandle> Load;
-    FSoftObjectPath ArtPath;
+    FSoftObjectPath ArtPath,HerbPath;
+    TWeakObjectPtr<UMaterialInterface> HerbBase;
+    TWeakObjectPtr<UMaterialInstanceDynamic> Stems[3];
+    int Motion[Living::Total]={};
     TWeakObjectPtr<UWindwardPlanting> Palette;
     float ClumpCover=1.f, RiverMist=1.f, LeafResponse=1.f, RainDarkening=1.f;
 
@@ -210,7 +227,19 @@ struct FWindwardStand
         if (LandscapeWalk::Requested(A->GetWorld()) && FParse::Param(FCommandLine::Get(),TEXT("LandscapeFlowers")))
             ArtPath=FSoftObjectPath(TEXT("/Game/UnwrittenLands/Landscape/DA_MeadowBloom.DA_MeadowBloom"));
 #endif
-        Load=UAssetManager::GetStreamableManager().RequestAsyncLoad(ArtPath);
+        TArray<FSoftObjectPath> Assets{ArtPath};
+        bool Original=ArtPath==Living::PalettePath();
+#if UE_BUILD_DEVELOPMENT
+        if (FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("unattended")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("HerbControl"))) Original=false;
+#endif
+        if (Original && FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Landscape/M_HerbWind")))
+        {
+            HerbPath=FSoftObjectPath(TEXT("/Game/UnwrittenLands/Landscape/M_HerbWind.M_HerbWind"));
+            Assets.Add(HerbPath);
+        }
+        Load=UAssetManager::GetStreamableManager().RequestAsyncLoad(Assets);
         if (!Load) Phase=Failed;
         WorkMs=PeakMs=1000.*(FPlatformTime::Seconds()-Began);
     }
@@ -610,21 +639,32 @@ struct FWindwardStand
         }
         else
         {
-            auto& Surface=((K>=Arch-1 && K<=Stack) || K==Scarp) ? Rock : Leaves;
+            const int Stem=Motion[K];
+            auto* Parent=Stem ? HerbBase.Get() : Art->GetMaterial(0);
+            auto& Surface=Stem ? Stems[Stem-1] : ((K>=Arch-1 && K<=Stack) || K==Scarp) ? Rock : Leaves;
             if (!Surface.IsValid())
             {
-                Surface=UMaterialInstanceDynamic::Create(Art->GetMaterial(0),Owner.Get());
+                Surface=UMaterialInstanceDynamic::Create(Parent,Owner.Get());
+                if (Stem && Surface.IsValid())
+                    Surface->SetScalarParameterValue(TEXT("StemClass"),float(Stem));
                 // Seed new foliage and stone before their first visible frame.
                 Weather(true);
             }
             // Custom palette materials retain their own authored parameters.
-            if (Surface.IsValid() && Surface->Parent==Art->GetMaterial(0))
+            if (Surface.IsValid() && Surface->Parent==Parent)
                 B->SetMaterial(0,Surface.Get());
         }
         B->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         B->SetCanEverAffectNavigation(false);
         B->SetCastShadow(K<Floor || K==Arch || K==Stack);
         B->SetEvaluateWorldPositionOffset(K<Arch-1);
+        // M_HerbWind supplies the per-instance 36 cm displacement bound.
+        if (Motion[K])
+        {
+            B->SetWorldPositionOffsetDisableDistance(0);
+            UE_LOG(LogTemp,Display,TEXT("LANDSCAPE herb=%s class=%d material=%s"),
+                Names[K],Motion[K],*GetNameSafe(B->GetMaterial(0)));
+        }
         B->SetBoundsScale(!K ? 1.55f : 1.08f);
         B->InstancingRandomSeed=int32(Coast::Scramble(Field.Seed^(311u+K))&0x7ffffffeu)+1;
         if (K<Floor)
@@ -678,11 +718,11 @@ struct FWindwardStand
         if (!Sample.bValid) return;
         NextWeather=Now+.12;
         const auto& C=Sample.Climate;
-        for (auto* Mat:{Leaves.Get(),Rock.Get()})
+        for (auto* Mat:{Leaves.Get(),Rock.Get(),Stems[0].Get(),Stems[1].Get(),Stems[2].Get()})
         {
             if (!Mat) continue;
             Mat->SetScalarParameterValue(TEXT("Wetness"),Sample.Wetness*RainDarkening);
-            if (Mat==Leaves.Get())
+            if (Mat!=Rock.Get())
             {
                 Mat->SetVectorParameterValue(TEXT("Wind"),FLinearColor(Sample.Wind.X,Sample.Wind.Y,Owner->HasFace() ? C.Gust : 1.f,1.f));
                 Mat->SetScalarParameterValue(TEXT("Response"),LeafResponse);
@@ -977,7 +1017,7 @@ struct FWindwardStand
             UE_LOG(LogTemp,Display,TEXT("LANDSCAPE transforms=%s count=%d crc=%08x pso=%d"),
                    Living::Names[K],B->GetInstanceCount(),ByKind[K],B->IsPSOPrecaching());
             Emit(K+1,Living::Names[K],B->GetInstanceCount(),int64(B->PerInstanceSMData.GetAllocatedSize()),C,E,
-                 !K ? -1 : K<Living::Arch-1 ? 11 : 0,Built,B->CastShadow);
+                 !K ? -1 : Motion[K] ? 36 : K<Living::Arch-1 ? 11 : 0,Built,B->CastShadow);
         }
         for (const auto& Ref:Mists)
         {
@@ -1041,6 +1081,16 @@ struct FWindwardStand
                     int(Mesh->bAllowCPUAccess),Mesh->GetNumVertices(Mesh->GetMinLODIdx()));
             }
 #endif
+            // A shared root plane and contact envelope are guaranteed only
+            // for the original herb meshes. Leave all artist overrides alone.
+            const int Stem=StemClass(K);
+            if (Stem && HerbBase.IsValid() && Mesh->GetStaticMaterials().Num()==1 &&
+                Material->GetPathName()==TEXT("/Game/UnwrittenLands/Landscape/M_Woodland.M_Woodland") &&
+                Mesh->GetPathName()==FString::Printf(TEXT("/Game/UnwrittenLands/Landscape/SM_%s.SM_%s"),Names[K],Names[K]))
+            {
+                Motion[K]=Stem;
+                Material=HerbBase.Get();
+            }
             if (Seen.Contains(Material)) continue;
             Seen.Add(Material);
 #if WITH_EDITOR
@@ -1060,7 +1110,13 @@ struct FWindwardStand
                 UE_LOG(LogTemp,Display,TEXT("LANDSCAPE shader=%s tick=%d compiling=%d all=%d drawable=%d errors=%d"),
                        *Material->GetName(),WaitFrames,Compiling,Material->IsComplete(),Drawable,Errors);
             }
-            if (!Compiling && Errors) return false;
+            if (!Compiling && Errors)
+            {
+                if (Material!=HerbBase.Get()) return false;
+                HerbBase.Reset();
+                for (int& Mode:Motion) Mode=0;
+                return ++WaitFrames<600;
+            }
             Waiting|=Compiling || !Drawable;
 #else
             Waiting|=!Material->IsComplete();
@@ -1086,6 +1142,17 @@ struct FWindwardStand
             }
             else if (!Validated)
             {
+                if (!HerbPath.IsNull())
+                {
+                    auto* Mat=Cast<UMaterialInterface>(HerbPath.ResolveObject());
+                    HerbPath.Reset();
+                    float Value=0.f;
+                    if (Mat && Mat->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StemClass")),Value) &&
+                        Mat->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("GrassLegCount")),Value) &&
+                        Mat->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("GrassPrintCount")),Value))
+                        HerbBase=Mat;
+                    else UE_LOG(LogTemp,Warning,TEXT("LANDSCAPE herb material unavailable, retaining authored slots"));
+                }
                 Palette=Cast<UWindwardPlanting>(ArtPath.ResolveObject());
                 if (Palette.IsValid())
                 {
@@ -1119,9 +1186,16 @@ struct FWindwardStand
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (Phase==Complete) Audit();
 #endif
-        if (Leaves.IsValid() || Rock.IsValid() || !Mists.IsEmpty()) Weather();
+        if (Leaves.IsValid() || Rock.IsValid() || !Mists.IsEmpty() || !Batches.IsEmpty()) Weather();
     }
 };
+
+void ULivingLandscape::ContactSurfaces(const AIsland& Island,UMaterialInstanceDynamic* (&Out)[3]) const
+{
+    if (!Stand || Stand->Owner.Get()!=&Island || !Island.Ready || Stand->Phase==FWindwardStand::Failed ||
+        Island.WorldId!=Stand->World || Island.Digest!=Stand->Digest || Island.AuthoredRevision!=Stand->Revision) return;
+    for (int I=0;I<3;++I) Out[I]=Stand->Stems[I].Get();
+}
 
 bool ULivingLandscape::ShouldCreateSubsystem(UObject* Outer) const
 {

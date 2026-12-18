@@ -573,6 +573,8 @@ private:
         FLinearColor Points[8]{}, Directions[8]{}, Area{};
     };
     FContactBuffer CreekLegs, SeaLegs, GrassLegs, PressedGrass, BootPrints;
+    struct FHerbContact { FContactBuffer Legs,Prints; };
+    FHerbContact Herbs[3];
     void UpdateFooting(double Time, class USpindrift* Spray);
     friend class USpindrift;
     TWeakObjectPtr<class USpindrift> ShoreSpray;

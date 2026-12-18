@@ -3,6 +3,7 @@
 #include "Equipment/FieldCamera.h"
 #include "Spindrift.h"
 #include "CoastStep.h"
+#include "Landscape/LivingLandscape.h"
 #include "Character/ExplorerGear.h"
 #include "Character/ExplorerMotion.h"
 #include "Components/CapsuleComponent.h"
@@ -444,6 +445,16 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
     Bind(GrassLegs,MeadowWind,BladePins);
     Bind(PressedGrass,MeadowWind,PressPins);
     Bind(BootPrints,Soil,TreadPins);
+    // The same eight feet and fading stamps drive all three plant materials,
+    // including late-arriving batches. No second search or per-plant tick.
+    UMaterialInstanceDynamic* Targets[3]{};
+    if (auto* Layer=GetWorld()->GetSubsystem<ULivingLandscape>()) Layer->ContactSurfaces(*this,Targets);
+    int32 Brushes[3]{},Presses[3]{};
+    for (int32 I=0;I<3;++I)
+    {
+        Bind(Herbs[I].Legs,Targets[I],BladePins);
+        Bind(Herbs[I].Prints,Targets[I],PressPins);
+    }
     auto Put=[](FContactBuffer& B,const FNames& Names,int32& N,FLinearColor P,FLinearColor D)
     {
         auto* Mat=B.Material.Get();
@@ -478,8 +489,9 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
         if (F.Pressure>.001)
         {
             GrassBox+=FVector2D(F.Brush);
-            Put(GrassLegs,BladePins,BrushCount,FLinearColor(F.Brush.X,F.Brush.Y,F.Pressure),
-                FLinearColor(F.Heading.X,F.Heading.Y,F.Brush.Z));
+            const FLinearColor Point(F.Brush.X,F.Brush.Y,F.Pressure),Axis(F.Heading.X,F.Heading.Y,F.Brush.Z);
+            Put(GrassLegs,BladePins,BrushCount,Point,Axis);
+            for (int32 I=0;I<3;++I) if (Targets[I]) Put(Herbs[I].Legs,BladePins,Brushes[I],Point,Axis);
         }
     }
     for (const auto& Mark:BootMarks)
@@ -491,7 +503,9 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
         if (Bend>.005)
         {
             GrassBox+=FVector2D(P);
-            Put(PressedGrass,PressPins,PressCount,FLinearColor(P.X,P.Y,Bend),D);
+            const FLinearColor Stamp(P.X,P.Y,Bend);
+            Put(PressedGrass,PressPins,PressCount,Stamp,D);
+            for (int32 I=0;I<3;++I) if (Targets[I]) Put(Herbs[I].Prints,PressPins,Presses[I],Stamp,D);
         }
         const double Print=Mark.Strength*(1.-FMath::SmoothStep(.18,1.,Age/Mark.Duration));
         if (Print>.005)
@@ -517,4 +531,10 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
     End(GrassLegs,BladePins,BrushCount);
     End(PressedGrass,PressPins,PressCount);
     End(BootPrints,TreadPins,PrintCount);
+    for (int32 I=0;I<3;++I) if (Targets[I])
+    {
+        Enclose(Herbs[I].Legs,TEXT("GrassArea"),GrassBox);
+        End(Herbs[I].Legs,BladePins,Brushes[I]);
+        End(Herbs[I].Prints,PressPins,Presses[I]);
+    }
 }
