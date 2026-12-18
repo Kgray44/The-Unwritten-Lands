@@ -100,10 +100,22 @@ def once(code, old, new):
     return code.replace(old,new)
 
 
+CONTACT_086 = "f2016b9dccea07ac6033b09dc3dec8705b03bff0fcf540ee9ca17527f8e8759d"
+
+
+def creek_entrainment(code):
+    # Slip is local to each leg in m/s. The stationary ford trial retained
+    # .3125 of the .67 master gain. Restore full whitewater in faster flow.
+    return once(code,"wadeFoam+=amount*push*(",
+                "wadeFoam+=amount*push*lerp(.4664,1.,smoothstep(.55,1.65,pace))*(")
+
+
 def block_for(river):
     block=CONTACT.replace("POINTS",",".join(k+".rgb" for k in PINS[::2]))
     block=block.replace("FLOWS",",".join(k+".rgb" for k in PINS[1::2]))
     block=block.replace("POSITION","p" if river else "DisplacedCm.xy*.01")
+    if river:
+        block=creek_entrainment(block)
     return block.replace("CONTACT_MASK","wadeMask").replace("REDIRECT",REDIRECT if river else "")
 
 
@@ -141,12 +153,14 @@ def connect(mat, node, phases_only=False):
         assert MEL.connect_material_expressions(pin,"",node,key)
 
 
-def upgrade():
+def upgrade(only=None):
     import unreal as u
     from CoastMaterials import MEL,ROOT
     from Spindrift import assets
     jobs=[]
-    for name in PREVIOUS:
+    if only is not None and only not in PREVIOUS:
+        raise ValueError("Unknown water material")
+    for name in PREVIOUS if only is None else [only]:
         mat=assets.load_asset(ROOT+"/"+name)
         node=MEL.get_material_property_input_node(mat,u.MaterialProperty.MP_BASE_COLOR)
         old=node.get_editor_property("code").replace("\r","")
@@ -159,12 +173,13 @@ def upgrade():
             raise ValueError("Partial water phase wiring on "+name)
         if installed and phased and block_for(name=="M_RiverOutlet") in old:
             continue
-        jobs.append((mat,node,updated(name,old),installed))
-    for mat,node,code,installed in jobs:
-        connect(mat,node,installed)
+        jobs.append((mat,node,updated(name,old),installed,phased))
+    for mat,node,code,installed,phased in jobs:
+        if not phased:
+            connect(mat,node,installed)
         node.set_editor_property("code",code)
         assert not MEL.recompile_material(mat)
-    for mat,node,code,installed in jobs:
+    for mat,node,code,installed,phased in jobs:
         assert assets.save_loaded_asset(mat,False)
         assert node.get_editor_property("code").replace("\r","")==code
     u.log(f"GENESIS_LIMBS authored={len(jobs)}")
@@ -172,12 +187,15 @@ def upgrade():
 
 def updated(name,old):
     river=name=="M_RiverOutlet"
-    if sha256(old.encode()).hexdigest()==CONTACT_073[name]:
+    actual=sha256(old.encode()).hexdigest()
+    if river and actual==CONTACT_086:
+        return creek_entrainment(old)
+    if actual==CONTACT_073[name]:
         start=old.index("\nfloat2 wadeSlope=0.;")
         end=old.index("flow+=wadeDelta*" if river else "slope+=wadeSlope;",start)
         return old[:start]+block_for(river)+old[end:]
     digest=PREVIOUS[name]
-    if sha256(old.encode()).hexdigest()!=digest:
+    if actual!=digest:
         raise ValueError("Unexpected edited graph "+name)
     if river:
         start=old.index("\n// Incident pressure peaks")

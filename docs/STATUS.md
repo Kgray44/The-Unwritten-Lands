@@ -1182,3 +1182,9 @@ UE 5.9 build and 086-Edge and 086-Contact surveys passed on Windward 1166 v7. Tr
 086 published at 344da56 with slots 083–086. F086 kept the curl around the rock and requested a partial contact trial. O086 counted 7915 of 328804 probes at the rim (2.41%, six per frame at most), with no additional velocity queries. No frame-cost claim.
 
 087-Partial on the 086 material lowered WakeGain from .67 to .3125 for the three matched stationary side views only. 2588 of the original 12500 bright pixels remained above threshold. The green reflection persisted. FoamReview matched all queries against 086-Edge. The experimental section fits in Tests/Confluence remain offline pending broader evidence.
+
+## 087 · Foot contact in the ford
+
+087-Author saved only M_RiverOutlet in UE 5.9. 087-Wade reloaded the asset and passed the normal Windward contact survey with no gain switches. River foam on each leg eases from 46.64% of the original contribution at or below 0.55 m/s of relative slip to full at 1.65 m/s. The turn reached 4.089 m/s. No change to displacement, normal relief, coastal water, saved settings or tracer motion.
+
+WaterEdges retained 2612 of 12500 side samples with luminance at least 210 on three aligned frames versus 086-Edge. Boulder mean absolute difference 0.37 on the 0–255 scale. Pale green reflections remain. FoamReview matched 328804 queries in 3811 batches with peak integrated errors 0.00135 cm over 492 leg intervals and 0.00044 cm on tracer 87. Four RiverMouth tests passed. Compare frames 5699–5702 with 5657–5660. Use 086 for rollback. The partial gain diagnostic is relative to the installed master, so repeat the original .3125 trial on 086 only.
