@@ -25,7 +25,16 @@
 - PASS 103-OrbitC, two local editor worlds on d72fc406. The guest stand now accounts for elapsed time since receipt. The offscreen pose still lagged at frame 273. By frames 277 and 280 the two hip readings differed by 0.002 cm. Reentry, agreed high five and handshake passed, 930 ticks and 347 images. No internet or packaged pair test.
 - PASS 103-LayerStockA, 80 matching input samples and the same 39.71 m final X offset as LivingA. Differences are subtle on the open grass. Look for leaves on the forest floor and pink flowers near the shore.
 - FAIL recorded in LW03-ChaseA on direction change. The original five reverse landings revisited all five outbound positions. PASS 103-ChaseB on 1195facc with varied bound angles and lengths. Ten legs over 16.58 m, staged change of observer to the opposite side at 95 cm, five more legs over 7.94 m, closest repeat distance 85.41 cm. Two feeding moves during 28 s at rest, 224 captures. This route is local PIE with camera tracking, no claim of never returning to the same habitat.
-- Windows Development publication runs separately. The verified Play pointer continues to select the last passing slot during cooking and smoke.
+
+### Windows publication · PASS
+
+Play selects **103**, Win64 Development `8b7a20d1c76e4e4416f148fd846bf725fbbe6423`. All five records matched, including the request, slot receipt, verification, publication and Play pointer. The managed slots are 099, 101, 102 and 103. Retain 102 for rollback.
+
+The 1280 × 720 offscreen check loaded Windward 84a44bd3 with Wren, Ridge, Welt, both camera systems, 33 wildlife groups and the 5,424 m² catchment. Forward travel reached X 3,403.959 cm from 0. The ordinary ground layer reported 17,523 placements in 18 groups with the original 7,666 spruce trees visible and physical. It finished at frame 180, 15.69 seconds of wall time after initialization. The first movement interval was 9.46 seconds. The game closed normally about 58 seconds after the last floor sample. These single-launch timings include startup and shutdown work. Audio and internet co-op were outside the smoke check.
+
+### Next trial · source only
+
+Local candidate 7b444d4b moves nearby meadow and undergrowth batches forward, then appends the remaining patches. The original collision trees stay active. Fish can cover longer connected reaches and face the trip direction through a cross current. Native editor testing remains open. The offline path sampler found zero invalid depths over 153,792 positions in eight terrains, with up to 12.5 m of available channel. The 103 release retains the shorter 5.3 m maximum.
 
 ## Windward 102 · Stream controls and keyboard shortcuts · 18 December 2026
 
