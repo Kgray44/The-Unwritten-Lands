@@ -29,6 +29,22 @@ def binding_trace():
 
 
 class InputTests(unittest.TestCase):
+    def test_saved_library_requires_unique_complete_result(self):
+        flags = {"-wayfindersaved", "-wayfinderlibrary"}
+        def steps(pages):
+            return [f"WAYFINDER step={i} page={p} focus=0 keyboard=1 cursor=1 pause=0" for i, p in enumerate(pages)]
+        result = "WAYFINDER collection ready count=9220 limited=0"
+        source = "\n".join(["LogLoad: Game class is 'HorizonMode'", *steps([0, 2, 2, 1, 1]),
+                            "WAYFINDER OUTPUT restart=1 step=1 mix=0.950",
+                            "WAYFINDER PASS restart settings and field note", *steps([0, 1, 25]),
+                            result, "WAYFINDER PASS private library, cancel, page, filter and close", "LogExit: Exiting."])
+        audit.check_book(source, "restore", flags)
+        for mistake in [source.replace(result, result+"\n"+result), source.replace("9220", "8192"),
+                        source.replace("0.950", "1.000"), source.replace("keyboard=1", "keyboard=0", 1),
+                        source.replace("page=25", "page=1"), source.replace("pause=0", "pause=1")]:
+            with self.assertRaises(ValueError):
+                audit.check_book(mistake, "restore", flags)
+
     def test_restart_releases_book_and_live_actions(self):
         import WayfinderWalkAudit as walk
         pages = [0, 25, 26, 26, -1, 28, -1, -1, 28, -1, -1, -1, -1, -1]

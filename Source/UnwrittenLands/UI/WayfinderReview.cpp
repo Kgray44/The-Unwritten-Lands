@@ -1572,7 +1572,8 @@ bool AWayfinderHUD::ReviewStep(float)
             Key(EKeys::Escape);
             break;
         case 17:
-            if (Menu || PC->IsPaused() || PC->bShowMouseCursor) return Fail();
+            if (Menu || PC->IsPaused() || PC->bShowMouseCursor || !Session->Lens.IsValid() ||
+                Session->Lens->Photographing || Session->Lens->OpeningIsland.IsValid()) return Fail();
             UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS shortcuts, protected drafts, capture and release"));
             FPlatformMisc::RequestExit(false);
             return false;
@@ -1605,6 +1606,12 @@ bool AWayfinderHUD::ReviewStep(float)
         if (ReviewIndex%2) Shot(FString::Printf(TEXT("Page%02d"),Index));
         else
         {
+            if (At(EFieldPage::Lens))
+            {
+                Key(EKeys::Escape);
+                if (!Focused(EFieldPage::Home,TEXT("Through the Lens")) || !Session->Lens.IsValid() ||
+                    Session->Lens->Photographing || Session->Lens->OpeningIsland.IsValid()) return Fail();
+            }
             if (Pages[Index] == EFieldPage::Display || Pages[Index] == EFieldPage::Graphics)
             {
                 Menu->Show(EFieldPage::Settings);
