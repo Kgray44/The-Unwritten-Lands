@@ -163,6 +163,25 @@ void UFreeGazeCamera::Cancel()
     bReady = false;
 }
 
+bool UFreeGazeCamera::ApplyOptions(const FreeGaze::FCameraOptions& Options)
+{
+    if (!Options.Valid()) return false;
+    ShoulderCm = float(Options.Shoulder);
+    PivotHeightCm = float(Options.PivotCm);
+    SwitchSeconds = .001f*Options.BlendMs;
+    LookAheadCm = float(Options.AnticipationCm);
+    HeadMotion = .01f*Options.BobPercent;
+    Breathing = .01f*Options.BreathPercent;
+    Landing = .01f*Options.LandingPercent;
+    EyeFov = float(Options.EyeDegrees);
+    SprintDegrees = float(Options.SprintFov);
+    HorizontalRate = Options.FollowRate();
+    VerticalRate = Options.HeightRate();
+    RecoveryRate = Options.RestoreRate();
+    RecenterRate = Options.ReturnRate();
+    return true;
+}
+
 void UFreeGazeCamera::BeginModal()
 {
     // Pause can suppress the next camera update. Keep the pose that
@@ -342,8 +361,8 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const double OpticalWeight = Raise.Advance(Raised,Dt,SwitchSeconds,Snap);
     if (!bHeld || Raised || First)
     {
-        Orbit.Yaw = Snap ? 0. : FreeGaze::ReturnAngle(Orbit.Yaw,Dt);
-        Orbit.Pitch = Snap ? 0. : FreeGaze::ReturnAngle(Orbit.Pitch,Dt);
+        Orbit.Yaw = Snap ? 0. : FreeGaze::ReturnAngle(Orbit.Yaw,Dt,RecenterRate);
+        Orbit.Pitch = Snap ? 0. : FreeGaze::ReturnAngle(Orbit.Pitch,Dt,RecenterRate);
     }
     // Preserve the existing menu viewfinder's pan, tilt, FOV and grading.
     FRotator Aim = Modal ? View.Rotation.GetNormalized() : (PC->GetControlRotation()+Orbit).GetNormalized();

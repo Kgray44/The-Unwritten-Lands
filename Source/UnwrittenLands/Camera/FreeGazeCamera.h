@@ -4,6 +4,7 @@
 #include "Camera/CameraModifier.h"
 #include "Subsystems/LocalPlayerSubsystem.h"
 #include "GazeMotion.h"
+#include "GazeOptions.h"
 #include "FreeGazeCamera.generated.h"
 
 class ACharacter;
@@ -78,6 +79,8 @@ public:
     bool Update(UActorComponent* Owner, FGazeToken Token, const FGazeRequest& Spec);
     EGazePhase Observe(UActorComponent* Owner, FGazeToken Token, FGazeView& Out) const;
     bool Release(UActorComponent* Owner, FGazeToken Token);
+    // Local and all-or-nothing. Wayfinder owns persistence and Apply/Cancel.
+    bool ApplyOptions(const FreeGaze::FCameraOptions& Options);
     void BeginModal();
     void Discontinuity();
     // Optional Core handoff. Call each local tick instead of writing the
@@ -104,6 +107,8 @@ public:
     float VerticalRate = 14.f;
     UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="80"))
     float RecoveryRate = 12.f;
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="80"))
+    float RecenterRate = 14.f;
 
     UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="1"))
     float SwitchSeconds = .4f;

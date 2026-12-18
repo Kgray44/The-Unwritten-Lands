@@ -42,9 +42,16 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         if (!Profile || Pawn.GetWorld()->GetNetMode()!=NM_Standalone ||
             !FParse::Param(FCommandLine::Get(),TEXT("GazeMotion"))) return false;
         // Fitted solo PIE only. Leave the player's saved profile untouched.
-        Camera.HeadMotion = Camera.Breathing = Camera.Landing = 1.f;
-        Camera.EyeFov = 76.f;
-        Camera.SprintDegrees = 3.f;
+        FreeGaze::FCameraOptions Tuning;
+        Tuning.BobPercent = Tuning.BreathPercent = Tuning.LandingPercent = 100;
+        Tuning.EyeDegrees = 76;
+        Tuning.SprintFov = 3;
+        if (!Camera.ApplyOptions(Tuning)) return false;
+        // Reject the entire draft, even if the first field was valid.
+        Tuning.Shoulder = -22;
+        Tuning.Recenter = 3;
+        if (Camera.ApplyOptions(Tuning) || Camera.ShoulderCm!=22.f ||
+            Camera.RecenterRate!=14.f || Camera.EyeFov!=76.f) return false;
         Profile->Options.ReducedMotion = Step==TEXT("reduce");
         return true;
     }

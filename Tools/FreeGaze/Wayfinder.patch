@@ -1,17 +1,22 @@
 --- a/Source/UnwrittenLands/UI/WayfinderPreferences.h
 +++ b/Source/UnwrittenLands/UI/WayfinderPreferences.h
-@@ -28,6 +28,10 @@
+@@ -2,5 +2,6 @@
+
+ #include "CoreMinimal.h"
+ #include "Subsystems/LocalPlayerSubsystem.h"
++#include "../Camera/GazeOptions.h"
+ #include "WayfinderPreferences.generated.h"
+
+@@ -28,6 +29,8 @@
      bool InvertMouse = false;
      bool InvertStick = false;
      int32 Distance = 100;
-+    int32 Shoulder = 22, BlendMs = 400, Response = 1;
-+    int32 BobPercent = 0, SprintFov = 0, AnticipationCm = 0;
-+    int32 EyeDegrees = 0, BreathPercent = 0, LandingPercent = 0, PivotCm = 38;
++    FreeGaze::FCameraOptions Gaze;
 +    static bool GazeTrial();
      static bool Decode(const FString& Text, FWayfinderOptions& Out);
      FString Encode() const;
  };
-@@ -45,6 +49,7 @@
+@@ -45,6 +48,7 @@
      void ReleaseAudio();
      TSet<FName> Trimmed;
      FWayfinderOptions Options;
@@ -21,7 +26,7 @@
      bool ToggleFPS();
 --- a/Source/UnwrittenLands/UI/WayfinderPreferences.cpp
 +++ b/Source/UnwrittenLands/UI/WayfinderPreferences.cpp
-@@ -10,11 +10,25 @@
+@@ -10,11 +10,26 @@
  #include "Misc/FileHelper.h"
  #include "Misc/Paths.h"
 
@@ -41,45 +46,41 @@
 +    if (GazeTrial())
 +    {
 +        Record.ReplaceInline(TEXT("Wayfinder/5 "),TEXT("Wayfinder/6 "));
-+        Record+=FString::Printf(TEXT(" %d %d %d %d %d %d %d %d %d %d"),Shoulder,BlendMs,Response,
-+            BobPercent,SprintFov,AnticipationCm,EyeDegrees,BreathPercent,LandingPercent,PivotCm);
++        Record+=FString::Printf(TEXT(" %d %d %d %d %d %d %d %d %d %d %d %d %d"),Gaze.Shoulder,Gaze.BlendMs,
++            Gaze.Response,Gaze.BobPercent,Gaze.SprintFov,Gaze.AnticipationCm,Gaze.EyeDegrees,Gaze.BreathPercent,
++            Gaze.LandingPercent,Gaze.PivotCm,Gaze.Vertical,Gaze.Recovery,Gaze.Recenter);
 +    }
 +    return Record;
  }
 
  bool FWayfinderOptions::Decode(const FString& Text, FWayfinderOptions& Out)
-@@ -25,8 +39,9 @@
+@@ -25,8 +40,9 @@
          !(Fields.Num() == 9 && Fields[0] == TEXT("Wayfinder/2")) &&
          !(Fields.Num() == 10 && Fields[0] == TEXT("Wayfinder/3")) &&
          !(Fields.Num() == 19 && Fields[0] == TEXT("Wayfinder/4")) &&
 -        !(Fields.Num() == 20 && Fields[0] == TEXT("Wayfinder/5"))) return false;
 -    int32 Values[19] = {0,0,0,0,0,-1,0,-1,DefaultDaylight,100,100,100,100,100,100,0,0,0,100};
 +        !(Fields.Num() == 20 && Fields[0] == TEXT("Wayfinder/5")) &&
-+        !(GazeTrial() && Fields.Num()==30 && Fields[0]==TEXT("Wayfinder/6"))) return false;
-+    int32 Values[29] = {0,0,0,0,0,-1,0,-1,DefaultDaylight,100,100,100,100,100,100,0,0,0,100,22,400,1,0,0,0,0,0,0,38};
++        !(GazeTrial() && Fields.Num()==33 && Fields[0]==TEXT("Wayfinder/6"))) return false;
++    int32 Values[32] = {0,0,0,0,0,-1,0,-1,DefaultDaylight,100,100,100,100,100,100,0,0,0,100,22,400,1,0,0,0,0,0,0,38,1,1,1};
      for (int32 I = 0; I < Fields.Num()-1; ++I)
          if (!LexTryParseString(Values[I], *Fields[I+1]) || Fields[I+1] != LexToString(Values[I])) return false;
      if (Values[0] < 0 || Values[0] > 2 ||
-@@ -38,9 +53,17 @@
+@@ -38,9 +54,12 @@
      for (int32 I=13; I<=14; ++I) if (Values[I]<25 || Values[I]>200) return false;
      if (Values[15]<0 || Values[15]>40 || (Values[16]&~1) || (Values[17]&~1)) return false;
      if (Values[18]<65 || Values[18]>100) return false;
-+    if (!FMath::IsWithinInclusive(Values[19],-55,55) || !FMath::IsWithinInclusive(Values[20],0,1000) ||
-+        !FMath::IsWithinInclusive(Values[21],0,2) || !FMath::IsWithinInclusive(Values[22],0,100) ||
-+        !FMath::IsWithinInclusive(Values[23],0,4) || !FMath::IsWithinInclusive(Values[24],0,60) ||
-+        (Values[25]!=0 && !FMath::IsWithinInclusive(Values[25],65,110)) ||
-+        !FMath::IsWithinInclusive(Values[26],0,100) || !FMath::IsWithinInclusive(Values[27],0,100) ||
-+        !FMath::IsWithinInclusive(Values[28],0,65)) return false;
++    const FreeGaze::FCameraOptions CameraDraft{Values[19], Values[20], Values[21], Values[22], Values[23],
++        Values[24], Values[25], Values[26], Values[27], Values[28], Values[29], Values[30], Values[31]};
++    if (!CameraDraft.Valid()) return false;
      Out = {EWayfinderMode(Values[0]), Values[1], Values[2]!=0, Values[3]!=0, Values[4]!=0,
          Values[5], Values[6], Values[7], Values[8], Values[9], Values[10], Values[11],
 -        Values[12], Values[13], Values[14], Values[15], Values[16]!=0, Values[17]!=0, Values[18]};
-+        Values[12], Values[13], Values[14], Values[15], Values[16]!=0, Values[17]!=0, Values[18],
-+        Values[19], Values[20], Values[21], Values[22], Values[23], Values[24],
-+        Values[25], Values[26], Values[27], Values[28]};
++        Values[12], Values[13], Values[14], Values[15], Values[16]!=0, Values[17]!=0, Values[18],CameraDraft};
      return true;
  }
 
-@@ -58,10 +81,12 @@
+@@ -58,10 +77,12 @@
  {
      // 036 and earlier reject v5. Keep the last compatible profile intact
      // for a rollback, even after the first settings change on a new build.
@@ -94,7 +95,7 @@
      FString Content;
      CanWrite = !Files.FileExists(*Source) || (Files.FileSize(*Source) <= 256 &&
          FFileHelper::LoadFileToString(Content, *Source) && FWayfinderOptions::Decode(Content, Options));
-@@ -130,6 +155,7 @@
+@@ -130,6 +151,7 @@
      const bool Changed = Options.Master != Checked.Master || Options.Wind != Checked.Wind ||
          Options.Surf != Checked.Surf || Options.Rain != Checked.Rain || Options.Steps != Checked.Steps;
      Options = Checked;
@@ -133,33 +134,59 @@
              Draft = Session->Preferences->Options;
              SaveError.Reset();
              Show(Next);
-@@ -111,6 +112,67 @@
+@@ -111,6 +112,90 @@
              Show(Page,Focus);
          });
      }
++    else if (GazePage==3 && FWayfinderOptions::GazeTrial())
++    {
++        Title=TEXT("Camera response");
++        Detail=TEXT("Collision recovery controls the return to open space. The camera moves inward immediately.");
++        Choice(TEXT("Horizontal follow"), [this](int32 D){
++            Draft.Gaze.Response=Cycle<int32>({0,1,2},Draft.Gaze.Response,D);
++            Show(Page,Focus);
++        },Draft.Gaze.Response==0 ? TEXT("Immediate") : Draft.Gaze.Response==1 ? TEXT("Natural") : TEXT("Soft"));
++        Choice(TEXT("Vertical follow"), [this](int32 D){
++            Draft.Gaze.Vertical=Cycle<int32>({0,1,2},Draft.Gaze.Vertical,D);
++            Show(Page,Focus);
++        },Draft.Gaze.Vertical==0 ? TEXT("Immediate") : Draft.Gaze.Vertical==1 ? TEXT("Natural") : TEXT("Soft"));
++        Choice(TEXT("Collision recovery"), [this](int32 D){
++            Draft.Gaze.Recovery=Cycle<int32>({0,1,2},Draft.Gaze.Recovery,D);
++            Show(Page,Focus);
++        },Draft.Gaze.Recovery==0 ? TEXT("Immediate") : Draft.Gaze.Recovery==1 ? TEXT("Natural") : TEXT("Soft"));
++        Choice(TEXT("Free look return"), [this](int32 D){
++            Draft.Gaze.Recenter=Cycle<int32>({0,1,2},Draft.Gaze.Recenter,D);
++            Show(Page,Focus);
++        },Draft.Gaze.Recenter==0 ? TEXT("Immediate") : Draft.Gaze.Recenter==1 ? TEXT("Natural") : TEXT("Soft"));
++        Add(TEXT("Camera movement"),[this]{ GazePage=1; Show(Page,0); });
++        Add(TEXT("Reset response"),[this]{
++            Draft.Gaze.Response=Draft.Gaze.Vertical=Draft.Gaze.Recovery=Draft.Gaze.Recenter=1;
++            Show(Page,Focus);
++        });
++    }
 +    else if (GazePage==2 && FWayfinderOptions::GazeTrial())
 +    {
 +        Title=TEXT("First person");
 +        Detail=TEXT("These effects add no roll. Raising equipment steadies the eye.");
 +        Choice(TEXT("Field of view"), [this](int32 D){
-+            Draft.EyeDegrees=Cycle<int32>({0,65,70,75,80,85,90,95,100,105,110},Draft.EyeDegrees,D);
++            Draft.Gaze.EyeDegrees=Cycle<int32>({0,65,70,75,80,85,90,95,100,105,110},Draft.Gaze.EyeDegrees,D);
 +            Show(Page,Focus);
-+        },Draft.EyeDegrees ? FString::Printf(TEXT("%d°"),Draft.EyeDegrees) : TEXT("Match third person"));
++        },Draft.Gaze.EyeDegrees ? FString::Printf(TEXT("%d°"),Draft.Gaze.EyeDegrees) : TEXT("Match third person"));
 +        Choice(TEXT("Walking motion"), [this](int32 D){
-+            Draft.BobPercent=Cycle<int32>({0,25,50,75,100},Draft.BobPercent,D);
++            Draft.Gaze.BobPercent=Cycle<int32>({0,25,50,75,100},Draft.Gaze.BobPercent,D);
 +            Show(Page,Focus);
-+        },FString::Printf(TEXT("%d%%"),Draft.BobPercent));
++        },FString::Printf(TEXT("%d%%"),Draft.Gaze.BobPercent));
 +        Choice(TEXT("Breathing"), [this](int32 D){
-+            Draft.BreathPercent=Cycle<int32>({0,25,50,75,100},Draft.BreathPercent,D);
++            Draft.Gaze.BreathPercent=Cycle<int32>({0,25,50,75,100},Draft.Gaze.BreathPercent,D);
 +            Show(Page,Focus);
-+        },FString::Printf(TEXT("%d%%"),Draft.BreathPercent));
++        },FString::Printf(TEXT("%d%%"),Draft.Gaze.BreathPercent));
 +        Choice(TEXT("Landing motion"), [this](int32 D){
-+            Draft.LandingPercent=Cycle<int32>({0,25,50,75,100},Draft.LandingPercent,D);
++            Draft.Gaze.LandingPercent=Cycle<int32>({0,25,50,75,100},Draft.Gaze.LandingPercent,D);
 +            Show(Page,Focus);
-+        },FString::Printf(TEXT("%d%%"),Draft.LandingPercent));
++        },FString::Printf(TEXT("%d%%"),Draft.Gaze.LandingPercent));
 +        Add(TEXT("Framing and light"),[this]{ GazePage=0; Show(Page,0); });
 +        Add(TEXT("Reset first person"),[this]{
-+            Draft.EyeDegrees=Draft.BobPercent=Draft.BreathPercent=Draft.LandingPercent=0;
++            Draft.Gaze.EyeDegrees=Draft.Gaze.BobPercent=Draft.Gaze.BreathPercent=Draft.Gaze.LandingPercent=0;
 +            Show(Page,Focus);
 +        });
 +    }
@@ -168,40 +195,37 @@
 +        Title=TEXT("Camera movement");
 +        Detail=TEXT("Reduced motion overrides smoothing, head movement and sprint effects.");
 +        Choice(TEXT("Shoulder"), [this](int32 D){
-+            Draft.Shoulder=Cycle<int32>({-44,-22,0,22,44},Draft.Shoulder,D);
++            Draft.Gaze.Shoulder=Cycle<int32>({-44,-22,0,22,44},Draft.Gaze.Shoulder,D);
 +            Show(Page,Focus);
-+        },FString::Printf(TEXT("%+d cm"),Draft.Shoulder));
++        },FString::Printf(TEXT("%+d cm"),Draft.Gaze.Shoulder));
 +        Choice(TEXT("View transition"), [this](int32 D){
-+            Draft.BlendMs=Cycle<int32>({0,200,300,400,500,750},Draft.BlendMs,D);
++            Draft.Gaze.BlendMs=Cycle<int32>({0,200,300,400,500,750},Draft.Gaze.BlendMs,D);
 +            Show(Page,Focus);
-+        },FString::Printf(TEXT("%d ms"),Draft.BlendMs));
-+        Choice(TEXT("Follow"), [this](int32 D){
-+            Draft.Response=Cycle<int32>({0,1,2},Draft.Response,D);
-+            Show(Page,Focus);
-+        },Draft.Response==0 ? TEXT("Immediate") : Draft.Response==1 ? TEXT("Natural") : TEXT("Soft"));
++        },FString::Printf(TEXT("%d ms"),Draft.Gaze.BlendMs));
++        Add(TEXT("Camera response"),[this]{ GazePage=3; Show(Page,0); });
 +        Choice(TEXT("Pivot height"), [this](int32 D){
-+            Draft.PivotCm=Cycle<int32>({0,15,25,38,48,55,65},Draft.PivotCm,D);
++            Draft.Gaze.PivotCm=Cycle<int32>({0,15,25,38,48,55,65},Draft.Gaze.PivotCm,D);
 +            Show(Page,Focus);
-+        },FString::Printf(TEXT("%d cm"),Draft.PivotCm));
++        },FString::Printf(TEXT("%d cm"),Draft.Gaze.PivotCm));
 +        Choice(TEXT("Sprint field of view"), [this](int32 D){
-+            Draft.SprintFov=Cycle<int32>({0,1,2,3,4},Draft.SprintFov,D);
++            Draft.Gaze.SprintFov=Cycle<int32>({0,1,2,3,4},Draft.Gaze.SprintFov,D);
 +            Show(Page,Focus);
-+        },FString::Printf(TEXT("+%d°"),Draft.SprintFov));
++        },FString::Printf(TEXT("+%d°"),Draft.Gaze.SprintFov));
 +        Choice(TEXT("Look ahead"), [this](int32 D){
-+            Draft.AnticipationCm=Cycle<int32>({0,10,20,30,45,60},Draft.AnticipationCm,D);
++            Draft.Gaze.AnticipationCm=Cycle<int32>({0,10,20,30,45,60},Draft.Gaze.AnticipationCm,D);
 +            Show(Page,Focus);
-+        },FString::Printf(TEXT("%d cm"),Draft.AnticipationCm));
++        },FString::Printf(TEXT("%d cm"),Draft.Gaze.AnticipationCm));
 +        Add(TEXT("Framing and light"),[this]{ GazePage=0; Show(Page,0); });
 +        Add(TEXT("Reset movement"),[this]{
-+            Draft.Shoulder=22; Draft.BlendMs=400; Draft.Response=1;
-+            Draft.PivotCm=38; Draft.SprintFov=Draft.AnticipationCm=0;
++            Draft.Gaze.Shoulder=22; Draft.Gaze.BlendMs=400;
++            Draft.Gaze.PivotCm=38; Draft.Gaze.SprintFov=Draft.Gaze.AnticipationCm=0;
 +            Show(Page,Focus);
 +        });
 +    }
      else
      {
          Title = TEXT("Camera");
-@@ -135,6 +197,11 @@
+@@ -135,6 +220,11 @@
              Draft.DaylightTenths = FMath::Clamp(Draft.DaylightTenths+D,-12,4);
              Show(Page,Focus);
          }, FString::Printf(TEXT("%+.1f EV"), Draft.DaylightTenths*.1f));
@@ -225,7 +249,7 @@
      double Inspect = 90.;
 --- a/Source/UnwrittenLands/Camera/FreeGazeCamera.cpp
 +++ b/Source/UnwrittenLands/Camera/FreeGazeCamera.cpp
-@@ -268,6 +268,25 @@
+@@ -268,6 +268,12 @@
      if (Instrument.IsStale() || (Instrument.IsValid() && (!Instrument->IsRegistered() || Instrument->GetOwner()!=Pawn))) Cancel();
 
      auto* Profile = PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>();
@@ -233,34 +257,23 @@
 +    // per-instance editor adjustments intact between successful applies.
 +    if (Profile && SettingsRevision!=Profile->CameraRevision)
 +    {
-+        SettingsRevision=Profile->CameraRevision;
-+        const auto& User = Profile->Options;
-+        ShoulderCm = float(User.Shoulder);
-+        SwitchSeconds = .001f*User.BlendMs;
-+        LookAheadCm = float(User.AnticipationCm);
-+        HeadMotion = .01f*User.BobPercent;
-+        Breathing = .01f*User.BreathPercent;
-+        Landing = .01f*User.LandingPercent;
-+        EyeFov = float(User.EyeDegrees);
-+        PivotHeightCm = float(User.PivotCm);
-+        SprintDegrees = float(User.SprintFov);
-+        HorizontalRate = User.Response==0 ? 0.f : User.Response==1 ? 22.f : 16.f;
-+        VerticalRate = User.Response==0 ? 0.f : User.Response==1 ? 14.f : 10.f;
-+        RecoveryRate = User.Response==0 ? 0.f : User.Response==1 ? 12.f : 9.f;
++        if (ApplyOptions(Profile->Options.Gaze)) SettingsRevision=Profile->CameraRevision;
 +    }
      const bool Immediate = Profile && Profile->Options.ReducedMotion;
      const double Scale = Profile ? Profile->Options.Distance*.01 : 1.;
      const auto* Boom = Arm.Get();
 --- a/Source/UnwrittenLands/Camera/Tests/GazeProbe.cpp
 +++ b/Source/UnwrittenLands/Camera/Tests/GazeProbe.cpp
-@@ -77,18 +77,28 @@
+@@ -77,18 +77,31 @@
          Draft.ReducedMotion=true;
          Draft.FieldOfView=74;
          Draft.Blur=0;
-+        Draft.EyeDegrees=74;
-+        Draft.Shoulder=-22;
-+        Draft.BreathPercent=25;
-+        Draft.BlendMs=600;
++        Draft.Gaze.EyeDegrees=74;
++        Draft.Gaze.Shoulder=-22;
++        Draft.Gaze.BreathPercent=25;
++        Draft.Gaze.BlendMs=600;
++        Draft.Gaze.Vertical=0;
++        Draft.Gaze.Recenter=2;
          auto& Files = IFileManager::Get();
          if (Step==TEXT("draft"))
          {
@@ -270,7 +283,7 @@
                  Files.FileExists(*(Profile->Directory()/TEXT("Interface.txt"))) ||
                  Profile->Options.Encode()!=Next.Encode()) return false;
              FWayfinderOptions Bad = Draft;
-+            Bad.EyeDegrees=64;
++            Bad.Gaze.EyeDegrees=64;
 +            if (Profile->Apply(Bad) || Profile->Options.Encode()!=Next.Encode()) return false;
 +            Bad=Draft;
              Bad.FieldOfView=120;
@@ -279,6 +292,7 @@
          }
 -        else if (Profile->Options.Encode()!=Draft.Encode()) return false;
 +        else if (Profile->Options.Encode()!=Draft.Encode() || Camera.EyeFov!=74.f ||
++                 Camera.VerticalRate!=0.f || Camera.RecenterRate!=10.f || Camera.HorizontalRate!=22.f ||
 +                 Camera.ShoulderCm!=-22.f || !FMath::IsNearlyEqual(Camera.SwitchSeconds,.6f) ||
 +                 !FMath::IsNearlyEqual(Camera.Breathing,.25f)) return false;
          if (!Profile->Apply(Next)) return false;

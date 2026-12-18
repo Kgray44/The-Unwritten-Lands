@@ -1,4 +1,5 @@
 #include "../../Source/UnwrittenLands/Camera/GazeMotion.h"
+#include "../../Source/UnwrittenLands/Camera/GazeOptions.h"
 #include <cassert>
 #include <cstdio>
 #include <limits>
@@ -7,6 +8,42 @@ using namespace FreeGaze;
 
 int main()
 {
+    {
+        using Options = FreeGaze::FCameraOptions;
+        constexpr Options Defaults;
+        static_assert(Defaults.Valid() && Defaults.FollowRate()==22.f && Defaults.HeightRate()==14.f &&
+            Defaults.RestoreRate()==12.f && Defaults.ReturnRate()==14.f);
+        struct Range { int Options::*Field; int Lo, Hi; };
+        const Range Fields[] = {
+            {&Options::Shoulder,-55,55},{&Options::BlendMs,0,1000},{&Options::Response,0,2},
+            {&Options::BobPercent,0,100},{&Options::SprintFov,0,4},{&Options::AnticipationCm,0,60},
+            {&Options::EyeDegrees,65,110},{&Options::BreathPercent,0,100},{&Options::LandingPercent,0,100},
+            {&Options::PivotCm,0,65},{&Options::Vertical,0,2},{&Options::Recovery,0,2},{&Options::Recenter,0,2}
+        };
+        for (const auto& R : Fields)
+        {
+            Options Draft;
+            for (int Value : {R.Lo-1,R.Lo,R.Hi,R.Hi+1,std::numeric_limits<int>::max(),std::numeric_limits<int>::min()})
+            {
+                Draft.*R.Field = Value;
+                assert(Draft.Valid()==(Value==R.Lo || Value==R.Hi));
+            }
+        }
+        Options Mixed;
+        Mixed.Response=2;
+        Mixed.Vertical=0;
+        Mixed.Recovery=1;
+        Mixed.Recenter=2;
+        assert(Mixed.Valid() && Mixed.FollowRate()==16.f && Mixed.HeightRate()==0.f &&
+               Mixed.RestoreRate()==12.f && Mixed.ReturnRate()==10.f);
+        for (double Dt : {1./30.,1./60.,1./90.,1./120.,1./165.})
+        {
+            Mixed.Recenter=0;
+            assert(ReturnAngle(40.,Dt,Mixed.ReturnRate())==0.);
+            Mixed.Recenter=2;
+            assert(ReturnAngle(12.,Dt,Mixed.ReturnRate())>ReturnAngle(12.,Dt,Defaults.ReturnRate()));
+        }
+    }
     for (double Gap : {.501,.75,1.5,2.})
     {
         assert(KeepLensAfterGap(Gap,0.,true,true));
