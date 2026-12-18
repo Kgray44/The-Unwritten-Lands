@@ -14,7 +14,7 @@ void UIngenuityField::Review(AHorizonController& PC,AIngenuityBench& Bench)
     if (!Automatic || IsEngineExitRequested() || FScreenshotRequest::IsScreenshotRequested()) return;
     auto* Hud=Cast<AWayfinderHUD>(PC.GetHUD());
     if (!Hud || !PC.GetPawn() || !PC.LocalWalkState().bReady) return;
-    const float Now=PC.GetWorld()->GetTimeSeconds();
+    const double Now=PC.GetWorld()->GetTimeSeconds();
     if (Now<ReviewTime) return;
     const auto& M=Bench.Read();
     if (!M.Valid()) { Stop(TEXT("invalid machine")); return; }
@@ -47,7 +47,7 @@ void UIngenuityField::Review(AHorizonController& PC,AIngenuityBench& Bench)
     {
     case 0:
     {
-        PC.SetControlRotation(FRotator(-7.,Bench.GetActorRotation().Yaw+17.,0.));
+        PC.SetControlRotation(FRotator(-7.,Bench.GetActorRotation().Yaw-8.,0.));
         TArray<uint8> Out;
         Ok=M.Parts==4 && M.Gate==0 && Seen.Rows.Num()==28 && !Bench.SavePayload(Seen.World,Out);
         const auto Frame=Bench.GetActorTransform();
@@ -107,10 +107,25 @@ void UIngenuityField::Review(AHorizonController& PC,AIngenuityBench& Bench)
     case 40: Ok=Choose(TEXT("Open")); break;
     case 41: Ok=Choose(TEXT("Inspect machine")); break;
     case 42: Ok=Choose(TEXT("Operate")); break;
-    case 43: Ok=Choose(TEXT("Brake")) && !M.Wind && M.Speed==0. && !M.Gate; break;
+    case 43: Ok=Choose(TEXT("Load clutch")) && M.Unloaded && M.Wind; break;
     case 44: Ok=Choose(TEXT("Back")); break;
-    case 45: Ok=Choose(TEXT("Back")); break;
+    case 45: Ok=Choose(TEXT("Back")); Delay=.7f; break;
     case 46:
+        Ok=M.Unloaded && M.Gate==0 && M.Wind && M.Meter.Electric.GeneratedJ==0.;
+        Photo(TEXT("Freewind"),false);
+        Delay=.65f;
+        break;
+    case 47:
+        Ok=M.Unloaded && M.Gate==0 && M.Wind && M.Meter.Electric.GeneratedJ==0.;
+        Photo(TEXT("Windturn"),false);
+        break;
+    case 48: Ok=Choose(TEXT("Open")); break;
+    case 49: Ok=Choose(TEXT("Inspect machine")); break;
+    case 50: Ok=Choose(TEXT("Operate")); break;
+    case 51: Ok=Choose(TEXT("Brake")) && !M.Wind && M.Speed==0. && !M.Gate; break;
+    case 52: Ok=Choose(TEXT("Back")); break;
+    case 53: Ok=Choose(TEXT("Back")); break;
+    case 54:
     {
         const auto Frame=Bench.GetActorTransform();
         Retire();

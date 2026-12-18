@@ -34,7 +34,7 @@ private:
     bool Stop(const TCHAR* Reason);
 
     int32 ReviewStep=0;
-    float ReviewTime=0.f;
+    double ReviewTime=0.;
     void Review(AHorizonController& PC,AIngenuityBench& Bench);
 #endif
 };

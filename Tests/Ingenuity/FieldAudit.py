@@ -31,7 +31,7 @@ def audit(text, root):
         row = {k:float(v) for k,v in re.findall(r"(\w+)=(\S+)", values)}
         require(all(math.isfinite(v) for v in row.values()) and abs(row["residual_J"]) < 1e-7, name)
         shots[name] = row
-    require(list(shots) == ["Arrival","Readings","Operate","Lanterns","Output","Wind"], "route")
+    require(list(shots) == ["Arrival","Readings","Operate","Lanterns","Output","Wind","Freewind","Windturn"], "route")
     for name in shots:
         files = list(root.rglob("Field-"+name+".png"))
         require(len(files) == 1 and files[0].stat().st_size > 4000, name+" image")
@@ -44,6 +44,11 @@ def audit(text, root):
     require(run["upper_L"] < 900 and min(run["battery_J"],run["watts"],run["rpm"],run["a_W"]) > 0
             and run["a_W"] == run["b_W"], "power path")
     require(wind["wind_mps"] >= 0, "wind unavailable")
+    for label in ("Freewind","Windturn"):
+        row = shots[label]
+        require(row["watts"] == 0 and row["upper_L"] == wind["upper_L"], "unloaded wind")
+        if 3.5 <= row["wind_mps"] < 25:
+            require(row["rpm"] > 0, "rotor failed to turn")
     return shots
 
 

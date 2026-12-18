@@ -96,7 +96,7 @@ bool Survey(UWorld& World,AIsland& Island,ACharacter& Walker,double Yaw,FFooting
     return true;
 }
 
-bool BuildStand(AIngenuityBench& Bench,const FFooting& Site)
+bool BuildStand(AIngenuityBench& Bench,const FFooting& Site,TWeakObjectPtr<UBoxComponent>& Registered)
 {
     auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
     auto* Paint=LoadObject<UMaterialInterface>(nullptr,
@@ -133,6 +133,7 @@ bool BuildStand(AIngenuityBench& Bench,const FFooting& Site)
     Blocker->SetCollisionResponseToChannel(ECC_Camera,ECR_Block);
     Blocker->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
     Blocker->RegisterComponent();
+    Registered=Blocker;
     return Blocker->IsRegistered();
 }
 }
@@ -252,12 +253,17 @@ bool UIngenuityField::Install(AHorizonController& PC,AIsland& Island)
     Bench->SiteDigest=Island.Digest;
     Bench->SampleWorld=Island.WorldId;
     Bench->SetOwner(&PC);
+    TWeakObjectPtr<UBoxComponent> Blocker;
+    if (!IngenuityField::BuildStand(*Bench,Footing,Blocker)) return Stop(TEXT("invalid stand"));
     Bench->ValidateMount=[Device=Stand,Owner=TWeakObjectPtr<AHorizonController>(&PC),
         Pawn=TWeakObjectPtr<ACharacter>(Walker),Site=TWeakObjectPtr<AIsland>(&Island),
         Ground=TWeakObjectPtr<UGenesisTerrain>(Footing.Ground),Place=Footing.Pose,
-        Base=Island.GetActorTransform(),Authored=Island.AuthoredRevision,Version=Island.Recipe.Version]
+        Base=Island.GetActorTransform(),Authored=Island.AuthoredRevision,Version=Island.Recipe.Version,Blocker]
     {
         return Device.IsValid() && Owner.IsValid() && Pawn.IsValid() && Site.IsValid() &&
+            Blocker.IsValid() && Blocker->IsRegistered() && Blocker->GetOwner()==Device.Get() &&
+            Blocker->IsQueryCollisionEnabled() && Blocker->GetCollisionResponseToChannel(ECC_Pawn)==ECR_Block &&
+            Blocker->GetCollisionResponseToChannel(ECC_Camera)==ECR_Block &&
             Ground.IsValid() && Ground->IsRegistered() && Ground->GetOwner()==Site.Get() &&
             Device->Site==Site.Get() && Device->GetOwner()==Owner.Get() && Owner->GetCharacter()==Pawn.Get() &&
             Owner->IsLocalController() && Owner->GetNetMode()==NM_Standalone &&
@@ -265,7 +271,7 @@ bool UIngenuityField::Install(AHorizonController& PC,AIsland& Island)
             Site->AuthoredRevision==Authored && Site->Recipe.Version==Version &&
             Site->GetActorTransform().Equals(Base,.01) && Device->GetActorTransform().Equals(Place,.01);
     };
-    if (!Bench->CanReach(&PC) || !IngenuityField::BuildStand(*Bench,Footing))
+    if (!Bench->CanReach(&PC))
         return Stop(TEXT("invalid mount"));
     for (int32 I=0;I<4;++I)
         if (!Bench->Operate(Ingenuity::Action::Snap)) return Stop(TEXT("assembly failed"));
