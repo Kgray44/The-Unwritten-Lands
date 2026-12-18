@@ -59,3 +59,7 @@ The temporary combined tree `7ebc79f` included #58 `7e9cff0`, #51 `9774aff`, #50
 **FAIL → PASS** · At `29d6fb7` the optional readout requires the matching 092 Meadow implementation, native work record and emitter together. Eight focused tests passed. Combining the 092 placement code with the 091 emitter failed as expected. The original UI diff remains unchanged. Drawing, photographic suppression and live overhead remain **NOT RUN**.
 
 **PASS** · The combined source rehearsal `8aa2659` included Core `f4bdd63`, first-visit analysis `0ab61c3`, #51 `29d6fb7`, #50 `4e84ed2` and #43 `9f2fef9`. It passed 545 current checks across 90 modules, 157 historical checks and five budget simulations. The real 092 proof matched the combined reader. The earlier four-run replay preserved the drift verdict and rejected reversed and duplicate windows.
+
+## 092 · Signed creek triangles
+
+**PASS** · Nine focused checks at `a673330`. Core `bb1d6b0` with the #51 bounds header produced the same UI diff as the 090, 091 and earlier 092 profiles. The reader rejected the new sampler with the earlier emitter. The combined source rehearsal `aabc369` with #61 `983b2d2`, #51 `a673330`, #50 `4e84ed2`, #43 `9f2fef9` and Core `bb1d6b0` passed 550 current tests, 157 historical tests and five budget simulations. Both real crossover series preserved the drift verdict. The patch remains unapplied. **NOT RUN** for an in-game readout, photographic suppression or overhead.
