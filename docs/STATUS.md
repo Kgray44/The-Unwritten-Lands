@@ -1,5 +1,19 @@
 # Genesis delivery log
 
+## Windward 104 · Upstream and downstream · 18 December 2026
+
+### WHAT YOU WILL NOTICE IN THE GAME
+
+- Look into the channel from the ford. Watch a trout against one rock. It can swim past the next feeding spot, turn back upstream or pause against the current. Fish sense approaches where they are swimming. Narrow shallows still limit some groups to short trips.
+- Nearby grass, ferns and flowers begin filling the clearing while the more distant forest floor and shingle are still loading. Original trees and the watershed are unchanged.
+
+### Unreal checks
+
+- PASS Win64 Development Editor b3d49544. In 104-SwimLivingA the same 39.71 m walk as 103-LayerLivingA produced 93 stills including the same 80 frame numbers. Tests/Wildlife/TravelLog.py matched nine individual trout with at least eight common seconds of observations. Median horizontal span rose from 2.87 to 5.53 m. The longest rose from 4.58 to 10.77 m. These are maximum separations between observed positions, not distances travelled.
+- PASS 104-ReachA. An editor camera above the creek followed one shoal in place for 18 simulation seconds. All 216 sampled frames decoded. The six extreme points on each of three submitted meshes were checked 108 times. Smallest bed and surface clearances were 13.671 and 3.946 cm. This samples one shoal, not all terrain or every frame.
+- PASS initial planting. Fescue appeared in the log at frame 26 and ferns at 31, previously 128 and 117. All 18 groups completed at 139 versus 137 previously. Total 17,681 decorative instances, 7,666 original query trees. No overall load time claim. A branch can still fill the camera when backing through the clearing in either build.
+- Packaged 103 also passed a second ordinary Windows walk over 22.87 m with held free look and two V switches. Both returned to the original heading. Windows 104 and network checks remain separate.
+
 ## Windward 103 · From spring to sea · 18 December 2026
 
 ### WHAT YOU WILL NOTICE IN THE GAME
