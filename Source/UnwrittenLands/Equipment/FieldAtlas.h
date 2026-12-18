@@ -29,6 +29,19 @@ struct FFrame
 };
 constexpr int32 MaxEdge=512;
 
+// Image identity from a single bounded read. A quick photo has no receipt.
+// Metadata, pins and wall frames still require their own verified match.
+struct FPreview
+{
+    FFrame Frame;
+    FIntPoint OriginalSize;
+    FBlake3Hash Hash;
+};
+
+// Same worker and selection rules as LoadFrame. Only a numeric screenshot
+// leaf under the current local album is accepted.
+TOptional<FPreview> LoadPreview(const FString& Leaf,const std::atomic<bool>* Cancel=nullptr);
+
 // Worker only, one outstanding decode per local viewer. Caller checks selection
 // and generation again on the game thread before uploading or displaying.
 TOptional<FFrame> LoadFrame(const FFieldPrint& Print,const FString& Leaf,const FBlake3Hash& Hash,

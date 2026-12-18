@@ -32,6 +32,8 @@ struct FPreview
     TArray64<uint8> RawData;
     FIntPoint CentreSize=FIntPoint::ZeroValue;
     TArray64<uint8> Centre;
+    bool DiscoverSize=false;
+    FIntPoint OriginalSize=FIntPoint::ZeroValue;
     int32 Edge=640;
     bool IncludeCentre=true;
     bool Marked=false;
@@ -55,7 +57,13 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit
         FMemory::Memcmp(Data.GetData()+Data.Num()-sizeof End,End,sizeof End) ||
         Data[24]!=8 || (Data[25]!=2 && Data[25]!=6)) return false;
     auto Word=[&](int I){return (uint32(Data[I])<<24)|(uint32(Data[I+1])<<16)|(uint32(Data[I+2])<<8)|Data[I+3];};
-    if (Word(16)!=uint32(Size.X) || Word(20)!=uint32(Size.Y)) return false;
+    const uint32 Width=Word(16),Height=Word(20);
+    if (!Width || !Height || Width>8192 || Height>8192 || uint64(Width)*Height>9*1024*1024) return false;
+    // Only the unbound album picker discovers dimensions from the header.
+    // Captures and receipt-bound reads must match their expected size.
+    if (Preview && Preview->DiscoverSize && !Expected && Size==FIntPoint::ZeroValue)
+        Size=FIntPoint(int32(Width),int32(Height));
+    if (Width!=uint32(Size.X) || Height!=uint32(Size.Y)) return false;
     Hash=FBlake3::HashBuffer(Data.GetData(),Data.Num());
     if ((Expected && *Expected!=Hash) || (Cancel && Cancel->load())) return false;
     FImage Image;
@@ -81,6 +89,7 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit
         const int32 W=FMath::Max(1,FMath::RoundToInt(Scale*Size.X));
         const int32 H=FMath::Max(1,FMath::RoundToInt(Scale*Size.Y));
         if (Image.Format!=ERawImageFormat::BGRA8 || Image.RawData.Num()!=int64(Size.X)*Size.Y*4) return false;
+        Preview->OriginalSize=Size;
         Preview->SizeX=W;
         Preview->SizeY=H;
         Preview->RawData.SetNumUninitialized(int64(W)*H*4);
@@ -115,22 +124,50 @@ TOptional<FieldAtlas::FPin> FieldAtlas::Pin(const FFieldPrint& Print,const FStri
     return FPin{Print.PhotoId,Print.Position,float(FRotator::ClampAxis(Print.Rotation.Yaw)),Print.Utc};
 }
 
-TOptional<FieldAtlas::FFrame> FieldAtlas::LoadFrame(const FFieldPrint& Print,const FString& Leaf,
-    const FBlake3Hash& Hash,const std::atomic<bool>* Cancel)
+namespace FieldPrint
 {
-    if (IsInGameThread() || (Cancel && Cancel->load()) || Print.JournalCaption(Leaf,Hash).IsEmpty() ||
+static bool NumericLeaf(const FString& Leaf)
+{
+    if (Leaf.Len()<15 || Leaf.Len()>26 || !Leaf.StartsWith(TEXT("ScreenShot")) ||
+        !Leaf.EndsWith(TEXT(".png"))) return false;
+    for (int32 I=10; I<Leaf.Len()-4; ++I)
+        if (Leaf[I]<'0' || Leaf[I]>'9') return false;
+    return true;
+}
+
+static TOptional<FieldAtlas::FPreview> PreviewLeaf(const FString& Leaf,FIntPoint Size,
+    const FBlake3Hash* Expected,const std::atomic<bool>* Cancel)
+{
+    if (IsInGameThread() || (Cancel && Cancel->load()) || !NumericLeaf(Leaf) ||
         FPaths::GetCleanFilename(Leaf)!=Leaf) return {};
-    FieldPrint::FPreview Small;
-    Small.Edge=MaxEdge;
+    FPreview Small;
+    Small.DiscoverSize=!Expected;
+    Small.Edge=FieldAtlas::MaxEdge;
     Small.IncludeCentre=false;
     FBlake3Hash Checked{};
     FieldKit::PrintHistogram Unused;
     double ReadAt=0.;
     const FString Path=FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir()/Leaf);
-    if (!FieldPrint::Verify(Path,Print.Pixels,Checked,Unused,ReadAt,&Small,&Hash,Cancel) ||
+    if (IFileManager::Get().IsSymlink(*Path) ||
+        !Verify(Path,Size,Checked,Unused,ReadAt,&Small,Expected,Cancel) ||
         (Cancel && Cancel->load())) return {};
     for (int64 I=3; I<Small.RawData.Num(); I+=4) Small.RawData[I]=255;
-    return FFrame{FIntPoint(Small.SizeX,Small.SizeY),MoveTemp(Small.RawData)};
+    return FieldAtlas::FPreview{{FIntPoint(Small.SizeX,Small.SizeY),MoveTemp(Small.RawData)},Small.OriginalSize,Checked};
+}
+}
+
+TOptional<FieldAtlas::FPreview> FieldAtlas::LoadPreview(const FString& Leaf,const std::atomic<bool>* Cancel)
+{
+    return FieldPrint::PreviewLeaf(Leaf,FIntPoint::ZeroValue,nullptr,Cancel);
+}
+
+TOptional<FieldAtlas::FFrame> FieldAtlas::LoadFrame(const FFieldPrint& Print,const FString& Leaf,
+    const FBlake3Hash& Hash,const std::atomic<bool>* Cancel)
+{
+    if (IsInGameThread() || Print.JournalCaption(Leaf,Hash).IsEmpty()) return {};
+    auto Preview=FieldPrint::PreviewLeaf(Leaf,Print.Pixels,&Hash,Cancel);
+    if (!Preview) return {};
+    return MoveTemp(Preview->Frame);
 }
 
 TArray64<uint8> FFieldPrint::ImageOnlyCopy(const FString& Album) const
@@ -149,13 +186,10 @@ TArray64<uint8> FFieldPrint::ImageOnlyCopy(const FString& Album) const
 FString FFieldPrint::JournalCaption(const FString& Selected,const FBlake3Hash& SelectedHash) const
 {
     if (!PhotoId.IsValid() || ImageHash.IsZero() || ImageHash!=SelectedHash ||
-        !Filename.Equals(Selected,ESearchCase::CaseSensitive) || Filename.Len()<15 || Filename.Len()>26 ||
-        !Filename.StartsWith(TEXT("ScreenShot")) || !Filename.EndsWith(TEXT(".png")) ||
+        !Filename.Equals(Selected,ESearchCase::CaseSensitive) || !FieldPrint::NumericLeaf(Filename) ||
         !Lens.Valid() || !FMath::IsNearlyEqual(float(Lens.Degrees()),HorizontalFov,.05f) ||
         Pixels.X<=0 || Pixels.Y<=0 || Pixels.X>8192 || Pixels.Y>8192 || int64(Pixels.X)*Pixels.Y>9*1024*1024 ||
         Position.ContainsNaN() || Rotation.ContainsNaN() || Utc.GetTicks()<=0) return {};
-    for (int32 I=10; I<Filename.Len()-4; ++I)
-        if (Filename[I]<'0' || Filename[I]>'9') return {};
     const FString White=Lens.Kelvin ? FString::Printf(TEXT("   %d K"),Lens.Kelvin) : FString();
     const FString Timed=IntegratedSamples>1 && IntegratedSeconds>0. ? FString::Printf(TEXT("   %.1f s blend"),IntegratedSeconds) : FString();
     const FString Caption=FString::Printf(TEXT("%s   ·   %.0f°   ·   bearing %03d°   ·   %.0f mm   f/%.1f   %.2f m   %+.1f EV%s%s"),

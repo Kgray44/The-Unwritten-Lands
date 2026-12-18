@@ -92,6 +92,13 @@ void Reopen(const UWorld* World)
             if (!Image || Image->Size.X<1 || Image->Size.Y<1 || FMath::Max(Image->Size.X,Image->Size.Y)>FieldAtlas::MaxEdge ||
                 Image->BGRA.Num()!=int64(Image->Size.X)*Image->Size.Y*4) return;
             for (int64 I=3; I<Image->BGRA.Num(); I+=4) if (Image->BGRA[I]!=255) return;
+            const auto Preview=FieldAtlas::LoadPreview(Leaf);
+            if (!Preview || Preview->Hash!=Digest || Preview->OriginalSize!=Parsed->Pixels ||
+                Preview->Frame.Size!=Image->Size || Preview->Frame.BGRA!=Image->BGRA ||
+                FieldAtlas::LoadPreview(Leaf,&Stop) || FieldAtlas::LoadPreview(TEXT("../")+Leaf) ||
+                FieldAtlas::LoadPreview(TEXT("ScreenShot.png")) || FieldAtlas::LoadPreview(TEXT("ScreenShot-1.png"))) return;
+            UE_LOG(LogTemp,Display,TEXT("FIELD_PREVIEW samePixels=1 sameHash=1 size=%dx%d"),
+                Preview->OriginalSize.X,Preview->OriginalSize.Y);
             UE_LOG(LogTemp,Display,TEXT("FIELD_ATLAS verified=1 world=1 surveyed=1 staleRejected=1 cancelled=1 size=%dx%d"),
                 Image->Size.X,Image->Size.Y);
         }
