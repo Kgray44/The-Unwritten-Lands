@@ -13,6 +13,7 @@
 #include "Containers/Ticker.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Layout/Children.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 #include "InputKeyEventArgs.h"
@@ -1350,6 +1351,34 @@ bool AWayfinderHUD::ReviewStep(float)
         ++ReviewIndex;
         return true;
     }
+    if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderSaved")))
+    {
+        if (!FParse::Param(FCommandLine::Get(),TEXT("SaveToUserDir")) || !Session->Preferences.IsValid()) return Fail();
+        switch (ReviewIndex)
+        {
+        case 0:
+            if (Session->Preferences->Options.Master!=95 || !Session->Preferences->Options.HighContrast ||
+                !Go(TEXT("Settings"))) return Fail();
+            Key(EKeys::Right);
+            if (!Focused(EFieldPage::Settings,TEXT("Master volume")) || Menu->Rows[Menu->Focus].Value!=TEXT("95%")) return Fail();
+            break;
+        case 1: Shot(TEXT("SavedQuick")); break;
+        case 2:
+            Key(EKeys::Escape);
+            if (!Go(TEXT("The Explorer’s Journal"))) return Fail();
+            break;
+        case 3:
+            if (!Menu || !Menu->LatestEntry().StartsWith(TEXT("Windward")) || !Menu->LatestEntry().Contains(TEXT("Rain "))) return Fail();
+            Shot(TEXT("SavedJournal"));
+            break;
+        case 4:
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS restart settings and field note"));
+            FPlatformMisc::RequestExit(false);
+            return false;
+        }
+        ++ReviewIndex;
+        return true;
+    }
     if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderLibrary")))
     {
         if (!FParse::Param(FCommandLine::Get(),TEXT("SaveToUserDir"))) return Fail();
@@ -1392,11 +1421,37 @@ bool AWayfinderHUD::ReviewStep(float)
             Shot(TEXT("Quick"));
             break;
         case 2:
+        {
+            // Exercise the rendered Slate slider without touching the desktop
+            // pointer. Use real widget geometry and the real press delegate.
+            auto FindSlider=[](auto&& Self,SWidget& Node)->SWidget*{
+                if (Node.GetType()==FName(TEXT("SSlider"))) return &Node;
+                auto* Children=Node.GetChildren();
+                for (int32 I=0;Children && I<Children->Num();++I)
+                    if (auto* Found=Self(Self,Children->GetChildAt(I).Get())) return Found;
+                return nullptr;
+            };
+            auto* Slider=FindSlider(FindSlider,*Menu);
+            if (!Slider || Slider->GetCachedGeometry().GetLocalSize().X<10.) return Fail();
+            const auto Geometry=Slider->GetCachedGeometry();
+            const FVector2D AtCentre=Geometry.GetAbsolutePositionAtCoordinates(FVector2D(.5,.5));
+            const TSet<FKey> LeftButtons={EKeys::LeftMouseButton}, RightButtons={EKeys::RightMouseButton};
+            const FPointerEvent Press(0,AtCentre,AtCentre,LeftButtons,EKeys::LeftMouseButton,0.f,FModifierKeysState());
+            if (!Slider->OnMouseButtonDown(Geometry,Press).IsEventHandled() ||
+                Menu->Rows[Menu->Focus].Value!=TEXT("50%")) return Fail();
+            const FPointerEvent BackPress(0,AtCentre,AtCentre,RightButtons,EKeys::RightMouseButton,0.f,FModifierKeysState());
+            if (!Menu->OnMouseButtonDown(Menu->GetCachedGeometry(),BackPress).IsEventHandled() ||
+                !Focused(EFieldPage::Confirm,TEXT("Cancel"))) return Fail();
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Settings,TEXT("Master volume")) || Menu->Rows[Menu->Focus].Value!=TEXT("50%") ||
+                !Go(TEXT("Cancel"))) return Fail();
+            Key(EKeys::Right);
             Key(EKeys::Left);
             if (Menu->Rows[Menu->Focus].Value!=TEXT("95%") || Profile->Options.Master==95) return Fail();
             Key(EKeys::PageDown);
             if (!Focused(EFieldPage::Confirm,TEXT("Cancel"))) return Fail();
             break;
+        }
         case 3: Shot(TEXT("Protect")); break;
         case 4:
             Key(EKeys::Escape);
