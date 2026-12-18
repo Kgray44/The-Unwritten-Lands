@@ -7,9 +7,9 @@ import unreal as u
 from GenesisPlayer import player_launched
 
 args = set(u.SystemLibrary.get_command_line().split())
-assert {"-FreeGaze", "-WaymarkTest", "-GazeSeat", "-ExplorerCourse", "-RenderOffscreen",
+assert {"-FreeGaze", "-WaymarkTest", "-GazeSeat", "-GazeProbe", "-RenderOffscreen",
         "-unattended", "-Deterministic", "-benchmark", "-fps=24"} <= args
-assert not args.intersection({"-Embodiment", "-ClassicWalker"})
+assert not args.intersection({"-Embodiment", "-ClassicWalker", "-ExplorerCourse"})
 gs = u.GameplayStatics
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
@@ -57,6 +57,10 @@ def tick(dt):
             half = capsule.get_scaled_capsule_half_height()
             radius = capsule.get_scaled_capsule_radius()
             pc.get_hud().set_editor_property("show_hud",False)
+            u.SystemLibrary.execute_console_command(world,"FreeGaze.Check seatFloor",pc)
+            floor,=gs.get_all_actors_with_tag(world,"GazeFixture")
+            centre,extent=floor.get_actor_bounds(True)
+            assert abs(centre.z+extent.z-16000.)<.01 and extent.x>=2000.
             # Place once on the flat, disposable course before recording anything.
             pawn.set_actor_location(u.Vector(2000.,18000.,16000.+half+5.),False,True)
             pawn.set_actor_rotation(u.Rotator(yaw=0.),False)

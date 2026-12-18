@@ -17,6 +17,22 @@ third=mode in ("trail","rigid")
 inspect = "-GazeInspect" in args
 assert not inspect or mode=="full"
 film = "-GazeFilm" in args
+crown = "-GazeCrown" in args
+assert not crown or (third and not film)
+vertical = "-GazeHeight" in args
+assert not vertical or crown
+branch = None
+if "-GazeNeedles" in args:
+    import runpy
+    from pathlib import Path
+    assert crown and mode=="trail" and not vertical
+    helper=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))/"Tests/FreeGaze/GazeBranchTrial.py"
+    try:
+        branch=runpy.run_path(str(helper))["prepare"](args)
+    except Exception:
+        u.SystemLibrary.quit_editor()
+        raise
+distances = (325,270,225,190,150,325)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
@@ -30,6 +46,8 @@ shots = 0
 def finish(state):
     global done, deadline
     done = True
+    if branch:
+        branch.restore()
     u.log(f"GAZE_STEPS {state} mode={mode} frames={frame} shots={shots}")
     deadline = time.monotonic()+8
     if level.is_in_play_in_editor():
@@ -39,6 +57,27 @@ def finish(state):
 def ease(t):
     t = max(0., min(1., t))
     return t*t*(3.-2.*t)
+
+
+def tree_transforms(world, origin):
+    # Diagnostic only. Record actual exposed instance transforms once.
+    island=gs.get_actor_of_class(world,u.Island)
+    count=0
+    for batch in island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent):
+        mesh=batch.get_editor_property("static_mesh")
+        if not mesh or mesh.get_name() not in ("SM_Fir","SM_FirRange","SM_FirNanite"):
+            continue
+        for i in batch.get_instances_overlapping_sphere(origin,850.,True):
+            t=batch.get_instance_transform(i,True)
+            p=t.translation-origin
+            if p.length()>850.:
+                continue
+            q=t.rotation
+            s=t.scale3d
+            count+=1
+            u.log(f"GAZE_FIR {mesh.get_name()} {i} "+" ".join(f"{v:.7f}" for v in (
+                p.x,p.y,p.z,q.x,q.y,q.z,q.w,s.x,s.y,s.z)))
+    assert count>0
 
 
 def tick(dt):
@@ -80,6 +119,42 @@ def tick(dt):
             pc.get_hud().set_editor_property("show_hud",False)
             if not third:
                 pc.toggle_view()
+        if branch:
+            branch.update(world,pawn,frame)
+        if crown and frame>=720:
+            leg,j=divmod(frame-720,90)
+            if leg==len(distances):
+                assert shots==54+len(distances)*9
+                finish("PASS")
+                return
+            distance=distances[leg]
+            if frame==720:
+                tree_transforms(world,pawn.get_actor_location())
+            if j==0:
+                if vertical:
+                    # Test a vertical offset on this disposable PIE modifier.
+                    # Keep the original arm and both horizontal axes intact.
+                    rig=cam.find_camera_modifier_by_class(u.FreeGazeCamera)
+                    assert rig
+                    offset=38.+(distance-325)*math.sin(math.radians(75.))
+                    rig.set_editor_property("pivot_height_cm",offset)
+                    assert abs(rig.get_editor_property("pivot_height_cm")-offset)<.001
+                    u.log(f"GAZE_CROWN_VERTICAL leg={leg} shift={offset-38.:.4f}")
+                cmd("FreeGaze.Check crown"+str(325 if vertical else distance))
+                pc.set_control_rotation(u.Rotator(yaw=turn_start,pitch=-75.))
+            if 55<=j<=80:
+                pc.set_control_rotation(u.Rotator(yaw=turn_start-90.*ease((j-55)/25.),pitch=-75.))
+            if 56<=j<=80 and (j-56)%3==0:
+                eye=cam.get_camera_location()-pawn.get_actor_location()
+                aim=cam.get_camera_rotation()
+                assert abs(aim.pitch+75.)<.01 and abs(aim.roll)<.01
+                assert abs(cam.get_fov_angle()-90.)<.01 and pawn.get_velocity().length()<.01
+                u.log(f"GAZE_CROWN {leg} {j} {distance} {aim.yaw:.4f} "
+                      f"{eye.x:.4f} {eye.y:.4f} {eye.z:.4f}")
+                cmd("Shot")
+                shots+=1
+            frame+=1
+            return
         if frame==720:
             assert shots==(600 if film else 0)
             finish("PASS")
@@ -117,7 +192,7 @@ def tick(dt):
                 float(pawn.character_movement.is_moving_on_ground()),
                 aim.pitch,aim.yaw,aim.roll,cam.get_fov_angle(),delta.x,delta.y,delta.z,
                 pawn.get_actor_rotation().yaw,gs.get_time_seconds(world),*bones)))
-            if film and 120<=frame<720:
+            if (film and 120<=frame<720) or (crown and 666<=frame<720):
                 cmd("Shot")
                 shots+=1
             # Begin at rest. Look down at the boots, lift to the horizon,

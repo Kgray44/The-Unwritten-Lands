@@ -56,7 +56,7 @@ FAIL FG-Loop1, separate -game processes on loopback with NullRHI. Both logged si
 
 PASS Motion.cpp at d99b40b5f1717785cf6b9fa1894da159cff65335. Each control was exercised at 0, 25, 50, 75 and 100% with the other two off, at 30/60/90/120/165 Hz. Each response increased strictly. The effort envelope persisted through the stop and returned to within 0.005 of rest after 16 simulated seconds.
 
-NOT RUN separate-process retest. FG-LoopClose and FG-LoopDrain both returned 75 before compilation. Rebuild the test-only harness and repeat under the shared lease. No change to the player runtime after f488531.
+PASS on [the subsequent integration retest](091.md). The original attempts FG-LoopClose and FG-LoopDrain both returned 75 before compilation. The rebuilt harness completed both processes in FG-NewPair under the shared lease. No change to the player runtime after f488531.
 
 ## Limits and rollback
 
