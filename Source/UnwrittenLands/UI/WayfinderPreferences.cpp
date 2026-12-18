@@ -97,6 +97,15 @@ void UWayfinderPreferences::ReadProfile()
     CanWriteFPS = !Files.FileExists(*Counter) || (Files.FileSize(*Counter)==1 &&
         FFileHelper::LoadFileToString(Value,*Counter) && (Value==TEXT("0") || Value==TEXT("1")));
     ShowFPS = CanWriteFPS && Value==TEXT("1");
+#if WITH_EDITOR
+    if (GetWorld() && GetWorld()->WorldType == EWorldType::PIE &&
+        (FParse::Param(FCommandLine::Get(),TEXT("GazeTempo")) || FParse::Param(FCommandLine::Get(),TEXT("FrameAudit"))))
+    {
+        // Compare stock and trial defaults without recording any player preferences.
+        const bool Defaults = CanWrite && !ShowFPS && Options.Encode()==FWayfinderOptions{}.Encode();
+        UE_LOG(LogTemp,Display,TEXT("GAZE_PROFILE trial=%d defaults=%d"),int(FWayfinderOptions::GazeTrial()),int(Defaults));
+    }
+#endif
     ApplyAudio();
 }
 

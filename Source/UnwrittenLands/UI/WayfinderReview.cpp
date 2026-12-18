@@ -160,7 +160,8 @@ bool AWayfinderHUD::ReviewStep(float)
             Shot(TEXT("GazeFraming"));
             break;
         case 1:
-            if (!Go(TEXT("Camera movement")) || !Go(TEXT("Shoulder"))) return Fail();
+            if (!Focused(EFieldPage::Camera,TEXT("Cancel")) ||
+                !Go(TEXT("Camera movement")) || !Go(TEXT("Shoulder"))) return Fail();
             Key(EKeys::Escape);
             if (!Go(TEXT("Switch perspective")) || !PC->LocalWalkState().bFirstPerson ||
                 !Focused(EFieldPage::Camera,TEXT("Switch perspective"))) return Fail();

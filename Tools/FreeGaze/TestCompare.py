@@ -37,6 +37,7 @@ class SessionTests(unittest.TestCase):
     def test_tempo_is_distinct(self):
         log = Mock()
         tempo = (self.log.split("GENESIS_PIE")[0]+"GENESIS_ISLAND digest=84252641\n"
+                 +"GAZE_PROFILE trial=0 defaults=1\n"
                  +"GAZE_TEMPO viewport=800x600 tuning=(90,0)\n"*2
                  +"GAZE_TEMPO PASS x_cm=3000.0 y_cm=450.5 peak_vx=760.0 walk=380.0 strafe=380.0 switches=8 close=4 yaw=15\n")
         log.read_text.return_value = tempo
@@ -45,7 +46,9 @@ class SessionTests(unittest.TestCase):
             session(tempo)
         with self.assertRaises(ValueError):
             session(self.log, True)
-        for bad in (tempo.replace("close=4","close=3"), tempo.replace("800","801",1),
+        for bad in (tempo.replace("trial=0","trial=1"), tempo.replace("defaults=1","defaults=0"),
+                    tempo+"GAZE_PROFILE trial=0 defaults=1", tempo.replace("GAZE_PROFILE","OTHER"),
+                    tempo.replace("close=4","close=3"), tempo.replace("800","801",1),
                     tempo+"Tracing Screenshot", tempo+"-FreeGaze", tempo.replace("760.0","380.0")):
             log.read_text.return_value = bad
             with self.assertRaises(ValueError):

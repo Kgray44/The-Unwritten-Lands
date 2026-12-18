@@ -158,7 +158,7 @@ void SWayfinderMenu::OptionsPage()
             Draft.Gaze.LandingPercent=Cycle<int32>({0,25,50,75,100},Draft.Gaze.LandingPercent,D);
             Show(Page,Focus);
         },FString::Printf(TEXT("%d%%"),Draft.Gaze.LandingPercent));
-        Add(TEXT("Framing and light"),[this]{ Back(); });
+        Add(TEXT("Back to Camera"),[this]{ Back(); });
         Add(TEXT("Reset first person"),[this]{
             Draft.Gaze.EyeDegrees=Draft.Gaze.BobPercent=Draft.Gaze.BreathPercent=Draft.Gaze.LandingPercent=0;
             Show(Page,Focus);
@@ -189,7 +189,7 @@ void SWayfinderMenu::OptionsPage()
             Draft.Gaze.AnticipationCm=Cycle<int32>({0,10,20,30,45,60},Draft.Gaze.AnticipationCm,D);
             Show(Page,Focus);
         },FString::Printf(TEXT("%d cm"),Draft.Gaze.AnticipationCm));
-        Add(TEXT("Framing and light"),[this]{ Back(); });
+        Add(TEXT("Back to Camera"),[this]{ Back(); });
         Add(TEXT("Reset movement"),[this]{
             Draft.Gaze.Shoulder=22; Draft.Gaze.BlendMs=400;
             Draft.Gaze.PivotCm=38; Draft.Gaze.SprintFov=Draft.Gaze.AnticipationCm=0;

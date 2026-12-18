@@ -60,7 +60,7 @@ def verify():
 
 
 def tick(dt):
-    global frame, first
+    global frame, first, finder_start
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() >= deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -117,11 +117,13 @@ def tick(dt):
                 cmd("Input.+key LeftShift")
             if frame == 827:
                 assert not gear.near_body and samples[frame][3] > 730 and samples[frame][1] > 113
+                finder_start = gs.get_time_seconds(world)
                 cmd("FreeGaze.Check finder")
-            if 830 <= frame <= 842:
-                # Even while paused at sprint speed, the menu owns projection.
+            if 828 <= frame <= 842:
+                # The finder resumes simulation while sprint speed falls off.
                 assert abs(samples[frame][1]-42.) < .1, (frame, samples[frame])
             if frame == 842:
+                assert gs.get_time_seconds(world) > finder_start+.15
                 u.log(f"GAZE_FINDER sprint={samples[827][1]:.3f} view={samples[842][1]:.3f}")
                 cmd("FreeGaze.Check close")
                 cmd("Input.-key LeftShift")

@@ -58,6 +58,9 @@ def check_capture(source, record):
 
 def check_log(log, trial, tempo=False):
     text = log.read_text(encoding="utf-8", errors="replace")
+    profiles = re.findall(r"GAZE_PROFILE trial=(\d+) defaults=(\d+)", text)
+    if profiles != [(str(int(trial)), "1")]:
+        raise ValueError("Require one PIE player with default preferences for the intended camera")
     prefix = "GAZE_TEMPO" if tempo else "GAZE_SPRINT"
     entries = re.findall(prefix+r" (viewport=\d+x\d+ tuning=\([^\r\n]+\))", text)
     if len(entries) != 2 or len(set(entries)) != 1:
