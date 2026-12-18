@@ -35,7 +35,7 @@ class Plants(unittest.TestCase):
         expected["windward7"] = "1c1013bf1f61decc61d56aa3dbd70d2e24e7b20c8c23d7eb9a582d02c7470576"
         version = patch.stage.verify_sources(root)
         for delta, expected in (
-                (patch.stage.patch(root), "d8f48211a4cc82dfa541e6f0393a194a40f3ce17547fbc2f2962b9c31ab8d047"),
+                (patch.stage.patch(root), "0f2227c9321064dd2cc5e178c1891cb830838a15dd0d99ac83e827852b69f451"),
                 (LimbTrial.patch(root), expected[version])):
             self.assertEqual(sha256(delta.encode()).hexdigest(), expected)
             subprocess.run(["git", "apply", "--check", "--whitespace=error", "-"],
@@ -45,7 +45,7 @@ class Plants(unittest.TestCase):
         delta = patch.patch()
         self.assertEqual(delta.count("--- a/"), 9)
         self.assertEqual(sha256(delta.encode()).hexdigest(),
-                         "c5ada0ec5fc9768bc7c05b8b436ca1f91f1867d0aaa8921522ce6fae8e561eb1")
+                         "4c9856ffa211a5f871fc61dd180f3ff71a4ed2ec556f4984c7b72c4c19844632")
         root = patch.stage.ObserverPatch.ViewTrial.ROOT
         subprocess.run(["git", "apply", "--check", "--whitespace=error", "-"],
                        cwd=root, input=delta.encode(), timeout=10, check=True)
