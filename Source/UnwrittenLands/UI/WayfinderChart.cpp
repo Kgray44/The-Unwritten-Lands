@@ -2,6 +2,7 @@
 #if WAYFINDER_HAS_JOURNEY
 #include "../Exploration/ExplorerJourney.h"
 #include "../Equipment/FieldCamera.h"
+#include "Containers/StringConv.h"
 #include "GameFramework/Character.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
@@ -684,7 +685,7 @@ void SWayfinderMenu::Survey()
     }
     if (!Book.Order.IsEmpty())
     {
-        Choice(TEXT("Discovery"),[this,Current](int32 D){
+        auto Locate=[this,Current,Picker=Rows.Num()](int32 D){
             auto* Live=Current();
             if (!Live || Live->Book.Order.IsEmpty()) return;
             const auto Id=Cycle(Live->Book.Order,PhotoOnly ? FGuid() : Live->Selected,D);
@@ -694,8 +695,18 @@ void SWayfinderMenu::Survey()
                 Centre=FVector2D(Live->Book.Places[Id].At);
             }
             SurveyStatus.Reset();
-            Show(Page,Focus);
-        },Place ? Place->Text.Left(20) : FString(TEXT("Choose")));
+            Show(Page,Picker);
+        };
+        const bool Many=Book.Order.Num()>1;
+        FString PlaceLabel=Place ? TEXT("Centre on place") : TEXT("Choose");
+        if (Place && Many)
+        {
+            PlaceLabel=Place->Text;
+            if (PlaceLabel.Len()>16)
+                PlaceLabel=PlaceLabel.Left(StringConv::IsHighSurrogate(PlaceLabel[14]) ? 14 : 15)+TEXT("…");
+        }
+        Add(TEXT("Discovery"),[Locate]{ Locate(0); },PlaceLabel);
+        if (Many) Rows.Last().Change=Locate;
     }
     if (Place && !Book.ReadOnly)
     {
@@ -773,25 +784,10 @@ void SWayfinderMenu::Survey()
     }
     Add(TEXT("Back"),[this]{ Back(); });
     Detail=SurveyStatus.IsEmpty() ? J->Summary() : SurveyStatus;
-    Detail+=FString::Printf(TEXT("\nPan with %s or the right stick. Click to centre. Scroll to zoom here."),
+    Detail+=FString::Printf(TEXT("\n%s or right stick to pan. Click to centre. Scroll to zoom."),
         *FPanKeys(Session->PC.Get()).Label());
+    if (Book.Order.Num()>1) Detail+=TEXT("\nPgUp / PgDn   or   LB / RB   Change discovery");
 
-    FString Reading=TEXT("Your position is marked by a cross. Start an expedition to trace a walk.");
-    if (Place)
-    {
-        const auto* Visit=Book.LastVisit.Find(J->Selected);
-        const auto& Seen=Visit && Book.Entries.IsValidIndex(*Visit) ? Book.Entries[*Visit] : *Place;
-        Reading=FString::Printf(TEXT("%s    ·    %s\nLast visit     %+.1f m"),
-            *Place->Text.Left(30),*J->Direction(Place->At),Seen.At.Z);
-        if (Seen.HasWeather) Reading+=FString::Printf(TEXT("    ·    Wind %.1f m/s    ·    Rain %.0f%%"),Seen.Wind.Size(),Seen.Rain*100.f);
-        if (Records && !Records->IsEmpty())
-        {
-            const auto& Note=Book.Entries[Records->Last()].Text;
-            Reading+=TEXT("\n")+Note.Left(48)+(Note.Len()>48 ? TEXT("…") : TEXT(""));
-        }
-    }
-    else if (PhotoOnly) Reading=TEXT("Camera position\nThis photograph has no linked discovery.");
-    else if (J->HasTrip()) Reading=TEXT("Record your first place to add a name, note or photograph.");
     const bool High=Session->Preferences->Options.HighContrast;
     const auto Paper=High ? FLinearColor::Black : Colour(242,232,205);
     auto Label=[High](const FString& Text,int Size,bool Accent=false){
@@ -799,6 +795,33 @@ void SWayfinderMenu::Survey()
             .ColorAndOpacity(Accent ? Red(High) : Ink(High))
             .Font(FCoreStyle::GetDefaultFontStyle(Accent ? "Bold" : "Regular",Size));
     };
+    const auto Caption=SNew(SVerticalBox);
+    FString Reading=TEXT("Your position is marked by a cross. Start an expedition to trace a walk.");
+    if (Place)
+    {
+        // The direction refers to the recorded location, while the weather
+        // below belongs to the most recent visit. Keep the full place name.
+        Caption->AddSlot().AutoHeight().Padding(0,0,0,6)
+        [ SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().VAlign(VAlign_Center).Padding(0,0,14,0)
+            [ SNew(STextBlock).Text(FText::FromString(Place->Text)).WrapTextAt(376)
+                .WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping)
+                .ColorAndOpacity(Red(High)).Font(FCoreStyle::GetDefaultFontStyle("Bold",18)) ]
+            + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+            [ Label(J->Direction(Place->At),14,true) ] ];
+        const auto* Visit=Book.LastVisit.Find(J->Selected);
+        const auto& Seen=Visit && Book.Entries.IsValidIndex(*Visit) ? Book.Entries[*Visit] : *Place;
+        Reading=FString::Printf(TEXT("Last visit     %+.1f m"),Seen.At.Z);
+        if (Seen.HasWeather) Reading+=FString::Printf(TEXT("    ·    Wind %.1f m/s    ·    Rain %.0f%%"),Seen.Wind.Size(),Seen.Rain*100.f);
+    }
+    else if (PhotoOnly) Reading=TEXT("Camera position\nThis photograph has no linked discovery.");
+    else if (J->HasTrip()) Reading=TEXT("Record your first place to add a name, note or photograph.");
+    Caption->AddSlot().AutoHeight()[ Label(Reading,14) ];
+    if (Place && Records && !Records->IsEmpty())
+        Caption->AddSlot().AutoHeight().Padding(0,8,0,0)
+        [ SNew(STextBlock).Text(FText::FromString(Book.Entries[Records->Last()].Text))
+            .Clipping(EWidgetClipping::ClipToBounds).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+            .ColorAndOpacity(Ink(High)).Font(FCoreStyle::GetDefaultFontStyle("Italic",14)) ];
     auto Navigate=[this,Current,Version=Generation](FVector2D Delta,FGuid Mark,int32 Zoom){
         if (Page!=EFieldPage::Survey || Version!=Generation) return;
         auto* Live=Current();
@@ -856,7 +879,12 @@ void SWayfinderMenu::Survey()
             + SVerticalBox::Slot().AutoHeight()
             [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
                 .HAlign(HAlign_Left)[ Key ] ]
-            + SVerticalBox::Slot().Padding(0,15,0,0)
-            [ Label(Reading,14) ] ];
+            + SVerticalBox::Slot().AutoHeight().Padding(0,12,0,12)
+            [ SNew(SBox).HeightOverride(1)
+                [ SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+                    .BorderBackgroundColor(Ink(High).CopyWithNewOpacity(.35f)).Padding(0) ] ]
+            + SVerticalBox::Slot().VAlign(VAlign_Top)
+            [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
+                .HAlign(HAlign_Left)[ SNew(SBox).WidthOverride(552)[ Caption ] ] ] ];
 }
 #endif

@@ -32,6 +32,7 @@ def check(data, route):
         if not restart:
             events += ["WAYFINDER ATLAS linked=1 wrongPlace=0 wrongWorld=0 wrongHash=0 wrongLeaf=0 unknown=0",
                        "WAYFINDER ATLAS cancelled=1 queuedCancel=1 queuedRetry=1",
+                       "WAYFINDER ATLAS browseFirst=1 singleCentre=1 newEntries=0 tripUnchanged=1",
                        "WAYFINDER ATLAS readingSheet=1 centreClear=1 hintMoved=1",
                        "WAYFINDER ATLAS centredPin=1 surveyed=1 newEntries=0 selectionChanged=0"]
     else:

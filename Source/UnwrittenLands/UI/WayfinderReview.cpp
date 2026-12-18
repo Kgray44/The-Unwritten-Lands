@@ -563,6 +563,7 @@ bool AWayfinderHUD::ReviewStep(float)
                 ReviewIndex=6;
                 return true;
             }
+            if (!Focused(EFieldPage::Survey,TEXT("Map width"))) return Fail();
             Shot(TEXT("FirstMap"));
             ReviewIndex=40;
             return true;
@@ -630,7 +631,8 @@ bool AWayfinderHUD::ReviewStep(float)
             Input(EKeys::F10,false);
             break;
         case 11:
-            if (!Go(TEXT("The Explorer’s Journal")) || !Go(TEXT("Map & discoveries")) || !Go(TEXT("Map width")) ||
+            if (!Go(TEXT("The Explorer’s Journal")) || !Go(TEXT("Map & discoveries")) ||
+                !Focused(EFieldPage::Survey,TEXT("Discovery")) || Menu->Rows[Menu->Focus].Change || !Go(TEXT("Map width")) ||
                 !Focused(EFieldPage::Survey,TEXT("Map width")) || Menu->Rows[Menu->Focus].Value!=TEXT("80 m")) return Fail();
             break;
         case 12: Shot(TEXT("Route")); break;
@@ -648,10 +650,25 @@ bool AWayfinderHUD::ReviewStep(float)
         }
         case 14: Shot(TEXT("Unsurveyed")); break;
         case 15:
+        {
+            const int32 Entries=Book.Entries.Num();
+            const auto Selected=JourneyBook->Selected;
+            const auto* Place=Book.Places.Find(Selected);
+            if (!Place || Book.Order.Num()!=1 || !JourneyBook->HasTrip()) return Fail();
+            const FVector2D Target(Place->At);
+            const auto Panned=Menu->ReviewChartCentre();
+            Key(EKeys::PageDown);
+            Key(EKeys::Gamepad_LeftShoulder);
+            if (!Focused(EFieldPage::Survey,TEXT("Map width")) || !Menu->ReviewChartCentre().Equals(Panned,.01) ||
+                !Go(TEXT("Discovery")) || !Focused(EFieldPage::Survey,TEXT("Discovery")) ||
+                !Menu->ReviewChartCentre().Equals(Target,.01) || JourneyBook->Selected!=Selected ||
+                Book.Entries.Num()!=Entries || !JourneyBook->HasTrip()) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER ATLAS browseFirst=1 singleCentre=1 newEntries=0 tripUnchanged=1"));
             if (!Go(TEXT("Centre on me")) || !Go(TEXT("End expedition")) || JourneyBook->HasTrip()) return Fail();
             Key(EKeys::Escape);
             if (!Go(TEXT("Instruments")) || !Go(TEXT("Mark my position")) || !JourneyBook->Pin) return Fail();
             break;
+        }
         case 16:
             if (!Focused(EFieldPage::Instruments,TEXT("Mark my position")) || !Menu->ReviewInstruments()) return Fail();
             Key(EKeys::Up);

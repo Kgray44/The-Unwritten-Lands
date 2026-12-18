@@ -33,7 +33,23 @@ FReply SWayfinderMenu::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event
     const FKey Key = Event.GetKey();
     if (Browsing.Last()>0 && BrowseKey(Key,Event.IsRepeat())) return FReply::Handled();
 #if WAYFINDER_HAS_JOURNEY
-    if (Page==EFieldPage::Survey && ChartKey(Key)) return FReply::Handled();
+    if (Page==EFieldPage::Survey)
+    {
+        // Page through discoveries from anywhere on the map. Activating
+        // the row itself always centres the current place, even with one.
+        const bool Next=Key==EKeys::PageDown || Key==EKeys::Gamepad_RightShoulder;
+        if (Next || Key==EKeys::PageUp || Key==EKeys::Gamepad_LeftShoulder)
+        {
+            const auto* Picker=Rows.FindByPredicate([](const FFieldRow& Row){ return Row.Label==TEXT("Discovery"); });
+            if (Picker && Picker->Change && !Event.IsRepeat())
+            {
+                auto Change=Picker->Change;
+                Change(Next ? 1 : -1);
+            }
+            return FReply::Handled();
+        }
+        if (ChartKey(Key)) return FReply::Handled();
+    }
 #endif
     const bool Left = Key == EKeys::Left || Key == EKeys::Gamepad_DPad_Left;
     const bool Right = Key == EKeys::Right || Key == EKeys::Gamepad_DPad_Right;
@@ -100,7 +116,10 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     FString ReturnAction;
     if (Next==EFieldPage::Survey)
     {
-        if (Page==EFieldPage::SurveyNote) ReturnAction=TEXT("Read place notes");
+        // Opening a map is for looking around. A second press must never
+        // start or end an expedition or add a record by accident.
+        if (Page==EFieldPage::Journal) ReturnAction=TEXT("Discovery");
+        else if (Page==EFieldPage::SurveyNote) ReturnAction=TEXT("Read place notes");
         else if (Page==EFieldPage::PlacePhoto) ReturnAction=TEXT("View place photograph");
         else if (Page==EFieldPage::Print) ReturnAction=PhotoOnly ? TEXT("Centre on photograph") : TEXT("Discovery");
         else if (Page==EFieldPage::Survey && Rows.IsValidIndex(Preferred) && Preferred==Focus && Preferred>0)
@@ -150,6 +169,8 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     if (!ReturnAction.IsEmpty())
     {
         Preferred=Rows.IndexOfByPredicate([&](const FFieldRow& Row){ return Row.Execute && Row.Label==ReturnAction; });
+        if (Preferred==INDEX_NONE && ReturnAction==TEXT("Discovery"))
+            Preferred=Rows.IndexOfByPredicate([](const FFieldRow& Row){ return Row.Execute && Row.Label==TEXT("Map width"); });
         if (Preferred==INDEX_NONE) Preferred=Rows.Num()-1;
     }
     HasRowHints=Rows.ContainsByPredicate([](const FFieldRow& Row){ return !Row.Hint.IsEmpty() || !!Row.Check; });

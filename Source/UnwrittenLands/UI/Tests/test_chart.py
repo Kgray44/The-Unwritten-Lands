@@ -15,12 +15,15 @@ class ChartRouteTests(unittest.TestCase):
         rows += ["WAYFINDER ATLAS staleRegion=0 unsupportedVisible=0 restored=1",
                  "WAYFINDER ATLAS linked=1 wrongPlace=0 wrongWorld=0 wrongHash=0 wrongLeaf=0 unknown=0",
                  "WAYFINDER ATLAS cancelled=1 queuedCancel=1 queuedRetry=1",
+                 "WAYFINDER ATLAS browseFirst=1 singleCentre=1 newEntries=0 tripUnchanged=1",
                  "WAYFINDER ATLAS readingSheet=1 centreClear=1 hintMoved=1",
                  "WAYFINDER ATLAS centredPin=1 surveyed=1 newEntries=0 selectionChanged=0",
                  "WAYFINDER PASS atlas, place note, walk, pan, instruments and release", "LogExit: Exiting."]
         data = "\n".join(rows)
         self.assertEqual(len(check(data,"atlas")), 11)
         for old, new in [("queuedRetry=1","queuedRetry=0"), ("wrongLeaf=0","wrongLeaf=1"),
+                         ("browseFirst=1","browseFirst=0"), ("singleCentre=1","singleCentre=0"),
+                         ("newEntries=0","newEntries=1"), ("tripUnchanged=1","tripUnchanged=0"),
                          ("readingSheet=1","readingSheet=0"), ("centreClear=1","centreClear=0"), ("hintMoved=1","hintMoved=0"),
                          ("unsupportedVisible=0","unsupportedVisible=1"), ("keyboard=1","keyboard=0"),
                          ("step=33","step=32"), ("pause=1","pause=0"), ("centredPin=1","centredPin=0"),
