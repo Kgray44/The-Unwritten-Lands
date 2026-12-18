@@ -381,7 +381,7 @@ def populated_coast(data, check_stream=False):
         return False
     # All stock Windward recipes from v3 onward require a rendered stream.
     # User-generated islands may legitimately have no downhill outlet.
-    if check_stream and re.search(r"GENESIS_ISLAND digest=(?:65c76b9b|6670f321|84252641) ",data):
+    if check_stream and re.search(r"GENESIS_ISLAND digest=(?:65c76b9b|6670f321|84252641|84a44bd3) ",data):
         if not re.search(r"GENESIS_CREEK length_m=[1-9][\d.]* vertices=[1-9]\d* tris=[1-9]\d* ",data):
             return False
         if re.search(r"LogMaterial: (?:Warning|Error): .*MI?_(?:Rill|Estuary|Riverbed|Alluvium|Loam|StreamDeposits|CreekWake|CreekStreamers|CreekGlints|CreekStorm|CreekRain|CreekDrift|CreekFacets|RiverSurf|RiverOutlet|StoneDetail)",data):
