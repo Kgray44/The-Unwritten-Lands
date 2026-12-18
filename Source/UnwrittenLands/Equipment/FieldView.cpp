@@ -360,10 +360,13 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
                 const double CentreDepth=FMath::Min(Blocked ? double(Hit.Distance) : 25001.,
                     DistantFocus ? 25001. : double(Lens.FocusCm));
                 if (!Point.Eligible(Following,CentreDepth)) continue;
-                if (!Candidate || Point.Depth<Best.Depth)
+                // A nearer bird passing through the centre must not steal
+                // an established track. Still test its own ray below.
+                if (Following || !Candidate || Point.Depth<Best.Depth)
                 {
                     Candidate=&Animal;
                     Best=Point;
+                    if (Following) break;
                 }
             }
             const FVector ToSubject=Candidate ? Candidate->Center-View.Location : FVector::ZeroVector;

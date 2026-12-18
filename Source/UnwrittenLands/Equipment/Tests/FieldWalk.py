@@ -123,17 +123,20 @@ def route(world,pc,pawn,kit):
         check(4,False)
         for n in range(14):
             yield from tap("MouseScrollUp")
-        for frame in range(170):
-            # Briefly stop panning so the bird can move across the finder.
-            if frame%50<43:
+        for take,pause in enumerate((2,4,6)):
+            for frame in range(82):
                 key("Pan",True)
-            if frame in (41,93,144):
-                u.log(f"FIELD_FLOCK shutter={frame}")
-                key("LeftMouseButton",True)
-            if frame in (43,95,146):
-                key("LeftMouseButton",False)
-            if frame in (34,84,134):
-                u.SystemLibrary.execute_console_command(world,"Shot",pc)
+                if frame==68:
+                    u.SystemLibrary.execute_console_command(world,"Shot",pc)
+                yield 0.
+            # Freeze the operator. The bird keeps moving throughout.
+            u.log(f"FIELD_FLOCK fixed={take}")
+            for frame in range(pause):
+                yield 0.
+            u.log(f"FIELD_FLOCK shutter={take}")
+            key("LeftMouseButton",True)
+            yield 0.
+            key("LeftMouseButton",False)
             yield 0.
         yield 1.2
         assert kit.verified_prints==3

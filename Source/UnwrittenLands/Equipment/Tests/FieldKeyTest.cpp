@@ -52,25 +52,38 @@ static void Send(const TArray<FString>& Args,UWorld* World)
         FParse::Param(FCommandLine::Get(),TEXT("FieldFlock")) &&
         FParse::Param(FCommandLine::Get(),TEXT("LivingWilds")))
     {
-        // Standalone test operator only. Pan this camera toward the closest
-        // visible gull. No focus injection, animal placement or simulation edit.
+        // Keep the same subject for this standalone take, even at a
+        // crossing. No focus injection, animal placement or simulation edit.
+        static TWeakObjectPtr<UWorld> Take;
+        static uint32 BirdId=0;
         auto* Wildlife=World->GetSubsystem<UWildlifeWorld>();
         if (!Wildlife || !PC->PlayerCameraManager) return;
         const FVector Eye=PC->PlayerCameraManager->GetCameraLocation();
         double Best=22000.;
+        uint32 Selected=0;
         FVector Aim=FVector::ZeroVector;
         for (const FWildSubject& Bird : Wildlife->Subjects())
         {
-            if (Bird.Species!=FName(TEXT("Silver gull"))) continue;
+            if (Bird.Species!=FName(TEXT("Silver gull")) || (Take.Get()==World && Bird.Id!=BirdId)) continue;
             const FVector Vector=Bird.Center-Eye;
             const double Distance=Vector.Size();
-            if (Distance>=Best || Distance<300. || Vector.X<=0.) continue;
+            if (Distance>=Best || Distance<300. || (Take.Get()!=World && Vector.X<=0.)) continue;
             if (World->LineTraceTestByChannel(Eye,Bird.Center,ECC_Visibility,
                 FCollisionQueryParams(SCENE_QUERY_STAT(FieldPan),true,PC->GetPawn()))) continue;
             Best=Distance;
+            Selected=Bird.Id;
             Aim=Vector;
         }
-        if (!Aim.IsNearlyZero()) PC->SetControlRotation(Aim.Rotation());
+        if (!Aim.IsNearlyZero())
+        {
+            if (Take.Get()!=World)
+            {
+                Take=World;
+                BirdId=Selected;
+                UE_LOG(LogTemp,Display,TEXT("FIELD_PAN id=%u"),BirdId);
+            }
+            PC->SetControlRotation(Aim.Rotation());
+        }
         return;
     }
 #endif

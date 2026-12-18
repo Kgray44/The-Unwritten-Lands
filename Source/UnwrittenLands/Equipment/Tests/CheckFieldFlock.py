@@ -12,20 +12,26 @@ def check(log,folder):
     assert not re.search("FIELD_WALK (FAIL|DEFER)|Fatal error|Ensure condition failed|LogPython: Error",log)
     parts=log.split("FIELD_FLOCK shutter=")
     assert len(parts)==4 and log.count("FIELD_PRINT ok=1")==3 and log.count("GENESIS_PHOTO position=")==3
-    subjects=re.findall(r"FIELD_SUBJECT species=Silver gull id=(\d+) retained=(\d) cm=([\d.]+) u=([-\d.]+) v=([-\d.]+)",log)
-    assert len(subjects)>5
-    drift=False
-    for prev,now in zip(subjects,subjects[1:]):
-        if prev[0]==now[0] and now[1]=="1":
-            drift|=abs(float(prev[2])-float(now[2]))>1.
-    assert drift,"need a tracked gull at changing depth"
+    readings=re.compile(r"FIELD_SUBJECT species=Silver gull id=(\d+) retained=(\d) cm=([\d.]+) u=([-\d.]+) v=([-\d.]+)")
+    depths=[]
+    bird,=re.findall(r"FIELD_PAN id=(\d+)",log)
     images=set()
-    for expected,part in zip((41,93,144),parts[1:]):
+    beyond=False
+    for expected,part in enumerate(parts[1:]):
         assert part.startswith(str(expected)+"\n")
+        setup,fixed=parts[expected].split(f"FIELD_FLOCK fixed={expected}\n")
+        assert readings.findall(setup)[-1][:2]==(bird,"1"),"not tracking before pan stopped"
         before,after=part.split("FIELD_LENS mm=120.0 ")
-        tracked=re.findall(r"FIELD_SUBJECT species=Silver gull id=(\d+) retained=(\d) cm=([\d.]+)",before)
-        assert tracked,"check field of view and crossing times"
-        target,held,depth=tracked[-1]
+        assert readings.search(before),"check field of view and crossing times"
+        tracked=readings.findall(fixed+before)
+        assert all(row[:2]==(bird,"1") for row in tracked),"subject changed or had to be reacquired"
+        target,held,depth,u,v=tracked[-1]
+        depths.append(float(depth))
+        radius=16.74/(float(depth)*36/120)
+        acquire=min(.045,radius+.009,3*radius)
+        offset=(float(u)**2+float(v)**2)**.5
+        assert offset<=.12001
+        beyond|=acquire+.0001<offset
         focus=float(re.search(r"focusCm=([\d.]+)",after)[1])
         assert abs(focus-float(depth))<.1
         saved=after.split("FIELD_PRINT ok=1")[0]
@@ -38,8 +44,10 @@ def check(log,folder):
         hist,=re.findall(r"FIELD_HIST pixels=(\d+) saturated=(\d+) peak=(\d+)",after)
         assert stats(file)==tuple(map(int,hist))
         images.add(digest(file))
-        print(file.name,"120 mm",focus/100,"m","subject",target,"retained",held)
+        print(file.name,"120 mm",focus/100,"m","subject",target,"retained",held,"offset",round(offset*100,2),"%")
     assert len(images)==3
+    assert max(depths)-min(depths)>1.,"need a tracked gull at changing depth"
+    assert beyond,"need retained focus outside initial acquisition during a fixed view"
     print("PASS focus and verified files. Inspect subject position, detail and occlusion separately.")
 
 
