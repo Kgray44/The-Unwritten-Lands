@@ -41,6 +41,19 @@ FReply SWayfinderMenu::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event
             if (!Event.IsRepeat()) MoveSection(Next ? 1 : -1);
             return FReply::Handled();
         }
+        if (Page==EFieldPage::Settings && Focus>=Sections.Num() &&
+            (Key==EKeys::Home || Key==EKeys::Gamepad_FaceButton_Top))
+        {
+            if (!Event.IsRepeat()) FocusRow(Category);
+            return FReply::Handled();
+        }
+        if (Page==EFieldPage::Settings && Focus>=Sections.Num() &&
+            (Key==EKeys::End || Key==EKeys::Gamepad_FaceButton_Left))
+        {
+            // Focus only. Changing and committing a preference remain separate.
+            if (!Event.IsRepeat()) FocusRow(QuickApply);
+            return FReply::Handled();
+        }
         if (Page==EFieldPage::Settings && Right && Focus<Sections.Num())
         {
             if (!Event.IsRepeat()) FocusRow(Sections.Num());
@@ -468,7 +481,6 @@ void SWayfinderMenu::Choose(int32 Index)
     const auto KeepAlive = SharedThis(this);
     if (Page == EFieldPage::Home) HomeRow = Index;
     if (Page == EFieldPage::Journal) JournalRow = Index;
-    if (Page==EFieldPage::Settings && Index<Sections.Num()-1) Category=Index;
     if (Page == EFieldPage::Developer) Tool = Index;
     if (Page == EFieldPage::Controls && !Capturing.IsValid())
     {
@@ -488,10 +500,15 @@ void SWayfinderMenu::FocusRow(int32 Index)
     Focus = Index;
     if (Page==EFieldPage::Settings && OverviewKeys)
     {
-        const TCHAR* Horizontal=Index<Sections.Num() ? TEXT("→   Quick settings") :
-            Rows[Index].Change ? TEXT("← →   Adjust") : TEXT("←   Categories");
-        OverviewKeys->SetText(FText::FromString(FString::Printf(
-            TEXT("PgUp / PgDn   or   LB / RB   Category       ↑ ↓   Move       %s       Enter / A   Select       Esc / B   Back"),Horizontal)));
+        if (Index<Sections.Num()-1) Category=Index;
+        if (Index<Sections.Num())
+            OverviewKeys->SetText(FText::FromString(QuickApply==INDEX_NONE
+                ? TEXT("PgUp / PgDn   or   LB / RB   Category       ↑ ↓   Move       Enter / A   Select       Esc / B   Back")
+                : TEXT("PgUp / PgDn   or   LB / RB   Category       ↑ ↓   Move       →   Quick settings       Enter / A   Select       Esc / B   Back")));
+        else
+            OverviewKeys->SetText(FText::FromString(Rows[Index].Change
+                ? TEXT("↑ ↓   Move       ← →   Adjust       Home / Y   Categories       End / X   Go to Apply       Enter / A   Select       Esc / B   Back")
+                : TEXT("↑ ↓   Move       ←   Categories       End / X   Go to Apply       Enter / A   Select       Esc / B   Back")));
     }
     if (HasRowHints) ActionHint();
     for (int32 I = 0; I < Rows.Num(); ++I)

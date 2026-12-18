@@ -170,6 +170,7 @@ private:
     FString Feedback;
     void Reopen(FString Message);
     int32 Category = 0;
+    int32 QuickApply = INDEX_NONE;
     int32 Tool = 0;
     int32 QualityPage = 0;
     Scalability::FQualityLevels OriginalLevels;

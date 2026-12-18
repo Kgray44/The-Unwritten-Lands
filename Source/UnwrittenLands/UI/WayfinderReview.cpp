@@ -1445,6 +1445,21 @@ bool AWayfinderHUD::ReviewStep(float)
         {
         case 0:
             if (!Go(TEXT("Settings")) || !Focused(EFieldPage::Settings,TEXT("Audio"))) return Fail();
+            Key(EKeys::Down);
+            if (!Focused(EFieldPage::Settings,TEXT("Graphics"))) return Fail();
+            Key(EKeys::Right);
+            Key(EKeys::End);
+            if (!Focused(EFieldPage::Settings,TEXT("Apply"))) return Fail();
+            Key(EKeys::Left);
+            if (!Focused(EFieldPage::Settings,TEXT("Graphics"))) return Fail();
+            Key(EKeys::Gamepad_DPad_Right);
+            Key(EKeys::Gamepad_FaceButton_Top);
+            if (!Focused(EFieldPage::Settings,TEXT("Graphics"))) return Fail();
+            Key(EKeys::Right);
+            Key(EKeys::Gamepad_FaceButton_Left);
+            if (!Focused(EFieldPage::Settings,TEXT("Apply"))) return Fail();
+            Key(EKeys::Home);
+            if (!Focused(EFieldPage::Settings,TEXT("Graphics"))) return Fail();
             Key(EKeys::Right);
             if (!Focused(EFieldPage::Settings,TEXT("Master volume"))) return Fail();
             break;

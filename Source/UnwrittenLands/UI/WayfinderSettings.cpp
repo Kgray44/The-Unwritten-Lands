@@ -40,6 +40,7 @@ void SWayfinderMenu::QuickSettings()
     // Retain the same delegates and guards on every subpage. The final
     // row on the overview is the return to the game menu.
     Sections=Rows;
+    QuickApply=INDEX_NONE;
     for (int32 I=0; I<Sections.Num(); ++I)
         if (Rows[I].Execute) Rows[I].Execute=[this,I]{ SwitchSection(I); };
     if (!Session->Preferences->CanWrite)
@@ -65,6 +66,7 @@ void SWayfinderMenu::QuickSettings()
     Rows.Last().Hint=FWayfinderOptions::GazeTrial()
         ? TEXT("Skip menu fades and steady the camera, including head movement and sprint effects.")
         : TEXT("Skip the fade when opening a menu.");
+    QuickApply=Rows.Num();
     Add(TEXT("Apply"),[this]{
         if (!Session->Preferences->Apply(Draft)) SaveError=TEXT("Could not save preferences. Your changes are still here.");
         else { SaveError.Reset(); Applied=TEXT("Quick settings saved."); }
