@@ -21,6 +21,56 @@ int main()
             Last=Pivot;
         }
     }
+    // Compare the peak change of vertical step against the former eye.
+    // Cover partial touchdown frames, including a contact at either end.
+    for (int Hz : {24,30,60,90,120,165})
+    {
+        const double Dt=1./Hz;
+        double Ratio=0., Worst=0.;
+        int Cases=0;
+        for (double Rate : {10.,14.})
+        for (double Strength : {.75,1.})
+        for (double Speed : {230.,350.,430.,500.,550.,640.,700.,800.})
+        for (int Time=0; Time<=100; ++Time)
+        {
+            const double Travel=-Speed*Dt*Time/100.;
+            FEyeMotion Eye;
+            Eye.Sample(Dt,0.,-Speed,false,true,0.,0.,Strength);
+            double Delay=std::min(16.,Speed/Rate);
+            double Prior=std::min(5.,Delay*.4), Last=Prior;
+            double OldStep=-Speed*Dt, NewStep=OldStep, OldPeak=0., NewPeak=0.;
+            for (int I=0; I<Hz; ++I)
+            {
+                const double Dz=I==0 ? Travel : 0.;
+                Delay=Lag(Delay,Dz,Rate,Dt,16.);
+                const double Height=std::clamp(.4*Delay,-5.,5.);
+                const double Response=Eye.Sample(Dt,0.,0.,true,false,0.,0.,Strength,{},0.,0.,Dz);
+                const double Relax=Eye.Touchdown(Height,Strength);
+                assert(Relax>=0. && Relax<=Height && Eye.Touchdown(Height,0.)==0.);
+                assert(Eye.Touchdown(-Height,Strength)==0.);
+                // Do not spend the part of the step still in flight.
+                if (I==0 && Time==100) assert(Relax<1.e-12 && std::abs(Response)<1.e-12);
+                const double T=(I+1)*Dt/.065;
+                const double Old=Height-1.6*Strength*std::min(1.,(Speed-200.)/480.)*T*std::exp(1.-T);
+                const double Now=Height+Response-Relax;
+                assert(Now>=-1.6 && Now<=Height);
+                const double A=Dz+Old-Prior, B=Dz+Now-Last;
+                OldPeak=std::max(OldPeak,std::abs(A-OldStep));
+                NewPeak=std::max(NewPeak,std::abs(B-NewStep));
+                OldStep=A;
+                NewStep=B;
+                Last=Now;
+                Prior=Old;
+            }
+            assert(Eye.Touchdown(5.,Strength)==0.);
+            const double R=NewPeak/OldPeak;
+            Worst=std::max(Worst,R);
+            Ratio+=R;
+            ++Cases;
+        }
+        std::printf("%d Hz touchdown cases %d mean ratio %.5f worst %.6f\n",Hz,Cases,Ratio/Cases,Worst);
+        assert(Ratio/Cases<.95 && Worst<1.001);
+    }
     // No free running wave. At steady velocity a frozen pose settles,
     // while alternating ankle support changes the sign of the lateral cue.
     for (int Hz : {24,30,60,90,120,165})

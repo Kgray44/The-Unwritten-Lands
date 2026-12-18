@@ -459,16 +459,18 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
                 Pose = {Bones[P].GetLocation().Z,Bones[L].GetLocation().Z,Bones[R].GetLocation().Z};
         }
     }
-    const double Bob = Snap || !Movement ? 0. :
+    const double HeightLag = FMath::Clamp(Offset.Z*.4,-5.,5.);
+    const double StepMotion = Snap || !Movement ? 0. :
         EyeMotion.Sample(Dt,Speed,Velocity.Z,Movement->IsMovingOnGround(),Movement->IsFalling(),
-                         HeadMotion,Breathing,Landing,Pose,Velocity.X,Velocity.Y);
+                         HeadMotion,Breathing,Landing,Pose,Velocity.X,Velocity.Y,Travel.Z);
+    const double Bob = StepMotion-EyeMotion.Touchdown(HeightLag,Landing);
     const FVector WeightShift = (Pawn->GetActorRightVector()*(EyeMotion.Side*HeadMotion)+
         FVector(EyeMotion.DriftX,EyeMotion.DriftY,0.));
     const double Height = FMath::Clamp(double(Pawn->BaseEyeHeight),0.,
         FMath::Max(0.,double(Capsule->GetScaledCapsuleHalfHeight())-2.));
     const double Drop = Expression.IsValid() ? 76.*FMath::Clamp(Expression->SeatedAmount(),0.f,1.f) : 0.;
     const FVector Forward = FRotator(0.,Aim.Yaw,0.).Vector();
-    const double EyeZ = Height-Drop+FMath::Clamp(Offset.Z*.4,-5.,5.);
+    const double EyeZ = Height-Drop+HeightLag;
     const double ExploreReach = Immediate || Modal ? Reach : FreeGaze::ViewReach(Reach,Aim.Pitch,Drop/76.);
     const double Down = FMath::SmoothStep(52.,82.,-Aim.Pitch);
     double Room = 0.;

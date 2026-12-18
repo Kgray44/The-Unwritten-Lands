@@ -132,11 +132,24 @@ struct FEyeMotion
     double Breath = 0., Quiet = 0., Impact = 0., Age = 0., Descent = 0.;
     bool Primed = false, HasPose = false;
 
+    // Settle through the extra lift already present during descent. Do not
+    // lower the neutral eye or compound the dip when walking uphill. The
+    // short response decays with the existing positive correction.
+    double Touchdown(double HeightLag, double Land) const
+    {
+        if (!(Impact>0. && HeightLag>0. && Land>0. && Age>0. && Age<.8)) return 0.;
+        const double T=Age/.024;
+        const double Onset=1.-(1.+.75*T)*std::exp(-T);
+        const double Tail=std::clamp((.8-Age)/.3,0.,1.);
+        return HeightLag*std::clamp(Land,0.,1.)*Impact*Onset*std::exp(-Age/.18)*
+            Tail*Tail*(3.-2.*Tail);
+    }
+
     double Sample(double Dt, double Speed, double Vz, bool Ground, bool Falling,
                   double Walk, double Breathe, double Land, FGaitPose Pose = {},
-                  double Vx = 0., double Vy = 0.)
+                  double Vx = 0., double Vy = 0., double TravelZ = 0.)
     {
-        if (!(Dt>=0. && Dt<=.5) || !std::isfinite(Speed+Vz+Walk+Breathe+Land+Vx+Vy) ||
+        if (!(Dt>=0. && Dt<=.5) || !std::isfinite(Speed+Vz+Walk+Breathe+Land+Vx+Vy+TravelZ) ||
             !(Walk>0. || Breathe>0. || Land>0.))
         {
             *this={};
@@ -169,7 +182,9 @@ struct FEyeMotion
         if (Ground && Descent>200.)
         {
             Impact=std::clamp((Descent-200.)/480.,0.,1.);
-            Age=0.;
+            // Approximate the airborne part of this step from the last
+            // descent speed. A late touchdown starts almost at zero.
+            Age=-std::clamp(-TravelZ/Descent,0.,Dt);
         }
         Descent=Falling ? std::max(0.,-Vz) : 0.;
         Age=std::min(1.,Age+Dt);
