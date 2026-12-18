@@ -1,16 +1,18 @@
 #pragma once
-#include "../../Hydrology/WaterQuery.h"
+#include "../Contracts.h"
 #include "Landscape.h"
+#include "Engine/StaticMesh.h"
+#include <type_traits>
 
 namespace Verdant::Biosphere
 {
-// One explicit, bounded comparison per stand before the detail flush.
-// Keep the original arrays and offsets intact. No registration, actor,
-// mesh load, new tick, collision, save, command-line flag or global state.
+// Private, opt-in comparison. Keep the original arrays and indices intact.
+// No registration, actor, mesh load, new tick, collision, save or global.
 enum class Window { Ford, Grove, Meadow };
-
+enum class Outcome { Inactive, Inputs, Capacity, Survey, Contact, Library, Offered };
 struct Observation
 {
+    Outcome State=Outcome::Inactive;
     int Proposed{}, Offered{};
     double MaxRain{}, MaxWetness{}, ElapsedMs{};
     HerbMix Accepted{};
@@ -22,6 +24,8 @@ struct TrialMasks
     const Stand& Scene;
     struct Root { double X,Y,Radius; };
     TArray<Root> Retained;
+    Bank Channel;
+    explicit TrialMasks(const Stand& s):Scene(s) {}
     bool Current() const
     {
         const auto* a=Scene.Owner.Get();
@@ -31,103 +35,142 @@ struct TrialMasks
 
     std::optional<Distances> DistancesAt(double x,double y) const
     {
-        // Conservative static Landscape floodplain radius; no transient
-        // wet edge, drift, time, camera, or client settings in the seed.
-        double nearest=64.;
-        const FVector here(x,y,0.);
-        for (int k=1;k<Scene.Course.Num();++k)
-        {
-            const FVector a=Scene.Origin.InverseTransformPosition(Scene.Course[k-1])*.01;
-            const FVector b=Scene.Origin.InverseTransformPosition(Scene.Course[k])*.01;
-            const FVector d=b-a;
-            if (a.ContainsNaN() || b.ContainsNaN()) return {};
-            const double u=FMath::Clamp(((x-a.X)*d.X+(y-a.Y)*d.Y)/FMath::Max(1.e-9,d.SizeSquared2D()),0.,1.);
-            nearest=FMath::Min(nearest,FVector::Dist2D(here,a+d*u)-4.35);
-        }
-        return Distances{nearest,{}};
+        return Distances{Channel.Distance(x,y),{}};
     }
-
     std::optional<bool> Clear(double x,double y,double pad) const
     {
-        const auto distances=DistancesAt(x,y);
-        if (!distances) return {};
-        if (distances->Channel<=pad || std::hypot(x+5.84,y+16.98)<4.5+pad ||
-            std::hypot(x-62.145,y-1.773)<.65+pad) return false;
+        if (!TrialClear(Channel.Distance(x,y),x,y,pad)) return false;
         for (const Root& root:Retained)
-            if (std::hypot(x-root.X,y-root.Y)<root.Radius+pad) return false;
+        {
+            const double dx=x-root.X,dy=y-root.Y,r=root.Radius+pad;
+            if (dx*dx+dy*dy<r*r) return false;
+        }
         return true;
     }
-    // Only for Core's cleared, disposable comparison with no authored or
-    // persistent deltas. A saved world must supply its own actual reader.
+    // Disposable comparison only. Production supplies Core's actual reader.
     std::optional<bool> Removed(Key) const { return false; }
+
+    bool Index(const Request& r,int floorIndex)
+    {
+        FVector prev=Scene.Origin.InverseTransformPosition(Scene.Course[0])*.01;
+        for (int k=1;k<Scene.Course.Num();++k)
+        {
+            const FVector next=Scene.Origin.InverseTransformPosition(Scene.Course[k])*.01;
+            if (!Channel.Include(r,prev.X,prev.Y,next.X,next.Y)) return false;
+            prev=next;
+        }
+        // The last two Landscape slots are Wrack and Scarp. Arch/Stack
+        // are offshore and cannot occur inside these cleared windows.
+        constexpr int total=int(std::extent_v<decltype(Scene.Plants)>);
+        if (floorIndex+SpeciesCount+4!=total) return false;
+        for (int k=floorIndex;k<total;++k)
+        {
+            if (k>=floorIndex+SpeciesCount && k<total-2) continue;
+            if (Scene.Plants[k].Num()>8192) return false;
+            for (const FTransform& t:Scene.Plants[k])
+            {
+                const FVector v=t.GetLocation()*.01;
+                if (FMath::Abs(v.X-(r.X+.5)*TileM)>16. || FMath::Abs(v.Y-(r.Y+.5)*TileM)>16.) continue;
+                if (t.ContainsNaN() || Retained.Num()>=2048) return false;
+                const FVector scale=t.GetScale3D().GetAbs();
+                const double radius=k==total-1 ? std::hypot(1.61*scale.X,.96*scale.Y)+.17 :
+                    k==total-2 ? .93*scale.X : scale.X*(k-floorIndex==int(Herb::Shale) ?
+                    .50 : Library[k-floorIndex].Space);
+                Retained.Add(Root{v.X,v.Y,radius});
+            }
+        }
+        return true;
+    }
 };
 
-// Call once on the game thread at the end of StrandPass, before DetailPass,
-// with Living::Floor. Core must first clear this entire tile plus the 10 m
-// halo (edits, structures, traversal, sensitive scenery, support and water).
+inline FTransform Pose(const Plant& p)
+{
+    const FVector up=FVector(-p.East,-p.North,1.).GetSafeNormal();
+    const auto rotation=FRotationMatrix::MakeFromZX(up,FRotator(0.,p.YawDegrees,0.).Vector()).ToQuat();
+    return FTransform(rotation,FVector(100.*p.X,100.*p.Y,100.*p.Z),FVector(p.Scale,p.Scale,p.Height));
+}
+
+// Call exactly once on an admitted stand at the end of StrandPass, before
+// DetailPass, with Living::Floor. Core first clears the tile + 10 m halo
+// (edits, structures, traversal, sensitive scenery, support and water).
 template<class Stand>
 Observation Preview(Stand& scene,int floorIndex,Window window,bool cleared)
 {
     Observation result;
-    if (!IsInGameThread() || !cleared || floorIndex<0 ||
-        floorIndex>int(UE_ARRAY_COUNT(scene.Plants))-SpeciesCount) return result;
+    if (!IsInGameThread() || !cleared) return result;
     const double start=FPlatformTime::Seconds();
-    TrialMasks<Stand> masks{scene,{}};
-    if (!masks.Current()) return result;
+    auto finish=[&](Outcome state){
+        result.State=state;
+        result.ElapsedMs=1000.*(FPlatformTime::Seconds()-start);
+        return result;
+    };
+    TrialMasks<Stand> masks(scene);
+    if (!masks.Current() || floorIndex<0 || floorIndex>=int(std::extent_v<decltype(scene.Plants)>))
+        return finish(Outcome::Inputs);
     const auto* island=scene.Owner.Get();
-    if (island->GetNetMode()!=NM_Standalone || island->Recipe.Version!=7 ||
-        scene.Field.Seed!=1166 || scene.Field.Radius!=512. || scene.Field.Relief!=84. ||
-        scene.Digest!=0x84a44bd3u || island->GrassCover<=0. || scene.ClumpCover<=0. ||
-        scene.Course.Num()<2 || scene.Course.Num()>2048) return result;
+    const FRegion region=Region(*island);
+    if (island->GetNetMode()!=NM_Standalone || region.RecipeVersion!=7 ||
+        region.Seed!=1166 || region.RadiusM!=512.f || region.ReliefM!=84.f ||
+        region.TerrainDigest!=0x84a44bd3u || island->GrassCover<=0. || scene.ClumpCover<=0. ||
+        scene.Course.Num()<2 || scene.Course.Num()>2048) return finish(Outcome::Inputs);
     Request r{scene.Field,7,0,0,1,1};
     switch (window)
     {
         case Window::Ford: r.X=-1;r.Y=-2;break;
         case Window::Grove: r.X=1;break;
         case Window::Meadow: r.X=4;break;
-        default: return result;
+        default: return finish(Outcome::Inputs);
     }
-    for (int i=0;i<SpeciesCount;++i)
-    {
-        const auto& existing=scene.Plants[floorIndex+i];
-        if (existing.Num()>8192) return result;
-        for (const FTransform& transform:existing)
-        {
-            const FVector v=transform.GetLocation()*.01;
-            if (FMath::Abs(v.X-(r.X+.5)*TileM)>16. || FMath::Abs(v.Y-(r.Y+.5)*TileM)>16.) continue;
-            if (transform.ContainsNaN() || masks.Retained.Num()>=2048) return result;
-            masks.Retained.Add({v.X,v.Y,Library[i].Space*transform.GetMaximumAxisScale()});
-        }
-    }
+    if (!masks.Index(r,floorIndex)) return finish(Outcome::Capacity);
     Tile tile;
-    if (Prepare(r,Landscape{scene,masks},tile)!=Status::Ready) return result;
+    if (Prepare(r,Landscape{scene,masks},tile)!=Status::Ready) return finish(Outcome::Survey);
     result.Proposed=tile.Count;
-    // Reject the whole preview on an unexpected wet contact or bed mismatch.
-    // Rain and wetness are evidence only; existing MIDs own the response.
+
+    // Reject the entire comparison on unexpected live water or changed bed.
+    // Sample uses Confluence::AtReach. Rain and wetness are observations
+    // only; the existing Landscape MIDs own the response.
     for (const Plant& p:tile.Plants())
     {
-        const FVector point=scene.Origin.TransformPosition(FVector(p.X*100.,p.Y*100.,0.));
-        const auto water=Confluence::At(*island,point);
-        if (water.Body!=Confluence::EBody::Dry || water.DepthM!=0. ||
-            water.World!=scene.World || !FMath::IsFinite(water.BedM) ||
-            !(water.Wetness>=0. && water.Wetness<=1. && water.Rain>=0. && water.Rain<=1.)) return result;
-        const double bed=scene.Origin.InverseTransformPosition(FVector(point.X,point.Y,water.BedM*100.)).Z*.01;
-        if (FMath::Abs(bed-scene.Ground(p.X,p.Y))>.002) return result;
-        result.MaxRain=FMath::Max(result.MaxRain,water.Rain);
-        result.MaxWetness=FMath::Max(result.MaxWetness,water.Wetness);
+        const auto site=Sample(*island,FVector2D(p.X,p.Y));
+        if (!site.IsSet() || site->Water.Body!=Confluence::EBody::Dry || site->Water.DepthM!=0. ||
+            site->Water.DischargeM3s.IsSet() || !FMath::IsFinite(site->Water.BedM) ||
+            FMath::Abs(site->LocalM.Z-scene.Ground(p.X,p.Y))>.002 ||
+            !(site->Water.Wetness>=0. && site->Water.Wetness<=1. &&
+              site->Water.Rain>=0. && site->Water.Rain<=1.)) return finish(Outcome::Contact);
+        result.MaxRain=FMath::Max(result.MaxRain,site->Water.Rain);
+        result.MaxWetness=FMath::Max(result.MaxWetness,site->Water.Wetness);
+        const int kind=int(p.Kind);
+        auto* mesh=scene.ArtFor(floorIndex+kind);
+        const FString species(ANSI_TO_TCHAR(Library[kind].Name));
+        const FString path=FString::Printf(TEXT("/Game/UnwrittenLands/Landscape/SM_%s.SM_%s"),*species,*species);
+        if (!mesh || mesh->IsCompiling() || mesh->GetPathName()!=path) return finish(Outcome::Library);
+        FAsset asset;
+        asset.Species=FName(*species);
+        asset.Variant=mesh->GetFName();
+        asset.LicenseRecord=FName(TEXT("Tools/Landscape/Flora.py"));
+        asset.Mesh=asset.Fallback=FSoftObjectPath(mesh);
+        asset.Revision=r.Library;
+        asset.BoundsCm=mesh->GetBoundingBox();
+        FCandidate c;
+        c.RegionKey=region;
+        c.Cell=FIntPoint(int((p.Id>>8)&65535)-32768,int((p.Id>>24)&65535)-32768);
+        c.Stage=uint32(p.Id>>40);
+        c.Ordinal=uint32(p.Id&255);
+        c.RuleRevision=r.Profile;
+        c.AssetRevision=r.Library;
+        c.Species=asset.Species;
+        c.Variant=asset.Variant;
+        c.IslandCm=Pose(p);
+        c.RadiusM=p.Pad;
+        c.Suitability=p.Suitability;
+        if (!EligibleDecoration(c,*site,asset)) return finish(Outcome::Contact);
     }
-    if (!masks.Current() || !Offer(tile,[&](Herb kind,int count){
-        const int index=floorIndex+int(kind);
-        return scene.ArtFor(index) && scene.Plants[index].Num()+count<=8192;
-    },[&](const Plant& p){
-        const FVector up=FVector(-p.East,-p.North,1.).GetSafeNormal();
-        const auto rotation=FRotationMatrix::MakeFromZX(up,FRotator(0.,p.YawDegrees,0.).Vector()).ToQuat();
-        scene.Plants[floorIndex+int(p.Kind)].Emplace(rotation,
-            FVector(100.*p.X,100.*p.Y,100.*p.Z),FVector(p.Scale,p.Scale,p.Height));
-    })) return result;
+    if (!masks.Current() || Region(*island)!=region ||
+        !Offer(tile,[&](Herb kind,int count){return scene.Plants[floorIndex+int(kind)].Num()+count<=8192;},
+            [&](const Plant& p){scene.Plants[floorIndex+int(p.Kind)].Add(Pose(p));}))
+        return finish(Outcome::Capacity);
     result.Offered=tile.Count;
     result.Accepted=tile.Mix;
-    result.ElapsedMs=1000.*(FPlatformTime::Seconds()-start);
-    return result;
+    return finish(Outcome::Offered);
 }
 }

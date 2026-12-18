@@ -1,6 +1,7 @@
 #pragma once
 #include "Understory.h"
 #include "../../Performance/Perception/Channels.h"
+#include <limits>
 
 namespace Verdant::Biosphere
 {
@@ -11,6 +12,48 @@ struct Distances
     double Channel;
     std::optional<double> Coast;
 };
+
+// Conservative channel radius used by the existing FWindwardStand::Floodplain.
+// Only the nearest 5.8 m from the exclusion matter. During Prepare the
+// farthest site lies one 4 m cell + (spread - inset) beyond the tile.
+struct Bank
+{
+    struct Segment { double X,Y,U,V,Denom; };
+    std::array<Segment,128> Local;
+    int Count=0;
+    static constexpr double Radius=4.35;
+    static constexpr double Range=Radius+5.8;
+    bool Include(const Request& r,double x,double y,double a,double b)
+    {
+        if (!std::isfinite(x+y+a+b)) return false;
+        constexpr double halo=Range+CellM+Spread-Inset;
+        if (std::max(x,a)<TileM*r.X-halo || std::min(x,a)>TileM*(r.X+1)+halo ||
+            std::max(y,b)<TileM*r.Y-halo || std::min(y,b)>TileM*(r.Y+1)+halo) return true;
+        if (Count==int(Local.size())) return false;
+        const double u=a-x,v=b-y;
+        Local[Count++]={x,y,u,v,std::max(1.e-9,u*u+v*v)};
+        return true;
+    }
+    double Distance(double x,double y) const
+    {
+        double nearest=Range*Range;
+        for (int i=0;i<Count;++i)
+        {
+            const auto& s=Local[i];
+            const double u=x-s.X,v=y-s.Y;
+            const double t=Sat((u*s.U+v*s.V)/s.Denom);
+            const double dx=u-t*s.U,dy=v-t*s.V;
+            nearest=std::min(nearest,dx*dx+dy*dy);
+        }
+        return std::sqrt(nearest)-Radius;
+    }
+};
+
+inline bool TrialClear(double distance,double x,double y,double pad)
+{
+    return distance>pad && std::hypot(x+5.84,y+16.98)>=4.5+pad &&
+           std::hypot(x-62.145,y-1.773)>=.65+pad;
+}
 
 // Stand is FWindwardStand (on the game thread) or immutable sampled inputs.
 // Masks must include the closed pad against water, clearance for the ford,
@@ -54,6 +97,7 @@ struct Landscape
 // Reuse O02 recipe fields and O11's independent prepared channel. The
 // legacy terrain queue only supports v1-3. Never cast v7 into a v3 job.
 // Core binds the world GUID to the epoch and supplies the live ticket.
+constexpr Key TileStage=LocalId(0,0,255);
 inline bool Matches(const Request& r,const Unwritten::Perception::FToken& prepared,
                     const Unwritten::Perception::FToken& current)
 {
@@ -61,11 +105,34 @@ inline bool Matches(const Request& r,const Unwritten::Perception::FToken& prepar
     const auto& recipe=region.Recipe;
     return r.Valid() && prepared==current && prepared.Epoch && prepared.Serial &&
         prepared.Channel==Unwritten::Perception::EChannel::Prepared &&
-        region.X==r.X && region.Y==r.Y && region.LocalId==LocalId(0,0,255) &&
+        region.X==r.X && region.Y==r.Y && region.LocalId==TileStage &&
         recipe.Seed==r.Field.Seed && recipe.Version==r.Recipe &&
         recipe.Radius==r.Field.Radius && recipe.Relief==r.Field.Relief &&
         recipe.Assets==r.Library;
 }
+
+// The stored ticket travels with the worker output. Never attach a fresh
+// ticket at submission time, even when two tiles have the same counts.
+class Prepared
+{
+    Request Input{};
+    Unwritten::Perception::FToken Ticket{};
+    Tile Result{};
+public:
+    template<class Snapshot>
+    Status Build(const Request& r,const Unwritten::Perception::FToken& ticket,const Snapshot& land)
+    {
+        Result.Mix={};
+        if (!Matches(r,ticket,ticket)) return Status::Unsupported;
+        Input=r;
+        Ticket=ticket;
+        return Prepare(r,land,Result);
+    }
+    const Tile* Resolve(const Unwritten::Perception::FToken& current) const
+    {
+        return Result.Mix.Revision==1 && Matches(Input,Ticket,current) ? &Result : nullptr;
+    }
+};
 
 // Only a successful tile has a habitat mix. Keep that mix and the placements
 // intact when local detail is deferred. Reject the entire submission if an

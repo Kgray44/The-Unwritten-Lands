@@ -156,7 +156,9 @@ Status Prepare(const Request& r,const Snapshot& land,Tile& out)
                     return h;
                 });
             if (!complete) return Status::Incomplete;
-            if (!seat) continue;
+            // Core's decorative origin must be within one centimetre of
+            // the sampled anchor. Never pull an over-limit seat upward.
+            if (!seat || seat.Down>.0099) continue;
             const double priority=(k ? 0. : .54)+.32*pick.Suitability+roll(lane+7);
             all[used++]={{LocalId(i,j,k),x,y,s.Z-seat.Down,seat.East,seat.North,
                 360.*roll(lane+8),scale,height,pad,scale*spec.Space,pick.Suitability,pick.Kind},priority};
