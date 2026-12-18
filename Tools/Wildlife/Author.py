@@ -3,6 +3,9 @@ import os
 from pathlib import Path
 import unreal as u
 
+args = set(u.SystemLibrary.get_command_line().split())
+assert {'-AuthorWilds', '-unattended', '-AllowCommandletRendering', '-RenderOffscreen'} <= args
+assert '-NullRHI' not in args
 root = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))
 folder = '/Game/UnwrittenLands/Wildlife'
 tools = u.AssetToolsHelpers.get_asset_tools()
@@ -40,7 +43,7 @@ def plumage():
     assert mel.connect_material_property(colors, '', prop.MP_BASE_COLOR)
     assert mel.connect_material_property(rough, '', prop.MP_ROUGHNESS)
     assert mel.connect_material_property(emission, '', prop.MP_EMISSIVE_COLOR)
-    mel.recompile_material(mat)
+    assert not mel.recompile_material(mat)
     assert assets.save_loaded_asset(mat, False)
 
 
@@ -56,7 +59,7 @@ def call(name):
         task.set_editor_property(k, v)
     tools.import_asset_tasks([task])
     clip, = task.get_objects()
-    assert isinstance(clip, u.SoundWave)
+    assert isinstance(clip, u.SoundWave) and clip.get_path_name()==f'{folder}/{name}.{name}'
     clip.set_editor_property('looping', False)
     assert assets.save_loaded_asset(clip, False)
 
@@ -78,6 +81,8 @@ def palette():
         style.set_editor_property('call_gain',gain)
         styles[species] = style
     palette_asset.set_editor_property('species',styles)
+    assert len(palette_asset.get_editor_property('species')) == 6
+    assert palette_asset.get_editor_property('surface')
     assert assets.save_loaded_asset(palette_asset,False)
 
 
