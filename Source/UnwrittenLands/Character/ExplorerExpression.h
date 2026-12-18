@@ -46,6 +46,11 @@ struct FExplorerGestureState
     UPROPERTY()
     FVector_NetQuantizeNormal SeatUp = FVector::UpVector;
 
+    // The person who offered leads the reach. Late observers receive the
+    // same role even if they missed the invitation.
+    UPROPERTY()
+    bool bContactLead = false;
+
     UPROPERTY(BlueprintReadOnly, Category="Expression")
     FGuid Ticket;
 

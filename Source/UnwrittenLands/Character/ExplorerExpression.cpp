@@ -112,7 +112,7 @@ static bool IsContact(EExplorerInvitation Kind)
 static FVector MeetingPoint(const ACharacter* Walker, const ACharacter* Partner, EExplorerInvitation Kind)
 {
     return (Walker->GetActorLocation() + Partner->GetActorLocation())*.5 +
-        FVector::UpVector*(Kind==EExplorerInvitation::Handshake ? ExplorerDynamics::FHandshake::Height : 65.);
+        FVector::UpVector*(Kind==EExplorerInvitation::Handshake ? ExplorerDynamics::FHandshake::Height : ExplorerDynamics::FContactMotion::FiveHeight);
 }
 
 // The reach envelope is for the current adult skeleton. Check a corridor
@@ -131,9 +131,9 @@ static bool FaceToFace(const ACharacter* Walker, const ACharacter* Partner, EExp
     Params.AddIgnoredActor(Partner);
     // A low obstruction can be clear of a high five but block the handshake.
     const bool Low = Kind == EExplorerInvitation::Handshake;
-    const FVector Chest = Walker->GetActorLocation() + FVector::UpVector*(Low ? 25. : 55.);
+    const FVector Chest = Walker->GetActorLocation() + FVector::UpVector*(Low ? 25. : 62.5);
     return !Walker->GetWorld()->SweepTestByChannel(Chest, Chest + Gap, FQuat::Identity,
-        ECC_Visibility, FCollisionShape::MakeCapsule(Low ? 14.f : 11.f, Low ? 23.f : 27.f), Params);
+        ECC_Visibility, FCollisionShape::MakeCapsule(Low ? 14.f : 11.f, Low ? 23.f : 34.5f), Params);
 }
 
 // Trace only on offer and acceptance. Reject points outside either person's
@@ -500,10 +500,11 @@ bool UExplorerExpression::Accept(APlayerController* Requester, FGuid Ticket, EEx
         SharedView ? EExplorerGesture::Look : EExplorerGesture::Greeting;
     Next.StartSeconds = ExplorerExpression::Time(GetWorld()) + .22;
     Next.EndSeconds = Next.StartSeconds + (Shake ? ExplorerDynamics::FHandshake::Duration :
-        Five ? 1.68 : Portrait ? 6. : SharedView ? 4.4 : 3.1);
+        Five ? ExplorerDynamics::FContactMotion::FiveDuration : Portrait ? 6. : SharedView ? 4.4 : 3.1);
     FExplorerGestureState Lead = Next;
     Lead.Partner = CastChecked<ACharacter>(GetOwner());
     Lead.Gesture = SharedView ? EExplorerGesture::Point : Next.Gesture;
+    Lead.bContactLead=Shake || Five;
     if ((SharedView || Portrait) &&
         (!ExplorerExpression::Sightline(Lead.Partner, Next.Partner, Next) ||
          !ExplorerExpression::Sightline(Next.Partner, Lead.Partner, Lead))) return false;
@@ -984,10 +985,15 @@ struct FPose
             // mostly at the middle phalanges so the two palms stay apart.
             auto Close = [&](FName A, FName B, FName C, double Spread, double Curl)
             {
-                const double Bend = Curl*Grip;
-                const FVector Axis = Ahead + Spread*(1.-.72*Grip)*Side;
-                Aim(A, B, Axis + Normal*(.24*Bend));
-                Aim(B, C, Axis*(1.-.65*Bend) + Normal*Bend + Side*.055);
+                // Close from the little finger towards the index. Match
+                // the exact open directions at both ends of the stroke.
+                const double Start=FMath::Clamp(.16-.86*Spread,0.,.30);
+                const double Fold=Ease((Grip-Start)/(1.-Start));
+                const double Bend=Curl*Fold;
+                const FVector Axis=Ahead+Spread*(1.-.74*Fold)*Side;
+                const double Rest=Spread<0. ? 0. : .08;
+                Aim(A,B,Axis+Normal*(.32*Bend));
+                Aim(B,C,Axis*(1.-.7*Bend)+Normal*(Bend+Rest*(1.-Fold))+Side*(.055*Fold));
             };
             Close(TEXT("index_01_r"), TEXT("index_02_r"), TEXT("index_03_r"), -.12, .85);
             Close(TEXT("middle_01_r"), TEXT("middle_02_r"), TEXT("middle_03_r"), .01, .96);
@@ -1007,80 +1013,113 @@ struct FPose
         Finger(TEXT("pinky_01_r"), TEXT("pinky_02_r"), TEXT("pinky_03_r"), .2);
     }
 
-    void MeetPalm(const FVector& Contact, double T, double AimYaw, bool Shake)
+    // Transfer weight through both bent knees while retaining the boot
+    // positions and orientations from the underlying terrain-aware pose.
+    void Balance(const FVector& Shift)
     {
-        const int32 Shoulder = Find(TEXT("upperarm_r")), Elbow = Find(TEXT("lowerarm_r"));
-        const int32 Hand = Find(TEXT("hand_r")), Middle = Find(TEXT("middle_01_r"));
-        if (Shoulder < 0 || Elbow < 0 || Hand < 0 || Middle < 0 ||
-            Find(TEXT("index_01_r")) < 0 || Find(TEXT("pinky_01_r")) < 0) return;
+        const int32 Pelvis=Find(TEXT("pelvis"));
+        const FBootTarget Feet[]={
+            {Find(TEXT("thigh_l")),Find(TEXT("calf_l")),Find(TEXT("foot_l"))},
+            {Find(TEXT("thigh_r")),Find(TEXT("calf_r")),Find(TEXT("foot_r"))}};
+        if (Pelvis<0 || Shift.SizeSquared()<.000025) return;
+        for (const auto& Leg:Feet)
+            if (Leg.Hip<0 || Leg.Knee<0 || Leg.Foot<0) return;
+        for (FBoneIndexType Index:Required.GetBoneIndicesArray())
+            if (Index==Pelvis || Skeleton.BoneIsChildOf(Index,Pelvis))
+                Bones[Index].AddToTranslation(Shift);
+        FitBoot(Feet[0],Shift);
+        FitBoot(Feet[1],Shift);
+    }
 
-        const FVector Up = ActorToMesh.GetAxisZ();
-        // Each glove is normal to the same plane even if the two actors
-        // are slightly turned. Preserve the elbow's anatomical outside.
-        const FRotator Facing(0., AimYaw, 0.);
-        const FVector Forward = ActorToMesh.RotateVector(Facing.Vector()), Out = ActorToMesh.GetAxisY();
-        // Lead with an open glove, pause for contact, then recoil outward.
-        // Both players evaluate these arcs on the common server clock.
-        const auto Stroke = Shake ? ExplorerDynamics::FHandshake::Sample(T) : ExplorerDynamics::FHandshake{};
-        const double Away = Shake ? Stroke.Apart : 1. - Ease((T-.39)/.32)*Ease((1.14-T)/.22);
-        const FVector ContactSide = ActorToMesh.RotateVector(Facing.RotateVector(FVector::RightVector));
+    void MeetPalm(const FVector& Contact, double T, double AimYaw, bool Shake, bool Lead)
+    {
+        const int32 Shoulder=Find(TEXT("upperarm_r")), Elbow=Find(TEXT("lowerarm_r"));
+        const int32 Hand=Find(TEXT("hand_r")), Middle=Find(TEXT("middle_01_r"));
+        if (Shoulder<0 || Elbow<0 || Hand<0 || Middle<0 ||
+            Find(TEXT("index_01_r"))<0 || Find(TEXT("pinky_01_r"))<0) return;
+        const auto M=ExplorerDynamics::FContactMotion::Sample(T,Shake,Lead);
+        const FRotator Facing(0.,AimYaw,0.);
+        const FVector Up=ActorToMesh.GetAxisZ(),Out=ActorToMesh.GetAxisY();
+        const FVector Forward=ActorToMesh.RotateVector(Facing.Vector());
+        const FVector Across=ActorToMesh.RotateVector(Facing.RotateVector(FVector::RightVector));
+        const double Load=M.Body-M.Drive;
+        const double Press=Shake ? M.Drive+.046*M.Lift : M.Drive;
+        const double Follow=Lead ? 1. : .79;
+        const double ForwardCm=Shake ? 2.7*Press+.5*M.Body : 3.75*Press-.87*Load;
+        const double Compress=Shake ? 1.12*M.Body+.34*M.Nod : 1.32*Load+.62*M.Drive+1.10*M.Spring;
+        FPose Solve{Bones,Skeleton,Required,ActorToMesh,1.};
+        Solve.Balance((Forward*ForwardCm+Out*(1.36*M.Body-.48*Press)-Up*Compress)*Weight);
+
+        // Wind up through the ribs. The left arm trails the chest, then
+        // settles independently. Counter-turn the head toward the partner.
+        const double Lean=Shake ? -5.1*Press-1.15*M.Nod : 2.6*Load-6.9*Press+1.9*M.Spring;
+        const double Yaw=Shake ? -8.5*Press-2.*M.Body : 5.7*Load-13.*Press+2.*M.Spring;
+        const double Roll=Shake ? -1.7*M.Body : -3.8*M.Body+2.4*M.Spring;
+        Turn(TEXT("spine_02"),Lean*.45,Yaw*.41,Roll*.35);
+        Turn(TEXT("spine_04"),Lean*.55,Yaw*.59,Roll*.65);
+        const double EyeLine=AimYaw*M.Body-Yaw;
+        const double Pitch=-Lean*.9+(Shake ? -5.2*M.Look-4.6*Follow*M.Nod : 3.7*M.Look-3.2*M.Nod);
+        Turn(TEXT("neck_01"),Pitch*.59,EyeLine*.64,-Roll*.52);
+        Turn(TEXT("head"),Pitch*.41,EyeLine*.36,-Roll*.33+(Lead ? .86 : -1.13)*M.Nod);
+        Turn(TEXT("clavicle_r"),0.,-8.2*Press,Shake ? -1.7*M.Body : -12.5*M.Arm+3.1*M.Spring);
+        Turn(TEXT("clavicle_l"),0.,2.4*Press,1.6*M.Body);
+        Turn(TEXT("upperarm_l"),(Shake ? -5. : -12.)*Press+4.1*Load,-.6*M.Body,4.1*M.Arm);
+        Turn(TEXT("lowerarm_l"),6.7*M.Body+3.4*M.Spring,1.9*M.Arm,0.);
+        FPose Loose{Bones,Skeleton,Required,ActorToMesh,Weight*M.Body};
+        Loose.OpenHand(false);
+
+        const double Arm=Weight*M.Arm;
+        if (Arm<.0001) return;
+        const FVector A=Bones[Shoulder].GetLocation(),B=Bones[Elbow].GetLocation();
+        const FVector Wrist=Bones[Hand].GetLocation();
+        const double Glove=(Bones[Middle].GetLocation()-Wrist).Size();
+        if (Glove<1.) return;
+        // Avoid an inverted elbow during the lift. Interpolate the wrist
+        // path, then solve the two links once with a travelling elbow pole.
+        const double Away=M.Apart;
+        const double Release=1.-Weight;
+        const double Arc=4.*M.Arm*(1.-M.Arm);
+        const FVector Fingers=Facing.RotateVector(FVector(1.,-.18-.07*Away,-.12+.19*Away).GetSafeNormal());
+        const FVector Ready=Shake ?
+            Contact-ActorToMesh.RotateVector(Fingers)*(Glove*.58)
+                -Forward*(15.*Away-M.Draw+9.*Release)
+                +Across*(ExplorerDynamics::FHandshake::HalfGap+11.*Away)
+                +Up*(M.Lift-4.6*Away) :
+            Contact-Up*(Glove*.58+2.5*Away-4.3*M.Spring)
+                -Forward*(1.88+22.*Away+9.*Release)+Across*(18.*Away);
+        const FVector Target=FMath::Lerp(Wrist,Ready,Arm)+
+            (Forward*(Shake ? 4.6 : 9.2)+Out*(Shake ? 2.2 : 10.)-Up*(Shake ? 1.1 : 3.))*Arc*Weight;
+        const FVector RestRay=(Wrist-A).GetSafeNormal();
+        const FVector Ray=(Target-A).GetSafeNormal();
+        const FVector Old=B-A;
+        const FVector Bend=(Old-RestRay*(RestRay|Old)).GetSafeNormal();
+        const FVector StartingPole=FQuat::FindBetweenNormals(RestRay,Ray).RotateVector(Bend);
+        const FVector Pole=Shake ? Out*(.26+.13*Away)-Up-Forward*.21 :
+            Out*(.39+.25*Away)-Up-Forward*.26;
+        Solve.ReachFor(Shoulder,Elbow,Hand,Target,FMath::Lerp(StartingPole,Pole,Ease(Arm/.71)));
+        const double Open=M.Open*Weight;
+        if (Open<.0001) return;
+        FPose GlovePose{Bones,Skeleton,Required,ActorToMesh,Open};
+        const double Grip=M.Grip*Ease((Weight-.61)/.39);
         if (Shake)
         {
-            // A brief nod at the first grip. Preserve the underlying
-            // weight shift and the free arm, even while both hands meet.
-            const double Nod = Ease((T-.62)/.32)*Ease((1.32-T)/.38);
-            Turn(TEXT("spine_04"), -3.8 - Nod, -6., -1.);
-            Turn(TEXT("neck_01"), 3.1 - 5.4*Nod, 5.2 + AimYaw*.66, .5);
-            Turn(TEXT("clavicle_r"), 0., -9., 1.5);
-        }
-        else
-        {
-            Turn(TEXT("spine_04"), -2.6, -6., -1.2);
-            Turn(TEXT("neck_01"), 1.8, 5.2, .6);
-            Turn(TEXT("clavicle_r"), 0., -11., -9.);
-        }
-        const FVector A = Bones[Shoulder].GetLocation(), B = Bones[Elbow].GetLocation();
-        const FVector Wrist = Bones[Hand].GetLocation();
-        const double Upper = (B - A).Size(), Lower = (Wrist - B).Size();
-        const double Glove = (Bones[Middle].GetLocation() - Wrist).Size();
-        if (Upper < 2. || Lower < 2. || Glove < 1.) return;
-        const FVector Target = Shake ?
-            Contact - Forward*(Glove*.58 + 12.*Away) +
-                ContactSide*(ExplorerDynamics::FHandshake::HalfGap + 11.*Away) + Up*(Stroke.Lift - 4.*Away) :
-            Contact - Up*(Glove*.58 + 2.*Away) - Forward*(1.88 + 14.*Away) + Out*(13.*Away);
-        const FVector Ray = (Target - A).GetSafeNormal();
-        const double Reach = FMath::Clamp((Target - A).Size(), FMath::Abs(Upper - Lower) + 1., Upper + Lower - .45);
-        const double Along = .5*(Reach + (Upper*Upper - Lower*Lower)/Reach);
-        const FVector Pole = Shake ? Out*.47 - Up - Forward*.09 : Out*.91 - Up - Forward*.15;
-        const FVector Bend = (Pole - Ray*(Pole | Ray)).GetSafeNormal();
-        if (Bend.IsNearlyZero() || Ray.IsNearlyZero()) return;
-        const FVector Joint = Ray*Along + Bend*FMath::Sqrt(FMath::Max(0., Upper*Upper - Along*Along));
-        Align(Shoulder, Elbow, Joint);
-        Align(Elbow, Hand, Ray*Reach - Joint);
-        if (Shake)
-        {
-            // For a right hand the index-to-pinky axis points down. The
-            // palm points inward, with the thumb above the other fingers.
-            Palm(Facing.RotateVector(FVector(1., -.16*Away, .08*Away)), -FVector::UpVector, false, Stroke.Grip);
-            const int32 Base = Find(TEXT("thumb_01_r")), Hinge = Find(TEXT("thumb_02_r"));
-            const int32 Thumb = Find(TEXT("thumb_03_r"));
-            if (Base>=0 && Hinge>=0 && Thumb>=0)
+            GlovePose.Palm(Fingers,-FVector::UpVector,false,Grip);
+            const int32 Base=Find(TEXT("thumb_01_r")), Hinge=Find(TEXT("thumb_02_r")), Tip=Find(TEXT("thumb_03_r"));
+            if (Base>=0 && Hinge>=0 && Tip>=0)
             {
-                // Keep each thumb on its owner's half of the grip.
-                Align(Base, Hinge, Up + Forward*.22 + ContactSide*.18);
-                Align(Hinge, Thumb, Forward + Up*(.60-.78*Stroke.Grip) - ContactSide*(.10*Stroke.Grip));
+                GlovePose.Align(Base,Hinge,Up+Forward*(.34+.22*Grip)+Across*.23);
+                GlovePose.Align(Hinge,Tip,Forward+Up*(.42-.86*Grip)-Across*(.17*Grip));
             }
             return;
         }
-        Palm(Facing.RotateVector(FVector(.16*Away, .08*Away, 1.)),
-            Facing.RotateVector(FVector::RightVector), false);
+        GlovePose.Palm(Facing.RotateVector(FVector(.015+.18*Away,.075*Away,1.)),
+            Facing.RotateVector(FVector::RightVector),false);
         // Open the thumb along the inside edge of the glove. In the
         // graph's relaxed grip both thumb tips project through the plane.
         const int32 Base = Find(TEXT("thumb_01_r")), Hinge = Find(TEXT("thumb_02_r"));
         const int32 Tip = Find(TEXT("thumb_03_r"));
         if (Base >= 0 && Hinge >= 0 && Tip >= 0)
         {
-            const FVector Across = ActorToMesh.RotateVector(Facing.RotateVector(FVector::RightVector));
             const FVector Root = Bones[Base].GetLocation();
             const double UpperThumb = (Bones[Hinge].GetLocation() - Root).Size();
             const double LowerThumb = (Bones[Tip].GetLocation() - Bones[Hinge].GetLocation()).Size();
@@ -1088,8 +1127,8 @@ struct FPose
             const double Rise = FMath::Clamp(((Target - Root) | Forward) /
                 FMath::Max(UpperThumb + LowerThumb, 1.), -.35, .35);
             const double Side = FMath::Sqrt(1.-Rise*Rise);
-            Align(Base, Hinge, Forward*Rise + (Up*.61 - Across*.7924)*Side);
-            Align(Hinge, Tip, Forward*Rise + (Up*.82 - Across*.5724)*Side);
+            GlovePose.Align(Base, Hinge, Forward*Rise + (Up*.61 - Across*.7924)*Side);
+            GlovePose.Align(Hinge, Tip, Forward*Rise + (Up*.82 - Across*.5724)*Side);
         }
     }
 
@@ -1217,7 +1256,7 @@ struct FPose
         if (Action == Gesture::HighFive || Action == Gesture::Handshake)
         {
             MeetPalm(MeshToWorld.InverseTransformPosition(State.FocusPoint), T, State.AimYaw,
-                Action == Gesture::Handshake);
+                Action == Gesture::Handshake, State.bContactLead);
             return;
         }
         const bool Paired = Action == Gesture::Greeting;
@@ -1429,11 +1468,18 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
             LastPose.AimYaw = float(Delta.Rotation().Yaw);
         }
         LastPose.Partner = nullptr;
-        LastStrength = Ease((Now - Cue)/.56) * Ease((State.EndSeconds - Now)/.56);
+        // Contact actions interpolate a wrist in space, with their own
+        // attack and recovery. A second rotation fade would bend the path.
+        LastStrength = State.Gesture==Gesture::HighFive || State.Gesture==Gesture::Handshake ?
+            1. : Ease((Now - Cue)/.56) * Ease((State.EndSeconds - Now)/.56);
         LastSample = Now;
         IdleSeconds = 0.;
     }
-    const double Strength = LastStrength * (1. - Ease((Now - LastSample)/.22));
+    const bool WasContact=LastPose.Gesture==Gesture::HighFive || LastPose.Gesture==Gesture::Handshake;
+    // Release consent on the authority immediately. Only the visual arm
+    // needs time to come home. Never chase the partner after cancellation.
+    const double ReturnTime=WasContact && Quiet ? .39 : .22;
+    const double Strength = LastStrength * (1. - Ease((Now - LastSample)/ReturnTime));
     if (Strength > .001)
     {
         FPose Pose{Bones, Asset->GetRefSkeleton(), Required, Basis, Strength};
@@ -1462,7 +1508,9 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
         if (Weight <= .001) return;
         const double Phase = Now + Walker->GetActorLocation().Y*.013;
         FPose Pose{Bones, Asset->GetRefSkeleton(), Required, Basis, Weight};
-        if (Component->bFollowAttention && State.Gesture==Gesture::Idle &&
+        if (Component->bFollowAttention &&
+            (State.Gesture==Gesture::Idle || State.Gesture==Gesture::Offered || State.Gesture==Gesture::Invited ||
+             ((State.Gesture==Gesture::HighFive || State.Gesture==Gesture::Handshake) && Now<Cue)) &&
             !(Body->bOwnerNoSee && Walker->IsLocallyControlled()))
         {
             const auto* Player=Walker->GetPlayerState();

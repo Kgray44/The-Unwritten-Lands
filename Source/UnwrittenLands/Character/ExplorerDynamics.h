@@ -78,6 +78,59 @@ struct FHandshake
     }
 };
 
+// Role-specific anticipation, one shared impact clock. All distances
+// are cosmetic offsets in cm. A late observer can sample any instant.
+struct FContactMotion
+{
+    static constexpr double FiveHeight=78.;
+    static constexpr double FiveDuration=1.68;
+    double Body=0., Arm=0., Open=0., Drive=0., Spring=0.;
+    double Apart=1., Grip=0., Lift=0., Draw=0., Nod=0., Look=0.;
+
+    static FContactMotion Sample(double Time,bool Shake,bool Lead)
+    {
+        const double Duration=Shake ? FHandshake::Duration : FiveDuration;
+        if (!(Time>0. && Time<Duration)) return {};
+        const double Delay=Lead ? 0. : (Shake ? .106 : .079);
+        const double Settle=Duration-(Lead ? .065 : .014);
+        const auto Rise=[Time](double A,double B)
+        {
+            const double X=std::clamp((Time-A)/(B-A),0.,1.);
+            return X*X*(3.-2.*X);
+        };
+        FContactMotion M;
+        const double Start=Shake ? 1.96 : 1.035;
+        M.Body=Rise(Delay,.52+Delay)*(1.-Rise(Start+.02,Duration));
+        M.Arm=Rise(Delay+.036,Shake ? .57 : .535)*(1.-Rise(Start,Settle));
+        M.Open=Rise(Delay+.14,Shake ? .55 : .57)*(1.-Rise(Start-.05,Settle-.045));
+        if (Shake)
+        {
+            const auto Hands=FHandshake::Sample(Time);
+            M.Apart=Hands.Apart;
+            M.Grip=Hands.Grip;
+            M.Lift=Hands.Lift;
+            // Both players move the grip along one small inclined arc.
+            M.Draw=(Lead ? 1. : -1.)*(.29*Hands.Lift-.74*Hands.Grip);
+            M.Drive=Rise(.16+Delay,.78)*(1.-Rise(1.74,2.32));
+            M.Nod=Rise(.61+1.6*Delay,.99+1.6*Delay)*(1.-Rise(1.03+Delay,1.52+Delay));
+            M.Look=Rise(.04+Delay,.45)*(1.-Rise(.52,.91));
+        }
+        else
+        {
+            // Load the arm beside the ear. Accelerate through the last
+            // part of the reach, touch for two frames at 24 Hz and recoil.
+            const double Swing=Rise(.453,.762);
+            const double Return=Rise(.846,1.086);
+            M.Apart=1.-Swing*Swing+Return;
+            M.Drive=Rise(.32+Delay,.789)*(1.-Rise(.842,1.23));
+            M.Spring=Rise(.791,.967)*(1.-Rise(.967,1.29));
+            M.Look=Rise(.09+Delay,.51)*(1.-Rise(.81,1.22));
+            M.Nod=Rise(.79+Delay,1.01+Delay)*(1.-Rise(1.01+Delay,1.39+Delay));
+        }
+        return M;
+    }
+};
+
 // Signed eye rotations in the portrait's local axes. Only the accepted
 // handshake supplies the cue and contact point. Both players use the same
 // time but look along different rays. Keep the eyes inside the lid margins.
