@@ -143,13 +143,15 @@ bool GuideRabbit(UWorld& World,const AIsland& Land,FWildSite& Site,double Now,
     int Attempts=0,Clear=0;
     if (Near)
     {
+        const auto Variant=Site.Key^Coast::Scramble(Site.Serial);
+        const auto Stride=Hare::Jink(Unit(Variant),Unit(Variant+1u));
         const auto Pick=Hare::Escape(People,{Facing.X,Facing.Y},[&](Hare::XY Step)
         {
             FVector Candidate=Body+FVector(Step.X*100.,Step.Y*100.,0.);
             if (!DryLeg(World,Land,Body,Candidate)) return false;
             if (End==Body) End=Candidate;
             return true;
-        });
+        },Stride);
         Attempts=Pick.Attempts;
         Clear=Pick.Clear;
     }

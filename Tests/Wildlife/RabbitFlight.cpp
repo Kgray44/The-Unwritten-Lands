@@ -1,4 +1,5 @@
 #include "../../Source/UnwrittenLands/Wildlife/RabbitFlight.h"
+#include "../../Source/UnwrittenLands/Wildlife/WildEcology.h"
 #include <cassert>
 #include <cstdio>
 #include <vector>
@@ -25,6 +26,13 @@ int main()
             std::vector<XY> flanking{v.Scale(metres),XY{-v.Y*2.,v.X*2.}};
             auto evade=Escape(flanking,v,dry);
             assert(evade.Clear>0 && Away(flanking,evade.Direction));
+            const auto stride=Jink(Wilds::Unit(checked),Wilds::Unit(checked+1));
+            const auto dogleg=Escape(one,v,dry,stride);
+            assert(dogleg.Clear==2 && dogleg.Direction.Dot(v)<-.77 && dogleg.Metres>=1.51);
+            const auto constrained=Escape(pair,v,dry,stride);
+            assert(constrained.Clear==2 && Away(pair,constrained.Direction));
+            const auto flank=Escape(flanking,v,dry,stride);
+            assert(flank.Clear>0 && Away(flanking,flank.Direction));
             ++checked;
         }
     }
@@ -56,6 +64,28 @@ int main()
         }
     }
     assert(position>42.);
+    // ChaseA measured five exact reversals when the walker moved
+    // 95 cm beyond the last exit. Replay its pressure on open ground.
+    const XY previous[]={{33.1406,6.3425},{31.3726,6.0042},{29.6047,5.6658},
+                         {27.8368,5.3275},{26.0689,4.9891}};
+    XY body{34.9085,6.6809},heading{.9822,.188};
+    const XY walker{35.8415,6.8595};
+    double minimum=99.;
+    for (unsigned int serial=16;serial<21;++serial)
+    {
+        const auto variant=1570355201u^Wilds::Scramble(serial);
+        const XY toward{walker.X-body.X,walker.Y-body.Y};
+        const auto next=Escape(std::array<XY,1>{{toward}},heading,dry,
+            Jink(Wilds::Unit(variant),Wilds::Unit(variant+1)));
+        assert(next.Clear==2 && next.Direction.Dot(toward)<0.);
+        heading=next.Direction;
+        body.X+=heading.X*next.Metres;
+        body.Y+=heading.Y*next.Metres;
+        for (const XY old:previous)
+            minimum=std::min(minimum,std::hypot(body.X-old.X,body.Y-old.Y));
+    }
+    std::printf("ChaseA reversal nearest previous landing %.3f m\n",minimum);
+    assert(minimum>.37);
     XY patch{12.,5.},original{0.,0.},here=patch,prior=original;
     for (int k=0;k<500;++k)
     {
