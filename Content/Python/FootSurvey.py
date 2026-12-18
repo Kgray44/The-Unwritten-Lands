@@ -76,8 +76,11 @@ class ContactSurvey:
         self.project="-FleckProjection" in args
         self.control="-StreamFoamControl" in args
         self.legs_hidden="-HideLegFoam" in args
-        self.wake_trial="-SurveyWakeGainOff" in args
+        self.wake_partial="-SurveyWakePartial" in args
+        self.wake_trial="-SurveyWakeGainOff" in args or self.wake_partial
+        self.side_gain=.3125 if self.wake_partial else 0.
         if self.wake_trial:
+            assert not (self.wake_partial and "-SurveyWakeGainOff" in args)
             assert self.foam and not self.control and not self.legs_hidden
             assert "-FleckShower" not in args
         if self.legs_hidden:
@@ -178,7 +181,7 @@ class ContactSurvey:
                 if action=="low":
                     self.wake_gain=self.stream.get_scalar_parameter_value("WakeGain")
                     assert self.wake_gain>0.
-                value=0. if action=="low" else self.wake_gain
+                value=self.side_gain if action=="low" else self.wake_gain
                 self.stream.set_scalar_parameter_value("WakeGain",value)
                 assert self.stream.get_scalar_parameter_value("WakeGain")==value
                 u.log(f"GENESIS_WAKE_TRIAL {action} gain={value:.6f}")
@@ -207,7 +210,7 @@ class ContactSurvey:
             if action in ("idle","side"):
                 assert count==2 and self.pawn.get_velocity().length()<1.
                 if self.wake_trial and action=="side":
-                    assert self.stream.get_scalar_parameter_value("WakeGain")==0.
+                    assert self.stream.get_scalar_parameter_value("WakeGain")==self.side_gain
             elif action=="turn":
                 assert self.pawn.get_velocity().length()>60.
             send("Shot")
