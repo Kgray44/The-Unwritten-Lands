@@ -74,6 +74,8 @@ inline bool FStation::Key(APlayerController& PC,const FInputKeyEventArgs& Event)
         }
         else if (TackleMode)
         {
+            Swap(Look,TackleLook);
+            View(PC);
             if (Tackle.Kit.Held) Tackle.Kit.Cancel();
             Tackle.Clear();
             TackleMode=false;
@@ -88,6 +90,7 @@ inline bool FStation::Key(APlayerController& PC,const FInputKeyEventArgs& Event)
             Shown=MovingId=0;
             WaterMode=K==EKeys::Zero;
             TackleMode=!WaterMode;
+            if (TackleMode) {Swap(Look,TackleLook);View(PC);}
         }
         Dirty=true;
         return true;

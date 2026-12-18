@@ -36,7 +36,12 @@ struct Geometry
         const double H=Top.Z-Foot;
         constexpr int N=16;
         double Amp=0.;
-        const auto Offset=[](int I) {return .5-.5*std::cos(std::numbers::pi*2.*I/16.);};
+        static const auto Offsets=[]()
+        {
+            std::array<double,17> V{};
+            for (int I=0;I<=16;++I) V[I]=.5-.5*std::cos(std::numbers::pi*2.*I/16.);
+            return V;
+        }();
         if (R.SlackCm>0.)
         {
             double Lo=0.,Hi=(H+R.SlackCm)*.5;
@@ -44,12 +49,12 @@ struct Geometry
             {
                 const double A=(Lo+Hi)*.5;
                 double Arc=0.;
-                for(int I=1;I<=N;++I) Arc+=std::hypot(H/N,A*(Offset(I)-Offset(I-1)));
+                for(int I=1;I<=N/4;++I) Arc+=4.*std::hypot(H/N,A*(Offsets[I]-Offsets[I-1]));
                 if (Arc<H+R.SlackCm) Lo=A; else Hi=A;
             }
             Amp=(Lo+Hi)*.5;
         }
-        for(int I=1;I<=N;++I) Add(Y,Top.Z-H*I/N,-Amp*Offset(I));
+        for(int I=1;I<=N;++I) Add(Y,Top.Z-H*I/N,-Amp*Offsets[I]);
         if (Block.Id)
         {
             for(int I=1;I<=20;++I)

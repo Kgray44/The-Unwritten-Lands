@@ -99,6 +99,9 @@ void Overloaded(double Kg,bool Block)
     CHECK(R.Drive(-1));
     Step(R,10);
     CHECK(Near(R.SlackCm,5.) && !R.TensionN && !R.InputJ);
+    CHECK(!R.Drive(1) && !R.Motion);
+    Step(R,20);
+    CHECK(Near(R.SlackCm,5.) && !R.TensionN && !R.InputJ);
 }
 
 void BadRoute(double GuideZ,double LoadY,bool Block,double AnchorY)

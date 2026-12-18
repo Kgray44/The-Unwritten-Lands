@@ -224,12 +224,20 @@ struct FTackleView
             P.Ready() ? TEXT("B   Fit this rope") : TEXT("Align the wheel tangents"),Mist,16);
         Row(308,FString::Printf(TEXT("Lift   %.1f cm       Slack   %.1f cm"),R.LiftCm,R.SlackCm),Paper,19);
         Row(339,FString::Printf(TEXT("Drum tension   %.1f N"),R.TensionN),Jade);
-        Row(366,FString::Printf(TEXT("Lift needs   %.1f N   /   125 N"),R.Demand()),R.Demand()>125. ? Red : Paper);
+        if (P.Ready())
+        {
+            const double Pull=R.Line ? R.Demand() : Kit.Trial.GrossKg()*9.80665/(P.Falls*P.Efficiency);
+            Row(366,FString::Printf(TEXT("%s   %.1f N   /   125 N"),
+                R.Line ? TEXT("Lift needs") : TEXT("Estimated pull"),Pull),Pull>125. ? Red : Paper);
+        }
+        else Row(366,TEXT("Complete the path to estimate pull."),Mist);
         Row(393,FString::Printf(TEXT("Rope wound   %+.1f cm"),R.TravelCm),Paper);
         Row(434,Kit.Detail ? TEXT("H   Controls") : TEXT("H   Measurements"),Brass);
         if (Kit.Detail)
         {
-            Row(465,FString::Printf(TEXT("Gross %.1f kg    %.1f%% efficiency"),R.GrossKg(),100.*R.Efficiency),Paper);
+            if (P.Ready()) Row(465,FString::Printf(TEXT("Gross %.1f kg    %.1f%% efficiency"),
+                Kit.Trial.GrossKg(),100.*P.Efficiency),Paper);
+            else Row(465,TEXT("No aligned rope path"),Mist);
             Row(493,FString::Printf(TEXT("Drum torque %.2f Nm"),.1*R.TensionN),Paper);
             Row(521,FString::Printf(TEXT("Work %.2f J    Loss %.2f J"),R.InputJ,R.HeatJ),Paper);
             Row(549,FString::Printf(TEXT("Balance %+.3g J"),R.Balance()),Mist);

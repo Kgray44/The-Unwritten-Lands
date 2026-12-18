@@ -88,6 +88,7 @@ struct FStation
     int Frame=0;
     bool Failed=false,Automated=false,Restart=false;
     double Look=0.;
+    double TackleLook=-.32;
     void View(APlayerController& PC)
     {
         auto* Cam=Cast<ACameraActor>(PC.GetViewTarget());

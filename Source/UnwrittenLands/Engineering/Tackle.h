@@ -178,6 +178,7 @@ public:
     {
         if (!Line || LiftCm>0. || Motion) {Note="Lower to the cradle and stop";return false;}
         Line=0; Falls=0; LengthCm=RiseCm=TravelCm=SlackCm=TensionN=Mass=0.;
+        Efficiency=1.;
         Note="Line returned to drum";return true;
     }
     bool Drive(int Sign)
@@ -185,10 +186,11 @@ public:
         if (!Line || Sign< -1 || Sign>1) {Note="Fit the rope first";return false;}
         if (Sign>0 && (Demand()>MaxForce || LiftCm>=RiseCm))
         {
+            Motion=0; Step(0.);
             Note=Demand()>MaxForce ? "Overload   Drum locked" : "At upper stop";
             return false;
         }
-        if (Sign<0 && SlackCm>=20.) {Note="At payout stop";return false;}
+        if (Sign<0 && SlackCm>=20.) {Motion=0;Step(0.);Note="At payout stop";return false;}
         Motion=Sign;
         Note=Sign>0 ? "Winding in" : Sign<0 ? "Paying out" : "Brake locked";
         Step(0.);
