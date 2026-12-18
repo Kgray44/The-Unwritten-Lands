@@ -33,6 +33,31 @@ FReply SWayfinderMenu::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event
     const FKey Key = Event.GetKey();
     const bool Left = Key == EKeys::Left || Key == EKeys::Gamepad_DPad_Left;
     const bool Right = Key == EKeys::Right || Key == EKeys::Gamepad_DPad_Right;
+    if (InSettings())
+    {
+        const bool Next=Key==EKeys::PageDown || Key==EKeys::Gamepad_RightShoulder;
+        if (Next || Key==EKeys::PageUp || Key==EKeys::Gamepad_LeftShoulder)
+        {
+            if (!Event.IsRepeat()) MoveSection(Next ? 1 : -1);
+            return FReply::Handled();
+        }
+        if (Page==EFieldPage::Settings && Right && Focus<Sections.Num())
+        {
+            if (!Event.IsRepeat()) FocusRow(Sections.Num());
+            return FReply::Handled();
+        }
+        if (Page==EFieldPage::Settings && Left && Focus>=Sections.Num() && !Rows[Focus].Change)
+        {
+            FocusRow(Category);
+            return FReply::Handled();
+        }
+        if (Page==EFieldPage::Camera && FWayfinderOptions::GazeTrial() &&
+            (Key==EKeys::LeftBracket || Key==EKeys::RightBracket))
+        {
+            if (!Event.IsRepeat()) ChangeCameraPage((GazePage+CameraTabCount()+(Key==EKeys::RightBracket ? 1 : -1))%CameraTabCount());
+            return FReply::Handled();
+        }
+    }
     if ((!Left && !Right) || !Rows.IsValidIndex(Focus) || !Rows[Focus].Change) return FReply::Unhandled();
     auto Change = Rows[Focus].Change;
     Change(Left ? -1 : 1);
@@ -67,6 +92,12 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     if (Next == EFieldPage::Controls && !BindingGroup.IsEmpty() && !Capturing.IsValid())
         Preferred = BindingRow;
     if (Next != EFieldPage::Print) PrintImage.Reset();
+    if (Next==EFieldPage::Settings && Page!=Next && Page!=EFieldPage::Confirm)
+    {
+        Draft=Session->Preferences->Options;
+        SaveError.Reset();
+    }
+    if (Next!=EFieldPage::Confirm) Discarding=false;
     Page = Next;
     Rows.Reset();
     MeterWidgets.Reset();
@@ -105,14 +136,7 @@ void SWayfinderMenu::Settings()
         Draft.Mode = EWayfinderMode((int32(Draft.Mode)+D+3)%3);
         Show(Page, Focus);
     }, Modes[int32(Draft.Mode)]);
-    Choice(TEXT("Interface size"), [this](int32 D){
-        Draft.Scale = Cycle<int32>({100,115,130}, Draft.Scale, D);
-        Show(Page, Focus);
-    }, FString::Printf(TEXT("%d%%"), Draft.Scale));
-    Add(TEXT("High contrast"), [this]{ Draft.HighContrast = !Draft.HighContrast; Show(Page, Focus); },
-        Switch(Draft.HighContrast));
-    Add(TEXT("Reduce menu motion"), [this]{ Draft.ReducedMotion = !Draft.ReducedMotion; Show(Page, Focus); },
-        Switch(Draft.ReducedMotion));
+    Accessibility();
     Add(TEXT("Inspection grid"), [this]{ Draft.Grid = !Draft.Grid; Show(Page, Focus); }, Switch(Draft.Grid));
     Add(TEXT("Reset interface"), [this]{
         const FWayfinderOptions Defaults;
@@ -281,7 +305,7 @@ void SWayfinderMenu::BuildPage()
         break;
     }
     case EFieldPage::Confirm:
-        Title = ReturnTo==EFieldPage::Controls ? TEXT("Keybinds") :
+        Title = Discarding ? TEXT("Discard changes?") : ReturnTo==EFieldPage::Controls ? TEXT("Keybinds") :
             ReturnTo==EFieldPage::Developer || ReturnTo==EFieldPage::Faces ? TEXT("World settings") : TEXT("Before you leave");
         if (ReturnTo == EFieldPage::Journal) Title = TEXT("Revisit a waymark?");
         Detail = Question;
@@ -439,7 +463,7 @@ void SWayfinderMenu::Choose(int32 Index)
     // The callback can replace Rows or remove the menu from the player layer.
     const auto KeepAlive = SharedThis(this);
     if (Page == EFieldPage::Home) HomeRow = Index;
-    if (Page == EFieldPage::Settings) Category = Index;
+    if (Page==EFieldPage::Settings && Index<Sections.Num()-1) Category=Index;
     if (Page == EFieldPage::Developer) Tool = Index;
     if (Page == EFieldPage::Controls && !Capturing.IsValid())
     {
@@ -463,7 +487,7 @@ void SWayfinderMenu::FocusRow(int32 Index)
         Markers[I]->SetText(I == Focus ? FText::FromString(TEXT("◆")) : FText::GetEmpty());
         Highlights[I]->SetBorderBackgroundColor(I == Focus ?
             FLinearColor(HUD->Brass.R, HUD->Brass.G, HUD->Brass.B, .15f) : FLinearColor::Transparent);
-        if (Rows[I].Execute) Names[I]->SetColorAndOpacity(I == Focus ? HUD->Brass : (Page == EFieldPage::Interface ? Draft : Session->Preferences->Options).HighContrast ? FLinearColor::White : HUD->Paper);
+        if (Rows[I].Execute) Names[I]->SetColorAndOpacity(I == Focus ? HUD->Brass : ((Page == EFieldPage::Interface || Page==EFieldPage::Settings) ? Draft : Session->Preferences->Options).HighContrast ? FLinearColor::White : HUD->Paper);
     }
 }
 
@@ -509,7 +533,13 @@ FReply SWayfinderMenu::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
     {
         if (Key == EKeys::Enter || Key == EKeys::SpaceBar || Key == EKeys::Gamepad_FaceButton_Bottom) Choose(Focus);
         else if (Key == EKeys::Escape || Key == EKeys::F10 || Key == EKeys::Gamepad_FaceButton_Right ||
-                 Key == EKeys::Gamepad_Special_Right) Back();
+                 Key == EKeys::Gamepad_Special_Right)
+        {
+            if (Page==EFieldPage::Settings) SwitchSection(Sections.Num()-1);
+            else if (InSettings() && HasChanges() && !(Page==EFieldPage::Camera && GazePage))
+                SwitchSection(INDEX_NONE);
+            else Back();
+        }
     }
     return FReply::Handled();
 }

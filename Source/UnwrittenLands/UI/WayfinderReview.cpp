@@ -1331,6 +1331,89 @@ bool AWayfinderHUD::ReviewStep(float)
         ++ReviewIndex;
         return true;
     }
+    if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderShortcuts")))
+    {
+        if (!FParse::Param(FCommandLine::Get(),TEXT("SaveToUserDir")) || !Session->Preferences.IsValid()) return Fail();
+        auto* Profile=Session->Preferences.Get();
+        switch (ReviewIndex)
+        {
+        case 0:
+            if (!Go(TEXT("Settings")) || !Focused(EFieldPage::Settings,TEXT("Audio"))) return Fail();
+            Key(EKeys::Right);
+            if (!Focused(EFieldPage::Settings,TEXT("Master volume"))) return Fail();
+            break;
+        case 1:
+            Shot(TEXT("Quick"));
+            break;
+        case 2:
+            Key(EKeys::Left);
+            if (Menu->Rows[Menu->Focus].Value!=TEXT("95%") || Profile->Options.Master==95) return Fail();
+            Key(EKeys::PageDown);
+            if (!Focused(EFieldPage::Confirm,TEXT("Cancel"))) return Fail();
+            break;
+        case 3: Shot(TEXT("Protect")); break;
+        case 4:
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Settings,TEXT("Master volume")) || Menu->Rows[Menu->Focus].Value!=TEXT("95%")) return Fail();
+            if (!Go(TEXT("High contrast")) || !Go(TEXT("Apply")) || Profile->Options.Master!=95 || !Profile->Options.HighContrast) return Fail();
+            Key(EKeys::Gamepad_RightShoulder);
+            if (!Focused(EFieldPage::Audio,TEXT("Master volume"))) return Fail();
+            Key(EKeys::Left);
+            break;
+        case 5: Shot(TEXT("Mixer")); break;
+        case 6:
+            Key(EKeys::PageDown);
+            if (!Go(TEXT("Discard changes")) || !Focused(EFieldPage::Graphics,TEXT("Scene preset")) || Profile->Options.Master!=95) return Fail();
+            Key(EKeys::PageDown);
+            if (!Focused(EFieldPage::Display,TEXT("Window mode"))) return Fail();
+            Key(EKeys::PageDown);
+            if (!Focused(EFieldPage::Camera,TEXT("Switch perspective"))) return Fail();
+            Key(EKeys::LeftBracket);
+            if (!Focused(EFieldPage::Camera,TEXT("Running motion"))) return Fail();
+            Key(EKeys::Left);
+            break;
+        case 7: Shot(TEXT("Stride")); break;
+        case 8:
+            Key(EKeys::RightBracket);
+            if (!Focused(EFieldPage::Camera,TEXT("Switch perspective"))) return Fail();
+            Key(EKeys::PageUp);
+            if (!Focused(EFieldPage::Confirm,TEXT("Cancel"))) return Fail();
+            Key(EKeys::Escape);
+            Key(EKeys::LeftBracket);
+            if (Menu->Rows[Menu->Focus].Value!=TEXT("50%") || !Go(TEXT("Cancel"))) return Fail();
+            if (!Focused(EFieldPage::Settings,TEXT("Camera"))) return Fail();
+            Key(EKeys::Gamepad_LeftShoulder);
+            if (!At(EFieldPage::Developer)) return Fail();
+            Key(EKeys::PageUp);
+            if (!Focused(EFieldPage::Interface,TEXT("Field display")) || !Go(TEXT("Interface size")) ||
+                !Go(TEXT("Interface size"))) return Fail();
+            break;
+        case 9: Shot(TEXT("Large")); break;
+        case 10:
+            Key(EKeys::Escape);
+            if (!Go(TEXT("Discard changes")) || Profile->Options.Scale!=100 || !Go(TEXT("Keybinds")) ||
+                !Go(TEXT("Travel")) || !Go(TEXT("Forward"))) return Fail();
+            Key(EKeys::Gamepad_LeftShoulder);
+            if (!Focused(EFieldPage::Controls,TEXT("Forward"))) return Fail();
+            Key(EKeys::PageDown);
+            if (!At(EFieldPage::Interface)) return Fail();
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Settings,TEXT("Interface")) || !Go(TEXT("Keybinds")) ||
+                !Focused(EFieldPage::Controls,TEXT("Travel"))) return Fail();
+            Key(EKeys::Escape);
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Home,TEXT("Settings"))) return Fail();
+            Key(EKeys::Escape);
+            break;
+        case 11:
+            if (Menu || PC->IsPaused() || PC->bShowMouseCursor) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS shortcuts, protected drafts, capture and release"));
+            FPlatformMisc::RequestExit(false);
+            return false;
+        }
+        ++ReviewIndex;
+        return true;
+    }
     if (FParse::Param(FCommandLine::Get(), TEXT("WayfinderPages")))
     {
         if (!Menu) return Fail();

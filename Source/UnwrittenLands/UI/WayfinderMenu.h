@@ -23,6 +23,9 @@ struct FFieldRow
     FString Hint;
     TFunction<FText()> Check;
     bool RequiresConsent=false;
+    // Percentage rows share one draft between the slider and the keys.
+    int32* Percent=nullptr;
+    int32 MinPercent=0, MaxPercent=100;
 };
 
 class FWayfinderSession
@@ -116,6 +119,23 @@ private:
     int32 CameraRow = 0, ResponseRow = 0;
     FWayfinderOptions Draft;
     void Settings();
+    void Percent(FString Label, int32& Value, int32 Min=0, int32 Max=100);
+    void FieldOfView();
+    void Accessibility();
+    void QuickSettings();
+    bool InSettings() const;
+    bool HasChanges() const;
+    void SwitchSection(int32 Section);
+    void MoveSection(int32 Direction);
+    void ChangeCameraPage(int32 Target);
+    template<typename T=FreeGaze::FCameraOptions>
+    static constexpr int32 CameraTabCount() { return requires(T Item){ Item.RunPercent; } ? 5 : 4; }
+    void LeaveSettings(TFunction<void()> Leave);
+    TArray<FFieldRow> Sections;
+    int32 SectionForPage() const;
+    bool Discarding=false;
+    TSharedPtr<class STextBlock> ChangeStatus;
+    void ComposeSettings();
     void OptionsPage();
     void Keybinds();
     void CaptureBinding(FKey Physical);

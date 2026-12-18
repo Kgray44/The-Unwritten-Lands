@@ -68,9 +68,11 @@ void SWayfinderMenu::OptionsPage()
         Rows.Last().Hint=TEXT("Inspect live values and performance. The host can also change the weather and water limits.");
 #endif
         Add(TEXT("Back"), [this]{ Back(); });
+        QuickSettings();
         if (!Applied.IsEmpty())
         {
-            if (Rows.IsValidIndex(Category)) Rows[Category].Hint=MoveTemp(Applied);
+            if (Applied==TEXT("Quick settings saved.")) Rows[Rows.Num()-2].Hint=Applied;
+            else if (Rows.IsValidIndex(Category)) Rows[Category].Hint=MoveTemp(Applied);
             Applied.Reset();
         }
         return;
@@ -90,12 +92,7 @@ void SWayfinderMenu::OptionsPage()
             Add(TEXT("Back"), [this]{ Back(); });
             return;
         }
-        auto Channel = [this](FString Name, int32& Value){
-            Choice(Name, [this,&Value](int32 D){
-                Value = FMath::Clamp((Value < 0 ? 100 : Value) + D*5,0,100);
-                Show(Page, Focus);
-            }, FString::Printf(TEXT("%d%%"), Value < 0 ? 100 : Value));
-        };
+        auto Channel=[this](FString Label,int32& Value){ Percent(MoveTemp(Label),Value); };
         Channel(TEXT("Master volume"), Draft.Master);
         if (auto* Island = Session->Island())
         {
@@ -116,22 +113,13 @@ void SWayfinderMenu::OptionsPage()
     {
         Title = TEXT("Look sensitivity");
         Detail = TEXT("Applies to the walking camera. The extra dead zone filters small right-stick movements after input mapping.");
-        auto Speed = [this](FString Label, int32& Value){
-            Choice(Label, [this,&Value](int32 D){
-                Value = FMath::Clamp(Value + D*5,25,200);
-                Show(Page,Focus);
-            }, FString::Printf(TEXT("%d%%"),Value));
-        };
-        Speed(TEXT("Mouse"), Draft.Mouse);
+        Percent(TEXT("Mouse"), Draft.Mouse,25,200);
         Add(TEXT("Invert mouse Y"), [this]{ Draft.InvertMouse = !Draft.InvertMouse; Show(Page,Focus); },
             Draft.InvertMouse ? TEXT("On") : TEXT("Off"));
-        Speed(TEXT("Right stick"), Draft.Stick);
+        Percent(TEXT("Right stick"), Draft.Stick,25,200);
         Add(TEXT("Invert stick Y"), [this]{ Draft.InvertStick = !Draft.InvertStick; Show(Page,Focus); },
             Draft.InvertStick ? TEXT("On") : TEXT("Off"));
-        Choice(TEXT("Extra dead zone"), [this](int32 D){
-            Draft.DeadZone = FMath::Clamp(Draft.DeadZone+D*5,0,40);
-            Show(Page,Focus);
-        },FString::Printf(TEXT("%d%%"),Draft.DeadZone));
+        Percent(TEXT("Extra dead zone"),Draft.DeadZone,0,40);
         Add(TEXT("Reset look"), [this]{
             Draft.Mouse = Draft.Stick = 100;
             Draft.InvertMouse = Draft.InvertStick = false;
@@ -270,10 +258,7 @@ void SWayfinderMenu::OptionsPage()
             else
                 Session->HUD->CloseFieldMenu();
         }, Session->PC->LocalWalkState().bFirstPerson ? TEXT("First person") : TEXT("Third person"));
-        Choice(TEXT("Field of view"), [this](int32 D){
-            Draft.FieldOfView = Cycle<int32>({0,65,70,75,80,85,90,95,100,105,110},Draft.FieldOfView,D);
-            Show(Page,Focus);
-        }, Draft.FieldOfView ? FString::Printf(TEXT("%d°"),Draft.FieldOfView) : TEXT("90° (default)"));
+        FieldOfView();
         Choice(TEXT("Follow distance"), [this](int32 D){
             Draft.Distance = Cycle<int32>({65,70,75,80,85,90,95,100},Draft.Distance,D);
             Show(Page,Focus);
