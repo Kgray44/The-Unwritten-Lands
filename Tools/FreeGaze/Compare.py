@@ -109,6 +109,18 @@ def resolve_work(header, rows):
     return dict(mean=fmean(rest), **summary(rest))
 
 
+def check_game_scopes(header, rows):
+    # Check both arms. GazeCalls detects missing updates in the trial,
+    # but the stock profile can also contain an empty game-thread row.
+    scopes = [i for i,k in enumerate(header) if k.lower().startswith("gamethread/")]
+    if not scopes:
+        raise ValueError("No game-thread scopes in the measured window")
+    missing = [n for n,row in enumerate(rows)
+               if not any(i<len(row) and float(row[i] or 0)>0 for i in scopes)]
+    if missing:
+        raise ValueError(f"Empty game-thread scopes in {len(missing)} rows, first window index {missing[0]}")
+
+
 def measure(profile, trial, record, tempo=False):
     with profile.open(encoding="utf-8-sig", errors="replace", newline="") as source:
         header, rows, context, command = check_capture(source, record)
@@ -125,6 +137,7 @@ def measure(profile, trial, record, tempo=False):
     if flags.intersection({"coastshots", "gazefilm", "benchmark", "deterministic", "faceshots"}):
         raise ValueError("Do not mix shot or fixed-step evidence with throughput")
     rows = rows[5:-5]
+    check_game_scopes(header, rows)
     counters = {}
     for i, name in enumerate(header):
         if not LOCAL.search(name):

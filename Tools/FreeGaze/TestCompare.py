@@ -55,9 +55,17 @@ class SessionTests(unittest.TestCase):
                 check_log(log, False, True)
 
 
+    def test_scope_gap(self):
+        from Compare import check_game_scopes
+        cols = ["FrameTime", "GameThreadTime", "GameThread/WandererPose", "GameThread/StreamFoam"]
+        check_game_scopes(cols, [["16", "10", "0", ".01"],["16", "10", ".07"]])
+        for row in (["16", "10"], ["16", "10", "0",""], ["16", "10", "0","0"]):
+            with self.assertRaisesRegex(ValueError,"Empty game-thread"):
+                check_game_scopes(cols,[["16", "10", ".05"],row])
+
     def test_paired_capture_separates_scopes(self):
         def capture_for(trial, mutate=lambda x:x):
-            counters = "WandererPose,WandererFingers,WandererSoles,WandererHair,WandererCloth"
+            counters = "GameThread/WandererPose,WandererFingers,WandererSoles,WandererHair,WandererCloth"
             values = ".08,.03,.02,.04,.06"
             command = "-GazeTempo -csvGpuStats -csvCategories=GPUMem"
             if trial:
@@ -74,6 +82,10 @@ class SessionTests(unittest.TestCase):
         base, plain = capture_for(False)
         context, trial = capture_for(True)
         self.assertEqual(base,context)
+        warm,_ = capture_for(True,lambda text:text.replace("-GazeTempo","-GazeTempo -GazeSettle"))
+        self.assertNotEqual(base,warm)
+        with self.assertRaisesRegex(ValueError,"Empty game-thread"):
+            capture_for(False,lambda text:text.replace(",.08,",",0,"))
         self.assertEqual(trial["local_counters"]["WandererFingers"]["mean"],.03)
         self.assertEqual(plain["local_counters"]["WandererSoles"]["mean"],.02)
         self.assertAlmostEqual(trial["resolve_excluding_sweep_and_presentation_ms"]["mean"],.06)
