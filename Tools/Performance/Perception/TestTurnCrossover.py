@@ -22,6 +22,40 @@ class Crossover(unittest.TestCase):
         self.assertEqual([review[k] for k in ("last_stock","first_reuse","last_reuse","inspect_tick","plants")],
                          [5,7,8,6,18])
 
+    def test_delayed_site_fixture_requires_whole_intervals(self):
+        keys = lambda x,*ys: [(x+50)*101+y+51 for y in ys]
+        a = keys(-3,-3,2)
+        b = keys(-1,-5,4)
+        def run(first,second):
+            samples = path({first:a,second:b})
+            for start,end,x in ((608,614,1744.74),(656,668,1060.74)):
+                for t in range(start,end):
+                    samples[t][1] = x+(end-1-t)
+            return dict(samples=samples,rows=[(t,int(t not in (608,656) or first==608),[],[])
+                                               for t in (602,608,650,656)])
+        runs = [run(608,656),run(614,662),run(614,668),run(608,656)]
+        prefix = "[2026.12.18-06.00.00:000][  2]LogTemp: Display: GENESIS_"
+        lines = ["STONES count=3000 vertices=74 tiles=1810 radius_cm=490.1",
+                 "GROVE SM_BoulderFit count=3000 placement_ms=4.70 register_ms=16.92",
+                 "ISLAND digest=84a44bd3 vertices=66049 sample_ms=60.52 collision_ms=48.67 total_ms=199.03"]
+        text = "LogPlayLevel: Creating play world package:\n"+"\n".join(prefix+s for s in lines)
+        result = dict(arrivals=X.envelope([r["samples"] for r in runs]))
+        def check(log=text):
+            with patch.object(X.C,"schedule",side_effect=lambda r:r["rows"]):
+                return X.sites([("work",log,{})]*4,"68ec9032cb32685830eb9f28c6a9789324673c37",runs,result)
+        self.assertEqual([w["checked_ticks"] for w in check()],[6,12])
+        for bad in (text.replace("490.1","490.2"),text+"\n"+prefix+lines[0]):
+            with self.assertRaises(ValueError):
+                check(bad)
+        # A closer sample on the second reuse arm after the first arrived.
+        runs[2]["samples"][663][1]=1059.
+        with self.assertRaises(ValueError):
+            check()
+        runs[2]["samples"][663][1]=1064.74
+        runs[1]["rows"][1]=(608,1,[],[])
+        with self.assertRaises(ValueError):
+            check()
+
     def test_no_pairing_disjoint_visits(self):
         a = path({0:[1,2],3:[3],5:[-3]})
         b = path({0:[2],1:[1],5:[3]})

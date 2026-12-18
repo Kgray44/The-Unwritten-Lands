@@ -105,9 +105,46 @@ def evaluate(runs):
                 stock_repeat=comparisons[2], reuse_repeat=comparisons[3])
 
 
-def crossover(sources,revision):
+def sites(sources,revision,runs,result):
+    """Bind CheckTurnSites.cpp to this one route and both complete delay windows."""
+    import re
+    from . import Windward
+    C.require(revision == "68ec9032cb32685830eb9f28c6a9789324673c37")
+    C.require(result["arrivals"]["unpaired_keys"] == 0 and result["arrivals"]["arrivals"]["later"] == 4)
+    for _,text,_ in sources:
+        game = text.split("LogPlayLevel: Creating play world package:")[1]
+        evidence = [C.R.ROW.fullmatch(line) for line in game.splitlines()
+                    if re.search("GENESIS_(?:STONES|GROVE SM_BoulderFit|ISLAND)",line,re.I)]
+        C.require(len(evidence)==3)
+        for row,pattern in zip(evidence,Windward.BUILD[-3:],strict=True):
+            C.require(row and row[2]=="LogTemp: Display" and re.fullmatch(pattern,row[3]))
+        C.require(game.index("GENESIS_STONES") < game.index("GENESIS_ISLAND"))
+    inputs = [run["samples"] for run in runs]
+    histories = [C.lifetimes(s) for s in inputs]
+    schedules = [dict((t,scan) for t,scan,_,_ in C.schedule(run)) for run in runs]
+    checked = []
+    for start,mid,end,x,ys,near in ((608,614,614,-3,(-3,2),1744.74),(656,662,668,-1,(-5,4),1060.74)):
+        for y in ys:
+            key = (x+50)*101+y+51
+            visits = zip(*(h[key] for h in histories),strict=True)
+            C.require(sum(tuple(t for t,_ in visit)==(start,mid,end,start) for visit in visits)==1)
+        for samples in inputs:
+            C.require(all(xy[2]==0 and xy[1]>=near for xy in samples[start:end]))
+            C.require(samples[end-1][1]==near)
+        C.require([s[start] for s in schedules]==[1,0,0,1])
+        C.require(all(s[start-6] for s in schedules[1:3]))
+        checked.append(dict(start_tick=start,exclusive_end_tick=end,checked_ticks=end-start,
+                            both_reuse_skipped_opening_scan=True))
+    return checked
+
+
+def crossover(sources,revision,check_sites=False):
     check_windows([x[2] for x in sources],revision)
-    return evaluate([C.acquire(*source,revision) for source in sources])
+    runs = [C.acquire(*source,revision) for source in sources]
+    result = evaluate(runs)
+    if check_sites:
+        result["site_fixture_inputs"] = sites(sources,revision,runs,result)
+    return result
 
 
 def main():
@@ -116,9 +153,10 @@ def main():
     for k in keys:
         parser.add_argument("--"+k,required=True,nargs=2,metavar=("LOG","LEASE"))
     parser.add_argument("--revision",required=True)
+    parser.add_argument("--check-sites",action="store_true",help="verify the 68ec903 site fixture inputs")
     args = parser.parse_args()
     try:
-        result = crossover([C.read(["work",*getattr(args,k)]) for k in keys],args.revision)
+        result = crossover([C.read(["work",*getattr(args,k)]) for k in keys],args.revision,args.check_sites)
         print(json.dumps(result,allow_nan=False,sort_keys=True))
         return 0 if all(result[k]["observations_match"] for k in
                         ("forward","reverse","stock_repeat","reuse_repeat")) else 2
