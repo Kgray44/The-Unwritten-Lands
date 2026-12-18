@@ -8,7 +8,6 @@ namespace Verdant::Biosphere
 {
 // Private, opt-in comparison. Keep the original arrays and indices intact.
 // No registration, actor, mesh load, new tick, collision, save or global.
-enum class Window { Ford, Grove, Meadow };
 enum class Outcome { Inactive, Inputs, Capacity, Survey, Contact, Library, Offered };
 struct Observation
 {
@@ -26,6 +25,7 @@ struct TrialMasks
     TArray<Root> Retained;
     Bank Channel;
     explicit TrialMasks(const Stand& s):Scene(s) {}
+    bool Covers(const Request& r) const { return Channel.Covers(r); }
     bool Current() const
     {
         const auto* a=Scene.Owner.Get();
@@ -113,14 +113,8 @@ Observation Preview(Stand& scene,int floorIndex,Window window,bool cleared)
         region.Seed!=1166 || region.RadiusM!=512.f || region.ReliefM!=84.f ||
         region.TerrainDigest!=0x84a44bd3u || island->GrassCover<=0. || scene.ClumpCover<=0. ||
         scene.Course.Num()<2 || scene.Course.Num()>2048) return finish(Outcome::Inputs);
-    Request r{scene.Field,7,0,0,1,1};
-    switch (window)
-    {
-        case Window::Ford: r.X=-1;r.Y=-2;break;
-        case Window::Grove: r.X=1;break;
-        case Window::Meadow: r.X=4;break;
-        default: return finish(Outcome::Inputs);
-    }
+    const Request r=TrialWindow({uint32(region.Seed),region.RadiusM,region.ReliefM},window);
+    if (!r.Valid() || !r.Uses(scene.Field)) return finish(Outcome::Inputs);
     if (!masks.Index(r,floorIndex)) return finish(Outcome::Capacity);
     Tile tile;
     if (Prepare(r,Landscape{scene,masks},tile)!=Status::Ready) return finish(Outcome::Survey);

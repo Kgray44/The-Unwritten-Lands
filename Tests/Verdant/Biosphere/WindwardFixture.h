@@ -84,6 +84,7 @@ struct Fixture
         return std::hypot(x-17.,y+4.)<1.9+pad;
     }
     bool Floodplain(double,double,double z) const { return z<.45; }
+    bool Covers(const B::Request& r) const { return r.Uses(Field); }
     bool Current() const { return Remaining<0 || Remaining-->0; }
     std::optional<bool> Clear(double x,double y,double pad) const
     {

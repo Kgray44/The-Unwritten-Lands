@@ -36,16 +36,73 @@ struct Masks
             assert(std::abs(best-Filter.Distance(x,y))<1.e-10);
         }
     }
+    bool Covers(const Request& r) const {return Filter.Covers(r);}
     bool Current() const {return true;}
     std::optional<Distances> DistancesAt(double x,double y) const {return Distances{Filter.Distance(x,y),{}};}
     std::optional<bool> Clear(double x,double y,double pad) const {return TrialClear(Filter.Distance(x,y),x,y,pad);}
     std::optional<bool> Removed(Key) const {return false;}
 };
 
+// Match Core's Valley.py station interpolation. Test root pivots
+// only at 83 degrees horizontal FOV, assuming a 16:9 frame.
+// This excludes frustum misses. It does not prove visibility through terrain.
+struct Station
+{
+    struct Point { double X,Y,H; };
+    Point Start,End,Aim;
+    int Check(const Fixture& f,const Tile& tile) const
+    {
+        const auto height=[&](Point p){return f.Ground(p.X,p.Y)+p.H;};
+        const double z=height(Start),rise=height(End)-z,focus=height(Aim);
+        int frames=0;
+        std::array<int,13> counts{};
+        for (int step=0;step<=96;step+=8)
+        {
+            const double t=1.-std::abs(48-step)/48.;
+            const double x=Start.X+(End.X-Start.X)*t,y=Start.Y+(End.Y-Start.Y)*t,h=z+rise*t;
+            const double ax=Aim.X-x,ay=Aim.Y-y,az=focus-h;
+            const double d=std::hypot(ax,ay),length=std::hypot(d,az);
+            int inFrame=0;
+            for (const Plant& p:tile.Plants())
+            {
+                const double a=p.X-x,b=p.Y-y,c=p.Z-h;
+                const double forward=(a*ax+b*ay+c*az)/length;
+                const double right=(b*ax-a*ay)/d;
+                const double up=(c*d-(a*ax+b*ay)*az/d)/length;
+                const double w=forward*std::tan(41.5*3.141592653589793/180.);
+                if (std::abs(right)<w && std::abs(up)<w*9./16.) ++inFrame;
+            }
+            counts[step/8]=inFrame;
+            if (inFrame) ++frames;
+        }
+        assert(std::equal(counts.begin(),counts.end(),counts.rbegin()));
+        const auto [lo,hi]=std::minmax_element(counts.begin(),counts.end());
+        std::printf("root_frames=%d/13 range=%d..%d ",frames,*lo,*hi);
+        return frames;
+    }
+};
+constexpr Station Ford{{-6.14,-16.93,1.60},{-9.47,-16.40,1.60},{-15.80,-14.70,.30}};
+constexpr Station Grove{{11.09,.57,1.67},{24.39,.57,1.67},{37.30,0.,1.80}};
+constexpr Station Meadow{{44.34,.57,1.56},{56.34,.57,1.56},{62.14,1.77,.55}};
+
 int main()
 {
     const Fixture f(1166);
-    std::array<Request,3> route{{{f.Field,7,-1,-2,1,1},{f.Field,7,1,0,1,1},{f.Field,7,4,0,1,1}}};
+    const std::array route{TrialWindow(f.Field,Window::Ford),TrialWindow(f.Field,Window::Grove),
+                           TrialWindow(f.Field,Window::Meadow)};
+    constexpr std::array stations{Ford,Grove,Meadow};
+    // The old window passes placement but misses the entire upstream route.
+    {
+        const Request old{f.Field,7,-1,-2,1,1};
+        const Masks prior(old,f);
+        Tile tile;
+        assert(Prepare(old,Landscape{f,prior},tile)==Status::Ready && tile.Count>0);
+        std::printf("old_ford=%d ",tile.Count);
+        assert(Ford.Check(f,tile)==0);
+        std::puts("");
+        assert(Prepare(route[0],Landscape{f,prior},tile)==Status::Incomplete);
+        assert(!tile.Count && !tile.Mix.Revision);
+    }
     std::array<Masks,3> masks{Masks(route[0],f),Masks(route[1],f),Masks(route[2],f)};
     using Clock=std::chrono::steady_clock;
     std::array<std::vector<Plant>,3> reference;
@@ -70,6 +127,11 @@ int main()
         assert(!payload.Resolve(stale));
         stale=token; ++stale.Id.Recipe.Overrides;
         assert(!payload.Resolve(stale));
+        if (reference[k].empty())
+        {
+            const int frames=stations[k].Check(f,*tile);
+            assert(k==0 ? frames==13 : frames>0);
+        }
         const Lens::FPoint center{r.X*12.+6.,r.Y*12.+6.,10.};
         const Lens::FBounds bounds{center,{6.,6.,100.},1.};
         const Lens::FPlayer pawns[]={{{500.,500.,5.},3.},{center,3.}};
@@ -100,6 +162,27 @@ int main()
         for (int i=0;i<SpeciesCount;++i)
             if (tile->Mix.Counts[i]) std::printf(" %s=%d",Library[i].Name,tile->Mix.Counts[i]);
         std::printf("\n");
+        if (serial==1)
+        {
+            // Even a self-consistent live ticket cannot validate the wrong
+            // terrain or cached bank index. Reuse a successful payload.
+            auto wrong=r;
+            auto other=token;
+            ++wrong.Field.Seed;
+            ++other.Id.Recipe.Seed;
+            assert(payload.Build(wrong,other,Landscape{f,f})==Status::Incomplete);
+            assert(!payload.Resolve(token) && !payload.Resolve(other));
+            assert(payload.Build(r,token,Landscape{f,masks[1]})==Status::Incomplete);
+            assert(!payload.Resolve(token));
+            for (double Coast::Field::*dim:{&Coast::Field::Radius,&Coast::Field::Relief})
+            {
+                auto changed=r;
+                ++(changed.Field.*dim);
+                Tile rejected;
+                assert(Prepare(changed,Landscape{f,masks[0]},rejected)==Status::Incomplete);
+                assert(!rejected.Mix.Revision && !rejected.Count);
+            }
+        }
     }
     std::printf("PASS prepared_bytes=%zu guards=%d\n",sizeof(Prepared),int(serial));
 }

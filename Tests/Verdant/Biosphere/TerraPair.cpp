@@ -10,11 +10,19 @@ using namespace Verdant::Biosphere;
 
 struct Pair
 {
+    Terra::Key Expected;
     const Terra::Tile& West;
     const Terra::Tile& East;
     const Terra::Tile& At(double x) const {return x<0. ? West : East;}
     Site Read(double x,double y) const {return FromTerra(At(x),x,y,.52);}
     double Ground(double x,double y) const {return At(x).Height(x,y).value_or(NAN);}
+    bool Covers(const Request& r) const
+    {
+        auto west=Expected;
+        --west.X;
+        return r.Uses(Expected.Base.Island) && r.Recipe==Expected.Base.Recipe &&
+            Wilds::CurrentLand(west,West) && Wilds::CurrentLand(Expected,East);
+    }
     bool Current() const {return true;}
     std::optional<bool> Removed(Key) const {return false;}
     std::optional<bool> Clear(double x,double y,double r) const
@@ -60,7 +68,12 @@ int main()
         assert(a.Z==b.Z && a.Sun==b.Sun && a.Bank==b.Bank && a.Patch.Water==b.Patch.Water &&
             a.Patch.Stone==b.Patch.Stone && a.Patch.Drainage==b.Patch.Drainage);
     }
-    const Pair pair{west,east};
+    const Pair pair{key,west,east};
+    Tile refused;
+    ++east.Id.Base.Overlay;
+    assert(Prepare({key.Base.Island,7,-1,3,1,1},pair,refused)==Status::Incomplete);
+    assert(!refused.Count && !refused.Mix.Revision);
+    --east.Id.Base.Overlay;
     int roots=0,habitats=0;
     for (int j=3;j<6;++j)
     {

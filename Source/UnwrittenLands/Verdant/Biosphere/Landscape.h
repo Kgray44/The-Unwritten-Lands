@@ -13,6 +13,20 @@ struct Distances
     std::optional<double> Coast;
 };
 
+// Fixed private comparison sites, independent of observers. The V03
+// station looks up the reach, across the western edge of the ford tile.
+enum class Window { Ford, Grove, Meadow };
+inline Request TrialWindow(const Coast::Field& field,Window window)
+{
+    switch (window)
+    {
+        case Window::Ford: return {field,7,-2,-2,1,1};
+        case Window::Grove: return {field,7,1,0,1,1};
+        case Window::Meadow: return {field,7,4,0,1,1};
+        default: return {};
+    }
+}
+
 // Conservative channel radius used by the existing FWindwardStand::Floodplain.
 // Only the nearest 5.8 m from the exclusion matter. During Prepare the
 // farthest site lies one 4 m cell + (spread - inset) beyond the tile.
@@ -23,9 +37,16 @@ struct Bank
     int Count=0;
     static constexpr double Radius=4.35;
     static constexpr double Range=Radius+5.8;
+    Request Bound{};
+    bool Covers(const Request& r) const
+    {
+        return Bound.Valid() && r.Uses(Bound.Field) && Bound.X==r.X && Bound.Y==r.Y &&
+            Bound.Recipe==r.Recipe && Bound.Library==r.Library && Bound.Profile==r.Profile;
+    }
     bool Include(const Request& r,double x,double y,double a,double b)
     {
-        if (!std::isfinite(x+y+a+b)) return false;
+        if (!Bound.Profile) Bound=r;
+        if (!Covers(r) || !std::isfinite(x+y+a+b)) return false;
         constexpr double halo=Range+CellM+Spread-Inset;
         if (std::max(x,a)<TileM*r.X-halo || std::min(x,a)>TileM*(r.X+1)+halo ||
             std::max(y,b)<TileM*r.Y-halo || std::min(y,b)>TileM*(r.Y+1)+halo) return true;
@@ -65,6 +86,7 @@ struct Landscape
     const Stand& Scene;
     const Masks& Limits;
 
+    bool Covers(const Request& r) const { return r.Uses(Scene.Field) && Limits.Covers(r); }
     bool Current() const { return Limits.Current(); }
     double Ground(double x,double y) const
     {
@@ -122,6 +144,7 @@ public:
     template<class Snapshot>
     Status Build(const Request& r,const Unwritten::Perception::FToken& ticket,const Snapshot& land)
     {
+        static_assert(requires {land.Covers(r);}, "Prepared inputs must validate their terrain snapshot");
         Result.Mix={};
         if (!Matches(r,ticket,ticket)) return Status::Unsupported;
         Input=r;
