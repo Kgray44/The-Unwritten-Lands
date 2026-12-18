@@ -1,0 +1,52 @@
+"""Verify the isolated Windward proof and actual in-engine stills."""
+import math
+from pathlib import Path
+import re
+import struct
+import sys
+
+
+def require(test, reason):
+    if not test:
+        raise ValueError(reason)
+
+
+def audit(text, root):
+    require(not re.search(r"Fatal error:|Assertion failed:|Ensure condition failed:|INGENUITY FIELD FAIL", text),
+            "runtime failure")
+    require(text.count("INGENUITY FIELD PASS menu=1 rebuild=1 stale=1 lamps=2 wind=1 released=1") == 1,
+            "unverified release")
+    require("INGENUITY FIELD mounted temporary stand parts=4" in text, "no stand")
+    require(re.fullmatch(r"IGE02-Field-\d{8}-\d{6}", root.name), "private profile")
+    for arg in ("-IngenuityFieldReview", "-WaymarkTest", "-RenderOffscreen", "-unattended", "-SaveToUserDir"):
+        require(arg in text, arg)
+    commands = re.findall(r"INGENUITY FIELD chose (.*?) parts=(\d) gate=(\d) layout=(\d)", text)
+    require([(n, p) for n,p,g,c in commands if n in ("Remove module","Fit next module")] ==
+            [("Remove module", "3"), ("Fit next module", "4")], "reassembly")
+    for name, expected, index in (("Open gate one step","1234",2), ("Close gate one step","3210",2),
+                                  ("Change circuit","123",3)):
+        require("".join(r[index] for r in commands if r[0] == name) == expected, name)
+    shots = {}
+    for name, values in re.findall(r"INGENUITY FIELD shot=(\w+) (.+)", text):
+        row = {k:float(v) for k,v in re.findall(r"(\w+)=(\S+)", values)}
+        require(all(math.isfinite(v) for v in row.values()) and abs(row["residual_J"]) < 1e-7, name)
+        shots[name] = row
+    require(list(shots) == ["Arrival","Readings","Operate","Lanterns","Output","Wind"], "route")
+    for name in shots:
+        files = list(root.rglob("Field-"+name+".png"))
+        require(len(files) == 1 and files[0].stat().st_size > 4000, name+" image")
+        with files[0].open("rb") as stream:
+            header = stream.read(24)
+        require(header.startswith(b"\x89PNG\r\n\x1a\n") and min(struct.unpack(">II", header[16:])) >= 600,
+                name+" dimensions")
+    start, run, wind = shots["Arrival"], shots["Lanterns"], shots["Wind"]
+    require(start["upper_L"] == 900 and start["battery_J"] == 0 and start["rpm"] == 0, "initial state")
+    require(run["upper_L"] < 900 and min(run["battery_J"],run["watts"],run["rpm"],run["a_W"]) > 0
+            and run["a_W"] == run["b_W"], "power path")
+    require(wind["wind_mps"] >= 0, "wind unavailable")
+    return shots
+
+
+if __name__ == "__main__":
+    print("PASS private field",audit(Path(sys.argv[1]).read_text(encoding="utf-8-sig", errors="replace"),
+                                     Path(sys.argv[2])))
