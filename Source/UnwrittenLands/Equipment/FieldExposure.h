@@ -12,6 +12,7 @@ namespace FieldKit
 // view and invalidate its generation on motion, lens change or interruption.
 class TimedExposure
 {
+    friend struct ExposureTest;
     struct Pixel
     {
         float Sum[3]{};
@@ -22,6 +23,8 @@ class TimedExposure
     struct Transfer
     {
         float Linear[256], Boundary[255];
+        static constexpr int Cells=4096;
+        uint8_t Floor[Cells];
         static float Decode(double V)
         {
             return float(V<=.04045 ? V/12.92 : std::pow((V+.055)/1.055,2.4));
@@ -30,10 +33,17 @@ class TimedExposure
         {
             for (int I=0; I<256; ++I) Linear[I]=Decode(I/255.);
             for (int I=0; I<255; ++I) Boundary[I]=Decode((I+.5)/255.);
+            for (int I=0; I<Cells; ++I)
+                Floor[I]=uint8_t(std::upper_bound(Boundary,Boundary+255,float(I)/Cells)-Boundary);
         }
         uint8_t Encode(float V) const
         {
-            return uint8_t(std::upper_bound(Boundary,Boundary+255,V)-Boundary);
+            // A 1/4096 interval is narrower than the closest two sRGB
+            // thresholds (1/(255*12.92)). One exact comparison suffices.
+            if (V>=1.f) return 255;
+            if (!(V>0.f)) return 0;
+            const int I=Floor[int(V*Cells)];
+            return uint8_t(I+(I<255 && V>=Boundary[I]));
         }
     };
     std::vector<Pixel> Buffer;

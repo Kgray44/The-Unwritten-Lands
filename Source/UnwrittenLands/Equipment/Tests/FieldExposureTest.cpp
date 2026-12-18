@@ -3,8 +3,38 @@
 #include <cassert>
 #include <limits>
 
+namespace FieldKit
+{
+struct ExposureTest
+{
+    static void TransferCheck()
+    {
+        const auto& Table=TimedExposure::Curve();
+        auto Check=[&](float Value)
+        {
+            const auto Reference=std::upper_bound(Table.Boundary,Table.Boundary+255,Value);
+            assert(Table.Encode(Value)==Reference-Table.Boundary);
+        };
+        for (float V : Table.Boundary)
+        {
+            Check(std::nextafter(V,0.f));
+            Check(V);
+            Check(std::nextafter(V,1.f));
+        }
+        for (int I=0; I<=4096; ++I) Check(float(I)/4096);
+        uint32_t State=7;
+        for (int I=0; I<1014*550*3; ++I)
+        {
+            State=State*1664525u+1013904223u;
+            Check(float(State>>8)/16777216.f);
+        }
+    }
+};
+}
+
 int main()
 {
+    FieldKit::ExposureTest::TransferCheck();
     using Exposure=FieldKit::TimedExposure;
     using Result=Exposure::Result;
     Exposure Film;
