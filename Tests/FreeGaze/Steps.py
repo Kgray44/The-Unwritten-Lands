@@ -104,8 +104,8 @@ def tick(dt):
             assert abs(aim.pitch-pitch)<(2.41 if mode in ("natural","full") else .01)
             u.log(f"GAZE_CONTROL {frame} {pitch:.5f} {yaw:.5f}")
             assert abs(aim.roll)<.01
-            if check_stop and 472<=frame<=535:
-                # At this stop the runner travels on +X. A perpendicular
+            if check_stop and 340<=frame<=535:
+                # The sprint, jump and stop run along +X. A perpendicular
                 # wall just touching the front of the standing capsule is
                 # the tightest flat stop. Compare actual near-plane corners
                 # to that plane without adding a blocker to the video.
