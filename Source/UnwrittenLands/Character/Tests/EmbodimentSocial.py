@@ -1,0 +1,163 @@
+"""Test the regular island installer using only the owning players' request API.
+
+Run with -CompanionTest -MULTIHOME=127.0.0.1 -unattended. The contact
+section stages a reach in PIE, never adjusts either player during an action.
+"""
+import math
+import time
+import traceback
+
+import unreal as u
+from GenesisPlayer import player_launched
+
+args = u.SystemLibrary.get_command_line().lower().split()
+if not {"-unattended", "-companiontest"} <= set(args) or (
+        [s for s in args if s.startswith("-multihome")] != ["-multihome=127.0.0.1"]) or (
+        {"-embodiment", "-explorercourse", "-classicwalker", "-explorerrequests"} & set(args)):
+    raise RuntimeError("Use only the normal Windward installer and loopback")
+level = u.get_editor_subsystem(u.LevelEditorSubsystem)
+gs = u.GameplayStatics
+G, I = u.ExplorerGesture, u.ExplorerInvitation
+end = time.monotonic()+105
+due = 0.
+done = False
+stage = "join"
+actions = (I.GREETING, I.SHARED_VIEW, I.PORTRAIT, I.HIGH_FIVE, I.HANDSHAKE)
+index = 0
+
+
+def finish(message):
+    global end, done
+    u.log("EMBODY_SOCIAL "+message)
+    end = time.monotonic()+9
+    done = True
+    if level.is_in_play_in_editor():
+        level.editor_request_end_play()
+
+
+def tick(dt):
+    global stage, due, index, ticket, original, players, saved
+    if done:
+        if not level.is_in_play_in_editor() or time.monotonic() > end:
+            u.unregister_slate_post_tick_callback(handle)
+            u.SystemLibrary.quit_editor()
+        return
+    try:
+        if player_launched():
+            finish("DEFER player launch")
+            return
+        if time.monotonic() > end:
+            raise RuntimeError("Timeout in "+stage)
+        worlds = u.EditorLevelLibrary.get_pie_worlds(False)
+        host = next((w for w in worlds if gs.get_game_mode(w)), None)
+        peer = next((w for w in worlds if not gs.get_game_mode(w)), None)
+        if not host or not peer:
+            return
+        now = gs.get_time_seconds(host)
+        if now < max(1.8, due):
+            return
+        a, d = (gs.get_player_character(w, 0) for w in (host, peer))
+        teams = [gs.get_all_actors_of_class(w, u.Character) for w in (host, peer)]
+        if not a or not d or any(len(t) != 2 for t in teams):
+            return
+        b = next(p for p in teams[0] if p != a)
+        c = next(p for p in teams[1] if p != d)
+        pawns = a,b,c,d
+        state = [p.get_component_by_class(u.ExplorerExpression) for p in pawns]
+        hands = [p.get_component_by_class(u.ExplorerHands) for p in pawns]
+        if not all(state+hands):
+            return
+        assert all(len(p.get_components_by_class(u.ExplorerHands))==1 for p in pawns)
+        lead, away, observer, guest = hands
+        pose = [s.expression.gesture for s in state]
+        active = actions[index] if index<len(actions) else None
+
+        def step(name, seconds):
+            global stage, due
+            stage, due = name, now+seconds
+            u.log(f"EMBODY_SOCIAL stage={name} t={now:.3f} action={active} poses={pose}")
+
+        def camera():
+            return [p.get_controller().get_control_rotation().yaw for p in (a,d)]
+
+        if stage=="join":
+            if not all(s.can_express() for s in state):
+                return
+            assert all(p.get_component_by_class(u.ExplorerWardrobe) for p in pawns)
+            assert not observer.request_gesture(G.WAVE) and not away.request_gesture(G.POINT)
+            assert not guest.request_gesture(G.HANDSHAKE)
+            assert not guest.request_pair(I.HANDSHAKE,d,u.Vector())
+            assert lead.request_gesture(G.WAVE) and guest.request_gesture(G.POINT)
+            assert not guest.request_gesture(G.WAVE)
+            players = pawns
+            step("solo",1.16)
+            return
+        assert pawns == players
+        if stage=="solo":
+            assert pose==[G.WAVE,G.POINT]*2,pose
+            assert not guest.end_expression(state[0].expression.ticket)
+            assert guest.end_expression(state[3].expression.ticket)
+            assert lead.end_expression(state[0].expression.ticket)
+            step("offer",.85)
+        elif stage=="offer":
+            assert pose==[G.IDLE]*4,pose
+            if active==I.SHARED_VIEW:
+                target = a.get_actor_location()+u.Vector(1500,800,850)
+                assert not lead.request_pair(active,b,a.get_actor_location())
+            elif active==I.PORTRAIT:
+                target = (a.get_actor_location()+b.get_actor_location())*.5+u.Vector(620,0,50)
+            else:
+                target = u.Vector()
+            saved = camera()
+            original = [p.get_actor_location() for p in pawns]
+            reason = str(lead.pair_issue(active,b,target))
+            assert not reason, (reason,original,[p.get_actor_rotation().yaw for p in pawns])
+            assert lead.request_pair(active,b,target)
+            step("accept",.52)
+        elif stage=="accept":
+            assert pose==[G.OFFERED,G.INVITED]*2,pose
+            assert all(s.expression.invitation==active for s in state)
+            ticket = state[3].expression.ticket.copy()
+            assert not guest.agree_pair(I.PORTRAIT if active!=I.PORTRAIT else I.GREETING,c,ticket)
+            assert not guest.agree_pair(active,d,ticket)
+            assert guest.agree_pair(active,c,ticket)
+            assert not guest.agree_pair(active,c,ticket)
+            step("paired",1.04)
+        elif stage=="paired":
+            expected = ([G.GREETING]*2,[G.POINT,G.LOOK],[G.PORTRAIT]*2,[G.HIGH_FIVE]*2,[G.HANDSHAKE]*2)[index]
+            assert pose==expected*2,pose
+            assert all((p.get_actor_location()-pos).length()<2 for p,pos in zip(pawns,original))
+            assert all(abs(math.remainder(x-y,360))<.5 for x,y in zip(saved,camera()))
+            if "-explorershots" in args:
+                u.SystemLibrary.execute_console_command(host,"Shot",a.get_controller())
+            owner = lead if index%2 else guest
+            assert owner.end_expression(ticket)
+            assert not owner.end_expression(ticket)
+            index += 1
+            step("reset",.72)
+        elif stage=="reset":
+            assert pose==[G.IDLE]*4 and not guest.end_expression(ticket)
+            if index==3:
+                point = b.get_actor_location()+b.get_actor_forward_vector()*100.
+                a.set_actor_location(point+u.Vector(0,0,5),False,True)
+                a.set_actor_rotation(u.Rotator(yaw=b.get_actor_rotation().yaw+180.),True)
+            if index==len(actions):
+                finish("PASS regular installer, four copies, two owners, wave, point, five invitations, consent, independent cameras and cancellation")
+            else:
+                step("offer",1.25 if index==3 else .32)
+    except Exception:
+        u.log_error(traceback.format_exc())
+        finish("FAIL "+stage)
+
+
+handle = u.register_slate_post_tick_callback(tick)
+try:
+    settings = level.get_play_settings()
+    settings.set_editor_property("play_net_mode",u.PlayNetMode.PIE_LISTEN_SERVER)
+    settings.set_editor_property("run_under_one_process",True)
+    settings.set_editor_property("play_number_of_clients",2)
+    settings.set_editor_property("launch_separate_server",False)
+    level.editor_request_begin_play_with_settings(settings)
+except Exception:
+    u.log_error(traceback.format_exc())
+    finish("FAIL setup")
