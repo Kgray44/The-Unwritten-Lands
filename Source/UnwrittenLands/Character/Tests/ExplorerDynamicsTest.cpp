@@ -34,6 +34,50 @@ int main()
     }
     assert(FIdleAttention::Sample(Invalid,0.).HeadX==0.);
     std::printf("EXPLORER_ATTENTION PASS rates=6 phases=5 eye lead, angular limits and transitions\n");
+    for (const bool ShakeHands : {false,true})
+    {
+        const double End=ShakeHands ? FHandshake::Duration : FContactMotion::FiveDuration;
+        for (int Rate : {24,30,60,90,120,240})
+        {
+            for (const bool AtRest : {false,true})
+            {
+                double Interval=0., Alpha=1.;
+                assert(FContactMotion::Withdraw(.01,AtRest,true,Interval,Alpha)==0. && Interval==0.);
+                for (int Step=1;Step<=Rate;++Step)
+                {
+                    const bool Quiet=Step==1 ? AtRest : ((Step/2)%2==0);
+                    const double Age=double(Step)/Rate;
+                    const double Next=FContactMotion::Withdraw(Age,Quiet,Age>.13,Interval,Alpha);
+                    assert(Interval==(AtRest ? .39 : .22) && Next<=Alpha && Next>=0.);
+                    assert(FContactMotion::Withdraw(Age*.5,!Quiet,false,Interval,Next)==Next);
+                    if (Age>=Interval) assert(Next==0.);
+                    Alpha=Next;
+                }
+                assert(Alpha==0.);
+            }
+            int Impact=0;
+            bool Stagger=false;
+            for (int I=0;I<=int(Rate*(End+.2));++I)
+            {
+                const double T=double(I)/Rate;
+                const auto A=FContactMotion::Sample(T,ShakeHands,true);
+                const auto B=FContactMotion::Sample(T,ShakeHands,false);
+                assert(A.Apart==B.Apart && A.Lift==B.Lift && A.Draw==-B.Draw);
+                for(const auto& P : {A,B})
+                {
+                    for(double V:{P.Body,P.Open,P.Arm,P.Drive,P.Apart,P.Grip,P.Nod,P.Spring,P.Look})
+                        assert(V>=0. && V<=1.);
+                    if (T>=End) assert(P.Arm==0. && P.Body==0. && P.Open==0.);
+                    if (P.Apart==0.) assert(P.Open==1. && P.Arm==1.);
+                }
+                if (A.Arm>B.Arm+.09) Stagger=true;
+                if (A.Apart==0.) ++Impact;
+            }
+            assert(Stagger && Impact>=2);
+            if (!ShakeHands) assert(Impact<=.085*Rate+1.);
+        }
+    }
+    std::printf("EXPLORER_CONTACT PASS 6 rates, independent preparations, shared impact and rest\n");
     using Shake = FHandshake;
     for (double Time : {-1., Invalid, Shake::Duration, 20.})
     {
