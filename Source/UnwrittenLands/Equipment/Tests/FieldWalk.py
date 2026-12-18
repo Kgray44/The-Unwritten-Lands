@@ -133,6 +133,8 @@ def route(world,pc,pawn,kit):
         for stage,phase in (("stowed",0),("held",2),("raised",4)):
             check(phase,True)
             if phase==2:
+                thumb=local("thumb_03_r")
+                assert thumb.x<-3.5 and thumb.z<2.5, "Thumb must remain behind the camera and below the dial"
                 for finger in ("index","thumb","middle","ring","pinky"):
                     u.log("FIELD_KNUCKLE "+finger+" "+" ".join(str(local(f"{finger}_0{j}_r")) for j in range(1,4)))
             snap(stage+"-shadow")
@@ -146,7 +148,6 @@ def route(world,pc,pawn,kit):
                 assert kit.camera_phase()==phase
                 row=f"FIELD_SPIN {stage} i={i} yaw={yaw:.2f} pitch={pitch:.2f} lag={delta:.2f}"
                 if phase:
-                    prop=kit.prop.get_world_transform()
                     settings=kit.get_editor_property("definition")
                     for side,label in (("r","right"),("l","left")):
                         v=local("hand_"+side)

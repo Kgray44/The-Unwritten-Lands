@@ -161,8 +161,8 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
             if (Skeleton.GetParentIndex(Last)!=Second || Skeleton.GetParentIndex(Second)!=First ||
                 !Skeleton.BoneIsChildOf(First,C)) return;
             const double X=Camera.InverseTransformPosition(Position(First)).X;
-            BendFinger(First,Second,Last,Camera.TransformVectorNoScale({4.9-X,-4.,Slope}),Close);
-            BendFinger(Second,Last,Last,Camera.TransformVectorNoScale({-.4,-1.,.05}),Close);
+            BendFinger(First,Second,Last,Camera.TransformVectorNoScale({5.25-X,-4.,Slope}),Close);
+            BendFinger(Second,Last,Last,Camera.TransformVectorNoScale({-.25,-1.,.05}),Close);
         };
         Wrap(TEXT("middle_01_r"),TEXT("middle_02_r"),TEXT("middle_03_r"),-.25);
         Wrap(TEXT("ring_01_r"),TEXT("ring_02_r"),TEXT("ring_03_r"),-.18);
@@ -176,14 +176,14 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
             Required.Contains(FBoneIndexType(Joint3)) && Skeleton.GetParentIndex(Joint3)==Joint2 &&
             Skeleton.GetParentIndex(Joint2)==Thumb && Skeleton.BoneIsChildOf(Thumb,C))
         {
-            BendFinger(Thumb,Joint2,Joint3,Camera.TransformPosition({-3.8,8.3,1.6})-Position(Thumb),Close);
-            BendFinger(Joint2,Joint3,Joint3,Camera.TransformPosition({-3.6,5.8,1.9})-Position(Joint2),Close);
+            BendFinger(Thumb,Joint2,Joint3,Camera.TransformPosition({-6.1,7.2,.08})-Position(Thumb),Close);
+            BendFinger(Joint2,Joint3,Joint3,Camera.TransformPosition({-5.35,5.1,1.13})-Position(Joint2),Close);
         }
         const auto Knuckle=Position(Root);
         const double First=(Position(Middle)-Knuckle).Size(),Second=(Position(End)-Position(Middle)).Size();
         if (First<.5 || Second<.5 || Pad.ContainsNaN()) return;
         const auto Across=FVector::VectorPlaneProject(Pad-Knuckle,Up).GetSafeNormal();
-        const auto Joint=Pad-Across*1.15+Up*.45;
+        const auto Joint=Pad-Across*.62+Up*.39;
         const auto Span=Joint-Knuckle;
         if (Span.SizeSquared()<.25 || Span.Size()>First+Second+3.) return;
         const auto Axis=Span.GetSafeNormal();

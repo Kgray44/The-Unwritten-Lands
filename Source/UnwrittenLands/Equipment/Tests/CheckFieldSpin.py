@@ -33,7 +33,7 @@ def review(log):
         rise = series("rise")
         print(f"  peak wrist errors R/L={right:.2f}/{left:.2f} cm  index to shutter={button:.2f} cm"
               f"  index above pinky={min(rise):.2f}..{max(rise):.2f} cm")
-        if max(right, left)>2. or button>3. or min(rise)<2. or max(rise)-min(rise)>1.:
+        if max(right, left)>.5 or button>2. or min(rise)<2. or max(rise)-min(rise)>1.:
             raise ValueError("inspect hand placement in "+mode)
 
 
