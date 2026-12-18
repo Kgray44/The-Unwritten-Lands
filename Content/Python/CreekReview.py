@@ -391,7 +391,10 @@ def tick(dt):
                     flows=cross_sections(island,choices,2.)
                     n=len(flows)//5
                     assert n>3
-                    bands=[sum(flows[j*n:(j+1)*n])/n for j in range(5)]
+                    bands=[]
+                    for j in range(5):
+                        part=flows[len(flows)*j//5:len(flows)*(j+1)//5]
+                        bands.append(sum(part)/len(part))
                     tide=next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
                               if c.get_name()=="Tide").get_material(0)
                     rate=tide.get_vector_parameter_value("RiverJet").b
@@ -404,7 +407,7 @@ def tick(dt):
                     if "-CalmCreek" in args:
                         assert abs(rate-.22997)<.0001 and abs(scale-1.)<.0001
                     else:
-                        assert bands[4]>bands[0]*1.08 and abs(rate-.39502)<.0002 and abs(scale-1.8)<.0001
+                        assert all(a<b for a,b in zip(bands,bands[1:])) and bands[4]>bands[0]*1.08 and abs(rate-.39502)<.0002 and abs(scale-1.8)<.0001
                     k=max(range(4,len(slope)-8),key=lambda i:sum(slope[i:i+6]))
                     views=[(k,False),(min(edge+18,len(choices)-6),False)]
                 anchor=choices
@@ -799,9 +802,16 @@ def tick(dt):
             if high:
                 eye=aim+u.Vector(-25.,0.,3500.)
             else:
-                eye=aim+side*325.-along*420.
-                eye.z=island.sample_environment(eye).floor_z+163.
-                aim+=along*240.
+                if river_film:
+                    # Keep the near bank and the moving surface in view.
+                    # The wider bank camera passed through a spruce.
+                    eye=aim+side*115.-along*165.
+                    eye.z=max(aim.z,island.sample_environment(eye).floor_z)+148.
+                    aim+=along*110.
+                else:
+                    eye=aim+side*325.-along*420.
+                    eye.z=island.sample_environment(eye).floor_z+163.
+                    aim+=along*240.
             lens=pawn.get_component_by_class(u.CameraComponent)
             lens.set_absolute(True,True,False)
             lens.set_world_location_and_rotation(eye,u.MathLibrary.find_look_at_rotation(eye,aim),False,True)
@@ -809,7 +819,7 @@ def tick(dt):
             start=now
             river_frame=0
             stage=72
-        elif stage==72 and river_film and t>1.:
+        elif stage==72 and river_film and t>1. and now>9.:
             assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
             send("Shot")
             river_frame+=1

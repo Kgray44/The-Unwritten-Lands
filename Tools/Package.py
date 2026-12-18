@@ -241,7 +241,7 @@ def enqueue(summary, level, limitations):
             limitations=limitations,
             controls="F10 for Journal, Field actions, Settings, Keybinds and Developer. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. E opens Field actions on a new profile. C equips or stows the camera, RMB raises or lowers, F focuses (hold to lock), LMB takes a picture. With the finder raised, Page Up reviews the last picture and the wheel inspects its centre. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
             engine="5.9.0-61469031",
-            dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS + LocalOutfit bindings + Wren hair + Discovery default + Wildlife default",
+            dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS + LocalOutfit bindings + Wren hair + Discovery default + Wildlife default + Windward banks",
             target="Win64 Development",
         )
         if PENDING.exists():
@@ -421,10 +421,28 @@ def wildlife_visible(data):
                 and not re.search(r"WILDS_POOL [^\r\n]*\binvalid=[1-9]", data))
 
 
+def windward_banks(data):
+    """Require the actual cooked ground and active river on the reference island."""
+    if "GENESIS_ISLAND digest=84a44bd3 " not in data:
+        return False
+    return all((
+        "LANDSCAPE layer mixed=0 stock_visible=1 physical=1 trunks=7666 reef=0 bodies=0" in data,
+        re.search(r"LANDSCAPE ready trees=7666 total=[1-9]\d* groups=[1-9]\d* fog=[1-6] ",data),
+        all("LANDSCAPE batch="+name+" instances=" in data for name in
+            ("Fern","Sorrel","Yarrow","Fescue","Sedge","Reed","Shale","Wrack")),
+        "LANDSCAPE stock fallback" not in data,
+        "LANDSCAPE missing" not in data,
+        "GENESIS_RAPIDS active=1 unit=1.8000 drift=1.0000" in data,
+        "GENESIS_BASIN area_m2=5424.00" in data,
+        "GENESIS_DISCHARGE rate_m3_s=0.39502 sections=685" in data,
+    ))
+
+
 def smoke(job):
     key = f"{job['id']:03}"
     slot = SLOTS / str(job["id"])
     log = LOG / (key + "-Smoke.log")
+    banks=job["map"].endswith("/L_Windward") and "Windward banks" in job.get("dependencies","")
     run(
         [
             slot / "Windows/UnwrittenLands.exe",
@@ -443,7 +461,7 @@ def smoke(job):
             f"-abslog={log}",
             "-benchmark",
             "-fps=60",
-            "-seconds=4",
+            *(["-seconds=8","-ReachAudit"] if banks else ["-seconds=4"]),
             "-LogCmds=LogCharacterMovement VeryVerbose",
             "-ExecCmds=Input.+key W",
         ],
@@ -461,6 +479,7 @@ def smoke(job):
         job["map"] in data
         and "LogExit: Exiting." in data
         and (not wildlife_required(job) or wildlife_visible(data))
+        and (not banks or windward_banks(data))
         and ("Discovery default" not in job.get("dependencies", "") or
              "GENESIS_DISCOVERY gaze=active field=ready" in data)
         and ("LocalOutfit bindings" not in job.get("dependencies", "") or (
