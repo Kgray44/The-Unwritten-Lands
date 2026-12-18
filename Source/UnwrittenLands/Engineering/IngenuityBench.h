@@ -69,11 +69,13 @@ private:
     USceneComponent *Wheel=nullptr, *Pinion=nullptr, *Gear=nullptr, *Crate=nullptr, *GateHandle=nullptr;
     UStaticMeshComponent *Upper=nullptr, *Lower=nullptr, *Line=nullptr, *Stream=nullptr, *Marker=nullptr;
     USceneComponent* PumpIndicator=nullptr;
+    USceneComponent *RiserA=nullptr, *RiserB=nullptr;
     USceneComponent *MotorPulley=nullptr, *Crank=nullptr, *Linkage=nullptr, *Slider=nullptr;
     bool ShowingSaw=true;
     UPointLightComponent* Lamp=nullptr;
     UPointLightComponent* LampB=nullptr;
     UPointLightComponent* LampC=nullptr;
+    double LastWatts[3]={-1.,-1.,-1.};
     class UMaterialInstanceDynamic *GlassA=nullptr, *GlassB=nullptr, *GlassC=nullptr;
     USceneComponent *Selector=nullptr, *Dynamo=nullptr, *Vanes=nullptr, *WindHead=nullptr;
     USceneComponent *FloatArm=nullptr, *Coupler=nullptr, *CellGauge=nullptr;

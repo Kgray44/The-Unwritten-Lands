@@ -46,12 +46,17 @@ inline double RoomM3(const FTanks& T, bool Forward)
     return Forward ? std::min(T.UpperM3,1.-T.LowerM3) : std::min(T.LowerM3,1.-T.UpperM3);
 }
 
+inline bool ChangesBoth(const FTanks& T, double SignedM3)
+{
+    return T.UpperM3-SignedM3!=T.UpperM3 && T.LowerM3+SignedM3!=T.LowerM3;
+}
+
 inline FWaterStep Transfer(FTanks& T, double SignedM3, double Seconds, double AreaM2)
 {
     FWaterStep R;
     R.Valid=true;
     // Do not issue work for a transfer too small to change both stores.
-    if (T.UpperM3-SignedM3==T.UpperM3 || T.LowerM3+SignedM3==T.LowerM3) SignedM3=0.;
+    if (!ChangesBoth(T,SignedM3)) SignedM3=0.;
     R.FlowM3s=SignedM3/Seconds;
     R.VelocityMs=AreaM2>0. ? R.FlowM3s/AreaM2 : 0.;
     R.HeadM=T.HeadM()-SignedM3; // Both stages change by |ΔV| / 1 m².

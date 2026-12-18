@@ -14,7 +14,7 @@ def require(test, reason):
 def audit(text, root):
     require(not re.search(r"Fatal error:|Assertion failed:|Ensure condition failed:|INGENUITY FIELD FAIL", text),
             "runtime failure")
-    require(text.count("INGENUITY FIELD PASS menu=1 rebuild=1 stale=1 lamps=2 wind=1 released=1") == 1,
+    require(text.count("INGENUITY FIELD PASS menu=1 rebuild=1 stale=1 lamps=2 wind=1 released=1 ac=3 motor=1") == 1,
             "unverified release")
     require("INGENUITY FIELD mounted temporary stand parts=4" in text, "no stand")
     require(re.fullmatch(r"IGE02-Field-\d{8}-\d{6}", root.name), "private profile")
@@ -23,7 +23,7 @@ def audit(text, root):
     commands = re.findall(r"INGENUITY FIELD chose (.*?) parts=(\d) gate=(\d) layout=(\d)", text)
     require([(n, p) for n,p,g,c in commands if n in ("Remove module","Fit next module")] ==
             [("Remove module", "3"), ("Fit next module", "4")], "reassembly")
-    for name, expected, index in (("Open gate one step","1234",2), ("Close gate one step","3210",2),
+    for name, expected, index in (("Open gate one step","12341234",2), ("Close gate one step","32103210",2),
                                   ("Change circuit","123",3)):
         require("".join(r[index] for r in commands if r[0] == name) == expected, name)
     shots = {}
@@ -31,7 +31,14 @@ def audit(text, root):
         row = {k:float(v) for k,v in re.findall(r"(\w+)=(\S+)", values)}
         require(all(math.isfinite(v) for v in row.values()) and abs(row["residual_J"]) < 1e-7, name)
         shots[name] = row
-    require(list(shots) == ["Arrival","Readings","Operate","Lanterns","Output","Wind","Freewind","Windturn"], "route")
+    require(list(shots) == ["Arrival","Readings","Operate","Lanterns","Output","Wind","Freewind","Windturn",
+                            "Delta","Return"], "route")
+    require(sum(n=="Cycle alternator wiring" for n,*_ in commands)==3 and
+            sum(n=="Drive pump with DC motor" for n,*_ in commands)==1, "drive controls")
+    ac, pump = shots["Delta"], shots["Return"]
+    require(ac["hz"]>0 and ac["watts"]==0 and ac["a_W"]==ac["b_W"]==ac["c_W"]>0, "AC bank")
+    require(pump["rpm"]==0 and pump["return_L_s"]<0 and pump["motor_W"]>0 and
+            pump["battery_J"] < ac["battery_J"] and pump["hz"]==0, "motor return")
     for name in shots:
         files = list(root.rglob("Field-"+name+".png"))
         require(len(files) == 1 and files[0].stat().st_size > 4000, name+" image")

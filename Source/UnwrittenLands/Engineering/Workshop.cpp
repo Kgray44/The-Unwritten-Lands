@@ -573,7 +573,7 @@ void AIngenuityPanel::DrawHUD()
         Row(TEXT("Single A     1–3    4–2"),Ink);
         Row(TEXT("Series         1–3    4–5    6–2"),Ink);
         Row(TEXT("Parallel       1–3    4–2    1–5    6–2"),Ink);
-        Row(TEXT("1–2 trips protection. Clear to reset."),Gold,.92f);
+        Row(TEXT("Trip 1–2. Reset with Del then Enter."),Gold,.92f);
         Row(TEXT("No leads opens the lamp switch."),Muted,.93f);
         return;
     }
@@ -625,9 +625,9 @@ void AIngenuityPanel::DrawHUD()
     Gauge(TEXT("Basin"),M.Tanks.LowerM3*1000.,1000.,TEXT("L"),Sea);
     Row(FString::Printf(TEXT("Head   %.3f m      %.2f kPa eq."),M.Tanks.HeadM(),9.80665*M.Tanks.HeadM()),Muted);
     if (R.Water.Valid)
-        Row(FString::Printf(TEXT("Flow   %.2f L/s      %.1f W available"),R.Water.FlowM3s*1000.,R.Water.ShaftJ/M.Step),Ink);
-    else Row(M.Quiet() ? TEXT("Flow   Idle") : TEXT("Sampling flow..."),Muted);
-    Row(FString::Printf(TEXT("Shaft   %.1f rpm      %.1f Nm     %.1f W"),M.Speed*30./UE_DOUBLE_PI,R.DriveNm,R.ShaftW),Ink);
+        Row(FString::Printf(TEXT("Gate   %.2f L/s      %.1f W available"),R.Water.FlowM3s*1000.,R.Water.ShaftJ/M.Step),Ink);
+    else Row(M.Quiet() ? TEXT("Gate   Idle") : TEXT("Sampling gate..."),Muted);
+    Row(FString::Printf(TEXT("Main shaft   %.1f rpm    %.1f Nm   %.1f W"),M.Speed*30./UE_DOUBLE_PI,R.DriveNm,R.ShaftW),Ink,.95f);
     Gauge(TEXT("35 kg lift"),M.Height*100.,150.,TEXT("cm"),Gold);
     if (M.Parts==4)
     {
@@ -636,9 +636,10 @@ void AIngenuityPanel::DrawHUD()
         if (M.AC() && R.Alternating.Valid)
         {
             const auto& AC=R.Alternating;
-            Row(FString::Printf(TEXT("Line    %.2f Hz     %.2f V     %.2f A"),
+            Row(FString::Printf(TEXT("RMS line    %.2f Hz    %.2f V    %.2f A"),
                 AC.Hz,AC.LineV,AC.LineA),Ink);
-            Row(FString::Printf(TEXT("Per lamp    %.2f V     %.2f W"),AC.BranchV,M.LampW(0)),Ink);
+            Row(FString::Printf(TEXT("%s    %.2f V    %.2f W each"),
+                M.Mode==Ingenuity::SinglePhase ? TEXT("Outer pair") : TEXT("All three"),AC.BranchV,M.LampW(0)),Ink);
             Row(FString::Printf(TEXT("RMS model    %.1f W    %.1f VA"),AC.RealW,AC.ApparentVA),Sea);
         }
         else if (M.Mode==Ingenuity::Centrifugal && R.Motor.Valid)

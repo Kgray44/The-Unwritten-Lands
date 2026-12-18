@@ -24,6 +24,9 @@ struct Reading
     ACStep Alternating;
     PumpDriveStep Motor;
     double DriveNm=0., ShaftW=0., WindW=0., LiftW=0.;
+    // Sight-glass displacement, in metres since the last control change.
+    // Purely derived. Never used as a second store or restored as a reading.
+    double DownM=0., UpM=0.;
 };
 
 struct Machine
@@ -40,7 +43,7 @@ struct Machine
     bool BatteryLoad() const
     {
         return Wired() || Mode==Lamp || Mode==ReturnPump || Mode==Saw ||
-            (Mode==Centrifugal && Tanks.UpperM3<1. && Tanks.LowerM3>0.);
+            (Mode==Centrifugal && WaterDetail::ChangesBoth(Tanks,-WaterDetail::RoomM3(Tanks,false)));
     }
     double LampW(int Index) const
     {
@@ -183,7 +186,7 @@ struct Machine
     }
     bool Quiet() const
     {
-        return Parts<3 || (!Wind && (!Gate || Tanks.UpperM3==0. || Tanks.LowerM3==1.) &&
+        return Parts<3 || (!Wind && (!Gate || !WaterDetail::ChangesBoth(Tanks,WaterDetail::RoomM3(Tanks,true))) &&
             Speed==0. && (!BatteryLoad() || Cell.StoredJ==0.));
     }
 
@@ -287,6 +290,8 @@ private:
             LostJ+=R.Electric.HeatJ+R.Return.LossJ+(R.Electric.MotorJ-R.Return.PumpJ-Cut);
         }
         if (LowWater()) Gate=0; // normally closed float, one fixed step of travel at most
+        R.DownM=Meter.DownM+std::max(0.,R.Water.VelocityMs)*Dt;
+        R.UpM=Meter.UpM+std::max(0.,-R.Return.VelocityMs)*Dt;
         Meter=R;
     }
 

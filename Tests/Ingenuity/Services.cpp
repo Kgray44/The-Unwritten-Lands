@@ -10,7 +10,13 @@ void Tick(Machine& M,int N)
     for(int K=0;K<N;++K)
     {
         const double Before=M.Angle;
+        const double Up=M.Meter.UpM,Down=M.Meter.DownM;
         assert(M.Advance(M.Step) && M.Valid());
+        if (!M.Quiet())
+        {
+            assert(std::abs(M.Meter.UpM-Up+M.Meter.Return.VelocityMs*M.Step)<1.e-12);
+            assert(std::abs(M.Meter.DownM-Down-M.Meter.Water.VelocityMs*M.Step)<1.e-12);
+        }
         Worst=std::max(Worst,std::abs(M.ResidualJ()));
         if (M.AC() && M.Meter.Alternating.Energized)
         {
@@ -115,5 +121,29 @@ int main()
     assert(M.Quiet() && M.Meter.Alternating.RealW==0.);
     Tap(Action::Select);
     assert(M.Mode==Lift);
+    // One sight glass can be rising while the net high tank level falls.
+    M=Machine{};
+    for(int I=0;I<4;++I) Tap(Action::Snap);
+    for(int I=0;I<4;++I) Tap(Action::Open);
+    Tap(Action::Select);
+    Tick(M,210);
+    assert(M.Cell.StoredJ>200.);
+    Tap(Action::PumpDrive);
+    const auto Start=M.Tanks.UpperM3;
+    Tick(M,90);
+    assert(M.Meter.UpM>0. && M.Meter.DownM>0. && M.Tanks.UpperM3<Start);
+    assert(std::abs(Start-M.Tanks.UpperM3-M.Meter.DownM*WaterDetail::PipeM2+
+                    M.Meter.UpM*PumpDriveSpec{}.PipeAreaM2)<1.e-12);
+    Tap(Action::Brake);
+    assert(!M.Meter.UpM && !M.Meter.DownM);
+    Tap(Action::PumpDrive);
+    M.Tanks.UpperM3=std::nextafter(1.,0.);
+    M.Tanks.LowerM3=1.e-18;
+    assert(!M.BatteryLoad() && M.Quiet());
+    Tap(Action::Brake);
+    M.Tanks.UpperM3=1.e-18;
+    M.Tanks.LowerM3=std::nextafter(1.,0.);
+    Tap(Action::Open);
+    assert(M.Quiet());
     std::printf("PASS exact device continuation and peak %.4g J\n",Worst);
 }

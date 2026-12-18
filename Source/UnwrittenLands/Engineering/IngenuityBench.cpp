@@ -165,6 +165,7 @@ void AIngenuityBench::Tick(float Seconds)
         SetActorTickEnabled(false);
         return;
     }
+    if (!Stepping && !Rig.Quiet()) return; // no change to engine-facing state
     if (Rig.Quiet()) Rig.Meter={};
     UpdateSchedule();
 }
@@ -402,6 +403,10 @@ void AIngenuityBench::MakeParts()
     Piece({0,-208,55},{9,9,116},Brass,true,AlongX);
     Piece({-55,-208,154},{9,9,20},Brass,true,AlongX);
     PumpIndicator=Piece({-61,-208,103},{4,6,92},Water);
+    for (double Z : {56.,150.})
+        Works.Rim({-55.,-208.,Z},4.6,8.,4.,Shop::Bronze,16,FVector::UpVector);
+    RiserA=Piece({-63.,-208.,59.},{2.,5.,4.},Linen);
+    RiserB=Piece({-63.,-208.,103.},{2.,5.,4.},Linen);
     auto Lantern=[&](double Y,UPointLightComponent*& Light,UMaterialInstanceDynamic*& Glass)
     {
         Works.Rail({-21.,Y,252.},{17.,Y,252.},6.,6.,Shop::Gunmetal);
@@ -541,11 +546,22 @@ void AIngenuityBench::Present()
         const bool Splash=Rig.Parts>=2 && I<Flow*Spray.Num();
         Spray[I]->SetVisibility(Splash);
         if (!Splash) continue;
-        const double T=FMath::Frac((1.-Rig.Tanks.UpperM3)*210.+.371*I);
+        const double T=FMath::Frac(Rig.Meter.DownM*2.1+.371*I);
         Spray[I]->SetRelativeLocation({-10.-T*(8.+I),-112.+(I%3-1)*11.*T,
             71.+(62.+3.*I)*Flow*T*(1.-T)});
     }
-    PumpIndicator->SetVisibility(Rig.Parts==4 && Rig.Meter.Return.FlowM3s<0.);
+    // Integrate the two flows separately. A simultaneous draw and return
+    // may leave a nearly level tank even though both lines are moving.
+    const bool Pumping=Rig.Parts==4 && Rig.Meter.Return.FlowM3s<0.;
+    PumpIndicator->SetVisibility(Pumping);
+    RiserA->SetVisibility(Pumping);
+    RiserB->SetVisibility(Pumping);
+    if (Pumping)
+    {
+        const double RiserCm=100.*Rig.Meter.UpM;
+        RiserA->SetRelativeLocation({-63.,-208.,59.+FMath::Fmod(RiserCm,88.)});
+        RiserB->SetRelativeLocation({-63.,-208.,59.+FMath::Fmod(RiserCm+44.,88.)});
+    }
     const bool Saw=Rig.Parts==4 && Rig.Mode==Ingenuity::Saw;
     if (Saw!=ShowingSaw)
     {
@@ -564,8 +580,11 @@ void AIngenuityBench::Present()
             FRotator(0,0,FMath::RadiansToDegrees(FMath::Atan2(Z,Guide-Y))));
         Slider->SetRelativeLocation({-87,Guide,29});
     }
-    auto Illuminate=[](UPointLightComponent* Light,UMaterialInstanceDynamic* Glass,double Watts)
+    auto Illuminate=[this](UPointLightComponent* Light,UMaterialInstanceDynamic* Glass,int Index)
     {
+        const double Watts=Rig.LampW(Index);
+        if (LastWatts[Index]==Watts) return;
+        LastWatts[Index]=Watts;
         Light->SetIntensity(float(165.*Watts));
         if (Glass)
         {
@@ -573,8 +592,8 @@ void AIngenuityBench::Present()
             Glass->SetVectorParameterValue(TEXT("Color"),FLinearColor(Glow,Glow*.54f,Glow*.12f,1.f));
         }
     };
-    Illuminate(Lamp,GlassA,Rig.LampW(0));
-    Illuminate(LampB,GlassB,Rig.LampW(1));
-    Illuminate(LampC,GlassC,Rig.LampW(2));
+    Illuminate(Lamp,GlassA,0);
+    Illuminate(LampB,GlassB,1);
+    Illuminate(LampC,GlassC,2);
     Sound->Present(*this,Rig);
 }

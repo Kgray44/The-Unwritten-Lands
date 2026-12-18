@@ -18,6 +18,9 @@ void UIngenuityField::Review(AHorizonController& PC,AIngenuityBench& Bench)
     if (Now<ReviewTime) return;
     const auto& M=Bench.Read();
     if (!M.Valid()) { Stop(TEXT("invalid machine")); return; }
+    // A hitch can leave the machine paying off earlier steps. Keep the
+    // watchdog alive but do not sample an unavailable action mid-catchup.
+    if (M.Debt>=M.Step) return;
     Ingenuity::FInspection Seen;
     if (!Bench.InspectFor(&PC,Seen)) { Stop(TEXT("gate unavailable")); return; }
     auto Choose=[&](const TCHAR* Label)
@@ -33,9 +36,10 @@ void UIngenuityField::Review(AHorizonController& PC,AIngenuityBench& Bench)
     };
     auto Photo=[&](const TCHAR* Label,bool UI)
     {
-        UE_LOG(LogTemp,Display,TEXT("INGENUITY FIELD shot=%s upper_L=%.6f rpm=%.6f watts=%.6f a_W=%.6f b_W=%.6f battery_J=%.6f wind_mps=%.6f residual_J=%.12f"),
+        UE_LOG(LogTemp,Display,TEXT("INGENUITY FIELD shot=%s upper_L=%.6f rpm=%.6f watts=%.6f a_W=%.6f b_W=%.6f battery_J=%.6f wind_mps=%.6f residual_J=%.12f c_W=%.6f hz=%.6f return_L_s=%.6f motor_W=%.6f"),
             Label,M.Tanks.UpperM3*1000.,M.Speed*30./UE_DOUBLE_PI,M.Meter.Electric.GeneratedJ/M.Step,
-            M.Meter.Board.A.LampJ/M.Step,M.Meter.Board.B.LampJ/M.Step,M.Cell.StoredJ,Bench.WindSample(),M.ResidualJ());
+            M.LampW(0),M.LampW(1),M.Cell.StoredJ,Bench.WindSample(),M.ResidualJ(),M.LampW(2),
+            M.Meter.Alternating.Hz,M.Meter.Return.FlowM3s*1000.,M.Meter.Motor.InputJ/M.Step);
         FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/
             (FString(TEXT("Field-"))+Label+TEXT(".png")),UI,false);
     };
@@ -120,9 +124,49 @@ void UIngenuityField::Review(AHorizonController& PC,AIngenuityBench& Bench)
     case 49: Ok=Choose(TEXT("Inspect machine")); break;
     case 50: Ok=Choose(TEXT("Operate")); break;
     case 51: Ok=Choose(TEXT("Brake")) && !M.Wind && M.Speed==0. && !M.Gate; break;
-    case 52: Ok=Choose(TEXT("Back")); break;
-    case 53: Ok=Choose(TEXT("Back")); break;
-    case 54:
+    // Charge again from water, then isolate the cell for the AC run.
+    // This route uses the action names in Wayfinder's 7d2c4726 adapter.
+    case 52: Ok=Choose(TEXT("Change load")) && M.Mode==Ingenuity::Charge; break;
+    case 53: case 54: case 55: case 56:
+        Ok=Choose(TEXT("Open gate one step")) && M.Gate==ReviewStep-52;
+        if (ReviewStep==56) Delay=3.5f;
+        break;
+    case 57:
+        Ok=M.Cell.StoredJ>200. && Choose(TEXT("Cycle alternator wiring")) && M.Mode==Ingenuity::SinglePhase;
+        Delay=1.2f;
+        break;
+    case 58:
+        Ok=M.LampW(0)>0. && !M.LampW(2) && Choose(TEXT("Cycle alternator wiring")) && M.Mode==Ingenuity::StarBank;
+        break;
+    case 59:
+        Ok=M.LampW(2)>0. && Choose(TEXT("Cycle alternator wiring")) && M.Mode==Ingenuity::DeltaBank;
+        break;
+    case 60: Ok=Choose(TEXT("Back")); break;
+    case 61: Ok=Choose(TEXT("Back")); Delay=.65f; break;
+    case 62:
+        Ok=M.Meter.Alternating.Energized && !M.Meter.Electric.Valid && M.LampW(2)>0.;
+        Photo(TEXT("Delta"),false);
+        break;
+    case 63: Ok=Choose(TEXT("Open")); break;
+    case 64: Ok=Choose(TEXT("Inspect machine")); break;
+    case 65: Ok=Choose(TEXT("Operate")); break;
+    case 66: case 67: case 68: case 69:
+        Ok=Choose(TEXT("Close gate one step")) && M.Gate==69-ReviewStep;
+        break;
+    case 70: Ok=Choose(TEXT("Drive pump with DC motor")) && M.Mode==Ingenuity::Centrifugal; break;
+    case 71: Ok=Choose(TEXT("Back")); break;
+    case 72: Ok=Choose(TEXT("Back")); break;
+    case 73:
+        Ok=M.Meter.Motor.SpeedRadS>0. && M.Meter.Return.FlowM3s<0. && !M.Gate && !M.Speed;
+        Photo(TEXT("Return"),false);
+        break;
+    case 74: Ok=Choose(TEXT("Open")); break;
+    case 75: Ok=Choose(TEXT("Inspect machine")); break;
+    case 76: Ok=Choose(TEXT("Operate")); break;
+    case 77: Ok=Choose(TEXT("Brake")) && !M.Wind && M.Speed==0. && !M.Gate; break;
+    case 78: Ok=Choose(TEXT("Back")); break;
+    case 79: Ok=Choose(TEXT("Back")); break;
+    case 80:
     {
         const auto Frame=Bench.GetActorTransform();
         Retire();
@@ -132,7 +176,7 @@ void UIngenuityField::Review(AHorizonController& PC,AIngenuityBench& Bench)
             if (GetWorld()->LineTraceTestByChannel(Frame.TransformPosition(FVector(-150,-30,100)),
                 Frame.TransformPosition(FVector(0,-30,100)),Channel,Filter)) Ok=false;
         if (!Ok) break;
-        UE_LOG(LogTemp,Display,TEXT("INGENUITY FIELD PASS menu=1 rebuild=1 stale=1 lamps=2 wind=1 released=1"));
+        UE_LOG(LogTemp,Display,TEXT("INGENUITY FIELD PASS menu=1 rebuild=1 stale=1 lamps=2 wind=1 released=1 ac=3 motor=1"));
         FPlatformMisc::RequestExitWithStatus(false,0);
         return;
     }
