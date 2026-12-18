@@ -114,6 +114,9 @@ def walk(world, pawn, wild):
     def inspect(label, eye, aim, fov, count=1):
         see(eye,aim,fov)
         yield from wait(12)
+        if label=="thrush":
+            bird=bounds(p)
+            u.log(f"WILDS_PERCH occupied={int(bool(bird and (bird[0]-p).length()<17.))}")
         for _ in range(count):
             shot(label)
             yield
@@ -302,25 +305,25 @@ def walk(world, pawn, wild):
         yield from inspect("gull",eye,center,64,48 if film else 6)
         if film:
             b=bounds(p)
-            if b:
-                center=v(14607.145888,6919.837156,1402.434631) if same else b[0]
-                eye=center+v(-2500,0,-338)
-                yield from inspect("gull-detail",eye,center,46,2)
+            assert b, "missing cove group at detail stop"
+            center=v(14607.145888,6919.837156,1402.434631) if same else b[0]
+            eye=center+v(-2500,0,-338)
+            yield from inspect("gull-detail",eye,center,46,2)
             yield from compare("gull")
             # A separate travelling camera for feather inspection. Follow the
             # shared component transform. Neither the pawn nor the bird moves
             # because of this lens. Keep listening through one full call cycle.
             wing=patch(p)
-            if wing:
-                for i in range(80):
-                    center=wing.get_world_location()
-                    see(center+v(1230,-670,-310),center,50,i==0)
-                    yield
-                    if i>=8:
-                        shot("soar")
+            assert wing, "missing group for flight inspection"
+            for i in range(80):
+                center=wing.get_world_location()
+                see(center+v(1230,-670,-310),center,50,i==0)
                 yield
-                see(p+v(950,-1250,-455),p,75)
-                yield from elapsed(24.)
+                if i>=8:
+                    shot("soar")
+            yield
+            see(p+v(950,-1250,-455),p,75)
+            yield from elapsed(24.)
     if record:
         u.AudioMixerLibrary.stop_recording_output(world,u.AudioRecordingExportType.WAV_FILE,
                                                    run,"")

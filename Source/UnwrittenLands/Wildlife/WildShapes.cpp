@@ -11,11 +11,11 @@ void Skin::Oval(FVector O,FVector R,FColor Top,FColor Belly,double Tilt,int Side
         FVector2D Arc[7]{};
         FSectionAngles()
         {
-            for (int N=3;N<=12;++N)
-                for (int K=0;K<N;++K)
+            for (int NumberSides=3;NumberSides<=12;++NumberSides)
+                for (int K=0;K<NumberSides;++K)
                 {
-                    const double A=K*2.*UE_DOUBLE_PI/N;
-                    Ring[N][K]={FMath::Cos(A),FMath::Sin(A)};
+                    const double A=K*2.*UE_DOUBLE_PI/NumberSides;
+                    Ring[NumberSides][K]={FMath::Cos(A),FMath::Sin(A)};
                 }
             for (int K=0;K<=6;++K)
             {
@@ -100,9 +100,9 @@ void Skin::Bird(bool Sea,const Pose& A)
                 {
                     const double Z=.37+.11*Rise+.118*Rise*Edge;
                     const double Y=Side*FMath::Sqrt(1.-X*X-Z*Z);
-                    const FVector N=FVector(X/5.65,Y/4.5,Z/4.7).GetSafeNormal();
+                    const FVector BrowNormal=FVector(X/5.65,Y/4.5,Z/4.7).GetSafeNormal();
                     Vertex(Skull+HeadAxis.RotateVector({X*5.73,Y*4.58,Z*4.78}),
-                        HeadAxis.RotateVector(N),Breast);
+                        HeadAxis.RotateVector(BrowNormal),Breast);
                 }
                 if (K && Side<0.) Quad(Pin-2,Pin,Pin+1,Pin-1);
                 if (K && Side>0.) Quad(Pin-1,Pin+1,Pin,Pin-2);

@@ -45,6 +45,12 @@ else:
     alarm_between("FISH approach","FISH release",4,1)
     alarm_between("FISH release","SHOT pool-return",4,0)
     assert "WILDS_LENS displaced" not in log
+    if rows("PERCH"):
+        assert numbers("PERCH","occupied")==[1], "thrush took off before exposure"
+    if rows("SHOT soar"):
+        assert len(rows("SHOT soar"))==72
+        assert {int(e["kind"]) for e in rows("CALL")}=={0,1}
+        assert numbers("SHOT gull-hidden","fov")==numbers("SHOT gull-visible","fov")==[46.]
     assert numbers("SHOT pool-rain","rain")[0]>.01
     assert numbers("SHOT pool-night","sun")[0]<-4
     assert max(numbers("POOL","invalid"))==0, "rejected a live swimming pose"
