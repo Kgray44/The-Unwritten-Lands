@@ -19,6 +19,11 @@ def audit(logfile):
     assert "VALLEY PASS" in text and "Log file closed" in text
     assert "VERDANT_RIVER PASS" in text
     assert not re.search("Fatal error|: Error:|Ensure condition failed|VALLEY FAIL", text)
+    if "-TerraTrial" in text:
+        assert "VERDANT_SITE trees=0 stones=0 scarp=0 revision=1" in text, "site occupied"
+        assert re.search(r"TERRA V05 digest=84a44bd3 verts=[1-9]\d* tris=[1-9]\d*",text), "outcrop absent"
+    else:
+        assert "TERRA V05" not in text
     frames = {}
     size = set()
     for label, data in re.findall(r"VALLEY_FRAME (\S+) ([^\r\n]+)",text):

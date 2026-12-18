@@ -49,7 +49,19 @@ int main()
         std::printf("wet %.2f spring %.6f mouth %.6f\n",wet,q.Spring*Supply(wet),previous);
     }
     assert(at(0,0,-1).Segment<0 && at(NAN,0,0).Segment<0 && at(0,0,1.1).Segment<0);
+    const auto original=q.Supply;
+    // An artificial obstruction spanning the channel forces the fallback
+    // in BuildCreek. The failed fit must expose no partial rates.
+    const ChannelRock plug{r.Path[30].X,r.Path[30].Y,1.,0.,10.,10.,150.};
+    r.Rocks={&plug,1};
+    q.Build(f,r,land,true,&route,&basin);
+    assert(!q.End && q.Supply.empty() && at(0,0,0).Segment<0);
+    r.Rocks={};
+    q.Build(f,r,land,true,&route,&basin);
+    assert(q.Supply==original);
     q.Supply.pop_back();
     assert(at(0,0,0).Segment<0);
+    q.Build(f,r,land);
+    assert(q.Supply.empty() && at(0,0,0).Segment<0);
     std::printf("%d fitted rates PASS\n",cases);
 }
