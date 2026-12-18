@@ -165,6 +165,12 @@ def sequence(host,peer):
             assert not b.verified_prints and not d.verified_prints
             assert all(gs.get_time_seconds(w)>t for w,t in zip((host,peer),times))
             assert all(k.camera_phase()==4 for k in (a,b,c,d))
+        for world,local,subject in ((host,a,b),(peer,c,d)):
+            eye = gs.get_player_camera_manager(world,0).get_camera_location()
+            expected = (subject.prop.get_world_location()-eye).length()
+            measured = local.field_focus_distance_cm()
+            u.log(f"FIELD_PORTRAIT expectedCm={expected:.2f} actualCm={measured:.2f}")
+            assert abs(expected-measured)<8., "The portrait focused behind the other camera"
         u.log(f"FIELD_DUO views host={fov(host):.2f} peer={fov(peer):.2f}")
         yield from tap(peer,"C")
         yield 1.

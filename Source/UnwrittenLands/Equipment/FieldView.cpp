@@ -22,6 +22,9 @@
 #include "Engine/World.h"
 #include "Engine/EngineTypes.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerState.h"
+#include "Components/StaticMeshComponent.h"
 #include "UnrealClient.h"
 #include "Misc/App.h"
 
@@ -284,6 +287,35 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
     {
         DistantFocus=true;
         Lens.FocusCm=Lens.DistantCm();
+    }
+    // Other explorers and their cameras don't block visibility traces.
+    // Compare their visible details with the nearest scenery along this
+    // ray. Never change collision or target a subject behind that surface.
+    const FVector Ray=View.Rotation.Vector();
+    if (const auto* State=GetWorld()->GetGameState())
+    {
+        auto Consider=[&](const FVector& Point,double Radius)
+        {
+            const FVector Relative=Point-View.Location;
+            const double Depth=FVector::DotProduct(Relative,Ray);
+            if (Depth<30. || Depth>1000000. || (!DistantFocus && Depth>=Lens.FocusCm)) return;
+            if ((Relative-Ray*Depth).SizeSquared()>Radius*Radius) return;
+            DistantFocus=false;
+            Lens.FocusCm=Depth;
+        };
+        for (const auto& Player : State->PlayerArray)
+        {
+            auto* Person=IsValid(Player.Get()) ? Cast<ACharacter>(Player->GetPawn()) : nullptr;
+            if (!IsValid(Person) || Person==GetOwner() || Person->IsHidden() || PC.HiddenActors.Contains(Person)) continue;
+            const auto* Other=Person->FindComponentByClass<UFieldCamera>();
+            if (Other && IsValid(Other->Prop) && Other->Prop->IsVisible())
+                Consider(Other->Prop->GetComponentLocation(),6.);
+            const auto* Mesh=Person->GetMesh();
+            if (!Mesh || !Mesh->IsVisible()) continue;
+            for (FName Bone : {FName(TEXT("head")),FName(TEXT("spine_03")),FName(TEXT("pelvis"))})
+                if (Mesh->DoesSocketExist(Bone))
+                    Consider(Mesh->GetSocketLocation(Bone),Bone==TEXT("head") ? 11. : 17.);
+        }
     }
     if (Explicit && Action.Finish(Id))
         Notice(DistantFocus ? TEXT("Distant focus") : TEXT("Autofocus on"));
