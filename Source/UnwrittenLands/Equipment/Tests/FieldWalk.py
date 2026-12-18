@@ -170,6 +170,18 @@ def route(world,pc,pawn,kit):
             yield from tap("Tab")
             yield from picture("shore-detail")
         yield from aim(1,-95)
+        if not before:
+            # Focus lock must survive both the wheel and aperture adjustments.
+            yield from tap("MouseScrollUp")
+            assert abs(near-kit.field_focus_distance_cm())<.1
+            yield from tap("MouseScrollDown")
+            key("LeftControl",True)
+            yield .12
+            yield from tap("MouseScrollUp")
+            assert abs(near-kit.field_focus_distance_cm())<.1
+            yield from tap("MouseScrollDown")
+            key("LeftControl",False)
+            yield .45
         yield from evidence()
         if not before:
             assert abs(near-kit.field_focus_distance_cm())<.1

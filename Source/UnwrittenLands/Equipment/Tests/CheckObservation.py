@@ -83,15 +83,37 @@ def check(log, folder, before):
     return data
 
 
+def compare(before,after):
+    """Compare matching shutter labels only. This instrumented run is not an FPS test."""
+    def rows(log):
+        text=log.read_text(encoding="utf-8-sig",errors="replace")
+        assert text.count("FIELD_WALK PASS")==1 and "FIELD_WALK FAIL" not in text
+        keys=re.findall(r"FIELD_OBSERVATION (\S+) focus=",text)
+        times=FieldLatency.measure(text)
+        assert len(times)==len(set(keys))==len(keys)
+        return dict(zip(keys,times))
+    first,second=rows(before),rows(after)
+    assert len(first)==16 and first.keys()<second.keys()
+    for stage in ("engine","next_tick","verify","total"):
+        prev=[row[stage] for row in first.values()]
+        now=[second[key][stage] for key in first]
+        print("Shared",len(prev),stage,"median ms",round(statistics.median(prev),3),"->",
+              round(statistics.median(now),3),"peak ms",max(prev),"->",max(now))
+    print("Queued within 1 ms of processing",sum(row["next_tick"]<=1 for row in second.values()),"of",len(second))
+
+
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log",type=Path)
     parser.add_argument("--before",action="store_true")
     parser.add_argument("--restart",type=Path)
+    parser.add_argument("--compare",type=Path)
     args=parser.parse_args()
     saved=Path(__file__).resolve().parents[4]/"Saved"
     folder=saved/"Screenshots/WindowsEditor"
     data=check(args.log,folder,args.before)
+    if args.compare:
+        compare(args.compare,args.log)
     if args.restart:
         from CheckFieldJournal import verify_record
         verify_record(args.log.read_text(encoding="utf-8-sig",errors="replace"),saved,
