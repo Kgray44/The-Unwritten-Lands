@@ -3,7 +3,7 @@ import json
 import math
 from pathlib import Path
 import sys
-from StepReport import read, compare
+from StepReport import read, compare, relief
 
 
 def analyze(still, previous, revised):
@@ -28,14 +28,6 @@ def analyze(still, previous, revised):
     def dip(t):
         return 1.6*weight*(t/.065)*math.exp(1.-t/.065) if 0<t<.8 else 0.
 
-    def consume(t,lag):
-        if t<=0 or t>=.8:
-            return 0.
-        u=min(1.,(.8-t)/.3)
-        contact=min(1.,60.*t)
-        return (weight*max(0.,lag)*.5*contact*(1.+contact)*(1.-math.exp(-t/.012))*
-                math.exp(-t/.18)*u*u*(3.-2.*u))
-
     residual=[]
     changed=[]
     for i,(before,after,ref) in enumerate(zip(old,new,fixed)):
@@ -43,12 +35,12 @@ def analyze(still, previous, revised):
         on_ground=time-elapsed
         # Cancelling a portion of the upward lag must never carry the
         # camera below its neutral height. Account for the dip separately.
-        relief=consume(on_ground,ref[13]-64.)
-        expected=dip(time)-dip(on_ground)-relief
+        used=relief(on_ground,ref[13]-64.,weight)
+        expected=dip(time)-dip(on_ground)-used
         shift=after[13]-before[13]
         residual.append(abs(shift-expected))
         changed.append(shift)
-        if abs(after[13]-ref[13]+relief)>2.35:
+        if abs(after[13]-ref[13]+used)>2.35:
             raise ValueError("Unexpected vertical motion beyond the compensation")
     if max(residual)>.005 or max(map(abs,changed[:first]+changed[first+50:]))>.001:
         raise ValueError(f"Unexplained camera motion {max(residual)}")

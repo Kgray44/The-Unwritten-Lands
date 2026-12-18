@@ -1,4 +1,4 @@
-"""Print one complete, editor-only 073–075 timing experiment. Never apply it."""
+"""Print one complete, editor-only 073–077 timing experiment. Never apply it."""
 import difflib
 from hashlib import sha1
 import sys
@@ -69,8 +69,8 @@ def audit(source):
             const auto T=Stages->Collect(Start,Raw,*Report);
             if (!T) return false;
             const auto& C=T->Sum;
-            UE_LOG(LogTemp,Display,TEXT("GENESIS_TILE_STAGES role=%s n=%u scans=%u removed=%u destroyed=%u generated=%u batches=%u plants=%u update=%.6f peak=%.6f retire=%.6f place=%.6f setup=%.6f reg=%.6f submit=%.6f"),
-                   Label,Reference.Samples,C.Scans,C.Removed,C.Destroyed,C.Generated,C.Batches,C.Plants,
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_TILE_STAGES role=%s n=%u updates=%u scans=%u removed=%u destroyed=%u generated=%u batches=%u plants=%u update=%.6f peak=%.6f retire=%.6f place=%.6f setup=%.6f reg=%.6f submit=%.6f"),
+                   Label,Reference.Samples,C.Updates,C.Scans,C.Removed,C.Destroyed,C.Generated,C.Batches,C.Plants,
                    C.Update,T->Peak,C.Retirement,C.Placement,C.Setup,C.Registration,C.Submission);
         }
         const auto& S=Report->Sum;""")
@@ -80,7 +80,9 @@ def generate(path, text):
     if path == KeyPatch.OBSERVER:
         return KeyPatch.generate(path, text)
     data = text.encode("utf8")
-    accepted = (PINS[path], "35ddf5bb751e6ddbc63b58c88097a9d7e53bbc25") if path == KeyPatch.ISLAND else (PINS[path],)
+    accepted = KeyPatch.PINS[path][1:] if path == KeyPatch.ISLAND else (PINS[path],)
+    if path == AUDIT:
+        accepted += ("424dfb382e84f948956845b3110e13b9e32712d7",)
     if sha1(b"blob %d\0" % len(data)+data).hexdigest() not in accepted:
         raise ValueError("Review changed stage diagnostic inputs")
     if path == MEADOW:

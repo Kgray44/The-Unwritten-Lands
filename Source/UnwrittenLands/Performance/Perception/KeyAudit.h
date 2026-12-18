@@ -25,7 +25,9 @@ public:
     {
         check(IsInGameThread());
         const double Begin=FPlatformTime::Seconds();
-        if (!Land.Ready || Land.Recipe.Version!=5 || !Land.WorldId.IsValid()) return false;
+        // The owning meadow observer validates recipe, parameters and digest before every row.
+        if (!Land.Ready || (Land.Recipe.Version!=5 && Land.Recipe.Version!=7) || !Land.WorldId.IsValid())
+            return false;
         if (!Started)
         {
             WorldId=Land.WorldId;

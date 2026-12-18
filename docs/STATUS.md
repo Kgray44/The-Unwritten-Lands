@@ -1204,3 +1204,77 @@ UE 5.9 Development Editor passed. 088-Joint on Windward verified seven 1628×111
 088 published dacd8ea43061d9490eef97c8e58300fbad5083a3 with slots 085–088. Both PR heads are ancestors. Windward smoke reached frame 2 with gaze active and field ready, stream length 238.48 m, normal exit. F088 inspected 05739–05756, kept the controls and confirmed clean saved frames. Check near foliage with a 99 mm paired shot through a gap. O088 reports median 271.3 ms to verification over the seven instrumented PIE captures. This is capture latency only.
 
 088-Gallery on the published package passed without camera activation switches. The isolated W=C, V=Q profile moved 1250 cm on C. Restart used W for equip and stow, RMB and LMB for finder and shutter, Page Up to reopen and close, I to mark edges, then Q to return in first person. One 1280×720 print confirmed in 170.8 ms. Inspected the six private captures. Mean tile error 0.01242 and correlation 0.99936 between print and preview. 110685 cyan pixels appeared on the marked review. The stock route again moved 1250 cm without activating either camera and left the key profile unchanged. CheckFieldClarity, 29 Free Gaze Python tests and five Field Camera Python tests passed. Packaged photo review confirmed on this route. Packaged album persistence across worlds and external co-op remain separate checks.
+
+## 089 · Current at the waterline
+
+Development Editor 5.9 and 089-Flow Windward PIE passed. See 05757–05770. At 28,566 wet triangle centres the grid packing peak remained 1.10919 cm/s with no reversals. Inside exposed stone, 17 of 48 samples had speed before correction, peaking at 47.88453 cm/s. All 48 now zero. 20 rim samples, zero surface or direction check failures. The visible material retains its grid. See the [standalone tests](research/CONFLUENCE-SURVEY.md#interpolation-at-a-boulder).
+
+FoamReview against 087-Wade matched 328,804 probes in 3,811 batches and exact fleck trajectories. 13,128/13,128 intervals followed local velocity. Worst endpoint-only prediction missed by 107.94%, integrated substeps agreed to 0.00044 cm on that turn. Both keyboard turns passed. No claim of a visible change to the standing boot reflection. Dedicated server parity and multiplayer unverified. Retain 088 for rollback.
+
+Published 089 ea904788f834afd9f44132ed49ce7dd244180b19, matching verified, published, latest and slot 89 receipts. Retained 086–089. F089 saw no new seam or visible water improvement. O089 retained the shared query. Check overlapping rims separately.
+
+## 090 · Living Lens O11 · Meadow residency
+
+Integrated #41 and #54. Bounded reuse of original ordered placement arrays for local standalone games, never HISM readback. Active and retired transform payloads share 1536 KiB. Up to 48 retired keys for 6.5 real seconds. The map, expiry list, ordinary component and renderer allocations are separate. World rebuild and authoring inputs invalidate results. No extra visible tiles, draw-distance change, collision, networking or save changes. Use -MeadowStock or 089 to revert.
+
+The original 090-Proof receipt failed due to two sequence counters. Share one across callback types. Core's editor-only integration reader now cross-checks engine log frame numbers and records extra editor frames without moving any game ticks. The optimization reader still requires exact frame cadence. 090-Clock and 090-Match passed all 1440 ticks and 108 populated returns (8532 ordered transforms), plus two bare returns. Match reused 82 patches, 6966 plants. Peak payload 1382400 bytes and map allocation 4432. 090-Stock measured the baseline before introducing the cache.
+
+UE 5.9 Development Editor, Windward 1166 v7, 68ec903. Each run used DiscoveryKeys, TurnSurvey, TurnLens, TurnTrack, TurnWork and deterministic 60 Hz. Proof adds TurnProof. A used MeadowStock, B MeadowReuse. All saw 160 populated arrivals. Core windows only, another editor was open. These are instrumented game-thread observations, no FPS or GPU qualification.
+
+| Run | Reused | Placement total ms | Update total ms | Update p95 ms | Updates over 1.5 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 090-A1 | 0 | 47.97 | 83.47 | 1.536 | 16 |
+| 090-B1 | 74 | 22.96 | 57.26 | 1.193 | 4 |
+| 090-B2 | 82 | 20.11 | 51.30 | .997 | 2 |
+| 090-A2 | 0 | 44.27 | 76.15 | 1.497 | 12 |
+
+090-Windward tested default-on with no cache flag. See 05771–05784. Same 328804 probes and exact foam trajectories as 089. The ford route had zero cache hits. No claim of visual parity through all turns or on every profile. CampaignTests passed 482 current and 157 historical tests. The new historical group pins original uninstrumented grass proposal tests to #54. Added an isolated in-memory SurveyScatterOff control, not used in this run. Follow up with combined packaged validation and longer pressure tests.
+
+## 090 published and 091 integration
+
+090 dd995fc published and verified in slot 90. Verified latest, stage, published and verified SHA. F090 and O090 keep the change. 090-Return was rejected because BugItGo leaves ghost on. 090-Walk restored walking but was too short for reuse. PackagedReturn.ps1 under a Core lease, slot 90 run Sprint, then passed stock and normal with separate private profiles. The 30 Hz sprint uses a scripted 180° pose correction plus immediate Walk. All 268 floor samples match, two patches with 212 plants were reused starting at frame 123. Eight pairs from frames 116–220 show similar cover without an obvious new gap. This is sampled visual review, not pixel equality. See D:/UnwrittenLands/Tests/090-Sprint-{Stock,Normal} and corresponding Evidence logs.
+
+091 f000cb0 compiled in UE 5.9. Extends the solo return window to 11 wall seconds after replaying the observed B1, B2 and Match traces. Same first eviction limits of 48 retired keys and 1536 KiB total placement payload. 091-Long TurnProof and TurnReceipt passed with 108 actual hits over 108 populated returns, 8532 bitwise identical ordered transforms and 2 bare returns. Peak payload 1382400, peak retired 44. Proof mode excluded from timing comparisons. Use -MeadowStock to disable or restore the 090 duration in MeadowResidency.h. No change to multiplayer, draw range or profiles.
+
+Integrated Free Gaze #52 and #55 at c22b2b3. Retained both landing and inspection checks. 35 Python checks passed. Combined 091-Full and 091-Trail each passed 720 Windward samples. FeelReport used the Free Gaze archived Landing1, Still3, Default1 and Rigid1 references. Zero measured movement or control divergence, −2.34° landing at full, 33.53 cm sprint setback, 14.10 cm residual after braking. 091-Orbit passed 175° V and Field Camera entry at 90° and 36° plus diagonal input. Existing activation and -StockCamera fallback retained. Pine occlusion, two-process shutdown and combined packaged checks remain open. Preserve 090 as rollback.
+
+## 091 published
+
+091 07c51ed2ad731224d289c5ffa3e125071081e801 published. Latest, slot, verified and published records match. 088 through 091 retained. Both camera paths active in the default packaged smoke. F091 and O091 keep, with visibility through low boughs still open. No change to saved identities or player settings.
+
+* 091-Sprint, private packaged 30 Hz turn via Tools/Performance/Perception/PackagedReturn.ps1. 268 identical floor samples across normal and -MeadowStock on 090 and 091. Normal 091 recorded 2 hits for 212 plants. Eight screenshot pairs show similar grass and shadows. Pine boughs cross the edge of both views. This short route checks real use and visual continuity, not the extended lifetime or frame rate.
+* 091-CoreEye, private packaged runs via Tools/FreeGaze/PackagedEye.ps1. Default and saved profiles passed both remapped perspective changes with a 90 degree default eye and a 65 degree saved eye. Both returned to 90 degrees in third person. No physical device or internet qualification.
+* Next editor measurement f6a6c34. 483 current and 157 historical campaign tests passed and Win64 Development Editor compiled. TurnProof separately accounts for candidate, habitat, fitting and seating work on uncached tiles. Its observations include timer overhead, launch warmup and the release interval. It adds no packaged timers.
+
+092-Cold is an editor measurement only. UE 5.9, f6a6c34, same solo sprint with -TurnProof -MeadowReuse. Closed lease and TurnReceipt passed. 104 uncached tiles, 19971 candidates, 14451 habitat evaluations, 7952 fitting calls and 7464 seated transforms. Fitting including recursive refits took 2.383 ms, seating 19.711 ms and all other placement 11.076 ms. Of the seating total, 16.273 ms came from just 27 tiles above 300 microseconds each. Investigate repeated creek-bed node lookup near (-4,-2), (4,-3), (1,-2) and (3,-1). Preserve exact root hull crossings and bank safety. Do not infer FPS from proof mode. The separate 108 populated returns still reused all 8532 ordered transforms exactly. See Local/092-Cold.json and D:/UnwrittenLands/Evidence/092-Cold.log. No new packaged version for these editor-only measurements.
+
+## 092 · O11 riverbank grass placement
+
+c633a31 compiled in UE 5.9. A 16 × 16 direct-mapped table of borrowed creek nodes lives on the stack during a single solo tile placement. Hits require the full signed key, including known holes. A collision always looks up the actual node. No new residency, pooling, world, simulation, profile or save change. Disable with -MeadowStock or retain 091. 092-Bed with -MeadowReuse -TurnProof passed 107860 comparisons of hit state and, when present, exact height bits against BedAt. All 108 populated returns reused 8532 bit-identical transforms. Proof excluded from timing.
+
+Matched Windward, v7 1166, 1440 ticks, 240 updates per run. Private editor -TurnSurvey -TurnLens -TurnTrack -TurnWork. Both arms suppress whole-patch reuse. A adds -MeadowStock. Another editor was open. 164 measured additions, including 54 first visits after warmup and two bare returns. Same key and population multisets. Pooled p95 1.586 → 1.513 ms and 39 → 26 updates above 1.5 ms across 480 updates per arm. A1 and B1 p95 were nearly equal. These are CPU grass measurements, no end-to-end FPS claim.
+
+| Run | First visits ms | Placement ms | Update ms | Updates over 1.5 ms |
+| --- | ---: | ---: | ---: | ---: |
+| 092-A1 | 13.868 | 49.343 | 88.317 | 18 |
+| 092-B1 | 14.188 | 45.542 | 83.104 | 17 |
+| 092-B2 | 12.098 | 42.786 | 80.072 | 9 |
+| 092-A2 | 14.650 | 51.803 | 90.099 | 21 |
+
+092-Ford UE5.9 PIE default, CreekReview with FootSurvey, RootAudit and FoamReview passed. 131 root records with zero residual at five decimal places. See 05785–05798 paired with 05771–05784. No evident new gap in sampled banks, no claim of a fix for green near-boot reflection. Compare normal and -MeadowStock in the package.
+
+## 092 published
+
+Verified and published bb1d6b021dc0c384053c4c34af210358b28787b3 in slot 92. Latest and both receipts agree. Slots 089–092. Both cameras active in default smoke. F092 and O092 keep. The two additional 20 Hz private packaged routes use scripted positions and camera jumps, with -RootAudit and -StoneAudit. Not a wall-clock performance qualification.
+
+* 092-Glance with -Bank. First-person comparison on tile (−3,−5), HISM seed 780200064. The seed disappears while turned away and returns in both arms. Same 165 floor samples. Stock fitted the target twice and default once. First fit 305.8 and 291.8 µs respectively.
+* 092-Bank, recreated by -Bank -BankPressure. The original short-turn assertion of a hit failed on this larger jump. Both arms fitted the target twice. Default reached 48 retired keys and fell back to fresh placement. Same 136 floor samples. First fit 366.1 and 402.1 µs respectively. Both saved logs passed the separate fallback checks. No single-fit speed claim.
+* In both comparisons the initial correction was 29.474 cm. 153 clumps, 15 seated and 7 narrowed. Zero residual at reported precision. The stock and normal samples show consistent grass coverage at eye height. No claim of continuous visibility on every intervening frame. See D:/UnwrittenLands/Tests/092-{Glance,Bank}-{Stock,Normal} and matching evidence logs.
+
+## 093 O11 sprint boundary
+
+Runtime d58367b. Win64 Development Editor succeeded, campaign passed 520 current and 157 historical tests. Windward v7, same private 1440-tick route as 092. Match populated additions by key, visit and plant count against both 092 stock traces. Fourteen additions in seven pairs were six ticks late in both 092 bed-only trials. The sprint covers 76 cm per update and the settled check permits 100 cm. Solo reuse now remembers up to 16 missing centers in the outer metre. A crossing wakes the scan. Overflow forces a scan. No change to patch density, burst limit or stock mode.
+
+093-Edge1 and Edge2 with -MeadowReuse each recovered all 14. Zero of 160 populated arrivals later than the later stock visit in either run. 145 scans of 240, 45.879 and 45.331 ms total update, one update above 1.5 ms in each. These runs include reuse unlike the 092 bed-only comparison. No isolated speedup or guarantee of visible continuity. 093-Check adds -TurnProof and passed 107860 bed comparisons and exact order, seed and transform bits on 108 returns covering 8532 plants. Disable via -MeadowStock or roll back to 092.
+
+Separate Confluence optics probes kept 26194, 27971, 26899 and 23502 of 28830 marked boot-area pixels in Scatter, Specular, Transmit and Shadow respectively. The green artifact remains open. No global reflection or lighting reductions in normal play.

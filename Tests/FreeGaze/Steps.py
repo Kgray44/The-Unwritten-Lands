@@ -9,7 +9,13 @@ args = set(u.SystemLibrary.get_command_line().split())
 assert {"-FreeGaze", "-GazeProbe", "-GazeSteps", "-WaymarkTest", "-unattended",
         "-Deterministic", "-benchmark", "-fps=60"} <= args
 assert not args & {"-ExplorerCourse", "-Embodiment", "-WayfinderReview", "-StockCamera"}
-mode = "steady" if "-GazeStill" in args else "natural"
+choices={"-GazeStill":"steady","-GazeFull":"full","-GazeTrail":"trail","-GazeRigid":"rigid"}
+modes=[v for k,v in choices.items() if k in args]
+assert len(modes)<=1
+mode=modes[0] if modes else "natural"
+third=mode in ("trail","rigid")
+inspect = "-GazeInspect" in args
+assert not inspect or mode=="full"
 film = "-GazeFilm" in args
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
@@ -72,7 +78,8 @@ def tick(dt):
             cmd("FreeGaze.Check "+mode)
             pc.set_control_rotation(u.Rotator(yaw=0.,pitch=-6.))
             pc.get_hud().set_editor_property("show_hud",False)
-            pc.toggle_view()
+            if not third:
+                pc.toggle_view()
         if frame==720:
             assert shots==(600 if film else 0)
             finish("PASS")
@@ -83,8 +90,25 @@ def tick(dt):
             aim = cam.get_camera_rotation()
             speed = pawn.get_velocity()
             gear = pawn.get_component_by_class(u.ExplorerGear)
-            assert gear and gear.near_body and pawn.mesh.get_editor_property("owner_no_see")
-            assert abs(aim.roll)<.01 and abs(cam.get_fov_angle()-90.)<.01
+            assert gear and pc.local_walk_state().first_person != third
+            if not third:
+                assert gear.near_body and pawn.mesh.get_editor_property("owner_no_see")
+            ctrl=pc.get_control_rotation()
+            pitch=(ctrl.pitch+180.)%360.-180.
+            yaw=(ctrl.yaw+180.)%360.-180.
+            assert abs((aim.yaw-yaw+180.)%360.-180.)<.01
+            assert abs(aim.pitch-pitch)<(2.41 if mode in ("natural","full") else .01)
+            u.log(f"GAZE_CONTROL {frame} {pitch:.5f} {yaw:.5f}")
+            assert abs(aim.roll)<.01
+            if inspect and 420<=frame<575:
+                assert 44.99<=cam.get_fov_angle()<=90.01
+                if 470<=frame<=484:
+                    assert cam.get_fov_angle()<45.1 and abs(aim.pitch-pitch)<.61, (
+                        frame,cam.get_fov_angle(),aim.pitch-pitch)
+            else:
+                assert abs(cam.get_fov_angle()-90.)<.01
+            if mode=="trail" and frame in (644,650,656):
+                cmd("FreeGaze.Check trailAhead")
             assert math.isfinite(delta.length())
             bones = [pawn.mesh.get_socket_location(name).z-pos.z
                      for name in ("pelvis","foot_l","foot_r")]
@@ -103,6 +127,10 @@ def tick(dt):
                        414:"-SpaceBar",484:"-W",486:"-LeftShift",535:"+D",610:"-D",
                        636:"+MouseX 5",662:"-MouseX"}[frame]
                 cmd("Input."+key[0]+"key "+key[1:])
+            # Removing a forced key flushes all pressed keys in the editor.
+            # Inspect throughout landing and release with the movement key.
+            if inspect and frame in (420,484):
+                cmd("Input."+("+" if frame==420 else "-")+"key RightMouseButton")
             if frame==670:
                 turn_start=aim.yaw
             if 670<=frame<=715:

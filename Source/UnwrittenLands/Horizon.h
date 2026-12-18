@@ -469,8 +469,10 @@ private:
         double RA=0.,RB=0.,RC=0.;
         int32 Hits=0;
     };
+    enum class ECreekCurrent { AtWaterline, InterpolatedGrid };
     bool BedAt(const FVector& Local,double& Height,double Time=0.,FCoastalWater* Stream=nullptr,
-               FVector* FloorNormal=nullptr,const float* BatchWetness=nullptr,FCreekFace* Previous=nullptr) const;
+               FVector* FloorNormal=nullptr,const float* BatchWetness=nullptr,FCreekFace* Previous=nullptr,
+               ECreekCurrent Current=ECreekCurrent::AtWaterline) const;
     FCoastalWater CreekAt(const FVector& WorldPosition,double ServerSeconds) const;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Soil;
@@ -481,6 +483,7 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> WetShingle;
     TMap<FIntPoint,TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>> MeadowTiles;
+    TSharedPtr<struct FMeadowResidency> MeadowResidency;
     TMap<FIntPoint,TArray<Coast::StoneOutline>> StoneTiles;
     double StoneRadius=0.;
     FBox GrassFitBox{ForceInit};
@@ -494,6 +497,7 @@ private:
     double NextMeadowLog=0.;
     void UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look,bool PreviewOnly);
     void AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key);
+    void PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTransform>& Plants);
     bool HasRainRipples=false;
     bool HasSpectrum=false;
     float LastWetness=-1.f, LastRain=-1.f;

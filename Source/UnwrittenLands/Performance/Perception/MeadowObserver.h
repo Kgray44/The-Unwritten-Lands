@@ -3,6 +3,7 @@
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "MeadowTrace.h"
+#include "WindwardIdentity.h"
 #include "../../Horizon.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -16,6 +17,7 @@ namespace Unwritten::Perception
 class FMeadowObserver final
 {
     FMeadowTrace Trace;
+    FWindwardIdentity ReferenceIsland;
     TWeakObjectPtr<AIsland> Island;
     const uint64 FirstFrame;
 
@@ -49,6 +51,8 @@ public:
         if (!Land || Land->GetWorld()!=InWorld || !IsValid(Land->Grass.Get()) ||
             Land->GetComponents().Num()>int32(FMeadowTrace::ComponentLimit))
             return Trace.Reject();
+        if (!Land->Ready || !ReferenceIsland.Observe(Land->Recipe.Version,Land->Recipe.Seed,
+            Land->Recipe.Radius,Land->Recipe.Relief,Land->Digest)) return Trace.Reject();
         const auto& Clip=V.ViewMatrices.GetWorldToClip();
         FProjection::FMatrix Matrix{};
         for (int32 R=0;R<4;++R)
@@ -79,6 +83,8 @@ public:
         check(IsInGameThread());
         const auto Out=Trace.Finish(Reference,FirstFrame,Raw);
         if (!Out) return false;
+        if (ReferenceIsland.Current())
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_OBSERVER_WORLD role=%s recipe=7 digest=84a44bd3"),Label);
         UE_LOG(LogTemp,Display,TEXT("GENESIS_PERCEPTION role=%s n=%u empty=%u components=%llu instances=%llu potential=%llu outside=%llu unknown=%llu total_us=%.6f max_us=%.6f"),
                Label,Out->Samples,Out->Empty,uint64(Out->Components),uint64(Out->Instances),
                uint64(Out->Potential),uint64(Out->Outside),uint64(Out->Unknown),Out->TotalUs,Out->MaxUs);

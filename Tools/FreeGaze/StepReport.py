@@ -1,13 +1,13 @@
 """Read-only matched 60 Hz solo eye comparison. Distances are in centimetres."""
+import argparse
 import json
 import math
 from pathlib import Path
 import re
 import statistics
-import sys
 
 
-def read(text, mode):
+def read(text, mode, *, inspecting=False):
     if re.search(r"GAZE_\w+ (?:FAIL|DEFER)|LogPython: Error:|Ensure condition failed|Fatal error",text):
         raise ValueError("Failed run")
     if (text.count("Log file closed,")!=1 or text.count("GAZE_PROBE ")!=1 or
@@ -22,7 +22,7 @@ def read(text, mode):
         raise ValueError("Incomplete or repeated frame")
     rows = [[float(v) for v in row.split()] for _,row in frames]
     if any(len(r)!=19 or not all(map(math.isfinite,r)) or r[6] not in (0,1)
-           or abs(r[9])>.01 or abs(r[10]-90.)>.01 for r in rows):
+           or abs(r[9])>.01 or not (44.99 if inspecting else 89.99)<=r[10]<=90.01 for r in rows):
         raise ValueError("Bad view, FOV or horizon")
     if any(not .0164<b[15]-a[15]<.0169 for a,b in zip(rows,rows[1:])):
         raise ValueError("Unmatched clock")
@@ -33,12 +33,38 @@ def spread(values):
     return max(values)-min(values)
 
 
-def compare(still, natural):
-    digest,base=read(still,"steady")
-    island,walk=read(natural,"natural")
-    delta=max(abs(a[i]-b[i]) for a,b in zip(base,walk) for i in (*range(11),14))
-    if digest!=island or delta>.001:
-        raise ValueError(f"Mismatched movement, view or scene {delta}")
+def relief(t,lag,weight):
+    """Positive terrain correction used up after contact on this 60 Hz route."""
+    if t<=0 or t>=.8:
+        return 0.
+    u=min(1.,(.8-t)/.3)
+    contact=min(1.,60.*t)
+    return (weight*max(0.,lag)*.5*contact*(1.+contact)*(1.-math.exp(-t/.012))*
+            math.exp(-t/.18)*u*u*(3.-2.*u))
+
+
+def touchdown_motion(base, walk, first, dz):
+    # This check is specific to the Windward downhill replay and its 75%
+    # landing strength. Preserve the original 2.35 cm limit on other motion.
+    if any(abs(r[13]-64.)>5.001 for r in base):
+        raise ValueError("Unbounded vertical correction in the steady reference")
+    speed = -walk[first-1][5]
+    step = walk[first][2]-walk[first-1][2]
+    if not 200.<speed<1200. or not -speed/60.<=step<0.:
+        raise ValueError("Expected a descending contact")
+    weight = .75*min(1.,(speed-200.)/480.)
+    corrections = [relief((i-first+1)/60.+step/speed,row[13]-64.,weight)
+                   for i,row in enumerate(base)]
+    # A positive lag is being consumed. An older dip alone, an abrupt
+    # overshoot or an unrelated large pose change must still fail.
+    height = [r[2]+r[13] for r in walk]
+    drops = [height[t-1]-height[t] for t in range(first,first+12)]
+    if not drops[0]>drops[1]>drops[2]>0. or min(drops)<-.01:
+        raise ValueError("Downhill eye did not decelerate cleanly")
+    return [z+c for z,c in zip(dz,corrections)], max(corrections)
+
+
+def check_route(walk):
     turns=[math.hypot(r[11],r[12]) for r in walk[637:720]]
     yaw=[r[8] for r in walk]
     if (spread(yaw[637:665])<10. or spread(yaw[690:718])<75. or
@@ -55,6 +81,16 @@ def compare(still, natural):
     contact=landings[0]
     if walk[contact-1][5]>=-200. or walk[contact][2]>=walk[contact-1][2]:
         raise ValueError("Missing downward velocity or descent")
+    return turns,yaw,contact
+
+
+def compare(still, natural, *, touchdown=False):
+    digest,base=read(still,"steady")
+    island,walk=read(natural,"natural")
+    delta=max(abs(a[i]-b[i]) for a,b in zip(base,walk) for i in (*range(11),14))
+    if digest!=island or delta>.001:
+        raise ValueError(f"Mismatched movement, view or scene {delta}")
+    turns,yaw,contact=check_route(walk)
     dx,dy,dz=zip(*[[a[j]-b[j] for j in (11,12,13)] for a,b in zip(walk,base)])
     side=spread(dy[202:335])
     rise=spread(dz[202:335])
@@ -67,18 +103,26 @@ def compare(still, natural):
     if corr<.5:
         raise ValueError(f"Weak foot support correlation {corr}")
     translation=max(map(math.hypot,dx,dy))
-    if translation>2.45 or max(map(abs,dz))>2.35:
+    motion,consumed = touchdown_motion(base,walk,contact,dz) if touchdown else (dz,0.)
+    if translation>2.45 or max(map(abs,motion))>2.35:
         raise ValueError("Excess motion")
     return dict(island=digest,frames=len(walk),max_path_or_aim_error=delta,
         idle_height_range=spread(dz[:156]),walk_height_range=rise,walk_side_range=side,
         support_correlation=corr,peak_horizontal_shift=translation,
-        peak_vertical_shift=max(map(abs,dz)),landing_frame=contact,
+        peak_vertical_shift=max(map(abs,dz)),peak_motion_excluding_relief=max(map(abs,motion)),
+        peak_consumed_lag=consumed,landing_frame=contact,
         landing_low=min(dz[contact:contact+10]),turn_radius=max(turns[:28]),
         boot_turn_radius=min(turns[53:81]),horizon_roll=max(abs(r[9]) for r in walk),
         first_yaw_frame=next(i for i in range(637,665) if abs(yaw[i]-yaw[636])>.01))
 
 
 if __name__=="__main__":
-    print(json.dumps(compare(*(Path(name).read_text(encoding="utf-8",errors="replace")
-                              for name in sys.argv[1:])),indent=2))
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("steady",type=Path)
+    cli.add_argument("natural",type=Path)
+    cli.add_argument("--touchdown",action="store_true",help="Check the revised downhill landing")
+    args = cli.parse_args()
+    print(json.dumps(compare(args.steady.read_text(encoding="utf-8",errors="replace"),
+                             args.natural.read_text(encoding="utf-8",errors="replace"),
+                             touchdown=args.touchdown),indent=2))
     print("GAZE_STEPS_REPORT PASS")

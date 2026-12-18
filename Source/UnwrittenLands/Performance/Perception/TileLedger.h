@@ -27,6 +27,16 @@ struct FTurnover
                   SamePopulation{}, SameBare{}, ReturnedPlants{}, Resized{}, Expired{}, Evicted{};
 };
 
+// Optional source indices for a separate payload audit. The ordinary key
+// census has no allocation or four-add constraint. Present arrivals in the
+// same order in which they consume history, after expiry and before removals.
+struct FKeyChanges
+{
+    struct FArrival { FTileSample Tile; unsigned Position; int History; };
+    std::array<FArrival,Meadow::MaxAdds> Incoming{};
+    std::array<unsigned,Meadow::MaxResident> Departing{};
+};
+
 // No tile storage. Remember at most the 24 most recent retired coordinates
 // and counts for 6.5 real seconds, as in the O11 offline shadow ledger.
 class FRetiredKeys
@@ -60,7 +70,7 @@ public:
         Entries[Used++]={Tile,Now+6.5};
         ++Out.Removed;
     }
-    void Arrive(FTileSample Tile, FTurnover& Out)
+    int Arrive(FTileSample Tile, FTurnover& Out)
     {
         ++Out.Added;
         Out.NewPlants+=Tile.Plants;
@@ -75,8 +85,9 @@ public:
                 Out.ReturnedPlants+=Tile.Plants;
             }
             Erase(I);
-            break;
+            return int(I);
         }
+        return -1;
     }
 };
 
@@ -92,7 +103,8 @@ public:
     // The caller owns the scratch array. A new ledger is mandatory per
     // island incarnation. Sorted retirement order resolves same-frame ties.
     std::optional<FTurnover> Observe(std::span<FTileSample> Tiles, double Now,
-                                     unsigned Components, std::uint64_t Instances)
+                                     unsigned Components, std::uint64_t Instances,
+                                     FKeyChanges* Changes=nullptr)
     {
         if (Invalid) return {};
         Invalid=true;
@@ -114,17 +126,26 @@ public:
             std::size_t A=0,B=0;
             // Consume re-entries before same-frame evictions. Do not report
             // initial settlement as additions, or a resident resize as reuse.
-            for (const auto& Tile:Tiles)
+            for (unsigned I=0;I<Tiles.size();++I)
             {
+                const auto& Tile=Tiles[I];
                 while (A<Size && Prior[A]<Tile) ++A;
-                if (A==Size || !Prior[A].SameKey(Tile)) Retired.Arrive(Tile,Out);
+                if (A==Size || !Prior[A].SameKey(Tile))
+                {
+                    if (Changes && Out.Added>=Changes->Incoming.size()) return {};
+                    const int Index=Retired.Arrive(Tile,Out);
+                    if (Changes) Changes->Incoming[Out.Added-1]={Tile,I,Index};
+                }
                 else if (Prior[A].Plants!=Tile.Plants) ++Out.Resized;
             }
             for (std::size_t I=0;I<Size;++I)
             {
                 while (B<Tiles.size() && Tiles[B]<Prior[I]) ++B;
                 if (B==Tiles.size() || !Prior[I].SameKey(Tiles[B]))
+                {
+                    if (Changes) Changes->Departing[Out.Removed]=unsigned(I);
                     Retired.Leave(Prior[I],Now,Out);
+                }
             }
             if (Size+Out.Added!=Tiles.size()+Out.Removed) return {};
         }

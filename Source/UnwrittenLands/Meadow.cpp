@@ -9,11 +9,51 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "PhysicsEngine/BodySetup.h"
+#include "Performance/Perception/MeadowResidency.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Performance/Perception/TurnWorkUE.h"
+#endif
 
 namespace
 {
 constexpr int32 TileMetres=12;
 constexpr double TileCm=TileMetres*100.;
+
+// Adjacent root hulls repeatedly cross the same fine triangles. Keep borrowed
+// node pointers (including misses) for one synchronous tile placement only.
+// A slot collision always rechecks the full signed grid coordinate.
+struct FRootBed
+{
+    struct FSlot
+    {
+        FIntPoint Key{MIN_int32,MIN_int32};
+        const FVector4f* Node=nullptr;
+    };
+    FSlot Slots[16*16];
+
+    const FVector4f* Find(const TMap<FIntPoint,FVector4f>& Nodes,int32 X,int32 Y)
+    {
+        auto& Slot=Slots[(uint32(Y)&15u)*16u+(uint32(X)&15u)];
+        const FIntPoint Key{X,Y};
+        if (Slot.Key!=Key) Slot={Key,Nodes.Find(Key)};
+        return Slot.Node;
+    }
+
+    bool Sample(const TMap<FIntPoint,FVector4f>& Nodes,const Coast::RillTriangle& F,double& Height)
+    {
+        const auto* A=Find(Nodes,F.X,F.Y);
+        if (!A) return false;
+        const auto* B=Find(Nodes,F.X+F.Step,F.Y);
+        if (!B) return false;
+        const auto* C=Find(Nodes,F.X,F.Y+F.Step);
+        if (!C) return false;
+        // Same float subtraction, double interpolation and missing-face
+        // fallback as BedAt. No normal, runoff or surface current required.
+        Height=F.At(A->W-A->X,B->W-B->X,C->W-C->X);
+        return true;
+    }
+};
+
 FIntPoint StoneCell(double X,double Y)
 {
     return FIntPoint(FMath::FloorToInt(X/TileCm),FMath::FloorToInt(Y/TileCm));
@@ -172,14 +212,45 @@ bool AIsland::FitGrass(FTransform& Plant,bool Fringe) const
 void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look,bool PreviewOnly)
 {
     if (Grid.ProcVertexBuffer.Num()<257*257) return;
+    // Stock remains explicit for paired replay and rollback. The camera
+    // still owns the same priority order, range and per-update work cap.
+    static const bool Reuse=!FParse::Param(FCommandLine::Get(),TEXT("MeadowStock")) &&
+        (!FParse::Param(FCommandLine::Get(),TEXT("TurnSurvey")) ||
+          FParse::Param(FCommandLine::Get(),TEXT("MeadowReuse")));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    using Unwritten::Perception::FTurnScope;
+    FTurnScope TurnScope(!PreviewOnly && FTurnScope::Enabled() && GetWorld() &&
+        GetWorld()->WorldType==EWorldType::PIE && GetNetMode()==NM_Standalone &&
+        Ready && Recipe.Version==7 && Digest==0x84a44bd3u);
+    auto* Work=FTurnScope::Get();
+#endif
     Eye.Z=0.;
+    if (Reuse && !PreviewOnly && Ready && WorldId.IsValid() && GetNetMode()==NM_Standalone)
+    {
+        if (!MeadowResidency) MeadowResidency=MakeShared<FMeadowResidency>();
+        MeadowResidency->Begin(FPlatformTime::Seconds(),
+            {WorldId,FObjectKey(Grass.Get()),FObjectKey(GrassOverride.Get()),Recipe.Seed,Recipe.Version,
+             Recipe.Radius,Recipe.Relief,GrassCover,GrassWindClearance,FollowGrassSlope});
+    }
+    else MeadowResidency.Reset();
     Look=Look.GetSafeNormal2D();
+    const double Range=FMath::Clamp(MeadowRange,20.f,62.f)*100.;
+    const double Admission=Range+900.;
     if (MeadowSettled && FVector::DistSquared(Eye,LastMeadowEye)<10000. &&
-        FVector::DistSquared(Look,LastMeadowLook)<.008) return;
+        FVector::DistSquared(Look,LastMeadowLook)<.008 &&
+        (!MeadowResidency || !MeadowResidency->Entered(Eye,Look,Admission)))
+    {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Work) TurnScope.Emit(GetWorld()->GetTimeSeconds(),MeadowTiles.Num(),Eye,Look,0,[](int32){ return FIntPoint(0,0); });
+#endif
+        return;
+    }
     const double Start=FPlatformTime::Seconds();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Work) Work->Clock.Scan();
+#endif
     LastMeadowEye=Eye;
     LastMeadowLook=Look;
-    const double Range=FMath::Clamp(MeadowRange,20.f,62.f)*100.;
     const FIntPoint Center(FMath::FloorToInt(Eye.X/TileCm),FMath::FloorToInt(Eye.Y/TileCm));
     // Keep the turn buffer around the viewer and remove outlying tiles
     // with hysteresis. A quick pan should not discard and regrow a meadow.
@@ -187,37 +258,66 @@ void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look
     {
         const FVector D=TileCenter(It.Key())-Eye;
         if (D.Size()<=Range+1900. && (D.Size()<3700. || (D|Look)>-.58*D.Size())) continue;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        bool DestroyedBatch=false;
+        if (Work) Work->Removing(It.Key().X,It.Key().Y,FPlatformTime::Seconds());
+#endif
         if (auto* Old=It.Value().Get())
         {
             Generated.RemoveSingleSwap(Old);
             Old->DestroyComponent();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            DestroyedBatch=true;
+#endif
         }
+        if (MeadowResidency) MeadowResidency->Retire(It.Key());
         It.RemoveCurrent();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Work) Work->Clock.Removed(FPlatformTime::Seconds(),DestroyedBatch);
+#endif
     }
     struct FCandidate { FIntPoint Key; double Priority; };
     TArray<FCandidate,TInlineAllocator<160>> Pending;
-    const int32 Extent=FMath::CeilToInt((Range+900.)/TileCm);
+    if (MeadowResidency) MeadowResidency->BeginEdge(Admission);
+    const int32 Extent=FMath::CeilToInt((Admission+(MeadowResidency ? 100. : 0.))/TileCm);
     for (int32 Y=-Extent; Y<=Extent; ++Y)
     for (int32 X=-Extent; X<=Extent; ++X)
     {
         const FIntPoint Key=Center+FIntPoint(X,Y);
         if (MeadowTiles.Contains(Key)) continue;
-        const FVector D=TileCenter(Key)-Eye;
+        const FVector Tile=TileCenter(Key);
+        const FVector D=Tile-Eye;
         const double Distance=D.Size();
+        if (Distance>Admission)
+        {
+            if (MeadowResidency && Distance<=Admission+100.) MeadowResidency->NoteEdge(Tile);
+            continue;
+        }
         const double Ahead=D|Look;
-        if (Distance>Range+900. || (Distance>2750. && Ahead<-.15*Distance)) continue;
+        if (Distance>2750. && Ahead<-.15*Distance) continue;
         Pending.Add({Key,Distance-.46*Ahead});
     }
     Pending.Sort([](const FCandidate& A,const FCandidate& B){ return A.Priority<B.Priority; });
     int32 Added=0;
     for (const auto& Item : Pending)
     {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Work) Work->Generating(FPlatformTime::Seconds());
+#endif
         AddMeadowTile(Grid,Item.Key);
         ++Added;
         if (!PreviewOnly && (Added>=4 || FPlatformTime::Seconds()-Start>.0015)) break;
     }
     MeadowSettled=Added==Pending.Num();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Work) TurnScope.Emit(GetWorld()->GetTimeSeconds(),MeadowTiles.Num(),Eye,Look,Pending.Num()-Added,
+        [&Pending,Added](int32 I){ return Pending[Added+I].Key; });
+#endif
     static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("MeadowAudit"));
+    if (Audit && MeadowResidency && Added)
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_REUSE hits=%d plants=%d payload=%llu map=%llu retired=%d"),
+            MeadowResidency->Hits,MeadowResidency->Reused,uint64(MeadowResidency->Bytes),
+            uint64(MeadowResidency->Arrays.GetAllocatedSize()),MeadowResidency->Retired.Num());
     if (Audit && MeadowSettled && !PreviewOnly && FPlatformTime::Seconds()>=NextMeadowLog)
     {
         NextMeadowLog=FPlatformTime::Seconds()+.6;
@@ -229,21 +329,24 @@ void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look
     }
 }
 
-void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
+void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTransform>& Plants)
 {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    auto* Stats=Unwritten::Perception::FTurnScope::Placement();
+#endif
     static const bool AuditFit=FParse::Param(FCommandLine::Get(),TEXT("StoneAudit"));
     static const bool AuditRoots=FParse::Param(FCommandLine::Get(),TEXT("RootAudit"));
     const double Start=AuditFit ? FPlatformTime::Seconds() : 0.;
-    // Remember water and bare tiles too, until they leave the active area.
-    auto& Handle=MeadowTiles.Add(Key);
     const Coast::Field Field{uint32(Recipe.Seed),FMath::Clamp(Recipe.Radius,256.f,1024.f),
                              FMath::Clamp(Recipe.Relief,10.f,150.f)};
-    TArray<FTransform> Plants;
     int32 Removed=0, Trimmed=0, Fringe=0;
     Plants.Reserve(TileMetres*TileMetres);
     const double Cell=Field.Radius/128.;
     const double Pitch=Cell*100.;
     const bool Marram=Grass && Grass->GetFName()==TEXT("SM_Marram");
+    static const bool Stock=FParse::Param(FCommandLine::Get(),TEXT("MeadowStock"));
+    const bool LocalBed=!Stock && Ready && GetWorld() && GetWorld()->IsGameWorld() && GetNetMode()==NM_Standalone;
+    TOptional<FRootBed> RootBed;
     int32 Seated=0,Narrowed=0;
     double Worst=0.,Residual=0.;
     auto Seat=[&](FTransform& Plant)
@@ -265,10 +368,30 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
             for (int32 Col=FMath::FloorToInt((Base.X-Radius)/Pitch);!Fine && Col<=Right;++Col)
                 Fine=CreekNodes.Contains(FIntPoint(Col*D+1,Row*D+1));
         }
+        if (Fine && LocalBed && !RootBed) RootBed.Emplace();
         auto Floor=[&](double X,double Y)
         {
             double Z;
-            if (Fine && BedAt(FVector(X,Y,0.),Z)) return Z;
+            if (Fine)
+            {
+                if (LocalBed)
+                {
+                    const bool Hit=CreekBounds.IsInside(FVector2D(X,Y)) &&
+                        RootBed->Sample(CreekNodes,Coast::RillFace(X/CreekPitch,Y/CreekPitch),Z);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    if (Stats)
+                    {
+                        ++Stats->BedChecks;
+                        double Reference;
+                        const bool Expected=BedAt(FVector(X,Y,0.),Reference);
+                        if (Expected!=Hit || (Hit && FMemory::Memcmp(&Z,&Reference,sizeof(Z))))
+                            Unwritten::Perception::FTurnScope::Get()->Valid=false;
+                    }
+#endif
+                    if (Hit) return Z;
+                }
+                else if (BedAt(FVector(X,Y,0.),Z)) return Z;
+            }
             const auto Face=Coast::RillFace(X/Pitch,Y/Pitch);
             const int32 K=(Face.Y+128)*257+Face.X+128;
             const auto& Vertices=Grid.ProcVertexBuffer;
@@ -334,6 +457,9 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
         const int32 U=Key.X*TileMetres+I, V=Key.Y*TileMetres+J;
         const auto* Rock=Rim[J][I];
         const int32 Attempts=Rock ? 10 : 1;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Stats) Stats->Candidates+=Attempts;
+#endif
         for (int32 Part=0;Part<Attempts;++Part)
         {
             auto Rand=[&](uint32 Salt){return Coast::Unit(Field.Seed,U,V,114+Salt+Part*401);};
@@ -356,6 +482,9 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
             if (Z<=105.) continue;
             if (Coast::HasCoves(Recipe.Version) && Z<480. && Rand(12)<Coast::LandformAt(Field,X,Y,Z*.01).Sand) continue;
             const double Grade=FMath::Max(FMath::Abs(DX.Z),FMath::Abs(DY.Z))/(100.*Cell);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Stats) ++Stats->Habitat;
+#endif
             const auto Habitat=Coast::HabitatAt(Field,X,Y,Z*.01,Grade);
             // The same soil pocket can continue across several cells.
             // Leave breaks around the stone rather than tracing its outline.
@@ -375,7 +504,17 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
                 Rot=FRotationMatrix::MakeFromZX(Up,Axis).Rotator();
             }
             Plants.Emplace(Rot,FVector(X*100.,Y*100.,Z-1.),FVector(Width,Breadth,Height));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            const double FitStart=Stats ? FPlatformTime::Seconds() : 0.;
+#endif
             const bool Fits=FitGrass(Plants.Last(),Part!=0);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Stats)
+            {
+                Stats->FitSeconds+=FPlatformTime::Seconds()-FitStart;
+                ++Stats->Fits;
+            }
+#endif
             if (!Fits || (Part && Plants.Last().GetScale3D().X<.095))
             {
                 Plants.Pop(EAllowShrinking::No);
@@ -384,7 +523,20 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
             }
             if (Part) ++Fringe;
             else if (Plants.Last().GetScale3D().X<Width) ++Trimmed;
-            if (Marram) Seat(Plants.Last());
+            if (Marram)
+            {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                const double SeatStart=Stats ? FPlatformTime::Seconds() : 0.;
+#endif
+                Seat(Plants.Last());
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (Stats)
+                {
+                    Stats->SeatSeconds+=FPlatformTime::Seconds()-SeatStart;
+                    ++Stats->Seats;
+                }
+#endif
+            }
         }
     }
     if (AuditRoots && Marram && Plants.Num())
@@ -393,6 +545,24 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
     if (AuditFit && (Removed || Trimmed || Fringe))
         UE_LOG(LogTemp,Display,TEXT("GENESIS_GRASS_FIT tile=%d/%d kept=%d trimmed=%d removed=%d fringe=%d placement_us=%.2f"),
                Key.X,Key.Y,Plants.Num(),Trimmed,Removed,Fringe,(FPlatformTime::Seconds()-Start)*1.e6);
+}
+
+void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
+{
+    // Remember water and bare tiles too, until they leave the active area.
+    auto& Handle=MeadowTiles.Add(Key);
+    TArray<FTransform> Plants;
+    if (!MeadowResidency || !MeadowResidency->Take(Key,Plants)) PlaceMeadow(Grid,Key,Plants);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    auto* Work=Unwritten::Perception::FTurnScope::Get();
+    if (Work)
+    {
+        const double PlacedAt=FPlatformTime::Seconds();
+        Work->Placed(PlacedAt,Key.X,Key.Y,uint32(Plants.Num()),uint32(Plants.Max()),
+                     Plants.GetAllocatedSize(),uint32(sizeof(FTransform)));
+        if (Plants.IsEmpty()) Unwritten::Perception::FTurnScope::Observe(Plants,0);
+    }
+#endif
     if (Plants.IsEmpty()) return;
     auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
     Generated.Add(Batch);
@@ -408,9 +578,28 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
     Batch->SetEvaluateWorldPositionOffset(true);
     Batch->SetWorldPositionOffsetDisableDistance(0);
     Batch->SetBoundsScale(1.55f);
-    Batch->InstancingRandomSeed=int32(Coast::Unit(Field.Seed,Key.X,Key.Y,133)*2147483646.)+1;
+    Batch->InstancingRandomSeed=int32(Coast::Unit(uint32(Recipe.Seed),Key.X,Key.Y,133)*2147483646.)+1;
     const int32 End=int32(FMath::Clamp(MeadowRange,20.f,62.f)*100.);
     Batch->SetCullDistances(End*4/5,End);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Work) Work->Clock.Registering(FPlatformTime::Seconds());
+#endif
     Batch->RegisterComponent();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Work) Work->Clock.Registered(FPlatformTime::Seconds());
+#endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Work) Unwritten::Perception::FTurnScope::Observe(Plants,Batch->InstancingRandomSeed);
+#endif
     Batch->AddInstances(Plants,false,false,false);
+    if (MeadowResidency) MeadowResidency->Remember(Key,MoveTemp(Plants));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Work)
+    {
+        const double SubmittedAt=FPlatformTime::Seconds();
+        const auto& Instances=Batch->PerInstanceSMData;
+        Work->Submitted(SubmittedAt,uint32(Instances.Num()),Instances.GetAllocatedSize(),
+                        uint32(sizeof(FInstancedStaticMeshInstanceData)));
+    }
+#endif
 }

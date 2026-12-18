@@ -1,12 +1,14 @@
 # Free Gaze · Windward camera trial
 
+See the [post-088 camera trial](After088.md) for stronger first-person motion, third-person follow and the matched Windward comparison. Earlier returns below apply to their recorded revisions.
+
 Free Gaze owns Source/UnwrittenLands/Camera, Tests/FreeGaze, Tools/FreeGaze and this return on codex/free-gaze. Base 8212cf43c98d524dbdc54c1f53f334d84fec686d, design #42 c5dc0b52f1fb87f381e0263702d0dccdf535c311. Core retains integration, input, admission, packaging and the production switch. No binary edits. Use UE 5.9.0 CL 61469031, MSVC 14.44, SDK 26100, installed High inputs and character, current Wren bindings and Windward. Primary UnrealLease.run role freegaze, separate build (24 GiB C) and offscreen editor (12 GiB C) with 2 MiB D receipts. Recheck admission per phase and yield for play.
 
 Baseline and candidate route on L_Windward with -unattended -RenderOffscreen -WaymarkTest, isolated preferences. Idle mouse orbit, walk with free look, release, sprint, jump, V both ways, RMB, wall compression and release, stairs and slope on -ExplorerCourse. Separate Wade.py -WadeTest -WadeBoots route for wet entry and recovery. Repeat without -FreeGaze for stock.
 
 ## Current handoff
 
-[Core 084 through 087](#published-player-route) enable Free Gaze and Field Camera on ordinary Win64 Development starts. The [first-person follow-up](#first-person-on-086) includes the reviewed Wayfinder adapter, 90° default, stride and landing motion, shorter level pivot, wider shoulder path, collar clearance, corrected collision and equipment prediction. The [touchdown comparison](#landing-and-accessibility-follow-up) includes the latest eye movement. Only the isolated branch contains this follow-up. Use -FreeGaze for an editor review and omit it for stock. Core owns joint trials, integration and packaging.
+[Core 084 through 087](#published-player-route) enable Free Gaze and Field Camera on ordinary Win64 Development starts. The [first-person follow-up](#first-person-on-086) includes the reviewed Wayfinder adapter, 90° default, stride and landing motion, shorter level pivot, wider shoulder path, collar clearance, corrected collision and equipment prediction. The [touchdown comparison](#landing-and-accessibility-follow-up) includes the latest eye movement. Core merged this follow-up in [#46](https://github.com/Kgray44/The-Unwritten-Lands/pull/46). See the [088 camera and performance checks](088.md) for the integrated version. Use -FreeGaze for an editor review and omit it for stock. Core owns joint trials, integration and packaging.
 
 The [paired shutter](#paired-shutter-and-stalled-frames) released early on the 080 host. Both legs passed the stronger callback check in [Core 081](#core-081-retest) without the long-frame guard and in [Core 082](#core-082-with-the-stationary-recovery) with it. The original failure remains unexplained.
 

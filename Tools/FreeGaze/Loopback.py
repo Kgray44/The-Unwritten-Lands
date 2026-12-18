@@ -73,6 +73,21 @@ def admitted(signal):
     return False
 
 
+def pair_finished(folder, children):
+    # Refresh both statuses even when the host has already finished.
+    # Short-circuiting poll() left the peer status stale until timeout.
+    codes=[child.poll() for child in children]
+    if all(code is None for code in codes):
+        return False
+    if any(codes) or all(code==0 for code in codes):
+        return True
+    if not all((folder/(name+"-5")).is_file() for name in ("host","peer")):
+        return True
+    if codes[1]==0 and not (folder/"peer-closed").exists():
+        (folder/"peer-closed").touch()
+    return False
+
+
 def shutdown(folder, children):
     try:
         (folder/"stop").touch()
@@ -128,11 +143,8 @@ def run_pair(editor):
                     if not admitted(signal):
                         return 75
                     start("peer", "127.0.0.1:"+str(port))
-            elif any(child.poll() is not None for child in children):
-                if any(child.returncode for child in children) or all(child.returncode==0 for child in children):
-                    break
-                if not all((folder/(name+"-5")).is_file() for name in ("host","peer")):
-                    break
+            elif pair_finished(folder, children):
+                break
             time.sleep(.25)
     finally:
         # Keep the lease through both graceful shutdowns, even on an exception.

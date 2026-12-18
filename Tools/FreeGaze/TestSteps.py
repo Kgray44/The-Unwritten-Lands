@@ -58,6 +58,22 @@ class Steps(unittest.TestCase):
             return "\n".join(lines)
         a,b,c=map(arm,("steady","former","revised"))
         self.assertLess(analyze(a,b,c)["max_model_error_cm"],.001)
+        current=compare(a,c,touchdown=True)
+        self.assertGreater(current["peak_vertical_shift"],2.35)
+        self.assertLess(current["peak_motion_excluding_relief"],2.35)
+        with self.assertRaises(ValueError):
+            compare(a,c)
+        with self.assertRaises(ValueError):
+            compare(a,b,touchdown=True)
+        with self.assertRaisesRegex(ValueError,"Unbounded vertical"):
+            compare(a.replace(" 69.0 "," 72.0 "),c,touchdown=True)
+        for index,reason in ((280,"Excess motion"),(469,"Downhill eye"),(475,"Excess motion")):
+            lines=c.splitlines()
+            fields=lines[index+2].split()
+            fields[15]=str(float(fields[15])-3.)
+            lines[index+2]=" ".join(fields)
+            with self.assertRaisesRegex(ValueError,reason):
+                compare(a,"\n".join(lines),touchdown=True)
         with self.assertRaises(ValueError):
             analyze(a,b,b)
         with self.assertRaises(ValueError):

@@ -156,6 +156,30 @@ def midpoints(log, *, bend=False):
             f"raw at same midpoints {raw:.3f} cm, integrated error {err:.5f} cm")
 
 
+def boundary(log):
+    """Windward rock route. Require actual coverage of solid and transition zones."""
+    def record(prefix):
+        rows=[line.split(prefix)[1] for line in log.splitlines() if prefix in line]
+        if len(rows)!=1:
+            raise ValueError("Need one "+prefix)
+        values={key:float(value) for key,value in (pair.split("=") for pair in rows[0].split())}
+        if not all(isfinite(v) and v>=0 for v in values.values()):
+            raise ValueError("Nonfinite or negative "+prefix)
+        return values
+    grid=record("GENESIS_FLOW_AUDIT ")
+    current=record("GENESIS_CURRENT_BOUNDARY ")
+    # Half an RG8 step per component across a 400 cm/s span, plus rounding.
+    if grid["reversed"] or grid["peak_cm_s"]>hypot(200/255,200/255)+.001:
+        raise ValueError("Dry grid packing mismatch")
+    if not (grid["wet"]==current["samples"]>current["covered"]>=current["moving_before"]>0 and
+            current["peak_before_cm_s"]>0 and current["rims"]>0):
+        raise ValueError("Missing interpolated rock contact")
+    if current["failures"] or current["peak_after_cm_s"] or current["error_cm_s"]>1.e-5:
+        raise ValueError("Bad waterline velocity or changed surface")
+    return (f'PASS {current["samples"]:.0f} wet samples, {current["covered"]:.0f} solid, '
+            f'{current["rims"]:.0f} rim, peak inside {current["peak_before_cm_s"]:.5f} -> 0 cm/s')
+
+
 def inspect(log):
     if "GENESIS_LEG_CONTROL PASS" in log:
         samples=tracks(log)
@@ -209,6 +233,8 @@ def inspect(log):
 if __name__=="__main__":
     data=Path(sys.argv[1]).read_text(errors="replace")
     print(inspect(data))
+    if "GENESIS_CURRENT_BOUNDARY " in data and "-FleckShower" not in data:
+        print(boundary(data))
     if "-FleckSteps" in data:
         print(midpoints(data))
     if "-FleckTurn" in data:
