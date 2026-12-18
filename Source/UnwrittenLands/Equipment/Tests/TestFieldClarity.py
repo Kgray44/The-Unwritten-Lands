@@ -20,6 +20,18 @@ class TestClarity(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 list(clarity.fine_readings(log.replace(old,new,1)))
 
+    def test_ring_guidance(self):
+        log=""
+        for name,cue,distance in (("coarse",2,130.),("band",0,181.8),("near",4,181.4),
+                                  ("far",3,182.6),("return",0,181.8)):
+            log+=f"FIELD_RING cue={cue} lens={distance} centre=182.0\n"*2
+            log+=f'FIELD_GUIDE {name}\nTracing Screenshot "ScreenShot00003"\n'
+        clarity.ring_readings(log,182.,181.8)
+        for old,new in (("cue=4","cue=3"),("cue=0","cue=1"),("centre=182","centre=183"),
+                        ("lens=182.6","lens=181.4"),("lens=130.","lens=131.")):
+            with self.assertRaises(AssertionError):
+                clarity.ring_readings(log.replace(old,new,1),182.,181.8)
+
     def test_signals(self):
         source = "FIELD_CLARITY PASS\nFIELD_RESTORED finder\n"
         for stage in ("front","side","eye"):

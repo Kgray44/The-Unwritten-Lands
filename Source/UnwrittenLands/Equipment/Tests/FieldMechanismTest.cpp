@@ -9,6 +9,47 @@ int main()
 {
     using namespace FieldKit;
     {
+        using Cue=Optics::Correction;
+        Optics Beach;
+        Beach.Mm=99.;
+        Beach.FocusCm=500.;
+        assert(Beach.Assist(6648.8)==Cue::Farther);
+        assert(Beach.Assist(0.)==Cue::None && Beach.Assist(1000001.)==Cue::None);
+        assert(Beach.Assist(std::numeric_limits<double>::quiet_NaN())==Cue::None);
+        // At macro distances a normal tap can jump past the whole band.
+        Beach.FocusCm=184.1;
+        Beach.Mm=200.;
+        Beach.FStop=1.8;
+        assert(Beach.Assist(184.)==Cue::None);
+        assert(Beach.Assist(180.)==Cue::FineNearer && Beach.Assist(186.)==Cue::FineFarther);
+        assert(Beach.Assist(100.)==Cue::Nearer && Beach.Assist(400.)==Cue::Farther);
+        for (double Mm : {24.,50.,99.,120.,200.})
+        for (double Iris : {1.8,4.,8.,16.})
+        for (double Distance : {30.,50.,180.,500.,3000.,1000000.})
+        {
+            Optics Test{Mm,Iris,Distance};
+            const auto Depth=Test.FocusRange();
+            assert(Test.Assist(Depth.NearCm)==Cue::None && Test.Assist(Depth.FarCm)==Cue::None);
+            for (double Target : {30.,45.,180.,500.,6600.,1000000.})
+            {
+                const Cue Change=Test.Assist(Target);
+                if (Change==Cue::None)
+                {
+                    assert(Target>=Depth.NearCm && (!Depth.FarCm || Target<=Depth.FarCm));
+                    continue;
+                }
+                const bool Near=Change==Cue::Nearer || Change==Cue::FineNearer;
+                assert(Near==(Target<Distance));
+                Optics After=Test;
+                if (Change==Cue::FineNearer || Change==Cue::FineFarther) After.FineFocus(Near?-1.:1.);
+                else After.FocusCm=std::clamp(Distance*(Near ? 1./Optics::RingRatio : Optics::RingRatio),30.,1000000.);
+                const auto Limits=After.FocusRange();
+                assert(Near ? !Limits.FarCm || Target<=Limits.FarCm : Target>=Limits.NearCm);
+                assert(Test.FocusCm==Distance);
+            }
+        }
+    }
+    {
         struct Bird { int World,Id; double Right; };
         Bird Flock[]={{1,42,0.},{1,43,0.},{2,42,0.}};
         const auto Find=[&](int Count,int Slot){return SubjectRay::Presented(Flock,Count,Slot,1,42);};

@@ -141,6 +141,9 @@ def route(world,pc,pawn,kit):
         yield from tap("Z")
         yield .55
         assert abs(kit.field_focus_distance_cm()-start_cm/1.4)<.01
+        if "-FieldAssist" in args:
+            u.log("FIELD_GUIDE coarse")
+            yield from evidence()
         yield from shot()
         yield from tap("F")
         yield .5
@@ -152,8 +155,20 @@ def route(world,pc,pawn,kit):
         blur=200.**2*(start_cm-after_cm)/(1.8*after_cm*(10.*start_cm-200.))
         assert .0149<blur<.0151
         yield .45
+        if "-FieldAssist" in args:
+            u.log("FIELD_GUIDE band")
         yield from evidence()
         yield from shot()
+        if "-FieldAssist" in args:
+            # Start one detent near. Move beyond each estimated depth
+            # limit without touching the view or changing the aperture.
+            for button,count,label in (("Z",2,"near"),("X",6,"far"),("Z",4,"return")):
+                for _ in range(count):
+                    yield from tap(button)
+                yield .42
+                u.log("FIELD_GUIDE "+label)
+                yield from evidence()
+            assert abs(kit.field_focus_distance_cm()-after_cm)<.001
         yield from tap("X")
         key("LeftControl",False)
         assert abs(kit.field_focus_distance_cm()-start_cm)<.001

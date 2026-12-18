@@ -280,7 +280,7 @@ void UFieldCamera::EndFinderFrame()
 
 void UFieldCamera::Release()
 {
-    NextFocus=0.;
+    NextFocus=NextAssist=0.;
     ManualExposure=false;
     TrackedWorld.Invalidate();
     FocusHold=RingKey=FKey();
@@ -371,6 +371,60 @@ TOptional<FVector2D> UFieldCamera::PresentedMark(AHorizonController& PC,int32 W,
     return {};
 }
 
+// Zero means the subject is too close. A miss uses a sentinel beyond
+// the lens range. Neither is a distance to suggest in manual focus.
+double UFieldCamera::CentreSurface(AHorizonController& PC) const
+{
+    const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
+    const FVector Ray=View.Rotation.Vector();
+    FHitResult Hit;
+    const bool Blocked=GetWorld()->LineTraceSingleByChannel(Hit,View.Location,View.Location+Ray*1000000.,
+        ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FieldFocus),true,GetOwner()));
+    if (Blocked && (Hit.bStartPenetrating || Hit.Distance<30.)) return 0.;
+    // Other explorers and their cameras have no visibility collision.
+    return PortraitDepth(PC,Ray,Blocked ? double(Hit.Distance) : 1000001.);
+}
+
+FieldKit::Optics::Correction UFieldCamera::RingAssist(AHorizonController& PC,double Now)
+{
+    using Cue=FieldKit::Optics::Correction;
+    if (!PC.PlayerCameraManager || !Applied || Action.State!=FieldKit::Phase::Viewing) return Cue::None;
+    const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
+    if (!FMath::IsNearlyEqual(View.FOV,float(Lens.Degrees()),.05f)) return Cue::None;
+    // Only the visible manual finder asks for a reading. Re-evaluate
+    // ring and aperture immediately, without tracing on every detent.
+    if (Now>=NextAssist)
+    {
+        NextAssist=Now+.125;
+        AssistOrigin=View.Location;
+        AssistDirection=View.Rotation.Vector();
+        AssistCm=CentreSurface(PC);
+#if __has_include("../Wildlife/LivingWilds.h")
+        // Use only bodies directly under the centre, never a previously
+        // tracked animal to the side. No identity or acquisition changes.
+        if (const auto* Wild=GetWorld()->GetSubsystem<UWildlifeWorld>())
+        {
+            const FWildSubject* Pick=nullptr;
+            for (const FWildSubject& Animal : Wild->Subjects())
+            {
+                const FVector Delta=Animal.Center-AssistOrigin;
+                const double Depth=FVector::DotProduct(Delta,AssistDirection);
+                if (!Animal.World.IsValid() || Depth<30. || Depth>25000. || Depth>=AssistCm ||
+                    !(Animal.RadiusCm>0. && Animal.RadiusCm<=1000.) ||
+                    (Delta-AssistDirection*Depth).SizeSquared()>FMath::Square(double(Animal.RadiusCm))) continue;
+                Pick=&Animal;
+                AssistCm=Depth;
+            }
+            if (Pick && !ClearSubject(PC,Pick->Center)) AssistCm=0.;
+        }
+#endif
+    }
+    // Suppress the old reading as soon as we pan or step away.
+    if (!View.Location.Equals(AssistOrigin,.1) ||
+        (View.Rotation.Vector()-AssistDirection).SizeSquared()>FMath::Square(.003*36./Lens.Mm)) return Cue::None;
+    return Lens.Assist(AssistCm);
+}
+
 void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
 {
     if (Action.State!=FieldKit::Phase::Viewing || !Applied || ReviewWanted) return;
@@ -379,8 +433,8 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
     const double SampleTime=FPlatformTime::Seconds();
     NextFocus=SampleTime+.15;
     ManualFocus=false;
-    const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
 #if __has_include("../Wildlife/LivingWilds.h")
+    const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
     // An established track only needs its own sightline. A stable slot
     // avoids scanning the flock or metering terrain at the centre.
     const auto* Wild=GetWorld()->GetSubsystem<UWildlifeWorld>();
@@ -435,40 +489,16 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
         TrackedWorld.Invalidate();
     }
 #endif
-    FHitResult Hit;
-    const bool Blocked=GetWorld()->LineTraceSingleByChannel(Hit,View.Location,View.Location+View.Rotation.Vector()*1000000.,
-        ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FieldFocus),true,GetOwner()));
-    if (Blocked && !Hit.bStartPenetrating && Hit.Distance>=30. && Hit.Distance<=1000000.)
-    {
-        DistantFocus=false;
-        Lens.FocusCm=Hit.Distance;
-    }
-    else
-    {
-        DistantFocus=true;
-        Lens.FocusCm=Lens.DistantCm();
-    }
-    // Other explorers and their cameras don't block visibility traces.
-    // Compare their visible details with the nearest scenery along this
-    // ray. Never change collision or target a subject behind that surface.
-    const FVector Ray=View.Rotation.Vector();
-    if (!Blocked || !DistantFocus)
-    {
-        const double CentrePortrait=PortraitDepth(PC,Ray,DistantFocus ? 1000001. : Lens.FocusCm);
-        if (CentrePortrait<=1000000.)
-        {
-            DistantFocus=false;
-            Lens.FocusCm=CentrePortrait;
-        }
-    }
+    const double Surface=CentreSurface(PC);
+    DistantFocus=!(Surface>=30. && Surface<=1000000.);
+    Lens.FocusCm=DistantFocus ? Lens.DistantCm() : Surface;
     // Only acquire a new subject through the narrow centre gate.
 #if __has_include("../Wildlife/LivingWilds.h")
-    if (Animals.Num() && (!Blocked || !Hit.bStartPenetrating))
+    if (Animals.Num() && Surface>=30.)
     {
         FieldKit::SubjectRay Best;
         const FWildSubject* Candidate=nullptr;
-        const double CentreDepth=FMath::Min(Blocked ? double(Hit.Distance) : 25001.,
-            DistantFocus ? 25001. : double(Lens.FocusCm));
+        const double CentreDepth=FMath::Min(Surface,25001.);
         for (const FWildSubject& Animal : Animals)
         {
             if (!Animal.World.IsValid()) continue;
@@ -699,6 +729,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         if (!ManualFocus && FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
             UE_LOG(LogTemp,Display,TEXT("FIELD_MANUAL startCm=%.6f"),Lens.FocusCm);
 #endif
+        if (!ManualFocus) NextAssist=0.;
         ManualFocus=true;
         TrackedWorld.Invalidate();
         DistantFocus=false;
@@ -707,7 +738,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         RingDirection=Manual;
         RingStart=RingSample=FPlatformTime::Seconds()+.28;
         if (PC.IsInputKeyDown(EKeys::LeftControl)) Lens.FineFocus(RingDirection);
-        else Lens.FocusCm=FMath::Clamp(Lens.FocusCm*(Manual>0 ? 1.4 : 1./1.4),30.,1000000.);
+        else Lens.FocusCm=FMath::Clamp(Lens.FocusCm*(Manual>0 ? Optics::RingRatio : 1./Optics::RingRatio),30.,1000000.);
     }
     else if (FocusPress || PadFocus)
     {
@@ -939,7 +970,27 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
         const TCHAR* Mode=!Tracking ? TEXT("Manual") : FocusHold.IsValid() ? TEXT("AF locked") :
             Following ? TEXT("Auto  /  Subject") : Searching ? TEXT("Auto  /  Searching") : DistantFocus ? TEXT("Auto  /  Distant") : TEXT("Auto  /  Centre");
         const auto Range=Lens.FocusRange();
-        const FString Distance=FFieldPrint::DistanceLabel(Lens,Lens.FocusCm);
+        FString Distance=FFieldPrint::DistanceLabel(Lens,Lens.FocusCm);
+        if (ManualFocus && !PadHints)
+        {
+            using Cue=FieldKit::Optics::Correction;
+#if WITH_EDITOR
+            const bool Metered=Now>=NextAssist;
+#endif
+            const Cue Hint=RingAssist(*PC,Now);
+#if WITH_EDITOR
+            if (Metered && NextAssist>Now && FParse::Param(FCommandLine::Get(),TEXT("FieldAssist")))
+                UE_LOG(LogTemp,Display,TEXT("FIELD_RING cue=%d lens=%.5f centre=%.5f"),int(Hint),Lens.FocusCm,AssistCm);
+#endif
+            if (Hint!=Cue::None)
+            {
+                const bool Near=Hint==Cue::Nearer || Hint==Cue::FineNearer;
+                const bool Fine=Hint==Cue::FineNearer || Hint==Cue::FineFarther;
+                const FString Button=Near ? Key(EKeys::Z,D.Nearer) : Key(EKeys::X,D.Farther);
+                Distance+=FString::Printf(TEXT("    Centre   [ %s%s ]  %s"),
+                    Fine ? TEXT("L Ctrl + ") : TEXT(""),*Button,Near ? TEXT("Nearer") : TEXT("Farther"));
+            }
+        }
         const float Base=H-Pad-40*Scale;
         if (Display==1 && !PadHints)
         {

@@ -35,6 +35,25 @@ def inspect(source,folder):
     print("PASS joint clearance. Inspect the controls, skin contact and wide-angle corners separately.")
 
 
+def ring_readings(source,near,step):
+    # Read the last settled result before each finder grab. Intermediate
+    # taps may be visible during the turn and must not satisfy a check.
+    pending=source
+    for label,expected in (("coarse",2),("band",0),("near",4),("far",3),("return",0)):
+        segment,pending=pending.split("FIELD_GUIDE "+label,1)
+        log=re.findall(r"FIELD_RING cue=(\d+) lens=([\d.]+) centre=([\d.]+)",segment)
+        assert len(log)>=2
+        for cue,focus,centre in log[-2:]:
+            assert int(cue)==expected and abs(float(centre)-near)<.01
+            if label=="coarse":
+                assert abs(float(focus)-near/1.4)<.01
+            elif label in ("band","return"):
+                assert abs(float(focus)-step)<.001
+            else:
+                assert float(focus)<step if label=="near" else float(focus)>near
+        assert 'Tracing Screenshot "' in pending.split("FIELD_GUIDE ",1)[0]
+
+
 def fine_readings(source):
     assert "FIELD_WALK PASS" in source and "FIELD_RESTORED fine" in source
     assert not re.search("FIELD_WALK (FAIL|DEFER)|Fatal error|Ensure condition failed|LogPython: Error",source)
@@ -43,6 +62,8 @@ def fine_readings(source):
     assert 100.<near<300. and near/1.025<step<near
     blur=200.**2*(near-step)/(1.8*step*(10.*near-200.))
     assert .0149<blur<.0151
+    if "-FieldAssist" in source:
+        ring_readings(source,near,step)
     parts=source.split("FIELD_LENS ")[1:]
     assert len(parts)==3 and source.count("FIELD_PRINT ok=1")==3
     poses=set()

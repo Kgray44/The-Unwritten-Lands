@@ -105,6 +105,29 @@ struct Optics
         const double Ratio=FStop*.03*(10.*FocusCm-Mm)/(Mm*Mm);
         return {FocusCm/(1.+Ratio), Ratio>=1. ? 0. : FocusCm/(1.-Ratio)};
     }
+    // Suggest a single ring step only for a measured centre subject.
+    // Prefer the ordinary step unless it would put the subject beyond
+    // the opposite depth limit. No suggestion implies no promise of detail.
+    enum class Correction { None, Nearer, Farther, FineNearer, FineFarther };
+    static constexpr double RingRatio=1.4;
+    Correction Assist(double TargetCm) const
+    {
+        if (!Valid() || !(TargetCm>=30. && TargetCm<=1000000.)) return Correction::None;
+        const auto Range=FocusRange();
+        Optics Next=*this;
+        if (TargetCm<Range.NearCm)
+        {
+            Next.FocusCm=std::max(30.,FocusCm/RingRatio);
+            const double Far=Next.FocusRange().FarCm;
+            return Far>0. && TargetCm>Far ? Correction::FineNearer : Correction::Nearer;
+        }
+        if (Range.FarCm>0. && TargetCm>Range.FarCm)
+        {
+            Next.FocusCm=std::min(1000000.,FocusCm*RingRatio);
+            return TargetCm<Next.FocusRange().NearCm ? Correction::FineFarther : Correction::Farther;
+        }
+        return Correction::None;
+    }
     // One fine detent moves roughly half the estimated depth to the
     // near or far limit. At distance keep the familiar 2.5% travel.
     // Integrate both rates on one continuous scale, so reversing the
