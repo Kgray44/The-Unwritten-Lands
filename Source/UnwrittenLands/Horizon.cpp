@@ -121,6 +121,11 @@ void AHorizonController::SetupInputComponent()
 
 void AHorizonController::ChooseFace(int32 Slot)
 {
+    // A duplicated release must not restart a weather transition. Allow
+    // another profile immediately, or the same key again next frame.
+    if (LastFaceInput==GFrameCounter && LastFaceSlot==Slot) return;
+    LastFaceInput=GFrameCounter;
+    LastFaceSlot=Slot;
     if (!HasAuthority()) { Notify(TEXT("The host controls weather.")); return; }
     if (auto* Island=FindIsland(GetWorld()); Island && Island->SelectFace(Slot))
         Notify(FString::Printf(TEXT("%s  ·  %.1f m/s\n%s  Calm or restore     %s / %s  Adjust wind"),

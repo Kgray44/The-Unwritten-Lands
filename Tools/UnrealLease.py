@@ -98,7 +98,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wait", type=int, default=0, help="Wait up to 180 seconds for another short window")
     parser.add_argument("role", choices=["core", "embodiment", "wayfinder", "optimization",
-                                        "fieldcamera", "freegaze"])
+                                        "fieldcamera", "freegaze", "landscape"])
     parser.add_argument("job")
     parser.add_argument("c_bytes", type=int)
     parser.add_argument("d_bytes", type=int)

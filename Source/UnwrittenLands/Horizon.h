@@ -723,6 +723,8 @@ private:
     FVector CameraOffset = FVector::ZeroVector;
     float OriginalFov = 90.f;
     uint64 LastDaylightInput = MAX_uint64;
+    uint64 LastFaceInput = MAX_uint64;
+    int32 LastFaceSlot = INDEX_NONE;
     uint64 LastWindInput = MAX_uint64;
     void ChangeWind();
     void CycleRain();
