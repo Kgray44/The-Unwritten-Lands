@@ -1,6 +1,6 @@
 """O11 standalone PIE census of populated Windward tiles. No assets or settings written.
 
-Dedicated UnrealLease optimization child, -ExecutePythonScript only. Bounds are
+Dedicated UnrealLease optimization or Core integration child, -ExecutePythonScript only. Bounds are
 cached game-thread values. Ordered local transforms are reconstructed by HISM,
 unlike PlantJournal's native pre-submission transforms. Bare keys, asynchronous
 tree completion, pixel visibility, savings and exact placement inputs are unknown.
@@ -40,7 +40,7 @@ def require(ok, reason):
 def signal_path(env, root):
     p = Path(env.get("UNWRITTEN_REVIEW_YIELD", ""))
     if (Path(env.get("UNWRITTEN_REVIEW_ROOT", "")) == root and p.parent == root / "Evidence"
-            and re.fullmatch(r"window-optimization-[0-9]+\.yield", p.name)):
+            and re.fullmatch(r"window-(optimization|core)-[0-9]+\.yield", p.name)):
         return p
 
 
@@ -100,7 +100,7 @@ def unique(pairs):
 def lease_token(record, revision):
     """Correlate running and released records without printing PIDs or timestamps."""
     require(isinstance(record, dict) and re.fullmatch("[0-9a-f]{40}", revision)
-            and record.get("owner") == "optimization" and record.get("job") == "o11-turn"
+            and (record.get("owner"), record.get("job")) in (("optimization","o11-turn"), ("core","o11-integration"))
             and record.get("resource") == "Unreal heavy / GPU" and record.get("revision") == revision
             and all(type(record.get(k)) is int and 0 < record[k] < 2**32 for k in ("pid", "child"))
             and record["pid"] != record["child"], "lease-identity")
@@ -108,6 +108,8 @@ def lease_token(record, revision):
     require(all(type(x) in (int, float) and 0 < x < 1e11 for x in stamps)
             and stamps[0] <= stamps[1] and 149 <= stamps[2]-stamps[1] <= 151, "lease-clock")
     parts = [revision, record["pid"], record["child"], record["started"]]
+    if record["owner"] == "core":
+        parts.append("integration-only")
     return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
 
 
@@ -117,7 +119,8 @@ def authorized(command, env, root, record, pid, parent, now):
         lease_token(record, env.get("O11_TURN_REVISION", ""))
     except SurveyError:
         return False
-    return bool(signal_path(env, root) and record.get("outcome") == "running"
+    signal = signal_path(env, root)
+    return bool(signal and signal.name.startswith("window-"+record["owner"]+"-") and record.get("outcome") == "running"
                 and record["pid"] == parent and record["child"] == pid
                 and record["heartbeat"] <= now < record["expires"]
                 and not {"finished", "contended", "code", "childCode"}.intersection(record))

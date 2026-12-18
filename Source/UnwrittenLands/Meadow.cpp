@@ -9,6 +9,9 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "PhysicsEngine/BodySetup.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Performance/Perception/TurnWorkUE.h"
+#endif
 
 namespace
 {
@@ -172,11 +175,27 @@ bool AIsland::FitGrass(FTransform& Plant,bool Fringe) const
 void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look,bool PreviewOnly)
 {
     if (Grid.ProcVertexBuffer.Num()<257*257) return;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    using Unwritten::Perception::FTurnScope;
+    FTurnScope TurnScope(!PreviewOnly && FTurnScope::Enabled() && GetWorld() &&
+        GetWorld()->WorldType==EWorldType::PIE && GetNetMode()==NM_Standalone &&
+        Ready && Recipe.Version==7 && Digest==0x84a44bd3u);
+    auto* Work=FTurnScope::Get();
+#endif
     Eye.Z=0.;
     Look=Look.GetSafeNormal2D();
     if (MeadowSettled && FVector::DistSquared(Eye,LastMeadowEye)<10000. &&
-        FVector::DistSquared(Look,LastMeadowLook)<.008) return;
+        FVector::DistSquared(Look,LastMeadowLook)<.008)
+    {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Work) TurnScope.Emit(GetWorld()->GetTimeSeconds(),MeadowTiles.Num(),Eye,Look,0,[](int32){ return FIntPoint(0,0); });
+#endif
+        return;
+    }
     const double Start=FPlatformTime::Seconds();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Work) Work->Clock.Scan();
+#endif
     LastMeadowEye=Eye;
     LastMeadowLook=Look;
     const double Range=FMath::Clamp(MeadowRange,20.f,62.f)*100.;
@@ -187,12 +206,22 @@ void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look
     {
         const FVector D=TileCenter(It.Key())-Eye;
         if (D.Size()<=Range+1900. && (D.Size()<3700. || (D|Look)>-.58*D.Size())) continue;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        bool DestroyedBatch=false;
+        if (Work) Work->Removing(It.Key().X,It.Key().Y,FPlatformTime::Seconds());
+#endif
         if (auto* Old=It.Value().Get())
         {
             Generated.RemoveSingleSwap(Old);
             Old->DestroyComponent();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            DestroyedBatch=true;
+#endif
         }
         It.RemoveCurrent();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Work) Work->Clock.Removed(FPlatformTime::Seconds(),DestroyedBatch);
+#endif
     }
     struct FCandidate { FIntPoint Key; double Priority; };
     TArray<FCandidate,TInlineAllocator<160>> Pending;
@@ -212,11 +241,18 @@ void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look
     int32 Added=0;
     for (const auto& Item : Pending)
     {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Work) Work->Generating(FPlatformTime::Seconds());
+#endif
         AddMeadowTile(Grid,Item.Key);
         ++Added;
         if (!PreviewOnly && (Added>=4 || FPlatformTime::Seconds()-Start>.0015)) break;
     }
     MeadowSettled=Added==Pending.Num();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Work) TurnScope.Emit(GetWorld()->GetTimeSeconds(),MeadowTiles.Num(),Eye,Look,Pending.Num()-Added,
+        [&Pending,Added](int32 I){ return Pending[Added+I].Key; });
+#endif
     static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("MeadowAudit"));
     if (Audit && MeadowSettled && !PreviewOnly && FPlatformTime::Seconds()>=NextMeadowLog)
     {
@@ -393,6 +429,16 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
     if (AuditFit && (Removed || Trimmed || Fringe))
         UE_LOG(LogTemp,Display,TEXT("GENESIS_GRASS_FIT tile=%d/%d kept=%d trimmed=%d removed=%d fringe=%d placement_us=%.2f"),
                Key.X,Key.Y,Plants.Num(),Trimmed,Removed,Fringe,(FPlatformTime::Seconds()-Start)*1.e6);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    auto* Work=Unwritten::Perception::FTurnScope::Get();
+    if (Work)
+    {
+        const double PlacedAt=FPlatformTime::Seconds();
+        Work->Placed(PlacedAt,Key.X,Key.Y,uint32(Plants.Num()),uint32(Plants.Max()),
+                     Plants.GetAllocatedSize(),uint32(sizeof(FTransform)));
+        if (Plants.IsEmpty()) Unwritten::Perception::FTurnScope::Observe(Plants,0);
+    }
+#endif
     if (Plants.IsEmpty()) return;
     auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
     Generated.Add(Batch);
@@ -411,6 +457,24 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
     Batch->InstancingRandomSeed=int32(Coast::Unit(Field.Seed,Key.X,Key.Y,133)*2147483646.)+1;
     const int32 End=int32(FMath::Clamp(MeadowRange,20.f,62.f)*100.);
     Batch->SetCullDistances(End*4/5,End);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Work) Work->Clock.Registering(FPlatformTime::Seconds());
+#endif
     Batch->RegisterComponent();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Work) Work->Clock.Registered(FPlatformTime::Seconds());
+#endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Work) Unwritten::Perception::FTurnScope::Observe(Plants,Batch->InstancingRandomSeed);
+#endif
     Batch->AddInstances(Plants,false,false,false);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Work)
+    {
+        const double SubmittedAt=FPlatformTime::Seconds();
+        const auto& Instances=Batch->PerInstanceSMData;
+        Work->Submitted(SubmittedAt,uint32(Instances.Num()),Instances.GetAllocatedSize(),
+                        uint32(sizeof(FInstancedStaticMeshInstanceData)));
+    }
+#endif
 }

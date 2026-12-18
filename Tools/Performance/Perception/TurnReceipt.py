@@ -227,6 +227,8 @@ def parse(text, record, revision, legacy5=False, lens=False, track=False, work=F
             and r["added"]+r["replaced"] <= r["peak"]*T.TOTAL)
     parsed = {"version": version, "hz": 60, "legs": legs, "release_ticks": release["ticks"],
               "populated_batches": r, "visibility": None, "pre_submission_equality": None}
+    if record["owner"] == "core":
+        parsed["window"] = "Core integration only. No quiet performance qualification."
     if lens:
         check_lens(diagnostic, r, legs)
         parsed["lens"] = diagnostic

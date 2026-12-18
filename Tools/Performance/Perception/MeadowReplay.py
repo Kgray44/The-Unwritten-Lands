@@ -56,6 +56,8 @@ def source_set(meadow, island, roots):
 # The three files changed together. Do not imply that old tracer paths
 # qualify the new build even when all meadow scheduling inputs agree.
 WATER_INPUTS = ("Creek.cpp", "CoastObstacle.h", "StreamFoam.cpp")
+WATERLINE_089 = ("96967b06f208b49ddd6a99990b20672e7e9febdf", "5b81c7394903d2c39b00db3c8aa4c7cd8a7f350f",
+                 "d1f7d51d927d67aca7da441b63292be4eeee2ae1")
 WATER_REVISIONS = (
     ("d8bb9eaba91d7a61ed1c1eb06e1e03eb947d48af", "03af61373ebedfc75ac2a0885008f6ee4212e576",
      "7445acefc9262342d99022e5d51a8f6b7d809191"),
@@ -81,7 +83,11 @@ def verify_sources(root=Path(__file__).resolve().parents[3]):
     meadow = read(base+"Meadow.cpp")
     digest = sha256(meadow).hexdigest()
     roots = sha256(read(base+"CoastRoots.h")).hexdigest() if digest == SOURCE_SETS["073"][0] else None
-    version = source_set(digest, sha256(read(base+"Horizon.h")).hexdigest(), roots)
+    actor = sha256(read(base+"Horizon.h")).hexdigest()
+    current = actor == "667095d6ab7adc0fc8139d53f00763a8ac9c399cd12c0613f1f8b1af5694d751"
+    # 089 adds ECreekCurrent to BedAt. Placement requests floor and normal only.
+    # Require the corresponding implementation, even on a dry grass route.
+    version = source_set(digest, SOURCE_SETS["windward7"][1] if current else actor, roots)
     if version in ("080", "recipe7", "windward7"):
         # Cross-check the actor's version ceiling with the complete bank
         # and bed inputs, even though the scheduling function is unchanged.
@@ -90,7 +96,12 @@ def verify_sources(root=Path(__file__).resolve().parents[3]):
         creek = {"080": "76a662929a5270189ff2be1d43cf51b796faccd2",
                  "recipe7": "d8bb9eaba91d7a61ed1c1eb06e1e03eb947d48af"}
         if version == "windward7":
-            verify_water(Trial.bounded(root/base/name)[1] for name in WATER_INPUTS)
+            water = tuple(Trial.bounded(root/base/name)[1] for name in WATER_INPUTS)
+            if current:
+                if water != WATERLINE_089:
+                    raise ValueError("Mismatched 089 actor and waterline")
+            else:
+                verify_water(water)
         else:
             Trial.checked(root/base/"Creek.cpp", creek[version])
     if version in ("074", "076", "077", "080", "recipe7", "windward7"):
