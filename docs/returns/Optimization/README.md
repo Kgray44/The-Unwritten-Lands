@@ -484,3 +484,7 @@ Optimization · `codex/optimization-plant-recurrence` through `29d1eda` on Core 
 ## 091 · O11.9 and O11.11 elapsed time on the sprint reversal
 
 [Windward cache lifetime](O11-Residency.md) · Optimization `e8f17f5` on #57. **PASS** for 83 cache reports and 108 exact populated returns covering 8,532 plants in Core's 11 s standalone PIE proof at `f000cb0`. **FAIL** for a guarantee of full reuse at 60 Hz. Five fixed-schedule models retained 100–103 populated returns. Quiet performance, continuous visual equivalence and pressure remain open.
+
+[Delayed grass and packaged sprint review](O11-Residency.md#090--how-close-were-the-four-late-batches) · All 18 delayed ticks per run checked on `68ec903`. No candidate center inside 48 m, one within an additional 43 cm. Keep visible coverage open. On the separate published 090 package, 268 floor samples matched and the scripted return reused 212 plants. The eight sampled frame pairs differ. Continuous motion and frame pacing remain unqualified.
+
+[Matched placement costs and 091 package](O11-Residency.md#matched-placement-cost) · `f9a00d0` isolates 156 lower-cost hits across two instrumented pairs. Regeneration was mixed. Published 091 exercised two hits and matched all 268 floor samples. Compare the four common grass observations only. The final two observations were three ticks apart.
