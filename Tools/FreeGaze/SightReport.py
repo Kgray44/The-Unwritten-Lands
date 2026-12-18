@@ -13,7 +13,10 @@ def binding(text,mode,enabled):
             "GAZE_NEEDLES","GAZE_STEPS FAIL","GAZE_STEPS DEFER")):
         raise ValueError("Rejected run or Python-driven prototype")
     if (text.count("Log file closed,")!=1 or text.count("GAZE_SIGHT bound")!=1 or
-            f"GAZE_SIGHT bound enabled={int(enabled)}" not in text):
+            f"GAZE_SIGHT bound enabled={int(enabled)} wind=island" not in text or
+            re.findall(r"GENESIS_FLEX layer=1 material=(\S+) wpo=(\d+)",text)!=[("MI_FirSightline","1")] or
+            "-GazeReadFir" not in text or "-GazeWriteFir" in text or
+            ("-GazeSightline" in text)!=enabled):
         raise ValueError("Missing native mode or shutdown")
     samples=re.findall(r"GAZE_SIGHT sample=(\d+) amount=([\d.]+) maxError=([\d.]+)",text)
     expected=[0,340,415,484,505,636,682,719]+([1259] if mode=="crown" else [])
@@ -24,7 +27,7 @@ def binding(text,mode,enabled):
         raise ValueError("Missing restoration")
     n,peak=int(end[0][0]),float(end[0][1])
     if (not 0<=peak<.02 or any(float(e)>peak for _,_,e in samples) or
-            (not enabled and n!=0) or (enabled and n<720)):
+            n!=((1261 if mode=="crown" else 721) if enabled else 0)):
         raise ValueError("Missing or stale pose")
     return dict(active=n,peak_cm=peak)
 
