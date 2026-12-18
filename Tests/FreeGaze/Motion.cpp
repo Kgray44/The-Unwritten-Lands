@@ -107,6 +107,51 @@ int main()
             Last=Pivot;
         }
     }
+    // Exercise each saved detent in isolation. With the other two
+    // controls at zero, no other source may contribute to pitch or travel.
+    for (int Hz : {30,60,90,120,165})
+    {
+        const double Dt=1./Hz;
+        double LastWalk=-1., LastBreath=-1., LastLand=-1.;
+        for (double Amount : {0.,.25,.5,.75,1.})
+        {
+            FEyeMotion Walk,Breathe,Land;
+            double Weight=0., Air=0., Bend=0.;
+            for (int I=0; I<4*Hz; ++I)
+            {
+                const double Phase=I*6.283185307179586*1.6/Hz;
+                const FGaitPose Pose{92.+3.*std::cos(2.*Phase),12.+8.*std::sin(Phase),12.-8.*std::sin(Phase)};
+                for (FEyeMotion* Eye : {&Walk,&Breathe,&Land})
+                {
+                    const bool Falling=I==3*Hz;
+                    Eye->Sample(Dt,760.,Falling ? -700. : 0.,!Falling,Falling,
+                        Eye==&Walk ? Amount : 0.,Eye==&Breathe ? Amount : 0.,
+                        Eye==&Land ? Amount : 0.,Pose,760.,0.);
+                }
+                assert(Walk.Inhale==0. && Walk.Compression==0.);
+                assert(Breathe.StepLift==0. && Breathe.Compression==0. && Breathe.DriftX==0.);
+                assert(Land.Inhale==0. && Land.StepLift==0. && Land.DriftX==0.);
+                Weight=std::max(Weight,std::abs(Walk.Sway(Amount)));
+                Air=std::max(Air,std::abs(Breathe.Inhale));
+                Bend=std::max(Bend,Land.Compression);
+            }
+            if (Amount==0.)
+                assert(Weight==0. && Air==0. && Bend==0. && Walk.Nod(0.)==0.);
+            assert(Weight>LastWalk && Air>LastBreath && Bend>LastLand);
+            LastWalk=Weight;
+            LastBreath=Air;
+            LastLand=Bend;
+            const double Effort=Breathe.Exertion;
+            for (int I=0; I<Hz; ++I) Breathe.Sample(Dt,0.,0.,true,false,0.,Amount,0.);
+            if (Amount>0.)
+            {
+                assert(Effort>.97 && Breathe.Exertion>.65 && Breathe.Exertion<.75);
+                for (int I=0; I<15*Hz; ++I) Breathe.Sample(Dt,0.,0.,true,false,0.,Amount,0.);
+                assert(Breathe.Exertion<.005);
+            }
+        }
+        assert(LastWalk>2. && LastBreath>.65 && LastLand>5.4);
+    }
     // A hard limit held the same direction for four successive frames
     // on the maximum-motion Windward landing. Keep a continuous response.
     {
