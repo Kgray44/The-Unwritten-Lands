@@ -218,6 +218,13 @@ static Key Survey(unsigned seed,bool manifest)
             if (manifest) std::printf("plant,%d,%d,%016llx,%s,%.9f,%.9f,%.9f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f\n",
                 at.first,at.second,p.Id,Library[int(p.Kind)].Name,p.X,p.Y,p.Z,p.East,p.North,
                 p.YawDegrees,p.Scale,p.Height,p.Pad,p.Space);
+            if (manifest && p.Kind==Herb::Sapling)
+            {
+                const auto s=land.Read(p.X,p.Y);
+                assert(s.Valid());
+                std::printf("niche,%016llx,%.17g,%.17g,%.17g,%.17g\n",
+                    p.Id,s.Sun,s.Patch.Water,s.Patch.Drainage,s.Salt);
+            }
         }
     }
     assert(adjacent && accepted.size()>100 && minClearance>=0.);
