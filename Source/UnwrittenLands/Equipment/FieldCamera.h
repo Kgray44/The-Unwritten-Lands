@@ -82,6 +82,8 @@ public:
     UPROPERTY(EditAnywhere, Category="Grip") FVector HeldCm = FVector(35,3,32);
     UPROPERTY(EditAnywhere, Category="Grip") FVector RaisedCm = FVector(22,1,64);
     UPROPERTY(EditAnywhere, Category="Grip") FVector RightGrip = FVector(-4,11.5,-3.3);
+    UPROPERTY(EditAnywhere, Category="Grip") bool bFitShutter = true;
+    UPROPERTY(EditAnywhere, Category="Grip", meta=(EditCondition="bFitShutter")) FVector ShutterCm = FVector(2.31,5.67,4.05);
     UPROPERTY(EditAnywhere, Category="Grip") FVector LeftGrip = FVector(3,-8,-6.5);
     UPROPERTY(EditAnywhere, Category="Controls") FKey Equip = EKeys::C;
     UPROPERTY(EditAnywhere, Category="Controls") FKey Focus = EKeys::F;

@@ -53,6 +53,9 @@ def route(world,pc,pawn,kit):
         # Distances to authored landmarks in FieldInstrument.py. These last
         # two are bone proxies only, not skin collision or fingertip contact.
         button = (local("index_03_r")-u.Vector(2.31,5.67,4.05)).length()
+        if stage in ("held","eye"):
+            joints = [local(f"index_0{i}_r") for i in range(1,4)]
+            u.log(f"FIELD_INDEX {stage} root={joints[0]} middle={joints[1]} end={joints[2]}")
         glass = u.Vector(-2.96,-.64,4.08)
         nearest = min((local(f"{finger}_0{joint}_{side}")-glass).length()
                       for side in ("l","r") for finger in ("index","middle","ring","pinky","thumb")

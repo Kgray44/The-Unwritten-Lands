@@ -30,11 +30,11 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
         const int32 C=Skeleton.FindBoneIndex(Wrist),D=Skeleton.FindBoneIndex(Finger);
         for (int32 I : {A,B,C,D}) if (!Bones.IsValidIndex(I) || !Required.Contains(FBoneIndexType(I))) return;
         auto Position=[&](int32 I){return Bones[I].GetLocation();};
-        auto Turn=[&](int32 Parent,int32 Child,FVector Dir)
+        auto Turn=[&](int32 Parent,int32 Child,FVector Dir,float Alpha=1.f)
         {
             const auto Delta=FQuat::FindBetweenVectors(Position(Child)-Position(Parent),Dir);
             const auto Pivot=Position(Parent);
-            const auto Rotation=FQuat::Slerp(FQuat::Identity,Delta,Weight);
+            const auto Rotation=FQuat::Slerp(FQuat::Identity,Delta,Weight*Alpha);
             for (FBoneIndexType Bone : Required.GetBoneIndicesArray())
             {
                 if (Bone!=Parent && !Skeleton.BoneIsChildOf(Bone,Parent)) continue;
@@ -56,6 +56,44 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
         Turn(A,B,Elbow-Origin);
         Turn(B,C,Origin+Forward*Reach-Position(B));
         Turn(C,D,Basis.RotateVector({1.,-.35*Side,.38}));
+        if (Side<0. || !Kit->Definition->bFitShutter || Weight<=.5f) return;
+
+        // Aim the last index segment over the button, with a small allowance
+        // for the pad. Preserve wrist position and all phalanx lengths.
+        const int32 Root=Skeleton.FindBoneIndex(TEXT("index_01_r"));
+        const int32 Middle=Skeleton.FindBoneIndex(TEXT("index_02_r"));
+        const int32 End=Skeleton.FindBoneIndex(TEXT("index_03_r"));
+        for (int32 I : {Root,Middle,End})
+            if (!Bones.IsValidIndex(I) || !Required.Contains(FBoneIndexType(I))) return;
+        if (Skeleton.GetParentIndex(End)!=Middle || Skeleton.GetParentIndex(Middle)!=Root ||
+            !Skeleton.BoneIsChildOf(Root,C)) return;
+        const auto Camera=Kit->Prop->GetComponentTransform().GetRelativeTransform(Body->GetComponentTransform());
+        const auto Button=Camera.TransformPosition(Kit->Definition->ShutterCm);
+        const auto Up=Camera.GetUnitAxis(EAxis::Z);
+        const auto Pad=Button+Up*.65;
+        const auto Knuckle=Position(Root);
+        const double First=(Position(Middle)-Knuckle).Size(),Second=(Position(End)-Position(Middle)).Size();
+        if (First<.5 || Second<.5 || Pad.ContainsNaN()) return;
+        const auto Across=FVector::VectorPlaneProject(Pad-Knuckle,Up).GetSafeNormal();
+        const auto Joint=Pad-Across*1.25+Up*1.1;
+        const auto Span=Joint-Knuckle;
+        if (Span.SizeSquared()<.25 || Span.Size()>First+Second+3.) return;
+        const auto Axis=Span.GetSafeNormal();
+        const auto Arch=FVector::VectorPlaneProject(Up,Axis).GetSafeNormal();
+        if (Arch.IsNearlyZero()) return;
+        // Avoid a folded-back joint when the button is close.
+        const double Length=FMath::Clamp(Span.Size(),FMath::Sqrt(First*First+Second*Second),First+Second-.01);
+        const double Advance=(First*First-Second*Second+Length*Length)/(2.*Length);
+        const auto Bend=Axis*Advance+Arch*FMath::Sqrt(FMath::Max(0.,First*First-Advance*Advance));
+        const float Close=FMath::SmoothStep(.5f,1.f,Weight);
+        Turn(Root,Middle,Bend,Close);
+        Turn(Middle,End,Knuckle+Axis*Length-Position(Middle),Close);
+        // This terminal joint has no child bone on the current rig.
+        const auto Distal=Position(End)-Position(Middle);
+        const auto Tip=Pad-Position(End);
+        if (Tip.SizeSquared()<.25 || FVector::DotProduct(Distal,Tip)<=0.) return;
+        const auto Curl=FQuat::FindBetweenVectors(Distal,Tip);
+        Bones[End].SetRotation((FQuat::Slerp(FQuat::Identity,Curl,Close)*Bones[End].GetRotation()).GetNormalized());
     };
     Fit(TEXT("upperarm_l"),TEXT("lowerarm_l"),TEXT("hand_l"),TEXT("middle_01_l"),Left,-1.);
     Fit(TEXT("upperarm_r"),TEXT("lowerarm_r"),TEXT("hand_r"),TEXT("middle_01_r"),Right,1.);
