@@ -312,13 +312,14 @@ bool UFreeGazeCamera::ProcessViewRotation(AActor* Target, float, FRotator& Rotat
     auto* PC = CameraOwner->GetOwningPlayerController();
     if (!PC->IsInputKeyDown(EKeys::LeftAlt)) return false;
     const bool InEye=Submitted ? bBaseFirst : Arm->TargetArmLength<=0.f;
-    if (InEye && (Blend.Weight()<1. || (Ride.Weight<=.5 &&
-        (!Expression.IsValid() || Expression->SeatedAmount()<=.5f)))) return false;
+    // Complete the entry from a potentially wide shoulder orbit first.
+    // Locomotion, posture and the lens continue to own their usual controls.
+    if (InEye && Blend.Weight()<1.) return false;
 
     // The device-specific delta already went through Enhanced Input and
     // Wayfinder. Only divert look while held, leaving the travel basis intact.
     bHeld = true;
-    Orbit.Yaw = InEye ? FMath::Clamp(Orbit.Yaw+Delta.Yaw,-82.,82.) :
+    Orbit.Yaw = InEye ? FreeGaze::GlanceYaw(Orbit.Yaw,Delta.Yaw) :
         FRotator::NormalizeAxis(Orbit.Yaw+Delta.Yaw);
     const double Pitch = FRotator::NormalizeAxis(Rotation.Pitch);
     const double Current = Pitch+Orbit.Pitch;
@@ -438,7 +439,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const double PriorEye = Blend.Weight(), PriorOptical = Raise.Weight();
     const bool Entering = First || Raised;
     const FRotator PreviousOrbit = Orbit;
-    const bool HoldEye=First && !Raised && bHeld && Sitting>.5 && PriorEye>=1.;
+    const bool HoldEye=First && !Raised && bHeld && PriorEye>=1.;
     const bool Aligning = Entering && !HoldEye && !PreviousOrbit.IsZero();
     FRotator Aim = (Modal ? View.Rotation : PC->GetControlRotation()).GetNormalized();
     Orbit.Pitch = FreeGaze::LimitOrbitPitch(Aim.Pitch,Orbit.Pitch);
@@ -954,7 +955,8 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         if (HoldEye)
         {
             const double Change=Intent.OrbitDegreesPerSecond.X*Horizon;
-            Intent.Predicted.Rotation.Yaw=Aim.Yaw-Orbit.Yaw+FMath::Clamp(Orbit.Yaw+Change,-82.,82.);
+            Intent.Predicted.Rotation.Yaw=FRotator::NormalizeAxis(
+                Aim.Yaw-Orbit.Yaw+FreeGaze::GlanceYaw(Orbit.Yaw,Change));
         }
         if (Aligning)
         {

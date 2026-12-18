@@ -412,6 +412,13 @@ struct FBlend
     }
 };
 
+// Constrain the eye relative to the unchanged direction of travel.
+// Discard excess input at each limit so reversal is immediate.
+inline double GlanceYaw(double Offset, double Delta)
+{
+    return std::isfinite(Offset+Delta) ? std::clamp(Offset+Delta,-82.,82.) : 0.;
+}
+
 // Clamp the residual against the signed controller pitch, before their
 // sum can wrap at 180 degrees. Discard only the excess so immediately
 // reversing the mouse does not have to unwind a hidden offset first.

@@ -1,0 +1,45 @@
+"""Confirm forward progress and independent turns use the same movement in two actual sessions."""
+import math
+from pathlib import Path
+import re
+import sys
+
+
+def track(text,ahead):
+    marker=f"GAZE_GLANCE PASS ahead={int(ahead)} frame=409 shots="
+    if (text.count("Log file closed,")!=1 or text.count("GAZE_GLANCE ")!=1 or marker not in text
+        or re.search(r"LogPython: Error:|Fatal error|Ensure condition failed|GAZE_.* (?:FAIL|DEFER)",text)):
+        raise ValueError("Incomplete walk")
+    if set(re.findall(r"GENESIS_ISLAND digest=(\w+)",text))!={"84a44bd3"}:
+        raise ValueError("Windward world mismatch")
+    flags,=re.findall(r"^LogInit: Command Line: (.*)$",text,re.M)
+    flags=set(flags.lower().split())
+    if not {"-freegaze","-gazeglance","-benchmark","-fps=60","-deterministic"}<=flags or (
+        "-gazeahead" in flags)!=ahead:
+        raise ValueError("Incorrect session")
+    expected=180 if "-gazefilm" in flags else 0
+    if marker+str(expected)+"\n" not in text or text.count('Tracing Screenshot "ScreenShot')!=expected:
+        raise ValueError("Capture count")
+    rows=[tuple(map(float,line.split())) for line in re.findall("GAZE_GLANCE_SAMPLE (.*)",text)]
+    if [row[0] for row in rows]!=list(range(50,410)) or any(
+            len(r)!=9 or not all(map(math.isfinite,r)) for r in rows):
+        raise ValueError("Missing or corrupt sample")
+    turn=[row[-1] for row in rows]
+    if max(map(abs,turn))>(.05 if ahead else 82.01) or any(abs(turn[i-50])>.05 for i in (185,319,365,409)):
+        raise ValueError("Incomplete return")
+    if not ahead and (turn[90]<81.9 or turn[215]>-81.9):
+        raise ValueError("Turn missing")
+    return rows
+
+
+def compare(straight,looking):
+    a,b=track(straight,True),track(looking,False)
+    travel=max(math.dist(x[1:4],y[1:4]) for x,y in zip(a,b))
+    difference=max(abs(x[n]-y[n]) for x,y in zip(a,b) for n in range(4,8))
+    if max(travel,difference)>.001:
+        raise ValueError(f"Path or input mismatch {travel}, {difference}")
+    return dict(samples=len(a),path_error_cm=travel,turns=(b[90][-1],b[215][-1]))
+
+
+if __name__=="__main__":
+    print(compare(*(Path(p).read_text(encoding="utf-8-sig") for p in sys.argv[1:])))
