@@ -13,9 +13,11 @@ def audit(text):
             or text.count("FIELD_PAIR PASS")!=1 or
             any(s in text for s in ("FIELD_PAIR FAIL","FIELD_PAIR DEFER","Ensure condition failed","Error:"))):
         raise ValueError("Missing completed joint session")
-    _, peer, host = text.split("FIELD_PAIR local=")
+    _, first, second = text.split("FIELD_PAIR local=")
+    host_first = "-fieldhostfirst" in command.lower().split()
+    roles = ("host","peer") if host_first else ("peer","host")
     result = []
-    for name, leg in (("peer",peer),("host",host)):
+    for name, leg in zip(roles,(first,second)):
         if not leg.startswith("4 remote=4 fov=39.60 observer=90.00"):
             raise ValueError("Missing independent raised views")
         edges = re.findall(r"\[\s*(\d+)\]LogTemp: Display: FIELD_EDGE LeftMouseButton "
@@ -24,6 +26,9 @@ def audit(text):
         if (p0,r0,p1,r1)!=("1","0","0","1") or g0!="2":
             raise ValueError("Expected one raised shutter action")
         photo, = re.findall(r"\[\s*(\d+)\]LogTemp: Display: FIELD_PRINT ok=1 size=\d+x\d+ throughVerificationMs=([\d.]+)",leg)
+        modes=re.findall(r"FIELD_LATENCY ticket=\d+ mode=(\d+)",leg)
+        if modes and modes != ["2" if name=="host" else "3"]:
+            raise ValueError("Unexpected camera owner order")
         stow = leg.index("FIELD_EDGE C press=1 ")
         hold = leg[:stow]
         if not (hold.index("FIELD_EDGE LeftMouseButton press=1 ") < hold.index("FIELD_PRINT ok=1 ")

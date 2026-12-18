@@ -10,6 +10,10 @@ level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 args=u.SystemLibrary.get_command_line()
 previous=[i for i,flag in enumerate(("-LegacyMeadow","-LegacyStrand","-LegacyRill","-LegacyShelf"),1) if flag in args]
+if "-WindwardUpgrade" in args:
+    assert not previous and "-unattended" in args
+    assert u.GameplayStatics.get_actor_of_class(editor.get_editor_world(),u.Island).get_editor_property("new_world_version")==7
+    previous=[5]
 if previous:
     assert "-unattended" in args and len(previous)==1
     u.GameplayStatics.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("new_world_version",previous[0])
@@ -60,9 +64,10 @@ def advance(dt):
         seed = actor.get_editor_property("recipe").get_editor_property("seed")
         if previous:
             version=actor.get_editor_property("recipe").get_editor_property("version")
-            assert version==previous[0]+int(phase>3 and phase not in (6,9))
+            target=7 if "-WindwardUpgrade" in args else previous[0]+1
+            assert version==(target if phase>3 and phase not in (6,9) else previous[0])
             if phase==0:
-                actor.set_editor_property("new_world_version",previous[0]+1)
+                actor.set_editor_property("new_world_version",target)
             u.log(f"GENESIS_LAYOUT phase={phase} version={version}")
         u.log(f"WAYMARK_STEP {phase} x={pos.x:.1f} y={pos.y:.1f} z={pos.z:.1f}")
         def input_cmd(key):
