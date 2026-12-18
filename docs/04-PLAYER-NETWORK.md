@@ -20,3 +20,7 @@ Track separately: solo PIE, standalone, packaged solo, 2-player PIE, separate-pr
 ## 2026-12-18 · Tangible playable progress
 
 Prioritize naturally responsive walking, uneven-ground contact and first/third-person transitions in the actual released pawn; use Embodiment and Free Gaze for their respective responsibilities. Expose verified sit/stand, wave, point, voluntary invitations and paired gestures through Wayfinder, with actual authority checks, acceptance/decline, cancellation, obstruction and disconnect recovery. Compare ordinary solo and relevant local pair routes; do not claim network readiness from local editor tests. A second player must retain independent view/settings and the same canonical world despite Living Lens optimization. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+Extend authoritative shared player/entity interactions for instruments, small physical objects, appearance/wardrobe, wildlife observation, construction, connected machines and watercraft; Embodiment owns movement/pose, Identity owns appearance/outfit data, FG owns local camera, WF UI and Core shared input/authority. Preserve independent privacy, voluntary interactions, valid board/seat/exit and permissions on shared homes/gear. Co-op actor/craft/machine state identical despite local discovery/quality; independent personal views/settings. See [guide 43](43-EXPANSION-INTEGRATION.md); no remote readiness claim from local PIE.

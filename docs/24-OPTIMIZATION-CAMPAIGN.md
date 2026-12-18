@@ -48,3 +48,7 @@ Keep docs/returns/Optimization/README.md as the campaign register and individual
 ## 2026-12-18 · Tangible playable progress
 
 Shift priority toward cold-start/first-control and recurring frame tails in actual traversal, rapid turns/return, grass arrival, shoreline and Five Faces. Use 093 if reproducible; identify the actual measured bottleneck (PSO/shader, generation/registration, synchronous load, streaming, allocation/GC, CPU/GPU pressure). Continue O00–O11 independently, promote bounded same-quality wins via Core, and pair subsystem results with normal packaged route proof where possible. Research without measured gain remains research, not a player-level speedup. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+Living Horizon campaign adds scalable new content consumers: richer terrain/geology/vegetation/water features, species and habitat, modular clothing, construction/interiors, engineering networks, instruments/portable lighting and craft. Coordinate O00–O11 demand, native metrics, quality/adaptive opt-in and readiness with the new owners, no new scheduler or independent package. Compare ordinary First Expedition slices plus sustained travel, multiple active/dormant systems and pair. See [guide 43](43-EXPANSION-INTEGRATION.md).

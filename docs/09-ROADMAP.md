@@ -45,8 +45,8 @@ Run [O00–O11](24-OPTIMIZATION-CAMPAIGN.md) alongside world and player experien
 
 The [Living Lens](27-LIVING-LENS.md) coordinates streaming, view relevance, prediction, culling, simulation LOD, adaptive quality, multiplayer interest and residency. [O11.0–O11.11](29-LIVING-LENS-QUALIFICATION.md) deliver incrementally alongside existing missions, starting with native audit, deterministic state model and local cosmetic trials. No dependency on finishing the whole series before playable releases.
 
-## First gameplay expansion (owner priority, 2026-12-17)
-Start [The Art of Discovery](30-ART-OF-DISCOVERY.md) now, with [Field Camera FC01–FC10](31-FIELD-CAMERA.md) and [Free Gaze FG01–FG10](32-FREE-GAZE.md) in parallel. Physical photography precedes full inventory, wardrobe/creator, wildlife, construction and engineering. Preserve existing quick photo and world progress. The release labels below are flexible, not gates.
+## First gameplay expansion (historical initial priority, 2026-12-17)
+Start [The Art of Discovery](30-ART-OF-DISCOVERY.md) now, with [Field Camera FC01–FC10](31-FIELD-CAMERA.md) and [Free Gaze FG01–FG10](32-FREE-GAZE.md) in parallel. The initial decision placed physical photography before full inventory, wardrobe/creator, wildlife, construction and engineering; the later First Expedition authorizes these new scoped systems to start now in parallel. Preserve existing quick photo and world progress. The release labels below are flexible, not gates.
 
 ## Incremental releases
 0.0.1 First Footsteps: generated region, movement, two views, first ocean, optional network test.
@@ -58,8 +58,12 @@ Start [The Art of Discovery](30-ART-OF-DISCOVERY.md) now, with [Field Camera FC0
 0.0.7 Forgotten World: modular ruins, caves, infrastructure and discovery.
 0.0.8 Age of Mechanisms: waterwheel, shaft, gears, loads; optional simplified engineering.
 0.0.9 Living Wilderness: wildlife, optional risk/combat, ecology.
-0.1.0 First Adventure: coherent integrated co-op loop and a broader accessibility and performance review. Later sailing, advanced engineering, settlements, advanced photography, optional romance. Reorder as owner desires. Multiplayer compatibility stays throughout; actual feature-dependent network verification before claiming that feature works online, not a blanket advancement gate.
+0.1.0 First Adventure: coherent integrated co-op loop and a broader accessibility and performance review. Sailing and advanced engineering now have separate active development tracks; production-grade implementations remain incremental. Later settlements, advanced photography and optional romance. Reorder as owner desires. Multiplayer compatibility stays throughout; actual feature-dependent network verification before claiming that feature works online, not a blanket advancement gate.
 
 ## 2026-12-18 · Tangible playable progress
 
-**Active priority, 2026-12-18:** use six coordinated owner chats (Core, Embodiment, Optimization Campaign, Free Gaze, Field Camera, Wayfinder) and existing internal reviews. First mature already accessible Windward exploration, terrain/water/weather, movement and facial/cloth appearance, camera feel, reliable photography/gallery, contextual voluntary interactions and frame pacing. Compare to 093 when reproducible; prioritize noticeable coherent increments, not release count. Maintain milestone order flexibly; full character creator/wardrobe, wildlife, construction and engineering remain deferred. Canoe: water-query/force feasibility only for now. See the [shared owner playtest contract](34-TANGIBLE-PLAYABLE-PROGRESS.md).
+**Earlier priority, 2026-12-18 (superseded for scope by the later First Expedition decision):** use six coordinated owner chats (Core, Embodiment, Optimization Campaign, Free Gaze, Field Camera, Wayfinder) and existing internal reviews. First mature already accessible Windward exploration, terrain/water/weather, movement and facial/cloth appearance, camera feel, reliable photography/gallery, contextual voluntary interactions and frame pacing. Compare to 093 when reproducible; prioritize noticeable coherent increments, not release count. Maintain milestone order flexibly; full character creator/wardrobe, wildlife, construction and engineering remain deferred. Canoe: water-query/force feasibility only for now. See the [shared owner playtest contract](34-TANGIBLE-PLAYABLE-PROGRESS.md).
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+**Current active program:** [The First Expedition](35-FIRST-EXPEDITION.md) and [shared expansion contracts](43-EXPANSION-INTEGRATION.md). Map new independent vertical slices to existing release labels flexibly; do not serialize prior phases or require final content completion. Start seven new tracks now alongside the six existing chats; preserve ordinary releases and internal refinement. Initial connected goals: scenic new geography/waterfall, landmark/map/photo/instrument, appearance and outfits, birds/grounded animal, campsite/cabin, waterwheel/shaft/load, canoe/paddling. Expand to richer ecology, construction, hydraulic/mechanical/electrical power and sailing with demonstrated dependencies.

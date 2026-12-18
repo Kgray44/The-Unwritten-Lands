@@ -26,3 +26,7 @@ World baseline reproducible, authored override layer explicit, gameplay deltas s
 ## 2026-12-18 · Tangible playable progress
 
 Prioritize visibly natural silhouettes, ridge/valley/coastal transitions, erosion-informed creek cuts, convincing geological outcrops and vegetation placement over merely increasing geometry or density. Walk the same versioned route at ground level before/after and inspect a second seed, seams, traversal, dry spawn and save/continue. Maintain prior recipe identities; no visible optimization may silently regenerate an existing world. Record cold and returning arrival/readiness as player experience, not just generation timings. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+Living Landscape ([guide 36](36-LIVING-LANDSCAPE.md)) expands physically coherent biome suitability, geography, geology, landmark/reveal composition, new vegetation and waterfalls via Core-owned deterministic recipe. Explorer ([guide 37](37-EXPLORERS-JOURNEY.md)) receives stable read-only landmark/visited data, Wilds ([guide 39](39-LIVING-WILDS.md)) habitat, Homestead ([guide 40](40-HOMESTEAD.md)) authorized placement/deltas, Ingenuity ([guide 41](41-INGENUITY.md)) channels/structures and Driftwood ([guide 42](42-DRIFTWOOD.md)) shore/bed/water identities. Protect older recipes and homes: no camera-dependent identity or terrain edits; version new recipes, explicit persistent deltas, collider readiness, test same/different seeds and reentry.
