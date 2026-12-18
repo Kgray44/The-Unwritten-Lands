@@ -216,7 +216,8 @@ private:
             !A.IsValid() || !B.IsValid() || A==B || A==Ledger.World || B==Ledger.World ||
             !HomeRules::Supported(Ledger) || !Frame(H,A,B)) return false;
         const auto& Island=H.Island();
-        if (Island.IsShowcase() || Island.WorldId!=Ledger.World || !Ledger.World.IsValid()) return false;
+        if (Island.IsShowcase() || Island.WorldId!=Ledger.World || !Ledger.World.IsValid() ||
+            Island.Recipe.Version<1 || Island.AuthoredRevision<1) return false;
         // Hash canonical local geometry, not rebased world positions, padding,
         // live serial or an unrelated furnishing elsewhere on the island.
         TArray<uint8> Layout;
@@ -234,8 +235,10 @@ private:
         const auto* Second=Ledger.Find(B);
         for (const auto& P : Ledger.Pieces)
             if (HomeRules::IntersectsRig(P,*First,*Second)) return false;
+        // The live island already computed its terrain digest. Do not
+        // resample the entire terrain to validate two mount sockets.
         Out={Id(Ledger.World),Id(DeviceId),Id(A),Id(B),Island.Digest,
-             AIsland::RecipeDigest(Island.Recipe),uint32(Island.AuthoredRevision),
+             uint32(Island.Recipe.Version),uint32(Island.AuthoredRevision),
              FCrc::MemCrc32(Layout.GetData(),Layout.Num())};
         return true;
     }
