@@ -1158,3 +1158,9 @@ Confluence Survey.cpp --spacing measured each bank's fastest downstream speed. A
 Normal Play started slot 084 with no camera switches, digest 84a44bd3. The game recorded GENESIS_DISCOVERY gaze=active field=ready at frame 2 and FIELD_PRINT ok=1 size=2048x1280 throughVerificationMs=408.2 at frame 875. Save verification time includes asynchronous work. No player images copied or reviewed. Stow in packaged play and packaged rollback still need independent verification. The private automated walk deferred to the player's session.
 
 The review lease now distinguishes an unattended offscreen packaged test in a direct child of Tests under its own review process from a normal player launch. Any player lease or additional game still takes priority. Six lease tests and the launcher test passed.
+
+## 085 · Carry existing controls into the camera build
+
+When there is no Field Camera profile, keep inherited actions on their existing keys and move displaced camera actions to the keys left free. W=C and V=Q retain movement on C and view on Q, with W now equipping the camera. A camera-specific profile still wins. Original files stay intact. Duplicate physical keys and invalid collisions between old actions remain invalid.
+
+UE 5.9 Development editor built. Genesis.Discovery.ViewBindings passed stock inheritance, reload of expanded rows, invalid profiles and two simultaneous chains. DiscoveryRoute PIE passed the equipment swaps, restore defaults, both views, two verified 1628×1110 prints and stow. These are parser and session checks. A packaged restart with a private inherited profile still needs verification. Rollback to 084 or Stock Camera.cmd.
