@@ -136,7 +136,8 @@ void SWayfinderMenu::Notes()
         },FString::Printf(TEXT("%s   ·   %d"),Label,Count));
         Rows.Last().Hint=TEXT("Filter your private entries by how they were recorded. Times in UTC.");
     }
-    for (int32 I=NotesOffset; I<FMath::Min(Count,NotesOffset+4); ++I)
+    Browsing={Count,4,NotesOffset,Rows.Num()};
+    for (int32 I=NotesOffset; I<FMath::Min(Count,NotesOffset+Browsing.Capacity); ++I)
     {
         const FString& Leaf = NoteFiles[Index ? (*Index)[I] : I];
         const FString Path = Folder / Leaf;
@@ -157,9 +158,9 @@ void SWayfinderMenu::Notes()
             Show(EFieldPage::Read);
         }, Date.ToString(TEXT("%Y-%m-%d   %H:%M")));
     }
-    if (NotesOffset) Add(TEXT("Newer entries"), [this]{ NotesOffset -= 4; Show(Page); });
+    if (NotesOffset) Add(TEXT("Newer entries"), [this]{ TurnPage(Browsing.Current()-1,Browsing.FirstRow); });
     if (LimitedNotes) Detail=TEXT("Showing the newest 32,768 notes. Older entries remain on disk.");
-    if (Count > NotesOffset+4) Add(TEXT("Older entries"), [this]{ NotesOffset += 4; Show(Page); });
+    if (Browsing.Current()<Browsing.Last()) Add(TEXT("Older entries"), [this]{ TurnPage(Browsing.Current()+1,Browsing.FirstRow); });
     Add(TEXT("Back"), [this]{ Back(); });
 }
 

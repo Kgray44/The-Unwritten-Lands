@@ -31,6 +31,7 @@ void SWayfinderMenu::Choice(FString Label, TFunction<void(int32)> Change, FStrin
 FReply SWayfinderMenu::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event)
 {
     const FKey Key = Event.GetKey();
+    if (Browsing.Last()>0 && BrowseKey(Key,Event.IsRepeat())) return FReply::Handled();
     if (Page==EFieldPage::Survey && ChartKey(Key)) return FReply::Handled();
     const bool Left = Key == EKeys::Left || Key == EKeys::Gamepad_DPad_Left;
     const bool Right = Key == EKeys::Right || Key == EKeys::Gamepad_DPad_Right;
@@ -135,6 +136,7 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     if (Next==EFieldPage::Actions) ObservedSubject.Reset();
     if (Next!=EFieldPage::Confirm) Discarding=false;
     Page = Next;
+    Browsing=FJournalPages{};
     Rows.Reset();
     MeterWidgets.Reset();
     Detail.Reset();

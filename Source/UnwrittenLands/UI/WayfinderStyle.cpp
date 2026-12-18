@@ -284,6 +284,41 @@ void SWayfinderMenu::Compose()
             ]
         ];
     }
+    if (Browsing.Last()>0)
+    {
+        // Dragging changes the caption only. Rebuild and request a preview
+        // once, when the pointer lets go of this exact page's slider.
+        const TWeakPtr<SWayfinderMenu> Weak=SharedThis(this);
+        const auto DestinationPage=MakeShared<int32>(Browsing.Current());
+        const auto Caption=SNew(STextBlock).Font(Type("Regular",12)).ColorAndOpacity(Ivory)
+            .Text(BrowseLabel(Browsing.Current()));
+        Book->AddSlot().AutoHeight().Padding(0,12,0,3)
+        [ SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+            [ SNew(SBox).WidthOverride(150)[ Caption ] ]
+            + SHorizontalBox::Slot().VAlign(VAlign_Center)
+            [ SNew(SBox).HeightOverride(38)
+                [ SNew(SSlider).Style(&BookSlider()).IsFocusable(false).IndentHandle(false)
+                    .SliderHandleColor(Options.HighContrast ? Ivory : Brass)
+                    .SliderBarColor(Muted).MinValue(0.f).MaxValue(float(Browsing.Last()))
+                    .StepSize(1.f).MouseUsesStep(true).Value(float(Browsing.Current()))
+                    .OnValueChanged_Lambda([Weak,Version,DestinationPage,Caption](float Value){
+                        const auto Panel=Weak.Pin();
+                        if (!Panel || Panel->Generation!=Version) return;
+                        const int32 Number=FMath::Clamp(FMath::RoundToInt(Value),0,Panel->Browsing.Last());
+                        if (*DestinationPage==Number) return;
+                        *DestinationPage=Number;
+                        Caption->SetText(Panel->BrowseLabel(Number));
+                    })
+                    .OnMouseCaptureEnd_Lambda([Weak,Version,DestinationPage]{
+                        const auto Panel=Weak.Pin();
+                        if (Panel && Panel->Generation==Version && Panel->Browsing.Current()!=*DestinationPage)
+                            Panel->TurnPage(*DestinationPage,Panel->Browsing.FirstRow);
+                    }) ] ] ];
+        Book->AddSlot().AutoHeight().Padding(0,6,0,0)
+        [ SNew(STextBlock).Font(Type("Regular",11)).ColorAndOpacity(Muted).WrapTextAt(452)
+            .Text(FText::FromString(TEXT("PgUp / PgDn   or   LB / RB   Page      Home / End   First / last"))) ];
+    }
     Rule();
     // Keep the book still as the focused row's help wraps or a probe changes.
     const bool LiveHint=HasRowHints || Page==EFieldPage::Print;

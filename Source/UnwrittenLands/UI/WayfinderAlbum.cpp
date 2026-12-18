@@ -685,6 +685,21 @@ void SWayfinderMenu::ReturnToAlbum()
     Show(EFieldPage::Album,Position<0 ? 0 : Position-PrintOffset);
 }
 
+FText SWayfinderMenu::BrowseLabel(int32 Number) const
+{
+    FString Label=FString::Printf(TEXT("Page %d / %d"),Number+1,Browsing.Last()+1);
+    const int32 First=Number*Browsing.Capacity;
+    if (Page==EFieldPage::Album && Archive)
+    {
+        // Sorting and filtering have already populated this in-memory list.
+        const auto& List=Archive->Filter(AlbumFilter);
+        if (List.IsValidIndex(First))
+            Label+=TEXT("\n")+Archive->Photos[List[First]].Modified.ToString(TEXT("%Y-%m-%d"));
+    }
+    else Label+=FString::Printf(TEXT("\n%d–%d of %d"),First+1,First+Browsing.Visible(Number),Browsing.Count);
+    return FText::FromString(Label);
+}
+
 void SWayfinderMenu::Album()
 {
     using namespace WayfinderPrints;
@@ -786,7 +801,8 @@ void SWayfinderMenu::Album()
         : FString::Printf(TEXT("%d local %s   ·   Newest first, in UTC."),Entries.Num(),Entries.Num()==1 ? TEXT("photograph") : TEXT("photographs"));
     if (Book.Limited) Detail=TEXT("Browsing the newest 32,768 photographs. Older files remain on disk.");
     if (!Book.Writable) Detail=TEXT("Album index unavailable. You can still view your photographs.");
-    for (int32 I=PrintOffset;I<FMath::Min(Entries.Num(),PrintOffset+5);++I)
+    Browsing={Entries.Num(),5,PrintOffset,0};
+    for (int32 I=PrintOffset;I<FMath::Min(Entries.Num(),PrintOffset+Browsing.Capacity);++I)
     {
         const auto& Entry=Book.Photos[Entries[I]];
         const FString Name=Entry.Name;
@@ -806,7 +822,7 @@ void SWayfinderMenu::Album()
             Show(Page);
             FocusRow(Rows.IndexOfByPredicate([](const FFieldRow& Row){return !!Row.Change;}));
         },AlbumFilter==0 ? FString(TEXT("All photographs")) : AlbumFilter==1 ? FString(TEXT("Favorites")) : Group(AlbumFilter-1));
-    if (PrintOffset) Add(TEXT("Newer photographs"),[this]{ PrintOffset-=5; Show(Page); });
-    if (PrintOffset+5<Entries.Num()) Add(TEXT("Older photographs"),[this]{ PrintOffset+=5; Show(Page); });
+    if (PrintOffset) Add(TEXT("Newer photographs"),[this]{ TurnPage(Browsing.Current()-1,0); });
+    if (Browsing.Current()<Browsing.Last()) Add(TEXT("Older photographs"),[this]{ TurnPage(Browsing.Current()+1,0); });
     Add(TEXT("Back"),[this]{ Back(); });
 }

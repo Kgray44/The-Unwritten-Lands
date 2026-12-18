@@ -16,6 +16,24 @@ enum class EFieldPage : uint8
 
 enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier };
 
+// A filtered collection and the rows currently visible in the book.
+struct FJournalPages
+{
+    int32 Count=0, Capacity=1, First=0, FirstRow=0;
+    constexpr int32 Last() const { return Count>0 ? (Count-1)/Capacity : 0; }
+    constexpr int32 Current() const { return First/Capacity; }
+    constexpr int32 Visible(int32 Number) const
+    {
+        const int32 Left=Count-Number*Capacity;
+        return Left<Capacity ? Left : Capacity;
+    }
+    constexpr int32 MatchRow(int32 Number,int32 Row) const
+    {
+        const int32 Slot=Row>=FirstRow && Row<FirstRow+Visible(Current()) ? Row-FirstRow : 0;
+        return FirstRow+(Slot<Visible(Number) ? Slot : Visible(Number)-1);
+    }
+};
+
 struct FFieldRow
 {
     FString Label;
@@ -89,6 +107,7 @@ public:
     bool ReviewAtlasIdentity();
     bool ReviewAtlasPrint() const;
     bool ReviewNotePage(const FString& Expected) const;
+    const FJournalPages& ReviewPages() const { return Browsing; }
     bool WaitingForProof() const { return ProofStop.IsValid(); }
     bool ShowingProof(int32 Row) const;
 #endif
@@ -210,6 +229,10 @@ public:
     void Cleanup();
 private:
     void Notes();
+    FJournalPages Browsing;
+    bool BrowseKey(FKey Key,bool Repeat);
+    void TurnPage(int32 Number,int32 TargetRow);
+    FText BrowseLabel(int32 Number) const;
     void ReadNotes();
     void CancelRead();
     TSharedPtr<std::atomic<bool>,ESPMode::ThreadSafe> ReadCancel;

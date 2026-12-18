@@ -1895,8 +1895,62 @@ bool AWayfinderHUD::ReviewStep(float)
             if (!Focused(EFieldPage::Journal,TEXT("Photographs")) || !Go(TEXT("Photographs"))) return Fail();
             break;
         case 2:
-            if (!At(EFieldPage::Album) || !Menu->HasReviewFocus(0) || !Go(TEXT("Older photographs")) ||
-                !Go(TEXT("Newer photographs")) || !Go(TEXT("Collection")) || Menu->Rows.Num()!=2) return Fail();
+        {
+            if (!At(EFieldPage::Album) || !Menu->HasReviewFocus(0)) return Fail();
+            const auto Pages=Menu->ReviewPages();
+            if (Pages.Current()!=0 || Pages.Last()<2 || Pages.Capacity!=5) return Fail();
+            auto FindPageSlider=[](auto&& Self,SWidget& Node)->SWidget*{
+                if (Node.GetType()==FName(TEXT("SSlider"))) return &Node;
+                auto* Children=Node.GetChildren();
+                for (int32 I=0;Children && I<Children->Num();++I)
+                    if (auto* Found=Self(Self,Children->GetChildAt(I).Get())) return Found;
+                return nullptr;
+            };
+            auto* Slider=FindPageSlider(FindPageSlider,*Menu);
+            if (!Slider || Slider->GetCachedGeometry().GetLocalSize().X<20.) return Fail();
+            auto& Slate=FSlateApplication::Get();
+            const auto Window=Slate.FindWidgetWindow(Slider->AsShared());
+            if (!Window) return Fail();
+            const FVector2D Point=Slider->GetCachedGeometry().GetAbsolutePositionAtCoordinates(FVector2D(.994,.5));
+            const TSet<FKey> Held={EKeys::LeftMouseButton}, Released;
+            const FPointerEvent Down(0,Point,Point,Held,EKeys::LeftMouseButton,0.f,FModifierKeysState());
+            auto Hits=Window->GetHittestGrid().GetBubblePath(Point,0.f,false,Down.GetUserIndex());
+            if (Hits.IsEmpty() || Hits.Last().Widget!=Slider->AsShared()) return Fail();
+            const FWidgetPath Path(MakeArrayView(Hits));
+            const FPointerEvent Up(0,Point,Point,Released,EKeys::LeftMouseButton,0.f,FModifierKeysState());
+            const bool Captured=Slate.RoutePointerDownEvent(Path,Down).IsEventHandled() && Slider->HasMouseCapture() &&
+                Menu->ReviewPages().Current()==0;
+            if (!Slate.RoutePointerUpEvent(Path,Up).IsEventHandled() || !Captured || Slider->HasMouseCapture() ||
+                Menu->ReviewPages().Current()!=Pages.Last() || !Menu->HasReviewFocus(0)) return Fail();
+            break;
+        }
+        case 3:
+        {
+            const auto Pages=Menu->ReviewPages();
+            Shot(TEXT("AlbumEnd"));
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER BROWSE count=%d pages=%d pointerRelease=1"),Pages.Count,Pages.Last()+1);
+            break;
+        }
+        case 4:
+        {
+            const auto Pages=Menu->ReviewPages();
+            Key(EKeys::End);
+            const int32 LastRow=Pages.Visible(Pages.Last())-1;
+            if (!Menu->HasReviewFocus(LastRow)) return Fail();
+            Key(EKeys::PageDown);
+            if (Menu->ReviewPages().Current()!=Pages.Last() || !Menu->HasReviewFocus(LastRow)) return Fail();
+            Key(EKeys::Gamepad_LeftShoulder);
+            if (Menu->ReviewPages().Current()!=Pages.Last()-1 || !Menu->HasReviewFocus(LastRow)) return Fail();
+            Key(EKeys::Gamepad_RightShoulder);
+            if (Menu->ReviewPages().Current()!=Pages.Last() || !Menu->HasReviewFocus(LastRow)) return Fail();
+            Key(EKeys::Home);
+            if (Menu->ReviewPages().Current()!=0 || !Menu->HasReviewFocus(0)) return Fail();
+            Key(EKeys::PageDown);
+            if (Menu->ReviewPages().Current()!=1 || !Menu->HasReviewFocus(0)) return Fail();
+            Key(EKeys::PageUp);
+            if (Menu->ReviewPages().Current()!=0 || !Menu->HasReviewFocus(0) || !Go(TEXT("Older photographs")) ||
+                !Go(TEXT("Newer photographs")) || !Go(TEXT("Collection")) || Menu->Rows.Num()!=2 ||
+                Menu->ReviewPages().Count!=0 || !Focused(EFieldPage::Album,TEXT("Collection"))) return Fail();
             Key(EKeys::Escape);
             Key(EKeys::Escape);
             Key(EKeys::Escape);
@@ -1904,6 +1958,7 @@ bool AWayfinderHUD::ReviewStep(float)
             UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS private library, cancel, page, filter and close"));
             FPlatformMisc::RequestExit(false);
             return false;
+        }
         }
         ++ReviewIndex;
         return true;

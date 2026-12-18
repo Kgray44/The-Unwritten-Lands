@@ -86,6 +86,38 @@ void SWayfinderMenu::CancelRead()
     ReadCancel.Reset();
 }
 
+void SWayfinderMenu::TurnPage(int32 Number,int32 TargetRow)
+{
+    if (Building || !Session->HUD.IsValid() || !Session->HUD->IsFieldMenuOpen() ||
+        Browsing.Last()==0 || Number<0 || Number>Browsing.Last()) return;
+    if (Number==Browsing.Current())
+    {
+        FocusRow(TargetRow);
+        return;
+    }
+    if (Page==EFieldPage::Album) PrintOffset=Number*Browsing.Capacity;
+    else if (Page==EFieldPage::Notes) NotesOffset=Number*Browsing.Capacity;
+    else return;
+    Show(Page,TargetRow);
+}
+
+bool SWayfinderMenu::BrowseKey(FKey Key,bool Repeat)
+{
+    const bool Older=Key==EKeys::PageDown || Key==EKeys::Gamepad_RightShoulder;
+    const bool Newer=Key==EKeys::PageUp || Key==EKeys::Gamepad_LeftShoulder;
+    if (Older || Newer)
+    {
+        const int32 Number=Browsing.Current()+(Older ? 1 : -1);
+        if (!Repeat && Number>=0 && Number<=Browsing.Last())
+            TurnPage(Number,Browsing.MatchRow(Number,Focus));
+    }
+    else if (Key==EKeys::Home) TurnPage(0,Browsing.FirstRow);
+    else if (Key==EKeys::End)
+        TurnPage(Browsing.Last(),Browsing.FirstRow+Browsing.Visible(Browsing.Last())-1);
+    else return false;
+    return true;
+}
+
 void SWayfinderMenu::ReadNotes()
 {
     if (NotesReady || ReadCancel) return;
