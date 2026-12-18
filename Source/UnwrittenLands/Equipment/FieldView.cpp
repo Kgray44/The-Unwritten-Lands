@@ -179,12 +179,12 @@ bool UFieldCamera::Acquire(AHorizonController& PC)
     if (!PC.PlayerCameraManager || Trial.IsValid()) return false;
     CanvasOwner=GetWorld()->GetGameViewport();
     if (!CanvasOwner.IsValid()) return false;
-    BeforeHUD=CanvasOwner->OnBeginDraw().AddUObject(this,&UFieldCamera::BeginFinderFrame);
-    AfterHUD=CanvasOwner->OnEndDraw().AddUObject(this,&UFieldCamera::EndFinderFrame);
 #if WITH_EDITOR
     StartLightProbe();
 #endif
-    if (FParse::Param(FCommandLine::Get(),TEXT("FreeGaze"))) return Gaze(PC,true);
+    BeforeHUD=CanvasOwner->OnBeginDraw().AddUObject(this,&UFieldCamera::BeginFinderFrame);
+    AfterHUD=CanvasOwner->OnEndDraw().AddUObject(this,&UFieldCamera::EndFinderFrame);
+    if (AHorizonController::FieldTrial()) return Gaze(PC,true);
     RestoreThird=!PC.LocalWalkState().bFirstPerson;
     if (RestoreThird) PC.ToggleView();
     if (!PC.LocalWalkState().bFirstPerson) { RestoreThird=false; return false; }
