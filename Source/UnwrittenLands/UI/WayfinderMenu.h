@@ -4,6 +4,7 @@
 #include "Containers/Ticker.h"
 #include "WayfinderPreferences.h"
 #include "Widgets/SCompoundWidget.h"
+#include <atomic>
 
 enum class EFieldPage : uint8
 {
@@ -23,6 +24,9 @@ struct FFieldRow
     FString Hint;
     TFunction<FText()> Check;
     bool RequiresConsent=false;
+    // Percentage rows share one draft between the slider and the keys.
+    int32* Percent=nullptr;
+    int32 MinPercent=0, MaxPercent=100;
 };
 
 class FWayfinderSession
@@ -67,6 +71,8 @@ public:
     void Choose(int32 Index);
     void Step(int32 Direction);
     void FocusRow(int32 Index);
+    bool ReadingFiles() const { return ReadCancel.IsValid(); }
+    const FString& LatestEntry() const { return Latest; }
 #if WITH_EDITOR
     bool HasReviewFocus(int32 Index) const;
 #endif
@@ -115,7 +121,26 @@ private:
     int32 GazePage = 0;
     int32 CameraRow = 0, ResponseRow = 0;
     FWayfinderOptions Draft;
+    const FWayfinderOptions& ReadingOptions() const;
     void Settings();
+    void Percent(FString Label, int32& Value, int32 Min=0, int32 Max=100);
+    void FieldOfView();
+    void Accessibility();
+    void QuickSettings();
+    bool InSettings() const;
+    bool HasChanges() const;
+    void SwitchSection(int32 Section);
+    void MoveSection(int32 Direction);
+    void NavigateBack();
+    void ChangeCameraPage(int32 Target);
+    template<typename T=FreeGaze::FCameraOptions>
+    static constexpr int32 CameraTabCount() { return requires(T Item){ Item.RunPercent; } ? 5 : 4; }
+    void LeaveSettings(TFunction<void()> Leave);
+    TArray<FFieldRow> Sections;
+    int32 SectionForPage() const;
+    bool Discarding=false;
+    TSharedPtr<class STextBlock> ChangeStatus;
+    void ComposeSettings();
     void OptionsPage();
     void Keybinds();
     void CaptureBinding(FKey Physical);
@@ -140,7 +165,7 @@ private:
     void UpdateReadout();
     EActiveTimerReturnType RefreshReadout(double, float, uint32 Revision);
     TArray<TSharedPtr<class STextBlock>> MeterWidgets;
-    int32 PropertyOffset = 0;
+    int32 PropertyPage = 0;
     FString Feedback;
     void Reopen(FString Message);
     int32 Category = 0;
@@ -167,6 +192,15 @@ public:
     void Cleanup();
 private:
     void Notes();
+    void ReadNotes();
+    void CancelRead();
+    TSharedPtr<std::atomic<bool>,ESPMode::ThreadSafe> ReadCancel;
+    TArray<FString> NoteFiles;
+    FString Latest;
+    bool NotesReady=false, LimitedNotes=false;
+    void Journal();
+    int32 JournalRow=0;
+    TSharedPtr<SWidget> Folio;
     void ComposeEditor(const TSharedRef<class SVerticalBox>& Book);
     void SaveNote();
     void Album();

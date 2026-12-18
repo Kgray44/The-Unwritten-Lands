@@ -2,6 +2,7 @@
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SSlider.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScaleBox.h"
@@ -133,11 +134,19 @@ private:
 };
 }
 
+const FWayfinderOptions& SWayfinderMenu::ReadingOptions() const
+{
+    const auto SourcePage=Page==EFieldPage::Confirm && Discarding ? ReturnTo : Page;
+    return SourcePage==EFieldPage::Interface || SourcePage==EFieldPage::Settings ? Draft : Session->Preferences->Options;
+}
+
 void SWayfinderMenu::Compose()
 {
     using namespace Wayfinder;
+    ChangeStatus.Reset();
+    if (InSettings()) { ComposeSettings(); return; }
     const auto* HUD = Session->HUD.Get();
-    const auto& Options = Page == EFieldPage::Interface ? Draft : Session->Preferences->Options;
+    const auto& Options=ReadingOptions();
     const auto Ivory = Options.HighContrast ? FLinearColor::White : HUD->Paper;
     const auto Brass = HUD->Brass;
     const float Scale = Options.Scale / 100.f;
@@ -170,9 +179,10 @@ void SWayfinderMenu::Compose()
         + SHorizontalBox::Slot().Padding(18,0).VAlign(VAlign_Center)
         [ SNew(STextBlock).Text(FText::FromString(Kicker)).Font(Type("Bold", 11, 195)).ColorAndOpacity(Brass) ]
     ];
-    Book->AddSlot().AutoHeight().Padding(0,12,0,2)
-    [ SNew(STextBlock).Text(FText::FromString(Page == EFieldPage::Home ? TEXT("T H E") : TEXT("F I E L D    B O O K")))
-        .Font(Type("Regular", 12, 145)).ColorAndOpacity(Muted) ];
+    if (Page==EFieldPage::Home)
+        Book->AddSlot().AutoHeight().Padding(0,12,0,2)
+        [ SNew(STextBlock).Text(FText::FromString(TEXT("T H E")))
+            .Font(Type("Regular",12,145)).ColorAndOpacity(Muted) ];
     Book->AddSlot().AutoHeight().Padding(0,0,0,10)
     [ SNew(SBox).HeightOverride(67)[ SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
         .StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left)
@@ -209,10 +219,12 @@ void SWayfinderMenu::Compose()
                     [ SNew(STextBlock).Font(Type("Regular",19)).ColorAndOpacity(Brass)
                         .Text(FText::FromString(Direction > 0 ? TEXT("›") : TEXT("‹"))) ] ];
         };
-        const bool Section=Page==EFieldPage::Settings && (I==3 || I==7);
+        const bool Section=(Page==EFieldPage::Home && (Row.Label==TEXT("Settings") || Row.Label==TEXT("Journey Together"))) ||
+            (Page==EFieldPage::Journal && Row.Label==TEXT("Save this spot"));
         Book->AddSlot().AutoHeight().Padding(0,Section ? 12.f : 0.f,0,0)
         [
-            SNew(SBox).HeightOverride(Page==EFieldPage::Settings ? 44.f : 47.f)
+            SNew(SBox).HeightOverride(47.f)
+            .Visibility(Page==EFieldPage::Home && !Row.Execute ? EVisibility::Collapsed : EVisibility::Visible)
             [
                 SNew(SButton).IsFocusable(false).ButtonStyle(&Flat).ContentPadding(0)
                 .HAlign(HAlign_Fill).VAlign(VAlign_Fill).Visibility(Row.Execute ? EVisibility::Visible : EVisibility::HitTestInvisible)
@@ -263,7 +275,16 @@ void SWayfinderMenu::Compose()
             SNew(SBox).WidthOverride(570).MinDesiredHeight(875.f / Scale).Padding(FMargin(62,26,52,26))
                 .VAlign(VAlign_Center)[ Book ]
         ];
-    if (Page==EFieldPage::Print && PrintImage)
+    if (Folio)
+    {
+        const auto Navigation=Content;
+        Content=SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().FillWidth(.40f*Scale)[ Navigation ]
+            + SHorizontalBox::Slot().FillWidth(1.f-.40f*Scale).Padding(14,36,58,36)
+            [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+                [ SNew(SBox).WidthOverride(640).HeightOverride(660)[ Folio.ToSharedRef() ] ] ];
+    }
+    else if (Page==EFieldPage::Print && PrintImage)
     {
         // Reserve real layout space for each side so the photograph cannot
         // cover the controls on a narrow viewport or at large interface sizes.
@@ -281,5 +302,246 @@ void SWayfinderMenu::Compose()
         + SOverlay::Slot()[ SNew(SShading, Options.HighContrast ? FLinearColor::Black : HUD->SlateSea, Scale, Page==EFieldPage::Print && PrintImage.IsValid())
             .Visibility(EVisibility::HitTestInvisible) ]
         + SOverlay::Slot()[ Content ]
+    ];
+}
+
+void SWayfinderMenu::ComposeSettings()
+{
+    using namespace Wayfinder;
+    const auto* HUD=Session->HUD.Get();
+    const bool Overview=Page==EFieldPage::Settings;
+    const auto& Options=ReadingOptions();
+    const auto Ivory=Options.HighContrast ? FLinearColor::White : HUD->Paper;
+    const auto Sea=Options.HighContrast ? FLinearColor::Black : HUD->SlateSea;
+    const auto Brass=HUD->Brass;
+    const auto Muted=Options.HighContrast ? Ivory : FLinearColor::FromSRGBColor(FColor(182,207,209));
+    const auto Line=FLinearColor(Brass.R,Brass.G,Brass.B,.32f);
+    const auto Tint=FLinearColor(Brass.R,Brass.G,Brass.B,.11f);
+    const auto* White=FCoreStyle::Get().GetBrush("WhiteBrush");
+    const auto& Flat=FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder");
+    const uint32 Version=Generation;
+    const int32 Active=SectionForPage();
+    const int32 Cut=Overview ? Sections.Num() : 0;
+    const int32 Count=Sections.Num()-1;
+    const float RowHeight=Options.Scale>=130 ? 37.f : Options.Scale>=115 ? 41.f : 46.f;
+    Editor.Reset();
+    Highlights.SetNum(Rows.Num());
+    Markers.SetNum(Rows.Num());
+    Names.SetNum(Rows.Num());
+    auto Rule=[&](){
+        return SNew(SBox).HeightOverride(1)[ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Line).Padding(0) ];
+    };
+    auto Caption=[&](const FString& Text){
+        return SNew(STextBlock).Text(FText::FromString(Text)).Font(Type("Bold",10,145)).ColorAndOpacity(Muted);
+    };
+    // Stable, named destinations. Rebuilds may happen between press and
+    // release, so an old button must never act on a new row at that index.
+    auto Link=[&](const FString& Label,bool Selected,TFunction<void()> Go,bool Small=false){
+        return SNew(SButton).IsFocusable(false).ButtonStyle(&Flat).ContentPadding(0)
+            .HAlign(HAlign_Fill).VAlign(VAlign_Fill)
+            .OnClicked_Lambda([this,Version,Go]{
+                if (Version==Generation) Go();
+                return FReply::Handled();
+            })
+            [
+                SNew(SBorder).BorderImage(White).BorderBackgroundColor(Selected ? Tint : FLinearColor::Transparent)
+                .Padding(FMargin(Small ? 4.f : 16.f,0)).VAlign(VAlign_Center)
+                .HAlign(Small ? HAlign_Center : HAlign_Left)
+                [ SNew(STextBlock).Text(FText::FromString(Label)).Font(Type(Selected ? "Bold" : "Regular",Small ? 13 : 16))
+                    .ColorAndOpacity(Selected ? Brass : Ivory) ]
+            ];
+    };
+    auto Item=[&](int32 I,bool Side=false,bool Command=false)->TSharedRef<SWidget>{
+        const auto& Row=Rows[I];
+        const bool Slider=Row.Percent!=nullptr;
+        const bool Primary=Command && Row.Label==TEXT("Apply");
+        const bool Enabled=!!Row.Execute;
+        const bool Toggle=Row.Value==TEXT("On") || Row.Value==TEXT("Off");
+        auto Arrow=[&,I](int32 Direction)->TSharedRef<SWidget>{
+            if (!Row.Change) return SNullWidget::NullWidget;
+            return SNew(SBox).WidthOverride(36)
+            [ SNew(SButton).IsFocusable(false).ButtonStyle(&Flat).ContentPadding(0)
+                .HAlign(HAlign_Center).VAlign(VAlign_Center)
+                .OnClicked_Lambda([this,I,Version,Direction]{
+                    if (Version==Generation && Rows.IsValidIndex(I) && Rows[I].Change)
+                    {
+                        FocusRow(I);
+                        auto Change=Rows[I].Change;
+                        Change(Direction);
+                    }
+                    return FReply::Handled();
+                })
+                [ SNew(STextBlock).Font(Type("Regular",21)).ColorAndOpacity(Brass)
+                    .Text(FText::FromString(Direction>0 ? TEXT("›") : TEXT("‹"))) ] ];
+        };
+        TSharedPtr<STextBlock> LocalValue;
+        auto& Value=Page==EFieldPage::Performance ? MeterWidgets.AddDefaulted_GetRef() : LocalValue;
+        const auto ValueLabel=SAssignNew(Value,STextBlock).Font(Type("Regular",14))
+            .Text(FText::FromString(Side ? FString() : Row.Value))
+            .ColorAndOpacity(Toggle && Row.Value==TEXT("On") ? Brass : Muted);
+        TSharedRef<SWidget> Track=SNullWidget::NullWidget;
+        if (Slider)
+        {
+            Track=SNew(SBox).WidthOverride(168)
+                [ SNew(SSlider).IsFocusable(false).SliderHandleColor(Brass).SliderBarColor(Muted)
+                    .MinValue(Row.MinPercent).MaxValue(Row.MaxPercent).StepSize(5.f).MouseUsesStep(true)
+                    .Value(*Row.Percent<0 ? 100.f : float(*Row.Percent))
+                    .OnMouseCaptureBegin_Lambda([this,I,Version]{ if (Version==Generation) FocusRow(I); })
+                    .OnValueChanged_Lambda([this,I,Version,ValueLabel](float Position){
+                        if (Version!=Generation || !Rows.IsValidIndex(I)) return;
+                        auto& Current=Rows[I];
+                        const int32 V=FMath::Clamp(FMath::RoundToInt(Position/5.f)*5,Current.MinPercent,Current.MaxPercent);
+                        *Current.Percent=V;
+                        Current.Value=FString::Printf(TEXT("%d%%"),V);
+                        ValueLabel->SetText(FText::FromString(Current.Value));
+                        if (ChangeStatus) ChangeStatus->SetText(HasChanges() ? FText::FromString(TEXT("Unapplied changes")) : FText::GetEmpty());
+                    }) ];
+        }
+        return SNew(SBox).HeightOverride(RowHeight)
+        [
+            SNew(SButton).IsFocusable(false).ButtonStyle(&Flat).ContentPadding(0)
+            .Visibility(Enabled ? EVisibility::Visible : EVisibility::HitTestInvisible)
+            .HAlign(HAlign_Fill).VAlign(VAlign_Fill)
+            .OnHovered_Lambda([this,I,Version]{ if (Version==Generation) FocusRow(I); })
+            .OnClicked_Lambda([this,I,Version]{
+                if (Version==Generation) Choose(I);
+                return FReply::Handled();
+            })
+            [
+                SNew(SBorder).BorderImage(White).Padding(0).BorderBackgroundColor(Primary ? Tint : FLinearColor::Transparent)
+                [
+                    SAssignNew(Highlights[I],SBorder).BorderImage(White).BorderBackgroundColor(FLinearColor::Transparent)
+                    .Padding(FMargin(8,0,Row.Change ? 0 : 13,0)).VAlign(VAlign_Center)
+                    [
+                        SNew(SHorizontalBox)
+                        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+                        [ SNew(SBox).WidthOverride(19)
+                            [ SAssignNew(Markers[I],STextBlock).Font(Type("Regular",11)).ColorAndOpacity(Brass) ] ]
+                        + SHorizontalBox::Slot().VAlign(VAlign_Center)
+                        [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
+                            .HAlign(Command ? HAlign_Center : HAlign_Left)
+                            [ SAssignNew(Names[I],STextBlock).Font(Type(Primary ? "Bold" : "Regular",16))
+                                .Text(FText::FromString(Row.Label)).ColorAndOpacity(Enabled ? Ivory : Muted) ] ]
+                        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8,0)[ Track ]
+                        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Arrow(-1) ]
+                        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+                        [ SNew(SBox).MinDesiredWidth(Slider ? 62.f : 0.f).HAlign(HAlign_Center)[ ValueLabel ] ]
+                        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Arrow(1) ]
+                    ]
+                ]
+            ]
+        ];
+    };
+
+    const auto Rail=SNew(SVerticalBox);
+    const auto Body=SNew(SVerticalBox);
+    const auto Commands=SNew(SHorizontalBox);
+    Rail->AddSlot().AutoHeight().Padding(0,0,0,15)
+    [ SNew(SHorizontalBox)
+        + SHorizontalBox::Slot().AutoWidth()[ SNew(SRose,Brass) ]
+        + SHorizontalBox::Slot().Padding(14,0,0,0).VAlign(VAlign_Center)
+            [ SNew(STextBlock).Text(FText::FromString(TEXT("Settings"))).Font(Type("Light",29)).ColorAndOpacity(Ivory) ] ];
+    Rail->AddSlot().AutoHeight()[ Rule() ];
+    Rail->AddSlot().AutoHeight().Padding(0,10,0,0)
+    [ SNew(SBox).HeightOverride(RowHeight)
+        [ Link(TEXT("Quick settings"),Overview,[this]{ if (Page==EFieldPage::Settings) FocusRow(Sections.Num()); else SwitchSection(INDEX_NONE); }) ] ];
+    for (int32 I=0; I<Count; ++I)
+    {
+        if (I==0 || I==3 || I==7)
+            Rail->AddSlot().AutoHeight().Padding(14,Options.Scale>=130 ? 9.f : 17.f,0,5)
+            [ Caption(I==0 ? TEXT("SOUND & PICTURE") : I==3 ? TEXT("PLAY & ACCESS") : TEXT("DEVELOPMENT")) ];
+        if (Overview) Rail->AddSlot().AutoHeight()[ Item(I,true) ];
+        else
+        {
+            const bool Selected=Active==I;
+            const bool Enabled=!!Sections[I].Execute;
+            Rail->AddSlot().AutoHeight()
+            [ SNew(SBox).HeightOverride(RowHeight).IsEnabled(Enabled)
+                [ SNew(SHorizontalBox)
+                    + SHorizontalBox::Slot().AutoWidth()
+                    [ SNew(SBox).WidthOverride(3)
+                        [ SNew(SBorder).BorderImage(White).Padding(0).BorderBackgroundColor(Selected ? Brass : FLinearColor::Transparent) ] ]
+                    + SHorizontalBox::Slot()
+                    [ Link(Sections[I].Label,Selected,[this,I]{ SwitchSection(I); }) ] ] ];
+        }
+    }
+    Rail->AddSlot().FillHeight(1)[ SNullWidget::NullWidget ];
+    Rail->AddSlot().AutoHeight().Padding(0,10)[ Rule() ];
+    if (Overview) Rail->AddSlot().AutoHeight()[ Item(Count,true) ];
+    else Rail->AddSlot().AutoHeight()
+        [ SNew(SBox).HeightOverride(RowHeight)[ Link(TEXT("Back to menu"),false,[this,Count]{ SwitchSection(Count); }) ] ];
+
+    const bool CameraTabs=Page==EFieldPage::Camera && FWayfinderOptions::GazeTrial();
+    const bool GraphicsTabs=Page==EFieldPage::Graphics;
+    const FString Heading=Overview ? TEXT("Quick settings") : CameraTabs ? TEXT("Camera") : Title;
+    const FString SectionLabel=Overview ? TEXT("OVERVIEW") : Sections[Active].Label.ToUpper();
+    Body->AddSlot().AutoHeight().Padding(0,2,0,15)
+    [
+        SNew(SBox).HeightOverride(70)
+        [ SNew(SVerticalBox)
+            + SVerticalBox::Slot().AutoHeight()[ Caption(!Overview && Heading!=Sections[Active].Label ? SectionLabel : TEXT("WINDWARD")) ]
+            + SVerticalBox::Slot().Padding(0,3,0,0)
+            [ SNew(SHorizontalBox)
+                + SHorizontalBox::Slot().VAlign(VAlign_Center)
+                [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left)
+                    [ SNew(STextBlock).Text(FText::FromString(Heading)).Font(Type("Light",29)).ColorAndOpacity(Ivory) ] ]
+                + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+                [ SAssignNew(ChangeStatus,STextBlock).Font(Type("Regular",13)).ColorAndOpacity(Brass)
+                    .Text(HasChanges() ? FText::FromString(TEXT("Unapplied changes")) : FText::GetEmpty()) ] ] ]
+    ];
+    Body->AddSlot().AutoHeight()[ Rule() ];
+    if (CameraTabs || GraphicsTabs)
+    {
+        const auto Tabs=SNew(SHorizontalBox);
+        const TCHAR* CameraNames[]={TEXT("View"),TEXT("Movement"),TEXT("First person"),TEXT("Response"),TEXT("Stride")};
+        const TCHAR* GraphicsNames[]={TEXT("Scene"),TEXT("Detail")};
+        const int32 N=CameraTabs ? CameraTabCount() : UE_ARRAY_COUNT(GraphicsNames);
+        for (int32 I=0; I<N; ++I)
+            Tabs->AddSlot().Padding(1,0)
+            [ Link(CameraTabs ? CameraNames[I] : GraphicsNames[I],(CameraTabs ? GazePage : QualityPage)==I,
+                [this,I,CameraTabs]{
+                    if (CameraTabs) ChangeCameraPage(I);
+                    else { QualityPage=I; Show(Page); }
+                },true) ];
+        Body->AddSlot().AutoHeight().Padding(0,9,0,0)[ SNew(SBox).HeightOverride(38)[ Tabs ] ];
+    }
+    const auto Controls=SNew(SVerticalBox);
+    for (int32 I=Cut; I<Rows.Num(); ++I)
+    {
+        const FString& Label=Rows[I].Label;
+        const bool Command=Label==TEXT("Apply") || Label==TEXT("Cancel") || Label==TEXT("Back");
+        if (Command) Commands->AddSlot().AutoWidth().Padding(6,0)[ SNew(SBox).WidthOverride(146)[ Item(I,false,true) ] ];
+        else Controls->AddSlot().AutoHeight()[ Item(I) ];
+    }
+    Body->AddSlot().AutoHeight().Padding(0,12,0,12)[ Controls ];
+    Body->AddSlot().FillHeight(1)[ SNullWidget::NullWidget ];
+    Body->AddSlot().AutoHeight().Padding(0,7,0,10)
+    [ SNew(SBox).MinDesiredHeight(68)
+        [ SAssignNew(Description,STextBlock).Text(FText::FromString(Detail)).WrapTextAt(628).LineHeightPercentage(1.14f)
+            .Font(Type("Regular",14)).ColorAndOpacity(Muted) ] ];
+    Body->AddSlot().AutoHeight().Padding(0,0,0,10)[ Rule() ];
+    Body->AddSlot().AutoHeight().HAlign(HAlign_Right)[ SNew(SBox).HeightOverride(46)[ Commands ] ];
+    const auto Spread=SNew(SHorizontalBox)
+        + SHorizontalBox::Slot().AutoWidth()[ SNew(SBox).WidthOverride(265)[ Rail ] ]
+        + SHorizontalBox::Slot().AutoWidth().Padding(25,0)
+        [ SNew(SBox).WidthOverride(1)[ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Line).Padding(0) ] ]
+        + SHorizontalBox::Slot()[ Body ];
+    const float Scale=Options.Scale/100.f;
+    ChildSlot
+    [
+        SNew(SOverlay)
+        + SOverlay::Slot()[ SNew(SShading,Sea,2.04f*Scale,false).Visibility(EVisibility::HitTestInvisible) ]
+        + SOverlay::Slot()
+        [
+            SNew(SScaleBox).Stretch(EStretch::ScaleToFit).HAlign(HAlign_Left).VAlign(VAlign_Center)
+            [ SNew(SBox).WidthOverride(1060).MinDesiredHeight(870.f/Scale).Padding(FMargin(61,22,53,22)).VAlign(VAlign_Center)
+                [ SNew(SVerticalBox)
+                    + SVerticalBox::Slot().AutoHeight()[ SNew(SBox).MinDesiredHeight(676.f/Scale)[ Spread ] ]
+                    + SVerticalBox::Slot().AutoHeight().Padding(0,24,0,0)
+                    [ SNew(STextBlock).Font(Type("Regular",12)).ColorAndOpacity(Muted)
+                        .Text(FText::FromString(CameraTabs
+                            ? TEXT("PgUp / PgDn   Category        [  ]   Camera tab        ← →   Adjust        Enter / A   Select        Esc / B   Back")
+                            : TEXT("PgUp / PgDn   or   LB / RB   Category        ↑ ↓   Move        ← →   Adjust        Enter / A   Select        Esc / B   Back"))) ] ] ]
+        ]
     ];
 }

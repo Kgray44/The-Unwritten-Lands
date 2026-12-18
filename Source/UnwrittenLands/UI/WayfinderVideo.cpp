@@ -147,6 +147,7 @@ void SWayfinderMenu::FinishPreview(bool Keep)
 
 void SWayfinderMenu::Cleanup()
 {
+    CancelRead();
     if (Page == EFieldPage::Lens || Page == EFieldPage::Frame) LeaveLens();
     if (PreviewDisplay) FinishPreview(false);
     FTSTicker::RemoveTicker(RequestTimer);
