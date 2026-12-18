@@ -174,10 +174,18 @@ def material(stone):
 
 
 def lod_sizes(name):
+    if name not in NAMES and name not in Bloom.SLOTS:
+        import BeachArt
+        if name in BeachArt.NAMES:
+            return [1., .092]
     return list(Bloom.LEVELS) if name in Bloom.SLOTS else Flora.lod_sizes(name)
 
 
 def model(name, level):
+    if name not in NAMES and name not in Bloom.SLOTS:
+        import BeachArt
+        if name in BeachArt.NAMES:
+            return BeachArt.model(name, level)
     return (Bloom if name in Bloom.SLOTS else Flora).model(name, level)
 
 
