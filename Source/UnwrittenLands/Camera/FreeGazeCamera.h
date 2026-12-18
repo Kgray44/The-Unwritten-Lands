@@ -185,6 +185,8 @@ private:
     FreeGaze::FEyeMotion EyeMotion;
     FreeGaze::FShoulderMotion ShoulderMotion;
     FRotator PreviousAim = FRotator::ZeroRotator;
+    double PairWeight = 0.;
+    FVector PairCentre = FVector::ZeroVector;
     double ArmCm = 325., Sprint = 0., NearBlend = 0., LeanRoom = 0.;
     FGazeLensSample RenderedOptics, PriorLens;
     FreeGaze::FBlend Exchange;

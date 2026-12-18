@@ -225,6 +225,8 @@ void UFreeGazeCamera::Discontinuity()
     if (bPresentation) Present(Arm.IsValid() && Arm->TargetArmLength<=.01f);
     bPresentation = false;
     bNearBody = false;
+    PairWeight=0.;
+    PairCentre=FVector::ZeroVector;
     Ahead = ThirdSocket = FVector::ZeroVector;
     ArmCm = 325.;
     EyeMotion = {};
@@ -494,21 +496,51 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
 #endif
     const double Pullback = ShoulderMotion.Pullback(Distance);
     const double Sway = ShoulderMotion.Sway(Distance);
-    const double BoomLength = Distance+Pullback;
+    // A deliberate side orbit can frame both participants without
+    // taking over either player's aim or turning their character.
+    FVector Companion = FVector::ZeroVector;
+    double Together=0.;
+    if (bHeld && !Entering && !Snap && Expression.IsValid() && HorizontalRate>0.)
+    {
+        const auto& State=Expression->Expression;
+        const bool Greeting=State.Gesture==EExplorerGesture::Handshake ||
+            State.Gesture==EExplorerGesture::HighFive || State.Gesture==EExplorerGesture::Greeting;
+        if (Greeting && IsValid(State.Partner.Get()) && State.Partner!=Pawn &&
+            State.Partner->GetWorld()==Pawn->GetWorld())
+        {
+            const FVector Separation=State.Partner->GetActorLocation()-Here;
+            if (Separation.SizeSquared2D()>FMath::Square(40.) && Separation.SizeSquared()<FMath::Square(210.))
+            {
+                const FVector ViewForward=FRotator(0.,Aim.Yaw,0.).Vector();
+                const double Alignment=FMath::Abs(FVector::DotProduct(Separation.GetSafeNormal2D(),ViewForward));
+                Together=1.-FMath::SmoothStep(.25,.73,Alignment);
+                Companion=.5*Separation;
+            }
+        }
+    }
+    if (Together>0. || PairWeight>0.)
+    {
+        const double Join=Snap ? 1. : Ease;
+        PairWeight+=Join*(Together-PairWeight);
+        PairCentre+=Join*(Companion*Together-PairCentre);
+        if (Together==0. && PairWeight<.0001) { PairWeight=0.; PairCentre=FVector::ZeroVector; }
+    }
+    const double FollowDistance=Distance+Pullback;
+    const double BoomLength = FMath::Lerp(FollowDistance,FMath::Min(FollowDistance,205.),PairWeight);
     const FVector PrimaryStart = Boom->GetComponentLocation()+Boom->TargetOffset;
     FVector Start = PrimaryStart;
     // An upward aim places the shoulder below the feet. Rotate the boom
     // toward level before closing the radius so it cannot cross the abdomen.
     // Frame the lowered torso in third person without relocating the capsule.
-    const double PivotLift=PivotHeightCm-.62*Drop;
-    const double DropRoom = PrimaryStart.Z-Here.Z+Offset.Z+PivotLift+
+    const double PivotLift=FMath::Lerp(double(PivotHeightCm),12.,PairWeight)-.62*Drop;
+    const double DropRoom = PrimaryStart.Z-Here.Z+Offset.Z+PivotLift+PairCentre.Z+
         Pawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-45.;
     const double LimitedPitch = FreeGaze::ArmPitch(Aim.Pitch,DropRoom,BoomLength);
-    const FVector Pivot = PrimaryStart + Offset + Ahead + FVector::UpVector*PivotLift;
+    const FVector Pivot = PrimaryStart + PairCentre + Offset + Ahead + FVector::UpVector*PivotLift;
     const auto ThirdAt = [&](double Body, double Pitch, double Yaw)
     {
         const FRotator Bearing(FreeGaze::PitchAtWeight(Pitch,Body),Yaw,0.);
-        return Pivot+Bearing.RotateVector(ThirdSocket+FVector(-BoomLength,FramedShoulder+Sway,0.));
+        return Pivot+Bearing.RotateVector(ThirdSocket+FVector(-BoomLength,(1.-PairWeight)*(FramedShoulder+Sway),0.));
     };
     const FVector Third = ThirdAt(EyeWeight,LimitedPitch,Aim.Yaw);
     const auto* Gear = Outfit.Get();
@@ -621,11 +653,12 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
             Right = Level.RotateVector(FVector::RightVector);
             if (FramingState)
             {
-                const double ArmLength = Distance+FramingState->Pullback(Distance);
+                const double FullLength=Distance+FramingState->Pullback(Distance);
+                const double ArmLength=FMath::Lerp(FullLength,FMath::Min(FullLength,205.),PairWeight);
                 const double Angle = FreeGaze::ArmPitch(Direction->Pitch,DropRoom,ArmLength);
                 const FRotator Bearing(FreeGaze::PitchAtWeight(Angle,Body),Direction->Yaw,0.);
                 ArmPose = Pivot+Bearing.RotateVector(ThirdSocket+FVector(-ArmLength,
-                    FramedShoulder+FramingState->Sway(Distance),0.));
+                    (1.-PairWeight)*(FramedShoulder+FramingState->Sway(Distance)),0.));
             }
             else ArmPose = ThirdAt(Body,FreeGaze::ArmPitch(Direction->Pitch,DropRoom,BoomLength),Direction->Yaw);
             EyePose += (Facing-Forward)*Reach;
