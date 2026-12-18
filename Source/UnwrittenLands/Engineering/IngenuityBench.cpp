@@ -238,7 +238,8 @@ void AIngenuityBench::MakeParts()
     Lower=Tank(70,-110,0);
     Piece({0,-126,150},{12,12,22},Brass,true,AlongY);
     GateHandle=Pivot({-60,-128,124});
-    Piece({0,0,0},{5,30,5},Red,true,AlongY,GateHandle);
+    // Cylinder length is local Z before the roll onto the Y axis.
+    Piece({0,0,0},{5,5,30},Red,true,AlongY,GateHandle);
     Piece({12,0,0},{4,4,25},Brass,true,AlongX,GateHandle);
 
     Stage=2;
@@ -349,6 +350,7 @@ void AIngenuityBench::Present()
     if (Rig.Parts!=Shown)
     {
         Shown=Rig.Parts;
+        GateHandle->SetVisibility(Shown>=1);
         for (int I=1; I<=4; ++I)
             for (auto* C : Groups[I]) C->SetVisibility(I<=Shown);
         Marker->SetVisibility(Shown<4);

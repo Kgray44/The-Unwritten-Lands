@@ -31,7 +31,7 @@ def audit(text):
     require(float(a) == float(b) > 0 and match == "1", "hidden state")
     prior = -1
     events = {}
-    for key in ("Build", "90", "105", "120", "135", "150", "165", "Lift", "Charge",
+    for key in ("Build", "185", "200", "215", "230", "245", "260", "Lift", "Top", "Charge",
                 "Lamp", "Pump", "Saw", "Stall", "LowGear"):
         token = f"INGENUITY {key} parts="
         at = text.find(token)
@@ -43,10 +43,12 @@ def audit(text):
         require(abs(row["residual_J"]) < 1e-7 and 0 <= row["upper_L"] <= 1000, f"{key} closure")
         require(row["parts"] == (2 if key == "Build" else 4), f"{key} stage")
         events[key] = row
-    lift = [events[k] for k in ("90", "105", "120", "135", "150", "165", "Lift")]
+    lift = [events[k] for k in ("185", "200", "215", "230", "245", "260", "Lift", "Top")]
     require(all(y["h_m"] > x["h_m"] and y["upper_L"] < x["upper_L"]
                 for x,y in zip(lift, lift[1:])), "moving load")
     require(.48 < events["Lift"]["h_m"] < .53 and events["Lift"]["gate"] == 4, "lift")
+    require(events["Top"]["h_m"] == 1.5 and events["Top"]["rad_s"] == 0 and
+            events["Charge"]["h_m"] == 1.5, "upper stop and ratchet")
     charge, lamp, pump, saw = [events[k] for k in ("Charge", "Lamp", "Pump", "Saw")]
     require([e["mode"] for e in (charge, lamp, pump, saw)] == [1, 2, 3, 4], "switch")
     require(charge["cell_J"] > lamp["cell_J"] > pump["cell_J"] > saw["cell_J"] >= 0, "depletion")

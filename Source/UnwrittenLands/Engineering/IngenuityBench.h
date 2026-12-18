@@ -90,6 +90,7 @@ public:
     FString Notice;
     bool Inspect=true;
 private:
+    float NoticeLeft=0.f;
     TArray<uint8> Checkpoint;
     int Pad=0;
     int SavedPad=0;

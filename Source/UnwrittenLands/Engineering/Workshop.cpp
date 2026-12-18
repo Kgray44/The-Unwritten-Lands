@@ -76,6 +76,7 @@ bool AIngenuityPlayer::InputKey(const FInputKeyEventArgs& Params)
 {
     using Ingenuity::Action;
     if (!Bench || Params.Event!=IE_Pressed) return Super::InputKey(Params);
+    NoticeLeft=1.5f;
     const FKey K=Params.Key;
     TOptional<Action> Op;
     if (K==EKeys::Enter) Op=Action::Snap;
@@ -126,6 +127,7 @@ bool AIngenuityPlayer::InputKey(const FInputKeyEventArgs& Params)
 void AIngenuityPlayer::PlayerTick(float Seconds)
 {
     Super::PlayerTick(Seconds);
+    if (!Notice.IsEmpty() && (NoticeLeft-=Seconds)<=0.f) Notice.Reset();
 #if WITH_EDITOR
     static const bool Automated=FParse::Param(FCommandLine::Get(),TEXT("IngenuityReview")) &&
         FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) &&
@@ -155,13 +157,13 @@ void AIngenuityPlayer::Review()
     };
     ++Frame;
     if (!M.Valid()) Failed=true;
-    if (Frame>515 && Frame<=755)
+    if (Frame>1055 && Frame<=1295)
     {
         // One observer, then two, reading the same offscreen authority.
         Ingenuity::FInspection A,B;
         A.Describe(M,Bench->WindSample());
         if (A.Rows.Num()!=19) Failed=true;
-        if (Frame>635)
+        if (Frame>1175)
         {
             B.Describe(M,Bench->WindSample());
             if (A.Rows.Num()!=B.Rows.Num()) Failed=true;
@@ -169,7 +171,7 @@ void AIngenuityPlayer::Review()
                 if (A.Rows[I].Value!=B.Rows[I].Value) Failed=true;
         }
     }
-    if (Frame>=20 && Frame<=512 && Frame%4==0 &&
+    if (Frame>=20 && Frame<=1052 && Frame%4==0 &&
         FParse::Param(FCommandLine::Get(),TEXT("IngenuityMotion")) &&
         !FScreenshotRequest::IsScreenshotRequested())
     {
@@ -189,71 +191,75 @@ void AIngenuityPlayer::Review()
         }
         UE_LOG(LogTemp,Display,TEXT("INGENUITY frame step %.8f"),GetWorld()->GetDeltaSeconds());
         Tap(EKeys::Left); Tap(EKeys::Enter); break;
-    case 22: Tap(EKeys::Enter); break;
-    case 28: Capture(TEXT("Build")); Tap(EKeys::Up); if (M.Gate) Failed=true; break;
-    case 33: case 40: Tap(EKeys::Enter); break;
-    case 45: Tap(EKeys::K); for (int N=0;N<4;++N) Tap(EKeys::Up); break;
-    case 55: Tap(EKeys::BackSpace); if (M.Parts!=4) Failed=true; break;
-    case 90: case 105: case 120: case 135: case 150: case 165:
+    case 47: Tap(EKeys::Enter); break;
+    case 65: Capture(TEXT("Build")); Tap(EKeys::Up); if (M.Gate) Failed=true; break;
+    case 82: case 114: Tap(EKeys::Enter); break;
+    case 140: Tap(EKeys::K); for (int N=0;N<4;++N) Tap(EKeys::Up); break;
+    case 152: Tap(EKeys::BackSpace); if (M.Parts!=4) Failed=true; break;
+    case 185: case 200: case 215: case 230: case 245: case 260:
         Capture(*FString::FromInt(Frame)); break;
-    case 180:
+    case 275:
         Capture(TEXT("Lift"));
         if (M.Height<.2 || M.Tanks.UpperM3>=.9 || M.Speed<=0.) Failed=true;
         break;
-    case 181:
+    case 510:
+        Capture(TEXT("Top"));
+        if (M.Height!=M.Top || M.Speed!=0. || M.Meter.ShaftW!=0. || M.Meter.Water.FlowM3s<=0.) Failed=true;
+        break;
+    case 511:
         Tap(EKeys::Tab);
         break;
-    case 300:
+    case 695:
         Capture(TEXT("Charge"));
         if (M.Cell.StoredJ<50.) Failed=true;
         break;
-    case 301:
+    case 696:
         for (int N=0;N<4;++N) Tap(EKeys::Down);
         Tap(EKeys::Tab);
         break;
-    case 335:
+    case 765:
         Capture(TEXT("Lamp"));
         if (M.Gate || M.LightJ<10.) Failed=true;
         break;
-    case 336:
+    case 766:
         Tap(EKeys::Tab);
         break;
-    case 353:
+    case 805:
         Capture(TEXT("Pump"));
         if (M.Meter.Return.FlowM3s>=0.) Failed=true;
         break;
-    case 354:
+    case 806:
         Tap(EKeys::Tab);
         break;
-    case 395:
+    case 861:
         Capture(TEXT("Saw"));
         if (M.Tool.WorkJ()<=0. || M.Meter.Electric.MotorJ<=0. || M.Meter.Return.FlowM3s!=0.) Failed=true;
         break;
-    case 400:
+    case 874:
         Tap(EKeys::SpaceBar);
         Tap(EKeys::BackSpace);
         if (M.Parts!=3 || M.Speed!=0.) Failed=true;
         break;
-    case 410:
+    case 900:
         Tap(EKeys::L);
         if (M.Parts!=4 || M.Height!=0. || M.LightJ!=0. || M.Tanks.UpperM3!=.9) Failed=true;
         Tap(EKeys::Up);
         break;
-    case 425:
+    case 944:
         Capture(TEXT("Stall"));
         if (M.Height!=0. || M.Speed!=0. || M.Meter.Water.FlowM3s<=0.) Failed=true;
         break;
-    case 426: Tap(EKeys::G); break;
-    case 453:
+    case 945: Tap(EKeys::G); break;
+    case 975:
         if (M.Height<=0.) Failed=true;
         Tap(EKeys::Up);
         break;
-    case 510:
+    case 1045:
         Capture(TEXT("LowGear"));
         if (M.Ratio!=6 || M.Height<=0.) Failed=true;
         break;
-    case 515: case 635:
-        if (Frame==635)
+    case 1055: case 1175:
+        if (Frame==1175)
         {
             HiddenJ=M.Cell.StoredJ;
             if (!Bench->IsHidden() || HiddenJ<=0. || !Bench->SavePayload(TestWorld,UnseenState)) Failed=true;
@@ -264,7 +270,7 @@ void AIngenuityPlayer::Review()
         Tap(EKeys::Tab);
         for (int N=0;N<4;++N) Tap(EKeys::Up);
         break;
-    case 755:
+    case 1295:
     {
         TArray<uint8> Other;
         if (!Bench->IsHidden() || !Bench->SavePayload(TestWorld,Other) || UnseenState!=Other) Failed=true;
