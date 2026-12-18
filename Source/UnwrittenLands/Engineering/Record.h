@@ -62,7 +62,7 @@ inline auto Scalars(State& M)
 inline bool Encode(const Machine& M, Identity World, Identity Structure, Payload& Out)
 {
     using namespace RecordDetail;
-    if (World==Identity{} || Structure==Identity{} || !M.Valid()) return false;
+    if (World==Identity{} || Structure==Identity{} || !M.Valid() || M.Settling()) return false;
     Payload Bytes{'I','G','E','N',2,DefinitionVersion};
     for (std::size_t I=0; I<4; ++I)
     {
@@ -75,7 +75,10 @@ inline bool Encode(const Machine& M, Identity World, Identity Structure, Payload
     Bytes[41]=static_cast<std::uint8_t>(M.Mode);
     Bytes[42]=static_cast<std::uint8_t>(M.Wind);
     Bytes[43]=std::uint8_t(unsigned(M.Circuit) | (M.Unloaded ? 8u : 0u) | (M.FloatStop ? 16u : 0u));
-    if (M.Mode>Saw) Bytes[4]=4;
+    // Version 5 retains the exact footprint at a settled control position.
+    // A live motor or moving switch requires the full session checkpoint.
+    if (M.Motion.Enabled) Bytes[4]=5;
+    else if (M.Mode>Saw) Bytes[4]=4;
     else if (Bytes[43]) Bytes[4]=3;
     const auto Fields=Scalars(M);
     static_assert(44+std::tuple_size_v<decltype(Fields)>*8==ChecksumAt);
@@ -91,7 +94,7 @@ inline bool Decode(const Payload& Bytes, Identity World, Identity Structure, Mac
     using namespace RecordDetail;
     if (World==Identity{} || Structure==Identity{} ||
         Bytes[0]!='I' || Bytes[1]!='G' || Bytes[2]!='E' || Bytes[3]!='N' ||
-        Bytes[4]!=(Bytes[41]>Saw ? 4 : Bytes[43]==0 ? 2 : 3) ||
+        (Bytes[4]!=5 && Bytes[4]!=(Bytes[41]>Saw ? 4 : Bytes[43]==0 ? 2 : 3)) ||
         Bytes[5]!=DefinitionVersion || Bytes[42]>1 || Bytes[43]>=32 ||
         Checksum(Bytes)!=Get<std::uint32_t>(Bytes,ChecksumAt)) return false;
     for (std::size_t I=0; I<4; ++I)
@@ -107,6 +110,10 @@ inline bool Decode(const Payload& Bytes, Identity World, Identity Structure, Mac
     M.Circuit=Wiring(Bytes[43]&7);
     M.Unloaded=(Bytes[43]&8)!=0;
     M.FloatStop=(Bytes[43]&16)!=0;
+    M.Motion.Enabled=Bytes[4]==5;
+    M.Motion.Gate.At=M.Gate*.25;
+    M.Motion.Selector.At=int(M.Circuit);
+    M.Motion.Coupler.At=M.Unloaded ? 1. : 0.;
     const auto Fields=Scalars(M);
     for (std::size_t I=0; I<Fields.size(); ++I)
         *Fields[I]=std::bit_cast<double>(Get<std::uint64_t>(Bytes,44+8*I));

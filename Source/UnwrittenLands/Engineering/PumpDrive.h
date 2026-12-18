@@ -35,6 +35,8 @@ struct PumpDriveStep
     double RunS=0., VoltageV=0., CurrentA=0., BackEmfV=0., SpeedRadS=0., TorqueNm=0.;
     double InputJ=0., MotorHeatJ=0., PumpHeatJ=0., PipeHeatJ=0.;
     double PumpPressurePa=0., RequiredRatingPa=0.;
+    // Dynamic variant only. InputJ = motor heat + pump work + change in rotor energy.
+    double KineticDeltaJ=0.;
     // Water.FlowM3s and VelocityMs are signed averages over the whole
     // step. Water.PumpJ is shaft work including internal circulation.
     // InputJ = MotorHeatJ + Water.LossJ + Water.DeltaPotentialJ.
