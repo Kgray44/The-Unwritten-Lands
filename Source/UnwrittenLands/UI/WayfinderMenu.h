@@ -115,6 +115,7 @@ public:
     bool HasReviewFocus(int32 Index) const;
 #if WAYFINDER_HAS_JOURNEY
     bool ReviewAtlasIdentity();
+    bool ReviewInstruments() const;
     FVector2D ReviewChartCentre() const { return Centre; }
     bool ReviewAtlasPrint() const;
 #endif

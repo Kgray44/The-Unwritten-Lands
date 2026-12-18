@@ -652,7 +652,13 @@ bool AWayfinderHUD::ReviewStep(float)
             Key(EKeys::Escape);
             if (!Go(TEXT("Instruments")) || !Go(TEXT("Mark my position")) || !JourneyBook->Pin) return Fail();
             break;
-        case 16: Shot(TEXT("Instruments")); break;
+        case 16:
+            if (!Focused(EFieldPage::Instruments,TEXT("Mark my position")) || !Menu->ReviewInstruments()) return Fail();
+            Key(EKeys::Up);
+            if (!Focused(EFieldPage::Instruments,TEXT("Shoreline actions")) || !Menu->ReviewInstruments()) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER ATLAS readingSheet=1 centreClear=1 hintMoved=1"));
+            Shot(TEXT("Instruments"));
+            break;
         case 17:
         {
             if (!JourneyBook->Pin || !Island ||

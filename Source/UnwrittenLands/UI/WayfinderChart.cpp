@@ -96,6 +96,57 @@ static FLinearColor Colour(uint8 R,uint8 G,uint8 B)
 static FLinearColor Ink(bool High) { return High ? FLinearColor::White : Colour(20,52,60); }
 static FLinearColor Red(bool High) { return High ? Colour(255,202,116) : Colour(146,53,27); }
 
+// Keep the sight line clear and the sampled readings in view while the
+// left page changes its help for the selected instrument. Never trace in paint.
+static TSharedRef<SWidget> InstrumentSheet(UExplorerJourney& JourneySource,bool High,
+    const TSharedRef<STextBlock>& Readings)
+{
+    const auto* White=FCoreStyle::Get().GetBrush("WhiteBrush");
+    const auto Paper=High ? FLinearColor::Black : Colour(242,232,205);
+    auto Rule=[White,High]{
+        return SNew(SBox).HeightOverride(1)
+            [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Ink(High).CopyWithNewOpacity(.4f)).Padding(0) ];
+    };
+    const FString Time=FDateTime::UtcNow().ToString(TEXT("%H:%M:%S UTC"));
+    const auto List=SNew(SVerticalBox)
+        + SVerticalBox::Slot().AutoHeight()
+        [ SNew(SHorizontalBox)
+            + SHorizontalBox::Slot()
+            [ SNew(STextBlock).Text(FText::FromString(TEXT("FIELD READINGS")))
+                .Font(FCoreStyle::GetDefaultFontStyle("Bold",13)).ColorAndOpacity(Red(High)) ]
+            + SHorizontalBox::Slot().AutoWidth()
+            [ SNew(STextBlock).Text(FText::FromString(Time))
+                .Font(FCoreStyle::GetDefaultFontStyle("Regular",13)).ColorAndOpacity(Ink(High)) ] ]
+        + SVerticalBox::Slot().AutoHeight().Padding(0,16,0,18)[ Rule() ]
+        + SVerticalBox::Slot().AutoHeight()[ Readings ];
+
+    // A companion signal may lapse before the next deliberate refresh.
+    // Drop that row without resampling the world or moving action focus.
+    const TWeakObjectPtr<UExplorerJourney> Source=&JourneySource;
+    auto Bearing=[&](bool Shared,const TOptional<FVector>& Point){
+        if (!Point) return;
+        const FString Text=(Shared ? TEXT("Shared signal     ") : TEXT("Personal pin     "))+JourneySource.Direction(*Point);
+        List->AddSlot().AutoHeight()
+            [ SNew(SVerticalBox)
+                .Visibility_Lambda([Source,Shared,Point,Region=JourneySource.Book.Region]{
+                    const auto* Live=Source.Get();
+                    return Live && Live->Book.Region==Region && (Shared ? Live->SharedPin : Live->Pin)==Point
+                        ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+                })
+                + SVerticalBox::Slot().AutoHeight().Padding(0,16,0,14)[ Rule() ]
+                + SVerticalBox::Slot().AutoHeight()
+                [ SNew(STextBlock).Text(FText::FromString(Text)).WrapTextAt(424)
+                    .Font(FCoreStyle::GetDefaultFontStyle("Bold",15)).ColorAndOpacity(Red(High)) ] ];
+    };
+    Bearing(false,JourneySource.Pin);
+    Bearing(true,JourneySource.SharedPin);
+    return SNew(SBox).HAlign(HAlign_Right).VAlign(VAlign_Center).Visibility(EVisibility::HitTestInvisible)
+        [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Right)
+            [ SNew(SBox).WidthOverride(496)
+                [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Paper).Padding(FMargin(36,30))
+                    [ List ] ] ] ];
+}
+
 // The key and the chart use the same ink shapes. A missing font glyph
 // must never turn the camera frame into an empty replacement character.
 enum class ESymbol : uint8 { Walker, Place, Photo, Trail, Water, Band, Personal };
@@ -323,6 +374,23 @@ public:
 };
 }
 
+#if WITH_EDITOR
+bool SWayfinderMenu::ReviewInstruments() const
+{
+    const auto Sheet=ReviewBody.Pin();
+    if (Page!=EFieldPage::Instruments || !Folio || !Sheet || Sheet->GetText().IsEmpty() ||
+        !Description || Description->GetText().EqualTo(Sheet->GetText())) return false;
+    const auto& Layout=GetCachedGeometry();
+    const auto& Body=Sheet->GetCachedGeometry();
+    const FVector2D Start=Body.GetAbsolutePositionAtCoordinates(FVector2D(0,0));
+    const FVector2D End=Body.GetAbsolutePositionAtCoordinates(FVector2D(1,1));
+    const FVector2D Middle=Layout.GetAbsolutePositionAtCoordinates(FVector2D(.5,0));
+    const FVector2D Limit=Layout.GetAbsolutePositionAtCoordinates(FVector2D(1,1));
+    return Start.X>Middle.X && Start.Y>=Middle.Y && End.X<=Limit.X && End.Y<=Limit.Y &&
+        End.X>Start.X && End.Y>Start.Y;
+}
+#endif
+
 void SWayfinderMenu::OfferSurvey()
 {
     auto* J=UExplorerJourney::Find(Session->PC.Get());
@@ -472,18 +540,24 @@ void SWayfinderMenu::Survey()
     }
     if (Page==EFieldPage::Instruments)
     {
-        Detail=J->Inspect();
-        if (J->Pin) Detail+=TEXT("\nPersonal pin   ")+J->Direction(*J->Pin);
-        if (J->SharedPin) Detail+=TEXT("\nShared signal   ")+J->Direction(*J->SharedPin);
+        const bool Contrast=Session->Preferences->Options.HighContrast;
+        const auto Readings=SNew(STextBlock).Text(FText::FromString(J->Inspect())).WrapTextAt(424)
+            .Font(FCoreStyle::GetDefaultFontStyle("Regular",16)).ColorAndOpacity(Ink(Contrast))
+            .LineHeightPercentage(1.48f);
+        Folio=InstrumentSheet(*J,Contrast,Readings);
+#if WITH_EDITOR
+        ReviewBody=Readings;
+#endif
+        Detail=TEXT("Refresh readings to take another measurement.");
         Add(TEXT("Refresh readings"),[this]{ Show(Page,Focus); });
+        Rows.Last().Hint=TEXT("Sample the ground, wind and view again. The time on the page is in UTC.");
         Add(TEXT("Shoreline actions"),[this]{ InstrumentRow=Focus; Show(EFieldPage::Shore); });
+        Rows.Last().Hint=TEXT("Check which actions are available here by the water.");
         Add(TEXT("Mark my position"),[this,Current]{
             if (auto* Instrument=Current()) Instrument->TemporaryPin();
             Show(Page,Focus);
         },TEXT("10 min"));
-        if (!J->Pin) Rows.Last().Hint=TEXT("Keep a private bearing for ten minutes. Surveyed locations also get a flag on the map.");
-        else if (!SurveyedPin(J,Session->Island(),SurveyRegion))
-            Detail+=TEXT("\nThis pin is outside the survey. Its bearing is available here.");
+        Rows.Last().Hint=TEXT("Keep one private bearing for ten minutes. Mark again to move it. Only surveyed ground gets a map flag.");
         const auto* Walker=Session->PC->GetCharacter();
         const auto* Camera=Walker ? Walker->FindComponentByClass<UFieldCamera>() : nullptr;
         if (!Camera || Camera->CameraPhase()==0)
@@ -496,6 +570,8 @@ void SWayfinderMenu::Survey()
                     if (!Instrument->Status.IsEmpty()) Session->HUD->Notify(Instrument->Status);
                 }
             });
+            Rows.Last().Hint=J->Lit() ? TEXT("Put away the lantern and return to your walk.")
+                : TEXT("Carry a light while you walk. Return here to put it away.");
             if (UFreeGazeCamera::Find(Session->PC.Get()))
             {
                 auto Look=[this,Current](float Angle){
@@ -507,12 +583,14 @@ void SWayfinderMenu::Survey()
                     }
                 };
                 Add(TEXT("Field glasses"),[Look]{ Look(18.f); },TEXT("18°"));
+                Rows.Last().Hint=TEXT("Raise the glasses for a wider view. Open the menu again to lower them.");
                 Add(TEXT("Spyglass"),[Look]{ Look(7.f); },TEXT("7°"));
-                Detail+=TEXT("\nOpen the menu to lower the glasses.");
+                Rows.Last().Hint=TEXT("Raise the spyglass for a closer view. Open the menu again to lower it.");
             }
         }
-        else Detail+=TEXT("\nStow the field camera to use other instruments.");
+        else Rows[0].Hint=TEXT("Take another reading. Stow the field camera to use the lantern and optics.");
         Add(TEXT("Back"),[this]{ Back(); });
+        Rows.Last().Hint=TEXT("Return to the Explorer’s Journal.");
         return;
     }
 

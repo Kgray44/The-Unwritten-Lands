@@ -338,10 +338,13 @@ void SWayfinderMenu::Compose()
     if (Folio)
     {
         const auto Navigation=Content;
+        // Keep a clear centre sight line between the tools and their readings.
+        const float LeftShare=Page==EFieldPage::Instruments ? FMath::Max(.42f,.40f*Scale) : .40f*Scale;
         Content=SNew(SHorizontalBox)
-            + SHorizontalBox::Slot().FillWidth(.40f*Scale)[ Navigation ]
-            + SHorizontalBox::Slot().FillWidth(1.f-.40f*Scale).Padding(14,36,58,36)
+            + SHorizontalBox::Slot().FillWidth(LeftShare)[ Navigation ]
+            + SHorizontalBox::Slot().FillWidth(1.f-LeftShare).Padding(14,36,58,36)
             [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+                .HAlign(Page==EFieldPage::Instruments ? HAlign_Right : HAlign_Center)
                 [ SNew(SBox).WidthOverride(640).HeightOverride(660)[ Folio.ToSharedRef() ] ] ];
     }
     else if ((Page==EFieldPage::Print || Page==EFieldPage::PlacePhoto) && PrintImage)
