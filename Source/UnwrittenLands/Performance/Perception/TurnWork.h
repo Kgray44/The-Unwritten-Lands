@@ -21,7 +21,7 @@ struct FTurnWork final
     // Populated only during native proof. Never compare proof runs for speed.
     struct FPlacement
     {
-        unsigned Candidates{}, Habitat{}, Fits{}, Seats{};
+        unsigned Candidates{}, Habitat{}, Fits{}, Seats{}, BedChecks{};
         double FitSeconds{}, SeatSeconds{};
     };
     std::array<FPlacement,Meadow::MaxAdds> Cold{};

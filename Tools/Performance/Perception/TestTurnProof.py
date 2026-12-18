@@ -49,6 +49,12 @@ class TurnProof(unittest.TestCase):
         # A cache hit omits only the populated exact return.
         cached = cold.replace(lines[3], "")
         self.assertEqual(R.placement(cached, self.rows, 1)["seats"], 3)
+        checked = "".join(line.rstrip()+(" bed_checks=0" if "seats=0" in line else " bed_checks=75")+"\n"
+                          for line in lines)
+        self.assertEqual(R.placement(checked, self.rows, 0)["bed_checks"], 300)
+        for invalid in (checked.replace(" bed_checks=0", "", 1), checked.replace("bed_checks=0", "bed_checks=8")):
+            with self.assertRaises(ValueError):
+                R.placement(invalid, self.rows, 0)
         for broken in (cached, cold.replace(lines[0], lines[2]), cold.replace("fits=2", "fits=111"),
                        cold.replace("fit_ns=1700", "fit_ns=90000"), cold.replace("seats=1", "seats=0")):
             with self.assertRaises(ValueError):

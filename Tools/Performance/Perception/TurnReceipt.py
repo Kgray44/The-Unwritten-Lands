@@ -264,15 +264,22 @@ def parse(text, record, revision, legacy5=False, lens=False, track=False, work=F
 def placement(text, native, hits):
     """Partition proof-only placement including warmup. Timer overhead is included."""
     rows = re.findall(r"LogTemp: Display: GENESIS_PLACEMENT seq=(\d+) key=(\d+) candidates=(\d+) "
-                      r"habitat=(\d+) fits=(\d+) seats=(\d+) fit_ns=(\d+) seat_ns=(\d+)\r?$", text, re.M)
+                      r"habitat=(\d+) fits=(\d+) seats=(\d+) fit_ns=(\d+) seat_ns=(\d+)"
+                      r"(?: bed_checks=(\d+))?\r?$", text, re.M)
     arrivals = {(row["seq"], key): (count, ns, status)
                 for _, row in native
                 for (key, count, _, _, _, ns), (_, status) in zip(row["added"], row["proof"], strict=True)}
     require(len(rows) == text.count("GENESIS_PLACEMENT") == len(arrivals)-hits)
     total = dict(cold_tiles=len(rows), candidates=0, habitat=0, fits=0, seats=0,
                  fit_ns=0, seat_ns=0, other_ns=0, includes_warmup=True)
+    with_checks = any(row[-1] for row in rows)
+    if with_checks:
+        total["bed_checks"] = 0
     for raw in rows:
-        seq, key, candidates, habitat, fits, seats, fit_ns, seat_ns = map(int, raw)
+        seq, key, candidates, habitat, fits, seats, fit_ns, seat_ns = map(int, raw[:-1])
+        if with_checks:
+            require(raw[-1] and int(raw[-1]) <= 2**32-1 and (seats or not int(raw[-1])))
+            total["bed_checks"] += int(raw[-1])
         require((seq, key) in arrivals)
         count, ns, _ = arrivals.pop((seq, key))
         require(144 <= candidates <= 1440 and (candidates-144) % 9 == 0

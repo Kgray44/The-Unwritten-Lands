@@ -113,9 +113,9 @@ public:
                 const auto& C=Work.Cold[I];
                 // A reuse bypasses PlaceMeadow entirely, including these timers.
                 if (C.Candidates)
-                    UE_LOG(LogTemp,Display,TEXT("GENESIS_PLACEMENT seq=%u key=%u candidates=%u habitat=%u fits=%u seats=%u fit_ns=%llu seat_ns=%llu"),
+                    UE_LOG(LogTemp,Display,TEXT("GENESIS_PLACEMENT seq=%u key=%u candidates=%u habitat=%u fits=%u seats=%u fit_ns=%llu seat_ns=%llu bed_checks=%u"),
                         Serial,A.Key,C.Candidates,C.Habitat,C.Fits,C.Seats,
-                        uint64(C.FitSeconds*1.e9+.5),uint64(C.SeatSeconds*1.e9+.5));
+                        uint64(C.FitSeconds*1.e9+.5),uint64(C.SeatSeconds*1.e9+.5),C.BedChecks);
             }
             Added+=FString::Printf(TEXT("%s[%u,%u,%u,%llu,%llu,%llu]"),I ? TEXT(",") : TEXT(""),
                 A.Key,A.Count,A.Capacity,uint64(A.Bytes),uint64(A.InstanceBytes),uint64(A.PlacementUs*1000.+.5));

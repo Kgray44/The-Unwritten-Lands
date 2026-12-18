@@ -18,6 +18,42 @@ namespace
 {
 constexpr int32 TileMetres=12;
 constexpr double TileCm=TileMetres*100.;
+
+// Adjacent root hulls repeatedly cross the same fine triangles. Keep borrowed
+// node pointers (including misses) for one synchronous tile placement only.
+// A slot collision always rechecks the full signed grid coordinate.
+struct FRootBed
+{
+    struct FSlot
+    {
+        FIntPoint Key{MIN_int32,MIN_int32};
+        const FVector4f* Node=nullptr;
+    };
+    FSlot Slots[16*16];
+
+    const FVector4f* Find(const TMap<FIntPoint,FVector4f>& Nodes,int32 X,int32 Y)
+    {
+        auto& Slot=Slots[(uint32(Y)&15u)*16u+(uint32(X)&15u)];
+        const FIntPoint Key{X,Y};
+        if (Slot.Key!=Key) Slot={Key,Nodes.Find(Key)};
+        return Slot.Node;
+    }
+
+    bool Sample(const TMap<FIntPoint,FVector4f>& Nodes,const Coast::RillTriangle& F,double& Height)
+    {
+        const auto* A=Find(Nodes,F.X,F.Y);
+        if (!A) return false;
+        const auto* B=Find(Nodes,F.X+F.Step,F.Y);
+        if (!B) return false;
+        const auto* C=Find(Nodes,F.X,F.Y+F.Step);
+        if (!C) return false;
+        // Same float subtraction, double interpolation and missing-face
+        // fallback as BedAt. No normal, runoff or surface current required.
+        Height=F.At(A->W-A->X,B->W-B->X,C->W-C->X);
+        return true;
+    }
+};
+
 FIntPoint StoneCell(double X,double Y)
 {
     return FIntPoint(FMath::FloorToInt(X/TileCm),FMath::FloorToInt(Y/TileCm));
@@ -299,6 +335,9 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
     const double Cell=Field.Radius/128.;
     const double Pitch=Cell*100.;
     const bool Marram=Grass && Grass->GetFName()==TEXT("SM_Marram");
+    static const bool Stock=FParse::Param(FCommandLine::Get(),TEXT("MeadowStock"));
+    const bool LocalBed=!Stock && Ready && GetWorld() && GetWorld()->IsGameWorld() && GetNetMode()==NM_Standalone;
+    TOptional<FRootBed> RootBed;
     int32 Seated=0,Narrowed=0;
     double Worst=0.,Residual=0.;
     auto Seat=[&](FTransform& Plant)
@@ -320,10 +359,30 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
             for (int32 Col=FMath::FloorToInt((Base.X-Radius)/Pitch);!Fine && Col<=Right;++Col)
                 Fine=CreekNodes.Contains(FIntPoint(Col*D+1,Row*D+1));
         }
+        if (Fine && LocalBed && !RootBed) RootBed.Emplace();
         auto Floor=[&](double X,double Y)
         {
             double Z;
-            if (Fine && BedAt(FVector(X,Y,0.),Z)) return Z;
+            if (Fine)
+            {
+                if (LocalBed)
+                {
+                    const bool Hit=CreekBounds.IsInside(FVector2D(X,Y)) &&
+                        RootBed->Sample(CreekNodes,Coast::RillFace(X/CreekPitch,Y/CreekPitch),Z);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    if (Stats)
+                    {
+                        ++Stats->BedChecks;
+                        double Reference;
+                        const bool Expected=BedAt(FVector(X,Y,0.),Reference);
+                        if (Expected!=Hit || (Hit && FMemory::Memcmp(&Z,&Reference,sizeof(Z))))
+                            Unwritten::Perception::FTurnScope::Get()->Valid=false;
+                    }
+#endif
+                    if (Hit) return Z;
+                }
+                else if (BedAt(FVector(X,Y,0.),Z)) return Z;
+            }
             const auto Face=Coast::RillFace(X/Pitch,Y/Pitch);
             const int32 K=(Face.Y+128)*257+Face.X+128;
             const auto& Vertices=Grid.ProcVertexBuffer;
