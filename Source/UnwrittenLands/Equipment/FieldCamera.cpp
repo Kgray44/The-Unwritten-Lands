@@ -177,6 +177,7 @@ void UFieldCamera::DriverChanged(APawn*,AController*,AController*)
     UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
     RenderHandle.Reset();
     Lens={};
+    PrintFormat=FieldKit::PrintShape::Full;
     Click=nullptr;
     bSilentShutter=false;
     ShowHistogram=false;

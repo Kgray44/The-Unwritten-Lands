@@ -126,10 +126,11 @@ struct SubjectRay
         return nullptr;
     }
     static SubjectRay Project(double Forward,double Right,double Up,double Radius,
-                              double Focal,double Aspect,bool Following)
+                              double Focal,double Aspect,bool Following,double SpanX=1.,double SpanY=1.)
     {
         if (!(Forward>=30. && Forward<=25000. && Radius>0. && Radius<=1000. &&
-              Focal>=24. && Focal<=200. && Aspect>0. && Aspect<16.) ||
+              Focal>=24. && Focal<=200. && Aspect>0. && Aspect<16. &&
+              SpanX>0. && SpanX<=1. && SpanY>0. && SpanY<=1.) ||
             !std::isfinite(Right) || !std::isfinite(Up)) return {};
         const double Width=Forward*36./Focal;
         const double U=Right/Width,V=-Up/Width;
@@ -137,15 +138,15 @@ struct SubjectRay
         // can travel farther than its radius between consecutive frames.
         // Never use more than three radii to pick a distant subject.
         const double Body=Radius/Width;
-        const double Acquire=std::min(.045,std::min(Body+.009,3.*Body));
+        const double Acquire=std::min(.045*SpanX,std::min(Body+.009*SpanX,3.*Body));
         // Only an existing track can follow a pan onto a thirds line or
         // intersection. Leave room for a moving subject just past the line.
         // V uses image width, so compare vertical displacement in heights.
         if (Following)
         {
-            if (std::abs(U)>.21 || std::abs(V)*Aspect>.21) return {};
+            if (std::abs(U)>.21*SpanX || std::abs(V)*Aspect>.21*SpanY) return {};
         }
-        else if (U*U+V*V>Acquire*Acquire || std::abs(V)*Aspect>.42) return {};
+        else if (U*U+V*V>Acquire*Acquire || std::abs(V)*Aspect>.42*SpanY) return {};
         return {Forward,U,V};
     }
 };

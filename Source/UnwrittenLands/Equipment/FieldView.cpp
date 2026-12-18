@@ -35,6 +35,22 @@
 #include "UnrealClient.h"
 #include "Misc/App.h"
 
+namespace
+{
+const TCHAR* FieldFormatName(FieldKit::PrintShape Value)
+{
+    using FieldKit::PrintShape;
+    switch (Value)
+    {
+        case PrintShape::Landscape: return TEXT("3:2");
+        case PrintShape::Classic: return TEXT("4:3");
+        case PrintShape::Square: return TEXT("1:1");
+        case PrintShape::Wide: return TEXT("16:9");
+        default: return TEXT("Full frame");
+    }
+}
+}
+
 UFieldOpticalTrial::UFieldOpticalTrial() { Priority=240; }
 
 bool UFieldOpticalTrial::ModifyCamera(float,FMinimalViewInfo& View)
@@ -369,7 +385,9 @@ TOptional<FVector2D> UFieldCamera::PresentedMark(AHorizonController& PC,int32 W,
     const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
     if (!FMath::IsNearlyEqual(View.FOV,float(Lens.Degrees()),.05f)) return {};
     const FVector P=View.Rotation.UnrotateVector(Current->Center-View.Location);
-    const auto Point=FieldKit::SubjectRay::Project(P.X,P.Y,P.Z,Current->RadiusCm,Lens.Mm,double(W)/H,true);
+    const auto Gate=FieldKit::PrintGate::Fit(PrintFormat,W,H);
+    const auto Point=FieldKit::SubjectRay::Project(P.X,P.Y,P.Z,Current->RadiusCm,Lens.Mm,double(W)/H,true,
+        double(Gate.Width)/W,double(Gate.Height)/H);
     if (Point.Depth>0. && ClearSubject(PC,Current->Center))
     {
 #if WITH_EDITOR
@@ -486,12 +504,13 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
     const auto Animals=Wild ? Wild->Subjects() : TConstArrayView<FWildSubject>();
     int32 W=0,H=0;
     if (Animals.Num()) PC.GetViewportSize(W,H);
+    const auto Gate=FieldKit::PrintGate::Fit(PrintFormat,W,H);
     const FQuat LensOrientation=View.Rotation.Quaternion();
     auto Project=[&](const FWildSubject& Animal,bool Following)
     {
         const FVector P=LensOrientation.UnrotateVector(Animal.Center-View.Location);
         return FieldKit::SubjectRay::Project(P.X,P.Y,P.Z,Animal.RadiusCm,Lens.Mm,
-            H>0 ? double(W)/H : 0.,Following);
+            H>0 ? double(W)/H : 0.,Following,W>0 ? double(Gate.Width)/W : 0.,H>0 ? double(Gate.Height)/H : 0.);
     };
     auto Follow=[&](const FWildSubject& Animal,const FieldKit::SubjectRay& Point,[[maybe_unused]] bool Retained)
     {
@@ -737,7 +756,13 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     const bool ExposureHeld=PC.IsInputKeyDown(EKeys::RightShift) || PC.IsInputKeyDown(EKeys::Gamepad_RightShoulder);
     if (Routed(EKeys::Tab,D.Display) || Press(EKeys::Gamepad_FaceButton_Top))
     {
-        if (ExposureHeld && HasLightDials())
+        if (IrisHeld && !ExposureHeld && SupportsPrintGate<AHorizonController,FIntRect>)
+        {
+            PrintFormat=NextShape(PrintFormat);
+            NextFocus=0.;
+            Notice(FieldFormatName(PrintFormat));
+        }
+        else if (ExposureHeld && HasLightDials())
         {
             ManualExposure=!ManualExposure;
             Notice(ManualExposure ? TEXT("Manual exposure   /   Light only") : TEXT("Auto exposure"));
@@ -751,7 +776,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         if (bSilentShutter) Notice(TEXT("Silent shutter"));
         else Notice(Click ? TEXT("Shutter sound on") : TEXT("Shutter sound unavailable"));
     }
-    if (Routed(EKeys::Home,D.Reset)) { Lens=Optics{}; ManualExposure=false; LightDials={}; TrackedWorld.Invalidate(); FocusHold=RingKey=FKey(); ManualFocus=DistantFocus=false; NextFocus=NextHint=0.; }
+    if (Routed(EKeys::Home,D.Reset)) { PrintFormat=PrintShape::Full; Lens=Optics{}; ManualExposure=false; LightDials={}; TrackedWorld.Invalidate(); FocusHold=RingKey=FKey(); ManualFocus=DistantFocus=false; NextFocus=NextHint=0.; }
     if (Routed(EKeys::End,D.WhiteBalance)) Lens.Kelvin=Lens.Kelvin==0 ? 3200 : Lens.Kelvin==3200 ? 5600 : Lens.Kelvin==5600 ? 7000 : 0;
     const int Step=int(Press(EKeys::MouseScrollUp)||Press(EKeys::Gamepad_DPad_Right))-
                    int(Press(EKeys::MouseScrollDown)||Press(EKeys::Gamepad_DPad_Left));
@@ -837,9 +862,22 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
     const bool DebugShot=FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")) && !PendingId;
     if (!PC || !Canvas || !Overlay || PC->GetHUD()!=HUD || !PC->GetLocalPlayer() ||
         PC->GetGameInstance()->GetLocalPlayers().Num()!=1 || (Overlay->CleanView && Suppressed.Get()!=Overlay) || Overlay->GuideOpen ||
-        Overlay->CaptureFrame==GFrameCounter || (Looking() && Display==2) ||
+        Overlay->CaptureFrame==GFrameCounter || (Looking() && Display==2 && PrintFormat==FieldKit::PrintShape::Full) ||
         (!DebugShot && FScreenshotRequest::IsScreenshotRequested()) || PC->bShowMouseCursor || !GEngine) return;
     const float W=Canvas->SizeX,H=Canvas->SizeY;
+    const auto Gate=FieldKit::PrintGate::Fit(PrintFormat,Canvas->SizeX,Canvas->SizeY);
+    if (Looking() && !ReviewWanted && PrintFormat!=FieldKit::PrintShape::Full && Gate.Valid())
+    {
+        // Keep the exact image boundary visible even with the guides hidden.
+        // The shutter and O both suppress this entire draw.
+        const FLinearColor Mat(.002f,.004f,.004f,.89f);
+        const float Right=float(Gate.Left+Gate.Width),Bottom=float(Gate.Top+Gate.Height);
+        if (Gate.Left) HUD->DrawRect(Mat,0,0,Gate.Left,H);
+        if (Right<W) HUD->DrawRect(Mat,Right,0,W-Right,H);
+        if (Gate.Top) HUD->DrawRect(Mat,Gate.Left,0,Gate.Width,Gate.Top);
+        if (Bottom<H) HUD->DrawRect(Mat,Gate.Left,Bottom,Gate.Width,H-Bottom);
+        if (Display==2) return;
+    }
     const auto* Pref=PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>();
     const float Scale=FMath::Min(W/580.f,FMath::Clamp(H/800.f,.85f,2.f)*(Pref ? Pref->Options.Scale*.01f : 1.f));
     auto Text=[&](const FString& Value,float X,float Y)
@@ -981,8 +1019,9 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
         }
         if (Grid) for (int I=1;I<=2;++I)
         {
-            Stroke(W*I/3,0,W*I/3,H,.42f);
-            Stroke(0,H*I/3,W,H*I/3,.42f);
+            const float Col=Gate.Left+Gate.Width*I/3.f,Line=Gate.Top+Gate.Height*I/3.f;
+            Stroke(Col,Gate.Top,Col,Gate.Top+Gate.Height,.42f);
+            Stroke(Gate.Left,Line,Gate.Left+Gate.Width,Line,.42f);
         }
         const auto Mark=PresentedMark(*PC,Canvas->SizeX,Canvas->SizeY);
         const bool Following=Mark.IsSet();
@@ -1000,7 +1039,8 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             }
             if (!Display)
             {
-                const float C=X+I*(X-Pad),D=Y+J*(Y-Pad);
+                const float C=Gate.Left+Gate.Width*.5f+I*(Gate.Width*.5f-Pad);
+                const float D=Gate.Top+Gate.Height*.5f+J*(Gate.Height*.5f-Pad);
                 Stroke(C,D,C-I*Pad,D); Stroke(C,D,C,D-J*Pad);
             }
         }
@@ -1064,6 +1104,8 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             const FString FarLimit=Range.FarCm>0. ? FFieldPrint::DistanceLabel(Lens,Range.FarCm) : FString(TEXT("infinity"));
             Reading+=FString::Printf(TEXT("      Est. depth   %s to %s"),*FFieldPrint::DistanceLabel(Lens,Range.NearCm),*FarLimit);
         }
+        if (PrintFormat!=FieldKit::PrintShape::Full)
+            Reading+=FString::Printf(TEXT("     %s"),FieldFormatName(PrintFormat));
         Row(Reading,Base-(Display==0 ? 32.f : 64.f)*Scale,true);
         if (!Display)
         {
@@ -1079,6 +1121,12 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
         }
         else
         {
+            if constexpr (FieldKit::SupportsPrintGate<AHorizonController,FIntRect>)
+            {
+                const FString ChangeFormat=PadHints ? FString(TEXT("[ LB + Y ]  Photo format")) :
+                    FString::Printf(TEXT("[ L Ctrl + %s ]  Photo format"),*Key(EKeys::Tab,D.Display));
+                Row(ChangeFormat,Base-(HasLightDials() ? 160.f : 128.f)*Scale,false);
+            }
             if (HasLightDials())
             {
                 const FString Toggle=PadHints ? FString(TEXT("RB + Y")) :

@@ -18,6 +18,9 @@
 
 namespace FieldKeyTest
 {
+static TAutoConsoleVariable<int32> RegionSupport(TEXT("FieldCamera.Regions"),
+    int32(FieldKit::SupportsPrintGate<AHorizonController,FIntRect>),
+    TEXT("Private editor test for photographic regions"),ECVF_ReadOnly);
 #if __has_include("../../Landscape/LivingLandscape.h")
 static TAutoConsoleVariable<int32> BloomSupport(TEXT("FieldCamera.BloomSupport"),
     int32(FieldKit::HasBloomDepth<ULivingLandscape,FVector>),
@@ -103,7 +106,7 @@ static void Send(const TArray<FString>& Args,UWorld* World)
         EKeys::MouseScrollUp,EKeys::MouseScrollDown,EKeys::LeftMouseButton,EKeys::RightMouseButton,
         EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Gamepad_DPad_Up,
         EKeys::Gamepad_DPad_Left,EKeys::Gamepad_DPad_Right,EKeys::Gamepad_FaceButton_Top,
-        EKeys::Gamepad_LeftTrigger,EKeys::Gamepad_RightTrigger,EKeys::Gamepad_FaceButton_Left,EKeys::Gamepad_FaceButton_Right
+        EKeys::Gamepad_LeftTrigger,EKeys::Gamepad_RightTrigger,EKeys::Gamepad_LeftShoulder,EKeys::Gamepad_FaceButton_Left,EKeys::Gamepad_FaceButton_Right
     };
     for (const FKey& Key : Allowed)
     {

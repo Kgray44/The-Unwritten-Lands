@@ -49,6 +49,13 @@ bool UFieldCamera::StartStudy(AHorizonController& PC)
 {
     if (!FApp::IsUnattended() || !FParse::Param(FCommandLine::Get(),TEXT("FieldTimeStudy")) ||
         !PC.IsInputKeyDown(EKeys::RightShift)) return false;
+    if (PrintFormat!=FieldKit::PrintShape::Full)
+    {
+        Action.Finish(PendingId);
+        PendingId=0;
+        Notice(TEXT("Return to full frame for a timed study"));
+        return true;
+    }
     if (GetNetMode()!=NM_Standalone)
     {
         Action.Finish(PendingId);

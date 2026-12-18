@@ -30,9 +30,10 @@ static bool Transfer(FArchive& Ar,FFieldPrint& P)
 {
     // Ordinary shots retain the original layout byte for byte.
     uint32 Tag=Magic,Version=P.ManualLight.IsSet() ? FFieldPrint::ManualVersion : FFieldPrint::Version;
+    if (P.Shape!=FieldKit::PrintShape::Full) Version=FFieldPrint::FormatVersion;
     Ar << Tag << Version;
     if (Ar.IsError() || Tag!=Magic ||
-        (Version!=FFieldPrint::Version && Version!=FFieldPrint::ManualVersion)) return false;
+        (Version!=FFieldPrint::Version && Version!=FFieldPrint::ManualVersion && Version!=FFieldPrint::FormatVersion)) return false;
     // Numeric album names are ASCII. Do not deserialize untrusted strings.
     const FTCHARToUTF8 Leaf(*P.Filename);
     const auto Expected=FBlake3::HashBuffer(Leaf.Get(),Leaf.Length());
@@ -62,7 +63,15 @@ static bool Transfer(FArchive& Ar,FFieldPrint& P)
         P.Rain=Rain;
         P.Wind=Wind;
     }
-    if (Version==FFieldPrint::ManualVersion)
+    uint8 WithDials=P.ManualLight.IsSet() ? 1 : 0;
+    if (Version==FFieldPrint::FormatVersion)
+    {
+        uint8 Shape=uint8(P.Shape);
+        Ar << Shape << P.SourcePixels.X << P.SourcePixels.Y << WithDials;
+        if (Ar.IsError() || Shape==0 || Shape>uint8(FieldKit::PrintShape::Wide) || WithDials>1) return false;
+        P.Shape=FieldKit::PrintShape(Shape);
+    }
+    if (Version==FFieldPrint::ManualVersion || (Version==FFieldPrint::FormatVersion && WithDials))
     {
         uint16 Rate=0,Gain=0;
         if (Ar.IsSaving())

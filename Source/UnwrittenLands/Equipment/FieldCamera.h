@@ -6,6 +6,7 @@
 #include "Components/ActorComponent.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "FieldMechanism.h"
+#include "FieldFormat.h"
 #include "FieldMeter.h"
 #include "FieldSubject.h"
 #include "FieldHistogram.h"
@@ -27,6 +28,9 @@ struct FFieldPrint
 {
     static constexpr uint32 Version=1;
     static constexpr uint32 ManualVersion=2;
+    static constexpr uint32 FormatVersion=3;
+    FieldKit::PrintShape Shape=FieldKit::PrintShape::Full;
+    FIntPoint SourcePixels=FIntPoint::ZeroValue;
     FGuid PhotoId;
     EFieldReadiness DetailAtShutter=EFieldReadiness::Unknown;
     FString Filename;
@@ -254,6 +258,7 @@ private:
     int Display = 0;
     double CarryView=0.;
     bool Grid = false;
+    FieldKit::PrintShape PrintFormat=FieldKit::PrintShape::Full;
     uint32 ViewGeneration=0;
     double NextHint=0.;
     FFieldPrint Draft;

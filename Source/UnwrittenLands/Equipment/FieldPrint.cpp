@@ -18,6 +18,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundWave.h"
 #include "Misc/Paths.h"
+#include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "UnrealClient.h"
 
@@ -86,7 +87,14 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit
             Check.RawData==Image.RawData;
     }
     if (!Preview && Image.Format==ERawImageFormat::BGRA8 && Image.RawData.Num()==int64(Size.X)*Size.Y*4)
+    {
         Histogram.ReadBGRA(Image.RawData.GetData(),Image.RawData.Num());
+#if WITH_EDITOR
+        if (FParse::Param(FCommandLine::Get(),TEXT("FieldFormatProof")) && FApp::IsUnattended())
+            UE_LOG(LogTemp,Display,TEXT("FIELD_GATE decoded=%s"),
+                *LexToString(FBlake3::HashBuffer(Image.RawData.GetData(),Image.RawData.Num())));
+#endif
+    }
     if (Preview)
     {
         const double Scale=FMath::Min(1.,double(Preview->Edge)/FMath::Max(Size.X,Size.Y));
@@ -211,9 +219,14 @@ FString FFieldPrint::DistanceLabel(const FieldKit::Optics& LensSetting,double Cm
 // Leave at least 60 of its 180 characters for the player's own memory.
 FString FFieldPrint::JournalCaption(const FString& Selected,const FBlake3Hash& SelectedHash) const
 {
-    if (!PhotoId.IsValid() || ImageHash.IsZero() || ImageHash!=SelectedHash ||
+    const bool Framed=Shape!=FieldKit::PrintShape::Full;
+    const FIntPoint Source=Framed ? SourcePixels : Pixels;
+    const auto Gate=FieldKit::PrintGate::Fit(Shape,Source.X,Source.Y);
+    if (!Gate.Valid() || Pixels!=FIntPoint(Gate.Width,Gate.Height) ||
+        (Framed && (IntegratedSamples || IntegratedSeconds!=0.)) ||
+        !PhotoId.IsValid() || ImageHash.IsZero() || ImageHash!=SelectedHash ||
         !Filename.Equals(Selected,ESearchCase::CaseSensitive) || !FieldPrint::NumericLeaf(Filename) ||
-        !Lens.Valid() || !FMath::IsNearlyEqual(float(Lens.Degrees()),HorizontalFov,.05f) ||
+        !Lens.Valid() || !FMath::IsNearlyEqual(float(Gate.Horizontal(Lens.Degrees(),Source.X)),HorizontalFov,.05f) ||
         Pixels.X<=0 || Pixels.Y<=0 || Pixels.X>8192 || Pixels.Y>8192 || int64(Pixels.X)*Pixels.Y>9*1024*1024 ||
         Position.ContainsNaN() || Rotation.ContainsNaN() || Utc.GetTicks()<=0) return {};
     if (ManualLight.IsSet() && (!ManualLight->Valid() ||
@@ -355,6 +368,26 @@ void UFieldCamera::Rendered(FViewport* Viewport)
             Draft.Lens.Mm,Draft.HorizontalFov,Draft.Lens.FocusCm,Draft.Lens.FStop,Draft.Lens.Bias,Draft.Lens.Kelvin);
 #endif
 #if WITH_EDITOR
+    if (FParse::Param(FCommandLine::Get(),TEXT("FieldFormatProof")) && FApp::IsUnattended() &&
+        GetWorld()->WorldType==EWorldType::PIE && GetNetMode()==NM_Standalone &&
+        FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) && int64(OutputSize.X)*OutputSize.Y<=1920*1080)
+    {
+        // One extra read only for this pixel proof. Hash opaque BGRA from
+        // the full view before Unreal reads the requested rectangle.
+        TArray<FColor> Full;
+        const auto Gate=FieldKit::PrintGate::Fit(Draft.Shape,OutputSize.X,OutputSize.Y);
+        if (Gate.Valid() && GetViewportScreenShot(Viewport,Full) && Full.Num()==OutputSize.X*OutputSize.Y)
+        {
+            FBlake3 Reference;
+            for (int32 Y=0;Y<Gate.Height;++Y)
+            {
+                auto* Line=Full.GetData()+(Gate.Top+Y)*OutputSize.X+Gate.Left;
+                for (int32 X=0;X<Gate.Width;++X) Line[X].A=255;
+                Reference.Update(Line,Gate.Width*sizeof(FColor));
+            }
+            UE_LOG(LogTemp,Display,TEXT("FIELD_GATE reference=%s"),*LexToString(Reference.Finalize()));
+        }
+    }
     if (Draft.ManualLight.IsSet() && FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
     {
         const auto& Post=PC->PlayerCameraManager->GetCameraCacheView().PostProcessSettings;
@@ -370,7 +403,15 @@ void UFieldCamera::Rendered(FViewport* Viewport)
             Post.DepthOfFieldFstop,Post.CameraShutterSpeed,Post.CameraISO,Post.AutoExposureBias);
     }
 #endif
-    PC->RequestPhotograph(true);
+    if (Draft.Shape==FieldKit::PrintShape::Full) PC->RequestPhotograph(true);
+    else
+    {
+        const auto Gate=FieldKit::PrintGate::Fit(Draft.Shape,OutputSize.X,OutputSize.Y);
+        if (!Gate.Valid()) return;
+        const FIntRect Region(Gate.Left,Gate.Top,Gate.Left+Gate.Width,Gate.Top+Gate.Height);
+        FieldKit::RequestGate(*PC,Region);
+        OutputSize=Draft.Pixels;
+    }
     if (!FScreenshotRequest::IsScreenshotRequested())
     {
         Action.Finish(PendingId);
@@ -708,6 +749,22 @@ void UFieldCamera::RecordView(AHorizonController& PC)
     if (ManualExposure) Draft.ManualLight=LightDials;
     Draft.HorizontalFov=View.FOV;
     Draft.Pixels=OutputSize;
+    if (PrintFormat!=FieldKit::PrintShape::Full)
+    {
+        const auto Gate=FieldKit::PrintGate::Fit(PrintFormat,OutputSize.X,OutputSize.Y);
+        if (!Gate.Valid()) { Draft.PhotoId.Invalidate(); return; }
+        Draft.SourcePixels=OutputSize;
+        Draft.Pixels=FIntPoint(Gate.Width,Gate.Height);
+        Draft.Shape=PrintFormat;
+        Draft.HorizontalFov=float(Gate.Horizontal(View.FOV,OutputSize.X));
+        if (DraftBracket.IsSet())
+            DraftBracket=FVector2D(Gate.U(DraftBracket->X,OutputSize.X),Gate.V(DraftBracket->Y,OutputSize.X,OutputSize.Y));
+#if WITH_EDITOR
+        if (FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
+            UE_LOG(LogTemp,Display,TEXT("FIELD_FORMAT shape=%d source=%dx%d left=%d top=%d size=%dx%d"),
+                int(PrintFormat),OutputSize.X,OutputSize.Y,Gate.Left,Gate.Top,Gate.Width,Gate.Height);
+#endif
+    }
     TActorIterator<AIsland> Island(GetWorld());
     if (Island && Island->Ready)
     {

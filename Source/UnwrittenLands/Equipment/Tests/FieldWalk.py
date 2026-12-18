@@ -112,6 +112,52 @@ def route(world,pc,pawn,kit):
         yield 1.8
         check(0,False)
 
+    if "-FieldFormatProof" in args:
+        assert {"-FieldEdges","-FieldEvidence","-FieldJournalProbe","-FreeGaze","-RenderOffscreen"}<=set(args)
+        assert pc.local_walk_state().solo and "-FieldWorker" not in args
+        assert u.SystemLibrary.get_console_variable_int_value("FieldCamera.Regions")==1, "Missing controller adapter"
+        yield from tap("C")
+        yield .7
+        yield from tap("RightMouseButton")
+        yield 1.3
+        check(4,False)
+        width,height=pc.get_viewport_size()
+        assert 512<=width and 360<=height and width*height<=1920*1080
+        u.log(f"FIELD_FRAMES source={width}x{height}")
+        for n in range(1,6):
+            modifier,button=("Gamepad_LeftShoulder","Gamepad_FaceButton_Top") if n==3 else ("LeftControl","Tab")
+            key(modifier,True)
+            yield .09
+            yield from tap(button)
+            key(modifier,False)
+            yield .4
+            u.log(f"FIELD_FRAMES take={n}")
+            yield from evidence()
+            yield from shot()
+            if n==3:
+                yield from tap("PageUp")
+                until=time.monotonic()+4.
+                while not kit.has_field_preview() and time.monotonic()<until:
+                    yield .05
+                assert kit.has_field_preview()
+                yield .25
+                yield from evidence()
+                yield from tap("PageUp")
+                assert not kit.has_field_preview()
+                u.log("FIELD_FRAMES quick")
+                yield from tap("O")
+                yield .65
+                check(4,False)
+                assert kit.verified_prints==3
+            yield .55
+        assert kit.verified_prints==5
+        yield from tap("C")
+        yield 1.
+        check(0,False)
+        restored("formats")
+        yield from walk()
+        u.log("FIELD_FRAMES complete")
+        return
     if "-FieldBloom" in args:
         # Private local test station supplied by the landscape owner.
         # World cm for standing X,Y and the centre of a known visible head.

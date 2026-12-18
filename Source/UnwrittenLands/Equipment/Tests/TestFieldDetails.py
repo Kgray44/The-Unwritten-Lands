@@ -29,6 +29,22 @@ class TestDetails(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 journal.decode(pack(row),ident)
 
+        for shape,(w,h) in enumerate(((825,550),(732,549),(550,550),(976,549)),1):
+            frame=values.copy()
+            frame[1]=3
+            frame[23:26]=[math.degrees(2*math.atan(.36*w/1014)),w,h]
+            def formatted(dials=0,code=shape,width=1014):
+                suffix=journal.format_info.pack(code,width,550,dials)
+                return pack(frame)[:-32]+suffix+(journal.manual.pack(125,100) if dials else b"")+b"c"*32
+            for manual_mode in (0,1):
+                self.assertEqual(journal.decode(formatted(manual_mode),ident)[0],(w,h))
+            for bad in (formatted(code=0),formatted(code=5),formatted(width=1000),formatted(2),formatted()[:-1]):
+                with self.assertRaises(AssertionError):
+                    journal.decode(bad,ident)
+            frame[23]=values[23]
+            with self.assertRaises(AssertionError):
+                journal.decode(formatted(),ident)
+
         manual=values.copy()
         manual[1]=2
         for climate in (0,1):
