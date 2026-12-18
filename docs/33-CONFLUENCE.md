@@ -24,6 +24,8 @@ Replay a single prescribed paddle stroke before adding controls. Sample at the s
 
 Gate progression on a level float at the expected draft, passive drift in a uniform current, no drag when co-moving, reversed yaw on mirrored strokes, grounding at the gravel bar and continuity across the outlet at two time steps. Repeat at the same world and time on a listen host and peer with the host owning all forces. Four hull samples and one blade sample per step are a feasibility ceiling. No boat input, replicated vessel or save state ships from this study. A future gate or pump needs the signed flux and store accounting under C7, never a point-velocity estimate.
 
+Run `python -B Tests/Confluence/Float.py` for the synthetic precursor. The 144 kg fixture displaces 0.144 m³ at 10 cm draft. Four tests check clipped support, mirrored stroke impulses, passive drift in either direction and small disturbances at 30, 60 and 120 Hz. Starting 2.5 cm high and rolled 0.06 radians, the fixture returns within 0.3 mm and 0.0003 radians of level equilibrium in four seconds of still water with prescribed damping. A 2.5 cm sinusoid tests the response to moving water. These are four vertical columns with artificial damping and a separate one-axis drag calculation. They do not establish stability of a real hull, momentum conservation, in-game contact, outlet continuity or network behavior. Those checks remain open.
+
 ## Layer contracts
 
 This table governs evolution. Spatial and time scales below are initial test choices. The server advances physical time independently of cameras. SI includes m² wetted area, m³ storage, m³/s signed flow and W power.
