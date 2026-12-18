@@ -192,8 +192,23 @@ def tick(dt):
             assert not guest.agree_pair(active,d,ticket)
             assert guest.agree_pair(active,c,ticket)
             assert not guest.agree_pair(active,c,ticket)
-            step("paired",1.04)
+            if active==I.HANDSHAKE:
+                step("reach",.49)
+            else:
+                step("paired",1.04)
+        elif stage=="reach":
+            assert pose==[G.HANDSHAKE]*4,pose
+            clothing=[p.get_component_by_class(u.ExplorerWardrobe) for p in pawns]
+            eyes=[fit.portrait.get_material(0).get_vector_parameter_value("Gaze") for fit in clothing]
+            pitches=[round(math.degrees(eye.g),2) for eye in eyes]
+            u.log(f"EMBODY_SOCIAL reach_pitch={pitches}")
+            assert max(pitches)<-6. and min(pitches)>-13.1,pitches
+            step("paired",.69)
         elif stage=="paired":
+            if active==I.HANDSHAKE:
+                pitches=[round(p.get_component_by_class(u.ExplorerWardrobe).gaze_degrees.y,2) for p in pawns]
+                u.log(f"EMBODY_SOCIAL clasp_pitch={pitches}")
+                assert min(pitches)>-8.,pitches
             expected = ([G.GREETING]*2,[G.POINT,G.LOOK],[G.PORTRAIT]*2,[G.HIGH_FIVE]*2,[G.HANDSHAKE]*2)[index]
             assert pose==expected*2,pose
             assert all((p.get_actor_location()-pos).length()<2 for p,pos in zip(pawns,original))
