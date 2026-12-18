@@ -4,11 +4,20 @@ import re
 import sys
 
 from FoamReview import batch, inspect
+from FoamPixels import images
 
 
 def review(before, after):
-    if "-StraightFoam" in after or "-RibbonAudit" not in after:
+    if "-StraightFoam" not in before or "-StraightFoam" in after or "-RibbonAudit" not in after:
         raise ValueError("Missing traced tail")
+    def bend(data):
+        views = [v for action,v,_ in images(data) if action=="bend"]
+        if "-RibbonFilm" not in data or len(views)!=36 or any(
+                abs(v["t"]-(17.8+i/30.))>.0001 for i,v in enumerate(views)):
+            raise ValueError("Need the 36 matched bend images at 30 Hz")
+        return views
+    if bend(before)!=bend(after):
+        raise ValueError("Different bend view or clock")
     for data in (before, after):
         print(inspect(data))
     print(batch(after, before))

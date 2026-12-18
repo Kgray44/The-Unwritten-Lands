@@ -15,7 +15,9 @@ struct FoamRibbon
         Point Position;
         float Age;
     };
-    static constexpr int Limit=8;
+    // Longest rendered tail is 6.615 sizes. Nine complete intervals
+    // cover 7.56 sizes even when a knot lands exactly on the tip.
+    static constexpr int Limit=10;
     Knot Knots[Limit]{};
     int Count=0, Head=0;
     double Pending=0.;
@@ -36,7 +38,7 @@ struct FoamRibbon
         const double Length=Delta.Size2D();
         if (Length<1.e-7) return;
         const double Step=.84*Size;
-        if (Length>Step*Limit)
+        if (Length>std::max(50.,Step*Limit))
         {
             // A discontinuity should not draw a stripe across a dry bank.
             Count=0;
@@ -44,13 +46,16 @@ struct FoamRibbon
             Push(End,float(Age));
             return;
         }
-        double Distance=Step-Pending;
-        for (;Distance<=Length;Distance+=Step)
+        const double Span=Length+Pending;
+        const int Crossed=static_cast<int>(Span/Step);
+        // A fast current can replace the entire trail in one accepted
+        // substep. Keep its newest knots without looping over old ones.
+        for (int I=std::max(1,Crossed-Limit+1);I<=Crossed;++I)
         {
-            const double T=Distance/Length;
+            const double T=std::clamp((I*Step-Pending)/Length,0.,1.);
             Push(Start+Delta*T,float(Age-Dt*(1.-T)));
         }
-        Pending=std::clamp(Length+Step-Distance,0.,Step);
+        Pending=std::clamp(Span-Step*Crossed,0.,Step);
     }
 
     // Walk back along the actual path, blending the tangent through turns.

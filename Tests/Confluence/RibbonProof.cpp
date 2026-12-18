@@ -11,7 +11,7 @@ struct V
     double Size2D() const {return std::sqrt(X*X+Y*Y);}
 };
 using History=Coast::FoamRibbon<V>;
-static_assert(std::is_trivially_copyable_v<History> && sizeof(History)<=288);
+static_assert(std::is_trivially_copyable_v<History> && sizeof(History)<=336);
 
 static V arc(double t)
 {
@@ -27,6 +27,23 @@ int main()
         History line,curve;
         double dt=1./rate;
         V a{},dir{};
+        // The last fragment must remain visible even immediately after a
+        // wrap. A single 24 Hz frame can span more than a full short trail.
+        for (double speed : {184.,240.,410.})
+        for (double size : {.86,1.25,3.4})
+        {
+            History jet;
+            const double reach=3.*(.93+.12)*2.1*size;
+            for (int i=1;i<=rate*3;++i)
+            {
+                const double t=i*dt;
+                const V tip{speed*t,0.,0.};
+                jet.Carry({speed*(t-dt),0.,0.},tip,t,dt,size);
+                if (t<.2) continue;
+                REQUIRE(jet.Locate(tip,t,reach,a,dir)==1.);
+                REQUIRE(std::abs(a.X-(tip.X-reach))<1.e-6);
+            }
+        }
         for(int i=1;i<=rate*3;++i)
         {
             double t=i*dt;
@@ -48,7 +65,7 @@ int main()
                 REQUIRE(a.Size2D()>11.86);
             }
         }
-        REQUIRE(curve.Count==8 && !curve.Locate(arc(3.),4.,4.,a,dir));
+        REQUIRE(curve.Count==History::Limit && !curve.Locate(arc(3.),4.,4.,a,dir));
         REQUIRE(!curve.Locate(arc(3.),3.,18.,a,dir));
         History swap=curve;
         curve.Carry(arc(3.),{3000,4000,0},3.02,.02,1.8);
