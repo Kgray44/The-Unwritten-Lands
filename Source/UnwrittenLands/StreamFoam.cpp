@@ -59,6 +59,7 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
     static const bool Detail=FParse::Param(FCommandLine::Get(),TEXT("FleckSteps"));
     static const bool BendAudit=Detail && FParse::Param(FCommandLine::Get(),TEXT("FleckTurn"));
     static const bool Slim=FParse::Param(FCommandLine::Get(),TEXT("FleckSlim"));
+    static const bool RiffleTrial=FParse::Param(FCommandLine::Get(),TEXT("FleckBreak"));
     FVector Raw;
     static const bool Verify=FParse::Param(FCommandLine::Get(),TEXT("CheckFleckWater"));
     static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("StreamFoamAudit"));
@@ -165,8 +166,15 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
                         F.Id,Now-Delta+(J+1)*Dt,Dt,Raw.X,Raw.Y,V.X,V.Y);
 #endif
                 const FVector Start=F.P;
+#if WITH_EDITOR
+                const double BeforeSq=F.Velocity.SizeSquared2D();
+#endif
                 F.P+=V*Dt;
                 Alive=Sample(F.P,F.Velocity,F.Normal);
+#if WITH_EDITOR
+                if (Alive && RiffleTrial && !F.FromLeg)
+                    F.Riffle=Coast::RiffleFoam(F.Riffle,Start.Z-F.P.Z,BeforeSq,F.Velocity.SizeSquared2D(),Dt);
+#endif
                 if (Alive && TraceTail)
                     F.Ribbon.Carry(Start,F.P,F.Age-(Steps-J-1)*Dt,Dt,F.Size);
             }
@@ -319,8 +327,12 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
             FVector W=Across*(R*(.94+.23*F.Skew));
 #if WITH_EDITOR
             if (Slim && F.FromLeg && J==0) W*=.85;
+            if (RiffleTrial) W*=1.+F.Riffle*(J==0 ? .24 : .52);
 #endif
             float Opacity=Fade*(.47f-.065f*J)*(J>=2 ? .75f : 1.f)*float(Visibility);
+#if WITH_EDITOR
+            if (RiffleTrial) Opacity*=1.f+.48f*F.Riffle;
+#endif
             // The first trailing patch overlaps the leading bubble at shin
             // scale. Let water show through without shortening the wake.
             if (F.FromLeg && J==1) Opacity*=.65f;
@@ -334,6 +346,9 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
         }
 #if WITH_EDITOR
         const float Samples=F.FromLeg ? 20.f : 4.f;
+        if (RiffleTrial && Audit && F.Riffle>.05f &&
+            FMath::FloorToInt(4.f*F.Age)!=FMath::FloorToInt(4.f*(F.Age-Delta)))
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_RIFFLE id=%u t=%.4f strength=%.4f"),F.Id,Now,F.Riffle);
         if (Audit && FMath::FloorToInt(Samples*F.Age)!=FMath::FloorToInt(Samples*(F.Age-Delta)))
             UE_LOG(LogTemp,Display,TEXT("GENESIS_FLECK id=%u t=%.4f age=%.4f x=%.3f y=%.3f z=%.3f vx=%.3f vy=%.3f fade=%.3f"),
                 F.Id,Now,F.Age,F.P.X,F.P.Y,F.P.Z,F.Velocity.X,F.Velocity.Y,Fade);

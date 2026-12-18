@@ -4,6 +4,22 @@
 
 int main()
 {
+    assert(Coast::RiffleFoam(0.f,2.,100.,100.,.05)==0.f); // almost still
+    assert(Coast::RiffleFoam(0.f,0.,3600.,3600.,.05)==0.f); // level turn
+    assert(Coast::RiffleFoam(0.f,1.,3600.,5562.,.05)==0.f); // free acceleration
+    assert(Coast::RiffleFoam(0.f,-1.,3600.,1638.,.05)==0.f); // climb
+    assert(Coast::RiffleFoam(0.f,0.,3600.,1600.,.05)>.4f); // abrupt slowdown
+    assert(Coast::RiffleFoam(.2f,.5,3600.,3600.,0.)==.2f);
+    for (int hz : {24,30,60,120})
+    {
+        float froth=0.f;
+        for (int i=0;i<hz/2;++i)
+            froth=Coast::RiffleFoam(froth,9./hz,4900.,4900.,1./hz);
+        assert(std::abs(froth-(1.-std::exp(-6.)))<1.e-6);
+        for (int i=0;i<hz;++i) froth=Coast::RiffleFoam(froth,0.,400.,400.,1./hz);
+        assert(std::abs(froth-(1.-std::exp(-6.))*std::exp(-2.5))<1.e-6);
+    }
+    std::puts("PASS riffle onset, energy conversion and pool fade at 24/30/60/120 Hz");
     assert(Coast::SheddingRate(0.,1.,1.)==0.);
     assert(Coast::SheddingRate(.08,1.,1.)==0.);
     assert(Coast::SheddingRate(1.,0.,1.)==0.);

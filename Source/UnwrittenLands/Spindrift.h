@@ -59,6 +59,7 @@ private:
         float Age,Life,Size,Skew;
         uint32 Id;
         bool FromLeg=false;
+        float Riffle=0.f;
         Coast::FoamRibbon<FVector> Ribbon{};
     };
     static constexpr int32 FleckLimit=48;

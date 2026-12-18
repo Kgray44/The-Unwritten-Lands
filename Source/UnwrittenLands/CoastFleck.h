@@ -4,6 +4,21 @@
 
 namespace Coast
 {
+// Cosmetic response along an accepted wet path, in cm and seconds. Use
+// the loss of elevation plus kinetic head to distinguish a breaking jet
+// from a smooth turn or a drop converting its height into speed.
+inline float RiffleFoam(float Previous,double DropCm,double BeforeSq,double AfterSq,double Dt)
+{
+    if (!(Dt>0. && Dt<=.2)) return Previous;
+    const double Loss=(DropCm+(BeforeSq-AfterSq)/1962.)/Dt;
+    const double Moving=std::clamp((std::max(BeforeSq,AfterSq)-900.)/2700.,0.,1.);
+    const double Target=Moving*std::clamp((Loss-3.)/6.,0.,1.);
+    // Lift quickly. Leave the bubbles on the same advected parcel as
+    // it coasts through the pool. No additional surface probes or quads.
+    const double Rate=Target>Previous ? 12. : 2.5;
+    return float(Target+(Previous-Target)*std::exp(-Rate*Dt));
+}
+
 // Expected groups per second per immersed leg. Slip is in m/s.
 inline double SheddingRate(double slip,double weight,double density)
 {
