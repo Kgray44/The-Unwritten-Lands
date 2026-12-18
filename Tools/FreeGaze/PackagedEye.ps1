@@ -155,8 +155,22 @@ if($MotionPair){
     $off=$viewsByMode.StillEye
     $on=$viewsByMode.FullEye
     for($i=0;$i -lt $off.Count;$i++){
-        if([math]::Abs($off[$i].X-$on[$i].X) -gt .01 -or [math]::Abs($off[$i].Y-$on[$i].Y) -gt .01 -or
-           [math]::Abs($off[$i].Pitch) -gt .001){throw 'Unmatched horizontal position or pitch while disabled'}
+        $forward=$on[$i].X-$off[$i].X
+        if([math]::Abs($off[$i].Y-$on[$i].Y) -gt .01 -or [math]::Abs($off[$i].Pitch) -gt .001){
+            throw 'Unmatched lateral position or pitch while disabled'
+        }
+        if($i -eq 0 -or $i -eq ($off.Count-1)){
+            if([math]::Abs($forward) -gt .01){throw 'Changed third-person framing'}
+        }elseif($i -in 1,2,3,11){
+            # Before impact and once settled, the stationary view has just
+            # the breathing arc. Check its forward and pitch components.
+            $rise=$on[$i].Z-$off[$i].Z
+            if([math]::Abs($forward-.78*$rise) -gt .01 -or [math]::Abs($on[$i].Pitch-.295*$rise) -gt .01){
+                throw 'Unexpected breathing arc'
+            }
+        }elseif([math]::Abs($forward) -gt 1.02){
+            throw 'Standing landing exceeded the forward breath envelope'
+        }
     }
     $breath=[math]::Abs($on[1].Z-$on[2].Z)
     $lowest=($on[4..10] | Measure-Object -Property Pitch -Minimum).Minimum
