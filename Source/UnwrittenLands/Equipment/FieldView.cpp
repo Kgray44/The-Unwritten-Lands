@@ -280,7 +280,8 @@ void UFieldCamera::EndFinderFrame()
 
 void UFieldCamera::Release()
 {
-    NextFocus=NextAssist=0.;
+    NextFocus=0.;
+    AssistMeter.Invalidate();
     ManualExposure=false;
     TrackedWorld.Invalidate();
     FocusHold=RingKey=FKey();
@@ -393,11 +394,20 @@ FieldKit::Optics::Correction UFieldCamera::RingAssist(AHorizonController& PC,dou
     if (!FMath::IsNearlyEqual(View.FOV,float(Lens.Degrees()),.05f)) return Cue::None;
     // Only the visible manual finder asks for a reading. Re-evaluate
     // ring and aperture immediately, without tracing on every detent.
-    if (Now>=NextAssist)
+    using Step=FieldKit::RingMeter::Step;
+    const FVector Direction=View.Rotation.Vector();
+    const bool Aligned=View.Location.Equals(AssistOrigin,.1) &&
+        (Direction-AssistDirection).SizeSquared()<=FMath::Square(.003*36./Lens.Mm);
+    const Step Decision=AssistMeter.Update(Now,Aligned);
+    if (Decision==Step::Anchor)
     {
-        NextAssist=Now+.125;
         AssistOrigin=View.Location;
-        AssistDirection=View.Rotation.Vector();
+        AssistDirection=Direction;
+        return Cue::None;
+    }
+    if (Decision==Step::Hide) return Cue::None;
+    if (Decision==Step::Measure)
+    {
         AssistCm=CentreSurface(PC);
 #if __has_include("../Wildlife/LivingWilds.h")
         // Use only bodies directly under the centre, never a previously
@@ -407,11 +417,11 @@ FieldKit::Optics::Correction UFieldCamera::RingAssist(AHorizonController& PC,dou
             const FWildSubject* Pick=nullptr;
             for (const FWildSubject& Animal : Wild->Subjects())
             {
-                const FVector Delta=Animal.Center-AssistOrigin;
-                const double Depth=FVector::DotProduct(Delta,AssistDirection);
+                const FVector Delta=Animal.Center-View.Location;
+                const double Depth=FVector::DotProduct(Delta,Direction);
                 if (!Animal.World.IsValid() || Depth<30. || Depth>25000. || Depth>=AssistCm ||
                     !(Animal.RadiusCm>0. && Animal.RadiusCm<=1000.) ||
-                    (Delta-AssistDirection*Depth).SizeSquared()>FMath::Square(double(Animal.RadiusCm))) continue;
+                    (Delta-Direction*Depth).SizeSquared()>FMath::Square(double(Animal.RadiusCm))) continue;
                 Pick=&Animal;
                 AssistCm=Depth;
             }
@@ -419,10 +429,12 @@ FieldKit::Optics::Correction UFieldCamera::RingAssist(AHorizonController& PC,dou
         }
 #endif
     }
-    // Suppress the old reading as soon as we pan or step away.
-    if (!View.Location.Equals(AssistOrigin,.1) ||
-        (View.Rotation.Vector()-AssistDirection).SizeSquared()>FMath::Square(.003*36./Lens.Mm)) return Cue::None;
-    return Lens.Assist(AssistCm);
+    const Cue Result=Lens.Assist(AssistCm);
+#if WITH_EDITOR
+    if (Decision==Step::Measure && FParse::Param(FCommandLine::Get(),TEXT("FieldAssist")))
+        UE_LOG(LogTemp,Display,TEXT("FIELD_RING cue=%d lens=%.5f centre=%.5f"),int(Result),Lens.FocusCm,AssistCm);
+#endif
+    return Result;
 }
 
 void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
@@ -729,7 +741,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         if (!ManualFocus && FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
             UE_LOG(LogTemp,Display,TEXT("FIELD_MANUAL startCm=%.6f"),Lens.FocusCm);
 #endif
-        if (!ManualFocus) NextAssist=0.;
+        if (!ManualFocus) AssistMeter.Invalidate();
         ManualFocus=true;
         TrackedWorld.Invalidate();
         DistantFocus=false;
@@ -974,14 +986,7 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
         if (ManualFocus && !PadHints)
         {
             using Cue=FieldKit::Optics::Correction;
-#if WITH_EDITOR
-            const bool Metered=Now>=NextAssist;
-#endif
             const Cue Hint=RingAssist(*PC,Now);
-#if WITH_EDITOR
-            if (Metered && NextAssist>Now && FParse::Param(FCommandLine::Get(),TEXT("FieldAssist")))
-                UE_LOG(LogTemp,Display,TEXT("FIELD_RING cue=%d lens=%.5f centre=%.5f"),int(Hint),Lens.FocusCm,AssistCm);
-#endif
             if (Hint!=Cue::None)
             {
                 const bool Near=Hint==Cue::Nearer || Hint==Cue::FineNearer;

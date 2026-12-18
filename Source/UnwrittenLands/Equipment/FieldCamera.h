@@ -289,7 +289,8 @@ private:
     uint32 TrackedId=0;
     int32 TrackSlot=INDEX_NONE;
     FieldKit::SubjectWindow TrackWindow;
-    double NextAssist=0.,AssistCm=0.;
+    FieldKit::RingMeter AssistMeter;
+    double AssistCm=0.;
     FVector AssistOrigin=FVector::ZeroVector,AssistDirection=FVector::ZeroVector;
     double CentreSurface(AHorizonController& PC) const;
     FieldKit::Optics::Correction RingAssist(AHorizonController& PC,double Now);

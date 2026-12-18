@@ -8,6 +8,38 @@
 int main()
 {
     using namespace FieldKit;
+    for (int Hz : {15,30,60,90,120,240})
+    {
+        using Step=RingMeter::Step;
+        RingMeter Meter;
+        for (int I=0; I<Hz; ++I)
+            assert(Meter.Update(double(I)/Hz,false)==Step::Anchor);
+        int Samples=0;
+        double Last=0.;
+        for (int I=Hz; I<Hz*2; ++I)
+        {
+            const double Now=double(I)/Hz;
+            const Step Decision=Meter.Update(Now,true);
+            if (Decision==Step::Measure)
+            {
+                assert(Now-Last>=.125 && Now>=1.15-1./Hz);
+                ++Samples;
+                Last=Now;
+            }
+            else assert(Decision==(Samples ? Step::Hold : Step::Hide));
+        }
+        assert(Samples>=4 && Samples<=8);
+        assert(Meter.Update(2.,false)==Step::Anchor);
+        assert(Meter.Update(2.01,true)==Step::Hide);
+        for (int I=1; I<=Hz; ++I)
+        {
+            Meter.Invalidate();
+            assert(Meter.Update(2.+double(I)/Hz,true)==Step::Anchor);
+        }
+        assert(Meter.Update(4.,true)==Step::Anchor);
+        assert(Meter.Update(4.05,true)==Step::Hide);
+        assert(Meter.Update(4.16,true)==Step::Measure);
+    }
     {
         using Cue=Optics::Correction;
         Optics Beach;

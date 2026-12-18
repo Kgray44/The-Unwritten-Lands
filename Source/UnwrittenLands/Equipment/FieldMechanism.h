@@ -85,6 +85,33 @@ struct Mechanism
     void Interrupt() { Set(Intent::Stowed); Advance(0.,true); }
 };
 
+// Manual guidance stays quiet during a pan. Resetting the anchor
+// invalidates the previous reading without buying an extra trace.
+struct RingMeter
+{
+    enum class Step { Anchor, Hide, Measure, Hold };
+    double Last=-1.,Since=0.,Next=0.;
+    bool Ready=false;
+    void Invalidate() { Last=-1.; Ready=false; }
+    Step Update(double Now,bool Aligned)
+    {
+        if (!std::isfinite(Now)) { Invalidate(); return Step::Hide; }
+        const bool Reset=!Aligned || Last<0. || Now<Last || Now-Last>.2;
+        Last=Now;
+        if (Reset)
+        {
+            Since=Now;
+            Ready=false;
+            return Step::Anchor;
+        }
+        if (Now-Since<.15) return Step::Hide;
+        if (Now<Next) return Ready ? Step::Hold : Step::Hide;
+        Next=Now+.125;
+        Ready=true;
+        return Step::Measure;
+    }
+};
+
 struct Optics
 {
     static constexpr double SensorMm = 36.;
