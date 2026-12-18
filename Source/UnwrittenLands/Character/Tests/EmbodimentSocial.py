@@ -98,7 +98,34 @@ def tick(dt):
             assert not guest.end_expression(state[0].expression.ticket)
             assert guest.end_expression(state[3].expression.ticket)
             assert lead.end_expression(state[0].expression.ticket)
-            step("offer",.85)
+            step("rest",.85)
+        elif stage=="rest":
+            assert pose==[G.IDLE]*4,pose
+            original = [p.get_actor_location() for p in pawns]
+            reasons = [str(owner.gesture_issue(G.SIT)) for owner in (lead,guest)]
+            u.log(f"EMBODY_SOCIAL rest={reasons} spawn={original[:2]}")
+            assert not any(reasons), reasons
+            assert lead.request_sit() and guest.request_gesture(G.SIT)
+            step("grounded",2.1)
+        elif stage=="grounded":
+            assert pose==[G.SIT]*4,pose
+            saved = [s.expression.ticket.copy() for s in state]
+            heights = [round(p.mesh.get_socket_location("pelvis").z-s.expression.focus_point.z,2)
+                       for p,s in zip(pawns,state)]
+            u.log(f"EMBODY_SOCIAL seated_pelvis_cm={heights}")
+            assert all(s.seated_amount()>.99 for s in state) and all(abs(z-14.5)<.3 for z in heights)
+            assert all((p.get_actor_location()-pos).length()<2 for p,pos in zip(pawns,original))
+            assert not guest.request_stand(saved[0])
+            if "-explorershots" in args:
+                u.SystemLibrary.execute_console_command(host,"Shot",a.get_controller())
+            assert guest.request_stand(saved[3])
+            step("rise",.98)
+        elif stage=="rise":
+            assert pose==[G.SIT,G.IDLE]*2,pose
+            assert all(state[i].seated_amount()>.99 for i in (0,2))
+            assert all(state[i].seated_amount()<.01 for i in (1,3))
+            assert lead.end_expression(saved[0])
+            step("offer",.97)
         elif stage=="offer":
             assert pose==[G.IDLE]*4,pose
             if active==I.SHARED_VIEW:
@@ -142,7 +169,7 @@ def tick(dt):
                 a.set_actor_location(point+u.Vector(0,0,5),False,True)
                 a.set_actor_rotation(u.Rotator(yaw=b.get_actor_rotation().yaw+180.),True)
             if index==len(actions):
-                finish("PASS regular installer, four copies, two owners, wave, point, five invitations, consent, independent cameras and cancellation")
+                finish("PASS regular installer, four copies, two owners, wave, point, sit, stand, five invitations, consent, independent cameras and cancellation")
             else:
                 step("offer",1.25 if index==3 else .32)
     except Exception:
