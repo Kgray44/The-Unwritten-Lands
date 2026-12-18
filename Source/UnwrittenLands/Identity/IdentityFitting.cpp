@@ -386,6 +386,10 @@ bool FIdentityInspection::Inspect(ACharacter* Walker,FMinimalViewInfo& View)
     SeenFrame=Frame;
     SeenBearing=Bearing;
 #endif
+    // Half already includes the live viewport aspect. A vertical axis
+    // constraint would convert again using the camera's authored aspect,
+    // pushing the offset brim out of frame on a 16:10 display.
+    View.AspectRatioAxisConstraint=AspectRatio_MaintainXFOV;
     View.FOV=FMath::Clamp(float(FMath::RadiansToDegrees(2.*FMath::Atan(Half/Distance))),20.f,108.f);
     // The same daylight can bleach one cheek while the brim shades
     // both eyes. Compress only the close inspection frame, preserving
