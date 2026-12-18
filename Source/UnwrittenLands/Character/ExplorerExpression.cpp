@@ -1338,9 +1338,10 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
             if (Continuous && Dt>0.)
             {
                 CSV_SCOPED_TIMING_STAT_GLOBAL(WandererSoles);
+                const auto* Support=Cast<UPrimitiveComponent>(Walker->GetMovementBaseObject());
                 const bool Supported=Move->IsMovingOnGround() && Move->CurrentFloor.IsWalkableFloor() &&
-                    Walker->GetMovementBase() && !Walker->GetMovementBase()->IsSimulatingPhysics() &&
-                    Walker->GetMovementBase()->GetComponentVelocity().IsNearlyZero(1.);
+                    IsValid(Support) && !Support->IsSimulatingPhysics() &&
+                    Support->GetComponentVelocity().IsNearlyZero(1.);
                 const bool Standing=Quiet && Supported;
                 FPose Stance{Bones, Asset->GetRefSkeleton(), Required, Basis, 1.};
                 FPose::FBootTarget Targets[2];
