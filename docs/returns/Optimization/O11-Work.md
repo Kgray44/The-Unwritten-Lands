@@ -67,3 +67,9 @@ Require the native key and first or exact status for every addition, in order, i
 **PASS** · 41 focused checks and strict dry application. Combined tree `fd58ff1` with the same sibling revisions as above passed 533 current checks in 90 modules, 124 historical checks and five budget simulations. That includes malformed proof records and the full mocked callback. No live data was synthesized.
 
 **NOT RUN** · The earlier installed-header check covers `4ff70ea` only. The new UE adapter still needs that check, Core compilation and a leased proof run. The game was active. Keep the proposal unapplied in production and stop on any mismatch.
+
+## 089 · Timing coverage and proof check
+
+**FAIL → PASS** · The parent comparison at `6a59e56` passed MSVC x64 C++20 `/Zs` against installed UE 5.9 after aligning the generated 088 Horizon declarations. An initial check against the newer declarations had failed on offsets 611 and 727. Both 088 source files matched the retained inputs byte for byte, and all twelve generated-body offsets matched. The final isolated Meadow.cpp check had zero diagnostics.
+
+Use `--boundary` alone on the closed 089 Flow log. The [current audit](O11-Sprint.md#089--separate-the-waterline-velocity-correction) rejects it in both earlier modes. There were again 55 timed additions out of 81, covering 4,877 of 6,920 plants. Reported placement summed to 30.9795 ms with a peak of 2.5491 ms. Three individual durations exceeded 1.5 ms. High-pose retained input capacity would still require at least 830,304 bytes. **PASS** for ten focused portable placement, timing and proof checks. **NOT RUN** for actual in-engine work or ordered comparisons, total placement cost or savings.

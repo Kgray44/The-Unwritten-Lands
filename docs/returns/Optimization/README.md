@@ -466,3 +466,31 @@ Optimization · `codex/optimization-plant-recurrence` through `29d1eda` on Core 
 ## O11.3 · Pending grass and preparation deadlines
 
 [Native pending lists and prediction](O11-Demand.md) · `3302611` on `c89d3fd`. **PASS** for isolated UE 5.9 syntax, 540 current checks, 124 historical checks and five budget simulations. **FAIL** for fewer total starts in the synthetic sprint. The selective rule wasted 12 starts at each assumed delay. **NOT RUN** for the live diagnostic. Keep prediction disabled.
+
+## 089 · River boundary, grass and camera compatibility
+
+[River correction and six matched controls](O11-Sprint.md#089--separate-the-waterline-velocity-correction) · [Placement coverage](O11-Work.md#089--timing-coverage-and-proof-check) · [Demand replay](O11-Demand.md). **FAIL → PASS** for six proposal checks after Core `ea90478`. Combined source tree `72a45cd` at `1569e20` with #51 `604631e`, #50 `4e84ed2` and #43 `9f2fef9` passed 542 current and 124 historical checks and five shared budget simulations. The initial diagnostics through `275f5d3` are in Core's local `84428f1`. The compatibility return is separate. A merge or an integration-only session cannot establish measured performance.
+
+## 090 · O11.11 Windward in standalone PIE
+
+[Clock and placement comparison](O11-Comparison.md) · Optimization `8dfabac` on #54, with two Core integration windows on `88b625b`. **PASS** for 108 exact populated returns, 8,532 plants, two bare returns and agreement on all 1,441 recorded camera samples and populated inventories. **FAIL** for identical native scheduling with 14 warmup differences and four changes in retirement order. **NOT RUN** for measured savings or rendered equivalence. The first trial on `10ee146` remains rejected.
+
+## 090 · O11.9 and O11.11 standalone reuse trial
+
+[Four-run comparison and motion review windows](O11-Comparison.md#090--standalone-cache-trial-at-68ec903) · Optimization `d7a2fd3` on #57, Core trial `68ec903`. **PASS** on 250 independently replayed cache reports including the separate placement proof. Reuse supplied 74 and 82 of 108 returning grass batches. Instrumented meadow update totals were 31.4% and 32.6% lower. **FAIL** for identical schedules. Both reuse runs had four later arrivals than either control. Inspect ticks 608–614 and 656–668. **NOT RUN** for visible equivalence and quiet frame time. Combined rehearsal passed 563 current tests, 124 historical tests and five budget simulations.
+
+[Core 090 default](O11-Comparison.md#core-090-solo-default-and-replay-checks) · Core enabled solo reuse at `dd995fc`. The four-run evidence covers the explicit A/B trial on `68ec903`. Keep `-MeadowStock` available. The subsequent combined camera and comparison rehearsal passed 532 current and 157 historical tests plus five budget simulations. Rendered turn review, packaged behavior and long pressure testing remain open.
+
+## 091 · O11.9 and O11.11 elapsed time on the sprint reversal
+
+[Windward cache lifetime](O11-Residency.md) · Optimization `e8f17f5` on #57. **PASS** for 83 cache reports and 108 exact populated returns covering 8,532 plants in Core's 11 s standalone PIE proof at `f000cb0`. **FAIL** for a guarantee of full reuse at 60 Hz. Five fixed-schedule models retained 100–103 populated returns. Quiet performance, continuous visual equivalence and pressure remain open.
+
+[Delayed grass and packaged sprint review](O11-Residency.md#090--how-close-were-the-four-late-batches) · All 18 delayed ticks per run checked on `68ec903`. No candidate center inside 48 m, one within an additional 43 cm. Keep visible coverage open. On the separate published 090 package, 268 floor samples matched and the scripted return reused 212 plants. The eight sampled frame pairs differ. Continuous motion and frame pacing remain unqualified.
+
+[Matched placement costs and 091 package](O11-Residency.md#matched-placement-cost) · `f9a00d0` isolates 156 lower-cost hits across two instrumented pairs. Regeneration was mixed. Published 091 exercised two hits and matched all 268 floor samples. Compare the four common grass observations only. The final two observations were three ticks apart.
+
+## 092 · O11.9 and O11.11 grass on new ground
+
+[First visits](O11-FirstVisits.md) · Optimization `0ab61c3` on #58, Core `f6a6c34` proof. **PASS** for 84 matched cache reports and separation of all 104 uncached additions. Across 52 new populated arrivals, seating used 8.197 of 13.878 ms. Five batches accounted for 48.5% of that seating time. Combined checks passed 545 current and 157 historical tests plus five budget simulations. **NOT RUN** for a lookup optimization, quiet timing or visible equivalence.
+
+[Creek lookup and late arrivals](O11-Roots.md) · Optimization `30d2507` over #60, Core `c633a31`. **PASS** for 107,860 Unreal reference checks and 44,602 portable synthetic probes. Placement on 52 visits to fine-path tiles was 15.8% and 24.1% cheaper in the two instrumented pairs. Control totals rose. **FAIL** for identical timing of arrivals. Fourteen later arrivals form seven six-tick intervals. Prioritize 500–505 for visible review. **NOT RUN** for quiet FPS and pixel equivalence.
