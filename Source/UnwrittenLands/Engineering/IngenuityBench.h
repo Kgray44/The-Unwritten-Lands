@@ -5,7 +5,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
-#include "Machine.h"
+#include "Instrument.h"
 #include "IngenuityBench.generated.h"
 
 class AIsland;
@@ -29,7 +29,13 @@ public:
     UPROPERTY(EditAnywhere, Category="Engineering")
     FLinearColor Timber=FLinearColor(.36f,.13f,.045f);
 
-    bool Operate(Ingenuity::Action Action);
+    // A mount is bound only by the host after Homestead clears support,
+    // overlap, ownership, clearance and the approach to the gate.
+    bool AttachToSupport(APlayerController* Builder, AIsland* Island, FGuid Left, FGuid Right,
+                         TFunction<bool()> SupportsPresent);
+    bool NeedsSupport(FGuid Entity) const { return Entity.IsValid() && (Support==Entity || FarSupport==Entity) && Rig.Parts>0; }
+    bool InspectFor(APlayerController* PC, Ingenuity::FInspection& Out) const;
+    bool Request(APlayerController* PC, const Ingenuity::FInspection& Seen, Ingenuity::Action Op);
     const Ingenuity::Machine& Read() const { return Rig; }
     double WindSample() const { return WindMps; }
     bool SavePayload(FGuid World, TArray<uint8>& Out) const;
@@ -38,15 +44,23 @@ public:
     FTransform GateGrip() const;
 
 private:
+    friend class AIngenuityPlayer;
+    bool Operate(Ingenuity::Action Action);
     Ingenuity::Machine Rig;
     double WindMps=-1.;
     FGuid SampleWorld;
+    FGuid Support, FarSupport;
+    uint64 Revision=1;
+    uint32 SiteDigest=0;
+    TFunction<bool()> ValidateMount;
+    bool CanReach(APlayerController* PC) const;
     void MakeParts();
     void Present();
     void UpdateSchedule();
     TArray<TArray<USceneComponent*>> Groups;
     USceneComponent *Wheel=nullptr, *Pinion=nullptr, *Gear=nullptr, *Crate=nullptr, *GateHandle=nullptr;
     UStaticMeshComponent *Upper=nullptr, *Lower=nullptr, *Line=nullptr, *Stream=nullptr, *Marker=nullptr;
+    USceneComponent* PumpIndicator=nullptr;
     UPointLightComponent* Lamp=nullptr;
     int Shown=-1;
 };
@@ -74,6 +88,7 @@ public:
 private:
     TArray<uint8> Checkpoint;
     int Pad=0;
+    int SavedPad=0;
 #if WITH_EDITOR
     void Review();
     int Frame=0;

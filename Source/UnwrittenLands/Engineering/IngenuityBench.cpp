@@ -3,6 +3,8 @@
 #include "../Hydrology/WaterQuery.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -33,12 +35,68 @@ void AIngenuityBench::UpdateSchedule()
     Present();
 }
 
+bool AIngenuityBench::AttachToSupport(APlayerController* Builder,AIsland* Island,FGuid Left,FGuid Right,
+                                     TFunction<bool()> SupportsPresent)
+{
+    if (!HasAuthority() || GetNetMode()!=NM_Standalone || !Wheel || !IsValid(Builder) ||
+        !Builder->IsLocalController() || Builder->GetWorld()!=GetWorld() || !IsValid(Island) ||
+        Island->GetWorld()!=GetWorld() || !Island->Ready || !Island->WorldId.IsValid() ||
+        !Left.IsValid() || !Right.IsValid() || Left==Right ||
+        !StructureId.IsValid() || Support.IsValid() || Rig.Parts) return false;
+    if (!SupportsPresent || !SupportsPresent()) return false;
+    ValidateMount=MoveTemp(SupportsPresent);
+    SetOwner(Builder);
+    Site=Island;
+    SiteDigest=Island->Digest;
+    SampleWorld=Island->WorldId;
+    Support=Left;
+    FarSupport=Right;
+    ++Revision;
+    return true;
+}
+
+bool AIngenuityBench::CanReach(APlayerController* PC) const
+{
+    if (!HasAuthority() || GetNetMode()!=NM_Standalone || !IsValid(PC) || PC!=GetOwner() ||
+        !PC->IsLocalController() || !IsValid(PC->GetPawn()) || !Support.IsValid() ||
+        !IsValid(Site) || !Site->Ready || Site->WorldId!=SampleWorld || Site->Digest!=SiteDigest ||
+        !ValidateMount || !ValidateMount())
+        return false;
+    const FVector Target=GateGrip().GetLocation();
+    if (FVector::DistSquared(PC->GetPawn()->GetActorLocation(),Target)>FMath::Square(220.)) return false;
+    FCollisionQueryParams Filter;
+    Filter.AddIgnoredActor(PC->GetPawn());
+    Filter.AddIgnoredActor(this);
+    return !GetWorld()->LineTraceTestByChannel(PC->GetPawn()->GetPawnViewLocation(),Target,ECC_Visibility,Filter);
+}
+
+bool AIngenuityBench::InspectFor(APlayerController* PC,Ingenuity::FInspection& Out) const
+{
+    Out={};
+    if (!CanReach(PC)) return false;
+    Out.World=SampleWorld;
+    Out.Structure=StructureId;
+    Out.Support=Support;
+    Out.FarSupport=FarSupport;
+    Out.Revision=Revision;
+    Out.Describe(Rig,WindMps);
+    return true;
+}
+
+bool AIngenuityBench::Request(APlayerController* PC,const Ingenuity::FInspection& Seen,Ingenuity::Action Op)
+{
+    return CanReach(PC) && Seen.World==SampleWorld && Seen.Structure==StructureId &&
+        Seen.Support==Support && Seen.FarSupport==FarSupport && Seen.Revision==Revision && Operate(Op);
+}
+
 bool AIngenuityBench::Operate(Ingenuity::Action Action)
 {
     if (!HasAuthority() || GetNetMode()!=NM_Standalone || !Wheel) return false;
     if (Action==Ingenuity::Action::WindClutch && !Rig.Wind &&
         (!IsValid(Site) || !Site->Ready || !Site->WorldId.IsValid())) return false;
     if (!Rig.Command(Action)) return false;
+    ++Revision;
+    if (!Rig.Wind) WindMps=-1.;
     UpdateSchedule();
     return true;
 }
@@ -46,6 +104,8 @@ bool AIngenuityBench::Operate(Ingenuity::Action Action)
 void AIngenuityBench::Tick(float Seconds)
 {
     Super::Tick(Seconds);
+    if (Support.IsValid() && (!IsValid(Site) || !Site->Ready || Site->WorldId!=SampleWorld ||
+        Site->Digest!=SiteDigest)) return;
     WindMps=-1.;
     if (Rig.Wind && IsValid(Site) && Site->Ready && Site->GetWorld()==GetWorld())
     {
@@ -53,7 +113,8 @@ void AIngenuityBench::Tick(float Seconds)
         if (Sample.Body!=Confluence::EBody::Outside && (!SampleWorld.IsValid() || SampleWorld==Sample.World))
         {
             SampleWorld=Sample.World;
-            WindMps=Sample.WindMps.Size();
+            // Estimated local exposure. Gust is normalized, never itself a speed.
+            WindMps=Sample.WindMps.Size()*(.8+.2*FMath::Clamp(Sample.Gust,0.,1.));
         }
     }
     if (!Rig.Advance(Seconds,WindMps))
@@ -80,10 +141,12 @@ bool AIngenuityBench::SavePayload(FGuid World, TArray<uint8>& Out) const
 bool AIngenuityBench::RestorePayload(FGuid World, const TArray<uint8>& In)
 {
     if (!HasAuthority() || GetNetMode()!=NM_Standalone || !Wheel ||
+        (Support.IsValid() && (!ValidateMount || !ValidateMount())) ||
         (IsValid(Site) && Site->WorldId!=World) ||
         !Ingenuity::DecodeBytes({In.GetData(),size_t(In.Num())},KeyOf(World),KeyOf(StructureId),Rig))
         return false;
     SampleWorld=World;
+    ++Revision;
     WindMps=-1.;
     UpdateSchedule();
     return true;
@@ -139,7 +202,7 @@ void AIngenuityBench::MakeParts()
     const FRotator AlongX(90,0,0), AlongY(0,0,90);
     Marker=Piece({0,0,0},{18,18,18},Brass,true,AlongX);
     Stage=1;
-    Piece({0,-30,0},{190,440,12},Wood);
+    Piece({13,-30,0},{220,440,12},Wood);
     for (int Y : {-225,-145})
     {
         Piece({0,double(Y),80},{26,15,154},Wood);
@@ -166,7 +229,9 @@ void AIngenuityBench::MakeParts()
     Stage=2;
     Piece({30,-65,55},{20,22,106},Wood);
     Piece({0,-65,105},{15,15,94},Iron,true,AlongX);
-    Stream=Piece({0,-114,110},{6,6,80},Water,true);
+    Stream=Piece({0,-114,109},{6,6,82},Water,true);
+    Piece({16,-114,65},{48,15,6},Brass);
+    for (int Side : {-1,1}) Piece({16,-114.+Side*8,69},{48,3,10},Iron);
     Wheel=Pivot({0,-65,105});
     for (int K=0; K<12; ++K)
     {
@@ -212,11 +277,19 @@ void AIngenuityBench::MakeParts()
     Piece({-22,0,0},{4,52,5},Iron,false,FRotator(0,0,34),Crate);
 
     Stage=4;
-    Piece({-45,76,105},{24,24,43},Iron,true,AlongY);
-    Piece({-45,76,105},{28,28,26},Brass,true,AlongY);
-    Piece({-45,76,50},{14,16,100},Iron);
-    Piece({-45,76,22},{38,43,30},Iron);
-    Piece({-45,76,25},{40,44,5},Red);
+    Piece({-16,45,105},{9,9,60},Iron,true,AlongY);
+    Piece({-16,67,105},{24,24,37},Iron,true,AlongY);
+    Piece({-16,67,105},{28,28,26},Brass,true,AlongY);
+    Piece({-16,67,50},{14,16,100},Iron);
+    Piece({-16,67,22},{38,39,30},Iron);
+    Piece({-16,67,25},{40,40,5},Red);
+    Piece({56,-148,100},{8,8,171},Brass,true);
+    Piece({56,-148,38},{25,25,22},Iron,true,AlongX);
+    Piece({56,-178,55},{9,9,60},Brass,true,AlongY);
+    Piece({-55,-208,104},{10,10,98},Iron,true);
+    Piece({0,-208,55},{9,9,116},Brass,true,AlongX);
+    Piece({-55,-208,154},{9,9,20},Brass,true,AlongX);
+    PumpIndicator=Piece({-61,-208,103},{4,6,92},Water);
     Piece({-10,155,218},{10,65,8},Iron);
     Piece({-10,177,203},{20,20,24},Linen,true);
     Piece({-10,177,217},{28,28,6},Brass,true);
@@ -243,7 +316,7 @@ void AIngenuityBench::Present()
         {
             const int Indices[]={0,2,6,8};
             const auto& Port=Ingenuity::Ports[Indices[Shown]];
-            Marker->SetRelativeLocation(FVector(Port.Xcm-8,Port.Ycm,Port.Zcm));
+            Marker->SetRelativeLocation(FVector(Shown==3 ? -77 : Port.Xcm-24,Port.Ycm,Port.Zcm));
         }
     }
     const double Degrees=FMath::RadiansToDegrees(Rig.Angle);
@@ -265,5 +338,6 @@ void AIngenuityBench::Present()
     Column(Lower,0,100.*Rig.Tanks.LowerM3);
     Column(Line,54.+100.*Rig.Height,161.-100.*Rig.Height);
     Stream->SetVisibility(Rig.Parts>=2 && Rig.Meter.Water.FlowM3s>0.);
+    PumpIndicator->SetVisibility(Rig.Parts==4 && Rig.Meter.Return.FlowM3s<0.);
     Lamp->SetIntensity(float(95.*Rig.Meter.Electric.LampJ/Ingenuity::Machine::Step));
 }

@@ -28,10 +28,10 @@ inline constexpr std::array Ports = {
     Socket{6, Part::Bed, Domain::Stage, false, 0,-100,85, "Tail tank"},
     Socket{7, Part::Runner, Domain::Rotation, true, -45,-65,105, "Shaft"},
     Socket{8, Part::Hoist, Domain::Rotation, false, -45,-65,105, "Gearbox"},
-    Socket{9, Part::Hoist, Domain::Rotation, true, -45,15,105, "Power takeoff"},
-    Socket{10, Part::Dynamo, Domain::Rotation, false, -45,15,105, "Generator"},
-    Socket{11, Part::Dynamo, Domain::DC, true, -45,75,105, "24 V feed"},
-    Socket{12, Part::Dynamo, Domain::DC, false, -45,75,105, "Switch"},
+    Socket{9, Part::Hoist, Domain::Rotation, true, -16,15,105, "Power takeoff"},
+    Socket{10, Part::Dynamo, Domain::Rotation, false, -16,15,105, "Generator"},
+    Socket{11, Part::Dynamo, Domain::DC, true, -16,67,105, "24 V feed"},
+    Socket{12, Part::Dynamo, Domain::DC, false, -16,67,105, "Switch"},
     Socket{13, Part::Hoist, Domain::Linear, true, -10,115,215, "Lift line"},
     Socket{14, Part::Hoist, Domain::Linear, false, -10,115,215, "Hook"}
 };

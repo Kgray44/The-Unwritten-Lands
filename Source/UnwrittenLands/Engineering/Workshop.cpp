@@ -13,6 +13,10 @@
 #include "InputKeyEventArgs.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UnrealClient.h"
+#if WITH_EDITOR
+#include "StoreReview.h"
+#include "Mount.h"
+#endif
 
 namespace
 {
@@ -41,7 +45,7 @@ void AIngenuityMode::StartPlay()
     Bench->StructureId=FGuid(0x42454e43,1,1,1);
     const FVector Eye(-690,-85,305);
     auto* Cam=W->SpawnActor<ACameraActor>(Eye,(FVector(0,72,122)-Eye).Rotation());
-    Cam->GetCameraComponent()->SetFieldOfView(54.f);
+    Cam->GetCameraComponent()->SetFieldOfView(60.f);
     Cam->GetCameraComponent()->bConstrainAspectRatio=false;
     auto& PP=Cam->GetCameraComponent()->PostProcessSettings;
     PP.bOverride_AutoExposureMinBrightness=PP.bOverride_AutoExposureMaxBrightness=true;
@@ -95,12 +99,20 @@ bool AIngenuityPlayer::InputKey(const FInputKeyEventArgs& Params)
     }
     else if (K==EKeys::K)
     {
-        Notice=Bench->SavePayload(TestWorld,Checkpoint) ? TEXT("Session snapshot stored") : TEXT("Snapshot rejected");
+        const bool Stored=Bench->SavePayload(TestWorld,Checkpoint);
+        if (Stored) SavedPad=Pad;
+        Notice=Stored ? TEXT("Session snapshot stored") : TEXT("Snapshot rejected");
         return true;
     }
     else if (K==EKeys::L)
     {
-        Notice=Bench->RestorePayload(TestWorld,Checkpoint) ? TEXT("Session snapshot restored") : TEXT("No valid snapshot");
+        const bool Restored=Bench->RestorePayload(TestWorld,Checkpoint);
+        if (Restored)
+        {
+            Pad=SavedPad;
+            Bench->SetActorLocation({0.,Pad*21.,0.});
+        }
+        Notice=Restored ? TEXT("Session snapshot restored") : TEXT("No valid snapshot");
         return true;
     }
     else return Super::InputKey(Params);
@@ -115,10 +127,11 @@ void AIngenuityPlayer::PlayerTick(float Seconds)
 {
     Super::PlayerTick(Seconds);
 #if WITH_EDITOR
-    if (Bench && FParse::Param(FCommandLine::Get(),TEXT("IngenuityReview")) &&
+    static const bool Automated=FParse::Param(FCommandLine::Get(),TEXT("IngenuityReview")) &&
         FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) &&
         FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")) &&
-        FParse::Param(FCommandLine::Get(),TEXT("unattended"))) Review();
+        FParse::Param(FCommandLine::Get(),TEXT("unattended"));
+    if (Bench && Automated) Review();
 #endif
 }
 
@@ -142,9 +155,40 @@ void AIngenuityPlayer::Review()
     };
     ++Frame;
     if (!M.Valid()) Failed=true;
+    if (Frame>205 && Frame<287)
+    {
+        // One observer, then two, reading the same offscreen authority.
+        Ingenuity::FInspection A,B;
+        A.Describe(M,Bench->WindSample());
+        if (A.Rows.Num()!=17) Failed=true;
+        if (Frame>245)
+        {
+            B.Describe(M,Bench->WindSample());
+            if (A.Rows.Num()!=B.Rows.Num()) Failed=true;
+            else for (int I=0;I<A.Rows.Num();++I)
+                if (A.Rows[I].Value!=B.Rows[I].Value) Failed=true;
+        }
+    }
+    if (Frame>=20 && Frame<=425 && Frame%4==0 &&
+        FParse::Param(FCommandLine::Get(),TEXT("IngenuityMotion")) &&
+        !FScreenshotRequest::IsScreenshotRequested())
+    {
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/
+            FString::Printf(TEXT("Sequence-%03d.png"),Frame),false,false);
+    }
     switch (Frame)
     {
-    case 15: Tap(EKeys::Left); Tap(EKeys::Enter); break;
+    case 15:
+        if (!Ingenuity::MountFrame(FTransform::Identity,FTransform(FVector(0,360,0))) ||
+            Ingenuity::MountFrame(FTransform::Identity,FTransform::Identity) ||
+            Ingenuity::MountFrame(FTransform::Identity,FTransform(FVector(0,360,20)))) Failed=true;
+        if (!Ingenuity::ReviewExchange())
+        {
+            UE_LOG(LogTemp,Error,TEXT("INGENUITY finite port check failed"));
+            Failed=true;
+        }
+        UE_LOG(LogTemp,Display,TEXT("INGENUITY frame step %.8f"),GetWorld()->GetDeltaSeconds());
+        Tap(EKeys::Left); Tap(EKeys::Enter); break;
     case 22: Tap(EKeys::Enter); break;
     case 28: Capture(TEXT("Build")); Tap(EKeys::Up); if (M.Gate) Failed=true; break;
     case 33: case 40: Tap(EKeys::Enter); break;
@@ -155,22 +199,39 @@ void AIngenuityPlayer::Review()
     case 180:
         Capture(TEXT("Lift"));
         if (M.Height<.2 || M.Tanks.UpperM3>=.9 || M.Speed<=0.) Failed=true;
+        break;
+    case 181:
         Tap(EKeys::Tab);
+        break;
+    case 205: Bench->SetActorHiddenInGame(true); break;
+    case 245:
+        if (M.Cell.StoredJ<=0.) Failed=true;
+        UE_LOG(LogTemp,Display,TEXT("INGENUITY hidden one reader cell_J=%.4f"),M.Cell.StoredJ);
+        break;
+    case 287:
+        Bench->SetActorHiddenInGame(false);
+        UE_LOG(LogTemp,Display,TEXT("INGENUITY hidden two readers cell_J=%.4f"),M.Cell.StoredJ);
         break;
     case 300:
         Capture(TEXT("Charge"));
         if (M.Cell.StoredJ<50.) Failed=true;
+        break;
+    case 301:
         for (int N=0;N<4;++N) Tap(EKeys::Down);
         Tap(EKeys::Tab);
         break;
     case 335:
         Capture(TEXT("Lamp"));
         if (M.Gate || M.LightJ<10.) Failed=true;
+        break;
+    case 336:
         Tap(EKeys::Tab);
         break;
     case 353:
         Capture(TEXT("Pump"));
         if (M.Meter.Return.FlowM3s>=0.) Failed=true;
+        break;
+    case 354:
         Tap(EKeys::SpaceBar);
         Tap(EKeys::BackSpace);
         if (M.Parts!=3 || M.Speed!=0.) Failed=true;
@@ -178,7 +239,15 @@ void AIngenuityPlayer::Review()
     case 365:
         Tap(EKeys::L);
         if (M.Parts!=4 || M.Height!=0. || M.LightJ!=0. || M.Tanks.UpperM3!=.9) Failed=true;
-        Tap(EKeys::G);
+        Tap(EKeys::Up);
+        break;
+    case 380:
+        Capture(TEXT("Stall"));
+        if (M.Height!=0. || M.Speed!=0. || M.Meter.Water.FlowM3s<=0.) Failed=true;
+        break;
+    case 381: Tap(EKeys::G); break;
+    case 408:
+        if (M.Height<=0.) Failed=true;
         Tap(EKeys::Up);
         break;
     case 425:

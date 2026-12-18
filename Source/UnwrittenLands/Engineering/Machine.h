@@ -115,8 +115,16 @@ struct Machine
     // Acceleration is constant within one step. Brake at zero instead of reversing.
     void Solve(double Dt, double WindMps)
     {
+        const auto Transfer=Turbine(Tanks,Gate*.25,Dt);
+        Drive(Dt,WindMps,Transfer);
+    }
+
+    // One admitted transfer only. Its two stores have already changed. The
+    // closed fixture admits locally, the paired adapter uses a Core receipt.
+    void Drive(double Dt, double WindMps, const FWaterStep& Transfer)
+    {
         Reading R;
-        R.Water=Turbine(Tanks,Gate*.25,Dt);
+        R.Water=Transfer;
         R.WindW=Wind ? WindPowerW(WindMps) : 0.;
         WindJ+=R.WindW*Dt;
         const double Supply=R.Water.ShaftJ+R.WindW*Dt;
