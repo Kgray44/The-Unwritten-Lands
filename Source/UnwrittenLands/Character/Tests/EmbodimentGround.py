@@ -131,7 +131,13 @@ def tick(dt):
             cmd("Shot")
         frames += 1
         if frames >= round(fps*duration):
-            u.log(f"EMBODY_GROUND route={sorted(flags)} air={air} peak={peak:.2f} checks={steps} contacts={motion.contacts}")
+            trace = motion.boot_probes
+            plant = motion.boot_plants
+            u.log(f"EMBODY_GROUND route={sorted(flags)} air={air} peak={peak:.2f} checks={steps} contacts={motion.contacts} "
+                  f"left_right_probes={trace.x},{trace.y} left_right_plants={plant.x},{plant.y}")
+            assert trace.x+trace.y==steps
+            if "-explorerfooting" in args or (not course and "-explorerstockfeet" not in args):
+                assert min(plant.x,plant.y)>0
             assert peak>755 and air>.55*fps and ground and speed<2 and "walk" in flags
             if course:
                 assert {"stairs","slope","reverse","analog"}<=flags

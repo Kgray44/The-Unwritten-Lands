@@ -661,6 +661,7 @@ struct FPose
                     const FVector Offset(0.,0.,Idle ? 9. : 19.);
                     FCollisionQueryParams Query(SCENE_QUERY_STAT(ExplorerSole),false,&Walker);
                     ++Motion.SoleChecks;
+                    ++Motion.BootProbes[Side];
                     return Walker.GetWorld()->LineTraceSingleByChannel(Hit,P+Offset,P-Offset,ECC_Visibility,Query) &&
                         Move->IsWalkable(Hit) && Hit.ImpactNormal.Z>.78;
                 };
@@ -729,7 +730,9 @@ struct FPose
             Contact.Spent=false;
         }
 
-        if (Close && Contact.Locked && !Holding) Contact.Spent=true;
+        if (Holding && !Contact.Locked) ++Motion.BootPlants[Side];
+        if (Idle) Contact.Spent=false;
+        else if (Close && Contact.Locked && !Holding) Contact.Spent=true;
         Contact.Locked=Holding;
         // Match the planted ball in world space. Fade only on release.
         // Damping toward a planted target would leave a visible skid.

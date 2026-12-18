@@ -58,7 +58,7 @@ def compare(base, test):
     require(np.max(delta[:,0])<2.85, "Pelvis exceeded compensation limit")
     print(f"{hz} Hz. Max capsule change {root_error:.4f} cm, leg length change {segment:.4f} cm")
     print(f"Peak pelvis change {delta[:,0].max():.3f} cm, peak joint change {delta.max():.3f} cm.")
-    print(f"Probes {int(b[-1,3])} in {len(a)} samples. Plant events {int(a[-1,4])} to {int(b[-1,4])}.")
+    print(f"Probes {int(b[-1,3])} in {len(a)} samples. Footstep events {int(a[-1,4])} to {int(b[-1,4])}.")
     print("Correction step p95 and max in cm",np.percentile(
         np.linalg.norm(np.diff(after-before,axis=0),axis=2),[95,100]))
     if not trial:

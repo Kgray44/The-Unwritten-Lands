@@ -53,6 +53,12 @@ public:
     bool bFitStandingBoots = false;
     UPROPERTY(BlueprintReadOnly, Transient, Category="Footing")
     int32 SoleChecks = 0;
+    // Cumulative left/right counts for editor and motion reviews. These
+    // are independent of the step events consumed by audio and gear.
+    UPROPERTY(BlueprintReadOnly, Transient, Category="Footing")
+    FIntPoint BootProbes = FIntPoint::ZeroValue;
+    UPROPERTY(BlueprintReadOnly, Transient, Category="Footing")
+    FIntPoint BootPlants = FIntPoint::ZeroValue;
     UPROPERTY(BlueprintReadOnly, Category="Motion")
     float TorsoPitch = 0.f;
     UPROPERTY(BlueprintReadOnly, Category="Motion")
