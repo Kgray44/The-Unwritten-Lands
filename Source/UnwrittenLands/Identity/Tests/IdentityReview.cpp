@@ -245,6 +245,30 @@ bool UIdentityWorld::Review(float)
         if (!View || View->Blocked || View->LastFrame+2<GFrameCounter ||
             View->SeenFrame!=Frame || View->SeenBearing!=Bearing) return Fail(TEXT("inspection view"));
         UE_LOG(LogTemp,Display,TEXT("IW01 inspection frame=%d yaw=%d"),Frame,Bearing*15);
+        if (Phase==42 || Phase==44 || Phase==46)
+        {
+            // Sample the active projection, including Unreal's aspect constraint.
+            // The requested camera FOV alone did not catch the lost brim on 16:10.
+            int32 Width=0, Height=0;
+            PC->GetViewportSize(Width,Height);
+            auto* Hat=Fit->Headwear.Get();
+            const auto* Rim=IsValid(Hat) ? Hat->GetProcMeshSection(0) : nullptr;
+            if (!Rim || !Rim->ProcVertexBuffer.Num() || Width<=0 || Height<=0)
+                return Fail(TEXT("missing brim or viewport"));
+            double Margin=double(Width);
+            const FTransform Transform=Hat->GetComponentTransform();
+            for (const auto& Vertex:Rim->ProcVertexBuffer)
+            {
+                FVector2D Pixel;
+                if (!PC->ProjectWorldLocationToScreen(Transform.TransformPosition(Vertex.Position),Pixel) ||
+                    Pixel.ContainsNaN()) return Fail(TEXT("brim projection"));
+                Margin=FMath::Min(Margin,FMath::Min(FMath::Min(Pixel.X,Width-Pixel.X),
+                    FMath::Min(Pixel.Y,Height-Pixel.Y)));
+            }
+            UE_LOG(LogTemp,Display,TEXT("IW01 brim yaw=%d viewport=%dx%d vertices=%d clearance_px=%.2f"),
+                Bearing*15,Width,Height,Rim->ProcVertexBuffer.Num(),Margin);
+            if (Margin<1.) return Fail(TEXT("brim clipped at the edge of the fitting view"));
+        }
     }
     switch (Phase)
     {
