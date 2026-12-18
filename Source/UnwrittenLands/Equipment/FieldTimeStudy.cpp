@@ -7,7 +7,8 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Misc/App.h"
-#include "Misc/FileHelper.h"
+#include "HAL/FileManager.h"
+#include "../PhotoIndex.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 
@@ -116,12 +117,16 @@ void UFieldCamera::SampleStudy(FViewport* Viewport)
 
     const FString Folder=FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir());
     uint64 Total=0,Free=0;
-    FString Path;
+    const auto Name=[&](int32 N){ return Folder / FString::Printf(TEXT("ScreenShot%05d.png"),N); };
+    auto& Files=IFileManager::Get();
+    const int32 Index=Unwritten::Photo::Next(0,[&](int32 N){ return Files.FileExists(*Name(N)); });
+    if (Index<0) { StopStudy(); return; }
+    const FString Path=Name(Index);
     const int Samples=S.Exposure.Samples();
     const int64 Storage=S.Exposure.Storage();
     const double Finalize=FPlatformTime::Seconds();
     if (!FPlatformMisc::GetDiskTotalAndFreeSpace(Folder,Total,Free) || Free<(30ull<<30)+(128ull<<20) ||
-        !FFileHelper::GenerateNextBitmapFilename(Folder/TEXT("ScreenShot"),TEXT("png"),Path) ||
+        Files.FileExists(*Path) ||
         !S.Exposure.Finish(PendingId,Bytes,Count))
     {
         StopStudy();

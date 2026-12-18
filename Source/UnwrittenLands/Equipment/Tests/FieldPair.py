@@ -127,6 +127,17 @@ def sequence(host,peer):
             yield .8
         assert all(k.camera_phase()==4 for k in (a,b,c,d))
         assert b.prop.is_visible() and d.prop.is_visible()
+        # Measure from each settled lens, including the height difference on sloping ground.
+        for _ in range(2):
+            for world,other in ((host,b),(peer,d)):
+                eye = gs.get_player_camera_manager(world,0).get_camera_location()
+                target = other.prop.get_world_location()
+                delta = target-eye
+                assert delta.length()>30.
+                pc = gs.get_player_controller(world,0)
+                pc.set_control_rotation(u.Rotator(roll=0.,pitch=math.degrees(math.atan2(delta.z,math.hypot(delta.x,delta.y))),
+                                                yaw=math.degrees(math.atan2(delta.y,delta.x))))
+            yield .4
         # One wide, scene-balanced view and one tighter, cool scene. Keep both
         # cameras raised while the two ordinary viewport requests serialize.
         for _ in range(4):

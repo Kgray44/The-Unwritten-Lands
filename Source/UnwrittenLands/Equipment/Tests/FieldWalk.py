@@ -427,7 +427,9 @@ def route(world,pc,pawn,kit):
         yield .45
         assert abs(lens()-26.991)<.1,lens()
         yield from shot()
-        for i in range(11):
+        # At 0.617 m even f/4 exceeds the default 2.5% background radius.
+        # Keep the extreme case reproducible and compare at 2.37 m instead.
+        for i in range(7 if "-FieldAperture" in args and "-FieldCloseLimit" not in args else 11):
             yield from tap("Z")
         if "-FieldAperture" in args:
             yield .5
