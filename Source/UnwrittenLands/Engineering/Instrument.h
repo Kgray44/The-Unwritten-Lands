@@ -55,6 +55,8 @@ struct FInspection
         Add(12,TEXT("Load current"),TEXT("A"),R.Electric.CurrentA);
         Add(12,TEXT("Load power"),TEXT("W"),R.Electric.LoadJ/M.Step);
         Add(6,TEXT("Pump flow"),TEXT("m³/s"),R.Return.FlowM3s);
+        Add(12,TEXT("Cutting work"),TEXT("J"),M.Tool.WorkJ());
+        Add(12,TEXT("Saw travel"),TEXT("m"),M.Tool.Distance(M.Tool.Angle));
     }
 };
 }

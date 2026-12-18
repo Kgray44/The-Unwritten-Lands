@@ -30,7 +30,7 @@ int main()
           M.Cell.StoredJ>0. && M.WindJ>0. && M.Meter.Water.Valid,"nontrivial state with work pending");
     Payload Bytes, Again;
     Check(Encode(M,World,Structure,Bytes),"encode");
-    Check(Bytes.size()==128 && Bytes[6]==0x78 && Bytes[9]==0x12 && Bytes[37]==0xab,"wire order");
+    Check(Bytes.size()==136 && Bytes[6]==0x78 && Bytes[9]==0x12 && Bytes[37]==0xab,"wire order");
     Machine Restored;
     Check(DecodeBytes(Bytes,World,Structure,Restored) && !Restored.Meter.Water.Valid &&
           Encode(Restored,World,Structure,Again) && Bytes==Again,"exact round trip, stale meter cleared");
@@ -46,9 +46,9 @@ int main()
     Check(!Decode(Bytes,{},Structure,Restored) && !Decode(Bytes,World,{},Restored) &&
           !Decode(Bytes,Structure,World,Restored) &&
           !Decode(Bytes,World,Identity{5,6,7,8},Restored),"identity");
-    std::array<std::uint8_t,129> Long{};
+    std::array<std::uint8_t,137> Long{};
     std::copy(Bytes.begin(),Bytes.end(),Long.begin());
-    Check(!DecodeBytes(std::span(Bytes).first(127),World,Structure,Restored) &&
+    Check(!DecodeBytes(std::span(Bytes).first(135),World,Structure,Restored) &&
           !DecodeBytes(Long,World,Structure,Restored),"short and trailing data");
     for (std::size_t Bit=0; Bit<Bytes.size()*8; ++Bit)
     {
@@ -81,5 +81,5 @@ int main()
     M.Gate=5;
     Check(!Encode(Restored,{},Structure,Again) && !Encode(Restored,World,{},Again) &&
           !Encode(M,World,Structure,Again) && Again==Control,"no mutation on encode failure");
-    std::puts("PASS 128 bytes, 1024 one-bit corruptions, identity, schema, bounds and exact continuation");
+    std::puts("PASS 136 bytes, 1088 one-bit corruptions, identity, schema, bounds and exact continuation");
 }

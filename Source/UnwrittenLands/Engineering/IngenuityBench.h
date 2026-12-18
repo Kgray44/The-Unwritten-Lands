@@ -61,6 +61,8 @@ private:
     USceneComponent *Wheel=nullptr, *Pinion=nullptr, *Gear=nullptr, *Crate=nullptr, *GateHandle=nullptr;
     UStaticMeshComponent *Upper=nullptr, *Lower=nullptr, *Line=nullptr, *Stream=nullptr, *Marker=nullptr;
     USceneComponent* PumpIndicator=nullptr;
+    USceneComponent *MotorPulley=nullptr, *Crank=nullptr, *Linkage=nullptr, *Slider=nullptr;
+    bool ShowingSaw=true;
     UPointLightComponent* Lamp=nullptr;
     int Shown=-1;
 };

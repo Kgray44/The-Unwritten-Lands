@@ -3,11 +3,12 @@
 #include "Assembly.h"
 #include "Hydraulics.h"
 #include "Power.h"
+#include "Reciprocator.h"
 
 namespace Ingenuity
 {
 enum class Action { Snap, Remove, Open, Close, Shift, Select, Brake, WindClutch };
-enum Service { Lift, Charge, Lamp, ReturnPump };
+enum Service { Lift, Charge, Lamp, ReturnPump, Saw };
 
 struct Reading
 {
@@ -24,6 +25,7 @@ struct Machine
     bool Wind=false;
     FTanks Tanks;
     Battery Cell;
+    Reciprocator Tool;
     double Speed=0., Angle=0., Height=0., LostJ=0., LightJ=0., WindJ=0., Debt=0.;
     Reading Meter; // derived from the last completed step, never restored as live data
 
@@ -36,12 +38,13 @@ struct Machine
     double ResidualJ() const
     {
         return PotentialJ(FTanks{})+WindJ-PotentialJ(Tanks)-KineticJ()-
-               Weight*Height-Cell.StoredJ-LostJ-LightJ;
+               Weight*Height-Cell.StoredJ-LostJ-LightJ-Tool.WorkJ();
     }
     bool Valid() const
     {
         return Fits(Parts) && Gate>=0 && Gate<=4 && (Ratio==3 || Ratio==6) &&
-            Mode>=Lift && Mode<=ReturnPump && (Parts==4 || Mode==Lift) &&
+            Mode>=Lift && Mode<=Saw && (Parts==4 || Mode==Lift) &&
+            Tool.Angle>=0. && Tool.Angle<1.e10 &&
             (Parts>=3 || (!Gate && !Wind && Speed==0.)) &&
             Tanks.Valid() && Tanks.UpperBaseM==1.5 && Tanks.LowerBaseM==0. &&
             std::abs(Tanks.UpperM3+Tanks.LowerM3-1.)<1.e-9 &&
@@ -87,7 +90,7 @@ struct Machine
         case Action::Select:
             if (Parts<4) return false;
             Stop();
-            Mode=(Mode+1)%4;
+            Mode=(Mode+1)%(Saw+1);
             break;
         case Action::Brake:
             Stop();
@@ -163,11 +166,12 @@ struct Machine
         }
         else
         {
-            const auto Switch=Mode==Lamp ? DCLoad::Lamp : Mode==ReturnPump ? DCLoad::Motor : DCLoad::Off;
+            const auto Switch=Mode==Lamp ? DCLoad::Lamp : Mode>=ReturnPump ? DCLoad::Motor : DCLoad::Off;
             R.Electric=RunDC(Cell,Work,Switch,Dt);
-            R.Return=Pump(Tanks,R.Electric.MotorJ,Dt);
+            const double Cut=Mode==Saw ? Tool.Advance(R.Electric.MotorJ,Dt) : 0.;
+            R.Return=Pump(Tanks,Mode==ReturnPump ? R.Electric.MotorJ : 0.,Dt);
             LightJ+=R.Electric.LampJ;
-            LostJ+=R.Electric.HeatJ+R.Return.LossJ+(R.Electric.MotorJ-R.Return.PumpJ);
+            LostJ+=R.Electric.HeatJ+R.Return.LossJ+(R.Electric.MotorJ-R.Return.PumpJ-Cut);
         }
         Meter=R;
     }

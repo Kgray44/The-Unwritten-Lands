@@ -165,7 +165,7 @@ void AIngenuityBench::MakeParts()
         TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
     if (!Cube || !Round || !Paint) return;
 
-    Groups.SetNum(5);
+    Groups.SetNum(6);
     TArray<UMaterialInstanceDynamic*> Finishes;
     for (FLinearColor C : {Timber,FLinearColor(.055f,.09f,.12f),FLinearColor(.84f,.46f,.12f),
             FLinearColor(.03f,.46f,.63f),FLinearColor(.84f,.73f,.48f),FLinearColor(.8f,.16f,.04f)})
@@ -301,6 +301,25 @@ void AIngenuityBench::MakeParts()
     Lamp->SetCastShadows(false);
     Lamp->SetIntensity(0.f);
     Lamp->RegisterComponent();
+
+    // Optional bench attachment. Open belt, radii 5 and 10 cm, centres 60 cm.
+    Stage=5;
+    MotorPulley=Pivot({-80,-60,29});
+    Crank=Pivot({-80,0,29});
+    Piece({0,0,0},{10,10,6},Brass,true,AlongX,MotorPulley);
+    Piece({-4,2,0},{3,3,3},Red,false,FRotator::ZeroRotator,MotorPulley);
+    Piece({0,0,0},{20,20,6},Brass,true,AlongX,Crank);
+    Piece({-4,8,0},{4,4,8},Red,true,AlongX,Crank);
+    for (double Sign : {-1.,1.})
+        Piece({-80,-30.625,29.+Sign*7.474},{5,59.79,1.3},Iron,false,FRotator(0,0,-Sign*4.780));
+    Piece({-72,-28,14},{18,96,16},Wood);
+    Piece({-77,55,20},{20,74,6},Iron);
+    Linkage=Piece({-87,0,0},{4,30,4},Iron);
+    Slider=Pivot({-87,0,29});
+    Piece({0,0,0},{9,12,12},Red,false,FRotator::ZeroRotator,Slider);
+    Piece({0,31,0},{3,52,5},Linen,false,FRotator::ZeroRotator,Slider);
+    for (int K=0;K<12;++K)
+        Piece({0,10.+4*K,-2.4},{3,2.8,2.8},Linen,false,FRotator(0,0,45),Slider);
 }
 
 void AIngenuityBench::Present()
@@ -339,5 +358,23 @@ void AIngenuityBench::Present()
     Column(Line,54.+100.*Rig.Height,161.-100.*Rig.Height);
     Stream->SetVisibility(Rig.Parts>=2 && Rig.Meter.Water.FlowM3s>0.);
     PumpIndicator->SetVisibility(Rig.Parts==4 && Rig.Meter.Return.FlowM3s<0.);
+    const bool Saw=Rig.Parts==4 && Rig.Mode==Ingenuity::Saw;
+    if (Saw!=ShowingSaw)
+    {
+        ShowingSaw=Saw;
+        for (auto* C : Groups[5]) C->SetVisibility(Saw);
+    }
+    if (Saw)
+    {
+        const double Theta=Rig.Tool.Angle;
+        const double Y=100.*Rig.Tool.Radius*FMath::Cos(Theta);
+        const double Z=100.*Rig.Tool.Radius*FMath::Sin(Theta);
+        const double Guide=100.*Rig.Tool.Position(Theta);
+        MotorPulley->SetRelativeRotation(FRotator(0,0,-FMath::RadiansToDegrees(Theta*Rig.Tool.Ratio)));
+        Crank->SetRelativeRotation(FRotator(0,0,-FMath::RadiansToDegrees(Theta)));
+        Linkage->SetRelativeLocationAndRotation({-87,.5*(Guide+Y),29.+.5*Z},
+            FRotator(0,0,FMath::RadiansToDegrees(FMath::Atan2(Z,Guide-Y))));
+        Slider->SetRelativeLocation({-87,Guide,29});
+    }
     Lamp->SetIntensity(float(95.*Rig.Meter.Electric.LampJ/Ingenuity::Machine::Step));
 }

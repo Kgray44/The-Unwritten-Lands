@@ -11,16 +11,16 @@
 namespace Ingenuity
 {
 using Identity = std::array<std::uint32_t,4>; // FGuid A,B,C,D in that order
-using Payload = std::array<std::uint8_t,128>;
+using Payload = std::array<std::uint8_t,136>;
 
-// Fixed v1 record. All integers and binary64 values are little-endian.
+// Fixed v2 record. All integers and binary64 values are little-endian.
 // DecodeBytes checks length for variable-sized containers. World saves,
 // anchors and migration stay with the host.
 namespace RecordDetail
 {
 static_assert(std::numeric_limits<double>::is_iec559 && sizeof(double)==8);
 static_assert(DefinitionVersion==1, "Review fixture save compatibility before changing the recipe");
-inline constexpr std::size_t ChecksumAt=124;
+inline constexpr std::size_t ChecksumAt=132;
 
 // CRC-32/ISO-HDLC detects accidental damage. It cannot authenticate a sender.
 inline std::uint32_t Checksum(const Payload& Bytes)
@@ -54,7 +54,7 @@ template<class State>
 inline auto Scalars(State& M)
 {
     return std::array{&M.Tanks.UpperM3,&M.Tanks.LowerM3,&M.Cell.StoredJ,&M.Speed,&M.Angle,
-                      &M.Height,&M.LostJ,&M.LightJ,&M.WindJ,&M.Debt};
+                      &M.Height,&M.LostJ,&M.LightJ,&M.WindJ,&M.Debt,&M.Tool.Angle};
 }
 }
 
@@ -62,7 +62,7 @@ inline bool Encode(const Machine& M, Identity World, Identity Structure, Payload
 {
     using namespace RecordDetail;
     if (World==Identity{} || Structure==Identity{} || !M.Valid()) return false;
-    Payload Bytes{'I','G','E','N',1,DefinitionVersion};
+    Payload Bytes{'I','G','E','N',2,DefinitionVersion};
     for (std::size_t I=0; I<4; ++I)
     {
         Put(Bytes,6+4*I,World[I]);
@@ -88,7 +88,7 @@ inline bool Decode(const Payload& Bytes, Identity World, Identity Structure, Mac
     using namespace RecordDetail;
     if (World==Identity{} || Structure==Identity{} ||
         Bytes[0]!='I' || Bytes[1]!='G' || Bytes[2]!='E' || Bytes[3]!='N' ||
-        Bytes[4]!=1 || Bytes[5]!=DefinitionVersion || Bytes[42]>1 || Bytes[43]!=0 ||
+        Bytes[4]!=2 || Bytes[5]!=DefinitionVersion || Bytes[42]>1 || Bytes[43]!=0 ||
         Checksum(Bytes)!=Get<std::uint32_t>(Bytes,ChecksumAt)) return false;
     for (std::size_t I=0; I<4; ++I)
         if (Get<std::uint32_t>(Bytes,6+4*I)!=World[I] ||
