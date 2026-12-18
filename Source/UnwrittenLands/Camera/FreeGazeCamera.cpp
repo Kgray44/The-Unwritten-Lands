@@ -729,7 +729,10 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         if (!Last.bObstructed && !Before.bObstructed)
         {
             const FVector Step = Last.Location-Before.Location;
-            const bool Changing = Exchanging || PriorEye!=EyeWeight || PriorOptical!=OpticalWeight ||
+            // An offset-only live update moves the lens once. It does
+            // not imply sustained travel by the observer.
+            const bool Changing = Exchanging || PreviousLensVector!=LensVector ||
+                PriorEye!=EyeWeight || PriorOptical!=OpticalWeight ||
                 NextEye!=EyeWeight || NextOptical!=OpticalWeight;
             const FVector Shift = Changing ? FreeGaze::ForecastShift(Step,PathAt(PriorEye,PriorOptical,PreviousLensVector),
                 Target,PathAt(NextEye,NextOptical,FutureLensVector),Horizon/Dt) : Step*(Horizon/Dt);

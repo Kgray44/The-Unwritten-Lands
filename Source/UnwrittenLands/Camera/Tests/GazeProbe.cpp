@@ -184,16 +184,21 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
             Camera.Release(Owner,Old) && Camera.Request(Owner,Spec,Token)==EGazePhase::Accepted &&
             Token.Generation!=Old.Generation && !Camera.Release(Owner,Old) && !Camera.Update(Owner,Old,Spec);
     }
-    if (Step==TEXT("exchange") || Step==TEXT("exchanging") || Step==TEXT("exchanged"))
+    static TOptional<float> SceneTint;
+    static bool HaveBaseline=false;
+    if (Step==TEXT("exchange") || Step==TEXT("exchanging") || Step==TEXT("exchanged") ||
+        Step==TEXT("offset"))
     {
-        if (Pawn.GetWorld()->GetNetMode()!=NM_Standalone) return false;
+        if (!HaveBaseline || Pawn.GetWorld()->GetNetMode()!=NM_Standalone) return false;
+        static float PreviousTint=1.f;
+        Spec.HorizontalFov = 22.f;
+        Spec.EyeOffset = FVector(0.,12.,2.);
+        Spec.Kelvin.Reset();
+        Spec.ExposureEV = -.5f;
         if (Step==TEXT("exchange"))
         {
+            PreviousTint=1.f;
             const FGazeToken Retired = Token;
-            Spec.HorizontalFov = 22.f;
-            Spec.EyeOffset = FVector(0.,12.,2.);
-            Spec.Kelvin.Reset();
-            Spec.ExposureEV = -.5f;
             return Camera.Request(Other,Spec,Token)==EGazePhase::Accepted &&
                 Token.Generation!=Retired.Generation && !Camera.Release(Owner,Retired) &&
                 !Camera.Update(Owner,Retired,Spec) && Camera.Observe(Other,Token,Eye)==EGazePhase::Accepted;
@@ -207,6 +212,9 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         const TArray<EViewTargetBlendOrder>* Orders=nullptr;
         Manager->GetCachedPostProcessBlends(Layers,Weights,Orders);
         if (!Layers || !Weights || !Orders || Layers->Num()!=Weights->Num() || Layers->Num()!=Orders->Num()) return false;
+        const auto& Main=Manager->GetCameraCacheView().PostProcessSettings;
+        if (bool(Main.bOverride_WhiteTemp)!=SceneTint.IsSet() ||
+            (SceneTint && Main.WhiteTemp!=*SceneTint)) return false;
         float OldTint=0.f;
         for (int32 I=0; I<Layers->Num(); ++I)
         {
@@ -223,10 +231,19 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
             Eye.HorizontalFov,Live.Predicted.HorizontalFov,OldTint,Left,Error);
         if (Error>.1 || !FMath::IsNearlyEqual(Live.Predicted.HorizontalFov,22.f,.01f)) return false;
         if (Step==TEXT("exchanging"))
-            return State==EGazePhase::Accepted && OldTint>0.f && OldTint<1.f &&
-                Eye.HorizontalFov>22.f && Eye.HorizontalFov<45.f && Left>.01;
-        return State==EGazePhase::Ready && OldTint==0.f && Left<.1 && Eye.HorizontalFov==22.f &&
-            Camera.Release(Other,Token) && Camera.Observe(Other,Token,Eye)==EGazePhase::Rejected;
+        {
+            if (!(OldTint>0.f && OldTint<PreviousTint)) return false;
+            PreviousTint=OldTint;
+            return State==EGazePhase::Accepted && Eye.HorizontalFov>22.f && Eye.HorizontalFov<45.f && Left>.01;
+        }
+        if (State!=EGazePhase::Ready || OldTint!=0.f || Left>=.1 || Eye.HorizontalFov!=22.f) return false;
+        if (Step==TEXT("exchanged"))
+        {
+            Spec.EyeOffset.Y=0.;
+            return Camera.Update(Other,Token,Spec) && Camera.Observe(Other,Token,Eye)==EGazePhase::Accepted &&
+                !Camera.ReadFrusta(Live,Views);
+        }
+        return Camera.Release(Other,Token) && Camera.Observe(Other,Token,Eye)==EGazePhase::Rejected;
     }
     if (Step==TEXT("wall") || Step==TEXT("clear") || Step==TEXT("shelf") || Step==TEXT("roof") ||
         Step==TEXT("seal"))
@@ -323,7 +340,13 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
                 (Settings.bOverride_DepthOfFieldMinFstop ? 16u : 0u);
         };
         static uint32 Baseline = MAX_uint32;
-        if (Step==TEXT("gradeStart")) Baseline = Flags(Scene);
+        if (Step==TEXT("gradeStart"))
+        {
+            Baseline = Flags(Scene);
+            SceneTint.Reset();
+            if (Scene.bOverride_WhiteTemp) SceneTint=Scene.WhiteTemp;
+            HaveBaseline=true;
+        }
         if (Baseline==MAX_uint32) return false;
         int32 Count = 0;
         for (int32 I=0; I<Layers->Num(); ++I)
