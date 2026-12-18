@@ -8,11 +8,11 @@
 void UFieldGripTrial::NativePostEvaluateAnimation()
 {
     Super::NativePostEvaluateAnimation();
-    const auto* Kit=Equipment.Get();
+    auto* Kit=Equipment.Get();
     auto* Body=GetSkelMeshComponent();
     FVector Left,Right;
     float Weight;
-    if (!Kit || !Body || !Kit->GripTargets(Left,Right,Weight) || Body->IsSimulatingPhysics() ||
+    if (!Kit || !Body || !Kit->Prop || Kit->Action.Lift<=0. || Body->IsSimulatingPhysics() ||
         Body->GetPredictedLODLevel()>2 || !Body->GetAnimInstance() || Body->GetAnimInstance()->IsAnyMontagePlaying()) return;
     auto* Walker=Cast<ACharacter>(Body->GetOwner());
     if (!Walker || Walker->IsPlayingRootMotion()) return;
@@ -23,6 +23,8 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
     const auto& Required=GetRequiredBones();
     auto& Bones=Body->GetEditableComponentSpaceTransforms();
     if (!Asset || !Required.IsValid() || Required.GetAsset()!=Asset || Bones.Num()!=Asset->GetRefSkeleton().GetNum()) return;
+    Kit->PlaceInstrument();
+    if (!Kit->GripTargets(Left,Right,Weight)) return;
     const auto& Skeleton=Asset->GetRefSkeleton();
     auto Fit=[&](FName Arm,FName Forearm,FName Wrist,FName Finger,FVector Target,double Side)
     {
@@ -118,8 +120,11 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
             Support(TEXT("pinky_01_l"),TEXT("pinky_02_l"),TEXT("pinky_03_l"),.18);
             return;
         }
-        Turn(C,D,Basis.RotateVector({1.,-.35*Side,.38}));
-        if (!Kit->Definition->bFitShutter || Weight<=.5f) return;
+        if (!Kit->Definition->bFitShutter)
+        {
+            Turn(C,D,Basis.RotateVector({1.,-.35*Side,.38}));
+            return;
+        }
 
         // Aim the last index segment over the button, with a small allowance
         // for the pad. Preserve wrist position and all phalanx lengths.
@@ -134,19 +139,51 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
         const auto Button=Camera.TransformPosition(Kit->Definition->ShutterCm);
         const auto Up=Camera.GetUnitAxis(EAxis::Z);
         const auto Pad=Button+Up*.65;
-        // The unmodified palm parks the first knuckle just 2 cm from
-        // the shutter. Let the wrist rotate outward around the fixed
-        // grip so the finger can reach across rather than fold upward.
-        const float Close=FMath::SmoothStep(.5f,1.f,Weight);
-        const auto Palm=Camera.TransformVectorNoScale({5.5,.35,7.});
-        const auto Base=Position(Root)-Position(C);
-        if (Base.SizeSquared()<1. || FVector::DotProduct(Base,Palm)<=0.) return;
-        Turn(C,Root,FQuat::Slerp(FQuat::Identity,FQuat::FindBetweenVectors(Base,Palm),Close).RotateVector(Base));
+        // Two axes fix both reach and palm roll. A single swing leaves
+        // roll up to the locomotion pose and can invert the whole grip.
+        const int32 Pinky=Skeleton.FindBoneIndex(TEXT("pinky_01_r"));
+        if (!Bones.IsValidIndex(Pinky) || !Required.Contains(FBoneIndexType(Pinky)) ||
+            !Skeleton.BoneIsChildOf(Pinky,C)) return;
+        const FVector Base=Position(Root)-Position(C), AcrossPalm=Position(Pinky)-Position(Root);
+        if (FVector::CrossProduct(Base,AcrossPalm).SizeSquared()<1.) return;
+        const auto Actual=FRotationMatrix::MakeFromXY(Base,AcrossPalm).ToQuat();
+        const auto Want=FRotationMatrix::MakeFromXY(Camera.TransformVectorNoScale({7.1,.85,5.45}),-Up).ToQuat();
+        Rotate(C,FQuat::Slerp(FQuat::Identity,(Want*Actual.Inverse()).GetNormalized(),Weight));
+        const float Close=FMath::SmoothStep(.35f,1.f,Weight);
+        if (Close<=0.f) return;
+        auto Wrap=[&](FName FirstName,FName SecondName,FName LastName,double Slope)
+        {
+            const int32 First=Skeleton.FindBoneIndex(FirstName);
+            const int32 Second=Skeleton.FindBoneIndex(SecondName);
+            const int32 Last=Skeleton.FindBoneIndex(LastName);
+            for (int32 I : {First,Second,Last})
+                if (!Bones.IsValidIndex(I) || !Required.Contains(FBoneIndexType(I))) return;
+            if (Skeleton.GetParentIndex(Last)!=Second || Skeleton.GetParentIndex(Second)!=First ||
+                !Skeleton.BoneIsChildOf(First,C)) return;
+            const double X=Camera.InverseTransformPosition(Position(First)).X;
+            BendFinger(First,Second,Last,Camera.TransformVectorNoScale({5.25-X,-4.,Slope}),Close);
+            BendFinger(Second,Last,Last,Camera.TransformVectorNoScale({-.25,-1.,.05}),Close);
+        };
+        Wrap(TEXT("middle_01_r"),TEXT("middle_02_r"),TEXT("middle_03_r"),-.25);
+        Wrap(TEXT("ring_01_r"),TEXT("ring_02_r"),TEXT("ring_03_r"),-.18);
+        Wrap(TEXT("pinky_01_r"),TEXT("pinky_02_r"),TEXT("pinky_03_r"),-.08);
+        // Oppose the thumb against the rear grip, below the mode dial.
+        const int32 Thumb=Skeleton.FindBoneIndex(TEXT("thumb_01_r"));
+        const int32 Joint2=Skeleton.FindBoneIndex(TEXT("thumb_02_r"));
+        const int32 Joint3=Skeleton.FindBoneIndex(TEXT("thumb_03_r"));
+        if (Bones.IsValidIndex(Thumb) && Bones.IsValidIndex(Joint2) && Bones.IsValidIndex(Joint3) &&
+            Required.Contains(FBoneIndexType(Thumb)) && Required.Contains(FBoneIndexType(Joint2)) &&
+            Required.Contains(FBoneIndexType(Joint3)) && Skeleton.GetParentIndex(Joint3)==Joint2 &&
+            Skeleton.GetParentIndex(Joint2)==Thumb && Skeleton.BoneIsChildOf(Thumb,C))
+        {
+            BendFinger(Thumb,Joint2,Joint3,Camera.TransformPosition({-6.1,7.2,.08})-Position(Thumb),Close);
+            BendFinger(Joint2,Joint3,Joint3,Camera.TransformPosition({-5.35,5.1,1.13})-Position(Joint2),Close);
+        }
         const auto Knuckle=Position(Root);
         const double First=(Position(Middle)-Knuckle).Size(),Second=(Position(End)-Position(Middle)).Size();
         if (First<.5 || Second<.5 || Pad.ContainsNaN()) return;
         const auto Across=FVector::VectorPlaneProject(Pad-Knuckle,Up).GetSafeNormal();
-        const auto Joint=Pad-Across*1.3+Up*.86;
+        const auto Joint=Pad-Across*.62+Up*.39;
         const auto Span=Joint-Knuckle;
         if (Span.SizeSquared()<.25 || Span.Size()>First+Second+3.) return;
         const auto Axis=Span.GetSafeNormal();

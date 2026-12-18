@@ -112,6 +112,82 @@ def route(world,pc,pawn,kit):
         yield 1.8
         check(0,False)
 
+    if "-FieldSpin" in args:
+        assert {"-FieldEdges","-FieldEvidence","-FreeGaze"}<=set(args)
+        assert pc.local_walk_state().solo
+        import math
+        island = gs.get_actor_of_class(world,u.Island)
+        yield from dry_shore(island)
+        climate = island.climate_at(gs.get_time_seconds(world))
+        bearing = climate.get_editor_property("yaw")
+        def aim(yaw,pitch):
+            pc.set_control_rotation(u.Rotator(roll=0,pitch=pitch,yaw=yaw))
+        def snap(stage):
+            u.log(f"FIELD_SPIN_FRAME {stage}")
+            u.SystemLibrary.execute_console_command(world,"Shot",pc)
+        def local(bone):
+            return kit.prop.get_world_transform().inverse_transform_location(pawn.mesh.get_socket_location(bone))
+        aim(bearing,-26)
+        yield from tap("V")
+        yield 1.2
+        for stage,phase in (("stowed",0),("held",2),("raised",4)):
+            check(phase,True)
+            if phase==2:
+                thumb=local("thumb_03_r")
+                assert thumb.x<-3.5 and thumb.z<2.5, "Thumb must remain behind the camera and below the dial"
+                for finger in ("index","thumb","middle","ring","pinky"):
+                    u.log("FIELD_KNUCKLE "+finger+" "+" ".join(str(local(f"{finger}_0{j}_r")) for j in range(1,4)))
+            snap(stage+"-shadow")
+            yield .35
+            for i in range(1,121):
+                yaw=bearing+6.*(i if i<=60 else 120-i)
+                pitch=-26.-56.*math.sin(i*math.pi/60.) if i<=60 else -26.+68.*math.sin((i-60)*math.pi/60.)
+                aim(yaw,pitch)
+                yield 0.
+                delta=(yaw-pawn.get_actor_rotation().yaw+180.)%360.-180.
+                assert kit.camera_phase()==phase
+                row=f"FIELD_SPIN {stage} i={i} yaw={yaw:.2f} pitch={pitch:.2f} lag={delta:.2f}"
+                if phase:
+                    settings=kit.get_editor_property("definition")
+                    for side,label in (("r","right"),("l","left")):
+                        v=local("hand_"+side)
+                        error=(v-settings.get_editor_property(label+"_grip")).length()
+                        row+=f" {side}Cm={error:.2f}"
+                    root=local("index_01_r")
+                    pinky=local("pinky_01_r")
+                    end=local("index_03_r")
+                    button=settings.get_editor_property("shutter_cm")
+                    row+=f" button={(end-button).length():.2f} rise={root.z-pinky.z:.2f} indexZ={root.z:.2f}"
+                u.log(row)
+                if i in (8,22,30,45,60,75,90,105,120) and stage!="raised":
+                    snap(stage+"-"+str(i))
+            aim(bearing,-26)
+            yield .7
+            if phase==0:
+                yield from tap("C")
+            else:
+                yield from tap("RightMouseButton")
+            yield .85
+        check(2,True)
+        snap("lowered")
+        yield .4
+        yield from tap("C")
+        yield .75
+        check(0,True)
+        snap("returned")
+        yield .4
+        yield from tap("V")
+        yield .9
+        check(0,False)
+        before=pawn.get_actor_rotation().yaw
+        aim(bearing+160.,-10.)
+        yield .7
+        assert abs((before-pawn.get_actor_rotation().yaw+180.)%360.-180.)<1.
+        snap("third-orbit")
+        yield .4
+        yield from walk()
+        u.log("FIELD_SPIN COMPLETE")
+        return
     if "-FieldClarity" in args:
         coast = "-FieldCoast" in args
         if coast:

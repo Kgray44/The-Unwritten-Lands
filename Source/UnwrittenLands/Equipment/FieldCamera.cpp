@@ -1,6 +1,7 @@
 #include "FieldCamera.h"
 #include "../DiscoveryMode.h"
 #include "../Horizon.h"
+#include "../Camera/GazeMotion.h"
 #include "../UI/WayfinderHUD.h"
 #include "../UI/WayfinderPreferences.h"
 #include "../Character/ExplorerExpression.h"
@@ -119,6 +120,8 @@ bool UFieldCamera::PrepareProp()
 
 void UFieldCamera::EndPlay(const EEndPlayReason::Type Reason)
 {
+    FirstView=false;
+    FaceView(false);
     ClearCaptureProbe();
     LatestPrint.Reset();
     RecentPrints.Reset();
@@ -155,6 +158,8 @@ void UFieldCamera::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 
 void UFieldCamera::DriverChanged(APawn*,AController*,AController*)
 {
+    FirstView=false;
+    FaceView(false);
     ClearCaptureProbe();
     Interrupt();
     ManualFocus=DistantFocus=PadHints=ShownEquip=false;
@@ -178,6 +183,32 @@ void UFieldCamera::DriverChanged(APawn*,AController*,AController*)
     if (GetOwner()->HasAuthority()) SharedIntent=0;
 }
 
+// The movement component already transports control yaw and applies the
+// authored turn rate. Only the perspective edge needs to cross the wire.
+void UFieldCamera::ServerFirstView_Implementation(bool First)
+{
+    auto* Pawn=CastChecked<APawn>(GetOwner());
+    const auto* PC=Cast<AHorizonController>(Pawn->GetController());
+    if (!PC || PC->GetPawn()!=Pawn || !PC->ClientReady) return;
+    FirstView=First;
+    FaceView(FirstView || Action.Goal==Intent::Raised);
+}
+
+void UFieldCamera::FaceView(bool Enable)
+{
+    if (Facing==Enable) return;
+    auto* Move=CastChecked<ACharacter>(GetOwner())->GetCharacterMovement();
+    if (!Move) return;
+    if (Enable)
+    {
+        SavedOrient=Move->bOrientRotationToMovement;
+        SavedDesired=Move->bUseControllerDesiredRotation;
+    }
+    Move->bOrientRotationToMovement=Enable ? false : SavedOrient;
+    Move->bUseControllerDesiredRotation=Enable || SavedDesired;
+    Facing=Enable;
+}
+
 void UFieldCamera::OnIntent()
 {
     if (!CastChecked<APawn>(GetOwner())->IsLocallyControlled()) Action.Set(Intent(SharedIntent));
@@ -197,7 +228,11 @@ void UFieldCamera::ServerIntent_Implementation(uint8 Next,uint32 Sequence)
     }
     LastChange=Now;
     SharedIntent=Next;
-    if (!PC->IsLocalController()) OnIntent();
+    if (!PC->IsLocalController())
+    {
+        OnIntent();
+        FaceView(FirstView || Action.Goal==Intent::Raised);
+    }
     Pawn->ForceNetUpdate();
 }
 
@@ -236,7 +271,11 @@ void UFieldCamera::Interrupt()
     Select(Intent::Stowed);
     Release();
     Action.Interrupt();
-    if (Prop) Prop->SetVisibility(false);
+    if (Prop)
+    {
+        Prop->SetCastHiddenShadow(false);
+        Prop->SetVisibility(false);
+    }
 }
 
 void UFieldCamera::TickComponent(float Dt,ELevelTick Type,FActorComponentTickFunction* Tick)
@@ -248,6 +287,12 @@ void UFieldCamera::TickComponent(float Dt,ELevelTick Type,FActorComponentTickFun
     const bool Jumped=FVector::DistSquared(LastPosition,Body->GetActorLocation())>FMath::Square(400.);
     LastPosition=Body->GetActorLocation();
     if (!Local && Driver.IsValid()) { Interrupt(); Driver.Reset(); }
+    if (Local && FirstView!=PC->FirstPersonWalk())
+    {
+        FirstView=PC->FirstPersonWalk();
+        if (!Body->HasAuthority()) ServerFirstView(FirstView);
+    }
+    FaceView((Local || (Body->HasAuthority() && PC)) && (FirstView || Action.Goal==Intent::Raised));
     if (Local)
     {
         Driver=PC;
@@ -287,10 +332,20 @@ void UFieldCamera::TickComponent(float Dt,ELevelTick Type,FActorComponentTickFun
 void UFieldCamera::Present()
 {
     if (!Prop) return;
-    auto Ease=[](double A){return A*A*(3.-2.*A);};
-    double Lift=Ease(Action.Lift), Eye=Ease(Action.Eye);
-    Prop->SetVisibility(Lift>0.);
+    const bool Visible=Action.Lift>0.;
+    Prop->SetVisibility(Visible);
     Prop->SetOwnerNoSee(Looking());
+    Prop->SetCastHiddenShadow(Visible && Looking());
+    if (Visible && PlacedFrame!=GFrameCounter) PlaceInstrument();
+}
+
+void UFieldCamera::PlaceInstrument()
+{
+    // Never advance the prop underneath an already evaluated grip. The
+    // component tick remains the fallback for skipped poses and distant LODs.
+    PlacedFrame=GFrameCounter;
+    auto Ease=[](double A){return A*A*(3.-2.*A);};
+    const double Lift=Ease(Action.Lift), Eye=Ease(Action.Eye);
     FVector Start=FVector(15,25,-11);
     if (Lift<1.)
     {
@@ -299,18 +354,21 @@ void UFieldCamera::Present()
     }
     auto* Walker=CastChecked<ACharacter>(GetOwner());
     const auto Aim=(Walker->GetBaseAimRotation()-Walker->GetActorRotation()).GetNormalized();
-    FRotator Orientation(FMath::Clamp(Aim.Pitch,-40.,40.)*Eye-37.*(1.-Lift)-9.*(1.-Eye),
-        FMath::Clamp(Aim.Yaw,-40.,40.)*Eye,16.*(1.-Lift));
-    FVector Hold=Definition->HeldCm, Raise=Definition->RaisedCm;
-    if (auto* PC=Driver.Get(); PC && PC->PlayerCameraManager && Walker->GetMesh()->bOwnerNoSee)
+    // Work in the current torso frame. The cached view can be a frame
+    // behind a quick turn and a third-person orbit can point behind us.
+    FVector Hold=Definition->HeldCm;
+    double CarryPitch=-9.;
+    if (FirstView)
     {
-        const auto& POView=PC->PlayerCameraManager->GetCameraCacheView();
-        const auto Basis=Walker->GetActorTransform().Inverse();
-        auto FromEye=[&](FVector Offset){return Basis.TransformPosition(POView.Location+POView.Rotation.RotateVector(Offset));};
-        Hold=FromEye({23.,4.,-10.});
-        Raise=FromEye({15.,.64,-4.08});
-        Orientation=Aim+FRotator(-12.*(1.-Eye),0.,9.*(1.-Lift));
+        const double Pitch=FMath::Clamp(Aim.Pitch,-65.,18.);
+        Hold=FVector(FreeGaze::ViewReach(30.,Pitch,0.),0.,64.)+FRotator(Pitch,0.,0.).RotateVector({23.,4.,-11.});
+        Hold.X=FMath::Clamp(Hold.X,30.,41.);
+        Hold.Z=FMath::Min(Hold.Z,55.);
+        CarryPitch=FMath::Clamp(Pitch-12.,-48.,4.);
     }
+    const FVector Raise=Definition->RaisedCm;
+    FRotator Orientation(FMath::Lerp(CarryPitch,FMath::Clamp(Aim.Pitch,-36.,36.),Eye)-37.*(1.-Lift),
+        FMath::Clamp(Aim.Yaw,-12.,12.)*Eye,12.*(1.-Lift));
     const FVector At=FMath::Lerp(FMath::Lerp(Start,Hold,Lift),Raise,Eye);
     Prop->SetRelativeLocationAndRotation(At,Orientation);
 }

@@ -625,6 +625,7 @@ public:
     virtual void PostProcessInput(const float DeltaTime, const bool bGamePaused) override;
     static const TArray<FExplorerKey>& Bindings();
     static bool FieldTrial();
+    bool FirstPersonWalk() const { return FirstPerson && GetViewTarget()==GetPawn(); }
     FKey BoundKey(FKey Original) const;
     FString KeyLabel(FKey Original) const;
     bool BindLocalKey(FKey Original, FKey Physical, FString& Reason);

@@ -38,6 +38,8 @@ void UExplorerGear::BeginPlay()
         Layers = UMaterialInstanceDynamic::Create(LayerMaterial, this);
         if (Layers)
         {
+            PreviousHiddenShadow=Body->bCastHiddenShadow;
+            Body->SetCastHiddenShadow(true);
             for (int32 Slot = 0; Slot < Body->GetNumMaterials(); ++Slot)
             {
                 PreviousMaterials.Add(Body->GetMaterial(Slot));
@@ -284,6 +286,7 @@ void UExplorerGear::EndPlay(const EEndPlayReason::Type Reason)
     if (auto* Walker = Cast<ACharacter>(GetOwner()); Walker && Walker->GetMesh() && Layers)
     {
         auto* Body = Walker->GetMesh();
+        Body->SetCastHiddenShadow(PreviousHiddenShadow);
         for (int32 Index = 0; Index < PreviousMaterials.Num() && Index < Body->GetNumMaterials(); ++Index)
             if (Body->GetMaterial(Index) == Layers) Body->SetMaterial(Index, PreviousMaterials[Index]);
     }

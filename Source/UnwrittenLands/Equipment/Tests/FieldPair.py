@@ -79,6 +79,23 @@ def sequence(host,peer):
     turns = ((peer,c,b,host),(host,a,d,peer))
     for world,local,remote,observer in (turns[::-1] if "-fieldhostfirst" in args else turns):
         assert all(kit.camera_phase()==0 for kit in (a,b,c,d))
+        if "-fieldfacing" in args:
+            pc=gs.get_player_controller(world,0)
+            original_aim=pc.get_control_rotation()
+            def verify_facing(mode,yaw):
+                angles=[kit.get_owner().get_actor_rotation().yaw for kit in (local,remote)]
+                u.log(f"FIELD_FACING {mode} target={yaw:.2f} local={angles[0]:.2f} remote={angles[1]:.2f}")
+                assert all(abs((angle-yaw+180.)%360.-180.)<3. for angle in angles)
+            yield from tap(world,"V")
+            assert pc.local_walk_state().first_person
+            pc.set_control_rotation(u.Rotator(roll=0.,pitch=-51.,yaw=original_aim.yaw+110.))
+            yield 1.
+            verify_facing("first",original_aim.yaw+110.)
+            yield from tap(world,"V")
+            assert not pc.local_walk_state().first_person
+            pc.set_control_rotation(original_aim)
+            yield .65
+            verify_facing("orbit",original_aim.yaw+110.)
         yield from tap(world,"C")
         yield .6
         assert local.camera_phase()==remote.camera_phase()==2
@@ -86,6 +103,8 @@ def sequence(host,peer):
         yield .7
         u.log(f"FIELD_PAIR local={local.camera_phase()} remote={remote.camera_phase()} fov={fov(world):.2f} observer={fov(observer):.2f}")
         assert local.camera_phase()==remote.camera_phase()==4
+        if "-fieldfacing" in args:
+            verify_facing("raised",original_aim.yaw)
         assert remote.prop.is_visible() and not remote.prop.get_editor_property("owner_no_see")
         assert abs(fov(world)-39.598)<.1 and abs(fov(observer)-90.)<.2
         yield from tap(world,"LeftMouseButton")
