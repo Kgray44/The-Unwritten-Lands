@@ -26,6 +26,16 @@ inline double Phase(double Elapsed,double Remaining)
     return std::clamp(std::min(Elapsed/Down,Remaining/Up),0.,1.);
 }
 
+// Only a transition out of the same ground sit can unwind its pose.
+// The last evaluation may have happened long before the player stood.
+inline double ReturnPhase(double Start,double End,double Released,double Now,bool Still)
+{
+    const double Age=Now-Released;
+    const double Span=Still ? Stop : .28;
+    if (!(Age>=0. && Age<Span && Released>=Start && Released<End)) return 0.;
+    return Phase(Released-Start,End-Released)*(1.-Age/Span);
+}
+
 struct Form
 {
     double Drop, Lean, Heel[2], Arm, Brace, Breath;

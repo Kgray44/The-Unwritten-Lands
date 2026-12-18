@@ -252,12 +252,20 @@ bool UExplorerExpression::OwnsWalker(const APlayerController* Requester) const
 
 float UExplorerExpression::SeatedAmount() const
 {
-    return Layer.IsValid() ? float(Layer->SeatDrop) : 0.f;
+    if (!Layer.IsValid() || Layer->SeatDrop<=0.) return 0.f;
+    // A skipped evaluation must not leave an idle observer reporting a
+    // seated character indefinitely. Respect a separate raised seat.
+    if (ReleasedSeat.IsValid() && Layer->GroundTicket==ReleasedSeat && GetWorld())
+    {
+        const double Age=ExplorerExpression::Time(GetWorld())-ReleasedAt;
+        if (!(Age>=0. && Age<ExplorerSeat::Stop)) return 0.f;
+    }
+    return float(Layer->SeatDrop);
 }
 
 bool UExplorerExpression::SeatedFloor(double& OutZ) const
 {
-    if (!Layer.IsValid() || Layer->SeatDrop<=.001) return false;
+    if (SeatedAmount()<=.001f) return false;
     OutZ=Layer->SeatFloorZ;
     return true;
 }
@@ -301,9 +309,22 @@ bool UExplorerExpression::CanOfferGreeting(ACharacter* Companion) const
     return CanExpress() && WithinReach(Other) && Other->CanExpress();
 }
 
+void UExplorerExpression::OnRep_Expression(const FExplorerGestureState& Previous)
+{
+    ReleasedSeat.Invalidate();
+    if (Previous.Gesture==EExplorerGesture::Sit && Expression.Gesture==EExplorerGesture::Idle &&
+        Previous.Ticket.IsValid() && GetWorld())
+    {
+        ReleasedSeat=Previous.Ticket;
+        ReleasedAt=ExplorerExpression::Time(GetWorld());
+    }
+}
+
 void UExplorerExpression::Commit(const FExplorerGestureState& Next)
 {
+    const FExplorerGestureState Previous=Expression;
     Expression = Next;
+    OnRep_Expression(Previous);
     const bool Active = Expression.Gesture != EExplorerGesture::Idle;
     OwnerAtStart = Active ? Cast<APlayerController>(CastChecked<ACharacter>(GetOwner())->GetController()) : nullptr;
     SetComponentTickEnabled(Active);
@@ -1307,6 +1328,7 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
 {
     Super::NativePostEvaluateAnimation();
     SeatDrop=0.;
+    GroundTicket.Invalidate();
     IdleEyes=FVector2D::ZeroVector;
     const double LastPhase=PreviousSeatPhase;
     PreviousSeatPhase=0.;
@@ -1346,8 +1368,11 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
     const bool Sitting=State.Gesture==Gesture::Sit;
     // After a cancellation, let the hips and feet return together. Never
     // project a previous seat onto a new location after a teleport.
-    const bool Rising=State.Gesture==Gesture::Idle && LastPose.Gesture==Gesture::Sit &&
-        Now>=LastSample && Now-LastSample<ExplorerSeat::Stop;
+    const bool Released=State.Gesture==Gesture::Idle && LastPose.Gesture==Gesture::Sit &&
+        Component->ReleasedSeat.IsValid() && LastPose.Ticket==Component->ReleasedSeat;
+    const double Unwind=Released ? ExplorerSeat::ReturnPhase(LastPose.StartSeconds,
+        LastPose.EndSeconds,Component->ReleasedAt,Now,Quiet) : 0.;
+    const bool Rising=Unwind>.001;
     if (!Sitting && !Rising && Motion && (Motion->bFitStandingBoots || Motion->bPlantFeet) && Motion->IsComponentTickEnabled())
     {
         const auto* Dress=Walker->FindComponentByClass<UExplorerWardrobe>();
@@ -1427,7 +1452,8 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
         const FVector Floor=LastPose.FocusPoint;
         const bool Leaving=!Sitting || !Quiet;
         const double Stop=Quiet ? ExplorerSeat::Stop : .28;
-        const double Phase=Leaving ? FMath::Min(LastPhase,LastSit*FMath::Clamp(1.-(Now-LastSample)/Stop,0.,1.)) : LastSit;
+        const double Phase=Rising ? FMath::Min(LastPhase,Unwind) :
+            Leaving ? FMath::Min(LastPhase,LastSit*FMath::Clamp(1.-(Now-LastSample)/Stop,0.,1.)) : LastSit;
         if (LastPose.Gesture==Gesture::Sit && Phase>.001 && Move && Move->IsMovingOnGround() &&
             !Walker->IsPlayingRootMotion() && !Walker->bIsCrouched &&
             Body->GetAnimInstance() && !Body->GetAnimInstance()->IsAnyMontagePlaying() &&
@@ -1442,6 +1468,7 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
             if (Pose.Sit(*Body,Base,LastPose.SeatUp,Phase,Now-LastPose.StartSeconds))
             {
                 PreviousSeatPhase=Phase;
+                GroundTicket=LastPose.Ticket;
                 SeatDrop=ExplorerSeat::Form(Phase,0.).Drop;
                 // The cloth solver uses a horizontal limit. Include the
                 // uphill rise behind the seated hips for the trailing hem.

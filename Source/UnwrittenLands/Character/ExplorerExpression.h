@@ -101,6 +101,7 @@ public:
     virtual void NativePostEvaluateAnimation() override;
     double SeatDrop = 0.;
     double SeatFloorZ = 0.;
+    FGuid GroundTicket;
     FVector2D IdleEyes = FVector2D::ZeroVector;
 
 private:
@@ -139,7 +140,7 @@ public:
     bool HasSharedSightline(ACharacter* Companion, EExplorerInvitation Kind, FVector Focus) const;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 
-    UPROPERTY(Replicated, BlueprintReadOnly, Category="Expression")
+    UPROPERTY(ReplicatedUsing=OnRep_Expression, BlueprintReadOnly, Category="Expression")
     FExplorerGestureState Expression;
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Expression", meta=(ClampMin="0",ClampMax="1"))
@@ -228,6 +229,11 @@ private:
     bool StillValid(bool bOnTick = false) const;
     bool Offer(APlayerController* Requester, ACharacter* Companion, EExplorerInvitation Invitation, FVector Focus);
     bool Accept(APlayerController* Requester, FGuid Ticket, EExplorerInvitation Invitation);
+    friend class UExplorerPoseLayer;
+    UFUNCTION()
+    void OnRep_Expression(const FExplorerGestureState& Previous);
+    FGuid ReleasedSeat;
+    double ReleasedAt=0.;
     void Commit(const FExplorerGestureState& Next);
     void ClearPair();
 
