@@ -1,4 +1,5 @@
 #include "FieldCamera.h"
+#include "FieldAtlas.h"
 #include "../Horizon.h"
 #include "../Camera/FreeGazeCamera.h"
 #include "../UI/WayfinderHUD.h"
@@ -29,6 +30,8 @@ struct FPreview
     TArray64<uint8> RawData;
     FIntPoint CentreSize=FIntPoint::ZeroValue;
     TArray64<uint8> Centre;
+    int32 Edge=640;
+    bool IncludeCentre=true;
     bool Marked=false;
     FieldKit::ReviewMarks Marks;
 };
@@ -72,7 +75,7 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit
         Histogram.ReadBGRA(Image.RawData.GetData(),Image.RawData.Num());
     if (Preview)
     {
-        const double Scale=FMath::Min(1.,640./FMath::Max(Size.X,Size.Y));
+        const double Scale=FMath::Min(1.,double(Preview->Edge)/FMath::Max(Size.X,Size.Y));
         const int32 W=FMath::Max(1,FMath::RoundToInt(Scale*Size.X));
         const int32 H=FMath::Max(1,FMath::RoundToInt(Scale*Size.Y));
         if (Image.Format!=ERawImageFormat::BGRA8 || Image.RawData.Num()!=int64(Size.X)*Size.Y*4) return false;
@@ -85,7 +88,7 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit
         if (Preview->RawData.Num()!=int64(W)*H*4 || (Cancel && Cancel->load())) return false;
         // Keep at most 576 KiB of original pixels. This is review only.
         // No new readback, full-size texture, second decode or file.
-        if (!Preview->Marked)
+        if (Preview->IncludeCentre && !Preview->Marked)
         {
             const int32 CW=FMath::Min(Size.X,512),CH=FMath::Min(Size.Y,288);
             const int32 Left=(Size.X-CW)/2,Top=(Size.Y-CH)/2;
@@ -100,6 +103,32 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit
     }
     return true;
 }
+}
+
+TOptional<FieldAtlas::FPin> FieldAtlas::Pin(const FFieldPrint& Print,const FString& Leaf,const FBlake3Hash& Hash,
+    const FGuid& World,TFunctionRef<bool(const FVector&)> Explored)
+{
+    if (!World.IsValid() || Print.World!=World || Print.JournalCaption(Leaf,Hash).IsEmpty() ||
+        Print.Position.GetAbsMax()>1.e10 || !Explored(Print.Position)) return {};
+    return FPin{Print.PhotoId,Print.Position,float(FRotator::ClampAxis(Print.Rotation.Yaw)),Print.Utc};
+}
+
+TOptional<FieldAtlas::FFrame> FieldAtlas::LoadFrame(const FFieldPrint& Print,const FString& Leaf,
+    const FBlake3Hash& Hash,const std::atomic<bool>* Cancel)
+{
+    if (IsInGameThread() || (Cancel && Cancel->load()) || Print.JournalCaption(Leaf,Hash).IsEmpty() ||
+        FPaths::GetCleanFilename(Leaf)!=Leaf) return {};
+    FieldPrint::FPreview Small;
+    Small.Edge=MaxEdge;
+    Small.IncludeCentre=false;
+    FBlake3Hash Checked{};
+    FieldKit::PrintHistogram Unused;
+    double ReadAt=0.;
+    const FString Path=FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir()/Leaf);
+    if (!FieldPrint::Verify(Path,Print.Pixels,Checked,Unused,ReadAt,&Small,&Hash,Cancel) ||
+        (Cancel && Cancel->load())) return {};
+    for (int64 I=3; I<Small.RawData.Num(); I+=4) Small.RawData[I]=255;
+    return FFrame{FIntPoint(Small.SizeX,Small.SizeY),MoveTemp(Small.RawData)};
 }
 
 TArray64<uint8> FFieldPrint::ImageOnlyCopy(const FString& Album) const

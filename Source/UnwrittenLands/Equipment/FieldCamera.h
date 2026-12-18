@@ -256,7 +256,7 @@ private:
     uint32 PendingId = 0;
     bool Verifying = false;
     void Notice(const FString& Text);
-    bool HasActiveGesture() const;
+    bool HandsOccupied() const;
     void UpdateInput(AHorizonController& PC);
     void Present();
     bool PrepareProp();
@@ -265,6 +265,9 @@ private:
     void Release();
     bool ManualFocus=false, DistantFocus=false, PadHints=false;
     double NextFocus=0., FirstHintUntil=0.;
+    FGuid TrackedWorld;
+    uint32 TrackedId=0;
+    FVector2D TrackOffset=FVector2D::ZeroVector;
     FKey FocusHold, RingKey;
     double RingStart=0., RingSample=0.;
     int RingDirection=0;
