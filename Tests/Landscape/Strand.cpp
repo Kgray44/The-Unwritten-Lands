@@ -27,6 +27,7 @@ static void Survey(const Coast::Field& f)
             z[k+258]*(u+v-1.)+z[k+1]*(1.-v)+z[k+257]*(1.-u);
     };
     int wood=0,stones=0,near=0,pairs=0,flank=0;
+    int forms[2][4]{};
     double spacing=100.;
     std::vector<Mosaic::Deposit> collected;
     std::array<std::array<Mosaic::Deposit,4>,384> sampled{};
@@ -35,9 +36,17 @@ static void Survey(const Coast::Field& f)
         const auto group=Mosaic::Drift(f,i,bed);
         sampled[i]=group;
         bool wrack=false,shale=false;
+        unsigned fan=0;
         for (const auto& p:group)
         {
             if (!p.Scale) continue;
+            const int slot=int(&p-group.data());
+            const auto form=Mosaic::Form(f.Seed,i,slot);
+            assert(form==Mosaic::Form(f.Seed,i,slot));
+            assert(form.LongScale>=.62 && form.LongScale<=1. && form.WideScale>=.72 && form.WideScale<=1.);
+            assert(form.Variant>=0 && form.Variant<4 && !(fan&(1u<<form.Variant)));
+            fan|=1u<<form.Variant;
+            ++forms[int(p.Wood)][form.Variant];
             assert(p.Scale>=.61 && p.Scale<=1.26);
             assert(Coast::PathCover(p.X,p.Y)>=.87);
             assert(p.Z>.12 && p.Z<1.76);
@@ -62,7 +71,15 @@ static void Survey(const Coast::Field& f)
     }
     std::printf("pebble clusters near approach=%d min separation=%.3f m\n",flank,spacing);
     assert(spacing>.54);
-    if (hash==0x84a44bd3u) assert(flank>=2);
+    if (hash==0x84a44bd3u)
+    {
+        assert(flank>=2);
+        for (const auto& row:forms)
+        {
+            for (auto n:row) assert(n>0);
+            std::printf("Windward forms before exclusions %d %d %d %d\n",row[0],row[1],row[2],row[3]);
+        }
+    }
     assert(wood>0 && wood<=384 && stones>0 && stones<=1152 && calls<=135000);
     std::printf("grid=%08x radius=%.0f wood=%d shingle=%d near=%d pairs=%d queries=%d\n",
         hash,f.Radius,wood,stones,near,pairs,calls);

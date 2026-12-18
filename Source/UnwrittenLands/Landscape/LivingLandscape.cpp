@@ -34,7 +34,7 @@ namespace Living
 {
 using Batch=UHierarchicalInstancedStaticMeshComponent;
 constexpr int Trees=5, Floor=Trees, Arch=Floor+int(Mosaic::Herb::Count);
-constexpr int Stack=Arch+1, Wrack=Stack+1, Scarp=Wrack+1, Total=Scarp+1;
+constexpr int Stack=Arch+1, Wrack=Stack+1, Scarp=Wrack+1, Beach=Scarp+1, Total=Beach+6;
 // These are submitted early, then extended in the same component. The
 // remaining species wait for the single ordinary island submission.
 constexpr Mosaic::Herb FirstHerbs[]={Mosaic::Herb::Fescue,Mosaic::Herb::Sorrel,
@@ -43,7 +43,8 @@ constexpr Mosaic::Herb FirstHerbs[]={Mosaic::Herb::Fescue,Mosaic::Herb::Sorrel,
 constexpr const TCHAR* Names[]={TEXT("Fir"), TEXT("Pine"), TEXT("Birch"), TEXT("Alder"), TEXT("Snag"),
     TEXT("Fern"),TEXT("Sorrel"),TEXT("Fungi"),TEXT("Moss"),TEXT("Litter"),TEXT("Deadfall"),
     TEXT("Bilberry"),TEXT("Sapling"),TEXT("Yarrow"),TEXT("Fireweed"),TEXT("Oat"),TEXT("Fescue"),
-    TEXT("Sedge"),TEXT("Reed"),TEXT("Lyme"),TEXT("Shale"),TEXT("Arch"),TEXT("Stack"),TEXT("Wrack"),TEXT("Scarp")};
+    TEXT("Sedge"),TEXT("Reed"),TEXT("Lyme"),TEXT("Shale"),TEXT("Arch"),TEXT("Stack"),TEXT("Wrack"),TEXT("Scarp"),
+    TEXT("Crook"),TEXT("Splitwood"),TEXT("Brushwood"),TEXT("SlateFans"),TEXT("Washstones"),TEXT("QuartzChips")};
 static_assert(UE_ARRAY_COUNT(Names)==Total);
 int StemClass(int K)
 {
@@ -80,12 +81,16 @@ struct FWindwardStand
     TWeakObjectPtr<UMaterialInterface> HerbBase;
     TWeakObjectPtr<UMaterialInstanceDynamic> Stems[3];
     int Motion[Living::Total]={};
+    TWeakObjectPtr<UStaticMesh> BeachArt[6];
+    TArray<FSoftObjectPath> BeachPaths;
+    bool VariedBeach=false;
     TWeakObjectPtr<UWindwardPlanting> Palette;
     float ClumpCover=1.f, RiverMist=1.f, LeafResponse=1.f, RainDarkening=1.f;
 
     UStaticMesh* ArtFor(int K) const
     {
         if (!K) return Owner->Spruce.Get();
+        if (K>=Living::Beach) return BeachArt[K-Living::Beach].Get();
         if (!Palette.IsValid()) return nullptr;
         const auto* Asset=Palette->Species.Find(FName(Living::Names[K]));
         return Asset ? Asset->Get() : nullptr;
@@ -238,6 +243,16 @@ struct FWindwardStand
         {
             HerbPath=FSoftObjectPath(TEXT("/Game/UnwrittenLands/Landscape/M_HerbWind.M_HerbWind"));
             Assets.Add(HerbPath);
+        }
+        if (Original)
+        {
+            for (int K=Living::Beach;K<Living::Total;++K)
+            {
+                const FString Package=FString::Printf(TEXT("/Game/UnwrittenLands/Landscape/SM_%s"),Living::Names[K]);
+                if (!FPackageName::DoesPackageExist(Package)) { BeachPaths.Reset(); break; }
+                BeachPaths.Emplace(Package+TEXT(".SM_")+Living::Names[K]);
+            }
+            Assets.Append(BeachPaths);
         }
         Load=UAssetManager::GetStreamableManager().RequestAsyncLoad(Assets);
         if (!Load) Phase=Failed;
@@ -519,10 +534,14 @@ struct FWindwardStand
     void Strand(int Ray)
     {
         const auto Sites=Mosaic::Drift(Field,Ray,[this](double U,double V){return Ground(U,V);});
-        for (const auto& S:Sites)
+        for (int Slot=0;Slot<int(Sites.size());++Slot)
         {
+            const auto& S=Sites[Slot];
             if (!S.Scale) continue;
-            auto& Group=Plants[S.Wood ? Living::Wrack : Living::Floor+int(Mosaic::Herb::Shale)];
+            const auto Form=VariedBeach ? Mosaic::Form(Field.Seed,Ray,Slot) : Mosaic::BeachForm{0,1.,1.,false};
+            const int Original=S.Wood ? Living::Wrack : Living::Floor+int(Mosaic::Herb::Shale);
+            const int Kind=Form.Variant ? Living::Beach+(S.Wood ? 0 : 3)+Form.Variant-1 : Original;
+            auto& Group=Plants[Kind];
             if (Group.Num()>=(S.Wood ? 384 : 8192)) continue;
             const double Radius=(S.Wood ? .93 : .5)*S.Scale;
             if (OnStone(S.X,S.Y,Radius) || Floodplain(S.X,S.Y,S.Z)) continue;
@@ -533,8 +552,8 @@ struct FWindwardStand
             const double A=std::cos(S.Yaw),B=std::sin(S.Yaw);
             const FVector Axis(A,B,A*S.RiseX+B*S.RiseY);
             const FVector P(S.X*100.,S.Y*100.,S.Z*100.);
-            Group.Emplace(FRotationMatrix::MakeFromZX(Up,Axis).ToQuat(),
-                P+Up*(S.Scale*(S.Wood ? .30 : -.45)),FVector(S.Scale));
+            Group.Emplace(FRotationMatrix::MakeFromZX(Up,Form.Reverse ? -Axis : Axis).ToQuat(),
+                P+Up*(S.Scale*(S.Wood ? .30 : -.45)),S.Scale*FVector(Form.LongScale,Form.WideScale,1.));
         }
     }
 
@@ -641,7 +660,8 @@ struct FWindwardStand
         {
             const int Stem=Motion[K];
             auto* Parent=Stem ? HerbBase.Get() : Art->GetMaterial(0);
-            auto& Surface=Stem ? Stems[Stem-1] : ((K>=Arch-1 && K<=Stack) || K==Scarp) ? Rock : Leaves;
+            const bool Stone=(K>=Arch-1 && K<=Stack) || K==Scarp || K>=Beach+3;
+            auto& Surface=Stem ? Stems[Stem-1] : (Stone ? Rock : Leaves);
             if (!Surface.IsValid())
             {
                 Surface=UMaterialInstanceDynamic::Create(Parent,Owner.Get());
@@ -673,7 +693,7 @@ struct FWindwardStand
             B->SetWorldPositionOffsetDisableDistance(FMath::RoundToInt(100.f*FMath::Clamp(Owner->CanopyMotionDistance,0.f,350.f)));
             B->SetVisibility(false);
         }
-        else if (K<Arch || K==Wrack) B->SetCullDistances(4400,6000);
+        else if (K<Arch || K==Wrack || K>=Beach) B->SetCullDistances(4400,6000);
         else if (K==Scarp) B->SetCullDistances(17200,21500);
         B->RegisterComponent();
         return B;
@@ -764,7 +784,7 @@ struct FWindwardStand
             (!ReplaceCanopy && !Stock->IsVisible())) return false;
         const Mosaic::ArrivalGrid Grid{Cells};
         const int End[]={N,N,Trees,Grid.Nearby()+Grid.Turf(),int(UE_ARRAY_COUNT(FirstHerbs)),
-            Grid.All(),FMath::Max(0,Course.Num()-2),Mosaic::ReefSearch::Rays,Total};
+            Grid.All(),FMath::Max(0,Course.Num()-2),Mosaic::ReefSearch::Rays,VariedBeach ? Total : Beach};
         const int Budget[]={1024,384,1,144,1,360,48,6,1};
         static_assert(UE_ARRAY_COUNT(End)==Complete && UE_ARRAY_COUNT(Budget)==Complete);
         const double Start=FPlatformTime::Seconds();
@@ -1045,6 +1065,7 @@ struct FWindwardStand
         for (int K=ReplaceCanopy ? 1 : Floor;K<Total;++K)
         {
             if (!ReviewReefs && (K==Arch || K==Stack)) continue;
+            if (K>=Beach && !VariedBeach) break;
             auto* Mesh=ArtFor(K);
             if (!Mesh)
             {
@@ -1160,6 +1181,30 @@ struct FWindwardStand
                     RiverMist=FMath::Clamp(Palette->RiverMist,0.f,1.5f);
                     LeafResponse=FMath::Clamp(Palette->LeafResponse,0.f,1.f);
                     RainDarkening=FMath::Clamp(Palette->RainDarkening,0.f,1.f);
+                }
+                if (BeachPaths.Num()==6)
+                {
+                    // All or none. Never substitute over an edited mesh or slot.
+                    VariedBeach=true;
+                    for (int I=0;I<6;++I)
+                    {
+                        const int Key=I<3 ? Living::Wrack : Living::Arch-1;
+                        auto* Base=ArtFor(Key);
+                        auto* Alt=Cast<UStaticMesh>(BeachPaths[I].ResolveObject());
+                        if (!Base || !Alt) { VariedBeach=false; break; }
+                        if (Base->IsCompiling() || Alt->IsCompiling())
+                        {
+                            if (++WaitFrames<600) return;
+                            VariedBeach=false;
+                            break;
+                        }
+                        if (Base->GetPathName()!=FString::Printf(TEXT("/Game/UnwrittenLands/Landscape/SM_%s.SM_%s"),
+                            Living::Names[Key],Living::Names[Key]) || Alt->GetMaterial(0)!=Base->GetMaterial(0) ||
+                            !Alt->HasValidRenderData(true)) { VariedBeach=false; break; }
+                        BeachArt[I]=Alt;
+                    }
+                    BeachPaths.Reset();
+                    UE_LOG(LogTemp,Display,TEXT("LANDSCAPE beach variants=%d"),VariedBeach ? 6 : 0);
                 }
                 const double BeginCheck=FPlatformTime::Seconds();
                 const bool Success=PrepareArt();

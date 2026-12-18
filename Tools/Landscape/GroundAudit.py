@@ -7,7 +7,7 @@ import argparse
 import re
 from pathlib import Path
 
-KINDS="Fern Sorrel Fungi Moss Litter Deadfall Bilberry Sapling Yarrow Fireweed Oat Fescue Sedge Reed Lyme Shale Wrack Scarp".split()
+KINDS="Fern Sorrel Fungi Moss Litter Deadfall Bilberry Sapling Yarrow Fireweed Oat Fescue Sedge Reed Lyme Shale Wrack Scarp Crook Splitwood Brushwood SlateFans Washstones QuartzChips".split()
 LAYER=re.compile(r"LANDSCAPE layer mixed=0 stock_visible=1 physical=1 trunks=(\d+) reef=0 bodies=0\b")
 FIRST="Fescue Sorrel Yarrow Fireweed Oat Fern Litter Bilberry".split()
 EARLY=re.compile(r"LANDSCAPE early kind=(\w+) count=(\d+) register_ms=(\d+\.?\d*) elapsed_ms=(\d+\.?\d*)")
@@ -39,6 +39,8 @@ def planting(log):
             kinds<=set(KINDS),"unknown, duplicate or unlogged group")
     require({"Fescue","Sorrel","Fern","Yarrow","Fireweed","Reed","Sedge","Lyme","Shale","Wrack","Scarp"}<=kinds,
             "missing Windward meadow, understory, bank, shore or outcrop")
+    if "LANDSCAPE beach variants=6" in log:
+        require(set(KINDS[-6:])<=kinds,"incomplete native shore forms")
     require(all(0<int(r[1])<=8192 and int(r[2])>0 for r in data) and
             sum(int(r[1]) for r in data)==total,"instance counts")
     require(log.count("LANDSCAPE reach drop_m=")==fog and 1<=fog<=6,"missing or duplicate mist")

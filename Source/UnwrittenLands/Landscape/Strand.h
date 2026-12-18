@@ -14,6 +14,24 @@ struct Deposit
     bool operator==(const Deposit&) const=default;
 };
 
+// A presentation choice inside the already tested footprint. The three
+// stones of a fan draw without replacement. An end swap keeps the same
+// tangent plane and corners even on a very narrow sand shelf.
+struct BeachForm
+{
+    int Variant;
+    double LongScale,WideScale;
+    bool Reverse;
+    bool operator==(const BeachForm&) const=default;
+};
+inline BeachForm Form(U32 seed,int ray,int slot)
+{
+    const auto pick=[&](int key){return Unit(seed,ray,slot,key);};
+    const int first=int(3.999*Unit(seed,ray,0,1084));
+    const int stride=Unit(seed,ray,0,1085)<.5 ? 1 : 3;
+    return {(first+slot*stride)&3,.62+.38*pick(1086),.72+.28*pick(1087),pick(1088)<.5};
+}
+
 template<typename Height>
 inline Deposit Rest(const Coast::Field& f,int ray,int slot,double x,double y,bool wood,const Height& bed)
 {
