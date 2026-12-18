@@ -16,6 +16,9 @@
 #if WITH_EDITOR
 #include "StoreReview.h"
 #include "Mount.h"
+#include "ForgeInput.h"
+#include "ForgePanel.h"
+#include "ForgeReview.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #endif
@@ -112,6 +115,34 @@ void AIngenuityMode::StartPlay()
     Surface->SetWorldScale3D({180,180,.2});
     if (auto* Mat=Surface->CreateDynamicMaterialInstance(0))
         Mat->SetVectorParameterValue(TEXT("Color"),FLinearColor(.012f,.031f,.038f));
+#if WITH_EDITOR
+    const TCHAR* Args=FCommandLine::Get();
+    if (FParse::Param(Args,TEXT("IngenuityForge")))
+    {
+        const bool Manual=FParse::Param(Args,TEXT("ForgePlay"));
+        const bool Auto=FParse::Param(Args,TEXT("ForgeReview"));
+        const bool Private=FParse::Param(Args,TEXT("WaymarkTest")) && FParse::Param(Args,TEXT("SaveToUserDir")) &&
+            FParse::Param(Args,TEXT("game")) && !FParse::Param(Args,TEXT("IngenuityReview")) &&
+            !FParse::Param(Args,TEXT("IngenuityField")) && !FParse::Param(Args,TEXT("HomesteadTrial")) &&
+            !FParse::Param(Args,TEXT("WayfinderReview"));
+        if (Private && Manual!=Auto && Auto==FParse::Param(Args,TEXT("RenderOffscreen")) &&
+            Auto==FParse::Param(Args,TEXT("unattended")) && (Auto || !FParse::Param(Args,TEXT("ForgeRestart"))))
+        {
+            PC->Station=MakeShared<Ingenuity::Forge::FStation>();
+            if (PC->Station->Open(*PC))
+            {
+                Bench->SetActorHiddenInGame(true);
+                Bench->SetActorTickEnabled(false);
+                UE_LOG(LogTemp,Display,TEXT("INGENUITY FORGE ready"));
+                return;
+            }
+            PC->Station.Reset();
+        }
+        UE_LOG(LogTemp,Error,TEXT("INGENUITY FORGE unavailable"));
+        if (Auto && FParse::Param(Args,TEXT("unattended"))) FPlatformMisc::RequestExitWithStatus(false,1);
+        return;
+    }
+#endif
     UE_LOG(LogTemp,Display,TEXT("INGENUITY Entry ready"));
 }
 
@@ -119,6 +150,9 @@ bool AIngenuityPlayer::Previewing() const { return Bench && Bench->Preview; }
 
 bool AIngenuityPlayer::InputKey(const FInputKeyEventArgs& Params)
 {
+#if WITH_EDITOR
+    if (Station) return Station->Key(*this,Params) || Super::InputKey(Params);
+#endif
     using Ingenuity::Action;
     if (!Bench || Params.Event!=IE_Pressed) return Super::InputKey(Params);
     NoticeLeft=1.5f;
@@ -248,6 +282,9 @@ bool AIngenuityPlayer::InputKey(const FInputKeyEventArgs& Params)
 void AIngenuityPlayer::PlayerTick(float Seconds)
 {
     Super::PlayerTick(Seconds);
+#if WITH_EDITOR
+    if (Station) {Station->Tick(*this,Seconds); return;}
+#endif
     if (!Notice.IsEmpty() && (NoticeLeft-=Seconds)<=0.f) Notice.Reset();
 #if WITH_EDITOR
     static const bool Automated=FParse::Param(FCommandLine::Get(),TEXT("IngenuityReview")) &&
@@ -534,6 +571,9 @@ void AIngenuityPanel::DrawHUD()
 {
     Super::DrawHUD();
     auto* PC=Cast<AIngenuityPlayer>(GetOwningPlayerController());
+#if WITH_EDITOR
+    if (Canvas && PC && PC->Station) {PC->Station->Draw(*this,*Canvas); return;}
+#endif
     if (!Canvas || !PC || !PC->Bench || !PC->Inspect) return;
     const auto& M=PC->Bench->Read();
     const auto& R=M.Meter;

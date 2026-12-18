@@ -1,0 +1,179 @@
+#pragma once
+#if WITH_EDITOR
+#include "ForgeStation.h"
+namespace Ingenuity::Forge
+{
+inline bool FStation::Record(bool Saving)
+{
+    if (C.Holding || C.Draft.Count) return false;
+    std::vector<uint8> Data;
+    if (Saving && !Save(C.Built,C.Power,OwnerId,SiteId,Data)) return false;
+    if (Automated)
+    {
+        FString Dir;
+        const TCHAR* Args=FCommandLine::Get();
+        if (!FParse::Param(Args,TEXT("SaveToUserDir")) ||
+            !FParse::Value(Args,TEXT("UserDir="),Dir) || Dir.IsEmpty() || FPaths::IsRelative(Dir)) return false;
+        FPaths::NormalizeDirectoryName(Dir);
+        const FString Leaf=FPaths::GetCleanFilename(Dir);
+        if (Leaf.Len()!=27 || !Leaf.StartsWith(TEXT("IGE03-Forge-")) || Leaf[20]!='-') return false;
+        for(int I=12;I<27;++I) if (I!=20 && !FChar::IsDigit(Leaf[I])) return false;
+        const auto File=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Assembly.igf"));
+        if (!FPaths::IsUnderDirectory(File,Dir)) return false;
+        auto& Files=IFileManager::Get();
+        if (Saving)
+        {
+            if (Restart || Files.FileExists(*File) || Data.size()>65536 ||
+                !FFileHelper::SaveArrayToFile(TArrayView64<const uint8>(Data.data(),int64(Data.size())),*File,
+                    &Files,FILEWRITE_NoReplaceExisting) || Files.FileSize(*File)!=int64(Data.size())) return false;
+        }
+        else
+        {
+            TArray<uint8> Buffer;
+            auto Handle=TUniquePtr<FArchive>(Files.CreateFileReader(*File));
+            const int64 Total=Handle ? Handle->TotalSize() : -1;
+            if (Total<=0 || Total>int64(RecordDetail::Maximum)) return false;
+            Buffer.SetNumUninitialized(int32(Total));
+            Handle->Serialize(Buffer.GetData(),Buffer.Num());
+            if (Handle->IsError() || Handle->Tell()!=Total || Handle->TotalSize()!=Total) return false;
+            Data.assign(Buffer.GetData(),Buffer.GetData()+Buffer.Num());
+            if (!Restart && Data!=Stored) return false;
+        }
+        UE_LOG(LogTemp,Display,TEXT("INGENUITY FORGE file %s size=%d"),Saving ? TEXT("write") : TEXT("read"),int32(Data.size()));
+    }
+    else if (!Saving) Data=Stored;
+    if (Saving) { Stored=MoveTemp(Data); return true; }
+    Layout Next;
+    Motion Run;
+    Train Graph;
+    if (!Load(Data,OwnerId,SiteId,Next,Run,Graph)) return false;
+    if (Restart)
+    {
+        // The first load in a new process must reproduce the exact rig,
+        // including its identity, mounting positions, angles and topology.
+        std::vector<uint8> Canonical;
+        if (C.Built.Count!=0 || !Save(Next,Run,OwnerId,SiteId,Canonical) || Canonical!=Data) return false;
+        Stored=MoveTemp(Canonical);
+    }
+    C.Change(Next,Next.Count-1);
+    C.Network=Graph; C.Power=Run;
+    return true;
+}
+inline bool FStation::Key(APlayerController& PC,const FInputKeyEventArgs& Event)
+{
+    const auto K=Event.Key;
+    if (Event.Event!=IE_Pressed && Event.Event!=IE_Repeat) return false;
+    const bool Repeat=Event.Event==IE_Repeat;
+    const int Sign=PC.IsInputKeyDown(EKeys::LeftShift) || PC.IsInputKeyDown(EKeys::RightShift) ? -1 : 1;
+    const double Step=C.Fine ? .1 : 10.;
+    const double Depth=C.Fine ? .1 : 1.;
+    bool Handled=true;
+    if (K==EKeys::Left) C.Translate({0.,-Step,0.});
+    else if (K==EKeys::Right) C.Translate({0.,Step,0.});
+    else if (K==EKeys::Down) C.Translate({0.,0.,-Step});
+    else if (K==EKeys::Up) C.Translate({0.,0.,Step});
+    else if (K==EKeys::PageUp) C.Translate({Depth,0.,0.});
+    else if (K==EKeys::PageDown) C.Translate({-Depth,0.,0.});
+    else if (K==EKeys::Equals || K==EKeys::Add) C.Variant(1);
+    else if (K==EKeys::Hyphen || K==EKeys::Subtract) C.Variant(-1);
+    else if (K==EKeys::Q || K==EKeys::E)
+    {
+        Look=FMath::Clamp(Look+(K==EKeys::E ? .16 : -.16),-.64,.64);
+        View(PC);
+    }
+    else if (K==EKeys::X || K==EKeys::Y || K==EKeys::Z || K==EKeys::J)
+    {
+        if (!C.Holding) C.Edit();
+        if (C.Holding)
+        {
+            double& Angle=K==EKeys::Y ? C.Raw.Tilt : K==EKeys::Z ? C.Raw.Yaw : C.Raw.Spin;
+            const double Amount=K==EKeys::J ? .5/C.Raw.Teeth.Count : (C.Fine ? .1 : 5.)/360.;
+            Angle=std::remainder(Angle+Sign*Tau*Amount,Tau);
+            C.PlacePreview();
+        }
+    }
+    else if (Repeat) return false;
+    else if (K==EKeys::One) C.Pick(Kind::Gear);
+    else if (K==EKeys::Two) C.Pick(Kind::Shaft);
+    else if (K==EKeys::Three) C.Pick(Kind::Bearing);
+    else if (K==EKeys::Four) C.Pick(Kind::Crank);
+    else if (K==EKeys::Five) C.Pick(Kind::Generator);
+    else if (K==EKeys::Six) C.Pick(Kind::Flywheel);
+    else if (K==EKeys::Seven) C.Pick(Kind::Brake);
+    else if (K==EKeys::Eight) C.Pick(Kind::Sprocket);
+    else if (K==EKeys::Nine) C.Pick(Kind::Pulley);
+    else if (K==EKeys::Tab) C.Cycle(Sign);
+    else if (K==EKeys::V) C.Edit();
+    else if (K==EKeys::D) C.Edit(true);
+    else if (K==EKeys::Delete) C.Remove();
+    else if (K==EKeys::BackSpace || K==EKeys::RightMouseButton) {C.Cancel(); Follow=false;}
+    else if (K==EKeys::R) C.Turn();
+    else if (K==EKeys::SpaceBar) {C.Halt(); C.Note="Braked";}
+    else if (K==EKeys::U) C.History(false);
+    else if (K==EKeys::I) C.History(true);
+    else if (K==EKeys::B) C.RouteWheel();
+    else if (K==EKeys::N) C.Tension(Sign);
+    else if (K==EKeys::K) C.Note=Record(true) ? "Assembly retained" : "Finish editing before saving";
+    else if (K==EKeys::L) C.Note=Record(false) ? "Assembly restored" : "No valid saved assembly";
+    else if (K==EKeys::H) C.Detail=!C.Detail;
+    else if (K==EKeys::F) C.Fine=!C.Fine;
+    else if (K==EKeys::T) C.Local=!C.Local;
+    else if (K==EKeys::W) Follow=!Follow;
+    else if (K==EKeys::S) {C.Magnet=!C.Magnet; C.Target=0; C.PlacePreview();}
+    else if (K==EKeys::G) {C.Grid=!C.Grid; C.PlacePreview();}
+    else if (K==EKeys::P) {C.Surface=!C.Surface; C.PlacePreview();}
+    else if (K==EKeys::O) {C.Angular=!C.Angular; C.PlacePreview();}
+    else if (K==EKeys::M && C.Holding && C.Raw.Type==Kind::Gear)
+    {
+        C.Raw.Teeth.Module=C.Raw.Teeth.Module==2. ? 1.5 : 2.;
+        C.Raw.Size(); C.PlacePreview();
+    }
+    else if (K==EKeys::Enter || (K==EKeys::LeftMouseButton && C.Holding)) C.Commit();
+    else if (K==EKeys::LeftMouseButton)
+    {
+        float MX=0.f,MY=0.f;
+        if (PC.GetMousePosition(MX,MY))
+        {
+            double Best=1.1;
+            int Pick=-1;
+            for(int I=0;I<C.Built.Count;++I)
+            {
+                const auto& P=C.Built.Parts[I];
+                FVector2D Centre,Edge;
+                if (!PC.ProjectWorldLocationToScreen(World(P.Pos),Centre) ||
+                    !PC.ProjectWorldLocationToScreen(World(P.Pos)+FVector(0,P.Outside(),0),Edge)) continue;
+                const double D=(FVector2D(MX,MY)-Centre).Size()/FMath::Max(12.,(Edge-Centre).Size());
+                if (D<Best) { Best=D; Pick=I; }
+            }
+            C.Select(Pick);
+        }
+    }
+    else Handled=false;
+    if (Handled) {PreviewPath(); Present();}
+    return Handled;
+}
+inline void FStation::Tick(APlayerController& PC,float Seconds)
+{
+    if (Follow && C.Holding)
+    {
+        FVector Origin,Ray;
+        if (PC.DeprojectMousePositionToWorld(Origin,Ray) && Ray.X>.1)
+        {
+            const auto P=Origin+Ray*((C.Raw.Pos.X-Origin.X)/Ray.X);
+            if (P.Y!=C.Raw.Pos.Y || P.Z!=C.Raw.Pos.Z)
+            {
+                C.Raw.Pos.Y=P.Y; C.Raw.Pos.Z=P.Z;
+                C.PlacePreview(); Present();
+            }
+        }
+    }
+    if (C.Power.Turning)
+    {
+        if (!C.Power.Advance(C.Built,C.Network,Seconds)) {C.Halt(); C.Note="Clock limit reached";}
+        if (C.Power.Trip) C.Note="Load exceeded drive capacity";
+        Present();
+    }
+    if (Automated) Review(PC);
+}
+}
+#endif

@@ -1,7 +1,8 @@
 # From the isolated worktree. Use Core's current admission script for the
 # entire operation. The named phases never chain a second lease or publish.
 param(
-    [Parameter(Mandatory=$true)][ValidateSet('Build','Review','Play','Field','Walk')][string]$Phase,
+    [Parameter(Mandatory=$true)][ValidateSet('Build','Review','Play','Field','Walk','Forge','Create','Restart')][string]$Phase,
+    [string]$FromRun,
     [string]$Lease = (Join-Path $PSScriptRoot '..\..\Tools\UnrealLease.py'),
     [string]$Engine = "$HOME\Epic Games\UE_5.9",
     [ValidateRange(0,180)][int]$WaitSeconds=0,
@@ -13,7 +14,10 @@ $root=(Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $project=Join-Path $root 'UnwrittenLands.uproject'
 $base=Join-Path $Engine 'Engine'
 $field=$Phase -in @('Field','Walk')
+$forge=$Phase -in @('Forge','Create','Restart')
 $tag='IGE02-'+$(if ($field) { 'Field' } else { $Phase })+'-'+(Get-Date -Format 'yyyyMMdd-HHmmss')
+if ($forge) { $tag='IGE03-Forge-'+(Get-Date -Format 'yyyyMMdd-HHmmss') }
+if ($Phase -eq 'Build') { $tag='IGE03-Build-'+(Get-Date -Format 'yyyyMMdd-HHmmss') }
 $log=Join-Path $root "Local\$tag.log"
 $userDir=Join-Path $root "Local\$tag"
 $peak=if ($Phase -eq 'Build') { 24GB } else { 12GB }
@@ -38,7 +42,30 @@ try {
             '-game','-NoAutoRecompile','-NoLiveCoding','-NoP4','-NoSplash',
             '-SaveToUserDir',"-UserDir=$userDir","-ABSLOG=$log",'-NoSaveConfig','-NoIniChanges',
             '-windowed','-ResX=1280','-ResY=720')
-        if ($field) {
+        if ($forge) {
+            $options+=@('-WaymarkTest','-IngenuityForge')
+            if ($Phase -eq 'Create') {
+                $options+='-ForgePlay'
+            } else {
+                $options+=@('-ForgeReview','-unattended','-RenderOffscreen','-UseFixedTimeStep','-FPS=60','-NoSound')
+                if ($Phase -eq 'Restart') {
+                    if ($FromRun -cnotmatch '^IGE03-Forge-[0-9]{8}-[0-9]{6}$' -or $FromRun -eq $tag) {
+                        throw 'Specify the earlier private Forge run name'
+                    }
+                    $source=Join-Path $root "Local\$FromRun\Saved\Assembly.igf"
+                    $before=Get-Item -LiteralPath $source
+                    if ($before.Length -ne 585 -or ($before.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                        throw 'Expected the original eight-part test assembly'
+                    }
+                    $hash=(Get-FileHash -LiteralPath $source).Hash
+                    $saved=New-Item -ItemType Directory -Path (Join-Path $userDir 'Saved')
+                    $copy=Join-Path $saved.FullName 'Assembly.igf'
+                    [IO.File]::Copy($source,$copy,$false)
+                    if ((Get-FileHash -LiteralPath $copy).Hash -ne $hash) { throw 'Copy changed' }
+                    $options+='-ForgeRestart'
+                } elseif ($Motion) { $options+='-IngenuityMotion' }
+            }
+        } elseif ($field) {
             $options+=@('-IngenuityField','-WaymarkTest','-WayfinderSkipFront')
             if ($Phase -eq 'Field') {
                 $options+=@('-IngenuityFieldReview','-unattended','-RenderOffscreen','-NoSound')
@@ -55,7 +82,13 @@ try {
     Write-Output "$tag  $log"
     python -B $Lease --wait $WaitSeconds ingenuity $tag $peak $receipts $program @options
     $result=$LASTEXITCODE
-    if ($result -eq 0 -and $Phase -eq 'Field') {
+    if ($result -eq 0 -and $Phase -in @('Forge','Restart')) {
+        $events=Select-String -LiteralPath $log -Pattern 'INGENUITY FORGE '
+        $events.Line
+        if (!($events.Line -match 'INGENUITY FORGE route PASS')) { throw 'Forge route incomplete' }
+        if ($Phase -eq 'Restart' -and ((Get-FileHash -LiteralPath $source).Hash -ne $hash -or
+            (Get-FileHash -LiteralPath $copy).Hash -ne $hash)) { throw 'Restart changed a record' }
+    } elseif ($result -eq 0 -and $Phase -eq 'Field') {
         python -B (Join-Path $PSScriptRoot 'FieldAudit.py') $log $userDir
         if ($LASTEXITCODE) { throw 'Windward workshop audit failed' }
     } elseif ($result -eq 0 -and $Phase -eq 'Review') {

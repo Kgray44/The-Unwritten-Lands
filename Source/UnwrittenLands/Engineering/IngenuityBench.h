@@ -12,6 +12,7 @@ class AIsland;
 class UPointLightComponent;
 class UStaticMeshComponent;
 namespace Ingenuity { struct FMillSound; }
+namespace Ingenuity::Forge { struct FStation; }
 
 // Optional authority-owned apparatus. Only the isolated workshop routes keys.
 UCLASS()
@@ -107,6 +108,9 @@ public:
     bool Inspect=true;
     bool Previewing() const;
     TOptional<Ingenuity::Switchboard> Draft;
+#if WITH_EDITOR
+    TSharedPtr<Ingenuity::Forge::FStation> Station;
+#endif
 private:
     float NoticeLeft=0.f;
     TArray<uint8> Checkpoint;

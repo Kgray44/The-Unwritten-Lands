@@ -1,0 +1,249 @@
+#pragma once
+#if WITH_EDITOR
+#include "Composer.h"
+#include "ForgeArt.h"
+#include "ForgeLoopArt.h"
+#include "ForgeRecord.h"
+#include "Camera/CameraActor.h"
+#include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/HUD.h"
+#include "GameFramework/PlayerController.h"
+#include "InputKeyEventArgs.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
+
+namespace Ingenuity::Forge
+{
+inline FVector World(Vec V) {return FVector(V.X,V.Y,V.Z);}
+inline FQuat Rotation(const Part& P)
+{
+    return FQuat(FVector::UpVector,P.Yaw)*FQuat(FVector::RightVector,P.Tilt)*FQuat(FVector::ForwardVector,P.Spin);
+}
+inline FString Words(const char* Label) {return FString(UTF8_TO_TCHAR(Label));}
+inline FLinearColor StatusColor(State S)
+{
+    switch (S)
+    {
+    case State::Good:return {.19f,.95f,.45f};
+    case State::Limited:return {1.f,.56f,.055f};
+    case State::Block:return {1.f,.15f,.10f};
+    case State::Near:return {.10f,.79f,1.f};
+    default:return {.85f,.82f,.65f};
+    }
+}
+inline const TCHAR* StatusLabel(State S)
+{
+    switch (S)
+    {
+    case State::Good:return TEXT("FIT");
+    case State::Limited:return TEXT("LIMIT");
+    case State::Block:return TEXT("BLOCK");
+    case State::Near:return TEXT("NEAR");
+    default:return TEXT("FREE");
+    }
+}
+struct FStation
+{
+    Composer C;
+    USceneComponent* Root=nullptr;
+    UMaterialInterface* Finish=nullptr;
+    struct FModel
+    {
+        UProceduralMeshComponent* Solid=nullptr;
+        UPointLightComponent* Glow=nullptr;
+        UStaticMeshComponent* Bulb=nullptr;
+        UMaterialInstanceDynamic* Glass=nullptr;
+        Part Shape{};
+        void Clear()
+        {
+            if (Solid) Solid->DestroyComponent();
+            if (Glow) Glow->DestroyComponent();
+            if (Bulb) Bulb->DestroyComponent();
+            *this=FModel{};
+        }
+    };
+    FModel Bodies[MaxParts+1];
+    FLoopArt Paths[MaxRoutes+1];
+    std::uint32_t Shown=0;
+    std::vector<uint8> Stored;
+    static constexpr uint32 OwnerId=0x49474633,SiteId=0x42454433;
+    bool Follow=false;
+    int Frame=0;
+    bool Failed=false,Automated=false,Restart=false;
+    double Look=0.;
+    void View(APlayerController& PC)
+    {
+        auto* Cam=Cast<ACameraActor>(PC.GetViewTarget());
+        if (!Cam) return;
+        const FVector Eye(-590.*FMath::Cos(Look),-590.*FMath::Sin(Look),185.);
+        const auto Forward=(FVector(0.,0.,140.)-Eye).Rotation()+FRotator(0.,9.7,0.);
+        Cam->SetActorLocationAndRotation(Eye,Forward);
+    }
+    bool Open(APlayerController& PC)
+    {
+        if (PC.GetNetMode()!=NM_Standalone || !PC.IsLocalController() || !PC.HasAuthority()) return false;
+        FString Dir;
+        if (!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir) || Dir.IsEmpty() || FPaths::IsRelative(Dir)) return false;
+        FPaths::NormalizeDirectoryName(Dir);
+        const FString Leaf=FPaths::GetCleanFilename(Dir);
+        if (Leaf.Len()!=27 || !Leaf.StartsWith(TEXT("IGE03-Forge-")) || Leaf[20]!='-' ||
+            !FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir)) return false;
+        for (int I=12;I<27;++I) if (I!=20 && !FChar::IsDigit(Leaf[I])) return false;
+        Finish=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/UnwrittenLands/Equipment/M_FieldFinish.M_FieldFinish"));
+        if (!Finish) return false;
+        auto* Stand=PC.GetWorld()->SpawnActor<AActor>();
+        if (!Stand) return false;
+        Root=NewObject<USceneComponent>(Stand);
+        Stand->SetRootComponent(Root);
+        Root->RegisterComponent();
+        namespace Art=Millwright;
+        Art::FJoinery Board;
+        // Dressing rails sit behind the common bearing plane x = 40 cm.
+        for (int K=0;K<20;++K)
+        {
+            const double Y=-237.5+K*25.;
+            Board.Rail({43.,Y,0.},{43.,Y,280.},6.,24.86,Art::Grain(FLinearColor(.026f,.063f,.064f,.74f),K));
+            for (double Z : {6.,274.}) Board.Rim({39.,Y,Z},.1,1.3,1.7,Art::Bronze,8);
+        }
+        for (double Side : {-1.,1.})
+        {
+            Board.Rail({40.,253.*Side,0.},{40.,253.*Side,280.},13.,12.,Art::Heart);
+            Board.Rail({11.,235.*Side,0.},{40.,235.*Side,28.},14.,9.,Art::Oak);
+        }
+        for (double Z : {-3.,283.})
+        {
+            Board.Rail({40.,-261.,Z},{40.,261.,Z},13.,10.,Art::Oak);
+            Board.Rail({33.,-261.,Z},{33.,261.,Z},1.,2.,Art::Bronze);
+        }
+        for(int I=-24;I<=24;++I)
+            Board.Rail({39.,10.*I,1.},{39.,10.*I,I%5==0 ? 9. : 5.},1.,.55,Art::Cream);
+        Board.FinishOn(Root,Finish);
+        Automated=FParse::Param(FCommandLine::Get(),TEXT("ForgeReview")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("unattended")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"));
+        Restart=Automated && FParse::Param(FCommandLine::Get(),TEXT("ForgeRestart"));
+        PC.SetShowMouseCursor(!Automated);
+        if (!Automated) PC.SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false));
+        View(PC);
+        return true;
+    }
+    void PartView(FModel& Model,const Part& P,bool Ghost,double Watts)
+    {
+        const auto& Old=Model.Shape;
+        if (!Model.Solid || Old.Type!=P.Type || Old.Teeth.Count!=P.Teeth.Count ||
+            Old.Radius!=P.Radius || Old.Length!=P.Length)
+        {
+            Model.Clear();
+            Millwright::FJoinery Geometry;
+            DrawPart(Geometry,P);
+            if (Ghost)
+                for (auto& Color:Geometry.Colors)
+                {
+                    Color.R=.14f+.44f*Color.R;
+                    Color.G=.39f+.40f*Color.G;
+                    Color.B=.43f+.35f*Color.B;
+                }
+            Model.Solid=Geometry.FinishOn(Root,Finish);
+            Model.Shape=P;
+            if (!Ghost && P.Type==Kind::Generator)
+            {
+                auto* Lamp=NewObject<UStaticMeshComponent>(Root->GetOwner());
+                Lamp->SetupAttachment(Root);
+                Lamp->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere")));
+                Lamp->SetRelativeScale3D(FVector(.11));
+                Lamp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                Lamp->SetCanEverAffectNavigation(false);
+                Lamp->RegisterComponent();
+                Model.Bulb=Lamp;
+                Model.Glass=Lamp->CreateDynamicMaterialInstance(0,LoadObject<UMaterialInterface>(nullptr,
+                    TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial")));
+                auto* Light=NewObject<UPointLightComponent>(Root->GetOwner());
+                Light->SetupAttachment(Root);
+                Light->SetAttenuationRadius(95.f);
+                Light->SetCastShadows(false);
+                Light->SetLightColor(FLinearColor(1.f,.51f,.16f));
+                Light->RegisterComponent();
+                Model.Glow=Light;
+            }
+        }
+        Model.Solid->SetRelativeLocationAndRotation(World(P.Pos),Rotation(P));
+        if (Model.Glow)
+        {
+            // Front-mounted telltale aligned with the shaft, in the rotor housing.
+            const FVector Lamp=World(P.Pos-P.Axis()*12.);
+            Model.Glow->SetRelativeLocation(Lamp);
+            Model.Bulb->SetRelativeLocation(Lamp);
+            Model.Glow->SetIntensity(float(Watts*28.));
+            const float Bright=float(Watts*60.);
+            if (Model.Glass) Model.Glass->SetVectorParameterValue(TEXT("Color"),FLinearColor(Bright,.53f*Bright,.15f*Bright));
+            Model.Glow->SetVisibility(Watts>0.);
+        }
+    }
+    void Present()
+    {
+        const auto& L=C.Built;
+        const bool Changed=Shown!=C.Revision;
+        for(int I=0;I<L.Count;++I)
+        {
+            auto& Model=Bodies[I];
+            const auto& P=L.Parts[I];
+            const double Rate=C.Network.Ratios[I];
+            const double Share=C.Network.Generator>0. ? .68*Rate*Rate/C.Network.Generator : 0.;
+            PartView(Model,P,false,C.Power.OutputW*Share);
+            const bool Show=!C.Holding || C.Ghost.Id!=P.Id;
+            Model.Solid->SetVisibility(Show);
+            if (Model.Bulb) Model.Bulb->SetVisibility(Show);
+        }
+        if (Changed)
+        {
+            for(int I=L.Count;I<MaxParts;++I) Bodies[I].Clear();
+            for(int R=0;R<MaxRoutes;++R)
+            {
+                Paths[R].Clear();
+                if (R>=L.Routes || !C.Network.Tracks[R].Valid) continue;
+                const int Driver=L.Index(L.Paths[R].Wheel[0]);
+                if (Driver<0 || Driver>=L.Count) continue;
+                const auto& P=L.Parts[Driver];
+                Paths[R].Build(Root,Finish,C.Network.Tracks[R],P.Pos.X,P.Type==Kind::Sprocket);
+            }
+            Shown=C.Revision;
+        }
+        for(int R=0;R<L.Routes;++R)
+            if (C.Network.Tracks[R].Valid)
+            {
+                const int Driver=L.Index(L.Paths[R].Wheel[0]);
+                if (Driver>=0 && Driver<L.Count)
+                    Paths[R].Update(C.Network.Tracks[R],L.Parts[Driver].Spin);
+            }
+        if (C.Holding) PartView(Bodies[MaxParts],C.Ghost,true,0.);
+        else Bodies[MaxParts].Clear();
+    }
+    void PreviewPath()
+    {
+        auto& Model=Paths[MaxRoutes];
+        Model.Clear();
+        if (C.Draft.Count>=2 && C.Preview.Valid)
+        {
+            const int Driver=C.Built.Index(C.Draft.Wheel[0]);
+            if (Driver<0 || Driver>=C.Built.Count) return;
+            const auto& P=C.Built.Parts[Driver];
+            Model.Build(Root,Finish,C.Preview,P.Pos.X,P.Type==Kind::Sprocket);
+            Model.Update(C.Preview,P.Spin);
+        }
+    }
+    bool Record(bool Saving);
+    bool Key(APlayerController& PC,const FInputKeyEventArgs& Event);
+    void Tick(APlayerController& PC,float Seconds);
+    void Review(APlayerController& PC);
+    void Draw(AHUD& Panel,UCanvas& Canvas) const;
+};
+}
+#endif
