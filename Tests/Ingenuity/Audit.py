@@ -20,6 +20,13 @@ def audit(text):
     require(abs(float(one(r"INGENUITY frame step ([\d.]+)")) - 1/60) < 1e-6, "60 Hz")
     mass, height, error = one(r"INGENUITY PortV1 mass_uL=(\d+) rise_m=(\S+) residual_J=(\S+)")
     require(int(mass) == 1_000_000_000 and .42 < float(height) < .44 and abs(float(error)) < 1e-7, "receipt")
+    volume, released, available, shaft, useful, lost = map(float, one(
+        r"INGENUITY work litres=(\S+) drop_J=(\S+) available_J=(\S+) shaft_J=(\S+) lift_J=(\S+) losses_J=(\S+)"))
+    amount = volume / 1000
+    require(0 < amount < .9 and 0 < useful <= shaft <= available <= released and lost >= 0, "work bounds")
+    require(abs(9806.65 * amount * (2.3 - amount) - released) < 2e-5, "released head energy")
+    require(abs(released - useful - lost) < 2e-6, "work and losses")
+    require(abs(35 * 9.80665 * float(height) - useful) < .002, "crate potential")
     a, b, match = one(r"INGENUITY hidden one_J=(\S+) two_J=(\S+) matched=(\d+)")
     require(float(a) == float(b) > 0 and match == "1", "hidden state")
     prior = -1

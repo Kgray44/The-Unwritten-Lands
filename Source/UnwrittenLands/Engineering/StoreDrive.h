@@ -28,6 +28,9 @@ struct FStoreDrive
         const double Start=Trial.HeadM();
         const auto Demand=Turbine(Trial,Opening,Dt);
         if (!Demand.Valid) return {};
+        // Older PortV1 implementations can increment a readable revision
+        // into the invalid sentinel. Preserve the last usable pair.
+        if (Demand.FlowM3s!=0. && (A.Revision==MAX_uint64-1 || B.Revision==MAX_uint64-1)) return {};
         const double Loss=FMath::Abs(Demand.HeadM-Demand.NetHeadM);
         const auto Receipt=Confluence::PortV1::Commit(A,B,
             {World,Upper,Lower,RevisionA,RevisionB,Dt,Demand.FlowM3s,.025,Loss,.70});
