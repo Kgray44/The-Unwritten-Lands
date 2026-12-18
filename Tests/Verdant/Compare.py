@@ -20,6 +20,14 @@ def audit(logfile):
     river, = re.findall(r"VERDANT_RIVER PASS (.+?) ms=", text)
     assert "VERDANT_RIVER FAIL" not in text
     print(river)
+    sections = re.findall(r"VALLEY_FORD step=(\d+) segment=(\d+) wet=(\d+) cm=([^\r\n]+)",text)
+    assert [row[0] for row in sections] == ["0","48","96"]
+    for _,_,wet,data in sections:
+        row = [list(map(float,cell.split(","))) for cell in data.split()]
+        assert len(row)==41 and sum(len(s)==5 for s in row)==int(wet)>0
+        assert all(len(s) in (1,5) and all(map(math.isfinite,s)) for s in row)
+        assert len(row[0])==len(row[-1])==1
+    river = (river,sections)
     assert not re.search("Fatal error|: Error:|Ensure condition failed|VALLEY FAIL", text)
     if "-TerraTrial" in text:
         site = re.search(r"VERDANT_SITE trees=(\d+) stones=(\d+) scarp=0 revision=1", text)

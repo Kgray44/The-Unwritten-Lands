@@ -51,6 +51,32 @@ def valley(world, pawn, land):
         from pathlib import Path
         edition, = selected
         runpy.run_path(str(Path(__file__).parent / "Aesthetica" / "Bindings.py"))["verify"](land, edition)
+    # Survey perpendicular to the fitted reach nearest the walker's ford.
+    # Compare the same dry banks, wet edge and core during both traversals.
+    path = land.trace_creek_course()
+    ford = origin + v(-584.,-1698.,0.)
+    k = min(range(1,len(path)-1), key=lambda i: (path[i].x-ford.x)**2+(path[i].y-ford.y)**2)
+    axis = path[k+1]-path[k-1]
+    side = v(-axis.y,axis.x,0.)
+    side = side*(25./side.length())
+
+    def section(step):
+        contacts = []
+        wet = 0
+        for j in range(-20,21):
+            q = land.sample_environment(path[k]+side*float(j))
+            assert q.valid
+            w = q.water
+            cell = f"{q.floor_z:.4f}"
+            if w.valid:
+                assert w.is_creek and w.surface_z > q.floor_z
+                wet += 1
+                flow = w.particle_velocity
+                cell += f",{w.surface_z:.4f},{flow.x:.4f},{flow.y:.4f},{flow.z:.4f}"
+            contacts.append(cell)
+        assert 0 < wet < len(contacts) and "," not in contacts[0]+contacts[-1]
+        u.log(f"VALLEY_FORD step={step} segment={k} wet={wet} cm="+" ".join(contacts))
+
     camera.set_editor_property("use_pawn_control_rotation", False)
     camera.set_absolute(True, True, False)
     command("FOV 83")
@@ -81,6 +107,8 @@ def valley(world, pawn, land):
             error = max(abs((r.yaw-angle.yaw+180)%360-180), abs(r.pitch-angle.pitch))
             assert sample.valid and seen.z>sample.floor_z and (seen-eye).length()<3. and error<.25, (name,step,seen,eye,r,error)
             assert abs(manager.get_fov_angle()-83.)<.2
+            if name=="V03" and step in (0,48,96):
+                section(step)
             label = f"{name}-{step:03d}"
             u.log(f"VALLEY_FRAME {label} face={face} t={gs.get_time_seconds(world):.4f} "
                   f"eye={seen.x:.3f},{seen.y:.3f},{seen.z:.3f} yaw={r.yaw:.3f} pitch={r.pitch:.3f} "
