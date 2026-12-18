@@ -2,6 +2,7 @@
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "TurnWork.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/World.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -9,6 +10,10 @@
 
 namespace Unwritten::Perception
 {
+// Keep the editor trial in sync with the two array strides in TurnWork.decode.
+static_assert(sizeof(FTransform)==96);
+static_assert(sizeof(FInstancedStaticMeshInstanceData)==128);
+
 // Included only by the standalone trial's Meadow.cpp. The dynamic scope
 // never crosses the game thread or owns a component. An inner update restores
 // the caller's pointer. Multiple producers invalidate the offline receipt.
