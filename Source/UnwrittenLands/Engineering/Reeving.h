@@ -1,19 +1,28 @@
 #pragma once
 #include "Tackle.h"
+#include "Strand.h"
 
 namespace Ingenuity::Rigging
 {
-// Piecewise centreline on the pitch circles, from the winch towards the
-// hook or dead end. A loose fall bows out of the board plane. Its sag is
-// a length-constrained display shape, not a dynamic rope simulation.
+// The drive owns paid length and reactions. The free spans only resolve
+// the shape between the tangent contacts. Keep that state across frames.
 struct Geometry
 {
-    struct Point {double X,Y,Z;};
-    std::array<Point,64> Points{};
+    using Point=Flex::Point;
+    static constexpr int Links=16;
+    std::array<Point,3*Links+36> Points{};
+    Flex::Span<Links> Upper,Fall,Return;
+    unsigned Line=0;
     int Count=0;
-    void Trace(const Rig& R,const Plan& P)
+    bool Resting=true;
+    void Trace(const Rig& R,const Plan& P,double Seconds=0.)
     {
-        Count=0;
+        Count=0; Resting=true;
+        if (Line!=R.Line)
+        {
+            Upper.Reset(); Fall.Reset(); Return.Reset();
+            Line=R.Line;
+        }
         if (!P.Ready()) return;
         const auto& Drum=R.Get(Kind::Drum);
         const auto& Guide=R.Get(Kind::Guide);
@@ -22,44 +31,43 @@ struct Geometry
         const auto& End=R.Get(Kind::Anchor);
         const auto& Top=Guide.Id ? Guide : Drum;
         const auto Add=[&](double Y,double Z,double X=0.){Points[Count++]={X,Y,Z};};
+        const auto Run=[&](auto& Span,Point To,double Extra)
+        {
+            const auto From=Points[Count-1];
+            Span.Advance(Seconds,From,To,(To-From).Size()+Extra);
+            Resting&=Span.Sleeping;
+            for (int I=1;I<=Links;++I) Points[Count++]=Span.Nodes[I];
+        };
         constexpr double Pi=std::numbers::pi;
         const double S=P.Side;
         if (Guide.Id)
         {
+            const double Lip=std::min(14.,.24*std::abs(Guide.Y-Drum.Y));
             Add(Drum.Y,Drum.Z+10.);
+            Add(Drum.Y+S*Lip,Drum.Z+10.);
+            Run(Upper,{0.,Guide.Y-S*Lip,Guide.Z+10.},R.UpperSlackCm());
             for(int I=0;I<=10;++I)
                 Add(Guide.Y+S*10.*std::sin(Pi*I/20.),Guide.Z+10.*std::cos(Pi*I/20.));
         }
         else Add(Drum.Y+S*10.,Drum.Z);
         const double Y=Top.Y+S*10.;
         const double Foot=(Block.Id ? Block.Z : Load.Z+20.)+R.LiftCm;
-        const double H=Top.Z-Foot;
-        constexpr int N=16;
-        double Amp=0.;
-        static const auto Offsets=[]()
-        {
-            std::array<double,17> V{};
-            for (int I=0;I<=16;++I) V[I]=.5-.5*std::cos(std::numbers::pi*2.*I/16.);
-            return V;
-        }();
-        if (R.SlackCm>0.)
-        {
-            double Lo=0.,Hi=(H+R.SlackCm)*.5;
-            for(int J=0;J<28;++J)
-            {
-                const double A=(Lo+Hi)*.5;
-                double Arc=0.;
-                for(int I=1;I<=N/4;++I) Arc+=4.*std::hypot(H/N,A*(Offsets[I]-Offsets[I-1]));
-                if (Arc<H+R.SlackCm) Lo=A; else Hi=A;
-            }
-            Amp=(Lo+Hi)*.5;
-        }
-        for(int I=1;I<=N;++I) Add(Y,Top.Z-H*I/N,-Amp*Offsets[I]);
+        // Short straight leads keep the jacket inside both grooves. Route
+        // the initial slack bow forward and away from the fixed return.
+        const double Lip=std::min(14.,.24*(Top.Z-Foot));
+        Add(Y,Top.Z-Lip);
+        Fall.Bias={-.75,-.66*S,0.};
+        Fall.PlaneNormal={0.,0.,1.};
+        Fall.PlaneOffset=Foot;
+        Fall.SphereCenter={0.,Top.Y,Top.Z};
+        Fall.SphereRadius=10.;
+        Run(Fall,{0.,Y,Foot+Lip},R.SlackCm-R.UpperSlackCm());
+        Add(Y,Foot);
         if (Block.Id)
         {
             for(int I=1;I<=20;++I)
                 Add(Block.Y-S*10.*std::cos(Pi*I/20.),Foot-10.*std::sin(Pi*I/20.));
-            Add(End.Y,End.Z);
+            Run(Return,{0.,End.Y,End.Z},0.);
         }
     }
 };
@@ -149,10 +157,10 @@ struct Hoist
     }
     bool Advance(double Seconds)
     {
-        const int Before=Installed.Motion;
+        const bool Moving=Installed.NeedsStep();
         const bool Good=Installed.Advance(Seconds);
         if (!Good) {Installed.Drive(0); Note="Hoist stopped   Check load";}
-        else if (Before!=Installed.Motion) Note=Installed.Note;
+        else if (Moving && !Installed.NeedsStep()) Note=Installed.Note;
         return Good;
     }
 };

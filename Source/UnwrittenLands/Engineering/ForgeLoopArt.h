@@ -3,31 +3,53 @@
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
 #include "ForgeArt.h"
+#include "LoopDynamics.h"
 
 namespace Ingenuity::Forge
 {
-// Two mesh sections per route. The sweep never changes while driving.
-// Only the small pin faces, roller crowns or belt tabs travel with the input.
+// Belt wraps live in a static section. Free runs and travelling marks
+// share one streamed section. A chain is one mesh of articulated links.
 struct FLoopArt
 {
+    UProceduralMeshComponent* BandMesh() const {return Band.Get();}
+    UProceduralMeshComponent* MovingMesh() const {return Moving.Get();}
+    bool Awake() const {return !Open && Moving.IsValid() && Drive.Awake();}
+
     void Build(USceneComponent* Root,UMaterialInterface* Finish,const Track& T,double X,bool IsChain)
     {
         Clear();
         if (!IsValid(Root) || !IsValid(Root->GetOwner()) || !IsValid(Finish) ||
-            !FlexibleDetail::Finite(X) || !Usable(T) || IsChain!=(T.Links>0)) return;
+            !FlexibleDetail::Finite(X) || IsChain!=(T.Links>0) || !Drive.Fit(T)) return;
         Plane=X;
         Length=T.Length;
+        Rest=T.Rest;
         Links=T.Links;
         Direction=T.Direction;
         Wheels=T.Count;
-        Markers=IsChain ? Links : FMath::Clamp(FMath::RoundToInt32(Length/70.),3,8);
+        Open=!T.Engaged && T.Rest+1.e-7<T.Required;
 
-        Millwright::FJoinery Body,Details;
-        Sweep(Body,T);
-        Place(T,&Details);
-        Band=Body.FinishOn(Root,Finish);
+        if (!Links && !Open)
+        {
+            Millwright::FJoinery Body;
+            FStream Rigid{*this,&Body};
+            for (int I=0;I<Wheels;++I)
+            {
+                const int N=FMath::Clamp(FMath::CeilToInt32(T.Wrap[I]*12.),4,80);
+                auto A=Seat(LoopDynamics::WrapAt(T,I,0.));
+                for (int K=1;K<=N;++K)
+                {
+                    const auto B=Seat(LoopDynamics::WrapAt(T,I,double(K)/N));
+                    Belt(Rigid,A,B);
+                    A=B;
+                }
+            }
+            Band=Body.FinishOn(Root,Finish);
+        }
+        Millwright::FJoinery Details;
+        Draw(T,&Details);
         Moving=Details.FinishOn(Root,Finish);
-        if (!Band.IsValid() || !Band->IsRegistered() || !Moving.IsValid() || !Moving->IsRegistered())
+        if ((!Links && !Open && (!Band.IsValid() || !Band->IsRegistered())) ||
+            !Moving.IsValid() || !Moving->IsRegistered())
         {
             Clear();
             return;
@@ -36,23 +58,14 @@ struct FLoopArt
         Normals=MoveTemp(Details.Normals);
     }
 
-    // Input is the first wheel's absolute spin. Motion wraps that angle
-    // at +/- pi. Unwrap adjacent samples before applying signed travel so
-    // the marked master link can follow the full loop over many turns.
-    void Update(const Track& T,double InputRadians)
+    // Supply the first rim's absolute angle, unwrapped internally at +/- pi.
+    // Pull is the signed input torque divided by the rolling radius in metres.
+    void Update(const Track& T,double InputRadians,double Seconds=0.,double PullN=0.)
     {
-        if (!T.Engaged || !Usable(T) || T.Count!=Wheels || T.Length!=Length ||
-            T.Links!=Links || T.Direction!=Direction || !Moving.IsValid() || !Band.IsValid() ||
-            !FlexibleDetail::Finite(InputRadians)) return;
-        const double Delta=Sampled ? std::remainder(InputRadians-Previous,Tau) : InputRadians;
-        const double Next=std::remainder(Distance+T.Travel(Delta),Length);
-        if (!FlexibleDetail::Finite(Next)) return;
-        Previous=InputRadians;
-        Sampled=true;
-        if (Next==Distance) return;
-        Distance=Next;
-        Place(T,nullptr);
-        // Leave the indices, vertex colours, UVs and tangents in place.
+        if (Open || T.Count!=Wheels || T.Length!=Length || T.Rest!=Rest || T.Links!=Links ||
+            T.Direction!=Direction || !Moving.IsValid() || (!Links && !Band.IsValid()) ||
+            !Drive.Advance(T,InputRadians,Seconds,PullN)) return;
+        Draw(T,nullptr);
         Moving->UpdateMeshSection(0,Points,Normals,{},{},{});
     }
 
@@ -64,27 +77,42 @@ struct FLoopArt
         Band.Reset();
         Points.Empty();
         Normals.Empty();
-        Length=Distance=Previous=0.;
-        Markers=Links=Direction=Wheels=0;
-        Sampled=false;
+        Length=Rest=0.;
+        Links=Direction=Wheels=0;
+        Open=false;
     }
 
 private:
+    LoopDynamics Drive;
     TWeakObjectPtr<UProceduralMeshComponent> Band,Moving;
     TArray<FVector> Points,Normals;
-    double Plane=0.,Length=0.,Distance=0.,Previous=0.;
-    int Markers=0,Links=0,Direction=0,Wheels=0;
-    bool Sampled=false;
+    double Plane=0.,Length=0.,Rest=0.;
+    int Links=0,Direction=0,Wheels=0;
+    bool Open=false;
 
-    static bool Usable(const Track& T)
+    struct FStream
     {
-        return T.Valid && T.Count>=2 && T.Count<=int(T.Wrap.size()) &&
-            (T.Direction==1 || T.Direction==-1) && T.Links>=0 && T.Links<=4096 &&
-            FlexibleDetail::Finite(T.Length) && T.Length>0. && T.Length<=200000. &&
-            (!T.Links || (FlexibleDetail::Finite(T.Rest) && T.Rest>0.));
-    }
-
-    struct FStation
+        FLoopArt& Model;
+        Millwright::FJoinery* First;
+        int32 Cursor=0;
+        void Face(FVector A,FVector B,FVector C,FVector D,FVector Out,FLinearColor Color)
+        {
+            if (First)
+            {
+                First->Quad(A,B,C,D,Out,Color);
+                return;
+            }
+            // Keep FJoinery::Quad's vertex order when the stream changes.
+            FVector Normal=((B-A)^(C-A)).GetSafeNormal();
+            if ((Normal|Out)<0.) {Swap(B,D); Normal=-Normal;}
+            Model.Points[Cursor]=A;
+            Model.Points[Cursor+1]=B;
+            Model.Points[Cursor+2]=C;
+            Model.Points[Cursor+3]=D;
+            for (int K=0;K<4;++K) Model.Normals[Cursor++]=Normal;
+        }
+    };
+    struct FSeat
     {
         FVector Centre,Outward;
         FVector At(double Axial,double Height) const
@@ -92,98 +120,115 @@ private:
             return Centre+FVector(Axial,0.,0.)+Outward*Height;
         }
     };
-
-    FStation Sample(const Track& T,double Along) const
+    FSeat Seat(LoopDynamics::Sample P) const
     {
-        const auto P=T.At(Along),D=T.At(Along+.18)-T.At(Along-.18);
-        // Outward is independent of clockwise/counterclockwise selection.
-        return {FVector(Plane,P.Y,P.Z),FVector(0.,D.Z,-D.Y).GetSafeNormal()*double(Direction)};
+        return {FVector(Plane,P.Pos.Y,P.Pos.Z),FVector(0.,P.Normal.Y,P.Normal.Z)};
     }
-
-    void Sweep(Millwright::FJoinery& Out,const Track& T) const
+    static void Belt(FStream& Out,const FSeat& A,const FSeat& B)
     {
         using namespace Millwright;
-        const int Segments=FMath::Clamp(FMath::CeilToInt32(Length/2.),48,800);
-        const auto Start=Sample(T,0.);
-        auto A=Start;
-        for (int I=1;I<=Segments;++I)
+        const FVector N=A.Outward+B.Outward;
+        auto Strip=[&](double X0,double Y0,double X1,double Y1,FLinearColor Finish)
         {
-            const auto B=I==Segments ? Start : Sample(T,Length*I/Segments);
-            const FVector N=A.Outward+B.Outward;
-            auto Strip=[&](double X0,double Y0,double X1,double Y1,FLinearColor Finish)
+            const FVector Axis=FVector::ForwardVector*(Y0-Y1)+N*(.5*(X1-X0));
+            Out.Face(A.At(X0,Y0),B.At(X0,Y0),B.At(X1,Y1),A.At(X1,Y1),Axis,Finish);
+        };
+        Strip(-2.,-.84,-2.,.32,Heart);
+        Strip(-2.,.32,-1.75,.57,Oak);
+        Strip(-1.75,.57,1.75,.57,Heart);
+        Strip(1.75,.57,2.,.32,Oak);
+        Strip(2.,.32,2.,-.84,Heart);
+        Strip(2.,-.84,-2.,-.84,Enamel);
+    }
+
+    void Chain(FStream& Out,const Track& T) const
+    {
+        using namespace Millwright;
+        const FVector Axis=FVector::ForwardVector;
+        const double Phase=Open ? 0. : Drive.PhaseCm();
+        const auto Start=Seat(Drive.At(T,Phase));
+        const int Pins=Links+int(Open);
+        auto A=Start;
+        for (int I=0;I<Pins;++I)
+        {
+            const auto B=I+1==Pins ? Start : Seat(Drive.At(T,Phase+(I+1)*T.PitchCm));
+            // An open chain has one more pin than installed plates.
+            if (I<Links)
             {
-                const FVector Axis=FVector::ForwardVector*(Y0-Y1)+N*(.5*(X1-X0));
-                Out.Quad(A.At(X0,Y0),B.At(X0,Y0),B.At(X1,Y1),A.At(X1,Y1),Axis,Finish);
-            };
-            if (Links)
-            {
-                // Two continuous sides straddle the 8 cm sprocket face.
-                for (double C : {-4.36,4.36})
+                const FVector U=(B.Centre-A.Centre).GetSafeNormal();
+                const FVector N=(U^Axis)*double(Direction);
+                const FVector D=U*.65,H=N*.96;
+                // Outer and inner plates alternate about the same pins.
+                // An odd length closes with a cranked connecting link.
+                const double Axial=I%2 ? 4.20 : 4.53;
+                const double End=!Open && I+1==Links && Links%2 ? 4.20 : Axial;
+                for (double Side : {-1.,1.})
                 {
-                    Strip(C-.27,-.92,C-.27,.92,Gunmetal);
-                    Strip(C-.27,.92,C+.27,.92,Gunmetal);
-                    Strip(C+.27,.92,C+.27,-.92,Gunmetal);
-                    Strip(C+.27,-.92,C-.27,-.92,Gunmetal);
+                    const FVector P=A.Centre+Axis*(Side*Axial)-D;
+                    const FVector Q=B.Centre+Axis*(Side*End)+D;
+                    const FVector E=Axis*(Side*.145);
+                    Out.Face(P+E-H,Q+E-H,Q+E+H,P+E+H,Side*Axis,I%2 ? Gunmetal : Enamel);
+                    Out.Face(P+E+H,Q+E+H,Q-E+H,P-E+H,N,Gunmetal);
+                    Out.Face(P+E-H,Q+E-H,Q-E-H,P-E-H,-N,Gunmetal);
                 }
             }
-            else
+            const FVector N=A.Outward,U=Axis^N;
+            const auto Accent=!I ? Vermilion : T.Engaged ? Bronze : Gunmetal;
+            for (double Side : {-1.,1.})
             {
-                // The belt sits in the pulley groove, 0.84 cm below pitch.
-                Strip(-2.,-.84,-2.,.32,Heart);
-                Strip(-2.,.32,-1.75,.57,Oak);
-                Strip(-1.75,.57,1.75,.57,Heart);
-                Strip(1.75,.57,2.,.32,Oak);
-                Strip(2.,.32,2.,-.84,Heart);
-                Strip(2.,-.84,-2.,-.84,Enamel);
+                const FVector P=A.At(4.76*Side,0.);
+                Out.Face(P-U*.72,P-N*.72,P+U*.72,P+N*.72,Side*Axis,Accent);
             }
+            const FVector Top=A.At(0.,1.08),Across=Axis*4.48,Along=U*.56;
+            Out.Face(Top-Across-Along,Top-Across+Along,Top+Across+Along,Top+Across-Along,N,
+                     I ? Gunmetal : Accent);
             A=B;
         }
     }
 
-    void Place(const Track& T,Millwright::FJoinery* First)
+    void Draw(const Track& T,Millwright::FJoinery* First)
     {
         using namespace Millwright;
-        const FVector Axis=FVector::ForwardVector;
-        int32 Cursor=0;
-        // The same winding is used at every station. On subsequent calls
-        // only write the existing arrays, with no per-link objects or meshes.
-        auto Face=[&](FVector A,FVector B,FVector C,FVector D,FVector Normal,FLinearColor Finish)
+        FStream Out{*this,First};
+        if (Links) Chain(Out,T);
+        else if (Open)
         {
-            if (First)
+            // Over-short stock cannot be fitted. Show only its real
+            // length on the proposed route, leaving the missing run open.
+            const int Cuts=FMath::Clamp(FMath::CeilToInt32(Rest/1.5),4,1200);
+            auto A=Seat(Drive.At(T,0.));
+            for (int I=1;I<=Cuts;++I)
             {
-                First->Quad(A,B,C,D,Normal,Finish);
-                return;
+                const auto B=Seat(Drive.At(T,Rest*I/Cuts));
+                Belt(Out,A,B);
+                A=B;
             }
-            Points[Cursor]=A;
-            Points[Cursor+1]=B;
-            Points[Cursor+2]=C;
-            Points[Cursor+3]=D;
-            for (int I=0;I<4;++I) Normals[Cursor++]=Normal;
-        };
-        const double Spacing=Length/Markers;
-        for (int I=0;I<Markers;++I)
-        {
-            const auto S=Sample(T,Distance+I*Spacing);
-            const FVector N=S.Outward,U=Axis^N;
-            const auto Accent=!T.Engaged ? Gunmetal : I==0 ? Vermilion : Bronze;
-            if (Links)
-            {
-                const FVector P=S.At(-4.68,0.),D=U*(.435*Spacing);
-                Face(P-D-N,P+D-N,P+D+N,P-D+N,-Axis,I%2 ? Gunmetal : Enamel);
-                const FVector Q=S.At(-4.76,0.);
-                Face(Q-U*.69,Q-N*.69,Q+U*.69,Q+N*.69,-Axis,Accent);
-            }
-            else
-            {
-                const FVector P=S.At(-2.06,-.16),D=U*1.06;
-                Face(P-D-N*.65,P+D-N*.65,P+D+N*.65,P-D+N*.65,-Axis,Accent);
-            }
-            const FVector Top=S.At(0.,Links ? 1.08 : .67);
-            const FVector Across=Axis*(Links ? 4.48 : 2.06);
-            const FVector Along=U*(Links ? .56 : 1.06);
-            Face(Top-Across-Along,Top-Across+Along,Top+Across+Along,Top+Across-Along,N,
-                 Links && I ? Gunmetal : Accent);
         }
+        else
+        {
+            for (int I=0;I<Wheels;++I)
+            {
+                auto A=Seat(Drive.SpanAt(T,I,0));
+                for (int K=1;K<=LoopDynamics::Segments;++K)
+                {
+                    const auto B=Seat(Drive.SpanAt(T,I,K));
+                    Belt(Out,A,B);
+                    A=B;
+                }
+            }
+            const int Marks=FMath::Clamp(FMath::RoundToInt32(Drive.CircuitCm()/70.),3,8);
+            for (int I=0;I<Marks;++I)
+            {
+                const auto A=Seat(Drive.At(T,Drive.PhaseCm()+I*Drive.CircuitCm()/Marks));
+                const FVector N=A.Outward,U=FVector::ForwardVector^N;
+                const auto Accent=!I ? Vermilion : T.Engaged ? Bronze : Gunmetal;
+                const FVector P=A.At(-2.06,-.16),D=U*1.06,H=N*.65;
+                Out.Face(P-D-H,P+D-H,P+D+H,P-D+H,-FVector::ForwardVector,Accent);
+                const FVector Top=A.At(0.,.67),Across=FVector::ForwardVector*2.06;
+                Out.Face(Top-Across-D,Top-Across+D,Top+Across+D,Top+Across-D,N,Accent);
+            }
+        }
+        checkSlow(First || Out.Cursor==Points.Num());
     }
 };
 }

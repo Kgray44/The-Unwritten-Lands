@@ -61,6 +61,7 @@ struct Track
     int Count=0, Direction=0, Links=0;
     double Rest=0., SlackCm=0., PitchCm=0., Required=0., Strain=0.;
     std::array<double,6> Wrap{}, Ratio{}; // radians, angular velocity / driver velocity
+    const FlexibleDetail::Leg& Leg(int I) const {return Path[I];}
 
     // Taut centreline, starting at the driver's incoming contact. A loose or
     // overstretched fit still exposes the proposed path for a repair preview.

@@ -12,6 +12,8 @@ namespace Ingenuity::Rigging
 struct FTackleView
 {
     Hoist Kit;
+    Geometry Path;
+    bool Awake() const {return !Path.Resting;}
     struct FItem
     {
         UProceduralMeshComponent* Frame=nullptr;
@@ -28,6 +30,7 @@ struct FTackleView
     UProceduralMeshComponent* Rope=nullptr;
     UProceduralMeshComponent* Cradle=nullptr;
     TArray<FVector> Points,Normals;
+    TArray<FColor> Colors;
     int Count=0;
     bool Proposed=false;
     void Clear()
@@ -36,7 +39,7 @@ struct FTackleView
         if (Cradle) Cradle->DestroyComponent();
         if (Rope) Rope->DestroyComponent();
         Cradle=Rope=nullptr;
-        Count=0; Points.Reset(); Normals.Reset();
+        Count=0; Points.Reset(); Normals.Reset(); Colors.Reset(); Path={};
     }
     bool Key(FKey K,bool Repeat)
     {
@@ -69,10 +72,9 @@ struct FTackleView
         else return false;
         return true;
     }
-    void RenderLine(USceneComponent* Root,UMaterialInterface* Finish,const Rig& R)
+    void RenderLine(USceneComponent* Root,UMaterialInterface* Finish,const Rig& R,double Seconds)
     {
-        Geometry Path;
-        Path.Trace(R,Kit.Preview);
+        Path.Trace(R,Kit.Preview,Seconds);
         const bool Preview=!R.Line;
         if ((Count!=Path.Count || Proposed!=Preview) && Rope) {Rope->DestroyComponent(); Rope=nullptr;}
         Count=Path.Count; Proposed=Preview;
@@ -88,19 +90,35 @@ struct FTackleView
         Millwright::FJoinery Skin;
         int N=0;
         FVector Last[Sides]{};
+        FVector Across=FVector::ForwardVector;
+        FColor LastShade[2]{};
+        double Paid=R.TravelCm;
         for (int I=0;I<Count;++I)
         {
             const auto Centre=At(I);
             const auto Before=(Centre-At(FMath::Max(0,I-1))).GetSafeNormal();
             const auto After=(At(FMath::Min(I+1,Count-1))-Centre).GetSafeNormal();
-            const auto Tangent=(Before+After).GetSafeNormal();
-            const auto U=(Tangent^FVector::ForwardVector).GetSafeNormal();
-            const auto V=Tangent^U;
+            auto Tangent=(Before+After).GetSafeNormal();
+            if (Tangent.IsNearlyZero()) Tangent=Before;
+            auto U=(Tangent^Across).GetSafeNormal();
+            if (U.IsNearlyZero())
+                U=(Tangent^(FMath::Abs(Tangent.Z)<.9 ? FVector::UpVector : FVector::RightVector)).GetSafeNormal();
+            Across=U^Tangent;
+            // The tracer travels with the line. The material coordinate
+            // at the dead end stays fixed while the block rolls up it.
+            if (I) Paid+=(Path.Points[I]-Path.Points[I-1]).Size();
+            const double Phase=.5+.5*FMath::Cos(Paid*(2.*UE_DOUBLE_PI/54.));
+            const float Dye=float(Phase*Phase*Phase*Phase);
+            FLinearColor Shade[2]={FLinearColor(.48f,.26f,.092f,.84f),Millwright::Cream};
+            for (auto& C:Shade)
+                C=Preview ? FLinearColor(.16f,.79f,.86f,.63f) :
+                    C*(1.f-Dye)+Millwright::Vermilion*Dye;
+            const FColor Tint[2]={Shade[0].ToFColor(false),Shade[1].ToFColor(false)};
             FVector Ring[Sides];
             for(int J=0;J<Sides;++J)
             {
                 const double A=J*(2.*UE_DOUBLE_PI/Sides);
-                Ring[J]=Centre+.7*(U*FMath::Cos(A)+V*FMath::Sin(A));
+                Ring[J]=Centre+.7*(U*FMath::Cos(A)-Across*FMath::Sin(A));
             }
             if (I) for(int J=0;J<Sides;++J)
             {
@@ -108,26 +126,28 @@ struct FTackleView
                 const FVector Normal=(Ring[J]+Ring[K]-2.*Centre).GetSafeNormal();
                 if (!Rope)
                 {
-                    const auto Color=Preview ? FLinearColor(.16f,.79f,.86f,.63f) :
-                        J%2 ? Millwright::Cream : FLinearColor(.48f,.26f,.092f,.84f);
-                    Skin.Quad(Last[J],Last[K],Ring[K],Ring[J],Normal,Color);
+                    Skin.Quad(Last[J],Last[K],Ring[K],Ring[J],Normal,Shade[J%2]);
                 }
                 else
                 {
                     Points[N]=Last[J]; Points[N+1]=Last[K]; Points[N+2]=Ring[K]; Points[N+3]=Ring[J];
+                    Colors[N]=Colors[N+1]=LastShade[J%2];
+                    Colors[N+2]=Colors[N+3]=Tint[J%2];
                     for (int L=0;L<4;++L) Normals[N++]=Normal;
                 }
             }
             for(int J=0;J<Sides;++J) Last[J]=Ring[J];
+            LastShade[0]=Tint[0]; LastShade[1]=Tint[1];
         }
-        if (Rope) Rope->UpdateMeshSection(0,Points,Normals,{},{},{});
+        if (Rope) Rope->UpdateMeshSection(0,Points,Normals,{},Colors,{});
         else
         {
             Rope=Skin.FinishOn(Root,Finish);
             Points=MoveTemp(Skin.Points); Normals=MoveTemp(Skin.Normals);
+            Colors.SetNumUninitialized(Points.Num());
         }
     }
-    void Present(USceneComponent* Root,UMaterialInterface* Finish)
+    void Present(USceneComponent* Root,UMaterialInterface* Finish,float Seconds=0.f)
     {
         const auto& R=Kit.Held && Kit.Allowed ? Kit.Trial : Kit.Installed;
         const bool Two=R.Get(Kind::Block).Id!=0;
@@ -156,7 +176,7 @@ struct FTackleView
             Item.Frame->SetRelativeLocation(Centre);
             if (Item.Spool)
             {
-                const double Wound=K==Kind::Block ? -R.LiftCm : R.TravelCm;
+                const double Wound=K==Kind::Block ? -R.LiftCm : K==Kind::Guide ? R.GuideTravelCm() : R.TravelCm;
                 Item.Spool->SetRelativeLocationAndRotation(Centre,FQuat(FVector::ForwardVector,R.Side*Wound/10.));
             }
         }
@@ -174,7 +194,7 @@ struct FTackleView
             Cradle->SetRelativeLocation(FVector(0.,Cargo.Y,0.));
         }
         else if (Cradle) {Cradle->DestroyComponent();Cradle=nullptr;}
-        RenderLine(Root,Finish,R);
+        RenderLine(Root,Finish,R,Seconds);
     }
     void Draw(AHUD& Panel,UCanvas& Canvas) const
     {
@@ -217,10 +237,11 @@ struct FTackleView
         Row(151,FString::Printf(TEXT("%s    %s"),*Words(Name(Kit.Active)),
             Kit.Held ? Kit.Allowed ? TEXT("Preview") : TEXT("BLOCK") : Item.Id ? TEXT("Fitted") : TEXT("Not fitted")),Tint,19);
         if (Kit.Held || Item.Id) Row(178,FString::Printf(TEXT("Y %.1f    Z %.1f cm    Cargo %.0f kg"),Y,Z,R.MassKg),Paper);
-        Row(205,Words(Kit.Note),Tint);
+        Row(205,Words(Kit.Note),R.Stalled ? Red : Tint);
         Row(234,P.Ready() ? FString::Printf(TEXT("%s   %d:1     %.2f m"),
             R.Line ? TEXT("Rope fitted") : TEXT("Preview"),P.Falls,(P.Length-R.TravelCm)*.01) : Words(P.Why),Brass);
-        Row(258,R.Line ? R.Motion ? TEXT("Space   Lock brake") : TEXT("Brake locked") :
+        Row(258,R.Line ? R.Stalled ? TEXT("Stall   Space to release pull") :
+            R.Motion ? TEXT("Space   Apply brake") : R.NeedsStep() ? TEXT("Braking") : TEXT("Brake locked") :
             P.Ready() ? TEXT("B   Fit this rope") : TEXT("Align the wheel tangents"),Mist,16);
         Row(308,FString::Printf(TEXT("Lift   %.1f cm       Slack   %.1f cm"),R.LiftCm,R.SlackCm),Paper,19);
         Row(339,FString::Printf(TEXT("Drum tension   %.1f N"),R.TensionN),Jade);
@@ -231,18 +252,18 @@ struct FTackleView
                 R.Line ? TEXT("Lift needs") : TEXT("Estimated pull"),Pull),Pull>125. ? Red : Paper);
         }
         else Row(366,TEXT("Complete the path to estimate pull."),Mist);
-        Row(393,FString::Printf(TEXT("Rope wound   %+.1f cm"),R.TravelCm),Paper);
+        Row(393,FString::Printf(TEXT("Drum   %+.1f cm     %+.1f cm/s"),R.TravelCm,100.*R.SpeedMs),Paper);
         Row(434,Kit.Detail ? TEXT("H   Controls") : TEXT("H   Measurements"),Brass);
         if (Kit.Detail)
         {
             if (P.Ready()) Row(465,FString::Printf(TEXT("Gross %.1f kg    %.1f%% efficiency"),
                 Kit.Trial.GrossKg(),100.*P.Efficiency),Paper);
             else Row(465,TEXT("No aligned rope path"),Mist);
-            Row(493,FString::Printf(TEXT("Drum torque %.2f Nm"),.1*R.TensionN),Paper);
+            Row(493,FString::Printf(TEXT("Fall %.1f N    Return %.1f N"),R.FallN,R.ReturnN),Paper);
             Row(521,FString::Printf(TEXT("Work %.2f J    Loss %.2f J"),R.InputJ,R.HeatJ),Paper);
-            Row(549,FString::Printf(TEXT("Balance %+.3g J"),R.Balance()),Mist);
-            Row(583,TEXT("Two falls halve travel per drum turn."),Paper);
-            Row(609,TEXT("The brake dissipates lowering work."),Mist,16);
+            Row(549,FString::Printf(TEXT("Motion %.2f J    Balance %+.2g J"),R.KineticJ(),R.Balance()),Mist);
+            Row(583,FString::Printf(TEXT("Guide %.1f N    Cradle %.1f N"),R.GuideN,R.SupportN),Paper);
+            Row(609,FString::Printf(TEXT("Rope torque %.2f Nm    %+.2f m/s^2"),.1*R.TensionN,R.AccelMs2),Mist,16);
         }
         else
         {

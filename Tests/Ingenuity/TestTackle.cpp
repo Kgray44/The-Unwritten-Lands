@@ -44,8 +44,13 @@ void Step(Rig& R,int Steps,double Seconds=Dt)
         CHECK(R.LiftCm>=0. && R.SlackCm>=0. && R.SlackCm<=20.);
         CHECK(Near(R.TravelCm,R.Falls*R.LiftCm-R.SlackCm));
         CHECK(R.InputJ>=Input && R.HeatJ>=Heat && R.TensionN>=0.);
-        CHECK(Near(R.Balance(),0.) && Near(R.InputJ-R.HeatJ,Weight*R.LiftCm*.01));
-        if (R.SlackCm>0.) CHECK(!R.LiftCm && !R.TensionN && R.InputJ==Input);
+        CHECK(R.FallN>=0. && R.ReturnN>=0. && R.SupportN>=0.);
+        CHECK(std::abs(R.SpeedMs)<=.30 && R.KineticJ()>=0.);
+        CHECK(Near(R.Balance(),0.) && Near(R.InputJ-R.HeatJ,Weight*R.LiftCm*.01+R.KineticJ()));
+        const double Accel=R.LiftCm>0. ? R.AccelMs2/R.Falls : 0.;
+        CHECK(Near(R.FallN+R.ReturnN+R.SupportN,Weight+R.GrossKg()*Accel));
+        CHECK(Near(R.GuideN,R.Get(Kind::Guide).Id ? std::hypot(R.FallN,R.TensionN) : 0.));
+        if (R.SlackCm>0.) CHECK(!R.LiftCm && !R.TensionN && Near(R.SupportN,Weight));
     }
 }
 
@@ -57,35 +62,55 @@ void Cycle(bool Guide,bool Block,double Side)
     const double Weight=(Block ? 18. : 8.)*G;
     const double Pull=Weight/(R.Falls*Efficiency);
     CHECK(R.Drive(1));
-    Step(R,60);
-    CHECK(Near(R.TravelCm,30.) && Near(R.LiftCm,30./R.Falls));
-    CHECK(Near(R.TensionN,Pull) && Pull<=125. && Near(R.InputJ,Pull*.30));
+    Step(R,1);
+    CHECK(Near(R.SpeedMs,1.2*Dt) && R.AccelMs2>0. && R.TensionN>Pull);
+    Step(R,59);
+    // 0.25 s uniform acceleration, then 0.75 s at 30 cm/s.
+    CHECK(Near(R.TravelCm,26.25) && Near(R.LiftCm,26.25/R.Falls));
+    const double Effective=2.5+(Guide ? .35 : 0.)+(R.GrossKg()+(Block ? .30 : 0.))/(R.Falls*R.Falls);
+    CHECK(Near(R.KineticJ(),.5*Effective*.30*.30));
+    CHECK(Near(R.TensionN,Pull) && Pull<=125. && Near(R.InputJ,Pull*.2625+R.KineticJ()));
+    if (Block) CHECK(R.FallN>R.ReturnN);
     CHECK(!R.Place(Kind::Anchor,100.,220.));
     CHECK(!R.Remove(Kind::Load) && !R.Reeve());
     CHECK(R.Drive(0));
-    CHECK(!R.Release() && Near(R.TensionN,Weight/R.Falls));
-    const double Held=R.LiftCm,Work=R.InputJ;
+    CHECK(!R.Release() && R.NeedsStep() && !R.Motion);
+    const double Start=R.LiftCm,Work=R.InputJ;
+    Step(R,1,Dt*.5);
+    CHECK(R.LiftCm>Start && R.SpeedMs>0. && R.SpeedMs<.30);
+    Step(R,20);
+    CHECK(!R.NeedsStep() && !R.SpeedMs && Near(R.TensionN,Weight/R.Falls));
+    CHECK(Near(R.InputJ,Work) && Near(R.LiftCm-Start,100.*.5*Effective*.09/(Pull*R.Falls)));
+    const double Held=R.LiftCm;
     Step(R,90);
-    CHECK(R.LiftCm==Held && R.InputJ==Work);
+    CHECK(R.LiftCm==Held && Near(R.InputJ,Work));
 
     // At least 90 cm of lift, regardless of mechanical advantage.
     CHECK(R.Drive(1));
-    Step(R,180*R.Falls-60);
-    CHECK(Near(R.LiftCm,90.) && Near(R.InputJ,.90*Weight/Efficiency));
+    Step(R,180*R.Falls);
+    CHECK(R.LiftCm>90. && R.SpeedMs>0.);
     const double Paid=R.InputJ;
     CHECK(R.Drive(-1));
-    Step(R,180*R.Falls);
-    CHECK(Near(R.LiftCm,0.) && Near(R.SlackCm,0.) && Near(R.HeatJ,Paid));
-    CHECK(R.Drive(-1));
-    Step(R,70);
-    CHECK(Near(R.SlackCm,20.) && !R.TensionN && Near(R.InputJ,Paid));
-    CHECK(!R.Motion && !R.Drive(-1));
-    CHECK(R.Drive(1));
-    Step(R,40);
-    CHECK(Near(R.SlackCm,0.) && Near(R.LiftCm,0.) && Near(R.InputJ,Paid));
     Step(R,1);
-    CHECK(Near(R.TravelCm,.5) && Near(R.InputJ-Paid,.005*Pull));
-    std::printf("Guide %d falls %d side %+.0f pull %.6f N, 90 cm input %.9f J\n",
+    CHECK(R.SpeedMs>0. && R.SpeedMs<.30); // reversal brakes first
+    Step(R,35);
+    CHECK(R.SpeedMs<0. && Near(R.InputJ,Paid));
+    if (Block) CHECK(R.FallN<R.ReturnN);
+    CHECK(R.Drive(0));
+    const double BrakeAt=R.TravelCm,BeforeHeat=R.HeatJ,Speed=R.SpeedMs;
+    Step(R,30);
+    CHECK(!R.NeedsStep() && Near(BrakeAt-R.TravelCm,100.*Speed*Speed/(2.*1.8)));
+    CHECK(R.HeatJ>BeforeHeat && Near(Paid,R.InputJ));
+    CHECK(R.Drive(-1));
+    Step(R,360*R.Falls);
+    CHECK(Near(R.SlackCm,20.) && !R.TensionN && Near(R.InputJ,R.HeatJ));
+    CHECK(!R.NeedsStep() && !R.Drive(-1));
+    CHECK(R.Drive(1));
+    Step(R,30);
+    CHECK(R.SlackCm>0. && !R.TensionN && !R.LiftCm && R.KineticJ()>0.);
+    Step(R,40);
+    CHECK(R.TravelCm>0. && R.LiftCm>0. && R.TensionN>0.);
+    std::printf("Guide %d falls %d side %+.0f pull %.6f N, pre-reversal input %.9f J\n",
                 int(Guide),R.Falls,Side,Pull,Paid);
 }
 
@@ -95,13 +120,15 @@ void Overloaded(double Kg,bool Block)
     Fit(R,Kg,true,Block);
     CHECK(!R.Drive(1));
     Step(R,90);
-    CHECK(!R.LiftCm && !R.InputJ && !R.HeatJ && !R.TensionN);
+    CHECK(!R.LiftCm && !R.InputJ && !R.HeatJ && R.Stalled && Near(R.TensionN,125.));
+    CHECK(R.SupportN>0. && R.SupportN<R.GrossKg()*G && !R.NeedsStep());
     CHECK(R.Drive(-1));
     Step(R,10);
-    CHECK(Near(R.SlackCm,5.) && !R.TensionN && !R.InputJ);
-    CHECK(!R.Drive(1) && !R.Motion);
-    Step(R,20);
-    CHECK(Near(R.SlackCm,5.) && !R.TensionN && !R.InputJ);
+    CHECK(R.SlackCm>0. && !R.TensionN && !R.Stalled && R.KineticJ()>0.);
+    CHECK(R.Drive(1)); // free take-up until the loaded line goes taut
+    Step(R,60);
+    CHECK(!R.SlackCm && !R.LiftCm && R.Stalled && Near(R.InputJ,R.HeatJ));
+    CHECK(R.Drive(0) && !R.Stalled && !R.TensionN && Near(R.SupportN,R.GrossKg()*G));
 }
 
 void BadRoute(double GuideZ,double LoadY,bool Block,double AnchorY)
@@ -150,18 +177,26 @@ int main()
     for (Rig* R : {&B,&C})
         CHECK(Near(A.LiftCm,R->LiftCm) && Near(A.TravelCm,R->TravelCm) && Near(A.TensionN,R->TensionN) &&
               Near(A.InputJ,R->InputJ) && Near(A.HeatJ,R->HeatJ));
-    CHECK(Near(A.TravelCm,45.) && Near(A.LiftCm,22.5));
+    CHECK(Near(A.TravelCm,41.25) && Near(A.LiftCm,20.625));
 
     const double Before=A.InputJ;
     CHECK(!A.Advance(-Dt) && !A.Advance(std::numeric_limits<double>::infinity()));
     A.MassKg=8.;
-    CHECK(!A.Advance(Dt) && A.InputJ==Before && Near(A.LiftCm,22.5));
+    CHECK(!A.Advance(Dt) && A.InputJ==Before && Near(A.LiftCm,20.625));
     A.MassKg=16.;
     Step(A,1,15.); // crossing the upper stop charges only the actual travel
     CHECK(!A.Motion && !A.Drive(1) && Near(A.LiftCm,A.RiseCm));
-    CHECK(Near(A.InputJ,18.*G*A.RiseCm*.01/(.94*.94)));
+    const double Ideal=18.*G*A.RiseCm*.01/(.94*.94);
+    CHECK(A.InputJ>=Ideal-1.e-7 && A.InputJ<Ideal+.1 && !A.KineticJ());
     CHECK(A.Drive(-1));
     Step(A,1,15.);
     CHECK(!A.Motion && Near(A.SlackCm,20.) && Near(A.InputJ,A.HeatJ));
     CHECK(A.Release() && !A.Line && A.Remove(Kind::Anchor));
+
+    Rig Heavy;
+    Fit(Heavy,11.9,true,false);
+    CHECK(Heavy.Drive(1));
+    Step(Heavy,12);
+    CHECK(Heavy.AccelMs2>0. && Heavy.AccelMs2<1.2 && Heavy.SpeedMs<.12);
+    CHECK(Near(Heavy.TensionN+2.5*Heavy.AccelMs2,125.));
 }
