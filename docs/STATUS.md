@@ -1262,3 +1262,11 @@ Matched Windward, v7 1166, 1440 ticks, 240 updates per run. Private editor -Turn
 | 092-A2 | 14.650 | 51.803 | 90.099 | 21 |
 
 092-Ford UE5.9 PIE default, CreekReview with FootSurvey, RootAudit and FoamReview passed. 131 root records with zero residual at five decimal places. See 05785–05798 paired with 05771–05784. No evident new gap in sampled banks, no claim of a fix for green near-boot reflection. Compare normal and -MeadowStock in the package.
+
+## 092 published
+
+Verified and published bb1d6b021dc0c384053c4c34af210358b28787b3 in slot 92. Latest and both receipts agree. Slots 089–092. Both cameras active in default smoke. F092 and O092 keep. The two additional 20 Hz private packaged routes use scripted positions and camera jumps, with -RootAudit and -StoneAudit. Not a wall-clock performance qualification.
+
+* 092-Glance with -Bank. First-person comparison on tile (−3,−5), HISM seed 780200064. The seed disappears while turned away and returns in both arms. Same 165 floor samples. Stock fitted the target twice and default once. First fit 305.8 and 291.8 µs respectively.
+* 092-Bank, recreated by -Bank -BankPressure. The original short-turn assertion of a hit failed on this larger jump. Both arms fitted the target twice. Default reached 48 retired keys and fell back to fresh placement. Same 136 floor samples. First fit 366.1 and 402.1 µs respectively. Both saved logs passed the separate fallback checks. No single-fit speed claim.
+* In both comparisons the initial correction was 29.474 cm. 153 clumps, 15 seated and 7 narrowed. Zero residual at reported precision. The stock and normal samples show consistent grass coverage at eye height. No claim of continuous visibility on every intervening frame. See D:/UnwrittenLands/Tests/092-{Glance,Bank}-{Stock,Normal} and matching evidence logs.
