@@ -20,7 +20,7 @@ def read_walk(log):
     return tuple(map(float, points[-1]))
 
 
-def check(original, run):
+def check(original, run, *, legacy_perch=False):
     saved = read_walk(original)
     landed = read_walk(run)
     if math.hypot(*saved[:2]) < 100 or math.dist(saved, landed) > 10:
@@ -50,19 +50,24 @@ def check(original, run):
     for index in (0, 1, 3):
         grove = re.findall(r'GENESIS_GROVE SM_FirNanite count=(\d+)', builds[index])
         rocks = re.findall(r'GENESIS_GROVE SM_BoulderFit count=(\d+)', builds[index])
-        audit = re.findall(r'WILDS_PERCH rocks=([1-9]\d*) decorativeBatches=[1-9]\d* trunks=([1-9]\d*)', starts[index])
-        if len(grove)!=1 or len(rocks)!=1 or audit != [(rocks[0], grove[0])]:
+        # Ship 101 logs the stone selection only. Never silently accept a
+        # missing trunk count on newer executables or the editor candidate.
+        audit = re.findall(r'WILDS_PERCH ([^\r\n]+)', starts[index])
+        if len(grove)!=1 or len(rocks)!=1 or len(audit)!=1:
+            raise ValueError('Ambiguous physical perch counts')
+        suffix = '' if legacy_perch else ' trunks=' + grove[0]
+        if not re.fullmatch('rocks=' + rocks[0] + r' decorativeBatches=[1-9]\d*' + suffix, audit[0]):
             raise ValueError('Perch survey did not select the physical outcrops and forest')
     if re.search(r'WILDS_POOL .* invalid=[1-9]', run):
         raise ValueError('Fish contact failure')
     return len(sites[1]), math.dist(saved, landed)
 
 
-def run(letter):
+def run(letter, cook=None):
     source = 'BookRoute-099-Field'
     original = (host.LOG / (source + '.log')).read_text(errors='replace')
     read_walk(original)
-    key = 'Expedition-Return-' + letter
+    key = 'Expedition-Return-' + (f'Cook{cook:03}' if cook is not None else '') + letter
     log = host.LOG / (key + '.log')
     profile = host.ROOT / 'Tests' / key
     mark, = (host.ROOT / 'Tests' / source / 'Saved/SaveGames').glob('Probe_*.sav')
@@ -76,12 +81,27 @@ def run(letter):
     events = {95: 'Input.+key L', 96: 'Input.-key L', 185: 'Shot',
               260: 'Input.+key N', 261: 'Input.-key N', 350: 'Shot',
               435: 'Input.+key B', 436: 'Input.-key B', 550: 'Shot'}
-    args = [host.UE / 'Engine/Binaries/Win64/UnrealEditor.exe', Path('UnwrittenLands.uproject').resolve(),
-            '/Game/UnwrittenLands/Worlds/Maps/L_Windward', '-game', '-NoAutoRecompile', '-NoLiveCoding',
-            '-NoP4', '-NoRestoreOpenAssets', '-unattended', '-SaveToUserDir', '-WaymarkTest',
+    legacy = False
+    if cook is not None:
+        if cook < 1:
+            raise ValueError('Expected a published wildlife slot')
+        slot = host.SLOTS / str(cook)
+        receipt = host.load(slot / 'receipt.json')
+        if (receipt['id'] != cook or not host.wildlife_required(receipt)
+                or any(host.load(host.LOG / f'{cook:03}-{status}.json') != receipt
+                       for status in ('verified', 'published'))):
+            raise ValueError('Unverified wildlife slot')
+        legacy = cook == 101 and receipt['sha'] == 'c7d3edb5c1c7f73d97a0ef144987ccd9197be4d1'
+        print(f"Published slot {cook:03} revision {receipt['sha']}", flush=True)
+        args = [slot / 'Windows/UnwrittenLands/Binaries/Win64/UnwrittenLands.exe']
+    else:
+        args = [host.UE / 'Engine/Binaries/Win64/UnrealEditor.exe', Path('UnwrittenLands.uproject').resolve(),
+                '/Game/UnwrittenLands/Worlds/Maps/L_Windward', '-game', '-NoAutoRecompile', '-NoLiveCoding',
+                '-NoP4', '-NoRestoreOpenAssets', '-FreeGaze', '-FieldCamera', '-LivingWilds']
+    args += ['-unattended', '-SaveToUserDir', '-WaymarkTest',
             '-UserDir=' + profile.as_posix(), '-abslog=' + log.as_posix(), '-RenderOffscreen',
-            '-Windowed', '-ForceRes', '-ResX=1536', '-ResY=864', '-FreeGaze', '-FieldCamera',
-            '-LivingWilds', '-WildsAudit', '-Deterministic', '-fps=60', '-seconds=11',
+            '-Windowed', '-ForceRes', '-ResX=1536', '-ResY=864',
+            '-WildsAudit', '-Deterministic', '-fps=60', '-seconds=11',
             '-LogCmds=LogCharacterMovement VeryVerbose', '-ExecCmds=CsvProfile FRAMES=590',
             '-csvExecCmds=' + ','.join(f'{frame}:{cmd}' for frame, cmd in events.items())]
     prepare = """import hashlib, subprocess, sys
@@ -105,11 +125,13 @@ sys.exit(subprocess.call(sys.argv[4:]))
         raise ValueError('Original or copied bookmark changed')
     if len(list(destination.parent.glob('Probe_*.sav'))) != 2:
         raise ValueError('Expected only the copied bookmark and the new island')
-    groups, error = check(original, log.read_text(errors='replace'))
+    groups, error = check(original, log.read_text(errors='replace'), legacy_perch=legacy)
     print(f'PASS {groups} groups on return, position error {error:.3f} cm, intact fixture {digest}')
 
 
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('letter', choices='ABCDEFGHIJKLMNOPQRSTUVWXYZ')
-    run(cli.parse_args().letter)
+    cli.add_argument('--cook', type=int, metavar='SLOT', help='Use a published game with its stock feature defaults')
+    options = cli.parse_args()
+    run(options.letter, options.cook)
