@@ -238,11 +238,25 @@ def evaluate(runs,proof=None):
 
 
 def sites(sources,revision,runs,result):
-    """Bind CheckTurnSites.cpp to this one route and both complete delay windows."""
+    """Bind CheckTurnSites.cpp to all delayed pairs on each reviewed route."""
     import re
     from . import Windward
-    C.require(revision == "68ec9032cb32685830eb9f28c6a9789324673c37")
-    C.require(result["arrivals"]["unpaired_keys"] == 0 and result["arrivals"]["arrivals"]["later"] == 4)
+    C.require(len(sources)==len(runs)==4)
+    if revision == "c633a31ec1285e87223a91ab3f6625dbb38d03f5":
+        C.require(result.get("bed_trial") is not None)
+        windows = (
+            (404,410,410,0,(-4,3),4328.74),
+            (452,458,458,-2,(-1,0),3720.74),
+            (500,506,506,-1,(-4,3),3112.74),
+            (512,518,518,-2,(-3,2),2960.74),
+            (1310,1316,1316,-2,(-4,3),1972.74),
+            (1358,1364,1364,-4,(-1,0),1364.74),
+            (1382,1388,1388,-4,(-2,1),1060.74),
+        )
+    else:
+        C.require(revision == "68ec9032cb32685830eb9f28c6a9789324673c37" and result.get("bed_trial") is None)
+        windows = ((608,614,614,-3,(-3,2),1744.74),(656,662,668,-1,(-5,4),1060.74))
+    C.require(result["arrivals"]["unpaired_keys"] == 0 and result["arrivals"]["arrivals"]["later"] == 2*len(windows))
     for _,text,_ in sources:
         game = text.split("LogPlayLevel: Creating play world package:")[1]
         evidence = [C.R.ROW.fullmatch(line) for line in game.splitlines()
@@ -255,7 +269,7 @@ def sites(sources,revision,runs,result):
     histories = [C.lifetimes(s) for s in inputs]
     schedules = [dict((t,scan) for t,scan,_,_ in C.schedule(run)) for run in runs]
     checked = []
-    for start,mid,end,x,ys,near in ((608,614,614,-3,(-3,2),1744.74),(656,662,668,-1,(-5,4),1060.74)):
+    for start,mid,end,x,ys,near in windows:
         for y in ys:
             key = (x+50)*101+y+51
             visits = zip(*(h[key] for h in histories),strict=True)
@@ -265,8 +279,8 @@ def sites(sources,revision,runs,result):
             C.require(samples[end-1][1]==near)
         C.require([s[start] for s in schedules]==[1,0,0,1])
         C.require(all(s[start-6] for s in schedules[1:3]))
-        checked.append(dict(start_tick=start,exclusive_end_tick=end,checked_ticks=end-start,
-                            both_reuse_skipped_opening_scan=True))
+        flag = "both_bed_skipped_opening_scan" if result.get("bed_trial") is not None else "both_reuse_skipped_opening_scan"
+        checked.append(dict(start_tick=start,exclusive_end_tick=end,checked_ticks=end-start,**{flag:True}))
     return checked
 
 
@@ -277,7 +291,7 @@ def crossover(sources,revision,check_sites=False,bed_proof=None):
     if bed_proof is not None:
         window = bed_proof[2]
         C.R.released(window,revision)
-        C.require(not check_sites and window["owner"]=="core" and window["job"]=="o11-integration"
+        C.require(window["owner"]=="core" and window["job"]=="o11-integration"
                   and all(window["child"]!=w["child"] and (window["finished"]<=w["started"]
                           or w["finished"]<=window["started"]) for w in windows))
         proof = C.acquire(*bed_proof,revision)
@@ -294,7 +308,7 @@ def main():
     for k in keys:
         parser.add_argument("--"+k,required=True,nargs=2,metavar=("LOG","LEASE"))
     parser.add_argument("--revision",required=True)
-    parser.add_argument("--check-sites",action="store_true",help="verify the 68ec903 site fixture inputs")
+    parser.add_argument("--check-sites",action="store_true",help="verify the 68ec903 or c633a31 site fixture inputs")
     parser.add_argument("--bed-proof",nargs=2,metavar=("LOG","LEASE"))
     args = parser.parse_args()
     try:

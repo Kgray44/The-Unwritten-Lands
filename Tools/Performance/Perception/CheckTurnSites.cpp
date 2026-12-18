@@ -1,4 +1,4 @@
-// CPU-only lower bounds for the four late Windward batches on 68ec903.
+// CPU-only lower bounds for Windward on 68ec903 and c633a31.
 // Recheck the inputs with TurnCrossover before interpreting this fixture.
 // These are candidate root centers. No culling, WPO or visibility verdict.
 #include "../../../Source/UnwrittenLands/CoastObstacle.h"
@@ -50,12 +50,13 @@ bool PossibleRim(const std::vector<Point>& Centers,int U,int V)
 
 struct Window
 {
-    int Start,End; // Inclusive last stock through exclusive last reuse.
+    int Start,End; // Inclusive last stock through exclusive last candidate.
     int TileX,LowY,HighY;
     double MinEyeX;
 };
 
-bool Review(const std::vector<Point>& Centers,Window W,int ExpectedRoots,int ExpectedPadded,double ExpectedMin)
+bool Review(const std::vector<Point>& Centers,Window W,int ExpectedRoots,int ExpectedPadded,double ExpectedMin,
+            int ExpectedNear=0)
 {
     // All eyes are east of every candidate, Y=0. Round the two-decimal
     // XY log outwards by 0.01 cm in distance, including both components.
@@ -80,13 +81,22 @@ bool Review(const std::vector<Point>& Centers,Window W,int ExpectedRoots,int Exp
             ++Roots;
             Minimum=std::min(Minimum,D);
             Near+=D<=Nominal;
+            if (D<=Nominal)
+            {
+                // Sensitivity for GrassCover=1 only. Gap attenuation and
+                // PathCover cannot exceed one, Habitat.Cover <= 1.02.
+                const double Pocket=Coast::Ramp(-.48,.38,Field.Noise(X,B,1.25,413));
+                const double Ceiling=1.021*(Part ? .12+.66*Pocket : .52);
+                std::printf("  part=%d min_cm=%.3f roll=%.6f default_upper=%.6f\n",
+                    Part,D,Rand(2),Ceiling);
+            }
             Padded+=D<=Nominal+43.;
         }
     }
     std::printf("[%d,%d) all_min_cm=%.2f all_near=%d candidates=%d min_cm=%.2f near=%d plus43=%d\n",
         W.Start,W.End,std::floor(100.*Unfiltered)/100.,AllNear,Roots,
         std::floor(100.*Minimum)/100.,Near,Padded);
-    return Near==0 && Padded==ExpectedPadded && Roots==ExpectedRoots &&
+    return Near==ExpectedNear && Padded==ExpectedPadded && Roots==ExpectedRoots &&
            Minimum>=ExpectedMin && Minimum<ExpectedMin+.01;
 }
 }
@@ -98,4 +108,11 @@ int main()
     if (!PossibleRim({{692.2,50.}},0,0) || PossibleRim({{692.3,50.}},0,0)) return 2;
     if (!Review(Centers,{608,614,-3,-3,2,1744.74},1188,1,4819.23)) return 3;
     if (!Review(Centers,{656,668,-1,-5,4,1060.74},972,0,4931.24)) return 4;
+    if (!Review(Centers,{404,410,0,-4,3,4328.74},1800,0,4851.22)) return 5;
+    if (!Review(Centers,{452,458,-2,-1,0,3720.74},1710,0,4926.03)) return 6;
+    if (!Review(Centers,{500,506,-1,-4,3,3112.74},2016,7,4785.76,2)) return 7;
+    if (!Review(Centers,{512,518,-2,-3,2,2960.74},936,1,4833.17)) return 8;
+    if (!Review(Centers,{1310,1316,-2,-4,3,1972.74},1503,2,4819.94)) return 9;
+    if (!Review(Centers,{1358,1364,-4,-1,0,1364.74},2007,0,4971.31)) return 10;
+    if (!Review(Centers,{1382,1388,-4,-2,1,1060.74},828,1,4841.86)) return 11;
 }
