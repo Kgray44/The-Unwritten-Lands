@@ -136,6 +136,9 @@ void SWayfinderMenu::LeaveLens()
 
 void SWayfinderMenu::LoadPrint()
 {
+#if WITH_EDITOR
+    const double ReadBegin=FPlatformTime::Seconds();
+#endif
     PrintImage.Reset();
     const FString File = FPaths::ScreenShotDir() / SelectedPrint;
     TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*File));
@@ -154,7 +157,16 @@ void SWayfinderMenu::LoadPrint()
     const double Start = FPlatformTime::Seconds();
     UTexture2D* Photo = FImageUtils::ImportBufferAsTexture2D(Data);
     if (!Photo) return;
+#if WITH_EDITOR
+    const double Decoded=FPlatformTime::Seconds();
+#endif
     ReadPrintInfo(Data);
+#if WITH_EDITOR
+    const double Verified=FPlatformTime::Seconds();
+    if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderPhotoTiming")))
+        UE_LOG(LogTemp,Display,TEXT("WAYFINDER PHOTO bytes=%d readMs=%.3f decodeTextureMs=%.3f matchMs=%.3f totalMs=%.3f"),
+            Data.Num(),(Start-ReadBegin)*1000.,(Decoded-Start)*1000.,(Verified-Decoded)*1000.,(Verified-ReadBegin)*1000.);
+#endif
     PrintSize = FString::Printf(TEXT("%u × %u"),Width,Height);
     // Keep both brush and texture alive exactly as long as the Slate image.
     auto Brush = MakeShared<FSlateImageBrush>(Photo,FVector2D(Width,Height));

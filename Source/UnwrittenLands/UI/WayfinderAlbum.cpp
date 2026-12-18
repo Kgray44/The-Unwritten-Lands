@@ -243,7 +243,15 @@ struct FWayfinderArchive
 void SWayfinderMenu::ReadPrintInfo(TConstArrayView<uint8> Bytes)
 {
     auto& Book=*Archive;
+#if WITH_EDITOR
+    const double HashBegin=FPlatformTime::Seconds();
+#endif
     Book.Hash=FBlake3::HashBuffer(Bytes.GetData(),Bytes.Num());
+#if WITH_EDITOR
+    const double HashSeconds=FPlatformTime::Seconds()-HashBegin;
+    if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderPhotoTiming")))
+        UE_LOG(LogTemp,Display,TEXT("WAYFINDER PHOTO hashMs=%.3f"),HashSeconds*1000.);
+#endif
     Book.Print.Reset();
     Book.Caption=SelectedPrint;
     if (auto* Walker=Session->PC->GetCharacter())
@@ -277,6 +285,10 @@ void SWayfinderMenu::ExportPrint()
     Async(EAsyncExecution::ThreadPool,[Base,Name,Dest,Leaf,Weak,Hash=Archive->Hash,Print=Archive->Print]{
         const auto Bytes=WayfinderPrints::Copy(Base,Name,Hash,Print);
         const bool Saved=WayfinderPrints::Write(Dest,Bytes);
+#if WITH_EDITOR
+        if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderPhotoTiming")))
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PHOTO exportSaved=%d"),int(Saved));
+#endif
         AsyncTask(ENamedThreads::GameThread,[Weak,Name,Leaf,Saved]{
             const auto Menu=Weak.Pin();
             if (!Menu) return;
