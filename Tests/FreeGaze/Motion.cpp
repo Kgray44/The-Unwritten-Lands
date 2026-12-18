@@ -139,7 +139,7 @@ int main()
                 const double T=(I+1)*Dt/.065;
                 const double Old=Height-1.6*Strength*std::min(1.,(Speed-200.)/480.)*T*std::exp(1.-T);
                 const double Now=Height+Response-Relax;
-                assert(Now>=-1.6 && Now<=Height);
+                assert(Now>=-6. && Now<=Height);
                 const double A=Dz+Old-Prior, B=Dz+Now-Last;
                 OldPeak=std::max(OldPeak,std::abs(A-OldStep));
                 NewPeak=std::max(NewPeak,std::abs(B-NewStep));
@@ -192,8 +192,8 @@ int main()
         const double Dt=1./Hz;
         auto Track=[&](FGaitPose Pose, double V){
             const double Z=Eye.Sample(Dt,std::abs(V),0.,true,false,.75,0.,0.,Pose,V,0.);
-            assert(std::abs(Z)<=.976 && std::abs(Eye.Side)<=1.451);
-            assert(std::abs(Eye.DriftX)<=1.351 && Eye.DriftY==0.);
+            assert(std::abs(Z)<=1.725 && std::abs(Eye.Side)<=1.451);
+            assert(std::abs(Eye.DriftX)<=2.620 && Eye.DriftY==0.);
             return Z;
         };
         Track({},0.);
@@ -206,7 +206,7 @@ int main()
             Low=std::min(Low,Z);
             High=std::max(High,Z);
         }
-        assert(High>.4 && Low<-.4 && Start<-.8 && std::abs(Eye.DriftX)<.001);
+        assert(High>.7 && Low<-.7 && Start<-1.5 && std::abs(Eye.DriftX)<.001);
         for (int I=0; I<Hz; ++I) Track({92.,5.,23.},420.);
         assert(Eye.Side<-1.4);
         for (int I=0; I<Hz*2; ++I) Track({92.,23.,5.},420.);
@@ -216,7 +216,7 @@ int main()
             Track({},0.);
             Stop=std::max(Stop,Eye.DriftX);
         }
-        assert(Stop>.8 && std::abs(Eye.DriftX)<.002 && std::abs(Eye.Side)<.001);
+        assert(Stop>1.5 && std::abs(Eye.DriftX)<.002 && std::abs(Eye.Side)<.001);
         Track({92.,std::numeric_limits<double>::quiet_NaN(),5.},760.);
         assert(!Eye.HasPose);
         Eye.Sample(.75,760.,0.,true,false,1.,1.,1.);
@@ -506,6 +506,44 @@ int main()
         const double Variable[] = {.003,.012,.027,.085,.008,.006,.024,.009,.014};
         int N=0;
         auto Step = [&]() { return Hz ? 1./Hz : Variable[N++%9]; };
+        FShoulderMotion Shoulder;
+        double Time=0.;
+        while (Time<2.)
+        {
+            const double Dt=std::min(Step(),2.-Time);
+            const double Before=Shoulder.Room;
+            Shoulder.Advance(150.*Dt,760.,Dt,22.,false);
+            Time+=Dt;
+            assert(Shoulder.Room>=Before && Shoulder.Room<=1.);
+            assert(Shoulder.Sway(325.)>=0. && Shoulder.Sway(325.)<18.86);
+        }
+        assert(Shoulder.Sway(325.)>16. && Shoulder.Pullback(325.)>34.);
+        const double SprintRoom=Shoulder.Pullback(325.);
+        Shoulder.Advance(-152.,760.,Step(),22.,false);
+        assert(Shoulder.Sway(325.)==0. && Shoulder.Pullback(325.)>=SprintRoom);
+        Time=0.;
+        auto Ahead=Shoulder;
+        Ahead.Advance(-12.,0.,.1,22.,false);
+        while (Time<.1)
+        {
+            const double Dt=std::min(Step(),.1-Time);
+            Shoulder.Advance(-120.*Dt,0.,Dt,22.,false);
+            Time+=Dt;
+        }
+        assert(std::abs(Shoulder.Sway(325.)-Ahead.Sway(325.))<1.e-8);
+        assert(std::abs(Shoulder.Pullback(325.)-Ahead.Pullback(325.))<1.e-8);
+        assert(Shoulder.Sway(325.)<-4. && Shoulder.Pullback(325.)>25.);
+        while (Time<1.5)
+        {
+            const double Dt=std::min(Step(),1.5-Time);
+            Shoulder.Advance(0.,0.,Dt,22.,false);
+            Time+=Dt;
+        }
+        assert(Shoulder.Pullback(325.)<.06 && std::abs(Shoulder.Sway(325.))<.001);
+        Shoulder.Advance(10.,760.,.1,0.,false);
+        assert(Shoulder.Sway(325.)==0. && Shoulder.Pullback(325.)==0.);
+        std::printf("%d Hz sprint %.3f cm, after 100 ms %.3f, side %.3f cm\n",Hz,
+                    SprintRoom,Ahead.Pullback(325.),Ahead.Sway(325.));
         double X=0., Z=0., T=0.;
         while (T<2.)
         {
@@ -541,11 +579,11 @@ int main()
             assert(Return>=0. && Return<=Before && Before-Return<=330.*Dt+1.e-8);
             assert(ReturnAngle(-Before,Dt)==-Return);
             const double Motion=Eye.Sample(Dt,0.,0.,true,false,0.,0.,1.);
-            assert(Motion>=-1.6 && Motion<=0.);
+            assert(Motion>=-6. && Motion<=0.);
             if (Clock>.8) assert(Motion==0.);
             Dip=std::min(Dip,Motion);
         }
-        assert(Dip<-1.4 && Return<.02);
+        assert(Dip<-4.4 && Return<.02);
         assert(std::abs(Return-ReturnAngle(ReturnAngle(180.,.5),.5))<1.e-8);
         Eye={};
         Clock=0.;
@@ -555,10 +593,12 @@ int main()
             const double Dt=std::min(Step(),4.4-Clock);
             Clock+=Dt;
             const double B=Eye.Sample(Dt,0.,-140.,true,false,0.,1.,1.);
-            assert(std::abs(B)<=.32 && std::abs(B-.32*std::sin(Clock*6.283185307179586/4.4))<1.e-9);
+            const double Phase=Clock*6.283185307179586/4.4;
+            assert(std::abs(B)<=1.30 && std::abs(B-1.12*std::sin(Phase)-.18*std::sin(2.*Phase+.4))<1.e-9);
+            assert(std::abs(Eye.Nod(0.)-.295*B)<1.e-9);
             MaxBreath=std::max(MaxBreath,B);
         }
-        assert(MaxBreath>.319);
+        assert(MaxBreath>1.10);
         for (int I=0; I<400; ++I)
             assert(std::abs(Eye.Sample(Step(),760.,0.,true,false,1.,1.,1.))<=.8);
         assert(Eye.Sample(.02,760.,0.,true,false,0.,0.,0.)==0.);
