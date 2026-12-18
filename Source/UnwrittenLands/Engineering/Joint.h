@@ -198,11 +198,15 @@ struct FJoint
         auto* Rig=Get();
         FInspection Current;
         if (!Rig->InspectFor(&PC,Current) || !Current.Installation.IsValid()) return false;
-        // Force a matching command counter. Only the installation should
-        // distinguish a ticket from the old copy of the same device.
-        auto Stale=Current;
-        Stale.Installation=Prior.Installation;
-        if (Rig->Request(&PC,Stale,Action::Brake)) return false;
+        // Exercise a real pre-unload ticket, with all other command guards
+        // satisfied. A fresh host has no such ticket and cannot prove replay
+        // rejection just by presenting an invalid installation ID.
+        auto Control=Rig->Read();
+        if (!Prior.Installation.IsValid() || Prior.Installation==Current.Installation ||
+            Prior.World!=Current.World || Prior.Structure!=Current.Structure ||
+            Prior.Support!=Current.Support || Prior.FarSupport!=Current.FarSupport ||
+            Prior.Revision!=Current.Revision || !Control.Command(Action::Brake) ||
+            Rig->Request(&PC,Prior,Action::Brake)) return false;
         const auto& M=Rig->Read();
         JointPayload Bytes{};
         if (!EncodeJoint(Key,M,Bytes) || Data.Num()!=int32(Bytes.size()) ||
