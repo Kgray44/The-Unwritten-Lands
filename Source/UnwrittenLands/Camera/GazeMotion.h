@@ -183,7 +183,12 @@ struct FEyeMotion
     double Sway(double Walk) const { return Side*Strength(Walk)*2.05; }
     double Nod(double ForwardDrift) const
     {
-        return std::clamp(.295*Inhale+.22*StepLift-.165*ForwardDrift-.35*Compression,-2.4,1.25);
+        // Footfall and touchdown can peak together. Ease into the limits
+        // so pitch keeps moving through the bottom of a hard landing.
+        const double Pitch=.295*Inhale+.22*StepLift-.165*ForwardDrift-.35*Compression;
+        if (Pitch < -2.) return -2.+.4*std::tanh((Pitch+2.)/.4);
+        if (Pitch > 1.) return 1.+.25*std::tanh((Pitch-1.)/.25);
+        return Pitch;
     }
 
     bool Primed = false, HasPose = false;

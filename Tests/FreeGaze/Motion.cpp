@@ -107,6 +107,28 @@ int main()
             Last=Pivot;
         }
     }
+    // A hard limit held the same direction for four successive frames
+    // on the maximum-motion Windward landing. Keep a continuous response.
+    {
+        FEyeMotion Eye;
+        Eye.Compression=5.;
+        double Last=Eye.Nod(0.);
+        for (int I=1; I<=120; ++I)
+        {
+            const double Nod=Eye.Nod(I/30.);
+            assert(Nod<Last && Nod>-2.4);
+            Last=Nod;
+        }
+        Eye.Compression=0.;
+        Eye.StepLift=3.3;
+        Last=Eye.Nod(0.);
+        for (int I=1; I<=120; ++I)
+        {
+            const double Nod=Eye.Nod(-I/30.);
+            assert(Nod>Last && Nod<1.25);
+            Last=Nod;
+        }
+    }
     // Compare the peak change of vertical step against the former eye.
     // Cover partial touchdown frames, including a contact at either end.
     for (int Hz : {24,30,60,90,120,165})

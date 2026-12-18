@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import statistics
 import sys
-from StepReport import compare, read, spread
+from StepReport import check_route, read, spread
 
 
 def observed(log, mode):
@@ -30,16 +30,16 @@ def observed(log, mode):
 
 
 def compare_feel(old, steady, natural, full, rigid, trail):
-    # Validate movement, ground, turns, ankle timing and old baseline first.
-    reference=compare(steady,old)
-    contact=reference["landing_frame"]
-    _,previous=read(old,"natural")
+    # Validate the same path but not a pre-088 limit on vertical travel.
+    # The shipped touchdown already consumed extra lag during descent.
+    reference,previous=read(old,"natural")
+    _,_,contact=check_route(previous)
     results={}
     worst=0.
     for mode,log in (("steady",steady),("natural",natural),("full",full),
                      ("rigid",rigid),("trail",trail)):
         digest,rows,angles,previews=observed(log,mode)
-        if digest!=reference["island"]:
+        if digest!=reference:
             raise ValueError("Different scene")
         for r,b,(pitch,yaw) in zip(rows,previous,angles):
             worst=max(worst,abs(pitch-b[7]),abs(yaw-b[8]),

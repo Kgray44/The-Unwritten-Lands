@@ -33,12 +33,7 @@ def spread(values):
     return max(values)-min(values)
 
 
-def compare(still, natural):
-    digest,base=read(still,"steady")
-    island,walk=read(natural,"natural")
-    delta=max(abs(a[i]-b[i]) for a,b in zip(base,walk) for i in (*range(11),14))
-    if digest!=island or delta>.001:
-        raise ValueError(f"Mismatched movement, view or scene {delta}")
+def check_route(walk):
     turns=[math.hypot(r[11],r[12]) for r in walk[637:720]]
     yaw=[r[8] for r in walk]
     if (spread(yaw[637:665])<10. or spread(yaw[690:718])<75. or
@@ -55,6 +50,16 @@ def compare(still, natural):
     contact=landings[0]
     if walk[contact-1][5]>=-200. or walk[contact][2]>=walk[contact-1][2]:
         raise ValueError("Missing downward velocity or descent")
+    return turns,yaw,contact
+
+
+def compare(still, natural):
+    digest,base=read(still,"steady")
+    island,walk=read(natural,"natural")
+    delta=max(abs(a[i]-b[i]) for a,b in zip(base,walk) for i in (*range(11),14))
+    if digest!=island or delta>.001:
+        raise ValueError(f"Mismatched movement, view or scene {delta}")
+    turns,yaw,contact=check_route(walk)
     dx,dy,dz=zip(*[[a[j]-b[j] for j in (11,12,13)] for a,b in zip(walk,base)])
     side=spread(dy[202:335])
     rise=spread(dz[202:335])
