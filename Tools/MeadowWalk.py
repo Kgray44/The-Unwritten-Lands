@@ -6,15 +6,16 @@ import UnrealLease, Package as host
 p=argparse.ArgumentParser()
 p.add_argument("arm", choices=("Stock","Living"))
 p.add_argument("letter", choices="ABCDEFGHIJKLMNOPQRSTUVWXYZ")
-p.add_argument("--cook",action="store_true")
+p.add_argument("--cook",type=int,metavar="SLOT",help="Published slot for this arm")
 a=p.parse_args()
 job="MeadowWalk-"+("Cook" if a.cook else "Editor")+a.arm+a.letter
 profile=host.ROOT/"Tests"/job
 log=host.LOG/(job+".log")
 assert not profile.exists() and not log.exists()
 if a.cook:
-    number=99 if a.arm=="Stock" else 100
+    number=a.cook
     receipt=host.load(host.SLOTS/str(number)/"receipt.json")
+    assert receipt["id"]==number and host.wildlife_required(receipt)==(a.arm=="Living")
     for status in ("published","verified"):
         assert host.load(host.LOG/f"{number:03}-{status}.json")==receipt
     cmd=[host.SLOTS/str(number)/"Windows/UnwrittenLands/Binaries/Win64/UnwrittenLands.exe"]
