@@ -5,6 +5,8 @@
 #include "../Character/ExplorerGear.h"
 #include "../Character/ExplorerExpression.h"
 #include "../Equipment/FieldCamera.h"
+#include "AudioDevice.h"
+#include "AudioThread.h"
 #include "../Camera/FreeGazeCamera.h"
 #include "../ObservatoryAccess.h"
 #include "Containers/Ticker.h"
@@ -175,6 +177,14 @@ bool AWayfinderHUD::ReviewStep(float)
         if (!Expression || !Camera) return Fail();
         const bool Restart=FParse::Param(FCommandLine::Get(),TEXT("WalkRestart"));
         const bool Inherited=FParse::Param(FCommandLine::Get(),TEXT("WalkInherited"));
+        if (ReviewIndex==0 || ReviewIndex==2 || ReviewIndex==42)
+        {
+            auto Device=GetWorld()->GetAudioDevice();
+            if (!Device) return Fail();
+            FAudioThread::RunCommandOnAudioThread([Device,Step=ReviewIndex]{
+                UE_LOG(LogTemp,Display,TEXT("WAYFINDER MIX step=%d effective=%.3f"),Step,Device->GetTransientPrimaryVolume());
+            });
+        }
         auto Input=[PC](FKey Action,bool Down){
             PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(Action),Down ? IE_Pressed : IE_Released,Down ? 1.f : 0.f));
         };

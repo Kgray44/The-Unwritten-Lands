@@ -196,6 +196,10 @@ void SWayfinderMenu::ReadPrintInfo(TConstArrayView<uint8> Bytes)
             Book.Print=FFieldPrint::ReadDetails(SelectedPrint,Book.Hash,Packed);
     }
     if (Book.Print) Book.Caption=Book.Print->JournalCaption(SelectedPrint,Book.Hash);
+#if WITH_EDITOR
+    if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderWalk")))
+        UE_LOG(LogTemp,Display,TEXT("WAYFINDER LENS verified=%d"),int(Book.Print.IsSet() && !Book.Caption.IsEmpty()));
+#endif
 }
 
 void SWayfinderMenu::ExportPrint()
