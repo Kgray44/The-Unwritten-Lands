@@ -152,3 +152,7 @@ E01 through 6094767 reports fitted clothing and creek contact in isolated tests.
 ## 2026-12-18 · Tangible playable progress
 
 Owner-directed 2026-12-18 integration priority: adopt [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) across Core and the five existing specialist chats. 093 is the intended comparison reference when available; do not infer current worker/launcher, integration or feature qualification from this policy entry. Inspect latest main and staged returns, prioritize playable world/character/performance/cameras/photography/interface improvements, and record actual activation, interface compatibility, owner route and evidence maturity at each natural checkpoint. Preserve existing register entries, exclusive ownership and single publication authority. No source or asset transfer is authorized by this entry.
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+**Later owner decision, 2026-12-18:** [The First Expedition](35-FIRST-EXPEDITION.md) and [shared expansion contracts](43-EXPANSION-INTEGRATION.md) supersede prior deferrals. New scoped tracks Landscape, Explorer, Identity, Wilds, Homestead, Ingenuity, Driftwood alongside five existing specialists and Core. Record actual assignment, branch, approved writable paths and interfaces, current integration readiness and evidence at natural checkpoints; this entry authorizes direction, not claims of work launched or feature/launcher promotion. Preserve prior integration records.

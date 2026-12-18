@@ -19,3 +19,52 @@ Begin at four hull points plus one blade. Check draft, a dry contact, shallow gr
 Extend to load distribution, multiple occupants, docks and wind-driven sailing after separate righting, sail force and rudder tests. Keep ordinary walking and shore limits intact.
 
 Return the exact revision, dependencies and activation, ordinary gameplay evidence, measured cost and rollback under [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md). Core publishes the combined build.
+
+## Detailed design and milestone requirements
+
+Owner-authorized, 2026-12-18. [35](35-FIRST-EXPEDITION.md) · [Confluence](33-CONFLUENCE.md) · [Free Gaze](32-FREE-GAZE.md) · [Embodiment](20-EMBODIMENT.md) · [43](43-EXPANSION-INTEGRATION.md). Development of real in-game canoeing starts now; sailing architecture and feasibility can begin concurrently. This is a game approximation and staged verification, not real craft safety or performance certification.
+
+### First controlled flotation
+
+Read current Confluence WaterQuery v1 and the first four-hull-point/one-blade feasibility fixture (do not overwrite the measured results or claim real hull proof). Use Core-approved water adapter on shared authoritative time/world: valid/dry/outside, body ID, bed surface, instantaneous depth/normal, local combined velocity and documented mean/wave approximations. Outside is unavailable, dry contributes no water force. Never infer discharge, independently separated orbital velocity or wave phase speed from the combined velocity. Batch stable sampling per physics step, avoid repeated query copies, handle travel/discontinuity and preserve wade policy. Use one world/water field, not a private visual ocean.
+
+Design original or licensed editable wooden canoe, plausible dimensions, watertight displaced volumes/approximation, mass, center of mass and inertia tensor, center of buoyancy, non-overlapping hull sample volume, occupancy/load and draft. Compute upward buoyancy rho*g*submerged volume at submerged centroids (bounded by hull volume and valid bed/water). Moment r×F about center of mass. Compare equilibrium displaced mass, pitch/roll restoring moments, yaw, angular motion, hydrodynamic drag relative to water at hull points, damping, drag limiting and timestep stability; no duplicate force application at overlap or wave speed used as propulsion. Ground via actual collision, not hacked buoyancy or teleport. Distinguish one-way force model from conservation: diagnostic opposite impulse only until Confluence accepts actual transfer. Test multiple step sizes, calm water equilibrium, passive drift, zero relative motion, waves, cross-current, mirrored strokes and perturbations. Four hull points/one blade feasibility ceiling for existing fixture remains until measured new model cost justifies expansion; new craft representation incrementally verified.
+
+### Actual canoe and boarding
+
+Stable craft type/instance ID, hull assets and LOD, physical state, transform, linear/angular velocity, seat/occupant stable IDs, controls, ownership/access, water query validity, launch/dock and last authoritative time. Native rigid-body implementation compatible with Core authority. First unoccupied game hull, then ordinary player controls: approach/inspect → contextual board valid stationary/safe position → seat and grip pose → active paddle input → leave safely onto valid ground or appropriate recovery. Verify range, overlap, seat and permission server-side; cancel/reject without leaving camera locked, disabled movement or orphaned seat. Core coordinates possession/movement/collision, Embodiment actual seated balance and hands/boarding/exit, Free Gaze local camera comfort/horizon stability independent observation, Wayfinder prompts and real remappable controls. Avoid rigid camera attachment to every hull tilt. Restore ordinary character perspective and input on dismount, capsizing or missing assets; don't force player into unsupported deep-water swimming.
+
+### Real paddling
+
+Develop paddle geometry/hand pose, blade entry/exit and thrust from relative water/blade velocity including angular motion. Use blade-normal component, submerged area, physically bounded drag/impulse at blade, torque and direction, dissipative model; mirror stroke reverses yaw and port/starboard behavior. Apply force to hull via occupant/paddle constraint or explicit agreed model; not a predetermined movement animation. Stroke timing and direction, alternate sides, steering, braking, reverse, glide and inertia, collision, water impact/ripples/splash from actual contact. Correlate animation and force without tying physics to render frame rate. Two paddlers eventually independently input, server combines permitted forces, secure seats and disconnect recovery. Passenger mode where supported. Check no thrust out of water, cancellation, finite force, stall, co-moving drag and no energy gain due to timestep. A cosmetic wake is not conserved fluid impulse; label one-way coupling.
+
+### Progress from calm to challenging water
+
+Calm pond and sheltered cove first, stable waterline/draft and ordinary boarding; moving stream/drift, current gradients/cross-current, river mouth with valid water overlap, coastal waves and increasing roughness. Shallow grounding, gravel/rock collisions, beach launch/dock, appropriate wakes/displacement and spray. Test hull recovery and safe return; capsizing only with coherent recovery mechanism, not mandatory risky conditions. Physical accuracy claims limited to calibrated fixture/modes. Do not immediately expose Ocean Tempest boating without qualification. Future exploration of nearby islands only where world geography and streaming readiness support it. Homestead coordinates docks/mooring/launch/storage and future construction of vessels; no duplicate hull solver.
+
+### Sailing architecture and bounded feasibility
+
+Start design and offline models now using actual shared wind and water fields; promote after initial hull authority/collision/stability proof. Optional original sailboat geometry; no branded design requirement.
+
+Track true local wind and apparent wind (wind velocity minus craft point velocity in consistent frame). Resolve aerodynamic forces from relative airflow, sail orientation/trim, bounded lift/drag coefficients and area, center of effort and moment, mast/rig and loads model where supported. Distinguish true/apparent wind and heading; hull drag and leeway, keel or centerboard lateral resistance/forces, rudder flow and torque, heel/restoring moment, trim and sail handling, tacking/jibing, points of sail, windward angle, waves/current and steering. Use explicit conventions, limits and calibration; apparent wind is not free motor thrust. Qualify no wind/calm, downwind, beam/broad reach, close reach, irons/no-go, mirrored tack, current-only drift, stall, sail ease/depower and safe turn. Do not claim fully realistic sailing physics from a single coefficient or visual sail animation. Reusable instruments (compass, anemometer, bearing/map) coordinate Explorer, with meaningful wind and boat readings exposed through Wayfinder. Preserve physically grounded, optional complexity and intuitive player controls.
+
+### Authority, persistence and performance
+
+Core/host owns canonical watercraft rigid-body motion and all force application/integration, boarding/seating and interactions, with appropriate input prediction/reconciliation. Local views/pose/cosmetic spray may remain independent, never override shared craft state. Validate separate player controls, mirrored views, host/peer state, join/reconnect, removal/access, seat cleanup and loss of occupancy; no per-frame high-detail water vertex replication. Save durable craft identity, version, valid transform/velocity where policy permits, occupants via validated re-entry, dock state, controls and last timestep; incompatible assets use safe fallback, preserve IDs. No invisible canoe dropping when camera away. Living Lens separates resident hull/animation/wake from active authoritative physics; bounded queries per step, pooling, physics relevance and safe no-camera/quiet-state policy with continuity. Measure 1/2 craft and observers, current/roughness, memory, body query time and whole-game tails.
+
+### Delivery
+
+Use Core-assigned Source/UnwrittenLands/Driftwood/, negotiated content roots and Tests/Driftwood, isolated controlled labs; Core owns Confluence, shared physics/input/world/save/replication and publication; verify existing classes and exclusive asset paths. Return pinned patches and documented narrow water adapter requests.
+
+| Slice | Playable/qualification outcome |
+|---|---|
+| DW01 | Extend bounded float fixture and first ordinary unoccupied canoe in valid water |
+| DW02 | Stable real hull draft, passive drift, ground contact, roll/pitch and timestep tests |
+| DW03 | Contextual board/seat/leave, recovery, independent camera and validated occupant state |
+| DW04 | Actual paddle forces, steer/stop/reverse in calm sheltered water |
+| DW05 | Stream/current/wave/shore and obstacle response, real contact/wake |
+| DW06 | Two occupants with independent strokes, saved craft, docking and pair authority |
+| DW07 | Sailing force/rig/keel/rudder offline feasibility using actual wind sample semantics |
+| DW08 | First controlled sailing craft/rig/trim, points of sail, tacking and later marine exploration |
+
+Begin DW01–DW02 and paddle/pose and sailing fixtures now; live enablement requires corresponding physics/authority/input/recovery checks, not full watershed completion. Show actual normal-build launch, board/paddle/turn/return in video and data on craft state, current/wave conditions, timestep, uncertainty, CPU/GPU/queries and rollback. Controlled fixture and native play evidence stay separate.

@@ -54,3 +54,7 @@ Profile cold/warm startup, shader compilation, PSO precaching coverage/misses, a
 ## 2026-12-18 · Tangible playable progress
 
 Prioritize prevention/reuse of expensive preparation, and bounded scheduling of streaming, shader/PSO, component registration and generation work before visible arrival. Adapt based on measured CPU/GPU, RAM/VRAM, streaming and credible thermal data, retain O08 opt-in and stable hysteresis; preserve default appearance and indirect/physical effects. Test turning, returning, dense forest, water and weather, photo/telephoto transitions, repeated travel and memory pressure with same quality and asset identities. Report actual user-visible readiness/smoothness, not theoretical complexity alone. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+Extend existing architecture to prepared/realized landscape, asset/catalog loading, animal populations/animations, modular body/clothing, structure interiors/light, hydraulic/mechanical/electrical network multi-rate/quiet advancement and buoyant craft. Coordinate placement/authoritative identity and simulation relevance, preserve conservation and collision when unseen; native time/physics and state fallback. Measure independent preview, active and dormant costs, real quality transitions, avoid extra renderer, cache churn and duplicate solvers. See [guide 43](43-EXPANSION-INTEGRATION.md).

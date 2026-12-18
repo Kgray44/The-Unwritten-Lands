@@ -21,3 +21,7 @@ Maintain asset manifest with ID, original URL/provider, license/terms/version, a
 ## 2026-12-18 · Tangible playable progress
 
 Actual-game evidence follows the same public-repository rights and privacy rules as source assets. Store raw captures, private photos, restricted character meshes, logs, local paths and private dependencies in approved local/access-controlled evidence; publish only sanitized, redistributable artifacts or reproducible evidence identifiers. Confirm permitted clean-checkout asset setup and exact dependency identities; avoid promising a self-contained package when local dependencies are needed. [Guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) requires actual implementation evidence, not concept images. This does not change prior reference-check dates or asset licenses.
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+All seven newly authorized tracks obey public-repo asset policy. Original or licensed vegetation, animals, clothing, instruments, architecture, machinery and vessels; no copying proprietary games, proprietary UI or third-party source. Record catalog manifests, exact compatible asset versions/hashes and permitted setup/fallback. Private photos/notes/appearance data and raw restricted capture assets stay local; only sanitized, redistributable evidence. Reference verification dates historical; confirm installed API/version for implementation. See [guide 43](43-EXPANSION-INTEGRATION.md).

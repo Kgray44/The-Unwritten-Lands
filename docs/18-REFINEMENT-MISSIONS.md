@@ -2,7 +2,7 @@
 
 [Genesis order](11-CODEX-MISSION.md) · [Assignment and return templates](12-CONTINUOUS-DEVELOPMENT.md) · [Project rules](../AGENTS.md)
 
-Start **one persistent Genesis Core conversation** for integration and world development. [Guide 22](22-PLAYER-EXPERIENCE-DELIVERY.md) permits two additional scoped player-experience implementation chats; this guide governs Core and its internal refinement agents. The lead owns implementation and uses its own subagents for visual fidelity and optimization. The owner does not launch separate refinement chats. The following first prompt is for the owner; the two later templates are internal instructions for Core to delegate, not additional user tasks.
+Start **one persistent Genesis Core conversation** for integration and world development. [Guide 43](43-EXPANSION-INTEGRATION.md) authorizes the twelve scoped implementation chats in addition to Core, building on [guide 22](22-PLAYER-EXPERIENCE-DELIVERY.md); this guide governs Core and its internal refinement agents. The lead owns implementation and uses its own subagents for visual fidelity and optimization. The owner does not launch separate refinement chats. The following first prompt is for the owner; the two later templates are internal instructions for Core to delegate, not additional user tasks.
 
 ## 1. Single lead mission (paste into Codex)
 
@@ -109,8 +109,12 @@ Core adds a forest opening with an ocean view, dispatches its package, and launc
 
 ## Capability and scheduling boundary
 
-Agent prompts do not themselves launch agents or guarantee simultaneous execution. Verify local agent tooling and safe workspace isolation. If the lead can dispatch but cannot specify subagent model or reasoning effort, use available defaults; no separate user chat required. The owner may tune the lead model. Report actual dispatch, completion and integration evidence. Core remains the integration operating interface even when a role or package worker is temporarily unavailable. The two additional implementation tracks follow guide 22.
+Agent prompts do not themselves launch agents or guarantee simultaneous execution. Verify local agent tooling and safe workspace isolation. If the lead can dispatch but cannot specify subagent model or reasoning effort, use available defaults; no separate user chat required. The owner may tune the lead model. Report actual dispatch, completion and integration evidence. Core remains the integration operating interface even when a role or package worker is temporarily unavailable. The twelve scoped implementation tracks follow guides 22, 35 and 43.
 
 ## 2026-12-18 · Tangible playable progress
 
-All live assignments and the lead mission inherit [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md). Core chooses noticeable normal-play goals and explicit route/controls, integrates focused specialist results and provides a concise owner playtest handoff; Fidelity supplies matched actual moving views and tradeoffs, Optimization supplies measured player-level readiness/frame-pacing evidence and quality checks. Preserve existing internal delegation roles and the five separately authorized specialist chats. Research-only returns name their next smallest player-facing promotion step. No fake agent states, hidden prototypes counted as playable or unnecessary owner relay.
+All live assignments and the lead mission inherit [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md). Core chooses noticeable normal-play goals and explicit route/controls, integrates focused specialist results and provides a concise owner playtest handoff; Fidelity supplies matched actual moving views and tradeoffs, Optimization supplies measured player-level readiness/frame-pacing evidence and quality checks. Preserve existing internal delegation roles and the twelve separately authorized specialist chats. Research-only returns name their next smallest player-facing promotion step. No fake agent states, hidden prototypes counted as playable or unnecessary owner relay.
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+Use First Expedition ([guide 35](35-FIRST-EXPEDITION.md)) and expansion interfaces ([guide 43](43-EXPANSION-INTEGRATION.md)) for every current Core assignment; internal Fidelity & slice-level Optimization reviews remain under existing templates. Living Landscape and optimization campaign are separate bounded implementation tracks, not competing reviewers; twelve authorized specialist chats can begin now with negotiated roots. New owner directive is implementation expansion, not another planning project.
