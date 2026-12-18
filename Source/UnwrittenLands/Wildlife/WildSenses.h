@@ -57,7 +57,7 @@ inline Cue PlayerCue(UWorld& World,const AIsland& Land,const FWildSite& Site,dou
     // empty centre of a wide aerial circuit or an unoccupied pool as an animal.
     if (Type!=Gull && Type!=Trout)
     {
-        const double Height=Type==Rabbit ? 17. : Type==Trout ? 8. : 36.;
+        const double Height=Type==Rabbit ? 17. : 36.;
         const auto Home=At(Site.Origin+FVector(0,0,Height));
         if (Home!=Cue::None) return Home;
     }
