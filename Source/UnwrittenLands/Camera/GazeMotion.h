@@ -314,7 +314,7 @@ struct FEyeMotion
         Side = Approach(Side,Travel*Support*(1.-.26*std::abs(Across)),20.-5.*Ford,Dt);
         // Sidestepping shifts the torso before the back foot catches up.
         Balance=Approach(Balance,Travel*Across*(1.45+.6*Fast),9.,Dt);
-        Rock=Stride*Cushion*((1.2+.65*Fast)*Transfer+1.75*Grade)*(1.-.7*std::abs(Across));
+        Rock=Stride*Cushion*((1.2+.65*Fast)*Transfer+1.75*Grade);
         // A change in speed first displaces the eye relative to the body,
         // then the knees take the load. Constant speed contributes nothing.
         const double PaceNow=Speed/760.;

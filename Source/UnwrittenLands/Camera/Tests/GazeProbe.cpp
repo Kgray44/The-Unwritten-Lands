@@ -56,6 +56,15 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
             Profile->Options.Encode()!=FWayfinderOptions{}.Encode()) return false;
         if (Camera.HeadMotion!=.75f || Camera.Breathing!=.5f || Camera.Landing!=.75f ||
             Camera.EyeFov!=0.f) return false;
+        UE_LOG(LogTemp,Display,TEXT("GAZE_STRIDE v8 profile=%s"),*Step);
+        if (Step==TEXT("natural") && FParse::Param(FCommandLine::Get(),TEXT("GazeNoSway")))
+        {
+            auto Tuning=Profile->Options.Gaze;
+            Tuning.SwayPercent=Tuning.AccelPercent=Tuning.RotationPercent=0;
+            return Camera.ApplyOptions(Tuning);
+        }
+        if (Step==TEXT("trail"))
+            UE_LOG(LogTemp,Display,TEXT("GAZE_HUMAN_FOLLOW enabled"));
         if (Step==TEXT("natural") || Step==TEXT("trail")) return true;
         if (Step==TEXT("rigid")) { Camera.bProbeFixedShoulder=true; return true; }
         if (Step==TEXT("full"))

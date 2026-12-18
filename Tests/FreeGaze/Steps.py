@@ -16,6 +16,8 @@ mode=modes[0] if modes else "natural"
 third=mode in ("trail","rigid")
 inspect = "-GazeInspect" in args
 assert not inspect or mode=="full"
+quiet="-GazeNoSway" in args
+assert not quiet or mode=="natural"
 film = "-GazeFilm" in args
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
@@ -100,6 +102,14 @@ def tick(dt):
             assert abs(aim.pitch-pitch)<(2.41 if mode in ("natural","full") else .01)
             u.log(f"GAZE_CONTROL {frame} {pitch:.5f} {yaw:.5f}")
             assert abs(aim.roll)<.01
+            if quiet:
+                assert abs(aim.pitch-pitch)<.001
+                if 535<=frame<=625:
+                    # No sideways leakage from body-forward push during
+                    # the ninety-degree sidestep or when coming to rest.
+                    assert abs(yaw)<.001 and abs(delta.y)<.002,(frame,yaw,delta)
+                    if frame in (535,579,610,625):
+                        u.log(f"GAZE_SIDE_ZERO frame={frame} lateral={delta.y:.5f} pitch={aim.pitch-pitch:.5f}")
             if inspect and 420<=frame<575:
                 assert 44.99<=cam.get_fov_angle()<=90.01
                 if 470<=frame<=484:

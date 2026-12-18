@@ -517,7 +517,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
                          HeadMotion,Breathing,Landing,Pose,Velocity.X,Velocity.Y,Travel.Z,Context);
     const double Bob = StepMotion-EyeMotion.Touchdown(HeightLag,Landing);
     const FVector Drift(EyeMotion.DriftX,EyeMotion.DriftY,0.);
-    const FVector WeightShift = BodyRight*EyeMotion.Sway(LateralSway)+Drift+FacingBody*EyeMotion.Rock+
+    const FVector WeightShift = BodyRight*EyeMotion.Sway(LateralSway)+Drift+
         Across*(EyeMotion.Balance*FreeGaze::FEyeMotion::Strength(LateralSway));
     const double Height = FMath::Clamp(double(Pawn->BaseEyeHeight),0.,
         FMath::Max(0.,double(Capsule->GetScaledCapsuleHalfHeight())-2.));
@@ -543,7 +543,13 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     // Reserve the original reach for the instrument. Compose exploration
     // only over the non-optical part of the eye path, including forecasts.
     const FVector RigEye = Here + FVector::UpVector*EyeZ + Forward*Reach;
-    const double InhaleReach = EyeMotion.Inhale*.78*(1.-Down);
+    // Forward push-off must never leak into screen-side sway when the
+    // player looks across the direction of travel, including after a stop.
+    const auto StepReach = [&](const FVector& Bearing)
+    {
+        return EyeMotion.Inhale*.78+FVector::DotProduct(Bearing,FacingBody)*EyeMotion.Rock;
+    };
+    const double InhaleReach = StepReach(Forward)*(1.-Down);
     const FVector Personal = WeightShift + Forward*InhaleReach + FVector::UpVector*Bob +
         Forward*(ExploreReach-Reach+LeanRoom*Down);
     const FVector Eye = RigEye + Personal*MotionWeight;
@@ -586,7 +592,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
             {
                 const double Extension = FreeGaze::ViewReach(Reach,Direction->Pitch,Drop/76.);
                 const double Tilt = FMath::SmoothStep(52.,82.,-Direction->Pitch);
-                Shift = WeightShift + FVector::UpVector*Bob + Facing*(Extension-Reach+LeanRoom*Tilt+EyeMotion.Inhale*.78*(1.-Tilt));
+                Shift = WeightShift + FVector::UpVector*Bob + Facing*(Extension-Reach+LeanRoom*Tilt+StepReach(Facing)*(1.-Tilt));
             }
             if (Lens>0.) Glass = Direction->RotateVector(Aim.UnrotateVector(LensArm));
         }
