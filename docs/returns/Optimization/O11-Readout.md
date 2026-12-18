@@ -37,3 +37,13 @@ Generate only one patch from the original source. If testing alongside the separ
 ## 089 · Current boundary
 
 **PASS** · The [river update](O11-Sprint.md#089--separate-the-waterline-velocity-correction) changed the island header. The panel and three-file trial retain their exact 088 diff hashes. Both now require a matching water and island input set. The integration merge retains the revised observer and both reviewed island headers. All 29 focused camera, placement, key, survey and water checks passed. **NOT RUN** for the live panel, image suppression or overhead.
+
+## 090 · Solo grass and Free Gaze
+
+The integrated solo cache at `dd995fc` changed Horizon, Island and Meadow together. The historical proposal group now exercises the observer at `275f5d3`. A first combined run rejected the live readout input and five historical proposal hashes. Keep the original and readout-enabled observer digests separate. Select the expected complete patch by the verified observer file. Neither a mixed source set nor a new output hash is sufficient.
+
+At `5d7fe43` the proposal verifies the complete solo cache, roots, waterline and camera controls before emitting a UI change. At `88625df` the optional Free Gaze tracking control at `c22b2b3` also requires the matching motion and camera headers. Orbit alignment, extension and predicted views change. Treat the earlier Windward measurements as specific to their original camera inputs.
+
+**PASS** · Both prior observer alternatives passed 33 trial checks against their own historical inputs. The 090 combined rehearsal `e24caad` passed 532 current and 157 historical checks and five budget simulations. Six focused readout tests on the reviewed solo set verified both original patch digests, strict dry application and rejection of individual input changes. The proposal remains unapplied. Live drawing cost, camera transitions, suppressed photographs and packaged presentation remain **NOT RUN** on these revisions. Omit the optional UI diffs to withdraw.
+
+**PASS** · Rehearsal `c070be4` combined the same O11 comparison at `d406226`, [#51](https://github.com/Kgray44/The-Unwritten-Lands/pull/51) at `88625df`, [#50](https://github.com/Kgray44/The-Unwritten-Lands/pull/50) at `4e84ed2`, [#43](https://github.com/Kgray44/The-Unwritten-Lands/pull/43) at `9f2fef9` and the separate `c22b2b3` Free Gaze integration. All 532 current tests across 89 modules, 157 historical checks and five shared-budget simulations passed. This was a temporary text-only rehearsal. The camera changed after the four Windward runs. Repeat motion review on the intended camera revision.
