@@ -20,7 +20,8 @@ static constexpr bool HasFocusLock()
 {
     if constexpr (requires { CameraType::SupportsFocusLock; })
         return CameraType::SupportsFocusLock;
-    return false;
+    else
+        return false;
 }
 
 static FString Shortcut(const AHorizonController* PC)
