@@ -1278,3 +1278,13 @@ Runtime d58367b. Win64 Development Editor succeeded, campaign passed 520 current
 093-Edge1 and Edge2 with -MeadowReuse each recovered all 14. Zero of 160 populated arrivals later than the later stock visit in either run. 145 scans of 240, 45.879 and 45.331 ms total update, one update above 1.5 ms in each. These runs include reuse unlike the 092 bed-only comparison. No isolated speedup or guarantee of visible continuity. 093-Check adds -TurnProof and passed 107860 bed comparisons and exact order, seed and transform bits on 108 returns covering 8532 plants. Disable via -MeadowStock or roll back to 092.
 
 Separate Confluence optics probes kept 26194, 27971, 26899 and 23502 of 28830 marked boot-area pixels in Scatter, Specular, Transmit and Shadow respectively. The green artifact remains open. No global reflection or lighting reductions in normal play.
+
+## 094 · Following the creek by ear
+
+### WHAT YOU WILL NOTICE IN THE GAME
+
+Start Windward in fair weather. Follow the sound of running water from the starting area using WASD and the mouse. Stop by the boulder, turn slowly and step into the current. Listen for a gentle burble near the channel and a second, rougher sound in faster water. Look down at the submerged boots with V. Their brown leather should show through more clearly. Follow the creek to sea and stand in the rising wash, then try R in solo play and compare tree cover with the open bank. The sounds use sampled flow, ground cover and wave motion. Individual leaves and individual breakers have no separate sources. No boat or new controls.
+
+Editor PASS on 7526db24, UE 5.9 Win64, fixed 60 Hz 094-ListenB. The earlier Listen failed on mixer setup. Use -DeterministicAudio -ListenSurvey -Deterministic without benchmark for this route. Stereo master 12.99 s, no clipped samples, runnel 262/262 and riffle 254/262 polls playing. Peak gains .675 and .043 before Ambience. Riffle is subtle at this ford. Five Faces, subjective stereo localization and packaged parity remain open. Campaign passed 520 current plus 157 historical tests.
+
+Compare 092-Ford and 094-ListenB, native 2048 × 1280, WaterEdges --lace. Of 28,830 pale green pixels across three fixed boot crops, 219 still cross the threshold. Diffuse tint reduced across the creek. Some highlights remain. The rock window darkens from 126.08 to 99.16 mean luma and hard adjacent steps increase from 235 to 557. This needs review in motion. Reflection model and lighting switches unchanged. Contact survey passed 3,574 wet intervals and 13,128/13,128 signed fleck directions. This does not establish watershed conservation. No change to geography, waymarks, bindings or player assets. Roll back via 093. Package status is separate from this PIE check.
