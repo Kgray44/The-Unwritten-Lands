@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "GameFramework/Pawn.h"
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
@@ -163,6 +164,10 @@ void SWayfinderMenu::SaveNote()
         TEXT("_") + FGuid::NewGuid().ToString() + Suffix);
     if (Text.IsEmpty() || Text.Len() > 180 || Text.Contains(TEXT("\n")) || Text.Contains(TEXT("\r")))
         NoteError = TEXT("Enter one line of 1 to 180 characters.");
+    else if (NoteFrom==EFieldPage::Actions && (!ObservedBy.IsValid() || !Session->PC.IsValid() ||
+        Session->PC->GetPawn()!=ObservedBy.Get() || !Session->Island() || !Session->Island()->Ready ||
+        Session->Island()->WorldId!=ObservedWorld))
+        NoteError=TEXT("Your journey changed. The sighting was not saved.");
     else if (!IFileManager::Get().MakeDirectory(*Folder,true) ||
              !FFileHelper::SaveStringToFile(Text,*File,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
                  &IFileManager::Get(), FILEWRITE_NoReplaceExisting))

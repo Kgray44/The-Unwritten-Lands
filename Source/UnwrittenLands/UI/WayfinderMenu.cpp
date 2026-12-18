@@ -99,6 +99,11 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
         Draft=Session->Preferences->Options;
         SaveError.Reset();
     }
+    const bool ReturnToSighting=Next==EFieldPage::Actions && Page==EFieldPage::Write && NoteFrom==Next;
+    const auto PreviousSubject=ObservedSubject;
+    const FGuid PreviousWorld=ObservedWorld;
+    const auto PreviousObserver=ObservedBy;
+    if (Next==EFieldPage::Actions) ObservedSubject.Reset();
     if (Next!=EFieldPage::Confirm) Discarding=false;
     Page = Next;
     Rows.Reset();
@@ -107,6 +112,15 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     Kicker = TEXT("WINDWARD     /     ") + Session->SessionLabel();
     BuildPage();
     HasRowHints=Rows.ContainsByPredicate([](const FFieldRow& Row){ return !Row.Hint.IsEmpty() || !!Row.Check; });
+    if (ReturnToSighting)
+    {
+        // Field actions do not pause wildlife. A gesture may now occupy
+        // the old row, or a different animal may have entered the view.
+        const bool Same=ObservedSubject.IsSet() && ObservedSubject==PreviousSubject && ObservedWorld==PreviousWorld &&
+            PreviousObserver.IsValid() && ObservedBy==PreviousObserver;
+        Preferred=Same ? Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Observe wildlife");}) : INDEX_NONE;
+        if (Preferred==INDEX_NONE) Preferred=Rows.Num()-1;
+    }
     // Never inherit the index of an unrelated action as consent.
     if (Page==EFieldPage::Actions && Rows.ContainsByPredicate([](const FFieldRow& Row){return Row.RequiresConsent;}))
         Preferred=Rows.Num()-1;

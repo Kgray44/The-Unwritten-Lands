@@ -200,6 +200,10 @@ private:
     enum class ENotebook : uint8 { All, Wildlife, Weather };
     ENotebook Notebook=ENotebook::All;
     void OfferObservation();
+    // Transient target identity for safe return from a note. Never serialized.
+    TOptional<uint32> ObservedSubject;
+    FGuid ObservedWorld;
+    TWeakObjectPtr<APawn> ObservedBy;
     FString Latest;
     bool NotesReady=false, LimitedNotes=false;
     void Journal();

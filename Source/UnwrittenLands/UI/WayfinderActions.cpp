@@ -231,6 +231,9 @@ void SWayfinderMenu::OfferObservation()
     if (Wildlife && Wildlife->Observe(View.Location,View.Rotation.Vector(),Seen) &&
         Seen.World==Island->WorldId && !Seen.Species.IsNone())
     {
+        ObservedSubject=Seen.Id;
+        ObservedWorld=Seen.World;
+        ObservedBy=Walker;
         // A gull may have crossed the view before Enter. The observation
         // belongs to the instant E was pressed and grants no world action.
         const FVector Offset=Seen.Center-View.Location;
