@@ -177,7 +177,7 @@ private:
     TWeakObjectPtr<class UGameViewportClient> CanvasOwner;
     TWeakObjectPtr<class AWaymarkHUD> Suppressed;
     TWeakObjectPtr<AHorizonController> MaskOwner;
-    TWeakObjectPtr<UPrimitiveComponent> MaskedBody;
+    TWeakObjectPtr<AActor> MaskedBody;
     uint64 FinderFrame=0;
     void BeginFinderFrame();
     void EndFinderFrame();

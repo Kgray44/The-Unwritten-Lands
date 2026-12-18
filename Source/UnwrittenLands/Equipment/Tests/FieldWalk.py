@@ -52,7 +52,7 @@ def route(world,pc,pawn,kit):
         right = (local("hand_r")-settings.get_editor_property("right_grip")).length()
         # Distances to authored landmarks in FieldInstrument.py. These last
         # two are bone proxies only, not skin collision or fingertip contact.
-        button = (local("index_03_r")-u.Vector(2.31,5.67,4.05)).length()
+        button = (local("index_03_r")-settings.get_editor_property("shutter_cm")).length()
         if stage in ("held","eye"):
             joints = [local(f"index_0{i}_r") for i in range(1,4)]
             u.log(f"FIELD_INDEX {stage} root={joints[0]} middle={joints[1]} end={joints[2]}")
@@ -212,6 +212,18 @@ def route(world,pc,pawn,kit):
             u.log(f"FIELD_GRIP {side} wristCm={delta:.2f}")
         grip("held")
         yield from evidence()
+        if not first and "-FieldProfile" in args:
+            assert pc.local_walk_state().solo and "-FreeGaze" in args and "-FieldEvidence" in args
+            # Existing third-person view only. Check the shutter from the right.
+            prior = pc.get_control_rotation()
+            pc.set_control_rotation(u.Rotator(roll=0,pitch=-7,yaw=-112))
+            yield .85
+            check(2,False)
+            u.log("FIELD_PROFILE right")
+            yield from evidence()
+            pc.set_control_rotation(prior)
+            yield .85
+            check(2,False)
         key("RightMouseButton",True)
         if "-FieldGripAudit" in args:
             for _ in range(6):

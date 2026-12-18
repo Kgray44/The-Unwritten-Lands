@@ -3,7 +3,6 @@
 #include "FieldMeter.h"
 #endif
 #include "../Horizon.h"
-#include "../Character/ExplorerGear.h"
 #include "../UI/WayfinderPreferences.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/Canvas.h"
@@ -203,18 +202,15 @@ void UFieldCamera::BeginFinderFrame()
     EndFinderFrame();
     auto* PC=Driver.Get();
     if (!PC || !Looking() || !CanvasOwner.IsValid() || PC->GetGameInstance()->GetLocalPlayers().Num()!=1) return;
-    // The first-person garment and hands are separate owner-only components.
-    // Hide only the local near mesh for the draw. V can recreate it.
+    // The wide lens can see the owner's separate sleeves and accessories.
+    // Mask the photographer for this local draw only, preserving any mask
+    // another system already owns and all other players' views.
     if (PC->GetPawn()!=GetOwner() || PC->GetViewTarget()!=GetOwner()) return;
-    if (const auto* Gear=GetOwner()->FindComponentByClass<UExplorerGear>(); Gear && IsValid(Gear->NearBody))
+    if (!PC->HiddenActors.Contains(GetOwner()))
     {
-        const TWeakObjectPtr<UPrimitiveComponent> Near(Gear->NearBody.Get());
-        if (!PC->HiddenPrimitiveComponents.Contains(Near))
-        {
-            PC->HiddenPrimitiveComponents.Add(Near);
-            MaskedBody=Near;
-            MaskOwner=PC;
-        }
+        PC->HiddenActors.Add(GetOwner());
+        MaskedBody=GetOwner();
+        MaskOwner=PC;
     }
     FinderFrame=GFrameCounter;
     if (FPlatformTime::Seconds()>=NextHint)
@@ -232,7 +228,8 @@ void UFieldCamera::BeginFinderFrame()
 
 void UFieldCamera::EndFinderFrame()
 {
-    if (auto* PC=MaskOwner.Get()) PC->HiddenPrimitiveComponents.RemoveSingle(MaskedBody);
+    if (auto* PC=MaskOwner.Get(); PC && MaskedBody.IsValid())
+        PC->HiddenActors.RemoveSingle(MaskedBody.Get());
     MaskedBody.Reset();
     MaskOwner.Reset();
     if (Suppressed.IsValid()) Suppressed->CleanView=false;

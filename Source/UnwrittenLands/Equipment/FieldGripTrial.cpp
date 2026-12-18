@@ -71,21 +71,29 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
         const auto Button=Camera.TransformPosition(Kit->Definition->ShutterCm);
         const auto Up=Camera.GetUnitAxis(EAxis::Z);
         const auto Pad=Button+Up*.65;
+        // The unmodified palm parks the first knuckle just 2 cm from
+        // the shutter. Let the wrist rotate outward around the fixed
+        // grip so the finger can reach across rather than fold upward.
+        const float Close=FMath::SmoothStep(.5f,1.f,Weight);
+        const auto Palm=Camera.TransformVectorNoScale({5.5,.35,7.});
+        const auto Base=Position(Root)-Position(C);
+        if (Base.SizeSquared()<1. || FVector::DotProduct(Base,Palm)<=0.) return;
+        Turn(C,Root,FQuat::Slerp(FQuat::Identity,FQuat::FindBetweenVectors(Base,Palm),Close).RotateVector(Base));
         const auto Knuckle=Position(Root);
         const double First=(Position(Middle)-Knuckle).Size(),Second=(Position(End)-Position(Middle)).Size();
         if (First<.5 || Second<.5 || Pad.ContainsNaN()) return;
         const auto Across=FVector::VectorPlaneProject(Pad-Knuckle,Up).GetSafeNormal();
-        const auto Joint=Pad-Across*1.25+Up*1.1;
+        const auto Joint=Pad-Across*1.3+Up*.86;
         const auto Span=Joint-Knuckle;
         if (Span.SizeSquared()<.25 || Span.Size()>First+Second+3.) return;
         const auto Axis=Span.GetSafeNormal();
         const auto Arch=FVector::VectorPlaneProject(Up,Axis).GetSafeNormal();
         if (Arch.IsNearlyZero()) return;
-        // Avoid a folded-back joint when the button is close.
-        const double Length=FMath::Clamp(Span.Size(),FMath::Sqrt(First*First+Second*Second),First+Second-.01);
+        // Allow up to 105 degrees of flexion at the middle joint.
+        const double Min2=First*First+Second*Second+2.*First*Second*FMath::Cos(FMath::DegreesToRadians(105.));
+        const double Length=FMath::Clamp(Span.Size(),FMath::Sqrt(Min2),First+Second-.01);
         const double Advance=(First*First-Second*Second+Length*Length)/(2.*Length);
         const auto Bend=Axis*Advance+Arch*FMath::Sqrt(FMath::Max(0.,First*First-Advance*Advance));
-        const float Close=FMath::SmoothStep(.5f,1.f,Weight);
         // Use only the three validated phalanges of the trial skeleton.
         // No second scan through every required bone for each joint.
         auto BendFinger=[&](int32 Parent,int32 Child,const FVector& Direction)
