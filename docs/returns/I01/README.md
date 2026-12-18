@@ -1,6 +1,6 @@
 # Wayfinder · Front Door and field book
 
-**Pending Core integration** · [Keyboard focus restoration](#keyboard-focus-restoration) at 828ae9e follows the 037 integration. The historical trials below predate this change.
+**Current work** · [Field actions, private photo collections and joint playtest](Discovery.md) follow the 093 baseline. [Keyboard focus restoration](#keyboard-focus-restoration) shipped through the earlier #5 integration. Historical trials below apply to the revisions named.
 
 The independent branch started from 39db314 with journey and sampling API 5eb6d0a. Genesis integrated the first delivery b2c7e61 (PR #3) as dc969ee. The follow-up incorporates bb334cb, the 029 and 030 coast through 2dcded7, Core's 031 admission and meadow change dc2ae6d, the 032 creek, the 033 estuary and the 034 Observatory API through 33f2cfb. It retains Core's default HUD, keybinds, field guide, wading, daylight and shoreline changes. Changes relative to that base are under `Source/UnwrittenLands/UI` and this return. No map, asset, settings file, level, saved journey, controller, worker or package changes. No new dependencies beyond the existing Engine, Slate and SlateCore modules. Native Slate, a Blueprint-editable HUD, a transient per-camera modifier and an owning local-player subsystem.
 
