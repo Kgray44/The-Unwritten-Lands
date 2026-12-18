@@ -170,6 +170,35 @@ struct FBlend
     }
 };
 
+// The photographic layer can never arrive before the body. A release and
+// immediate re-grip can otherwise put a shorter new segment ahead of the
+// original eye path. Carry its timing forward for the next reversal too.
+inline double AdvanceOptics(FBlend& Lens, const FBlend& Eye, bool Raised, double Dt,
+                            double Duration, bool Snap)
+{
+    const double Requested=Lens.Advance(Raised,Dt,Duration,Snap);
+    if (Requested<=Eye.Weight()) return Requested;
+    Lens=Eye;
+    return Lens.Weight();
+}
+
+// A missing field means "use this frame's scene", not a synthetic lens
+// default. Carry a per-field influence across a partially completed exchange.
+struct FLensField
+{
+    float Value = 0.f, Influence = 0.f;
+    bool operator==(const FLensField&) const = default;
+
+    static FLensField Mix(FLensField From, FLensField To, double T)
+    {
+        if (T<=0. || From==To) return From;
+        if (T>=1.) return To;
+        const double A=From.Influence*(1.-T), B=To.Influence*T;
+        if (!(A+B>0.)) return {};
+        return {float((A*From.Value+B*To.Value)/(A+B)),float(A+B)};
+    }
+};
+
 // Predict the non-transition motion at its observed speed. The known
 // shoulder / optical path is bounded by its destination, including on reversal.
 template<typename T>

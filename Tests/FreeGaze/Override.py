@@ -1,5 +1,5 @@
 """Use a disposable solo Windward session with -FreeGaze -GazeProbe -benchmark -fps=60.
-Require the twenty-six native GAZE_PROBE PASS records as well as the end marker.
+Require the thirty-four native GAZE_PROBE PASS records as well as the end marker.
 """
 import time
 import traceback
@@ -17,6 +17,7 @@ frame = -15
 walker = None
 before_gap = None
 returns = ([], [])
+exchange = []
 
 
 def finish(result):
@@ -96,7 +97,10 @@ def tick(dt):
         elif frame == 41:
             assert abs(angle-22) < .1
             test("renew")
+        elif frame == 42:
+            assert 22. < angle < 24., angle
         elif frame == 50:
+            assert abs(angle-36.) < .1
             test("release")
         elif frame == 85:
             assert pc.local_walk_state().first_person and gear.near_body and gap < 100
@@ -137,6 +141,29 @@ def tick(dt):
             test("release")
         elif frame == 350:
             assert abs(angle-90) < .1 and gap > 200 and not gear.near_body
+            test("acquire")
+        elif frame == 382:
+            assert abs(angle-36.) < .1 and gear.near_body
+            test("release")
+        elif 388 <= frame <= 400:
+            exchange.append((angle,cam.get_camera_location()-pawn.get_actor_location()))
+            if frame == 388:
+                assert abs(angle-44.4375) < .1
+                test("exchange")
+            if frame == 389:
+                # A token change must not apply the replacement lens at the
+                # previous lens's high weight or jump to its offset.
+                assert 0 < exchange[0][0]-angle < 2.
+                assert (exchange[0][1]-exchange[1][1]).length() < 9.
+            if frame in (392,394,395):
+                test("exchanging")
+            if frame == 400:
+                assert len(exchange)==13 and abs(angle-22.) < .01 and gear.near_body
+                assert all(-.001 <= a[0]-b[0] < 6. for a,b in zip(exchange,exchange[1:]))
+                test("exchanged")
+        elif frame == 432:
+            assert abs(angle-90.) < .1 and gap > 200 and not gear.near_body
+            test("gradeEnd")
             finish("PASS")
         frame += 1
     except Exception:

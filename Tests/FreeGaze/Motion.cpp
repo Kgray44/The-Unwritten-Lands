@@ -100,6 +100,38 @@ int main()
             }
         }
     }
+    // Re-grip before the switch finishes, including changing player intent
+    // while the lens is active. The photographic phase cannot lead the eye.
+    {
+        FBlend Eye, Instrument;
+        double BeforeEye=0., BeforeLens=0.;
+        unsigned State=823;
+        auto Next=[&](){ State=1664525u*State+1013904223u; return State; };
+        bool First=false, Held=false;
+        for (int I=0; I<50000; ++I)
+        {
+            if (Next()%5u==0u) First=!First;
+            if (Next()%7u==0u) Held=!Held;
+            const double Dt=.006+.001*(Next()%55u);
+            const double Time=.20+.05*(Next()%12u);
+            const double Body=Eye.Advance(First || Held,Dt,Time,false);
+            const double Optical=AdvanceOptics(Instrument,Eye,Held,Dt,Time,false);
+            assert(Optical>=0. && Optical<=Body && Body<=1.);
+            assert(Held ? Optical>=BeforeLens : Optical<=BeforeLens);
+            assert(First || Held ? Body>=BeforeEye : Body<=BeforeEye);
+            BeforeEye=Body;
+            BeforeLens=Optical;
+        }
+        const FLensField Daylight{1.f,1.f}, Cool{5600.f,1.f}, Warm{4300.f,1.f};
+        assert(FLensField::Mix(Cool,Warm,.5).Value==4950.f);
+        const auto Partial=FLensField::Mix(Cool,{},.75);
+        assert(Partial.Value==5600.f && Partial.Influence==.25f);
+        const auto Changed=FLensField::Mix(Partial,Warm,.5);
+        assert(Changed.Value==4560.f && Changed.Influence==.625f);
+        assert(FLensField::Mix(Daylight,{},1.)==FLensField{});
+        assert(FLensField::Mix({},Daylight,0.)==FLensField{});
+        assert(FLensField::Mix(Changed,Cool,0.)==Changed);
+    }
     // A fixed rig translates at a known velocity while the player changes
     // perspective. The next 100 ms must stop at the eye or third-person pose.
     for (int Hz : {24,30,60,90,120,165})

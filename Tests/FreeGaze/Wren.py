@@ -249,6 +249,15 @@ def tick(dt):
             u.log(f"GAZE_REVERSAL frame={frame} first_cm={change:.2f} delta_cm={delta:.2f}")
             dot = step.x*previous_step.x+step.y*previous_step.y+step.z*previous_step.z
             assert 0. < change < 32. and delta < 75. and dot < 0.
+        if settled and face == 2 and i in (27,28):
+            # Check the rest of the return too, before the second inward leg.
+            u.log(f"GAZE_RETRACE frame={frame} step_cm={change:.2f} reach={eye.length():.2f}")
+            assert step.x < 0. and 0. < change < 48.
+            if i == 28:
+                # The input for the next switch was submitted above. Check
+                # the rendered endpoint, independent of that new intent.
+                assert eye.length() > 310.
+                body(pawn, False)
         previous_step = step
         if settled and face == 4 and 22 <= i <= 31:
             assert change < 74., (frame, change)

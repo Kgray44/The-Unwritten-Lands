@@ -30,6 +30,18 @@ struct FGazeRequest
     bool operator==(const FGazeRequest&) const = default;
 };
 
+// Numeric view state only. No component, ownership token or capture state
+// is retained when a different lens is picked up during a return.
+struct FGazeLensSample
+{
+    FVector EyeOffset = FVector::ZeroVector;
+    float HorizontalFov = 50.f;
+    FreeGaze::FLensField FocusCm, FStop, ExposureEV, SensorMm, Kelvin;
+    bool operator==(const FGazeLensSample&) const = default;
+    static FGazeLensSample From(const FGazeRequest& Request);
+    static FGazeLensSample Mix(const FGazeLensSample& A, const FGazeLensSample& B, double T);
+};
+
 enum class EGazePhase : uint8 { Rejected, Accepted, Ready };
 
 struct FGazeView
@@ -148,7 +160,8 @@ private:
     FVector Ahead = FVector::ZeroVector;
     FreeGaze::FEyeMotion EyeMotion;
     double ArmCm = 325., Sprint = 0., NearBlend = 0., LeanRoom = 0.;
-    FGazeRequest RenderedOptics;
+    FGazeLensSample RenderedOptics, PriorLens;
+    FreeGaze::FBlend Exchange;
     bool bNearBody = false;
     bool bReady = false;
     bool bProjectionDirty = true;

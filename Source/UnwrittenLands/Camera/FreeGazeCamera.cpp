@@ -101,6 +101,27 @@ bool FGazeRequest::Valid() const
          OutputPixels.X<=16384 && OutputPixels.Y<=16384));
 }
 
+FGazeLensSample FGazeLensSample::From(const FGazeRequest& Request)
+{
+    const auto Field=[](const TOptional<float>& V)
+    {
+        return V ? FreeGaze::FLensField{*V,1.f} : FreeGaze::FLensField{};
+    };
+    return {Request.EyeOffset,Request.HorizontalFov,Field(Request.FocusCm),Field(Request.FStop),
+            Field(Request.ExposureEV),Field(Request.SensorMm),Field(Request.Kelvin)};
+}
+
+FGazeLensSample FGazeLensSample::Mix(const FGazeLensSample& A, const FGazeLensSample& B, double T)
+{
+    if (T>=1.) return B;
+    if (T<=0.) return A;
+    using Field=FreeGaze::FLensField;
+    return {FMath::Lerp(A.EyeOffset,B.EyeOffset,T),FMath::Lerp(A.HorizontalFov,B.HorizontalFov,float(T)),
+            Field::Mix(A.FocusCm,B.FocusCm,T),Field::Mix(A.FStop,B.FStop,T),
+            Field::Mix(A.ExposureEV,B.ExposureEV,T),Field::Mix(A.SensorMm,B.SensorMm,T),
+            Field::Mix(A.Kelvin,B.Kelvin,T)};
+}
+
 bool UFreeGazeCamera::Owns(UActorComponent* Owner, FGazeToken Token) const
 {
     return Token.Camera.Get()==this && Token.Generation==Generation &&
@@ -118,6 +139,10 @@ EGazePhase UFreeGazeCamera::Request(UActorComponent* Owner, const FGazeRequest& 
     if (bReset || !IsValid(Owner) || !Owner->IsRegistered() || Instrument.IsValid() || !Spec.Valid() ||
         !Walker.IsValid() || Walker.Get()!=ActiveWalker() || Owner->GetOwner()!=Walker.Get())
         return EGazePhase::Rejected;
+    PriorLens = RenderedOptics;
+    Exchange = {};
+    if (Raise.Weight()==0. || PriorLens==FGazeLensSample::From(Spec))
+        Exchange.Advance(true,0.,0.,true);
     Instrument = Owner;
     Out = {this, ++Generation};
     Optics = Spec;
@@ -202,6 +227,8 @@ void UFreeGazeCamera::Discontinuity()
     EyeMotion = {};
     LeanRoom = 0.;
     RenderedOptics = {};
+    PriorLens = {};
+    Exchange = {};
     Sprint = 0.;
     Intent = {};
     Last = {};
@@ -364,7 +391,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     }
     const double PriorEye = Blend.Weight(), PriorOptical = Raise.Weight();
     const double EyeWeight = Blend.Advance(First || Raised,Dt,SwitchSeconds,Snap);
-    const double OpticalWeight = Raise.Advance(Raised,Dt,SwitchSeconds,Snap);
+    const double OpticalWeight = FreeGaze::AdvanceOptics(Raise,Blend,Raised,Dt,SwitchSeconds,Snap);
     if (!bHeld || Raised || First)
     {
         Orbit.Yaw = Snap ? 0. : FreeGaze::ReturnAngle(Orbit.Yaw,Dt,RecenterRate);
@@ -443,19 +470,28 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     LeanRoom = Snap ? Room : FreeGaze::Approach(LeanRoom,Room,Room>LeanRoom ? 35. : 12.,Dt);
     const FVector Eye = Here + FVector::UpVector*EyeZ +
         Forward*(Reach+LeanRoom*Down*(1.-OpticalWeight));
-    if (Raised) RenderedOptics = Optics;
+    const bool Exchanging = Raised && Exchange.Weight()<1.;
+    const FVector PreviousLensVector = PriorOptical>0. ? Aim.RotateVector(RenderedOptics.EyeOffset) : FVector::ZeroVector;
+    // Only a new token with different optics needs an exchange. Live zoom
+    // and focus updates on the incumbent instrument remain immediate.
+    const double ExchangeSeconds = FMath::Min(.12,double(SwitchSeconds));
+    if (Raised)
+    {
+        const double T = Exchange.Advance(true,Dt,ExchangeSeconds,Snap);
+        RenderedOptics = FGazeLensSample::Mix(PriorLens,FGazeLensSample::From(Optics),T);
+    }
     // Pass to the chosen side of the head, so the face leaves through
     // the edge of the frame before the owner-only clothing takes over.
     const FVector Across = FRotator(0.,Aim.Yaw,0.).RotateVector(FVector::RightVector);
-    const FVector LensVector = Aim.RotateVector(RenderedOptics.EyeOffset);
-    const auto PathAt = [&](double Body, double Lens)
+    const FVector LensVector = OpticalWeight>0. ? Aim.RotateVector(RenderedOptics.EyeOffset) : FVector::ZeroVector;
+    const auto PathAt = [&](double Body, double Lens, const FVector& LensArm)
     {
         const FVector ArmPose = Aim.Pitch>0. && Body!=EyeWeight ? ThirdAt(Body) : Third;
         return FMath::Lerp(ArmPose,Eye,Body) +
-            Across*FreeGaze::ShoulderArc(Body,ShoulderCm) + LensVector*Lens +
+            Across*FreeGaze::ShoulderArc(Body,ShoulderCm) + LensArm*Lens +
             FVector::UpVector*(72.*Body*(1.-Body));
     };
-    const FVector Target = PathAt(EyeWeight,OpticalWeight);
+    const FVector Target = PathAt(EyeWeight,OpticalWeight,LensVector);
     // The existing arm provides the stock fallback. Its straight-back result
     // cannot certify the offset shoulder, raised eye or a free-look ray.
     FHitResult Hit;
@@ -539,53 +575,58 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const double Normal = Submitted ? BaseFov : 90.;
     const double Framing = Normal*UserFov/90.;
     const double EyeScale = !Modal && EyeFov>=65.f && EyeFov<=110.f ? EyeFov/Framing : 1.;
-    const auto LensAt = [&](double BaseView, double Run, double Body, double Lens)
+    const auto LensAt = [&](double BaseView, double Run, double Body, double Lens, float LensFov)
     {
         const double Multiplier = FMath::Lerp(1.+Run*SprintDegrees/Framing,EyeScale,Body);
-        return float(FMath::Lerp(FMath::Clamp(BaseView*Multiplier,5.,120.),double(RenderedOptics.HorizontalFov),Lens));
+        return float(FMath::Lerp(FMath::Clamp(BaseView*Multiplier,5.,120.),double(LensFov),Lens));
     };
     const double BaseView = View.FOV;
-    View.FOV = LensAt(BaseView,Sprint,EyeWeight,OpticalWeight);
+    View.FOV = LensAt(BaseView,Sprint,EyeWeight,OpticalWeight,RenderedOptics.HorizontalFov);
     if (OpticalWeight>0.)
     {
         // Only the numeric lens values carry through the return. Ownership
         // and capture readiness end immediately, even on component teardown.
         View.AspectRatioAxisConstraint = AspectRatio_MaintainXFOV;
         const auto& Grade = RenderedOptics;
-        const bool Graded = Grade.FocusCm || Grade.FStop || Grade.ExposureEV || Grade.SensorMm || Grade.Kelvin;
-        auto ApplyLens = [&](FPostProcessSettings& Post)
+        // A missing field blends out to the live scene. Fields sharing a
+        // weight use one layer, as on the normal photographic path.
+        TArray<float,TInlineAllocator<5>> Amounts;
+        for (float Amount : {Grade.SensorMm.Influence,Grade.Kelvin.Influence,Grade.FocusCm.Influence,
+                             Grade.FStop.Influence,Grade.ExposureEV.Influence})
+            if (Amount>0.f) Amounts.AddUnique(Amount);
+        auto ApplyLens = [&](FPostProcessSettings& Post, float Amount)
         {
-            if (Grade.SensorMm) { Post.bOverride_DepthOfFieldSensorWidth=true; Post.DepthOfFieldSensorWidth=*Grade.SensorMm; }
-            if (Grade.Kelvin) { Post.bOverride_WhiteTemp=true; Post.WhiteTemp=*Grade.Kelvin; }
-            if (Grade.FocusCm) { Post.bOverride_DepthOfFieldFocalDistance=true; Post.DepthOfFieldFocalDistance=*Grade.FocusCm; }
-            if (Grade.FStop)
+            if (Grade.SensorMm.Influence==Amount) { Post.bOverride_DepthOfFieldSensorWidth=true; Post.DepthOfFieldSensorWidth=Grade.SensorMm.Value; }
+            if (Grade.Kelvin.Influence==Amount) { Post.bOverride_WhiteTemp=true; Post.WhiteTemp=Grade.Kelvin.Value; }
+            if (Grade.FocusCm.Influence==Amount) { Post.bOverride_DepthOfFieldFocalDistance=true; Post.DepthOfFieldFocalDistance=Grade.FocusCm.Value; }
+            if (Grade.FStop.Influence==Amount)
             {
                 Post.bOverride_DepthOfFieldMinFstop = true;
                 Post.DepthOfFieldMinFstop = 1.8f;
                 Post.bOverride_DepthOfFieldFstop = true;
-                Post.DepthOfFieldFstop = *Grade.FStop;
+                Post.DepthOfFieldFstop = Grade.FStop.Value;
             }
-            if (Grade.ExposureEV)
+            if (Grade.ExposureEV.Influence==Amount)
             {
                 // Read today's local daylight compensation, not the one
                 // when the camera was raised. Never write back to Wayfinder.
                 Post.bOverride_AutoExposureBias = true;
-                Post.AutoExposureBias = View.PostProcessSettings.AutoExposureBias+*Grade.ExposureEV;
+                Post.AutoExposureBias = View.PostProcessSettings.AutoExposureBias+Grade.ExposureEV.Value;
             }
         };
-        if (Graded && OpticalWeight==1.)
+        for (float Amount : Amounts)
         {
-            // Keep the settled photographic view available in the camera cache.
-            ApplyLens(View.PostProcessSettings);
-            View.PostProcessBlendWeight = 1.f;
-        }
-        else if (Graded)
-        {
-            // Override only requested fields after volumes and the main view.
-            // The manager clears its per-view blend list before each solve.
-            FPostProcessSettings GradeLayer;
-            ApplyLens(GradeLayer);
-            CameraOwner->AddCachedPPBlend(GradeLayer,float(OpticalWeight),VTBlendOrder_Override);
+            if (OpticalWeight==1. && Amount==1.f)
+            {
+                ApplyLens(View.PostProcessSettings,Amount);
+                View.PostProcessBlendWeight = 1.f;
+            }
+            else
+            {
+                FPostProcessSettings GradeLayer;
+                ApplyLens(GradeLayer,Amount);
+                CameraOwner->AddCachedPPBlend(GradeLayer,float(OpticalWeight)*Amount,VTBlendOrder_Override);
+            }
         }
     }
 
@@ -652,10 +693,10 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
 
     const FGazeView Before = Last;
     Last = {View.Location, Aim, View.FOV, GFrameCounter, Length < Wanted-.01};
-    bReady = Raised && !Last.bObstructed && OpticalWeight==1. && EyeWeight==1.;
+    bReady = Raised && !Last.bObstructed && OpticalWeight==1. && EyeWeight==1. && Exchange.Weight()==1.;
     Intent = {};
     Intent.Current = Intent.Predicted = Last;
-    Intent.Destination = First || Raised ? Eye+(Raised ? LensVector : FVector::ZeroVector) :
+    Intent.Destination = First || Raised ? Eye+(Raised ? Aim.RotateVector(Optics.EyeOffset) : FVector::ZeroVector) :
         (Aim.Pitch>0. && EyeWeight>0. ? ThirdAt(0.) : Third);
     Intent.EyeWeight = float(EyeWeight);
     Intent.bEquipment = Raised;
@@ -676,14 +717,23 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         auto FutureEye = Blend;
         auto FutureOptics = Raise;
         const double NextEye = FutureEye.Advance(First || Raised,Horizon,SwitchSeconds,Snap);
-        const double NextOptical = FutureOptics.Advance(Raised,Horizon,SwitchSeconds,Snap);
+        const double NextOptical = FreeGaze::AdvanceOptics(FutureOptics,FutureEye,Raised,Horizon,SwitchSeconds,Snap);
+        FVector FutureLensVector = LensVector;
+        float FutureFov = RenderedOptics.HorizontalFov;
+        if (Exchanging)
+        {
+            auto Forecast = Exchange;
+            const double T = Forecast.Advance(true,Horizon,ExchangeSeconds,Snap);
+            FutureLensVector = Aim.RotateVector(FMath::Lerp(PriorLens.EyeOffset,Optics.EyeOffset,T));
+            FutureFov = FMath::Lerp(PriorLens.HorizontalFov,Optics.HorizontalFov,float(T));
+        }
         if (!Last.bObstructed && !Before.bObstructed)
         {
             const FVector Step = Last.Location-Before.Location;
-            const bool Changing = PriorEye!=EyeWeight || PriorOptical!=OpticalWeight ||
+            const bool Changing = Exchanging || PriorEye!=EyeWeight || PriorOptical!=OpticalWeight ||
                 NextEye!=EyeWeight || NextOptical!=OpticalWeight;
-            const FVector Shift = Changing ? FreeGaze::ForecastShift(Step,PathAt(PriorEye,PriorOptical),
-                Target,PathAt(NextEye,NextOptical),Horizon/Dt) : Step*(Horizon/Dt);
+            const FVector Shift = Changing ? FreeGaze::ForecastShift(Step,PathAt(PriorEye,PriorOptical,PreviousLensVector),
+                Target,PathAt(NextEye,NextOptical,FutureLensVector),Horizon/Dt) : Step*(Horizon/Dt);
             Intent.Predicted.Location += Shift.GetClampedToMaxSize(180.);
         }
         // Only Core supplies the authoritative inspection goal. Without
@@ -691,7 +741,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         const double PreviewInspect = FreeGaze::Approach(Inspect,InspectTarget,11.,Horizon);
         const double PreviewView = Submitted ? FMath::Clamp(IncomingFov*PreviewInspect/BaseFov,20.,120.) : BaseView;
         const double PreviewRun = Immediate || Modal ? 0. : FreeGaze::Approach(Sprint,Running,8.,Horizon);
-        Intent.Predicted.HorizontalFov = LensAt(PreviewView,PreviewRun,NextEye,NextOptical);
+        Intent.Predicted.HorizontalFov = LensAt(PreviewView,PreviewRun,NextEye,NextOptical,FutureFov);
     }
     if (PriorOptical>0. && OpticalWeight==0.) RenderedOptics = {};
     bProjectionDirty = false;
