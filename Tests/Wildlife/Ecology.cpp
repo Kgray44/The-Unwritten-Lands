@@ -1,4 +1,7 @@
+// Unreal's Windows unity build can see the legacy empty qualifier.
+#define near
 #include "../../Source/UnwrittenLands/Wildlife/WildEcology.h"
+#undef near
 #include <cassert>
 #include <cstdio>
 #include <set>

@@ -96,12 +96,12 @@ struct Alarm
     {
         return Coast::Mix(Initial,Target,Ramp(0.,Target>Initial ? .68 : 4.6,t-Epoch));
     }
-    void Set(double now,bool near)
+    void Set(double now,bool detected)
     {
-        if (near==(Target>0.)) return;
+        if (detected==(Target>0.)) return;
         Initial=At(now);
         Epoch=now;
-        Target=near?1.:0.;
+        Target=detected?1.:0.;
     }
 };
 
