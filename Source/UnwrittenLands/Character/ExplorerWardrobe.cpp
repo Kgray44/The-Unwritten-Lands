@@ -416,6 +416,7 @@ struct FExplorerMantle
     FVector LastAnchor=FVector::ZeroVector, Wind=FVector::ZeroVector, Current=FVector::ZeroVector;
     double FloorZ=-1.e6, SeaZ=-1.e6, LastYaw=0, Remainder=0;
     bool bReset=true;
+    bool bFitPack=false;
     FVector PriorCenter=FVector::ZeroVector;
     double PriorYaw=0;
 
@@ -877,6 +878,11 @@ struct FExplorerMantle
             Input.SeamSin=std::sin(Angle);
             Input.FitSleeves(LastArms,Arms,Alpha);
             Input.FollowSleeves(Fabric::Step,bRestart && i==0);
+            if (bFitPack)
+            {
+                if (!bRestart) Sheet.FitPack(Input);
+                bFitPack=false;
+            }
             Sheet.Advance(Input,bRestart && i==0);
 #if WITH_EDITOR
             if (bObserve) WatchStart(Body,i==0 ? Restart : nullptr);
@@ -1117,10 +1123,9 @@ void UExplorerWardrobe::RefreshTrailPack()
     const bool Mounted=Gear.IsValid() && IsValid(Gear->Pack) && Gear->Pack->IsRegistered();
     if (Mounted==Mantle->Input.Pack) return;
     Mantle->Input.Pack=Mounted;
-    // A newly mounted pack may straddle a trailing fold. Refit once
-    // without velocity from the old configuration. On removal the
-    // released fabric already has a valid pose and falls freely.
-    if (Mounted) Mantle->bReset=true;
+    // Use the next substep's fitted coat and arms. Removing the
+    // pack before that step cancels the pending correction.
+    Mantle->bFitPack=Mounted;
 }
 
 void UExplorerWardrobe::ApplyClothes(uint8 Worn)

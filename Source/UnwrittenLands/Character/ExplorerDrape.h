@@ -320,7 +320,7 @@ struct Cloth
 
     // A one-sided back surface stops the cloth wrapping through the body on
     // a reversal. Two tapered leg guards follow animation independently.
-    static void Project(Point& p, const Frame& f, float sleeveBack=std::numeric_limits<float>::lowest())
+    static void Project(Point& p, const Frame& f, float sleeveBack=std::numeric_limits<float>::lowest(),float depth=0.f)
     {
         p.z=std::max(p.z,f.Floor+2);
         const float hips=std::clamp(-p.z/std::max(22.f,-f.Hips.z),0.f,1.f);
@@ -338,9 +338,11 @@ struct Cloth
             limit=std::min(limit,back+flare*(f.Hips.x-26.f+6.f*offset*offset-back));
         // An optional loaded pack sits over the cape. Hold the upper cloth
         // against the back and release it just below the leather bottom.
-        if (f.Pack && p.z > f.Hips.z+2 && std::abs(p.y)<18)
+        if (f.Pack && depth<75.f && p.z > f.Hips.z+2 && std::abs(p.y)<18)
         {
-            const float release=std::max(0.f,f.Hips.z+13-p.z);
+            // The material overhanging the pack can turn up in a
+            // headwind. Release it with the remaining free length.
+            const float release=std::max(0.f,f.Hips.z+13-p.z)+std::max(0.f,depth-49.f)*1.55f;
             p.x=std::max(p.x,back-2.f-release);
         }
         if (p.z<f.Hips.z+10)
@@ -427,12 +429,29 @@ struct Cloth
             SeparateLayers(surface,nullptr,f,f.SleeveBack());
     }
 
+    // Imposing the pack constraint is a change in available space.
+    // Move both Verlet samples together only inside the loaded panel.
+    // Preserve the free skirt, wake phase, moisture and previous momentum.
+    void FitPack(const Frame& f)
+    {
+        if (!f.Pack) return;
+        const float bound=f.SleeveBack();
+        for (int k=W;k<N;++k)
+        {
+            Point& p=Position[k];
+            if (p.z<=f.Hips.z+2.f || std::abs(p.y)>=18.f) continue;
+            const Point before=p;
+            Project(p,f,bound,-Rest[k].z);
+            Previous[k]=Previous[k]+(p-before);
+        }
+    }
+
     void SeparateFolds(const Frame& f,float sleeveBack)
     {
         SeparateLayers(Position,Previous.data(),f,sleeveBack);
     }
 
-    static void SeparateLayers(Grid& surface,Point* prior,const Frame& f,float sleeveBack)
+    void SeparateLayers(Grid& surface,Point* prior,const Frame& f,float sleeveBack) const
     {
         // Project each strip only where a triangle threatens to go
         // edge-on in this tilted plane. The upper row is already final.
@@ -444,7 +463,7 @@ struct Cloth
             for (int i=0;i<W;++i)
             {
                 row[i].z=std::max(row[i].z,f.Floor+2.f);
-                if (Unstack(row[i],upper[i],f.Floor+2.f)) Project(row[i],f,sleeveBack);
+                if (Unstack(row[i],upper[i],f.Floor+2.f)) Project(row[i],f,sleeveBack,-Rest[base+i].z);
                 if (f.Pack) ClearPackFold(row[i],upper[i]);
             }
             for (int pass=0;pass<3;++pass)
@@ -469,7 +488,7 @@ struct Cloth
                     Point& p=row[i];
                     const Point before=p;
                     p.y=upper[i].y+shear*(p.y-upper[i].y);
-                    Project(p,f,sleeveBack);
+                    Project(p,f,sleeveBack,-Rest[base+i].z);
                     if (f.Pack) ClearPackFold(p,upper[i]);
                     if (prior) prior[base+i]=prior[base+i]+(p-before);
                 }
@@ -581,7 +600,7 @@ struct Cloth
                     Unstack(Position[k],Position[k-W],f.Floor+2.f);
                 }
                 const float unfolded=Position[k].x;
-                Project(Position[k],f,sleeveBack);
+                Project(Position[k],f,sleeveBack,-Rest[k].z);
                 if (f.Aerodynamics && pass==3)
                 {
                     // Layer separation is not a moving elbow. Remove

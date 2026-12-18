@@ -17,6 +17,8 @@ done=False
 last=None
 deadline=time.monotonic()+125.
 captures=[]
+hem_steps=[]
+last_hem=None
 
 
 def finish(result):
@@ -29,7 +31,7 @@ def finish(result):
 
 
 def tick(_):
-    global done,last,frame,walker,pieces,canvas,component,steps,base,origin
+    global done,last,frame,walker,pieces,canvas,component,steps,base,origin,last_hem
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -68,10 +70,16 @@ def tick(_):
         last=now
         assert p==walker and p.capsule_component.get_scaled_capsule_half_height()==base
         assert pieces==(dress.portrait,dress.tunic,dress.boots,dress.cloak)
+        if 501<=frame<=516:
+            if last_hem is not None:
+                hem_steps.append((dress.hem-last_hem).length())
+            last_hem=dress.hem.copy()
         if frame in (15,77,176,312,352,442,507,543):
             equip=frame in (15,176,352,507)
             weather=gear.fabric_wetness,dress.hem_wetness,dress.shoulder_wetness
+            begin=time.perf_counter()
             assert gear.set_trail_pack(equip)
+            duration_ms=1000.*(time.perf_counter()-begin)
             component=gear.pack
             assert gear.set_trail_pack(equip) and component==gear.pack
             assert dress.has_pack_contact()==equip
@@ -81,12 +89,13 @@ def tick(_):
                 assert isinstance(canvas,u.MaterialInstanceDynamic)
                 assert canvas.get_editor_property("parent").get_name()=="M_TrailCanvas"
                 assert str(component.get_attach_socket_name())=="spine_03"
+                assert component.get_editor_property("cast_hidden_shadow")
                 assert component.get_collision_enabled()==u.CollisionEnabled.NO_COLLISION
                 assert component.get_editor_property("static_mesh").get_name()=="SM_TrailPack"
                 assert component.get_editor_property("owner_no_see")==p.mesh.get_editor_property("owner_no_see")
             else:
                 assert not gear.pack
-            u.log(f"EMBODY_PACK_CHANGE f={frame} on={equip} seated={pose.seated_amount()} moisture={weather}")
+            u.log(f"EMBODY_PACK_CHANGE f={frame} on={equip} seated={pose.seated_amount()} moisture={weather} wall_ms={duration_ms:.4f}")
         if frame==92:
             assert act.request_sit()
         if frame==206:
@@ -99,7 +108,7 @@ def tick(_):
             assert gear.pack.get_editor_property("owner_no_see")==pc.local_walk_state().first_person
         if frame in (410,518):
             u.SystemLibrary.execute_console_command(world,"Input."+("+" if frame==410 else "-")+"key W",pc)
-        if frame in (13,62,89,167,198,251,301,358,408,441,476,517,578):
+        if frame in (13,62,89,167,198,251,301,358,408,441,476,506,507,508,509,510,517,578):
             parts=[item for item in p.get_components_by_class(u.StaticMeshComponent)
                    if item.get_editor_property("static_mesh") and
                    item.get_editor_property("static_mesh").get_name()=="SM_TrailPack"]
@@ -115,6 +124,15 @@ def tick(_):
         if frame==590:
             assert (p.get_actor_location()-origin).length()>220.
             assert dress.cloth_steps>steps and not gear.pack and not dress.has_pack_contact()
+            assert len(hem_steps)==15 and all(math.isfinite(x) for x in hem_steps)
+            u.log(f"EMBODY_PACK_RUN hem_steps_cm={hem_steps}")
+            # The standalone fixture owns this specific actor. End play
+            # with the item mounted and check the component survives no longer.
+            assert gear.set_trail_pack(True) and dress.has_pack_contact()
+            old=gear.pack
+            gear.destroy_component(p)
+            assert not dress.has_pack_contact()
+            assert old not in p.get_components_by_class(u.StaticMeshComponent)
             return finish("PASS")
         frame+=1
     except Exception:

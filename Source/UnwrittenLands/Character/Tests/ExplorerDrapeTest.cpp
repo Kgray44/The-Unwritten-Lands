@@ -49,6 +49,54 @@ int main()
         for(int i=0;i<450;++i) cloth.Advance(f);
         return cloth.Position[Hem];
     };
+    {
+        int corrected=0;
+        float worstReset=0.f, worstFit=0.f, peakStep=0.f, velocityError=0.f;
+        for (float wind : {-620.f,0.f,575.f})
+        for (float wet : {0.f,.5f,1.f})
+        for (float speed : {0.f,430.f,760.f})
+        {
+            Frame load;
+            load.Wind={wind,210.f,0.f};
+            load.Velocity.x=speed;
+            load.Gust=.64f;
+            load.HemGust=.87f;
+            cloth.Fit(116,86,wet);
+            for (int i=0;i<125;++i) cloth.Advance(load,i==0);
+            const auto old=cloth.Position, prev=cloth.Previous;
+            const float travel=cloth.TravelPhase,eddy=cloth.EddyPhase;
+            cloth.FitPack(load);
+            assert(!std::memcmp(&old,&cloth.Position,sizeof(old)));
+            load.Pack=true;
+            cloth.FitPack(load);
+            assert(travel==cloth.TravelPhase && eddy==cloth.EddyPhase);
+            for (int k=0;k<Cloth::N;++k)
+            {
+                const auto p=cloth.Position[k];
+                const float shift=(p-old[k]).Square();
+                if (shift>0.f) ++corrected;
+                if (k<Cloth::W || old[k].z<=load.Hips.z+2.f || std::abs(old[k].y)>=18.f)
+                    assert(shift==0.f);
+                const auto loss=(p-cloth.Previous[k])-(old[k]-prev[k]);
+                velocityError=std::max(velocityError,std::sqrt(loss.Square()));
+                assert(loss.Square()<1.e-8f && cloth.Moisture[k]==wet);
+            }
+            worstReset=std::max(worstReset,std::sqrt((old[Hem]-cloth.Rest[Hem]).Square()));
+            worstFit=std::max(worstFit,std::sqrt((old[Hem]-cloth.Position[Hem]).Square()));
+            for (int i=0;i<60;++i)
+            {
+                if (i==30) load.Pack=false;
+                const Point prior=cloth.Position[Hem];
+                cloth.Advance(load);
+                const float step=std::sqrt((prior-cloth.Position[Hem]).Square());
+                assert(std::isfinite(step) && step<20.f);
+                peakStep=std::max(peakStep,step);
+            }
+        }
+        assert(corrected>0 && worstFit==0.f && worstReset>1.f);
+        std::printf("PACK_CHANGE PASS 27 loads corrected=%d max_instant_hem_cm reset=%.3f fit=%.3f max_hem_step_cm=%.3f max_verlet_delta_error_cm=%.8f\n",
+            corrected,worstReset,worstFit,peakStep,velocityError);
+    }
     // A cold fit over a bent hip can move the points by >15 cm during
     // projection. That displacement must not enter the next velocity.
     {

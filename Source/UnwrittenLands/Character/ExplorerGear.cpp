@@ -74,6 +74,7 @@ bool UExplorerGear::MountTrailPack(UStaticMesh* Item, const FVector& Centre)
     Mounted->SetCullDistance(6000.f);
     Mounted->SetupAttachment(Body, Attachment);
     Mounted->SetRelativeTransform(Fit);
+    Mounted->SetCastHiddenShadow(true);
     Mounted->SetOwnerNoSee(Body->bOwnerNoSee);
     Mounted->SetStaticMesh(Item);
     Mounted->RegisterComponent();
@@ -118,6 +119,11 @@ bool UExplorerGear::SetTrailPack(bool bEquipped)
         return true;
     }
     RemoveTrailPack();
+    // Reject invalid mount requests before any possible asset load.
+    auto* Walker=Cast<ACharacter>(GetOwner());
+    auto* Body=Walker ? Walker->GetMesh() : nullptr;
+    if (!IsValid(Body) || !Body->IsRegistered() || !Body->GetSkeletalMeshAsset() ||
+        Body->GetBoneIndex(Attachment)==INDEX_NONE) return false;
     // The normal island does not create or load this optional prop at spawn.
     // Use only the original trail pack or the gear's authored override.
     UStaticMesh* Item=PackMesh.Get();
