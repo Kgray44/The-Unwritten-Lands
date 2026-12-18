@@ -14,7 +14,7 @@ def track(text,ahead):
         raise ValueError("Windward world mismatch")
     flags,=re.findall(r"^LogInit: Command Line: (.*)$",text,re.M)
     flags=set(flags.lower().split())
-    if not {"-freegaze","-gazeglance","-benchmark","-fps=60","-deterministic"}<=flags or (
+    if not {"-freegaze","-gazeprobe","-gazeglance","-benchmark","-fps=60","-deterministic"}<=flags or (
         "-gazeahead" in flags)!=ahead:
         raise ValueError("Incorrect session")
     expected=180 if "-gazefilm" in flags else 0
