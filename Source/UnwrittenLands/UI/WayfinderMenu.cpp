@@ -229,7 +229,7 @@ void SWayfinderMenu::BuildPage()
     {
         Title = TEXT("Explorer’s Journal");
         Kicker = TEXT("WINDWARD     /     PRIVATE");
-        Add(TEXT("Field notes"), [this]{ NotesOffset = 0; Show(EFieldPage::Notes); }, TEXT("Private"));
+        Add(TEXT("Field notes"), [this]{ Notebook=ENotebook::All; NotesOffset = 0; Show(EFieldPage::Notes); }, TEXT("Private"));
         Rows.Last().Hint=TEXT("Write about a place you found or revisit an earlier entry. Your notes stay on this device.");
         Add(TEXT("Photographs"), [this]{ ScanPhotographs=true; PrintOffset=0; Show(EFieldPage::Album); }, TEXT("Local"));
         Rows.Last().Hint=TEXT("Browse photographs, keep favorites, organize albums or export a clean image.");

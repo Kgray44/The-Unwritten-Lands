@@ -1244,6 +1244,8 @@ bool AWayfinderHUD::ReviewStep(float)
         case 8:
             if (!Focused(EFieldPage::Notes, TEXT("Write a note")) || Menu->Rows.Num() < 3) return Fail();
             Key(EKeys::Down);
+            if (Focused(EFieldPage::Notes,TEXT("Notebook"))) Key(EKeys::Down);
+            if (Menu->LatestEntry().IsEmpty() || Menu->Rows[Menu->Focus].Label.Left(24)!=Menu->LatestEntry().Left(24)) return Fail();
             Key(EKeys::Enter);
             if (!Focused(EFieldPage::Read, TEXT("Copy into new entry"))) return Fail();
             break;
@@ -1252,7 +1254,8 @@ bool AWayfinderHUD::ReviewStep(float)
             Key(EKeys::Enter);
             if (!Go(TEXT("Cancel")) || !Focused(EFieldPage::Read, TEXT("Copy into new entry"))) return Fail();
             Key(EKeys::Escape);
-            if (!At(EFieldPage::Notes) || !Menu->HasReviewFocus(1)) return Fail();
+            if (!At(EFieldPage::Notes) || !Menu->HasReviewFocus(Menu->Focus) ||
+                Menu->Rows[Menu->Focus].Label.Left(24)!=Menu->LatestEntry().Left(24)) return Fail();
             Key(EKeys::Escape); Key(EKeys::Escape);
             if (!At(EFieldPage::Home) || !Go(TEXT("Settings")) || !Go(TEXT("Developer")) ||
                 !Go(TEXT("Weather controls")) || !Go(TEXT("Passing showers")) ||

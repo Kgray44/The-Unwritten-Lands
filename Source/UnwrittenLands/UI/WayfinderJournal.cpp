@@ -108,12 +108,22 @@ void SWayfinderMenu::ReadNotes()
         if (Stop->load()) return;
         Sort();
         FString Last=Names.IsEmpty() ? FString() : FieldJournal::ReadLatest(Folder,Names[0]);
-        AsyncTask(ENamedThreads::GameThread,[Weak,Stop,Version,Limited,Last=MoveTemp(Last),Names=MoveTemp(Names)]() mutable {
+        TArray<int32> Wildlife,Weather;
+        for (int32 I=0;I<Names.Num();++I)
+        {
+            if (Stop->load()) return;
+            if (Names[I].EndsWith(TEXT(".wildlife.txt"))) Wildlife.Add(I);
+            else if (Names[I].EndsWith(TEXT(".conditions.txt"))) Weather.Add(I);
+        }
+        AsyncTask(ENamedThreads::GameThread,[Weak,Stop,Version,Limited,Last=MoveTemp(Last),Names=MoveTemp(Names),
+            Wildlife=MoveTemp(Wildlife),Weather=MoveTemp(Weather)]() mutable {
             auto Menu=Weak.Pin();
             if (!Menu || Stop->load() || Menu->Generation!=Version || !Menu->Session->HUD.IsValid() ||
                 !Menu->Session->HUD->IsFieldMenuOpen()) return;
             Menu->ReadCancel.Reset();
             Menu->NoteFiles=MoveTemp(Names);
+            Menu->Sightings=MoveTemp(Wildlife);
+            Menu->Conditions=MoveTemp(Weather);
             Menu->Latest=MoveTemp(Last);
             Menu->NotesReady=true;
             Menu->LimitedNotes=Limited;

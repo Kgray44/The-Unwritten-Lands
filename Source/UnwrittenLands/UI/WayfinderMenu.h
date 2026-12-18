@@ -196,6 +196,10 @@ private:
     void CancelRead();
     TSharedPtr<std::atomic<bool>,ESPMode::ThreadSafe> ReadCancel;
     TArray<FString> NoteFiles;
+    TArray<int32> Sightings, Conditions;
+    enum class ENotebook : uint8 { All, Wildlife, Weather };
+    ENotebook Notebook=ENotebook::All;
+    void OfferObservation();
     FString Latest;
     bool NotesReady=false, LimitedNotes=false;
     void Journal();
