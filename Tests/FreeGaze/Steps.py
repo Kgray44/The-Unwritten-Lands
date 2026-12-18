@@ -19,6 +19,8 @@ assert not inspect or mode=="full"
 film = "-GazeFilm" in args
 crown = "-GazeCrown" in args
 assert not crown or (third and not film)
+vertical = "-GazeHeight" in args
+assert not vertical or crown
 distances = (325,270,225,190,150,325)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
@@ -114,7 +116,16 @@ def tick(dt):
             if frame==720:
                 tree_transforms(world,pawn.get_actor_location())
             if j==0:
-                cmd("FreeGaze.Check crown"+str(distance))
+                if vertical:
+                    # Test a vertical offset on this disposable PIE modifier.
+                    # Keep the original arm and both horizontal axes intact.
+                    rig=cam.find_camera_modifier_by_class(u.FreeGazeCamera)
+                    assert rig
+                    offset=38.+(distance-325)*math.sin(math.radians(75.))
+                    rig.set_editor_property("pivot_height_cm",offset)
+                    assert abs(rig.get_editor_property("pivot_height_cm")-offset)<.001
+                    u.log(f"GAZE_CROWN_VERTICAL leg={leg} shift={offset-38.:.4f}")
+                cmd("FreeGaze.Check crown"+str(325 if vertical else distance))
                 pc.set_control_rotation(u.Rotator(yaw=turn_start,pitch=-75.))
             if 55<=j<=80:
                 pc.set_control_rotation(u.Rotator(yaw=turn_start-90.*ease((j-55)/25.),pitch=-75.))

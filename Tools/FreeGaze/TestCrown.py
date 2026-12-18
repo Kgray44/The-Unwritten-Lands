@@ -1,9 +1,10 @@
 """Offline rejection checks for the Windward overhead-turn fixture."""
 import unittest
+import math
 from CrownReport import DISTANCES, match, parse
 
 
-def route(mode):
+def route(mode, vertical=False):
     lines=["GENESIS_ISLAND digest=84a44bd3 seed=private", "GAZE_PROBE "+mode+" PASS"]
     for i in range(720):
         lines.append(f"GAZE_STEP {i} "+" ".join(map(str,
@@ -12,7 +13,9 @@ def route(mode):
         lines+=["GAZE_PROBE trailAhead PASS"]*3
     lines.append("GAZE_FIR SM_FirNanite 89 20 45 -87 0 0 0 1 1 1 1")
     for i,d in enumerate(DISTANCES):
-        lines.append(f"GAZE_PROBE crown{d} PASS")
+        if vertical:
+            lines.append(f"GAZE_CROWN_VERTICAL leg={i} shift={(d-325)*math.sin(math.radians(75.)):.4f}")
+        lines.append(f"GAZE_PROBE crown{325 if vertical else d} PASS")
         for k in range(9):
             lines.append(f"GAZE_CROWN {i} {56+k*3} {d} {22-k*11} 0 0 {45+d*.9659258:.4f}")
     for i in range(108):
@@ -29,6 +32,15 @@ class CrownTest(unittest.TestCase):
                     b.replace("STEP 30 10","STEP 30 11")):
             with self.assertRaises(ValueError):
                 match(parse(a),parse(bad))
+
+    def test_vertical(self):
+        height=route("trail",True)
+        self.assertTrue(parse(height)["vertical"])
+        self.assertEqual(match(parse(height),parse(route("rigid")))["yaw_error"],0.)
+        for bad in (height.replace("leg=2","leg=1"),height.replace("shift=-","shift="),
+                    height.replace("CROWN 1 56 270 22 0 0","CROWN 1 56 270 22 0 2")):
+            with self.assertRaises(ValueError):
+                parse(bad)
 
     def test_reject_incomplete(self):
         text=route("trail")

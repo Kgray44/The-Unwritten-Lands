@@ -17,7 +17,13 @@ def parse(log):
     if len(done)!=1 or len(worlds)!=1 or log.count("Log file closed,")!=1:
         raise ValueError("Ambiguous route, scene or shutdown")
     mode=done[0]
-    probes=[mode]+(["trailAhead"]*3 if mode=="trail" else [])+["crown"+str(d) for d in DISTANCES]
+    changes=re.findall(r"GAZE_CROWN_VERTICAL leg=(\d+) shift=(-?[\d.]+)",log)
+    vertical=bool(changes)
+    if vertical and (len(changes)!=len(DISTANCES) or any(
+            int(n)!=i or abs(float(delta)-(DISTANCES[i]-325)*math.sin(math.radians(75.)))>.001
+            for i,(n,delta) in enumerate(changes))):
+        raise ValueError("Invalid height series")
+    probes=[mode]+(["trailAhead"]*3 if mode=="trail" else [])+["crown"+str(325 if vertical else d) for d in DISTANCES]
     if (re.findall(r"GAZE_PROBE (\w+) PASS",log)!=probes or
             log.count("GAZE_PROBE ")!=len(probes)):
         raise ValueError("Failed or unexpected probe")
@@ -49,6 +55,8 @@ def parse(log):
         if (len(r)!=7 or not all(map(math.isfinite,r)) or r[:3]!=[leg,56+3*part,DISTANCES[leg]]
                 or abs(r[3]-legs[part][3])>.01):
             raise ValueError("Unmatched view angles")
+        if vertical and math.dist(r[4:6],legs[part][4:6])>.15:
+            raise ValueError("Horizontal framing changed during height comparison")
         if leg==5 and math.dist(r[4:],legs[part][4:])>.1:
             raise ValueError("Initial framing failed to restore")
     if legs[0][3]-legs[8][3]<85. or legs[0][6]-legs[36][6]<120.:
@@ -59,7 +67,7 @@ def parse(log):
         achieved=(legs[0][6]-r[6])/math.sin(math.radians(75.))
         if abs((325-r[2])-achieved)>.15:
             raise ValueError("Unexpected distance, check for hard collision or unsettled boom")
-    return dict(digest=worlds.pop(),mode=mode,trees=firs,steps=steps,legs=legs,shots=shots)
+    return dict(digest=worlds.pop(),mode=mode,vertical=vertical,trees=firs,steps=steps,legs=legs,shots=shots)
 
 
 def match(a,b):
@@ -82,7 +90,7 @@ if __name__=="__main__":
     def load(path):
         return parse(path.read_text(encoding="utf8",errors="replace"))
     run=load(args.path)
-    result=dict(digest=run["digest"],mode=run["mode"],nearest_cm=min(
+    result=dict(digest=run["digest"],mode=run["mode"],vertical=run["vertical"],nearest_cm=min(
         math.hypot(*v[:2]) for v in run["trees"].values()),first=run["shots"][0],
         last=run["shots"][-1],heights=[r[6] for r in run["legs"][::9]])
     if args.reference:
