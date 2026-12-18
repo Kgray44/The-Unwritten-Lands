@@ -122,9 +122,12 @@ void ProbeRock(const Coast::Field& field,const Coast::Rill& r,const Discharge& d
         const auto A=node(face.X,face.Y),B=node(face.X+face.Step,face.Y),C=node(face.X,face.Y+face.Step);
         const auto at=[&](int k){return face.At(A[k],B[k],C[k]);};
         if (at(2)<2. || at(3)>.01+rock.Top*100.) continue;
+        Confluence::SectionAxis axis{.6,-.8};
+        assert(axis.Project(rock,x,y,at(3)*.01,r.Pitch));
         const bool outside=rock.Waterline(x,y,at(3)*.01,r.Pitch,[&](double nx,double ny,double w){
             const double vx=at(0),vy=at(1),normal=nx*vx+ny*vy;
             const double ux=vx-w*normal*nx,uy=vy-w*normal*ny;
+            assert(std::abs(axis.X*vx+axis.Y*vy-(.6*ux-.8*uy))<1.e-9);
             ++samples;
             inward+=normal<-.01;
             peak=std::max(peak,std::abs(normal));
@@ -278,14 +281,14 @@ void CheckRefinement(const Coast::Field& f,const Coast::Rill& r,const Discharge&
     MidpointFit trial(base);
     const int added=trial.RefineRocks(f,r,land);
     assert(added>0 && trial.Rate==base.Rate && trial.Gains==base.Gains);
-    using Sample=std::array<double,5>;
+    using Sample=std::array<double,6>;
     auto sample=[&](double x,double y){
         auto a=r.Vertex(f,x,y,land(x,y));
         auto b=a;
         base.Apply(r,a,1,r.Count-1);
         trial.Apply(r,b,1,r.Count-1);
         assert(std::hypot(b.VX,b.VY)<=Discharge::Cap+1.e-8);
-        return Sample{a.Depth,a.VX,a.VY,b.VX,b.VY};
+        return Sample{a.Depth,a.VX,a.VY,b.VX,b.VY,a.Bed+a.Depth};
     };
     std::map<std::pair<int,int>,Sample> cache;
     auto node=[&](int i,int j){
@@ -299,6 +302,12 @@ void CheckRefinement(const Coast::Field& f,const Coast::Rill& r,const Discharge&
     };
     Confluence::GridFit grids[2];
     for (int g=0;g<2;++g) grids[g].Fit(r,base,node,g+1);
+    Confluence::GridFit open;
+    open.Fit(r,base,node,2,true);
+    // Independently score the dry fits on the exposed ellipse. Repeat with
+    // BedAt's quantized rain rise and velocity scaling on the same vertices.
+    struct Score { double Sum=0.,Peak=0.,Inside=0.; int N=0; };
+    Score scores[2][2][4]{};
     std::array<double,6> maxErr{},sum{};
     int count=0;
     for (int i=0;i<base.End;++i)
@@ -310,11 +319,14 @@ void CheckRefinement(const Coast::Field& f,const Coast::Rill& r,const Discharge&
         {
             const double t=(j+.5)/(2*Discharge::Subdivisions);
             const double x=Mix(a.X,b.X,t),y=Mix(a.Y,b.Y,t);
-            if (std::hypot(x-r.Rocks[0].X,y-r.Rocks[0].Y)>4.) continue;
-            ++count;
+            const double distance=std::hypot(x-r.Rocks[0].X,y-r.Rocks[0].Y);
+            if (distance>5.) continue;
+            const int fringe=distance>4.;
+            if (!fringe) ++count;
             const double half=Mix(r.Width[i],r.Width[i+1],t)+.1;
             constexpr int N=4*Lanes;
             std::array<double,6> q{};
+            double passed[2][4]{},blocked[2][4]{};
             for (int k=0;k<N;++k)
             {
                 const double off=(k+.5)*2.*half/N-half;
@@ -323,6 +335,23 @@ void CheckRefinement(const Coast::Field& f,const Coast::Rill& r,const Discharge&
                 const auto face=Coast::RillFace(u/r.Pitch,v/r.Pitch);
                 const auto A=node(face.X,face.Y),B=node(face.X+face.Step,face.Y),C=node(face.X,face.Y+face.Step);
                 const auto at=[&](int l){return face.At(A[l],B[l],C[l]);};
+                const auto rise=[](double z){
+                    return .03*std::round(std::clamp(float(z*100.)/11.f,0.f,1.f)*255.f)/255.;
+                };
+                const double rain=face.At(rise(A[0]),rise(B[0]),rise(C[0]));
+                const double area=face.At(Coast::WetAreaGain(A[0]),Coast::WetAreaGain(B[0]),Coast::WetAreaGain(C[0]));
+                const auto component=[&](int l){
+                    const auto scaled=[&](const Sample& s,int ix,int iy){
+                        const double scale=open.Scale(ix,iy);
+                        assert(scale>=.75 && scale<=1.35);
+                        assert(scale*std::hypot(s[1],s[2])<=Discharge::Cap+1.e-6);
+                        return scale*s[l];
+                    };
+                    return face.At(scaled(A,face.X,face.Y),scaled(B,face.X+face.Step,face.Y),
+                                   scaled(C,face.X,face.Y+face.Step));
+                };
+                const double vx=component(1),vy=component(2);
+                double dense=0.;
                 for (int g=0;g<2;++g)
                 {
                     const auto flux=[&](const auto& value,int ix,int iy){
@@ -331,8 +360,20 @@ void CheckRefinement(const Coast::Field& f,const Coast::Rill& r,const Discharge&
                         assert(scale*std::hypot(value[1],value[2])<=Discharge::Cap+1.e-6);
                         return scale*(dx*value[1]+dy*value[2]);
                     };
-                    q[4+g]+=std::max(0.,at(0))*face.At(flux(A,face.X,face.Y),flux(B,face.X+face.Step,face.Y),
-                                                       flux(C,face.X,face.Y+face.Step));
+                    dense=face.At(flux(A,face.X,face.Y),flux(B,face.X+face.Step,face.Y),flux(C,face.X,face.Y+face.Step));
+                    q[4+g]+=std::max(0.,at(0))*dense;
+                }
+                for (int wet=0;wet<2;++wet)
+                {
+                    Confluence::SectionAxis axis{dx,dy};
+                    const bool outside=axis.Project(r.Rocks[0],u,v,at(5)+wet*rain,r.Pitch);
+                    const double weight=std::max(0.,at(0)+wet*rain)*Coast::ChannelScale(wet,area)
+                                        *2.*half/(N*base.Rate*Coast::Supply(wet));
+                    auto& out=outside ? passed[wet] : blocked[wet];
+                    out[0]+=weight*(dx*at(1)+dy*at(2));
+                    out[1]+=weight*dense;
+                    out[2]+=weight*(axis.X*at(1)+axis.Y*at(2));
+                    out[3]+=weight*(axis.X*vx+axis.Y*vy);
                 }
                 for (int h=0;h<2;++h)
                 {
@@ -341,6 +382,17 @@ void CheckRefinement(const Coast::Field& f,const Coast::Rill& r,const Discharge&
                     q[h+2]+=std::max(0.,at(0))*(dx*at(l)+dy*at(l+1));
                 }
             }
+            for (int wet=0;wet<2;++wet)
+                for (int variant=0;variant<4;++variant)
+                {
+                    auto& s=scores[fringe][wet][variant];
+                    const double error=std::abs(passed[wet][variant]-1.);
+                    s.Sum+=error;
+                    s.Peak=std::max(s.Peak,error);
+                    s.Inside=std::max(s.Inside,std::abs(blocked[wet][variant]));
+                    ++s.N;
+                }
+            if (fringe) continue;
 #ifdef SURVEY_DETAIL
             std::printf("grid %.2f %+.3f %+.3f %+.3f %+.3f\n",Mix(a.Along,b.Along,t),
                 q[0]*2.*half/(N*base.Rate)-1.,q[1]*2.*half/(N*base.Rate)-1.,
@@ -355,6 +407,18 @@ void CheckRefinement(const Coast::Field& f,const Coast::Rill& r,const Discharge&
         }
     }
     assert(count>0);
+    for (int fringe=0;fringe<2;++fringe)
+        for (int wet=0;wet<2;++wet)
+            for (int variant=0;variant<4;++variant)
+            {
+                const auto& s=scores[fringe][wet][variant];
+                if (!s.N) continue;
+                assert(std::isfinite(s.Sum) && std::isfinite(s.Inside));
+                if (variant==2) assert(s.Inside==scores[fringe][wet][0].Inside);
+                if (!fringe) assert(s.N==count);
+                std::printf("open fringe %d wet %d fit %d n %d mean %.5f peak %.5f inside %.5f\n",
+                    fringe,wet,variant,s.N,s.Sum/s.N,s.Peak,s.Inside);
+            }
     for (int g=0;g<2;++g)
         std::printf("projected rows %zu vertices %zu mean %.4f peak %.4f\n",
                     grids[g].Rows.size(),grids[g].Vertices.size(),sum[4+g]/count,maxErr[4+g]);

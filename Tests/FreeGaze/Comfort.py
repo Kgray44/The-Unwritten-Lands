@@ -17,6 +17,7 @@ deadline = time.monotonic()+115
 first = None
 frame = -20
 samples = []
+last_time = None
 
 
 def finish(state):
@@ -42,7 +43,14 @@ def verify():
     assert not all(phase(315, 360, 2)) and all(phase(402, 417, 2))
     assert all(phase(38, 429, 4)) and all(abs(x-76.) < .15 for x in phase(38, 429, 1))
     assert max(abs(z-64.) for z in phase(38, 429, 0)) < 7.25
-    assert all(abs(z-64.) < .05 for z in phase(447, 528, 0))
+    reduced = samples[447:528]
+    drift = max(math.dist((row[5],row[6],row[0]),(30.,0.,64.)) for row in reduced)
+    u.log(f"GAZE_REDUCED samples={len(reduced)} max_xyz_cm={drift:.5f} "
+          f"min_speed={min(row[3] for row in reduced):.1f} airborne={sum(not row[2] for row in reduced)}")
+    assert drift < .05 and all(row[4] and abs(row[1]-76.) < .15 for row in reduced)
+    assert max(phase(206,250,6))-min(phase(206,250,6)) > .3
+    assert [i for i in range(2,545) if not samples[i][2] and samples[i-1][2]] == [
+        next(t for t in range(start,start+10) if not samples[t][2]) for start in (312,460)]
     assert not all(phase(471, 505, 2))
     for begin, end, minimum in ((315, 383, 700.), (470, 544, 370.)):
         touchdown = next(t for t in range(begin+1,end) if samples[t][2] and not samples[t-1][2])
@@ -51,14 +59,16 @@ def verify():
     assert not any(phase(599, 610, 4)) and all(phase(641, 655, 4))
     assert max(phase(593, 660, 3)) > 740
     assert min(phase(598, 660, 3)) > 350
-    assert max(phase(596, 610, 1)) > 91.
-    assert max(abs(val-90.) for val in phase(752, 780, 1)) < .1
+    peak = max(phase(596, 610, 1))
+    u.log(f"GAZE_WIDE baseline=110 requested=4 peak={peak:.3f} settled={samples[760][1]:.3f}")
+    assert 113. < peak <= 114.01
+    assert max(abs(val-110.) for val in phase(752, 780, 1)) < .1
     u.log(f"GAZE_EYE idleRange={extent(38,192):.3f} flightRange={extent(315,417):.3f} "
           f"reducedRange={extent(447,528):.3f} peakSpeed={max(phase(0,780,3)):.1f}")
 
 
 def tick(dt):
-    global frame, first
+    global frame, first, finder_start, last_time
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() >= deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -72,6 +82,14 @@ def tick(dt):
         world = editor.get_game_world()
         if not world or gs.get_time_seconds(world) < 1.:
             return
+        # Skip Slate duplicates without reapplying inputs or counting a still
+        # frame. Before the finder opens require every simulation step.
+        now = gs.get_time_seconds(world)
+        if now==last_time:
+            return
+        if last_time is not None and frame<=827:
+            assert abs(now-last_time-1./60.)<.0002, (frame, now-last_time)
+        last_time = now
         pawn = gs.get_player_character(world,0)
         if not first:
             if not pawn or not pawn.character_movement.is_moving_on_ground():
@@ -85,8 +103,9 @@ def tick(dt):
         if frame == -20:
             cmd("FreeGaze.Check motion")
             pc.set_control_rotation(u.Rotator(yaw=0.,pitch=-6.))
-        # Releasing any forced key flushes all in UE. Zero jump until W ends.
-        if frame in (397,545):
+        # Release in the air. Keeping a forced zero through another key
+        # release can re-trigger a jump after the first landing.
+        if frame in (326,474):
             cmd("Input.-key SpaceBar")
         if frame >= 0:
             gear = pawn.get_component_by_class(u.ExplorerGear)
@@ -94,7 +113,7 @@ def tick(dt):
             speed = pawn.get_velocity()
             assert math.isfinite(eye.length()) and abs(cam.get_camera_rotation().roll)<.1
             samples.append((eye.z,cam.get_fov_angle(),pawn.character_movement.is_moving_on_ground(),
-                            math.hypot(speed.x,speed.y),bool(gear.near_body)))
+                            math.hypot(speed.x,speed.y),bool(gear.near_body),eye.x,eye.y))
             if frame in (0,566,610,668,675,685):
                 pc.toggle_view()
             if frame in (195,256,312,316,383,396,405,425,439,460,464,544,553,585,696,705,730):
@@ -111,6 +130,23 @@ def tick(dt):
                 cmd("Input.+key MouseX 7")
             if frame == 780:
                 verify()
+                cmd("Input.+key W")
+                cmd("Input.+key LeftShift")
+            if frame == 827:
+                assert not gear.near_body and samples[frame][3] > 730 and samples[frame][1] > 113
+                finder_start = gs.get_time_seconds(world)
+                cmd("FreeGaze.Check finder")
+            if 828 <= frame <= 842:
+                # The finder resumes simulation while sprint speed falls off.
+                assert abs(samples[frame][1]-42.) < .1, (frame, samples[frame])
+            if frame == 842:
+                assert gs.get_time_seconds(world) > finder_start+.15
+                u.log(f"GAZE_FINDER sprint={samples[827][1]:.3f} view={samples[842][1]:.3f}")
+                cmd("FreeGaze.Check close")
+                cmd("Input.-key LeftShift")
+                cmd("Input.-key W")
+            if frame == 913:
+                assert abs(samples[frame][1]-110.) < .1
                 finish("PASS")
         frame += 1
     except Exception:

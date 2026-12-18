@@ -115,6 +115,25 @@ saved_water=[name for flag,name in (("-StreamersSaved","M_CreekStreamers"),("-Gl
              if flag in args]
 assert len(water_selected)+len(saved_water)<=1
 expected_water=next(iter(water_selected+saved_water),None)
+if "-SurveyFlatLimb" in args:
+    # Isolated PIE control only. Change one expression in memory, never save.
+    try:
+        assert foot_survey and expected_water=="M_RiverOutlet" and "-RenderOffscreen" in args
+        assert not any(s in args for s in ("-SurveyWake","-HideLegFoam","-FleckShower"))
+        master=u.load_asset("/Game/UnwrittenLands/Environment/M_RiverOutlet")
+        mel=u.MaterialEditingLibrary
+        shade=mel.get_material_property_input_node(master,u.MaterialProperty.MP_BASE_COLOR)
+        body=shade.get_editor_property("code").replace("\r","")
+        assert hashlib.sha256(body.encode()).hexdigest()=="f7ad21d3710d9c62fafe41df2e17771d4f941b483529ee4677a799354cf18da4"
+        term="slope+=wadeSlope*Relief;"
+        assert body.count(term)==1 and not player_launched()
+        shade.set_editor_property("code",body.replace(term,""))
+        assert not mel.recompile_material(master)
+        u.log("GENESIS_LIMB_SLOPE trial=0")
+    except Exception:
+        u.log_error(traceback.format_exc())
+        u.SystemLibrary.quit_editor()
+        raise
 if water_selected:
     mat=u.load_asset("/Game/UnwrittenLands/Environment/"+water_selected[0])
     assert mat

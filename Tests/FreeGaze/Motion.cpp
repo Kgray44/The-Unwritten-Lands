@@ -1,4 +1,5 @@
 #include "../../Source/UnwrittenLands/Camera/GazeMotion.h"
+#include "../../Source/UnwrittenLands/Camera/GazeOptions.h"
 #include <cassert>
 #include <cstdio>
 #include <limits>
@@ -7,6 +8,171 @@ using namespace FreeGaze;
 
 int main()
 {
+    for (double Reach : {0.,10.,14.,30.,32.})
+    {
+        double Last=0.;
+        for (int Pitch=90; Pitch>=-90; --Pitch)
+        {
+            const double Pivot=ViewReach(Reach,Pitch,0.);
+            assert(Pivot>=Last && Pivot<=Reach);
+            if (Pitch>=-12) assert(Pivot==std::min(Reach,14.));
+            if (Pitch<=-56) assert(Pivot==Reach);
+            assert(ViewReach(Reach,Pitch,1.)==Reach);
+            Last=Pivot;
+        }
+    }
+    // Compare the peak change of vertical step against the former eye.
+    // Cover partial touchdown frames, including a contact at either end.
+    for (int Hz : {24,30,60,90,120,165})
+    {
+        const double Dt=1./Hz;
+        double Ratio=0., Worst=0.;
+        int Cases=0;
+        for (double Rate : {10.,14.})
+        for (double Strength : {.75,1.})
+        for (double Speed : {230.,350.,430.,500.,550.,640.,700.,800.})
+        for (int Time=0; Time<=100; ++Time)
+        {
+            const double Travel=-Speed*Dt*Time/100.;
+            FEyeMotion Eye;
+            Eye.Sample(Dt,0.,-Speed,false,true,0.,0.,Strength);
+            double Delay=std::min(16.,Speed/Rate);
+            double Prior=std::min(5.,Delay*.4), Last=Prior;
+            double OldStep=-Speed*Dt, NewStep=OldStep, OldPeak=0., NewPeak=0.;
+            for (int I=0; I<Hz; ++I)
+            {
+                const double Dz=I==0 ? Travel : 0.;
+                Delay=Lag(Delay,Dz,Rate,Dt,16.);
+                const double Height=std::clamp(.4*Delay,-5.,5.);
+                const double Response=Eye.Sample(Dt,0.,0.,true,false,0.,0.,Strength,{},0.,0.,Dz);
+                const double Relax=Eye.Touchdown(Height,Strength);
+                assert(Relax>=0. && Relax<=Height && Eye.Touchdown(Height,0.)==0.);
+                assert(Eye.Touchdown(-Height,Strength)==0.);
+                // Do not spend the part of the step still in flight.
+                if (I==0 && Time==100) assert(Relax<1.e-12 && std::abs(Response)<1.e-12);
+                const double T=(I+1)*Dt/.065;
+                const double Old=Height-1.6*Strength*std::min(1.,(Speed-200.)/480.)*T*std::exp(1.-T);
+                const double Now=Height+Response-Relax;
+                assert(Now>=-1.6 && Now<=Height);
+                const double A=Dz+Old-Prior, B=Dz+Now-Last;
+                OldPeak=std::max(OldPeak,std::abs(A-OldStep));
+                NewPeak=std::max(NewPeak,std::abs(B-NewStep));
+                OldStep=A;
+                NewStep=B;
+                Last=Now;
+                Prior=Old;
+            }
+            assert(Eye.Touchdown(5.,Strength)==0.);
+            const double R=NewPeak/OldPeak;
+            Worst=std::max(Worst,R);
+            Ratio+=R;
+            ++Cases;
+        }
+        std::printf("%d Hz touchdown cases %d mean ratio %.5f worst %.6f\n",Hz,Cases,Ratio/Cases,Worst);
+        assert(Ratio/Cases<.95 && Worst<1.);
+    }
+    // Replay the actual early contact and the downhill follow-through
+    // from FG-Walk2. The eye must slow down through the next two steps.
+    {
+        FEyeMotion Eye;
+        constexpr double Dt=1./60.;
+        Eye.Sample(Dt,760.,-643.33,false,true,0.,0.,.75);
+        double Last=784.43+69., PrevStep=-10.59;
+        int I=0;
+        double First=0.;
+        for (const double Height : {783.75,782.45,781.15})
+        {
+            const double Motion=Eye.Sample(Dt,760.,0.,true,false,0.,0.,.75,{},0.,0.,I==0 ? -.68 : -1.30);
+            // The fitted walk's measured lift above the eye includes gait.
+            const double Up[]={5.,4.67,4.16};
+            const double OldEye[]={68.40,67.42,66.55};
+            const double OldTime=(I+1)*Dt/.065;
+            const double PreviousDip=1.2*(643.33-200.)/480.*OldTime*std::exp(1.-OldTime);
+            const double Now=Height+OldEye[I]+PreviousDip+Motion-Eye.Touchdown(Up[I],.75);
+            const double Delta=Now-Last;
+            if (I==0) First=Delta;
+            assert(PrevStep<Delta && Delta<0. && Delta-PrevStep<7.5);
+            PrevStep=Delta;
+            Last=Now;
+            ++I;
+        }
+        std::printf("60 Hz downhill replay first step %.3f cm, third %.3f cm\n",First,PrevStep);
+    }
+    // No free running wave. At steady velocity a frozen pose settles,
+    // while alternating ankle support changes the sign of the lateral cue.
+    for (int Hz : {24,30,60,90,120,165})
+    {
+        FEyeMotion Eye;
+        const double Dt=1./Hz;
+        auto Track=[&](FGaitPose Pose, double V){
+            const double Z=Eye.Sample(Dt,std::abs(V),0.,true,false,.75,0.,0.,Pose,V,0.);
+            assert(std::abs(Z)<=.976 && std::abs(Eye.Side)<=1.451);
+            assert(std::abs(Eye.DriftX)<=1.351 && Eye.DriftY==0.);
+            return Z;
+        };
+        Track({},0.);
+        double Start=0., Stop=0., High=0., Low=0.;
+        for (int I=0; I<Hz*3; ++I)
+        {
+            const double A=I*6.283185307179586*1.5/Hz;
+            const double Z=Track({92.+3.*std::cos(2.*A),12.+7.*std::sin(A),12.-7.*std::sin(A)},420.);
+            Start=std::min(Start,Eye.DriftX);
+            Low=std::min(Low,Z);
+            High=std::max(High,Z);
+        }
+        assert(High>.4 && Low<-.4 && Start<-.8 && std::abs(Eye.DriftX)<.001);
+        for (int I=0; I<Hz; ++I) Track({92.,5.,23.},420.);
+        assert(Eye.Side<-1.4);
+        for (int I=0; I<Hz*2; ++I) Track({92.,23.,5.},420.);
+        assert(Eye.Side>1.4 && std::abs(Eye.Lift)<.001);
+        for (int I=0; I<Hz; ++I)
+        {
+            Track({},0.);
+            Stop=std::max(Stop,Eye.DriftX);
+        }
+        assert(Stop>.8 && std::abs(Eye.DriftX)<.002 && std::abs(Eye.Side)<.001);
+        Track({92.,std::numeric_limits<double>::quiet_NaN(),5.},760.);
+        assert(!Eye.HasPose);
+        Eye.Sample(.75,760.,0.,true,false,1.,1.,1.);
+        assert(Eye.DriftX==0. && Eye.Side==0. && !Eye.Primed);
+        std::printf("%d Hz stride %.3f..%.3f cm, start %.3f stop %.3f cm\n",Hz,Low,High,Start,Stop);
+    }
+    {
+        using Options = FreeGaze::FCameraOptions;
+        constexpr Options Defaults;
+        static_assert(Defaults.Valid() && Defaults.FollowRate()==22.f && Defaults.HeightRate()==14.f &&
+            Defaults.RestoreRate()==12.f && Defaults.ReturnRate()==14.f);
+        struct Range { int Options::*Field; int Lo, Hi; };
+        const Range Fields[] = {
+            {&Options::Shoulder,-55,55},{&Options::BlendMs,0,1000},{&Options::Response,0,2},
+            {&Options::BobPercent,0,100},{&Options::SprintFov,0,4},{&Options::AnticipationCm,0,60},
+            {&Options::EyeDegrees,65,110},{&Options::BreathPercent,0,100},{&Options::LandingPercent,0,100},
+            {&Options::PivotCm,0,65},{&Options::Vertical,0,2},{&Options::Recovery,0,2},{&Options::Recenter,0,2}
+        };
+        for (const auto& R : Fields)
+        {
+            Options Draft;
+            for (int Value : {R.Lo-1,R.Lo,R.Hi,R.Hi+1,std::numeric_limits<int>::max(),std::numeric_limits<int>::min()})
+            {
+                Draft.*R.Field = Value;
+                assert(Draft.Valid()==(Value==R.Lo || Value==R.Hi));
+            }
+        }
+        Options Mixed;
+        Mixed.Response=2;
+        Mixed.Vertical=0;
+        Mixed.Recovery=1;
+        Mixed.Recenter=2;
+        assert(Mixed.Valid() && Mixed.FollowRate()==16.f && Mixed.HeightRate()==0.f &&
+               Mixed.RestoreRate()==12.f && Mixed.ReturnRate()==10.f);
+        for (double Dt : {1./30.,1./60.,1./90.,1./120.,1./165.})
+        {
+            Mixed.Recenter=0;
+            assert(ReturnAngle(40.,Dt,Mixed.ReturnRate())==0.);
+            Mixed.Recenter=2;
+            assert(ReturnAngle(12.,Dt,Mixed.ReturnRate())>ReturnAngle(12.,Dt,Defaults.ReturnRate()));
+        }
+    }
     for (double Gap : {.501,.75,1.5,2.})
     {
         assert(KeepLensAfterGap(Gap,0.,true,true));
@@ -18,6 +184,183 @@ int main()
     }
     assert(!KeepLensAfterGap(.5,0.,true,true));
     assert(!KeepLensAfterGap(std::numeric_limits<double>::infinity(),0.,true,true));
+    // A mid-move reversal must move in the requested direction on the first
+    // sample without instantly reflecting the previous peak speed. A second
+    // reversal during that return must start at the actual displayed weight.
+    for (int Hz : {24,30,60,90,120,165})
+    {
+        const double Dt=1./Hz;
+        const auto Ease=[](double T){ return T*T*(3.-2.*T); };
+        FBlend Travel;
+        const double Middle=Travel.Advance(true,.2,.4,false);
+        const double First=Travel.Advance(false,Dt,.4,false);
+        const double OldTravel=Middle-Ease(.5-Dt/.4);
+        assert(Middle==.5 && First<Middle && Middle-First<OldTravel*.4);
+        std::printf("%d Hz midpoint reversal first step %.3f cm, old %.3f cm along the arm\n",
+            Hz,(Middle-First)*355.,OldTravel*355.);
+        for (double Duration : {.2,.3,.4,.5,.75,1.})
+        {
+            for (bool Toward : {true,false})
+            {
+                FBlend View;
+                View.Advance(!Toward,0.,Duration,true);
+                double Last=View.Weight();
+                for (int I=0; I<Hz*4; ++I)
+                {
+                    const bool Next=(I%11)<6 ? Toward : !Toward;
+                    const double Step=I%19==0 ? .071 : Dt;
+                    assert(View.Advance(Next,0.,Duration,false)==Last);
+                    const double Now=View.Advance(Next,Step,Duration,false);
+                    assert(Now>=0. && Now<=1. && (Next ? Now>=Last : Now<=Last));
+                    assert(std::abs(Now-Last)<=1.5*Step/Duration+1.e-6);
+                    FBlend Split=View, Together=View;
+                    const double Want=Together.Advance(!Next,.093,Duration,false);
+                    for (double Part : {.01,.03,.013,.04}) Split.Advance(!Next,Part,Duration,false);
+                    assert(std::abs(Want-Split.Weight())<1.e-8);
+                    Last=Now;
+                }
+                for (int I=0; I<=Hz; ++I) View.Advance(Toward,Dt,Duration,false);
+                assert(View.Weight()==(Toward ? 1. : 0.));
+                View.Advance(!Toward,.05,Duration,false);
+                View.Advance(Toward,.01,Duration,false);
+                assert(View.Advance(!Toward,.001,Duration,true)==(Toward ? 0. : 1.));
+                const double Normal=View.Advance(Toward,.1,Duration,false);
+                assert(std::abs(Normal-(Toward ? Ease(.1/Duration) : Ease(1.-.1/Duration)))<1.e-9);
+            }
+        }
+    }
+    // Re-grip before the switch finishes, including changing player intent
+    // while the lens is active. The photographic phase cannot lead the eye.
+    {
+        FBlend Eye, Instrument;
+        double BeforeEye=0., BeforeLens=0.;
+        unsigned State=823;
+        auto Next=[&](){ State=1664525u*State+1013904223u; return State; };
+        bool First=false, Held=false;
+        for (int I=0; I<50000; ++I)
+        {
+            if (Next()%5u==0u) First=!First;
+            if (Next()%7u==0u) Held=!Held;
+            const double Dt=.006+.001*(Next()%55u);
+            const double Time=.20+.05*(Next()%12u);
+            const double Body=Eye.Advance(First || Held,Dt,Time,false);
+            const double Optical=AdvanceOptics(Instrument,Eye,Held,Dt,Time,false);
+            assert(Optical>=0. && Optical<=Body && Body<=1.);
+            assert(Held ? Optical>=BeforeLens : Optical<=BeforeLens);
+            assert(First || Held ? Body>=BeforeEye : Body<=BeforeEye);
+            BeforeEye=Body;
+            BeforeLens=Optical;
+        }
+        const FLensField Daylight{1.f,1.f}, Cool{5600.f,1.f}, Warm{4300.f,1.f};
+        assert(FLensField::Mix(Cool,Warm,.5).Value==4950.f);
+        const auto Partial=FLensField::Mix(Cool,{},.75);
+        assert(Partial.Value==5600.f && Partial.Influence==.25f);
+        const auto Changed=FLensField::Mix(Partial,Warm,.5);
+        assert(Changed.Value==4560.f && Changed.Influence==.625f);
+        assert(FLensField::Mix(Daylight,{},1.)==FLensField{});
+        assert(FLensField::Mix({},Daylight,0.)==FLensField{});
+        assert(FLensField::Mix(Changed,Cool,0.)==Changed);
+    }
+    // A fixed rig translates at a known velocity while the player changes
+    // perspective. The next 100 ms must stop at the eye or third-person pose.
+    for (int Hz : {24,30,60,90,120,165})
+    {
+        const double Dt=1./Hz;
+        double LinearMiss=0., CorrectedMiss=0.;
+        for (double Speed : {0.,430.,760.})
+        {
+            FBlend Walk;
+            for (int Step=1; Step<=3*Hz; ++Step)
+            {
+                const bool TowardEye=Step<=Hz || (Step>2*Hz && Step%17<=8);
+                const double Old=Walk.Weight();
+                const double Now=Walk.Advance(TowardEye,Dt,.4,false);
+                FBlend Preview=Walk, Replay=Walk;
+                const double Future=Preview.Advance(TowardEye,.10,.4,false);
+                for (int I=0; I<10; ++I) Replay.Advance(TowardEye,.01,.4,false);
+                assert(std::abs(Replay.Weight()-Future)<1.e-8 && Walk.Weight()==Now);
+                double Miss2=0.;
+                for (int Axis=0; Axis<3; ++Axis)
+                {
+                    auto Path=[Axis](double Weight)
+                    {
+                        return Axis==0 ? -325.+355.*Weight : Axis==1 ?
+                            22.*(1.-Weight)+ShoulderArc(Weight,22.) : 38.+26.*Weight+72.*Weight*(1.-Weight);
+                    };
+                    const double V=Axis==0 ? Speed : 0.;
+                    const double Seen=Path(Now)-Path(Old)+V*Dt;
+                    const double Estimate=ForecastShift(Seen,Path(Old),Path(Now),Path(Future),.10/Dt);
+                    const double Truth=Path(Replay.Weight())-Path(Now)+V*.10;
+                    CorrectedMiss=std::max(CorrectedMiss,std::abs(Estimate-Truth));
+                    const double Error=Seen*.10/Dt-Truth;
+                    Miss2+=Error*Error;
+                }
+                if (Speed==0. && Step<=Hz) LinearMiss=std::max(LinearMiss,std::sqrt(Miss2));
+            }
+        }
+        assert(LinearMiss>60. && CorrectedMiss<1.e-6);
+        std::printf("%d Hz fixed rig, linear peak %.2f cm, curve max component %.8f cm\n",
+                    Hz,LinearMiss,CorrectedMiss);
+    }
+    // The upward arm flattens as the eye approaches. Predicting either
+    // endpoint with the current bearing alone invents vertical motion.
+    for (const int Hz : {24,30,60,90,120,165})
+    {
+        const double Limit=ArmPitch(75.,92.,325.), Dt=1./Hz;
+        auto Z=[&](double W)
+        {
+            const double Angle=PitchAtWeight(Limit,W)*.017453292519943295;
+            return (38.-325.*std::sin(Angle))*(1.-W)+64.*W+72.*W*(1.-W);
+        };
+        FBlend Rig;
+        Rig.Phase=1.;
+        for (int I=0; I<Hz*2; ++I)
+        {
+            const bool In=I>Hz/2 && (I%21)<=10;
+            const double Before=Rig.Weight(), Now=Rig.Advance(In,Dt,.4,false);
+            FBlend Pred=Rig, Replay=Rig;
+            const double Preview=Pred.Advance(In,.1,.4,false);
+            const double Change=ForecastShift(Z(Now)-Z(Before),Z(Before),Z(Now),Z(Preview),.1/Dt);
+            for (int J=0; J<10; ++J) Replay.Advance(In,.01,.4,false);
+            assert(std::abs(Z(Replay.Weight())-Z(Now)-Change)<1.e-6);
+        }
+        assert(PitchAtWeight(-80.,1.)==-80. && PitchAtWeight(Limit,.66)==0.);
+    }
+    // Analytic vertical wall at 45 cm, 12 cm probe, 1 cm ray margin.
+    // A second ray at the compressed X clears this plane at full eye height.
+    // A low overhead blocker must still reject that ray in the engine.
+    double MinCompressed=100., MinCorrected=100.;
+    for (int I=0; I<=100; ++I)
+    {
+        const double T=.01*I;
+        const double Weight=EyeHeightWeight(T,0.);
+        assert(Weight>=0. && Weight<=1. && Weight>=EyeHeightWeight(T-.01,0.));
+        assert(EyeHeightWeight(T,1.)==0.);
+        if (T<=.70) assert(Weight==0.);
+        if (T>=.95) assert(Weight==1.);
+    }
+    for (double Height : {59.,64.,69.})
+    {
+        FClearance Arm;
+        for (int I=0; I<=480; ++I)
+        {
+            const double Reach=54.-std::abs(I-240)*.1;
+            const double Wanted=std::hypot(Reach,Height);
+            const double Safe=Reach<=33. ? Wanted : Wanted*33./Reach-1.;
+            const double Ratio=Arm.Solve(Wanted,Safe,1./120.,12.,I==0)/Wanted;
+            const double X=Reach*Ratio, Z=Height*Ratio;
+            const double Lifted=Z+(Height-Z)*EyeHeightWeight(1.,0.);
+            assert(X<=33.+1.e-9 && X<=Reach+1.e-9 && std::abs(Lifted-Height)<1.e-9);
+            if (Height==64.)
+            {
+                MinCompressed=std::min(MinCompressed,Z);
+                MinCorrected=std::min(MinCorrected,Lifted);
+            }
+        }
+    }
+    assert(MinCompressed<39. && MinCorrected>=63.99);
+    std::printf("45 cm wall at 64 cm eye height, minimum diagonal %.3f cm corrected %.3f cm\n",
+                MinCompressed,MinCorrected);
     // A six-frame 60 Hz release and reversal predict the same inspection
     // and sprint weights as two 100 ms forecasts. Forecasts do not move V.
     double Lens=45., Speed=1.;
@@ -39,6 +382,24 @@ int main()
     for (int I=0; I<5; ++I) Live.Advance(false,1./60.,.4,false);
     assert(std::abs(Live.Advance(false,1./60.,.4,false)-Predicted)<1.e-9);
 
+    assert(CollarClearance(3.,12.,30.)==0.);
+    assert(CollarClearance(30.,60.,30.)==24.);
+    assert(CollarClearance(12.,24.,30.)>0.);
+    assert(CollarClearance(std::numeric_limits<double>::quiet_NaN(),40.,30.)==0.);
+    for (double Side : {0.,5.,22.,55.})
+    {
+        assert(ShoulderArc(0.,Side)==0. && ShoulderArc(1.,Side)==0.);
+        double Old=0.;
+        for (int I=1; I<=400; ++I)
+        {
+            const double T=I*.0025;
+            const double W=T*T*(3.-2.*T);
+            const double Bend=ShoulderArc(W,Side);
+            assert(Bend==-ShoulderArc(W,-Side) && Bend>=0. && Bend<=58.01);
+            assert(std::abs(Bend-Old)<1.);
+            Old=Bend;
+        }
+    }
     for (const double Length : {150.,325.,600.})
         for (const double Room : {25., 76., 86., 110.})
         {
@@ -94,11 +455,11 @@ int main()
             assert(Return>=0. && Return<=Before && Before-Return<=330.*Dt+1.e-8);
             assert(ReturnAngle(-Before,Dt)==-Return);
             const double Motion=Eye.Sample(Dt,0.,0.,true,false,0.,0.,1.);
-            assert(Motion>=-1.2 && Motion<=0.);
+            assert(Motion>=-1.6 && Motion<=0.);
             if (Clock>.8) assert(Motion==0.);
             Dip=std::min(Dip,Motion);
         }
-        assert(Dip<-1. && Return<.02);
+        assert(Dip<-1.4 && Return<.02);
         assert(std::abs(Return-ReturnAngle(ReturnAngle(180.,.5),.5))<1.e-8);
         Eye={};
         Clock=0.;
@@ -108,10 +469,10 @@ int main()
             const double Dt=std::min(Step(),4.4-Clock);
             Clock+=Dt;
             const double B=Eye.Sample(Dt,0.,-140.,true,false,0.,1.,1.);
-            assert(std::abs(B)<=.18 && std::abs(B-.18*std::sin(Clock*6.283185307179586/4.4))<1.e-9);
+            assert(std::abs(B)<=.32 && std::abs(B-.32*std::sin(Clock*6.283185307179586/4.4))<1.e-9);
             MaxBreath=std::max(MaxBreath,B);
         }
-        assert(MaxBreath>.179);
+        assert(MaxBreath>.319);
         for (int I=0; I<400; ++I)
             assert(std::abs(Eye.Sample(Step(),760.,0.,true,false,1.,1.,1.))<=.8);
         assert(Eye.Sample(.02,760.,0.,true,false,0.,0.,0.)==0.);

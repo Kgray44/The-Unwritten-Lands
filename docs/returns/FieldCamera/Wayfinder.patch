@@ -1,0 +1,140 @@
+--- a/Source/UnwrittenLands/UI/WayfinderMenu.h
++++ b/Source/UnwrittenLands/UI/WayfinderMenu.h
+@@ -153,5 +153,8 @@
+     void Album();
+     void LoadPrint();
+-    FString SelectedPrint, PrintSize;
++    FString SelectedPrint, PrintSize, DetailFile, PrintFeedback;
++    TSharedPtr<struct FFieldPrint> CameraDetails;
++    bool KeepingDetails=false, CopyInProgress=false;
++    void SavePhotoCopy(bool DetailsOnly);
+     TSharedPtr<SWidget> PrintImage;
+     int32 PrintOffset = 0;
+--- a/Source/UnwrittenLands/UI/WayfinderPhotography.cpp
++++ b/Source/UnwrittenLands/UI/WayfinderPhotography.cpp
+@@ -1,4 +1,7 @@
+ #include "WayfinderMenu.h"
+ #include "WayfinderLens.h"
++#include "../Equipment/FieldCamera.h"
++#include "GameFramework/Pawn.h"
++#include "Async/Async.h"
+ #include "Camera/PlayerCameraManager.h"
+ #include "HAL/FileManager.h"
+@@ -145,11 +148,18 @@
+         if (PrintImage)
+         {
+-            Detail = SelectedPrint + TEXT("    /    ") + PrintSize;
++            Detail = PrintFeedback.IsEmpty() ? SelectedPrint + TEXT("    /    ") + PrintSize : PrintFeedback;
+             Add(TEXT("Write about this"), [this]{
+-                DraftNote = SelectedPrint + TEXT("   ·   ");
++                DraftNote = (CameraDetails ? CameraDetails->JournalCaption(SelectedPrint,CameraDetails->ImageHash)
++                                           : SelectedPrint) + TEXT("   ·   ");
+                 NoteError.Reset();
+                 Show(EFieldPage::Write);
+                 Choose(0);
+             });
++            if (CameraDetails && !CopyInProgress)
++            {
++                if (!KeepingDetails)
++                    Add(TEXT("Keep camera details"), [this]{ SavePhotoCopy(true); }, TEXT("Private"));
++                Add(TEXT("Export a copy"), [this]{ SavePhotoCopy(false); }, TEXT("Local PNG"));
++            }
+         }
+         Add(TEXT("Back"), [this]{ Back(); });
+@@ -186,4 +196,8 @@
+ {
+     PrintImage.Reset();
++    CameraDetails.Reset();
++    DetailFile.Reset();
++    PrintFeedback.Reset();
++    KeepingDetails=false;
+     const FString File = FPaths::ScreenShotDir() / SelectedPrint;
+     TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*File));
+@@ -204,4 +218,24 @@
+     if (!Photo) return;
+     PrintSize = FString::Printf(TEXT("%u × %u"),Width,Height);
++    if (auto* PC=Session->PC.Get(); PC && PC->GetPawn() && Session->Preferences.IsValid())
++    {
++        const auto Hash=FBlake3::HashBuffer(Data.GetData(),Data.Num());
++        DetailFile=Session->Preferences->Directory()/TEXT("Photographs-v1")/(SelectedPrint+TEXT("-")+LexToString(Hash)+TEXT(".bin"));
++        TUniquePtr<FArchive> Info(IFileManager::Get().CreateFileReader(*DetailFile,FILEREAD_Silent));
++        if (Info && Info->TotalSize()>=128 && Info->TotalSize()<=512)
++        {
++            TArray<uint8> Bytes;
++            Bytes.SetNumUninitialized(int32(Info->TotalSize()));
++            Info->Serialize(Bytes.GetData(),Bytes.Num());
++            if (!Info->IsError())
++                if (auto Saved=FFieldPrint::ReadDetails(SelectedPrint,Hash,Bytes))
++                    CameraDetails=MakeShared<FFieldPrint>(*Saved);
++        }
++        KeepingDetails=CameraDetails.IsValid();
++        if (!CameraDetails)
++            if (auto* Kit=PC->GetPawn()->FindComponentByClass<UFieldCamera>())
++                if (auto Recent=Kit->MatchPrint(SelectedPrint,Hash))
++                    CameraDetails=MakeShared<FFieldPrint>(*Recent);
++    }
+     // Keep both brush and texture alive exactly as long as the Slate image.
+     auto Brush = MakeShared<FSlateImageBrush>(Photo,FVector2D(Width,Height));
+@@ -214,2 +248,62 @@
+     UE_LOG(LogTemp,Verbose,TEXT("WAYFINDER local print %u x %u %.2f ms"),Width,Height,(FPlatformTime::Seconds()-Start)*1000.);
+ }
++
++// Explicit, private saves only. Never modify an album original or overwrite
++// an older record. Closing the page cannot redirect the selected copy.
++void SWayfinderMenu::SavePhotoCopy(bool DetailsOnly)
++{
++    if (CopyInProgress || !CameraDetails || !Session->Preferences.IsValid() ||
++        Page!=EFieldPage::Print || CameraDetails->Filename!=SelectedPrint) return;
++    const FString Folder=Session->Preferences->Directory();
++    const FString Out=DetailsOnly ? DetailFile : Folder/TEXT("Exports")/
++        (FPaths::GetBaseFilename(SelectedPrint)+TEXT("-")+FGuid::NewGuid().ToString()+TEXT(".png"));
++    const auto Weak=SharedThis(this).ToWeakPtr();
++    CopyInProgress=true;
++    PrintFeedback=TEXT("Saving a private copy…");
++    const auto Print=*CameraDetails;
++    Show(EFieldPage::Print);
++    Async(EAsyncExecution::ThreadPool,[Weak,DetailsOnly,Print,Out,Album=FPaths::ScreenShotDir()]{
++        auto& Files=IFileManager::Get();
++        const FString Dir=FPaths::ConvertRelativePathToFull(FPaths::GetPath(Out));
++        uint64 Total=0,Free=0;
++        bool Ok=Files.MakeDirectory(*Dir,true) && !Files.FileExists(*Out) &&
++            FPlatformMisc::GetDiskTotalAndFreeSpace(Dir,Total,Free) && Free>(30ull<<30)+(128ull<<20);
++        TArray64<uint8> Data;
++        if (Ok && DetailsOnly)
++        {
++            const auto Bytes=Print.PackDetails();
++            Data.Append(Bytes.GetData(),Bytes.Num());
++        }
++        else if (Ok) Data=Print.ImageOnlyCopy(Album);
++        Ok=Ok && !Data.IsEmpty();
++        if (Ok)
++        {
++            const auto Temp=Out+TEXT(".")+FGuid::NewGuid().ToString()+TEXT(".tmp");
++            TUniquePtr<FArchive> Writer(Files.CreateFileWriter(*Temp,FILEWRITE_NoReplaceExisting));
++            Ok=Writer.IsValid();
++            if (Ok)
++            {
++                Writer->Serialize(Data.GetData(),Data.Num());
++                Ok=Writer->Close() && !Writer->IsError();
++                Writer.Reset();
++                Ok=Ok && Files.FileSize(*Temp)==Data.Num() && Files.Move(*Out,*Temp,false,false,false,true);
++                if (!Ok) Files.Delete(*Temp,false,false,true);
++            }
++        }
++        AsyncTask(ENamedThreads::GameThread,[Weak,Ok,DetailsOnly,Hash=Print.ImageHash,Leaf=Print.Filename]{
++            if (auto Menu=Weak.Pin())
++            {
++                Menu->CopyInProgress=false;
++                if (Menu->Page!=EFieldPage::Print || !Menu->CameraDetails) return;
++                if (Menu->CameraDetails->ImageHash==Hash && Menu->CameraDetails->Filename==Leaf)
++                {
++                    if (Ok && DetailsOnly) Menu->KeepingDetails=true;
++                    Menu->PrintFeedback=!Ok ? TEXT("Could not save. Your original is unchanged.")
++                        : DetailsOnly ? TEXT("Camera details saved privately.")
++                                      : TEXT("Image saved to Exports in your local Wayfinder profile.");
++                }
++                Menu->Show(EFieldPage::Print);
++            }
++        });
++    });
++}
