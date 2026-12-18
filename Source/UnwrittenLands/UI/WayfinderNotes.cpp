@@ -74,6 +74,12 @@ void SWayfinderMenu::Notes()
     if (Page == EFieldPage::Write)
     {
         Detail = NoteError.IsEmpty() ? TEXT("Up to 180 characters. Enter finishes typing. Saving adds a new entry.") : NoteError;
+        if (EditingPlace.IsValid())
+        {
+            Title=Naming ? TEXT("Name this place") : TEXT("Place note");
+            if (NoteError.IsEmpty()) Detail=Naming ? TEXT("Up to 40 characters. The name stays in your personal atlas.")
+                : TEXT("Up to 180 characters. This note stays with the selected place.");
+        }
         Add(TEXT("Edit text"), [this]{
             FSlateApplication::Get().SetKeyboardFocus(Editor, EFocusCause::SetDirectly);
             if (Editor && !DraftNote.IsEmpty()) Editor->GoTo(ETextLocation::EndOfDocument);
@@ -84,7 +90,8 @@ void SWayfinderMenu::Notes()
     }
     if (Page == EFieldPage::Read)
     {
-        Detail = CurrentNote;
+        NotePage(TEXT("FIELD NOTES"),NoteHeading,CurrentNote,NoteModified,false);
+        Detail = TEXT("Copy this note to start a new entry. The original stays in your notebook.");
         Add(TEXT("Copy into new entry"), [this]{
             DraftNote = CurrentNote;
             NoteError.Reset();
@@ -129,25 +136,31 @@ void SWayfinderMenu::Notes()
         },FString::Printf(TEXT("%s   ·   %d"),Label,Count));
         Rows.Last().Hint=TEXT("Filter your private entries by how they were recorded. Times in UTC.");
     }
-    for (int32 I=NotesOffset; I<FMath::Min(Count,NotesOffset+4); ++I)
+    Browsing={Count,4,NotesOffset,Rows.Num()};
+    for (int32 I=NotesOffset; I<FMath::Min(Count,NotesOffset+Browsing.Capacity); ++I)
     {
-        const FString Path = Folder / NoteFiles[Index ? (*Index)[I] : I];
+        const FString& Leaf = NoteFiles[Index ? (*Index)[I] : I];
+        const FString Path = Folder / Leaf;
         FString Note;
         if (Files.FileSize(*Path) < 1 || Files.FileSize(*Path) > 1024 ||
-            !FFileHelper::LoadFileToString(Note, *Path) || Note.Len() > 180 || Note.Contains(TEXT("\n")))
+            !FFileHelper::LoadFileToString(Note, *Path) || Note.Len() > 180 || Note.Contains(TEXT("\n")) || Note.Contains(TEXT("\r")))
         {
             Add(TEXT("Unreadable note"), nullptr, TEXT("Preserved"));
             continue;
         }
         const auto Date = Files.GetTimeStamp(*Path);
-        Add(Note.Left(24) + (Note.Len()>24 ? TEXT("…") : TEXT("")), [this,Note]{
+        const FString Heading=Leaf.EndsWith(TEXT(".wildlife.txt")) ? TEXT("Natural history") :
+            Leaf.EndsWith(TEXT(".conditions.txt")) ? TEXT("Conditions") : TEXT("Personal observation");
+        Add(Note.Left(24) + (Note.Len()>24 ? TEXT("…") : TEXT("")), [this,Note,Date,Heading]{
             CurrentNote = Note;
+            NoteModified=Date;
+            NoteHeading=Heading;
             Show(EFieldPage::Read);
         }, Date.ToString(TEXT("%Y-%m-%d   %H:%M")));
     }
-    if (NotesOffset) Add(TEXT("Newer entries"), [this]{ NotesOffset -= 4; Show(Page); });
+    if (NotesOffset) Add(TEXT("Newer entries"), [this]{ TurnPage(Browsing.Current()-1,Browsing.FirstRow); });
     if (LimitedNotes) Detail=TEXT("Showing the newest 32,768 notes. Older entries remain on disk.");
-    if (Count > NotesOffset+4) Add(TEXT("Older entries"), [this]{ NotesOffset += 4; Show(Page); });
+    if (Browsing.Current()<Browsing.Last()) Add(TEXT("Older entries"), [this]{ TurnPage(Browsing.Current()+1,Browsing.FirstRow); });
     Add(TEXT("Back"), [this]{ Back(); });
 }
 
@@ -155,6 +168,13 @@ void SWayfinderMenu::SaveNote()
 {
     FocusMenu();
     const FString Text = DraftNote.TrimStartAndEnd();
+#if WAYFINDER_HAS_JOURNEY
+    if (EditingPlace.IsValid())
+    {
+        if (!SaveObservation(Text)) Show(Page);
+        return;
+    }
+#endif
     const FString Folder = Session->Preferences->Directory() / TEXT("Notes-v1");
     // Preserve the Note_*.txt reader. Classify by the route that supplied
     // the observation, never by guessing species or weather from typed text.

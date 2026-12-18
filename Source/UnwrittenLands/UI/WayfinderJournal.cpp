@@ -7,6 +7,7 @@
 #include "Styling/CoreStyle.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Rendering/DrawElements.h"
@@ -75,8 +76,46 @@ static FString ReadLatest(const FString& Folder,const FString& Leaf)
 
 void SWayfinderMenu::CancelRead()
 {
+    if (ProofStop) ProofStop->store(true);
+    ProofStop.Reset();
+    ProofPage.Reset();
+#if WITH_EDITOR
+    PreviewLeaf.Reset();
+#endif
     if (ReadCancel) ReadCancel->store(true);
     ReadCancel.Reset();
+}
+
+void SWayfinderMenu::TurnPage(int32 Number,int32 TargetRow)
+{
+    if (Building || !Session->HUD.IsValid() || !Session->HUD->IsFieldMenuOpen() ||
+        Browsing.Last()==0 || Number<0 || Number>Browsing.Last()) return;
+    if (Number==Browsing.Current())
+    {
+        FocusRow(TargetRow);
+        return;
+    }
+    if (Page==EFieldPage::Album) PrintOffset=Number*Browsing.Capacity;
+    else if (Page==EFieldPage::Notes) NotesOffset=Number*Browsing.Capacity;
+    else return;
+    Show(Page,TargetRow);
+}
+
+bool SWayfinderMenu::BrowseKey(FKey Key,bool Repeat)
+{
+    const bool Older=Key==EKeys::PageDown || Key==EKeys::Gamepad_RightShoulder;
+    const bool Newer=Key==EKeys::PageUp || Key==EKeys::Gamepad_LeftShoulder;
+    if (Older || Newer)
+    {
+        const int32 Number=Browsing.Current()+(Older ? 1 : -1);
+        if (!Repeat && Number>=0 && Number<=Browsing.Last())
+            TurnPage(Number,Browsing.MatchRow(Number,Focus));
+    }
+    else if (Key==EKeys::Home) TurnPage(0,Browsing.FirstRow);
+    else if (Key==EKeys::End)
+        TurnPage(Browsing.Last(),Browsing.FirstRow+Browsing.Visible(Browsing.Last())-1);
+    else return false;
+    return true;
 }
 
 void SWayfinderMenu::ReadNotes()
@@ -132,6 +171,70 @@ void SWayfinderMenu::ReadNotes()
     });
 }
 
+namespace FieldJournal
+{
+static TSharedRef<STextBlock> Words(const FString& S,FName Face,int32 Size,FLinearColor Tint,int32 Tracking=0)
+{
+    auto Type=FCoreStyle::GetDefaultFontStyle(Face,Size);
+    Type.LetterSpacing=Tracking;
+    return SNew(STextBlock).Text(FText::FromString(S)).ColorAndOpacity(Tint).Font(Type)
+        .WrapTextAt(516).WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping)
+        .LineHeightPercentage(1.12f);
+}
+
+static TSharedRef<SWidget> Fit(const TSharedRef<SWidget>& Content)
+{
+    return SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
+        .HAlign(HAlign_Left).VAlign(VAlign_Top)[ Content ];
+}
+}
+
+void SWayfinderMenu::NotePage(const FString& Section,const FString& Heading,const FString& Body,FDateTime When,bool IsPlace)
+{
+    using namespace FieldJournal;
+    const auto* White=FCoreStyle::Get().GetBrush("WhiteBrush");
+    const bool Contrast=Session->Preferences->Options.HighContrast;
+    const auto Paper=Contrast ? FLinearColor::Black : Colour(242,232,205);
+    const auto Ink=Contrast ? FLinearColor::White : Colour(27,56,59);
+    const auto Rust=Contrast ? Session->HUD->Brass : Colour(132,61,37);
+    const FString Date=When.GetTicks()>0 ? When.ToString(TEXT("%d   /   %m   /   %Y      %H:%M UTC")) : FString(TEXT("Undated"));
+    // Fit only the handwriting area. Even a full entry without spaces must
+    // leave the date and book controls at their normal reading size.
+    const auto Writing=Words(Body,"Regular",Body.Len()>110 ? 19 : 22,Ink);
+#if WITH_EDITOR
+    ReviewBody=Writing;
+#endif
+    Folio=SNew(SBorder).BorderImage(White).BorderBackgroundColor(Session->HUD->SlateSea).Padding(FMargin(9,4,4,6))
+        .Visibility(EVisibility::HitTestInvisible)
+        [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Paper).Padding(FMargin(46,40))
+            [ SNew(SVerticalBox)
+                + SVerticalBox::Slot().AutoHeight()
+                [ Words(Section,"Bold",12,Rust,185) ]
+                + SVerticalBox::Slot().AutoHeight().Padding(0,17,0,18)
+                [ SNew(SBox).MaxDesiredHeight(104)[ Fit(Words(Heading,"Light",29,Ink)) ] ]
+                + SVerticalBox::Slot().AutoHeight()
+                [ SNew(SBox).HeightOverride(1)
+                    [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Ink.CopyWithNewOpacity(.4f)).Padding(0) ] ]
+                + SVerticalBox::Slot().Padding(0,30,0,22)
+                [ Fit(Writing) ]
+                + SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)
+                [ SNew(SBox).HeightOverride(1)
+                    [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Ink.CopyWithNewOpacity(.4f)).Padding(0) ] ]
+                + SVerticalBox::Slot().AutoHeight()
+                [ SNew(SHorizontalBox)
+                    + SHorizontalBox::Slot()[ Words(IsPlace ? TEXT("RECORDED") : TEXT("MODIFIED"),"Bold",11,Rust,145) ]
+                    + SHorizontalBox::Slot().AutoWidth()[ Words(Date,"Regular",12,Ink,40) ] ] ] ];
+}
+
+#if WITH_EDITOR
+bool SWayfinderMenu::ReviewNotePage(const FString& Expected) const
+{
+    const auto Writing=ReviewBody.Pin();
+    return (Page==EFieldPage::Read || Page==EFieldPage::SurveyNote) && Folio && Writing &&
+        !Expected.IsEmpty() && Writing->GetText().ToString().Equals(Expected,ESearchCase::CaseSensitive);
+}
+#endif
+
 void SWayfinderMenu::Journal()
 {
     using namespace FieldJournal;
@@ -161,12 +264,6 @@ void SWayfinderMenu::Journal()
     const auto Paper=Contrast ? FLinearColor::Black : Colour(242,232,205);
     const auto Ink=Contrast ? FLinearColor::White : Colour(27,56,59);
     const auto Rust=Contrast ? Session->HUD->Brass : Colour(132,61,37);
-    auto Words=[](FString S,FName Face,int32 Size,FLinearColor Tint,int32 Tracking=0){
-        auto Type=FCoreStyle::GetDefaultFontStyle(Face,Size);
-        Type.LetterSpacing=Tracking;
-        return SNew(STextBlock).Text(FText::FromString(S)).ColorAndOpacity(Tint).Font(Type)
-            .WrapTextAt(516).LineHeightPercentage(1.12f);
-    };
     auto Rule=[&](){
         return SNew(SBox).HeightOverride(1)
             [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Ink.CopyWithNewOpacity(.36f)).Padding(0) ];
@@ -194,7 +291,7 @@ void SWayfinderMenu::Journal()
                 + SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)
                 [ Words(Latest.IsEmpty() ? TEXT("FIELD NOTES") : TEXT("LATEST FIELD NOTE"),"Bold",11,Rust,150) ]
                 + SVerticalBox::Slot()
-                [ Words(Latest.IsEmpty() ? TEXT("Write your first entry in Field notes.") : Latest,"Italic",16,Ink) ]
+                [ Fit(Words(Latest.IsEmpty() ? TEXT("Write your first entry in Field notes.") : Latest,"Italic",16,Ink)) ]
                 + SVerticalBox::Slot().AutoHeight()[ Rule() ]
                 + SVerticalBox::Slot().AutoHeight().Padding(0,10,0,0)
                 [ Words(TEXT("Readings at opening     ·     Notes from all journeys"),"Regular",12,Ink) ]

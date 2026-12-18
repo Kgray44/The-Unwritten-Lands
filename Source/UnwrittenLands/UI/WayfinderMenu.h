@@ -5,15 +5,43 @@
 #include "WayfinderPreferences.h"
 #include "Widgets/SCompoundWidget.h"
 #include <atomic>
+// Core can adopt the notebook and album before installing the survey.
+// Require the exact reverse lookup, not just an older trail format.
+#if __has_include("../Exploration/Trail.h") && __has_include("../Exploration/ExplorerJourney.h")
+#include "../Exploration/Trail.h"
+#endif
+#if defined(JOURNEY_PRINT_PLACE) && __has_include("../Exploration/ExplorerJourney.h")
+#define WAYFINDER_HAS_JOURNEY 1
+#else
+#define WAYFINDER_HAS_JOURNEY 0
+#endif
 
 enum class EFieldPage : uint8
 {
     Home, Journal, Settings, Together, Confirm, Working, Receipt, Notes, Write, Read,
     Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look, Frame, Tuning, Album, Print, Performance,
-    Actions, Invite, Equipment
+    Actions, Invite, Equipment, Survey, Instruments, SurveyNote, Shore, PlacePhoto
 };
 
 enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier };
+
+// A filtered collection and the rows currently visible in the book.
+struct FJournalPages
+{
+    int32 Count=0, Capacity=1, First=0, FirstRow=0;
+    constexpr int32 Last() const { return Count>0 ? (Count-1)/Capacity : 0; }
+    constexpr int32 Current() const { return First/Capacity; }
+    constexpr int32 Visible(int32 Number) const
+    {
+        const int32 Left=Count-Number*Capacity;
+        return Left<Capacity ? Left : Capacity;
+    }
+    constexpr int32 MatchRow(int32 Number,int32 Row) const
+    {
+        const int32 Slot=Row>=FirstRow && Row<FirstRow+Visible(Current()) ? Row-FirstRow : 0;
+        return FirstRow+(Slot<Visible(Number) ? Slot : Visible(Number)-1);
+    }
+};
 
 struct FFieldRow
 {
@@ -41,6 +69,15 @@ public:
     void Visit(EWayfinderVisit Operation, const FString& Slot);
     TWeakObjectPtr<UWayfinderPreferences> Preferences;
     TWeakObjectPtr<class UWayfinderLens> Lens;
+    bool ReadingFrame=false;
+    TFunction<void()> NextPlacePhoto;
+    void ReleaseFrame()
+    {
+        ReadingFrame=false;
+        auto Next=MoveTemp(NextPlacePhoto);
+        NextPlacePhoto=nullptr;
+        if (Next) Next();
+    }
     TSharedPtr<class FWayfinderPerformance> Performance;
     bool OffersPerformance() const;
 #if WITH_EDITOR
@@ -73,8 +110,19 @@ public:
     void FocusRow(int32 Index);
     bool ReadingFiles() const { return ReadCancel.IsValid(); }
     const FString& LatestEntry() const { return Latest; }
+    FText BookKeys() const;
 #if WITH_EDITOR
     bool HasReviewFocus(int32 Index) const;
+#if WAYFINDER_HAS_JOURNEY
+    bool ReviewAtlasIdentity();
+    bool ReviewInstruments() const;
+    FVector2D ReviewChartCentre() const { return Centre; }
+    bool ReviewAtlasPrint() const;
+#endif
+    bool ReviewNotePage(const FString& Expected) const;
+    const FJournalPages& ReviewPages() const { return Browsing; }
+    bool WaitingForProof() const { return ProofStop.IsValid(); }
+    bool ShowingProof(int32 Row) const;
 #endif
     EFieldPage Page = EFieldPage::Home;
     int32 Focus = INDEX_NONE;
@@ -194,6 +242,10 @@ public:
     void Cleanup();
 private:
     void Notes();
+    FJournalPages Browsing;
+    bool BrowseKey(FKey Key,bool Repeat);
+    void TurnPage(int32 Number,int32 TargetRow);
+    FText BrowseLabel(int32 Number) const;
     void ReadNotes();
     void CancelRead();
     TSharedPtr<std::atomic<bool>,ESPMode::ThreadSafe> ReadCancel;
@@ -209,11 +261,47 @@ private:
     FString Latest;
     bool NotesReady=false, LimitedNotes=false;
     void Journal();
+    void NotePage(const FString& Section,const FString& Heading,const FString& Body,FDateTime When,bool IsPlace);
+    FDateTime NoteModified;
+    FString NoteHeading;
+#if WITH_EDITOR
+    TWeakPtr<class STextBlock> ReviewBody;
+#endif
+    void Survey();
+    bool ChartKey(FKey Key,bool Stick=false);
+    void OfferSurvey();
+    void OpenSurvey(bool FromPhoto=false,int32 PhotoEntry=INDEX_NONE);
+    void OfferPhotoMap();
+    bool SaveObservation(const FString& Text);
+    int32 SurveyRow=0, ChartZoom=1;
+    bool ChartXHeld=false, ChartYHeld=false;
+    FVector2D Centre=FVector2D::ZeroVector;
+    TOptional<FVector> PhotoPoint;
+#if WAYFINDER_HAS_JOURNEY
+    Journey::FRegion SurveyRegion;
+    TSharedPtr<class STextBlock> ShoreStatus;
+#endif
+    TSharedPtr<struct FChartIndex> ChartIndex;
+    FGuid EditingPlace;
+    int32 SurveyNote=0, MapRow=0, InstrumentRow=0;
+    int32 PlaceImage=0;
+    FGuid ImagePlace;
+    FString ImageCaption;
+    void ViewPlacePhoto(int32 Entry,FGuid Place);
+    bool Naming=false, FromPhotograph=false, PhotoOnly=false;
+    FString SurveyStatus;
     int32 JournalRow=0;
     TSharedPtr<SWidget> Folio;
     void ComposeEditor(const TSharedRef<class SVerticalBox>& Book);
     void SaveNote();
     void Album();
+    void ReturnToAlbum();
+    void FocusPhotograph();
+    TSharedPtr<class SBox> ProofPage;
+    TSharedPtr<std::atomic<bool>,ESPMode::ThreadSafe> ProofStop;
+#if WITH_EDITOR
+    FString PreviewLeaf;
+#endif
     TSharedPtr<struct FWayfinderArchive> Archive;
     FString PrintStatus;
     int32 AlbumFilter=0;

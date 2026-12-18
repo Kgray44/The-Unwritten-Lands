@@ -31,6 +31,10 @@ void SWayfinderMenu::Choice(FString Label, TFunction<void(int32)> Change, FStrin
 FReply SWayfinderMenu::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event)
 {
     const FKey Key = Event.GetKey();
+    if (Browsing.Last()>0 && BrowseKey(Key,Event.IsRepeat())) return FReply::Handled();
+#if WAYFINDER_HAS_JOURNEY
+    if (Page==EFieldPage::Survey && ChartKey(Key)) return FReply::Handled();
+#endif
     const bool Left = Key == EKeys::Left || Key == EKeys::Gamepad_DPad_Left;
     const bool Right = Key == EKeys::Right || Key == EKeys::Gamepad_DPad_Right;
     if (InSettings())
@@ -91,6 +95,18 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
 {
     if (!Session->HUD.IsValid() || !Session->PC.IsValid()) return;
     Building = true;
+    // Changing discovery can insert a note or photo picker above the
+    // current action. Match the command again after building the new page.
+    FString ReturnAction;
+    if (Next==EFieldPage::Survey)
+    {
+        if (Page==EFieldPage::SurveyNote) ReturnAction=TEXT("Read place notes");
+        else if (Page==EFieldPage::PlacePhoto) ReturnAction=TEXT("View place photograph");
+        else if (Page==EFieldPage::Print) ReturnAction=PhotoOnly ? TEXT("Centre on photograph") : TEXT("Discovery");
+        else if (Page==EFieldPage::Survey && Rows.IsValidIndex(Preferred) && Preferred==Focus && Preferred>0)
+            ReturnAction=Rows[Preferred].Label;
+    }
+    else if (Next==EFieldPage::Print && Page==EFieldPage::Survey) ReturnAction=TEXT("Show on map");
     CancelRead();
     ++Generation;
     // Remember the parent before rebuilding the rows. A validation error
@@ -105,8 +121,14 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     if (Next == EFieldPage::KeepDisplay) ReturnRow = Focus;
     if (Next == EFieldPage::Controls && !BindingGroup.IsEmpty() && !Capturing.IsValid())
         Preferred = BindingRow;
-    if (Next != EFieldPage::Print) PrintImage.Reset();
+    if (Next!=EFieldPage::Print && Next!=EFieldPage::PlacePhoto) PrintImage.Reset();
     Folio.Reset();
+#if WAYFINDER_HAS_JOURNEY
+    ShoreStatus.Reset();
+#endif
+    if (Next!=EFieldPage::Survey && Next!=EFieldPage::SurveyNote && Next!=EFieldPage::PlacePhoto) ChartIndex.Reset();
+    if (Next==EFieldPage::Write && Page!=EFieldPage::Write && Page!=EFieldPage::Survey)
+        EditingPlace.Invalidate();
     if (Next==EFieldPage::Settings && Page!=Next && Page!=EFieldPage::Confirm)
     {
         Draft=Session->Preferences->Options;
@@ -119,11 +141,17 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     if (Next==EFieldPage::Actions) ObservedSubject.Reset();
     if (Next!=EFieldPage::Confirm) Discarding=false;
     Page = Next;
+    Browsing=FJournalPages{};
     Rows.Reset();
     MeterWidgets.Reset();
     Detail.Reset();
     Kicker = TEXT("WINDWARD     /     ") + Session->SessionLabel();
     BuildPage();
+    if (!ReturnAction.IsEmpty())
+    {
+        Preferred=Rows.IndexOfByPredicate([&](const FFieldRow& Row){ return Row.Execute && Row.Label==ReturnAction; });
+        if (Preferred==INDEX_NONE) Preferred=Rows.Num()-1;
+    }
     HasRowHints=Rows.ContainsByPredicate([](const FFieldRow& Row){ return !Row.Hint.IsEmpty() || !!Row.Check; });
     if (ReturnToSighting)
     {
@@ -261,6 +289,9 @@ void SWayfinderMenu::BuildPage()
         Add(TEXT("Photographs"), [this]{ ScanPhotographs=true; PrintOffset=0; Show(EFieldPage::Album); }, TEXT("Local"));
         Rows.Last().Hint=TEXT("Browse photographs, keep favorites, organize albums or export a clean image.");
         Journal();
+#if WAYFINDER_HAS_JOURNEY
+        OfferSurvey();
+#endif
         Detail = TEXT("Waymarks are available in ordinary solo play.");
         if (Session->Solo())
         {
@@ -294,6 +325,18 @@ void SWayfinderMenu::BuildPage()
         Add(TEXT("Back"), [this]{ Back(); });
         break;
     }
+    case EFieldPage::Survey:
+    case EFieldPage::SurveyNote:
+    case EFieldPage::PlacePhoto:
+    case EFieldPage::Shore:
+    case EFieldPage::Instruments:
+#if WAYFINDER_HAS_JOURNEY
+        Survey();
+#else
+        // The book never offers these routes without the local survey.
+        Add(TEXT("Back"),[this]{ Show(EFieldPage::Journal,JournalRow); });
+#endif
+        break;
     case EFieldPage::Album:
     case EFieldPage::Print: Album(); break;
     case EFieldPage::Notes:
@@ -461,8 +504,21 @@ void SWayfinderMenu::Back()
         Show(NoteFrom, DraftRow);
     }
     else if (Page == EFieldPage::Read) Show(EFieldPage::Notes, NoteRow);
+    else if (Page==EFieldPage::SurveyNote || Page==EFieldPage::PlacePhoto) Show(EFieldPage::Survey,MapRow);
+    else if (Page==EFieldPage::Shore) Show(EFieldPage::Instruments,InstrumentRow);
+    else if (Page==EFieldPage::Survey || Page==EFieldPage::Instruments)
+    {
+        PhotoPoint.Reset();
+        if (FromPhotograph)
+        {
+            FromPhotograph=false;
+            LoadPrint();
+            Show(EFieldPage::Print,SurveyRow);
+        }
+        else Show(EFieldPage::Journal,JournalRow);
+    }
     else if (Page == EFieldPage::Notes || Page==EFieldPage::Album) Show(EFieldPage::Journal,JournalRow);
-    else if (Page == EFieldPage::Print) Show(EFieldPage::Album, AlbumRow);
+    else if (Page == EFieldPage::Print) ReturnToAlbum();
     else if (Page == EFieldPage::Frame) Show(EFieldPage::Lens,1);
     else if (Page == EFieldPage::Lens) { LeaveLens(); Show(EFieldPage::Home,HomeRow); }
     else if (Page == EFieldPage::KeepDisplay) { FinishPreview(false); ReadVideo(); Show(EFieldPage::Display, ReturnRow); }
@@ -511,6 +567,13 @@ void SWayfinderMenu::FocusRow(int32 Index)
     if (Building || !Rows.IsValidIndex(Index) || !Rows[Index].Execute || Focus == Index) return;
     const auto* HUD = Session->HUD.Get();
     if (!HUD) return;
+    if (Page==EFieldPage::Survey)
+    {
+        // Moving away withdraws the request even if focus later returns
+        // to this row before the previous decode has finished.
+        CancelRead();
+        if (Description) Description->SetText(FText::FromString(Detail));
+    }
     Focus = Index;
     if (SettingsKeys)
     {
@@ -532,6 +595,7 @@ void SWayfinderMenu::FocusRow(int32 Index)
         }
         SettingsKeys->SetText(FText::FromString(Keys+TEXT("      Enter / A   Select      Esc / B   Back")));
     }
+    if (Page==EFieldPage::Album && ProofPage) FocusPhotograph();
     if (HasRowHints) ActionHint();
     for (int32 I = 0; I < Rows.Num(); ++I)
     {
@@ -599,6 +663,21 @@ FReply SWayfinderMenu::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
 
 FReply SWayfinderMenu::OnAnalogValueChanged(const FGeometry&, const FAnalogInputEvent& Event)
 {
+#if WAYFINDER_HAS_JOURNEY
+    if (Page==EFieldPage::Survey && (Event.GetKey()==EKeys::Gamepad_RightX || Event.GetKey()==EKeys::Gamepad_RightY))
+    {
+        const bool Vertical=Event.GetKey()==EKeys::Gamepad_RightY;
+        bool& Held=Vertical ? ChartYHeld : ChartXHeld;
+        const float Value=Event.GetAnalogValue();
+        if (FMath::Abs(Value)<.3f) Held=false;
+        if (!Held && FMath::Abs(Value)>.68f)
+        {
+            Held=true;
+            ChartKey(Vertical ? (Value>0 ? EKeys::W : EKeys::S) : (Value>0 ? EKeys::D : EKeys::A),true);
+        }
+        return FReply::Handled();
+    }
+#endif
     if (Event.GetKey() == EKeys::Gamepad_LeftY)
     {
         const float V = Event.GetAnalogValue();

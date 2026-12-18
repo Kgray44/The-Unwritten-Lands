@@ -155,6 +155,17 @@ const FWayfinderOptions& SWayfinderMenu::ReadingOptions() const
     return SourcePage==EFieldPage::Interface || SourcePage==EFieldPage::Settings ? Draft : Session->Preferences->Options;
 }
 
+FText SWayfinderMenu::BookKeys() const
+{
+    // A mouse click can give the text editor focus without moving the row.
+    // Keep the footer in sync with both the caret and keyboard navigation.
+    static const FText Writing=FText::FromString(TEXT("Enter   Finish typing      Then choose Save entry"));
+    static const FText Adjust=FText::FromString(TEXT("↑ ↓  Move     ← →  Adjust     Enter / A  Select     Esc / B  Back"));
+    static const FText Select=FText::FromString(TEXT("↑ ↓   Move       Enter / A   Select       Esc / B   Back"));
+    if (Page==EFieldPage::Write && HasFocusedDescendants()) return Writing;
+    return Rows.IsValidIndex(Focus) && Rows[Focus].Change ? Adjust : Select;
+}
+
 void SWayfinderMenu::Compose()
 {
     using namespace Wayfinder;
@@ -273,7 +284,49 @@ void SWayfinderMenu::Compose()
             ]
         ];
     }
+    if (Browsing.Last()>0)
+    {
+        // Dragging changes the caption only. Rebuild and request a preview
+        // once, when the pointer lets go of this exact page's slider.
+        const TWeakPtr<SWayfinderMenu> Weak=SharedThis(this);
+        const auto DestinationPage=MakeShared<int32>(Browsing.Current());
+        const auto Caption=SNew(STextBlock).Font(Type("Regular",12)).ColorAndOpacity(Ivory)
+            .Text(BrowseLabel(Browsing.Current()));
+        Book->AddSlot().AutoHeight().Padding(0,12,0,3)
+        [ SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+            [ SNew(SBox).WidthOverride(150)[ Caption ] ]
+            + SHorizontalBox::Slot().VAlign(VAlign_Center)
+            [ SNew(SBox).HeightOverride(38)
+                [ SNew(SSlider).Style(&BookSlider()).IsFocusable(false).IndentHandle(false)
+                    .SliderHandleColor(Options.HighContrast ? Ivory : Brass)
+                    .SliderBarColor(Muted).MinValue(0.f).MaxValue(float(Browsing.Last()))
+                    .StepSize(1.f).MouseUsesStep(true).Value(float(Browsing.Current()))
+                    .OnValueChanged_Lambda([Weak,Version,DestinationPage,Caption](float Value){
+                        const auto Panel=Weak.Pin();
+                        if (!Panel || Panel->Generation!=Version) return;
+                        const int32 Number=FMath::Clamp(FMath::RoundToInt(Value),0,Panel->Browsing.Last());
+                        if (*DestinationPage==Number) return;
+                        *DestinationPage=Number;
+                        Caption->SetText(Panel->BrowseLabel(Number));
+                    })
+                    .OnMouseCaptureEnd_Lambda([Weak,Version,DestinationPage]{
+                        const auto Panel=Weak.Pin();
+                        if (Panel && Panel->Generation==Version && Panel->Browsing.Current()!=*DestinationPage)
+                            Panel->TurnPage(*DestinationPage,Panel->Browsing.FirstRow);
+                    }) ] ] ];
+        Book->AddSlot().AutoHeight().Padding(0,6,0,0)
+        [ SNew(STextBlock).Font(Type("Regular",11)).ColorAndOpacity(Muted).WrapTextAt(452)
+            .Text(FText::FromString(TEXT("PgUp / PgDn   or   LB / RB   Page      Home / End   First / last"))) ];
+    }
     Rule();
+#if WAYFINDER_HAS_JOURNEY
+    // Keep the observation independent of the currently focused action and
+    // its refusal text. Reserve its height while an unpaused throw is moving.
+    if (ShoreStatus)
+        Book->AddSlot().AutoHeight().Padding(0,5,0,4)
+        [ SNew(SBox).MinDesiredHeight(26)[ ShoreStatus.ToSharedRef() ] ];
+#endif
     // Keep the book still as the focused row's help wraps or a probe changes.
     const bool LiveHint=HasRowHints || Page==EFieldPage::Print;
     Book->AddSlot().AutoHeight().Padding(0,6,0,0)
@@ -281,9 +334,7 @@ void SWayfinderMenu::Compose()
         [ SAssignNew(Description, STextBlock).Text(FText::FromString(Detail)).WrapTextAt(452).LineHeightPercentage(1.14f)
             .Font(Type("Regular",14)).ColorAndOpacity(Ivory) ] ];
     Book->AddSlot().AutoHeight().Padding(0,22,0,0)
-    [ SNew(STextBlock).Text(FText::FromString(Rows.ContainsByPredicate([](const FFieldRow& R){ return !!R.Change; }) ?
-        TEXT("↑ ↓  Move     ← →  Adjust     Enter / A  Select     Esc / B  Back") :
-        TEXT("↑ ↓   Move       Enter / A   Select       Esc / B   Back")))
+    [ SNew(STextBlock).Text(this,&SWayfinderMenu::BookKeys)
         .Font(Type("Regular",12)).ColorAndOpacity(Muted) ];
     TSharedRef<SWidget> Content =
         SNew(SScaleBox).Stretch(EStretch::ScaleToFit).HAlign(HAlign_Left).VAlign(VAlign_Center)
@@ -294,13 +345,16 @@ void SWayfinderMenu::Compose()
     if (Folio)
     {
         const auto Navigation=Content;
+        // Keep a clear centre sight line between the tools and their readings.
+        const float LeftShare=Page==EFieldPage::Instruments ? FMath::Max(.42f,.40f*Scale) : .40f*Scale;
         Content=SNew(SHorizontalBox)
-            + SHorizontalBox::Slot().FillWidth(.40f*Scale)[ Navigation ]
-            + SHorizontalBox::Slot().FillWidth(1.f-.40f*Scale).Padding(14,36,58,36)
+            + SHorizontalBox::Slot().FillWidth(LeftShare)[ Navigation ]
+            + SHorizontalBox::Slot().FillWidth(1.f-LeftShare).Padding(14,36,58,36)
             [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+                .HAlign(Page==EFieldPage::Instruments ? HAlign_Right : HAlign_Center)
                 [ SNew(SBox).WidthOverride(640).HeightOverride(660)[ Folio.ToSharedRef() ] ] ];
     }
-    else if (Page==EFieldPage::Print && PrintImage)
+    else if ((Page==EFieldPage::Print || Page==EFieldPage::PlacePhoto) && PrintImage)
     {
         // Reserve real layout space for each side so the photograph cannot
         // cover the controls on a narrow viewport or at large interface sizes.
@@ -315,7 +369,8 @@ void SWayfinderMenu::Compose()
     ChildSlot
     [
         SNew(SOverlay)
-        + SOverlay::Slot()[ SNew(SShading, Options.HighContrast ? FLinearColor::Black : HUD->SlateSea, Scale, Page==EFieldPage::Print && PrintImage.IsValid())
+        + SOverlay::Slot()[ SNew(SShading, Options.HighContrast ? FLinearColor::Black : HUD->SlateSea, Scale,
+            (Page==EFieldPage::Print || Page==EFieldPage::PlacePhoto) && PrintImage.IsValid())
             .Visibility(EVisibility::HitTestInvisible) ]
         + SOverlay::Slot()[ Content ]
     ];

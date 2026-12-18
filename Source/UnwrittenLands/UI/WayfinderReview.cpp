@@ -2,10 +2,14 @@
 #if WITH_EDITOR
 #include "WayfinderMenu.h"
 #include "WayfinderLens.h"
+#if WAYFINDER_HAS_JOURNEY
+#include "../Exploration/ExplorerJourney.h"
+#endif
 #include "../Character/ExplorerGear.h"
 #include "../Character/ExplorerExpression.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "../Equipment/FieldCamera.h"
+#include "../Equipment/FieldAtlas.h"
 #include "AudioDevice.h"
 #include "AudioThread.h"
 #include "../Camera/FreeGazeCamera.h"
@@ -136,6 +140,7 @@ bool AWayfinderHUD::ReviewStep(float)
         if (ReviewIndex>0 && (ReviewIndex<=22 || ReviewIndex>=27) && ReelFrame<260 &&
             (FParse::Param(FCommandLine::Get(),TEXT("WayfinderWalk")) ||
              (Shortcuts && (!SweepPages || ReviewSecondRoute)) ||
+             FParse::Param(FCommandLine::Get(),TEXT("WayfinderProofs")) ||
              FParse::Param(FCommandLine::Get(),TEXT("WayfinderAtlas"))) &&
             FParse::Param(FCommandLine::Get(),TEXT("WayfinderReel")))
         {
@@ -152,7 +157,7 @@ bool AWayfinderHUD::ReviewStep(float)
         return false;
     };
     if (!Session || !Session->PC.IsValid() || !Session->IsReady()) return Fail();
-    if (Menu && Menu->ReadingFiles())
+    if ((Menu && Menu->ReadingFiles()) || Session->ReadingFrame)
     {
         if (++FileWaits>80) return Fail();
         ReviewAt=Now+.2;
@@ -191,9 +196,514 @@ bool AWayfinderHUD::ReviewStep(float)
         if (!Focused(EFieldPage::Print,TEXT("Write about this"))) return Fail();
         return true;
     }
+#if defined(FIELD_ATLAS_PREVIEW) && FIELD_ATLAS_PREVIEW
+    // The directory callback can finish just before this tick, while the
+    // selected row's preview timer has yet to fire. Log a step only once.
+    if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderProofs")) &&
+        At(EFieldPage::Album) && Menu->WaitingForProof())
+    {
+        if (++WaitForPrint>60) return Fail();
+        ReviewAt=Now+.15;
+        return true;
+    }
+#else
+    if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderProofs"))) return Fail();
+#endif
     UE_LOG(LogTemp, Display, TEXT("WAYFINDER step=%d page=%d focus=%d keyboard=%d cursor=%d pause=%d"),
         ReviewIndex, Menu ? int32(Menu->Page) : -1, Menu ? Menu->Focus : -1,
         Menu && Menu->HasKeyboardFocus(), PC->bShowMouseCursor, PC->IsPaused());
+#if defined(FIELD_ATLAS_PREVIEW) && FIELD_ATLAS_PREVIEW
+    if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderProofs")))
+    {
+        FString PrivateDir;
+        if (!FParse::Param(FCommandLine::Get(),TEXT("SaveToUserDir")) ||
+            !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),PrivateDir) || PrivateDir.IsEmpty() ||
+            !FPaths::GetCleanFilename(PrivateDir).StartsWith(TEXT("WayfinderTest-Proofs")) ||
+            !FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),PrivateDir) ||
+            !FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) ||
+            !FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")) || PC->GetNetMode()!=NM_Standalone) return Fail();
+        auto* Camera=PC->GetCharacter() ? PC->GetCharacter()->FindComponentByClass<UFieldCamera>() : nullptr;
+        if (!Camera) return Fail();
+        auto Input=[PC](FKey Action,bool Down){
+            PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(Action),Down ? IE_Pressed : IE_Released,Down ? 1.f : 0.f));
+        };
+        auto Tap=[&Input](FKey K){ Input(K,true); Input(K,false); };
+        WaitForPrint=0;
+        auto Photo=[&](int32 Row){
+            return At(EFieldPage::Album) && Menu->Rows.Num()==4 &&
+                Menu->HasReviewFocus(Row) && Menu->ShowingProof(Row);
+        };
+        switch (ReviewIndex)
+        {
+        case 0:
+            if (!Go(TEXT("Enter Windward"))) return Fail();
+            break;
+        case 1:
+            if (Menu || PC->IsPaused() || Camera->VerifiedPrints) return Fail();
+            Shot(TEXT("WideFinder"));
+            ReviewIndex=22;
+            return true;
+        case 22:
+            Tap(EKeys::O);
+            ReviewAt=Now+1.5;
+            ReviewIndex=26;
+            return true;
+        case 26:
+            if (Camera->VerifiedPrints || Camera->CameraPhase()!=int32(FieldKit::Phase::Stowed)) return Fail();
+            Tap(EKeys::C);
+            ReviewAt=Now+1.5;
+            ReviewIndex=2;
+            return true;
+        case 2:
+            Tap(EKeys::RightMouseButton);
+            ReviewAt=Now+1.5;
+            break;
+        case 3:
+            if (Camera->CameraPhase()!=int32(FieldKit::Phase::Viewing)) return Fail();
+            break;
+        case 4: case 5: case 6: case 7: case 8:
+            Tap(EKeys::MouseScrollUp);
+            ReviewAt=Now+.25;
+            break;
+        case 9:
+            Shot(TEXT("TightFinder"));
+            ReviewIndex=23;
+            return true;
+        case 23:
+            Input(EKeys::LeftMouseButton,true);
+            break;
+        case 24:
+            Input(EKeys::LeftMouseButton,false);
+            ReviewAt=Now+2.;
+            break;
+        case 25:
+            if (Camera->VerifiedPrints!=1) return Fail();
+            Tap(EKeys::RightMouseButton);
+            ReviewAt=Now+1.1;
+            ReviewIndex=42;
+            return true;
+        case 42:
+            if (Camera->CameraPhase()!=int32(FieldKit::Phase::Held)) return Fail();
+            Tap(EKeys::C);
+            ReviewAt=Now+1.2;
+            ReviewIndex=27;
+            return true;
+        case 27:
+            if (Camera->CameraPhase()!=int32(FieldKit::Phase::Stowed)) return Fail();
+            Tap(EKeys::F10);
+            break;
+        case 28:
+            if (!Go(TEXT("The Explorer’s Journal")) || !At(EFieldPage::Journal) ||
+                Menu->Rows.ContainsByPredicate([](const FFieldRow& Row){
+                    return Row.Label==TEXT("Map & discoveries") || Row.Label==TEXT("Instruments");
+                }) || !Go(TEXT("Photographs"))) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PROOF unsupportedVisible=0"));
+            break;
+        case 29:
+            if (!Photo(0)) return Fail();
+            Shot(TEXT("Newest"));
+            break;
+        case 30:
+            Key(EKeys::Down);
+            if (!At(EFieldPage::Album) || !Menu->HasReviewFocus(1) || !Menu->WaitingForProof() ||
+                Menu->ShowingProof(0) || Menu->ShowingProof(1)) return Fail();
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Journal,TEXT("Photographs")) || Menu->WaitingForProof()) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PROOF rapidBack=1"));
+            break;
+        case 31:
+            Shot(TEXT("BackToJournal"));
+            ReviewIndex=41;
+            return true;
+        case 41:
+            Key(EKeys::Enter);
+            ReviewIndex=32;
+            return true;
+        case 32:
+            if (!Photo(0)) return Fail();
+            Shot(TEXT("Reopened"));
+            break;
+        case 33:
+            Key(EKeys::Enter);
+            if (!Focused(EFieldPage::Print,TEXT("Write about this")) || Menu->WaitingForProof()) return Fail();
+            ReviewIndex=43;
+            return true;
+        case 43:
+            Shot(TEXT("FieldOriginal"));
+            break;
+        case 44:
+            if (!Go(TEXT("Add to favorites")) || !Focused(EFieldPage::Print,TEXT("Remove from favorites"))) return Fail();
+            Key(EKeys::Escape);
+            break;
+        case 45:
+            if (!Photo(0)) return Fail();
+            Key(EKeys::Down);
+            ReviewIndex=34;
+            return true;
+        case 34:
+            if (!Photo(1)) return Fail();
+            Shot(TEXT("Earlier"));
+            break;
+        case 35:
+            Key(EKeys::Enter);
+            if (!Focused(EFieldPage::Print,TEXT("Write about this")) || Menu->WaitingForProof()) return Fail();
+            break;
+        case 36: Shot(TEXT("Original")); break;
+        case 37:
+            if (!Go(TEXT("Add to favorites")) || !Focused(EFieldPage::Print,TEXT("Remove from favorites"))) return Fail();
+            Key(EKeys::Escape);
+            break;
+        case 38:
+            if (!Photo(1)) return Fail();
+            Shot(TEXT("Restored"));
+            break;
+        case 39:
+            Key(EKeys::Down);
+            if (!Focused(EFieldPage::Album,TEXT("Collection")) || Menu->WaitingForProof() ||
+                Menu->ShowingProof(1)) return Fail();
+            Key(EKeys::Right);
+            if (!Focused(EFieldPage::Album,TEXT("Collection")) || Menu->Rows[Menu->Focus].Value!=TEXT("Favorites") ||
+                Menu->WaitingForProof()) return Fail();
+            Key(EKeys::Up);
+            Key(EKeys::Enter);
+            if (!Go(TEXT("Remove from favorites"))) return Fail();
+            Key(EKeys::Escape);
+            ReviewIndex=46;
+            return true;
+        case 46:
+            if (!At(EFieldPage::Album) || Menu->Rows.Num()!=3 || !Menu->HasReviewFocus(0) || !Menu->ShowingProof(0)) return Fail();
+            Shot(TEXT("RemainingFavorite"));
+            break;
+        case 47:
+            Key(EKeys::Enter);
+            if (!Go(TEXT("Remove from favorites"))) return Fail();
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Album,TEXT("Collection")) || Menu->Rows.Num()!=2 || Menu->WaitingForProof()) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PROOF removedLastRow=1 emptyFilter=1"));
+            ReviewIndex=40;
+            return true;
+        case 40:
+            for (int32 I=0;I<3;++I) Key(EKeys::Escape);
+            if (Menu || PC->IsPaused() || PC->bShowMouseCursor) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS facing page, rapid return, original and release"));
+            FPlatformMisc::RequestExit(false);
+            return false;
+        default: return Fail();
+        }
+        ++ReviewIndex;
+        return true;
+    }
+#endif
+#if WAYFINDER_HAS_JOURNEY
+    if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderAtlas")))
+    {
+        FString PrivateDir;
+        auto* JourneyBook=UExplorerJourney::Find(PC);
+        if (!JourneyBook || !FParse::Param(FCommandLine::Get(),TEXT("SaveToUserDir")) ||
+            !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),PrivateDir) || PrivateDir.IsEmpty() ||
+            !FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) ||
+            !FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),PrivateDir) ||
+            !FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")) || PC->GetNetMode()!=NM_Standalone) return Fail();
+        const auto& Book=JourneyBook->Book;
+        auto* Camera=PC->GetCharacter() ? PC->GetCharacter()->FindComponentByClass<UFieldCamera>() : nullptr;
+        const bool Reopen=FParse::Param(FCommandLine::Get(),TEXT("AtlasRestart"));
+        const FString Note=TEXT("Starting point for the walk.");
+        auto HasNote=[&]{
+            return Book.Entries.ContainsByPredicate([&](const Journey::FEntry& Entry){
+                return Entry.Kind==Journey::EEvent::Note && Entry.Place==JourneyBook->Selected && Entry.Text==Note;
+            });
+        };
+        auto Input=[PC](FKey Action,bool Down){
+            PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(Action),Down ? IE_Pressed : IE_Released,Down ? 1.f : 0.f));
+        };
+        auto Tap=[&Input](FKey K){ Input(K,true); Input(K,false); };
+        UE_LOG(LogTemp,Display,TEXT("WAYFINDER ATLAS samples=%d places=%d entries=%d"),Book.Survey.Num(),Book.Places.Num(),Book.Entries.Num());
+        switch (ReviewIndex)
+        {
+        case 0:
+            if (Reopen)
+            {
+                if (PC->WaymarkPage(0,2).Num()!=1 || !Go(TEXT("Continue Journey")) || !Go(TEXT("Travel"))) return Fail();
+            }
+            else if (!Book.Entries.IsEmpty() || !PC->WaymarkPage(0,1).IsEmpty() ||
+                !Go(TEXT("The Explorer’s Journal")) || !Go(TEXT("Save this spot"))) return Fail();
+            ReviewAt=Now+1.5;
+            ReviewIndex=20;
+            return true;
+        case 20:
+        {
+            if (!At(EFieldPage::Receipt) || !PC->LocalWalkState().bJourneySucceeded ||
+                PC->WaymarkPage(0,2).Num()!=1 || !Go(TEXT("View journal")) ||
+                !Menu || !Menu->ReviewAtlasIdentity() || !Island || !PC->GetPawn()) return Fail();
+            // No frame is rendered while the pawn is not the view target.
+            // Exercise the real unsupported-view gate and always restore the view.
+            AActor* Walker=PC->GetViewTarget();
+            if (Walker!=PC->GetPawn()) return Fail();
+            PC->SetViewTarget(Island);
+            Menu->Show(EFieldPage::Journal);
+            const bool Hidden=!UExplorerJourney::Find(PC) && !Menu->Rows.ContainsByPredicate([](const FFieldRow& Row){
+                return Row.Label==TEXT("Map & discoveries") || Row.Label==TEXT("Instruments");
+            });
+            PC->SetViewTarget(Walker);
+            Menu->Show(EFieldPage::Journal);
+            if (!Hidden || !Go(TEXT("Map & discoveries")) || !At(EFieldPage::Survey)) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER ATLAS staleRegion=0 unsupportedVisible=0 restored=1"));
+            ReviewIndex=1;
+            return true;
+        }
+        case 21:
+            Tap(EKeys::C);
+            ReviewAt=Now+1.5;
+            break;
+        case 22:
+            Tap(EKeys::RightMouseButton);
+            ReviewAt=Now+1.5;
+            break;
+        case 23:
+            if (!Camera || Camera->CameraPhase()!=int32(FieldKit::Phase::Viewing)) return Fail();
+            Input(EKeys::LeftMouseButton,true);
+            break;
+        case 24:
+            Input(EKeys::LeftMouseButton,false);
+            ReviewAt=Now+1.6;
+            break;
+        case 25:
+            if (!Camera || Camera->VerifiedPrints>1) return Fail();
+            if (!Camera->VerifiedPrints)
+            {
+                if (++WaitForPrint>40) return Fail();
+                ReviewAt=Now+.2;
+                return true;
+            }
+            if (!Book.Entries.ContainsByPredicate([](const Journey::FEntry& E){return E.Kind==Journey::EEvent::Photo;}))
+                return Fail();
+            Tap(EKeys::RightMouseButton);
+            ReviewAt=Now+1.;
+            break;
+        case 26:
+            if (!Camera || Camera->CameraPhase()!=int32(FieldKit::Phase::Held)) return Fail();
+            Tap(EKeys::C);
+            ReviewAt=Now+1.2;
+            break;
+        case 27:
+            if (!Camera || Camera->CameraPhase()!=int32(FieldKit::Phase::Stowed)) return Fail();
+            Tap(EKeys::F10);
+            break;
+        case 28:
+            if (!Go(TEXT("The Explorer’s Journal")) || !Go(TEXT("Photographs"))) return Fail();
+            break;
+        case 29:
+            if (!At(EFieldPage::Album) || Menu->Rows.Num()!=3 || !Menu->HasReviewFocus(0)) return Fail();
+            Key(EKeys::Enter);
+            if (!At(EFieldPage::Print) || !Menu->ReviewAtlasPrint()) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER ATLAS linked=1 wrongPlace=0 wrongWorld=0 wrongHash=0 wrongLeaf=0 unknown=0"));
+            Shot(TEXT("MappedPrint"));
+            break;
+        case 30:
+            if (!Go(TEXT("Show on map")) || !Focused(EFieldPage::Survey,TEXT("Discovery"))) return Fail();
+            Shot(TEXT("PhotoPin"));
+            break;
+        case 31:
+            if (!Go(TEXT("View place photograph")) || !Menu || !Menu->ReadingFiles()) return Fail();
+            Key(EKeys::Up);
+            if (!Menu || Menu->ReadingFiles()) return Fail();
+            // Retry in the same tick, while the first decode still owns its
+            // slot. Moving off the row must cancel even this deferred choice.
+            if (!Go(TEXT("View place photograph")) || !Menu || !Menu->ReadingFiles() || !Session->NextPlacePhoto) return Fail();
+            Key(EKeys::Up);
+            if (!Menu || Menu->ReadingFiles()) return Fail();
+            break;
+        case 32:
+            if (!At(EFieldPage::Survey) || Session->NextPlacePhoto ||
+                !Go(TEXT("View place photograph")) || !Menu || !Menu->ReadingFiles()) return Fail();
+            Key(EKeys::Up);
+            if (!Menu || Menu->ReadingFiles() || !Go(TEXT("View place photograph")) ||
+                !Menu || !Menu->ReadingFiles() || !Session->NextPlacePhoto) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER ATLAS cancelled=1 queuedCancel=1 queuedRetry=1"));
+            break;
+        case 33:
+            if (!Focused(EFieldPage::PlacePhoto,TEXT("Back to map"))) return Fail();
+            Shot(TEXT("PlacePrint"));
+            break;
+        case 34:
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Survey,TEXT("View place photograph"))) return Fail();
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Print,TEXT("Show on map"))) return Fail();
+            for (int32 I=0;I<4;++I) Key(EKeys::Escape);
+            if (Menu || PC->IsPaused() || PC->bShowMouseCursor) return Fail();
+            ReviewIndex=8;
+            return true;
+        case 35:
+            if (!Focused(EFieldPage::PlacePhoto,TEXT("Back to map"))) return Fail();
+            Shot(TEXT("ReopenedPrint"));
+            break;
+        case 36:
+            for (int32 I=0;I<5 && Menu;++I) Key(EKeys::Escape);
+            if (Menu || PC->IsPaused() || PC->bShowMouseCursor) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS atlas restart, route and place note, linked print and release"));
+            FPlatformMisc::RequestExit(false);
+            return false;
+        case 37:
+            Input(EKeys::W,false);
+            Input(EKeys::D,false);
+            ReviewAt=Now+1.;
+            break;
+        case 38:
+            Tap(EKeys::F10);
+            break;
+        case 39:
+            if (!Go(TEXT("The Explorer’s Journal")) || !Go(TEXT("Map & discoveries"))) return Fail();
+            ReviewIndex=2;
+            return true;
+        case 1:
+            if (Reopen)
+            {
+                if (JourneyBook->HasTrip() || !HasNote() || Book.Survey.Num()<2 || !Go(TEXT("Read place notes"))) return Fail();
+                ReviewIndex=6;
+                return true;
+            }
+            Shot(TEXT("FirstMap"));
+            ReviewIndex=40;
+            return true;
+        case 40:
+            for (int32 I=0;I<3;++I) Key(EKeys::Escape);
+            if (Menu || PC->IsPaused() || PC->bShowMouseCursor) return Fail();
+            // Walk off the grid corner before marking the observation so the
+            // real lens and the player's feet are both in surveyed territory.
+            if (!PC->FirstPersonWalk()) Tap(EKeys::V);
+            Input(EKeys::W,true);
+            Input(EKeys::D,true);
+            ReviewAt=Now+.55;
+            ReviewIndex=37;
+            return true;
+        case 2:
+            if (!Go(TEXT("Add personal mark")) || !JourneyBook->HasTrip() || Book.Places.Num()!=1 ||
+                !Go(TEXT("Write a place note")) || !At(EFieldPage::Write)) return Fail();
+            break;
+        case 3:
+            for (const TCHAR C:Note)
+                FSlateApplication::Get().ProcessKeyCharEvent(FCharacterEvent(C,FModifierKeysState(),uint32(0),false));
+            Key(EKeys::Enter);
+            if (!Focused(EFieldPage::Write,TEXT("Save entry"))) return Fail();
+            break;
+        case 4:
+            Shot(TEXT("NewPlaceNote"));
+            break;
+        case 5:
+            if (!Go(TEXT("Save entry")) || !HasNote() || !Focused(EFieldPage::Survey,TEXT("Write a place note")) ||
+                !Go(TEXT("Read place notes"))) return Fail();
+            break;
+        case 6:
+            if (!Focused(EFieldPage::SurveyNote,TEXT("Back")) || !Menu->ReviewNotePage(Note)) return Fail();
+            Shot(Reopen ? TEXT("ReopenedPlaceNote") : TEXT("SavedPlaceNote"));
+            break;
+        case 7:
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Survey,TEXT("Read place notes"))) return Fail();
+            if (Reopen)
+            {
+                if (!Go(TEXT("View place photograph"))) return Fail();
+                ReviewIndex=35;
+                return true;
+            }
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Journal,TEXT("Map & discoveries"))) return Fail();
+            Key(EKeys::Escape);
+            Key(EKeys::Escape);
+            if (Menu || PC->IsPaused() || PC->bShowMouseCursor) return Fail();
+            ReviewIndex=21;
+            return true;
+        case 8:
+            Input(EKeys::W,true);
+            ReviewAt=Now+3.5;
+            break;
+        case 9:
+            Input(EKeys::W,false);
+            ReviewAt=Now+1.1;
+            break;
+        case 10:
+            if (Book.Survey.Num()<2 || !Book.Entries.ContainsByPredicate([](const Journey::FEntry& Entry){
+                return Entry.Kind==Journey::EEvent::Step;
+            })) return Fail();
+            Input(EKeys::F10,true);
+            Input(EKeys::F10,false);
+            break;
+        case 11:
+            if (!Go(TEXT("The Explorer’s Journal")) || !Go(TEXT("Map & discoveries")) || !Go(TEXT("Map width")) ||
+                !Focused(EFieldPage::Survey,TEXT("Map width")) || Menu->Rows[Menu->Focus].Value!=TEXT("80 m")) return Fail();
+            break;
+        case 12: Shot(TEXT("Route")); break;
+        case 13:
+        {
+            const int32 Samples=Book.Survey.Num();
+            const int32 Entries=Book.Entries.Num();
+            const FVector2D Start=Menu->ReviewChartCentre();
+            Key(PC->BoundKey(EKeys::D));
+            Key(PC->BoundKey(EKeys::D));
+            Key(PC->BoundKey(EKeys::W));
+            if (!Menu->ReviewChartCentre().Equals(Start+FVector2D(20,40),.01)) return Fail();
+            if (Book.Survey.Num()!=Samples || Book.Entries.Num()!=Entries || !Focused(EFieldPage::Survey,TEXT("Map width"))) return Fail();
+            break;
+        }
+        case 14: Shot(TEXT("Unsurveyed")); break;
+        case 15:
+            if (!Go(TEXT("Centre on me")) || !Go(TEXT("End expedition")) || JourneyBook->HasTrip()) return Fail();
+            Key(EKeys::Escape);
+            if (!Go(TEXT("Instruments")) || !Go(TEXT("Mark my position")) || !JourneyBook->Pin) return Fail();
+            break;
+        case 16:
+            if (!Focused(EFieldPage::Instruments,TEXT("Mark my position")) || !Menu->ReviewInstruments()) return Fail();
+            Key(EKeys::Up);
+            if (!Focused(EFieldPage::Instruments,TEXT("Shoreline actions")) || !Menu->ReviewInstruments()) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER ATLAS readingSheet=1 centreClear=1 hintMoved=1"));
+            Shot(TEXT("Instruments"));
+            break;
+        case 17:
+        {
+            if (!JourneyBook->Pin || !Island ||
+                !JourneyBook->Explored(Book.Region.World,Island->GetActorLocation()+*JourneyBook->Pin*100.)) return Fail();
+            const int32 Samples=Book.Survey.Num(), Entries=Book.Entries.Num();
+            const auto Selected=JourneyBook->Selected;
+            Key(EKeys::Escape);
+            if (!Go(TEXT("Map & discoveries")) || !At(EFieldPage::Survey)) return Fail();
+            Key(PC->BoundKey(EKeys::A));
+            if (!JourneyBook->Pin || Menu->ReviewChartCentre().Equals(FVector2D(*JourneyBook->Pin),.01) ||
+                !Go(TEXT("Centre on pin")) || !Focused(EFieldPage::Survey,TEXT("Centre on pin")) ||
+                !JourneyBook->Pin || !Menu->ReviewChartCentre().Equals(FVector2D(*JourneyBook->Pin),.01) ||
+                Book.Survey.Num()!=Samples || Book.Entries.Num()!=Entries || JourneyBook->Selected!=Selected) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER ATLAS centredPin=1 surveyed=1 newEntries=0 selectionChanged=0"));
+            ReviewIndex=41;
+            return true;
+        }
+        case 41:
+            Shot(TEXT("PersonalPin"));
+            break;
+        case 42:
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Journal,TEXT("Map & discoveries")) || !Go(TEXT("Instruments"))) return Fail();
+            if (!Go(TEXT("Shoreline actions")) || !At(EFieldPage::Shore)) return Fail();
+            ReviewIndex=18;
+            return true;
+        case 18: Shot(TEXT("Shoreline")); break;
+        case 19:
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Instruments,TEXT("Shoreline actions"))) return Fail();
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Journal,TEXT("Instruments"))) return Fail();
+            Key(EKeys::Escape);
+            Key(EKeys::Escape);
+            if (Menu || PC->IsPaused() || PC->bShowMouseCursor) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS atlas, place note, walk, pan, instruments and release"));
+            FPlatformMisc::RequestExit(false);
+            return false;
+        }
+        ++ReviewIndex;
+        return true;
+    }
+#else
+    if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderAtlas"))) return Fail();
+#endif
     if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderWalk")))
     {
         using Gesture=EExplorerGesture;
@@ -1247,12 +1757,14 @@ bool AWayfinderHUD::ReviewStep(float)
             if (Focused(EFieldPage::Notes,TEXT("Notebook"))) Key(EKeys::Down);
             if (Menu->LatestEntry().IsEmpty() || Menu->Rows[Menu->Focus].Label.Left(24)!=Menu->LatestEntry().Left(24)) return Fail();
             Key(EKeys::Enter);
-            if (!Focused(EFieldPage::Read, TEXT("Copy into new entry"))) return Fail();
+            if (!Focused(EFieldPage::Read, TEXT("Copy into new entry")) ||
+                !Menu->ReviewNotePage(Menu->LatestEntry())) return Fail();
             break;
         case 9: Shot(TEXT("Record")); break;
         case 10:
             Key(EKeys::Enter);
-            if (!Go(TEXT("Cancel")) || !Focused(EFieldPage::Read, TEXT("Copy into new entry"))) return Fail();
+            if (!Go(TEXT("Cancel")) || !Focused(EFieldPage::Read, TEXT("Copy into new entry")) ||
+                !Menu->ReviewNotePage(Menu->LatestEntry())) return Fail();
             Key(EKeys::Escape);
             if (!At(EFieldPage::Notes) || !Menu->HasReviewFocus(Menu->Focus) ||
                 Menu->Rows[Menu->Focus].Label.Left(24)!=Menu->LatestEntry().Left(24)) return Fail();
@@ -1427,8 +1939,62 @@ bool AWayfinderHUD::ReviewStep(float)
             if (!Focused(EFieldPage::Journal,TEXT("Photographs")) || !Go(TEXT("Photographs"))) return Fail();
             break;
         case 2:
-            if (!At(EFieldPage::Album) || !Menu->HasReviewFocus(0) || !Go(TEXT("Older photographs")) ||
-                !Go(TEXT("Newer photographs")) || !Go(TEXT("Collection")) || Menu->Rows.Num()!=2) return Fail();
+        {
+            if (!At(EFieldPage::Album) || !Menu->HasReviewFocus(0)) return Fail();
+            const auto Pages=Menu->ReviewPages();
+            if (Pages.Current()!=0 || Pages.Last()<2 || Pages.Capacity!=5) return Fail();
+            auto FindPageSlider=[](auto&& Self,SWidget& Node)->SWidget*{
+                if (Node.GetType()==FName(TEXT("SSlider"))) return &Node;
+                auto* Children=Node.GetChildren();
+                for (int32 I=0;Children && I<Children->Num();++I)
+                    if (auto* Found=Self(Self,Children->GetChildAt(I).Get())) return Found;
+                return nullptr;
+            };
+            auto* Slider=FindPageSlider(FindPageSlider,*Menu);
+            if (!Slider || Slider->GetCachedGeometry().GetLocalSize().X<20.) return Fail();
+            auto& Slate=FSlateApplication::Get();
+            const auto Window=Slate.FindWidgetWindow(Slider->AsShared());
+            if (!Window) return Fail();
+            const FVector2D Point=Slider->GetCachedGeometry().GetAbsolutePositionAtCoordinates(FVector2D(.994,.5));
+            const TSet<FKey> Held={EKeys::LeftMouseButton}, Released;
+            const FPointerEvent Down(0,Point,Point,Held,EKeys::LeftMouseButton,0.f,FModifierKeysState());
+            auto Hits=Window->GetHittestGrid().GetBubblePath(Point,0.f,false,Down.GetUserIndex());
+            if (Hits.IsEmpty() || Hits.Last().Widget!=Slider->AsShared()) return Fail();
+            const FWidgetPath Path(MakeArrayView(Hits));
+            const FPointerEvent Up(0,Point,Point,Released,EKeys::LeftMouseButton,0.f,FModifierKeysState());
+            const bool Captured=Slate.RoutePointerDownEvent(Path,Down).IsEventHandled() && Slider->HasMouseCapture() &&
+                Menu->ReviewPages().Current()==0;
+            if (!Slate.RoutePointerUpEvent(Path,Up).IsEventHandled() || !Captured || Slider->HasMouseCapture() ||
+                Menu->ReviewPages().Current()!=Pages.Last() || !Menu->HasReviewFocus(0)) return Fail();
+            break;
+        }
+        case 3:
+        {
+            const auto Pages=Menu->ReviewPages();
+            Shot(TEXT("AlbumEnd"));
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER BROWSE count=%d pages=%d pointerRelease=1"),Pages.Count,Pages.Last()+1);
+            break;
+        }
+        case 4:
+        {
+            const auto Pages=Menu->ReviewPages();
+            Key(EKeys::End);
+            const int32 LastRow=Pages.Visible(Pages.Last())-1;
+            if (!Menu->HasReviewFocus(LastRow)) return Fail();
+            Key(EKeys::PageDown);
+            if (Menu->ReviewPages().Current()!=Pages.Last() || !Menu->HasReviewFocus(LastRow)) return Fail();
+            Key(EKeys::Gamepad_LeftShoulder);
+            if (Menu->ReviewPages().Current()!=Pages.Last()-1 || !Menu->HasReviewFocus(LastRow)) return Fail();
+            Key(EKeys::Gamepad_RightShoulder);
+            if (Menu->ReviewPages().Current()!=Pages.Last() || !Menu->HasReviewFocus(LastRow)) return Fail();
+            Key(EKeys::Home);
+            if (Menu->ReviewPages().Current()!=0 || !Menu->HasReviewFocus(0)) return Fail();
+            Key(EKeys::PageDown);
+            if (Menu->ReviewPages().Current()!=1 || !Menu->HasReviewFocus(0)) return Fail();
+            Key(EKeys::PageUp);
+            if (Menu->ReviewPages().Current()!=0 || !Menu->HasReviewFocus(0) || !Go(TEXT("Older photographs")) ||
+                !Go(TEXT("Newer photographs")) || !Go(TEXT("Collection")) || Menu->Rows.Num()!=2 ||
+                Menu->ReviewPages().Count!=0 || !Focused(EFieldPage::Album,TEXT("Collection"))) return Fail();
             Key(EKeys::Escape);
             Key(EKeys::Escape);
             Key(EKeys::Escape);
@@ -1436,6 +2002,7 @@ bool AWayfinderHUD::ReviewStep(float)
             UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS private library, cancel, page, filter and close"));
             FPlatformMisc::RequestExit(false);
             return false;
+        }
         }
         ++ReviewIndex;
         return true;
