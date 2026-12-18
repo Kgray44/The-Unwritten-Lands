@@ -1,0 +1,190 @@
+#include "LivingWilds.h"
+#include "WildMotion.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/AudioComponent.h"
+#include "Engine/World.h"
+#include "Sound/SoundAttenuation.h"
+#include "Sound/SoundBase.h"
+#include "Materials/MaterialInterface.h"
+
+struct FWildPatch
+{
+    TWeakObjectPtr<UProceduralMeshComponent> Mesh;
+    TWeakObjectPtr<UAudioComponent> Voice;
+    Wilds::Skin Skin;
+    TArray<FWildSubject> Last;
+    double Next=0.,NextCall=0.;
+};
+
+struct FWildPresentation
+{
+    TArray<FWildPatch> Patches;
+    double Report=0.;
+    int Frames=0,Calls=0,PeakVertices=0,PeakGroups=0;
+    double PeakMs=0.;
+    double DrawSeconds=0.;
+};
+
+void ALivingWilds::Release()
+{
+    if (auto* View=GetWorld()->GetSubsystem<UWildlifeWorld>())
+    {
+        View->Source.Reset();
+        View->Presented.Reset();
+    }
+    if (Presentation)
+    {
+        for (auto& Patch:Presentation->Patches)
+        {
+            if (auto* V=Patch.Voice.Get()) V->DestroyComponent();
+            if (auto* M=Patch.Mesh.Get()) M->DestroyComponent();
+        }
+        Presentation.Reset();
+    }
+    DisplayWorld.Invalidate();
+}
+
+void ALivingWilds::Draw(double Now)
+{
+    using namespace Wilds;
+    const double Start=FPlatformTime::Seconds();
+    auto* View=GetWorld()->GetSubsystem<UWildlifeWorld>();
+    if (!View || !Plumage) return;
+    View->Source=Island;
+    View->Presented.Reset();
+    TArray<FVector,TInlineAllocator<4>> Ears;
+    for (auto It=GetWorld()->GetPlayerControllerIterator();It;++It)
+        if (const auto* PC=It->Get(); PC && PC->IsLocalController() && PC->PlayerCameraManager)
+            Ears.Add(PC->PlayerCameraManager->GetCameraLocation());
+    if (!Presentation) Presentation=MakeShared<FWildPresentation>();
+    auto& Cache=*Presentation;
+    Cache.Patches.SetNum(Census.Sites.Num());
+    const auto Sky=Island->ClimateAt(Now);
+    const FVector Wind(Island->WindAt(Now),0.);
+    int Submitted=0,Vertices=0,Voices=0;
+    for (int I=0;I<Census.Sites.Num();++I)
+    {
+        const auto& S=Census.Sites[I];
+        if (S.Kind>Rabbit) continue;
+        const auto Type=Species(S.Kind);
+        const auto& Info=Catalogue[Type];
+        auto& Patch=Cache.Patches[I];
+        double Distance=1.e10;
+        for (const auto& Ear:Ears) Distance=FMath::Min(Distance,FVector::Distance(Ear,S.Origin)*.01);
+        const bool Audible=Distance<Info.HearRange && GetWorld()->AllowAudioPlayback() && Island->Ambience>0.f;
+        auto* Voice=Patch.Voice.Get();
+        if (Voice && !Audible && Voice->IsPlaying()) Voice->Stop();
+        auto* Mesh=Patch.Mesh.Get();
+        if (Distance>Info.DrawRange && !Audible)
+        {
+            if (Mesh && Mesh->IsVisible()) Mesh->SetVisibility(false);
+            Patch.Next=0.;
+            continue;
+        }
+        if (Now>=Patch.Next)
+        {
+            const double Gust=Island->GustAt(S.Origin,Now);
+            const double Rain=Island->RainAt(S.Origin,Now);
+            const double ActivityLevel=Activity(Type,Sky.Elevation,Rain,Wind.Size()+Gust,S.Shelter);
+            const double Tail=1.-Ramp(Info.DrawRange*.81,Info.DrawRange,Distance);
+            if (Tail>0. && !Mesh)
+            {
+                Mesh=NewObject<UProceduralMeshComponent>(this,NAME_None,RF_Transient);
+                Mesh->SetCanEverAffectNavigation(false);
+                Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                Mesh->SetGenerateOverlapEvents(false);
+                Mesh->SetCastShadow(Type==Gull || Type==Thrush || Type==Rabbit);
+                Mesh->SetMaterial(0,Plumage);
+                Mesh->SetupAttachment(GetRootComponent());
+                Mesh->SetWorldLocation(S.Origin);
+                Mesh->RegisterComponent();
+                Patch.Mesh=Mesh;
+            }
+            auto& Shape=Patch.Skin;
+            Shape.Begin();
+            Patch.Last.Reset();
+            FVector Speaker=S.Origin;
+            for (int J=0;J<Info.Group;++J)
+            {
+                const uint32 Id=Member(S.Key,J);
+                const auto A=Motion(*Island,S,J,Now,ActivityLevel,Gust,Wind);
+                if (!J) Speaker=A.Position;
+                if (!Mesh || Tail<=0.) continue;
+                Shape.Center=A.Position-S.Origin;
+                Shape.Q=A.Facing.Quaternion();
+                Shape.Scale=Tail*(A.Valid?1.:0.)*(.94+.12*Unit(Id))*(Type==Thrush?.452:1.);
+                switch (Type)
+                {
+                case Gull: case Thrush: Shape.Bird(Type==Gull,A); break;
+                case Lantern: case Copper: Shape.Insect(Type==Lantern,A); break;
+                case Trout: Shape.Fish(A); break;
+                case Rabbit: Shape.Hare(A); break;
+                default: break;
+                }
+                if (A.Valid && Tail>.5 && (Type!=Lantern || A.Glow>.12))
+                    Patch.Last.Add({Census.World,Id,FName(UTF8_TO_TCHAR(Info.Name)),A.Position,
+                                    float(Info.Length*31.)});
+            }
+            if (Mesh && Tail>0.)
+            {
+                if (Shape.First) Mesh->CreateMeshSection(0,Shape.P,Shape.Tri,Shape.N,{},Shape.Colors,{},false);
+                else Mesh->UpdateMeshSection(0,Shape.P,Shape.N,{},Shape.Colors,{});
+                if (!Mesh->IsVisible()) Mesh->SetVisibility(true);
+                ++Submitted;
+                Vertices+=Shape.P.Num();
+            }
+            if (Audible)
+            {
+                USoundBase* Sound=Type==Gull?GullCall.Get():ThrushCall.Get();
+                if (!Patch.NextCall) Patch.NextCall=Now+.7+Unit(S.Key)*4.;
+                if (Now>=Patch.NextCall && ActivityLevel>.25 && Sound && S.Alarm(Now)<.05)
+                {
+                    if (!Voice)
+                    {
+                        Voice=NewObject<UAudioComponent>(this,NAME_None,RF_Transient);
+                        Voice->bAutoActivate=false;
+                        Voice->bAllowSpatialization=true;
+                        Voice->bStopWhenOwnerDestroyed=true;
+                        FSoundAttenuationSettings Pan;
+                        Pan.bAttenuate=true;
+                        Pan.bSpatialize=true;
+                        Pan.AttenuationShapeExtents=FVector(240.,0.,0.);
+                        Pan.FalloffDistance=float(Info.HearRange*100.-240.);
+                        Voice->SetAttenuationOverrides(Pan);
+                        Voice->SetOverrideAttenuation(true);
+                        Voice->SetSound(Sound);
+                        Voice->RegisterComponent();
+                        Patch.Voice=Voice;
+                    }
+                    Voice->SetWorldLocation(Speaker);
+                    Voice->SetPitchMultiplier(float(.91+.17*Unit(S.Key+int(Now))));
+                    Voice->SetVolumeMultiplier(Island->Ambience*(Type==Gull?.76f:.49f)*float(ActivityLevel));
+                    Voice->Play();
+                    ++Cache.Calls;
+                    Patch.NextCall=Now+9.+Unit(S.Key+int(Now))*16.;
+                }
+                if (Voice && Voice->IsPlaying())
+                {
+                    Voice->SetWorldLocation(Speaker);
+                    Voice->SetVolumeMultiplier(Island->Ambience*(Type==Gull?.76f:.49f)*float(ActivityLevel));
+                    ++Voices;
+                }
+            }
+            Patch.Next=Now+(Distance>Info.DrawRange*.67 ? .05 : Distance>32. ? .025 : 0.);
+        }
+        if (Mesh && Mesh->IsVisible()) View->Presented.Append(Patch.Last);
+    }
+    const double Elapsed=FPlatformTime::Seconds()-Start;
+    Cache.DrawSeconds+=Elapsed;
+    Cache.PeakMs=FMath::Max(Cache.PeakMs,Elapsed*1000.);
+    Cache.PeakVertices=FMath::Max(Cache.PeakVertices,Vertices);
+    Cache.PeakGroups=FMath::Max(Cache.PeakGroups,Submitted);
+    ++Cache.Frames;
+    if (Now>=Cache.Report && FParse::Param(FCommandLine::Get(),TEXT("WildsAudit")))
+    {
+        UE_LOG(LogTemp,Display,TEXT("WILDS_VIEW clock=%.2f sun=%.2f wind=%.1f groups=%d submitted=%d updatedVertices=%d subjects=%d calls=%d voices=%d frames=%d avgDrawMs=%.4f peakMs=%.4f peakVertices=%d peakGroups=%d"),
+               Now,Sky.Elevation,Wind.Size(),Cache.Patches.Num(),Submitted,Vertices,
+               View->Presented.Num(),Cache.Calls,Voices,Cache.Frames,1000.*Cache.DrawSeconds/Cache.Frames,Cache.PeakMs,Cache.PeakVertices,Cache.PeakGroups);
+        Cache.Frames=0; Cache.DrawSeconds=0.; Cache.Report=Now+1.;
+    }
+}

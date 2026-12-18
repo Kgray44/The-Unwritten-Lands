@@ -1,0 +1,92 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "LivingWilds.generated.h"
+
+class AIsland;
+class UProceduralMeshComponent;
+class USoundBase;
+class UAudioComponent;
+class UMaterialInterface;
+struct FWildPresentation;
+
+struct FWildSubject
+{
+    FGuid World;
+    uint32 Id;
+    FName Species;
+    FVector Center;
+    float RadiusCm;
+};
+
+// A short-lived local view, never a discovery list or a list of hidden populations.
+UCLASS()
+class UWildlifeWorld : public UWorldSubsystem
+{
+    GENERATED_BODY()
+public:
+    virtual void OnWorldBeginPlay(UWorld& InWorld) override;
+    TConstArrayView<FWildSubject> Subjects() const;
+    bool Observe(FVector Eye,FVector Direction,FWildSubject& Out) const;
+private:
+    friend class ALivingWilds;
+    TWeakObjectPtr<AIsland> Source;
+    TArray<FWildSubject> Presented;
+};
+
+USTRUCT()
+struct FWildSite
+{
+    GENERATED_BODY()
+    UPROPERTY() uint32 Key=0;
+    UPROPERTY() uint8 Kind=0;
+    UPROPERTY() FVector Origin=FVector::ZeroVector;
+    UPROPERTY() FVector Forward=FVector::ForwardVector;
+    UPROPERTY() float Shelter=0;
+    UPROPERTY() double AlarmEpoch=-60.;
+    UPROPERTY() float Initial=0.f;
+    UPROPERTY() bool bAlarm=false;
+    double Alarm(double Time) const;
+};
+
+USTRUCT()
+struct FWildCensus
+{
+    GENERATED_BODY()
+    UPROPERTY() FGuid World;
+    UPROPERTY() uint32 Terrain=0;
+    UPROPERTY() int32 Revision=0;
+    UPROPERTY() int32 Recipe=0;
+    UPROPERTY() TArray<FWildSite> Sites;
+};
+
+// One island-scoped host census. Only habitat and disturbance transitions
+// replicate. Loading a different world invalidates every view and audio cache.
+UCLASS(NotPlaceable,Transient)
+class ALivingWilds : public AActor
+{
+    GENERATED_BODY()
+public:
+    ALivingWilds();
+    virtual void Tick(float DeltaSeconds) override;
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    UPROPERTY(EditDefaultsOnly,Category="Wildlife")
+    TObjectPtr<UMaterialInterface> Plumage;
+    UPROPERTY(EditDefaultsOnly,Category="Wildlife")
+    TObjectPtr<USoundBase> GullCall;
+    UPROPERTY(EditDefaultsOnly,Category="Wildlife")
+    TObjectPtr<USoundBase> ThrushCall;
+private:
+    UPROPERTY(Replicated) FWildCensus Census;
+    UPROPERTY(Transient) TObjectPtr<AIsland> Island;
+    FGuid DisplayWorld;
+    TSharedPtr<FWildPresentation> Presentation;
+    double NextSense=0.;
+    void Survey(double Now);
+    void Sense(double Now);
+    void Draw(double Now);
+    void Release();
+};
