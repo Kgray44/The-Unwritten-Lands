@@ -71,6 +71,8 @@ struct FExplorerSoleContact
     FVector Anchor=FVector::ZeroVector;
     FVector Offset=FVector::ZeroVector;
     TWeakObjectPtr<UPrimitiveComponent> Base;
+    TWeakObjectPtr<UPrimitiveComponent> Patch[2];
+    FTransform PatchAt[2]={FTransform::Identity,FTransform::Identity};
     double Yaw=0., LastYaw=0., Next=0., Start=0., Lift=0.;
     bool Primed=false, Locked=false, Spent=false;
     FQuat Turn=FQuat::Identity;

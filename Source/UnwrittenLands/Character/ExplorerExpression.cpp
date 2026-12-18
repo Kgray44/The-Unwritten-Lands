@@ -617,7 +617,28 @@ struct FPose
         const bool Turning=FMath::Abs(FMath::FindDeltaAngleDegrees(Contact.LastYaw,Yaw))>FMath::Max(4.,190.*Dt);
         const bool Reverse=(Velocity|Contact.LastVelocity)<-45.*45.;
         const double BallSpeed=Dt>0. ? FVector::Dist2D(WorldBall,Contact.LastBall)/Dt : 0.;
-        const bool Stable=Contact.Primed && !Turning && !Reverse &&
+        const double Alpha=1.-FMath::Exp(-Dt*(Idle ? 16. : 41.));
+        const auto Stationary=[](const UPrimitiveComponent* Surface)
+        {
+            return IsValid(Surface) && !Surface->IsSimulatingPhysics() &&
+                Surface->GetComponentVelocity().IsNearlyZero(1.);
+        };
+        // Heel and tread can land on a different primitive from the
+        // capsule. A rotating platform can even have zero linear speed.
+        bool Shifted=false;
+        if (Close && !Contact.Normal.IsZero())
+        {
+            for (int32 I=0;I<2;++I)
+            {
+                const auto* Surface=Contact.Patch[I].Get();
+                if (!Stationary(Surface) || !Surface->GetComponentTransform().Equals(Contact.PatchAt[I],.0001))
+                {
+                    Shifted=true;
+                    break;
+                }
+            }
+        }
+        const bool Stable=!Shifted && Contact.Primed && !Turning && !Reverse &&
             (!Contact.Locked || Contact.Base.Get()==Floor.GetComponent());
         Contact.LastBall=WorldBall;
         Contact.LastYaw=Yaw;
@@ -646,7 +667,7 @@ struct FPose
             const bool Changed=FVector::DistSquared(Centre,Contact.Sample)>36. ||
                 FMath::Abs(FMath::FindDeltaAngleDegrees(Contact.Yaw,Yaw))>8. ||
                 Contact.Base.Get()!=Floor.GetComponent();
-            if (Now>=Contact.Next || Changed)
+            if (Now>=Contact.Next || Changed || Shifted)
             {
                 Contact.Normal=FVector::ZeroVector;
                 Contact.Sample=Centre;
@@ -665,10 +686,15 @@ struct FPose
                     return Walker.GetWorld()->LineTraceSingleByChannel(Hit,P+Offset,P-Offset,ECC_Visibility,Query) &&
                         Move->IsWalkable(Hit) && Hit.ImpactNormal.Z>.78;
                 };
-                if (Probe(Heel,A) && Probe(Tread,B) && (A.ImpactNormal|B.ImpactNormal)>.985 &&
+                if (Probe(Heel,A) && Probe(Tread,B) && Stationary(A.GetComponent()) && Stationary(B.GetComponent()) &&
+                    (A.ImpactNormal|B.ImpactNormal)>.985 &&
                     FMath::Abs((B.ImpactPoint-A.ImpactPoint)|A.ImpactNormal)<.9 &&
                     FMath::Abs((B.ImpactPoint-A.ImpactPoint)|B.ImpactNormal)<.9)
                 {
+                    Contact.Patch[0]=A.GetComponent();
+                    Contact.Patch[1]=B.GetComponent();
+                    Contact.PatchAt[0]=A.GetComponent()->GetComponentTransform();
+                    Contact.PatchAt[1]=B.GetComponent()->GetComponentTransform();
                     Contact.Normal=(A.ImpactNormal+B.ImpactNormal).GetSafeNormal();
                     Contact.Point=(A.ImpactPoint+B.ImpactPoint)*.5;
                 }
@@ -704,7 +730,8 @@ struct FPose
                             Contact.Anchor=WorldBall+Contact.Offset;
                             Contact.Start=Now;
                         }
-                        const FVector RotatedBall=ToWorld.TransformPosition(Pivot+SoleTurn.RotateVector(Ball-Pivot));
+                        const FQuat Applied=FQuat::Slerp(Contact.Turn,SoleTurn,Alpha);
+                        const FVector RotatedBall=ToWorld.TransformPosition(Pivot+Applied.RotateVector(Ball-Pivot));
                         Slide=Contact.Anchor-RotatedBall;
                         Slide.Z=0.;
                         const double Limit=FMath::Clamp(double(Motion.MaxFootLockCm),0.,10.);
@@ -739,7 +766,6 @@ struct FPose
         const double Release=Close && Travel ? 12. : 32.;
         Contact.Offset=Holding ? Slide : Contact.Offset*FMath::Exp(-Release*Dt);
         if (Contact.Offset.SizeSquared()<.0001) Contact.Offset=FVector::ZeroVector;
-        const double Alpha=1.-FMath::Exp(-Dt*(Idle ? 16. : 41.));
         Contact.Turn=FQuat::Slerp(Contact.Turn,SoleTurn,Alpha);
         Contact.Lift=FMath::Lerp(Contact.Lift,Lift,Alpha);
         const FVector Shift=Up*Contact.Lift+ToWorld.InverseTransformVectorNoScale(Contact.Offset);
@@ -1434,7 +1460,6 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
         }
         else
         {
-        }
             Pose.Turn(TEXT("spine_04"), .62*FMath::Sin(Phase*1.46), .7*FMath::Sin(Phase*.75));
             if (!(Body->bOwnerNoSee && Walker->IsLocallyControlled()))
             {
