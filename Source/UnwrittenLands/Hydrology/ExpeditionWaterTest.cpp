@@ -61,6 +61,17 @@ bool FExpeditionWater::RunTest(const FString&)
     TestFalse(TEXT("Bad efficiency"),Commit(A,B,R).IsSet());
     TestTrue(TEXT("Rejected requests leave both stores intact"),A.Revision==2 && B.Revision==2 &&
         A.VolumeUL+B.VolumeUL==Unit);
+    FStore Last{World,Id,MAX_uint64-2,Unit,2*Unit,0.,1.};
+    FStore Peer{World,Mouth,0,0,2*Unit,0.,1.};
+    FRequest Edge{World,Id,Mouth,Last.Revision,0,.1,1.,1.,0.,1.};
+    const auto Final=Commit(Last,Peer,Edge);
+    TestTrue(TEXT("Last readable revision"),Final.IsSet() && Valid(Last) && Last.Revision==MAX_uint64-1);
+    Edge.RevisionA=Last.Revision;
+    Edge.RevisionB=Peer.Revision;
+    const int64 Kept=Last.VolumeUL;
+    TestTrue(TEXT("Do not enter the reserved revision"),!Commit(Last,Peer,Edge).IsSet() &&
+        Last.VolumeUL==Kept && Last.Revision==Edge.RevisionA && Peer.Revision==Edge.RevisionB &&
+        Last.VolumeUL+Peer.VolumeUL==Unit);
     return true;
 }
 #endif

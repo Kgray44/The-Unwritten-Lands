@@ -65,6 +65,9 @@ inline TOptional<FReceipt> Commit(FStore& A,FStore& B,const FRequest& R)
     int64 Units=int64(FMath::Min(double(Space),Bound*1.e9));
     if (Units>0 && double(Units)/1.e9>Bound) --Units;
     if (Units<=0) return Out;
+    // MAX is the invalid sentinel. The last valid snapshot must remain
+    // readable, and neither participant may commit to an invalid revision.
+    if (A.Revision==MAX_uint64-1 || B.Revision==MAX_uint64-1) return {};
     Out.SignedUL=Reverse ? -Units : Units;
     Out.SignedM3=double(Out.SignedUL)/1.e9;
     Out.SignedM3s=Out.SignedM3/R.Seconds;
