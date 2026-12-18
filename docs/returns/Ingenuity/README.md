@@ -12,7 +12,9 @@ In the separate workshop, try to lift a 35 kg crate using water from the high ta
 4. Press **Tab** to charge for six seconds. Press **Down** four times, then **Tab** again to power the lamp with the gate closed. After two seconds press **Tab** to pump water uphill. After one second press **Tab** for the belt-driven saw. Watch the linkage stop as the battery empties. Press **Tab** again to return to the winch. Changing service or ratio brakes the shaft and accounts for its remaining kinetic energy.
 5. **Space** closes the gate, brakes and isolates the load. **Backspace** removes the last module when safe. Stored water, energy and load height stay with packed modules. Reassembly cannot refill the rig. **I** toggles the instrument. K/L never write a Waymark.
 
-Only the private Entry controller uses these bindings. The scene uses runtime instances of installed UE basic shapes and a native adjustable timber colour. This is schematic geometry with a flow indicator, not a simulation of free-falling water, a cutting or deformation system, or a construction collision test.
+Only the private Entry controller uses these bindings. The scene uses runtime instances of installed UE basic shapes and a native adjustable timber colour. The stream indicates flow. The saw meters work against resistance without deforming a workpiece. Entry does not test construction collision.
+
+For a second experiment, restore the fresh assembly, press **Tab** twice for Lamp and then **Up** four times. Leave the gate open. As head falls, water still passes through the stationary wheel. Only the battery keeps the lamp on. Check the high tank when the lamp goes out.
 
 ## Evidence
 
@@ -32,6 +34,19 @@ Base `1d2b61d8`, updated to 096 and `b2001252` with Core's approved `1a1c92bc` w
 | Continuity | 3,600 simulated seconds, 3,634 accepted and 2,105 rejected commands, peak 2.264e−8 J and 4.33e−12 kg. | One reader at 120 Hz, two at 30 Hz and no viewer with one-second submissions matched after normalizing less than 1 ps of clock rounding. Prescribed wind held for each second. No network peers. |
 | Record | 136 bytes, all 1,088 single-bit corruptions rejected, exact next 600 steps after round trip. | Version 2 adds the dry crank angle to the unpublished first prototype. Tests reject wrong world, structure, lengths, version, CRC and nonfinite or inconsistent quantities. Host must supply validated identity, recipe, supports, owner, transform and clock separately. |
 | Cost | 60,000 isolated fixed steps each, 56.42 ns/step lifting, 286.16 ns/step pumping. | One run with other work on the host. Excludes UE scheduling, geometry, UI and rendering. No FPS claim. |
+
+**PASS · one fill to exhaustion** on `ef0f09fd`. MSVC logged 5,401 samples in 90 s of simulated time. Full gate and Lamp from rest at 60 Hz. Shaft stall at 34.267 s with 310.753 L and 1,095.102 J remaining. The battery ran out at 58.567 s with 19.770 L left. Drain stopped at 60.633 s. The run supplied 2,337.768 J to the lamp and dissipated 10,018.611 J. Peak absolute residuals were 3.643e−10 J and 4.441e−16 m³. Timing resolution is one step (16.67 ms). Lamp watts average the preceding step, including the final partial delivery. The interactive chart uses this separate measurement, independent of the editor route.
+
+**PASS · two processes** on `bdc336d9`. A stand-alone writer recorded 136 bytes halfway between fixed steps with the saw running. A new reader finished the stroke, braked, removed every part, advanced 600 s packed, reassembled and pumped for 1 s. The ending record matched uninterrupted execution byte for byte at 746.758 L upper, 0.431 m lift, 242.557 J stored and 68.568 J saw work. Reusing the same output directory failed without changing the prior record. This exercises a private binary fixture only.
+
+To repeat both tests, compile `Exhaustion.cpp` and `Restart.cpp` as above into Local. From cmd.exe use a new test directory and output names.
+
+```bat
+Local\Exhaustion.exe --csv > Local\Exhaustion.csv
+python -B Tests\Ingenuity\Trace.py Local\Exhaustion.csv Local\Drain.html
+Local\Restart.exe write Local\NewCycle
+Local\Restart.exe read Local\NewCycle
+```
 
 **PASS · Living Lens** using `Views.cpp` with the Optimization Campaign's `Source/UnwrittenLands` directory from `cab88464` on the compiler include path. The Expansion provider kept authority and continuity for 420 active steps with the apparatus outside zero, one or two view frusta. Ending payloads matched byte for byte, including 0.38389 m lift, 80.0000 J of lamp service and 188.2895 J stored. Idle independent, connected, invalid identity and a turn back toward the rig are separate assertions. This is detached C++ replay, without real network connections or a renderer.
 
