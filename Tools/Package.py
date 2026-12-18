@@ -85,6 +85,19 @@ def playing(*, review_pid=None):
     for p in psutil.process_iter(["name"]):
         name = (p.info["name"] or "").lower()
         if re.fullmatch(r"(unwrittenlands|unrealgame)(-win64-\w+)?\.exe", name):
+            if review_pid is not None and name == "unwrittenlands.exe":
+                try:
+                    # Only a private offscreen capture under this review's
+                    # wrapper. A normal game or second process still wins.
+                    if any(parent.pid == review_pid for parent in p.parents()):
+                        args = {s.lower() for s in p.cmdline()}
+                        if {"-unattended", "-renderoffscreen", "-savetouserdir"} <= args and any(
+                            Path(s.split("=",1)[1]).resolve().parent == (ROOT/"Tests").resolve()
+                            for s in args if s.startswith("-userdir=")
+                        ):
+                            continue
+                except (OSError, psutil.Error, ValueError):
+                    return True
             return True
         if name == "unrealeditor.exe":
             try:
