@@ -29,6 +29,22 @@ The player samples triangular faces. Check 56 separate quarter stations within f
 
 The extra midpoint method raises average mesh error. The alternative in GridFit.h integrates each triangle vertex's contribution to signed discharge and adjusts local speed with four alternating relaxed sweeps. It holds direction fixed and bounds each multiplier to 0.75–1.35 and the existing speed ceiling. The denser pass touched 303 vertices. Both alternatives live only in Tests. The solver still needs other channel geometries, interacting stones, runoff, visual comparisons, cost and deterministic replay. This checks numerical consistency with the game's prescribed flow, without external river measurements.
 
+### Exposed water and runoff · 087
+
+The preceding triangle totals include interpolation inside the ellipse. Use the `open` lines from the same command for the physically accessible section. Fit 0 uses the current triangle velocity. Fit 1 applies the denser dry correction above. Fit 2 projects the original velocity along the rock rim with the tracer operator. Fit 3 also accounts for the projection and solid boundary when fitting the velocity multipliers. Applying the symmetric projection to the section axis gives the same signed flux as projecting the velocity. Check this identity against the 720-angle probe.
+
+For each case the dry fit stays fixed. Test wetness 0 and 1 using the per-vertex quantized rise, interpolated area ratio and wet supply used on the inland stream. Each near sample uses 192 strips at each of 56 independent cross sections within 4 m. Another 14 sections between 4 and 5 m check for regressions just outside the fit. Values below are percentages of the corresponding target discharge. Only the first shape comes from Unreal. The remaining cases change one part of the same fixture, keeping the Windward terrain.
+
+| Shape | Dry mean 0 → 3 | Dry peak 0 → 3 | Wet mean 0 → 3 | Wet peak 0 → 3 | Dry interior peak 0 → 3 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Recorded | 3.55 → 1.22 | 20.97 → 9.56 | 3.64 → 1.24 | 21.08 → 9.64 | 9.41 → 9.82 |
+| Radii 0.39, 0.31 m | 3.21 → 0.49 | 20.16 → 3.14 | 3.31 → 0.53 | 20.22 → 3.01 | 6.23 → 5.91 |
+| Radii 0.90, 0.56 m | 3.87 → 1.07 | 20.92 → 7.78 | 3.96 → 1.09 | 21.07 → 7.64 | 13.93 → 13.71 |
+| Centre 1.61, −18.65 m | 4.00 → 0.86 | 20.56 → 4.35 | 4.10 → 0.87 | 20.68 → 4.28 | 8.70 → 10.04 |
+| Axis (V, −U) | 3.09 → 1.21 | 20.37 → 10.48 | 3.18 → 1.21 | 20.49 → 10.61 | 16.24 → 16.82 |
+
+Interior peak measures the largest absolute signed section contribution discarded by the solid mask. The unmasked velocity field still carries that contribution. Do not apply the speed correction alone to production. Three of five shapes would increase that error. The recorded wet fringe mean fell from 1.59% to 1.34% with the same 3.78% maximum. A repeat of the recorded case gave identical printed results on the same MSVC executable. Multiple rocks, submergence transitions, renderer agreement and cross-platform replay remain open.
+
 ## What changed
 
 In recipe 6 the velocity uses the tangent and grade of both reaches at a join. The submerged depth term still used only the winning segment's grade. This makes the water cross an abrupt change in section even along an almost straight stretch. On seed 31 the first sample after join 23 transported 17.75% too much water. Join 40 transported 15.99% too little at the same fractional position.
