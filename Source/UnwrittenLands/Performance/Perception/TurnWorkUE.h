@@ -64,6 +64,13 @@ public:
     }
     static FTurnWork* Get() { return Current; }
 
+    static FTurnWork::FPlacement* Placement()
+    {
+        // Placed() increments Added after PlaceMeadow has returned.
+        if (!Current || !Proving() || Current->Added>=Current->Cold.size()) return nullptr;
+        return &Current->Cold[Current->Added];
+    }
+
     static void Observe(const TArray<FTransform>& Plants, int32 Seed)
     {
         if (!Current || !Proving()) return;
@@ -101,7 +108,15 @@ public:
         {
             const auto& A=Work.Additions[I];
             if (Proving())
+            {
                 Extra+=FString::Printf(TEXT("%s[%u,%u]"),I ? TEXT(",") : TEXT(""),A.Key,A.Proof);
+                const auto& C=Work.Cold[I];
+                // A reuse bypasses PlaceMeadow entirely, including these timers.
+                if (C.Candidates)
+                    UE_LOG(LogTemp,Display,TEXT("GENESIS_PLACEMENT seq=%u key=%u candidates=%u habitat=%u fits=%u seats=%u fit_ns=%llu seat_ns=%llu"),
+                        Serial,A.Key,C.Candidates,C.Habitat,C.Fits,C.Seats,
+                        uint64(C.FitSeconds*1.e9+.5),uint64(C.SeatSeconds*1.e9+.5));
+            }
             Added+=FString::Printf(TEXT("%s[%u,%u,%u,%llu,%llu,%llu]"),I ? TEXT(",") : TEXT(""),
                 A.Key,A.Count,A.Capacity,uint64(A.Bytes),uint64(A.InstanceBytes),uint64(A.PlacementUs*1000.+.5));
         }

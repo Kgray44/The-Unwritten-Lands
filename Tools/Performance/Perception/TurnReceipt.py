@@ -255,7 +255,38 @@ def parse(text, record, revision, legacy5=False, lens=False, track=False, work=F
         field = "pre_submission_equality" if proof else "demand" if demand else "work"
         gaps = parsed.setdefault("extra_editor_frames", []) if core else None
         parsed[field] = analyze(native, game_s, samples, populations, r, release["ticks"], proof, demand, gaps)
+    if "GENESIS_PLACEMENT" in text:
+        require(proof)
+        parsed["placement"] = placement(text, native, parsed.get("reuse", {}).get("hits", 0))
     return parsed
+
+
+def placement(text, native, hits):
+    """Partition proof-only placement including warmup. Timer overhead is included."""
+    rows = re.findall(r"LogTemp: Display: GENESIS_PLACEMENT seq=(\d+) key=(\d+) candidates=(\d+) "
+                      r"habitat=(\d+) fits=(\d+) seats=(\d+) fit_ns=(\d+) seat_ns=(\d+)\r?$", text, re.M)
+    arrivals = {(row["seq"], key): (count, ns, status)
+                for _, row in native
+                for (key, count, _, _, _, ns), (_, status) in zip(row["added"], row["proof"], strict=True)}
+    require(len(rows) == text.count("GENESIS_PLACEMENT") == len(arrivals)-hits)
+    total = dict(cold_tiles=len(rows), candidates=0, habitat=0, fits=0, seats=0,
+                 fit_ns=0, seat_ns=0, other_ns=0, includes_warmup=True)
+    for raw in rows:
+        seq, key, candidates, habitat, fits, seats, fit_ns, seat_ns = map(int, raw)
+        require((seq, key) in arrivals)
+        count, ns, _ = arrivals.pop((seq, key))
+        require(144 <= candidates <= 1440 and (candidates-144) % 9 == 0
+                and candidates >= habitat >= fits >= seats == count
+                and (fits or not fit_ns) and (seats or not seat_ns) and fit_ns+seat_ns <= ns)
+        total["candidates"] += candidates
+        total["habitat"] += habitat
+        total["fits"] += fits
+        total["seats"] += seats
+        total["fit_ns"] += fit_ns
+        total["seat_ns"] += seat_ns
+        total["other_ns"] += ns-fit_ns-seat_ns
+    require(all(count and status == 2 for count, _, status in arrivals.values()))
+    return total
 
 
 def read(log, lease, revision, legacy5=False, lens=False, track=False, work=False, proof=False, demand=False):

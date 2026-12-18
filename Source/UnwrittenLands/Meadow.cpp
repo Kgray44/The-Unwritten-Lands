@@ -286,6 +286,9 @@ void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look
 
 void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTransform>& Plants)
 {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    auto* Stats=Unwritten::Perception::FTurnScope::Placement();
+#endif
     static const bool AuditFit=FParse::Param(FCommandLine::Get(),TEXT("StoneAudit"));
     static const bool AuditRoots=FParse::Param(FCommandLine::Get(),TEXT("RootAudit"));
     const double Start=AuditFit ? FPlatformTime::Seconds() : 0.;
@@ -386,6 +389,9 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
         const int32 U=Key.X*TileMetres+I, V=Key.Y*TileMetres+J;
         const auto* Rock=Rim[J][I];
         const int32 Attempts=Rock ? 10 : 1;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Stats) Stats->Candidates+=Attempts;
+#endif
         for (int32 Part=0;Part<Attempts;++Part)
         {
             auto Rand=[&](uint32 Salt){return Coast::Unit(Field.Seed,U,V,114+Salt+Part*401);};
@@ -408,6 +414,9 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
             if (Z<=105.) continue;
             if (Coast::HasCoves(Recipe.Version) && Z<480. && Rand(12)<Coast::LandformAt(Field,X,Y,Z*.01).Sand) continue;
             const double Grade=FMath::Max(FMath::Abs(DX.Z),FMath::Abs(DY.Z))/(100.*Cell);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Stats) ++Stats->Habitat;
+#endif
             const auto Habitat=Coast::HabitatAt(Field,X,Y,Z*.01,Grade);
             // The same soil pocket can continue across several cells.
             // Leave breaks around the stone rather than tracing its outline.
@@ -427,7 +436,17 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
                 Rot=FRotationMatrix::MakeFromZX(Up,Axis).Rotator();
             }
             Plants.Emplace(Rot,FVector(X*100.,Y*100.,Z-1.),FVector(Width,Breadth,Height));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            const double FitStart=Stats ? FPlatformTime::Seconds() : 0.;
+#endif
             const bool Fits=FitGrass(Plants.Last(),Part!=0);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Stats)
+            {
+                Stats->FitSeconds+=FPlatformTime::Seconds()-FitStart;
+                ++Stats->Fits;
+            }
+#endif
             if (!Fits || (Part && Plants.Last().GetScale3D().X<.095))
             {
                 Plants.Pop(EAllowShrinking::No);
@@ -436,7 +455,20 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
             }
             if (Part) ++Fringe;
             else if (Plants.Last().GetScale3D().X<Width) ++Trimmed;
-            if (Marram) Seat(Plants.Last());
+            if (Marram)
+            {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                const double SeatStart=Stats ? FPlatformTime::Seconds() : 0.;
+#endif
+                Seat(Plants.Last());
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (Stats)
+                {
+                    Stats->SeatSeconds+=FPlatformTime::Seconds()-SeatStart;
+                    ++Stats->Seats;
+                }
+#endif
+            }
         }
     }
     if (AuditRoots && Marram && Plants.Num())

@@ -18,6 +18,13 @@ struct FTurnWork final
         std::uint64_t InstanceBytes;
     };
     std::array<FAddition,Meadow::MaxAdds> Additions;
+    // Populated only during native proof. Never compare proof runs for speed.
+    struct FPlacement
+    {
+        unsigned Candidates{}, Habitat{}, Fits{}, Seats{};
+        double FitSeconds{}, SeatSeconds{};
+    };
+    std::array<FPlacement,Meadow::MaxAdds> Cold{};
     std::array<unsigned,Meadow::MaxResident> Departures;
     FTileClock Clock;
     std::uint64_t Frame{};

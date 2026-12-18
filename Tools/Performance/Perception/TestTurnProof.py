@@ -39,6 +39,24 @@ class TurnProof(unittest.TestCase):
             with self.assertRaises(ValueError):
                 R.parse(self.text.replace(old, new, 1), DONE, REV, lens=True, track=True, work=True, proof=True)
 
+    def test_cold_and_reused(self):
+        lines = [f"LogTemp: Display: GENESIS_PLACEMENT seq={row['seq']} key={key} candidates=144 "
+                 f"habitat=110 fits=2 seats={count} fit_ns=1700 seat_ns={2300*count}\r\n"
+                 for _, row in self.rows for key, count, *_ in row["added"]]
+        cold = "".join(lines)
+        totals = R.placement(cold, self.rows, 0)
+        self.assertEqual((totals["cold_tiles"], totals["seats"], totals["fit_ns"]), (7, 4, 11900))
+        # A cache hit omits only the populated exact return.
+        cached = cold.replace(lines[3], "")
+        self.assertEqual(R.placement(cached, self.rows, 1)["seats"], 3)
+        for broken in (cached, cold.replace(lines[0], lines[2]), cold.replace("fits=2", "fits=111"),
+                       cold.replace("fit_ns=1700", "fit_ns=90000"), cold.replace("seats=1", "seats=0")):
+            with self.assertRaises(ValueError):
+                R.placement(broken, self.rows, 0)
+        for omitted in (0, 4):
+            with self.assertRaises(ValueError):
+                R.placement(cold.replace(lines[omitted], ""), self.rows, 1)
+
     def test_reject_unmatched_keys_counts_and_status(self):
         for index, codes in ((0, [[5101,2],[5000,1],[5202,1]]), (1, [[5101,2]]), (109, []),
                              (109, [[5202,2],[5000,2]]), (109, [[5000,2]]), (109, [[5000,2],[5202,1]]),
