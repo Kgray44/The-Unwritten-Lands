@@ -72,6 +72,16 @@ From gears, **A** opens the hoist. Fit **1**, **2**, **4**. Press **B** to fit t
 
 ## Core handoff
 
+**PASS · offline at [57abd38d](https://github.com/Kgray44/The-Unwritten-Lands/commit/57abd38d24480e254b4e7c0c1c69793a2723d364).** Build the standalone sources below one at a time with C++20, the Engineering folder on the include path and the test-only `Tests/Ingenuity/Store` shim for the water test. The MSVC check used precise floating point, no optimization, warnings as errors and no Unreal process.
+
+| Check | Observation |
+|---|---|
+| [TestTackle](../../../Tests/Ingenuity/TestTackle.cpp) | Mirrored hoists, insufficient pull, brake, slack, upper travel, 30/60/120 Hz and refusal while paying out passed. At 90 cm lift the two-fall route took 179.795982 J. |
+| [TestReeving](../../../Tests/Ingenuity/TestReeving.cpp) | 16 kg through one fixed sheave needed 166.921702 N. Adding the 2 kg moving block lowered winch pull to 99.886657 N. Winding 120 cm produced 60 cm lift. Lowering dissipated all 119.863988 J. Extra payout increased visible line length from 457.075457 to 477.075457 cm. |
+| [TestWaterPlate](../../../Tests/Ingenuity/TestWaterPlate.cpp) | The 240 L inventory survived a preview, isolation, stow and refit. An unrelated edit preserved both half steps. The old path settled before valve removal. A rejected clock stopped the flow reading. Absolute residual at depletion was below 5×10⁻¹² J. |
+
+A separate local rehearsal using extracted C++ key handlers, simulated keys and the 60 Hz review clock passed 25 dry and five hydraulic checkpoints. It omitted engine input routing, camera, file I/O and rendering. The belt-fed lamp went from 0 to 10.704931 W and back to 0 on disconnection. Flow sampled 0, 8.19288, 13.83327, 0 and 13.53120 L/s across the five gate and seal states. Use the independent [review audit](../../../Tests/Ingenuity/ForgeAudit.py) only on real closed editor runs.
+
 The scoped source descends from `9ac0ed64` and preserves the private Wayfinder UI adapter `99c4dd7d` outside the Engineering commits. The gear return begins at `cd4ea6f0`, leads at `23b0fc85`, pressure line at `b32a8bfe`, hoist at `fe14b44d`. Current candidate `57abd38d` includes the fractional water clock and overload brake fixes. H01 independently owns the single two-bay validation with `2591ff11` and Engineering `e341baad`. No shared save, mount, UI, environmental, asset or packaging changes.
 
 Use separate admitted `Review.ps1 Build`, `Review.ps1 Forge -Motion`, then `Review.ps1 Restart -FromRun <original-private-name>` processes with Core's current lease script. Review exercises A, B, C, F, E and partial H at 60 Hz using simulated key input through the controller. D requires its own manual check. Preserve the original 585-byte record. Use `ForgeAudit.py` with the exact module and a separate `TestReadForge` reader. A version mismatch or corruption must leave the current machine intact. These checks have no ordinary world save authority.
