@@ -87,6 +87,30 @@ inline double Lag(double Offset, double Travel, double Rate, double Dt, double L
     return std::clamp(Offset * (1.-A) - Travel * (A / (Rate * Dt)), -Limit, Limit);
 }
 
+// Critically damped position following a linearly moving target. Preserve
+// the world velocity through a brake or reversal. A zero response disables
+// all stored momentum. Raw camera rotation never enters this calculation.
+struct FFollowAxis
+{
+    double Velocity=0.;
+    double Advance(double Offset,double Travel,double Rate,double Dt,double Limit)
+    {
+        if (!(Rate>0.) || Dt<0. || Dt>.5 || !std::isfinite(Offset+Travel+Rate+Dt))
+        {
+            Velocity=0.;
+            return 0.;
+        }
+        if (Dt==0.) return Offset;
+        const double W=2.*Rate, V=Travel/Dt, E=std::exp(-W*Dt);
+        const double Steady=-2.*V/W;
+        const double A=Offset-Steady, B=Velocity-V+W*A;
+        const double Next=Steady+(A+B*Dt)*E;
+        Velocity=std::clamp(V+(B-W*(A+B*Dt))*E,-1100.,1100.);
+        if (std::abs(Next)>Limit) Velocity=std::clamp(V,-760.,760.);
+        return std::clamp(Next,-Limit,Limit);
+    }
+};
+
 // Slew-limit only the released free-look offset. The new input delta is
 // never filtered. Integrate the capped and exponential portions analytically.
 inline double ReturnAngle(double Value, double Dt, double Rate=14., double Cap=330.)
@@ -125,7 +149,7 @@ struct FShoulderMotion
         if (!(Dt>0.)) return;
         const double Follow=std::clamp(Rate/22.,.5,2.);
         const double Load=std::clamp(Speed/760.,0.,1.);
-        FollowPair(Pace,Room,Load*Load,8.*Follow,(Load*Load>Room ? 9. : 5.)*Follow,Dt);
+        FollowPair(Pace,Room,Load*Load,8.*Follow,(Load*Load>Room ? 9. : 5.6)*Follow,Dt);
         // An angular cut says nothing about the walker's speed.
         if (std::abs(Turn)>60.) Drag=Side=0.;
         else
@@ -138,7 +162,7 @@ struct FShoulderMotion
     {
         return -Side*std::min(1.45,Distance*.0045);
     }
-    double Pullback(double Distance) const { return Room*std::min(38.,Distance*.105); }
+    double Pullback(double Distance) const { return Room*std::min(48.,Distance*.135); }
 };
 
 // Work in centimetres. The last evaluated pelvis and ankles time the
@@ -152,6 +176,21 @@ struct FGaitPose
             PelvisZ-std::max(LeftZ,RightZ)>12. && PelvisZ-std::min(LeftZ,RightZ)<180.;
     }
 };
+
+// All inputs come from the existing movement floor, fitted local pose and
+// boot contact. No presentation clock for gait, no additional scene queries.
+struct FStepContext
+{
+    double Run=-1., Sway=-1., Accel=-1.;
+    double Grade=0., Strafe=0., Seat=0.;
+    bool InWater=false;
+};
+
+inline double GaitStrength(double Speed,double Walk,double Run)
+{
+    const double T=std::clamp((Speed-430.)/330.,0.,1.);
+    return Walk+(Run-Walk)*T*T*(3.-2.*T);
+}
 
 struct FEyeMotion
 {
@@ -170,8 +209,12 @@ struct FEyeMotion
     };
     FAxis X, Y;
     double DriftX = 0., DriftY = 0., Side = 0., Lift = 0., Neutral = 0.;
-    double Breath = 0., Quiet = 0., Impact = 0., Age = 0., Descent = 0.;
+    // Start at the neutral crossing when an override or menu releases.
+    double Breath = .19, Quiet = 0., Impact = 0., Age = 0., Descent = 0.;
     double ContactPortion = 1.;
+    double Grade=0., Ford=0., Balance=0., Pressure=0., RestPressure=0.;
+    double Rock=0., PitchBias=0., Brace=0., Drive=0.;
+    double AirDemand=0.;
     double Exertion=0., Inhale=0., Compression=0., StepLift=0.;
     // Keep low settings light and let the top of each control use
     // substantially more of the natural motion than the middle.
@@ -180,12 +223,15 @@ struct FEyeMotion
         const double S=std::clamp(Value,0.,1.);
         return S*(.45+.55*S);
     }
-    double Sway(double Walk) const { return Side*Strength(Walk)*2.05; }
+    double Sway(double Amount) const
+    {
+        return Side*2.05*Strength(Amount);
+    }
     double Nod(double ForwardDrift) const
     {
         // Footfall and touchdown can peak together. Ease into the limits
         // so pitch keeps moving through the bottom of a hard landing.
-        const double Pitch=.295*Inhale+.22*StepLift-.165*ForwardDrift-.35*Compression;
+        const double Pitch=.295*Inhale+.22*StepLift-.165*ForwardDrift-.35*Compression+PitchBias;
         if (Pitch < -2.) return -2.+.4*std::tanh((Pitch+2.)/.4);
         if (Pitch > 1.) return 1.+.25*std::tanh((Pitch-1.)/.25);
         return Pitch;
@@ -210,40 +256,73 @@ struct FEyeMotion
 
     double Sample(double Dt, double Speed, double Vz, bool Ground, bool Falling,
                   double Walk, double Breathe, double Land, FGaitPose Pose = {},
-                  double Vx = 0., double Vy = 0., double TravelZ = 0.)
+                  double Vx = 0., double Vy = 0., double TravelZ = 0., FStepContext Input = {})
     {
-        if (!(Dt>=0. && Dt<=.5) || !std::isfinite(Speed+Vz+Walk+Breathe+Land+Vx+Vy+TravelZ) ||
-            !(Walk>0. || Breathe>0. || Land>0.))
+        const double Run=Input.Run<0. ? Walk : Input.Run;
+        const double SwayAmount=Input.Sway<0. ? Walk : Input.Sway;
+        const double Accel=Input.Accel<0. ? Walk : Input.Accel;
+        if (!(Dt>=0. && Dt<=.5) || !std::isfinite(Speed+Vz+Walk+Breathe+Land+Vx+Vy+TravelZ+
+                Run+SwayAmount+Accel+Input.Grade+Input.Strafe+Input.Seat) ||
+            !(Walk>0. || Run>0. || SwayAmount>0. || Accel>0. || Breathe>0. || Land>0.))
         {
             *this={};
             return 0.;
         }
-        constexpr double Tau=6.283185307179586;
         Speed=std::clamp(Speed,0.,760.);
-        Walk=std::clamp(Walk,0.,1.);
+        const double Upright=1.-std::clamp(Input.Seat,0.,1.);
+        const double Travel=Ground ? Upright*std::clamp((Speed-10.)/400.,0.,1.) : 0.;
+        const double Stride=Strength(GaitStrength(Speed,Walk,Run));
+        const double Fast=std::clamp((Speed-430.)/330.,0.,1.);
+        const double Across=std::clamp(Input.Strafe,-1.,1.);
+        // Keep the last foot's phase across a stop. A disabled channel is
+        // silent immediately, including while the underlying filter settles.
+        Grade=Approach(Grade,Travel*std::clamp(Input.Grade,-.6,.6),6.,Dt);
+        Ford=Approach(Ford,Input.InWater ? 1. : 0.,Input.InWater ? 7. : 4.,Dt);
         const double Idle = Ground ? std::max(0.,1.-Speed/110.) : 0.;
         Quiet = Primed ? Approach(Quiet,Idle,6.,Dt) : Idle;
         // Exertion rises while travelling and lingers through the stop.
         // A shorter inhale and longer exhale avoid a metronomic idle wave.
         const double Pace=Ground ? Speed/760. : Exertion;
         Exertion=Approach(Exertion,Pace*Pace,Pace*Pace>Exertion ? 1.15 : .34,Dt);
-        Breath=std::fmod(Breath+Dt*Tau*(1./4.4+.175*Exertion),Tau);
-        Inhale=Strength(Breathe)*(.35+.65*Quiet)*(1.+.8*Exertion)*
-            (1.12*std::sin(Breath)+.18*std::sin(2.*Breath+.4));
+        // Smooth the cost of climbing and wading independently of speed.
+        // Inhale briefly, then relax over the remaining breath. The chest
+        // continues to work for the first few breaths after a sprint.
+        AirDemand=Approach(AirDemand,Travel*(.36*std::max(0.,Grade)+.19*Ford),.85,Dt);
+        const double Effort=std::min(1.2,Exertion+AirDemand);
+        Breath=std::fmod(Breath+Dt*(1./4.4+.175*Effort),1.);
+        const double Peak=.38+.07*Effort;
+        const double Air=Breath<Peak ? Breath/Peak : (1.-Breath)/(1.-Peak);
+        Inhale=Strength(Breathe)*(.35+.65*Quiet)*(1.+.8*Effort)*
+            (.72+.28*Upright)*1.12*(2.*Air*Air*(3.-2.*Air)-1.);
 
-        const double Move = Ground ? std::clamp((Speed-10.)/400.,0.,1.) : 0.;
-        const bool Valid = Move>0. && Pose.Usable() && Walk>0.;
+        const bool Valid = Travel>0. && Pose.Usable() && (Stride>0. || SwayAmount>0.);
         if (Valid)
             Neutral = HasPose ? Approach(Neutral,Pose.PelvisZ,5.,Dt) : Pose.PelvisZ;
         HasPose = Valid;
         const double Rise = Valid ? std::clamp((Pose.PelvisZ-Neutral)*.34,-1.30,1.30) : 0.;
         // As the right ankle rises the weight shifts onto the left leg.
         const double Support = Valid ? std::clamp((Pose.LeftZ-Pose.RightZ)*.085,-1.45,1.45) : 0.;
-        Lift = Approach(Lift,Move*Rise,24.,Dt);
-        Side = Approach(Side,Move*Support,20.,Dt);
+        // A long single-support phase and a moment with both feet down
+        // have different loading. Reject the constant component so an
+        // unequal stance or a frozen pose cannot generate a repeated step.
+        const double Load=std::abs(Support);
+        Pressure=Approach(Pressure,Travel*Load,23.,Dt);
+        RestPressure=Approach(RestPressure,Travel*Load,6.,Dt);
+        const double Transfer=Pressure-RestPressure;
+        const double Cushion=1.-.26*Ford-.18*std::abs(Grade);
+        Lift = Approach(Lift,Travel*Rise,Cushion*(24.-5.*Fast),Dt);
+        Side = Approach(Side,Travel*Support*(1.-.26*std::abs(Across)),20.-5.*Ford,Dt);
+        // Sidestepping shifts the torso before the back foot catches up.
+        Balance=Approach(Balance,Travel*Across*(1.45+.6*Fast),9.,Dt);
+        Rock=Stride*Cushion*((1.2+.65*Fast)*Transfer+1.75*Grade)*(1.-.7*std::abs(Across));
+        // A change in speed first displaces the eye relative to the body,
+        // then the knees take the load. Constant speed contributes nothing.
+        const double PaceNow=Speed/760.;
+        Drive=Primed ? Approach(Drive,PaceNow,8.,Dt) : PaceNow;
+        Brace=Approach(Brace,Ground ? Upright*std::clamp(Drive-PaceNow,-.55,.85) : 0.,16.,Dt);
         const double Dx = X.Follow(Vx,Dt,!Primed);
         const double Dy = Y.Follow(Vy,Dt,!Primed);
-        const double Scale = 2.25*Strength(Walk)*1.8/std::max(1.8,std::sqrt(Dx*Dx+Dy*Dy));
+        const double Scale = 2.25*Upright*Strength(Accel)*1.8/std::max(1.8,std::sqrt(Dx*Dx+Dy*Dy));
         DriftX = Dx*Scale;
         DriftY = Dy*Scale;
         Primed = true;
@@ -269,8 +348,10 @@ struct FEyeMotion
             std::exp(2.-2.*Bend)*Tail*Tail*(3.-2.*Tail) : 0.;
         Land=std::clamp(Land,0.,1.);
         Compression=Dip*Land+Settle*Land*Land;
-        StepLift=Lift*Strength(Walk)*(2.05+.5*std::clamp((Speed-430.)/330.,0.,1.));
-        return StepLift+Inhale-Compression;
+        StepLift=Lift*Stride*(2.05+.5*Fast)*Cushion;
+        const double Catch=Brace*Strength(Accel);
+        PitchBias=Stride*(.85*Grade-.24*Transfer*Cushion)-.95*Catch;
+        return StepLift+Inhale-Compression-2.6*std::max(0.,Catch);
     }
 };
 

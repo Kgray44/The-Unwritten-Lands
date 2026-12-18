@@ -62,10 +62,12 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         {
             auto Tuning=Profile->Options.Gaze;
             Tuning.BobPercent=Tuning.BreathPercent=Tuning.LandingPercent=100;
+            Tuning.RunPercent=Tuning.SwayPercent=Tuning.AccelPercent=100;
             return Camera.ApplyOptions(Tuning);
         }
         auto Still = Profile->Options.Gaze;
         Still.BobPercent = Still.BreathPercent = Still.LandingPercent = 0;
+        Still.RunPercent=Still.SwayPercent=Still.AccelPercent=Still.RotationPercent=0;
         return Camera.ApplyOptions(Still);
     }
     if (Step==TEXT("motion") || Step==TEXT("reduce") || Step==TEXT("resume"))
@@ -77,6 +79,7 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         // Fitted solo PIE only. Leave the player's saved profile untouched.
         FreeGaze::FCameraOptions Tuning;
         Tuning.BobPercent = Tuning.BreathPercent = Tuning.LandingPercent = 100;
+        Tuning.RunPercent=Tuning.SwayPercent=Tuning.AccelPercent=100;
         Tuning.EyeDegrees = 76;
         Tuning.SprintFov = 4;
         if (!Camera.ApplyOptions(Tuning)) return false;
@@ -129,7 +132,8 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         auto& Files = IFileManager::Get();
         if (Step==TEXT("draft"))
         {
-            if (Files.FileExists(*(Profile->Directory()/TEXT("Interface.v7.txt"))) ||
+            if (Files.FileExists(*(Profile->Directory()/TEXT("Interface.v8.txt"))) ||
+                Files.FileExists(*(Profile->Directory()/TEXT("Interface.v7.txt"))) ||
                 Files.FileExists(*(Profile->Directory()/TEXT("Interface.v6.txt"))) ||
                 Files.FileExists(*(Profile->Directory()/TEXT("Interface.v5.txt"))) ||
                 Files.FileExists(*(Profile->Directory()/TEXT("Interface.txt"))) ||
