@@ -247,8 +247,8 @@ void SWayfinderMenu::Album()
         Detail=TEXT("Preview unavailable. The original file is unchanged.");
         if (PrintImage)
         {
-            const auto Tag=Book.Find(SelectedPrint,0,true);
-            Title=Tag.Star ? TEXT("Favorite") : TEXT("Photograph");
+            const auto Filing=Book.Find(SelectedPrint,0,true);
+            Title=Filing.Star ? TEXT("Favorite") : TEXT("Photograph");
             Detail=Book.Caption+TEXT("    /    ")+PrintSize;
             Add(TEXT("Write about this"),[this]{
                 DraftNote=Archive->Caption+TEXT("   ·   ");
@@ -262,12 +262,12 @@ void SWayfinderMenu::Album()
                     PrintStatus=Archive->Save(SelectedPrint,Next) ? FString() : FString(TEXT("Could not save this change."));
                     Show(Page,Focus);
                 };
-                Add(Tag.Star ? TEXT("Remove from favorites") : TEXT("Add to favorites"),[Save,Tag]{
-                    auto Next=Tag; Next.Star=!Next.Star; Save(Next);
+                Add(Filing.Star ? TEXT("Remove from favorites") : TEXT("Add to favorites"),[Save,Filing]{
+                    auto Next=Filing; Next.Star=!Next.Star; Save(Next);
                 });
-                Choice(TEXT("Album"),[Save,Tag](int32 D){
-                    auto Next=Tag; Next.Group=(Next.Group+D+4)%4; Save(Next);
-                },Group(Tag.Group));
+                Choice(TEXT("Album"),[Save,Filing](int32 D){
+                    auto Next=Filing; Next.Group=(Next.Group+D+4)%4; Save(Next);
+                },Group(Filing.Group));
             }
             else Detail=TEXT("Album index unavailable. The original file has been preserved.");
             Add(TEXT("Export image only"),[this]{ ExportPrint(); },TEXT("PNG"));
@@ -282,8 +282,8 @@ void SWayfinderMenu::Album()
         if (!Numeric(Name)) return true;
         if (!AlbumFilter) return false;
         if (!Book.Tags.Contains(Name)) return true;
-        const auto Tag=Book.Find(Name,Files.GetTimeStamp(*(Base/Name)).GetTicks(),false);
-        return AlbumFilter==1 ? !Tag.Star : Tag.Group!=AlbumFilter-1;
+        const auto Filing=Book.Find(Name,Files.GetTimeStamp(*(Base/Name)).GetTicks(),false);
+        return AlbumFilter==1 ? !Filing.Star : Filing.Group!=AlbumFilter-1;
     });
     Entries.Sort([](const FString& A,const FString& B){ return A.Len()==B.Len() ? A>B : A.Len()>B.Len(); });
     if (PrintOffset>=Entries.Num()) PrintOffset=0;
@@ -295,13 +295,13 @@ void SWayfinderMenu::Album()
     {
         const FString Name=Entries[I];
         const auto Date=Files.GetTimeStamp(*(Base/Name));
-        const auto Tag=Book.Find(Name,Date.GetTicks(),false);
+        const auto Filing=Book.Find(Name,Date.GetTicks(),false);
         Add(Date.ToString(TEXT("%Y-%m-%d     %H:%M:%S")),[this,Name]{
             SelectedPrint=Name;
             PrintStatus.Reset();
             LoadPrint();
             Show(EFieldPage::Print);
-        },(Tag.Star ? FString(TEXT("★   ")) : FString())+(Tag.Group ? Group(Tag.Group) : FString()));
+        },(Filing.Star ? FString(TEXT("★   ")) : FString())+(Filing.Group ? Group(Filing.Group) : FString()));
     }
     if (Book.Writable)
         Choice(TEXT("Collection"),[this](int32 D){
