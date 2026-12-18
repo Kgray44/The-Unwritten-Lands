@@ -25,6 +25,11 @@ class TestCoastSmoke(unittest.TestCase):
         drainage=stock.replace("65c76b9b","84252641")
         self.assertFalse(populated_coast(drainage,True))
         self.assertTrue(populated_coast(drainage+stream,True))
+        joined=stock.replace("65c76b9b","84a44bd3")
+        self.assertFalse(populated_coast(joined,True))
+        self.assertTrue(populated_coast(joined+stream,True))
+        self.assertFalse(populated_coast(joined+stream.replace("24000","0"),True))
+        self.assertFalse(populated_coast(joined+stream+"LogMaterial: Warning: Failed to compile M_RiverOutlet",True))
         for asset in ("M_RiverSurf","MI_RiverSurf","M_RiverOutlet"):
             self.assertFalse(populated_coast(drainage+stream+"LogMaterial: Error: Failed to compile "+asset,True))
         self.assertFalse(populated_coast(shelves+stream+"LogMaterial: Error: Failed to compile M_CreekStorm",True))

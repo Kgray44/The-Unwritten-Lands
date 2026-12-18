@@ -1,5 +1,6 @@
 #if !defined(UE_BUILD_DEVELOPMENT)
 #include "../FieldMechanism.h"
+#include "../FieldHistogram.h"
 #include <cassert>
 #include <limits>
 
@@ -35,10 +36,68 @@ int main()
             assert(M.Eye==0. || M.Lift==1.);
         }
     }
+    ForegroundGate Window;
+    using Decision=ForegroundGate::Decision;
+    assert(Window.Sample(true,true)==Decision::Process);
+    for (auto Request : {Intent::Held,Intent::Raised})
+    {
+        Mechanism M;
+        M.Set(Request);
+        M.Advance(0.,true);
+        const auto Ticket=M.Start(Phase::Capturing);
+        assert(Window.Sample(false,true)==Decision::Cancel);
+        M.Interrupt();
+        assert(M.State==Phase::Stowed && !M.Finish(Ticket));
+        assert(Window.Sample(false,false)==Decision::Ignore);
+        for (int I=0; I<100; ++I) assert(Window.Sample(true,true)==Decision::Ignore);
+        assert(Window.Sample(false,true)==Decision::Ignore);
+        assert(Window.Sample(true,false)==Decision::Ignore);
+        assert(Window.Sample(true,true)==Decision::Process);
+    }
+    PrintHistogram Histogram;
+    const uint8_t Colors[]={0,0,0,255, 255,255,255,0, 0,0,255,0, 0,255,0,1, 255,0,0,5, 1,1,1,255};
+    assert(Histogram.ReadBGRA(Colors,sizeof Colors));
+    assert(Histogram.Pixels==6 && Histogram.Saturated==4 && Histogram.Peak==2);
+    assert(Histogram.Bins[0]==2 && Histogram.Bins[63]==1);
+    assert(Histogram.Bins[13]==1 && Histogram.Bins[45]==1 && Histogram.Bins[4]==1);
+    assert(!Histogram.ReadBGRA(Colors,sizeof Colors-1) && !Histogram.Pixels && !Histogram.Peak);
+    assert(!Histogram.ReadBGRA(nullptr,4) && !Histogram.ReadBGRA(Colors,4ll*9*1024*1024+4));
+    ReviewMarks Marks;
+    uint8_t Full[4*6*6]{},Small[4*3*3]{};
+    for (int I : {0,1,2}) Small[4*5+I]=200;
+    // Two peaks in one cell, including the very last pixel.
+    Full[4*34+2]=Full[4*35]=255;
+    assert(Marks.Apply(Full,6,6,Small,3,3));
+    assert(Marks.Highlights==1 && Marks.Edges==1);
+    assert(Small[16]==255 && Small[17]==240 && Small[18]==0);
+    assert(Small[32]==55 && Small[33]==55 && Small[34]==255);
+    for (int I=0; I<9; ++I) assert(Small[4*I+3]==255);
+    assert(Full[4*34+2]==255 && Full[4*35]==255 && Full[0]==0);
+    Full[4*14+1]=255;
+    assert(Marks.Apply(Full,6,6,Small,3,3) && Marks.Highlights==2 && Marks.Edges==0);
+    assert(!Marks.Apply(Full,6,6,Full,3,3) && !Marks.Highlights);
+    assert(!Marks.Apply(nullptr,6,6,Small,3,3) && !Marks.Apply(Full,6,6,Small,0,3));
+    assert(!Marks.Apply(Full,8192,8192,Small,3,3) && !Marks.Apply(Full,641,6,Small,641,3));
+    std::atomic<bool> Cancel{true};
+    Small[3]=73;
+    assert(!Marks.Apply(Full,6,6,Small,3,3,&Cancel) && Small[3]==73);
+    Cancel.store(false);
+    assert(Marks.Apply(Full,6,6,Small,3,3,&Cancel) && Small[3]==255);
     Optics Lens;
     assert(Lens.Valid() && std::abs(Lens.Degrees()-39.5977527)<1e-6);
+    // Thin-lens infinity blur diameter for this starting focus distance.
+    assert(Lens.Mm*Lens.Mm/(Lens.FStop*(Lens.FocusCm*10.-Lens.Mm))<.03);
     Lens.Mm=24.; assert(std::abs(Lens.Degrees()-73.7397953)<1e-5);
     Lens.Mm=200.; assert(std::abs(Lens.Degrees()-10.285529)<1e-5);
+    for (double Mm : {24.,29.,50.,99.,150.,200.})
+        for (double F : {1.8,4.,8.,16.})
+        {
+            Lens.Mm=Mm;
+            Lens.FStop=F;
+            Lens.FocusCm=Lens.DistantCm();
+            assert(Lens.Valid() && Lens.FocusCm>=2500.);
+            assert(Mm*Mm/(F*(Lens.FocusCm*10.-Mm))<.03);
+        }
     Lens.FocusCm=std::numeric_limits<double>::quiet_NaN();
     assert(!Lens.Valid());
 }

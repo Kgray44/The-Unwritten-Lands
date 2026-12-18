@@ -133,7 +133,7 @@ def calibration(body, tick, stamp, phase, prior):
 def parse(text, waterline=False):
     """Return five ordered settlement dicts. Reject mixed, partial and unrelated captures."""
     require(len(text) <= Ford.LIMIT, "oversized")
-    require(not re.search("GENESIS_WAKE_TRIAL", text, re.I)
+    require(not re.search(r"GENESIS_(?:WAKE_TRIAL|LIMB_SLOPE)", text, re.I)
             and len(re.findall("GENESIS_CHANNEL_ROCK", text, re.I)) == (2 if waterline else 0),
             "waterline arm")
     if waterline:

@@ -5,6 +5,8 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/BoxComponent.h"
+#include "Components/SceneComponent.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "SceneView.h"
@@ -18,8 +20,8 @@
 
 namespace FreeGazeProbe
 {
-// Use two already registered components as identities. No equipment,
-// screenshots, actor creation or lasting changes to either component.
+// Normal requests use existing components as identities. The teardown case
+// destroys only its own transient scene component.
 static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step)
 {
     auto* Owner = Pawn.GetCapsuleComponent();
@@ -33,6 +35,21 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
     Spec.SensorMm = 36.f;
     Spec.ExposureEV = 1.f;
     Spec.Kelvin = 5600.f;
+    if (Step==TEXT("steady") || Step==TEXT("natural"))
+    {
+        if (Pawn.GetWorld()->GetNetMode()!=NM_Standalone ||
+            !FParse::Param(FCommandLine::Get(),TEXT("GazeSteps"))) return false;
+        auto* PC = Cast<APlayerController>(Pawn.GetController());
+        const auto* Profile = PC && PC->GetLocalPlayer() ? PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>() : nullptr;
+        if (!Profile || Profile->Options.ReducedMotion ||
+            Profile->Options.Encode()!=FWayfinderOptions{}.Encode()) return false;
+        if (Camera.HeadMotion!=.75f || Camera.Breathing!=.5f || Camera.Landing!=.75f ||
+            Camera.EyeFov!=0.f) return false;
+        if (Step==TEXT("natural")) return true;
+        auto Still = Profile->Options.Gaze;
+        Still.BobPercent = Still.BreathPercent = Still.LandingPercent = 0;
+        return Camera.ApplyOptions(Still);
+    }
     if (Step==TEXT("motion") || Step==TEXT("reduce") || Step==TEXT("resume"))
     {
         auto* PC = Cast<APlayerController>(Pawn.GetController());
@@ -40,9 +57,17 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         if (!Profile || Pawn.GetWorld()->GetNetMode()!=NM_Standalone ||
             !FParse::Param(FCommandLine::Get(),TEXT("GazeMotion"))) return false;
         // Fitted solo PIE only. Leave the player's saved profile untouched.
-        Camera.HeadMotion = Camera.Breathing = Camera.Landing = 1.f;
-        Camera.EyeFov = 76.f;
-        Camera.SprintDegrees = 3.f;
+        FreeGaze::FCameraOptions Tuning;
+        Tuning.BobPercent = Tuning.BreathPercent = Tuning.LandingPercent = 100;
+        Tuning.EyeDegrees = 76;
+        Tuning.SprintFov = 4;
+        if (!Camera.ApplyOptions(Tuning)) return false;
+        // Reject the entire draft, even if the first field was valid.
+        Tuning.Shoulder = -22;
+        Tuning.Recenter = 3;
+        if (Camera.ApplyOptions(Tuning) || Camera.ShoulderCm!=22.f ||
+            Camera.RecenterRate!=14.f || Camera.EyeFov!=76.f) return false;
+        Profile->Options.FieldOfView = Step==TEXT("resume") ? 110 : 0;
         Profile->Options.ReducedMotion = Step==TEXT("reduce");
         return true;
     }
@@ -77,21 +102,68 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         Draft.ReducedMotion=true;
         Draft.FieldOfView=74;
         Draft.Blur=0;
+        Draft.Gaze.EyeDegrees=74;
+        Draft.Gaze.Shoulder=-22;
+        Draft.Gaze.BreathPercent=25;
+        Draft.Gaze.BlendMs=600;
+        Draft.Gaze.Vertical=0;
+        Draft.Gaze.Recenter=2;
         auto& Files = IFileManager::Get();
         if (Step==TEXT("draft"))
         {
-            if (Files.FileExists(*(Profile->Directory()/TEXT("Interface.v5.txt"))) ||
+            if (Files.FileExists(*(Profile->Directory()/TEXT("Interface.v7.txt"))) ||
+                Files.FileExists(*(Profile->Directory()/TEXT("Interface.v6.txt"))) ||
+                Files.FileExists(*(Profile->Directory()/TEXT("Interface.v5.txt"))) ||
                 Files.FileExists(*(Profile->Directory()/TEXT("Interface.txt"))) ||
                 Profile->Options.Encode()!=Next.Encode()) return false;
             FWayfinderOptions Bad = Draft;
+            Bad.Gaze.EyeDegrees=64;
+            if (Profile->Apply(Bad) || Profile->Options.Encode()!=Next.Encode()) return false;
+            Bad=Draft;
             Bad.FieldOfView=120;
             if (Profile->Apply(Bad) || Profile->Options.Encode()!=Next.Encode()) return false;
             Next=Draft;
         }
-        else if (Profile->Options.Encode()!=Draft.Encode()) return false;
+        else if (Profile->Options.Encode()!=Draft.Encode() || Camera.EyeFov!=74.f ||
+                 Camera.VerticalRate!=0.f || Camera.RecenterRate!=10.f || Camera.HorizontalRate!=22.f ||
+                 Camera.ShoulderCm!=-22.f || !FMath::IsNearlyEqual(Camera.SwitchSeconds,.6f) ||
+                 !FMath::IsNearlyEqual(Camera.Breathing,.25f)) return false;
         if (!Profile->Apply(Next)) return false;
         Profile->ReadProfile();
         return Profile->Options.Encode()==Next.Encode();
+    }
+    if (Step==TEXT("attach") || Step==TEXT("detach"))
+    {
+        if (Pawn.GetWorld()->GetNetMode()!=NM_Standalone) return false;
+        // An empty scene component exercises real UObject retirement between a
+        // camera update and a consumer read, without touching any fitted parts.
+        static TWeakObjectPtr<USceneComponent> Temporary;
+        if (Step==TEXT("attach"))
+        {
+            if (Temporary.IsValid()) return false;
+            auto* Part = NewObject<USceneComponent>(&Pawn,NAME_None,RF_Transient);
+            Part->SetupAttachment(Pawn.GetRootComponent());
+            Part->RegisterComponent();
+            if (Camera.Request(Part,Spec,Token)!=EGazePhase::Accepted)
+            {
+                Part->DestroyComponent();
+                return false;
+            }
+            Temporary = Part;
+            return true;
+        }
+        auto* Part = Temporary.Get();
+        if (!Part || Part->GetOwner()!=&Pawn) return false;
+        FGazeIntent Intent;
+        FreeGaze::FViewPair Views;
+        const bool Valid = Camera.Observe(Part,Token,Eye)==EGazePhase::Ready &&
+            Eye.HorizontalFov==36.f && Camera.ReadFrusta(Intent,Views) && Intent.bEquipment;
+        Part->DestroyComponent();
+        return Valid && !Temporary.IsValid() &&
+            Camera.Observe(Part,Token,Eye)==EGazePhase::Rejected && Eye.Frame==0 &&
+            Eye.HorizontalFov==0.f && !Camera.Update(Part,Token,Spec) &&
+            !Camera.Release(Part,Token) && !Camera.ReadFrusta(Intent,Views) &&
+            !Intent.bEquipment && !Views.Current.Frustum.Valid && !Views.Predicted.Frustum.Valid;
     }
     if (Step==TEXT("acquire"))
     {
@@ -126,6 +198,197 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         return Camera.Observe(Owner,Old,Eye)==EGazePhase::Ready && Eye.HorizontalFov==22.f &&
             Camera.Release(Owner,Old) && Camera.Request(Owner,Spec,Token)==EGazePhase::Accepted &&
             Token.Generation!=Old.Generation && !Camera.Release(Owner,Old) && !Camera.Update(Owner,Old,Spec);
+    }
+    static TOptional<float> SceneTint;
+    static bool HaveBaseline=false;
+    if (Step==TEXT("exchange") || Step==TEXT("exchanging") || Step==TEXT("exchanged") ||
+        Step==TEXT("offset"))
+    {
+        if (!HaveBaseline || Pawn.GetWorld()->GetNetMode()!=NM_Standalone) return false;
+        static float PreviousTint=1.f;
+        Spec.HorizontalFov = 22.f;
+        Spec.EyeOffset = FVector(0.,12.,2.);
+        Spec.Kelvin.Reset();
+        Spec.ExposureEV = -.5f;
+        if (Step==TEXT("exchange"))
+        {
+            PreviousTint=1.f;
+            const FGazeToken Retired = Token;
+            return Camera.Request(Other,Spec,Token)==EGazePhase::Accepted &&
+                Token.Generation!=Retired.Generation && !Camera.Release(Owner,Retired) &&
+                !Camera.Update(Owner,Retired,Spec) && Camera.Observe(Other,Token,Eye)==EGazePhase::Accepted;
+        }
+        auto* PC=Cast<APlayerController>(Pawn.GetController());
+        if (!PC || !PC->PlayerCameraManager) return false;
+        auto* Manager=PC->PlayerCameraManager.Get();
+        const auto State=Camera.Observe(Other,Token,Eye);
+        const TArray<FPostProcessSettings>* Layers=nullptr;
+        const TArray<float>* Weights=nullptr;
+        const TArray<EViewTargetBlendOrder>* Orders=nullptr;
+        Manager->GetCachedPostProcessBlends(Layers,Weights,Orders);
+        if (!Layers || !Weights || !Orders || Layers->Num()!=Weights->Num() || Layers->Num()!=Orders->Num()) return false;
+        const auto& Main=Manager->GetCameraCacheView().PostProcessSettings;
+        if (bool(Main.bOverride_WhiteTemp)!=SceneTint.IsSet() ||
+            (SceneTint && Main.WhiteTemp!=*SceneTint)) return false;
+        float OldTint=0.f;
+        for (int32 I=0; I<Layers->Num(); ++I)
+        {
+            const auto& Post=(*Layers)[I];
+            if ((*Orders)[I]==VTBlendOrder_Override && Post.bOverride_WhiteTemp && Post.WhiteTemp==5600.f)
+                OldTint+=(*Weights)[I];
+        }
+        FGazeIntent Live;
+        FreeGaze::FViewPair Views;
+        if (!Camera.ReadFrusta(Live,Views) || !Live.bEquipment || Live.bCut || Eye.bObstructed) return false;
+        const double Error=FVector::Distance(Live.Predicted.Location,Live.Destination);
+        const double Left=FVector::Distance(Eye.Location,Live.Destination);
+        UE_LOG(LogTemp,Display,TEXT("GAZE_EXCHANGE fov=%.3f predicted=%.3f white=%.4f left=%.3f error=%.3f"),
+            Eye.HorizontalFov,Live.Predicted.HorizontalFov,OldTint,Left,Error);
+        if (Error>.1 || !FMath::IsNearlyEqual(Live.Predicted.HorizontalFov,22.f,.01f)) return false;
+        if (Step==TEXT("exchanging"))
+        {
+            if (!(OldTint>0.f && OldTint<PreviousTint)) return false;
+            PreviousTint=OldTint;
+            return State==EGazePhase::Accepted && Eye.HorizontalFov>22.f && Eye.HorizontalFov<45.f && Left>.01;
+        }
+        if (State!=EGazePhase::Ready || OldTint!=0.f || Left>=.1 || Eye.HorizontalFov!=22.f) return false;
+        if (Step==TEXT("exchanged"))
+        {
+            Spec.EyeOffset.Y=0.;
+            return Camera.Update(Other,Token,Spec) && Camera.Observe(Other,Token,Eye)==EGazePhase::Accepted &&
+                !Camera.ReadFrusta(Live,Views);
+        }
+        return Camera.Release(Other,Token) && Camera.Observe(Other,Token,Eye)==EGazePhase::Rejected;
+    }
+    if (Step==TEXT("wall") || Step==TEXT("clear") || Step==TEXT("shelf") || Step==TEXT("roof") ||
+        Step==TEXT("seal"))
+    {
+        // A camera-only blocker for one jump in a disposable solo world.
+        // It cannot change the capsule trajectory, pose, world assets or saved map.
+        UWorld* World = Pawn.GetWorld();
+        if (World->GetNetMode()!=NM_Standalone || !FParse::Param(FCommandLine::Get(),TEXT("GazeBarrier")))
+            return false;
+        static TWeakObjectPtr<AActor> Wall;
+        if (Step==TEXT("clear"))
+            return Wall.IsValid() && Wall->GetWorld()==World && Wall->Destroy();
+        if (Wall.IsValid() || Owner->GetScaledCapsuleRadius()>=45.f) return false;
+        FActorSpawnParameters Params;
+        Params.ObjectFlags |= RF_Transient;
+        AActor* Block = World->SpawnActor<AActor>(Params);
+        if (!Block) return false;
+        Wall = Block;
+        const FRotator Facing(0.,Pawn.GetActorRotation().Yaw,0.);
+        auto* Box = NewObject<UBoxComponent>(Block,NAME_None,RF_Transient);
+        Block->SetRootComponent(Box);
+        const bool Shelf = Step==TEXT("shelf"), Roof = Step==TEXT("roof"), Seal = Step==TEXT("seal");
+        if (Seal && Camera.Observe(Owner,Token,Eye)==EGazePhase::Rejected)
+        {
+            Block->Destroy();
+            return false;
+        }
+        const FVector Delta = Shelf ? FVector(0.,0.,12.) : Roof ? FVector(0.,0.,86.) : Facing.Vector()*50.;
+        Box->InitBoxExtent(Seal ? FVector(900.) : Shelf ? FVector(160.,160.,42.) :
+            Roof ? FVector(160.,160.,20.) : FVector(5.,200.,300.));
+        Box->SetGenerateOverlapEvents(false);
+        Box->SetCanEverAffectNavigation(false);
+        Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        Box->SetCollisionResponseToAllChannels(ECR_Ignore);
+        Box->SetCollisionResponseToChannel(ECC_Camera,ECR_Block);
+        Box->SetWorldLocationAndRotation(Pawn.GetActorLocation()+Delta,Facing);
+        Box->RegisterComponent();
+        return Box->IsRegistered();
+    }
+    if (Step==TEXT("enclosed") || Step==TEXT("recovered"))
+    {
+        auto* PC = Cast<APlayerController>(Pawn.GetController());
+        if (!PC || !PC->PlayerCameraManager || Pawn.GetWorld()->GetNetMode()!=NM_Standalone ||
+            !FParse::Param(FCommandLine::Get(),TEXT("GazeBarrier"))) return false;
+        const auto& View = PC->PlayerCameraManager->GetCameraCacheView();
+        if (Camera.Observe(Owner,Token,Eye)!=EGazePhase::Rejected ||
+            Camera.Update(Owner,Token,Spec) || Camera.Release(Owner,Token)) return false;
+        const bool Suppressed = View.PostProcessBlendWeight==1.f && View.PostProcessSettings.bOverride_SceneColorTint &&
+            View.PostProcessSettings.SceneColorTint==FLinearColor::Black;
+        FGazeIntent Live;
+        FSceneViewProjectionData Projection;
+        if (Step==TEXT("recovered"))
+            return !Suppressed && Camera.ReadIntent(Live,Projection) && !Live.bEquipment;
+        FGazeToken Blocked;
+        return Suppressed && !Camera.ReadIntent(Live,Projection) &&
+            Camera.Request(Owner,Spec,Blocked)==EGazePhase::Rejected;
+    }
+    if (Step==TEXT("raiseForecast") || Step==TEXT("lowerForecast"))
+    {
+        const bool Up = Step==TEXT("raiseForecast");
+        FGazeIntent Intent;
+        FreeGaze::FViewPair Views;
+        if (!Camera.ReadFrusta(Intent,Views) || Intent.bCut || Views.Cut ||
+            Intent.Current.bObstructed || Intent.bEquipment!=Up || Intent.bTowardEye!=Up ||
+            !Views.Current.Frustum.Valid || !Views.Predicted.Frustum.Valid) return false;
+        const double Distance = FVector::Distance(Intent.Current.Location,Intent.Destination);
+        const double Error = FVector::Distance(Intent.Predicted.Location,Intent.Destination);
+        UE_LOG(LogTemp,Display,TEXT("GAZE_FORECAST raising=%d remaining=%.3f expectedError=%.3f fov=%.3f"),
+            int(Up),Distance,Error,Intent.Predicted.HorizontalFov);
+        return Distance>3. && Error<1. && FMath::IsNearlyEqual(Intent.Predicted.HorizontalFov,Up ? 36.f : 90.f,.1f);
+    }
+    if (Step==TEXT("grade") || Step==TEXT("gradeFirst") || Step==TEXT("gradeEnd") ||
+        Step==TEXT("gradeStart") || Step==TEXT("gradeFull"))
+    {
+        auto* PC = Cast<APlayerController>(Pawn.GetController());
+        if (!PC || !PC->PlayerCameraManager || Pawn.GetWorld()->GetNetMode()!=NM_Standalone) return false;
+        auto* Manager = PC->PlayerCameraManager.Get();
+        const auto& Base = Manager->GetCameraCacheView();
+        const TArray<FPostProcessSettings>* Layers = nullptr;
+        const TArray<float>* Weights = nullptr;
+        const TArray<EViewTargetBlendOrder>* Orders = nullptr;
+        Manager->GetCachedPostProcessBlends(Layers,Weights,Orders);
+        if (!Layers || !Weights || !Orders || Layers->Num()!=Weights->Num() ||
+            Layers->Num()!=Orders->Num()) return false;
+        const float Phase = (90.f-Base.FOV)/54.f;
+        // Only this fixed single-player route uses the test signature.
+        const auto& Scene = Base.PostProcessSettings;
+        const auto Flags = [](const FPostProcessSettings& Settings) -> uint32
+        {
+            return (Settings.bOverride_WhiteTemp ? 1u : 0u) |
+                (Settings.bOverride_DepthOfFieldFocalDistance ? 2u : 0u) |
+                (Settings.bOverride_DepthOfFieldFstop ? 4u : 0u) |
+                (Settings.bOverride_DepthOfFieldSensorWidth ? 8u : 0u) |
+                (Settings.bOverride_DepthOfFieldMinFstop ? 16u : 0u);
+        };
+        static uint32 Baseline = MAX_uint32;
+        if (Step==TEXT("gradeStart"))
+        {
+            Baseline = Flags(Scene);
+            SceneTint.Reset();
+            if (Scene.bOverride_WhiteTemp) SceneTint=Scene.WhiteTemp;
+            HaveBaseline=true;
+        }
+        if (Baseline==MAX_uint32) return false;
+        int32 Count = 0;
+        for (int32 I=0; I<Layers->Num(); ++I)
+        {
+            const auto& Post = (*Layers)[I];
+            if ((*Orders)[I]!=VTBlendOrder_Override ||
+                (!Flags(Post) && !Post.bOverride_AutoExposureBias)) continue;
+            if (Flags(Post)!=31 || !Post.bOverride_AutoExposureBias) return false;
+            const float Weight = (*Weights)[I];
+            const float EV = Post.AutoExposureBias-Base.PostProcessSettings.AutoExposureBias;
+            UE_LOG(LogTemp,Display,TEXT("GAZE_GRADE phase=%.4f weight=%.4f ev=%.3f"),Phase,Weight,EV);
+            if (!FMath::IsNearlyEqual(Phase,Weight,.001f) || !FMath::IsNearlyEqual(EV,1.f,.001f) ||
+                Post.WhiteTemp!=5600.f ||
+                Post.DepthOfFieldFocalDistance!=270.f || Post.DepthOfFieldFstop!=4.f ||
+                Post.DepthOfFieldSensorWidth!=36.f) return false;
+            ++Count;
+        }
+        if (Step==TEXT("gradeFull"))
+            return Count==0 && Phase>=.999f && Flags(Scene)==31 && Scene.WhiteTemp==5600.f &&
+                Scene.DepthOfFieldFocalDistance==270.f && Scene.bOverride_AutoExposureBias;
+        // Exposure is relative to the live daylight grade. Its value may
+        // change during the walk, so never restore a snapshot of that value.
+        if (Flags(Scene)!=Baseline || (SceneTint && Scene.WhiteTemp!=*SceneTint)) return false;
+        if (Step==TEXT("gradeStart") || Step==TEXT("gradeEnd"))
+            return Count==0 && FMath::IsNearlyZero(Phase,.001f);
+        if (Step==TEXT("gradeFirst")) return Count==1 && Phase>.98f && Phase<1.f;
+        return Count==1 && Phase>=.40f && Phase<=.60f;
     }
     if (Step==TEXT("hitch"))
     {

@@ -14,9 +14,45 @@ def timeline(log, prefix):
     return rows
 
 
+# A Python route can reach its final frame even when a console probe fails.
+# Accept only the ordered results from both the engine and the script.
+OPTICS = ("acquire raiseForecast zoom renew release acquire hitch release lowerForecast "
+          "acquire cut gradeStart attach gradeFull detach gradeFirst grade gradeEnd gradeEnd "
+          "acquire gradeFull release gradeFirst grade gradeEnd gradeEnd acquire release "
+          "exchange exchanging exchanging exchanging exchanged offset gradeEnd").split()
+
+
+def optics(log):
+    probes = re.findall(r"GAZE_PROBE (\w+) PASS$", log, re.M)
+    end = "GAZE_RESTORE PASS frame=432"
+    if (probes!=OPTICS or log.count("GAZE_PROBE ")!=len(probes) or
+            log.count("GAZE_RESTORE ")!=1 or end not in log or
+            log.count("Log file closed,")!=1 or "LogExit: Exiting." not in log or
+            not log.rindex("GAZE_PROBE ") < log.index(end) < log.index("LogExit: Exiting.") < log.index("Log file closed,")):
+        raise ValueError("Incomplete or failed optical route")
+    if log.count("GAZE_LOWER_COMPARE samples=33 ")!=1 or log.count("GAZE_GRADE phase=")!=4:
+        raise ValueError("Missing release or grade comparison")
+    rows = [list(map(float, m)) for m in re.findall(
+        r"GAZE_EXCHANGE fov=([\d.]+) predicted=([\d.]+) white=([\d.]+) left=([\d.]+) error=([\d.]+)$", log, re.M)]
+    if len(rows)!=5 or log.count("GAZE_EXCHANGE ")!=5:
+        raise ValueError("Expected three handoff samples, endpoint and offset change")
+    last_angle, last_white = 45., 1.
+    for i,(angle,predicted,white,left,error) in enumerate(rows):
+        if (not all(map(math.isfinite,rows[i])) or abs(predicted-22.)>.01 or error>.1 or
+                (i<3 and not (22.<angle<last_angle and 0.<white<last_white and left>0.)) or
+                (i>=3 and (angle!=22. or white!=0. or left>.1))):
+            raise ValueError("Unexpected optical transition or forecast")
+        last_angle,last_white = angle,white
+    return dict(session="60 Hz simulated equipment",probes=len(probes),
+                fov_deg=[r[0] for r in rows],outgoing_white_weight=[r[2] for r in rows],
+                forecast_error_cm=[r[4] for r in rows])
+
+
 def measure(log):
     if any(msg in log for msg in ("LogPython: Error:", "Fatal error:", "Ensure condition failed", "DEFER player")):
         raise ValueError("Inspect failed or interrupted session")
+    if "GAZE_RESTORE " in log:
+        return optics(log)
     if "GAZE_ROUTE PASS" in log:
         rows = timeline(log,"GAZE_SAMPLE")
         if any(len(r)!=13 for r in rows) or any(

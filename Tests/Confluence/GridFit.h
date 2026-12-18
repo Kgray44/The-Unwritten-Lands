@@ -3,10 +3,26 @@
 #include <vector>
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 #include "../../Source/UnwrittenLands/CoastDischarge.h"
 
 namespace Confluence
 {
+// Transform the section normal instead of every interpolated velocity.
+// The rim operator I - w*n*n^T is symmetric, so either gives the same flux.
+struct SectionAxis
+{
+    double X,Y;
+    bool Project(const Coast::ChannelRock& rock,double x,double y,double level,double pitch)
+    {
+        return rock.Waterline(x,y,level,pitch,[&](double nx,double ny,double weight){
+            const double normal=weight*(X*nx+Y*ny);
+            X-=normal*nx;
+            Y-=normal*ny;
+        });
+    }
+};
+
 // Offline experiment. Integrate signed velocity on the same triangle
 // interpolation as the query. One multiplier per mesh vertex preserves
 // direction and the ratio between downstream and lateral velocity.
@@ -29,10 +45,13 @@ struct GridFit
     }
 
     template<class Nodes>
-    void Fit(const Coast::Rill& r,const Coast::Discharge& d,const Nodes& node,int multiple)
+    void Fit(const Coast::Rill& r,const Coast::Discharge& d,const Nodes& node,int multiple,
+             bool projectRim=false)
     {
         Vertices.clear();
         Rows.clear();
+        if (r.Rocks.size()!=1 || d.Rate<=0. || multiple<=0)
+            throw std::invalid_argument("Expected one measured rock and a fitted stream");
         const auto& rock=r.Rocks.front();
         for (int i=0;i<d.End;++i)
         {
@@ -51,16 +70,19 @@ struct GridFit
                 for (int k=0;k<Coast::Discharge::Strips;++k)
                 {
                     const double off=(k+.5)*pitch-half;
-                    const auto f=Coast::RillFace((x-dy*off)/r.Pitch,(y+dx*off)/r.Pitch);
+                    const double u=x-dy*off,v=y+dx*off;
+                    const auto f=Coast::RillFace(u/r.Pitch,v/r.Pitch);
                     const auto A=node(f.X,f.Y),B=node(f.X+f.Step,f.Y),C=node(f.X,f.Y+f.Step);
                     const double depth=f.At(A[0],B[0],C[0]);
                     if (depth<=0.) continue;
+                    SectionAxis axis{dx,dy};
+                    if (projectRim && !axis.Project(rock,u,v,f.At(A[5],B[5],C[5]),r.Pitch)) continue;
                     const auto add=[&](const auto& v,Key key,double weight){
                         if (weight<=0. || v[0]<=0.) return;
                         const double speed=std::hypot(v[1],v[2]);
                         if (speed<1.e-8) return;
                         Vertices[key].Upper=std::clamp(Coast::Discharge::Cap/speed,1.,1.35);
-                        row.Flux[key]+=pitch*depth*weight*(dx*v[1]+dy*v[2])/d.Rate;
+                        row.Flux[key]+=pitch*depth*weight*(axis.X*v[1]+axis.Y*v[2])/d.Rate;
                     };
                     add(A,{f.X,f.Y},1.-f.U-f.V);
                     add(B,{f.X+f.Step,f.Y},f.U);
