@@ -7,6 +7,13 @@ import sys
 import zlib
 
 
+def dynamic(text):
+    markers = re.findall(r"INGENUITY motion ([^\r\n]*)", text)
+    if markers not in ([], ["active"]):
+        raise ValueError("ambiguous motion profile")
+    return bool(markers)
+
+
 def audit(text):
     def require(ok, name):
         if not ok:
@@ -20,6 +27,7 @@ def audit(text):
     require(not re.search(r"Fatal error:|Assertion failed:|Ensure condition failed:|INGENUITY .*FAIL", text), "runtime failure")
     require(one(r"INGENUITY route (\w+)") == "PASS", "route")
     require(abs(float(one(r"INGENUITY frame step ([\d.]+)")) - 1/60) < 1e-6, "60 Hz")
+    moving = dynamic(text)
     mass, height, error = one(r"INGENUITY PortV1 mass_uL=(\d+) rise_m=(\S+) residual_J=(\S+)")
     require(int(mass) == 1_000_000_000 and .42 < float(height) < .44 and abs(float(error)) < 1e-7, "receipt")
     volume, released, available, shaft, useful, lost = map(float, one(
@@ -48,7 +56,8 @@ def audit(text):
     lift = [events[k] for k in ("185", "200", "215", "230", "245", "260", "Lift", "Top")]
     require(all(y["h_m"] > x["h_m"] and y["upper_L"] < x["upper_L"]
                 for x,y in zip(lift, lift[1:])), "moving load")
-    require(.48 < events["Lift"]["h_m"] < .53 and events["Lift"]["gate"] == 4, "lift")
+    lo, hi = (.45, .48) if moving else (.48, .53)
+    require(lo < events["Lift"]["h_m"] < hi and events["Lift"]["gate"] == 4, "lift")
     require(events["Top"]["h_m"] == 1.5 and events["Top"]["rad_s"] == 0 and
             events["Charge"]["h_m"] == 1.5, "upper stop and ratchet")
     charge, lamp, pump, saw = [events[k] for k in ("Charge", "Lamp", "Pump", "Saw")]
@@ -59,7 +68,7 @@ def audit(text):
     require(saw["saw_J"] > 20 and saw["pump_L_s"] == 0, "saw")
     require(events["Stall"]["rad_s"] == events["Stall"]["h_m"] == 0 and
             events["Stall"]["upper_L"] < 900 and events["LowGear"]["h_m"] > 0, "gear and stall")
-    if "INGENUITY Preview parts=" in text or "INGENUITY board " in text or "IGE02-" in text:
+    if moving or "INGENUITY Preview parts=" in text or "INGENUITY board " in text or "IGE02-" in text:
         require("INGENUITY PortV1 binding=1 replay=1 mismatch=1 atomic=1 zero=1" in text, "single use")
         require(one(r"INGENUITY Preview parts=(\d+)") == "0", "preview changed machine")
         for name, wiring in zip(("Single","Series","Parallel","Trip","Free","Running","Float"), (1,2,3,4,3,3,3)):
@@ -91,8 +100,14 @@ def audit(text):
             require(abs(row["line_V"]-row["branch_V"]*(math.sqrt(3) if i == 1 else 1)) < .00001, key+" topology")
             events[key] = row
         motor = {k:float(v) for k,v in re.findall(r"(\w+)=(\S+)",one(r"INGENUITY motor (.+)"))}
-        require(0 < motor["Pa"] < 60000 and 0 < motor["Nm"]*motor["rad_s"] <= motor["V"]*motor["A"] and
-                abs(motor["V"]*motor["A"]-motor["heat_W"]-motor["shaft_W"]) < .0001, "motor balance")
+        require(all(math.isfinite(v) for v in motor.values()) and ("rotor_W" in motor) == moving,
+                "motor motion profile")
+        # A decelerating rotor can release work. Its signed rate of change
+        # belongs on the output side exactly once, separate from shaft work.
+        rotor = motor.get("rotor_W", 0.)
+        require(0 < motor["Pa"] < 60000 and motor["heat_W"] >= 0 and motor["shaft_W"] > 0 and
+                0 < motor["Nm"]*motor["rad_s"] <= motor["V"]*motor["A"] and
+                abs(motor["V"]*motor["A"]-motor["heat_W"]-motor["shaft_W"]-rotor) < .0001, "motor balance")
         require(float(one(r"INGENUITY Impeller parts=.+pump_L_s=(\S+)")) < 0, "uphill pump")
         events["Impeller"] = motor
     return events
@@ -106,7 +121,8 @@ def checkpoint(text, root):
     if len(candidates)!=1 or candidates[0].stat().st_size!=136:
         raise ValueError("expected one private 136-byte checkpoint")
     data = candidates[0].read_bytes()
-    if (data[:6]!=b"IGEN\x03\x01" or zlib.crc32(data[:132])!=int.from_bytes(data[132:],"little") or
+    header = b"IGEN\x05\x01" if dynamic(text) else b"IGEN\x03\x01"
+    if (data[:6]!=header or zlib.crc32(data[:132])!=int.from_bytes(data[132:],"little") or
         struct.unpack_from("<8I",data,6)!=(0x49474501,1,1,1,0x42454e43,1,1,1) or
         data[38:44]!=bytes((4,4,3,1,0,19))):
         raise ValueError("checkpoint identity, CRC or controls")

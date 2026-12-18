@@ -14,13 +14,39 @@ def require(test, reason):
 def audit(text, root):
     require(not re.search(r"Fatal error:|Assertion failed:|Ensure condition failed:|INGENUITY FIELD FAIL", text),
             "runtime failure")
-    require(text.count("INGENUITY FIELD PASS menu=1 rebuild=1 stale=1 lamps=2 wind=1 released=1 ac=3 motor=1") == 1,
-            "unverified release")
+    markers = re.findall(r"INGENUITY FIELD motion ([^\r\n]*)", text)
+    require(markers in ([], ["active"]), "motion profile")
+    release = "menu=1 rebuild=1 stale=1 lamps=2 wind=1 released=1 ac=3 motor=1"
+    require(re.findall(r"INGENUITY FIELD PASS ([^\r\n]*)", text) ==
+            [release + (" motion=1" if markers else "")], "unverified release")
     require("INGENUITY FIELD mounted temporary stand parts=4" in text, "no stand")
     require(re.fullmatch(r"IGE02-Field-\d{8}-\d{6}", root.name), "private profile")
     for arg in ("-IngenuityFieldReview", "-WaymarkTest", "-RenderOffscreen", "-unattended", "-SaveToUserDir"):
         require(arg in text, arg)
     commands = re.findall(r"INGENUITY FIELD chose (.*?) parts=(\d) gate=(\d) layout=(\d)", text)
+    brakes = re.findall(r"INGENUITY FIELD brake step=(\d+) ([^\r\n]+)", text)
+    require([step for step, _ in brakes] == (["51", "52", "77", "78"] if markers else []),
+            "brake samples")
+    if markers:
+        require(sum(n == "Brake" for n, *_ in commands) == 3, "brake commands")
+        start = 0
+        for token in ("motion active", "shot=Windturn ", "chose Brake ", "brake step=51 ", "brake step=52 ",
+                      "chose Change load ", "shot=Return ", "chose Brake ", "brake step=77 ", "brake step=78 ",
+                      "PASS "):
+            at = text.find("INGENUITY FIELD "+token, start)
+            require(at >= start, "brake route "+token)
+            start = at+1
+    for step, values in brakes:
+        row = {k:float(v) for k,v in re.findall(r"(\w+)=(\S+)", values)}
+        require(all(math.isfinite(v) for v in row.values()) and abs(row["residual_J"]) < 1e-7 and
+                0 <= row["shaft_rad_s"] <= 9 and 0 <= row["pump_rad_s"] <= 550, "brake "+step)
+        if step in ("52", "78"):
+            require(row["shaft_rad_s"] == row["pump_rad_s"] == row["settling"] == 0, "stopped "+step)
+        elif step == "51":
+            require(row["pump_rad_s"] == 0 and row["settling"] == 1, "wind brake")
+        else:
+            require(row["shaft_rad_s"] == 0 and row["settling"] == int(row["pump_rad_s"] > 0),
+                    "impeller brake")
     require([(n, p) for n,p,g,c in commands if n in ("Remove module","Fit next module")] ==
             [("Remove module", "3"), ("Fit next module", "4")], "reassembly")
     for name, expected, index in (("Open gate one step","12341234",2), ("Close gate one step","32103210",2),

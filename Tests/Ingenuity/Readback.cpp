@@ -11,7 +11,7 @@ static void Require(bool Test)
     if (!Test) { std::fputs("Replay failed\n",stderr); std::exit(1); }
 }
 
-int main(int Argc,char** Argv)
+static void Replay(const char* Path,bool Dynamic)
 {
     constexpr Identity World{0x49474501,1,1,1},Bed{0x42454e43,1,1,1};
     Machine M;
@@ -19,19 +19,30 @@ int main(int Argc,char** Argv)
     auto Run=[&](int Count)
     {
         for (int I=0;I<Count;++I)
+        {
             Require(M.Advance(static_cast<float>(Machine::Step)) && M.Valid() && std::abs(M.ResidualJ())<1.e-7);
+            const auto& Pump=M.Meter.Motor;
+            if (Pump.Valid)
+            {
+                const double TerminalJ=Pump.VoltageV*Pump.CurrentA*Pump.RunS;
+                Require(std::abs(TerminalJ-Pump.InputJ)<1.e-8 &&
+                    std::abs(TerminalJ-Pump.MotorHeatJ-Pump.Water.PumpJ-Pump.KineticDeltaJ)<1.e-8);
+            }
+        }
     };
     Payload Record;
-    Require(Argc==1 || Argc==2);
-    if (Argc==2)
+    if (Path)
     {
-        std::ifstream File(Argv[1],std::ios::binary);
+        std::ifstream File(Path,std::ios::binary);
         Require(bool(File.read(reinterpret_cast<char*>(Record.data()),Record.size())));
         Require(File.peek()==std::char_traits<char>::eof() && !File.bad());
+        Require(Record[4]==3 || Record[4]==5);
+        Dynamic=Record[4]==5;
     }
     else
     {
-        std::puts("Synthetic self-test only");
+        std::puts(Dynamic ? "Synthetic self-test only, v5" : "Synthetic self-test only, v3");
+        M.Motion.Enabled=Dynamic;
         for (int I=0;I<4;++I) ActionKey(Action::Snap);
         for (int I=0;I<4;++I) ActionKey(Action::Open);
         ActionKey(Action::Select);
@@ -43,13 +54,14 @@ int main(int Argc,char** Argv)
         Run(70);
         ActionKey(Action::Circuit);
         Run(51);
-        Require(Encode(M,World,Bed,Record));
+        Require(Encode(M,World,Bed,Record) && Record[4]==(Dynamic ? 5 : 3));
     }
     auto Restore=[&]()
     {
         Require(Decode(Record,World,Bed,M) && M.Parts==4 && M.Gate==4 && M.Mode==Charge &&
                 M.Circuit==Wiring::Parallel && M.FloatStop && !M.Unloaded && M.Speed>0. &&
-                M.Cell.StoredJ>0. && !M.Meter.Electric.Valid);
+                M.Cell.StoredJ>0. && !M.Meter.Electric.Valid && M.Motion.Enabled==Dynamic &&
+                !M.Settling() && M.Aperture()==1.);
         Payload Copy;
         Require(Encode(M,World,Bed,Copy) && Copy==Record);
     };
@@ -91,6 +103,18 @@ int main(int Argc,char** Argv)
     for (int I=0;I<4;++I) ActionKey(Action::Close);
     ActionKey(Action::PumpDrive);
     Run(81);
-    Require(!M.Speed && M.Meter.Return.FlowM3s<0.);
+    Require(!M.Speed && M.Meter.Return.FlowM3s<0. && M.Meter.Motor.Valid &&
+            (Dynamic ? M.Motion.Pump.Energy()>0. : M.Meter.Motor.KineticDeltaJ==0.));
     Emit("Impeller");
+}
+
+int main(int Argc,char** Argv)
+{
+    Require(Argc==1 || Argc==2);
+    if (Argc==2) Replay(Argv[1],false);
+    else
+    {
+        Replay(nullptr,false);
+        Replay(nullptr,true);
+    }
 }

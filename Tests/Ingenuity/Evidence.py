@@ -91,7 +91,7 @@ def index(root, revision, overlay, module, clip, reader):
         result["external_replay"] = verify_continuation(text,trace)
         allowed = ("parts mode gate upper_L h_m rad_s cell_J light_J pump_L_s saw_J residual_J "
                    "layout volts amps gen_W a_W b_W trip unloaded float hz line_V line_A branch_V "
-                   "load_W kW_in idle_dc V A Nm Pa shaft_W heat_W")
+                   "load_W kW_in idle_dc V A Nm Pa shaft_W heat_W rotor_W")
         result["checkpoints"] = rows_from(events,set(allowed.split()))
         named = ("Preview Build 185 215 245 Lift Charge Lamp Pump Saw LowGear Single Patch Series "
                  "Harness Parallel Trip Free Running Float AC Wye Delta Impeller")

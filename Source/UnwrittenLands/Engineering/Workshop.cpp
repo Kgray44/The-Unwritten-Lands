@@ -258,14 +258,30 @@ bool AIngenuityPlayer::InputKey(const FInputKeyEventArgs& Params)
     }
     else if (K==EKeys::K)
     {
-        const bool Stored=Bench->SavePayload(TestWorld,Checkpoint);
+        const bool Live=Bench->Rig.Settling();
+        const bool Stored=Live ? Bench->HasAuthority() && GetNetMode()==NM_Standalone && !Bench->FieldStand &&
+            !Bench->Support.IsValid() && Bench->Rig.Valid() : Bench->SavePayload(TestWorld,Checkpoint);
+        if (Stored && Live) {LiveCheckpoint=Bench->Rig; Checkpoint.Reset();}
+        if (Stored && !Live) LiveCheckpoint.Reset();
         if (Stored) { SavedPad=Pad; SavedOrientation=Orientation; }
         Notice=Stored ? TEXT("Session snapshot stored") : TEXT("Snapshot rejected");
         return true;
     }
     else if (K==EKeys::L)
     {
-        const bool Restored=Bench->RestorePayload(TestWorld,Checkpoint);
+        bool Restored=false;
+        if (LiveCheckpoint && Bench->HasAuthority() && GetNetMode()==NM_Standalone && !Bench->FieldStand &&
+            !Bench->Support.IsValid() && LiveCheckpoint->Valid())
+        {
+            Bench->Rig=*LiveCheckpoint;
+            Bench->Preview=false;
+            Bench->Shown=-1;
+            Bench->WindMps=-1.;
+            ++Bench->Revision;
+            Bench->UpdateSchedule();
+            Restored=true;
+        }
+        else if (!LiveCheckpoint) Restored=Bench->RestorePayload(TestWorld,Checkpoint);
         if (Restored)
         {
             Pad=SavedPad;
@@ -278,7 +294,7 @@ bool AIngenuityPlayer::InputKey(const FInputKeyEventArgs& Params)
     }
     else return Super::InputKey(Params);
 
-    if (Bench->Operate(*Op)) Notice=K==EKeys::SpaceBar ? TEXT("Brake set. Gate shut.") : TEXT("");
+    if (Bench->Operate(*Op)) Notice=K==EKeys::SpaceBar ? TEXT("Brake set. Closing gate.") : TEXT("");
     else if (K==EKeys::BackSpace || K==EKeys::Enter) Notice=TEXT("Check stage or brake first.");
     else Notice=TEXT("Check stage, gate or mode.");
     return true;
@@ -323,9 +339,9 @@ void AIngenuityPlayer::Review()
         else if (M.Mode==Ingenuity::Centrifugal)
         {
             const auto& Pump=M.Meter.Motor;
-            UE_LOG(LogTemp,Display,TEXT("INGENUITY motor V=%.6f A=%.6f Nm=%.6f rad_s=%.6f Pa=%.6f shaft_W=%.6f heat_W=%.6f"),
+            UE_LOG(LogTemp,Display,TEXT("INGENUITY motor V=%.6f A=%.6f Nm=%.6f rad_s=%.6f Pa=%.6f shaft_W=%.6f heat_W=%.6f rotor_W=%.9f"),
                 Pump.VoltageV,Pump.CurrentA,Pump.TorqueNm,Pump.SpeedRadS,Pump.PumpPressurePa,
-                Pump.Water.PumpJ/M.Step,Pump.MotorHeatJ/M.Step);
+                Pump.Water.PumpJ/M.Step,Pump.MotorHeatJ/M.Step,Pump.KineticDeltaJ/M.Step);
         }
         else if (Frame>=1300)
             UE_LOG(LogTemp,Display,TEXT("INGENUITY board %s layout=%d volts=%.6f amps=%.6f gen_W=%.6f a_W=%.6f b_W=%.6f trip=%d unloaded=%d float=%d"),
@@ -362,6 +378,8 @@ void AIngenuityPlayer::Review()
     switch (Frame)
     {
     case 15:
+        if (!M.Motion.Enabled) Failed=true;
+        else UE_LOG(LogTemp,Display,TEXT("INGENUITY motion active"));
         if (!Ingenuity::MountFrame(FTransform::Identity,FTransform(FVector(0,360,0))) ||
             Ingenuity::MountFrame(FTransform::Identity,FTransform::Identity) ||
             Ingenuity::MountFrame(FTransform::Identity,FTransform(FVector(0,360,20)))) Failed=true;
@@ -424,8 +442,10 @@ void AIngenuityPlayer::Review()
         Capture(TEXT("Saw"));
         if (M.Tool.WorkJ()<=0. || M.Meter.Electric.MotorJ<=0. || M.Meter.Return.FlowM3s!=0.) Failed=true;
         break;
-    case 874:
+    case 862:
         Tap(EKeys::SpaceBar);
+        break;
+    case 897:
         Tap(EKeys::BackSpace);
         if (M.Parts!=3 || M.Speed!=0.) Failed=true;
         break;
@@ -707,7 +727,7 @@ void AIngenuityPanel::DrawHUD()
         Row(TEXT("A   AC lighting     D   DC pump"),Sea);
     }
     Y+=7*S;
-    Row(FString::Printf(TEXT("%s    %d:1    Gate %d%%"),Ingenuity::ServiceLabel(M),M.Ratio,M.Gate*25),Gold,1.03f);
+    Row(FString::Printf(TEXT("%s    %d:1    Gate %.0f%%"),Ingenuity::ServiceLabel(M),M.Ratio,M.Aperture()*100.),Gold,1.03f);
     Gauge(TEXT("High tank"),M.Tanks.UpperM3*1000.,1000.,TEXT("L"),Sea);
     Gauge(TEXT("Basin"),M.Tanks.LowerM3*1000.,1000.,TEXT("L"),Sea);
     Row(FString::Printf(TEXT("Head   %.3f m      %.2f kPa eq."),M.Tanks.HeadM(),9.80665*M.Tanks.HeadM()),Muted);
@@ -729,7 +749,7 @@ void AIngenuityPanel::DrawHUD()
                 M.Mode==Ingenuity::SinglePhase ? TEXT("Outer pair") : TEXT("All three"),AC.BranchV,M.LampW(0)),Ink);
             Row(FString::Printf(TEXT("RMS model    %.1f W    %.1f VA"),AC.RealW,AC.ApparentVA),Sea);
         }
-        else if (M.Mode==Ingenuity::Centrifugal && R.Motor.Valid)
+        else if ((M.Mode==Ingenuity::Centrifugal || M.Mode==Ingenuity::ReturnPump) && R.Motor.Valid)
         {
             const auto& Pump=R.Motor;
             Row(FString::Printf(TEXT("Motor    %.2f V    %.2f A    %.2f Nm"),
@@ -744,8 +764,6 @@ void AIngenuityPanel::DrawHUD()
                 R.Electric.GeneratedJ/M.Step,R.Electric.VoltageV,R.Electric.CurrentA),Ink);
             if (M.Mode==Ingenuity::Saw)
                 Row(FString::Printf(TEXT("Saw   %.2f m    %.1f J"),M.Tool.Distance(M.Tool.Angle),M.Tool.WorkJ()),Sea);
-            else if (M.Mode==Ingenuity::ReturnPump)
-                Row(FString::Printf(TEXT("Uphill pump   %.2f L/s"),-1000.*R.Return.FlowM3s),Sea);
             else
             {
                 Gauge(TEXT("Lamp A"),M.LampW(0),40.,TEXT("W"),Gold);

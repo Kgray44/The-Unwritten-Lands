@@ -22,6 +22,11 @@ inline const TCHAR* Diagnosis(const Machine& M)
     if (M.Parts<3) return TEXT("Fit the missing drive modules.");
     if (M.Circuit==Wiring::Fault) return TEXT("Short circuit. Change circuit to reset.");
     if (M.LowWater()) return TEXT("Float shut the gate at 700 L.");
+    if (M.Motion.Braking) return TEXT("Braking. Let the drive stop before fitting parts.");
+    if (M.Motion.Enabled && M.Motion.Gate.Moving(M.Gate*.25))
+        return M.Aperture()<M.Gate*.25 ? TEXT("Gate opening.") : TEXT("Gate closing.");
+    if (M.Motion.Enabled && M.Motion.Selector.Moving(int(M.Circuit))) return TEXT("Selector moving between contacts.");
+    if (M.Meter.Motor.ValveClosed && M.Meter.Motor.CurrentA>0.) return TEXT("Pump building head against the check valve.");
     if (M.Unloaded) return TEXT("Clutch open. The shaft runs free.");
     if (M.Mode==Lift && M.Height>=M.Top) return TEXT("Ratchet holds. Close gate or charge.");
     if (M.Tanks.UpperM3<1.e-9 && !M.Wind) return TEXT("Tank empty. Pump with stored power.");
@@ -86,7 +91,7 @@ struct FInspection
             if (int(Ports[E[0]-1].Owner)<=M.Parts && int(Ports[E[1]-1].Owner)<=M.Parts)
                 ConnectedPorts|=(1u<<E[0])|(1u<<E[1]);
         Summary=FString::Printf(TEXT("%d/4   %s   %d:1   Gate %d%%   %s"),M.Parts,
-            ServiceLabel(M),M.Ratio,M.Gate*25,Diagnosis(M));
+            ServiceLabel(M),M.Ratio,FMath::RoundToInt(100.*M.Aperture()),Diagnosis(M));
         if (!M.Parts) return;
         auto Add=[&](int SocketId,const TCHAR* Name,const TCHAR* Unit,double Value,
                      Provenance Kind=Provenance::Modeled)
@@ -138,7 +143,7 @@ struct FInspection
             Add(11,TEXT("Line RMS"),TEXT("V"),R.Alternating.LineV,Lighting);
             Add(11,TEXT("Line RMS"),TEXT("A"),R.Alternating.LineA,Lighting);
         }
-        if (M.Mode==Centrifugal && R.Motor.Valid)
+        if ((M.Mode==Centrifugal || M.Mode==ReturnPump) && R.Motor.Valid)
         {
             Add(12,TEXT("Armature"),TEXT("A"),R.Motor.CurrentA);
             Add(12,TEXT("Pump speed"),TEXT("rad/s"),R.Motor.SpeedRadS);

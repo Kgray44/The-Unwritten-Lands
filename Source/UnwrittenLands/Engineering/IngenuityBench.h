@@ -11,7 +11,7 @@
 class AIsland;
 class UPointLightComponent;
 class UStaticMeshComponent;
-namespace Ingenuity { struct FMillSound; }
+namespace Ingenuity { struct FMillSound; struct FMillRigging; }
 namespace Ingenuity::Forge { struct FStation; }
 
 // Optional authority-owned apparatus. Only the isolated workshop routes keys.
@@ -52,6 +52,7 @@ private:
     friend class UIngenuityField;
     bool FieldStand=false;
     TSharedPtr<Ingenuity::FMillSound> Sound;
+    TSharedPtr<Ingenuity::FMillRigging> Rigging;
     bool Operate(Ingenuity::Action Action);
     Ingenuity::Machine Rig;
     double WindMps=-1.;
@@ -64,12 +65,13 @@ private:
     bool MountedIn(FGuid World) const;
     bool CanReach(APlayerController* PC) const;
     void MakeParts();
-    void Present();
-    void UpdateSchedule();
+    void Present(double Seconds=0.);
+    void UpdateSchedule(double Seconds=0.);
     TArray<TArray<USceneComponent*>> Groups;
     USceneComponent *Wheel=nullptr, *Pinion=nullptr, *Gear=nullptr, *Crate=nullptr, *GateHandle=nullptr;
-    UStaticMeshComponent *Upper=nullptr, *Lower=nullptr, *Line=nullptr, *Stream=nullptr, *Marker=nullptr;
-    USceneComponent* PumpIndicator=nullptr;
+    UStaticMeshComponent *Upper=nullptr, *Lower=nullptr, *Marker=nullptr;
+    TArray<USceneComponent*> Jet;
+    USceneComponent *PumpIndicator=nullptr,*Needle=nullptr;
     USceneComponent *RiserA=nullptr, *RiserB=nullptr;
     USceneComponent *MotorPulley=nullptr, *Crank=nullptr, *Linkage=nullptr, *Slider=nullptr;
     bool ShowingSaw=true;
@@ -81,7 +83,7 @@ private:
     USceneComponent *Selector=nullptr, *Dynamo=nullptr, *Vanes=nullptr, *WindHead=nullptr;
     USceneComponent *FloatArm=nullptr, *Coupler=nullptr, *CellGauge=nullptr;
     TArray<USceneComponent*> Spray;
-    double YawIntoWind=0.;
+    double YawIntoWind=0.,VisualSeconds=0.;
     int Shown=-1;
     bool Preview=false;
 };
@@ -114,6 +116,7 @@ public:
 private:
     float NoticeLeft=0.f;
     TArray<uint8> Checkpoint;
+    TOptional<Ingenuity::Machine> LiveCheckpoint;
     int Pad=0;
     int SavedPad=0;
     int Orientation=0, SavedOrientation=0;

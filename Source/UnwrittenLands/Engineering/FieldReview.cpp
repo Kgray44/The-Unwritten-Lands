@@ -43,6 +43,11 @@ void UIngenuityField::Review(AHorizonController& PC,AIngenuityBench& Bench)
         FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/
             (FString(TEXT("Field-"))+Label+TEXT(".png")),UI,false);
     };
+    auto BrakeReading=[&]()
+    {
+        UE_LOG(LogTemp,Display,TEXT("INGENUITY FIELD brake step=%d shaft_rad_s=%.9f pump_rad_s=%.9f settling=%d residual_J=%.12f"),
+            ReviewStep,M.Speed,M.Motion.Pump.Speed,int32(M.Settling()),M.ResidualJ());
+    };
     bool Ok=true;
     float Delay=.23f;
     using Ingenuity::Action;
@@ -53,7 +58,8 @@ void UIngenuityField::Review(AHorizonController& PC,AIngenuityBench& Bench)
     {
         PC.SetControlRotation(FRotator(-7.,Bench.GetActorRotation().Yaw-8.,0.));
         TArray<uint8> Out;
-        Ok=M.Parts==4 && M.Gate==0 && Seen.Rows.Num()==28 && !Bench.SavePayload(Seen.World,Out);
+        Ok=M.Motion.Enabled && M.Parts==4 && M.Gate==0 && Seen.Rows.Num()==28 && !Bench.SavePayload(Seen.World,Out);
+        if (M.Motion.Enabled) UE_LOG(LogTemp,Display,TEXT("INGENUITY FIELD motion active"));
         const auto Frame=Bench.GetActorTransform();
         FCollisionQueryParams Filter;
         Filter.AddIgnoredActor(PC.GetPawn());
@@ -123,10 +129,22 @@ void UIngenuityField::Review(AHorizonController& PC,AIngenuityBench& Bench)
     case 48: Ok=Choose(TEXT("Open")); break;
     case 49: Ok=Choose(TEXT("Inspect machine")); break;
     case 50: Ok=Choose(TEXT("Operate")); break;
-    case 51: Ok=Choose(TEXT("Brake")) && !M.Wind && M.Speed==0. && !M.Gate; break;
+    case 51:
+    {
+        const double Wind=Bench.WindSample(),Before=M.Speed;
+        Ok=M.Wind && M.Unloaded && !M.Gate && !M.Aperture() && Wind>=0. &&
+            (Wind<3.5 || Wind>=25. || Before>0.) && Choose(TEXT("Brake")) &&
+            !M.Wind && !M.Gate && (Before==0. || (M.Speed>0. && M.Motion.Braking));
+        BrakeReading();
+        Delay=.65f;
+        break;
+    }
     // Charge again from water, then isolate the cell for the AC run.
     // This route uses the action names in Wayfinder's 7d2c4726 adapter.
-    case 52: Ok=Choose(TEXT("Change load")) && M.Mode==Ingenuity::Charge; break;
+    case 52:
+        BrakeReading();
+        Ok=!M.Speed && !M.Settling() && Choose(TEXT("Change load")) && M.Mode==Ingenuity::Charge;
+        break;
     case 53: case 54: case 55: case 56:
         Ok=Choose(TEXT("Open gate one step")) && M.Gate==ReviewStep-52;
         if (ReviewStep==56) Delay=3.5f;
@@ -163,8 +181,19 @@ void UIngenuityField::Review(AHorizonController& PC,AIngenuityBench& Bench)
     case 74: Ok=Choose(TEXT("Open")); break;
     case 75: Ok=Choose(TEXT("Inspect machine")); break;
     case 76: Ok=Choose(TEXT("Operate")); break;
-    case 77: Ok=Choose(TEXT("Brake")) && !M.Wind && M.Speed==0. && !M.Gate; break;
-    case 78: Ok=Choose(TEXT("Back")); break;
+    case 77:
+    {
+        const double Before=M.Motion.Pump.Speed;
+        Ok=M.Mode==Ingenuity::Centrifugal && Choose(TEXT("Brake")) && !M.Wind &&
+            !M.Gate && !M.Speed && M.Motion.Pump.Speed==Before;
+        BrakeReading();
+        Delay=1.5f; // The isolated impeller has its own inertia.
+        break;
+    }
+    case 78:
+        BrakeReading();
+        Ok=!M.Speed && !M.Settling() && Choose(TEXT("Back"));
+        break;
     case 79: Ok=Choose(TEXT("Back")); break;
     case 80:
     {
@@ -176,7 +205,7 @@ void UIngenuityField::Review(AHorizonController& PC,AIngenuityBench& Bench)
             if (GetWorld()->LineTraceTestByChannel(Frame.TransformPosition(FVector(-150,-30,100)),
                 Frame.TransformPosition(FVector(0,-30,100)),Channel,Filter)) Ok=false;
         if (!Ok) break;
-        UE_LOG(LogTemp,Display,TEXT("INGENUITY FIELD PASS menu=1 rebuild=1 stale=1 lamps=2 wind=1 released=1 ac=3 motor=1"));
+        UE_LOG(LogTemp,Display,TEXT("INGENUITY FIELD PASS menu=1 rebuild=1 stale=1 lamps=2 wind=1 released=1 ac=3 motor=1 motion=1"));
         FPlatformMisc::RequestExitWithStatus(false,0);
         return;
     }

@@ -2,6 +2,7 @@
 #include "Record.h"
 #include "Millwright.h"
 #include "MillSound.h"
+#include "MillRigging.h"
 #include "../Hydrology/WaterQuery.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -27,14 +28,15 @@ void AIngenuityBench::BeginPlay()
     Super::BeginPlay();
     // An isolated experiment, never simulate a second copy on a peer.
     if (!HasAuthority() || GetNetMode()!=NM_Standalone) return;
+    Rig.Motion.Enabled=true;
     MakeParts();
-    Present();
+    UpdateSchedule();
 }
 
-void AIngenuityBench::UpdateSchedule()
+void AIngenuityBench::UpdateSchedule(double Seconds)
 {
-    SetActorTickEnabled(!Rig.Quiet());
-    Present();
+    Present(Seconds);
+    SetActorTickEnabled(!Rig.Quiet() || (Rigging && Rigging->Awake()));
 }
 
 bool AIngenuityBench::AttachToSupport(APlayerController* Builder,AIsland* Island,FGuid Left,FGuid Right,
@@ -140,6 +142,7 @@ void AIngenuityBench::Tick(float Seconds)
         ++Revision;
         WindMps=-1.;
         UpdateSchedule();
+        SetActorTickEnabled(false);
         return;
     }
     // Match the instrument and yaw to the most recent committed fixed
@@ -165,9 +168,11 @@ void AIngenuityBench::Tick(float Seconds)
         SetActorTickEnabled(false);
         return;
     }
-    if (!Stepping && !Rig.Quiet()) return; // no change to engine-facing state
+    VisualSeconds=FMath::Min(.2,VisualSeconds+double(Seconds));
+    if (!Stepping && !Rig.Quiet() && !(Rigging && Rigging->Awake())) return;
     if (Rig.Quiet()) Rig.Meter={};
-    UpdateSchedule();
+    UpdateSchedule(VisualSeconds);
+    VisualSeconds=0.;
 }
 
 bool AIngenuityBench::SavePayload(FGuid World, TArray<uint8>& Out) const
@@ -324,7 +329,9 @@ void AIngenuityBench::MakeParts()
     Piece({0,-65,105},{15,15,94},Iron,true,AlongX);
     Piece({0,-120,109},{12,12,82},Brass,true);
     Piece({-6,-116,146},{16,15,4},Brass);
-    Stream=Piece({-9,-111,107},{3,11,78},Water);
+    constexpr double Height=78./Ingenuity::FlowTrace::Slices;
+    for (int I=0;I<Ingenuity::FlowTrace::Slices;++I)
+        Jet.Add(Piece({-9,-111,146.-(I+.5)*Height},{3,11,Height},Water));
     for (int I=0;I<10;++I)
         Spray.Add(Piece({-13.,-120.,74.},{1.5,1.5,4.},I%4 ? Water : Linen,true));
     Piece({16,-114,65},{48,15,6},Brass);
@@ -351,9 +358,17 @@ void AIngenuityBench::MakeParts()
     Piece({13,74,215},{16,148,15},Wood);
     for (int Y : {25,115})
         Piece({-9,double(Y),215},{20,20,34},Brass,true,AlongX);
-    Piece({-10,25,160},{2,2,110},Linen);
-    Piece({-10,70,225},{2,90,2},Linen);
-    Line=Piece({-10,115,125},{2,2,165},Linen);
+    // The moving falls are tangent to the brass cheeks. Fit the quarter
+    // turns on the crowns, leaving only the free runs to the strand solver.
+    Shop::FJoinery Crowns;
+    for (double Side : {-1.,1.})
+    {
+        auto Point=[Side](double T)
+        {return FVector(-10.,70.+Side*(45.+10.*FMath::Sin(T)),215.+10.*FMath::Cos(T));};
+        for (int N=0;N<8;++N)
+            Crowns.Rail(Point(N*UE_DOUBLE_PI/16.),Point((N+1)*UE_DOUBLE_PI/16.),2.1,2.1,Shop::Cream);
+    }
+    Groups[Stage].Add(Crowns.FinishOn(GetRootComponent(),Finish));
     Crate=Pivot({-10,115,32});
     Piece({0,0,0},{42,54,44},Wood,false,FRotator::ZeroRotator,Crate);
     for (int Y : {-19,19})
@@ -364,7 +379,6 @@ void AIngenuityBench::MakeParts()
     // A small chain drives the generator input at rotor speed. Its
     // electrical clutch is downstream from the visible input sprocket.
     Shop::FJoinery Works;
-    for (double Y : {-74.,-56.}) Works.Rail({-32.,Y,37.},{-32.,Y,105.},3.,2.,Shop::Gunmetal);
     Works.Rim({-32.,-65.,105.},6.,10.,5.,Shop::Gunmetal,24);
     Dynamo=Pivot({-32.,-65.,37.});
     Shop::FJoinery Sprocket;
@@ -403,6 +417,20 @@ void AIngenuityBench::MakeParts()
     Piece({0,-208,55},{9,9,116},Brass,true,AlongX);
     Piece({-55,-208,154},{9,9,20},Brass,true,AlongX);
     PumpIndicator=Piece({-61,-208,103},{4,6,92},Water);
+    // The Bourdon-style gauge covers the 0..60 kPa casing rating.
+    Piece({-56,-208,44},{25,25,5},Brass,true,AlongX);
+    Piece({-59,-208,44},{22,22,2},Linen,true,AlongX);
+    const FVector Dial(-60.15,-208.,44.);
+    for (int I=0;I<=12;++I)
+    {
+        const double A=FMath::DegreesToRadians(130.-I*(260./12.));
+        const FVector D(0.,FMath::Sin(A),FMath::Cos(A));
+        Works.Rail(Dial+D*(I%2 ? 8.8 : 7.6),Dial+D*10.3,.55,.55,
+            I>=11 ? Shop::Vermilion : Shop::Gunmetal);
+    }
+    Needle=Pivot({-61.,-208.,44.});
+    Piece({0,0,3.3},{.8,1.,11.},Red,false,FRotator::ZeroRotator,Needle);
+    Piece({-.55,0,0},{3.,3.,1.5},Iron,true,AlongX,Needle);
     for (double Z : {56.,150.})
         Works.Rim({-55.,-208.,Z},4.6,8.,4.,Shop::Bronze,16,FVector::UpVector);
     RiserA=Piece({-63.,-208.,59.},{2.,5.,4.},Linen);
@@ -466,8 +494,8 @@ void AIngenuityBench::MakeParts()
     Piece({-4,2,0},{3,3,3},Red,false,FRotator::ZeroRotator,MotorPulley);
     Piece({0,0,0},{20,20,6},Brass,true,AlongX,Crank);
     Piece({-4,8,0},{4,4,8},Red,true,AlongX,Crank);
-    for (double Sign : {-1.,1.})
-        Piece({-80,-30.625,29.+Sign*7.474},{5,59.79,1.3},Iron,false,FRotator(0,0,-Sign*4.780));
+    Rigging=MakeShared<Ingenuity::FMillRigging>();
+    Rigging->Build(GetRootComponent(),Finish,Groups);
     Piece({-70,-28,14},{12,96,16},Wood);
     for (int Y : {-60,0})
     {
@@ -483,9 +511,11 @@ void AIngenuityBench::MakeParts()
         Piece({0,10.+4*K,-2.4},{3,2.8,2.8},Linen,false,FRotator(0,0,45),Slider);
 }
 
-void AIngenuityBench::Present()
+void AIngenuityBench::Present(double Seconds)
 {
     if (!Wheel) return;
+    const bool Saw=Rig.Parts==4 && (Rig.Mode==Ingenuity::Saw || Rig.Motion.Saw.Speed>0.);
+    Rigging->Update(Rig,Rig.Parts+int(Preview && Rig.Parts<4),Saw,Seconds,YawIntoWind);
     if (Rig.Parts!=Shown)
     {
         Shown=Rig.Parts;
@@ -508,21 +538,21 @@ void AIngenuityBench::Present()
     // Visible mesh is always 8:24. The optional low range is inside the winch.
     Gear->SetRelativeRotation(FRotator(0,0,7.5-Train.Rotation(Ingenuity::GearShaft,Degrees)));
     Dynamo->SetRelativeRotation(FRotator(0,0,-Train.Rotation(Ingenuity::GeneratorShaft,Degrees)));
-    Coupler->SetRelativeLocation({Rig.Unloaded ? -13. : -29.,15.,105.});
-    Selector->SetRelativeRotation(FRotator(0.,0.,-54.+27.*int(Rig.Circuit)));
+    Coupler->SetRelativeLocation({-29.+16.*(Rig.Motion.Enabled ? Rig.Motion.Coupler.At : double(Rig.Unloaded)),15.,105.});
+    Selector->SetRelativeRotation(FRotator(0.,0.,-54.+27.*(Rig.Motion.Enabled ? Rig.Motion.Selector.At : int(Rig.Circuit))));
     FloatArm->SetRelativeLocation({-56.,-146.,150.+100.*Rig.Tanks.UpperM3});
     FloatArm->SetVisibility(Rig.Parts>=3 && Rig.FloatStop);
     const double Charge=Rig.Cell.StoredJ/Ingenuity::BatteryCapacityJ;
     CellGauge->SetRelativeScale3D({.02,.44*FMath::Max(.0001,Charge),.12});
     CellGauge->SetRelativeLocation({-90.,118.+22.*Charge,23.});
-    if (WindHead->IsVisible()!=Rig.Wind)
-        WindHead->SetVisibility(Rig.Wind,true);
-    if (Rig.Wind)
+    if (WindHead->IsVisible()!=(Rig.Parts>=3))
+        WindHead->SetVisibility(Rig.Parts>=3,true);
+    if (Rig.Parts>=3)
     {
-        WindHead->SetRelativeRotation(FRotator(0.,YawIntoWind,0.));
-        Vanes->SetRelativeRotation(FRotator(0.,0.,-Degrees));
+        WindHead->SetRelativeRotation(FRotator(0.,Rigging->Bearing.At,0.));
+        Vanes->SetRelativeRotation(FRotator(0.,0.,-FMath::RadiansToDegrees(Rigging->VaneAngle)));
     }
-    GateHandle->SetRelativeLocation({-60,-128,124.+Rig.Gate*8.});
+    GateHandle->SetRelativeLocation({-60,-128,124.+32.*Rig.Aperture()});
     Crate->SetRelativeLocation({-10,115,32.+100.*Rig.Height});
     auto Column=[](USceneComponent* C,double Bottom,double Length)
     {
@@ -534,35 +564,43 @@ void AIngenuityBench::Present()
     };
     Column(Upper,150,100.*Rig.Tanks.UpperM3);
     Column(Lower,0,100.*Rig.Tanks.LowerM3);
-    Column(Line,54.+100.*Rig.Height,161.-100.*Rig.Height);
-    Stream->SetVisibility(Rig.Parts>=2 && Rig.Meter.Water.FlowM3s>0.);
-    if (Rig.Meter.Water.FlowM3s>0.)
-        Stream->SetRelativeScale3D({.03,.11*FMath::Sqrt(Rig.Meter.Water.FlowM3s/.025),.78});
-    // Advect the spray by measured throughput. A stalled wheel can still
-    // spill water. Closing the gate stops the stream even if the shaft coasts.
-    const double Flow=FMath::Clamp(Rig.Meter.Water.FlowM3s/.025,0.,1.);
+    const auto& Trace=Rig.Motion.Flow;
+    auto Falling=[&](double DropM){return Rig.Motion.Enabled ? Trace.At(DropM) : Rig.Meter.Water.FlowM3s;};
+    for (int I=0;I<Jet.Num();++I)
+    {
+        const double Drop=.78*(I+.5)/Jet.Num();
+        const double Q=Falling(Drop);
+        Jet[I]->SetVisibility(Rig.Parts>=2 && Q>0.);
+        if (Q<=0.) continue;
+        const double Scale=FMath::Sqrt(Q/.025)/FMath::Pow(1.+2.2*Drop,.25);
+        Jet[I]->SetRelativeScale3D({.03*Scale,.11*Scale,.78/Jet.Num()});
+    }
+    const double Flow=FMath::Clamp(Falling(.78)/.025,0.,1.);
     for (int32 I=0;I<Spray.Num();++I)
     {
         const bool Splash=Rig.Parts>=2 && I<Flow*Spray.Num();
         Spray[I]->SetVisibility(Splash);
         if (!Splash) continue;
-        const double T=FMath::Frac(Rig.Meter.DownM*2.1+.371*I);
+        const double T=FMath::Frac((Rig.Motion.Enabled ? Trace.SprayM : Rig.Meter.DownM)*2.1+.371*I);
         Spray[I]->SetRelativeLocation({-10.-T*(8.+I),-112.+(I%3-1)*11.*T,
             71.+(62.+3.*I)*Flow*T*(1.-T)});
     }
     // Integrate the two flows separately. A simultaneous draw and return
     // may leave a nearly level tank even though both lines are moving.
-    const bool Pumping=Rig.Parts==4 && Rig.Meter.Return.FlowM3s<0.;
+    const double Level=Rig.Motion.Enabled ? Trace.RiserCm : (Rig.Meter.Return.FlowM3s<0. ? 92. : 0.);
+    const bool Pumping=Rig.Parts==4 && Level>0.;
     PumpIndicator->SetVisibility(Pumping);
-    RiserA->SetVisibility(Pumping);
-    RiserB->SetVisibility(Pumping);
-    if (Pumping)
+    Needle->SetRelativeRotation(FRotator(0.,0.,130.-260.*FMath::Clamp(Rigging->Pressure.At/60000.,0.,1.)));
+    if (Pumping) Column(PumpIndicator,57.,Level);
+    auto Tracer=[&](USceneComponent* MarkerMesh,double Offset)
     {
-        const double RiserCm=100.*Rig.Meter.UpM;
-        RiserA->SetRelativeLocation({-63.,-208.,59.+FMath::Fmod(RiserCm,88.)});
-        RiserB->SetRelativeLocation({-63.,-208.,59.+FMath::Fmod(RiserCm+44.,88.)});
-    }
-    const bool Saw=Rig.Parts==4 && Rig.Mode==Ingenuity::Saw;
+        const double Cm=FMath::Fmod(100.*(Rig.Motion.Enabled ? Trace.RiseM : Rig.Meter.UpM)+Offset,88.);
+        const bool Inside=Pumping && Cm+4.<=Level && Rig.Meter.Return.FlowM3s<0.;
+        MarkerMesh->SetVisibility(Inside);
+        if (Inside) MarkerMesh->SetRelativeLocation({-63.,-208.,59.+Cm});
+    };
+    Tracer(RiserA,0.);
+    Tracer(RiserB,44.);
     if (Saw!=ShowingSaw)
     {
         ShowingSaw=Saw;
@@ -582,7 +620,7 @@ void AIngenuityBench::Present()
     }
     auto Illuminate=[this](UPointLightComponent* Light,UMaterialInstanceDynamic* Glass,int Index)
     {
-        const double Watts=Rig.LampW(Index);
+        const double Watts=Rig.Motion.Enabled ? Rig.Motion.Filament[Index].At : Rig.LampW(Index);
         if (LastWatts[Index]==Watts) return;
         LastWatts[Index]=Watts;
         Light->SetIntensity(float(165.*Watts));
