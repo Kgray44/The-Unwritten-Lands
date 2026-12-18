@@ -31,7 +31,7 @@ struct FFieldPrint
     FString Filename;
     FBlake3Hash ImageHash{};
     FieldKit::PrintHistogram Histogram;
-    static FString LightLabel(const FieldKit::ExposureDials& Dials);
+    static FString LightLabel(const FieldKit::ExposureDials& Dials,double Bias=0.);
     static FString DistanceLabel(const FieldKit::Optics& LensSetting,double Cm);
     FString JournalCaption(const FString& Selected,const FBlake3Hash& SelectedHash) const;
     TArray<uint8> PackDetails() const;
@@ -177,6 +177,10 @@ private:
     void PlaceInstrument();
     FieldKit::Mechanism Action;
     FieldKit::Optics Lens;
+    FieldKit::ExposureDials LightDials;
+    bool ManualExposure=false;
+    bool HasLightDials() const;
+    bool LightMatches(const FPostProcessSettings& Settings) const;
     UPROPERTY(ReplicatedUsing=OnIntent) uint8 SharedIntent = 0;
     UFUNCTION() void OnIntent();
     UFUNCTION(Server,Reliable) void ServerFirstView(bool First);
@@ -199,6 +203,8 @@ private:
     UPROPERTY(Transient) TObjectPtr<USoundWave> Click;
     TSet<FKey> Latched;
 #if WITH_EDITOR
+    friend class FFieldLightProbe;
+    uint64 ConfirmedLightFrame=MAX_uint64;
     TSharedPtr<class FFieldLightProbe,ESPMode::ThreadSafe> LightProbe;
     void StartLightProbe();
     void StopLightProbe();

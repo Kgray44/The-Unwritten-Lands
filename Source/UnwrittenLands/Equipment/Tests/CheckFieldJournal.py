@@ -33,7 +33,7 @@ def decode(data, ident):
         rate,iso=manual.unpack_from(data,end)
         assert rate in (1,2,4,8,15,30,60,125,250,500,1000,2000,4000,8000)
         assert iso in (50,100,200,400,800,1600,3200,6400,12800)
-        assert bias==seconds==count==0
+        assert seconds==count==0
     if climate:
         fields = weather.unpack_from(data,record.size)
         assert all(map(math.isfinite,fields)) and fields[0]>=0 and 0<=fields[1]<=1

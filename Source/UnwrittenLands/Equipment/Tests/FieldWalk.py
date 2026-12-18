@@ -698,6 +698,70 @@ def route(world,pc,pawn,kit):
         yield from walk()
         u.log("FIELD_CLARITY PASS")
         return
+    if "-FieldManualLight" in args:
+        assert {"-FieldEdges","-FieldEvidence","-FreeGaze","-FieldJournalProbe"}<=set(args)
+        assert pc.local_walk_state().solo
+        def chord(modifiers,button,count=1):
+            for modifier in modifiers:
+                key(modifier,True)
+            yield .12
+            for _ in range(count):
+                yield from tap(button)
+            for modifier in reversed(modifiers):
+                key(modifier,False)
+            yield .14
+        def plate(label,show=False):
+            yield .95
+            if show:
+                yield from evidence()
+            u.log("FIELD_EXPOSE "+label)
+            yield from shot()
+        yield from tap("C")
+        yield .7
+        yield from tap("RightMouseButton")
+        yield 1.2
+        check(4,False)
+        yield from tap("Home")
+        yield from tap("Tab")
+        shift=("RightShift",)
+        both=("LeftControl","RightShift")
+        yield from chord(shift,"Tab")
+        yield from plate("base",True)
+        yield from chord(both,"MouseScrollUp")
+        yield from plate("iso")
+        yield from chord(shift,"X")
+        yield from plate("faster")
+        yield from chord(("LeftControl",),"MouseScrollUp",3)
+        yield from plate("iris")
+        yield from chord(shift,"Z")
+        yield from plate("slower")
+        yield from chord(("LeftControl",),"MouseScrollDown",3)
+        yield from chord(both,"MouseScrollDown")
+        yield from chord(shift,"MouseScrollUp",3)
+        yield from plate("bias",True)
+        yield from tap("PageUp")
+        until=time.monotonic()+4.
+        while not kit.has_field_preview() and time.monotonic()<until:
+            yield .05
+        assert kit.has_field_preview()
+        yield .2
+        yield from evidence()
+        yield from tap("PageUp")
+        yield from chord(shift,"Tab")
+        yield from tap("Home")
+        yield from plate("automatic",True)
+        # An ordinary quick photo after lowering must keep its original path.
+        yield from tap("C")
+        yield 1.
+        check(0,False)
+        restored("exposure")
+        u.log("FIELD_EXPOSE quick")
+        yield from tap("O")
+        yield .8
+        assert kit.verified_prints==7
+        yield from walk()
+        u.log("FIELD_EXPOSURE PASS")
+        return
     if "-FieldCalibration" in args:
         assert {"-FieldEvidence","-FieldEdges"}<=set(args)
         assert "-FieldTimeStudy" not in args and "-FreeGaze" not in args and pc.local_walk_state().solo

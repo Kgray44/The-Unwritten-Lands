@@ -94,6 +94,33 @@ bool UFieldOpticalTrial::ModifyCamera(float,FMinimalViewInfo& View)
     return false;
 }
 
+bool UFieldCamera::HasLightDials() const
+{
+#if WITH_EDITOR && defined(FREE_GAZE_PHYSICAL_EXPOSURE) && FREE_GAZE_PHYSICAL_EXPOSURE
+    static const bool TrialEnabled=FParse::Param(FCommandLine::Get(),TEXT("FieldManualLight")) &&
+        !FParse::Param(FCommandLine::Get(),TEXT("FieldCalibration")) &&
+        !FParse::Param(FCommandLine::Get(),TEXT("FieldTimeStudy"));
+    return TrialEnabled && LightProbe.IsValid() && GazeId && Coordinator.IsValid();
+#else
+    return false;
+#endif
+}
+
+bool UFieldCamera::LightMatches(const FPostProcessSettings& Settings) const
+{
+#if WITH_EDITOR
+    if (ConfirmedLightFrame!=GFrameCounter) return false;
+#endif
+    return HasLightDials() && LightDials.Valid() &&
+        Settings.bOverride_AutoExposureMethod && Settings.AutoExposureMethod==AEM_Manual &&
+        Settings.bOverride_AutoExposureApplyPhysicalCameraExposure && Settings.AutoExposureApplyPhysicalCameraExposure &&
+        Settings.bOverride_CameraShutterSpeed && Settings.CameraShutterSpeed==float(LightDials.Hz) &&
+        Settings.bOverride_CameraISO && Settings.CameraISO==float(LightDials.ISO) &&
+        Settings.bOverride_DepthOfFieldFstop && FMath::IsNearlyEqual(Settings.DepthOfFieldFstop,float(Lens.FStop),.0001f) &&
+        Settings.bOverride_AutoExposureBias && FMath::IsNearlyEqual(Settings.AutoExposureBias,float(Lens.Bias),.0001f) &&
+        Settings.bOverride_AutoExposureBiasCurve && !Settings.AutoExposureBiasCurve;
+}
+
 bool UFieldCamera::Gaze(AHorizonController& PC,bool Initial)
 {
 #if FIELD_HAS_COORDINATOR
@@ -104,6 +131,14 @@ bool UFieldCamera::Gaze(AHorizonController& PC,bool Initial)
     Spec.FocusCm=Lens.FocusCm;
     Spec.FStop=Lens.FStop;
     Spec.ExposureEV=Lens.Bias;
+#if WITH_EDITOR && defined(FREE_GAZE_PHYSICAL_EXPOSURE) && FREE_GAZE_PHYSICAL_EXPOSURE
+    if (ManualExposure)
+    {
+        if (!HasLightDials() || !LightDials.Valid()) return false;
+        Spec.ShutterHz=float(LightDials.Hz);
+        Spec.ISO=float(LightDials.ISO);
+    }
+#endif
     Spec.SensorMm=Lens.SensorMm;
     if (Lens.Kelvin) Spec.Kelvin=Lens.Kelvin;
     if (auto* Client=GetWorld()->GetGameViewport(); Client && Client->Viewport)
@@ -246,6 +281,7 @@ void UFieldCamera::EndFinderFrame()
 void UFieldCamera::Release()
 {
     NextFocus=0.;
+    ManualExposure=false;
     TrackedWorld.Invalidate();
     FocusHold=RingKey=FKey();
     CloseReview();
@@ -591,7 +627,17 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         return;
     }
     if (Reviewing || Action.State!=Phase::Viewing || !Applied) return;
-    if (Routed(EKeys::Tab,D.Display) || Press(EKeys::Gamepad_FaceButton_Top)) Display=(Display+1)%3;
+    const bool IrisHeld=PC.IsInputKeyDown(EKeys::LeftControl) || PC.IsInputKeyDown(EKeys::Gamepad_LeftShoulder);
+    const bool ExposureHeld=PC.IsInputKeyDown(EKeys::RightShift) || PC.IsInputKeyDown(EKeys::Gamepad_RightShoulder);
+    if (Routed(EKeys::Tab,D.Display) || Press(EKeys::Gamepad_FaceButton_Top))
+    {
+        if (ExposureHeld && HasLightDials())
+        {
+            ManualExposure=!ManualExposure;
+            Notice(ManualExposure ? TEXT("Manual exposure   /   Light only") : TEXT("Auto exposure"));
+        }
+        else Display=(Display+1)%3;
+    }
     if (Press(EKeys::Insert)) Grid=!Grid;
     if (Routed(EKeys::M,D.ToggleSound) || Press(EKeys::Gamepad_DPad_Down))
     {
@@ -599,7 +645,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         if (bSilentShutter) Notice(TEXT("Silent shutter"));
         else Notice(Click ? TEXT("Shutter sound on") : TEXT("Shutter sound unavailable"));
     }
-    if (Routed(EKeys::Home,D.Reset)) { Lens=Optics{}; TrackedWorld.Invalidate(); FocusHold=RingKey=FKey(); ManualFocus=DistantFocus=false; NextFocus=NextHint=0.; }
+    if (Routed(EKeys::Home,D.Reset)) { Lens=Optics{}; ManualExposure=false; LightDials={}; TrackedWorld.Invalidate(); FocusHold=RingKey=FKey(); ManualFocus=DistantFocus=false; NextFocus=NextHint=0.; }
     if (Routed(EKeys::End,D.WhiteBalance)) Lens.Kelvin=Lens.Kelvin==0 ? 3200 : Lens.Kelvin==3200 ? 5600 : Lens.Kelvin==5600 ? 7000 : 0;
     const int Step=int(Press(EKeys::MouseScrollUp)||Press(EKeys::Gamepad_DPad_Right))-
                    int(Press(EKeys::MouseScrollDown)||Press(EKeys::Gamepad_DPad_Left));
@@ -607,16 +653,25 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     if (Step)
     {
         NextHint=0.;
-        if (PC.IsInputKeyDown(EKeys::LeftControl) || PC.IsInputKeyDown(EKeys::Gamepad_LeftShoulder))
+        if (ManualExposure && ExposureHeld && (IrisHeld || PC.IsInputKeyDown(EKeys::Gamepad_RightShoulder)))
+            LightDials.Turn(Step,IrisHeld);
+        else if (IrisHeld)
             Lens.FStop=FMath::Clamp(Lens.FStop*FMath::Pow(2.,Step/6.),1.8,16.);
-        else if (PC.IsInputKeyDown(EKeys::RightShift) || PC.IsInputKeyDown(EKeys::Gamepad_RightShoulder))
+        else if (ExposureHeld)
             Lens.Bias=FMath::Clamp(Lens.Bias+Step/3.,-5.,5.);
         else Lens.Mm=FMath::Clamp(Lens.Mm+Step*5.,24.,200.);
     }
     const bool FocusPress=D.bAllowAutofocus && Routed(EKeys::F,D.Focus);
     const bool PadFocus=D.bAllowAutofocus && Press(EKeys::Gamepad_FaceButton_Left);
     const bool Snap=Routed(EKeys::LeftMouseButton,D.Shutter) || Press(EKeys::Gamepad_RightTrigger);
-    const int Manual=int(Routed(EKeys::X,D.Farther))-int(Routed(EKeys::Z,D.Nearer));
+    int Manual=int(Routed(EKeys::X,D.Farther))-int(Routed(EKeys::Z,D.Nearer));
+    if (Manual && ManualExposure && ExposureHeld && !IrisHeld)
+    {
+        // X selects a faster shutter. Keep the existing Shift + wheel EV.
+        LightDials.Turn(-Manual,false);
+        RingKey=FKey();
+        Manual=0;
+    }
     if (Manual)
     {
 #if WITH_EDITOR
@@ -758,7 +813,7 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
                 HUD->DrawTexture(ReviewTexture,L,T,A,B,0,0,1,1,FLinearColor::White,BLEND_Opaque);
             FString Caption=ReviewMarked ? FString(TEXT("Cyan   Strong edges     /     Red   Channel at max")) :
                 Last.ManualLight.IsSet() ? FString::Printf(TEXT("%.0f mm    f/%.1f    %s"),Last.Lens.Mm,
-                    Last.Lens.FStop,*FFieldPrint::LightLabel(*Last.ManualLight)) :
+                    Last.Lens.FStop,*FFieldPrint::LightLabel(*Last.ManualLight,Last.Lens.Bias)) :
                 FString::Printf(TEXT("%.0f mm    f/%.1f    %+.1f EV"),Last.Lens.Mm,Last.Lens.FStop,Last.Lens.Bias);
             if (ReviewCentre)
                 Caption+=FString::Printf(TEXT("      [ %s ]  %s"),PadHints ?
@@ -869,7 +924,16 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             Row(FString::Printf(TEXT("%s[ L Ctrl + %s / %s ]  Fine focus     Hold to turn ring"),
                 *Lock,*Key(EKeys::Z,D.Nearer),*Key(EKeys::X,D.Farther)),Base-96*Scale,false);
         }
-        FString Reading=FString::Printf(TEXT("%s    %s       %.0f mm     f/%.1f     %+.1f EV     %s"),
+        FString Reading;
+        if (ManualExposure)
+        {
+            const bool Confirmed=PC->PlayerCameraManager &&
+                LightMatches(PC->PlayerCameraManager->GetCameraCacheView().PostProcessSettings);
+            const FString Light=Confirmed ? FFieldPrint::LightLabel(LightDials,Lens.Bias) : FString(TEXT("Setting exposure"));
+            Reading=FString::Printf(TEXT("%s    %s       %.0f mm     f/%.1f     M   %s     %s"),
+                Mode,*Distance,Lens.Mm,Lens.FStop,*Light,*WB);
+        }
+        else Reading=FString::Printf(TEXT("%s    %s       %.0f mm     f/%.1f     %+.1f EV     %s"),
             Mode,*Distance,Lens.Mm,Lens.FStop,Lens.Bias,*WB);
         if (Display==1)
         {
@@ -891,9 +955,21 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
         }
         else
         {
+            if (HasLightDials())
+            {
+                const FString Toggle=PadHints ? FString(TEXT("RB + Y")) :
+                    FString::Printf(TEXT("R Shift + %s"),*Key(EKeys::Tab,D.Display));
+                FString Change=TEXT("Manual exposure");
+                if (ManualExposure)
+                    Change=PadHints ? FString(TEXT("Auto exposure     [ LB + RB + D-pad L/R ]  ISO")) :
+                        FString::Printf(TEXT("Auto exposure     [ R Shift + %s / %s ]  Slower / Faster     [ L Ctrl + R Shift + Wheel ]  ISO"),
+                            *Key(EKeys::Z,D.Nearer),*Key(EKeys::X,D.Farther));
+                Row(FString::Printf(TEXT("[ %s ]  %s"),*Toggle,*Change),Base-128*Scale,false);
+            }
             if (PadHints)
             {
-                Row(TEXT("[ LB / RB + D-pad L/R ]  Aperture / Exposure     [ D-pad down ]  Sound"),Base-32*Scale,false);
+                Row(ManualExposure ? TEXT("[ LB / RB + D-pad L/R ]  Aperture / Shutter     [ D-pad down ]  Sound") :
+                    TEXT("[ LB / RB + D-pad L/R ]  Aperture / Exposure     [ D-pad down ]  Sound"),Base-32*Scale,false);
                 Row(TEXT("[ Right stick ]  Last photo      [ Y ]  Hide guides      [ Y again ]  Show guides"),Base,false);
             }
             else

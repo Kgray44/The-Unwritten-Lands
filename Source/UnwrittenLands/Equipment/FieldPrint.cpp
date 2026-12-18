@@ -186,10 +186,10 @@ TArray64<uint8> FFieldPrint::ImageOnlyCopy(const FString& Album) const
     return Copy;
 }
 
-FString FFieldPrint::LightLabel(const FieldKit::ExposureDials& Dials)
+FString FFieldPrint::LightLabel(const FieldKit::ExposureDials& Dials,double Bias)
 {
-    return Dials.Hz==1 ? FString::Printf(TEXT("1 s   ISO %d"),Dials.ISO) :
-        FString::Printf(TEXT("1/%d s   ISO %d"),Dials.Hz,Dials.ISO);
+    const FString Time=Dials.Hz==1 ? FString(TEXT("1s")) : FString::Printf(TEXT("1/%ds"),Dials.Hz);
+    return FString::Printf(TEXT("%s  ISO %d  %+.1f EV"),*Time,Dials.ISO,Bias);
 }
 
 // Keep finder, review and optional journal caption consistent for close-ups.
@@ -211,11 +211,18 @@ FString FFieldPrint::JournalCaption(const FString& Selected,const FBlake3Hash& S
         !Lens.Valid() || !FMath::IsNearlyEqual(float(Lens.Degrees()),HorizontalFov,.05f) ||
         Pixels.X<=0 || Pixels.Y<=0 || Pixels.X>8192 || Pixels.Y>8192 || int64(Pixels.X)*Pixels.Y>9*1024*1024 ||
         Position.ContainsNaN() || Rotation.ContainsNaN() || Utc.GetTicks()<=0) return {};
-    if (ManualLight.IsSet() && (!ManualLight->Valid() || Lens.Bias!=0. ||
+    if (ManualLight.IsSet() && (!ManualLight->Valid() ||
         IntegratedSeconds!=0. || IntegratedSamples!=0)) return {};
-    const FString Exposure=ManualLight.IsSet() ? LightLabel(*ManualLight) : FString::Printf(TEXT("%+.1f EV"),Lens.Bias);
+    const FString Exposure=ManualLight.IsSet() ? LightLabel(*ManualLight,Lens.Bias) : FString::Printf(TEXT("%+.1f EV"),Lens.Bias);
     const FString White=Lens.Kelvin ? FString::Printf(TEXT("   %d K"),Lens.Kelvin) : FString();
     const FString Timed=IntegratedSamples>1 && IntegratedSeconds>0. ? FString::Printf(TEXT("   %.1f s blend"),IntegratedSeconds) : FString();
+    if (ManualLight.IsSet())
+    {
+        const FString Manual=FString::Printf(TEXT("%s · %.0f° · bearing %03d° · %.0f mm f/%.1f  %s  %s%s"),
+            *Filename,HorizontalFov,int32(FMath::RoundToInt(FRotator::ClampAxis(Rotation.Yaw))%360),
+            Lens.Mm,Lens.FStop,*DistanceLabel(Lens,Lens.FocusCm),*Exposure,*White);
+        return Manual.Len()<=120 ? Manual : FString();
+    }
     const FString Caption=FString::Printf(TEXT("%s   ·   %.0f°   ·   bearing %03d°   ·   %.0f mm   f/%.1f   %s   %s%s%s"),
         *Filename,HorizontalFov,int32(FMath::RoundToInt(FRotator::ClampAxis(Rotation.Yaw))%360),
         Lens.Mm,Lens.FStop,*DistanceLabel(Lens,Lens.FocusCm),*Exposure,*White,*Timed);
@@ -343,6 +350,12 @@ void UFieldCamera::Rendered(FViewport* Viewport)
             Draft.Lens.Mm,Draft.HorizontalFov,Draft.Lens.FocusCm,Draft.Lens.FStop,Draft.Lens.Bias,Draft.Lens.Kelvin);
 #endif
 #if WITH_EDITOR
+    if (Draft.ManualLight.IsSet() && FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
+    {
+        const auto& Post=PC->PlayerCameraManager->GetCameraCacheView().PostProcessSettings;
+        UE_LOG(LogTemp,Display,TEXT("FIELD_MANUAL_LIGHT iris=%.5f hz=%.0f iso=%.0f bias=%.2f"),
+            Post.DepthOfFieldFstop,Post.CameraShutterSpeed,Post.CameraISO,Post.AutoExposureBias);
+    }
     if (FParse::Param(FCommandLine::Get(),TEXT("FieldCalibration")))
     {
         const auto& Post=PC->PlayerCameraManager->GetCameraCacheView().PostProcessSettings;
@@ -655,12 +668,14 @@ void UFieldCamera::RecordView(AHorizonController& PC)
     if (DraftBracket.IsSet() && FParse::Param(FCommandLine::Get(),TEXT("FieldFlock")))
         UE_LOG(LogTemp,Display,TEXT("FIELD_PRESENTED id=%u u=%.7f v=%.7f"),TrackedId,DraftBracket->X,DraftBracket->Y);
 #endif
+    if (ManualExposure && !LightMatches(View.PostProcessSettings)) return;
     Draft.PhotoId=FGuid::NewGuid();
     Draft.DetailAtShutter=Detail;
     Draft.Utc=FDateTime::UtcNow();
     Draft.Position=View.Location;
     Draft.Rotation=View.Rotation;
     Draft.Lens=Lens;
+    if (ManualExposure) Draft.ManualLight=LightDials;
     Draft.HorizontalFov=View.FOV;
     Draft.Pixels=OutputSize;
     TActorIterator<AIsland> Island(GetWorld());

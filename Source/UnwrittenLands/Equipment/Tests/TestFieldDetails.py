@@ -41,7 +41,9 @@ class TestDetails(unittest.TestCase):
             for broken in [encode(3,100),encode(125,51),encode(0,100),encode(4,1600)[:-1]]:
                 with self.assertRaises(AssertionError):
                     journal.decode(broken,ident)
-            for index,x in ((1,3),(21,1.)):
+            manual[21]=1.
+            self.assertEqual(journal.decode(encode(4,1600),ident)[1][4],1.)
+            for index,x in ((1,3),(21,5.01)):
                 old=manual[index]
                 manual[index]=x
                 with self.assertRaises(AssertionError):
@@ -51,6 +53,32 @@ class TestDetails(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 journal.decode(encode(4,1600),ident)
             manual[26:28]=[0.,0]
+
+    def test_manual_plates(self):
+        import CheckFieldCalibration as run
+        labels=("base","iso","faster","iris","slower","bias")
+        readings=((4,4,1600,0),(4,4,3200,0),(4,8,3200,0),
+                  (5.65685,8,3200,0),(5.65685,4,3200,0),(4,4,1600,1))
+        receipts=""
+        for name,(iris,hz,iso,bias) in zip(labels,readings):
+            data=f"iris={iris:.5f} hz={hz} iso={iso} bias={bias:.2f}"
+            receipts+=(f"FIELD_EXPOSE {name}\nFIELD_FINAL_LIGHT applied=1 {data}0\n"
+                       f"FIELD_MANUAL_LIGHT {data}\nFIELD_LENS mm=50.0\n"
+                       "GENESIS_PHOTO position=trees fov=39.60\nFIELD_PRINT ok=1\n")
+        receipts+=("FIELD_EXPOSE automatic\nFIELD_AUTO_LIGHT restored=1 bias=0.0\n"
+                   "FIELD_LENS mm=50.0 bias=0.00 kelvin=0\nFIELD_PRINT ok=1\nFIELD_RESTORED exposure\n"
+                   "FIELD_EXPOSE quick\nGENESIS_PHOTO position=trees fov=90.00\nFIELD_EXPOSURE PASS\nFIELD_WALK PASS\n")
+        self.assertEqual(len(run.control_blocks(receipts)),8)
+        run.compare((.3,.5,.3,.1,.3,.5))
+        for old,new in [("restored=1","restored=0"),("hz=4","hz=8"),("applied=1","applied=0"),
+                        ("iso=3200","iso=1600"),("bias=1.00","bias=2.00"),("trees","shore"),
+                        ("90.00","39.60"),("WALK PASS","WALK FAIL")]:
+            self.assertIn(old,receipts)
+            with self.assertRaises(AssertionError):
+                run.control_blocks(receipts.replace(old,new,1))
+        for levels in [(.3,.3,.3,.1,.3,.5),(.3,.5,.45,.1,.3,.5),(.3,.5,.3,.1,.3,.8)]:
+            with self.assertRaises(AssertionError):
+                run.compare(levels)
 
     def test_review(self):
         folder = Path.cwd()
