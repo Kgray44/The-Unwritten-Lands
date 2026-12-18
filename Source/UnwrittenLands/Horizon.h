@@ -626,6 +626,8 @@ public:
     static const TArray<FExplorerKey>& Bindings();
     static bool FieldTrial();
     bool FirstPersonWalk() const { return FirstPerson && GetViewTarget()==GetPawn(); }
+    void PlayPlant(AIsland& Island,const Coast::FootSurface& Site,const Coast::FootResponse& Response,
+                   double Film,double DepthCm,double VelocityCmS,double FallCmS,double Time,int32 Side);
     FKey BoundKey(FKey Original) const;
     FString KeyLabel(FKey Original) const;
     bool BindLocalKey(FKey Original, FKey Physical, FString& Reason);
@@ -736,6 +738,7 @@ private:
     double NextRainReport=0.;
     float AudioElapsed = 0.f, Stride = 0.f, WindLevel = 0.f, SurfLevel = 0.f;
     int32 Footfall = 0;
+    double LastTreadTime=-1., LastPlantTime=-1.;
     void Listen(ACharacter* Walker, float Delta);
 };
 

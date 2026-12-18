@@ -390,6 +390,11 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
             const auto Site=Coast::FootSurfaceAt(Field,Recipe.Version,Local.X,Local.Y,Local.Z,Normal.Size2D()/Normal.Z,Stone);
             const double WetDepth=WaterHere.Valid ? WaterHere.SurfaceZ-PlantPos.Z : 0.;
             const auto Fx=Coast::PlantFoot(F.Sole,Site,Time,GroundWetness(Time),RainAt(PlantPos,Time),WetDepth,Speed,Landing);
+            // Local presentation only. A landing can have two supported
+            // soles in this update. The controller coalesces their sound.
+            if (Continuous && Walker->IsLocallyControlled())
+                if (auto* PC=Cast<AHorizonController>(Walker->GetController()))
+                    PC->PlayPlant(*this,Site,Fx,F.Sole.Wetness,WetDepth,Speed,Landing,Time,I);
             if (Spray && (Fx.Dust>.04 || Fx.Droplets>.04)) Spray->ScatterFoot(PlantPos,Heading,Fx.Dust,Fx.Droplets);
             if (!Stone && (Fx.Imprint>0. || Fx.Bend>0.))
             {

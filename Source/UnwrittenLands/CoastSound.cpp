@@ -1,6 +1,7 @@
 #include "Horizon.h"
 #include "CoastField.h"
 #include "CoastGust.h"
+#include "CoastTread.h"
 #include "Habitat.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
@@ -45,6 +46,7 @@ void AHorizonController::ReleaseEnvironmentAudio()
     }
     Stride=WindLevel=SurfLevel=RainLevel=RunnelLevel=RiffleLevel=0.f;
     WoodTone=GrassTone=PoolTone=BreakerLevel=0.f;
+    LastTreadTime=LastPlantTime=-1.;
 }
 
 // The two small mono sources follow the nearest wet reach and the loudest local
@@ -169,6 +171,53 @@ void AHorizonController::MixCreek(AIsland* Island,const FVector& Ear,double Time
     }
 }
 
+namespace
+{
+bool DistanceTreads()
+{
+#if UE_BUILD_SHIPPING
+    return false;
+#else
+    static const bool Legacy=FParse::Param(FCommandLine::Get(),TEXT("DistanceTreads"));
+    return Legacy;
+#endif
+}
+}
+
+void AHorizonController::PlayPlant(AIsland& Island,const Coast::FootSurface& Site,
+    const Coast::FootResponse& Response,double Film,double DepthCm,double VelocityCmS,
+    double FallCmS,double Time,int32 Side)
+{
+    if (DistanceTreads() || !IsLocalController() || !GetPawn() || Soundscape.Get()!=&Island || ReferenceIndex!=INDEX_NONE ||
+        Island.Ambience<=0.f || !GetWorld()->AllowAudioPlayback()) return;
+    LastPlantTime=Time;
+    Stride=0.f;
+    if (!Coast::NewTread(Time,LastTreadTime)) return;
+    const auto Mix=Coast::TreadAt(Site,Response,Film,DepthCm,VelocityCmS,FallCmS,uint32(Footfall));
+    if (Mix.Body+Mix.Water<=0.) return;
+    auto* Dry=Island.Treads.IsEmpty() ? nullptr : Island.Treads[Footfall%Island.Treads.Num()].Get();
+    auto* Wet=Island.Splash.Get();
+    const double BodyGain=Dry ? (Wet ? Mix.Body : Mix.Body+.75*Mix.Water) : 0.;
+    const double WaterGain=Wet ? Mix.Water : 0.;
+    if (BodyGain<.025 && WaterGain<.025) return;
+    if (BodyGain>=.025)
+        UGameplayStatics::PlaySound2D(this,Dry,Island.Ambience*float(BodyGain),float(Mix.BodyPitch),0.f,nullptr,this,false);
+    if (WaterGain>=.025)
+        UGameplayStatics::PlaySound2D(this,Wet,Island.Ambience*float(WaterGain),float(Mix.WaterPitch),0.f,nullptr,this,false);
+    LastTreadTime=Time;
+    ++Footfall;
+    static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("CoastAudio"));
+    if (Audit)
+    {
+        const float Gust=Island.GustAt(GetPawn()->GetActorLocation(),Time,.25f);
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_AUDIO foot=%d gust=%.3f wind=%.3f surf=%.3f loops=%d"),
+               Footfall,Gust,WindLevel,SurfLevel,WindLoop.IsValid() && SurfLoop.IsValid()
+               && WindLoop->IsPlaying() && SurfLoop->IsPlaying());
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_TREAD t=%.5f side=%d cm=%.2f film=%.3f body=%.3f spray=%.3f fall=%.1f"),
+               Time,Side,DepthCm,Film,BodyGain,WaterGain,FallCmS);
+    }
+}
+
 void AHorizonController::Listen(ACharacter* Walker, float Delta)
 {
     AudioElapsed+=Delta;
@@ -284,10 +333,18 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
         Stride=0.f;
         return;
     }
+    // Retain a distance fallback for missing poses, long camera cuts and
+    // unsupported presentation rigs. Don't play both clocks on a stride.
+    if (!DistanceTreads() && LastPlantTime>=0. && Clock>=LastPlantTime && Clock-LastPlantTime<.45)
+    {
+        Stride=0.f;
+        return;
+    }
     Stride+=Move*Dt;
     const float Step=FMath::Clamp(94.f+.115f*Move,100.f,190.f);
     if (Stride<Step || Island->Treads.IsEmpty()) return;
     Stride=FMath::Fmod(Stride,Step);
+    if (!DistanceTreads()) LastTreadTime=Clock;
     const int32 Index=Footfall++%Island->Treads.Num();
     const bool Wet=Island->Splash && Surface.Valid;
     if (USoundBase* Sound=Wet ? Island->Splash.Get() : Island->Treads[Index].Get())
