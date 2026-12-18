@@ -193,7 +193,10 @@ def inspect(log):
         return "PASS foam disabled"
     proof=check(log)
     shots=re.findall(r"GENESIS_FOAM_VIEW (\w+) t=([.\d]+)",log)
-    if len(shots)!=14 or log.count(" control=0")<14:
+    extra=36 if "-RibbonFilm" in log else 0
+    if sum(name=="bend" for name,_ in shots)!=extra:
+        raise ValueError("Missing or unexpected bend sequence")
+    if len(shots)!=14+extra or log.count(" control=0")<14+extra:
         raise ValueError("Missing comparison views")
     groups=tracks(log)
     spans=[]
