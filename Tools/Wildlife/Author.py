@@ -61,7 +61,31 @@ def call(name):
     assert assets.save_loaded_asset(clip, False)
 
 
-plumage()
-call('SW_Gull')
-call('SW_Thrush')
+def palette():
+    name = 'DA_WindwardFauna'
+    check(name)
+    factory = u.DataAssetFactory()
+    factory.set_editor_property('data_asset_class',u.WildlifePalette)
+    palette_asset = tools.create_asset(name,folder,u.WildlifePalette,factory)
+    palette_asset.set_editor_property('surface',assets.load_asset(folder+'/M_WildPlumage'))
+    styles = {}
+    for species, song, gain in (('Silver gull','SW_Gull',.76),('Varied thrush','SW_Thrush',.49),
+                                ('Copper butterfly',None,0.),('Lantern beetle',None,0.),
+                                ('Stream trout',None,0.),('Brush rabbit',None,0.)):
+        style = u.WildMarkings()
+        if song:
+            style.set_editor_property('song',assets.load_asset(folder+'/'+song))
+        style.set_editor_property('call_gain',gain)
+        styles[species] = style
+    palette_asset.set_editor_property('species',styles)
+    assert assets.save_loaded_asset(palette_asset,False)
+
+
+# Resume a partial first import without overwriting any existing asset.
+if not assets.does_asset_exist(folder+'/M_WildPlumage'):
+    plumage()
+for sound in ('SW_Gull','SW_Thrush'):
+    if not assets.does_asset_exist(folder+'/'+sound):
+        call(sound)
+palette()
 u.log('WILDS_AUTHOR PASS')

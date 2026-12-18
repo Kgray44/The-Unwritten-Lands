@@ -13,6 +13,7 @@ struct FWildPatch
     TWeakObjectPtr<UAudioComponent> Voice;
     Wilds::Skin Skin;
     uint32 Key=0;
+    FName SpeciesName;
     TArray<FWildSubject> Last;
     double Next=0.;
     int LastCall=INDEX_NONE;
@@ -54,7 +55,7 @@ void ALivingWilds::Draw(double Now)
     using namespace Wilds;
     const double Start=FPlatformTime::Seconds();
     auto* View=GetWorld()->GetSubsystem<UWildlifeWorld>();
-    if (!View || !Plumage) return;
+    if (!View || !Palette || !Palette->Surface) return;
     if (Presentation && (Presentation->Digest!=Census.Terrain || Presentation->Revision!=Census.Revision ||
         Presentation->Recipe!=Census.Recipe || Presentation->Patches.Num()!=Census.Sites.Num() ||
         Presentation->Patches.ContainsByPredicate([&](const FWildPatch& Group)
@@ -105,6 +106,11 @@ void ALivingWilds::Draw(double Now)
         }
         if (Now>=Patch.Next)
         {
+            if (Patch.SpeciesName.IsNone()) Patch.SpeciesName=FName(UTF8_TO_TCHAR(Info.Name));
+            const FWildMarkings Default;
+            auto* Markings=Palette->Species.Find(Patch.SpeciesName);
+            const auto& Style=Markings ? *Markings : Default;
+            const float Gain=Island->Ambience*FMath::Clamp(Style.CallGain,0.f,1.f);
             const double Gust=Island->GustAt(S.Origin,Now);
             const double Rain=Island->RainAt(S.Origin,Now);
             const double ActivityLevel=Activity(Type,Sky.Elevation,Rain,Wind.Size()+Gust,S.Shelter);
@@ -125,7 +131,7 @@ void ALivingWilds::Draw(double Now)
                 Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
                 Mesh->SetGenerateOverlapEvents(false);
                 Mesh->SetCastShadow(Type==Gull || Type==Thrush || Type==Rabbit);
-                Mesh->SetMaterial(0,Plumage);
+                Mesh->SetMaterial(0,Palette->Surface);
                 Mesh->SetupAttachment(GetRootComponent());
                 Mesh->SetWorldLocation(S.Origin);
                 Mesh->RegisterComponent();
@@ -139,7 +145,8 @@ void ALivingWilds::Draw(double Now)
             for (int J=0;J<Info.Group;++J)
             {
                 const uint32 Id=Member(S.Key,J);
-                const auto A=Motion(*Island,S,J,Now,ActivityLevel,Gust,Wind);
+                auto A=Motion(*Island,S,J,Now,ActivityLevel,Gust,Wind);
+                if (Type!=Rabbit) A.Beat*=FMath::Clamp(Style.BeatRate,.8f,1.2f);
                 if (!J) Speaker=A.Position;
                 if (!Mesh || Tail<=0.) continue;
                 Shape.Center=A.Position-S.Origin;
@@ -154,11 +161,18 @@ void ALivingWilds::Draw(double Now)
                 default: break;
                 }
                 if (A.Valid && Tail>.5 && (Type!=Lantern || A.Glow>.12))
-                    Patch.Last.Add({Census.World,Id,FName(UTF8_TO_TCHAR(Info.Name)),A.Position,
+                    Patch.Last.Add({Census.World,Id,Patch.SpeciesName,A.Position,
                                     float(Info.Length*31.)});
             }
             if (Mesh && Tail>0.)
             {
+                if (Style.Tint!=FLinearColor::White)
+                    for (auto& C:Shape.Colors)
+                    {
+                        C.R=uint8(FMath::Clamp(C.R*Style.Tint.R,0.f,255.f));
+                        C.G=uint8(FMath::Clamp(C.G*Style.Tint.G,0.f,255.f));
+                        C.B=uint8(FMath::Clamp(C.B*Style.Tint.B,0.f,255.f));
+                    }
                 if (Shape.First) Mesh->CreateMeshSection(0,Shape.P,Shape.Tri,Shape.N,{},Shape.Colors,{},false);
                 else Mesh->UpdateMeshSection(0,Shape.P,Shape.N,{},Shape.Colors,{});
                 if (!Mesh->IsVisible()) Mesh->SetVisibility(true);
@@ -167,7 +181,7 @@ void ALivingWilds::Draw(double Now)
             }
             if (Audible)
             {
-                USoundBase* Sound=Type==Gull?GullCall.Get():ThrushCall.Get();
+                USoundBase* Sound=Style.Song.Get();
                 double EarDistance=1.e10;
                 for (const auto& Ear:Ears) EarDistance=FMath::Min(EarDistance,FVector::Distance(Ear,Speaker)*.01);
                 const double Interval=10.+Unit(S.Key^823u)*12.;
@@ -195,7 +209,7 @@ void ALivingWilds::Draw(double Now)
                     }
                     Voice->SetWorldLocation(Speaker);
                     Voice->SetPitchMultiplier(float(.91+.17*Unit(S.Key+uint32(Window))));
-                    Voice->SetVolumeMultiplier(Island->Ambience*(Type==Gull?.76f:.49f)*float(ActivityLevel));
+                    Voice->SetVolumeMultiplier(Gain*float(ActivityLevel));
                     Voice->Play(float(Offset));
                     if (FParse::Param(FCommandLine::Get(),TEXT("WildsAudit")))
                         UE_LOG(LogTemp,Display,TEXT("WILDS_CALL kind=%d range_m=%.1f window=%d"),int32(Type),EarDistance,Window);
@@ -205,7 +219,7 @@ void ALivingWilds::Draw(double Now)
                 if (Voice && Voice->IsPlaying())
                 {
                     Voice->SetWorldLocation(Speaker);
-                    Voice->SetVolumeMultiplier(Island->Ambience*(Type==Gull?.76f:.49f)*float(ActivityLevel));
+                    Voice->SetVolumeMultiplier(Gain*float(ActivityLevel));
                     ++Voices;
                 }
             }

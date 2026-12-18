@@ -56,12 +56,9 @@ ALivingWilds::ALivingWilds()
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Habitat")));
     if (IsRunningCommandlet() && FParse::Param(FCommandLine::Get(),TEXT("AuthorWilds"))) return;
     // Hard references make the assets cookable with the native class.
-    static ConstructorHelpers::FObjectFinderOptional<UMaterialInterface> Coat(TEXT("/Game/UnwrittenLands/Wildlife/M_WildPlumage.M_WildPlumage"));
-    static ConstructorHelpers::FObjectFinderOptional<USoundBase> Sea(TEXT("/Game/UnwrittenLands/Wildlife/SW_Gull.SW_Gull"));
-    static ConstructorHelpers::FObjectFinderOptional<USoundBase> Wood(TEXT("/Game/UnwrittenLands/Wildlife/SW_Thrush.SW_Thrush"));
-    Plumage=Coat.Get();
-    GullCall=Sea.Get();
-    ThrushCall=Wood.Get();
+    static ConstructorHelpers::FObjectFinderOptional<UWildlifePalette> Style(
+        TEXT("/Game/UnwrittenLands/Wildlife/DA_WindwardFauna.DA_WindwardFauna"));
+    Palette=Style.Get();
 }
 
 void ALivingWilds::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

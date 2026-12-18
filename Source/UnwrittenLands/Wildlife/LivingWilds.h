@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Engine/DataAsset.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "LivingWilds.generated.h"
 
@@ -11,6 +12,33 @@ class USoundBase;
 class UAudioComponent;
 class UMaterialInterface;
 struct FWildPresentation;
+
+// Presentation only. Changing a feather tint or song cannot move the
+// authority's habitat or give one observer a different animal identity.
+USTRUCT(BlueprintType)
+struct FWildMarkings
+{
+    GENERATED_BODY()
+    UPROPERTY(EditAnywhere,Category="Appearance")
+    FLinearColor Tint=FLinearColor::White;
+    UPROPERTY(EditAnywhere,Category="Appearance",meta=(ClampMin=".8",ClampMax="1.2"))
+    float BeatRate=1.f;
+    UPROPERTY(EditAnywhere,Category="Sound",meta=(ClampMin="0",ClampMax="1"))
+    float CallGain=.5f;
+    UPROPERTY(EditAnywhere,Category="Sound")
+    TObjectPtr<USoundBase> Song=nullptr;
+};
+
+UCLASS(BlueprintType)
+class UWildlifePalette : public UDataAsset
+{
+    GENERATED_BODY()
+public:
+    UPROPERTY(EditAnywhere,Category="Surface")
+    TObjectPtr<UMaterialInterface> Surface;
+    UPROPERTY(EditAnywhere,Category="Species")
+    TMap<FName,FWildMarkings> Species;
+};
 
 struct FWildSubject
 {
@@ -83,11 +111,7 @@ public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     UPROPERTY(EditDefaultsOnly,Category="Wildlife")
-    TObjectPtr<UMaterialInterface> Plumage;
-    UPROPERTY(EditDefaultsOnly,Category="Wildlife")
-    TObjectPtr<USoundBase> GullCall;
-    UPROPERTY(EditDefaultsOnly,Category="Wildlife")
-    TObjectPtr<USoundBase> ThrushCall;
+    TObjectPtr<UWildlifePalette> Palette;
 private:
     UPROPERTY(Replicated) FWildCensus Census;
     UPROPERTY(Transient) TObjectPtr<AIsland> Island;
