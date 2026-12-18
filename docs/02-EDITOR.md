@@ -21,3 +21,7 @@ Native material graphs and instances for terrain and water; named parameter grou
 
 ## Verification
 Open project with editor, adjust one exposed parameter (e.g., camera distance or material tint), save and replay, revert or retain deliberately; place a test actor, regenerate preview, confirm it survives. Test clean reopen and build. Record exact Content Browser paths and a short human how-to for actual controls. Never invent assets or instructions before implementation.
+
+## 2026-12-18 · Tangible playable progress
+
+For visible improvements, expose actual native tunables and give a short repeatable edit/replay instruction when authorability is part of the change. Show the improvement on the ordinary map rather than only a specialized editor test scene; verify retained manual edits, native dependencies and packaged behavior separately. Do not create duplicate asset trees or external tooling simply to produce evidence. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).

@@ -25,3 +25,7 @@ Base deterministic sampler + authored override layer + gameplay delta layer; def
 
 ## Future engineering architecture (nonblocking)
 Energy networks modeled as graph of typed ports (mechanical torque/speed, electrical voltage/current, fluid pressure/flow). Component parameters in Data Assets; simulation timestep and units explicit; server authority; visual animations derive from solved state. Mechanical power P=torque*angular velocity, electrical P=V*I, hydraulic P=pressure difference*flow, losses and limits approximate but internally consistent. Start with simple power source/load, shafts and gear ratios before complex solving; premade assemblies for casual players. Construction uses stable replicated entity IDs, snap rules, ownership/permissions and saves; optional social actions require mutual acceptance. No implementation in Genesis.
+
+## 2026-12-18 · Tangible playable progress
+
+Prefer the smallest Core-approved adapter that lets a verified subsystem become usable through ordinary controls. Keep shared environment, canonical world, local presentation, equipment tokens, persistence, UI and realization roles separate; no duplicate state systems to accelerate a demo. Durable dependencies and asset rights must be reproducible. Keep proposed typed hydraulic/mechanical/electrical networks and buoyant tools future-facing; prove bounded interfaces and SI/authority semantics without imposing construction or vessel gameplay as a current gate. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).

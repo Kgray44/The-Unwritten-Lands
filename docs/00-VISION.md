@@ -24,3 +24,7 @@ A shared cottage with photographs of discoveries; climbing to see sunrise; saili
 
 ## What success looks like
 A player launches a build, walks somewhere that wasn't individually hand-placed, finds a view worth remembering, switches camera perspectives, and wants to explore further. Later, a friend can visit the same place and shared actions persist. Keep that experience intact at every milestone.
+
+## 2026-12-18 · Tangible playable progress
+
+The experiential test now extends beyond the first walk: an ordinary launch should reveal genuine improvements to landscape, human presence, camera feel, smoothness, photography and accessible interactions. Choose each slice for curiosity, beauty, agency or reliability rather than a feature count. [Guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) defines the shared playtest standard. Future creator, outfits, wildlife, building, engineering and boating retain their planned scope.

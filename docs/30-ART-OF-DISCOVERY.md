@@ -30,3 +30,7 @@ Test matrix (separate PASS/FAIL/NOT RUN/OWNER ACCEPTED LIMITATION):
 
 ## Future feature order (explicitly deferred)
 Identity (full character builder), Wanderer's Wardrobe (outfit pieces, saved outfits), Living Wilds (realistic ambient squirrels, raccoons, horses and ecology), Homestead (houses/base building/furniture and framed player photographs), Ingenuity (aqueducts, water control, hydraulic head/flow, turbines, power and machines), Beyond the Shore (sailing) and Companionship (shared activities) are future campaigns, not tasks in these two tracks. Preserve extensibility; no fake inventory, full ecology, construction or engineering simulation now. The existing water queries, world identity and journal enable these later. Photography should serve as a meaningful activity before larger systems, not a prerequisite for all world releases.
+
+## 2026-12-18 · Tangible playable progress
+
+The immediate experiential slice is a normal walk → observe → physical camera compose/focus → actual capture → review/gallery → lower/continue, plus comfortable first/third person and existing social gesture exposure where verified. Prioritize integrated default/clearly discoverable features rather than inaccessible tests. Compare photographs and moving camera routes across Five Faces with the exact control/configuration; retain private persistence and consent. Full creator, wardrobe, wildlife, construction and engineering remain deferred; bounded canoe feasibility belongs to Core/Confluence, not FC/FG. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).

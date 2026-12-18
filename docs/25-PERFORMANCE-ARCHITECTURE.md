@@ -50,3 +50,7 @@ Optional adaptive policy stays within user-approved min/max bounds. Classify per
 
 ## Seamless Arrival
 Profile cold/warm startup, shader compilation, PSO precaching coverage/misses, asynchronous asset readiness, first material encounter, weather switch, travel and streaming. Use supported UE PSO precaching/validation and caches; separate cold from warm without deleting shared caches. Gate first safe control on collision and required resources, not every cosmetic shader; show honest readiness and stage optional content gradually. Cooked Development and Shipping comparisons as practical, with normal Core packaging. No premature custom engine or renderer.
+
+## 2026-12-18 · Tangible playable progress
+
+Prioritize prevention/reuse of expensive preparation, and bounded scheduling of streaming, shader/PSO, component registration and generation work before visible arrival. Adapt based on measured CPU/GPU, RAM/VRAM, streaming and credible thermal data, retain O08 opt-in and stable hysteresis; preserve default appearance and indirect/physical effects. Test turning, returning, dense forest, water and weather, photo/telephoto transitions, repeated travel and memory pressure with same quality and asset identities. Report actual user-visible readiness/smoothness, not theoretical complexity alone. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).

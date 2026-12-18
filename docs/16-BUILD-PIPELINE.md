@@ -41,3 +41,7 @@ Persist state changes so restart can reconcile reservations with actual output. 
 | Disk reserve threatened | Defer the job and report peak-space shortfall, no emergency cleanup of unrelated data |
 
 Before enabling deletion, exercise these cases against disposable fixtures and dry-run the planned paths. Validate peak slot count, active-game protection, save isolation, failure recovery and launch pointer correctness. Keep build history compact after pruning. The worker owns these checks in the background.
+
+## 2026-12-18 · Tangible playable progress
+
+Add concise player-facing release metadata to the existing request/publication record when substantial changes are queued: ordinary route, actual inputs, expected experience, activation/dependencies, feature verification mode and evidence IDs. Announce the `WHAT YOU WILL NOTICE IN THE GAME` summary only for a genuinely published verified revision, with pending/editor-only features labeled. A smoke test does not certify the complete route. [Guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) does not change the four-slot limit, latest-good protection, worker/admission policy, coalescing, nonblocking dispatch or cleanup authorization; no extra builds for comparisons.

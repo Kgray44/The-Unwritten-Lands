@@ -42,3 +42,7 @@ Send effective frustum, projected detail and intended capture resolution; wide a
 | FC10 | Accessibility, controller, performance and package handoff | Five Faces and common matrix, Core package smoke and owner review |
 
 First vertical slice combines minimum FC01–03 and FC05 (simple optics); do not delay shutter until FC04/FC09 are complete. Run isolated offline tests and actual admitted native PIE, review animations in motion, compare exact baseline, record capture overhead separately from normal walk. Core sole publication authority. Follow guide 30 return contract.
+
+## 2026-12-18 · Tangible playable progress
+
+Prioritize the physically convincing held camera (model/materials, grip/hand pose, stow/equip/raise), ordinary controls, meaningful focal length/near/far focus and autofocus, real aperture/DOF/exposure/WB and shutter/ISO only when supported by validated optics. Show actual in-game wide/telephoto, focus and exposure comparisons and Golden Coast, Ocean Tempest, Moonlit Waters and portrait photos. Coordinate Wayfinder private persisted album/favorites/metadata/export and actual viewfinder feedback; omit fake readings. Preserve quick photo, single camera token, clean capture, asynchronous bounded writing, originals and photo/review after restart. Report normal-route controls and camera/album limitations; separate capture stalls from gameplay timings. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).

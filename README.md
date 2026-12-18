@@ -6,6 +6,10 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **Genesis • 2026-12-16** · Windward runs in Unreal Engine 5.9. Walk downhill through the spruces to the cove, switch into first person and follow the beach. See [test evidence and limitations](docs/STATUS.md).
 
+## Current owner priority · tangible playable progress (2026-12-18)
+
+The [shared playtest contract](docs/34-TANGIBLE-PLAYABLE-PROGRESS.md) makes the next integrated release's noticeable improvement the focus of all six development chats. Core continues environmental quality and Confluence, Embodiment improves the explorer, Optimization improves smoothness and readiness, Free Gaze improves camera feel, Field Camera improves the photography loop, and Wayfinder exposes real controls and interactions. Each substantial integrated delivery will identify **WHAT YOU WILL NOTICE IN THE GAME**, exact build/revision/activation, where to go, actual controls, expected result, actual evidence and limits. Build 093 is the intended comparison anchor when reproducible; [status](docs/STATUS.md) and the live launcher, not this design direction, establish what is available. Existing integration, resource, licensing and verification rules remain in force.
+
 ## Genesis Core, delegated refinement and parallel player experience
 
 **Free Gaze and Field Camera, Development build 084 onward** · Launch Play or start the packaged game directly. Press C to equip, tap the right mouse button to raise, click the left button for one picture, then tap the right button to lower and C to stow. F focuses on the subject. Hold Left Alt to look around in third person. Remap controls in Settings → Keybinds under View and Field camera. O still takes quick photographs. Use Stock Camera.cmd or `-StockCamera` for the previous view. The Five Faces showcase retains its reference cameras. Editor trials and packages 080–083 use `-FreeGaze -FieldCamera` for the combined camera walk.
@@ -85,6 +89,7 @@ The owner has prioritized physical photography and a natural camera experience a
 - [Roadmap and parallel work](docs/09-ROADMAP.md)
 - [Technical references and asset policy](docs/10-REFERENCES.md)
 - [Codex launch mission](docs/11-CODEX-MISSION.md)
+- [Tangible playable progress — shared owner playtest contract](docs/34-TANGIBLE-PLAYABLE-PROGRESS.md)
 
 ## Non-negotiables
 

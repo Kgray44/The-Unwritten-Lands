@@ -16,3 +16,7 @@ Water and weather: host simulation epoch/parameters, client smooth time alignmen
 
 ## Testing and progression
 Track separately: solo PIE, standalone, packaged solo, 2-player PIE, separate-process local, LAN on two devices, internet co-op, late join/rejoin. For each mark PASS/FAIL/NOT RUN. Where feasible use 2 local clients and compare same seed/terrain samples/movement/camera toggle; check host/client spawn and disconnect. Owner-approved solo progress can advance roadmap without two-player verification. Record explicit acceptance and known limitations; do not invent sign-off or call untested co-op done. If underlying authority or deterministic world design is broken, flag and fix before building dependent shared-state features; independent art can continue. Design for at least four eventually; no MMO infrastructure.
+
+## 2026-12-18 · Tangible playable progress
+
+Prioritize naturally responsive walking, uneven-ground contact and first/third-person transitions in the actual released pawn; use Embodiment and Free Gaze for their respective responsibilities. Expose verified sit/stand, wave, point, voluntary invitations and paired gestures through Wayfinder, with actual authority checks, acceptance/decline, cancellation, obstruction and disconnect recovery. Compare ordinary solo and relevant local pair routes; do not claim network readiness from local editor tests. A second player must retain independent view/settings and the same canonical world despite Living Lens optimization. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).

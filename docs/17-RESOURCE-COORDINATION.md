@@ -45,3 +45,7 @@ Use one engine installation, one primary editor checkout and a reusable build in
 Record the route, timestamps, power mode, background jobs, available CPU/GPU time, RAM, VRAM and disk headroom where observable. If the user starts playing or another workload contaminates a run, relinquish the window and repeat later. An editor trace can still identify expensive scopes. Keep contaminated results out of claims about frame-rate improvements.
 
 Schedule short, bounded opportunities for both tests and packaging so neither monopolizes the device. After a long cook, verify a stable run state before capturing comparisons. Continue improving the next slice while the worker processes its queue.
+
+## 2026-12-18 · Tangible playable progress
+
+Owner-facing playtest captures and matched benchmarks use the same shared foreground/measurement admission. Prefer short deterministic routes, reuse valid bounded evidence, avoid additional renderer or full package copies, and keep photo/video capture separate from clean timings. Never interrupt owner play to complete an evidence matrix; mark blocked cases NOT RUN and continue source/offline work. No new leases, storage exceptions or desktop authority are implied by [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).

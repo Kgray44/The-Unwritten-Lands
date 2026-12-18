@@ -63,3 +63,7 @@ Each budget covers the whole frame. CPU and GPU work can overlap. Compare frame,
 | Memory rises every reload | Trace retained assets, queued tasks and render targets through teardown | Reload, authored overrides and save integrity |
 
 Return the hypothesis, change, paired measurements, absolute ms saved, relative change, variability, known tradeoffs and rollback. For time costs, percent saved equals 100 × (baseline − candidate) / baseline for positive baselines. Use **unmeasured** when telemetry is absent. A lower preset or lower internal resolution is a separate quality option. Do not present it as a same-quality speedup. Flag repeatable regressions and preserve a working alternative while Core continues the next slice.
+
+## 2026-12-18 · Tangible playable progress
+
+The primary owner outcome is fewer felt stalls and smoother responsiveness, alongside higher fidelity. Establish matched 093/current reproducible comparisons; include cold/warm first safe input, rapid turn/return, sprint through vegetation, creek/coast, repeated travel and Five Faces. Measure native 2560×1600 and normal presets separately as feasible, uncapped/high-refresh as well as any capped run. Report tails, worst intervals and threshold counts with sample counts and exclusion reasons; keep startup separately visible. Do not equate cumulative subsystem work with whole-game frame time/FPS; pair quantitative results with ordinary gameplay readiness evidence. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
