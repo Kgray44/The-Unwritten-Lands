@@ -31,6 +31,7 @@ frame = -24
 captures = 0
 landing = []
 previous = None
+previous_step = None
 
 
 def finish(result):
@@ -63,7 +64,7 @@ def body(pawn, near):
 
 
 def tick(dt):
-    global frame, walker, captures, previous, plane, fixed_z
+    global frame, walker, captures, previous, previous_step, plane, fixed_z
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() >= deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -239,7 +240,16 @@ def tick(dt):
             pitch -= 9.*look
             angle += look*((pawn.get_actor_rotation().yaw-angle+180.) % 360.-180.)
         pc.set_control_rotation(u.Rotator(yaw=angle, pitch=pitch))
-        change = (eye-previous).length() if previous is not None else 0.
+        step = eye-previous if previous is not None else None
+        change = step.length() if step is not None else 0.
+        if settled and face == 2 and i == 26:
+            # One sample after the squall reversal. Compare actual displacements
+            # in the same fixed 24 Hz world axes relative to the walker.
+            delta = (step-previous_step).length()
+            u.log(f"GAZE_REVERSAL frame={frame} first_cm={change:.2f} delta_cm={delta:.2f}")
+            dot = step.x*previous_step.x+step.y*previous_step.y+step.z*previous_step.z
+            assert 0. < change < 32. and delta < 75. and dot < 0.
+        previous_step = step
         if settled and face == 4 and 22 <= i <= 31:
             assert change < 74., (frame, change)
         previous = eye

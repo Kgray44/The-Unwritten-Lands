@@ -125,22 +125,47 @@ struct FEyeMotion
     }
 };
 
-// A single phase is shared by both directions. Reversal walks back along
-// the same curve from the current value even when neither endpoint was reached.
+// Full switches keep the original clock. On reversal, ease from the exact
+// displayed weight instead of reflecting the current traversal velocity.
+// Only the path is timed. Live look and movement still enter every solve.
 struct FBlend
 {
     double Phase = 0.;
+    double Origin = 0., Span = 0.;
+    bool Inward = false;
 
-    double Weight() const { return Phase*Phase*(3.-2.*Phase); }
+    double Weight() const
+    {
+        const auto Ease=[](double T){ return T*T*(3.-2.*T); };
+        if (Span==0.) return Ease(Phase);
+        const double Remaining = Inward ? 1.-Phase : Phase;
+        const double T = std::clamp(1.-Remaining/Span,0.,1.);
+        return Origin+((Inward ? 1. : 0.)-Origin)*Ease(T);
+    }
 
     double Advance(bool In, double Dt, double Duration, bool Snap)
     {
         if (Snap || !(Duration>0.) || !std::isfinite(Duration) || !std::isfinite(Dt) || Dt>.5)
+        {
             Phase = In ? 1. : 0.;
+            Span = 0.;
+        }
         else if (Dt>0.)
+        {
+            if (Phase>0. && Phase<1. && Inward!=In)
+            {
+                Origin = Weight();
+                // Keep at least the remaining path fraction in time. This
+                // bounds peak weight speed by the original 1.5 / Duration.
+                Span = In ? 1.-std::min(Phase,Origin) : std::max(Phase,Origin);
+                Phase = In ? 1.-Span : Span;
+            }
+            Inward = In;
             Phase = std::clamp(Phase + (In ? Dt : -Dt)/Duration, 0., 1.);
+        }
         if (Phase < 1.e-6) Phase = 0.;
         if (Phase > 1.-1.e-6) Phase = 1.;
+        if (Phase==0. || Phase==1.) Span = 0.;
         return Weight();
     }
 };

@@ -55,6 +55,51 @@ int main()
     }
     assert(!KeepLensAfterGap(.5,0.,true,true));
     assert(!KeepLensAfterGap(std::numeric_limits<double>::infinity(),0.,true,true));
+    // A mid-move reversal must move in the requested direction on the first
+    // sample without instantly reflecting the previous peak speed. A second
+    // reversal during that return must start at the actual displayed weight.
+    for (int Hz : {24,30,60,90,120,165})
+    {
+        const double Dt=1./Hz;
+        const auto Ease=[](double T){ return T*T*(3.-2.*T); };
+        FBlend Travel;
+        const double Middle=Travel.Advance(true,.2,.4,false);
+        const double First=Travel.Advance(false,Dt,.4,false);
+        const double OldTravel=Middle-Ease(.5-Dt/.4);
+        assert(Middle==.5 && First<Middle && Middle-First<OldTravel*.4);
+        std::printf("%d Hz midpoint reversal first step %.3f cm, old %.3f cm along the arm\n",
+            Hz,(Middle-First)*355.,OldTravel*355.);
+        for (double Duration : {.2,.3,.4,.5,.75,1.})
+        {
+            for (bool Toward : {true,false})
+            {
+                FBlend View;
+                View.Advance(!Toward,0.,Duration,true);
+                double Last=View.Weight();
+                for (int I=0; I<Hz*4; ++I)
+                {
+                    const bool Next=(I%11)<6 ? Toward : !Toward;
+                    const double Step=I%19==0 ? .071 : Dt;
+                    assert(View.Advance(Next,0.,Duration,false)==Last);
+                    const double Now=View.Advance(Next,Step,Duration,false);
+                    assert(Now>=0. && Now<=1. && (Next ? Now>=Last : Now<=Last));
+                    assert(std::abs(Now-Last)<=1.5*Step/Duration+1.e-6);
+                    FBlend Split=View, Together=View;
+                    const double Want=Together.Advance(!Next,.093,Duration,false);
+                    for (double Part : {.01,.03,.013,.04}) Split.Advance(!Next,Part,Duration,false);
+                    assert(std::abs(Want-Split.Weight())<1.e-8);
+                    Last=Now;
+                }
+                for (int I=0; I<=Hz; ++I) View.Advance(Toward,Dt,Duration,false);
+                assert(View.Weight()==(Toward ? 1. : 0.));
+                View.Advance(!Toward,.05,Duration,false);
+                View.Advance(Toward,.01,Duration,false);
+                assert(View.Advance(!Toward,.001,Duration,true)==(Toward ? 0. : 1.));
+                const double Normal=View.Advance(Toward,.1,Duration,false);
+                assert(std::abs(Normal-(Toward ? Ease(.1/Duration) : Ease(1.-.1/Duration)))<1.e-9);
+            }
+        }
+    }
     // A fixed rig translates at a known velocity while the player changes
     // perspective. The next 100 ms must stop at the eye or third-person pose.
     for (int Hz : {24,30,60,90,120,165})
