@@ -1,6 +1,7 @@
 """Validate the actual 24 Hz frame sequence. Optional local playback uses only existing PNGs."""
 import argparse
 import json
+import math
 from pathlib import Path
 import re
 from AuditFieldWalk import png_size, digest
@@ -9,27 +10,54 @@ from AuditFieldWalk import png_size, digest
 def player_views(log, files):
     # The owning viewport must issue the exact numbered request before the
     # engine reports it. Distinct images alone include editor viewports.
-    views = list(re.finditer(r"FIELD_VIEWPORT i=(\d+) leaf=(ScreenShot\d+) phase=(\d) visible=(\d) wristCm=(-?[\d.]+)",log))
+    views = list(re.finditer(r"FIELD_VIEWPORT i=(\d+) leaf=(ScreenShot\d+) phase=(\d) visible=(\d) wristCm=(-?[\d.]+) "
+                             r"supportCm=(-?[\d.]+) buttonCm=(-?[\d.]+) at=(-?[\d.]+),(-?[\d.]+),(-?[\d.]+) "
+                             r"first=([01]) fov=([\d.]+)",log))
     edges = list(re.finditer(r"FIELD_FRAME i=\d+ ",log))
     traces = list(re.finditer(r'Tracing Screenshot "ScreenShot\d+" taken with size:',log))
     assert len(views)==len(edges)==len(traces)==len(files)==log.count("FIELD_VIEWPORT")==144, "Missing player viewport receipts"
     assert len({item[0] for item in files})==144
     samples = {(first,phase):[] for first in (0,1) for phase in (1,2,3,4,7,8)}
+    rendered,travel = [],[]
+    previous = None
     for i,view in enumerate(views):
         end = edges[i+1].start() if i<143 else log.index("FIELD_MOTION PASS")
         assert edges[i].start()<view.start()<traces[i].start()<end
-        index,name,phase,visible,distance = view.groups()
+        index,name,phase,visible,distance,support,button,x,y,z,first,fov = view.groups()
+        assert 5.<=float(fov)<=120.
+        rendered.append([name,int(first),int(phase),float(fov)])
         assert int(index)==i and name==files[i][0]
         phase = int(phase)
         assert int(visible)==int(phase!=0)
         if phase:
             assert 0.<=float(distance)<=.10, (i,name,phase,distance)
             assert phase in (1,2,3,4,7,8)
+            point = tuple(map(float,(x,y,z)))
+            assert all(math.isfinite(v) for v in point)
+            if previous is not None:
+                travel.append((math.dist(point,previous),name))
+            previous = point
+            assert 0.<=float(support)<200. and 0.<=float(button)<200.
+            # The second hand intentionally releases during equip/stow.
+            # Check settled contact, allowing one tick for the pose to catch up.
+            if phase in (2,3,4,7) and i and rendered[i-1][2] in (2,3,4,7):
+                assert float(support)<=.1 and float(button)<=1.5, (name,support,button)
+            if phase in (1,2,8):
+                assert int(first)==i//72
             samples[i//72,phase].append(float(distance))
         else:
-            assert float(distance)==-1.
+            previous = None
+            assert float(distance)==float(support)==float(button)==-1.
     assert min(map(len,samples.values()))>=4
-    return max(map(max,samples.values()))
+    for start in (0,72):
+        cycle = rendered[start:start+72]
+        poses = [item[2] for item in cycle]
+        assert [v for i,v in enumerate(poses) if not i or poses[i-1]!=v]==[0,1,2,3,4,7,2,8,0]
+        # The arm reaches the eye before the field of view finishes blending.
+        finder = [item[3] for item in cycle if item[2]==4]
+        assert all(b<=a+.01 for a,b in zip(finder,finder[1:]))
+        assert all(abs(fov-39.598)<.1 for fov in finder[-3:])
+    return rendered,max(map(max,samples.values())),max(travel)
 
 
 def frames(log,folder):
@@ -38,7 +66,8 @@ def frames(log,folder):
     steps = re.findall(r"FIELD_FRAME i=(\d+) t=([\d.]+) first=(\d) state=(\d) fov=([\d.]+)",log)
     files = re.findall(r'Tracing Screenshot "(ScreenShot\d+)" taken with size: (\d+) x (\d+)',log)
     assert len(steps)==len(files)==144
-    worst = player_views(log,files)
+    rendered,worst,peak = player_views(log,files)
+    print('Largest two-frame step in actor space (cm), inspect ending frame',peak)
     print("Player viewport confirmed, maximum wrist displacement in cm",worst)
     rows = []
     hashes = set()
@@ -58,7 +87,7 @@ def frames(log,folder):
         changes = [v for i,v in enumerate(poses) if i==0 or poses[i-1]!=v]
         assert changes==[0,1,2,3,4,7,2,8,0],changes
         print("first" if start else "third",rows[start][0],changes)
-    return rows
+    return rendered
 
 
 if __name__=="__main__":
@@ -84,7 +113,7 @@ input{flex:1}output{font-variant-numeric:tabular-nums}p{color:#b6c4bb}
 </style><header><h1>Windward</h1>Field Camera &nbsp; / &nbsp; Motion study</header>
 <img id="scene" alt="Field camera equipment sequence in Windward">
 <footer><button id="toggle">Play</button><input type="range" aria-label="Frame" id="scrub" min="0" max="143" value="0">
-<output id="info"></output></footer><p>Six seconds of fixed-step gameplay at 24 frames per second. The first pass starts in third person. The second starts in first person. Frame labels describe the state at the input edge.</p>
+<output id="info"></output></footer><p>Six seconds of fixed-step gameplay at 24 frames per second. The first pass starts in third person. The second starts in first person. Labels show the body perspective, phase and field of view at render time.</p>
 <script>
 const rows=DATA,labels=['Stowed','Equipping','Held','Raising','Viewing','Focus','Shutter','Lowering','Stowing'];
 const get=id=>document.getElementById(id),bar=get('scrub'),button=get('toggle');

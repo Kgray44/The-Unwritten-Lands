@@ -11,6 +11,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/GameInstance.h"
+#include "Camera/PlayerCameraManager.h"
 #include "GameFramework/Character.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
@@ -20,7 +21,6 @@
 #include "Kismet/GameplayStatics.h"
 #if __has_include("../../Wildlife/LivingWilds.h")
 #include "../../Wildlife/LivingWilds.h"
-#include "Camera/PlayerCameraManager.h"
 #endif
 
 namespace FieldKeyTest
@@ -49,23 +49,32 @@ static void CaptureMotion(AHorizonController* PC,int32 Index)
         MotionHandle.Reset();
         auto* Walker=Cast<ACharacter>(PC->GetPawn());
         auto* Kit=Walker ? Walker->FindComponentByClass<UFieldCamera>() : nullptr;
-        if (!Kit || !Walker->GetMesh() || PC->GetViewTarget()!=Walker ||
+        if (!Kit || !PC->PlayerCameraManager || !Walker->GetMesh() || PC->GetViewTarget()!=Walker ||
             FScreenshotRequest::IsScreenshotRequested() || GIsHighResScreenshot || GIsDumpingMovie ||
             Surface->GetSceneHDREnabled()) return;
         const FIntPoint Size=Surface->GetRenderTargetTextureSizeXY();
         if (Size.X<=0 || Size.Y<=0 || int64(Size.X)*Size.Y>1920*1080) return;
         const bool Visible=Kit->Prop && Kit->Prop->IsVisible();
-        double ErrorCm=-1.;
+        double ErrorCm=-1.,SupportCm=-1.,ButtonCm=-1.;
+        FVector At=FVector::ZeroVector;
         if (Visible && Kit->Definition)
         {
-            const FVector Grip=Kit->Prop->GetComponentTransform().TransformPosition(Kit->Definition->RightGrip);
+            const auto& Model=Kit->Prop->GetComponentTransform();
+            At=Kit->Prop->GetRelativeLocation();
+            const FVector Grip=Model.TransformPosition(Kit->Definition->RightGrip);
+            SupportCm=FVector::Dist(Model.TransformPosition(Kit->Definition->LeftGrip),
+                Walker->GetMesh()->GetSocketLocation(TEXT("hand_l")));
+            ButtonCm=FVector::Dist(Model.TransformPosition(Kit->Definition->ShutterCm),
+                Walker->GetMesh()->GetSocketLocation(TEXT("index_03_r")));
             ErrorCm=FVector::Dist(Grip,Walker->GetMesh()->GetSocketLocation(TEXT("hand_r")));
         }
         FScreenshotRequest::RequestScreenshot(false,true);
         if (FScreenshotRequest::IsScreenshotRequested())
         {
-            UE_LOG(LogTemp,Display,TEXT("FIELD_VIEWPORT i=%d leaf=%s phase=%d visible=%d wristCm=%.5f"),
-                Index,*FPaths::GetBaseFilename(FScreenshotRequest::GetFilename()),Kit->CameraPhase(),int(Visible),ErrorCm);
+            UE_LOG(LogTemp,Display,TEXT("FIELD_VIEWPORT i=%d leaf=%s phase=%d visible=%d wristCm=%.5f supportCm=%.5f buttonCm=%.5f at=%.5f,%.5f,%.5f first=%d fov=%.3f"),
+                Index,*FPaths::GetBaseFilename(FScreenshotRequest::GetFilename()),Kit->CameraPhase(),int(Visible),
+                ErrorCm,SupportCm,ButtonCm,At.X,At.Y,At.Z,int(PC->LocalWalkState().bFirstPerson),
+                double(PC->PlayerCameraManager->GetFOVAngle()));
         }
     });
 }
