@@ -10,11 +10,11 @@ from AuditFieldWalk import png_size, digest
 from CheckFieldHistogram import stats
 
 
-def subject_detail(log,folder,source,u,v):
+def subject_detail(log,folder,source,u,v,mm=120.):
     """Check the 2x tile against the stored exposure after the player turns away."""
     w,h=png_size(source)
     x,y=map(int,re.search(r"FIELD_DETAIL subject x=(\d+) y=(\d+)",log).groups())
-    tail=log.split("FIELD_LOUPE detail=1 mm=120.0")[1]
+    _,tail=log.split(f"FIELD_LOUPE detail=1 mm={mm:.1f}")
     leaf,=re.findall(r'Tracing Screenshot "(ScreenShot\d+)" taken with size:',tail)
     review=folder/(leaf+".png")
     assert not review.is_symlink() and review.resolve().parent==folder.resolve()

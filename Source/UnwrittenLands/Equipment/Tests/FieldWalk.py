@@ -244,6 +244,81 @@ def route(world,pc,pawn,kit):
         yield from walk()
         u.log(f"FIELD_FINE near={start_cm:.5f} step={after_cm:.5f} estimatedMm={blur:.6f}")
         return
+    if "-FieldSwim" in args:
+        # Use the nearest surveyed pool from the wildlife reach film.
+        # Move only the observer, while stowed. No field of view, focus,
+        # subject placement, speed or wildlife simulation overrides.
+        assert {"-FieldEdges","-FieldFlock","-FieldEvidence","-FreeGaze","-LivingWilds",
+                "-WildsAudit","-WildTravel","-RenderOffscreen"}<=set(args)
+        assert pc.local_walk_state().solo
+        land=gs.get_actor_of_class(world,u.Island)
+        wild=gs.get_actor_of_class(world,u.LivingWilds)
+        pool=min(wild.review_sites(4),key=lambda p:(p-land.get_actor_location()).length())
+        bank=pool+u.Vector(0.,-245.,0.)
+        ground=land.sample_environment(bank)
+        assert ground.valid
+        pawn.set_actor_location(u.Vector(bank.x,bank.y,ground.floor_z+113.),False,True)
+        pc.set_control_rotation(u.MathLibrary.find_look_at_rotation(pawn.get_actor_location(),pool))
+        yield 2.
+        check(0,False)
+        yield from tap("C")
+        yield .7
+        yield from tap("RightMouseButton")
+        yield 1.2
+        check(4,False)
+        # Select once, pan through zoom, then keep panning while the
+        # photograph is processed. The normal AF must find the fish.
+        for frame in range(24):
+            key("Pan",True)
+            yield 0.
+        for button,count in (("MouseScrollUp",30),("MouseScrollDown",7)):
+            if button=="MouseScrollDown":
+                key("LeftControl",True)
+                yield 0.
+            for _ in range(count):
+                for down in (True,False):
+                    key("Pan",True)
+                    key(button,down)
+                    yield 0.
+        key("LeftControl",False)
+        yield 0.
+        for take in range(3):
+            u.log(f"FIELD_SWIM begin={take}")
+            for frame in range(76):
+                key("Pan",True)
+                if frame==42:
+                    u.SystemLibrary.execute_console_command(world,"Shot",pc)
+                yield 0.
+            u.log(f"FIELD_SWIM shutter={take}")
+            key("Pan",True)
+            key("LeftMouseButton",True)
+            yield 0.
+            key("LeftMouseButton",False)
+            until=time.monotonic()+7.
+            while kit.verified_prints==take and time.monotonic()<until:
+                key("Pan",True)
+                yield 0.
+            assert kit.verified_prints==take+1
+        yield .55
+        yield from tap("PageUp")
+        until=time.monotonic()+4.
+        while not kit.has_field_preview() and time.monotonic()<until:
+            yield .05
+        assert kit.has_field_preview()
+        yield from tap("MouseScrollUp")
+        yield .25
+        yield from evidence()
+        yield from tap("PageUp")
+        assert not kit.has_field_preview()
+        yield from tap("C")
+        yield 1.
+        check(0,False)
+        restored("swim")
+        pc.set_control_rotation(u.Rotator(roll=0.,pitch=-10.,yaw=-90.))
+        yield .4
+        yield from walk()
+        u.log("FIELD_SWIM complete")
+        return
     if "-FieldFlock" in args:
         assert {"-FieldEdges","-FieldEvidence","-FreeGaze","-LivingWilds"}<=set(args)
         assert pc.local_walk_state().solo

@@ -287,6 +287,7 @@ void UFieldCamera::Release()
     AssistMeter.Invalidate();
     ManualExposure=false;
     TrackedWorld.Invalidate();
+    SubjectMotion={};
     FocusHold=RingKey=FKey();
     CloseReview();
 #if WITH_EDITOR
@@ -370,7 +371,21 @@ TOptional<FVector2D> UFieldCamera::PresentedMark(AHorizonController& PC,int32 W,
     const FVector P=View.Rotation.UnrotateVector(Current->Center-View.Location);
     const auto Point=FieldKit::SubjectRay::Project(P.X,P.Y,P.Z,Current->RadiusCm,Lens.Mm,double(W)/H,true);
     if (Point.Depth>0. && ClearSubject(PC,Current->Center))
+    {
+#if WITH_EDITOR
+        if (SubjectMotion.Active && SubjectMotion.Frame==GFrameCounter &&
+            FParse::Param(FCommandLine::Get(),TEXT("FieldSwim")))
+        {
+            const auto& Settings=View.PostProcessSettings;
+            UE_LOG(LogTemp,Display,TEXT("FIELD_SWIM_DEPTH id=%u frame=%llu mm=%.1f iris=%.3f measured=%.6f presented=%.6f lens=%.6f override=%d post=%.6f"),
+                TrackedId,GFrameCounter,Lens.Mm,Lens.FStop,SubjectMotion.Last,Point.Depth,Lens.FocusCm,
+                int(Settings.bOverride_DepthOfFieldFocalDistance && Settings.bOverride_DepthOfFieldFstop &&
+                    View.PostProcessBlendWeight==1.f && FMath::IsNearlyEqual(Settings.DepthOfFieldFstop,float(Lens.FStop),.001f)),
+                double(Settings.DepthOfFieldFocalDistance));
+        }
+#endif
         return FVector2D(Point.U,Point.V);
+    }
 #endif
     return {};
 }
@@ -484,6 +499,13 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
         DistantFocus=false;
         TrackSlot=int32(&Animal-Animals.GetData());
         NextFocus=SampleTime+.06;
+        if (!Explicit && Definition->bFollowSubjectMotion)
+        {
+            Lens.FocusCm=SubjectMotion.Measure(Point.Depth,Animal.RadiusCm,Lens.FocusRange().NearCm,
+                GetWorld()->GetDeltaSeconds(),GFrameCounter,Retained && !TrackWindow.Waiting);
+            if (SubjectMotion.Active) NextFocus=SampleTime;
+        }
+        else SubjectMotion={};
 #if WITH_EDITOR
         if (FParse::Param(FCommandLine::Get(),TEXT("FieldFlock")))
             UE_LOG(LogTemp,Display,TEXT("FIELD_SUBJECT species=%s id=%u retained=%d cm=%.2f u=%.5f v=%.5f"),
@@ -511,12 +533,15 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
                 // sample depth or draw a bracket through the obstacle.
                 if (!Explicit && TrackWindow.Obscured(SampleTime))
                 {
+                    if (SubjectMotion.Active) Lens.FocusCm=SubjectMotion.Last;
+                    SubjectMotion={};
                     NextFocus=TrackWindow.Retry(SampleTime);
                     return;
                 }
             }
         }
         TrackedWorld.Invalidate();
+        SubjectMotion={};
     }
 #endif
     const double Surface=CentreSurface(PC);

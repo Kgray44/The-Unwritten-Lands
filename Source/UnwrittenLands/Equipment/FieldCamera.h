@@ -108,6 +108,9 @@ public:
     UPROPERTY(EditAnywhere, Category="Controls") FKey Shutter = EKeys::LeftMouseButton;
     UPROPERTY(EditAnywhere, Category="Controls") bool bAllowAirborne = true;
     UPROPERTY(EditAnywhere, Category="Controls") bool bAllowAutofocus = true;
+    // Advance shallow wildlife focus by at most one frame of consistent visible motion.
+    UPROPERTY(EditAnywhere, Category="Controls", meta=(EditCondition="bAllowAutofocus"))
+    bool bFollowSubjectMotion = true;
     UPROPERTY(EditAnywhere, Category="Controls") bool bToggleRaise = true;
 };
 
@@ -289,6 +292,7 @@ private:
     uint32 TrackedId=0;
     int32 TrackSlot=INDEX_NONE;
     FieldKit::SubjectWindow TrackWindow;
+    FieldKit::FocusMotion SubjectMotion;
     FieldKit::RingMeter AssistMeter;
     double AssistCm=0.;
     FVector AssistOrigin=FVector::ZeroVector,AssistDirection=FVector::ZeroVector;

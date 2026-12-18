@@ -9,6 +9,41 @@ int main()
 {
     using namespace FieldKit;
     {
+        FocusMotion M;
+        auto Measure=[&](int I,double Depth,double Dt=.02,bool Same=true) {
+            return M.Measure(Depth,8.,Depth-2.,Dt,I,Same);
+        };
+        assert(Measure(1,200.)==200. && M.Active);
+        assert(Measure(2,198.)==198.);
+        assert(Measure(3,196.,.03)==193.);
+        assert(Measure(4,193.,.02)==191.);
+        assert(Measure(5,195.)==195.); // reversal
+        assert(Measure(6,195.)==195.); // stationary
+        assert(Measure(7,196.)==196.);
+        assert(Measure(8,197.,.02,false)==197.); // changed target or manual lock
+        assert(Measure(9,198.)==198.);
+        assert(Measure(11,200.)==200.); // missing frame
+        assert(Measure(12,201.)==201.);
+        assert(Measure(13,202.,.09)==202. && !M.Active);
+        assert(M.Measure(4900.,8.,4300.,.02,14,true)==4900. && !M.Active);
+        assert(Measure(15,300.)==300.);
+        assert(Measure(16,299.)==299.);
+        assert(Measure(17,298.,.004)==298.);
+        assert(Measure(18,297.,.004)==297.);
+        assert(M.Measure(296.,.6,295.,.004,19,true)==295.4);
+        assert(Measure(20,30.)==30.);
+        assert(Measure(21,32.)==32.);
+        assert(Measure(22,34.)==35.36);
+        assert(Measure(23,32.)==32.);
+        assert(Measure(24,30.)==30.);
+        assert(Measure(25,31.,std::numeric_limits<double>::quiet_NaN())==31. && !M.Active);
+        assert(Measure(26,200.)==200.);
+        assert(Measure(27,213.)==213.);
+        assert(Measure(28,224.)==224.); // previous jump too fast
+        assert(Measure(29,225.)==225.);
+        assert(Measure(30,225.9)==225.9); // comfortably inside depth of field
+    }
+    {
         struct Direction { double X,Y,Z; };
         struct Old {};
         struct New

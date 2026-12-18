@@ -67,15 +67,17 @@ static void Send(const TArray<FString>& Args,UWorld* World)
         auto* Wildlife=World->GetSubsystem<UWildlifeWorld>();
         if (!Wildlife || !PC->PlayerCameraManager) return;
         const FVector Eye=PC->PlayerCameraManager->GetCameraLocation();
-        double Best=22000.;
+        const bool Swimming=FParse::Param(FCommandLine::Get(),TEXT("FieldSwim"));
+        const FName Kind(Swimming ? TEXT("Stream trout") : TEXT("Silver gull"));
+        double Best=Swimming ? 750. : 22000.;
         uint32 Selected=0;
         FVector Aim=FVector::ZeroVector;
         for (const FWildSubject& Bird : Wildlife->Subjects())
         {
-            if (Bird.Species!=FName(TEXT("Silver gull")) || (Take.Get()==World && Bird.Id!=BirdId)) continue;
+            if (Bird.Species!=Kind || (Take.Get()==World && Bird.Id!=BirdId)) continue;
             const FVector Vector=Bird.Center-Eye;
             const double Distance=Vector.Size();
-            if (Distance>=Best || Distance<300. || (Take.Get()!=World && Vector.X<=0.)) continue;
+            if (Distance>=Best || Distance<(Swimming ? 100. : 300.) || (!Swimming && Take.Get()!=World && Vector.X<=0.)) continue;
             if (World->LineTraceTestByChannel(Eye,Bird.Center,ECC_Visibility,
                 FCollisionQueryParams(SCENE_QUERY_STAT(FieldPan),true,PC->GetPawn()))) continue;
             Best=Distance;
