@@ -28,14 +28,21 @@ def crop(name):
         return np.array(image.crop((768,437,1280,843)).convert("RGB"))
 
 
-def compare(a,b):
+def compare(a,b,*,bend_only=False):
     old,new=shots(a),shots(b)
     if any(first[0]!=second[0] for first,second in zip(old,new,strict=True)):
         raise ValueError("Changed camera or time")
     for marker in ["GENESIS_FLECK id=", "GENESIS_FOAM_BATCH "] + (
             ["GENESIS_RIBBON t="] if "-StraightFoam" not in a else []):
         def records(text):
-            return re.findall(re.escape(marker)+r"([^\r\n]+)",text)
+            rows=re.findall(re.escape(marker)+r"([^\r\n]+)",text)
+            if bend_only:
+                # Restrict the claim to the film itself, with a margin on
+                # either side. A whole-route check still requires all rows.
+                rows=[row for row in rows if 17.<=float(re.search(r"\bt=([0-9.]+)",marker+row)[1])<=19.2]
+                if len(rows)<120:
+                    raise ValueError("Incomplete bend evidence")
+            return rows
         reference=records(a)
         if not reference or reference!=records(b):
             raise ValueError("Changed simulation or budget at "+marker)
@@ -50,4 +57,7 @@ def compare(a,b):
 
 
 if __name__=="__main__":
-    compare(*(Path(p).read_text(errors="replace") for p in sys.argv[1:]))
+    frames=sys.argv[1:2]==["--bend-only"]
+    if frames:
+        print("Bend only, 17.0 to 19.2 s. No full-route comparison.")
+    compare(*(Path(p).read_text(errors="replace") for p in sys.argv[2 if frames else 1:]),bend_only=frames)

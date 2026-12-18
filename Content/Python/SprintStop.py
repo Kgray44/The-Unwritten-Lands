@@ -21,6 +21,34 @@ walker = None
 frame = 0
 speed_peak = pinned = 0
 minimum = math.inf
+jumping = False
+air = 0
+
+
+def check_mouth(world):
+    # Windward v7, before moving the explorer onto the disposable board.
+    island = gs.get_actor_of_class(world, u.Island)
+    assert abs(island.get_editor_property("boot_trail_opacity")-.8)<1.e-6
+    path = island.trace_creek_course()
+    assert len(path)>4
+    end = path[-1]
+    along = end-path[-4]
+    along.z=0.
+    along=along/along.length()
+    peak = 0.
+    wet = 0
+    for i in range(-4,33):
+        state=island.sample_environment(end+along*(50.*i))
+        coast=state.water.valid and not state.water.is_creek
+        assert state.has_coastal_drift==coast
+        if coast:
+            wet+=1
+            v=state.coastal_drift_mps
+            speed=math.hypot(v.x,v.y)
+            assert speed<=.48001 and v.x*along.x+v.y*along.y>=speed-.0001
+            peak=max(peak,speed)
+    assert peak>0.,wet
+    u.log(f"GENESIS_OUTLET_DRIFT PASS coast={wet} peak_mps={peak:.5f}")
 
 
 def finish(status):
@@ -33,7 +61,7 @@ def finish(status):
 
 
 def tick(dt):
-    global last, walker, frame, minimum, pinned, speed_peak
+    global last, walker, frame, minimum, pinned, speed_peak, jumping, air
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() >= deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -65,6 +93,7 @@ def tick(dt):
             for cls in (u.ExplorerGear, u.ExplorerWardrobe, u.ExplorerMotion):
                 assert pawn.get_component_by_class(cls), cls
             u.log("GENESIS_SPRINT_FITTED FreeGaze gear wardrobe motion")
+            check_mouth(world)
             walls = [a for a in gs.get_all_actors_of_class(world,u.StaticMeshActor)
                      if (a.get_actor_location()-u.Vector(-160.,18000.,16150.)).length()<.1]
             assert len(walls)==1
@@ -80,6 +109,8 @@ def tick(dt):
         assert walker==pawn and pc.get_view_target()==pawn
         if frame in (65,66,260,261):
             cmd("Input."+{65:"+key W",66:"+key LeftShift",260:"-key W",261:"-key LeftShift"}[frame])
+        if jumping and frame in (166,170):
+            cmd("Input."+("+" if frame==166 else "-")+"key SpaceBar")
         if frame>=55:
             assert pc.local_walk_state().first_person
             pos = pawn.get_actor_location()
@@ -87,7 +118,9 @@ def tick(dt):
             speed_peak = max(speed_peak,speed)
             radius = pawn.capsule_component.get_scaled_capsule_radius()
             gap = pos.x+140.-radius
-            assert abs(pos.y-18000.)<1. and gap>-.2 and 16000.<pos.z<16250.
+            assert abs(pos.y-18000.)<1. and gap>-.2 and 16000.<pos.z<16295.
+            if jumping and pos.z>16115.:
+                air+=1
             if gap<1. and speed<1. and frame<260:
                 pinned+=1
                 if pinned in (1,12,24):
@@ -102,6 +135,14 @@ def tick(dt):
             minimum=min(minimum,clearance)
             if frame==285:
                 assert pinned>=24 and speed_peak>550. and gap<1., (pinned,speed_peak,gap)
+                if not jumping:
+                    u.log(f"GENESIS_STOP_GROUND PASS peak={speed_peak:.3f} pinned={pinned} min_cm={minimum:.3f}")
+                    jumping=True
+                    frame=pinned=speed_peak=0
+                    pawn.set_actor_location_and_rotation(u.Vector(1320.,18000.,16100.),u.Rotator(yaw=180.),False,True)
+                    return
+                assert air>=10 and pawn.character_movement.is_moving_on_ground(), air
+                u.log(f"GENESIS_STOP_JUMP PASS airborne={air}")
                 finish("PASS")
                 return
         frame+=1

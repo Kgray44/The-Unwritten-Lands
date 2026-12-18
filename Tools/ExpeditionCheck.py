@@ -18,7 +18,8 @@ def checked(data, tokens):
 def wall(data):
     checked(data, ["-SprintStop", "-GazeSteps", "-FreeGaze", "GENESIS_OUTFIT Wren Ridge Welt",
                    "GENESIS_SPRINT_FITTED FreeGaze gear wardrobe motion", "GAZE_STRIDE v8 profile=full",
-                   "GAZE_PROBE full PASS", "GENESIS_VIEW first=1", "LogExit: Exiting"])
+                   "GAZE_PROBE full PASS", "GENESIS_VIEW first=1", "LogExit: Exiting",
+                   "GENESIS_STOP_GROUND PASS", "GENESIS_STOP_JUMP PASS", "GENESIS_OUTLET_DRIFT PASS"])
     rows = re.findall(r"GENESIS_SPRINT_STOP PASS frame=285 peak=([\d.]+) pinned=(\d+) min_cm=([\d.]+)", data)
     if len(rows) != 1 or data.count("GENESIS_SPRINT_STOP ") != 1:
         raise ValueError("Incomplete clearance check")
