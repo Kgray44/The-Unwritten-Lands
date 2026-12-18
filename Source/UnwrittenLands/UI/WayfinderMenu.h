@@ -22,6 +22,7 @@ struct FFieldRow
     TFunction<void(int32)> Change;
     FString Hint;
     TFunction<FText()> Check;
+    bool RequiresConsent=false;
 };
 
 class FWayfinderSession
@@ -55,7 +56,7 @@ class SWayfinderMenu : public SCompoundWidget
 public:
     SLATE_BEGIN_ARGS(SWayfinderMenu) {}
     SLATE_END_ARGS()
-    void Construct(const FArguments& Args, TSharedRef<FWayfinderSession> InSession);
+    void Construct(const FArguments& Args, TSharedRef<FWayfinderSession> InSession, bool Direct);
     bool SupportsKeyboardFocus() const override { return true; }
     FReply OnKeyDown(const FGeometry& Layout, const FKeyEvent& Event) override;
     FReply OnPreviewKeyDown(const FGeometry& Layout, const FKeyEvent& Event) override;
@@ -66,7 +67,6 @@ public:
     void Choose(int32 Index);
     void Step(int32 Direction);
     void FocusRow(int32 Index);
-    void BeginActions(bool Direct);
 #if WITH_EDITOR
     bool HasReviewFocus(int32 Index) const;
 #endif
@@ -94,6 +94,7 @@ private:
     void Ask(FString Prompt, FString Yes, TFunction<void()> Action);
     void BuildPage();
     void OfferActions();
+    void BeginActions();
     void ActionsPage();
     void ActionHint();
     void ActionResult(bool Sent);

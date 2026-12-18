@@ -71,6 +71,11 @@ void AWayfinderHUD::TryFrontDoor()
 
 void AWayfinderHUD::OpenFieldMenu()
 {
+    OpenBook(false);
+}
+
+void AWayfinderHUD::OpenBook(bool Direct)
+{
     if (Menu || !Session || !Session->PC.IsValid() || !Player.IsValid() || !Viewport.IsValid()) return;
     GetWorldTimerManager().ClearTimer(ArrivalTimer);
     AHorizonController* PC = Session->PC.Get();
@@ -81,12 +86,12 @@ void AWayfinderHUD::OpenFieldMenu()
         return;
     }
     HadCursor = PC->bShowMouseCursor;
-    if (!Session->FrontDoor && PC->GetNetMode() == NM_Standalone && !PC->IsPaused())
+    if (!Direct && !Session->FrontDoor && PC->GetNetMode() == NM_Standalone && !PC->IsPaused())
         OwnPause = PC->SetPause(true);
     PC->ReleaseMenuSprint();
     if (PC->PlayerInput) PC->PlayerInput->FlushPressedKeys();
     if (Session->Performance) Session->MarkPerformance(false,true);
-    SAssignNew(Menu, SWayfinderMenu, Session.ToSharedRef());
+    SAssignNew(Menu, SWayfinderMenu, Session.ToSharedRef(), Direct);
     Viewport->AddViewportWidgetForPlayer(Player.Get(), Menu.ToSharedRef(), 120);
     PC->SetShowMouseCursor(true);
     PC->SetInputMode(FInputModeUIOnly().SetWidgetToFocus(Menu).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));

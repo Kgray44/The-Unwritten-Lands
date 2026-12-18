@@ -7,6 +7,9 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Widgets/Text/STextBlock.h"
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#endif
 
 namespace WayfinderPrints
 {
@@ -39,7 +42,18 @@ static bool Write(const FString& Path,TConstArrayView64<uint8> Bytes,bool Replac
     auto& Files=IFileManager::Get();
     if (Bytes.IsEmpty() || !Files.MakeDirectory(*FPaths::GetPath(Path),true)) return false;
     const FString Temp=Path+TEXT(".")+FGuid::NewGuid().ToString()+TEXT(".part");
-    if (FFileHelper::SaveArrayToFile(Bytes,*Temp) && Files.Move(*Path,*Temp,Replace)) return true;
+    if (FFileHelper::SaveArrayToFile(Bytes,*Temp))
+    {
+#if PLATFORM_WINDOWS
+        // Both paths are in the same private directory. Generic Move with
+        // replacement first deletes the destination, even if rename fails.
+        const FString From=Files.ConvertToAbsolutePathForExternalAppForWrite(*Temp);
+        const FString To=Files.ConvertToAbsolutePathForExternalAppForWrite(*Path);
+        if (::MoveFileExW(*From,*To,Replace ? MOVEFILE_REPLACE_EXISTING : 0)) return true;
+#else
+        if (Files.Move(*Path,*Temp,Replace,false,false,true)) return true;
+#endif
+    }
     Files.Delete(*Temp);
     return false;
 }
@@ -85,7 +99,7 @@ void AWayfinderHUD::RememberPrint(const FFieldPrint& Print)
     if (!Session || !Session->Preferences.IsValid() || !WayfinderPrints::Numeric(Print.Filename)) return;
     auto Data=Print.PackDetails();
     if (Data.IsEmpty()) return;
-    const FString File=WayfinderPrints::Folder(Session->Preferences.Get())/(LexToString(Print.ImageHash)+TEXT(".lens"));
+    const FString File=WayfinderPrints::Folder(Session->Preferences.Get())/(Print.Filename+TEXT(".")+LexToString(Print.ImageHash)+TEXT(".lens"));
     Async(EAsyncExecution::ThreadPool,[File,Data=MoveTemp(Data)]{
         if (!IFileManager::Get().FileExists(*File) && !WayfinderPrints::Write(File,Data))
             UE_LOG(LogTemp,Warning,TEXT("Wayfinder could not store private lens information."));
@@ -177,7 +191,7 @@ void SWayfinderMenu::ReadPrintInfo(TConstArrayView<uint8> Bytes)
     if (!Book.Print)
     {
         TArray<uint8> Packed;
-        const FString File=WayfinderPrints::Folder(Session->Preferences.Get())/(LexToString(Book.Hash)+TEXT(".lens"));
+        const FString File=WayfinderPrints::Folder(Session->Preferences.Get())/(SelectedPrint+TEXT(".")+LexToString(Book.Hash)+TEXT(".lens"));
         if (WayfinderPrints::Read(File,Packed,512))
             Book.Print=FFieldPrint::ReadDetails(SelectedPrint,Book.Hash,Packed);
     }
@@ -287,7 +301,10 @@ void SWayfinderMenu::Album()
     }
     if (Book.Writable)
         Choice(TEXT("Collection"),[this](int32 D){
-            AlbumFilter=(AlbumFilter+D+5)%5; PrintOffset=0; Show(Page);
+            AlbumFilter=(AlbumFilter+D+5)%5;
+            PrintOffset=0;
+            Show(Page);
+            FocusRow(Rows.IndexOfByPredicate([](const FFieldRow& Row){return !!Row.Change;}));
         },AlbumFilter==0 ? FString(TEXT("All photographs")) : AlbumFilter==1 ? FString(TEXT("Favorites")) : Group(AlbumFilter-1));
     if (PrintOffset) Add(TEXT("Newer photographs"),[this]{ PrintOffset-=5; Show(Page); });
     if (PrintOffset+5<Entries.Num()) Add(TEXT("Older photographs"),[this]{ PrintOffset+=5; Show(Page); });

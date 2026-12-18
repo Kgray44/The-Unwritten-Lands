@@ -238,9 +238,13 @@ void SWayfinderMenu::Compose()
         ];
     }
     Rule();
+    // Keep the book still as the focused row's help wraps or a probe changes.
+    const bool LiveHint=Page==EFieldPage::Home || Page==EFieldPage::Actions || Page==EFieldPage::Invite ||
+        Page==EFieldPage::Together || Page==EFieldPage::Print || Page==EFieldPage::Settings;
     Book->AddSlot().AutoHeight().Padding(0,6,0,0)
-    [ SAssignNew(Description, STextBlock).Text(FText::FromString(Detail)).WrapTextAt(452).LineHeightPercentage(1.14f)
-        .Font(Type("Regular",14)).ColorAndOpacity(Ivory) ];
+    [ SNew(SBox).MinDesiredHeight(LiveHint ? 80.f : 0.f)
+        [ SAssignNew(Description, STextBlock).Text(FText::FromString(Detail)).WrapTextAt(452).LineHeightPercentage(1.14f)
+            .Font(Type("Regular",14)).ColorAndOpacity(Ivory) ] ];
     Book->AddSlot().AutoHeight().Padding(0,22,0,0)
     [ SNew(STextBlock).Text(FText::FromString(Rows.ContainsByPredicate([](const FFieldRow& R){ return !!R.Change; }) ?
         TEXT("↑ ↓  Move     ← →  Adjust     Enter / A  Select     Esc / B  Back") :

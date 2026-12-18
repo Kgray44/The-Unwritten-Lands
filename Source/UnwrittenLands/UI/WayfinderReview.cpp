@@ -17,6 +17,39 @@
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/SpringArmComponent.h"
 
+// Drive each local PIE owner's Slate rows independently without changing
+// desktop focus or relying on the editor's assignment of keyboard user zero.
+bool AWayfinderHUD::ReviewFieldChoice(const FString& Label)
+{
+    if (!GetWorld() || GetWorld()->WorldType!=EWorldType::PIE || !Session || !Session->PC.IsValid() ||
+        !Session->PC->IsLocalController() || GetNetMode()==NM_Standalone ||
+        !FParse::Param(FCommandLine::Get(),TEXT("WayfinderPair")) ||
+        !FParse::Param(FCommandLine::Get(),TEXT("CompanionTest")) ||
+        !FParse::Param(FCommandLine::Get(),TEXT("unattended")) ||
+        !FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))) return false;
+    if (Label==TEXT("Open"))
+    {
+        if (Menu) return false;
+        OpenFieldActions();
+        return Menu && Menu->Page==EFieldPage::Actions && !Session->PC->IsPaused();
+    }
+    if (!Menu || !Menu->Rows.IsValidIndex(Menu->Focus)) return false;
+    if (Label==TEXT("Check safe focus"))
+        return Menu->Rows[Menu->Focus].Label==TEXT("Back") &&
+            Menu->Rows.ContainsByPredicate([](const FFieldRow& Row){ return Row.RequiresConsent; });
+    for (int32 I=0;I<Menu->Rows.Num();++I)
+    {
+        const auto& Row=Menu->Rows[Menu->Focus];
+        if ((Label==TEXT("Together") ? Row.Value : Row.Label)==Label)
+        {
+            Menu->Choose(Menu->Focus);
+            return true;
+        }
+        Menu->Step(1);
+    }
+    return false;
+}
+
 void AWayfinderHUD::StartReview()
 {
     FString Dir;
@@ -161,7 +194,8 @@ bool AWayfinderHUD::ReviewStep(float)
                 if (PC->BoundKey(EKeys::E)!=EKeys::Q || Session->Preferences->Options.Master!=95 ||
                     !Session->Preferences->Options.HighContrast || !Go(TEXT("The Explorer’s Journal")) ||
                     !Go(TEXT("Photographs")) || !Go(TEXT("Collection")) ||
-                    !At(EFieldPage::Album) || Menu->Rows.Num()!=3 || Menu->Rows[0].Value!=TEXT("★   Landscapes")) return Fail();
+                    !Focused(EFieldPage::Album,TEXT("Collection")) || Menu->Rows.Num()!=3 || Menu->Rows[0].Value!=TEXT("★   Landscapes")) return Fail();
+                Key(EKeys::Up);
                 ReviewIndex=40;
             }
             else
@@ -173,7 +207,6 @@ bool AWayfinderHUD::ReviewStep(float)
             }
             break;
         case 1:
-            Shot(TEXT("Travel"));
             Key(EKeys::Escape); Key(EKeys::Escape);
             if (!Go(TEXT("Audio")) || !Focused(EFieldPage::Audio,TEXT("Master volume"))) return Fail();
             Key(EKeys::Left);
@@ -296,7 +329,13 @@ bool AWayfinderHUD::ReviewStep(float)
         case 36: Shot(TEXT("Exported")); break;
         case 37:
             Key(EKeys::Escape);
-            if (!Go(TEXT("Collection")) || !Menu->HasReviewFocus(0) || Menu->Rows[0].Value!=TEXT("★   Landscapes")) return Fail();
+            if (!Go(TEXT("Collection")) || !Focused(EFieldPage::Album,TEXT("Collection")) ||
+                Menu->Rows[0].Value!=TEXT("★   Landscapes")) return Fail();
+            Key(EKeys::Right);
+            if (!Focused(EFieldPage::Album,TEXT("Collection")) || Menu->Rows[Menu->Focus].Value!=TEXT("Landscapes")) return Fail();
+            Key(EKeys::Left);
+            Key(EKeys::Up);
+            if (!Menu->HasReviewFocus(0)) return Fail();
             break;
         case 38: Shot(TEXT("Favorites")); break;
         case 39:

@@ -66,8 +66,7 @@ static FExplorerGestureState Read(ACharacter* Walker)
 void AWayfinderHUD::OpenFieldActions()
 {
     if (Menu || !Session || Session->FrontDoor || !Session->IsReady() || Session->PC->LocalWalkState().bShowcase) return;
-    OpenFieldMenu();
-    if (Menu) Menu->BeginActions(true);
+    OpenBook(true);
 }
 
 void AWayfinderHUD::CheckInvitation()
@@ -95,15 +94,15 @@ void SWayfinderMenu::OfferActions()
         (Walker->FindComponentByClass<UExplorerHands>() || Walker->FindComponentByClass<UFieldCamera>()))
     {
         const bool Invited=FieldActions::Read(Walker).Gesture==EExplorerGesture::Invited;
-        Add(TEXT("Field actions"),[this]{ BeginActions(false); },
+        Add(TEXT("Field actions"),[this]{ BeginActions(); },
             Invited ? FString(TEXT("Invitation")) : FieldActions::Shortcut(PC));
         Rows.Last().Hint=TEXT("Gesture, sit down or respond to a nearby explorer. The world keeps moving here.");
     }
 }
 
-void SWayfinderMenu::BeginActions(bool Direct)
+void SWayfinderMenu::BeginActions()
 {
-    DirectActions=Direct;
+    DirectActions=false;
     ActionParent=Page;
     ParentRow=Focus;
     // Let a moving explorer settle naturally before checking the ground.
@@ -207,6 +206,7 @@ void SWayfinderMenu::ActionsPage()
             Add(TEXT("Accept invitation"),[this,Hands,Kind,Peer,Ticket]{
                 ActionResult(Hands.IsValid() && Peer.IsValid() && Hands->AgreePair(Kind,Peer.Get(),Ticket));
             });
+            Rows.Last().RequiresConsent=true;
         }
         if (Ticket.IsValid())
             Add(Incoming ? TEXT("Decline") : Outgoing ? TEXT("Withdraw invitation") :

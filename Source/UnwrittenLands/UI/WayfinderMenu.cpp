@@ -5,10 +5,11 @@
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Text/STextBlock.h"
 
-void SWayfinderMenu::Construct(const FArguments&, TSharedRef<FWayfinderSession> InSession)
+void SWayfinderMenu::Construct(const FArguments&, TSharedRef<FWayfinderSession> InSession, bool Direct)
 {
     Session = InSession;
-    Show(EFieldPage::Home);
+    DirectActions=Direct;
+    Show(Direct ? EFieldPage::Actions : EFieldPage::Home);
     if (!Session->Preferences->Options.ReducedMotion && Session->HUD->RevealSeconds > 0.f)
     {
         SetRenderOpacity(.35f);
@@ -72,6 +73,9 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     Detail.Reset();
     Kicker = TEXT("WINDWARD     /     ") + Session->SessionLabel();
     BuildPage();
+    // Never inherit the index of an unrelated action as consent.
+    if (Page==EFieldPage::Actions && Rows.ContainsByPredicate([](const FFieldRow& Row){return Row.RequiresConsent;}))
+        Preferred=Rows.Num()-1;
     Focus = INDEX_NONE;
     Compose();
     Building = false;

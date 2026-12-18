@@ -38,6 +38,10 @@ class InputTests(unittest.TestCase):
             audit.check_input(marked, "bindings", "bindings", require_focus=True)
         restored = marked.replace("step=3 page=15 focus=0", "step=3 page=15 focus=4")
         self.assertTrue(audit.check_input(restored, "bindings", "bindings", require_focus=True))
+        with self.assertRaisesRegex(ValueError, "field guide"):
+            audit.check_input(restored, "bindings", "bindings", True, free_gaze=True)
+        trial = restored.replace("step=3 page=15 focus=4", "step=3 page=15 focus=5")
+        self.assertTrue(audit.check_input(trial, "bindings", "bindings", True, free_gaze=True))
 
     def test_keyboard_return_from_second_photo(self):
         pages = [0, 21, 21, 21, 21, 8, 8, 7, 7, 9, 9, 17, 18, 25, 25, 26, 26, 25, 23, 21, 21,

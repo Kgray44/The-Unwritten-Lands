@@ -38,6 +38,10 @@ public:
     UFUNCTION(BlueprintPure, Category="Wayfinder")
     bool IsFieldMenuOpen() const { return Menu.IsValid(); }
     void Viewfinder(bool Active);
+#if WITH_EDITOR
+    UFUNCTION(BlueprintCallable, Category="Wayfinder|Review")
+    bool ReviewFieldChoice(const FString& Label);
+#endif
 
     virtual void BeginPlay() override;
     virtual void DrawHUD() override;
@@ -51,6 +55,7 @@ private:
     bool OwnPause = false;
     bool ResumePause = false;
     void TryFrontDoor();
+    void OpenBook(bool Direct);
     void PossessionChanged(APawn*);
     void ReleaseMenu(bool RestoreFocus);
     FTimerHandle ArrivalTimer;
