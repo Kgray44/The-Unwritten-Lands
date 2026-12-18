@@ -63,7 +63,13 @@ Use measured bottlenecks to prioritize shader/PSO preparation, streaming, synchr
 
 For each substantial change, the specialist returns base/head, owned paths, intended player effect, actual implementation/activation/config, dependency and interface revisions, evidence modes and assertions, comparisons, uncertainty, regressions, explicit limitations, rollback and next action. Core checks current head and combined route, keeps existing verified functionality, queues coherent checkpoints without blocking, verifies package/launcher before announcing delivery, preserves latest good package and four-slot limit. If scarce hardware, restricted asset, or dependency prevents full qualification, label the result and continue independent work. Do not promote an unverified package or block unrelated progress. Protect player priority, existing leases and disk floors; no extra destructive cleanup or disruptive testing authorization.
 
-Every substantial integrated delivery includes this compact section in the existing status/handoff record (not another redundant report):
+For every completed build, Genesis Core posts a separate overview in chat as soon as the result is verified. Name the build, revision and publication state, then link the checked launcher when playable. Use the existing status record for the supporting detail.
+
+1. Under **WHAT YOU WILL NOTICE IN THE GAME**, use short bullets with bold feature names. Give the location, actual controls, expected result and any important caveat.
+2. Summarize the checks that passed or failed and state where they ran. Include counts when measured. Link the real gameplay recording and before-and-after comparisons separately, labeling editor and packaged evidence. Say what is missing if either is unavailable.
+3. Under **Continuing development**, name the work still in progress, the most useful measured result where available and what remains to verify before ordinary play.
+
+Keep these details in the handoff record for each build.
 
 ### WHAT YOU WILL NOTICE IN THE GAME
 - **Build / revision / activation:** actual published build and SHA or explicit pending state; default, opt-in, editor-only or inaccessible; current launcher proof.
