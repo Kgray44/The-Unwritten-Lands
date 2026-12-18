@@ -171,7 +171,7 @@ void AIngenuityPlayer::Review()
                 if (A.Rows[I].Value!=B.Rows[I].Value) Failed=true;
         }
     }
-    if (Frame>=20 && Frame<=1052 && Frame%4==0 &&
+    if (Frame>=20 && Frame<=1052 && Frame%2==0 &&
         FParse::Param(FCommandLine::Get(),TEXT("IngenuityMotion")) &&
         !FScreenshotRequest::IsScreenshotRequested())
     {

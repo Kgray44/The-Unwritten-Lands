@@ -117,6 +117,10 @@ void AIngenuityBench::Tick(float Seconds)
         Rig.Wind=false;
         Rig.Gate=0;
         Rig.Mode=Ingenuity::Lift;
+        // The mount cannot vouch for any of the unprocessed interval.
+        // Advance that interval at rest with the gate isolated. Keeping
+        // whole steps in a non-ticking machine would lock all controls.
+        Rig.Advance(0.);
         ++Revision;
         WindMps=-1.;
         UpdateSchedule();
@@ -245,8 +249,8 @@ void AIngenuityBench::MakeParts()
     Stage=2;
     Piece({30,-65,55},{20,22,106},Wood);
     Piece({0,-65,105},{15,15,94},Iron,true,AlongX);
-    Piece({0,-114,109},{12,12,82},Brass,true);
-    Stream=Piece({-7,-114,109},{3,11,82},Water);
+    Piece({0,-120,109},{12,12,82},Brass,true);
+    Stream=Piece({-7,-120,109},{3,11,82},Water);
     Piece({16,-114,65},{48,15,6},Brass);
     for (int Side : {-1,1}) Piece({16,-114.+Side*8,69},{48,3,10},Iron);
     Wheel=Pivot({0,-65,105});

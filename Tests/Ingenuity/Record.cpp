@@ -81,5 +81,10 @@ int main()
     M.Gate=5;
     Check(!Encode(Restored,{},Structure,Again) && !Encode(Restored,World,{},Again) &&
           !Encode(M,World,Structure,Again) && Again==Control,"no mutation on encode failure");
+    Machine Isolated;
+    Isolated.Debt=.4;
+    Check(!Encode(Isolated,World,Structure,Again) && Again==Control,"inert pending work rejected");
+    Check(Isolated.Advance(0.) && Isolated.Debt==0. && Isolated.Command(Action::Snap),
+          "isolated rest settles a pending interval without locking controls");
     std::puts("PASS 136 bytes, 1088 one-bit corruptions, identity, schema, bounds and exact continuation");
 }

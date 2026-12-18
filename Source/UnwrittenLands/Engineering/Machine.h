@@ -50,7 +50,7 @@ struct Machine
             std::abs(Tanks.UpperM3+Tanks.LowerM3-1.)<1.e-9 &&
             Cell.StoredJ>=0. && Cell.StoredJ<=BatteryCapacityJ &&
             Speed>=0. && Speed<=MaxSpeed && Height>=0. && Height<=Top &&
-            Angle>=0. && Angle<1.e10 && Debt>=0. && Debt<=3600. &&
+            Angle>=0. && Angle<1.e10 && Debt>=0. && Debt<=3600. && (!Quiet() || Debt<Step) &&
             LostJ>=0. && LightJ>=0. && WindJ>=0. && WindJ<1.e10 &&
             std::abs(ResidualJ())<1.e-5+WindJ*1.e-9;
     }
