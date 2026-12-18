@@ -43,11 +43,22 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Stride", meta=(ClampMin="0", ClampMax="1"))
     float FingerEase = 0.f;
     float HandRelease = 0.f;
-    // Hill boot rest geometry only. Requires the cosmetic post-pose layer.
+    // Cosmetic only. Keep the authored motion outside confirmed support.
+    UPROPERTY(EditAnywhere, Category="Footing")
+    bool bPlantFeet = true;
+    UPROPERTY(EditAnywhere, Category="Footing", meta=(ClampMin="0", ClampMax="10", Units="cm"))
+    float MaxFootLockCm = 8.f;
+    // Historical resting-only comparison for Hill boots.
     UPROPERTY(EditDefaultsOnly, Category="Footing")
     bool bFitStandingBoots = false;
     UPROPERTY(BlueprintReadOnly, Transient, Category="Footing")
     int32 SoleChecks = 0;
+    // Cumulative left/right counts for editor and motion reviews. These
+    // are independent of the step events consumed by audio and gear.
+    UPROPERTY(BlueprintReadOnly, Transient, Category="Footing")
+    FIntPoint BootProbes = FIntPoint::ZeroValue;
+    UPROPERTY(BlueprintReadOnly, Transient, Category="Footing")
+    FIntPoint BootPlants = FIntPoint::ZeroValue;
     UPROPERTY(BlueprintReadOnly, Category="Motion")
     float TorsoPitch = 0.f;
     UPROPERTY(BlueprintReadOnly, Category="Motion")

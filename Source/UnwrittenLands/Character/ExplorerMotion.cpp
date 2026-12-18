@@ -23,6 +23,7 @@ void UExplorerMotion::BeginPlay()
         SetComponentTickEnabled(false);
         return;
     }
+    if (FParse::Param(FCommandLine::Get(),TEXT("ExplorerStockFeet"))) bPlantFeet=false;
     Mesh = Walker->GetMesh();
     AddTickPrerequisiteComponent(Mesh.Get());
 }
@@ -117,8 +118,8 @@ void UExplorerMotion::TickComponent(float Delta, ELevelTick Type, FActorComponen
         bScaled = AppliedRate != 1.f;
     }
 
-    // Existing Control Rig owns IK. Sample the evaluated ball joints over the
-    // current walkable plane, never move the capsule or run another IK solver.
+    // Sample the final pose over the movement floor. The local leg layer
+    // never emits events or alters authoritative movement.
     if (!Supported || Speed < 40.f || !Visible || Mesh->GetPredictedLODLevel() > 1)
     {
         LeftPlant = {};

@@ -10,6 +10,9 @@ args = set(u.SystemLibrary.get_command_line().split())
 assert {"-Embodiment","-ExplorerCourse","-ExplorerSoleStudy","-ExplorerOutfit",
         "-ExplorerStride","-ExplorerWelt","-ExplorerExpression","-WaymarkTest","-RenderOffscreen",
         "-unattended","-benchmark","-fps=60"} <= args
+moving_fit = "-ExplorerFooting" in args
+if moving_fit:
+    assert not {"-ExplorerSoleWalk","-ExplorerSoleFit"} & args, "Run the moving comparison with EmbodimentGround"
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 gs = u.GameplayStatics
@@ -140,7 +143,8 @@ def tick(dt):
         motion = pawn.get_component_by_class(u.ExplorerMotion)
         if not frames:
             assert motion.get_editor_property("fit_standing_boots")==("-ExplorerSoleFit" in args)
-            if "-ExplorerSoleFit" in args:
+            assert motion.get_editor_property("plant_feet")==moving_fit
+            if "-ExplorerSoleFit" in args or moving_fit:
                 old = last_checks
                 assert 4<=motion.sole_checks-old<=36,(old,motion.sole_checks)
                 last_checks = motion.sole_checks

@@ -10,6 +10,30 @@ int main()
 {
     using namespace ExplorerDynamics;
     const double Invalid = std::numeric_limits<double>::quiet_NaN();
+    for (int Rate : {24,30,60,90,120,240})
+    {
+        for (double Phase : {0.,3.749,7.498,11.247,13.69})
+        {
+            FIdleAttention Old=FIdleAttention::Sample(0.,Phase);
+            double Peak=0.;
+            bool Led=false;
+            for (int I=1;I<=Rate*96;++I)
+            {
+                const auto A=FIdleAttention::Sample(double(I)/Rate,Phase);
+                assert(std::abs(A.EyesX)<=6.401 && std::abs(A.EyesY)<=3.101);
+                assert(std::abs(A.HeadX)<=5.301 && std::abs(A.HeadY)<=2.601);
+                assert(std::abs(A.Chest)<=1.851 && std::abs(A.Lift)<=.851 && std::abs(A.Sway)<=.931);
+                assert(std::abs(A.HeadX-Old.HeadX)*Rate<17.4);
+                assert(std::abs(A.Chest-Old.Chest)*Rate<4.9);
+                if (std::abs(A.EyesX)>4. && A.HeadX==0. && A.Chest==0.) Led=true;
+                Peak=std::max(Peak,std::abs(A.HeadX));
+                Old=A;
+            }
+            assert(Led && Peak>4.8);
+        }
+    }
+    assert(FIdleAttention::Sample(Invalid,0.).HeadX==0.);
+    std::printf("EXPLORER_ATTENTION PASS rates=6 phases=5 eye lead, angular limits and transitions\n");
     using Shake = FHandshake;
     for (double Time : {-1., Invalid, Shake::Duration, 20.})
     {

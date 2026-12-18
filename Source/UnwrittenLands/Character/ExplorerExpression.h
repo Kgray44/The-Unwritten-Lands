@@ -7,6 +7,7 @@
 #include "ExplorerExpression.generated.h"
 
 class ACharacter;
+class UPrimitiveComponent;
 class APlayerController;
 class APawn;
 class AController;
@@ -64,14 +65,22 @@ struct FExplorerGestureState
     float AimPitch = 0.f;
 };
 
-// Two independent resting contacts, valid for only one mesh and idle pose.
+// Per-foot support history on a single evaluated mesh.
 // The movement floor and the evaluated animation retain authority.
 struct FExplorerSoleContact
 {
     FVector Point=FVector::ZeroVector;
     FVector Normal=FVector::ZeroVector;
-    FVector Origin=FVector::ZeroVector;
-    double Yaw=0., Next=0., Previous=-1., Lift=0.;
+    FVector Sample=FVector::ZeroVector;
+    FVector LastBall=FVector::ZeroVector;
+    FVector LastVelocity=FVector::ZeroVector;
+    FVector Anchor=FVector::ZeroVector;
+    FVector Offset=FVector::ZeroVector;
+    TWeakObjectPtr<UPrimitiveComponent> Base;
+    TWeakObjectPtr<UPrimitiveComponent> Patch[2];
+    FTransform PatchAt[2]={FTransform::Identity,FTransform::Identity};
+    double Yaw=0., LastYaw=0., Next=0., Start=0., Lift=0.;
+    bool Primed=false, Locked=false, Spent=false;
     FQuat Turn=FQuat::Identity;
 };
 
@@ -87,9 +96,12 @@ public:
     virtual void NativePostEvaluateAnimation() override;
     double SeatDrop = 0.;
     double SeatFloorZ = 0.;
+    FVector2D IdleEyes = FVector2D::ZeroVector;
 
 private:
     FExplorerSoleContact Soles[2];
+    FVector PreviousOrigin=FVector::ZeroVector;
+    double PreviousFitTime=-1., PelvisDrop=0.;
     TWeakObjectPtr<class USkeletalMesh> FittedBody;
     FExplorerGestureState LastPose;
     double LastSample = 0.;
@@ -97,6 +109,10 @@ private:
     double LastSit = 0.;
     double PreviousSeatPhase = 0.;
     double IdleSeconds = 0.;
+    double LastAttention = -1.;
+    FRotator ChestOffset = FRotator::ZeroRotator;
+    FRotator NeckOffset = FRotator::ZeroRotator;
+    FRotator HeadOffset = FRotator::ZeroRotator;
 };
 
 // Call through Core's validated controller actions. The functions below are
@@ -120,6 +136,11 @@ public:
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Expression", meta=(ClampMin="0",ClampMax="1"))
     float IdleAmount = 1.f;
+
+    // Eyes and head share the last evaluated pose, including its blend.
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Expression")
+    bool bFollowAttention = true;
+    FVector2D IdleGaze() const;
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Expression", meta=(ClampMin="150",ClampMax="600",Units="cm"))
     float GreetingRange = 460.f;

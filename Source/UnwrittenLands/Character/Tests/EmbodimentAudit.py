@@ -24,6 +24,7 @@ counters = (
     "WandererTunic",
     "WandererDisplay",
     "WandererPose",
+    "WandererSoles",
     "WandererFingers",
     "WandererExposure",
     "WandererShade",
@@ -35,7 +36,8 @@ counters = (
 trial_flags = ("Embodiment", "ExplorerStride", "ExplorerLayers", "ExplorerBody", "ExplorerPack",
                "ExplorerOutfit", "ExplorerExpression", "ExplorerNoCloak", "ExplorerClassicPortrait", "ExplorerBriar",
                "ExplorerHazel", "ExplorerWillow", "ExplorerLinden", "ExplorerRowan", "ExplorerAsh", "ExplorerElm", "ExplorerWren", "ExplorerIris", "ExplorerSable", "ExplorerSmile", "ExplorerChestnut", "ExplorerSwing", "ExplorerDrapeHair", "ExplorerFullHair", "ExplorerLark", "ExplorerFinch", "ExplorerLegacyHair", "ExplorerSienna",
-               "ExplorerGlance", "ExplorerOpenHands", "ExplorerHeels", "ExplorerSoleFit", "ExplorerRearEase", "ExplorerRidge", "ExplorerTrack", "ExplorerWelt", "PortraitCost", "ExplorerShots")
+               "ExplorerGlance", "ExplorerOpenHands", "ExplorerHeels", "ExplorerSoleFit", "ExplorerRearEase", "ExplorerRidge", "ExplorerTrack", "ExplorerWelt", "PortraitCost", "ExplorerShots",
+               "GroundProfile","ExplorerStockFeet","ExplorerFooting","ExplorerStockGaze","ExplorerAttention")
 
 
 def trial_options(stream, contact_control=False):
@@ -145,6 +147,7 @@ if __name__ == "__main__":
     mode.add_argument("--finch", action="store_true", help="Compare Lark and Finch with the same moving layers")
     mode.add_argument("--lark", action="store_true", help="Compare Wren and Lark with full physics on both")
     mode.add_argument("--full-hair", action="store_true", help="Compare both moving layers against the three anchors")
+    mode.add_argument("--footing", action="store_true", help="Real-time Windward boot placement, no shots")
     mode.add_argument("--drape", action="store_true", help="Compare gravity and jaw contact on the same Wren material")
     mode.add_argument("--chestnut", action="store_true", help="Compare Wren dyes at the inspection distance")
     mode.add_argument("--swing", action="store_true", help="Compare head-turn springs on the same Smile and Wren portrait")
@@ -169,6 +172,13 @@ if __name__ == "__main__":
     runs = [measure(args.baseline,args.contact),measure(args.candidate)]
     if runs[0][0]["context"] != runs[1][0]["context"]:
         parser.error("Different route flags or capture contexts")
+    if args.footing:
+        if [x[0]["character"] for x in runs] != [["GroundProfile","ExplorerStockFeet"],["GroundProfile"]]:
+            parser.error("Need normal GroundProfile stock and new boots in that order")
+        if not runs[1][1].get("WandererSoles") or runs[0][1].get("WandererSoles"):
+            parser.error("Missing or unexpected sole correction times")
+        if not all(x[1].get("WandererPose") for x in runs):
+            parser.error("Missing pose scopes")
     both = args.lark or args.finch
     full = both or args.full_hair
     finish_check = args.contact or args.hazel or args.willow or args.linden or args.rowan or args.iris or args.ash or args.elm or args.sable or args.smile or args.wren or args.swing or args.chestnut or args.drape or full
