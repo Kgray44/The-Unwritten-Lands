@@ -35,8 +35,12 @@ static bool AtRest(const ACharacter* Walker)
     auto* Move = Walker->GetCharacterMovement();
     auto* Mesh = Walker->GetMesh();
     auto* Anim = Mesh ? Mesh->GetAnimInstance() : nullptr;
+    // On a simulated proxy UE can retain the last unit direction as an
+    // animation hint even after velocity reaches zero. Only the authority
+    // and the owning player have movement input that can veto a gesture.
     return Move && Move->IsMovingOnGround() && Walker->GetVelocity().SizeSquared() < 16. &&
-        Move->GetCurrentAcceleration().IsNearlyZero() && !Walker->IsPlayingRootMotion() &&
+        (Walker->GetLocalRole()==ROLE_SimulatedProxy || Move->GetCurrentAcceleration().IsNearlyZero()) &&
+        !Walker->IsPlayingRootMotion() &&
         Anim && !Anim->IsAnyMontagePlaying() && !Mesh->IsSimulatingPhysics();
 }
 
