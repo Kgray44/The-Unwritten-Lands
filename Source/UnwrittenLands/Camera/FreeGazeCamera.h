@@ -5,6 +5,7 @@
 #include "Subsystems/LocalPlayerSubsystem.h"
 #include "GazeMotion.h"
 #include "GazeOptions.h"
+#include "GazeSightline.h"
 #include "FreeGazeCamera.generated.h"
 
 class ACharacter;
@@ -78,6 +79,10 @@ public:
 private:
     TWeakObjectPtr<class APlayerCameraManager> Manager;
     void PawnChanged(APawn* NewPawn);
+    friend class UFreeGazeCamera;
+    FGazeSightline Sightline;
+    TWeakObjectPtr<UGameInstance> ObservedGame;
+    void LocalPlayerAdded(ULocalPlayer* Player);
 };
 
 UCLASS()
@@ -176,6 +181,9 @@ private:
     bool bReset = true;
     bool bRelocated = false, bHorizontalFace = false;
     FreeGaze::FClearance Clearance;
+    friend class UFreeGazeLocal;
+    TWeakObjectPtr<UFreeGazeLocal> SightOwner;
+    void ClearSightline();
     bool Owns(UActorComponent* Owner, FGazeToken Token) const;
     bool Matches(UActorComponent* Owner, FGazeToken Token) const;
     ACharacter* ActiveWalker(bool AllowMenu=false) const;

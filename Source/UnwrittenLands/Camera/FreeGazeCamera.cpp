@@ -14,6 +14,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "ProfilingDebugging/CsvProfiler.h"
@@ -32,8 +33,17 @@ bool UFreeGazeLocal::ShouldCreateSubsystem(UObject* Outer) const
     return TrialEnabled() && Super::ShouldCreateSubsystem(Outer);
 }
 
+void UFreeGazeLocal::LocalPlayerAdded(ULocalPlayer* Player)
+{
+    if (Player!=GetLocalPlayer()) Sightline.Clear();
+}
+
 void UFreeGazeLocal::PlayerControllerChanged(APlayerController* PC)
 {
+    // A retiring manager may already have discarded its modifiers.
+    Sightline.Clear();
+    if (auto* Game=ObservedGame.Get()) Game->OnLocalPlayerAddedEvent.RemoveAll(this);
+    ObservedGame.Reset();
     if (Manager.IsValid())
     {
         if (auto* OldPC = Manager->GetOwningPlayerController())
@@ -41,6 +51,7 @@ void UFreeGazeLocal::PlayerControllerChanged(APlayerController* PC)
         if (auto* Old = Cast<UFreeGazeCamera>(Manager->FindCameraModifierByClass(UFreeGazeCamera::StaticClass())))
         {
             Old->Discontinuity();
+            Old->SightOwner.Reset();
             Manager->RemoveCameraModifier(Old);
         }
         Manager.Reset();
@@ -48,13 +59,28 @@ void UFreeGazeLocal::PlayerControllerChanged(APlayerController* PC)
     if (Cast<AHorizonController>(PC) && PC->PlayerCameraManager && PC->GetLocalPlayer()==GetLocalPlayer())
     {
         Manager = PC->PlayerCameraManager;
-        Manager->AddNewCameraModifier(UFreeGazeCamera::StaticClass());
+        auto* Camera=Cast<UFreeGazeCamera>(Manager->AddNewCameraModifier(UFreeGazeCamera::StaticClass()));
+        if (Camera && FParse::Param(FCommandLine::Get(),TEXT("GazeSightline")))
+        {
+            Camera->SightOwner=this;
+            if (auto* Game=PC->GetGameInstance())
+            {
+                ObservedGame=Game;
+                Game->OnLocalPlayerAddedEvent.AddUObject(this,&UFreeGazeLocal::LocalPlayerAdded);
+            }
+        }
         PC->GetOnNewPawnNotifier().AddUObject(this,&UFreeGazeLocal::PawnChanged);
     }
 }
 
+void UFreeGazeCamera::ClearSightline()
+{
+    if (auto* Publisher=SightOwner.Get()) Publisher->Sightline.Clear();
+}
+
 void UFreeGazeLocal::PawnChanged(APawn*)
 {
+    Sightline.Clear();
     if (Manager.IsValid())
         if (auto* Camera = UFreeGazeCamera::Find(Manager->GetOwningPlayerController()))
             Camera->Discontinuity();
@@ -142,6 +168,7 @@ EGazePhase UFreeGazeCamera::Request(UActorComponent* Owner, const FGazeRequest& 
     Exchange = {};
     if (Raise.Weight()==0. || PriorLens==FGazeLensSample::From(Spec))
         Exchange.Advance(true,0.,0.,true);
+    ClearSightline();
     Instrument = Owner;
     Out = {this, ++Generation};
     Optics = Spec;
@@ -208,6 +235,7 @@ bool UFreeGazeCamera::ApplyOptions(const FreeGaze::FCameraOptions& Options)
 
 void UFreeGazeCamera::BeginModal()
 {
+    ClearSightline();
     // Pause can suppress the next camera update. Keep the pose that
     // belongs to the currently displayed view until that update runs.
     Cancel();
@@ -218,6 +246,7 @@ void UFreeGazeCamera::BeginModal()
 
 void UFreeGazeCamera::Discontinuity()
 {
+    ClearSightline();
     if (bPresentation) Present(Arm.IsValid() && Arm->TargetArmLength<=.01f);
     bPresentation = false;
     bNearBody = false;
@@ -354,7 +383,11 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         Expression = Pawn->FindComponentByClass<UExplorerExpression>();
         Arm = Pawn->FindComponentByClass<USpringArmComponent>();
     }
-    if (!Arm.IsValid()) return false;
+    if (!Arm.IsValid())
+    {
+        ClearSightline();
+        return false;
+    }
     if (Instrument.IsStale() || (Instrument.IsValid() && (!Instrument->IsRegistered() || Instrument->GetOwner()!=Pawn))) Cancel();
 
     auto* Profile = PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>();
@@ -634,6 +667,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
                     }
                 }
             }
+            ClearSightline();
             Cancel();
             bReset = true;
             const double Z = FMath::Clamp(View.Location.Z-Here.Z,-Height,Height+12.);
@@ -773,6 +807,15 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         const float Original = View.GetFinalPerspectiveNearClipPlane();
         const float Close = FMath::Min(Original,4.f);
         View.PerspectiveNearClipPlane = FMath::Lerp(Original,Close,float(NearBlend));
+    }
+
+    // Use the actual swept view. Full first person and photographic
+    // overrides must never see a clearing intended for a shoulder view.
+    if (auto* Publisher=SightOwner.Get())
+    {
+        const double Amount = Modal || Raised || OpticalWeight>0. || bNearBody ? 0. :
+            (1.-FMath::SmoothStep(.0,.65,EyeWeight))*FMath::SmoothStep(72.,125.,Gap);
+        Publisher->Sightline.Update(*PC,View.Location,Here+FVector::UpVector*(48.-Drop),Amount);
     }
 
     const FGazeView Before = Last;

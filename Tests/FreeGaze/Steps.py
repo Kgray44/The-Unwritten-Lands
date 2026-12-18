@@ -22,11 +22,14 @@ assert not crown or (third and not film)
 vertical = "-GazeHeight" in args
 assert not vertical or crown
 branch = None
-if "-GazeNeedles" in args:
+gates="-GazeGates" in args
+assert not gates or ({"-GazeSightline","-GazeFirTest"}<=args and not crown and not film)
+if "-GazeNeedles" in args or "-GazeFirTest" in args:
     import runpy
     from pathlib import Path
-    assert crown and mode=="trail" and not vertical
-    helper=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))/"Tests/FreeGaze/GazeBranchTrial.py"
+    assert mode=="trail" and not vertical
+    script="Sightline.py" if "-GazeFirTest" in args else "GazeBranchTrial.py"
+    helper=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))/"Tests/FreeGaze"/script
     try:
         branch=runpy.run_path(str(helper))["prepare"](args)
     except Exception:
@@ -121,6 +124,12 @@ def tick(dt):
                 pc.toggle_view()
         if branch:
             branch.update(world,pawn,frame)
+        if gates and frame>=720:
+            if branch.gates(world,pawn,frame-720):
+                finish("PASS")
+            else:
+                frame+=1
+            return
         if crown and frame>=720:
             leg,j=divmod(frame-720,90)
             if leg==len(distances):

@@ -1,5 +1,7 @@
 # Free Gaze · Windward camera trial
 
+[Windward fir trial](Sightline.md) covers the optional material, saved-asset retest, sprint and turn film, and timing comparison. This is separate from the published 091 and 092 camera.
+
 [091 integration checks](091.md) cover the two-process retest, the obstructed turn beneath a fir, and the full-strength jump test.
 
 See the [post-088 camera trial](After088.md) for stronger first-person motion, third-person follow and the matched Windward comparison. Earlier returns below apply to their recorded revisions.
