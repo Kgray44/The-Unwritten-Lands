@@ -108,10 +108,10 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
             const auto& Move=S.TroutLeg[Index];
             if ((Move.Mode==1 || Move.Mode==2) && T<Move.Start+Move.Duration)
             {
-                const double U=(T-Move.Start)/Move.Duration;
+                const double DartPhase=(T-Move.Start)/Move.Duration;
                 const double Course=F.Rotation().Yaw+FMath::RadiansToDegrees(FMath::Atan2(Move.ToY-Move.Y,Move.ToX-Move.X));
                 A.Facing.Yaw+=FMath::FindDeltaAngleDegrees(double(A.Facing.Yaw),Course)*
-                    Ramp(0.,.14,U)*(1.-Ramp(.78,1.,U));
+                    Ramp(0.,.14,DartPhase)*(1.-Ramp(.78,1.,DartPhase));
             }
         }
         A.Facing.Yaw+=8.*FMath::Sin(T*2.+Seed)+12.*Alert;
