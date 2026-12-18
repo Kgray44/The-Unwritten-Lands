@@ -303,6 +303,21 @@ def route(world,pc,pawn,kit):
         for _ in range(6):
             yield from tap("MouseScrollDown")
         yield from frame("canopy",29.,-26.)
+        # The optional local review never changes the projection or advances the album count.
+        world_start = gs.get_time_seconds(world)
+        yield from tap("PageUp")
+        yield .7
+        yield from evidence()
+        yield from tap("BackSpace")
+        yield .3
+        check(4,False)
+        assert kit.verified_prints==3 and gs.get_time_seconds(world)>world_start
+        yield from tap("Gamepad_RightThumbstick")
+        yield .6
+        yield from tap("LeftMouseButton")
+        yield .65
+        check(4,False)
+        assert kit.verified_prints==3
         assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-73.74)<.15
         yield from tap("Home")
         pc.set_control_rotation(u.Rotator(roll=0,pitch=-40.,yaw=-13.))
@@ -349,6 +364,8 @@ def route(world,pc,pawn,kit):
         yield from tap("Home")
         yield from weather("Five",4)
         yield from frame("night",16.,-18.)
+        yield from tap("PageUp")
+        yield .65
         yield from tap("C")
         yield .9
         check(0,False)

@@ -10,6 +10,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "HAL/FileManager.h"
 #include "ImageUtils.h"
+#include "Engine/Texture2D.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundWave.h"
 #include "Misc/Paths.h"
@@ -18,7 +19,7 @@
 
 namespace FieldPrint
 {
-static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit::PrintHistogram& Histogram,double& ReadAt)
+static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit::PrintHistogram& Histogram,double& ReadAt,FImage* Preview=nullptr)
 {
     TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*Path));
     if (!Reader || Reader->TotalSize()<45 || Reader->TotalSize()>32*1024*1024) return false;
@@ -40,6 +41,14 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit
     if (Image.Format==ERawImageFormat::BGRA8 && Image.RawData.Num()==int64(Size.X)*Size.Y*4)
         Histogram.ReadBGRA(Image.RawData.GetData(),Image.RawData.Num());
     Hash=FBlake3::HashBuffer(Data.GetData(),Data.Num());
+    if (Preview)
+    {
+        const double Scale=FMath::Min(1.,640./FMath::Max(Size.X,Size.Y));
+        const int32 W=FMath::Max(1,FMath::RoundToInt(Scale*Size.X));
+        const int32 H=FMath::Max(1,FMath::RoundToInt(Scale*Size.Y));
+        FImageCore::ResizeImageAllocDest(Image,*Preview,W,H,ERawImageFormat::BGRA8,EGammaSpace::sRGB);
+        if (Preview->RawData.Num()!=int64(W)*H*4) return false;
+    }
     return true;
 }
 }
@@ -414,4 +423,69 @@ void UFieldCamera::RecordView(AHorizonController& PC)
             Draft.Wind=Weather.Wind;
         }
     }
+}
+
+void UFieldCamera::CloseReview()
+{
+    if (!ReviewWanted) return;
+    ReviewWanted=false;
+    ReviewTexture=nullptr;
+    ++ReviewGeneration;
+#if WITH_EDITOR
+    if (FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
+        UE_LOG(LogTemp,Display,TEXT("FIELD_REVIEW closed"));
+#endif
+}
+
+void UFieldCamera::OpenReview()
+{
+    if (ReviewLoading || Verifying || PendingId) { Notice(TEXT("Photograph busy")); return; }
+    if (!LatestPrint.IsSet() || LatestPrint->Filename!=FPaths::GetCleanFilename(LatestPrint->Filename) ||
+        LatestPrint->JournalCaption(LatestPrint->Filename,LatestPrint->ImageHash).IsEmpty())
+    {
+        Notice(TEXT("No recent field photograph"));
+        return;
+    }
+    const auto Path=FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir()/LatestPrint->Filename);
+    const uint32 Id=++ReviewGeneration;
+    const TWeakObjectPtr<UFieldCamera> Self(this);
+    ReviewLoading=ReviewWanted=true;
+    ReviewDeadline=FPlatformTime::Seconds()+4.;
+    MessageUntil=0.;
+    Async(EAsyncExecution::ThreadPool,[Self,Id,Path,Size=LatestPrint->Pixels,Expected=LatestPrint->ImageHash]{
+        double ReadAt=0.;
+        FBlake3Hash Hash{};
+        FieldKit::PrintHistogram Stats;
+        FImage Small;
+        const bool Valid=FieldPrint::Verify(Path,Size,Hash,Stats,ReadAt,&Small) && Hash==Expected;
+        AsyncTask(ENamedThreads::GameThread,[Self,Id,Expected,Valid,Small=MoveTemp(Small)]{
+            auto* Kit=Self.Get();
+            if (!Kit) return;
+            Kit->ReviewLoading=false;
+            if (Id!=Kit->ReviewGeneration || !Kit->ReviewWanted) return;
+            auto* PC=Kit->Driver.Get();
+            if (!PC || PC->GetPawn()!=Kit->GetOwner() || !Kit->Looking() || !Kit->HasFieldWindow() ||
+                !Kit->LatestPrint.IsSet() || Kit->LatestPrint->ImageHash!=Expected ||
+                Kit->Action.State!=FieldKit::Phase::Viewing)
+            {
+                Kit->CloseReview();
+                return;
+            }
+            if (Valid && FPlatformTime::Seconds()<=Kit->ReviewDeadline)
+                Kit->ReviewTexture=UTexture2D::CreateTransient(Small.SizeX,Small.SizeY,PF_B8G8R8A8,NAME_None,Small.RawData);
+            if (!Kit->ReviewTexture)
+            {
+                Kit->CloseReview();
+                Kit->Notice(TEXT("Preview unavailable"));
+                return;
+            }
+            Kit->ReviewTexture->NeverStream=true;
+            Kit->ReviewTexture->SRGB=true;
+            Kit->ReviewTexture->UpdateResource();
+#if WITH_EDITOR
+            if (FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
+                UE_LOG(LogTemp,Display,TEXT("FIELD_REVIEW verified=%dx%d"),Small.SizeX,Small.SizeY);
+#endif
+        });
+    });
 }

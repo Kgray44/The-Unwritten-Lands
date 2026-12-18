@@ -76,6 +76,7 @@ public:
     UPROPERTY(EditAnywhere, Category="Equipment") TObjectPtr<UMaterialInterface> Finish;
     UPROPERTY(EditAnywhere, Category="Feedback") TSoftObjectPtr<USoundWave> ShutterClick;
     UPROPERTY(EditAnywhere, Category="Feedback", meta=(ClampMin="0",ClampMax="1")) float ShutterGain = .55f;
+    UPROPERTY(EditAnywhere, Category="Controls") FKey ReviewLast = EKeys::PageUp;
     UPROPERTY(EditAnywhere, Category="Controls") FKey LastHistogram = EKeys::I;
     UPROPERTY(EditAnywhere, Category="Controls") FKey ToggleSound = EKeys::M;
     UPROPERTY(EditAnywhere, Category="Grip") FName CarrySocket = TEXT("hand_r");
@@ -192,6 +193,13 @@ private:
     bool Applied = false;
     uint64 OpticalFrame=0;
     bool FrameReady(AHorizonController& PC);
+    // A brief look at the last verified print without changing the local lens.
+    UPROPERTY(Transient) TObjectPtr<class UTexture2D> ReviewTexture;
+    void OpenReview();
+    void CloseReview();
+    bool ReviewLoading=false, ReviewWanted=false;
+    double ReviewDeadline=0.;
+    uint32 ReviewGeneration=0;
     bool ShowHistogram=false;
     bool CoreBindings = false;
     bool Reduced = false;

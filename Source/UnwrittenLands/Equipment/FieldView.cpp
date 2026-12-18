@@ -7,6 +7,7 @@
 #include "../UI/WayfinderPreferences.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/Canvas.h"
+#include "Engine/Texture2D.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -237,6 +238,7 @@ void UFieldCamera::EndFinderFrame()
 
 void UFieldCamera::Release()
 {
+    CloseReview();
 #if WITH_EDITOR
     StopStudy();
 #endif
@@ -355,7 +357,28 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         Select(Intent::Held);
         return;
     }
-    if (Action.State==Phase::Viewing && Applied && Fresh(D.LastHistogram))
+    const bool Reviewing=ReviewWanted;
+    if (Action.State==Phase::Viewing && Applied && (Fresh(D.ReviewLast) || Press(EKeys::Gamepad_RightThumbstick)))
+    {
+        if (Reviewing) CloseReview();
+        else if (Display!=2) OpenReview();
+        return;
+    }
+    if (Reviewing)
+    {
+        if (Press(EKeys::BackSpace) || Press(EKeys::Gamepad_FaceButton_Right) ||
+            Routed(EKeys::LeftMouseButton,D.Shutter) || Press(EKeys::Gamepad_RightTrigger))
+        {
+            CloseReview();
+            return;
+        }
+        if (!ReviewTexture && FPlatformTime::Seconds()>ReviewDeadline)
+        {
+            CloseReview();
+            Notice(TEXT("Preview unavailable"));
+        }
+    }
+    if (!Reviewing && Action.State==Phase::Viewing && Applied && Fresh(D.LastHistogram))
     {
         if (LatestPrint.IsSet() && LatestPrint->Histogram.Pixels) ShowHistogram=!ShowHistogram;
         else Notice(TEXT("No recent field photograph"));
@@ -372,7 +395,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         Select(Action.Goal==Intent::Raised && D.bToggleRaise ? Intent::Held : Intent::Raised);
         return;
     }
-    if (Action.State!=Phase::Viewing || !Applied) return;
+    if (Reviewing || Action.State!=Phase::Viewing || !Applied) return;
     if (Routed(EKeys::Tab,D.Display) || Press(EKeys::Gamepad_FaceButton_Top)) Display=(Display+1)%3;
     if (Press(EKeys::Insert)) Grid=!Grid;
     if (Routed(EKeys::M,D.ToggleSound) || Press(EKeys::Gamepad_DPad_Down))
@@ -431,6 +454,19 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
     {
         const FLinearColor Ink(1.f,.86f,.59f,.91f);
         const float X=W*.5f,Y=H*.5f,Pad=H*.043f;
+        if (ReviewWanted && !PendingId && LatestPrint.IsSet())
+        {
+            if (!ReviewTexture) { Text(TEXT("Opening photograph"),Pad,Pad); return; }
+            const auto& Last=LatestPrint.GetValue();
+            const float Fit=FMath::Min(.82f*W/Last.Pixels.X,.72f*H/Last.Pixels.Y);
+            const float A=Last.Pixels.X*Fit,B=Last.Pixels.Y*Fit;
+            const float L=X-.5f*A,T=Y-.5f*B-9*Scale;
+            HUD->DrawRect({.012f,.018f,.020f,.92f},L-6*Scale,T-6*Scale,A+12*Scale,B+35*Scale);
+            HUD->DrawTexture(ReviewTexture,L,T,A,B,0,0,1,1,FLinearColor::White,BLEND_Opaque);
+            Text(FString::Printf(TEXT("Last photograph    /    %.0f mm    f/%.1f    %+.1f EV"),Last.Lens.Mm,
+                Last.Lens.FStop,Last.Lens.Bias),L+4*Scale,T+B+5*Scale);
+            return;
+        }
         auto Stroke=[&](float A,float B,float C,float D,float Alpha=1.f)
         {
             FLinearColor Light=Ink;
