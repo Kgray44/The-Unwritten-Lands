@@ -131,8 +131,11 @@ inline Sample Describe(const Grid& g,int k)
     s.DownY=(c.To+N+1)/N-1;
     s.DownX=c.To-N*s.DownY;
     s.Geology=c.Shape.Bed;
-    s.Substrate=c.Talus>.022 ? Cover::Scree :
-        c.Mobile>.009 && c.Area>=5 ? Cover::Alluvium :
+    // Loose sediment can be in transit across an eroding face. Only
+    // classify a net deposit at a low-gradient convergence as alluvium.
+    const double deposit=c.Mobile-c.Scour;
+    s.Substrate=c.Talus>.022 && deposit>.008 && grade>.18 ? Cover::Scree :
+        deposit>.006 && c.Area>=8 && grade<.25 ? Cover::Alluvium :
         grade>.77 || c.Scour>.045 ? Cover::Bedrock :
         s.CoastM && *s.CoastM<7. && c.Z<3. ? Cover::Strand : Cover::Soil;
     // Dimensionless artistic site proxies and a nominal lapse rate.
