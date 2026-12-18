@@ -553,7 +553,7 @@ bool AWayfinderHUD::ReviewStep(float)
                 !Go(TEXT("Read place notes"))) return Fail();
             break;
         case 6:
-            if (!Focused(EFieldPage::SurveyNote,TEXT("Back"))) return Fail();
+            if (!Focused(EFieldPage::SurveyNote,TEXT("Back")) || !Menu->ReviewNotePage(Note)) return Fail();
             Shot(Reopen ? TEXT("ReopenedPlaceNote") : TEXT("SavedPlaceNote"));
             break;
         case 7:
@@ -1681,12 +1681,14 @@ bool AWayfinderHUD::ReviewStep(float)
             if (Focused(EFieldPage::Notes,TEXT("Notebook"))) Key(EKeys::Down);
             if (Menu->LatestEntry().IsEmpty() || Menu->Rows[Menu->Focus].Label.Left(24)!=Menu->LatestEntry().Left(24)) return Fail();
             Key(EKeys::Enter);
-            if (!Focused(EFieldPage::Read, TEXT("Copy into new entry"))) return Fail();
+            if (!Focused(EFieldPage::Read, TEXT("Copy into new entry")) ||
+                !Menu->ReviewNotePage(Menu->LatestEntry())) return Fail();
             break;
         case 9: Shot(TEXT("Record")); break;
         case 10:
             Key(EKeys::Enter);
-            if (!Go(TEXT("Cancel")) || !Focused(EFieldPage::Read, TEXT("Copy into new entry"))) return Fail();
+            if (!Go(TEXT("Cancel")) || !Focused(EFieldPage::Read, TEXT("Copy into new entry")) ||
+                !Menu->ReviewNotePage(Menu->LatestEntry())) return Fail();
             Key(EKeys::Escape);
             if (!At(EFieldPage::Notes) || !Menu->HasReviewFocus(Menu->Focus) ||
                 Menu->Rows[Menu->Focus].Label.Left(24)!=Menu->LatestEntry().Left(24)) return Fail();

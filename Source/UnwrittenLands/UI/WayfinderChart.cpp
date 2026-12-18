@@ -440,18 +440,21 @@ void SWayfinderMenu::Survey()
     }
     if (Page==EFieldPage::SurveyNote)
     {
-        Title=Place ? Place->Text : TEXT("Place notes");
-        if (Records && !Records->IsEmpty())
+        Title=TEXT("Place notes");
+        Detail=TEXT("This place no longer has a readable entry.");
+        if (Place && Records && !Records->IsEmpty())
         {
             SurveyNote=FMath::Clamp(SurveyNote,0,Records->Num()-1);
             const auto& Entry=Book.Entries[(*Records)[SurveyNote]];
-            Detail=Entry.Text;
+            NotePage(Entry.Kind==Journey::EEvent::Together ? TEXT("SHARED VISIT") : TEXT("PLACE NOTE"),
+                Place->Text,Entry.Text,FDateTime(Entry.Utc),true);
+            Detail=Records->Num()>1 ? TEXT("Turn the page to read other entries for this place.") :
+                TEXT("Return to this discovery on the map.");
             if (Records->Num()>1)
                 Choice(TEXT("Entry"),[this,N=Records->Num()](int32 D){
                     SurveyNote=(SurveyNote+D+N)%N;
                     Show(Page,Focus);
                 },FString::Printf(TEXT("%d / %d"),SurveyNote+1,Records->Num()));
-            Add(TEXT("Recorded"),nullptr,FDateTime(Entry.Utc).ToString(TEXT("%Y-%m-%d   %H:%M UTC")));
         }
         Add(TEXT("Back"),[this]{ Back(); });
         return;

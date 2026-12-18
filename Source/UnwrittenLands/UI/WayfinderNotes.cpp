@@ -90,7 +90,8 @@ void SWayfinderMenu::Notes()
     }
     if (Page == EFieldPage::Read)
     {
-        Detail = CurrentNote;
+        NotePage(TEXT("FIELD NOTES"),NoteHeading,CurrentNote,NoteModified,false);
+        Detail = TEXT("Copy this note to start a new entry. The original stays in your notebook.");
         Add(TEXT("Copy into new entry"), [this]{
             DraftNote = CurrentNote;
             NoteError.Reset();
@@ -137,17 +138,22 @@ void SWayfinderMenu::Notes()
     }
     for (int32 I=NotesOffset; I<FMath::Min(Count,NotesOffset+4); ++I)
     {
-        const FString Path = Folder / NoteFiles[Index ? (*Index)[I] : I];
+        const FString& Leaf = NoteFiles[Index ? (*Index)[I] : I];
+        const FString Path = Folder / Leaf;
         FString Note;
         if (Files.FileSize(*Path) < 1 || Files.FileSize(*Path) > 1024 ||
-            !FFileHelper::LoadFileToString(Note, *Path) || Note.Len() > 180 || Note.Contains(TEXT("\n")))
+            !FFileHelper::LoadFileToString(Note, *Path) || Note.Len() > 180 || Note.Contains(TEXT("\n")) || Note.Contains(TEXT("\r")))
         {
             Add(TEXT("Unreadable note"), nullptr, TEXT("Preserved"));
             continue;
         }
         const auto Date = Files.GetTimeStamp(*Path);
-        Add(Note.Left(24) + (Note.Len()>24 ? TEXT("…") : TEXT("")), [this,Note]{
+        const FString Heading=Leaf.EndsWith(TEXT(".wildlife.txt")) ? TEXT("Natural history") :
+            Leaf.EndsWith(TEXT(".conditions.txt")) ? TEXT("Conditions") : TEXT("Personal observation");
+        Add(Note.Left(24) + (Note.Len()>24 ? TEXT("…") : TEXT("")), [this,Note,Date,Heading]{
             CurrentNote = Note;
+            NoteModified=Date;
+            NoteHeading=Heading;
             Show(EFieldPage::Read);
         }, Date.ToString(TEXT("%Y-%m-%d   %H:%M")));
     }

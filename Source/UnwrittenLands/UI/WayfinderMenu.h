@@ -88,6 +88,7 @@ public:
     bool HasReviewFocus(int32 Index) const;
     bool ReviewAtlasIdentity();
     bool ReviewAtlasPrint() const;
+    bool ReviewNotePage(const FString& Expected) const;
     bool WaitingForProof() const { return ProofStop.IsValid(); }
     bool ShowingProof(int32 Row) const;
 #endif
@@ -224,6 +225,12 @@ private:
     FString Latest;
     bool NotesReady=false, LimitedNotes=false;
     void Journal();
+    void NotePage(const FString& Section,const FString& Heading,const FString& Body,FDateTime When,bool IsPlace);
+    FDateTime NoteModified;
+    FString NoteHeading;
+#if WITH_EDITOR
+    TWeakPtr<class STextBlock> ReviewBody;
+#endif
     void Survey();
     bool ChartKey(FKey Key);
     void OfferSurvey();
