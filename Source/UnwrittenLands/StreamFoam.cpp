@@ -9,6 +9,7 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
                            float Delta,double Now,float Light)
 {
     const float Density=FMath::Clamp(Island.StreamFoam,0.f,1.f);
+    const float BootOpacity=FMath::Clamp(Island.BootTrailOpacity,0.f,1.f);
     const auto& Path=Island.ChannelPath;
     const auto& Pose=Island.GetActorTransform();
     const bool Enabled=Density>0.f && Path.Num()>1 && Island.StreamWater;
@@ -50,7 +51,6 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
 #endif
 #if WITH_EDITOR
     static const bool RibbonAudit=FParse::Param(FCommandLine::Get(),TEXT("RibbonAudit"));
-    static const bool ThinBootTrails=FParse::Param(FCommandLine::Get(),TEXT("ThinBootTrails"));
     int32 Drawn=0,Trimmed=0,LegPieces=0;
     double PeakTurn=0.;
     AIsland::FCreekFace Cached;
@@ -324,11 +324,7 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
             // The first trailing patch overlaps the leading bubble at shin
             // scale. Let water show through without shortening the wake.
             if (F.FromLeg && J==1) Opacity*=.65f;
-#if WITH_EDITOR
-            // Matched comparison against 096. Keep the leading patch, river
-            // foam, path, coverage and particle count exactly the same.
-            if (ThinBootTrails && TraceTail && F.FromLeg && J>0) Opacity*=.8f;
-#endif
+            if (TraceTail && F.FromLeg && J>0) Opacity*=BootOpacity;
             const FColor Color=FLinearColor(.82f*Tint,.95f*Tint,Tint,Opacity).ToFColor(false);
             for (int K=0;K<4;++K)
             {

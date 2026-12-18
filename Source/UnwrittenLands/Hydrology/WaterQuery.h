@@ -49,6 +49,17 @@ inline FWaterQuery FromEnvironment(FGuid World,const FIslandSample& Sample,
     Out.DepthM=(W.SurfaceZ-Sample.FloorZ)*.01;
     Out.Normal=W.Normal;
     Out.CombinedParticleMps=W.ParticleVelocity*.01;
+    if (!W.IsCreek && Sample.HasCoastalDrift)
+    {
+        // Only the outlet adds horizontal transport here. Vertical velocity
+        // includes local runup and crest interference. Never infer discharge.
+        const FVector2D Drift=Sample.CoastalDriftMps;
+        if (Drift.ContainsNaN()) return {};
+        const FVector Wave=*Out.CombinedParticleMps-FVector(Drift,0.);
+        if (Wave.ContainsNaN()) return {};
+        Out.SurfaceDriftEstimateMps=Drift;
+        Out.WaveOrbitalMps=Wave;
+    }
     if (W.IsCreek)
     {
         const FVector2D Flow(W.ParticleVelocity.X*.01,W.ParticleVelocity.Y*.01);
