@@ -97,6 +97,7 @@ private:
     int Frame=0;
     bool Failed=false;
     double HiddenJ=0.;
+    TArray<uint8> UnseenState;
 #endif
 };
 

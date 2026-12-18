@@ -47,6 +47,8 @@ try {
         if (!($events.Line -match 'INGENUITY route PASS') -or !($events.Line -match 'INGENUITY PortV1 mass_uL=1000000000')) {
             throw 'No successful route and store receipt in Unreal log'
         }
+        python -B (Join-Path $PSScriptRoot 'Audit.py') $log
+        if ($LASTEXITCODE) { throw 'Workshop audit failed' }
     }
     exit $result
 } finally {

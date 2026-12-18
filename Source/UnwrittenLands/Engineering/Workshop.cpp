@@ -146,22 +146,22 @@ void AIngenuityPlayer::Review()
     };
     auto Capture=[this,&M](const TCHAR* Name)
     {
-        UE_LOG(LogTemp,Display,TEXT("INGENUITY %s parts=%d mode=%d gate=%d upper_L=%.4f h_m=%.4f rad_s=%.4f cell_J=%.4f light_J=%.4f pump_L_s=%.4f residual_J=%.10f"),
+        UE_LOG(LogTemp,Display,TEXT("INGENUITY %s parts=%d mode=%d gate=%d upper_L=%.4f h_m=%.4f rad_s=%.4f cell_J=%.4f light_J=%.4f pump_L_s=%.4f saw_J=%.4f residual_J=%.10f"),
             Name,M.Parts,M.Mode,M.Gate,1000.*M.Tanks.UpperM3,M.Height,M.Speed,M.Cell.StoredJ,M.LightJ,
-            M.Meter.Return.FlowM3s*1000.,M.ResidualJ());
+            M.Meter.Return.FlowM3s*1000.,M.Tool.WorkJ(),M.ResidualJ());
         if (FParse::Param(FCommandLine::Get(),TEXT("IngenuityShots")) && !FScreenshotRequest::IsScreenshotRequested())
             FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/
                 (FString(TEXT("Rig-"))+Name+TEXT(".png")),false,false);
     };
     ++Frame;
     if (!M.Valid()) Failed=true;
-    if (Frame>205 && Frame<287)
+    if (Frame>515 && Frame<=755)
     {
         // One observer, then two, reading the same offscreen authority.
         Ingenuity::FInspection A,B;
         A.Describe(M,Bench->WindSample());
         if (A.Rows.Num()!=19) Failed=true;
-        if (Frame>245)
+        if (Frame>635)
         {
             B.Describe(M,Bench->WindSample());
             if (A.Rows.Num()!=B.Rows.Num()) Failed=true;
@@ -202,21 +202,6 @@ void AIngenuityPlayer::Review()
         break;
     case 181:
         Tap(EKeys::Tab);
-        break;
-    case 205:
-        // Hide the machine for the observer trial, preserve the uninterrupted
-        // actual machine view on the separate movie pass.
-        if (!FParse::Param(FCommandLine::Get(),TEXT("IngenuityMotion"))) Bench->SetActorHiddenInGame(true);
-        break;
-    case 245:
-        if (M.Cell.StoredJ<=0.) Failed=true;
-        HiddenJ=M.Cell.StoredJ;
-        UE_LOG(LogTemp,Display,TEXT("INGENUITY hidden=%d one reader cell_J=%.4f"),int32(Bench->IsHidden()),M.Cell.StoredJ);
-        break;
-    case 287:
-        if (!(M.Cell.StoredJ>HiddenJ)) Failed=true;
-        UE_LOG(LogTemp,Display,TEXT("INGENUITY hidden=%d two readers cell_J=%.4f"),int32(Bench->IsHidden()),M.Cell.StoredJ);
-        Bench->SetActorHiddenInGame(false);
         break;
     case 300:
         Capture(TEXT("Charge"));
@@ -267,10 +252,28 @@ void AIngenuityPlayer::Review()
         Capture(TEXT("LowGear"));
         if (M.Ratio!=6 || M.Height<=0.) Failed=true;
         break;
-    case 515:
+    case 515: case 635:
+        if (Frame==635)
+        {
+            HiddenJ=M.Cell.StoredJ;
+            if (!Bench->IsHidden() || HiddenJ<=0. || !Bench->SavePayload(TestWorld,UnseenState)) Failed=true;
+        }
+        Bench->SetActorHiddenInGame(true);
+        Inspect=false;
+        Tap(EKeys::L);
+        Tap(EKeys::Tab);
+        for (int N=0;N<4;++N) Tap(EKeys::Up);
+        break;
+    case 755:
+    {
+        TArray<uint8> Other;
+        if (!Bench->IsHidden() || !Bench->SavePayload(TestWorld,Other) || UnseenState!=Other) Failed=true;
+        UE_LOG(LogTemp,Display,TEXT("INGENUITY hidden one_J=%.6f two_J=%.6f matched=%d"),
+            HiddenJ,M.Cell.StoredJ,int32(UnseenState==Other));
         UE_LOG(LogTemp,Display,TEXT("INGENUITY route %s"),Failed ? TEXT("FAIL") : TEXT("PASS"));
         FPlatformMisc::RequestExitWithStatus(false,Failed ? 1 : 0);
         break;
+    }
     }
 }
 #endif
