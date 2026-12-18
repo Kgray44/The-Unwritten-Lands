@@ -236,9 +236,9 @@ void SWayfinderMenu::OfferObservation()
         ObservedBy=Walker;
         // A gull may have crossed the view before Enter. The observation
         // belongs to the instant E was pressed and grants no world action.
-        const FVector Offset=Seen.Center-View.Location;
-        const int32 Bearing=FMath::RoundToInt(FRotator::ClampAxis(Offset.Rotation().Yaw))%360;
-        const FString Sighting=FString::Printf(TEXT("%s   ·   %03d°   ·   %.1f m"),*Seen.Species.ToString(),Bearing,Offset.Size()*.01);
+        const FVector ToSubject=Seen.Center-View.Location;
+        const int32 Bearing=FMath::RoundToInt(FRotator::ClampAxis(ToSubject.Rotation().Yaw))%360;
+        const FString Sighting=FString::Printf(TEXT("%s   ·   %03d°   ·   %.1f m"),*Seen.Species.ToString(),Bearing,ToSubject.Size()*.01);
         Add(TEXT("Observe wildlife"),[this,Sighting,World=Seen.World,Observer=TWeakObjectPtr<ACharacter>(Walker)]{
             const auto* Current=Session->Island();
             if (!Observer.IsValid() || !Session->PC.IsValid() || Session->PC->GetCharacter()!=Observer.Get() ||
