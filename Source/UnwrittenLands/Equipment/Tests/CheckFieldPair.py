@@ -17,6 +17,10 @@ def verify(log, folder):
     angle = lambda mm: math.degrees(2.*math.atan(18./mm))
     if "FIELD_DUO PASS" in log:
         expected.extend([("peer",70,angle(30),3200),("host",30,angle(70),0)])
+    sitter="-fieldsitter" in log.lower().split()
+    if sitter:
+        assert "FIELD_DUO PASS" in log and log.count("FIELD_SITTER cm=")==1
+        expected.append(("host",75,90.,0))
     if not (log.count("FIELD_PRINT ok=")==log.count('Tracing Screenshot "ScreenShot')==
             log.count("FIELD_INPUT +LeftMouseButton ")==len(expected)):
         raise ValueError("Unmatched shutter, extra photo or missing print result")
@@ -87,6 +91,12 @@ def verify(log, folder):
         for (side,target),photo in zip(rows,prints[2:]):
             assert abs(photo["focus"]-float(target))<8., "Saved focus missed the other photographer"
             print(side,"subject depth cm",target,"saved focus cm",photo["focus"])
+    if sitter:
+        last=log.split("FIELD_SITTER cm=")[1]
+        target=float(last.split()[0])
+        assert abs(prints[-1]["focus"]-target)<8.
+        assert " f=2.83 bias=-1.00 kelvin=0" in last
+        print("PASS unobstructed portrait, head distance cm",target,"saved focus cm",prints[-1]["focus"])
     return prints
 
 

@@ -14,7 +14,7 @@ assert re.fullmatch("FCWalk[0-9]+",walk) and re.fullmatch("FCPair[0-9]+",pair)
 before=walk=="FCWalk401"
 images=check(base/"Local"/(walk+".log"),folder,before)
 portraits=verify((base/"Local"/(pair+".log")).read_text(encoding="utf-8-sig",errors="replace"),folder)
-assert len(portraits)==4
+assert len(portraits) in (4,5)
 sections={}
 
 
@@ -39,9 +39,11 @@ if not before:
     for key,title in zip("sunset-minus golden sunset-plus sunset-return".split(),
                          ["One stop under","Neutral","One stop over","Back to neutral"]):
         add("Exposure",key,title)
-for row,title in zip(portraits[2:],["Through the peer’s lens","Through the host’s lens"]):
+for row,title in zip(portraits[2:],["Through the peer’s lens","Through the host’s lens","After putting the camera away"]):
     mm,_,wb=row["lens"]
     temp=f"{wb} K" if wb else "Scene WB"
+    if mm==75:
+        temp+="   ·   f/2.8   ·   −1 EV"
     sections.setdefault("Portraits",[]).append([title,row["file"].stem,
         f"{mm:.0f} mm   ·   {row['focus']*.01:.2f} m   ·   {temp}",pair])
 assert all(re.fullmatch("ScreenShot[0-9]+",r[1]) for group in sections.values() for r in group)

@@ -207,6 +207,42 @@ def sequence(host,peer):
         yield 1.
         assert c.camera_phase()==b.camera_phase()==0 and a.camera_phase()==d.camera_phase()==4
         assert abs(fov(peer)-90.)<.2 and abs(fov(host)-61.928)<.12
+        if "-fieldsitter" in args:
+            # The other player has stowed voluntarily. Operate only this local photographer.
+            pc=gs.get_player_controller(host,0)
+            sitter=gs.get_player_controller(peer,0)
+            initial=sitter.get_control_rotation()
+            position=c.get_owner().get_actor_location()
+            eye=gs.get_player_camera_manager(host,0).get_camera_location()
+            delta=b.get_owner().mesh.get_socket_location("head")-eye
+            pc.set_control_rotation(u.Rotator(roll=0.,pitch=math.degrees(math.atan2(delta.z,math.hypot(delta.x,delta.y))),
+                                             yaw=math.degrees(math.atan2(delta.y,delta.x))))
+            for _ in range(9):
+                yield from tap(host,"MouseScrollUp")
+            for modifier in ("LeftControl","RightShift"):
+                u.SystemLibrary.execute_console_command(host,"FieldCamera.TestKey +"+modifier,pc)
+                yield .12
+                for _ in range(3):
+                    yield from tap(host,"MouseScrollDown")
+                u.SystemLibrary.execute_console_command(host,"FieldCamera.TestKey -"+modifier,pc)
+                yield .12
+            yield from tap(host,"F")
+            yield 3.
+            assert abs(fov(host)-math.degrees(2.*math.atan(18./75.)))<.12
+            head=b.get_owner().mesh.get_socket_location("head")
+            distance=(head-gs.get_player_camera_manager(host,0).get_camera_location()).length()
+            u.log(f"FIELD_SITTER cm={distance:.3f}")
+            yield from tap(host,"LeftMouseButton")
+            for _ in range(32):
+                if a.verified_prints==3:
+                    break
+                yield .15
+            assert a.verified_prints==3 and c.verified_prints==2 and not d.verified_prints and not b.verified_prints
+            assert c.camera_phase()==b.camera_phase()==0 and a.camera_phase()==d.camera_phase()==4
+            assert (position-c.get_owner().get_actor_location()).length()<1. and abs(fov(peer)-90.)<.2
+            now=sitter.get_control_rotation()
+            assert abs(now.yaw-initial.yaw)<.1 and abs(now.pitch-initial.pitch)<.1
+            assert not gs.is_game_paused(peer)
         yield from tap(host,"C")
         yield 1.
         assert all(k.camera_phase()==0 and not k.prop.is_visible() for k in (a,b,c,d))
