@@ -11,15 +11,23 @@ def sample(mode):
         if lens:
             body.extend(f"GAZE_PROBE {p} PASS" for p in parts)
     probes(LENS[:3])
+    previous=70
     for i in range(120):
         stage = 2 if i<10 else 3 if i<50 else 4
         if i==50:
             body.extend(["GENESIS_RETURN nearby=1", "GENESIS_WADE boots restored"])
             probes(LENS[3:])
         angle = 36 if lens and (35<=i<50 or 80<=i<90) else 90
-        near = int(i<15 or 42<=i<50)
+        first = int(i<15 or 42<=i<50)
+        radius = 70 if first else 320
+        if mode=="gaze":
+            radius = 70+50*min(5,max(0,min(i-14,46-i))) if i<50 else 320
+        if lens and 10<=i<50:
+            radius = 70
+        near=int(radius<100)
         x,z = (6000+i,35-3.6*i) if i<50 else (5500,38)
-        body.append(f"GAZE_WATER {mode} {stage} {i/60:.4f} {x} 0 {z} {70 if near else 320} 2 {angle} {near} {near}")
+        body.append(f"GAZE_WATER {mode} {stage} {i/60:.4f} {x} 0 {z} {radius} {abs(radius-previous)} {angle} {first} {near}")
+        previous=radius
     return "\n".join(body+[f"GAZE_FORD PASS dry=320 mode={mode}", "GENESIS_WADE PASS", "Log file closed,"])
 
 
@@ -31,6 +39,17 @@ class Water(unittest.TestCase):
             runs["gaze"]=read(sample("gaze").replace(before,after),"gaze")
             with self.assertRaises(ValueError):
                 compare(runs)
+
+    def test_reject_snap_and_lost_eye(self):
+        snap=sample("stock").replace("stock","gaze")
+        with self.assertRaisesRegex(ValueError,"blend"):
+            read(snap,"gaze")
+        missing=sample("gaze").replace(" 90 1 1"," 90 1 0")
+        with self.assertRaisesRegex(ValueError,"endpoint"):
+            read(missing,"gaze")
+        large=sample("gaze").replace(" 50 90 0 0"," 250 90 0 0",1)
+        with self.assertRaisesRegex(ValueError,"snap"):
+            compare({"stock":read(sample("stock"),"stock"),"gaze":read(large,"gaze")})
 
     def test_wrong_session(self):
         for before,after in (("release PASS","release FAIL"),("0.0167","0.0267"),

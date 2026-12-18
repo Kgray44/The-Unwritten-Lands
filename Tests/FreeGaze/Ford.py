@@ -77,7 +77,9 @@ def observe(dt):
                 pc.toggle_view()
                 seen.add("out")
                 u.log(f"GAZE_FORD third feet={feet:.2f} gap={eye.length():.1f}")
-            elif feet < -120. and "in" not in seen:
+            # Leave enough depth for a complete second switch before Core
+            # returns the same walker. Wade still requires crossing -120 cm.
+            elif feet < -90. and "in" not in seen:
                 assert "out" in seen and not pc.local_walk_state().first_person
                 if lens:
                     assert abs(angle-36.) < .1 and gear.near_body
@@ -86,8 +88,13 @@ def observe(dt):
                 assert pc.local_walk_state().first_person
                 seen.add("in")
                 u.log(f"GAZE_FORD eye feet={feet:.2f} gap={eye.length():.1f}")
+            elif "in" in seen and "settled" not in seen and gear.near_body and eye.length() < 100:
+                seen.add("settled")
+                u.log(f"GAZE_FORD near feet={feet:.2f} gap={eye.length():.1f}")
         if route.stage == 4 and "dry" not in seen:
             assert "in" in seen and not pc.local_walk_state().first_person
+            if not stock:
+                assert "settled" in seen, "Eye view interrupted by the shore return"
             age = gs.get_time_seconds(world)-route.returned
             if lens:
                 # No release on entry to deep water. Core's normal recovery

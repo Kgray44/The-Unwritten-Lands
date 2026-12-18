@@ -41,6 +41,17 @@ def read(text, mode):
             min(r[4] for r in wet)>=-120 or wet[-1][2]-dry[0][2]<=200 or
             any(r[8] for r in dry) or any(r[4]<10 or r[5]<=200 or abs(r[7]-90.)>.1 or r[9] for r in dry[-5:])):
         raise ValueError("Incorrect perspective or shore restoration")
+    if mode=="gaze":
+        # Inputs are submitted after the displayed sample. Use the realized
+        # position and wardrobe to distinguish a request from a completed V.
+        away=next(i for i,r in enumerate(wet) if not r[8])
+        back=next(i for i,r in enumerate(wet) if i>away and r[8])
+        outward,inward=wet[away:back],wet[back:]
+        if (not any(r[5]>200 and not r[9] for r in outward) or
+                not any(r[5]<100 and r[9] for r in inward) or
+                any(sum(110<r[5]<210 for r in leg)<2 for leg in (outward,inward)) or
+                any(abs(b[5]-a[5])>b[6]+.01 for a,b in zip(wet,wet[1:]))):
+            raise ValueError("Wet perspective skipped the blend or endpoint")
     if mode=="lens":
         if abs(wet[-1][7]-36)>.1 or abs(dry[3][7]-90)>.1 or abs(min(r[7] for r in dry)-36)>.1:
             raise ValueError("Missing lens release or re-grip")
@@ -63,6 +74,8 @@ def compare(runs):
         error = max(math.dist(a[2:5],b[2:5]) for a,b in zip(base,rows))
         if error>1.:
             raise ValueError("Foot path diverged by more than one centimetre")
+        if name=="gaze" and metrics["wet_peak_step_cm"]>=.5*runs["stock"][2]["wet_peak_step_cm"]:
+            raise ValueError("Wet movement still resembles the stock snap")
         results[name]=dict(max_path_difference_cm=round(error,3),**metrics)
     return dict(digest=digest,views=results)
 
