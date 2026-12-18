@@ -217,7 +217,15 @@ void ALivingWilds::Draw(double Now)
                 Mesh->SetCanEverAffectNavigation(false);
                 Mesh->SetMobility(EComponentMobility::Movable);
 #if WITH_EDITOR
-                if (Audit) Mesh->ComponentTags.Add(Patch.SpeciesName);
+                if (Audit)
+                {
+                    Mesh->ComponentTags.Add(Patch.SpeciesName);
+                    // Nearby shoals can now swim past one another. A review
+                    // must follow one original shoal even when its centroid moves.
+                    if (Type==Trout)
+                        Mesh->ComponentTags.Add(FName(*FString::Printf(TEXT("Pool_%d_%d"),
+                            FMath::RoundToInt(S.Origin.X),FMath::RoundToInt(S.Origin.Y))));
+                }
 #endif
                 Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
                 Mesh->SetGenerateOverlapEvents(false);

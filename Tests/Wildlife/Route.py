@@ -160,11 +160,18 @@ def walk(world, pawn, wild):
             yield
 
     def patch(p):
-        # Audit-only tags distinguish moving patches. The game never queries
-        # this list. A school moves < 1 m and has > 6 m between origins.
+        # The school's centroid moves independently from its surveyed
+        # feeding site. Match its original site in the editor audit tags.
         kind=next(i for i,group in enumerate(sites) if any((p-q).length()<.1 for q in group))
         tag=("Silver gull","Varied thrush","Copper butterfly","Lantern beetle","Stream trout","Brush rabbit")[kind]
-        limit=(4850.,1000.,600.,600.,85.,350.)[kind]
+        if kind==4:
+            import math
+            site=f"Pool_{math.floor(p.x+.5)}_{math.floor(p.y+.5)}"
+            matches=[m for m in wild.get_components_by_class(u.ProceduralMeshComponent)
+                     if m.is_visible() and site in map(str,m.get_editor_property("component_tags"))]
+            assert len(matches)<=1
+            return matches[0] if matches else None
+        limit=(4850.,1000.,600.,600.,700.,350.)[kind]
         candidates=[mesh for mesh in wild.get_components_by_class(u.ProceduralMeshComponent)
                     if mesh.is_visible() and (mesh.get_world_location()-p).length()<limit and
                     tag in map(str,mesh.get_editor_property("component_tags"))]
@@ -228,6 +235,26 @@ def walk(world, pawn, wild):
     if record:
         u.AudioMixerLibrary.start_recording_output(world,72.)
     yield from wait(52)
+    if "-WildsReachFilm" in args:
+        # A fixed review camera, watching real fish without guiding them.
+        # The observer remains on the bank. Record six mesh extrema per
+        # fish as well as the ordinary centre and fin clearance audit.
+        assert film and sites[4]
+        p=sites[4][0]
+        stand(p+v(0,-530,0))
+        see(p+v(70,-345,504),p+v(0,0,17),83)
+        yield from wait(32)
+        tracked=patch(p)
+        assert tracked
+        for i in range(432):
+            if i%4==0:
+                assert patch(p)==tracked
+                contact("reach",p,True)
+            if i%2==0:
+                shot("reach")
+            yield
+        u.log("WILDS_REACH done")
+        return
     shot("arrival")
     send("Input.+key W")
     yield from wait(25)
