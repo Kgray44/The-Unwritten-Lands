@@ -4,6 +4,8 @@
 
 An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, grounded cinematic landscapes, optional engineering and companionship, and genuine discovery even for the people creating it.
 
+**Windward 105** adds Wardrobe under F10 in third person and varying gull turns on the east coast. See [validation and controls](docs/STATUS.md) and the [Verdant scope register](docs/23-INTEGRATION.md).
+
 **Genesis • 2026-12-16** · Windward runs in Unreal Engine 5.9. Walk downhill through the spruces to the cove, switch into first person and follow the beach. See [test evidence and limitations](docs/STATUS.md).
 
 ## Current owner direction · 18 December 2026

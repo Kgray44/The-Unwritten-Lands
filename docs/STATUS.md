@@ -1,5 +1,14 @@
 # Genesis delivery log
 
+## Windward 105 · Wardrobe and coastal turns · 18 December 2026
+
+### WHAT YOU WILL NOTICE IN THE GAME
+
+- In third person open F10 → Wardrobe. Try Appearance, Clothing or My outfits. Save an outfit, wear a second one, switch back, or use Escape to discard a preview. Use V outside the book and hold Left Alt to look around.
+- Walk east down the opening track to the shore. Watch gulls change the direction of their turns over successive passes. Look for flowers and oat heads beside the clearing.
+
+Editor PASS with c905ea61 game inputs retained through 3bae1ae0. 105-FitWalkA and RestartA covered 28.92 m then 13.72 m with the same private file hash. Minimum hat clearance 37.60 px across three angles at 1440 × 900. BookRoute-editor-J passed 32 key events, including cancelling a fitting without saving and returning to the journal. 105-GullsA recorded 432 views at 6 Hz over 72 seconds. All 18 observed gulls banked both ways, flock mates still share patterns. Playback is for paths, not wing timing. Landscape peak work 3.529 and 3.064 ms under capture, not a frame rate test. No internet pair claim. Package status comes from the Windows smoke and publication receipts. Verdant camera stations are a review tool, not new scenery.
+
 ## Windward 104 · Upstream and downstream · 18 December 2026
 
 ### WHAT YOU WILL NOTICE IN THE GAME
