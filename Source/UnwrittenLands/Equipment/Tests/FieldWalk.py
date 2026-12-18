@@ -112,6 +112,38 @@ def route(world,pc,pawn,kit):
         yield 1.8
         check(0,False)
 
+    if "-FieldFlock" in args:
+        assert {"-FieldEdges","-FieldEvidence","-FreeGaze","-LivingWilds"}<=set(args)
+        assert pc.local_walk_state().solo
+        yield from dry_shore(gs.get_actor_of_class(world,u.Island))
+        yield from tap("C")
+        yield .7
+        yield from tap("RightMouseButton")
+        yield 1.2
+        check(4,False)
+        for n in range(14):
+            yield from tap("MouseScrollUp")
+        for frame in range(170):
+            # Briefly stop panning so the bird can move across the finder.
+            if frame%50<43:
+                key("Pan",True)
+            if frame in (41,93,144):
+                u.log(f"FIELD_FLOCK shutter={frame}")
+                key("LeftMouseButton",True)
+            if frame in (43,95,146):
+                key("LeftMouseButton",False)
+            if frame in (34,84,134):
+                u.SystemLibrary.execute_console_command(world,"Shot",pc)
+            yield 0.
+        yield 1.2
+        assert kit.verified_prints==3
+        yield from tap("C")
+        yield 1.
+        check(0,False)
+        restored("flock")
+        yield from walk()
+        u.log("FIELD_FLOCK complete")
+        return
     if "-FieldObservation" in args:
         assert {"-FieldEdges","-FaceControls","-FreeGaze","-FieldEvidence"}<=set(args)
         assert pc.local_walk_state().solo

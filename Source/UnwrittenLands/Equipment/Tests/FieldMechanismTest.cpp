@@ -19,7 +19,8 @@ int main()
             };
             assert(Test(0.,0.,false).Depth==Depth);
             assert(Test(.009,0.,false).Depth==Depth);
-            assert(!Test(.011,0.,false).Depth);
+            assert(Test(.018,0.,false).Depth==Depth);
+            assert(!Test(.020,0.,false).Depth);
             const auto Cross=Test(.08,-.05,true);
             assert(Cross.Depth==Depth && std::abs(Cross.U-.08)<1.e-6 && std::abs(Cross.V+.05)<1.e-6);
             assert(!Cross.Eligible(false,Depth*.8));
@@ -30,6 +31,10 @@ int main()
             assert(!Test(.121,0.,true).Depth);
         }
     }
+    // 10 m/s lateral motion over one 30 Hz frame. The gull overlaps
+    // the centre bracket at 120 mm. Reject insects well outside the body.
+    assert(SubjectRay::Project(7500.,33.34,0.,16.74,120.,1.6,false).Depth);
+    assert(!SubjectRay::Project(7500.,33.34,0.,1.,120.,1.6,false).Depth);
     for (double Depth : {-100.,0.,29.,25001.,std::numeric_limits<double>::quiet_NaN()})
         assert(!SubjectRay::Project(Depth,0.,0.,6.,200.,1.,true).Depth);
     assert(!SubjectRay::Project(2000.,0.,40.,6.,200.,5.,true).Depth);

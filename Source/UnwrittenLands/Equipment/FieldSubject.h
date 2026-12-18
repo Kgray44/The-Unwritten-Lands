@@ -23,9 +23,12 @@ struct SubjectRay
             !std::isfinite(Right) || !std::isfinite(Up)) return {};
         const double Width=Forward*36./Focal;
         const double U=Right/Width,V=-Up/Width;
-        // Acquire only a centre hit. Hold a moving subject within a small
-        // compositional margin, even between samples at the long end.
-        const double Limit=Following ? .12 : std::min(.045,Radius/Width);
+        // Acquire when the body touches the small centre bracket. A bird
+        // can travel farther than its radius between consecutive frames.
+        // Never use more than three radii to pick a distant subject.
+        const double Body=Radius/Width;
+        const double Acquire=std::min(.045,std::min(Body+.009,3.*Body));
+        const double Limit=Following ? .12 : Acquire;
         if (U*U+V*V>Limit*Limit || std::abs(V)*Aspect>.42) return {};
         return {Forward,U,V};
     }

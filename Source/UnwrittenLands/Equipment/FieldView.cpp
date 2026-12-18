@@ -373,10 +373,16 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
             {
                 Lens.FocusCm=Best.Depth;
                 DistantFocus=false;
-                TrackedId=Candidate->Id;
-                TrackedWorld=Candidate->World;
                 TrackOffset=FVector2D(Best.U,Best.V);
                 NextFocus=FPlatformTime::Seconds()+.06;
+#if WITH_EDITOR
+                if (FParse::Param(FCommandLine::Get(),TEXT("FieldFlock")))
+                    UE_LOG(LogTemp,Display,TEXT("FIELD_SUBJECT species=%s id=%u retained=%d cm=%.2f u=%.5f v=%.5f"),
+                        *Candidate->Species.ToString(),Candidate->Id,int(SelectedWorld==Candidate->World && TrackedId==Candidate->Id),
+                        Best.Depth,Best.U,Best.V);
+#endif
+                TrackedId=Candidate->Id;
+                TrackedWorld=Candidate->World;
             }
         }
     }
