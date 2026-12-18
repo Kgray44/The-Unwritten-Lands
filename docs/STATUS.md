@@ -1178,3 +1178,7 @@ UE 5.9 build and 086-Edge and 086-Contact surveys passed on Windward 1166 v7. Tr
 086-Edge had 7915 near-rim samples, 13128 intervals following local velocity and 0.00044 cm error over the selected turn. See docs/research/CONFLUENCE-SURVEY.md for the measured rock, remaining 21.36% worst section flux error and standalone results. MSVC Obstacle passed 360 angles, submerged clearance and eight fits. Revert the tracer projection or use -FleckOriginalRim in PIE for original motion.
 
 086-Contact temporarily set WakeGain to zero for three side frames only. Traces matched 086-Edge exactly across 328804 queries in 3811 batches. Only 13 of 12500 pixels initially at or above 210 remained that bright near the boot. Do not turn off all wake foam. Next evaluate a partial reduction with the same filtered shadows and lens.
+
+086 published at 344da56 with slots 083–086. F086 kept the curl around the rock and requested a partial contact trial. O086 counted 7915 of 328804 probes at the rim (2.41%, six per frame at most), with no additional velocity queries. No frame-cost claim.
+
+087-Partial on the 086 material lowered WakeGain from .67 to .3125 for the three matched stationary side views only. 2588 of the original 12500 bright pixels remained above threshold. The green reflection persisted. FoamReview matched all queries against 086-Edge. The experimental section fits in Tests/Confluence remain offline pending broader evidence.

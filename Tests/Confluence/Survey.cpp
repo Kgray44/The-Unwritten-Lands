@@ -1,12 +1,14 @@
 // C2. Resample Windward's freshwater sections between production fit stations.
 // Compare identical geometry and signed velocities with and without upstream memory.
 #include "Reach.h"
+#include "GridFit.h"
 #include "../../Source/UnwrittenLands/CoastDischarge.h"
 #include "../../Source/UnwrittenLands/CoastRunoff.h"
 #include <cassert>
 #include <cstdio>
 #include <string_view>
 #include <string>
+#include <map>
 
 using namespace Confluence::ReachLab;
 using Coast::Discharge;
@@ -136,6 +138,232 @@ void ProbeRock(const Coast::Field& field,const Coast::Rill& r,const Discharge& d
     assert(samples>0 && inward>0 && peak>0. && after<.001 && tangent<1.e-9);
 }
 
+// Compare a shared interpolated gain, the per-vertex production lookup and
+// a fresh local fit. Refit both controls at the same supply, even when
+// removing the rock would allow a higher discharge. Report signed errors.
+template<class Ground>
+void AuditSection(const Coast::Field& f,const Coast::Rill& river,const Discharge& d,
+                  const Ground& land,int i,int j)
+{
+    const auto& rock=river.Rocks.front();
+    for (bool present:{true,false})
+    {
+        auto r=river;
+        if (!present) r.Rocks={};
+        auto gains=d;
+        for (int k=0;k<d.End*Discharge::Subdivisions;++k)
+        {
+            const auto fit=Discharge::Sample(f,r,land,k/Discharge::Subdivisions,
+                double(k%Discharge::Subdivisions)/Discharge::Subdivisions);
+            gains.Gains[k]=fit.Fit(d.Rate);
+        }
+        for (int part=0;part<3;++part)
+        {
+            const double t=(j+.5*part)/Discharge::Subdivisions;
+            const auto& a=r.Path[i];
+            const auto& b=r.Path[i+1];
+            const double dist=b.Along-a.Along,dx=(b.X-a.X)/dist,dy=(b.Y-a.Y)/dist;
+            const double half=Mix(r.Width[i],r.Width[i+1],t)+.1;
+            const int index=i*Discharge::Subdivisions+j;
+            const double gain=Mix(gains.Gains[index],gains.Gains[std::min(index+1,
+                d.End*Discharge::Subdivisions-1)],.5*part);
+            const auto local=Discharge::Sample(f,r,land,i,t);
+            const double refit=local.Fit(d.Rate);
+            for (int n:{Lanes,4*Lanes})
+            {
+                double actual=0.,shared=0.,fresh=0.,nearest=1.e9;
+                int capped=0,wet=0;
+                for (int k=0;k<n;++k)
+                {
+                    const double off=(k+.5)*2.*half/n-half;
+                    const double x=Mix(a.X,b.X,t)-dy*off,y=Mix(a.Y,b.Y,t)+dx*off;
+                    auto v=r.Vertex(f,x,y,land(x,y));
+                    if (v.Depth<=0.) continue;
+                    ++wet;
+                    const double u=x-rock.X,w=y-rock.Y;
+                    nearest=std::min(nearest,std::hypot((u*rock.U+w*rock.V)/rock.A,(w*rock.U-u*rock.V)/rock.B));
+                    const double q=v.Depth*2.*half/n*(dx*v.VX+dy*v.VY);
+                    const double limit=Discharge::Cap/std::max(1.e-9,std::hypot(v.VX,v.VY));
+                    shared+=q*std::min(gain,limit);
+                    fresh+=q*std::min(refit,limit);
+                    const double used=gains.Apply(r,v,1,r.Count-1);
+                    capped+=used>=limit;
+                    actual+=q*used;
+                }
+                std::printf("section %d t %.2f s %.3f rock %d n %d nearest %.3f cap %d/%d "
+                    "lookup %+.3f%% shared %+.3f%% fresh48 %+.3f%%\n",i,t,Mix(a.Along,b.Along,t),
+                    int(present),n,nearest,capped,wet,100.*(actual/d.Rate-1.),
+                    100.*(shared/d.Rate-1.),100.*(fresh/d.Rate-1.));
+                assert(std::isfinite(actual+shared+fresh));
+                if (n==Lanes && present && part==1) assert(std::abs(fresh/d.Rate-1.)<.0001);
+            }
+        }
+    }
+}
+
+// Offline alternate gain lookup. Keep this out of the game until it also
+// reduces aggregate flux error in the discretized surface.
+struct MidpointFit : Discharge
+{
+    explicit MidpointFit(const Discharge& d):Discharge(d) {}
+    std::vector<double> RockMidpoints;
+    // Hold the fitted supply fixed. Across a stone's shoulders and return
+    // flow, the required gain may curve sharply between the regular stations.
+    // Resolve only the affected spans, once when constructing the creek.
+    template<class Ground>
+    int RefineRocks(const Coast::Field& field,const Coast::Rill& river,const Ground& ground)
+    {
+        RockMidpoints.clear();
+        if (!End || river.Rocks.empty()) return 0;
+        int refined=0;
+        for (int i=0;i<End;++i)
+        {
+            const auto& a=river.Path[i];
+            const auto& b=river.Path[i+1];
+            const double reach=std::max(river.Width[i],river.Width[i+1])+.1;
+            for (int j=0;j<Subdivisions;++j)
+            {
+                const int k=i*Subdivisions+j;
+                if (k+1>=End*Subdivisions) break;
+                const double t=(j+.5)/Subdivisions;
+                const double x=Mix(a.X,b.X,t),y=Mix(a.Y,b.Y,t);
+                bool nearRock=false;
+                for (const auto& rock:river.Rocks)
+                {
+                    const double dx=x-rock.X,dy=y-rock.Y,radius=reach+3.6*std::max(rock.A,rock.B);
+                    if (dx*dx+dy*dy<=radius*radius) { nearRock=true; break; }
+                }
+                if (!nearRock) continue;
+                const auto s=Sample(field,river,ground,i,t);
+                // Do not amplify an obstructed or infeasible cross-section.
+                if (s.Area<=.001 || s.Raw<=0. || .84*s.Flow(32.)<Rate) continue;
+                const double fitted=s.Fit(Rate);
+                if (!(fitted>0. && fitted<=32. && std::abs(s.Flow(fitted)-Rate)<=.0001*Rate)) continue;
+                if (RockMidpoints.empty()) RockMidpoints.resize(End*Subdivisions);
+                RockMidpoints[k]=fitted;
+                ++refined;
+            }
+        }
+        return refined;
+    }
+
+    double Apply(const Coast::Rill& river,Coast::RillVertex& v,int first,int last) const
+    {
+        if (!End || v.Depth<=0.) return 1.;
+        int i=first-1;
+        while (i+1<last && river.Path[i+1].Along<v.Along) ++i;
+        const auto& a=river.Path[i];
+        const auto& b=river.Path[i+1];
+        const double t=std::clamp((v.Along-a.Along)/(b.Along-a.Along),0.,1.);
+        const double f=std::min(double(End*Subdivisions-1),(i+t)*Subdivisions);
+        const int k=int(f);
+        const double mid=RockMidpoints.empty() ? 0. : RockMidpoints[k];
+        const double gain=mid>0. ? (f-k<.5 ? Mix(Gains[k],mid,2.*(f-k)) :
+            Mix(mid,Gains[k+1],2.*(f-k)-1.)) :
+            Mix(Gains[k],Gains[std::min(k+1,End*Subdivisions-1)],f-k);
+        const double speed=std::hypot(v.VX,v.VY);
+        const double scale=std::min(gain,Cap/std::max(1.e-9,speed));
+        v.VX*=scale;
+        v.VY*=scale;
+        return scale;
+    }
+};
+
+// Sample quarter stations not used by either fit. Integrate across both
+// the continuous profiles and the 25 cm velocity triangles used at runtime.
+template<class Ground>
+void CheckRefinement(const Coast::Field& f,const Coast::Rill& r,const Discharge& base,
+                     const Ground& land)
+{
+    MidpointFit trial(base);
+    const int added=trial.RefineRocks(f,r,land);
+    assert(added>0 && trial.Rate==base.Rate && trial.Gains==base.Gains);
+    using Sample=std::array<double,5>;
+    auto sample=[&](double x,double y){
+        auto a=r.Vertex(f,x,y,land(x,y));
+        auto b=a;
+        base.Apply(r,a,1,r.Count-1);
+        trial.Apply(r,b,1,r.Count-1);
+        assert(std::hypot(b.VX,b.VY)<=Discharge::Cap+1.e-8);
+        return Sample{a.Depth,a.VX,a.VY,b.VX,b.VY};
+    };
+    std::map<std::pair<int,int>,Sample> cache;
+    auto node=[&](int i,int j){
+        auto [it,created]=cache.try_emplace({i,j});
+        if (created)
+        {
+            it->second=sample(i*r.Pitch,j*r.Pitch);
+            for (auto& s:it->second) s=float(100.*s)*.01;
+        }
+        return it->second;
+    };
+    Confluence::GridFit grids[2];
+    for (int g=0;g<2;++g) grids[g].Fit(r,base,node,g+1);
+    std::array<double,6> maxErr{},sum{};
+    int count=0;
+    for (int i=0;i<base.End;++i)
+    {
+        const auto& a=r.Path[i];
+        const auto& b=r.Path[i+1];
+        const double dx=(b.X-a.X)/(b.Along-a.Along),dy=(b.Y-a.Y)/(b.Along-a.Along);
+        for (int j=0;j<2*Discharge::Subdivisions;++j)
+        {
+            const double t=(j+.5)/(2*Discharge::Subdivisions);
+            const double x=Mix(a.X,b.X,t),y=Mix(a.Y,b.Y,t);
+            if (std::hypot(x-r.Rocks[0].X,y-r.Rocks[0].Y)>4.) continue;
+            ++count;
+            const double half=Mix(r.Width[i],r.Width[i+1],t)+.1;
+            constexpr int N=4*Lanes;
+            std::array<double,6> q{};
+            for (int k=0;k<N;++k)
+            {
+                const double off=(k+.5)*2.*half/N-half;
+                const double u=x-dy*off,v=y+dx*off;
+                const auto p=sample(u,v);
+                const auto face=Coast::RillFace(u/r.Pitch,v/r.Pitch);
+                const auto A=node(face.X,face.Y),B=node(face.X+face.Step,face.Y),C=node(face.X,face.Y+face.Step);
+                const auto at=[&](int l){return face.At(A[l],B[l],C[l]);};
+                for (int g=0;g<2;++g)
+                {
+                    const auto flux=[&](const auto& value,int ix,int iy){
+                        const double scale=grids[g].Scale(ix,iy);
+                        assert(scale>=.75 && scale<=1.35);
+                        assert(scale*std::hypot(value[1],value[2])<=Discharge::Cap+1.e-6);
+                        return scale*(dx*value[1]+dy*value[2]);
+                    };
+                    q[4+g]+=std::max(0.,at(0))*face.At(flux(A,face.X,face.Y),flux(B,face.X+face.Step,face.Y),
+                                                       flux(C,face.X,face.Y+face.Step));
+                }
+                for (int h=0;h<2;++h)
+                {
+                    const int l=1+2*h;
+                    q[h]+=std::max(0.,p[0])*(dx*p[l]+dy*p[l+1]);
+                    q[h+2]+=std::max(0.,at(0))*(dx*at(l)+dy*at(l+1));
+                }
+            }
+#ifdef SURVEY_DETAIL
+            std::printf("grid %.2f %+.3f %+.3f %+.3f %+.3f\n",Mix(a.Along,b.Along,t),
+                q[0]*2.*half/(N*base.Rate)-1.,q[1]*2.*half/(N*base.Rate)-1.,
+                q[2]*2.*half/(N*base.Rate)-1.,q[3]*2.*half/(N*base.Rate)-1.);
+#endif
+            for (int h=0;h<6;++h)
+            {
+                const double err=std::abs(q[h]*2.*half/(N*base.Rate)-1.);
+                maxErr[h]=std::max(maxErr[h],err);
+                sum[h]+=err;
+            }
+        }
+    }
+    assert(count>0);
+    for (int g=0;g<2;++g)
+        std::printf("projected rows %zu vertices %zu mean %.4f peak %.4f\n",
+                    grids[g].Rows.size(),grids[g].Vertices.size(),sum[4+g]/count,maxErr[4+g]);
+    std::printf("extra %d sections, %d independent sections at 192 strips\n",added,count);
+    for (int h:{0,2})
+        std::printf("%s mean %.4f -> %.4f peak %.4f -> %.4f\n",h ? "triangles" : "continuous",
+                    sum[h]/count,sum[h+1]/count,maxErr[h],maxErr[h+1]);
+}
+
 Metrics Survey(Coast::U32 seed,int divisions,int version,Trace* trace=nullptr,
                const Coast::ChannelRock* rock=nullptr)
 {
@@ -162,8 +390,13 @@ Metrics Survey(Coast::U32 seed,int divisions,int version,Trace* trace=nullptr,
     Discharge d;
     d.Build(f,r,land);
     assert(d.Rate>0. && d.End>1);
-    if (rock) ProbeRock(f,r,d,land,*rock);
+    if (rock)
+    {
+        ProbeRock(f,r,d,land,*rock);
+        CheckRefinement(f,r,d,land);
+    }
     Metrics game,local,raw,bounded;
+    int worstI=0,worstJ=0;
     Jet state{};
     double previous=0.,prevX=0.,prevY=0.,shift=0.;
     int opposite=0,rejected=0,dry=0,changed=0;
@@ -218,6 +451,7 @@ Metrics Survey(Coast::U32 seed,int divisions,int version,Trace* trace=nullptr,
                     d.Gains[index],d.Gains[std::min(last,index+1)],d.Gains[std::min(last,index+2)]);
             }
 #endif
+            if (std::abs(p.Discharge()/d.Rate-1.)>game.Error) { worstI=i; worstJ=j; }
             game.Read(p,turn,d.Rate);
             Profile noHistory=p;
             noHistory.Redistribute(d.Rate,{},false);
@@ -244,6 +478,7 @@ Metrics Survey(Coast::U32 seed,int divisions,int version,Trace* trace=nullptr,
     std::printf("v%d seed %u divisions %d Q %.4f rejected %d opposite %d maxShift %.3f dry %d changed %d maxBed %.4f\n",
                 version,seed,divisions,d.Rate,rejected,opposite,shift,dry,changed,maxCut);
     if (version==7) assert(dry && changed && maxCut<=.08500001);
+    if (rock && divisions==Discharge::Subdivisions) AuditSection(f,r,d,land,worstI,worstJ);
     game.Print("game");
     local.Print("local");
     raw.Print("pre-fit");
