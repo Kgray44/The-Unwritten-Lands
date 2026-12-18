@@ -16,10 +16,21 @@ class HoldTest(unittest.TestCase):
     end = "FIELD_PAIR PASS\nLog file closed,\n"
 
     def states(self, first, second):
-        return [r[1] for r in audit(self.setup+first+second+self.end)]
+        return [r[1] for r in audit(self.setup+first.replace("mode=1","mode=3")+
+                                    second.replace("mode=1","mode=2")+self.end)]
 
     def test_both(self):
         self.assertEqual(self.states(self.leg,self.leg),["PASS","PASS"])
+
+    def test_host_first_and_order(self):
+        setup = self.setup.replace("-FieldEdges","-FieldEdges -FieldHostFirst")
+        host = self.leg.replace("mode=1","mode=2")
+        peer = self.leg.replace("mode=1","mode=3")
+        self.assertEqual([r[:2] for r in audit(setup+host+peer+self.end)],
+                         [("host","PASS"),("peer","PASS")])
+        for wrong in (self.setup+host+peer,setup+peer+host,setup+host+host):
+            with self.assertRaises(ValueError):
+                audit(wrong+self.end)
 
     def test_old_pass_does_not_imply_hold(self):
         old = "".join(line for line in self.leg.splitlines(True) if "FIELD_AFTER_PRINT" not in line)

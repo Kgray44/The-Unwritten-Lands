@@ -1,5 +1,5 @@
 """Use a disposable solo Windward session with -FreeGaze -GazeProbe -benchmark -fps=60.
-Require the seventeen native GAZE_PROBE PASS records as well as the end marker.
+Require the twenty-six native GAZE_PROBE PASS records as well as the end marker.
 """
 import time
 import traceback
@@ -75,6 +75,14 @@ def tick(dt):
                     degrees = max(abs(a[0]-b[0]) for a,b in pairs)
                     u.log(f"GAZE_LOWER_COMPARE samples={len(pairs)} cm={error:.3f} deg={degrees:.4f}")
                     assert error<.25 and degrees<.01 and all(a[2]==b[2] for a,b in pairs)
+        if frame==220:
+            test("gradeStart")
+        elif frame in (252,318):
+            test("gradeFull")
+        elif frame in (253,319):
+            test("gradeFirst")
+        elif frame in (276,284,342,350):
+            test("gradeEnd")
         if frame in (0, 91, 180):
             assert abs(angle-90) < .1
             test("acquire")

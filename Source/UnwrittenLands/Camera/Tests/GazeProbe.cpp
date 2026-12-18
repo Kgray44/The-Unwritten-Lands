@@ -232,7 +232,8 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
             int(Up),Distance,Error,Intent.Predicted.HorizontalFov);
         return Distance>3. && Error<1. && FMath::IsNearlyEqual(Intent.Predicted.HorizontalFov,Up ? 36.f : 90.f,.1f);
     }
-    if (Step==TEXT("grade"))
+    if (Step==TEXT("grade") || Step==TEXT("gradeFirst") || Step==TEXT("gradeEnd") ||
+        Step==TEXT("gradeStart") || Step==TEXT("gradeFull"))
     {
         auto* PC = Cast<APlayerController>(Pawn.GetController());
         if (!PC || !PC->PlayerCameraManager || Pawn.GetWorld()->GetNetMode()!=NM_Standalone) return false;
@@ -245,23 +246,45 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         if (!Layers || !Weights || !Orders || Layers->Num()!=Weights->Num() ||
             Layers->Num()!=Orders->Num()) return false;
         const float Phase = (90.f-Base.FOV)/54.f;
+        // Only this fixed single-player route uses the test signature.
+        const auto& Scene = Base.PostProcessSettings;
+        const auto Flags = [](const FPostProcessSettings& Settings) -> uint32
+        {
+            return (Settings.bOverride_WhiteTemp ? 1u : 0u) |
+                (Settings.bOverride_DepthOfFieldFocalDistance ? 2u : 0u) |
+                (Settings.bOverride_DepthOfFieldFstop ? 4u : 0u) |
+                (Settings.bOverride_DepthOfFieldSensorWidth ? 8u : 0u) |
+                (Settings.bOverride_DepthOfFieldMinFstop ? 16u : 0u);
+        };
+        static uint32 Baseline = MAX_uint32;
+        if (Step==TEXT("gradeStart")) Baseline = Flags(Scene);
+        if (Baseline==MAX_uint32) return false;
         int32 Count = 0;
         for (int32 I=0; I<Layers->Num(); ++I)
         {
             const auto& Post = (*Layers)[I];
-            if ((*Orders)[I]!=VTBlendOrder_Override || !Post.bOverride_WhiteTemp ||
-                !Post.bOverride_DepthOfFieldFocalDistance || !Post.bOverride_DepthOfFieldFstop ||
-                !Post.bOverride_DepthOfFieldSensorWidth || !Post.bOverride_AutoExposureBias) continue;
+            if ((*Orders)[I]!=VTBlendOrder_Override ||
+                (!Flags(Post) && !Post.bOverride_AutoExposureBias)) continue;
+            if (Flags(Post)!=31 || !Post.bOverride_AutoExposureBias) return false;
             const float Weight = (*Weights)[I];
             const float EV = Post.AutoExposureBias-Base.PostProcessSettings.AutoExposureBias;
             UE_LOG(LogTemp,Display,TEXT("GAZE_GRADE phase=%.4f weight=%.4f ev=%.3f"),Phase,Weight,EV);
             if (!FMath::IsNearlyEqual(Phase,Weight,.001f) || !FMath::IsNearlyEqual(EV,1.f,.001f) ||
-                Weight<.40f || Weight>.60f || Post.WhiteTemp!=5600.f ||
+                Post.WhiteTemp!=5600.f ||
                 Post.DepthOfFieldFocalDistance!=270.f || Post.DepthOfFieldFstop!=4.f ||
                 Post.DepthOfFieldSensorWidth!=36.f) return false;
             ++Count;
         }
-        return Count==1;
+        if (Step==TEXT("gradeFull"))
+            return Count==0 && Phase>=.999f && Flags(Scene)==31 && Scene.WhiteTemp==5600.f &&
+                Scene.DepthOfFieldFocalDistance==270.f && Scene.bOverride_AutoExposureBias;
+        // Exposure is relative to the live daylight grade. Its value may
+        // change during the walk, so never restore a snapshot of that value.
+        if (Flags(Scene)!=Baseline) return false;
+        if (Step==TEXT("gradeStart") || Step==TEXT("gradeEnd"))
+            return Count==0 && FMath::IsNearlyZero(Phase,.001f);
+        if (Step==TEXT("gradeFirst")) return Count==1 && Phase>.98f && Phase<1.f;
+        return Count==1 && Phase>=.40f && Phase<=.60f;
     }
     if (Step==TEXT("hitch"))
     {
