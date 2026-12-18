@@ -27,6 +27,8 @@ struct FPreview
 {
     int32 SizeX=0,SizeY=0;
     TArray64<uint8> RawData;
+    bool Marked=false;
+    FieldKit::ReviewMarks Marks;
 };
 
 static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit::PrintHistogram& Histogram,double& ReadAt,FPreview* Preview=nullptr,
@@ -78,7 +80,9 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit
         const TArrayView<const FColor> Source(reinterpret_cast<const FColor*>(Image.RawData.GetData()),Size.X*Size.Y);
         const TArrayView<FColor> Dest(reinterpret_cast<FColor*>(Preview->RawData.GetData()),W*H);
         FImageUtils::ImageResize(Size.X,Size.Y,Source,W,H,Dest,true);
-        if (Preview->RawData.Num()!=int64(W)*H*4) return false;
+        if (Preview->RawData.Num()!=int64(W)*H*4 || (Cancel && Cancel->load())) return false;
+        if (Preview->Marked && !Preview->Marks.Apply(Image.RawData.GetData(),Size.X,Size.Y,
+            Preview->RawData.GetData(),W,H)) return false;
     }
     return true;
 }
@@ -501,6 +505,7 @@ void UFieldCamera::CloseReview()
     if (ReviewCancel) ReviewCancel->store(true);
     ReviewCancel.Reset();
     ReviewWanted=false;
+    ReviewMarked=false;
     ReviewTexture=nullptr;
     ++ReviewGeneration;
 #if WITH_EDITOR
@@ -524,7 +529,7 @@ void UFieldCamera::TestReviewCancellation()
 }
 #endif
 
-void UFieldCamera::OpenReview()
+void UFieldCamera::OpenReview(bool Marked)
 {
     if (ReviewLoading || Verifying || PendingId) { Notice(TEXT("Photograph busy")); return; }
     if (!LatestPrint.IsSet() || LatestPrint->Filename!=FPaths::GetCleanFilename(LatestPrint->Filename) ||
@@ -541,11 +546,12 @@ void UFieldCamera::OpenReview()
     ReviewLoading=ReviewWanted=true;
     ReviewDeadline=FPlatformTime::Seconds()+4.;
     MessageUntil=0.;
-    Async(EAsyncExecution::ThreadPool,[Self,Id,Path,Cancel,Size=LatestPrint->Pixels,Expected=LatestPrint->ImageHash]{
+    Async(EAsyncExecution::ThreadPool,[Self,Id,Path,Cancel,Marked,Size=LatestPrint->Pixels,Expected=LatestPrint->ImageHash]{
         double ReadAt=0.;
         FBlake3Hash Hash{};
         FieldKit::PrintHistogram Stats;
         FieldPrint::FPreview Small;
+        Small.Marked=Marked;
         const bool Valid=FieldPrint::Verify(Path,Size,Hash,Stats,ReadAt,&Small,&Expected,&Cancel.Get());
         AsyncTask(ENamedThreads::GameThread,[Self,Id,Expected,Valid,Small=MoveTemp(Small)]{
             auto* Kit=Self.Get();
@@ -575,12 +581,17 @@ void UFieldCamera::OpenReview()
                 Kit->Notice(TEXT("Preview unavailable"));
                 return;
             }
+            Kit->ReviewMarked=Small.Marked;
             Kit->ReviewTexture->NeverStream=true;
             Kit->ReviewTexture->SRGB=true;
             Kit->ReviewTexture->UpdateResource();
 #if WITH_EDITOR
             if (FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
+            {
                 UE_LOG(LogTemp,Display,TEXT("FIELD_REVIEW verified=%dx%d"),Small.SizeX,Small.SizeY);
+                if (Small.Marked)
+                    UE_LOG(LogTemp,Display,TEXT("FIELD_MARKS edges=%u highlights=%u"),Small.Marks.Edges,Small.Marks.Highlights);
+            }
 #endif
         });
     });

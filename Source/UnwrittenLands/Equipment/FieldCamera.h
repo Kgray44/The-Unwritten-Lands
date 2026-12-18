@@ -209,7 +209,8 @@ private:
     bool FrameReady(AHorizonController& PC);
     // A brief look at the last verified print without changing the local lens.
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> ReviewTexture;
-    void OpenReview();
+    void OpenReview(bool Marked=false);
+    bool ReviewMarked=false;
     void CloseReview();
     TSharedPtr<std::atomic<bool>,ESPMode::ThreadSafe> ReviewCancel;
     bool ReviewLoading=false, ReviewWanted=false;

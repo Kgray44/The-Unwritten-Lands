@@ -62,6 +62,22 @@ int main()
     assert(Histogram.Bins[13]==1 && Histogram.Bins[45]==1 && Histogram.Bins[4]==1);
     assert(!Histogram.ReadBGRA(Colors,sizeof Colors-1) && !Histogram.Pixels && !Histogram.Peak);
     assert(!Histogram.ReadBGRA(nullptr,4) && !Histogram.ReadBGRA(Colors,4ll*9*1024*1024+4));
+    ReviewMarks Marks;
+    uint8_t Full[4*6*6]{},Small[4*3*3]{};
+    for (int I : {0,1,2}) Small[4*5+I]=200;
+    // Two peaks in one cell, including the very last pixel.
+    Full[4*34+2]=Full[4*35]=255;
+    assert(Marks.Apply(Full,6,6,Small,3,3));
+    assert(Marks.Highlights==1 && Marks.Edges==1);
+    assert(Small[16]==255 && Small[17]==240 && Small[18]==0);
+    assert(Small[32]==55 && Small[33]==55 && Small[34]==255);
+    for (int I=0; I<9; ++I) assert(Small[4*I+3]==255);
+    assert(Full[4*34+2]==255 && Full[4*35]==255 && Full[0]==0);
+    Full[4*14+1]=255;
+    assert(Marks.Apply(Full,6,6,Small,3,3) && Marks.Highlights==2 && Marks.Edges==0);
+    assert(!Marks.Apply(Full,6,6,Full,3,3) && !Marks.Highlights);
+    assert(!Marks.Apply(nullptr,6,6,Small,3,3) && !Marks.Apply(Full,6,6,Small,0,3));
+    assert(!Marks.Apply(Full,8192,8192,Small,3,3) && !Marks.Apply(Full,641,6,Small,641,3));
     Optics Lens;
     assert(Lens.Valid() && std::abs(Lens.Degrees()-39.5977527)<1e-6);
     // Thin-lens infinity blur diameter for this starting focus distance.

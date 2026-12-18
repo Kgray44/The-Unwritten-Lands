@@ -72,7 +72,8 @@ def evidence(source, folder):
         if subjects != ["canopy","meadow","rain-bank","storm","telephoto","night"]:
             raise ValueError("Missing survey subject")
         review = re.findall(r"FIELD_REVIEW (verified=\d+x\d+|closed)",source)
-        if len(review)!=6 or review[1::2]!=["closed"]*3 or any(
+        cycles = 5 if "-FieldMarks" in source else 3
+        if len(review)!=2*cycles or review[1::2]!=["closed"]*cycles or any(
                 not token.startswith("verified=") or not all(0<int(v)<=640 for v in token[9:].split("x"))
                 for token in review[::2]):
             raise ValueError("Missing review loads or cleanup")

@@ -330,6 +330,11 @@ def route(world,pc,pawn,kit):
             yield .2
         yield from preview("PageUp")
         yield from evidence()
+        if "-FieldMarks" in args:
+            yield from preview("I")
+            yield from evidence()
+            yield from preview("I")
+            yield from evidence()
         yield from tap("BackSpace")
         yield .3
         check(4,False)

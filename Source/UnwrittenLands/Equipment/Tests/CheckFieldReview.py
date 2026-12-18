@@ -40,6 +40,41 @@ def verify(text,folder):
     print(original.name,observed.name,"tile mean absolute error",error,"mean RGB correlation",corr)
     assert error<.055 and corr>.94
     print("PASS composition of the verified local photograph in the finder")
+    if "-FieldMarks" not in text:
+        return
+    views = text.split("FIELD_REVIEW verified=")[1:4]
+    assert len(views)==3
+    def crop(view):
+        part = view.split("FIELD_REVIEW closed",1)[0]
+        leaf, = re.findall(r'Tracing Screenshot "(ScreenShot\d+)" taken with size:',part)
+        path = folder/(leaf+".png")
+        assert not path.is_symlink() and path.resolve().parent==folder.resolve()
+        assert path.stat().st_size<=32*1024**2 and png_size(path)==(width,height)
+        left,top = round(.14*width),round(.14*height-offset)
+        with Image.open(path) as im:
+            return np.asarray(im.convert("RGB"),dtype=np.int16)[top:top+round(.72*height),left:left+round(.72*width)]
+    plain,marked,restored = map(crop,views)
+    assert np.abs(plain-restored).mean()<1.
+    w,h = map(int,views[1].splitlines()[0].split("x"))
+    assert 0<w<=640 and 0<h<=640
+    row, = re.findall(r"FIELD_MARKS edges=(\d+) highlights=(\d+)",text)
+    edges,highlights = map(int,row)
+    with Image.open(original) as im:
+        yy,xx = np.where(np.asarray(im.convert("RGB")).max(axis=2)==255)
+    cells = set(zip(xx*w//width,yy*h//height))
+    assert len(cells)==highlights and 0<edges<=w*h-highlights
+    red,green,blue = marked.transpose(2,0,1)
+    changed = np.abs(plain-marked).max(axis=2)>35
+    assert np.sum(changed & (blue-red>40) & (green-red>40))>edges*.1
+    def near_peak(x,y):
+        col = round((x+.5)*marked.shape[1]/w)
+        line = round((y+.5)*marked.shape[0]/h)
+        area = np.s_[max(0,line-2):line+3,max(0,col-2):col+3]
+        return np.any(changed[area] & (red[area]-green[area]>30) & (red[area]-blue[area]>30))
+    matched = sum(near_peak(x,y) for x,y in cells)
+    print("Peak cells visible",matched,"of",highlights,"strong edge cells",edges)
+    assert highlights and matched>=.8*highlights
+    print("PASS source peak locations, visible edge aid and clear return to preview")
 
 
 if __name__=="__main__":

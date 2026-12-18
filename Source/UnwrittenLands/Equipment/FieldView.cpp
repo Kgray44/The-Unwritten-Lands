@@ -380,6 +380,13 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
             CloseReview();
             return;
         }
+        if (ReviewTexture && (Fresh(D.LastHistogram) || Press(EKeys::Gamepad_FaceButton_Top)))
+        {
+            const bool Marked=!ReviewMarked;
+            CloseReview();
+            OpenReview(Marked);
+            return;
+        }
         if (!ReviewTexture && FPlatformTime::Seconds()>ReviewDeadline)
         {
             CloseReview();
@@ -469,8 +476,10 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             const float L=X-.5f*A,T=Y-.5f*B-9*Scale;
             HUD->DrawRect({.012f,.018f,.020f,.92f},L-6*Scale,T-6*Scale,A+12*Scale,B+35*Scale);
             HUD->DrawTexture(ReviewTexture,L,T,A,B,0,0,1,1,FLinearColor::White,BLEND_Opaque);
-            Text(FString::Printf(TEXT("Last photograph    /    %.0f mm    f/%.1f    %+.1f EV"),Last.Lens.Mm,
-                Last.Lens.FStop,Last.Lens.Bias),L+4*Scale,T+B+5*Scale);
+            const auto Caption=ReviewMarked ? FString(TEXT("Cyan   Strong edges     /     Red   Channel at max")) :
+                FString::Printf(TEXT("Last photograph    /    %.0f mm    f/%.1f    %+.1f EV"),Last.Lens.Mm,
+                    Last.Lens.FStop,Last.Lens.Bias);
+            Text(Caption,L+4*Scale,T+B+5*Scale);
             return;
         }
         auto Stroke=[&](float A,float B,float C,float D,float Alpha=1.f)
