@@ -1,6 +1,6 @@
 """Synthetic log rejection checks only."""
 import unittest
-from Loopback import verify, authorized, shutdown
+from Loopback import verify, authorized, shutdown, pair_finished
 from unittest.mock import Mock
 import subprocess
 
@@ -23,6 +23,38 @@ def session(host):
 
 
 class Evidence(unittest.TestCase):
+    def test_host_exits_first(self):
+        from unittest.mock import MagicMock
+        folder=MagicMock()
+        folder.__truediv__.return_value.is_file.return_value=True
+        host,peer=Mock(),Mock()
+        host.poll.return_value=0
+        peer.poll.side_effect=[None,0]
+        self.assertFalse(pair_finished(folder,[host,peer]))
+        self.assertTrue(pair_finished(folder,[host,peer]))
+        self.assertEqual(peer.poll.call_count,2)
+        peer.poll.side_effect=[None,1]
+        folder.__truediv__.return_value.is_file.return_value=False
+        self.assertTrue(pair_finished(folder,[host,peer]))
+        host.poll.return_value=None
+        self.assertTrue(pair_finished(folder,[host,peer]))
+
+    def test_host_waits_for_clean_peer_exit(self):
+        from unittest.mock import MagicMock
+        folder=MagicMock()
+        gate=folder.__truediv__.return_value
+        gate.is_file.return_value=True
+        gate.exists.return_value=False
+        host,peer=Mock(),Mock()
+        host.poll.return_value=None
+        peer.poll.side_effect=[None,1,0]
+        self.assertFalse(pair_finished(folder,[host,peer]))
+        self.assertTrue(pair_finished(folder,[host,peer]))
+        gate.touch.assert_not_called()
+        self.assertFalse(pair_finished(folder,[host,peer]))
+        folder.__truediv__.assert_called_with("peer-closed")
+        gate.touch.assert_called_once_with()
+
     def test_receipt(self):
         live = dict(outcome="running",owner="freegaze",pid=12,child=81,heartbeat=100.,expires=250.)
         self.assertTrue(authorized(live,81,12,101.))
