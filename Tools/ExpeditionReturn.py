@@ -45,11 +45,14 @@ def check(original, run):
     if (sites[0] != sites[1] or sites[1] != sites[3] or sites[2] == sites[1]
             or set(k for k, _ in sites[1]) != set('012345')):
         raise ValueError('Wildlife habitat changed on return or carried over to a new world')
+    # The two generation counts precede the digest. The survey follows it.
+    builds = run.split('GENESIS_ISLAND ')
     for index in (0, 1, 3):
-        grove = re.search(r'GENESIS_GROVE SM_BoulderFit count=(\d+)', run.split('GENESIS_ISLAND ')[index])
-        audit = re.search(r'WILDS_PERCH rocks=([1-9]\d*) decorativeBatches=[1-9]', starts[index])
-        if not grove or not audit or grove[1] != audit[1]:
-            raise ValueError('Perch survey did not select the collision outcrops')
+        grove = re.findall(r'GENESIS_GROVE SM_FirNanite count=(\d+)', builds[index])
+        rocks = re.findall(r'GENESIS_GROVE SM_BoulderFit count=(\d+)', builds[index])
+        audit = re.findall(r'WILDS_PERCH rocks=([1-9]\d*) decorativeBatches=[1-9]\d* trunks=([1-9]\d*)', starts[index])
+        if len(grove)!=1 or len(rocks)!=1 or audit != [(rocks[0], grove[0])]:
+            raise ValueError('Perch survey did not select the physical outcrops and forest')
     if re.search(r'WILDS_POOL .* invalid=[1-9]', run):
         raise ValueError('Fish contact failure')
     return len(sites[1]), math.dist(saved, landed)

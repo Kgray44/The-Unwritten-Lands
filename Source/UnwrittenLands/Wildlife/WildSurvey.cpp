@@ -69,7 +69,9 @@ void ALivingWilds::Survey(double Now)
     int32 ShingleBatches=0;
     for (auto* B:Batches)
     {
-        if (B->GetStaticMesh()==Island->Spruce) Trees=B;
+        // Survey the physical stand even if a visual swap retains some
+        // decorative instances of the same spruce mesh.
+        if (B->GetStaticMesh()==Island->Spruce && B->IsQueryCollisionEnabled()) Trees=B;
         // Creek shingle reuses the outcrop mesh without query collision.
         // Component enumeration can reverse when a waymark rebuilds the island.
         if (B->GetStaticMesh()!=Island->Boulder) continue;
@@ -77,8 +79,8 @@ void ALivingWilds::Survey(double Now)
         else ++ShingleBatches;
     }
     if (FParse::Param(FCommandLine::Get(),TEXT("WildsAudit")))
-        UE_LOG(LogTemp,Display,TEXT("WILDS_PERCH rocks=%d decorativeBatches=%d"),
-               Stones ? Stones->GetInstanceCount() : 0,ShingleBatches);
+        UE_LOG(LogTemp,Display,TEXT("WILDS_PERCH rocks=%d decorativeBatches=%d trunks=%d"),
+               Stones ? Stones->GetInstanceCount() : 0,ShingleBatches,Trees ? Trees->GetInstanceCount() : 0);
     const auto Clear=[&](FVector P,FVector End,double Radius)
     {
         return !GetWorld()->SweepTestByObjectType(P,End,FQuat::Identity,
