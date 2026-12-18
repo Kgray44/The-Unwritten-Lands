@@ -4,10 +4,14 @@ Run with -CompanionTest -MULTIHOME=127.0.0.1 -unattended. The contact
 section stages a reach in PIE, never adjusts either player during an action.
 """
 import math
+from pathlib import Path
+import sys
 import time
 import traceback
 
 import unreal as u
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from EmbodimentClasp import read_pose
 from GenesisPlayer import player_launched
 
 args = u.SystemLibrary.get_command_line().lower().split()
@@ -193,19 +197,33 @@ def tick(dt):
             assert guest.agree_pair(active,c,ticket)
             assert not guest.agree_pair(active,c,ticket)
             if active==I.HANDSHAKE:
-                step("reach",.49)
+                step("check_cue",.49)
             else:
                 step("paired",1.04)
+        elif stage=="check_cue":
+            # Preserve the old reply-relative observation for diagnosis.
+            # The server deliberately starts the pose after acceptance.
+            assert pose==[G.HANDSHAKE]*4,pose
+            starts=[s.expression.start_seconds for s in state]
+            assert max(starts)-min(starts)<.001
+            early=[round(p.get_component_by_class(u.ExplorerWardrobe).gaze_degrees.y,2) for p in pawns]
+            u.log(f"EMBODY_SOCIAL reply_pitch={early} cue_age={now-starts[0]:.3f}")
+            step("reach",max(0.,starts[0]+.49-now))
         elif stage=="reach":
             assert pose==[G.HANDSHAKE]*4,pose
+            elapsed=read_pose(u,pawns,state,"reach",now,True,True)
+            peer_time=gs.get_game_state(peer).get_server_world_time_seconds()
+            u.log(f"EMBODY_SOCIAL reach_age={elapsed:.3f} skew={peer_time-now:.3f}")
+            assert .489<=elapsed<=.61 and abs(peer_time-now)<.1
             clothing=[p.get_component_by_class(u.ExplorerWardrobe) for p in pawns]
             eyes=[fit.portrait.get_material(0).get_vector_parameter_value("Gaze") for fit in clothing]
             pitches=[round(math.degrees(eye.g),2) for eye in eyes]
             u.log(f"EMBODY_SOCIAL reach_pitch={pitches}")
             assert max(pitches)<-6. and min(pitches)>-13.1,pitches
-            step("paired",.69)
+            step("paired",1.13-elapsed)
         elif stage=="paired":
             if active==I.HANDSHAKE:
+                read_pose(u,pawns,state,"lift",now,True,True)
                 pitches=[round(p.get_component_by_class(u.ExplorerWardrobe).gaze_degrees.y,2) for p in pawns]
                 u.log(f"EMBODY_SOCIAL clasp_pitch={pitches}")
                 assert min(pitches)>-8.,pitches
