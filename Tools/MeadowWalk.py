@@ -8,6 +8,10 @@ p.add_argument("arm", choices=("Stock","Living"))
 p.add_argument("letter", choices="ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 p.add_argument("--cook",type=int,metavar="SLOT",help="Published slot for this arm")
 a=p.parse_args()
+if a.cook is not None and a.cook < 1:
+    p.error("--cook requires a positive published slot")
+if not __debug__:
+    p.error("Run with assertions enabled for receipt and route checks")
 job="MeadowWalk-"+("Cook" if a.cook else "Editor")+a.arm+a.letter
 profile=host.ROOT/"Tests"/job
 log=host.LOG/(job+".log")
@@ -18,6 +22,7 @@ if a.cook:
     assert receipt["id"]==number and host.wildlife_required(receipt)==(a.arm=="Living")
     for status in ("published","verified"):
         assert host.load(host.LOG/f"{number:03}-{status}.json")==receipt
+    print(f"Published slot {number:03} revision {receipt['sha']}",flush=True)
     cmd=[host.SLOTS/str(number)/"Windows/UnwrittenLands/Binaries/Win64/UnwrittenLands.exe"]
 else:
     cmd=[host.UE/"Engine/Binaries/Win64/UnrealEditor.exe",Path("UnwrittenLands.uproject").resolve(),
@@ -38,6 +43,10 @@ assert "GENESIS_DISCOVERY gaze=active field=ready" in data
 assert not re.search("Ensure condition failed|Fatal error|: Error:",data)
 if a.arm=="Living":
     assert host.wildlife_visible(data)
+    # The sighting is brief. Require a rabbit to react and subsequently relax.
+    alarm=re.findall(r"WILDS_ALARM kind=5 clock=([\d.]+) target=([01])",data)
+    assert len(alarm)>=2 and alarm[0][1]=="1" and alarm[1][1]=="0"
+    assert float(alarm[0][0])<float(alarm[1][0])
 else:
     assert "WILDS_SURVEY" not in data and "WILDS_VIEW" not in data
 frames=sorted((profile/"Saved/Screenshots").glob("*/*.png"))

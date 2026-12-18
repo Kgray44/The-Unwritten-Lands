@@ -251,6 +251,7 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
 #if WITH_EDITOR
     // Isolated creek comparison. Only bubbles emitted at boots participate.
     static const bool Separate=FParse::Param(FCommandLine::Get(),TEXT("SeparateBootFoam"));
+    const bool CheckIntersections=Separate && ActiveLegs>1;
     struct FBubble
     {
         FVector Centre;
@@ -346,7 +347,7 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
             if (TraceTail && F.FromLeg && J>0) Opacity*=BootOpacity;
             const FColor Color=FLinearColor(.82f*Tint,.95f*Tint,Tint,Opacity).ToFColor(false);
 #if WITH_EDITOR
-            if (Separate && F.FromLeg && Color.A)
+            if (CheckIntersections && F.FromLeg && Color.A)
             {
                 // The soft perimeter of a stretched quad should not dim a
                 // neighbouring trail. Compare the compact bright centres.
@@ -371,9 +372,9 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
 #endif
     }
 #if WITH_EDITOR
-    if (Separate && Bubbles.Num()>1)
+    if (Bubbles.Num()>1)
     {
-        int32 Overlaps=0,Changed=0;
+        int32 Overlaps=0,Changed=0,Removed=0,Peak=0;
         for (int32 I=0;I<Bubbles.Num();++I)
         {
             FBubble& A=Bubbles[I];
@@ -392,13 +393,16 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
         {
             if (A.Nearby<=0.f) continue;
             const uint8 Alpha=uint8(FMath::RoundToInt(255.f*Coast::SharedBubbleAlpha(A.Alpha,A.Nearby)));
-            if (Alpha==FoamColors[A.Vertex].A) continue;
+            const int32 Reduction=int32(FoamColors[A.Vertex].A)-int32(Alpha);
+            if (!Reduction) continue;
+            Removed+=Reduction;
+            Peak=FMath::Max(Peak,Reduction);
             for (int K=0;K<4;++K) FoamColors[A.Vertex+K].A=Alpha;
             ++Changed;
         }
         if (RibbonAudit && Overlaps)
-            UE_LOG(LogTemp,Display,TEXT("GENESIS_BUBBLES t=%.5f pairs=%d changed=%d pieces=%d"),
-                Now,Overlaps,Changed,Bubbles.Num());
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_BUBBLES t=%.5f pairs=%d changed=%d pieces=%d sum=%d max=%d"),
+                Now,Overlaps,Changed,Bubbles.Num(),Removed,Peak);
     }
     if (RibbonAudit && Count)
         UE_LOG(LogTemp,Display,TEXT("GENESIS_RIBBON t=%.5f drawn=%d trimmed=%d legs=%d turn_cm=%.4f vertices=%d"),
