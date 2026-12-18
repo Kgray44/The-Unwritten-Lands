@@ -7,6 +7,7 @@
 
 class AIsland;
 class UExplorerGear;
+class UExplorerExpression;
 class UMaterialInstanceDynamic;
 class UProceduralMeshComponent;
 class USkeletalMeshComponent;
@@ -217,6 +218,8 @@ public:
     int32 ClothSteps = 0;
     UPROPERTY(BlueprintReadOnly, Category="Fitting")
     FVector2D GazeDegrees = FVector2D::ZeroVector;
+    UPROPERTY(BlueprintReadOnly, Transient, Category="Portrait")
+    int64 GazeSubmissions = 0;
 
     void ApplyFitting(const FExplorerFitting& Fitting);
     void ApplyClothes(uint8 Worn);
@@ -231,6 +234,12 @@ protected:
     virtual void TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick) override;
 
 private:
+    void SubmitGaze();
+    TWeakObjectPtr<UExplorerExpression> IdleSource;
+    TOptional<FLinearColor> SubmittedGaze;
+    float BlinkPhase = 0.f;
+    double GazeElapsed = 0.;
+    bool bGazeDue = false;
     ExplorerDynamics::FEyeResponse EyeResponse;
     FExplorerAppearance AuthoredLook;
     TWeakObjectPtr<USkeletalMeshComponent> Body;
