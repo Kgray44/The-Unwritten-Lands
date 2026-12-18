@@ -41,6 +41,7 @@ struct FPreview
 // Same worker and selection rules as LoadFrame. Only a numeric screenshot
 // leaf under the current local album is accepted.
 TOptional<FPreview> LoadPreview(const FString& Leaf,const std::atomic<bool>* Cancel=nullptr);
+#define FIELD_ATLAS_PREVIEW 1
 
 // Worker only, one outstanding decode per local viewer. Caller checks selection
 // and generation again on the game thread before uploading or displaying.
