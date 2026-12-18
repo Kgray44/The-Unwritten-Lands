@@ -19,8 +19,16 @@
 
 namespace FieldPrint
 {
-static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit::PrintHistogram& Histogram,double& ReadAt,FImage* Preview=nullptr)
+struct FPreview
 {
+    int32 SizeX=0,SizeY=0;
+    TArray64<uint8> RawData;
+};
+
+static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit::PrintHistogram& Histogram,double& ReadAt,FPreview* Preview=nullptr,
+                   const FBlake3Hash* Expected=nullptr,const std::atomic<bool>* Cancel=nullptr)
+{
+    if (Cancel && Cancel->load()) return false;
     TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*Path));
     if (!Reader || Reader->TotalSize()<45 || Reader->TotalSize()>32*1024*1024) return false;
     TArray<uint8> Data;
@@ -35,18 +43,26 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit
         Data[24]!=8 || (Data[25]!=2 && Data[25]!=6)) return false;
     auto Word=[&](int I){return (uint32(Data[I])<<24)|(uint32(Data[I+1])<<16)|(uint32(Data[I+2])<<8)|Data[I+3];};
     if (Word(16)!=uint32(Size.X) || Word(20)!=uint32(Size.Y)) return false;
+    Hash=FBlake3::HashBuffer(Data.GetData(),Data.Num());
+    if ((Expected && *Expected!=Hash) || (Cancel && Cancel->load())) return false;
     FImage Image;
     if (!FImageUtils::DecompressImage(Data.GetData(),Data.Num(),Image) ||
         Image.SizeX!=Size.X || Image.SizeY!=Size.Y) return false;
-    if (Image.Format==ERawImageFormat::BGRA8 && Image.RawData.Num()==int64(Size.X)*Size.Y*4)
+    if (Cancel && Cancel->load()) return false;
+    if (!Preview && Image.Format==ERawImageFormat::BGRA8 && Image.RawData.Num()==int64(Size.X)*Size.Y*4)
         Histogram.ReadBGRA(Image.RawData.GetData(),Image.RawData.Num());
-    Hash=FBlake3::HashBuffer(Data.GetData(),Data.Num());
     if (Preview)
     {
         const double Scale=FMath::Min(1.,640./FMath::Max(Size.X,Size.Y));
         const int32 W=FMath::Max(1,FMath::RoundToInt(Scale*Size.X));
         const int32 H=FMath::Max(1,FMath::RoundToInt(Scale*Size.Y));
-        FImageCore::ResizeImageAllocDest(Image,*Preview,W,H,ERawImageFormat::BGRA8,EGammaSpace::sRGB);
+        if (Image.Format!=ERawImageFormat::BGRA8 || Image.RawData.Num()!=int64(Size.X)*Size.Y*4) return false;
+        Preview->SizeX=W;
+        Preview->SizeY=H;
+        Preview->RawData.SetNumUninitialized(int64(W)*H*4);
+        const TArrayView<const FColor> Source(reinterpret_cast<const FColor*>(Image.RawData.GetData()),Size.X*Size.Y);
+        const TArrayView<FColor> Dest(reinterpret_cast<FColor*>(Preview->RawData.GetData()),W*H);
+        FImageUtils::ImageResize(Size.X,Size.Y,Source,W,H,Dest,true);
         if (Preview->RawData.Num()!=int64(W)*H*4) return false;
     }
     return true;
@@ -115,8 +131,13 @@ void UFieldCamera::Shutter(AHorizonController& PC)
         return;
     }
     const FString Folder=FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir());
-    if (!IFileManager::Get().MakeDirectory(*Folder,true) ||
-        !FPlatformMisc::GetDiskTotalAndFreeSpace(Folder,Total,Free) || Free<(30ull<<30)+(128ull<<20))
+    const bool Accessible=IFileManager::Get().MakeDirectory(*Folder,true) &&
+        FPlatformMisc::GetDiskTotalAndFreeSpace(Folder,Total,Free);
+#if WITH_EDITOR
+    // Unattended test can only reduce the measured space.
+    if (SimulatedFullDisk) Free=0;
+#endif
+    if (!Accessible || Free<(30ull<<30)+(128ull<<20))
     {
         Notice(TEXT("Storage unavailable"));
         return;
@@ -428,6 +449,8 @@ void UFieldCamera::RecordView(AHorizonController& PC)
 void UFieldCamera::CloseReview()
 {
     if (!ReviewWanted) return;
+    if (ReviewCancel) ReviewCancel->store(true);
+    ReviewCancel.Reset();
     ReviewWanted=false;
     ReviewTexture=nullptr;
     ++ReviewGeneration;
@@ -449,15 +472,17 @@ void UFieldCamera::OpenReview()
     const auto Path=FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir()/LatestPrint->Filename);
     const uint32 Id=++ReviewGeneration;
     const TWeakObjectPtr<UFieldCamera> Self(this);
+    const auto Cancel=MakeShared<std::atomic<bool>,ESPMode::ThreadSafe>(false);
+    ReviewCancel=Cancel;
     ReviewLoading=ReviewWanted=true;
     ReviewDeadline=FPlatformTime::Seconds()+4.;
     MessageUntil=0.;
-    Async(EAsyncExecution::ThreadPool,[Self,Id,Path,Size=LatestPrint->Pixels,Expected=LatestPrint->ImageHash]{
+    Async(EAsyncExecution::ThreadPool,[Self,Id,Path,Cancel,Size=LatestPrint->Pixels,Expected=LatestPrint->ImageHash]{
         double ReadAt=0.;
         FBlake3Hash Hash{};
         FieldKit::PrintHistogram Stats;
-        FImage Small;
-        const bool Valid=FieldPrint::Verify(Path,Size,Hash,Stats,ReadAt,&Small) && Hash==Expected;
+        FieldPrint::FPreview Small;
+        const bool Valid=FieldPrint::Verify(Path,Size,Hash,Stats,ReadAt,&Small,&Expected,&Cancel.Get());
         AsyncTask(ENamedThreads::GameThread,[Self,Id,Expected,Valid,Small=MoveTemp(Small)]{
             auto* Kit=Self.Get();
             if (!Kit) return;

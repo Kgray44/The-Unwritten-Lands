@@ -58,6 +58,10 @@ def evidence(source, folder):
             field = False
     expected = 2+int("FIELD_PAD PASS" in source)+6*("FIELD_OPTICS PASS" in source)+5*("FIELD_FACES PASS" in source)
     expected += int("FIELD_APERTURE PASS" in source)
+    if "FIELD_STORAGE PASS" in source:
+        if source.count("FIELD_CAMERA Storage unavailable")!=1 or "FIELD_PRINT ok=0" in source:
+            raise ValueError("Storage denial not exercised")
+        expected += 1
     if "FIELD_SURVEY PASS" in source:
         subjects = re.findall(r"FIELD_SUBJECT ([\w-]+)",source)
         if subjects != ["canopy","meadow","rain-bank","storm","telephoto","night"]:
@@ -67,6 +71,9 @@ def evidence(source, folder):
                 not token.startswith("verified=") or not all(0<int(v)<=640 for v in token[9:].split("x"))
                 for token in review[::2]):
             raise ValueError("Missing review loads or cleanup")
+        tele = re.findall(r"FIELD_LENS mm=200\.0 horizontal=([\d.]+) focusCm=([\d.]+)",source)
+        if len(tele)!=1 or abs(float(tele[0][0])-10.286)>.05 or abs(float(tele[0][1])-2500.*1.4**9)>.1:
+            raise ValueError("Telephoto framing or focus was not applied")
         expected += len(subjects)
     if len(prints)!=expected or len({row[1] for row in prints})!=expected:
         raise ValueError(f"Expected {expected} distinct, verified field photographs.")

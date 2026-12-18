@@ -9,6 +9,7 @@
 #include "FieldHistogram.h"
 #include "../Camera/GazeProjection.h"
 #include "Hash/Blake3.h"
+#include <atomic>
 #include "FieldCamera.generated.h"
 
 class AHorizonController;
@@ -134,6 +135,7 @@ public:
     UPROPERTY(Transient, BlueprintReadOnly, Category="Equipment") TObjectPtr<UStaticMeshComponent> Prop;
     UPROPERTY(Transient, BlueprintReadOnly, Category="Equipment") bool bSilentShutter = false;
     UPROPERTY(Transient, BlueprintReadOnly, Category="Equipment") int32 VerifiedPrints = 0;
+    UFUNCTION(BlueprintPure, Category="Equipment") bool HasFieldPreview() const { return ReviewWanted && ReviewTexture!=nullptr; }
     UFUNCTION(BlueprintPure, Category="Equipment") int32 CameraPhase() const { return int32(Action.State); }
     UFUNCTION(BlueprintCallable, Category="Equipment") void Interrupt();
     // The controller must keep routing both input edges, gating only stock zoom.
@@ -144,6 +146,7 @@ public:
     // Opt in only after registering logical Equip (C) and Shutter (LMB).
     void UseCoreBindings(bool Active) { CoreBindings=Active; }
 #if WITH_EDITOR
+    void SimulateFullDisk(bool Full) { SimulatedFullDisk=Full; }
     void SimulateBackground(bool Lost) { TestBackground=Lost; }
 #endif
     UFUNCTION(BlueprintPure, Category="Equipment") bool GripTargets(FVector& Left, FVector& Right, float& Weight) const;
@@ -176,6 +179,7 @@ private:
     TSet<FKey> Latched;
 #if WITH_EDITOR
     bool TestBackground=false;
+    bool SimulatedFullDisk=false;
 #endif
     FieldKit::ForegroundGate WindowGate;
     bool HasFieldWindow() const;
@@ -197,6 +201,7 @@ private:
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> ReviewTexture;
     void OpenReview();
     void CloseReview();
+    TSharedPtr<std::atomic<bool>,ESPMode::ThreadSafe> ReviewCancel;
     bool ReviewLoading=false, ReviewWanted=false;
     double ReviewDeadline=0.;
     uint32 ReviewGeneration=0;

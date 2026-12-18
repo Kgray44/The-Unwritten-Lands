@@ -357,6 +357,13 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         Select(Intent::Held);
         return;
     }
+    // A momentary raise must never lose its only release to another action.
+    if (!D.bToggleRaise && (PC.WasInputKeyJustReleased(EKeys::RightMouseButton) ||
+                            PC.WasInputKeyJustReleased(EKeys::Gamepad_LeftTrigger)))
+    {
+        Select(Intent::Held);
+        return;
+    }
     const bool Reviewing=ReviewWanted;
     if (Action.State==Phase::Viewing && Applied && (Fresh(D.ReviewLast) || Press(EKeys::Gamepad_RightThumbstick)))
     {
@@ -383,9 +390,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         if (LatestPrint.IsSet() && LatestPrint->Histogram.Pixels) ShowHistogram=!ShowHistogram;
         else Notice(TEXT("No recent field photograph"));
     }
-    if (Press(EKeys::BackSpace) || Press(EKeys::Gamepad_FaceButton_Right) ||
-        (!D.bToggleRaise && (PC.WasInputKeyJustReleased(EKeys::RightMouseButton) ||
-                             PC.WasInputKeyJustReleased(EKeys::Gamepad_LeftTrigger))))
+    if (Press(EKeys::BackSpace) || Press(EKeys::Gamepad_FaceButton_Right))
     {
         Select(Intent::Held);
         return;

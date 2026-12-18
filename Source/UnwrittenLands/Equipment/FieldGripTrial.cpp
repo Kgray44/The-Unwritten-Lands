@@ -30,11 +30,11 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
         const int32 C=Skeleton.FindBoneIndex(Wrist),D=Skeleton.FindBoneIndex(Finger);
         for (int32 I : {A,B,C,D}) if (!Bones.IsValidIndex(I) || !Required.Contains(FBoneIndexType(I))) return;
         auto Position=[&](int32 I){return Bones[I].GetLocation();};
-        auto Turn=[&](int32 Parent,int32 Child,FVector Dir,float Alpha=1.f)
+        auto Turn=[&](int32 Parent,int32 Child,FVector Dir)
         {
             const auto Delta=FQuat::FindBetweenVectors(Position(Child)-Position(Parent),Dir);
             const auto Pivot=Position(Parent);
-            const auto Rotation=FQuat::Slerp(FQuat::Identity,Delta,Weight*Alpha);
+            const auto Rotation=FQuat::Slerp(FQuat::Identity,Delta,Weight);
             for (FBoneIndexType Bone : Required.GetBoneIndicesArray())
             {
                 if (Bone!=Parent && !Skeleton.BoneIsChildOf(Bone,Parent)) continue;
@@ -86,8 +86,23 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
         const double Advance=(First*First-Second*Second+Length*Length)/(2.*Length);
         const auto Bend=Axis*Advance+Arch*FMath::Sqrt(FMath::Max(0.,First*First-Advance*Advance));
         const float Close=FMath::SmoothStep(.5f,1.f,Weight);
-        Turn(Root,Middle,Bend,Close);
-        Turn(Middle,End,Knuckle+Axis*Length-Position(Middle),Close);
+        // Use only the three validated phalanges of the trial skeleton.
+        // No second scan through every required bone for each joint.
+        auto BendFinger=[&](int32 Parent,int32 Child,const FVector& Direction)
+        {
+            const auto Pivot=Position(Parent);
+            const auto Swing=FQuat::FindBetweenVectors(Position(Child)-Pivot,Direction);
+            const auto Delta=FQuat::Slerp(FQuat::Identity,Swing,Weight*Close);
+            for (const int32 Bone : {Parent,Child,End})
+            {
+                auto& T=Bones[Bone];
+                T.SetLocation(Pivot+Delta.RotateVector(T.GetLocation()-Pivot));
+                T.SetRotation((Delta*T.GetRotation()).GetNormalized());
+                if (Bone==End) break;
+            }
+        };
+        BendFinger(Root,Middle,Bend);
+        BendFinger(Middle,End,Knuckle+Axis*Length-Position(Middle));
         // This terminal joint has no child bone on the current rig.
         const auto Distal=Position(End)-Position(Middle);
         const auto Tip=Pad-Position(End);

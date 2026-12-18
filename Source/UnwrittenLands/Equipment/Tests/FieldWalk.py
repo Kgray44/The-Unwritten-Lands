@@ -305,19 +305,25 @@ def route(world,pc,pawn,kit):
         yield from frame("canopy",29.,-26.)
         # The optional local review never changes the projection or advances the album count.
         world_start = gs.get_time_seconds(world)
-        yield from tap("PageUp")
-        yield .7
+        def preview(button):
+            yield from tap(button)
+            end = time.monotonic()+4.5
+            while not kit.has_field_preview() and time.monotonic()<end:
+                yield .05
+            assert kit.has_field_preview()
+            yield .2
+        yield from preview("PageUp")
         yield from evidence()
         yield from tap("BackSpace")
         yield .3
         check(4,False)
         assert kit.verified_prints==3 and gs.get_time_seconds(world)>world_start
-        yield from tap("Gamepad_RightThumbstick")
-        yield .6
+        assert not kit.has_field_preview()
+        yield from preview("Gamepad_RightThumbstick")
         yield from tap("LeftMouseButton")
         yield .65
         check(4,False)
-        assert kit.verified_prints==3
+        assert not kit.has_field_preview() and kit.verified_prints==3
         assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-73.74)<.15
         yield from tap("Home")
         pc.set_control_rotation(u.Rotator(roll=0,pitch=-40.,yaw=-13.))
@@ -364,15 +370,51 @@ def route(world,pc,pawn,kit):
         yield from tap("Home")
         yield from weather("Five",4)
         yield from frame("night",16.,-18.)
-        yield from tap("PageUp")
-        yield .65
+        yield from preview("PageUp")
         yield from tap("C")
         yield .9
         check(0,False)
+        assert not kit.has_field_preview()
         restored("survey")
         assert kit.verified_prints==8 and not kit.prop.is_visible()
         u.log("FIELD_SURVEY PASS")
         return
+    if "-FieldStorage" in args:
+        assert {"-FieldEdges","-FreeGaze"}<=set(args) and pc.local_walk_state().solo
+        before = kit.verified_prints
+        yield from tap("C")
+        yield .5
+        yield from tap("RightMouseButton")
+        yield .85
+        check(4,False)
+        key("DiskFull",True)
+        try:
+            yield from tap("LeftMouseButton")
+            yield .5
+            assert kit.verified_prints==before
+            check(4,False)
+        finally:
+            key("DiskFull",False)
+        yield from shot()
+        definition = kit.get_editor_property("definition")
+        toggle = definition.get_editor_property("toggle_raise")
+        try:
+            definition.set_editor_property("toggle_raise",False)
+            key("RightMouseButton",True)
+            yield .25
+            key("RightMouseButton",False)
+            key("PageUp",True)
+            yield .6
+            key("PageUp",False)
+            check(2,False)
+            assert not kit.has_field_preview()
+        finally:
+            definition.set_editor_property("toggle_raise",toggle)
+        yield from tap("C")
+        yield .5
+        check(0,False)
+        restored("disk")
+        u.log("FIELD_STORAGE PASS simulated full disk and hold release")
     if "-FieldFocusLoss" in args:
         assert "-FieldEdges" in args and pc.local_walk_state().solo
         before = kit.verified_prints
