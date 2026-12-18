@@ -4,6 +4,7 @@
 #include "Containers/Ticker.h"
 #include "WayfinderPreferences.h"
 #include "Widgets/SCompoundWidget.h"
+#include <atomic>
 
 enum class EFieldPage : uint8
 {
@@ -70,6 +71,8 @@ public:
     void Choose(int32 Index);
     void Step(int32 Direction);
     void FocusRow(int32 Index);
+    bool ReadingFiles() const { return ReadCancel.IsValid(); }
+    const FString& LatestEntry() const { return Latest; }
 #if WITH_EDITOR
     bool HasReviewFocus(int32 Index) const;
 #endif
@@ -188,6 +191,12 @@ public:
     void Cleanup();
 private:
     void Notes();
+    void ReadNotes();
+    void CancelRead();
+    TSharedPtr<std::atomic<bool>,ESPMode::ThreadSafe> ReadCancel;
+    TArray<FString> NoteFiles;
+    FString Latest;
+    bool NotesReady=false, LimitedNotes=false;
     void Journal();
     int32 JournalRow=0;
     TSharedPtr<SWidget> Folio;

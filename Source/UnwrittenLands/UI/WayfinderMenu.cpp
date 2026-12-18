@@ -78,6 +78,7 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
 {
     if (!Session->HUD.IsValid() || !Session->PC.IsValid()) return;
     Building = true;
+    CancelRead();
     ++Generation;
     // Remember the parent before rebuilding the rows. A validation error
     // refreshes Write in place and must not replace the original return path.
@@ -251,6 +252,7 @@ void SWayfinderMenu::BuildPage()
                 Rows.Last().Hint=TEXT("Leave a waymark here. Earlier waymarks and their islands stay in the Journal.");
             }
             else Add(TEXT("Save this spot"), nullptr, TEXT("Find dry ground"));
+            const int32 FirstWaymark=Rows.Num();
             for (int32 I = 0; I < FMath::Min(4, Saved.Num()); ++I)
             {
                 const auto& Entry = Saved[I];
@@ -259,8 +261,8 @@ void SWayfinderMenu::BuildPage()
                     Entry.Number == 1 ? TEXT("Latest") : FString::Printf(TEXT("No. %d"), Entry.Number));
                 Rows.Last().Hint=TEXT("Return to this waymark. Times are in UTC. Save your current position before leaving.");
             }
-            if (Offset) Add(TEXT("Newer waymarks"), [this]{ Offset -= 4; Show(Page,2); });
-            if (Saved.Num() > 4) Add(TEXT("Older waymarks"), [this]{ Offset += 4; Show(Page,2); });
+            if (Offset) Add(TEXT("Newer waymarks"), [this,FirstWaymark]{ Offset -= 4; Show(Page,FirstWaymark); });
+            if (Saved.Num() > 4) Add(TEXT("Older waymarks"), [this,FirstWaymark]{ Offset += 4; Show(Page,FirstWaymark); });
         }
         Add(TEXT("Back"), [this]{ Back(); });
         break;

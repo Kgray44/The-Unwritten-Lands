@@ -144,6 +144,13 @@ bool AWayfinderHUD::ReviewStep(float)
         return false;
     };
     if (!Session || !Session->PC.IsValid() || !Session->IsReady()) return Fail();
+    if (Menu && Menu->ReadingFiles())
+    {
+        if (++FileWaits>80) return Fail();
+        ReviewAt=Now+.2;
+        return true;
+    }
+    FileWaits=0;
     auto* PC = Session->PC.Get();
     auto* Island = Session->Island();
     auto Key = [](FKey K){
@@ -167,6 +174,15 @@ bool AWayfinderHUD::ReviewStep(float)
         Key(EKeys::Enter);
         return true;
     };
+    // Advance from the asynchronously populated album and give the print
+    // its own rendered frame before the existing step 34 capture.
+    if (ReviewIndex==34 && At(EFieldPage::Album) && FParse::Param(FCommandLine::Get(),TEXT("WayfinderWalk")))
+    {
+        if (Menu->Rows.Num()!=3 || !Menu->HasReviewFocus(0)) return Fail();
+        Key(EKeys::Enter);
+        if (!Focused(EFieldPage::Print,TEXT("Write about this"))) return Fail();
+        return true;
+    }
     UE_LOG(LogTemp, Display, TEXT("WAYFINDER step=%d page=%d focus=%d keyboard=%d cursor=%d pause=%d"),
         ReviewIndex, Menu ? int32(Menu->Page) : -1, Menu ? Menu->Focus : -1,
         Menu && Menu->HasKeyboardFocus(), PC->bShowMouseCursor, PC->IsPaused());
@@ -206,9 +222,7 @@ bool AWayfinderHUD::ReviewStep(float)
             {
                 if (PC->BoundKey(EKeys::E)!=EKeys::Q || Session->Preferences->Options.Master!=95 ||
                     !Session->Preferences->Options.HighContrast || !Go(TEXT("The Explorer’s Journal")) ||
-                    !Go(TEXT("Photographs")) || !Go(TEXT("Collection")) ||
-                    !Focused(EFieldPage::Album,TEXT("Collection")) || Menu->Rows.Num()!=3 || Menu->Rows[0].Value!=TEXT("★   Landscapes")) return Fail();
-                Key(EKeys::Up);
+                    !Go(TEXT("Photographs")) || !At(EFieldPage::Album)) return Fail();
                 ReviewIndex=40;
             }
             else
@@ -366,10 +380,7 @@ bool AWayfinderHUD::ReviewStep(float)
             Tap(EKeys::F10);
             break;
         case 33:
-            if (!Go(TEXT("The Explorer’s Journal")) || !Go(TEXT("Photographs")) ||
-                !At(EFieldPage::Album) || Menu->Rows.Num()!=3) return Fail();
-            Key(EKeys::Enter);
-            if (!Focused(EFieldPage::Print,TEXT("Write about this"))) return Fail();
+            if (!Go(TEXT("The Explorer’s Journal")) || !Go(TEXT("Photographs")) || !At(EFieldPage::Album)) return Fail();
             break;
         case 34: Shot(TEXT("Photograph")); break;
         case 35:
@@ -400,7 +411,12 @@ bool AWayfinderHUD::ReviewStep(float)
             }
             FPlatformMisc::RequestExit(false);
             return false;
-        case 41: Key(EKeys::Enter); break;
+        case 41:
+            if (!Go(TEXT("Collection")) || !Focused(EFieldPage::Album,TEXT("Collection")) ||
+                Menu->Rows.Num()!=3 || Menu->Rows[0].Value!=TEXT("★   Landscapes")) return Fail();
+            Key(EKeys::Up);
+            Key(EKeys::Enter);
+            break;
         case 42:
             if (!Focused(EFieldPage::Print,TEXT("Write about this"))) return Fail();
             Shot(TEXT("Restored"));
@@ -1277,10 +1293,11 @@ bool AWayfinderHUD::ReviewStep(float)
             Key(EKeys::Escape);
             if (!Focused(EFieldPage::Home, TEXT("Through the Lens")) || !Go(TEXT("The Explorer’s Journal")) ||
                 !Focused(EFieldPage::Journal, TEXT("Field notes")) || !Go(TEXT("Photographs")) ||
-                !At(EFieldPage::Album) || Menu->Rows.Num()!=4 || !Menu->HasReviewFocus(0)) return Fail();
-            Key(EKeys::Down);
+                !At(EFieldPage::Album)) return Fail();
             break;
         case 21:
+            if (!At(EFieldPage::Album) || Menu->Rows.Num()!=4 || !Menu->HasReviewFocus(0)) return Fail();
+            Key(EKeys::Down);
             if (!At(EFieldPage::Album) || !Menu->HasReviewFocus(1)) return Fail();
             Key(EKeys::Enter);
             if (!Focused(EFieldPage::Print, TEXT("Write about this"))) return Fail();
@@ -1327,6 +1344,33 @@ bool AWayfinderHUD::ReviewStep(float)
             if (GuideOpen || Menu || PC->IsPaused() || PC->bShowMouseCursor) return Fail();
             UE_LOG(LogTemp, Display, TEXT("WAYFINDER keyboard return verified"));
             UE_LOG(LogTemp, Display, TEXT("WAYFINDER PASS optics and journal"));
+            FPlatformMisc::RequestExit(false);
+            return false;
+        }
+        ++ReviewIndex;
+        return true;
+    }
+    if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderLibrary")))
+    {
+        if (!FParse::Param(FCommandLine::Get(),TEXT("SaveToUserDir"))) return Fail();
+        switch (ReviewIndex)
+        {
+        case 0:
+            if (!Go(TEXT("The Explorer’s Journal")) || !Go(TEXT("Photographs")) || !Menu->ReadingFiles()) return Fail();
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Journal,TEXT("Photographs"))) return Fail();
+            break;
+        case 1:
+            if (!Focused(EFieldPage::Journal,TEXT("Photographs")) || !Go(TEXT("Photographs"))) return Fail();
+            break;
+        case 2:
+            if (!At(EFieldPage::Album) || !Menu->HasReviewFocus(0) || !Go(TEXT("Older photographs")) ||
+                !Go(TEXT("Newer photographs")) || !Go(TEXT("Collection")) || Menu->Rows.Num()!=2) return Fail();
+            Key(EKeys::Escape);
+            Key(EKeys::Escape);
+            Key(EKeys::Escape);
+            if (Menu || PC->bShowMouseCursor || PC->IsPaused()) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS private library, cancel, page, filter and close"));
             FPlatformMisc::RequestExit(false);
             return false;
         }
@@ -1417,7 +1461,11 @@ bool AWayfinderHUD::ReviewStep(float)
             Key(EKeys::Escape);
             if (!Focused(EFieldPage::Journal,TEXT("Record conditions"))) return Fail();
             break;
-        case 13: Shot(TEXT("Journal")); break;
+        case 13:
+            if (!Menu || !Menu->LatestEntry().StartsWith(TEXT("Windward")) ||
+                !Menu->LatestEntry().Contains(TEXT("Rain ")) || Menu->LatestEntry().EndsWith(TEXT("·"))) return Fail();
+            Shot(TEXT("Journal"));
+            break;
         case 14:
             Key(EKeys::Escape);
             if (!Focused(EFieldPage::Home,TEXT("The Explorer’s Journal"))) return Fail();

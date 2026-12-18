@@ -214,7 +214,7 @@ void SWayfinderMenu::Compose()
                         .Text(FText::FromString(Direction > 0 ? TEXT("›") : TEXT("‹"))) ] ];
         };
         const bool Section=(Page==EFieldPage::Home && (Row.Label==TEXT("Settings") || Row.Label==TEXT("Journey Together"))) ||
-            (Page==EFieldPage::Journal && I==2);
+            (Page==EFieldPage::Journal && Row.Label==TEXT("Save this spot"));
         Book->AddSlot().AutoHeight().Padding(0,Section ? 12.f : 0.f,0,0)
         [
             SNew(SBox).HeightOverride(47.f)

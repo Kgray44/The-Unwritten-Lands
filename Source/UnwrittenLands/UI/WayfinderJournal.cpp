@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "Async/Async.h"
 #include "Camera/PlayerCameraManager.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
@@ -56,17 +57,8 @@ private:
     FLinearColor Ink,Needle;
 };
 
-static FString LatestNote(const FString& Folder)
+static FString ReadLatest(const FString& Folder,const FString& Leaf)
 {
-    FString Leaf;
-    IFileManager::Get().IterateDirectoryStat(*Folder,[&Leaf](const TCHAR* Path,const FFileStatData& Stat){
-        if (Stat.bIsValid && !Stat.bIsDirectory && Stat.FileSize>0 && Stat.FileSize<=1024)
-        {
-            FString Name=FPaths::GetCleanFilename(Path);
-            if (Name.StartsWith(TEXT("Note_")) && Name.EndsWith(TEXT(".txt")) && Name.Compare(Leaf)>0) Leaf=MoveTemp(Name);
-        }
-        return true;
-    });
     if (Leaf.IsEmpty()) return {};
     TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*(Folder/Leaf)));
     if (!Reader || Reader->TotalSize()<=0 || Reader->TotalSize()>1024) return {};
@@ -79,6 +71,55 @@ static FString LatestNote(const FString& Folder)
     if (Text.Len()>180 || Text.Contains(TEXT("\n")) || Text.Contains(TEXT("\r"))) return {};
     return Text;
 }
+}
+
+void SWayfinderMenu::CancelRead()
+{
+    if (ReadCancel) ReadCancel->store(true);
+    ReadCancel.Reset();
+}
+
+void SWayfinderMenu::ReadNotes()
+{
+    if (NotesReady || ReadCancel) return;
+    const FString Folder=Session->Preferences->Directory()/TEXT("Notes-v1");
+    ReadCancel=MakeShared<std::atomic<bool>,ESPMode::ThreadSafe>(false);
+    const TWeakPtr<SWayfinderMenu> Weak=SharedThis(this);
+    Async(EAsyncExecution::ThreadPool,[Folder,Weak,Stop=ReadCancel,Version=Generation]{
+        TArray<FString> Names;
+        constexpr int32 Limit=32768;
+        auto Sort=[&]{
+            Names.Sort([](const FString& A,const FString& B){ return A>B; });
+            if (Names.Num()>Limit) Names.SetNum(Limit,EAllowShrinking::No);
+        };
+        bool Limited=false;
+        IFileManager::Get().IterateDirectory(*Folder,[&](const TCHAR* Path,bool Directory){
+            if (Stop->load()) return false;
+            if (Directory) return true;
+            FString Leaf=FPaths::GetCleanFilename(Path);
+            if (Leaf.StartsWith(TEXT("Note_")) && Leaf.EndsWith(TEXT(".txt")))
+            {
+                Names.Add(MoveTemp(Leaf));
+                if (Names.Num()>Limit) Limited=true;
+                if (Names.Num()>=Limit*2) Sort();
+            }
+            return true;
+        });
+        if (Stop->load()) return;
+        Sort();
+        FString Last=Names.IsEmpty() ? FString() : FieldJournal::ReadLatest(Folder,Names[0]);
+        AsyncTask(ENamedThreads::GameThread,[Weak,Stop,Version,Limited,Last=MoveTemp(Last),Names=MoveTemp(Names)]() mutable {
+            auto Menu=Weak.Pin();
+            if (!Menu || Stop->load() || Menu->Generation!=Version || !Menu->Session->HUD.IsValid() ||
+                !Menu->Session->HUD->IsFieldMenuOpen()) return;
+            Menu->ReadCancel.Reset();
+            Menu->NoteFiles=MoveTemp(Names);
+            Menu->Latest=MoveTemp(Last);
+            Menu->NotesReady=true;
+            Menu->LimitedNotes=Limited;
+            Menu->Show(Menu->Page,Menu->Page==EFieldPage::Notes ? 0 : Menu->Focus);
+        });
+    });
 }
 
 void SWayfinderMenu::Journal()
@@ -98,13 +139,13 @@ void SWayfinderMenu::Journal()
     const FString Angle=FString::Printf(TEXT("%03d°    %s"),Bearing,Points[((Bearing+22)/45)%8]);
     const FString Observation=FString::Printf(TEXT("Windward   ·   %03d°   ·   Wind %.1f m/s   ·   Rain %.0f%%"),Bearing,Sample.Wind.Size(),Sample.Rain*100.f);
     Add(TEXT("Record conditions"),[this,Observation]{
-        DraftNote=Observation+TEXT("   ·   ");
+        DraftNote=Observation;
         NoteError.Reset();
         Show(EFieldPage::Write);
         Choose(0);
     });
     Rows.Last().Hint=TEXT("Start a private field note with the bearing, wind and rain shown here.");
-    const FString Latest=LatestNote(Session->Preferences->Directory()/TEXT("Notes-v1"));
+    ReadNotes();
     const auto* White=FCoreStyle::Get().GetBrush("WhiteBrush");
     const bool Contrast=Session->Preferences->Options.HighContrast;
     const auto Paper=Contrast ? FLinearColor::Black : Colour(242,232,205);

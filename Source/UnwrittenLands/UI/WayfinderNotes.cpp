@@ -93,9 +93,14 @@ void SWayfinderMenu::Notes()
     }
     const FString Folder = Session->Preferences->Directory() / TEXT("Notes-v1");
     auto& Files = IFileManager::Get();
-    TArray<FString> Entries;
-    Files.FindFiles(Entries, *(Folder / TEXT("Note_*.txt")), true, false);
-    Entries.Sort([](const FString& A, const FString& B){ return A > B; });
+    if (!NotesReady)
+    {
+        ReadNotes();
+        Detail=TEXT("Opening your notebook…");
+        Add(TEXT("Back"),[this]{ Back(); });
+        return;
+    }
+    const auto& Entries=NoteFiles;
     if (NotesOffset >= Entries.Num()) NotesOffset = 0;
     Detail = Entries.IsEmpty() ? TEXT("A blank page. Notes stay on this device, across journeys.")
                                : TEXT("Local notebook across journeys. Times in UTC.");
@@ -122,6 +127,7 @@ void SWayfinderMenu::Notes()
         }, Date.ToString(TEXT("%Y-%m-%d   %H:%M")));
     }
     if (NotesOffset) Add(TEXT("Newer entries"), [this]{ NotesOffset -= 4; Show(Page); });
+    if (LimitedNotes) Detail=TEXT("Showing the newest 32,768 notes. Older entries remain on disk.");
     if (Entries.Num() > NotesOffset+4) Add(TEXT("Older entries"), [this]{ NotesOffset += 4; Show(Page); });
     Add(TEXT("Back"), [this]{ Back(); });
 }
@@ -142,6 +148,7 @@ void SWayfinderMenu::SaveNote()
     else
     {
         NotesOffset = 0;
+        NotesReady=false;
         Show(EFieldPage::Notes);
         return;
     }
