@@ -407,7 +407,9 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const bool Aboard=Linked && SeatInput.Weight>0.;
     const bool WasAboard=bRiding;
     bRiding=Aboard;
-    if (Linked || Ride.Weight>0.) Ride.Advance(Linked ? SeatInput : FreeGaze::FSeatSample{},Dt,Snap);
+    const double PriorSeatDrop=Ride.Drop;
+    if (Linked || Ride.Weight>0.)
+        Ride.Advance(Linked ? SeatInput : FreeGaze::FSeatSample{},Dt,Snap,HorizonStabilization);
     if (!Linked && SeatFrame!=MAX_uint64)
     {
         SeatFrame=MAX_uint64;
@@ -443,7 +445,8 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const double EyeDt = Entering && !HoldEye ? FreeGaze::AlignToEye(Orbit.Yaw,Orbit.Pitch,Blend,
         Dt,SwitchSeconds,RecenterRate,Snap) : Dt;
     const double EyeWeight = Blend.Advance(Entering,EyeDt,SwitchSeconds,Snap);
-    const double OpticalWeight = FreeGaze::AdvanceOptics(Raise,Blend,Raised,Dt,SwitchSeconds,Snap);
+    const double LensDt=FreeGaze::LensTime(Dt,Raised,PriorEye,Orbit.Yaw,Orbit.Pitch);
+    const double OpticalWeight = FreeGaze::AdvanceOptics(Raise,Blend,Raised,LensDt,SwitchSeconds,Snap);
     if (!Entering && !bHeld)
     {
         Orbit.Yaw = Snap ? 0. : FreeGaze::ReturnAngle(Orbit.Yaw,Dt,RecenterRate);
@@ -518,15 +521,25 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
             }
         }
     }
+    const double PriorPair=PairWeight;
+    const FVector PriorCentre=PairCentre;
+    double PairDistance=205.;
     if (Together>0. || PairWeight>0.)
     {
+        // Leave headroom on narrow lenses and wide screens. Never extend
+        // past the player's normal follow distance.
+        int32 Width=0,HeightPx=0;
+        PC->GetViewportSize(Width,HeightPx);
+        const double Aspect=HeightPx>0 ? double(Width)/HeightPx : 16./9.;
+        const double HalfAngle=FMath::DegreesToRadians(FMath::Clamp(.5*View.FOV,30.,60.));
+        PairDistance=FMath::Max(PairDistance,24.+88.*Aspect/FMath::Tan(HalfAngle));
         const double Join=Snap ? 1. : Ease;
         PairWeight+=Join*(Together-PairWeight);
         PairCentre+=Join*(Companion*Together-PairCentre);
         if (Together==0. && PairWeight<.0001) { PairWeight=0.; PairCentre=FVector::ZeroVector; }
     }
     const double FollowDistance=Distance+Pullback;
-    const double BoomLength = FMath::Lerp(FollowDistance,FMath::Min(FollowDistance,205.),PairWeight);
+    const double BoomLength = FMath::Lerp(FollowDistance,FMath::Min(FollowDistance,PairDistance),PairWeight);
     const FVector PrimaryStart = Boom->GetComponentLocation()+Boom->TargetOffset;
     FVector Start = PrimaryStart;
     // An upward aim places the shoulder below the feet. Rotate the boom
@@ -639,8 +652,10 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     // Pass to the chosen side of the head, so the face leaves through
     // the edge of the frame before the owner-only clothing takes over.
     const FVector LensVector = OpticalWeight>0. ? Aim.RotateVector(RenderedOptics.EyeOffset) : FVector::ZeroVector;
+    struct FPosture { double Drop, Pair; FVector Centre; };
     const auto PathAt = [&](double Body, double Lens, const FVector& LensArm,
-                            const FRotator* Direction=nullptr, const FreeGaze::FShoulderMotion* FramingState=nullptr)
+                            const FRotator* Direction=nullptr, const FreeGaze::FShoulderMotion* FramingState=nullptr,
+                            const FPosture* Posture=nullptr)
     {
         FVector ArmPose = Third, EyePose = RigEye, Shift = Personal, Right = Across, Glass = LensArm;
         if (Direction)
@@ -651,20 +666,30 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
             const FRotator Level(0.,Direction->Yaw,0.);
             const FVector Facing = Level.Vector();
             Right = Level.RotateVector(FVector::RightVector);
-            if (FramingState)
+            const double Lower=Posture ? Posture->Drop : Drop;
+            if (FramingState || Posture)
             {
-                const double FullLength=Distance+FramingState->Pullback(Distance);
-                const double ArmLength=FMath::Lerp(FullLength,FMath::Min(FullLength,205.),PairWeight);
-                const double Angle = FreeGaze::ArmPitch(Direction->Pitch,DropRoom,ArmLength);
+                const auto& Shoulder=FramingState ? *FramingState : ShoulderMotion;
+                const double FullLength=Distance+Shoulder.Pullback(Distance);
+                const double Pair=Posture ? Posture->Pair : PairWeight;
+                FVector Correction=FVector::ZeroVector;
+                if (Posture)
+                {
+                    Correction=Posture->Centre-PairCentre;
+                    Correction.Z+=(12.-PivotHeightCm)*(Pair-PairWeight)-.62*(Lower-Drop);
+                    EyePose.Z+=Drop-Lower;
+                }
+                const double ArmLength=FMath::Lerp(FullLength,FMath::Min(FullLength,PairDistance),Pair);
+                const double Angle = FreeGaze::ArmPitch(Direction->Pitch,DropRoom+Correction.Z,ArmLength);
                 const FRotator Bearing(FreeGaze::PitchAtWeight(Angle,Body),Direction->Yaw,0.);
-                ArmPose = Pivot+Bearing.RotateVector(ThirdSocket+FVector(-ArmLength,
-                    (1.-PairWeight)*(FramedShoulder+FramingState->Sway(Distance)),0.));
+                ArmPose = Pivot+Correction+Bearing.RotateVector(ThirdSocket+FVector(-ArmLength,
+                    (1.-Pair)*(FramedShoulder+Shoulder.Sway(Distance)),0.));
             }
             else ArmPose = ThirdAt(Body,FreeGaze::ArmPitch(Direction->Pitch,DropRoom,BoomLength),Direction->Yaw);
             EyePose += (Facing-Forward)*Reach;
             if (Body!=Lens)
             {
-                const double Extension = FreeGaze::ViewReach(Reach,Direction->Pitch,Drop/76.);
+                const double Extension = FreeGaze::ViewReach(Reach,Direction->Pitch,Lower/76.);
                 const double Tilt = FMath::SmoothStep(52.,82.,-Direction->Pitch);
                 Shift = WeightShift + FVector::UpVector*Bob + Facing*(Extension-Reach+LeanRoom*Tilt+StepReach(Facing)*(1.-Tilt));
             }
@@ -838,7 +863,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     View.Rotation.Pitch += Nod;
     if (Ride.Weight>0. && !Snap)
     {
-        const auto Tilt=Ride.Tilt(Forward.X,Forward.Y,HorizonStabilization,
+        const auto Tilt=Ride.Tilt(Forward.X,Forward.Y,
             PitchMotion*Level*Inspection*Inspection*(1.-OpticalWeight)*(.5+.5*EyeWeight));
         View.Rotation.Pitch+=Tilt.Pitch;
         View.Rotation.Roll+=Tilt.Roll;
@@ -919,7 +944,13 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         const double EyeHorizon = Entering && !HoldEye ? FreeGaze::AlignToEye(PreviewOrbit.Yaw,PreviewOrbit.Pitch,
             FutureEye,Horizon,SwitchSeconds,RecenterRate,Snap) : Horizon;
         const double NextEye = FutureEye.Advance(Entering,EyeHorizon,SwitchSeconds,Snap);
-        const double NextOptical = FreeGaze::AdvanceOptics(FutureOptics,FutureEye,Raised,Horizon,SwitchSeconds,Snap);
+        const double LensHorizon=FreeGaze::LensTime(Horizon,Raised,EyeWeight,PreviewOrbit.Yaw,PreviewOrbit.Pitch);
+        const double NextOptical = FreeGaze::AdvanceOptics(FutureOptics,FutureEye,Raised,LensHorizon,SwitchSeconds,Snap);
+        if (HoldEye)
+        {
+            const double Change=Intent.OrbitDegreesPerSecond.X*Horizon;
+            Intent.Predicted.Rotation.Yaw=Aim.Yaw-Orbit.Yaw+FMath::Clamp(Orbit.Yaw+Change,-82.,82.);
+        }
         if (Aligning)
         {
             // Separate the finite turn from continuing look input. Otherwise
@@ -930,6 +961,18 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
                 .GetClampedToMaxSize(360.*Horizon);
             Intent.Predicted.Rotation.Yaw = Aim.Yaw+Change.X;
             Intent.Predicted.Rotation.Pitch = FMath::Clamp(View.Rotation.Pitch+Change.Y,-89.9,89.9);
+        }
+        // Remove this tick's filtered response from the apparent velocity.
+        // Only advance a copy, and only while a seat or pair is contributing.
+        auto NextRide=Ride;
+        if (Ride.Weight>0.)
+        {
+            NextRide.Advance(Linked ? SeatInput : FreeGaze::FSeatSample{},Horizon,Snap,HorizonStabilization);
+            const FVector NextFacing=FRotator(0.,Intent.Predicted.Rotation.Yaw,0.).Vector();
+            const auto Tilt=NextRide.Tilt(NextFacing.X,NextFacing.Y,
+                PitchMotion*Level*Inspection*Inspection*(1.-NextOptical)*(.5+.5*NextEye));
+            Intent.Predicted.Rotation.Roll=Tilt.Roll;
+            Intent.Predicted.Rotation.Pitch+=Tilt.Pitch-(View.Rotation.Pitch-Aim.Pitch-Nod);
         }
         FVector FutureLensVector = LensVector;
         float FutureFov = RenderedOptics.HorizontalFov;
@@ -954,14 +997,24 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
                 if (bProbeFixedShoulder) PreviewShoulder={};
 #endif
             }
-            const bool Changing = Tracking || Aligning || Exchanging || PreviousLensVector!=LensVector ||
+            const bool Framing=PairWeight>0. || PriorPair>0. || PriorSeatDrop!=Ride.Drop;
+            const FPosture OldPose{FMath::Max(76.*Rest,PriorSeatDrop),PriorPair,PriorCentre};
+            FPosture NextPose{FMath::Max(76.*Rest,NextRide.Drop),PairWeight,PairCentre};
+            if (PairWeight>0. || Together>0.)
+            {
+                const double Response=FreeGaze::Alpha(8.,Horizon);
+                NextPose.Pair+=Response*(Together-PairWeight);
+                NextPose.Centre+=Response*(Companion*Together-PairCentre);
+            }
+            const bool Turning=Tracking || Aligning || HoldEye || Framing;
+            const bool Changing = Turning || Exchanging || PreviousLensVector!=LensVector ||
                 PriorEye!=EyeWeight || PriorOptical!=OpticalWeight ||
                 NextEye!=EyeWeight || NextOptical!=OpticalWeight;
             const FVector Shift = Changing ? FreeGaze::ForecastShift(Step,
-                PathAt(PriorEye,PriorOptical,PreviousLensVector,(Tracking || Aligning) ? &Before.Rotation : nullptr,
-                    Tracking ? &PriorShoulder : nullptr),
-                Target,PathAt(NextEye,NextOptical,FutureLensVector,(Tracking || Aligning) ? &Intent.Predicted.Rotation : nullptr,
-                    Tracking ? &PreviewShoulder : nullptr),
+                PathAt(PriorEye,PriorOptical,PreviousLensVector,Turning ? &Before.Rotation : nullptr,
+                    Tracking ? &PriorShoulder : nullptr,Framing ? &OldPose : nullptr),
+                Target,PathAt(NextEye,NextOptical,FutureLensVector,Turning ? &Intent.Predicted.Rotation : nullptr,
+                    Tracking ? &PreviewShoulder : nullptr,Framing ? &NextPose : nullptr),
                 Horizon/Dt) : Step*(Horizon/Dt);
             Intent.Predicted.Location += Shift.GetClampedToMaxSize(180.);
         }

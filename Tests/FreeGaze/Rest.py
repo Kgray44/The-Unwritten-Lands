@@ -86,7 +86,7 @@ def tick(_):
             assert not pc.local_walk_state().first_person
             rig=cam.find_camera_modifier_by_class(u.FreeGazeCamera)
             assert rig
-        if frame in (0,110,159,201,254,328,388,410,450,475,514,590):
+        if frame in (0,110,159,201,254,328,388,410,450,453,510,535,574,582,588,650):
             u.log(f"GAZE_REST_MARK f={frame} z={eye.z:.3f} side={eye.y:.3f} roll={tilt.roll:.3f} "
                   f"orbit={angle:.3f} fov={fov:.3f} sit={drop:.3f} heading={delta(facing,heading):.3f}")
         assert (pos-origin).length()<.5 and pawn.character_movement.is_moving_on_ground()
@@ -102,7 +102,8 @@ def tick(_):
         if 159<=frame<=254:
             assert drop>.999 and pc.local_walk_state().first_person and abs(eye.z+12.)<2.
             assert abs(tilt.roll)<.01 and angle<=82.01
-        edges={160:"+LeftAlt",165:"+MouseX 14",193:"+MouseX 0",204:"-LeftAlt",205:"-MouseX"}
+        edges={160:"+LeftAlt",165:"+MouseX 14",193:"+MouseX 0",204:"-LeftAlt",205:"-MouseX",
+               410:"+LeftAlt",413:"+MouseX 14",449:"+MouseX 0",451:"-LeftAlt",452:"-MouseX"}
         if frame in edges:
             edge=edges[frame]
             cmd("Input."+edge[0]+"key "+edge[1:])
@@ -112,9 +113,9 @@ def tick(_):
             assert angle<.05
         if frame==260:
             assert expr.cancel_expression(pc,ticket)
-        if frame in (328,590):
+        if frame in (328,650):
             assert drop==0. and abs(eye.z-64.)<2. and abs(fov-90.)<.01 and abs(tilt.roll)<.01
-        if 330<=frame<520:
+        if 330<=frame<580:
             # These samples test the camera contract. They are not a simulated or real canoe.
             up=u.Vector(0.,-.4,math.sqrt(.84))
             assert rig.submit_seat(capsule,up,1.,48.,1.)
@@ -126,17 +127,26 @@ def tick(_):
                 rig.set_editor_property("horizon_stabilization",0.)
             if frame==410:
                 assert -3.01<tilt.roll<-2. and abs(eye.z-16.)<2.
+            if frame==444:
+                # Six frames before full lock, prediction must obey the same neck limit.
+                cmd("FreeGaze.Check restAhead")
+            if frame==450:
+                assert abs(angle-82.)<.1
                 cmd("FreeGaze.Check restBinocular")
-            if frame in (450,475):
-                assert abs(tilt.roll)<.01 and abs(fov-(18. if frame==450 else 7.))<.01
-                cmd("FreeGaze.Check "+("restScope" if frame==450 else "restStow"))
-            if frame==514:
+            if frame==453:
+                assert angle>20. and abs(fov-90.)<.01
+            if frame in (510,535):
+                assert abs(tilt.roll)<.01 and abs(fov-(18. if frame==510 else 7.))<.01
+                cmd("FreeGaze.Check "+("restScope" if frame==510 else "restStow"))
+            if frame==574:
                 assert abs(fov-90.)<.01 and tilt.roll<-2.
                 rig.set_editor_property("horizon_stabilization",1.)
+        if frame==582:
+            cmd("FreeGaze.Check restAhead")
         if "-GazeFilm" in args and 0<=frame<330 and frame%2==0:
             cmd("Shot")
             shots+=1
-        if frame==590:
+        if frame==650:
             assert shots==(165 if "-GazeFilm" in args else 0)
             finish("PASS")
             return

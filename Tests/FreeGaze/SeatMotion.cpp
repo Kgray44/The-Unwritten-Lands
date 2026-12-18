@@ -28,17 +28,43 @@ int main()
             Ride.Advance(Hull,1./Rate,false);
             assert(Ride.Drop>Last && Ride.Drop<=56.);
             Last=Ride.Drop;
-            auto Level=Ride.Tilt(1.,0.,1.,1.);
-            auto Still=Ride.Tilt(1.,0.,0.,0.);
+            auto Level=Ride.Tilt(1.,0.,1.);
+            auto Still=Ride.Tilt(1.,0.,0.);
             assert(Level.Pitch==0. && Level.Roll==0. && Still.Pitch==0. && Still.Roll==0.);
         }
         assert(std::abs(Ride.Drop-56.*(1.-std::exp(-11.)))<1.e-8);
         assert(std::abs(Ride.Stroke-(1.-std::exp(-8.)))<1.e-8);
-        auto T=Ride.Tilt(1.,0.,0.,1.);
-        auto Side=Ride.Tilt(0.,1.,0.,1.);
-        assert(std::abs(T.Pitch+1.8*(1.-std::exp(-4.)))<1.e-8 && T.Roll==-3.);
+        double Previous=0.;
+        for (int j=0;j<Rate;++j)
+        {
+            Ride.Advance(Hull,1./Rate,false,0.);
+            const double Roll=Ride.Tilt(1.,0.,1.).Roll;
+            assert(Roll<=Previous && Previous-Roll<=12./Rate+1.e-8);
+            assert(Ride.Tilt(1.,0.,0.).Roll==0.);
+            Previous=Roll;
+        }
+        auto T=Ride.Tilt(1.,0.,1.);
+        auto Side=Ride.Tilt(0.,1.,1.);
+        assert(std::abs(T.Pitch+1.8*(1.-std::exp(-8.)))<1.e-8 && T.Roll==-3.);
         assert(Side.Pitch==2. && Side.Roll<0.);
-        for(int i=0;i<Rate;i++) Ride.Advance({},1./Rate,false);
+        FBlend Eye,Lens;
+        Eye.Advance(true,0.,0.,true);
+        double Yaw=82., Pitch=-8.;
+        for(int j=0;j<Rate;++j)
+        {
+            AlignToEye(Yaw,Pitch,Eye,1./Rate,.2,14.,false);
+            const double Time=LensTime(1./Rate,true,Eye.Weight(),Yaw,Pitch);
+            const double Optical=AdvanceOptics(Lens,Eye,true,Time,.2,false);
+            if (Yaw!=0. || Pitch!=0.) assert(Optical==0.);
+        }
+        assert(Lens.Weight()==1. && Yaw==0. && Pitch==0.);
+        auto Forecast=Ride;
+        Forecast.Advance({},.1,false);
+        for(int i=0;i<Rate;i++)
+        {
+            Ride.Advance({},1./Rate,false);
+            if ((i+1)*10==Rate) assert(std::abs(Forecast.Drop-Ride.Drop)<1.e-8);
+        }
         assert(Ride.Drop==0. && Ride.Stroke==0. && Ride.Weight==0.);
         Ride.Advance(Hull,1.,true);
         assert(Ride.Weight==1. && Ride.Drop==56. && Ride.Stroke==0.);
