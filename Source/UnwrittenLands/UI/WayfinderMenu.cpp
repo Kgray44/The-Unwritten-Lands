@@ -486,6 +486,13 @@ void SWayfinderMenu::FocusRow(int32 Index)
     const auto* HUD = Session->HUD.Get();
     if (!HUD) return;
     Focus = Index;
+    if (Page==EFieldPage::Settings && OverviewKeys)
+    {
+        const TCHAR* Horizontal=Index<Sections.Num() ? TEXT("→   Quick settings") :
+            Rows[Index].Change ? TEXT("← →   Adjust") : TEXT("←   Categories");
+        OverviewKeys->SetText(FText::FromString(FString::Printf(
+            TEXT("PgUp / PgDn   or   LB / RB   Category       ↑ ↓   Move       %s       Enter / A   Select       Esc / B   Back"),Horizontal)));
+    }
     if (HasRowHints) ActionHint();
     for (int32 I = 0; I < Rows.Num(); ++I)
     {

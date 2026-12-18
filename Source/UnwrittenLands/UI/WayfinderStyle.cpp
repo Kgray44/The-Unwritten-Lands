@@ -159,6 +159,7 @@ void SWayfinderMenu::Compose()
 {
     using namespace Wayfinder;
     ChangeStatus.Reset();
+    OverviewKeys.Reset();
     if (InSettings()) { ComposeSettings(); return; }
     const auto* HUD = Session->HUD.Get();
     const auto& Options=ReadingOptions();
@@ -572,11 +573,9 @@ void SWayfinderMenu::ComposeSettings()
                 [ SNew(SVerticalBox)
                     + SVerticalBox::Slot().AutoHeight()[ SNew(SBox).MinDesiredHeight(676.f/Scale)[ Spread ] ]
                     + SVerticalBox::Slot().AutoHeight().Padding(0,24,0,0)
-                    [ SNew(STextBlock).Font(Type("Regular",12)).ColorAndOpacity(Muted)
-                        .Text(FText::FromString(Overview
-                            ? TEXT("→   Enter controls       ← →   Adjust       PgUp / PgDn   Category       Enter / A   Select       Esc / B   Back")
-                            : CameraTabs
-                            ? TEXT("PgUp / PgDn   Category        [  ]   Camera tab        ← →   Adjust        Enter / A   Select        Esc / B   Back")
+                    [ SAssignNew(OverviewKeys,STextBlock).Font(Type("Regular",12)).ColorAndOpacity(Muted)
+                        .Text(FText::FromString(CameraTabs
+                            ? TEXT("PgUp / PgDn   Category      [  ]   Camera tab      ↑ ↓   Move      ← →   Adjust      Enter / A   Select      Esc / B   Back")
                             : TEXT("PgUp / PgDn   or   LB / RB   Category        ↑ ↓   Move        ← →   Adjust        Enter / A   Select        Esc / B   Back"))) ] ] ]
         ]
     ];

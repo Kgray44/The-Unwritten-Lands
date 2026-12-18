@@ -1390,7 +1390,8 @@ bool AWayfinderHUD::ReviewStep(float)
             if (!Go(TEXT("The Explorer’s Journal"))) return Fail();
             break;
         case 3:
-            if (!Menu || !Menu->LatestEntry().StartsWith(TEXT("Windward")) || !Menu->LatestEntry().Contains(TEXT("Rain "))) return Fail();
+            if (!Menu || !Menu->LatestEntry().StartsWith(TEXT("Windward")) || !Menu->LatestEntry().Contains(TEXT("Rain ")) ||
+                (Library && !Menu->LatestEntry().EndsWith(TEXT("%   ·   First walk")))) return Fail();
             Shot(TEXT("SavedJournal"));
             break;
         case 4:
@@ -1562,6 +1563,13 @@ bool AWayfinderHUD::ReviewStep(float)
             break;
         case 13:
             if (!At(EFieldPage::Write)) return Fail();
+            if (SweepPages)
+            {
+                // Use the text input route. Replacing DraftNote directly would
+                // conceal a misplaced insertion point or selected observation.
+                for (TCHAR Letter : FString(TEXT("   ·   First walk")))
+                    if (!FSlateApplication::Get().ProcessKeyCharEvent(FCharacterEvent(Letter,FModifierKeysState(),0,false))) return Fail();
+            }
             Shot(TEXT("Observation"));
             break;
         case 14:
@@ -1572,7 +1580,8 @@ bool AWayfinderHUD::ReviewStep(float)
             break;
         case 15:
             if (!Menu || !Menu->LatestEntry().StartsWith(TEXT("Windward")) ||
-                !Menu->LatestEntry().Contains(TEXT("Rain ")) || Menu->LatestEntry().EndsWith(TEXT("·"))) return Fail();
+                !Menu->LatestEntry().Contains(TEXT("Rain ")) || Menu->LatestEntry().EndsWith(TEXT("·")) ||
+                (SweepPages && !Menu->LatestEntry().EndsWith(TEXT("%   ·   First walk")))) return Fail();
             Shot(TEXT("Journal"));
             break;
         case 16:
@@ -1618,8 +1627,10 @@ bool AWayfinderHUD::ReviewStep(float)
             if (At(EFieldPage::Lens))
             {
                 Key(EKeys::Escape);
+                // Escape returns to the title view. Only leaving the menu
+                // releases the island camera (checked at the end of the tour).
                 if (!Focused(EFieldPage::Home,TEXT("Through the Lens")) || !Session->Lens.IsValid() ||
-                    Session->Lens->Photographing || Session->Lens->OpeningIsland.IsValid()) return Fail();
+                    Session->Lens->Photographing || (Shortcuts && Session->Lens->OpeningIsland.Get()!=Island)) return Fail();
             }
             if (Pages[Index] == EFieldPage::Display || Pages[Index] == EFieldPage::Graphics)
             {

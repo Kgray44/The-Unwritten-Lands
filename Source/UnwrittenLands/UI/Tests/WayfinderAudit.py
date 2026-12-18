@@ -226,7 +226,8 @@ def check_saved(source, profile, route, mode, flags=frozenset()):
             raise ValueError("Expected default scale, high contrast and 95 percent volume.")
         notes = list(isolated(profile, player / "Notes-v1").glob("Note_*.txt"))
         if len(notes) != 1 or not re.fullmatch(
-                r"Windward   ·   \d{3}°   ·   Wind \d+\.\d m/s   ·   Rain \d+%", isolated(profile, notes[0]).read_text(encoding="utf-8")):
+                r"Windward   ·   \d{3}°   ·   Wind \d+\.\d m/s   ·   Rain \d+%   ·   First walk",
+                isolated(profile, notes[0]).read_text(encoding="utf-8")):
             raise ValueError("Expected one private field observation.")
     suffix = "-FieldCamera2" if gaze and "-fieldcamera" in flags else "-FreeGaze" if gaze else ""
     keys = profile / "Saved/Preferences" / f"Keys-0{suffix}-Actions.ini"

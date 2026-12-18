@@ -140,6 +140,7 @@ private:
     int32 SectionForPage() const;
     bool Discarding=false;
     TSharedPtr<class STextBlock> ChangeStatus;
+    TSharedPtr<class STextBlock> OverviewKeys;
     void ComposeSettings();
     void OptionsPage();
     void Keybinds();

@@ -156,6 +156,18 @@ class FileTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "profile"):
                 audit.check_saved("", self.profile, "bindings", "HorizonMode", flags)
 
+    def test_conditions_and_typed_suffix_survive_together(self):
+        (self.player / "Interface.v8.txt").write_text("Wayfinder/8 0 100 1 0 0 95" + " 0" * 30)
+        observed = "Windward   ·   304°   ·   Wind 6.3 m/s   ·   Rain 0%"
+        typed = "   ·   First walk"
+        for route in ("tour", "restore"):
+            self.note.write_text(observed + typed, encoding="utf-8")
+            audit.check_saved("", self.profile, route, "HorizonMode", {"-freegaze"})
+            for wrong in (observed, typed, typed + observed, observed + typed + typed):
+                self.note.write_text(wrong, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "observation"):
+                    audit.check_saved("", self.profile, route, "HorizonMode", {"-freegaze"})
+
     def test_export_rejects_pixel_change_or_private_caption(self):
         from WayfinderWalkAudit import pixels
         original, changed = sorted(self.photos.glob("*.png"))
