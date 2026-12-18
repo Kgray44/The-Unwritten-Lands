@@ -68,6 +68,21 @@ class Comparison(unittest.TestCase):
         self.assertEqual(result["candidate_only_key_ticks"],1)
         self.assertTrue(result["same_final_inventory"])
 
+    def test_overlapping_visits_only(self):
+        def samples(entries):
+            return [[t,0,0,0,entries.get(t,[])] for t in range(1441)]
+        left = samples({0:[1,3],1:[2,4],2:[-4],3:[-1],4:[-2],5:[1],6:[-3]})
+        right = samples({0:[1],1:[3],2:[-1,2],3:[4],5:[-2,-4],6:[1]})
+        drift = C.interval_drift(left,right)
+        self.assertEqual(drift["unpaired_keys"],1)
+        self.assertEqual(drift["opening_mismatches"],1)
+        self.assertEqual(drift["closing_mismatches"],1)
+        self.assertEqual(drift["arrivals"]["later"],2)
+        self.assertEqual(drift["review_windows"],[[1,2],[5,6]])
+        self.assertEqual(drift["retirements"]["earlier"],1)
+        self.assertEqual(drift["retirements"]["later"],1)
+        self.assertEqual(C.interval_drift(right,left)["arrivals"]["earlier"],2)
+
     def test_actual_order_and_no_proof_from_timing(self):
         run = C.acquire(*self.work,REV)
         changed = deepcopy(run)

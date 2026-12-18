@@ -95,6 +95,62 @@ def path_drift(a, b):
                 candidate_only_key_ticks=extra, same_final_inventory=left == right)
 
 
+def lifetimes(samples):
+    """Half-open intervals for populated keys, censored at both walk boundaries."""
+    active, history = {}, {}
+    for t, *_, changes in samples:
+        for key in changes:
+            if key < 0:
+                history[-key].append((active.pop(-key),t))
+            else:
+                active[key] = t
+                history.setdefault(key,[])
+    for key,t in active.items():
+        history[key].append((t,T.TOTAL+1))
+    return history
+
+
+def interval_drift(a,b):
+    """Pair by ordinal only for equal-length histories with overlapping visits."""
+    left,right = lifetimes(a),lifetimes(b)
+    arrivals,departures = [],[]
+    late = {}
+    unpaired = opening = closing = 0
+    for key in left.keys() | right.keys():
+        p,q = left.get(key,[]),right.get(key,[])
+        if len(p) != len(q) or any(max(x,u) >= min(y,v) for (x,y),(u,v) in zip(p,q)):
+            unpaired += 1
+            continue
+        for (x,y),(u,v) in zip(p,q,strict=True):
+            if min(x,u) == 0:
+                opening += x != u
+            else:
+                arrivals.append(u-x)
+                if u > x:
+                    late[x] = max(late.get(x,0),u-x)
+            if max(y,v) == T.TOTAL+1:
+                closing += y != v
+            else:
+                departures.append(v-y)
+
+    def observed(deltas):
+        return dict(earlier=sum(v < 0 for v in deltas),same=deltas.count(0),
+                    later=sum(v > 0 for v in deltas),largest_lead_ticks=-min([0]+deltas),
+                    largest_delay_ticks=max([0]+deltas))
+
+    # The first three longest delays locate replay windows for visual
+    # inspection. They are not renderer-readiness or visibility evidence.
+    review = sorted(late,key=lambda tick: (-late[tick],tick))[:3]
+    return dict(unpaired_keys=unpaired, opening_mismatches=opening, closing_mismatches=closing,
+                review_windows=[[t,t+late[t]] for t in review],
+                arrivals=observed(arrivals), retirements=observed(departures))
+
+
+def populations(rows):
+    # TurnWork has already checked within-run counts across every visit.
+    return {key:n for _,_,_,added in rows for key,n in added}
+
+
 def schedule(run):
     """Compare actual stock order, including bare tiles. Do not rearrange ties."""
     first = tick_at(run["start"])
@@ -158,12 +214,14 @@ def compare(a, b, owner):
         native = dict(same_start=tick_at(a["start"]) == tick_at(b["start"]),
                       same_opening_work=[r for r in x if r[0]<=0] == [r for r in y if r[0]<=0],
                       same_measured_work=[r for r in x if r[0]>0] == [r for r in y if r[0]>0],
+                      same_key_populations=populations(x) == populations(y),
                       same_population_sequence=a["digest"] == b["digest"])
     matched = (same_view and same_census and same_bounds and not path["transition_mismatches"]
                and (native is None or all(native.values())))
     return dict(reference=a["arm"],candidate=b["arm"],integration_only=owner == "core",
                 same_recorded_camera_and_movement=same_view, same_census_summary=same_census,
                 same_bounds_summary=same_bounds, path=path, native=native, schedule_drift=drift,
+                intervals=interval_drift(a["samples"],b["samples"]),
                 changed_switches=changes, isolated_switch=changes == 1,
                 reference_clock=a["clock"], candidate_clock=b["clock"],
                 reference_storage=a["storage"], candidate_storage=b["storage"],
