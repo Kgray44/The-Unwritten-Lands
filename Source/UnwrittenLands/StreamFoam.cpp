@@ -55,6 +55,9 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
     static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("StreamFoamAudit"));
     static const bool Profile=FParse::Param(FCommandLine::Get(),TEXT("FleckCost"));
     static const bool HideLegs=FParse::Param(FCommandLine::Get(),TEXT("HideLegFoam"));
+    static const bool OriginalRim=FParse::Param(FCommandLine::Get(),TEXT("FleckOriginalRim"));
+    int32 RimSamples=0;
+    double PeakNormal=0.,PeakResidual=0.;
     Coast::RillTriangle Previous{};
     int32 Probes=0,Repeats=0;
 #endif
@@ -86,13 +89,6 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
         if (!Water.Valid || Water.MeanDepth<2.) return false;
         P.Z=Water.SurfaceZ;
         const FVector Local=Pose.InverseTransformPosition(P)*.01;
-        for (const auto& Rock:Island.FlowRocks)
-        {
-            if (Local.Z>Rock.Top) continue;
-            const double X=Local.X-Rock.X,Y=Local.Y-Rock.Y;
-            const double A=(X*Rock.U+Y*Rock.V)/Rock.A,B=(Y*Rock.U-X*Rock.V)/Rock.B;
-            if (A*A+B*B<1.) return false;
-        }
         V=Water.ParticleVelocity;
 #if WITH_EDITOR
         if (Detail) Raw=V;
@@ -105,6 +101,32 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
             const auto& D=Legs.Directions[I];
             if (!Coast::SkirtLeg(P.X-100.*Q.R,P.Y-100.*Q.G,100.*Q.B,
                                  100.*D.R,100.*D.G,D.B,V.X,V.Y)) return false;
+        }
+        // Apply the stone boundary after the leg wake so a nearby foot
+        // cannot push foam into an exposed rock. Preserve along-rim motion.
+        for (const auto& Rock:Island.FlowRocks)
+        {
+            const bool Outside=Rock.Waterline(Local.X,Local.Y,Local.Z,Island.CreekPitch*.01,
+                [&](double X,double Y,double Weight)
+                {
+                    const FVector Out=Pose.TransformVectorNoScale(FVector(X,Y,0.));
+                    const double Across=V.X*Out.X+V.Y*Out.Y;
+#if WITH_EDITOR
+                    if (Verify)
+                    {
+                        ++RimSamples;
+                        PeakNormal=FMath::Max(PeakNormal,FMath::Abs(Across)*Weight);
+                    }
+                    if (OriginalRim) return;
+#endif
+                    V.X-=Weight*Across*Out.X;
+                    V.Y-=Weight*Across*Out.Y;
+#if WITH_EDITOR
+                    if (Verify)
+                        PeakResidual=FMath::Max(PeakResidual,FMath::Abs(V.X*Out.X+V.Y*Out.Y-Across*(1.-Weight)));
+#endif
+                });
+            if (!Outside) return false;
         }
         return true;
     };
@@ -127,7 +149,7 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
                 if (!Alive) break;
 #if WITH_EDITOR
                 if ((Detail && F.FromLeg && (F.Id&0x7FFFFFFFu)%16u==8u) ||
-                    (BendAudit && F.Id==87 && Now>=18.05 && Now<=18.4))
+                    (BendAudit && F.Id==87 && F.Age>=3.95f && F.Age<=4.32f))
                     UE_LOG(LogTemp,Display,TEXT("GENESIS_FOAM_STEP id=%u t=%.6f dt=%.8f raw=%.5f,%.5f v=%.5f,%.5f"),
                         F.Id,Now-Delta+(J+1)*Dt,Dt,Raw.X,Raw.Y,V.X,V.Y);
 #endif
@@ -203,6 +225,9 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
     }
     if (Verify && Probes)
         UE_LOG(LogTemp,Display,TEXT("GENESIS_FOAM_BATCH t=%.5f wet=%.6f probes=%d"),Now,Wet,Probes);
+    if (Verify && RimSamples)
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_FOAM_RIM t=%.5f count=%d normal_cm_s=%.6f error_cm_s=%.9f control=%d"),
+            Now,RimSamples,PeakNormal,PeakResidual,int(OriginalRim));
 #endif
     constexpr int Pieces=4;
     const FTransform& Frame=GetComponentTransform();

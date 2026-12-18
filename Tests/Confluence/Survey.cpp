@@ -6,6 +6,7 @@
 #include <cassert>
 #include <cstdio>
 #include <string_view>
+#include <string>
 
 using namespace Confluence::ReachLab;
 using Coast::Discharge;
@@ -94,7 +95,49 @@ double Lead(const Profile& p)
     return left-right;
 }
 
-Metrics Survey(Coast::U32 seed,int divisions,int version,Trace* trace=nullptr)
+// Recreate the dry-weather velocity interpolation in AIsland::BedAt for
+// points immediately outside the measured ellipse. This isolates leakage
+// from the triangle sampling, without simulating moving legs or the tide.
+template<class Ground>
+void ProbeRock(const Coast::Field& field,const Coast::Rill& r,const Discharge& d,
+               const Ground& land,const Coast::ChannelRock& rock)
+{
+    auto node=[&](int i,int j){
+        const double x=i*r.Pitch,y=j*r.Pitch;
+        auto p=r.Vertex(field,x,y,land(x,y));
+        d.Apply(r,p,1,r.Count-1);
+        return std::array<float,4>{float(100.*p.VX),float(100.*p.VY),
+            float(100.*p.Depth),float(100.*(p.Bed+p.Depth))};
+    };
+    int samples=0,inward=0;
+    double peak=0.,after=0.,tangent=0.;
+    for (int i=0;i<720;++i)
+    {
+        const double angle=i*3.141592653589793/360.;
+        const double a=1.00001*rock.A*std::cos(angle),b=1.00001*rock.B*std::sin(angle);
+        const double x=rock.X+a*rock.U-b*rock.V,y=rock.Y+a*rock.V+b*rock.U;
+        const auto face=Coast::RillFace(x/r.Pitch,y/r.Pitch);
+        const auto A=node(face.X,face.Y),B=node(face.X+face.Step,face.Y),C=node(face.X,face.Y+face.Step);
+        const auto at=[&](int k){return face.At(A[k],B[k],C[k]);};
+        if (at(2)<2. || at(3)>.01+rock.Top*100.) continue;
+        const bool outside=rock.Waterline(x,y,at(3)*.01,r.Pitch,[&](double nx,double ny,double w){
+            const double vx=at(0),vy=at(1),normal=nx*vx+ny*vy;
+            const double ux=vx-w*normal*nx,uy=vy-w*normal*ny;
+            ++samples;
+            inward+=normal<-.01;
+            peak=std::max(peak,std::abs(normal));
+            after=std::max(after,std::abs(nx*ux+ny*uy));
+            tangent=std::max(tangent,std::abs((ux-vx)*ny-(uy-vy)*nx));
+        });
+        assert(outside);
+    }
+    std::printf("waterline wet %d inward %d peak normal %.6f -> %.9f cm/s tangent change %.3g cm/s\n",
+        samples,inward,peak,after,tangent);
+    assert(samples>0 && inward>0 && peak>0. && after<.001 && tangent<1.e-9);
+}
+
+Metrics Survey(Coast::U32 seed,int divisions,int version,Trace* trace=nullptr,
+               const Coast::ChannelRock* rock=nullptr)
 {
     Coast::Field f{seed,512.,84.};
     std::vector<double> h(257*257);
@@ -113,11 +156,13 @@ Metrics Survey(Coast::U32 seed,int divisions,int version,Trace* trace=nullptr)
     };
     Coast::Rill r;
     r.Build(f,Coast::TraceCreek(f,version,true,height),height,true,true,Coast::HasJoinedBed(version));
+    if (rock) r.Rocks={rock,1};
     Coast::Rill original=r;
     original.SmoothBed=false;
     Discharge d;
     d.Build(f,r,land);
     assert(d.Rate>0. && d.End>1);
+    if (rock) ProbeRock(f,r,d,land,*rock);
     Metrics game,local,raw,bounded;
     Jet state{};
     double previous=0.,prevX=0.,prevY=0.,shift=0.;
@@ -258,11 +303,21 @@ void Spacing(Coast::U32 seed)
 
 int main(int argc,char** argv)
 {
+    if (argc==9 && std::string_view(argv[1])=="--windward-rock")
+    {
+        // Pass x y u v a b top from the UE ReachAudit channel rock record.
+        Coast::ChannelRock rock{std::stod(argv[2]),std::stod(argv[3]),std::stod(argv[4]),
+            std::stod(argv[5]),std::stod(argv[6]),std::stod(argv[7]),std::stod(argv[8])};
+        assert(rock.A>0. && rock.B>0. && std::abs(std::hypot(rock.U,rock.V)-1.)<1.e-8);
+        Survey(1166,5,7,nullptr,&rock);
+        return 0;
+    }
     if (argc==2 && std::string_view(argv[1])=="--spacing")
     {
         for (auto seed:{1166u,109u,31u,456u,3328u}) Spacing(seed);
         return 0;
     }
+    if (argc!=1) return 2;
     Profile blocked;
     blocked.Width=1.;
     blocked.Line[0]={.05,.035,1.,0.};
