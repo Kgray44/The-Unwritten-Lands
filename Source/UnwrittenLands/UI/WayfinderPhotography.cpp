@@ -133,54 +133,6 @@ void SWayfinderMenu::LeaveLens()
 
 // Load a single selected game capture. No directory recursion, external paths,
 // generated thumbnails on disk or eager decoding while paging the journal.
-void SWayfinderMenu::Album()
-{
-    Kicker = TEXT("PERSONAL     /     PHOTOGRAPHY");
-    Title = TEXT("Photographs");
-    const FString Folder = FPaths::ScreenShotDir();
-    auto& Files = IFileManager::Get();
-    if (Page == EFieldPage::Print)
-    {
-        Detail = SelectedPrint + TEXT("    /    Preview unavailable. The original file is unchanged.");
-        if (PrintImage)
-        {
-            Detail = SelectedPrint + TEXT("    /    ") + PrintSize;
-            Add(TEXT("Write about this"), [this]{
-                DraftNote = SelectedPrint + TEXT("   ·   ");
-                NoteError.Reset();
-                Show(EFieldPage::Write);
-                Choose(0);
-            });
-        }
-        Add(TEXT("Back"), [this]{ Back(); });
-        return;
-    }
-    TArray<FString> Entries;
-    Files.FindFiles(Entries, *(Folder / TEXT("ScreenShot*.png")), true, false);
-    Entries.RemoveAll([](const FString& File){
-        const FString Digits = FPaths::GetBaseFilename(File).RightChop(10);
-        if (Digits.IsEmpty() || Digits.Len()>12 || File != FPaths::GetCleanFilename(File)) return true;
-        for (const TCHAR Ch : Digits) if (!FChar::IsDigit(Ch)) return true;
-        return false;
-    });
-    Entries.Sort([](const FString& A,const FString& B){ return A.Len()==B.Len() ? A>B : A.Len()>B.Len(); });
-    if (PrintOffset >= Entries.Num()) PrintOffset = 0;
-    Detail = Entries.IsEmpty() ? TEXT("Take a photograph through the lens to begin your collection.")
-        : TEXT("Local PNG captures, in UTC. Select one to view it or start a field note.");
-    for (int32 I=PrintOffset; I<FMath::Min(Entries.Num(),PrintOffset+5); ++I)
-    {
-        const FString Name = Entries[I];
-        const auto Date = Files.GetTimeStamp(*(Folder / Name));
-        Add(Name, [this,Name]{
-            SelectedPrint = Name;
-            LoadPrint();
-            Show(EFieldPage::Print);
-        }, Date.ToString(TEXT("%Y-%m-%d   %H:%M")));
-    }
-    if (PrintOffset) Add(TEXT("Newer photographs"), [this]{ PrintOffset-=5; Show(Page); });
-    if (PrintOffset+5 < Entries.Num()) Add(TEXT("Older photographs"), [this]{ PrintOffset+=5; Show(Page); });
-    Add(TEXT("Back"), [this]{ Back(); });
-}
 
 void SWayfinderMenu::LoadPrint()
 {
@@ -202,11 +154,12 @@ void SWayfinderMenu::LoadPrint()
     const double Start = FPlatformTime::Seconds();
     UTexture2D* Photo = FImageUtils::ImportBufferAsTexture2D(Data);
     if (!Photo) return;
+    ReadPrintInfo(Data);
     PrintSize = FString::Printf(TEXT("%u × %u"),Width,Height);
     // Keep both brush and texture alive exactly as long as the Slate image.
     auto Brush = MakeShared<FSlateImageBrush>(Photo,FVector2D(Width,Height));
     auto Keep = TStrongObjectPtr<UTexture2D>(Photo);
-    PrintImage = SNew(SBox).HeightOverride(FMath::Clamp(456.f*Height/Width,120.f,344.f))
+    PrintImage = SNew(SBox)
         [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
             [ SNew(SImage).Image_Lambda([Brush,Keep]() -> const FSlateBrush*{
                 return Keep.IsValid() ? &Brush.Get() : nullptr;
