@@ -147,6 +147,7 @@ inline bool Behavior(const Motion& M,const Train& T)
     if (M.Omega>10. || M.Debt>3600. || std::abs(M.Balance(T))>Tolerance ||
         .25*M.LightJ>M.HeatJ+Tolerance || (M.Trip && !T.Valid)) return false;
     // A stopped layout may be incomplete. All prior spin must be dissipated.
+    if (M.Braking) return false; // compact file has no service-brake bit
     if (!M.Turning) return M.Omega==0. && M.Debt==0. && M.OutputW==0.;
     if (!T.Valid || M.Trip || T.Root<0 || T.J<=0.) return false;
     constexpr double Dt=1./120.;

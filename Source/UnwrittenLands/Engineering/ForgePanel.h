@@ -234,7 +234,7 @@ inline void FStation::Draw(AHUD& Panel,UCanvas& Canvas) const
         Print(X+24,Y+1,80,16,Names[I],Selected ? Brass : Paper);
     }
 
-    Row(105,TEXT(",   Lamp              .   Switch              /   Toggle switch"),Jade,15);
+    Row(105,TEXT(",  Lamp     .  Switch     /  Throw     MMB  Pluck wire"),Jade,15);
     Box(Left+9,Top+128,336,148,Slate);
     Box(Left+9,Top+128,2,148,Signal);
     if (Pick)
@@ -254,7 +254,10 @@ inline void FStation::Draw(AHUD& Panel,UCanvas& Canvas) const
                 P.Teeth.Count,P.Teeth.Module,P.Radius),Brass);
         else if (P.Type==Kind::Sprocket)
             Row(162,FString::Printf(TEXT("%d teeth    Pitch 4 cm    Radius %.2f cm"),P.Teeth.Count,P.Radius),Brass);
-        else if (P.Type==Kind::Switch) Row(162,P.Closed ? TEXT("Closed     /   Open switch") : TEXT("Open     /   Close switch"),Brass);
+        else if (P.Type==Kind::Switch)
+            Row(162,SwitchMotion.Pending && SwitchMotion.Id==P.Id ?
+                (P.Closed ? TEXT("Moving     Contact made") : TEXT("Moving     Circuit open")) :
+                (P.Closed ? TEXT("Closed     /   Open switch") : TEXT("Open     /   Close switch")),Brass);
         else if (P.Type==Kind::Lamp) Row(162,TEXT("12 ohm lamp    Seat at X +33 cm"),Brass);
         else Row(162,FString::Printf(TEXT("Radius %.1f cm    Length %.1f cm"),P.Radius,P.Length),Brass);
         Row(181,FString::Printf(TEXT("X %+.1f      Y %+.1f      Z %+.1f cm"),P.Pos.X,P.Pos.Y,P.Pos.Z),Paper);

@@ -183,27 +183,31 @@ struct Train
 struct Motion
 {
     double Omega=0.,InputJ=0.,HeatJ=0.,LightJ=0.,OutputW=0.,Debt=0.;
-    bool Turning=false,Trip=false;
+    bool Turning=false,Trip=false,Braking=false;
+    std::array<double,MaxRoutes> PullN{};
+    void Brake() {Braking=Turning;}
     double Kinetic(const Train& T) const {return .5*T.J*Omega*Omega;}
     double Balance(const Train& T) const {return InputJ-Kinetic(T)-HeatJ-LightJ;}
     void Stop(const Train& T)
     {
         HeatJ+=Kinetic(T);
         Omega=OutputW=Debt=0.;
-        Turning=false;
+        Turning=Braking=false;
+        PullN={};
     }
     // Midpoint work on a rigid train, all torques reflected to the hand
     // crank. Brake on overload before accepting a turn or emitting light.
     void Step(Layout& L,const Train& T,double Dt)
     {
         if (!T.Valid || !Turning || Trip) return;
-        const double Torque=std::max(0.,12.-1.2*Omega);
+        const double Torque=Braking ? -24.*T.J : std::max(0.,12.-1.2*Omega);
         const double Alpha=(Torque-T.Drag-T.Resistance*Omega)/(T.J+.5*Dt*T.Resistance);
         const double Final=std::max(0.,Omega+Dt*Alpha);
         const double Mean=.5*(Omega+Final);
         const double Turn=Mean*Dt;
         std::array<double,MaxParts> Loads{};
         std::array<double,MaxRoutes> Utilization{};
+        std::array<double,MaxRoutes> Pull{};
         for(int Q=T.Used-1;Q>0;--Q)
         {
             const int I=T.Order[Q];
@@ -217,10 +221,19 @@ struct Motion
             // One traction budget per loop, shared by all driven branches.
             if (Share>1. || (Edge.Path>=0 && (Utilization[Edge.Path]+=Share)>1.))
             { Stop(T); Trip=true; return; }
+            if (Edge.Path>=0)
+            {
+                const auto& Track=T.Tracks[Edge.Path];
+                const int Driver=L.Index(L.Paths[Edge.Path].Wheel[0]);
+                if (Driver>=0)
+                    Pull[Edge.Path]+=std::copysign(Share*Track.ForceN,
+                        Loads[I]*T.Ratios[Driver]*(Driver==I ? -1. : 1.));
+            }
             Loads[Edge.A==I ? Edge.B : Edge.A]+=Loads[I];
         }
-        if (Final==0.) { Stop(T); Trip=true; return; }
-        const double Work=Torque*Turn,Useful=T.Generator*Mean*Turn;
+        if (Final==0. && !Braking) { Stop(T); Trip=true; return; }
+        PullN=Pull;
+        const double Work=std::max(0.,Torque*Turn),Useful=T.Generator*Mean*Turn;
         const double Prior=Kinetic(T);
         Omega=Final;
         InputJ+=Work;
@@ -233,6 +246,7 @@ struct Motion
             auto& P=L.Parts[I];
             P.Spin=std::remainder(P.Spin+Turn*T.Ratios[I],Tau);
         }
+        if (Final==0.) Stop(T);
     }
     bool Advance(Layout& L,const Train& T,double Seconds)
     {

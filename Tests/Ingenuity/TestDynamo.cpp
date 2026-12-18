@@ -1,4 +1,5 @@
 #include "Composer.h"
+#include "ForgeSwitch.h"
 #include "ForgeRecord.h"
 #include <cstdio>
 #include <cstdlib>
@@ -54,7 +55,25 @@ int main()
     const auto Free=C.Power.Omega;
     EXPECT(Free>0. && C.Power.OutputW==0. && C.Network.Amps[7]==0.);
     const double Prior=C.Power.Kinetic(C.Network);
-    C.ThrowSwitch();
+    Knife Handle;
+    Handle.Press(C);
+    EXPECT(Handle.Pending && !C.Built.Parts[8].Closed);
+    Handle.Advance(C,1./20.);
+    EXPECT(Handle.Blade.At>0. && Handle.Blade.At<.5 && !C.Built.Parts[8].Closed);
+    Handle.Press(C);
+    Handle.Advance(C,.7);
+    EXPECT(!C.Built.Parts[8].Closed && !Handle.Pending);
+    Handle.Press(C);
+    C.Cycle();
+    Handle.Advance(C,.7);
+    EXPECT(!C.Built.Parts[8].Closed);
+    C.Select(8);
+    Handle.Press(C);
+    for (int N=0;N<60;++N)
+    {
+        Handle.Advance(C,1./60.);
+        if (N<9) EXPECT(!C.Built.Parts[8].Closed && C.Network.Generator==0.);
+    }
     EXPECT(C.Built.Parts[8].Closed && C.Power.Turning && C.Power.Kinetic(C.Network)==Prior);
     Run(C,240);
     EXPECT(C.Power.OutputW>0. && C.Power.Omega<Free && C.Network.Generator==C.Network.Lamps[9]);
@@ -71,6 +90,17 @@ int main()
     Layout Saved; Train Graph; Motion Spin;
     EXPECT(Load(Data,23,9,Saved,Spin,Graph) && Saved.Wires==3 && Saved.Parts[8].Closed);
     EXPECT(Save(Saved,Spin,23,9,Again) && Again==Data);
+    {
+        auto Brake=Spin;
+        auto Coasting=Saved;
+        Brake.Brake();
+        EXPECT(Brake.Advance(Coasting,Graph,1./60.) && Brake.Turning &&
+            Brake.Omega<Spin.Omega && Brake.Omega>0. && Brake.InputJ==Spin.InputJ);
+        EXPECT(!Save(Coasting,Brake,23,9,Again));
+        EXPECT(Brake.Advance(Coasting,Graph,.2) && Brake.Advance(Coasting,Graph,.2));
+        EXPECT(!Brake.Turning && !Brake.Trip && !Brake.Braking && Brake.Omega==0. &&
+            std::abs(Brake.Balance(Graph))<1.e-8 && Brake.LightJ>Spin.LightJ);
+    }
     EXPECT(!Load(Data,22,9,Saved,Spin,Graph));
     auto Bad=Data; Bad.back()^=1;
     EXPECT(!Load(Bad,23,9,Saved,Spin,Graph));

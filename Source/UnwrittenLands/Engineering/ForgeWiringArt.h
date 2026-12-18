@@ -56,7 +56,12 @@ inline void DrawPilotBridge(Millwright::FJoinery& Out)
     Out.Rim(PilotCentre+X*1.15,2.68,3.56,1.46,Bronze,20);
 }
 
-inline void DrawDevice(Millwright::FJoinery& Out,const Part& P,bool On)
+// Rotate the knife about the housing's Y axis, from -KnifeAngle (open)
+// to +KnifeAngle (closed). Its grip swings out toward the operator.
+inline const FVector KnifePivot(-7.03,0.,0.);
+inline const double KnifeAngle=FMath::Atan2(6.68,1.19);
+
+inline void DrawDevice(Millwright::FJoinery& Out,const Part& P)
 {
     using namespace Millwright;
     if (P.Type!=Kind::Lamp && P.Type!=Kind::Switch) return;
@@ -105,32 +110,49 @@ inline void DrawDevice(Millwright::FJoinery& Out,const Part& P,bool On)
     const FVector Legend=Y*3.10-X*6.04;
     Out.Rail(Legend+Z*6.26,Legend+Z*8.87,.54,.63,Cream);
     Out.Rim(Legend-Z*7.55,.69,1.33,.54,Cream,16);
-    const FVector Pivot=-X*7.03,Tip=-X*8.22+Z*(On ? 6.68 : -6.68);
     Turn.Pin(-X*6.57,2.31,1.89,Gunmetal,16);
-    Out.Rail(Pivot,Tip,2.12,1.05,Bronze,Y);
-    Turn.Pin(Pivot-X*.74,1.48,1.23,Millwright::Copper,12);
-    Turn.Pin(Pivot-X*1.47,.84,.45,Bronze);
-    Out.Rail(Tip-Y*3.46,Tip+Y*3.46,2.08,2.63,On ? WiringArt::Guide : Vermilion);
+    Out.Rail(KnifePivot-Y*2.89,KnifePivot+Y*2.89,1.49,1.52,Bronze);
     for (double Side : {-1.,1.})
     {
-        const FVector End=Tip+Y*(Side*3.21);
-        Out.Rail(End-Y*.27,End+Y*.27,2.24,2.77,Bronze);
+        const auto Ear=KnifePivot+Y*(Side*2.13);
+        Turn.Pin(Ear+X*.32,1.,1.91,Millwright::Copper,10);
+        Turn.Pin(Ear-X*.78,.61,.43,Bronze);
     }
+}
+
+inline void DrawKnife(Millwright::FJoinery& Out)
+{
+    using namespace Millwright;
+    const FVector X=FVector::ForwardVector,Y=FVector::RightVector,Z=FVector::UpVector;
+    const FVector Tip=-X*FMath::Sqrt(6.68*6.68+1.19*1.19);
+    Out.Rail(FVector::ZeroVector,Tip,2.12,1.05,Bronze,Y);
+    for (double Side : {-1.,1.})
+    {
+        const FVector Inlay=Z*(Side*.53);
+        Out.Rail(Inlay-X*1.3,Inlay-X*5.65,.95,.18,Millwright::Copper,Y);
+        const FVector End=Tip+Y*(Side*3.21);
+        Out.Rail(End-Y*.27,End+Y*.27,2.77,2.24,Bronze);
+    }
+    Out.Rail(Tip-Y*3.13,Tip+Y*3.13,2.63,2.08,Cream);
 }
 
 // Board-space terminal centres. Sweep one jacket through two quarter
 // bends, keeping the span on the operator's side of the wheels at X=-60.
-inline void DrawLead(Millwright::FJoinery& Out,Vec A,Vec B,bool Preview,bool Positive)
+inline void DrawLead(Millwright::FJoinery& Out,Vec A,Vec B,bool Preview,bool Positive,
+    FVector* Start=nullptr,FVector* End=nullptr,double* Slack=nullptr)
 {
     using namespace Millwright;
     const auto Jacket=Preview ? WiringArt::Guide : Positive ? WiringArt::LiveRed : WiringArt::ReturnBlue;
-    const FVector Start(A.X,A.Y,A.Z),End(B.X,B.Y,B.Z);
+    const FVector PostA(A.X,A.Y,A.Z),PostB(B.X,B.Y,B.Z);
     const FVector X=FVector::ForwardVector,Delta(0.,B.Y-A.Y,B.Z-A.Z);
     const double Span=Delta.Size();
     constexpr double Front=WireDetail::Plane;
     if (Span<.01)
     {
         // Coincident projections share one visible axial run.
+        if (Start) *Start=FVector(Front,A.Y,A.Z);
+        if (End) *End=FVector(Front,A.Y,A.Z);
+        if (Slack) *Slack=0.;
         const double Lo=FMath::Min(Front,FMath::Min(A.X,B.X));
         const double Hi=FMath::Max(Front,FMath::Max(A.X,B.X));
         constexpr double Diameter=2.*WireDetail::Radius;
@@ -164,9 +186,9 @@ inline void DrawLead(Millwright::FJoinery& Out,Vec A,Vec B,bool Preview,bool Pos
         for (int I=0;I<8;++I) Previous[I]=Next[I];
         Started=true;
     };
-    if (ReachA>.01)
+    if (ReachA>0.)
     {
-        Section(Start,Leave);
+        Section(PostA,Leave);
         for (int I=0;I<=4;++I)
         {
             const double C=FMath::Cos(I*Tau/16.),S=FMath::Sin(I*Tau/16.);
@@ -174,14 +196,29 @@ inline void DrawLead(Millwright::FJoinery& Out,Vec A,Vec B,bool Preview,bool Pos
         }
     }
     else Section(CornerA,Along);
-    if (ReachB>.01)
+    if (Start || End || Slack)
+    {
+        // Each fillet replaces 2r of the electrically measured route
+        // with pi*r/2 of fixed jacket. Give that exact saving to the
+        // movable run and omit only the bridge between the tangent rings.
+        const FVector First=CornerA+Along*BendA,Last=CornerB-Along*BendB;
+        if (Start) *Start=First;
+        if (End) *End=Last;
+        if (Slack) *Slack=(2.-.5*UE_DOUBLE_PI)*(BendA+BendB);
+        Started=false;
+        // Short flexible strain relief hides the changing exit tangent.
+        const double Width=2.34*Gauge;
+        Out.Rail(First-Along*(.33*Gauge),First+Along*(.89*Gauge),Width,Width,WiringArt::Rubber);
+        Out.Rail(Last-Along*(.89*Gauge),Last+Along*(.33*Gauge),Width,Width,WiringArt::Rubber);
+    }
+    if (ReachB>0.)
     {
         for (int I=0;I<=4;++I)
         {
             const double C=FMath::Cos(I*Tau/16.),S=FMath::Sin(I*Tau/16.);
             Section(CornerB+(Along*(S-1.)+Arrive*(1.-C))*BendB,Along*C+Arrive*S);
         }
-        Section(End,Arrive);
+        Section(PostB,Arrive);
     }
     else Section(CornerB,Along);
 
@@ -194,7 +231,7 @@ inline void DrawLead(Millwright::FJoinery& Out,Vec A,Vec B,bool Preview,bool Pos
         Turn.Pin(Base+Direction*2.53,1.57*Gauge,1.47,Bronze,12);
         Turn.Pin(Base+Direction*4.72,1.49*Gauge,.63,Positive ? WiringArt::LiveRed : WiringArt::ReturnBlue,12);
     };
-    Boot(Start,Leave,ReachA);
-    Boot(End,-Arrive,ReachB);
+    Boot(PostA,Leave,ReachA);
+    Boot(PostB,-Arrive,ReachB);
 }
 }

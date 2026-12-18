@@ -164,6 +164,35 @@ inline void FStation::Review(APlayerController& PC)
     if (Frame==2335) Capture(TEXT("Open"),C.Built.Wires==3 && C.Active==8 && C.Power.Turning &&
         C.Network.Plugged[7] && C.Power.OutputW==0.,7);
     if (Frame==2340) Tap(EKeys::Slash);
+    if (Frame==2345)
+    {
+        const bool InFlight=SwitchMotion.Pending && SwitchMotion.Blade.At>.05 &&
+            SwitchMotion.Blade.At<.97 && C.Built.Count==10 && !C.Built.Parts[8].Closed &&
+            C.Power.OutputW==0. && Bodies[8].Housing;
+        Failed|=!InFlight;
+        UE_LOG(LogTemp,Display,TEXT("INGENUITY MOTION blade=%.6f contact_open=%d"),SwitchMotion.Blade.At,int(InFlight));
+    }
+    if (Frame==2354)
+    {
+        auto& Cord=Cords[0].Span;
+        if (!IsValid(Cord.Mesh) || !Cord.Mesh->IsVisible()) Failed=true;
+        else
+        {
+            Cord.Kick({-160.,0.,120.});
+            Probe=Cord.Body.Nodes[6];
+        }
+    }
+    if (Frame==2359)
+    {
+        const auto& Cord=Cords[0];
+        const auto& Points=Cord.Span.Body.Nodes;
+        const double Travel=(Points[6]-Probe).Size();
+        const bool Anchored=FVector(Points[0].X,Points[0].Y,Points[0].Z).Equals(Cord.A) &&
+            FVector(Points[12].X,Points[12].Y,Points[12].Z).Equals(Cord.B);
+        Failed|=!Anchored || Travel<.1 || !C.Built.Parts[8].Closed || C.Power.OutputW<=0.;
+        UE_LOG(LogTemp,Display,TEXT("INGENUITY MOTION pluck_cm=%.6f pinned=%d watts=%.6f"),
+            Travel,int(Anchored),C.Power.OutputW);
+    }
     if (Frame==2400) Tap(EKeys::Tab);
     if (Frame==2421) Capture(TEXT("Lit"),C.Active==9 && C.Built.Parts[8].Closed && C.Power.Turning &&
         C.Network.Lamps[9]>0. && C.Network.Lamps[7]==0. && C.Power.OutputW>0.,7);

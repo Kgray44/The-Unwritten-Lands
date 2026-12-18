@@ -1,6 +1,8 @@
 #pragma once
 #if WITH_EDITOR
 #include "Composer.h"
+#include "ForgeSwitch.h"
+#include "StrandMesh.h"
 #include "ForgeArt.h"
 #include "ForgeLoopArt.h"
 #include "ForgeRecord.h"
@@ -55,6 +57,8 @@ inline const TCHAR* StatusLabel(State S)
 struct FStation
 {
     Composer C;
+    Knife SwitchMotion;
+    Flex::Point Probe{}; // review sample of a real free cable node
     Fittings::FPlateView Water;
     bool WaterMode=false;
     Rigging::FTackleView Tackle;
@@ -69,6 +73,7 @@ struct FStation
         UStaticMeshComponent* Bulb=nullptr;
         UMaterialInstanceDynamic* Glass=nullptr;
         Part Shape{};
+        Slide Filament,Blade;
         void Clear()
         {
             if (Solid) Solid->DestroyComponent();
@@ -81,6 +86,24 @@ struct FStation
     FModel Bodies[MaxParts+1];
     FLoopArt Paths[MaxRoutes+1];
     TWeakObjectPtr<UProceduralMeshComponent> Leads[MaxWires+1];
+    struct FCord
+    {
+        FStrandMesh Span;
+        FVector A{},B{};
+        Vec Start{},End{};
+        double Length=0.;
+        std::uint32_t Id=0;
+        bool Positive=false;
+    };
+    FCord Cords[MaxWires+1];
+    bool Cooling=false;
+    bool Awake() const
+    {
+        if (Cooling || SwitchMotion.Pending) return true;
+        for (const auto& Path:Paths) if (Path.Awake()) return true;
+        for (const auto& Cord:Cords) if (Cord.Span.Awake()) return true;
+        return false;
+    }
     std::uint32_t Shown=0,MovingId=0;
     std::vector<uint8> Stored;
     static constexpr uint32 OwnerId=0x49474633,SiteId=0x42454433;
@@ -146,11 +169,11 @@ struct FStation
         View(PC);
         return true;
     }
-    void PartView(FModel& Model,const Part& P,bool Ghost,double Watts,bool Show=true)
+    void PartView(FModel& Model,const Part& P,bool Ghost,double Watts,bool Show=true,double Seconds=0.)
     {
         const auto& Old=Model.Shape;
         if (!Model.Solid || Old.Type!=P.Type || Old.Teeth.Count!=P.Teeth.Count ||
-            Old.Radius!=P.Radius || Old.Length!=P.Length || Old.Closed!=P.Closed)
+            Old.Radius!=P.Radius || Old.Length!=P.Length || Old.Id!=P.Id)
         {
             Model.Clear();
             auto Mount=[&](Millwright::FJoinery& Geometry)
@@ -167,8 +190,15 @@ struct FStation
             Millwright::FJoinery Body;
             if (P.PlateDevice())
             {
-                DrawDevice(Body,P,P.Closed);
+                DrawDevice(Body,P);
                 DrawPosts(Body);
+                if (P.Type==Kind::Switch)
+                {
+                    Millwright::FJoinery Lever;
+                    DrawKnife(Lever);
+                    Model.Housing=Mount(Lever);
+                    Model.Blade.At=double(P.Closed);
+                }
             }
             else DrawPart(Body,P);
             Model.Solid=Mount(Body);
@@ -213,7 +243,16 @@ struct FStation
         Model.Solid->SetVisibility(Show);
         if (Model.Housing)
         {
-            Model.Housing->SetRelativeLocationAndRotation(Centre,Fixed);
+            if (P.Type==Kind::Switch)
+            {
+                if (!Ghost && SwitchMotion.Id==P.Id && SwitchMotion.Revision==C.Revision)
+                    Model.Blade=SwitchMotion.Blade;
+                else Model.Blade.To(double(P.Closed),23.,Seconds);
+                Cooling|=Model.Blade.Moving(double(P.Closed));
+                Model.Housing->SetRelativeLocationAndRotation(Centre+Fixed.RotateVector(KnifePivot),
+                    Fixed*FQuat(FVector::RightVector,(2.*Model.Blade.At-1.)*KnifeAngle));
+            }
+            else Model.Housing->SetRelativeLocationAndRotation(Centre,Fixed);
             Model.Housing->SetVisibility(Show);
         }
         if (Model.Bulb)
@@ -222,6 +261,9 @@ struct FStation
             Model.Bulb->SetRelativeLocation(Lamp);
             Model.Bulb->SetVisibility(Show);
             if (!Model.Glow) return;
+            Model.Filament.To(Watts,35.,Seconds);
+            Cooling|=Model.Filament.Moving(Watts);
+            Watts=Model.Filament.At;
             Model.Glow->SetRelativeLocation(Lamp);
             Model.Glow->SetIntensity(float(Watts*28.));
             const float Bright=float(Watts*60.);
@@ -232,25 +274,54 @@ struct FStation
     void LeadView(int Slot,const Wire* W)
     {
         auto& Mesh=Leads[Slot];
-        if (auto* Previous=Mesh.Get()) Previous->DestroyComponent();
-        Mesh.Reset();
-        if (!W) return;
+        auto& Cord=Cords[Slot];
+        auto Clear=[&]()
+        {
+            if (auto* Previous=Mesh.Get()) Previous->DestroyComponent();
+            Mesh.Reset();
+            Cord.Span.Clear();
+            Cord.Id=0;
+        };
+        if (!W) {Clear();return;}
         const auto& L=C.Built;
         const int A=L.Index(W->A),B=L.Index(W->B);
-        if (A<0 || B<0) return;
+        if (A<0 || B<0) {Clear();return;}
         const auto& Start=L.Parts[A];
         const auto& End=L.Parts[B];
         WireDetail::Lead Route;
-        if (!Route.Set(Start,End,*W)) return;
+        if (!Route.Set(Start,End,*W)) {Clear();return;}
         // Colour identifies the generator post (or starting post away
         // from a generator). Only actual lamp power drives illumination.
         const bool Positive=End.Type==Kind::Generator && Start.Type!=Kind::Generator ? !W->To : !W->From;
+        if (Slot<MaxWires && Mesh.IsValid() && Cord.Id==W->Id && Cord.Positive==Positive &&
+            World(Cord.Start)==World(Route.P[1]) && World(Cord.End)==World(Route.P[4])) return;
+        Clear();
         Millwright::FJoinery Jacket;
-        DrawLead(Jacket,Route.P[1],Route.P[4],Slot==MaxWires,Positive);
+        if (Slot==MaxWires) DrawLead(Jacket,Route.P[1],Route.P[4],true,Positive);
+        else
+        {
+            Cord.Id=W->Id; Cord.Positive=Positive;
+            Cord.Start=Route.P[1]; Cord.End=Route.P[4];
+            double Slack=0.;
+            DrawLead(Jacket,Cord.Start,Cord.End,false,Positive,&Cord.A,&Cord.B,&Slack);
+            const double Direct=(Cord.A-Cord.B).Size();
+            if (Direct>.001)
+            {
+                Cord.Length=Direct+Slack;
+                const auto Ends=World(Cord.Start)-World(Cord.End);
+                Cord.Span.Build(Root,Finish,FMath::Min(WireDetail::Radius,.14*std::hypot(Ends.Y,Ends.Z)),
+                    Positive ? WiringArt::LiveRed : WiringArt::ReturnBlue);
+                Cord.Span.Body.PlaneNormal={-1.,0.,0.};
+                Cord.Span.Body.PlaneOffset=-WireDetail::Plane-3.;
+                Cord.Span.Update(Cord.A,Cord.B,Cord.Length,0.);
+                Cord.Span.Kick({-42.,0.,-13.});
+            }
+        }
         if (!Jacket.Points.IsEmpty()) Mesh=Jacket.FinishOn(Root,Finish);
     }
-    void Present()
+    void Present(double Seconds,double ShaftSeconds)
     {
+        Cooling=false;
         const auto& L=C.Built;
         const bool Changed=Shown!=C.GeometryRevision;
         const auto Held=C.Holding ? C.Ghost.Id : 0u;
@@ -259,7 +330,7 @@ struct FStation
             auto& Model=Bodies[I];
             const auto& P=L.Parts[I];
             const double Share=C.Network.Generator>0. ? C.Network.Lamps[I]/C.Network.Generator : 0.;
-            PartView(Model,P,false,C.Power.OutputW*Share,Held!=P.Id);
+            PartView(Model,P,false,C.Power.OutputW*Share,Held!=P.Id,Seconds);
         }
         if (Changed)
         {
@@ -279,17 +350,30 @@ struct FStation
         if (Changed || Held!=MovingId)
         {
             for (int I=0;I<L.Wires;++I)
-                if (auto* Mesh=Leads[I].Get())
-                    Mesh->SetVisibility(Held!=L.Cables[I].A && Held!=L.Cables[I].B);
+            {
+                const bool Show=Held!=L.Cables[I].A && Held!=L.Cables[I].B;
+                if (auto* Mesh=Leads[I].Get()) Mesh->SetVisibility(Show);
+                if (auto* Mesh=Cords[I].Span.Mesh) Mesh->SetVisibility(Show);
+            }
             MovingId=Held;
+        }
+        for (int I=0;I<L.Wires;++I)
+        {
+            auto& Cord=Cords[I];
+            if (Cord.Span.Awake()) Cord.Span.Update(Cord.A,Cord.B,Cord.Length,Seconds);
         }
         for(int R=0;R<L.Routes;++R)
             if (C.Network.Tracks[R].Valid)
             {
                 const int Driver=L.Index(L.Paths[R].Wheel[0]);
                 if (Driver>=0 && Driver<L.Count)
-                    Paths[R].Update(C.Network.Tracks[R],L.Parts[Driver].Spin);
+                    Paths[R].Update(C.Network.Tracks[R],L.Parts[Driver].Spin,ShaftSeconds,C.Power.PullN[R]);
             }
+        if (Paths[MaxRoutes].Awake() && C.Preview.Valid && C.Draft.Count>=2)
+        {
+            const int Driver=L.Index(C.Draft.Wheel[0]);
+            if (Driver>=0) Paths[MaxRoutes].Update(C.Preview,L.Parts[Driver].Spin,Seconds);
+        }
         if (C.Holding) PartView(Bodies[MaxParts],C.Ghost,true,0.);
         else Bodies[MaxParts].Clear();
     }

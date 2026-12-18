@@ -5,7 +5,7 @@ namespace Ingenuity::Forge
 {
 inline bool FStation::Record(bool Saving)
 {
-    if (C.Holding || C.Draft.Count || C.Lead.A) return false;
+    if (C.Holding || C.Draft.Count || C.Lead.A || (Saving && SwitchMotion.Pending)) return false;
     std::vector<uint8> Data;
     if (Saving && !Save(C.Built,C.Power,OwnerId,SiteId,Data)) return false;
     if (Automated)
@@ -57,6 +57,7 @@ inline bool FStation::Record(bool Saving)
     }
     C.Change(Next,Next.Count-1);
     C.Network=Graph; C.Power=Run;
+    SwitchMotion={};
     return true;
 }
 inline bool FStation::Key(APlayerController& PC,const FInputKeyEventArgs& Event)
@@ -148,15 +149,53 @@ inline bool FStation::Key(APlayerController& PC,const FInputKeyEventArgs& Event)
     else if (K==EKeys::Nine) C.Pick(Kind::Pulley);
     else if (K==EKeys::Comma) C.Pick(Kind::Lamp);
     else if (K==EKeys::Period) C.Pick(Kind::Switch);
-    else if (K==EKeys::Slash) C.ThrowSwitch();
+    else if (K==EKeys::Slash) SwitchMotion.Press(C);
+    else if (K==EKeys::MiddleMouseButton && !C.Holding && !C.Lead.A && !C.Draft.Count)
+    {
+        // Pick the closest visible cable segment in viewport pixels.
+        float X=0.f,Y=0.f;
+        if (!PC.GetMousePosition(X,Y)) return false;
+        const FVector2D Cursor(X,Y);
+        double Best=18.*18.;
+        int Hit=INDEX_NONE;
+        for (int I=0;I<C.Built.Wires;++I)
+        {
+            auto& Cord=Cords[I].Span;
+            if (!IsValid(Cord.Mesh) || !Cord.Mesh->IsVisible()) continue;
+            FVector2D Previous{};
+            bool Prior=false;
+            for (const auto& P:Cord.Body.Nodes)
+            {
+                FVector2D Pt;
+                const bool Valid=PC.ProjectWorldLocationToScreen(
+                    Root->GetComponentTransform().TransformPosition(FVector(P.X,P.Y,P.Z)),Pt);
+                if (Valid && Prior)
+                {
+                    const FVector2D Axis=Pt-Previous;
+                    const double Along=FMath::Clamp(FVector2D::DotProduct(Cursor-Previous,Axis)/
+                        FMath::Max(.0001,Axis.SizeSquared()),0.,1.);
+                    const double Gap=(Cursor-Previous-Along*Axis).SizeSquared();
+                    if (Gap<Best) {Best=Gap;Hit=I;}
+                }
+                Prior=Valid;
+                if (Valid) Previous=Pt;
+            }
+        }
+        if (Hit!=INDEX_NONE) Cords[Hit].Span.Kick({-160.,0.,120.});
+        C.Note=Hit==INDEX_NONE ? "Point at a fitted cable" : "Released cable";
+    }
     else if (K==EKeys::LeftBracket || K==EKeys::RightBracket) C.Contact(K==EKeys::LeftBracket ? 0 : 1);
     else if (K==EKeys::Tab) C.Cycle(Sign);
     else if (K==EKeys::V) C.Edit();
     else if (K==EKeys::D) C.Edit(true);
     else if (K==EKeys::Delete) C.Remove();
     else if (K==EKeys::BackSpace || K==EKeys::RightMouseButton) {C.Cancel(); Follow=false;}
-    else if (K==EKeys::R) C.Turn();
-    else if (K==EKeys::SpaceBar) {C.Halt(); C.Note="Braked";}
+    else if (K==EKeys::R && !C.Power.Turning) C.Turn();
+    else if (K==EKeys::SpaceBar || K==EKeys::R)
+    {
+        if (C.Power.Turning) {C.Power.Brake(); C.Note="Braking";}
+        else {C.Halt(); C.Note="Braked";}
+    }
     else if (K==EKeys::U) C.History(false);
     else if (K==EKeys::I) C.History(true);
     else if (K==EKeys::B) C.RouteWheel();
@@ -235,11 +274,14 @@ inline void FStation::Tick(APlayerController& PC,float Seconds)
             }
         }
     }
+    const bool Contact=SwitchMotion.Advance(C,Seconds);
     const bool Moving=C.Power.Turning;
+    const double Pending=C.Power.Debt+Seconds;
     if (Moving)
     {
         if (!C.Power.Advance(C.Built,C.Network,Seconds)) {C.Halt(); C.Note="Clock limit reached";}
         if (C.Power.Trip) C.Note="Load exceeded drive capacity";
+        else if (!C.Power.Turning) C.Note="Braked";
     }
     if (SaveAfterStep && (!C.Power.Turning || C.Power.OutputW>0. || C.Network.Generator==0.))
     {
@@ -248,18 +290,19 @@ inline void FStation::Tick(APlayerController& PC,float Seconds)
     }
     // Switching plates changes rendering and interaction only.
     if (!Water.Rig.Advance(Seconds)) {Water.Rig.Note="Water transfer refused"; Failed=true;}
-    const bool Winding=Tackle.Kit.Installed.Motion!=0;
+    const bool Winding=Tackle.Kit.Installed.NeedsStep();
     if (Winding && !Tackle.Kit.Advance(Seconds)) Failed=true;
     if (Automated) Review(PC);
-    if (WaterMode) Water.Present(Root,Finish,Dirty);
+    if (WaterMode) Water.Present(Root,Finish,Dirty,Seconds);
     else if (TackleMode)
     {
-        if (Dirty || Winding) Tackle.Present(Root,Finish);
+        if (Dirty || Winding || Tackle.Awake()) Tackle.Present(Root,Finish,Seconds);
     }
     else
     {
         if (Dirty) PreviewPath();
-        if (Dirty || Moving) Present();
+        const double Elapsed=Moving ? FMath::Max(0.,Pending-C.Power.Debt) : double(Seconds);
+        if (Dirty || Moving || Contact || Awake()) Present(Seconds,Elapsed);
     }
     Dirty=false;
 }
