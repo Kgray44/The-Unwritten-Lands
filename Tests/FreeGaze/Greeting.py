@@ -124,7 +124,7 @@ def tick(_):
             w,h=pc.get_viewport_size()
             assert w>0 and h>0
             def screen(location):
-                p=pc.project_world_location_to_screen(location,False)
+                p=gs.project_world_to_screen(pc,location,False)
                 assert p
                 return p.x/w,p.y/h
             heads=[screen(p.mesh.get_socket_location("head")) for p in (a,b)]
