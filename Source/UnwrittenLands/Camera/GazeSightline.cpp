@@ -17,7 +17,7 @@ void FGazeSightline::Clear()
 {
     if (Active)
     {
-        if (auto* Target=Instance.Get())
+        if (auto* Target=Instance.Get(); Target && Target->IsCollectionValid())
             Target->SetVectorParameterValue(GazeOrigin,FLinearColor::Transparent);
         Active=false;
     }
@@ -43,7 +43,7 @@ void FGazeSightline::Update(APlayerController& PC, FVector Eye, FVector Subject,
     CSV_SCOPED_TIMING_STAT_GLOBAL(GazeSightline);
     UWorld* World=PC.GetWorld();
     auto* Target=Instance.Get();
-    if (BoundWorld.Get()!=World)
+    if (BoundWorld.Get()!=World || (Target && !Target->IsCollectionValid()))
     {
         Clear();
         Instance.Reset();
@@ -60,7 +60,7 @@ void FGazeSightline::Update(APlayerController& PC, FVector Eye, FVector Subject,
             TEXT("/Game/UnwrittenLands/Camera/MPC_FirSightline.MPC_FirSightline"));
         if (!Collection || Collection->HasAnyFlags(RF_NeedLoad|RF_NeedPostLoad)) return;
         Target=World->GetParameterCollectionInstance(Collection);
-        if (!Target) return;
+        if (!Target || !Target->IsCollectionValid()) return;
         Instance=Target;
     }
 
