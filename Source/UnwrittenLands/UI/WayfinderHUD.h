@@ -31,6 +31,8 @@ public:
 
     UFUNCTION(BlueprintCallable, Category="Wayfinder")
     void OpenFieldMenu();
+    void OpenFieldActions();
+    void SetActionBook(bool Active);
     UFUNCTION(BlueprintCallable, Category="Wayfinder")
     void CloseFieldMenu();
     UFUNCTION(BlueprintPure, Category="Wayfinder")
@@ -53,6 +55,12 @@ private:
     void ReleaseMenu(bool RestoreFocus);
     FTimerHandle ArrivalTimer;
     void DrawInstruments();
+    void CheckInvitation();
+    TWeakObjectPtr<class UFieldCamera> WatchedCamera;
+    void WatchPrints();
+    void RememberPrint(const struct FFieldPrint& Print);
+    FGuid LastInvitation;
+    double NextInvitation = 0.;
     void DrawPerformance();
     double RateStart = 0.;
     uint64 RateFrame = 0;
@@ -68,6 +76,9 @@ private:
     void StartReview();
     bool ReviewStep(float Dt);
     int32 ReviewIndex = 0;
+    FVector WalkStart = FVector::ZeroVector;
+    double WalkDistance = 0.;
+    int32 ReelFrame = 0;
     int32 ReviewPropertyPage = 3;
     double ReviewAt = 0.;
     FGuid FirstWorld;

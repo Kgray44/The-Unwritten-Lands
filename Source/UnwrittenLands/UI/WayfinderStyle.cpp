@@ -173,8 +173,6 @@ void SWayfinderMenu::Compose()
     Rule();
     Editor.Reset();
     if (Page == EFieldPage::Write) ComposeEditor(Book);
-    if (Page == EFieldPage::Print && PrintImage)
-        Book->AddSlot().AutoHeight().Padding(0,12,0,18)[ PrintImage.ToSharedRef() ];
     Highlights.Reset();
     Markers.Reset();
     Names.Reset();
@@ -248,9 +246,10 @@ void SWayfinderMenu::Compose()
         TEXT("↑ ↓  Move     ← →  Adjust     Enter / A  Select     Esc / B  Back") :
         TEXT("↑ ↓   Move       Enter / A   Select       Esc / B   Back")))
         .Font(Type("Regular",12)).ColorAndOpacity(Muted) ];
+    TSharedPtr<SOverlay> Layers;
     ChildSlot
     [
-        SNew(SOverlay)
+        SAssignNew(Layers,SOverlay)
         + SOverlay::Slot()[ SNew(SShading, Options.HighContrast ? FLinearColor::Black : HUD->SlateSea, Scale)
             .Visibility(EVisibility::HitTestInvisible) ]
         + SOverlay::Slot()
@@ -262,4 +261,15 @@ void SWayfinderMenu::Compose()
             ]
         ]
     ];
+    if (Page==EFieldPage::Print && PrintImage)
+    {
+        Layers->AddSlot()
+        [
+            SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().FillWidth(.40f*Scale)[ SNullWidget::NullWidget ]
+            + SHorizontalBox::Slot().FillWidth(1.f-.40f*Scale).Padding(0,30,34,30)
+            [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(FLinearColor(.003f,.009f,.011f,.87f)).Padding(8)
+                [ PrintImage.ToSharedRef() ] ]
+        ];
+    }
 }

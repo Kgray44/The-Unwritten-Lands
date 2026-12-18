@@ -30,7 +30,7 @@ void SWayfinderMenu::Video()
         Title = TEXT("Keep this display?");
         Detail = FString::Printf(TEXT("Reverting automatically in %d seconds."), FMath::Max(0,FMath::CeilToInt32(PreviewEnds-FPlatformTime::Seconds())));
         Add(TEXT("Revert"), [this]{ Back(); });
-        Add(TEXT("Keep changes"), [this]{ FinishPreview(true); Show(EFieldPage::Settings, Category); });
+        Add(TEXT("Keep changes"), [this]{ FinishPreview(true); Applied=TEXT("Display changes kept."); Show(EFieldPage::Settings, Category); });
         return;
     }
     Title = TEXT("Display");
@@ -91,7 +91,7 @@ void SWayfinderMenu::Preview()
     if (PendingMode == CurrentMode && PendingSize == CurrentSize)
     {
         FinishPreview(true);
-        Back();
+        SavedSettings();
         return;
     }
     PreviewDisplay = true;
@@ -108,6 +108,7 @@ bool SWayfinderMenu::RevertTimer(float)
     {
         Countdown.Reset();
         FinishPreview(false);
+        Applied=TEXT("Time expired. Your previous display has been restored.");
         Show(EFieldPage::Settings, Category);
         return false;
     }
@@ -196,7 +197,7 @@ void SWayfinderMenu::Graphics()
         Settings->ScalabilityQuality = Levels;
         Scalability::SetQualityLevels(Levels);
         Settings->SaveSettings();
-        Back();
+        SavedSettings();
     });
     Add(TEXT("Cancel"), [this]{ Back(); });
 }

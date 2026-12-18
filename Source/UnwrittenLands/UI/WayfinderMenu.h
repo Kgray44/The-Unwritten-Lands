@@ -8,7 +8,8 @@
 enum class EFieldPage : uint8
 {
     Home, Journal, Settings, Together, Confirm, Working, Receipt, Notes, Write, Read,
-    Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look, Frame, Tuning, Album, Print, Performance
+    Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look, Frame, Tuning, Album, Print, Performance,
+    Actions, Invite, Equipment
 };
 
 enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier };
@@ -19,6 +20,8 @@ struct FFieldRow
     FString Value;
     TFunction<void()> Execute;
     TFunction<void(int32)> Change;
+    FString Hint;
+    TFunction<FText()> Check;
 };
 
 class FWayfinderSession
@@ -63,6 +66,7 @@ public:
     void Choose(int32 Index);
     void Step(int32 Direction);
     void FocusRow(int32 Index);
+    void BeginActions(bool Direct);
 #if WITH_EDITOR
     bool HasReviewFocus(int32 Index) const;
 #endif
@@ -89,6 +93,17 @@ private:
     }
     void Ask(FString Prompt, FString Yes, TFunction<void()> Action);
     void BuildPage();
+    void OfferActions();
+    void ActionsPage();
+    void ActionHint();
+    void ActionResult(bool Sent);
+    EActiveTimerReturnType RefreshAction(double, float, uint32 Revision);
+    bool DirectActions = false;
+    EFieldPage ActionParent = EFieldPage::Home;
+    int32 ParentRow = 0, ActionRow = 0;
+    FGuid ActionTicket;
+    uint8 ActionGesture = 0;
+    TWeakObjectPtr<ACharacter> ActionPartner, Companion;
     void Compose();
     void RunVisit(EWayfinderVisit Operation, FString Slot = {});
     int32 Offset = 0;
@@ -153,6 +168,11 @@ private:
     void ComposeEditor(const TSharedRef<class SVerticalBox>& Book);
     void SaveNote();
     void Album();
+    TSharedPtr<struct FWayfinderArchive> Archive;
+    FString PrintStatus;
+    int32 AlbumFilter=0;
+    void ReadPrintInfo(TConstArrayView<uint8> Bytes);
+    void ExportPrint();
     void LoadPrint();
     FString SelectedPrint, PrintSize;
     TSharedPtr<SWidget> PrintImage;
@@ -166,6 +186,8 @@ private:
     FString DraftNote, CurrentNote, NoteError;
     TSharedPtr<class SMultiLineEditableText> Editor;
     FString SaveError;
+    FString Applied;
+    void SavedSettings();
     EActiveTimerReturnType Reveal(double, float);
     double Opened = 0.;
     void Result(FString Text);

@@ -18,7 +18,7 @@ void SWayfinderMenu::Construct(const FArguments&, TSharedRef<FWayfinderSession> 
 
 void SWayfinderMenu::Add(FString Label, TFunction<void()> Action, FString Value)
 {
-    Rows.Add({MoveTemp(Label), MoveTemp(Value), MoveTemp(Action), nullptr});
+    Rows.Add({MoveTemp(Label), MoveTemp(Value), MoveTemp(Action), nullptr, {}, nullptr});
 }
 
 void SWayfinderMenu::Choice(FString Label, TFunction<void(int32)> Change, FString Value)
@@ -120,7 +120,7 @@ void SWayfinderMenu::Settings()
     });
     if (Session->Preferences->CanWrite)
         Add(TEXT("Apply"), [this]{
-            if (Session->Preferences->Apply(Draft)) Back();
+            if (Session->Preferences->Apply(Draft)) SavedSettings();
             else { SaveError = TEXT("Could not write your preferences. Previous settings remain active."); Show(Page, Focus); }
         });
     else Detail = TEXT("Unknown or damaged settings. File preserved. Defaults are in use.");
@@ -132,6 +132,11 @@ void SWayfinderMenu::BuildPage()
 {
     switch (Page)
     {
+    case EFieldPage::Actions:
+    case EFieldPage::Invite:
+    case EFieldPage::Equipment:
+        ActionsPage();
+        break;
     case EFieldPage::Home:
     {
         Title = TEXT("Unwritten Lands");
@@ -147,19 +152,28 @@ void SWayfinderMenu::BuildPage()
         else Add(TEXT("Continue Journey"), nullptr, Solo ? TEXT("No saves") : Unavailable);
         if (Solo) Add(TEXT("Begin New Journey"), [this]{ RunVisit(EWayfinderVisit::New); });
         else Add(TEXT("Begin New Journey"), nullptr, Unavailable);
-        Add(TEXT("Journey Together"), [this]{ Show(EFieldPage::Together); }, TEXT("Session"));
+        Rows.Last().Hint=TEXT("Start a fresh island. Your earlier waymarks will still be in the Journal.");
+        Add(TEXT("Journey Together"), [this]{ Show(EFieldPage::Together); }, Session->SessionLabel());
+        OfferActions();
         Add(TEXT("The Explorer’s Journal"), [this]{ Show(EFieldPage::Journal); });
+        Rows.Last().Hint=TEXT("Revisit a saved island, read your notes or browse your photographs.");
         if (Ready && Session->Lens.IsValid())
+        {
             Add(TEXT("Through the Lens"), [this]{
                 Session->HUD->Viewfinder(true);
                 Feedback.Reset();
                 Show(EFieldPage::Lens);
             });
+            Rows.Last().Hint=AHorizonController::FieldTrial()
+                ? FString::Printf(TEXT("Frame a still here or press %s while exploring to equip the field camera."),*Session->PC->KeyLabel(EKeys::C))
+                : TEXT("Compose a photograph with focus, aperture and exposure controls.");
+        }
         Add(TEXT("Settings"), [this]{
             Draft = Session->Preferences->Options;
             SaveError.Reset();
             Show(EFieldPage::Settings);
         });
+        Rows.Last().Hint=TEXT("Adjust the soundscape, picture, camera movement, controls and accessibility.");
         if (Session->PC->GetWorld()->WorldType == EWorldType::Game)
             Add(TEXT("Exit"), [this]{
                 Ask(Session->PC->GetNetMode() == NM_ListenServer
@@ -240,11 +254,14 @@ void SWayfinderMenu::BuildPage()
         Title = TEXT("Journey Together");
         const auto* State = Session->PC->GetWorld()->GetGameState();
         Detail = Session->PC->GetNetMode() == NM_Standalone
-            ? TEXT("Solo journey. Shared play is tested in local editor sessions. Hosting and joining here are unavailable.")
+            ? TEXT("You are exploring solo. Hosting and joining from this book are unavailable.")
             : Session->IsReady() ? TEXT("Landed. Only the host can change the weather.")
                                  : TEXT("Waiting for the host and a safe landing.");
         if (State && Session->PC->GetNetMode() != NM_Standalone)
+        {
             Add(TEXT("Players in this world"), nullptr, FString::FromInt(State->PlayerArray.Num()));
+            OfferActions();
+        }
         Add(TEXT("Back"), [this]{ Back(); });
         break;
     }
@@ -336,6 +353,21 @@ void SWayfinderMenu::Back()
         Show(Page, GroupRow);
         return;
     }
+    if (Page == EFieldPage::Invite || Page == EFieldPage::Equipment)
+    {
+        Show(EFieldPage::Actions,ActionRow);
+        return;
+    }
+    if (Page == EFieldPage::Actions)
+    {
+        if (DirectActions) Session->HUD->CloseFieldMenu();
+        else
+        {
+            Session->HUD->SetActionBook(false);
+            Show(ActionParent,ParentRow);
+        }
+        return;
+    }
     if (Page == EFieldPage::Camera && GazePage)
     {
         // Back steps up within the same draft. Only Apply and Cancel exit it.
@@ -408,6 +440,8 @@ void SWayfinderMenu::FocusRow(int32 Index)
     const auto* HUD = Session->HUD.Get();
     if (!HUD) return;
     Focus = Index;
+    if (Page==EFieldPage::Actions || Page==EFieldPage::Invite || Page==EFieldPage::Home ||
+        Page==EFieldPage::Together || Page==EFieldPage::Settings) ActionHint();
     for (int32 I = 0; I < Rows.Num(); ++I)
     {
         Markers[I]->SetText(I == Focus ? FText::FromString(TEXT("◆")) : FText::GetEmpty());

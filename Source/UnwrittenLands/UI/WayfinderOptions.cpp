@@ -5,6 +5,13 @@
 #include "Engine/World.h"
 #include "GameFramework/GameUserSettings.h"
 
+void SWayfinderMenu::SavedSettings()
+{
+    Applied = Title + TEXT(" applied on this device.");
+    GazePage=0;
+    Back();
+}
+
 void SWayfinderMenu::OptionsPage()
 {
     const bool Game = Session->PC->GetWorld()->WorldType == EWorldType::Game;
@@ -47,6 +54,7 @@ void SWayfinderMenu::OptionsPage()
         Add(TEXT("Developer"), [this]{ Show(EFieldPage::Developer); }, TEXT("Temporary"));
 #endif
         Add(TEXT("Back"), [this]{ Back(); });
+        if (!Applied.IsEmpty()) { Detail=MoveTemp(Applied); Applied.Reset(); }
         return;
     }
     if (Page == EFieldPage::Controls)
@@ -241,7 +249,7 @@ void SWayfinderMenu::OptionsPage()
     }
     if (Session->Preferences->CanWrite)
         Add(TEXT("Apply"), [this]{
-            if (Session->Preferences->Apply(Draft)) { GazePage=0; Back(); }
+            if (Session->Preferences->Apply(Draft)) SavedSettings();
             else { SaveError = TEXT("Could not save preferences."); Show(Page,Focus); }
         });
     else Detail = TEXT("Unknown preferences file preserved. Defaults are active.");

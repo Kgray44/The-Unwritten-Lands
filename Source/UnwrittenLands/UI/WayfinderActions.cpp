@@ -1,0 +1,274 @@
+#include "WayfinderMenu.h"
+#include "../Character/ExplorerExpression.h"
+#include "../Character/ExplorerHands.h"
+#include "../Equipment/FieldCamera.h"
+#include "Engine/World.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerState.h"
+#include "Widgets/Text/STextBlock.h"
+
+namespace FieldActions
+{
+using Gesture = EExplorerGesture;
+using Pair = EExplorerInvitation;
+
+static FString Shortcut(const AHorizonController* PC)
+{
+    return AHorizonController::Bindings().ContainsByPredicate([](const FExplorerKey& Key){ return Key.Original==EKeys::E; })
+        ? PC->KeyLabel(EKeys::E) : TEXT("F10");
+}
+
+static FString Name(ACharacter* Other)
+{
+    if (IsValid(Other))
+        if (const auto* Player = Other->GetPlayerState())
+        {
+            FString Label = Player->GetPlayerName().Left(24);
+            Label.ReplaceInline(TEXT("\n"),TEXT(" "));
+            Label.ReplaceInline(TEXT("\r"),TEXT(" "));
+            if (!Label.IsEmpty()) return Label;
+        }
+    return TEXT("Explorer");
+}
+
+static FString Activity(Pair Kind)
+{
+    switch (Kind)
+    {
+    case Pair::Greeting: return TEXT("Exchange greetings");
+    case Pair::SharedView: return TEXT("Share the view");
+    case Pair::Portrait: return TEXT("Pose together");
+    case Pair::HighFive: return TEXT("High five");
+    case Pair::Handshake: return TEXT("Shake hands");
+    default: return TEXT("Invitation");
+    }
+}
+
+static FVector Target(ACharacter* Walker, Pair Kind)
+{
+    if (Kind!=Pair::Portrait && Kind!=Pair::SharedView) return FVector::ZeroVector;
+    FVector Eye;
+    FRotator Aim;
+    Walker->GetActorEyesViewPoint(Eye,Aim);
+    return Eye + Aim.Vector() * (Kind==Pair::Portrait ? 420. : 1800.);
+}
+
+static FExplorerGestureState Read(ACharacter* Walker)
+{
+    if (IsValid(Walker))
+        if (const auto* Expression=Walker->FindComponentByClass<UExplorerExpression>())
+            return Expression->Expression;
+    return {};
+}
+}
+
+void AWayfinderHUD::OpenFieldActions()
+{
+    if (Menu || !Session || Session->FrontDoor || !Session->IsReady() || Session->PC->LocalWalkState().bShowcase) return;
+    OpenFieldMenu();
+    if (Menu) Menu->BeginActions(true);
+}
+
+void AWayfinderHUD::CheckInvitation()
+{
+    if (!Session->PC.IsValid() || Session->PC->GetNetMode()==NM_Standalone || GuideOpen) return;
+    const double Now=FPlatformTime::Seconds();
+    if (Now<NextInvitation) return;
+    NextInvitation=Now+.35;
+    auto* Walker=Session->PC->GetCharacter();
+    const auto State=FieldActions::Read(Walker);
+    if (State.Gesture!=EExplorerGesture::Invited || !State.Ticket.IsValid() ||
+        State.Ticket==LastInvitation || !IsValid(State.Partner)) return;
+    const auto* Equipment=Walker->FindComponentByClass<UFieldCamera>();
+    if (Equipment && Equipment->ConsumesInspect()) return;
+    LastInvitation=State.Ticket;
+    Notify(FieldActions::Name(State.Partner) + TEXT("   /   ") + FieldActions::Activity(State.Invitation) +
+        TEXT("   ·   ") + FieldActions::Shortcut(Session->PC.Get()) + TEXT("   Field actions"));
+}
+
+void SWayfinderMenu::OfferActions()
+{
+    auto* PC=Session->PC.Get();
+    auto* Walker=PC->GetCharacter();
+    if (!Session->FrontDoor && Session->IsReady() && !PC->LocalWalkState().bShowcase && Walker &&
+        (Walker->FindComponentByClass<UExplorerHands>() || Walker->FindComponentByClass<UFieldCamera>()))
+    {
+        const bool Invited=FieldActions::Read(Walker).Gesture==EExplorerGesture::Invited;
+        Add(TEXT("Field actions"),[this]{ BeginActions(false); },
+            Invited ? FString(TEXT("Invitation")) : FieldActions::Shortcut(PC));
+        Rows.Last().Hint=TEXT("Gesture, sit down or respond to a nearby explorer. The world keeps moving here.");
+    }
+}
+
+void SWayfinderMenu::BeginActions(bool Direct)
+{
+    DirectActions=Direct;
+    ActionParent=Page;
+    ParentRow=Focus;
+    // Let a moving explorer settle naturally before checking the ground.
+    Session->HUD->SetActionBook(true);
+    Show(EFieldPage::Actions);
+}
+
+void AWayfinderHUD::SetActionBook(bool Active)
+{
+    if (!Session || !Session->PC.IsValid()) return;
+    auto* PC=Session->PC.Get();
+    if (Active && OwnPause)
+    {
+        if (PC->SetPause(false)) OwnPause=false;
+    }
+    else if (!Active && !Session->FrontDoor && PC->GetNetMode()==NM_Standalone && !PC->IsPaused())
+        OwnPause=PC->SetPause(true);
+}
+
+void SWayfinderMenu::ActionResult(bool Sent)
+{
+    if (Sent) Session->HUD->CloseFieldMenu();
+    else
+    {
+        Show(EFieldPage::Actions);
+        Description->SetText(FText::FromString(TEXT("That action is no longer available. Check your footing and try again.")));
+    }
+}
+
+void SWayfinderMenu::ActionHint()
+{
+    if (!Rows.IsValidIndex(Focus) || !Description || !Session->PC.IsValid()) return;
+    const auto& Row=Rows[Focus];
+    const FText Issue=Row.Check ? Row.Check() : FText::GetEmpty();
+    const FText Text=Issue.IsEmpty() ? FText::FromString(Row.Hint.IsEmpty() ? Detail : Row.Hint) : Issue;
+    if (!Description->GetText().EqualTo(Text)) Description->SetText(Text);
+}
+
+EActiveTimerReturnType SWayfinderMenu::RefreshAction(double,float,uint32 Revision)
+{
+    if (Revision!=Generation || !Session->PC.IsValid() || !Session->HUD.IsValid() ||
+        !Session->HUD->IsFieldMenuOpen()) return EActiveTimerReturnType::Stop;
+    const auto Current=FieldActions::Read(Session->PC->GetCharacter());
+    if (ActionTicket!=Current.Ticket || ActionGesture!=uint8(Current.Gesture) || ActionPartner.Get()!=Current.Partner.Get() ||
+        (Page==EFieldPage::Invite && !Companion.IsValid()))
+    {
+        // Never replace a focused gesture with a live consent button.
+        Show(EFieldPage::Actions,INDEX_NONE);
+        FocusRow(Rows.Num()-1);
+        return EActiveTimerReturnType::Stop;
+    }
+    ActionHint();
+    return EActiveTimerReturnType::Continue;
+}
+
+void SWayfinderMenu::ActionsPage()
+{
+    using namespace FieldActions;
+    auto* PC=Session->PC.Get();
+    auto* Walker=PC->GetCharacter();
+    Kicker=TEXT("EXPLORER     /     IN THE FIELD");
+    Title=TEXT("Field actions");
+    Detail=TEXT("Actions happen in real time. Return here to stop a gesture.");
+    if (Page==EFieldPage::Equipment)
+    {
+        Title=TEXT("Field camera");
+        auto Line=[this,PC](const TCHAR* Label,FKey Key){ Add(Label,nullptr,PC->KeyLabel(Key)); };
+        Line(TEXT("Equip or stow"),EKeys::C);
+        Line(TEXT("Raise and hold"),EKeys::RightMouseButton);
+        Line(TEXT("Take photograph"),EKeys::LeftMouseButton);
+        Line(TEXT("Autofocus"),EKeys::F);
+        Line(TEXT("Finder guides"),EKeys::Tab);
+        Line(TEXT("Composition grid"),EKeys::Insert);
+        Line(TEXT("Review last photograph"),EKeys::PageUp);
+        Line(TEXT("Histogram & detail"),EKeys::I);
+        Detail=TEXT("Use these controls in the world. Find your photographs in the Explorer’s Journal.");
+        Add(TEXT("Back"),[this]{ Back(); });
+        return;
+    }
+    const auto State=Read(Walker);
+    ActionTicket=State.Ticket;
+    ActionPartner=State.Partner;
+    ActionGesture=uint8(State.Gesture);
+    RegisterActiveTimer(.35f,FWidgetActiveTimerDelegate::CreateSP(this,&SWayfinderMenu::RefreshAction,Generation));
+    TWeakObjectPtr<UExplorerHands> Hands = Walker ? Walker->FindComponentByClass<UExplorerHands>() : nullptr;
+    if (Hands.IsValid() && State.Gesture!=Gesture::Idle)
+    {
+        const bool Incoming=State.Gesture==Gesture::Invited;
+        const bool Outgoing=State.Gesture==Gesture::Offered;
+        const auto Kind=State.Invitation;
+        const auto Peer=ActionPartner;
+        const auto Ticket=State.Ticket;
+        if (Kind!=Pair::None)
+        {
+            Title=Activity(Kind);
+            Detail=Name(Peer.Get()) + (Incoming ? TEXT(" has invited you. Only accept if you want to join.")
+                : Outgoing ? TEXT(" has yet to respond. You can withdraw your invitation.") : TEXT(" is with you."));
+        }
+        if (Incoming && Peer.IsValid() && Ticket.IsValid())
+        {
+            Add(TEXT("Accept invitation"),[this,Hands,Kind,Peer,Ticket]{
+                ActionResult(Hands.IsValid() && Peer.IsValid() && Hands->AgreePair(Kind,Peer.Get(),Ticket));
+            });
+        }
+        if (Ticket.IsValid())
+            Add(Incoming ? TEXT("Decline") : Outgoing ? TEXT("Withdraw invitation") :
+                State.Gesture==Gesture::Sit ? TEXT("Stand up") : TEXT("End gesture"),[this,Hands,Ticket]{
+                    ActionResult(Hands.IsValid() && Hands->EndExpression(Ticket));
+                });
+    }
+    else if (Hands.IsValid() && Page==EFieldPage::Invite && Companion.IsValid())
+    {
+        const auto Peer=Companion;
+        Title=Name(Peer.Get());
+        Kicker=TEXT("TOGETHER     /     INVITE");
+        for (Pair Kind : {Pair::Greeting,Pair::SharedView,Pair::Portrait,Pair::HighFive,Pair::Handshake})
+        {
+            const FVector Point=Target(Walker,Kind);
+            Add(Activity(Kind),[this,Hands,Peer,Kind,Point]{
+                if (Hands.IsValid() && Peer.IsValid() && !Hands->PairIssue(Kind,Peer.Get(),Point).IsEmpty()) { ActionHint(); return; }
+                ActionResult(Hands.IsValid() && Peer.IsValid() && Hands->RequestPair(Kind,Peer.Get(),Point));
+            },TEXT("Invite"));
+            Rows.Last().Check=[Hands,Peer,Kind,Point]{
+                return Hands.IsValid() && Peer.IsValid() ? Hands->PairIssue(Kind,Peer.Get(),Point)
+                    : FText::FromString(TEXT("Your companion has moved on."));
+            };
+            Rows.Last().Hint=Kind==Pair::Portrait ? TEXT("Invite your companion to face an imagined lens four metres ahead.")
+                : Kind==Pair::SharedView ? TEXT("Invite your companion to look where you aimed, eighteen metres ahead.")
+                : TEXT("Your companion can accept or decline. You can withdraw at any time.");
+        }
+    }
+    else if (Hands.IsValid())
+    {
+        auto Solo=[this,Hands](Gesture Kind,const TCHAR* Label,const TCHAR* Help){
+            Add(Label,[this,Hands,Kind]{
+                if (Hands.IsValid() && !Hands->GestureIssue(Kind).IsEmpty()) { ActionHint(); return; }
+                ActionResult(Hands.IsValid() && Hands->RequestGesture(Kind));
+            });
+            Rows.Last().Check=[Hands,Kind]{ return Hands.IsValid() ? Hands->GestureIssue(Kind)
+                : FText::FromString(TEXT("Return to your explorer.")); };
+            Rows.Last().Hint=Help;
+        };
+        Solo(Gesture::Wave,TEXT("Wave"),TEXT("Raise a hand in greeting. Switch to third person to see your explorer."));
+        Solo(Gesture::Point,TEXT("Point"),TEXT("Point in the direction you were looking."));
+        Solo(Gesture::Look,TEXT("Take in the view"),TEXT("Pause for a moment and look into the distance."));
+        Solo(Gesture::Sit,TEXT("Sit down"),TEXT("Settle on dry ground. Reopen Field actions to stand."));
+        Solo(Gesture::Rest,TEXT("Rest"),TEXT("Relax your stance for a moment."));
+        Solo(Gesture::Portrait,TEXT("Portrait pose"),TEXT("Hold still for a photograph."));
+        if (PC->GetNetMode()!=NM_Standalone)
+        {
+            if (const auto* Game=PC->GetWorld()->GetGameState())
+                for (const auto& Person : Game->PlayerArray)
+                {
+                    auto* Other=IsValid(Person) ? Cast<ACharacter>(Person->GetPawn()) : nullptr;
+                    if (!Other || Other==Walker || !Other->FindComponentByClass<UExplorerHands>()) continue;
+                    Add(Name(Other),[this,Peer=TWeakObjectPtr<ACharacter>(Other)]{
+                        if (Peer.IsValid()) { Companion=Peer; ActionRow=Focus; Show(EFieldPage::Invite); }
+                        else Show(Page);
+                    },TEXT("Together"));
+                    Rows.Last().Hint=TEXT("Choose an activity to invite this explorer. Nothing starts without agreement.");
+                }
+        }
+    }
+    else Detail=TEXT("Return to your explorer to use gestures.");
+    if (Page==EFieldPage::Actions && Walker && Walker->FindComponentByClass<UFieldCamera>())
+        Add(TEXT("Camera controls"),[this]{ ActionRow=Focus; Show(EFieldPage::Equipment); },PC->KeyLabel(EKeys::C));
+    Add(TEXT("Back"),[this]{ Back(); });
+}
