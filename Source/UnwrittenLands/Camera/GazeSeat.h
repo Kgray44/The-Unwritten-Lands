@@ -19,9 +19,25 @@ struct FSeatSample
 
 // A seated eye can be at 100% first person while still looking sideways.
 // Finish that turn at ordinary field of view before starting magnification.
-inline double LensTime(double Dt, bool Raised, double PriorEye, double Yaw, double Pitch)
+inline double AlignedOptics(FBlend& Lens, const FBlend& Eye, bool Raised, double Dt,
+                            double Duration, bool Snap, double PriorEye, double Yaw, double Pitch)
 {
-    return Raised && PriorEye>=1. && (Yaw!=0. || Pitch!=0.) ? 0. : Dt;
+    // Zero blend duration is an immediate lens change, even at zero Dt.
+    if (Raised && PriorEye>=1. && (Yaw!=0. || Pitch!=0.)) return Lens.Weight();
+    return AdvanceOptics(Lens,Eye,Raised,Dt,Duration,Snap);
+}
+
+inline double AlignLook(double& Yaw, double& Pitch, const FBlend& Eye, double Dt,
+                        double Duration, double Rate, bool Snap)
+{
+    // After the switch is over, only the free-look return preference
+    // controls alignment. The remaining inward blend distance is zero.
+    return AlignToEye(Yaw,Pitch,Eye,Dt,Eye.Weight()>=1. ? 1. : Duration,Rate,Snap);
+}
+
+inline double HeldPitch(double Current, double Delta)
+{
+    return std::clamp(Current+Delta,std::min(Current,-84.),std::max(Current,75.));
 }
 
 struct FSeatMotion

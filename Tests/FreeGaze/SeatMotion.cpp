@@ -52,12 +52,27 @@ int main()
         double Yaw=82., Pitch=-8.;
         for(int j=0;j<Rate;++j)
         {
-            AlignToEye(Yaw,Pitch,Eye,1./Rate,.2,14.,false);
-            const double Time=LensTime(1./Rate,true,Eye.Weight(),Yaw,Pitch);
-            const double Optical=AdvanceOptics(Lens,Eye,true,Time,.2,false);
+            AlignLook(Yaw,Pitch,Eye,1./Rate,.2,14.,false);
+            const double Optical=AlignedOptics(Lens,Eye,true,1./Rate,.2,false,Eye.Weight(),Yaw,Pitch);
             if (Yaw!=0. || Pitch!=0.) assert(Optical==0.);
         }
         assert(Lens.Weight()==1. && Yaw==0. && Pitch==0.);
+        assert(HeldPitch(74.,12.)==75. && HeldPitch(-80.,-10.)==-84.);
+        assert(HeldPitch(-86.,-1.)==-86. && HeldPitch(85.,-2.)==83.);
+        Lens={};
+        Yaw=82.;
+        for (int j=0;j<Rate;++j)
+        {
+            const double Old=Yaw;
+            AlignLook(Yaw,Pitch,Eye,1./Rate,0.,14.,false);
+            assert(Yaw>=0. && Yaw<=Old && Old-Yaw<=330./Rate+1.e-6);
+            const double Optical=AlignedOptics(Lens,Eye,true,1./Rate,0.,false,Eye.Weight(),Yaw,Pitch);
+            assert(Optical==(Yaw==0. ? 1. : 0.));
+        }
+        assert(Yaw==0.);
+        Yaw=82.;
+        AlignLook(Yaw,Pitch,Eye,1./Rate,0.,0.,false);
+        assert(Yaw==0.);
         auto Forecast=Ride;
         Forecast.Advance({},.1,false);
         for(int i=0;i<Rate;i++)
