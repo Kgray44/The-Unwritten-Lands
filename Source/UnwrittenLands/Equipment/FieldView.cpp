@@ -243,7 +243,7 @@ void UFieldCamera::Release()
 {
     CloseReview();
 #if WITH_EDITOR
-    LightProbe.Reset();
+    StopLightProbe();
     StopStudy();
 #endif
     EndFinderFrame();

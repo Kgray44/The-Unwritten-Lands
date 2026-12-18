@@ -14,14 +14,17 @@
 
 class FFieldLightProbe final : public FWorldSceneViewExtension
 {
+    std::atomic<bool> Enabled{true};
     int32 RenderCount=0;
 public:
     FFieldLightProbe(const FAutoRegister& Key,UWorld* WorldIn)
         : FWorldSceneViewExtension(Key,WorldIn) {}
 
+    void Stop() { Enabled.store(false); }
+
     virtual bool IsActiveThisFrame_Internal(const FSceneViewExtensionContext& Context) const override
     {
-        if (!IsInGameThread() || !Context.Viewport || !GetWorld() ||
+        if (!Enabled.load() || !IsInGameThread() || !Context.Viewport || !GetWorld() ||
             !FWorldSceneViewExtension::IsActiveThisFrame_Internal(Context)) return false;
         const auto* Client=GetWorld()->GetGameViewport();
         return Client && Context.Viewport==Client->Viewport && Context.Viewport->GetClient()==Client;
@@ -30,11 +33,11 @@ public:
     virtual void PreRenderView_RenderThread(FRDGBuilder&,FSceneView& View) override
     {
         // Same main-view filtering as Observatory. No UObject access here.
-        if (!View.Family || !View.Family->bIsMainViewFamily || !View.bIsGameView || !View.bIsViewInfo ||
+        if (!Enabled.load() || !View.Family || !View.Family->bIsMainViewFamily || !View.bIsGameView || !View.bIsViewInfo ||
             !View.Family->EngineShowFlags.Rendering || View.Family->EngineShowFlags.HitProxies ||
             View.bIsVirtualTexture || View.CustomRenderPass || View.StereoPass!=EStereoscopicPass::eSSP_FULL ||
             View.Family->Views.Num()!=1 || View.Family->Views[0]!=&View || View.bIsSceneCapture || View.bIsReflectionCapture ||
-            View.bIsPlanarReflection || !View.IsPrimarySceneView() || RenderCount>=1440) return;
+            View.bIsPlanarReflection || !View.IsPrimarySceneView() || RenderCount>=12000) return;
         if (++RenderCount%12) return;
         const auto& Settings=View.FinalPostProcessSettings;
         const float Average=View.GetLastAverageSceneLuminance();
@@ -66,8 +69,16 @@ public:
     }
 };
 
+void UFieldCamera::StopLightProbe()
+{
+    // In-flight view families retain shared references after release.
+    if (LightProbe) LightProbe->Stop();
+    LightProbe.Reset();
+}
+
 void UFieldCamera::StartLightProbe()
 {
+    StopLightProbe();
     if (!FParse::Param(FCommandLine::Get(),TEXT("FieldMeterStudy")) || !FApp::IsUnattended() ||
         GetWorld()->WorldType!=EWorldType::PIE || GetNetMode()!=NM_Standalone) return;
     if (auto* Client=GetWorld()->GetGameViewport(); Client && Client->Viewport)

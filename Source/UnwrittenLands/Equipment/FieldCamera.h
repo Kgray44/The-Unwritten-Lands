@@ -186,6 +186,7 @@ private:
 #if WITH_EDITOR
     TSharedPtr<class FFieldLightProbe,ESPMode::ThreadSafe> LightProbe;
     void StartLightProbe();
+    void StopLightProbe();
     bool TestBackground=false;
     bool SimulatedFullDisk=false;
 #endif

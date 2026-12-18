@@ -630,6 +630,9 @@ def route(world,pc,pawn,kit):
             for key_name in ("rain","wind","swell","moon","light"):
                 assert abs(sample.get_editor_property(key_name)-expected.get_editor_property(key_name))<.001
             u.log(f"FIELD_FACE {i} {sample.get_editor_property('title')}")
+            if "-FieldMeterStudy" in args:
+                # Leave time for a delayed histogram after the climate has settled.
+                yield 1.25
             yield from shot()
             assert gs.get_time_seconds(world)>now
         yield from tap("C")

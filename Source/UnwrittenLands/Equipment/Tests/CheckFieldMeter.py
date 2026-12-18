@@ -18,6 +18,29 @@ def proposal(mode,ev):
     return iris,seconds,iso
 
 
+FACES = ("Morning Stillness","Golden Coast","Passing Squall","Ocean Tempest","Moonlit Waters")
+
+
+def settled(log,samples):
+    markers = list(re.finditer(r"FIELD_FACE (\d+) ([^\r\n]+)",log))
+    assert [(int(m[1]),m[2]) for m in markers]==list(enumerate(FACES))
+    assert log.count("FIELD_FACES PASS")==1
+    seen = set()
+    for i,marker in enumerate(markers):
+        end = markers[i+1].start() if i<4 else log.index("FIELD_FACES PASS",marker.end())
+        block = log[marker.end():end]
+        assert block.count("FIELD_INPUT +LeftMouseButton ")==1
+        window,receipt = block.split("FIELD_INPUT +LeftMouseButton ")
+        frames = [int(f) for f in re.findall(r"FIELD_METER frame=(\d+) ",window)]
+        assert frames and frames==sorted(set(frames)), FACES[i]
+        assert receipt.count("FIELD_PRINT ok=")==1 and receipt.count("FIELD_PRINT ok=1 ")==1
+        before = receipt.split("FIELD_PRINT ok=1 ")[0]
+        names = re.findall(r'Tracing Screenshot "(ScreenShot\d+)"',before)
+        assert len(names)==1 and names[0] not in seen
+        seen.add(names[0])
+        yield names[0]+".png",FACES[i],samples[frames[-1]][0]
+
+
 def check(log):
     if log.count("FIELD_WALK PASS")!=1 or re.search("FIELD_WALK (FAIL|DEFER)|LogPython: Error:|Fatal error|Ensure condition failed",log):
         raise ValueError("Incomplete solo run")
@@ -48,14 +71,31 @@ def check(log):
                 assert t==1/125
             modes.add(mode)
     assert len(samples)>=3 and all(len(m)==4 for _,m in samples.values())
-    values = [v for v,_ in samples.values()]
+    rows = list(settled(log,samples))
+    values = [v for _,_,v in rows]
     assert max(values)-min(values)>.05
     print("PASS delayed engine luminance arithmetic",len(samples),min(values),max(values),
           "unavailable",log.count("FIELD_METER unavailable"))
     print("The solver outputs were proposals. No active metering or response-time claim.")
+    return rows
+
+
+def compare(log,folder):
+    from AuditFieldWalk import evidence
+    from CheckFieldHistogram import stats
+    from CheckFieldPrints import measure
+    rows = check(log)
+    prints = evidence(log,folder)
+    assert [p.name for p,_,_ in prints[-5:]]==[row[0] for row in rows]
+    for (path,_,_),(_,face,ev) in zip(prints[-5:],rows):
+        count,saturated,_ = stats(path)
+        print(face,"reference EV",ev,"output channel maximum",f"{saturated/count:.2%}")
+        measure(path)
 
 
 if __name__=="__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log",type=Path)
-    check(parser.parse_args().log.read_text(encoding="utf-8-sig",errors="replace"))
+    parser.add_argument("folder",type=Path)
+    args = parser.parse_args()
+    compare(args.log.read_text(encoding="utf-8-sig",errors="replace"),args.folder)
