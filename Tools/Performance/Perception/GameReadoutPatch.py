@@ -38,6 +38,18 @@ DISCOVERY = {
 }
 
 
+# 090 holds original transform arrays across retirements. It retains the
+# same Wayfinder and camera inputs. This set is only for the HUD proposal.
+SOLO = DISCOVERY | {
+    SRC+"Horizon.h": "8c898e4f1ba0b46d90bf4740b7eaaa9cb801f509",
+    SRC+"Island.cpp": "fc2e79f14cbe90ddab78860a3c391dc46c8d35b2",
+    SRC+"Meadow.cpp": "e41638e78150e7e79032801e9d8a60a8faa03035",
+    SRC+"CoastRoots.h": "fd9ee1d5e8201922a40a4b5fc85b1125eeb3f40a",
+    SRC+"Performance/Perception/MeadowResidency.h": "c9b569782e1b5308efcc0dc4323053b385d422ad",
+    SRC+"Performance/Perception/TurnWorkUE.h": "a22f061072780259af390815b00c018912804175",
+}
+
+
 def generate(source):
     if "WFLens" in source or "World perception" in source:
         raise ValueError("Review existing perception panel")
@@ -119,12 +131,17 @@ def verified(root=ROOT):
     if expected is DISCOVERY:
         # Core 089 changed the water query signature, not the view ABI.
         # Require the matching creek, foam and rock sources with either header.
-        from .MeadowReplay import FLOW_HORIZON, verify_sources
+        from .MeadowReplay import FLOW_HORIZON, WATER_INPUTS, verify_sources, verify_water
         from Tools.Performance.Meadow.Chance.Trial import bounded
-        if verify_sources(root) != "windward7":
-            raise ValueError("Unexpected island input for camera review")
-        if bounded(root/(SRC+"Horizon.h"))[1] == FLOW_HORIZON:
-            expected = DISCOVERY | {SRC+"Horizon.h": FLOW_HORIZON}
+        header = bounded(root/(SRC+"Horizon.h"))[1]
+        if header == SOLO[SRC+"Horizon.h"]:
+            verify_water((bounded(root/(SRC+name))[1] for name in WATER_INPUTS), corrected=True)
+            expected = SOLO
+        else:
+            if verify_sources(root) != "windward7":
+                raise ValueError("Unexpected island input for camera review")
+            if header == FLOW_HORIZON:
+                expected = DISCOVERY | {SRC+"Horizon.h": FLOW_HORIZON}
     for name, pin in expected.items():
         with (root/name).open("rb") as stream:
             data = stream.read(131073).replace(b"\r\n", b"\n")

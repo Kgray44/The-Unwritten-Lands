@@ -31,6 +31,32 @@ class GameReadout(unittest.TestCase):
             subprocess.run(["git", "apply", "--check", "--whitespace=error", "-"],
                            cwd=G.ROOT, check=True, input=patch.encode(), timeout=10)
 
+    def test_mixed_solo_trial_rejected(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from .MeadowReplay import WATER_INPUTS
+
+        profile, _ = G.verified()
+        self.assertIs(profile, G.SOLO)
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in list(profile)+[G.SRC+item for item in WATER_INPUTS]:
+                target = root/name
+                target.parent.mkdir(parents=True,exist_ok=True)
+                with (G.ROOT/name).open("rb") as source:
+                    data = source.read(131073)
+                self.assertLessEqual(len(data),131072)
+                target.write_bytes(data)
+            self.assertEqual(G.patch(root),G.patch())
+            for name in ("Island.cpp","Meadow.cpp","Performance/Perception/MeadowResidency.h",
+                         "Performance/Perception/TurnWorkUE.h",*WATER_INPUTS):
+                target = root/G.SRC/name
+                data = target.read_bytes()
+                target.write_bytes(data+b" ")
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    G.verified(root)
+                target.write_bytes(data)
+
     def test_camera_controls_are_separate_from_meter_cost(self):
         for arm in ("-FreeGaze", "-GazePreferences", "-GazeRestart", "-FieldCamera", "-FieldEvidence",
                     "-TurnSurvey"):
