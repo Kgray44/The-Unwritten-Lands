@@ -16,13 +16,27 @@ BEND_HASH = "4f4ca6a91711541432541e202f4e99c795864b22b15848ed837a63b1d16fcca2"
 LIMIT_CM = 36.
 CONTACT_PINS = FootGrass.SCALARS + FootGrass.VECTORS
 
-# Keep Shore's exact area, step, direction, height gates, pressure and
-# footprint decay inputs. Evaluate at the clump's rest centre on the floor.
-# A per-vertex hit would separate the petals from the stem beneath them.
-PROJECTION = "+ rel - axes[2]*LocalCm.z"
-if FootGrass.CONTACT.count(PROJECTION) != 1:
-    raise ValueError("Review changed grass contact projection")
-BRUSH = FootGrass.CONTACT.replace(PROJECTION, "")
+# Use one force per clump to keep petals attached. The 14 cm half-width
+# of the original print can miss an outside stem. Measure against a soft
+# root disk for prints only. The correction is strictly less than its
+# radius, so the enlarged broad phase cannot cut off a nonzero stamp.
+def contact():
+    code = FootGrass.CONTACT
+    for before, after in (
+        ("+ rel - axes[2]*LocalCm.z", ""),
+        ("GrassArea.z+40.", "GrassArea.z+max(40.,25.+rootReach)"),
+        ("dot(d,d)<625.", "dot(d,d)<(25.+rootReach)*(25.+rootReach)"),
+        ("float3 sole=printAxes[printIndex];",
+         "d*=1.-rootReach*rsqrt(dot(d,d)+rootReach*rootReach);\n"
+         "            float3 sole=printAxes[printIndex];")
+    ):
+        if code.count(before) != 1:
+            raise ValueError("Review changed grass contact projection " + before)
+        code = code.replace(before, after)
+    return code
+
+
+BRUSH = contact()
 
 MOTION = """
 // 0 rigid, 1 flower/reed/shrub, 2 grass/oat, 3 fern/sorrel.
@@ -62,6 +76,7 @@ float3 bend = 0.;
 // Convert the existing centimetre-based contact forcing into a lean.
 // Contact remains live in still air. Shore supplies the decaying pressure.
 float weight = stem ? .112 : (blade ? .188 : .145);
+float rootReach = min(32.,25.*spanScale);
 """ + BRUSH + """
 bend -= up*dot(bend,up);
 float power = dot(bend,bend);
