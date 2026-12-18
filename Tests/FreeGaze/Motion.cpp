@@ -36,7 +36,7 @@ int main()
         // braking recover continuously. Zero suppresses it immediately.
         FEyeMotion Sprint;
         auto FeedSprint=[&](double Speed,double Run,bool Air=false,double Seat=0.) {
-            FStepContext Input{Run,0.,0.,0.,0.,Seat};
+            FStepContext Input{Run,0.,0.,0.,0.,Seat,false,Speed>0.};
             return Sprint.Sample(Dt,Speed,0.,!Air,Air,0.,0.,0.,{},Speed,0.,0.,Input);
         };
         for (int I=0; I<Hz; ++I) assert(FeedSprint(430.,1.)==0. && Sprint.Lean==0.);
@@ -65,7 +65,7 @@ int main()
         // Carry must need travel evidence. Prevent an input-only sprint,
         // a paused frame or a teleport from inventing a posture.
         for (int I=0; I<Hz; ++I)
-            assert(Sprint.Sample(Dt,760.,0.,true,false,0.,0.,0.,{},0.,0.,0.,{1.,0.,0.})<=0.);
+            assert(Sprint.Sample(Dt,760.,0.,true,false,0.,0.,0.,{},760.,0.,0.,{1.,0.,0.})<=0.);
         assert(Sprint.Lean<.00001);
         for (int I=0; I<Hz; ++I) FeedSprint(760.,.75);
         const double Hold=Sprint.Lean;

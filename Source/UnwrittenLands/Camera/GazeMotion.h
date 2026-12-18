@@ -183,7 +183,7 @@ struct FStepContext
 {
     double Run=-1., Sway=-1., Accel=-1.;
     double Grade=0., Strafe=0., Seat=0.;
-    bool InWater=false;
+    bool InWater=false, Advancing=false;
 };
 
 inline double GaitStrength(double Speed,double Walk,double Run)
@@ -278,8 +278,7 @@ struct FEyeMotion
         // Settle over the front leg as running speed is sustained. Upper
         // body load lingers briefly after braking and releases in flight.
         // No fixed offset from pressing Shift or following a head bone.
-        const double TravelLoad=std::clamp((Vx*Vx+Vy*Vy)/(430.*430.),0.,1.);
-        const double Demand=TravelLoad*Fast*Fast*(3.-2.*Fast)*Upright*(Ground ? 1. : .28);
+        const double Demand=Input.Advancing ? Fast*Fast*(3.-2.*Fast)*Upright*(Ground ? 1. : .28) : 0.;
         FShoulderMotion::FollowPair(DriveLoad,Incline,Demand,11.,7.,Dt);
         Lean=Strength(Run)*std::clamp(Incline,0.,1.)*Upright;
         // Keep the last foot's phase across a stop. A disabled channel is
@@ -361,7 +360,9 @@ struct FEyeMotion
         // Share the vertical and pitch budget with the knees at impact.
         // Even at full lean, 3.8 * .22 < 1 keeps the descent monotone.
         const double Posture=Compression>0. ? Lean*std::exp(-.22*Compression) : Lean;
-        PitchBias=Stride*(.85*Grade-.24*Transfer*Cushion)-.95*Catch-1.1*Posture;
+        // Fold the lean into the existing nod as the knees take over.
+        const double LoadShare=std::clamp(1.-Compression*.17-2.6*std::max(0.,Catch),0.,1.);
+        PitchBias=Stride*(.85*Grade-.24*Transfer*Cushion)-.95*Catch-1.1*Posture*LoadShare;
         return StepLift+Inhale-Compression-2.6*std::max(0.,Catch)-3.8*Posture;
     }
 };
