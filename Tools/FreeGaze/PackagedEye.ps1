@@ -40,8 +40,10 @@ foreach($mode in $modes){
     $log="$root\Evidence\$key-$Run-$mode.log"
     if(Test-Path -LiteralPath $log){throw 'Evidence exists'}
     $userDir=$base
-    if($MotionPair){
-        $userDir="$base\$mode"
+    if($mode -eq 'FullEye'){
+        # The shared lease recognizes private launch directories directly under Tests.
+        $userDir="$base-$mode"
+        if(Test-Path -LiteralPath $userDir){throw 'Use a new full-strength review directory'}
         $folder=New-Item -ItemType Directory -Path "$userDir\Saved\Preferences"
         $keys=Join-Path $folder.FullName 'Keys-0.ini'
         Copy-Item -LiteralPath "$base\Saved\Preferences\Keys-0.ini" -Destination $keys
