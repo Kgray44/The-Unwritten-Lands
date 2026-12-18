@@ -89,6 +89,15 @@ int main()
     assert(Lens.Mm*Lens.Mm/(Lens.FStop*(Lens.FocusCm*10.-Lens.Mm))<.03);
     Lens.Mm=24.; assert(std::abs(Lens.Degrees()-73.7397953)<1e-5);
     Lens.Mm=200.; assert(std::abs(Lens.Degrees()-10.285529)<1e-5);
+    for (double Mm : {24.,29.,50.,99.,150.,200.})
+        for (double F : {1.8,4.,8.,16.})
+        {
+            Lens.Mm=Mm;
+            Lens.FStop=F;
+            Lens.FocusCm=Lens.DistantCm();
+            assert(Lens.Valid() && Lens.FocusCm>=2500.);
+            assert(Mm*Mm/(F*(Lens.FocusCm*10.-Mm))<.03);
+        }
     Lens.FocusCm=std::numeric_limits<double>::quiet_NaN();
     assert(!Lens.Valid());
 }

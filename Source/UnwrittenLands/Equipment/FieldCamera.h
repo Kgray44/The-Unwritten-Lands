@@ -91,7 +91,7 @@ public:
     UPROPERTY(EditAnywhere, Category="Grip") FVector RightGrip = FVector(-4,11.5,-3.3);
     UPROPERTY(EditAnywhere, Category="Grip") bool bFitShutter = true;
     UPROPERTY(EditAnywhere, Category="Grip", meta=(EditCondition="bFitShutter")) FVector ShutterCm = FVector(2.31,5.67,4.05);
-    UPROPERTY(EditAnywhere, Category="Grip") FVector LeftGrip = FVector(3,-8,-6.5);
+    UPROPERTY(EditAnywhere, Category="Grip") FVector LeftGrip = FVector(1.0,-10.5,-7.8);
     UPROPERTY(EditAnywhere, Category="Controls") FKey Equip = EKeys::C;
     UPROPERTY(EditAnywhere, Category="Controls") FKey Focus = EKeys::F;
     UPROPERTY(EditAnywhere, Category="Controls") FKey Nearer = EKeys::Z;
@@ -249,7 +249,10 @@ private:
     void Select(FieldKit::Intent Next);
     bool Acquire(AHorizonController& PC);
     void Release();
-    void Focus(AHorizonController& PC);
+    bool ManualFocus=false, DistantFocus=false, PadHints=false;
+    double NextFocus=0., FirstHintUntil=0.;
+    bool ShownEquip=false;
+    void Focus(AHorizonController& PC,bool Explicit);
     void Shutter(AHorizonController& PC);
     void CheckPrint();
     void VerifyPrint(TArray<FColor>&& Integrated);

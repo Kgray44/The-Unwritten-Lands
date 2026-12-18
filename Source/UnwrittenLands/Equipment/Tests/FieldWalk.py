@@ -90,6 +90,100 @@ def route(world,pc,pawn,kit):
         actual = gs.get_player_camera_manager(world,0).get_fov_angle()
         u.log(f"FIELD_RESTORED {label} initial={normal:.2f} actual={actual:.2f}")
         assert abs(actual-normal)<.25
+    if "-FieldClarity" in args:
+        assert {"-FieldEdges","-FieldEvidence","-FreeGaze","-FieldGripAudit"}<=set(args)
+        assert pc.local_walk_state().solo
+        def aim(pitch,yaw):
+            pc.set_control_rotation(u.Rotator(roll=0,pitch=pitch,yaw=yaw))
+            yield .75
+        def clearance(stage):
+            prop = kit.prop.get_world_transform()
+            # Distance from each joint to the forward cylinder of the
+            # objective, in camera space. Does not measure skin contact.
+            for side in ("l","r"):
+                near = 100.
+                for finger in ("index","middle","ring","pinky","thumb"):
+                    for joint in (1,2,3):
+                        v = prop.inverse_transform_location(pawn.mesh.get_socket_location(f"{finger}_0{joint}_{side}"))
+                        radial = (v.z*v.z+(v.y+.69)**2)**.5
+                        near = min(near, (max(0.,8.-v.x)**2+max(0.,radial-2.87)**2)**.5)
+                u.log(f"FIELD_GLASS {stage} hand={side} gapCm={near:.3f}")
+        yield from evidence()
+        yield from tap("C")
+        yield .65
+        check(2,False)
+        yield from aim(-5,178)
+        grip("held")
+        clearance("front")
+        yield from evidence()
+        yield from aim(-5,-115)
+        clearance("side")
+        yield from evidence()
+        yield from aim(0,0)
+        yield from tap("RightMouseButton")
+        yield 1.
+        check(4,False)
+        clearance("eye")
+        yield from tap("Home")
+        for _ in range(6):
+            yield from tap("MouseScrollDown")
+        yield from aim(29,-26)
+        yield from evidence()
+        yield from shot()
+        yield from aim(-21,0)
+        yield from tap("MouseScrollUp")
+        yield .45
+        yield from evidence()
+        yield from shot()
+        yield from tap("Z")
+        yield from aim(3,0)
+        for _ in range(14):
+            yield from tap("MouseScrollUp")
+        yield .45
+        yield from evidence()
+        yield from shot()
+        yield from tap("F")
+        yield .65
+        yield from evidence()
+        yield from shot()
+        yield from aim(-32,0)
+        yield from shot()
+        yield from aim(3,0)
+        yield from shot()
+        yield from tap("Tab")
+        yield from evidence()
+        yield from tap("Tab")
+        yield from evidence()
+        yield from tap("Tab")
+        yield from tap("RightMouseButton")
+        yield .5
+        check(2,False)
+        yield from tap("C")
+        yield .8
+        check(0,False)
+        restored("finder")
+        yield from walk()
+        yield from tap("V")
+        yield .5
+        yield from tap("C")
+        yield .5
+        yield from evidence()
+        yield from tap("RightMouseButton")
+        yield .9
+        yield from tap("Home")
+        for _ in range(6):
+            yield from tap("MouseScrollDown")
+        yield from aim(15,145)
+        check(4,True)
+        yield from evidence()
+        yield from shot()
+        yield from tap("C")
+        yield .9
+        check(0,True)
+        assert kit.verified_prints==7 and not kit.prop.is_visible()
+        yield from walk()
+        u.log("FIELD_CLARITY PASS")
+        return
     if "-FieldCalibration" in args:
         assert {"-FieldEvidence","-FieldEdges"}<=set(args)
         assert "-FieldTimeStudy" not in args and "-FreeGaze" not in args and pc.local_walk_state().solo

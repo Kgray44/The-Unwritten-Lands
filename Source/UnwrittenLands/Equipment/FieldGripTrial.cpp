@@ -55,7 +55,11 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
         const FVector Elbow=Origin+Forward*Along+Pole*FMath::Sqrt(FMath::Max(0.,Upper*Upper-Along*Along));
         Turn(A,B,Elbow-Origin);
         Turn(B,C,Origin+Forward*Reach-Position(B));
-        Turn(C,D,Basis.RotateVector({1.,-.35*Side,.38}));
+        // The support hand follows the barrel through pitch and yaw.
+        // Point the palm across the underside, clear of the glass at X=8.
+        const auto Instrument=Kit->Prop->GetComponentTransform().GetRelativeTransform(Body->GetComponentTransform());
+        if (Side<0.) Turn(C,D,Instrument.TransformVectorNoScale({.32,1.,.24}));
+        else Turn(C,D,Basis.RotateVector({1.,-.35*Side,.38}));
         if (Side<0. || !Kit->Definition->bFitShutter || Weight<=.5f) return;
 
         // Aim the last index segment over the button, with a small allowance
@@ -67,7 +71,7 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
             if (!Bones.IsValidIndex(I) || !Required.Contains(FBoneIndexType(I))) return;
         if (Skeleton.GetParentIndex(End)!=Middle || Skeleton.GetParentIndex(Middle)!=Root ||
             !Skeleton.BoneIsChildOf(Root,C)) return;
-        const auto Camera=Kit->Prop->GetComponentTransform().GetRelativeTransform(Body->GetComponentTransform());
+        const auto& Camera=Instrument;
         const auto Button=Camera.TransformPosition(Kit->Definition->ShutterCm);
         const auto Up=Camera.GetUnitAxis(EAxis::Z);
         const auto Pad=Button+Up*.65;

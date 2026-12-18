@@ -93,6 +93,9 @@ struct Optics
     static constexpr double LandscapeCm = 2500.;
     double Mm = 50., FStop = 4., FocusCm = LandscapeCm, Bias = 0.;
     int Kelvin = 0;
+    // When the centre ray misses sky or open water, keep infinity blur
+    // below a 0.03 mm circle of confusion even at the longest focal length.
+    double DistantCm() const { return std::max(LandscapeCm,.125*(Mm*Mm/(FStop*.03)+Mm)); }
     double Degrees() const { return 114.59155902616465 * std::atan(SensorMm/(2.*Mm)); }
     bool Valid() const
     {
