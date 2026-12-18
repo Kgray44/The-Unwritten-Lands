@@ -6,9 +6,9 @@ import unreal as u
 from GenesisPlayer import player_launched
 
 args=set(u.SystemLibrary.get_command_line().split())
-assert {"-FreeGaze","-WaymarkTest","-GazeProbe","-GazeRest","-ExplorerCourse","-RenderOffscreen",
+assert {"-FreeGaze","-WaymarkTest","-GazeProbe","-GazeRest","-RenderOffscreen",
         "-unattended","-Deterministic","-benchmark","-fps=60"}<=args
-assert not args.intersection({"-Embodiment","-ClassicWalker","-StockCamera"})
+assert not args.intersection({"-Embodiment","-ClassicWalker","-StockCamera","-ExplorerCourse"})
 gs=u.GameplayStatics
 level=u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
@@ -59,10 +59,10 @@ def tick(_):
             walker,pc=pawn,pawn.get_controller()
             half=capsule.get_scaled_capsule_half_height()
             pc.get_hud().set_editor_property("show_hud",False)
-            # One setup on a flat course. No actor or view writes during measurement.
-            pawn.set_actor_location(u.Vector(2000.,18000.,16000.+half+5.),False,True)
-            pawn.set_actor_rotation(u.Rotator(yaw=0.),False)
-            pc.set_control_rotation(u.Rotator(pitch=-6.,yaw=0.))
+            # ExplorerCourse bypasses the fitted character. Stay at the normal
+            # Windward arrival and use the actual ground without moving the actor.
+            assert pawn.get_component_by_class(u.ExplorerWardrobe)
+            assert pawn.get_component_by_class(u.ExplorerExpression)
             return
         assert pawn==walker and pc.get_view_target()==pawn and pc==pawn.get_controller()
         assert half==capsule.get_scaled_capsule_half_height() and pc.local_walk_state().solo
