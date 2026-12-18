@@ -12,6 +12,8 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 ### WHAT YOU WILL NOTICE IN THE GAME
 
+**Windward wildlife · combined editor trial** · Press V at the clearing and hold W toward the cove. Watch the grass to the right before you reach the trees. A rabbit lifts its head and moves away. See the [wildlife comparison and limits](docs/STATUS.md). Windows request 101 is pending qualification.
+
 **Windward 099 · verified Windows Development** · Play selects 099. Keep 098 for rollback. At the clearing, press E and sit. Press V, hold Left Alt and turn your head without rotating your explorer. Release, stand up, then use C, right-click and left-click to take a photograph. Page Up reviews the full print with the conditions at capture when space permits. Look beside the creek boulder for widening foam on slowing water. See [delivery status and limits](docs/STATUS.md).
 
 **Windward 098 · verified Windows Development** · Press F10, open Settings and use the right arrow to reach Quick settings. The categories stay visible while you edit. Apply saves the change. Leaving with an unsaved change asks what to do. Open Journal and choose Record conditions to start a private note with your bearing, wind and rain. Add your own words and save. See the [delivery log](docs/STATUS.md) for the separate menu and package checks.

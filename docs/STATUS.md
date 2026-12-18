@@ -1,5 +1,24 @@
 # Genesis delivery log
 
+## Windward wildlife · 18 December 2026
+
+### WHAT YOU WILL NOTICE IN THE GAME
+
+- **Meadow encounter** — At the dry clearing press V and walk straight toward the sea with W. Watch the lower right edge of the path. The rabbit raises its head and leaves the frame quickly. Slow down if you want a longer look.
+- **Returning to an island** — Loading a Windward waymark restores the same habitat sites, including the thrush perches. The session clock and alarm states can change. This adds no player data to the world save.
+- **Field notes** — With the camera stowed, centre a visible animal and open Field actions with E. Observe wildlife starts a private draft with species, bearing and distance. This source path still needs combined input and restart qualification.
+
+### Evidence and rollback
+
+- PASS UE 5.9 Development Editor 31755b86, module D2D792C7. Expedition-Return-A exposed the loss of all seven thrush sites when a decorative creek pebble batch shared the boulder mesh. Expedition-Return-B used queryable outcrops. A disposable copy of the 099 packaged waymark loaded, a different island was generated and the original was restored. Windward 84a44bd3 retained all 33 site locations and directions across all three visits. The position error was 0.000 cm at logged precision. Both copies of the 099 save remained byte-identical.
+- PASS MeadowWalk-EditorStockA and MeadowWalk-EditorLivingA on c3d798a5, same runtime. Run Tools/MeadowWalk.py with Stock or Living and a fresh letter per profile through the shared lease. Both 1280 × 720 sessions matched all 271 movement records over 25.68 m, with 178 original frames each. Rabbit visible in frames 74–87, clearest at 84–85. Alarm at 5.583 simulation seconds, clear at 8.583. Other species were hard to identify from this walk. No packaged, paired, night or rain coverage from this comparison.
+- F100 and O100 recommend keeping the change. Survey 8.915 ms once. The timed presentation section averaged 1.302 ms over 265 reported frames, peak 3.593 ms. A separate return reached 14.432 ms, including 14.264 ms on surfaces. These fixed-step captures do not measure full frame rate or GPU time.
+- FAIL request 100 before cook. The isolated non-unity editor compile required GameStateBase.h in WildPresentation.cpp. Its inactive receipt-only slot was retired. The runtime source diff for 101 at c7d3edb5 adds the direct include only. F101 and O101 accepted the earlier editor comparison with this qualification. PASS non-unity editor compile for 101. Packaged verification pending. Keep 099 available. The Development switch -NoLivingWilds disables the host census.
+
+### Continuing development
+
+Check the journal and Field Camera on the combined animal route. Measure surface generation and submission separately. The five solo water adjustments and the boot foam overlap comparison are separate integration trials.
+
 ## Windward 099 · Seated observation, field prints and broken water · 18 December 2026
 
 ### WHAT YOU WILL NOTICE IN THE GAME
