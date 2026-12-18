@@ -112,6 +112,66 @@ def route(world,pc,pawn,kit):
         yield 1.8
         check(0,False)
 
+    if "-FieldFine" in args:
+        assert {"-FieldEdges","-FieldEvidence","-FreeGaze"}<=set(args)
+        assert pc.local_walk_state().solo
+        yield from dry_shore(gs.get_actor_of_class(world,u.Island))
+        pc.set_control_rotation(u.Rotator(roll=0,pitch=-57,yaw=-95))
+        yield from tap("C")
+        yield .7
+        yield from tap("RightMouseButton")
+        yield 1.2
+        check(4,False)
+        for _ in range(30):
+            yield from tap("MouseScrollUp")
+        key("LeftControl",True)
+        yield .12
+        for _ in range(7):
+            yield from tap("MouseScrollDown")
+        key("LeftControl",False)
+        yield .8
+        yield from tap("Tab")
+        yield .3
+        # Keep the same textured patch of sand at 200 mm, f/1.8.
+        # Compare one coarse tap and a fine tap from the same AF point.
+        start_cm=kit.field_focus_distance_cm()
+        assert 100.<start_cm<300.
+        yield from evidence()
+        yield from shot()
+        yield from tap("Z")
+        yield .55
+        assert abs(kit.field_focus_distance_cm()-start_cm/1.4)<.01
+        yield from shot()
+        yield from tap("F")
+        yield .5
+        assert abs(kit.field_focus_distance_cm()-start_cm)<.01
+        key("LeftControl",True)
+        yield .12
+        yield from tap("Z")
+        after_cm=kit.field_focus_distance_cm()
+        blur=200.**2*(start_cm-after_cm)/(1.8*after_cm*(10.*start_cm-200.))
+        assert .0149<blur<.0151
+        yield .45
+        yield from evidence()
+        yield from shot()
+        yield from tap("X")
+        key("LeftControl",False)
+        assert abs(kit.field_focus_distance_cm()-start_cm)<.001
+        yield from tap("PageUp")
+        until=time.monotonic()+4.
+        while not kit.has_field_preview() and time.monotonic()<until:
+            yield .05
+        assert kit.has_field_preview()
+        yield .3
+        yield from evidence()
+        yield from tap("PageUp")
+        yield from tap("C")
+        yield 1.
+        check(0,False)
+        restored("fine")
+        yield from walk()
+        u.log(f"FIELD_FINE near={start_cm:.5f} step={after_cm:.5f} estimatedMm={blur:.6f}")
+        return
     if "-FieldFlock" in args:
         assert {"-FieldEdges","-FieldEvidence","-FreeGaze","-LivingWilds"}<=set(args)
         assert pc.local_walk_state().solo
@@ -275,23 +335,6 @@ def route(world,pc,pawn,kit):
             yield from tap("F")
             yield .5
             assert abs(kit.field_focus_distance_cm()-near)<2.
-            if "-FieldFine" in args:
-                # Same 99 mm f/4 shore detail. An old 2.5% detent
-                # was coarser than a half-step to the near limit here.
-                before_cm=kit.field_focus_distance_cm()
-                key("LeftControl",True)
-                yield .12
-                yield from tap("Z")
-                after_cm=kit.field_focus_distance_cm()
-                blur=99.**2*(before_cm-after_cm)/(4.*after_cm*(10.*before_cm-99.))
-                assert 0.<blur<=.0151 and before_cm/1.025<after_cm<before_cm
-                yield from evidence()
-                yield from tap("X")
-                key("LeftControl",False)
-                assert abs(kit.field_focus_distance_cm()-before_cm)<.001
-                u.log(f"FIELD_FINE near={before_cm:.5f} step={after_cm:.5f} estimatedMm={blur:.6f}")
-                yield from tap("F")
-                yield .5
             key("Gamepad_FaceButton_Left",True)
             yield .3
             yield from aim(1,-95)

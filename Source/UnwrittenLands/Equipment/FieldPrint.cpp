@@ -186,6 +186,16 @@ TArray64<uint8> FFieldPrint::ImageOnlyCopy(const FString& Album) const
     return Copy;
 }
 
+// Keep finder, review and optional journal caption consistent for close-ups.
+// Display settings only, without claiming this precision for the scene.
+FString FFieldPrint::DistanceLabel(const FieldKit::Optics& LensSetting,double Cm)
+{
+    const double NearSpan=LensSetting.FocusCm-LensSetting.FocusRange().NearCm;
+    if (NearSpan<.2) return FString::Printf(TEXT("%.3f cm"),Cm);
+    const int Digits=Cm>=10000. ? 0 : (NearSpan<2. || Cm<100.) ? 3 : 2;
+    return FString::Printf(TEXT("%.*f m"),Digits,Cm*.01);
+}
+
 // Suggested text only. Wayfinder owns editing and the decision to persist it.
 // Leave at least 60 of its 180 characters for the player's own memory.
 FString FFieldPrint::JournalCaption(const FString& Selected,const FBlake3Hash& SelectedHash) const
@@ -197,9 +207,9 @@ FString FFieldPrint::JournalCaption(const FString& Selected,const FBlake3Hash& S
         Position.ContainsNaN() || Rotation.ContainsNaN() || Utc.GetTicks()<=0) return {};
     const FString White=Lens.Kelvin ? FString::Printf(TEXT("   %d K"),Lens.Kelvin) : FString();
     const FString Timed=IntegratedSamples>1 && IntegratedSeconds>0. ? FString::Printf(TEXT("   %.1f s blend"),IntegratedSeconds) : FString();
-    const FString Caption=FString::Printf(TEXT("%s   ·   %.0f°   ·   bearing %03d°   ·   %.0f mm   f/%.1f   %.2f m   %+.1f EV%s%s"),
+    const FString Caption=FString::Printf(TEXT("%s   ·   %.0f°   ·   bearing %03d°   ·   %.0f mm   f/%.1f   %s   %+.1f EV%s%s"),
         *Filename,HorizontalFov,int32(FMath::RoundToInt(FRotator::ClampAxis(Rotation.Yaw))%360),
-        Lens.Mm,Lens.FStop,Lens.FocusCm*.01,Lens.Bias,*White,*Timed);
+        Lens.Mm,Lens.FStop,*DistanceLabel(Lens,Lens.FocusCm),Lens.Bias,*White,*Timed);
     return Caption.Len()<=120 ? Caption : FString();
 }
 

@@ -8,6 +8,18 @@ import CheckFieldClarity as clarity
 
 
 class TestClarity(unittest.TestCase):
+    def test_fine_ring(self):
+        log="FIELD_FINE near=184.10000 step=183.89632\nFIELD_WALK PASS\nFIELD_RESTORED fine\n"
+        for cm in (184.1,131.5,183.9):
+            log+=f"FIELD_LENS mm=200.0 horizontal=10.29 focusCm={cm} f=1.80 bias=0.00 kelvin=0\n"
+            log+="GENESIS_PHOTO position=shore fov=10.29\nFIELD_PRINT ok=1\n"
+        self.assertEqual(len(list(clarity.fine_readings(log))),3)
+        for old,new in (("131.5","184.1"),("183.89632","179.61"),("183.9 ","184.1 "),
+                        ("shore","forest"),("1.80","4.00"),("ok=1","ok=0")):
+            self.assertIn(old,log)
+            with self.assertRaises(AssertionError):
+                list(clarity.fine_readings(log.replace(old,new,1)))
+
     def test_signals(self):
         source = "FIELD_CLARITY PASS\nFIELD_RESTORED finder\n"
         for stage in ("front","side","eye"):

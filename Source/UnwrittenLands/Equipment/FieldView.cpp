@@ -772,8 +772,8 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             if (Notes)
             {
                 // These are the conditions at release, even if the climate has changed since.
-                FString Conditions=FString::Printf(TEXT("%s UTC     Focus %.2f m     Bearing %03d°"),
-                    *Last.Utc.ToString(TEXT("%Y-%m-%d  %H:%M")),Last.Lens.FocusCm*.01,
+                FString Conditions=FString::Printf(TEXT("%s UTC     Focus %s     Bearing %03d°"),
+                    *Last.Utc.ToString(TEXT("%Y-%m-%d  %H:%M")),*FFieldPrint::DistanceLabel(Last.Lens,Last.Lens.FocusCm),
                     int32(FMath::RoundToInt(FRotator::ClampAxis(Last.Rotation.Yaw)))%360);
                 if (Last.Rain && Last.Wind)
                     Conditions+=FString::Printf(TEXT("     Wind %.1f m/s     Rain intensity %.0f%%"),
@@ -857,16 +857,7 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
         const TCHAR* Mode=!Tracking ? TEXT("Manual") : FocusHold.IsValid() ? TEXT("AF locked") :
             Following ? TEXT("Auto  /  Subject") : DistantFocus ? TEXT("Auto  /  Distant") : TEXT("Auto  /  Centre");
         const auto Range=Lens.FocusRange();
-        // Show enough digits to distinguish adjacent fine settings. Keep
-        // close distances distinct from the focal length in millimetres.
-        const double NearSpan=Lens.FocusCm-Range.NearCm;
-        auto DistanceLabel=[NearSpan](double Cm)
-        {
-            if (NearSpan<.2) return FString::Printf(TEXT("%.3f cm"),Cm);
-            const int Digits=Cm>=10000. ? 0 : (NearSpan<2. || Cm<100.) ? 3 : 2;
-            return FString::Printf(TEXT("%.*f m"),Digits,Cm*.01);
-        };
-        const FString Distance=DistanceLabel(Lens.FocusCm);
+        const FString Distance=FFieldPrint::DistanceLabel(Lens,Lens.FocusCm);
         const float Base=H-Pad-40*Scale;
         if (Display==1 && !PadHints)
         {
@@ -880,8 +871,8 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             Mode,*Distance,Lens.Mm,Lens.FStop,Lens.Bias,*WB);
         if (Display==1)
         {
-            const FString FarLimit=Range.FarCm>0. ? DistanceLabel(Range.FarCm) : FString(TEXT("infinity"));
-            Reading+=FString::Printf(TEXT("      Est. depth   %s to %s"),*DistanceLabel(Range.NearCm),*FarLimit);
+            const FString FarLimit=Range.FarCm>0. ? FFieldPrint::DistanceLabel(Lens,Range.FarCm) : FString(TEXT("infinity"));
+            Reading+=FString::Printf(TEXT("      Est. depth   %s to %s"),*FFieldPrint::DistanceLabel(Lens,Range.NearCm),*FarLimit);
         }
         Row(Reading,Base-(Display==0 ? 32.f : 64.f)*Scale,true);
         if (!Display)

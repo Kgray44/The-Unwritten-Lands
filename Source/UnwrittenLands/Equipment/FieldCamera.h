@@ -29,6 +29,7 @@ struct FFieldPrint
     FString Filename;
     FBlake3Hash ImageHash{};
     FieldKit::PrintHistogram Histogram;
+    static FString DistanceLabel(const FieldKit::Optics& LensSetting,double Cm);
     FString JournalCaption(const FString& Selected,const FBlake3Hash& SelectedHash) const;
     TArray<uint8> PackDetails() const;
     // Worker only. Strip ancillary chunks and return a verified PNG to Wayfinder.
