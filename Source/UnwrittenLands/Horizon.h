@@ -363,6 +363,12 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound")
     TObjectPtr<USoundBase> Showers;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound")
+    TObjectPtr<USoundBase> Runnel;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound")
+    TObjectPtr<USoundBase> Riffle;
+    bool ListenToCreek(const FVector& Ear, double Time, FVector& Source, FVector& Whitewater,
+                       float& Current, float& Breakup) const;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound")
     TArray<TObjectPtr<USoundBase>> Treads;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound", meta=(ClampMin="0",ClampMax="1"))
     float Ambience = .54f;
@@ -718,6 +724,10 @@ private:
     uint64 LastViewInput = MAX_uint64;
     TWeakObjectPtr<AIsland> Soundscape;
     TWeakObjectPtr<UAudioComponent> WindLoop, SurfLoop, RainLoop;
+    TWeakObjectPtr<UAudioComponent> RunnelLoop, RiffleLoop;
+    float RunnelLevel=0.f, RiffleLevel=0.f;
+    double NextCreekReport=0.;
+    void MixCreek(AIsland* Island, const FVector& Ear, double Time, float Dt);
     float RainLevel=0.f;
     double NextRainReport=0.;
     float AudioElapsed = 0.f, Stride = 0.f, WindLevel = 0.f, SurfLevel = 0.f;

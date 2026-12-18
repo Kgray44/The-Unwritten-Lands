@@ -6,6 +6,8 @@
 #include "Character/ExplorerGear.h"
 #include "Character/ExplorerWardrobe.h"
 #include "Engine/SkeletalMesh.h"
+#include "Sound/SoundBase.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Math/Box2D.h"
 #include "Misc/PackageName.h"
 #include "CoastField.h"
@@ -40,6 +42,10 @@ Coast::Field FieldFor(const FIslandRecipe& Recipe)
 
 AIsland::AIsland()
 {
+    static ConstructorHelpers::FObjectFinder<USoundBase> Run(TEXT("/Game/UnwrittenLands/Audio/SW_Runnel.SW_Runnel"));
+    static ConstructorHelpers::FObjectFinder<USoundBase> Fast(TEXT("/Game/UnwrittenLands/Audio/SW_Riffle.SW_Riffle"));
+    Runnel=Run.Object;
+    Riffle=Fast.Object;
     bReplicates = true;
     bAlwaysRelevant = true;
     bNetLoadOnClient = true;

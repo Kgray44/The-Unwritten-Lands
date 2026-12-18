@@ -4,7 +4,7 @@ import unittest
 from RiverMouth import broken_lace,contact_foam,creek_light,foam,surface
 from RiverMouth import ring_clearance,ring_fade,river_motion
 from Swash import motion
-from WaterContact import block_for,contact,updated
+from WaterContact import block_for,contact,updated,clear_film
 
 
 class TestRiverMouth(unittest.TestCase):
@@ -83,7 +83,11 @@ class TestRiverMouth(unittest.TestCase):
         for other in (previous+" ",current):
             with self.assertRaises(ValueError):
                 updated("M_RiverOutlet",other)
-        self.assertEqual(dest.replace(b"\r",b"").count(current.encode()),1)
+        film=clear_film(current)
+        self.assertEqual(film.replace("*saturate(ClearFilmDiffuse)",""),current)
+        with self.assertRaises(ValueError):
+            clear_film(current+" ")
+        self.assertEqual(dest.replace(b"\r",b"").count(film.encode()),1)
 
     def test_local_foam(self):
         marker="float foam = saturate(FoamStrength*(shoreFoam + offshoreFoam));"

@@ -72,6 +72,14 @@ class ContactSurvey:
         self.world,self.island,self.pawn,self.stream=world,island,pawn,stream
         self.start=now
         args=u.SystemLibrary.get_command_line()
+        self.listen=None
+        if "-ListenSurvey" in args:
+            # Capture only the engine's own mix in an isolated non-realtime session.
+            from uuid import uuid4
+            assert "-DeterministicAudio" in args and "-RenderOffscreen" in args
+            self.listen="Ford"+uuid4().hex
+            u.AudioMixerBlueprintLibrary.start_recording_output(world,14.)
+            u.log("GENESIS_CREEK_MIX begin "+self.listen)
         self.foam="-StreamFoamAudit" in args
         self.project="-FleckProjection" in args
         self.control="-StreamFoamControl" in args
@@ -143,6 +151,11 @@ class ContactSurvey:
 
     def tick(self,now,send):
         elapsed=now-self.start
+        if self.listen and elapsed>=13.:
+            u.AudioMixerBlueprintLibrary.stop_recording_output(
+                self.world,u.AudioRecordingExportType.WAV_FILE,self.listen,"")
+            u.log("GENESIS_CREEK_MIX end "+self.listen)
+            self.listen=None
         if self.change and elapsed>=self.change[0]:
             _,target=self.change
             if target=="mouth":

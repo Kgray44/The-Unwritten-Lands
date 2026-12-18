@@ -10,6 +10,7 @@
 #include "GameFramework/GameStateBase.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
+#include "Sound/SoundAttenuation.h"
 
 float AIsland::GustAt(FVector WorldPosition, double ServerSeconds, float LagSeconds) const
 {
@@ -26,7 +27,128 @@ void AHorizonController::EndPlay(const EEndPlayReason::Type Reason)
     if (WindLoop.IsValid()) WindLoop->Stop();
     if (SurfLoop.IsValid()) SurfLoop->Stop();
     if (RainLoop.IsValid()) RainLoop->Stop();
+    if (RunnelLoop.IsValid()) RunnelLoop->Stop();
+    if (RiffleLoop.IsValid()) RiffleLoop->Stop();
     Super::EndPlay(Reason);
+}
+
+// The two small mono sources follow the nearest wet reach and the loudest local
+// rapid. Never rebuild the river course for audio or track an individual fleck.
+bool AIsland::ListenToCreek(const FVector& Ear,double Time,FVector& Source,FVector& Whitewater,
+                            float& Current,float& Breakup) const
+{
+    if (!Ready || ChannelPath.Num()<2 || !StreamWater) return false;
+    const FTransform& Pose=GetActorTransform();
+    const FVector Local=Pose.InverseTransformPosition(Ear);
+    constexpr double Range=2200.;
+    if (CreekBounds.ComputeSquaredDistanceToPoint(FVector2D(Local))>Range*Range) return false;
+    int32 Reach=INDEX_NONE;
+    double Best=Range*Range;
+    FVector Nearest=FVector::ZeroVector;
+    for (int32 I=1;I<ChannelPath.Num();++I)
+    {
+        const FVector A=ChannelPath[I-1], D=ChannelPath[I]-A;
+        const double U=FMath::Clamp(((Local.X-A.X)*D.X+(Local.Y-A.Y)*D.Y)
+                                     /FMath::Max(1.,D.SizeSquared2D()),0.,1.);
+        const FVector Point=A+U*D;
+        const double R2=FVector::DistSquared2D(Point,Local);
+        if (R2<Best) { Best=R2; Nearest=Point; Reach=I; }
+    }
+    if (Reach==INDEX_NONE) return false;
+
+    // Probe both sides of the thread so a rock on the centreline does not
+    // silence the diverted water. Speed and depth are in cm/s and cm.
+    const FVector Along=(ChannelPath[Reach]-ChannelPath[Reach-1]).GetSafeNormal2D();
+    const FVector Across(-Along.Y,Along.X,0.);
+    double Near=Range*Range, Strongest=-1.;
+    auto Probe=[&](const FVector& Q)
+    {
+        FVector At=Pose.TransformPosition(Q);
+        const auto Sample=WaterAt(At,Time);
+        if (!Sample.Valid || !Sample.IsCreek || Sample.MeanDepth<1.) return;
+        At.Z=Sample.SurfaceZ;
+        const double R2=FVector::DistSquared(Ear,At);
+        if (R2>=Range*Range) return;
+        const double V=Sample.ParticleVelocity.Size2D();
+        const double Flow=Coast::Ramp(1.,44.,V);
+        if (Flow<=0.) return;
+        const double Radius=FMath::Sqrt(R2);
+        const double Gain=Flow*(1.-Coast::Ramp(110.,Range,Radius))/(1.+Radius*.0015);
+        if (R2<Near)
+        {
+            Near=R2;
+            Source=At;
+            Current=float(Gain);
+        }
+        // A shallow rapid, vertical drop or fast jet carries further.
+        const double Fr=V/FMath::Sqrt(981.*FMath::Max(4.,Sample.MeanDepth));
+        const double Rough=Coast::Ramp(.24,.95,Fr+.20*Coast::Ramp(5.,50.,FMath::Abs(Sample.ParticleVelocity.Z)));
+        const double Power=Gain*Rough;
+        if (Power>Strongest)
+        {
+            Whitewater=At;
+            Strongest=Power;
+            Breakup=float(Power);
+        }
+    };
+    Probe(Nearest);
+    Probe(Nearest+Across*52.);
+    Probe(Nearest-Across*52.);
+    Probe(ChannelPath[FMath::Max(0,Reach-2)]);
+    Probe(ChannelPath[FMath::Min(Reach+1,ChannelPath.Num()-1)]);
+    return Strongest>=0.;
+}
+
+void AHorizonController::MixCreek(AIsland* Island,const FVector& Ear,double Time,float Dt)
+{
+    FVector Run=Ear, Rapid=Ear;
+    float Flow=0.f, Rough=0.f;
+    const bool Near=Island->Ambience>0.f && (Island->Runnel || Island->Riffle)
+        && Island->ListenToCreek(Ear,Time,Run,Rapid,Flow,Rough);
+    auto Source=[&](TWeakObjectPtr<UAudioComponent>& Handle,USoundBase* Clip,FVector Where,
+                    float& Level,float Target,float Pitch)
+    {
+        if (!Clip || !Near) Target=0.f;
+        Level+=(Target-Level)*(1.f-FMath::Exp(-Dt/(Target>Level?.18f:.45f)));
+        UAudioComponent* Loop=Handle.Get();
+        if (!Clip || Level<.002f || Island->Ambience<=0.f)
+        {
+            if (Loop) Loop->DestroyComponent();
+            Handle.Reset();
+            Level=0.f;
+            return;
+        }
+        if (!Loop)
+        {
+            Loop=NewObject<UAudioComponent>(this);
+            Loop->bAutoActivate=false;
+            Loop->bAllowSpatialization=true;
+            Loop->bStopWhenOwnerDestroyed=true;
+            FSoundAttenuationSettings Pan;
+            Pan.bAttenuate=false; // gain falloff is already evaluated at each wet point
+            Pan.bSpatialize=true;
+            Pan.NonSpatializedRadiusStart=260.f;
+            Pan.NonSpatializedRadiusEnd=65.f;
+            Loop->SetAttenuationOverrides(Pan);
+            Loop->RegisterComponent();
+            Loop->SetWorldLocation(Where);
+            Handle=Loop;
+        }
+        if (Near) Loop->SetWorldLocation(FMath::Lerp(Loop->GetComponentLocation(),Where,1.-FMath::Exp(-Dt/.16f)));
+        if (Loop->GetSound()!=Clip) Loop->SetSound(Clip);
+        Loop->SetVolumeMultiplier(Island->Ambience*Level);
+        Loop->SetPitchMultiplier(Pitch);
+        if (!Loop->IsPlaying()) Loop->Play();
+    };
+    Source(RunnelLoop,Island->Runnel,Run,RunnelLevel,.76f*Flow-.18f*FMath::Min(Flow,Rough),.93f+.12f*Rough);
+    Source(RiffleLoop,Island->Riffle,Rapid,RiffleLevel,1.05f*Rough,.91f+.14f*Rough);
+    if (Time>=NextCreekReport && FParse::Param(FCommandLine::Get(),TEXT("CoastAudio")))
+    {
+        NextCreekReport=Time+.25;
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_CREEK_AUDIO t=%.3f current=%.3f rough=%.3f run=%.3f fast=%.3f voices=%d/%d range=%.1f"),
+               Time,Flow,Rough,RunnelLevel,RiffleLevel,RunnelLoop.IsValid() && RunnelLoop->IsPlaying(),
+               RiffleLoop.IsValid() && RiffleLoop->IsPlaying(),FVector::Dist(Ear,Run));
+    }
 }
 
 void AHorizonController::Listen(ACharacter* Walker, float Delta)
@@ -42,12 +164,14 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
         Soundscape=*It;
     }
     AIsland* Island=Soundscape.Get();
-    if (!Island->Ready || !Island->Boughs || !Island->Swash || !GetWorld()->AllowAudioPlayback()) return;
+    if (!GetWorld()->AllowAudioPlayback()) return;
     const bool AtView=ReferenceIndex!=INDEX_NONE && PlayerCameraManager;
     const FVector P=AtView ? PlayerCameraManager->GetCameraLocation() : Walker->GetActorLocation();
     const FVector2D XY=FVector2D(P-Island->GetActorLocation())*.01;
     const auto* State=GetWorld()->GetGameState();
     const double Clock=State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+    MixCreek(Island,PlayerCameraManager ? PlayerCameraManager->GetCameraLocation() : P,Clock,Dt);
+    if (!Island->Ready || !Island->Boughs || !Island->Swash) return;
     const FVector2D Upwind=XY-Island->WindVelocity.GetSafeNormal()*20.;
     const float Height=Island->ElevationMetres(XY);
     const float Exposure=1.f-.78f*float(Coast::Ramp(1.,9.,Island->ElevationMetres(Upwind)-Height));
