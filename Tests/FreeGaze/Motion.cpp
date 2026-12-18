@@ -8,6 +8,19 @@ using namespace FreeGaze;
 
 int main()
 {
+    for (double Reach : {0.,10.,14.,30.,32.})
+    {
+        double Last=0.;
+        for (int Pitch=90; Pitch>=-90; --Pitch)
+        {
+            const double Pivot=ViewReach(Reach,Pitch,0.);
+            assert(Pivot>=Last && Pivot<=Reach);
+            if (Pitch>=-12) assert(Pivot==std::min(Reach,14.));
+            if (Pitch<=-56) assert(Pivot==Reach);
+            assert(ViewReach(Reach,Pitch,1.)==Reach);
+            Last=Pivot;
+        }
+    }
     // No free running wave. At steady velocity a frozen pose settles,
     // while alternating ankle support changes the sign of the lateral cue.
     for (int Hz : {24,30,60,90,120,165})

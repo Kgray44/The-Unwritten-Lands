@@ -459,16 +459,17 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
                 Pose = {Bones[P].GetLocation().Z,Bones[L].GetLocation().Z,Bones[R].GetLocation().Z};
         }
     }
-    const double Bob = Snap || !Movement ? 0. : MotionWeight*
+    const double Bob = Snap || !Movement ? 0. :
         EyeMotion.Sample(Dt,Speed,Velocity.Z,Movement->IsMovingOnGround(),Movement->IsFalling(),
                          HeadMotion,Breathing,Landing,Pose,Velocity.X,Velocity.Y);
     const FVector WeightShift = (Pawn->GetActorRightVector()*(EyeMotion.Side*HeadMotion)+
-        FVector(EyeMotion.DriftX,EyeMotion.DriftY,0.))*MotionWeight;
+        FVector(EyeMotion.DriftX,EyeMotion.DriftY,0.));
     const double Height = FMath::Clamp(double(Pawn->BaseEyeHeight),0.,
         FMath::Max(0.,double(Capsule->GetScaledCapsuleHalfHeight())-2.));
     const double Drop = Expression.IsValid() ? 76.*FMath::Clamp(Expression->SeatedAmount(),0.f,1.f) : 0.;
     const FVector Forward = FRotator(0.,Aim.Yaw,0.).Vector();
-    const double EyeZ = Height-Drop+FMath::Clamp(Offset.Z*.4,-5.,5.)+Bob;
+    const double EyeZ = Height-Drop+FMath::Clamp(Offset.Z*.4,-5.,5.);
+    const double ExploreReach = Immediate || Modal ? Reach : FreeGaze::ViewReach(Reach,Aim.Pitch,Drop/76.);
     const double Down = FMath::SmoothStep(52.,82.,-Aim.Pitch);
     double Room = 0.;
     if (Down>0. && EyeWeight>0. && OpticalWeight<1. && Drop<1. && !Modal && !Immediate)
@@ -480,12 +481,16 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         if (Body && Body->GetBoneIndex(Collar)!=INDEX_NONE)
         {
             const FVector Neck = Body->GetSocketLocation(Collar)-Here;
-            Room = FreeGaze::CollarClearance(FVector::DotProduct(Neck,Forward),EyeZ-Neck.Z,Reach);
+            Room = FreeGaze::CollarClearance(FVector::DotProduct(Neck,Forward),EyeZ+Bob-Neck.Z,ExploreReach);
         }
     }
     LeanRoom = Snap ? Room : FreeGaze::Approach(LeanRoom,Room,Room>LeanRoom ? 35. : 12.,Dt);
-    const FVector Eye = Here + WeightShift + FVector::UpVector*EyeZ +
-        Forward*(Reach+LeanRoom*Down*(1.-OpticalWeight));
+    // Reserve the original reach for the instrument. Compose exploration
+    // only over the non-optical part of the eye path, including forecasts.
+    const FVector RigEye = Here + FVector::UpVector*EyeZ + Forward*Reach;
+    const FVector Personal = WeightShift + FVector::UpVector*Bob +
+        Forward*(ExploreReach-Reach+LeanRoom*Down);
+    const FVector Eye = RigEye + Personal*MotionWeight;
     const bool Exchanging = Raised && Exchange.Weight()<1.;
     const FVector PreviousLensVector = PriorOptical>0. ? Aim.RotateVector(RenderedOptics.EyeOffset) : FVector::ZeroVector;
     // Only a new token with different optics needs an exchange. Live zoom
@@ -503,7 +508,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const auto PathAt = [&](double Body, double Lens, const FVector& LensArm)
     {
         const FVector ArmPose = Aim.Pitch>0. && Body!=EyeWeight ? ThirdAt(Body) : Third;
-        return FMath::Lerp(ArmPose,Eye,Body) +
+        return FMath::Lerp(ArmPose,RigEye,Body) + Personal*(Body-Lens) +
             Across*FreeGaze::ShoulderArc(Body,ShoulderCm) + LensArm*Lens +
             FVector::UpVector*(72.*Body*(1.-Body));
     };
@@ -712,7 +717,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     bReady = Raised && !Last.bObstructed && OpticalWeight==1. && EyeWeight==1. && Exchange.Weight()==1.;
     Intent = {};
     Intent.Current = Intent.Predicted = Last;
-    Intent.Destination = First || Raised ? Eye+(Raised ? Aim.RotateVector(Optics.EyeOffset) : FVector::ZeroVector) :
+    Intent.Destination = First || Raised ? RigEye+(Raised ? Aim.RotateVector(Optics.EyeOffset) : Personal) :
         (Aim.Pitch>0. && EyeWeight>0. ? ThirdAt(0.) : Third);
     Intent.EyeWeight = float(EyeWeight);
     Intent.bEquipment = Raised;

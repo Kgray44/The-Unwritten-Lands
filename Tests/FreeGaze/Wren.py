@@ -161,7 +161,8 @@ def tick(dt):
                 if i == 45:
                     cmd("FreeGaze.Check clear")
             if 46 <= i <= 50:
-                assert 49. < eye.z < 70. and 29. < math.hypot(eye.x,eye.y) < 36., (i,eye)
+                expected = 14.+16.*ease((-aim.pitch-12.)/44.)
+                assert 49. < eye.z < 70. and abs(math.hypot(eye.x,eye.y)-expected)<1., (i,eye,expected)
                 if i == 50:
                     assert eye.z > 55., eye
         if barrier and face==2:

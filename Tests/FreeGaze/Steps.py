@@ -35,7 +35,7 @@ def ease(t):
 
 
 def tick(dt):
-    global frame, walker, shots
+    global frame, walker, shots, turn_start
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() >= deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -62,6 +62,7 @@ def tick(dt):
         if frame==-32:
             cmd("FreeGaze.Check "+mode)
             pc.set_control_rotation(u.Rotator(yaw=0.,pitch=-6.))
+            pc.get_hud().set_editor_property("show_hud",False)
             pc.toggle_view()
         if frame==720:
             assert shots==(600 if film else 0)
@@ -81,7 +82,8 @@ def tick(dt):
             u.log(f"GAZE_STEP {frame} "+ " ".join(f"{v:.5f}" for v in (
                 pos.x,pos.y,pos.z,speed.x,speed.y,speed.z,
                 float(pawn.character_movement.is_moving_on_ground()),
-                aim.pitch,aim.yaw,aim.roll,cam.get_fov_angle(),delta.x,delta.y,delta.z,*bones)))
+                aim.pitch,aim.yaw,aim.roll,cam.get_fov_angle(),delta.x,delta.y,delta.z,
+                pawn.get_actor_rotation().yaw,gs.get_time_seconds(world),*bones)))
             if film and 120<=frame<720:
                 cmd("Shot")
                 shots+=1
@@ -92,6 +94,12 @@ def tick(dt):
                        484:"-W",486:"-LeftShift",535:"+D",610:"-D",
                        636:"+MouseX 5",662:"-MouseX"}[frame]
                 cmd("Input."+key[0]+"key "+key[1:])
+            if frame==670:
+                turn_start=aim.yaw
+            if 670<=frame<=715:
+                # A second turn over the shoulder line at boot pitch.
+                pc.set_control_rotation(u.Rotator(yaw=turn_start-90.*ease((frame-688)/26.),
+                    pitch=-6.-69.*ease((frame-670)/17.)))
             if 221<=frame<=336:
                 down = ease((frame-221)/38.)-ease((frame-298)/38.)
                 pc.set_control_rotation(u.Rotator(yaw=0.,pitch=-6.-69.*down))

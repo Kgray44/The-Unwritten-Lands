@@ -30,6 +30,11 @@ def finish(result):
         level.editor_request_end_play()
 
 
+def ease_pitch(pitch):
+    t=min(1.,max(0.,(-pitch-12.)/44.))
+    return t*t*(3.-2.*t)
+
+
 def tick(dt):
     global walker, frame, pc, half, radius, origin, ticket, last, shots
     if done:
@@ -98,7 +103,8 @@ def tick(dt):
             assert near and eye.length()<100. and pc.local_walk_state().first_person
             assert abs(eye.z-(64.-76.*drop))<12.,(frame,eye.z,drop)
         if frame in (18,64,105,137):
-            assert abs(eye.z-(64.-76.*drop))<1. and 28.<eye.x<33.,(frame,eye,drop)
+            wanted=14.+16.*max(drop, ease_pitch(tilt.pitch))
+            assert abs(eye.z-(64.-76.*drop))<1. and abs(eye.x-wanted)<1.,(frame,eye,drop)
             u.log(f"GAZE_SEAT_EYE frame={frame} height={eye.z:.2f} x={eye.x:.2f} drop={drop:.3f}")
         if frame in (4,69,86,139):
             pc.toggle_view()

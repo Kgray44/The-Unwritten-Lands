@@ -39,10 +39,14 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
     {
         if (Pawn.GetWorld()->GetNetMode()!=NM_Standalone ||
             !FParse::Param(FCommandLine::Get(),TEXT("GazeSteps"))) return false;
+        auto* PC = Cast<APlayerController>(Pawn.GetController());
+        const auto* Profile = PC && PC->GetLocalPlayer() ? PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>() : nullptr;
+        if (!Profile || Profile->Options.ReducedMotion ||
+            Profile->Options.Encode()!=FWayfinderOptions{}.Encode()) return false;
         if (Camera.HeadMotion!=.75f || Camera.Breathing!=.5f || Camera.Landing!=.75f ||
             Camera.EyeFov!=0.f) return false;
         if (Step==TEXT("natural")) return true;
-        FreeGaze::FCameraOptions Still;
+        auto Still = Profile->Options.Gaze;
         Still.BobPercent = Still.BreathPercent = Still.LandingPercent = 0;
         return Camera.ApplyOptions(Still);
     }

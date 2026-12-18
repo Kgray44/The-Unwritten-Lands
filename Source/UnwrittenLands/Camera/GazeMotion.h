@@ -33,6 +33,15 @@ inline double CollarClearance(double Forward, double Below, double Reach)
     return std::clamp(Forward + std::min(60.,Below)*.55 + 9. - Reach,0.,24.);
 }
 
+// The full fitted reach clears the tunic when looking down or seated.
+// At the horizon bring the pivot back toward the neck for turns in place.
+inline double ViewReach(double Rig, double Pitch, double Seated)
+{
+    const double T = std::clamp((-Pitch-12.)/44.,0.,1.);
+    const double Need = std::max(T*T*(3.-2.*T),std::clamp(Seated,0.,1.));
+    return Rig-std::max(0.,Rig-14.)*(1.-Need);
+}
+
 inline double ShoulderArc(double Eye, double Shoulder)
 {
     const double Side=std::clamp(Shoulder/22.,-1.,1.);
