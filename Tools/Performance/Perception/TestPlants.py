@@ -51,6 +51,9 @@ class Plants(unittest.TestCase):
         for source in (LimbTrial.WINDWARD, LimbTrial.BANK7, LimbTrial.PINS):
             self.assertNotIn({**source, key: LimbTrial.BOOT[key]}, LimbTrial.ARMS)
         self.assertIn(LimbTrial.BOOT, LimbTrial.ARMS)
+        self.assertIn(LimbTrial.SLOPE, LimbTrial.ARMS)
+        for source in (LimbTrial.WINDWARD, LimbTrial.PARTIAL, LimbTrial.BANK7):
+            self.assertNotIn({**source, LimbTrial.BANK: LimbTrial.SLOPE[LimbTrial.BANK]}, LimbTrial.ARMS)
 
     def test_signed_limb_excludes_wake_trials(self):
         text = ("LogInit: Command Line: -FootSurvey -LegAudit -StepReview -CheckLimbAdvance "
@@ -61,7 +64,8 @@ class Plants(unittest.TestCase):
                 "GENESIS_CONTACT_SURVEY PASS\nLog file closed,")
         with mock_patch.object(LimbTrial.Sleeve, "check", return_value="synthetic"):
             self.assertIn("comparisons=7148", LimbTrial.receipt(text))
-            for control in (" -SurveyWakeGainOff", " -SurveyWakePartial", "\nGENESIS_WAKE_TRIAL low gain=0.312500"):
+            for control in (" -SurveyWakeGainOff", " -SurveyWakePartial", "\nGENESIS_WAKE_TRIAL low gain=0.312500",
+                            " -SurveyFlatLimb", "\nGENESIS_LIMB_SLOPE trial=0"):
                 with self.assertRaises(ValueError):
                     LimbTrial.receipt(text.replace("-OutletSaved", "-OutletSaved"+control))
 

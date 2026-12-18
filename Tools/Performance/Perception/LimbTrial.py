@@ -43,7 +43,10 @@ PARTIAL = {**WINDWARD, TARGET: "1458c2704c967a7ce3c22690c99ece83b81a03f3"}
 # Per-boot foam weighting changes shading but leaves the signed phase inputs
 # alone. Require the revised survey alongside this authoring program.
 BOOT = {**PARTIAL, "Tools/WaterContact.py": "2384d4e017153edef5eb1c8040e04d016172d73e"}
-ARMS = (PINS, {**PINS, **FOAM}, {**PINS, **TIDE}, {**PINS, **SHINS}, BANK7, WINDWARD, PARTIAL, BOOT)
+# 088 adds a transient material recompile to the optional flat-slope arm.
+# Accept only the matching survey and reject the actual override below.
+SLOPE = {**BOOT, BANK: "a9fe5c584c82659a6f860afc4909f7d07e6ecd84"}
+ARMS = (PINS, {**PINS, **FOAM}, {**PINS, **TIDE}, {**PINS, **SHINS}, BANK7, WINDWARD, PARTIAL, BOOT, SLOPE)
 
 
 def advance_error(previous, current, dt, prior_speed):
@@ -83,7 +86,7 @@ def patch(root=ROOT):
         raise ValueError("Mixed survey and foam inputs")
     if arm[TARGET] in (SHINS[TARGET], WINDWARD[TARGET], PARTIAL[TARGET]):
         from .MeadowReplay import verify_sources
-        expected = "windward7" if arm in (WINDWARD, PARTIAL, BOOT) else "recipe7" if arm == BANK7 else "080"
+        expected = "windward7" if arm in (WINDWARD, PARTIAL, BOOT, SLOPE) else "recipe7" if arm == BANK7 else "080"
         if verify_sources(root) != expected:
             raise ValueError("Mixed bank and contact survey versions")
     text = instrument(original)
@@ -123,7 +126,8 @@ def receipt(log):
     require(flags.split().count("-CheckLimbAdvance") == 1)
     require("-streamfoamcontrol" not in flags.lower() and "GENESIS_FOAM_CONTROL" not in log)
     require("-surveybaseline" not in flags.lower() and "-stepburst" not in flags.lower())
-    require("-surveywake" not in flags.lower() and "GENESIS_WAKE_TRIAL" not in log)
+    require(not re.search("-surveywake|-surveyflatlimb", flags, re.I)
+            and not re.search("GENESIS_(?:WAKE_TRIAL|LIMB_SLOPE)", log, re.I))
     require(len([s for s in words if s.startswith("-fps=")]) == 1)
     require(not re.search(r"Traceback \(most recent|GENESIS_\w+ (?:FAIL|YIELD|DEFER)|"
                           r"Capture started\. CSV ID:|: (?:Error|Fatal):|Ensure condition failed", log, re.I))

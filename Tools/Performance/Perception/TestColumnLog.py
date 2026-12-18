@@ -114,7 +114,8 @@ class ColumnTests(unittest.TestCase):
             self.assertEqual(a["views"], b["views"])
 
     def test_waterline_runs_require_separate_identity(self):
-        for extra in ("CHANNEL_ROCK x=1", "FOAM_RIM t=2.55000", "WAKE_TRIAL low gain=0.000000"):
+        for extra in ("CHANNEL_ROCK x=1", "FOAM_RIM t=2.55000", "WAKE_TRIAL low gain=0.000000",
+                      "LIMB_SLOPE trial=0"):
             with self.assertRaises(ValueError):
                 C.parse(self.native.replace("GENESIS_FOAM_STEP", "GENESIS_"+extra+"\n"+row(327,"FOAM_STEP")))
         with self.assertRaises(ValueError):
