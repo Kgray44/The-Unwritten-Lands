@@ -42,8 +42,14 @@ def check(original, run):
         if survey != [str(len(groups))] or not groups or not re.search(r'WILDS_VIEW .* subjects=[1-9]', visit):
             raise ValueError('Missing single authority survey or presented subjects after travel')
         sites.append(sorted(groups))
-    if sites[1] != sites[3] or set(k for k, _ in sites[1]) != set('012345') or sites[2] == sites[1]:
+    if (sites[0] != sites[1] or sites[1] != sites[3] or sites[2] == sites[1]
+            or set(k for k, _ in sites[1]) != set('012345')):
         raise ValueError('Wildlife habitat changed on return or carried over to a new world')
+    for index in (0, 1, 3):
+        grove = re.search(r'GENESIS_GROVE SM_BoulderFit count=(\d+)', run.split('GENESIS_ISLAND ')[index])
+        audit = re.search(r'WILDS_PERCH rocks=([1-9]\d*) decorativeBatches=[1-9]', starts[index])
+        if not grove or not audit or grove[1] != audit[1]:
+            raise ValueError('Perch survey did not select the collision outcrops')
     if re.search(r'WILDS_POOL .* invalid=[1-9]', run):
         raise ValueError('Fish contact failure')
     return len(sites[1]), math.dist(saved, landed)
@@ -64,9 +70,9 @@ def run(letter):
         raise ValueError('Use an original fixture and a fresh trial letter')
     destination = profile / 'Saved/SaveGames' / mark.name
     # The parent does not create files until the normal lease is admitted.
-    events = {95: 'Input.+key L', 100: 'Input.-key L', 185: 'Shot',
-              260: 'Input.+key N', 265: 'Input.-key N', 350: 'Shot',
-              435: 'Input.+key B', 440: 'Input.-key B', 550: 'Shot'}
+    events = {95: 'Input.+key L', 96: 'Input.-key L', 185: 'Shot',
+              260: 'Input.+key N', 261: 'Input.-key N', 350: 'Shot',
+              435: 'Input.+key B', 436: 'Input.-key B', 550: 'Shot'}
     args = [host.UE / 'Engine/Binaries/Win64/UnrealEditor.exe', Path('UnwrittenLands.uproject').resolve(),
             '/Game/UnwrittenLands/Worlds/Maps/L_Windward', '-game', '-NoAutoRecompile', '-NoLiveCoding',
             '-NoP4', '-NoRestoreOpenAssets', '-unattended', '-SaveToUserDir', '-WaymarkTest',

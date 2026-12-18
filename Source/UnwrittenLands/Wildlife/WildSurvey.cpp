@@ -66,11 +66,19 @@ void ALivingWilds::Survey(double Now)
     // HISM spatial query avoids enumerating all island trees at arrival.
     TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Batches(Island);
     UHierarchicalInstancedStaticMeshComponent *Trees=nullptr,*Stones=nullptr;
+    int32 ShingleBatches=0;
     for (auto* B:Batches)
     {
         if (B->GetStaticMesh()==Island->Spruce) Trees=B;
-        if (B->GetStaticMesh()==Island->Boulder) Stones=B;
+        // Creek shingle reuses the outcrop mesh without query collision.
+        // Component enumeration can reverse when a waymark rebuilds the island.
+        if (B->GetStaticMesh()!=Island->Boulder) continue;
+        if (B->IsQueryCollisionEnabled()) Stones=B;
+        else ++ShingleBatches;
     }
+    if (FParse::Param(FCommandLine::Get(),TEXT("WildsAudit")))
+        UE_LOG(LogTemp,Display,TEXT("WILDS_PERCH rocks=%d decorativeBatches=%d"),
+               Stones ? Stones->GetInstanceCount() : 0,ShingleBatches);
     const auto Clear=[&](FVector P,FVector End,double Radius)
     {
         return !GetWorld()->SweepTestByObjectType(P,End,FQuat::Identity,
