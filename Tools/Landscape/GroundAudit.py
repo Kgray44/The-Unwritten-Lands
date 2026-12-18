@@ -9,6 +9,8 @@ from pathlib import Path
 
 KINDS="Fern Sorrel Fungi Moss Litter Deadfall Bilberry Sapling Yarrow Fireweed Oat Fescue Sedge Reed Lyme Shale Wrack Scarp".split()
 LAYER=re.compile(r"LANDSCAPE layer mixed=0 stock_visible=1 physical=1 trunks=(\d+) reef=0 bodies=0\b")
+FIRST="Fescue Sorrel Yarrow Fireweed Oat Fern Litter Bilberry".split()
+EARLY=re.compile(r"LANDSCAPE early kind=(\w+) count=(\d+) register_ms=(\d+\.?\d*) elapsed_ms=(\d+\.?\d*)")
 BATCH=re.compile(r"LANDSCAPE batch=(\w+) instances=(\d+) bytes=(\d+) register_ms=([\d.]+)")
 READY=re.compile(r"LANDSCAPE ready trees=(\d+) total=(\d+) groups=(\d+) fog=(\d+) ")
 WORLD=re.compile(r"GENESIS_ISLAND digest=([a-f0-9]+) vertices=(\d+) ")
@@ -55,9 +57,26 @@ def world(log):
     return worlds,trees,perches
 
 
-def check(active,stock=None):
+def opening(log):
+    """Validate the prefix against the final unique batches, never add it twice."""
+    rows=list(EARLY.finditer(log))
+    require(log.count("LANDSCAPE early ")==len(rows)==len(FIRST) and
+            [r[1] for r in rows]==FIRST,"missing, malformed or reordered opening")
+    batches=list(BATCH.finditer(log))
+    totals={r[1]:int(r[2]) for r in batches}
+    require(batches and rows[-1].end()<=batches[0].start() and
+            batches[-1].end()<=log.find("LANDSCAPE ready "),"late first ground or premature completion")
+    times=[float(r[4]) for r in rows]
+    require(times==sorted(times),"non-monotonic opening clock")
+    require(all(0<int(r[2])<=totals.get(r[1],0) for r in rows),"lost opening instances")
+    print("Opening",sum(int(r[2]) for r in rows),"instances in",len(rows),"batches",
+          "first/last submission elapsed ms",times[0],times[-1])
+
+
+def check(active,stock=None,*,arrival=False):
     receipt=world(active)
     n,total,groups,fog=planting(active)
+    if arrival: opening(active)
     require(n==int(receipt[1][0]),"different stock count")
     if stock is not None:
         require(receipt==world(stock),"different terrain, trees or wildlife survey")
@@ -71,7 +90,8 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("active",type=Path)
     parser.add_argument("--stock",type=Path)
+    parser.add_argument("--arrival",action="store_true",help="require the eight early Windward submissions")
     args=parser.parse_args()
     def load(path):
         return path.read_text(encoding="utf-8-sig",errors="replace")
-    check(load(args.active),load(args.stock) if args.stock else None)
+    check(load(args.active),load(args.stock) if args.stock else None,arrival=args.arrival)

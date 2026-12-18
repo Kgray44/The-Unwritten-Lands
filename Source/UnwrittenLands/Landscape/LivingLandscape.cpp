@@ -4,7 +4,7 @@
 #include "Valley.h"
 #include "Scarp.h"
 #include "Strand.h"
-#include "RootedPatch.h"
+#include "Glade.h"
 #include "ArrivalGrid.h"
 #include "LandscapeWalk.h"
 #include "../Hydrology/WaterQuery.h"
@@ -96,7 +96,7 @@ struct FWindwardStand
     TMap<FIntPoint,FVector> Groves;
     TArray<TWeakObjectPtr<Living::Batch>> Boulders;
     TMap<FIntPoint,TArray<FVector>> RockCells;
-    int RockGroup=0,RockItem=0;
+    int RockGroup=0,RockItem=0,RockWait=0;
     TArray<FTransform> Plants[Living::Total];
     struct FFirstPatch
     {
@@ -207,6 +207,10 @@ struct FWindwardStand
         {
             auto* B=Boulders[RockGroup].Get();
             if (!B || !B->GetStaticMesh()) return false;
+            // These are the original rocks, outside our palette. Their
+            // extended bounds can still be locked after the foliage loads.
+            if (B->GetStaticMesh()->IsCompiling()) return ++RockWait<600;
+            RockWait=0;
             const FBox Box=B->GetStaticMesh()->GetBoundingBox();
             while (RockItem<B->GetInstanceCount() && Budget>0)
             {
@@ -392,14 +396,14 @@ struct FWindwardStand
             double Gap;
             const double Canopy=Cover(U,V,Gap);
             if (Gap<.68) continue;
-            const auto Herb=R(N+2)<.51 ? Mosaic::Herb::Fescue :
-                Canopy>.57 ? Mosaic::Herb::Litter : Mosaic::Herb::Sorrel;
+            const auto Fringe=Mosaic::GladeEdge(Field,U,V,Z,Canopy,K,R(N+2),R(24+K));
+            const auto Herb=Fringe.Kind;
             auto& Group=Plants[Living::Floor+int(Herb)];
             if (Group.Num()>=8192) continue;
             const double Scale=.58+.45*R(N+4);
             const bool Flat=Herb==Mosaic::Herb::Litter;
-            const double Height=Scale*(Flat ? .91 : .21+.43*Coast::PathCover(U,V));
-            const auto Seat=Mosaic::Seat(U,V,Z,.30*Scale,.34,.078*Height,
+            const double Height=Scale*Fringe.Height;
+            const auto Seat=Mosaic::Seat(U,V,Z,.30*Scale,.34,(Fringe.Tall ? .056 : .078)*Height,
                 Flat,[this](double X0,double Y0){return Ground(X0,Y0);});
             if (!Seat) continue;
             const FVector Up=FVector(-Seat.East,-Seat.North,1.).GetSafeNormal();
@@ -990,8 +994,14 @@ struct FWindwardStand
         if (Phase==Failed || !Stock.IsValid()) return;
         if (Phase<Complete)
         {
-            if (!Load->HasLoadCompleted()) return;
-            if (!Validated)
+            if (!Load->HasLoadCompleted())
+            {
+                // Index the already physical firs and boulders in the
+                // normal bounded slices while the palette streams in.
+                // No planting decision or presentation until validation.
+                if (ReplaceCanopy || Phase!=RootsPass) return;
+            }
+            else if (!Validated)
             {
                 Palette=Cast<UWindwardPlanting>(ArtPath.ResolveObject());
                 if (Palette.IsValid())

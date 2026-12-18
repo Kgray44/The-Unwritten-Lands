@@ -30,6 +30,17 @@ def walk(active):
 
 
 class TestGround(unittest.TestCase):
+    def test_opening(self):
+        early="\n".join(f"LANDSCAPE early kind={k} count=1 register_ms=0.1 elapsed_ms={t}.0"
+                         for t,k in enumerate(GroundAudit.FIRST,1))
+        start=early+"\n"+BATCHES+"\n"+LAYER
+        GroundAudit.opening(start)
+        for bad in (BATCHES,early+start,start.replace("count=1","count=3"),
+                    start.replace("count=1","count=0"),start.replace("elapsed_ms=2.","elapsed_ms=9."),
+                    start.replace("kind=Oat","kind=Fern"),BATCHES+early+LAYER,early+LAYER+BATCHES):
+            with self.subTest(case=bad[:40]),self.assertRaises(ValueError):
+                GroundAudit.opening(bad)
+
     def test_world(self):
         trial=STOCK.replace("decorativeBatches=0","decorativeBatches=18").replace(
             "LogExit",BATCHES+"\nLANDSCAPE reach drop_m=1.0\n"+LAYER+"\nLogExit")
