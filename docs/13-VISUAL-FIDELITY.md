@@ -59,3 +59,7 @@ When quality costs too much, first localize the cost. Try simplifying distant mo
 ## 2026-12-18 · Tangible playable progress
 
 Select the largest visible break in immersion each iteration: terrain and vegetation distribution, shoreline/coast continuity, lighting/cloud/shadow transitions, atmospheric depth, coherent wind/rain and believable local audio. Review the same Five Faces and normal ridge-to-coast route using matched camera, recipe, preset and exposure; pair motion clips with stills for wind/water/weather. Fix the boot-area green reflection defect if reproduced; document the actual cause and matched before/after, not cosmetic concealment. Deliver small integrated improvements via Core rather than leaving them on a dedicated art map. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+Living Landscape ([guide 36](36-LIVING-LANDSCAPE.md)) is the major scoped content expansion, while Fidelity remains Core's bounded visual review of immutable checkpoints. Review natural composition/reveal, region diversity, forest-floor richness, actual waterfalls, geology, spatial audio, wildlife, character/wardrobe, homestead and craft in motion; consult asset owner rather than competing writes. Visual quality and same-quality cost must improve in ordinary gameplay.

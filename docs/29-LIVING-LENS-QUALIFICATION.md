@@ -58,3 +58,7 @@ A 90° horizontal FOV covers 25% of directions, not 25% of resources. Hypothetic
 ## 2026-12-18 · Tangible playable progress
 
 Add an ordinary packaged route proof for each promoted player-relevant increment where available; label portable, editor, integrated opt-in and normal package separately. Include matched imagery/short motion evidence, grass/terrain readiness, visual/indirect parity, high-refresh tails, turn/return, first visit, camera/equipment and multiple views; record actual activation and constraints. Preserve all O11 qualification gates and explicit O08 opt-in, and never promote a synthetic-only pass as complete qualification. Core decides release with the [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) handoff; independent work continues when other gates are pending.
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+Extend O11 qualification to first-expedition populations, persistent buildings/ports, engineering energy/volume with no camera, moving vessels/occupants, optics and indoor/external indirect contributors. Compare continuous vs dormant state and conservative fallback, local view union, save/rejoin and actual native/published evidence; label missing qualifiers. Existing O11 gates and adaptive opt-in remain. See [guide 43](43-EXPANSION-INTEGRATION.md).

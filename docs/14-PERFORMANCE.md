@@ -67,3 +67,7 @@ Return the hypothesis, change, paired measurements, absolute ms saved, relative 
 ## 2026-12-18 · Tangible playable progress
 
 The primary owner outcome is fewer felt stalls and smoother responsiveness, alongside higher fidelity. Establish matched 093/current reproducible comparisons; include cold/warm first safe input, rapid turn/return, sprint through vegetation, creek/coast, repeated travel and Five Faces. Measure native 2560×1600 and normal presets separately as feasible, uncapped/high-refresh as well as any capped run. Report tails, worst intervals and threshold counts with sample counts and exclusion reasons; keep startup separately visible. Do not equate cumulative subsystem work with whole-game frame time/FPS; pair quantitative results with ordinary gameplay readiness evidence. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+Extend clean matched baselines to dense new biomes, wildlife populations/gaits, modular clothing/preview, construction/interior lighting, connected physical devices/networks, vessel/occupant physics and multiple players plus offscreen continuity. Distinguish actual end-to-end frame pacing from synthetic fixture, subsystem timings and estimated cost. Track budgets, tail and sustained memory, resource admission; prioritize meaningful optimized play not visual reductions. See [guide 43](43-EXPANSION-INTEGRATION.md).
