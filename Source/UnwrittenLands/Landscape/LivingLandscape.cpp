@@ -5,6 +5,8 @@
 #include "Scarp.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Verdant/ValleyAudit.h"
+#include "../Verdant/Biosphere/WindwardUE.h"
+#include "Misc/App.h"
 #endif
 #include "Strand.h"
 #include "Glade.h"
@@ -120,22 +122,35 @@ struct FWindwardStand
     {
         return std::hypot(X-std::clamp(X,48.,64.),Y-std::clamp(Y,-92.,-80.))<=Radius;
     }
+    bool ReviewCleared() const
+    {
+        return ValleyReview && Revision==1 && !ReplaceCanopy && ArtPath==Living::PalettePath() &&
+            !FParse::Param(FCommandLine::Get(),TEXT("HomesteadTrial")) &&
+            !FParse::Param(FCommandLine::Get(),TEXT("IngenuityField"));
+    }
+    void PreviewGrove()
+    {
+        if (!ValleyReview || !FParse::Param(FCommandLine::Get(),TEXT("GroveTrial"))) return;
+        const auto B=Verdant::Biosphere::Preview(*this,Living::Floor,Verdant::Biosphere::Window::Grove,ReviewCleared());
+        UE_LOG(LogTemp,Display,TEXT("VERDANT_GROVE state=%d proposed=%d offered=%d accepted=%d ms=%.4f"),
+            int(B.State),B.Proposed,B.Offered,int(B.Accepted.Revision),B.ElapsedMs);
+    }
     void ReviewValley()
     {
         if (!ValleyReview) return;
         Verdant::AuditRiver(*Owner.Get(),Course);
-        int Trunks=0,Stones=0;
+        TArray<FVector> Masks;
         for (const auto& Entry:Roots)
-            if (Touches(Entry.Value.X,Entry.Value.Y,.75)) ++Trunks;
+            if (Touches(Entry.Value.X,Entry.Value.Y,1.74)) Masks.Emplace(Entry.Value,1.);
+        const int Trunks=Masks.Num();
         for (const auto& Cell:RockCells)
             for (const auto& P:Cell.Value)
-                if (Touches(P.X,P.Y,P.Z)) ++Stones;
+                if (Touches(P.X,P.Y,P.Z+.94)) Masks.Emplace(P.X,P.Y,P.Z+.20);
+        const int Stones=Masks.Num()-Trunks;
         UE_LOG(LogTemp,Display,TEXT("VERDANT_SITE trees=%d stones=%d scarp=%d revision=%d"),Trunks,Stones,int(TouchScarp),Revision);
         if (!FParse::Param(FCommandLine::Get(),TEXT("TerraTrial"))) return;
-        const bool ClearSite=!Trunks && !Stones && !TouchScarp && Revision==1 && !ReplaceCanopy &&
-            !FParse::Param(FCommandLine::Get(),TEXT("HomesteadTrial")) &&
-            !FParse::Param(FCommandLine::Get(),TEXT("IngenuityField"));
-        Outcrop=Terra::InstallOutcrop(*Owner.Get(),Rock.Get(),ClearSite);
+        const bool ClearSite=ReviewCleared() && !TouchScarp && Masks.Num()<=64;
+        Outcrop=Terra::InstallOutcrop(*Owner.Get(),Rock.Get(),ClearSite,Masks);
     }
 #endif
     bool Swapped=false, Validated=false, ReviewReefs=false, WithScarp=true;
@@ -771,6 +786,9 @@ struct FWindwardStand
                 UE_LOG(LogTemp,Display,TEXT("LANDSCAPE scarp_probes=%d accepted=%d rejected=%d placement_ms=%.4f turf=%d turf_ms=%.4f"),
                     ScarpProbes,Accepted,ScarpProbes-Accepted,ScarpMs,TurfCount,TurfMs);
             }
+#endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Phase==StrandPass) PreviewGrove();
 #endif
             if (Phase==StrandPass && ReviewReefs) Landmarks();
             if (Phase==CanopyPass)

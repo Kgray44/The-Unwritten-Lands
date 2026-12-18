@@ -17,13 +17,22 @@ def audit(logfile):
     assert "GENESIS_ISLAND digest=84a44bd3" in text and "LANDSCAPE ready" in text
     assert text.index("LANDSCAPE ready") < text.index("VALLEY_BEGIN")
     assert "VALLEY PASS" in text and "Log file closed" in text
-    assert "VERDANT_RIVER PASS" in text
+    river, = re.findall(r"VERDANT_RIVER PASS (.+?) ms=", text)
+    assert "VERDANT_RIVER FAIL" not in text
+    print(river)
     assert not re.search("Fatal error|: Error:|Ensure condition failed|VALLEY FAIL", text)
     if "-TerraTrial" in text:
-        assert "VERDANT_SITE trees=0 stones=0 scarp=0 revision=1" in text, "site occupied"
-        assert re.search(r"TERRA V05 digest=84a44bd3 verts=[1-9]\d* tris=[1-9]\d*",text), "outcrop absent"
+        site = re.search(r"VERDANT_SITE trees=(\d+) stones=(\d+) scarp=0 revision=1", text)
+        assert site, "site occupied"
+        assert f"exclusions={sum(map(int,site.groups()))} " in text
+        assert re.search(r"TERRA V05 digest=84a44bd3 exclusions=\d+ verts=[1-9]\d* tris=[1-9]\d*",text), "outcrop absent"
     else:
         assert "TERRA V05" not in text
+    if "-GroveTrial" in text:
+        assert re.search(r"VERDANT_GROVE state=\d+ proposed=\d+ offered=[1-9]\d* accepted=1", text)
+    if "-ArborReview" in text:
+        assert text.index("ARBOR V02 READY") < text.index("VALLEY_BEGIN")
+        assert "end=fallback" not in text and re.search(r"ARBOR V02 end=travel .*stock=1", text)
     frames = {}
     size = set()
     for label, data in re.findall(r"VALLEY_FRAME (\S+) ([^\r\n]+)",text):
@@ -56,14 +65,15 @@ def audit(logfile):
         x = sorted(float(r[key]) for r in rows if r.get(key))
         print(key, len(x), "median/p95/p99/max", *(round(y,3) for y in
               (statistics.median(x), x[math.ceil(.95*len(x))-1],x[math.ceil(.99*len(x))-1],x[-1])))
-    return size,frames
+    return size,frames,river
 
 
 if __name__ == "__main__":
     assert len(sys.argv) in (2,3)
-    size,base = audit(sys.argv[1])
+    size,base,reference = audit(sys.argv[1])
     if len(sys.argv)==3:
-        other,candidate = audit(sys.argv[2])
+        other,candidate,trial = audit(sys.argv[2])
+        assert reference==trial, "river changed"
         assert size==other
         for label,pose in base.items():
             assert all(abs(a-b)<.001 for a,b in zip(pose,candidate[label])), label

@@ -40,7 +40,10 @@ def valley(world, pawn, land):
 
     # Fixed camera stations on the existing island. Move the disposable
     # observer to bring ordinary streaming and local detail to each station.
-    yield from wait(432)
+    yield from wait(240)
+    if "-ArborReview" in flags:
+        command("Arbor.V02")
+    yield from wait(192)
     camera.set_editor_property("use_pawn_control_rotation", False)
     camera.set_absolute(True, True, False)
     command("FOV 83")

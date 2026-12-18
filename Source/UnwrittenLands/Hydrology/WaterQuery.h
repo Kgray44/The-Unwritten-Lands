@@ -20,6 +20,9 @@ struct FWaterQuery
     TOptional<FVector2D> DepthMeanEstimateMps, SurfaceDriftEstimateMps;
     TOptional<FVector> CombinedParticleMps, WaveOrbitalMps;
     TOptional<double> AlongMps, AcrossMps, DischargeM3s, Turbulence, Aeration;
+    // Index into TraceCreekCourse within this world and terrain revision.
+    // A sample in the submerged extension uses the last fitted reach.
+    TOptional<int32> Reach;
 };
 
 // Consume one existing environment sample. No new clock, surface search
@@ -87,7 +90,18 @@ inline FWaterQuery AtReach(const AIsland& Island,const FVector& WorldCm)
 {
     FWaterQuery Q=At(Island,WorldCm);
     if (Q.Body==EBody::Channel)
-        Q.DischargeM3s=Island.FittedSupply(WorldCm,Q.Wetness);
+    {
+        FVector2D Axis=FVector2D::ZeroVector;
+        int32 Segment=INDEX_NONE;
+        Q.DischargeM3s=Island.FittedSupply(WorldCm,Q.Wetness,&Axis,&Segment);
+        if (Q.DischargeM3s.IsSet() && Q.DepthMeanEstimateMps.IsSet() && !Axis.IsNearlyZero())
+        {
+            Q.Reach=Segment;
+            const auto& V=*Q.DepthMeanEstimateMps;
+            Q.AlongMps=Axis.X*V.X+Axis.Y*V.Y;
+            Q.AcrossMps=Axis.X*V.Y-Axis.Y*V.X;
+        }
+    }
     return Q;
 }
 }

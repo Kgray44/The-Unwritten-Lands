@@ -319,7 +319,7 @@ public:
     UFUNCTION(BlueprintCallable, Category="Island|Hydrology")
     TArray<FVector> TraceCreekCourse() const;
     // Only enrich a winning Channel sample from the current island.
-    TOptional<double> FittedSupply(const FVector& WorldCm,double Wetness) const;
+    TOptional<double> FittedSupply(const FVector& WorldCm,double Wetness,FVector2D* Direction=nullptr,int32* Segment=nullptr) const;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
     TObjectPtr<UStaticMesh> Spruce;

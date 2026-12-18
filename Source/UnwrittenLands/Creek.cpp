@@ -123,12 +123,12 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     float Gain=0.f;
     const bool Tidal=CreekMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("SwashReach")),Gain);
     const int Mouth=Course.Count-1;
+    // Keep the final physical fit even when an authored material lacks
+    // tidal shading. Legacy and unfitted channels have no section rates.
+    if (Budget.Rate>0. && Budget.End>0 && Budget.Supply.size()==size_t(Budget.End*Coast::Discharge::Subdivisions))
+        ChannelSupply.Append(Budget.Supply.data(),int32(Budget.Supply.size()));
     if (Tidal && Budget.Rate>0.)
     {
-        // Keep only the final fit, including the obstacle fallback. Old
-        // and unfitted recipes have no distributed supply to report.
-        if (Budget.End>0 && Budget.Supply.size()==size_t(Budget.End*Coast::Discharge::Subdivisions))
-            ChannelSupply.Append(Budget.Supply.data(),int32(Budget.Supply.size()));
         const auto& Tip=Course.Path[Mouth];
         const auto& Upstream=Course.Path[FMath::Max(0,Mouth-3)];
         const FVector Heading=FVector(Tip.X-Upstream.X,Tip.Y-Upstream.Y,0.).GetSafeNormal();
@@ -664,14 +664,22 @@ bool AIsland::BedAt(const FVector& P,double& Height,double ServerSeconds,FCoasta
     return true;
 }
 
-TOptional<double> AIsland::FittedSupply(const FVector& WorldCm,double Wetness) const
+TOptional<double> AIsland::FittedSupply(const FVector& WorldCm,double Wetness,FVector2D* Direction,int32* Segment) const
 {
-    if (!Ready || ChannelSupply.IsEmpty() || WorldCm.ContainsNaN()) return {};
+    // A legacy authored wet profile does not apply the fitted area
+    // correction. Its dry fit is valid, its wet discharge is unknown.
+    if (!Ready || ChannelSupply.IsEmpty() || WorldCm.ContainsNaN() || (Wetness>0. && Outflow.Rate<=0.)) return {};
     const FVector Local=GetActorTransform().InverseTransformPosition(WorldCm);
     const auto Station=Confluence::ProjectSection<FVector>(
         {ChannelPath.GetData(),size_t(ChannelPath.Num())},
         {ChannelSupply.GetData(),size_t(ChannelSupply.Num())},
         Coast::Discharge::Subdivisions,Local.X,Local.Y,Wetness);
     if (Station.Segment<0) return {};
+    if (Direction)
+    {
+        const FVector D=ChannelPath[Station.Segment+1]-ChannelPath[Station.Segment];
+        *Direction=FVector2D(GetActorTransform().TransformVector(D)).GetSafeNormal();
+    }
+    if (Segment) *Segment=Station.Segment;
     return Station.RateM3s;
 }

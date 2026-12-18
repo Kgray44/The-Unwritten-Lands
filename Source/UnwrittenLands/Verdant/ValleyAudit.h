@@ -11,6 +11,7 @@ namespace Verdant
 inline void AuditRiver(const AIsland& Island,const TArray<FVector>& Course)
 {
     int Wet=0,Regression=0,Missing=0;
+    int Previous=INDEX_NONE;
     double First=0.,Last=0.,Wetness=0.,MaxError=0.;
     const auto T=Island.GetActorTransform();
     const double Start=FPlatformTime::Seconds();
@@ -24,7 +25,8 @@ inline void AuditRiver(const AIsland& Island,const TArray<FVector>& Course)
             if (Q.DischargeM3s.IsSet()) ++Regression;
             continue;
         }
-        if (!Q.DischargeM3s.IsSet() || !Q.SurfaceM.IsSet() || !Q.DepthMeanEstimateMps.IsSet())
+        if (!Q.DischargeM3s.IsSet() || !Q.SurfaceM.IsSet() || !Q.DepthMeanEstimateMps.IsSet() ||
+            !Q.Reach.IsSet() || !Q.AlongMps.IsSet() || !Q.AcrossMps.IsSet())
         {
             ++Missing;
             continue;
@@ -33,6 +35,9 @@ inline void AuditRiver(const AIsland& Island,const TArray<FVector>& Course)
         if (!Wet) { First=Rate; Wetness=Q.Wetness; }
         if (Rate<Last-1.e-8 || Q.Wetness!=Wetness || Q.DepthM<=0.) ++Regression;
         MaxError=FMath::Max(MaxError,FMath::Abs(*Q.SurfaceM-Q.BedM-Q.DepthM));
+        if (*Q.Reach<Previous || *Q.Reach<0 || *Q.Reach>=Course.Num()-1 ||
+            FMath::Abs(std::hypot(*Q.AlongMps,*Q.AcrossMps)-Q.DepthMeanEstimateMps->Size())>1.e-6) ++Regression;
+        Previous=*Q.Reach;
         Last=Rate;
         ++Wet;
     }
