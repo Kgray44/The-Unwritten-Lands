@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 
 namespace FieldKit
@@ -34,7 +35,8 @@ struct PrintHistogram
 struct ReviewMarks
 {
     uint32_t Edges=0, Highlights=0;
-    bool Apply(const uint8_t* Full,int Width,int Height,uint8_t* Small,int W,int H)
+    bool Apply(const uint8_t* Full,int Width,int Height,uint8_t* Small,int W,int H,
+               const std::atomic<bool>* Cancel=nullptr)
     {
         *this={};
         if (!Full || !Small || Full==Small || W<=0 || H<=0 || W>640 || H>640 ||
@@ -43,6 +45,7 @@ struct ReviewMarks
         auto Luma=[](const uint8_t* P){return (2126*P[2]+7152*P[1]+722*P[0]+5000)/10000;};
         for (int Y=0; Y<H; ++Y)
         {
+            if (Cancel && Cancel->load(std::memory_order_relaxed)) return false;
             for (int X=0; X<W; ++X)
             {
                 auto* P=Small+4*(Y*W+X);
@@ -57,6 +60,7 @@ struct ReviewMarks
         }
         for (int Y=0; Y<Height; ++Y)
         {
+            if (Cancel && Cancel->load(std::memory_order_relaxed)) return false;
             auto* Row=Small+4*(Y*H/Height)*W;
             for (int X=0; X<Width; ++X, Full+=4)
                 if (Full[0]==255 || Full[1]==255 || Full[2]==255) Row[4*(X*W/Width)+3]=2;

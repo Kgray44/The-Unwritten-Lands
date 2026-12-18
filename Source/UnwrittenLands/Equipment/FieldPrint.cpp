@@ -82,7 +82,7 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit
         FImageUtils::ImageResize(Size.X,Size.Y,Source,W,H,Dest,true);
         if (Preview->RawData.Num()!=int64(W)*H*4 || (Cancel && Cancel->load())) return false;
         if (Preview->Marked && !Preview->Marks.Apply(Image.RawData.GetData(),Size.X,Size.Y,
-            Preview->RawData.GetData(),W,H)) return false;
+            Preview->RawData.GetData(),W,H,Cancel)) return false;
     }
     return true;
 }
@@ -518,7 +518,7 @@ void UFieldCamera::CloseReview()
 void UFieldCamera::TestReviewCancellation()
 {
     if (!Looking() || Action.State!=FieldKit::Phase::Viewing || ReviewLoading || ReviewWanted) return;
-    OpenReview();
+    OpenReview(true);
     // Cancel on the same game-thread stack. Completion cannot publish
     // before this point, even if the worker has already finished.
     if (ReviewLoading && ReviewWanted)

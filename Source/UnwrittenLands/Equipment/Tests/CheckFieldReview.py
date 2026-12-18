@@ -65,7 +65,14 @@ def verify(text,folder):
     assert len(cells)==highlights and 0<edges<=w*h-highlights
     red,green,blue = marked.transpose(2,0,1)
     changed = np.abs(plain-marked).max(axis=2)>35
-    assert np.sum(changed & (blue-red>40) & (green-red>40))>edges*.1
+    cyan = changed & (blue-red>40) & (green-red>40)
+    assert cyan.sum()>edges*.1
+    # Compare to the displayed plain image, allowing for texture filtering
+    # and a small change of sampling position on the preview quad.
+    luma = plain @ np.array([.2126,.7152,.0722])
+    patch = np.lib.stride_tricks.sliding_window_view(np.pad(luma,2,mode="edge"),(5,5))
+    variation = np.ptp(patch,axis=(-2,-1))
+    assert np.mean(variation[cyan]>=32)>.8, "Strong-edge marks over flat regions"
     def near_peak(x,y):
         col = round((x+.5)*marked.shape[1]/w)
         line = round((y+.5)*marked.shape[0]/h)
@@ -73,8 +80,13 @@ def verify(text,folder):
         return np.any(changed[area] & (red[area]-green[area]>30) & (red[area]-blue[area]>30))
     matched = sum(near_peak(x,y) for x,y in cells)
     print("Peak cells visible",matched,"of",highlights,"strong edge cells",edges)
-    assert highlights and matched>=.8*highlights
-    print("PASS source peak locations, visible edge aid and clear return to preview")
+    if highlights:
+        assert matched>=.8*highlights
+        print("PASS source peak locations")
+    else:
+        assert not np.any(changed & (red-green>30) & (red-blue>30))
+        print("PASS no false red warning. Positive highlight placement NOT RUN on this source.")
+    print("PASS visible edge aid and clear return to preview")
 
 
 if __name__=="__main__":

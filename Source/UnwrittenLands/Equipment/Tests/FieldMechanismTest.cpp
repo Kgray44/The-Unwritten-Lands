@@ -78,6 +78,11 @@ int main()
     assert(!Marks.Apply(Full,6,6,Full,3,3) && !Marks.Highlights);
     assert(!Marks.Apply(nullptr,6,6,Small,3,3) && !Marks.Apply(Full,6,6,Small,0,3));
     assert(!Marks.Apply(Full,8192,8192,Small,3,3) && !Marks.Apply(Full,641,6,Small,641,3));
+    std::atomic<bool> Cancel{true};
+    Small[3]=73;
+    assert(!Marks.Apply(Full,6,6,Small,3,3,&Cancel) && Small[3]==73);
+    Cancel.store(false);
+    assert(Marks.Apply(Full,6,6,Small,3,3,&Cancel) && Small[3]==255);
     Optics Lens;
     assert(Lens.Valid() && std::abs(Lens.Degrees()-39.5977527)<1e-6);
     // Thin-lens infinity blur diameter for this starting focus distance.
