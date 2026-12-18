@@ -5,6 +5,7 @@
 #include "ForgeLoopArt.h"
 #include "ForgeRecord.h"
 #include "ForgeWiringArt.h"
+#include "FlumeView.h"
 #include "Camera/CameraActor.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -53,6 +54,8 @@ inline const TCHAR* StatusLabel(State S)
 struct FStation
 {
     Composer C;
+    Fittings::FPlateView Water;
+    bool WaterMode=false;
     USceneComponent* Root=nullptr;
     UMaterialInterface* Finish=nullptr;
     struct FModel

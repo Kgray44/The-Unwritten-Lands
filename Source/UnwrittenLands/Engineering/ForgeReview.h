@@ -170,10 +170,43 @@ inline void FStation::Review(APlayerController& PC)
     if (Frame==2430) {Tap(EKeys::RightBracket); Tap(EKeys::N); Tap(EKeys::R);}
     if (Frame==2455) Capture(TEXT("LooseEnd"),C.Built.Wires==2 && C.Power.Turning &&
         C.Network.Plugged[7] && C.Power.OutputW==0.,7);
-    if (Frame>=40 && Frame<=2460 && Frame%2==0 &&
+    if (Frame==2462) {Tap(EKeys::SpaceBar); Tap(EKeys::E); Tap(EKeys::Zero);}
+    if (Frame==2470) Place(EKeys::One);
+    if (Frame==2480) {Tap(EKeys::Three); Tap(EKeys::Right,6); Tap(EKeys::Enter);}
+    if (Frame==2490) {Tap(EKeys::Five); Tap(EKeys::Right,4); Tap(EKeys::Enter);}
+    if (Frame==2500) {Tap(EKeys::Four); Tap(EKeys::Right,4); Tap(EKeys::Enter);}
+    if (Frame==2510) {Tap(EKeys::Three); Tap(EKeys::Down,6); Tap(EKeys::R); Tap(EKeys::Equals,4); Tap(EKeys::Enter);}
+    if (Frame==2520) {Tap(EKeys::Four); Tap(EKeys::Down,6); Tap(EKeys::R,2); Tap(EKeys::Enter);}
+    if (Frame==2530) {Tap(EKeys::Three); Tap(EKeys::Right,4); Tap(EKeys::Enter);}
+    if (Frame==2540) {Tap(EKeys::Two); Tap(EKeys::Right,6); Tap(EKeys::Enter);}
+    auto InspectWater=[&](const TCHAR* NameText,bool Connected,int Gate)
+    {
+        const auto& Rig=Water.Rig;
+        const auto& Meter=Rig.Last;
+        const auto A=Rig.Vessel(Fittings::Kind::TankA).VolumeUL,B=Rig.Vessel(Fittings::Kind::TankB).VolumeUL;
+        const int Opening=Rig.Built.Parts[2].Opening;
+        const bool OK=WaterMode && !Rig.Held && Rig.Built.Count==8 && Rig.Path.Valid==Connected &&
+            Meter.Valid==Connected && Opening==Gate && (Meter.SignedUL>0)==(Gate>0 && Connected) &&
+            A+B==240000000 && std::abs(Rig.Balance())<1.e-7;
+        Failed|=!OK;
+        UE_LOG(LogTemp,Display,TEXT("INGENUITY PIPE %s ok=%d parts=%d sealed=%d opening=%d a_L=%.6f b_L=%.6f q_Ls=%.8f head_m=%.8f drop_Pa=%.6f heat_J=%.9f lift_J=%.9f balance_J=%.11f"),
+            NameText,int(OK),Rig.Built.Count,int(Rig.Path.Valid),Opening,double(A)*1.e-6,double(B)*1.e-6,
+            Meter.FlowM3s*1000.,Meter.HeadM,Meter.DropPa,Rig.HeatJ,Rig.LiftJ,Rig.Balance());
+        Shot(FString::Printf(TEXT("Pipe-%s.png"),NameText));
+    };
+    if (Frame==2553) InspectWater(TEXT("Closed"),true,0);
+    if (Frame==2560) {Tap(EKeys::Tab,3); Tap(EKeys::Equals);}
+    if (Frame==2593) InspectWater(TEXT("Quarter"),true,1);
+    if (Frame==2600) Tap(EKeys::Equals,3);
+    if (Frame==2675) InspectWater(TEXT("Wide"),true,4);
+    if (Frame==2680) {Tap(EKeys::V); Tap(EKeys::Up,4); Tap(EKeys::Enter);}
+    if (Frame==2715) InspectWater(TEXT("Cut"),false,4);
+    if (Frame==2720) {Tap(EKeys::V); Tap(EKeys::Down,4); Tap(EKeys::Enter); Tap(EKeys::H);}
+    if (Frame==2763) InspectWater(TEXT("Rejoined"),true,4);
+    if (Frame>=40 && Frame<=2780 && Frame%2==0 &&
         FParse::Param(FCommandLine::Get(),TEXT("IngenuityMotion")))
         Shot(FString::Printf(TEXT("ForgeSeq-%04d.png"),Frame));
-    if (Frame==2480)
+    if (Frame==2800)
     {
         UE_LOG(LogTemp,Display,TEXT("INGENUITY FORGE route %s"),Failed ? TEXT("FAIL") : TEXT("PASS"));
         FPlatformMisc::RequestExitWithStatus(false,Failed ? 1 : 0);

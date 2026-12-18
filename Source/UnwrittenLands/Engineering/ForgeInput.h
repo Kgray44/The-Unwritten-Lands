@@ -63,6 +63,33 @@ inline bool FStation::Key(APlayerController& PC,const FInputKeyEventArgs& Event)
 {
     const auto K=Event.Key;
     if (Event.Event!=IE_Pressed && Event.Event!=IE_Repeat) return false;
+    if (K==EKeys::Zero)
+    {
+        if (Event.Event==IE_Repeat) return true;
+        if (WaterMode)
+        {
+            if (Water.Rig.Held) Water.Rig.Cancel();
+            Water.Clear();
+        }
+        else
+        {
+            if (C.Holding || C.Lead.A || C.Draft.Count) C.Cancel();
+            Follow=false;
+            for (auto& Model:Bodies) Model.Clear();
+            for (auto& Path:Paths) Path.Clear();
+            for (int I=0;I<=MaxWires;++I) LeadView(I,nullptr);
+            Shown=MovingId=0;
+        }
+        WaterMode=!WaterMode;
+        Dirty=true;
+        return true;
+    }
+    if (WaterMode && K!=EKeys::Q && K!=EKeys::E)
+    {
+        const bool Used=Water.Key(K,Event.Event==IE_Repeat);
+        Dirty|=Used;
+        return Used;
+    }
     if (C.Power.Turning && C.Power.Debt>=1./120. && K!=EKeys::SpaceBar &&
         K!=EKeys::Q && K!=EKeys::E && K!=EKeys::H)
     {
@@ -208,9 +235,15 @@ inline void FStation::Tick(APlayerController& PC,float Seconds)
         SaveAfterStep=false;
         C.Note=Record(true) ? "Assembly retained" : "Save interrupted by edit";
     }
+    // Switching plates changes rendering and interaction only.
+    if (!Water.Rig.Advance(Seconds)) {Water.Rig.Note="Water transfer refused"; Failed=true;}
     if (Automated) Review(PC);
-    if (Dirty) PreviewPath();
-    if (Dirty || Moving) Present();
+    if (WaterMode) Water.Present(Root,Finish,Dirty);
+    else
+    {
+        if (Dirty) PreviewPath();
+        if (Dirty || Moving) Present();
+    }
     Dirty=false;
 }
 }

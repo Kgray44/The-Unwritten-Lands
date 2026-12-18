@@ -20,6 +20,8 @@ BUILD = ("Pinion Phase Aligned Mesh Partial Blocked Clear Contacts Unsupported T
          "Disconnected Restored Resumed Compound Links Slack Chain Unlinked Wrap Belt Unbelted "
          "Copper Open Lit LooseEnd").split()
 WIRING = BUILD[-4:]
+PIPES = ["Closed", "Quarter", "Wide", "Cut", "Rejoined"]
+PIPE_FIELDS = "ok parts sealed opening a_L b_L q_Ls head_m drop_Pa heat_J lift_J balance_J".split()
 RESTART = ["Restart", "Continued"]
 FIELDS = ("ok parts snap state hits overlap_cm force_N omega ratio light_W source_J heat_J light_J "
           "kinetic_J balance_J loops links path_cm slack_cm wires length_m current_A switch_on").split()
@@ -27,7 +29,7 @@ FIELDS = ("ok parts snap state hits overlap_cm force_N omega ratio light_W sourc
 COMPARE = {"omega": ("omegaRadS", 8), "light_W": ("outputW", 9), "source_J": ("inputJ", 9),
            "heat_J": ("heatJ", 9), "light_J": ("lightJ", 9), "kinetic_J": ("kineticJ", 9),
            "balance_J": ("residualJ", 11)}
-SEQUENCE = [f"ForgeSeq-{i:04d}" for i in range(40, 2461, 2)]
+SEQUENCE = [f"ForgeSeq-{i:04d}" for i in range(40, 2781, 2)]
 
 
 class Invalid(Exception):
@@ -69,6 +71,71 @@ def fields(line, keys, enums=None):
     return out
 
 
+def pipe_rows(events):
+    # Each litre field has six decimals, exactly one integer microlitre.
+    # The vessels start on the floor, are lifted once and stay at fixed
+    # elevation. The valve and broken seal do no work on the liquid.
+    require(len(events) == len(PIPES), "hydraulic event count")
+    weight, area, hz = 9806.65, .30, 30
+    initial = weight * (.216**2 + .024**2) / (2*area)
+    lift = weight * (.216*1.6 + .024*.4)
+
+    def head(a):
+        return 1.6 - .4 + (2*a - 240000000)*1e-9/area
+
+    def demand(a, opening):
+        # 2.8 m at 80 mm bore, two bends, entry, exit and gate. Integrate
+        # dH/dt = -2 Q/area over one hydraulic step before quantization.
+        k = .025*2.8/.08 + 2*.9 + .5 + 1 + .2 + (4/opening - 1)**2
+        rate = math.pi*.04**2 * math.sqrt(2*9.80665/k)
+        return 1e9*rate/hz * (math.sqrt(head(a)) - rate/(2*area*hz))
+
+    rows = {}
+    previous = 216000000
+    for line, label, opening in zip(events, PIPES, (0, 1, 4, 4, 4)):
+        name, _, tail = line.partition(" ")
+        require(name == label, "wrong hydraulic checkpoint order")
+        r = rows[name] = fields(tail, PIPE_FIELDS)
+        require(r["ok"] == 1 and r["parts"] == 8 and r["sealed"] == int(name != "Cut") and
+                r["opening"] == opening, "pipe assembly or valve state")
+        require(0 <= r["a_L"] <= 240 and 0 <= r["b_L"] <= 240 and 0 <= r["q_Ls"] <= 240*hz,
+                "hydraulic range")
+        a, b = (round(r[key]*1e6) for key in ("a_L", "b_L"))
+        require(0 <= a <= previous and a+b == 240000000 and abs(a*1e-6 - r["a_L"]) < 1e-10 and
+                abs(b*1e-6 - r["b_L"]) < 1e-10, "tank inventory")
+        stored = weight * (a*1e-9*(1.6 + a*1e-9/(2*area)) + b*1e-9*(.4 + b*1e-9/(2*area)))
+        residual = initial + r["lift_J"] - stored - r["heat_J"]
+        require(abs(r["lift_J"] - lift) <= 5.1e-10 and r["heat_J"] >= 0 and
+                abs(r["balance_J"]) < 1e-7 and abs(residual - r["balance_J"]) < 1.1e-9,
+                "liquid potential, heat or lift")
+        q = r["q_Ls"]
+        moved = round(q*1e6/hz)
+        if name == "Closed":
+            require(a == 216000000 and q == 0 and r["heat_J"] == 0, "closed valve")
+        elif name == "Cut":
+            # Allow one hydraulic tick of phase variation either side of
+            # the three ticks between Wide and opening the joint.
+            predicted = previous
+            candidates = []
+            for step in range(1, 5):
+                predicted -= math.floor(demand(predicted, 4))
+                if step >= 2:
+                    candidates.append(predicted)
+            require(q == 0 and a in candidates, "flow continued across broken joint")
+        else:
+            require(0 < moved <= previous-a and abs(q - moved*hz*1e-6) <= 5.1e-9 and
+                    -.000001 <= demand(a+moved, opening)-moved <= 1.000001,
+                    "flow disagrees with gate or available head")
+        # The receipt integrates both free surfaces over the accepted step.
+        mean = 0. if name == "Cut" else (head(a) + head(a+moved))*.5
+        require(abs(r["head_m"] - mean) <= 5.1e-9 and abs(r["drop_Pa"] - weight*mean) <= 5.1e-7,
+                "hydraulic head or pressure")
+        previous = a
+    require(rows["Wide"]["q_Ls"] > rows["Quarter"]["q_Ls"] > 0 and
+            0 < rows["Rejoined"]["q_Ls"] < rows["Wide"]["q_Ls"], "gate response or rejoin")
+    return rows
+
+
 def route(text, root, restart, motion):
     require(not re.search(r"Fatal error:|Assertion failed:|Ensure condition failed:|Unhandled Exception:", text, re.I),
             "runtime failure")
@@ -81,7 +148,12 @@ def route(text, root, restart, motion):
     require(all(cmd.count(" " + flag + " ") == 1 for flag in flags), "wrong command or private profile")
     require((" -forgerestart " in cmd) == restart and (not motion or " -ingenuitymotion " in cmd),
             "review switches")
-    events = re.findall(r"INGENUITY FORGE ([^\r\n]+)", text)
+    tagged = re.findall(r"INGENUITY (FORGE|PIPE) ([^\r\n]+)", text)
+    # Only the original run has pipe captures, immediately before route PASS.
+    indices = [i for i, (tag, _) in enumerate(tagged) if tag == "PIPE"]
+    end = len(tagged) - 1
+    require(indices == ([] if restart else list(range(end-len(PIPES), end))), "hydraulic event placement")
+    events = [event for tag, event in tagged if tag == "FORGE"]
     require(events[:1] == ["ready"], "missing assembly station")
     events = events[1:]
     expected = (["file read size=585", "Restart", "invalid refused=2 intact=1", "Continued"]
@@ -138,6 +210,7 @@ def route(text, root, restart, motion):
                 "chain preview, tension or installation")
         require(rows["Wrap"]["path_cm"] == rows["Belt"]["path_cm"] > 0
                 and rows["Belt"]["links"] == 0, "belt path")
+        rows.update(pipe_rows([tagged[i][1] for i in indices]))
     return rows
 
 
@@ -254,15 +327,16 @@ def profile(root, restart, clip, reader):
     require(raw == bounded(record, 585), "record changed during readback")
 
     shots = saved/"Screenshots"
-    labels = ["Forge-"+s for s in rows]
-    for pattern, names in [("Forge-*.png", labels), ("ForgeSeq-*.png", SEQUENCE)]:
+    labels = ["Forge-"+s for s in rows if s not in PIPES]
+    pipes = ["Pipe-"+s for s in rows if s in PIPES]
+    for pattern, names in [("Forge-*.png", labels), ("Pipe-*.png", pipes), ("ForgeSeq-*.png", SEQUENCE)]:
         found = list(root.rglob(pattern))
         if names is SEQUENCE and not restart and not clip:
             continue
         expected = [] if names is SEQUENCE and restart else names
         require(set(found) == {shots/(n+".png") for n in expected} and
                 all(p.resolve().is_relative_to(root) for p in found), "missing, extra or misplaced captures")
-    stills = {n: png(shots/(n+".png")) for n in labels}
+    stills = {n: png(shots/(n+".png")) for n in labels+pipes}
     require(stills[labels[0]] != stills[labels[-1]], "identical start and finish")
     result = dict(run=root.name, log_sha256=hashlib.sha256(data).hexdigest(),
                   checkpoint_sha256=hashlib.sha256(raw).hexdigest(), checkpoints=rows,
@@ -271,7 +345,7 @@ def profile(root, restart, clip, reader):
         sequence = hashlib.sha256()
         for name in SEQUENCE:
             sequence.update(bytes.fromhex(png(shots/(name+".png"))))
-        result["motion"] = dict(frame_range=[40, 2460, 2], simulation_hz=60, frames=len(SEQUENCE),
+        result["motion"] = dict(frame_range=[40, 2780, 2], simulation_hz=60, frames=len(SEQUENCE),
                                 ordered_png_hashes_sha256=sequence.hexdigest(), local_clip_sha256=clip_info(clip))
     require(result["log_sha256"] == digest(log), "log changed during audit")
     return result

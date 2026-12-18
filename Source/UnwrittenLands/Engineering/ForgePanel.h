@@ -7,6 +7,7 @@ namespace Ingenuity::Forge
 inline void FStation::Draw(AHUD& Panel,UCanvas& Canvas) const
 {
     if (!GEngine || Canvas.SizeX<1 || Canvas.SizeY<1) return;
+    if (WaterMode) { Water.Draw(Panel,Canvas); return; }
     auto* Font=GEngine->GetMediumFont();
     if (!Font) return;
     const float Scale=FMath::Min(float(Canvas.SizeX)/1280.f,float(Canvas.SizeY)/720.f);
@@ -216,7 +217,8 @@ inline void FStation::Draw(AHUD& Panel,UCanvas& Canvas) const
         if (!I) Stroke(CX,CY,CX+10*U,CY+10*V,Paper,2);
     }
     Print(Left+56,Top+13,162,25,TEXT("Millwright"),Paper);
-    Print(Left+221,Top+19,117,15,FString::Printf(TEXT("%d parts   %d loops"),L.Count,L.Routes),Mist);
+    Print(Left+221,Top+10,117,16,TEXT("0   Waterworks"),Jade);
+    Print(Left+221,Top+28,117,15,FString::Printf(TEXT("%d parts   %d loops"),L.Count,L.Routes),Mist);
 
     constexpr Kind Keys[]={Kind::Gear,Kind::Shaft,Kind::Bearing,Kind::Crank,Kind::Generator,
         Kind::Flywheel,Kind::Brake,Kind::Sprocket,Kind::Pulley};
