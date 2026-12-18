@@ -1,5 +1,11 @@
 # The Living Horizon · engineering returns
 
+## 093 · Perceptible performance
+
+[Packaged Windward reference and measurements](O11-Play093.md) covers uncapped rendering, frame tails, startup and the terrain experiment. The route and pressure tools are isolated. A measured change in ordinary Play still needs a paired candidate.
+
+Base `3bee5ce`, Windward v7. Optimization lead owns packaged capture, route validation and handoff in Qualification. For the same 093 route, Observatory owns `Tools/Performance/Qualification/FrameTails.py` and its test. Fidelity examined the real cameras and controls. The adaptive investigation checked pipeline pressure and owns any proposed terrain work in `Tools/Performance/Perception/IslandWork*.py`. The shared route starts at Windward spawn, walks, turns through 360°, sprints out and returns, with separate image and timing passes. Core retains gameplay and package ownership.
+
 **075 · O11.2 and O11.8.** [Screen bounds and authority](O11-Screen.md) `82c027b` passed both pixel-domain checks on 1,085,800 synthetic point samples and 63,504 synthetic interest decisions. Live costs, visible equivalence and replication remain **NOT RUN**.
 
 **072 · O11.4, O11.5 and O11.9.** The [indirect and occlusion fixtures](O11-Indirect.md) `ccfd663` passed with no sampled false hints. [Warm bytes](O11-WarmBytes.md) `dcad092` reduced modeled matches from 81 to 77 with variable sizes and to nine with half the cap. No production culling or reuse is enabled. Live effects remain **NOT RUN**.

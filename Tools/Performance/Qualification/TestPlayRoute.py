@@ -108,6 +108,11 @@ class PlayTests(unittest.TestCase):
         a.trace = True
         with self.assertRaises(ValueError):
             R.command(a, "folder", "log")
+        a.policy = "normal"
+        n, actions, params = R.command(a, "folder", "log")
+        self.assertEqual(n, 300)
+        self.assertEqual(actions, [(f,c) for f,c in P.plan("loop")[1] if f < 298])
+        self.assertIn("-trace=cpu,frame,bookmark", params)
 
     def test_output_mute_keeps_mixer(self):
         a = argparse.Namespace(route="creek", preinit=False, trace=False, policy="normal",
@@ -122,6 +127,15 @@ class PlayTests(unittest.TestCase):
             R.command(a, "folder", "log")
         a.detail, a.mix = True,False
         self.assertIn("r.Shadow.Virtual.DynamicHZB 1", " ".join(R.command(a, "folder", "log")[2]))
+
+    def test_cloak_run(self):
+        path = [(i*12,0,0,1,0,0,0,0,1) for i in range(610)]
+        first = "[ 48]LogTemp: Display: GENESIS_VIEW first=1 pawn=walker\n"
+        third = "[534]LogTemp: Display: GENESIS_VIEW first=0 pawn=walker"
+        self.assertEqual(E.route_checks("cloak",path,first+third)["issues"], [])
+        for text in (first, third, first+third.replace("534","420"), first+third+"\nGENESIS_FACE selected=3"):
+            self.assertTrue(E.route_checks("cloak",path,text)["issues"])
+        self.assertTrue(E.route_checks("cloak",[path[0]]*610,first+third)["issues"])
 
     def test_climate_sequence(self):
         path = [(0, 0, 0, 1, 0, 0, 0, 0, 1)]*1300

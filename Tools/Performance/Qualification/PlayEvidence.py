@@ -18,7 +18,8 @@ from Tools.Performance.Arrival import Replay
 from . import FrameTails, PlayPlan, PlayRoute
 
 VIEW = ("PosX", "PosY", "PosZ", "ForwardX", "ForwardY", "ForwardZ", "UpX", "UpY", "UpZ")
-BEGIN = {"boot": 8, "loop": 45, "trees": 90, "creek": 90, "coast": 35, "finder": 28}
+BEGIN = {"boot": 8, "loop": 45, "trees": 90, "creek": 90, "coast": 35, "finder": 28, "cloak": 110}
+END = {"cloak": 480}
 DEAD = ("Fatal error", "Ensure condition", "GENESIS_REVIEW YIELD", "Failed to compile Material",
         "Video memory has been exhausted", "GPU Crashed", "LogWindows: Error:")
 
@@ -83,7 +84,7 @@ def startup(text, started):
 
 def route_checks(name, path, text):
     a = BEGIN.get(name, 410 if name in PlayPlan.FACES_BY_KEY else 6)
-    taken = path[a:]
+    taken = path[a:END.get(name)]
     require(taken and all(all(math.isfinite(x) for x in p) and
                           .98 < math.hypot(*p[3:6]) < 1.02 for p in taken), "Missing or invalid eye")
     arc = [math.degrees(math.atan2(p[4], p[3])) for p in path]
@@ -93,13 +94,19 @@ def route_checks(name, path, text):
     result = dict(max_eye_excursion_m=max(distances)/100, end_distance_m=distances[-1]/100,
                   timing_start=a, view_switches=re.findall(r"GENESIS_VIEW first=(\d)", text))
     issues = []
-    if name in ("boot", "loop", "trees", "creek", "coast", "finder"):
+    if name in ("boot", "loop", "trees", "creek", "coast", "finder", "cloak"):
         moving = next((a+i for i in range(len(taken)-2)
                        if all(distances[i+j] > 5 for j in range(3))), None)
         result["sustained_eye_change_row"] = moving
         if moving is None or max(distances) < 200:
             issues.append("no sustained movement")
-    if name in ("boot", "finder") and result["view_switches"] != ["1", "0"]:
+    if name == "cloak":
+        toggles = [(int(frame),mode) for frame,mode in re.findall(
+            r"\[\s*(\d+)\]LogTemp: Display: GENESIS_VIEW first=(\d)", text)]
+        if (len(toggles) != 2 or not 45 <= toggles[0][0] <= 52 or not 531 <= toggles[1][0] <= 538
+                or max(distances) < 3500 or "GENESIS_FACE selected=" in text):
+            issues.append("first-person run")
+    if name in ("boot", "finder", "cloak") and result["view_switches"] != ["1", "0"]:
         issues.append("perspective pair")
     if name in ("loop", "trees", "creek", "coast"):
         start = {"loop": 200, "trees": 250, "creek": 250, "coast": 567}[name]
@@ -186,7 +193,7 @@ def observations(root, label, *, pictures=False, ground=False):
                 "[csvmaxfilebytesreached],0," in trailer, "Diagnostic identity or size")
         tail = None
     else:
-        tail = FrameTails.summarize(source, expected_id=ids[0], begin=begin)
+        tail = FrameTails.summarize(source, expected_id=ids[0], begin=begin, end=END.get(args.route))
         require(tail["raw_frames"] == frames and tail["boot_capture"] == args.preinit, "Wrong clock or length")
     with FrameTails._CSV_LOCK, source.open(encoding="utf-8-sig", newline="") as stream:
         previous = csv.field_size_limit(1 << 20)
@@ -222,7 +229,7 @@ def observations(root, label, *, pictures=False, ground=False):
         require(float(values.get(key, "nan")) == expect, "Inactive candidate")
     context["settings"] = settings(profile/"Saved/Config/Windows/GameUserSettings.ini")
     route = route_checks(args.route, eye, text)
-    digest = hashlib.sha256(json.dumps(eye[begin:], allow_nan=False).encode()).hexdigest()
+    digest = hashlib.sha256(json.dumps(eye[begin:END.get(args.route)], allow_nan=False).encode()).hexdigest()
     scene = {}
     for key, query in (
             ("creek", r"GENESIS_CREEK (length_m=.+? reverse=\d+) ms="),

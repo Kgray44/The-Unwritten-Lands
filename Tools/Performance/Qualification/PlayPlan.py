@@ -7,7 +7,8 @@ from .Routes import FACES
 
 VERSION = 1
 FACES_BY_KEY = dict(zip(("One", "Two", "Three", "Four", "Five"), FACES))
-ROUTES = ("boot", "geometry", "loop", "creek", "trees", "coast", "finder", "front", "weather", *FACES_BY_KEY)
+ROUTES = ("boot", "geometry", "loop", "creek", "trees", "coast", "finder", "front", "weather",
+          "cloak", *FACES_BY_KEY)
 # One continuous sequence preserves accumulated wetness. Keep the separate
 # single-face runs above for comparisons starting from a fresh climate.
 WEATHER = tuple((36+252*i,key) for i,key in enumerate(FACES_BY_KEY))
@@ -51,6 +52,12 @@ def plan(name, images=False):
         events = (keys(45, "W", 125)+turn(200)+keys(310, "W", 272)+keys(310, "LeftShift", 268)
                   +turn(616, 30)+keys(690, "W", 282)+keys(690, "LeftShift", 278)+turn(998, 30))
         witnesses = (160, 200, 215, 230, 245, 260, 312, 570, 615, 632, 650, 950, 1040)
+    elif name == "cloak":
+        # Original sunny Windward, no weather or camera override. Include
+        # both recovery directions outside a first-person sprint window.
+        fps, total = 60, 610
+        events = (keys(44,"V")+keys(102,"W",386)+keys(102,"LeftShift",382)+keys(530,"V"))
+        witnesses = (32, 77, 126, 240, 352, 460, 523, 583)
     elif name == "finder":
         fps, total = 30, 370
         events = (keys(28, "V")+keys(60, "C")+keys(92, "RightMouseButton")+keys(125, "F")

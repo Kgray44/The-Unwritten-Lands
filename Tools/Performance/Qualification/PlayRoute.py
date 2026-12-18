@@ -88,8 +88,13 @@ def command(a, profile, log):
                 raise ValueError("Need a package carrying the terrain candidate")
             flags.append("-IslandReuseShore")
     if a.trace:
-        if a.route != "boot" or a.pictures:
-            raise ValueError("Use the short startup diagnostic only")
+        if a.route not in ("boot", "loop") or a.pictures or a.policy != "normal":
+            raise ValueError("Use the short startup or first turn diagnostic only")
+        if a.route == "loop":
+            # Preserve the exact input and clock through the 360, then
+            # release the shared device before the long return leg.
+            frames = 300
+            events = [(f,c) for f,c in events if f < frames-2]
         flags += ["-trace=cpu,frame,bookmark", "-statnamedevents", f"-tracefile={profile}/play.utrace"]
     if a.preinit:
         flags.append(f"-csvCaptureFrames={frames}")
