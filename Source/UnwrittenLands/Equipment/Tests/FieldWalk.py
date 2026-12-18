@@ -409,7 +409,7 @@ def route(world,pc,pawn,kit):
                 assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-fov)<.05
                 yield from evidence()
             yield from tap("MouseScrollUp")
-            yield from tap("BackSpace")
+            yield from tap("PageUp")
             assert not kit.has_field_preview() and gs.get_time_seconds(world)>live
             yield from tap("RightMouseButton")
             yield .65

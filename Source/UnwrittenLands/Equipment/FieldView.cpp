@@ -642,7 +642,7 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
                     bShowCentre ? TEXT("Full photo") : TEXT("Centre 2x"));
             Caption+=FString::Printf(TEXT("      [ %s ]  %s"),PadHints ? TEXT("Y") : *Key(EKeys::I,Definition->LastHistogram),
                 ReviewMarked ? TEXT("Photo") : TEXT("Edges"));
-            Caption+=FString::Printf(TEXT("      [ %s ]  Back"),PadHints ? TEXT("B") : *PC->KeyLabel(EKeys::BackSpace));
+            Caption+=FString::Printf(TEXT("      [ %s ]  Back"),PadHints ? TEXT("B") : *Key(EKeys::PageUp,Definition->ReviewLast));
             float Width=0,Height=0;
             HUD->GetTextSize(Caption,Width,Height,GEngine->GetMediumFont(),1.f);
             const float K=FMath::Min(Scale,A/FMath::Max(1.f,Width));
