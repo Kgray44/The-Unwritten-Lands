@@ -33,5 +33,13 @@ class Swim(unittest.TestCase):
                         ("FIELD_SWIM_DEPTH id=72 frame=50 ","STALE "),("WALK PASS","WALK FAIL")):
             with self.subTest(old=old),self.assertRaises((AssertionError,ValueError)):
                 list(readings(log.replace(old,new,1)))
+        # An otherwise strong finder cannot mask one missed photograph.
+        with self.assertRaisesRegex(AssertionError,"shutter focus regressed"):
+            list(readings(log.replace("presented=251 ","presented=250 ")))
+        with self.assertRaisesRegex(AssertionError,"no shutter demonstrated"):
+            for depth in (251,301,351):
+                log=log.replace(f"lens={depth} override=1 post={depth}",f"lens={depth-1} override=1 post={depth-1}")
+                log=log.replace(f"focusCm={depth} ",f"focusCm={depth-1} ")
+            list(readings(log))
         with self.assertRaises(AssertionError):
             list(readings(log.replace("presented=","presented=1")))  # out of range

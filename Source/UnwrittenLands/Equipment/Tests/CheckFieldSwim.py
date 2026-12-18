@@ -31,6 +31,7 @@ def readings(log):
     baseline=[]
     applied=[]
     shutters=[]
+    shutter_errors=[]
     changed=0
     for n,take in enumerate(takes):
         assert take.startswith(str(n)+"\n")
@@ -55,6 +56,10 @@ def readings(log):
             applied.append(blur(lens,target))
             changed+=abs(lens-old)>.001
         shutters.append(target)
+        shutter_errors.append((baseline[-1],applied[-1]))
+        print("Shutter",n,"estimated blur in micrometres",baseline[-1],"->",applied[-1])
+        assert applied[-1]<=baseline[-1]+.5, "shutter focus regressed"
+        assert applied[-1]<=30 or baseline[-1]>30, "shutter left the sharp range"
         subject,=re.findall(r"FIELD_PRESENTED id=(\d+) u=([-\d.]+) v=([-\d.]+)",before)
         assert subject[0]==fish
         receipt=re.match(r"200\.0 horizontal=10\.29 focusCm=([\d.]+) f=1\.80 bias=0\.00 kelvin=0",after)
@@ -64,6 +69,7 @@ def readings(log):
         hist,=re.findall(r"FIELD_HIST pixels=(\d+) saturated=(\d+) peak=(\d+)",after)
         yield guide,image,tuple(map(int,hist)),float(subject[1]),float(subject[2])
     assert max(shutters)-min(shutters)>1.
+    assert any(a+.5<b for b,a in shutter_errors), "no shutter demonstrated improved depth"
     def p95(values):
         return sorted(values)[(95*len(values)-1)//100]
     print("Estimated blur in micrometres, P95",p95(baseline),"->",p95(applied),
