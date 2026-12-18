@@ -7,6 +7,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
@@ -47,27 +48,92 @@ void UExplorerGear::BeginPlay()
             }
         }
     }
-    if (!PackMesh || Body->GetBoneIndex(Attachment) == INDEX_NONE)
-    {
+    // Preserve the opt-in editor fitting and authored attachment.
+    if (!PackMesh || !MountTrailPack(PackMesh, PackCentre))
         SetComponentTickEnabled(IsValid(Layers));
-        return;
-    }
+}
 
-    // Use the reference pose, never the pose or net smoothing offset on the
-    // join frame. A different skeleton or body shape can override the fitting.
+bool UExplorerGear::MountTrailPack(UStaticMesh* Item, const FVector& Centre)
+{
+    auto* Walker = Cast<ACharacter>(GetOwner());
+    auto* Body = IsValid(Walker) ? Walker->GetMesh() : nullptr;
+    if (!IsValid(Item) || !IsValid(Body) || !Body->GetSkeletalMeshAsset() ||
+        !Body->IsRegistered() || Body->GetBoneIndex(Attachment)==INDEX_NONE ||
+        Centre.ContainsNaN() || IsValid(Pack)) return false;
+
+    // Fit against the bind pose. Equipping while seated, turning or
+    // already in first person uses the same placement as at spawn.
     const FTransform Bone(Body->GetSkeletalMeshAsset()->GetComposedRefPoseMatrix(Attachment));
     const FTransform Bind(Walker->GetBaseRotationOffset(), Walker->GetBaseTranslationOffset(), Body->GetRelativeScale3D());
-    Pack = NewObject<UStaticMeshComponent>(Walker, NAME_None, RF_Transient);
-    Pack->SetStaticMesh(PackMesh);
-    Pack->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Pack->SetGenerateOverlapEvents(false);
-    Pack->SetCanEverAffectNavigation(false);
-    Pack->SetCullDistance(6000.f);
-    Pack->SetupAttachment(Body, Attachment);
-    Pack->SetRelativeTransform(FTransform(PackCentre).GetRelativeTransform(Bone * Bind));
-    Pack->SetOwnerNoSee(Body->bOwnerNoSee);
-    Pack->RegisterComponent();
-    Cloth = Pack->CreateDynamicMaterialInstance(0);
+    const FTransform Fit=FTransform(Centre).GetRelativeTransform(Bone*Bind);
+    if (!Fit.IsValid()) return false;
+    auto* Mounted=NewObject<UStaticMeshComponent>(Walker, NAME_None, RF_Transient);
+    Mounted->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Mounted->SetGenerateOverlapEvents(false);
+    Mounted->SetCanEverAffectNavigation(false);
+    Mounted->SetCullDistance(6000.f);
+    Mounted->SetupAttachment(Body, Attachment);
+    Mounted->SetRelativeTransform(Fit);
+    Mounted->SetCastHiddenShadow(true);
+    Mounted->SetOwnerNoSee(Body->bOwnerNoSee);
+    Mounted->SetStaticMesh(Item);
+    Mounted->RegisterComponent();
+    auto* Canvas=Mounted->IsRegistered() && Mounted->GetStaticMesh()==Item ?
+        Mounted->CreateDynamicMaterialInstance(0) : nullptr;
+    if (!IsValid(Canvas))
+    {
+        Mounted->DestroyComponent();
+        return false;
+    }
+    Canvas->SetScalarParameterValue(TEXT("FabricWetness"),FabricWetness);
+    Canvas->SetVectorParameterValue(TEXT("StrapOffset"),FLinearColor(StrapOffset.X,StrapOffset.Y,0.f));
+    Pack=Mounted;
+    Cloth=Canvas;
+    if (Wardrobe.IsValid()) Wardrobe->RefreshTrailPack();
+    return true;
+}
+
+void UExplorerGear::RemoveTrailPack()
+{
+    if (IsValid(Pack)) Pack->DestroyComponent();
+    Pack=nullptr;
+    Cloth=nullptr;
+    StrapOffset=FVector::ZeroVector;
+    if (Wardrobe.IsValid()) Wardrobe->RefreshTrailPack();
+}
+
+bool UExplorerGear::SetTrailPack(bool bEquipped)
+{
+    if (!IsInGameThread() || !HasBegunPlay() || !IsRegistered() ||
+        !IsValid(GetOwner()) || GetOwner()->IsActorBeingDestroyed() ||
+        GetNetMode()==NM_DedicatedServer) return false;
+    if (!bEquipped)
+    {
+        RemoveTrailPack();
+        if (!IsValid(Layers)) SetComponentTickEnabled(false);
+        return true;
+    }
+    if (IsValid(Pack) && Pack->IsRegistered() && IsValid(Cloth))
+    {
+        if (Wardrobe.IsValid()) Wardrobe->RefreshTrailPack();
+        return true;
+    }
+    RemoveTrailPack();
+    // Reject invalid mount requests before any possible asset load.
+    auto* Walker=Cast<ACharacter>(GetOwner());
+    auto* Body=Walker ? Walker->GetMesh() : nullptr;
+    if (!IsValid(Body) || !Body->IsRegistered() || !Body->GetSkeletalMeshAsset() ||
+        Body->GetBoneIndex(Attachment)==INDEX_NONE) return false;
+    // The normal island does not create or load this optional prop at spawn.
+    // Use only the original trail pack or the gear's authored override.
+    UStaticMesh* Item=PackMesh.Get();
+    if (!Item)
+        Item=LoadObject<UStaticMesh>(nullptr,
+            TEXT("/Game/UnwrittenLands/Characters/SM_TrailPack.SM_TrailPack"));
+    const FVector& Centre=!PackMesh && Wardrobe.IsValid() ? ClothedPackCentre : PackCentre;
+    if (!MountTrailPack(Item,Centre)) return false;
+    SetComponentTickEnabled(true);
+    return true;
 }
 
 void UExplorerGear::RecordPlant(bool bLeft, const FHitResult& Sole)
@@ -290,7 +356,7 @@ void UExplorerGear::EndPlay(const EEndPlayReason::Type Reason)
         for (int32 Index = 0; Index < PreviousMaterials.Num() && Index < Body->GetNumMaterials(); ++Index)
             if (Body->GetMaterial(Index) == Layers) Body->SetMaterial(Index, PreviousMaterials[Index]);
     }
-    if (IsValid(Pack)) Pack->DestroyComponent();
+    RemoveTrailPack();
     Super::EndPlay(Reason);
 }
 

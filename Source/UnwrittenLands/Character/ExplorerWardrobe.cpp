@@ -416,6 +416,7 @@ struct FExplorerMantle
     FVector LastAnchor=FVector::ZeroVector, Wind=FVector::ZeroVector, Current=FVector::ZeroVector;
     double FloorZ=-1.e6, SeaZ=-1.e6, LastYaw=0, Remainder=0;
     bool bReset=true;
+    bool bFitPack=false;
     FVector PriorCenter=FVector::ZeroVector;
     double PriorYaw=0;
 
@@ -877,6 +878,11 @@ struct FExplorerMantle
             Input.SeamSin=std::sin(Angle);
             Input.FitSleeves(LastArms,Arms,Alpha);
             Input.FollowSleeves(Fabric::Step,bRestart && i==0);
+            if (bFitPack)
+            {
+                if (!bRestart) Sheet.FitPack(Input);
+                bFitPack=false;
+            }
             Sheet.Advance(Input,bRestart && i==0);
 #if WITH_EDITOR
             if (bObserve) WatchStart(Body,i==0 ? Restart : nullptr);
@@ -1092,7 +1098,7 @@ void UExplorerWardrobe::BeginPlay()
         Mantle->Make(FMath::Clamp(DropCm,70.f,135.f),FMath::Clamp(HemWidthCm,52.f,110.f),Gear->FabricWetness);
         Mantle->Input.Catch=FMath::Clamp(WindResponse,0.f,2.f);
         Mantle->Input.Flutter=FMath::Clamp(FlutterResponse,0.f,1.5f);
-        Mantle->Input.Pack=IsValid(Gear->Pack);
+        RefreshTrailPack();
     }
     const auto* Choice=Walker->FindComponentByClass<UExplorerAttire>();
     ApplyClothes(Choice ? Choice->Worn : 7);
@@ -1104,6 +1110,22 @@ void UExplorerWardrobe::ApplyFitting(const FExplorerFitting& Fitting)
     // A replicated component can run before the local portrait is registered.
     // BeginPlay reads the most recent selection after creating its material.
     if (Face) SetAppearance(Fitting.bCustom ? Fitting.Look : AuthoredLook);
+}
+
+bool UExplorerWardrobe::HasPackContact() const
+{
+    return Mantle && Mantle->Input.Pack;
+}
+
+void UExplorerWardrobe::RefreshTrailPack()
+{
+    if (!Mantle) return;
+    const bool Mounted=Gear.IsValid() && IsValid(Gear->Pack) && Gear->Pack->IsRegistered();
+    if (Mounted==Mantle->Input.Pack) return;
+    Mantle->Input.Pack=Mounted;
+    // Use the next substep's fitted coat and arms. Removing the
+    // pack before that step cancels the pending correction.
+    Mantle->bFitPack=Mounted;
 }
 
 void UExplorerWardrobe::ApplyClothes(uint8 Worn)

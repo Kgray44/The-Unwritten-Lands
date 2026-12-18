@@ -95,6 +95,8 @@ public:
     // Local and all-or-nothing. Wayfinder owns persistence and Apply/Cancel.
     bool ApplyOptions(const FreeGaze::FCameraOptions& Options);
     void BeginModal();
+    // One weak, local preview while the book owns focus. False keeps the swept travel camera.
+    TDelegate<bool(ACharacter*, FMinimalViewInfo&)> InspectModal;
     void Discontinuity();
     // One local pose provider, independent of the exclusive optical token.
     // Submit before the camera each frame. On exit stop submitting.

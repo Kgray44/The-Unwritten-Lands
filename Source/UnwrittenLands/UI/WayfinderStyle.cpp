@@ -205,7 +205,7 @@ void SWayfinderMenu::Compose()
         [ SNew(STextBlock).Text(FText::FromString(Title)).Font(Type("Light", 43, -12)).ColorAndOpacity(Ivory) ] ] ];
     Rule();
     Editor.Reset();
-    if (Page == EFieldPage::Write) ComposeEditor(Book);
+    if (Page == EFieldPage::Write || Page == EFieldPage::OutfitName) ComposeEditor(Book);
     Highlights.Reset();
     Markers.Reset();
     Names.Reset();
@@ -264,6 +264,8 @@ void SWayfinderMenu::Compose()
                                 .Text(FText::FromString(Row.Label)).ColorAndOpacity(Row.Execute ? Ivory : Muted) ] ]
                         + SHorizontalBox::Slot().AutoWidth().Padding(12,0,0,0).VAlign(VAlign_Center)
                         [ Arrow(-1) ]
+                        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+                        [ Page==EFieldPage::Wardrobe ? WardrobeSample(I) : SNullWidget::NullWidget ]
                         + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
                         [ SAssignNew(ValueWidget, STextBlock).Font(Type("Regular",13)).Text(FText::FromString(Row.Value)).ColorAndOpacity(Muted) ]
                         + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)

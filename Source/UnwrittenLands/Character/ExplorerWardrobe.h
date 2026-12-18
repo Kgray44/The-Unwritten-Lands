@@ -223,6 +223,9 @@ public:
 
     void ApplyFitting(const FExplorerFitting& Fitting);
     void ApplyClothes(uint8 Worn);
+    void RefreshTrailPack();
+    UFUNCTION(BlueprintPure, Category="Cloak")
+    bool HasPackContact() const;
     void ResetExposure(float InitialWetness);
     float DryingRate(const FIslandSample& Air);
     void Sample(const AIsland& Coast, const FIslandSample& Air, double Seconds);

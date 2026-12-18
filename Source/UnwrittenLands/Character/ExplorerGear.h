@@ -48,6 +48,14 @@ public:
     UPROPERTY(EditDefaultsOnly, Category="Trail pack")
     TObjectPtr<UStaticMesh> PackMesh;
 
+    // Apply only an already validated presentation on this instance.
+    // Inventory, authority, replication and preview rollback stay with the caller.
+    UFUNCTION(BlueprintCallable, Category="Trail pack")
+    bool SetTrailPack(bool bEquipped);
+
+    UPROPERTY(EditDefaultsOnly, Category="Trail pack")
+    FVector ClothedPackCentre = FVector(-26.5, 0., 33.);
+
     // Explicit opt-in for the High template's scale and reference pose only.
     UPROPERTY(EditDefaultsOnly, Category="Fabric")
     TObjectPtr<UMaterialInterface> LayerMaterial;
@@ -158,6 +166,8 @@ private:
     EVisibilityBasedAnimTickOption PreviousEvaluation{};
     bool PreviousHiddenShadow=false;
     void ReleaseNearBody();
+    bool MountTrailPack(UStaticMesh* Item, const FVector& Centre);
+    void RemoveTrailPack();
     UPROPERTY(Transient)
     TArray<TObjectPtr<UMaterialInterface>> PreviousMaterials;
     TWeakObjectPtr<UExplorerWardrobe> Wardrobe;

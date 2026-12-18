@@ -226,6 +226,7 @@ void SWayfinderMenu::BuildPage()
                 ? FString::Printf(TEXT("Frame a still here or press %s while exploring to equip the field camera."),*Session->PC->KeyLabel(EKeys::C))
                 : TEXT("Compose a photograph with focus, aperture and exposure controls.");
         }
+        if (Ready && !Showcase) WardrobeEntry();
         Add(TEXT("Settings"), [this]{
             Draft = Session->Preferences->Options;
             SaveError.Reset();
@@ -294,6 +295,8 @@ void SWayfinderMenu::BuildPage()
         Add(TEXT("Back"), [this]{ Back(); });
         break;
     }
+    case EFieldPage::Wardrobe:
+    case EFieldPage::OutfitName: WardrobePage(); break;
     case EFieldPage::Album:
     case EFieldPage::Print: Album(); break;
     case EFieldPage::Notes:
@@ -418,6 +421,7 @@ void SWayfinderMenu::Back()
     FTSTicker::RemoveTicker(RequestTimer);
     RequestTimer.Reset();
     Pending = nullptr;
+    if (Fitting) { WardrobeBack(); return; }
     if (Page==EFieldPage::Controls && !BindingGroup.IsEmpty())
     {
         Capturing=FKey();

@@ -10,7 +10,7 @@ enum class EFieldPage : uint8
 {
     Home, Journal, Settings, Together, Confirm, Working, Receipt, Notes, Write, Read,
     Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look, Frame, Tuning, Album, Print, Performance,
-    Actions, Invite, Equipment
+    Actions, Invite, Equipment, Wardrobe, OutfitName
 };
 
 enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier };
@@ -122,6 +122,13 @@ private:
     int32 CameraRow = 0, ResponseRow = 0;
     FWayfinderOptions Draft;
     const FWayfinderOptions& ReadingOptions() const;
+    TSharedPtr<struct FIdentityDraft> Fitting;
+    FString OutfitName;
+    TSharedRef<SWidget> WardrobeSample(int32 Row) const;
+    void WardrobeEntry();
+    void WardrobePage();
+    void WardrobeBack();
+    void CloseWardrobe();
     void Settings();
     void Percent(FString Label, int32& Value, int32 Min=0, int32 Max=100);
     void FieldOfView();

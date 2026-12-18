@@ -396,6 +396,14 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const bool Submitted = BasePawn.Get()==Pawn && (BaseFrame==GFrameCounter || Modal);
     const bool First = Submitted ? bBaseFirst : Boom->TargetArmLength <= .01f;
     const bool Raised = Instrument.IsValid();
+    if (Modal && !First && !Raised && InspectModal.IsBound() && InspectModal.Execute(Pawn,View))
+    {
+        Present(false);
+        Previous=Here;
+        bReset=bProjectionDirty=true;
+        Intent.bCut=true;
+        return false;
+    }
     const FVector Travel = Here-Previous;
     Previous = Here;
     const bool Snap = bReset || Immediate || Modal;
