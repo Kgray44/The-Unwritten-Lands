@@ -1,4 +1,5 @@
 #include "Boundary.h"
+#include "Probe.h"
 #include "../../../Source/UnwrittenLands/Verdant/Terra/Levels.h"
 #include <chrono>
 #include <cstdio>
@@ -9,6 +10,8 @@
 namespace
 {
 using namespace Terra;
+using TerraTest::Probe;
+using TerraTest::Guid;
 namespace fs=std::filesystem;
 using Clock=std::chrono::steady_clock;
 double ms(Clock::time_point start)
@@ -184,20 +187,17 @@ void Compare(const Tile& a,const Tile& b,bool vertical)
         assert(u==v && Encode(u.ElevationM)==Encode(v.ElevationM));
         h=Coast::Scramble(h^Coast::U32(std::lround(u.ElevationM*1.e4)));
     }
+    for (int i=0;i<Extent;++i)
+    for (int j=1;j<10;++j)
+    {
+        const double t=i+.1*j;
+        const double x=b.Id.X*Extent+(vertical?t:0.);
+        const double y=b.Id.Y*Extent+(vertical?0.:t);
+        const auto z=a.Height(x,y),delta=a.OffsetM(x,y);
+        assert(z && z==b.Height(x,y) && delta && delta==b.OffsetM(x,y));
+    }
     std::printf("edge %d,%d to %d,%d signed_0.1mm=%08x\n",a.Id.X,a.Id.Y,b.Id.X,b.Id.Y,h);
 }
-
-struct Guid {Coast::U32 A,B,C,D; bool operator==(const Guid&) const=default;};
-struct Probe
-{
-    struct { Guid World; int RecipeVersion; Coast::U32 TerrainDigest,Seed; int AuthoredRevision; float RadiusM,ReliefM; } RegionKey;
-    enum class Kind { Dry, Channel };
-    struct { Guid World; Kind Body=Kind::Dry; } Water;
-    enum class Origin { Missing, Derived, ArtisticProxy };
-    struct Value { double Number=0.; Origin Source=Origin::Missing; unsigned Revision=0; };
-    Value SoilMoisture{},Exposure{},Drainage{},Sediment{};
-    struct { double X,Y,Z; } LocalM;
-};
 
 void Original(Fixture& run,const TerraTest::Landscape& land,const Tile& candidate)
 {

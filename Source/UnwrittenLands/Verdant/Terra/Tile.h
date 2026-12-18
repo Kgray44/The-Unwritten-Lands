@@ -104,18 +104,38 @@ struct Tile
     bool Valid() const { return Sites.size()==Side*Side; }
     const Sample& At(int i,int j) const { return Sites[j*Side+i]; }
 
+    // Sample the original triangle split in island metres. Both owners
+    // visit the same two endpoints in the same order on a shared edge.
+    // Computing the far weight as (1+t)-1 can round differently from t.
+    template<class Visit>
+    bool VisitTriangle(double x,double y,const Visit& visit) const
+    {
+        if (!Valid() || Id.X< -8 || Id.X>=8 || Id.Y< -8 || Id.Y>=8) return false;
+        x-=Id.X*Extent; y-=Id.Y*Extent;
+        if (!(x>=0. && x<=Extent && y>=0. && y<=Extent)) return false;
+        const int i=std::min(int(x),Extent-1),j=std::min(int(y),Extent-1);
+        const double u=x-i,v=y-j;
+        auto add=[&](int a,int b,double w){ return w==0. || visit(At(a,b),w); };
+        if (u==0. || u==1.)
+            return add(i+int(u),j,1.-v) && add(i+int(u),j+1,v);
+        if (v==0. || v==1.)
+            return add(i,j+int(v),1.-u) && add(i+1,j+int(v),u);
+        if (u+v<=1.)
+            return add(i,j,1.-(u+v)) && add(i+1,j,u) && add(i,j+1,v);
+        return add(i+1,j+1,u+v-1.) && add(i+1,j,1.-v) && add(i,j+1,1.-u);
+    }
+
 private:
     template<class Value>
     std::optional<double> Interpolate(double x,double y,const Value& value) const
     {
-        if (!Valid()) return {};
-        x-=Id.X*Extent; y-=Id.Y*Extent;
-        if (!(x>=0. && x<=Extent && y>=0. && y<=Extent)) return {};
-        const int i=std::min(int(x),Extent-1),j=std::min(int(y),Extent-1);
-        const double u=x-i,v=y-j;
-        const double b=value(At(i+1,j)),c=value(At(i,j+1));
-        return u+v<=1. ? value(At(i,j))*(1.-u-v)+u*b+v*c
-                       : value(At(i+1,j+1))*(u+v-1.)+(1.-v)*b+(1.-u)*c;
+        double result=0.;
+        if (!VisitTriangle(x,y,[&](const Sample& s,double w)
+        {
+            result+=w*value(s);
+            return std::isfinite(result);
+        })) return {};
+        return result;
     }
 public:
     // The 1 m proposal lattice is a preview. It cannot resolve the

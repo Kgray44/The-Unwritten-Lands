@@ -81,24 +81,31 @@ Source Snapshot(const CoreRegion& r)
             r.TerrainDigest,Coast::U32(r.AuthoredRevision),r.TerrainDigest};
 }
 
-// A read-only bridge for Verdant::FSite. Only a zero-change field bake
-// can enrich the original world. Never infer slope, water, foot contact
-// or placement from the preview mesh. Restrict this exact lookup to
-// lattice sites, with the same region and observed floor. No writes to Core.
+// Only a zero-change field bake can enrich a sample of the stock world.
 template<class Site>
-std::optional<Sample> OriginalSite(const Tile& tile,const Site& site)
+bool MatchesDryRegion(const Tile& tile,const Site& site)
 {
     const auto& k=tile.Id;
     const auto& r=site.RegionKey;
     const auto& w=r.World;
-    if (!tile.Valid() || !k.Base.Valid() || k.FormRevision!=RegionalVersion ||
+    if (!tile.Valid() || !k.Base.Valid() || !k.Settings.Valid() || k.FormRevision!=RegionalVersion ||
+        k.X< -8 || k.X>=8 || k.Y< -8 || k.Y>=8 ||
         k.Settings.Relief!=0. || k.Settings.Hydraulic!=0. || k.Settings.Thermal!=0. ||
         k.Base.World!=std::array<Coast::U32,4>{w.A,w.B,w.C,w.D} ||
         r.RecipeVersion!=k.Base.Recipe || r.TerrainDigest!=k.Base.Digest ||
         r.TerrainDigest!=k.Base.RecipeHash || Coast::U32(r.Seed)!=k.Base.Island.Seed ||
         r.RadiusM!=k.Base.Island.Radius || r.ReliefM!=k.Base.Island.Relief ||
         site.Water.Body!=decltype(site.Water.Body)::Dry || r.AuthoredRevision<=0 ||
-        Coast::U32(r.AuthoredRevision)!=k.Base.Overlay || site.Water.World!=w) return {};
+        Coast::U32(r.AuthoredRevision)!=k.Base.Overlay || site.Water.World!=w) return false;
+    return std::isfinite(site.LocalM.Z);
+}
+
+// A categorical or exact-height lookup still requires an actual node.
+template<class Site>
+std::optional<Sample> OriginalSite(const Tile& tile,const Site& site)
+{
+    if (!MatchesDryRegion(tile,site)) return {};
+    const auto& k=tile.Id;
     const double x=site.LocalM.X-Extent*k.X,y=site.LocalM.Y-Extent*k.Y;
     if (!(x>=0. && x<=Extent && y>=0. && y<=Extent &&
           std::abs(x-std::round(x))<1.e-6 && std::abs(y-std::round(y))<1.e-6)) return {};
@@ -107,21 +114,38 @@ std::optional<Sample> OriginalSite(const Tile& tile,const Site& site)
     return s;
 }
 
-// Offer a value copy for Biosphere or habitat ranking. Only fill gaps.
-// On unmodified terrain sediment is unknown, never a made-up zero.
+// For a root, track or support between lattice nodes, interpolate only
+// environmental values. Core's observed height, exact supporting face,
+// water and substrate remain authoritative, including on carved banks.
+// Drainage is contributing area in square metres, not a soil fraction.
 template<class Site>
 std::optional<Site> EnrichDrySite(const Tile& tile,const Site& site)
 {
-    const auto sample=OriginalSite(tile,site);
-    if (!sample) return {};
+    if (!MatchesDryRegion(tile,site) || site.Water.DepthM!=0. ||
+        !std::isfinite(site.Water.BedM)) return {};
+    const auto& n=site.GroundNormal;
+    if (!(n.Z>0. && std::abs(n.X*n.X+n.Y*n.Y+n.Z*n.Z-1.)<1.e-5)) return {};
+    double area=0.,moisture=0.,exposure=0.;
+    const auto accumulate=[&](const Sample& s,double weight)
+    {
+        if (!(s.AreaM2>0 && s.Moisture>=0. && s.Moisture<=1. &&
+              s.Exposure>=0. && s.Exposure<=1. && std::isfinite(s.BaseM) &&
+              s.BaseM==s.ElevationM)) return false;
+        if (weight==1. && std::abs(s.BaseM-site.LocalM.Z)>=1.e-5) return false;
+        area+=weight*s.AreaM2;
+        moisture+=weight*s.Moisture;
+        exposure+=weight*s.Exposure;
+        return true;
+    };
+    if (!tile.VisitTriangle(site.LocalM.X,site.LocalM.Y,accumulate)) return {};
     auto result=site;
     using Origin=decltype(site.Exposure.Source);
     if (result.Drainage.Source==Origin::Missing)
-        result.Drainage={double(sample->AreaM2),Origin::Derived,RegionalVersion};
+        result.Drainage={area,Origin::Derived,RegionalVersion};
     if (result.SoilMoisture.Source==Origin::Missing)
-        result.SoilMoisture={sample->Moisture,Origin::ArtisticProxy,RegionalVersion};
+        result.SoilMoisture={std::clamp(moisture,0.,1.),Origin::ArtisticProxy,RegionalVersion};
     if (result.Exposure.Source==Origin::Missing)
-        result.Exposure={sample->Exposure,Origin::ArtisticProxy,RegionalVersion};
+        result.Exposure={std::clamp(exposure,0.,1.),Origin::ArtisticProxy,RegionalVersion};
     return result;
 }
 }
