@@ -35,3 +35,49 @@ Exit 0 indicates matching recorded observations, 2 indicates drift and 1 rejects
 **PASS** · Combined source rehearsal `69466a2` with [#51](https://github.com/Kgray44/The-Unwritten-Lands/pull/51) at `604631e`, [#50](https://github.com/Kgray44/The-Unwritten-Lands/pull/50) at `4e84ed2` and [#43](https://github.com/Kgray44/The-Unwritten-Lands/pull/43) at `9f2fef9` passed 551 current tests in 93 modules, 124 historical tests and five budget simulations.
 
 **NOT RUN** · Matched production timing, rendered equivalence during turns, packaged and network acceptance, long soak and owner acceptance. Next compare the exact retirement orders against the proposed store with the same recorded wall times. Keep stock as the fallback and keep all performance claims open.
+
+## 090 · Standalone cache trial at `68ec903`
+
+Core implemented an explicit `-MeadowReuse` trial and `-MeadowStock` control. Both use the same 48 m range, 4-add limit and 1.5 ms elapsed-time guard. The candidate keeps original populated transform arrays for at most 48 retired keys, with a 6.5 s wall-clock lifetime and 1.5 MiB shared active and retired payload cap. It releases the HISM components. No extra visibility rejection or predictive preparation is needed for a hit. These findings apply to this specific standalone trial revision.
+
+Optimization added the [cache replay](../../../Tools/Performance/Perception/TurnResidency.py) at `4ff0edc`, the visit comparison at `e3f28f9` and the [four-run reader](../../../Tools/Performance/Perception/TurnCrossover.py) at `d7a2fd3`. Use all four released logs with their own leases, Core's survey and receipt sources from `68ec903` and these offline readers. A lease with the wrong role, revision or child, a missing report or a changed control prevents the comparison. The command writes aggregate results to standard output.
+
+```text
+python -B -m Tools.Performance.Perception.TurnCrossover --revision PRIMARY_SHA --a1 A1_LOG A1_LEASE --b1 B1_LOG B1_LEASE --b2 B2_LOG B2_LEASE --a2 A2_LOG A2_LEASE
+```
+
+### What the cache actually reused
+
+**PASS** · The separate reuse and ordered-proof walk matched 108 populated returns, 8,532 plants and two bare returns against their first same-walk submissions. The cache supplied 82 batches containing 6,966 plants. This verifies repeatable inputs under reuse. It does not compare transform bits across processes.
+
+**PASS** · All 83 cache reports in that proof walk and 82 and 85 reports in the two reuse walks below agreed with independent replay. The checker requires one correctly stamped report after each update with additions, including warmup. It checks cumulative hits, plants, charged capacity and retired count in observed order. The replay assumes stable inputs and continuous permission. A discrepancy can reflect real pressure or invalidation and must be investigated before comparing costs.
+
+Peak reported array capacity was 1,382,400 bytes, plus 4,432 bytes reported for map storage. Neither value measures total process residency. The largest reported retired count at an addition was 44. The replay reached 48 between these reports. Changing the order of same-update retirements to ascending or descending key order changed no modeled decisions at 48 slots on the two earlier `88b625b` runs. At 24 slots the descending order dropped both from 46 to 44 matches. With a half budget the model matched 10 and with zero budget it matched none. These are offline sensitivities, with no change to native behavior.
+
+### Work and motion
+
+All four standalone PIE runs used the same script, camera path, 1,441 observations, 240 measured meadow updates, 48 opening populated keys, 160 populated additions, 146 populated removals, 108 populated returns, and equal counts per key. Each closed with input released. No ordered-proof observer ran in these four windows.
+
+| Run in order | Reused batches | Reused plants | Update total ms | Placement total ms | Update p95 ms | Updates over 1.5 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A1 stock | 0 | 0 | 83.473 | 47.969 | 1.536 | 16 |
+| B1 reuse | 74 | 6,145 | 57.259 | 22.957 | 1.193 | 4 |
+| B2 reuse | 82 | 6,966 | 51.298 | 20.108 | 0.997 | 2 |
+| A2 stock | 0 | 0 | 76.148 | 44.270 | 1.497 | 12 |
+
+Recorded update totals were 31.4% and 32.6% lower within the two pairs. This is a small integration sample of instrumented game-thread sections. The real-time cap changed how many tiles were processed per update. The measurements exclude rendering, async completion and diagnostic output after the update timer. They cannot establish frame-rate improvement, quiet timing or unchanged appearance.
+
+**FAIL** · Identical per-tick membership. Inventory differed on 330 ticks in the forward pair and 204 in the reverse pair. The two stock runs differed on 324 and the two reuse runs differed on 90. At the first turn, tick 362, A1 removed ten tiles and added two while B1 removed ten and added four. Do not attribute each difference to reuse.
+
+Pair only equal-length visit histories with overlapping intervals, separately for every populated key. All four histories paired without missing or ambiguous visits. Of 160 arrivals, both reuse observations came earlier than either stock observation for 11, both fell within the stock range for 138, both came later for four and seven were mixed. The two consistent delays deserve motion review.
+
+| Inspect ticks | A1 and A2 | B1 / B2 | Plants across two batches | Nearest nominal XY cell just before first reuse arrival |
+| --- | ---: | ---: | ---: | --- |
+| 608–614 | 608 | 614 / 614 | 149 | 47.895 m at 613, center 32.30° off heading |
+| 656–668 | 656 | 662 / 668 | 190 | 49.328 m at 661, center 72.17° off heading |
+
+At 60 Hz these differences span 100–200 ms of simulation time. Distance to a tile rectangle does not locate a blade or establish that the player sees a change. The command returned 2 for real drift and 1 for both reversed chronology and repeated receipts.
+
+**NOT RUN** · Rendered review at the delayed arrivals, quiet frame tails, sustained memory and pressure recovery, packaged and multiplayer qualification. Keep reuse opt-in pending those checks. For this revision use `-MeadowStock` to bypass the trial. The comparison code can be withdrawn independently. No changes to authority, saves or simulation were made by the readers.
+
+**PASS** · Final combined source rehearsal `613540a` with the same three sibling heads passed 563 current checks across 95 modules, 124 historical checks and five budget simulations. The standalone crossover used the actual Core readers as described above.
