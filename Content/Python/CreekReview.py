@@ -95,6 +95,10 @@ if bank_version is not None:
     assert bank_version in (3,4,5,6,7) and not player_launched()
     gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("new_world_version",bank_version)
 drainage_views="-DrainageViews" in args
+river_film="-WatershedFilm" in args
+if river_film:
+    assert drainage_views and "-OutletSaved" in args and "-fps=24" in args and "-RenderOffscreen" in args
+river_frame=0
 survey_seed=next((int(s.split("=")[1]) for s in args.split() if s.startswith("-DrainageSeed=")),None)
 if survey_seed is not None:
     assert drainage_views and not player_launched()
@@ -194,7 +198,7 @@ def tick(dt):
     global tide,jet,freeze,phase
     global blends,settings,lace_default,lace_frame
     global dry_flux,flow_sections,dry_jet,tidal_points,spray_frame
-    global survey
+    global survey,river_frame
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(token)
@@ -381,6 +385,28 @@ def tick(dt):
                            if max(slope[i:i+8])<.12 and max(slope[:i])>.18),len(slope)//2)
                 views=[(k,high) for high in (True,False)
                        for k in (max(2,edge-18),edge,min(edge+19,len(choices)-6))]
+                if river_film:
+                    # Integrate the signed current on actual wet triangles.
+                    # Compare consecutive reaches instead of isolated peaks.
+                    flows=cross_sections(island,choices,2.)
+                    n=len(flows)//5
+                    assert n>3
+                    bands=[sum(flows[j*n:(j+1)*n])/n for j in range(5)]
+                    tide=next(c for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                              if c.get_name()=="Tide").get_material(0)
+                    rate=tide.get_vector_parameter_value("RiverJet").b
+                    film=next(c.get_material(0) for c in island.get_components_by_class(u.ProceduralMeshComponent)
+                        if isinstance(c.get_material(0),u.MaterialInstanceDynamic)
+                        and c.get_material(0).get_editor_property("parent")==island.get_editor_property("creek_material"))
+                    scale=film.get_scalar_parameter_value("Drift")
+                    u.log(f"GENESIS_REACHES sections={len(flows)} bands={bands} outlet={rate:.6f} drift={scale:.4f}")
+                    assert abs(film.get_vector_parameter_value("RiverJet").b-rate)<1.e-5
+                    if "-CalmCreek" in args:
+                        assert abs(rate-.22997)<.0001 and abs(scale-1.)<.0001
+                    else:
+                        assert bands[4]>bands[0]*1.08 and abs(rate-.39502)<.0002 and abs(scale-1.8)<.0001
+                    k=max(range(4,len(slope)-8),key=lambda i:sum(slope[i:i+6]))
+                    views=[(k,False),(min(edge+18,len(choices)-6),False)]
                 anchor=choices
                 pc.toggle_clean_view()
                 stage=71
@@ -781,12 +807,20 @@ def tick(dt):
             lens.set_world_location_and_rotation(eye,u.MathLibrary.find_look_at_rotation(eye,aim),False,True)
             u.log(f"GENESIS_DRAINAGE view={k} high={int(high)} eye={eye} aim={aim}")
             start=now
+            river_frame=0
             stage=72
-        elif stage==72 and t>2.25:
+        elif stage==72 and river_film and t>1.:
+            assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
+            send("Shot")
+            river_frame+=1
+            if river_frame==60:
+                start=now
+                stage=73
+        elif stage==72 and not river_film and t>2.25:
             assert (gs.get_player_camera_manager(world,0).get_camera_location()-eye).length()<1.
             send("Shot")
             stage=73
-        elif stage==73 and t>2.75:
+        elif stage==73 and t>(.25 if river_film else 2.75):
             stage=71
         elif stage==41 and pullback:
             if not footfalls:
