@@ -103,6 +103,7 @@ public:
     FString Notice;
     bool Inspect=true;
     bool Previewing() const;
+    TOptional<Ingenuity::Switchboard> Draft;
 private:
     float NoticeLeft=0.f;
     TArray<uint8> Checkpoint;

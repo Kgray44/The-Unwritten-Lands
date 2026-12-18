@@ -2,6 +2,7 @@
 from pathlib import Path
 import math
 import re
+import struct
 import sys
 
 
@@ -77,11 +78,42 @@ def audit(text):
         require(free["unloaded"] == 1 and free["gen_W"] == 0 and free["rad_s"] > 0 and
                 free["cell_J"] < events["Parallel"]["cell_J"] and free["b_W"] > 0, "clutch")
         require(events["Running"]["gen_W"] > 0 and events["Running"]["unloaded"] == 0, "recouple")
+        require("INGENUITY board Patch layout=1 " in text and "INGENUITY board Harness layout=2 " in text,
+                "preview modified the active circuit")
         require(699.5 <= events["Float"]["upper_L"] <= 700 and events["Float"]["gate"] == 0 and
                 events["Float"]["float"] == 1, "float")
     return events
 
 
+def captures(root, stills, motion):
+    # A motion frame and a named still may refer to the same screen.
+    # Unreal accepts at most one screenshot request per frame.
+    files = {p.stem:p for p in root.rglob("*.png")}
+    sequences = list(range(20,1053,2))+list(range(1300,1981,2))
+    if motion:
+        missing = [i for i in sequences if f"Sequence-{i:03}" not in files]
+        if missing:
+            raise ValueError(f"Missing {len(missing)} frame(s) starting at {missing[0]}")
+    if stills:
+        even = {"Top":510, "Stall":944, "200":200, "230":230, "260":260}
+        expected = ("Preview Build 185 200 215 230 245 260 Lift Top Charge Lamp Pump Saw Stall LowGear "
+                    "Single Patch Series Harness Parallel Trip Free Running Float")
+        for key in expected.split():
+            stem = f"Sequence-{even[key]:03}" if motion and key in even else "Rig-"+key
+            if stem not in files:
+                raise ValueError(f"Missing still {stem}")
+    for stem,path in files.items():
+        if not stem.startswith(("Rig-","Sequence-")):
+            continue
+        with path.open("rb") as stream:
+            hdr = stream.read(24)
+        if hdr[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II",hdr[16:]) != (1280,720):
+            raise ValueError(f"Unexpected image {path.name}")
+    print("PASS Entry image headers and requested coverage",len(files), "images")
+
+
 if __name__ == "__main__":
     events = audit(Path(sys.argv[1]).read_text(encoding="utf-8-sig", errors="replace"))
+    if len(sys.argv)>2:
+        captures(Path(sys.argv[2]),"stills" in sys.argv,"motion" in sys.argv)
     print("PASS Entry, fixed step, finite stores, hidden readers and", len(events), "ordered checkpoints")

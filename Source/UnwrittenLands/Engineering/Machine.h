@@ -4,6 +4,7 @@
 #include "Hydraulics.h"
 #include "Power.h"
 #include "Distribution.h"
+#include "Switchboard.h"
 #include "Transmission.h"
 #include "Reciprocator.h"
 
@@ -71,6 +72,16 @@ struct Machine
         Speed=0.;
         Meter={};
     }
+    bool Connect(const Switchboard& Board)
+    {
+        if (Parts!=4 || Debt>=Step) return false;
+        const auto Topology=Board.Resolve();
+        if (!Topology) return false;
+        if (Mode!=Charge) { Stop(); Mode=Charge; }
+        Circuit=*Topology;
+        Meter={};
+        return true;
+    }
     bool Command(Action A)
     {
         if (Debt>=Step) return false; // resolve earlier work before changing topology
@@ -117,9 +128,7 @@ struct Machine
             if (Parts<4) return false;
             // Moving the selector into generator service brakes the old
             // drive. Rewiring the load alone does not arrest the shaft.
-            if (Mode!=Charge) { Stop(); Mode=Charge; }
-            Circuit=Circuit==Wiring::Fault ? Wiring::Off : Wiring(int(Circuit)+1);
-            break;
+            return Connect(Switchboard::From(Circuit==Wiring::Fault ? Wiring::Off : Wiring(int(Circuit)+1)));
         case Action::Clutch:
             if (Parts<3) return false;
             Stop(); // synchronizing brake accounts for the old reflected mass

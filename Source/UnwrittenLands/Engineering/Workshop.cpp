@@ -84,6 +84,45 @@ bool AIngenuityPlayer::InputKey(const FInputKeyEventArgs& Params)
     if (!Bench || Params.Event!=IE_Pressed) return Super::InputKey(Params);
     NoticeLeft=1.5f;
     const FKey K=Params.Key;
+    if (K==EKeys::B && Bench->Read().Parts==4)
+    {
+        Inspect=true;
+        if (Draft) Draft.Reset();
+        else Draft=Ingenuity::Switchboard::From(Bench->Read().Circuit);
+        Notice.Reset();
+        return true;
+    }
+    if (Draft)
+    {
+        const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six};
+        for (int I=0;I<6;++I)
+            if (K==Keys[I])
+            {
+                Notice=Draft->Pick(I+1) ? TEXT("") : TEXT("Terminal busy or incompatible.");
+                return true;
+            }
+        if (K==EKeys::BackSpace) { Draft->Undo(); Notice.Reset(); }
+        else if (K==EKeys::Delete) { Draft=Ingenuity::Switchboard{}; Notice.Reset(); }
+        else if (K==EKeys::Escape || K==EKeys::SpaceBar)
+        {
+            Draft.Reset();
+            if (K==EKeys::SpaceBar) Bench->Operate(Action::Brake);
+        }
+        else if (K==EKeys::Enter)
+        {
+            if (GetNetMode()==NM_Standalone && Bench->HasAuthority() && Bench->Revision<MAX_uint64 &&
+                Bench->Rig.Connect(*Draft))
+            {
+                ++Bench->Revision;
+                Bench->UpdateSchedule();
+                Draft.Reset();
+                Notice=TEXT("Harness fitted.");
+            }
+            else Notice=TEXT("Finish the circuit or clear it.");
+        }
+        else return Super::InputKey(Params);
+        return true;
+    }
     TOptional<Action> Op;
     if (K==EKeys::Enter) Op=Action::Snap;
     else if (K==EKeys::BackSpace) Op=Action::Remove;
@@ -217,7 +256,7 @@ void AIngenuityPlayer::Review()
                 if (A.Rows[I].Value!=B.Rows[I].Value) Failed=true;
         }
     }
-    if (((Frame>=20 && Frame<=1052) || (Frame>=1300 && Frame<=1850)) && Frame%2==0 &&
+    if (((Frame>=20 && Frame<=1052) || (Frame>=1300 && Frame<=1980)) && Frame%2==0 &&
         FParse::Param(FCommandLine::Get(),TEXT("IngenuityMotion")) &&
         !FScreenshotRequest::IsScreenshotRequested())
     {
@@ -341,13 +380,31 @@ void AIngenuityPlayer::Review()
         if (!M.FloatStop || M.Circuit!=Ingenuity::Wiring::Single || M.Meter.Board.A.LampJ<=0. ||
             M.Meter.Board.B.LampJ!=0.) Failed=true;
         break;
-    case 1380: Tap(EKeys::C); break;
+    case 1380:
+        Tap(EKeys::B);
+        Tap(EKeys::BackSpace); // keep feed to lamp A, detach its return
+        Tap(EKeys::Enter);
+        if (!Draft || M.Circuit!=Ingenuity::Wiring::Single) Failed=true;
+        Tap(EKeys::Four); Tap(EKeys::Five);
+        Tap(EKeys::Six); Tap(EKeys::Two);
+        break;
+    case 1401:
+        if (!Draft || Draft->Resolve()!=Ingenuity::Wiring::Series) Failed=true;
+        Capture(TEXT("Patch"));
+        break;
+    case 1420: Tap(EKeys::Enter); break;
     case 1451:
         Capture(TEXT("Series"));
         if (M.Circuit!=Ingenuity::Wiring::Series || M.Meter.Board.A.LampJ<=0. ||
             M.Meter.Board.A.LampJ!=M.Meter.Board.B.LampJ) Failed=true;
         break;
-    case 1460: Tap(EKeys::C); break;
+    case 1460:
+        Tap(EKeys::B); Tap(EKeys::Delete);
+        for (const FKey& Key : {EKeys::One,EKeys::Three,EKeys::Four,EKeys::Two,
+                EKeys::One,EKeys::Five,EKeys::Six,EKeys::Two}) Tap(Key);
+        break;
+    case 1481: Capture(TEXT("Harness")); break;
+    case 1490: Tap(EKeys::Enter); break;
     case 1541:
         Capture(TEXT("Parallel"));
         if (M.Circuit!=Ingenuity::Wiring::Parallel || M.Meter.Board.B.LampJ/M.Step<35.) Failed=true;
@@ -370,16 +427,21 @@ void AIngenuityPlayer::Review()
             M.Cell.StoredJ>=SavedCircuitJ || M.Meter.Board.B.LampJ<=0.) Failed=true;
         break;
     case 1670: Tap(EKeys::X); break;
-    case 1690: Tap(EKeys::E); Tap(EKeys::E); break;
-    case 1790: Tap(EKeys::Q); Tap(EKeys::Q); break;
+    case 1690: Tap(EKeys::E); break;
+    case 1790: Tap(EKeys::Q); break;
     case 1841: Capture(TEXT("Running")); break;
     case 1981:
         Capture(TEXT("Float"));
         if (M.Gate || !M.LowWater() || M.Tanks.UpperM3<.6995) Failed=true;
         Tap(EKeys::Up);
         if (M.Gate) Failed=true;
-        UE_LOG(LogTemp,Display,TEXT("INGENUITY route %s"),Failed ? TEXT("FAIL") : TEXT("PASS"));
-        FPlatformMisc::RequestExitWithStatus(false,Failed ? 1 : 0);
+        break;
+    default:
+        if (Frame>=1986 && !FScreenshotRequest::IsScreenshotRequested())
+        {
+            UE_LOG(LogTemp,Display,TEXT("INGENUITY route %s"),Failed ? TEXT("FAIL") : TEXT("PASS"));
+            FPlatformMisc::RequestExitWithStatus(false,Failed ? 1 : 0);
+        }
         break;
     }
 }
@@ -420,6 +482,60 @@ void AIngenuityPanel::DrawHUD()
     Row(TEXT("M I L L W O R K S"),Gold,1.25f);
     Row(TEXT("INGENUITY   /   FINITE WATER   /   SOLO"),Muted,.88f);
     Y+=6*S;
+    if (PC->Draft)
+    {
+        const auto& Board=*PC->Draft;
+        const auto Circuit=Board.Resolve();
+        Row(TEXT("LANTERN SWITCHBOARD   /   24 V"),Sea);
+        Row(FString::Printf(TEXT("Running    %s"),Ingenuity::ServiceLabel(M)),Ink);
+        Row(FString::Printf(TEXT("Preview    %s"),Circuit ? Ingenuity::WiringLabel(*Circuit) :
+            TEXT("Incomplete")),Gold);
+        Y+=16*S;
+        // Independent drawing of the draft. The connected load stays on
+        // the old harness until Enter commits all terminals together.
+        const float PinX[]={0,36,274,90,220,90,220};
+        const float PinY[]={0,18,18,88,88,164,164};
+        auto Lead=[&](float X1,float Y1,float X2,float Y2,FLinearColor C,float Width=2.f)
+        {
+            DrawLine(X+X1*S,Y+Y1*S,X+X2*S,Y+Y2*S,C,Width*S);
+        };
+        for (const auto& Cable : Board.Cables())
+        {
+            const int A=Cable.From,B=Cable.To;
+            const FLinearColor C=A==1 ? Gold : A==2 ? Sea : Ink;
+            if (A<=2 && B>2)
+            {
+                Lead(PinX[A],PinY[A],PinX[A],PinY[B],C);
+                Lead(PinX[A],PinY[B],PinX[B],PinY[B],C);
+            }
+            else Lead(PinX[A],PinY[A],PinX[B],PinY[B],C);
+        }
+        for (int I=1;I<=6;++I)
+        {
+            const float PX=X+PinX[I]*S,PY=Y+PinY[I]*S;
+            DrawRect(I==Board.Focus() ? Gold : Board.Free(I) ? Ink : Sea,PX-11*S,PY-11*S,22*S,22*S);
+            DrawText(FString::FromInt(I),Night,PX-5*S,PY-9*S,GEngine->GetMediumFont(),S,false);
+        }
+        for (int I=0;I<3;++I)
+        {
+            const float PY=Y+PinY[1+2*I]*S;
+            DrawRect(Track,X+115*S,PY-13*S,80*S,26*S);
+            DrawText(I==0 ? TEXT("+ 24 V -") : I==1 ? TEXT("Lamp A") : TEXT("Lamp B"),
+                Ink,X+126*S,PY-9*S,GEngine->GetMediumFont(),S,false);
+        }
+        Y+=195*S;
+        Row(PC->Notice.IsEmpty() ? TEXT("1–6   Select two studs per lead") : PC->Notice,Gold);
+        Row(TEXT("Backspace   Undo      Del   Clear"),Ink);
+        Row(TEXT("Enter   Fit harness      B   Cancel"),Ink);
+        Y+=12*S;
+        Row(TEXT("WIRING GUIDE"),Sea);
+        Row(TEXT("Single A     1–3    4–2"),Ink);
+        Row(TEXT("Series         1–3    4–5    6–2"),Ink);
+        Row(TEXT("Parallel       1–3    4–2    1–5    6–2"),Ink);
+        Row(TEXT("1–2 trips protection. Clear to reset."),Gold,.92f);
+        Row(TEXT("No leads opens the lamp switch."),Muted,.93f);
+        return;
+    }
     if (M.Parts<4)
     {
         Row(FString::Printf(TEXT("%d / 4    %s"),M.Parts,NextPart[M.Parts]),Sea);
@@ -434,7 +550,7 @@ void AIngenuityPanel::DrawHUD()
             const auto& A=Ingenuity::Ports[Edge[0]-1];
             const auto& B=Ingenuity::Ports[Edge[1]-1];
             const int Stage=FMath::Max(int(A.Owner),int(B.Owner));
-            if (Stage>M.Parts+1) continue;
+            if (Stage>M.Parts+1 || (M.Parts==3 && Stage<3)) continue;
             Row(FString::Printf(TEXT("%02d    %s   >   %s"),A.Id,
                 UTF8_TO_TCHAR(A.Label),UTF8_TO_TCHAR(B.Label)),Stage>M.Parts ? Gold : Ink,.93f);
         }
@@ -459,7 +575,7 @@ void AIngenuityPanel::DrawHUD()
         Row(TEXT("Tab   Load      X   Clutch      C   Circuit"),Ink);
         Row(TEXT("F   Float stop      Space   Brake"),Ink);
         Row(TEXT("K / L   Save / recall     Q / E   Orbit"),Ink);
-        Row(TEXT("Backspace   Pack       I   Hide"),Ink);
+        Row(TEXT("B   Wire lamps    Backspace   Pack    I   Hide"),Ink,.9f);
     }
     Y+=7*S;
     Row(FString::Printf(TEXT("%s    %d:1    Gate %d%%"),Ingenuity::ServiceLabel(M),M.Ratio,M.Gate*25),Gold,1.03f);

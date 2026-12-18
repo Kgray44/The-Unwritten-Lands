@@ -142,8 +142,11 @@ void AIngenuityBench::Tick(float Seconds)
         UpdateSchedule();
         return;
     }
-    WindMps=-1.;
-    if (Rig.Wind && IsValid(Site) && Site->Ready && Site->GetWorld()==GetWorld())
+    // Match the instrument and yaw to the most recent committed fixed
+    // step, including when a render frame advances no simulation time.
+    const bool Stepping=Rig.Debt+Seconds+1.e-12>=Rig.Step;
+    if (Stepping || !Rig.Wind) WindMps=-1.;
+    if (Stepping && Rig.Wind && IsValid(Site) && Site->Ready && Site->GetWorld()==GetWorld())
     {
         const auto Sample=Confluence::At(*Site,GetActorLocation());
         if (Sample.Body!=Confluence::EBody::Outside && (!SampleWorld.IsValid() || SampleWorld==Sample.World))
@@ -304,16 +307,23 @@ void AIngenuityBench::MakeParts()
     Groups[Stage].Add(Frame.FinishOn(GetRootComponent(),Finish));
     FloatArm=Piece({-56.,-146.,240.},{6.,18.,5.},Red);
     Piece({0,-126,150},{12,12,22},Brass,true,AlongY);
+    // Lever slides in the iron guide. The fork and gate stem are fixed
+    // to the guide below the inlet, outside the swept paddle radius.
+    Piece({-18,-128,150},{8,8,39},Brass,true,AlongX);
+    Piece({-36,-128,141},{8,8,49},Iron,true);
+    for (double Z : {118.,163.}) Piece({-36.,-128.,Z},{12.,12.,4.},Brass,true);
     GateHandle=Pivot({-60,-128,124});
     // Cylinder length is local Z before the roll onto the Y axis.
     Piece({0,0,0},{5,5,30},Red,true,AlongY,GateHandle);
     Piece({12,0,0},{4,4,25},Brass,true,AlongX,GateHandle);
+    Piece({24.,0.,0.},{11.,11.,6.},Brass,true,FRotator::ZeroRotator,GateHandle);
 
     Stage=2;
     Piece({30,-65,55},{20,22,106},Wood);
     Piece({0,-65,105},{15,15,94},Iron,true,AlongX);
     Piece({0,-120,109},{12,12,82},Brass,true);
-    Stream=Piece({-9,-120,109},{3,11,82},Water);
+    Piece({-6,-116,146},{16,15,4},Brass);
+    Stream=Piece({-9,-111,107},{3,11,78},Water);
     for (int I=0;I<10;++I)
         Spray.Add(Piece({-13.,-120.,74.},{1.5,1.5,4.},I%4 ? Water : Linen,true));
     Piece({16,-114,65},{48,15,6},Brass);
@@ -521,7 +531,7 @@ void AIngenuityBench::Present()
     Column(Line,54.+100.*Rig.Height,161.-100.*Rig.Height);
     Stream->SetVisibility(Rig.Parts>=2 && Rig.Meter.Water.FlowM3s>0.);
     if (Rig.Meter.Water.FlowM3s>0.)
-        Stream->SetRelativeScale3D({.03,.11*FMath::Sqrt(Rig.Meter.Water.FlowM3s/.025),.82});
+        Stream->SetRelativeScale3D({.03,.11*FMath::Sqrt(Rig.Meter.Water.FlowM3s/.025),.78});
     // Advect the spray by measured throughput. A stalled wheel can still
     // spill water. Closing the gate stops the stream even if the shaft coasts.
     const double Flow=FMath::Clamp(Rig.Meter.Water.FlowM3s/.025,0.,1.);
@@ -531,7 +541,7 @@ void AIngenuityBench::Present()
         Spray[I]->SetVisibility(Splash);
         if (!Splash) continue;
         const double T=FMath::Frac((1.-Rig.Tanks.UpperM3)*210.+.371*I);
-        Spray[I]->SetRelativeLocation({-10.-T*(8.+I),-120.+(I%3-1)*11.*T,
+        Spray[I]->SetRelativeLocation({-10.-T*(8.+I),-112.+(I%3-1)*11.*T,
             71.+(62.+3.*I)*Flow*T*(1.-T)});
     }
     PumpIndicator->SetVisibility(Rig.Parts==4 && Rig.Meter.Return.FlowM3s<0.);
