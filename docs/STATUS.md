@@ -1,6 +1,6 @@
 # Genesis delivery log
 
-## Windward wildlife · 18 December 2026
+## Windward 101 · Wildlife · 18 December 2026
 
 ### WHAT YOU WILL NOTICE IN THE GAME
 
@@ -13,7 +13,11 @@
 - PASS UE 5.9 Development Editor 31755b86, module D2D792C7. Expedition-Return-A exposed the loss of all seven thrush sites when a decorative creek pebble batch shared the boulder mesh. Expedition-Return-B used queryable outcrops. A disposable copy of the 099 packaged waymark loaded, a different island was generated and the original was restored. Windward 84a44bd3 retained all 33 site locations and directions across all three visits. The position error was 0.000 cm at logged precision. Both copies of the 099 save remained byte-identical.
 - PASS MeadowWalk-EditorStockA and MeadowWalk-EditorLivingA on c3d798a5, same runtime. Run Tools/MeadowWalk.py with Stock or Living and a fresh letter per profile through the shared lease. Both 1280 × 720 sessions matched all 271 movement records over 25.68 m, with 178 original frames each. Rabbit visible in frames 74–87, clearest at 84–85. Alarm at 5.583 simulation seconds, clear at 8.583. Other species were hard to identify from this walk. No packaged, paired, night or rain coverage from this comparison.
 - F100 and O100 recommend keeping the change. Survey 8.915 ms once. The timed presentation section averaged 1.302 ms over 265 reported frames, peak 3.593 ms. A separate return reached 14.432 ms, including 14.264 ms on surfaces. These fixed-step captures do not measure full frame rate or GPU time.
-- FAIL request 100 before cook. The isolated non-unity editor compile required GameStateBase.h in WildPresentation.cpp. Its inactive receipt-only slot was retired. The runtime source diff for 101 at c7d3edb5 adds the direct include only. F101 and O101 accepted the earlier editor comparison with this qualification. PASS non-unity editor compile for 101. Packaged verification pending. Keep 099 available. The Development switch -NoLivingWilds disables the host census.
+- FAIL request 100 before cook. The isolated non-unity editor compile required GameStateBase.h in WildPresentation.cpp. Its inactive receipt-only slot was retired. The runtime source diff for 101 at c7d3edb5 adds the direct include only. F101 and O101 accepted the earlier editor comparison with this qualification. PASS non-unity editor compile for 101. PASS Windows Development 101 [c7d3edb5](https://github.com/Kgray44/The-Unwritten-Lands/commit/c7d3edb5c1c7f73d97a0ef144987ccd9197be4d1). Play selects 101. Keep 099 for rollback. The Development switch -NoLivingWilds disables the host census.
+
+- PASS Windows 101 stock launch. Request, receipt, verification and publication match. The game walked 16.84 m on Windward 84a44bd3 with Wren, Free Gaze and Field Camera available, all six wildlife kinds and 33 surveyed groups. The first smoke test recorded a 253.790 ms presentation spike at frame 46, including 253.656 ms in the surface timer with no group creation. Cause unresolved.
+- PASS MeadowWalk-CookStockA and MeadowWalk-CookLivingA on 099 and 101 with default features and isolated profiles. Use Tools/MeadowWalk.py Stock A --cook 99 and Living A --cook 101 with a fresh trial letter. The V and W walk covered 25.68 m. All 271 movement records and 178 shot command timings matched per arm. The 1280 × 720 originals at frame 84 show the rabbit low on the right in 101. Local evidence names are Windward101-Cook.html and Meadow101-CookLiving.mp4. Habitat positions and directions matched the 33 editor sites. The rabbit reacted at 5.583 s and relaxed at 8.583 s. The timed presentation work averaged 1.627 ms over 265 samples and peaked at 8.829 ms on this second run. These fixed-step captures do not establish live FPS or resolve the first-run spike.
+- NOT RUN in packaged play during this comparison — save return, journal entry, animal autofocus and multiplayer. The editor waymark result above remains separate.
 
 ### Continuing development
 
