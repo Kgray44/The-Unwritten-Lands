@@ -5,10 +5,11 @@
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Text/STextBlock.h"
 
-void SWayfinderMenu::Construct(const FArguments&, TSharedRef<FWayfinderSession> InSession)
+void SWayfinderMenu::Construct(const FArguments&, TSharedRef<FWayfinderSession> InSession, bool Direct)
 {
     Session = InSession;
-    Show(EFieldPage::Home);
+    DirectActions=Direct;
+    Show(Direct ? EFieldPage::Actions : EFieldPage::Home);
     if (!Session->Preferences->Options.ReducedMotion && Session->HUD->RevealSeconds > 0.f)
     {
         SetRenderOpacity(.35f);
@@ -18,7 +19,7 @@ void SWayfinderMenu::Construct(const FArguments&, TSharedRef<FWayfinderSession> 
 
 void SWayfinderMenu::Add(FString Label, TFunction<void()> Action, FString Value)
 {
-    Rows.Add({MoveTemp(Label), MoveTemp(Value), MoveTemp(Action), nullptr});
+    Rows.Add({MoveTemp(Label), MoveTemp(Value), MoveTemp(Action), nullptr, {}, nullptr});
 }
 
 void SWayfinderMenu::Choice(FString Label, TFunction<void(int32)> Change, FString Value)
@@ -72,6 +73,10 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     Detail.Reset();
     Kicker = TEXT("WINDWARD     /     ") + Session->SessionLabel();
     BuildPage();
+    HasRowHints=Rows.ContainsByPredicate([](const FFieldRow& Row){ return !Row.Hint.IsEmpty() || !!Row.Check; });
+    // Never inherit the index of an unrelated action as consent.
+    if (Page==EFieldPage::Actions && Rows.ContainsByPredicate([](const FFieldRow& Row){return Row.RequiresConsent;}))
+        Preferred=Rows.Num()-1;
     Focus = INDEX_NONE;
     Compose();
     Building = false;
@@ -120,7 +125,7 @@ void SWayfinderMenu::Settings()
     });
     if (Session->Preferences->CanWrite)
         Add(TEXT("Apply"), [this]{
-            if (Session->Preferences->Apply(Draft)) Back();
+            if (Session->Preferences->Apply(Draft)) SavedSettings();
             else { SaveError = TEXT("Could not write your preferences. Previous settings remain active."); Show(Page, Focus); }
         });
     else Detail = TEXT("Unknown or damaged settings. File preserved. Defaults are in use.");
@@ -132,6 +137,11 @@ void SWayfinderMenu::BuildPage()
 {
     switch (Page)
     {
+    case EFieldPage::Actions:
+    case EFieldPage::Invite:
+    case EFieldPage::Equipment:
+        ActionsPage();
+        break;
     case EFieldPage::Home:
     {
         Title = TEXT("Unwritten Lands");
@@ -147,19 +157,28 @@ void SWayfinderMenu::BuildPage()
         else Add(TEXT("Continue Journey"), nullptr, Solo ? TEXT("No saves") : Unavailable);
         if (Solo) Add(TEXT("Begin New Journey"), [this]{ RunVisit(EWayfinderVisit::New); });
         else Add(TEXT("Begin New Journey"), nullptr, Unavailable);
-        Add(TEXT("Journey Together"), [this]{ Show(EFieldPage::Together); }, TEXT("Session"));
+        Rows.Last().Hint=TEXT("Start a fresh island. Your earlier waymarks will still be in the Journal.");
+        Add(TEXT("Journey Together"), [this]{ Show(EFieldPage::Together); }, Session->SessionLabel());
+        OfferActions();
         Add(TEXT("The Explorer’s Journal"), [this]{ Show(EFieldPage::Journal); });
+        Rows.Last().Hint=TEXT("Revisit a saved island, read your notes or browse your photographs.");
         if (Ready && Session->Lens.IsValid())
+        {
             Add(TEXT("Through the Lens"), [this]{
                 Session->HUD->Viewfinder(true);
                 Feedback.Reset();
                 Show(EFieldPage::Lens);
             });
+            Rows.Last().Hint=AHorizonController::FieldTrial()
+                ? FString::Printf(TEXT("Frame a still here or press %s while exploring to equip the field camera."),*Session->PC->KeyLabel(EKeys::C))
+                : TEXT("Compose a photograph with focus, aperture and exposure controls.");
+        }
         Add(TEXT("Settings"), [this]{
             Draft = Session->Preferences->Options;
             SaveError.Reset();
             Show(EFieldPage::Settings);
         });
+        Rows.Last().Hint=TEXT("Adjust the soundscape, picture, camera movement, controls and accessibility.");
         if (Session->PC->GetWorld()->WorldType == EWorldType::Game)
             Add(TEXT("Exit"), [this]{
                 Ask(Session->PC->GetNetMode() == NM_ListenServer
@@ -174,13 +193,19 @@ void SWayfinderMenu::BuildPage()
             : Solo && !HasSave ? FString::Printf(TEXT("Press %s on dry ground to save your first waymark."),*Session->PC->KeyLabel(EKeys::K))
             : Solo ? TEXT("Save a waymark before leaving to remember this spot.")
             : TEXT("The world keeps moving. Waymarks are available in solo play.");
+        if (Ready && !Showcase && Session->FrontDoor &&
+            AHorizonController::Bindings().ContainsByPredicate([](const FExplorerKey& Key){return Key.Original==EKeys::E;}))
+            Rows[0].Hint=FString::Printf(TEXT("Once ashore, press %s for Field actions or %s for your field guide."),
+                *Session->PC->KeyLabel(EKeys::E),*Session->PC->KeyLabel(EKeys::H));
         break;
     }
     case EFieldPage::Journal:
     {
         Title = TEXT("Explorer’s Journal");
         Add(TEXT("Field notes"), [this]{ NotesOffset = 0; Show(EFieldPage::Notes); }, TEXT("Private"));
-        Add(TEXT("Photographs"), [this]{ PrintOffset = 0; Show(EFieldPage::Album); }, TEXT("Local"));
+        Rows.Last().Hint=TEXT("Write about a place you found or revisit an earlier entry. Your notes stay on this device.");
+        Add(TEXT("Photographs"), [this]{ ScanPhotographs=true; PrintOffset=0; Show(EFieldPage::Album); }, TEXT("Local"));
+        Rows.Last().Hint=TEXT("Browse photographs, keep favorites, organize albums or export a clean image.");
         Detail = TEXT("Waymarks are available in ordinary solo play.");
         if (Session->Solo())
         {
@@ -194,14 +219,18 @@ void SWayfinderMenu::BuildPage()
                 : TEXT("Newest first, in UTC. Compatibility is checked on arrival. Earlier waymarks stay intact.");
             const auto Walker = Session->PC->LocalWalkState();
             if (Walker.bCanSave || Walker.CooldownSeconds > 0.f)
+            {
                 Add(TEXT("Save this spot"), [this]{ RunVisit(EWayfinderVisit::Save); }, TEXT("Dry ground"));
+                Rows.Last().Hint=TEXT("Leave a waymark here. Earlier waymarks and their islands stay in the Journal.");
+            }
             else Add(TEXT("Save this spot"), nullptr, TEXT("Find dry ground"));
             for (int32 I = 0; I < FMath::Min(4, Saved.Num()); ++I)
             {
                 const auto& Entry = Saved[I];
-                Add(Entry.SavedUtc.GetTicks() ? Entry.SavedUtc.ToString(TEXT("%Y-%m-%d   %H:%M"))
+                Add(Entry.SavedUtc.GetTicks() ? Entry.SavedUtc.ToString(TEXT("%Y-%m-%d   %H:%M:%S"))
                     : TEXT("Undated waymark"), [this, Slot=Entry.SlotId]{ RunVisit(EWayfinderVisit::Selected, Slot); },
                     Entry.Number == 1 ? TEXT("Latest") : FString::Printf(TEXT("No. %d"), Entry.Number));
+                Rows.Last().Hint=TEXT("Return to this waymark. Times are in UTC. Save your current position before leaving.");
             }
             if (Offset) Add(TEXT("Newer waymarks"), [this]{ Offset -= 4; Show(Page,2); });
             if (Saved.Num() > 4) Add(TEXT("Older waymarks"), [this]{ Offset += 4; Show(Page,2); });
@@ -240,11 +269,14 @@ void SWayfinderMenu::BuildPage()
         Title = TEXT("Journey Together");
         const auto* State = Session->PC->GetWorld()->GetGameState();
         Detail = Session->PC->GetNetMode() == NM_Standalone
-            ? TEXT("Solo journey. Shared play is tested in local editor sessions. Hosting and joining here are unavailable.")
+            ? TEXT("You are exploring solo. Hosting and joining from this book are unavailable.")
             : Session->IsReady() ? TEXT("Landed. Only the host can change the weather.")
                                  : TEXT("Waiting for the host and a safe landing.");
-        if (State && Session->PC->GetNetMode() != NM_Standalone)
+        if (State)
             Add(TEXT("Players in this world"), nullptr, FString::FromInt(State->PlayerArray.Num()));
+        OfferActions();
+        if (Session->FrontDoor && Session->IsReady() && Session->PC->GetNetMode()==NM_Standalone)
+            Add(TEXT("Enter Windward"),[this]{ Session->HUD->CloseFieldMenu(); },TEXT("Solo"));
         Add(TEXT("Back"), [this]{ Back(); });
         break;
     }
@@ -291,9 +323,11 @@ void SWayfinderMenu::RunVisit(EWayfinderVisit Operation, FString Slot)
         Start();
         return;
     }
+    const FString DestinationLabel=Operation==EWayfinderVisit::Selected && Rows.IsValidIndex(Focus)
+        ? TEXT("Travel to ")+Rows[Focus].Label+TEXT(" UTC?") : FString(TEXT("Return to your latest waymark?"));
     Ask(Operation == EWayfinderVisit::New
         ? TEXT("Create an island and save its arrival? This visit will end. Earlier waymarks stay intact.")
-        : TEXT("Travel to this waymark? Your current position will not be saved."), Operation == EWayfinderVisit::New
+        : DestinationLabel+TEXT(" Your current position will not be saved."), Operation == EWayfinderVisit::New
         ? TEXT("Begin New Journey") : TEXT("Travel"), Start);
 }
 
@@ -334,6 +368,21 @@ void SWayfinderMenu::Back()
         BindingGroup.Reset();
         BindingNote.Reset();
         Show(Page, GroupRow);
+        return;
+    }
+    if (Page == EFieldPage::Invite || Page == EFieldPage::Equipment)
+    {
+        Show(EFieldPage::Actions,ActionRow);
+        return;
+    }
+    if (Page == EFieldPage::Actions)
+    {
+        if (DirectActions) Session->HUD->CloseFieldMenu();
+        else
+        {
+            Session->HUD->SetActionBook(false);
+            Show(ActionParent,ParentRow);
+        }
         return;
     }
     if (Page == EFieldPage::Camera && GazePage)
@@ -408,6 +457,7 @@ void SWayfinderMenu::FocusRow(int32 Index)
     const auto* HUD = Session->HUD.Get();
     if (!HUD) return;
     Focus = Index;
+    if (HasRowHints) ActionHint();
     for (int32 I = 0; I < Rows.Num(); ++I)
     {
         Markers[I]->SetText(I == Focus ? FText::FromString(TEXT("◆")) : FText::GetEmpty());

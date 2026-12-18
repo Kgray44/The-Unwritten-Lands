@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "ExplorerExpression.h"
 #include "ExplorerHands.generated.h"
 
 class ACharacter;
@@ -18,6 +19,27 @@ class UExplorerHands : public UActorComponent
 
 public:
     UExplorerHands();
+
+    // Local availability for Wayfinder. An empty reason permits a request.
+    // Authority checks again at dispatch, consent and throughout the action.
+    UFUNCTION(BlueprintPure, Category="Expression")
+    FText GestureIssue(EExplorerGesture Gesture) const;
+
+    UFUNCTION(BlueprintPure, Category="Expression")
+    FText PairIssue(EExplorerInvitation Kind, ACharacter* Companion, FVector FocusPoint) const;
+
+    UFUNCTION(BlueprintCallable, Category="Expression")
+    bool RequestGesture(EExplorerGesture Gesture);
+
+    UFUNCTION(BlueprintCallable, Category="Expression")
+    bool RequestPair(EExplorerInvitation Kind, ACharacter* Companion, FVector FocusPoint);
+
+    UFUNCTION(BlueprintCallable, Category="Expression")
+    bool AgreePair(EExplorerInvitation Kind, ACharacter* Companion, FGuid Ticket);
+
+    UFUNCTION(BlueprintCallable, Category="Expression")
+    bool EndExpression(FGuid Ticket);
+
 
     UFUNCTION(BlueprintCallable, Category="Expression")
     bool RequestHandshake(ACharacter* Companion);
@@ -38,16 +60,18 @@ public:
 
 private:
     AHorizonController* LocalWalker(bool bEnding=false) const;
-    UExplorerExpression* Action(ACharacter* Companion, FGuid Ticket, bool bAccept) const;
+    UExplorerExpression* Action(ACharacter* Companion) const;
+    bool BeginRequest();
+    bool AdmitRequest();
 
     UFUNCTION(Server, Reliable)
-    void ServerOfferHand(ACharacter* Companion);
+    void ServerOffer(EExplorerInvitation Kind, ACharacter* Companion, FVector FocusPoint);
 
     UFUNCTION(Server, Reliable)
-    void ServerAgreeHand(ACharacter* Companion, FGuid Ticket);
+    void ServerAgree(EExplorerInvitation Kind, ACharacter* Companion, FGuid Ticket);
 
     UFUNCTION(Server, Reliable)
-    void ServerEndHand(FGuid Ticket);
+    void ServerEnd(FGuid Ticket);
 
 #if WITH_EDITORONLY_DATA
     // Authority-only receipts for the two-world fixture. Never replicated.
@@ -59,10 +83,7 @@ private:
 #endif
 
     UFUNCTION(Server, Reliable)
-    void ServerSit();
-
-    UFUNCTION(Server, Reliable)
-    void ServerStand(FGuid Ticket);
+    void ServerGesture(EExplorerGesture Gesture);
 
     FGuid SentAgreement;
     FGuid SentEnd;

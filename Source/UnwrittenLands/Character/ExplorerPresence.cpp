@@ -130,10 +130,7 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
             NewObject<UExplorerAttire>(Walker, NAME_None, RF_Transient)->RegisterComponent();
         if (FParse::Param(FCommandLine::Get(), TEXT("ExplorerExpression")))
         {
-            if (UExplorerExpression::Install(Walker) && Walker->HasAuthority() &&
-                FParse::Param(FCommandLine::Get(), TEXT("ExplorerRequests")) &&
-                !Walker->FindComponentByClass<UExplorerHands>())
-                NewObject<UExplorerHands>(Walker, NAME_None, RF_Transient)->RegisterComponent();
+            UExplorerExpression::Install(Walker,FParse::Param(FCommandLine::Get(),TEXT("ExplorerRequests")));
         }
 #endif
         if (Walker->GetNetMode() == NM_DedicatedServer) return;

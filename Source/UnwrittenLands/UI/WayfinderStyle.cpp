@@ -173,8 +173,6 @@ void SWayfinderMenu::Compose()
     Rule();
     Editor.Reset();
     if (Page == EFieldPage::Write) ComposeEditor(Book);
-    if (Page == EFieldPage::Print && PrintImage)
-        Book->AddSlot().AutoHeight().Padding(0,12,0,18)[ PrintImage.ToSharedRef() ];
     Highlights.Reset();
     Markers.Reset();
     Names.Reset();
@@ -204,9 +202,10 @@ void SWayfinderMenu::Compose()
                     [ SNew(STextBlock).Font(Type("Regular",19)).ColorAndOpacity(Brass)
                         .Text(FText::FromString(Direction > 0 ? TEXT("›") : TEXT("‹"))) ] ];
         };
-        Book->AddSlot().AutoHeight()
+        const bool Section=Page==EFieldPage::Settings && (I==3 || I==7);
+        Book->AddSlot().AutoHeight().Padding(0,Section ? 12.f : 0.f,0,0)
         [
-            SNew(SBox).HeightOverride(47)
+            SNew(SBox).HeightOverride(Page==EFieldPage::Settings ? 44.f : 47.f)
             [
                 SNew(SButton).IsFocusable(false).ButtonStyle(&Flat).ContentPadding(0)
                 .HAlign(HAlign_Fill).VAlign(VAlign_Fill).Visibility(Row.Execute ? EVisibility::Visible : EVisibility::HitTestInvisible)
@@ -240,26 +239,40 @@ void SWayfinderMenu::Compose()
         ];
     }
     Rule();
+    // Keep the book still as the focused row's help wraps or a probe changes.
+    const bool LiveHint=HasRowHints || Page==EFieldPage::Print;
     Book->AddSlot().AutoHeight().Padding(0,6,0,0)
-    [ SAssignNew(Description, STextBlock).Text(FText::FromString(Detail)).WrapTextAt(452).LineHeightPercentage(1.14f)
-        .Font(Type("Regular",14)).ColorAndOpacity(Ivory) ];
+    [ SNew(SBox).MinDesiredHeight(LiveHint ? 80.f : 0.f)
+        [ SAssignNew(Description, STextBlock).Text(FText::FromString(Detail)).WrapTextAt(452).LineHeightPercentage(1.14f)
+            .Font(Type("Regular",14)).ColorAndOpacity(Ivory) ] ];
     Book->AddSlot().AutoHeight().Padding(0,22,0,0)
     [ SNew(STextBlock).Text(FText::FromString(Rows.ContainsByPredicate([](const FFieldRow& R){ return !!R.Change; }) ?
         TEXT("↑ ↓  Move     ← →  Adjust     Enter / A  Select     Esc / B  Back") :
         TEXT("↑ ↓   Move       Enter / A   Select       Esc / B   Back")))
         .Font(Type("Regular",12)).ColorAndOpacity(Muted) ];
+    TSharedRef<SWidget> Content =
+        SNew(SScaleBox).Stretch(EStretch::ScaleToFit).HAlign(HAlign_Left).VAlign(VAlign_Center)
+        [
+            SNew(SBox).WidthOverride(570).MinDesiredHeight(875.f / Scale).Padding(FMargin(62,26,52,26))
+                .VAlign(VAlign_Center)[ Book ]
+        ];
+    if (Page==EFieldPage::Print && PrintImage)
+    {
+        // Reserve real layout space for each side so the photograph cannot
+        // cover the controls on a narrow viewport or at large interface sizes.
+        const auto Controls=Content;
+        Content=SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().FillWidth(.40f*Scale)[ Controls ]
+            + SHorizontalBox::Slot().FillWidth(1.f-.40f*Scale).Padding(0,30,34,30)
+            [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+                [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(HUD->SlateSea).Padding(10)
+                    [ PrintImage.ToSharedRef() ] ] ];
+    }
     ChildSlot
     [
         SNew(SOverlay)
         + SOverlay::Slot()[ SNew(SShading, Options.HighContrast ? FLinearColor::Black : HUD->SlateSea, Scale)
             .Visibility(EVisibility::HitTestInvisible) ]
-        + SOverlay::Slot()
-        [
-            SNew(SScaleBox).Stretch(EStretch::ScaleToFit).HAlign(HAlign_Left).VAlign(VAlign_Center)
-            [
-                SNew(SBox).WidthOverride(570).MinDesiredHeight(875.f / Scale).Padding(FMargin(62,26,52,26))
-                    .VAlign(VAlign_Center)[ Book ]
-            ]
-        ]
+        + SOverlay::Slot()[ Content ]
     ];
 }
