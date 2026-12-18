@@ -240,7 +240,12 @@ inline void FStation::Draw(AHUD& Panel,UCanvas& Canvas) const
         const FString Title=P.Id ? FString::Printf(TEXT("#%u   %s"),P.Id,*Words(Name(P.Type))) :
             FString(TEXT("New   "))+Words(Name(P.Type));
         Print(Left+18,Top+135,236,21,Title,Paper);
-        Print(Left+275,Top+137,61,18,StatusLabel(C.Signal),Signal);
+        const bool Device=Electrical && P.PlateDevice();
+        const bool Lit=Device && Drive.Generator>0. && Drive.Lamps[C.Active]>0. && Run.OutputW>0.;
+        const TCHAR* Tag=!Device ? StatusLabel(C.Signal) :
+            P.Type==Kind::Switch ? (P.Closed ? TEXT("CLOSED") : TEXT("OPEN")) :
+            Lit ? TEXT("LIT") : TEXT("OFF");
+        Print(Left+275,Top+137,61,18,Tag,Signal);
         if (P.Type==Kind::Gear)
             Row(162,FString::Printf(TEXT("%d teeth    Module %.1f    Pitch radius %.1f cm"),
                 P.Teeth.Count,P.Teeth.Module,P.Radius),Brass);
@@ -253,7 +258,10 @@ inline void FStation::Draw(AHUD& Panel,UCanvas& Canvas) const
         Row(200,FString::Printf(TEXT("Spin %.1f      Tilt %.1f      Yaw %.1f deg"),
             P.Spin*360./Tau,P.Tilt*360./Tau,P.Yaw*360./Tau),Mist);
         const auto Mode=C.Holding ? TEXT("Preview") : TEXT("Selected");
-        Row(221,Choices ? FString::Printf(TEXT("Tab   Snap %d / %d      %d contacts"),Chosen,Choices,C.Hits) :
+        int Attached=0;
+        if (Electrical) for (int I=0;I<L.Wires;++I) Attached+=int(L.Cables[I].A==P.Id || L.Cables[I].B==P.Id);
+        Row(221,Electrical ? FString::Printf(TEXT("%d attached leads    %d mechanical contacts"),Attached,C.Hits) :
+            Choices ? FString::Printf(TEXT("Tab   Snap %d / %d      %d contacts"),Chosen,Choices,C.Hits) :
             FString::Printf(TEXT("%s    %d contacts    Snap %s"),Mode,C.Hits,C.Magnet ? TEXT("on") : TEXT("off")),Jade);
     }
     else

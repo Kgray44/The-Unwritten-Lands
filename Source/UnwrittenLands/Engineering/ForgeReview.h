@@ -160,7 +160,7 @@ inline void FStation::Review(APlayerController& PC)
     if (Frame==2243) Capture(TEXT("Copper"),C.Built.Wires==0 && C.CanLand && C.Lead.A && C.Active==8,7);
     if (Frame==2250) {Tap(EKeys::Enter); Tap(EKeys::RightBracket); Tap(EKeys::B); Tap(EKeys::Tab); Tap(EKeys::LeftBracket);}
     if (Frame==2262) {Tap(EKeys::Enter); Tap(EKeys::RightBracket); Tap(EKeys::B); Tap(EKeys::Tab);}
-    if (Frame==2274) {Tap(EKeys::Enter); Tap(EKeys::Tab); Tap(EKeys::R);}
+    if (Frame==2274) {Tap(EKeys::Enter); Tap(EKeys::Tab); Tap(EKeys::R); Tap(EKeys::Q);}
     if (Frame==2335) Capture(TEXT("Open"),C.Built.Wires==3 && C.Active==8 && C.Power.Turning &&
         C.Network.Plugged[7] && C.Power.OutputW==0.,7);
     if (Frame==2340) Tap(EKeys::Slash);

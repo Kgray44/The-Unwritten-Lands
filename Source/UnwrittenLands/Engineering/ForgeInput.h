@@ -123,7 +123,15 @@ inline bool FStation::Key(APlayerController& PC,const FInputKeyEventArgs& Event)
     else if (K==EKeys::I) C.History(true);
     else if (K==EKeys::B) C.RouteWheel();
     else if (K==EKeys::N) C.Tension(Sign);
-    else if (K==EKeys::K) C.Note=Record(true) ? "Assembly retained" : "Finish editing before saving";
+    else if (K==EKeys::K)
+    {
+        if (C.Power.Turning && C.Power.Omega>0. && C.Network.Generator>0. && C.Power.OutputW==0.)
+        {
+            SaveAfterStep=true;
+            C.Note="Saving after switch settles";
+        }
+        else C.Note=Record(true) ? "Assembly retained" : "Finish editing before saving";
+    }
     else if (K==EKeys::L) C.Note=Record(false) ? "Assembly restored" : "No valid saved assembly";
     else if (K==EKeys::H) C.Detail=!C.Detail;
     else if (K==EKeys::F) C.Fine=!C.Fine;
@@ -194,6 +202,11 @@ inline void FStation::Tick(APlayerController& PC,float Seconds)
     {
         if (!C.Power.Advance(C.Built,C.Network,Seconds)) {C.Halt(); C.Note="Clock limit reached";}
         if (C.Power.Trip) C.Note="Load exceeded drive capacity";
+    }
+    if (SaveAfterStep && (!C.Power.Turning || C.Power.OutputW>0. || C.Network.Generator==0.))
+    {
+        SaveAfterStep=false;
+        C.Note=Record(true) ? "Assembly retained" : "Save interrupted by edit";
     }
     if (Automated) Review(PC);
     if (Dirty) PreviewPath();

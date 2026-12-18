@@ -78,7 +78,7 @@ struct FStation
     std::uint32_t Shown=0,MovingId=0;
     std::vector<uint8> Stored;
     static constexpr uint32 OwnerId=0x49474633,SiteId=0x42454433;
-    bool Follow=false,Dirty=false;
+    bool Follow=false,Dirty=false,SaveAfterStep=false;
     int Frame=0;
     bool Failed=false,Automated=false,Restart=false;
     double Look=0.;
@@ -245,7 +245,7 @@ struct FStation
     void Present()
     {
         const auto& L=C.Built;
-        const bool Changed=Shown!=C.Revision;
+        const bool Changed=Shown!=C.GeometryRevision;
         const auto Held=C.Holding ? C.Ghost.Id : 0u;
         for(int I=0;I<L.Count;++I)
         {
@@ -267,7 +267,7 @@ struct FStation
                 const auto& P=L.Parts[Driver];
                 Paths[R].Build(Root,Finish,C.Network.Tracks[R],P.Pos.X,P.Type==Kind::Sprocket);
             }
-            Shown=C.Revision;
+            Shown=C.GeometryRevision;
         }
         if (Changed || Held!=MovingId)
         {

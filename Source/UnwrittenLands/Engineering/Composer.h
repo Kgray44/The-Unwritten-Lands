@@ -25,6 +25,7 @@ struct Composer
     std::array<std::uint32_t,MaxParts> CandidateIds{};
     const char* Note="1 to 9   Pick a component";
     std::uint32_t Revision=1;
+    std::uint32_t GeometryRevision=1;
     std::array<Relation,MaxParts> Contacts{};
     int Hits=0;
     bool Blocked=false;
@@ -223,6 +224,7 @@ struct Composer
         Active=-1;
         Select(std::min(I,Built.Count-1));
         ++Revision;
+        ++GeometryRevision;
         Inspect();
     }
     void History(bool Forward)
