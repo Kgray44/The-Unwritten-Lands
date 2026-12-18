@@ -1324,3 +1324,17 @@ Integrated source 797e69b8252db791597f0df0d444d7b3f321b9db combines #56 f347885b
 PASS 095-PhotoWalk, fixed 60 Hz Windward PIE, no equipment edge overrides. Free look reached 71.05° with no change in facing, then returned to 0.016°. First person, walking, third person, C, RMB, F, LMB, RMB, C and forward travel passed through frame 767. One verified photograph, ScreenShot05907, 2048 × 1280. Returned to 90° after the 39.598° finder. No internet or paired certification. The mute recovery, individual sound trims, profile migration in the combined game and signed shore trial remain unqualified. Publication requires the independent package smoke.
 
 Matched 093-WalkA and 094-WalkA are now both available. 199 identical floor samples, same 96 screenshot times. The bank bough obscures the walking view briefly in both. Both four-second clips are fixed-step and silent, not performance captures.
+
+### 095 published · 18 December 2026
+
+PASS Win64 Development 1d2b61d8556e839f1aaf5d87060765c15078163f. The request, slot, verification, publication and latest records matched. Windward digest 84a44bd3, 66,049 terrain vertices, Wren / Ridge / Welt. Offscreen, silent 1280 × 720 smoke travelled from X 0 to 1683.958 cm and exited normally. Ordinary Play also reported the same digest, outfit and both cameras ready. Neither observation certifies the complete packaged shutter or the sound mix. 094 is the immediate fallback.
+
+Both 095 refinement reviews recommended keeping the changes. The right thumb can overlap the bezel. First-person cloak simulation and mesh updates still need matched CPU and shadow measurements. In the short 093 / 094 / 095 package checks, the intervals from Slate teardown to LogExit were 42.378 / 63.198 / 45.577 seconds. Late PSO wait messages alone do not establish the cause. These are teardown times, independent of gameplay FPS.
+
+### Next ford test · candidate only
+
+Local source b36dca51 contains Field Camera ca14d5a0, the 093 performance comparison tools c0de67d6, a request for Windows shader key metadata and the revised foam trail. The shader request does not install a pipeline cache. No new gameplay key, save format or authority change. Do not treat this as a released build.
+
+Both preflight reviewers found an intermittent visibility problem in 16daba3a. At full stretch the last fragment needs 6.615 particle sizes while eight knots guaranteed only 5.88. The new test failed on the original ring. PASS after retaining ten knots and preserving the most recent samples on large accepted steps. At 24, 30, 60, 120 and 240 Hz the portable test covers three sizes and three fast currents. The separate 12 cm radius turn measured 0.07629 cm maximum position error and 2.064 degrees heading error. History storage for 48 double-precision test particles totals 16,128 bytes. This is an offline geometry fixture. It cannot measure the rendered effect or actual frame cost.
+
+NOT RUN in Unreal on this revision. Compare the fixed Windward contact survey with and without `-StraightFoam`, using `-RibbonFilm -RibbonAudit` on both. Check the rock, idle boots, W → W+D → W and the 36-frame overhead turn. Require identical leader trajectories, water probe counts and camera samples, inspect the images and repeat the ordinary equipped walk before packaging. Rollback to 095 retains the prior trails and equipment.
