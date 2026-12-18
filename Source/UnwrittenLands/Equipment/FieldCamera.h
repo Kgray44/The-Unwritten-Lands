@@ -131,6 +131,8 @@ class UFieldCamera : public UActorComponent
     GENERATED_BODY()
 public:
     UFieldCamera();
+    // Allows Wayfinder to describe the held focus control on compatible builds.
+    static constexpr bool SupportsFocusLock = true;
     FOnFieldPrint OnFieldPrint;
     // Supply only the bytes already decoded for the selected Wayfinder preview.
     FString CaptionForPreview(const FString& Selected,TConstArrayView<uint8> Png) const;
