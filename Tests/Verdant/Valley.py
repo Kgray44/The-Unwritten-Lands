@@ -1,0 +1,134 @@
+"""Core Windward reference cameras. Disposable single-player PIE only."""
+import time
+import traceback
+import unreal as u
+from GenesisPlayer import player_launched
+
+flags = set(u.SystemLibrary.get_command_line().split())
+assert {"-VerdantReview", "-unattended", "-RenderOffscreen", "-WaymarkTest", "-FaceControls"} <= flags
+level = u.get_editor_subsystem(u.LevelEditorSubsystem)
+gs = u.GameplayStatics
+v = u.Vector
+deadline = time.monotonic() + 160
+ending = False
+route = None
+
+
+def wait(n):
+    for _ in range(n):
+        yield
+
+
+def valley(world, pawn, land):
+    pc = pawn.get_controller()
+    camera = pawn.get_component_by_class(u.CameraComponent)
+    manager = gs.get_player_camera_manager(world, 0)
+    pc.toggle_clean_view()
+    land.set_editor_property("transition_seconds", 2.)
+    face = next((int(s.split("=")[1]) for s in flags if s.startswith("-ValleyFace=")), 0)
+    assert 0 <= face < 5 and land.select_face(face)
+    origin = land.get_actor_location()
+
+    def command(cmd):
+        u.SystemLibrary.execute_console_command(world, cmd, pc)
+
+    def point(x, y, h):
+        p = origin + v(x, y, 0.)
+        env = land.sample_environment(p)
+        assert env.valid
+        return v(p.x, p.y, env.floor_z+h)
+
+    # Fixed camera stations on the existing island. Move the disposable
+    # observer to bring ordinary streaming and local detail to each station.
+    yield from wait(432)
+    camera.set_editor_property("use_pawn_control_rotation", False)
+    camera.set_absolute(True, True, False)
+    command("FOV 83")
+    camera.set_field_of_view(83.)
+    command("CsvProfile Start")
+    for name, start, end, aim in STATIONS:
+        a, b, focus = point(*start), point(*end), point(*aim)
+        line = (b-a)*(1./(b-a).length())
+        here = a - line*300.
+        pawn.set_actor_location(point(here.x-origin.x, here.y-origin.y, 115.), False, True)
+        def set_pose(eye):
+            rotation = u.MathLibrary.find_look_at_rotation(eye, focus)
+            camera.set_world_location_and_rotation(eye, rotation, False, True)
+            return rotation
+        set_pose(a)
+        yield from wait(68)
+        u.log(f"VALLEY_BEGIN {name} t={gs.get_time_seconds(world):.4f}")
+        for step in range(97):
+            alpha = 1.-abs(48-step)/48.
+            eye = a+(b-a)*alpha
+            angle = set_pose(eye)
+            yield
+            if step % 8:
+                continue
+            seen = manager.get_camera_location()
+            r = manager.get_camera_rotation()
+            sample = land.sample_environment(seen)
+            error = max(abs((r.yaw-angle.yaw+180)%360-180), abs(r.pitch-angle.pitch))
+            assert sample.valid and seen.z>sample.floor_z and (seen-eye).length()<3. and error<.25, (name,step,seen,eye,r,error)
+            assert abs(manager.get_fov_angle()-83.)<.2
+            label = f"{name}-{step:03d}"
+            u.log(f"VALLEY_FRAME {label} face={face} t={gs.get_time_seconds(world):.4f} "
+                  f"eye={seen.x:.3f},{seen.y:.3f},{seen.z:.3f} yaw={r.yaw:.3f} pitch={r.pitch:.3f} "
+                  f"fov={manager.get_fov_angle():.2f} sun={sample.climate.elevation:.3f} "
+                  f"rain={sample.rain:.4f} wet={sample.wetness:.4f} clearance={seen.z-sample.floor_z:.2f}")
+            command(f"Shot filename=Valley-{label}.png -nosuffix")
+        yield from wait(4)
+    command("CsvProfile Stop")
+    yield from wait(32)
+    u.log("VALLEY PASS")
+
+
+# Island-local XY and eye height above the actual carved floor, in cm.
+STATIONS = (
+    ("V01", (8400,-15600,172), (8280,-15350,172), (-2000,1200,2000)),
+    ("V02", (-600,6000,160), (-350,6350,160), (400,7200,260)),
+    ("V03", (-614,-1693,160), (-947,-1640,160), (-1580,-1470,30)),
+    ("V04", (4434,57,156), (5634,57,156), (6214,177,55)),
+    ("V05", (-564,1690,150), (-783,1740,110), (-974,1765,53)),
+    ("V01-slope", (5600,-5600,165), (5600,-6200,165), (5600,-8700,125)),
+    ("V05-strata", (5600,-7000,156), (5600,-8000,156), (5600,-8700,95)),
+    ("V02-path", (1109,57,167), (2439,57,167), (3730,0,180)),
+)
+
+
+def tick(_dt):
+    global ending, route, deadline
+    if ending:
+        if not level.is_in_play_in_editor() or time.monotonic()>deadline:
+            u.unregister_slate_post_tick_callback(token)
+            u.SystemLibrary.quit_editor()
+        return
+    try:
+        assert not player_launched() and time.monotonic()<deadline, "deferred or timed out"
+        if route is None:
+            if not level.is_in_play_in_editor():
+                return
+            worlds = u.EditorLevelLibrary.get_pie_worlds(False)
+            if not worlds or gs.get_time_seconds(worlds[0]) < 1.:
+                return
+            assert len(worlds)==1
+            w = worlds[0]
+            pawn = gs.get_player_character(w,0)
+            island = gs.get_actor_of_class(w,u.Island)
+            if not pawn or not pawn.get_controller() or not island or not island.sample_environment(pawn.get_actor_location()).valid:
+                return
+            route = valley(w,pawn,island)
+        next(route)
+        return
+    except StopIteration:
+        pass
+    except Exception:
+        u.log_error("VALLEY FAIL "+traceback.format_exc())
+    ending = True
+    deadline = time.monotonic()+10.
+    if level.is_in_play_in_editor():
+        level.editor_request_end_play()
+
+
+token = u.register_slate_post_tick_callback(tick)
+level.editor_request_begin_play()
