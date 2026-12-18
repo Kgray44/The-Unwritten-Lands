@@ -73,7 +73,7 @@ inline Current ChannelFlow(const Field& field, double along, double lateral, dou
     // the margins instead, following the faster outside of a bend. Apply
     // the same factor to both components to retain eddy directions.
     const double offset=eta+.38*turn;
-    const double localSpeed=speed/(1.+std::clamp(focus,0.,4.)*offset*offset);
+    const double localSpeed=speed/(1.+std::clamp(focus,0.,9.)*offset*offset);
     Current out;
     out.Forward=localSpeed*forward;
     out.Left=localSpeed*(across+eta*widen*forward);

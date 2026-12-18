@@ -169,6 +169,20 @@ struct Rill
         }
     }
 
+    // Concentrate the fast thread on sustained descents before fitting
+    // discharge. The same signed fit still pays for slower banks and eddies.
+    void FocusRapids()
+    {
+        for (int i=0;i<Count;++i)
+        {
+            const auto& a=Path[std::max(0,i-2)];
+            const auto& b=Path[std::min(Count-1,i+2)];
+            const double span=b.Along-a.Along;
+            if (span>0.)
+                FlowFocus[i]+=5.*Ramp(.75,1.55,Path[i].Z)*Ramp(.045,.32,(a.Z-b.Z)/span);
+        }
+    }
+
     // Callback accepts integer coordinates in the fine grid. A cell can
     // occur twice around a bend. Callers cache shared corners by coordinate.
     template<class Visit>

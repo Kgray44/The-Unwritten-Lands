@@ -31,7 +31,17 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     int64 Candidates=0;
 #endif
     if (!Course.Count) return;
+    float AuthoredDrift=1.f;
+    const bool Rapids=Recipe.Version==7 &&
+        CreekMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Drift")),AuthoredDrift)
+#if !UE_BUILD_SHIPPING
+        && !(GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("CalmCreek")))
+#endif
+        ;
+    if (Rapids) Course.FocusRapids();
     Coast::Discharge Budget;
+    Coast::Catchment Basin;
+    if (Rapids) Basin.Gather(Drainage,Z);
     TArray<Coast::ChannelRock> Obstacles;
     if (Recipe.Version>=5)
     {
@@ -76,13 +86,13 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
             }
             Course.Rocks={Obstacles.GetData(),size_t(Obstacles.Num())};
         }
-        Budget.Build(Field,Course,Ground);
+        Budget.Build(Field,Course,Ground,Rapids,&Drainage,&Basin);
         // A rock can span an entire narrow cross-section. Do not let a
         // failed fit disable the whole estuary. Keep local deflection.
         if (!Budget.End && !Obstacles.IsEmpty())
         {
             Course.Rocks={};
-            Budget.Build(Field,Course,Ground);
+            Budget.Build(Field,Course,Ground,Rapids,&Drainage,&Basin);
             Course.Rocks={Obstacles.GetData(),size_t(Obstacles.Num())};
             UE_LOG(LogTemp,Display,TEXT("GENESIS_ROCK_FLOW blocked section, using open-channel supply"));
         }
@@ -90,6 +100,10 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         {
             UE_LOG(LogTemp,Display,TEXT("GENESIS_ROCK_FLOW candidates=%d rate=%.5f"),Obstacles.Num(),Budget.Rate);
 #if !UE_BUILD_SHIPPING
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_RAPIDS active=%d unit=%.4f drift=%.4f"),
+                int(Rapids),Budget.VelocityUnit,AuthoredDrift);
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_BASIN area_m2=%.2f spring=%.6f mid=%.6f outlet=%.6f lateral=%.6f"),
+                Budget.AreaM2,Budget.Spring,Budget.Target(.5*Budget.End),Budget.Rate,Budget.Rate-Budget.Spring);
             const double FitMs=(FPlatformTime::Seconds()-Fitted)*1000.;
             for (const auto& Rock:Obstacles)
                 UE_LOG(LogTemp,Display,TEXT("GENESIS_CHANNEL_ROCK x=%.12f y=%.12f u=%.12f v=%.12f a=%.12f b=%.12f top=%.12f"),
@@ -274,7 +288,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
             else WaterUV.Emplace(V.Along,V.Cross);
             const double Impact=Coast::Whitewater(V.Impact,FlowScale);
             if (Outflow.Rate>0.) WaterArea.Emplace(Coast::WetAreaGain(V.Depth),1.+Impact);
-            Color.Emplace(float(.5+.25*V.VX),float(.5+.25*V.VY),float(FMath::Max(0.,V.Depth)/.11),float(FMath::Max(V.Eddy,Impact)));
+            Color.Emplace(float(.5+.25*V.VX/Budget.VelocityUnit),float(.5+.25*V.VY/Budget.VelocityUnit),float(FMath::Max(0.,V.Depth)/.11),float(FMath::Max(V.Eddy,Impact)));
             if (Strike.Index>=0 && V.Depth>.03)
             {
                 auto& Lip=RockLips[Strike.Index];
@@ -412,6 +426,8 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         if (GetWorld()->IsGameWorld())
         {
             StreamWater=Flow->CreateDynamicMaterialInstance(0);
+            if (StreamWater && Budget.VelocityUnit!=1.)
+                StreamWater->SetScalarParameterValue(TEXT("Drift"),float(AuthoredDrift*Budget.VelocityUnit));
             if (StreamWater && Outflow.Rate>0.)
             {
                 StreamWater->SetVectorParameterValue(TEXT("RiverMouth"),FLinearColor(Outflow.X,Outflow.Y,0.f));
@@ -451,8 +467,8 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
                     ++WetFaces;
                     const FVector Local=GetActorTransform().InverseTransformVectorNoScale(Grid.ParticleVelocity);
                     const double Scale=A.UV1.Y>.5 ? Coast::ChannelScale(Wet,(A.UV1.X+B.UV1.X+C.UV1.X)/3.) : 1.+.2*Wet;
-                    const double X=400.*Scale*((A.Color.R+B.Color.R+C.Color.R)/765.-.5);
-                    const double Y=400.*Scale*((A.Color.G+B.Color.G+C.Color.G)/765.-.5);
+                    const double X=400.*Budget.VelocityUnit*Scale*((A.Color.R+B.Color.R+C.Color.R)/765.-.5);
+                    const double Y=400.*Budget.VelocityUnit*Scale*((A.Color.G+B.Color.G+C.Color.G)/765.-.5);
                     Peak=FMath::Max(Peak,FVector2D(X-Local.X,Y-Local.Y).Size());
                     if (Local.SizeSquared2D()>25. && X*Local.X+Y*Local.Y<=0.) ++Reversed;
                     const FVector Final=GetActorTransform().InverseTransformVectorNoScale(StreamSample.ParticleVelocity);
