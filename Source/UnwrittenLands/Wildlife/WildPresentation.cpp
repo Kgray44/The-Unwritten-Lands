@@ -223,7 +223,7 @@ void ALivingWilds::Draw(double Now)
                     // Nearby shoals can now swim past one another. A review
                     // must follow one original shoal even when its centroid moves.
                     if (Type==Trout)
-                        Mesh->ComponentTags.Add(FName(*FString::Printf(TEXT("Pool_%d_%d"),
+                        Mesh->ComponentTags.Add(FName(*FString::Printf(TEXT("Pool_%lld_%lld"),
                             FMath::RoundToInt(S.Origin.X),FMath::RoundToInt(S.Origin.Y))));
                 }
 #endif
