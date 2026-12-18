@@ -32,7 +32,9 @@ FReply SWayfinderMenu::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event
 {
     const FKey Key = Event.GetKey();
     if (Browsing.Last()>0 && BrowseKey(Key,Event.IsRepeat())) return FReply::Handled();
+#if WAYFINDER_HAS_JOURNEY
     if (Page==EFieldPage::Survey && ChartKey(Key)) return FReply::Handled();
+#endif
     const bool Left = Key == EKeys::Left || Key == EKeys::Gamepad_DPad_Left;
     const bool Right = Key == EKeys::Right || Key == EKeys::Gamepad_DPad_Right;
     if (InSettings())
@@ -284,7 +286,9 @@ void SWayfinderMenu::BuildPage()
         Add(TEXT("Photographs"), [this]{ ScanPhotographs=true; PrintOffset=0; Show(EFieldPage::Album); }, TEXT("Local"));
         Rows.Last().Hint=TEXT("Browse photographs, keep favorites, organize albums or export a clean image.");
         Journal();
+#if WAYFINDER_HAS_JOURNEY
         OfferSurvey();
+#endif
         Detail = TEXT("Waymarks are available in ordinary solo play.");
         if (Session->Solo())
         {
@@ -322,7 +326,14 @@ void SWayfinderMenu::BuildPage()
     case EFieldPage::SurveyNote:
     case EFieldPage::PlacePhoto:
     case EFieldPage::Shore:
-    case EFieldPage::Instruments: Survey(); break;
+    case EFieldPage::Instruments:
+#if WAYFINDER_HAS_JOURNEY
+        Survey();
+#else
+        // The book never offers these routes without the local survey.
+        Add(TEXT("Back"),[this]{ Show(EFieldPage::Journal,JournalRow); });
+#endif
+        break;
     case EFieldPage::Album:
     case EFieldPage::Print: Album(); break;
     case EFieldPage::Notes:
@@ -649,6 +660,7 @@ FReply SWayfinderMenu::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
 
 FReply SWayfinderMenu::OnAnalogValueChanged(const FGeometry&, const FAnalogInputEvent& Event)
 {
+#if WAYFINDER_HAS_JOURNEY
     if (Page==EFieldPage::Survey && (Event.GetKey()==EKeys::Gamepad_RightX || Event.GetKey()==EKeys::Gamepad_RightY))
     {
         const bool Vertical=Event.GetKey()==EKeys::Gamepad_RightY;
@@ -662,6 +674,7 @@ FReply SWayfinderMenu::OnAnalogValueChanged(const FGeometry&, const FAnalogInput
         }
         return FReply::Handled();
     }
+#endif
     if (Event.GetKey() == EKeys::Gamepad_LeftY)
     {
         const float V = Event.GetAnalogValue();

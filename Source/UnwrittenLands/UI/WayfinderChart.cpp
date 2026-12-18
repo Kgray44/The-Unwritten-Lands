@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#if WAYFINDER_HAS_JOURNEY
 #include "../Exploration/ExplorerJourney.h"
 #include "../Equipment/FieldCamera.h"
 #include "GameFramework/Character.h"
@@ -748,3 +749,4 @@ void SWayfinderMenu::Survey()
             + SVerticalBox::Slot().Padding(0,15,0,0)
             [ Label(Reading,14) ] ];
 }
+#endif

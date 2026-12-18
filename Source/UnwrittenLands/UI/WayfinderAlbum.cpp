@@ -1,6 +1,8 @@
 #include "WayfinderMenu.h"
 #include "../Equipment/FieldCamera.h"
+#if WAYFINDER_HAS_JOURNEY
 #include "../Exploration/ExplorerJourney.h"
+#endif
 #if __has_include("../Equipment/FieldAtlas.h")
 #include "../Equipment/FieldAtlas.h"
 #include "Brushes/SlateImageBrush.h"
@@ -277,7 +279,7 @@ void SWayfinderMenu::ReadPrintInfo(TConstArrayView<uint8> Bytes)
 #endif
 }
 
-#if defined(JOURNEY_PRINT_LINK) && __has_include("../Equipment/FieldAtlas.h")
+#if WAYFINDER_HAS_JOURNEY && __has_include("../Equipment/FieldAtlas.h")
 void SWayfinderMenu::ViewPlacePhoto(int32 Entry,FGuid Place)
 {
     if (Page!=EFieldPage::Survey || !Session->Preferences.IsValid() || ReadCancel) return;
@@ -406,6 +408,7 @@ bool SWayfinderMenu::ShowingProof(int32 Row) const
         PreviewLeaf.Equals(Archive->Photos[Entries[Position]].Name,ESearchCase::CaseSensitive);
 }
 
+#if WAYFINDER_HAS_JOURNEY
 bool SWayfinderMenu::ReviewAtlasIdentity()
 {
     if (Page!=EFieldPage::Journal || !Session->PC.IsValid()) return false;
@@ -425,7 +428,6 @@ bool SWayfinderMenu::ReviewAtlasPrint() const
     if (!J || Page!=EFieldPage::Print || !PrintImage || !Archive || !Archive->Print) return false;
     const auto& Print=Archive->Print.GetValue();
     const auto& Book=J->Book;
-#if defined(JOURNEY_PRINT_PLACE)
     const FGuid Place=Book.PlaceForPrint(Book.Region,Print.PhotoId,SelectedPrint,Archive->Hash);
     const int32* Index=Book.Prints.Find(Print.PhotoId);
     auto Wrong=Book.Region;
@@ -435,12 +437,6 @@ bool SWayfinderMenu::ReviewAtlasPrint() const
         Book.PlaceForPrint(Book.Region,Print.PhotoId,SelectedPrint,FBlake3Hash{}).IsValid() ||
         Book.PlaceForPrint(Book.Region,Print.PhotoId,SelectedPrint+TEXT(".old"),Archive->Hash).IsValid()) return false;
     const int32 Entry=*Index;
-#else
-    const FGuid Place=J->Selected;
-    const int32 Entry=Book.Entries.IndexOfByPredicate([&](const Journey::FEntry& E){
-        return E.Kind==Journey::EEvent::Photo && E.Place==J->Selected && E.Photo==Print.PhotoId;
-    });
-#endif
     const auto Recorded=Book.PhotoLink(Entry,Place);
     if (!Recorded || Recorded->Region!=Book.Region || Recorded->Hash!=Archive->Hash ||
         !Recorded->Leaf.Equals(SelectedPrint,ESearchCase::CaseSensitive) || Recorded->PhotoId!=Print.PhotoId ||
@@ -458,10 +454,11 @@ bool SWayfinderMenu::ReviewAtlasPrint() const
     return true;
 }
 #endif
+#endif
 
 void SWayfinderMenu::OfferPhotoMap()
 {
-#if __has_include("../Equipment/FieldAtlas.h")
+#if WAYFINDER_HAS_JOURNEY && __has_include("../Equipment/FieldAtlas.h")
     if (!Archive || !Archive->Print) return;
     auto* J=UExplorerJourney::Find(Session->PC.Get());
     if (!J) return;
@@ -476,7 +473,6 @@ void SWayfinderMenu::OfferPhotoMap()
             Archive->Print->PhotoId!=Id || Archive->Hash!=Hash || !SelectedPrint.Equals(Leaf,ESearchCase::CaseSensitive) ||
             !Live->Explored(World,Position)) return;
         int32 Entry=INDEX_NONE;
-#if defined(JOURNEY_PRINT_PLACE)
         const auto Place=Live->Book.PlaceForPrint(Region,Id,Leaf,Hash);
         if (Place.IsValid())
         {
@@ -485,7 +481,6 @@ void SWayfinderMenu::OfferPhotoMap()
             Entry=*Index;
             if (!Live->SelectPlace(Place) || Live->Book.Region!=Region) return;
         }
-#endif
         SurveyRegion=Region;
         PhotoPoint=Live->RelativeMetres(Position);
         OpenSurvey(true,Entry);
@@ -519,6 +514,7 @@ void SWayfinderMenu::ExportPrint()
     });
 }
 
+#if defined(FIELD_ATLAS_PREVIEW) && FIELD_ATLAS_PREVIEW
 namespace WayfinderPrints
 {
 // Use one print on the facing page. Keep the original aspect ratio and the
@@ -579,10 +575,13 @@ static TSharedRef<SWidget> Mount(const TOptional<FFieldPrint>& Print,const Field
 }
 }
 
+#endif
+
 // The list owns no image data. Wait for focus to settle, then check exactly
 // one local file against its lens record. Opening it still rechecks the PNG.
 void SWayfinderMenu::FocusPhotograph()
 {
+#if defined(FIELD_ATLAS_PREVIEW) && FIELD_ATLAS_PREVIEW
     if (ProofStop) ProofStop->store(true);
     ProofStop.Reset();
     if (!ProofPage) return;
@@ -660,6 +659,7 @@ void SWayfinderMenu::FocusPhotograph()
             });
             return EActiveTimerReturnType::Stop;
         }));
+#endif
 }
 
 namespace WayfinderPrints
@@ -790,12 +790,14 @@ void SWayfinderMenu::Album()
     }
     const auto& Entries=Book.Filter(AlbumFilter);
     if (PrintOffset>=Entries.Num()) PrintOffset=0;
+#if defined(FIELD_ATLAS_PREVIEW) && FIELD_ATLAS_PREVIEW
     if (!Entries.IsEmpty())
     {
         const auto Pane=SNew(SBox).Visibility(EVisibility::HitTestInvisible);
         ProofPage=Pane;
         Folio=Pane;
     }
+#endif
     Detail=Entries.IsEmpty() ? (AlbumFilter ? TEXT("No photographs here yet. Choose All photographs to file a print.")
         : TEXT("Take a photograph through the lens to begin your collection."))
         : FString::Printf(TEXT("%d local %s   ·   Newest first, in UTC."),Entries.Num(),Entries.Num()==1 ? TEXT("photograph") : TEXT("photographs"));

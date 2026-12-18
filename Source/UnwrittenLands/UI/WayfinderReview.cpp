@@ -2,11 +2,14 @@
 #if WITH_EDITOR
 #include "WayfinderMenu.h"
 #include "WayfinderLens.h"
+#if WAYFINDER_HAS_JOURNEY
 #include "../Exploration/ExplorerJourney.h"
+#endif
 #include "../Character/ExplorerGear.h"
 #include "../Character/ExplorerExpression.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "../Equipment/FieldCamera.h"
+#include "../Equipment/FieldAtlas.h"
 #include "AudioDevice.h"
 #include "AudioThread.h"
 #include "../Camera/FreeGazeCamera.h"
@@ -193,6 +196,7 @@ bool AWayfinderHUD::ReviewStep(float)
         if (!Focused(EFieldPage::Print,TEXT("Write about this"))) return Fail();
         return true;
     }
+#if defined(FIELD_ATLAS_PREVIEW) && FIELD_ATLAS_PREVIEW
     // The directory callback can finish just before this tick, while the
     // selected row's preview timer has yet to fire. Log a step only once.
     if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderProofs")) &&
@@ -202,9 +206,13 @@ bool AWayfinderHUD::ReviewStep(float)
         ReviewAt=Now+.15;
         return true;
     }
+#else
+    if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderProofs"))) return Fail();
+#endif
     UE_LOG(LogTemp, Display, TEXT("WAYFINDER step=%d page=%d focus=%d keyboard=%d cursor=%d pause=%d"),
         ReviewIndex, Menu ? int32(Menu->Page) : -1, Menu ? Menu->Focus : -1,
         Menu && Menu->HasKeyboardFocus(), PC->bShowMouseCursor, PC->IsPaused());
+#if defined(FIELD_ATLAS_PREVIEW) && FIELD_ATLAS_PREVIEW
     if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderProofs")))
     {
         FString PrivateDir;
@@ -285,7 +293,7 @@ bool AWayfinderHUD::ReviewStep(float)
             Tap(EKeys::F10);
             break;
         case 28:
-            if (!Go(TEXT("The Explorer’s Journal")) || !At(EFieldPage::Journal) || UExplorerJourney::Find(PC) ||
+            if (!Go(TEXT("The Explorer’s Journal")) || !At(EFieldPage::Journal) ||
                 Menu->Rows.ContainsByPredicate([](const FFieldRow& Row){
                     return Row.Label==TEXT("Map & discoveries") || Row.Label==TEXT("Instruments");
                 }) || !Go(TEXT("Photographs"))) return Fail();
@@ -385,6 +393,8 @@ bool AWayfinderHUD::ReviewStep(float)
         ++ReviewIndex;
         return true;
     }
+#endif
+#if WAYFINDER_HAS_JOURNEY
     if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderAtlas")))
     {
         FString PrivateDir;
@@ -685,6 +695,9 @@ bool AWayfinderHUD::ReviewStep(float)
         ++ReviewIndex;
         return true;
     }
+#else
+    if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderAtlas"))) return Fail();
+#endif
     if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderWalk")))
     {
         using Gesture=EExplorerGesture;

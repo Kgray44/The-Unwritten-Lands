@@ -5,7 +5,16 @@
 #include "WayfinderPreferences.h"
 #include "Widgets/SCompoundWidget.h"
 #include <atomic>
+// Core can adopt the notebook and album before installing the survey.
+// Require the exact reverse lookup, not just an older trail format.
+#if __has_include("../Exploration/Trail.h") && __has_include("../Exploration/ExplorerJourney.h")
 #include "../Exploration/Trail.h"
+#endif
+#if defined(JOURNEY_PRINT_PLACE) && __has_include("../Exploration/ExplorerJourney.h")
+#define WAYFINDER_HAS_JOURNEY 1
+#else
+#define WAYFINDER_HAS_JOURNEY 0
+#endif
 
 enum class EFieldPage : uint8
 {
@@ -104,9 +113,11 @@ public:
     FText BookKeys() const;
 #if WITH_EDITOR
     bool HasReviewFocus(int32 Index) const;
+#if WAYFINDER_HAS_JOURNEY
     bool ReviewAtlasIdentity();
     FVector2D ReviewChartCentre() const { return Centre; }
     bool ReviewAtlasPrint() const;
+#endif
     bool ReviewNotePage(const FString& Expected) const;
     const FJournalPages& ReviewPages() const { return Browsing; }
     bool WaitingForProof() const { return ProofStop.IsValid(); }
@@ -265,7 +276,9 @@ private:
     bool ChartXHeld=false, ChartYHeld=false;
     FVector2D Centre=FVector2D::ZeroVector;
     TOptional<FVector> PhotoPoint;
+#if WAYFINDER_HAS_JOURNEY
     Journey::FRegion SurveyRegion;
+#endif
     TSharedPtr<struct FChartIndex> ChartIndex;
     FGuid EditingPlace;
     int32 SurveyNote=0, MapRow=0, InstrumentRow=0;

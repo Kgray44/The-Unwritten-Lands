@@ -168,11 +168,13 @@ void SWayfinderMenu::SaveNote()
 {
     FocusMenu();
     const FString Text = DraftNote.TrimStartAndEnd();
+#if WAYFINDER_HAS_JOURNEY
     if (EditingPlace.IsValid())
     {
         if (!SaveObservation(Text)) Show(Page);
         return;
     }
+#endif
     const FString Folder = Session->Preferences->Directory() / TEXT("Notes-v1");
     // Preserve the Note_*.txt reader. Classify by the route that supplied
     // the observation, never by guessing species or weather from typed text.
