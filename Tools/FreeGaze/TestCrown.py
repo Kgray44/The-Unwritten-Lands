@@ -33,6 +33,19 @@ class CrownTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 match(parse(a),parse(bad))
 
+    def test_mask_keeps_camera_and_pose(self):
+        markers=("prepared","bound","frame=666 amount=1.0","frame=1170 amount=0.0","restored")
+        text=route("trail")
+        trial=text+"".join("\nGAZE_NEEDLES "+m for m in markers)
+        self.assertEqual(match(parse(trial),parse(text))["player_error"],0.)
+        for bad in (trial.replace("restored",""),trial.replace("1170","1169"),trial+"\nFailed to compile Material"):
+            with self.assertRaises(ValueError):
+                parse(bad)
+        for bad in (trial,route("rigid"),text.replace("STEP 222 10","STEP 222 11"),
+                    text.replace("CROWN 1 56 270 22 0","CROWN 1 56 270 22 1")):
+            with self.assertRaises(ValueError):
+                match(parse(trial),parse(bad))
+
     def test_vertical(self):
         height=route("trail",True)
         self.assertTrue(parse(height)["vertical"])

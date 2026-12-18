@@ -21,6 +21,17 @@ crown = "-GazeCrown" in args
 assert not crown or (third and not film)
 vertical = "-GazeHeight" in args
 assert not vertical or crown
+branch = None
+if "-GazeNeedles" in args:
+    import runpy
+    from pathlib import Path
+    assert crown and mode=="trail" and not vertical
+    helper=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))/"Tests/FreeGaze/GazeBranchTrial.py"
+    try:
+        branch=runpy.run_path(str(helper))["prepare"](args)
+    except Exception:
+        u.SystemLibrary.quit_editor()
+        raise
 distances = (325,270,225,190,150,325)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
@@ -35,6 +46,8 @@ shots = 0
 def finish(state):
     global done, deadline
     done = True
+    if branch:
+        branch.restore()
     u.log(f"GAZE_STEPS {state} mode={mode} frames={frame} shots={shots}")
     deadline = time.monotonic()+8
     if level.is_in_play_in_editor():
@@ -106,6 +119,8 @@ def tick(dt):
             pc.get_hud().set_editor_property("show_hud",False)
             if not third:
                 pc.toggle_view()
+        if branch:
+            branch.update(world,pawn,frame)
         if crown and frame>=720:
             leg,j=divmod(frame-720,90)
             if leg==len(distances):

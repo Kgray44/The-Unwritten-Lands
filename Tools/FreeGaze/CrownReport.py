@@ -18,6 +18,12 @@ def parse(log):
         raise ValueError("Ambiguous route, scene or shutdown")
     mode=done[0]
     changes=re.findall(r"GAZE_CROWN_VERTICAL leg=(\d+) shift=(-?[\d.]+)",log)
+    markers=re.findall(r"GAZE_NEEDLES ([^\r\n]+)",log)
+    branch=bool(markers)
+    if branch and (mode!="trail" or changes or markers!=[
+            "prepared","bound","frame=666 amount=1.0","frame=1170 amount=0.0","restored"] or
+            any(bad in log for bad in ("Failed to compile Material", "LogMaterial: Error:", "LogShaderCompilers: Error:"))):
+        raise ValueError("Invalid needle trial or shader failure")
     vertical=bool(changes)
     if vertical and (len(changes)!=len(DISTANCES) or any(
             int(n)!=i or abs(float(delta)-(DISTANCES[i]-325)*math.sin(math.radians(75.)))>.001
@@ -67,11 +73,17 @@ def parse(log):
         achieved=(legs[0][6]-r[6])/math.sin(math.radians(75.))
         if abs((325-r[2])-achieved)>.15:
             raise ValueError("Unexpected distance, check for hard collision or unsettled boom")
-    return dict(digest=worlds.pop(),mode=mode,vertical=vertical,trees=firs,steps=steps,legs=legs,shots=shots)
+    return dict(digest=worlds.pop(),mode=mode,vertical=vertical,branch=branch,trees=firs,steps=steps,legs=legs,shots=shots)
 
 
 def match(a,b):
-    if a["mode"]==b["mode"] or a["digest"]!=b["digest"] or a["trees"]!=b["trees"]:
+    if a["branch"] or b["branch"]:
+        if (a["branch"]==b["branch"] or a["mode"]!=b["mode"] or a["vertical"] or b["vertical"]
+                or a["steps"]!=b["steps"] or a["legs"]!=b["legs"]):
+            raise ValueError("Require identical trail camera and poses with and without the trial")
+    elif a["mode"]==b["mode"]:
+        raise ValueError("Unmatched mode")
+    if a["digest"]!=b["digest"] or a["trees"]!=b["trees"]:
         raise ValueError("Unmatched scene or mode")
     path=max(abs(x[k]-y[k]) for x,y in zip(a["steps"],b["steps"]) for k in (*range(12),15))
     yaw=max(abs(x[3]-y[3]) for x,y in zip(a["legs"],b["legs"]))
@@ -90,7 +102,7 @@ if __name__=="__main__":
     def load(path):
         return parse(path.read_text(encoding="utf8",errors="replace"))
     run=load(args.path)
-    result=dict(digest=run["digest"],mode=run["mode"],vertical=run["vertical"],nearest_cm=min(
+    result=dict(digest=run["digest"],mode=run["mode"],vertical=run["vertical"],branch=run["branch"],nearest_cm=min(
         math.hypot(*v[:2]) for v in run["trees"].values()),first=run["shots"][0],
         last=run["shots"][-1],heights=[r[6] for r in run["legs"][::9]])
     if args.reference:
