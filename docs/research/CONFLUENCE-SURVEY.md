@@ -47,4 +47,6 @@ Run the C++20 Survey executable with assertions enabled and `--spacing`. The lab
 | 456 | 590 | 0.478 | 0.306 | 2.423 | 6 / 4 |
 | 3328 | 255 | 0.343 | 0.188 | 1.155 | 15 / 6 |
 
-The mean absolute difference in the centre of downstream momentum decreased on all five islands. Across 2,720 matched positions, fastest-strip side changes only dropped from 37 to 36. Both peaks must be at least 8 cm off centre (strictly greater in the test). Windward's count doubled. The strongest strip alone is a poor stability measure when several strips have nearly equal speed. Check the speed margin across banks and real obstacle wakes before using the lab model for gameplay. These comparisons measure sensitivity to sampling, without an independent measurement of river velocity.
+The mean absolute difference in the centre of downstream momentum decreased on all five islands. Across 2,720 matched positions, fastest-strip side changes only dropped from 37 to 36. Both peaks must be more than 8 cm off centre. Windward's count doubled.
+
+At all 36 switches between 15 and 45 samples, the leading downstream speed on each bank differed by less than 0.01 m/s on both grids. The largest margin printed as 0.0015 m/s for seed 109. On Windward the largest printed margin was 0.0009 m/s at 4.808 m along the course. The fastest strip alone is a poor stability measure when several strips have nearly equal speed. These are comparisons of sensitivity to sampling. They cannot validate actual river velocity or the response to rock wakes.

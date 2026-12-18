@@ -76,9 +76,23 @@ bool Fit(Profile& p,double q)
 
 struct Station
 {
-    double Distance, Local, Centre, Fastest;
+    double Distance, Local, Centre, Fastest, Lead;
 };
 using Trace=std::vector<Station>;
+
+// Difference in downstream speed between the fastest strips on each side.
+// A near tie can move the discrete maximum without moving much water.
+double Lead(const Profile& p)
+{
+    static_assert(Lanes%2==0);
+    double right=0.,left=0.;
+    for (int i=0;i<Lanes;++i)
+    {
+        double& speed=i<Lanes/2 ? right : left;
+        speed=std::max(speed,p.Line[i].Along);
+    }
+    return left-right;
+}
 
 Metrics Survey(Coast::U32 seed,int divisions,int version,Trace* trace=nullptr)
 {
@@ -174,7 +188,7 @@ Metrics Survey(Coast::U32 seed,int divisions,int version,Trace* trace=nullptr)
             local.Read(noHistory,turn,d.Rate);
             bounded.Read(carried,turn,d.Rate);
             state=Momentum(carried);
-            if (trace) trace->push_back({distance,local.Last,state.Y,carried.Fastest()});
+            if (trace) trace->push_back({distance,local.Last,state.Y,carried.Fastest(),Lead(carried)});
             shift=std::max(shift,std::abs(state.Y-local.Last));
             const double u=noHistory.Fastest(),v=carried.Fastest();
             opposite+=u*v<0. && std::min(std::abs(u),std::abs(v))>.08;
@@ -207,6 +221,8 @@ void Spacing(Coast::U32 seed)
     // Include every upstream section when evolving the two finer traces.
     double first=0.,second=0.,peak=0.;
     int swaps=0,lateSwaps=0;
+    double maxLead=0.,strongestAt=0.,maxDisagreement=0.;
+    int ties=0;
     const auto opposite=[](double a,double b){
         return a*b<0. && std::min(std::abs(a),std::abs(b))>.08;
     };
@@ -222,11 +238,21 @@ void Spacing(Coast::U32 seed)
         second+=std::abs(c.Centre-b.Centre);
         peak=std::max(peak,std::abs(c.Centre-b.Centre));
         swaps+=opposite(a.Fastest,b.Fastest);
-        lateSwaps+=opposite(b.Fastest,c.Fastest);
+        assert(b.Fastest*b.Lead>=0. && c.Fastest*c.Lead>=0.);
+        if (opposite(b.Fastest,c.Fastest))
+        {
+            ++lateSwaps;
+            const double lead=std::max(std::abs(b.Lead),std::abs(c.Lead));
+            if (lead>maxLead) { maxLead=lead; strongestAt=c.Distance; }
+            maxDisagreement=std::max(maxDisagreement,std::abs(b.Lead-c.Lead));
+            ties+=lead<=.01;
+        }
     }
     const double n=double(coarse.size());
     std::printf("spacing %u n %zu mean centroid cm %.3f -> %.3f final max cm %.3f side swaps %d -> %d\n",
                 seed,coarse.size(),100.*first/n,100.*second/n,100.*peak,swaps,lateSwaps);
+    std::printf("margin %u within 1 cm/s on both grids %d/%d max lead %.4f m/s at %.3f m max delta %.4f m/s\n",
+                seed,ties,lateSwaps,maxLead,strongestAt,maxDisagreement);
 }
 }
 

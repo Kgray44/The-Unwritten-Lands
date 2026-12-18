@@ -1144,3 +1144,11 @@ For the broad bright patch compare 083-Native with -SurveyWakeGainOff on the sam
 Normal Win64 Development games launch both Free Gaze and Field Camera without flags. The stock rollback uses -StockCamera. Five Faces stays isolated. PIE remains opt-in. Keep the separate camera binding file with stock fallback and the ordinary quick photograph path. Draft #46 excluded.
 
 UE 5.9 editor build and 084-Camera DiscoveryRoute passed using explicit PIE switches. Two verified prints, both viewpoints and stow. Launcher fixture passed default, stock, showcase and failure cleanup. Require a flagless packaged Windward run with the local coordinator submitting its base and the Field Camera component begun before publishing. No claim of full optics, internet or physical device qualification.
+
+## 084 publication
+
+Latest, slot, verified and published receipts agree on 5af98cd07ab56e7fdf96dc9e150e4b454a6d35c4. The packaged game ran without camera switches on 84a44bd3 and logged GENESIS_DISCOVERY gaze=active field=ready on frame 2. Play.cmd, Play.ps1 and Stock Camera.cmd match the installed launcher files. Slots 081–084 retained.
+
+F084 compared both prints and grip distances against 080. Both clear the guides and character. Stow passed in the log. O084 identified a conflict when an older binding profile already uses a new camera key. The 084 importer can ignore the entire profile. Preserve the old file and resolve displaced actions on import in the next build.
+
+Confluence Survey.cpp --spacing measured each bank's fastest downstream speed. All 36 apparent changes of side had margins below one centimetre per second on both finer grids. The greatest on 1166 was about 0.9 millimetres per second. Keep the experimental fit offline.
