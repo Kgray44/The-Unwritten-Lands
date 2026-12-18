@@ -489,6 +489,38 @@ void SWayfinderMenu::Survey()
     {
         Title=TEXT("At the water’s edge");
         Detail=TEXT("Choose an action or return to the instruments.");
+#if defined(JOURNEY_SHORE_READING) && JOURNEY_SHORE_READING
+        // Journey decides whether the object is ours and whether a bearing
+        // is visible. Never reuse the previous text when either changes.
+        const FString Reading=J->ShoreReading();
+        const bool Running=Session->PC->GetNetMode()!=NM_Standalone || !Session->PC->IsPaused();
+        if (Running || !Reading.IsEmpty())
+        {
+            ShoreStatus=SNew(STextBlock).Text(FText::FromString(Reading)).WrapTextAt(452)
+                .Font(FCoreStyle::GetDefaultFontStyle("Bold",15)).ColorAndOpacity(Session->HUD->Brass)
+                .Visibility(EVisibility::HitTestInvisible);
+        }
+        if (Running)
+        {
+            const TWeakPtr<SWayfinderMenu> Weak=SharedThis(this);
+            const TWeakObjectPtr<UExplorerJourney> Source=J;
+            RegisterActiveTimer(.25f,FWidgetActiveTimerDelegate::CreateLambda(
+                [Weak,Source,Region=SurveyRegion,Version=Generation](double,float){
+                    const auto Menu=Weak.Pin();
+                    if (!Menu || Menu->Generation!=Version || Menu->Page!=EFieldPage::Shore || !Menu->ShoreStatus ||
+                        !Menu->Session->HUD.IsValid() || !Menu->Session->HUD->IsFieldMenuOpen())
+                        return EActiveTimerReturnType::Stop;
+                    const auto* PC=Menu->Session->PC.Get();
+                    const auto* Live=Source.Get();
+                    const bool Same=PC && Live && PC->GetPawn() && PC->GetPawn()==Live->GetOwner() &&
+                        Menu->SurveyRegion==Region && Live->Book.Region==Region;
+                    const FString Value=Same ? Live->ShoreReading() : FString();
+                    if (Menu->ShoreStatus->GetText().ToString()!=Value)
+                        Menu->ShoreStatus->SetText(FText::FromString(Value));
+                    return Same ? EActiveTimerReturnType::Continue : EActiveTimerReturnType::Stop;
+                }));
+        }
+#endif
         auto Offer=[this,Current,J](ETrailAction Action,const TCHAR* Label,const TCHAR* Hint){
             FString Why;
             const bool Available=J->CanAct(Action,Why);

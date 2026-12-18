@@ -279,6 +279,7 @@ private:
     TOptional<FVector> PhotoPoint;
 #if WAYFINDER_HAS_JOURNEY
     Journey::FRegion SurveyRegion;
+    TSharedPtr<class STextBlock> ShoreStatus;
 #endif
     TSharedPtr<struct FChartIndex> ChartIndex;
     FGuid EditingPlace;

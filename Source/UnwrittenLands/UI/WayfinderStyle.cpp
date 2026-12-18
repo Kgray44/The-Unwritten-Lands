@@ -320,6 +320,13 @@ void SWayfinderMenu::Compose()
             .Text(FText::FromString(TEXT("PgUp / PgDn   or   LB / RB   Page      Home / End   First / last"))) ];
     }
     Rule();
+#if WAYFINDER_HAS_JOURNEY
+    // Keep the observation independent of the currently focused action and
+    // its refusal text. Reserve its height while an unpaused throw is moving.
+    if (ShoreStatus)
+        Book->AddSlot().AutoHeight().Padding(0,5,0,4)
+        [ SNew(SBox).MinDesiredHeight(26)[ ShoreStatus.ToSharedRef() ] ];
+#endif
     // Keep the book still as the focused row's help wraps or a probe changes.
     const bool LiveHint=HasRowHints || Page==EFieldPage::Print;
     Book->AddSlot().AutoHeight().Padding(0,6,0,0)

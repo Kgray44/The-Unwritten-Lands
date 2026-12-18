@@ -123,6 +123,9 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
         Preferred = BindingRow;
     if (Next!=EFieldPage::Print && Next!=EFieldPage::PlacePhoto) PrintImage.Reset();
     Folio.Reset();
+#if WAYFINDER_HAS_JOURNEY
+    ShoreStatus.Reset();
+#endif
     if (Next!=EFieldPage::Survey && Next!=EFieldPage::SurveyNote && Next!=EFieldPage::PlacePhoto) ChartIndex.Reset();
     if (Next==EFieldPage::Write && Page!=EFieldPage::Write && Page!=EFieldPage::Survey)
         EditingPlace.Invalidate();
