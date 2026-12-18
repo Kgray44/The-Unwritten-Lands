@@ -101,7 +101,6 @@ void AWayfinderHUD::Viewfinder(bool Active)
 {
     if (!Session || !Session->PC.IsValid() || !Session->Lens.IsValid()) return;
     Session->Lens->Photographing = Active;
-    Session->Lens->ResetOptics();
     if (GetNetMode() != NM_Standalone) return;
     if (Active && OwnPause)
     {

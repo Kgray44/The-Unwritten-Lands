@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "WayfinderLens.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -105,7 +106,10 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     if (Next == EFieldPage::KeepDisplay) ReturnRow = Focus;
     if (Next == EFieldPage::Controls && !BindingGroup.IsEmpty() && !Capturing.IsValid())
         Preferred = BindingRow;
-    if (Next != EFieldPage::Print) PrintImage.Reset();
+    // The open print is the facing page of its own draft, including
+    // validation redraws. Do not carry it into the notebook or album.
+    const bool PhotoDraft=Next==EFieldPage::Write && NoteFrom==EFieldPage::Print;
+    if (Next!=EFieldPage::Print && !PhotoDraft) PrintImage.Reset();
     Folio.Reset();
     if (Next==EFieldPage::Settings && Page!=Next && Page!=EFieldPage::Confirm)
     {
@@ -218,6 +222,10 @@ void SWayfinderMenu::BuildPage()
         if (Ready && Session->Lens.IsValid())
         {
             Add(TEXT("Through the Lens"), [this]{
+                if (!Session->Lens.IsValid()) return;
+                // Only a new composition resets the lens. A note temporarily
+                // suspends the viewfinder and can return to this same shot.
+                Session->Lens->ResetOptics();
                 Session->HUD->Viewfinder(true);
                 Feedback.Reset();
                 Show(EFieldPage::Lens);
@@ -454,8 +462,7 @@ void SWayfinderMenu::Back()
     else if (Page == EFieldPage::Write)
     {
         FocusMenu();
-        // The print texture was released when its page closed. Reopen only
-        // the selected print, with the existing missing-file fallback.
+        // Recheck the original before exposing filing and export again.
         if (NoteFrom == EFieldPage::Print) LoadPrint();
         if (NoteFrom == EFieldPage::Lens) Session->HUD->Viewfinder(true);
         Show(NoteFrom, DraftRow);

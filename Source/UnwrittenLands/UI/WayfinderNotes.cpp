@@ -67,12 +67,30 @@ void SWayfinderMenu::ComposeEditor(const TSharedRef<SVerticalBox>& Book)
     ];
 }
 
+#if WITH_EDITOR
+bool SWayfinderMenu::ReviewPhotoDraft() const
+{
+    if (Page!=EFieldPage::Write || NoteFrom!=EFieldPage::Print || !PrintImage || !Editor ||
+        !Editor->HasKeyboardFocus() || !PrintImage->GetVisibility().IsVisible()) return false;
+    const auto& Picture=PrintImage->GetCachedGeometry();
+    const auto& WritingArea=Editor->GetCachedGeometry();
+    return Picture.GetLocalSize().X>0 && Picture.GetLocalSize().Y>0 && WritingArea.GetLocalSize().X>0 &&
+        WritingArea.GetAbsolutePositionAtCoordinates(FVector2D(1.,.5)).X <
+        Picture.GetAbsolutePositionAtCoordinates(FVector2D(0.,.5)).X;
+}
+#endif
+
 void SWayfinderMenu::Notes()
 {
     Title = TEXT("Field notes");
     Kicker = TEXT("PERSONAL     /     LOCAL");
     if (Page == EFieldPage::Write)
     {
+        if (NoteFrom==EFieldPage::Print && PrintImage)
+        {
+            Kicker=TEXT("PHOTOGRAPHS     /     PRIVATE");
+            Title=TEXT("Photo note");
+        }
         Detail = NoteError.IsEmpty() ? TEXT("Up to 180 characters. Enter finishes typing. Saving adds a new entry.") : NoteError;
         Add(TEXT("Edit text"), [this]{
             FSlateApplication::Get().SetKeyboardFocus(Editor, EFocusCause::SetDirectly);

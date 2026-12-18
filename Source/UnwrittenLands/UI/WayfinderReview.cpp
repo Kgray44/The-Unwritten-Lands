@@ -191,6 +191,60 @@ bool AWayfinderHUD::ReviewStep(float)
         if (!Focused(EFieldPage::Print,TEXT("Write about this"))) return Fail();
         return true;
     }
+    const bool TimePhotos=FParse::Param(FCommandLine::Get(),TEXT("WayfinderOptics")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("WayfinderPhotoTiming"));
+    if (TimePhotos)
+    {
+        FString Root;
+        if (!FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")) ||
+            !FParse::Param(FCommandLine::Get(),TEXT("SaveToUserDir")) ||
+            !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Root) || Root.IsEmpty() ||
+            !FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir()),
+                FPaths::ConvertRelativePathToFull(Root))) return Fail();
+        // Let the real F10 binding and Slate focus settle before sending any
+        // menu navigation. Keep these samples outside the common optics trace.
+        if (ReviewIndex>=29 && ReviewIndex<=31)
+        {
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PHOTO reopen=%d page=%d focus=%d keyboard=%d cursor=%d pause=%d"),
+                ReviewIndex,Menu ? int32(Menu->Page) : -1,Menu ? Menu->Focus : -1,
+                Menu && Menu->HasKeyboardFocus(),PC->bShowMouseCursor,PC->IsPaused());
+            if (!PC->IsPaused() || !PC->bShowMouseCursor || !Menu || !Menu->HasReviewFocus(0)) return Fail();
+            if (ReviewIndex==29)
+            {
+                if (!Focused(EFieldPage::Home,TEXT("Return to the world")) || !Go(TEXT("The Explorer’s Journal"))) return Fail();
+                ++ReviewIndex;
+                return true;
+            }
+            if (ReviewIndex==30)
+            {
+                if (!Focused(EFieldPage::Journal,TEXT("Field notes")) || !Go(TEXT("Photographs"))) return Fail();
+                ++ReviewIndex;
+                return true;
+            }
+            // Reopen the two real shutter captures. Do not wait for the export
+            // before exiting. Its file and pixel integrity are checked offline.
+            if (!At(EFieldPage::Album) || Menu->Rows.Num()!=4) return Fail();
+            const double RapidStart=FPlatformTime::Seconds();
+            for (int32 N=0; N<3; ++N)
+            {
+                Key(EKeys::Enter);
+                if (!At(EFieldPage::Print)) return Fail();
+                Key(EKeys::Escape);
+                if (!At(EFieldPage::Album) || !Menu->HasReviewFocus(N%2)) return Fail();
+                Key(N%2==0 ? EKeys::Down : EKeys::Up);
+            }
+            const double RapidEnd=FPlatformTime::Seconds();
+            if (!Menu->HasReviewFocus(1)) return Fail();
+            Key(EKeys::Enter);
+            if (!Focused(EFieldPage::Print,TEXT("Write about this")) || !Go(TEXT("Export image only"))) return Fail();
+            for (int32 N=0; N<4; ++N) Key(EKeys::Escape);
+            if (Menu || PC->IsPaused() || PC->bShowMouseCursor) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PHOTO cycles=3 elapsedMs=%.3f quitAfterExport=1"),(RapidEnd-RapidStart)*1000.);
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS optics and journal"));
+            FPlatformMisc::RequestExit(false);
+            return false;
+        }
+    }
     UE_LOG(LogTemp, Display, TEXT("WAYFINDER step=%d page=%d focus=%d keyboard=%d cursor=%d pause=%d"),
         ReviewIndex, Menu ? int32(Menu->Page) : -1, Menu ? Menu->Focus : -1,
         Menu && Menu->HasKeyboardFocus(), PC->bShowMouseCursor, PC->IsPaused());
@@ -1229,11 +1283,22 @@ bool AWayfinderHUD::ReviewStep(float)
             ReviewAt = Now + 2.;
             break;
         case 4:
+        {
+            if (!Go(TEXT("Frame the scene")) || !At(EFieldPage::Frame)) return Fail();
+            Key(EKeys::Right);
+            Key(EKeys::Up);
+            Key(EKeys::Escape);
             if (!Go(TEXT("Add to field notes")) || !Focused(EFieldPage::Write, TEXT("Edit text"))) return Fail();
+            if (!Session->Lens.IsValid() || Session->Lens->Photographing) return Fail();
             Key(EKeys::Escape);
             if (!Focused(EFieldPage::Lens, TEXT("Add to field notes"))) return Fail();
+            const auto* Lens=Session->Lens.Get();
+            if (!Lens || !Lens->Photographing || Lens->Angle!=80 || Lens->FocusMetres!=3 ||
+                Lens->Pan!=2.f || Lens->Tilt!=2.f || Lens->Iris!=5.6f || Lens->Compensation!=.5f) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER composition restored after note cancel"));
             Key(EKeys::Enter);
             break;
+        }
         case 5: Shot(TEXT("Entry")); break;
         case 6:
             if (!Go(TEXT("Edit text"))) return Fail();
@@ -1291,6 +1356,10 @@ bool AWayfinderHUD::ReviewStep(float)
         case 18:
         {
             if (!At(EFieldPage::Frame)) return Fail();
+            const auto* Lens=Session->Lens.Get();
+            if (!Lens || !Lens->Photographing || Lens->Angle || Lens->FocusMetres ||
+                Lens->Pan!=0.f || Lens->Tilt!=0.f || Lens->Iris!=4.f || Lens->Compensation!=0.f) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER fresh composition defaults"));
             const auto& Geometry = Menu->GetCachedGeometry();
             const FVector2D Center = Geometry.GetAbsolutePositionAtCoordinates(FVector2D(.5,.5));
             const TSet<FKey> Buttons = {EKeys::LeftMouseButton};
@@ -1318,9 +1387,11 @@ bool AWayfinderHUD::ReviewStep(float)
             Key(EKeys::Enter);
             if (!Focused(EFieldPage::Print, TEXT("Write about this"))) return Fail();
             Key(EKeys::Enter);
+            Shot(TEXT("PhotoDraft"));
             break;
         case 22:
-            if (!At(EFieldPage::Write) || !Menu->HasFocusedDescendants()) return Fail();
+            if (!At(EFieldPage::Write) || !Menu->ReviewPhotoDraft()) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER photo draft beside focused editor"));
             Key(EKeys::Enter);
             if (!Focused(EFieldPage::Write, TEXT("Save entry")) || !Go(TEXT("Cancel")) ||
                 !Focused(EFieldPage::Print, TEXT("Write about this"))) return Fail();
@@ -1359,6 +1430,12 @@ bool AWayfinderHUD::ReviewStep(float)
         default:
             if (GuideOpen || Menu || PC->IsPaused() || PC->bShowMouseCursor) return Fail();
             UE_LOG(LogTemp, Display, TEXT("WAYFINDER keyboard return verified"));
+            if (TimePhotos)
+            {
+                Key(EKeys::F10);
+                ReviewIndex=29;
+                return true;
+            }
             UE_LOG(LogTemp, Display, TEXT("WAYFINDER PASS optics and journal"));
             FPlatformMisc::RequestExit(false);
             return false;

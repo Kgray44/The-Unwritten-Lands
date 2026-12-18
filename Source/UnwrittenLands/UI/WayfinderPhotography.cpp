@@ -136,7 +136,14 @@ void SWayfinderMenu::LeaveLens()
 
 void SWayfinderMenu::LoadPrint()
 {
-    PrintImage.Reset();
+#if WITH_EDITOR
+    const double ReadBegin=FPlatformTime::Seconds();
+#endif
+    // Only a return from the selected print's note can reuse its texture.
+    // Detach first so every early exit leaves the missing-print fallback.
+    TSharedPtr<SWidget> DraftImage;
+    if (Page==EFieldPage::Write && NoteFrom==EFieldPage::Print) DraftImage=MoveTemp(PrintImage);
+    else PrintImage.Reset();
     const FString File = FPaths::ScreenShotDir() / SelectedPrint;
     TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*File));
     if (!Reader || Reader->TotalSize()<33 || Reader->TotalSize()>32*1024*1024) return;
@@ -152,9 +159,31 @@ void SWayfinderMenu::LoadPrint()
     const uint32 Width = Dimension(16), Height = Dimension(20);
     if (!Width || !Height || Width>8192 || Height>8192 || Width*Height>9*1024*1024) return;
     const double Start = FPlatformTime::Seconds();
-    UTexture2D* Photo = FImageUtils::ImportBufferAsTexture2D(Data);
-    if (!Photo) return;
-    ReadPrintInfo(Data);
+    UTexture2D* Photo=nullptr;
+    if (!DraftImage)
+    {
+        Photo=FImageUtils::ImportBufferAsTexture2D(Data);
+        if (!Photo) return;
+    }
+#if WITH_EDITOR
+    const double Decoded=DraftImage ? Start : FPlatformTime::Seconds();
+#endif
+    if (!ReadPrintInfo(Data,DraftImage.IsValid())) return;
+#if WITH_EDITOR
+    const double Verified=FPlatformTime::Seconds();
+    if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderPhotoTiming")))
+        UE_LOG(LogTemp,Display,TEXT("WAYFINDER PHOTO bytes=%d readMs=%.3f decodeTextureMs=%.3f matchMs=%.3f totalMs=%.3f"),
+            Data.Num(),(Start-ReadBegin)*1000.,(Decoded-Start)*1000.,(Verified-Decoded)*1000.,(Verified-ReadBegin)*1000.);
+#endif
+    if (DraftImage)
+    {
+        PrintImage=MoveTemp(DraftImage);
+#if WITH_EDITOR
+        if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderPhotoTiming")))
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PHOTO reused verified draft"));
+#endif
+        return;
+    }
     PrintSize = FString::Printf(TEXT("%u × %u"),Width,Height);
     // Keep both brush and texture alive exactly as long as the Slate image.
     auto Brush = MakeShared<FSlateImageBrush>(Photo,FVector2D(Width,Height));

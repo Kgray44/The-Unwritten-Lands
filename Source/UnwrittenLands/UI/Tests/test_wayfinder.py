@@ -83,12 +83,13 @@ class InputTests(unittest.TestCase):
                  25, 8, 25, 25, -1, -1, -1, -1]
         lines = ["LogLoad: Game class is 'HorizonMode'"]
         for step, page in enumerate(pages):
-            focus = -1 if page in (-1, 23) else int(step in (21, 23, 24))
+            focus = -1 if page in (-1, 23) else int(step in (23, 24))
             keyboard = int(page != -1 and step != 22)
             lines.append(f"WAYFINDER step={step} page={page} focus={focus} keyboard={keyboard} cursor={int(page != -1)} pause=0")
         source = "\n".join(lines + ["WAYFINDER keyboard return verified", "WAYFINDER PASS optics and journal", "LogExit: Exiting."])
         self.assertTrue(audit.check_input(source, "optics", "optics and journal", require_focus=True))
         for old, new in (
+            ("step=21 page=25 focus=0", "step=21 page=25 focus=1"),
             ("step=23 page=25 focus=1", "step=23 page=25 focus=0"),
             ("step=22 page=8", "step=22 page=7"),
             ("step=24 page=25", "step=24 page=7"),
@@ -167,6 +168,45 @@ class FileTests(unittest.TestCase):
                 self.note.write_text(wrong, encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "observation"):
                     audit.check_saved("", self.profile, route, "HorizonMode", {"-freegaze"})
+
+    def test_quit_during_export_requires_matching_bytes_and_no_partial(self):
+        from WayfinderPrintTiming import verify
+        folder = self.photos.with_name("WindowsEditor")
+        exports = folder / "Exports"
+        exports.mkdir(parents=True)
+        first, second = sorted(self.photos.glob("*.png"))
+        for source in (first, second):
+            (folder / source.name).write_bytes(source.read_bytes())
+        copy = exports / (first.stem + "-A9B8C7D6.png")
+        copy.write_bytes(first.read_bytes())
+        row = f"WAYFINDER PHOTO hashMs=0.125\nWAYFINDER PHOTO bytes={first.stat().st_size} readMs=1.0 decodeTextureMs=1.1 matchMs=0.2 totalMs=2.3\n"
+        restored = "WAYFINDER composition restored after note cancel\n"
+        fresh = "WAYFINDER fresh composition defaults\n"
+        reopen = "WAYFINDER keyboard return verified\n" + "".join(
+            f"WAYFINDER PHOTO reopen={step} page={page} focus=0 keyboard=1 cursor=1 pause=1\n"
+            for step, page in ((29, 0), (30, 1), (31, 25)))
+        reused = row.replace("decodeTextureMs=1.1", "decodeTextureMs=0.000").replace("totalMs=2.3", "totalMs=1.2")
+        beside = "WAYFINDER photo draft beside focused editor\n"
+        matched = "WAYFINDER PHOTO reused verified draft\n"
+        trace = (restored + row + fresh + row + beside + reused + matched + reopen + row * 4
+                 + "WAYFINDER PHOTO cycles=3 elapsedMs=7.8 quitAfterExport=1\nWAYFINDER PHOTO exportSaved=1\n")
+        elapsed, samples, returned = verify(trace, self.profile)
+        self.assertEqual((elapsed, samples["total"], returned), (7.8, (2.3, 2.3), 1.2))
+        for bad in (trace.replace(row, "", 1), trace.replace(restored, ""), trace.replace(fresh, ""),
+                    trace.replace(reused, row), trace.replace(row, reused, 1), trace.replace(beside, ""),
+                    trace.replace(matched, ""), trace.replace(beside + reused, reused + beside),
+                    trace.replace(reopen, ""), trace.replace("keyboard=1", "keyboard=0", 1),
+                    trace.replace("page=1 ", "page=0 "), trace.replace("pause=1", "pause=0", 1),
+                    trace.replace(reopen + row, row + reopen), trace.replace(reopen, reopen * 2),
+                    trace.replace("exportSaved=1", "exportSaved=0"), trace.replace("0.125", "0.5")):
+            with self.assertRaises(ValueError):
+                verify(bad, self.profile)
+        copy.write_bytes(second.read_bytes())
+        with self.assertRaisesRegex(ValueError, "pixels"):
+            verify(trace, self.profile)
+        (exports / "pending.part").write_bytes(b"")
+        with self.assertRaisesRegex(ValueError, "partial"):
+            verify(trace, self.profile)
 
     def test_export_rejects_pixel_change_or_private_caption(self):
         from WayfinderWalkAudit import pixels
