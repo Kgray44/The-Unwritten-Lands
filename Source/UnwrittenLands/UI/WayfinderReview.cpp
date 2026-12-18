@@ -210,6 +210,15 @@ bool AWayfinderHUD::ReviewStep(float)
             Key(EKeys::Left);
             Key(EKeys::Left);
             Shot(TEXT("GazeBalance"));
+            ReviewIndex = 13;
+            return true;
+        case 13:
+            // Leave the submenu on screen for a complete rendered frame.
+            ReviewIndex = 6;
+            if (!Focused(EFieldPage::Camera,TEXT("Head pitch"))) return Fail();
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Camera,TEXT("Stride and balance")) ||
+                !Go(TEXT("Stride and balance"))) return Fail();
             if (!SavedAs(Migrated) || !Go(TEXT("Apply")) || !SavedAs(Applied) ||
                 !Focused(EFieldPage::Settings,TEXT("Camera"))) return Fail();
             UE_LOG(LogTemp,Display,TEXT("GAZE_SETTINGS apply PASS"));
@@ -256,6 +265,8 @@ bool AWayfinderHUD::ReviewStep(float)
             if (Menu || !Rig || Rig->ShoulderCm!=22.f || Rig->EyeFov!=0.f ||
                 Rig->RecoveryRate!=12.f || Rig->VerticalRate!=14.f ||
                 Rig->HeadMotion!=.75f || Rig->Breathing!=.5f || Rig->Landing!=.75f ||
+                Rig->RunMotion!=.75f || Rig->LateralSway!=.75f ||
+                Rig->AccelerationMotion!=.75f || Rig->PitchMotion!=1.f ||
                 !PC->PlayerCameraManager || !FMath::IsNearlyEqual(PC->PlayerCameraManager->GetFOVAngle(),90.f,.1f)) return Fail();
             UE_LOG(LogTemp,Display,TEXT("GAZE_SETTINGS PASS reset eye=90"));
             FPlatformMisc::RequestExit(false);

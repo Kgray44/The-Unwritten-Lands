@@ -8,7 +8,7 @@ class Preferences(unittest.TestCase):
     profile = Path("WayfinderTest-Review").absolute()
 
     def example(self, restart=False):
-        sequence = [0,9,10,10,11,12] if restart else [*range(9),8]
+        sequence = [0,9,10,10,11,12] if restart else [*range(7),13,7,8,8]
         lines = ["Log file open, 12/17/26 10:00:00",
                  "Session CrashGUID >   UECC-Windows-"+"0"*32,
                  "LogInit: ExecutableName: UnrealEditor.exe",
@@ -17,11 +17,11 @@ class Preferences(unittest.TestCase):
                  (" -GazeRestart" if restart else ""),
                  "LogLoad: Game class is 'HorizonMode'"]
         for i in sequence:
-            m = int(i<=6 or i==11)
+            m = int(i<=6 or i in (11,13))
             lines.append(f"WAYFINDER step={i} page={m-1} focus={m-1} keyboard={m} cursor={m} pause={int(i==11)}")
             if i==2:
                 lines.append("GAZE_SETTINGS cancel PASS")
-            if i==6:
+            if i==13:
                 lines.append("GAZE_SETTINGS apply PASS")
             if i==11:
                 lines.insert(-1,"GAZE_SETTINGS restart PASS eye=65")

@@ -37,11 +37,11 @@ def verify_leg(text, profile, restart):
         # The settling check may span several ticker intervals.
         if not order or order[-1] != n or n!=(10 if restart else 8):
             order.append(n)
-        menu = n<=6 or n==11
+        menu = n<=6 or n in (11,13)
         if ((int(page)>=0) != menu or (int(focus)>=0) != menu or
                 (key,cursor,pause)!=(str(int(menu)),str(int(menu)),str(int(n==11)))):
             raise ValueError("Input ownership mismatch at step "+step)
-    if order != ([0,9,10,11,12] if restart else list(range(9))) or len(rows)!=text.count("WAYFINDER step="):
+    if order != ([0,9,10,11,12] if restart else [*range(7),13,7,8]) or len(rows)!=text.count("WAYFINDER step="):
         raise ValueError("Missing or reordered menu steps")
     if not text.rindex("WAYFINDER step=")<text.rindex("GAZE_SETTINGS ")<text.index("LogExit: Exiting."):
         raise ValueError("Missing final verification before exit")
