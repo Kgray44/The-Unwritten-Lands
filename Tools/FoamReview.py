@@ -168,8 +168,20 @@ def boundary(log):
         return values
     grid=record("GENESIS_FLOW_AUDIT ")
     current=record("GENESIS_CURRENT_BOUNDARY ")
-    # Half an RG8 step per component across a 400 cm/s span, plus rounding.
-    if grid["reversed"] or grid["peak_cm_s"]>hypot(200/255,200/255)+.001:
+    # Half an RG8 step per component. Preserve the original scale for
+    # legacy captures and only admit the new range with its live receipt.
+    unit=1.
+    if "GENESIS_RAPIDS " in log:
+        rapids=record("GENESIS_RAPIDS ")
+        unit=rapids["unit"]
+        if (rapids["active"],unit) not in {(0.,1.),(1.,1.8)}:
+            raise ValueError("Unrecognized Windward encoding")
+        if rapids["active"]:
+            basin=record("GENESIS_BASIN ")
+            if not (basin["spring"]<basin["mid"]<basin["outlet"] and
+                    abs(basin["spring"]+basin["lateral"]-basin["outlet"])<2.e-6):
+                raise ValueError("Disconnected runoff")
+    if grid["reversed"] or grid["peak_cm_s"]>unit*hypot(200/255,200/255)+.001:
         raise ValueError("Dry grid packing mismatch")
     if not (grid["wet"]==current["samples"]>current["covered"]>=current["moving_before"]>0 and
             current["peak_before_cm_s"]>0 and current["rims"]>0):
