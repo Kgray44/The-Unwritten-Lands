@@ -32,6 +32,48 @@ int main()
         assert(Follow.Advance(-15.,0.,10.,.7,48.)==0. && Follow.Velocity==0.);
         // Hold every channel but one at zero. Drive each speed with a
         // moving pose and repeat with constant support on wet ground.
+        // A real change of pace tips the torso. Airborne relaxation and
+        // braking recover continuously. Zero suppresses it immediately.
+        FEyeMotion Sprint;
+        auto FeedSprint=[&](double Speed,double Run,bool Air=false,double Seat=0.) {
+            FStepContext Input{Run,0.,0.,0.,0.,Seat};
+            return Sprint.Sample(Dt,Speed,0.,!Air,Air,0.,0.,0.,{},Speed,0.,0.,Input);
+        };
+        for (int I=0; I<Hz; ++I) assert(FeedSprint(430.,1.)==0. && Sprint.Lean==0.);
+        double Last=0.;
+        for (int I=0; I<Hz; ++I)
+        {
+            const double Z=FeedSprint(760.,1.);
+            assert(Z<Last && std::abs(Z-Last)<.6 && Sprint.Nod(0.)<0.);
+            Last=Z;
+        }
+        assert(Sprint.Lean>.995 && Last<-3.78 && Sprint.Nod(0.)>=-1.1);
+        const double RunEnd=Sprint.Lean;
+        for (int I=0; I<Hz/2; ++I) FeedSprint(760.,1.,true);
+        assert(Sprint.Lean>.28 && Sprint.Lean<.38);
+        assert(FeedSprint(760.,0.)==0. && Sprint.Nod(0.)==0.);
+        assert(FeedSprint(760.,1.,false,1.)==0. && Sprint.Lean==0.);
+        for (int I=0; I<Hz; ++I) FeedSprint(760.,1.);
+        for (int I=0; I<Hz*2; ++I)
+        {
+            const double Prev=Sprint.Lean;
+            FeedSprint(0.,1.);
+            assert(Sprint.Lean>=0. && Sprint.Lean<Prev);
+        }
+        assert(Sprint.Lean<.00001);
+        std::printf("%d Hz sustained sprint %.4f\n",Hz,RunEnd);
+        // Carry must need travel evidence. Prevent an input-only sprint,
+        // a paused frame or a teleport from inventing a posture.
+        for (int I=0; I<Hz; ++I)
+            assert(Sprint.Sample(Dt,760.,0.,true,false,0.,0.,0.,{},0.,0.,0.,{1.,0.,0.})<=0.);
+        assert(Sprint.Lean<.00001);
+        for (int I=0; I<Hz; ++I) FeedSprint(760.,.75);
+        const double Hold=Sprint.Lean;
+        assert(Hold>.64 && Hold<.65);
+        Sprint.Sample(0.,0.,0.,true,false,0.,0.,0.,{},0.,0.,0.,{.75,0.,0.});
+        assert(Hold==Sprint.Lean);
+        assert(Sprint.Sample(.51,760.,0.,true,false,1.,1.,1.,{},760.)==0.);
+        assert(Sprint.Lean==0. && Sprint.Incline==0. && Sprint.DriveLoad==0.);
         FEyeMotion WalkOnly,RunOnly,SwayOnly,AccelOnly,Wet,Dry;
         double Stop=0.,WalkLift=0.,RunLift=0.,Foot=0.;
         for (int I=0; I<4*Hz; ++I)

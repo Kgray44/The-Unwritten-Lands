@@ -547,7 +547,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     // player looks across the direction of travel, including after a stop.
     const auto StepReach = [&](const FVector& Bearing)
     {
-        return EyeMotion.Inhale*.78+FVector::DotProduct(Bearing,FacingBody)*EyeMotion.Rock;
+        return EyeMotion.Inhale*.78+FVector::DotProduct(Bearing,FacingBody)*(EyeMotion.Rock+6.*EyeMotion.Lean);
     };
     const double InhaleReach = StepReach(Forward)*(1.-Down);
     const FVector Personal = WeightShift + Forward*InhaleReach + FVector::UpVector*Bob +
