@@ -43,7 +43,15 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
     // next tick so an interrupted rain transition takes effect immediately.
     const float Wet=Island.GroundWetness(Now);
     AIsland::FCreekFace* Batch=nullptr;
+#if !UE_BUILD_SHIPPING
+    static const bool TraceTail=!FParse::Param(FCommandLine::Get(),TEXT("StraightFoam"));
+#else
+    constexpr bool TraceTail=true;
+#endif
 #if WITH_EDITOR
+    static const bool RibbonAudit=FParse::Param(FCommandLine::Get(),TEXT("RibbonAudit"));
+    int32 Drawn=0,Trimmed=0,LegPieces=0;
+    double PeakTurn=0.;
     AIsland::FCreekFace Cached;
     static const bool Cache=FParse::Param(FCommandLine::Get(),TEXT("FleckFaceCache"));
     if (Cache) Batch=&Cached;
@@ -155,8 +163,11 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
                     UE_LOG(LogTemp,Display,TEXT("GENESIS_FOAM_STEP id=%u t=%.6f dt=%.8f raw=%.5f,%.5f v=%.5f,%.5f"),
                         F.Id,Now-Delta+(J+1)*Dt,Dt,Raw.X,Raw.Y,V.X,V.Y);
 #endif
+                const FVector Start=F.P;
                 F.P+=V*Dt;
                 Alive=Sample(F.P,F.Velocity,F.Normal);
+                if (Alive && TraceTail)
+                    F.Ribbon.Carry(Start,F.P,F.Age-(Steps-J-1)*Dt,Dt,F.Size);
             }
             if (!Alive) Flecks.RemoveAtSwap(I,1,EAllowShrinking::No);
             else if (F.FromLeg) ++ActiveLegs;
@@ -264,14 +275,51 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
             // A leading patch, broken thread and two escaping bubbles.
             const double Trail=J*(.52+.043*F.Age+.14*Split);
             const double Bend=J==2 ? -1. : .58;
-            const FVector Centre=P-X*(Trail*Stretch)+Y*(J*Bend*(F.Skew+.41*Split));
+            FVector Centre,Axis=X,Across=Y;
+            double Visibility=1.;
+            if (TraceTail && J)
+            {
+                // Each fragment follows the same wet route as the leading
+                // patch. Shorten a stranded trail instead of painting dry land.
+                const double Back=J*(.93+.12*Split)*F.Size*Stretch;
+                FVector At,Direction;
+                Visibility=F.Ribbon.Locate(F.P,F.Age,Back,At,Direction);
+                if (Visibility<=.01)
+                {
+#if WITH_EDITOR
+                    if (RibbonAudit) ++Trimmed;
+#endif
+                    continue;
+                }
+                const FVector Cross=(F.Normal^Direction).GetSafeNormal();
+                if (Cross.IsNearlyZero())
+                {
+#if WITH_EDITOR
+                    if (RibbonAudit) ++Trimmed;
+#endif
+                    continue;
+                }
+                Across=Frame.InverseTransformVector(Cross*F.Size);
+                Axis=Frame.InverseTransformVector((Cross^F.Normal)*F.Size);
+                Centre=Frame.InverseTransformPosition(At+F.Normal*.42)
+                    +Across*(.34*Bend*(F.Skew+.41*Split));
+#if WITH_EDITOR
+                if (RibbonAudit)
+                {
+                    ++Drawn;
+                    LegPieces+=int32(F.FromLeg);
+                    PeakTurn=FMath::Max(PeakTurn,FMath::Abs((At-F.P)|Side));
+                }
+#endif
+            }
+            else Centre=P-X*(Trail*Stretch)+Y*(J*Bend*(F.Skew+.41*Split));
             const double R=1.-J*.16;
-            const FVector U=(X*Stretch+Y*(.46*Bend*Split))*R;
-            FVector W=Y*(R*(.94+.23*F.Skew));
+            const FVector U=(Axis*Stretch+Across*(.46*Bend*Split))*R;
+            FVector W=Across*(R*(.94+.23*F.Skew));
 #if WITH_EDITOR
             if (Slim && F.FromLeg && J==0) W*=.85;
 #endif
-            float Opacity=Fade*(.47f-.065f*J)*(J>=2 ? .75f : 1.f);
+            float Opacity=Fade*(.47f-.065f*J)*(J>=2 ? .75f : 1.f)*float(Visibility);
             // The first trailing patch overlaps the leading bubble at shin
             // scale. Let water show through without shortening the wake.
             if (F.FromLeg && J==1) Opacity*=.65f;
@@ -289,6 +337,11 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
                 F.Id,Now,F.Age,F.P.X,F.P.Y,F.P.Z,F.Velocity.X,F.Velocity.Y,Fade);
 #endif
     }
+#if WITH_EDITOR
+    if (RibbonAudit && Count)
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_RIBBON t=%.5f drawn=%d trimmed=%d legs=%d turn_cm=%.4f vertices=%d"),
+            Now,Drawn,Trimmed,LegPieces,PeakTurn,Count);
+#endif
     if (!Count)
     {
         if (FoamVisible) SetMeshSectionVisible(2,false);

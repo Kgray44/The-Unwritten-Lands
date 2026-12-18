@@ -134,11 +134,18 @@ class ContactSurvey:
         if self.control:
             assert self.foam
             island.set_editor_property("stream_foam",0.)
+        # The natural U-turn by the boots occurs at 18.37 to 18.60 world
+        # seconds. Sample the existing fixed camera without moving the viewer.
+        bend=[]
+        if "-RibbonFilm" in args:
+            assert self.project and self.foam and not (self.pan or self.shower or self.control or self.legs_hidden)
+            assert "-RenderOffscreen" in args and "-FleckTurn" in args and "-fps=60" in args
+            bend=[((948+2*i-.25)/60.,"bend") for i in range(36)]
         self.events=iter([(1.7,"rock"),(2.1,"rock"),(2.5,"rock"),
                           (2.9,"ford"),(4.8,"idle"),(5.05,"idle"),(5.3,"idle"),
                           (6.,"+W"),(6.1,"+D"),(6.23,"turn"),(6.28,"-D"),(6.43,"-W"),
                           (7.5,"reset"),(9.,"low"),(10.,"side"),(10.25,"side"),(10.5,"side"),
-                          (11.,"high"),(60.1,"idle"),(60.35,"idle"),(60.6,"idle"),
+                          (11.,"high"),*bend,(60.1,"idle"),(60.35,"idle"),(60.6,"idle"),
                           (61.3,"+W"),(61.4,"+D"),(61.53,"turn"),(61.58,"-D"),(61.73,"-W"),
                           (62.5,"bank"),(63.5,"dry")])
         self.event=next(self.events)
@@ -309,7 +316,7 @@ class ContactSurvey:
                 u.log(f"GENESIS_FOAM_VIEW {action} t={now:.5f} x={eye.x:.4f} y={eye.y:.4f} "
                       f"z={eye.z:.4f} pitch={r.pitch:.5f} yaw={r.yaw:.5f} fov={camera.get_fov_angle():.4f} "
                       f"control={int(self.control)} hidden={int(self.legs_hidden)}{matrix}")
-            if action in ("idle","side"):
+            if action in ("idle","side","bend"):
                 assert count==2 and self.pawn.get_velocity().length()<1.
                 if self.wake_trial and action=="side":
                     assert self.stream.get_scalar_parameter_value("WakeGain")==self.side_gain
