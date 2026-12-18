@@ -448,3 +448,7 @@ Optimization · `codex/optimization-plant-recurrence` through `29d1eda` on Core 
 ## 086 · O11 paired controls
 
 [Waterline input and receipt checks](O11-083.md#086--separate-the-waterline-evidence) · `9aa731e` separates the two v7 revisions and rejects mixed inputs. 501 current and 124 historical tests passed in the combined source check with #43, #50 and #51. Live paired observation remains **NOT RUN**.
+
+## After 086 · O11.2 and O11.11 sprint
+
+[Read-only grass bounds at camera reversals](O11-Sprint.md) · `dad7fe2` with Core `94f54cc` and survey guards `95b906a`. **PASS** for 507 current and 124 historical combined checks and the remaining installed-header syntax checks. The optional lens arm has no production hook. Live sprint and measured savings remain **NOT RUN**.
