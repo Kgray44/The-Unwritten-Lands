@@ -10,13 +10,15 @@ inline constexpr uint32 Version=1;
 struct FRegion
 {
     FGuid World;
-    uint32 RecipeHash=0, TerrainDigest=0;
+    uint32 TerrainDigest=0;
+    int32 Seed=0;
+    float RadiusM=0., ReliefM=0.;
     int32 RecipeVersion=0, AuthoredRevision=0;
     bool operator==(const FRegion&) const = default;
 };
 inline FRegion Region(const AIsland& Land)
 {
-    return {Land.WorldId,AIsland::RecipeDigest(Land.Recipe),Land.Digest,
+    return {Land.WorldId,Land.Digest,Land.Recipe.Seed,Land.Recipe.Radius,Land.Recipe.Relief,
             Land.Recipe.Version,Land.AuthoredRevision};
 }
 

@@ -1,0 +1,48 @@
+#pragma once
+#include "Contracts.h"
+#include "Terra/WindwardOutcrop.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+namespace Verdant
+{
+// Sample the existing island at one engine time. The path is already
+// prepared for the Landscape river pass. No query can allocate water.
+inline void AuditRiver(const AIsland& Island,const TArray<FVector>& Course)
+{
+    int Wet=0,Regression=0,Missing=0;
+    double First=0.,Last=0.,Wetness=0.,MaxError=0.;
+    const auto T=Island.GetActorTransform();
+    const double Start=FPlatformTime::Seconds();
+    for (const auto& P:Course)
+    {
+        const auto Site=Sample(Island,FVector2D(T.InverseTransformPosition(P))*.01);
+        if (!Site.IsSet()) { ++Missing; continue; }
+        const auto& Q=Site->Water;
+        if (Q.Body!=Confluence::EBody::Channel)
+        {
+            if (Q.DischargeM3s.IsSet()) ++Regression;
+            continue;
+        }
+        if (!Q.DischargeM3s.IsSet() || !Q.SurfaceM.IsSet() || !Q.DepthMeanEstimateMps.IsSet())
+        {
+            ++Missing;
+            continue;
+        }
+        const double Rate=*Q.DischargeM3s;
+        if (!Wet) { First=Rate; Wetness=Q.Wetness; }
+        if (Rate<Last-1.e-8 || Q.Wetness!=Wetness || Q.DepthM<=0.) ++Regression;
+        MaxError=FMath::Max(MaxError,FMath::Abs(*Q.SurfaceM-Q.BedM-Q.DepthM));
+        Last=Rate;
+        ++Wet;
+    }
+    const auto Dry=Sample(Island,FVector2D::ZeroVector);
+    const auto Sea=Sample(Island,FVector2D(212.,-75.));
+    const bool Ok=Dry.IsSet() && Sea.IsSet() && Dry->Water.Body==Confluence::EBody::Dry &&
+        Sea->Water.Body==Confluence::EBody::Coast && !Dry->Water.DischargeM3s.IsSet() &&
+        !Sea->Water.DischargeM3s.IsSet() && !Sample(Island,FVector2D(2048.,0.)).IsSet() &&
+        !Missing && !Regression && Wet>=100 && Last>1.15*First && MaxError<1.e-6;
+    UE_LOG(LogTemp,Display,TEXT("VERDANT_RIVER %s wet=%d missing=%d regression=%d wetness=%.5f spring=%.6f mouth=%.6f error_m=%.9f ms=%.3f"),
+        Ok ? TEXT("PASS"):TEXT("FAIL"),Wet,Missing,Regression,Wetness,First,Last,MaxError,1000.*(FPlatformTime::Seconds()-Start));
+}
+}

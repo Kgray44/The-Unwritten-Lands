@@ -3,6 +3,9 @@
 #include "Riffle.h"
 #include "Valley.h"
 #include "Scarp.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "../Verdant/ValleyAudit.h"
+#endif
 #include "Strand.h"
 #include "Glade.h"
 #include "ArrivalGrid.h"
@@ -110,6 +113,31 @@ struct FWindwardStand
     enum Stage { Failed=-1, RootsPass, SpeciesPass, CanopyPass, ArrivalPass, FirstPass, FloorPass, RiverPass, StrandPass, DetailPass, Complete };
     Stage Phase=RootsPass;
     int Cursor=0,Count=0;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    bool ValleyReview=false,TouchScarp=false;
+    TWeakObjectPtr<UProceduralMeshComponent> Outcrop;
+    static bool Touches(double X,double Y,double Radius)
+    {
+        return std::hypot(X-std::clamp(X,48.,64.),Y-std::clamp(Y,-92.,-80.))<=Radius;
+    }
+    void ReviewValley()
+    {
+        if (!ValleyReview) return;
+        Verdant::AuditRiver(*Owner.Get(),Course);
+        int Trunks=0,Stones=0;
+        for (const auto& Entry:Roots)
+            if (Touches(Entry.Value.X,Entry.Value.Y,.75)) ++Trunks;
+        for (const auto& Cell:RockCells)
+            for (const auto& P:Cell.Value)
+                if (Touches(P.X,P.Y,P.Z)) ++Stones;
+        UE_LOG(LogTemp,Display,TEXT("VERDANT_SITE trees=%d stones=%d scarp=%d revision=%d"),Trunks,Stones,int(TouchScarp),Revision);
+        if (!FParse::Param(FCommandLine::Get(),TEXT("TerraTrial"))) return;
+        const bool ClearSite=!Trunks && !Stones && !TouchScarp && Revision==1 && !ReplaceCanopy &&
+            !FParse::Param(FCommandLine::Get(),TEXT("HomesteadTrial")) &&
+            !FParse::Param(FCommandLine::Get(),TEXT("IngenuityField"));
+        Outcrop=Terra::InstallOutcrop(*Owner.Get(),Rock.Get(),ClearSite);
+    }
+#endif
     bool Swapped=false, Validated=false, ReviewReefs=false, WithScarp=true;
     int WaitFrames=0;
     TMap<FIntPoint,TArray<int>> Reaches;
@@ -123,6 +151,9 @@ struct FWindwardStand
         if (LandscapeWalk::Requested(A->GetWorld()))
             ReplaceCanopy=(Mixed || FParse::Param(FCommandLine::Get(),TEXT("LandscapeMixed"))) &&
                 !FParse::Param(FCommandLine::Get(),TEXT("LandscapeGround"));
+        ValleyReview=FParse::Param(FCommandLine::Get(),TEXT("VerdantReview")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) && FApp::IsUnattended() &&
+            A->GetNetMode()==NM_Standalone && Digest==0x84a44bd3;
         CheckTreePose=ReplaceCanopy && LandscapeWalk::Requested(A->GetWorld());
         WithScarp=!(LandscapeWalk::Requested(A->GetWorld()) &&
             FParse::Param(FCommandLine::Get(),TEXT("LandscapeOmitScarp")));
@@ -169,6 +200,10 @@ struct FWindwardStand
 
     void Clear()
     {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Outcrop.IsValid()) Outcrop->DestroyComponent();
+        Outcrop.Reset();
+#endif
         if (Swapped && Stock.IsValid()) Stock->SetVisibility(true);
         Swapped=false;
         for (auto& B:Batches) if (B.IsValid()) B->DestroyComponent();
@@ -369,6 +404,9 @@ struct FWindwardStand
             const FVector Edge=FVector(U,V,Z)+Axis*(I*1.61*B.Width)+Across*(J*.96*B.Height);
             if (Floodplain(Edge.X,Edge.Y,Edge.Z-.20)) return;
         }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (ValleyReview && Touches(U,V,Reach)) TouchScarp=true;
+#endif
         Group.Emplace(FRotationMatrix::MakeFromZX(Up,Axis).ToQuat(),
             FVector(U*100.,V*100.,100.*Z)-Up*1.2,FVector(B.Width,B.Height,.9));
     }
@@ -779,6 +817,9 @@ struct FWindwardStand
                     Reach.Drop,Reach.Grade,Reach.Cut,Sample.DepthM,Site.Shelter);
             }
             if (!Mists.IsEmpty()) Weather(true);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            ReviewValley();
+#endif
             WaterSites.Empty();
             Reaches.Empty();
             Course.Empty();
