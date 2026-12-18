@@ -1,5 +1,7 @@
 # 19 · Game design and feel — a place worth inhabiting
 
+> [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Make a first outing worth remembering. The explorer can choose clothes, notice animals, record a place, share a rest, build, experiment and paddle at their own pace. Keep these activities optional.
+
 Status: owner-requested design direction, 2026-12-16. This is a target, not a claim of implemented features. Read [vision](00-VISION.md), [player/network](04-PLAYER-NETWORK.md), [Embodiment](20-EMBODIMENT.md), [Wayfinder](21-WAYFINDER.md) and [parallel delivery](22-PLAYER-EXPERIENCE-DELIVERY.md). Existing implementation contract and owner decisions remain binding.
 
 ## The experience
@@ -47,8 +49,12 @@ Record time-to-first-input, input-to-motion behavior where measurable, camera co
 The three roles and scoped tracks in guides 22 and 30 own incremental delivery. The owner may revise the visual identity and feature order. Prefer reversible native Unreal assets, settings and focused patches. Do not silently change saved world identity, movement authority, normal gameplay rules, storage constraints or asset licensing. Do not claim any future feature as implemented without evidence.
 
 ## First gameplay priority (2026-12-17)
-The owner prioritizes [The Art of Discovery](30-ART-OF-DISCOVERY.md): physical photography and natural first/third-person view as the first new meaningful activity. The camera is available without grinding, the world remains live, and pictures become private personal memories through the existing journal. Full identity/wardrobe, ambient wildlife, construction and engineering are deferred, not removed from the vision.
+The owner prioritizes [The Art of Discovery](30-ART-OF-DISCOVERY.md): physical photography and natural first/third-person view as the first new meaningful activity. The camera is available without grinding, the world remains live, and pictures become private personal memories through the existing journal. At that date full identity/wardrobe, ambient wildlife, construction and engineering were deferred; the later 18 December First Expedition authorizes them in parallel.
 
 ## 2026-12-18 · Tangible playable progress
 
-Playtest experience is the design review: a player can walk, stop, admire, sit where supported, observe weather/water, photograph, review memories and continue without hunting developer controls. Refine human body, perspective, sound, interface, smoothness and physical world as one experience; verify actual observable actions from normal input. Quiet controls and optional consent-based companionship take precedence over new grind systems. Keep the future features deferred as above; prototype canoe feasibility without mandating boating or new mechanical systems. [Guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) governs the shared definition of meaningful progress.
+Playtest experience is the design review: a player can walk, stop, admire, sit where supported, observe weather/water, photograph, review memories and continue without hunting developer controls. Refine human body, perspective, sound, interface, smoothness and physical world as one experience; verify actual observable actions from normal input. Quiet controls and optional consent-based companionship take precedence over new grind systems. Start the newly authorized features including canoe and mechanical systems in independently qualified increments; none becomes a mandatory activity. [Guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) governs the shared definition of meaningful progress.
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+The First Expedition experience ([guide 35](35-FIRST-EXPEDITION.md)) connects place discovery, map/photo/journal, instruments, voluntary physical interactions, realistic character customization and clothing, peaceful wildlife, campsite/home, working engineering devices, and canoe/sailing. All new workstreams now active; optional features, no mandatory survival/combat/crafting grind. Quiet, physically legible, accessible native controls. Preserve observed behavior and owner-personal memories via consent/privacy.

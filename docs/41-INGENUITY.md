@@ -1,0 +1,73 @@
+# 41 · Project Ingenuity
+
+Owner authorization, 18 December 2026. Active assignment under [The First Expedition](35-FIRST-EXPEDITION.md). See [the delivery log](STATUS.md) for actual availability.
+
+## First playable route
+
+Give a player a physical device with a visible cause and effect. Start with a finite head difference and a moving wheel or a measured wind-driven shaft. Show the loss of drive as the source is exhausted.
+
+## Integration
+
+Own `Source/UnwrittenLands/Engineering/`, corresponding isolated tests and original assets. Request a shared hook through Core. Use the `ingenuity` role on the existing Unreal lease.
+
+Use stable device and socket IDs, typed hydraulic, shaft and electrical connections, explicit SI units and common head datum. The host steps in a stable order. Homestead owns structural attachment and removal. Confluence owns accepted hydraulic exchange. A local flow estimate cannot supply unlimited energy. Reuse one contextual instrument display through Wayfinder.
+
+## Evidence and follow-through
+
+Reverse the head, stall the shaft, fill the receiver, invalidate a port revision and repeat the same step. Account for source, delivery, storage, mechanical work and losses. Compare one and two observers with the machinery off screen. Keep open and pressurized interfaces separate.
+
+Progress through gearing, power generation, loads and storage. Pumps need external work and a coupled boundary. Connect channels, pipes, reservoirs, diversions and aqueducts only after validating shared mass and energy accounting.
+
+Return the exact revision, dependencies and activation, ordinary gameplay evidence, measured cost and rollback under [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md). Core publishes the combined build.
+
+## Detailed design and milestone requirements
+
+Owner-authorized, 2026-12-18. [35](35-FIRST-EXPEDITION.md) · [architecture](07-ARCHITECTURE.md) · [Confluence](33-CONFLUENCE.md) · [Homestead](40-HOMESTEAD.md) · [43](43-EXPANSION-INTEGRATION.md). This is game simulation design, not real-world equipment design, safety certification or a claim of current conserved implementation. Start meaningful fixtures and live-safe slices now, preserve optional engineering as an enjoyable creative activity.
+
+### Design and component graph
+
+Build typed physical components/ports and connection networks: open fluid/hydraulic, pressure fluid where validated, rotation, linear mechanical, electrical (initial bounded DC or power-domain representation), optional thermal energy and control/instrumentation. Each component has stable type/version, physical parameters and unit conventions, native representation, connection type/direction/limits, device state, boundary conditions, conservation/energy accounting and validity/fallback. Placed device stable ID, world/recipe, transform, owner/permissions, port and link IDs, persistent states/last authoritative time. Graph topology changes are validated transactions, not frame events; incompatible ports reject, remove/disconnect releases safely and accounts for stored state. Avoid multiple network solvers for same connected domain. Core owns authoritative world edits and shared save/authority; Homestead mounts/support; Ingenuity device state and relevant network equations.
+
+Use SI units internally for solver quantities, explicit coordinate conversions only at boundary. A component visual rotates/moves/glows according to actual solved state, not an animation masquerading as energy. Keep approximation type, valid ranges, errors/residuals, timestep and state variables explicit. Physical energy equation/control signal, not arbitrary game resource stats. Native Data Assets and editability, no engine fork.
+
+### Hydraulic systems
+
+Coordinate Confluence C2/C3/C7 and live query contracts. Build toward water channels, aqueducts, canals, gates, sluices, weirs, dams, reservoirs, pipes, pumps, valves, flow diversion, storage and turbines. Separate open-channel stage and pressure/head port semantics, do not infer pressure or discharge from local surface velocity. Confluence owns actual water body/reach/junction identifiers, authoritative stored volume/momentum/surface/bed, signed boundary transfer and water edits; Ingenuity device provides stable ports, opening/control and rating or bounded demand; one admitted transfer recorded with opposite signs at donor and receiver, no duplicate subtraction. Inter-domain ports require explicit coupling; unavailable live support means isolated tank/port fixture and visibly labeled preview only, not fake functioning in-world dam.
+
+Use signed Q (m³/s), head H (m), density (kg/m³), gravity (m/s²), depth, pressure (Pa where supported), local velocity, storage V (m³), applied loss, available net head and energy budgets. For a control volume, ΔV = Δt(ΣQin−ΣQout+Qsource); bound dry donor, full receiver and rates/iterations to prevent negative volume. Available hydraulic power magnitude ≤ rho*g*abs(Q)*available net H; delivered shaft ≤ available power*efficiency (0–1). Pump requires supplied work; account bypass, losses, direction/reversal and dissipated/stored energy; zero flow/head no phantom power. For pressure domains P = Δp Q with consistent sign and units. Gate/free/submerged regime and stage/pressure coupling require validated rating solver and stability before live promotion. Use current C7 fixture as precursor, not proof of full watershed. Geometry/bed changes require Core versioned edits and collision/affected saves. Test dry/sealed, full receiver, low head, reverse, oversubscribed ports, loss, timestep/convergence, mass residual, saved history and no-camera state.
+
+### Mechanical systems
+
+Original functional waterwheels/turbines, shafts, bearings, gears/gearboxes, pulleys, belts, cranks/linkages, flywheels, linear motion/load, machines and workshop elements. Rotating ports sign convention shaft direction, torque (N·m), angular velocity (rad/s; RPM display conversion), inertia (kg·m²), power W and limits. P=τ ω; angular momentum update J dω/dt=Στ at a bounded timestep, where defined. Gear ratio relations by declared direction/sign; ideal magnitude power conservation, efficiency reduces delivered power; blocked shaft/no speed does not deliver endless energy. Linkages convert rotary/linear work (P=F v). Friction and damping dissipate, flywheel stores ½Jω², optional thermal ledger or labeled dissipated energy. Validate free/loaded spin, load changes, stalled/zero-frequency, reversed input, ideal ratio, efficiency/loss and restart. Animation from state; no per-frame RPC or unlimited energy.
+
+Begin minimum chain controlled physical water supply or wind/motor fixture → wheel/turbine → shaft/gears → actual mechanical load/observable work (e.g., turning grinder or lifting a bounded load), with calibrated input and output. If no conserved live water exists, fixture explicitly isolated and do not pretend actual river drives it. Dry mechanical work can proceed independently. Then connect verified live Confluence transfer and render actual machinery where appropriate.
+
+### Electrical, control and optional thermal
+
+Design for generators, conductors, switches, loads, batteries, motors, lighting, instrumentation and controls. Start one simple bounded DC network or explicit lumped power balance: volts, amps, watts, ohms where actual circuit model, battery energy (J or Wh converted) and limits. P=VI; model direction, losses, storage, capacity, switching, efficiency, open/short/fault handling in simulated safe bounded fixtures, no phantom unloaded source consumption/production. A pure power-balance network cannot claim independent true voltage/current or circuit transients; mark unavailable. Simple validated DC circuits may use resistive network equations under defined source assumptions; advanced AC, power factor, frequency, synchronous/induction machines and machine characteristics, conversion, controls and more advanced topology follow independently proven models, not forced into first chain. Couple generator power out ≤ admitted mechanical power × efficiency and motor mechanical out ≤ admitted electrical power × efficiency; pumps require input. Optional thermal: bounded storage/heat/cooling/loss accounting and actual units; no fake temperature without model. Optional control signals distinct from transported energy, bounded sampling, stable safe state on invalid input. Design for switches, sensors, speed/flow controls and small automations.
+
+### Renewable power and construction
+
+Build toward water mills, hydro turbines, windmills/turbines, mechanical transmissions and storage, electrical generation, pumps and powered machinery. Consume actual local wind from Core: distinguish sampled wind and derived rotor-incident velocity, bounded aerodynamic power/drag, losses and stability; no decorative animation as power. Coordinate Homestead stable foundations, mounts and connectors, device placement/snap/rotate/inspect/remove, compatible connection previews and permission. Wayfinder presents control settings, network view and actual instrument readings. Inspector values: voltage/current (only when modeled), speed/torque/power, flow/head/pressure, energy, efficiency and error/validity; distinguish units, mean vs instantaneous, sign, estimate/unsupported. Explorer can measure real environmental values, no duplicate field-device system.
+
+### Scheduling, persistence and authority
+
+Server/standalone owns graph state on deterministic or authoritative fixed steps. Topology partitions by connectivity; multi-rate/event-driven update, analytic equilibrium/quiet advance only with validated residual and retained forcing history, aggregate slow nodes while active links maintain flow/power balance. Bound iterations, memory, work per tick, adaptive timestep/stability and substeps; if unable to advance accurately, retain time/debt or explicit safe conservative state rather than fabricating power. Store durable energies, rotor states, volume (owned by Confluence), controls, link identity, last time and relevant event/RNG history; atomic reload, rejoin and network correction. Living Lens must not disable hydraulic/energy chains when unseen; presentation can reduce detail/ticks, authoritative physics cannot disappear because the camera turns. Test continuous vs dormant equivalence, activation transfers and disconnected/unsupplied network behavior, multi-player same results despite quality. Preserve owner play and resource budget.
+
+### Milestones
+
+Proposed Engineering source/content and unique tests; review shared paths with Core, no direct competing Confluence writes.
+
+| Slice | Proof and gate |
+|---|---|
+| IN01 | Typed graph, unit tests, finite states, port compatibility and energy/transfer ledger |
+| IN02 | Controlled waterwheel/turbine → shaft → gear/load; physically observable work and measured cost |
+| IN03 | Hydraulic store/gate/pipe/pump fixtures, loss/reversal, no live claims until Confluence permits |
+| IN04 | Dry mechanical assemblies: torque/speed, gears/belts/crank/flywheel and actual animation |
+| IN05 | Windmill and mechanical power, environmental wind input where approved |
+| IN06 | Generator, electrical connection/load/light/motor/switch/battery, bounded DC or power-domain proof |
+| IN07 | Actual player placement/connection/configuration and live-safe water-power adapter |
+| IN08 | Persistent machines, shared permissions, connection visualization, reload and dormant/active checks |
+| IN09 | Larger networks, controls, AC/advanced machines and thermal domains as validated |
+
+Begin IN01–IN04 and independent electrical fixture work immediately, no waiting for full watersheds and no mandate to ship unsafe gameplay. Use actual logs/plots plus gameplay video of supported action, engineering values and useful output, source/timestep/tolerances, conservation and performance, save and pair modes. Explain resulting player behavior and limitations. Core publishes coherent integrated slices.

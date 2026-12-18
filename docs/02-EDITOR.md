@@ -25,3 +25,7 @@ Open project with editor, adjust one exposed parameter (e.g., camera distance or
 ## 2026-12-18 · Tangible playable progress
 
 For visible improvements, expose actual native tunables and give a short repeatable edit/replay instruction when authorability is part of the change. Show the improvement on the ordinary map rather than only a specialized editor test scene; verify retained manual edits, native dependencies and packaged behavior separately. Do not create duplicate asset trees or external tooling simply to produce evidence. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+New landscape generation profiles, species/habitat, modular character and clothing, construction and furnishings, equipment, engineering ports and watercraft all use editable native source/assets and actual documented tuning. Coordinate exclusive binary writers, version references and ensure authored changes survive generation. Test native reopen, user-edit/replay and clean builds with permitted dependencies; no separate custom editors or proprietary asset duplication. See [guide 43](43-EXPANSION-INTEGRATION.md).

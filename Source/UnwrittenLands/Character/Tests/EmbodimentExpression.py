@@ -258,6 +258,13 @@ def check(dt):
             waiting = f"ready={ready}, speeds={[round(p.get_velocity().length(), 1) for p in pawns]}"
             if not pc or not pc2 or not client or not all(ready):
                 return
+            if seats and "-SeatOnly" in args:
+                hands = [p.get_component_by_class(u.ExplorerHands) for p in pawns]
+                assert all(hands)
+                steps = 0.
+                check_shared_hair("clasp_ready")
+                next_step("seat_ground",.8)
+                return
             if wardrobe:
                 check_fit([7,7,7,7])
                 if "-ExplorerRidge" in args:
@@ -1086,6 +1093,8 @@ def check(dt):
             for i,p in enumerate(pawns):
                 assert (p.get_actor_location()-u.Vector(2000,17920+i%2*160,16092)).length()<1.,p.get_actor_location()
             seat_angles = orientations()
+            ready = [o.can_express() for o in components]
+            assert all(ready), ready
             assert not hands[1].request_sit() and not hands[2].request_sit()
             assert hands[3].request_sit() and not hands[3].request_sit()
             next_step("guest_seated",2.1)
@@ -1106,7 +1115,14 @@ def check(dt):
             assert serials[:2]==serials[2:] and serials[0]!=serials[1]
             assert max(abs(math.remainder(r-s,360.)) for r,s in zip(orientations(),seat_angles))<.1
             heights = [round(p.mesh.get_socket_location("pelvis").z-16000.,2) for p in pawns]
+            for p,o,z in zip(pawns,components,heights):
+                move = p.character_movement
+                u.log(f"EMBODY_SEAT_COPY actor={p.get_name()} lod={p.mesh.get_predicted_lod_level()} "
+                      f"grounded={move.is_moving_on_ground()} v={p.get_velocity().length():.2f} "
+                      f"acc={move.get_current_acceleration().length():.2f} "
+                      f"seated={o.seated_amount():.3f} pelvis={z}")
             assert all(o.seated_amount()>.99 for o in components) and all(abs(z-14.5)<.3 for z in heights),heights
+            capture()
             check_shared_hair("both seated")
             u.log(f"EMBODY_SEATS pelvis_cm={heights}")
             assert not y.cancel_expression(pc2,seated_tickets[0])
@@ -1127,7 +1143,10 @@ def check(dt):
             assert all_are(G.IDLE) and all(o.seated_amount()<.01 for o in components)
             check_shared_hair("both standing")
             u.log("EMBODY_SEATS PASS independent requests, two owners, four poses, separate tickets and releases")
-            finish(f"PASS two PIE worlds, four poses, agreement, greeting, shared view, high five, handshake, sit, movement_cm={steps:.1f}")
+            if "-SeatOnly" in args:
+                finish("PASS two PIE worlds, four poses, sit and stand")
+            else:
+                finish(f"PASS two PIE worlds, four poses, agreement, greeting, shared view, high five, handshake, sit, movement_cm={steps:.1f}")
     except Exception:
         u.log_error(traceback.format_exc())
         finish("FAIL " + stage)

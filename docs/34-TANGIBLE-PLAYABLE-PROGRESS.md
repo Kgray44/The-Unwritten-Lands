@@ -1,5 +1,7 @@
 # 34 · Tangible playable progress — owner playtest contract
 
+> [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · This evidence contract applies to all thirteen implementation tracks. The previous postponements under Scope guardrails are historical. Canoes and the other new systems are active work, each eligible for independent delivery.
+
 Owner direction · 2026-12-18 · Binding delivery emphasis alongside [AGENTS.md](../AGENTS.md), [continuous development](12-CONTINUOUS-DEVELOPMENT.md), [parallel delivery](22-PLAYER-EXPERIENCE-DELIVERY.md) and [package policy](16-BUILD-PIPELINE.md).
 
 The goal is not a succession of impressive reports: it is one increasingly beautiful, physically responsive, smooth, accessible game. A player should be able to launch the ordinary game and notice a meaningful improvement, understand how to experience it, and continue playing. Preserve technical rigor, existing roadmaps, native authorability, original art, canonical world identity, save compatibility, multiplayer authority, rollback, and the resource/packaging constraints. This directive changes prioritization and delivery evidence, not the definition of a passed test or the scope of existing authorizations.
@@ -10,7 +12,7 @@ The 17–18 December owner reports identify build 093 as the integrated referenc
 
 Choose work by the magnitude of the experiential benefit, severity of a regression, dependency value, confidence and cost. Continue autonomous implementation in small coherent slices; prioritize improvements accessible through the normal package, then bridge valuable isolated work into ordinary gameplay. Research and invisible correctness/performance improvements are legitimate when they enable or protect play; return an explicit player consequence or next integration slice. Do not optimize for commit counts, build numbers, lines changed, test counts, or report length.
 
-## Six coordinated tracks · executable objectives
+## Thirteen coordinated tracks · executable objectives
 
 | Track and governing designs | Next player-facing outcome | Playtest proof |
 |---|---|---|
@@ -20,8 +22,15 @@ Choose work by the magnitude of the experiential benefit, severity of a regressi
 | Free Gaze · [32](32-FREE-GAZE.md) | Natural, immediately responsive first/third-person motion, independent observation, safe foliage obstruction relief and usable motion preferences. | Walk, sprint, brake, land, traverse slopes and trees, orbit, reverse perspective and raise/lower the camera; compare motion and responsiveness, not amplitude numbers alone. |
 | Field Camera · [31](31-FIELD-CAMERA.md) | A physically held photographic instrument with enjoyable real optics and an accessible private collection. | Equip/raise, compose wide/tele, focus near/far, change an implemented exposure control, capture, inspect, lower and reopen photographs after restart. |
 | Wayfinder · [21](21-WAYFINDER.md) | Quiet native menus and contextual controls exposing real gameplay, persistent settings, photography and voluntary social interactions. | Open, navigate, use, cancel, restart and recover with actual keyboard/mouse/controller input; only show controls backed by implemented behavior. |
+| Living Landscape · [36](36-LIVING-LANDSCAPE.md) | Dramatically richer regions, scenic composition, vegetation, geology, waterfalls and atmosphere | Traverse distinctly new landscapes, matched Five Faces and actual motion |
+| Explorer's Journey · [37](37-EXPLORERS-JOURNEY.md) | Discover, name, map, record and photograph places, real instruments and small physical interactions | Find landmark, reveal map, reopen photo/record, use compass/other valid instrument and interact |
+| Identity & Wardrobe · [38](38-IDENTITY-WARDROBE.md) | Character appearance variation and saved clothing/outfits | Actual preview/apply/cancel, equip/switch, moving character fit, restart |
+| Living Wilds · [39](39-LIVING-WILDS.md) | Ambient and grounded wildlife, coherent habitat/activity | Observe actual birds/fish/animal locomotion, return and see coherent behavior |
+| Homestead · [40](40-HOMESTEAD.md) | Campsite, structures and furnishing | Place/rotate/enter/use and save/reload shelter, shared permissions |
+| Ingenuity · [41](41-INGENUITY.md) | Working hydraulic/mechanical/electrical components and energy transfer | Actual supported chain input→output, measured state, inspect/stop, conservation or fixture limitations |
+| Driftwood · [42](42-DRIFTWOOD.md) | Floating canoe, boarding/paddling and eventual physically based sailing | Float, board, paddle, turn/stop, ground/exit; controlled sailing when qualified |
 
-Genesis Core is still the sole integration and packaging authority. Fidelity and slice-level Optimization are internal refinement roles; the owner-launched Optimization Campaign is independent in scoped implementation but not publication. The five specialist chats use existing ownership boundaries and share one input, camera, environment, save and admission contract. No duplicate UI/journal, separate camera coordinator, climate, culling, authority system, asset tree or package worker. Continue independent work while waiting for a scarce operation; no unnecessary manual relay or polling.
+Genesis Core is still the sole integration and packaging authority. Fidelity and slice-level Optimization are internal refinement roles; the owner-launched Optimization Campaign is independent in scoped implementation but not publication. The twelve specialist chats use the expanded ownership boundaries in [guide 43](43-EXPANSION-INTEGRATION.md) and share one input, camera, environment, save and admission contract. No duplicate UI/journal, separate camera coordinator, climate, culling, authority system, asset tree or package worker. Continue independent work while waiting for a scarce operation; no unnecessary manual relay or polling.
 
 ## Evidence is a ladder, not one completion flag
 
@@ -68,4 +77,8 @@ No requirement to publish a new executable for each microchange, capture a video
 
 ## Scope guardrails
 
-Improve the existing playable world, character, views, photographic loop and interface before expanding dramatically. Full body/face creator and outfit collection, ambient wildlife, housing and construction, large engineering/power systems and production online services remain future campaigns. Confluence continues conserved reach/network work and a bounded canoe feasibility path: verify existing query validity, surface/bed/normal, depth, signed local velocities, waves, force/drag/torque and stability needs against controlled fixtures; document limitations and cost. A canoe is not an immediate mandatory gameplay implementation, nor is a full watershed prerequisite for every visual water improvement. Do not equate proxy current/foam or isolated port tests with conserved water, power or production boating. All new owner-facing features remain original or licensed, optional where appropriate, and implemented via authorized scope.
+The later 18 December owner decision explicitly authorizes the First Expedition expansion now: creator/outfits, wildlife, housing/construction, engineering/power, canoe/sailing, major environment and exploration/equipment continue alongside existing playable improvements. Production online services remain outside this authorization. Core Confluence continues conserved reach/network work; Driftwood and Ingenuity implement bounded craft and engineering slices now with validated physical interfaces (surface/bed/normal, depth, signed local velocity, waves, force/drag/torque/stability, signed flux/store/energy), documented limitations and cost. Full watershed and all thirteen tracks are not blanket release gates. Do not equate proxy current/foam or isolated port tests with conserved water, power or production boating. All new owner-facing features remain original or licensed, optional where appropriate, and implemented via authorized scope.
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+First Expedition ([guide 35](35-FIRST-EXPEDITION.md)) expands guide 34 from six to thirteen authorized chats. Retain maturity, evidence, performance, ordinary play, known limitations, ownership, licensing and resource rules. Add independently playable context-specific evaluation from [guide 43](43-EXPANSION-INTEGRATION.md), new landscapes/discovery/photo/map, appearance/outfit, actual wildlife, construction, functioning device and canoe. Each visible slice includes actual playtest steps; new authorization is not a claim of completion.

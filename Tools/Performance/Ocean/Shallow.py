@@ -23,6 +23,9 @@ PINS = {
     # 074 adds wake phase integration and material parameters around the same
     # contact calculation. This probe models neither phase nor rendering.
     "Shore.cpp": (
+        # 096 adds local sound dispatch after PlantFoot. The waterline,
+        # mesh query and blend above that call are byte-identical to 095.
+        "5f2efcedc5653d275a49fdfbe43014c828238de92c43a73eefa04a53e8ec4c47",
         # 080 adds camera cleanup on shore return. Contact blend is unchanged.
         "3652bc2de7c290e8a5713ba8578d4aec1c778e02c59b10a4301cfd6dbac5b09d",
         "3665bbee18e2e46fa8172f069d0cc6526a1e03c40cd0bf7a5d0506b1fde2e0a0",  # 073

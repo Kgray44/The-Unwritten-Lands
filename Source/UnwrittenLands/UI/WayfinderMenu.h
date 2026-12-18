@@ -8,7 +8,8 @@
 enum class EFieldPage : uint8
 {
     Home, Journal, Settings, Together, Confirm, Working, Receipt, Notes, Write, Read,
-    Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look, Frame, Tuning, Album, Print, Performance
+    Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look, Frame, Tuning, Album, Print, Performance,
+    Actions, Invite, Equipment
 };
 
 enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier };
@@ -19,6 +20,9 @@ struct FFieldRow
     FString Value;
     TFunction<void()> Execute;
     TFunction<void(int32)> Change;
+    FString Hint;
+    TFunction<FText()> Check;
+    bool RequiresConsent=false;
 };
 
 class FWayfinderSession
@@ -52,7 +56,7 @@ class SWayfinderMenu : public SCompoundWidget
 public:
     SLATE_BEGIN_ARGS(SWayfinderMenu) {}
     SLATE_END_ARGS()
-    void Construct(const FArguments& Args, TSharedRef<FWayfinderSession> InSession);
+    void Construct(const FArguments& Args, TSharedRef<FWayfinderSession> InSession, bool Direct);
     bool SupportsKeyboardFocus() const override { return true; }
     FReply OnKeyDown(const FGeometry& Layout, const FKeyEvent& Event) override;
     FReply OnPreviewKeyDown(const FGeometry& Layout, const FKeyEvent& Event) override;
@@ -89,6 +93,19 @@ private:
     }
     void Ask(FString Prompt, FString Yes, TFunction<void()> Action);
     void BuildPage();
+    void OfferActions();
+    void BeginActions();
+    void ActionsPage();
+    void ActionHint();
+    bool HasRowHints = false;
+    void ActionResult(bool Sent);
+    EActiveTimerReturnType RefreshAction(double, float, uint32 Revision);
+    bool DirectActions = false;
+    EFieldPage ActionParent = EFieldPage::Home;
+    int32 ParentRow = 0, ActionRow = 0;
+    FGuid ActionTicket;
+    uint8 ActionGesture = 0;
+    TWeakObjectPtr<ACharacter> ActionPartner, Companion;
     void Compose();
     void RunVisit(EWayfinderVisit Operation, FString Slot = {});
     int32 Offset = 0;
@@ -153,6 +170,12 @@ private:
     void ComposeEditor(const TSharedRef<class SVerticalBox>& Book);
     void SaveNote();
     void Album();
+    TSharedPtr<struct FWayfinderArchive> Archive;
+    FString PrintStatus;
+    int32 AlbumFilter=0;
+    bool ScanPhotographs=true;
+    void ReadPrintInfo(TConstArrayView<uint8> Bytes);
+    void ExportPrint();
     void LoadPrint();
     FString SelectedPrint, PrintSize;
     TSharedPtr<SWidget> PrintImage;
@@ -166,6 +189,8 @@ private:
     FString DraftNote, CurrentNote, NoteError;
     TSharedPtr<class SMultiLineEditableText> Editor;
     FString SaveError;
+    FString Applied;
+    void SavedSettings();
     EActiveTimerReturnType Reveal(double, float);
     double Opened = 0.;
     void Result(FString Text);

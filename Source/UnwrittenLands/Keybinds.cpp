@@ -51,6 +51,7 @@ static const TArray<FExplorerKey>& StockBindings()
         {EKeys::D,TEXT("Right"),TEXT("Travel")},
         {EKeys::LeftShift,TEXT("Sprint"),TEXT("Travel")},
         {EKeys::SpaceBar,TEXT("Jump"),TEXT("Travel")},
+        {EKeys::E,TEXT("Field actions"),TEXT("Travel")},
         {EKeys::V,TEXT("Perspective"),TEXT("View")},
         {EKeys::RightMouseButton,TEXT("Inspect"),TEXT("View")},
         {EKeys::O,TEXT("Photograph"),TEXT("View")},
@@ -142,22 +143,23 @@ FString AHorizonController::BindingFile() const
 #endif
     // A trial swap may move an existing action onto Alt. Never save that
     // extra row to a profile read by the stock camera or older packages.
-    return FPaths::ProjectSavedDir()/Folder/FString::Printf(TEXT("Keys-%d%s.ini"),
+    return FPaths::ProjectSavedDir()/Folder/FString::Printf(TEXT("Keys-%d%s-Actions.ini"),
         Local->GetLocalPlayerIndex(),FieldTrial() ? TEXT("-FieldCamera2") : HasGazeBindings() ? TEXT("-FreeGaze") : TEXT(""));
 }
 
 namespace
 {
-enum class EKeySource { Current, Stock, Gaze, FieldV1 };
+enum class EKeySource { Current, Stock, Gaze, FieldV1, FieldV2 };
 
 bool ReadBindings(const TArray<FString>& Lines,EKeySource Source,TMap<FKey,FKey>& Out)
 {
     const auto& Rows=AHorizonController::Bindings();
     const auto Known=[&](FKey Key)
     {
+        if (Source!=EKeySource::Current && Key==EKeys::E) return false;
         if (Source==EKeySource::Gaze && Key==EKeys::LeftAlt) return true;
         if (Source==EKeySource::FieldV1 && (Key==EKeys::I || Key==EKeys::PageUp)) return false;
-        const auto& Existing=(Source==EKeySource::Current || Source==EKeySource::FieldV1) ? Rows : StockBindings();
+        const auto& Existing=(Source==EKeySource::Current || Source==EKeySource::FieldV2 || Source==EKeySource::FieldV1) ? Rows : StockBindings();
         return Existing.ContainsByPredicate([&](const FExplorerKey& Row){return Row.Original==Key;});
     };
     TMap<FKey,FKey> Candidate;
@@ -193,6 +195,13 @@ void AHorizonController::LoadLocalKeys()
     FString Path=BindingFile();
     if (Path.IsEmpty()) return;
     EKeySource Source=EKeySource::Current;
+    // Read the previous generation only. Never write a new action to an older profile.
+    if (!IFileManager::Get().FileExists(*Path))
+    {
+        Path.RemoveFromEnd(TEXT("-Actions.ini"));
+        Path+=TEXT(".ini");
+        Source=FieldTrial() ? EKeySource::FieldV2 : HasGazeBindings() ? EKeySource::Gaze : EKeySource::Stock;
+    }
     // A swap onto I was valid before the histogram existed. Migrate only on
     // read, then save future changes separately so 084–087 still load.
     if (FieldTrial() && !IFileManager::Get().FileExists(*Path))
@@ -398,6 +407,10 @@ bool FGenesisViewBindings::RunTest(const FString&)
             const auto* Action=Keys.Find(Physical);
             return Action && *Action==Original;
         };
+        TestTrue(TEXT("Inherit E through a chain without stealing forward or strafe"),
+            ReadBindings({TEXT("W=D"),TEXT("D=E")},EKeySource::FieldV2,Keys) &&
+            Keys.Num()==3 && Mapped(EKeys::D,EKeys::W) && Mapped(EKeys::E,EKeys::D) && Mapped(EKeys::W,EKeys::E));
+        TestFalse(TEXT("Reject partial Actions map"),ReadBindings({TEXT("D=E")},EKeySource::Current,Keys));
         const TArray<FString> Stock={TEXT("W=C"),TEXT("V=Q")};
         TestTrue(TEXT("Preserve a displaced equip key"),
             ReadBindings(Stock,EKeySource::Stock,Keys) && Keys.Num()==3 &&

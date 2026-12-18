@@ -1,5 +1,7 @@
 # Genesis integration register
 
+> [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · The 095 base is 1d2b61d8. The seven active branches are codex/living-landscape, codex/explorer-journey, codex/identity-wardrobe, codex/living-wilds, codex/homestead-h01, codex/ingenuity and codex/driftwood. Older entries record earlier scope.
+
 ## Windward exploration and photography · handoff v1 · 17 December
 
 [Guide 30](30-ART-OF-DISCOVERY.md) landed at 54ea91a from PR 42. Both branches started at 8212cf4. Core reviewed [FC01](returns/FieldCamera/README.md) d8df615 on codex/field-camera and [FG01](returns/FreeGaze/README.md) 80ce58e on codex/free-gaze. Their requests and isolated Route.py landed. No gameplay activation or qualification yet. Each owner returns the next immutable head, dependencies and test evidence on its existing branch. Keep the shared checkout, switch, adapters and publication with Core.
@@ -150,3 +152,7 @@ E01 through 6094767 reports fitted clothing and creek contact in isolated tests.
 ## 2026-12-18 · Tangible playable progress
 
 Owner-directed 2026-12-18 integration priority: adopt [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) across Core and the five existing specialist chats. 093 is the intended comparison reference when available; do not infer current worker/launcher, integration or feature qualification from this policy entry. Inspect latest main and staged returns, prioritize playable world/character/performance/cameras/photography/interface improvements, and record actual activation, interface compatibility, owner route and evidence maturity at each natural checkpoint. Preserve existing register entries, exclusive ownership and single publication authority. No source or asset transfer is authorized by this entry.
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+**Later owner decision, 2026-12-18:** [The First Expedition](35-FIRST-EXPEDITION.md) and [shared expansion contracts](43-EXPANSION-INTEGRATION.md) supersede prior deferrals. New scoped tracks Landscape, Explorer, Identity, Wilds, Homestead, Ingenuity, Driftwood alongside five existing specialists and Core. Record actual assignment, branch, approved writable paths and interfaces, current integration readiness and evidence at natural checkpoints; this entry authorizes direction, not claims of work launched or feature/launcher promotion. Preserve prior integration records.

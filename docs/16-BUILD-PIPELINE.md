@@ -45,3 +45,7 @@ Before enabling deletion, exercise these cases against disposable fixtures and d
 ## 2026-12-18 · Tangible playable progress
 
 Add concise player-facing release metadata to the existing request/publication record when substantial changes are queued: ordinary route, actual inputs, expected experience, activation/dependencies, feature verification mode and evidence IDs. Announce the `WHAT YOU WILL NOTICE IN THE GAME` summary only for a genuinely published verified revision, with pending/editor-only features labeled. A smoke test does not certify the complete route. [Guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) does not change the four-slot limit, latest-good protection, worker/admission policy, coalescing, nonblocking dispatch or cleanup authorization; no extra builds for comparisons.
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+Thirteen development chats still share a single Core-owned package worker, one active + newest pending and four slots; no new package path, heavy operation or deletion permission. Publish coherent independently verified integrated slices of new systems, not all thirteen together; preserve normal fallbacks and record new features' exact activation/dependencies. See [guide 43](43-EXPANSION-INTEGRATION.md) and guide 34; no extra package just for comparisons.

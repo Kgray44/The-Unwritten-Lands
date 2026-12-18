@@ -1,5 +1,7 @@
 # Continuous playable development
 
+> [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Guide 35 extends the implementation roster without changing checkpoint reviews, shared admission or release custody.
+
 [Project index](../README.md) · [Lead mission and subagent templates](18-REFINEMENT-MISSIONS.md) · [Package worker](16-BUILD-PIPELINE.md)
 
 **One slice is the smallest change a player can experience and a reviewer can repeat.** “Walk up a ridge and see the tide line” is a slice. “Finish all water systems” is too large. A slice may improve an existing experience.
@@ -14,7 +16,7 @@
 
 ## Genesis Core orchestrates the refinement loop
 
-Core is the sole integration and packaging authority and owns prioritization, package dispatch and integration communication. Two owner-launched scoped implementation tracks may run concurrently under [guide 22](22-PLAYER-EXPERIENCE-DELIVERY.md); the rules below concern the Core/Fidelity/Optimization refinement loop. Visual Fidelity and Optimization are bounded delegated tasks within its agent workflow, not independent user-managed sessions. The owner should never need to copy a checkpoint between chats or manually collect results.
+Core is the sole integration and packaging authority and owns prioritization, package dispatch and integration communication. Twelve owner-authorized scoped implementation tracks may proceed independently under [guide 43](43-EXPANSION-INTEGRATION.md), building on [guide 22](22-PLAYER-EXPERIENCE-DELIVERY.md); the rules below concern the Core/Fidelity/Optimization refinement loop. Visual Fidelity and Optimization are bounded delegated tasks within its agent workflow, not independent user-managed sessions. The owner should never need to copy a checkpoint between chats or manually collect results.
 
 At each slice, discover actual available Codex agent capabilities and dispatch the two internal assignments from [guide 18](18-REFINEMENT-MISSIONS.md). Prefer nonblocking dispatch and continue implementing. Keep a small durable ledger with slice ID, base SHA, role, task/agent identifier, ownership, state and result location. At natural checkpoints inspect available completions; do not block waiting on an agent or spin-poll. Process a completed result immediately when its files can be safely integrated. A result on an older slice must be compared with current head, not overwrite it. Reuse a live role agent when available and appropriate; otherwise spawn a fresh bounded task with the exact assignment, project instructions and baseline. Limit active refinement to one task per role by default, with newest applicable pending work and explicit carryover of unresolved findings. Do not recursively spawn uncontrolled subagents.
 
@@ -75,3 +77,7 @@ Every slice gets both reviews. Roll superseded reviews into the newest applicabl
 ## 2026-12-18 · Tangible playable progress
 
 Extend each existing assignment/return rather than creating a separate reporting system: name the expected player-visible (or invisible-but-player-relevant) improvement, normal route, actual controls/activation and relevant Five Faces; return implementation maturity, actual evidence mode/coverage, observed before/after, costs and remaining limits. Core integrates compatible verified work and reports `WHAT YOU WILL NOTICE IN THE GAME` with exact revision/build and ordinary launcher state, per [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md). An isolated success is not a player-facing completion. No waiting on all reviews or redundant reporting; unavailable evidence stays explicit. Retain latest verified package and continue independent slices.
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+Core coordinates thirteen owner chats under [The First Expedition](35-FIRST-EXPEDITION.md) and [shared expansion contracts](43-EXPANSION-INTEGRATION.md); only Core integrates/publishes, no duplicate review or parallel authority. Extend existing assignment/return records with contract version, ownership, per-slice dependency/activation and test mode, no separate orchestrator. Keep heavy resources shared, continue offline/source work where blocked. Promote compatibility and ordinary play proof incrementally.

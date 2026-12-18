@@ -58,3 +58,7 @@ PASS means actual relevant assertion and evidence. FAIL means observed failure. 
 ## 2026-12-18 · Tangible playable progress
 
 Extend representative route runs with cold/warm time to safe control, 360° turn/return, dense meadow/forest, creek-to-coast, both cameras/photography and repeated travel/reloads. Use 093/current reproducible same-quality baseline, native 2560×1600 and separately labeled normal preset, uncapped/high refresh when feasible; retain raw startup, steady and excluded ranges separately. Report P50/P95/P99/P99.9, defined 1%/0.1% lows where samples suffice, worst intervals/threshold counts, CPU/GPU and memory, missing counters and competing load. Pair actual readiness/quality evidence and repeatable visible routes with clean timings; not all tests must block unrelated releases. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+Expand route qualification for every integrated new feature per [guide 43](43-EXPANSION-INTEGRATION.md): ordinary exploration/map/instruments, species/animal activity and wake, appearance previews/outfit changes, structure placement/save/show, indoor lighting, device chain/load and hidden operation, craft float/paddle/boarding. Profile clean matched cold/warm, steady travel/tails, repeated reload/reentry, VRAM/RAM, CPU/GPU and resource windows, solo/pair evidence. Preserve previous B01–B16 gates and report actual scope only.

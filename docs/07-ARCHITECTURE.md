@@ -1,5 +1,7 @@
 # Architecture, save model and subsystem boundaries
 
+> [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Use the world, entity, placement, port, private journal and realization boundaries in guide 35. Core approves shared dependencies and schema changes.
+
 Use [Confluence](33-CONFLUENCE.md) for the SI water query, network boundary, local refinement and physical persistence contracts. Keep existing saves on their original recipe.
 
 Design intent, not implemented API. Use smallest viable UE game module; split plugins/modules only when justified. Native template classes/Blueprints are valid initial implementations. No framework construction before first Play.
@@ -23,9 +25,13 @@ SaveHeader: SchemaVersion, WorldId, Seed, GeneratorVersion, ProfileId/Digest, au
 ## Authored overlays
 Base deterministic sampler + authored override layer + gameplay delta layer; define precedence (authored protected region can prohibit regeneration, gameplay only changes valid world state). Stable IDs use canonical keys, no transient actor names. For future manual terrain edits persist masks/height overrides or baked assets with versioned identity. Human-made authored source assets are authoritative inputs, not disposable caches.
 
-## Future engineering architecture (nonblocking)
-Energy networks modeled as graph of typed ports (mechanical torque/speed, electrical voltage/current, fluid pressure/flow). Component parameters in Data Assets; simulation timestep and units explicit; server authority; visual animations derive from solved state. Mechanical power P=torque*angular velocity, electrical P=V*I, hydraulic P=pressure difference*flow, losses and limits approximate but internally consistent. Start with simple power source/load, shafts and gear ratios before complex solving; premade assemblies for casual players. Construction uses stable replicated entity IDs, snap rules, ownership/permissions and saves; optional social actions require mutual acceptance. No implementation in Genesis.
+## Engineering architecture (initial concept; active expansion)
+Energy networks modeled as graph of typed ports (mechanical torque/speed, electrical voltage/current, fluid pressure/flow). Component parameters in Data Assets; simulation timestep and units explicit; server authority; visual animations derive from solved state. Mechanical power P=torque*angular velocity, electrical P=V*I, hydraulic P=pressure difference*flow, losses and limits approximate but internally consistent. Start with simple power source/load, shafts and gear ratios before complex solving; premade assemblies for casual players. Construction uses stable replicated entity IDs, snap rules, ownership/permissions and saves; optional social actions require mutual acceptance. This was excluded from the original Genesis first-session scope; implementation is now authorized under guides 40–42.
 
 ## 2026-12-18 · Tangible playable progress
 
-Prefer the smallest Core-approved adapter that lets a verified subsystem become usable through ordinary controls. Keep shared environment, canonical world, local presentation, equipment tokens, persistence, UI and realization roles separate; no duplicate state systems to accelerate a demo. Durable dependencies and asset rights must be reproducible. Keep proposed typed hydraulic/mechanical/electrical networks and buoyant tools future-facing; prove bounded interfaces and SI/authority semantics without imposing construction or vessel gameplay as a current gate. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
+Prefer the smallest Core-approved adapter that lets a verified subsystem become usable through ordinary controls. Keep shared environment, canonical world, local presentation, equipment tokens, persistence, UI and realization roles separate; no duplicate state systems to accelerate a demo. Durable dependencies and asset rights must be reproducible. Implement typed hydraulic/mechanical/electrical networks and buoyant tools through the newly authorized scoped tracks; prove bounded interfaces and SI/authority semantics without imposing their completion as a global gate. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+The active expansion requires explicit Core-approved schemas and shared contracts in [guide 43](43-EXPANSION-INTEGRATION.md): descriptor/landmark/habitat, environment/water and signed ledger, equipment/camera, appearance/outfits, discovery/private journal, construction/ports, animal/vessel state and relevance. Preserve one authoritative versioned region-delta path, migration and local profiles, stable IDs and bounded simulation. Implement typed engineering and building/boat foundations now in scoped workstreams, not as mandatory gates or a new framework. Keep remote approval and shared write ownership explicit.

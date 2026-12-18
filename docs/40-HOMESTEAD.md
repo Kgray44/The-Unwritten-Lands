@@ -1,0 +1,72 @@
+# 40 · Project Homestead
+
+Owner authorization, 18 December 2026. Active assignment under [The First Expedition](35-FIRST-EXPEDITION.md). See [the delivery log](STATUS.md) for actual availability.
+
+## First playable route
+
+Choose dry ground for a small campsite, preview a shelter, rotate, place and remove it. Give a concrete reason for an invalid footprint. Verify a placed shelter can be found on return.
+
+## Integration
+
+Own `Source/UnwrittenLands/Homestead/`, corresponding isolated tests and original assets. Request a shared hook through Core. Use the `homestead` role on the existing Unreal lease.
+
+The host repeats footprint, headroom, substrate, overlap and support checks. Use the existing terrain and water samplers. Persist a bounded versioned record through Core’s Waymark path only after admission. Identify anchors by persistent structure GUID and fixed socket. Ask Ingenuity to veto removal while an attached assembly needs support. Keep any framed personal photograph private.
+
+## Evidence and follow-through
+
+Attempt placement on a steep face, in a channel, across a player, beside a valid structure and over a support seam. Exercise cancellation, stale request, removal, join and corrupt restore with rollback. Preserve older waymarks.
+
+Build furnishings, framing, shelter response and dock clearance on the accepted support graph. Require a safe approach and egress before linking a watercraft.
+
+Return the exact revision, dependencies and activation, ordinary gameplay evidence, measured cost and rollback under [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md). Core publishes the combined build.
+
+## Detailed design and milestone requirements
+
+Owner-authorized, 2026-12-18. [35](35-FIRST-EXPEDITION.md) · [world identity](03-WORLD.md) · [architecture](07-ARCHITECTURE.md) · [Ingenuity](41-INGENUITY.md) · [43](43-EXPANSION-INTEGRATION.md). A place to stop and spend time, and homes worth returning to. Construction and furnishing are now active development; no compulsory survival-crafting grind or prebuilt technology tree.
+
+### First experience: temporary camps
+
+Allow a voluntary campsite in plausible supported terrain. Place lantern, campfire, tent, sitting surface, small table and basic equipment. Actual placement, geometry, light, sound, shelter/ground response where modeled, interact/sit and persistent record. A fire is an in-game visual/heat/light feature, not a real-world fire guide; no mandatory warmth, hunger, thirst, exhaustion or sleep penalty. Avoid permanently changing protected geography for temporary equipment. Distinguish temporary, portable and durable items, owner/permission, placement limits and cleanup/cancellation. Explore, set camp, spend time together, view photographs and leave/revisit.
+
+### Construction architecture
+
+Use Core-approved authoritative placement command and persistent region/entity delta contract. Each buildable type has stable ID/version, geometry/material, bounds/collision, sockets/attachment/snap rules, support model, permission/edit policy, cost/limits where applicable, native editable asset, lifecycle and fallback. A placed instance has world/recipe ID, stable entity ID and revision, owner/access policy, canonical transform, connected IDs, durable configuration, last relevant simulation time and validity. Existing canonical terrain and authored overlays remain protected. Construction deltas may affect only authorized world regions; no automatic generator rerun on homes.
+
+Player workflow: select → preview ghost → rotate/snap or free placement → evaluate support/terrain/clearance/overlap/permissions → explicit confirm → server validates current revision and applies atomically → visible feedback and persistence. Invalid preview explains actual reason; server rechecks range, finite transform, collision, budget and ownership; concurrent requests cannot place overlapping duplicates. Cancel leaves no orphan or locked input. Edit/relocate/removal explicitly authorized and validated; protect occupied, shared, load-bearing or connected structures, provide understandable confirmation and undo where safe. No arbitrary use of another player's home or silent deletion of dependent components. Use existing shared contextual controls and Wayfinder presentation. Placement preview is local; it does not grant authority.
+
+### Architectural modules and materials
+
+Original coherent architectural vocabulary (timeless wood, stone, metal, glass, other appropriate materials). Modular foundations, floors, walls, doors, windows, beams, columns, roofs, stairs, railings, decks, platforms, bridges and docks. Consider native connection/snap grids, attachment compatibility, material variants, rotation, dimensions, slope/terrain adaptation, waterproof setting and structural continuity. Support native editor authorability and asset manifests/LOD. Actual functional doors/window/light interaction, not simply visual prop where action claimed. Avoid copying building assets/menus from commercial games.
+
+Structural approximations: explicit support graph, foundation contact, connection/load path, supported spans, material capacities/limits, stability and relevance. Start with plausible lightweight graph/rules, not finite-element model or claim building-code-grade structural analysis. Validate disconnected foundations and unsupported spans, removal/cascade behavior and collision, optionally expose margin as approximation. More detailed optional engineering can extend; later buoyant/anchored floating structures coordinate with Driftwood and Confluence. Keep unsafe placement rejected or explicit sandbox fixture, not accidental physics collapse into players.
+
+### Interior and furnishing
+
+Allow chairs, tables, beds, shelves, storage, lights, decorations, functional equipment, framed player photographs, windows and views. Storage initially simple actual available containers/records under shared Core storage/permission contract, not a second inventory economy. Coordinate Embodiment for sitting, doors, manipulation, furniture poses and safe exit. Field Camera/Wayfinder provide explicit chosen photo reference or user-authorized display copy, no default publication of private journal/images, missing image placeholder with intact original record. Home layout, names and furnishings persist across saves. Interiors should show believable lighting and acoustic transitions, actual use of doors and windows, native collision and camera obstruction handling.
+
+### Environment, engineering and watercraft
+
+Coordinate Core's environmental shelter and exposure queries: rain interception, wind shelter, interior/exterior lighting and audio, moisture/drainage, ground/water suitability where supported. Distinguish physical shelter from visual rain suppression; don't implement competing climate or time. Construction interfaces provide approved mounts/ports, clearance and permissions to Ingenuity for aqueduct/channel, pipes, valves, pumps, machinery foundations, shafts/gears, water wheels, electrical conductors and workshop equipment. Homestead owns placement/support, Ingenuity device/physical networks; Core Confluence owns live hydraulic flux/stores and bed changes. Destroying a mount must safely disconnect/stop equipment via shared contract, never silently drop energy/state. Driftwood coordinates dock, mooring and watercraft storage/launch, future player-built craft; no duplicate vessel solver.
+
+### Persistence, multiplayer and scaling
+
+Version durable deltas; validate world ID/recipe/asset version, finite transform, relationship validity, missing asset fallback (preserve ID/configuration), atomic save/recovery, no loss of homes during generator change. Host validates operations, permissions, simultaneous edits and network replication deltas; join/reconnect consistent structure digest and collider readiness. Local previews/settings remain local. Preserve solo/offline, older saves and manual editor assets. Optional shared construction and home access by permission.
+
+Living Lens: use spatial partitions, stable buildable identity, hierarchical representation, native mesh/material reuse, indoor/exterior and indirect shadow/audio relevance, resource admission, safe collider readiness, bounded lighting/shadow cost and stream/unload. Offscreen home and attached authoritative machinery persist; no camera-dependent deletion or loss of stored data. Coordinate quality tiers across players; compare stock/conservative fallback, travel/reentry and loss/reload.
+
+### Milestones and evidence
+
+Use Core-assigned Source/UnwrittenLands/Homestead/ and negotiated content roots, isolated maps/records. Core owns shared terrain/default map, authoritative schema and publication; Wayfinder placement UI and remapping; Embodiment interaction poses.
+
+| Slice | First ordinary-play result |
+|---|---|
+| HS01 | Place and use temporary lantern/fire/tent/sit surface; cancel/remove safely |
+| HS02 | Valid placement preview, rotate/snap/surface checks and actual floor/wall/foundation |
+| HS03 | Small shelter/cabin with roof/door, enter/exit, supported structural rules |
+| HS04 | Functional light, chairs/table/shelf and actual framed photo path where permitted |
+| HS05 | Save/reload/move/edit/remove, shared permissions and conflict recovery |
+| HS06 | Bridges, decks, stairs, docks and environmental shelter queries |
+| HS07 | Engineering mounts/connections and watercraft mooring compatibility |
+| HS08 | Larger persistent home and optimized representation, normal package and relevant pair |
+
+Start HS01/HS02 immediately; expand architecture, structural models and furnishings concurrently when safe. Actual game video of place/rotate/confirm/enter/use → save/restart/return; reject invalid location and occupied/removal errors, show access and controls. Compare terrain/weather effects and frame/streaming/resource cost. Missing network or shelter factors remain explicit. Core publishes via existing worker.

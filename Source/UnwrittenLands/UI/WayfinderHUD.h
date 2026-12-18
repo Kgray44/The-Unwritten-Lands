@@ -31,11 +31,17 @@ public:
 
     UFUNCTION(BlueprintCallable, Category="Wayfinder")
     void OpenFieldMenu();
+    void OpenFieldActions();
+    void SetActionBook(bool Active);
     UFUNCTION(BlueprintCallable, Category="Wayfinder")
     void CloseFieldMenu();
     UFUNCTION(BlueprintPure, Category="Wayfinder")
     bool IsFieldMenuOpen() const { return Menu.IsValid(); }
     void Viewfinder(bool Active);
+#if WITH_EDITOR
+    UFUNCTION(BlueprintCallable, Category="Wayfinder|Review")
+    bool ReviewFieldChoice(const FString& Label);
+#endif
 
     virtual void BeginPlay() override;
     virtual void DrawHUD() override;
@@ -49,10 +55,18 @@ private:
     bool OwnPause = false;
     bool ResumePause = false;
     void TryFrontDoor();
+    void OpenBook(bool Direct);
     void PossessionChanged(APawn*);
     void ReleaseMenu(bool RestoreFocus);
     FTimerHandle ArrivalTimer;
     void DrawInstruments();
+    void CheckInvitation();
+    TWeakObjectPtr<class UFieldCamera> WatchedCamera;
+    void WatchPrints();
+    void RememberPrint(const struct FFieldPrint& Print);
+    FGuid LastInvitation;
+    FString InvitationNotice;
+    double NextInvitation = 0.;
     void DrawPerformance();
     double RateStart = 0.;
     uint64 RateFrame = 0;
@@ -68,6 +82,9 @@ private:
     void StartReview();
     bool ReviewStep(float Dt);
     int32 ReviewIndex = 0;
+    FVector WalkStart = FVector::ZeroVector;
+    double WalkDistance = 0.;
+    int32 ReelFrame = 0;
     int32 ReviewPropertyPage = 3;
     double ReviewAt = 0.;
     FGuid FirstWorld;

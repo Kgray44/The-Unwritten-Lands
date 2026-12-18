@@ -56,3 +56,7 @@ Record which consumers exist, which were observed and which are pending. Multipl
 ## 2026-12-18 · Tangible playable progress
 
 Make shared weather physically legible in normal play: coherent grass, branch, hair/cloth, ripples/waves, rain, surface wetness and drying, light and spatial sound. Differentiate sheltered versus exposed wind, stream/rapid/shore/wave sounds and rain by supported surface; no independent cosmetic weather clocks. Compare calm to gust to rain and recovery across the Five Faces in moving captures, with observable feedback and measured costs. Preserve history across camera-away/return and quality changes; no fake data or inferred physical state. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+Shared environment now has consumers for habitat/activity, garment exposure, shelter/interior sound/light/rain, lanterns, wind-powered machines, waterborne craft and field instruments. Use one authoritative time and query; declare available measured vs inferred quantities, preserve forcing/history while unseen. Landscape owns proposed exposure/vegetation/geology, Core approves environmental/shelter hooks; wildlife and machinery do not create independent weather clocks. Compare Five Faces and actual relevant interactions. See [guide 43](43-EXPANSION-INTEGRATION.md).

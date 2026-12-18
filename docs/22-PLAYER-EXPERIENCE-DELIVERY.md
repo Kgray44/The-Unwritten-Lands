@@ -1,5 +1,7 @@
 # 22 · Parallel player-experience delivery
 
+> [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Include the seven assignments in guide 35. Route new equipment, poses, private records, contextual actions and remapping through the existing owners.
+
 Owner-directed expansion, 2026-12-16. Applies alongside AGENTS.md and guides 12–18. Genesis Core remains the sole integration and packaging authority. The owner explicitly wants two additional launchable tracks, Embodiment (guide 20) and Wayfinder (guide 21), while world development continues. The previous single-user-facing-chat policy remains for the Fidelity and Optimization refinement loop; these additional scoped implementation tracks may be separate user-managed Codex chats or delegated by Core, not both simultaneously for the same work. Do not stop world progress to redesign orchestration.
 
 ## Immediate start and isolation
@@ -54,4 +56,8 @@ The world continues its own milestones. Cross-dependencies: E03/I03 share camera
 
 ## 2026-12-18 · Tangible playable progress
 
-The five scoped implementation chats (Embodiment, Wayfinder, Optimization Campaign, Field Camera, Free Gaze) proceed alongside Core and its internal refinements. Their returns must describe what is accessible, activation, actual inputs/route, before/after evidence or meaningful player-level measurement, integration dependency, verification scope and rollback; Core alone combines, publishes and announces the playtest guide. Use [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) for maturity distinctions, common Windward routes and `WHAT YOU WILL NOTICE IN THE GAME`. Do not block the world on specialist completion, invent package readiness, or make the owner repeatedly bridge handoffs.
+The original five scoped implementation chats (Embodiment, Wayfinder, Optimization Campaign, Field Camera, Free Gaze) and seven newly authorized specialists in guide 43 proceed alongside Core and its internal refinements. Their returns must describe what is accessible, activation, actual inputs/route, before/after evidence or meaningful player-level measurement, integration dependency, verification scope and rollback; Core alone combines, publishes and announces the playtest guide. Use [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) for maturity distinctions, common Windward routes and `WHAT YOU WILL NOTICE IN THE GAME`. Do not block the world on specialist completion, invent package readiness, or make the owner repeatedly bridge handoffs.
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+The First Expedition authorizes seven additional scoped chats and twelve specialist tracks total. [guide 43](43-EXPANSION-INTEGRATION.md) is the active expanded ownership/contract matrix, complementing historical table above. Start independently useful source/asset/fixture and normal gameplay work immediately, coordinate small shared adapter requests with Core and maintain one package/admission domain. No duplicate implementation ownership, extra user relay or mandatory global completion gate.

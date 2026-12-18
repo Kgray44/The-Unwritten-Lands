@@ -177,6 +177,11 @@ class AWaymarkHUD : public AHUD
 public:
     virtual void DrawHUD() override;
     void Notify(const FString& Message);
+    // Expire only the prompt being answered. Clearing Caption would replay the arrival guide.
+    void DismissNotification(const FString& Expected)
+    {
+        if (!Expected.IsEmpty() && Caption.Equals(Expected,ESearchCase::CaseSensitive)) HideAt=0.;
+    }
     bool CleanView = false;
     bool GuideOpen = false;
     UPROPERTY(BlueprintReadOnly, Category="Weather")
@@ -626,6 +631,8 @@ public:
     static const TArray<FExplorerKey>& Bindings();
     static bool FieldTrial();
     bool FirstPersonWalk() const { return FirstPerson && GetViewTarget()==GetPawn(); }
+    void PlayPlant(AIsland& Island,const Coast::FootSurface& Site,const Coast::FootResponse& Response,
+                   double Film,double DepthCm,double VelocityCmS,double FallCmS,double Time,int32 Side);
     FKey BoundKey(FKey Original) const;
     FString KeyLabel(FKey Original) const;
     bool BindLocalKey(FKey Original, FKey Physical, FString& Reason);
@@ -716,6 +723,8 @@ private:
     FVector CameraOffset = FVector::ZeroVector;
     float OriginalFov = 90.f;
     uint64 LastDaylightInput = MAX_uint64;
+    uint64 LastFaceInput = MAX_uint64;
+    int32 LastFaceSlot = INDEX_NONE;
     uint64 LastWindInput = MAX_uint64;
     void ChangeWind();
     void CycleRain();
@@ -736,6 +745,7 @@ private:
     double NextRainReport=0.;
     float AudioElapsed = 0.f, Stride = 0.f, WindLevel = 0.f, SurfLevel = 0.f;
     int32 Footfall = 0;
+    double LastTreadTime=-1., LastPlantTime=-1.;
     void Listen(ACharacter* Walker, float Delta);
 };
 

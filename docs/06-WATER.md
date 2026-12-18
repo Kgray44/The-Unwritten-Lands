@@ -1,5 +1,7 @@
 # Ocean and water — staged technical design
 
+> [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Driftwood and Ingenuity can begin against Confluence v1 and bounded fixtures. Preserve the distinction between samples, displaced volume and accepted transfer.
+
 [Project Confluence](33-CONFLUENCE.md) governs water authority, query semantics, representation and qualification from Windward 078 onward.
 
 Ocean should be visually and mechanically meaningful. Use Rare's published SIGGRAPH 2018 research as inspiration, not copied implementation or art. Their approach combined spectral waves, artist-directed scattering/foam, persistent foam and local shallow-water effects. See [references](10-REFERENCES.md). Our aesthetic is cinematic natural realism.
@@ -28,4 +30,8 @@ Tests: calm/storm profiles; fixed coordinates/time consistency; shoreline blend;
 
 ## 2026-12-18 · Tangible playable progress
 
-Prioritize observable creek and coast behavior: current-driven foam transport, obstacles, eddies, ripples, wave/current interaction, shoreline wash, water contact with moving and stationary legs, wetness/drying, and reflection/shading defects. Use Confluence's actual valid query and shared time; distinguish local approximation from conserved network physics. A bounded future canoe feasibility exercise may consume verified surface/depth/velocity data; do not enable boat gameplay or claim naval realism until hull forces, torque, damping, stability and authority are separately verified. See [Confluence](33-CONFLUENCE.md) and [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
+Prioritize observable creek and coast behavior: current-driven foam transport, obstacles, eddies, ripples, wave/current interaction, shoreline wash, water contact with moving and stationary legs, wetness/drying, and reflection/shading defects. Use Confluence's actual valid query and shared time; distinguish local approximation from conserved network physics. Driftwood now begins bounded canoe implementation using verified surface/depth/velocity data; promote actual boat gameplay only after relevant hull forces, torque, damping, stability, controls, recovery and authority are verified. See [Confluence](33-CONFLUENCE.md) and [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+The former canoe deferral is superseded. Driftwood ([guide 42](42-DRIFTWOOD.md)) now owns craft physics, boarding, paddling and sailing feasibility using Core Confluence's actual valid water and shared time. Ingenuity ([guide 41](41-INGENUITY.md)) begins signed hydraulic fixtures, devices and energy conversion; Core owns live storage, momentum and transfer. Landscape adds waterfalls/pools and water-associated features with visual vs conserved semantics. Maintain C0–C7 evidence; missing current/wave/discharge/pressure quantities stay unset; controlled buoyancy/mass/power and native safety/authority proofs gate each live feature, not unrelated work.

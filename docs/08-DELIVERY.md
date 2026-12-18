@@ -36,3 +36,7 @@ Maintain docs/STATUS.md or equivalent with latest playable checkpoint, local lau
 ## 2026-12-18 · Tangible playable progress
 
 Add the [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) maturity ladder and `WHAT YOU WILL NOTICE IN THE GAME` handoff to existing evidence records. Include normal launcher build/SHA, activation, inputs, route, weather/preset, expected visible or experiential result, actual matched captures/recordings where relevant, test coverage, limitations and rollback. Keep editor, package smoke, feature playtest, human approval and multiplayer modes separate. No new package or extra capture for each trivial internal change; no substitute of numerical evidence for ordinary gameplay.
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+Extend ordinary acceptance with First Expedition feature paths: new landmark and map reveal/photo, real instruments and stone/float interaction, creator/outfit save/restore, wildlife observation/state, campsite/build/edit/reload, real machine input/output and canoe boarding/paddling/exit; sailing later as qualified. Follow [guide 43](43-EXPANSION-INTEGRATION.md) matrix, [guide 35](35-FIRST-EXPEDITION.md) slice goals and guide 34 evidence ladder. Record actual controls, asset/licensing, limitations and current published activation, not smoke-test-only or simulated success.

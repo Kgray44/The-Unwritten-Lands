@@ -29,6 +29,25 @@ def binding_trace():
 
 
 class InputTests(unittest.TestCase):
+    def test_restart_releases_book_and_live_actions(self):
+        import WayfinderWalkAudit as walk
+        pages = [0, 25, 26, 26, -1, 28, -1, -1, 28, -1, -1, -1, -1, -1]
+        rows = []
+        for step, page in zip([0, *range(41, 54)], pages):
+            menu = int(page >= 0)
+            rows.append(f"WAYFINDER step={step} page={page} focus={menu-1} keyboard={menu} cursor={menu} pause=0")
+        source = "\n".join(rows)
+        walk.check_controls(source, True)
+        for old, new in (
+            ("step=43 page=26", "step=43 page=25"),
+            ("step=48 page=28", "step=48 page=0"),
+            ("cursor=1 pause=0", "cursor=1 pause=1"),
+            ("keyboard=0 cursor=0", "keyboard=0 cursor=1"),
+            ("step=50 ", "step=49 "),
+        ):
+            with self.subTest(change=new), self.assertRaises(ValueError):
+                walk.check_controls(source.replace(old, new, 1), True)
+
     def test_older_binding_logs_do_not_certify_new_focus(self):
         old = binding_trace()
         with self.assertRaisesRegex(ValueError, "Missing keyboard"):
@@ -38,6 +57,10 @@ class InputTests(unittest.TestCase):
             audit.check_input(marked, "bindings", "bindings", require_focus=True)
         restored = marked.replace("step=3 page=15 focus=0", "step=3 page=15 focus=4")
         self.assertTrue(audit.check_input(restored, "bindings", "bindings", require_focus=True))
+        with self.assertRaisesRegex(ValueError, "field guide"):
+            audit.check_input(restored, "bindings", "bindings", True, free_gaze=True)
+        trial = restored.replace("step=3 page=15 focus=4", "step=3 page=15 focus=5")
+        self.assertTrue(audit.check_input(trial, "bindings", "bindings", True, free_gaze=True))
 
     def test_keyboard_return_from_second_photo(self):
         pages = [0, 21, 21, 21, 21, 8, 8, 7, 7, 9, 9, 17, 18, 25, 25, 26, 26, 25, 23, 21, 21,
@@ -103,6 +126,30 @@ class FileTests(unittest.TestCase):
         self.second = self.root / "second.log"
         self.first.write_text(self.log(1, "01", 2), encoding="utf-8")
         self.second.write_text(self.log(2, "02", 0), encoding="utf-8")
+
+    def test_current_keys_and_gaze_profile(self):
+        flags = {"-freegaze", "-fieldcamera"}
+        keys = self.keys.with_name("Keys-0-FieldCamera2-Actions.ini")
+        keys.write_bytes(b"")
+        for version, count in [(7, 13), (8, 17)]:
+            path = self.player / f"Interface.v{version}.txt"
+            fields = self.prefs.read_text().replace("Wayfinder/5", f"Wayfinder/{version}").replace("-4", "-5")
+            path.write_text(fields + " 0" * count)
+            audit.check_saved("", self.profile, "bindings", "HorizonMode", flags)
+            path.write_text(fields + " 0" * (count-1))
+            with self.assertRaisesRegex(ValueError, "profile"):
+                audit.check_saved("", self.profile, "bindings", "HorizonMode", flags)
+
+    def test_export_rejects_pixel_change_or_private_caption(self):
+        from WayfinderWalkAudit import pixels
+        original, changed = sorted(self.photos.glob("*.png"))
+        self.assertEqual(pixels(original, original), original.name)
+        with self.assertRaisesRegex(ValueError, "pixels"):
+            pixels(original, changed)
+        image = original.read_bytes()
+        changed.write_bytes(image[:-12] + png_chunk(b"tEXt", b"Description\0test") + image[-12:])
+        with self.assertRaisesRegex(ValueError, "metadata"):
+            pixels(original, changed)
 
     def log(self, session_id, minute, photos):
         return "\n".join([

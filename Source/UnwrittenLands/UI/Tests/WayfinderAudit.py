@@ -46,7 +46,7 @@ def session(source, profile, mode, executable):
     return flags
 
 
-def check_input(source, route, marker, require_focus=False):
+def check_input(source, route, marker, require_focus=False, *, free_gaze=False):
     rows = re.findall(r"WAYFINDER step=(\d+) page=(-?\d+) focus=(-?\d+) keyboard=([01]) cursor=([01]) pause=([01])$", source, re.M)
     if not rows or len(rows) != source.count("WAYFINDER step="):
         raise ValueError("Missing or malformed input samples.")
@@ -84,7 +84,7 @@ def check_input(source, route, marker, require_focus=False):
         raise ValueError("Keyboard return evidence is out of sequence.")
     if extended and [r[1:3] for r in rows[21:25]] != [("25", "1"), ("8", "0"), ("25", "1"), ("25", "1")]:
         raise ValueError("Expected the second photograph before and after canceling the draft.")
-    if route == "bindings" and verified and rows[3][1:3] != ("15", "4"):
+    if route == "bindings" and verified and rows[3][1:3] != ("15", "5" if free_gaze else "4"):
         raise ValueError("Expected the field guide binding to retain focus.")
     # EFieldPage::Confirm must still be visible immediately before Swap keys.
     if route == "bindings" and [r[1] for r in rows[4:7]] != ["15", "4", "4"]:
@@ -160,7 +160,7 @@ def photo_note(profile, platform, source):
     return photos, note
 
 
-def check_saved(source, profile, route, mode):
+def check_saved(source, profile, route, mode, flags=frozenset()):
     if route == "optics":
         photos, _ = photo_note(profile, "WindowsEditor", source)
         traces = re.findall(r'Tracing Screenshot "(ScreenShot\d+)" taken with size: (\d+) x (\d+)', source)
@@ -174,15 +174,21 @@ def check_saved(source, profile, route, mode):
         return
     player = isolated(profile, "Saved/Wayfinder/Player0")
     legacy = player / "Interface.txt"
-    current = player / "Interface.v5.txt"
+    gaze = "-freegaze" in flags
+    version = (8 if (player / "Interface.v8.txt").exists() else 7) if gaze else 5
+    current = player / f"Interface.v{version}.txt"
     # Older independent WayfinderMode trials predate the separate v5 file.
     path = legacy if mode == "WayfinderMode" and not current.exists() else current
     fields = isolated(profile, path).read_text(encoding="utf-8").split()
-    if len(fields) != 20 or fields[0] != "Wayfinder/5":
-        raise ValueError("Expected a v5 test profile.")
+    if len(fields) != {5: 20, 7: 33, 8: 37}[version] or fields[0] != f"Wayfinder/{version}":
+        raise ValueError(f"Expected a v{version} test profile.")
     if route == "actions" and fields[1:5] != ["2", "115", "1", "1"]:
         raise ValueError("Expedition and accessibility changes were not saved.")
-    if route == "bindings" and (fields[9] != "-5" or isolated(profile, "Saved/Preferences/Keys-0.ini").stat().st_size):
+    suffix = "-FieldCamera2" if gaze and "-fieldcamera" in flags else "-FreeGaze" if gaze else ""
+    keys = profile / "Saved/Preferences" / f"Keys-0{suffix}-Actions.ini"
+    if not keys.exists():
+        keys = keys.with_name(f"Keys-0{suffix}.ini")
+    if route == "bindings" and (fields[9] != "-5" or isolated(profile, keys).stat().st_size):
         raise ValueError("Expected default camera exposure and a cleared key override file.")
     if route == "options":
         if fields[6:8] != ["100", "0"] or fields[10:19] != "100 100 100 100 105 105 5 1 0".split():
@@ -234,9 +240,9 @@ def audit(log, profile, route, mode="WayfinderMode", require_focus=False):
         "faces": ("five faces", [f"{prefix}Face{i}" for prefix in ("", "Clean") for i in range(1,6)]),
     }
     marker, labels = expected[route]
-    if check_input(source, route, marker, require_focus) and route == "optics":
+    if check_input(source, route, marker, require_focus, free_gaze="-freegaze" in flags) and route == "optics":
         labels.append("ReturnPhoto")
-    check_saved(source, profile, route, mode)
+    check_saved(source, profile, route, mode, flags)
     sizes = set()
     seen = set()
     for label in labels:

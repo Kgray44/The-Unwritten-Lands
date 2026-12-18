@@ -54,3 +54,7 @@ These establish engine concepts, not enabled project features. Inspect installed
 ## 2026-12-18 · Tangible playable progress
 
 For each selected strategy, specify which expensive pre-render/prepare/simulate/stream work can be avoided and what must remain active. Compare to native culling and conservative fallback with turn/reversal, re-entry, occluder, weather, indirect contributors, capture and pair routes. Record incomplete/late arrivals, visible popping, churn, continuity, resource costs and actual observed gameplay. Reject or retain opt-in strategies that do not improve the end-to-end envelope; never prune physical truth by viewport alone. No mandate to ship every tactic. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+Assess strategies against richer scene, forest floor, animals, character modular meshes, indoor/outdoor lighting, constructions, machines and watercraft. Prepare only useful representation while maintaining canonical geometry/authority, population/network history, mass/energy and collision. Query indirect/audio/relevance across multiple views; no offscreen entity deletion or unloaded machine simulation fiction. Measure pop/churn, tails, memory, state continuity, evidence and rollback per [guide 43](43-EXPANSION-INTEGRATION.md).

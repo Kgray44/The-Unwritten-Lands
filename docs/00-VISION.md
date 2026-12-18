@@ -1,5 +1,7 @@
 # Vision — The Unwritten Lands
 
+> [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · The exploration vision now includes real camps, machinery, personal appearance and paddling as optional activities.
+
 A world whose creators can still get lost in it. Start as an open-world walking experience, then grow through systems rather than scripted content. One game should accommodate quiet shared discovery, technically ambitious expeditions, or solo exploration. A meaningful home and a challenging expedition are different uses of the same systems, not separate game modes.
 
 The companion design guide [Game design and feel](19-GAME-DESIGN-FEEL.md) develops these pillars into character and interface decisions, with independent implementation tracks in guides [20](20-EMBODIMENT.md), [21](21-WAYFINDER.md) and [22](22-PLAYER-EXPERIENCE-DELIVERY.md).
@@ -27,4 +29,8 @@ A player launches a build, walks somewhere that wasn't individually hand-placed,
 
 ## 2026-12-18 · Tangible playable progress
 
-The experiential test now extends beyond the first walk: an ordinary launch should reveal genuine improvements to landscape, human presence, camera feel, smoothness, photography and accessible interactions. Choose each slice for curiosity, beauty, agency or reliability rather than a feature count. [Guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) defines the shared playtest standard. Future creator, outfits, wildlife, building, engineering and boating retain their planned scope.
+The experiential test now extends beyond the first walk: an ordinary launch should reveal genuine improvements to landscape, human presence, camera feel, smoothness, photography and accessible interactions. Choose each slice for curiosity, beauty, agency or reliability rather than a feature count. [Guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) defines the shared playtest standard. The later First Expedition owner decision authorizes creator, outfits, wildlife, building, engineering and boating immediately in parallel.
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+The owner now authorizes the earlier future experiences to begin in parallel: [guide 36](36-LIVING-LANDSCAPE.md) richer environmental discovery, [guide 37](37-EXPLORERS-JOURNEY.md) cartography/instruments, [guide 38](38-IDENTITY-WARDROBE.md) appearance/outfits, [guide 39](39-LIVING-WILDS.md) wildlife, [guide 40](40-HOMESTEAD.md) camps/homes, [guide 41](41-INGENUITY.md) physical engineering and [guide 42](42-DRIFTWOOD.md) watercraft/sailing. These are optional activities, not compulsory objectives or claims of completion. The First Expedition is an integrated experiential vision, not a gate blocking normal releases.

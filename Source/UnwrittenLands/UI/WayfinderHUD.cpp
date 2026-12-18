@@ -1,6 +1,7 @@
 #include "WayfinderHUD.h"
 #include "WayfinderMenu.h"
 #include "WayfinderLens.h"
+#include "../Equipment/FieldCamera.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/InputComponent.h"
 #include "Engine/GameViewportClient.h"
@@ -37,6 +38,7 @@ void AWayfinderHUD::BeginPlay()
     }
 
     OwnerPC->GetOnNewPawnNotifier().AddUObject(this, &AWayfinderHUD::PossessionChanged);
+    WatchPrints();
 #if WITH_EDITOR
     StartReview();
 #endif
@@ -44,6 +46,8 @@ void AWayfinderHUD::BeginPlay()
     if (InputComponent)
     {
         InputComponent->BindKey(EKeys::F10, IE_Pressed, this, &AWayfinderHUD::OpenFieldMenu);
+        if (AHorizonController::Bindings().ContainsByPredicate([](const FExplorerKey& Key){ return Key.Original==EKeys::E; }))
+            InputComponent->BindKey(EKeys::E, IE_Pressed, this, &AWayfinderHUD::OpenFieldActions);
         InputComponent->BindKey(EKeys::Gamepad_Special_Right, IE_Pressed, this, &AWayfinderHUD::OpenFieldMenu);
         if (GetWorld()->WorldType == EWorldType::Game)
             InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AWayfinderHUD::OpenFieldMenu);
@@ -67,6 +71,11 @@ void AWayfinderHUD::TryFrontDoor()
 
 void AWayfinderHUD::OpenFieldMenu()
 {
+    OpenBook(false);
+}
+
+void AWayfinderHUD::OpenBook(bool Direct)
+{
     if (Menu || !Session || !Session->PC.IsValid() || !Player.IsValid() || !Viewport.IsValid()) return;
     GetWorldTimerManager().ClearTimer(ArrivalTimer);
     AHorizonController* PC = Session->PC.Get();
@@ -77,12 +86,12 @@ void AWayfinderHUD::OpenFieldMenu()
         return;
     }
     HadCursor = PC->bShowMouseCursor;
-    if (!Session->FrontDoor && PC->GetNetMode() == NM_Standalone && !PC->IsPaused())
+    if (!Direct && !Session->FrontDoor && PC->GetNetMode() == NM_Standalone && !PC->IsPaused())
         OwnPause = PC->SetPause(true);
     PC->ReleaseMenuSprint();
     if (PC->PlayerInput) PC->PlayerInput->FlushPressedKeys();
     if (Session->Performance) Session->MarkPerformance(false,true);
-    SAssignNew(Menu, SWayfinderMenu, Session.ToSharedRef());
+    SAssignNew(Menu, SWayfinderMenu, Session.ToSharedRef(), Direct);
     Viewport->AddViewportWidgetForPlayer(Player.Get(), Menu.ToSharedRef(), 120);
     PC->SetShowMouseCursor(true);
     PC->SetInputMode(FInputModeUIOnly().SetWidgetToFocus(Menu).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
@@ -137,6 +146,7 @@ void AWayfinderHUD::ReleaseMenu(bool RestoreFocus)
 
 void AWayfinderHUD::EndPlay(const EEndPlayReason::Type Reason)
 {
+    if (WatchedCamera.IsValid()) WatchedCamera->OnFieldPrint.RemoveAll(this);
     GetWorldTimerManager().ClearTimer(ArrivalTimer);
     if (Session && Session->PC.IsValid()) Session->PC->GetOnNewPawnNotifier().RemoveAll(this);
     ReleaseMenu(Reason != EEndPlayReason::Quit);
@@ -150,11 +160,15 @@ void AWayfinderHUD::EndPlay(const EEndPlayReason::Type Reason)
 
 void AWayfinderHUD::PossessionChanged(APawn*)
 {
+    if (WatchedCamera.IsValid()) WatchedCamera->OnFieldPrint.RemoveAll(this);
+    WatchedCamera.Reset();
+    WatchPrints();
     ReleaseMenu(true);
 }
 
 void AWayfinderHUD::DrawHUD()
 {
+    if (!WatchedCamera.IsValid() && AHorizonController::FieldTrial()) WatchPrints();
     // The shutter can run in a ticker before the next viewport frame.
     // Tag the changed capture ID once, even if rendering skipped its frame.
     if (LastMarkedPhoto != CaptureFrame)
@@ -163,6 +177,7 @@ void AWayfinderHUD::DrawHUD()
         if (Session && Session->Performance) Session->MarkPerformance(true);
     }
     if (Menu) return;
+    if (Session && !CleanView && CaptureFrame != GFrameCounter) CheckInvitation();
     Super::DrawHUD();
     if (Session && !CleanView && CaptureFrame != GFrameCounter)
     {

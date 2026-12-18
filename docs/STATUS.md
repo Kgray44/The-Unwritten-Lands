@@ -1324,3 +1324,35 @@ Integrated source 797e69b8252db791597f0df0d444d7b3f321b9db combines #56 f347885b
 PASS 095-PhotoWalk, fixed 60 Hz Windward PIE, no equipment edge overrides. Free look reached 71.05° with no change in facing, then returned to 0.016°. First person, walking, third person, C, RMB, F, LMB, RMB, C and forward travel passed through frame 767. One verified photograph, ScreenShot05907, 2048 × 1280. Returned to 90° after the 39.598° finder. No internet or paired certification. The mute recovery, individual sound trims, profile migration in the combined game and signed shore trial remain unqualified. Publication requires the independent package smoke.
 
 Matched 093-WalkA and 094-WalkA are now both available. 199 identical floor samples, same 96 screenshot times. The bank bough obscures the walking view briefly in both. Both four-second clips are fixed-step and silent, not performance captures.
+
+### 095 published · 18 December 2026
+
+PASS Win64 Development 1d2b61d8556e839f1aaf5d87060765c15078163f. The request, slot, verification, publication and latest records matched. Windward digest 84a44bd3, 66,049 terrain vertices, Wren / Ridge / Welt. Offscreen, silent 1280 × 720 smoke travelled from X 0 to 1683.958 cm and exited normally. Ordinary Play also reported the same digest, outfit and both cameras ready. Neither observation certifies the complete packaged shutter or the sound mix. 094 is the immediate fallback.
+
+Both 095 refinement reviews recommended keeping the changes. The right thumb can overlap the bezel. First-person cloak simulation and mesh updates still need matched CPU and shadow measurements. In the short 093 / 094 / 095 package checks, the intervals from Slate teardown to LogExit were 42.378 / 63.198 / 45.577 seconds. Late PSO wait messages alone do not establish the cause. These are teardown times, independent of gameplay FPS.
+
+### Next ford test · candidate only
+
+Local source b36dca51 contains Field Camera ca14d5a0, the 093 performance comparison tools c0de67d6, a request for Windows shader key metadata and the revised foam trail. The shader request does not install a pipeline cache. No new gameplay key, save format or authority change. Do not treat this as a released build.
+
+Both preflight reviewers found an intermittent visibility problem in 16daba3a. At full stretch the last fragment needs 6.615 particle sizes while eight knots guaranteed only 5.88. The new test failed on the original ring. PASS after retaining ten knots and preserving the most recent samples on large accepted steps. At 24, 30, 60, 120 and 240 Hz the portable test covers three sizes and three fast currents. The separate 12 cm radius turn measured 0.07629 cm maximum position error and 2.064 degrees heading error. History storage for 48 double-precision test particles totals 16,128 bytes. This is an offline geometry fixture. It cannot measure the rendered effect or actual frame cost.
+
+NOT RUN in Unreal on this revision. Compare the fixed Windward contact survey with and without `-StraightFoam`, using `-RibbonFilm -RibbonAudit` on both. Check the rock, idle boots, W → W+D → W and the 36-frame overhead turn. Require identical leader trajectories, water probe counts and camera samples, inspect the images and repeat the ordinary equipped walk before packaging. Rollback to 095 retains the prior trails and equipment.
+
+## Windward 096 · Field actions and the ford · 18 December 2026
+
+**WHAT YOU WILL NOTICE IN THE GAME**
+
+Stop at arrival in third person. E opens Field actions on the default profile. Wave or sit on the gentle grade. Reopen the book to stand. Unavailable seats need room and dry supported ground. Use F10 → Field actions if a previous layout already uses E. Remap in Settings → Keybinds → Travel.
+
+Use C, right-click, hold F, reframe and left-click. Once saved, Page Up with the guide visible opens the photo. The wheel moves between a two-to-one centre inspection and the overview. I marks edges and clipped channels. Backspace closes review. Lower and stow. The Journal now offers favorites, lens details and image-only PNG export. The loupe is centre-only.
+
+At a fresh arrival keep the starting heading, hold S+A for two seconds then A for about 2.6 seconds. Pause and turn in the creek. Small patches now follow the current’s recent path around the boots. Wet footfalls use supported contact and moisture, with a distance fallback for unavailable poses. The brighter trails can still read as white streaks.
+
+### Evidence
+
+- PASS Win64 Development Editor on 438f4249, including #64 5b707a8f, #66 af351c96, #67 ca14d5a0 with 0792962c, #72 1ae02598 and the #69 performance tools. The first combined compile caught C4702 in the camera fallback. The constexpr else fixed it. Wayfinder’s WalkC passed 40 steps in the integrated editor game. First-try sitting, remapped actions, lens details and identical exported image pixels were observed. Paired consent and seating are separate local tests. The earlier paired run found a Slate layout warning and a lingering invitation.
+- PASS matched 096-FordA and 096-FordB at 60 Hz on 438f4249. Control used -DistanceTreads -StraightFoam. Two distance cues were each five frames from a plant. All six new cues occurred on a plant frame. Each stereo recording covers the first crossing for 12.99 s with zero full-scale samples. Timing measures dispatch, excluding device latency. The 095-BankSound editor control also reversed stereo emphasis on turning, with left/right RMS 0.00801/0.02586 becoming 0.02527/0.00978. The separate ambient mute window reached zero.
+- PASS 36 matched bend frames at 30 Hz, 817 tracked IDs and 328,804 water probes in 3,811 matching batches. Peak 652 of 768 vertices used. The highest sampled lateral displacement was 6.352 cm. A two-endpoint speed estimate missed a reversal by 107.94% at parcel 87. Replaying the actual substeps agreed within 0.00044 cm for that interval. This is a local presentation improvement. Full watershed accounting and GPU cost remain open.
+- PASS 096-Reply build and 096-PhotoWalk on 1fe17d56 including #66 b8988086 and 6e762dab. The rerun captured one print at 2048 × 1280 (06022), lowered, stowed and returned to travel through frame 767. The 704 performance suite cases include historical fixtures and do not measure FPS. 093 weather diagnostics showed duplicated identical selections in a frame. The controller now ignores that repeat. Retest the packaged showcase. Shader key generation requests metadata only.
+- Keep 095 at 1d2b61d8 as rollback. World identity and existing waymarks are unchanged. NOT RUN here for internet play, packaged two-player, combined frame pacing and full Five Faces qualification. See the separate publication receipt for Windows availability. The First Expedition tracks are independent follow-ups.

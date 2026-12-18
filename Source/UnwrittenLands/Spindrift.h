@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "ProceduralMeshComponent.h"
+#include "FoamRibbon.h"
 #include "Spindrift.generated.h"
 
 struct FCoastalWater;
@@ -58,6 +59,7 @@ private:
         float Age,Life,Size,Skew;
         uint32 Id;
         bool FromLeg=false;
+        Coast::FoamRibbon<FVector> Ribbon{};
     };
     static constexpr int32 FleckLimit=48;
     TArray<FFleck,TInlineAllocator<FleckLimit>> Flecks;

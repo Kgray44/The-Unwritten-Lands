@@ -1,0 +1,81 @@
+# 37 · The Explorer’s Journey
+
+Owner authorization, 18 December 2026. Active assignment under [The First Expedition](35-FIRST-EXPEDITION.md). See [the delivery log](STATUS.md) for actual availability.
+
+## First playable route
+
+Walk a route to the ford, mark a place, photograph it and reopen the Journal after returning. A player should recognize their route, elevation change and last recorded landmark without revealing unseen geography.
+
+## Integration
+
+Own `Source/UnwrittenLands/Exploration/`, corresponding isolated tests and original assets. Request a shared hook through Core. Use the `journey` role on the existing Unreal lease.
+
+Journey owns the observed trail, landmarks and instrument readings. Wayfinder draws the map, notes and controls. Use island-origin metres with north +X and east +Y. Break the line across travel, restarts and missing observations. Bind private observations to the world GUID and generation fingerprint. Validate verified photo references before opening. Field Camera owns optics and prints.
+
+## Evidence and follow-through
+
+Verify two independent local profiles, hiding unvisited cells, travel to a different world, return, missing image, renaming and repeated visits. Cap survey growth and drawing work. No sharing of personal notes or routes by default.
+
+Add a physical instrument through the common grip and equipment path. Compare an observed reading against a known mark. Server validate a bounded pebble or test float before showing its effect to a second player.
+
+Return the exact revision, dependencies and activation, ordinary gameplay evidence, measured cost and rollback under [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md). Core publishes the combined build.
+
+## Detailed design and milestone requirements
+
+Owner-authorized, 2026-12-18. [35](35-FIRST-EXPEDITION.md) · [Art of Discovery](30-ART-OF-DISCOVERY.md) · [Wayfinder](21-WAYFINDER.md) · [Field Camera](31-FIELD-CAMERA.md) · [Free Gaze](32-FREE-GAZE.md) · [43](43-EXPANSION-INTEGRATION.md). Implement underlying exploration mechanics and data, not a second interface, equipment coordinator or persistence store.
+
+### Experience
+
+Notice a vista, follow a stream, discover a named natural feature, take a photo, reveal actual geography, mark a location, measure something with an instrument, take notes, optionally revisit or share. Exploration is voluntary; no checklist of forced missions, grind, achievements, reward economy or requirement to fill a map. Existing quick photo, waymarks, save/continue and standalone play survive.
+
+### Discovery and map data
+
+Core and Living Landscape expose stable landmarks and sampled geographic data through approved read-only adapters. A discovery describes world GUID, recipe/version, landmark/entity ID, discovery evidence (actual visit/observation and relevant rule), record time, safe location/bounds, user name/note and optional photo IDs. A private discovery record is not a mutation of global geography. Choose stable region/cell IDs, canonical world coordinate bounds and version; never use transient actor name as key. Generated and authored landmarks both supported. Distinguish landmarks discovered by real observation/visit from suggested or inferred locations. A record may be personal and independent of others' discovery. Duplicate discovery merges idempotently; edits, renaming, deletion and sharing are deliberate, not forced.
+
+Develop revealed cartography:
+- Track visited area and traveled route, confirmed line-of-sight/revealed region when supported; bounds and visibility policy explicit. Revisit dedup, invalid travel/teleport/failed loading no fabricated route.
+- Elevation contours, coastline, topographic interpretation and distances/bearings from actual revealed samples; uncertainty for inferred distant outlines. Do not populate unrevealed regions with complete seed-derived data. Respect privacy even in developer exports.
+- Player-created temporary waymarks, locations, named discoveries, bookmarks and revisit attempts via Core's safe travel or navigation (not unrestricted teleport).
+- Local private records by default; opt-in shared discoveries with explicit owner/share scope, server validation of shared changes and consistent world/version. Independent reveal histories; don't confuse observer-dependent visibility with canonical terrain.
+- Wayfinder owns native map presentation, zoom/pan, selection, layering, navigation and accessibility; no duplicated map UI. Wayfinder's existing local journal path stores personal records via versioned adapter. Avoid a competing photo/save store.
+
+### Photographic atlas, field notes and expeditions
+
+Connect stable photo references from Field Camera/Wayfinder to discovered locations, visited world/time, actual camera/weather metadata, player names/notes. Do not move or duplicate images. Map markers open actual photos, optionally return to compatible valid location; no hidden seed reveal, private notes transmission or public uploads. Preserve old photo records and handle orphaned references/missing image gracefully. Record optional expedition/session route, start/end, places, distance traveled computed from valid movement, elevation change, environmental samples with units/validity, photographs, personal notes and voluntary shared activities. No fabricated stats, passive achievements or telemetry collection beyond game records. Keep private journal distinct from persistent authoritative structures.
+
+### Instruments
+
+Reuse Field Camera's Core-approved equipment state, attachment/pose, input context, release, and Free Gaze local override semantics. Explorer owns specific gameplay/device logic and original/licensed models, Embodiment owns hand/body animation/IK, Wayfinder owns interface and real controls, Core validates shared state. No compulsory inventory or crafting unlock, no parallel camera coordinator.
+
+| Device | Real modeled behavior and first proof |
+|---|---|
+| Compass | Meaningful geographic reference, local orientation/bearing; test turn and coordinate convention |
+| Binoculars | Real projection/focal view, focus where supported through Free Gaze; independent local view and safe restore |
+| Lantern | Actual local-world illumination and shadow budget, held or placed with Homestead; preserve time/weather |
+| Anemometer | Shared wind speed/direction/gust at device position/time; units and approximation/validity |
+| Surveying instrument | Actual distance, elevation difference and bearing from validated ray/terrain hit; no fake range beyond visibility |
+| Field notebook | Actual local personal records through journal; not a duplicate data store |
+| Telescope | Distant terrain/island observation, eventually supported celestial observation with actual projection and visibility; no reveal through solid objects |
+
+Meter readings derived from actual samples; label absent values. Distinguish a sensor estimate, normalized value and real physical quantity. Integrate actual visible prop, grip, stow/raise and cancellation, independent view and safe fallback. No second full renderer; photo/telephoto readiness via Optimization.
+
+### Small environmental interactions
+
+Use Core's authoritative bounded physics, shared water queries and collision, interacting only with approved objects. Pick up/drop/throw small stones, skipping, release a floating object in a stream, move selected objects, sit on rock/log/ground via Embodiment, inspect interesting formations, measure water depth/flow and place temporary waymarks. Use one stable object ID, intent/authority checks, reach, obstructed contact, mass limits, release/cancel, event vs continuous replication, cleanup and bounded active object budget. Decorative grass/rocks need not all become rigid bodies. Stone skipping is a bounded contact/rebound experiment: actual relative velocity/angle and surface normal, contact impulse, dissipative bounce/drag with limits and coherent trajectory; cosmetic ripples from real contacts are not conserved water energy. Floating object consumes validated water surface/current; one-way force approximation labeled; authority remains Core. Do not quietly remove permanent landscape assets or make world state differ per observer. No PvP mechanic or mandatory combat.
+
+### Ownership, milestones and checks
+
+Proposed Exploration source/content roots, dedicated tests/return records; Core owns shared authority/input, collision, world/save, integration; inspection of actual paths precedes writes. Coordinate map with Wayfinder, landmark with Landscape, habitat observation with Wilds, optical/photo metadata with FC/FG, hand pose with Embodiment, hydrology with Confluence, readiness with Optimization.
+
+| Slice | Playable result |
+|---|---|
+| EJ01 | Record/name a genuine landmark, persist, reject incompatible world |
+| EJ02 | Revealed map and waymark with actual input, no unrevealed geography |
+| EJ03 | Photo-to-discovery association and map marker; inspect and reopen after restart |
+| EJ04 | Compass/lantern/binocular vertical slices, ordinary hold/use/stow |
+| EJ05 | Wind and surveying instruments, depth/current observations and telescope when supported |
+| EJ06 | Pick/drop/skip/float/inspect/sit/mark, bounded physics and authority |
+| EJ07 | Expedition records and voluntary discovery sharing |
+| EJ08 | Integrated First Expedition across varied geography and weather |
+
+Start EJ01, EJ04 and bounded interaction fixtures now. For each integration verify ordinary controls, save/reload, hidden map, malformed input, missing assets, cancel/restore, collision and privacy, distinct local pair perspectives; LAN/internet separate. Photograph at least one actual discovery if available, show map reveal and real reading/interaction video, compare costs. Core publishes per [34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
