@@ -65,7 +65,7 @@ struct FGazeIntent
     bool bTowardEye = false, bEquipment = false, bCut = false;
 };
 
-// No world scan, pawn replacement or camera actor. Keep stock when the flag is absent.
+// No world scan, pawn replacement or camera actor. Follow Core's launch mode.
 UCLASS()
 class UFreeGazeLocal : public ULocalPlayerSubsystem
 {

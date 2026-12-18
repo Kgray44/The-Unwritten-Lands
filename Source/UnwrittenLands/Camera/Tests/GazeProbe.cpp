@@ -369,7 +369,7 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
                 Scene.DepthOfFieldFocalDistance==270.f && Scene.bOverride_AutoExposureBias;
         // Exposure is relative to the live daylight grade. Its value may
         // change during the walk, so never restore a snapshot of that value.
-        if (Flags(Scene)!=Baseline) return false;
+        if (Flags(Scene)!=Baseline || (SceneTint && Scene.WhiteTemp!=*SceneTint)) return false;
         if (Step==TEXT("gradeStart") || Step==TEXT("gradeEnd"))
             return Count==0 && FMath::IsNearlyZero(Phase,.001f);
         if (Step==TEXT("gradeFirst")) return Count==1 && Phase>.98f && Phase<1.f;
