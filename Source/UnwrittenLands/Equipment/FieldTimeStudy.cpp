@@ -130,9 +130,14 @@ void UFieldCamera::SampleStudy(FViewport* Viewport)
         S.Recorded=true;
         S.First=S.Previous=Now;
     }
+#if FIELD_USE_READBACK
+    else if (!S.Transfer || !S.Transfer->Slot.ShutterClosed(S.First,10.))
+#else
     else
+#endif
     {
-        // Reject even sub-degree drift, including motion between samples.
+        // Reject drift until the last required view has been submitted.
+        // Explicit interruption and all transfer guards still apply.
         if (!View.Location.Equals(Draft.Position,.05) || !View.Rotation.Equals(Draft.Rotation,.005) ||
             !FMath::IsNearlyEqual(View.FOV,Draft.HorizontalFov,.005f))
         {

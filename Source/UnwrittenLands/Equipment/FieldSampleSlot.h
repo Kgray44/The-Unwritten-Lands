@@ -14,6 +14,14 @@ public:
     Phase Status() const { return State.load(); }
     double RenderTime() const { return SourceTime; }
 
+    // Game thread only. A later pose cannot change a frame already enqueued.
+    bool ShutterClosed(double First,double Duration) const
+    {
+        const Phase P=Status();
+        return (P==Phase::Waiting || P==Phase::Busy || P==Phase::Ready) &&
+            RenderTime()-First>=Duration;
+    }
+
     bool Begin(double Now)
     {
         if (!std::isfinite(Now) || !Change(Phase::Empty,Phase::Busy)) return false;

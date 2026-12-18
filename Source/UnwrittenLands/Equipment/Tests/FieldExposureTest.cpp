@@ -81,6 +81,18 @@ int main()
         }
         Render.join();
     }
+    {
+        Slot Shutter;
+        assert(Shutter.Begin(12.99) && !Shutter.ShutterClosed(3.,10.));
+        assert(Shutter.Defer() && Shutter.Check() && Shutter.Publish() && Shutter.Take());
+        // Immediately turning at the endpoint must not discard the last
+        // submitted frame even when the GPU delivers it several ticks later.
+        assert(Shutter.Begin(13.) && Shutter.ShutterClosed(3.,10.));
+        assert(Shutter.Defer() && Shutter.ShutterClosed(3.,10.));
+        assert(Shutter.Check() && Shutter.Publish() && Shutter.ShutterClosed(3.,10.));
+        Shutter.Close();
+        assert(!Shutter.Take() && !Shutter.ShutterClosed(3.,10.));
+    }
     for (int CancelAt=0;CancelAt<5;++CancelAt)
     {
         Slot S;
