@@ -34,6 +34,26 @@ def inspect(log):
     print(path, f"{seconds:.2f}s RMS {rms} full-scale samples {clips}")
     if not 12.5 < seconds < 13.5 or rms.min() < .0001 or clips or np.array_equal(*pcm.T):
         raise ValueError("Check duration, silence, clipping or mono output")
+    if "-SurveyGain" in data:
+        edges = re.findall(r"GENESIS_AMBIENCE muted=(\d)", data)
+        samples = re.findall(r"GENESIS_MIX_GAIN t=([.\d]+) value=([.\d]+)", data)
+        if edges != ["1","0"] or len(samples) != 2:
+            raise ValueError("Unexpected number of audio transitions")
+        (start,zero),(end,restored) = np.array(samples,dtype=float)
+        if zero or restored <= 0. or abs(end-start-3.) > .04:
+            raise ValueError("Wrong mute interval")
+        if np.any((series[:,0] > start+.1) & (series[:,0] < end-.1)):
+            raise ValueError("Muted channel probes still running")
+        if not np.any((series[:,0] > end) & (series[:,0] < end+.6) & (series[:,5] == 1)):
+            raise ValueError("No recovery")
+        # The master can include the tail of a step. Measure inside the hold.
+        def power(a,b):
+            window = pcm[int(a*len(pcm)/seconds):int(b*len(pcm)/seconds)]
+            return np.sqrt(np.mean(window**2))
+        before,muted,after = power(3,4.5),power(6.5,7.8),power(9,11)
+        print(f"gain test RMS {before:.6f} -> {muted:.6f} -> {after:.6f}")
+        if muted >= .1*min(before,after):
+            raise ValueError("Unexpected residual sound during mute")
     print("PASS engine mix signal and voice checks. Other sounds are also in this recording.")
 
 

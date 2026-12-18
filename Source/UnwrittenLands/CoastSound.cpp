@@ -25,12 +25,26 @@ float AIsland::GustAt(FVector WorldPosition, double ServerSeconds, float LagSeco
 void AHorizonController::EndPlay(const EEndPlayReason::Type Reason)
 {
     RestoreQuality();
-    if (WindLoop.IsValid()) WindLoop->Stop();
-    if (SurfLoop.IsValid()) SurfLoop->Stop();
-    if (RainLoop.IsValid()) RainLoop->Stop();
-    if (RunnelLoop.IsValid()) RunnelLoop->Stop();
-    if (RiffleLoop.IsValid()) RiffleLoop->Stop();
+    ReleaseEnvironmentAudio();
     Super::EndPlay(Reason);
+}
+
+void AHorizonController::ReleaseEnvironmentAudio()
+{
+    // SpawnSound2D auto-destroys on Stop. The two spatial components
+    // are owned here and must also be unregistered on every mute cycle.
+    for (auto* Handle : {&WindLoop,&SurfLoop,&RainLoop})
+    {
+        if (auto* Loop=Handle->Get()) Loop->Stop();
+        Handle->Reset();
+    }
+    for (auto* Handle : {&RunnelLoop,&RiffleLoop})
+    {
+        if (auto* Loop=Handle->Get()) Loop->DestroyComponent();
+        Handle->Reset();
+    }
+    Stride=WindLevel=SurfLevel=RainLevel=RunnelLevel=RiffleLevel=0.f;
+    WoodTone=GrassTone=PoolTone=BreakerLevel=0.f;
 }
 
 // The two small mono sources follow the nearest wet reach and the loudest local
@@ -168,7 +182,15 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
         Soundscape=*It;
     }
     AIsland* Island=Soundscape.Get();
-    if (!GetWorld()->AllowAudioPlayback()) return;
+    const bool Muted=!GetWorld()->AllowAudioPlayback() || Island->Ambience<=0.f;
+    if (Muted!=bEnvironmentMuted)
+    {
+        bEnvironmentMuted=Muted;
+        if (Muted) ReleaseEnvironmentAudio();
+        if (FParse::Param(FCommandLine::Get(),TEXT("CoastAudio")))
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_AMBIENCE muted=%d"),Muted);
+    }
+    if (Muted) return;
     const bool AtView=ReferenceIndex!=INDEX_NONE && PlayerCameraManager;
     const FVector P=AtView ? PlayerCameraManager->GetCameraLocation() : Walker->GetActorLocation();
     const FVector2D XY=FVector2D(P-Island->GetActorLocation())*.01;

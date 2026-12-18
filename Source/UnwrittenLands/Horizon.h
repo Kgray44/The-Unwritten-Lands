@@ -726,6 +726,8 @@ private:
     TWeakObjectPtr<AIsland> Soundscape;
     TWeakObjectPtr<UAudioComponent> WindLoop, SurfLoop, RainLoop;
     TWeakObjectPtr<UAudioComponent> RunnelLoop, RiffleLoop;
+    bool bEnvironmentMuted=false;
+    void ReleaseEnvironmentAudio();
     float RunnelLevel=0.f, RiffleLevel=0.f;
     float WoodTone=0.f, GrassTone=0.f, PoolTone=0.f, BreakerLevel=0.f;
     double NextCreekReport=0.;

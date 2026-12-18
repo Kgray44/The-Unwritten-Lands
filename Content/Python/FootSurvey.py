@@ -73,6 +73,21 @@ class ContactSurvey:
         self.start=now
         args=u.SystemLibrary.get_command_line()
         self.listen=None
+        self.mute=None
+        if "-SurveyGain" in args:
+            assert "-ListenSurvey" in args and "-CoastAudio" in args
+            initial=island.get_editor_property("ambience")
+            assert initial>0.
+            self.mute=iter(((5.,0.),(8.,initial)))
+            self.gain=next(self.mute)
+        trial=[v for name,v in (("-SurveyFilm12",.12),("-SurveyFilm22",.22)) if name in args]
+        self.film=trial[0] if trial else None
+        if trial:
+            assert len(trial)==1 and "-RenderOffscreen" in args and "-StreamFoamAudit" in args
+            assert isinstance(stream,u.MaterialInstanceDynamic)
+            assert abs(stream.get_scalar_parameter_value("ClearFilmDiffuse")-.035)<.0001
+            stream.set_scalar_parameter_value("ClearFilmDiffuse",self.film)
+            u.log(f"GENESIS_FILM trial={self.film}")
         if "-ListenSurvey" in args:
             # Capture only the engine's own mix in an isolated non-realtime session.
             from uuid import uuid4
@@ -152,6 +167,14 @@ class ContactSurvey:
 
     def tick(self,now,send):
         elapsed=now-self.start
+        if self.mute and elapsed>=self.gain[0]:
+            self.island.set_editor_property("ambience",self.gain[1])
+            u.log(f"GENESIS_MIX_GAIN t={now:.5f} value={self.gain[1]:.4f}")
+            self.gain=next(self.mute,None)
+            if not self.gain:
+                self.mute=None
+        if self.film and elapsed<11.2:
+            assert abs(self.stream.get_scalar_parameter_value("ClearFilmDiffuse")-self.film)<.0001
         if self.listen and elapsed>=13.:
             u.AudioMixerLibrary.stop_recording_output(
                 self.world,u.AudioRecordingExportType.WAV_FILE,self.listen,"")
