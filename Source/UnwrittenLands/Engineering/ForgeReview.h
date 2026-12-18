@@ -178,7 +178,7 @@ inline void FStation::Review(APlayerController& PC)
         if (!IsValid(Cord.Mesh) || !Cord.Mesh->IsVisible()) Failed=true;
         else
         {
-            Cord.Kick({-160.,0.,120.});
+            Cords[0].Pluck();
             Probe=Cord.Body.Nodes[6];
         }
     }

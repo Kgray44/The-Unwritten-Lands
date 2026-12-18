@@ -402,6 +402,14 @@ void AIngenuityPlayer::Review()
     case 65: Capture(TEXT("Build")); Tap(EKeys::Up); if (M.Gate) Failed=true; break;
     case 82: case 114: Tap(EKeys::Enter); break;
     case 140: Tap(EKeys::K); for (int N=0;N<4;++N) Tap(EKeys::Up); break;
+    case 145:
+    {
+        const double Z=Bench->GateHandle->GetRelativeLocation().Z;
+        if (!(Z>124. && Z<156.) || M.Motion.Flow.At(.78)!=0. ||
+            FMath::Abs(Z-124.-32.*M.Aperture())>.01) Failed=true;
+        UE_LOG(LogTemp,Display,TEXT("INGENUITY MOTION gate_cm=%.6f gate_fraction=%.6f"),Z-124.,M.Aperture());
+        break;
+    }
     case 152: Tap(EKeys::BackSpace); if (M.Parts!=4) Failed=true; break;
     case 185: case 200: case 215: case 230: case 245: case 260:
         Capture(*FString::FromInt(Frame)); break;
@@ -431,12 +439,28 @@ void AIngenuityPlayer::Review()
     case 766:
         Tap(EKeys::Tab);
         break;
+    case 771:
+        if (!(M.Motion.Pump.Speed>0.) || !M.Meter.Motor.ValveClosed || M.Motion.Flow.RiserCm>0.) Failed=true;
+        UE_LOG(LogTemp,Display,TEXT("INGENUITY MOTION starting_rad_s=%.6f"),M.Motion.Pump.Speed);
+        break;
+    case 792:
+    {
+        const double Cm=Bench->PumpIndicator->GetRelativeScale3D().Z*100.;
+        if (!(Cm>0. && Cm<92.) || FMath::Abs(Cm-M.Motion.Flow.RiserCm)>.01) Failed=true;
+        UE_LOG(LogTemp,Display,TEXT("INGENUITY MOTION tracer_cm=%.6f rotor_J=%.6f"),Cm,M.Motion.Pump.Energy());
+        break;
+    }
     case 805:
         Capture(TEXT("Pump"));
         if (M.Meter.Return.FlowM3s>=0.) Failed=true;
         break;
     case 806:
         Tap(EKeys::Tab);
+        break;
+    case 811:
+        if (M.Motion.Pump.Speed<=0. || M.Motion.Saw.Speed<=0.) Failed=true;
+        UE_LOG(LogTemp,Display,TEXT("INGENUITY MOTION coasting_rad_s=%.6f saw_rad_s=%.6f"),
+            M.Motion.Pump.Speed,M.Motion.Saw.Speed);
         break;
     case 861:
         Capture(TEXT("Saw"));

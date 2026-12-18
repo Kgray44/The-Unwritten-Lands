@@ -91,9 +91,14 @@ void Mill()
     const auto T=Route(Wheels,true);
     CHECK(T.Engaged && T.Links==43 && Near(T.SlackCm,3.5) && Model.Fit(T));
     Contacts(T,Model);
+    auto Fast=Model;
     for (int I=0;I<180;++I)
     {
         Model.Advance(T,-I*.07,FixtureDt,-32.);
+        Fast.Advance(T,-I*.07,FixtureDt,-32.);
+        Fast.Advance(T,-I*.07,0.,-32.);
+        CHECK(Near(Model.PhaseCm(),Fast.PhaseCm()));
+        CHECK(Gap(Model.SpanAt(T,1,5).Pos,Fast.SpanAt(T,1,5).Pos)<1.e-7);
         for (int R=0;R<2;++R)
         {
             const auto& L=T.Leg(R);

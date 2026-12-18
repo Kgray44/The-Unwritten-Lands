@@ -35,8 +35,17 @@ void AIngenuityBench::BeginPlay()
 
 void AIngenuityBench::UpdateSchedule(double Seconds)
 {
-    Present(Seconds);
-    SetActorTickEnabled(!Rig.Quiet() || (Rigging && Rigging->Awake()));
+    if (!IsHidden()) Present(Seconds);
+    SetActorTickEnabled(!Rig.Quiet() || (!IsHidden() && Rigging && Rigging->Awake()));
+}
+
+void AIngenuityBench::SetActorHiddenInGame(bool bNewHidden)
+{
+    Super::SetActorHiddenInGame(bNewHidden);
+    if (!Wheel || !Rigging) return;
+    if (bNewHidden) Sound->Stop();
+    else Shown=-1;
+    UpdateSchedule();
 }
 
 bool AIngenuityBench::AttachToSupport(APlayerController* Builder,AIsland* Island,FGuid Left,FGuid Right,
@@ -147,7 +156,8 @@ void AIngenuityBench::Tick(float Seconds)
     }
     // Match the instrument and yaw to the most recent committed fixed
     // step, including when a render frame advances no simulation time.
-    const bool Stepping=Rig.Debt+Seconds+1.e-12>=Rig.Step;
+    const double Pending=Rig.Debt+Seconds;
+    const bool Stepping=Pending+1.e-12>=Rig.Step;
     if (Stepping || !Rig.Wind) WindMps=-1.;
     if (Stepping && Rig.Wind && IsValid(Site) && Site->Ready && Site->GetWorld()==GetWorld())
     {
@@ -168,11 +178,9 @@ void AIngenuityBench::Tick(float Seconds)
         SetActorTickEnabled(false);
         return;
     }
-    VisualSeconds=FMath::Min(.2,VisualSeconds+double(Seconds));
-    if (!Stepping && !Rig.Quiet() && !(Rigging && Rigging->Awake())) return;
+    if (!Stepping && !Rig.Quiet()) return;
     if (Rig.Quiet()) Rig.Meter={};
-    UpdateSchedule(VisualSeconds);
-    VisualSeconds=0.;
+    UpdateSchedule(FMath::Min(.2,Pending-Rig.Debt));
 }
 
 bool AIngenuityBench::SavePayload(FGuid World, TArray<uint8>& Out) const
@@ -356,7 +364,7 @@ void AIngenuityBench::MakeParts()
     Piece({-10,15,105},{20,20,60},Iron,true,AlongX);
     Piece({13,15,109},{16,15,218},Wood);
     Piece({13,74,215},{16,148,15},Wood);
-    for (int Y : {25,115})
+    for (int Y : {35,115})
         Piece({-9,double(Y),215},{20,20,34},Brass,true,AlongX);
     // The moving falls are tangent to the brass cheeks. Fit the quarter
     // turns on the crowns, leaving only the free runs to the strand solver.
@@ -364,7 +372,7 @@ void AIngenuityBench::MakeParts()
     for (double Side : {-1.,1.})
     {
         auto Point=[Side](double T)
-        {return FVector(-10.,70.+Side*(45.+10.*FMath::Sin(T)),215.+10.*FMath::Cos(T));};
+        {return FVector(-10.,75.+Side*(40.+10.*FMath::Sin(T)),215.+10.*FMath::Cos(T));};
         for (int N=0;N<8;++N)
             Crowns.Rail(Point(N*UE_DOUBLE_PI/16.),Point((N+1)*UE_DOUBLE_PI/16.),2.1,2.1,Shop::Cream);
     }
@@ -408,8 +416,6 @@ void AIngenuityBench::MakeParts()
     Works.Rail({14.,15.,209.},{14.,15.,258.},12.,12.,Shop::Heart);
     Works.Rail({14.,13.,252.},{14.,187.,252.},12.,12.,Shop::Oak);
     Works.Rail({14.,15.,213.},{14.,60.,252.},7.,8.,Shop::Bronze);
-    for (double Y : {10.,67.,152.})
-        Works.Rim({3.,Y,215.},.4,2.5,4.,Shop::Bronze,12);
     Piece({56,-148,100},{8,8,171},Brass,true);
     Piece({56,-148,38},{25,25,22},Iron,true,AlongX);
     Piece({56,-178,55},{9,9,60},Brass,true,AlongY);
@@ -437,24 +443,25 @@ void AIngenuityBench::MakeParts()
     RiserB=Piece({-63.,-208.,103.},{2.,5.,4.},Linen);
     auto Lantern=[&](double Y,UPointLightComponent*& Light,UMaterialInstanceDynamic*& Glass)
     {
-        Works.Rail({-21.,Y,252.},{17.,Y,252.},6.,6.,Shop::Gunmetal);
-        Works.Rail({-17.,Y,242.},{-17.,Y,252.},3.,3.,Shop::Bronze);
+        Works.Rail({-49.,Y,252.},{17.,Y,252.},6.,6.,Shop::Gunmetal);
+        Works.Rim({-51.,Y,252.},.4,2.5,5.,Shop::Bronze,12);
+        Works.Rail({-42.,Y,242.},{-42.,Y,252.},3.,3.,Shop::Bronze);
         for (double Z : {217.,240.})
-            Works.Rim({-17.,Y,Z},1.,12.,3.,Shop::Bronze,16,FVector::UpVector);
-        Works.Rim({-17.,Y,243.},1.,8.,4.,Shop::Gunmetal,16,FVector::UpVector);
+            Works.Rim({-42.,Y,Z},1.,12.,3.,Shop::Bronze,16,FVector::UpVector);
+        Works.Rim({-42.,Y,243.},1.,8.,4.,Shop::Gunmetal,16,FVector::UpVector);
         for (int K=0;K<6;++K)
         {
             const double Angle=K*UE_DOUBLE_PI/3.;
-            const FVector Foot(-17.+10.*FMath::Cos(Angle),Y+10.*FMath::Sin(Angle),216.);
+            const FVector Foot(-42.+10.*FMath::Cos(Angle),Y+10.*FMath::Sin(Angle),216.);
             Works.Rail(Foot,Foot+FVector(0,0,25),1.3,1.3,Shop::Gunmetal);
         }
-        auto* Globe=Piece({-17.,Y,228.},{18.,18.,22.},Linen,true);
+        auto* Globe=Piece({-42.,Y,228.},{18.,18.,22.},Linen,true);
         auto* Glow=LoadObject<UMaterialInterface>(nullptr,
             TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
         Glass=Globe->CreateDynamicMaterialInstance(0,Glow ? Glow : Paint);
         Light=NewObject<UPointLightComponent>(this);
         Light->SetupAttachment(GetRootComponent());
-        Light->SetRelativeLocation({-35.,Y,219.});
+        Light->SetRelativeLocation({-60.,Y,219.});
         Light->SetLightColor(FLinearColor(1.f,.48f,.12f));
         Light->SetAttenuationRadius(225.f);
         Light->SetCastShadows(false);

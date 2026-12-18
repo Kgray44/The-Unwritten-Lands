@@ -10,6 +10,9 @@
 // and paid length. These particles never change load, work or topology.
 namespace Ingenuity::Flex
 {
+// Low-stretch cord on a tensioned drum. Retain transverse compliance
+// even with no surplus payout between fixed points.
+inline constexpr double HoistStiffness=.99999;
 struct Point
 {
     double X=0.,Y=0.,Z=0.;
@@ -138,13 +141,22 @@ template<int N> struct Span : Material
             }
             const double Length=StartLength+(Paid-StartLength)*T;
             Solve(std::max(Length,(Nodes[N]-Nodes[0]).Size())/N,Dt);
-            double Peak=0.;
+            double Excursion=0.;
             for (int I=1;I<N;++I)
             {
                 Velocity[I]=Bound((Nodes[I]-Old[I])*(1./Dt),10000.);
-                Peak=std::max(Peak,Velocity[I].Dot(Velocity[I]));
+                const auto Offset=Nodes[I]-RestPose[I];
+                Excursion=std::max(Excursion,Offset.Dot(Offset));
             }
-            Quiet=!Changed && Peak<.09 ? Quiet+Dt : 0.;
+            // Near a taut stop, substep corrections can exchange sign
+            // forever. Measure motion over a whole dwell, not just the
+            // last velocity. A moving anchor or kick starts a fresh dwell.
+            if (Changed || !Quiet || Excursion>.02*.02)
+            {
+                RestPose=Nodes;
+                Quiet=Changed ? 0. : Dt;
+            }
+            else Quiet+=Dt;
             if (Quiet>=.30) {Velocity={}; Sleeping=true; break;}
         }
         return First || Nodes!=Before;
@@ -152,7 +164,7 @@ template<int N> struct Span : Material
 
 private:
     static constexpr double Step=1./120.;
-    std::array<Point,N+1> Velocity{};
+    std::array<Point,N+1> Velocity{},RestPose{};
     Point LastAccel{},Normal{},Bow{};
     Material Previous{};
     double Paid=0.,Quiet=0.;

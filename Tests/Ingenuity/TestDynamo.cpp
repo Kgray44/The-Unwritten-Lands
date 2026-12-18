@@ -55,6 +55,18 @@ int main()
     const auto Free=C.Power.Omega;
     EXPECT(Free>0. && C.Power.OutputW==0. && C.Network.Amps[7]==0.);
     const double Prior=C.Power.Kinetic(C.Network);
+    {
+        auto Hiccup=C;
+        auto Smooth=C;
+        Knife First,Second;
+        First.Press(Hiccup); Second.Press(Smooth);
+        EXPECT(First.Tick(Hiccup,.25));
+        for (int N=0;N<30;++N) EXPECT(Second.Tick(Smooth,1./120.));
+        EXPECT(Hiccup.Built.Parts[8].Closed && Hiccup.Power.LightJ>Smooth.Power.LightJ-1.e-10 &&
+            Hiccup.Power.LightJ==Smooth.Power.LightJ && Hiccup.Power.Omega==Smooth.Power.Omega &&
+            First.Blade.At==Second.Blade.At);
+        EXPECT(Hiccup.Power.LightJ>C.Power.LightJ && Hiccup.Power.LightJ-C.Power.LightJ<1.);
+    }
     Knife Handle;
     Handle.Press(C);
     EXPECT(Handle.Pending && !C.Built.Parts[8].Closed);

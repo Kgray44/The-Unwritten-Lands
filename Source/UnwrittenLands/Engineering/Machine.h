@@ -43,8 +43,9 @@ struct Machine
     bool AC() const { return Mode>=SinglePhase && Mode<=DeltaBank; }
     bool BatteryLoad() const
     {
-        return Wired() || Mode==Lamp || Mode==ReturnPump || Mode==Saw ||
-            (Mode==Centrifugal && WaterDetail::ChangesBoth(Tanks,-WaterDetail::RoomM3(Tanks,false)));
+        return Wired() || Mode==Lamp || Mode==Saw || (Mode==ReturnPump && !Motion.Enabled) ||
+            ((Mode==Centrifugal || Mode==ReturnPump) &&
+                WaterDetail::ChangesBoth(Tanks,-WaterDetail::RoomM3(Tanks,false)));
     }
     double LampW(int Index) const
     {
@@ -213,18 +214,23 @@ struct Machine
     // Acceleration is constant within one step. Brake at zero instead of reversing.
     void Solve(double Dt, double WindMps)
     {
+        const auto Transfer=Turbine(Tanks,MoveControls(Dt),Dt);
+        Drive(Dt,WindMps,Transfer);
+    }
+
+private:
+    friend struct FStoreDrive;
+    double MoveControls(double Dt)
+    {
         if (Motion.Enabled)
         {
             Motion.Gate.To(Gate*.25,18.,Dt);
             Motion.Selector.To(int(Circuit),39.,Dt);
             Motion.Coupler.To(Unloaded ? 1. : 0.,26.,Dt);
         }
-        const auto Transfer=Turbine(Tanks,LowWater() || Motion.Braking ? 0. : Aperture(),Dt);
-        Drive(Dt,WindMps,Transfer);
+        return LowWater() || Motion.Braking ? 0. : Aperture();
     }
 
-private:
-    friend struct FStoreDrive;
     // One admitted transfer only. Its two stores have already changed. The
     // closed fixture admits locally, the paired adapter uses a Core receipt.
     void Drive(double Dt, double WindMps, const FWaterStep& Transfer)
@@ -336,7 +342,10 @@ private:
         {
             if (Mode!=ReturnPump && Mode!=Centrifugal && Motion.Pump.Speed>0.)
             {
-                R.Motor=Motion.Pump.Turn(Tanks,0.,0.,Dt,false);
+                // Switching off the supply does not shut the check valve.
+                // The last uphill flow is paid solely by rotor deceleration.
+                R.Motor=Motion.Pump.Turn(Tanks,0.,0.,Dt,true,true);
+                R.Return=R.Motor.Water;
                 LostJ+=R.Motor.MotorHeatJ+R.Motor.Water.LossJ;
             }
             if (Mode==Saw || Motion.Saw.Speed>0.)

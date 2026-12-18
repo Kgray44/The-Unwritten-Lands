@@ -268,7 +268,9 @@ public:
         const double Delta=Sampled ? std::remainder(Radians-Previous,FlexibleDetail::Tau) : Radians;
         const double Step=T.Engaged ? T.Direction*Delta*T.Leg(0).Rolling : 0.;
         if (!Finite(Step)) return false;
-        const double NextSpeed=Sampled && Seconds>1.e-8 ? Step/Seconds : 0.;
+        // A zero-time refresh or a sub-step render has no velocity sample.
+        // Keep the last one until the owning shaft advances its clock.
+        const double NextSpeed=Sampled && Seconds>1.e-8 ? Step/Seconds : Speed;
         const double Impulse=NextSpeed-Speed;
         Previous=Radians;
         Sampled=true;

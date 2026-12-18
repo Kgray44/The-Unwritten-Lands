@@ -248,7 +248,8 @@ struct Motion
         }
         if (Final==0.) Stop(T);
     }
-    bool Advance(Layout& L,const Train& T,double Seconds)
+    template<class AfterStep>
+    bool Advance(Layout& L,const Train& T,double Seconds,AfterStep Completed)
     {
         if (!(Seconds>=0. && Seconds<=3600.-Debt)) return false;
         if (!Turning || !T.Valid || Trip) return true;
@@ -258,8 +259,13 @@ struct Motion
         {
             Debt=std::max(0.,Debt-Dt);
             Step(L,T,Dt);
+            Completed(Dt);
         }
         return true;
+    }
+    bool Advance(Layout& L,const Train& T,double Seconds)
+    {
+        return Advance(L,T,Seconds,[](double){});
     }
 };
 }

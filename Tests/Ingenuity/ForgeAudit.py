@@ -159,6 +159,16 @@ def pipe_rows(events):
     return rows
 
 
+def movement(text):
+    samples = re.findall(r"INGENUITY MOTION ([^\r\n]+)", text)
+    require(len(samples) == 2, "blade and flexible lead samples")
+    blade = fields(samples[0], ["blade", "contact_open"])
+    lead = fields(samples[1], ["pluck_cm", "pinned", "watts"])
+    require(.05 < blade["blade"] < .97 and blade["contact_open"] == 1, "contact before closure")
+    require(lead["pluck_cm"] >= .1 and lead["pinned"] == 1 and lead["watts"] > 0, "wired lead response")
+    return {**blade, **lead}
+
+
 def route(text, root, restart, motion):
     require(not re.search(r"Fatal error:|Assertion failed:|Ensure condition failed:|Unhandled Exception:", text, re.I),
             "runtime failure")
@@ -364,6 +374,8 @@ def profile(root, restart, clip, reader):
     result = dict(run=root.name, log_sha256=hashlib.sha256(data).hexdigest(),
                   checkpoint_sha256=hashlib.sha256(raw).hexdigest(), checkpoints=rows,
                   external_replay=external, local_png_sha256=stills)
+    if not restart:
+        result["movement"] = movement(data.decode("utf-8-sig", errors="replace"))
     if clip:
         sequence = hashlib.sha256()
         for name in SEQUENCE:
@@ -390,6 +402,7 @@ def index(root, revision, overlay, module, reader, restart=None, clip=None):
             require(original["checkpoints"][before] == result["checkpoints"][after], "restart disagreement")
         result["first_run"] = original["run"]
         result["first_log_sha256"] = original["log_sha256"]
+        result["first_movement"] = original["movement"]
         result["invalid"] = dict(refused=2, intact=True)
         if clip:
             result["first_motion"] = original["motion"]

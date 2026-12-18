@@ -23,6 +23,7 @@ public:
     AIngenuityBench();
     virtual void BeginPlay() override;
     virtual void Tick(float Seconds) override;
+    virtual void SetActorHiddenInGame(bool bNewHidden) override;
 
     UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Engineering")
     TObjectPtr<AIsland> Site;
@@ -83,7 +84,7 @@ private:
     USceneComponent *Selector=nullptr, *Dynamo=nullptr, *Vanes=nullptr, *WindHead=nullptr;
     USceneComponent *FloatArm=nullptr, *Coupler=nullptr, *CellGauge=nullptr;
     TArray<USceneComponent*> Spray;
-    double YawIntoWind=0.,VisualSeconds=0.;
+    double YawIntoWind=0.;
     int Shown=-1;
     bool Preview=false;
 };

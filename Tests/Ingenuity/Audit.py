@@ -14,6 +14,25 @@ def dynamic(text):
     return bool(markers)
 
 
+def movement(text):
+    samples = re.findall(r"INGENUITY MOTION ([^\r\n]+)", text)
+    keys = ["gate_cm gate_fraction", "starting_rad_s", "tracer_cm rotor_J", "coasting_rad_s saw_rad_s"]
+    if len(samples) != len(keys):
+        raise ValueError("expected four mill motion samples")
+    values = {}
+    for sample, names in zip(samples, keys):
+        items = [pair.partition("=") for pair in sample.split()]
+        if [item[0] for item in items] != names.split():
+            raise ValueError("unexpected motion sample")
+        for name, _, value in items:
+            values[name] = float(value)
+    if not (all(math.isfinite(x) and x > 0 for x in values.values())
+            and values["gate_fraction"] < 1 and abs(values["gate_cm"]-32*values["gate_fraction"]) < .01
+            and values["tracer_cm"] < 92 and values["starting_rad_s"] < values["coasting_rad_s"]):
+        raise ValueError("travel, startup, fill or coast")
+    return values
+
+
 def audit(text):
     def require(ok, name):
         if not ok:
@@ -28,6 +47,8 @@ def audit(text):
     require(one(r"INGENUITY route (\w+)") == "PASS", "route")
     require(abs(float(one(r"INGENUITY frame step ([\d.]+)")) - 1/60) < 1e-6, "60 Hz")
     moving = dynamic(text)
+    if moving:
+        movement(text)
     mass, height, error = one(r"INGENUITY PortV1 mass_uL=(\d+) rise_m=(\S+) residual_J=(\S+)")
     require(int(mass) == 1_000_000_000 and .42 < float(height) < .44 and abs(float(error)) < 1e-7, "receipt")
     volume, released, available, shaft, useful, lost = map(float, one(

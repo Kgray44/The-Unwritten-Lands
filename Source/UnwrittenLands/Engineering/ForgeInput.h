@@ -181,7 +181,7 @@ inline bool FStation::Key(APlayerController& PC,const FInputKeyEventArgs& Event)
                 if (Valid) Previous=Pt;
             }
         }
-        if (Hit!=INDEX_NONE) Cords[Hit].Span.Kick({-160.,0.,120.});
+        if (Hit!=INDEX_NONE) Cords[Hit].Pluck();
         C.Note=Hit==INDEX_NONE ? "Point at a fitted cable" : "Released cable";
     }
     else if (K==EKeys::LeftBracket || K==EKeys::RightBracket) C.Contact(K==EKeys::LeftBracket ? 0 : 1);
@@ -274,12 +274,12 @@ inline void FStation::Tick(APlayerController& PC,float Seconds)
             }
         }
     }
-    const bool Contact=SwitchMotion.Advance(C,Seconds);
+    const bool Contact=SwitchMotion.Pending;
     const bool Moving=C.Power.Turning;
     const double Pending=C.Power.Debt+Seconds;
-    if (Moving)
+    if (!SwitchMotion.Tick(C,Seconds)) {C.Halt(); C.Note="Clock limit reached";}
+    else if (Moving)
     {
-        if (!C.Power.Advance(C.Built,C.Network,Seconds)) {C.Halt(); C.Note="Clock limit reached";}
         if (C.Power.Trip) C.Note="Load exceeded drive capacity";
         else if (!C.Power.Turning) C.Note="Braked";
     }

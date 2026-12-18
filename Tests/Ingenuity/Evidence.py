@@ -82,6 +82,8 @@ def index(root, revision, overlay, module, clip, reader):
         if not reader:
             raise ValueError("supply a locally compiled Readback program for Entry")
         checkpoint=Audit.checkpoint(text,root)
+        if Audit.dynamic(text):
+            result["movement"] = Audit.movement(text)
         result["checkpoint_sha256"] = digest(checkpoint)
         result["reader_sha256"] = digest(reader)
         trace = subprocess.check_output([str(reader.resolve(strict=True)), str(checkpoint.resolve(strict=True))],

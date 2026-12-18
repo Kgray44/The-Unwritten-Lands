@@ -94,6 +94,13 @@ struct FStation
         double Length=0.;
         std::uint32_t Id=0;
         bool Positive=false;
+        void Pluck()
+        {
+            // Pull across the cable in the board plane and out toward
+            // the hand. Vertical leads can move sideways as well.
+            const auto Side=(FVector::ForwardVector^(B-A)).GetSafeNormal();
+            Span.Kick(Side*180.-FVector::ForwardVector*90.);
+        }
     };
     FCord Cords[MaxWires+1];
     bool Cooling=false;

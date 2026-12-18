@@ -29,6 +29,14 @@ struct Knife
         C.Note=Goal ? "Closing switch" : "Opening switch";
     }
 
+    bool Tick(Composer& C,double Seconds)
+    {
+        // A late frame can span contact closure. Commit each old load
+        // first. Only the next 120 Hz step may consume the new topology.
+        if (!C.Power.Turning) { Advance(C,Seconds); return true; }
+        return C.Power.Advance(C.Built,C.Network,Seconds,[&](double Dt){ Advance(C,Dt); });
+    }
+
     bool Advance(Composer& C,double Seconds)
     {
         if (!Pending) return false;

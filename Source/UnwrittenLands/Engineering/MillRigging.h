@@ -36,7 +36,7 @@ struct FMillRigging
         {
             Line->Build(Root,Finish,1.05,Millwright::Cream);
             Line->Body.Bend=.08;
-            Line->Body.Stiffness=.995;
+            Line->Body.Stiffness=Flex::HoistStiffness;
             Add(3,Line->Mesh);
         }
         Supply.Build(Root,Finish,.86,FLinearColor(.61f,.055f,.021f,.62f));
@@ -65,8 +65,8 @@ struct FMillRigging
             }
             const double Base=54.+100.*M.Height;
             Fall.Update({-10.,125.,215.},{-10.,125.,Base},215.-Base,Dt);
-            Top.Update({-10.,25.,225.},{-10.,115.,225.},90.12,Dt);
-            Feed.Update({-10.,15.,105.},{-10.,15.,215.},110.,Dt);
+            Top.Update({-10.,35.,225.},{-10.,115.,225.},80.12,Dt);
+            Feed.Update({-10.,25.,105.},{-10.,25.,215.},110.,Dt);
         }
         LastLift=Rate;
         if (Wired)
@@ -79,8 +79,8 @@ struct FMillRigging
                 Supply.Kick({-Push,0.,0.}); Return.Kick({-.8*Push,0.,0.});
             }
             LastTorque=M.Meter.DriveNm;
-            Supply.Update({3.,10.,215.},{3.,67.,215.},59.,Dt);
-            Return.Update({3.,67.,215.},{3.,152.,215.},88.,Dt);
+            Supply.Update({-51.,91.,252.},{-51.,127.5,252.},38.,Dt);
+            Return.Update({-51.,127.5,252.},{-51.,164.,252.},38.,Dt);
         }
         if (Tool)
         {

@@ -17,7 +17,7 @@ struct Impeller
     double Speed=0.,Angle=0.;
     double Energy() const {return .5*J*Speed*Speed;}
 
-    PumpDriveStep Turn(FTanks& T,double BudgetJ,double Volts,double Dt,bool Connected)
+    PumpDriveStep Turn(FTanks& T,double BudgetJ,double Volts,double Dt,bool Connected,bool Braked=false)
     {
         using namespace WaterDetail;
         const PumpDriveSpec S;
@@ -42,7 +42,7 @@ struct Impeller
                 Q=std::min(Room/Dt,2.*Excess/(Dt+std::sqrt(Dt*Dt+4.*(Pipe+S.Droop)*Excess)));
             if (!ChangesBoth(T,-Q*Dt)) Q=0.;
             const double Head=Q>0. ? Stage+Q*Dt+Pipe*Q*Q : Shut;
-            const double Drag=S.WetDrag*W+(Connected ? S.BearingNm : .16);
+            const double Drag=S.WetDrag*W+(Connected && !Braked ? S.BearingNm : .16);
             const double Load=Drag+(W>0. ? WeightNPerM3*Q*Head/(W*S.Efficiency) : 0.);
             return Point{Current,Q,Load,Head,S.MotorK*Current-Load};
         };

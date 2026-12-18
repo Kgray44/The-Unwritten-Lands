@@ -56,8 +56,9 @@ int main()
     const double Fast=M.Motion.Pump.Speed,Front=M.Motion.Flow.RiserCm;
     assert(Fast>Start && M.Meter.Return.FlowM3s<0.);
     Key(Action::Select); Run(1);
-    assert(M.Motion.Pump.Speed>0. && M.Motion.Pump.Speed<Fast && M.Motion.Flow.RiserCm>0. &&
-        M.Motion.Flow.RiserCm<Front && M.Motion.Saw.Speed>0. && M.Motion.Saw.Speed<2.);
+    assert(M.Motion.Pump.Speed>0. && M.Motion.Pump.Speed<Fast && M.Motion.Flow.RiserCm>Front &&
+        M.Meter.Return.FlowM3s<0. && M.Meter.Motor.InputJ==0. && M.Meter.Motor.KineticDeltaJ<0. &&
+        M.Motion.Saw.Speed>0. && M.Motion.Saw.Speed<2.);
     Run(55);
     assert(M.Tool.WorkJ()>0. && !M.Motion.Flow.Active());
     Key(Action::Brake);
@@ -91,5 +92,20 @@ int main()
     const double Previous=M.Aperture();
     Run(1);assert(M.Aperture()>Previous);
     Run(180);assert(M.Quiet());
+    M=Reset;
+    M.Mode=ReturnPump;
+    M.Tanks.UpperM3=1.; M.Tanks.LowerM3=0.;
+    M.Cell.StoredJ=10.;
+    M.WindJ=PotentialJ(M.Tanks)-PotentialJ(FTanks{})+10.;
+    assert(M.Valid() && M.Quiet());
+    Run(10);assert(M.Cell.StoredJ==10. && M.Motion.Energy()==0.);
+    // Same physical interval at different presentation rates.
+    M=Reset; Key(Action::Open); Key(Action::Open);
+    auto Slow=M,FastFrames=M;
+    for (int N=0;N<60;++N) assert(Slow.Advance(1./30.));
+    for (int N=0;N<480;++N) assert(FastFrames.Advance(1./240.));
+    assert(Slow.Valid() && FastFrames.Valid() && Slow.Height==FastFrames.Height &&
+        Slow.Angle==FastFrames.Angle && Slow.Aperture()==FastFrames.Aperture() &&
+        Slow.Motion.Flow.At(.78)==FastFrames.Motion.Flow.At(.78));
     std::puts("PASS gate reversal, travel, rotor, saw, filament, resume, depletion and energy");
 }
