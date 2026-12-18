@@ -46,7 +46,7 @@ def audit(text, root):
     require(wind["wind_mps"] >= 0, "wind unavailable")
     for label in ("Freewind","Windturn"):
         row = shots[label]
-        require(row["watts"] == 0 and row["upper_L"] == wind["upper_L"], "unloaded wind")
+        require(row["wind_mps"] >= 0 and row["watts"] == 0 and row["upper_L"] == wind["upper_L"], "unloaded wind")
         if 3.5 <= row["wind_mps"] < 25:
             require(row["rpm"] > 0, "rotor failed to turn")
     return shots

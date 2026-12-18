@@ -158,7 +158,7 @@ bool AIngenuityPlayer::InputKey(const FInputKeyEventArgs& Params)
     {
         if (auto* Camera=Cast<ACameraActor>(GetViewTarget()))
         {
-            Orbit=FMath::Fmod(Orbit+(K==EKeys::Q ? -15. : 15.),360.);
+            Orbit=FMath::Fmod(Orbit+(K==EKeys::Q ? -10. : 10.),360.);
             const FRotator Swing(0.,Orbit,0.);
             Camera->SetActorLocationAndRotation(Swing.RotateVector(FVector(-690,-85,305)),
                 Swing.RotateVector(FVector(690,157,-183)).Rotation());

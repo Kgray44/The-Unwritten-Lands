@@ -110,14 +110,11 @@ void UIngenuityField::Review(AHorizonController& PC,AIngenuityBench& Bench)
     case 43: Ok=Choose(TEXT("Load clutch")) && M.Unloaded && M.Wind; break;
     case 44: Ok=Choose(TEXT("Back")); break;
     case 45: Ok=Choose(TEXT("Back")); Delay=.7f; break;
-    case 46:
-        Ok=M.Unloaded && M.Gate==0 && M.Wind && M.Meter.Electric.GeneratedJ==0.;
-        Photo(TEXT("Freewind"),false);
+    case 46: case 47:
+        Ok=M.Unloaded && M.Gate==0 && M.Wind && M.Meter.Electric.GeneratedJ==0. &&
+            Bench.WindSample()>=0. && M.Meter.WindW==Ingenuity::WindPowerW(Bench.WindSample());
+        Photo(ReviewStep==46 ? TEXT("Freewind") : TEXT("Windturn"),false);
         Delay=.65f;
-        break;
-    case 47:
-        Ok=M.Unloaded && M.Gate==0 && M.Wind && M.Meter.Electric.GeneratedJ==0.;
-        Photo(TEXT("Windturn"),false);
         break;
     case 48: Ok=Choose(TEXT("Open")); break;
     case 49: Ok=Choose(TEXT("Inspect machine")); break;
