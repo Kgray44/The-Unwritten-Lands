@@ -53,10 +53,19 @@ def acquire(arm, text, record, revision):
     else:
         require("GENESIS_REUSE" not in text.upper() and "reuse" not in parsed)
     model = None
+    details = "GENESIS_PLACEMENT" in text.upper()
+    require(not details or (storage and arm=="proof"))
     if native:
         require(not storage or record["owner"] == "core")
-        lifetime = TurnResidency.policy(revision) if storage else TurnResidency.LIFETIME_US
-        model = TurnResidency.study([row for _,row in native],events[0]["game_s"],reports,lifetime=lifetime)
+        lifetime,cold = TurnResidency.policy(revision) if storage else (TurnResidency.LIFETIME_US,False)
+        require(details == (cold and arm=="proof"))
+        rows = [row for _,row in native]
+        model = TurnResidency.study(rows,events[0]["game_s"],reports,lifetime=lifetime)
+        if details:
+            from . import TurnPlacement
+            first = tick_at(events[0]["game_s"])
+            hits = TurnResidency.replay(rows,first,lifetime=lifetime)[1] if reports else set()
+            model["placement"] = TurnPlacement.partition(text,rows,first,hits,parsed.get("placement"))
         if reports is not None:
             observed = parsed["reuse"]
             full = model["models"][1]

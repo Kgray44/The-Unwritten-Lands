@@ -17,22 +17,28 @@ CAP = 1536*1024
 SLOTS = 48
 LIFETIME_US = 6_500_000
 LONG_US = 11_000_000
+COLD = ("1aaaa8a61b91a8577496c74735656b1a295c2611", "ebd4d81c4f2ef1817849e859db7a9a0cba8568b7")
+WORK = ("f87c2f8db5402ff518afa2a141e2e6cd61995fcd","a22f061072780259af390815b00c018912804175")
+COLD_WORK = ("36250699edcd6bb7a86d2207a81b481c5abde964","b7b71a5ecb9bef19d1d495d54969ae25db8dddfa")
 STRATEGIES = {
     ("739d06f9cbf963b3e331579ed4466f5dbac8495f", "c9b569782e1b5308efcc0dc4323053b385d422ad"): LIFETIME_US,
     ("e41638e78150e7e79032801e9d8a60a8faa03035", "c9b569782e1b5308efcc0dc4323053b385d422ad"): LIFETIME_US,
     ("e41638e78150e7e79032801e9d8a60a8faa03035", "ebd4d81c4f2ef1817849e859db7a9a0cba8568b7"): LONG_US,
+    COLD: LONG_US,
 }
 
 
 def policy(revision):
     """Bind the observation to reviewed code, never choose a TTL by best fit."""
     require(isinstance(revision,str) and re.fullmatch("[0-9a-f]{40}",revision))
-    island, meadow, header = ("Source/UnwrittenLands/"+p for p in
-                              ("Island.cpp","Meadow.cpp","Performance/Perception/MeadowResidency.h"))
+    root = "Source/UnwrittenLands/"
+    island, meadow = root+"Island.cpp", root+"Meadow.cpp"
+    header,work,emitter = (root+"Performance/Perception/"+p for p in
+                           ("MeadowResidency.h","TurnWork.h","TurnWorkUE.h"))
     try:
         raw = subprocess.check_output(
             ["git","--no-lazy-fetch","--no-replace-objects","ls-tree","--full-tree",revision,"--",
-             island,meadow,header],cwd=Path(__file__).resolve().parents[3],stderr=subprocess.DEVNULL,timeout=8)
+             island,meadow,header,work,emitter],cwd=Path(__file__).resolve().parents[3],stderr=subprocess.DEVNULL,timeout=8)
     except (OSError,subprocess.SubprocessError) as err:
         raise ValueError("Missing cache revision") from err
     pins = {}
@@ -41,10 +47,11 @@ def policy(revision):
         mode,kind,oid = spec.split()
         require((mode,kind)==("100644","blob") and path not in pins)
         pins[path] = oid
-    require(pins.get(island)=="fc2e79f14cbe90ddab78860a3c391dc46c8d35b2" and len(pins)==3)
+    require(pins.get(island)=="fc2e79f14cbe90ddab78860a3c391dc46c8d35b2" and len(pins)==5)
     pair = pins.get(meadow),pins.get(header)
     require(pair in STRATEGIES)
-    return STRATEGIES[pair]
+    require((pins.get(work),pins.get(emitter)) == (COLD_WORK if pair==COLD else WORK))
+    return STRATEGIES[pair],pair==COLD
 
 
 STATUS = re.compile(r"REUSE hits=(\d{1,4}) plants=(\d{1,8}) payload=(\d{1,10}) map=(\d{1,10}) retired=(\d{1,3})")

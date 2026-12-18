@@ -488,3 +488,7 @@ Optimization · `codex/optimization-plant-recurrence` through `29d1eda` on Core 
 [Delayed grass and packaged sprint review](O11-Residency.md#090--how-close-were-the-four-late-batches) · All 18 delayed ticks per run checked on `68ec903`. No candidate center inside 48 m, one within an additional 43 cm. Keep visible coverage open. On the separate published 090 package, 268 floor samples matched and the scripted return reused 212 plants. The eight sampled frame pairs differ. Continuous motion and frame pacing remain unqualified.
 
 [Matched placement costs and 091 package](O11-Residency.md#matched-placement-cost) · `f9a00d0` isolates 156 lower-cost hits across two instrumented pairs. Regeneration was mixed. Published 091 exercised two hits and matched all 268 floor samples. Compare the four common grass observations only. The final two observations were three ticks apart.
+
+## 092 · O11.9 and O11.11 grass on new ground
+
+[First visits](O11-FirstVisits.md) · Optimization `0ab61c3` on #58, Core `f6a6c34` proof. **PASS** for 84 matched cache reports and separation of all 104 uncached additions. Across 52 new populated arrivals, seating used 8.197 of 13.878 ms. Five batches accounted for 48.5% of that seating time. Combined checks passed 545 current and 157 historical tests plus five budget simulations. **NOT RUN** for a lookup optimization, quiet timing or visible equivalence.
