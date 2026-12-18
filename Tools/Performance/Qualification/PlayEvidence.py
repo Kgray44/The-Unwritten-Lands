@@ -110,6 +110,20 @@ def route_checks(name, path, text):
         result["return_turn"] = rotation(607, 680)
         if abs(abs(result["return_turn"])-180) > 3 or distances[-1] > max(distances)*.55:
             issues.append("return")
+    if name == "weather":
+        # Unreal's [frame] field wraps at 1000. Select and settle must
+        # alternate once per scheduled face before each visual witness.
+        reached = [(int(frame),kind,int(slot)) for frame,kind,slot in re.findall(
+            r"\[\s*(\d+)\]LogTemp: Display: GENESIS_FACE (selected|settled)=(\d+)\b", text)]
+        result["weather"] = reached
+        if len(reached) != 10:
+            issues.append("incomplete weather")
+        else:
+            for i, (at,key) in enumerate(PlayPlan.WEATHER):
+                start, end = reached[2*i:2*i+2]
+                if (start[1:] != ("selected",i) or end[1:] != ("settled",i) or
+                    (start[0]-at)%1000 > 7 or not 216 <= (end[0]-at)%1000 < 228):
+                    issues.append("weather "+key)
     if name in PlayPlan.FACES_BY_KEY:
         face = list(PlayPlan.FACES_BY_KEY).index(name)
         result["face"] = PlayPlan.FACES_BY_KEY[name]
@@ -196,6 +210,13 @@ def observations(root, label, *, pictures=False, ground=False):
         require(float(values.get(k, "nan")) == v, f"Unverified {k}")
     trial = {"async-shadow": ("r.shadow.virtual.asyncprojection", 1),
              "async-tsr": ("r.tsr.asynccompute", 3), "pool4": ("r.pso.precompilethreadpoolsizemax", 4)}
+    if getattr(args, "detail", False):
+        for key in PlayRoute.DETAIL:
+            require(key.lower() in values, "Missing "+key)
+        for key in ("r.shadow.virtual.cache", "r.shadow.virtual.usehzb"):
+            require(float(values[key]) == 1, "Inactive shadow cache or HZB")
+        require(float(values["r.shadow.virtual.dynamichzb"]) == int(args.policy=="dynamic-hzb"),
+                "Unexpected dynamic shadow hierarchy")
     if args.policy in trial:
         key, expect = trial[args.policy]
         require(float(values.get(key, "nan")) == expect, "Inactive candidate")
@@ -215,11 +236,17 @@ def observations(root, label, *, pictures=False, ground=False):
         scene[key] = matches[0]
     scene["climate"] = re.findall(r"GENESIS_FACE ((?:selected|settled)=.+)", text)
     context["scene"] = scene
+    context["audio"] = "muted output" if getattr(args, "mix", False) else "disabled"
+    if getattr(args, "mix", False):
+        require(re.search(r"LogAudio: .*Audio Device \(ID: \d+\) registered with world 'L_Windward'", text)
+                and "Audio Device Manager Initialized" in text, "No active Windward audio device")
+        if args.route == "creek" and args.slot >= 94:
+            require(re.search(r"GENESIS_CREEK_AUDIO [^\n]+voices=1/",text), "No creek voice")
     return dict(source_sha=args.sha, route=args.route, policy=args.policy, ac=record["ac"],
                 launch_s=record["elapsed"], trace_sha=hashlib.sha256(source.read_bytes()).hexdigest(),
                 capture_id=ids[0], profile=context, pose_sha=digest, checks=route,
                 stages=startup(text, record["started"]), timing=tail, eye=eye,
-                controls={k:values.get(k.lower()) for k in PlayRoute.CHECK})
+                controls={k:values.get(k.lower()) for k in PlayRoute.queries(args)})
 
 
 def timings(root, label):

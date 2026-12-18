@@ -22,7 +22,8 @@ def compare(a, b):
     require(a["ac"] is True and b["ac"] is True, "Need AC power on both arms")
     require(a["profile"] == b["profile"], "Device, driver or configuration differs")
     require(a["timing"]["boot_capture"] == b["timing"]["boot_capture"], "Mixed frame clocks")
-    allowed = {"normal": None, "stock": None, "async-shadow": "r.Shadow.Virtual.AsyncProjection",
+    allowed = {"normal": None, "stock": None, "dynamic-hzb": "r.Shadow.Virtual.DynamicHZB",
+               "async-shadow": "r.Shadow.Virtual.AsyncProjection",
                "async-tsr": "r.TSR.AsyncCompute", "pool4": "r.PSO.PrecompileThreadPoolSizeMax"}
     if a["policy"] != b["policy"]:
         require(a["source_sha"] == b["source_sha"] and "normal" in (a["policy"], b["policy"]),

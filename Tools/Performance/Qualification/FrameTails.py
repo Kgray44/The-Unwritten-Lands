@@ -128,11 +128,16 @@ def summarize(path, *, expected_id=None, target=165, boundaries=(), begin=None, 
             csv.field_size_limit(previous)
     counts = Counter(header)
     keys = tuple(dict.fromkeys(TIMES + GAUGES))
-    if any(counts[k] > 1 for k in keys):
+    # UE 5.9 can append another ShadowCacheUsageMB when a new shadow
+    # counter group appears. Neither column identifies the owning view.
+    # Discard both copies of this optional gauge. No timing or budget
+    # input has this exception.
+    dropped = [k for k in ("ShadowCacheUsageMB",) if counts[k] > 1]
+    if any(counts[k] > 1 and k not in dropped for k in keys):
         raise ValueError("Ambiguous gameplay counters")
     if "PairAudit" in flags:
         raise ValueError("Use the paired-world reader")
-    columns = {k: i for i, k in enumerate(header)}
+    columns = {k: i for i, k in enumerate(header) if k not in dropped}
     frames = [_sample(row, columns["FrameTime"], "FrameTime") for row in rows]
     if not frames or not all(frames):
         raise ValueError("Missing or zero FrameTime")
@@ -147,6 +152,7 @@ def summarize(path, *, expected_id=None, target=165, boundaries=(), begin=None, 
     segments = [dict(begin_raw=a, end_exclusive=b, pacing=_pace(frames[a:b], target))
                 for a, b in zip(cuts, cuts[1:])]
     result = dict(schema=1, method="UE CsvProfile", boot_capture=boot, raw_frames=n, trim=0,
+                  excluded_ambiguous=dropped,
                   target_hz=target, frame_ms=frames, segments=segments, presented_hz=None, generated_hz=None,
                   **_window(columns, keys, rows, frames, 0, target))
     if begin is not None or end is not None:

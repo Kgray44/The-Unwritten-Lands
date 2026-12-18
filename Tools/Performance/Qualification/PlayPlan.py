@@ -7,7 +7,10 @@ from .Routes import FACES
 
 VERSION = 1
 FACES_BY_KEY = dict(zip(("One", "Two", "Three", "Four", "Five"), FACES))
-ROUTES = ("boot", "geometry", "loop", "creek", "trees", "coast", "finder", "front", *FACES_BY_KEY)
+ROUTES = ("boot", "geometry", "loop", "creek", "trees", "coast", "finder", "front", "weather", *FACES_BY_KEY)
+# One continuous sequence preserves accumulated wetness. Keep the separate
+# single-face runs above for comparisons starting from a fresh climate.
+WEATHER = tuple((36+252*i,key) for i,key in enumerate(FACES_BY_KEY))
 
 
 def keys(frame, key, duration=3):
@@ -67,6 +70,18 @@ def plan(name, images=False):
         fps, total = 30, 650
         events = keys(35, "W", 514)+keys(35, "LeftShift", 511)+turn(567)
         witnesses = (30, 160, 270, 412, 485, 525, 570, 600, 627)
+    elif name == "weather":
+        # 12 simulation steps/s for a short visual contact sheet. Never use
+        # this witness cadence to evaluate the responsiveness of movement.
+        if not images:
+            raise ValueError("Visual weather sequence only")
+        fps, total = 12, 1300
+        flags = ["-FaceControls"]
+        events = warp(12, "-636.94 -1759.26 1015", -18, -16)
+        witnesses = []
+        for at,key in WEATHER:
+            events += keys(at,key)
+            witnesses += [at+228, at+243]
     elif name in FACES_BY_KEY:
         # Compare the same third-person ford on every face, including the blend.
         fps, total = 20, 490

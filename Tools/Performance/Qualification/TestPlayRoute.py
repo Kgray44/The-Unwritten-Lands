@@ -73,6 +73,10 @@ class PlayTests(unittest.TestCase):
             for images in (False, True):
                 a = argparse.Namespace(route=route, pictures=images, policy="normal",
                                        preinit=False, trace=False)
+                if route == "weather" and not images:
+                    with self.assertRaises(ValueError):
+                        R.command(a, "test", "log")
+                    continue
                 frames, actions, params = R.command(a, Path("Tests/Test"), Path("Evidence/Test.log"))
                 self.assertTrue(all(0 < i < frames-2 for i, _ in actions))
                 self.assertEqual(actions, sorted(actions, key=lambda item: item[0]))
@@ -82,7 +86,7 @@ class PlayTests(unittest.TestCase):
                                  images and route == "finder")
                 self.assertIn("-RenderOffscreen", params)
                 self.assertNotIn("-FiveFaces", params)
-                self.assertEqual("-FaceControls" in params, route in P.FACES_BY_KEY)
+                self.assertEqual("-FaceControls" in params, route in P.FACES_BY_KEY or route == "weather")
                 self.assertNotIn("-MeadowStock", params)
                 self.assertNotIn("-ExitAfterCsvProfiling", params)
                 self.assertTrue(any("quit" in s for s in params))
@@ -104,6 +108,31 @@ class PlayTests(unittest.TestCase):
         a.trace = True
         with self.assertRaises(ValueError):
             R.command(a, "folder", "log")
+
+    def test_output_mute_keeps_mixer(self):
+        a = argparse.Namespace(route="creek", preinit=False, trace=False, policy="normal",
+                               pictures=False, mix=True)
+        command = R.command(a, "folder", "log")[2]
+        for word in ("-CoastAudio","-MuteAudio","-UseFixedTimeStep","-fps=30"):
+            self.assertIn(word, command)
+        for word in ("-NoSound","-benchmark"):
+            self.assertNotIn(word, command)
+        a.policy = "dynamic-hzb"
+        with self.assertRaises(ValueError):
+            R.command(a, "folder", "log")
+        a.detail, a.mix = True,False
+        self.assertIn("r.Shadow.Virtual.DynamicHZB 1", " ".join(R.command(a, "folder", "log")[2]))
+
+    def test_climate_sequence(self):
+        path = [(0, 0, 0, 1, 0, 0, 0, 0, 1)]*1300
+        lines = []
+        for i, (at, key) in enumerate(P.WEATHER):
+            for kind, offset in (("selected",4), ("settled",221)):
+                lines.append(f"[{(at+offset)%1000}]LogTemp: Display: GENESIS_FACE {kind}={i} air=1")
+        self.assertFalse(E.route_checks("weather", path, "\n".join(lines))["issues"])
+        self.assertTrue(E.route_checks("weather", path, "\n".join(lines[:-1]))["issues"])
+        lines[-1] = lines[-1].replace("settled=4","settled=3")
+        self.assertTrue(E.route_checks("weather", path, "\n".join(lines))["issues"])
 
     def test_soil_isolated(self):
         from . import PlayGround as G

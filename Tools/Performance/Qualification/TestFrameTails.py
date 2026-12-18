@@ -74,6 +74,16 @@ class FrameTails(unittest.TestCase):
             with self.assertRaises(ValueError):
                 summarize(self.profile(f",22,{invalid}\n", ","+field))
 
+    def test_ambiguous_shadow_gauge(self):
+        key = "ShadowCacheUsageMB"
+        report = summarize(self.profile(",16,1,33\n", ","+key, ","+key))
+        self.assertEqual(report["excluded_ambiguous"], [key])
+        self.assertFalse(report["counters"][key]["present"])
+        self.assertNotIn(key, report["worst_frames"][0]["coincident"])
+        self.assertEqual(report["pacing"]["median"], 16)
+        with self.assertRaises(ValueError):
+            summarize(self.profile(",16,1,33\n", ",GameThreadTime", ",GameThreadTime"))
+
     def test_bad_data(self):
         for dt in ("0", "-1", "nan", "inf", "", "1e-320"):
             with self.subTest(dt=dt), self.assertRaises(ValueError):

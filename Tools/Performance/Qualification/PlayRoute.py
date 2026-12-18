@@ -22,6 +22,12 @@ CHECK = ("t.MaxFPS", "r.VSync", "r.DynamicRes.OperationMode", "r.ScreenPercentag
          "r.PSO.PrecompileThreadPoolSize", "r.PSOPrecaching", "r.PSOPrecache.GlobalShaders",
          "r.RDG.AsyncCompute", "r.TSR.AsyncCompute", "r.TSR.History.ScreenPercentage",
          "r.Shadow.Virtual.AsyncProjection", "r.D3D12.AllowAsyncCompute")
+DETAIL = ("r.Shadow.Virtual.Cache", "r.Shadow.Virtual.UseHZB", "r.Shadow.Virtual.DynamicHZB",
+          "r.Shadow.Virtual.MaxPhysicalPages", "r.RenderThreadTimeIncludesDependentWaits")
+
+
+def queries(a):
+    return CHECK + (DETAIL if getattr(a, "detail", False) else ())
 
 
 def read(p):
@@ -58,6 +64,10 @@ def command(a, profile, log):
         events = [(f,c) for f,c in events if c != "Shot"]
         events += [(f, "Shot") for f in range(250, 310)]
         events.sort(key=lambda entry: entry[0])
+    if a.policy == "dynamic-hzb":
+        if not getattr(a, "detail", False):
+            raise ValueError("Check shadow cache and HZB prerequisites on both arms")
+        setup.append("r.Shadow.Virtual.DynamicHZB 1")
     if a.policy == "async-shadow":
         setup.append("r.Shadow.Virtual.AsyncProjection 1")
     if a.policy == "async-tsr":
@@ -85,10 +95,20 @@ def command(a, profile, log):
         flags.append(f"-csvCaptureFrames={frames}")
     else:
         setup.append(f"CsvProfile FRAMES={frames}")
-    scheduled = [(6, q) for q in CHECK] + events + [(frames-2, "defer "*16+"quit")]
+    scheduled = [(6, q) for q in queries(a)] + events + [(frames-2, "defer "*16+"quit")]
     fps = next((int(k[5:]) for k in flags if k.startswith("-fps=")), None)
     seconds = 60 if not fps else (frames+fps-1)//fps+3
-    params = ["-unattended", "-NoSound", "-nosplash", "-RenderOffscreen", "-Windowed", "-ForceRes",
+    # UE 5.9 App.h:450 suppresses the mixer for -benchmark even without
+    # -NoSound. Use the same fixed simulation step and mute only the final
+    # Development submix for sound profiles. Never change system volume.
+    audio = getattr(a, "mix", False)
+    if audio:
+        if probe or a.preinit or a.trace or a.policy != "normal":
+            raise ValueError("Separate sound observations from other trials")
+        flags = ["-UseFixedTimeStep" if f == "-benchmark" else f for f in flags]
+        if a.route == "creek":
+            flags.append("-CoastAudio")
+    params = ["-unattended", "-MuteAudio" if audio else "-NoSound", "-nosplash", "-RenderOffscreen", "-Windowed", "-ForceRes",
               "-ResX=2560", "-ResY=1600", "-NoVSync", "-SaveToUserDir", f"-UserDir={profile}",
               f"-abslog={log}", "-csvGpuStats",
               "-csvCategories=GPUMem,PSOPrecacheCompiling,PSO,TextureStreaming,RenderThreadIdle",
@@ -105,7 +125,9 @@ def main():
     parser.add_argument("route", choices=PlayPlan.ROUTES)
     parser.add_argument("--pictures", action="store_true")
     parser.add_argument("--reel", action="store_true")
-    parser.add_argument("--policy", choices=("normal", "async-shadow", "async-tsr", "pool4", "stock"),
+    parser.add_argument("--detail", action="store_true")
+    parser.add_argument("--mix", action="store_true")
+    parser.add_argument("--policy", choices=("normal", "async-shadow", "async-tsr", "pool4", "stock", "dynamic-hzb"),
                         default="normal")
     parser.add_argument("--probe", choices=("verify", "verify-reuse", "cost", "cost-reuse"))
     parser.add_argument("--preinit", action="store_true")
