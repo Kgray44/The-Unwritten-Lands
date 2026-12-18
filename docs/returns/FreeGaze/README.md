@@ -6,7 +6,7 @@ Baseline and candidate route on L_Windward with -unattended -RenderOffscreen -Wa
 
 ## Current handoff
 
-[Core 084 through 087](#published-player-route) enable Free Gaze and Field Camera on ordinary Win64 Development starts. The [first-person follow-up](#first-person-on-086) includes the reviewed Wayfinder adapter, 90° default, stride and landing motion, shorter level pivot, wider shoulder path, collar clearance, corrected collision and equipment prediction. The [touchdown comparison](#landing-and-accessibility-follow-up) includes the latest eye movement. Only the isolated branch contains this follow-up. Use -FreeGaze for an editor review and omit it for stock. Core owns joint trials, integration and packaging.
+[Core 084 through 087](#published-player-route) enable Free Gaze and Field Camera on ordinary Win64 Development starts. The [first-person follow-up](#first-person-on-086) includes the reviewed Wayfinder adapter, 90° default, stride and landing motion, shorter level pivot, wider shoulder path, collar clearance, corrected collision and equipment prediction. The [touchdown comparison](#landing-and-accessibility-follow-up) includes the latest eye movement. Core merged this follow-up in [#46](https://github.com/Kgray44/The-Unwritten-Lands/pull/46). See the [088 camera and performance checks](088.md) for the integrated version. Use -FreeGaze for an editor review and omit it for stock. Core owns joint trials, integration and packaging.
 
 The [paired shutter](#paired-shutter-and-stalled-frames) released early on the 080 host. Both legs passed the stronger callback check in [Core 081](#core-081-retest) without the long-frame guard and in [Core 082](#core-082-with-the-stationary-recovery) with it. The original failure remains unexplained.
 
