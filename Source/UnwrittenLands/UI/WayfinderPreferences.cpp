@@ -1,4 +1,5 @@
 #include "WayfinderPreferences.h"
+#include "../Camera/FreeGazeCamera.h"
 #include "Engine/LocalPlayer.h"
 #include "AudioDevice.h"
 #include "AudioDeviceManager.h"
@@ -10,11 +11,24 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
+bool FWayfinderOptions::GazeTrial()
+{
+    return UFreeGazeLocal::TrialEnabled();
+}
+
 FString FWayfinderOptions::Encode() const
 {
-    return FString::Printf(TEXT("Wayfinder/5 %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d"),
+    FString Record=FString::Printf(TEXT("Wayfinder/5 %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d"),
         int32(Mode), Scale, HighContrast, ReducedMotion, Grid, Master, FieldOfView, Blur,
         DaylightTenths, Wind, Surf, Rain, Steps, Mouse, Stick, DeadZone, InvertMouse, InvertStick, Distance);
+    if (GazeTrial())
+    {
+        Record.ReplaceInline(TEXT("Wayfinder/5 "),TEXT("Wayfinder/7 "));
+        Record+=FString::Printf(TEXT(" %d %d %d %d %d %d %d %d %d %d %d %d %d"),Gaze.Shoulder,Gaze.BlendMs,
+            Gaze.Response,Gaze.BobPercent,Gaze.SprintFov,Gaze.AnticipationCm,Gaze.EyeDegrees,Gaze.BreathPercent,
+            Gaze.LandingPercent,Gaze.PivotCm,Gaze.Vertical,Gaze.Recovery,Gaze.Recenter);
+    }
+    return Record;
 }
 
 bool FWayfinderOptions::Decode(const FString& Text, FWayfinderOptions& Out)
@@ -25,8 +39,10 @@ bool FWayfinderOptions::Decode(const FString& Text, FWayfinderOptions& Out)
         !(Fields.Num() == 9 && Fields[0] == TEXT("Wayfinder/2")) &&
         !(Fields.Num() == 10 && Fields[0] == TEXT("Wayfinder/3")) &&
         !(Fields.Num() == 19 && Fields[0] == TEXT("Wayfinder/4")) &&
-        !(Fields.Num() == 20 && Fields[0] == TEXT("Wayfinder/5"))) return false;
-    int32 Values[19] = {0,0,0,0,0,-1,0,-1,DefaultDaylight,100,100,100,100,100,100,0,0,0,100};
+        !(Fields.Num() == 20 && Fields[0] == TEXT("Wayfinder/5")) &&
+        !(GazeTrial() && Fields.Num()==30 && Fields[0]==TEXT("Wayfinder/6")) &&
+        !(GazeTrial() && Fields.Num()==33 && Fields[0]==TEXT("Wayfinder/7"))) return false;
+    int32 Values[32] = {0,0,0,0,0,-1,0,-1,DefaultDaylight,100,100,100,100,100,100,0,0,0,100,22,400,1,0,0,0,0,0,0,38,1,1,1};
     for (int32 I = 0; I < Fields.Num()-1; ++I)
         if (!LexTryParseString(Values[I], *Fields[I+1]) || Fields[I+1] != LexToString(Values[I])) return false;
     if (Values[0] < 0 || Values[0] > 2 ||
@@ -38,9 +54,14 @@ bool FWayfinderOptions::Decode(const FString& Text, FWayfinderOptions& Out)
     for (int32 I=13; I<=14; ++I) if (Values[I]<25 || Values[I]>200) return false;
     if (Values[15]<0 || Values[15]>40 || (Values[16]&~1) || (Values[17]&~1)) return false;
     if (Values[18]<65 || Values[18]>100) return false;
+    // The earlier trial used the same preset for all three positional responses.
+    if (Fields.Num()==30) Values[29]=Values[30]=Values[21];
+    const FreeGaze::FCameraOptions CameraDraft{Values[19], Values[20], Values[21], Values[22], Values[23],
+        Values[24], Values[25], Values[26], Values[27], Values[28], Values[29], Values[30], Values[31]};
+    if (!CameraDraft.Valid()) return false;
     Out = {EWayfinderMode(Values[0]), Values[1], Values[2]!=0, Values[3]!=0, Values[4]!=0,
         Values[5], Values[6], Values[7], Values[8], Values[9], Values[10], Values[11],
-        Values[12], Values[13], Values[14], Values[15], Values[16]!=0, Values[17]!=0, Values[18]};
+        Values[12], Values[13], Values[14], Values[15], Values[16]!=0, Values[17]!=0, Values[18],CameraDraft};
     return true;
 }
 
@@ -56,12 +77,17 @@ FString UWayfinderPreferences::Directory() const
 
 void UWayfinderPreferences::ReadProfile()
 {
-    // 036 and earlier reject v5. Keep the last compatible profile intact
-    // for a rollback, even after the first settings change on a new build.
-    Path = Directory() / TEXT("Interface.v5.txt");
+    // The optional camera profile can read v5 and the earlier trial draft.
+    // Never overwrite either when applying v7 or downgrade on a bad record.
+    const FString V5=Directory()/TEXT("Interface.v5.txt");
+    const FString V6=Directory()/TEXT("Interface.v6.txt");
+    Path = FWayfinderOptions::GazeTrial() ? Directory()/TEXT("Interface.v7.txt") : V5;
     Options = {};
+    ++CameraRevision;
     auto& Files = IFileManager::Get();
-    const FString Source = Files.FileExists(*Path) ? Path : Directory() / TEXT("Interface.txt");
+    const FString Source = Files.FileExists(*Path) ? Path :
+        FWayfinderOptions::GazeTrial() && Files.FileExists(*V6) ? V6 :
+        Files.FileExists(*V5) ? V5 : Directory() / TEXT("Interface.txt");
     FString Content;
     CanWrite = !Files.FileExists(*Source) || (Files.FileSize(*Source) <= 256 &&
         FFileHelper::LoadFileToString(Content, *Source) && FWayfinderOptions::Decode(Content, Options));
@@ -130,6 +156,7 @@ bool UWayfinderPreferences::Apply(const FWayfinderOptions& Draft)
     const bool Changed = Options.Master != Checked.Master || Options.Wind != Checked.Wind ||
         Options.Surf != Checked.Surf || Options.Rain != Checked.Rain || Options.Steps != Checked.Steps;
     Options = Checked;
+    ++CameraRevision;
     if (Changed) ApplyAudio();
     return true;
 }

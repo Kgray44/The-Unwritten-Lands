@@ -330,6 +330,12 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     if (Instrument.IsStale() || (Instrument.IsValid() && (!Instrument->IsRegistered() || Instrument->GetOwner()!=Pawn))) Cancel();
 
     auto* Profile = PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>();
+    // Refresh the native tuning only on profile changes. This keeps
+    // per-instance editor adjustments intact between successful applies.
+    if (Profile && SettingsRevision!=Profile->CameraRevision)
+    {
+        if (ApplyOptions(Profile->Options.Gaze)) SettingsRevision=Profile->CameraRevision;
+    }
     const bool Immediate = Profile && Profile->Options.ReducedMotion;
     const double Scale = Profile ? Profile->Options.Distance*.01 : 1.;
     const auto* Boom = Arm.Get();
@@ -531,10 +537,11 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     // viewfinder owns its own zoom and compensation while the menu is open.
     const double UserFov = Profile && Profile->Options.FieldOfView ? Profile->Options.FieldOfView : 90.;
     const double Normal = Submitted ? BaseFov : 90.;
-    const double EyeScale = !Modal && EyeFov>=65.f && EyeFov<=110.f ? EyeFov*90./(Normal*UserFov) : 1.;
+    const double Framing = Normal*UserFov/90.;
+    const double EyeScale = !Modal && EyeFov>=65.f && EyeFov<=110.f ? EyeFov/Framing : 1.;
     const auto LensAt = [&](double BaseView, double Run, double Body, double Lens)
     {
-        const double Multiplier = FMath::Lerp(1.+Run*SprintDegrees/90.,EyeScale,Body);
+        const double Multiplier = FMath::Lerp(1.+Run*SprintDegrees/Framing,EyeScale,Body);
         return float(FMath::Lerp(FMath::Clamp(BaseView*Multiplier,5.,120.),double(RenderedOptics.HorizontalFov),Lens));
     };
     const double BaseView = View.FOV;

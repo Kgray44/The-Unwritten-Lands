@@ -3,6 +3,7 @@
 #include "WayfinderMenu.h"
 #include "WayfinderLens.h"
 #include "../Character/ExplorerGear.h"
+#include "../Camera/FreeGazeCamera.h"
 #include "../ObservatoryAccess.h"
 #include "Containers/Ticker.h"
 #include "Engine/World.h"
@@ -115,6 +116,114 @@ bool AWayfinderHUD::ReviewStep(float)
     UE_LOG(LogTemp, Display, TEXT("WAYFINDER step=%d page=%d focus=%d keyboard=%d cursor=%d pause=%d"),
         ReviewIndex, Menu ? int32(Menu->Page) : -1, Menu ? Menu->Focus : -1,
         Menu && Menu->HasKeyboardFocus(), PC->bShowMouseCursor, PC->IsPaused());
+    if (FParse::Param(FCommandLine::Get(),TEXT("GazePreferences")))
+    {
+        // Reuse the existing standalone Slate review and its disposable profile.
+        // Exercise focus and return navigation with actual routed key events.
+        FString Sandbox;
+        if (!FWayfinderOptions::GazeTrial() || !Session->Preferences.IsValid() ||
+            !FParse::Param(FCommandLine::Get(),TEXT("SaveToUserDir")) ||
+            !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Sandbox) ||
+            !FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(Session->Preferences->Directory()),
+                                     FPaths::ConvertRelativePathToFull(Sandbox))) return Fail();
+        const bool Restart = FParse::Param(FCommandLine::Get(),TEXT("GazeRestart"));
+        const auto& SavedOptions = Session->Preferences->Options;
+        const auto* Rig = UFreeGazeCamera::Find(PC);
+        FWayfinderOptions Migrated;
+        Migrated.DaylightTenths = -7;
+        FWayfinderOptions Applied = Migrated;
+        Applied.Gaze.Shoulder = 44;
+        Applied.Gaze.BlendMs = 500;
+        Applied.Gaze.Vertical = 0;
+        Applied.Gaze.Recovery = 2;
+        Applied.Gaze.EyeDegrees = 65;
+        Applied.Gaze.BreathPercent = 25;
+        const auto SavedAs = [&](const FWayfinderOptions& Wanted){
+            return Session->Preferences->CanWrite && SavedOptions.Encode()==Wanted.Encode();
+        };
+        switch (ReviewIndex)
+        {
+        case 0:
+            if (!At(EFieldPage::Home) || !SavedAs(Restart ? Applied : Migrated)) return Fail();
+            if (Restart)
+            {
+                Key(EKeys::Escape);
+                ReviewIndex = 6;
+                break;
+            }
+            if (!Go(TEXT("Settings")) || !Go(TEXT("Camera")) || !Go(TEXT("Camera movement")) ||
+                !Go(TEXT("Shoulder")) || !Go(TEXT("Cancel")) ||
+                !Focused(EFieldPage::Settings,TEXT("Camera")) || !SavedAs(Migrated)) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("GAZE_SETTINGS cancel PASS"));
+            break;
+        case 1:
+            if (!Go(TEXT("Camera")) || !Go(TEXT("Camera movement")) ||
+                !Go(TEXT("Shoulder")) || !Go(TEXT("View transition"))) return Fail();
+            Shot(TEXT("GazeMovement"));
+            break;
+        case 2:
+            if (!Go(TEXT("Camera response")) || !Go(TEXT("Vertical follow"))) return Fail();
+            Key(EKeys::Gamepad_DPad_Left);
+            Key(EKeys::Gamepad_DPad_Left);
+            if (!Go(TEXT("Collision recovery"))) return Fail();
+            Shot(TEXT("GazeResponse"));
+            break;
+        case 3:
+            Key(EKeys::Gamepad_FaceButton_Right);
+            if (!Focused(EFieldPage::Camera,TEXT("Camera response"))) return Fail();
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Camera,TEXT("Camera movement")) ||
+                !Go(TEXT("First person")) || !Go(TEXT("Field of view")) || !Go(TEXT("Breathing"))) return Fail();
+            Shot(TEXT("GazeEye"));
+            break;
+        case 4:
+            if (!SavedAs(Migrated) || !Go(TEXT("Apply")) || !SavedAs(Applied) ||
+                !Focused(EFieldPage::Settings,TEXT("Camera"))) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("GAZE_SETTINGS apply PASS"));
+            Key(EKeys::Escape);
+            Key(EKeys::Escape);
+            break;
+        case 5:
+        case 7:
+            if (Menu || !Rig || !SavedAs(Applied) || Rig->ShoulderCm!=44.f || !FMath::IsNearlyEqual(Rig->SwitchSeconds,.5f) ||
+                Rig->VerticalRate!=0.f || Rig->RecoveryRate!=9.f || Rig->EyeFov!=65.f ||
+                !FMath::IsNearlyEqual(Rig->Breathing,.25f)) return Fail();
+            PC->ToggleView();
+            break;
+        case 6:
+        case 8:
+            if (!PC->LocalWalkState().bFirstPerson || !PC->PlayerCameraManager ||
+                !FMath::IsNearlyEqual(PC->PlayerCameraManager->GetFOVAngle(),65.f,.1f)) return Fail();
+            if (!Restart)
+            {
+                UE_LOG(LogTemp,Display,TEXT("GAZE_SETTINGS PASS saved eye=65"));
+                FPlatformMisc::RequestExit(false);
+                return false;
+            }
+            UE_LOG(LogTemp,Display,TEXT("GAZE_SETTINGS restart PASS eye=65"));
+            Key(EKeys::F10);
+            break;
+        case 9:
+            if (!Go(TEXT("Settings")) || !Go(TEXT("Camera")) || !Go(TEXT("Reset camera")) ||
+                !Go(TEXT("Cancel")) || !SavedAs(Applied) || !Go(TEXT("Camera")) ||
+                !Go(TEXT("Reset camera")) || !Go(TEXT("Apply")) ||
+                !SavedAs(FWayfinderOptions{})) return Fail();
+            Key(EKeys::Escape);
+            Key(EKeys::Escape);
+            break;
+        case 10:
+            if (Menu || !Rig || Rig->ShoulderCm!=22.f || Rig->EyeFov!=0.f ||
+                Rig->RecoveryRate!=12.f || Rig->VerticalRate!=14.f ||
+                !PC->PlayerCameraManager || !FMath::IsNearlyEqual(PC->PlayerCameraManager->GetFOVAngle(),90.f,.1f)) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("GAZE_SETTINGS PASS reset eye=90"));
+            FPlatformMisc::RequestExit(false);
+            return false;
+        default:
+            return Fail();
+        }
+        ++ReviewIndex;
+        return true;
+    }
     if (FParse::Param(FCommandLine::Get(), TEXT("BindingReview")))
     {
         auto Input=[PC](FKey K,bool Down){

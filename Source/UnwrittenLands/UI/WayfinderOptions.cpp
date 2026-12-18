@@ -16,6 +16,7 @@ void SWayfinderMenu::OptionsPage()
         Detail = Game ? TEXT("Your preferences stay on this device. Weather controls are separate.")
                       : TEXT("Editor windows share rendering and audio. Change device options in standalone play.");
         auto Open = [this](EFieldPage Next){
+            GazePage=0;
             Draft = Session->Preferences->Options;
             SaveError.Reset();
             Show(Next);
@@ -111,6 +112,90 @@ void SWayfinderMenu::OptionsPage()
             Show(Page,Focus);
         });
     }
+    else if (GazePage==3 && FWayfinderOptions::GazeTrial())
+    {
+        Title=TEXT("Camera response");
+        Detail=TEXT("Collision recovery controls the return to open space. The camera moves inward immediately.");
+        Choice(TEXT("Horizontal follow"), [this](int32 D){
+            Draft.Gaze.Response=Cycle<int32>({0,1,2},Draft.Gaze.Response,D);
+            Show(Page,Focus);
+        },Draft.Gaze.Response==0 ? TEXT("Immediate") : Draft.Gaze.Response==1 ? TEXT("Natural") : TEXT("Soft"));
+        Choice(TEXT("Vertical follow"), [this](int32 D){
+            Draft.Gaze.Vertical=Cycle<int32>({0,1,2},Draft.Gaze.Vertical,D);
+            Show(Page,Focus);
+        },Draft.Gaze.Vertical==0 ? TEXT("Immediate") : Draft.Gaze.Vertical==1 ? TEXT("Natural") : TEXT("Soft"));
+        Choice(TEXT("Collision recovery"), [this](int32 D){
+            Draft.Gaze.Recovery=Cycle<int32>({0,1,2},Draft.Gaze.Recovery,D);
+            Show(Page,Focus);
+        },Draft.Gaze.Recovery==0 ? TEXT("Immediate") : Draft.Gaze.Recovery==1 ? TEXT("Natural") : TEXT("Soft"));
+        Choice(TEXT("Free look return"), [this](int32 D){
+            Draft.Gaze.Recenter=Cycle<int32>({0,1,2},Draft.Gaze.Recenter,D);
+            Show(Page,Focus);
+        },Draft.Gaze.Recenter==0 ? TEXT("Immediate") : Draft.Gaze.Recenter==1 ? TEXT("Natural") : TEXT("Soft"));
+        Add(TEXT("Camera movement"),[this]{ Back(); });
+        Add(TEXT("Reset response"),[this]{
+            Draft.Gaze.Response=Draft.Gaze.Vertical=Draft.Gaze.Recovery=Draft.Gaze.Recenter=1;
+            Show(Page,Focus);
+        });
+    }
+    else if (GazePage==2 && FWayfinderOptions::GazeTrial())
+    {
+        Title=TEXT("First person");
+        Detail=TEXT("These effects add no roll. Raising equipment steadies the eye.");
+        Choice(TEXT("Field of view"), [this](int32 D){
+            Draft.Gaze.EyeDegrees=Cycle<int32>({0,65,70,75,80,85,90,95,100,105,110},Draft.Gaze.EyeDegrees,D);
+            Show(Page,Focus);
+        },Draft.Gaze.EyeDegrees ? FString::Printf(TEXT("%d°"),Draft.Gaze.EyeDegrees) : TEXT("Match third person"));
+        Choice(TEXT("Walking motion"), [this](int32 D){
+            Draft.Gaze.BobPercent=Cycle<int32>({0,25,50,75,100},Draft.Gaze.BobPercent,D);
+            Show(Page,Focus);
+        },FString::Printf(TEXT("%d%%"),Draft.Gaze.BobPercent));
+        Choice(TEXT("Breathing"), [this](int32 D){
+            Draft.Gaze.BreathPercent=Cycle<int32>({0,25,50,75,100},Draft.Gaze.BreathPercent,D);
+            Show(Page,Focus);
+        },FString::Printf(TEXT("%d%%"),Draft.Gaze.BreathPercent));
+        Choice(TEXT("Landing motion"), [this](int32 D){
+            Draft.Gaze.LandingPercent=Cycle<int32>({0,25,50,75,100},Draft.Gaze.LandingPercent,D);
+            Show(Page,Focus);
+        },FString::Printf(TEXT("%d%%"),Draft.Gaze.LandingPercent));
+        Add(TEXT("Framing and light"),[this]{ Back(); });
+        Add(TEXT("Reset first person"),[this]{
+            Draft.Gaze.EyeDegrees=Draft.Gaze.BobPercent=Draft.Gaze.BreathPercent=Draft.Gaze.LandingPercent=0;
+            Show(Page,Focus);
+        });
+    }
+    else if (GazePage==1 && FWayfinderOptions::GazeTrial())
+    {
+        Title=TEXT("Camera movement");
+        Detail=TEXT("Reduced motion overrides smoothing, head movement and sprint effects.");
+        Choice(TEXT("Shoulder"), [this](int32 D){
+            Draft.Gaze.Shoulder=Cycle<int32>({-44,-22,0,22,44},Draft.Gaze.Shoulder,D);
+            Show(Page,Focus);
+        },FString::Printf(TEXT("%+d cm"),Draft.Gaze.Shoulder));
+        Choice(TEXT("View transition"), [this](int32 D){
+            Draft.Gaze.BlendMs=Cycle<int32>({0,200,300,400,500,750},Draft.Gaze.BlendMs,D);
+            Show(Page,Focus);
+        },FString::Printf(TEXT("%d ms"),Draft.Gaze.BlendMs));
+        Add(TEXT("Camera response"),[this]{ ResponseRow=Focus; GazePage=3; Show(Page,0); });
+        Choice(TEXT("Pivot height"), [this](int32 D){
+            Draft.Gaze.PivotCm=Cycle<int32>({0,15,25,38,48,55,65},Draft.Gaze.PivotCm,D);
+            Show(Page,Focus);
+        },FString::Printf(TEXT("%d cm"),Draft.Gaze.PivotCm));
+        Choice(TEXT("Sprint field of view"), [this](int32 D){
+            Draft.Gaze.SprintFov=Cycle<int32>({0,1,2,3,4},Draft.Gaze.SprintFov,D);
+            Show(Page,Focus);
+        },FString::Printf(TEXT("+%d°"),Draft.Gaze.SprintFov));
+        Choice(TEXT("Look ahead"), [this](int32 D){
+            Draft.Gaze.AnticipationCm=Cycle<int32>({0,10,20,30,45,60},Draft.Gaze.AnticipationCm,D);
+            Show(Page,Focus);
+        },FString::Printf(TEXT("%d cm"),Draft.Gaze.AnticipationCm));
+        Add(TEXT("Framing and light"),[this]{ Back(); });
+        Add(TEXT("Reset movement"),[this]{
+            Draft.Gaze.Shoulder=22; Draft.Gaze.BlendMs=400;
+            Draft.Gaze.PivotCm=38; Draft.Gaze.SprintFov=Draft.Gaze.AnticipationCm=0;
+            Show(Page,Focus);
+        });
+    }
     else
     {
         Title = TEXT("Camera");
@@ -135,17 +220,23 @@ void SWayfinderMenu::OptionsPage()
             Draft.DaylightTenths = FMath::Clamp(Draft.DaylightTenths+D,-12,4);
             Show(Page,Focus);
         }, FString::Printf(TEXT("%+.1f EV"), Draft.DaylightTenths*.1f));
+        if (FWayfinderOptions::GazeTrial())
+        {
+            Add(TEXT("Camera movement"),[this]{ CameraRow=Focus; GazePage=1; Show(Page,0); });
+            Add(TEXT("First person"),[this]{ CameraRow=Focus; GazePage=2; Show(Page,0); });
+        }
         Add(TEXT("Reset camera"), [this]{
+            Draft.Gaze={};
             Draft.FieldOfView=0; Draft.Distance=100; Draft.Blur=-1; Draft.DaylightTenths=FWayfinderOptions::DefaultDaylight;
             Show(Page,Focus);
         });
     }
     if (Session->Preferences->CanWrite)
         Add(TEXT("Apply"), [this]{
-            if (Session->Preferences->Apply(Draft)) Back();
+            if (Session->Preferences->Apply(Draft)) { GazePage=0; Back(); }
             else { SaveError = TEXT("Could not save preferences."); Show(Page,Focus); }
         });
     else Detail = TEXT("Unknown preferences file preserved. Defaults are active.");
     if (!SaveError.IsEmpty()) Detail = SaveError;
-    Add(TEXT("Cancel"), [this]{ Back(); });
+    Add(TEXT("Cancel"), [this]{ GazePage=0; Back(); });
 }

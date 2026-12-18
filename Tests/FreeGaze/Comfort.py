@@ -51,8 +51,10 @@ def verify():
     assert not any(phase(599, 610, 4)) and all(phase(641, 655, 4))
     assert max(phase(593, 660, 3)) > 740
     assert min(phase(598, 660, 3)) > 350
-    assert max(phase(596, 610, 1)) > 91.
-    assert max(abs(val-90.) for val in phase(752, 780, 1)) < .1
+    peak = max(phase(596, 610, 1))
+    u.log(f"GAZE_WIDE baseline=110 requested=4 peak={peak:.3f} settled={samples[760][1]:.3f}")
+    assert 113. < peak <= 114.01
+    assert max(abs(val-110.) for val in phase(752, 780, 1)) < .1
     u.log(f"GAZE_EYE idleRange={extent(38,192):.3f} flightRange={extent(315,417):.3f} "
           f"reducedRange={extent(447,528):.3f} peakSpeed={max(phase(0,780,3)):.1f}")
 

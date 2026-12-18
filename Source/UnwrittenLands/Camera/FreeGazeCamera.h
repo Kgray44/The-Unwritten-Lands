@@ -133,6 +133,7 @@ private:
     TWeakObjectPtr<class UExplorerExpression> Expression;
     TWeakObjectPtr<ACharacter> BasePawn;
     uint64 BaseFrame = MAX_uint64;
+    uint64 SettingsRevision = MAX_uint64;
     bool bBaseFirst = false;
     float BaseDistance = 325.f, BaseFov = 90.f, InspectGoal = 90.f;
     double Inspect = 90.;

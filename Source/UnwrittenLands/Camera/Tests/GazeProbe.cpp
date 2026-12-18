@@ -45,13 +45,14 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         FreeGaze::FCameraOptions Tuning;
         Tuning.BobPercent = Tuning.BreathPercent = Tuning.LandingPercent = 100;
         Tuning.EyeDegrees = 76;
-        Tuning.SprintFov = 3;
+        Tuning.SprintFov = 4;
         if (!Camera.ApplyOptions(Tuning)) return false;
         // Reject the entire draft, even if the first field was valid.
         Tuning.Shoulder = -22;
         Tuning.Recenter = 3;
         if (Camera.ApplyOptions(Tuning) || Camera.ShoulderCm!=22.f ||
             Camera.RecenterRate!=14.f || Camera.EyeFov!=76.f) return false;
+        Profile->Options.FieldOfView = Step==TEXT("resume") ? 110 : 0;
         Profile->Options.ReducedMotion = Step==TEXT("reduce");
         return true;
     }
@@ -86,18 +87,32 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         Draft.ReducedMotion=true;
         Draft.FieldOfView=74;
         Draft.Blur=0;
+        Draft.Gaze.EyeDegrees=74;
+        Draft.Gaze.Shoulder=-22;
+        Draft.Gaze.BreathPercent=25;
+        Draft.Gaze.BlendMs=600;
+        Draft.Gaze.Vertical=0;
+        Draft.Gaze.Recenter=2;
         auto& Files = IFileManager::Get();
         if (Step==TEXT("draft"))
         {
-            if (Files.FileExists(*(Profile->Directory()/TEXT("Interface.v5.txt"))) ||
+            if (Files.FileExists(*(Profile->Directory()/TEXT("Interface.v7.txt"))) ||
+                Files.FileExists(*(Profile->Directory()/TEXT("Interface.v6.txt"))) ||
+                Files.FileExists(*(Profile->Directory()/TEXT("Interface.v5.txt"))) ||
                 Files.FileExists(*(Profile->Directory()/TEXT("Interface.txt"))) ||
                 Profile->Options.Encode()!=Next.Encode()) return false;
             FWayfinderOptions Bad = Draft;
+            Bad.Gaze.EyeDegrees=64;
+            if (Profile->Apply(Bad) || Profile->Options.Encode()!=Next.Encode()) return false;
+            Bad=Draft;
             Bad.FieldOfView=120;
             if (Profile->Apply(Bad) || Profile->Options.Encode()!=Next.Encode()) return false;
             Next=Draft;
         }
-        else if (Profile->Options.Encode()!=Draft.Encode()) return false;
+        else if (Profile->Options.Encode()!=Draft.Encode() || Camera.EyeFov!=74.f ||
+                 Camera.VerticalRate!=0.f || Camera.RecenterRate!=10.f || Camera.HorizontalRate!=22.f ||
+                 Camera.ShoulderCm!=-22.f || !FMath::IsNearlyEqual(Camera.SwitchSeconds,.6f) ||
+                 !FMath::IsNearlyEqual(Camera.Breathing,.25f)) return false;
         if (!Profile->Apply(Next)) return false;
         Profile->ReadProfile();
         return Profile->Options.Encode()==Next.Encode();
