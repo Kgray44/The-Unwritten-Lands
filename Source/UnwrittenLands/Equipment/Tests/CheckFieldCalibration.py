@@ -48,8 +48,8 @@ def control_blocks(text):
     assert "FIELD_RESTORED exposure" in text
     assert not re.search(r"FIELD_WALK (FAIL|DEFER)|Fatal error|Assertion failed|Ensure condition failed|LogPython: Error",text)
     blocks=text.split("FIELD_EXPOSE ")[1:]
-    assert [b.split()[0] for b in blocks]==["base","iso","faster","iris","slower","bias","automatic","quick"]
-    assert text.count("FIELD_PRINT ok=1")==text.count("FIELD_LENS mm=")==7
+    assert [b.split()[0] for b in blocks]==["base","iso","faster","iris","slower","bias","auto_bias","automatic","quick"]
+    assert text.count("FIELD_PRINT ok=1")==text.count("FIELD_LENS mm=")==8
     assert text.count("FIELD_MANUAL_LIGHT ")==text.count("FIELD_FINAL_LIGHT ")==6
     rows=[]
     poses=set()
@@ -67,9 +67,18 @@ def control_blocks(text):
         rows.append(final)
     assert len(poses)==1
     parameters(rows)
-    assert "FIELD_AUTO_LIGHT restored=1" in blocks[6] and "FIELD_PRINT ok=1" in blocks[6]
-    assert "FIELD_LENS mm=50.0" in blocks[6] and "bias=0.00 kelvin=0" in blocks[6]
-    assert "FIELD_PRINT" not in blocks[7] and "fov=90.00" in blocks[7]
+    assert text.count("FIELD_AUTO_LIGHT ")==2
+    automatic=[]
+    for block,bias in zip(blocks[6:8],("1.00","0.00")):
+        shot=block.split("FIELD_PRINT ok=1")[0]
+        assert "FIELD_PRINT ok=1" in block and "FIELD_LENS mm=50.0" in shot
+        assert f"bias={bias} kelvin=0" in shot
+        restored=re.findall(r"FIELD_AUTO_LIGHT restored=1 bias=([-\d.]+)",shot)
+        assert len(restored)==1
+        automatic.append(float(restored[0]))
+    # Daylight may have its own bias. The player's one stop is additive.
+    assert abs(automatic[0]-automatic[1]-1.)<.002
+    assert "FIELD_PRINT" not in blocks[8] and "fov=90.00" in blocks[8]
     return blocks
 
 
@@ -86,20 +95,20 @@ def controls(text,folder):
         assert not path.is_symlink() and path.resolve().parent==folder.resolve()
         assert path.stat().st_size<=32*1024**2 and png_size(path)==(int(w),int(h))
         assert int(w)*int(h)<=9*1024**2
-        if index!=7:
+        if index!=8:
             row,=re.findall(r"FIELD_HIST pixels=(\d+) saturated=(\d+) peak=(\d+)",capture)
             assert stats(path)==tuple(map(int,row))
         if index<6:
             levels.append(float(measure(path)[0].mean()))
         files.append(path)
-    assert len(set(files))==8 and len({png_size(p) for p in files})==1
+    assert len(set(files))==9 and len({png_size(p) for p in files})==1
     assert len({digest(p) for p in files[:6]})==6
     saved=folder.parent.parent
-    verify_record(text,saved,None,files[:7])
+    verify_record(text,saved,None,files[:8])
     ident,=re.findall(r"FIELD_JOURNAL fixture=([0-9A-Fa-f]{32})",text)
     data=(saved/"Automation"/"FieldCamera"/(ident+".bin")).read_bytes()
     assert int.from_bytes(data[4:8],"little")==2 and manual.unpack(data[-36:-32])==(4,1600)
-    verify_preview(text,folder,files[:7],files[5])
+    verify_preview(text,folder,files[:8],files[5])
     print("PASS camera and final view agree, record round trip, review, automatic return and quick photo")
     return levels
 

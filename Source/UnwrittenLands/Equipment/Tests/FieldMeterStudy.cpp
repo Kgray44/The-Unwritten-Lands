@@ -49,9 +49,13 @@ public:
         auto* Kit=Owner.Get();
         if (!Kit || Kit->LightProbe.Get()!=this) return;
         const auto& S=View.FinalPostProcessSettings;
+        // The ticket stays live until the PNG worker completes. Only the
+        // actual shutter frame represents the settings in that photograph.
+        const bool Exposing=Kit->PendingId && Kit->ShutterFrame==GFrameCounter;
         if (!Kit->ManualExposure)
         {
-            if (Kit->PendingId && FParse::Param(FCommandLine::Get(),TEXT("FieldManualLight")) &&
+            Kit->ConfirmedLightFrame=S.AutoExposureMethod!=AEM_Manual ? GFrameCounter : MAX_uint64;
+            if (Exposing && FParse::Param(FCommandLine::Get(),TEXT("FieldManualLight")) &&
                 FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
                 UE_LOG(LogTemp,Display,TEXT("FIELD_AUTO_LIGHT restored=%d bias=%.3f"),
                     int(S.AutoExposureMethod!=AEM_Manual),S.AutoExposureBias);
@@ -62,7 +66,7 @@ public:
             FMath::IsNearlyEqual(S.DepthOfFieldFstop,float(Kit->Lens.FStop),.0001f) &&
             FMath::IsNearlyEqual(S.AutoExposureBias,float(Kit->Lens.Bias),.0001f) && !S.AutoExposureBiasCurve;
         Kit->ConfirmedLightFrame=Applied ? GFrameCounter : MAX_uint64;
-        if (Kit->PendingId && FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
+        if (Exposing && FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
             UE_LOG(LogTemp,Display,TEXT("FIELD_FINAL_LIGHT applied=%d iris=%.5f hz=%.0f iso=%.0f bias=%.3f"),
                 int(Applied),S.DepthOfFieldFstop,S.CameraShutterSpeed,S.CameraISO,S.AutoExposureBias);
     }

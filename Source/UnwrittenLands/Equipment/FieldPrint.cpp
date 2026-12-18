@@ -669,6 +669,13 @@ void UFieldCamera::RecordView(AHorizonController& PC)
         UE_LOG(LogTemp,Display,TEXT("FIELD_PRESENTED id=%u u=%.7f v=%.7f"),TrackedId,DraftBracket->X,DraftBracket->Y);
 #endif
     if (ManualExposure && !LightMatches(View.PostProcessSettings)) return;
+#if WITH_EDITOR
+    // A switch back to automatic must take effect in the blended viewport
+    // before an ordinary record can be issued in the physical-light trial.
+    if (!ManualExposure && HasLightDials() && (ConfirmedLightFrame!=GFrameCounter ||
+        (View.PostProcessSettings.bOverride_AutoExposureMethod &&
+         View.PostProcessSettings.AutoExposureMethod==AEM_Manual))) return;
+#endif
     Draft.PhotoId=FGuid::NewGuid();
     Draft.DetailAtShutter=Detail;
     Draft.Utc=FDateTime::UtcNow();

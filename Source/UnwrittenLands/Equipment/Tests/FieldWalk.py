@@ -748,6 +748,8 @@ def route(world,pc,pawn,kit):
         yield from evidence()
         yield from tap("PageUp")
         yield from chord(shift,"Tab")
+        # Check the toggle independently. Reset also exits manual mode.
+        yield from plate("auto_bias")
         yield from tap("Home")
         yield from plate("automatic",True)
         # An ordinary quick photo after lowering must keep its original path.
@@ -758,7 +760,7 @@ def route(world,pc,pawn,kit):
         u.log("FIELD_EXPOSE quick")
         yield from tap("O")
         yield .8
-        assert kit.verified_prints==7
+        assert kit.verified_prints==8
         yield from walk()
         u.log("FIELD_EXPOSURE PASS")
         return

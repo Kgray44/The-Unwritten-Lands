@@ -65,14 +65,18 @@ class TestDetails(unittest.TestCase):
             receipts+=(f"FIELD_EXPOSE {name}\nFIELD_FINAL_LIGHT applied=1 {data}0\n"
                        f"FIELD_MANUAL_LIGHT {data}\nFIELD_LENS mm=50.0\n"
                        "GENESIS_PHOTO position=trees fov=39.60\nFIELD_PRINT ok=1\n")
-        receipts+=("FIELD_EXPOSE automatic\nFIELD_AUTO_LIGHT restored=1 bias=0.0\n"
+        receipts+=("FIELD_EXPOSE auto_bias\nFIELD_AUTO_LIGHT restored=1 bias=1.5\n"
+                   "FIELD_LENS mm=50.0 bias=1.00 kelvin=0\nFIELD_PRINT ok=1\n"
+                   "FIELD_EXPOSE automatic\nFIELD_AUTO_LIGHT restored=1 bias=0.5\n"
                    "FIELD_LENS mm=50.0 bias=0.00 kelvin=0\nFIELD_PRINT ok=1\nFIELD_RESTORED exposure\n"
                    "FIELD_EXPOSE quick\nGENESIS_PHOTO position=trees fov=90.00\nFIELD_EXPOSURE PASS\nFIELD_WALK PASS\n")
-        self.assertEqual(len(run.control_blocks(receipts)),8)
+        self.assertEqual(len(run.control_blocks(receipts)),9)
         run.compare((.3,.5,.3,.1,.3,.5))
         for old,new in [("restored=1","restored=0"),("hz=4","hz=8"),("applied=1","applied=0"),
                         ("iso=3200","iso=1600"),("bias=1.00","bias=2.00"),("trees","shore"),
-                        ("90.00","39.60"),("WALK PASS","WALK FAIL")]:
+                        ("90.00","39.60"),("WALK PASS","WALK FAIL"),("bias=1.5","bias=1.0"),
+                        ("auto_bias","automatic"),("FIELD_AUTO_LIGHT ","FIELD_AUTO_LIGHT FIELD_AUTO_LIGHT "),
+                        ("FIELD_FINAL_LIGHT ","FIELD_FINAL_LIGHT FIELD_FINAL_LIGHT ")]:
             self.assertIn(old,receipts)
             with self.assertRaises(AssertionError):
                 run.control_blocks(receipts.replace(old,new,1))
