@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 
 from AuditFieldWalk import png_size
-from CheckFieldReview import tiles,switches
+from CheckFieldReview import tiles,switches,verify_marks
 from CheckFieldSpin import review
 
 
@@ -70,6 +70,11 @@ def check(log,folder):
     def pixels(file):
         with Image.open(file) as image:
             return np.asarray(image.convert("RGB"),dtype=np.int16)
+    if extra:
+        def inset(frame):
+            l,t,width,height=area
+            return pixels(frame)[t:t+height,l:l+width]
+        verify_marks(source,inset(full),inset(extra[0]),opened,opened)
     original=pixels(source)[y:y+rows,x:x+cols]
     assert original.std(axis=(0,1)).max()>5,"choose a more detailed composition"
     for frame in [near,pad]+extra[1:]:

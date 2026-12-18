@@ -75,9 +75,14 @@ def verify_preview(text,folder,files,original):
             return np.asarray(im.convert("RGB"),dtype=np.int16)[top:top+round(.72*height),left:left+round(.72*width)]
     plain,marked,restored = map(crop,views)
     assert np.abs(plain-restored).mean()<1.
-    w,h = map(int,views[1].splitlines()[0].split("x"))
+    verify_marks(original,plain,marked,segment if cached else text,views[0] if cached else views[1])
+
+
+def verify_marks(original,plain,marked,log,header):
+    width,height=png_size(original)
+    w,h = map(int,header.splitlines()[0].split("x"))
     assert 0<w<=640 and 0<h<=640
-    row, = re.findall(r"FIELD_MARKS edges=(\d+) highlights=(\d+)",segment if cached else text)
+    row, = re.findall(r"FIELD_MARKS edges=(\d+) highlights=(\d+)",log)
     edges,highlights = map(int,row)
     with Image.open(original) as im:
         yy,xx = np.where(np.asarray(im.convert("RGB")).max(axis=2)==255)

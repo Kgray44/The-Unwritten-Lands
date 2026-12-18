@@ -97,6 +97,24 @@ class TestDetails(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 review.switches(session,not detail)
 
+    def test_single_review_source(self):
+        folder=Path.cwd()
+        photo=folder/"ScreenShot00010.png"
+        shot=lambda i:f'Tracing Screenshot "ScreenShot{i:05d}" taken with size: 1014 x 550\n'
+        log=("-FieldMarks\nFIELD_REVIEW verified=640x347\nFIELD_AID prepared=888320 id=8\n"
+             "FIELD_MARKS edges=1 highlights=0\n"+shot(11)+"FIELD_AID selected=1 detail=0 id=8\n"+
+             shot(12)+"FIELD_AID selected=0 detail=0 id=8\n"+shot(13)+"FIELD_REVIEW closed\n")
+        base=np.linspace(0.,1.,720).reshape(240,3)
+        with patch.object(Path,"is_symlink",return_value=False),patch.object(Path,"stat") as stat, \
+             patch.object(review,"png_size",return_value=(1014,550)),patch.object(review,"tiles",return_value=base), \
+             patch.object(review.Image,"open") as opened,patch.object(review,"verify_marks") as verify:
+            stat.return_value.st_size=100
+            opened.return_value.__enter__.return_value.convert.return_value=np.zeros((550,1014,3),dtype=np.uint8)
+            review.verify_preview(log,folder,[photo],photo)
+            self.assertEqual(verify.call_args.args[-1].splitlines()[0],"640x347")
+            self.assertEqual([c.args[0].name for c in opened.call_args_list],
+                             [f"ScreenShot{i:05d}.png" for i in (11,12,13)])
+
     def test_review(self):
         folder = Path.cwd()
         photos = [(folder/f"ScreenShot{i:05d}.png",None,None) for i in range(8)]
