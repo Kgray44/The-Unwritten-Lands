@@ -3,8 +3,47 @@
 #include <cstdio>
 using namespace Wilds;
 
+// Inspect actual horizontal motion, independent of the route generator.
+// The former oval always turned the same way at both ends even when
+// the distances and cross-shore offsets changed.
+static void CheckTurns()
+{
+    int left=0,right=0,changed=0,continued=0;
+    double peak=0.;
+    for (uint32_t k=1;k<=128;++k)
+    {
+        int previous=0;
+        auto a=Seabird(k,2,-.2),b=Seabird(k,2,0.);
+        bool hasLeft=false,hasRight=false;
+        for (int j=1;j<=3000;++j)
+        {
+            const double t=.2*j;
+            const auto c=Seabird(k,2,t);
+            const double dx=b.Along-a.Along,dy=b.Across-a.Across;
+            const double ex=c.Along-b.Along,ey=c.Across-b.Across;
+            if ((dx<0.)!=(ex<0.))
+            {
+                const int turn=dx*ey-dy*ex>0. ? 1 : -1;
+                if (turn==1) { ++left; hasLeft=true; }
+                else { ++right; hasRight=true; }
+                if (previous) (previous==turn ? continued : changed)++;
+                previous=turn;
+            }
+            const double acceleration=std::hypot(ex-dx,ey-dy)/.04;
+            peak=std::max(peak,acceleration);
+            assert(std::hypot(ex,ey)>18. && std::hypot(ex,ey)<320.);
+            a=b;
+            b=c;
+        }
+        assert(hasLeft && hasRight);
+    }
+    std::printf("Coastal banks in 128 ten-minute flights: %d left, %d right, %d changed, %d continued, peak acceleration %.1f cm/s^2\n",left,right,changed,continued,peak);
+    assert(continued>500 && changed>500 && peak<500.);
+}
+
 int main()
 {
+    CheckTurns();
     double fastest=0.,slowest=1.e6,maxRadius=0.,leastChange=1.e6;
     int runs=0;
     for (unsigned k:{8u,916u,618u,44u,17u,951u,1166u})

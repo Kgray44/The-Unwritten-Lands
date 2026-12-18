@@ -32,14 +32,23 @@ inline Passage Seabird(uint32_t key,int index,double now)
     const auto leg=int64_t(std::floor(clock));
     const double u=clock-double(leg);
     const double sign=leg%2 ? -1. : 1.;
-    const auto end=[&](int64_t k){return 4800.+2550.*PathUnit(key,k,751u);};
+    const auto end=[&](int64_t k){return 3200.+4150.*PathUnit(key,k,751u);};
     const double a=end(leg),b=end(leg+1);
     const double lane=(index%2 ? 1. : -1.)*(1.+index*.48);
     // Successive headlands get different turning distances and offshore
     // excursions. Cross-shore velocity carries through the bank at each end.
     const double phase=Pi*u;
     const double along=sign*(a-(a+b)*(.5-.5*std::cos(phase)));
-    const double cross=sign*std::sin(phase);
+    // A flock can bank inland or out to sea at either headland. Compare
+    // successive cues so persistent circling needs a whole run of rising
+    // or falling values. All birds use the same cues with their own lag.
+    const double cue=PathUnit(key,leg,1831u);
+    const double bank=cue>PathUnit(key,leg-1,1831u) ? 1. : -1.;
+    const double next=PathUnit(key,leg+1,1831u)>cue ? 1. : -1.;
+    // Opposite banks give an S-shaped flight. sin(u)*cos(u) and sin(u)
+    // have the same departure tangent. At arrival use the next bank's
+    // tangent, keeping velocity continuous across the shared waypoint.
+    const double cross=sign*bank*std::sin(phase)*(bank==next ? 1. : std::cos(phase));
     const double swell=std::sin(.117*t+19.*seed);
     const double swing=1890.+520.*PathUnit(key,leg,317u);
     // Approach different stretches of shore or stay well offshore on
