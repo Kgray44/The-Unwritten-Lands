@@ -3,6 +3,7 @@ from hashlib import sha256
 import io
 import subprocess
 import unittest
+from unittest.mock import patch as mock_patch
 
 from . import LimbTrial, PlantPatch as patch, Receipt
 from .TestStages import STAGE, fixture, COMMAND
@@ -33,6 +34,9 @@ class Plants(unittest.TestCase):
                     "080": "f7711bb0f1a14f9f7f415f84d905b6c622e0cef47cb40b98d719bf23d59ffcfe"}
         expected["recipe7"] = expected["080"]
         expected["windward7"] = "1c1013bf1f61decc61d56aa3dbd70d2e24e7b20c8c23d7eb9a582d02c7470576"
+        survey = (root/LimbTrial.TARGET).read_text(encoding="utf8")
+        if LimbTrial.digest(survey.encode()) == LimbTrial.PARTIAL[LimbTrial.TARGET]:
+            expected["windward7"] = "5cb8926f1897833a81756457578ddabd0d02fe0d33713d95606842c3fb5ee1e5"
         version = patch.stage.verify_sources(root)
         for delta, expected in (
                 (patch.stage.patch(root), "d8f48211a4cc82dfa541e6f0393a194a40f3ce17547fbc2f2962b9c31ab8d047"),
@@ -40,6 +44,19 @@ class Plants(unittest.TestCase):
             self.assertEqual(sha256(delta.encode()).hexdigest(), expected)
             subprocess.run(["git", "apply", "--check", "--whitespace=error", "-"],
                            cwd=root, input=delta.encode(), timeout=10, check=True)
+
+    def test_signed_limb_excludes_wake_trials(self):
+        text = ("LogInit: Command Line: -FootSurvey -LegAudit -StepReview -CheckLimbAdvance "
+                "-Deterministic -fps=60 -SteeringAudit -CoastShots -OutletSaved\n"
+                "GENESIS_FORD dry t=63.5\n"
+                "GENESIS_LIMB_ADVANCE comparisons=7148 max_error_rad=0.000010000\n"
+                "GENESIS_FORD continuous=3574 peak_rad=0.168335\n"
+                "GENESIS_CONTACT_SURVEY PASS\nLog file closed,")
+        with mock_patch.object(LimbTrial.Sleeve, "check", return_value="synthetic"):
+            self.assertIn("comparisons=7148", LimbTrial.receipt(text))
+            for control in (" -SurveyWakeGainOff", " -SurveyWakePartial", "\nGENESIS_WAKE_TRIAL low gain=0.312500"):
+                with self.assertRaises(ValueError):
+                    LimbTrial.receipt(text.replace("-OutletSaved", "-OutletSaved"+control))
 
     def test_trial(self):
         delta = patch.patch()
