@@ -1,5 +1,6 @@
 """Check the sustained sprint on the filmed Windward walk, including the release."""
 import json
+import re
 from pathlib import Path
 import sys
 from FeelReport import observed
@@ -22,6 +23,14 @@ def check_lean(before,after):
     error=max(abs(r[i]-b[i]) for b,r in zip(old,new) for i in (*range(7),8,9,10,12,14,16,17,18))
     if error>.001:
         raise ValueError(f"Changed path, sway, inputs, pose or lens {error}")
+    if "-GazeCheckStop" not in after:
+        raise ValueError("Missing near-plane review")
+    corners=[(int(i),float(r),float(x),float(edge)) for i,r,x,edge in re.findall(
+        r"GAZE_STOP sample=(\d+) radius=([\d.]+) eye=([-\d.]+) edge=([-\d.]+)",after)]
+    if ([row[0] for row in corners]!=list(range(472,536)) or
+            any(abs(x-new[i][11])>.001 or not x<edge<r for i,r,x,edge in corners)):
+        raise ValueError("Missing stop or near plane outside the capsule at the stop")
+    margin=min(r-edge for i,r,x,edge in corners)
     dx=[r[11]-b[11] for b,r in zip(old,new)]
     dz=[r[13]-b[13] for b,r in zip(old,new)]
     dp=[r[7]-b[7] for b,r in zip(old,new)]
@@ -38,6 +47,7 @@ def check_lean(before,after):
     if any(pitch[i+1]<pitch[i]-.005 for i in range(peak,491)):
         raise ValueError("Repeated dip through landing and braking")
     return dict(world=base,path_error=error,before=prior,after=latest,contact=472,
+                flat_stop_clearance_cm=margin,
                 lean={i:[dx[i],dz[i],dp[i]] for i in (400,471,490,535)},
                 brake_forward=max(r[11] for r in new[484:504]),peak=peak,pitch=pitch[peak])
 

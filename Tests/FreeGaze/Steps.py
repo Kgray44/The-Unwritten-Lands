@@ -19,6 +19,8 @@ assert not inspect or mode=="full"
 quiet="-GazeNoSway" in args
 assert not quiet or mode=="natural"
 film = "-GazeFilm" in args
+check_stop = "-GazeCheckStop" in args
+assert not check_stop or (mode=="full" and not inspect)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
@@ -102,6 +104,21 @@ def tick(dt):
             assert abs(aim.pitch-pitch)<(2.41 if mode in ("natural","full") else .01)
             u.log(f"GAZE_CONTROL {frame} {pitch:.5f} {yaw:.5f}")
             assert abs(aim.roll)<.01
+            if check_stop and 472<=frame<=535:
+                # At this stop the runner travels on +X. A perpendicular
+                # wall just touching the front of the standing capsule is
+                # the tightest flat stop. Compare actual near-plane corners
+                # to that plane without adding a blocker to the video.
+                assert abs(yaw)<.001 and abs(speed.y)<.001 and speed.x>=0.
+                radius=pawn.capsule_component.get_scaled_capsule_radius()
+                width,height=pc.get_viewport_size()
+                assert radius>0. and width>0 and height>0
+                edges=[pc.deproject_screen_position_to_world(x,y)[0].x-pos.x
+                       for x in (0.,float(width-1)) for y in (0.,float(height-1))]
+                assert min(edges)>delta.x
+                u.log(f"GAZE_STOP sample={frame} radius={radius:.4f} "
+                      f"eye={delta.x:.5f} edge={max(edges):.5f}")
+                assert max(edges)<radius,(frame,delta,edges,radius)
             if quiet:
                 assert abs(aim.pitch-pitch)<.001
                 if 535<=frame<=625:
