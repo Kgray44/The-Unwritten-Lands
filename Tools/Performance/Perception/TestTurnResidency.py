@@ -41,15 +41,23 @@ class Cache(unittest.TestCase):
         self.assertEqual(result["models"][3]["refused"],4)
 
     def test_policy_follows_exact_source_set(self):
-        def response(meadow, header):
+        def response(meadow, header, work=M.WORK):
             return ("100644 blob fc2e79f14cbe90ddab78860a3c391dc46c8d35b2\tSource/UnwrittenLands/Island.cpp\n"
                     f"100644 blob {meadow}\tSource/UnwrittenLands/Meadow.cpp\n"
-                    f"100644 blob {header}\tSource/UnwrittenLands/Performance/Perception/MeadowResidency.h\n").encode()
-        old, current, long = M.STRATEGIES
+                    f"100644 blob {header}\tSource/UnwrittenLands/Performance/Perception/MeadowResidency.h\n"
+                    f"100644 blob {work[0]}\tSource/UnwrittenLands/Performance/Perception/TurnWork.h\n"
+                    f"100644 blob {work[1]}\tSource/UnwrittenLands/Performance/Perception/TurnWorkUE.h\n").encode()
+        old, current, long, cold = M.STRATEGIES
         with patch.object(M.subprocess,"check_output") as git:
             for pair,ttl in ((old,6500000),(current,6500000),(long,11000000)):
                 git.return_value = response(*pair)
-                self.assertEqual(M.policy("a"*40),ttl)
+                self.assertEqual(M.policy("a"*40),(ttl,False))
+            git.return_value = response(*cold,work=M.COLD_WORK)
+            self.assertEqual(M.policy("a"*40),(11_000_000,True))
+            for pair,work in ((cold,M.WORK),(current,M.COLD_WORK),(cold,(M.WORK[0],M.COLD_WORK[1]))):
+                git.return_value = response(*pair,work=work)
+                with self.assertRaises(ValueError):
+                    M.policy("a"*40)
             git.return_value = response(old[0],long[1])
             for rev in ("a"*40,"--unknown","7"*39):
                 with self.assertRaises(ValueError):
