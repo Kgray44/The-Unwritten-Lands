@@ -292,7 +292,7 @@ private:
     FieldKit::RingMeter AssistMeter;
     double AssistCm=0.;
     FVector AssistOrigin=FVector::ZeroVector,AssistDirection=FVector::ZeroVector;
-    double CentreSurface(AHorizonController& PC) const;
+    double CentreSurface(AHorizonController& PC,double* FlowerCm=nullptr) const;
     FieldKit::Optics::Correction RingAssist(AHorizonController& PC,double Now);
     double PortraitDepth(AHorizonController& PC,const FVector& Direction,double Limit) const;
     bool ClearSubject(AHorizonController& PC,const FVector& Centre) const;

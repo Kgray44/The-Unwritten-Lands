@@ -377,8 +377,9 @@ TOptional<FVector2D> UFieldCamera::PresentedMark(AHorizonController& PC,int32 W,
 
 // Zero means the subject is too close. A miss uses a sentinel beyond
 // the lens range. Neither is a distance to suggest in manual focus.
-double UFieldCamera::CentreSurface(AHorizonController& PC) const
+double UFieldCamera::CentreSurface(AHorizonController& PC,double* FlowerCm) const
 {
+    if (FlowerCm) *FlowerCm=0.;
     const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
     const FVector Ray=View.Rotation.Vector();
     FHitResult Hit;
@@ -393,9 +394,10 @@ double UFieldCamera::CentreSurface(AHorizonController& PC) const
         const auto* Stand=GetWorld()->GetSubsystem<ULivingLandscape>();
         const double Depth=FieldKit::FocusBloom(Stand,View.Location,Ray,Surface);
 #if WITH_EDITOR
-        if (Depth<Surface && FParse::Param(FCommandLine::Get(),TEXT("FieldBloom")))
+        if (!FlowerCm && Depth<Surface && FParse::Param(FCommandLine::Get(),TEXT("FieldBloom")))
             UE_LOG(LogTemp,Display,TEXT("FIELD_BLOOM cm=%.4f surface=%.4f manual=%d"),Depth,Surface,int(ManualFocus));
 #endif
+        if (FlowerCm && Depth<Surface) *FlowerCm=Depth;
         return Depth;
     }
 #endif

@@ -2,6 +2,9 @@
 // Input.-key flushes other held keys, which changes modifier chords.
 #if WITH_EDITOR
 #include "../FieldCamera.h"
+#if __has_include("../../Landscape/LivingLandscape.h")
+#include "../../Landscape/LivingLandscape.h"
+#endif
 #include "../../Horizon.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -15,6 +18,11 @@
 
 namespace FieldKeyTest
 {
+#if __has_include("../../Landscape/LivingLandscape.h")
+static TAutoConsoleVariable<int32> BloomSupport(TEXT("FieldCamera.BloomSupport"),
+    int32(FieldKit::HasBloomDepth<ULivingLandscape,FVector>),
+    TEXT("Private editor test for the optional landscape depth query"),ECVF_ReadOnly);
+#endif
 static void Send(const TArray<FString>& Args,UWorld* World)
 {
     if (!World || World->WorldType!=EWorldType::PIE || Args.Num()!=1 ||

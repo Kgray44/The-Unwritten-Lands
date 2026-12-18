@@ -681,6 +681,13 @@ void UFieldCamera::RecordView(AHorizonController& PC)
         View.Location.ContainsNaN() || View.Rotation.ContainsNaN()) return;
     DraftBracket=PresentedMark(PC,OutputSize.X,OutputSize.Y);
 #if WITH_EDITOR
+    if (FParse::Param(FCommandLine::Get(),TEXT("FieldBloom")) && GetWorld()->WorldType==EWorldType::PIE &&
+        FParse::Param(FCommandLine::Get(),TEXT("unattended")))
+    {
+        double HeadDepth=0.;
+        CentreSurface(PC,&HeadDepth);
+        UE_LOG(LogTemp,Display,TEXT("FIELD_STEM_SHUTTER cm=%.4f manual=%d"),HeadDepth,int(ManualFocus));
+    }
     if (DraftBracket.IsSet() && FParse::Param(FCommandLine::Get(),TEXT("FieldFlock")))
         UE_LOG(LogTemp,Display,TEXT("FIELD_PRESENTED id=%u u=%.7f v=%.7f"),TrackedId,DraftBracket->X,DraftBracket->Y);
 #endif

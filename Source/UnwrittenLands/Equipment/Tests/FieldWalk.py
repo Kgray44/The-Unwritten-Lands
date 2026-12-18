@@ -119,6 +119,7 @@ def route(world,pc,pawn,kit):
         import math
         assert {"-FieldEvidence","-FreeGaze","-FieldEdges"}<=set(args)
         assert pc.local_walk_state().solo
+        assert u.SystemLibrary.get_console_variable_int_value("FieldCamera.BloomSupport")==1, "No landscape depth provider"
         station,=[a.split("=",1)[1] for a in args if a.startswith("-FieldStation=")]
         x,y,tx,ty,tz=map(float,station.split(","))
         assert all(math.isfinite(v) for v in (x,y,tx,ty,tz))

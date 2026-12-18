@@ -29,12 +29,14 @@ def readings(log):
         assert manual==str(int(i==2)) and 30.<=float(head)<=500. and float(head)<float(surface)
         assert abs(float(head)-expected)<2.
         label,shot=part.split("FIELD_LENS mm=")
+        live,=re.findall(r"FIELD_STEM_SHUTTER cm=([\d.]+) manual=(\d)",label)
+        assert live[1]==manual and 30.<=float(live[0])<=500. and abs(float(live[0])-float(head))<.2
         capture=shot.split("FIELD_PRINT ok=1",1)[0]
         lens=re.match(r"([\d.]+) horizontal=([\d.]+) focusCm=([\d.]+) f=4\.00 bias=0\.00 kelvin=0",capture)
         assert lens and float(lens[1])==(125. if i else 50.)
         assert abs(float(lens[2])-(16.39 if i else 39.60))<.02
-        target=expected*1.4 if i==2 else float(head)
-        assert abs(float(lens[3])-target)<(2. if i==2 else .2)
+        target=float(live[0])*(1.4 if i==2 else 1.)
+        assert abs(float(lens[3])-target)<.2
         pose,=re.findall(r"GENESIS_PHOTO position=(.+) fov=",capture)
         poses.add(pose)
         guide,=re.findall(r'Tracing Screenshot "(ScreenShot\d+)" taken with size:',label)
