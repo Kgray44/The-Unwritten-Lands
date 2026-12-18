@@ -8,6 +8,60 @@ using namespace FreeGaze;
 
 int main()
 {
+    for (int Hz : {24,30,60,90,120,165})
+    {
+        // A camera already travelling at sprint speed must decelerate
+        // through a stop without a velocity cut, rebound or moving aim.
+        const double Dt=1./Hz;
+        FFollowAxis Follow;
+        double Error=0.;
+        for (int I=0; I<Hz; ++I) Error=Follow.Advance(Error,760.*Dt,22.,Dt,48.);
+        assert(std::abs(Error+760./22.)<.001 && std::abs(Follow.Velocity-760.)<.01);
+        const double Peak=Error;
+        auto Ahead=Follow;
+        const double Tenth=Ahead.Advance(Peak,0.,22.,.1,48.);
+        assert(Tenth<-.8 && Tenth>-1.6);
+        for (int I=0; I<Hz; ++I)
+        {
+            const double Before=Error;
+            Error=Follow.Advance(Error,0.,22.,Dt,48.);
+            assert(Error>=Before && Error<=0.);
+        }
+        assert(std::abs(Error)<.001);
+        assert(Follow.Advance(20.,32.,0.,Dt,48.)==0. && Follow.Velocity==0.);
+        assert(Follow.Advance(-15.,0.,10.,.7,48.)==0. && Follow.Velocity==0.);
+        // Hold every channel but one at zero. Drive each speed with a
+        // moving pose and repeat with constant support on wet ground.
+        FEyeMotion WalkOnly,RunOnly,SwayOnly,AccelOnly,Wet,Dry;
+        double Stop=0.,WalkLift=0.,RunLift=0.,Foot=0.;
+        for (int I=0; I<4*Hz; ++I)
+        {
+            const double Speed=I<Hz ? 430. : I<2*Hz ? 760. : 0.;
+            const bool Left=(I*4/Hz)%2;
+            const FGaitPose Pose{Left ? 91. : 95.,Left ? 9. : 24.,Left ? 24. : 9.};
+            auto Feed=[&](FEyeMotion& Eye,double Walk,FStepContext Input) {
+                return Eye.Sample(Dt,Speed,0.,true,false,Walk,0.,0.,Pose,Speed,0.,0.,Input);
+            };
+            const double A=Feed(WalkOnly,1.,{0.,0.,0.});
+            const double B=Feed(RunOnly,0.,{1.,0.,0.});
+            if (Speed==760.) { assert(A==0.); RunLift=std::max(RunLift,std::abs(B)); }
+            if (Speed==430.) { assert(B==0.); WalkLift=std::max(WalkLift,std::abs(A)); }
+            assert(Feed(SwayOnly,0.,{0.,1.,0.,0.,1.})==0.);
+            Foot=std::max(Foot,std::abs(SwayOnly.Sway(1.)));
+            assert(SwayOnly.DriftX==0. && SwayOnly.Nod(0.)==0.);
+            assert(RunOnly.Sway(0.)==0. && WalkOnly.DriftX==0.);
+            Feed(AccelOnly,0.,{0.,0.,1.});
+            if (!Speed) Stop=std::max(Stop,AccelOnly.DriftX);
+            Feed(Dry,1.,{1.,1.,1.,.28,0.,0.,false});
+            Feed(Wet,1.,{1.,1.,1.,.28,0.,0.,true});
+            if (I==Hz-1) assert(Wet.Ford>.99 && Wet.Grade>.27 && Wet.AirDemand>Dry.AirDemand);
+        }
+        assert(WalkLift>.6 && RunLift>.6 && Stop>2. && Foot>1.);
+        assert(std::abs(AccelOnly.DriftX)<.001 && std::abs(Wet.Rock)<.001);
+        assert(std::abs(SwayOnly.Balance)<.001 && std::abs(Wet.PitchBias)<.001);
+        std::printf("%d Hz catch %.3f, walk %.3f, run %.3f, brake %.3f, sway %.3f cm\n",
+                    Hz,Tenth,WalkLift,RunLift,Stop,Foot);
+    }
     for (double Sign : {-1.,1.})
     {
         double Pitch=LimitOrbitPitch(75.*Sign,145.*Sign);
@@ -300,7 +354,9 @@ int main()
             {&Options::Shoulder,-55,55},{&Options::BlendMs,0,1000},{&Options::Response,0,2},
             {&Options::BobPercent,0,100},{&Options::SprintFov,0,4},{&Options::AnticipationCm,0,60},
             {&Options::EyeDegrees,65,110},{&Options::BreathPercent,0,100},{&Options::LandingPercent,0,100},
-            {&Options::PivotCm,0,65},{&Options::Vertical,0,2},{&Options::Recovery,0,2},{&Options::Recenter,0,2}
+            {&Options::PivotCm,0,65},{&Options::Vertical,0,2},{&Options::Recovery,0,2},{&Options::Recenter,0,2},
+            {&Options::RunPercent,0,100},{&Options::SwayPercent,0,100},
+            {&Options::AccelPercent,0,100},{&Options::RotationPercent,0,100}
         };
         for (const auto& R : Fields)
         {
@@ -654,18 +710,24 @@ int main()
         assert(std::abs(Return-ReturnAngle(ReturnAngle(180.,.5),.5))<1.e-8);
         Eye={};
         Clock=0.;
-        double MaxBreath=0.;
+        double MaxBreath=0., PriorAir=0., PeakTime=0., Lowest=0.;
         while (Clock<4.4)
         {
             const double Dt=std::min(Step(),4.4-Clock);
             Clock+=Dt;
             const double B=Eye.Sample(Dt,0.,-140.,true,false,0.,1.,1.);
-            const double Phase=Clock*6.283185307179586/4.4;
-            assert(std::abs(B)<=1.30 && std::abs(B-1.12*std::sin(Phase)-.18*std::sin(2.*Phase+.4))<1.e-9);
+            // One smooth chest excursion per resting breath. Asymmetric
+            // timing, no cusp at either end and no second peak.
+            assert(std::abs(B)<=1.120001 && std::abs(B-PriorAir)<=2.02*Dt+1.e-8);
+            if (Clock<.836 || Clock-Dt>3.564) assert(B>=PriorAir-1.e-8);
+            if (Clock-Dt>.836 && Clock<3.564) assert(B<=PriorAir+1.e-8);
+            Lowest=std::min(Lowest,B);
+            if (B>MaxBreath) PeakTime=Clock;
+            PriorAir=B;
             assert(std::abs(Eye.Nod(0.)-.295*B)<1.e-9);
             MaxBreath=std::max(MaxBreath,B);
         }
-        assert(MaxBreath>1.10);
+        assert(MaxBreath>1.10 && Lowest<-1.10 && std::abs(PeakTime-.836)<.13 && std::abs(PriorAir)<1.e-8);
         for (int I=0; I<400; ++I)
             assert(std::abs(Eye.Sample(Step(),760.,0.,true,false,1.,1.,1.))<=.8);
         assert(Eye.Sample(.02,760.,0.,true,false,0.,0.,0.)==0.);

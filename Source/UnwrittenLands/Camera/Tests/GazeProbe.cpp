@@ -56,16 +56,27 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
             Profile->Options.Encode()!=FWayfinderOptions{}.Encode()) return false;
         if (Camera.HeadMotion!=.75f || Camera.Breathing!=.5f || Camera.Landing!=.75f ||
             Camera.EyeFov!=0.f) return false;
+        UE_LOG(LogTemp,Display,TEXT("GAZE_STRIDE v8 profile=%s"),*Step);
+        if (Step==TEXT("natural") && FParse::Param(FCommandLine::Get(),TEXT("GazeNoSway")))
+        {
+            auto Tuning=Profile->Options.Gaze;
+            Tuning.SwayPercent=Tuning.AccelPercent=Tuning.RotationPercent=0;
+            return Camera.ApplyOptions(Tuning);
+        }
+        if (Step==TEXT("trail"))
+            UE_LOG(LogTemp,Display,TEXT("GAZE_HUMAN_FOLLOW enabled"));
         if (Step==TEXT("natural") || Step==TEXT("trail")) return true;
         if (Step==TEXT("rigid")) { Camera.bProbeFixedShoulder=true; return true; }
         if (Step==TEXT("full"))
         {
             auto Tuning=Profile->Options.Gaze;
             Tuning.BobPercent=Tuning.BreathPercent=Tuning.LandingPercent=100;
+            Tuning.RunPercent=Tuning.SwayPercent=Tuning.AccelPercent=100;
             return Camera.ApplyOptions(Tuning);
         }
         auto Still = Profile->Options.Gaze;
         Still.BobPercent = Still.BreathPercent = Still.LandingPercent = 0;
+        Still.RunPercent=Still.SwayPercent=Still.AccelPercent=Still.RotationPercent=0;
         return Camera.ApplyOptions(Still);
     }
     if (Step==TEXT("motion") || Step==TEXT("reduce") || Step==TEXT("resume"))
@@ -77,6 +88,7 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         // Fitted solo PIE only. Leave the player's saved profile untouched.
         FreeGaze::FCameraOptions Tuning;
         Tuning.BobPercent = Tuning.BreathPercent = Tuning.LandingPercent = 100;
+        Tuning.RunPercent=Tuning.SwayPercent=Tuning.AccelPercent=100;
         Tuning.EyeDegrees = 76;
         Tuning.SprintFov = 4;
         if (!Camera.ApplyOptions(Tuning)) return false;
@@ -129,7 +141,8 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         auto& Files = IFileManager::Get();
         if (Step==TEXT("draft"))
         {
-            if (Files.FileExists(*(Profile->Directory()/TEXT("Interface.v7.txt"))) ||
+            if (Files.FileExists(*(Profile->Directory()/TEXT("Interface.v8.txt"))) ||
+                Files.FileExists(*(Profile->Directory()/TEXT("Interface.v7.txt"))) ||
                 Files.FileExists(*(Profile->Directory()/TEXT("Interface.v6.txt"))) ||
                 Files.FileExists(*(Profile->Directory()/TEXT("Interface.v5.txt"))) ||
                 Files.FileExists(*(Profile->Directory()/TEXT("Interface.txt"))) ||

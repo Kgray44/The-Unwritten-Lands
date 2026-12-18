@@ -58,12 +58,20 @@ bool FWayfinderPreferencesTest::RunTest(const FString&)
         TestEqual(TEXT("v5 inherits landing"),Decoded.Gaze.LandingPercent,75);
         const FString Still = V5.Replace(TEXT("/5 "),TEXT("/7 ")) + TEXT(" 22 400 1 0 0 0 0 0 0 38 1 1 1");
         TestTrue(TEXT("Read intentional stillness"),FWayfinderOptions::Decode(Still,Decoded));
-        TestEqual(TEXT("Keep disabled motion"),Decoded.Encode(),Still);
+        const FString V8=V7.Replace(TEXT("/7 "),TEXT("/8 "))+TEXT(" 25 25 25 100");
+        TestEqual(TEXT("Keep disabled motion"),Decoded.Encode(),
+            Still.Replace(TEXT("/7 "),TEXT("/8 "))+TEXT(" 0 0 0 100"));
         TestTrue(TEXT("Read earlier trial"),FWayfinderOptions::Decode(V6,Decoded));
-        TestEqual(TEXT("Carry shared follow and keep natural recenter"),Decoded.Encode(),V7);
+        TestEqual(TEXT("Carry shared follow and keep natural recenter"),Decoded.Encode(),V8);
         TestTrue(TEXT("Read split responses"),FWayfinderOptions::Decode(V7,Decoded));
         TestFalse(TEXT("Reject invalid recenter"),FWayfinderOptions::Decode(V7.LeftChop(1)+TEXT("3"),Decoded));
-        TestEqual(TEXT("Preserve camera on failure"),Decoded.Encode(),V7);
+        TestEqual(TEXT("Preserve camera on failure"),Decoded.Encode(),V8);
+        const FString Split=V7.Replace(TEXT("/7 "),TEXT("/8 "))+TEXT(" 75 0 25 50");
+        TestTrue(TEXT("Independent movement settings"),FWayfinderOptions::Decode(Split,Decoded));
+        TestEqual(TEXT("Round trip each intensity"),Decoded.Encode(),Split);
+        TestFalse(TEXT("Reject above maximum"),FWayfinderOptions::Decode(Split.LeftChop(2)+TEXT("101"),Decoded));
+        TestFalse(TEXT("Reject negative motion"),FWayfinderOptions::Decode(Split.LeftChop(2)+TEXT("-1"),Decoded));
+        TestEqual(TEXT("Failure leaves applied channels intact"),Decoded.Encode(),Split);
     }
     else
     {
@@ -72,7 +80,7 @@ bool FWayfinderPreferencesTest::RunTest(const FString&)
         TestEqual(TEXT("Stock writes v5"),Decoded.Encode(),V5);
     }
     const auto Valid = Decoded.Encode();
-    const auto Future = Valid.Replace(FWayfinderOptions::GazeTrial() ? TEXT("/7 ") : TEXT("/5 "),TEXT("/999 "));
+    const auto Future = Valid.Replace(FWayfinderOptions::GazeTrial() ? TEXT("/8 ") : TEXT("/5 "),TEXT("/999 "));
     for (const FString& Invalid : { Future,
         Valid.Replace(TEXT(" 1 0 85"),TEXT(" 1 0 64")), Valid.Replace(TEXT(" 150 "),TEXT(" 201 ")),
         Valid.Replace(TEXT(" 20 "),TEXT(" 41 ")), Valid.Replace(TEXT(" 80 70 "),TEXT(" -5 70 ")) })

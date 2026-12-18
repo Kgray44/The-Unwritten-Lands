@@ -11,6 +11,10 @@ struct FCameraOptions
     int EyeDegrees = 0, BreathPercent = 50, LandingPercent = 75, PivotCm = 38;
     int Vertical = 1, Recovery = 1, Recenter = 1;
 
+    // Ordered as Wayfinder v8. Older profiles split the walking strength
+    // into the three channels it previously controlled.
+    int RunPercent = 75, SwayPercent = 75, AccelPercent = 75, RotationPercent = 100;
+
     constexpr bool Valid() const
     {
         auto Between = [](int N, int Min, int Max){ return N>=Min && N<=Max; };
@@ -19,7 +23,9 @@ struct FCameraOptions
             Between(AnticipationCm,0,60) && (EyeDegrees==0 || Between(EyeDegrees,65,110)) &&
             Between(BreathPercent,0,100) && Between(LandingPercent,0,100) &&
             Between(PivotCm,0,65) && Between(Vertical,0,2) &&
-            Between(Recovery,0,2) && Between(Recenter,0,2);
+            Between(Recovery,0,2) && Between(Recenter,0,2) &&
+            Between(RunPercent,0,100) && Between(SwayPercent,0,100) &&
+            Between(AccelPercent,0,100) && Between(RotationPercent,0,100);
     }
 
     constexpr float FollowRate() const { return Response==0 ? 0.f : Response==1 ? 22.f : 16.f; }

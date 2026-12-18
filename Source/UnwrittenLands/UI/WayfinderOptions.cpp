@@ -139,10 +139,36 @@ void SWayfinderMenu::OptionsPage()
             Show(Page,Focus);
         });
     }
+    else if (GazePage==4 && FWayfinderOptions::GazeTrial())
+    {
+        Title=TEXT("Stride and balance");
+        Detail=TEXT("Running includes sprinting. Set head pitch to 0% to keep the horizon steady.");
+        const auto Motion=[this](const TCHAR* Label, int FreeGaze::FCameraOptions::*Field)
+        {
+            Choice(Label,[this,Field](int32 D){
+                auto& Value=Draft.Gaze.*Field;
+                Value=Cycle<int32>({0,25,50,75,100},Value,D);
+                Show(Page,Focus);
+            },FString::Printf(TEXT("%d%%"),Draft.Gaze.*Field));
+        };
+        Motion(TEXT("Running motion"),&FreeGaze::FCameraOptions::RunPercent);
+        Motion(TEXT("Side sway"),&FreeGaze::FCameraOptions::SwayPercent);
+        Motion(TEXT("Acceleration and braking"),&FreeGaze::FCameraOptions::AccelPercent);
+        Motion(TEXT("Head pitch"),&FreeGaze::FCameraOptions::RotationPercent);
+        Add(TEXT("Back to First person"),[this]{ Back(); });
+        Add(TEXT("Reset stride and balance"),[this]{
+            const FreeGaze::FCameraOptions Defaults;
+            Draft.Gaze.RunPercent=Defaults.RunPercent;
+            Draft.Gaze.SwayPercent=Defaults.SwayPercent;
+            Draft.Gaze.AccelPercent=Defaults.AccelPercent;
+            Draft.Gaze.RotationPercent=Defaults.RotationPercent;
+            Show(Page,Focus);
+        });
+    }
     else if (GazePage==2 && FWayfinderOptions::GazeTrial())
     {
         Title=TEXT("First person");
-        Detail=TEXT("Walking follows your steps. Raising the camera steadies the view.");
+        Detail=TEXT("Adjust walking, breathing and landing here. Stride and balance controls running and sway.");
         Choice(TEXT("Field of view"), [this](int32 D){
             Draft.Gaze.EyeDegrees=Cycle<int32>({0,65,70,75,80,85,90,95,100,105,110},Draft.Gaze.EyeDegrees,D);
             Show(Page,Focus);
@@ -159,6 +185,7 @@ void SWayfinderMenu::OptionsPage()
             Draft.Gaze.LandingPercent=Cycle<int32>({0,25,50,75,100},Draft.Gaze.LandingPercent,D);
             Show(Page,Focus);
         },FString::Printf(TEXT("%d%%"),Draft.Gaze.LandingPercent));
+        Add(TEXT("Stride and balance"),[this]{ ResponseRow=Focus; GazePage=4; Show(Page,0); });
         Add(TEXT("Back to Camera"),[this]{ Back(); });
         Add(TEXT("Reset first person"),[this]{
             const FreeGaze::FCameraOptions DefaultEye;
@@ -166,6 +193,10 @@ void SWayfinderMenu::OptionsPage()
             Draft.Gaze.BobPercent=DefaultEye.BobPercent;
             Draft.Gaze.BreathPercent=DefaultEye.BreathPercent;
             Draft.Gaze.LandingPercent=DefaultEye.LandingPercent;
+            Draft.Gaze.RunPercent=DefaultEye.RunPercent;
+            Draft.Gaze.SwayPercent=DefaultEye.SwayPercent;
+            Draft.Gaze.AccelPercent=DefaultEye.AccelPercent;
+            Draft.Gaze.RotationPercent=DefaultEye.RotationPercent;
             Show(Page,Focus);
         });
     }

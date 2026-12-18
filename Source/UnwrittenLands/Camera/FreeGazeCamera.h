@@ -136,6 +136,14 @@ public:
     float Breathing = .5f;
     UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="1"))
     float Landing = .75f;
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="1"))
+    float RunMotion = .75f;
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="1"))
+    float LateralSway = .75f;
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="1"))
+    float AccelerationMotion = .75f;
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="1"))
+    float PitchMotion = 1.f;
     // Zero inherits Wayfinder. Explicit values use 65 to 110 degrees.
     UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="110"))
     float EyeFov = 0.f;
@@ -160,6 +168,7 @@ private:
     FreeGaze::FBlend Blend, Raise;
     FVector ThirdSocket = FVector::ZeroVector;
     FVector Ahead = FVector::ZeroVector;
+    FreeGaze::FFollowAxis TravelX, TravelY, ShoulderFollow, DistanceFollow;
     FreeGaze::FEyeMotion EyeMotion;
     FreeGaze::FShoulderMotion ShoulderMotion;
     FRotator PreviousAim = FRotator::ZeroRotator;
@@ -171,7 +180,7 @@ private:
     bool bProjectionDirty = true;
     FVector Previous = FVector::ZeroVector, Offset = FVector::ZeroVector;
     FRotator Orbit = FRotator::ZeroRotator;
-    double Distance = 0.;
+    double Distance = 0., FramedShoulder = 22.;
     bool bHeld = false;
     bool bReset = true;
     bool bRelocated = false, bHorizontalFace = false;
