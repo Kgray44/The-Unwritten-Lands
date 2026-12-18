@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 import sys
 
-from . import TurnClock, TurnReceipt as R, TurnSurvey as T
+from . import TurnClock, TurnReceipt as R, TurnResidency, TurnSurvey as T
 from .TurnWork import tick_at
 
 
@@ -42,7 +42,19 @@ def acquire(arm, text, record, revision):
     if native:
         clock = TurnClock.witness(text, native, events[0]["game_s"])
         require(clock["extra_editor_frames"] == sum(parsed.get("extra_editor_frames", [])))
-    return dict(arm=arm, controls=controls(text), report=parsed, samples=samples, clock=clock,
+    options = controls(text)
+    storage = set(options).intersection({"-meadowstock","-meadowreuse"})
+    require(len(storage) <= 1 and (not storage or native))
+    mode = next(iter(storage),"").removeprefix("-meadow") or "implicit"
+    reports = None
+    if mode == "reuse":
+        require(record["owner"] == "core" and "reuse" in parsed)
+        reports = TurnResidency.status(text, [row for _,row in native])
+    else:
+        require("GENESIS_REUSE" not in text.upper() and "reuse" not in parsed)
+    model = TurnResidency.study([row for _,row in native],events[0]["game_s"],reports) if native else None
+    return dict(arm=arm, controls=[o for o in options if o not in storage], storage=mode,
+                retention=model, report=parsed, samples=samples, clock=clock,
                 start=events[0].get("game_s"), digest=events[5].get("populations_sha256"),
                 native=[row for _,row in native])
 
@@ -120,6 +132,10 @@ def compare(a, b, owner):
     require(a["controls"] == b["controls"])
     flags = zip(ARMS[a["arm"]], ARMS[b["arm"]], strict=True)
     changes = sum(i != j for i,j in flags)
+    storage_change = a["storage"] != b["storage"]
+    if storage_change:
+        require(owner == "core" and not changes and {a["storage"],b["storage"]} == {"stock","reuse"})
+        changes = 1
     # Proof and demand are mutually exclusive observers of the same native
     # stream. A comparison can locate drift but cannot attribute it to either.
     require(changes <= 1 or {a["arm"], b["arm"]} == {"proof","demand"})
@@ -150,6 +166,8 @@ def compare(a, b, owner):
                 same_bounds_summary=same_bounds, path=path, native=native, schedule_drift=drift,
                 changed_switches=changes, isolated_switch=changes == 1,
                 reference_clock=a["clock"], candidate_clock=b["clock"],
+                reference_storage=a["storage"], candidate_storage=b["storage"],
+                reference_retention=a["retention"], candidate_retention=b["retention"],
                 observations_match=matched, timing_qualified=False, cross_run_transform_equality=None,
                 visual_equivalence=None, saved_ms=None)
 
