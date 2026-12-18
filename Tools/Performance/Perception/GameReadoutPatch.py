@@ -61,6 +61,12 @@ TRACKING = SOLO | {
 # No earlier camera was reviewed with this cache configuration.
 CACHE = SRC+"Performance/Perception/MeadowResidency.h"
 SPRINT = TRACKING | {CACHE: "ebd4d81c4f2ef1817849e859db7a9a0cba8568b7"}
+# 092 changed the proof emitter, counters and placement function together.
+COLD = SPRINT | {
+    SRC+"Meadow.cpp": "1aaaa8a61b91a8577496c74735656b1a295c2611",
+    SRC+"Performance/Perception/TurnWork.h": "36250699edcd6bb7a86d2207a81b481c5abde964",
+    SRC+"Performance/Perception/TurnWorkUE.h": "b7b71a5ecb9bef19d1d495d54969ae25db8dddfa",
+}
 
 
 def generate(source):
@@ -150,7 +156,10 @@ def verified(root=ROOT):
         if header == SOLO[SRC+"Horizon.h"]:
             verify_water((bounded(root/(SRC+name))[1] for name in WATER_INPUTS), corrected=True)
             camera = SRC+"Camera/FreeGazeCamera.cpp"
-            if bounded(root/CACHE)[1] == SPRINT[CACHE]:
+            meadow = SRC+"Meadow.cpp"
+            if bounded(root/meadow)[1] == COLD[meadow]:
+                expected = COLD
+            elif bounded(root/CACHE)[1] == SPRINT[CACHE]:
                 expected = SPRINT
             else:
                 expected = TRACKING if bounded(root/camera)[1] == TRACKING[camera] else SOLO
