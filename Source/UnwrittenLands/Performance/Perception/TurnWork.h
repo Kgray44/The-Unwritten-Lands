@@ -56,21 +56,21 @@ struct FTurnWork final
         Clock.Generating(Now);
         Mark=Now;
     }
-    void Placed(double Now, int X, int Y, unsigned Count, unsigned Capacity,
+    void Placed(double Now, int X, int Y, unsigned InstanceCount, unsigned Capacity,
                 std::uint64_t Bytes, unsigned Stride)
     {
-        Clock.Placed(Now,Count);
+        Clock.Placed(Now,InstanceCount);
         const auto Id=Key(X,Y);
-        if (!Id || Added>=Additions.size() || Count>1440 || Capacity<144 ||
-            Capacity<Count || Capacity>4096 || !Stride || Stride>256 ||
+        if (!Id || Added>=Additions.size() || InstanceCount>1440 || Capacity<144 ||
+            Capacity<InstanceCount || Capacity>4096 || !Stride || Stride>256 ||
             Bytes!=std::uint64_t(Capacity)*Stride) { Valid=false; return; }
-        Additions[Added++]={Id,Count,Capacity,0,Bytes,(Now-Mark)*1.e6,0};
+        Additions[Added++]={Id,InstanceCount,Capacity,0,Bytes,(Now-Mark)*1.e6,0};
     }
-    void Submitted(double Now, unsigned Count, std::uint64_t Bytes, unsigned Stride)
+    void Submitted(double Now, unsigned InstanceCount, std::uint64_t Bytes, unsigned Stride)
     {
         Clock.Submitted(Now);
-        if (!Added || !Count || Additions[Added-1].Count!=Count || !Stride || Stride>256 ||
-            Bytes<std::uint64_t(Count)*Stride || Bytes%Stride || Bytes>4096u*Stride)
+        if (!Added || !InstanceCount || Additions[Added-1].Count!=InstanceCount || !Stride || Stride>256 ||
+            Bytes<std::uint64_t(InstanceCount)*Stride || Bytes%Stride || Bytes>4096u*Stride)
         {
             Valid=false;
             return;
