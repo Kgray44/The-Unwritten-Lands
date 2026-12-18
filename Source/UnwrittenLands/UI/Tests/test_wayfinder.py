@@ -83,12 +83,13 @@ class InputTests(unittest.TestCase):
                  25, 8, 25, 25, -1, -1, -1, -1]
         lines = ["LogLoad: Game class is 'HorizonMode'"]
         for step, page in enumerate(pages):
-            focus = -1 if page in (-1, 23) else int(step in (21, 23, 24))
+            focus = -1 if page in (-1, 23) else int(step in (23, 24))
             keyboard = int(page != -1 and step != 22)
             lines.append(f"WAYFINDER step={step} page={page} focus={focus} keyboard={keyboard} cursor={int(page != -1)} pause=0")
         source = "\n".join(lines + ["WAYFINDER keyboard return verified", "WAYFINDER PASS optics and journal", "LogExit: Exiting."])
         self.assertTrue(audit.check_input(source, "optics", "optics and journal", require_focus=True))
         for old, new in (
+            ("step=21 page=25 focus=0", "step=21 page=25 focus=1"),
             ("step=23 page=25 focus=1", "step=23 page=25 focus=0"),
             ("step=22 page=8", "step=22 page=7"),
             ("step=24 page=25", "step=24 page=7"),
@@ -179,9 +180,12 @@ class FileTests(unittest.TestCase):
         copy = exports / (first.stem + "-A9B8C7D6.png")
         copy.write_bytes(first.read_bytes())
         row = f"WAYFINDER PHOTO hashMs=0.125\nWAYFINDER PHOTO bytes={first.stat().st_size} readMs=1.0 decodeTextureMs=1.1 matchMs=0.2 totalMs=2.3\n"
-        trace = row * 7 + "WAYFINDER PHOTO cycles=3 elapsedMs=7.8 quitAfterExport=1\nWAYFINDER PHOTO exportSaved=1\n"
+        restored = "WAYFINDER composition restored after note cancel\n"
+        fresh = "WAYFINDER fresh composition defaults\n"
+        trace = restored + row + fresh + row * 6 + "WAYFINDER PHOTO cycles=3 elapsedMs=7.8 quitAfterExport=1\nWAYFINDER PHOTO exportSaved=1\n"
         self.assertEqual(verify(trace, self.profile)[0], 7.8)
-        for bad in (trace[len(row):], trace.replace("exportSaved=1", "exportSaved=0"), trace.replace("0.125", "0.5")):
+        for bad in (trace.replace(row, "", 1), trace.replace(restored, ""), trace.replace(fresh, ""),
+                    trace.replace("exportSaved=1", "exportSaved=0"), trace.replace("0.125", "0.5")):
             with self.assertRaises(ValueError):
                 verify(bad, self.profile)
         copy.write_bytes(second.read_bytes())

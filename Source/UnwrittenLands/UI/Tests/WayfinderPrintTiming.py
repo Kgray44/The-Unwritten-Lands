@@ -8,6 +8,9 @@ from WayfinderWalkAudit import pixels
 
 
 def verify(source, profile):
+    markers = ("WAYFINDER composition restored after note cancel", "WAYFINDER fresh composition defaults")
+    if any(source.count(token) != 1 for token in markers) or source.index(markers[0]) >= source.index(markers[1]):
+        raise ValueError("Missing or out-of-order lens composition checks.")
     rows = re.findall(r"WAYFINDER PHOTO bytes=(\d+) readMs=([\d.]+) decodeTextureMs=([\d.]+) matchMs=([\d.]+) totalMs=([\d.]+)$", source, re.M)
     hashes = re.findall(r"WAYFINDER PHOTO hashMs=([\d.]+)$", source, re.M)
     rapid = re.findall(r"WAYFINDER PHOTO cycles=3 elapsedMs=([\d.]+) quitAfterExport=1$", source, re.M)

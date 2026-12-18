@@ -1265,11 +1265,22 @@ bool AWayfinderHUD::ReviewStep(float)
             ReviewAt = Now + 2.;
             break;
         case 4:
+        {
+            if (!Go(TEXT("Frame the scene")) || !At(EFieldPage::Frame)) return Fail();
+            Key(EKeys::Right);
+            Key(EKeys::Up);
+            Key(EKeys::Escape);
             if (!Go(TEXT("Add to field notes")) || !Focused(EFieldPage::Write, TEXT("Edit text"))) return Fail();
+            if (!Session->Lens.IsValid() || Session->Lens->Photographing) return Fail();
             Key(EKeys::Escape);
             if (!Focused(EFieldPage::Lens, TEXT("Add to field notes"))) return Fail();
+            const auto* Lens=Session->Lens.Get();
+            if (!Lens || !Lens->Photographing || Lens->Angle!=80 || Lens->FocusMetres!=3 ||
+                Lens->Pan!=2.f || Lens->Tilt!=2.f || Lens->Iris!=5.6f || Lens->Compensation!=.5f) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER composition restored after note cancel"));
             Key(EKeys::Enter);
             break;
+        }
         case 5: Shot(TEXT("Entry")); break;
         case 6:
             if (!Go(TEXT("Edit text"))) return Fail();
@@ -1324,6 +1335,10 @@ bool AWayfinderHUD::ReviewStep(float)
         case 18:
         {
             if (!At(EFieldPage::Frame)) return Fail();
+            const auto* Lens=Session->Lens.Get();
+            if (!Lens || !Lens->Photographing || Lens->Angle || Lens->FocusMetres ||
+                Lens->Pan!=0.f || Lens->Tilt!=0.f || Lens->Iris!=4.f || Lens->Compensation!=0.f) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER fresh composition defaults"));
             const auto& Geometry = Menu->GetCachedGeometry();
             const FVector2D Center = Geometry.GetAbsolutePositionAtCoordinates(FVector2D(.5,.5));
             const TSet<FKey> Buttons = {EKeys::LeftMouseButton};

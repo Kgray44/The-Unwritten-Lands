@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "WayfinderLens.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -204,6 +205,10 @@ void SWayfinderMenu::BuildPage()
         if (Ready && Session->Lens.IsValid())
         {
             Add(TEXT("Through the Lens"), [this]{
+                if (!Session->Lens.IsValid()) return;
+                // Only a new composition resets the lens. A note temporarily
+                // suspends the viewfinder and can return to this same shot.
+                Session->Lens->ResetOptics();
                 Session->HUD->Viewfinder(true);
                 Feedback.Reset();
                 Show(EFieldPage::Lens);
