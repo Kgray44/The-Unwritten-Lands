@@ -164,6 +164,10 @@ def route(world,pc,pawn,kit):
         yield .6
         near = kit.field_focus_distance_cm()
         if not before:
+            yield from tap("Tab")
+            yield from evidence()
+            yield from tap("Tab")
+            yield from tap("Tab")
             yield from picture("shore-detail")
         yield from aim(1,-95)
         yield from evidence()

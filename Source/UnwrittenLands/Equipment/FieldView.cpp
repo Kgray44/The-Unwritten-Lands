@@ -694,8 +694,20 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             Row(FString::Printf(TEXT("%s[ L Ctrl + %s / %s ]  Fine focus     Hold to turn ring"),
                 *Lock,*Key(EKeys::Z,D.Nearer),*Key(EKeys::X,D.Farther)),Base-96*Scale,false);
         }
-        Row(FString::Printf(TEXT("%s    %s       %.0f mm     f/%.1f     %+.1f EV     %s"),
-            Mode,*Distance,Lens.Mm,Lens.FStop,Lens.Bias,*WB),Base-(Display==0 ? 32.f : 64.f)*Scale,true);
+        FString Reading=FString::Printf(TEXT("%s    %s       %.0f mm     f/%.1f     %+.1f EV     %s"),
+            Mode,*Distance,Lens.Mm,Lens.FStop,Lens.Bias,*WB);
+        if (Display==1)
+        {
+            const auto Range=Lens.FocusRange();
+            auto Metres=[](double Cm)
+            {
+                return Cm>=10000. ? FString::Printf(TEXT("%.0f m"),Cm*.01) :
+                    FString::Printf(TEXT("%.*f m"),Cm<100. ? 3 : 2,Cm*.01);
+            };
+            const FString FarLimit=Range.FarCm>0. ? Metres(Range.FarCm) : FString(TEXT("infinity"));
+            Reading+=FString::Printf(TEXT("      Est. depth   %s to %s"),*Metres(Range.NearCm),*FarLimit);
+        }
+        Row(Reading,Base-(Display==0 ? 32.f : 64.f)*Scale,true);
         if (!Display)
         {
             const FString AF=!D.bAllowAutofocus ? FString() : FString::Printf(TEXT("[ %s ]  %s      "),
