@@ -1041,6 +1041,9 @@ void UExplorerWardrobe::BeginPlay()
         Portrait=NewObject<UStaticMeshComponent>(Walker,NAME_None,RF_Transient);
         Portrait->SetStaticMesh(PortraitAsset);
         PrepareGarment(Portrait,Body.Get(),Head);
+        // The near material removes the template head. Keep the fitted
+        // head in shadow passes when the walk camera hides it locally.
+        Portrait->SetCastHiddenShadow(true);
         const FQuat Bind=Walker->GetBaseRotationOffset()*Bone.GetRotation();
         Portrait->SetRelativeTransform(FTransform(Bind.Inverse()*FRotator(8.,0.,0.).Quaternion(),
                                                  Bind.UnrotateVector(HeadOffset)));

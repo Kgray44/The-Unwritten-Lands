@@ -118,8 +118,11 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
             Support(TEXT("pinky_01_l"),TEXT("pinky_02_l"),TEXT("pinky_03_l"),.18);
             return;
         }
-        Turn(C,D,Basis.RotateVector({1.,-.35*Side,.38}));
-        if (!Kit->Definition->bFitShutter || Weight<=.5f) return;
+        if (!Kit->Definition->bFitShutter)
+        {
+            Turn(C,D,Basis.RotateVector({1.,-.35*Side,.38}));
+            return;
+        }
 
         // Aim the last index segment over the button, with a small allowance
         // for the pad. Preserve wrist position and all phalanx lengths.
@@ -134,19 +137,39 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
         const auto Button=Camera.TransformPosition(Kit->Definition->ShutterCm);
         const auto Up=Camera.GetUnitAxis(EAxis::Z);
         const auto Pad=Button+Up*.65;
-        // The unmodified palm parks the first knuckle just 2 cm from
-        // the shutter. Let the wrist rotate outward around the fixed
-        // grip so the finger can reach across rather than fold upward.
-        const float Close=FMath::SmoothStep(.5f,1.f,Weight);
-        const auto Palm=Camera.TransformVectorNoScale({5.5,.35,7.});
-        const auto Base=Position(Root)-Position(C);
-        if (Base.SizeSquared()<1. || FVector::DotProduct(Base,Palm)<=0.) return;
-        Turn(C,Root,FQuat::Slerp(FQuat::Identity,FQuat::FindBetweenVectors(Base,Palm),Close).RotateVector(Base));
+        // Two axes fix both reach and palm roll. A single swing leaves
+        // roll up to the locomotion pose and can invert the whole grip.
+        const int32 Pinky=Skeleton.FindBoneIndex(TEXT("pinky_01_r"));
+        if (!Bones.IsValidIndex(Pinky) || !Required.Contains(FBoneIndexType(Pinky)) ||
+            !Skeleton.BoneIsChildOf(Pinky,C)) return;
+        const FVector Base=Position(Root)-Position(C), AcrossPalm=Position(Pinky)-Position(Root);
+        if (FVector::CrossProduct(Base,AcrossPalm).SizeSquared()<1.) return;
+        const auto Actual=FRotationMatrix::MakeFromXY(Base,AcrossPalm).ToQuat();
+        const auto Want=FRotationMatrix::MakeFromXY(Camera.TransformVectorNoScale({7.1,-.05,5.45}),-Up).ToQuat();
+        Rotate(C,FQuat::Slerp(FQuat::Identity,(Want*Actual.Inverse()).GetNormalized(),Weight));
+        const float Close=FMath::SmoothStep(.35f,1.f,Weight);
+        if (Close<=0.f) return;
+        auto Wrap=[&](FName FirstName,FName SecondName,FName LastName,double Slope)
+        {
+            const int32 First=Skeleton.FindBoneIndex(FirstName);
+            const int32 Second=Skeleton.FindBoneIndex(SecondName);
+            const int32 Last=Skeleton.FindBoneIndex(LastName);
+            for (int32 I : {First,Second,Last})
+                if (!Bones.IsValidIndex(I) || !Required.Contains(FBoneIndexType(I))) return;
+            if (Skeleton.GetParentIndex(Last)!=Second || Skeleton.GetParentIndex(Second)!=First ||
+                !Skeleton.BoneIsChildOf(First,C)) return;
+            const double X=Camera.InverseTransformPosition(Position(First)).X;
+            BendFinger(First,Second,Last,Camera.TransformVectorNoScale({4.9-X,-4.,Slope}),Close);
+            BendFinger(Second,Last,Last,Camera.TransformVectorNoScale({-.4,-1.,.05}),Close);
+        };
+        Wrap(TEXT("middle_01_r"),TEXT("middle_02_r"),TEXT("middle_03_r"),-.25);
+        Wrap(TEXT("ring_01_r"),TEXT("ring_02_r"),TEXT("ring_03_r"),-.18);
+        Wrap(TEXT("pinky_01_r"),TEXT("pinky_02_r"),TEXT("pinky_03_r"),-.08);
         const auto Knuckle=Position(Root);
         const double First=(Position(Middle)-Knuckle).Size(),Second=(Position(End)-Position(Middle)).Size();
         if (First<.5 || Second<.5 || Pad.ContainsNaN()) return;
         const auto Across=FVector::VectorPlaneProject(Pad-Knuckle,Up).GetSafeNormal();
-        const auto Joint=Pad-Across*1.3+Up*.86;
+        const auto Joint=Pad-Across*1.15+Up*.45;
         const auto Span=Joint-Knuckle;
         if (Span.SizeSquared()<.25 || Span.Size()>First+Second+3.) return;
         const auto Axis=Span.GetSafeNormal();
