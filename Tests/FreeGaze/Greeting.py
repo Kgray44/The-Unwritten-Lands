@@ -1,4 +1,5 @@
 """Test deliberate third-person framing in two private PIE worlds. Loopback only."""
+import math
 import time
 import traceback
 import unreal as u
