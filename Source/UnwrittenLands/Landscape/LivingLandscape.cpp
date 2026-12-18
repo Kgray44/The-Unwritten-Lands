@@ -110,13 +110,14 @@ struct FWindwardStand
     };
     FFirstPatch First[Living::Total];
     TUniquePtr<Mosaic::ReefSearch> Reefs;
-    bool ReplaceCanopy=false;
+    bool ReplaceCanopy=false, Shingle=false;
     int OriginalTrees=0;
     enum Stage { Failed=-1, RootsPass, SpeciesPass, CanopyPass, ArrivalPass, FirstPass, FloorPass, RiverPass, StrandPass, DetailPass, Complete };
     Stage Phase=RootsPass;
     int Cursor=0,Count=0;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     bool ValleyReview=false,TouchScarp=false;
+    int ValleyShale=0,FordShale=0;
     TWeakObjectPtr<UProceduralMeshComponent> Outcrop;
     static bool Touches(double X,double Y,double Radius)
     {
@@ -139,6 +140,7 @@ struct FWindwardStand
     {
         if (!ValleyReview) return;
         Verdant::AuditRiver(*Owner.Get(),Course);
+        UE_LOG(LogTemp,Display,TEXT("VERDANT_BANK trial=%d groups=%d ford=%d"),int(Shingle),ValleyShale,FordShale);
         TArray<FVector> Masks;
         for (const auto& Entry:Roots)
             if (Touches(Entry.Value.X,Entry.Value.Y,1.74)) Masks.Emplace(Entry.Value,1.);
@@ -360,14 +362,24 @@ struct FWindwardStand
         const auto Kind=Mosaic::BankSpecies(Reach,J>0 ? 1 : -1,R(6),Pick);
         const int N=Kind==Mosaic::Herb::Deadfall ? 1 : 3+int(R(4)*6.);
         const double Radius=Bank>0. ? .64 : 2.6;
+        const bool Gravel=Shingle && Bank>0. && Reach.Valid && Kind==Mosaic::Herb::Shale;
+        const int Side=J>0 ? 1 : -1;
+        const FVector Flow=Gravel ? FRotator(0.,Yaw,0.).Vector() : FVector::ZeroVector;
+        const auto Bed=[this](double X0,double Y0){return Ground(X0,Y0);};
+        const double Shoulder=Gravel ? Mosaic::DryShoulder(X,Y,Z,-Side*Flow.Y,Side*Flow.X,Bed,
+            [this](double A,double B,double C){return Floodplain(A,B,C);}) : 0.;
         for (int K=0;K<N;++K)
         {
             const int L=8+K*5;
             const double D=Radius*std::sqrt(R(L)),Angle=R(L+1)*6.283185307;
-            const double U=X+D*std::cos(Angle),V=Y+D*std::sin(Angle);
+            const auto Bar=Gravel ? Mosaic::GravelTongue(Reach,Side,K,N,R(L),R(L+1),R(L+2),R(L+3)) :
+                Mosaic::Gravel{};
+            const double U=Gravel ? X+Flow.X*Bar.Along-Side*Flow.Y*(Bar.Out+Shoulder) : X+D*std::cos(Angle);
+            const double V=Gravel ? Y+Flow.Y*Bar.Along+Side*Flow.X*(Bar.Out+Shoulder) : Y+D*std::sin(Angle);
             if (U*U+V*V<25. || (U>0. && FMath::Abs(V)<1.45)) continue;
             const double H=Ground(U,V);
             if (H<(Bank>0. ? .25 : 1.03)) continue;
+            if (Gravel && (H<Z-.08 || H>Z+.48)) continue;
             if (Floodplain(U,V,H)) continue;
             double Gap;
             const double ShadeHere=Cover(U,V,Gap);
@@ -375,19 +387,26 @@ struct FWindwardStand
             const auto Plant=(K==N-1 && N>=4 && Bank==0. && D>1.52)
                 ? Mosaic::Margin(Kind,S,ShadeHere,R(56)) : Kind;
             const bool Flat=Plant==Mosaic::Herb::Litter || Plant==Mosaic::Herb::Shale;
-            const double Scale=.69+.59*R(L+2);
+            const double Scale=Gravel ? Bar.Scale : .69+.59*R(L+2);
             const double Height=Scale*(.88+.28*R(L+4));
-            const double Bearing=Yaw+(R(L+3)-.5)*(Bank>0. ? 82. : 360.);
+            const double Bearing=Yaw+(Gravel ? Bar.Yaw : (R(L+3)-.5)*(Bank>0. ? 82. : 360.));
             const double Pad=Scale*(Plant==Mosaic::Herb::Deadfall ? 1.06 :
                 Plant==Mosaic::Herb::Shale ? .38 : .30);
             if (Gap<Pad+.25 || OnStone(U,V,Pad)) continue;
-            const auto Seat=Mosaic::Seat(U,V,H,Pad,.61,(Flat ? .009 : .056)*Height,
-                Flat,[this](double X0,double Y0){return Ground(X0,Y0);});
+            const auto Seat=Gravel ? Mosaic::ShingleSeat(U,V,H,Scale,Height,Bed) :
+                Mosaic::Seat(U,V,H,Pad,.61,(Flat ? .009 : .056)*Height,Flat,Bed);
             if (!Seat) continue;
             const FVector Up=FVector(-Seat.East,-Seat.North,1.).GetSafeNormal();
             const FQuat Q=FRotationMatrix::MakeFromZX(Up,FRotator(0.,Bearing,0.).Vector()).ToQuat();
             auto& Group=Plants[Living::Floor+int(Plant)];
             if (Group.Num()>=8192) continue;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (ValleyReview && Bank>0. && Plant==Mosaic::Herb::Shale)
+            {
+                ++ValleyShale;
+                if (std::hypot(U+5.84,V+16.98)<12.) ++FordShale;
+            }
+#endif
             Group.Emplace(Q,FVector(U*100.,V*100.,100.*(H-Seat.Down)),FVector(Scale,Scale,Height));
         }
     }
@@ -763,7 +782,7 @@ struct FWindwardStand
                 if (ReviewReefs) Reefs->Advance(Field,Owner->Recipe.Version,[this](double U,double V){return Ground(U,V);},1);
             }
             else if (!Submit(Cursor)) return false;
-            if ((Phase==StrandPass || I%16==15) && FPlatformTime::Seconds()-Start>.0012) {++Cursor; break;}
+            if ((Phase==StrandPass || (Shingle && Phase==RiverPass) || I%16==15) && FPlatformTime::Seconds()-Start>.0012) {++Cursor; break;}
         }
         if (Cursor==End[Phase])
         {
@@ -1001,6 +1020,11 @@ struct FWindwardStand
                 Waiting=true;
                 continue;
             }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (K==Floor+int(Mosaic::Herb::Shale))
+                Shingle=ReviewCleared() && FParse::Param(FCommandLine::Get(),TEXT("ShingleTrial")) &&
+                    Mesh->GetPathName()==TEXT("/Game/UnwrittenLands/Landscape/SM_Shale.SM_Shale");
+#endif
             UMaterialInterface* Material=Mesh->GetMaterial(0);
             const bool Valid=Mesh->HasValidRenderData(true);
             if (!Valid || !Material)

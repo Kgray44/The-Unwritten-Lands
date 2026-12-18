@@ -28,6 +28,10 @@ def audit(logfile):
         assert re.search(r"TERRA V05 digest=84a44bd3 exclusions=\d+ verts=[1-9]\d* tris=[1-9]\d*",text), "outcrop absent"
     else:
         assert "TERRA V05" not in text
+    if "-ShingleTrial" in text:
+        assert re.search(r"VERDANT_BANK trial=1 groups=[1-9]\d* ford=[1-9]\d*", text)
+    else:
+        assert "VERDANT_BANK trial=0" in text
     if "-GroveTrial" in text:
         assert re.search(r"VERDANT_GROVE state=\d+ proposed=\d+ offered=[1-9]\d* accepted=1", text)
     if "-ArborReview" in text:
