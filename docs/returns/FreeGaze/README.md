@@ -1,5 +1,7 @@
 # Free Gaze · Windward camera trial
 
+Start with [the playable 095 controls and matched Windward recordings](Human.md) for independent running motion, side sway, braking, head pitch and the follow camera.
+
 See the [post-088 camera trial](After088.md) for stronger first-person motion, third-person follow and the matched Windward comparison. Earlier returns below apply to their recorded revisions.
 
 Free Gaze owns Source/UnwrittenLands/Camera, Tests/FreeGaze, Tools/FreeGaze and this return on codex/free-gaze. Base 8212cf43c98d524dbdc54c1f53f334d84fec686d, design #42 c5dc0b52f1fb87f381e0263702d0dccdf535c311. Core retains integration, input, admission, packaging and the production switch. No binary edits. Use UE 5.9.0 CL 61469031, MSVC 14.44, SDK 26100, installed High inputs and character, current Wren bindings and Windward. Primary UnrealLease.run role freegaze, separate build (24 GiB C) and offscreen editor (12 GiB C) with 2 MiB D receipts. Recheck admission per phase and yield for play.
