@@ -92,6 +92,18 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
 {
     if (!Session->HUD.IsValid() || !Session->PC.IsValid()) return;
     Building = true;
+    // Changing discovery can insert a note or photo picker above the
+    // current action. Match the command again after building the new page.
+    FString ReturnAction;
+    if (Next==EFieldPage::Survey)
+    {
+        if (Page==EFieldPage::SurveyNote) ReturnAction=TEXT("Read place notes");
+        else if (Page==EFieldPage::PlacePhoto) ReturnAction=TEXT("View place photograph");
+        else if (Page==EFieldPage::Print) ReturnAction=PhotoOnly ? TEXT("Centre on photograph") : TEXT("Discovery");
+        else if (Page==EFieldPage::Survey && Rows.IsValidIndex(Preferred) && Preferred==Focus && Preferred>0)
+            ReturnAction=Rows[Preferred].Label;
+    }
+    else if (Next==EFieldPage::Print && Page==EFieldPage::Survey) ReturnAction=TEXT("Show on map");
     CancelRead();
     ++Generation;
     // Remember the parent before rebuilding the rows. A validation error
@@ -128,6 +140,11 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     Detail.Reset();
     Kicker = TEXT("WINDWARD     /     ") + Session->SessionLabel();
     BuildPage();
+    if (!ReturnAction.IsEmpty())
+    {
+        Preferred=Rows.IndexOfByPredicate([&](const FFieldRow& Row){ return Row.Execute && Row.Label==ReturnAction; });
+        if (Preferred==INDEX_NONE) Preferred=Rows.Num()-1;
+    }
     HasRowHints=Rows.ContainsByPredicate([](const FFieldRow& Row){ return !Row.Hint.IsEmpty() || !!Row.Check; });
     if (ReturnToSighting)
     {
@@ -485,7 +502,7 @@ void SWayfinderMenu::Back()
         else Show(EFieldPage::Journal,JournalRow);
     }
     else if (Page == EFieldPage::Notes || Page==EFieldPage::Album) Show(EFieldPage::Journal,JournalRow);
-    else if (Page == EFieldPage::Print) Show(EFieldPage::Album, AlbumRow);
+    else if (Page == EFieldPage::Print) ReturnToAlbum();
     else if (Page == EFieldPage::Frame) Show(EFieldPage::Lens,1);
     else if (Page == EFieldPage::Lens) { LeaveLens(); Show(EFieldPage::Home,HomeRow); }
     else if (Page == EFieldPage::KeepDisplay) { FinishPreview(false); ReadVideo(); Show(EFieldPage::Display, ReturnRow); }

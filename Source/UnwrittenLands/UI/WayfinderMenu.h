@@ -234,7 +234,7 @@ private:
     void Survey();
     bool ChartKey(FKey Key);
     void OfferSurvey();
-    void OpenSurvey(bool FromPhoto=false);
+    void OpenSurvey(bool FromPhoto=false,int32 PhotoEntry=INDEX_NONE);
     void OfferPhotoMap();
     bool SaveObservation(const FString& Text);
     int32 SurveyRow=0, ChartZoom=1;
@@ -249,13 +249,14 @@ private:
     FGuid ImagePlace;
     FString ImageCaption;
     void ViewPlacePhoto(int32 Entry,FGuid Place);
-    bool Naming=false, FromPhotograph=false;
+    bool Naming=false, FromPhotograph=false, PhotoOnly=false;
     FString SurveyStatus;
     int32 JournalRow=0;
     TSharedPtr<SWidget> Folio;
     void ComposeEditor(const TSharedRef<class SVerticalBox>& Book);
     void SaveNote();
     void Album();
+    void ReturnToAlbum();
     void FocusPhotograph();
     TSharedPtr<class SBox> ProofPage;
     TSharedPtr<std::atomic<bool>,ESPMode::ThreadSafe> ProofStop;

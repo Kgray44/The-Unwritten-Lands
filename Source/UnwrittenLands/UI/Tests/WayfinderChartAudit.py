@@ -33,14 +33,15 @@ def check(data, route):
             events += ["WAYFINDER ATLAS linked=1 wrongPlace=0 wrongWorld=0 wrongHash=0 wrongLeaf=0 unknown=0",
                        "WAYFINDER ATLAS cancelled=1 queuedCancel=1 queuedRetry=1"]
     else:
-        steps = [0, 1, 22, 26, *range(2, 10), 23, 24, 25, 42, *range(27, 32), 41, 32, 33, 43, 44, 45, *range(34, 41)]
-        names = "WideFinder TightFinder Newest BackToJournal Reopened FieldOriginal Earlier Original Restored"
+        steps = [0, 1, 22, 26, *range(2, 10), 23, 24, 25, 42, *range(27, 32), 41, 32, 33, 43, 44, 45, *range(34, 40), 46, 47, 40]
+        names = "WideFinder TightFinder Newest BackToJournal Reopened FieldOriginal Earlier Original Restored RemainingFavorite"
         end = "facing page, rapid return, original and release"
-        events = ["WAYFINDER PROOF rapidBack=1"]
+        events = ["WAYFINDER PROOF unsupportedVisible=0", "WAYFINDER PROOF rapidBack=1",
+                  "WAYFINDER PROOF removedLastRow=1 emptyFilter=1"]
         loaded = re.findall(r"WAYFINDER PROOF begin=(\d+) total=(\d+)$", data, re.M)
         seen = re.findall(r"WAYFINDER PROOF shown=(\d+) width=(\d+) height=(\d+) lens=(\d)$", data, re.M)
-        if loaded != [("0", "2")] * 3 + [("1", "2")] * 2 or [
-                (n, lens) for n, _, _, lens in seen] != [("0","1")] * 3 + [("1","0")] * 2:
+        if loaded != [("0", "2")] * 3 + [("1", "2")] * 2 + [("0","1")] or [
+                (n, lens) for n, _, _, lens in seen] != [("0","1")] * 3 + [("1","0")] * 2 + [("0","1")]:
             raise ValueError("Unexpected eager load, stale frame or wrong return selection")
         if any(min(int(w), int(h)) < 1 or max(int(w), int(h)) > 512 for _, w, h, _ in seen):
             raise ValueError("Out-of-bounds preview")

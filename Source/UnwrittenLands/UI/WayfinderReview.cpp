@@ -280,7 +280,11 @@ bool AWayfinderHUD::ReviewStep(float)
             Tap(EKeys::F10);
             break;
         case 28:
-            if (!Go(TEXT("The Explorer’s Journal")) || !Go(TEXT("Photographs"))) return Fail();
+            if (!Go(TEXT("The Explorer’s Journal")) || !At(EFieldPage::Journal) || UExplorerJourney::Find(PC) ||
+                Menu->Rows.ContainsByPredicate([](const FFieldRow& Row){
+                    return Row.Label==TEXT("Map & discoveries") || Row.Label==TEXT("Instruments");
+                }) || !Go(TEXT("Photographs"))) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PROOF unsupportedVisible=0"));
             break;
         case 29:
             if (!Photo(0)) return Fail();
@@ -302,7 +306,6 @@ bool AWayfinderHUD::ReviewStep(float)
             Key(EKeys::Enter);
             ReviewIndex=32;
             return true;
-            break;
         case 32:
             if (!Photo(0)) return Fail();
             Shot(TEXT("Reopened"));
@@ -316,6 +319,7 @@ bool AWayfinderHUD::ReviewStep(float)
             Shot(TEXT("FieldOriginal"));
             break;
         case 44:
+            if (!Go(TEXT("Add to favorites")) || !Focused(EFieldPage::Print,TEXT("Remove from favorites"))) return Fail();
             Key(EKeys::Escape);
             break;
         case 45:
@@ -332,7 +336,10 @@ bool AWayfinderHUD::ReviewStep(float)
             if (!Focused(EFieldPage::Print,TEXT("Write about this")) || Menu->WaitingForProof()) return Fail();
             break;
         case 36: Shot(TEXT("Original")); break;
-        case 37: Key(EKeys::Escape); break;
+        case 37:
+            if (!Go(TEXT("Add to favorites")) || !Focused(EFieldPage::Print,TEXT("Remove from favorites"))) return Fail();
+            Key(EKeys::Escape);
+            break;
         case 38:
             if (!Photo(1)) return Fail();
             Shot(TEXT("Restored"));
@@ -341,7 +348,27 @@ bool AWayfinderHUD::ReviewStep(float)
             Key(EKeys::Down);
             if (!Focused(EFieldPage::Album,TEXT("Collection")) || Menu->WaitingForProof() ||
                 Menu->ShowingProof(1)) return Fail();
+            Key(EKeys::Right);
+            if (!Focused(EFieldPage::Album,TEXT("Collection")) || Menu->Rows[Menu->Focus].Value!=TEXT("Favorites") ||
+                Menu->WaitingForProof()) return Fail();
+            Key(EKeys::Up);
+            Key(EKeys::Enter);
+            if (!Go(TEXT("Remove from favorites"))) return Fail();
+            Key(EKeys::Escape);
+            ReviewIndex=46;
+            return true;
+        case 46:
+            if (!At(EFieldPage::Album) || Menu->Rows.Num()!=3 || !Menu->HasReviewFocus(0) || !Menu->ShowingProof(0)) return Fail();
+            Shot(TEXT("RemainingFavorite"));
             break;
+        case 47:
+            Key(EKeys::Enter);
+            if (!Go(TEXT("Remove from favorites"))) return Fail();
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Album,TEXT("Collection")) || Menu->Rows.Num()!=2 || Menu->WaitingForProof()) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PROOF removedLastRow=1 emptyFilter=1"));
+            ReviewIndex=40;
+            return true;
         case 40:
             for (int32 I=0;I<3;++I) Key(EKeys::Escape);
             if (Menu || PC->IsPaused() || PC->bShowMouseCursor) return Fail();
@@ -458,7 +485,7 @@ bool AWayfinderHUD::ReviewStep(float)
             Shot(TEXT("MappedPrint"));
             break;
         case 30:
-            if (!Go(TEXT("Show on map")) || !At(EFieldPage::Survey)) return Fail();
+            if (!Go(TEXT("Show on map")) || !Focused(EFieldPage::Survey,TEXT("Discovery"))) return Fail();
             Shot(TEXT("PhotoPin"));
             break;
         case 31:

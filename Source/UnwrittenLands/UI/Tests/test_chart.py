@@ -34,16 +34,22 @@ class ChartRouteTests(unittest.TestCase):
             check("\n".join(rows[:-1]),"restart")
 
     def test_preview(self):
-        seq = [0, 1, 22, 26, *range(2, 10), 23, 24, 25, 42, *range(27, 32), 41, 32, 33, 43, 44, 45, *range(34, 41)]
+        seq = [0, 1, 22, 26, *range(2, 10), 23, 24, 25, 42, *range(27, 32), 41, 32, 33, 43, 44, 45, *range(34, 40), 46, 47, 40]
         rows = self.rows(seq, {*range(1,10), *range(22,28),42}, {0})
+        rows.append("WAYFINDER PROOF unsupportedVisible=0")
         for i in [0,0,0,1,1]:
             rows += [f"WAYFINDER PROOF begin={i} total=2", f"WAYFINDER PROOF shown={i} width=512 height=288 lens={1-i}"]
-        rows += ["WAYFINDER PROOF rapidBack=1", "WAYFINDER PASS facing page, rapid return, original and release",
+        rows += ["WAYFINDER PROOF rapidBack=1", "WAYFINDER PROOF begin=0 total=1",
+                 "WAYFINDER PROOF shown=0 width=512 height=288 lens=1",
+                 "WAYFINDER PROOF removedLastRow=1 emptyFilter=1",
+                 "WAYFINDER PASS facing page, rapid return, original and release",
                  "LogExit: Exiting."]
         data = "\n".join(rows)
-        self.assertEqual(len(check(data,"preview")),9)
+        self.assertEqual(len(check(data,"preview")),10)
         for old, new in [("width=512", "width=1024"), ("shown=1","shown=0"),
-                         ("lens=0","lens=1"), ("rapidBack=1","rapidBack=0"), ("begin=0","begin=1")]:
+                         ("lens=0","lens=1"), ("rapidBack=1","rapidBack=0"), ("begin=0","begin=1"),
+                         ("total=1","total=2"), ("removedLastRow=1","removedLastRow=0"),
+                         ("unsupportedVisible=0","unsupportedVisible=1"), ("emptyFilter=1","emptyFilter=0")]:
             with self.assertRaises(ValueError):
                 check(data.replace(old,new), "preview")
         with self.assertRaises(ValueError):

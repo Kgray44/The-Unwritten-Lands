@@ -425,10 +425,23 @@ bool SWayfinderMenu::ReviewAtlasPrint() const
     if (!J || Page!=EFieldPage::Print || !PrintImage || !Archive || !Archive->Print) return false;
     const auto& Print=Archive->Print.GetValue();
     const auto& Book=J->Book;
+#if defined(JOURNEY_PRINT_PLACE)
+    const FGuid Place=Book.PlaceForPrint(Book.Region,Print.PhotoId,SelectedPrint,Archive->Hash);
+    const int32* Index=Book.Prints.Find(Print.PhotoId);
+    auto Wrong=Book.Region;
+    Wrong.Terrain^=1u;
+    if (!Index || !Place.IsValid() ||
+        Book.PlaceForPrint(Wrong,Print.PhotoId,SelectedPrint,Archive->Hash).IsValid() ||
+        Book.PlaceForPrint(Book.Region,Print.PhotoId,SelectedPrint,FBlake3Hash{}).IsValid() ||
+        Book.PlaceForPrint(Book.Region,Print.PhotoId,SelectedPrint+TEXT(".old"),Archive->Hash).IsValid()) return false;
+    const int32 Entry=*Index;
+#else
+    const FGuid Place=J->Selected;
     const int32 Entry=Book.Entries.IndexOfByPredicate([&](const Journey::FEntry& E){
         return E.Kind==Journey::EEvent::Photo && E.Place==J->Selected && E.Photo==Print.PhotoId;
     });
-    const auto Recorded=Book.PhotoLink(Entry,J->Selected);
+#endif
+    const auto Recorded=Book.PhotoLink(Entry,Place);
     if (!Recorded || Recorded->Region!=Book.Region || Recorded->Hash!=Archive->Hash ||
         !Recorded->Leaf.Equals(SelectedPrint,ESearchCase::CaseSensitive) || Recorded->PhotoId!=Print.PhotoId ||
         Print.World!=Book.Region.World || Book.PhotoLink(Entry,FGuid())) return false;
@@ -456,12 +469,26 @@ void SWayfinderMenu::OfferPhotoMap()
     const auto Pin=FieldAtlas::Pin(*Archive->Print,SelectedPrint,Archive->Hash,World,
         [J,World](const FVector& At){ return J->Explored(World,At); });
     if (!Pin) return;
-    Add(TEXT("Show on map"),[this,World,Region=J->Book.Region,Position=Pin->Position]{
+    Add(TEXT("Show on map"),[this,World,Region=J->Book.Region,Position=Pin->Position,Id=Pin->PhotoId,
+        Leaf=SelectedPrint,Hash=Archive->Hash]{
         auto* Live=UExplorerJourney::Find(Session->PC.Get());
-        if (!Live || Live->Book.Region!=Region || !Live->Explored(World,Position)) return;
+        if (!Live || Live->Book.Region!=Region || !Archive || !Archive->Print ||
+            Archive->Print->PhotoId!=Id || Archive->Hash!=Hash || !SelectedPrint.Equals(Leaf,ESearchCase::CaseSensitive) ||
+            !Live->Explored(World,Position)) return;
+        int32 Entry=INDEX_NONE;
+#if defined(JOURNEY_PRINT_PLACE)
+        const auto Place=Live->Book.PlaceForPrint(Region,Id,Leaf,Hash);
+        if (Place.IsValid())
+        {
+            const int32* Index=Live->Book.Prints.Find(Id);
+            if (!Index) return;
+            Entry=*Index;
+            if (!Live->SelectPlace(Place) || Live->Book.Region!=Region) return;
+        }
+#endif
         SurveyRegion=Region;
         PhotoPoint=Live->RelativeMetres(Position);
-        OpenSurvey(true);
+        OpenSurvey(true,Entry);
     });
 #endif
 }
@@ -633,6 +660,29 @@ void SWayfinderMenu::FocusPhotograph()
             });
             return EActiveTimerReturnType::Stop;
         }));
+}
+
+namespace WayfinderPrints
+{
+// Removing a favourite or changing its album can erase the last visible
+// row or the entire page. Keep focus on the nearest remaining photograph.
+static constexpr int32 ReturnPosition(int32 First,int32 Row,int32 Count)
+{
+    return First+Row<Count ? First+Row : Count-1;
+}
+static_assert(ReturnPosition(0,0,0)==INDEX_NONE);
+static_assert(ReturnPosition(0,3,3)==2);
+static_assert(ReturnPosition(5,0,5)==4);
+static_assert(ReturnPosition(10,2,16)==12);
+}
+
+void SWayfinderMenu::ReturnToAlbum()
+{
+    const int32 Count=Archive ? Archive->Filter(AlbumFilter).Num() : 0;
+    const int32 Position=WayfinderPrints::ReturnPosition(PrintOffset,AlbumRow,Count);
+    PrintOffset=Position<0 ? 0 : (Position/5)*5;
+    // An empty collection starts at its filter, or Back in a read-only album.
+    Show(EFieldPage::Album,Position<0 ? 0 : Position-PrintOffset);
 }
 
 void SWayfinderMenu::Album()

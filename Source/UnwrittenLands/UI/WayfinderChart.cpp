@@ -128,6 +128,7 @@ public:
     using FNavigation=TFunction<void(FVector2D,FGuid,int32)>;
     SLATE_BEGIN_ARGS(SSurvey) {}
         SLATE_ARGUMENT(bool, HighContrast)
+        SLATE_ARGUMENT(FGuid, Selection)
         SLATE_ARGUMENT(FNavigation, OnNavigate)
     SLATE_END_ARGS()
     void Construct(const FArguments& Args,const UExplorerJourney* Source,const FChartIndex* Index,FVector2D Centre,int32 Width,
@@ -176,10 +177,10 @@ public:
                 for (const auto& Id:*IDs)
                 {
                     if (Marks.Num()>=127) break;
-                    if (Id!=Source->Selected) Marks.Add(FMark{Project(Book.Places[Id].At),Id,false});
+                    if (Id!=Args._Selection) Marks.Add(FMark{Project(Book.Places[Id].At),Id,false});
                 }
         }
-        if (const auto* E=Book.Places.Find(Source->Selected)) Marks.Add(FMark{Project(E->At),Source->Selected,true});
+        if (const auto* E=Book.Places.Find(Args._Selection)) Marks.Add(FMark{Project(E->At),Args._Selection,true});
     }
     FReply OnMouseButtonDown(const FGeometry& G,const FPointerEvent& Event) override
     {
@@ -270,12 +271,29 @@ void SWayfinderMenu::OfferSurvey()
     Rows.Last().Hint=TEXT("Inspect your surroundings, use the lantern or look through field glasses.");
 }
 
-void SWayfinderMenu::OpenSurvey(bool FromPhoto)
+void SWayfinderMenu::OpenSurvey(bool FromPhoto,int32 PhotoEntry)
 {
     auto* J=UExplorerJourney::Find(Session->PC.Get());
     if (!J || J->Book.Region!=SurveyRegion) return;
     SurveyRow=Focus;
     FromPhotograph=FromPhoto;
+    PhotoOnly=FromPhoto;
+    // The album may show an older photograph of a place with many prints.
+    // Resolve its position in the newest-first picker once, on arrival.
+    if (FromPhoto && PhotoEntry!=INDEX_NONE)
+    {
+        ChartIndex=MakeShared<FChartIndex>(J->Book);
+        if (const auto* Photos=ChartIndex->Photos.Find(J->Selected))
+        {
+            const int32 At=Photos->IndexOfByKey(PhotoEntry);
+            if (At!=INDEX_NONE)
+            {
+                ImagePlace=J->Selected;
+                PlaceImage=Photos->Num()-1-At;
+                PhotoOnly=false;
+            }
+        }
+    }
     if (!FromPhoto) PhotoPoint.Reset();
     Centre=FVector2D(PhotoPoint.Get(J->Here()));
     SurveyStatus.Reset();
@@ -429,8 +447,11 @@ void SWayfinderMenu::Survey()
 
     const auto& Book=J->Book;
     if (!ChartIndex || ChartIndex->Count!=Book.Entries.Num()) ChartIndex=MakeShared<FChartIndex>(Book);
-    const auto* Place=Book.Places.Find(J->Selected);
-    const auto* Records=ChartIndex->Notes.Find(J->Selected);
+    // A verified surveyed lens point need not have a discovery. Never show
+    // another place's name, notes or photos until the player selects one.
+    const FGuid Selection=PhotoOnly ? FGuid() : J->Selected;
+    const auto* Place=Book.Places.Find(Selection);
+    const auto* Records=ChartIndex->Notes.Find(Selection);
     if (Page==EFieldPage::PlacePhoto)
     {
         Title=Place ? Place->Text : TEXT("Place photograph");
@@ -470,6 +491,7 @@ void SWayfinderMenu::Survey()
             auto* Live=Current();
             if (Live && Live->Record(Mark))
             {
+                PhotoOnly=false;
                 Centre=FVector2D(Live->Here());
                 SurveyStatus=TEXT("Place recorded. Your walk is being traced privately.");
             }
@@ -484,8 +506,12 @@ void SWayfinderMenu::Survey()
         Choice(TEXT("Discovery"),[this,Current](int32 D){
             auto* Live=Current();
             if (!Live || Live->Book.Order.IsEmpty()) return;
-            const auto Id=Cycle(Live->Book.Order,Live->Selected,D);
-            if (Live->SelectPlace(Id)) Centre=FVector2D(Live->Book.Places[Id].At);
+            const auto Id=Cycle(Live->Book.Order,PhotoOnly ? FGuid() : Live->Selected,D);
+            if (Live->SelectPlace(Id))
+            {
+                PhotoOnly=false;
+                Centre=FVector2D(Live->Book.Places[Id].At);
+            }
             SurveyStatus.Reset();
             Show(Page,Focus);
         },Place ? Place->Text.Left(20) : FString(TEXT("Choose")));
@@ -555,6 +581,7 @@ void SWayfinderMenu::Survey()
             Reading+=TEXT("\n")+Note.Left(48)+(Note.Len()>48 ? TEXT("…") : TEXT(""));
         }
     }
+    else if (PhotoOnly) Reading=TEXT("Camera position\nThis photograph has no linked discovery.");
     else if (J->HasTrip()) Reading=TEXT("Record your first place to add a name, note or photograph.");
     const bool High=Session->Preferences->Options.HighContrast;
     const auto Paper=High ? FLinearColor::Black : Colour(242,232,205);
@@ -570,6 +597,7 @@ void SWayfinderMenu::Survey()
         if (Mark.IsValid())
         {
             if (!Live->Book.Places.Contains(Mark) || !Live->SelectPlace(Mark)) return;
+            PhotoOnly=false;
             Centre=FVector2D(Live->Book.Places[Mark].At);
         }
         else
@@ -606,7 +634,7 @@ void SWayfinderMenu::Survey()
                 + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,18,0)[ Label(ScaleLabel,12) ]
                 + SHorizontalBox::Slot().AutoWidth()[ Label(TEXT("↑ N"),16,true) ] ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,16,0,12)
-            [ SNew(SSurvey,J,ChartIndex.Get(),Centre,Width,PhotoPoint).HighContrast(High).OnNavigate(MoveTemp(Navigate)) ]
+            [ SNew(SSurvey,J,ChartIndex.Get(),Centre,Width,PhotoPoint).Selection(Selection).HighContrast(High).OnNavigate(MoveTemp(Navigate)) ]
             + SVerticalBox::Slot().AutoHeight()
             [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
                 .HAlign(HAlign_Left)[ Key ] ]
