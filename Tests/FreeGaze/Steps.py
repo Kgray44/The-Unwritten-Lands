@@ -14,6 +14,8 @@ modes=[v for k,v in choices.items() if k in args]
 assert len(modes)<=1
 mode=modes[0] if modes else "natural"
 third=mode in ("trail","rigid")
+inspect = "-GazeInspect" in args
+assert not inspect or mode=="full"
 film = "-GazeFilm" in args
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
@@ -97,7 +99,17 @@ def tick(dt):
             assert abs((aim.yaw-yaw+180.)%360.-180.)<.01
             assert abs(aim.pitch-pitch)<(2.41 if mode in ("natural","full") else .01)
             u.log(f"GAZE_CONTROL {frame} {pitch:.5f} {yaw:.5f}")
-            assert abs(aim.roll)<.01 and abs(cam.get_fov_angle()-90.)<.01
+            assert abs(aim.roll)<.01
+            if inspect and 420<=frame<575:
+                assert 44.99<=cam.get_fov_angle()<=90.01
+                if 470<=frame<500:
+                    assert cam.get_fov_angle()<45.1 and abs(aim.pitch-pitch)<.61
+            else:
+                assert abs(cam.get_fov_angle()-90.)<.01
+            if inspect and frame in (420,502):
+                cmd("Input."+("+" if frame==420 else "-")+"key RightMouseButton")
+            if mode=="trail" and frame in (644,650,656):
+                cmd("FreeGaze.Check trailAhead")
             assert math.isfinite(delta.length())
             bones = [pawn.mesh.get_socket_location(name).z-pos.z
                      for name in ("pelvis","foot_l","foot_r")]

@@ -35,6 +35,16 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
     Spec.SensorMm = 36.f;
     Spec.ExposureEV = 1.f;
     Spec.Kelvin = 5600.f;
+    if (Step==TEXT("trailAhead"))
+    {
+        FGazeIntent Intent;
+        FreeGaze::FViewPair Views;
+        if (!Camera.ReadFrusta(Intent,Views) || Views.Cut || Intent.Current.bObstructed ||
+            Intent.bEquipment || Intent.EyeWeight!=0.f || !Views.Predicted.Frustum.Valid) return false;
+        const FVector P=Intent.Predicted.Location;
+        UE_LOG(LogTemp,Display,TEXT("GAZE_TRAIL_AHEAD %.5f %.5f %.5f"),P.X,P.Y,P.Z);
+        return true;
+    }
     if (Step==TEXT("steady") || Step==TEXT("natural") || Step==TEXT("full") ||
         Step==TEXT("trail") || Step==TEXT("rigid"))
     {

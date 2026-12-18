@@ -106,9 +106,18 @@ inline double ReturnAngle(double Value, double Dt, double Rate=14., double Cap=3
 struct FShoulderMotion
 {
     double Drag=0., Side=0., Pace=0., Room=0.;
+    // Exact response of two coupled first-order stages for a held speed
+    // or turn rate. The second stage sees the whole interval, including
+    // during a hitch and when forecasting several frames in one step.
+    static void FollowPair(double& X, double& Y, double Goal, double A, double B, double Dt)
+    {
+        const double U=Alpha(A,Dt), V=Alpha(B,Dt);
+        Y+=(Goal-Y)*V+(X-Goal)*(B/(B-A))*(V-U);
+        X+=(Goal-X)*U;
+    }
     void Advance(double Turn, double Speed, double Dt, double Rate, bool Reset)
     {
-        if (Reset || !(Rate>0.) || Dt>.5 || !std::isfinite(Turn+Speed+Rate+Dt) || std::abs(Turn)>60.)
+        if (Reset || !(Rate>0.) || Dt>.5 || !std::isfinite(Turn+Speed+Rate+Dt))
         {
             *this={};
             return;
@@ -116,10 +125,14 @@ struct FShoulderMotion
         if (!(Dt>0.)) return;
         const double Follow=std::clamp(Rate/22.,.5,2.);
         const double Load=std::clamp(Speed/760.,0.,1.);
-        Pace=Approach(Pace,Load*Load,8.*Follow,Dt);
-        Room=Approach(Room,Pace,(Pace>Room ? 9. : 5.)*Follow,Dt);
-        Drag=Lag(Drag,Turn,13.*Follow,Dt,13.);
-        Side=Approach(Side,Drag,18.*Follow,Dt);
+        FollowPair(Pace,Room,Load*Load,8.*Follow,(Load*Load>Room ? 9. : 5.)*Follow,Dt);
+        // An angular cut says nothing about the walker's speed.
+        if (std::abs(Turn)>60.) Drag=Side=0.;
+        else
+        {
+            const double Goal=std::clamp(-Turn/(Dt*13.*Follow),-13.,13.);
+            FollowPair(Drag,Side,Goal,13.*Follow,18.*Follow,Dt);
+        }
     }
     double Sway(double Distance) const
     {

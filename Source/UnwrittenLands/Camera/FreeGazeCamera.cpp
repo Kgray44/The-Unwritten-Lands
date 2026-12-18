@@ -436,6 +436,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     // with a short lateral catch-up in the swept shoulder position only.
     // The inward arc inherits its starting shoulder. It fades with the
     // body blend, without a second drag impulse from automatic centering.
+    const auto PriorShoulder = ShoulderMotion;
     if (!Entering || EyeWeight>=1. || Snap)
         ShoulderMotion.Advance(Turn.Yaw,Speed,Dt,HorizontalRate,Snap || EyeWeight>=1.);
 #if WITH_EDITOR
@@ -531,7 +532,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const FVector Across = FRotator(0.,Aim.Yaw,0.).RotateVector(FVector::RightVector);
     const FVector LensVector = OpticalWeight>0. ? Aim.RotateVector(RenderedOptics.EyeOffset) : FVector::ZeroVector;
     const auto PathAt = [&](double Body, double Lens, const FVector& LensArm,
-                            const FRotator* Direction=nullptr)
+                            const FRotator* Direction=nullptr, const FreeGaze::FShoulderMotion* FramingState=nullptr)
     {
         FVector ArmPose = Third, EyePose = RigEye, Shift = Personal, Right = Across, Glass = LensArm;
         if (Direction)
@@ -542,7 +543,15 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
             const FRotator Level(0.,Direction->Yaw,0.);
             const FVector Facing = Level.Vector();
             Right = Level.RotateVector(FVector::RightVector);
-            ArmPose = ThirdAt(Body,FreeGaze::ArmPitch(Direction->Pitch,DropRoom,BoomLength),Direction->Yaw);
+            if (FramingState)
+            {
+                const double ArmLength = Distance+FramingState->Pullback(Distance);
+                const double Angle = FreeGaze::ArmPitch(Direction->Pitch,DropRoom,ArmLength);
+                const FRotator Bearing(FreeGaze::PitchAtWeight(Angle,Body),Direction->Yaw,0.);
+                ArmPose = Pivot+Bearing.RotateVector(ThirdSocket+FVector(-ArmLength,
+                    ShoulderCm+FramingState->Sway(Distance),0.));
+            }
+            else ArmPose = ThirdAt(Body,FreeGaze::ArmPitch(Direction->Pitch,DropRoom,BoomLength),Direction->Yaw);
             EyePose += (Facing-Forward)*Reach;
             if (Body!=Lens)
             {
@@ -712,8 +721,10 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     // almost invisible against distant terrain. Keep roll and yaw exact.
     // The viewfinder, equipment lens and steep downward view stay steady.
     const double Level = 1.-FMath::SmoothStep(40.,72.,FMath::Abs(Aim.Pitch));
+    // Reduce the angular displacement as the inspection lens magnifies it.
+    const double Inspection = Submitted ? FMath::Clamp(Inspect/BaseFov,0.,1.) : 1.;
     const double Nod = EyeMotion.Nod(FVector::DotProduct(Forward,Drift))*
-        Level*(EyeWeight-OpticalWeight);
+        Level*Inspection*Inspection*(EyeWeight-OpticalWeight);
     View.Rotation = Aim;
     View.Rotation.Pitch += Nod;
 
@@ -818,12 +829,23 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
             const FVector Step = Last.Location-Before.Location;
             // An offset-only live update moves the lens once. It does
             // not imply sustained travel by the observer.
-            const bool Changing = Aligning || Exchanging || PreviousLensVector!=LensVector ||
+            const bool Tracking = !Entering && EyeWeight==0. && PriorEye==0.;
+            auto PreviewShoulder = ShoulderMotion;
+            if (Tracking)
+            {
+                PreviewShoulder.Advance(Intent.OrbitDegreesPerSecond.X*Horizon,Speed,Horizon,HorizontalRate,Snap);
+#if WITH_EDITOR
+                if (bProbeFixedShoulder) PreviewShoulder={};
+#endif
+            }
+            const bool Changing = Tracking || Aligning || Exchanging || PreviousLensVector!=LensVector ||
                 PriorEye!=EyeWeight || PriorOptical!=OpticalWeight ||
                 NextEye!=EyeWeight || NextOptical!=OpticalWeight;
             const FVector Shift = Changing ? FreeGaze::ForecastShift(Step,
-                PathAt(PriorEye,PriorOptical,PreviousLensVector,Aligning ? &Before.Rotation : nullptr),
-                Target,PathAt(NextEye,NextOptical,FutureLensVector,Aligning ? &Intent.Predicted.Rotation : nullptr),
+                PathAt(PriorEye,PriorOptical,PreviousLensVector,(Tracking || Aligning) ? &Before.Rotation : nullptr,
+                    Tracking ? &PriorShoulder : nullptr),
+                Target,PathAt(NextEye,NextOptical,FutureLensVector,(Tracking || Aligning) ? &Intent.Predicted.Rotation : nullptr,
+                    Tracking ? &PreviewShoulder : nullptr),
                 Horizon/Dt) : Step*(Horizon/Dt);
             Intent.Predicted.Location += Shift.GetClampedToMaxSize(180.);
         }
