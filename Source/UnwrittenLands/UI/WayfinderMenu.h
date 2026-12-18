@@ -188,6 +188,9 @@ public:
     void Cleanup();
 private:
     void Notes();
+    void Journal();
+    int32 JournalRow=0;
+    TSharedPtr<SWidget> Folio;
     void ComposeEditor(const TSharedRef<class SVerticalBox>& Book);
     void SaveNote();
     void Album();

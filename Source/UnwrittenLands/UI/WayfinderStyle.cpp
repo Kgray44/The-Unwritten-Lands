@@ -269,7 +269,16 @@ void SWayfinderMenu::Compose()
             SNew(SBox).WidthOverride(570).MinDesiredHeight(875.f / Scale).Padding(FMargin(62,26,52,26))
                 .VAlign(VAlign_Center)[ Book ]
         ];
-    if (Page==EFieldPage::Print && PrintImage)
+    if (Folio)
+    {
+        const auto Navigation=Content;
+        Content=SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().FillWidth(.40f*Scale)[ Navigation ]
+            + SHorizontalBox::Slot().FillWidth(1.f-.40f*Scale).Padding(14,36,58,36)
+            [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+                [ SNew(SBox).WidthOverride(640).HeightOverride(660)[ Folio.ToSharedRef() ] ] ];
+    }
+    else if (Page==EFieldPage::Print && PrintImage)
     {
         // Reserve real layout space for each side so the photograph cannot
         // cover the controls on a narrow viewport or at large interface sizes.

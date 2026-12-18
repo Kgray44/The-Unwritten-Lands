@@ -1,0 +1,151 @@
+#include "WayfinderMenu.h"
+#include "Camera/PlayerCameraManager.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/Text/STextBlock.h"
+#include "Rendering/DrawElements.h"
+
+namespace FieldJournal
+{
+static FLinearColor Colour(uint8 R,uint8 G,uint8 B)
+{
+    return FLinearColor::FromSRGBColor(FColor(R,G,B));
+}
+
+// A compass card with the actual view bearing. No world texture or capture.
+class SBearing final : public SLeafWidget
+{
+public:
+    SLATE_BEGIN_ARGS(SBearing) {}
+    SLATE_END_ARGS()
+    void Construct(const FArguments&,float InBearing,FLinearColor InInk,FLinearColor InNeedle)
+    { Bearing=InBearing; Ink=InInk; Needle=InNeedle; }
+    FVector2D ComputeDesiredSize(float) const override { return FVector2D(168,168); }
+    int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,
+        int32 Layer,const FWidgetStyle& Style,bool) const override
+    {
+        const auto C=FVector2f(G.GetLocalSize())*.5f;
+        auto At=[C](float D,float Radius){
+            const float A=FMath::DegreesToRadians(D);
+            return C+FVector2f(FMath::Sin(A),-FMath::Cos(A))*Radius;
+        };
+        auto Line=[&](TArray<FVector2f> Points,FLinearColor Colour,float Width){
+            FSlateDrawElement::MakeLines(Out,Layer,G.ToPaintGeometry(),MoveTemp(Points),
+                ESlateDrawEffect::None,Colour*Style.GetColorAndOpacityTint(),true,Width);
+        };
+        TArray<FVector2f> Circle;
+        for (int32 I=0;I<=72;++I)
+        {
+            Circle.Add(At(5.f*I,70));
+            if (I<72) Line({At(5.f*I,70),At(5.f*I,I%9 ? (I%3 ? 67.f : 62.f) : 55.f)},Ink,I%9 ? .8f : 1.8f);
+        }
+        Line(MoveTemp(Circle),Ink,1.f);
+        Line({At(Bearing+180,48),C},Ink,2.f);
+        Line({At(Bearing-90,6),At(Bearing,61),At(Bearing+90,6),At(Bearing-90,6)},Needle,2.4f);
+        Line({C,At(Bearing,56)},Needle,3.f);
+        Line({At(-9,78),At(0,82),At(9,78)},Needle,2.f);
+        return Layer;
+    }
+private:
+    float Bearing=0;
+    FLinearColor Ink,Needle;
+};
+
+static FString LatestNote(const FString& Folder)
+{
+    FString Leaf;
+    IFileManager::Get().IterateDirectoryStat(*Folder,[&Leaf](const TCHAR* Path,const FFileStatData& Stat){
+        if (Stat.bIsValid && !Stat.bIsDirectory && Stat.FileSize>0 && Stat.FileSize<=1024)
+        {
+            FString Name=FPaths::GetCleanFilename(Path);
+            if (Name.StartsWith(TEXT("Note_")) && Name.EndsWith(TEXT(".txt")) && Name.Compare(Leaf)>0) Leaf=MoveTemp(Name);
+        }
+        return true;
+    });
+    if (Leaf.IsEmpty()) return {};
+    TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*(Folder/Leaf)));
+    if (!Reader || Reader->TotalSize()<=0 || Reader->TotalSize()>1024) return {};
+    TArray<uint8> Bytes;
+    Bytes.SetNumUninitialized(Reader->TotalSize());
+    Reader->Serialize(Bytes.GetData(),Bytes.Num());
+    if (Reader->IsError()) return {};
+    FString Text;
+    FFileHelper::BufferToString(Text,Bytes.GetData(),Bytes.Num());
+    if (Text.Len()>180 || Text.Contains(TEXT("\n")) || Text.Contains(TEXT("\r"))) return {};
+    return Text;
+}
+}
+
+void SWayfinderMenu::Journal()
+{
+    using namespace FieldJournal;
+    auto* PC=Session->PC.Get();
+    auto* Island=Session->Island();
+    if (!Session->Preferences.IsValid() || !Island || !Session->IsReady() || !PC->PlayerCameraManager) return;
+    const auto& View=PC->PlayerCameraManager->GetCameraCacheView();
+    const auto Sample=Island->SampleEnvironment(View.Location);
+    if (!Sample.bValid) return;
+    const int32 Bearing=FMath::RoundToInt(FRotator::ClampAxis(View.Rotation.Yaw))%360;
+    const TCHAR* Points[]={TEXT("North"),TEXT("Northeast"),TEXT("East"),TEXT("Southeast"),
+        TEXT("South"),TEXT("Southwest"),TEXT("West"),TEXT("Northwest")};
+    const FString Wind=FString::Printf(TEXT("Wind   %.1f m/s"),Sample.Wind.Size());
+    const FString Rain=FString::Printf(TEXT("Rain intensity   %.0f%%"),Sample.Rain*100.f);
+    const FString Angle=FString::Printf(TEXT("%03d°    %s"),Bearing,Points[((Bearing+22)/45)%8]);
+    const FString Observation=FString::Printf(TEXT("Windward   ·   %03d°   ·   Wind %.1f m/s   ·   Rain %.0f%%"),Bearing,Sample.Wind.Size(),Sample.Rain*100.f);
+    Add(TEXT("Record conditions"),[this,Observation]{
+        DraftNote=Observation+TEXT("   ·   ");
+        NoteError.Reset();
+        Show(EFieldPage::Write);
+        Choose(0);
+    });
+    Rows.Last().Hint=TEXT("Start a private field note with the bearing, wind and rain shown here.");
+    const FString Latest=LatestNote(Session->Preferences->Directory()/TEXT("Notes-v1"));
+    const auto* White=FCoreStyle::Get().GetBrush("WhiteBrush");
+    const bool Contrast=Session->Preferences->Options.HighContrast;
+    const auto Paper=Contrast ? FLinearColor::Black : Colour(242,232,205);
+    const auto Ink=Contrast ? FLinearColor::White : Colour(27,56,59);
+    const auto Rust=Contrast ? Session->HUD->Brass : Colour(132,61,37);
+    auto Words=[](FString S,FName Face,int32 Size,FLinearColor Tint,int32 Tracking=0){
+        auto Type=FCoreStyle::GetDefaultFontStyle(Face,Size);
+        Type.LetterSpacing=Tracking;
+        return SNew(STextBlock).Text(FText::FromString(S)).ColorAndOpacity(Tint).Font(Type)
+            .WrapTextAt(516).LineHeightPercentage(1.12f);
+    };
+    auto Rule=[&](){
+        return SNew(SBox).HeightOverride(1)
+            [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Ink.CopyWithNewOpacity(.36f)).Padding(0) ];
+    };
+    const FString Date=FDateTime::UtcNow().ToString(TEXT("%d   /   %m   /   %Y      %H:%M UTC"));
+    Folio=SNew(SBorder).BorderImage(White).BorderBackgroundColor(Session->HUD->SlateSea).Padding(FMargin(9,4,4,6))
+        [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Paper).Padding(FMargin(46,40))
+            [ SNew(SVerticalBox)
+                + SVerticalBox::Slot().AutoHeight()
+                [ SNew(SHorizontalBox)
+                    + SHorizontalBox::Slot()[ Words(TEXT("WINDWARD"),"Bold",12,Rust,185) ]
+                    + SHorizontalBox::Slot().AutoWidth()[ Words(Date,"Regular",12,Ink,40) ] ]
+                + SVerticalBox::Slot().AutoHeight().Padding(0,13)[ Rule() ]
+                + SVerticalBox::Slot().AutoHeight().Padding(0,8,0,15)
+                [ Words(TEXT("Field observations"),"Light",30,Ink) ]
+                + SVerticalBox::Slot().AutoHeight()
+                [ SNew(SHorizontalBox)
+                    + SHorizontalBox::Slot().AutoWidth().Padding(0,0,32,0)[ SNew(SBearing,float(Bearing),Ink,Rust) ]
+                    + SHorizontalBox::Slot().VAlign(VAlign_Center)
+                    [ SNew(SVerticalBox)
+                        + SVerticalBox::Slot().AutoHeight()[ Words(Angle,"Bold",19,Rust) ]
+                        + SVerticalBox::Slot().AutoHeight().Padding(0,12,0,6)[ Words(Wind,"Regular",16,Ink) ]
+                        + SVerticalBox::Slot().AutoHeight()[ Words(Rain,"Regular",16,Ink) ] ] ]
+                + SVerticalBox::Slot().AutoHeight().Padding(0,20)[ Rule() ]
+                + SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)
+                [ Words(Latest.IsEmpty() ? TEXT("FIELD NOTES") : TEXT("LATEST FIELD NOTE"),"Bold",11,Rust,150) ]
+                + SVerticalBox::Slot()
+                [ Words(Latest.IsEmpty() ? TEXT("Write your first entry in Field notes.") : Latest,"Italic",16,Ink) ]
+                + SVerticalBox::Slot().AutoHeight()[ Rule() ]
+                + SVerticalBox::Slot().AutoHeight().Padding(0,10,0,0)
+                [ Words(TEXT("Readings at opening     ·     Notes from all journeys"),"Regular",12,Ink) ]
+            ] ];
+}

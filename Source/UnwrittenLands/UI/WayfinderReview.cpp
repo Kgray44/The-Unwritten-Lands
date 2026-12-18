@@ -126,7 +126,9 @@ bool AWayfinderHUD::ReviewStep(float)
         // Capture rendered Slate and the live world only between input steps.
         // Keep the real shutter and its verification window completely clear.
         if (ReviewIndex>0 && (ReviewIndex<=22 || ReviewIndex>=27) && ReelFrame<260 &&
-            FParse::Param(FCommandLine::Get(),TEXT("WayfinderWalk")) &&
+            (FParse::Param(FCommandLine::Get(),TEXT("WayfinderWalk")) ||
+             FParse::Param(FCommandLine::Get(),TEXT("WayfinderShortcuts")) ||
+             FParse::Param(FCommandLine::Get(),TEXT("WayfinderAtlas"))) &&
             FParse::Param(FCommandLine::Get(),TEXT("WayfinderReel")))
         {
             const FString Filename=FString::Printf(TEXT("Frame%04d.png"),ReelFrame++);
@@ -1403,9 +1405,25 @@ bool AWayfinderHUD::ReviewStep(float)
             Key(EKeys::Escape);
             Key(EKeys::Escape);
             if (!Focused(EFieldPage::Home,TEXT("Settings"))) return Fail();
-            Key(EKeys::Escape);
+            if (!Go(TEXT("The Explorer’s Journal")) || !Go(TEXT("Record conditions"))) return Fail();
             break;
         case 11:
+            if (!At(EFieldPage::Write)) return Fail();
+            Shot(TEXT("Observation"));
+            break;
+        case 12:
+            Key(EKeys::Enter);
+            if (!Go(TEXT("Save entry")) || !At(EFieldPage::Notes)) return Fail();
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Journal,TEXT("Record conditions"))) return Fail();
+            break;
+        case 13: Shot(TEXT("Journal")); break;
+        case 14:
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Home,TEXT("The Explorer’s Journal"))) return Fail();
+            Key(EKeys::Escape);
+            break;
+        case 15:
             if (Menu || PC->IsPaused() || PC->bShowMouseCursor) return Fail();
             UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS shortcuts, protected drafts, capture and release"));
             FPlatformMisc::RequestExit(false);

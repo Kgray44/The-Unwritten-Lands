@@ -92,6 +92,7 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     if (Next == EFieldPage::Controls && !BindingGroup.IsEmpty() && !Capturing.IsValid())
         Preferred = BindingRow;
     if (Next != EFieldPage::Print) PrintImage.Reset();
+    Folio.Reset();
     if (Next==EFieldPage::Settings && Page!=Next && Page!=EFieldPage::Confirm)
     {
         Draft=Session->Preferences->Options;
@@ -226,10 +227,12 @@ void SWayfinderMenu::BuildPage()
     case EFieldPage::Journal:
     {
         Title = TEXT("Explorer’s Journal");
+        Kicker = TEXT("WINDWARD     /     PRIVATE");
         Add(TEXT("Field notes"), [this]{ NotesOffset = 0; Show(EFieldPage::Notes); }, TEXT("Private"));
         Rows.Last().Hint=TEXT("Write about a place you found or revisit an earlier entry. Your notes stay on this device.");
         Add(TEXT("Photographs"), [this]{ ScanPhotographs=true; PrintOffset=0; Show(EFieldPage::Album); }, TEXT("Local"));
         Rows.Last().Hint=TEXT("Browse photographs, keep favorites, organize albums or export a clean image.");
+        Journal();
         Detail = TEXT("Waymarks are available in ordinary solo play.");
         if (Session->Solo())
         {
@@ -429,8 +432,7 @@ void SWayfinderMenu::Back()
         Show(NoteFrom, DraftRow);
     }
     else if (Page == EFieldPage::Read) Show(EFieldPage::Notes, NoteRow);
-    else if (Page == EFieldPage::Notes) Show(EFieldPage::Journal);
-    else if (Page == EFieldPage::Album) Show(EFieldPage::Journal,1);
+    else if (Page == EFieldPage::Notes || Page==EFieldPage::Album) Show(EFieldPage::Journal,JournalRow);
     else if (Page == EFieldPage::Print) Show(EFieldPage::Album, AlbumRow);
     else if (Page == EFieldPage::Frame) Show(EFieldPage::Lens,1);
     else if (Page == EFieldPage::Lens) { LeaveLens(); Show(EFieldPage::Home,HomeRow); }
@@ -463,6 +465,7 @@ void SWayfinderMenu::Choose(int32 Index)
     // The callback can replace Rows or remove the menu from the player layer.
     const auto KeepAlive = SharedThis(this);
     if (Page == EFieldPage::Home) HomeRow = Index;
+    if (Page == EFieldPage::Journal) JournalRow = Index;
     if (Page==EFieldPage::Settings && Index<Sections.Num()-1) Category=Index;
     if (Page == EFieldPage::Developer) Tool = Index;
     if (Page == EFieldPage::Controls && !Capturing.IsValid())
