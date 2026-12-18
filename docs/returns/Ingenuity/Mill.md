@@ -1,6 +1,6 @@
 # Millworks · a working mill on a finite water supply
 
-**Specialist source, pending private Unreal qualification.** The ordinary Windward 099 release at `274e2287` contains no mill. There are no new ordinary controls, water rights, saved worlds or packages. The earlier [IGE01 workshop](README.md) is the reference.
+**Private solo Development Editor trial on 9ac0ed64.** The ordinary Windward 101 release at `c7d3edb5` contains no mill. There are no new ordinary controls, water rights, saved worlds or packages. The earlier [IGE01 workshop](README.md) is the reference.
 
 ## WHAT YOU WILL NOTICE IN THE GAME
 
@@ -18,7 +18,7 @@ Use the private Development Editor checkout after the matching review passes. Ru
 
 ### Private Windward trial
 
-The separate approved trial needs the private Wayfinder adapter and successful field qualification. Run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File Tests/Ingenuity/Review.ps1 Walk` from that checkout. It uses a fresh disposable solo profile. There is no network or public-map action. Do not substitute a real profile.
+The separate [Windward trial](Field.json) passed on the same module with the private Wayfinder adapter. Run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File Tests/Ingenuity/Review.ps1 Walk` from that checkout. It uses a fresh disposable solo profile. There is no network or public-map action. Do not substitute a real profile.
 
 At dry arrival, look around the explorer for the red handle. The stand needs six grounded feet, clear dry ground and an unobstructed approach. It tries alternate directions, then gives up if there is no safe site. Stay within 2.2 m of the handle with the camera stowed. Use **E → Inspect machine → Operate**. Try **Brake → Remove last module → Remove module → Fit next module**. Choose **Change circuit**, **Open gate one step** four times, then **Change circuit** twice more. Back out to watch. Return to **Inspect machine** and use **Readings** and **Refresh** to sample the changing measurements. A menu value is a snapshot.
 
@@ -26,8 +26,8 @@ With the gate shut, try **Wind clutch** and **Load clutch**. The reading depends
 
 ## Authority and dependencies
 
-- The specialist branch descends from `be02b64a` through the [H01 return](Joint.md) at `55e4aa7b` and includes Core `6a5f9d2f`. The 099 update through `a6304585` has no change to the reservoir port, Engineering or Wayfinder. Use only `Source/UnwrittenLands/Engineering`, `Tests/Ingenuity` and this return for review. Core owns shared integration and all publication of the game.
-- Use the Wayfinder owner's **private** UI delta `6a5f9d2f..7d2c472627bf590241232f45f2a9bc5700afe564` for the isolated field trial. No UI source is included in this delivery. The field subsystem stays disabled without the adapter. The trial requires a local controller, standalone editor game, private Saved directory, unique installation, current world, site, owner, reach, clear view and matching ticket for each operation. Player and camera collision retire with the stand.
+- The specialist branch descends from `be02b64a` through the [H01 return](Joint.md) at `55e4aa7b` and includes Core `c7d3edb5`. Use only `Source/UnwrittenLands/Engineering`, `Tests/Ingenuity` and this return for review. Core owns shared integration and all publication of the game.
+- Use the Wayfinder owner's **private** UI delta `c3d798a5..99c4dd7d5c49a5059a95f8aaeccb4bf38524a1c9` for the isolated field trial. No UI source is included in this delivery. The field subsystem stays disabled without the adapter. The trial requires a local controller, standalone editor game, private Saved directory, unique installation, current world, site, owner, reach, clear view and matching ticket for each operation. Player and camera collision retire with the stand.
 - The independent H01 host still tests Engineering `e341baad` on two verified bays. This newer field demo creates no homes or occupied sockets and cannot save its payload. The host must retire or restore the entire installation atomically, including a fresh inspection incarnation. No shared Waymark or peer changes.
 - Original procedural joinery uses the existing native `M_FieldFinish` read-only, plus installed engine primitives and materials. Vertex colors carry base reflectance and roughness. No imported imagery, audio or edits to the camera package. Verify cooked asset inclusion with Core before any promotion.
 - The load-bearing bench has one fixed-step simulation, bounded to 16 steps per update with retained debt. Its actors sleep when quiet. Camera count and visibility never stop a flow. Command effects wake the rig immediately. Dematerializing the single authority on travel is limited to the disposable demonstration.
@@ -77,4 +77,14 @@ Use the shared Core lease separately for `Review.ps1 Build`, `Review.ps1 Review 
 
 The automated Entry review writes only one synthetic 136-byte device record to the new private Saved directory. It reads back these bytes twice before issuing L. The ordinary player's K/L remain session-only. Compile `Readback.cpp` separately and run `Evidence.py <review-profile> <full-source-sha> <full-adapter-sha> <editor-module> --reader <trusted-local-Readback-executable>`. The evidence reader checks file identity and CRC, invokes the reader on that specific checkpoint, checks its hash again and compares nine independently replayed checkpoints to the logged precision. It publishes no profile path, private record, raw log or image. The no-argument C++ self-test cannot satisfy this comparison.
 
-Pending native results. Keep this branch separate from ordinary play until Core verifies the merged owner path, site admission, placement support, cook references, persistence and authority. The next playable step is to mount and operate this version on two player-built Homestead supports, then restore the loaded installation through the common save path under host control.
+PASS [9ac0ed64](https://github.com/Kgray44/The-Unwritten-Lands/commit/9ac0ed647ab03adefdcbb172878edbb124ae17b8) in Unreal 5.9 Win64 Development Editor with the private UI overlay. [Entry record](Entry.json) includes 26 ordered checks, 24 stills indexed by hash, 1,093 motion samples and nine independent continuation checks. The 35 kg crate passed 50.58 cm at 8.4935 rad/s. Parallel lamps each received 37.867 W. The low-water switch closed at 699.954 L. Wye and delta delivered 19.943 and 53.963 W at different speeds. The battery then powered a 2.597 L/s uphill return against 21.54 kPa with the wheel stopped.
+
+The separate native Confluence test transferred 40.316738 L, retained exactly 1,000,000,000 microlitres and accounted for 893.416 J as 147.753 J of lift plus 745.663 J of losses. Binding, replay rejection, mismatch, atomic failure and zero-work checks passed. This test has no live world intake.
+
+PASS private Windward. The menu removed and refitted the generator, rejected stale inspection and released the temporary stand. At the two-lamp capture the upper tank held 815.008 L, the shaft turned at 68.178 rpm, the DC source delivered 115.323 W and the cell held 128.465 J. With the gate closed and load detached, the wind rotor reached 23.994 rpm at 5.158 m/s while the upper tank stayed at 745.558 L. The battery later ran the pump at 2.717 L/s with the main shaft at rest. Ten original stills are identified in the field record.
+
+The lamp spill washes out upper timber in daylight. The initial menu selection is removal, protected by confirmation. At 720p the pressure text is cramped. Keep those observations with the tested adapter. Both runs were automated, offscreen and silent. Physical input, audible output, co-op, ordinary release and owner acceptance remain untested.
+
+## Continuing development
+
+Keep this branch separate from ordinary play until Core verifies the combined owner path, site admission, placement support, cook references, persistence and authority. The next playable step is free placement of the individual gears, shafts, bearings and flexible transmissions. The H01 mounting and common save path remain separate host work.
