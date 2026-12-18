@@ -1138,3 +1138,9 @@ Published 7d5638307b4e6aa25aa202cc854a6e7c9014de68. Latest, slot, verified and p
 Survey.cpp and --spacing passed under MSVC with assertions. See docs/research/CONFLUENCE-SURVEY.md for 2720 common sections. No solver promotion. Seven FoamCost tests passed including missing and trimmed memory readings. For GPU cost compare support/filter 0/0, 1/0 and 1/1 on matched FleckCost ford and MeasureOutlet runs. The separate target can cost memory even when the filter is off. Test still pending.
 
 For the broad bright patch compare 083-Native with -SurveyWakeGainOff on the same FootSurvey route. Only the PIE stream instance's WakeGain changes from the low to high camera events. The diagnostic passed a mock toggle and restore test. A player session deferred the live run. No changes to the published build.
+
+## 084 · Ordinary camera start
+
+Normal Win64 Development games launch both Free Gaze and Field Camera without flags. The stock rollback uses -StockCamera. Five Faces stays isolated. PIE remains opt-in. Keep the separate camera binding file with stock fallback and the ordinary quick photograph path. Draft #46 excluded.
+
+UE 5.9 editor build and 084-Camera DiscoveryRoute passed using explicit PIE switches. Two verified prints, both viewpoints and stow. Launcher fixture passed default, stock, showcase and failure cleanup. Require a flagless packaged Windward run with the local coordinator submitting its base and the Field Camera component begun before publishing. No claim of full optics, internet or physical device qualification.

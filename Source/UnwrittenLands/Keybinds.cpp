@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "DiscoveryMode.h"
 #include "Camera/FreeGazeCamera.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -35,8 +36,7 @@ bool DiscoveryAudit(const UWorld* World)
 bool AHorizonController::FieldTrial()
 {
 #if !UE_BUILD_SHIPPING
-    static const bool Enabled=HasGazeBindings() && FParse::Param(FCommandLine::Get(),TEXT("FieldCamera"));
-    return Enabled;
+    return HasGazeBindings() && Unwritten::Discovery::Current().Field;
 #else
     return false;
 #endif

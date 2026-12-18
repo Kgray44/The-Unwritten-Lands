@@ -1,4 +1,5 @@
 #include "FieldCamera.h"
+#include "../DiscoveryMode.h"
 #include "../Horizon.h"
 #include "../UI/WayfinderHUD.h"
 #include "../UI/WayfinderPreferences.h"
@@ -23,9 +24,9 @@ using FieldKit::Phase;
 bool UFieldCameraTrial::ShouldCreateSubsystem(UObject* Outer) const
 {
 #if WITH_EDITOR
-    return Super::ShouldCreateSubsystem(Outer) && FParse::Param(FCommandLine::Get(),TEXT("FieldCamera"));
+    return Super::ShouldCreateSubsystem(Outer) && Unwritten::Discovery::Current().Field;
 #else
-    // The Development preview always uses the shared local coordinator.
+    // The packaged game always uses the shared local coordinator.
     return AHorizonController::FieldTrial() && Super::ShouldCreateSubsystem(Outer);
 #endif
 }
@@ -66,7 +67,7 @@ void UFieldCamera::BeginPlay()
     if (!Definition)
     {
         Definition=NewObject<UHandheldDefinition>(this);
-        if (FParse::Param(FCommandLine::Get(),TEXT("FieldCamera")))
+        if (Unwritten::Discovery::Current().Field)
             Definition->ShutterClick=TSoftObjectPtr<USoundWave>(FSoftObjectPath(
                 TEXT("/Game/UnwrittenLands/Equipment/SW_FieldShutter.SW_FieldShutter")));
     }
@@ -96,7 +97,7 @@ bool UFieldCamera::PrepareProp()
 #if !UE_BUILD_SHIPPING
     // Temporary pose adapter on the isolated trial only. Use GripTargets in
     // Embodiment's evaluated layer for production. Never replace the AnimBP.
-    if (Body->GetAnimInstance() && FParse::Param(FCommandLine::Get(),TEXT("FieldCamera")))
+    if (Body->GetAnimInstance() && Unwritten::Discovery::Current().Field)
     {
         Body->HandleExistingParallelEvaluationTask(true,true);
         auto* Layer=NewObject<UFieldGripTrial>(Body,NAME_None,RF_Transient);
