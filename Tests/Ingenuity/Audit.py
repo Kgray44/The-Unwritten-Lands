@@ -4,6 +4,7 @@ import math
 import re
 import struct
 import sys
+import zlib
 
 
 def audit(text):
@@ -97,6 +98,24 @@ def audit(text):
     return events
 
 
+def checkpoint(text, root):
+    actions = re.findall(r"INGENUITY checkpoint (\w+) bytes=(\d+)",text)
+    if actions != [("write","136"),("read","136"),("read","136")]:
+        raise ValueError("incomplete native checkpoint round trip")
+    candidates = list(root.rglob("Mill-1541.igen"))
+    if len(candidates)!=1 or candidates[0].stat().st_size!=136:
+        raise ValueError("expected one private 136-byte checkpoint")
+    data = candidates[0].read_bytes()
+    if (data[:6]!=b"IGEN\x03\x01" or zlib.crc32(data[:132])!=int.from_bytes(data[132:],"little") or
+        struct.unpack_from("<8I",data,6)!=(0x49474501,1,1,1,0x42454e43,1,1,1) or
+        data[38:44]!=bytes((4,4,3,1,0,19))):
+        raise ValueError("checkpoint identity, CRC or controls")
+    high, low, charge, speed = struct.unpack_from("<4d",data,44)
+    if not (0.7<high<0.9 and abs(high+low-1)<1e-12 and 0<charge<1200 and 0<speed<=9):
+        raise ValueError("checkpoint stores")
+    return candidates[0]
+
+
 def captures(root, stills, motion):
     # A motion frame and a named still may refer to the same screen.
     # Unreal accepts at most one screenshot request per frame.
@@ -128,4 +147,6 @@ if __name__ == "__main__":
     events = audit(Path(sys.argv[1]).read_text(encoding="utf-8-sig", errors="replace"))
     if len(sys.argv)>2:
         captures(Path(sys.argv[2]),"stills" in sys.argv,"motion" in sys.argv)
+        if Path(sys.argv[2]).name.startswith("IGE02-Review-"):
+            checkpoint(Path(sys.argv[1]).read_text(encoding="utf-8-sig",errors="replace"),Path(sys.argv[2]))
     print("PASS Entry, fixed step, finite stores, hidden readers and", len(events), "ordered checkpoints")

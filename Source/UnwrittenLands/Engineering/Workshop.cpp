@@ -16,6 +16,8 @@
 #if WITH_EDITOR
 #include "StoreReview.h"
 #include "Mount.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #endif
 
 namespace
@@ -23,6 +25,42 @@ namespace
 const FGuid TestWorld(0x49474501,1,1,1);
 const TCHAR* NextPart[]={TEXT("Bed and two tanks"),TEXT("Gate and turbine"),
     TEXT("Gearbox and winch"),TEXT("Generator, lamp and pump"),TEXT("Assembly complete")};
+
+#if WITH_EDITOR
+// Only the scripted Entry test may write this fixed fixture payload. Never
+// search other profiles, overwrite a file or deserialize a foreign record.
+bool ReviewCheckpoint(TArray<uint8>& Bytes,bool Loading)
+{
+    const TCHAR* Args=FCommandLine::Get();
+    FString Root;
+    if (!FParse::Param(Args,TEXT("SaveToUserDir")) || !FParse::Param(Args,TEXT("WaymarkTest")) ||
+        !FParse::Param(Args,TEXT("IngenuityReview")) || !FParse::Param(Args,TEXT("RenderOffscreen")) ||
+        !FParse::Param(Args,TEXT("unattended")) || FParse::Param(Args,TEXT("IngenuityField")) ||
+        !FParse::Value(Args,TEXT("UserDir="),Root) || Root.IsEmpty() || FPaths::IsRelative(Root) ||
+        Bytes.Num()!=136) return false;
+    FPaths::NormalizeDirectoryName(Root);
+    const FString Leaf=FPaths::GetCleanFilename(Root);
+    if (Leaf.Len()!=28 || !Leaf.StartsWith(TEXT("IGE02-Review-")) || Leaf[21]!='-') return false;
+    for (int32 I=13;I<28;++I) if (I!=21 && !FChar::IsDigit(Leaf[I])) return false;
+    const FString Path=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Mill-1541.igen"));
+    if (!FPaths::IsUnderDirectory(Path,Root)) return false;
+    auto& Files=IFileManager::Get();
+    if (!Loading)
+    {
+        if (!FFileHelper::SaveArrayToFile(TArrayView64<const uint8>(Bytes.GetData(),Bytes.Num()),*Path,
+                &Files,FILEWRITE_NoReplaceExisting) || Files.FileSize(*Path)!=136) return false;
+    }
+    else
+    {
+        TArray<uint8> Reloaded;
+        if (Files.FileSize(*Path)!=136 || !FFileHelper::LoadFileToArray(Reloaded,*Path) ||
+            Reloaded!=Bytes) return false;
+        Bytes=MoveTemp(Reloaded);
+    }
+    UE_LOG(LogTemp,Display,TEXT("INGENUITY checkpoint %s bytes=%d"),Loading ? TEXT("read") : TEXT("write"),Bytes.Num());
+    return true;
+}
+#endif
 }
 
 AIngenuityMode::AIngenuityMode()
@@ -425,6 +463,7 @@ void AIngenuityPlayer::Review()
         if (M.Circuit!=Ingenuity::Wiring::Parallel || M.Meter.Board.B.LampJ/M.Step<35.) Failed=true;
         SavedCircuitJ=M.Cell.StoredJ;
         Tap(EKeys::K);
+        if (!ReviewCheckpoint(Checkpoint,false)) Failed=true;
         break;
     case 1550: Tap(EKeys::C); break;
     case 1601:
@@ -432,6 +471,7 @@ void AIngenuityPlayer::Review()
         if (!M.Meter.Electric.Tripped || M.Meter.Electric.LoadJ!=0.) Failed=true;
         break;
     case 1610:
+        if (!ReviewCheckpoint(Checkpoint,true)) Failed=true;
         Tap(EKeys::L);
         if (M.Circuit!=Ingenuity::Wiring::Parallel || M.Cell.StoredJ!=SavedCircuitJ || !M.FloatStop) Failed=true;
         Tap(EKeys::X);
@@ -452,6 +492,7 @@ void AIngenuityPlayer::Review()
         if (M.Gate) Failed=true;
         break;
     case 1986:
+        if (!ReviewCheckpoint(Checkpoint,true)) Failed=true;
         Tap(EKeys::L);
         Tap(EKeys::F);
         Tap(EKeys::A);
