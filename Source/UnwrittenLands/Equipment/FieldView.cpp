@@ -136,7 +136,7 @@ bool UFieldCamera::Acquire(AHorizonController& PC)
     if (!CanvasOwner.IsValid()) return false;
     BeforeHUD=CanvasOwner->OnBeginDraw().AddUObject(this,&UFieldCamera::BeginFinderFrame);
     AfterHUD=CanvasOwner->OnEndDraw().AddUObject(this,&UFieldCamera::EndFinderFrame);
-    if (FParse::Param(FCommandLine::Get(),TEXT("FreeGaze"))) return Gaze(PC,true);
+    if (AHorizonController::FieldTrial()) return Gaze(PC,true);
     RestoreThird=!PC.LocalWalkState().bFirstPerson;
     if (RestoreThird) PC.ToggleView();
     if (!PC.LocalWalkState().bFirstPerson) { RestoreThird=false; return false; }

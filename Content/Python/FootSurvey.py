@@ -76,6 +76,10 @@ class ContactSurvey:
         self.project="-FleckProjection" in args
         self.control="-StreamFoamControl" in args
         self.legs_hidden="-HideLegFoam" in args
+        self.wake_trial="-SurveyWakeGainOff" in args
+        if self.wake_trial:
+            assert self.foam and not self.control and not self.legs_hidden
+            assert "-FleckShower" not in args
         if self.legs_hidden:
             assert self.foam and not self.control
         self.weather=iter(())
@@ -168,6 +172,16 @@ class ContactSurvey:
             aim=u.Vector(self.anchor.x,self.anchor.y,self.island.water_at(self.anchor,now).surface_z)
             self.look(aim,u.Vector(75.,-69.,223.))
         elif action in ("low","high"):
+            if self.wake_trial:
+                # PIE instance only. Limit this to the three stationary side shots.
+                # Keep the current, displaced normals and individual flecks running.
+                if action=="low":
+                    self.wake_gain=self.stream.get_scalar_parameter_value("WakeGain")
+                    assert self.wake_gain>0.
+                value=0. if action=="low" else self.wake_gain
+                self.stream.set_scalar_parameter_value("WakeGain",value)
+                assert self.stream.get_scalar_parameter_value("WakeGain")==value
+                u.log(f"GENESIS_WAKE_TRIAL {action} gain={value:.6f}")
             aim=u.Vector(self.anchor.x,self.anchor.y,self.island.water_at(self.anchor,now).surface_z)
             self.look(aim,u.Vector(115.,-23.,66.) if action=="low" else u.Vector(75.,-69.,223.))
         elif action=="bank":
@@ -192,6 +206,8 @@ class ContactSurvey:
                       f"control={int(self.control)} hidden={int(self.legs_hidden)}{matrix}")
             if action in ("idle","side"):
                 assert count==2 and self.pawn.get_velocity().length()<1.
+                if self.wake_trial and action=="side":
+                    assert self.stream.get_scalar_parameter_value("WakeGain")==0.
             elif action=="turn":
                 assert self.pawn.get_velocity().length()>60.
             send("Shot")

@@ -26,7 +26,7 @@ function Invoke-GameFixture {
     if($FilePath -ne "$PSScriptRoot\Slots\32\Windows\UnwrittenLands.exe"){throw 'Unexpected path'}
     if(!$PassThru -or $ArgumentList -notlike '*-SaveToUserDir*'){throw 'No isolated data root'}
     if($fail){throw 'Simulated failure'}
-    if($ArgumentList -notlike '*-FiveFaces*'){throw 'Wrong mode'}
+    if($ArgumentList -ne $expected){throw "Unexpected mode $ArgumentList"}
     $child=[PSCustomObject]@{Id=7654}
     $child | Add-Member ScriptMethod WaitForExit {
         if(![IO.File]::Exists("$PSScriptRoot\lease-32-$PID")){throw 'Lease dropped early'}
@@ -38,6 +38,11 @@ try { & "$PSScriptRoot\Play.ps1"; throw 'Unexpected success' }
 catch { if($_.Exception.Message -ne 'Simulated failure'){throw} }
 if(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'lease-*'){throw 'Leaked failed launch'}
 $fail=$false
+$expected="-UserDir=$PSScriptRoot\Player -SaveToUserDir"
+& "$PSScriptRoot\Play.ps1"
+$expected+=" -StockCamera"
+& "$PSScriptRoot\Play.ps1" -StockCamera
+$expected="-UserDir=$PSScriptRoot\Showcase -SaveToUserDir -FiveFaces"
 & "$PSScriptRoot\Play.ps1" -Showcase
 if(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'lease-*'){throw 'Leaked marker'}
 if((Get-Content -LiteralPath "$PSScriptRoot\last-player-exit") -ne '7654'){throw 'Missing grace'}
