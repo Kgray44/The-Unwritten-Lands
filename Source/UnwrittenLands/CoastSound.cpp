@@ -1,6 +1,7 @@
 #include "Horizon.h"
 #include "CoastField.h"
 #include "CoastGust.h"
+#include "Habitat.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
@@ -37,7 +38,8 @@ void AHorizonController::EndPlay(const EEndPlayReason::Type Reason)
 bool AIsland::ListenToCreek(const FVector& Ear,double Time,FVector& Source,FVector& Whitewater,
                             float& Current,float& Breakup) const
 {
-    if (!Ready || ChannelPath.Num()<2 || !StreamWater) return false;
+    Current=Breakup=0.f;
+    if (!Ready || Ear.ContainsNaN() || ChannelPath.Num()<2 || !StreamWater) return false;
     const FTransform& Pose=GetActorTransform();
     const FVector Local=Pose.InverseTransformPosition(Ear);
     constexpr double Range=2200.;
@@ -130,6 +132,7 @@ void AHorizonController::MixCreek(AIsland* Island,const FVector& Ear,double Time
             Pan.NonSpatializedRadiusStart=260.f;
             Pan.NonSpatializedRadiusEnd=65.f;
             Loop->SetAttenuationOverrides(Pan);
+            Loop->SetOverrideAttenuation(true);
             Loop->RegisterComponent();
             Loop->SetWorldLocation(Where);
             Handle=Loop;
@@ -142,7 +145,8 @@ void AHorizonController::MixCreek(AIsland* Island,const FVector& Ear,double Time
     };
     Source(RunnelLoop,Island->Runnel,Run,RunnelLevel,.76f*Flow-.18f*FMath::Min(Flow,Rough),.93f+.12f*Rough);
     Source(RiffleLoop,Island->Riffle,Rapid,RiffleLevel,1.05f*Rough,.91f+.14f*Rough);
-    if (Time>=NextCreekReport && FParse::Param(FCommandLine::Get(),TEXT("CoastAudio")))
+    static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("CoastAudio"));
+    if (Audit && Time>=NextCreekReport)
     {
         NextCreekReport=Time+.25;
         UE_LOG(LogTemp,Display,TEXT("GENESIS_CREEK_AUDIO t=%.3f current=%.3f rough=%.3f run=%.3f fast=%.3f voices=%d/%d range=%.1f"),
@@ -178,7 +182,29 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
     const float Gust=Island->GustAt(P,Clock,.25f);
     const float Speed=FMath::Clamp(float(Island->WindAt(Clock).Size()/10.),0.f,1.f);
     const float Beach=1.f-float(Coast::Ramp(.5,9.,Height));
-    WindLevel=FMath::Lerp(WindLevel,Exposure*Speed*(.48f+.52f*Gust),1.f-FMath::Exp(-Dt/.35f));
+    // Follow the same soil and shelter field used for scattering. This
+    // predicts a grove transition, not occlusion from individual branches.
+    const Coast::Field Field{uint32(Island->Recipe.Seed),Island->Recipe.Radius,Island->Recipe.Relief};
+    double Ground, East, North;
+    Coast::Habitat Cover{};
+    if (Island->Recipe.Version>=2 && Island->FloorAt(P,Ground) &&
+        Island->FloorAt(P+FVector(160.,0.,0.),East) && Island->FloorAt(P+FVector(0.,160.,0.),North))
+    {
+        const double Slope=FMath::Max(FMath::Abs(East-Ground),FMath::Abs(North-Ground))/160.;
+        Cover=Coast::HabitatAt(Field,XY.X,XY.Y,Ground*.01,Slope);
+    }
+    const auto Surface=Island->WaterAt(P,Clock);
+    const float Fade=1.f-FMath::Exp(-Dt/.38f);
+    WoodTone+=Fade*(float(Cover.Woods)*FMath::Min(1.f,Island->TreeCover/.64f)-WoodTone);
+    GrassTone+=Fade*(float(Cover.Meadow)*FMath::Min(1.f,Island->GrassCover)-GrassTone);
+    PoolTone+=Fade*((Surface.Valid ? 1.f : 0.f)-PoolTone);
+    const float Shelter=Exposure*(1.f-.24f*WoodTone);
+    WindLevel=FMath::Lerp(WindLevel,Shelter*Speed*(.48f+.52f*Gust),1.f-FMath::Exp(-Dt/.35f));
+    // Use the actual rising swash close to shore. Let the wash outlast
+    // a retreating wave without playing the same pulse on dry inland banks.
+    const float Strike=Surface.Valid && !Surface.IsCreek && Surface.HasSwell ?
+        float(Coast::Ramp(4.,52.,Surface.ParticleVelocity.Z)*(1.-Coast::Ramp(65.,310.,Surface.MeanDepth))) : 0.f;
+    BreakerLevel+=(Strike-BreakerLevel)*(1.f-FMath::Exp(-Dt/(Strike>BreakerLevel?.09f:.66f)));
     const float SurfGain=FMath::Clamp(.72f+.28f*Island->SwellAt(Clock),.7f,1.2f);
     const float ProfileGain=Island->HasFace() ? Island->ClimateAt(Clock).Surf : 1.f;
     const float TargetSurf=FMath::Min(1.f,(.05f+.84f*Beach)*(.8f+.2f*Speed)*SurfGain*ProfileGain);
@@ -194,15 +220,30 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
         else Loop->SetVolumeMultiplier(Gain);
     };
     Mix(WindLoop,Island->Boughs,WindLevel);
-    Mix(SurfLoop,Island->Swash,SurfLevel);
+    Mix(SurfLoop,Island->Swash,FMath::Min(1.15f,SurfLevel*(1.f+.32f*BreakerLevel)));
+    auto Tone=[](TWeakObjectPtr<UAudioComponent>& Handle,float Cutoff,float Pitch)
+    {
+        if (auto* Voice=Handle.Get())
+        {
+            Voice->SetLowPassFilterEnabled(true);
+            Voice->SetLowPassFilterFrequency(Cutoff);
+            Voice->SetPitchMultiplier(Pitch);
+        }
+    };
+    Tone(WindLoop,7800.f-4550.f*WoodTone+3200.f*GrassTone,.99f-.15f*WoodTone+.095f*GrassTone);
+    Tone(SurfLoop,2600.f+Beach*(5300.f+4450.f*BreakerLevel),1.f);
     if (Island->Showers)
     {
         // Follow the local shower cell, including at a fixed coast camera.
         // Keep sheltered gusts quieter and let the last drops decay.
         const float Rain=Island->RainAt(P,Clock);
-        const float Target=Rain*(.58f+.14f*Exposure+.12f*Gust+.08f*Beach);
+        const float Target=Rain*(.58f+.14f*Exposure+.12f*Gust+.08f*Beach)*(1.f-.24f*WoodTone+.12f*PoolTone);
         RainLevel=FMath::Lerp(RainLevel,Target,1.f-FMath::Exp(-Dt/(Target>RainLevel?.28f:.62f)));
-        if (RainLevel>.002f) Mix(RainLoop,Island->Showers,RainLevel);
+        if (RainLevel>.002f)
+        {
+            Mix(RainLoop,Island->Showers,RainLevel);
+            Tone(RainLoop,7900.f-4200.f*WoodTone+4900.f*PoolTone,1.f+.105f*PoolTone-.07f*WoodTone);
+        }
         else if (RainLoop.IsValid())
         {
             RainLoop->Stop();
@@ -226,7 +267,7 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
     if (Stride<Step || Island->Treads.IsEmpty()) return;
     Stride=FMath::Fmod(Stride,Step);
     const int32 Index=Footfall++%Island->Treads.Num();
-    const bool Wet=Island->Splash && Island->WaterAt(P,Clock).Valid;
+    const bool Wet=Island->Splash && Surface.Valid;
     if (USoundBase* Sound=Wet ? Island->Splash.Get() : Island->Treads[Index].Get())
         UGameplayStatics::PlaySound2D(this,Sound,Island->Ambience*(.45f+Move*.00042f),
             (1.02f-.16f*Beach)*(Index%2?.975f:1.025f),0.f,nullptr,this,false);
