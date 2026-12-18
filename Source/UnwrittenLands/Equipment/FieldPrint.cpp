@@ -27,6 +27,8 @@ struct FPreview
 {
     int32 SizeX=0,SizeY=0;
     TArray64<uint8> RawData;
+    FIntPoint CentreSize=FIntPoint::ZeroValue;
+    TArray64<uint8> Centre;
     bool Marked=false;
     FieldKit::ReviewMarks Marks;
 };
@@ -81,6 +83,18 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit
         const TArrayView<FColor> Dest(reinterpret_cast<FColor*>(Preview->RawData.GetData()),W*H);
         FImageUtils::ImageResize(Size.X,Size.Y,Source,W,H,Dest,true);
         if (Preview->RawData.Num()!=int64(W)*H*4 || (Cancel && Cancel->load())) return false;
+        // Keep at most 576 KiB of original pixels. This is review only.
+        // No new readback, full-size texture, second decode or file.
+        if (!Preview->Marked)
+        {
+            const int32 CW=FMath::Min(Size.X,512),CH=FMath::Min(Size.Y,288);
+            const int32 Left=(Size.X-CW)/2,Top=(Size.Y-CH)/2;
+            Preview->CentreSize=FIntPoint(CW,CH);
+            Preview->Centre.SetNumUninitialized(int64(CW)*CH*4);
+            for (int32 Y=0; Y<CH; ++Y)
+                FMemory::Memcpy(Preview->Centre.GetData()+Y*CW*4,
+                    Image.RawData.GetData()+((Top+Y)*Size.X+Left)*4,CW*4);
+        }
         if (Preview->Marked && !Preview->Marks.Apply(Image.RawData.GetData(),Size.X,Size.Y,
             Preview->RawData.GetData(),W,H,Cancel)) return false;
     }
@@ -510,6 +524,8 @@ void UFieldCamera::CloseReview()
     ReviewWanted=false;
     ReviewMarked=false;
     ReviewTexture=nullptr;
+    ReviewCentre=nullptr;
+    InspectCentre=false;
     ++ReviewGeneration;
 #if WITH_EDITOR
     if (FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
@@ -583,6 +599,18 @@ void UFieldCamera::OpenReview(bool Marked)
                 Kit->CloseReview();
                 Kit->Notice(TEXT("Preview unavailable"));
                 return;
+            }
+            if (!Small.Centre.IsEmpty())
+            {
+                Kit->ReviewCentre=UTexture2D::CreateTransient(Small.CentreSize.X,Small.CentreSize.Y,
+                    PF_B8G8R8A8,NAME_None,Small.Centre);
+                if (auto* CentreTexture=Kit->ReviewCentre.Get())
+                {
+                    CentreTexture->NeverStream=true;
+                    CentreTexture->SRGB=true;
+                    CentreTexture->Filter=TF_Nearest;
+                    CentreTexture->UpdateResource();
+                }
             }
             Kit->ReviewMarked=Small.Marked;
             Kit->ReviewTexture->NeverStream=true;

@@ -176,8 +176,25 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
             Required.Contains(FBoneIndexType(Joint3)) && Skeleton.GetParentIndex(Joint3)==Joint2 &&
             Skeleton.GetParentIndex(Joint2)==Thumb && Skeleton.BoneIsChildOf(Thumb,C))
         {
-            BendFinger(Thumb,Joint2,Joint3,Camera.TransformPosition({-6.1,7.2,.08})-Position(Thumb),Close);
-            BendFinger(Joint2,Joint3,Joint3,Camera.TransformPosition({-5.35,5.1,1.13})-Position(Joint2),Close);
+            // Keep the distal joint over the thumb rest, outside the rear glass
+            // (right edge at Y=3.59). Curl the pad toward the rest without
+            // moving the wrist, shutter finger, or either segment endpoint.
+            BendFinger(Thumb,Joint2,Joint3,Camera.TransformPosition({-6.95,7.85,.97})-Position(Thumb),Close);
+            BendFinger(Joint2,Joint3,Joint3,Camera.TransformPosition({-6.02,5.94,2.16})-Position(Joint2),Close);
+            const FVector Segment=Position(Joint3)-Position(Joint2);
+            const FVector ToRest=Camera.TransformPosition({-3.99,5.37,2.20})-Position(Joint3);
+            // Fade out as the pad leaves its rest. The terminal bone can
+            // rotate without moving any landmark sampled by the wrist test.
+            const double Contact=FMath::SmoothStep(0.,1.,FVector::DotProduct(Segment,ToRest))*
+                FMath::SmoothStep(.25,1.,ToRest.SizeSquared());
+            if (Contact>0.)
+            {
+                const FQuat CurlPad=FQuat::FindBetweenVectors(Segment,ToRest);
+                const double Angle=CurlPad.GetAngle();
+                const double Amount=Contact*(Angle>1.05 ? 1.05/Angle : 1.);
+                auto& Terminal=Bones[Joint3];
+                Terminal.SetRotation((FQuat::Slerp(FQuat::Identity,CurlPad,Amount*Close)*Terminal.GetRotation()).GetNormalized());
+            }
         }
         const auto Knuckle=Position(Root);
         const double First=(Position(Middle)-Knuckle).Size(),Second=(Position(End)-Position(Middle)).Size();

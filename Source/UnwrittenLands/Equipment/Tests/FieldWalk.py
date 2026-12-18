@@ -305,16 +305,33 @@ def route(world,pc,pawn,kit):
             u.SystemLibrary.execute_console_command(world,"Shot",pc)
         def local(bone):
             return kit.prop.get_world_transform().inverse_transform_location(pawn.mesh.get_socket_location(bone))
+        def check_thumb(stage):
+            thumb=local("thumb_03_r")
+            assert thumb.x<-3.5 and thumb.z<2.5, "Thumb must remain behind the camera and below the dial"
+            assert 5.15<thumb.y<7.1, "Terminal thumb joint outside bezel grip"
+            settings=kit.get_editor_property("definition")
+            button=(local("index_03_r")-settings.get_editor_property("shutter_cm")).length()
+            assert button<1.5
+            u.log(f"FIELD_BEZEL {stage} thumb={thumb} indexCm={button:.3f}")
         aim(bearing,-26)
         yield from tap("V")
         yield 1.2
         for stage,phase in (("stowed",0),("held",2),("raised",4)):
             check(phase,True)
             if phase==2:
-                thumb=local("thumb_03_r")
-                assert thumb.x<-3.5 and thumb.z<2.5, "Thumb must remain behind the camera and below the dial"
+                check_thumb(stage)
                 for finger in ("index","thumb","middle","ring","pinky"):
                     u.log("FIELD_KNUCKLE "+finger+" "+" ".join(str(local(f"{finger}_0{j}_r")) for j in range(1,4)))
+            if phase==4 and "-FieldBezel" in args:
+                key("F",True)
+                yield .35
+                yield from tap("Tab")
+                snap("locked-controls")
+                yield .35
+                key("F",False)
+                yield from tap("Tab")
+                yield from tap("Tab")
+                yield .25
             snap(stage+"-shadow")
             yield .35
             for i in range(1,121):
@@ -335,6 +352,8 @@ def route(world,pc,pawn,kit):
                     pinky=local("pinky_01_r")
                     end=local("index_03_r")
                     button=settings.get_editor_property("shutter_cm")
+                    thumb=local("thumb_03_r")
+                    assert thumb.x<-3.5 and thumb.z<2.5 and 5.15<thumb.y<7.1
                     row+=f" button={(end-button).length():.2f} rise={root.z-pinky.z:.2f} indexZ={root.z:.2f}"
                 u.log(row)
                 if i in (8,22,30,45,60,75,90,105,120) and stage!="raised":
@@ -347,6 +366,7 @@ def route(world,pc,pawn,kit):
                 yield from tap("RightMouseButton")
             yield .85
         check(2,True)
+        check_thumb("lowered")
         snap("lowered")
         yield .4
         yield from tap("C")
@@ -363,6 +383,41 @@ def route(world,pc,pawn,kit):
         assert abs((before-pawn.get_actor_rotation().yaw+180.)%360.-180.)<1.
         snap("third-orbit")
         yield .4
+        if "-FieldLoupe" in args:
+            aim(0.,-3.)
+            yield from tap("C")
+            yield .75
+            yield from tap("RightMouseButton")
+            yield 1.4
+            check(4,False)
+            fov=gs.get_player_camera_manager(world,0).get_fov_angle()
+            u.log("FIELD_INSPECTION begin")
+            yield from shot()
+            aim(105.,-52.)
+            yield .7
+            live=gs.get_time_seconds(world)
+            yield from tap("PageUp")
+            until=time.monotonic()+4.
+            while not kit.has_field_preview() and time.monotonic()<until:
+                yield .05
+            assert kit.has_field_preview()
+            yield .25
+            yield from evidence()
+            for button in ("MouseScrollUp","MouseScrollDown","Gamepad_DPad_Right","Gamepad_DPad_Left"):
+                yield from tap(button)
+                assert kit.has_field_preview() and kit.verified_prints==1
+                assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-fov)<.05
+                yield from evidence()
+            yield from tap("MouseScrollUp")
+            yield from tap("PageUp")
+            assert not kit.has_field_preview() and gs.get_time_seconds(world)>live
+            yield from tap("RightMouseButton")
+            yield .65
+            yield from tap("C")
+            yield .75
+            check(0,False)
+            restored("inspection")
+            u.log("FIELD_INSPECTION complete")
         yield from walk()
         u.log("FIELD_SPIN COMPLETE")
         return

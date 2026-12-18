@@ -306,3 +306,19 @@ At 3840 × 2160 each four-channel 8-bit pixel buffer is 31.64 MiB. Verification 
 - PASS verification dispatch within 0.003 ms of processing on all 20 shots. On the 16 common labels the delay fell from 8.986 to 0.002 ms median. Total confirmation median changed from 126.689 to 109.663 ms. Engine processing itself varied across runs. Peak total remained 291.704 ms, so there is no general frame pacing claim.
 - PASS separate Core 095-Spin at 797e69b8252db791597f0df0d444d7b3f321b9db, 24 images at 2048 × 1280 and 360 samples. Zero measured yaw difference on the scripted turns. This tests #56 with Core and Free Gaze, before #67. Wrist targets are bone proxies and do not establish perfect skin contact. The isolated #67 route still has the earlier startup strip. Preserve the Core correction.
 - NOT RUN on this pass for #67 are the paired portrait, published package and restart. PowerShell split the unquoted .png suffix, so the initial reopen check never ran. Quote the complete '-FieldLeaf=ScreenShotNNNNN.png' argument. No real network session or physical controller was used.
+
+## Centre inspection and the rear grip
+
+Follow-up to #67 at ca14d5a03712cece25678beddc874512fc1d9944, combined locally with published 095 at 1d2b61d8556e839f1aaf5d87060765c15078163f. Genesis Core owns integration and publication. Keep the current camera coordinator, shared bindings, numeric filenames, latency probes, RequestPhotograph(true), player priority, photo format and Wayfinder album paths.
+
+### WHAT YOU WILL NOTICE IN THE GAME
+
+On Windward's sunny beach press V for first person, C to equip and look down while turning. The thumb should meet the rear grip clear of the display. Raise with RMB. Hold F and open Tab for the correct release instruction. LMB takes a clean photograph. Page Up opens the last verified picture. Wheel up shows its centre at two screen pixels per source pixel. Wheel down returns to the whole shot. Right stick click and D-pad right/left work in the same review. I shows strong edges and clipped channels on the overview. Backspace closes review. RMB and C lower and stow.
+
+Only the centre can be magnified. The crop uses at most 576 KiB of pixel data from the same verified worker decode. No second render, album file, resampled detail or change to the lens. GPU and engine-managed texture overhead is additional. No changes to ordinary capture or gallery metadata.
+
+### Verification
+
+The controls above describe this candidate. Build 095 ships the earlier turn, head-shadow and grip work. Its 095-Spin #5896 showed the thumb crossing the screen edge. #67 has its own Five Faces and ordinary capture proof. The new wrist and index targets are unchanged. Added the rotated thumb, focus guide and centre review to the repeatable -FieldSpin -FieldBezel -FieldLoupe test. CheckFieldLoupe.py measures the review against the original saved PNG on both inputs and requires ordinary exploration to resume.
+
+PASS seven local Python checks. New source at 075275d7eecbb964ea1b22f27773acb61bbd45dc. The delta after #67 and 095 is confined to Equipment, its tests and this return. At submission during 095 play, new native build, PIE and packaged checks are NOT RUN. Use the existing lease for the Development Editor build followed by the spin, matching paired and motion checks. To roll back only centre inspection, omit 08bb5059 and 075275d7 while keeping 46d64bdd. To undo the grip and messaging adjustment too, restore the Equipment delta to the combination of #67 and 095.

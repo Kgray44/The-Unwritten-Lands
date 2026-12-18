@@ -218,6 +218,9 @@ private:
     bool FrameReady(AHorizonController& PC);
     // A brief look at the last verified print without changing the local lens.
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> ReviewTexture;
+    // A small, unfiltered crop from the same verified decode as the preview.
+    UPROPERTY(Transient) TObjectPtr<class UTexture2D> ReviewCentre;
+    bool InspectCentre=false;
     void OpenReview(bool Marked=false);
     bool ReviewMarked=false;
     void CloseReview();
@@ -253,6 +256,7 @@ private:
     uint32 PendingId = 0;
     bool Verifying = false;
     void Notice(const FString& Text);
+    bool HasActiveGesture() const;
     void UpdateInput(AHorizonController& PC);
     void Present();
     bool PrepareProp();
