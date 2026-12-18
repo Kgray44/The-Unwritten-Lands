@@ -21,6 +21,33 @@ def tracks(log):
     return groups
 
 
+def drift(reference,trial):
+    """Describe mismatches without accepting any tolerance for exact replay."""
+    a,b=tracks(reference),tracks(trial)
+    if not a or a.keys()!=b.keys():
+        return "Missing or changed fleck identities"
+    changed=ambient=boots=0
+    peak=0.
+    times=[]
+    for ident,rows in a.items():
+        if len(rows)!=len(b[ident]):
+            return f"Different sample count for {ident}"
+        for left,right in zip(rows,b[ident]):
+            if left[:2]!=right[:2] or left[-1]!=right[-1]:
+                return f"Different time, age or fade for {ident} at {left[0]}"
+            if left==right:
+                continue
+            changed+=1
+            boots+=ident>=2**31
+            ambient+=ident<2**31
+            times.append(left[0])
+            peak=max(peak,hypot(*(u-v for u,v in zip(left[2:5],right[2:5]))))
+    if not times:
+        return "No numerical differences by identity"
+    return (f"{changed} differences, boots={boots} ambient={ambient}, "
+            f"t={min(times):.4f}..{max(times):.4f} max shift={peak:.6f} cm")
+
+
 def batch(log,baseline=None):
     if "-CheckFleckWater" not in log or any(error in log for error in (
             "Ensure condition failed","Fleck water mismatch","Fatal error","LogPython: Error:")):
@@ -36,8 +63,10 @@ def batch(log,baseline=None):
         def trace(data):
             return [line.split("GENESIS_FLECK ")[1] for line in data.splitlines() if "GENESIS_FLECK " in line]
         reference,trial=trace(baseline),trace(log)
-        if len(reference)<5000 or trial!=reference:
-            raise ValueError("Different trajectory samples")
+        if len(reference)<5000:
+            raise ValueError("Insufficient reference samples")
+        if trial!=reference:
+            raise ValueError("Different trajectory samples. "+drift(baseline,log))
     else:
         if [a for _,a in actions]!=["1.0","0.12","0.88","mouth","0.0","1.0","0.0","ford"]:
             raise ValueError("Missing interrupted rain schedule")

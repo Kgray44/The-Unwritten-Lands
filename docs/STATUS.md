@@ -1116,3 +1116,9 @@ F082 retained Windward and the dust change. Reflection stair steps remain near t
 Ridge.cpp PASS six reference routes, two additional scales and matched Unreal digests 84252641 → 84a44bd3 on 1166. The maximum crest changed from 96.69 to 88.36 m. Of 66,049 grid points, 8,979 changed elevation and 5,024 moved more than 1 m. Sharp upper vertices by the test's 3 m second-difference criterion fell from 204 to 37. The high point is now at (84, −156) m. The sheltered approach and low coast stay fixed.
 
 To reproduce the offline height atlas, compile Tests/Ridge.cpp with C++20, assertions and WINDWARD_MAP. Redirect its output to Local/Ridge082.txt and run `python -B Tools/WindwardMap.py Local/Ridge082.txt Local/Windward-082.html`. Browser checks passed initial heights, switch to old surface, change view, location presets, point selection, arrow keys and narrow layout. This is the island grid before river carving. No main map or gameplay files are modified by the atlas.
+
+## 082 publication
+
+Published 0b74290fc9e7dc7af47b192466440aac1e5e2d87 on the standard launcher. Verified, published, latest and slot receipts all agree. Packaged Win64 startup reported digest 84a44bd3 at 66,049 vertices, 238.48 m creek and 368 reverse vertices. Retained 079–082. Choose **Enter Windward** to walk the regenerated 1166 map. Continue Journey loads the latest saved recipe. Begin New Journey generates a new seed on recipe 7.
+
+Tools/FoamReview.py now reports numerical differences by emitter, time and maximum displacement when exact replay fails. No tolerance changes. Six analysis tests passed. Reconfirmed 114 boot differences, zero ambient, 5.0333–6.3833 seconds, 0.011045 cm maximum. The experimental cache remains disabled by default. A sparse photo directory with index 99999 occupied could report no room even when earlier gaps exist. No claim of a guaranteed first available index.
