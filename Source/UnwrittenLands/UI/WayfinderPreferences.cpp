@@ -152,6 +152,8 @@ void UWayfinderPreferences::ApplyAudio()
     };
     Trim(Island->Boughs, Options.Wind);
     Trim(Island->Swash, Options.Surf);
+    Trim(Island->Runnel, Options.Surf);
+    Trim(Island->Riffle, Options.Surf);
     Trim(Island->Showers, Options.Rain);
     Trim(Island->Splash, Options.Steps);
     for (const auto& Sound : Island->Treads) Trim(Sound, Options.Steps);

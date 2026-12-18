@@ -794,7 +794,7 @@ bool AWayfinderHUD::ReviewStep(float)
         {
         case 0:
             if (!Go(TEXT("Settings")) || !Go(TEXT("Audio")) || !Lower(TEXT("Master volume")) ||
-                !Lower(TEXT("Wind")) || !Lower(TEXT("Surf")) || !Lower(TEXT("Rain")) ||
+                !Lower(TEXT("Wind")) || !Lower(TEXT("Surf & streams")) || !Lower(TEXT("Rain")) ||
                 !Lower(TEXT("Footsteps & splashes"))) return Fail();
             break;
         case 1: Shot(TEXT("Mix")); break;

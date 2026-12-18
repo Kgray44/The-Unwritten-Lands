@@ -74,7 +74,8 @@ void SWayfinderMenu::OptionsPage()
         if (auto* Island = Session->Island())
         {
             if (Cast<USoundWave>(Island->Boughs)) Channel(TEXT("Wind"), Draft.Wind);
-            if (Cast<USoundWave>(Island->Swash)) Channel(TEXT("Surf"), Draft.Surf);
+            if (Cast<USoundWave>(Island->Swash) || Cast<USoundWave>(Island->Runnel) ||
+                Cast<USoundWave>(Island->Riffle)) Channel(TEXT("Surf & streams"), Draft.Surf);
             if (Cast<USoundWave>(Island->Showers)) Channel(TEXT("Rain"), Draft.Rain);
             if (Cast<USoundWave>(Island->Splash) || Island->Treads.ContainsByPredicate([](const auto& Sound){
                 return Cast<USoundWave>(Sound.Get()) != nullptr;
