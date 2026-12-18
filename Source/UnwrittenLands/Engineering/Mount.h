@@ -44,7 +44,7 @@ bool BindClearedBays(HomeComponent& Homes,AIngenuityBench& Rig,AHorizonControlle
     const TWeakObjectPtr<AIngenuityBench> Device(&Rig);
     auto StillThere=[Owner,Device,Left,Right,World=State.World,L=*State.Find(Left),R=*State.Find(Right)]
     {
-        if (!Owner.IsValid() || !Device.IsValid() || Owner->State().World!=World ||
+        if (!Owner.IsValid() || !Device.IsValid() || !Owner->CollisionReady() || Owner->State().World!=World ||
             !Owner->InUse.IsBoundToObject(Device.Get())) return false;
         const auto* First=Owner->State().Find(Left);
         const auto* Second=Owner->State().Find(Right);

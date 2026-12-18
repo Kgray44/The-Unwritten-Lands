@@ -51,6 +51,7 @@ private:
     double WindMps=-1.;
     FGuid SampleWorld;
     FGuid Support, FarSupport;
+    FGuid Installation;
     uint64 Revision=1;
     uint32 SiteDigest=0;
     TFunction<bool()> ValidateMount;

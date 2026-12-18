@@ -51,6 +51,7 @@ bool AIngenuityBench::AttachToSupport(APlayerController* Builder,AIsland* Island
     SampleWorld=Island->WorldId;
     Support=Left;
     FarSupport=Right;
+    Installation=FGuid::NewGuid();
     ++Revision;
     return true;
 }
@@ -83,6 +84,7 @@ bool AIngenuityBench::InspectFor(APlayerController* PC,Ingenuity::FInspection& O
     Out.Structure=StructureId;
     Out.Support=Support;
     Out.FarSupport=FarSupport;
+    Out.Installation=Installation;
     Out.Revision=Revision;
     Out.Describe(Rig,WindMps);
     return true;
@@ -90,7 +92,8 @@ bool AIngenuityBench::InspectFor(APlayerController* PC,Ingenuity::FInspection& O
 
 bool AIngenuityBench::Request(APlayerController* PC,const Ingenuity::FInspection& Seen,Ingenuity::Action Op)
 {
-    return CanReach(PC) && Seen.World==SampleWorld && Seen.Structure==StructureId &&
+    return CanReach(PC) && Revision<MAX_uint64 && Installation.IsValid() &&
+        Seen.Installation==Installation && Seen.World==SampleWorld && Seen.Structure==StructureId &&
         Seen.Support==Support && Seen.FarSupport==FarSupport && Seen.Revision==Revision && Operate(Op);
 }
 
@@ -165,6 +168,7 @@ bool AIngenuityBench::RestorePayload(FGuid World, const TArray<uint8>& In)
         !Ingenuity::DecodeBytes({In.GetData(),size_t(In.Num())},KeyOf(World),KeyOf(StructureId),Rig))
         return false;
     SampleWorld=World;
+    if (Support.IsValid()) Installation=FGuid::NewGuid();
     ++Revision;
     WindMps=-1.;
     UpdateSchedule();

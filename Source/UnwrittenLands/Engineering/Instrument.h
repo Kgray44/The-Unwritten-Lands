@@ -20,6 +20,9 @@ struct FQuantity
 struct FInspection
 {
     FGuid World, Structure, Support, FarSupport;
+    // Process-local only. Re-creating a device must invalidate old commands
+    // even when stable IDs and command counters coincide.
+    FGuid Installation;
     uint64 Revision=0;
     TArray<FQuantity,TInlineAllocator<20>> Rows;
 
