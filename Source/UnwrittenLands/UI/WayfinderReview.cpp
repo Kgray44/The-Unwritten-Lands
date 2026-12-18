@@ -1384,9 +1384,11 @@ bool AWayfinderHUD::ReviewStep(float)
             Key(EKeys::Enter);
             if (!Focused(EFieldPage::Print, TEXT("Write about this"))) return Fail();
             Key(EKeys::Enter);
+            Shot(TEXT("PhotoDraft"));
             break;
         case 22:
-            if (!At(EFieldPage::Write) || !Menu->HasFocusedDescendants()) return Fail();
+            if (!At(EFieldPage::Write) || !Menu->ReviewPhotoDraft()) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER photo draft beside focused editor"));
             Key(EKeys::Enter);
             if (!Focused(EFieldPage::Write, TEXT("Save entry")) || !Go(TEXT("Cancel")) ||
                 !Focused(EFieldPage::Print, TEXT("Write about this"))) return Fail();

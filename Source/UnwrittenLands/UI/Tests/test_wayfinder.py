@@ -185,10 +185,16 @@ class FileTests(unittest.TestCase):
         reopen = "WAYFINDER keyboard return verified\n" + "".join(
             f"WAYFINDER PHOTO reopen={step} page={page} focus=0 keyboard=1 cursor=1 pause=1\n"
             for step, page in ((29, 0), (30, 1), (31, 25)))
-        trace = (restored + row + fresh + row * 2 + reopen + row * 4
+        reused = row.replace("decodeTextureMs=1.1", "decodeTextureMs=0.000").replace("totalMs=2.3", "totalMs=1.2")
+        beside = "WAYFINDER photo draft beside focused editor\n"
+        matched = "WAYFINDER PHOTO reused verified draft\n"
+        trace = (restored + row + fresh + row + beside + reused + matched + reopen + row * 4
                  + "WAYFINDER PHOTO cycles=3 elapsedMs=7.8 quitAfterExport=1\nWAYFINDER PHOTO exportSaved=1\n")
-        self.assertEqual(verify(trace, self.profile)[0], 7.8)
+        elapsed, samples, returned = verify(trace, self.profile)
+        self.assertEqual((elapsed, samples["total"], returned), (7.8, (2.3, 2.3), 1.2))
         for bad in (trace.replace(row, "", 1), trace.replace(restored, ""), trace.replace(fresh, ""),
+                    trace.replace(reused, row), trace.replace(row, reused, 1), trace.replace(beside, ""),
+                    trace.replace(matched, ""), trace.replace(beside + reused, reused + beside),
                     trace.replace(reopen, ""), trace.replace("keyboard=1", "keyboard=0", 1),
                     trace.replace("page=1 ", "page=0 "), trace.replace("pause=1", "pause=0", 1),
                     trace.replace(reopen + row, row + reopen), trace.replace(reopen, reopen * 2),

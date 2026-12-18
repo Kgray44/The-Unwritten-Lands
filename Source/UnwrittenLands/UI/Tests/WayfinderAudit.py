@@ -295,6 +295,8 @@ def audit(log, profile, route, mode="WayfinderMode", require_focus=False):
         check_book(source, route, flags)
     elif check_input(source, route, marker, require_focus, free_gaze="-freegaze" in flags) and route == "optics":
         labels.append("ReturnPhoto")
+        if "-wayfinderphototiming" in flags or "WAYFINDER photo draft beside focused editor" in source:
+            labels.append("PhotoDraft")
     check_saved(source, profile, route, mode, flags)
     sizes = set()
     seen = set()

@@ -240,13 +240,15 @@ struct FWayfinderArchive
     }
 };
 
-void SWayfinderMenu::ReadPrintInfo(TConstArrayView<uint8> Bytes)
+bool SWayfinderMenu::ReadPrintInfo(TConstArrayView<uint8> Bytes, bool RequireMatch)
 {
     auto& Book=*Archive;
 #if WITH_EDITOR
     const double HashBegin=FPlatformTime::Seconds();
 #endif
-    Book.Hash=FBlake3::HashBuffer(Bytes.GetData(),Bytes.Num());
+    const auto Digest=FBlake3::HashBuffer(Bytes.GetData(),Bytes.Num());
+    if (RequireMatch && Digest!=Book.Hash) return false;
+    Book.Hash=Digest;
 #if WITH_EDITOR
     const double HashSeconds=FPlatformTime::Seconds()-HashBegin;
     if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderPhotoTiming")))
@@ -269,6 +271,7 @@ void SWayfinderMenu::ReadPrintInfo(TConstArrayView<uint8> Bytes)
     if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderWalk")))
         UE_LOG(LogTemp,Display,TEXT("WAYFINDER LENS verified=%d"),int(Book.Print.IsSet() && !Book.Caption.IsEmpty()));
 #endif
+    return true;
 }
 
 void SWayfinderMenu::ExportPrint()
@@ -293,7 +296,7 @@ void SWayfinderMenu::ExportPrint()
             const auto Menu=Weak.Pin();
             if (!Menu) return;
             Menu->Archive->Busy=false;
-            if (Menu->Page!=EFieldPage::Print || Menu->SelectedPrint!=Name || !Menu->Session->HUD.IsValid()) return;
+            if (Menu->Page!=EFieldPage::Print || !Menu->PrintImage || Menu->SelectedPrint!=Name || !Menu->Session->HUD.IsValid()) return;
             Menu->PrintStatus=Saved ? TEXT("Saved in Screenshots / Exports\n")+Leaf
                 : FString(TEXT("Could not verify or write a copy. The original is unchanged."));
             Menu->Description->SetText(FText::FromString(Menu->PrintStatus));
@@ -342,7 +345,7 @@ void SWayfinderMenu::Album()
     Title=TEXT("Photographs");
     if (Page==EFieldPage::Print)
     {
-        Detail=TEXT("Preview unavailable. The original file is unchanged.");
+        Detail=TEXT("This photograph is unavailable or has changed. Return to the album to open it again.");
         if (PrintImage)
         {
             const auto Filing=Book.Find(SelectedPrint,0,true);

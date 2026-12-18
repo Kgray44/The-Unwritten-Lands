@@ -74,6 +74,7 @@ public:
     bool ReadingFiles() const { return ReadCancel.IsValid(); }
     const FString& LatestEntry() const { return Latest; }
 #if WITH_EDITOR
+    bool ReviewPhotoDraft() const;
     bool HasReviewFocus(int32 Index) const;
 #endif
     EFieldPage Page = EFieldPage::Home;
@@ -210,7 +211,7 @@ private:
     FString PrintStatus;
     int32 AlbumFilter=0;
     bool ScanPhotographs=true;
-    void ReadPrintInfo(TConstArrayView<uint8> Bytes);
+    bool ReadPrintInfo(TConstArrayView<uint8> Bytes, bool RequireMatch);
     void ExportPrint();
     void LoadPrint();
     FString SelectedPrint, PrintSize;

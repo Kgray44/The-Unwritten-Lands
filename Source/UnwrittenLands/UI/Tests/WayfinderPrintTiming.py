@@ -16,6 +16,12 @@ def verify(source, profile):
     rapid = re.findall(r"WAYFINDER PHOTO cycles=3 elapsedMs=([\d.]+) quitAfterExport=1$", source, re.M)
     if len(rows) != 7 or len(hashes) != 7 or len(rapid) != 1:
         raise ValueError("Expected seven verified selections including three rapid returns.")
+    draft, reused = "WAYFINDER photo draft beside focused editor", "WAYFINDER PHOTO reused verified draft"
+    if (source.count(draft) != 1 or source.count(reused) != 1
+            or source[:source.index(draft)].count("WAYFINDER PHOTO bytes=") != 2
+            or source[:source.index(reused)].count("WAYFINDER PHOTO bytes=") != 3
+            or [i for i, row in enumerate(rows) if float(row[2]) == 0] != [2]):
+        raise ValueError("Only the verified photo note return should skip decoding.")
     opened = re.findall(r"WAYFINDER PHOTO reopen=(.*)$", source, re.M)
     expected = [f"{step} page={page} focus=0 keyboard=1 cursor=1 pause=1" for step, page in enumerate((0, 1, 25), 29)]
     if opened != expected or source.count("WAYFINDER keyboard return verified") != 1:
@@ -42,8 +48,10 @@ def verify(source, profile):
     for (read, decode, match, total), elapsed in zip(durations, hashes):
         if abs(read + decode + match - total) > .003 or float(elapsed) > match + .001:
             raise ValueError("Inconsistent timing breakdown.")
-    return float(rapid[0]), {name: (median(column), max(column)) for name, column in zip(
-        ("read", "decode and texture", "metadata including hash", "total", "hash"), [*zip(*durations), list(map(float, hashes))])}
+    full = [values + [float(h)] for i, (values, h) in enumerate(zip(durations, hashes)) if i != 2]
+    samples = {name: (median(column), max(column)) for name, column in zip(
+        ("read", "decode and texture", "metadata including hash", "total", "hash"), zip(*full))}
+    return float(rapid[0]), samples, durations[2][-1]
 
 
 if __name__ == "__main__":
@@ -55,7 +63,7 @@ if __name__ == "__main__":
     text = args.log.read_text(encoding="utf-8", errors="replace")
     if "-wayfinderphototiming" not in session(text, args.profile, "HorizonMode", "UnrealEditor.exe"):
         raise ValueError("Missing timing switch.")
-    elapsed, samples = verify(text, args.profile)
-    print(f"PASS 7 selections, three rapid cycles in {elapsed:.3f} ms, one intact export on exit")
+    elapsed, samples, returned = verify(text, args.profile)
+    print(f"PASS 6 full opens and one verified return in {returned:.3f} ms, three rapid cycles in {elapsed:.3f} ms, one intact export on exit")
     for label, (middle, peak) in samples.items():
         print(f"{label} median {middle:.3f} ms, maximum {peak:.3f} ms")
