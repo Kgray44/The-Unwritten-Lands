@@ -1,0 +1,77 @@
+#pragma once
+
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "TurnWork.h"
+#include "Engine/World.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Templates/UnrealTemplate.h"
+
+namespace Unwritten::Perception
+{
+// Included only by the standalone trial's Meadow.cpp. The dynamic scope
+// never crosses the game thread or owns a component. An inner update restores
+// the caller's pointer. Multiple producers invalidate the offline receipt.
+class FTurnScope final
+{
+    inline static thread_local FTurnWork* Current=nullptr;
+    TOptional<FTurnWork> Record;
+    TGuardValue<FTurnWork*> Restore;
+
+public:
+    static bool Enabled()
+    {
+        static const bool Active=[]()
+        {
+            const TCHAR* Args=FCommandLine::Get();
+            return FParse::Param(Args,TEXT("TurnWork")) && FParse::Param(Args,TEXT("TurnTrack")) &&
+                   FParse::Param(Args,TEXT("TurnLens")) && FParse::Param(Args,TEXT("TurnSurvey")) &&
+                   FParse::Param(Args,TEXT("MeadowAudit")) && FParse::Param(Args,TEXT("unattended")) &&
+                   FParse::Param(Args,TEXT("DiscoveryKeys")) && !FParse::Param(Args,TEXT("TurnLegacy5"));
+        }();
+        return Active;
+    }
+
+    explicit FTurnScope(bool On) : Restore(Current,On ? &Record.Emplace() : nullptr)
+    {
+        if (On)
+        {
+            check(IsInGameThread());
+            Current->Begin(GFrameCounter,FPlatformTime::Seconds());
+        }
+    }
+    static FTurnWork* Get() { return Current; }
+
+    void Emit(double GameSeconds, int32 Live)
+    {
+        if (!Record) return;
+        auto& Work=Record.GetValue();
+        const auto* S=Work.Finish(FPlatformTime::Seconds());
+        // A single standalone game world is permitted per leased process.
+        static uint32 Serial=0;
+        ++Serial;
+        if (!S || Live<0 || Live>Meadow::MaxResident || Serial>320 || Work.Frame!=GFrameCounter)
+        {
+            if (Serial<=321) UE_LOG(LogTemp,Error,TEXT("GENESIS_TURN_WORK invalid"));
+            return;
+        }
+        // Logging and formatting occur after the last budget decision.
+        FString Added,Removed;
+        for (unsigned I=0; I<Work.Added; ++I)
+        {
+            const auto& A=Work.Additions[I];
+            Added+=FString::Printf(TEXT("%s[%u,%u,%u,%llu,%llu,%llu]"),I ? TEXT(",") : TEXT(""),
+                A.Key,A.Count,A.Capacity,uint64(A.Bytes),uint64(A.InstanceBytes),uint64(A.PlacementUs*1000.+.5));
+        }
+        for (unsigned I=0; I<Work.Removed; ++I)
+            Removed+=FString::Printf(TEXT("%s%u"),I ? TEXT(",") : TEXT(""),Work.Departures[I]);
+        const auto Ns=[](double Us){ return uint64(Us*1000.+.5); };
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_TURN_WORK {\"seq\":%u,\"frame\":%llu,\"game\":%.7f,\"wall_us\":%llu,\"stride\":%u,\"instance\":%u,\"scan\":%u,\"live\":%d,\"destroyed\":%u,\"update\":%llu,\"retire\":%llu,\"place\":%llu,\"setup\":%llu,\"reg\":%llu,\"submit\":%llu,\"added\":[%s],\"removed\":[%s]}"),
+            Serial,uint64(Work.Frame),GameSeconds,uint64(Work.Start*1.e6+.5),
+            uint32(sizeof(FTransform)),uint32(sizeof(FInstancedStaticMeshInstanceData)),S->Scans,
+            Live,S->Destroyed,Ns(S->Update),Ns(S->Retirement),Ns(S->Placement),Ns(S->Setup),
+            Ns(S->Registration),Ns(S->Submission),*Added,*Removed);
+    }
+};
+}
+#endif
