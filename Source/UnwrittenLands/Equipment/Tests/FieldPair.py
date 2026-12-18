@@ -62,7 +62,7 @@ def sequence(host,peer):
         for prefix in ("+","-"):
             cmd = "FieldCamera.TestKey "+prefix+name if "-fieldedges" in args else "Input."+prefix+"key "+name
             u.SystemLibrary.execute_console_command(world,cmd,gs.get_player_controller(world,0))
-            yield .12
+            yield .06 if name=="W" else .12
     def fov(world):
         return gs.get_player_camera_manager(world,0).get_fov_angle()
     while not all(both(host)+both(peer)):
@@ -111,6 +111,7 @@ def sequence(host,peer):
         def aim(world,other):
             here = gs.get_player_character(world,0).get_actor_location()
             delta = other.get_owner().get_actor_location()-here
+            u.log(f"FIELD_APPROACH distanceCm={delta.length():.2f}")
             assert 120.<delta.length()<450.
             pc = gs.get_player_controller(world,0)
             pc.set_control_rotation(u.Rotator(roll=0.,pitch=-5.,yaw=math.degrees(math.atan2(delta.y,delta.x))))
