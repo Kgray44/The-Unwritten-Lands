@@ -1,5 +1,21 @@
 # Genesis delivery log
 
+## Windward 098 · Quick settings and field observations · 18 December 2026
+
+### WHAT YOU WILL NOTICE IN THE GAME
+
+At Windward press F10 and choose Settings. Press Right to reach the quick controls. Click the volume slider or use the arrows, try the interface size preview, then leave without applying. Cancel returns to the draft at the preview size. Discard restores the old settings. Apply keeps the changes on this device. Page Up and Page Down switch categories.
+
+Look toward the cove, then open F10 → Journal. The compass, wind speed and rain are a snapshot from when you opened the page. Choose Record conditions, add text, press Enter and choose Save entry. The latest note should still be there after restart. Notes are local to the profile and span journeys. This release does not add a discovery map or a canoe.
+
+### Evidence and limits
+
+- Integrated [1edb4ef0](https://github.com/Kgray44/The-Unwritten-Lands/commit/1edb4ef05bde51fbb277e0c69958274020816120) with Wayfinder #75 through b3d26ae9. No map, authority, input registration or waymark schema changes. PASS 15 offline UI tests. FAIL 098-BookWalk on 7c6e4095 during automated slider input. The keyboard path lacked Slate pointer data. The corrected test resolves the slider leaf and menu on the actual hit grid and supplies pointer positions for press and release.
+- PASS 098-HitGrid Win64 Development Editor. PASS 098-BookWalkB and 098-Return in two UnrealEditor game processes using one private profile at 1536 × 864, digest 84a44bd3. Module SHA256 912500872dcd4f4214a6fcf3008afdf2f3f41a171025384642cb5383b133284e. The 18-step route covered draft protection, Apply, camera options, 130% preview, key capture cancellation and a new entry. Final keyboard focus, cursor and pause flags all zero. The audio device changed from 1.000 to 0.950. The second launch passed five steps with 0.950, high contrast and the note intact. Preferences and note hashes matched before and after restart.
+- Local evidence includes both named logs, ten original screenshots, Book098.mp4 (76 sampled frames, silent) and Windward098.html. The 093 reference pages 01 and 12 show the earlier Settings and Journal in the same world. Menu state and lighting differ. No frame-rate conclusion.
+- F098 / fidelity94 and O098 / optimization94 independently reviewed 1edb4ef0 on this route. Both recommended keeping it. Visual follow-up concerns the distinction between selected category and active focus. The performance review found background index cancellation and stale-result guards. Selected image reading, hashing and decoding can still block the game thread. Large library teardown, physical input, smaller screens, Five Faces and co-op were not exercised by this route.
+- PASS Windows Development 098. The request, slot receipt, verification, publication and Play pointer all identify 1edb4ef05bde51fbb277e0c69958274020816120. The worker retired 094, leaving 095 through 098. Keep verified 097 for rollback. The offscreen smoke loaded 84a44bd3, Wren, Ridge and Welt with Free Gaze active and the camera ready. Forward travel 16.84 m, clean exit. The log recorded 300 pipeline hitches by frame 3 and 54.7 s between last motion and exit. These are cold smoke observations, not gameplay timing. The smoke alone does not exercise the book.
+
 ## First Breath • 2026-12-16
 
 Source [397e774](https://github.com/Kgray44/The-Unwritten-Lands/commit/397e7740d9df6cf5ff46d65902f07d902fd052e8) · UE 5.9.0 CL 61469031 · Windows Development · /Game/ThirdPerson/Lvl_ThirdPerson

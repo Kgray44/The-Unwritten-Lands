@@ -96,6 +96,43 @@ def check_input(source, route, marker, require_focus=False, *, free_gaze=False):
     return verified
 
 
+def check_book(source, route, flags):
+    """Check both contiguous traces in one real process. The step number restarts only at the named boundary."""
+    if route == "tour":
+        switches = {"-wayfinderpages", "-wayfindershortcuts"}
+        expected = ["page sweep", "shortcuts, protected drafts, capture and release"]
+        pages = [0, 2, 2, 4, 4, 11, 11, 20, 20, 10, 10, 4, 4, 8, 8, 1, 1, -1]
+        device = [("0", "1", "1.000"), ("0", "5", "0.950")]
+    else:
+        switches = {"-wayfindersaved", "-wayfinderlibrary"}
+        expected = ["restart settings and field note", "private library, cancel, page, filter and close"]
+        pages = [0, 1, 25]
+        device = [("1", "1", "0.950")]
+    if not switches <= flags or re.findall(r"WAYFINDER PASS (.*)", source) != expected:
+        raise ValueError("Missing paired review switches or ordered completion markers.")
+    left, right = source.split("WAYFINDER PASS " + expected[0], 1)
+    if not source.index("LogLoad: Game class") < source.index("WAYFINDER step=") or not (
+            source.rindex("WAYFINDER step=") < source.index("WAYFINDER PASS " + expected[1]) < source.index("LogExit: Exiting.")):
+        raise ValueError("Unexpected review boundaries.")
+    pattern = r"WAYFINDER step=(\d+) page=(-?\d+) focus=(-?\d+) keyboard=([01]) cursor=([01]) pause=([01])$"
+    for part, count, target in [(left, 39 if route == "tour" else 5, None if route == "tour" else [0, 2, 2, 1, 1]),
+                                (right, len(pages), pages)]:
+        rows = re.findall(pattern, part, re.M)
+        if len(rows) != count or part.count("WAYFINDER step=") != count:
+            raise ValueError("Missing or repeated review steps.")
+        for index, (step, page, focus, keyboard, cursor, pause) in enumerate(rows):
+            playing = page == "-1"
+            editor = part is right and route == "tour" and index in (13, 14)
+            if (int(step) != index or (target and int(page) != target[index])
+                    or int(focus) < 0 and not playing or playing and focus != "-1"
+                    or int(keyboard) != int(not (editor or playing)) or int(cursor) != int(not playing) or pause != "0"):
+                raise ValueError(f"Unexpected page, focus or input ownership at step {index}.")
+    if re.findall(r"WAYFINDER OUTPUT restart=(\d+) step=(\d+) mix=([\d.]+)", source) != device:
+        raise ValueError("Unexpected audio device readback.")
+    if route == "restore" and re.findall(r"WAYFINDER collection ready (.*)", source) != ["count=9220 limited=0"]:
+        raise ValueError("Missing, truncated or stale private library result.")
+
+
 def isolated(profile, *parts):
     path = profile.absolute().joinpath(*parts)
     if not path.resolve(strict=True).is_relative_to(profile.absolute()):
@@ -170,7 +207,7 @@ def check_saved(source, profile, route, mode, flags=frozenset()):
                 source.index(f'"{photos[0].stem}"') < source.index('Tracing Screenshot "SavedNote"')
                 < source.index('Tracing Screenshot "Print"') < source.index(f'"{photos[1].stem}"')):
             raise ValueError("Missing photo, note or album transition.")
-    if route not in {"actions", "bindings", "options"}:
+    if route not in {"actions", "bindings", "options", "tour", "restore"}:
         return
     player = isolated(profile, "Saved/Wayfinder/Player0")
     legacy = player / "Interface.txt"
@@ -184,6 +221,13 @@ def check_saved(source, profile, route, mode, flags=frozenset()):
         raise ValueError(f"Expected a v{version} test profile.")
     if route == "actions" and fields[1:5] != ["2", "115", "1", "1"]:
         raise ValueError("Expedition and accessibility changes were not saved.")
+    if route in {"tour", "restore"}:
+        if version != 8 or fields[2:4] != ["100", "1"] or fields[6] != "95":
+            raise ValueError("Expected default scale, high contrast and 95 percent volume.")
+        notes = list(isolated(profile, player / "Notes-v1").glob("Note_*.txt"))
+        if len(notes) != 1 or not re.fullmatch(
+                r"Windward   ·   \d{3}°   ·   Wind \d+\.\d m/s   ·   Rain \d+%", isolated(profile, notes[0]).read_text(encoding="utf-8")):
+            raise ValueError("Expected one private field observation.")
     suffix = "-FieldCamera2" if gaze and "-fieldcamera" in flags else "-FreeGaze" if gaze else ""
     keys = profile / "Saved/Preferences" / f"Keys-0{suffix}-Actions.ini"
     if not keys.exists():
@@ -228,6 +272,9 @@ def audit(log, profile, route, mode="WayfinderMode", require_focus=False):
             print("sample", i, "menu" if int(opened) else "field", data)
         return
     expected = {
+        "tour": (None, [f"Page{i:02d}" for i in range(19)] +
+                 ["Quick", "Protect", "Mixer", "Stride", "Large", "LargeProtect", "Observation", "Journal"]),
+        "restore": (None, ["SavedQuick", "SavedJournal"]),
         "meter": ("performance controls", ["Tools", "Meter", "Live", "Graph", "Quiet", "Report", "Stopped", "Cleared"]),
         "creek": ("creek instruments", ["Reflections", "Creek", "CleanCreek"]),
         "actions": ("actions", ["Front", "Confirm", "Settings", "Contrast", "Expedition", "Journal", "Session", "Clean"]),
@@ -240,7 +287,9 @@ def audit(log, profile, route, mode="WayfinderMode", require_focus=False):
         "faces": ("five faces", [f"{prefix}Face{i}" for prefix in ("", "Clean") for i in range(1,6)]),
     }
     marker, labels = expected[route]
-    if check_input(source, route, marker, require_focus, free_gaze="-freegaze" in flags) and route == "optics":
+    if route in {"tour", "restore"}:
+        check_book(source, route, flags)
+    elif check_input(source, route, marker, require_focus, free_gaze="-freegaze" in flags) and route == "optics":
         labels.append("ReturnPhoto")
     check_saved(source, profile, route, mode, flags)
     sizes = set()
@@ -259,7 +308,7 @@ def audit(log, profile, route, mode="WayfinderMode", require_focus=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("route", choices=["actions", "pages", "faces", "profile", "optics", "options", "deep", "bindings", "extras", "creek", "meter", "cost"])
+    parser.add_argument("route", choices=["actions", "pages", "faces", "profile", "optics", "options", "deep", "bindings", "extras", "creek", "meter", "cost", "tour", "restore"])
     parser.add_argument("log", type=Path)
     parser.add_argument("profile", type=Path)
     parser.add_argument("--mode",choices=["WayfinderMode","HorizonMode"],default="WayfinderMode")
