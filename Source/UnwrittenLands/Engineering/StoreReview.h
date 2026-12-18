@@ -50,7 +50,7 @@ inline bool ReviewExchange()
     B.VolumeUL=0;
     for (int N=0;N<2;++N)
     {
-        const auto Flow=RequestChannel({A.VolumeUL/1.e9,B.VolumeUL/1.e9,1.5,0.},1.,1.);
+        const auto Flow=RequestChannel({double(A.VolumeUL)/1.e9,double(B.VolumeUL)/1.e9,1.5,0.},1.,1.);
         if (!Flow.Valid) return false;
         const auto Result=Confluence::PortV1::Commit(A,B,
             {World,High,Low,A.Revision,B.Revision,1.,Flow.SignedM3s,.025,0.,0.});

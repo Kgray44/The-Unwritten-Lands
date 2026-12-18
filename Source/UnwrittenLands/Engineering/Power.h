@@ -7,7 +7,7 @@ namespace Ingenuity
 {
 // One regulated generator and buffer feed one switched, current-limited branch.
 // All ratings describe the fixture. No AC, cell chemistry or inrush model.
-enum class DCLoad { Off, Lamp, Motor };
+enum class DCLoad { Off, Lamp, Motor, ShortCircuit };
 inline constexpr double BatteryCapacityJ = 1200.;
 
 struct Battery
@@ -45,6 +45,7 @@ struct DCSpec
 struct PowerStep
 {
     bool Valid = false;
+    bool Tripped = false;
     double InputJ = 0., GeneratedJ = 0.;
     double VoltageV = 0., CurrentA = 0.; // switched load terminals
     double LoadJ = 0., LampJ = 0., MotorJ = 0.;
@@ -68,11 +69,13 @@ inline PowerStep RunDC(Battery& Cell, double ShaftJ, DCLoad Load, double Dt,
         case DCLoad::Off: break;
         case DCLoad::Lamp: TargetW = Spec.LampW; break;
         case DCLoad::Motor: TargetW = Spec.MotorW; break;
+        case DCLoad::ShortCircuit: break; // protective disconnect before delivery
         default: return {};
     }
 
     PowerStep Out;
     Out.Valid = true;
+    Out.Tripped = Load == DCLoad::ShortCircuit;
     Out.InputJ = ShaftJ;
     Out.GeneratedJ = std::min(ShaftJ * Spec.GeneratorEfficiency, Spec.GeneratorW * Dt);
 

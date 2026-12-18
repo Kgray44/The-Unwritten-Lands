@@ -39,22 +39,25 @@ struct FInspection
         Add(3,TEXT("Static head equivalent"),TEXT("Pa"),WaterDetail::WeightNPerM3*M.Tanks.HeadM(),Provenance::Estimated);
         if (M.Parts<3) return;
         const auto& R=M.Meter;
-        Add(4,TEXT("Gate flow"),TEXT("m³/s"),R.Water.FlowM3s);
+        const auto Supply=R.Water.Valid ? Provenance::Modeled : Provenance::Unavailable;
+        Add(4,TEXT("Gate flow"),TEXT("m³/s"),R.Water.FlowM3s,Supply);
         Add(4,TEXT("Net head"),TEXT("m"),R.Water.NetHeadM,
             R.Water.FlowM3s==0. ? Provenance::Unavailable : Provenance::Modeled);
-        Add(7,TEXT("Drive torque"),TEXT("N·m"),R.DriveNm);
+        Add(7,TEXT("Drive torque"),TEXT("N·m"),R.DriveNm,Supply);
         Add(7,TEXT("Shaft speed"),TEXT("rad/s"),M.Speed);
-        Add(7,TEXT("Drive power"),TEXT("W"),R.ShaftW);
+        Add(7,TEXT("Drive power"),TEXT("W"),R.ShaftW,Supply);
         Add(7,TEXT("Wind at rotor"),TEXT("m/s"),WindMps,
             M.Wind && WindMps>=0. ? Provenance::Estimated : Provenance::Unavailable);
         Add(14,TEXT("Lift"),TEXT("m"),M.Height);
         Add(14,TEXT("Lift work"),TEXT("J"),M.Weight*M.Height);
         if (M.Parts<4) return;
         Add(11,TEXT("Stored charge energy"),TEXT("J"),M.Cell.StoredJ);
-        Add(12,TEXT("Load voltage"),TEXT("V"),R.Electric.VoltageV);
-        Add(12,TEXT("Load current"),TEXT("A"),R.Electric.CurrentA);
-        Add(12,TEXT("Load power"),TEXT("W"),R.Electric.LoadJ/M.Step);
-        Add(6,TEXT("Pump flow"),TEXT("m³/s"),R.Return.FlowM3s);
+        const auto Circuit=R.Electric.Valid ? Provenance::Modeled : Provenance::Unavailable;
+        Add(12,TEXT("Load voltage"),TEXT("V"),R.Electric.VoltageV,Circuit);
+        Add(12,TEXT("Load current"),TEXT("A"),R.Electric.CurrentA,Circuit);
+        Add(12,TEXT("Load power"),TEXT("W"),R.Electric.LoadJ/M.Step,Circuit);
+        Add(6,TEXT("Pump flow"),TEXT("m³/s"),R.Return.FlowM3s,
+            R.Return.Valid ? Provenance::Modeled : Provenance::Unavailable);
         Add(12,TEXT("Cutting work"),TEXT("J"),M.Tool.WorkJ());
         Add(12,TEXT("Saw travel"),TEXT("m"),M.Tool.Distance(M.Tool.Angle));
     }

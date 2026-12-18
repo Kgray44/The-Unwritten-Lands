@@ -56,7 +56,9 @@ int main()
         CHECK(WindPowerW(Bad) == 0.);
     }
     CHECK(!RunDC(Cell, 0., DCLoad::Off, 0.).Valid);
-    CHECK(!RunDC(Cell, 0., static_cast<DCLoad>(3), Dt).Valid);
+    const auto Fault=RunDC(Cell,0.,DCLoad::ShortCircuit,Dt);
+    CHECK(Fault.Valid && Fault.Tripped && Fault.LoadJ==0. && Fault.CurrentA==0. && Cell.StoredJ==Before);
+    CHECK(!RunDC(Cell, 0., static_cast<DCLoad>(4), Dt).Valid);
     Limited.WireOhm = 1.;
     Limited.BusV = 6.; // infeasible 100 W demand
     CHECK(!RunDC(Cell, 0., DCLoad::Lamp, Dt, Limited).Valid);

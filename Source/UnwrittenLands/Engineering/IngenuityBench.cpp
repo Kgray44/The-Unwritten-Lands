@@ -55,12 +55,17 @@ bool AIngenuityBench::AttachToSupport(APlayerController* Builder,AIsland* Island
     return true;
 }
 
+bool AIngenuityBench::MountedIn(FGuid World) const
+{
+    return Support.IsValid() && FarSupport.IsValid() && IsValid(Site) && Site->Ready &&
+           World==SampleWorld && Site->WorldId==World && Site->Digest==SiteDigest &&
+           ValidateMount && ValidateMount();
+}
+
 bool AIngenuityBench::CanReach(APlayerController* PC) const
 {
     if (!HasAuthority() || GetNetMode()!=NM_Standalone || !IsValid(PC) || PC!=GetOwner() ||
-        !PC->IsLocalController() || !IsValid(PC->GetPawn()) || !Support.IsValid() ||
-        !IsValid(Site) || !Site->Ready || Site->WorldId!=SampleWorld || Site->Digest!=SiteDigest ||
-        !ValidateMount || !ValidateMount())
+        !PC->IsLocalController() || !IsValid(PC->GetPawn()) || !MountedIn(SampleWorld))
         return false;
     const FVector Target=GateGrip().GetLocation();
     if (FVector::DistSquared(PC->GetPawn()->GetActorLocation(),Target)>FMath::Square(220.)) return false;
@@ -104,8 +109,19 @@ bool AIngenuityBench::Operate(Ingenuity::Action Action)
 void AIngenuityBench::Tick(float Seconds)
 {
     Super::Tick(Seconds);
-    if (Support.IsValid() && (!IsValid(Site) || !Site->Ready || Site->WorldId!=SampleWorld ||
-        Site->Digest!=SiteDigest)) return;
+    if (Support.IsValid() && !MountedIn(SampleWorld))
+    {
+        // Invalidate old inspection tickets and close the drive once. Preserve
+        // both reservoirs, battery and load for host reconciliation.
+        Rig.Stop();
+        Rig.Wind=false;
+        Rig.Gate=0;
+        Rig.Mode=Ingenuity::Lift;
+        ++Revision;
+        WindMps=-1.;
+        UpdateSchedule();
+        return;
+    }
     WindMps=-1.;
     if (Rig.Wind && IsValid(Site) && Site->Ready && Site->GetWorld()==GetWorld())
     {
@@ -131,7 +147,7 @@ bool AIngenuityBench::SavePayload(FGuid World, TArray<uint8>& Out) const
 {
     Ingenuity::Payload Bytes;
     if (!HasAuthority() || GetNetMode()!=NM_Standalone ||
-        (IsValid(Site) && Site->WorldId!=World) ||
+        (Support.IsValid() && !MountedIn(World)) ||
         !Ingenuity::Encode(Rig,KeyOf(World),KeyOf(StructureId),Bytes)) return false;
     Out.Reset();
     Out.Append(Bytes.data(),int32(Bytes.size()));
@@ -141,8 +157,7 @@ bool AIngenuityBench::SavePayload(FGuid World, TArray<uint8>& Out) const
 bool AIngenuityBench::RestorePayload(FGuid World, const TArray<uint8>& In)
 {
     if (!HasAuthority() || GetNetMode()!=NM_Standalone || !Wheel ||
-        (Support.IsValid() && (!ValidateMount || !ValidateMount())) ||
-        (IsValid(Site) && Site->WorldId!=World) ||
+        (Support.IsValid() && !MountedIn(World)) ||
         !Ingenuity::DecodeBytes({In.GetData(),size_t(In.Num())},KeyOf(World),KeyOf(StructureId),Rig))
         return false;
     SampleWorld=World;
@@ -229,7 +244,8 @@ void AIngenuityBench::MakeParts()
     Stage=2;
     Piece({30,-65,55},{20,22,106},Wood);
     Piece({0,-65,105},{15,15,94},Iron,true,AlongX);
-    Stream=Piece({0,-114,109},{6,6,82},Water,true);
+    Piece({0,-114,109},{12,12,82},Brass,true);
+    Stream=Piece({-7,-114,109},{3,11,82},Water);
     Piece({16,-114,65},{48,15,6},Brass);
     for (int Side : {-1,1}) Piece({16,-114.+Side*8,69},{48,3,10},Iron);
     Wheel=Pivot({0,-65,105});
@@ -312,7 +328,12 @@ void AIngenuityBench::MakeParts()
     Piece({-4,8,0},{4,4,8},Red,true,AlongX,Crank);
     for (double Sign : {-1.,1.})
         Piece({-80,-30.625,29.+Sign*7.474},{5,59.79,1.3},Iron,false,FRotator(0,0,-Sign*4.780));
-    Piece({-72,-28,14},{18,96,16},Wood);
+    Piece({-70,-28,14},{12,96,16},Wood);
+    for (int Y : {-60,0})
+    {
+        Piece({-70,double(Y),25},{10,9,15},Iron);
+        Piece({-75,double(Y),29},{5,5,12},Iron,true,AlongX);
+    }
     Piece({-77,55,20},{20,74,6},Iron);
     Linkage=Piece({-87,0,0},{4,30,4},Iron);
     Slider=Pivot({-87,0,29});
@@ -357,6 +378,8 @@ void AIngenuityBench::Present()
     Column(Lower,0,100.*Rig.Tanks.LowerM3);
     Column(Line,54.+100.*Rig.Height,161.-100.*Rig.Height);
     Stream->SetVisibility(Rig.Parts>=2 && Rig.Meter.Water.FlowM3s>0.);
+    if (Rig.Meter.Water.FlowM3s>0.)
+        Stream->SetRelativeScale3D({.03,.11*FMath::Sqrt(Rig.Meter.Water.FlowM3s/.025),.82});
     PumpIndicator->SetVisibility(Rig.Parts==4 && Rig.Meter.Return.FlowM3s<0.);
     const bool Saw=Rig.Parts==4 && Rig.Mode==Ingenuity::Saw;
     if (Saw!=ShowingSaw)

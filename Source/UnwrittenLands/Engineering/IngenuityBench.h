@@ -53,6 +53,7 @@ private:
     uint64 Revision=1;
     uint32 SiteDigest=0;
     TFunction<bool()> ValidateMount;
+    bool MountedIn(FGuid World) const;
     bool CanReach(APlayerController* PC) const;
     void MakeParts();
     void Present();
@@ -95,6 +96,7 @@ private:
     void Review();
     int Frame=0;
     bool Failed=false;
+    double HiddenJ=0.;
 #endif
 };
 

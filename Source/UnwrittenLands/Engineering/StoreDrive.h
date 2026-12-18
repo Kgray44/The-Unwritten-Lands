@@ -24,7 +24,7 @@ struct FStoreDrive
     TOptional<FWaterStep> Admit(Store& A, Store& B, double Opening, double Dt) const
     {
         if (!FitsTank(A) || !FitsTank(B)) return {};
-        FTanks Trial{A.VolumeUL/1.e9,B.VolumeUL/1.e9,A.FloorM,B.FloorM};
+        FTanks Trial{double(A.VolumeUL)/1.e9,double(B.VolumeUL)/1.e9,A.FloorM,B.FloorM};
         const double Start=Trial.HeadM();
         const auto Demand=Turbine(Trial,Opening,Dt);
         if (!Demand.Valid) return {};
@@ -53,13 +53,13 @@ struct FStoreDrive
         if (Clock!=ExpectedStep || Clock==MAX_uint64 || &A==&B ||
             !M.Valid() || M.Parts<3 || M.Mode==ReturnPump || M.Wind || M.Debt!=0. ||
             A.FloorM!=M.Tanks.UpperBaseM || B.FloorM!=M.Tanks.LowerBaseM ||
-            A.VolumeUL/1.e9!=M.Tanks.UpperM3 || B.VolumeUL/1.e9!=M.Tanks.LowerM3) return false;
+            double(A.VolumeUL)/1.e9!=M.Tanks.UpperM3 || double(B.VolumeUL)/1.e9!=M.Tanks.LowerM3) return false;
         Store NextA=A,NextB=B;
         const auto Transfer=Admit(NextA,NextB,M.Gate*.25,M.Step);
         if (!Transfer) return false;
         Machine Next=M;
-        Next.Tanks.UpperM3=NextA.VolumeUL/1.e9;
-        Next.Tanks.LowerM3=NextB.VolumeUL/1.e9;
+        Next.Tanks.UpperM3=double(NextA.VolumeUL)/1.e9;
+        Next.Tanks.LowerM3=double(NextB.VolumeUL)/1.e9;
         Next.Drive(M.Step,-1.,*Transfer);
         if (!Next.Valid()) return false;
         M=Next;

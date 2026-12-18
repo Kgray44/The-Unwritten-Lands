@@ -210,9 +210,11 @@ void AIngenuityPlayer::Review()
         break;
     case 245:
         if (M.Cell.StoredJ<=0.) Failed=true;
+        HiddenJ=M.Cell.StoredJ;
         UE_LOG(LogTemp,Display,TEXT("INGENUITY hidden=%d one reader cell_J=%.4f"),int32(Bench->IsHidden()),M.Cell.StoredJ);
         break;
     case 287:
+        if (!(M.Cell.StoredJ>HiddenJ)) Failed=true;
         UE_LOG(LogTemp,Display,TEXT("INGENUITY hidden=%d two readers cell_J=%.4f"),int32(Bench->IsHidden()),M.Cell.StoredJ);
         Bench->SetActorHiddenInGame(false);
         break;
@@ -240,7 +242,7 @@ void AIngenuityPlayer::Review()
         break;
     case 395:
         Capture(TEXT("Saw"));
-        if (M.Tool.WorkJ()<=0. || M.Meter.Return.FlowM3s!=0.) Failed=true;
+        if (M.Tool.WorkJ()<=0. || M.Meter.Electric.MotorJ<=0. || M.Meter.Return.FlowM3s!=0.) Failed=true;
         break;
     case 400:
         Tap(EKeys::SpaceBar);
@@ -326,10 +328,18 @@ void AIngenuityPanel::DrawHUD()
     Row(FString::Printf(TEXT("Tanks     %.1f  /  %.1f L"),M.Tanks.UpperM3*1000.,M.Tanks.LowerM3*1000.),Sea);
     Row(FString::Printf(TEXT("Head     %.3f m   /   %.2f kPa eq."),M.Tanks.HeadM(),9.80665*M.Tanks.HeadM()),Ink);
     if (M.Parts<3) { Row(TEXT("Connect shaft to admit flow."),Gold); return; }
-    Row(FString::Printf(TEXT("Flow     %.2f L/s     %.2f m/s"),1000.*R.Water.FlowM3s,R.Water.VelocityMs),Ink);
-    Row(FString::Printf(TEXT("Runner     %.1f W available"),R.Water.ShaftJ/M.Step),Ink);
-    Row(FString::Printf(TEXT("Shaft     %.1f rpm     %.1f Nm"),M.Speed*60./(2.*UE_DOUBLE_PI),R.DriveNm),Ink);
-    Row(FString::Printf(TEXT("Drive     %.1f W"),R.ShaftW),Ink);
+    if (R.Water.Valid)
+    {
+        Row(FString::Printf(TEXT("Flow     %.2f L/s     %.2f m/s"),1000.*R.Water.FlowM3s,R.Water.VelocityMs),Ink);
+        Row(FString::Printf(TEXT("Runner     %.1f W available"),R.Water.ShaftJ/M.Step),Ink);
+        Row(FString::Printf(TEXT("Shaft     %.1f rpm     %.1f Nm"),M.Speed*60./(2.*UE_DOUBLE_PI),R.DriveNm),Ink);
+        Row(FString::Printf(TEXT("Drive     %.1f W"),R.ShaftW),Ink);
+    }
+    else
+    {
+        Row(M.Quiet() ? TEXT("Drive idle") : TEXT("Reading drive..."),Ink);
+        Y+=78*S;
+    }
     Row(FString::Printf(TEXT("35 kg     %.3f m     %.1f J"),M.Height,M.Weight*M.Height),Sea);
     if (M.Parts<4)
     {
@@ -337,16 +347,25 @@ void AIngenuityPanel::DrawHUD()
         return;
     }
     Row(FString::Printf(TEXT("Cell     %.1f / 1200 J"),M.Cell.StoredJ),Sea);
-    Row(FString::Printf(TEXT("Load     %.2f V     %.2f A"),R.Electric.VoltageV,R.Electric.CurrentA),Ink);
-    Row(FString::Printf(TEXT("Lamp     %.1f W     %.1f J"),R.Electric.LampJ/M.Step,M.LightJ),Ink);
+    if (R.Electric.Valid)
+    {
+        Row(FString::Printf(TEXT("Load     %.2f V     %.2f A"),R.Electric.VoltageV,R.Electric.CurrentA),Ink);
+        Row(FString::Printf(TEXT("Lamp     %.1f W     %.1f J"),R.Electric.LampJ/M.Step,M.LightJ),Ink);
+    }
+    else
+    {
+        Row(TEXT("Load     offline"),Ink);
+        Row(FString::Printf(TEXT("Lamp energy    %.1f J"),M.LightJ),Ink);
+    }
     if (M.Mode==Ingenuity::Saw)
         Row(FString::Printf(TEXT("Saw     %.2f m    %.1f J"),M.Tool.Distance(M.Tool.Angle),M.Tool.WorkJ()),Gold);
-    else Row(FString::Printf(TEXT("Return     %.2f L/s"),1000.*R.Return.FlowM3s),Ink);
+    else if (R.Return.Valid) Row(FString::Printf(TEXT("Return     %.2f L/s"),1000.*R.Return.FlowM3s),Ink);
+    else Row(TEXT("Return     offline"),Ink);
     Row(FString::Printf(TEXT("Losses     %.1f J"),M.LostJ),Ink);
     Row(TEXT("Modeled SI   /   wind unavailable"),Sea);
     if (M.Tanks.UpperM3<1.e-9) Row(TEXT("Tank empty. No hydraulic drive."),Gold);
     else if (M.Mode==Ingenuity::Lift && M.Height>=M.Top) Row(TEXT("At top. Close gate or charge."),Gold);
-    else if (M.Gate && !M.Speed) Row(M.Mode==Ingenuity::Lift ? TEXT("Stall. Try more flow or G.") :
+    else if (M.Gate && !M.Speed && R.Water.Valid) Row(M.Mode==Ingenuity::Lift ? TEXT("Stall. Try more flow or G.") :
         TEXT("Stall. Open the gate further."),Gold);
     else if (!M.Gate && M.Cell.StoredJ<=0. && M.Mode>=Ingenuity::Lamp)
         Row(TEXT("No charge. Open the gate."),Gold);
