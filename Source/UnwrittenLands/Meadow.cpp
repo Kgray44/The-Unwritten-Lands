@@ -176,8 +176,11 @@ bool AIsland::FitGrass(FTransform& Plant,bool Fringe) const
 void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look,bool PreviewOnly)
 {
     if (Grid.ProcVertexBuffer.Num()<257*257) return;
-    static const bool Reuse=FParse::Param(FCommandLine::Get(),TEXT("MeadowReuse")) &&
-        !FParse::Param(FCommandLine::Get(),TEXT("MeadowStock"));
+    // Stock remains explicit for paired replay and rollback. The camera
+    // still owns the same priority order, range and per-update work cap.
+    static const bool Reuse=!FParse::Param(FCommandLine::Get(),TEXT("MeadowStock")) &&
+        (!FParse::Param(FCommandLine::Get(),TEXT("TurnSurvey")) ||
+          FParse::Param(FCommandLine::Get(),TEXT("MeadowReuse")));
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     using Unwritten::Perception::FTurnScope;
     FTurnScope TurnScope(!PreviewOnly && FTurnScope::Enabled() && GetWorld() &&

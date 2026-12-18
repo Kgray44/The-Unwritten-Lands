@@ -27,6 +27,19 @@ COAST = ("Island.cpp", "Performance/Ground/GroundProbe.h", "UI/WayfinderHUD.h",
 # The test and generator code always come from the checkout under review.
 # Only these specific production inputs come from earlier Core revisions.
 GROUPS = (
+    # The O11 trial diffs target the last uninstrumented meadow. Exercise
+    # them against that exact input after integrating the native observer.
+    ("275f5d3cdfc53af6c4ad53484b5d415d68549ddf",
+     ("Perception.TestPlants", "Perception.TestCutTrial", "Perception.TestPairRoute",
+      "Perception.TestTurnWork", "Meadow.Audit.TestMeadowAudit", "Meadow.Chance.TestChance"),
+     ("Horizon.h", "Meadow.cpp", "CoastRoots.h", "CoastWake.h", "CoastSteering.h",
+      "UnwrittenLands.cpp", "UnwrittenLands.Build.cs", "Performance/Perception/KeyAudit.h",
+      "Performance/Perception/MeadowObserver.h", "Performance/Observatory/EngineViews.h",
+      "Tools/Performance/Meadow/MeadowReplay.h", "Performance/Meadow/TileBudget.h",
+      "Performance/Observatory/ViewCapture.h", "Content/Python/FootSurvey.py",
+      "Content/Python/CreekReview.py", "Shore.cpp", "Spindrift.cpp", "Tools/WaterContact.py",
+      "Content/Python/Companion.py", "CoastField.h", "CoastLandform.h", "CoastRill.h",
+      "Island.cpp", "CoastObstacle.h", "Creek.cpp", "StreamFoam.cpp", "StoneClearance.h", "Habitat.h")),
     # 080 changes the solver and cloth inputs. Retain the exact pre-Twill
     # experiment and its native harness without changing any current source.
     ("8212cf43c98d524dbdc54c1f53f334d84fec686d", ("Experience.Drape.TestDrape",),
