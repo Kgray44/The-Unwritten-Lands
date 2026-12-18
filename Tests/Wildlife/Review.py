@@ -36,8 +36,8 @@ def alarm_between(begin, end, kind, target):
 
 
 if "WILDS_PAIR PASS" in log:
-    alarm_between("PEER approach","PEER release",2,1)
-    alarm_between("PEER release","PAIR PASS",2,0)
+    alarm_between("PEER approach","PEER release",4,1)
+    alarm_between("PEER release","PAIR PASS",4,0)
     print("PASS listen-server observation digest check")
 else:
     assert "WILDS_ROUTE PASS" in log
@@ -51,6 +51,13 @@ else:
     assert min(numbers("POOL","minBedCm"))>=4.59 and min(numbers("POOL","minSurfaceCm"))>=6.09
     print("Swimming checks, minimum center-to-bed and center-to-surface cm",
           max(numbers("POOL","checks")),min(numbers("POOL","minBedCm")),min(numbers("POOL","minSurfaceCm")))
+    levels=[]
+    for stop in ("before","approach","return","rain","moon"):
+        sample, = rows("CONTACT "+stop)
+        assert int(sample["n"])==18 and min(float(sample[k]) for k in ("floor","immersed"))>=0., (stop,sample)
+        levels.append(float(sample["meanZ"]))
+    print("School mean vertical midpoint relative to site, cm",levels)
+    assert levels[1]<min(levels[0],levels[2]), "school did not dive and return"
     for event in ("pool-before","pool-approach","pool-return","pool-rain","pool-night","gull","lantern"):
         assert "WILDS_SHOT "+event+" " in log,event
     assert min(numbers("VIEW","sun")) < -4 and max(numbers("VIEW","sun")) > 6.

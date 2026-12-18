@@ -45,9 +45,9 @@ def dual(host, client, groups, peer):
     start = groups.review_census()
     host_pawn = gs.get_player_character(host,0)
     original = host_pawn.get_actor_location()
-    goal = min((p for p in groups.review_sites(2) if (p-original).length()>450.),
+    goal = min((p for p in groups.review_sites(4) if (p-original).length()>600.),
                key=lambda p:(p-original).length())
-    u.log("WILDS_PEER approach kind=2")
+    u.log("WILDS_PEER approach kind=4")
     host_pawn.set_actor_location(goal+v(0,0,112), False, True)
     facing = u.MathLibrary.find_look_at_rotation(goal,pawn.get_actor_location())
     pawn.get_controller().set_control_rotation(u.Rotator(roll=0.,pitch=4.,yaw=facing.yaw))
@@ -58,7 +58,7 @@ def dual(host, client, groups, peer):
     assert groups.review_census() != start
     assert groups.review_census() == peer.review_census()
     alarm = groups.review_census()
-    u.log("WILDS_PEER release kind=2")
+    u.log("WILDS_PEER release kind=4")
     host_pawn.set_actor_location(original, False, True)
     yield from wait(52)
     assert alarm != groups.review_census() == peer.review_census()
@@ -117,13 +117,46 @@ def walk(world, pawn, wild):
             shot(label)
             yield
 
-    def bounds(p):
+    def patch(p):
         # This is an unattended inspection camera, never an input to the
         # game or to Observe. Each patch has a fixed world-space origin.
         for mesh in wild.get_components_by_class(u.ProceduralMeshComponent):
             if mesh.is_visible() and (mesh.get_world_location()-p).length()<.1:
-                return u.SystemLibrary.get_component_bounds(mesh)
+                return mesh
         return None
+
+    def bounds(p):
+        mesh=patch(p)
+        return u.SystemLibrary.get_component_bounds(mesh) if mesh else None
+
+    def contact(label,p,fish):
+        # Sample the submitted section, not the analytic center. Test both
+        # vertical extremes plus head, tail and lateral extrema of each body.
+        mesh=patch(p)
+        if not mesh:
+            u.log_warning("WILDS_CONTACT missing "+label)
+            return
+        verts=list(u.ProceduralMeshLibrary.get_section_from_procedural_mesh(mesh,0)[0])
+        members=3 if fish else 1
+        assert len(verts)>0 and len(verts)%members==0
+        count=len(verts)//members
+        clear=[]
+        immersed=[]
+        centers=[]
+        for i in range(members):
+            points=verts[count*i:count*(i+1)]
+            high=max(q.z for q in points)
+            low=min(q.z for q in points)
+            centers.append(.5*(high+low))
+            for axis in ("x","y","z"):
+                for bound in (min,max):
+                    q=p+bound(points,key=lambda pt:getattr(pt,axis))
+                    sample=land.sample_environment(q)
+                    clear.append(q.z-sample.floor_z)
+                    if fish:
+                        immersed.append(sample.water.surface_z-q.z if sample.water.valid and sample.water.is_creek else -999.)
+        u.log(f"WILDS_CONTACT {label} n={len(clear)} floor={min(clear):.3f} "
+              f"immersed={min(immersed,default=0.):.3f} meanZ={sum(centers)/members:.3f} site={p}")
 
     def stand(p):
         z = land.sample_environment(p).floor_z
@@ -192,6 +225,7 @@ def walk(world, pawn, wild):
         stand(p+v(-1020,0,0))
         yield from elapsed(4.8)
         yield from inspect("rabbit",p+v(-65,-164,53),p+v(0,0,17),28,3)
+        contact("rabbit",p,False)
         stand(p+v(-265,0,0))
         yield from inspect("rabbit-flight",p+v(-245,-590,144),p+v(50,0,27),49,7)
         stand(origin)
@@ -212,6 +246,7 @@ def walk(world, pawn, wild):
         eye, aim = p+v(-32,44,138),p+v(0,0,10)
         stand(p+v(380,0,0))
         yield from inspect("pool-before",eye,aim,45,5)
+        contact("before",p,True)
         if film:
             yield from compare("pool")
         u.log("WILDS_FISH approach")
@@ -220,17 +255,21 @@ def walk(world, pawn, wild):
         for _ in range(15 if film else 3):
             shot("pool-approach")
             yield
+        contact("approach",p,True)
         see(eye,eye+v(-300,20,0),70)
         u.log("WILDS_FISH release")
         stand(p+v(420,0,0))
         yield from elapsed(4.9)
         yield from inspect("pool-return",eye,aim,45,5)
+        contact("return",p,True)
         assert land.select_face(2)
         yield from elapsed(2.35)
+        contact("rain",p,True)
         shot("pool-rain")
         yield from wait(3)
         assert land.select_face(4)
         yield from elapsed(2.5)
+        contact("moon",p,True)
         shot("pool-night")
         yield from wait(3)
     if sites[3]:
