@@ -18,9 +18,9 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 ### WHAT YOU WILL NOTICE IN THE GAME
 
-**Windward 104 · verified in the editor** · Watch the same trout travel upstream and downstream past the rocks at the ford. Nearby plants appear earlier in the clearing. [See matched observations and test limits](docs/STATUS.md).
+**Windward 104 · verified Windows Development** · Play selects 104. Watch the same trout travel upstream and downstream past the rocks at the ford. Nearby plants appear earlier in the clearing. [See matched observations and test limits](docs/STATUS.md).
 
-**Windward 103 · verified Windows Development** · Follow the stream to the ocean. Water gathers from the surrounding hillside and accelerates through steep reaches. Look for ferns and flowers under the spruces, follow a rabbit as it changes direction, and watch the trout move between feeding spots. Hold Left Alt while walking and switch views with V. [See the route, flow measurements and remaining limits](docs/STATUS.md). Play selects 103. From a fresh start, hold S+A for two seconds and A alone for another 2.6 seconds to reach the ford.
+**Windward 103 · previous release** · Follow the stream to the ocean. Water gathers from the surrounding hillside and accelerates through steep reaches. Look for ferns and flowers under the spruces, follow a rabbit as it changes direction, and watch the trout move between feeding spots. Hold Left Alt while walking and switch views with V. [See the route, flow measurements and remaining limits](docs/STATUS.md). From a fresh start, hold S+A for two seconds and A alone for another 2.6 seconds to reach the ford.
 
 **Windward 102 · previous release** · In solo play open F10 → Settings → Developer → World tuning → Streams & rain. Adjust the two spray sources, stream foam, wading trails or rain impacts. Restore section resets the five temporary controls. The menu checks ran in the editor. [See evidence and the open ankle foam issue](docs/STATUS.md).
 

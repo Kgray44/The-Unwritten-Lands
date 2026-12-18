@@ -12,7 +12,11 @@
 - PASS Win64 Development Editor b3d49544. In 104-SwimLivingA the same 39.71 m walk as 103-LayerLivingA produced 93 stills including the same 80 frame numbers. Tests/Wildlife/TravelLog.py matched nine individual trout with at least eight common seconds of observations. Median horizontal span rose from 2.87 to 5.53 m. The longest rose from 4.58 to 10.77 m. These are maximum separations between observed positions, not distances travelled.
 - PASS 104-ReachA. An editor camera above the creek followed one shoal in place for 18 simulation seconds. All 216 sampled frames decoded. The six extreme points on each of three submitted meshes were checked 108 times. Smallest bed and surface clearances were 13.671 and 3.946 cm. This samples one shoal, not all terrain or every frame.
 - PASS initial planting. Fescue appeared in the log at frame 26 and ferns at 31, previously 128 and 117. All 18 groups completed at 139 versus 137 previously. Total 17,681 decorative instances, 7,666 original query trees. No overall load time claim. A branch can still fill the camera when backing through the clearing in either build.
-- Packaged 103 also passed a second ordinary Windows walk over 22.87 m with held free look and two V switches. Both returned to the original heading. Windows 104 and network checks remain separate.
+- Packaged 103 also passed a second ordinary Windows walk over 22.87 m with held free look and two V switches. Both returned to the original heading. Internet play remains untested.
+
+### Windows publication · PASS
+
+Play selects 104 at [b3d49544](https://github.com/Kgray44/The-Unwritten-Lands/commit/b3d49544b3a0bf908eed1661229437d02ef58339). The request, receipt, verification, publication and Play pointer matched. The packaged walk reached 34.04 m on Windward 84a44bd3 with 33 wildlife groups, both camera systems and 395 L/s at the outlet. Initial fescue and fern batches registered at frames 18 and 23. Full cover finished at 231 with 17,681 decorations in 18 groups. In this launch the first fescue took 6.92 seconds of wall time and complete planting took 10.64 seconds. The earlier fish measurements are from the two editor walks. Slots 101 through 104 remain, including 103 for rollback.
 
 ## Windward 103 · From spring to sea · 18 December 2026
 
