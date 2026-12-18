@@ -347,14 +347,14 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
         {
             int32 W=0,H=0;
             PC.GetViewportSize(W,H);
-            const FQuat Facing=View.Rotation.Quaternion();
+            const FQuat LensOrientation=View.Rotation.Quaternion();
             FieldKit::SubjectRay Best;
             const FWildSubject* Candidate=nullptr;
             for (const FWildSubject& Animal : Wild->Subjects())
             {
                 if (!Animal.World.IsValid()) continue;
                 const bool Following=SelectedWorld==Animal.World && TrackedId==Animal.Id;
-                const FVector P=Facing.UnrotateVector(Animal.Center-View.Location);
+                const FVector P=LensOrientation.UnrotateVector(Animal.Center-View.Location);
                 const auto Point=FieldKit::SubjectRay::Project(P.X,P.Y,P.Z,Animal.RadiusCm,Lens.Mm,
                     H>0 ? double(W)/H : 0.,Following);
                 const double CentreDepth=FMath::Min(Blocked ? double(Hit.Distance) : 25001.,
