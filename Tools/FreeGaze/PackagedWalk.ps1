@@ -1,11 +1,13 @@
 # Run through UnrealLease.py core against a published slot. No player profiles.
 param(
     [Parameter(Mandatory)][int]$Slot,
-    [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9]{1,24}$')][string]$Run
+    [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9]{1,24}$')][string]$Run,
+    [switch]$PhotoReview
 )
 $ErrorActionPreference='Stop'
 $root=$env:UNWRITTEN_REVIEW_ROOT
 if(!$root -or !$env:UNWRITTEN_REVIEW_YIELD -or $Slot -lt 85){throw 'Requires a leased camera review'}
+if($PhotoReview -and $Slot -lt 88){throw 'Requires the reworked field camera'}
 $key='{0:000}' -f $Slot
 $base="$root\Tests\$key-$Run"
 $receipt=Get-Content -LiteralPath "$root\Slots\$Slot\receipt.json" -Raw | ConvertFrom-Json
@@ -41,14 +43,31 @@ foreach($mode in 'Walk','Restart','Stock'){
             '76 Input.+key LeftMouseButton','79 Input.-key LeftMouseButton',
             '105 Input.+key RightMouseButton','108 Input.-key RightMouseButton',
             '132 Input.+key W','135 Input.-key W','156 Input.+key Q','159 Input.-key Q','188 Shot')
+        $duration=7
+        if($PhotoReview){
+            # Keep the same inherited controls and shot. Use DebugShot to
+            # capture the guide texture without pressing the shutter again.
+            $sequence=$sequence[0..7]+@(
+                '105 Input.+key PageUp','108 Input.-key PageUp','136 Shot',
+                '141 Input.+key I','144 Input.-key I','171 Shot',
+                '176 Input.+key PageUp','179 Input.-key PageUp',
+                '187 Input.+key RightMouseButton','190 Input.-key RightMouseButton',
+                '212 Input.+key W','215 Input.-key W','236 Input.+key Q','239 Input.-key Q','266 Shot')
+            $duration=10
+            # Retain elapsed time at 24 Hz so deferred commands fit the
+            # 16,384 character UE command line, including bootstrap arguments.
+            $flags=$flags.Replace('-fps=30','-fps=24')+' -FieldEvidence'
+        }
         $commands=foreach($event in $sequence){
             $frame,$command=$event.Split(' ',2)
+            if($PhotoReview){$frame=[Math]::Round([int]$frame*.8)}
             ('defer '*[int]$frame)+$command
         }
-        $flags+=' -seconds=7 -FieldLatency -ExecCmds="'+($commands -join ',')+'"'
+        $flags+=" -seconds=$duration"+' -FieldLatency -ExecCmds="'+($commands -join ',')+'"'
     }else{
         $flags+=' -seconds=3 -LogCmds="LogCharacterMovement VeryVerbose" -ExecCmds="Input.+key C"'
     }
+    if($flags.Length -gt 15800){throw 'Review arguments too long'}
     $p=Start-Process -WindowStyle Hidden -FilePath "$root\Slots\$Slot\Windows\UnwrittenLands.exe" -ArgumentList $flags -PassThru
     $p.WaitForExit()
     if($p.ExitCode -ne 0){throw "Game exit $($p.ExitCode)"}
@@ -60,7 +79,12 @@ foreach($mode in 'Walk','Restart','Stock'){
     }
     if($mode -eq 'Restart'){
         $pictures=@(Get-ChildItem -LiteralPath "$base\Saved\Screenshots" -Recurse -Filter '*.png')
-        if([regex]::Matches($data,'FIELD_PRINT ok=1 ').Count -ne 1 -or $pictures.Count -ne 4){throw 'Check shutter and shots'}
+        $expected=if($PhotoReview){6}else{4}
+        if([regex]::Matches($data,'FIELD_PRINT ok=1 ').Count -ne 1 -or $pictures.Count -ne $expected){throw 'Check shutter and shots'}
+        if($PhotoReview){
+            python -B "$PSScriptRoot/ReviewPrint.py" $pictures[0].DirectoryName
+            if($LASTEXITCODE){throw 'Check packaged review images'}
+        }
         Write-Output "$mode verified one print. Inspect equip, finder and post-stow images in $base."
     }else{
         $points=[regex]::Matches($data,'FindFloor: BP_ThirdPersonCharacter.*?X=([-\d.]+) Y=[-\d.]+ Z=([-\d.]+)')

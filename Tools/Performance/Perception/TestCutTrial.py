@@ -55,7 +55,14 @@ class Tests(unittest.TestCase):
     def test_standalone_proposal(self):
         t = CutTrial
         diff = t.patch()
-        self.assertEqual(sha256(diff.encode()).hexdigest(),
+        # 089 added two lines before the private MeadowSettled member.
+        # Only this hunk's positions may move.
+        if "ECreekCurrent" in (t.ROOT/t.BASE/"Horizon.h").read_text(encoding="utf8"):
+            self.assertEqual(diff.count("@@ -493,6 +489,10 @@"),1)
+            original = diff.replace("@@ -493,6 +489,10 @@","@@ -491,6 +487,10 @@")
+        else:
+            original = diff
+        self.assertEqual(sha256(original.encode()).hexdigest(),
                          "1fc66e4a81b584b1b436dff4f14f8452e6160df3f1e6d0b8962b92c0fa5b5450")
         self.assertEqual(diff.count("--- a/"), 4)
         self.assertIn("MeadowCutStudy", diff)

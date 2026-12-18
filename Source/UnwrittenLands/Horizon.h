@@ -469,8 +469,10 @@ private:
         double RA=0.,RB=0.,RC=0.;
         int32 Hits=0;
     };
+    enum class ECreekCurrent { AtWaterline, InterpolatedGrid };
     bool BedAt(const FVector& Local,double& Height,double Time=0.,FCoastalWater* Stream=nullptr,
-               FVector* FloorNormal=nullptr,const float* BatchWetness=nullptr,FCreekFace* Previous=nullptr) const;
+               FVector* FloorNormal=nullptr,const float* BatchWetness=nullptr,FCreekFace* Previous=nullptr,
+               ECreekCurrent Current=ECreekCurrent::AtWaterline) const;
     FCoastalWater CreekAt(const FVector& WorldPosition,double ServerSeconds) const;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Soil;
