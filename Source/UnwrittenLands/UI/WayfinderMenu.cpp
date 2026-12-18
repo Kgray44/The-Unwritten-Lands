@@ -93,6 +93,7 @@ void SWayfinderMenu::Settings()
     Title = TEXT("Interface");
     Kicker = TEXT("SETTINGS     /     ACCESSIBILITY");
     Detail = FString::Printf(TEXT("Local to this player. Press %s for a clean view."),*Session->PC->KeyLabel(EKeys::P));
+    if (FWayfinderOptions::GazeTrial()) Detail += TEXT(" Reducing menu motion also steadies the camera.");
     const TCHAR* Modes[] = {TEXT("Immersive"), TEXT("Explorer"), TEXT("Expedition")};
     auto Switch = [](bool On){ return On ? TEXT("On") : TEXT("Off"); };
     Choice(TEXT("Field display"), [this](int32 D){
@@ -333,6 +334,14 @@ void SWayfinderMenu::Back()
         BindingGroup.Reset();
         BindingNote.Reset();
         Show(Page, GroupRow);
+        return;
+    }
+    if (Page == EFieldPage::Camera && GazePage)
+    {
+        // Back steps up within the same draft. Only Apply and Cancel exit it.
+        const bool ResponsePage = GazePage==3;
+        GazePage = ResponsePage ? 1 : 0;
+        Show(Page,ResponsePage ? ResponseRow : CameraRow);
         return;
     }
     if (Page == EFieldPage::Home) Session->HUD->CloseFieldMenu();

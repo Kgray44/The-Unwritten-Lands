@@ -45,11 +45,39 @@ bool FWayfinderPreferencesTest::RunTest(const FString&)
     TestEqual(TEXT("v4 keeps audio"), Decoded.Surf,70);
     TestEqual(TEXT("v4 keeps input"), Decoded.DeadZone,20);
     TestEqual(TEXT("v4 inherits full distance"), Decoded.Distance,100);
+    const FString V5 = Legacy4.Replace(TEXT("/4 "),TEXT("/5 ")) + TEXT(" 85");
+    TestTrue(TEXT("Read v5 without rewriting daylight"), FWayfinderOptions::Decode(V5,Decoded));
+    TestEqual(TEXT("v5 distance"),Decoded.Distance,85);
+    TestEqual(TEXT("v5 daylight"),Decoded.DaylightTenths,-2);
+    const FString V6 = V5.Replace(TEXT("/5 "),TEXT("/6 ")) + TEXT(" -22 500 2 25 1 10 65 25 0 38");
+    const FString V7 = V6.Replace(TEXT("/6 "),TEXT("/7 ")) + TEXT(" 2 2 1");
+    if (FWayfinderOptions::GazeTrial())
+    {
+        TestEqual(TEXT("v5 inherits gait"),Decoded.Gaze.BobPercent,75);
+        TestEqual(TEXT("v5 inherits breathing"),Decoded.Gaze.BreathPercent,50);
+        TestEqual(TEXT("v5 inherits landing"),Decoded.Gaze.LandingPercent,75);
+        const FString Still = V5.Replace(TEXT("/5 "),TEXT("/7 ")) + TEXT(" 22 400 1 0 0 0 0 0 0 38 1 1 1");
+        TestTrue(TEXT("Read intentional stillness"),FWayfinderOptions::Decode(Still,Decoded));
+        TestEqual(TEXT("Keep disabled motion"),Decoded.Encode(),Still);
+        TestTrue(TEXT("Read earlier trial"),FWayfinderOptions::Decode(V6,Decoded));
+        TestEqual(TEXT("Carry shared follow and keep natural recenter"),Decoded.Encode(),V7);
+        TestTrue(TEXT("Read split responses"),FWayfinderOptions::Decode(V7,Decoded));
+        TestFalse(TEXT("Reject invalid recenter"),FWayfinderOptions::Decode(V7.LeftChop(1)+TEXT("3"),Decoded));
+        TestEqual(TEXT("Preserve camera on failure"),Decoded.Encode(),V7);
+    }
+    else
+    {
+        TestFalse(TEXT("Stock ignores v6"),FWayfinderOptions::Decode(V6,Decoded));
+        TestFalse(TEXT("Stock ignores v7"),FWayfinderOptions::Decode(V7,Decoded));
+        TestEqual(TEXT("Stock writes v5"),Decoded.Encode(),V5);
+    }
     const auto Valid = Decoded.Encode();
-    for (const FString& Invalid : { Valid.Replace(TEXT("/5 "),TEXT("/6 ")),
-        Valid.Replace(TEXT(" 100"),TEXT(" 64")), Valid.Replace(TEXT(" 150 "),TEXT(" 201 ")),
+    const auto Future = Valid.Replace(FWayfinderOptions::GazeTrial() ? TEXT("/7 ") : TEXT("/5 "),TEXT("/999 "));
+    for (const FString& Invalid : { Future,
+        Valid.Replace(TEXT(" 1 0 85"),TEXT(" 1 0 64")), Valid.Replace(TEXT(" 150 "),TEXT(" 201 ")),
         Valid.Replace(TEXT(" 20 "),TEXT(" 41 ")), Valid.Replace(TEXT(" 80 70 "),TEXT(" -5 70 ")) })
     {
+        TestTrue(TEXT("Each mutation changes the record"),Invalid!=Valid);
         TestFalse(TEXT("Reject future profiles and invalid device values"),FWayfinderOptions::Decode(Invalid,Decoded));
         TestEqual(TEXT("Preserve valid mix"),Decoded.Encode(),Valid);
     }

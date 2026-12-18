@@ -24,6 +24,39 @@ inline double Approach(double Current, double Target, double Rate, double Dt)
     return Current+(Target-Current)*Alpha(Rate,Dt);
 }
 
+// Use the upper torso only as a forward clearance constraint when it
+// folds over the legs. Neither the camera axes nor its height follow a bone.
+inline double CollarClearance(double Forward, double Below, double Reach)
+{
+    if (!std::isfinite(Forward+Below+Reach) || Forward<4. || Below<4.) return 0.;
+    // Reserve space for the fabric above the arm and the lower half-frustum.
+    return std::clamp(Forward + std::min(60.,Below)*.55 + 9. - Reach,0.,24.);
+}
+
+// The full fitted reach clears the tunic when looking down or seated.
+// At the horizon bring the pivot back toward the neck for turns in place.
+inline double ViewReach(double Rig, double Pitch, double Seated)
+{
+    const double T = std::clamp((-Pitch-12.)/44.,0.,1.);
+    const double Need = std::max(T*T*(3.-2.*T),std::clamp(Seated,0.,1.));
+    return Rig-std::max(0.,Rig-14.)*(1.-Need);
+}
+
+inline double ShoulderArc(double Eye, double Shoulder)
+{
+    const double Side=std::clamp(Shoulder/22.,-1.,1.);
+    return Side*550.*Eye*Eye*Eye*(1.-Eye);
+}
+
+// Blend away from a rear obstruction's inward lift as the camera approaches
+// the eye. At the eye, keep the compressed horizontal reach and ask the
+// world sweep to validate the posture height instead of diving into the chest.
+inline double EyeHeightWeight(double Eye, double Optical)
+{
+    const double T=std::clamp((Eye-.70)/.25,0.,1.);
+    return T*T*(3.-2.*T)*(1.-std::clamp(Optical,0.,1.));
+}
+
 // Only soften the downward travel of the boom, never optical pitch.
 // Keep an unobstructed shoulder out of the grass at the walker's feet.
 // Actual slopes and obstacles are still handled by the camera sweep.
@@ -35,6 +68,13 @@ inline double ArmPitch(double Aim, double DropRoom, double Distance)
     const double Range = .35*Limit;
     const double Knee = Limit-Range;
     return Aim<=Knee ? Aim : Knee+Range*std::tanh((Aim-Knee)/Range);
+}
+
+inline double PitchAtWeight(double Limited, double Weight)
+{
+    if (Limited<=0.) return Limited;
+    const double T=std::clamp(Weight/.66,0.,1.);
+    return Limited*(1.-T*T*(3.-2.*T));
 }
 
 // Integrate x' = rate * (target - x) over a linearly travelling target.
@@ -60,15 +100,59 @@ inline double ReturnAngle(double Value, double Dt, double Rate=14., double Cap=3
     return std::copysign(Next,Value);
 }
 
-// Optional eye translation only, in cm. No transform from the animated skull.
-// A landing uses the last downward flight velocity, never a step down stairs.
+// Work in centimetres. The last evaluated pelvis and ankles time the
+// weight transfer. No second animation evaluation or simulated step clock.
+struct FGaitPose
+{
+    double PelvisZ = 0., LeftZ = 0., RightZ = 0.;
+    bool Usable() const
+    {
+        return std::isfinite(PelvisZ+LeftZ+RightZ) &&
+            PelvisZ-std::max(LeftZ,RightZ)>12. && PelvisZ-std::min(LeftZ,RightZ)<180.;
+    }
+};
+
 struct FEyeMotion
 {
-    double Breath = 0., Stride = 0., Weight = 0., Impact = 0., Age = 0., Descent = 0.;
-    double Sample(double Dt, double Speed, double Vz, bool Ground, bool Falling,
-                  double Walk, double Breathe, double Land)
+    struct FAxis
     {
-        if (!(Dt>=0. && Dt<=.5) || !std::isfinite(Speed+Vz+Walk+Breathe+Land) ||
+        double Slow = 0., Fast = 0.;
+        double Follow(double Velocity, double Dt, bool Start)
+        {
+            // Two responses cancel at steady speed. A stop carries the
+            // viewer slightly forward. A turn in place has no effect.
+            if (Start) Slow = Fast = Velocity;
+            Slow = Approach(Slow,Velocity,8.,Dt);
+            Fast = Approach(Fast,Velocity,26.,Dt);
+            return (Slow-Fast)*.009;
+        }
+    };
+    FAxis X, Y;
+    double DriftX = 0., DriftY = 0., Side = 0., Lift = 0., Neutral = 0.;
+    double Breath = 0., Quiet = 0., Impact = 0., Age = 0., Descent = 0.;
+    double ContactPortion = 1.;
+    bool Primed = false, HasPose = false;
+
+    // Settle through the extra lift already present during descent. Do not
+    // lower the neutral eye or compound the dip when walking uphill. The
+    // short response decays with the existing positive correction.
+    double Touchdown(double HeightLag, double Land) const
+    {
+        if (!(Impact>0. && HeightLag>0. && Land>0. && Age>0. && Age<.8)) return 0.;
+        // On the contact step, only release the grounded share. Average
+        // linear and quadratic entry to avoid a second jolt on a late hit.
+        // Subsequent steps use elapsed seconds independent of cadence.
+        const double Onset=.5*ContactPortion*(1.+ContactPortion)*Alpha(1./.012,Age);
+        const double Tail=std::clamp((.8-Age)/.3,0.,1.);
+        return HeightLag*std::clamp(Land,0.,1.)*Impact*Onset*std::exp(-Age/.18)*
+            Tail*Tail*(3.-2.*Tail);
+    }
+
+    double Sample(double Dt, double Speed, double Vz, bool Ground, bool Falling,
+                  double Walk, double Breathe, double Land, FGaitPose Pose = {},
+                  double Vx = 0., double Vy = 0., double TravelZ = 0.)
+    {
+        if (!(Dt>=0. && Dt<=.5) || !std::isfinite(Speed+Vz+Walk+Breathe+Land+Vx+Vy+TravelZ) ||
             !(Walk>0. || Breathe>0. || Land>0.))
         {
             *this={};
@@ -76,41 +160,128 @@ struct FEyeMotion
         }
         constexpr double Tau=6.283185307179586;
         Speed=std::clamp(Speed,0.,760.);
+        Walk=std::clamp(Walk,0.,1.);
+        const double Idle = Ground ? std::max(0.,1.-Speed/110.) : 0.;
+        Quiet = Primed ? Approach(Quiet,Idle,6.,Dt) : Idle;
         Breath=std::fmod(Breath+Dt*Tau/4.4,Tau);
-        if (Ground) Stride=std::fmod(Stride+Dt*Speed*.023,Tau);
-        Weight+=((Ground ? std::min(1.,Speed/600.) : 0.)-Weight)*Alpha(14.,Dt);
+
+        const double Move = Ground ? std::clamp((Speed-10.)/400.,0.,1.) : 0.;
+        const bool Valid = Move>0. && Pose.Usable() && Walk>0.;
+        if (Valid)
+            Neutral = HasPose ? Approach(Neutral,Pose.PelvisZ,5.,Dt) : Pose.PelvisZ;
+        HasPose = Valid;
+        const double Rise = Valid ? std::clamp((Pose.PelvisZ-Neutral)*.34,-1.30,1.30) : 0.;
+        // As the right ankle rises the weight shifts onto the left leg.
+        const double Support = Valid ? std::clamp((Pose.LeftZ-Pose.RightZ)*.085,-1.45,1.45) : 0.;
+        Lift = Approach(Lift,Move*Rise,24.,Dt);
+        Side = Approach(Side,Move*Support,20.,Dt);
+        const double Dx = X.Follow(Vx,Dt,!Primed);
+        const double Dy = Y.Follow(Vy,Dt,!Primed);
+        const double Scale = Walk*1.8/std::max(1.8,std::sqrt(Dx*Dx+Dy*Dy));
+        DriftX = Dx*Scale;
+        DriftY = Dy*Scale;
+        Primed = true;
+
+        if (Dt>0.) ContactPortion = 1.;
         if (Ground && Descent>200.)
         {
             Impact=std::clamp((Descent-200.)/480.,0.,1.);
-            Age=0.;
+            // Approximate the airborne part of this step from the last
+            // descent speed. A late touchdown starts almost at zero.
+            Age=-std::clamp(-TravelZ/Descent,0.,Dt);
+            if (Dt>0.) ContactPortion=1.+Age/Dt;
         }
         Descent=Falling ? std::max(0.,-Vz) : 0.;
         Age=std::min(1.,Age+Dt);
         const double T=Age/.065;
-        const double Dip=Impact>0. && Age<.8 ? 1.2*Impact*T*std::exp(1.-T) : 0.;
-        const double Idle=Ground ? std::max(0.,1.-Speed/90.) : 0.;
-        return .8*Weight*std::sin(Stride)*std::clamp(Walk,0.,1.)+
-            .18*Idle*std::sin(Breath)*std::clamp(Breathe,0.,1.)-Dip*std::clamp(Land,0.,1.);
+        const double Dip=Impact>0. && Age<.8 ? 1.6*Impact*T*std::exp(1.-T) : 0.;
+        return Lift*Walk+.32*Quiet*std::sin(Breath)*std::clamp(Breathe,0.,1.)-
+            Dip*std::clamp(Land,0.,1.);
     }
 };
 
-// A single phase is shared by both directions. Reversal walks back along
-// the same curve from the current value even when neither endpoint was reached.
+// Full switches keep the original clock. On reversal, ease from the exact
+// displayed weight instead of reflecting the current traversal velocity.
+// Only the path is timed. Live look and movement still enter every solve.
 struct FBlend
 {
     double Phase = 0.;
+    double Origin = 0., Span = 0.;
+    bool Inward = false;
+
+    double Weight() const
+    {
+        const auto Ease=[](double T){ return T*T*(3.-2.*T); };
+        if (Span==0.) return Ease(Phase);
+        const double Remaining = Inward ? 1.-Phase : Phase;
+        const double T = std::clamp(1.-Remaining/Span,0.,1.);
+        return Origin+((Inward ? 1. : 0.)-Origin)*Ease(T);
+    }
 
     double Advance(bool In, double Dt, double Duration, bool Snap)
     {
         if (Snap || !(Duration>0.) || !std::isfinite(Duration) || !std::isfinite(Dt) || Dt>.5)
+        {
             Phase = In ? 1. : 0.;
+            Span = 0.;
+        }
         else if (Dt>0.)
+        {
+            if (Phase>0. && Phase<1. && Inward!=In)
+            {
+                Origin = Weight();
+                // Keep at least the remaining path fraction in time. This
+                // bounds peak weight speed by the original 1.5 / Duration.
+                Span = In ? 1.-std::min(Phase,Origin) : std::max(Phase,Origin);
+                Phase = In ? 1.-Span : Span;
+            }
+            Inward = In;
             Phase = std::clamp(Phase + (In ? Dt : -Dt)/Duration, 0., 1.);
+        }
         if (Phase < 1.e-6) Phase = 0.;
         if (Phase > 1.-1.e-6) Phase = 1.;
-        return Phase*Phase*(3.-2.*Phase);
+        if (Phase==0. || Phase==1.) Span = 0.;
+        return Weight();
     }
 };
+
+// The photographic layer can never arrive before the body. A release and
+// immediate re-grip can otherwise put a shorter new segment ahead of the
+// original eye path. Carry its timing forward for the next reversal too.
+inline double AdvanceOptics(FBlend& Lens, const FBlend& Eye, bool Raised, double Dt,
+                            double Duration, bool Snap)
+{
+    const double Requested=Lens.Advance(Raised,Dt,Duration,Snap);
+    if (Requested<=Eye.Weight()) return Requested;
+    Lens=Eye;
+    return Lens.Weight();
+}
+
+// A missing field means "use this frame's scene", not a synthetic lens
+// default. Carry a per-field influence across a partially completed exchange.
+struct FLensField
+{
+    float Value = 0.f, Influence = 0.f;
+    bool operator==(const FLensField&) const = default;
+
+    static FLensField Mix(FLensField From, FLensField To, double T)
+    {
+        if (T<=0. || From==To) return From;
+        if (T>=1.) return To;
+        const double A=From.Influence*(1.-T), B=To.Influence*T;
+        if (!(A+B>0.)) return {};
+        return {float((A*From.Value+B*To.Value)/(A+B)),float(A+B)};
+    }
+};
+
+// Predict the non-transition motion at its observed speed. The known
+// shoulder / optical path is bounded by its destination, including on reversal.
+template<typename T>
+inline T ForecastShift(const T& ObservedStep, const T& PriorPath, const T& NowPath,
+                       const T& FuturePath, double HorizonOverDt)
+{
+    return (FuturePath-NowPath)+(ObservedStep-(NowPath-PriorPath))*HorizonOverDt;
+}
 
 struct FClearance
 {
