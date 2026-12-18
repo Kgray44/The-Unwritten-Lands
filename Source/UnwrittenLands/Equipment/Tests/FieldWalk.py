@@ -277,6 +277,85 @@ def route(world,pc,pawn,kit):
     check(0,False)
     assert kit.verified_prints==2 and not gs.is_game_paused(world)
 
+    if "-FieldSurvey" in args:
+        assert {"-FieldEdges","-FieldEvidence","-FaceControls","-FreeGaze"}<=set(args)
+        assert pc.local_walk_state().solo and "-FieldFaces" not in args
+        island = gs.get_actor_of_class(world,u.Island)
+        island.set_editor_property("transition_seconds",1.5)
+        def frame(label,pitch,yaw):
+            pc.set_control_rotation(u.Rotator(roll=0,pitch=pitch,yaw=yaw))
+            yield .9
+            u.log(f"FIELD_SUBJECT {label}")
+            yield from shot()
+        def weather(name,index):
+            yield from tap(name)
+            yield 3.2
+            climate = island.climate_at(gs.get_time_seconds(world))
+            face = island.get_editor_property("faces")[index]
+            for field in ("rain","moon","light","swell"):
+                assert abs(climate.get_editor_property(field)-face.get_editor_property(field))<.001
+        yield from tap("C")
+        yield .5
+        yield from tap("RightMouseButton")
+        yield .8
+        check(4,False)
+        yield from tap("Home")
+        for _ in range(6):
+            yield from tap("MouseScrollDown")
+        yield from frame("canopy",29.,-26.)
+        assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-73.74)<.15
+        yield from tap("Home")
+        pc.set_control_rotation(u.Rotator(roll=0,pitch=-40.,yaw=-13.))
+        yield .6
+        yield from tap("F")
+        yield from frame("meadow",-40.,-13.)
+        yield from tap("C")
+        yield .9
+        check(0,False)
+        # Only move the PIE pawn while stowed. Use the actual dry shore.
+        def coast_height(x):
+            ground = island.sample_environment(u.Vector(x,0,0))
+            assert ground.valid
+            return ground.floor_z
+        lo,hi = 4800.,17200.
+        assert coast_height(lo)>0. and coast_height(hi)<0.
+        for _ in range(16):
+            mid = (lo+hi)*.5
+            if coast_height(mid)>0.:
+                lo = mid
+            else:
+                hi = mid
+        start = lo-550.
+        assert coast_height(start)>0.
+        pawn.set_actor_location(u.Vector(start,0,coast_height(start)+117.),False,True)
+        pc.set_control_rotation(u.Rotator(roll=0,pitch=0,yaw=0))
+        yield 1.8
+        yield from tap("C")
+        yield .55
+        yield from tap("RightMouseButton")
+        yield 1.
+        check(4,False)
+        yield from tap("Home")
+        yield from weather("Three",2)
+        yield from frame("rain-bank",-16.,32.)
+        yield from weather("Four",3)
+        yield from frame("storm",-6.,0.)
+        for _ in range(30):
+            yield from tap("MouseScrollUp")
+        for _ in range(9):
+            yield from tap("X")
+        yield from frame("telephoto",-3.,0.)
+        assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-10.286)<.15
+        yield from tap("Home")
+        yield from weather("Five",4)
+        yield from frame("night",16.,-18.)
+        yield from tap("C")
+        yield .9
+        check(0,False)
+        restored("survey")
+        assert kit.verified_prints==8 and not kit.prop.is_visible()
+        u.log("FIELD_SURVEY PASS")
+        return
     if "-FieldFocusLoss" in args:
         assert "-FieldEdges" in args and pc.local_walk_state().solo
         before = kit.verified_prints
