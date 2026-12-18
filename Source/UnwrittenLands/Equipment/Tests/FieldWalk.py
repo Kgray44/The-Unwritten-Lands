@@ -153,6 +153,19 @@ def route(world,pc,pawn,kit):
             yield 0.
         yield 1.2
         assert kit.verified_prints==3
+        # Re-aim before review. The 2x tile must follow the stored mark.
+        pc.set_control_rotation(u.Rotator(roll=0.,pitch=-30.,yaw=30.))
+        yield .45
+        yield from tap("PageUp")
+        until=time.monotonic()+4.
+        while not kit.has_field_preview() and time.monotonic()<until:
+            yield .05
+        assert kit.has_field_preview()
+        yield from tap("MouseScrollUp")
+        yield .25
+        yield from evidence()
+        yield from tap("PageUp")
+        assert not kit.has_field_preview()
         yield from tap("C")
         yield 1.
         check(0,False)

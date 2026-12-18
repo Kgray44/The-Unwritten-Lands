@@ -703,8 +703,23 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             const bool Notes=!bShowCentre && !ReviewMarked && T+B+57*Scale<=H-Margin;
             HUD->DrawRect({.012f,.018f,.020f,.92f},L-6*Scale,T-6*Scale,A+12*Scale,B+(Notes ? 57 : 35)*Scale);
             if (bShowCentre)
-                HUD->DrawTexture(ReviewCentre,L,T,A,B,float((CW-Columns)/2)/CW,float((CH-Lines)/2)/CH,
+            {
+                // Smaller windows can display only part of the retained tile.
+                // Re-centre within it when the tile touched a photo edge.
+                int32 StartX=(CW-Columns)/2,StartY=(CH-Lines)/2;
+                if (LatestBracket.IsSet())
+                {
+                    const auto Start=[&](int32 Extent,int32 Stored,int32 Shown,double Offset)
+                    {
+                        return FieldKit::SubjectRay::DetailStart(Extent,Shown,Last.Pixels.X,Offset)-
+                            FieldKit::SubjectRay::DetailStart(Extent,Stored,Last.Pixels.X,Offset);
+                    };
+                    StartX=Start(Last.Pixels.X,CW,Columns,LatestBracket->X);
+                    StartY=Start(Last.Pixels.Y,CH,Lines,LatestBracket->Y);
+                }
+                HUD->DrawTexture(ReviewCentre,L,T,A,B,float(StartX)/CW,float(StartY)/CH,
                     float(Columns)/CW,float(Lines)/CH,FLinearColor::White,BLEND_Opaque);
+            }
             else
                 HUD->DrawTexture(ReviewTexture,L,T,A,B,0,0,1,1,FLinearColor::White,BLEND_Opaque);
             FString Caption=ReviewMarked ? FString(TEXT("Cyan   Strong edges     /     Red   Channel at max")) :
@@ -712,7 +727,7 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             if (ReviewCentre)
                 Caption+=FString::Printf(TEXT("      [ %s ]  %s"),PadHints ?
                     (bShowCentre ? TEXT("D-pad left") : TEXT("D-pad right")) : (bShowCentre ? TEXT("Wheel down") : TEXT("Wheel up")),
-                    bShowCentre ? TEXT("Full photo") : TEXT("Centre 2x"));
+                    bShowCentre ? TEXT("Full photo") : LatestBracket.IsSet() ? TEXT("Subject 2x") : TEXT("Centre 2x"));
             Caption+=FString::Printf(TEXT("      [ %s ]  %s"),PadHints ? TEXT("Y") : *Key(EKeys::I,Definition->LastHistogram),
                 ReviewMarked ? TEXT("Photo") : TEXT("Edges"));
             Caption+=FString::Printf(TEXT("      [ %s ]  Back"),PadHints ? TEXT("B") : *Key(EKeys::PageUp,Definition->ReviewLast));

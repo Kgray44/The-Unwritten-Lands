@@ -3,8 +3,49 @@ from pathlib import Path
 import re
 import sys
 
+import numpy as np
+from PIL import Image
+
 from AuditFieldWalk import png_size, digest
 from CheckFieldHistogram import stats
+
+
+def subject_detail(log,folder,source,u,v):
+    """Check the 2x tile against the stored exposure after the player turns away."""
+    w,h=png_size(source)
+    x,y=map(int,re.search(r"FIELD_DETAIL subject x=(\d+) y=(\d+)",log).groups())
+    tail=log.split("FIELD_LOUPE detail=1 mm=120.0")[1]
+    leaf,=re.findall(r'Tracing Screenshot "(ScreenShot\d+)" taken with size:',tail)
+    review=folder/(leaf+".png")
+    assert not review.is_symlink() and review.resolve().parent==folder.resolve()
+    assert png_size(review)==(w,h) and review.stat().st_size<=32*1024**2
+    def start(extent,count,offset):
+        return max(0,min(extent-count,(extent-count)//2+round(offset*w)))
+    cw,ch=min(w,512),min(h,288)
+    assert abs(start(w,cw,u)-x)<=1 and abs(start(h,ch,v)-y)<=1
+    cols,rows=min(cw,int(.41*w)),min(ch,int(.36*h))
+    scale=min(w/580.,max(.85,min(2.,h/800.)))
+    left,top=int(w*.5-cols+.5),int(h*.5-rows-9*scale+.5)
+    with Image.open(review) as image:
+        actual=np.asarray(image.crop((left,top,left+2*cols,top+2*rows)).convert("RGB"),dtype=np.int16)
+    # Subject telemetry rounds to five decimals, so allow one pixel
+    # of origin ambiguity without relaxing colour or scale checks.
+    def candidates(base,room,estimate):
+        return [n for n in (estimate,estimate-1,estimate+1) if base<=n<=base+room]
+    with Image.open(source) as image:
+        for a in candidates(x,cw-cols,start(w,cols,u)):
+            for b in candidates(y,ch-rows,start(h,rows,v)):
+                raw=np.asarray(image.crop((a,b,a+cols,b+rows)).convert("RGB"),dtype=np.int16)
+                if np.ptp(raw,axis=(0,1)).max()<32:
+                    continue
+                errors=np.abs(actual.reshape(rows,2,cols,2,3)-raw[:,None,:,None,:])
+                contrast=np.ptp(raw,axis=2)
+                strong=(np.abs(raw-raw[rows//2,cols//2]).max(axis=2)>25) | (contrast>65)
+                if (errors.mean()<1.5 and np.percentile(errors,99)<=4 and
+                    (not strong.any() or errors.transpose(0,2,1,3,4)[strong].mean()<2.)):
+                    print("Subject detail",review.name,"source",source.name,"mean error",errors.mean())
+                    return
+    raise AssertionError("2x review missed the shutter-time subject region")
 
 
 def check(log,folder):
@@ -49,6 +90,7 @@ def check(log,folder):
         print(file.name,"120 mm",focus/100,"m","subject",target,"retained",held,"frame fractions",round(horizontal,4),round(vertical,4))
     assert len(images)==3
     assert max(depths)-min(depths)>1.,"need a tracked gull at changing depth"
+    subject_detail(log,folder,file,horizontal,float(v))
     print("PASS focus and verified files. Inspect subject position, detail and occlusion separately.")
 
 

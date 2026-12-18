@@ -239,6 +239,8 @@ private:
     FFieldPrint Draft;
     EFieldReadiness Detail=EFieldReadiness::Unknown;
     TOptional<FFieldPrint> LatestPrint;
+    // Local, transient review only. No wildlife identity in the receipt.
+    TOptional<FVector2D> DraftBracket, LatestBracket;
     TArray<FFieldPrint> RecentPrints;
     void RefreshIntent(bool Closing);
     void RecordView(AHorizonController& PC);

@@ -1,5 +1,6 @@
 #include "FieldCamera.h"
 #include "FieldAtlas.h"
+#include "FieldSubject.h"
 #include "../PhotoIndex.h"
 #include "HAL/IConsoleManager.h"
 #include "../Horizon.h"
@@ -31,6 +32,8 @@ struct FPreview
     int32 SizeX=0,SizeY=0;
     TArray64<uint8> RawData;
     FIntPoint CentreSize=FIntPoint::ZeroValue;
+    FVector2D Bracket=FVector2D::ZeroVector;
+    FIntPoint DetailOrigin=FIntPoint::ZeroValue;
     TArray64<uint8> Centre;
     bool DiscoverSize=false;
     FIntPoint OriginalSize=FIntPoint::ZeroValue;
@@ -102,7 +105,9 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit
         if (Preview->IncludeCentre && !Preview->Marked)
         {
             const int32 CW=FMath::Min(Size.X,512),CH=FMath::Min(Size.Y,288);
-            const int32 Left=(Size.X-CW)/2,Top=(Size.Y-CH)/2;
+            const int32 Left=FieldKit::SubjectRay::DetailStart(Size.X,CW,Size.X,Preview->Bracket.X);
+            const int32 Top=FieldKit::SubjectRay::DetailStart(Size.Y,CH,Size.X,Preview->Bracket.Y);
+            Preview->DetailOrigin=FIntPoint(Left,Top);
             Preview->CentreSize=FIntPoint(CW,CH);
             Preview->Centre.SetNumUninitialized(int64(CW)*CH*4);
             for (int32 Y=0; Y<CH; ++Y)
@@ -503,6 +508,7 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated,bool FromViewport)
                 if (!Print.JournalCaption(Print.Filename,Hash).IsEmpty())
                 {
                     Kit->LatestPrint=Print;
+                    Kit->LatestBracket=Kit->DraftBracket;
                     if (Kit->RecentPrints.Num()>=16) Kit->RecentPrints.RemoveAt(0,1,EAllowShrinking::No);
                     Kit->RecentPrints.Add(Print);
                     Kit->OnFieldPrint.Broadcast(Print);
@@ -622,6 +628,9 @@ void UFieldCamera::RecordView(AHorizonController& PC)
 {
     const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
     Draft={};
+    DraftBracket.Reset();
+    if (TrackedWorld.IsValid() && !FocusHold.IsValid() && !ManualFocus)
+        DraftBracket=TrackOffset;
     if (!Lens.Valid() || !FMath::IsNearlyEqual(float(Lens.Degrees()),View.FOV,.05f) ||
         View.Location.ContainsNaN() || View.Rotation.ContainsNaN()) return;
     Draft.PhotoId=FGuid::NewGuid();
@@ -696,12 +705,14 @@ void UFieldCamera::OpenReview(bool Marked)
     ReviewLoading=ReviewWanted=true;
     ReviewDeadline=FPlatformTime::Seconds()+4.;
     MessageUntil=0.;
-    Async(EAsyncExecution::ThreadPool,[Self,Id,Path,Cancel,Marked,Size=LatestPrint->Pixels,Expected=LatestPrint->ImageHash]{
+    const FVector2D Bracket=LatestBracket.IsSet() ? LatestBracket.GetValue() : FVector2D::ZeroVector;
+    Async(EAsyncExecution::ThreadPool,[Self,Id,Path,Cancel,Marked,Bracket,Size=LatestPrint->Pixels,Expected=LatestPrint->ImageHash]{
         double ReadAt=0.;
         FBlake3Hash Hash{};
         FieldKit::PrintHistogram Stats;
         FieldPrint::FPreview Small;
         Small.Marked=Marked;
+        Small.Bracket=Bracket;
         const bool Valid=FieldPrint::Verify(Path,Size,Hash,Stats,ReadAt,&Small,&Expected,&Cancel.Get());
         AsyncTask(ENamedThreads::GameThread,[Self,Id,Expected,Valid,Small=MoveTemp(Small)]{
             auto* Kit=Self.Get();
@@ -751,6 +762,8 @@ void UFieldCamera::OpenReview(bool Marked)
             if (FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
             {
                 UE_LOG(LogTemp,Display,TEXT("FIELD_REVIEW verified=%dx%d"),Small.SizeX,Small.SizeY);
+                if (Kit->LatestBracket.IsSet() && !Small.Marked)
+                    UE_LOG(LogTemp,Display,TEXT("FIELD_DETAIL subject x=%d y=%d"),Small.DetailOrigin.X,Small.DetailOrigin.Y);
                 if (Small.Marked)
                     UE_LOG(LogTemp,Display,TEXT("FIELD_MARKS edges=%u highlights=%u"),Small.Marks.Edges,Small.Marks.Highlights);
             }

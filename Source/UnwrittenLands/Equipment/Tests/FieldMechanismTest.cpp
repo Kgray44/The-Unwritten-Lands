@@ -54,6 +54,32 @@ int main()
             }
         }
     }
+    for (int W : {320,512,1014,1536,1920,2048,3840,4095,8192})
+    for (int H : {180,288,550,864,1080,1280,2160,4095})
+    {
+        if (W*H>9*1024*1024 || W*1.0/H>=16.) continue;
+        for (int Axis : {0,1})
+        {
+            const int Extent=Axis ? H : W;
+            const int Tile=std::min(Extent,Axis ? 288 : 512);
+            const auto Start=[&](double Offset){return SubjectRay::DetailStart(Extent,Tile,W,Offset);};
+            assert(Start(0.)==(Extent-Tile)/2);
+            assert(Start(std::numeric_limits<double>::quiet_NaN())==Start(0.));
+            for (int Step=-21;Step<=21;++Step)
+            {
+                const double Offset=.01*Step*Extent/W;
+                const int Origin=Start(Offset);
+                assert(Origin>=0 && Origin+Tile<=Extent);
+                const double Pixel=Extent*.5+Offset*W;
+                assert(Origin<=Pixel && Pixel<Origin+Tile);
+                if (Origin && Origin+Tile<Extent) assert(std::abs(Pixel-Origin-Tile*.5)<=1.01);
+                const int Visible=std::min(Tile,int(Extent*(Axis ? .36 : .41)));
+                const int VisibleStart=SubjectRay::DetailStart(Extent,Visible,W,Offset);
+                assert(VisibleStart>=Origin && VisibleStart+Visible<=Origin+Tile);
+                assert(VisibleStart<=Pixel && Pixel<VisibleStart+Visible);
+            }
+        }
+    }
     // 10 m/s lateral motion over one 30 Hz frame. The gull overlaps
     // the centre bracket at 120 mm. Reject insects well outside the body.
     assert(SubjectRay::Project(7500.,33.34,0.,16.74,120.,1.6,false).Depth);

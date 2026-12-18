@@ -9,6 +9,15 @@ namespace FieldKit
 struct SubjectRay
 {
     double Depth=0., U=0., V=0.;
+    // Both offsets are expressed in image widths. Preserve the exact
+    // integer-centred legacy crop for ordinary shots and odd dimensions.
+    static int DetailStart(int Extent,int Tile,int Width,double Offset)
+    {
+        if (Extent<=Tile || Tile<=0 || Width<=0) return 0;
+        const int Centre=(Extent-Tile)/2;
+        if (!std::isfinite(Offset) || std::abs(Offset)*Width>.5*Extent) return Centre;
+        return std::clamp(Centre+int(std::round(Offset*Width)),0,Extent-Tile);
+    }
     // A centre hit can veto acquisition. Once following, a twig crossing
     // the centre may miss the animal entirely. Test its own ray separately.
     bool Eligible(bool Following,double Centre) const
