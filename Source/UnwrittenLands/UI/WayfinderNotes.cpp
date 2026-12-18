@@ -74,6 +74,12 @@ void SWayfinderMenu::Notes()
     if (Page == EFieldPage::Write)
     {
         Detail = NoteError.IsEmpty() ? TEXT("Up to 180 characters. Enter finishes typing. Saving adds a new entry.") : NoteError;
+        if (EditingPlace.IsValid())
+        {
+            Title=Naming ? TEXT("Name this place") : TEXT("Place note");
+            if (NoteError.IsEmpty()) Detail=Naming ? TEXT("Up to 40 characters. The name stays in your personal atlas.")
+                : TEXT("Up to 180 characters. This note stays with the selected place.");
+        }
         Add(TEXT("Edit text"), [this]{
             FSlateApplication::Get().SetKeyboardFocus(Editor, EFocusCause::SetDirectly);
             if (Editor && !DraftNote.IsEmpty()) Editor->GoTo(ETextLocation::EndOfDocument);
@@ -155,6 +161,11 @@ void SWayfinderMenu::SaveNote()
 {
     FocusMenu();
     const FString Text = DraftNote.TrimStartAndEnd();
+    if (EditingPlace.IsValid())
+    {
+        if (!SaveObservation(Text)) Show(Page);
+        return;
+    }
     const FString Folder = Session->Preferences->Directory() / TEXT("Notes-v1");
     // Preserve the Note_*.txt reader. Classify by the route that supplied
     // the observation, never by guessing species or weather from typed text.

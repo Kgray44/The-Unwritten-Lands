@@ -155,6 +155,17 @@ const FWayfinderOptions& SWayfinderMenu::ReadingOptions() const
     return SourcePage==EFieldPage::Interface || SourcePage==EFieldPage::Settings ? Draft : Session->Preferences->Options;
 }
 
+FText SWayfinderMenu::BookKeys() const
+{
+    // A mouse click can give the text editor focus without moving the row.
+    // Keep the footer in sync with both the caret and keyboard navigation.
+    static const FText Writing=FText::FromString(TEXT("Enter   Finish typing      Then choose Save entry"));
+    static const FText Adjust=FText::FromString(TEXT("↑ ↓  Move     ← →  Adjust     Enter / A  Select     Esc / B  Back"));
+    static const FText Select=FText::FromString(TEXT("↑ ↓   Move       Enter / A   Select       Esc / B   Back"));
+    if (Page==EFieldPage::Write && HasFocusedDescendants()) return Writing;
+    return Rows.IsValidIndex(Focus) && Rows[Focus].Change ? Adjust : Select;
+}
+
 void SWayfinderMenu::Compose()
 {
     using namespace Wayfinder;
@@ -281,9 +292,7 @@ void SWayfinderMenu::Compose()
         [ SAssignNew(Description, STextBlock).Text(FText::FromString(Detail)).WrapTextAt(452).LineHeightPercentage(1.14f)
             .Font(Type("Regular",14)).ColorAndOpacity(Ivory) ] ];
     Book->AddSlot().AutoHeight().Padding(0,22,0,0)
-    [ SNew(STextBlock).Text(FText::FromString(Rows.ContainsByPredicate([](const FFieldRow& R){ return !!R.Change; }) ?
-        TEXT("↑ ↓  Move     ← →  Adjust     Enter / A  Select     Esc / B  Back") :
-        TEXT("↑ ↓   Move       Enter / A   Select       Esc / B   Back")))
+    [ SNew(STextBlock).Text(this,&SWayfinderMenu::BookKeys)
         .Font(Type("Regular",12)).ColorAndOpacity(Muted) ];
     TSharedRef<SWidget> Content =
         SNew(SScaleBox).Stretch(EStretch::ScaleToFit).HAlign(HAlign_Left).VAlign(VAlign_Center)
@@ -300,7 +309,7 @@ void SWayfinderMenu::Compose()
             [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
                 [ SNew(SBox).WidthOverride(640).HeightOverride(660)[ Folio.ToSharedRef() ] ] ];
     }
-    else if (Page==EFieldPage::Print && PrintImage)
+    else if ((Page==EFieldPage::Print || Page==EFieldPage::PlacePhoto) && PrintImage)
     {
         // Reserve real layout space for each side so the photograph cannot
         // cover the controls on a narrow viewport or at large interface sizes.
@@ -315,7 +324,8 @@ void SWayfinderMenu::Compose()
     ChildSlot
     [
         SNew(SOverlay)
-        + SOverlay::Slot()[ SNew(SShading, Options.HighContrast ? FLinearColor::Black : HUD->SlateSea, Scale, Page==EFieldPage::Print && PrintImage.IsValid())
+        + SOverlay::Slot()[ SNew(SShading, Options.HighContrast ? FLinearColor::Black : HUD->SlateSea, Scale,
+            (Page==EFieldPage::Print || Page==EFieldPage::PlacePhoto) && PrintImage.IsValid())
             .Visibility(EVisibility::HitTestInvisible) ]
         + SOverlay::Slot()[ Content ]
     ];

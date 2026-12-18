@@ -31,6 +31,7 @@ void SWayfinderMenu::Choice(FString Label, TFunction<void(int32)> Change, FStrin
 FReply SWayfinderMenu::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event)
 {
     const FKey Key = Event.GetKey();
+    if (Page==EFieldPage::Survey && ChartKey(Key)) return FReply::Handled();
     const bool Left = Key == EKeys::Left || Key == EKeys::Gamepad_DPad_Left;
     const bool Right = Key == EKeys::Right || Key == EKeys::Gamepad_DPad_Right;
     if (InSettings())
@@ -105,8 +106,11 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     if (Next == EFieldPage::KeepDisplay) ReturnRow = Focus;
     if (Next == EFieldPage::Controls && !BindingGroup.IsEmpty() && !Capturing.IsValid())
         Preferred = BindingRow;
-    if (Next != EFieldPage::Print) PrintImage.Reset();
+    if (Next!=EFieldPage::Print && Next!=EFieldPage::PlacePhoto) PrintImage.Reset();
     Folio.Reset();
+    if (Next!=EFieldPage::Survey && Next!=EFieldPage::SurveyNote && Next!=EFieldPage::PlacePhoto) ChartIndex.Reset();
+    if (Next==EFieldPage::Write && Page!=EFieldPage::Write && Page!=EFieldPage::Survey)
+        EditingPlace.Invalidate();
     if (Next==EFieldPage::Settings && Page!=Next && Page!=EFieldPage::Confirm)
     {
         Draft=Session->Preferences->Options;
@@ -261,6 +265,7 @@ void SWayfinderMenu::BuildPage()
         Add(TEXT("Photographs"), [this]{ ScanPhotographs=true; PrintOffset=0; Show(EFieldPage::Album); }, TEXT("Local"));
         Rows.Last().Hint=TEXT("Browse photographs, keep favorites, organize albums or export a clean image.");
         Journal();
+        OfferSurvey();
         Detail = TEXT("Waymarks are available in ordinary solo play.");
         if (Session->Solo())
         {
@@ -294,6 +299,11 @@ void SWayfinderMenu::BuildPage()
         Add(TEXT("Back"), [this]{ Back(); });
         break;
     }
+    case EFieldPage::Survey:
+    case EFieldPage::SurveyNote:
+    case EFieldPage::PlacePhoto:
+    case EFieldPage::Shore:
+    case EFieldPage::Instruments: Survey(); break;
     case EFieldPage::Album:
     case EFieldPage::Print: Album(); break;
     case EFieldPage::Notes:
@@ -461,6 +471,19 @@ void SWayfinderMenu::Back()
         Show(NoteFrom, DraftRow);
     }
     else if (Page == EFieldPage::Read) Show(EFieldPage::Notes, NoteRow);
+    else if (Page==EFieldPage::SurveyNote || Page==EFieldPage::PlacePhoto) Show(EFieldPage::Survey,MapRow);
+    else if (Page==EFieldPage::Shore) Show(EFieldPage::Instruments,InstrumentRow);
+    else if (Page==EFieldPage::Survey || Page==EFieldPage::Instruments)
+    {
+        PhotoPoint.Reset();
+        if (FromPhotograph)
+        {
+            FromPhotograph=false;
+            LoadPrint();
+            Show(EFieldPage::Print,SurveyRow);
+        }
+        else Show(EFieldPage::Journal,JournalRow);
+    }
     else if (Page == EFieldPage::Notes || Page==EFieldPage::Album) Show(EFieldPage::Journal,JournalRow);
     else if (Page == EFieldPage::Print) Show(EFieldPage::Album, AlbumRow);
     else if (Page == EFieldPage::Frame) Show(EFieldPage::Lens,1);
@@ -511,6 +534,13 @@ void SWayfinderMenu::FocusRow(int32 Index)
     if (Building || !Rows.IsValidIndex(Index) || !Rows[Index].Execute || Focus == Index) return;
     const auto* HUD = Session->HUD.Get();
     if (!HUD) return;
+    if (Page==EFieldPage::Survey)
+    {
+        // Moving away withdraws the request even if focus later returns
+        // to this row before the previous decode has finished.
+        CancelRead();
+        if (Description) Description->SetText(FText::FromString(Detail));
+    }
     Focus = Index;
     if (SettingsKeys)
     {
@@ -599,6 +629,19 @@ FReply SWayfinderMenu::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
 
 FReply SWayfinderMenu::OnAnalogValueChanged(const FGeometry&, const FAnalogInputEvent& Event)
 {
+    if (Page==EFieldPage::Survey && (Event.GetKey()==EKeys::Gamepad_RightX || Event.GetKey()==EKeys::Gamepad_RightY))
+    {
+        const bool Vertical=Event.GetKey()==EKeys::Gamepad_RightY;
+        bool& Held=Vertical ? ChartYHeld : ChartXHeld;
+        const float Value=Event.GetAnalogValue();
+        if (FMath::Abs(Value)<.3f) Held=false;
+        if (!Held && FMath::Abs(Value)>.68f)
+        {
+            Held=true;
+            ChartKey(Vertical ? (Value>0 ? EKeys::W : EKeys::S) : (Value>0 ? EKeys::D : EKeys::A));
+        }
+        return FReply::Handled();
+    }
     if (Event.GetKey() == EKeys::Gamepad_LeftY)
     {
         const float V = Event.GetAnalogValue();

@@ -82,6 +82,7 @@ private:
     void StartReview();
     bool ReviewStep(float Dt);
     int32 ReviewIndex = 0;
+    int32 WaitForPrint = 0;
     int32 FileWaits = 0;
     FVector WalkStart = FVector::ZeroVector;
     double WalkDistance = 0.;

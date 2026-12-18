@@ -5,12 +5,13 @@
 #include "WayfinderPreferences.h"
 #include "Widgets/SCompoundWidget.h"
 #include <atomic>
+#include "../Exploration/Trail.h"
 
 enum class EFieldPage : uint8
 {
     Home, Journal, Settings, Together, Confirm, Working, Receipt, Notes, Write, Read,
     Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look, Frame, Tuning, Album, Print, Performance,
-    Actions, Invite, Equipment
+    Actions, Invite, Equipment, Survey, Instruments, SurveyNote, Shore, PlacePhoto
 };
 
 enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier };
@@ -41,6 +42,8 @@ public:
     void Visit(EWayfinderVisit Operation, const FString& Slot);
     TWeakObjectPtr<UWayfinderPreferences> Preferences;
     TWeakObjectPtr<class UWayfinderLens> Lens;
+    bool ReadingFrame=false;
+    TFunction<void()> NextPlacePhoto;
     TSharedPtr<class FWayfinderPerformance> Performance;
     bool OffersPerformance() const;
 #if WITH_EDITOR
@@ -73,8 +76,11 @@ public:
     void FocusRow(int32 Index);
     bool ReadingFiles() const { return ReadCancel.IsValid(); }
     const FString& LatestEntry() const { return Latest; }
+    FText BookKeys() const;
 #if WITH_EDITOR
     bool HasReviewFocus(int32 Index) const;
+    bool ReviewAtlasIdentity();
+    bool ReviewAtlasPrint() const;
 #endif
     EFieldPage Page = EFieldPage::Home;
     int32 Focus = INDEX_NONE;
@@ -209,6 +215,26 @@ private:
     FString Latest;
     bool NotesReady=false, LimitedNotes=false;
     void Journal();
+    void Survey();
+    bool ChartKey(FKey Key);
+    void OfferSurvey();
+    void OpenSurvey(bool FromPhoto=false);
+    void OfferPhotoMap();
+    bool SaveObservation(const FString& Text);
+    int32 SurveyRow=0, ChartZoom=1;
+    bool ChartXHeld=false, ChartYHeld=false;
+    FVector2D Centre=FVector2D::ZeroVector;
+    TOptional<FVector> PhotoPoint;
+    Journey::FRegion SurveyRegion;
+    TSharedPtr<struct FChartIndex> ChartIndex;
+    FGuid EditingPlace;
+    int32 SurveyNote=0, MapRow=0, InstrumentRow=0;
+    int32 PlaceImage=0;
+    FGuid ImagePlace;
+    FString ImageCaption;
+    void ViewPlacePhoto(int32 Entry,FGuid Place);
+    bool Naming=false, FromPhotograph=false;
+    FString SurveyStatus;
     int32 JournalRow=0;
     TSharedPtr<SWidget> Folio;
     void ComposeEditor(const TSharedRef<class SVerticalBox>& Book);

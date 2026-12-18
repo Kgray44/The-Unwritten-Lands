@@ -1,5 +1,13 @@
 #include "WayfinderMenu.h"
 #include "../Equipment/FieldCamera.h"
+#include "../Exploration/ExplorerJourney.h"
+#if __has_include("../Equipment/FieldAtlas.h")
+#include "../Equipment/FieldAtlas.h"
+#include "Brushes/SlateImageBrush.h"
+#include "Engine/Texture2D.h"
+#include "UObject/StrongObjectPtr.h"
+#include "Widgets/Images/SImage.h"
+#endif
 #include "Async/Async.h"
 #include "GameFramework/Character.h"
 #include "HAL/FileManager.h"
@@ -263,6 +271,190 @@ void SWayfinderMenu::ReadPrintInfo(TConstArrayView<uint8> Bytes)
 #endif
 }
 
+#if defined(JOURNEY_PRINT_LINK) && __has_include("../Equipment/FieldAtlas.h")
+void SWayfinderMenu::ViewPlacePhoto(int32 Entry,FGuid Place)
+{
+    if (Page!=EFieldPage::Survey || !Session->Preferences.IsValid() || ReadCancel) return;
+    auto* J=UExplorerJourney::Find(Session->PC.Get());
+    if (!J || J->Book.Region!=SurveyRegion || J->Selected!=Place) return;
+    const auto Found=J->Book.PhotoLink(Entry,Place);
+    if (!Found || Found->Region!=SurveyRegion || !WayfinderPrints::Numeric(Found->Leaf))
+    {
+        Description->SetText(FText::FromString(TEXT("This photograph’s record could not be verified.")));
+        return;
+    }
+    if (Session->ReadingFrame)
+    {
+        // A cancelled decode may still own the worker. Keep just the latest
+        // choice and recheck its full identity before starting another read.
+        const TWeakPtr<SWayfinderMenu> WeakMenu=SharedThis(this);
+        ReadCancel=MakeShared<std::atomic<bool>,ESPMode::ThreadSafe>(false);
+        Session->NextPlacePhoto=[WeakMenu,Entry,Link=*Found,Stop=ReadCancel,Version=Generation,Row=Focus]{
+            const auto Menu=WeakMenu.Pin();
+            if (Stop->load() || !Menu || Menu->ReadCancel!=Stop || Menu->Generation!=Version ||
+                Menu->Page!=EFieldPage::Survey || !Menu->Session->HUD.IsValid() ||
+                !Menu->Session->HUD->IsFieldMenuOpen()) return;
+            Menu->ReadCancel.Reset();
+            if (Menu->Focus!=Row) return;
+            auto* Live=UExplorerJourney::Find(Menu->Session->PC.Get());
+            if (!Live || Live->Book.Region!=Link.Region || Live->Selected!=Link.Place)
+            {
+                Menu->Show(EFieldPage::Survey,Row);
+                return;
+            }
+            const auto Current=Live->Book.PhotoLink(Entry,Link.Place);
+            if (!Current || Current->PhotoId!=Link.PhotoId || Current->Hash!=Link.Hash ||
+                !Current->Leaf.Equals(Link.Leaf,ESearchCase::CaseSensitive))
+            {
+                Menu->Description->SetText(FText::FromString(TEXT("This photograph’s record has changed.")));
+                return;
+            }
+            Menu->ViewPlacePhoto(Entry,Link.Place);
+        };
+        Description->SetText(FText::FromString(TEXT("Checking this photograph…")));
+        return;
+    }
+    // A numeric filename alone is not an identity. Check the private lens
+    // record and the bytes of this exact photograph, never a nearby entry.
+    const FString Metadata=WayfinderPrints::Folder(Session->Preferences.Get())/
+        (Found->Leaf+TEXT(".")+LexToString(Found->Hash)+TEXT(".lens"));
+    const TWeakPtr<SWayfinderMenu> Weak=SharedThis(this);
+    const TWeakPtr<FWayfinderSession> Owner=Session;
+    Session->ReadingFrame=true;
+    ReadCancel=MakeShared<std::atomic<bool>,ESPMode::ThreadSafe>(false);
+    Description->SetText(FText::FromString(TEXT("Checking this photograph…")));
+    Async(EAsyncExecution::ThreadPool,[Weak,Owner,Entry,Link=*Found,Metadata,Stop=ReadCancel,Version=Generation,Row=Focus]{
+        TArray<uint8> Packed;
+        TOptional<FieldAtlas::FFrame> Frame;
+        FString Caption;
+        if (!Stop->load() && WayfinderPrints::Read(Metadata,Packed,512))
+        {
+            auto Print=FFieldPrint::ReadDetails(Link.Leaf,Link.Hash,Packed);
+            if (Print && Print->World==Link.Region.World && Print->PhotoId==Link.PhotoId)
+            {
+                Frame=FieldAtlas::LoadFrame(*Print,Link.Leaf,Link.Hash,Stop.Get());
+                if (Frame)
+                {
+                    const auto& Optics=Print->Lens;
+                    Caption=FString::Printf(TEXT("%s\n%.0f mm    f/%.1f    %.2f m    %+.1f EV\n%.0f° field of view    ·    %03d° bearing"),
+                        *Link.Leaf,Optics.Mm,Optics.FStop,Optics.FocusCm*.01,Optics.Bias,Print->HorizontalFov,
+                        FMath::RoundToInt(FRotator::ClampAxis(Print->Rotation.Yaw))%360);
+                    if (Optics.Kelvin) Caption+=FString::Printf(TEXT("    %d K"),Optics.Kelvin);
+                    if (Print->IntegratedSamples>1 && Print->IntegratedSeconds>0.)
+                        Caption+=FString::Printf(TEXT("\n%.1f s blend"),Print->IntegratedSeconds);
+                }
+            }
+        }
+        AsyncTask(ENamedThreads::GameThread,[Weak,Owner,Entry,Link,Stop,Version,Row,
+            Caption=MoveTemp(Caption),Frame=MoveTemp(Frame)]() mutable {
+            if (const auto State=Owner.Pin())
+            {
+                State->ReadingFrame=false;
+                auto Next=MoveTemp(State->NextPlacePhoto);
+                State->NextPlacePhoto=nullptr;
+                if (Next) Next();
+            }
+            const auto Menu=Weak.Pin();
+            if (Stop->load() || !Menu || Menu->Generation!=Version || Menu->Page!=EFieldPage::Survey ||
+                !Menu->Session->HUD.IsValid() || !Menu->Session->HUD->IsFieldMenuOpen()) return;
+            Menu->ReadCancel.Reset();
+            if (Menu->Focus!=Row) return;
+            auto* Live=UExplorerJourney::Find(Menu->Session->PC.Get());
+            if (!Live || Live->Book.Region!=Link.Region || Live->Selected!=Link.Place)
+            {
+                Menu->Show(EFieldPage::Survey,Row);
+                return;
+            }
+            const auto Check=Live->Book.PhotoLink(Entry,Link.Place);
+            if (!Check || Check->PhotoId!=Link.PhotoId || !Check->Leaf.Equals(Link.Leaf,ESearchCase::CaseSensitive) ||
+                Check->Hash!=Link.Hash || !Frame || Frame->Size.X<1 || Frame->Size.Y<1 ||
+                FMath::Max(Frame->Size.X,Frame->Size.Y)>FieldAtlas::MaxEdge ||
+                Frame->BGRA.Num()!=int64(Frame->Size.X)*Frame->Size.Y*4)
+            {
+                Menu->Description->SetText(FText::FromString(TEXT("The original photograph or its lens record is missing or changed.")));
+                return;
+            }
+            UTexture2D* Image=UTexture2D::CreateTransient(Frame->Size.X,Frame->Size.Y,PF_B8G8R8A8,NAME_None,Frame->BGRA);
+            if (!Image)
+            {
+                Menu->Description->SetText(FText::FromString(TEXT("This photograph could not be displayed.")));
+                return;
+            }
+            Image->UpdateResource();
+            auto Brush=MakeShared<FSlateImageBrush>(Image,FVector2D(Frame->Size.X,Frame->Size.Y));
+            const TStrongObjectPtr<UTexture2D> Keep(Image);
+            Menu->PrintImage=SNew(SImage).Image_Lambda([Brush,Keep]() -> const FSlateBrush*{
+                return Keep.IsValid() ? &Brush.Get() : nullptr;
+            });
+            Menu->MapRow=Row;
+            Menu->ImageCaption=MoveTemp(Caption);
+            Menu->Show(EFieldPage::PlacePhoto);
+        });
+    });
+}
+#endif
+
+#if WITH_EDITOR
+bool SWayfinderMenu::ReviewAtlasIdentity()
+{
+    if (Page!=EFieldPage::Journal || !Session->PC.IsValid()) return false;
+    auto* J=UExplorerJourney::Find(Session->PC.Get());
+    if (!J || SurveyRegion!=J->Book.Region) return false;
+    // Change only the widget snapshot, never the book, pawn or landscape.
+    const auto Saved=SurveyRegion;
+    SurveyRegion.Terrain^=1u;
+    OpenSurvey();
+    SurveyRegion=Saved;
+    return Page==EFieldPage::Journal;
+}
+
+bool SWayfinderMenu::ReviewAtlasPrint() const
+{
+    auto* J=UExplorerJourney::Find(Session->PC.Get());
+    if (!J || Page!=EFieldPage::Print || !PrintImage || !Archive || !Archive->Print) return false;
+    const auto& Print=Archive->Print.GetValue();
+    const auto& Book=J->Book;
+    const int32 Entry=Book.Entries.IndexOfByPredicate([&](const Journey::FEntry& E){
+        return E.Kind==Journey::EEvent::Photo && E.Place==J->Selected && E.Photo==Print.PhotoId;
+    });
+    const auto Recorded=Book.PhotoLink(Entry,J->Selected);
+    if (!Recorded || Recorded->Region!=Book.Region || Recorded->Hash!=Archive->Hash ||
+        !Recorded->Leaf.Equals(SelectedPrint,ESearchCase::CaseSensitive) || Recorded->PhotoId!=Print.PhotoId ||
+        Print.World!=Book.Region.World || Book.PhotoLink(Entry,FGuid())) return false;
+    auto Visible=[J,&Print](const FVector& P){return J->Explored(Print.World,P);};
+    const auto Pin=FieldAtlas::Pin(Print,SelectedPrint,Archive->Hash,Print.World,Visible);
+    FGuid Other=Print.World;
+    Other.A^=1u;
+    if (!Other.IsValid()) Other.B=1;
+    if (!Pin || Pin->PhotoId!=Recorded->PhotoId || Pin->Position!=Print.Position ||
+        FieldAtlas::Pin(Print,SelectedPrint,FBlake3Hash{},Print.World,Visible) ||
+        FieldAtlas::Pin(Print,SelectedPrint,Archive->Hash,Other,Visible) ||
+        FieldAtlas::Pin(Print,SelectedPrint,Archive->Hash,Print.World,[](const FVector&){return false;}) ||
+        FieldAtlas::Pin(Print,TEXT("ScreenShot99999999999.png"),Archive->Hash,Print.World,Visible)) return false;
+    return true;
+}
+#endif
+
+void SWayfinderMenu::OfferPhotoMap()
+{
+#if __has_include("../Equipment/FieldAtlas.h")
+    if (!Archive || !Archive->Print) return;
+    auto* J=UExplorerJourney::Find(Session->PC.Get());
+    if (!J) return;
+    const auto World=J->Book.Region.World;
+    const auto Pin=FieldAtlas::Pin(*Archive->Print,SelectedPrint,Archive->Hash,World,
+        [J,World](const FVector& At){ return J->Explored(World,At); });
+    if (!Pin) return;
+    Add(TEXT("Show on map"),[this,World,Region=J->Book.Region,Position=Pin->Position]{
+        auto* Live=UExplorerJourney::Find(Session->PC.Get());
+        if (!Live || Live->Book.Region!=Region || !Live->Explored(World,Position)) return;
+        SurveyRegion=Region;
+        PhotoPoint=Live->RelativeMetres(Position);
+        OpenSurvey(true);
+    });
+#endif
+}
+
 void SWayfinderMenu::ExportPrint()
 {
     if (Archive->Busy || !PrintImage) return;
@@ -371,6 +563,7 @@ void SWayfinderMenu::Album()
             }
             else Detail=TEXT("Album index unavailable. The original file has been preserved.");
             Add(TEXT("Export image only"),[this]{ ExportPrint(); },TEXT("PNG"));
+            OfferPhotoMap();
             if (!PrintStatus.IsEmpty()) Detail=PrintStatus;
         }
         Add(TEXT("Back"),[this]{ Back(); });
