@@ -28,8 +28,14 @@ struct SubjectRay
         // Never use more than three radii to pick a distant subject.
         const double Body=Radius/Width;
         const double Acquire=std::min(.045,std::min(Body+.009,3.*Body));
-        const double Limit=Following ? .12 : Acquire;
-        if (U*U+V*V>Limit*Limit || std::abs(V)*Aspect>.42) return {};
+        // Only an existing track can follow a pan onto a thirds line or
+        // intersection. Leave room for a moving subject just past the line.
+        // V uses image width, so compare vertical displacement in heights.
+        if (Following)
+        {
+            if (std::abs(U)>.21 || std::abs(V)*Aspect>.21) return {};
+        }
+        else if (U*U+V*V>Acquire*Acquire || std::abs(V)*Aspect>.42) return {};
         return {Forward,U,V};
     }
 };

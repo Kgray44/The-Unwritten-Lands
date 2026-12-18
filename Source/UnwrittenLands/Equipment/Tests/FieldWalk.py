@@ -123,12 +123,25 @@ def route(world,pc,pawn,kit):
         check(4,False)
         for n in range(14):
             yield from tap("MouseScrollUp")
-        for take,pause in enumerate((2,4,6)):
+        import math
+        width,height=pc.get_viewport_size()
+        assert width>0 and height>0
+        for take,pause in enumerate((2,3,4)):
             for frame in range(82):
                 key("Pan",True)
                 if frame==68:
                     u.SystemLibrary.execute_console_command(world,"Shot",pc)
                 yield 0.
+            # Recompose onto the left, right and upper thirds respectively.
+            # Move only the local view. Neither AF nor the bird is scripted.
+            aim=pc.get_control_rotation()
+            pitch,yaw=aim.pitch,aim.yaw
+            slope=36./(120.*6.)
+            if take<2:
+                yaw+=(1 if take==0 else -1)*math.degrees(math.atan(slope/math.cos(math.radians(pitch))))
+            else:
+                pitch-=math.degrees(math.atan(slope*height/width))
+            pc.set_control_rotation(u.Rotator(roll=0.,pitch=pitch,yaw=yaw))
             # Freeze the operator. The bird keeps moving throughout.
             u.log(f"FIELD_FLOCK fixed={take}")
             for frame in range(pause):

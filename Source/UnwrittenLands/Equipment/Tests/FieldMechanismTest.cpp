@@ -26,9 +26,32 @@ int main()
             assert(!Cross.Eligible(false,Depth*.8));
             assert(Cross.Eligible(true,Depth*.8));
             assert(Cross.Eligible(false,Depth+5.));
-            assert(!Test(.10,.10,true).Eligible(true,Depth+5.));
-            assert(!Test(.10,.10,true).Depth);
-            assert(!Test(.121,0.,true).Depth);
+            assert(!Test(.211,0.,true).Eligible(true,Depth+5.));
+            assert(!Test(.211,0.,true).Depth);
+            // Recompose from the centre to each grid intersection while
+            // the subject approaches, crosses another and recedes.
+            for (double Aspect : {.75,1.,1.5,16./9.,21./9.})
+            for (double X : {-1.,1.}) for (double Y : {-1.,1.})
+            {
+                for (int Frame=0;Frame<=60;++Frame)
+                {
+                    const double At=Depth+(3000.-Depth)*std::sin(Frame*3.141592653589793/60.);
+                    const double Span=At*36./Mm;
+                    const double U=X*Frame/360., V=Y*Frame/(360.*Aspect);
+                    const auto Aim=[&](double A,double B,bool Held)
+                    {
+                        return SubjectRay::Project(At,Span*A,-Span*B,16.74,Mm,Aspect,Held);
+                    };
+                    const auto Follow=Aim(U,V,Frame!=0);
+                    assert(Follow.Depth==At && std::abs(Follow.U-U)<1.e-6 && std::abs(Follow.V-V)<1.e-6);
+                    if (Frame==60)
+                    {
+                        assert(!Aim(U,V,false).Depth);
+                        assert(!Aim(.211*X,V,true).Depth);
+                        assert(!Aim(U,.211*Y/Aspect,true).Depth);
+                    }
+                }
+            }
         }
     }
     // 10 m/s lateral motion over one 30 Hz frame. The gull overlaps

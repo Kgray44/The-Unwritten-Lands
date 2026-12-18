@@ -16,7 +16,6 @@ def check(log,folder):
     depths=[]
     bird,=re.findall(r"FIELD_PAN id=(\d+)",log)
     images=set()
-    beyond=False
     for expected,part in enumerate(parts[1:]):
         assert part.startswith(str(expected)+"\n")
         setup,fixed=parts[expected].split(f"FIELD_FLOCK fixed={expected}\n")
@@ -30,8 +29,7 @@ def check(log,folder):
         radius=16.74/(float(depth)*36/120)
         acquire=min(.045,radius+.009,3*radius)
         offset=(float(u)**2+float(v)**2)**.5
-        assert offset<=.12001
-        beyond|=acquire+.0001<offset
+        assert acquire+.0001<offset,"shutter inside initial acquisition bracket"
         focus=float(re.search(r"focusCm=([\d.]+)",after)[1])
         assert abs(focus-float(depth))<.1
         saved=after.split("FIELD_PRINT ok=1")[0]
@@ -40,14 +38,17 @@ def check(log,folder):
         assert not file.is_symlink() and file.resolve().parent==folder.resolve()
         assert file.stat().st_size<=32*1024**2
         width,height=png_size(file)
-        assert width*height<=9*1024**2
+        assert width>0 and height>0 and width*height<=9*1024**2
+        horizontal,vertical=float(u),float(v)*width/height
+        travel=(-horizontal,horizontal,-vertical)[expected]
+        assert .12<travel<=.2101,"need left, right and upper thirds with a moving subject"
+        assert max(abs(horizontal),abs(vertical))<=.2101
         hist,=re.findall(r"FIELD_HIST pixels=(\d+) saturated=(\d+) peak=(\d+)",after)
         assert stats(file)==tuple(map(int,hist))
         images.add(digest(file))
-        print(file.name,"120 mm",focus/100,"m","subject",target,"retained",held,"offset",round(offset*100,2),"%")
+        print(file.name,"120 mm",focus/100,"m","subject",target,"retained",held,"frame fractions",round(horizontal,4),round(vertical,4))
     assert len(images)==3
     assert max(depths)-min(depths)>1.,"need a tracked gull at changing depth"
-    assert beyond,"need retained focus outside initial acquisition during a fixed view"
     print("PASS focus and verified files. Inspect subject position, detail and occlusion separately.")
 
 
