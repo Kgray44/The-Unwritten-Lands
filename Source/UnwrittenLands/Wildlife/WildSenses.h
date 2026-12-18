@@ -1,0 +1,84 @@
+#pragma once
+#include "WildAwareness.h"
+#include "WildMotion.h"
+#include "Engine/World.h"
+
+namespace Wilds
+{
+struct Walker
+{
+    FVector Feet;
+    double Speed,StillFor;
+};
+
+inline bool OccupiedLane(const FWildSite& Site,TConstArrayView<Walker> Players)
+{
+    const FVector Across(-Site.Forward.Y,Site.Forward.X,0.);
+    for (const auto& Player:Players)
+    {
+        const FVector Delta=(Player.Feet-Site.Origin)*.01;
+        if (RefugeBlocked(Delta|Site.Forward,Delta|Across,Delta.Z,Player.Speed)) return true;
+    }
+    return false;
+}
+
+struct SenseWork
+{
+    int Positions=0,Traces=0;
+};
+
+// Authority only. The render cache, viewer direction, photograph and journal
+// have no part in deciding whether the animal sees or hears an approach.
+inline Cue PlayerCue(UWorld& World,const AIsland& Land,const FWildSite& Site,double Now,
+                     TConstArrayView<Walker> Players,SenseWork& Work)
+{
+    if (Site.Kind>Rabbit || Players.IsEmpty()) return Cue::None;
+    const auto Type=Species(Site.Kind);
+    const auto& Definition=Catalogue[Type];
+    const auto At=[&](FVector P)->Cue
+    {
+        for (const Walker& Visitor:Players)
+        {
+            const Encounter Approach{.0001*FVector::DistSquared2D(Visitor.Feet,P),
+                (Visitor.Feet.Z-P.Z)*.01,Visitor.Speed,Visitor.StillFor};
+            const Cue Result=Notice(Type,Approach,Site.bAlarm);
+            if (Result==Cue::None) continue;
+            const FVector Head=Visitor.Feet+FVector(0,0,148);
+            Work.Traces+=int(Result==Cue::Sight);
+            const bool Blocked=Result==Cue::Sight &&
+                World.LineTraceTestByObjectType(P,Head,FCollisionObjectQueryParams(ECC_WorldStatic));
+            if (Perceived(Result,Blocked)) return Result;
+        }
+        return Cue::None;
+    };
+
+    // Retain a guarded refuge as well as the moving animals. A bird must
+    // not repeatedly try to land on an occupied perch. Never treat the
+    // empty centre of a wide aerial circuit as a passing gull.
+    if (Type!=Gull)
+    {
+        const double Height=Type==Rabbit ? 17. : Type==Trout ? 8. : 36.;
+        const auto Home=At(Site.Origin+FVector(0,0,Height));
+        if (Home!=Cue::None) return Home;
+    }
+    // Bounded site envelope plus maximum wary range at running speed.
+    const double Radius=ReachCm[Type]+100.*AlertDistance(Type,6.5,Site.bAlarm);
+    bool Relevant=false;
+    for (const Walker& Visitor:Players)
+        if (FVector::DistSquared2D(Visitor.Feet,Site.Origin)<=Radius*Radius) {Relevant=true;break;}
+    if (!Relevant) return Cue::None;
+    const auto Sky=Land.ClimateAt(Now);
+    const FVector Wind=FVector(Land.WindAt(Now),0.).GetClampedToMaxSize(40.);
+    const double Gust=Land.GustAt(Site.Origin,Now);
+    const double ActivityLevel=Activity(Type,Sky.Elevation,Land.RainAt(Site.Origin,Now),Wind.Size()+Gust,Site.Shelter);
+    for (int Index=0;Index<Definition.Group;++Index)
+    {
+        ++Work.Positions;
+        const auto Animal=Motion(Land,Site,Index,Now,ActivityLevel,Gust,Wind);
+        if (!Animal.Valid) continue;
+        const auto Response=At(Animal.Position);
+        if (Response!=Cue::None) return Response;
+    }
+    return Cue::None;
+}
+}

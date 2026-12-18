@@ -1,12 +1,13 @@
 #pragma once
 #include "WildShapes.h"
+#include "WildTravel.h"
 #include "LivingWilds.h"
 #include "../Hydrology/WaterQuery.h"
 
 namespace Wilds
 {
 inline constexpr double Tau=2.*UE_DOUBLE_PI;
-inline constexpr double GullOrbitRate=.283;
+
 inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
                    double Active,double Gust,const FVector& Breeze)
 {
@@ -24,42 +25,40 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
     {
     case Gull:
     {
-        // Staggered lead/follow on an elliptical sea breeze circuit.
-        // A wingbeat burst gives way to a banked gliding turn.
-        const double Turn=GullOrbitRate*T+Tau*Unit(S.Key)-.132*Index;
-        const double Lane=(Index%2?1.:-1.)*(1.+Index*.48);
-        const double X=3250.+Lane*132.+92.*FMath::Sin(.53*T+Seed);
-        const double Y=2000.+Lane*130.;
-        const double Rise=214.*FMath::Sin(2.*Turn+Seed*.27)+71.*Lane;
-        A.Position+=X*FMath::Cos(Turn)*F+Y*FMath::Sin(Turn)*L+
-            (Rise+210.*Gust+150.*Alert-310.*A.Rest)*Z+Breeze*19.;
+        const auto Path=Seabird(S.Key,Index,T);
+        const auto Ahead=Seabird(S.Key,Index,T+.08);
+        const auto Later=Seabird(S.Key,Index,T+.32);
+        A.Position+=Path.Along*F+Path.Across*L+
+            (Path.Height+210.*Gust+265.*Alert-310.*A.Rest)*Z+Breeze*19.;
         double Bed;
         if (Land.FloorAt(A.Position,Bed))
             A.Position.Z=FMath::Max(A.Position.Z,Land.GetActorLocation().Z+Bed+370.);
-        A.Facing=(-X*FMath::Sin(Turn)*F+Y*FMath::Cos(Turn)*L+
-                  428.*FMath::Cos(2.*Turn+Seed*.27)*Z).Rotation();
-        A.Facing.Roll=-14.-8.*FMath::Cos(2.*Turn);
+        const FVector Heading=(Ahead.Along-Path.Along)*F+(Ahead.Across-Path.Across)*L;
+        const FVector Future=(Later.Along-Ahead.Along)*F+(Later.Across-Ahead.Across)*L;
+        A.Facing=(Heading+(Ahead.Height-Path.Height)*Z).Rotation();
+        const double Bank=((Heading^Future).Z)/(Heading.Size()*Future.Size()+1.e-6);
+        A.Facing.Roll=FMath::Clamp(-164.*Bank,-38.,38.);
         A.Effort=1.;
-        A.Head=.035+.92*Ramp(.21,.77,FMath::Sin(T*1.55+Seed)+.36*A.Rest);
+        A.Head=FMath::Max(.78*Alert,.035+.92*Ramp(.21,.77,FMath::Sin(T*1.55+Seed)+.36*A.Rest));
         break;
     }
     case Thrush:
     {
-        // Flight leaves and returns to the same perch. An approaching
-        // walker interrupts the rest interval without jumping wings or root.
-        const double Phase=FMath::Fmod(T+17.*U,17.);
-        const double Flight=Ramp(0.,.95,Phase)*(1.-Ramp(5.,6.1,Phase));
-        const double Lift=FMath::Max(Flight*Active,Alert);
-        const double Arc=T*2.84+Seed;
-        A.Position+=(11.34*.452*(.94+.12*U))*Z+Lift*((330.+215.*FMath::Cos(Arc))*F+
-            173.*FMath::Sin(Arc)*L+(212.+85.*FMath::Sin(Arc*.71))*Z+Breeze*4.);
-        // Blend directions before converting to yaw. A wrapped angle lerp
-        // can flip the beak as the flight crosses the negative X axis.
-        const FVector Tangent=-FMath::Sin(Arc)*F+.82*FMath::Cos(Arc)*L;
-        A.Facing=FMath::Lerp(F,Tangent,Ramp(0.,.36,Lift)).Rotation();
-        A.Facing.Roll=-24.*Lift;
-        A.Effort=Ramp(0.,.35,Lift);
-        A.Head=Lift;
+        const double Phase=S.FlightTime>0.f ? FMath::Clamp((T-S.Takeoff)/S.FlightTime,0.,1.) : 0.;
+        const FVector Leg=S.Landing-S.Origin;
+        const double Travel=Ramp(0.,1.,Phase);
+        const double Lift=4.*Travel*(1.-Travel);
+        const double Height=ThrushHeight(Leg.Size2D());
+        A.Position+=Leg*Travel+(11.34*.452*(.94+.12*U)+Lift*Height)*Z;
+        A.Facing=F.Rotation();
+        if (S.FlightTime>0.f)
+        {
+            const FRotator Aim=Leg.Rotation();
+            A.Facing.Yaw+=FMath::FindDeltaAngleDegrees(A.Facing.Yaw,Aim.Yaw)*Ramp(0.,.16,Phase);
+            A.Facing.Pitch=Lift*FMath::Clamp(Aim.Pitch+28.*(1.-2.*Travel),-35.,35.);
+        }
+        A.Effort=Ramp(0.,.10,Phase)*(1.-Ramp(.85,1.,Phase));
+        A.Head=FMath::Max(A.Effort,Alert*.3);
         break;
     }
     case Copper:
@@ -77,19 +76,17 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
         const auto Soil=Confluence::At(Land,A.Position);
         const double Base=Soil.SurfaceM.IsSet()?Soil.SurfaceM.GetValue():Soil.BedM;
         A.Valid=Soil.World.IsValid();
-        A.Position.Z=100.*Base+14.+A.Effort*(Height+24.*FMath::Sin(1.81*Theta)+
-            (Night?17.:6.)*FMath::Sin(4.4*Theta)+Alert*43.);
+        A.Position.Z=100.*Base+14.+A.Effort*(FMath::Max(5.,Height+24.*FMath::Sin(1.81*Theta)+
+            (Night?17.:6.)*FMath::Sin(4.4*Theta)+Alert*(Night?-49.:43.)));
         A.Facing=(-FMath::Sin(Theta)*F+FMath::Cos(Theta*1.43)*L).Rotation();
         A.Facing.Roll=17.*FMath::Cos(Theta);
-        A.Glow=Active*Ramp(.53,.97,FMath::Sin(T*(2.51+U*.72)+Seed));
+        A.Glow=Active*(1.-.64*Alert)*Ramp(.53,.97,FMath::Sin(T*(2.51+U*.72)+Seed));
         break;
     }
     case Trout:
     {
-        // Hold station facing upstream. Dive and dart into the pocket on
-        // disturbance. Never fall back to a sea plane or an estimated bed.
-        A.Position+=F*((Index-1)*19.+8.*FMath::Sin(T*1.9+Seed)+Alert*S.Refuge)+
-                    L*((Index-1)*17.+3.*FMath::Cos(T*1.57+Seed));
+        const auto Leg=Swim(S.Key,Index,T,S.UpstreamCm,S.DownstreamCm);
+        A.Position+=F*(Leg.Along+Alert*S.Refuge)+L*Leg.Across;
         const auto W=Confluence::At(Land,A.Position);
         A.Valid=W.Body==Confluence::EBody::Channel && W.SurfaceM.IsSet() && W.DepthM>.108;
         if (!A.Valid) break;
@@ -98,6 +95,10 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
         if (W.DepthMeanEstimateMps && W.DepthMeanEstimateMps->SizeSquared()>.0025)
             Current=FVector(W.DepthMeanEstimateMps.GetValue(),0.).GetSafeNormal();
         A.Facing=(-Current).Rotation();
+        // Face into the measured current to feed. Turn with it for a
+        // downstream run and pivot back as the fish brakes.
+        const double WithFlow=(Current|F)>=0. ? Leg.Downstream : 0.;
+        A.Facing.Yaw+=(Index==1 ? -180. : 180.)*WithFlow;
         A.Facing.Yaw+=8.*FMath::Sin(T*2.+Seed)+12.*Alert;
         const FVector Body=A.Facing.Vector();
         const auto Nose=Confluence::At(Land,A.Position+Body*12.);
@@ -106,19 +107,17 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
             Nose.DepthM>.098 && Tail.DepthM>.098;
         if (A.Valid) A.Facing.Pitch=FMath::RadiansToDegrees(
             FMath::Atan2((Nose.BedM-Tail.BedM+Nose.SurfaceM.GetValue()-Tail.SurfaceM.GetValue())*.5,.28));
-        A.Effort=.41+.26*Active+.33*Alert;
+        A.Effort=FMath::Min(1.,.41+.26*Active+.33*Alert+.21*Leg.Downstream);
         break;
     }
     case Rabbit:
     {
-        // The authority's alarm is a continuous progression along a swept,
-        // dry escape lane. A complete hop starts and ends with grounded paws.
-        const double Step=Alert*3.;
-        const double Arc=FMath::Square(FMath::Sin(Step*UE_DOUBLE_PI));
-        A.Position+=F*(300.*Alert);
+        double Lift=0.,Step=0.;
+        A.Position=S.RabbitPoint(T,&Lift,&Step);
+        const double Arc=Lift/13.;
+        A.Listen=FMath::Max(double(S.bHold && S.bAlarm),Ramp(0.,.055,Alert))*(1.-Arc);
         const auto Floor=Confluence::At(Land,A.Position);
-        const double Turn=ReturnTurn(T,S.AlarmEpoch,S.Turn,S.bAlarm);
-        const FVector Head=F.RotateAngleAxis(180.*Turn,Z);
+        const FVector Head=FRotator(0.,S.RabbitYaw(T),0.).Vector();
         const auto Nose=Confluence::At(Land,A.Position+Head*17.);
         const auto Side=Confluence::At(Land,A.Position+(Z^Head)*12.);
         A.Valid=Floor.Body==Confluence::EBody::Dry && Nose.Body==Floor.Body && Side.Body==Floor.Body;
@@ -127,11 +126,14 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
         const auto Legs=Footfall(Type,T,Grade,Cross,Alert,Active,0.,false,false);
         A.Position.Z=100.*Floor.BedM+11.82*(.94+.12*U)+.12+Arc*13.;
         A.Facing=Head.Rotation();
-        A.Facing.Pitch=FMath::RadiansToDegrees(Legs.Pitch)+11.*FMath::Cos(UE_DOUBLE_PI*Turn)*FMath::Sin(Tau*Step);
+        A.Facing.Pitch=FMath::RadiansToDegrees(Legs.Pitch)+11.*FMath::Sin(Tau*Step);
         A.Facing.Roll=FMath::RadiansToDegrees(Legs.Roll);
         A.Beat=Step*Tau;
         A.Effort=Arc;
-        A.Head=(1.-Alert)*Ramp(-.36,.46,FMath::Sin(T*2.2+Seed))*Active;
+        A.Look*=1.-.9*A.Listen;
+        const double Vigilance=FMath::Max3(Alert,A.Listen,Arc);
+        A.Rest*=1.-Vigilance;
+        A.Head=(1.-Vigilance)*Ramp(-.36,.46,FMath::Sin(T*2.2+Seed))*Active;
         break;
     }
     default: A.Valid=false; break;

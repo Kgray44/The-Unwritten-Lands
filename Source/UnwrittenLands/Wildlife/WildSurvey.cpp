@@ -1,5 +1,5 @@
 #include "LivingWilds.h"
-#include "WildEcology.h"
+#include "WildTravel.h"
 #include "../Hydrology/WaterQuery.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/World.h"
@@ -119,6 +119,9 @@ void ALivingWilds::Survey(double Now)
             FVector D=(Center-P).GetSafeNormal2D();
             if (!Clear(P+FVector(0,0,35),P+360.*D+FVector(0,0,220),14.)) continue;
             Add(Thrush,P,D,C.Shelter);
+            auto& Bird=Census.Sites.Last();
+            Bird.Landing=P;
+            Bird.NextForage=Now+12.+27.*Unit(Bird.Key);
             if (++Perches==7) break;
         }
     }
@@ -228,7 +231,15 @@ void ALivingWilds::Survey(double Now)
             if (!Fits) continue;
             P.Z=Pool.BedM*100.;
             Add(Trout,P,D,0.);
-            Census.Sites.Last().Refuge=float(Retreat);
+            auto& School=Census.Sites.Last();
+            School.Refuge=float(Retreat);
+            const auto Deep=[&](int Along,int Across)
+            {
+                const auto Q=Water(P+double(Along)*D+double(Across)*Right);
+                return Q.Body==EBody::Channel && Q.DepthM>=.12;
+            };
+            School.UpstreamCm=int16(SwimReach(-1,Deep));
+            School.DownstreamCm=int16(SwimReach(1,Deep));
             ++Shoals;
             break;
         }

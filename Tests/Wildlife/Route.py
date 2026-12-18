@@ -13,7 +13,7 @@ editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
 v = u.Vector
-limit = time.monotonic()+125.
+limit = time.monotonic()+(155. if "-WildsPause" in args else 125.)
 ended = False
 routine = None
 frame = 0
@@ -62,6 +62,44 @@ def dual(host, client, groups, peer):
     host_pawn.set_actor_location(original, False, True)
     yield from wait(52)
     assert alarm != groups.review_census() == peer.review_census()
+    if "-WildsVisitor" in args:
+        # Move the second player's authority pawn. The host stays at the
+        # clearing and the peer's camera never drives the shared response.
+        guest=gs.get_player_character(host,1)
+        assert guest and guest!=host_pawn
+        guest_origin=guest.get_actor_location()
+        meadow=min(groups.review_sites(5),key=lambda s:(s-original).length())
+        def move(q):
+            guest.set_actor_location(v(q.x,q.y,island.sample_environment(q).floor_z+113.),False,True)
+        def rabbit():
+            meshes=[m for m in groups.get_components_by_class(u.ProceduralMeshComponent)
+                    if m.is_visible() and "Brush rabbit" in map(str,m.get_editor_property("component_tags"))]
+            return min(meshes,key=lambda m:(m.get_world_location()-meadow).length()).get_world_location()
+        def verify(label):
+            assert groups.review_census()==peer.review_census(),label
+            assert (host_pawn.get_actor_location()-original).length()<100.
+            u.log(f"WILDS_VISITOR {label} site={meadow} guest={guest.get_actor_location()} body={rabbit()}")
+        yield from wait(119)
+        verify("before")
+        u.log("WILDS_VISITOR walk")
+        move(meadow+v(-185,0,0))
+        yield from wait(45)
+        verify("flight")
+        landing=rabbit()
+        assert (landing-meadow).length()>295.
+        guest.set_actor_location(guest_origin,False,True)
+        yield from wait(129)
+        verify("return")
+        assert (rabbit()-meadow).length()<30.
+        u.log("WILDS_VISITOR block")
+        move(landing)
+        yield from wait(45)
+        verify("held")
+        assert (rabbit()-meadow).length()<30.
+        guest.set_actor_location(guest_origin,False,True)
+        yield from wait(128)
+        verify("away")
+        u.log("WILDS_VISITOR PASS remote approach, retreat and hold agreed")
     u.log("WILDS_PAIR PASS group locations, member and world digest, approach and release with peer looking away")
 
 
@@ -332,6 +370,296 @@ def walk(world, pawn, wild):
     u.log("WILDS_ROUTE PASS walk, diagnostics and camera stops. Inspect captures separately.")
 
 
+def wait_in_meadow(world,pawn,wild,meadow,send):
+    """Use walking controls with a single scripted look toward cover at the stop."""
+    def distance():
+        d=pawn.get_actor_location()-meadow
+        return (d.x*d.x+d.y*d.y)**.5
+
+    body=min((c for c in wild.get_components_by_class(u.ProceduralMeshComponent)
+              if c.is_visible() and "Brush rabbit" in map(str,c.get_editor_property("component_tags"))),
+             key=lambda c:(c.get_world_location()-meadow).length(),default=None)
+    assert body and (body.get_world_location()-meadow).length()<30., "rabbit not home"
+    camera=gs.get_player_camera_manager(world,0)
+    pc=pawn.get_controller()
+    def offset():
+        assert body.is_visible(), "original rabbit left the view cache"
+        d=body.get_world_location()-meadow
+        return (d.x*d.x+d.y*d.y)**.5
+
+    def bearing(point):
+        return u.MathLibrary.find_look_at_rotation(camera.get_camera_location(),point)
+
+    def frame(label,i):
+        view=camera.get_camera_rotation()
+        target=bearing(body.get_world_location())
+        yaw=abs((view.yaw-target.yaw+180.)%360.-180.)
+        pitch=abs(view.pitch-target.pitch)
+        # Verify framing in addition to the site and displacement. The
+        # unmodified captures remain the judge of actual grass occlusion.
+        u.log(f"WILDS_FRAMING stage={label} i={i} yaw={yaw:.2f} pitch={pitch:.2f} fov={camera.get_fov_angle():.2f}")
+        send(f"Shot filename={run}-{label}-{i:04d}.png -nosuffix")
+
+    run=f"Watcher{int(time.time())}"
+    u.log(f"WILDS_WATCH site={meadow} prefix={run}")
+    send("Input.+key W")
+    for _ in range(96):
+        if distance()<567.:
+            break
+        yield
+    send("Input.-key W")
+    yield from wait(12)
+    anchor=pawn.get_actor_location()
+    drift=0.
+    u.log(f"WILDS_STOP cm={distance():.2f} clock={gs.get_time_seconds(world):.3f}")
+    # One look after stopping keeps the retreat and its origin in view.
+    # Continue with the same first-person camera, lens and HUD.
+    aim=(body.get_world_location()+meadow+v(0,0,14))*.5
+    pc.set_control_rotation(bearing(aim))
+    for i in range(276):
+        drift=max(drift,(pawn.get_actor_location()-anchor).length())
+        if i==23:
+            u.log(f"WILDS_COVER cm={offset():.2f}")
+            frame("cover",i)
+        if i>=85:
+            frame("return",i)
+        yield
+    u.log(f"WILDS_RESUME drift={drift:.3f} cm={offset():.2f} clock={gs.get_time_seconds(world):.3f}")
+    send("Input.+key W")
+    for i in range(276,312):
+        if i==294:
+            send("Input.-key W")
+        frame("return",i)
+        yield
+    u.log(f"WILDS_AGAIN cm={offset():.2f} travel={(pawn.get_actor_location()-anchor).length():.2f}")
+
+
+def approach(world, pawn, wild):
+    """Move only the test walker, with its own camera facing away."""
+    land=gs.get_actor_of_class(world,u.Island)
+    pc=pawn.get_controller()
+    base=land.get_actor_location()
+    start=pawn.get_actor_location()
+    # Same player inputs as the packaged meadow walk, before any pawn
+    # placement or camera overrides. Leave the existing game weather alone.
+    send=lambda text:u.SystemLibrary.execute_console_command(world,text,pc)
+    meadow=min(wild.review_sites(5),key=lambda s:(s-start).length())
+    walk_id=f"Stroll{int(time.time())}"
+    u.log(f"WILDS_MEADOW prefix={walk_id} site={meadow}")
+    send("Input.+key V")
+    yield
+    send("Input.-key V")
+    yield from wait(39)
+    send("Input.+key W")
+    for i in range(144):
+        if 24<=i<108:
+            send(f"Shot filename={walk_id}-walk-{i:04d}.png -nosuffix")
+        yield
+    send("Input.-key W")
+    yield from wait(10)
+    u.log(f"WILDS_STROLL cm={(pawn.get_actor_location()-start).length():.2f}")
+    if "-WildsPause" in args:
+        pawn.set_actor_location(start,False,True)
+        yield from wait(136)
+        yield from wait_in_meadow(world,pawn,wild,meadow,send)
+    pawn.set_actor_location(start,False,True)
+    land.set_editor_property("transition_seconds",1.)
+    assert land.select_face(0)
+    yield from wait(132)
+
+    def stand(q):
+        sample=land.sample_environment(q)
+        pawn.set_actor_location(v(q.x,q.y,sample.floor_z+113.),False,True)
+
+    def face_away(q):
+        yaw=u.MathLibrary.find_look_at_rotation(q,pawn.get_actor_location()).yaw
+        pitch=-70. if k==0 else 5. if k==1 else 65.
+        pc.set_control_rotation(u.Rotator(pitch=pitch,yaw=yaw,roll=0.))
+
+    def tag(kind):
+        return ("Silver gull","Varied thrush","Copper butterfly","Lantern beetle","Stream trout","Brush rabbit")[kind]
+
+    def observed(kind,site):
+        meshes=(m for m in wild.get_components_by_class(u.ProceduralMeshComponent)
+                if m.is_visible() and tag(kind) in map(str,m.get_editor_property("component_tags")))
+        return min(meshes,key=lambda m:(m.get_world_location()-site).length(),default=None)
+
+    def check_pose(kind,site,stage):
+        patch=observed(kind,site)
+        if patch:
+            p=patch.get_world_location()-site
+            u.log(f"WILDS_BODY kind={kind} stage={stage} dz={p.z:.2f} dx={p.x:.2f} dy={p.y:.2f}")
+
+    # Find dry beach under the coastal circuit, away from its empty centre.
+    # A stationary walker remains there long enough for a real pass.
+    beaches=[]
+    for p in wild.review_sites(0):
+        for x in range(20,41,2):
+            for y in (0,8,-8,16,-16):
+                q=p+v(-100*x,100*y,0)
+                sample=land.sample_environment(q)
+                if sample.valid and not sample.water.valid and base.z+95.<sample.floor_z<base.z+600.:
+                    beaches.append((abs(x-24)+abs(y)*.22,p,q))
+    for k in (0,1,2,4,5,3):
+        if k==3:
+            assert land.select_face(4)
+            yield from wait(42)
+        if k==0:
+            if not beaches:
+                u.log_warning("WILDS_ENCOUNTER no dry beach")
+                continue
+            _,p,q=min(beaches,key=lambda row:row[0])
+        else:
+            p=min((s for s in wild.review_sites(k) if (s-start).length()>1100.),
+                  key=lambda s:(s-start).length())
+            # Near-silent close approach. Never place the pawn on the perch.
+            offset={1:156,2:37,3:20,4:135,5:195}[k]
+            q=p+v(-offset,0,0)
+        u.log(f"WILDS_BEGIN kind={k} site={p} target={q}")
+        stand(q)
+        face_away(p)
+        yield from wait(6)
+        toward=u.MathLibrary.find_look_at_rotation(pawn.get_actor_location(),p)
+        separation=abs((pc.get_control_rotation().yaw-toward.yaw+180.)%360.-180.)
+        u.log(f"WILDS_AWAY kind={k} yaw={separation:.2f} player={pawn.get_actor_location()}")
+        check_pose(k,p,"early")
+        yield from wait(28)
+        check_pose(k,p,"near")
+        if k==5:
+            meadow=p
+            landing=observed(k,p).get_world_location()
+        if k==0:
+            until=gs.get_time_seconds(world)+23.
+            while gs.get_time_seconds(world)<until:
+                yield from wait(18)
+                check_pose(k,p,"pass")
+        u.log(f"WILDS_DEPART kind={k} observer={pawn.get_actor_location()}")
+        stand(start if k==0 else p+v(-1120,0,0))
+        yield from wait(125)
+        check_pose(k,p,"settled")
+        u.log(f"WILDS_END kind={k}")
+        stand(start)
+        yield from wait(12)
+    # Re-approach the resting animal from the destination of its
+    # previously observed escape. Use the measured lane, never a seed.
+    assert land.select_face(0)
+    yield from wait(42)
+    send("Input.+key V")
+    yield from wait(2)
+    send("Input.-key V")
+    yield from wait(16)
+    u.log(f"WILDS_BLOCK site={meadow}")
+    stand(landing)
+    face_away(meadow)
+    yield from wait(34)
+    check_pose(5,meadow,"hold")
+    p=meadow
+    pc.toggle_clean_view()
+    cam=pawn.get_component_by_class(u.CameraComponent)
+    cam.set_editor_property("use_pawn_control_rotation",False)
+    cam.set_absolute(True,True,False)
+    eye=p+v(515,-51,165)
+    target=p+v(48,130,28)
+    cam.set_world_location_and_rotation(eye,u.MathLibrary.find_look_at_rotation(eye,target),False,True)
+    gs_mgr=gs.get_player_camera_manager(world,0)
+    send("FOV 49")
+    cam.set_field_of_view(49.)
+    run=f"Encounter{int(time.time())}"
+    yield from wait(13)
+    send(f"Shot filename={run}-hold-0000.png -nosuffix")
+    yield from wait(4)
+    stand(start)
+    yield from wait(125)
+    u.log("WILDS_UNBLOCK")
+
+    # Second pass with a fixed inspection camera in daylight. Walk forward
+    # normally from outside hearing range. No animal is moved by this script.
+    p=meadow
+    stand(p+v(-1200,0,0))
+    pc.set_control_rotation(u.Rotator(pitch=0.,yaw=0.,roll=0.))
+    yield from wait(34)
+    u.log(f"WILDS_FOOTPATH prefix={run} site={p}")
+    origin=pawn.get_actor_location()
+    send("Input.+key W")
+    for i in range(64):
+        if i==48:
+            send("Input.-key W")
+        if i%8==0:
+            travel=pawn.get_actor_location()-origin
+            u.log(f"WILDS_FOOTSTEP i={i} cm={travel.x:.1f} lateral={travel.y:.1f} speed={pawn.get_velocity().length():.1f} eyeError={(eye-gs_mgr.get_camera_location()).length():.2f}")
+        send(f"Shot filename={run}-bound-{i:04d}.png -nosuffix")
+        yield
+    yield from wait(6)
+    u.log("WILDS_ENCOUNTER completed. Validate each alarm pair separately.")
+
+
+def chase(world,pawn,wild):
+    """First-person W pursuit, then approach from the last exit side."""
+    pc=pawn.get_controller()
+    land=gs.get_actor_of_class(world,u.Island)
+    camera=gs.get_player_camera_manager(world,0)
+    start=pawn.get_actor_location()
+    site=min(wild.review_sites(5),key=lambda p:(p-start).length())
+    send=lambda text:u.SystemLibrary.execute_console_command(world,text,pc)
+    send("Input.+key V")
+    yield from wait(2)
+    send("Input.-key V")
+    yield from wait(35)
+    body=min((m for m in wild.get_components_by_class(u.ProceduralMeshComponent)
+              if m.is_visible() and "Brush rabbit" in map(str,m.get_editor_property("component_tags"))),
+             key=lambda m:(m.get_world_location()-site).length())
+    assert (body.get_world_location()-site).length()<30.
+    prefix=f"Chase{int(time.time())}"
+    u.log(f"WILDS_CHASE start x={site.x:.2f} y={site.y:.2f} prefix={prefix}")
+    last=body.get_world_location()
+    exit_vector=None
+
+    def follow(tag,count,walking):
+        nonlocal last,exit_vector
+        film_to=0
+        if walking:
+            send("Input.+key W")
+        for i in range(count):
+            assert body.is_visible() and (body.get_world_location()-last).length()<105., "lost body continuity"
+            b=body.get_world_location()
+            p=pawn.get_actor_location()
+            dx,dy=b.x-last.x,b.y-last.y
+            travel=(dx*dx+dy*dy)**.5
+            if travel>2.:
+                exit_vector=v(dx/travel,dy/travel,0)
+            aim=u.MathLibrary.find_look_at_rotation(camera.get_camera_location(),b)
+            pc.set_control_rotation(aim)
+            u.log(f"WILDS_STEP stage={tag} i={i} x={p.x:.2f} y={p.y:.2f} bx={b.x:.2f} by={b.y:.2f} t={gs.get_time_seconds(world):.4f}")
+            if tag=="browse" and travel>.05:
+                film_to=i+8
+            if "-WildsFilm" in args and ((tag=="browse" and (i<film_to or i%24==0)) or
+                                        (tag!="browse" and (tag!="pursuit" or i>=30))):
+                send(f"Shot filename={prefix}-{tag}-{i:04d}.png -nosuffix")
+            last=b
+            yield
+        if walking:
+            send("Input.-key W")
+
+    yield from follow("pursuit",144,True)
+    yield from follow("still",30,False)
+    assert exit_vector is not None
+    # Move only the disposable walker. Verify the path beyond the
+    # initial escape responds to a new pressure from the other side.
+    q=last+exit_vector*95.
+    ground=land.sample_environment(q)
+    assert ground.valid and not ground.water.valid
+    u.log(f"WILDS_CHASE reverse x={q.x:.2f} y={q.y:.2f}")
+    pawn.set_actor_location(v(q.x,q.y,ground.floor_z+113.),False,True)
+    yield from follow("reverse",48,False)
+    if "-WildsBrowse" in args:
+        u.log("WILDS_CHASE browse")
+        # Keep both the same creature and the same walker in place.
+        # The rabbit must have left danger before it starts browsing.
+        yield from follow("browse",672,False)
+    assert any((site-p).length()<.1 for p in wild.review_sites(5))
+    u.log("WILDS_CHASE done")
+
+
 def tick(dt):
     global routine, frame
     if ended:
@@ -365,8 +693,10 @@ def tick(dt):
                 if not remote or remote.review_census()<0:
                     return
                 routine = dual(host,peer,groups,remote)
+            elif "-WildsRabbit" in args:
+                routine = chase(host,pawn,groups)
             else:
-                routine = walk(host,pawn,groups)
+                routine = approach(host,pawn,groups) if "-WildsApproach" in args else walk(host,pawn,groups)
         frame += 1
         next(routine)
     except StopIteration:

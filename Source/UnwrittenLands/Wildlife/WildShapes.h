@@ -9,7 +9,7 @@ struct Pose
 {
     FVector Position=FVector::ZeroVector;
     FRotator Facing=FRotator::ZeroRotator;
-    double Beat=0.,Effort=0.,Look=0.,Glow=0.,Head=0.,Rest=0.;
+    double Beat=0.,Effort=0.,Look=0.,Glow=0.,Head=0.,Rest=0.,Listen=0.;
     bool Valid=true;
 };
 

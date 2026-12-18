@@ -76,6 +76,20 @@ private:
     TArray<FWildSubject> Presented;
 };
 
+// One current server-timed leg on a rabbit. The habitat remains fixed.
+USTRUCT()
+struct FWildBound
+{
+    GENERATED_BODY()
+    UPROPERTY() FVector From=FVector::ZeroVector;
+    UPROPERTY() FVector To=FVector::ZeroVector;
+    UPROPERTY() double Start=0.;
+    UPROPERTY() float Duration=.25f;
+    UPROPERTY() float InitialLift=0.f;
+    UPROPERTY() float StartYaw=0.f;
+    UPROPERTY() bool bFeeding=false;
+};
+
 USTRUCT()
 struct FWildSite
 {
@@ -90,7 +104,23 @@ struct FWildSite
     UPROPERTY() float Initial=0.f;
     UPROPERTY() float Turn=0.f;
     UPROPERTY() float Refuge=0.f;
+    UPROPERTY() int16 UpstreamCm=25;
+    UPROPERTY() int16 DownstreamCm=25;
+    // Flight endpoints come from the host's terrain and collision scene.
+    UPROPERTY() FVector Landing=FVector::ZeroVector;
+    UPROPERTY() double Takeoff=-1.;
+    UPROPERTY() float FlightTime=0.f;
+    double NextForage=0.,RetryFlight=0.;
     UPROPERTY() bool bAlarm=false;
+    UPROPERTY() bool bHold=false;
+    UPROPERTY() TArray<FWildBound> RabbitLeg;
+    // Host-only browsing context. Origin remains the immutable habitat.
+    FVector FeedingCenter=FVector::ZeroVector;
+    double FeedAt=-1.;
+    uint32 BrowseAttempt=0;
+    double RetryAt=0.;
+    FVector RabbitPoint(double Time,double* Lift=nullptr, double* Phase=nullptr) const;
+    double RabbitYaw(double Time) const;
     double Alarm(double Time) const;
 };
 
@@ -103,6 +133,15 @@ struct FWildCensus
     UPROPERTY() int32 Revision=0;
     UPROPERTY() int32 Recipe=0;
     UPROPERTY() TArray<FWildSite> Sites;
+};
+
+// Temporary host-only movement history. Neither a saved sighting nor
+// replicated state. A new pawn or island starts a fresh observation.
+struct FWildVisitor
+{
+    TWeakObjectPtr<APawn> Pawn;
+    FVector Anchor;
+    double Since;
 };
 
 // One island-scoped host census. Only habitat and disturbance transitions
@@ -131,6 +170,7 @@ private:
     UPROPERTY(Transient) TObjectPtr<AIsland> Island;
     FGuid DisplayWorld;
     TSharedPtr<FWildPresentation> Presentation;
+    TArray<FWildVisitor,TInlineAllocator<4>> Visitors;
     double NextSense=0.;
     void Survey(double Now);
     void Sense(double Now);

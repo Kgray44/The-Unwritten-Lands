@@ -1,9 +1,11 @@
 #include "LivingWilds.h"
 #include "WildMotion.h"
+#include "WildAwareness.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundBase.h"
 #include "Materials/MaterialInterface.h"
@@ -18,6 +20,9 @@ struct FWildPatch
     TArray<FWildSubject> Last;
     double Next=0.;
     int LastCall=INDEX_NONE;
+#if WITH_EDITOR
+    uint32 Reviewed=0;
+#endif
 };
 
 struct FWildPresentation
@@ -32,6 +37,9 @@ struct FWildPresentation
     uint32 Digest=0;
     int Revision=0,Recipe=0;
     double DrawSeconds=0.;
+    double ShapeSeconds=0.,CreateSeconds=0.,UpdateSeconds=0.,OtherSurfaceSeconds=0.;
+    double ComponentSeconds=0.,ValidationSeconds=0.;
+    int SectionsNew=0,SectionsUpdated=0;
 };
 
 bool ALivingWilds::ReadRegions(TArray<FWildRegion>& Out) const
@@ -41,8 +49,6 @@ bool ALivingWilds::ReadRegions(TArray<FWildRegion>& Out) const
     if (!HasAuthority() || !Clock || !IsValid(Island) || !Island->Ready || !Census.World.IsValid() ||
         Census.World!=Island->WorldId || Census.Terrain!=Island->Digest ||
         Census.Revision!=Island->AuthoredRevision || Census.Recipe!=Island->Recipe.Version) return false;
-    // Conservative reach of each trajectory incl. body radius and wind drift.
-    constexpr double Radius[]={5300.,1200.,600.,600.,85.,350.};
     for (int32 I=0;I<Census.Sites.Num();++I)
     {
         const auto& Site=Census.Sites[I];
@@ -53,8 +59,8 @@ bool ALivingWilds::ReadRegions(TArray<FWildRegion>& Out) const
         R.World=Census.World;
         R.Terrain=Census.Terrain;
         R.Serial=Site.Serial;
-        R.Center=Site.Origin;
-        R.RadiusCm=Radius[Site.Kind];
+        R.Center=Site.Kind==Wilds::Rabbit ? Site.RabbitPoint(Clock->GetServerWorldTimeSeconds()) : Site.Origin;
+        R.RadiusCm=Wilds::ReachCm[Site.Kind];
         R.Clock=Clock->GetServerWorldTimeSeconds();
         R.HearingCm=Info.HearRange*100.;
         R.bAlarm=Site.bAlarm;
@@ -93,6 +99,7 @@ void ALivingWilds::Draw(double Now)
 {
     using namespace Wilds;
     static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("WildsAudit"));
+    TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(Wilds_Present,Audit);
     const double Start=FPlatformTime::Seconds();
     auto* View=GetWorld()->GetSubsystem<UWildlifeWorld>();
     if (!View || !Palette || !Palette->Surface) return;
@@ -123,6 +130,11 @@ void ALivingWilds::Draw(double Now)
     const FVector Wind=FVector(Island->WindAt(Now),0.).GetClampedToMaxSize(40.);
     int Submitted=0,Vertices=0,Voices=0,Created=0;
     double PoseSeconds=0.,SurfaceSeconds=0.,VoiceSeconds=0.;
+    double BuildShapes=0.,CreateSections=0.,UpdateSections=0.;
+    int NewSections=0,Updates=0;
+    double RegisterSeconds=0.,CheckSeconds=0.;
+    int SlowKind=INDEX_NONE,SlowVertices=0;
+    double SlowSurface=0.;
     for (int I=0;I<Census.Sites.Num();++I)
     {
         const auto& S=Census.Sites[I];
@@ -132,8 +144,16 @@ void ALivingWilds::Draw(double Now)
         auto& Patch=Cache.Patches[I];
         Patch.Key=S.Key;
         double Distance=1.e10;
-        for (const auto& Ear:Ears) Distance=FMath::Min(Distance,FVector::Distance(Ear,S.Origin)*.01);
-        const double Margin=Type==Gull?46.:8.;
+        FVector Interest=Type==Rabbit ? S.RabbitPoint(Now) : S.Origin;
+        // Use the travelling flock for close/distant update cadence.
+        // A central bird is within the group's draw and hearing margin.
+        if (Type==Gull)
+        {
+            const auto Lead=Seabird(S.Key,2,Now);
+            Interest+=S.Forward*Lead.Along+FVector(-S.Forward.Y,S.Forward.X,0.)*Lead.Across;
+        }
+        for (const auto& Ear:Ears) Distance=FMath::Min(Distance,FVector::Distance(Ear,Interest)*.01);
+        const double Margin=Type==Gull ? 35. : .01*ReachCm[Type];
         const bool Audible=Info.HearRange>0. && Distance<Info.HearRange+Margin &&
             GetWorld()->AllowAudioPlayback() && Island->Ambience>0.f;
         auto* Voice=Patch.Voice.Get();
@@ -172,6 +192,8 @@ void ALivingWilds::Draw(double Now)
 
             if (Tail>0. && !Mesh)
             {
+                TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(Wilds_Register,Audit);
+                const double Creation=Audit ? FPlatformTime::Seconds() : 0.;
                 Mesh=NewObject<UProceduralMeshComponent>(this,NAME_None,RF_Transient);
                 Mesh->SetCanEverAffectNavigation(false);
                 Mesh->SetMobility(EComponentMobility::Movable);
@@ -187,7 +209,9 @@ void ALivingWilds::Draw(double Now)
                 Mesh->RegisterComponent();
                 Patch.Mesh=Mesh;
                 ++Created;
+                if (Audit) RegisterSeconds+=FPlatformTime::Seconds()-Creation;
             }
+            TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(Wilds_Group,Audit);
             auto& Shape=Patch.Skin;
             Shape.Begin();
             Patch.Last.Reset();
@@ -203,13 +227,28 @@ void ALivingWilds::Draw(double Now)
                 auto& P=Animals.Add_GetRef(Motion(*Island,S,J,Now,ActivityLevel,Gust,Wind));
                 Root+=P.Position;
             }
+#if WITH_EDITOR
+            if (Audit && FParse::Param(FCommandLine::Get(),TEXT("WildTravel")) &&
+                (Type==Thrush || Type==Trout || Type==Gull) && Tail>.5)
+            {
+                for (int J=0;J<Animals.Num();++J)
+                {
+                    const auto& Sample=Animals[J];
+                    UE_LOG(LogTemp,Display,TEXT("WILDS_PATH kind=%d id=%u time=%.5f xyz=%.2f,%.2f,%.2f valid=%d effort=%.3f"),
+                        int32(Type),Member(S.Key,J),Now,Sample.Position.X,Sample.Position.Y,Sample.Position.Z,int(Sample.Valid),Sample.Effort);
+                }
+            }
+#endif
             const double EndPose=Audit ? FPlatformTime::Seconds() : 0.;
             PoseSeconds+=EndPose-BeginPose;
             Root/=double(Info.Group);
-            const FQuat Axis=Type==Gull ? FQuat(FVector::UpVector,Now*GullOrbitRate) : FQuat::Identity;
+            const FQuat Axis=Type==Gull ? FQuat(FVector::UpVector,
+                FMath::DegreesToRadians(Animals[0].Facing.Yaw)) : FQuat::Identity;
             if (Mesh && Tail>0.)
                 Mesh->SetWorldLocationAndRotation(Root,Axis);
             const FQuat Inverse=Axis.Inverse();
+            const double BeginShapes=Audit ? FPlatformTime::Seconds() : 0.;
+            double ValidationSeconds=0.;
             for (int J=0;J<Info.Group;++J)
             {
                 const uint32 Id=Member(S.Key,J);
@@ -218,6 +257,7 @@ void ALivingWilds::Draw(double Now)
                 if (!J) Speaker=A.Position;
                 if (Audit && Type==Trout)
                 {
+                    const double ValidationStart=FPlatformTime::Seconds();
                     const auto Test=Confluence::At(*Island,A.Position);
                     ++Cache.FishChecks;
                     if (!A.Valid || !Test.SurfaceM || Test.Body!=Confluence::EBody::Channel)
@@ -227,8 +267,10 @@ void ALivingWilds::Draw(double Now)
                         Cache.MinClearance=FMath::Min(Cache.MinClearance,A.Position.Z-100.*Test.BedM);
                         Cache.MinImmersion=FMath::Min(Cache.MinImmersion,100.*Test.SurfaceM.GetValue()-A.Position.Z);
                     }
+                    ValidationSeconds+=FPlatformTime::Seconds()-ValidationStart;
                 }
                 if (!Mesh || Tail<=0.) continue;
+                TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(Wilds_BuildShape,Audit);
                 Shape.Center=Inverse.RotateVector(A.Position-Root);
                 Shape.Q=Inverse*A.Facing.Quaternion();
                 Shape.Scale=Tail*(A.Valid?1.:0.)*(.94+.12*Unit(Id))*(Type==Thrush?.452:1.);
@@ -253,14 +295,85 @@ void ALivingWilds::Draw(double Now)
                         C.G=uint8(FMath::Clamp(C.G*Style.Tint.G,0.f,255.f));
                         C.B=uint8(FMath::Clamp(C.B*Style.Tint.B,0.f,255.f));
                     }
-                if (Shape.First) Mesh->CreateMeshSection(0,Shape.P,Shape.Tri,Shape.N,{},Shape.Colors,{},false);
-                else Mesh->UpdateMeshSection(0,Shape.P,Shape.N,{},Shape.Colors,{});
+                const double BeginSubmit=Audit ? FPlatformTime::Seconds() : 0.;
+                if (Shape.First)
+                {
+                    TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(Wilds_CreateSection,Audit);
+                    Mesh->CreateMeshSection(0,Shape.P,Shape.Tri,Shape.N,{},Shape.Colors,{},false);
+                    if (Audit)
+                    {
+                        CreateSections+=FPlatformTime::Seconds()-BeginSubmit;
+                        ++NewSections;
+                    }
+                }
+                else
+                {
+                    TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(Wilds_UpdateSection,Audit);
+                    Mesh->UpdateMeshSection(0,Shape.P,Shape.N,{},Shape.Colors,{});
+                    if (Audit)
+                    {
+                        UpdateSections+=FPlatformTime::Seconds()-BeginSubmit;
+                        ++Updates;
+                    }
+                }
+                BuildShapes+=BeginSubmit-BeginShapes-ValidationSeconds;
                 if (!Mesh->IsVisible()) Mesh->SetVisibility(true);
                 ++Submitted;
                 Vertices+=Shape.P.Num();
             }
+#if WITH_EDITOR
+            // Only in a disposable approach trial. Compare an actual submitted
+            // motion to the calm trajectory at identical weather and time.
+            static const bool CheckMotion=Audit && FParse::Param(FCommandLine::Get(),TEXT("WildsApproach")) &&
+                FParse::Param(FCommandLine::Get(),TEXT("unattended"));
+            if (CheckMotion && Mesh && Tail>.5 && Type==Rabbit && S.bAlarm &&
+                Animals[0].Listen>.99 && Now-S.AlarmEpoch<.26)
+                UE_LOG(LogTemp,Display,TEXT("WILDS_LISTEN x=%.1f y=%.1f age=%.3f moved=%.4f head=%.3f"),
+                       S.Origin.X,S.Origin.Y,Now-S.AlarmEpoch,FVector::Dist2D(Animals[0].Position,S.Origin),Animals[0].Head);
+            if (CheckMotion && Mesh && Tail>.5 && S.Serial>1 && Patch.Reviewed!=S.Serial &&
+                Now-S.AlarmEpoch>=(S.bAlarm?(Type==Rabbit?.48:ReactionTime(Type)):4.6))
+            {
+                const double StartTest=FPlatformTime::Seconds();
+                auto Calm=S;
+                if (Type==Rabbit) Calm.RabbitLeg.Reset();
+                Calm.Initial=0.f;
+                Calm.bAlarm=false;
+                Calm.AlarmEpoch=-60.;
+                double Dz=0.,Planar=0.,Light=0.;
+                int Samples=0,Behind=0;
+                const auto* Local=GetWorld()->GetFirstPlayerController();
+                const auto* Eye=Local ? Local->PlayerCameraManager.Get() : nullptr;
+                for (int J=0;J<Info.Group;++J)
+                {
+                    const auto Reference=Motion(*Island,Calm,J,Now,ActivityLevel,Gust,Wind);
+                    const auto& Live=Animals[J];
+                    if (!Reference.Valid || !Live.Valid) continue;
+                    Dz+=Live.Position.Z-Reference.Position.Z;
+                    Planar+=FVector::Dist2D(Live.Position,Reference.Position);
+                    Light+=Live.Glow-Reference.Glow;
+                    if (Eye && FVector::DotProduct(Live.Position-Eye->GetCameraLocation(),
+                        Eye->GetCameraRotation().Vector())<0.) ++Behind;
+                    ++Samples;
+                }
+                if (Samples && (Type!=Lantern || !S.bAlarm || Light<-.001))
+                {
+                    Patch.Reviewed=S.Serial;
+                    UE_LOG(LogTemp,Display,TEXT("WILDS_MOTION kind=%d x=%.1f y=%.1f target=%d count=%d z=%.3f planar=%.3f light=%.4f behind=%d"),
+                        int32(Type),S.Origin.X,S.Origin.Y,int32(S.bAlarm),Samples,
+                        Dz/Samples,Planar/Samples,Light/Samples,Behind);
+                }
+                ValidationSeconds+=FPlatformTime::Seconds()-StartTest;
+            }
+#endif
             const double EndSurface=Audit ? FPlatformTime::Seconds() : 0.;
+            CheckSeconds+=ValidationSeconds;
             SurfaceSeconds+=EndSurface-EndPose;
+            if (Audit && EndSurface-EndPose>SlowSurface)
+            {
+                SlowSurface=EndSurface-EndPose;
+                SlowKind=int(Type);
+                SlowVertices=Shape.P.Num();
+            }
             if (Audible)
             {
                 USoundBase* Sound=Style.Song.Get();
@@ -312,9 +425,24 @@ void ALivingWilds::Draw(double Now)
         if (Mesh && Mesh->IsVisible()) View->Presented.Append(Patch.Last);
     }
     const double Elapsed=FPlatformTime::Seconds()-Start;
+    // Non-overlapping GT times within surface. Other includes movement of
+    // the patch, visibility and bookkeeping. Submission can include a wait.
+    const double Other=SurfaceSeconds-BuildShapes-CreateSections-UpdateSections-CheckSeconds;
+    if (Audit)
+    {
+        Cache.ComponentSeconds+=RegisterSeconds;
+        Cache.ValidationSeconds+=CheckSeconds;
+        Cache.ShapeSeconds+=BuildShapes;
+        Cache.CreateSeconds+=CreateSections;
+        Cache.UpdateSeconds+=UpdateSections;
+        Cache.OtherSurfaceSeconds+=Other;
+        Cache.SectionsNew+=NewSections;
+        Cache.SectionsUpdated+=Updates;
+    }
     if (Audit && Elapsed>.003)
-        UE_LOG(LogTemp,Display,TEXT("WILDS_PULSE clock=%.3f total_ms=%.3f pose_ms=%.3f surface_ms=%.3f voice_ms=%.3f created=%d groups=%d"),
-            Now,Elapsed*1000.,PoseSeconds*1000.,SurfaceSeconds*1000.,VoiceSeconds*1000.,Created,Submitted);
+        UE_LOG(LogTemp,Display,TEXT("WILDS_PULSE clock=%.3f total_ms=%.3f pose_ms=%.3f surface_ms=%.3f voice_ms=%.3f created=%d groups=%d shape_ms=%.3f create_ms=%.3f update_ms=%.3f other_ms=%.3f newSections=%d updates=%d component_ms=%.4f check_ms=%.4f slowKind=%d slowVertices=%d slow_ms=%.3f"),
+            Now,Elapsed*1000.,PoseSeconds*1000.,SurfaceSeconds*1000.,VoiceSeconds*1000.,Created,Submitted,
+            BuildShapes*1000.,CreateSections*1000.,UpdateSections*1000.,Other*1000.,NewSections,Updates,RegisterSeconds*1000.,CheckSeconds*1000.,SlowKind,SlowVertices,SlowSurface*1000.);
     Cache.DrawSeconds+=Elapsed;
     Cache.PeakMs=FMath::Max(Cache.PeakMs,Elapsed*1000.);
     Cache.PeakVertices=FMath::Max(Cache.PeakVertices,Vertices);
@@ -345,6 +473,12 @@ void ALivingWilds::Draw(double Now)
                        Population,Regions.Num(),Covered,Alarmed);
             }
         }
+        UE_LOG(LogTemp,Display,TEXT("WILDS_SECTIONS clock=%.3f frames=%d shape_ms=%.4f create_ms=%.4f update_ms=%.4f other_ms=%.4f newSections=%d updates=%d component_ms=%.4f check_ms=%.4f"),
+               Now,Cache.Frames,Cache.ShapeSeconds*1000.,Cache.CreateSeconds*1000.,
+               Cache.UpdateSeconds*1000.,Cache.OtherSurfaceSeconds*1000.,Cache.SectionsNew,Cache.SectionsUpdated,Cache.ComponentSeconds*1000.,Cache.ValidationSeconds*1000.);
+        Cache.ComponentSeconds=Cache.ValidationSeconds=0.;
+        Cache.ShapeSeconds=Cache.CreateSeconds=Cache.UpdateSeconds=Cache.OtherSurfaceSeconds=0.;
+        Cache.SectionsNew=Cache.SectionsUpdated=0;
         Cache.Frames=0; Cache.DrawSeconds=0.; Cache.Report=Now+1.;
     }
 }

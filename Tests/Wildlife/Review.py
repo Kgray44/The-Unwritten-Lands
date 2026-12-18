@@ -38,6 +38,16 @@ def alarm_between(begin, end, kind, target):
 if "WILDS_PAIR PASS" in log:
     alarm_between("PEER approach","PEER release",4,1)
     alarm_between("PEER release","PAIR PASS",4,0)
+    if "WILDS_VISITOR walk" in log:
+        assert "WILDS_VISITOR PASS " in log
+        for visit,hold in (("walk",0),("block",1)):
+            part=log.split("WILDS_VISITOR "+visit,1)[1].split("WILDS_VISITOR away",1)[0]
+            events=[row for row in part.splitlines() if "WILDS_ALARM kind=5 " in row]
+            assert len(events)>=2 and "target=1 " in events[0] and "target=0 " in events[1]
+            assert "players=2 " in events[0] and f"hold={hold}" in events[0]
+        print("PASS remote authority walker, escape and occupied landing")
+    elif "-WildsVisitor" in log:
+        raise AssertionError("missing remote walker exercise")
     print("PASS listen-server observation digest check")
 else:
     assert "WILDS_ROUTE PASS" in log
@@ -45,8 +55,9 @@ else:
     alarm_between("FISH approach","FISH release",4,1)
     alarm_between("FISH release","SHOT pool-return",4,0)
     assert "WILDS_LENS displaced" not in log
-    if rows("PERCH"):
-        assert numbers("PERCH","occupied")==[1], "thrush took off before exposure"
+    occupied=[int(row["occupied"]) for row in rows("PERCH") if "occupied" in row]
+    if rows("SHOT thrush"):
+        assert occupied==[1], "thrush took off before exposure"
     if rows("SHOT soar"):
         assert len(rows("SHOT soar"))==72
         assert {int(e["kind"]) for e in rows("CALL")}=={0,1}

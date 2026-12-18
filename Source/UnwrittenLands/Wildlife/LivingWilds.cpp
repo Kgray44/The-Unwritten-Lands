@@ -1,10 +1,14 @@
 #include "LivingWilds.h"
 #include "WildEcology.h"
+#include "WildSenses.h"
+#include "WildRabbit.h"
+#include "WildPerch.h"
 #include "../ExpeditionMode.h"
 #include "../Horizon.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/GameStateBase.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
@@ -79,7 +83,7 @@ void ALivingWilds::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 
 double FWildSite::Alarm(double Time) const
 {
-    return Wilds::Alarm{AlarmEpoch,Initial,bAlarm?1.:0.}.At(Time);
+    return Wilds::Alarm{AlarmEpoch,Initial,bAlarm?1.:0.}.At(Time,Wilds::Species(Kind));
 }
 
 #if WITH_EDITOR
@@ -99,7 +103,14 @@ int64 ALivingWilds::ReviewCensus() const
     uint32 Hash=GetTypeHash(Census.World)^Census.Terrain;
     for (const auto& S:Census.Sites)
     {
-        Hash=Coast::Scramble(Hash^S.Key^GetTypeHash(S.AlarmEpoch)^uint32(S.bAlarm));
+        Hash=Coast::Scramble(Hash^S.Key^GetTypeHash(S.AlarmEpoch)^uint32(S.bAlarm)^(uint32(S.bHold)<<1));
+        if (S.Kind==Wilds::Rabbit && S.RabbitLeg.Num())
+        {
+            const auto& Leg=S.RabbitLeg[0];
+            Hash=Coast::Scramble(Hash^S.Serial^GetTypeHash(Leg.Start)^GetTypeHash(Leg.To)^GetTypeHash(Leg.From));
+        }
+        if (S.Kind==Wilds::Thrush)
+            Hash=Coast::Scramble(Hash^S.Serial^GetTypeHash(S.Origin)^GetTypeHash(S.Landing)^GetTypeHash(S.Takeoff));
         for (int I=0;I<Wilds::Catalogue[S.Kind].Group;++I)
             Hash=Coast::Scramble(Hash^Wilds::Member(S.Key,I));
     }
@@ -110,35 +121,61 @@ int64 ALivingWilds::ReviewCensus() const
 void ALivingWilds::Sense(double Now)
 {
     // No camera or audio listener here. A listen server considers remote pawns too.
-    TArray<FVector,TInlineAllocator<4>> Players;
+    static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("WildsAudit"));
+    TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(Wilds_Sense,Audit);
+    const double Start=Audit ? FPlatformTime::Seconds() : 0.;
+    Wilds::SenseWork Work;
+    TArray<Wilds::Walker,TInlineAllocator<4>> Players;
+    decltype(Visitors) Present;
     for (auto It=GetWorld()->GetPlayerControllerIterator();It;++It)
-        if (const auto* PC=It->Get())
-            if (const APawn* Walker=PC->GetPawn()) Players.Add(Walker->GetActorLocation());
+    {
+        const auto* PC=It->Get();
+        APawn* Walker=PC ? PC->GetPawn() : nullptr;
+        if (!IsValid(Walker)) continue;
+        const FVector Feet=Walker->GetNavAgentLocation();
+        const double Speed=Walker->GetVelocity().Size2D()*.01;
+        const auto* Previous=Visitors.FindByPredicate([Walker](const FWildVisitor& Player)
+        {
+            return Player.Pawn.Get()==Walker;
+        });
+        const bool Still=Previous && Now>=Previous->Since &&
+            Wilds::StillAtAnchor(Speed,.0001*FVector::DistSquared(Previous->Anchor,Feet));
+        const auto& Visit=Present.Add_GetRef(Still ? *Previous : FWildVisitor{Walker,Feet,Now});
+        Players.Add(Wilds::Walker{Feet,Speed,Now-Visit.Since});
+    }
+    Visitors=MoveTemp(Present);
     for (FWildSite& Site:Census.Sites)
     {
-        const double Radius=100.*Wilds::Catalogue[Site.Kind].AlertRadius*(Site.bAlarm?1.45:1.);
-        const bool Near=Players.ContainsByPredicate([&](const FVector& P)
+        if (Site.Kind==Wilds::Rabbit)
         {
-            const double DistanceSq=FVector::DistSquared2D(P,Site.Origin);
-            if (FMath::Abs(P.Z-Site.Origin.Z)>=400. || DistanceSq>=Radius*Radius) return false;
-            // Very close footfalls, or a disturbance carried through the
-            // channel, are sufficient. Farther away a rock can mask the walker.
-            if (DistanceSq<Radius*Radius*.16 || Site.Kind==Wilds::Trout) return true;
-            const FVector Eye=Site.Origin+FVector(0,0,Site.Kind==Wilds::Rabbit ? 17. : 42.);
-            return !GetWorld()->LineTraceTestByObjectType(Eye,P+FVector(0,0,44),
-                FCollisionObjectQueryParams(ECC_WorldStatic));
-        });
+            if (Wilds::GuideRabbit(*GetWorld(),*Island,Site,Now,Players,Work,Audit)) ForceNetUpdate();
+            continue;
+        }
+        if (Site.Kind==Wilds::Thrush && Wilds::LandThrush(Site,Now)) ForceNetUpdate();
+        const auto Response=Wilds::PlayerCue(*GetWorld(),*Island,Site,Now,Players,Work);
+        const bool Near=Response!=Wilds::Cue::None;
+        if (Site.Kind==Wilds::Thrush && Wilds::FlushThrush(*GetWorld(),*Island,Site,Now,Players,Near))
+        {
+            ForceNetUpdate();
+            if (Audit)
+                UE_LOG(LogTemp,Display,TEXT("WILDS_FLIGHT id=%u from=%s to=%s seconds=%.3f threat=%d"),
+                    Site.Key,*Site.Origin.ToString(),*Site.Landing.ToString(),Site.FlightTime,int(Near));
+        }
         if (Near==Site.bAlarm) continue;
         Site.Turn=float(Wilds::ReturnTurn(Now,Site.AlarmEpoch,Site.Turn,Site.bAlarm));
         Site.Initial=float(Site.Alarm(Now));
         Site.AlarmEpoch=Now;
         Site.bAlarm=Near;
         ++Site.Serial;
-        if (FParse::Param(FCommandLine::Get(),TEXT("WildsAudit")))
-            UE_LOG(LogTemp,Display,TEXT("WILDS_ALARM kind=%d clock=%.3f target=%d from=%.3f"),
-                   int32(Site.Kind),Now,int32(Near),Site.Initial);
+        if (Audit)
+            UE_LOG(LogTemp,Display,TEXT("WILDS_ALARM kind=%d clock=%.3f target=%d from=%.3f cue=%d x=%.1f y=%.1f players=%d hold=%d"),
+                   int32(Site.Kind),Now,int32(Near),Site.Initial,int32(Response),
+                   Site.Origin.X,Site.Origin.Y,Players.Num(),int32(Site.bHold));
         ForceNetUpdate();
     }
+    if (Audit)
+        UE_LOG(LogTemp,Display,TEXT("WILDS_SENSE clock=%.3f ms=%.4f players=%d poses=%d rays=%d"),
+               Now,1000.*(FPlatformTime::Seconds()-Start),Players.Num(),Work.Positions,Work.Traces);
 }
 
 void ALivingWilds::Tick(float DeltaSeconds)
@@ -171,6 +208,7 @@ void ALivingWilds::Tick(float DeltaSeconds)
         if (Census.World!=Island->WorldId || Census.Terrain!=Island->Digest || Census.Revision!=Island->AuthoredRevision || Census.Recipe!=Island->Recipe.Version)
         {
             Release();
+            Visitors.Reset();
             Survey(Now);
             NextSense=Now;
             ForceNetUpdate();

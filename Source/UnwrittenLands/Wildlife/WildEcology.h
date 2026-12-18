@@ -89,17 +89,32 @@ inline double Activity(Species species,double sun,double rain,double wind,double
 
 // Analytic response from the host's last approach event. Reversing through
 // the release ramp starts from the actual value, even after a dormant period.
+constexpr double ReactionTime(Species type) {return type==Rabbit?.96:.68;}
+
+// A short attentive pause precedes the first bound. Both pose and travel
+// are functions of a single continuous signal, including on interruption.
+struct RabbitReaction
+{
+    double Listen,Travel;
+};
+inline RabbitReaction RabbitResponse(double alert,bool hold)
+{
+    const double u=std::clamp((alert-.18)/.82,0.,1.);
+    return {Ramp(0.,.055,alert)*(hold?1.:1.-Ramp(.18,.5,alert)),
+            hold?0.:u*u*(2.-u)};
+}
+
 struct Alarm
 {
     double Epoch=-60., Initial=0., Target=0.;
-    double At(double t) const
+    double At(double t,Species type=Gull) const
     {
-        return Coast::Mix(Initial,Target,Ramp(0.,Target>Initial ? .68 : 4.6,t-Epoch));
+        return Coast::Mix(Initial,Target,Ramp(0.,Target>Initial ? ReactionTime(type) : 4.6,t-Epoch));
     }
-    void Set(double now,bool detected)
+    void Set(double now,bool detected,Species type=Gull)
     {
         if (detected==(Target>0.)) return;
-        Initial=At(now);
+        Initial=At(now,type);
         Epoch=now;
         Target=detected?1.:0.;
     }

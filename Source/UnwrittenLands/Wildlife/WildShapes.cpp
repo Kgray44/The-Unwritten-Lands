@@ -230,9 +230,9 @@ void Skin::Hare(const Pose& A)
     const double Look=A.Look*27.;
     Oval({-3.,0.,0.},{14.,8.2,9.2},Fur,Ruff,-4.,10);
     Oval({-16.7,0.,1.5},{3.7,3.8,4.1},Ruff,Cream);
-    Oval({6.,0.,1.2},{8.5,6.5,8.6},Fur,Cream,27.);
+    Oval({6.,0.,1.2+1.5*A.Listen},{8.5,6.5,8.6},Fur,Cream,27.+10.*A.Listen);
     const FQuat Turn=FRotator(-36.*A.Head,Look,0.).Quaternion();
-    const FVector Face(11.,A.Look*2.,8.5-8.*A.Head);
+    const FVector Face(11.-1.1*A.Listen,A.Look*2.,8.5-8.*A.Head+3.3*A.Listen);
     Oval(Face,{7.2,5.7,6.5},Fur,Ruff,-25.*A.Head,10,Look);
     const FVector Nose=Face+Turn.RotateVector({6.,0.,-2.5});
     Oval(Nose,{3.2,3.1,2.87},Ruff,Cream);
@@ -242,7 +242,7 @@ void Skin::Hare(const Pose& A)
         const FVector Eye=Face+Turn.RotateVector({3.6,S*4.65,1.4});
         Oval(Eye,{1.26,.8,1.38},Dark,Dark);
         Oval(Eye+FVector(.7,S*.56,.57),{.24,.21,.25},Cream,Cream,0.,4);
-        const double Tilt=64.-23.*A.Rest-28.*A.Effort+S*9.*A.Look;
+        const double Tilt=64.+16.*A.Listen-23.*A.Rest-28.*A.Effort+S*9.*A.Look;
         const FVector Tip=Face+Turn.RotateVector({-3.,S*2.3,4.})+
             FVector(-5.6*FMath::Cos(FMath::DegreesToRadians(Tilt)),S*1.38,5.6*FMath::Sin(FMath::DegreesToRadians(Tilt)));
         Oval(Tip,{6.35,1.77,1.07},Fur,Fur,-Tilt,8,Look);
