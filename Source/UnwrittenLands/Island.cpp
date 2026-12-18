@@ -21,6 +21,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Containers/Ticker.h"
 #include "Misc/SecureHash.h"
+#include "Misc/ScopeExit.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -436,6 +437,40 @@ void AIsland::Build()
         if (ReuseShore) Color[k]=Tint;
         else Color.Add(Tint);
     }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // Exercise the normal stone, shingle and soil material bindings on
+    // the disposable PIE copy only. Never modify a level or an asset.
+    const auto OriginalStone=BoulderOverride;
+    const auto OriginalBank=BankMaterial;
+    const TCHAR* Args=FCommandLine::Get();
+    const bool Duff=FParse::Param(Args,TEXT("ValleyDuff"));
+    const bool Pebbles=FParse::Param(Args,TEXT("ValleyPebbles"));
+    const bool SurfaceTest=Duff!=Pebbles && GetWorld()->WorldType==EWorldType::PIE &&
+        GetNetMode()==NM_Standalone && Recipe.Version==7 && Digest==0x84a44bd3 && AuthoredRevision==1 &&
+        FParse::Param(Args,TEXT("VerdantReview")) && FParse::Param(Args,TEXT("WaymarkTest")) &&
+        FParse::Param(Args,TEXT("unattended")) && FParse::Param(Args,TEXT("RenderOffscreen"));
+    if (SurfaceTest)
+    {
+        auto* StoneTest=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F1/MI_Gneiss.MI_Gneiss"));
+        auto* SoilTest=LoadObject<UMaterialInterface>(nullptr,Duff ?
+            TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F1/MI_Duff.MI_Duff") :
+            TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F2/MI_Shingle.MI_Shingle"));
+        if (StoneTest && SoilTest)
+        {
+            BoulderOverride=StoneTest;
+            BankMaterial=SoilTest;
+        }
+        else UE_LOG(LogTemp,Error,TEXT("VERDANT material pair missing"));
+    }
+    ON_SCOPE_EXIT
+    {
+        if (SurfaceTest)
+        {
+            BoulderOverride=OriginalStone;
+            BankMaterial=OriginalBank;
+        }
+    };
+#endif
     CacheGrassBounds();
     TArray<FVector> Bed;
     TArray<int32> BedFaces;

@@ -44,6 +44,13 @@ def valley(world, pawn, land):
     if "-ArborReview" in flags:
         command("Arbor.V02")
     yield from wait(192)
+    surfaces = {"-ValleyDuff": "F1", "-ValleyPebbles": "F2"}
+    selected = [name for flag, name in surfaces.items() if flag in flags]
+    if selected:
+        import runpy
+        from pathlib import Path
+        edition, = selected
+        runpy.run_path(str(Path(__file__).parent / "Aesthetica" / "Bindings.py"))["verify"](land, edition)
     camera.set_editor_property("use_pawn_control_rotation", False)
     camera.set_absolute(True, True, False)
     command("FOV 83")
@@ -83,6 +90,8 @@ def valley(world, pawn, land):
         yield from wait(4)
     command("CsvProfile Stop")
     yield from wait(32)
+    if selected:
+        command("ListTextures -CSV")
     u.log("VALLEY PASS")
 
 

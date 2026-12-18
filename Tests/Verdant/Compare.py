@@ -34,6 +34,9 @@ def audit(logfile):
         assert "VERDANT_BANK trial=0" in text
     if "-GroveTrial" in text:
         assert re.search(r"VERDANT_GROVE state=\d+ proposed=\d+ offered=[1-9]\d* accepted=1", text)
+    for switch, variant in (("-ValleyDuff","F1"), ("-ValleyPebbles","F2")):
+        if switch in text:
+            assert f"VA_BOUND {variant} " in text
     if "-ArborReview" in text:
         assert text.index("ARBOR V02 READY") < text.index("VALLEY_BEGIN")
         assert "end=fallback" not in text and re.search(r"ARBOR V02 end=travel .*stock=1", text)
@@ -73,6 +76,7 @@ def audit(logfile):
 
 
 if __name__ == "__main__":
+    if not __debug__: raise RuntimeError("Run the comparison with assertions enabled")
     assert len(sys.argv) in (2,3)
     size,base,reference = audit(sys.argv[1])
     if len(sys.argv)==3:
