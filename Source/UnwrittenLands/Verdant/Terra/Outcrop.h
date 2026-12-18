@@ -2,6 +2,7 @@
 #include "../../CoastLandform.h"
 #include <array>
 #include <vector>
+#include <span>
 
 namespace Terra
 {
@@ -14,6 +15,11 @@ constexpr int X0=48,Y0=-92,CellsX=4,CellsY=3,Steps=32;
 constexpr int W=CellsX*Steps+1,H=CellsY*Steps+1;
 constexpr double Pitch=4./Steps;
 constexpr Coast::U32 Windward=0x84a44bd3u;
+struct Disk { double X,Y,Radius; };
+constexpr int MaxExclusions=64;
+constexpr double Taper=.56;
+// Exceed a full mesh diagonal by >3 mm, including at a tile corner.
+constexpr double Margin=.18;
 struct Point
 {
     double X,Y,Z,Offset;
@@ -64,10 +70,15 @@ inline Point Weather(const Coast::Field& field,double x,double y,double z)
 // entire footprint, including authored overlays and engineering supports.
 // Refuse any unrecognised bed or mismatched sampled height, even if dry.
 template<class ReadDry>
-Skin Build(const Coast::Field& field,int recipe,Coast::U32 digest,bool cleared,const ReadDry& readDry)
+Skin Build(const Coast::Field& field,int recipe,Coast::U32 digest,bool cleared,const ReadDry& readDry,
+           std::span<const Disk> exclusions={})
 {
     if (!cleared || recipe!=7 || field.Seed!=1166 || field.Radius!=512. ||
         field.Relief!=84. || digest!=Windward) return {};
+    if (exclusions.size()>MaxExclusions) return {};
+    for (const auto& disk:exclusions)
+        if (!std::isfinite(disk.X) || !std::isfinite(disk.Y) ||
+            !std::isfinite(disk.Radius) || !(disk.Radius>0.)) return {};
     constexpr int stride=CellsX+1;
     std::array<double,stride*(CellsY+1)> levels{};
     for (int j=0;j<=CellsY;++j)
@@ -95,7 +106,24 @@ Skin Build(const Coast::Field& field,int recipe,Coast::U32 digest,bool cleared,c
         const double z=u+v<=1.
             ? levels[k]*(1.-u-v)+levels[k+1]*u+levels[k+stride]*v
             : levels[k+stride+1]*(u+v-1.)+levels[k+1]*(1.-v)+levels[k+stride]*(1.-u);
-        result.Points.push_back(Weather(field,X0+i*Pitch,Y0+j*Pitch,z));
+        auto point=Weather(field,X0+i*Pitch,Y0+j*Pitch,z);
+        double nearest=Taper;
+        for (const auto& disk:exclusions)
+        {
+            const double dx=point.X-disk.X,dy=point.Y-disk.Y;
+            const double limit=disk.Radius+Margin+nearest;
+            if (std::abs(dx)>limit || std::abs(dy)>limit) continue;
+            nearest=std::min(nearest,std::hypot(dx,dy)-disk.Radius-Margin);
+            if (nearest<=0.) break;
+        }
+        // Every face touching a disk has all three vertices within one
+        // diagonal of it. Bury all three and omit that face completely.
+        if (nearest<Taper)
+        {
+            point.Offset=Coast::Mix(-.032,point.Offset,Coast::Ramp(0.,Taper,nearest));
+            point.Z=z+point.Offset;
+        }
+        result.Points.push_back(point);
         if (!i || !j) continue;
         const int n=j*W+i;
         face(n-W-1,n-1,n-W);
