@@ -42,7 +42,7 @@ int main()
             assert(sample(Dt)==0.);
             Step.Foot.Stamp=1.;
             assert(sample(Dt)==0.);
-            Step.Foot.Stamp=2.;
+            Step.Foot.Stamp=9.;
             assert(sample(Dt,false)==0. && sample(Dt)==0.);
             for (double Depth : {0.,-1.,1.,std::numeric_limits<double>::quiet_NaN()})
             {
@@ -50,15 +50,35 @@ int main()
                 Step.Foot.Depth=Depth;
                 assert(sample(Dt)==0.);
             }
-            Step.Foot={9.,10.5,Sign<0};
+            Step.Foot={15.,10.5,Sign<0};
             const double Half=sample(.1);
             assert(Half>.61 && Half<.63);
             Step.Sway=0.;
             assert(sample(Dt)==0.);
             Step.Sway=1.;
             assert(sample(Dt)==0.);
-            Step.Foot.Stamp=10.;
+            Step.Foot.Stamp=16.;
             assert(sample(.6)==0. && sample(Dt)==0.);
+            Step.Foot={21.,26.,Sign<0};
+            const double First=sample(Dt);
+            assert(First>0.);
+            const double InAir=sample(Dt,false);
+            assert(InAir<First && InAir>0.);
+            Step.Foot.Stamp=20.;
+            const double OutOfOrder=sample(Dt);
+            Step.Foot.Stamp=21.;
+            assert(OutOfOrder<InAir && sample(Dt)<OutOfOrder);
+            Step.Foot.Stamp=-1.;
+            sample(Dt);
+            Step.Foot.Stamp=22.;
+            assert(sample(Dt)>First*.99);
+            for (int K=0;K<Rate*2;++K)
+            {
+                Step.Foot.Stamp+=Dt;
+                With.Sample(Dt,430.,0.,true,false,1.,1.,1.,
+                            {90.,Sign*12.,-Sign*12.},430.,0.,0.,Step);
+                assert(std::abs(With.Sway(1.))<=2.972501);
+            }
         }
         std::printf("%d Hz support %.4f cm peak at %.4f s\n",Rate,Top,Peak);
     }

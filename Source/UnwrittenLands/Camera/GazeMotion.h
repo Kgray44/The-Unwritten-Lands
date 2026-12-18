@@ -194,7 +194,10 @@ struct FWadingSupport
         // rollback. An unsupported foot has no sample to replay.
         const bool Known=std::isfinite(Foot.Stamp) && Foot.Stamp>=0.;
         const bool Fresh=Known && Seen>=0. && Foot.Stamp>Seen;
-        Seen=Known ? Foot.Stamp : -1.;
+        // Keep the highest observed stamp until an explicit camera reset.
+        // Short exposure gaps or late packets cannot re-arm an old plant.
+        if (!Known || Foot.Stamp<Seen || !(Travel>0.)) Load=0.;
+        if (Known && Foot.Stamp>Seen) Seen=Foot.Stamp;
         if (!Enabled || !(Dt>=0. && Dt<=.5))
         {
             Load=Shift=0.;
@@ -266,7 +269,13 @@ struct FEyeMotion
     }
     double Sway(double Amount) const
     {
-        return (Side*2.05+Wading.Shift*2.25)*Strength(Amount);
+        // Spend only the lateral travel still available inside the fitted
+        // gait envelope. An extra plant must not push the collar closer.
+        const double Gait=Side*2.05;
+        if (Wading.Shift==0.) return Gait*Strength(Amount);
+        constexpr double Limit=2.05*1.45;
+        const double Room=std::clamp((Limit-std::abs(Gait))/1.4,0.,1.);
+        return (Gait+std::clamp(Wading.Shift*2.25,-1.4,1.4)*Room)*Strength(Amount);
     }
     double Nod(double ForwardDrift) const
     {
