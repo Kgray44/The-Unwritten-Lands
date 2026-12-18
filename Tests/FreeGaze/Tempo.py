@@ -9,6 +9,9 @@ flags = set(u.SystemLibrary.get_command_line().split())
 assert {"-GazeTempo", "-WaymarkTest", "-unattended", "-csvGpuStats"} <= flags
 assert not flags.intersection({"-ExplorerCourse", "-benchmark", "-Deterministic", "-Embodiment"})
 trial = "-FreeGaze" in flags
+# Keep the early run reproducible. The optional settled run starts its
+# entire route later, without dropping any rows from the measured window.
+ready_at = 10. if "-GazeSettle" in flags else 3.
 gs = u.GameplayStatics
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
@@ -131,7 +134,7 @@ def tick(dt):
             return
         assert time.monotonic() < deadline
         world = editor.get_game_world()
-        if not world or gs.get_time_seconds(world)<3.:
+        if not world or gs.get_time_seconds(world)<ready_at:
             return
         pawn = gs.get_player_character(world, 0)
         if not route:
