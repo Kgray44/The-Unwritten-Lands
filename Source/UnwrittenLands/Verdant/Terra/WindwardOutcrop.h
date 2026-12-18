@@ -10,12 +10,20 @@ namespace Terra
 // Core calls once after Ready on the game thread. Supply the existing
 // Landscape M_LittoralBeds (or its wet MID), never load an asset here.
 // Retain the returned component in Island.Generated for normal removal.
-inline UProceduralMeshComponent* InstallOutcrop(AIsland& Island,UMaterialInterface* Stone,bool bCleared)
+inline UProceduralMeshComponent* InstallOutcrop(AIsland& Island,UMaterialInterface* Stone,bool bCleared,
+                                                const TArray<FVector>& Exclusions={})
 {
     if (!IsInGameThread() || !bCleared || !Island.Ready || !IsValid(Stone) ||
         !Island.GetWorld() || !Island.GetWorld()->IsGameWorld() || Island.GetNetMode()!=NM_Standalone ||
         !Island.GetRootComponent() || !Island.WorldId.IsValid()) return nullptr;
     const double Start=FPlatformTime::Seconds();
+    if (Exclusions.Num()>Outcrop::MaxExclusions) return nullptr;
+    std::array<Outcrop::Disk,Outcrop::MaxExclusions> Local;
+    for (int32 I=0;I<Exclusions.Num();++I)
+    {
+        const auto& C=Exclusions[I];
+        Local[I]={C.X,C.Y,C.Z}; // island-local metres (centre x,y and radius)
+    }
     const auto& R=Island.Recipe;
     const auto Transform=Island.GetActorTransform();
     const auto Skin=Outcrop::Build({uint32(R.Seed),R.Radius,R.Relief},R.Version,Island.Digest,bCleared,
@@ -26,7 +34,7 @@ inline UProceduralMeshComponent* InstallOutcrop(AIsland& Island,UMaterialInterfa
             if (Q.Body!=Confluence::EBody::Dry || Q.World!=Island.WorldId) return false;
             Z=.01*Transform.InverseTransformPosition(FVector(Point.X,Point.Y,Q.BedM*100.)).Z;
             return true;
-        });
+        },std::span<const Outcrop::Disk>(Local.data(),size_t(Exclusions.Num())));
     if (Skin.Faces.empty()) return nullptr;
     const double Geometry=FPlatformTime::Seconds();
     TArray<FVector> P,N;
@@ -64,8 +72,8 @@ inline UProceduralMeshComponent* InstallOutcrop(AIsland& Island,UMaterialInterfa
     const double Section=FPlatformTime::Seconds();
     Mesh->RegisterComponent();
     if (!Mesh->IsRegistered()) { Mesh->DestroyComponent(); return nullptr; }
-    UE_LOG(LogTemp,Display,TEXT("TERRA V05 digest=%08x verts=%d tris=%d generation_ms=%.3f staging_ms=%.3f section_ms=%.3f register_ms=%.3f"),
-        Island.Digest,Count,Faces.Num()/3,1000.*(Geometry-Start),1000.*(Prepared-Geometry),
+    UE_LOG(LogTemp,Display,TEXT("TERRA V05 digest=%08x exclusions=%d verts=%d tris=%d generation_ms=%.3f staging_ms=%.3f section_ms=%.3f register_ms=%.3f"),
+        Island.Digest,Exclusions.Num(),Count,Faces.Num()/3,1000.*(Geometry-Start),1000.*(Prepared-Geometry),
         1000.*(Section-Prepared),1000.*(FPlatformTime::Seconds()-Section));
     return Mesh;
 }
