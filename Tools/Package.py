@@ -232,7 +232,7 @@ def enqueue(summary, level, limitations):
             limitations=limitations,
             controls="F10 for Journal, Field actions, Settings, Keybinds and Developer. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. E opens Field actions on a new profile. C equips or stows the camera, RMB raises or lowers, F focuses (hold to lock), LMB takes a picture. With the finder raised, Page Up reviews the last picture and the wheel inspects its centre. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
             engine="5.9.0-61469031",
-            dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS + LocalOutfit bindings + Wren hair + Discovery default",
+            dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS + LocalOutfit bindings + Wren hair + Discovery default + Wildlife default",
             target="Win64 Development",
         )
         if PENDING.exists():
@@ -393,6 +393,25 @@ def populated_coast(data, check_stream=False):
         layer("(?:Grass|Marram)") or bool(meadow))
 
 
+def wildlife_required(job):
+    return job["map"].endswith("/L_Windward") and "Wildlife default" in job.get("dependencies", "")
+
+
+def wildlife_visible(data):
+    """Require an authority survey followed by local presentation on the stock route."""
+    surveys = list(re.finditer(r"WILDS_SURVEY groups=(\d+)\b", data))
+    if len(surveys) != 1 or int(surveys[0][1]) == 0:
+        return False
+    sites = re.findall(r"WILDS_SITE kind=(\d+)\b", data)
+    if len(sites) != int(surveys[0][1]):
+        return False
+    if "GENESIS_ISLAND digest=84a44bd3 " in data and not set("012345").issubset(sites):
+        return False
+    return bool(re.search(r"WILDS_VIEW [^\r\n]*\bsubmitted=[1-9]\d*\b[^\r\n]*\bsubjects=[1-9]\d*\b",
+                          data[surveys[0].end():])
+                and not re.search(r"WILDS_POOL [^\r\n]*\binvalid=[1-9]", data))
+
+
 def smoke(job):
     key = f"{job['id']:03}"
     slot = SLOTS / str(job["id"])
@@ -405,6 +424,8 @@ def smoke(job):
             "-nosplash",
             "-RenderOffscreen",
             "-MeadowAudit",
+            # Collect evidence only. The packaged game must enable animals itself.
+            *(["-WildsAudit"] if wildlife_required(job) else []),
             "-ResX=1280",
             "-ResY=720",
             "-Windowed",
@@ -430,6 +451,7 @@ def smoke(job):
     if not (
         job["map"] in data
         and "LogExit: Exiting." in data
+        and (not wildlife_required(job) or wildlife_visible(data))
         and ("Discovery default" not in job.get("dependencies", "") or
              "GENESIS_DISCOVERY gaze=active field=ready" in data)
         and ("LocalOutfit bindings" not in job.get("dependencies", "") or (
