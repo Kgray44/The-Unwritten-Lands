@@ -48,6 +48,8 @@ class Route:
                        (8.35, "toggle"), (8.95, "toggle"), (9.6, "stairs")]
         self.finish_leg = None
         self.samples = []
+        self.forward = []
+        self.toggles = []
         self.rest_yaw = pawn.get_actor_rotation().yaw
         arm = pawn.get_component_by_class(u.SpringArmComponent)
         u.log(f"GAZE_RIG arm={arm.get_editor_property('target_arm_length')} "
@@ -73,6 +75,10 @@ class Route:
         data = (t, pos.x, pos.y, height, speed, off.length(), off.z, yaw, pawn.get_control_rotation().yaw,
                 pawn.get_actor_rotation().yaw, self.cam.get_fov_angle(), int(ground), int(self.pc.local_walk_state().first_person))
         self.samples.append(data)
+        # Project the actual displayed offset onto the horizontal aim axis.
+        # The changing shoulder arc is lateral to this measurement.
+        radians = math.radians(yaw)
+        self.forward.append(off.x*math.cos(radians)+off.y*math.sin(radians))
         u.log("GAZE_SAMPLE " + " ".join(f"{x:.4f}" for x in data))
         if self.events and t >= self.events[0][0]:
             _, action = self.events.pop(0)
@@ -80,6 +86,7 @@ class Route:
             if action == "reset":
                 self.pc.set_control_rotation(u.Rotator(roll=0, pitch=0, yaw=0))
             elif action == "toggle":
+                self.toggles.append(len(self.forward)-1)
                 self.pc.toggle_view()
             elif action == "stairs":
                 self.place(2350)
@@ -140,6 +147,18 @@ class Route:
             assert abs(wrap(at(4.6)[7])) < 1
             inside = [r for r in self.samples if 8.1 <= r[0] <= 8.94]
             assert any(130 < row[5] < 260 for row in inside)
+            if {"-benchmark", "-fps=60"} <= args:
+                start, back, again, leave = self.toggles
+                x = self.forward
+                retreat = x[back+1]-x[back]
+                reenter = x[again+1]-x[again]
+                remaining = x[again]-x[start]
+                u.log(f"GAZE_DOUBLE_RETURN out_cm={retreat:.3f} in_cm={reenter:.3f} "
+                      f"remaining_cm={remaining:.3f}")
+                # Both reversals occur in flight, including the second one.
+                assert x[start]+1. < x[again] < x[back]-5. < x[leave]-10.
+                assert x[back-1] < x[back] and x[again-1] > x[again]
+                assert -8. < retreat < 0. < reenter < 6.
             assert all(abs(b[5]-a[5]) < 1600*(b[0]-a[0]) for a, b in zip(inside, inside[1:]))
         assert abs(at(5.55)[10]-45) < 1 and abs(at(6.35)[10]-90) < 1
         assert at(7.1)[5] < 115 and at(7.1)[12] and at(8.05)[5] > 255 and not at(8.05)[12]
