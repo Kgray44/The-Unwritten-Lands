@@ -183,7 +183,7 @@ struct FStepContext
 {
     double Run=-1., Sway=-1., Accel=-1.;
     double Grade=0., Strafe=0., Seat=0.;
-    bool InWater=false;
+    bool InWater=false, Advancing=false;
 };
 
 inline double GaitStrength(double Speed,double Walk,double Run)
@@ -215,6 +215,7 @@ struct FEyeMotion
     double Grade=0., Ford=0., Balance=0., Pressure=0., RestPressure=0.;
     double Rock=0., PitchBias=0., Brace=0., Drive=0.;
     double AirDemand=0.;
+    double DriveLoad=0., Incline=0., Lean=0.;
     double Exertion=0., Inhale=0., Compression=0., StepLift=0.;
     // Keep low settings light and let the top of each control use
     // substantially more of the natural motion than the middle.
@@ -274,6 +275,12 @@ struct FEyeMotion
         const double Stride=Strength(GaitStrength(Speed,Walk,Run));
         const double Fast=std::clamp((Speed-430.)/330.,0.,1.);
         const double Across=std::clamp(Input.Strafe,-1.,1.);
+        // Settle over the front leg as running speed is sustained. Upper
+        // body load lingers briefly after braking and releases in flight.
+        // No fixed offset from pressing Shift or following a head bone.
+        const double Demand=Input.Advancing ? Fast*Fast*(3.-2.*Fast)*Upright*(Ground ? 1. : .28) : 0.;
+        FShoulderMotion::FollowPair(DriveLoad,Incline,Demand,11.,7.,Dt);
+        Lean=Strength(Run)*std::clamp(Incline,0.,1.)*Upright;
         // Keep the last foot's phase across a stop. A disabled channel is
         // silent immediately, including while the underlying filter settles.
         Grade=Approach(Grade,Travel*std::clamp(Input.Grade,-.6,.6),6.,Dt);
@@ -350,8 +357,13 @@ struct FEyeMotion
         Compression=Dip*Land+Settle*Land*Land;
         StepLift=Lift*Stride*(2.05+.5*Fast)*Cushion;
         const double Catch=Brace*Strength(Accel);
-        PitchBias=Stride*(.85*Grade-.24*Transfer*Cushion)-.95*Catch;
-        return StepLift+Inhale-Compression-2.6*std::max(0.,Catch);
+        // Share the vertical and pitch budget with the knees at impact.
+        // Even at full lean, 3.8 * .22 < 1 keeps the descent monotone.
+        const double Posture=Compression>0. ? Lean*std::exp(-.22*Compression) : Lean;
+        // Fold the lean into the existing nod as the knees take over.
+        const double LoadShare=std::clamp(1.-Compression*.17-2.6*std::max(0.,Catch),0.,1.);
+        PitchBias=Stride*(.85*Grade-.24*Transfer*Cushion)-.95*Catch-1.1*Posture*LoadShare;
+        return StepLift+Inhale-Compression-2.6*std::max(0.,Catch)-3.8*Posture;
     }
 };
 
