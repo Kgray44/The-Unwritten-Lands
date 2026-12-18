@@ -6,7 +6,15 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **Genesis • 2026-12-16** · Windward runs in Unreal Engine 5.9. Walk downhill through the spruces to the cove, switch into first person and follow the beach. See [test evidence and limitations](docs/STATUS.md).
 
-## Current owner priority · tangible playable progress (2026-12-18)
+## The First Expedition · 18 December 2026
+
+[Seven new implementation tracks](docs/35-FIRST-EXPEDITION.md) join the original six. Landscape, Journey, Identity & Wardrobe, Wilds, Homestead, Ingenuity and Driftwood are active assignments. Check [actual evidence](docs/STATUS.md) before assuming any feature is in Play.
+
+### WHAT YOU WILL NOTICE IN THE GAME
+
+**Windward 096 candidate** · At arrival press E for Field actions, sit or wave and reopen to stand. F10 also works if E was already assigned. Raise the camera with C then right-click, hold F to lock focus, left-click and wait for the save. Page Up with the guide visible opens review. Wheel up inspects the centre, wheel down restores the frame. Backspace closes review. Lower and stow, then open the Journal for details, favorites and image-only export. In the creek watch foam turn at the boots and listen to the timing of each step. See [verification and limitations](docs/STATUS.md). Keep 095 available until package verification.
+
+## Earlier priorities · tangible playable progress (2026-12-18)
 
 The [shared playtest contract](docs/34-TANGIBLE-PLAYABLE-PROGRESS.md) makes the next integrated release's noticeable improvement the focus of all six development chats. Core continues environmental quality and Confluence, Embodiment improves the explorer, Optimization improves smoothness and readiness, Free Gaze improves camera feel, Field Camera improves the photography loop, and Wayfinder exposes real controls and interactions. Each substantial integrated delivery will identify **WHAT YOU WILL NOTICE IN THE GAME**, exact build/revision/activation, where to go, actual controls, expected result, actual evidence and limits. Build 093 is the intended comparison anchor when reproducible; [status](docs/STATUS.md) and the live launcher, not this design direction, establish what is available. Existing integration, resource, licensing and verification rules remain in force.
 

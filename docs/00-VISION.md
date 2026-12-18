@@ -1,5 +1,7 @@
 # Vision — The Unwritten Lands
 
+> [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · The exploration vision now includes real camps, machinery, personal appearance and paddling as optional activities.
+
 A world whose creators can still get lost in it. Start as an open-world walking experience, then grow through systems rather than scripted content. One game should accommodate quiet shared discovery, technically ambitious expeditions, or solo exploration. A meaningful home and a challenging expedition are different uses of the same systems, not separate game modes.
 
 The companion design guide [Game design and feel](19-GAME-DESIGN-FEEL.md) develops these pillars into character and interface decisions, with independent implementation tracks in guides [20](20-EMBODIMENT.md), [21](21-WAYFINDER.md) and [22](22-PLAYER-EXPERIENCE-DELIVERY.md).

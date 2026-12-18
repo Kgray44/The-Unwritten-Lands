@@ -1,5 +1,7 @@
 # Resource coordination on one development machine
 
+> [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Use the existing Unreal lease for landscape, journey, identity, wildlife, homestead, ingenuity and driftwood. A role name grants no additional renderer, build or cook capacity.
+
 [Packaging](16-BUILD-PIPELINE.md) · [Profiling](14-PERFORMANCE.md) · [Asset ownership](12-CONTINUOUS-DEVELOPMENT.md)
 
 The player has first use of the machine. Interactive editing comes next. Dispatch background work immediately and schedule heavy steps around actual capacity. An unavailable resource blocks only the operation that needs it.

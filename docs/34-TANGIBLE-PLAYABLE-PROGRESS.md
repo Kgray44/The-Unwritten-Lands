@@ -1,5 +1,7 @@
 # 34 · Tangible playable progress — owner playtest contract
 
+> [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · This evidence contract applies to all thirteen implementation tracks. The previous postponements under Scope guardrails are historical. Canoes and the other new systems are active work, each eligible for independent delivery.
+
 Owner direction · 2026-12-18 · Binding delivery emphasis alongside [AGENTS.md](../AGENTS.md), [continuous development](12-CONTINUOUS-DEVELOPMENT.md), [parallel delivery](22-PLAYER-EXPERIENCE-DELIVERY.md) and [package policy](16-BUILD-PIPELINE.md).
 
 The goal is not a succession of impressive reports: it is one increasingly beautiful, physically responsive, smooth, accessible game. A player should be able to launch the ordinary game and notice a meaningful improvement, understand how to experience it, and continue playing. Preserve technical rigor, existing roadmaps, native authorability, original art, canonical world identity, save compatibility, multiplayer authority, rollback, and the resource/packaging constraints. This directive changes prioritization and delivery evidence, not the definition of a passed test or the scope of existing authorizations.

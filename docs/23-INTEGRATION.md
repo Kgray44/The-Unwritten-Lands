@@ -1,5 +1,7 @@
 # Genesis integration register
 
+> [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · The 095 base is 1d2b61d8. The seven active branches are codex/living-landscape, codex/explorer-journey, codex/identity-wardrobe, codex/living-wilds, codex/homestead-h01, codex/ingenuity and codex/driftwood. Older entries record earlier scope.
+
 ## Windward exploration and photography · handoff v1 · 17 December
 
 [Guide 30](30-ART-OF-DISCOVERY.md) landed at 54ea91a from PR 42. Both branches started at 8212cf4. Core reviewed [FC01](returns/FieldCamera/README.md) d8df615 on codex/field-camera and [FG01](returns/FreeGaze/README.md) 80ce58e on codex/free-gaze. Their requests and isolated Route.py landed. No gameplay activation or qualification yet. Each owner returns the next immutable head, dependencies and test evidence on its existing branch. Keep the shared checkout, switch, adapters and publication with Core.

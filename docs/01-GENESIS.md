@@ -1,4 +1,6 @@
 # Phase 0 — Genesis / First Footsteps
+
+> [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Continue from the current Windward checkpoint. Character creation, animals, construction, engineering and boats can proceed now alongside the founding scope.
 Goal: a playable UE5 experience as rapidly as possible, followed by a visually compelling coastal world. Hours are a target, not an assurance; do not use the entire day for setup. Deliver checkpoints independently; continue after each instead of waiting for a polished release.
 
 ## Repeat for every playable slice

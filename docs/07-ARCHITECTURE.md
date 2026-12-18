@@ -1,5 +1,7 @@
 # Architecture, save model and subsystem boundaries
 
+> [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Use the world, entity, placement, port, private journal and realization boundaries in guide 35. Core approves shared dependencies and schema changes.
+
 Use [Confluence](33-CONFLUENCE.md) for the SI water query, network boundary, local refinement and physical persistence contracts. Keep existing saves on their original recipe.
 
 Design intent, not implemented API. Use smallest viable UE game module; split plugins/modules only when justified. Native template classes/Blueprints are valid initial implementations. No framework construction before first Play.

@@ -1,5 +1,7 @@
 # 19 · Game design and feel — a place worth inhabiting
 
+> [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Make a first outing worth remembering. The explorer can choose clothes, notice animals, record a place, share a rest, build, experiment and paddle at their own pace. Keep these activities optional.
+
 Status: owner-requested design direction, 2026-12-16. This is a target, not a claim of implemented features. Read [vision](00-VISION.md), [player/network](04-PLAYER-NETWORK.md), [Embodiment](20-EMBODIMENT.md), [Wayfinder](21-WAYFINDER.md) and [parallel delivery](22-PLAYER-EXPERIENCE-DELIVERY.md). Existing implementation contract and owner decisions remain binding.
 
 ## The experience

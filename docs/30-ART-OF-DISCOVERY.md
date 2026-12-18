@@ -1,4 +1,6 @@
 # 30 · The Art of Discovery — first meaningful gameplay
+
+> [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · The earlier future feature order is superseded. Journey uses verified Field Camera references, Wayfinder owns the Journal and Free Gaze remains the sole camera coordinator.
 Owner-authorized direction, 2026-12-17. This is a design and delivery mandate, not a claim of completion. [Field Camera](31-FIELD-CAMERA.md) · [Free Gaze](32-FREE-GAZE.md) · [Player experience delivery](22-PLAYER-EXPERIENCE-DELIVERY.md) · [Living Lens](27-LIVING-LENS.md).
 
 ## Experience and scope

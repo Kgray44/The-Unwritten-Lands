@@ -1,5 +1,7 @@
 # Continuous playable development
 
+> [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Guide 35 extends the implementation roster without changing checkpoint reviews, shared admission or release custody.
+
 [Project index](../README.md) · [Lead mission and subagent templates](18-REFINEMENT-MISSIONS.md) · [Package worker](16-BUILD-PIPELINE.md)
 
 **One slice is the smallest change a player can experience and a reviewer can repeat.** “Walk up a ridge and see the tide line” is a slice. “Finish all water systems” is too large. A slice may improve an existing experience.

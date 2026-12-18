@@ -1,4 +1,6 @@
 # Roadmap and parallel execution
+
+> [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · The six-track and postponement entries below are historical. Seven more tracks are active. Aim for a discoverable landscape, a recorded outing, a fitted outfit, wildlife, a small camp, a working device and a paddled crossing. Release each usable increment independently.
 Dates below are rough cumulative engineering elapsed targets from an actual local implementation start, assuming installed compatible UE5, available template and usable SDK, licensed assets ready, no severe hardware/storage issues. Not measured Astra performance, deadline or promise. Agent speed cannot remove shader compilation, cook, downloads, human visual review or integration. Re-estimate after P0 and first cook.
 
 | Checkpoint | Optimistic cumulative | Planning range | Result |

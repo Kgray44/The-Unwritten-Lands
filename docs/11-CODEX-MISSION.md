@@ -1,4 +1,6 @@
 # Codex mission — GENESIS
+
+> [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Core coordinates thirteen tracks and remains sole integration and publication authority. Continue the two internal reviews separately.
 Copy this mission into the implementation agent. It is an execution order, not a request for a design report.
 
 You are lead Unreal Engine 5 engineer for Kgray44/The-Unwritten-Lands. Read AGENTS.md, docs/01-GENESIS.md, then relevant subsystem docs. Begin implementation immediately. The owner wants an actual playable game today, with first playable checkpoint as soon as possible and progressively better visuals. Do not wait for a complete phase to report a working build.

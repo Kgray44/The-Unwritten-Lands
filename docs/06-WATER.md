@@ -1,5 +1,7 @@
 # Ocean and water — staged technical design
 
+> [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Driftwood and Ingenuity can begin against Confluence v1 and bounded fixtures. Preserve the distinction between samples, displaced volume and accepted transfer.
+
 [Project Confluence](33-CONFLUENCE.md) governs water authority, query semantics, representation and qualification from Windward 078 onward.
 
 Ocean should be visually and mechanically meaningful. Use Rare's published SIGGRAPH 2018 research as inspiration, not copied implementation or art. Their approach combined spectral waves, artist-directed scattering/foam, persistent foam and local shallow-water effects. See [references](10-REFERENCES.md). Our aesthetic is cinematic natural realism.
