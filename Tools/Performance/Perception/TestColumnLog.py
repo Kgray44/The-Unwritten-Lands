@@ -1,5 +1,6 @@
 """Synthetic 60 Hz reader checks, including the 082 duplicate frame prefix."""
 import unittest
+from unittest.mock import patch
 
 from . import ColumnLog as C
 from .TestFordReturn import row
@@ -111,6 +112,41 @@ class ColumnTests(unittest.TestCase):
         for a,b in zip(old, native):
             self.assertEqual(a["added"], b["added"])
             self.assertEqual(a["views"], b["views"])
+
+    def test_waterline_runs_require_separate_identity(self):
+        for extra in ("CHANNEL_ROCK x=1", "FOAM_RIM t=2.55000", "WAKE_TRIAL low gain=0.000000"):
+            with self.assertRaises(ValueError):
+                C.parse(self.native.replace("GENESIS_FOAM_STEP", "GENESIS_"+extra+"\n"+row(327,"FOAM_STEP")))
+        with self.assertRaises(ValueError):
+            C.parse(self.native, waterline=True)
+
+    def test_solo_waterline_clock(self):
+        from .TestReceipt import windward
+        build = windward()[0].splitlines()[2:14]
+        events = []
+        for frame in (0,1):
+            for line in build:
+                body = line.split("GENESIS_",1)[1]
+                events.append(row(frame, body))
+                if body.startswith("ROCK_FLOW "):
+                    events.append(row(frame, C.Windward.ROCK))
+        events += ["PIE: Play in editor total start time 0.5 seconds."]
+        events += [row(f, "MEADOW eye=fixture") for f in C.SETTLED[1]]
+        markers = []
+        for t in range(153, 153+2715):
+            stamp = f"t={t/60:.5f}"
+            markers.append("GENESIS_FOAM_RIM "+stamp+" sample")
+            events.extend((row(t+1,"FOAM_BATCH "+stamp+" wet=0.000000 probes=42"),
+                           row(t+1,markers[-1].removeprefix("GENESIS_"))))
+        events.append("LogWorld: BeginTearingDown for fixture")
+        text = "\n".join(events)
+        with patch.object(C,"RIM", C.sha256("\n".join(markers).encode()).hexdigest()):
+            self.assertEqual(C.check_waterline(text), C.SETTLED[1])
+            for old,new in ((C.Windward.ROCK, "CHANNEL_ROCK invalid"),
+                            ("[154]LogTemp: Display: GENESIS_FOAM_RIM", "[155]LogTemp: Display: GENESIS_FOAM_RIM"),
+                            ("t=2.55000 sample", "t=2.55000 other"), ("[ 81]", "[ 87]")):
+                with self.assertRaises(ValueError):
+                    C.check_waterline(text.replace(old,new,1))
 
     def test_control_identity_and_closure(self):
         for a, b in (("version=7", "version=6"), ("84a44bd3", "84a44bd2"),
