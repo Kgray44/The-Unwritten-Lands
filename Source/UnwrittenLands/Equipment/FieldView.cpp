@@ -630,8 +630,8 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         RingKey=Manual>0 ? (CoreBindings ? EKeys::X : D.Farther) : (CoreBindings ? EKeys::Z : D.Nearer);
         RingDirection=Manual;
         RingStart=RingSample=FPlatformTime::Seconds()+.28;
-        const double StepRatio=PC.IsInputKeyDown(EKeys::LeftControl) ? 1.025 : 1.4;
-        Lens.FocusCm=FMath::Clamp(Lens.FocusCm*(Manual>0 ? StepRatio : 1./StepRatio),30.,1000000.);
+        if (PC.IsInputKeyDown(EKeys::LeftControl)) Lens.FineFocus(RingDirection);
+        else Lens.FocusCm=FMath::Clamp(Lens.FocusCm*(Manual>0 ? 1.4 : 1./1.4),30.,1000000.);
     }
     else if (FocusPress || PadFocus)
     {
@@ -644,9 +644,10 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         const double Now=FPlatformTime::Seconds();
         if (Now>RingStart)
         {
-            const double Speed=PC.IsInputKeyDown(EKeys::LeftControl) ? .32 : 2.4;
-            const double Travel=Speed*FMath::Clamp(Now-RingSample,0.,.05);
-            Lens.FocusCm=FMath::Clamp(Lens.FocusCm*FMath::Pow(2.,RingDirection*Travel),30.,1000000.);
+            const double Seconds=RingDirection*FMath::Clamp(Now-RingSample,0.,.05);
+            if (PC.IsInputKeyDown(EKeys::LeftControl))
+                Lens.FineFocus(.32*Seconds/std::log2(Optics::FineRatio));
+            else Lens.FocusCm=FMath::Clamp(Lens.FocusCm*FMath::Pow(2.,2.4*Seconds),30.,1000000.);
             RingSample=Now;
         }
     }
@@ -855,8 +856,17 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
         const bool Tracking=D.bAllowAutofocus && !ManualFocus;
         const TCHAR* Mode=!Tracking ? TEXT("Manual") : FocusHold.IsValid() ? TEXT("AF locked") :
             Following ? TEXT("Auto  /  Subject") : DistantFocus ? TEXT("Auto  /  Distant") : TEXT("Auto  /  Centre");
-        const FString Distance=Lens.FocusCm>=10000. ? FString::Printf(TEXT("%.0f m"),Lens.FocusCm*.01)
-            : FString::Printf(TEXT("%.2f m"),Lens.FocusCm*.01);
+        const auto Range=Lens.FocusRange();
+        // Show enough digits to distinguish adjacent fine settings. Keep
+        // close distances distinct from the focal length in millimetres.
+        const double NearSpan=Lens.FocusCm-Range.NearCm;
+        auto DistanceLabel=[NearSpan](double Cm)
+        {
+            if (NearSpan<.2) return FString::Printf(TEXT("%.3f cm"),Cm);
+            const int Digits=Cm>=10000. ? 0 : (NearSpan<2. || Cm<100.) ? 3 : 2;
+            return FString::Printf(TEXT("%.*f m"),Digits,Cm*.01);
+        };
+        const FString Distance=DistanceLabel(Lens.FocusCm);
         const float Base=H-Pad-40*Scale;
         if (Display==1 && !PadHints)
         {
@@ -870,14 +880,8 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             Mode,*Distance,Lens.Mm,Lens.FStop,Lens.Bias,*WB);
         if (Display==1)
         {
-            const auto Range=Lens.FocusRange();
-            auto Metres=[](double Cm)
-            {
-                return Cm>=10000. ? FString::Printf(TEXT("%.0f m"),Cm*.01) :
-                    FString::Printf(TEXT("%.*f m"),Cm<100. ? 3 : 2,Cm*.01);
-            };
-            const FString FarLimit=Range.FarCm>0. ? Metres(Range.FarCm) : FString(TEXT("infinity"));
-            Reading+=FString::Printf(TEXT("      Est. depth   %s to %s"),*Metres(Range.NearCm),*FarLimit);
+            const FString FarLimit=Range.FarCm>0. ? DistanceLabel(Range.FarCm) : FString(TEXT("infinity"));
+            Reading+=FString::Printf(TEXT("      Est. depth   %s to %s"),*DistanceLabel(Range.NearCm),*FarLimit);
         }
         Row(Reading,Base-(Display==0 ? 32.f : 64.f)*Scale,true);
         if (!Display)

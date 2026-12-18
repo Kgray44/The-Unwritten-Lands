@@ -211,6 +211,47 @@ int main()
                     assert(Mm*Mm/(F*(10.*Cm-Mm))<=.03);
             }
         }
+    for (double Mm : {24.,50.,99.,120.,200.})
+    for (double F : {1.8,2.8,4.,8.,16.})
+    {
+        Lens.Mm=Mm;
+        Lens.FStop=F;
+        const double Join=Mm*.1*(1.+std::log(Optics::FineRatio)*Mm/(F*.015));
+        for (double Cm : {30.,30.01,60.,184.1,291.5,Join*.99,Join,Join*1.01,6648.8,1000000.})
+        for (int Direction : {-1,1})
+        {
+            if (Cm<30.) continue;
+            Lens.FocusCm=Cm;
+            const auto Limits=Lens.FocusRange();
+            Lens.FineFocus(Direction);
+            const double To=Lens.FocusCm;
+            assert(Lens.Valid() && (To-Cm)*Direction>=0.);
+            assert(To>Limits.NearCm && (!Limits.FarCm || To<Limits.FarCm));
+            assert(To<=Cm*Optics::FineRatio+1.e-7 && To>=Cm/Optics::FineRatio-1.e-7);
+            if (To>30. && To<1000000.)
+            {
+                assert(To!=Cm);
+                Lens.FineFocus(-Direction);
+                assert(std::abs(Lens.FocusCm-Cm)<1.e-7);
+            }
+        }
+        for (int Hz : {24,60,144})
+        {
+            Lens.FocusCm=Join*1.1;
+            auto Held=Lens;
+            Lens.FineFocus(-9.);
+            for (int I=0;I<Hz;++I) Held.FineFocus(-9./Hz);
+            assert(std::abs(Held.FocusCm-Lens.FocusCm)<1.e-7);
+        }
+    }
+    Lens.Mm=99.; Lens.FStop=4.; Lens.FocusCm=6648.8;
+    Lens.FineFocus(-1.);
+    assert(std::abs(Lens.FocusCm-6648.8/1.025)<1.e-7);
+    Lens.Mm=200.; Lens.FStop=1.8; Lens.FocusCm=184.1;
+    assert(Lens.FocusCm/1.025<Lens.FocusRange().NearCm);
+    const double OldNear=Lens.FocusRange().NearCm;
+    Lens.FineFocus(-1.);
+    assert(OldNear<Lens.FocusCm && Lens.FocusCm<184.1);
     Lens.FocusCm=std::numeric_limits<double>::quiet_NaN();
     assert(!Lens.Valid());
 }

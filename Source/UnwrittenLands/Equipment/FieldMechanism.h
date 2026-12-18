@@ -105,6 +105,27 @@ struct Optics
         const double Ratio=FStop*.03*(10.*FocusCm-Mm)/(Mm*Mm);
         return {FocusCm/(1.+Ratio), Ratio>=1. ? 0. : FocusCm/(1.-Ratio)};
     }
+    // One fine detent moves roughly half the estimated depth to the
+    // near or far limit. At distance keep the familiar 2.5% travel.
+    // Integrate both rates on one continuous scale, so reversing the
+    // ring returns to the same setting even across the change of rate.
+    static constexpr double FineRatio=1.025;
+    void FineFocus(double Steps)
+    {
+        if (!Valid() || !std::isfinite(Steps) || Steps==0.) return;
+        const double Rate=std::log(FineRatio);
+        const double Narrow=FStop*.015/Mm;
+        const double Join=Mm*(1.+Rate/Narrow);
+        const double Here=FocusCm*10.;
+        // For the near branch, d(log(1-f/s))/ds = f / (s*(s-f)).
+        // Both branches have slope 1/(Join*Rate) in detents per mm at Join.
+        const double Zero=std::log1p(-Mm/Join);
+        const double From=Here>=Join ? std::log(Here/Join)/Rate :
+            (std::log1p(-Mm/Here)-Zero)/Narrow;
+        const double To=From+Steps;
+        const double Target=To>=0. ? Join*std::exp(To*Rate) : -Mm/std::expm1(Zero+To*Narrow);
+        FocusCm=std::clamp(Target*.1,30.,1000000.);
+    }
     double Degrees() const { return 114.59155902616465 * std::atan(SensorMm/(2.*Mm)); }
     bool Valid() const
     {

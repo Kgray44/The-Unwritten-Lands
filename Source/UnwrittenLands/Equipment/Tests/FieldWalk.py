@@ -275,6 +275,23 @@ def route(world,pc,pawn,kit):
             yield from tap("F")
             yield .5
             assert abs(kit.field_focus_distance_cm()-near)<2.
+            if "-FieldFine" in args:
+                # Same 99 mm f/4 shore detail. An old 2.5% detent
+                # was coarser than a half-step to the near limit here.
+                before_cm=kit.field_focus_distance_cm()
+                key("LeftControl",True)
+                yield .12
+                yield from tap("Z")
+                after_cm=kit.field_focus_distance_cm()
+                blur=99.**2*(before_cm-after_cm)/(4.*after_cm*(10.*before_cm-99.))
+                assert 0.<blur<=.0151 and before_cm/1.025<after_cm<before_cm
+                yield from evidence()
+                yield from tap("X")
+                key("LeftControl",False)
+                assert abs(kit.field_focus_distance_cm()-before_cm)<.001
+                u.log(f"FIELD_FINE near={before_cm:.5f} step={after_cm:.5f} estimatedMm={blur:.6f}")
+                yield from tap("F")
+                yield .5
             key("Gamepad_FaceButton_Left",True)
             yield .3
             yield from aim(1,-95)
