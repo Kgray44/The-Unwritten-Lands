@@ -395,6 +395,12 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
             const uint8 Alpha=uint8(FMath::RoundToInt(255.f*Coast::SharedBubbleAlpha(A.Alpha,A.Nearby)));
             const int32 Reduction=int32(FoamColors[A.Vertex].A)-int32(Alpha);
             if (!Reduction) continue;
+            if (RibbonAudit && Now>=18.59 && Now<18.98)
+            {
+                const FVector WorldPoint=Frame.TransformPosition(A.Centre);
+                UE_LOG(LogTemp,Display,TEXT("GENESIS_BUBBLE_POINT t=%.5f id=%u reduction=%d x=%.3f y=%.3f z=%.3f"),
+                    Now,A.Track,Reduction,WorldPoint.X,WorldPoint.Y,WorldPoint.Z);
+            }
             Removed+=Reduction;
             Peak=FMath::Max(Peak,Reduction);
             for (int K=0;K<4;++K) FoamColors[A.Vertex+K].A=Alpha;
