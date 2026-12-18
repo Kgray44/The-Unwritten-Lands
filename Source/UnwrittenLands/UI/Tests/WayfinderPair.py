@@ -87,7 +87,8 @@ def tick(_):
         if phase == "join":
             if not all(s.can_express() for s in components):
                 return
-            step("offer")
+            # Check the actual landing before moving either body for contact.
+            step("sit")
         elif phase == "offer":
             assert poses == [g.IDLE] * 4
             choose(lead, "Open", "Together", label)
@@ -112,8 +113,7 @@ def tick(_):
             assert not lead.is_field_menu_open() and not guest.is_field_menu_open()
             activity += 1
             if activity == len(cases):
-                ue.log("WAYFINDER_PAIR consent PASS decline, withdraw, five agreements and independent releases")
-                return step("sit", 1.5)
+                return finish("PASS menu consent, four seated bodies and independent standing")
             if activity == 5:
                 # Stage a reachable pair only between cases, as in EmbodimentSocial.
                 a.set_actor_location(b.get_actor_location() + b.get_actor_forward_vector() * 100. +
@@ -121,20 +121,27 @@ def tick(_):
                 a.set_actor_rotation(ue.Rotator(yaw=b.get_actor_rotation().yaw + 180.), True)
             step("offer", 1.25 if activity == 5 else .45)
         elif phase == "sit":
+            choose(lead, "Open", "Sit down")
             choose(guest, "Open", "Sit down")
             step("seated", 2.1)
         elif phase == "seated":
-            assert poses == [g.IDLE, g.SIT] * 2
+            assert poses == [g.SIT] * 4
             heights = [round(p.mesh.get_socket_location("pelvis").z - s.expression.focus_point.z, 2)
-                       for p, s in [(b, components[1]), (d, components[3])]]
-            ue.log(f"WAYFINDER_PAIR guest pelvis above seat cm, host then guest {heights}")
+                       for p, s in zip(bodies, components)]
+            ue.log(f"WAYFINDER_PAIR pelvis cm, host and guest in each world {heights}")
             assert all(abs(h - 14.5) < .3 for h in heights), heights
-            assert all(components[i].seated_amount() > .99 for i in (1, 3))
+            assert all(s.seated_amount() > .99 for s in components)
             choose(guest, "Open", "Stand up")
+            step("one_seated", 1.6)
+        elif phase == "one_seated":
+            assert poses == [g.SIT, g.IDLE] * 2
+            assert all(components[i].seated_amount() > .99 for i in (0, 2))
+            choose(lead, "Open", "Stand up")
             step("stood", 1.6)
         elif phase == "stood":
             assert poses == [g.IDLE] * 4
-            finish("PASS menu consent and guest seat observed on both owners")
+            ue.log("WAYFINDER_PAIR seat PASS independent standing and four seated bodies")
+            step("offer")
     except Exception:
         ue.log_error(traceback.format_exc())
         finish(f"FAIL {phase} {activity}")
