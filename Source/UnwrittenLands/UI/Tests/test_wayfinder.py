@@ -182,9 +182,16 @@ class FileTests(unittest.TestCase):
         row = f"WAYFINDER PHOTO hashMs=0.125\nWAYFINDER PHOTO bytes={first.stat().st_size} readMs=1.0 decodeTextureMs=1.1 matchMs=0.2 totalMs=2.3\n"
         restored = "WAYFINDER composition restored after note cancel\n"
         fresh = "WAYFINDER fresh composition defaults\n"
-        trace = restored + row + fresh + row * 6 + "WAYFINDER PHOTO cycles=3 elapsedMs=7.8 quitAfterExport=1\nWAYFINDER PHOTO exportSaved=1\n"
+        reopen = "WAYFINDER keyboard return verified\n" + "".join(
+            f"WAYFINDER PHOTO reopen={step} page={page} focus=0 keyboard=1 cursor=1 pause=1\n"
+            for step, page in ((29, 0), (30, 1), (31, 25)))
+        trace = (restored + row + fresh + row * 2 + reopen + row * 4
+                 + "WAYFINDER PHOTO cycles=3 elapsedMs=7.8 quitAfterExport=1\nWAYFINDER PHOTO exportSaved=1\n")
         self.assertEqual(verify(trace, self.profile)[0], 7.8)
         for bad in (trace.replace(row, "", 1), trace.replace(restored, ""), trace.replace(fresh, ""),
+                    trace.replace(reopen, ""), trace.replace("keyboard=1", "keyboard=0", 1),
+                    trace.replace("page=1 ", "page=0 "), trace.replace("pause=1", "pause=0", 1),
+                    trace.replace(reopen + row, row + reopen), trace.replace(reopen, reopen * 2),
                     trace.replace("exportSaved=1", "exportSaved=0"), trace.replace("0.125", "0.5")):
             with self.assertRaises(ValueError):
                 verify(bad, self.profile)

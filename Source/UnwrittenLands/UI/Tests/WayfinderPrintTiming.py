@@ -16,6 +16,15 @@ def verify(source, profile):
     rapid = re.findall(r"WAYFINDER PHOTO cycles=3 elapsedMs=([\d.]+) quitAfterExport=1$", source, re.M)
     if len(rows) != 7 or len(hashes) != 7 or len(rapid) != 1:
         raise ValueError("Expected seven verified selections including three rapid returns.")
+    opened = re.findall(r"WAYFINDER PHOTO reopen=(.*)$", source, re.M)
+    expected = [f"{step} page={page} focus=0 keyboard=1 cursor=1 pause=1" for step, page in enumerate((0, 1, 25), 29)]
+    if opened != expected or source.count("WAYFINDER keyboard return verified") != 1:
+        raise ValueError("Missing focused F10 return through Home, Journal and Photographs.")
+    before, _, after = source.partition("WAYFINDER PHOTO reopen=29 ")
+    if ("WAYFINDER keyboard return verified" not in before or before.count("WAYFINDER PHOTO bytes=") != 3
+            or after.index("WAYFINDER PHOTO reopen=31 ") > after.index("WAYFINDER PHOTO bytes=")
+            or after.rindex("WAYFINDER PHOTO bytes=") > after.index("WAYFINDER PHOTO cycles=")):
+        raise ValueError("Reopen and rapid photo selections are out of order.")
     if re.findall(r"WAYFINDER PHOTO exportSaved=(\d+)", source) != ["1"]:
         raise ValueError("Export did not complete on exit.")
     folder = isolated(profile, "Saved/Screenshots/WindowsEditor")

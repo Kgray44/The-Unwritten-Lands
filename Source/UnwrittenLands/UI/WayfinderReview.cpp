@@ -201,11 +201,29 @@ bool AWayfinderHUD::ReviewStep(float)
             !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Root) || Root.IsEmpty() ||
             !FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir()),
                 FPaths::ConvertRelativePathToFull(Root))) return Fail();
-        if (ReviewIndex==29)
+        // Let the real F10 binding and Slate focus settle before sending any
+        // menu navigation. Keep these samples outside the common optics trace.
+        if (ReviewIndex>=29 && ReviewIndex<=31)
         {
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PHOTO reopen=%d page=%d focus=%d keyboard=%d cursor=%d pause=%d"),
+                ReviewIndex,Menu ? int32(Menu->Page) : -1,Menu ? Menu->Focus : -1,
+                Menu && Menu->HasKeyboardFocus(),PC->bShowMouseCursor,PC->IsPaused());
+            if (!PC->IsPaused() || !PC->bShowMouseCursor || !Menu || !Menu->HasReviewFocus(0)) return Fail();
+            if (ReviewIndex==29)
+            {
+                if (!Focused(EFieldPage::Home,TEXT("Return to the world")) || !Go(TEXT("The Explorer’s Journal"))) return Fail();
+                ++ReviewIndex;
+                return true;
+            }
+            if (ReviewIndex==30)
+            {
+                if (!Focused(EFieldPage::Journal,TEXT("Field notes")) || !Go(TEXT("Photographs"))) return Fail();
+                ++ReviewIndex;
+                return true;
+            }
             // Reopen the two real shutter captures. Do not wait for the export
             // before exiting. Its file and pixel integrity are checked offline.
-            if (!At(EFieldPage::Album) || !Menu->HasReviewFocus(0) || Menu->Rows.Num()!=4) return Fail();
+            if (!At(EFieldPage::Album) || Menu->Rows.Num()!=4) return Fail();
             const double RapidStart=FPlatformTime::Seconds();
             for (int32 N=0; N<3; ++N)
             {
@@ -1409,8 +1427,7 @@ bool AWayfinderHUD::ReviewStep(float)
             UE_LOG(LogTemp, Display, TEXT("WAYFINDER keyboard return verified"));
             if (TimePhotos)
             {
-                OpenFieldMenu();
-                if (!PC->IsPaused() || !Go(TEXT("The Explorer’s Journal")) || !Go(TEXT("Photographs"))) return Fail();
+                Key(EKeys::F10);
                 ReviewIndex=29;
                 return true;
             }
