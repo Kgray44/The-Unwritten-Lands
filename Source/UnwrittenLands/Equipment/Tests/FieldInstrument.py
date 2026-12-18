@@ -96,10 +96,10 @@ def build(lod, observation=False):
                     if j%2==0:
                         solid((.06+.8*cos(a),side*5.14+.8*sin(a),4.965),
                               (.051,.051,.024),brass,.56,False,8)
-                for z in (-2.5,2.5):
-                    solid((-2.245,-5.99,z),(.082,.153,.153),brass,.7,True,8)
                 for j in range(8):
                     solid((-3.24 if side>0 else 2.25,side*5.95,-1.64+j*.39),(.095,.62,.09),oxide,.58,False,8)
+            for z in (-2.5,2.5):
+                solid((-2.245,-5.99,z),(.082,.153,.153),brass,.7,True,8)
             for j in range(15):
                 solid((-2.29,-4.4+j*.65,3.54),(.055,.04,.14 if j%5==0 else .08),
                       oxide,.33,False,8)

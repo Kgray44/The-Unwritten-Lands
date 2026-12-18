@@ -21,9 +21,13 @@ class FieldInstrumentTests(unittest.TestCase):
             for axis,limit in enumerate((12.,16.,10.)):
                 coords = [p[axis] for p in points]
                 self.assertLess(max(coords)-min(coords),limit)
+            occupied = set()
             for i,j,k in faces:
                 self.assertTrue(0<=min(i,j,k)<=max(i,j,k)<len(points))
                 a,b,c = (points[n] for n in (i,j,k))
+                triangle = tuple(sorted((a,b,c)))
+                self.assertNotIn(triangle,occupied)
+                occupied.add(triangle)
                 x,y,z = (v-w for v,w in zip(b,a))
                 u,v,w = (q-r for q,r in zip(c,a))
                 cross = (y*w-z*v,z*u-x*w,x*v-y*u)

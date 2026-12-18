@@ -137,6 +137,10 @@ def route(world,pc,pawn,kit):
         yield from aim(-34,132)
         yield from tap("C")
         yield .65
+        if not before:
+            assert kit.prop.is_visible()
+            assert kit.prop.get_editor_property("static_mesh").get_name()=="SM_ObservationCamera"
+            u.log("FIELD_INSTRUMENT SM_ObservationCamera held")
         yield from evidence()
         yield from tap("RightMouseButton")
         yield 1.
