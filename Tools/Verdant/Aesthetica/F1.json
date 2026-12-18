@@ -1,0 +1,36 @@
+{
+  "width_mm": 1280,
+  "size_px": 1024,
+  "seeds": {
+    "Gneiss": 61423,
+    "Duff": 41707
+  },
+  "source_sha256": "50d75320038a191da044aeeb252c6ca025c052399605283a9459fd7ba4e9b908",
+  "numpy": "2.4.4",
+  "files": {
+    "T_Gneiss_Base.tga": {
+      "sha256": "34268c50305443121dcf9eca7ed3ce0372d2709771e4c47b4a08060dc1886677",
+      "bytes": 3145746
+    },
+    "T_Gneiss_Normal.tga": {
+      "sha256": "bcc35795eb1062e1a929327b9ad6571e361831956b28a4b6a13aea9c53868993",
+      "bytes": 3145746
+    },
+    "T_Gneiss_ORH.tga": {
+      "sha256": "aeabd5260e3d37b3b5517e3c96c65bc5f95809476f4631f20754b8dbd5aaa897",
+      "bytes": 3145746
+    },
+    "T_Duff_Base.tga": {
+      "sha256": "a25f831134b6322907a290b02a5c3d89516c2d9d7967a069c7aa6cb11320d0e9",
+      "bytes": 3145746
+    },
+    "T_Duff_Normal.tga": {
+      "sha256": "6c1ce4296f63e85aff6f5511278d0d7ae9c02c70005d1ec5dab8848f480448cc",
+      "bytes": 3145746
+    },
+    "T_Duff_ORH.tga": {
+      "sha256": "873376ccbdc2f1868d18aeb35c1c3e7ae510fc11f3e194a93f98fb3e7c653aed",
+      "bytes": 3145746
+    }
+  }
+}
