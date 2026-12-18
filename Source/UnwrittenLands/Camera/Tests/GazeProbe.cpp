@@ -165,6 +165,28 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
             !Camera.Release(Part,Token) && !Camera.ReadFrusta(Intent,Views) &&
             !Intent.bEquipment && !Views.Current.Frustum.Valid && !Views.Predicted.Frustum.Valid;
     }
+    if (Step==TEXT("turning") || Step==TEXT("aligned"))
+    {
+        auto* PC=Cast<APlayerController>(Pawn.GetController());
+        if (!PC || !FParse::Param(FCommandLine::Get(),TEXT("GazeTurn"))) return false;
+        const bool Done=Step==TEXT("aligned");
+        FGazeIntent Intent;
+        FreeGaze::FViewPair Views;
+        const auto State=Camera.Observe(Owner,Token,Eye);
+        if (!Camera.ReadFrusta(Intent,Views) || !Intent.bEquipment || Views.Cut ||
+            Intent.Current.bObstructed || !Views.Current.Frustum.Valid || !Views.Predicted.Frustum.Valid)
+            return false;
+        const double Goal=PC->GetControlRotation().Yaw;
+        const double Now=FMath::FindDeltaAngleDegrees(Goal,Eye.Rotation.Yaw);
+        const double Next=FMath::FindDeltaAngleDegrees(Goal,Intent.Predicted.Rotation.Yaw);
+        UE_LOG(LogTemp,Display,TEXT("GAZE_TURN_VIEW ready=%d residual=%.4f forecast=%.4f fov=%.4f preview=%.4f"),
+            int(State==EGazePhase::Ready),Now,Next,Eye.HorizontalFov,Intent.Predicted.HorizontalFov);
+        if (Done) return State==EGazePhase::Ready && FMath::Abs(Now)<.01 && FMath::Abs(Next)<.01 &&
+            Eye.HorizontalFov==36.f && FMath::IsNearlyEqual(Intent.Predicted.HorizontalFov,36.f,.01f);
+        return State==EGazePhase::Accepted && FMath::Abs(Now)>.01 && Eye.HorizontalFov>36.f &&
+            Now*Next>=-.001 && FMath::Abs(Next)<FMath::Abs(Now) &&
+            Intent.Predicted.HorizontalFov<=Eye.HorizontalFov && Intent.Predicted.HorizontalFov>=35.99f;
+    }
     if (Step==TEXT("acquire"))
     {
         FGazeRequest Bad = Spec;

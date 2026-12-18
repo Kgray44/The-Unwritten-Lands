@@ -245,6 +245,46 @@ struct FBlend
     }
 };
 
+// Return from free look while entering first person or raising a lens.
+// A constant-speed arc joins a quadratic brake with matching velocity.
+// Solve the time left from the current offset, so reversals, re-grips and
+// different tick rates need no stored start pose. Only the old orbit moves.
+// The controller's new look delta remains fully effective on this frame.
+inline double AlignToEye(double& Yaw, double& Pitch, const FBlend& Eye, double Dt,
+                         double Duration, double Rate, bool Snap)
+{
+    if (Yaw==0. && Pitch==0.) return Dt;
+    if (Snap || !(Rate>0.) || !(Duration>0.) || Dt>.5 ||
+        !std::isfinite(Yaw+Pitch+Dt+Rate+Duration))
+    {
+        Yaw=Pitch=0.;
+        return Dt;
+    }
+    if (Dt<=0.) return Dt;
+    // The editor permits very slow ordinary returns. Keep entry within
+    // the equipment lifetime even for a near-zero custom positive rate.
+    Rate=std::max(6.,Rate);
+    constexpr double Speed=330.;
+    const double Arc=std::sqrt(Yaw*Yaw+Pitch*Pitch);
+    const double Knee=Speed/Rate;
+    const double Remaining=Arc>Knee ? (Arc+Knee)/Speed : 2.*std::sqrt(Arc/(Speed*Rate));
+    if (Dt>=Remaining-1.e-9)
+    {
+        Yaw=Pitch=0.;
+        return Dt;
+    }
+    const double Time=Remaining-Dt;
+    const double Left=Time>2./Rate ? Speed*Time-Knee : .25*Speed*Rate*Time*Time;
+    const double Scale=Left/Arc;
+    Yaw*=Scale;
+    Pitch*=Scale;
+
+    // For a large orbit extend only the inward leg. Never let the zoom
+    // finish while the automatic turn is still sweeping past the subject.
+    const double Span=Eye.Inward ? 1.-Eye.Phase : 1.-std::min(Eye.Phase,Eye.Weight());
+    return Dt*std::min(1.,Duration*Span/Remaining);
+}
+
 // The photographic layer can never arrive before the body. A release and
 // immediate re-grip can otherwise put a shorter new segment ahead of the
 // original eye path. Carry its timing forward for the next reversal too.

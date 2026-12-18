@@ -389,9 +389,13 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         ThirdSocket = Boom->SocketOffset;
     }
     const double PriorEye = Blend.Weight(), PriorOptical = Raise.Weight();
-    const double EyeWeight = Blend.Advance(First || Raised,Dt,SwitchSeconds,Snap);
+    const bool Entering = First || Raised;
+    const FRotator PreviousOrbit = Orbit;
+    const double EyeDt = Entering ? FreeGaze::AlignToEye(Orbit.Yaw,Orbit.Pitch,Blend,
+        Dt,SwitchSeconds,RecenterRate,Snap) : Dt;
+    const double EyeWeight = Blend.Advance(Entering,EyeDt,SwitchSeconds,Snap);
     const double OpticalWeight = FreeGaze::AdvanceOptics(Raise,Blend,Raised,Dt,SwitchSeconds,Snap);
-    if (!bHeld || Raised || First)
+    if (!Entering && !bHeld)
     {
         Orbit.Yaw = Snap ? 0. : FreeGaze::ReturnAngle(Orbit.Yaw,Dt,RecenterRate);
         Orbit.Pitch = Snap ? 0. : FreeGaze::ReturnAngle(Orbit.Pitch,Dt,RecenterRate);
@@ -716,7 +720,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
 
     const FGazeView Before = Last;
     Last = {View.Location, Aim, View.FOV, GFrameCounter, Length < Wanted-.01};
-    bReady = Raised && !Last.bObstructed && OpticalWeight==1. && EyeWeight==1. && Exchange.Weight()==1.;
+    bReady = Raised && Orbit.IsZero() && !Last.bObstructed && OpticalWeight==1. && EyeWeight==1. && Exchange.Weight()==1.;
     Intent = {};
     Intent.Current = Intent.Predicted = Last;
     Intent.Destination = First || Raised ? RigEye+(Raised ? Aim.RotateVector(Optics.EyeOffset) : Personal) :
@@ -739,8 +743,22 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         // either one. Do not extrapolate an obstruction correction through a wall.
         auto FutureEye = Blend;
         auto FutureOptics = Raise;
-        const double NextEye = FutureEye.Advance(First || Raised,Horizon,SwitchSeconds,Snap);
+        FRotator PreviewOrbit = Orbit;
+        const double EyeHorizon = Entering ? FreeGaze::AlignToEye(PreviewOrbit.Yaw,PreviewOrbit.Pitch,
+            FutureEye,Horizon,SwitchSeconds,RecenterRate,Snap) : Horizon;
+        const double NextEye = FutureEye.Advance(Entering,EyeHorizon,SwitchSeconds,Snap);
         const double NextOptical = FreeGaze::AdvanceOptics(FutureOptics,FutureEye,Raised,Horizon,SwitchSeconds,Snap);
+        if (Entering && !PreviousOrbit.IsZero())
+        {
+            // Separate the finite turn from continuing look input. Otherwise
+            // the last few degrees of braking predict a turn past the subject.
+            const FRotator Input = (Turn-(Orbit-PreviousOrbit)).GetNormalized();
+            const FVector2D AutoTurn(PreviewOrbit.Yaw-Orbit.Yaw,PreviewOrbit.Pitch-Orbit.Pitch);
+            const FVector2D Change = (FVector2D(Input.Yaw,Input.Pitch)*(Horizon/Dt)+AutoTurn)
+                .GetClampedToMaxSize(360.*Horizon);
+            Intent.Predicted.Rotation.Yaw = Aim.Yaw+Change.X;
+            Intent.Predicted.Rotation.Pitch = FMath::Clamp(Aim.Pitch+Change.Y,-89.9,89.9);
+        }
         FVector FutureLensVector = LensVector;
         float FutureFov = RenderedOptics.HorizontalFov;
         if (Exchanging)

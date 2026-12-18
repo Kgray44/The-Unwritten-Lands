@@ -8,6 +8,80 @@ using namespace FreeGaze;
 
 int main()
 {
+    // Turning from free look into V / a lens must not leave automatic
+    // motion after the body or optics reach the eye. Sample independent
+    // and diagonal turns, both signs, instant, variable frames and hitches.
+    {
+        int Cases=0;
+        double Peak=0.;
+        for (int Hz : {24,30,60,90,120,165,0,-1})
+        for (double Rate : {0.,.1,10.,14.,80.})
+        for (double Seconds : {0.,.1,.4,.5,1.})
+        for (double StartYaw : {-178.,-90.,-5.,0.,37.8,135.,180.})
+        for (double StartPitch : {-155.,0.,75.})
+        for (bool Reverse : {false,true})
+        {
+            FBlend Eye, Lens;
+            if (Reverse)
+            {
+                Eye.Advance(true,.12,.4,false);
+                Eye.Advance(false,.04,.4,false);
+            }
+            const double Initial=std::hypot(StartYaw,StartPitch);
+            double Yaw=StartYaw, Pitch=StartPitch, Time=0.;
+            int I=0;
+            while (Time<1.25 && Lens.Weight()<1.)
+            {
+                constexpr double Mixed[]={.007,.011,.026,.016,.009,.033};
+                const double Dt=Hz>0 ? 1./Hz : Hz==0 ? Mixed[I%6] : I==3 ? .14 : .016;
+                const double Prior=std::hypot(Yaw,Pitch), Before=Eye.Weight();
+                const double Step=AlignToEye(Yaw,Pitch,Eye,Dt,Seconds,Rate,false);
+                assert(Step>=0. && Step<=Dt);
+                const double W=Eye.Advance(true,Step,Seconds,false);
+                const double L=AdvanceOptics(Lens,Eye,true,Dt,Seconds,false);
+                Time+=Dt;
+                ++I;
+                const double Arc=std::hypot(Yaw,Pitch);
+                assert(Arc<=Prior+1.e-8 && Yaw*StartYaw>=0. && Pitch*StartPitch>=0.);
+                assert(std::abs(Yaw*StartPitch-Pitch*StartYaw)<1.e-7);
+                assert(W>=Before-1.e-8 && L<=W);
+                if (W==1. || L==1.) assert(Arc==0.);
+                if (Rate==0. || Seconds==0.) assert(Arc==0.);
+                else
+                {
+                    const double Speed=(Prior-Arc)/Dt;
+                    assert(Speed<=330.+1.e-6);
+                    Peak=std::max(Peak,Speed);
+                    // Check against an independent expression for the
+                    // unbraked segment and the constant braking segment.
+                    const double Braking=std::max(6.,Rate);
+                    const double Knee=330./Braking;
+                    const double Cruise=std::max(0.,(Initial-Knee)/330.);
+                    const double Edge=std::min(Initial,Knee);
+                    const double Brake=std::max(0.,std::sqrt(Edge)-
+                        .5*std::sqrt(330.*Braking)*std::max(0.,Time-Cruise));
+                    const double Expected=Time<Cruise ? Initial-330.*Time : Brake*Brake;
+                    assert(std::abs(Arc-Expected)<1.e-6);
+                    if (!Reverse && W==1.)
+                    {
+                        const double Total=std::max(Seconds,Cruise+2.*std::sqrt(Edge/(330.*Braking)));
+                        assert(Time>=Total-1.e-6 && Time<=Total+Dt+1.e-6);
+                    }
+                }
+            }
+            assert(Yaw==0. && Pitch==0. && Eye.Weight()==1. && Lens.Weight()==1.);
+            ++Cases;
+        }
+        FBlend Eye;
+        double Yaw=178., Pitch=0.;
+        assert(AlignToEye(Yaw,Pitch,Eye,0.,.4,14.,false)==0. && Yaw==178.);
+        assert(AlignToEye(Yaw,Pitch,Eye,.01,.4,14.,true)==.01 && Yaw==0.);
+        Yaw=178.;
+        AlignToEye(Yaw,Pitch,Eye,.6,.4,14.,false);
+        assert(Yaw==0.);
+        std::printf("Orbit handoff %d cases, max %.3f deg/s, 088 residual at 400ms %.3f deg\n",
+                    Cases,Peak,ReturnAngle(178.,.4));
+    }
     for (double Reach : {0.,10.,14.,30.,32.})
     {
         double Last=0.;
