@@ -231,7 +231,7 @@ void Designs()
     }
     for (int I=0;I<8;++I) Add(L,Kind::Brake,-180.+I*48.,20,35.);
     const auto Full=Encode(L,M);
-    CHECK(Full.size()==RecordDetail::Maximum);
+    CHECK(Full.size()==RecordDetail::MechanicalMax);
     CHECK(Load(Full,Owner,Site,Next,Loaded,Rebuilt) && Encode(Next,Loaded)==Full);
     CHECK(Next.Count==MaxParts && Next.Routes==MaxRoutes);
     std::printf("Capacity %d parts, %d loops, %zu bytes\n",Next.Count,Next.Routes,Full.size());

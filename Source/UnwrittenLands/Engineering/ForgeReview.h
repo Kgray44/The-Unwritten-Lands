@@ -30,10 +30,13 @@ inline void FStation::Review(APlayerController& PC)
         const double Error=M.Balance(C.Network);
         OK=OK && std::abs(Error)<1.e-7 && M.HeatJ>=-1.e-7;
         Failed|=!OK;
-        UE_LOG(LogTemp,Display,TEXT("INGENUITY FORGE %s ok=%d parts=%d snap=%d state=%s hits=%d overlap_cm=%.6f force_N=%.6f omega=%.8f ratio=%.6f light_W=%.9f source_J=%.9f heat_J=%.9f light_J=%.9f kinetic_J=%.9f balance_J=%.11f loops=%d links=%d path_cm=%.6f slack_cm=%.6f"),
+        double Metres=0.;
+        for (int I=0;I<C.Built.Wires;++I) Metres+=C.Built.LengthM(C.Built.Cables[I]);
+        UE_LOG(LogTemp,Display,TEXT("INGENUITY FORGE %s ok=%d parts=%d snap=%d state=%s hits=%d overlap_cm=%.6f force_N=%.6f omega=%.8f ratio=%.6f light_W=%.9f source_J=%.9f heat_J=%.9f light_J=%.9f kinetic_J=%.9f balance_J=%.11f loops=%d links=%d path_cm=%.6f slack_cm=%.6f wires=%d length_m=%.8f current_A=%.9f switch_on=%d"),
             NameText,int(OK),C.Built.Count,int(C.Magnet),StatusLabel(C.Signal),C.Hits,D.Overlap,D.ForceN,
             M.Omega,C.Network.Ratios[Output],M.OutputW,M.InputJ,M.HeatJ,M.LightJ,M.Kinetic(C.Network),Error,
-            C.Built.Routes,T.Links,T.Length,T.SlackCm);
+            C.Built.Routes,T.Links,T.Length,T.SlackCm,C.Built.Wires,Metres,
+            C.Network.Amps[Output]*M.Omega,int(C.Built.Count>8 && C.Built.Parts[8].Closed));
         Shot(FString::Printf(TEXT("Forge-%s.png"),NameText));
     };
     if (Restart)
@@ -148,10 +151,29 @@ inline void FStation::Review(APlayerController& PC)
         if (At==437) Capture(Chain ? TEXT("Unlinked") : TEXT("Unbelted"),C.Power.Turning &&
             C.Network.Ratios[4]==0. && C.Power.OutputW==0. && C.Built.Routes==0,4);
     }
-    if (Frame>=40 && Frame<=2200 && Frame%2==0 &&
+    // Reuse the belt that the player just removed. Fit the switch above
+    // its alternator and the lamp to its right. Land each lead by hand.
+    if (Frame==2202) {Tap(EKeys::SpaceBar); Tap(EKeys::U);}
+    if (Frame==2210) {Tap(EKeys::Period); Tap(EKeys::Up,7); Tap(EKeys::Enter);}
+    if (Frame==2222) {Tap(EKeys::Comma); Tap(EKeys::Right,8); Tap(EKeys::Enter);}
+    if (Frame==2234) {Tap(EKeys::Tab,8); Tap(EKeys::LeftBracket); Tap(EKeys::B); Tap(EKeys::Tab);}
+    if (Frame==2243) Capture(TEXT("Copper"),C.Built.Wires==0 && C.CanLand && C.Lead.A && C.Active==8,7);
+    if (Frame==2250) {Tap(EKeys::Enter); Tap(EKeys::RightBracket); Tap(EKeys::B); Tap(EKeys::Tab); Tap(EKeys::LeftBracket);}
+    if (Frame==2262) {Tap(EKeys::Enter); Tap(EKeys::RightBracket); Tap(EKeys::B); Tap(EKeys::Tab);}
+    if (Frame==2274) {Tap(EKeys::Enter); Tap(EKeys::Tab); Tap(EKeys::R);}
+    if (Frame==2335) Capture(TEXT("Open"),C.Built.Wires==3 && C.Active==8 && C.Power.Turning &&
+        C.Network.Plugged[7] && C.Power.OutputW==0.,7);
+    if (Frame==2340) Tap(EKeys::Slash);
+    if (Frame==2400) Tap(EKeys::Tab);
+    if (Frame==2421) Capture(TEXT("Lit"),C.Active==9 && C.Built.Parts[8].Closed && C.Power.Turning &&
+        C.Network.Lamps[9]>0. && C.Network.Lamps[7]==0. && C.Power.OutputW>0.,7);
+    if (Frame==2430) {Tap(EKeys::RightBracket); Tap(EKeys::N); Tap(EKeys::R);}
+    if (Frame==2455) Capture(TEXT("LooseEnd"),C.Built.Wires==2 && C.Power.Turning &&
+        C.Network.Plugged[7] && C.Power.OutputW==0.,7);
+    if (Frame>=40 && Frame<=2460 && Frame%2==0 &&
         FParse::Param(FCommandLine::Get(),TEXT("IngenuityMotion")))
         Shot(FString::Printf(TEXT("ForgeSeq-%04d.png"),Frame));
-    if (Frame==2220)
+    if (Frame==2480)
     {
         UE_LOG(LogTemp,Display,TEXT("INGENUITY FORGE route %s"),Failed ? TEXT("FAIL") : TEXT("PASS"));
         FPlatformMisc::RequestExitWithStatus(false,Failed ? 1 : 0);

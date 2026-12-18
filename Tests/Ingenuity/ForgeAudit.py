@@ -17,15 +17,17 @@ import zlib
 
 
 BUILD = ("Pinion Phase Aligned Mesh Partial Blocked Clear Contacts Unsupported Turning "
-         "Disconnected Restored Resumed Compound Links Slack Chain Unlinked Wrap Belt Unbelted").split()
+         "Disconnected Restored Resumed Compound Links Slack Chain Unlinked Wrap Belt Unbelted "
+         "Copper Open Lit LooseEnd").split()
+WIRING = BUILD[-4:]
 RESTART = ["Restart", "Continued"]
 FIELDS = ("ok parts snap state hits overlap_cm force_N omega ratio light_W source_J heat_J light_J "
-          "kinetic_J balance_J loops links path_cm slack_cm").split()
+          "kinetic_J balance_J loops links path_cm slack_cm wires length_m current_A switch_on").split()
 # Native log precision in decimal places.
 COMPARE = {"omega": ("omegaRadS", 8), "light_W": ("outputW", 9), "source_J": ("inputJ", 9),
            "heat_J": ("heatJ", 9), "light_J": ("lightJ", 9), "kinetic_J": ("kineticJ", 9),
            "balance_J": ("residualJ", 11)}
-SEQUENCE = [f"ForgeSeq-{i:04d}" for i in range(40, 2201, 2)]
+SEQUENCE = [f"ForgeSeq-{i:04d}" for i in range(40, 2461, 2)]
 
 
 class Invalid(Exception):
@@ -100,6 +102,21 @@ def route(text, root, restart, motion):
         residual = r["source_J"] - r["heat_J"] - r["kinetic_J"] - r["light_J"]
         require(abs(r["balance_J"]) < 1e-7 and abs(residual - r["balance_J"]) < 2.1e-9, "energy balance")
         count = 1 if name in BUILD[:7] else {"Contacts": 3, "Unsupported": 6, "Compound": 13}.get(name, 8)
+        if name in WIRING:
+            index = WIRING.index(name)
+            require(r["parts"] == 10 and r["loops"] == 1 and r["ratio"] == .5 and
+                    r["wires"] == [0, 3, 3, 2][index] and r["switch_on"] == int(index >= 2),
+                    "installed wiring")
+            require((r["omega"] > 0) == (index != 0) and (r["light_W"] > 0) == (index == 2) and
+                    (r["current_A"] > 0) == (index == 2), "open or loaded armature")
+            if name == "Lit":
+                # Three front-plane leads, 24 cm and 84 cm risers.
+                length = (2 * (24 + 84) + 2 * 84 + 70 + 64 + math.hypot(80, 70)) / 100
+                require(abs(r["length_m"] - length) < 1e-7 and
+                        abs(r["current_A"] * (12.52 + .02 * length) - 1.5 * r["omega"]) < 2e-7,
+                        "terminal resistance or speed")
+                require(abs(12*r["current_A"]**2 - r["light_W"]) < .05, "midpoint lamp power")
+            continue
         require(r["parts"] == count and r["loops"] == int(name in ("Chain", "Belt")), "layout")
         ratio = {"Compound": .25, "Chain": .5, "Belt": .5}.get(name, -.5 if name in
                  ("Turning", "Restored", "Resumed", "Restart", "Continued") else 0.)
@@ -254,7 +271,7 @@ def profile(root, restart, clip, reader):
         sequence = hashlib.sha256()
         for name in SEQUENCE:
             sequence.update(bytes.fromhex(png(shots/(name+".png"))))
-        result["motion"] = dict(frame_range=[40, 2200, 2], simulation_hz=60, frames=len(SEQUENCE),
+        result["motion"] = dict(frame_range=[40, 2460, 2], simulation_hz=60, frames=len(SEQUENCE),
                                 ordered_png_hashes_sha256=sequence.hexdigest(), local_clip_sha256=clip_info(clip))
     require(result["log_sha256"] == digest(log), "log changed during audit")
     return result

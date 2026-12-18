@@ -4,6 +4,7 @@
 #include "ForgeArt.h"
 #include "ForgeLoopArt.h"
 #include "ForgeRecord.h"
+#include "ForgeWiringArt.h"
 #include "Camera/CameraActor.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -22,9 +23,9 @@
 namespace Ingenuity::Forge
 {
 inline FVector World(Vec V) {return FVector(V.X,V.Y,V.Z);}
-inline FQuat Rotation(const Part& P)
+inline FQuat HousingRotation(const Part& P)
 {
-    return FQuat(FVector::UpVector,P.Yaw)*FQuat(FVector::RightVector,P.Tilt)*FQuat(FVector::ForwardVector,P.Spin);
+    return FQuat(FVector::UpVector,P.Yaw)*FQuat(FVector::RightVector,P.Tilt);
 }
 inline FString Words(const char* Label) {return FString(UTF8_TO_TCHAR(Label));}
 inline FLinearColor StatusColor(State S)
@@ -57,6 +58,7 @@ struct FStation
     struct FModel
     {
         UProceduralMeshComponent* Solid=nullptr;
+        UProceduralMeshComponent* Housing=nullptr;
         UPointLightComponent* Glow=nullptr;
         UStaticMeshComponent* Bulb=nullptr;
         UMaterialInstanceDynamic* Glass=nullptr;
@@ -64,6 +66,7 @@ struct FStation
         void Clear()
         {
             if (Solid) Solid->DestroyComponent();
+            if (Housing) Housing->DestroyComponent();
             if (Glow) Glow->DestroyComponent();
             if (Bulb) Bulb->DestroyComponent();
             *this=FModel{};
@@ -71,7 +74,8 @@ struct FStation
     };
     FModel Bodies[MaxParts+1];
     FLoopArt Paths[MaxRoutes+1];
-    std::uint32_t Shown=0;
+    TWeakObjectPtr<UProceduralMeshComponent> Leads[MaxWires+1];
+    std::uint32_t Shown=0,MovingId=0;
     std::vector<uint8> Stored;
     static constexpr uint32 OwnerId=0x49474633,SiteId=0x42454433;
     bool Follow=false,Dirty=false;
@@ -135,76 +139,125 @@ struct FStation
         View(PC);
         return true;
     }
-    void PartView(FModel& Model,const Part& P,bool Ghost,double Watts)
+    void PartView(FModel& Model,const Part& P,bool Ghost,double Watts,bool Show=true)
     {
         const auto& Old=Model.Shape;
         if (!Model.Solid || Old.Type!=P.Type || Old.Teeth.Count!=P.Teeth.Count ||
-            Old.Radius!=P.Radius || Old.Length!=P.Length)
+            Old.Radius!=P.Radius || Old.Length!=P.Length || Old.Closed!=P.Closed)
         {
             Model.Clear();
-            Millwright::FJoinery Geometry;
-            DrawPart(Geometry,P);
-            if (Ghost)
-                for (auto& Color:Geometry.Colors)
-                {
-                    Color.R=.14f+.44f*Color.R;
-                    Color.G=.39f+.40f*Color.G;
-                    Color.B=.43f+.35f*Color.B;
-                }
-            Model.Solid=Geometry.FinishOn(Root,Finish);
+            auto Mount=[&](Millwright::FJoinery& Geometry)
+            {
+                if (Ghost)
+                    for (auto& Color:Geometry.Colors)
+                    {
+                        Color.R=.14f+.44f*Color.R;
+                        Color.G=.39f+.40f*Color.G;
+                        Color.B=.43f+.35f*Color.B;
+                    }
+                return Geometry.FinishOn(Root,Finish);
+            };
+            Millwright::FJoinery Body;
+            if (P.PlateDevice())
+            {
+                DrawDevice(Body,P,P.Closed);
+                DrawPosts(Body);
+            }
+            else DrawPart(Body,P);
+            Model.Solid=Mount(Body);
             Model.Shape=P;
-            if (!Ghost && P.Type==Kind::Generator)
+            if (P.Type==Kind::Generator)
+            {
+                Millwright::FJoinery Bracket;
+                DrawPosts(Bracket);
+                DrawPilotBridge(Bracket);
+                Model.Housing=Mount(Bracket);
+            }
+            if (P.Type==Kind::Generator || P.Type==Kind::Lamp)
             {
                 auto* Lamp=NewObject<UStaticMeshComponent>(Root->GetOwner());
                 Lamp->SetupAttachment(Root);
                 Lamp->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere")));
-                Lamp->SetRelativeScale3D(FVector(.11));
+                Lamp->SetRelativeScale3D(FVector(P.Type==Kind::Lamp ? .11 : .054));
                 Lamp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
                 Lamp->SetCanEverAffectNavigation(false);
                 Lamp->RegisterComponent();
                 Model.Bulb=Lamp;
-                Model.Glass=Lamp->CreateDynamicMaterialInstance(0,LoadObject<UMaterialInterface>(nullptr,
+            }
+            if (Model.Bulb && !Ghost)
+            {
+                Model.Glass=Model.Bulb->CreateDynamicMaterialInstance(0,LoadObject<UMaterialInterface>(nullptr,
                     TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial")));
                 auto* Light=NewObject<UPointLightComponent>(Root->GetOwner());
                 Light->SetupAttachment(Root);
                 Light->SetAttenuationRadius(95.f);
                 Light->SetCastShadows(false);
                 Light->SetLightColor(FLinearColor(1.f,.51f,.16f));
+                Light->SetVisibility(false);
                 Light->RegisterComponent();
                 Model.Glow=Light;
             }
         }
-        Model.Solid->SetRelativeLocationAndRotation(World(P.Pos),Rotation(P));
-        if (Model.Glow)
+        // Part::Post() uses the housing frame. Spin rotates only the rotor.
+        const FVector Centre=World(P.Pos);
+        const FQuat Fixed=HousingRotation(P);
+        Model.Solid->SetRelativeLocationAndRotation(Centre,
+            P.PlateDevice() ? Fixed : Fixed*FQuat(FVector::ForwardVector,P.Spin));
+        Model.Solid->SetVisibility(Show);
+        if (Model.Housing)
         {
-            // Front-mounted telltale aligned with the shaft, in the rotor housing.
-            const FVector Lamp=World(P.Pos-P.Axis()*12.);
-            Model.Glow->SetRelativeLocation(Lamp);
+            Model.Housing->SetRelativeLocationAndRotation(Centre,Fixed);
+            Model.Housing->SetVisibility(Show);
+        }
+        if (Model.Bulb)
+        {
+            const FVector Lamp=Centre+Fixed.RotateVector(P.Type==Kind::Lamp ? FVector(-4.,0.,0.) : PilotCentre);
             Model.Bulb->SetRelativeLocation(Lamp);
+            Model.Bulb->SetVisibility(Show);
+            if (!Model.Glow) return;
+            Model.Glow->SetRelativeLocation(Lamp);
             Model.Glow->SetIntensity(float(Watts*28.));
             const float Bright=float(Watts*60.);
             if (Model.Glass) Model.Glass->SetVectorParameterValue(TEXT("Color"),FLinearColor(Bright,.53f*Bright,.15f*Bright));
-            Model.Glow->SetVisibility(Watts>0.);
+            Model.Glow->SetVisibility(Show && Watts>0.);
         }
+    }
+    void LeadView(int Slot,const Wire* W)
+    {
+        auto& Mesh=Leads[Slot];
+        if (auto* Previous=Mesh.Get()) Previous->DestroyComponent();
+        Mesh.Reset();
+        if (!W) return;
+        const auto& L=C.Built;
+        const int A=L.Index(W->A),B=L.Index(W->B);
+        if (A<0 || B<0) return;
+        const auto& Start=L.Parts[A];
+        const auto& End=L.Parts[B];
+        WireDetail::Lead Route;
+        if (!Route.Set(Start,End,*W)) return;
+        // Colour identifies the generator post (or starting post away
+        // from a generator). Only actual lamp power drives illumination.
+        const bool Positive=End.Type==Kind::Generator && Start.Type!=Kind::Generator ? !W->To : !W->From;
+        Millwright::FJoinery Jacket;
+        DrawLead(Jacket,Route.P[1],Route.P[4],Slot==MaxWires,Positive);
+        if (!Jacket.Points.IsEmpty()) Mesh=Jacket.FinishOn(Root,Finish);
     }
     void Present()
     {
         const auto& L=C.Built;
         const bool Changed=Shown!=C.Revision;
+        const auto Held=C.Holding ? C.Ghost.Id : 0u;
         for(int I=0;I<L.Count;++I)
         {
             auto& Model=Bodies[I];
             const auto& P=L.Parts[I];
-            const double Rate=C.Network.Ratios[I];
-            const double Share=C.Network.Generator>0. ? .68*Rate*Rate/C.Network.Generator : 0.;
-            PartView(Model,P,false,C.Power.OutputW*Share);
-            const bool Show=!C.Holding || C.Ghost.Id!=P.Id;
-            Model.Solid->SetVisibility(Show);
-            if (Model.Bulb) Model.Bulb->SetVisibility(Show);
+            const double Share=C.Network.Generator>0. ? C.Network.Lamps[I]/C.Network.Generator : 0.;
+            PartView(Model,P,false,C.Power.OutputW*Share,Held!=P.Id);
         }
         if (Changed)
         {
             for(int I=L.Count;I<MaxParts;++I) Bodies[I].Clear();
+            for(int I=0;I<MaxWires;++I) LeadView(I,I<L.Wires ? &L.Cables[I] : nullptr);
             for(int R=0;R<MaxRoutes;++R)
             {
                 Paths[R].Clear();
@@ -215,6 +268,13 @@ struct FStation
                 Paths[R].Build(Root,Finish,C.Network.Tracks[R],P.Pos.X,P.Type==Kind::Sprocket);
             }
             Shown=C.Revision;
+        }
+        if (Changed || Held!=MovingId)
+        {
+            for (int I=0;I<L.Wires;++I)
+                if (auto* Mesh=Leads[I].Get())
+                    Mesh->SetVisibility(Held!=L.Cables[I].A && Held!=L.Cables[I].B);
+            MovingId=Held;
         }
         for(int R=0;R<L.Routes;++R)
             if (C.Network.Tracks[R].Valid)
@@ -228,6 +288,9 @@ struct FStation
     }
     void PreviewPath()
     {
+        const bool Ready=!C.Holding && C.Lead.A && C.CanLand && C.WireRevision==C.Revision &&
+            C.Lead.B==C.Focus() && C.Lead.To==C.Pin;
+        LeadView(MaxWires,Ready ? &C.Lead : nullptr);
         auto& Model=Paths[MaxRoutes];
         Model.Clear();
         if (C.Draft.Count>=2 && C.Preview.Valid)

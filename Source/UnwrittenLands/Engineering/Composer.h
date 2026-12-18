@@ -13,6 +13,11 @@ struct Composer
     int Past=0,Future=0,Active=-1,Target=0;
     Part Raw{},Ghost{};
     Loop Draft{};
+    Wire Lead{};
+    int Pin=0;
+    bool CanLand=false;
+    std::array<std::array<bool,2>,MaxParts> WireChoices{};
+    std::uint32_t WireRevision=0;
     Track Preview{};
     Vec Cursor{0.,-60.,140.};
     bool Holding=false,Detail=false,Magnet=false,Grid=false,Angular=false,Fine=false,Local=false,Surface=false;
@@ -43,7 +48,7 @@ struct Composer
         auto Probe=P;
         if (!Probe.Id) Probe.Id=Built.Next;
         if (!Probe.Fits()) { Signal=State::Block; Note="Outside the jig"; }
-        else if (Holding && !Built.RoutesClear(P)) { Signal=State::Block; Note="Check belt or chain clearance"; }
+        else if (Holding && !Built.RoutesClear(P)) { Signal=State::Block; Note="Check wire, belt or chain clearance"; }
         Blocked=Signal==State::Block;
     }
     void PlacePreview()
@@ -111,29 +116,64 @@ struct Composer
     void Pick(Kind K)
     {
         Halt();
-        Draft={}; Preview={};
+        Draft={}; Preview={}; Lead={}; Pin=0;
         Holding=true; Target=0;
         Raw=Make(K);
         Raw.Pos.Y=Cursor.Y; Raw.Pos.Z=Cursor.Z;
         PlacePreview();
     }
+    void Contact(int Terminal)
+    {
+        if (Holding || !Focus()) return;
+        Pin=Terminal==1 ? 1 : 0;
+        const auto& P=Built.Parts[Active];
+        CanLand=false;
+        if (!P.Terminal()) {Note="Choose a binding post"; return;}
+        if (!Lead.A) {Note="B   Start lead from selected post";return;}
+        Lead.B=P.Id; Lead.To=Pin;
+        if (WireRevision!=Revision) {Note="Layout changed   Cancel and retry";return;}
+        if (!WireDetail::Accessible(P)) {Note="Seat device against the plate";return;}
+        if (Lead.A==Lead.B && Lead.From==Lead.To) {Note="Pick a different post";return;}
+        int UsedA=0,UsedB=0;
+        for (int I=0;I<Built.Wires;++I)
+        {
+            const auto& W=Built.Cables[I];
+            const bool A=W.Uses(Lead.A,Lead.From), B=W.Uses(Lead.B,Lead.To);
+            if (A && B) {Note="Posts already joined";return;}
+            UsedA+=int(A); UsedB+=int(B);
+        }
+        if (UsedA>=2 || UsedB>=2) {Note="Post full   Remove a lead first";return;}
+        if (Built.Wires>=MaxWires) {Note="Lead limit reached";return;}
+        CanLand=WireChoices[Active][Pin];
+        Note=CanLand ? "Enter   Attach insulated lead" : "Route obstructed   Move a part";
+    }
     void Select(int I)
     {
         if (I>=0 && I<Built.Count)
         {
+            if (Lead.A && !Built.Parts[I].Terminal()) {Note="Choose a generator, switch or lamp";return;}
             Active=I; Cursor=Built.Parts[I].Pos;
             Note=Name(Built.Parts[I].Type);
             Inspect();
+            if (Lead.A) Contact(Pin);
         }
     }
     void Cycle(int D=1)
     {
         if (Holding) { ++Target; PlacePreview(); }
+        else if (Lead.A)
+        {
+            for (int J=1;J<=Built.Count;++J)
+            {
+                const int I=(Active+D*J+Built.Count)%Built.Count;
+                if (Built.Parts[I].Terminal()) { Select(I); break; }
+            }
+        }
         else if (Built.Count) Select((Active+D+Built.Count)%Built.Count);
     }
     void Edit(bool Copy=false)
     {
-        if (Holding || !Focus()) return;
+        if (Holding || Lead.A || !Focus()) return;
         Halt();
         Draft={}; Preview={};
         Raw=Built.Parts[Active];
@@ -160,7 +200,7 @@ struct Composer
     }
     void Cancel()
     {
-        Holding=false; Target=0; Draft={}; Preview={};
+        Holding=false; Target=0; Draft={}; Preview={}; Lead={}; CanLand=false;
         Note="Draft cleared"; Inspect();
     }
     static void Remember(std::array<Layout,16>& History,int& N,const Layout& L)
@@ -178,7 +218,7 @@ struct Composer
         if (Record) { Remember(Undo,Past,Built); Future=0; }
         Next.Next=std::max(Next.Next,Built.Next);
         Built=Next;
-        Holding=false; Draft={}; Preview={};
+        Holding=false; Draft={}; Preview={}; Lead={}; CanLand=false;
         Network.Build(Built);
         Active=-1;
         Select(std::min(I,Built.Count-1));
@@ -188,7 +228,7 @@ struct Composer
     void History(bool Forward)
     {
         auto& N=Forward ? Future : Past;
-        if (N==0 || Holding) { Note="No history available"; return; }
+        if (N==0 || Holding || Lead.A || Draft.Count) { Note="Finish edits or check history"; return; }
         Remember(Forward ? Undo : Redo,Forward ? Past : Future,Built);
         const auto Previous=(Forward ? Redo : Undo)[--N];
         Change(Previous,Previous.Count-1,false);
@@ -197,6 +237,12 @@ struct Composer
     bool Commit()
     {
         auto Copy=Built;
+        if (Lead.A)
+        {
+            Contact(Pin);
+            if (!CanLand || WireRevision!=Revision || !Copy.Connect(Lead)) return false;
+            Change(Copy,Active); Note="Lead attached"; return true;
+        }
         if (Draft.Count)
         {
             if (!Copy.Fit(Draft)) { Note="Check tension and free rims"; return false; }
@@ -210,12 +256,28 @@ struct Composer
     }
     void Remove()
     {
-        if (Holding) {Cancel();return;}
+        if (Holding || Lead.A || Draft.Count) {Cancel();return;}
         auto Copy=Built;
         if (Copy.Remove(Focus())) {Change(Copy,Active); Note="Removed"; }
     }
     void RouteWheel()
     {
+        if (!Holding && Focus() && Built.Parts[Active].Terminal() && !Draft.Count)
+        {
+            if (Lead.A) {Note="Enter to attach, Backspace to cancel";return;}
+            if (!WireDetail::Accessible(Built.Parts[Active])) {Note="Seat device against the plate";return;}
+            Halt();
+            Lead.A=Focus(); Lead.From=Pin; WireRevision=Revision;
+            // Fixed posts do not follow armature spin. Candidate geometry
+            // remains valid until a layout change, which ends the draft.
+            for (int I=0;I<Built.Count;++I)
+                for (int J=0;J<2;++J)
+                    WireChoices[I][J]=Built.Parts[I].Terminal() &&
+                        Built.WireClear({0,Lead.A,Built.Parts[I].Id,Lead.From,J});
+            Contact(Pin);
+            Note="Tab   Next device     [ or ]   Post";
+            return;
+        }
         if (Holding || !Focus() || !Built.Parts[Active].Wheel()) {Note="Select a pulley or sprocket"; return;}
         if (Draft.Count>=6) {Note="Loop has six wheels";return;}
         for(int I=0;I<Draft.Count;++I) if(Draft.Wheel[I]==Focus()) {Note="Already selected";return;}
@@ -226,6 +288,19 @@ struct Composer
     }
     void Tension(int Direction)
     {
+        if (Lead.A || Holding) {Note="Finish the preview first"; return;}
+        if (!Draft.Count && Focus() && Built.Parts[Active].Terminal())
+        {
+            for (int I=Built.Wires-1;I>=0;--I)
+                if (Built.Cables[I].Uses(Focus(),Pin))
+                {
+                    auto Copy=Built;
+                    Copy.Unplug(I); Change(Copy,Active);
+                    Note="Last lead removed from post"; return;
+                }
+            Note="No lead on this post";
+            return;
+        }
         if (!Draft.Count && Focus())
         {
             for(int R=0;R<Built.Routes;++R)
@@ -244,9 +319,29 @@ struct Composer
         Preview=Built.EvaluatePath(Draft);
         Note=Preview.Why;
     }
+    // Switching changes reflected load, never shaft position or stored
+    // kinetic energy. Retain the same speed up to the next solver step.
+    void ThrowSwitch()
+    {
+        if (Holding || Lead.A || Draft.Count || !Focus() || Built.Parts[Active].Type!=Kind::Switch)
+        {Note="Select a fitted switch";return;}
+        auto Next=Built;
+        auto& S=Next.Parts[Active];
+        if (!WireDetail::Accessible(S)) {Note="Seat switch against the plate";return;}
+        S.Closed=!S.Closed;
+        Train Graph;
+        Graph.Build(Next);
+        if (Power.Turning && (!Graph.Valid || Graph.J!=Network.J)) {Note=Graph.Why;return;}
+        Remember(Undo,Past,Built); Future=0;
+        Built=Next; Network=Graph;
+        Power.OutputW=0.;
+        ++Revision;
+        Note=Graph.Tripped ? Graph.CircuitStatus : S.Closed ? "Switch closed" : "Switch open";
+        Inspect();
+    }
     void Turn()
     {
-        if (Holding || Draft.Count) { Note="Fit or cancel first"; return; }
+        if (Holding || Draft.Count || Lead.A) { Note="Fit or cancel first"; return; }
         if (Power.Turning) { Halt(); Note="Braked"; return; }
         if (Network.Build(Built))
         {

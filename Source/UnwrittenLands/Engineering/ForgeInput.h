@@ -5,7 +5,7 @@ namespace Ingenuity::Forge
 {
 inline bool FStation::Record(bool Saving)
 {
-    if (C.Holding || C.Draft.Count) return false;
+    if (C.Holding || C.Draft.Count || C.Lead.A) return false;
     std::vector<uint8> Data;
     if (Saving && !Save(C.Built,C.Power,OwnerId,SiteId,Data)) return false;
     if (Automated)
@@ -108,6 +108,10 @@ inline bool FStation::Key(APlayerController& PC,const FInputKeyEventArgs& Event)
     else if (K==EKeys::Seven) C.Pick(Kind::Brake);
     else if (K==EKeys::Eight) C.Pick(Kind::Sprocket);
     else if (K==EKeys::Nine) C.Pick(Kind::Pulley);
+    else if (K==EKeys::Comma) C.Pick(Kind::Lamp);
+    else if (K==EKeys::Period) C.Pick(Kind::Switch);
+    else if (K==EKeys::Slash) C.ThrowSwitch();
+    else if (K==EKeys::LeftBracket || K==EKeys::RightBracket) C.Contact(K==EKeys::LeftBracket ? 0 : 1);
     else if (K==EKeys::Tab) C.Cycle(Sign);
     else if (K==EKeys::V) C.Edit();
     else if (K==EKeys::D) C.Edit(true);
@@ -141,10 +145,21 @@ inline bool FStation::Key(APlayerController& PC,const FInputKeyEventArgs& Event)
         if (PC.GetMousePosition(MX,MY))
         {
             double Best=1.1;
-            int Pick=-1;
+            int Pick=-1,Post=-1;
             for(int I=0;I<C.Built.Count;++I)
             {
                 const auto& P=C.Built.Parts[I];
+                if (C.Lead.A && !P.Terminal()) continue;
+                if (P.Terminal())
+                {
+                    for (int End=0;End<2;++End)
+                    {
+                        FVector2D Screen;
+                        if (!PC.ProjectWorldLocationToScreen(World(P.Post(End)),Screen)) continue;
+                        const double D=(FVector2D(MX,MY)-Screen).Size();
+                        if (D<10. && D/10.-1.<Best) {Best=D/10.-1.; Pick=I; Post=End;}
+                    }
+                }
                 FVector2D Centre,Edge;
                 if (!PC.ProjectWorldLocationToScreen(World(P.Pos),Centre) ||
                     !PC.ProjectWorldLocationToScreen(World(P.Pos)+FVector(0,P.Outside(),0),Edge)) continue;
@@ -152,6 +167,7 @@ inline bool FStation::Key(APlayerController& PC,const FInputKeyEventArgs& Event)
                 if (D<Best) { Best=D; Pick=I; }
             }
             C.Select(Pick);
+            if (Post>=0) C.Contact(Post);
         }
     }
     else Handled=false;

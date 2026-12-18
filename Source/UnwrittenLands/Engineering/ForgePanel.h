@@ -84,6 +84,24 @@ inline void FStation::Draw(AHUD& Panel,UCanvas& Canvas) const
             for (int K=0;K<Choices;++K)
                 if (C.CandidateIds[K]==B.Id) Choice=K+1;
             if (R.Status==State::None && !Choice) continue;
+            // Outline every counterpart before confirmation. Several
+            // components may share a shaft centre but differ in radius.
+            if (C.Holding)
+            {
+                const auto Color=R.Status==State::None ? Brass : StatusColor(R.Status);
+                for (int J=0;J<32;++J)
+                {
+                    if (R.Status==State::Near && J%2==0) continue;
+                    auto Edge=[&](int N)
+                    {
+                        const double A=Tau*N/32.;
+                        return Screen(B.Pos-B.Axis()*(B.Length*.5)+
+                            (B.Side()*std::cos(A)+B.Up()*std::sin(A))*B.Outside());
+                    };
+                    const auto A=Edge(J),Z=Edge(J+1);
+                    Stroke(float(A.X),float(A.Y),float(Z.X),float(Z.Y),Color,1.4f);
+                }
+            }
             // Mark a gear pair on the pitch line, a shaft joint at the
             // collar face, and an alternate snap on the offered part.
             const Vec Delta=B.Pos-P.Pos;
@@ -159,6 +177,30 @@ inline void FStation::Draw(AHUD& Panel,UCanvas& Canvas) const
         }
     }
 
+    const bool Electrical=Pick && Pick->Terminal() && !C.Holding;
+    if (Electrical || C.Lead.A)
+    {
+        for (int I=0;I<L.Count;++I)
+        {
+            const auto& Device=L.Parts[I];
+            if (!Device.Terminal() || (!C.Lead.A && I!=C.Active)) continue;
+            for (int J=0;J<2;++J)
+            {
+                const auto Q=Panel.Project(World(Device.Post(J)))/double(Scale);
+                const float X=float(Q.X),Y=float(Q.Y);
+                const bool Selected=C.Active==I && C.Pin==J;
+                const bool Anchor=C.Lead.A==Device.Id && C.Lead.From==J;
+                const bool Ready=!C.Lead.A || Anchor || C.WireChoices[I][J];
+                const auto Tint=Anchor ? Brass : !Ready ? StatusColor(State::Block) :
+                    Selected ? Paper : StatusColor(State::Good);
+                if (Selected || Anchor) Box(X-9,Y-9,18,18,Tint);
+                Box(X-7,Y-7,14,14,Ink);
+                Stroke(X-4,Y,X+4,Y,Tint,2);
+                if (!J) Stroke(X,Y-4,X,Y+4,Tint,2);
+                if (!Ready) Stroke(X-6,Y-6,X+6,Y+6,Tint,1.6f);
+            }
+        }
+    }
     Box(Left-3,Top+3,360,700,Shadow);
     Box(Left,Top,354,700,Ink);
     Box(Left,Top,354,2,Brass);
@@ -182,13 +224,14 @@ inline void FStation::Draw(AHUD& Panel,UCanvas& Canvas) const
         TEXT("Flywheel"),TEXT("Brake"),TEXT("Sprocket"),TEXT("Pulley")};
     for (int I=0;I<9;++I)
     {
-        const float X=Left+17+108*float(I%3),Y=Top+52+23*float(I/3);
+        const float X=Left+17+108*float(I%3),Y=Top+44+20*float(I/3);
         const bool Selected=Pick && Pick->Type==Keys[I];
         Box(X,Y,18,18,Selected ? Brass : Slate);
         Print(X+5,Y+1,10,16,FString::FromInt(I+1),Selected ? Ink : Brass);
         Print(X+24,Y+1,80,16,Names[I],Selected ? Brass : Paper);
     }
 
+    Row(105,TEXT(",   Lamp              .   Switch              /   Toggle switch"),Jade,15);
     Box(Left+9,Top+128,336,148,Slate);
     Box(Left+9,Top+128,2,148,Signal);
     if (Pick)
@@ -203,6 +246,8 @@ inline void FStation::Draw(AHUD& Panel,UCanvas& Canvas) const
                 P.Teeth.Count,P.Teeth.Module,P.Radius),Brass);
         else if (P.Type==Kind::Sprocket)
             Row(162,FString::Printf(TEXT("%d teeth    Pitch 4 cm    Radius %.2f cm"),P.Teeth.Count,P.Radius),Brass);
+        else if (P.Type==Kind::Switch) Row(162,P.Closed ? TEXT("Closed     /   Open switch") : TEXT("Open     /   Close switch"),Brass);
+        else if (P.Type==Kind::Lamp) Row(162,TEXT("12 ohm lamp    Seat at X +33 cm"),Brass);
         else Row(162,FString::Printf(TEXT("Radius %.1f cm    Length %.1f cm"),P.Radius,P.Length),Brass);
         Row(181,FString::Printf(TEXT("X %+.1f      Y %+.1f      Z %+.1f cm"),P.Pos.X,P.Pos.Y,P.Pos.Z),Paper);
         Row(200,FString::Printf(TEXT("Spin %.1f      Tilt %.1f      Yaw %.1f deg"),
@@ -248,7 +293,45 @@ inline void FStation::Draw(AHUD& Panel,UCanvas& Canvas) const
             for (int K=0;K<L.Paths[R].Count;++K)
                 if (L.Paths[R].Wheel[K]==C.Focus()) { Path=&L.Paths[R]; RouteData=&Drive.Tracks[R]; }
     Box(Left+9,Top+376,336,64,Slate);
-    if (Path && RouteData)
+    if (Electrical)
+    {
+        const auto& P=L.Parts[C.Active];
+        const TCHAR* Mark=C.Pin ? TEXT("-") : TEXT("+");
+        if (C.Lead.A)
+        {
+            const double Metres=L.LengthM(C.Lead);
+            Row(379,FString::Printf(TEXT("Lead    #%u %s    to    #%u %s"),C.Lead.A,C.Lead.From ? TEXT("-") : TEXT("+"),
+                C.Lead.B,Mark),C.CanLand ? Jade : Brass);
+            Row(398,C.CanLand ? FString::Printf(TEXT("%.2f m    %.3f ohm    insulated"),Metres,Metres*Copper::LeadOhmPerM) :
+                FString(TEXT("BLOCK     Choose a clear post")),C.CanLand ? Paper : StatusColor(State::Block));
+            Row(417,TEXT("Tab   Device     [ / ]   Post     Enter   Attach"),Mist,15);
+        }
+        else
+        {
+            int Last=-1;
+            for (int W=0;W<L.Wires;++W) if (L.Cables[W].Uses(P.Id,C.Pin)) Last=W;
+            const FString LastWire=Last<0 ? FString(TEXT("Empty")) :
+                FString::Printf(TEXT("Lead #%u    %.2f m"),L.Cables[Last].Id,L.LengthM(L.Cables[Last]));
+            Row(379,FString::Printf(TEXT("Post %s      %s     %d wires"),Mark,*LastWire,L.Wires),Jade);
+            Row(398,TEXT("[ / ]   Post      B   Route wire      N   Remove"),Mist,15);
+            if (P.Type==Kind::Generator && !Drive.Plugged[C.Active])
+                Row(417,TEXT("Unwired   Built-in test light"),Paper);
+            else if (P.Type==Kind::Generator)
+            {
+                const double A=Drive.Amps[C.Active]*Run.Omega;
+                const double V=Copper::EmfPerRadS*std::abs(Drive.Ratios[C.Active])*Run.Omega-A*Copper::ArmatureOhm;
+                Row(417,FString::Printf(TEXT("DC    %.2f V    %.2f A    %.2f W"),V,A,V*A),Paper);
+            }
+            else if (P.Type==Kind::Lamp)
+            {
+                const double W=Drive.Generator>0. ? Run.OutputW*Drive.Lamps[C.Active]/Drive.Generator : 0.;
+                Row(417,FString::Printf(TEXT("Lamp    %.2f V    %.2f A    %.2f W"),
+                    std::sqrt(W*Copper::LampOhm),std::sqrt(W/Copper::LampOhm),W),Paper);
+            }
+            else Row(417,Drive.CircuitStatus ? Words(Drive.CircuitStatus) : FString(TEXT("Connect a driven generator")),Paper);
+        }
+    }
+    else if (Path && RouteData)
     {
         const auto& T=*RouteData;
         FString Order=Drafting ? TEXT("Routing") : TEXT("Fitted");
@@ -260,7 +343,7 @@ inline void FStation::Draw(AHUD& Panel,UCanvas& Canvas) const
             Row(398,FString::Printf(TEXT("%s    %.1f cm    Ratio %+.3f"),*Size,T.Length,T.Ratio[FMath::Clamp(T.Count-1,0,5)]),Paper);
             if (T.Engaged)
                 Row(417,FString::Printf(TEXT("Limit %.1f Nm    Free length %.1f cm"),T.TorqueNm(),T.Rest),Mist);
-            else Row(417,Words(T.Why),Brass);
+            else Row(417,FString(TEXT("Fit preview    "))+Words(T.Why),Brass);
         }
         else
         {
@@ -288,7 +371,8 @@ inline void FStation::Draw(AHUD& Panel,UCanvas& Canvas) const
         KeysRow(490,TEXT("X Y Z   Rotate"),TEXT("Shift   Reverse"));
         KeysRow(508,TEXT("+ / -   Size    M   Module"),TEXT("J   Half tooth"));
         KeysRow(526,TEXT("Tab   Cycle   V   Edit"),TEXT("D   Copy    Del   Remove"));
-        KeysRow(544,TEXT("B   Add wheel"),Drafting ? TEXT("N   Add length") : TEXT("N   Remove loop"));
+        KeysRow(544,Electrical ? TEXT("B   Route wire") : TEXT("B   Add wheel"),
+            Electrical ? TEXT("N   Unplug") : Drafting ? TEXT("N   Add length") : TEXT("N   Remove loop"));
         KeysRow(562,TEXT("R   Turn    Space   Brake"),TEXT("Q / E   Orbit"));
         KeysRow(580,TEXT("U / I   Undo / Redo"),TEXT("K / L   Save / Recall"));
         auto Toggle=[&](int I,const TCHAR* Label,bool On)
@@ -335,7 +419,7 @@ inline void FStation::Draw(AHUD& Panel,UCanvas& Canvas) const
         }
     }
     Box(Left+9,Top+657,336,34,Rule);
-    Print(Left+17,Top+665,133,17,Drafting || C.Holding ? TEXT("Enter   Fit") : TEXT("Click   Select"),Paper);
+    Print(Left+17,Top+665,133,17,Drafting || C.Holding || C.Lead.A ? TEXT("Enter   Fit") : TEXT("Click   Select"),Paper);
     Print(Left+151,Top+665,184,17,TEXT("Backspace / RMB   Cancel"),Brass);
 }
 }

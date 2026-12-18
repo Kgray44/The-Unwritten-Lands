@@ -24,7 +24,8 @@ using Wide=std::uint64_t;
 inline constexpr Id Magic=0x33464749u;
 inline constexpr Byte Version=1, Definition=1;
 inline constexpr std::size_t Header=20, PartSize=63, Trailer=61;
-inline constexpr std::size_t Maximum=Header+PartSize*MaxParts+37*MaxRoutes+Trailer;
+inline constexpr std::size_t MechanicalMax=Header+PartSize*MaxParts+37*MaxRoutes+Trailer;
+inline constexpr std::size_t Maximum=MechanicalMax+5+14*MaxWires;
 static_assert(Maximum<=65536);
 
 inline Id Checksum(Bytes Data)
@@ -98,7 +99,7 @@ inline Wide Signature(Bytes LayoutBytes,const Layout& L,const Train& T)
 inline bool Geometry(const Layout& L)
 {
     using FlexibleDetail::Finite;
-    if (L.Count<0 || L.Count>MaxParts || L.Routes<0 || L.Routes>MaxRoutes ||
+    if (L.Count<0 || L.Count>MaxParts || L.Routes<0 || L.Routes>MaxRoutes || L.Wires<0 || L.Wires>MaxWires ||
         !L.Next || L.Next>0xfffffffeu) return false;
     for (int I=0;I<L.Count;++I)
     {
@@ -107,7 +108,7 @@ inline bool Geometry(const Layout& L)
         for (double V : {P.Pos.X,P.Pos.Y,P.Pos.Z,P.Tilt,P.Yaw,P.Spin,P.Radius,P.Length,
                          P.Teeth.Module,P.Teeth.Pressure,P.Teeth.Width})
             if (!Finite(V)) return false;
-        if (!P.Fits()) return false;
+        if (!P.Fits() || (P.Closed && P.Type!=Kind::Switch)) return false;
         for (int J=0;J<I;++J)
             if (Compare(P,L.Parts[J]).Status==State::Block) return false;
     }
@@ -125,6 +126,14 @@ inline bool Geometry(const Layout& L)
         }
         const auto Path=L.EvaluatePath(P);
         if (!Path.Valid || Path.Rest!=P.Rest) return false;
+    }
+    for (int I=0;I<L.Wires;++I)
+    {
+        const auto& W=L.Cables[I];
+        if (!W.Id || W.Id>=L.Next || W.A>=W.Id || W.B>=W.Id || L.Index(W.Id)>=0 ||
+            (I && L.Cables[I-1].Id>=W.Id) || W.From<0 || W.From>1 || W.To<0 || W.To>1 ||
+            !L.WireClear(W)) return false;
+        for (int J=0;J<L.Routes;++J) if (L.Paths[J].Id==W.Id) return false;
     }
     return true;
 }
@@ -167,7 +176,14 @@ inline bool Save(const Layout& L,const Motion& M,std::uint32_t Owner,std::uint32
     if (!Behavior(M,T)) return false;
     Writer W;
     W.Data.reserve(Maximum);
-    W.Put(Magic,4); W.Put(Version,1); W.Put(Definition,1);
+    bool Extended=L.Wires!=0;
+    Id Closed=0;
+    for (int I=0;I<L.Count;++I)
+    {
+        Extended|=L.Parts[I].Type>Kind::Generator;
+        if (L.Parts[I].Closed) Closed|=Id(1)<<I;
+    }
+    W.Put(Magic,4); W.Put(Version,1); W.Put(Extended ? 2 : Definition,1);
     W.Put(L.Count,1); W.Put(L.Routes,1); W.Put(Owner,4); W.Put(Site,4); W.Put(L.Next,4);
     for (int I=0;I<L.Count;++I)
     {
@@ -180,6 +196,15 @@ inline bool Save(const Layout& L,const Motion& M,std::uint32_t Owner,std::uint32
         const auto& P=L.Paths[I];
         W.Put(P.Id,4); W.Put(P.Count,1); W.Real(P.Rest);
         for (int J=0;J<P.Count;++J) W.Put(P.Wheel[J],4);
+    }
+    if (Extended)
+    {
+        W.Put(Closed,4); W.Put(L.Wires,1);
+        for (int I=0;I<L.Wires;++I)
+        {
+            const auto& F=L.Cables[I];
+            W.Put(F.Id,4); W.Put(F.A,4); W.Put(F.B,4); W.Put(F.From,1); W.Put(F.To,1);
+        }
     }
     W.Put(Signature(W.Data,L,T),8);
     W.Put(unsigned(M.Turning)+2u*unsigned(M.Trip),1);
@@ -198,7 +223,9 @@ inline bool Load(std::span<const std::uint8_t> BytesIn,std::uint32_t Owner,std::
     Reader Tail{BytesIn.last(4)};
     if (Checksum(Body)!=Tail.Get(4)) return false;
     Reader R{Body};
-    if (R.Get(4)!=Magic || R.Get(1)!=Version || R.Get(1)!=Definition) return false;
+    if (R.Get(4)!=Magic || R.Get(1)!=Version) return false;
+    const auto Catalog=R.Get(1);
+    if (Catalog!=Definition && Catalog!=2) return false;
     Layout Design;
     Design.Count=int(R.Get(1)); Design.Routes=int(R.Get(1));
     if (Design.Count>MaxParts || Design.Routes>MaxRoutes ||
@@ -209,7 +236,7 @@ inline bool Load(std::span<const std::uint8_t> BytesIn,std::uint32_t Owner,std::
         auto& P=Design.Parts[I];
         P.Id=Id(R.Get(4)); P.Type=Kind(R.Get(1)); P.Teeth.Count=int(R.Get(1));
         const auto Module=R.Get(1);
-        if (Module>1 || P.Type>Kind::Generator) return false;
+        if (Module>1 || P.Type>(Catalog==2 ? Kind::Switch : Kind::Generator)) return false;
         P.Teeth.Module=Module ? 2. : 1.5;
         P.Pos={R.Real(),R.Real(),R.Real()};
         P.Tilt=R.Real(); P.Yaw=R.Real(); P.Spin=R.Real();
@@ -222,6 +249,25 @@ inline bool Load(std::span<const std::uint8_t> BytesIn,std::uint32_t Owner,std::
         P.Id=Id(R.Get(4)); P.Count=int(R.Get(1)); P.Rest=R.Real();
         if (P.Count<2 || P.Count>6) return false;
         for (int J=0;J<P.Count;++J) P.Wheel[J]=Id(R.Get(4));
+    }
+    if (Catalog==2)
+    {
+        const auto Closed=R.Get(4);
+        if (Closed>>Design.Count) return false;
+        Design.Wires=int(R.Get(1));
+        if (Design.Wires>MaxWires) return false;
+        bool Extended=Design.Wires!=0;
+        for (int I=0;I<Design.Count;++I)
+        {
+            Design.Parts[I].Closed=((Closed>>I)&1)!=0;
+            Extended|=Design.Parts[I].Type>Kind::Generator;
+        }
+        if (!Extended) return false;
+        for (int I=0;I<Design.Wires;++I)
+        {
+            auto& F=Design.Cables[I];
+            F.Id=Id(R.Get(4)); F.A=Id(R.Get(4)); F.B=Id(R.Get(4)); F.From=int(R.Get(1)); F.To=int(R.Get(1));
+        }
     }
     if (!R.Good || Body.size()-R.At!=Trailer-4 || !Geometry(Design)) return false;
     Train Rebuilt;

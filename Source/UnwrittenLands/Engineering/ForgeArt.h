@@ -163,8 +163,8 @@ struct FPattern
                 const FVector C=Radial(Angle-Half[J])*Radius[J];
                 const FVector E=Radial(Angle+Half[J])*Radius[J];
                 Faces(A,B,E,C,I ? Metal : Vermilion);
-                Edge(A,C,Spur ? Bronze : Copper);
-                Edge(E,B,Spur ? Bronze : Copper);
+                Edge(A,C,Spur ? Bronze : Millwright::Copper);
+                Edge(E,B,Spur ? Bronze : Millwright::Copper);
                 A=C;
                 B=E;
             }
@@ -188,7 +188,7 @@ struct FPattern
         Ring(-4.,2.85,3.,6.95,Enamel,32);
         Ring(-H,-4.,3.,4.4,Bronze,32);
         Ring(-4.8,-4.,4.55,6.35,Gunmetal,32);
-        Out.Rim(X*(-4.8),5.1,5.52,.25,Copper,32);
+        Out.Rim(X*(-4.8),5.1,5.52,.25,Millwright::Copper,32);
         for (int I=0;I<4;++I)
         {
             const auto At=Radial((I+.5)*Turn/4.)*8.36;
@@ -215,7 +215,7 @@ struct FPattern
         // Vented brake disc. The swept friction track is concentric with
         // the shaft. Open slots separate the nine short cooling vanes.
         Ring(-.71*H,.71*H,7.85,R,Gunmetal,48);
-        Ring(-.84*H,-.71*H,8.5,R-.75,Copper,48,true);
+        Ring(-.84*H,-.71*H,8.5,R-.75,Millwright::Copper,48,true);
         for (int I=0;I<9;++I)
         {
             const auto D=Radial(I*Turn/9.);
@@ -259,12 +259,12 @@ struct FPattern
         {
             const FVector D=Radial(I*Turn/12.);
             const FVector A=D*(R-2.35), B=D*(R-1.);
-            Out.Rail(A-X*(H*.73),A+X*(H*.73),2.2,2.76,Copper,D);
+            Out.Rail(A-X*(H*.73),A+X*(H*.73),2.2,2.76,Millwright::Copper,D);
             Out.Rail(B-X*(H*.67),B+X*(H*.67),1.42,3.7,Gunmetal,D);
             for (double S : {-1.,1.})
             {
                 const auto E=X*(S*H*.73);
-                Out.Rail(D*7.57+E,D*(R-1.37)+E,1.2,2.61,Copper);
+                Out.Rail(D*7.57+E,D*(R-1.37)+E,1.2,2.61,Millwright::Copper);
                 Out.Rail(D*8.03+E+X*(S*.58),D*12.29+E+X*(S*.58),.22,.82,I ? Bronze : Vermilion);
             }
         }
@@ -289,6 +289,8 @@ inline void DrawPart(Millwright::FJoinery& Out,const Part& P)
     case Kind::Flywheel:  Mold.Flywheel(P.Radius); break;
     case Kind::Pulley:    Mold.Pulley(P.Radius); break;
     case Kind::Generator: Mold.Generator(P.Radius); break;
+    case Kind::Lamp:
+    case Kind::Switch:    break; // Stationary plate fittings use DrawDevice.
     }
 }
 }
