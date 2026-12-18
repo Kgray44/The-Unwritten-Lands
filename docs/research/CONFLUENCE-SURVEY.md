@@ -1,5 +1,17 @@
 # C2 · Windward section survey
 
+## Measured waterline · Windward 1166, version 7
+
+The earlier five-seed surveys below omit placed meshes. The 086-Edge UE run recorded one channel rock. To add its plan ellipse, orientation and top height, run the assertion-enabled Survey executable with these arguments in metres from GENESIS_CHANNEL_ROCK.
+
+```text
+--windward-rock 1.357278255339 -18.702580890617 -0.983179303915 0.182642975101 0.737718562239 0.647363395809 8.888827049704
+```
+
+The dry reconstruction applies the signed discharge fit before sampling triangle velocities along the exposed waterline. Across 720 angles just outside the ellipse, 426 interpolated velocities pointed inward by more than 0.01 cm/s. The peak absolute normal component fell from 12.659150 to 0.000000125 cm/s after tracer correction. Maximum change along the tangent was below 1e−9 cm/s. The correction fades out over half a cell or 40% of the minor radius, whichever is smaller. Overtopped rock does not clip the tracer.
+
+This corrects the surface foam only. The 685 station midpoints with the obstacle returned 0.2300 m³/s supply, maximum relative flow error 0.21359 and peak speed 1.9750 m/s. Investigate the local fit before changing its sampling density or promoting the experimental history model. The ellipse approximates the rendered stone. Rain, player motion, tides and exact mesh collision are outside this reconstruction.
+
 ## What changed
 
 In recipe 6 the velocity uses the tangent and grade of both reaches at a join. The submerged depth term still used only the winning segment's grade. This makes the water cross an abrupt change in section even along an almost straight stretch. On seed 31 the first sample after join 23 transported 17.75% too much water. Join 40 transported 15.99% too little at the same fractional position.
@@ -47,4 +59,6 @@ Run the C++20 Survey executable with assertions enabled and `--spacing`. The lab
 | 456 | 590 | 0.478 | 0.306 | 2.423 | 6 / 4 |
 | 3328 | 255 | 0.343 | 0.188 | 1.155 | 15 / 6 |
 
-The mean absolute difference in the centre of downstream momentum decreased on all five islands. Across 2,720 matched positions, fastest-strip side changes only dropped from 37 to 36. Both peaks must be at least 8 cm off centre (strictly greater in the test). Windward's count doubled. The strongest strip alone is a poor stability measure when several strips have nearly equal speed. Check the speed margin across banks and real obstacle wakes before using the lab model for gameplay. These comparisons measure sensitivity to sampling, without an independent measurement of river velocity.
+The mean absolute difference in the centre of downstream momentum decreased on all five islands. Across 2,720 matched positions, fastest-strip side changes only dropped from 37 to 36. Both peaks must be more than 8 cm off centre. Windward's count doubled.
+
+At all 36 switches between 15 and 45 samples, the leading downstream speed on each bank differed by less than 0.01 m/s on both grids. The largest margin printed as 0.0015 m/s for seed 109. On Windward the largest printed margin was 0.0009 m/s at 4.808 m along the course. The fastest strip alone is a poor stability measure when several strips have nearly equal speed. These are comparisons of sensitivity to sampling. They cannot validate actual river velocity or the response to rock wakes.

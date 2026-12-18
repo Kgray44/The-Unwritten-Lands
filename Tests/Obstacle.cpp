@@ -3,8 +3,45 @@
 #include <cstdio>
 using namespace Coast;
 
+static void TracerBoundary()
+{
+    // Noncircular, rotated and off the origin. Test both sides of the
+    // rim, as well as the three cases where motion must be unchanged.
+    const ChannelRock r{5.,-3.,.8,.6,.65,.31,.7};
+    int contacts=0;
+    for (int i=0;i<360;++i)
+    {
+        const double a=std::cos(i*.017453292519943295),b=std::sin(i*.017453292519943295);
+        const double dx=a*r.A*r.U-b*r.B*r.V,dy=a*r.A*r.V+b*r.B*r.U;
+        const auto point=[&](double scale,double level){
+            return r.Waterline(r.X+scale*dx,r.Y+scale*dy,level,.25,[&](double nx,double ny,double w){
+                ++contacts;
+                assert(std::abs(nx*nx+ny*ny-1.)<1.e-12);
+                assert(nx*dx+ny*dy>0.);
+                const double tx=-b*r.A*r.U-a*r.B*r.V,ty=-b*r.A*r.V+a*r.B*r.U;
+                assert(std::abs(tx*nx+ty*ny)<1.e-12);
+                if (scale<1.001) assert(w>.99999);
+                else assert(w>0. && w<1.);
+                const double vx=tx-1.5*nx,vy=ty-1.5*ny;
+                const double proj=w*(vx*nx+vy*ny);
+                const double x=vx-proj*nx,y=vy-proj*ny;
+                assert(x*x+y*y<=vx*vx+vy*vy);
+                assert(std::abs(x*tx+y*ty-tx*tx-ty*ty)<1.e-12);
+            });
+        };
+        assert(!point(.99,.7));
+        assert(point(1.00001,.7));
+        assert(point(1.08,.6));
+        assert(point(1.5,.7));
+        assert(point(.5,.71));
+        assert(contacts==2*(i+1));
+    }
+    std::puts("PASS 360 rotated waterlines and submerged clearance");
+}
+
 int main()
 {
+    TracerBoundary();
     const ChannelRock stone{0.,0.,1.,0.,.6,.5,1.};
     auto sample=[&](double x,double y,double speed,double z=0.) {
         RillVertex v;

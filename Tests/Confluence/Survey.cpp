@@ -6,6 +6,7 @@
 #include <cassert>
 #include <cstdio>
 #include <string_view>
+#include <string>
 
 using namespace Confluence::ReachLab;
 using Coast::Discharge;
@@ -76,11 +77,67 @@ bool Fit(Profile& p,double q)
 
 struct Station
 {
-    double Distance, Local, Centre, Fastest;
+    double Distance, Local, Centre, Fastest, Lead;
 };
 using Trace=std::vector<Station>;
 
-Metrics Survey(Coast::U32 seed,int divisions,int version,Trace* trace=nullptr)
+// Difference in downstream speed between the fastest strips on each side.
+// A near tie can move the discrete maximum without moving much water.
+double Lead(const Profile& p)
+{
+    static_assert(Lanes%2==0);
+    double right=0.,left=0.;
+    for (int i=0;i<Lanes;++i)
+    {
+        double& speed=i<Lanes/2 ? right : left;
+        speed=std::max(speed,p.Line[i].Along);
+    }
+    return left-right;
+}
+
+// Recreate the dry-weather velocity interpolation in AIsland::BedAt for
+// points immediately outside the measured ellipse. This isolates leakage
+// from the triangle sampling, without simulating moving legs or the tide.
+template<class Ground>
+void ProbeRock(const Coast::Field& field,const Coast::Rill& r,const Discharge& d,
+               const Ground& land,const Coast::ChannelRock& rock)
+{
+    auto node=[&](int i,int j){
+        const double x=i*r.Pitch,y=j*r.Pitch;
+        auto p=r.Vertex(field,x,y,land(x,y));
+        d.Apply(r,p,1,r.Count-1);
+        return std::array<float,4>{float(100.*p.VX),float(100.*p.VY),
+            float(100.*p.Depth),float(100.*(p.Bed+p.Depth))};
+    };
+    int samples=0,inward=0;
+    double peak=0.,after=0.,tangent=0.;
+    for (int i=0;i<720;++i)
+    {
+        const double angle=i*3.141592653589793/360.;
+        const double a=1.00001*rock.A*std::cos(angle),b=1.00001*rock.B*std::sin(angle);
+        const double x=rock.X+a*rock.U-b*rock.V,y=rock.Y+a*rock.V+b*rock.U;
+        const auto face=Coast::RillFace(x/r.Pitch,y/r.Pitch);
+        const auto A=node(face.X,face.Y),B=node(face.X+face.Step,face.Y),C=node(face.X,face.Y+face.Step);
+        const auto at=[&](int k){return face.At(A[k],B[k],C[k]);};
+        if (at(2)<2. || at(3)>.01+rock.Top*100.) continue;
+        const bool outside=rock.Waterline(x,y,at(3)*.01,r.Pitch,[&](double nx,double ny,double w){
+            const double vx=at(0),vy=at(1),normal=nx*vx+ny*vy;
+            const double ux=vx-w*normal*nx,uy=vy-w*normal*ny;
+            ++samples;
+            inward+=normal<-.01;
+            peak=std::max(peak,std::abs(normal));
+            after=std::max(after,std::abs(nx*ux+ny*uy));
+            tangent=std::max(tangent,std::abs((ux-vx)*ny-(uy-vy)*nx));
+        });
+        assert(outside);
+    }
+    std::printf("waterline wet %d inward %d peak normal %.6f -> %.9f cm/s tangent change %.3g cm/s\n",
+        samples,inward,peak,after,tangent);
+    assert(samples>0 && inward>0 && peak>0. && after<.001 && tangent<1.e-9);
+}
+
+Metrics Survey(Coast::U32 seed,int divisions,int version,Trace* trace=nullptr,
+               const Coast::ChannelRock* rock=nullptr)
 {
     Coast::Field f{seed,512.,84.};
     std::vector<double> h(257*257);
@@ -99,11 +156,13 @@ Metrics Survey(Coast::U32 seed,int divisions,int version,Trace* trace=nullptr)
     };
     Coast::Rill r;
     r.Build(f,Coast::TraceCreek(f,version,true,height),height,true,true,Coast::HasJoinedBed(version));
+    if (rock) r.Rocks={rock,1};
     Coast::Rill original=r;
     original.SmoothBed=false;
     Discharge d;
     d.Build(f,r,land);
     assert(d.Rate>0. && d.End>1);
+    if (rock) ProbeRock(f,r,d,land,*rock);
     Metrics game,local,raw,bounded;
     Jet state{};
     double previous=0.,prevX=0.,prevY=0.,shift=0.;
@@ -174,7 +233,7 @@ Metrics Survey(Coast::U32 seed,int divisions,int version,Trace* trace=nullptr)
             local.Read(noHistory,turn,d.Rate);
             bounded.Read(carried,turn,d.Rate);
             state=Momentum(carried);
-            if (trace) trace->push_back({distance,local.Last,state.Y,carried.Fastest()});
+            if (trace) trace->push_back({distance,local.Last,state.Y,carried.Fastest(),Lead(carried)});
             shift=std::max(shift,std::abs(state.Y-local.Last));
             const double u=noHistory.Fastest(),v=carried.Fastest();
             opposite+=u*v<0. && std::min(std::abs(u),std::abs(v))>.08;
@@ -207,6 +266,8 @@ void Spacing(Coast::U32 seed)
     // Include every upstream section when evolving the two finer traces.
     double first=0.,second=0.,peak=0.;
     int swaps=0,lateSwaps=0;
+    double maxLead=0.,strongestAt=0.,maxDisagreement=0.;
+    int ties=0;
     const auto opposite=[](double a,double b){
         return a*b<0. && std::min(std::abs(a),std::abs(b))>.08;
     };
@@ -222,21 +283,41 @@ void Spacing(Coast::U32 seed)
         second+=std::abs(c.Centre-b.Centre);
         peak=std::max(peak,std::abs(c.Centre-b.Centre));
         swaps+=opposite(a.Fastest,b.Fastest);
-        lateSwaps+=opposite(b.Fastest,c.Fastest);
+        assert(b.Fastest*b.Lead>=0. && c.Fastest*c.Lead>=0.);
+        if (opposite(b.Fastest,c.Fastest))
+        {
+            ++lateSwaps;
+            const double lead=std::max(std::abs(b.Lead),std::abs(c.Lead));
+            if (lead>maxLead) { maxLead=lead; strongestAt=c.Distance; }
+            maxDisagreement=std::max(maxDisagreement,std::abs(b.Lead-c.Lead));
+            ties+=lead<=.01;
+        }
     }
     const double n=double(coarse.size());
     std::printf("spacing %u n %zu mean centroid cm %.3f -> %.3f final max cm %.3f side swaps %d -> %d\n",
                 seed,coarse.size(),100.*first/n,100.*second/n,100.*peak,swaps,lateSwaps);
+    std::printf("margin %u within 1 cm/s on both grids %d/%d max lead %.4f m/s at %.3f m max delta %.4f m/s\n",
+                seed,ties,lateSwaps,maxLead,strongestAt,maxDisagreement);
 }
 }
 
 int main(int argc,char** argv)
 {
+    if (argc==9 && std::string_view(argv[1])=="--windward-rock")
+    {
+        // Pass x y u v a b top from the UE ReachAudit channel rock record.
+        Coast::ChannelRock rock{std::stod(argv[2]),std::stod(argv[3]),std::stod(argv[4]),
+            std::stod(argv[5]),std::stod(argv[6]),std::stod(argv[7]),std::stod(argv[8])};
+        assert(rock.A>0. && rock.B>0. && std::abs(std::hypot(rock.U,rock.V)-1.)<1.e-8);
+        Survey(1166,5,7,nullptr,&rock);
+        return 0;
+    }
     if (argc==2 && std::string_view(argv[1])=="--spacing")
     {
         for (auto seed:{1166u,109u,31u,456u,3328u}) Spacing(seed);
         return 0;
     }
+    if (argc!=1) return 2;
     Profile blocked;
     blocked.Width=1.;
     blocked.Line[0]={.05,.035,1.,0.};

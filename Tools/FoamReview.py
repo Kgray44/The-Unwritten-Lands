@@ -125,7 +125,9 @@ def midpoints(log, *, bend=False):
         if not bend and (ident<2**31 or ident%16!=8):
             continue
         for a,b in zip(samples,samples[1:]):
-            if bend and (abs(a[0]-18.1)>.0001 or abs(b[0]-18.3333)>.0001):
+            # Rock clearance changes when a slot is recycled. The same turn
+            # now occurs later in world time but at the same tracer age.
+            if bend and (abs(a[1]-4.0167)>.0001 or abs(b[1]-4.25)>.0001):
                 continue
             span=[s for s in steps[ident] if a[0]+.0001<s[0]<=b[0]+.0001]
             if bend and (len(span)!=14 or any(abs(s[1]-1/60)>.000001 for s in span)):

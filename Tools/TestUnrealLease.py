@@ -32,6 +32,36 @@ class TestLease(unittest.TestCase):
                 with patch.object(lease.host.psutil,"process_iter",return_value=[SimpleNamespace(info={"name":name})]):
                     self.assertEqual(lease.host.playing(review_pid=42),active)
 
+    def test_private_packaged_capture(self):
+        import UnrealLease as lease
+        from unittest.mock import Mock
+        with TemporaryDirectory() as folder, patch.object(lease.host,"ROOT",Path(folder)), \
+             patch.object(lease.host.psutil,"process_iter") as inventory:
+            game=Mock(pid=43,info={"name":"UnwrittenLands.exe"})
+            game.parents.return_value=[Mock(pid=42)]
+            flags=["-unattended","-RenderOffscreen","-SaveToUserDir"]
+            game.cmdline.return_value=flags+["-UserDir="+str(Path(folder)/"Tests"/"084")]
+            inventory.return_value=[game]
+            self.assertTrue(lease.host.playing())
+            self.assertFalse(lease.host.playing(review_pid=42))
+            self.assertTrue(lease.host.playing(review_pid=41))
+            player=Mock(pid=44,info=game.info)
+            player.parents.return_value=[]
+            inventory.return_value=[game,player]
+            self.assertTrue(lease.host.playing(review_pid=42))
+            inventory.return_value=[game]
+            game.cmdline.return_value=flags+["-UserDir="+str(Path(folder)/"Player")]
+            self.assertTrue(lease.host.playing(review_pid=42))
+            game.cmdline.side_effect=lease.psutil.AccessDenied(43)
+            self.assertTrue(lease.host.playing(review_pid=42))
+            game.cmdline.side_effect=lease.psutil.NoSuchProcess(43)
+            game.is_running.return_value=True
+            self.assertTrue(lease.host.playing(review_pid=42))
+            game.is_running.return_value=False
+            self.assertFalse(lease.host.playing(review_pid=42))
+            inventory.return_value=[game,player]
+            self.assertTrue(lease.host.playing(review_pid=42))
+
     def test_only_review_tree_is_exempt(self):
         import UnrealLease as lease
         from unittest.mock import Mock
