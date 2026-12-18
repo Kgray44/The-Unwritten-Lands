@@ -140,16 +140,16 @@ def summarize(poses, output):
     return result
 
 
-def run(path, executable, waterline=False):
+def run(path, executable, waterline=False, *, boundary=False):
     with path.open("rb") as source:
         data = source.read(LIMIT+1)
     require(len(data) <= LIMIT, "oversized")
-    groups = ColumnLog.parse(data.decode("utf-8-sig", errors="strict"), waterline)
+    groups = ColumnLog.parse(data.decode("utf-8-sig", errors="strict"), waterline, boundary=boundary)
     snapshots = reconstruct(groups)
     poses = snapshots[1:]  # spawn has no measured projection
     native = subprocess.run([str(executable.resolve(strict=True)), "--columns"], input=encode(poses),
                             text=True, capture_output=True, timeout=5, check=True)
-    return dict(waterline=waterline, settlement_frames=[g["frame"] for g in groups],
+    return dict(waterline=waterline, boundary=boundary, settlement_frames=[g["frame"] for g in groups],
                 poses=len(poses), calibrated_requests=sum(len(g["views"]) for g in groups),
                 populated_arrivals=sum(len(s.added) for s in snapshots),
                 placements=sum(sum(s.population[k] for k in s.added) for s in snapshots),
@@ -162,5 +162,6 @@ if __name__ == "__main__":
     parser.add_argument("log", type=Path)
     parser.add_argument("executable", type=Path)
     parser.add_argument("--waterline", action="store_true", help="086 Rim / Edge or 087 Wade only")
+    parser.add_argument("--boundary", action="store_true", help="089 Flow only, includes the waterline checks")
     args = parser.parse_args()
-    print(json.dumps(run(args.log, args.executable, args.waterline), indent=2))
+    print(json.dumps(run(args.log, args.executable, args.waterline or args.boundary, boundary=args.boundary), indent=2))

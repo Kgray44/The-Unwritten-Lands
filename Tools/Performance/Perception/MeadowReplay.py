@@ -19,6 +19,9 @@ COSTS = (50, 300, 120)
 # Only the tile scheduling function is byte-identical. Version 073 adds
 # root fitting after acceptance. A matching count says nothing about heights.
 SOURCE_SETS = {
+    "flow7": ("ffbd41e43a3fd61ff2faaaa3444a1708b52ee493195656a1e826111d4c0e95bb",
+              "667095d6ab7adc0fc8139d53f00763a8ac9c399cd12c0613f1f8b1af5694d751",
+              "c76ddfd51fd316f94e53cf0cbefdfbb957ac10958f32bb84b7b77b10beae5a34"),
     "windward7": ("ffbd41e43a3fd61ff2faaaa3444a1708b52ee493195656a1e826111d4c0e95bb",
                   "457854346ba87cf16126be44dab6763402fa5499bd03df621a5e30e3179ebc3d",
                   "c76ddfd51fd316f94e53cf0cbefdfbb957ac10958f32bb84b7b77b10beae5a34"),
@@ -64,8 +67,16 @@ WATER_REVISIONS = (
 )
 
 
-def verify_water(digests):
-    if tuple(digests) not in WATER_REVISIONS:
+# 089 splits gameplay waterline current from the raw advection grid.
+# Meadow calls BedAt with no stream output. Its floor path still returns
+# before velocity correction. Only accept the matching four-file revision.
+FLOW_HORIZON = "a6d36b71bcabdc332ad53c1f095aa8dff7c5ef8e"
+FLOW_WATER = ("96967b06f208b49ddd6a99990b20672e7e9febdf", "5b81c7394903d2c39b00db3c8aa4c7cd8a7f350f",
+              "d1f7d51d927d67aca7da441b63292be4eeee2ae1")
+
+
+def verify_water(digests, *, corrected=False):
+    if tuple(digests) not in ((FLOW_WATER,) if corrected else WATER_REVISIONS):
         raise ValueError("Review changed or mixed creek and waterline inputs")
 
 
@@ -82,6 +93,9 @@ def verify_sources(root=Path(__file__).resolve().parents[3]):
     digest = sha256(meadow).hexdigest()
     roots = sha256(read(base+"CoastRoots.h")).hexdigest() if digest == SOURCE_SETS["073"][0] else None
     version = source_set(digest, sha256(read(base+"Horizon.h")).hexdigest(), roots)
+    corrected = version == "flow7"
+    if corrected:
+        version = "windward7"  # same tile schedule, separate water provenance below
     if version in ("080", "recipe7", "windward7"):
         # Cross-check the actor's version ceiling with the complete bank
         # and bed inputs, even though the scheduling function is unchanged.
@@ -90,7 +104,7 @@ def verify_sources(root=Path(__file__).resolve().parents[3]):
         creek = {"080": "76a662929a5270189ff2be1d43cf51b796faccd2",
                  "recipe7": "d8bb9eaba91d7a61ed1c1eb06e1e03eb947d48af"}
         if version == "windward7":
-            verify_water(Trial.bounded(root/base/name)[1] for name in WATER_INPUTS)
+            verify_water((Trial.bounded(root/base/name)[1] for name in WATER_INPUTS), corrected=corrected)
         else:
             Trial.checked(root/base/"Creek.cpp", creek[version])
     if version in ("074", "076", "077", "080", "recipe7", "windward7"):

@@ -1,4 +1,4 @@
-"""Bounded dry Windward v7 reader for 082/083 and separate 086/087 waterline controls.
+"""Dry Windward v7 reader for 082/083, 086/087 waterline and 089 boundary controls.
 
 The five settlements are spawn, rock, high, side and high-return. ROOTS
 reports populated arrivals, never retirements, residency or visible pixels.
@@ -82,10 +82,33 @@ RIM = "585fb7658f220c987e92ace625807859dd3f89e1f861e19594d0cc5b29fc709b"
 SETTLED = ((99,147,333,663,783), (81,141,333,663,783), (99,147,345,663,783))
 
 
-def check_waterline(text):
+# Match this single recorded control only. The same settlements, viewport,
+# foam history and material packing appear in earlier waterline runs.
+GRID = "FLOW_AUDIT wet=28566 reversed=0 peak_cm_s=1.10919"
+BOUNDARY = ("CURRENT_BOUNDARY samples=28566 covered=48 moving_before=17 rims=20 "
+            "peak_before_cm_s=47.88453 peak_after_cm_s=0.00000 error_cm_s=0.00000000 failures=0")
+
+
+def check_boundary(lines, start):
+    grid, = (i for i,line in enumerate(lines) if "GENESIS_FLOW_AUDIT" in line.upper())
+    edge, = (i for i,line in enumerate(lines) if "GENESIS_CURRENT_BOUNDARY" in line.upper())
+    create, = (i for i,line in enumerate(lines) if "LogPlayLevel: Creating play world package:" in line)
+    _, play = (i for i,line in enumerate(lines) if "GENESIS_DRAINAGE " in line)
+    require(create < grid and grid+1 == edge and edge < play < start, "current order")
+    for i, expected in ((grid,GRID),(edge,BOUNDARY)):
+        row = Sleeve.ROW.fullmatch(lines[i])
+        require(row and int(row[1]) == 1 and row[2] == "LogTemp: Display" and row[3] == expected,
+                "089 current boundary")
+
+
+def check_waterline(text, *, boundary=False):
     lines = text.splitlines()
     start, = (i for i,v in enumerate(lines) if "PIE: Play in editor total start time " in v)
     end, = (i for i,v in enumerate(lines) if "LogWorld: BeginTearingDown for " in v)
+    if boundary:
+        check_boundary(lines, start)
+    else:
+        require("GENESIS_CURRENT_BOUNDARY" not in text.upper(), "unexpected current boundary")
     build, rims, settled = [], [], []
     stamp = None
     for i, line in enumerate(lines):
@@ -112,7 +135,7 @@ def check_waterline(text):
             stamp = None
     require(len(build) == 2*len(Windward.WATERLINE) and len(rims) == 2715
             and sha256("\n".join(rims).encode()).hexdigest() == RIM
-            and tuple(settled) in SETTLED, "waterline archive")
+            and (tuple(settled) == SETTLED[0] if boundary else tuple(settled) in SETTLED), "waterline archive")
     return tuple(settled)
 
 
@@ -130,9 +153,11 @@ def calibration(body, tick, stamp, phase, prior):
     return dict(zip(FIELDS, values, strict=True), t=float(stamp), action=m[1])
 
 
-def parse(text, waterline=False):
+def parse(text, waterline=False, *, boundary=False):
     """Return five ordered settlement dicts. Reject mixed, partial and unrelated captures."""
     require(len(text) <= Ford.LIMIT, "oversized")
+    require(type(boundary) is bool and type(waterline) is bool and (not boundary or waterline)
+            and len(re.findall("GENESIS_CURRENT_BOUNDARY",text,re.I)) == int(boundary), "boundary arm")
     require(not re.search(r"GENESIS_(?:WAKE_TRIAL|LIMB_SLOPE)", text, re.I)
             and len(re.findall("GENESIS_CHANNEL_ROCK", text, re.I)) == (2 if waterline else 0),
             "waterline arm")
@@ -140,7 +165,7 @@ def parse(text, waterline=False):
         text = text.replace("\r\n", "\n")
         data, begin, finish, stock = session(text)
         require(stock, "waterline command")
-        frames = check_waterline(text)
+        frames = check_waterline(text, boundary=boundary)
         groups, _ = _records(data, begin, finish, frames, {})
         return groups
     require(not re.search("GENESIS_FOAM_RIM", text, re.I), "waterline arm")

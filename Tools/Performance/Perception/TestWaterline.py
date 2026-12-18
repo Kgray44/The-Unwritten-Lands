@@ -28,6 +28,15 @@ class Waterline(unittest.TestCase):
         with self.assertRaises(ValueError):
             M.verify_water((*a, b[0]))
 
+    def test_current_requires_matching_rock_foam_and_query(self):
+        for values in product(*zip(*M.WATER_REVISIONS, M.FLOW_WATER, strict=True)):
+            for corrected in (True,False):
+                if values in ((M.FLOW_WATER,) if corrected else M.WATER_REVISIONS):
+                    M.verify_water(values, corrected=corrected)
+                else:
+                    with self.assertRaises(ValueError):
+                        M.verify_water(values, corrected=corrected)
+
     def test_observed_rock_required_by_each_declared_build(self):
         legacy, csv = windward()
         rows = []
