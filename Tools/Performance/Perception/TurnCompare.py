@@ -52,9 +52,18 @@ def acquire(arm, text, record, revision):
         reports = TurnResidency.status(text, [row for _,row in native])
     else:
         require("GENESIS_REUSE" not in text.upper() and "reuse" not in parsed)
-    model = TurnResidency.study([row for _,row in native],events[0]["game_s"],reports) if native else None
+    model = None
+    if native:
+        require(not storage or record["owner"] == "core")
+        lifetime = TurnResidency.policy(revision) if storage else TurnResidency.LIFETIME_US
+        model = TurnResidency.study([row for _,row in native],events[0]["game_s"],reports,lifetime=lifetime)
+        if reports is not None:
+            observed = parsed["reuse"]
+            full = model["models"][1]
+            require((full["measured_hits"],full["measured_plants"]) ==
+                    (observed["hits"],observed["plants"]))
     return dict(arm=arm, controls=[o for o in options if o not in storage], storage=mode,
-                retention=model, report=parsed, samples=samples, clock=clock,
+                retention=model, report=parsed, samples=samples, clock=clock, cache_reports=reports,
                 start=events[0].get("game_s"), digest=events[5].get("populations_sha256"),
                 native=[row for _,row in native])
 
