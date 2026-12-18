@@ -97,6 +97,7 @@ private:
     void BeginActions();
     void ActionsPage();
     void ActionHint();
+    bool HasRowHints = false;
     void ActionResult(bool Sent);
     EActiveTimerReturnType RefreshAction(double, float, uint32 Revision);
     bool DirectActions = false;

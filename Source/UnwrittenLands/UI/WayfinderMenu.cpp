@@ -73,6 +73,7 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     Detail.Reset();
     Kicker = TEXT("WINDWARD     /     ") + Session->SessionLabel();
     BuildPage();
+    HasRowHints=Rows.ContainsByPredicate([](const FFieldRow& Row){ return !Row.Hint.IsEmpty() || !!Row.Check; });
     // Never inherit the index of an unrelated action as consent.
     if (Page==EFieldPage::Actions && Rows.ContainsByPredicate([](const FFieldRow& Row){return Row.RequiresConsent;}))
         Preferred=Rows.Num()-1;
@@ -456,8 +457,7 @@ void SWayfinderMenu::FocusRow(int32 Index)
     const auto* HUD = Session->HUD.Get();
     if (!HUD) return;
     Focus = Index;
-    if (Page==EFieldPage::Actions || Page==EFieldPage::Invite || Page==EFieldPage::Home ||
-        Page==EFieldPage::Together || Page==EFieldPage::Settings || Page==EFieldPage::Journal) ActionHint();
+    if (HasRowHints) ActionHint();
     for (int32 I = 0; I < Rows.Num(); ++I)
     {
         Markers[I]->SetText(I == Focus ? FText::FromString(TEXT("◆")) : FText::GetEmpty());

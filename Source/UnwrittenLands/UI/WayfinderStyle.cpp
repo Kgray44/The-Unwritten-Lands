@@ -240,8 +240,7 @@ void SWayfinderMenu::Compose()
     }
     Rule();
     // Keep the book still as the focused row's help wraps or a probe changes.
-    const bool LiveHint=Page==EFieldPage::Home || Page==EFieldPage::Actions || Page==EFieldPage::Invite ||
-        Page==EFieldPage::Together || Page==EFieldPage::Print || Page==EFieldPage::Settings || Page==EFieldPage::Journal;
+    const bool LiveHint=HasRowHints || Page==EFieldPage::Print;
     Book->AddSlot().AutoHeight().Padding(0,6,0,0)
     [ SNew(SBox).MinDesiredHeight(LiveHint ? 80.f : 0.f)
         [ SAssignNew(Description, STextBlock).Text(FText::FromString(Detail)).WrapTextAt(452).LineHeightPercentage(1.14f)
