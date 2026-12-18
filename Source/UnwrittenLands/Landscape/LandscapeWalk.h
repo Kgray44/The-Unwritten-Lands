@@ -111,6 +111,49 @@ inline void ProbeTrunks(UWorld* W,int Frame)
         UE_LOG(LogTemp,Display,TEXT("LANDSCAPE stem frame=%d sample=%d simple=%d reverse=%d sweep=%d shift_cm=%.5f complex_default=%d"),
                Frame,I,Classify(SimpleHit,SimpleBlock),Classify(OppositeHit,ReverseBlock),
                int(Swept && !SweepHit.bStartPenetrating),Shift,int(FCollisionQueryParams::DefaultQueryParam.bTraceComplex));
+        // Hold centre, half-length, pose and query scene constant. The
+        // original local X ray meets the capsule surface almost exactly
+        // at its local box face. An oblique diameter has a finite gap
+        // between entering that box and reaching the same cylinder.
+        // Retain the original measurements above, including every miss.
+        int CrossWorld=0,CrossSimple=0,CrossPawn=0,CrossBody=0;
+        int CapsuleWorld=0,CapsuleBody=0;
+        TArray<FHitResult> Touches;
+        FCollisionQueryParams WalkParams(SCENE_QUERY_STAT(LLWalk),false,Character);
+        WalkParams.bFindInitialOverlaps=true;
+        const FCollisionObjectQueryParams Physical(Stock->GetCollisionObjectType());
+        for (int Arm=0;Arm<4;++Arm)
+        {
+            const double X=Arm<2 ? 4. : -3.;
+            const double Y=Arm<2 ? 3. : 4.;
+            const FVector Unit=T.TransformVector(FVector(X,Y,0.)).GetSafeNormal()*(Arm%2 ? -1. : 1.);
+            const FVector V=Unit*Across.Size();
+            const FVector A=P-V,Z=P+V;
+            FHitResult CrossHit;
+            if (Ray(ECC_Visibility,V,CrossHit)==Target) CrossWorld|=1<<Arm;
+            if (W->LineTraceSingleByChannel(CrossHit,A,Z,ECC_Visibility,Simple) &&
+                CrossHit.GetComponent()==Stock && CrossHit.Item==Target) CrossSimple|=1<<Arm;
+            if (W->LineTraceSingleByChannel(CrossHit,A,Z,ECC_Pawn,Simple) &&
+                CrossHit.GetComponent()==Stock && CrossHit.Item==Target) CrossPawn|=1<<Arm;
+            if (Valid && Body->LineTrace(CrossHit,A,Z,false,false) &&
+                !CrossHit.bStartPenetrating) CrossBody|=1<<Arm;
+
+            // Include the physical stand through the world's scene query,
+            // even if the same segment also intersects the ground. These
+            // are isolated contact tests, not proof of a navigable route.
+            const FVector Travel=Unit*Reach.Size();
+            if (Valid && Body->Sweep(CrossHit,P-Travel,P+Travel,FQuat::Identity,Shape,false) &&
+                !CrossHit.bStartPenetrating) CapsuleBody|=1<<Arm;
+            Touches.Reset();
+            W->SweepMultiByObjectType(Touches,P-Travel,P+Travel,FQuat::Identity,Physical,Shape,WalkParams);
+            for (const FHitResult& Touch:Touches)
+            {
+                if (Touch.GetComponent()==Stock && Touch.Item==Target && !Touch.bStartPenetrating)
+                    CapsuleWorld|=1<<Arm;
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("LANDSCAPE diameters frame=%d sample=%d world=%d simple=%d pawn=%d direct=%d scene_sweep=%d body_sweep=%d"),
+               Frame,I,CrossWorld,CrossSimple,CrossPawn,CrossBody,CapsuleWorld,CapsuleBody);
         // LineTraceComponent traverses all bodies. Limit it to one control
         // and one failed ray in each warmup sample.
         int Component=-4;

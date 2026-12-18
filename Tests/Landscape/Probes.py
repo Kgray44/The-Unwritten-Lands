@@ -10,6 +10,7 @@ import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"Tools"/"Landscape"))
 from Compare import contact, require
+from GroundAudit import planting
 
 SOURCE=re.compile(r"LANDSCAPE source frame=(\d+) count=(\d+) visible=(\d) visibility=(\d) pawn=(\d)")
 PROBE=re.compile(r"LANDSCAPE probe frame=(\d+) sample=(\d+) target=(\d+) world=(-?\d+) pawn=(-?\d+) "
@@ -21,14 +22,22 @@ ALIGN=re.compile(r"LANDSCAPE alignment source=(\d+) submitted=(\d+) aligned=(\d+
 FRAMES=(26,365)
 
 
-def samples(body,active):
+def samples(body,active,ground=False):
     require("LANDSCAPE ambiguous stock" not in body,"ambiguous physical source")
     headers=[tuple(map(int,r)) for r in SOURCE.findall(body)]
     require(len(headers)==2,"missing or duplicate source")
     count=headers[0][1]
-    require(count>=16 and headers==[(26,count,1,1,1),(365,count,1-int(active),1,1)],
+    require(count>=16 and headers==[(26,count,1,1,1),(365,count,1-int(active and not ground),1,1)],
             "contact channels, source count or visibility")
-    if active:
+    if ground:
+        require("LANDSCAPE swap" not in body and "LANDSCAPE alignment" not in body,
+                "unexpected forest replacement")
+        if active:
+            require(planting(body)[0]==count,"original trunk count")
+        else:
+            require("LANDSCAPE layer" not in body and "LANDSCAPE batch=" not in body,
+                    "unexpected planting on control")
+    elif active:
         change=re.findall(r"LANDSCAPE swap frame=(\d+)",body)
         require(len(change)==1 and 26<int(change[0])<365,"warmup samples do not bracket canopy")
         pose=ALIGN.findall(body)
@@ -54,7 +63,7 @@ def samples(body,active):
     return result
 
 
-def check(control,active):
+def check(control,active,ground=False):
     reference=None
     failed=False
     for name,path in (("original",control),("trial",active)):
@@ -62,9 +71,9 @@ def check(control,active):
         enabled=int(name=="trial")
         require(f"LANDSCAPE walk END active={enabled} ready={enabled}" in body and
                 "GENESIS_REVIEW YIELD" not in body,"interrupted or incomplete")
-        rows=samples(body,enabled)
+        rows=samples(body,enabled,ground)
         if enabled:
-            hits=contact(body)
+            hits=contact(body,ground)
             print("Existing trial audit",hits,"of 16")
             failed |= hits!=16
         for frame in FRAMES:
@@ -89,6 +98,7 @@ def check(control,active):
 
 if __name__=="__main__":
     ap=argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--ground",action="store_true")
     ap.add_argument("control",type=Path)
     ap.add_argument("active",type=Path)
     check(**vars(ap.parse_args()))

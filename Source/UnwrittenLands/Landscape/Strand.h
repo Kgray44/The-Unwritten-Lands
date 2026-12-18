@@ -59,9 +59,16 @@ inline std::array<Deposit,4> Drift(const Coast::Field& f,int ray,const Height& b
     const double u=x*d,v=y*d;
     const auto exposure=Coast::LandformV3::ExposureAt(f,u*512/f.Radius,v*512/f.Radius);
     const double pocket=Ramp(-.44,.48,f.Noise(u,v,14.,1041));
-    const double lower=.22+.24*pocket+.21*r(1042);
+    // Broad sandy slopes sort small stones into low, receding arcs.
+    // Separate that lower wash from the woody storm berm. Use a fixed
+    // cross-section, so neither the live tide nor the observer matters.
+    const double runup=(bed(u-3.*x,v-3.*y)-bed(u,v))/3.;
+    const double sand=(1.-exposure.Rock)*Ramp(.018,.05,runup)*(1.-Ramp(.105,.19,runup));
+    const double hollow=sand*(1.-pocket);
+    const double lower=Mix(.22+.24*pocket+.21*r(1042),
+        .31+.094*f.Noise(u,v,5.4,1054)+.035*r(1042),hollow);
     const double upper=.69+.41*pocket+.32*r(952);
-    const bool stones=r(1043)<.13+.37*exposure.Rock+.57*pocket;
+    const bool stones=r(1043)<.13+.37*exposure.Rock+.57*pocket+.48*hollow;
     bool shingle=!stones,wrack=r(1044)>.53+.42*pocket;
     for (int j=0;j<70 && (!shingle || !wrack);++j,d-=.48)
     {
@@ -72,11 +79,20 @@ inline std::array<Deposit,4> Drift(const Coast::Field& f,int ray,const Height& b
             shingle=true;
             if (h<lower+.23)
             {
-                const int n=1+int(2.99*pocket);
+                // Keep each small fan in its own angular sector. At a
+                // narrow inlet adjacent rays can be under a metre apart.
+                const double width=d*(6.283185307179586/384.);
+                const int n=std::min(width<1.46 ? 1 : width<2.18 ? 2 : 3,
+                    1+int(2.99*std::max(pocket,hollow)));
+                const double step=std::min(.87,width/n);
+                const double center=(.5-r(951))*std::min(width,step*n);
                 const double side=r(1045)<.5 ? -1. : 1.;
                 for (int k=0;k<n;++k)
                 {
-                    const double t=k*side*(.68+.43*r(1046+k)),s=(r(1050+k)-.5)*.93;
+                    // Follow the actual contour at the toe. Keep gaps
+                    // between the clusters and fray the ends of the arc.
+                    const double t=center+((k-.5*(n-1))*side+.126*(r(1046+k)-.5))*step;
+                    const double s=(r(1050+k)-.5)*(.93-.61*hollow)+.13*k*k*hollow;
                     sites[1+k]=Rest(f,ray,k+1,x*(d+s)-y*t,y*(d+s)+x*t,false,bed);
                 }
             }

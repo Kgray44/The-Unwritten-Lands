@@ -89,23 +89,36 @@ static void Study(const Coast::Field& f)
     assert(calls<=total*8 && accepted>.85*previous && !newLoose);
     // Low rosettes along the worn approach have less burial than tall
     // flowers. Test at the short height even for the deepest cluster.
-    int shortCount=0,shortLoose=0;
+    int shortCount=0,shortLoose=0,clearing=0,front=0;
     double shortWorst=-1.;
     for (int cell=0;cell<384;++cell)
     {
         const auto r=[&](int n){return Unit(f.Seed,cell,0,990+n);};
-        const double x=(cell+r(0))*.48,y=(r(1)-.5)*4.5;
-        if (bed(x,y)<1.25 || Coast::LandformAt(f,x,y,bed(x,y)).Sand>.35) continue;
+        const auto site=TurfSite(f.Seed,cell,bed);
+        const double x=site.X,y=site.Y;
+        const double previousX=(cell+r(0))*.48,previousY=(r(1)-.5)*4.5;
+        if (site.Clearing)
+            assert(cell>=352 && bed(previousX,previousY)<1.25 && std::hypot(x,y)<=5.2);
+        else assert(x==previousX && y==previousY);
+        if (site.H<1.25 || Coast::LandformAt(f,x,y,site.H).Sand>.35) continue;
+        const double probability=(.25+.67*Ramp(-.52,.31,f.Noise(x,y,2.75,990)))*
+                                  (.65+.52*Coast::PathCover(x,y));
         for (int k=0;k<4;++k)
         {
             const int n=3+5*k;
             const double u=x+(r(n)-.5)*1.45,v1=y+(r(n+1)-.5)*.93;
             const double h=bed(u,v1),scale=.58+.45*r(n+4);
-            if (h<1.11 || u*u+v1*v1<1.8) continue;
+            if (h<1.11 || !TurfClear(site,u,v1)) continue;
             const double z=scale*(.21+.43*Coast::PathCover(u,v1));
             const auto fit=Seat(u,v1,h,.30*scale,.34,.078*z,false,bed);
             if (!fit) continue;
             ++shortCount;
+            if (site.Clearing)
+            {
+                assert(u*u+v1*v1>=1.8 && (u<=0. || std::abs(v1)>=2.72));
+                ++clearing;
+                if (u<0. && r(2)<=probability) ++front;
+            }
             // Sample a disk covering the bases of all short leaves.
             // Full radius and half radius expose internal ridges.
             double gap=-1.;
@@ -121,7 +134,10 @@ static void Study(const Coast::Field& f)
         }
     }
     std::printf("short_candidates=%d loose=%d max_mm=%.3f\n",shortCount,shortLoose,shortWorst*1000.);
-    assert(shortCount>0 && !shortLoose);
+    std::printf("reclaimed low turf=%d behind landing at full cover=%d\n",clearing,front);
+    assert(shortCount>0 && !shortLoose && clearing<=128 && front>0);
+    const auto dry=[](double,double){return 6.;};
+    for (int i=352;i<384;++i) assert(!TurfSite(f.Seed,i,dry).Clearing);
 }
 
 int main(int argc,char** argv)

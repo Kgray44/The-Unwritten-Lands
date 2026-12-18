@@ -41,6 +41,33 @@ inline PlantSeat Seat(double x,double y,double h,double radius,double grade,
     return {a,b,sink};
 }
 
+// The original track budget includes 32 far samples beginning at
+// 168.96 m. Where those already miss dry ground, put the same attempts
+// into the low vegetation around the graded clearing. No camera input.
+struct TurfCenter
+{
+    double X,Y,H;
+    bool Clearing;
+};
+
+template<class Height>
+inline TurfCenter TurfSite(U32 seed,int cell,const Height& floor)
+{
+    const double u=Unit(seed,cell,0,990),v=Unit(seed,cell,0,991);
+    const double x=(cell+u)*.48,y=(v-.5)*4.5;
+    const double h=floor(x,y);
+    if (cell<352 || cell>=384 || !(h<1.25)) return {x,y,h,false};
+    const double angle=.46+(cell-352+u)*((6.283185307179586-.92)/32.);
+    const double radius=std::sqrt(Mix(1.65*1.65,5.2*5.2,v));
+    const double a=radius*std::cos(angle),b=radius*std::sin(angle);
+    return {a,b,floor(a,b),true};
+}
+
+inline bool TurfClear(const TurfCenter& site,double u,double v)
+{
+    return u*u+v*v>=1.8 && (!site.Clearing || u<=0. || std::abs(v)>=2.72);
+}
+
 // Use a peripheral site in an existing patch for smaller neighbours.
 // No additional instances. Keep river, shore and timber colonies intact.
 inline Herb Margin(Herb main,const Patch& patch,double shade,double roll)

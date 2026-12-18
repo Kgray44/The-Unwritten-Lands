@@ -47,9 +47,9 @@ def check_scarp(body,omit):
         require(counts==[str(accepted)] and 0<accepted<=1200,"missing or over-budget scarp")
 
 
-def paired(control, active, scarp=False, *, diagnostic=False):
-    a=read(control,int(scarp),False,visual_only=diagnostic)
-    b=read(active,1,False,visual_only=diagnostic)
+def paired(control, active, scarp=False, *, diagnostic=False, ground=False):
+    a=read(control,int(scarp),False,visual_only=diagnostic,ground=ground)
+    b=read(active,1,False,visual_only=diagnostic,ground=ground)
     steady=lambda d:{k:v for k,v in d.items() if k>=WARMUP}
     a,b=steady(a),steady(b)
     require(a.keys()==b.keys() and not pairs(a,b),"pose or climate mismatch")
@@ -67,9 +67,9 @@ def paired(control, active, scarp=False, *, diagnostic=False):
     return result
 
 
-def report(control,active,scarp=False,diagnostic=False):
+def report(control,active,scarp=False,diagnostic=False,ground=False):
     matching_run(control,active,timing=True,scarp=scarp)
-    samples=paired(control,active,scarp,diagnostic=diagnostic)
+    samples=paired(control,active,scarp,diagnostic=diagnostic,ground=ground)
     print("Game-thread tick intervals, ms. Warmup excluded",WARMUP,"frames. No other exclusions.")
     parts=[("overall",0,END),("ford",0,195),("return",195,337),("sprint",337,678),
            ("strand",678,850)]
@@ -86,7 +86,7 @@ def report(control,active,scarp=False,diagnostic=False):
     # test. The command must still fail and retain the original warning.
     if diagnostic:
         for path in ([active,control] if scarp else [active]):
-            issue=notice(path.read_text(encoding="utf-8-sig",errors="replace"))
+            issue=notice(path.read_text(encoding="utf-8-sig",errors="replace"),ground)
             require(not issue,issue)
 
 
@@ -96,5 +96,6 @@ if __name__=="__main__":
     ap.add_argument("active",type=Path)
     ap.add_argument("--diagnostic",action="store_true",
                     help="Print intervals before returning a failed trunk audit")
+    ap.add_argument("--ground",action="store_true")
     ap.add_argument("--scarp",action="store_true")
     report(**vars(ap.parse_args()))

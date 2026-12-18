@@ -10,6 +10,7 @@ import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"Tools"/"Landscape"))
 from Compare import read, require, WARMUP
+from GroundAudit import planting
 
 GROUP = re.compile(r"LANDSCAPE transforms=(\w+) count=(\d+) crc=([a-f0-9]{8}) pso=(\d+)")
 BATCH = re.compile(r"LANDSCAPE batch=(\w+) instances=(\d+) bytes=(\d+) register_ms=([\d.]+)")
@@ -17,7 +18,7 @@ GROVE = re.compile(r"GENESIS_GROVE SM_FirNanite count=(\d+) ")
 TREE = {"Fir","Pine","Birch","Snag","Alder"}
 
 
-def inventory(body):
+def inventory(body,ground=False):
     groups=GROUP.findall(body)
     batches=BATCH.findall(body)
     initial=GROVE.findall(body)
@@ -26,7 +27,11 @@ def inventory(body):
     require(len(groups)==len(values),"missing, duplicate or pending group")
     require({name:int(n) for name,n,_,_ in batches}=={k:v[0] for k,v in values.items()},
             "registration and realization disagree")
-    require(sum(v[0] for k,v in values.items() if k in TREE)==int(initial[0]),"changed trunk count")
+    if ground:
+        require(not TREE.intersection(values) and planting(body)[0]==int(initial[0]),
+                "unexpected tree replacement")
+    else:
+        require(sum(v[0] for k,v in values.items() if k in TREE)==int(initial[0]),"changed trunk count")
     print(len(values),"batches,",sum(v[0] for v in values.values()),"instances,",
           sum(int(row[2]) for row in batches),"retained CPU transform bytes")
     return values
@@ -36,8 +41,8 @@ def check(args):
     first=None
     for log in args.logs:
         body=log.read_text(encoding="utf-8-sig",errors="replace")
-        rows=read(log,1,"-LandscapeFilm" in body,"-LandscapeValley" in body)
-        values=inventory(body)
+        rows=read(log,1,"-LandscapeFilm" in body,"-LandscapeValley" in body,ground=args.ground)
+        values=inventory(body,args.ground)
         signature=(rows[WARMUP][1],values)
         if first is not None:
             require(signature==first,"different placement or terrain")
@@ -50,5 +55,6 @@ def check(args):
 
 if __name__=="__main__":
     ap=argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--ground",action="store_true")
     ap.add_argument("logs",type=Path,nargs="+")
     check(ap.parse_args())

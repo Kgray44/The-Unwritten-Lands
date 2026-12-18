@@ -5,6 +5,7 @@
 #include "Scarp.h"
 #include "Strand.h"
 #include "RootedPatch.h"
+#include "ArrivalGrid.h"
 #include "LandscapeWalk.h"
 #include "../Hydrology/WaterQuery.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -28,6 +29,11 @@ namespace Living
 using Batch=UHierarchicalInstancedStaticMeshComponent;
 constexpr int Trees=5, Floor=Trees, Arch=Floor+int(Mosaic::Herb::Count);
 constexpr int Stack=Arch+1, Wrack=Stack+1, Scarp=Wrack+1, Total=Scarp+1;
+// These are submitted early, then extended in the same component. The
+// remaining species wait for the single ordinary island submission.
+constexpr Mosaic::Herb FirstHerbs[]={Mosaic::Herb::Fescue,Mosaic::Herb::Sorrel,
+    Mosaic::Herb::Yarrow,Mosaic::Herb::Fireweed,Mosaic::Herb::Oat,
+    Mosaic::Herb::Fern,Mosaic::Herb::Litter,Mosaic::Herb::Bilberry};
 constexpr const TCHAR* Names[]={TEXT("Fir"), TEXT("Pine"), TEXT("Birch"), TEXT("Alder"), TEXT("Snag"),
     TEXT("Fern"),TEXT("Sorrel"),TEXT("Fungi"),TEXT("Moss"),TEXT("Litter"),TEXT("Deadfall"),
     TEXT("Bilberry"),TEXT("Sapling"),TEXT("Yarrow"),TEXT("Fireweed"),TEXT("Oat"),TEXT("Fescue"),
@@ -92,10 +98,16 @@ struct FWindwardStand
     TMap<FIntPoint,TArray<FVector>> RockCells;
     int RockGroup=0,RockItem=0;
     TArray<FTransform> Plants[Living::Total];
+    struct FFirstPatch
+    {
+        TWeakObjectPtr<Living::Batch> Group;
+        int Prefix=0;
+    };
+    FFirstPatch First[Living::Total];
     TUniquePtr<Mosaic::ReefSearch> Reefs;
     bool ReplaceCanopy=false;
     int OriginalTrees=0;
-    enum Stage { Failed=-1, RootsPass, SpeciesPass, CanopyPass, FloorPass, RiverPass, StrandPass, DetailPass, Complete };
+    enum Stage { Failed=-1, RootsPass, SpeciesPass, CanopyPass, ArrivalPass, FirstPass, FloorPass, RiverPass, StrandPass, DetailPass, Complete };
     Stage Phase=RootsPass;
     int Cursor=0,Count=0;
     bool Swapped=false, Validated=false, ReviewReefs=false, WithScarp=true;
@@ -363,9 +375,9 @@ struct FWindwardStand
         // the original grass. Preserve short footing and an irregular gap.
         if (Owner->GrassCover<=0. || ClumpCover<=0.) return;
         const auto R=[&](int N){return Coast::Unit(Field.Seed,Cell,0,990+N);};
-        const double X=(Cell+R(0))*.48;
-        const double Y=(R(1)-.5)*4.5;
-        const double H=Ground(X,Y);
+        const auto SiteCenter=Mosaic::TurfSite(Field.Seed,Cell,
+            [this](double X0,double Y0){return Ground(X0,Y0);});
+        const double X=SiteCenter.X,Y=SiteCenter.Y,H=SiteCenter.H;
         if (H<1.25 || Coast::LandformAt(Field,X,Y,H).Sand>.35) return;
         const double Open=Coast::PathCover(X,Y);
         const double Pocket=Coast::Ramp(-.52,.31,Field.Noise(X,Y,2.75,990));
@@ -374,7 +386,7 @@ struct FWindwardStand
         {
             const int N=3+K*5;
             const double U=X+(R(N)-.5)*1.45,V=Y+(R(N+1)-.5)*.93;
-            if (U*U+V*V<1.8 || OnStone(U,V,.46)) continue;
+            if (!Mosaic::TurfClear(SiteCenter,U,V) || OnStone(U,V,.46)) continue;
             const double Z=Ground(U,V);
             if (Z<1.11 || Floodplain(U,V,Z)) continue;
             double Gap;
@@ -503,14 +515,11 @@ struct FWindwardStand
         }
     }
 
-    bool Submit(int K)
+    Living::Batch* CreateBatch(int K)
     {
         using namespace Living;
-        if (Plants[K].IsEmpty()) return true;
-        if ((!ReplaceCanopy && K<Trees) || (!ReviewReefs && (K==Arch || K==Stack))) return false;
-        const double BeforeSubmit=FPlatformTime::Seconds();
         UStaticMesh* Art=ArtFor(K);
-        if (!Art || !Art->GetMaterial(0)) return false;
+        if (!Art || !Art->GetMaterial(0)) return nullptr;
         auto* B=NewObject<Batch>(Owner.Get(),NAME_None,RF_Transient|RF_DuplicateTransient);
         Batches.Add(B);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -551,13 +560,37 @@ struct FWindwardStand
         else if (K<Arch || K==Wrack) B->SetCullDistances(4400,6000);
         else if (K==Scarp) B->SetCullDistances(17200,21500);
         B->RegisterComponent();
-        B->AddInstances(Plants[K],false,false,false);
-        const int N=B->GetInstanceCount();
+        return B;
+    }
+
+    bool Submit(int K,bool Early=false)
+    {
+        using namespace Living;
+        auto& Group=Plants[K];
+        if (Group.IsEmpty()) return true;
+        if ((!ReplaceCanopy && K<Trees) || (!ReviewReefs && (K==Arch || K==Stack))) return false;
+        const double BeforeSubmit=FPlatformTime::Seconds();
+        auto& Patch=First[K];
+        const int N=Group.Num();
+        auto* B=Patch.Prefix ? Patch.Group.Get() : CreateBatch(K);
+        if (!B || !B->IsRegistered() || B->GetInstanceCount()!=Patch.Prefix || N<Patch.Prefix) return false;
+        // Keep the prefix in Plants for the ordinary per-species limit.
+        // Remove it only when appending, never clear live instances.
+        if (Patch.Prefix) Group.RemoveAt(0,Patch.Prefix,EAllowShrinking::No);
+        if (!Group.IsEmpty()) B->AddInstances(Group,false,false,false);
+        if (N!=B->GetInstanceCount()) return false;
+        if (Early)
+        {
+            Patch.Group=B;
+            Patch.Prefix=N;
+            UE_LOG(LogTemp,Display,TEXT("LANDSCAPE early kind=%s count=%d register_ms=%.4f elapsed_ms=%.3f"),
+                Names[K],N,1000.*(FPlatformTime::Seconds()-BeforeSubmit),1000.*(FPlatformTime::Seconds()-Began));
+            return true;
+        }
         Count+=N;
         UE_LOG(LogTemp,Display,TEXT("LANDSCAPE batch=%s instances=%d bytes=%llu register_ms=%.4f"),
                Names[K],N,uint64(B->PerInstanceSMData.GetAllocatedSize()),1000.*(FPlatformTime::Seconds()-BeforeSubmit));
-        if (N!=Plants[K].Num()) return false;
-        Plants[K].Empty();
+        Group.Empty();
         return true;
     }
 
@@ -613,43 +646,58 @@ struct FWindwardStand
         const int N=Stock->GetInstanceCount();
         if (N!=OriginalTrees || !Stock->IsQueryCollisionEnabled() ||
             (!ReplaceCanopy && !Stock->IsVisible())) return false;
-        const int End[]={N,N,Trees,4*Cells*Cells,FMath::Max(0,Course.Num()-2),Mosaic::ReefSearch::Rays,Total};
-        const int Budget[]={1024,384,1,360,48,6,1};
+        const Mosaic::ArrivalGrid Grid{Cells};
+        const int End[]={N,N,Trees,Grid.Nearby()+Grid.Turf(),int(UE_ARRAY_COUNT(FirstHerbs)),
+            Grid.All(),FMath::Max(0,Course.Num()-2),Mosaic::ReefSearch::Rays,Total};
+        const int Budget[]={1024,384,1,144,1,360,48,6,1};
         static_assert(UE_ARRAY_COUNT(End)==Complete && UE_ARRAY_COUNT(Budget)==Complete);
         const double Start=FPlatformTime::Seconds();
-        const bool Submitting=Phase==CanopyPass || Phase==DetailPass;
+        const bool Submitting=Phase==CanopyPass || Phase==FirstPass || Phase==DetailPass;
         if (RockGroup<Boulders.Num() && !IndexRocks()) return false;
-        const bool Waiting=Phase==FloorPass && RockGroup<Boulders.Num();
+        const bool Waiting=Phase==ArrivalPass && RockGroup<Boulders.Num();
+        const auto PlantCell=[&](Mosaic::ArrivalGrid::Cell Cell)
+        {
+            const int X=Cell.X,Y=Cell.Y;
+            Colony((X+Coast::Unit(Field.Seed,X,Y,911))*Pitch,
+                   (Y+Coast::Unit(Field.Seed,X,Y,912))*Pitch,X,Y,0.,0.);
+        };
         for (int I=0;!Waiting && I<Budget[Phase] && Cursor<End[Phase];++I,++Cursor)
         {
             if (Phase<CanopyPass)
             {
                 if (!Tree(Cursor,Phase==RootsPass)) return false;
             }
+            else if (Phase==ArrivalPass)
+            {
+                if (Cursor<Grid.Nearby()) PlantCell(Grid.Early(Cursor));
+                else
+                {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    const double BeforeTurf=FPlatformTime::Seconds();
+#endif
+                    ShortTurf(Cursor-Grid.Nearby());
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    TurfMs+=1000.*(FPlatformTime::Seconds()-BeforeTurf);
+#endif
+                }
+            }
+            else if (Phase==FirstPass)
+            {
+                if (!Submit(Floor+int(FirstHerbs[Cursor]),true)) return false;
+            }
             else if (Phase==FloorPass)
             {
-                // Permute the full grid before enforcing any per-species limit.
-                // 149 is prime and greater than either supported side length.
-                const int Cell=(Cursor*149)%(4*Cells*Cells);
-                const int X=Cell%(2*Cells)-Cells,Y=Cell/(2*Cells)-Cells;
+                const auto Cell=Grid.Island(Cursor);
+                const int X=Cell.X,Y=Cell.Y;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
                 const double ProbeStart=FPlatformTime::Seconds();
 #endif
                 for (int Pass=0;Pass<4;++Pass)
                     FacesOfRock(2*X+Pass%2,2*Y+Pass/2,.5*Pitch);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-                const double AfterRock=FPlatformTime::Seconds();
-                ScarpMs+=1000.*(AfterRock-ProbeStart);
+                ScarpMs+=1000.*(FPlatformTime::Seconds()-ProbeStart);
 #endif
-                if (Cursor<384)
-                {
-                    ShortTurf(Cursor);
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-                    TurfMs+=1000.*(FPlatformTime::Seconds()-AfterRock);
-#endif
-                }
-                Colony((X+Coast::Unit(Field.Seed,X,Y,911))*Pitch,
-                       (Y+Coast::Unit(Field.Seed,X,Y,912))*Pitch,X,Y,0.,0.);
+                if (!Grid.IsEarly(Cell)) PlantCell(Cell);
             }
             else if (Phase==RiverPass) DressReach(Cursor+1);
             else if (Phase==StrandPass)
@@ -666,7 +714,7 @@ struct FWindwardStand
             // riverbanks and offshore tests never delay the change of crowns.
             // Both submissions still wait on the actual native HISM and PSOs.
             if (Phase==CanopyPass && Count!=N) return false;
-            if (Submitting && !Realized(Phase==DetailPass))
+            if (Submitting && Phase!=FirstPass && !Realized(Phase==DetailPass))
             {
                 const double PendingMs=1000.*(FPlatformTime::Seconds()-Start);
                 WorkMs+=PendingMs;
@@ -693,7 +741,11 @@ struct FWindwardStand
             // The ground-only path reads each original transform for shade
             // and clearance once. It never allocates, classifies, submits
             // or toggles a tree. Keep the original renderer and its shadows.
-            Phase=(Phase==RootsPass && !ReplaceCanopy) ? FloorPass : Stage(int(Phase)+1);
+            if (Phase==RootsPass && !ReplaceCanopy) Phase=ArrivalPass;
+            // Both forests enumerate identical ground sites in the same
+            // order, including PerInstanceRandom and each species cap.
+            else if (Phase==ArrivalPass && ReplaceCanopy) Phase=FloorPass;
+            else Phase=Stage(int(Phase)+1);
             Cursor=Phase==DetailPass ? Trees : 0;
         }
         const double FinalStartMs=1000.*(FPlatformTime::Seconds()-Start);
