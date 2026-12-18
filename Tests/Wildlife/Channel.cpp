@@ -10,7 +10,9 @@
 struct Report
 {
     std::set<uint32_t> Pools;
-    int Suitable=0,Rejected=0;
+    int Suitable=0,Rejected=0,Interior=0,Shallow=0;
+    double Shallowest=1000.,MinCenter=1000.,MinEnd=1000.;
+    int Checks=0,Invalid=0;
     bool operator==(const Report&) const = default;
 };
 
@@ -58,10 +60,46 @@ static Report Trial(Coast::Field field)
                     good &= point(along,side+across).Depth>=.115;
             if (!good) {++report.Rejected; continue;}
             ++report.Suitable;
+            // Probe the inside of the footprint as well as the survey grid.
+            // Extremes include the 14 cm escape and the longest tail reach.
+            // This is a stress test, not a replacement for the final triangles.
+            for (int x=-7;x<=7;++x)
+            for (int y=-4;y<=4;++y)
+            {
+                const auto body=point(.08*x,side+.08*y);
+                assert(std::isfinite(body.Bed) && std::isfinite(body.Depth));
+                report.Shallowest=std::min(report.Shallowest,body.Depth);
+                ++report.Interior;
+                if (body.Depth<=.108) ++report.Shallow;
+            }
             const auto id=Wilds::Site(field.Seed,recipe,Wilds::Trout,
                 int(std::round(10.*((a.X+b.X)*.5-side*dy/m))),
                 int(std::round(10.*((a.Y+b.Y)*.5+side*dx/m))));
             report.Pools.insert(id);
+            const double escape=point(.59,side).Depth>point(-.59,side).Depth?.14:-.14;
+            for (int j=0;j<3;++j)
+            for (int frame=0;frame<48;++frame)
+            {
+                constexpr double tau=6.283185307179586;
+                const double phase=Wilds::Unit(Wilds::Member(id,j))*tau;
+                const double t=frame*.37;
+                const double alarm=(frame%5)*.25;
+                const double x=(j-1)*.19+.08*std::sin(1.9*t+phase)+alarm*escape;
+                const double y=side+(j-1)*.15+.05*std::cos(1.57*t+phase);
+                const auto center=point(x,y);
+                double yaw=0.;
+                if (std::hypot(center.VX,center.VY)>.05)
+                    yaw=std::atan2(center.VY,center.VX)-std::atan2(dy,dx);
+                yaw+=(8.*std::sin(t*2.+phase)+12.*alarm)*tau/360.;
+                const double co=std::cos(yaw),si=std::sin(yaw);
+                const auto nose=point(x-.12*co,y-.12*si);
+                const auto tail=point(x+.16*co,y+.16*si);
+                report.MinCenter=std::min(report.MinCenter,center.Depth);
+                report.MinEnd=std::min({report.MinEnd,nose.Depth,tail.Depth});
+                ++report.Checks;
+                if (center.Depth<=.108 || std::min(nose.Depth,tail.Depth)<=.098)
+                    ++report.Invalid;
+            }
             break;
         }
     }
@@ -70,7 +108,9 @@ static Report Trial(Coast::Field field)
 
 int main()
 {
-    int open=0, closed=0, sites=0;
+    int open=0, closed=0, sites=0, probes=0,shallow=0;
+    double minimum=1000.,center=1000.,tip=1000.;
+    int checks=0,invalid=0;
     for (unsigned seed:{1166u,37u,83u,211u,41u,51u,93u,112u})
     {
         const Coast::Field field{seed,512.,84.};
@@ -80,8 +120,19 @@ int main()
         if (a.Suitable) ++open;
         else ++closed;
         sites+=a.Suitable;
+        minimum=std::min(minimum,a.Shallowest);
+        center=std::min(center,a.MinCenter);
+        tip=std::min(tip,a.MinEnd);
+        checks+=a.Checks;
+        invalid+=a.Invalid;
+        probes+=a.Interior;
+        shallow+=a.Shallow;
     }
-    assert(open>0);
+    std::printf("Footprint probes %d interior shallow %d min depth %.4f m\n",probes,shallow,minimum);
+    std::printf("Path samples %d, invalid %d, min center column %.4f m, min endpoint column %.4f m\n",
+        checks,invalid,center,tip);
+    if (invalid) return 1;
+    assert(open>0 && probes==135*sites && checks==144*sites);
     std::printf("PASS repeated 8 v7 channel fits, %d suitable, %d empty, %d candidate reaches before spacing\n",
         open,closed,sites);
 }
