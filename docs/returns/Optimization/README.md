@@ -23,6 +23,10 @@ Optimization owns only the new roots below. The campaign began on `codex/optimiz
 
 Each assignment includes its own Oxx.md here. PRs and records carry candidate revisions. No agent may change shared source, configuration, assets, tools, launcher or worker. Wayfinder owns settings, Embodiment owns the character and Fidelity reviews appearance.
 
+## O11.5 and O11.7 · Water at the ford
+
+[Water and indirect lighting](O11-Water.md) · `250bcee` compared 70 archived frames. `0b73180` protects required lighting in the existing offline advisor. The composite changed both water windows beyond repeat variation. Individual offscreen attribution and live costs remain **NOT RUN**.
+
 ## 083 · O11 meadow and Windward v7
 
 [Camera columns and the paired observer](O11-083.md) · `5cb6df7`. Two dry PIE logs agree on 81 populated arrivals. Sixteen retained tiles could matter again after one camera change. The replay advances the last candidate by six simulation ticks at a 2 m margin with zero work saved. Live collection and visual acceptance remain **NOT RUN**.

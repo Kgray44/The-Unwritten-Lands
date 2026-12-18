@@ -6,8 +6,9 @@ from math import expm1, isfinite
 # Strictly cosmetic trials. Values are approved local tiers, never engine CVars.
 PROTECT = {
     "forest": {"canopy_motion", "shadows", "indirect_light"},
-    "ocean": {"water_detail", "reflections", "fog"},
-    "beach": {"shore_detail", "spray", "water_detail"},
+    "ocean": {"water_detail", "reflections", "shadows", "fog"},
+    "beach": {"shore_detail", "spray", "water_detail", "reflections", "shadows"},
+    "ford": {"shore_detail", "spray", "water_detail", "reflections", "shadows"},
     "meadow": {"grass_motion", "canopy_motion"},
     "ridge": {"distant_detail", "clouds", "fog"},
     "night": {"shadows", "indirect_light", "distant_detail"},
@@ -61,22 +62,26 @@ class Advisor:
         self.context = self.average = self.direction = self.since = None
 
     def observe(self, now, *, contexts, controls, pass_ms, rendered_ms, gpu_ms, cpu_ms,
-                opted_in=False, benchmark=False, trusted=False):
+                opted_in=False, benchmark=False, trusted=False, required_controls=()):
         if (type(now) not in (int, float) or not isfinite(now) or now < 0 or
                 (self.last is not None and now <= self.last)):
             raise ValueError("expected strictly increasing seconds")
         dt = now - self.last if self.last is not None else 0
         self.last = now
         scene = frozenset(contexts)
+        extra = frozenset(required_controls)
         if (opted_in is not True or benchmark is not False or trusted is not True or
+                not extra <= COSMETIC or
                 not scene or not scene <= PROTECT.keys() or not controls.keys() <= COSMETIC or
                 not all(positive(t) for t in (rendered_ms, gpu_ms, cpu_ms))):
             self._reset()
             return None
 
-        if dt > 1 or self.context != scene:
+        # A change in required receivers breaks dwell even in the same biome.
+        # Keep the previous adjustment's cooldown across that change.
+        if dt > 1 or self.context != (scene, extra):
             self._reset()
-            self.context = scene
+            self.context = (scene, extra)
         times = (rendered_ms, gpu_ms, cpu_ms)
         alpha = -expm1(-dt / .75)
         if self.average is None:
@@ -99,7 +104,7 @@ class Advisor:
         if now - self.since < dwell or now < self.ready_after:
             return None
 
-        protected = set.union(*(PROTECT[name] for name in scene))
+        protected = extra.union(*(PROTECT[name] for name in scene))
         candidates = []
         for name, tier in controls.items():
             if tier.locked or not tier.minimum <= tier.current + step <= tier.maximum:

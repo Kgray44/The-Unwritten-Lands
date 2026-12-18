@@ -8,6 +8,27 @@ from Tools.Performance.Fidelity import Adaptive
 from Tools.Performance.Governor.Pressure import LocalPressure, byte_count
 
 
+# Match Channels.h after dependency closure. Hard lighting reservations also
+# protect their cosmetic controls when a contributor is outside the local view.
+# Indirect paths can be shared. Keep the uncertain paths together until there
+# is measured evidence for a narrower association.
+_LIGHTING = frozenset({"shadows", "reflections", "indirect_light"})
+RECEIVERS = {
+    "Shadow": {"shadows"},
+    "Reflection": {"reflections"},
+    "Indirect": {"indirect_light"},
+    "Sky": {"indirect_light", "clouds", "cloud_shadows"},
+    "DistanceField": _LIGHTING,
+    "RayScene": _LIGHTING,
+    "Light": _LIGHTING,
+}
+CHANNELS = frozenset((
+    "Canonical", "Abstract", "Prepared", "Asset", "Cpu", "Gpu", "Component", "Visual",
+    "Audio", "Collision", "Authority", "Interaction", "Cosmetic", "Replication", "Predict",
+    *RECEIVERS,
+))
+
+
 class Cost(NamedTuple):
     """Disjoint incremental reservations over the same window, in native units."""
     gt_us: int
@@ -112,7 +133,7 @@ class Replay:
         if len(work) > 256 or len({w.token for w in work}) != len(work):
             raise ValueError("oversized or ambiguous bundle set")
         for w in work:
-            if (not byte_count(w.token) or not w.token or not w.channel or
+            if (not byte_count(w.token) or not w.token or type(w.channel) is not str or not w.channel or
                     w.stage not in ("required", "pending", "draining", "offer") or
                     (w.stage != "required" and w.channel not in ("Predict", "Prepared"))):
                 raise ValueError("only unactivated speculative preparation can be optional")
@@ -179,10 +200,15 @@ class Replay:
         if timed and pending:
             return pause("cancel-first" if cancel else "transient", level, charged, cancel, over)
 
+        required = {w.channel for w in work if w.stage == "required"}
+        protected = set().union(*(RECEIVERS.get(c, ()) for c in required))
+        # Unknown channel names must not authorize quality advice. Keep
+        # workload accounting and pressure handling independent of advice.
         quality = self.advisor.observe(
             now, contexts=scene, controls=controls, pass_ms=pass_ms,
             rendered_ms=sample.rendered_ms, gpu_ms=gpu_ms,
-            cpu_ms=max(used.gt_us, used.rt_us) / 1000, opted_in=True, trusted=True)
+            cpu_ms=max(used.gt_us, used.rt_us) / 1000, opted_in=True,
+            trusted=required <= CHANNELS, required_controls=protected)
         if quality:
             delta = (transition or {}).get((quality.control, quality.previous, quality.proposed))
             # A downstep may leave an existing GPU overrun unchanged. It must
