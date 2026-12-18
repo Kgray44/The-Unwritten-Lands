@@ -133,23 +133,34 @@ def calibration(body, tick, stamp, phase, prior):
 def parse(text, waterline=False):
     """Return five ordered settlement dicts. Reject mixed, partial and unrelated captures."""
     require(len(text) <= Ford.LIMIT, "oversized")
+    require(not re.search("GENESIS_WAKE_TRIAL", text, re.I)
+            and len(re.findall("GENESIS_CHANNEL_ROCK", text, re.I)) == (2 if waterline else 0),
+            "waterline arm")
+    if waterline:
+        text = text.replace("\r\n", "\n")
+        data, begin, finish, stock = session(text)
+        require(stock, "waterline command")
+        frames = check_waterline(text)
+        groups, _ = _records(data, begin, finish, frames, {})
+        return groups
+    require(not re.search("GENESIS_FOAM_RIM", text, re.I), "waterline arm")
     lines, recipe, passed, native = session(text.replace("\r\n", "\n"))
     frames = (99, 147 if native else 141, 345, 663, 783)
+    # 082 prints [322] for both 5.33333 and 5.35000 s.
+    groups, _ = _records(lines, recipe, passed, frames, {} if native else {320: 322})
+    return groups
+
+
+def _records(lines, recipe, passed, frames, delayed):
     groups, added, seen, lenses, slots = [], {}, set(), {}, []
     burst = Counter()
     tick, actions, shots, fits = 120, [], [], 0
-    require(not re.search("GENESIS_WAKE_TRIAL", text, re.I)
-            and len(re.findall("GENESIS_CHANNEL_ROCK", text, re.I)) == (2 if waterline else 0)
-            and (native and waterline or not re.search("GENESIS_FOAM_RIM", text, re.I)), "waterline arm")
-    if waterline:
-        frames = check_waterline(text)
     stamp = pending = previous_root = None
     summary = False
 
     def prefix(t):
-        # 082 prints [322] for both 5.33333 and 5.35000 s. Require the
-        # separate 60 Hz timestamps, never merge those two updates.
-        return 322 if not native and t == 320 else (t+1) % 1000
+        # Require separate 60 Hz timestamps even for coincident log prefixes.
+        return delayed.get(t, (t+1) % 1000)
 
     for i, line in enumerate(lines):
         if not WATCH.search(line):
@@ -198,7 +209,7 @@ def parse(text, waterline=False):
             pending = tick
         else:
             phase = len(groups)
-            require(phase < 5 and ((phase == 0 and i < recipe and (frame == 2 or frame in range(9, 100, 6)))
+            require(phase < 5 and ((phase == 0 and i < recipe and (frame == 2 or frame in range(9, frames[0]+1, 6)))
                     or (phase > 0 and frame == prefix(tick+1) and
                         tick in range((121, 295, 661, 781)[phase-1], frames[phase]-1, 6))), "placement clock")
             if meadow := Ford.MEADOW.fullmatch(event):
@@ -231,4 +242,4 @@ def parse(text, waterline=False):
                 fits += 1
     require(tick == 3931 and not added and pending is None and len(shots) == len(Ford.VIEWS)
             and tuple(len(g["views"]) for g in groups) == VIEWS, "incomplete run")
-    return groups
+    return groups, shots
