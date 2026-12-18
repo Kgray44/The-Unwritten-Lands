@@ -1,5 +1,7 @@
 # Ingenuity · finite water workshop
 
+See **[Millworks · IGE02](Mill.md)** for the expanded workshop, Wayfinder trial, playtest routes, quantitative checks and current qualification. The IGE01 captures and instructions below describe the earlier reference revision.
+
 **PASS · private Unreal workshop at `29853bbe`.** IN01–04 and parts of IN05–08. Windward 097 at `fe1420c7` has no workshop. The published game, maps, player controls and saves are unchanged.
 
 ## WHAT YOU WILL NOTICE IN THE GAME

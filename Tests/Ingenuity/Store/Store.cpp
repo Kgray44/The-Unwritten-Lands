@@ -1,6 +1,7 @@
 // Compile standalone as C++20 with Tests/Ingenuity/Store on the include path.
 // Uses the actual Confluence::PortV1::Commit with minimal Unreal type stand-ins.
 #include "../../../Source/UnwrittenLands/Engineering/StoreReview.h"
+#include "../../../Source/UnwrittenLands/Engineering/Record.h"
 #include <cstdlib>
 #include <type_traits>
 
@@ -118,5 +119,48 @@ int main()
     Check(Worst<1.e-7 && M.Cell.StoredJ>0.,"paired energy closure");
     std::printf("Charge 300 ticks, light_J=%.6f battery_J=%.6f peak_residual_J=%.4g\n",
                 M.LightJ,M.Cell.StoredJ,Worst);
-    std::puts("PASS signed receipts, invalid binding, late rollback, coasting and replay");
+    // Reconstruct from an atomic host checkpoint of the two Core stores,
+    // step and packed device. Old tickets must fail even with the same
+    // device, world, exact volumes, revisions and next sequence number.
+    Check(M.Command(Action::Alternator),"engage alternator");
+    for (int I=0;I<100;++I) Check(Drive.Advance(Drive.Current()),"start alternator");
+    Check(M.Meter.Alternating.Energized && M.LampW(0)>0.,"powered pair");
+    const auto Old=Drive.Current();
+    X=A;
+    Y=B;
+    const Identity W{World.A,World.B,World.C,World.D},D{Device.A,Device.B,Device.C,Device.D};
+    Payload Packed;
+    Check(Encode(M,W,D,Packed),"pack active AC train");
+    Machine Resumed;
+    Check(Decode(Packed,W,D,Resumed) && !Resumed.Meter.Alternating.Valid,"restore no live reading");
+    const FGuid NewInstallation{8,1,1,1};
+    FStoreDrive Reload(World,Device,NewInstallation,X,Y,Resumed,Old.Step);
+    Check(!Reload.Advance(Old) && X.VolumeUL==A.VolumeUL && Y.VolumeUL==B.VolumeUL &&
+          X.Revision==A.Revision && Y.Revision==B.Revision && Reload.Current().Step==Old.Step,
+          "exact pre-reload ticket");
+    const auto Current=Reload.Current();
+    ++X.VolumeUL;
+    --Y.VolumeUL;
+    Check(!Reload.Advance(Current) && Reload.Current()==Current,"inconsistent checkpoint");
+    --X.VolumeUL;
+    ++Y.VolumeUL;
+    const double Prior=Resumed.LightJ;
+    for (int Tick=0;Tick<360;++Tick)
+    {
+        if (Tick==120 || Tick==240)
+            Check(M.Command(Action::Alternator) && Resumed.Command(Action::Alternator),"switch bank");
+        const auto Next=Reload.Current();
+        Check(Drive.Advance(Drive.Current()) && Reload.Advance(Next) && !Reload.Advance(Next),"advance once");
+        Payload Reference,Actual;
+        Check(Encode(M,W,D,Reference) && Encode(Resumed,W,D,Actual) && Reference==Actual &&
+              X.Revision==A.Revision && Y.Revision==B.Revision && X.VolumeUL==A.VolumeUL &&
+              Y.VolumeUL==B.VolumeUL && Resumed.LampW(0)==M.LampW(0) &&
+              Resumed.Cell.StoredJ==M.Cell.StoredJ && !Resumed.Meter.Electric.Valid,"continuous match");
+        Worst=std::max(Worst,std::abs(Resumed.ResidualJ()));
+    }
+    Check(Resumed.LightJ>Prior && Worst<1.e-7,"resumed AC work");
+    std::printf("Resumed 360 AC ticks, additional light_J=%.6f peak_residual_J=%.4g\n",
+        Resumed.LightJ-Prior,Worst);
+    Check(Resumed.Command(Action::PumpDrive) && !Reload.Advance(Reload.Current()),"no paired DC pump");
+    std::puts("PASS signed receipts, invalid binding, late rollback, coasting, restored AC and replay");
 }
