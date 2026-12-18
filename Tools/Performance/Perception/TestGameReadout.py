@@ -37,7 +37,7 @@ class GameReadout(unittest.TestCase):
         from .MeadowReplay import WATER_INPUTS
 
         profile, _ = G.verified()
-        self.assertIn(profile,(G.SOLO,G.TRACKING,G.SPRINT,G.COLD))
+        self.assertIn(profile,(G.SOLO,G.TRACKING,G.SPRINT,G.COLD,G.BED))
         with TemporaryDirectory() as folder:
             root = Path(folder)
             for name in list(profile)+[G.SRC+item for item in WATER_INPUTS]:
@@ -48,7 +48,8 @@ class GameReadout(unittest.TestCase):
                 self.assertLessEqual(len(data),131072)
                 target.write_bytes(data)
             self.assertEqual(G.patch(root),G.patch())
-            extra = ("Performance/Perception/TurnWork.h",) if profile is G.COLD else ()
+            extra = tuple(k for k in ("Performance/Perception/TurnWork.h","CoastRill.h")
+                          if G.SRC+k in profile)
             for name in ("Island.cpp","Meadow.cpp","Performance/Perception/MeadowResidency.h",
                          "Performance/Perception/TurnWorkUE.h","Camera/FreeGazeCamera.cpp",
                          "Camera/FreeGazeCamera.h","Camera/GazeMotion.h",*extra,*WATER_INPUTS):
@@ -62,6 +63,11 @@ class GameReadout(unittest.TestCase):
     def test_review_complete_proof_update(self):
         self.assertEqual({k for k in G.COLD if G.COLD[k]!=G.SPRINT.get(k)}, {
             G.SRC+"Meadow.cpp",G.SRC+"Performance/Perception/TurnWork.h",
+            G.SRC+"Performance/Perception/TurnWorkUE.h"})
+
+    def test_bed_inputs_require_sampler_triangle_and_matching_counters(self):
+        self.assertEqual({k for k in G.BED if G.BED[k]!=G.COLD.get(k)}, {
+            G.SRC+"Meadow.cpp",G.SRC+"CoastRill.h",G.SRC+"Performance/Perception/TurnWork.h",
             G.SRC+"Performance/Perception/TurnWorkUE.h"})
 
     def test_sprint_uses_tracking_set_only(self):

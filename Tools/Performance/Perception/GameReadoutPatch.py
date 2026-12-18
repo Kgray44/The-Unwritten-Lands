@@ -67,6 +67,13 @@ COLD = SPRINT | {
     SRC+"Performance/Perception/TurnWork.h": "36250699edcd6bb7a86d2207a81b481c5abde964",
     SRC+"Performance/Perception/TurnWorkUE.h": "b7b71a5ecb9bef19d1d495d54969ae25db8dddfa",
 }
+# The 092 solo sampler relies on the same signed triangle as Creek.cpp.
+BED = COLD | {
+    SRC+"Meadow.cpp": "54f2f0971f11340b951a86d611d28245e5d23d5b",
+    SRC+"CoastRill.h": "4e02c11e028b08d04d986d51e4d902bf3642ff63",
+    SRC+"Performance/Perception/TurnWork.h": "f5296d35d1c49fbf6d11dd3a48b9a4002b682d30",
+    SRC+"Performance/Perception/TurnWorkUE.h": "67505b745b5648093d222a05c478e65823debef3",
+}
 
 
 def generate(source):
@@ -157,7 +164,10 @@ def verified(root=ROOT):
             verify_water((bounded(root/(SRC+name))[1] for name in WATER_INPUTS), corrected=True)
             camera = SRC+"Camera/FreeGazeCamera.cpp"
             meadow = SRC+"Meadow.cpp"
-            if bounded(root/meadow)[1] == COLD[meadow]:
+            version = bounded(root/meadow)[1]
+            if version == BED[meadow]:
+                expected = BED
+            elif version == COLD[meadow]:
                 expected = COLD
             elif bounded(root/CACHE)[1] == SPRINT[CACHE]:
                 expected = SPRINT
