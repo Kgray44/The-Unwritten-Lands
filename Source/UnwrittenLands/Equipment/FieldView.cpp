@@ -384,7 +384,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     if (Routed(EKeys::C,D.Equip) || Press(EKeys::Gamepad_DPad_Up))
     {
         if (Action.Goal!=Intent::Stowed) Select(Intent::Stowed);
-        else if (PC.LocalWalkState().bReady)
+        else if (PC.LocalWalkState().bReady && !HasActiveGesture())
         {
             if (auto* Pref=PC.GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>())
             {
@@ -400,7 +400,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     }
     if (Action.Goal==Intent::Stowed)
     {
-        if (!ShownEquip && PC.LocalWalkState().bReady)
+        if (!ShownEquip && PC.LocalWalkState().bReady && !HasActiveGesture())
         {
             FirstHintUntil=FPlatformTime::Seconds()+12.;
             ShownEquip=true;
@@ -562,7 +562,7 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
 {
     const double Now=FPlatformTime::Seconds();
     const bool Held=Action.State==FieldKit::Phase::Held;
-    const bool EquipHint=Action.State==FieldKit::Phase::Stowed && FirstHintUntil>Now;
+    const bool EquipHint=Action.State==FieldKit::Phase::Stowed && FirstHintUntil>Now && !HasActiveGesture();
     if (!Looking() && !Held && !EquipHint && MessageUntil<=Now) return;
     auto* PC=Driver.Get();
     auto* Overlay=Cast<AWaymarkHUD>(HUD);

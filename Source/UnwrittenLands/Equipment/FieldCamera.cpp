@@ -315,8 +315,7 @@ void UFieldCamera::TickComponent(float Dt,ELevelTick Type,FActorComponentTickFun
     if (Action.State==Phase::Stowed) return;
     if (Local)
     {
-        auto* Gesture=Body->FindComponentByClass<UExplorerExpression>();
-        if (Gesture && Gesture->Expression.Gesture!=EExplorerGesture::Idle) { Interrupt(); return; }
+        if (HasActiveGesture()) { Interrupt(); return; }
         if (Action.Goal==Intent::Raised && !Looking() && FPlatformTime::Seconds()>=NextHint)
         {
             NextHint=FPlatformTime::Seconds()+.15;
@@ -332,6 +331,12 @@ void UFieldCamera::TickComponent(float Dt,ELevelTick Type,FActorComponentTickFun
         Notice(TEXT("View unavailable"));
     }
     Present();
+}
+
+bool UFieldCamera::HasActiveGesture() const
+{
+    const auto* Gesture=GetOwner()->FindComponentByClass<UExplorerExpression>();
+    return Gesture && Gesture->Expression.Gesture!=EExplorerGesture::Idle;
 }
 
 void UFieldCamera::Present()

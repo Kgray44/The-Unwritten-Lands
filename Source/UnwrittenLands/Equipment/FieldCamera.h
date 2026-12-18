@@ -256,6 +256,7 @@ private:
     uint32 PendingId = 0;
     bool Verifying = false;
     void Notice(const FString& Text);
+    bool HasActiveGesture() const;
     void UpdateInput(AHorizonController& PC);
     void Present();
     bool PrepareProp();
