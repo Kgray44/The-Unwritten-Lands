@@ -52,12 +52,20 @@ else:
     print("Swimming checks, minimum center-to-bed and center-to-surface cm",
           max(numbers("POOL","checks")),min(numbers("POOL","minBedCm")),min(numbers("POOL","minSurfaceCm")))
     levels=[]
+    floor=[]
+    water=[]
     for stop in ("before","approach","return","rain","moon"):
         sample, = rows("CONTACT "+stop)
         assert int(sample["n"])==18 and min(float(sample[k]) for k in ("floor","immersed"))>=0., (stop,sample)
         levels.append(float(sample["meanZ"]))
+        floor.append(float(sample["floor"]))
+        water.append(float(sample["immersed"]))
     print("School mean vertical midpoint relative to site, cm",levels)
-    assert levels[1]<min(levels[0],levels[2]), "school did not dive and return"
+    # The retreat includes upstream motion. World Z can increase while
+    # diving into a sloping stream. Use both local water boundaries.
+    print("Minimum mesh-to-bed and immersion cm",floor,water)
+    assert water[1]>max(water[0],water[2])+1. and floor[1]+1.<min(floor[0],floor[2])
+    assert abs(water[2]-water[0])<1. and abs(floor[2]-floor[0])<1., "no recovery"
     for event in ("pool-before","pool-approach","pool-return","pool-rain","pool-night","gull","lantern"):
         assert "WILDS_SHOT "+event+" " in log,event
     assert min(numbers("VIEW","sun")) < -4 and max(numbers("VIEW","sun")) > 6.
