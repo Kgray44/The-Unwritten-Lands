@@ -50,6 +50,55 @@ def review(rows, lens):
           f"old_end={rows[24][0]:.4f} final={rows[-1][0]:.4f} fov={rows[-1][2]:.2f}")
 
 
+def diagonal(pc, cam, cmd, i):
+    # Calibrate the input sign, orbit from one pitch extreme to the
+    # other, then change the live basis before automatic return finishes.
+    global sign
+    def pitch():
+        return (cam.get_camera_rotation().pitch+180.)%360.-180.
+    if i==0:
+        pc.set_control_rotation(u.Rotator(yaw=0.,pitch=0.))
+    elif i==3:
+        cmd("Input.+key MouseY 30")
+    elif i==4:
+        cmd("Input.+key MouseY 0")
+    elif i==7:
+        assert abs(pitch())>1.
+        sign=math.copysign(1.,pitch())
+        cmd("Input.-key MouseY")
+        pc.set_control_rotation(u.Rotator(yaw=0.,pitch=-82.*sign))
+    elif i==10:
+        cmd("Input.+key LeftAlt")
+    elif i==12:
+        cmd("Input.+key MouseX 30")
+        cmd("Input.+key MouseY 80")
+    elif i==36:
+        cmd("Input.+key MouseX 0")
+        cmd("Input.+key MouseY 0")
+    elif i==40:
+        assert pitch()*sign>65. and abs(cam.get_camera_rotation().yaw)>80.
+        assert abs(pc.get_control_rotation().yaw)<.01
+        cmd("Input.-key LeftAlt")
+        pc.toggle_view()
+    elif i==44:
+        pc.set_control_rotation(u.Rotator(yaw=0.,pitch=75.*sign))
+    elif i==46:
+        assert 74.<pitch()*sign<90.
+        pc.set_control_rotation(u.Rotator(yaw=0.,pitch=55.*sign))
+    elif i==50:
+        assert 54.<pitch()*sign<73.
+        pc.toggle_view()
+    elif i==56:
+        pc.toggle_view()
+    if 45<=i<=100:
+        assert 54.<pitch()*sign<90. and abs(cam.get_camera_rotation().roll)<.01
+    if i==100:
+        assert pc.local_walk_state().first_person
+        assert abs(pitch()*sign-55.)<.01 and abs(cam.get_camera_rotation().yaw)<.01
+        u.log(f"GAZE_TURN_DIAGONAL PASS sign={sign} pitch={pitch():.2f}")
+        finish("PASS")
+
+
 def tick(dt):
     global frame, walker, last, origin, facing
     if done:
@@ -87,6 +136,10 @@ def tick(dt):
             u.SystemLibrary.execute_console_command(world,s,pc)
         def probe(s):
             cmd("FreeGaze.Check "+s)
+        if frame>=240:
+            diagonal(pc,cam,cmd,frame-240)
+            frame+=1
+            return
         lens=frame>=110
         k=frame-(130 if lens else 0)
         if k==-20:
@@ -113,6 +166,8 @@ def tick(dt):
                     probe("acquire")
                 else:
                     pc.toggle_view()
+            if lens and j in (30,37):
+                probe("turnPrediction")
             if lens and j in (24,31,40,48):
                 probe("turning" if j<40 else "aligned")
             if not lens and j in (14,15,18):
@@ -126,9 +181,6 @@ def tick(dt):
         if j==79:
             assert not pc.local_walk_state().first_person
             assert abs(cam.get_fov_angle()-90.)<.01 and (cam.get_camera_location()-origin).length()>200.
-            if lens:
-                finish("PASS")
-                return
         frame+=1
     except Exception:
         u.log_error(traceback.format_exc())

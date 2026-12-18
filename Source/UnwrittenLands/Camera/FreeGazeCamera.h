@@ -101,6 +101,7 @@ public:
                     float NormalFov, float TargetFov);
 #if WITH_EDITOR
     FGazeToken ProbeToken;
+    FGazeView ProbePreview;
 #endif
     bool ReadIntent(FGazeIntent& Out, struct FSceneViewProjectionData& Projection) const;
     // Optional O11 handoff for standard mono views. Query after camera cache update.

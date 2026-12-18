@@ -165,6 +165,22 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
             !Camera.Release(Part,Token) && !Camera.ReadFrusta(Intent,Views) &&
             !Intent.bEquipment && !Views.Current.Frustum.Valid && !Views.Predicted.Frustum.Valid;
     }
+    if (Step==TEXT("turnPrediction"))
+    {
+        FGazeIntent Intent;
+        FreeGaze::FViewPair Views;
+        if (!FParse::Param(FCommandLine::Get(),TEXT("GazeTurn")) ||
+            !Camera.ReadFrusta(Intent,Views) || !Intent.bEquipment || Views.Cut ||
+            Intent.Current.bObstructed || Camera.Observe(Owner,Token,Eye)==EGazePhase::Rejected) return false;
+        const auto& Preview=Camera.ProbePreview;
+        const double Error=FVector::Distance(Preview.Location,Eye.Location);
+        const FRotator Delta=(Preview.Rotation-Eye.Rotation).GetNormalized();
+        const double Angle=FMath::Abs(Delta.Yaw)+FMath::Abs(Delta.Pitch);
+        UE_LOG(LogTemp,Display,TEXT("GAZE_TURN_PREDICT cm=%.5f deg=%.5f fov=%.5f"),
+            Error,Angle,FMath::Abs(Preview.HorizontalFov-Eye.HorizontalFov));
+        return Preview.Frame>0 && Error<.25 && Angle<.02 &&
+            FMath::IsNearlyEqual(Preview.HorizontalFov,Eye.HorizontalFov,.02f);
+    }
     if (Step==TEXT("turning") || Step==TEXT("aligned"))
     {
         auto* PC=Cast<APlayerController>(Pawn.GetController());
@@ -183,6 +199,7 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
             int(State==EGazePhase::Ready),Now,Next,Eye.HorizontalFov,Intent.Predicted.HorizontalFov);
         if (Done) return State==EGazePhase::Ready && FMath::Abs(Now)<.01 && FMath::Abs(Next)<.01 &&
             Eye.HorizontalFov==36.f && FMath::IsNearlyEqual(Intent.Predicted.HorizontalFov,36.f,.01f);
+        Camera.ProbePreview=Intent.Predicted;
         return State==EGazePhase::Accepted && FMath::Abs(Now)>.01 && Eye.HorizontalFov>36.f &&
             Now*Next>=-.001 && FMath::Abs(Next)<FMath::Abs(Now) &&
             Intent.Predicted.HorizontalFov<=Eye.HorizontalFov && Intent.Predicted.HorizontalFov>=35.99f;

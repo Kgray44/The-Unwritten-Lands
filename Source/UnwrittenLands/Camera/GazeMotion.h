@@ -245,6 +245,14 @@ struct FBlend
     }
 };
 
+// Clamp the residual against the signed controller pitch, before their
+// sum can wrap at 180 degrees. Discard only the excess so immediately
+// reversing the mouse does not have to unwind a hidden offset first.
+inline double LimitOrbitPitch(double Control, double Offset)
+{
+    return std::clamp(Offset,std::min(0.,-89.9-Control),std::max(0.,89.9-Control));
+}
+
 // Return from free look while entering first person or raising a lens.
 // A constant-speed arc joins a quadratic brake with matching velocity.
 // Solve the time left from the current offset, so reversals, re-grips and

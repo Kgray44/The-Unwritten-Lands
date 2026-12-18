@@ -8,6 +8,18 @@ using namespace FreeGaze;
 
 int main()
 {
+    for (double Sign : {-1.,1.})
+    {
+        double Pitch=LimitOrbitPitch(75.*Sign,145.*Sign);
+        assert(std::abs(75.*Sign+Pitch-89.9*Sign)<1.e-9);
+        assert(LimitOrbitPitch(55.*Sign,Pitch)==Pitch);
+        for (double Base : {-89.9,-80.,0.,35.,89.9})
+        for (int I=0; I<=165; ++I)
+        {
+            Pitch=LimitOrbitPitch(Base,I*Sign);
+            assert(std::abs(Base+Pitch)<=89.900001 && Pitch*Sign>=0. && std::abs(Pitch)<=I);
+        }
+    }
     // Turning from free look into V / a lens must not leave automatic
     // motion after the body or optics reach the eye. Sample independent
     // and diagonal turns, both signs, instant, variable frames and hitches.
