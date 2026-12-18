@@ -6,6 +6,28 @@ from PIL import Image
 from WayfinderAudit import isolated, png_size, session
 
 
+def check_controls(source, restart):
+    # The tick log samples the screen before dispatch. Solo pause belongs
+    # to the reopened book, never to the opening scene or live actions.
+    pages = ({0: 0, 41: 25, 42: 26, 43: 26, 45: 28, 48: 28} if restart else
+             {0: 0, 1: 15, 2: 2, 3: 2, 5: 0, 6: 0, 7: 28, 8: 28, 9: 30, 10: 30,
+              12: 28, 15: 28, 18: 28, 19: 28, 33: 0, 34: 26, 35: 26, 36: 26, 37: 26, 38: 25, 39: 25})
+    entries = re.findall(r"WAYFINDER step=(\d+) page=(-?\d+) focus=(-?\d+) keyboard=([01]) cursor=([01]) pause=([01])$", source, re.M)
+    if not restart and ("WAYFINDER SEAT denied=" in source or
+                        re.findall(r"WAYFINDER SEAT accepted after=(\d+)", source) != ["0"]):
+        raise ValueError("Expected a supported seat at the original landing")
+    steps = [0, *range(41, 54)] if restart else list(range(40))
+    if [int(row[0]) for row in entries] != steps or source.count("WAYFINDER step=") != len(entries):
+        raise ValueError("Incomplete or duplicated walk")
+    for step, page, focus, keyboard, cursor, paused in entries:
+        n = int(step)
+        menu = n in pages
+        pause = not restart and (n in (5, 6) or n >= 33)
+        if (int(page) != pages.get(n, -1) or keyboard != str(int(menu)) or cursor != keyboard
+                or not (int(focus) >= 0 if menu else focus == "-1") or paused != str(int(pause))):
+            raise ValueError(f"Unexpected input ownership at {step}")
+
+
 def read_walk(log, profile, restart):
     source = log.read_text(encoding="utf-8", errors="replace")
     flags = session(source, profile, "HorizonMode", "UnrealEditor.exe")
@@ -13,18 +35,7 @@ def read_walk(log, profile, restart):
                 "-freegaze", "-fieldcamera"}
     if not required <= flags or ("-walkrestart" in flags) != restart:
         raise ValueError("Wrong editor route")
-    entries = re.findall(r"WAYFINDER step=(\d+) page=(-?\d+) focus=(-?\d+) keyboard=([01]) cursor=([01]) pause=([01])$", source, re.M)
-    if not restart and ("WAYFINDER SEAT denied=" in source or
-                        re.findall(r"WAYFINDER SEAT accepted after=(\d+)", source) != ["0"]):
-        raise ValueError("Expected a supported seat at the original landing")
-    steps = [0, *range(41, 54)] if restart else list(range(40))
-    if [int(row[0]) for row in entries] != steps:
-        raise ValueError("Incomplete or duplicated walk")
-    for step, page, focus, keyboard, cursor, paused in entries:
-        menu = page != "-1"
-        if (keyboard != str(int(menu)) or cursor != keyboard or (int(focus) >= 0) != menu
-                or (paused == "1" and (not menu or page in {"28", "29", "30"}))):
-            raise ValueError(f"Unexpected input ownership at {step}")
+    check_controls(source, restart)
     stamps = re.findall(r"Session CrashGUID >\s+(UECC-Windows-[0-9A-F]{32})", source)
     if len(stamps) != 1 or source.count("WAYFINDER LENS verified=1") != 1:
         raise ValueError("Missing session ID or private lens readback")

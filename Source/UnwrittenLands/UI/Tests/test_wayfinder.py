@@ -29,6 +29,25 @@ def binding_trace():
 
 
 class InputTests(unittest.TestCase):
+    def test_restart_releases_book_and_live_actions(self):
+        import WayfinderWalkAudit as walk
+        pages = [0, 25, 26, 26, -1, 28, -1, -1, 28, -1, -1, -1, -1, -1]
+        rows = []
+        for step, page in zip([0, *range(41, 54)], pages):
+            menu = int(page >= 0)
+            rows.append(f"WAYFINDER step={step} page={page} focus={menu-1} keyboard={menu} cursor={menu} pause=0")
+        source = "\n".join(rows)
+        walk.check_controls(source, True)
+        for old, new in (
+            ("step=43 page=26", "step=43 page=25"),
+            ("step=48 page=28", "step=48 page=0"),
+            ("cursor=1 pause=0", "cursor=1 pause=1"),
+            ("keyboard=0 cursor=0", "keyboard=0 cursor=1"),
+            ("step=50 ", "step=49 "),
+        ):
+            with self.subTest(change=new), self.assertRaises(ValueError):
+                walk.check_controls(source.replace(old, new, 1), True)
+
     def test_older_binding_logs_do_not_certify_new_focus(self):
         old = binding_trace()
         with self.assertRaisesRegex(ValueError, "Missing keyboard"):
