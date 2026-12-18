@@ -116,6 +116,15 @@ namespace WFLens = Unwritten::Perception;''')
 
 def verified(root=ROOT):
     expected = DISCOVERY if (root/(SRC+"DiscoveryMode.h")).exists() else PINS
+    if expected is DISCOVERY:
+        # Core 089 changed the water query signature, not the view ABI.
+        # Require the matching creek, foam and rock sources with either header.
+        from .MeadowReplay import FLOW_HORIZON, verify_sources
+        from Tools.Performance.Meadow.Chance.Trial import bounded
+        if verify_sources(root) != "windward7":
+            raise ValueError("Unexpected island input for camera review")
+        if bounded(root/(SRC+"Horizon.h"))[1] == FLOW_HORIZON:
+            expected = DISCOVERY | {SRC+"Horizon.h": FLOW_HORIZON}
     for name, pin in expected.items():
         with (root/name).open("rb") as stream:
             data = stream.read(131073).replace(b"\r\n", b"\n")

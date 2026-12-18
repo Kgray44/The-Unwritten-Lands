@@ -33,3 +33,7 @@ Generate only one patch from the original source. If testing alongside the separ
 **FAIL → PASS** · The old review input set rejected the camera menu changes on `dacd8ea`. Both proposed patches now check the matching menu, review, camera, clean view and shutter files as a group. The single panel diff is unchanged. The three-file trial preserves nested gaze navigation and the separate preference check. Five focused tests passed, including strict dry application and rejection of camera, shutter and sprint controls in a cost log.
 
 **NOT RUN** · Live 088 cost and image checks remain with Core and Wayfinder. Exercise the camera subpage, cancel and return focus, ordinary clean photos, shutter capture and cancellation with the graph displayed. The source checks cannot establish that labels were absent from the final photo. No UI is enabled by this return.
+
+## 089 · Current boundary
+
+**PASS** · The [river update](O11-Sprint.md#089--separate-the-waterline-velocity-correction) changed the island header. The panel and three-file trial retain their exact 088 diff hashes. Both now require a matching water and island input set. The integration merge retains the revised observer and both reviewed island headers. All 29 focused camera, placement, key, survey and water checks passed. **NOT RUN** for the live panel, image suppression or overhead.

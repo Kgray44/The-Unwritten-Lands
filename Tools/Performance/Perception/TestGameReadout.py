@@ -21,7 +21,7 @@ class GameReadout(unittest.TestCase):
     def test_patches_reviewed_separately(self):
         profile, _ = G.verified()
         expected = ("e803922d50a123c9d807b972c8f08b466930ef1fb6680183cc7bb3cd2d12d804"
-                    if profile == G.DISCOVERY else
+                    if G.SRC+"DiscoveryMode.h" in profile else
                     "b5f392fc7405984782e9ef8a117e0b3dd1501c3ccc81d4733fce0eb491cf615d")
         for patch, n, digest in (
             (G.patch(), 1, "7b9a64d8d6cae5c765e6b5d43a7d9979d49c52056763dab6de0d271fb2cad7a8"),
