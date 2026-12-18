@@ -270,7 +270,10 @@ private:
     double NextFocus=0., FirstHintUntil=0.;
     FGuid TrackedWorld;
     uint32 TrackedId=0;
-    FVector2D TrackOffset=FVector2D::ZeroVector;
+    int32 TrackSlot=INDEX_NONE;
+    double PortraitDepth(AHorizonController& PC,const FVector& Direction,double Limit) const;
+    bool ClearSubject(AHorizonController& PC,const FVector& Centre) const;
+    TOptional<FVector2D> PresentedMark(AHorizonController& PC,int32 W,int32 H) const;
     FKey FocusHold, RingKey;
     double RingStart=0., RingSample=0.;
     int RingDirection=0;

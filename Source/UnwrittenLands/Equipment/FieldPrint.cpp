@@ -629,10 +629,13 @@ void UFieldCamera::RecordView(AHorizonController& PC)
     const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
     Draft={};
     DraftBracket.Reset();
-    if (TrackedWorld.IsValid() && !FocusHold.IsValid() && !ManualFocus)
-        DraftBracket=TrackOffset;
     if (!Lens.Valid() || !FMath::IsNearlyEqual(float(Lens.Degrees()),View.FOV,.05f) ||
         View.Location.ContainsNaN() || View.Rotation.ContainsNaN()) return;
+    DraftBracket=PresentedMark(PC,OutputSize.X,OutputSize.Y);
+#if WITH_EDITOR
+    if (DraftBracket.IsSet() && FParse::Param(FCommandLine::Get(),TEXT("FieldFlock")))
+        UE_LOG(LogTemp,Display,TEXT("FIELD_PRESENTED id=%u u=%.7f v=%.7f"),TrackedId,DraftBracket->X,DraftBracket->Y);
+#endif
     Draft.PhotoId=FGuid::NewGuid();
     Draft.DetailAtShutter=Detail;
     Draft.Utc=FDateTime::UtcNow();

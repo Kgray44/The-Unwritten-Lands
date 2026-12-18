@@ -8,6 +8,22 @@
 int main()
 {
     using namespace FieldKit;
+    {
+        struct Bird { int World,Id; double Right; };
+        Bird Flock[]={{1,42,0.},{1,43,0.},{2,42,0.}};
+        const auto Find=[&](int Count,int Slot){return SubjectRay::Presented(Flock,Count,Slot,1,42);};
+        assert(!Find(0,0) && Find(3,0)==Flock);
+        // A different animal occupies the old slot and the selected one
+        // has travelled 10 m/s for one 60 Hz frame. Reproject its new body.
+        std::swap(Flock[0],Flock[1]);
+        Flock[1].Right=-1000./60.;
+        assert(Find(3,0)==Flock+1 && Find(3,8)==Flock+1 && Find(3,-1)==Flock+1);
+        assert(!Find(1,1));
+        const auto Live=SubjectRay::Project(4977.,Find(3,0)->Right,0.,16.74,120.,1014./550.,true);
+        assert(SubjectRay::DetailStart(1014,512,1014,Live.U)==240);
+        Flock[1].World=2;
+        assert(!Find(3,1)); // Same ID on another island.
+    }
     for (double Mm : {24.,50.,99.,135.,200.})
     {
         for (double Depth : {30.,800.,2000.,25000.})

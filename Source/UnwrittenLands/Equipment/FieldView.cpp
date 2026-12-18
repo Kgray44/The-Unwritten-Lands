@@ -273,6 +273,68 @@ void UFieldCamera::Release()
     RestoreThird=Applied=false;
 }
 
+double UFieldCamera::PortraitDepth(AHorizonController& PC,const FVector& Direction,double Limit) const
+{
+    const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
+    const auto* State=GetWorld()->GetGameState();
+    if (!State) return Limit;
+    auto Consider=[&](const FVector& Point,double Radius)
+    {
+        const FVector Relative=Point-View.Location;
+        const double Depth=FVector::DotProduct(Relative,Direction);
+        if (Depth<30. || Depth>=Limit) return;
+        if ((Relative-Direction*Depth).SizeSquared()>Radius*Radius) return;
+        Limit=Depth;
+    };
+    for (const auto& Player : State->PlayerArray)
+    {
+        auto* Person=IsValid(Player.Get()) ? Cast<ACharacter>(Player->GetPawn()) : nullptr;
+        if (!IsValid(Person) || Person==GetOwner() || Person->IsHidden() || PC.HiddenActors.Contains(Person)) continue;
+        const auto* Other=Person->FindComponentByClass<UFieldCamera>();
+        if (Other && IsValid(Other->Prop) && Other->Prop->IsVisible())
+            Consider(Other->Prop->GetComponentLocation(),6.);
+        const auto* Mesh=Person->GetMesh();
+        if (!Mesh || !Mesh->IsVisible()) continue;
+        for (FName Bone : {FName(TEXT("head")),FName(TEXT("spine_03")),FName(TEXT("pelvis"))})
+            if (Mesh->DoesSocketExist(Bone))
+                Consider(Mesh->GetSocketLocation(Bone),Bone==TEXT("head") ? 11. : 17.);
+    }
+    return Limit;
+}
+
+bool UFieldCamera::ClearSubject(AHorizonController& PC,const FVector& Centre) const
+{
+    const FVector Eye=PC.PlayerCameraManager->GetCameraLocation();
+    const FVector ToSubject=Centre-Eye;
+    const double Range=ToSubject.Size();
+    return PortraitDepth(PC,ToSubject.GetSafeNormal(),Range)>=Range &&
+        !GetWorld()->LineTraceTestByChannel(Eye,Centre,ECC_Visibility,
+            FCollisionQueryParams(SCENE_QUERY_STAT(FieldWildlife),true,GetOwner()));
+}
+
+// Focus runs before the view and wildlife finish moving. Use the presented
+// position at draw time for the finder and review, without refocusing or
+// acquiring a different animal. The shutter frame skips the HUD draw.
+TOptional<FVector2D> UFieldCamera::PresentedMark(AHorizonController& PC,int32 W,int32 H) const
+{
+#if __has_include("../Wildlife/LivingWilds.h")
+    if (!TrackedWorld.IsValid() || FocusHold.IsValid() || ManualFocus || !PC.PlayerCameraManager ||
+        W<=0 || H<=0) return {};
+    const auto* Wild=GetWorld()->GetSubsystem<UWildlifeWorld>();
+    if (!Wild) return {};
+    const auto Animals=Wild->Subjects();
+    const auto* Current=FieldKit::SubjectRay::Presented(Animals.GetData(),Animals.Num(),TrackSlot,TrackedWorld,TrackedId);
+    if (!Current) return {};
+    const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
+    if (!FMath::IsNearlyEqual(View.FOV,float(Lens.Degrees()),.05f)) return {};
+    const FVector P=View.Rotation.UnrotateVector(Current->Center-View.Location);
+    const auto Point=FieldKit::SubjectRay::Project(P.X,P.Y,P.Z,Current->RadiusCm,Lens.Mm,double(W)/H,true);
+    if (Point.Depth>0. && ClearSubject(PC,Current->Center))
+        return FVector2D(Point.U,Point.V);
+#endif
+    return {};
+}
+
 void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
 {
     if (Action.State!=FieldKit::Phase::Viewing || !Applied || ReviewWanted) return;
@@ -298,36 +360,9 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
     // Compare their visible details with the nearest scenery along this
     // ray. Never change collision or target a subject behind that surface.
     const FVector Ray=View.Rotation.Vector();
-    const auto* State=GetWorld()->GetGameState();
-    auto PortraitDepth=[&](const FVector& Direction,double Limit)
-    {
-        if (!State) return Limit;
-        auto Consider=[&](const FVector& Point,double Radius)
-        {
-            const FVector Relative=Point-View.Location;
-            const double Depth=FVector::DotProduct(Relative,Direction);
-            if (Depth<30. || Depth>=Limit) return;
-            if ((Relative-Direction*Depth).SizeSquared()>Radius*Radius) return;
-            Limit=Depth;
-        };
-        for (const auto& Player : State->PlayerArray)
-        {
-            auto* Person=IsValid(Player.Get()) ? Cast<ACharacter>(Player->GetPawn()) : nullptr;
-            if (!IsValid(Person) || Person==GetOwner() || Person->IsHidden() || PC.HiddenActors.Contains(Person)) continue;
-            const auto* Other=Person->FindComponentByClass<UFieldCamera>();
-            if (Other && IsValid(Other->Prop) && Other->Prop->IsVisible())
-                Consider(Other->Prop->GetComponentLocation(),6.);
-            const auto* Mesh=Person->GetMesh();
-            if (!Mesh || !Mesh->IsVisible()) continue;
-            for (FName Bone : {FName(TEXT("head")),FName(TEXT("spine_03")),FName(TEXT("pelvis"))})
-                if (Mesh->DoesSocketExist(Bone))
-                    Consider(Mesh->GetSocketLocation(Bone),Bone==TEXT("head") ? 11. : 17.);
-        }
-        return Limit;
-    };
     if (!Blocked || !DistantFocus)
     {
-        const double CentrePortrait=PortraitDepth(Ray,DistantFocus ? 1000001. : Lens.FocusCm);
+        const double CentrePortrait=PortraitDepth(PC,Ray,DistantFocus ? 1000001. : Lens.FocusCm);
         if (CentrePortrait<=1000000.)
         {
             DistantFocus=false;
@@ -350,7 +385,8 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
             const FQuat LensOrientation=View.Rotation.Quaternion();
             FieldKit::SubjectRay Best;
             const FWildSubject* Candidate=nullptr;
-            for (const FWildSubject& Animal : Wild->Subjects())
+            const auto Animals=Wild->Subjects();
+            for (const FWildSubject& Animal : Animals)
             {
                 if (!Animal.World.IsValid()) continue;
                 const bool Following=SelectedWorld==Animal.World && TrackedId==Animal.Id;
@@ -369,14 +405,11 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
                     if (Following) break;
                 }
             }
-            const FVector ToSubject=Candidate ? Candidate->Center-View.Location : FVector::ZeroVector;
-            if (Candidate && PortraitDepth(ToSubject.GetSafeNormal(),ToSubject.Size())>=ToSubject.Size() &&
-                !GetWorld()->LineTraceTestByChannel(View.Location,Candidate->Center,
-                ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FieldWildlife),true,GetOwner())))
+            if (Candidate && ClearSubject(PC,Candidate->Center))
             {
                 Lens.FocusCm=Best.Depth;
                 DistantFocus=false;
-                TrackOffset=FVector2D(Best.U,Best.V);
+                TrackSlot=int32(Candidate-Animals.GetData());
                 NextFocus=FPlatformTime::Seconds()+.06;
 #if WITH_EDITOR
                 if (FParse::Param(FCommandLine::Get(),TEXT("FieldFlock")))
@@ -786,9 +819,10 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             Stroke(W*I/3,0,W*I/3,H,.42f);
             Stroke(0,H*I/3,W,H*I/3,.42f);
         }
-        const bool Following=TrackedWorld.IsValid() && !ManualFocus && !FocusHold.IsValid();
-        const float SubjectX=Following ? X+float(TrackOffset.X)*W : X;
-        const float SubjectY=Following ? Y+float(TrackOffset.Y)*W : Y;
+        const auto Mark=PresentedMark(*PC,Canvas->SizeX,Canvas->SizeY);
+        const bool Following=Mark.IsSet();
+        const float SubjectX=Following ? X+float(Mark->X)*W : X;
+        const float SubjectY=Following ? Y+float(Mark->Y)*W : Y;
         for (int I : {-1,1}) for (int J : {-1,1})
         {
             const bool Locked=FocusHold.IsValid();

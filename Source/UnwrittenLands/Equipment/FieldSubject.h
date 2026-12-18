@@ -24,6 +24,17 @@ struct SubjectRay
     {
         return Depth>0. && (Following || Depth<Centre);
     }
+    // Wildlife publishes a fresh array each frame. Keep only a slot hint,
+    // never a pointer. A slot can change owners as groups enter or leave.
+    template<class Animal,class WorldId,class Identity>
+    static const Animal* Presented(const Animal* Items,int Count,int Slot,const WorldId& World,Identity Id)
+    {
+        const auto Matches=[&](int I){return Items[I].World==World && Items[I].Id==Id;};
+        if (Slot>=0 && Slot<Count && Matches(Slot)) return Items+Slot;
+        for (int I=0;I<Count;++I)
+            if (Matches(I)) return Items+I;
+        return nullptr;
+    }
     static SubjectRay Project(double Forward,double Right,double Up,double Radius,
                               double Focal,double Aspect,bool Following)
     {

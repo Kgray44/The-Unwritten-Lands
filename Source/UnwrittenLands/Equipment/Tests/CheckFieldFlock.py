@@ -57,6 +57,7 @@ def check(log,folder):
     depths=[]
     bird,=re.findall(r"FIELD_PAN id=(\d+)",log)
     images=set()
+    assert log.count("FIELD_PRESENTED id=")==3,"need final-frame marks for all three shots"
     for expected,part in enumerate(parts[1:]):
         assert part.startswith(str(expected)+"\n")
         setup,fixed=parts[expected].split(f"FIELD_FLOCK fixed={expected}\n")
@@ -84,13 +85,21 @@ def check(log,folder):
         travel=(-horizontal,horizontal,-vertical)[expected]
         assert .12<travel<=.2101,"need left, right and upper thirds with a moving subject"
         assert max(abs(horizontal),abs(vertical))<=.2101
+        visible,=re.findall(r"FIELD_PRESENTED id=(\d+) u=([-\d.]+) v=([-\d.]+)",before)
+        assert visible[0]==bird,"different subject at render time"
+        live_u,live_v=map(float,visible[1:])
+        live_y=live_v*width/height
+        assert .12<(-live_u,live_u,-live_y)[expected]<=.2101
+        assert max(abs(live_u),abs(live_y))<=.2101
+        print("Final mark",round(live_u,4),round(live_y,4),"shift in pixels",
+              round((live_u-horizontal)*width,2),round((live_v-float(v))*width,2))
         hist,=re.findall(r"FIELD_HIST pixels=(\d+) saturated=(\d+) peak=(\d+)",after)
         assert stats(file)==tuple(map(int,hist))
         images.add(digest(file))
         print(file.name,"120 mm",focus/100,"m","subject",target,"retained",held,"frame fractions",round(horizontal,4),round(vertical,4))
     assert len(images)==3
     assert max(depths)-min(depths)>1.,"need a tracked gull at changing depth"
-    subject_detail(log,folder,file,horizontal,float(v))
+    subject_detail(log,folder,file,live_u,live_v)
     print("PASS focus and verified files. Inspect subject position, detail and occlusion separately.")
 
 
