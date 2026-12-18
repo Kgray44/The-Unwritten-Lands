@@ -18,6 +18,21 @@ Tracing Screenshot
 FIELD_RESTORED creek
 FIELD_WALK distance=155.5"""
 
+    def test_telephoto(self):
+        for deferred in (False,True):
+            receipt = self.receipt if deferred else "FIELD_TIME cancelled samples=6\n"+self.receipt[self.receipt.index("Tracing Screenshot"):].replace(
+                "FIELD_TRANSFER sent=110 received=110 checks=225 staged=2230800 issueMs=1.100 mapMaxMs=1.345 sampleMaxMs=2.023 deliveryMaxMs=57.645\n","")
+            receipt = "-FieldSteady\n"+receipt.replace("Tracing Screenshot",
+                "FIELD_TIME view changed fixed=1 lens=1 mm=200.000 boundPx=0.393\n"
+                "FIELD_TIME cancelled samples=4\nFIELD_CREEK telephoto cancelled\nTracing Screenshot",1).replace(
+                "FIELD_TIME duration=","FIELD_STEADY maxBoundPx=0.014\nFIELD_TIME duration=")
+            transfers(receipt,110,557700)
+            for old,new in (("fixed=1","fixed=0"),("lens=1","lens=0"),("0.393","0.240"),("0.393","nan"),
+                            ("0.014","0.251"),("0.014","nan"),("200.000","50.000"),("samples=4","samples=1"),
+                            ("worker=1","worker=0"),("-FieldSteady",""),("FIELD_STEADY","")):
+                with self.subTest(deferred=deferred,old=old), self.assertRaises((AssertionError,ValueError)):
+                    transfers(receipt.replace(old,new),110,557700)
+
     def test_slate_ticks(self):
         row = "-FieldReadback FIELD_CADENCE ticks=500 p50=15.3 p95=18 p99=30 worst=39 over33=3"
         self.assertEqual(cadence(row),(500,15.3,18,30,39,.006))

@@ -25,6 +25,7 @@ struct FFieldStudy
     FieldKit::TimedExposure Exposure;
     TArray<FColor> Frame;
     bool Recorded=false;
+    double MaxMotion=0.;
 #if FIELD_USE_READBACK
     TSharedPtr<FFieldReadback,ESPMode::ThreadSafe> Transfer;
     TArray<FColor> Reference;
@@ -134,24 +135,33 @@ void UFieldCamera::SampleStudy(FViewport* Viewport)
     {
         RecordView(*PC);
         if (!Draft.PhotoId.IsValid()) { StopStudy(); return; }
-        S.Recorded=true;
         S.First=S.Previous=Now;
     }
 #if FIELD_USE_READBACK
-    else if (!S.Transfer || !S.Transfer->Slot.ShutterClosed(S.First,10.))
-#else
-    else
+    if (!S.Transfer || !S.Transfer->Slot.ShutterClosed(S.First,10.))
 #endif
     {
-        // Reject drift until the last required view has been submitted.
-        // Explicit interruption and all transfer guards still apply.
-        if (!View.Location.Equals(Draft.Position,.05) || !View.Rotation.Equals(Draft.Rotation,.005) ||
-            !FMath::IsNearlyEqual(View.FOV,Draft.HorizontalFov,.005f))
+        // Do not reject motion after the last required view was submitted.
+        // Use the actual view, including the opening frame, for optical checks.
+        const auto& Post=View.PostProcessSettings;
+        const auto& Optics=Draft.Lens;
+        const bool StableLens=View.PostProcessBlendWeight==1.f &&
+            Post.bOverride_DepthOfFieldSensorWidth && Post.DepthOfFieldSensorWidth==float(Optics.SensorMm) &&
+            Post.bOverride_DepthOfFieldFocalDistance && Post.DepthOfFieldFocalDistance==float(Optics.FocusCm) &&
+            Post.bOverride_DepthOfFieldFstop && Post.DepthOfFieldFstop==float(Optics.FStop);
+        const bool Fixed=View.Location.Equals(Draft.Position,.05) && View.Rotation.Equals(Draft.Rotation,.005) &&
+            FMath::IsNearlyEqual(View.FOV,Draft.HorizontalFov,.005f);
+        const double Motion=FieldKit::ExposureStability::Bound(OutputSize.X,OutputSize.Y,Draft.HorizontalFov,View.FOV,
+            FVector::Dist(View.Location,Draft.Position),View.Rotation.Quaternion().AngularDistance(Draft.Rotation.Quaternion()));
+        if (!Fixed || !StableLens || !(Motion<=FieldKit::ExposureStability::MaxPixels))
         {
-            UE_LOG(LogTemp,Display,TEXT("FIELD_TIME view changed"));
+            UE_LOG(LogTemp,Display,TEXT("FIELD_TIME view changed fixed=%d lens=%d mm=%.3f boundPx=%.8f"),
+                int(Fixed),int(StableLens),Optics.Mm,Motion);
             StopStudy();
             return;
         }
+        S.MaxMotion=FMath::Max(S.MaxMotion,Motion);
+        S.Recorded=true;
     }
     double Captured=Now;
     const double Before=FPlatformTime::Seconds();
@@ -253,7 +263,8 @@ void UFieldCamera::SampleStudy(FViewport* Viewport)
     const int64 Storage=S.Exposure.Storage();
     // Transfer only plain measurements and the accumulator. No queued
     // command, staging resource or camera may survive in this callback.
-    auto Develop=[Film=MoveTemp(S.Exposure),Ticket=PendingId,Folder,Path,Samples,Storage,
+    UE_LOG(LogTemp,Display,TEXT("FIELD_STEADY maxBoundPx=%.8f"),S.MaxMotion);
+    DevelopStudy=[Film=MoveTemp(S.Exposure),Ticket=PendingId,Folder,Path,Samples,Storage,
         Span=Captured-S.First,Gap=S.Gap,ReadMs=S.ReadMs,WorstMs=S.WorstMs,
         BlendMs=S.BlendMs,WorstBlendMs=S.WorstBlendMs](TArray<FColor>& Image) mutable
     {
@@ -268,11 +279,6 @@ void UFieldCamera::SampleStudy(FViewport* Viewport)
             Samples,Span,Gap,ReadMs/Samples,WorstMs,Storage,Film.Storage(),*FPaths::GetCleanFilename(Path));
         return true;
     };
-#if FIELD_USE_READBACK
-    if (S.Transfer) DevelopStudy=MoveTemp(Develop);
-    else
-#endif
-    if (!Develop(S.Frame)) { StopStudy(); return; }
     UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
     RenderHandle.Reset();
     PendingPath=Path;

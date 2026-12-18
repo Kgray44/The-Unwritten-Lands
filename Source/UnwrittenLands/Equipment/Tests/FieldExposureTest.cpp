@@ -10,6 +10,61 @@ namespace FieldKit
 {
 struct ExposureTest
 {
+    static void StabilityCheck()
+    {
+        using Gate=ExposureStability;
+        constexpr double Rad=.017453292519943295;
+        const double Tele=2.*std::atan(18./200.)/Rad;
+        assert(Gate::Bound(1920,1080,Tele,Tele,0.,0.)==0.);
+        assert(Gate::Bound(1014,550,Tele,Tele,0.,.004*Rad)>.39);
+        assert(Gate::Bound(1014,550,40.,40.,0.,.004*Rad)<Gate::MaxPixels);
+        assert(Gate::Bound(1920,1080,Tele,Tele,.049,0.)>17.);
+        assert(Gate::Bound(1920,1080,Tele,Tele+.004,0.,0.)>Gate::MaxPixels);
+        assert(Gate::Bound(1920,1080,Tele,Tele,.0001,.0001*Rad)<Gate::MaxPixels);
+        for (double Bad : {-1.,std::numeric_limits<double>::quiet_NaN(),std::numeric_limits<double>::infinity()})
+        {
+            assert(Gate::Bound(1920,1080,Tele,Tele,Bad,0.)>Gate::MaxPixels);
+            assert(Gate::Bound(1920,1080,Tele,Tele,0.,Bad)>Gate::MaxPixels);
+            assert(Gate::Bound(1920,1080,Bad,Tele,0.,0.)>Gate::MaxPixels);
+            assert(Gate::Bound(1920,1080,Tele,Bad,0.,0.)>Gate::MaxPixels);
+        }
+        // Project independent points, including all corners and the nearest
+        // plane, through rotations about general axes and xyz translations.
+        uint32_t State=21;
+        auto Draw=[&]()
+        {
+            State=State*1664525u+1013904223u;
+            return double(State)/2147483648.-1.;
+        };
+        int Kept=0;
+        for (int W : {1014,1920,720})
+        for (int Mm : {24,50,135,200})
+        for (int I=0; I<10000; ++I)
+        {
+            const int H=W==1014 ? 550 : W==720 ? 1280 : 1080;
+            const double F=W*Mm/36.,Fov=2.*std::atan(18./Mm)/Rad;
+            const double Scale=I%2 ? 1. : .05;
+            const double Zoom=Fov+.004*Scale*Draw();
+            const double Changed=.5*W/std::tan(.5*Zoom*Rad);
+            const double Z=I%3 ? 30. : 30.+10000.*std::abs(Draw());
+            const double X=.5*W*Z/F*(I%5 ? (I&2 ? 1. : -1.) : Draw());
+            const double Y=.5*H*Z/F*(I%5 ? (I&4 ? 1. : -1.) : Draw());
+            const double A=Draw(),B=Draw(),C=Draw(),N=std::sqrt(A*A+B*B+C*C);
+            const double Angle=.005*Rad*Draw()*Scale;
+            const double Co=std::cos(Angle),Si=std::sin(Angle)/N;
+            const double Dot=(1.-Co)*(A*X+B*Y+C*Z)/(N*N);
+            const double Dx=.01*Scale*Draw(),Dy=.01*Scale*Draw(),Dz=.01*Scale*Draw();
+            const double U=Co*X+Si*(B*Z-C*Y)+Dot*A+Dx;
+            const double V=Co*Y+Si*(C*X-A*Z)+Dot*B+Dy;
+            const double D=Co*Z+Si*(A*Y-B*X)+Dot*C+Dz;
+            const double Actual=std::hypot(Changed*U/D-F*X/Z,Changed*V/D-F*Y/Z);
+            const double Bound=Gate::Bound(W,H,Fov,Zoom,std::sqrt(Dx*Dx+Dy*Dy+Dz*Dz),std::abs(Angle));
+            assert(Actual<=Bound+1.e-9);
+            if (Bound<=Gate::MaxPixels) { ++Kept; assert(Actual<=Gate::MaxPixels); }
+        }
+        assert(Kept>10000 && Kept<110000);
+    }
+
     static void TransferCheck()
     {
         const auto& Table=TimedExposure::Curve();
@@ -37,6 +92,7 @@ struct ExposureTest
 
 int main()
 {
+    FieldKit::ExposureTest::StabilityCheck();
     FieldKit::ExposureTest::TransferCheck();
     using Exposure=FieldKit::TimedExposure;
     using Result=Exposure::Result;

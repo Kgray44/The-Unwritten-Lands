@@ -1031,6 +1031,26 @@ def route(world,pc,pawn,kit):
             pc.set_control_rotation(initial)
             yield 1.
             u.log("FIELD_CREEK motion cancelled")
+        if "-FieldSteady" in args:
+            # Same finger movement as a small framing correction. At 200 mm
+            # this passes the old angle gate but costs more than 1/4 pixel.
+            yield from tap("Home")
+            for _ in range(30):
+                yield from tap("MouseScrollUp")
+            yield 1.
+            initial = pc.get_control_rotation()
+            yield from expose()
+            yield .30
+            pc.set_control_rotation(u.Rotator(roll=0,pitch=initial.pitch,yaw=initial.yaw+.004))
+            yield .45
+            check(4,True)
+            assert kit.verified_prints==0
+            pc.set_control_rotation(initial)
+            yield from tap("Home")
+            yield 1.
+            yield from tap("F")
+            yield 1.
+            u.log("FIELD_CREEK telephoto cancelled")
         yield from shot()
         yield .75
         start_world = gs.get_time_seconds(world)

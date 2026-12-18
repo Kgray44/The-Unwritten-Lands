@@ -10,8 +10,30 @@ from CheckFieldPrints import measure
 from CheckFieldHistogram import stats
 
 
+def stability(text, cancellations):
+    changed = text.count("FIELD_TIME view changed")
+    deferred = int("-FieldReadback" in text)
+    proof = int("-FieldSteady" in text)
+    assert changed==deferred+proof
+    if proof or "FIELD_STEADY" in text:
+        bound, = re.findall(r"FIELD_STEADY maxBoundPx=([\d.]+)",text)
+        assert text.count("FIELD_STEADY")==1 and 0.<=float(bound)<=.25
+        assert text.count("FIELD_DEVELOP")==1
+        assert text.index("Tracing Screenshot")<text.index("FIELD_STEADY")<text.index("FIELD_TIME duration=")
+        assert text.index("FIELD_TIME duration=")<text.index("FIELD_DEVELOP worker=1 ok=1")<text.rindex("Tracing Screenshot")
+    if proof:
+        event, = re.finditer(r"FIELD_TIME view changed fixed=1 lens=1 mm=200\.000 boundPx=([\d.]+)",text)
+        assert .25<float(event[1])<4. and len(cancellations)==2+deferred
+        assert int(cancellations[-1][1])>=2
+        assert cancellations[-2].start()<event.start()<cancellations[-1].start()
+        assert cancellations[-1].start()<text.index("FIELD_CREEK telephoto cancelled")<text.index("Tracing Screenshot")
+        return cancellations[:-1]
+    return cancellations
+
+
 def transfers(text, count, pixels):
     cancellations = list(re.finditer(r"FIELD_TIME cancelled samples=(\d+)",text))
+    cancellations = stability(text,cancellations)
     assert "FIELD_TIME cancelled during processing" not in text
     if "-FieldReadback" not in text:
         assert "FIELD_TRANSFER" not in text and "FIELD_REFERENCE" not in text
@@ -20,7 +42,7 @@ def transfers(text, count, pixels):
     assert "-FieldReference" in text and len(cancellations)==2
     back,moved = cancellations
     assert min(int(back[1]),int(moved[1]))>=2
-    assert text.count("FIELD_REFERENCE")==text.count("FIELD_TRANSFER")==text.count("FIELD_TIME view changed")==1
+    assert text.count("FIELD_REFERENCE")==text.count("FIELD_TRANSFER")==1
     reference, = re.finditer(r"FIELD_REFERENCE pixels=(\d+) different=(\d+)",text)
     assert int(reference[1])==pixels and int(reference[2])==0
     timing, = re.finditer(r"FIELD_TRANSFER sent=(\d+) received=(\d+) checks=(\d+) staged=(\d+) "
