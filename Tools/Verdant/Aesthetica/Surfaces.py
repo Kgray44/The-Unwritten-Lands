@@ -43,7 +43,10 @@ for axis, plane, offset, slopes in (
 """.replace("PLANE", plane).replace("AXIS", axis).replace("OFFSET", offset).replace("SLOPE", slopes)
 
 STONE += """
-float vaAmount = saturate(SurfaceMix)*(1.-smoothstep(.025,.13,footprint));
+// Mips filter colour and the ORH channels. Only fine normal relief fades
+// with footprint, keeping the material identity fixed across a camera switch.
+float vaAmount = saturate(SurfaceMix);
+float vaReach = 1.-smoothstep(.025,.13,footprint);
 float vaRecess = saturate(.58 + 1.9*(.5-vaPack.b) + .15*field.x);
 float vaGrowth = moss * smoothstep(.23,.82,vaRecess+.43*field.z+.22*grit);
 float3 vaMineral = vaBase*(.90+.18*Variation)*lerp(float3(1.,1.,1.),mineral,.24);
@@ -56,7 +59,7 @@ float vaFilm = saturate(damp*(.72+.52*vaRecess));
 float vaRough = vaPack.g + .065*vaGrowth + .058*split - .32*vaFilm;
 SurfaceRough = lerp(SurfaceRough,clamp(vaRough,.23,.97),vaAmount);
 vaSlope -= n*dot(vaSlope,n);
-float vaStrength = vaAmount*clamp(ReliefGain,0.,2.)*clamp(StoneRelief,0.,2.);
+float vaStrength = vaAmount*vaReach*clamp(ReliefGain,0.,2.)*clamp(StoneRelief,0.,2.);
 SurfaceNormal = normalize(SurfaceNormal + vaSlope*vaStrength*(1.-.21*vaFilm));
 SurfaceAO = lerp(1.,vaPack.r,vaAmount);
 """
@@ -73,7 +76,7 @@ float3 vaBase = Texture2DSample(VaBaseMap,VaBaseMapSampler,vaUV).rgb;
 float3 vaPack = Texture2DSample(VaORHMap,VaORHMapSampler,vaUV).rgb;
 float3 vaN = UnpackNormalMap(Texture2DSample(VaNormalMap,VaNormalMapSampler,vaUV)).xyz;
 float vaReach = 1.-smoothstep(.021,.104,footprint);
-float vaAmount = saturate(SurfaceMix)*saturate(turf)*vaReach*strength;
+float vaAmount = saturate(SurfaceMix)*saturate(turf)*strength;
 float vaHigh = vaPack.b-.5;
 float vaGreen = smoothstep(.12,.86, .52+soilBand+.24*green-.56*humus+1.80*vaHigh);
 float3 vaMoss = float3(.70,.89,.40) * (.079+.068*green);
@@ -84,7 +87,7 @@ base = lerp(base,vaFloor,vaAmount);
 shade = lerp(shade,clamp(1.+.22*field.x+.12*field.y+.08*grain,.76,1.22),vaAmount);
 rough = lerp(rough,vaPack.g+.037*vaCover,vaAmount);
 float2 vaTilt = (vaAxis*vaN.x+vaCross*vaN.y)/max(.52,vaN.z);
-slope = lerp(slope,.45*slope-3.1*vaTilt*clamp(ReliefGain,0.,2.),vaAmount);
+slope = lerp(slope,.45*slope-3.1*vaTilt*clamp(ReliefGain,0.,2.),vaAmount*vaReach);
 SurfaceAO = lerp(1.,vaPack.r,vaAmount);
 """
 

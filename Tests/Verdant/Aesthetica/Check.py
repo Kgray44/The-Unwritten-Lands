@@ -30,6 +30,9 @@ class SurfaceTests(unittest.TestCase):
             code = Surfaces.derive(kind, body)
             self.assertEqual(code.count("GroundWetness"), body.count("GroundWetness"))
             self.assertEqual(code.count("SurfaceAO ="), 1)
+            mix_line, = [line for line in code.splitlines() if "float vaAmount =" in line]
+            self.assertNotRegex(mix_line, r"footprint|vaReach")
+            self.assertEqual(code.count("vaReach"), 2)  # declaration + fine normal only
             self.assertNotRegex(code, r"WorldPositionOffset|PixelDepthOffset")
             if kind == "Duff":
                 self.assertIn(layer("M_StreamDeposits"), code)
