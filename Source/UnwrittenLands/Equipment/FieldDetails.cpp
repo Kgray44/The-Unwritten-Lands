@@ -28,9 +28,11 @@ static bool Valid(const FFieldPrint& P)
 
 static bool Transfer(FArchive& Ar,FFieldPrint& P)
 {
-    uint32 Tag=Magic,Version=FFieldPrint::Version;
+    // Ordinary shots retain the original layout byte for byte.
+    uint32 Tag=Magic,Version=P.ManualLight.IsSet() ? FFieldPrint::ManualVersion : FFieldPrint::Version;
     Ar << Tag << Version;
-    if (Ar.IsError() || Tag!=Magic || Version!=FFieldPrint::Version) return false;
+    if (Ar.IsError() || Tag!=Magic ||
+        (Version!=FFieldPrint::Version && Version!=FFieldPrint::ManualVersion)) return false;
     // Numeric album names are ASCII. Do not deserialize untrusted strings.
     const FTCHARToUTF8 Leaf(*P.Filename);
     const auto Expected=FBlake3::HashBuffer(Leaf.Get(),Leaf.Length());
@@ -59,6 +61,18 @@ static bool Transfer(FArchive& Ar,FFieldPrint& P)
         P.ServerSeconds=Time;
         P.Rain=Rain;
         P.Wind=Wind;
+    }
+    if (Version==FFieldPrint::ManualVersion)
+    {
+        uint16 Rate=0,Gain=0;
+        if (Ar.IsSaving())
+        {
+            Rate=uint16(P.ManualLight->Hz);
+            Gain=uint16(P.ManualLight->ISO);
+        }
+        Ar << Rate << Gain;
+        if (Ar.IsError()) return false;
+        P.ManualLight=FieldKit::ExposureDials{int(Rate),int(Gain)};
     }
     return !Ar.IsError();
 }

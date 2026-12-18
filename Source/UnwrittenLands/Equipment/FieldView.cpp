@@ -757,6 +757,8 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             else
                 HUD->DrawTexture(ReviewTexture,L,T,A,B,0,0,1,1,FLinearColor::White,BLEND_Opaque);
             FString Caption=ReviewMarked ? FString(TEXT("Cyan   Strong edges     /     Red   Channel at max")) :
+                Last.ManualLight.IsSet() ? FString::Printf(TEXT("%.0f mm    f/%.1f    %s"),Last.Lens.Mm,
+                    Last.Lens.FStop,*FFieldPrint::LightLabel(*Last.ManualLight)) :
                 FString::Printf(TEXT("%.0f mm    f/%.1f    %+.1f EV"),Last.Lens.Mm,Last.Lens.FStop,Last.Lens.Bias);
             if (ReviewCentre)
                 Caption+=FString::Printf(TEXT("      [ %s ]  %s"),PadHints ?

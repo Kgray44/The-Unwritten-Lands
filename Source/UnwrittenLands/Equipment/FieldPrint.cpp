@@ -186,6 +186,12 @@ TArray64<uint8> FFieldPrint::ImageOnlyCopy(const FString& Album) const
     return Copy;
 }
 
+FString FFieldPrint::LightLabel(const FieldKit::ExposureDials& Dials)
+{
+    return Dials.Hz==1 ? FString::Printf(TEXT("1 s   ISO %d"),Dials.ISO) :
+        FString::Printf(TEXT("1/%d s   ISO %d"),Dials.Hz,Dials.ISO);
+}
+
 // Keep finder, review and optional journal caption consistent for close-ups.
 // Display settings only, without claiming this precision for the scene.
 FString FFieldPrint::DistanceLabel(const FieldKit::Optics& LensSetting,double Cm)
@@ -205,11 +211,14 @@ FString FFieldPrint::JournalCaption(const FString& Selected,const FBlake3Hash& S
         !Lens.Valid() || !FMath::IsNearlyEqual(float(Lens.Degrees()),HorizontalFov,.05f) ||
         Pixels.X<=0 || Pixels.Y<=0 || Pixels.X>8192 || Pixels.Y>8192 || int64(Pixels.X)*Pixels.Y>9*1024*1024 ||
         Position.ContainsNaN() || Rotation.ContainsNaN() || Utc.GetTicks()<=0) return {};
+    if (ManualLight.IsSet() && (!ManualLight->Valid() || Lens.Bias!=0. ||
+        IntegratedSeconds!=0. || IntegratedSamples!=0)) return {};
+    const FString Exposure=ManualLight.IsSet() ? LightLabel(*ManualLight) : FString::Printf(TEXT("%+.1f EV"),Lens.Bias);
     const FString White=Lens.Kelvin ? FString::Printf(TEXT("   %d K"),Lens.Kelvin) : FString();
     const FString Timed=IntegratedSamples>1 && IntegratedSeconds>0. ? FString::Printf(TEXT("   %.1f s blend"),IntegratedSeconds) : FString();
-    const FString Caption=FString::Printf(TEXT("%s   ·   %.0f°   ·   bearing %03d°   ·   %.0f mm   f/%.1f   %s   %+.1f EV%s%s"),
+    const FString Caption=FString::Printf(TEXT("%s   ·   %.0f°   ·   bearing %03d°   ·   %.0f mm   f/%.1f   %s   %s%s%s"),
         *Filename,HorizontalFov,int32(FMath::RoundToInt(FRotator::ClampAxis(Rotation.Yaw))%360),
-        Lens.Mm,Lens.FStop,*DistanceLabel(Lens,Lens.FocusCm),Lens.Bias,*White,*Timed);
+        Lens.Mm,Lens.FStop,*DistanceLabel(Lens,Lens.FocusCm),*Exposure,*White,*Timed);
     return Caption.Len()<=120 ? Caption : FString();
 }
 

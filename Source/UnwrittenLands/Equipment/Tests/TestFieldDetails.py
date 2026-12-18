@@ -29,6 +29,29 @@ class TestDetails(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 journal.decode(pack(row),ident)
 
+        manual=values.copy()
+        manual[1]=2
+        for climate in (0,1):
+            manual[-1]=climate
+            def encode(hz,iso):
+                env=journal.weather.pack(5.,.25,0.,1.) if climate else b""
+                return journal.record.pack(*manual)+env+journal.manual.pack(hz,iso)+b"c"*32
+            for hz,iso in [(1,50),(4,1600),(8000,12800)]:
+                self.assertEqual(journal.decode(encode(hz,iso),ident)[0],(1014,550))
+            for broken in [encode(3,100),encode(125,51),encode(0,100),encode(4,1600)[:-1]]:
+                with self.assertRaises(AssertionError):
+                    journal.decode(broken,ident)
+            for index,x in ((1,3),(21,1.)):
+                old=manual[index]
+                manual[index]=x
+                with self.assertRaises(AssertionError):
+                    journal.decode(encode(4,1600),ident)
+                manual[index]=old
+            manual[26:28]=[10.,109]
+            with self.assertRaises(AssertionError):
+                journal.decode(encode(4,1600),ident)
+            manual[26:28]=[0.,0]
+
     def test_review(self):
         folder = Path.cwd()
         photos = [(folder/f"ScreenShot{i:05d}.png",None,None) for i in range(8)]

@@ -6,6 +6,7 @@
 #include "Components/ActorComponent.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "FieldMechanism.h"
+#include "FieldMeter.h"
 #include "FieldHistogram.h"
 #include "../Camera/GazeProjection.h"
 #include "Hash/Blake3.h"
@@ -24,11 +25,13 @@ enum class EFieldReadiness : uint8 { Unknown, Preparing, Ready };
 struct FFieldPrint
 {
     static constexpr uint32 Version=1;
+    static constexpr uint32 ManualVersion=2;
     FGuid PhotoId;
     EFieldReadiness DetailAtShutter=EFieldReadiness::Unknown;
     FString Filename;
     FBlake3Hash ImageHash{};
     FieldKit::PrintHistogram Histogram;
+    static FString LightLabel(const FieldKit::ExposureDials& Dials);
     static FString DistanceLabel(const FieldKit::Optics& LensSetting,double Cm);
     FString JournalCaption(const FString& Selected,const FBlake3Hash& SelectedHash) const;
     TArray<uint8> PackDetails() const;
@@ -44,6 +47,7 @@ struct FFieldPrint
     FVector Position=FVector::ZeroVector;
     FRotator Rotation=FRotator::ZeroRotator;
     FieldKit::Optics Lens;
+    TOptional<FieldKit::ExposureDials> ManualLight;
     // Nonzero only for time-weighted SDR integrations, never a simulated ISO.
     double IntegratedSeconds=0.;
     int32 IntegratedSamples=0;

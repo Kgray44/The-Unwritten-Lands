@@ -10,12 +10,13 @@ from AuditFieldWalk import evidence, png_size
 # Scalars only, per FieldDetails.cpp. Digest checks run natively at both ends.
 record = struct.Struct("<II32s32s4Iq16sB6d5difii diB")
 weather = struct.Struct("<dfdd")
+manual = struct.Struct("<HH")
 
 
 def decode(data, ident):
     assert record.size+32<=len(data)<=512
     tag,version,name,image,*numbers = record.unpack_from(data)
-    assert tag==0x46434D31 and version==1 and any(name) and any(image)
+    assert tag==0x46434D31 and version in (1,2) and any(name) and any(image)
     assert "".join(f"{v:08X}" for v in numbers[:4])==ident.upper()
     ticks,world,detail = numbers[4:7]
     assert 0<ticks<=3155378975999999999 and detail in (0,1,2)
@@ -26,7 +27,13 @@ def decode(data, ident):
     assert abs(angle-math.degrees(2*math.atan(18/mm)))<.001
     assert 0<x<=8192 and 0<y<=8192 and x*y<=9*1024**2
     assert (seconds==count==0) or (0<seconds<=30 and 2<=count<=241)
-    assert climate in (0,1) and len(data)==record.size+weather.size*climate+32
+    end=record.size+weather.size*climate
+    assert climate in (0,1) and len(data)==end+(manual.size if version==2 else 0)+32
+    if version==2:
+        rate,iso=manual.unpack_from(data,end)
+        assert rate in (1,2,4,8,15,30,60,125,250,500,1000,2000,4000,8000)
+        assert iso in (50,100,200,400,800,1600,3200,6400,12800)
+        assert bias==seconds==count==0
     if climate:
         fields = weather.unpack_from(data,record.size)
         assert all(map(math.isfinite,fields)) and fields[0]>=0 and 0<=fields[1]<=1
