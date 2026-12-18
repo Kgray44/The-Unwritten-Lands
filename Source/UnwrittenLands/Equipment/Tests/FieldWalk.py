@@ -304,6 +304,10 @@ def route(world,pc,pawn,kit):
             yield from tap("MouseScrollDown")
         yield from frame("canopy",29.,-26.)
         # The optional local review never changes the projection or advances the album count.
+        # Point away from the photographed canopy so a missing review
+        # cannot be mistaken for a successful on-screen preview.
+        pc.set_control_rotation(u.Rotator(roll=0,pitch=-34.,yaw=5.))
+        yield .85
         world_start = gs.get_time_seconds(world)
         def preview(button):
             yield from tap(button)

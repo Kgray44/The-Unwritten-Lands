@@ -52,6 +52,8 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit
     FImage Image;
     if (!FImageUtils::DecompressImage(Data.GetData(),Data.Num(),Image) ||
         Image.SizeX!=Size.X || Image.SizeY!=Size.Y) return false;
+    Data.Empty();
+    Reader.Reset();
     if (Cancel && Cancel->load()) return false;
     if (Export)
     {

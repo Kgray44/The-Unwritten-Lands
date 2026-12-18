@@ -1,4 +1,5 @@
 #include "FieldCamera.h"
+#include "../Horizon.h"
 #include "Serialization/MemoryReader.h"
 #include "Serialization/MemoryWriter.h"
 

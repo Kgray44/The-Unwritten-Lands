@@ -56,7 +56,7 @@
 +    if (auto* PC=Session->PC.Get(); PC && PC->GetPawn() && Session->Preferences.IsValid())
 +    {
 +        const auto Hash=FBlake3::HashBuffer(Data.GetData(),Data.Num());
-+        DetailFile=Session->Preferences->Directory()/TEXT("Photographs-v1")/(LexToString(Hash)+TEXT(".bin"));
++        DetailFile=Session->Preferences->Directory()/TEXT("Photographs-v1")/(SelectedPrint+TEXT("-")+LexToString(Hash)+TEXT(".bin"));
 +        TUniquePtr<FArchive> Info(IFileManager::Get().CreateFileReader(*DetailFile,FILEREAD_Silent));
 +        if (Info && Info->TotalSize()>=128 && Info->TotalSize()<=512)
 +        {
@@ -121,12 +121,12 @@
 +                if (!Ok) Files.Delete(*Temp,false,false,true);
 +            }
 +        }
-+        AsyncTask(ENamedThreads::GameThread,[Weak,Ok,DetailsOnly,Hash=Print.ImageHash]{
++        AsyncTask(ENamedThreads::GameThread,[Weak,Ok,DetailsOnly,Hash=Print.ImageHash,Leaf=Print.Filename]{
 +            if (auto Menu=Weak.Pin())
 +            {
 +                Menu->CopyInProgress=false;
 +                if (Menu->Page!=EFieldPage::Print || !Menu->CameraDetails) return;
-+                if (Menu->CameraDetails->ImageHash==Hash)
++                if (Menu->CameraDetails->ImageHash==Hash && Menu->CameraDetails->Filename==Leaf)
 +                {
 +                    if (Ok && DetailsOnly) Menu->KeepingDetails=true;
 +                    Menu->PrintFeedback=!Ok ? TEXT("Could not save. Your original is unchanged.")
