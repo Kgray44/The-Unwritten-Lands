@@ -11,14 +11,16 @@ from . import CampaignTests as c
 class Campaign(unittest.TestCase):
     def test_plan_is_complete_and_distinguishes_current_motion(self):
         historical = Counter(m for _, modules, _ in c.GROUPS for m in modules)
-        self.assertEqual(len(historical), 25)
+        self.assertEqual(len(historical), 31)
         self.assertEqual(historical["Experience.Drape.TestDrape"], 1)
         self.assertNotIn("Observatory.TestWork", historical)
         self.assertEqual(historical["Ocean.TestFoamWetness"], 1)
-        self.assertNotIn("Perception.TestPlants", historical)
+        self.assertNotIn("Perception.TestTurnSurvey", historical)
         self.assertEqual({m for m in historical if m.startswith("Perception.")},
                          {"Perception.TestKeys", "Perception.TestLimbTrial",
-                          "Perception.TestMeadowReplay", "Perception.TestStages", "Perception.TestWarmBytes"})
+                          "Perception.TestMeadowReplay", "Perception.TestStages", "Perception.TestWarmBytes",
+                          "Perception.TestPlants", "Perception.TestCutTrial", "Perception.TestPairRoute",
+                          "Perception.TestTurnWork"})
         self.assertNotIn("Perception.TestSleeve", historical)
         self.assertEqual({m: n for m, n in historical.items() if n > 1}, {"Motion.DropFloor.TestDropFloor": 2})
         with tempfile.TemporaryDirectory() as tmp:

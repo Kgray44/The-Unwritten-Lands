@@ -21,6 +21,8 @@ static_assert(sizeof(FInstancedStaticMeshInstanceData)==128);
 class FTurnScope final
 {
     inline static thread_local FTurnWork* Current=nullptr;
+    // Emit is templated. Idle and scanning callbacks must share one sequence.
+    inline static uint32 Serial=0;
     TOptional<FTurnWork> Record;
     TGuardValue<FTurnWork*> Restore;
 
@@ -86,7 +88,6 @@ public:
         auto& Work=Record.GetValue();
         const auto* S=Work.Finish(FPlatformTime::Seconds());
         // A single standalone game world is permitted per leased process.
-        static uint32 Serial=0;
         ++Serial;
         if (!S || Live<0 || Live>Meadow::MaxResident || Serial>320 || Work.Frame!=GFrameCounter)
         {

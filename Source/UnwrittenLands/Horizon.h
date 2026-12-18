@@ -483,6 +483,7 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> WetShingle;
     TMap<FIntPoint,TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>> MeadowTiles;
+    TSharedPtr<struct FMeadowResidency> MeadowResidency;
     TMap<FIntPoint,TArray<Coast::StoneOutline>> StoneTiles;
     double StoneRadius=0.;
     FBox GrassFitBox{ForceInit};
@@ -496,6 +497,7 @@ private:
     double NextMeadowLog=0.;
     void UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look,bool PreviewOnly);
     void AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key);
+    void PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTransform>& Plants);
     bool HasRainRipples=false;
     bool HasSpectrum=false;
     float LastWetness=-1.f, LastRain=-1.f;

@@ -59,6 +59,8 @@ def source_set(meadow, island, roots):
 # The three files changed together. Do not imply that old tracer paths
 # qualify the new build even when all meadow scheduling inputs agree.
 WATER_INPUTS = ("Creek.cpp", "CoastObstacle.h", "StreamFoam.cpp")
+WATERLINE_089 = ("96967b06f208b49ddd6a99990b20672e7e9febdf", "5b81c7394903d2c39b00db3c8aa4c7cd8a7f350f",
+                 "d1f7d51d927d67aca7da441b63292be4eeee2ae1")
 WATER_REVISIONS = (
     ("d8bb9eaba91d7a61ed1c1eb06e1e03eb947d48af", "03af61373ebedfc75ac2a0885008f6ee4212e576",
      "7445acefc9262342d99022e5d51a8f6b7d809191"),
@@ -71,8 +73,7 @@ WATER_REVISIONS = (
 # Meadow calls BedAt with no stream output. Its floor path still returns
 # before velocity correction. Only accept the matching four-file revision.
 FLOW_HORIZON = "a6d36b71bcabdc332ad53c1f095aa8dff7c5ef8e"
-FLOW_WATER = ("96967b06f208b49ddd6a99990b20672e7e9febdf", "5b81c7394903d2c39b00db3c8aa4c7cd8a7f350f",
-              "d1f7d51d927d67aca7da441b63292be4eeee2ae1")
+FLOW_WATER = WATERLINE_089
 
 
 def verify_water(digests, *, corrected=False):

@@ -106,7 +106,8 @@ class PlacementProof:
                     same_translation_rotation_scale_bits=True, performance_comparison=False)
 
 
-def analyze(native, start_seconds, samples, digest, census, release, proof=False, demand=False):
+def analyze(native, start_seconds, samples, digest, census, release, proof=False, demand=False,
+            editor_gaps=None):
     """Check every recorded transition. No matching at the nearest update."""
     require(type(proof) is bool)
     placement = PlacementProof() if proof else None
@@ -133,7 +134,15 @@ def analyze(native, start_seconds, samples, digest, census, release, proof=False
         if i == 1:
             first_wall = wall
         else:
-            require(frame-last_frame == tick-last_tick)
+            # Engine frames can advance without advancing the standalone PIE world.
+            # Only the Core integration reader correlates frame IDs against the
+            # engine log prefix. Never infer missing game ticks or shift a key.
+            extra = (frame-last_frame)-(tick-last_tick)
+            if editor_gaps is not None and extra > 0:
+                require(extra <= 3 and sum(editor_gaps)+extra <= 6)
+                editor_gaps.append(extra)
+            else:
+                require(extra == 0)
         require(wall-first_wall <= 120_000_000)
         last_frame, last_wall, last_tick = frame, wall, tick
         t = tick-first
