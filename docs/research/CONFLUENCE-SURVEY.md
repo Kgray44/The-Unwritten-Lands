@@ -4,7 +4,7 @@
 
 In recipe 6 the velocity uses the tangent and grade of both reaches at a join. The submerged depth term still used only the winning segment's grade. This makes the water cross an abrupt change in section even along an almost straight stretch. On seed 31 the first sample after join 23 transported 17.75% too much water. Join 40 transported 15.99% too little at the same fractional position.
 
-Recipe 7 uses the same eased grade for velocity and submerged incision. It reuses the existing join computation. The extra depth correction goes to zero at the waterline. No new per-frame work or extra terrain reads. Windward's authored default stays at 5. Existing waymarks retain their version. Select **Grove → New World Version → 7** in the editor for a new-world trial. To roll back new generation, restore the previous authored value. Retain support for created v7 saves.
+Recipe 7 uses the same eased grade for velocity and submerged incision. It reuses the existing join computation. The extra depth correction goes to zero at the waterline. No new per-frame work or extra terrain reads. Windward now uses recipe 7 for new islands, starting in build 082. Existing waymarks retain their version. To roll back new generation, set **Grove → New World Version** to 5 in the map and retain v7 support for created saves.
 
 ## Reproduction
 

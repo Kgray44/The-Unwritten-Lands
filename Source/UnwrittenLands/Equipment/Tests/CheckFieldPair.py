@@ -12,6 +12,8 @@ def verify(log, folder):
             r"FIELD_PAIR (FAIL|DEFER)|Fatal error|Ensure condition failed|Unhandled Exception|LogPython: Error:",log):
         raise ValueError("Missing complete paired trial")
     expected = [("peer",50,90.,0),("host",50,90.,0)]
+    if "-fieldhostfirst" in log.lower().split():
+        expected.reverse()
     angle = lambda mm: math.degrees(2.*math.atan(18./mm))
     if "FIELD_DUO PASS" in log:
         expected.extend([("peer",70,angle(30),3200),("host",30,angle(70),0)])

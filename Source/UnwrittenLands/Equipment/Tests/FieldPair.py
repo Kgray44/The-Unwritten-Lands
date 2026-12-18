@@ -76,7 +76,8 @@ def sequence(host,peer):
         now = (fov(host),fov(peer))
         u.log(f"FIELD_PAIR_RESTORED host={now[0]:.2f} peer={now[1]:.2f}")
         assert all(abs(x-y)<.2 for x,y in zip(original,now))
-    for world,local,remote,observer in ((peer,c,b,host),(host,a,d,peer)):
+    turns = ((peer,c,b,host),(host,a,d,peer))
+    for world,local,remote,observer in (turns[::-1] if "-fieldhostfirst" in args else turns):
         assert all(kit.camera_phase()==0 for kit in (a,b,c,d))
         yield from tap(world,"C")
         yield .6

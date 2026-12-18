@@ -5,6 +5,9 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "UnrealClient.h"
+#include "HighResScreenshot.h"
+#include "HAL/FileManager.h"
+#include "PhotoIndex.h"
 
 void AHorizonController::ToggleCleanView()
 {
@@ -18,12 +21,47 @@ void AHorizonController::ToggleCleanView()
 
 void AHorizonController::Photograph()
 {
+    RequestPhotograph(false);
+}
+
+void AHorizonController::RequestPhotograph(bool bFieldCamera)
+{
     if (!IsLocalController() || !PlayerCameraManager || FScreenshotRequest::IsScreenshotRequested()) return;
     if (auto* Overlay=Cast<AWaymarkHUD>(GetHUD())) Overlay->CaptureFrame=GFrameCounter;
     const FMinimalViewInfo& Frame=PlayerCameraManager->GetCameraCacheView();
     UE_LOG(LogTemp,Display,TEXT("GENESIS_PHOTO position=%s rotation=%s fov=%.2f"),
         *Frame.Location.ToString(),*Frame.Rotation.ToString(),Frame.FOV);
-    FScreenshotRequest::RequestScreenshot(false,true);
+    if (!bFieldCamera)
+    {
+        FScreenshotRequest::RequestScreenshot(false,true);
+        return;
+    }
+    if (GIsDumpingMovie || GIsHighResScreenshot) return;
+    static const bool Trace=FParse::Param(FCommandLine::Get(),TEXT("FieldLatency"));
+    static const bool Legacy=FParse::Param(FCommandLine::Get(),TEXT("FieldSequential"));
+    const double Start=Trace ? FPlatformTime::Seconds() : 0.;
+    const bool Indexed=!Legacy && !GetHighResScreenshotConfig().bDateTimeBasedNaming;
+    if (Indexed)
+    {
+        // Shared on the game thread just like the engine screenshot request.
+        // Use the exact directory the verifier and Wayfinder album read.
+        const FString Folder=FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir());
+        static FString LastFolder;
+        static int32 Hint=0;
+        if (Folder!=LastFolder) { Hint=0; LastFolder=Folder; }
+        const auto Name=[&](int32 N){ return Folder / FString::Printf(TEXT("ScreenShot%05d.png"),N); };
+        auto& Files=IFileManager::Get();
+        const int32 Index=Unwritten::Photo::Next(Hint,[&](int32 N){ return Files.FileExists(*Name(N)); });
+        if (Index<0) return;
+        const FString File=Name(Index);
+        if (Files.FileExists(*File)) return;
+        FScreenshotRequest::RequestScreenshot(File,false,false,false,FIntRect(),true);
+        Hint=Index+1;
+    }
+    else FScreenshotRequest::RequestScreenshot(false,true);
+    if (Trace)
+        UE_LOG(LogTemp,Display,TEXT("FIELD_FILENAME indexed=%d ms=%.3f"),
+            int(Indexed),(FPlatformTime::Seconds()-Start)*1000.);
 }
 
 void AHorizonController::NextReferenceView()

@@ -160,7 +160,7 @@ void UFieldCamera::Rendered(FViewport* Viewport)
             Post.DepthOfFieldFstop,Post.CameraShutterSpeed,Post.CameraISO,Post.AutoExposureBias);
     }
 #endif
-    PC->Photograph();
+    PC->RequestPhotograph(true);
     if (!FScreenshotRequest::IsScreenshotRequested())
     {
         Action.Finish(PendingId);
@@ -312,16 +312,17 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated)
                 }
             }
             if (StillViewing) Kit->Notice(Ok ? TEXT("Photograph saved") : TEXT("Photograph unverified"));
+            const double Completed=FPlatformTime::Seconds();
             if (Kit->RequestedAt>0.)
             {
                 const auto Ms=[Kit](double At){return At>0. ? (At-Kit->Started)*1000. : -1.;};
                 UE_LOG(LogTemp,Display,TEXT("FIELD_LATENCY ticket=%u mode=%d frames=%llu viewing=%d request=%.3f processed=%.3f queued=%.3f worker=%.3f read=%.3f checked=%.3f delivered=%.3f done=%.3f"),
                     Ticket,int(Kit->GetNetMode()),GFrameCounter-Kit->ShutterFrame,int(StillViewing),
                     Ms(Kit->RequestedAt),Ms(Kit->ProcessedAt),Ms(Queued),Ms(Worker),Ms(ReadAt),
-                    Ms(Checked),Ms(Delivered),Ms(FPlatformTime::Seconds()));
+                    Ms(Checked),Ms(Delivered),Ms(Completed));
             }
             UE_LOG(LogTemp,Display,TEXT("FIELD_PRINT ok=%d size=%dx%d throughVerificationMs=%.1f"),
-                int(Ok),Kit->OutputSize.X,Kit->OutputSize.Y,(FPlatformTime::Seconds()-Kit->LastRequest)*1000.);
+                int(Ok),Kit->OutputSize.X,Kit->OutputSize.Y,(Completed-Kit->LastRequest)*1000.);
         });
     });
 }

@@ -647,6 +647,7 @@ public:
     void ToggleCleanView();
     UFUNCTION(BlueprintCallable, Category="Camera")
     void Photograph();
+    void RequestPhotograph(bool bFieldCamera);
     UFUNCTION(BlueprintCallable, Category="Camera")
     void NextReferenceView();
     UFUNCTION(BlueprintCallable, Category="Discovery")

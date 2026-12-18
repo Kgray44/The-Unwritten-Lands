@@ -422,7 +422,9 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
         const float EyeDepth=float((D.P-Eye)|Forward);
         const float NearFade=D.CreekStrike ? FMath::SmoothStep(38.f,145.f,EyeDepth)
                                           : FMath::SmoothStep(80.f,350.f,EyeDepth);
-        const float Tint=Light*(D.Mist ? .56f : D.CreekStrike ? .55f : 1.f);
+        // Dry grains use the mist flight model, but the spray material is
+        // emissive. Keep soil visible through dust on a shaded trail.
+        const float Tint=Light*(D.Dust ? .06f : D.Mist ? .56f : D.CreekStrike ? .55f : 1.f);
         const FColor C=FLinearColor(Tint*(D.Dust ? .79f : .82f),Tint*(D.Dust ? .54f : .91f),
             Tint*(D.Dust ? .31f : 1.f),D.Opacity*Fade*NearFade).ToFColor(false);
         for (int j=0;j<4;++j)
