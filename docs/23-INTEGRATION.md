@@ -24,6 +24,14 @@ Core.patch is already applied with a comment clarification. Keep the normal laun
 
 Field Camera a182d24 compiled separately. FCWalk16 at ad69643 found Stowed instead of Held on fitted Wren. The follow-up at 6ed6395 proposes ConsumesInspect, UseCoreBindings and Interrupt. Verify real edge delivery through the controller and review the next return for physical grip, final camera ownership and one verified clean photo after lowering. Keep the shutter and grip trial out of the ordinary launch.
 
+### 080 opt-in integration
+
+Core staged 2f41f3b, 39e63ef and 018e839 in f6857b0. Keep the normal camera and O on Play. Field Camera.cmd uses the same registry, slot, lease and player directory. It requires a verified build numbered 080 or higher and adds -FreeGaze -FieldCamera. The Development preview uses the Free Gaze override exclusively. No separate equipment camera starts in this mode. On first use Keys-N-FieldCamera.ini falls back to the Free Gaze layout, then stock. Wayfinder presents View and Field camera groups from the controller binding list. Remaps apply before the component sees logical edges. Inspect stays bound while its ordinary zoom is suppressed. Core interrupts equipment during local shore recovery and waymark travel.
+
+Defaults are C to equip or stow, RMB to raise or lower, LMB for one shutter, F to focus, wheel for focal length, left Ctrl plus wheel for aperture, right Shift plus wheel for exposure. Z and X move focus. Insert toggles the grid, Tab cycles guides, Home resets optics, End cycles white balance and M toggles shutter sound. Use V to change the desired perspective and hold Left Alt to look around in third person. The current hand pose is a trial layer. Embodiment retains final grip and animation ownership. O still takes a quick photo.
+
+PASS editor evidence in 080-Camera, 080-Faces and 080-Pair. The first two use the same integration entry point and a disposable profile, with C/F and left/right mouse swaps for the first-person leg. The two local worlds in Pair preserved independent framing and saved two files. Review found the host lowering between shutter and verification. The original paired assertions only cover view separation before the shutter and successful stow afterward. Retest the raised state after verification, menu/focus cancellation, real shore return and both physical input devices. Check motion near steep pitch, performance, installation-specific save isolation and cooked asset availability before changing defaults. Confirmed editor prints do not certify packaged capture.
+
 ## Earlier assignments
 
 Owner expansion, December 16. Read [delivery](22-PLAYER-EXPERIENCE-DELIVERY.md) and [resource rules](17-RESOURCE-COORDINATION.md). Both independent branches start at **39db314e12019185cb7d0e22db15450b918ea1b3**, the design merge after Windward 026. Core owns main, shared files, packaging, input, authoritative movement, simulation, save identity and launch.

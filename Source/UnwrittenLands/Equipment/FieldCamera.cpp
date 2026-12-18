@@ -111,6 +111,7 @@ bool UFieldCamera::PrepareProp()
 
 void UFieldCamera::EndPlay(const EEndPlayReason::Type Reason)
 {
+    ClearCaptureProbe();
     LatestPrint.Reset();
     AHUD::OnHUDPostRender.Remove(DrawHandle);
     UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
@@ -145,6 +146,7 @@ void UFieldCamera::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 
 void UFieldCamera::DriverChanged(APawn*,AController*,AController*)
 {
+    ClearCaptureProbe();
     Interrupt();
     Latched.Reset();
     ++Prediction;

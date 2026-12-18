@@ -18,13 +18,14 @@
 
 namespace FieldPrint
 {
-static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit::PrintHistogram& Histogram)
+static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit::PrintHistogram& Histogram,double& ReadAt)
 {
     TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*Path));
     if (!Reader || Reader->TotalSize()<45 || Reader->TotalSize()>32*1024*1024) return false;
     TArray<uint8> Data;
     Data.SetNumUninitialized(int32(Reader->TotalSize()));
     Reader->Serialize(Data.GetData(),Data.Num());
+    ReadAt=FPlatformTime::Seconds();
     if (Reader->IsError()) return false;
     const uint8 Header[]={137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82};
     const uint8 End[]={0,0,0,0,73,69,78,68,174,66,96,130};
@@ -72,6 +73,20 @@ FString UFieldCamera::CaptionForPreview(const FString& Selected,TConstArrayView<
     return LatestPrint->JournalCaption(Selected,FBlake3::HashBuffer(Png.GetData(),Png.Num()));
 }
 
+void UFieldCamera::ClearCaptureProbe()
+{
+    if (!ProcessedHandle.IsValid()) return;
+    FScreenshotRequest::OnScreenshotRequestProcessed().Remove(ProcessedHandle);
+    ProcessedHandle.Reset();
+}
+
+void UFieldCamera::CaptureProcessed()
+{
+    // Never attribute another viewport's later frame to this request.
+    if (ShutterFrame==GFrameCounter && PendingId) ProcessedAt=FPlatformTime::Seconds();
+    ClearCaptureProbe();
+}
+
 void UFieldCamera::Shutter(AHorizonController& PC)
 {
     auto* Viewport=GetWorld()->GetGameViewport();
@@ -100,6 +115,7 @@ void UFieldCamera::Shutter(AHorizonController& PC)
     PendingId=Action.Start(FieldKit::Phase::Capturing);
     if (!PendingId) return;
     Started=LastRequest=FPlatformTime::Seconds();
+    RequestedAt=ProcessedAt=0.;
     OutputSize=Size;
     Detail=EFieldReadiness::Unknown;
     NextHint=0.;
@@ -153,6 +169,12 @@ void UFieldCamera::Rendered(FViewport* Viewport)
         return;
     }
     PendingPath=FScreenshotRequest::GetFilename();
+    static const bool TracePrint=FParse::Param(FCommandLine::Get(),TEXT("FieldLatency"));
+    if (TracePrint)
+    {
+        RequestedAt=FPlatformTime::Seconds();
+        ProcessedHandle=FScreenshotRequest::OnScreenshotRequestProcessed().AddUObject(this,&UFieldCamera::CaptureProcessed);
+    }
     Draft.Filename=FPaths::GetCleanFilename(PendingPath);
     // Feedback acknowledges the shutter. Only the decoder can confirm a save.
     if (Click && !bSilentShutter && FMath::IsFinite(Definition->ShutterGain) && Definition->ShutterGain>0.f)
@@ -163,6 +185,7 @@ void UFieldCamera::Rendered(FViewport* Viewport)
 void UFieldCamera::CheckPrint()
 {
     if (!PendingId) return;
+    if (ShutterFrame!=GFrameCounter) ClearCaptureProbe();
 #if WITH_EDITOR
     if (Study)
     {
@@ -193,7 +216,10 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated)
     Verifying=true;
     const uint32 Ticket=PendingId;
     const TWeakObjectPtr<UFieldCamera> Self(this);
-    Async(EAsyncExecution::ThreadPool,[Self,Ticket,Path=PendingPath,Size=OutputSize,Pixels=MoveTemp(Integrated)]{
+    const double Queued=FPlatformTime::Seconds();
+    Async(EAsyncExecution::ThreadPool,[Self,Ticket,Queued,Path=PendingPath,Size=OutputSize,Pixels=MoveTemp(Integrated)]{
+        const double Worker=FPlatformTime::Seconds();
+        double ReadAt=0.;
         FBlake3Hash Hash{};
         FieldKit::PrintHistogram Histogram;
         bool Ok=true;
@@ -225,11 +251,13 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated)
                 1000.*(Encoded-Begin),1000.*(FPlatformTime::Seconds()-Encoded),Bytes.Num());
         }
 #endif
-        Ok=Ok && FieldPrint::Verify(Temporary.IsEmpty() ? Path : Temporary,Size,Hash,Histogram);
+        Ok=Ok && FieldPrint::Verify(Temporary.IsEmpty() ? Path : Temporary,Size,Hash,Histogram,ReadAt);
 #if WITH_EDITOR
         if (Expected.IsSet()) Ok=Ok && Hash==Expected.GetValue();
 #endif
-        AsyncTask(ENamedThreads::GameThread,[Self,Ticket,Ok,Hash,Histogram,Temporary,Path]() mutable {
+        const double Checked=FPlatformTime::Seconds();
+        AsyncTask(ENamedThreads::GameThread,[Self,Ticket,Ok,Hash,Histogram,Temporary,Path,Queued,Worker,ReadAt,Checked]() mutable {
+            const double Delivered=FPlatformTime::Seconds();
             auto* Kit=Self.Get();
 #if WITH_EDITOR
             // Only this game-thread turn can commit the checked private file.
@@ -284,6 +312,14 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated)
                 }
             }
             if (StillViewing) Kit->Notice(Ok ? TEXT("Photograph saved") : TEXT("Photograph unverified"));
+            if (Kit->RequestedAt>0.)
+            {
+                const auto Ms=[Kit](double At){return At>0. ? (At-Kit->Started)*1000. : -1.;};
+                UE_LOG(LogTemp,Display,TEXT("FIELD_LATENCY ticket=%u mode=%d frames=%llu viewing=%d request=%.3f processed=%.3f queued=%.3f worker=%.3f read=%.3f checked=%.3f delivered=%.3f done=%.3f"),
+                    Ticket,int(Kit->GetNetMode()),GFrameCounter-Kit->ShutterFrame,int(StillViewing),
+                    Ms(Kit->RequestedAt),Ms(Kit->ProcessedAt),Ms(Queued),Ms(Worker),Ms(ReadAt),
+                    Ms(Checked),Ms(Delivered),Ms(FPlatformTime::Seconds()));
+            }
             UE_LOG(LogTemp,Display,TEXT("FIELD_PRINT ok=%d size=%dx%d throughVerificationMs=%.1f"),
                 int(Ok),Kit->OutputSize.X,Kit->OutputSize.Y,(FPlatformTime::Seconds()-Kit->LastRequest)*1000.);
         });

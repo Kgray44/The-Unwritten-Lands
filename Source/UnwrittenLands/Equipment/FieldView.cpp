@@ -114,10 +114,20 @@ bool UFieldCamera::Gaze(AHorizonController& PC,bool Initial)
     if (Camera!=Coordinator.Get()) return false;
     FGazeView Effective;
     const auto State=Camera->Observe(this,Token,Effective);
-    if (State==EGazePhase::Rejected) return false;
+    if (State==EGazePhase::Rejected)
+    {
+        if (FParse::Param(FCommandLine::Get(),TEXT("FieldLatency")))
+            UE_LOG(LogTemp,Display,TEXT("FIELD_RELEASE reason=revoked frame=%llu"),GFrameCounter);
+        return false;
+    }
     Applied=State==EGazePhase::Ready && !Effective.bObstructed;
     if (Applied) AwaitSince=FPlatformTime::Seconds();
-    return FPlatformTime::Seconds()-AwaitSince<1.5 && Camera->Update(this,Token,Spec);
+    const double Age=FPlatformTime::Seconds()-AwaitSince;
+    const bool Valid=Age<1.5 && Camera->Update(this,Token,Spec);
+    if (!Valid && FParse::Param(FCommandLine::Get(),TEXT("FieldLatency")))
+        UE_LOG(LogTemp,Display,TEXT("FIELD_RELEASE reason=%s frame=%llu age=%.4f"),
+            Age>=1.5 ? TEXT("timeout") : TEXT("update"),GFrameCounter,Age);
+    return Valid;
 #else
     return false;
 #endif
