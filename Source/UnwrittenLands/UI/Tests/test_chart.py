@@ -49,7 +49,8 @@ class ChartRouteTests(unittest.TestCase):
         for old, new in [("width=512", "width=1024"), ("shown=1","shown=0"),
                          ("lens=0","lens=1"), ("rapidBack=1","rapidBack=0"), ("begin=0","begin=1"),
                          ("total=1","total=2"), ("removedLastRow=1","removedLastRow=0"),
-                         ("unsupportedVisible=0","unsupportedVisible=1"), ("emptyFilter=1","emptyFilter=0")]:
+                         ("unsupportedVisible=0","unsupportedVisible=1"), ("emptyFilter=1","emptyFilter=0"),
+                         ("step=29", "step=28")]:
             with self.assertRaises(ValueError):
                 check(data.replace(old,new), "preview")
         with self.assertRaises(ValueError):

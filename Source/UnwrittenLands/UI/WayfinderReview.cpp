@@ -191,6 +191,15 @@ bool AWayfinderHUD::ReviewStep(float)
         if (!Focused(EFieldPage::Print,TEXT("Write about this"))) return Fail();
         return true;
     }
+    // The directory callback can finish just before this tick, while the
+    // selected row's preview timer has yet to fire. Log a step only once.
+    if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderProofs")) &&
+        At(EFieldPage::Album) && Menu->WaitingForProof())
+    {
+        if (++WaitForPrint>60) return Fail();
+        ReviewAt=Now+.15;
+        return true;
+    }
     UE_LOG(LogTemp, Display, TEXT("WAYFINDER step=%d page=%d focus=%d keyboard=%d cursor=%d pause=%d"),
         ReviewIndex, Menu ? int32(Menu->Page) : -1, Menu ? Menu->Focus : -1,
         Menu && Menu->HasKeyboardFocus(), PC->bShowMouseCursor, PC->IsPaused());
@@ -209,12 +218,6 @@ bool AWayfinderHUD::ReviewStep(float)
             PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(Action),Down ? IE_Pressed : IE_Released,Down ? 1.f : 0.f));
         };
         auto Tap=[&Input](FKey K){ Input(K,true); Input(K,false); };
-        if (At(EFieldPage::Album) && Menu->WaitingForProof())
-        {
-            if (++WaitForPrint>60) return Fail();
-            ReviewAt=Now+.15;
-            return true;
-        }
         WaitForPrint=0;
         auto Photo=[&](int32 Row){
             return At(EFieldPage::Album) && Menu->Rows.Num()==4 &&
