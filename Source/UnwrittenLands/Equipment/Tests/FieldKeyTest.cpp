@@ -48,7 +48,7 @@ static void Send(const TArray<FString>& Args,UWorld* World)
         EKeys::Tab,EKeys::PageUp,EKeys::Gamepad_RightThumbstick,EKeys::BackSpace,EKeys::Home,EKeys::End,EKeys::Insert,EKeys::LeftControl,EKeys::RightShift,
         EKeys::MouseScrollUp,EKeys::MouseScrollDown,EKeys::LeftMouseButton,EKeys::RightMouseButton,
         EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Gamepad_DPad_Up,
-        EKeys::Gamepad_LeftTrigger,EKeys::Gamepad_RightTrigger,EKeys::Gamepad_FaceButton_Right
+        EKeys::Gamepad_LeftTrigger,EKeys::Gamepad_RightTrigger,EKeys::Gamepad_FaceButton_Left,EKeys::Gamepad_FaceButton_Right
     };
     for (const FKey& Key : Allowed)
     {

@@ -307,6 +307,11 @@ void UFieldCamera::TickComponent(float Dt,ELevelTick Type,FActorComponentTickFun
         }
         UpdateInput(*PC);
     }
+    // Carry the weight through the existing perspective transition, even
+    // while looking through the finder. A subsequent lower uses the new stance.
+    const double Goal=FirstView ? 1. : 0.;
+    if (Reduced || Action.State==Phase::Stowed) CarryView=Goal;
+    else CarryView=FMath::FInterpConstantTo(CarryView,Goal,double(Dt),2.5);
     if (Action.State==Phase::Stowed) return;
     if (Local)
     {
@@ -358,18 +363,22 @@ void UFieldCamera::PlaceInstrument()
     // behind a quick turn and a third-person orbit can point behind us.
     FVector Hold=Definition->HeldCm;
     double CarryPitch=-9.;
-    if (FirstView)
+    if (CarryView>0.)
     {
         const double Pitch=FMath::Clamp(Aim.Pitch,-65.,18.);
         Hold=FVector(FreeGaze::ViewReach(30.,Pitch,0.),0.,64.)+FRotator(Pitch,0.,0.).RotateVector({23.,4.,-11.});
         Hold.X=FMath::Clamp(Hold.X,30.,41.);
         Hold.Z=FMath::Min(Hold.Z,55.);
-        CarryPitch=FMath::Clamp(Pitch-12.,-48.,4.);
+        Hold=FMath::Lerp(Definition->HeldCm,Hold,Ease(CarryView));
+        CarryPitch=FMath::Lerp(CarryPitch,FMath::Clamp(Pitch-12.,-48.,4.),Ease(CarryView));
     }
     const FVector Raise=Definition->RaisedCm;
     FRotator Orientation(FMath::Lerp(CarryPitch,FMath::Clamp(Aim.Pitch,-36.,36.),Eye)-37.*(1.-Lift),
         FMath::Clamp(Aim.Yaw,-12.,12.)*Eye,12.*(1.-Lift));
-    const FVector At=FMath::Lerp(FMath::Lerp(Start,Hold,Lift),Raise,Eye);
+    // Lift out from the body, then draw the finder in. Reverse the
+    // same arc on lowering, with no lateral jump on mid-lift reversals.
+    const FVector Chest=FMath::Lerp(Start,Hold,Lift)+FVector(4.,3.,0.)*(4.*Lift*(1.-Lift));
+    const FVector At=FMath::Lerp(Chest,Raise,Eye)+FVector(2.5,0.,1.5)*(4.*Eye*(1.-Eye));
     Prop->SetRelativeLocationAndRotation(At,Orientation);
 }
 

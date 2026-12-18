@@ -227,6 +227,7 @@ private:
     bool CoreBindings = false;
     bool Reduced = false;
     int Display = 0;
+    double CarryView=0.;
     bool Grid = false;
     uint32 ViewGeneration=0;
     double NextHint=0.;
@@ -258,6 +259,9 @@ private:
     void Release();
     bool ManualFocus=false, DistantFocus=false, PadHints=false;
     double NextFocus=0., FirstHintUntil=0.;
+    FKey FocusHold, RingKey;
+    double RingStart=0., RingSample=0.;
+    int RingDirection=0;
     bool ShownEquip=false;
     void Focus(AHorizonController& PC,bool Explicit);
     void Shutter(AHorizonController& PC);

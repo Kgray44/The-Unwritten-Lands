@@ -9,7 +9,7 @@ assert {"-unattended","-FieldCamera","-WaymarkTest"} <= set(args)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
-deadline = time.monotonic()+115
+deadline = time.monotonic()+(155 if "-FieldObservation" in args else 115)
 done = False
 start = None
 last = None
@@ -150,14 +150,21 @@ def route(world,pc,pawn,kit):
         yield from evidence()
         yield from tap("Insert")
         yield from picture("ridge-wide")
+        if not before:
+            yield from aim(-2.3,-82.5)
+            yield from picture("inlet-wide")
         for _ in range(15):
             yield from tap("MouseScrollUp")
+        if not before:
+            yield from picture("inlet-long")
         yield from aim(1,-95)
         yield from picture("ridge-long")
         yield from aim(-32,-95)
         key("F",True)
         yield .6
         near = kit.field_focus_distance_cm()
+        if not before:
+            yield from picture("shore-detail")
         yield from aim(1,-95)
         yield from evidence()
         if not before:
@@ -169,6 +176,13 @@ def route(world,pc,pawn,kit):
         yield from picture("refocused")
         if not before:
             far=kit.field_focus_distance_cm()
+            key("LeftControl",True)
+            yield .12
+            yield from tap("Z")
+            assert abs(kit.field_focus_distance_cm()-far/1.025)<.2
+            yield from tap("X")
+            key("LeftControl",False)
+            assert abs(kit.field_focus_distance_cm()-far)<.2
             key("Z",True)
             yield 1.
             key("Z",False)
@@ -180,25 +194,44 @@ def route(world,pc,pawn,kit):
             yield from tap("F")
             yield .5
             assert abs(kit.field_focus_distance_cm()-near)<2.
+            key("Gamepad_FaceButton_Left",True)
+            yield .3
+            yield from aim(1,-95)
+            assert abs(kit.field_focus_distance_cm()-near)<2.
+            key("Gamepad_FaceButton_Left",False)
+            yield .55
+            assert abs(kit.field_focus_distance_cm()-far)<2.
+            u.log(f"FIELD_RING held={manual:.1f} near={near:.1f} far={far:.1f}")
         yield from tap("Home")
         for _ in range(4):
             yield from tap("MouseScrollDown")
         yield from aim(3,-31)
+        # Let scene adaptation settle after leaving a shaded telephoto composition.
+        if not before:
+            yield 4.
         yield from picture("golden")
         key("RightShift",True)
         yield .1
         for _ in range(3):
             yield from tap("MouseScrollDown")
         key("RightShift",False)
-        yield .7
+        yield .7 if before else 4.
         yield from picture("sunset-minus")
         key("RightShift",True)
         yield .1
         for _ in range(6):
             yield from tap("MouseScrollUp")
         key("RightShift",False)
-        yield .7
+        yield .7 if before else 4.
         yield from picture("sunset-plus")
+        if not before:
+            key("RightShift",True)
+            yield .1
+            for _ in range(3):
+                yield from tap("MouseScrollDown")
+            key("RightShift",False)
+            yield 4.
+            yield from picture("sunset-return")
         yield from tap("Home")
         for _ in range(5):
             yield from tap("MouseScrollDown")
@@ -219,7 +252,7 @@ def route(world,pc,pawn,kit):
         yield .7
         restored("observation")
         yield from walk()
-        assert kit.verified_prints==16
+        assert kit.verified_prints==(16 if before else 20)
         return
     if "-FieldSpin" in args:
         assert {"-FieldEdges","-FieldEvidence","-FreeGaze"}<=set(args)

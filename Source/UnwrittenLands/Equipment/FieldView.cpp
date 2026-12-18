@@ -242,6 +242,7 @@ void UFieldCamera::EndFinderFrame()
 void UFieldCamera::Release()
 {
     NextFocus=0.;
+    FocusHold=RingKey=FKey();
     CloseReview();
 #if WITH_EDITOR
     StopLightProbe();
@@ -419,6 +420,15 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         Select(Intent::Held);
         return;
     }
+    // Only an accepted press can start a lock. Never re-arm on a held key
+    // after changing perspectives, visiting the gallery or losing focus.
+    if (FocusHold.IsValid() && (!PC.IsInputKeyDown(FocusHold) || ReviewWanted))
+    {
+        FocusHold=FKey();
+        NextFocus=0.;
+    }
+    if (RingKey.IsValid() && (!PC.IsInputKeyDown(RingKey) || ReviewWanted))
+        RingKey=FKey();
     const bool Reviewing=ReviewWanted;
     if (Action.State==Phase::Viewing && Applied && (Routed(EKeys::PageUp,D.ReviewLast) || Press(EKeys::Gamepad_RightThumbstick)))
     {
@@ -471,7 +481,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         if (bSilentShutter) Notice(TEXT("Silent shutter"));
         else Notice(Click ? TEXT("Shutter sound on") : TEXT("Shutter sound unavailable"));
     }
-    if (Routed(EKeys::Home,D.Reset)) { Lens=Optics{}; ManualFocus=DistantFocus=false; NextFocus=NextHint=0.; }
+    if (Routed(EKeys::Home,D.Reset)) { Lens=Optics{}; FocusHold=RingKey=FKey(); ManualFocus=DistantFocus=false; NextFocus=NextHint=0.; }
     if (Routed(EKeys::End,D.WhiteBalance)) Lens.Kelvin=Lens.Kelvin==0 ? 3200 : Lens.Kelvin==3200 ? 5600 : Lens.Kelvin==5600 ? 7000 : 0;
     const int Step=int(Press(EKeys::MouseScrollUp)||Press(EKeys::Gamepad_DPad_Right))-
                    int(Press(EKeys::MouseScrollDown)||Press(EKeys::Gamepad_DPad_Left));
@@ -485,7 +495,8 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
             Lens.Bias=FMath::Clamp(Lens.Bias+Step/3.,-5.,5.);
         else Lens.Mm=FMath::Clamp(Lens.Mm+Step*5.,24.,200.);
     }
-    const bool Auto=D.bAllowAutofocus && (Routed(EKeys::F,D.Focus) || Press(EKeys::Gamepad_FaceButton_Left));
+    const bool FocusPress=D.bAllowAutofocus && Routed(EKeys::F,D.Focus);
+    const bool PadFocus=D.bAllowAutofocus && Press(EKeys::Gamepad_FaceButton_Left);
     const bool Snap=Routed(EKeys::LeftMouseButton,D.Shutter) || Press(EKeys::Gamepad_RightTrigger);
     const int Manual=int(Routed(EKeys::X,D.Farther))-int(Routed(EKeys::Z,D.Nearer));
     if (Manual)
@@ -496,10 +507,33 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
 #endif
         ManualFocus=true;
         DistantFocus=false;
-        Lens.FocusCm=FMath::Clamp(Lens.FocusCm*(Manual>0 ? 1.4 : 1./1.4),30.,1000000.);
+        FocusHold=FKey();
+        RingKey=Manual>0 ? (CoreBindings ? EKeys::X : D.Farther) : (CoreBindings ? EKeys::Z : D.Nearer);
+        RingDirection=Manual;
+        RingStart=RingSample=FPlatformTime::Seconds()+.28;
+        const double StepRatio=PC.IsInputKeyDown(EKeys::LeftControl) ? 1.025 : 1.4;
+        Lens.FocusCm=FMath::Clamp(Lens.FocusCm*(Manual>0 ? StepRatio : 1./StepRatio),30.,1000000.);
     }
-    else if (D.bAllowAutofocus && (Auto || (!ManualFocus && (Lens.Mm!=OldMm || Lens.FStop!=OldAperture || Snap || FPlatformTime::Seconds()>=NextFocus))))
-        Focus(PC,Auto);
+    else if (FocusPress || PadFocus)
+    {
+        RingKey=FKey();
+        Focus(PC,true);
+        FocusHold=PadFocus ? EKeys::Gamepad_FaceButton_Left : (CoreBindings ? EKeys::F : D.Focus);
+    }
+    else if (ManualFocus && RingKey.IsValid())
+    {
+        const double Now=FPlatformTime::Seconds();
+        if (Now>RingStart)
+        {
+            const double Speed=PC.IsInputKeyDown(EKeys::LeftControl) ? .32 : 2.4;
+            const double Travel=Speed*FMath::Clamp(Now-RingSample,0.,.05);
+            Lens.FocusCm=FMath::Clamp(Lens.FocusCm*FMath::Pow(2.,RingDirection*Travel),30.,1000000.);
+            RingSample=Now;
+        }
+    }
+    else if (D.bAllowAutofocus && !ManualFocus && !FocusHold.IsValid() &&
+        (Lens.Mm!=OldMm || Lens.FStop!=OldAperture || Snap || FPlatformTime::Seconds()>=NextFocus))
+        Focus(PC,false);
     if (Snap) Shutter(PC);
 }
 
@@ -594,6 +628,25 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             HUD->DrawRect({0.f,0.f,0.f,.46f*Alpha},Left-.8f,Top-.8f,DX+1.6f,DY+1.6f);
             HUD->DrawRect(Light,Left,Top,DX,DY);
         };
+        // Two small marks indicate a level ray at the centre column.
+        // Free Gaze maintains the horizontal FOV for the photographic lens.
+        if (Grid && PC->PlayerCameraManager)
+        {
+            const auto& View=PC->PlayerCameraManager->GetCameraCacheView();
+            const double Pitch=FRotator::NormalizeAxis(View.Rotation.Pitch);
+            if (FMath::Abs(Pitch)<85. && View.FOV>1. && View.FOV<179.)
+            {
+                const float Level=Y+X*FMath::Tan(FMath::DegreesToRadians(Pitch))/
+                    FMath::Tan(FMath::DegreesToRadians(double(View.FOV)*.5));
+                if (Level>Pad && Level<H-Pad-(Display ? 105.f : 75.f)*Scale)
+                    for (int Sign : {-1,1})
+                    {
+                        const float Edge=X+Sign*38*Scale;
+                        Stroke(Edge,Level,Edge+Sign*26*Scale,Level);
+                        Stroke(Edge,Level-3*Scale,Edge,Level+3*Scale);
+                    }
+            }
+        }
         if (Grid) for (int I=1;I<=2;++I)
         {
             Stroke(W*I/3,0,W*I/3,H,.42f);
@@ -601,9 +654,10 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
         }
         for (int I : {-1,1}) for (int J : {-1,1})
         {
-            const float A=X+I*12*Scale,B=Y+J*9*Scale;
-            Stroke(A,B,A-I*5*Scale,B);
-            Stroke(A,B,A,B-J*4*Scale);
+            const bool Locked=FocusHold.IsValid();
+            const float A=X+I*(Locked ? 9 : 12)*Scale,B=Y+J*(Locked ? 7 : 9)*Scale;
+            Stroke(A,B,A-I*(Locked ? 9 : 5)*Scale,B);
+            Stroke(A,B,A,B-J*(Locked ? 7 : 4)*Scale);
             if (!Display)
             {
                 const float C=X+I*(X-Pad),D=Y+J*(Y-Pad);
@@ -628,16 +682,24 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
         const FString WB=Lens.Kelvin ? FString::Printf(TEXT("%d K"),Lens.Kelvin) : TEXT("Scene WB");
         const auto& D=*Definition;
         const bool Tracking=D.bAllowAutofocus && !ManualFocus;
-        const TCHAR* Mode=!Tracking ? TEXT("Manual") : DistantFocus ? TEXT("Auto  /  Distant") : TEXT("Auto  /  Centre");
+        const TCHAR* Mode=!Tracking ? TEXT("Manual") : FocusHold.IsValid() ? TEXT("AF locked") :
+            DistantFocus ? TEXT("Auto  /  Distant") : TEXT("Auto  /  Centre");
         const FString Distance=Lens.FocusCm>=10000. ? FString::Printf(TEXT("%.0f m"),Lens.FocusCm*.01)
             : FString::Printf(TEXT("%.2f m"),Lens.FocusCm*.01);
         const float Base=H-Pad-40*Scale;
+        if (Display==1 && !PadHints)
+        {
+            const FString Lock=D.bAllowAutofocus ?
+                FString::Printf(TEXT("[ Hold %s ]  Lock focus     "),*Key(EKeys::F,D.Focus)) : FString();
+            Row(FString::Printf(TEXT("%s[ L Ctrl + %s / %s ]  Fine focus     Hold to turn ring"),
+                *Lock,*Key(EKeys::Z,D.Nearer),*Key(EKeys::X,D.Farther)),Base-96*Scale,false);
+        }
         Row(FString::Printf(TEXT("%s    %s       %.0f mm     f/%.1f     %+.1f EV     %s"),
             Mode,*Distance,Lens.Mm,Lens.FStop,Lens.Bias,*WB),Base-(Display==0 ? 32.f : 64.f)*Scale,true);
         if (!Display)
         {
             const FString AF=!D.bAllowAutofocus ? FString() : FString::Printf(TEXT("[ %s ]  %s      "),
-                PadHints ? TEXT("X") : *Key(EKeys::F,D.Focus),Tracking ? TEXT("Refocus") : TEXT("Auto focus"));
+                PadHints ? TEXT("X") : *Key(EKeys::F,D.Focus),FocusHold.IsValid() ? TEXT("Release to track") : Tracking ? TEXT("Hold to lock") : TEXT("Auto focus"));
             const FString Adjust=PadHints ? TEXT("[ D-pad L/R ]  Zoom") :
                 FString::Printf(TEXT("[ Wheel ]  Zoom      [ %s / %s ]  Near / Far"),*Key(EKeys::Z,D.Nearer),*Key(EKeys::X,D.Farther));
             const FString Guide=FString::Printf(TEXT("[ %s ]  Shoot      %s%s      %s[ %s ]  Lower      [ %s ]  More"),
