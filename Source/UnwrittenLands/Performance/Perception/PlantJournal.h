@@ -1,7 +1,7 @@
 #pragma once
 #include "TileLedger.h"
 #include "TileClock.h"
-#include <bit>
+#include "PlantBits.h"
 
 namespace Unwritten::Perception
 {
@@ -18,13 +18,13 @@ class FPlantJournal final
 public:
     // The 077–079 ford returns include a 153-plant fringe tile.
     static constexpr unsigned Limit=160;
-    using FValues=std::array<double,10>; // local XYZ, quaternion XYZW, scale XYZ
+    using FValues=FPlantValues;
     FKeyChanges Changes;
 
 private:
     static constexpr unsigned History=24;
     static constexpr unsigned None=Meadow::MaxResident+History+Meadow::MaxAdds;
-    using FBits=std::array<std::uint64_t,10>;
+    using FBits=FPlantBits;
     struct FPayload
     {
         std::int32_t Seed{};
@@ -85,13 +85,7 @@ public:
             Entry.Slot=Index;
             for (unsigned I=0;I<Tile.Plants;++I)
             {
-                const FValues V=Read(I);
-                for (unsigned K=0;K<V.size();++K)
-                {
-                    const auto Bits=std::bit_cast<std::uint64_t>(V[K]);
-                    if (((Bits>>52)&2047u)==2047u) return;
-                    Data.Plants[I][K]=Bits;
-                }
+                if (!ReadPlantBits(Read(I),Data.Plants[I])) return;
             }
         }
         Failed=false;

@@ -2,6 +2,8 @@
 
 python -B -m Tools.Performance.Perception.TurnReceipt LOG LEASE --revision PRIMARY_SHA
 Use --legacy5 only with the historical map and an explicit -TurnLegacy5 launch.
+Add --work to --lens --track only for the native -TurnWork diagnostic.
+Add --proof for placement or --demand for the pending-list replay. Exclude both from timing.
 Use --lens only with the matching current-map lens diagnostic. Bounds do not prove visibility.
 Add --track for a -TurnLens -TurnTrack replay. No prediction runs inside Unreal.
 No raw log lines, process IDs, hashes, file paths or command lines are emitted.
@@ -37,7 +39,10 @@ def released(record, revision):
     return token
 
 
-def session(text, version, lens=False, track=False):
+def session(text, version, lens=False, track=False, work=False, proof=False, demand=False, core=False):
+    require(type(proof) is bool and (not proof or work))
+    require(type(demand) is bool and (not demand or (work and not proof)))
+    require(type(work) is bool and (not work or track))
     require(type(track) is bool and (not track or lens))
     require(type(lens) is bool and version in DIGESTS and not (version == 5 and lens))
     require(len(text) <= LIMIT and "\x00" not in text and not re.search(
@@ -51,7 +56,7 @@ def session(text, version, lens=False, track=False):
         return i
 
     command = one("LogInit: Command Line: ")
-    require(T.settings(lines[command].split("LogInit: Command Line: ", 1)[1]) == (version, lens, track))
+    require(T.settings(lines[command].split("LogInit: Command Line: ", 1)[1]) == (version, lens, track, work, proof, demand))
     create = one("LogPlayLevel: Creating play world package:")
     world = one("LogWorld: Bringing World ")
     start = one("PIE: Play in editor total start time ")
@@ -64,8 +69,18 @@ def session(text, version, lens=False, track=False):
     game, = (i for i in range(create, close) if "GENESIS_ISLAND " in lines[i])
     require(world < game < start and
             f"LogTemp: Display: GENESIS_ISLAND digest={DIGESTS[version]} vertices=66049 " in lines[game])
-    events, chunks = [], []
+    events, chunks, native = [], [], []
     for i, line in enumerate(lines):
+        if "GENESIS_TURN_WORK" in line.upper():
+            require(work and start < i < end and len(line) <= (4096 if demand else 2304) and len(native) < 320)
+            row = ROW.fullmatch(line)
+            require(row and row[2] == "LogTemp: Display" and row[3].startswith("TURN_WORK {"))
+            data = json.loads(row[3].removeprefix("TURN_WORK "), object_pairs_hook=T.unique)
+            require(type(data) is dict)
+            if core:
+                require(type(data.get("frame")) is int and data["frame"] % 1000 == int(row[1]))
+            native.append((len(events), data))
+            continue
         if "GENESIS_TURN_PATH" in line:
             require(track and start < i < end and len(line) <= 1900 and len(chunks) < 256
                     and len(events) == 6 and events[-1][0] == "RESULT")
@@ -100,7 +115,8 @@ def session(text, version, lens=False, track=False):
             require(type(group) is list and 0 < len(group) <= T.TOTAL+1-len(samples))
             samples.extend(group)
         require(len(samples) == T.TOTAL+1)
-    return [data for _, data in events[:-1]], samples
+    require(bool(native) == work)
+    return [data for _, data in events[:-1]], samples, native
 
 
 def check_lens(data, r, legs):
@@ -160,11 +176,21 @@ def check_lens(data, r, legs):
             and other <= outside[0]+unknown[0])
 
 
-def parse(text, record, revision, legacy5=False, lens=False, track=False):
+def parse(text, record, revision, legacy5=False, lens=False, track=False, work=False, proof=False, demand=False):
     token = released(record, revision)
     version = 5 if legacy5 else T.RECIPE[1]
-    events, samples = session(text, version, lens, track)
+    core = record["owner"] == "core"
+    events, samples, native = session(text, version, lens, track, work, proof, demand, core)
     start, *legs, result, release = events
+    if proof:
+        require(start.pop("proof", None) is True)
+    if demand:
+        require(start.pop("demand", None) is True)
+    if work:
+        game_s = start.pop("game_s", None)
+        populations = result.pop("populations_sha256", None)
+        require(number(game_s) and 2 <= game_s <= 10 and type(populations) is str
+                and re.fullmatch("[0-9a-f]{64}", populations))
     initial = start["batches"]
     require(type(initial) is int and 1 <= initial <= 192)
     require(start == dict(version=version, hz=60, legs=4, ticks_per_leg=T.LEG, range_m=48,
@@ -204,16 +230,35 @@ def parse(text, record, revision, legacy5=False, lens=False, track=False):
             and r["added"]+r["replaced"] <= r["peak"]*T.TOTAL)
     parsed = {"version": version, "hz": 60, "legs": legs, "release_ticks": release["ticks"],
               "populated_batches": r, "visibility": None, "pre_submission_equality": None}
+    if record["owner"] == "core":
+        parsed["window"] = "Core integration only. No quiet performance qualification."
+        command = next(line.lower() for line in text.splitlines() if "LogInit: Command Line: " in line)
+        trial = "-meadowreuse" in command
+        rows = re.findall(r"LogTemp: Display: GENESIS_REUSE hits=(\d+) plants=(\d+) payload=(\d+) map=(\d+) retired=(\d+)",text)
+        require(len(rows)==text.count("GENESIS_REUSE ") and bool(rows)==trial)
+        if trial:
+            trace = [tuple(map(int, row)) for row in rows]
+            require(all(0<=a<=b<=r["returns"] and 0<=c<=d<=r["return_plants"]
+                        for (a,c,*_), (b,d,*_) in zip([(0,0)]+trace,trace)))
+            require(all(payload<=1536*1024 and slots<=48 for _,_,payload,_,slots in trace))
+            parsed["reuse"] = dict(hits=trace[-1][0], plants=trace[-1][1],
+                                   peak_payload=max(v[2] for v in trace), peak_map=max(v[3] for v in trace),
+                                   peak_retired=max(v[4] for v in trace))
     if lens:
         check_lens(diagnostic, r, legs)
         parsed["lens"] = diagnostic
         if track:
             from .TurnForecast import evaluate
             parsed["forecast"] = evaluate(samples, r, legs, diagnostic["cuts"])
+    if work:
+        from .TurnWork import analyze
+        field = "pre_submission_equality" if proof else "demand" if demand else "work"
+        gaps = parsed.setdefault("extra_editor_frames", []) if core else None
+        parsed[field] = analyze(native, game_s, samples, populations, r, release["ticks"], proof, demand, gaps)
     return parsed
 
 
-def read(log, lease, revision, legacy5=False, lens=False, track=False):
+def read(log, lease, revision, legacy5=False, lens=False, track=False, work=False, proof=False, demand=False):
     with lease.open("rb") as stream:
         raw = stream.read(4097)
     require(len(raw) <= 4096)
@@ -221,7 +266,7 @@ def read(log, lease, revision, legacy5=False, lens=False, track=False):
     with log.open("rb") as stream:
         data = stream.read(LIMIT+1)
     require(len(data) <= LIMIT)
-    return parse(data.decode("utf-8-sig"), record, revision, legacy5, lens, track)
+    return parse(data.decode("utf-8-sig"), record, revision, legacy5, lens, track, work, proof, demand)
 
 
 def main():
@@ -233,11 +278,20 @@ def main():
     mode.add_argument("--legacy5", action="store_true")
     mode.add_argument("--lens", action="store_true")
     parser.add_argument("--track", action="store_true", help="replay populated arrivals from -TurnTrack")
+    parser.add_argument("--work", action="store_true", help="validate the native -TurnWork cost trial")
+    extra = parser.add_mutually_exclusive_group()
+    extra.add_argument("--demand", action="store_true", help="replay native -TurnDemand pending lists")
+    extra.add_argument("--proof", action="store_true", help="verify ordered placement in a -TurnProof run")
     args = parser.parse_args()
+    if (args.proof or args.demand) and not args.work:
+        parser.error("--proof and --demand each require --work")
+    if args.work and not args.track:
+        parser.error("--work requires --lens --track")
     if args.track and not args.lens:
         parser.error("--track requires --lens")
     try:
-        print(json.dumps(read(args.log, args.lease, args.revision, args.legacy5, args.lens, args.track),
+        print(json.dumps(read(args.log, args.lease, args.revision, args.legacy5, args.lens, args.track,
+                              args.work, args.proof, args.demand),
                          allow_nan=False, sort_keys=True))
         return 0
     except (OSError, ValueError, KeyError, TypeError, RecursionError):

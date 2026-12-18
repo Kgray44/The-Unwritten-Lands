@@ -9,6 +9,10 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "PhysicsEngine/BodySetup.h"
+#include "Performance/Perception/MeadowResidency.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Performance/Perception/TurnWorkUE.h"
+#endif
 
 namespace
 {
@@ -172,11 +176,40 @@ bool AIsland::FitGrass(FTransform& Plant,bool Fringe) const
 void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look,bool PreviewOnly)
 {
     if (Grid.ProcVertexBuffer.Num()<257*257) return;
+    // Stock remains explicit for paired replay and rollback. The camera
+    // still owns the same priority order, range and per-update work cap.
+    static const bool Reuse=!FParse::Param(FCommandLine::Get(),TEXT("MeadowStock")) &&
+        (!FParse::Param(FCommandLine::Get(),TEXT("TurnSurvey")) ||
+          FParse::Param(FCommandLine::Get(),TEXT("MeadowReuse")));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    using Unwritten::Perception::FTurnScope;
+    FTurnScope TurnScope(!PreviewOnly && FTurnScope::Enabled() && GetWorld() &&
+        GetWorld()->WorldType==EWorldType::PIE && GetNetMode()==NM_Standalone &&
+        Ready && Recipe.Version==7 && Digest==0x84a44bd3u);
+    auto* Work=FTurnScope::Get();
+#endif
     Eye.Z=0.;
+    if (Reuse && !PreviewOnly && Ready && WorldId.IsValid() && GetNetMode()==NM_Standalone)
+    {
+        if (!MeadowResidency) MeadowResidency=MakeShared<FMeadowResidency>();
+        MeadowResidency->Begin(FPlatformTime::Seconds(),
+            {WorldId,FObjectKey(Grass.Get()),FObjectKey(GrassOverride.Get()),Recipe.Seed,Recipe.Version,
+             Recipe.Radius,Recipe.Relief,GrassCover,GrassWindClearance,FollowGrassSlope});
+    }
+    else MeadowResidency.Reset();
     Look=Look.GetSafeNormal2D();
     if (MeadowSettled && FVector::DistSquared(Eye,LastMeadowEye)<10000. &&
-        FVector::DistSquared(Look,LastMeadowLook)<.008) return;
+        FVector::DistSquared(Look,LastMeadowLook)<.008)
+    {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Work) TurnScope.Emit(GetWorld()->GetTimeSeconds(),MeadowTiles.Num(),Eye,Look,0,[](int32){ return FIntPoint(0,0); });
+#endif
+        return;
+    }
     const double Start=FPlatformTime::Seconds();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Work) Work->Clock.Scan();
+#endif
     LastMeadowEye=Eye;
     LastMeadowLook=Look;
     const double Range=FMath::Clamp(MeadowRange,20.f,62.f)*100.;
@@ -187,12 +220,23 @@ void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look
     {
         const FVector D=TileCenter(It.Key())-Eye;
         if (D.Size()<=Range+1900. && (D.Size()<3700. || (D|Look)>-.58*D.Size())) continue;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        bool DestroyedBatch=false;
+        if (Work) Work->Removing(It.Key().X,It.Key().Y,FPlatformTime::Seconds());
+#endif
         if (auto* Old=It.Value().Get())
         {
             Generated.RemoveSingleSwap(Old);
             Old->DestroyComponent();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            DestroyedBatch=true;
+#endif
         }
+        if (MeadowResidency) MeadowResidency->Retire(It.Key());
         It.RemoveCurrent();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Work) Work->Clock.Removed(FPlatformTime::Seconds(),DestroyedBatch);
+#endif
     }
     struct FCandidate { FIntPoint Key; double Priority; };
     TArray<FCandidate,TInlineAllocator<160>> Pending;
@@ -212,12 +256,23 @@ void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look
     int32 Added=0;
     for (const auto& Item : Pending)
     {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Work) Work->Generating(FPlatformTime::Seconds());
+#endif
         AddMeadowTile(Grid,Item.Key);
         ++Added;
         if (!PreviewOnly && (Added>=4 || FPlatformTime::Seconds()-Start>.0015)) break;
     }
     MeadowSettled=Added==Pending.Num();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Work) TurnScope.Emit(GetWorld()->GetTimeSeconds(),MeadowTiles.Num(),Eye,Look,Pending.Num()-Added,
+        [&Pending,Added](int32 I){ return Pending[Added+I].Key; });
+#endif
     static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("MeadowAudit"));
+    if (Audit && MeadowResidency && Added)
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_REUSE hits=%d plants=%d payload=%llu map=%llu retired=%d"),
+            MeadowResidency->Hits,MeadowResidency->Reused,uint64(MeadowResidency->Bytes),
+            uint64(MeadowResidency->Arrays.GetAllocatedSize()),MeadowResidency->Retired.Num());
     if (Audit && MeadowSettled && !PreviewOnly && FPlatformTime::Seconds()>=NextMeadowLog)
     {
         NextMeadowLog=FPlatformTime::Seconds()+.6;
@@ -229,16 +284,13 @@ void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look
     }
 }
 
-void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
+void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTransform>& Plants)
 {
     static const bool AuditFit=FParse::Param(FCommandLine::Get(),TEXT("StoneAudit"));
     static const bool AuditRoots=FParse::Param(FCommandLine::Get(),TEXT("RootAudit"));
     const double Start=AuditFit ? FPlatformTime::Seconds() : 0.;
-    // Remember water and bare tiles too, until they leave the active area.
-    auto& Handle=MeadowTiles.Add(Key);
     const Coast::Field Field{uint32(Recipe.Seed),FMath::Clamp(Recipe.Radius,256.f,1024.f),
                              FMath::Clamp(Recipe.Relief,10.f,150.f)};
-    TArray<FTransform> Plants;
     int32 Removed=0, Trimmed=0, Fringe=0;
     Plants.Reserve(TileMetres*TileMetres);
     const double Cell=Field.Radius/128.;
@@ -393,6 +445,24 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
     if (AuditFit && (Removed || Trimmed || Fringe))
         UE_LOG(LogTemp,Display,TEXT("GENESIS_GRASS_FIT tile=%d/%d kept=%d trimmed=%d removed=%d fringe=%d placement_us=%.2f"),
                Key.X,Key.Y,Plants.Num(),Trimmed,Removed,Fringe,(FPlatformTime::Seconds()-Start)*1.e6);
+}
+
+void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
+{
+    // Remember water and bare tiles too, until they leave the active area.
+    auto& Handle=MeadowTiles.Add(Key);
+    TArray<FTransform> Plants;
+    if (!MeadowResidency || !MeadowResidency->Take(Key,Plants)) PlaceMeadow(Grid,Key,Plants);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    auto* Work=Unwritten::Perception::FTurnScope::Get();
+    if (Work)
+    {
+        const double PlacedAt=FPlatformTime::Seconds();
+        Work->Placed(PlacedAt,Key.X,Key.Y,uint32(Plants.Num()),uint32(Plants.Max()),
+                     Plants.GetAllocatedSize(),uint32(sizeof(FTransform)));
+        if (Plants.IsEmpty()) Unwritten::Perception::FTurnScope::Observe(Plants,0);
+    }
+#endif
     if (Plants.IsEmpty()) return;
     auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
     Generated.Add(Batch);
@@ -408,9 +478,28 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
     Batch->SetEvaluateWorldPositionOffset(true);
     Batch->SetWorldPositionOffsetDisableDistance(0);
     Batch->SetBoundsScale(1.55f);
-    Batch->InstancingRandomSeed=int32(Coast::Unit(Field.Seed,Key.X,Key.Y,133)*2147483646.)+1;
+    Batch->InstancingRandomSeed=int32(Coast::Unit(uint32(Recipe.Seed),Key.X,Key.Y,133)*2147483646.)+1;
     const int32 End=int32(FMath::Clamp(MeadowRange,20.f,62.f)*100.);
     Batch->SetCullDistances(End*4/5,End);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Work) Work->Clock.Registering(FPlatformTime::Seconds());
+#endif
     Batch->RegisterComponent();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Work) Work->Clock.Registered(FPlatformTime::Seconds());
+#endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Work) Unwritten::Perception::FTurnScope::Observe(Plants,Batch->InstancingRandomSeed);
+#endif
     Batch->AddInstances(Plants,false,false,false);
+    if (MeadowResidency) MeadowResidency->Remember(Key,MoveTemp(Plants));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Work)
+    {
+        const double SubmittedAt=FPlatformTime::Seconds();
+        const auto& Instances=Batch->PerInstanceSMData;
+        Work->Submitted(SubmittedAt,uint32(Instances.Num()),Instances.GetAllocatedSize(),
+                        uint32(sizeof(FInstancedStaticMeshInstanceData)));
+    }
+#endif
 }
