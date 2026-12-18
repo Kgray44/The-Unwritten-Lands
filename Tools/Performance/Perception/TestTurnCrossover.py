@@ -90,6 +90,30 @@ class Crossover(unittest.TestCase):
                                cache_reports={2:(0,0),3:(2,5)}))
         self.assertEqual([row[2] for row in groups.values()],["first"]*4+["ambiguous"]*4)
 
+    def test_bed_strata_and_leg_boundaries(self):
+        a = {(100,0):(8,500,"first",360),(101,1):(1,100,"regenerated",450),
+             (102,0):(2,10,"first",520),(103,0):(3,200,"first",720)}
+        b = a | {(100,0):(8,90,"first",361),(102,0):(2,8,"first",514),
+                 (103,0):(4,50,"first",720)}
+        checks = {100:90,101:0,102:8,103:11}
+        result = X.bed_groups(a,b,checks)
+        self.assertEqual((result["unmatched_stock"],result["unmatched_bed"]),(2,2))
+        self.assertEqual(result["fine"]["all"],dict(visits=1,plants=2,stock_ns=10,bed_ns=8,lower_with_bed=1))
+        self.assertEqual(result["fine"]["same_tick"]["visits"],0)
+        self.assertEqual(result["control"]["same_tick"]["visits"],1)
+        with self.assertRaises(ValueError):
+            X.bed_groups(a,b,{})
+        with self.assertRaises(ValueError):
+            X.bed_groups(a,b | {(101,1):(1,10,"hit",450)},checks)
+
+    def test_bed_arms_must_match(self):
+        for modes in (("stock","bed","reuse","stock"),("stock","implicit","implicit","stock")):
+            with self.assertRaises(ValueError):
+                X.evaluate([dict(storage=s) for s in modes])
+        run = dict(storage="bed",arm="work",controls=[],local_bed=False)
+        with self.assertRaises(ValueError):
+            X.C.compare(run,run | dict(storage="stock"),"core")
+
     def test_nominal_rectangle(self):
         self.assertEqual(X.footprint([1,-100,600,180,[]],5101),(100.,180.))
         self.assertEqual(X.footprint([1,600,600,0,[]],5101),(0.,None))

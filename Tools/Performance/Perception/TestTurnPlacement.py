@@ -51,6 +51,29 @@ class Phases(unittest.TestCase):
         self.assertEqual(parts["first_visit_review"],
                          [dict(tick=6,plants=9,seat_ns=2000,place_ns=11000,update_ns=120000)])
 
+    def test_bed_reference_checks_follow_reviewed_emitter(self):
+        def inspect(lines,active=True):
+            checks = {}
+            result = P.partition("\n".join(lines),self.rows,120,self.hits,bed_enabled=active,checks=checks)
+            return result["groups"],checks
+        zeros = [s+(" bed_checks=0" if "PLACEMENT" in s else "") for s in self.lines]
+        rows = [s.replace("bed_checks=0","bed_checks=30") if "key=501 " in s else s for s in zeros]
+        groups,checks = inspect(rows)
+        self.assertEqual(groups["first"]["bed_checks"],30)
+        self.assertEqual(checks[501],30)
+        self.assertEqual(inspect(zeros,False)[0]["first"]["bed_checks"],0)
+        for bad in (self.lines,zeros,rows[:-2]+self.lines[-2:],
+                    [s.replace("bed_checks=30","bed_checks=7") for s in rows],
+                    [s.replace("bed_checks=30","bed_checks=4294967296") for s in rows],
+                    [s.replace("bed_checks=0","bed_checks=8") if "seats=0" in s else s for s in rows],
+                    [s.replace("bed_checks=0","bed_checks=9") if "seq=4" in s else s for s in rows]):
+            with self.assertRaises(ValueError):
+                inspect(bad)
+        with self.assertRaises(ValueError):
+            inspect(rows,False)
+        with self.assertRaises(ValueError):
+            self.split(rows)
+
     def test_misplaced_counters(self):
         lines = self.lines
         for bad in (lines[1:], lines+[lines[0]],lines[1::-1]+lines[2:],

@@ -20,11 +20,19 @@ LONG_US = 11_000_000
 COLD = ("1aaaa8a61b91a8577496c74735656b1a295c2611", "ebd4d81c4f2ef1817849e859db7a9a0cba8568b7")
 WORK = ("f87c2f8db5402ff518afa2a141e2e6cd61995fcd","a22f061072780259af390815b00c018912804175")
 COLD_WORK = ("36250699edcd6bb7a86d2207a81b481c5abde964","b7b71a5ecb9bef19d1d495d54969ae25db8dddfa")
+BED = ("54f2f0971f11340b951a86d611d28245e5d23d5b", COLD[1])
+BED_WORK = ("f5296d35d1c49fbf6d11dd3a48b9a4002b682d30","67505b745b5648093d222a05c478e65823debef3")
+GROUND = {
+    "Creek.cpp":"96967b06f208b49ddd6a99990b20672e7e9febdf",
+    "CoastRoots.h":"fd9ee1d5e8201922a40a4b5fc85b1125eeb3f40a",
+    "CoastRill.h":"4e02c11e028b08d04d986d51e4d902bf3642ff63",
+}
 STRATEGIES = {
     ("739d06f9cbf963b3e331579ed4466f5dbac8495f", "c9b569782e1b5308efcc0dc4323053b385d422ad"): LIFETIME_US,
     ("e41638e78150e7e79032801e9d8a60a8faa03035", "c9b569782e1b5308efcc0dc4323053b385d422ad"): LIFETIME_US,
     ("e41638e78150e7e79032801e9d8a60a8faa03035", "ebd4d81c4f2ef1817849e859db7a9a0cba8568b7"): LONG_US,
     COLD: LONG_US,
+    BED: LONG_US,
 }
 
 
@@ -38,7 +46,8 @@ def policy(revision):
     try:
         raw = subprocess.check_output(
             ["git","--no-lazy-fetch","--no-replace-objects","ls-tree","--full-tree",revision,"--",
-             island,meadow,header,work,emitter],cwd=Path(__file__).resolve().parents[3],stderr=subprocess.DEVNULL,timeout=8)
+             island,meadow,header,work,emitter,*(root+k for k in GROUND)],
+            cwd=Path(__file__).resolve().parents[3],stderr=subprocess.DEVNULL,timeout=8)
     except (OSError,subprocess.SubprocessError) as err:
         raise ValueError("Missing cache revision") from err
     pins = {}
@@ -47,11 +56,13 @@ def policy(revision):
         mode,kind,oid = spec.split()
         require((mode,kind)==("100644","blob") and path not in pins)
         pins[path] = oid
-    require(pins.get(island)=="fc2e79f14cbe90ddab78860a3c391dc46c8d35b2" and len(pins)==5)
+    require(all(pins.get(root+k)==v for k,v in GROUND.items()))
+    require(pins.get(island)=="fc2e79f14cbe90ddab78860a3c391dc46c8d35b2" and len(pins)==5+len(GROUND))
     pair = pins.get(meadow),pins.get(header)
     require(pair in STRATEGIES)
-    require((pins.get(work),pins.get(emitter)) == (COLD_WORK if pair==COLD else WORK))
-    return STRATEGIES[pair],pair==COLD
+    expected = {COLD:COLD_WORK, BED:BED_WORK}.get(pair,WORK)
+    require((pins.get(work),pins.get(emitter)) == expected)
+    return STRATEGIES[pair],{COLD:"placement", BED:"bed"}.get(pair)
 
 
 STATUS = re.compile(r"REUSE hits=(\d{1,4}) plants=(\d{1,8}) payload=(\d{1,10}) map=(\d{1,10}) retired=(\d{1,3})")
@@ -214,7 +225,7 @@ def audit(source,revision):
     from . import TurnCompare as C
     require(source[0] in ("work","proof","demand"))
     run = C.acquire(*source,revision)
-    require(run["storage"] in ("stock","reuse"))
+    require(run["storage"] in ("stock","reuse","bed"))
     return dict(integration_only=True,storage=run["storage"],arm=run["arm"],
                 observed=run["report"].get("reuse"), clock=run["clock"],
                 placement=run["report"].get("pre_submission_equality"),

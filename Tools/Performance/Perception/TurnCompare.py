@@ -53,19 +53,30 @@ def acquire(arm, text, record, revision):
     else:
         require("GENESIS_REUSE" not in text.upper() and "reuse" not in parsed)
     model = None
+    checks = {}
+    bed = None
     details = "GENESIS_PLACEMENT" in text.upper()
-    require(not details or (storage and arm=="proof"))
+    require(not details or (native and arm=="proof"))
     if native:
         require(not storage or record["owner"] == "core")
-        lifetime,cold = TurnResidency.policy(revision) if storage else (TurnResidency.LIFETIME_US,False)
-        require(details == (cold and arm=="proof"))
+        # The original Core proof predates either cache. On the reviewed
+        # new route, no meadow switch means only the local bed is enabled.
+        original = revision=="88b625b52454f2186849881727170b1fb8dc7e6b"
+        reviewed = storage or details or (record["owner"]=="core" and not original)
+        lifetime,kind = TurnResidency.policy(revision) if reviewed else (TurnResidency.LIFETIME_US,None)
+        if kind=="bed":
+            bed = mode!="stock"
+            if mode=="implicit":
+                mode = "bed"
+        require(details == (kind is not None and arm=="proof"))
         rows = [row for _,row in native]
         model = TurnResidency.study(rows,events[0]["game_s"],reports,lifetime=lifetime)
         if details:
             from . import TurnPlacement
             first = tick_at(events[0]["game_s"])
             hits = TurnResidency.replay(rows,first,lifetime=lifetime)[1] if reports else set()
-            model["placement"] = TurnPlacement.partition(text,rows,first,hits,parsed.get("placement"))
+            model["placement"] = TurnPlacement.partition(text,rows,first,hits,parsed.get("placement"),
+                                                          bed_enabled=bed,checks=checks)
         if reports is not None:
             observed = parsed["reuse"]
             full = model["models"][1]
@@ -73,6 +84,7 @@ def acquire(arm, text, record, revision):
                     (observed["hits"],observed["plants"]))
     return dict(arm=arm, controls=[o for o in options if o not in storage], storage=mode,
                 retention=model, report=parsed, samples=samples, clock=clock, cache_reports=reports,
+                local_bed=bed, bed_checks=checks,
                 start=events[0].get("game_s"), digest=events[5].get("populations_sha256"),
                 native=[row for _,row in native])
 
@@ -202,13 +214,26 @@ def schedule_drift(x, y):
                 missing_update_ticks=len(p.keys()-q.keys()), extra_update_ticks=len(q.keys()-p.keys()))
 
 
+def motion(legs):
+    # Population at a cut is a result, not an input.
+    return [{k:v for k,v in leg.items() if k not in ("batches","returns","exact")} for leg in legs]
+
+
 def compare(a, b, owner):
     require(a["controls"] == b["controls"])
     flags = zip(ARMS[a["arm"]], ARMS[b["arm"]], strict=True)
     changes = sum(i != j for i,j in flags)
     storage_change = a["storage"] != b["storage"]
+    mechanisms = []
     if storage_change:
-        require(owner == "core" and not changes and {a["storage"],b["storage"]} == {"stock","reuse"})
+        pair = {a["storage"],b["storage"]}
+        require(owner=="core" and not changes and pair <= {"stock","bed","reuse"})
+        if "bed" in pair:
+            require(all(r.get("local_bed")==(r["storage"]!="stock") for r in (a,b)))
+        if a.get("local_bed")!=b.get("local_bed"):
+            mechanisms.append("root_bed")
+        if "reuse" in pair:
+            mechanisms.append("transform_reuse")
         changes = 1
     # Proof and demand are mutually exclusive observers of the same native
     # stream. A comparison can locate drift but cannot attribute it to either.
@@ -216,10 +241,6 @@ def compare(a, b, owner):
     ar,br = a["report"], b["report"]
     left,right = ar["lens"],br["lens"]
     require(all(left[k] == right[k] for k in ("width","height","pad_cm")))
-    # A different number of batches at a cut is a result, not an input.
-    def motion(legs):
-        return [{k:v for k,v in leg.items() if k not in ("batches","returns","exact")} for leg in legs]
-
     path = path_drift(a["samples"], b["samples"])
     same_view = (not path["pose_mismatches"] and motion(ar["legs"]) == motion(br["legs"])
                  and ar["release_ticks"] == br["release_ticks"])
@@ -241,6 +262,7 @@ def compare(a, b, owner):
                 same_bounds_summary=same_bounds, path=path, native=native, schedule_drift=drift,
                 intervals=interval_drift(a["samples"],b["samples"]),
                 changed_switches=changes, isolated_switch=changes == 1,
+                changed_mechanisms=mechanisms,
                 reference_clock=a["clock"], candidate_clock=b["clock"],
                 reference_storage=a["storage"], candidate_storage=b["storage"],
                 reference_retention=a["retention"], candidate_retention=b["retention"],
