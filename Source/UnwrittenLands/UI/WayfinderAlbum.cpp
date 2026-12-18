@@ -116,12 +116,58 @@ struct FWayfinderArchive
         bool Star=false;
     };
     TMap<FString,FTag> Tags;
+    struct FEntry
+    {
+        FString Name;
+        FDateTime Modified;
+    };
+    TArray<FEntry> Photos;
+    TArray<int32> Visible;
+    int32 LastFilter=INDEX_NONE;
     FString File;
     TOptional<FFieldPrint> Print;
     FBlake3Hash Hash{};
     FString Caption;
     bool Writable=false;
     bool Busy=false;
+
+    void Scan(const FString& Base)
+    {
+        // Gather dates with the directory listing once per Journal visit.
+        // Opening a print still rechecks its file and hash before use.
+        Photos.Reset();
+        IFileManager::Get().IterateDirectoryStat(*Base,[this](const TCHAR* Path,const FFileStatData& Info){
+            if (!Info.bIsDirectory && Info.bIsValid)
+            {
+                FString Name=FPaths::GetCleanFilename(Path);
+                if (WayfinderPrints::Numeric(Name)) Photos.Add(FEntry{MoveTemp(Name),Info.ModificationTime});
+            }
+            return true;
+        });
+        Photos.Sort([](const FEntry& A,const FEntry& B){
+            if (A.Modified!=B.Modified) return A.Modified>B.Modified;
+            return A.Name.Len()==B.Name.Len() ? A.Name>B.Name : A.Name.Len()>B.Name.Len();
+        });
+        LastFilter=INDEX_NONE;
+    }
+
+    const TArray<int32>& Filter(int32 Group)
+    {
+        if (Group==LastFilter) return Visible;
+        Visible.Reset();
+        for (int32 I=0;I<Photos.Num();++I)
+        {
+            const auto& Item=Photos[I];
+            if (Group)
+            {
+                const auto* Tag=Tags.Find(Item.Name);
+                if (!Tag || Tag->Ticks!=Item.Modified.GetTicks() || (Group==1 ? !Tag->Star : Tag->Group!=Group-1)) continue;
+            }
+            Visible.Add(I);
+        }
+        LastFilter=Group;
+        return Visible;
+    }
 
     bool Load(const FString& Path)
     {
@@ -172,7 +218,11 @@ struct FWayfinderArchive
             Body+=FString::Printf(TEXT("%s|%s|%lld|%d|%d\n"),*Pair.Key,*Entry.Hash,Entry.Ticks,Entry.Group,int(Entry.Star));
         }
         const FTCHARToUTF8 Utf8(*Body);
-        if (WayfinderPrints::Write(File,MakeArrayView(reinterpret_cast<const uint8*>(Utf8.Get()),Utf8.Length()),true)) return true;
+        if (WayfinderPrints::Write(File,MakeArrayView(reinterpret_cast<const uint8*>(Utf8.Get()),Utf8.Length()),true))
+        {
+            LastFilter=INDEX_NONE;
+            return true;
+        }
         if (Old.Hash.IsEmpty()) Tags.Remove(Name);
         else Tags.Add(Name,Old);
         return false;
@@ -241,7 +291,6 @@ void SWayfinderMenu::Album()
     Kicker=TEXT("JOURNAL     /     PHOTOGRAPHS");
     Title=TEXT("Photographs");
     const FString Base=FPaths::ScreenShotDir();
-    auto& Files=IFileManager::Get();
     if (Page==EFieldPage::Print)
     {
         Detail=TEXT("Preview unavailable. The original file is unchanged.");
@@ -276,16 +325,12 @@ void SWayfinderMenu::Album()
         Add(TEXT("Back"),[this]{ Back(); });
         return;
     }
-    TArray<FString> Entries;
-    Files.FindFiles(Entries,*(Base/TEXT("ScreenShot*.png")),true,false);
-    Entries.RemoveAll([this,&Book,&Files,&Base](const FString& Name){
-        if (!Numeric(Name)) return true;
-        if (!AlbumFilter) return false;
-        if (!Book.Tags.Contains(Name)) return true;
-        const auto Filing=Book.Find(Name,Files.GetTimeStamp(*(Base/Name)).GetTicks(),false);
-        return AlbumFilter==1 ? !Filing.Star : Filing.Group!=AlbumFilter-1;
-    });
-    Entries.Sort([](const FString& A,const FString& B){ return A.Len()==B.Len() ? A>B : A.Len()>B.Len(); });
+    if (ScanPhotographs)
+    {
+        Book.Scan(Base);
+        ScanPhotographs=false;
+    }
+    const auto& Entries=Book.Filter(AlbumFilter);
     if (PrintOffset>=Entries.Num()) PrintOffset=0;
     Detail=Entries.IsEmpty() ? (AlbumFilter ? TEXT("No photographs here yet. Choose All photographs to file a print.")
         : TEXT("Take a photograph through the lens to begin your collection."))
@@ -293,8 +338,9 @@ void SWayfinderMenu::Album()
     if (!Book.Writable) Detail=TEXT("Album index unavailable. You can still view your photographs.");
     for (int32 I=PrintOffset;I<FMath::Min(Entries.Num(),PrintOffset+5);++I)
     {
-        const FString Name=Entries[I];
-        const auto Date=Files.GetTimeStamp(*(Base/Name));
+        const auto& Entry=Book.Photos[Entries[I]];
+        const FString Name=Entry.Name;
+        const auto Date=Entry.Modified;
         const auto Filing=Book.Find(Name,Date.GetTicks(),false);
         Add(Date.ToString(TEXT("%Y-%m-%d     %H:%M:%S")),[this,Name]{
             SelectedPrint=Name;

@@ -87,6 +87,8 @@ void SWayfinderMenu::Tuning()
         if (TuningGroup == 4)
         {
             auto* HUD = Session->HUD.Get();
+            if (Session->Preferences->Options.HighContrast)
+                Detail=TEXT("High contrast overrides Slate and Paper. Brass stays visible. Reduced motion skips the opening fade.");
             if (!Session->OriginalInk.IsSet())
                 Session->OriginalInk = FWayfinderSession::FInk{HUD->SlateSea,HUD->Paper,HUD->Brass,HUD->RevealSeconds};
             auto Color = [this,Allowed,HUD](FString Name, FLinearColor AWayfinderHUD::*Member,

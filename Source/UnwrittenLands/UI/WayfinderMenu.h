@@ -173,6 +173,7 @@ private:
     TSharedPtr<struct FWayfinderArchive> Archive;
     FString PrintStatus;
     int32 AlbumFilter=0;
+    bool ScanPhotographs=true;
     void ReadPrintInfo(TConstArrayView<uint8> Bytes);
     void ExportPrint();
     void LoadPrint();

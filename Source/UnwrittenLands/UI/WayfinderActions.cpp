@@ -281,7 +281,10 @@ void SWayfinderMenu::ActionsPage()
                 : FText::FromString(TEXT("Return to your explorer.")); };
             Rows.Last().Hint=Help;
         };
-        Solo(Gesture::Wave,TEXT("Wave"),TEXT("Raise a hand in greeting. Switch to third person to see your explorer."));
+        const FString WaveHelp=PC->LocalWalkState().bFirstPerson
+            ? FString::Printf(TEXT("Raise a hand in greeting. Press %s in the world to see your explorer in third person."),*PC->KeyLabel(EKeys::V))
+            : FString(TEXT("Raise a hand in greeting. Your explorer lowers it after a moment."));
+        Solo(Gesture::Wave,TEXT("Wave"),*WaveHelp);
         Solo(Gesture::Point,TEXT("Point"),TEXT("Point in the direction you were looking."));
         Solo(Gesture::Look,TEXT("Take in the view"),TEXT("Pause for a moment and look into the distance."));
         Solo(Gesture::Sit,TEXT("Sit down"),TEXT("Settle on dry ground. Reopen Field actions to stand."));
@@ -304,6 +307,11 @@ void SWayfinderMenu::ActionsPage()
     }
     else Detail=TEXT("Return to your explorer to use gestures.");
     if (Page==EFieldPage::Actions && Walker && Walker->FindComponentByClass<UFieldCamera>())
+    {
         Add(TEXT("Camera controls"),[this]{ ActionRow=Focus; Show(EFieldPage::Equipment); },PC->KeyLabel(EKeys::C));
+        Rows.Last().Hint=State.Gesture==Gesture::Sit ? TEXT("Stand up before equipping your camera. You can still review its controls here.")
+            : State.Gesture!=Gesture::Idle ? TEXT("Finish this action before equipping your camera. Review its controls here.")
+            : TEXT("See how to equip, focus, take a photograph and review it.");
+    }
     Add(TEXT("Back"),[this]{ Back(); });
 }

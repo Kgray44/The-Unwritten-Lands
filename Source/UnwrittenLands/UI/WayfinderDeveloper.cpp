@@ -31,7 +31,7 @@ void SWayfinderMenu::Developer()
             const bool Solo = Island->GetNetMode()==NM_Standalone;
             const TCHAR* Scope = Solo ? TEXT("Solo session") : TEXT("Host");
             Add(TEXT("Weather controls"), [this]{ Feedback.Reset(); Show(EFieldPage::Weather); }, Scope);
-            Rows.Last().Hint=Solo ? TEXT("Change wind and rain for this visit. Resume play to see the weather turn.")
+            Rows.Last().Hint=Solo ? TEXT("Change wind and rain for this visit. Weather changes as time passes in the world.")
                 : TEXT("Change wind and rain for everyone in this session. The world keeps moving.");
             Add(TEXT("Five Faces"), [this]{ Feedback.Reset(); Show(EFieldPage::Faces); }, Scope);
             Rows.Last().Hint=TEXT("Choose a weather and light profile for the whole island. Reload to restore ordinary daylight.");
@@ -108,13 +108,14 @@ void SWayfinderMenu::Developer()
     else
     {
         Title = TEXT("Weather");
-        Detail = FString::Printf(TEXT("Rain target %.0f%%. Changes take effect in world time. Resume to see the transition."),
-            Island->RainTarget()*100.f);
+        Detail = FString::Printf(TEXT("Rain target %.0f%%. %s"),Island->RainTarget()*100.f,Session->PC->IsPaused()
+            ? TEXT("Resume play to see the transition.") : TEXT("The weather changes as you watch."));
         auto Command = [this](FString Label, TFunction<bool(AIsland*)> Action, FString Value = {}){
             Add(Label, [this,Action]{
                 auto* Target = Session->Island();
                 const bool Applied = Target && Target->Ready && Target->HasAuthority() && Action(Target);
-                Reopen(Applied ? TEXT("Change requested. Resume to see it in motion.") : TEXT("Control unavailable in this world."));
+                Reopen(!Applied ? TEXT("Control unavailable in this world.") : Session->PC->IsPaused()
+                    ? TEXT("Change requested. Resume to see it in motion.") : TEXT("Change requested. The world is running."));
             }, Value);
         };
         if (!Island->HasFace())

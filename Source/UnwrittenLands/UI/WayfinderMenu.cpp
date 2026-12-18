@@ -204,7 +204,7 @@ void SWayfinderMenu::BuildPage()
         Title = TEXT("Explorer’s Journal");
         Add(TEXT("Field notes"), [this]{ NotesOffset = 0; Show(EFieldPage::Notes); }, TEXT("Private"));
         Rows.Last().Hint=TEXT("Write about a place you found or revisit an earlier entry. Your notes stay on this device.");
-        Add(TEXT("Photographs"), [this]{ PrintOffset = 0; Show(EFieldPage::Album); }, TEXT("Local"));
+        Add(TEXT("Photographs"), [this]{ ScanPhotographs=true; PrintOffset=0; Show(EFieldPage::Album); }, TEXT("Local"));
         Rows.Last().Hint=TEXT("Browse photographs, keep favorites, organize albums or export a clean image.");
         Detail = TEXT("Waymarks are available in ordinary solo play.");
         if (Session->Solo())
