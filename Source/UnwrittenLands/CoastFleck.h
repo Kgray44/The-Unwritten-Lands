@@ -10,7 +10,9 @@ namespace Coast
 inline float RiffleFoam(float Previous,double DropCm,double BeforeSq,double AfterSq,double Dt)
 {
     if (!(Dt>0. && Dt<=.2)) return Previous;
-    const double Loss=(DropCm+(BeforeSq-AfterSq)/1962.)/Dt;
+    // Midpoint to endpoint spans half the step. Both samples see the
+    // same tide and weather. Integrate the response over the full step.
+    const double Loss=2.*(DropCm+(BeforeSq-AfterSq)/1962.)/Dt;
     const double Moving=std::clamp((std::max(BeforeSq,AfterSq)-900.)/2700.,0.,1.);
     const double Target=Moving*std::clamp((Loss-3.)/6.,0.,1.);
     // Lift quickly. Leave the bubbles on the same advected parcel as

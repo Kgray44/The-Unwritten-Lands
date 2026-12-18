@@ -14,8 +14,12 @@ int main()
     {
         float froth=0.f;
         for (int i=0;i<hz/2;++i)
-            froth=Coast::RiffleFoam(froth,9./hz,4900.,4900.,1./hz);
+            froth=Coast::RiffleFoam(froth,4.5/hz,4900.,4900.,1./hz);
         assert(std::abs(froth-(1.-std::exp(-6.)))<1.e-6);
+        const double Step=1./hz;
+        // Six cm/s head loss is halfway through the response ramp.
+        const float Half=Coast::RiffleFoam(0.f,3.*Step,4900.,4900.,Step);
+        assert(std::abs(Half-.5*(1.-std::exp(-12.*Step)))<1.e-6);
         for (int i=0;i<hz;++i) froth=Coast::RiffleFoam(froth,0.,400.,400.,1./hz);
         assert(std::abs(froth-(1.-std::exp(-6.))*std::exp(-2.5))<1.e-6);
     }
