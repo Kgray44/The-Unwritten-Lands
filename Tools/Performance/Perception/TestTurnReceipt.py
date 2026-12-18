@@ -22,10 +22,10 @@ class Position(Obj):
         return self
 
 
-def run_mock(sticky=False, extra_world=False, wrong_recipe=False, wrong_root=False):
+def run_mock(sticky=False, extra_world=False, wrong_recipe=False, wrong_root=False, lens_mode=False):
     """Run the actual Slate callback across all four legs using one fake PIE world."""
     records, pressed = [], set()
-    f = Obj(i=0, yaw=0, playing=False, alive=False)
+    f = Obj(i=0, pitch=0, yaw=0, playing=False, alive=False)
     state = Obj(local=True, solo=True, ready=True, showcase=False, first_person=False, sprinting=False)
     world = object()
     pos = Position(x=0., y=0., z=1.)
@@ -93,6 +93,18 @@ def run_mock(sticky=False, extra_world=False, wrong_recipe=False, wrong_root=Fal
             EditorPythonScripting=Obj(set_keep_python_script_alive=lambda yes: setattr(f, "alive", yes)),
             register_slate_post_tick_callback=lambda tick: setattr(f, "tick", tick),
             unregister_slate_post_tick_callback=lambda _: None, log=records.append)
+    if lens_mode:
+        def screen(_, p, relative):
+            sign = 1 if f.yaw == 0 else -1
+            return point(500+500*p.y/(p.x+325.), 400-sign*500*p.z/(p.x+325.))
+        pc.get_viewport_size = lambda: (1000,800)
+        u.Vector = point
+        gs.project_world_to_screen = screen
+        u.SystemLibrary.get_command_line = lambda: CMD+" -TurnLens"
+        root_path = "/Game/UnwrittenLands/Environment/"
+        grass.get_path_name = lambda: root_path+"SM_Marram.SM_Marram"
+        props.update(grass_wind_clearance=43., grass_override=Obj(
+            get_path_name=lambda: root_path+"M_StoneGrass.M_StoneGrass"))
     source = T.source_token(T.__file__)
     player = Obj(ROOT=ROOT, player_launched=lambda: False)
     with patch.dict(sys.modules, unreal=u, GenesisPlayer=player), \
@@ -115,9 +127,9 @@ def run_mock(sticky=False, extra_world=False, wrong_recipe=False, wrong_root=Fal
     return records
 
 
-def log(rows):
+def log(rows, lens_mode=False):
     return "\n".join([
-        "LogInit: Command Line: "+CMD,
+        "LogInit: Command Line: "+CMD+(" -TurnLens" if lens_mode else ""),
         "LogPlayLevel: Creating play world package: "+R.PIE,
         "LogWorld: Bringing World "+R.PIE,
         PREFIX+"LogTemp: Display: GENESIS_ISLAND digest=84a44bd3 vertices=66049 sample_ms=10",

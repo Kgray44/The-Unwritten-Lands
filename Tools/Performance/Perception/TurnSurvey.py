@@ -20,7 +20,7 @@ MAP = "/Game/UnwrittenLands/Worlds/Maps/L_Windward"
 RECIPE = (1166, 7, 512, 84)
 OPTIONAL = {"-nosplash", "-nosound", "-nolivecoding", "-nop4", "-norestoreopenassets",
             "-nosourcecontrol", "-noautorecompile", "-nothrottling", "-discoverykeys",
-            "-turnlegacy5", "-nopause", "-stdout", "-fullstdoutlogoutput"}
+            "-turnlegacy5", "-turnlens", "-nopause", "-stdout", "-fullstdoutlogoutput"}
 FLAGS = ("-unattended", "-renderoffscreen", "-waymarktest", "-turnsurvey",
          "-deterministic", "-benchmark", "-fps=60", "-meadowaudit")
 LEG, TOTAL = 360, 1440
@@ -42,7 +42,7 @@ def signal_path(env, root):
         return p
 
 
-def profile(command, script=None):
+def settings(command, script=None):
     """Closed editor argument set, including quoted Windows paths."""
     require(len(command) <= 8192 and not re.search(r"[\r\n\x00]", command), "command")
     seen = set()
@@ -75,7 +75,12 @@ def profile(command, script=None):
     # An unattended standalone v7 run must not inherit an old BindingTest
     # remap of W or LeftShift. DiscoveryAudit gives PIE a fresh key folder.
     require("-discoverykeys" in seen or "-turnlegacy5" in seen, "binding-profile")
-    return 5 if "-turnlegacy5" in seen else RECIPE[1]
+    require(not {"-turnlegacy5", "-turnlens"} <= seen, "legacy-lens")
+    return (5 if "-turnlegacy5" in seen else RECIPE[1]), "-turnlens" in seen
+
+
+def profile(command, script=None):
+    return settings(command, script)[0]
 
 
 def unique(pairs):
@@ -141,7 +146,7 @@ class Census:
         self.returned = self.exact = self.changed = self.returned_plants = 0
         self.peak = self.peak_batch = self.bounds = self.pending_bounds = 0
 
-    def sample(self, entries):
+    def sample(self, entries, boxes=None):
         # entries are (transient component path, batch, cached bound).
         current, cells = {}, set()
         for path, batch, box in entries:
@@ -172,7 +177,10 @@ class Census:
             self.peak_batch = max(self.peak_batch, count)
             origin, half, radius = box
             require(all(map(math.isfinite, (*xyz(origin), *xyz(half), radius))), "bounds")
-            if min(*xyz(half), radius) > 0:
+            usable = min(*xyz(half), radius) > 0
+            if boxes is not None:
+                boxes.append(((key,path), count, xyz(origin), xyz(half) if usable else None))
+            if usable:
                 self.bounds += 1
             else:
                 self.pending_bounds += 1
@@ -202,6 +210,124 @@ class Census:
 
 def yaw_error(actual, expected):
     return abs((actual-expected+180) % 360-180)
+
+
+class Projection:
+    """Guarded side planes through the eye. Do not assume near or far clip."""
+    def __init__(self, size, eye, yaw, planes):
+        self.size, self.eye, self.yaw = size, eye, yaw
+        self.planes = tuple((*p, *(abs(v) for v in p)) for p in planes)
+
+    def classify(self, origin, half, pad):
+        if half is None:
+            return "unknown"
+        x, y, z = origin[0]-self.eye[0], origin[1]-self.eye[1], origin[2]-self.eye[2]
+        dx, dy, dz = half[0]+pad, half[1]+pad, half[2]+pad
+        for a,b,c,i,j,k in self.planes:
+            if a*x+b*y+c*z+i*dx+j*dy+k*dz < -1.e-4:
+                return "outside"
+        return "potential"
+
+
+def calibrate(u, pc, lens):
+    """Use the same measured perspective as FootSurvey, including camera roll.
+
+    Work in world centimetres. Include one extra pixel around the full viewport.
+    The controller mapping cannot establish raster or render-thread visibility.
+    """
+    eye = xyz(lens.get_camera_location())
+    rotation = lens.get_camera_rotation()
+    require(all(map(math.isfinite, (*eye, rotation.pitch, rotation.yaw))), "camera-pose")
+    p, a = math.radians(rotation.pitch), math.radians(rotation.yaw)
+    cp, sp, ca, sa = math.cos(p), math.sin(p), math.cos(a), math.sin(a)
+    front, right, up = (cp*ca, cp*sa, sp), (-sa, ca, 0.), (-sp*ca, -sp*sa, cp)
+    width, height = pc.get_viewport_size()
+    require(all(type(v) is int and 0 < v <= 32768 for v in (width,height)), "viewport")
+
+    def screen(d, x, y):
+        point = u.Vector(*(e+d*f+x*r+y*t for e,f,r,t in zip(eye, front, right, up)))
+        hit = u.GameplayStatics.project_world_to_screen(pc, point, False)
+        require(hit is not None and math.isfinite(hit.x) and math.isfinite(hit.y), "projection")
+        return hit.x, hit.y
+
+    cx, cy = screen(200., 0., 0.)
+    rx, ry = screen(200., 20., 0.)
+    ux, uy = screen(200., 0., 20.)
+    rx, ry, ux, uy = (10.*v for v in (rx-cx, ry-cy, ux-cx, uy-cy))
+    require(0 < cx < width and 0 < cy < height and rx*uy-ry*ux < -1.
+            and max(map(abs, (rx, ry, ux, uy))) < 1.e6, "lens-basis")
+    for d,x,y in ((400., -32., 24.), (650., 52., -78.)):
+        expected = (cx+(rx*x+ux*y)/d, cy+(ry*x+uy*y)/d)
+        require(math.dist(screen(d,x,y), expected) < .1, "perspective")
+
+    def plane(depth, horizontal, vertical):
+        v = tuple(depth*f+horizontal*r+vertical*t for f,r,t in zip(front,right,up))
+        length = math.hypot(*v)
+        return tuple(q/length for q in v)
+
+    planes = (front, plane(cx+1., rx, ux), plane(width-cx+1., -rx, -ux),
+              plane(cy+1., ry, uy), plane(height-cy+1., -ry, -uy))
+    return Projection((width,height), eye, rotation.yaw, planes)
+
+
+def stock_pad(grass, read):
+    assets = "/Game/UnwrittenLands/Environment/"
+    material = read("grass_override")
+    pad = read("grass_wind_clearance")
+    require(grass.get_path_name() == assets+"SM_Marram.SM_Marram" and material
+            and material.get_path_name() == assets+"M_StoneGrass.M_StoneGrass"
+            and 0 <= pad <= 150, "grass-profile")
+    # FitGrass and M_StoneGrass allow up to 43 cm of displacement.
+    return max(43., pad)
+
+
+class LensSurvey:
+    """One resident set across each cut, no UObject references or frame log."""
+    def __init__(self):
+        self.profile = self.pending = None
+        self.costs = []
+        self.cuts = []
+        self.counts = {k: [0,0] for k in ("potential", "outside", "unknown")}
+
+    def observe(self, u, pc, lens, pad, tick, boxes):
+        start = time.perf_counter_ns()
+        view = calibrate(u, pc, lens)
+        profile = (*view.size, pad)
+        require(self.profile is None or self.profile == profile, "lens-profile")
+        self.profile = profile
+        before_cut = 0 < tick < TOTAL and tick % LEG == 0
+        snapshot = {} if before_cut or self.pending is not None else None
+        for key, count, origin, half in boxes:
+            status = view.classify(origin, half, pad)
+            pair = self.counts[status]
+            pair[0] += 1
+            pair[1] += count
+            if snapshot is not None:
+                snapshot[key] = (status, count)
+        if before_cut:
+            self.pending = snapshot
+        elif self.pending is not None:
+            # A path absent even for one unsettled tick is a fresh arrival.
+            for key in self.pending.keys()-snapshot.keys():
+                del self.pending[key]
+            if yaw_error(view.yaw, 180*((tick-1)//LEG % 2)) <= 2:
+                current = {k: n for k,(s,n) in snapshot.items() if s == "potential"}
+                def pair(keys):
+                    return [len(keys), sum(current[k] for k in keys)]
+                revealed = [k for k in current if k in self.pending and self.pending[k][0] == "outside"]
+                self.cuts.append(dict(tick=tick, live=len(snapshot), retained=len(self.pending),
+                                      potential=pair(current), revealed=pair(revealed),
+                                      arrived=pair(current.keys()-self.pending.keys())))
+                self.pending = None
+        self.costs.append(time.perf_counter_ns()-start)
+
+    def report(self):
+        require(len(self.costs) == TOTAL+1 and len(self.cuts) == TOTAL//LEG-1
+                and self.pending is None and min(self.costs) > 0, "lens-coverage")
+        width, height, pad = self.profile
+        return dict(width=width, height=height, pad_cm=pad, **self.counts, cuts=self.cuts,
+                    total_ns=sum(self.costs), max_ns=max(self.costs),
+                    p95_ns=sorted(self.costs)[math.ceil(.95*len(self.costs))-1])
 
 
 class Walk:
@@ -266,7 +392,7 @@ def run():
     signal = signal_path(os.environ, ROOT)
     command = u.SystemLibrary.get_command_line()
 
-    version = profile(command, __file__)
+    version, measure = settings(command, __file__)
     source = source_token(__file__)
     token = None
 
@@ -301,6 +427,7 @@ def run():
         return
 
     census = Census()
+    observer = LensSurvey() if measure else None
     deadline = time.monotonic()+120
     check_at = 0.
     ending = result = walk = world = pawn = pc = island = identity = last = None
@@ -428,7 +555,12 @@ def run():
             pos = pawn.get_actor_location()
             local = pos-island.get_actor_location()
             grounded = pawn.character_movement.is_moving_on_ground()
-            census.sample(batches(grass, terrain[0].get_attach_parent()))
+            boxes = [] if measure else None
+            census.sample(batches(grass, terrain[0].get_attach_parent()), boxes)
+            if walk is not None or measure:
+                lens = gs.get_player_camera_manager(world, 0)
+            if measure:
+                observer.observe(u, pc, lens, stock_pad(grass, read), census.samples-1, boxes)
             if walk is None:
                 require(grounded and not any(down) and not state.sprinting, "spawn-ground")
                 walk = Walk(now, local.x, local.y)
@@ -444,7 +576,6 @@ def run():
             sample = island.sample_environment(pos)
             require(sample.valid, "floor")
             feet = pos.z-pawn.capsule_component.get_scaled_capsule_half_height()
-            lens = gs.get_player_camera_manager(world, 0)
             gap = math.dist(xyz(lens.get_camera_location()), xyz(pos))
             require(math.isfinite(gap), "eye")
             walk.max_gap = max(walk.max_gap, gap)
@@ -455,7 +586,10 @@ def run():
                 emit("LEG", dict(row, batches=len(census.live), returns=census.returned, exact=census.exact))
                 if walk.tick == TOTAL:
                     census.validate()
-                    emit("RESULT", census.report())
+                    report = census.report()
+                    if measure:
+                        report["lens"] = observer.report()
+                    emit("RESULT", report)
                     release()
                     releasing = True
                     return
@@ -469,15 +603,15 @@ def run():
                 close()
 
     # UE 5.9 duplicates the settings. Never mutate the editor defaults.
-    settings = level.get_play_settings()
+    play_settings = level.get_play_settings()
     for key, value in (("play_net_mode", u.PlayNetMode.PIE_STANDALONE), ("run_under_one_process", True),
                        ("play_number_of_clients", 1), ("launch_separate_server", False)):
-        settings.set_editor_property(key, value)
+        play_settings.set_editor_property(key, value)
     u.EditorPythonScripting.set_keep_python_script_alive(True)
     handle = None
     try:
         handle = u.register_slate_post_tick_callback(tick)
-        level.editor_request_begin_play_with_settings(settings)
+        level.editor_request_begin_play_with_settings(play_settings)
     except Exception:
         try:
             if handle is not None:
