@@ -62,7 +62,7 @@ foreach($mode in $modes){
     if($MotionPair){
         $strength=if($mode -eq 'FullEye'){100}else{0}
         [IO.Directory]::CreateDirectory((Split-Path -Parent $profile)) | Out-Null
-        $record="Wayfinder/7 0 100 0 0 0 -1 0 -1 -7 100 100 100 100 100 100 0 0 0 100 22 400 1 $strength 0 0 90 $strength $strength 38 1 1 1"
+        $record="Wayfinder/7 0 100 0 0 0 -1 0 -1 -7 100 100 100 100 100 100 0 0 0 100 22 400 1 $strength 0 0 0 $strength $strength 38 1 1 1"
         [IO.File]::WriteAllText($profile,$record,[Text.UTF8Encoding]::new($false))
     }
     $cache='getall PlayerCameraManager CameraCachePrivate'
@@ -72,7 +72,8 @@ foreach($mode in $modes){
         "54 $cache",'55 Shot',"76 $cache",'80 Input.+key Q','82 Input.-key Q',"111 $cache")
     $seconds=4
     if($MotionPair){
-        # A stationary jump isolates the landing and breathing from gait and uneven terrain.
+        # Follow the ordinary 90 degree lens in both views. A stationary
+        # jump isolates landing and breathing from gait and uneven terrain.
         $seconds=7
         $sequence=@("18 $cache",'22 Input.+key Q','24 Input.-key Q',
             '33 getall FreeGazeCamera EyeFov','34 getall FreeGazeCamera HeadMotion',
@@ -122,7 +123,7 @@ foreach($mode in $modes){
     if($MotionPair){
         if([IO.File]::ReadAllText($profile) -cne $record){throw 'Changed saved motion settings'}
         $ratio=$strength/100.
-        $settings=@{EyeFov=90;HeadMotion=$ratio;Breathing=$ratio;Landing=$ratio}
+        $settings=@{EyeFov=0;HeadMotion=$ratio;Breathing=$ratio;Landing=$ratio}
         $samples=[regex]::Matches($data,'\.CameraCachePrivate = \(Timestamp=([\d.]+),POV=\(Location=\(X=([-\d.]+),Y=([-\d.]+),Z=([-\d.]+)\),Rotation=\(Pitch=([-\d.]+),Yaw=([-\d.]+),Roll=([-\d.]+)\)')
         if($samples.Count -ne $angles.Count){throw 'Missing motion samples'}
         $frames=@(18,48,85,105,120,122,124,126,128,130,132,153,187)
