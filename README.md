@@ -10,6 +10,16 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **Free Gaze and Field Camera, Development build 084 onward** · Launch Play or start the packaged game directly. Press C to equip, tap the right mouse button to raise, click the left button for one picture, then tap the right button to lower and C to stow. F focuses on the subject. Hold Left Alt to look around in third person. Remap controls in Settings → Keybinds under View and Field camera. O still takes quick photographs. Use Stock Camera.cmd or `-StockCamera` for the previous view. The Five Faces showcase retains its reference cameras. Editor trials and packages 080–083 use `-FreeGaze -FieldCamera` for the combined camera walk.
 
+**Taking and reviewing photographs in 088** · Centre your subject for autofocus. Z and X hold a manual focus distance as you zoom. F resumes autofocus. Tab cycles the two control guides and a clean view. After “Photograph saved”, keep the camera raised with a guide visible.
+
+| Key | In the finder | While reviewing a photograph |
+| --- | --- | --- |
+| Page Up | Open the last field photograph | Return to the finder |
+| I | Show or hide the last photograph’s histogram | Toggle strong edges in cyan and saturated channels in red |
+| Left mouse | Take a photograph | Close the review |
+
+For older pictures, open **F10 → The Explorer’s Journal → Photographs**. Select a print to view it or write a field note. **Settings → Camera → First person** adjusts walking, breathing and landing. **Settings → Camera → Camera movement** adjusts the follow camera. Review and histogram keys are in **Settings → Keybinds → Field camera**.
+
 [Project Confluence](docs/33-CONFLUENCE.md) tracks river flow, wave interaction and local water effects. The [camera handoff](docs/23-INTEGRATION.md) records the current experimental controls and who owns each integration point.
 
 In Windward, stop in moving water and look down across the stream. Small flecks peel off each shin and drift downstream even when you stand still. On land, look for temporary pressure in grass and tread marks on damp sand. [River research and measured profiles](docs/research/RIVER-PHYSICS.md) explain the limits of the current simulation.
