@@ -22,6 +22,8 @@ For older pictures, open **F10 → The Explorer’s Journal → Photographs**. S
 
 [Project Confluence](docs/33-CONFLUENCE.md) tracks river flow, wave interaction and local water effects. The [camera handoff](docs/23-INTEGRATION.md) records the current experimental controls and who owns each integration point.
 
+**Living Lens in Windward** · In solo play, sprint away from the creek, turn around and retrace your steps. Nearby grass can reuse its original placement for up to 11 seconds after leaving the active area. Starting a fresh patch along the creek also reuses nearby riverbed samples while fitting roots. Both paths keep the same plant density and draw range. Use `-MeadowStock` for a comparison with both disabled. See the [measured scope](docs/STATUS.md) for route details.
+
 In Windward, stop in moving water and look down across the stream. Small flecks peel off each shin and drift downstream even when you stand still. On land, look for temporary pressure in grass and tread marks on damp sand. [River research and measured profiles](docs/research/RIVER-PHYSICS.md) explain the limits of the current simulation.
 
 Stand still in the current, turn sideways and watch small bubbles break away from either side of each shin. Follow them downstream while the pressure crest stays beside the boot. Walk out in the rain, then turn your back to the wind to see the wet wool darken and the cape edges lift. For authoring, the island's **Hydrology → Stream Foam** controls the local patch budget. Set it to zero to isolate the underlying water.

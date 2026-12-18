@@ -1247,3 +1247,18 @@ Integrated Free Gaze #52 and #55 at c22b2b3. Retained both landing and inspectio
 * Next editor measurement f6a6c34. 483 current and 157 historical campaign tests passed and Win64 Development Editor compiled. TurnProof separately accounts for candidate, habitat, fitting and seating work on uncached tiles. Its observations include timer overhead, launch warmup and the release interval. It adds no packaged timers.
 
 092-Cold is an editor measurement only. UE 5.9, f6a6c34, same solo sprint with -TurnProof -MeadowReuse. Closed lease and TurnReceipt passed. 104 uncached tiles, 19971 candidates, 14451 habitat evaluations, 7952 fitting calls and 7464 seated transforms. Fitting including recursive refits took 2.383 ms, seating 19.711 ms and all other placement 11.076 ms. Of the seating total, 16.273 ms came from just 27 tiles above 300 microseconds each. Investigate repeated creek-bed node lookup near (-4,-2), (4,-3), (1,-2) and (3,-1). Preserve exact root hull crossings and bank safety. Do not infer FPS from proof mode. The separate 108 populated returns still reused all 8532 ordered transforms exactly. See Local/092-Cold.json and D:/UnwrittenLands/Evidence/092-Cold.log. No new packaged version for these editor-only measurements.
+
+## 092 · O11 riverbank grass placement
+
+c633a31 compiled in UE 5.9. A 16 × 16 direct-mapped table of borrowed creek nodes lives on the stack during a single solo tile placement. Hits require the full signed key, including known holes. A collision always looks up the actual node. No new residency, pooling, world, simulation, profile or save change. Disable with -MeadowStock or retain 091. 092-Bed with -MeadowReuse -TurnProof passed 107860 comparisons of hit state and, when present, exact height bits against BedAt. All 108 populated returns reused 8532 bit-identical transforms. Proof excluded from timing.
+
+Matched Windward, v7 1166, 1440 ticks, 240 updates per run. Private editor -TurnSurvey -TurnLens -TurnTrack -TurnWork. Both arms suppress whole-patch reuse. A adds -MeadowStock. Another editor was open. 164 measured additions, including 54 first visits after warmup and two bare returns. Same key and population multisets. Pooled p95 1.586 → 1.513 ms and 39 → 26 updates above 1.5 ms across 480 updates per arm. A1 and B1 p95 were nearly equal. These are CPU grass measurements, no end-to-end FPS claim.
+
+| Run | First visits ms | Placement ms | Update ms | Updates over 1.5 ms |
+| --- | ---: | ---: | ---: | ---: |
+| 092-A1 | 13.868 | 49.343 | 88.317 | 18 |
+| 092-B1 | 14.188 | 45.542 | 83.104 | 17 |
+| 092-B2 | 12.098 | 42.786 | 80.072 | 9 |
+| 092-A2 | 14.650 | 51.803 | 90.099 | 21 |
+
+092-Ford UE5.9 PIE default, CreekReview with FootSurvey, RootAudit and FoamReview passed. 131 root records with zero residual at five decimal places. See 05785–05798 paired with 05771–05784. No evident new gap in sampled banks, no claim of a fix for green near-boot reflection. Compare normal and -MeadowStock in the package.
