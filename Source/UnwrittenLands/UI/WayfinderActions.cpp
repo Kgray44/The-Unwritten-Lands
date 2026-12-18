@@ -196,11 +196,16 @@ void SWayfinderMenu::ActionsPage()
     if (Page==EFieldPage::Equipment)
     {
         Title=TEXT("Field camera");
+        const auto* Camera=Walker ? Walker->FindComponentByClass<UFieldCamera>() : nullptr;
+        const auto* Controls=Camera ? Camera->Definition.Get() : nullptr;
         auto Line=[this,PC](const TCHAR* Label,FKey Key){ Add(Label,nullptr,PC->KeyLabel(Key)); };
         Line(TEXT("Equip or stow"),EKeys::C);
-        Line(TEXT("Raise and hold"),EKeys::RightMouseButton);
+        Line(Controls && !Controls->bToggleRaise ? TEXT("Hold to raise") : TEXT("Raise / lower"),EKeys::RightMouseButton);
         Line(TEXT("Take photograph"),EKeys::LeftMouseButton);
-        Line(TEXT("Autofocus"),EKeys::F);
+        if (Controls && Controls->bAllowAutofocus)
+            Line(TEXT("Autofocus"),EKeys::F);
+        const FString NearFar=PC->KeyLabel(EKeys::Z)+TEXT(" / ")+PC->KeyLabel(EKeys::X);
+        Add(TEXT("Focus nearer / farther"),nullptr,NearFar);
         Line(TEXT("Finder guides"),EKeys::Tab);
         Line(TEXT("Composition grid"),EKeys::Insert);
         Line(TEXT("Review last photograph"),EKeys::PageUp);
@@ -222,6 +227,8 @@ void SWayfinderMenu::ActionsPage()
         const auto Kind=State.Invitation;
         const auto Peer=ActionPartner;
         const auto Ticket=State.Ticket;
+        if (State.Gesture==Gesture::Sit)
+            Detail=TEXT("Stand to walk again or go back to stay seated.");
         if (Kind!=Pair::None)
         {
             Title=Activity(Kind);

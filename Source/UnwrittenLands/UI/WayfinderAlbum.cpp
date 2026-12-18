@@ -271,7 +271,7 @@ void SWayfinderMenu::ExportPrint()
             if (!Menu) return;
             Menu->Archive->Busy=false;
             if (Menu->Page!=EFieldPage::Print || Menu->SelectedPrint!=Name || !Menu->Session->HUD.IsValid()) return;
-            Menu->PrintStatus=Saved ? TEXT("Saved in Screenshots / Exports   ·   ")+Leaf
+            Menu->PrintStatus=Saved ? TEXT("Saved in Screenshots / Exports\n")+Leaf
                 : FString(TEXT("Could not verify or write a copy. The original is unchanged."));
             Menu->Description->SetText(FText::FromString(Menu->PrintStatus));
         });
@@ -298,7 +298,21 @@ void SWayfinderMenu::Album()
         {
             const auto Filing=Book.Find(SelectedPrint,0,true);
             Title=Filing.Star ? TEXT("Favorite") : TEXT("Photograph");
-            Detail=Book.Caption+TEXT("    /    ")+PrintSize;
+            // The note caption stays compact and portable. Keep the file,
+            // lens settings and framing on distinct lines in the viewer.
+            Detail=SelectedPrint+TEXT("    ·    ")+PrintSize;
+            if (Book.Print && !Book.Caption.IsEmpty())
+            {
+                const auto& Shot=Book.Print.GetValue();
+                const auto& Lens=Shot.Lens;
+                Detail+=FString::Printf(TEXT("\n%.0f mm    f/%.1f    %.2f m    %+.1f EV"),
+                    Lens.Mm,Lens.FStop,Lens.FocusCm*.01,Lens.Bias);
+                if (Lens.Kelvin) Detail+=FString::Printf(TEXT("    %d K"),Lens.Kelvin);
+                Detail+=FString::Printf(TEXT("\n%.0f° field of view    ·    %03d° bearing"),
+                    Shot.HorizontalFov,int32(FMath::RoundToInt(FRotator::ClampAxis(Shot.Rotation.Yaw))%360));
+                if (Shot.IntegratedSamples>1 && Shot.IntegratedSeconds>0.)
+                    Detail+=FString::Printf(TEXT("    ·    %.1f s blend"),Shot.IntegratedSeconds);
+            }
             Add(TEXT("Write about this"),[this]{
                 DraftNote=Archive->Caption+TEXT("   ·   ");
                 NoteError.Reset();
