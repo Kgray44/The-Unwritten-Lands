@@ -3,7 +3,7 @@
 #include <chrono>
 #include <cstdio>
 
-int main()
+int main(int argc,char**)
 {
     using namespace Terra::Outcrop;
     TerraTest::Survey survey(1166);
@@ -28,6 +28,8 @@ int main()
     for (int i=0;i<W*H;++i)
     {
         auto v=a.Points[i];
+        if (argc>1) std::printf("sample %.3f %.3f %.7f %.7f\n",v.X,v.Y,
+            v.Z-v.Offset,std::max(0.,v.Offset));
         assert(v.Z==b.Points[i].Z && v.Offset<=stock.Points[i].Offset+1.e-12);
         double gap=1.e6;
         for (auto d:masks) gap=std::min(gap,std::hypot(d.X-v.X,d.Y-v.Y)-d.Radius);
