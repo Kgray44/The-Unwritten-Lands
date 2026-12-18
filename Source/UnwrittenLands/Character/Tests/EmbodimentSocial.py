@@ -35,6 +35,27 @@ def finish(message):
         level.editor_request_end_play()
 
 
+def survey(p,owner):
+    pos = p.get_actor_location()
+    foot = pos-u.Vector(0,0,92.15)
+    u.log(f"EMBODY_ARRIVAL_SEAT pos={pos} reason={owner.gesture_issue(u.ExplorerGesture.SIT)}")
+    try:
+        heights = []
+        norms = []
+        surfaces = []
+        for x,y in [(0,0),(-16,0),(-28,29),(-47,0),(20,-19),(39,-21),(45,21),(63,24)]:
+            point = foot+p.get_actor_forward_vector()*x+p.get_actor_right_vector()*y
+            hit = u.SystemLibrary.line_trace_single(p,point+u.Vector(0,0,16),point-u.Vector(0,0,16),
+                      u.TraceTypeQuery.TRACE_TYPE_QUERY1,False,[p],u.DrawDebugTrace.NONE,True)
+            row = gs.break_hit_result(hit)
+            heights.append(round(row[5].z-foot.z,3))
+            norms.append(round(row[7].z,6))
+            surfaces.append(row[10].get_name())
+        u.log(f"EMBODY_ARRIVAL_SEAT dz={heights} normal_z={norms} surfaces={set(surfaces)}")
+    except Exception:
+        u.log_warning(traceback.format_exc())
+
+
 def tick(dt):
     global stage, due, index, ticket, original, players, saved
     if done:
@@ -84,6 +105,8 @@ def tick(dt):
             if not all(s.can_express() for s in state):
                 return
             assert all(p.get_component_by_class(u.ExplorerWardrobe) for p in pawns)
+            survey(a,lead)
+            survey(d,guest)
             assert not observer.request_gesture(G.WAVE) and not away.request_gesture(G.POINT)
             assert not guest.request_gesture(G.HANDSHAKE)
             assert not guest.request_pair(I.HANDSHAKE,d,u.Vector())
@@ -115,7 +138,10 @@ def tick(dt):
             original = [p.get_actor_location() for p in pawns]
             reasons = [str(owner.gesture_issue(G.SIT)) for owner in (lead,guest)]
             u.log(f"EMBODY_SOCIAL rest={reasons} spawn={original[:2]}")
-            assert not any(reasons), reasons
+            if any(reasons):
+                survey(a,lead)
+                survey(d,guest)
+                assert not any(reasons), reasons
             assert lead.request_sit() and guest.request_gesture(G.SIT)
             step("grounded",2.1)
         elif stage=="grounded":
