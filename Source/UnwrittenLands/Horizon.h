@@ -177,6 +177,11 @@ class AWaymarkHUD : public AHUD
 public:
     virtual void DrawHUD() override;
     void Notify(const FString& Message);
+    // Expire only the prompt being answered. Clearing Caption would replay the arrival guide.
+    void DismissNotification(const FString& Expected)
+    {
+        if (!Expected.IsEmpty() && Caption.Equals(Expected,ESearchCase::CaseSensitive)) HideAt=0.;
+    }
     bool CleanView = false;
     bool GuideOpen = false;
     UPROPERTY(BlueprintReadOnly, Category="Weather")
