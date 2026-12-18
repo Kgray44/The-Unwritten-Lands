@@ -69,7 +69,34 @@ int main()
             ++Cases;
         }
         std::printf("%d Hz touchdown cases %d mean ratio %.5f worst %.6f\n",Hz,Cases,Ratio/Cases,Worst);
-        assert(Ratio/Cases<.95 && Worst<1.001);
+        assert(Ratio/Cases<.95 && Worst<1.);
+    }
+    // Replay the actual early contact and the downhill follow-through
+    // from FG-Walk2. The eye must slow down through the next two steps.
+    {
+        FEyeMotion Eye;
+        constexpr double Dt=1./60.;
+        Eye.Sample(Dt,760.,-643.33,false,true,0.,0.,.75);
+        double Last=784.43+69., PrevStep=-10.59;
+        int I=0;
+        double First=0.;
+        for (const double Height : {783.75,782.45,781.15})
+        {
+            const double Motion=Eye.Sample(Dt,760.,0.,true,false,0.,0.,.75,{},0.,0.,I==0 ? -.68 : -1.30);
+            // The fitted walk's measured lift above the eye includes gait.
+            const double Up[]={5.,4.67,4.16};
+            const double OldEye[]={68.40,67.42,66.55};
+            const double OldTime=(I+1)*Dt/.065;
+            const double PreviousDip=1.2*(643.33-200.)/480.*OldTime*std::exp(1.-OldTime);
+            const double Now=Height+OldEye[I]+PreviousDip+Motion-Eye.Touchdown(Up[I],.75);
+            const double Delta=Now-Last;
+            if (I==0) First=Delta;
+            assert(PrevStep<Delta && Delta<0. && Delta-PrevStep<7.5);
+            PrevStep=Delta;
+            Last=Now;
+            ++I;
+        }
+        std::printf("60 Hz downhill replay first step %.3f cm, third %.3f cm\n",First,PrevStep);
     }
     // No free running wave. At steady velocity a frozen pose settles,
     // while alternating ankle support changes the sign of the lateral cue.

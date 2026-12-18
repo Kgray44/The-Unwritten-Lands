@@ -130,6 +130,7 @@ struct FEyeMotion
     FAxis X, Y;
     double DriftX = 0., DriftY = 0., Side = 0., Lift = 0., Neutral = 0.;
     double Breath = 0., Quiet = 0., Impact = 0., Age = 0., Descent = 0.;
+    double ContactPortion = 1.;
     bool Primed = false, HasPose = false;
 
     // Settle through the extra lift already present during descent. Do not
@@ -138,8 +139,10 @@ struct FEyeMotion
     double Touchdown(double HeightLag, double Land) const
     {
         if (!(Impact>0. && HeightLag>0. && Land>0. && Age>0. && Age<.8)) return 0.;
-        const double T=Age/.024;
-        const double Onset=1.-(1.+.75*T)*std::exp(-T);
+        // On the contact step, only release the grounded share. Average
+        // linear and quadratic entry to avoid a second jolt on a late hit.
+        // Subsequent steps use elapsed seconds independent of cadence.
+        const double Onset=.5*ContactPortion*(1.+ContactPortion)*Alpha(1./.012,Age);
         const double Tail=std::clamp((.8-Age)/.3,0.,1.);
         return HeightLag*std::clamp(Land,0.,1.)*Impact*Onset*std::exp(-Age/.18)*
             Tail*Tail*(3.-2.*Tail);
@@ -179,12 +182,14 @@ struct FEyeMotion
         DriftY = Dy*Scale;
         Primed = true;
 
+        if (Dt>0.) ContactPortion = 1.;
         if (Ground && Descent>200.)
         {
             Impact=std::clamp((Descent-200.)/480.,0.,1.);
             // Approximate the airborne part of this step from the last
             // descent speed. A late touchdown starts almost at zero.
             Age=-std::clamp(-TravelZ/Descent,0.,Dt);
+            if (Dt>0.) ContactPortion=1.+Age/Dt;
         }
         Descent=Falling ? std::max(0.,-Vz) : 0.;
         Age=std::min(1.,Age+Dt);
