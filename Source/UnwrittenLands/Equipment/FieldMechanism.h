@@ -96,6 +96,15 @@ struct Optics
     // When the centre ray misses sky or open water, keep infinity blur
     // below a 0.03 mm circle of confusion even at the longest focal length.
     double DistantCm() const { return std::max(LandscapeCm,.125*(Mm*Mm/(FStop*.03)+Mm)); }
+    // Thin-lens estimate using the same 30 micron circle as landscape AF.
+    // A zero far limit denotes infinity. These bounds are for composition,
+    // not a prediction of the renderer's kernel or upscaler.
+    struct Limits { double NearCm, FarCm; };
+    Limits FocusRange() const
+    {
+        const double Ratio=FStop*.03*(10.*FocusCm-Mm)/(Mm*Mm);
+        return {FocusCm/(1.+Ratio), Ratio>=1. ? 0. : FocusCm/(1.-Ratio)};
+    }
     double Degrees() const { return 114.59155902616465 * std::atan(SensorMm/(2.*Mm)); }
     bool Valid() const
     {

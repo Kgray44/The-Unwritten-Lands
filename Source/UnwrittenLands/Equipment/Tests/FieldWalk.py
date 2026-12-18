@@ -9,7 +9,7 @@ assert {"-unattended","-FieldCamera","-WaymarkTest"} <= set(args)
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
-deadline = time.monotonic()+115
+deadline = time.monotonic()+(155 if "-FieldObservation" in args else 115)
 done = False
 start = None
 last = None
@@ -112,6 +112,184 @@ def route(world,pc,pawn,kit):
         yield 1.8
         check(0,False)
 
+    if "-FieldObservation" in args:
+        assert {"-FieldEdges","-FaceControls","-FreeGaze","-FieldEvidence"}<=set(args)
+        assert pc.local_walk_state().solo
+        island = gs.get_actor_of_class(world,u.Island)
+        island.set_editor_property("transition_seconds",1.5)
+        before = "-FieldBefore" in args
+        def aim(pitch,yaw):
+            pc.set_control_rotation(u.Rotator(roll=0,pitch=pitch,yaw=yaw))
+            yield .8
+        def picture(name):
+            u.log(f"FIELD_OBSERVATION {name} focus={kit.field_focus_distance_cm():.2f}")
+            yield from shot()
+        def face(i):
+            yield from tap(("One","Two","Three","Four","Five")[i])
+            yield 3.6
+            sample = island.climate_at(gs.get_time_seconds(world))
+            expected = island.get_editor_property("faces")[i]
+            for attr in ("rain","wind","swell","moon","light"):
+                assert abs(sample.get_editor_property(attr)-expected.get_editor_property(attr))<.001
+            u.log(f"FIELD_CLIMATE {i} {sample.get_editor_property('title')}")
+        yield from dry_shore(island)
+        yield from tap("V")
+        yield from aim(-34,132)
+        yield from tap("C")
+        yield .65
+        if not before:
+            assert kit.prop.is_visible()
+            assert kit.prop.get_editor_property("static_mesh").get_name()=="SM_ObservationCamera"
+            u.log("FIELD_INSTRUMENT SM_ObservationCamera held")
+        yield from evidence()
+        yield from tap("RightMouseButton")
+        yield 1.
+        check(4,True)
+        yield from face(1)
+        yield from tap("Home")
+        for _ in range(6):
+            yield from tap("MouseScrollDown")
+        yield from aim(1,-95)
+        yield from tap("Insert")
+        yield from evidence()
+        yield from tap("Insert")
+        yield from picture("ridge-wide")
+        if not before:
+            yield from aim(-2.3,-82.5)
+            yield from picture("inlet-wide")
+        for _ in range(15):
+            yield from tap("MouseScrollUp")
+        if not before:
+            yield from picture("inlet-long")
+        yield from aim(1,-95)
+        yield from picture("ridge-long")
+        yield from aim(-32,-95)
+        key("F",True)
+        yield .6
+        near = kit.field_focus_distance_cm()
+        if not before:
+            yield from tap("Tab")
+            yield from evidence()
+            yield from tap("Tab")
+            yield from tap("Tab")
+            yield from picture("shore-detail")
+        yield from aim(1,-95)
+        if not before:
+            # Focus lock must survive both the wheel and aperture adjustments.
+            yield from tap("MouseScrollUp")
+            assert abs(near-kit.field_focus_distance_cm())<.1
+            yield from tap("MouseScrollDown")
+            key("LeftControl",True)
+            yield .12
+            yield from tap("MouseScrollUp")
+            assert abs(near-kit.field_focus_distance_cm())<.1
+            yield from tap("MouseScrollDown")
+            key("LeftControl",False)
+            yield .45
+        yield from evidence()
+        if not before:
+            assert abs(near-kit.field_focus_distance_cm())<.1
+        yield from picture("recompose")
+        key("F",False)
+        yield .75
+        assert kit.field_focus_distance_cm()>2*near
+        yield from picture("refocused")
+        if not before:
+            far=kit.field_focus_distance_cm()
+            key("LeftControl",True)
+            yield .12
+            yield from tap("Z")
+            assert abs(kit.field_focus_distance_cm()-far/1.025)<.2
+            yield from tap("X")
+            key("LeftControl",False)
+            assert abs(kit.field_focus_distance_cm()-far)<.2
+            key("Z",True)
+            yield 1.
+            key("Z",False)
+            yield .25
+            manual=kit.field_focus_distance_cm()
+            assert manual<.65*far and manual>30.
+            yield from aim(-32,-95)
+            assert abs(kit.field_focus_distance_cm()-manual)<.1
+            yield from tap("F")
+            yield .5
+            assert abs(kit.field_focus_distance_cm()-near)<2.
+            key("Gamepad_FaceButton_Left",True)
+            yield .3
+            yield from aim(1,-95)
+            assert abs(kit.field_focus_distance_cm()-near)<2.
+            key("Gamepad_FaceButton_Left",False)
+            yield .55
+            assert abs(kit.field_focus_distance_cm()-far)<2.
+            u.log(f"FIELD_RING held={manual:.1f} near={near:.1f} far={far:.1f}")
+        yield from tap("Home")
+        for _ in range(4):
+            yield from tap("MouseScrollDown")
+        yield from aim(3,-31)
+        # Let scene adaptation settle after leaving a shaded telephoto composition.
+        if not before:
+            yield 4.
+        yield from picture("golden")
+        if not before:
+            # Inspect a bright frame against a different background.
+            yield from aim(-42.,-95.)
+            live=gs.get_time_seconds(world)
+            yield from tap("PageUp")
+            until=time.monotonic()+4.
+            while not kit.has_field_preview() and time.monotonic()<until:
+                yield .05
+            assert kit.has_field_preview()
+            yield .2
+            yield from evidence()
+            yield from tap("BackSpace")
+            assert not kit.has_field_preview() and gs.get_time_seconds(world)>live
+            check(4,True)
+            yield from aim(3,-31)
+            yield 4.
+        key("RightShift",True)
+        yield .1
+        for _ in range(3):
+            yield from tap("MouseScrollDown")
+        key("RightShift",False)
+        yield .7 if before else 4.
+        yield from picture("sunset-minus")
+        key("RightShift",True)
+        yield .1
+        for _ in range(6):
+            yield from tap("MouseScrollUp")
+        key("RightShift",False)
+        yield .7 if before else 4.
+        yield from picture("sunset-plus")
+        if not before:
+            key("RightShift",True)
+            yield .1
+            for _ in range(3):
+                yield from tap("MouseScrollDown")
+            key("RightShift",False)
+            yield 4.
+            yield from picture("sunset-return")
+        yield from tap("Home")
+        for _ in range(5):
+            yield from tap("MouseScrollDown")
+        for i,name in enumerate(("morning","coast","squall","tempest","moon")):
+            yield from face(i)
+            yield from aim(-3.,-13.)
+            yield from picture(name)
+            if i in (0,1,2):
+                yield from aim(-5.,-75.)
+                yield from picture(name+"-bank")
+            if i==4:
+                yield from aim(16.,-18.)
+                yield from picture("moon-sky")
+        yield from tap("C")
+        yield .9
+        check(0,True)
+        yield from tap("V")
+        yield .7
+        restored("observation")
+        yield from walk()
+        assert kit.verified_prints==(16 if before else 20)
+        return
     if "-FieldSpin" in args:
         assert {"-FieldEdges","-FieldEvidence","-FreeGaze"}<=set(args)
         assert pc.local_walk_state().solo
@@ -413,7 +591,7 @@ def route(world,pc,pawn,kit):
         yield .48
         check(2,first)
         assert kit.prop and kit.prop.is_visible()
-        assert kit.prop.get_editor_property("static_mesh").get_name()=="SM_FieldCamera"
+        assert kit.prop.get_editor_property("static_mesh").get_name()=="SM_ObservationCamera"
         for side in ("l","r"):
             delta = (pawn.mesh.get_socket_location("hand_"+side)-kit.prop.get_world_location()).length()
             u.log(f"FIELD_GRIP {side} wristCm={delta:.2f}")

@@ -78,7 +78,7 @@ class UHandheldDefinition : public UPrimaryDataAsset
 public:
     UPROPERTY(EditAnywhere, Category="Equipment") FName TypeId = TEXT("FieldCamera");
     UPROPERTY(EditAnywhere, Category="Equipment") TSoftObjectPtr<UStaticMesh> Instrument =
-        TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/UnwrittenLands/Equipment/SM_FieldCamera.SM_FieldCamera")));
+        TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/UnwrittenLands/Equipment/SM_ObservationCamera.SM_ObservationCamera")));
     UPROPERTY(EditAnywhere, Category="Equipment") TObjectPtr<UMaterialInterface> Finish;
     UPROPERTY(EditAnywhere, Category="Feedback") TSoftObjectPtr<USoundWave> ShutterClick;
     UPROPERTY(EditAnywhere, Category="Feedback", meta=(ClampMin="0",ClampMax="1")) float ShutterGain = .55f;
@@ -227,6 +227,7 @@ private:
     bool CoreBindings = false;
     bool Reduced = false;
     int Display = 0;
+    double CarryView=0.;
     bool Grid = false;
     uint32 ViewGeneration=0;
     double NextHint=0.;
@@ -258,6 +259,9 @@ private:
     void Release();
     bool ManualFocus=false, DistantFocus=false, PadHints=false;
     double NextFocus=0., FirstHintUntil=0.;
+    FKey FocusHold, RingKey;
+    double RingStart=0., RingSample=0.;
+    int RingDirection=0;
     bool ShownEquip=false;
     void Focus(AHorizonController& PC,bool Explicit);
     void Shutter(AHorizonController& PC);

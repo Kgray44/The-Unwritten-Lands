@@ -147,6 +147,9 @@ def sequence(host,peer):
             yield .8
         assert all(k.camera_phase()==4 for k in (a,b,c,d))
         assert b.prop.is_visible() and d.prop.is_visible()
+        assert all(k.prop.get_editor_property("static_mesh").get_name()=="SM_ObservationCamera"
+                   for k in (a,b,c,d))
+        u.log("FIELD_INSTRUMENT SM_ObservationCamera local and remote")
         # Measure from each settled lens, including the height difference on sloping ground.
         for _ in range(2):
             for world,other in ((host,b),(peer,d)):

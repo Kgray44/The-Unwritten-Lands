@@ -137,8 +137,14 @@ void UFieldCamera::ClearCaptureProbe()
 void UFieldCamera::CaptureProcessed()
 {
     // Never attribute another viewport's later frame to this request.
-    if (ShutterFrame==GFrameCounter && PendingId) ProcessedAt=FPlatformTime::Seconds();
     ClearCaptureProbe();
+    if (ShutterFrame!=GFrameCounter || !PendingId) return;
+    if (RequestedAt>0.) ProcessedAt=FPlatformTime::Seconds();
+    // UE broadcasts after writing and resetting the ordinary request.
+    // Overlap decoding with the next frame. CheckPrint remains the fallback.
+    if (!Verifying && PendingId==Action.Ticket && !PendingPath.IsEmpty() &&
+        !FScreenshotRequest::IsScreenshotRequested())
+        VerifyPrint({});
 }
 
 void UFieldCamera::Shutter(AHorizonController& PC)
@@ -229,11 +235,8 @@ void UFieldCamera::Rendered(FViewport* Viewport)
     }
     PendingPath=FScreenshotRequest::GetFilename();
     static const bool TracePrint=FParse::Param(FCommandLine::Get(),TEXT("FieldLatency"));
-    if (TracePrint)
-    {
-        RequestedAt=FPlatformTime::Seconds();
-        ProcessedHandle=FScreenshotRequest::OnScreenshotRequestProcessed().AddUObject(this,&UFieldCamera::CaptureProcessed);
-    }
+    if (TracePrint) RequestedAt=FPlatformTime::Seconds();
+    ProcessedHandle=FScreenshotRequest::OnScreenshotRequestProcessed().AddUObject(this,&UFieldCamera::CaptureProcessed);
     Draft.Filename=FPaths::GetCleanFilename(PendingPath);
     // Feedback acknowledges the shutter. Only the decoder can confirm a save.
     if (Click && !bSilentShutter && FMath::IsFinite(Definition->ShutterGain) && Definition->ShutterGain>0.f)

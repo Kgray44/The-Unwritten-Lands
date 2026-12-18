@@ -97,6 +97,22 @@ int main()
             Lens.FocusCm=Lens.DistantCm();
             assert(Lens.Valid() && Lens.FocusCm>=2500.);
             assert(Mm*Mm/(F*(Lens.FocusCm*10.-Mm))<.03);
+            assert(Lens.FocusRange().FarCm==0.);
+            for (double Cm : {30.,60.,291.5,6648.8,1000000.})
+            {
+                Lens.FocusCm=Cm;
+                const auto Range=Lens.FocusRange();
+                assert(0.<Range.NearCm && Range.NearCm<Cm);
+                auto Blur=[&](double At)
+                {
+                    return Mm*Mm*std::abs(At-Cm)/(F*At*(10.*Cm-Mm));
+                };
+                assert(std::abs(Blur(Range.NearCm)-.03)<1.e-9);
+                if (Range.FarCm>0.)
+                    assert(Range.FarCm>Cm && std::abs(Blur(Range.FarCm)-.03)<1.e-9);
+                else
+                    assert(Mm*Mm/(F*(10.*Cm-Mm))<=.03);
+            }
         }
     Lens.FocusCm=std::numeric_limits<double>::quiet_NaN();
     assert(!Lens.Valid());

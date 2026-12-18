@@ -23,11 +23,15 @@ def tiles(file, area):
 def verify(text,folder):
     prints = evidence(text,folder)
     assert "FIELD_SURVEY PASS" in text and len(prints)==8
-    original = prints[2][0]
+    verify_preview(text,folder,[photo[0] for photo in prints],prints[2][0])
+
+
+def verify_preview(text,folder,files,original):
+    assert original in files
     segment = text.split("FIELD_REVIEW verified=",1)[1].split("FIELD_REVIEW closed",1)[0]
     name, = re.findall(r'Tracing Screenshot "(ScreenShot\d+)" taken with size:',segment)
     observed = folder/(name+".png")
-    assert observed not in [row[0] for row in prints] and not observed.is_symlink()
+    assert observed not in files and not observed.is_symlink()
     assert observed.stat().st_size<=32*1024**2 and observed.resolve().parent==folder.resolve()
     width,height = png_size(original)
     assert width*height<=9*1024**2 and png_size(observed)==(width,height)
