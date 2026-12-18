@@ -16,6 +16,7 @@ level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
 done, walker = False, None
 frame = -32
+last_time = None
 deadline = time.monotonic()+210
 shots = 0
 
@@ -35,7 +36,7 @@ def ease(t):
 
 
 def tick(dt):
-    global frame, walker, shots, turn_start
+    global frame, walker, shots, turn_start, last_time
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() >= deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -49,6 +50,14 @@ def tick(dt):
         world = editor.get_game_world()
         if not world or gs.get_time_seconds(world)<1.:
             return
+        # Slate can tick more than once while the world is paused for
+        # streaming. Do not advance inputs or capture duplicate poses.
+        now = gs.get_time_seconds(world)
+        if now==last_time:
+            return
+        if last_time is not None:
+            assert abs(now-last_time-1./60.)<.0002
+        last_time = now
         pawn = gs.get_player_character(world,0)
         if not walker:
             if not pawn or not pawn.character_movement.is_moving_on_ground():
@@ -89,9 +98,9 @@ def tick(dt):
                 shots+=1
             # Begin at rest. Look down at the boots, lift to the horizon,
             # sprint, land, brake, sidestep, then turn using real input routing.
-            if frame in (160,340,400,405,484,486,535,610,636,662):
+            if frame in (160,340,400,405,414,484,486,535,610,636,662):
                 key = {160:"+W",340:"+LeftShift",400:"+SpaceBar",405:"+SpaceBar 0",
-                       484:"-W",486:"-LeftShift",535:"+D",610:"-D",
+                       414:"-SpaceBar",484:"-W",486:"-LeftShift",535:"+D",610:"-D",
                        636:"+MouseX 5",662:"-MouseX"}[frame]
                 cmd("Input."+key[0]+"key "+key[1:])
             if frame==670:
