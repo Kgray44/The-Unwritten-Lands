@@ -104,18 +104,36 @@ struct Tile
     bool Valid() const { return Sites.size()==Side*Side; }
     const Sample& At(int i,int j) const { return Sites[j*Side+i]; }
 
-    // Full-resolution fine triangles only. Never use render decimation
-    // or the quantized editor export as a contact query.
-    std::optional<double> Height(double x,double y) const
+private:
+    template<class Value>
+    std::optional<double> Interpolate(double x,double y,const Value& value) const
     {
         if (!Valid()) return {};
         x-=Id.X*Extent; y-=Id.Y*Extent;
         if (!(x>=0. && x<=Extent && y>=0. && y<=Extent)) return {};
         const int i=std::min(int(x),Extent-1),j=std::min(int(y),Extent-1);
         const double u=x-i,v=y-j;
-        const double b=At(i+1,j).ElevationM,c=At(i,j+1).ElevationM;
-        return u+v<=1. ? At(i,j).ElevationM*(1.-u-v)+u*b+v*c
-                       : At(i+1,j+1).ElevationM*(u+v-1.)+(1.-v)*b+(1.-u)*c;
+        const double b=value(At(i+1,j)),c=value(At(i,j+1));
+        return u+v<=1. ? value(At(i,j))*(1.-u-v)+u*b+v*c
+                       : value(At(i+1,j+1))*(u+v-1.)+(1.-v)*b+(1.-u)*c;
+    }
+public:
+    // The 1 m proposal lattice is a preview. It cannot resolve the
+    // finer 25 cm carved bed and must not replace a ground query.
+    std::optional<double> Height(double x,double y) const
+    {
+        return Interpolate(x,y,[](const Sample& s){return s.ElevationM;});
+    }
+
+    // Only propose the residual over Core's actual local triangle.
+    // Caller owns identity, authorisation and the exact protected floor.
+    // A zero change preserves sub-metre channels, even between samples.
+    std::optional<double> OffsetM(double x,double y) const
+    {
+        return Interpolate(x,y,[](const Sample& s)
+        {
+            return s.Protected ? 0. : s.ElevationM-s.BaseM;
+        });
     }
 };
 
