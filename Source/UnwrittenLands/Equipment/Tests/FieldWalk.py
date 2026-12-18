@@ -1041,6 +1041,8 @@ def route(world,pc,pawn,kit):
             initial = pc.get_control_rotation()
             yield from expose()
             yield .30
+            check(6,True)
+            u.log("FIELD_CREEK turn 0.004")
             pc.set_control_rotation(u.Rotator(roll=0,pitch=initial.pitch,yaw=initial.yaw+.004))
             yield .45
             check(4,True)

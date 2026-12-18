@@ -99,6 +99,7 @@ void UFieldCamera::StopStudy()
 {
     if (FinishingStudy)
     {
+        if (StudyCancel) StudyCancel->store(true);
         FinishingStudy=false;
         Action.Finish(PendingId);
         PendingId=0;
@@ -151,12 +152,17 @@ void UFieldCamera::SampleStudy(FViewport* Viewport)
             Post.bOverride_DepthOfFieldFstop && Post.DepthOfFieldFstop==float(Optics.FStop);
         const bool Fixed=View.Location.Equals(Draft.Position,.05) && View.Rotation.Equals(Draft.Rotation,.005) &&
             FMath::IsNearlyEqual(View.FOV,Draft.HorizontalFov,.005f);
+        const double ShiftCm=FVector::Dist(View.Location,Draft.Position);
+        const double AngleRad=View.Rotation.Quaternion().AngularDistance(Draft.Rotation.Quaternion());
         const double Motion=FieldKit::ExposureStability::Bound(OutputSize.X,OutputSize.Y,Draft.HorizontalFov,View.FOV,
-            FVector::Dist(View.Location,Draft.Position),View.Rotation.Quaternion().AngularDistance(Draft.Rotation.Quaternion()));
+            ShiftCm,AngleRad);
         if (!Fixed || !StableLens || !(Motion<=FieldKit::ExposureStability::MaxPixels))
         {
-            UE_LOG(LogTemp,Display,TEXT("FIELD_TIME view changed fixed=%d lens=%d mm=%.3f boundPx=%.8f"),
-                int(Fixed),int(StableLens),Optics.Mm,Motion);
+            const double RotationBound=FieldKit::ExposureStability::Bound(OutputSize.X,OutputSize.Y,
+                Draft.HorizontalFov,Draft.HorizontalFov,0.,AngleRad);
+            UE_LOG(LogTemp,Display,TEXT("FIELD_TIME view changed fixed=%d lens=%d mm=%.3f boundPx=%.8f turnDeg=%.8f turnPx=%.8f shiftCm=%.8f fovDelta=%.8f"),
+                int(Fixed),int(StableLens),Optics.Mm,Motion,FMath::RadiansToDegrees(AngleRad),RotationBound,
+                ShiftCm,double(FMath::Abs(View.FOV-Draft.HorizontalFov)));
             StopStudy();
             return;
         }
@@ -266,13 +272,13 @@ void UFieldCamera::SampleStudy(FViewport* Viewport)
     UE_LOG(LogTemp,Display,TEXT("FIELD_STEADY maxBoundPx=%.8f"),S.MaxMotion);
     DevelopStudy=[Film=MoveTemp(S.Exposure),Ticket=PendingId,Folder,Path,Samples,Storage,
         Span=Captured-S.First,Gap=S.Gap,ReadMs=S.ReadMs,WorstMs=S.WorstMs,
-        BlendMs=S.BlendMs,WorstBlendMs=S.WorstBlendMs](TArray<FColor>& Image) mutable
+        BlendMs=S.BlendMs,WorstBlendMs=S.WorstBlendMs](TArray<FColor>& Image,const std::atomic<bool>& Abort) mutable
     {
         const double Finalize=FPlatformTime::Seconds();
         uint64 Total=0,Free=0;
-        if (!FPlatformMisc::GetDiskTotalAndFreeSpace(Folder,Total,Free) || Free<(30ull<<30)+(128ull<<20) ||
+        if (Abort.load() || !FPlatformMisc::GetDiskTotalAndFreeSpace(Folder,Total,Free) || Free<(30ull<<30)+(128ull<<20) ||
             IFileManager::Get().FileExists(*Path) ||
-            !Film.Finish(Ticket,reinterpret_cast<uint8*>(Image.GetData()),int64(Image.Num())*4)) return false;
+            !Film.Finish(Ticket,reinterpret_cast<uint8*>(Image.GetData()),int64(Image.Num())*4,&Abort)) return false;
         UE_LOG(LogTemp,Display,TEXT("FIELD_TIME blendMeanMs=%.2f blendMaxMs=%.2f finalizeMs=%.2f"),
             BlendMs/Samples,WorstBlendMs,1000.*(FPlatformTime::Seconds()-Finalize));
         UE_LOG(LogTemp,Display,TEXT("FIELD_TIME duration=10 samples=%d world=%.4f gap=%.4f readMeanMs=%.2f readMaxMs=%.2f buffer=%lld released=%lld file=%s"),
@@ -288,6 +294,7 @@ void UFieldCamera::SampleStudy(FViewport* Viewport)
     TArray<FColor> Output=MoveTemp(S.Frame);
     Study.Reset();
     Started=FPlatformTime::Seconds();
+    StudyCancel=MakeShared<std::atomic<bool>,ESPMode::ThreadSafe>(false);
     FinishingStudy=true;
     VerifyPrint(MoveTemp(Output));
 }

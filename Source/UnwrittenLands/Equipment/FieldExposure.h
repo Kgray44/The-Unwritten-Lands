@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -160,12 +161,18 @@ public:
         return Ready() ? Result::Complete : Result::Pending;
     }
 
-    bool Finish(uint64_t Generation,uint8_t* Output,int64_t Bytes)
+    bool Finish(uint64_t Generation,uint8_t* Output,int64_t Bytes,const std::atomic<bool>* Abort=nullptr)
     {
         if (!Ready() || Generation!=Owner || !Output || Bytes!=int64_t(Width)*Height*4) return false;
         const auto& LUT=Curve();
+        unsigned Index=0;
         for (const auto& P : Buffer)
         {
+            if (Abort && !(Index++ & 4095u) && Abort->load())
+            {
+                Cancel(Generation);
+                return false;
+            }
             for (int C=0; C<3; ++C) Output[C]=LUT.Encode(P.Sum[C]);
             Output[3]=255;
             Output+=4;

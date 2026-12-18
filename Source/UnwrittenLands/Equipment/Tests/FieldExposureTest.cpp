@@ -214,6 +214,13 @@ int main()
         assert(Print[I*4]==I && Print[I*4+1]==255-I);
         assert(Print[I*4+2]==188 && Print[I*4+3]==255);
     }
+    // A cancelled worker releases the accumulator without publishing any output.
+    assert(Film.Open(4,256,1,.5));
+    for (int I=0; I<=5; ++I) Film.Sample(4,.1*I,256,1,Frame,sizeof Frame);
+    assert(Film.Ready());
+    std::atomic<bool> Abort{true};
+    Print[3]=0;
+    assert(!Film.Finish(4,Print,sizeof Print,&Abort) && !Film.Active() && !Film.Storage() && Print[3]==0);
     uint8_t Dark[4]{},Bright[4]={255,255,255,255};
     // Uneven times. A white pulse ramps from .1 to .3 then falls to zero
     // at .4. The next ramp is cut halfway at .5. Area .175 over .5 s.

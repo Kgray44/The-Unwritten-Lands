@@ -319,7 +319,8 @@ private:
     TWeakPtr<struct FFieldReadback,ESPMode::ThreadSafe> PreviousTransfer;
     bool CheckedReadback=false;
     bool FinishingStudy=false;
-    TUniqueFunction<bool(TArray<FColor>&)> DevelopStudy;
+    TSharedPtr<std::atomic<bool>,ESPMode::ThreadSafe> StudyCancel;
+    TUniqueFunction<bool(TArray<FColor>&,const std::atomic<bool>&)> DevelopStudy;
     void StopStudy();
     void SampleStudy(FViewport* Viewport);
     bool StartStudy(AHorizonController& PC);

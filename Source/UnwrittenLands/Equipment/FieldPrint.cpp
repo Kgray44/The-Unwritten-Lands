@@ -458,6 +458,7 @@ void UFieldCamera::CheckPrint()
         UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
         RenderHandle.Reset();
 #if WITH_EDITOR
+        if (StudyCancel) StudyCancel->store(true);
         FinishingStudy=false;
 #endif
         if (Action.Finish(PendingId)) Notice(TEXT("Photograph unverified"));
@@ -477,7 +478,7 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated,bool FromViewport)
     const double Queued=FPlatformTime::Seconds();
     Async(EAsyncExecution::ThreadPool,[Self,Ticket,Queued,Path=PendingPath,Size=OutputSize,Pixels=MoveTemp(Integrated),
 #if WITH_EDITOR
-        Develop=MoveTemp(DevelopStudy),
+        Develop=MoveTemp(DevelopStudy),AbortToken=StudyCancel,
 #endif
         FromViewport]() mutable {
         const double Worker=FPlatformTime::Seconds();
@@ -488,13 +489,16 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated,bool FromViewport)
         FString Temporary;
         TOptional<FBlake3Hash> Expected;
 #if WITH_EDITOR
+        const auto* Abort=AbortToken.Get();
         if (Develop)
         {
-            Ok=!FromViewport && Pixels.Num()>0 && !IsInGameThread() && Develop(Pixels);
+            Ok=!FromViewport && Pixels.Num()>0 && !IsInGameThread() && Abort && Develop(Pixels,*Abort);
             UE_LOG(LogTemp,Display,TEXT("FIELD_DEVELOP worker=%d ok=%d"),int(!IsInGameThread()),int(Ok));
         }
+#else
+        const std::atomic<bool>* Abort=nullptr;
 #endif
-        if (Ok && Pixels.Num())
+        if (Ok && Pixels.Num() && (!Abort || !Abort->load()))
         {
             const double Begin=FPlatformTime::Seconds();
             TArray64<uint8> Bytes;
@@ -503,7 +507,7 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated,bool FromViewport)
                 Bytes.Num()>0 && Bytes.Num()<32*1024*1024;
             Pixels.Empty();
             const double Encoded=FPlatformTime::Seconds();
-            if (Ok)
+            if (Ok && (!Abort || !Abort->load()))
             {
                 Expected=FBlake3::HashBuffer(Bytes.GetData(),Bytes.Num());
                 const FString Temp=Path+TEXT(".")+FGuid::NewGuid().ToString()+TEXT(".tmp");
@@ -519,7 +523,8 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated,bool FromViewport)
             UE_LOG(LogTemp,Display,TEXT("FIELD_TIME encodedMs=%.2f writeMs=%.2f bytes=%lld"),
                 1000.*(Encoded-Begin),1000.*(FPlatformTime::Seconds()-Encoded),Bytes.Num());
         }
-        Ok=Ok && FieldPrint::Verify(Temporary.IsEmpty() ? Path : Temporary,Size,Hash,Histogram,ReadAt);
+        Ok=Ok && (!Abort || !Abort->load()) && FieldPrint::Verify(Temporary.IsEmpty() ? Path : Temporary,
+            Size,Hash,Histogram,ReadAt,nullptr,nullptr,Abort);
         if (Expected.IsSet()) Ok=Ok && Hash==Expected.GetValue();
         const double Checked=FPlatformTime::Seconds();
         AsyncTask(ENamedThreads::GameThread,[Self,Ticket,Ok,Hash,Histogram,Temporary,Path,Queued,Worker,ReadAt,Checked,FromViewport]() mutable {
@@ -578,7 +583,11 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated,bool FromViewport)
                     Files.Move(*Path,*Temporary,false,false,false,true);
                 if (!Ok) Files.Delete(*Temporary,false,false,true);
             }
-            if (Kit) Kit->FinishingStudy=false;
+            if (Kit)
+            {
+                Kit->StudyCancel.Reset();
+                Kit->FinishingStudy=false;
+            }
 #endif
             if (!Kit) return;
             Kit->Verifying=false;

@@ -22,10 +22,13 @@ def stability(text, cancellations):
         assert text.index("Tracing Screenshot")<text.index("FIELD_STEADY")<text.index("FIELD_TIME duration=")
         assert text.index("FIELD_TIME duration=")<text.index("FIELD_DEVELOP worker=1 ok=1")<text.rindex("Tracing Screenshot")
     if proof:
-        event, = re.finditer(r"FIELD_TIME view changed fixed=1 lens=1 mm=200\.000 boundPx=([\d.]+)",text)
-        assert .25<float(event[1])<4. and len(cancellations)==2+deferred
+        event, = re.finditer(r"FIELD_TIME view changed fixed=1 lens=1 mm=200\.000 boundPx=([\d.]+) "
+                             r"turnDeg=([\d.]+) turnPx=([\d.]+) shiftCm=([\d.]+) fovDelta=([\d.]+)",text)
+        bound,turn,rotation,shift,zoom = map(float,event.groups())
+        assert .25<rotation<=bound<4. and .0038<=turn<=.0042 and shift<=.005 and zoom<=.00001
+        assert len(cancellations)==2+deferred and text.count("FIELD_CREEK turn 0.004")==1
         assert int(cancellations[-1][1])>=2
-        assert cancellations[-2].start()<event.start()<cancellations[-1].start()
+        assert cancellations[-2].start()<text.index("FIELD_CREEK turn 0.004")<event.start()<cancellations[-1].start()
         assert cancellations[-1].start()<text.index("FIELD_CREEK telephoto cancelled")<text.index("Tracing Screenshot")
         return cancellations[:-1]
     return cancellations
