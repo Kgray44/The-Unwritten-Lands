@@ -100,6 +100,7 @@ class ContactSurvey:
             assert "-benchmark" not in args  # disables the entire audio device in 5.9
             u.AudioMixerLibrary.start_recording_output(world,14.)
             u.log("GENESIS_CREEK_MIX begin "+self.listen)
+        self.columns="-HullSurvey" in args
         self.foam="-StreamFoamAudit" in args
         self.project="-FleckProjection" in args
         self.control="-StreamFoamControl" in args
@@ -248,6 +249,8 @@ class ContactSurvey:
             return False
         assert elapsed-due<.065
         u.log(f"GENESIS_FORD {action} t={elapsed:.4f} legs={count} speed={self.pawn.get_velocity().length():.2f}")
+        if self.columns and action in ("idle","dry"):
+            send("Genesis.Columns "+action)
         if action in ("ford","reset"):
             self.previous=None
             self.stand(self.anchor)

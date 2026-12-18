@@ -23,6 +23,9 @@ int main()
     assert(out.Jet(119.,-16.)>.8 && out.Jet(119.,0.)==0. && out.Jet(143.,-16.)==0.);
     const Plume turn{0.,0.,0.,1.,.232};
     assert(std::abs(turn.Jet(-1.,5.)-out.Jet(124.,-15.))<1.e-10);
+    double drift=-1.;
+    const auto deep=ShorePoint(119.,-16.,1.,6.,1.,.65,true,1.,0.,out,&drift);
+    assert(deep.Wet && drift==0.);
     int gaps=0,filled=0,changed=0,exposed=0,breaks=0;
     for (double gain : {0.,.55,1.,2.})
     for (int i=0;i<720;++i)
@@ -30,6 +33,10 @@ int main()
         double t=i/30.;
         const auto sea=ShorePoint(119.,-16.,t,0.,gain,.65,true,1.,.35,out);
         const auto base=ShorePoint(119.,-16.,t,0.,gain,.65,true,1.,.35);
+        const auto measured=ShorePoint(119.,-16.,t,0.,gain,.65,true,1.,.35,out,&drift);
+        assert(measured.Height==sea.Height && measured.VX==sea.VX && measured.VZ==sea.VZ);
+        assert(drift>=0. && drift<=.48 && (!sea.Wet ? drift==0. : drift>0.));
+        assert(std::abs(measured.VX-base.VX-drift)<1.e-12 && measured.VY==base.VY);
         changed+=std::abs(sea.Height-base.Height)>.01;
         const auto far=ShorePoint(119.,0.,t,0.,gain,.65,true,1.,.35,out);
         const auto untouched=ShorePoint(119.,0.,t,0.,gain,.65,true,1.,.35);

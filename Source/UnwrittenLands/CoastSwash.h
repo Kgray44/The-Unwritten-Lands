@@ -22,8 +22,9 @@ inline double Runup(double x,double y,double t,double d,double strength)
 }
 
 inline SwellSample ShorePoint(double x,double y,double t,double d,double gain,double chop,bool spread,double reach,
-                              double incision=0.,const Plume& outflow={})
+                              double incision=0.,const Plume& outflow={},double* jetSpeed=nullptr)
 {
+    if (jetSpeed) *jetSpeed=0.;
     SwellSample s=AtPoint(x,y,t,d,gain,chop,spread);
     if (!(reach>0.) || d<=-1.2 || d>=3.9 || !std::isfinite(x) || !std::isfinite(y) ||
         !std::isfinite(t) || !std::isfinite(d) || !std::isfinite(gain) ||
@@ -43,6 +44,7 @@ inline SwellSample ShorePoint(double x,double y,double t,double d,double gain,do
     if (s.Wet && outflow.Rate>0.)
     {
         const double speed=outflow.Jet(x,y)*.48;
+        if (jetSpeed) *jetSpeed=speed;
         s.VX+=speed*outflow.U;
         s.VY+=speed*outflow.V;
     }

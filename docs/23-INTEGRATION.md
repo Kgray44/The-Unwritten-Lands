@@ -156,3 +156,21 @@ Owner-directed 2026-12-18 integration priority: adopt [guide 34](34-TANGIBLE-PLA
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 **Later owner decision, 2026-12-18:** [The First Expedition](35-FIRST-EXPEDITION.md) and [shared expansion contracts](43-EXPANSION-INTEGRATION.md) supersede prior deferrals. New scoped tracks Landscape, Explorer, Identity, Wilds, Homestead, Ingenuity, Driftwood alongside five existing specialists and Core. Record actual assignment, branch, approved writable paths and interfaces, current integration readiness and evidence at natural checkpoints; this entry authorizes direction, not claims of work launched or feature/launcher promotion. Preserve prior integration records.
+
+### Core admission record · 18 December, 12:58 EST
+
+The seven [branch, source and lease assignments in guide 43](43-EXPANSION-INTEGRATION.md) are confirmed. Each owner also has their corresponding isolated tests, tools, returns and new assets. Existing map and asset edits require a named exclusive writer. All seven worktrees were observed locally. These are review snapshots, not seven additional releases.
+
+| Track | Observed tip | First joint check still required |
+|---|---|---|
+| Landscape | 562a0e2f | Match the generated sites and physical passage against the authority before enabling an offshore arch with boats. |
+| Journey | 72ed4143 | Reveal only observed places on the correct island and reopen the same private trail. |
+| Identity | 13dd6a52 | First compile failed. Verify a rebuild, preview cancellation, permitted outfits, restart and remote appearance. |
+| Wilds | acd65011 | First compile failed before this correction. Check real habitat and continuity out of sight. |
+| Homestead | 0d716704 | Verify support, collision, occupancy and recoverable save changes on disposable marks. |
+| Ingenuity | be02b64a | Match signed two-store receipts to accepted mechanical work. Live river diversion stays unavailable. |
+| Driftwood | 3c713bce | Match the bed, waterline and sweep with seated occupants. Check boarding and recovery on both peers. |
+
+Core retains the existing launcher, input registry, world version and save identity. At 48a1fc3c the native editor build and both Genesis.Confluence automation tests passed. [Hull, port and passage limits](returns/Confluence/Expedition.md) apply. The tests do not establish a playable boat or machine.
+
+The ordinary Windows release at this checkpoint is 096, c01c0ded. A second offscreen packaged run (096-FCStockA) equipped, focused, made a 1536 × 864 photograph, reviewed it, stowed the camera and walked 6.46 m. The 512 × 288 centre of the print matched its doubled review exactly in RGB. One capture took 282.8 ms through verification. This was timed input with a disposable profile.

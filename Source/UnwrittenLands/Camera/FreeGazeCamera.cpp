@@ -501,6 +501,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const FVector Across = FRotator(0.,Aim.Yaw,0.).RotateVector(FVector::RightVector);
     FreeGaze::FStepContext Context{RunMotion,LateralSway,AccelerationMotion};
     Context.Seat=Sitting;
+    Context.Advancing=Travel.SizeSquared2D()>1.e-6;
     Context.InWater=Gear && Gear->bWaterContact;
     if (Movement && Movement->IsMovingOnGround() && Speed>10.)
     {
@@ -547,7 +548,11 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     // player looks across the direction of travel, including after a stop.
     const auto StepReach = [&](const FVector& Bearing)
     {
-        return EyeMotion.Inhale*.78+FVector::DotProduct(Bearing,FacingBody)*EyeMotion.Rock;
+        // The stopping impulse already carries the eye forward. Count
+        // only the remaining portion of the running lean in that direction.
+        const double Brake=FMath::Max(0.,FVector::DotProduct(Bearing,Drift));
+        const double Drive=EyeMotion.Lean*(6.-Brake);
+        return EyeMotion.Inhale*.78+FVector::DotProduct(Bearing,FacingBody)*(EyeMotion.Rock+Drive);
     };
     const double InhaleReach = StepReach(Forward)*(1.-Down);
     const FVector Personal = WeightShift + Forward*InhaleReach + FVector::UpVector*Bob +

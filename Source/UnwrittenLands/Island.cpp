@@ -114,7 +114,18 @@ void AIsland::BeginPlay()
     Super::BeginPlay();
     // Match predicted and authoritative ground response, including late joins.
     // The standalone course can still compare its template control run.
-    if (!FParse::Param(FCommandLine::Get(),TEXT("ExplorerCourse")))
+    bool TemplateCourse=FParse::Param(FCommandLine::Get(),TEXT("ExplorerCourse"));
+#if WITH_EDITOR
+    // One disposable fitted sprint uses the same blocking meshes as the
+    // template control, but needs the ordinary body and local camera.
+    if (TemplateCourse && GetWorld()->WorldType==EWorldType::PIE && GetNetMode()==NM_Standalone &&
+        FParse::Param(FCommandLine::Get(),TEXT("unattended")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("SprintStop")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("GazeSteps")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("FreeGaze")))
+        TemplateCourse=false;
+#endif
+    if (!TemplateCourse)
     {
         ExplorerStarted=APawn::OnPawnBeginPlay.AddUObject(this,&AIsland::AttachExplorer);
         for (TActorIterator<ACharacter> It(GetWorld()); It; ++It)
