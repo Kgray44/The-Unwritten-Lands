@@ -7,10 +7,11 @@ import unreal as u
 from GenesisPlayer import player_launched
 
 args = set(u.SystemLibrary.get_command_line().split())
-assert {"-ExplorerCourse", "-GazeProbe", "-FreeGaze", "-WaymarkTest", "-unattended",
+assert {"-ExplorerCourse", "-GazeProbe", "-GazeSteps", "-FreeGaze", "-WaymarkTest", "-unattended",
         "-RenderOffscreen", "-benchmark", "-fps=60", "-SprintStop"} <= args
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
+source_world = editor.get_editor_world()
 gs = u.GameplayStatics
 deadline = time.monotonic()+120
 done = False
@@ -56,7 +57,7 @@ def tick(dt):
             u.SystemLibrary.execute_console_command(world, value, pc)
 
         if walker is None:
-            assert level.is_in_play_in_editor() and world!=editor.get_editor_world() and gs.get_game_mode(world)
+            assert level.is_in_play_in_editor() and world!=source_world and gs.get_game_mode(world)
             assert pc and len(gs.get_all_actors_of_class(world,u.Character))==1
             walls = [a for a in gs.get_all_actors_of_class(world,u.StaticMeshActor)
                      if (a.get_actor_location()-u.Vector(-160.,18000.,16150.)).length()<.1]
