@@ -1,5 +1,23 @@
 # Genesis integration register
 
+## Verdant admission · 18 December 2026
+
+PR #81 head 4cbea1ca merged at e8e896da. Core combined it at 91d99382 with c905ea61, unchanged game inputs. Four assignments dispatched and four private branches observed at 38d60c69 (104 plus report). Each owns **only** its named leaf under `Source/UnwrittenLands/Verdant/`, `Content/UnwrittenLands/Verdant/`, `Tools/Verdant/`, `Tests/Verdant/` and `docs/returns/Verdant/`. Exclusive new binaries, one writer each, original or cleared provenance. The lowercase leaf is also the role under the existing Unreal lease, on explicit handoff only. No shared map, plugin or config changes.
+
+| Active assignment | Exclusive branch | First return and dependency |
+|---|---|---|
+| Terra | codex/verdant-terra | T1 jointed dry outcrop in local metres [48,64] × [−92,−80]. Core checks occupancy and bed clearance before activation. |
+| Arbor | codex/verdant-arbor | A1 red spruce variants anchored at existing fir sites. Keep physical proxy, Wind, Epoch and Wetness. |
+| Biosphere | codex/verdant-biosphere | B1 layered clearing or river edge. Return candidates to the existing Landscape writer. |
+| Aesthetica | codex/verdant-aesthetica | F1 boulder and ground surfaces at 128 cm scale, retaining wetness, wear and footprints. Arbor owns plant meshes and their private instances. |
+
+Core owns Contracts.h and activation. Living Landscape retains all existing roots, assets, landmarks and route composition. No reassignment of pending work. Terra owns landform proposals, Aesthetica surface production. Confluence alone fits the bed, discharge, runup and signed water ledger. Retain ford, vessel, structure and device clearances. Wilds keeps authoritative animal behaviour and habitat identities. Journey observes only on manual discovery under the existing region and immutable geography key. Grove keys stay unchanged. Never reveal candidate positions to the journal. O00–11 retain residency, visibility and adaptive realization. Fidelity reviews the same locked scene as Optimization. No second world, scatter writer, clock, scheduler or publisher.
+
+At 17:52 EST Core has 104 packaged and 105 under test. Identity 3c5d5d39, Free Gaze 41b6de0e and Landscape GladeB are in Core qualification or already integrated. Keep their newer independent trials separate. Journey ea62c1ba, Home a07c719d, Field Camera 137cafc6, Wayfinder joint 0baab7b6 and Embodiment 35b163e1 are ready for their respective integration or private tests. Driftwood 55502394 needs spray correction. Ingenuity b8f84e94 needs native Forge evidence. Wilds retains coastline review with Core. Optimization resumes against matched captures. These are deliverables, not assertions of continual chat execution. All tracks follow [44](44-PRODUCTIVE-EXECUTION.md). Return a finite increment, park when dependent and resume on a concrete test slot, defect, new dependency or new player-visible increment. Preserve player and package priority.
+
+Installed UE 5.9.0 CL 61469031 and 104 Windows log on RTX 5070 Laptop, driver 621.01, 7891 MB dedicated. PCG 1.0 mounted, no new runtime graph required. Experimental ProceduralVegetationEditor 1.0 and DynamicWind 0.1 default off. Standard Nanite firs and instanced cover stay. Experimental r.Nanite.Foliage defaults to 0. No plugin, renderer, engine or recipe change. First comparison uses the existing DX12 / SM6 preset. Target 16.67 ms at native 60 Hz. Flag a warm p95 increase exceeding 1 ms on either GPU or game thread for explicit quality review, preserve fallback and compare cold arrival separately. 120 Hz remains aspirational.
+
+
 > [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · The 095 base is 1d2b61d8. The seven active branches are codex/living-landscape, codex/explorer-journey, codex/identity-wardrobe, codex/living-wilds, codex/homestead-h01, codex/ingenuity and codex/driftwood. Older entries record earlier scope.
 
 ## Windward exploration and photography · handoff v1 · 17 December
