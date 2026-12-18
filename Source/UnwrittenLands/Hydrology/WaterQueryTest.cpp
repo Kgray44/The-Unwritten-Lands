@@ -21,10 +21,22 @@ bool FConfluenceUnits::RunTest(const FString&)
     const auto CoastSample=FromEnvironment(Id,Sample);
     TestTrue(TEXT("Coastal crest is distinct from still depth"),CoastSample.DepthM==.5 &&
         !CoastSample.DepthMeanEstimateMps.IsSet() && !CoastSample.WaveOrbitalMps.IsSet());
+    Sample.HasCoastalDrift=true;
+    Sample.CoastalDriftMps=FVector2D(-.3,.4);
+    const auto Mouth=FromEnvironment(Id,Sample);
+    TestTrue(TEXT("Decompose the winning ocean surface"),Mouth.SurfaceDriftEstimateMps.IsSet() &&
+        Mouth.WaveOrbitalMps.IsSet() && Mouth.WaveOrbitalMps->Equals(FVector(-.95,-.30,-.15),1.e-9) &&
+        (*Mouth.WaveOrbitalMps+FVector(*Mouth.SurfaceDriftEstimateMps,0.)).Equals(*Mouth.CombinedParticleMps,1.e-9) &&
+        !Mouth.DischargeM3s.IsSet() && !Mouth.DepthMeanEstimateMps.IsSet());
+    Sample.CoastalDriftMps=FVector2D::ZeroVector;
+    const auto Offshore=FromEnvironment(Id,Sample);
+    TestTrue(TEXT("Offshore wave only"),Offshore.WaveOrbitalMps.IsSet() &&
+        Offshore.WaveOrbitalMps==Offshore.CombinedParticleMps);
     Sample.Water.IsCreek=true;
     const auto Flow=FromEnvironment(Id,Sample,FVector2D(2.,0.));
     TestTrue(TEXT("Signed stream velocity"),Flow.AlongMps.Get(-9.)==-1.25 &&
         FMath::IsNearlyEqual(Flow.AcrossMps.Get(-9.),.1) && !Flow.DischargeM3s.IsSet());
+    TestFalse(TEXT("No orbital claim when the channel wins"),Flow.WaveOrbitalMps.IsSet());
     TestFalse(TEXT("No implied axis"),FromEnvironment(Id,Sample).AlongMps.IsSet());
     Sample.Water.SurfaceZ=-26.;
     TestTrue(TEXT("Negative depth rejected"),FromEnvironment(Id,Sample).Body==EBody::Outside);

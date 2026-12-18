@@ -83,6 +83,12 @@ struct FIslandSample
     float Wetness = 0.f;
     UPROPERTY(BlueprintReadOnly, Category="Explorer")
     FCoastalWater Water;
+    // SI horizontal velocity contributed by the outlet beneath the ocean
+    // surface. Only available if the coast won the waterline test.
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    bool HasCoastalDrift=false;
+    UPROPERTY(BlueprintReadOnly, Category="Explorer")
+    FVector2D CoastalDriftMps=FVector2D::ZeroVector;
     UPROPERTY(BlueprintReadOnly, Category="Explorer")
     FCoastClimate Climate;
 };
@@ -283,6 +289,10 @@ public:
     // Transient flecks carried by the existing creek current. Zero disables this layer.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island|Hydrology", meta=(ClampMin="0",ClampMax="1"))
     float StreamFoam = .78f;
+    // Attenuate overlapping fragments behind the leading bubble at each leg.
+    // 1 restores the original opacity without changing the flow or coverage.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island|Hydrology", meta=(ClampMin="0",ClampMax="1"))
+    float BootTrailOpacity = .8f;
     // Local water-impact samples per second in full rain. Ground, body,
     // footfalls and breaking waves have independent emission schedules.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Water|Spindrift", meta=(ClampMin="0",ClampMax="120"))
@@ -466,7 +476,8 @@ private:
     FBox2D CreekBounds{ForceInit};
     TMap<FIntPoint,float> MouthDepth;
     Coast::Plume Outflow;
-    bool SampleGround(const FVector& WorldPosition,double& Height,double Time,FCoastalWater* Contact) const;
+    bool SampleGround(const FVector& WorldPosition,double& Height,double Time,FCoastalWater* Contact,
+                      FVector2D* CoastalDriftMps=nullptr) const;
     double CreekPitch=0.;
     TArray<FVector> ChannelPath;
     void BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TArray<int32>& Faces,

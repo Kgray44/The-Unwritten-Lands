@@ -11,7 +11,8 @@ FIslandSample AIsland::SampleEnvironment(FVector WorldPosition) const
     const AGameStateBase* State=GetWorld()->GetGameState();
     if (!State && GetNetMode()==NM_Client) return Result;
     const double Time=State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
-    if (!FMath::IsFinite(Time) || !SampleGround(WorldPosition,Height,Time,&Result.Water)) return Result;
+    if (!FMath::IsFinite(Time) || !SampleGround(WorldPosition,Height,Time,&Result.Water,&Result.CoastalDriftMps)) return Result;
+    Result.HasCoastalDrift=Result.Water.Valid && !Result.Water.IsCreek;
     Result.ServerSeconds=Time;
     FVector Local=GetActorTransform().InverseTransformPosition(WorldPosition);
     Local.Z=Height;

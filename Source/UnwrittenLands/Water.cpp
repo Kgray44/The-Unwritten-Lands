@@ -52,8 +52,10 @@ Coast::Plume AIsland::NearbyOutflow(const FVector& Eye,double ServerSeconds) con
     return Outflow.WithRunoff(GroundWetness(ServerSeconds));
 }
 
-bool AIsland::SampleGround(const FVector& WorldPosition,double& Height,double ServerSeconds,FCoastalWater* Contact) const
+bool AIsland::SampleGround(const FVector& WorldPosition,double& Height,double ServerSeconds,FCoastalWater* Contact,
+                           FVector2D* CoastalDriftMps) const
 {
+    if (CoastalDriftMps) *CoastalDriftMps=FVector2D::ZeroVector;
     if (Contact) *Contact=FCoastalWater{};
     if (!Ready || !Surface || WorldPosition.ContainsNaN()) return false;
     // The gameplay domain ends before the horizon skirt. Interpolate the same
@@ -82,14 +84,21 @@ bool AIsland::SampleGround(const FVector& WorldPosition,double& Height,double Se
     // without querying the rainfall history for every open sea sample.
     const bool NearJet=Outflow.Rate>0. && FMath::Abs(WorldPosition.X*.01-Outflow.X)<30. &&
         FMath::Abs(WorldPosition.Y*.01-Outflow.Y)<30.;
+    double JetSpeed=0.;
     const auto S=Coast::ShorePoint(WorldPosition.X*.01,WorldPosition.Y*.01,ServerSeconds,
                                 -Original*.01,HasSwell ? SwellAt(ServerSeconds) : 0.,Choppiness,HasSpectrum,SwashReach,
-                                (Original-Height)*.01,NearJet ? Outflow.WithRunoff(GroundWetness(ServerSeconds)) : Outflow);
+                                (Original-Height)*.01,NearJet ? Outflow.WithRunoff(GroundWetness(ServerSeconds)) : Outflow,
+                                CoastalDriftMps ? &JetSpeed : nullptr);
     Sample.Valid=Original==Height ? S.Wet : 100.*S.Height>Height;
     Sample.HasSwell=HasSwell;
     Sample.SurfaceZ=GetActorLocation().Z+100.*S.Height;
     Sample.Normal=FVector(-S.SlopeX,-S.SlopeY,1.).GetSafeNormal();
     Sample.ParticleVelocity=FVector(S.VX,S.VY,S.VZ)*100.;
-    if (!Contact->Valid || (Sample.Valid && Contact->SurfaceZ<=Sample.SurfaceZ)) *Contact=Sample;
+    if (!Contact->Valid || (Sample.Valid && Contact->SurfaceZ<=Sample.SurfaceZ))
+    {
+        *Contact=Sample;
+        if (CoastalDriftMps && Sample.Valid)
+            *CoastalDriftMps=FVector2D(Outflow.U,Outflow.V)*JetSpeed;
+    }
     return true;
 }
