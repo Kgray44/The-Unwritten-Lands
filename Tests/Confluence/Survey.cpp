@@ -5,6 +5,7 @@
 #include "../../Source/UnwrittenLands/CoastRunoff.h"
 #include <cassert>
 #include <cstdio>
+#include <string_view>
 
 using namespace Confluence::ReachLab;
 using Coast::Discharge;
@@ -73,7 +74,13 @@ bool Fit(Profile& p,double q)
     return true;
 }
 
-Metrics Survey(Coast::U32 seed,int divisions,int version)
+struct Station
+{
+    double Distance, Local, Centre, Fastest;
+};
+using Trace=std::vector<Station>;
+
+Metrics Survey(Coast::U32 seed,int divisions,int version,Trace* trace=nullptr)
 {
     Coast::Field f{seed,512.,84.};
     std::vector<double> h(257*257);
@@ -167,6 +174,7 @@ Metrics Survey(Coast::U32 seed,int divisions,int version)
             local.Read(noHistory,turn,d.Rate);
             bounded.Read(carried,turn,d.Rate);
             state=Momentum(carried);
+            if (trace) trace->push_back({distance,local.Last,state.Y,carried.Fastest()});
             shift=std::max(shift,std::abs(state.Y-local.Last));
             const double u=noHistory.Fastest(),v=carried.Fastest();
             opposite+=u*v<0. && std::min(std::abs(u),std::abs(v))>.08;
@@ -184,12 +192,51 @@ Metrics Survey(Coast::U32 seed,int divisions,int version)
     assert(!game.Over && !bounded.Over && !local.Over && bounded.Count>0);
     assert(bounded.Error<1.e-4 && local.Error<1.e-4 && raw.Error<1.e-10);
     assert(bounded.Count+rejected==game.Count);
+    if (trace) assert(rejected==0 && int(trace->size())==game.Count);
     return game;
+}
+
+void Spacing(Coast::U32 seed)
+{
+    Trace coarse,medium,fine;
+    Survey(seed,5,7,&coarse);
+    Survey(seed,15,7,&medium);
+    Survey(seed,45,7,&fine);
+    assert(medium.size()==3*coarse.size() && fine.size()==9*coarse.size());
+    // Odd ratios place the three sample centres at identical world positions.
+    // Include every upstream section when evolving the two finer traces.
+    double first=0.,second=0.,peak=0.;
+    int swaps=0,lateSwaps=0;
+    const auto opposite=[](double a,double b){
+        return a*b<0. && std::min(std::abs(a),std::abs(b))>.08;
+    };
+    for (size_t i=0;i<coarse.size();++i)
+    {
+        const auto &a=coarse[i], &b=medium[3*i+1], &c=fine[9*i+4];
+        for (auto sample:{b,c})
+        {
+            assert(std::abs(sample.Distance-a.Distance)<1.e-9);
+            assert(std::abs(sample.Local-a.Local)<1.e-9);
+        }
+        first+=std::abs(b.Centre-a.Centre);
+        second+=std::abs(c.Centre-b.Centre);
+        peak=std::max(peak,std::abs(c.Centre-b.Centre));
+        swaps+=opposite(a.Fastest,b.Fastest);
+        lateSwaps+=opposite(b.Fastest,c.Fastest);
+    }
+    const double n=double(coarse.size());
+    std::printf("spacing %u n %zu mean centroid cm %.3f -> %.3f final max cm %.3f side swaps %d -> %d\n",
+                seed,coarse.size(),100.*first/n,100.*second/n,100.*peak,swaps,lateSwaps);
 }
 }
 
-int main()
+int main(int argc,char** argv)
 {
+    if (argc==2 && std::string_view(argv[1])=="--spacing")
+    {
+        for (auto seed:{1166u,109u,31u,456u,3328u}) Spacing(seed);
+        return 0;
+    }
     Profile blocked;
     blocked.Width=1.;
     blocked.Line[0]={.05,.035,1.,0.};

@@ -34,3 +34,17 @@ Hold the measured signed velocities and geometry in common, with a uniform rough
 On v7, 169 of 8,160 pairs switched the fastest strip to the opposite side with both peaks over 8 cm from centre. The largest continuous centroid difference was 8.6 cm. Before refitting, the history trial exceeded the velocity limit at 1,478 sections with a maximum of 2.6626 m/s. All fitted sections met the limit and the relative flux tolerance of 0.0001. An intentionally obstructed artificial section failed the fit as expected.
 
 This demonstrates sensitivity to entering flow. It cannot establish which bank should carry the maximum. Keep the weighting out of gameplay. Compare moving surface tracers, surveyed velocities through bars and real rock deflections, and convergence against a finer reference before promotion. The editor route uses CreekReview with BankVersion=7 and ReachAudit. Keep legacy Windward as the control.
+
+## Station spacing on regenerated Windward
+
+Run the C++20 Survey executable with assertions enabled and `--spacing`. The lab carries incoming momentum through 5, 15 and 45 midpoint samples per path segment. These odd ratios put the original five centres on all three grids. At each common point the independent local fit must reproduce its centroid to within 1e−9 m and the stream distance must agree to the same precision. Any rejected fit fails this comparison. No additional smoothing or time evolution is applied.
+
+| Seed | Shared sections | Mean centroid difference in cm, 5→15 | 15→45 | Largest 15→45 in cm | Fastest strip changed sides, 5→15 / 15→45 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1166 | 685 | 0.499 | 0.300 | 2.918 | 4 / 8 |
+| 109 | 540 | 0.336 | 0.198 | 1.565 | 4 / 10 |
+| 31 | 650 | 0.387 | 0.235 | 1.453 | 8 / 8 |
+| 456 | 590 | 0.478 | 0.306 | 2.423 | 6 / 4 |
+| 3328 | 255 | 0.343 | 0.188 | 1.155 | 15 / 6 |
+
+The mean absolute difference in the centre of downstream momentum decreased on all five islands. Across 2,720 matched positions, fastest-strip side changes only dropped from 37 to 36. Both peaks must be at least 8 cm off centre (strictly greater in the test). Windward's count doubled. The strongest strip alone is a poor stability measure when several strips have nearly equal speed. Check the speed margin across banks and real obstacle wakes before using the lab model for gameplay. These comparisons measure sensitivity to sampling, without an independent measurement of river velocity.

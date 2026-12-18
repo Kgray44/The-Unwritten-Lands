@@ -1130,3 +1130,11 @@ UE 5.9 Windward 1166 v7. Reproduced staircase edges in 082-Windward. Disabling t
 083-Native used project defaults, no value overrides. Epic, both flags 1, reflections 1. Contact survey passed. Tools/WaterEdges.py compares three matched 2048×1280 views per pose from the local evidence logs. Adjacent brightness steps above 30 fell from 1495 to 242 at the rock and 2056 to 88 between boots. Crop standard deviations stayed above 33. Bright boot highlights, fine noise and broad foam remain. No GPU cost or all-weather qualification yet.
 
 Tools/FoamReview.py passed 823 IDs and 13197 direction intervals. Exact comparison with 082 still differs on 114 boot samples only, max 0.011045 cm from 5.0333–6.3833 s. Ambient samples match. Keep face cache off.
+
+## 083 publication and follow-up
+
+Published 7d5638307b4e6aa25aa202cc854a6e7c9014de68. Latest, slot, verified and published receipts match, slots 080–083 retained. Win64 smoke loaded digest 84a44bd3, 66049 vertices and both water settings at 1. F083 kept the softer rock and boot shadows across idle and turn views. O083 found exact replay between 083-Native and 083-SoftShadow. Early boot differences from 082 also occurred without filtering.
+
+Survey.cpp and --spacing passed under MSVC with assertions. See docs/research/CONFLUENCE-SURVEY.md for 2720 common sections. No solver promotion. Seven FoamCost tests passed including missing and trimmed memory readings. For GPU cost compare support/filter 0/0, 1/0 and 1/1 on matched FleckCost ford and MeasureOutlet runs. The separate target can cost memory even when the filter is off. Test still pending.
+
+For the broad bright patch compare 083-Native with -SurveyWakeGainOff on the same FootSurvey route. Only the PIE stream instance's WakeGain changes from the low to high camera events. The diagnostic passed a mock toggle and restore test. A player session deferred the live run. No changes to the published build.
