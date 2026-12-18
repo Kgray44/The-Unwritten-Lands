@@ -23,6 +23,9 @@
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Styling/CoreStyle.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#endif
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
 #endif
@@ -30,6 +33,46 @@
 namespace WayfinderPrints
 {
 static constexpr int MaxEntries=8192;
+
+// The installed camera owns exposure units and close-focus precision.
+// Manual captures have dedicated shutter and ISO labels. Newer cameras
+// also include the exposure compensation in that same label.
+template<typename Record>
+static FString ExposureLabel(const Record& Shot)
+{
+    if constexpr (requires { Shot.ManualLight.IsSet(); })
+    {
+        if (Shot.ManualLight.IsSet())
+        {
+            if constexpr (requires { Record::LightLabel(*Shot.ManualLight,Shot.Lens.Bias); })
+                return Record::LightLabel(*Shot.ManualLight,Shot.Lens.Bias);
+            else
+                return Record::LightLabel(*Shot.ManualLight);
+        }
+    }
+    return FString::Printf(TEXT("%+.1f EV"),Shot.Lens.Bias);
+}
+
+template<typename Record>
+static FString PrintDetails(const Record& Shot)
+{
+    const auto& Lens=Shot.Lens;
+    FString Distance;
+    if constexpr (requires { Record::DistanceLabel(Lens,Lens.FocusCm); })
+        Distance=Record::DistanceLabel(Lens,Lens.FocusCm);
+    else
+        Distance=FString::Printf(TEXT("%.2f m"),Lens.FocusCm*.01);
+
+    FString Lines=FString::Printf(TEXT("\n%.0f mm    f/%.1f    Focus %s\n%s"),
+        Lens.Mm,Lens.FStop,*Distance,*ExposureLabel(Shot));
+    if (Lens.Kelvin) Lines+=FString::Printf(TEXT("    %d K"),Lens.Kelvin);
+    if (Shot.IntegratedSamples>1 && Shot.IntegratedSeconds>0.)
+        Lines+=FString::Printf(TEXT("    ·    %.1f s blend"),Shot.IntegratedSeconds);
+    Lines+=FString::Printf(TEXT("\n%.0f° field of view    ·    %03d° bearing"),
+        Shot.HorizontalFov,int32(FMath::RoundToInt(FRotator::ClampAxis(Shot.Rotation.Yaw))%360));
+    return Lines;
+}
+
 static FString Folder(const UWayfinderPreferences* Player)
 {
     return Player->Directory()/TEXT("Photographs-v1");
@@ -98,6 +141,39 @@ static FString Group(int32 Index)
     return Labels[Index];
 }
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWayfinderExposureTest, "UnwrittenLands.Wayfinder.PhotographDetails",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FWayfinderExposureTest::RunTest(const FString&)
+{
+    auto CheckLabels=[this]<typename Record>(Record& Shot){
+        Shot.Lens.Bias=-1.5;
+        TestEqual(TEXT("Ordinary print keeps signed bias"),WayfinderPrints::ExposureLabel(Shot),FString(TEXT("-1.5 EV")));
+        if constexpr (requires { Shot.ManualLight.IsSet(); })
+        {
+            Shot.Lens.Bias=0.;
+            auto& Dials=Shot.ManualLight.Emplace();
+            Dials.Hz=125;
+            Dials.ISO=800;
+            const FString Label=WayfinderPrints::ExposureLabel(Shot);
+            TestTrue(TEXT("Preview uses shutter and ISO"),Label.Contains(TEXT("1/125")) && Label.Contains(TEXT("800")));
+            const FString Lines=WayfinderPrints::PrintDetails(Shot);
+            TestTrue(TEXT("Full print and map use the same light"),Lines.Contains(Label));
+            if constexpr (requires { Record::LightLabel(Dials,Shot.Lens.Bias); })
+            {
+                Shot.Lens.Bias=1.5;
+                TestEqual(TEXT("Camera supplies compensation once"),WayfinderPrints::ExposureLabel(Shot),
+                    Record::LightLabel(Dials,Shot.Lens.Bias));
+            }
+        }
+    };
+    FFieldPrint Print;
+    CheckLabels(Print);
+    return true;
+}
+#endif
 
 void AWayfinderHUD::WatchPrints()
 {
@@ -341,16 +417,7 @@ void SWayfinderMenu::ViewPlacePhoto(int32 Entry,FGuid Place)
             if (Print && Print->World==Link.Region.World && Print->PhotoId==Link.PhotoId)
             {
                 Frame=FieldAtlas::LoadFrame(*Print,Link.Leaf,Link.Hash,Stop.Get());
-                if (Frame)
-                {
-                    const auto& Optics=Print->Lens;
-                    Caption=FString::Printf(TEXT("%s\n%.0f mm    f/%.1f    %.2f m    %+.1f EV\n%.0f° field of view    ·    %03d° bearing"),
-                        *Link.Leaf,Optics.Mm,Optics.FStop,Optics.FocusCm*.01,Optics.Bias,Print->HorizontalFov,
-                        FMath::RoundToInt(FRotator::ClampAxis(Print->Rotation.Yaw))%360);
-                    if (Optics.Kelvin) Caption+=FString::Printf(TEXT("    %d K"),Optics.Kelvin);
-                    if (Print->IntegratedSamples>1 && Print->IntegratedSeconds>0.)
-                        Caption+=FString::Printf(TEXT("\n%.1f s blend"),Print->IntegratedSeconds);
-                }
+                if (Frame) Caption=Link.Leaf+WayfinderPrints::PrintDetails(*Print);
             }
         }
         AsyncTask(ENamedThreads::GameThread,[Weak,Owner,Entry,Link,Stop,Version,Row,
@@ -542,7 +609,7 @@ static TSharedRef<SWidget> Mount(const TOptional<FFieldPrint>& Print,const Field
         return SNew(STextBlock).Text(FText::FromString(Text)).ColorAndOpacity(Tint).Font(Font);
     };
     const FString Optics=Print ?
-        FString::Printf(TEXT("%.0f mm     f/%.1f     %+.1f EV"),Print->Lens.Mm,Print->Lens.FStop,Print->Lens.Bias) :
+        FString::Printf(TEXT("%.0f mm    f/%.1f    %s"),Print->Lens.Mm,Print->Lens.FStop,*ExposureLabel(*Print)) :
         FString::Printf(TEXT("%d × %d pixels"),Sampled.OriginalSize.X,Sampled.OriginalSize.Y);
     const FString Bearing=Print ?
         FString::Printf(TEXT("Bearing    %03d°"),FMath::RoundToInt(FRotator::ClampAxis(Print->Rotation.Yaw))%360) :
@@ -569,7 +636,9 @@ static TSharedRef<SWidget> Mount(const TOptional<FFieldPrint>& Print,const Field
                         [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Ink.CopyWithNewOpacity(.36f)).Padding(0) ] ]
                     + SVerticalBox::Slot().AutoHeight()
                     [ SNew(SHorizontalBox)
-                        + SHorizontalBox::Slot()[ Words(Optics,"Regular",15,Ink) ]
+                        + SHorizontalBox::Slot().Padding(0,0,12,0)
+                        [ SNew(SScaleBox).Stretch(EStretch::ScaleToFitX).StretchDirection(EStretchDirection::DownOnly)
+                            .HAlign(HAlign_Left)[ Words(Optics,"Regular",15,Ink) ] ]
                         + SHorizontalBox::Slot().AutoWidth()[ Words(Bearing,"Bold",14,Rust) ] ]
                 ] ] ];
 }
@@ -749,18 +818,7 @@ void SWayfinderMenu::Album()
             // The note caption stays compact and portable. Keep the file,
             // lens settings and framing on distinct lines in the viewer.
             Detail=SelectedPrint+TEXT("    ·    ")+PrintSize;
-            if (Book.Print && !Book.Caption.IsEmpty())
-            {
-                const auto& Shot=Book.Print.GetValue();
-                const auto& Lens=Shot.Lens;
-                Detail+=FString::Printf(TEXT("\n%.0f mm    f/%.1f    %.2f m    %+.1f EV"),
-                    Lens.Mm,Lens.FStop,Lens.FocusCm*.01,Lens.Bias);
-                if (Lens.Kelvin) Detail+=FString::Printf(TEXT("    %d K"),Lens.Kelvin);
-                Detail+=FString::Printf(TEXT("\n%.0f° field of view    ·    %03d° bearing"),
-                    Shot.HorizontalFov,int32(FMath::RoundToInt(FRotator::ClampAxis(Shot.Rotation.Yaw))%360));
-                if (Shot.IntegratedSamples>1 && Shot.IntegratedSeconds>0.)
-                    Detail+=FString::Printf(TEXT("    ·    %.1f s blend"),Shot.IntegratedSeconds);
-            }
+            if (Book.Print && !Book.Caption.IsEmpty()) Detail+=PrintDetails(*Book.Print);
             Add(TEXT("Write about this"),[this]{
                 DraftNote=Archive->Caption+TEXT("   ·   ");
                 NoteError.Reset();
