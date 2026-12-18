@@ -47,7 +47,8 @@ bool ReviewCheckpoint(TArray<uint8>& Bytes,bool Loading)
     auto& Files=IFileManager::Get();
     if (!Loading)
     {
-        if (!FFileHelper::SaveArrayToFile(TArrayView64<const uint8>(Bytes.GetData(),Bytes.Num()),*Path,
+        // The generic platform writer need not honor NoReplaceExisting.
+        if (Files.FileExists(*Path) || !FFileHelper::SaveArrayToFile(TArrayView64<const uint8>(Bytes.GetData(),Bytes.Num()),*Path,
                 &Files,FILEWRITE_NoReplaceExisting) || Files.FileSize(*Path)!=136) return false;
     }
     else

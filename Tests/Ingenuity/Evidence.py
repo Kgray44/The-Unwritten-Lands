@@ -7,6 +7,7 @@ import json
 import math
 from pathlib import Path
 import re
+import subprocess
 
 import Audit
 import FieldAudit
@@ -29,7 +30,7 @@ def rows_from(samples, allowed):
 
 def verify_continuation(text, trace):
     names = ("Parallel","Trip","Free","Running","Float","AC","Wye","Delta","Impeller")
-    lines = trace.read_text(encoding="utf-8-sig").splitlines()
+    lines = trace.splitlines()
     if len(lines)!=len(names):
         raise ValueError("incomplete external replay")
     result = {}
@@ -56,13 +57,15 @@ def verify_continuation(text, trace):
     return result
 
 
-def index(root, revision, overlay, module, clip, trace):
+def index(root, revision, overlay, module, clip, reader):
     if not re.fullmatch(r"IGE02-(Review|Field)-\d{8}-\d{6}",root.name):
         raise ValueError("unrecognized run")
     if not re.fullmatch(r"[a-f0-9]{40}",revision) or not re.fullmatch(r"[a-f0-9]{40}",overlay):
         raise ValueError("full tested revision and private adapter hashes required")
     log = root.with_suffix(".log")
     text = log.read_text(encoding="utf-8-sig",errors="replace")
+    if root.name not in text:
+        raise ValueError("log does not identify the requested private run")
     result = dict(run=root.name, engineering=revision, private_ui=overlay,
                   module_sha256=digest(module), log_sha256=digest(log))
     if root.name.startswith("IGE02-Field-"):
@@ -70,15 +73,22 @@ def index(root, revision, overlay, module, clip, trace):
         allowed = "upper_L rpm watts a_W b_W c_W battery_J wind_mps residual_J hz return_L_s motor_W"
         result["checkpoints"] = rows_from(shots,set(allowed.split()))
         names = ["Field-"+k for k in shots]
-        if clip or trace:
+        if clip or reader:
             raise ValueError("Field uses stills only")
     else:
         with contextlib.redirect_stdout(io.StringIO()):
             events = Audit.audit(text)
             Audit.captures(root,True,True)
-        result["checkpoint_sha256"] = digest(Audit.checkpoint(text,root))
-        if trace:
-            result["external_replay"] = verify_continuation(text,trace)
+        if not reader:
+            raise ValueError("supply a locally compiled Readback program for Entry")
+        checkpoint=Audit.checkpoint(text,root)
+        result["checkpoint_sha256"] = digest(checkpoint)
+        result["reader_sha256"] = digest(reader)
+        trace = subprocess.check_output([str(reader.resolve(strict=True)), str(checkpoint.resolve(strict=True))],
+                                        text=True, stdin=subprocess.DEVNULL, timeout=15)
+        if digest(checkpoint)!=result["checkpoint_sha256"]:
+            raise ValueError("checkpoint changed during verification")
+        result["external_replay"] = verify_continuation(text,trace)
         allowed = ("parts mode gate upper_L h_m rad_s cell_J light_J pump_L_s saw_J residual_J "
                    "layout volts amps gen_W a_W b_W trip unloaded float hz line_V line_A branch_V "
                    "load_W kW_in idle_dc V A Nm Pa shaft_W heat_W")
@@ -107,7 +117,7 @@ if __name__=="__main__":
     parser.add_argument("adapter")
     parser.add_argument("module",type=Path)
     parser.add_argument("--clip",type=Path)
-    parser.add_argument("--trace",type=Path)
+    parser.add_argument("--reader",type=Path,help="trusted local Readback executable built from this revision")
     args=parser.parse_args()
-    print(json.dumps(index(args.profile,args.revision,args.adapter,args.module,args.clip,args.trace),
+    print(json.dumps(index(args.profile,args.revision,args.adapter,args.module,args.clip,args.reader),
                      indent=2,allow_nan=False))
