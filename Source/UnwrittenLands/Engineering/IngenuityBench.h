@@ -33,7 +33,8 @@ public:
     // overlap, ownership, clearance and the approach to the gate.
     bool AttachToSupport(APlayerController* Builder, AIsland* Island, FGuid Left, FGuid Right,
                          TFunction<bool()> SupportsPresent);
-    bool NeedsSupport(FGuid Entity) const { return Entity.IsValid() && (Support==Entity || FarSupport==Entity) && Rig.Parts>0; }
+    // Hold both bays until host retirement, including while packed.
+    bool NeedsSupport(FGuid Entity) const { return Entity.IsValid() && (Support==Entity || FarSupport==Entity); }
     bool InspectFor(APlayerController* PC, Ingenuity::FInspection& Out) const;
     bool Request(APlayerController* PC, const Ingenuity::FInspection& Seen, Ingenuity::Action Op);
     const Ingenuity::Machine& Read() const { return Rig; }

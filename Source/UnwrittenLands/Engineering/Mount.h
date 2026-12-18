@@ -21,12 +21,13 @@ inline TOptional<FTransform> MountFrame(const FTransform& Left,const FTransform&
 }
 
 template<class HomeComponent>
-bool BindClearedBays(HomeComponent& Homes,AIngenuityBench& Rig,APlayerController& Builder,
+bool BindClearedBays(HomeComponent& Homes,AIngenuityBench& Rig,AHorizonController& Builder,
                      FGuid Left,FGuid Right,int32 ExpectedSerial)
 {
     const auto& State=Homes.State();
     if (Homes.InUse.IsBound() || !State.World.IsValid() || State.World!=Homes.Island().WorldId ||
-        ExpectedSerial!=State.Serial || Left==Right || !Left.IsValid() || !Right.IsValid()) return false;
+        ExpectedSerial!=State.Serial || Left==Right || !Left.IsValid() || !Right.IsValid() ||
+        !Homes.ClearMount(Builder,State.World,ExpectedSerial,Left,Right)) return false;
     auto GetMount=[&](FGuid Id)->TOptional<FTransform>
     {
         const auto* Piece=State.Find(Id);
@@ -40,15 +41,20 @@ bool BindClearedBays(HomeComponent& Homes,AIngenuityBench& Rig,APlayerController
     const auto Pose=MountFrame(*A,*B);
     if (!Pose || !Rig.GetActorTransform().Equals(*Pose,.01)) return false;
     const TWeakObjectPtr<HomeComponent> Owner(&Homes);
-    auto StillThere=[Owner,Left,Right,L=*State.Find(Left),R=*State.Find(Right)]
+    const TWeakObjectPtr<AIngenuityBench> Device(&Rig);
+    auto StillThere=[Owner,Device,Left,Right,World=State.World,L=*State.Find(Left),R=*State.Find(Right)]
     {
-        if (!Owner.IsValid()) return false;
+        if (!Owner.IsValid() || !Device.IsValid() || Owner->State().World!=World ||
+            !Owner->InUse.IsBoundToObject(Device.Get())) return false;
         const auto* First=Owner->State().Find(Left);
         const auto* Second=Owner->State().Find(Right);
         return First && Second && *First==L && *Second==R;
     };
-    if (!Rig.AttachToSupport(&Builder,&Homes.Island(),Left,Right,StillThere)) return false;
+    // Reserve even the empty bed while the host keeps the device alive.
+    // Otherwise a later build can overlap a packed rig before reassembly.
     Homes.InUse.BindUObject(&Rig,&AIngenuityBench::NeedsSupport);
-    return true;
+    if (Rig.AttachToSupport(&Builder,&Homes.Island(),Left,Right,StillThere)) return true;
+    Homes.InUse.Unbind();
+    return false;
 }
 }
