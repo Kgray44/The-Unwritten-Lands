@@ -17,6 +17,10 @@
 #include "Sound/SoundWave.h"
 #include "Misc/PackageName.h"
 
+#if WITH_EDITOR
+namespace FieldJournalTest { void Reopen(const UWorld*); }
+#endif
+
 using FieldKit::Intent;
 using FieldKit::Phase;
 
@@ -70,6 +74,9 @@ void UFieldCamera::BeginPlay()
             Definition->ShutterClick=TSoftObjectPtr<USoundWave>(FSoftObjectPath(
                 TEXT("/Game/UnwrittenLands/Equipment/SW_FieldShutter.SW_FieldShutter")));
     }
+#if WITH_EDITOR
+    FieldJournalTest::Reopen(GetWorld());
+#endif
     LastPosition=Body->GetActorLocation();
     UseCoreBindings(AHorizonController::FieldTrial());
     Body->ReceiveControllerChangedDelegate.AddUniqueDynamic(this,&UFieldCamera::DriverChanged);
@@ -113,6 +120,7 @@ void UFieldCamera::EndPlay(const EEndPlayReason::Type Reason)
 {
     ClearCaptureProbe();
     LatestPrint.Reset();
+    RecentPrints.Reset();
     AHUD::OnHUDPostRender.Remove(DrawHandle);
     UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
     if (auto* Pawn=Cast<APawn>(GetOwner())) Pawn->ReceiveControllerChangedDelegate.RemoveDynamic(this,&UFieldCamera::DriverChanged);
@@ -154,6 +162,7 @@ void UFieldCamera::DriverChanged(APawn*,AController*,AController*)
     PendingPath.Reset();
     Draft=FFieldPrint{};
     LatestPrint.Reset();
+    RecentPrints.Reset();
     UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
     RenderHandle.Reset();
     Lens={};

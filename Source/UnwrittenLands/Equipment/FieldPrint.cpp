@@ -17,6 +17,10 @@
 #include "Misc/FileHelper.h"
 #include "UnrealClient.h"
 
+#if WITH_EDITOR
+namespace FieldJournalTest { void Save(const UWorld*,const FFieldPrint&); }
+#endif
+
 namespace FieldPrint
 {
 struct FPreview
@@ -26,7 +30,7 @@ struct FPreview
 };
 
 static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit::PrintHistogram& Histogram,double& ReadAt,FPreview* Preview=nullptr,
-                   const FBlake3Hash* Expected=nullptr,const std::atomic<bool>* Cancel=nullptr)
+                   const FBlake3Hash* Expected=nullptr,const std::atomic<bool>* Cancel=nullptr,TArray64<uint8>* Export=nullptr)
 {
     if (Cancel && Cancel->load()) return false;
     TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*Path));
@@ -49,6 +53,15 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit
     if (!FImageUtils::DecompressImage(Data.GetData(),Data.Num(),Image) ||
         Image.SizeX!=Size.X || Image.SizeY!=Size.Y) return false;
     if (Cancel && Cancel->load()) return false;
+    if (Export)
+    {
+        if (!Expected || !FImageUtils::CompressImage(*Export,TEXT("png"),Image) ||
+            Export->IsEmpty() || Export->Num()>32*1024*1024) return false;
+        FImage Check;
+        return FImageUtils::DecompressImage(Export->GetData(),Export->Num(),Check) &&
+            Check.SizeX==Size.X && Check.SizeY==Size.Y && Check.Format==Image.Format &&
+            Check.RawData==Image.RawData;
+    }
     if (!Preview && Image.Format==ERawImageFormat::BGRA8 && Image.RawData.Num()==int64(Size.X)*Size.Y*4)
         Histogram.ReadBGRA(Image.RawData.GetData(),Image.RawData.Num());
     if (Preview)
@@ -67,6 +80,17 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit
     }
     return true;
 }
+}
+
+TArray64<uint8> FFieldPrint::ImageOnlyCopy(const FString& Album) const
+{
+    if (IsInGameThread() || Album.IsEmpty() || JournalCaption(Filename,ImageHash).IsEmpty()) return {};
+    TArray64<uint8> Copy;
+    double ReadAt=0.;
+    FBlake3Hash Hash{};
+    FieldKit::PrintHistogram Stats;
+    if (!FieldPrint::Verify(Album/Filename,Pixels,Hash,Stats,ReadAt,nullptr,&ImageHash,nullptr,&Copy)) return {};
+    return Copy;
 }
 
 // Suggested text only. Wayfinder owns editing and the decision to persist it.
@@ -91,11 +115,10 @@ FString FFieldPrint::JournalCaption(const FString& Selected,const FBlake3Hash& S
 
 FString UFieldCamera::CaptionForPreview(const FString& Selected,TConstArrayView<uint8> Png) const
 {
-    const auto* PC=Driver.Get();
-    if (!PC || !PC->IsLocalController() || PC->GetPawn()!=GetOwner() ||
-        !LatestPrint.IsSet() || LatestPrint->Filename!=Selected ||
-        Png.Num()<45 || Png.Num()>32*1024*1024) return {};
-    return LatestPrint->JournalCaption(Selected,FBlake3::HashBuffer(Png.GetData(),Png.Num()));
+    if (Png.Num()<45 || Png.Num()>32*1024*1024) return {};
+    const auto Hash=FBlake3::HashBuffer(Png.GetData(),Png.Num());
+    const auto Print=MatchPrint(Selected,Hash);
+    return Print ? Print->JournalCaption(Selected,Hash) : FString();
 }
 
 void UFieldCamera::ClearCaptureProbe()
@@ -326,6 +349,8 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated)
                 if (!Print.JournalCaption(Print.Filename,Hash).IsEmpty())
                 {
                     Kit->LatestPrint=Print;
+                    if (Kit->RecentPrints.Num()>=16) Kit->RecentPrints.RemoveAt(0,1,EAllowShrinking::No);
+                    Kit->RecentPrints.Add(Print);
                     Kit->OnFieldPrint.Broadcast(Print);
 #if WITH_EDITOR
                     if (FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
@@ -337,6 +362,28 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated)
                         const bool Rejected=Print.JournalCaption(Print.Filename,Changed).IsEmpty() &&
                             Print.JournalCaption(TEXT("other.png"),Hash).IsEmpty();
                         UE_LOG(LogTemp,Display,TEXT("FIELD_NOTE matched=1 staleRejected=%d"),int(Rejected));
+                        if (Kit->VerifiedPrints==1) FieldJournalTest::Save(Kit->GetWorld(),Print);
+                        auto Data=Print.PackDetails();
+                        const int32 Length=Data.Num();
+                        const auto Parsed=FFieldPrint::ReadDetails(Print.Filename,Hash,Data);
+                        bool Valid=Parsed.IsSet() && Parsed->PhotoId==Print.PhotoId &&
+                            Parsed->PackDetails()==Data && !FFieldPrint::ReadDetails(Print.Filename,Changed,Data) &&
+                            !FFieldPrint::ReadDetails(TEXT("ScreenShot999999999.png"),Hash,Data);
+                        if (Length>12)
+                        {
+                            Data[Length/2]^=1;
+                            Valid=Valid && !FFieldPrint::ReadDetails(Print.Filename,Hash,Data);
+                            Data[Length/2]^=1;
+                            Data[4]^=1;
+                            Valid=Valid && !FFieldPrint::ReadDetails(Print.Filename,Hash,Data);
+                            Data[4]^=1;
+                            Data.Pop();
+                            Valid=Valid && !FFieldPrint::ReadDetails(Print.Filename,Hash,Data);
+                        }
+                        for (const auto& Previous : Kit->RecentPrints)
+                            Valid=Valid && Kit->MatchPrint(Previous.Filename,Previous.ImageHash).IsSet();
+                        UE_LOG(LogTemp,Display,TEXT("FIELD_DETAILS valid=%d bytes=%d recent=%d"),
+                            int(Valid),Length,Kit->RecentPrints.Num());
                     }
 #endif
                 }

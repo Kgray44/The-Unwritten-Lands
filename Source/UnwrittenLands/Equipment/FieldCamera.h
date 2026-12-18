@@ -30,6 +30,11 @@ struct FFieldPrint
     FBlake3Hash ImageHash{};
     FieldKit::PrintHistogram Histogram;
     FString JournalCaption(const FString& Selected,const FBlake3Hash& SelectedHash) const;
+    TArray<uint8> PackDetails() const;
+    // Worker only. Strip ancillary chunks and return a verified PNG to Wayfinder.
+    TArray64<uint8> ImageOnlyCopy(const FString& Album) const;
+    static TOptional<FFieldPrint> ReadDetails(const FString& Selected,const FBlake3Hash& SelectedHash,
+                                              const TArray<uint8>& Bytes);
     FDateTime Utc;
     FGuid World;
     TOptional<double> ServerSeconds;
@@ -129,6 +134,7 @@ public:
     FOnFieldPrint OnFieldPrint;
     // Supply only the bytes already decoded for the selected Wayfinder preview.
     FString CaptionForPreview(const FString& Selected,TConstArrayView<uint8> Png) const;
+    TOptional<FFieldPrint> MatchPrint(const FString& Selected,const FBlake3Hash& Hash) const;
     FOnFieldViewIntent OnFieldViewIntent;
     FReadFieldReadiness ReadFieldReadiness;
     UPROPERTY(EditDefaultsOnly, Category="Equipment") TObjectPtr<UHandheldDefinition> Definition;
@@ -215,6 +221,7 @@ private:
     FFieldPrint Draft;
     EFieldReadiness Detail=EFieldReadiness::Unknown;
     TOptional<FFieldPrint> LatestPrint;
+    TArray<FFieldPrint> RecentPrints;
     void RefreshIntent(bool Closing);
     void RecordView(AHorizonController& PC);
     double LastChange = -1.;
