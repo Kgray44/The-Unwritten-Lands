@@ -79,6 +79,8 @@ Local\Restart.exe read Local\NewCycle
 
 ## Core handoff
 
+The [isolated two-bay trial](Joint.md) describes the later optional adapter and its evidence separately from the tested Entry binary.
+
 Keep the workshop opt-in. The next joint test must instantiate `BindClearedBays` against Homestead `4c7a2a8b` or compatible. It requires `ClearMount` on two adjacent aligned 360 cm bays, the host serial, mount zero on each support and current references. Reserve 125 × 235 cm half extents and 300 cm height. Hold both GUIDs even when packed. On retirement the host must preserve device state, unbind the veto and remove the empty actor in one operation. Support loss brakes and isolates the drive, accounting for any unverified clock interval at rest. Template guards have a local mock check only. Entry checks mount geometry without spawning any Homestead structure. No new shared bindings or save field is installed.
 
 Wayfinder and Explorer can consume `InspectFor` with named quantities, socket numbers, units and model provenance. `Request` rechecks the owner, 2.2 m reach, sight line, world, digest, device, support identities and revision. Emit one row only for a valid inspected bench. A supported mount and shared command route are pending Core review. The shared camera and equipment remain unchanged.
