@@ -1,6 +1,6 @@
 """How much of the ford placement work was actually timed?
 
-Use a closed 082/083 control, or pass --waterline for 086 Rim/Edge or 087 Wade.
+Use 082/083, --waterline for 086 Rim/Edge or 087 Wade, or --boundary for 089 Flow.
 No interpolation or timing attribution to untimed keys. Capacity lower bounds
 assume the stock 144-element reserve and Win64 96-byte transforms.
 """
@@ -37,8 +37,8 @@ def summarize(poses, timed):
                 additions=len(keys), total_placement_ns=None, saved_ns=None)
 
 
-def analyze(text, waterline=False):
-    groups = ColumnLog.parse(text, waterline)
+def analyze(text, waterline=False, *, boundary=False):
+    groups = ColumnLog.parse(text, waterline, boundary=boundary)
     poses = ColumnReplay.reconstruct(groups)
     # ColumnLog already validated each fit's frame, actor generation, producer,
     # signature and immediately preceding ROOTS entry. Exclude editor preview.
@@ -61,9 +61,12 @@ def analyze(text, waterline=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
-    parser.add_argument("--waterline", action="store_true")
+    arm = parser.add_mutually_exclusive_group()
+    arm.add_argument("--waterline", action="store_true")
+    arm.add_argument("--boundary", action="store_true")
     args = parser.parse_args()
     with args.log.open("rb") as stream:
         raw = stream.read(LIMIT+1)
     require(len(raw) <= LIMIT, "size")
-    print(json.dumps(analyze(raw.decode("utf-8-sig"), args.waterline), indent=2))
+    print(json.dumps(analyze(raw.decode("utf-8-sig"), args.waterline or args.boundary,
+                             boundary=args.boundary), indent=2))
