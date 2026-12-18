@@ -448,3 +448,15 @@ Optimization · `codex/optimization-plant-recurrence` through `29d1eda` on Core 
 ## 077 · Core wetness reuse and current evidence
 
 [077 qualification](O11-077.md) · Optimization `1f59b56` on `8212cf4`. The [#39](https://github.com/Kgray44/The-Unwritten-Lands/pull/39) visibility fixtures are integrated. Core independently shares rainfall across each active foam pass. The 076 trial is historical. **PASS** 443 current and 119 historical tests and verification of 552,084 probes across Bubbles and Tide. **NOT RUN** for measured speedup, first-visible continuity and engine plant diagnostics.
+
+## 086 · O11 paired controls
+
+[Waterline input and receipt checks](O11-083.md#086--separate-the-waterline-evidence) · `9aa731e` separates the two v7 revisions and rejects mixed inputs. 501 current and 124 historical tests passed in the combined source check with #43, #50 and #51. Live paired observation remains **NOT RUN**.
+
+## After 086 · O11.2 and O11.11 sprint
+
+[Read-only grass bounds at camera reversals](O11-Sprint.md) · `dad7fe2` with Core `94f54cc` and survey guards `95b906a`. **PASS** for 507 current and 124 historical combined checks and the remaining installed-header syntax checks. The optional lens arm has no production hook. Live sprint and measured savings remain **NOT RUN**.
+
+## 087 · O11 prediction and residency
+
+[The sprint replay](O11-Sprint.md#o113-and-o119--test-predictions-against-observed-arrivals) at `ff0676b` scores bounded requests against populated arrivals. **FAIL** for fewer starts with prediction on the synthetic route. Keep it disabled. `2ff59aa` also separates 086 and 087 waterline controls from older captures. **PASS** for 515 current and 124 historical combined checks. Live collection, cost and equivalence remain **NOT RUN**.

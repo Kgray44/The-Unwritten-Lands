@@ -87,12 +87,17 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
             UE_LOG(LogTemp,Display,TEXT("GENESIS_ROCK_FLOW blocked section, using open-channel supply"));
         }
         if (FParse::Param(FCommandLine::Get(),TEXT("ReachAudit")))
+        {
             UE_LOG(LogTemp,Display,TEXT("GENESIS_ROCK_FLOW candidates=%d rate=%.5f"),Obstacles.Num(),Budget.Rate);
 #if !UE_BUILD_SHIPPING
-        if (FParse::Param(FCommandLine::Get(),TEXT("ReachAudit")))
+            const double FitMs=(FPlatformTime::Seconds()-Fitted)*1000.;
+            for (const auto& Rock:Obstacles)
+                UE_LOG(LogTemp,Display,TEXT("GENESIS_CHANNEL_ROCK x=%.12f y=%.12f u=%.12f v=%.12f a=%.12f b=%.12f top=%.12f"),
+                    Rock.X,Rock.Y,Rock.U,Rock.V,Rock.A,Rock.B,Rock.Top);
             UE_LOG(LogTemp,Display,TEXT("GENESIS_DISCHARGE rate_m3_s=%.5f sections=%d fit_ms=%.4f"),
-                Budget.Rate,Budget.End*Coast::Discharge::Subdivisions,(FPlatformTime::Seconds()-Fitted)*1000.);
+                Budget.Rate,Budget.End*Coast::Discharge::Subdivisions,FitMs);
 #endif
+        }
     }
     CreekPitch=Course.Pitch*100.;
     const bool Render=GetNetMode()!=NM_DedicatedServer;

@@ -1,13 +1,14 @@
-"""Bounded dry Windward v7 reader for 082-Windward and 083-Native.
+"""Bounded dry Windward v7 reader for 082/083 and separate 086/087 waterline controls.
 
 The five settlements are spawn, rock, high, side and high-return. ROOTS
 reports populated arrivals, never retirements, residency or visible pixels.
 A view is the measured shot-time viewport calibration, not the raster layout.
 """
 from collections import Counter
+from hashlib import sha256
 import re
 
-from . import FoamPair as Pair, FordReturn as Ford, Sleeve
+from . import FoamPair as Pair, FordReturn as Ford, Sleeve, Windward
 from .FordReturn import require
 
 
@@ -75,6 +76,46 @@ def session(text):
     return lines[start:end], recipe-start, passed-start, native
 
 
+# Exact archive match for 086 Rim, 086 Edge and 087 Wade. Omit wall clock
+# prefixes. The field history cannot identify the material or binary revision.
+RIM = "585fb7658f220c987e92ace625807859dd3f89e1f861e19594d0cc5b29fc709b"
+SETTLED = ((99,147,333,663,783), (81,141,333,663,783), (99,147,345,663,783))
+
+
+def check_waterline(text):
+    lines = text.splitlines()
+    start, = (i for i,v in enumerate(lines) if "PIE: Play in editor total start time " in v)
+    end, = (i for i,v in enumerate(lines) if "LogWorld: BeginTearingDown for " in v)
+    build, rims, settled = [], [], []
+    stamp = None
+    for i, line in enumerate(lines):
+        if Windward.TAG.search(line):
+            row = Sleeve.ROW.fullmatch(line)
+            frame, offset = divmod(len(build), len(Windward.WATERLINE))
+            require(i < start and frame < 2 and row and row[2] == "LogTemp: Display"
+                    and int(row[1]) == frame and re.fullmatch(Windward.WATERLINE[offset], row[3]),
+                    "waterline build")
+            build.append(frame)
+        if "GENESIS_MEADOW " in line:
+            row = Sleeve.ROW.fullmatch(line)
+            require(row and start < i < end, "inventory record")
+            settled.append(int(row[1]))
+        if "GENESIS_FOAM_BATCH " in line:
+            stamp = Sleeve.ROW.fullmatch(line)
+            require(stamp and Ford.BATCH.fullmatch(stamp[3]), "invalid batch")
+        if "GENESIS_FOAM_RIM" in line.upper():
+            row = Sleeve.ROW.fullmatch(line)
+            require(start < i < end and row and row[2] == "LogTemp: Display" and stamp
+                    and stamp[1] == row[1] and row[3].startswith("FOAM_RIM "+stamp[3].split()[1]+" "),
+                    "waterline clock")
+            rims.append("GENESIS_"+row[3])
+            stamp = None
+    require(len(build) == 2*len(Windward.WATERLINE) and len(rims) == 2715
+            and sha256("\n".join(rims).encode()).hexdigest() == RIM
+            and tuple(settled) in SETTLED, "waterline archive")
+    return tuple(settled)
+
+
 def calibration(body, tick, stamp, phase, prior):
     m = VIEW.fullmatch(body)
     require(m and m[1] == Ford.VIEWS.get(tick) and m[2] == stamp, "projection event")
@@ -89,11 +130,28 @@ def calibration(body, tick, stamp, phase, prior):
     return dict(zip(FIELDS, values, strict=True), t=float(stamp), action=m[1])
 
 
-def parse(text):
+def parse(text, waterline=False):
     """Return five ordered settlement dicts. Reject mixed, partial and unrelated captures."""
     require(len(text) <= Ford.LIMIT, "oversized")
+    require(not re.search(r"GENESIS_(?:WAKE_TRIAL|LIMB_SLOPE)", text, re.I)
+            and len(re.findall("GENESIS_CHANNEL_ROCK", text, re.I)) == (2 if waterline else 0),
+            "waterline arm")
+    if waterline:
+        text = text.replace("\r\n", "\n")
+        data, begin, finish, stock = session(text)
+        require(stock, "waterline command")
+        frames = check_waterline(text)
+        groups, _ = _records(data, begin, finish, frames, {})
+        return groups
+    require(not re.search("GENESIS_FOAM_RIM", text, re.I), "waterline arm")
     lines, recipe, passed, native = session(text.replace("\r\n", "\n"))
     frames = (99, 147 if native else 141, 345, 663, 783)
+    # 082 prints [322] for both 5.33333 and 5.35000 s.
+    groups, _ = _records(lines, recipe, passed, frames, {} if native else {320: 322})
+    return groups
+
+
+def _records(lines, recipe, passed, frames, delayed):
     groups, added, seen, lenses, slots = [], {}, set(), {}, []
     burst = Counter()
     tick, actions, shots, fits = 120, [], [], 0
@@ -101,9 +159,8 @@ def parse(text):
     summary = False
 
     def prefix(t):
-        # 082 prints [322] for both 5.33333 and 5.35000 s. Require the
-        # separate 60 Hz timestamps, never merge those two updates.
-        return 322 if not native and t == 320 else (t+1) % 1000
+        # Require separate 60 Hz timestamps even for coincident log prefixes.
+        return delayed.get(t, (t+1) % 1000)
 
     for i, line in enumerate(lines):
         if not WATCH.search(line):
@@ -152,7 +209,7 @@ def parse(text):
             pending = tick
         else:
             phase = len(groups)
-            require(phase < 5 and ((phase == 0 and i < recipe and (frame == 2 or frame in range(9, 100, 6)))
+            require(phase < 5 and ((phase == 0 and i < recipe and (frame == 2 or frame in range(9, frames[0]+1, 6)))
                     or (phase > 0 and frame == prefix(tick+1) and
                         tick in range((121, 295, 661, 781)[phase-1], frames[phase]-1, 6))), "placement clock")
             if meadow := Ford.MEADOW.fullmatch(event):
@@ -185,4 +242,4 @@ def parse(text):
                 fits += 1
     require(tick == 3931 and not added and pending is None and len(shots) == len(Ford.VIEWS)
             and tuple(len(g["views"]) for g in groups) == VIEWS, "incomplete run")
-    return groups
+    return groups, shots

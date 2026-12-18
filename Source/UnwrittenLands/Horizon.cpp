@@ -265,6 +265,14 @@ void AHorizonController::PlayerTick(float Delta)
                 // The coordinator ignores ordinary inspection during an accepted override.
                 Gaze->SubmitBase(Walker,FirstPerson,FollowDistance,CameraOffset,OriginalFov,
                     Inspect ? FMath::Min(OriginalFov,InspectFov) : OriginalFov);
+#if !WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                static bool Reported=false;
+                if (!Reported && Kit && Kit->HasBegunPlay())
+                {
+                    UE_LOG(LogTemp,Display,TEXT("GENESIS_DISCOVERY gaze=active field=ready"));
+                    Reported=true;
+                }
+#endif
                 return;
             }
         }

@@ -18,7 +18,7 @@ RECORD = dict(owner="optimization", job="o11-turn", revision="b"*40, pid=os.getp
               resource="Unreal heavy / GPU",
               outcome="running", started=10., heartbeat=20., expires=170.)
 CMD = ('-unattended -RenderOffscreen -WaymarkTest -TurnSurvey -Deterministic -benchmark '
-       f'-fps=60 -MeadowAudit -ExecutePythonScript="{T.__file__}"')
+       f'-fps=60 -MeadowAudit -DiscoveryKeys -ExecutePythonScript="{T.__file__}"')
 
 
 def point(x=0, y=0, z=0):
@@ -46,7 +46,10 @@ class TestTurnSurvey(unittest.TestCase):
         self.assertEqual(T.profile(CMD), 7)
         self.assertEqual(T.profile(CMD+" -TurnLegacy5"), 5)
         self.assertTrue(ok(CMD.replace(T.__file__, "Test Folder/TurnSurvey.py")))
-        self.assertTrue(ok(CMD+" -DiscoveryKeys -NoAutoRecompile -ModelContextProtocolPort=5123"))
+        self.assertTrue(ok(CMD+" -NoAutoRecompile -ModelContextProtocolPort=5123"))
+        inherited = CMD.replace(" -DiscoveryKeys", "")
+        self.assertFalse(ok(inherited))
+        self.assertTrue(ok(inherited+" -TurnLegacy5"))
         self.assertFalse(ok(CMD.replace("TurnSurvey.py", "Other.py")))
         self.assertFalse(ok(CMD.replace("-fps=60", "-fps")))
         with self.assertRaises(T.SurveyError):

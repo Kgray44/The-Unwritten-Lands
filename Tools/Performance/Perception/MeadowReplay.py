@@ -52,6 +52,23 @@ def source_set(meadow, island, roots):
     raise ValueError("Review changed or mixed meadow inputs")
 
 
+# The 086 route logs a fitted obstacle and clips foam at its waterline.
+# The three files changed together. Do not imply that old tracer paths
+# qualify the new build even when all meadow scheduling inputs agree.
+WATER_INPUTS = ("Creek.cpp", "CoastObstacle.h", "StreamFoam.cpp")
+WATER_REVISIONS = (
+    ("d8bb9eaba91d7a61ed1c1eb06e1e03eb947d48af", "03af61373ebedfc75ac2a0885008f6ee4212e576",
+     "7445acefc9262342d99022e5d51a8f6b7d809191"),
+    ("fb97762ad58ddc432f5c7abbc68316fc9cc2e48c", "7002fe1bdd3b48d723141c2a1fc01f80c479b39c",
+     "4acc33b3c0bac730f2dc72f413cc553cdb3ea229"),
+)
+
+
+def verify_water(digests):
+    if tuple(digests) not in WATER_REVISIONS:
+        raise ValueError("Review changed or mixed creek and waterline inputs")
+
+
 def verify_sources(root=Path(__file__).resolve().parents[3]):
     def read(name):
         with (root/name).open("rb") as source:
@@ -72,7 +89,10 @@ def verify_sources(root=Path(__file__).resolve().parents[3]):
         Trial.reviewed(root, smooth_bed=version != "080")
         creek = {"080": "76a662929a5270189ff2be1d43cf51b796faccd2",
                  "recipe7": "d8bb9eaba91d7a61ed1c1eb06e1e03eb947d48af"}
-        Trial.checked(root/base/"Creek.cpp", creek["080" if version == "080" else "recipe7"])
+        if version == "windward7":
+            verify_water(Trial.bounded(root/base/name)[1] for name in WATER_INPUTS)
+        else:
+            Trial.checked(root/base/"Creek.cpp", creek[version])
     if version in ("074", "076", "077", "080", "recipe7", "windward7"):
         if sha256(read(base+"CoastWake.h")).hexdigest() != "dcfc4882026e730e30f739cda97574899310fbfea8257c5177f7ff994c874a06":
             raise ValueError("Review changed wake dependencies")
@@ -84,8 +104,8 @@ def verify_sources(root=Path(__file__).resolve().parents[3]):
         if steering is None:
             raise ValueError("Review changed steering dependencies")
         if version in ("076", "077", "080", "recipe7", "windward7"):
-            if steering != "075" or sha256(read(base+"CoastObstacle.h")).hexdigest() != (
-                    "e8e229f86474d6a6c36435b5c4ed5922377d4589a7256c77487f3fe64f90513a"):
+            if steering != "075" or (version != "windward7" and sha256(read(base+"CoastObstacle.h")).hexdigest()
+                    != "e8e229f86474d6a6c36435b5c4ed5922377d4589a7256c77487f3fe64f90513a"):
                 raise ValueError("Review foam and steering inputs together")
         else:
             version = steering

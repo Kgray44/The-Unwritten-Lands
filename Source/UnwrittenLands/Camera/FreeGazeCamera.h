@@ -4,6 +4,7 @@
 #include "Camera/CameraModifier.h"
 #include "Subsystems/LocalPlayerSubsystem.h"
 #include "GazeMotion.h"
+#include "GazeOptions.h"
 #include "FreeGazeCamera.generated.h"
 
 class ACharacter;
@@ -29,6 +30,18 @@ struct FGazeRequest
     bool operator==(const FGazeRequest&) const = default;
 };
 
+// Numeric view state only. No component, ownership token or capture state
+// is retained when a different lens is picked up during a return.
+struct FGazeLensSample
+{
+    FVector EyeOffset = FVector::ZeroVector;
+    float HorizontalFov = 50.f;
+    FreeGaze::FLensField FocusCm, FStop, ExposureEV, SensorMm, Kelvin;
+    bool operator==(const FGazeLensSample&) const = default;
+    static FGazeLensSample From(const FGazeRequest& Request);
+    static FGazeLensSample Mix(const FGazeLensSample& A, const FGazeLensSample& B, double T);
+};
+
 enum class EGazePhase : uint8 { Rejected, Accepted, Ready };
 
 struct FGazeView
@@ -52,7 +65,7 @@ struct FGazeIntent
     bool bTowardEye = false, bEquipment = false, bCut = false;
 };
 
-// No world scan, pawn replacement or camera actor. Keep stock when the flag is absent.
+// No world scan, pawn replacement or camera actor. Follow Core's launch mode.
 UCLASS()
 class UFreeGazeLocal : public ULocalPlayerSubsystem
 {
@@ -78,6 +91,8 @@ public:
     bool Update(UActorComponent* Owner, FGazeToken Token, const FGazeRequest& Spec);
     EGazePhase Observe(UActorComponent* Owner, FGazeToken Token, FGazeView& Out) const;
     bool Release(UActorComponent* Owner, FGazeToken Token);
+    // Local and all-or-nothing. Wayfinder owns persistence and Apply/Cancel.
+    bool ApplyOptions(const FreeGaze::FCameraOptions& Options);
     void BeginModal();
     void Discontinuity();
     // Optional Core handoff. Call each local tick instead of writing the
@@ -104,6 +119,8 @@ public:
     float VerticalRate = 14.f;
     UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="80"))
     float RecoveryRate = 12.f;
+    UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="80"))
+    float RecenterRate = 14.f;
 
     UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="1"))
     float SwitchSeconds = .4f;
@@ -112,11 +129,11 @@ public:
     UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="60"))
     float LookAheadCm = 0.f;
     UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="1"))
-    float HeadMotion = 0.f;
+    float HeadMotion = .75f;
     UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="1"))
-    float Breathing = 0.f;
+    float Breathing = .5f;
     UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="1"))
-    float Landing = 0.f;
+    float Landing = .75f;
     // Zero inherits Wayfinder. Explicit values use 65 to 110 degrees.
     UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="110"))
     float EyeFov = 0.f;
@@ -128,6 +145,7 @@ private:
     TWeakObjectPtr<class UExplorerExpression> Expression;
     TWeakObjectPtr<ACharacter> BasePawn;
     uint64 BaseFrame = MAX_uint64;
+    uint64 SettingsRevision = MAX_uint64;
     bool bBaseFirst = false;
     float BaseDistance = 325.f, BaseFov = 90.f, InspectGoal = 90.f;
     double Inspect = 90.;
@@ -141,9 +159,9 @@ private:
     FVector ThirdSocket = FVector::ZeroVector;
     FVector Ahead = FVector::ZeroVector;
     FreeGaze::FEyeMotion EyeMotion;
-    double ArmCm = 325., Sprint = 0., NearBlend = 0.;
-    float LensFov = 90.f;
-    FVector LensOffset = FVector::ZeroVector;
+    double ArmCm = 325., Sprint = 0., NearBlend = 0., LeanRoom = 0.;
+    FGazeLensSample RenderedOptics, PriorLens;
+    FreeGaze::FBlend Exchange;
     bool bNearBody = false;
     bool bReady = false;
     bool bProjectionDirty = true;
@@ -152,6 +170,7 @@ private:
     double Distance = 0.;
     bool bHeld = false;
     bool bReset = true;
+    bool bRelocated = false, bHorizontalFace = false;
     FreeGaze::FClearance Clearance;
     bool Owns(UActorComponent* Owner, FGazeToken Token) const;
     bool Matches(UActorComponent* Owner, FGazeToken Token) const;

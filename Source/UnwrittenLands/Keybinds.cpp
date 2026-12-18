@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "DiscoveryMode.h"
 #include "Camera/FreeGazeCamera.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -35,14 +36,13 @@ bool DiscoveryAudit(const UWorld* World)
 bool AHorizonController::FieldTrial()
 {
 #if !UE_BUILD_SHIPPING
-    static const bool Enabled=HasGazeBindings() && FParse::Param(FCommandLine::Get(),TEXT("FieldCamera"));
-    return Enabled;
+    return HasGazeBindings() && Unwritten::Discovery::Current().Field;
 #else
     return false;
 #endif
 }
 
-const TArray<FExplorerKey>& AHorizonController::Bindings()
+static const TArray<FExplorerKey>& StockBindings()
 {
     static const TArray<FExplorerKey> Keys={
         {EKeys::W,TEXT("Forward"),TEXT("Travel")},
@@ -75,9 +75,14 @@ const TArray<FExplorerKey>& AHorizonController::Bindings()
         {EKeys::Four,TEXT("Ocean Tempest"),TEXT("Five Faces")},
         {EKeys::Five,TEXT("Moonlit Waters"),TEXT("Five Faces")},
     };
-    if (!HasGazeBindings()) return Keys;
+    return Keys;
+}
+
+const TArray<FExplorerKey>& AHorizonController::Bindings()
+{
+    if (!HasGazeBindings()) return StockBindings();
     static const TArray<FExplorerKey> Trial=[]{
-        auto Rows=Keys;
+        auto Rows=StockBindings();
         const int32 Index=Rows.IndexOfByPredicate([](const FExplorerKey& Row){return Row.Original==EKeys::V;});
         Rows.Insert(FExplorerKey{EKeys::LeftAlt,TEXT("Free look (hold)"),TEXT("View")},Index+1);
         if (FieldTrial())
@@ -89,6 +94,8 @@ const TArray<FExplorerKey>& AHorizonController::Bindings()
             Rows.Add({EKeys::X,TEXT("Focus farther"),TEXT("Field camera")});
             Rows.Add({EKeys::Tab,TEXT("Finder guides"),TEXT("Field camera")});
             Rows.Add({EKeys::Insert,TEXT("Composition grid"),TEXT("Field camera")});
+            Rows.Add({EKeys::PageUp,TEXT("Last photograph"),TEXT("Field camera")});
+            Rows.Add({EKeys::I,TEXT("Histogram / detail"),TEXT("Field camera")});
             Rows.Add({EKeys::Home,TEXT("Reset lens"),TEXT("Field camera")});
             Rows.Add({EKeys::End,TEXT("White balance"),TEXT("Field camera")});
             Rows.Add({EKeys::M,TEXT("Shutter sound"),TEXT("Field camera")});
@@ -108,7 +115,7 @@ bool AllowedBinding(const FKey& Key)
         Key==EKeys::LeftShift || Key==EKeys::RightShift || Key==EKeys::SpaceBar ||
         (HasGazeBindings() && Key==EKeys::LeftAlt) ||
         (AHorizonController::FieldTrial() && (Key==EKeys::LeftMouseButton || Key==EKeys::Tab ||
-            Key==EKeys::Insert || Key==EKeys::Home || Key==EKeys::End)) ||
+            Key==EKeys::Insert || Key==EKeys::Home || Key==EKeys::End || Key==EKeys::PageUp)) ||
         Key==EKeys::RightMouseButton || Key==EKeys::MiddleMouseButton ||
         Key==EKeys::ThumbMouseButton || Key==EKeys::ThumbMouseButton2 ||
         Key==EKeys::Up || Key==EKeys::Down || Key==EKeys::Left || Key==EKeys::Right ||
@@ -136,42 +143,81 @@ FString AHorizonController::BindingFile() const
     // A trial swap may move an existing action onto Alt. Never save that
     // extra row to a profile read by the stock camera or older packages.
     return FPaths::ProjectSavedDir()/Folder/FString::Printf(TEXT("Keys-%d%s.ini"),
-        Local->GetLocalPlayerIndex(),FieldTrial() ? TEXT("-FieldCamera") : HasGazeBindings() ? TEXT("-FreeGaze") : TEXT(""));
+        Local->GetLocalPlayerIndex(),FieldTrial() ? TEXT("-FieldCamera2") : HasGazeBindings() ? TEXT("-FreeGaze") : TEXT(""));
+}
+
+namespace
+{
+enum class EKeySource { Current, Stock, Gaze, FieldV1 };
+
+bool ReadBindings(const TArray<FString>& Lines,EKeySource Source,TMap<FKey,FKey>& Out)
+{
+    const auto& Rows=AHorizonController::Bindings();
+    const auto Known=[&](FKey Key)
+    {
+        if (Source==EKeySource::Gaze && Key==EKeys::LeftAlt) return true;
+        if (Source==EKeySource::FieldV1 && (Key==EKeys::I || Key==EKeys::PageUp)) return false;
+        const auto& Existing=(Source==EKeySource::Current || Source==EKeySource::FieldV1) ? Rows : StockBindings();
+        return Existing.ContainsByPredicate([&](const FExplorerKey& Row){return Row.Original==Key;});
+    };
+    TMap<FKey,FKey> Candidate;
+    TSet<FKey> Seen;
+    for (const auto& Line : Lines)
+    {
+        FString A,B;
+        if (!Line.Split(TEXT("="),&A,&B)) return false;
+        const FKey Original{FName(*A)}, Physical{FName(*B)};
+        if (Candidate.Contains(Physical) || Seen.Contains(Original) ||
+            !AllowedBinding(Physical) || !Known(Original)) return false;
+        Seen.Add(Original);
+        Candidate.Add(Physical,Original);
+    }
+    for (const auto& Row : Rows)
+    {
+        if (Seen.Contains(Row.Original) || !Candidate.Contains(Row.Original)) continue;
+        if (Known(Row.Original)) return false;
+        // Only newly introduced actions can be displaced. Follow the old
+        // one-to-one chain backwards to its unused physical key (W=D, D=C
+        // leaves W for equip). No cycle can contain this unseen original.
+        FKey Free=Row.Original;
+        while (const FKey* Next=Candidate.Find(Free)) Free=*Next;
+        Candidate.Add(Free,Row.Original);
+    }
+    Out=MoveTemp(Candidate);
+    return true;
+}
 }
 
 void AHorizonController::LoadLocalKeys()
 {
     FString Path=BindingFile();
     if (Path.IsEmpty()) return;
+    EKeySource Source=EKeySource::Current;
+    // A swap onto I was valid before the histogram existed. Migrate only on
+    // read, then save future changes separately so 084–087 still load.
+    if (FieldTrial() && !IFileManager::Get().FileExists(*Path))
+    {
+        Path.RemoveFromEnd(TEXT("-FieldCamera2.ini"));
+        Path+=TEXT("-FieldCamera.ini");
+        Source=EKeySource::FieldV1;
+    }
     if (FieldTrial() && !IFileManager::Get().FileExists(*Path))
     {
         Path.RemoveFromEnd(TEXT("-FieldCamera.ini"));
         Path+=TEXT("-FreeGaze.ini");
+        Source=EKeySource::Gaze;
     }
     if (HasGazeBindings() && !IFileManager::Get().FileExists(*Path))
     {
         Path.RemoveFromEnd(TEXT("-FreeGaze.ini"));
         Path+=TEXT(".ini");
+        Source=EKeySource::Stock;
     }
     const int64 Size=IFileManager::Get().FileSize(*Path);
     if (Size<=0 || Size>8192) return;
     TArray<FString> Lines;
     if (!FFileHelper::LoadFileToStringArray(Lines,*Path)) return;
-    TMap<FKey,FKey> Candidate;
-    TSet<FKey> Seen;
-    for (const auto& Line : Lines)
-    {
-        FString A,B;
-        if (!Line.Split(TEXT("="),&A,&B)) return;
-        const FKey Original{FName(*A)}, Physical{FName(*B)};
-        if (Candidate.Contains(Physical) || Seen.Contains(Original) || !AllowedBinding(Physical) ||
-            !Bindings().ContainsByPredicate([&](const FExplorerKey& Row){return Row.Original==Original;})) return;
-        Seen.Add(Original);
-        Candidate.Add(Physical,Original);
-    }
-    for (const auto& Row : Bindings())
-        if (!Seen.Contains(Row.Original) && Candidate.Contains(Row.Original)) return;
-    PhysicalToOriginal=MoveTemp(Candidate);
+    ReadBindings(Lines,Source,PhysicalToOriginal);
 }
 
 FKey AHorizonController::BoundKey(FKey Original) const
@@ -344,6 +390,41 @@ bool FGenesisViewBindings::RunTest(const FString&)
     TestEqual(TEXT("Alt swap is scoped to trial"),AllowedBinding(EKeys::LeftAlt),HasGazeBindings());
     TestEqual(TEXT("Equip only with joint camera"),Unique.Contains(EKeys::C),AHorizonController::FieldTrial());
     TestEqual(TEXT("Shutter only with joint camera"),Unique.Contains(EKeys::LeftMouseButton),AHorizonController::FieldTrial());
+    if (AHorizonController::FieldTrial())
+    {
+        TMap<FKey,FKey> Keys;
+        const auto Mapped=[&](FKey Physical,FKey Original)
+        {
+            const auto* Action=Keys.Find(Physical);
+            return Action && *Action==Original;
+        };
+        const TArray<FString> Stock={TEXT("W=C"),TEXT("V=Q")};
+        TestTrue(TEXT("Preserve a displaced equip key"),
+            ReadBindings(Stock,EKeySource::Stock,Keys) && Keys.Num()==3 &&
+            Mapped(EKeys::C,EKeys::W) && Mapped(EKeys::W,EKeys::C) && Mapped(EKeys::Q,EKeys::V));
+        TArray<FString> Saved;
+        for (const auto& Pair:Keys) Saved.Add(Pair.Value.ToString()+TEXT("=")+Pair.Key.ToString());
+        Keys.Reset();
+        TestTrue(TEXT("Saved expanded profile reloads without migration"),
+            ReadBindings(Saved,EKeySource::Current,Keys) && Keys.Num()==3 &&
+            Mapped(EKeys::C,EKeys::W) && Mapped(EKeys::W,EKeys::C) && Mapped(EKeys::Q,EKeys::V));
+        TestFalse(TEXT("Reject ambiguous native profile"),ReadBindings(Stock,EKeySource::Current,Keys));
+        TestFalse(TEXT("Reject duplicate assignments"),
+            ReadBindings({TEXT("W=C"),TEXT("A=C")},EKeySource::Stock,Keys));
+        TestFalse(TEXT("Reject collisions between original actions"),
+            ReadBindings({TEXT("W=D")},EKeySource::Stock,Keys));
+        TestTrue(TEXT("No partial changes on failure"),Keys.Num()==3 && Mapped(EKeys::Q,EKeys::V));
+        TestTrue(TEXT("Inherit two chains from the orbit profile"),
+            ReadBindings({TEXT("W=D"),TEXT("D=C"),TEXT("LeftAlt=F")},EKeySource::Gaze,Keys) &&
+            Keys.Num()==5 && Mapped(EKeys::W,EKeys::C) && Mapped(EKeys::LeftAlt,EKeys::F) &&
+            Mapped(EKeys::F,EKeys::LeftAlt) && Mapped(EKeys::D,EKeys::W) && Mapped(EKeys::C,EKeys::D));
+        TestTrue(TEXT("Keep the original shutter on I and move histogram to the vacated button"),
+            ReadBindings({TEXT("LeftMouseButton=I")},EKeySource::FieldV1,Keys) &&
+            Keys.Num()==2 && Mapped(EKeys::I,EKeys::LeftMouseButton) && Mapped(EKeys::LeftMouseButton,EKeys::I));
+        TestTrue(TEXT("Review and histogram swap survives reload"),
+            ReadBindings({TEXT("I=PageUp"),TEXT("PageUp=I")},EKeySource::Current,Keys) &&
+            Keys.Num()==2 && Mapped(EKeys::PageUp,EKeys::I) && Mapped(EKeys::I,EKeys::PageUp));
+    }
     return true;
 }
 #endif

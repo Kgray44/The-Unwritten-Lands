@@ -20,7 +20,10 @@ BUILD = (
     r"GROVE SM_BoulderFit count=3000 placement_ms="+TWO+" register_ms="+TWO,
     f"ISLAND digest={DIGEST} vertices=66049 sample_ms={TWO} collision_ms={TWO} total_ms={TWO}",
 )
-TAG = re.compile(r"GENESIS_(?:"+"|".join(sorted({s.split()[0] for s in BUILD})) + r")\b", re.I)
+ROCK = ("CHANNEL_ROCK x=1.357278255339 y=-18.702580890617 u=-0.983179303915 "
+        "v=0.182642975101 a=0.737718562239 b=0.647363395809 top=8.888827049704")
+WATERLINE = (BUILD[0], re.escape(ROCK), *BUILD[1:])
+TAG = re.compile(r"GENESIS_(?:CHANNEL_ROCK|"+"|".join(sorted({s.split()[0] for s in BUILD})) + r")\b", re.I)
 GROVE = "terrain=IslandGround grove=[('SM_BoulderFit', 1784), ('SM_BoulderFit', 3000), ('SM_FirNanite', 7666)]"
 
 
@@ -49,18 +52,23 @@ def paired(text):
     before, after = text.split("GENESIS_PAIR joined ")
     require(after.splitlines()[0].endswith(GROVE) and not TAG.search(after))
     require(not re.search(r"GENESIS_(?:RILL|FLOW_AUDIT|OUTLET_GRID)\b|Tracing Screenshot", text))
+    rocks = len(re.findall(r"GENESIS_CHANNEL_ROCK", text, re.I))
+    require(rocks in (0, 3))
+    build = WATERLINE if rocks else BUILD
     records = []
     for line in before.splitlines():
         tag = TAG.search(line)
         if tag:
             frame = re.match(r"^\[[\d.:-]+\]\[ *(\d{1,3})\]", line)
             require(frame and not TAG.search(line, tag.end()))
+            if tag[0].upper() == "GENESIS_CHANNEL_ROCK":
+                require(line[frame.end():tag.start()] == "LogTemp: Display: ")
             records.append((int(frame[1]), line[tag.start():].strip()))
-            require(len(records) <= 3*len(BUILD))
-    require(len(records) == 3*len(BUILD))
-    for offset in range(0, len(records), len(BUILD)):
+            require(len(records) <= 3*len(build))
+    require(len(records) == 3*len(build))
+    for offset in range(0, len(records), len(build)):
         times = []
-        for i, pattern in enumerate(BUILD):
+        for i, pattern in enumerate(build):
             frame, line = records[offset+i]
             match = re.fullmatch("GENESIS_"+pattern, line)
             require(frame == records[offset][0] and match)
@@ -77,4 +85,4 @@ def paired(text):
     require(wet > 0 and dry > 0 and wet+dry == 48)
     require(before.rindex("GENESIS_ISLAND ") < swash.start() <
             before.index("GENESIS_CREEK_PAIR PASS nodes=151 midpoints=132\n") < before.index("GENESIS_BANK_PAIR PASS"))
-    return dict(arm="windward_v7_observer", builds_checked=3)
+    return dict(arm="windward_v7_observer", builds_checked=3, rock_records=rocks)

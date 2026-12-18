@@ -58,6 +58,28 @@ inline double Whitewater(double energy,double gain)
 struct ChannelRock
 {
     double X,Y,U,V,A,B,Top;
+    // The grid stores already-diverted velocities. Linear interpolation can
+    // put a small normal component back across the curved waterline. Remove
+    // only that component from a surface tracer within half a cell.
+    template<class Slip>
+    bool Waterline(double x,double y,double level,double pitch,Slip slip) const
+    {
+        if (level>Top) return true;
+        const double dx=x-X,dy=y-Y;
+        const double a=(dx*U+dy*V)/A,b=(dy*U-dx*V)/B;
+        const double rr=a*a+b*b;
+        if (rr<1.) return false;
+        const double width=std::min(.5*pitch,.4*std::min(A,B));
+        const double limit=1.+width/std::min(A,B);
+        if (rr>=limit*limit) return true;
+        const double rx=U*a/A-V*b/B,ry=V*a/A+U*b/B;
+        const double length=std::sqrt(rx*rx+ry*ry);
+        // Distance to the tangent plane at the radial intersection.
+        const double gap=(rr-std::sqrt(rr))/length;
+        if (gap<width) slip(rx/length,ry/length,1.-Ramp(0.,width,gap));
+        return true;
+    }
+
     void Divert(double x,double y,double level,double& vx,double& vy,double& eddy,
                 RockStrike* strike=nullptr,int index=0) const
     {

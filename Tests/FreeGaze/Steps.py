@@ -1,0 +1,122 @@
+"""Matched first-person trial in fitted Windward. No saved settings or pawn edits."""
+import math
+import time
+import traceback
+import unreal as u
+from GenesisPlayer import player_launched
+
+args = set(u.SystemLibrary.get_command_line().split())
+assert {"-FreeGaze", "-GazeProbe", "-GazeSteps", "-WaymarkTest", "-unattended",
+        "-Deterministic", "-benchmark", "-fps=60"} <= args
+assert not args & {"-ExplorerCourse", "-Embodiment", "-WayfinderReview", "-StockCamera"}
+mode = "steady" if "-GazeStill" in args else "natural"
+film = "-GazeFilm" in args
+editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
+level = u.get_editor_subsystem(u.LevelEditorSubsystem)
+gs = u.GameplayStatics
+done, walker = False, None
+frame = -32
+last_time = None
+deadline = time.monotonic()+210
+shots = 0
+
+
+def finish(state):
+    global done, deadline
+    done = True
+    u.log(f"GAZE_STEPS {state} mode={mode} frames={frame} shots={shots}")
+    deadline = time.monotonic()+8
+    if level.is_in_play_in_editor():
+        level.editor_request_end_play()
+
+
+def ease(t):
+    t = max(0., min(1., t))
+    return t*t*(3.-2.*t)
+
+
+def tick(dt):
+    global frame, walker, shots, turn_start, last_time
+    if done:
+        if not level.is_in_play_in_editor() or time.monotonic() >= deadline:
+            u.unregister_slate_post_tick_callback(handle)
+            u.SystemLibrary.quit_editor()
+        return
+    try:
+        if player_launched():
+            finish("DEFER")
+            return
+        assert time.monotonic() < deadline
+        world = editor.get_game_world()
+        if not world or gs.get_time_seconds(world)<1.:
+            return
+        # Slate can tick more than once while the world is paused for
+        # streaming. Do not advance inputs or capture duplicate poses.
+        now = gs.get_time_seconds(world)
+        if now==last_time:
+            return
+        if last_time is not None:
+            assert abs(now-last_time-1./60.)<.0002
+        last_time = now
+        pawn = gs.get_player_character(world,0)
+        if not walker:
+            if not pawn or not pawn.character_movement.is_moving_on_ground():
+                return
+            walker = pawn
+        pc = pawn.get_controller()
+        cam = gs.get_player_camera_manager(world,0)
+        assert pawn==walker and pc and pc.get_view_target()==pawn
+        def cmd(message):
+            u.SystemLibrary.execute_console_command(world,message,pc)
+        if frame==-32:
+            cmd("FreeGaze.Check "+mode)
+            pc.set_control_rotation(u.Rotator(yaw=0.,pitch=-6.))
+            pc.get_hud().set_editor_property("show_hud",False)
+            pc.toggle_view()
+        if frame==720:
+            assert shots==(600 if film else 0)
+            finish("PASS")
+            return
+        if frame>=0:
+            pos = pawn.get_actor_location()
+            delta = cam.get_camera_location()-pos
+            aim = cam.get_camera_rotation()
+            speed = pawn.get_velocity()
+            gear = pawn.get_component_by_class(u.ExplorerGear)
+            assert gear and gear.near_body and pawn.mesh.get_editor_property("owner_no_see")
+            assert abs(aim.roll)<.01 and abs(cam.get_fov_angle()-90.)<.01
+            assert math.isfinite(delta.length())
+            bones = [pawn.mesh.get_socket_location(name).z-pos.z
+                     for name in ("pelvis","foot_l","foot_r")]
+            u.log(f"GAZE_STEP {frame} "+ " ".join(f"{v:.5f}" for v in (
+                pos.x,pos.y,pos.z,speed.x,speed.y,speed.z,
+                float(pawn.character_movement.is_moving_on_ground()),
+                aim.pitch,aim.yaw,aim.roll,cam.get_fov_angle(),delta.x,delta.y,delta.z,
+                pawn.get_actor_rotation().yaw,gs.get_time_seconds(world),*bones)))
+            if film and 120<=frame<720:
+                cmd("Shot")
+                shots+=1
+            # Begin at rest. Look down at the boots, lift to the horizon,
+            # sprint, land, brake, sidestep, then turn using real input routing.
+            if frame in (160,340,400,405,414,484,486,535,610,636,662):
+                key = {160:"+W",340:"+LeftShift",400:"+SpaceBar",405:"+SpaceBar 0",
+                       414:"-SpaceBar",484:"-W",486:"-LeftShift",535:"+D",610:"-D",
+                       636:"+MouseX 5",662:"-MouseX"}[frame]
+                cmd("Input."+key[0]+"key "+key[1:])
+            if frame==670:
+                turn_start=aim.yaw
+            if 670<=frame<=715:
+                # A second turn over the shoulder line at boot pitch.
+                pc.set_control_rotation(u.Rotator(yaw=turn_start-90.*ease((frame-688)/26.),
+                    pitch=-6.-69.*ease((frame-670)/17.)))
+            if 221<=frame<=336:
+                down = ease((frame-221)/38.)-ease((frame-298)/38.)
+                pc.set_control_rotation(u.Rotator(yaw=0.,pitch=-6.-69.*down))
+        frame+=1
+    except Exception:
+        u.log_error(traceback.format_exc())
+        finish("FAIL")
+
+
+handle = u.register_slate_post_tick_callback(tick)
+level.editor_request_begin_play()

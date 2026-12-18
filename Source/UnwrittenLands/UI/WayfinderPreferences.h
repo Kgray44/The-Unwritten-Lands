@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/LocalPlayerSubsystem.h"
+#include "../Camera/GazeOptions.h"
 #include "WayfinderPreferences.generated.h"
 
 enum class EWayfinderMode : uint8 { Immersive, Explorer, Expedition };
@@ -28,6 +29,8 @@ struct FWayfinderOptions
     bool InvertMouse = false;
     bool InvertStick = false;
     int32 Distance = 100;
+    FreeGaze::FCameraOptions Gaze;
+    static bool GazeTrial();
     static bool Decode(const FString& Text, FWayfinderOptions& Out);
     FString Encode() const;
 };
@@ -45,6 +48,7 @@ public:
     void ReleaseAudio();
     TSet<FName> Trimmed;
     FWayfinderOptions Options;
+    uint64 CameraRevision = 0;
     bool CanWrite = true;
     bool ShowFPS = false;
     bool ToggleFPS();

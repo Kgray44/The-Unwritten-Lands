@@ -2,6 +2,8 @@
 
 python -B -m Tools.Performance.Perception.TurnReceipt LOG LEASE --revision PRIMARY_SHA
 Use --legacy5 only with the historical map and an explicit -TurnLegacy5 launch.
+Use --lens only with the matching current-map lens diagnostic. Bounds do not prove visibility.
+Add --track for a -TurnLens -TurnTrack replay. No prediction runs inside Unreal.
 No raw log lines, process IDs, hashes, file paths or command lines are emitted.
 """
 import argparse
@@ -35,7 +37,9 @@ def released(record, revision):
     return token
 
 
-def session(text, version):
+def session(text, version, lens=False, track=False):
+    require(type(track) is bool and (not track or lens))
+    require(type(lens) is bool and version in DIGESTS and not (version == 5 and lens))
     require(len(text) <= LIMIT and "\x00" not in text and not re.search(
         r"Traceback \(most recent|: (?:Error|Fatal):|Ensure condition failed|GENESIS_REVIEW YIELD|"
         r"GENESIS_\w+ (?:FAIL|DEFER|YIELD)|Capture started\. CSV ID:|Screenshot saved|GENESIS_PAIR ", text, re.I))
@@ -47,7 +51,7 @@ def session(text, version):
         return i
 
     command = one("LogInit: Command Line: ")
-    require(T.profile(lines[command].split("LogInit: Command Line: ", 1)[1]) == version)
+    require(T.settings(lines[command].split("LogInit: Command Line: ", 1)[1]) == (version, lens, track))
     create = one("LogPlayLevel: Creating play world package:")
     world = one("LogWorld: Bringing World ")
     start = one("PIE: Play in editor total start time ")
@@ -60,8 +64,15 @@ def session(text, version):
     game, = (i for i in range(create, close) if "GENESIS_ISLAND " in lines[i])
     require(world < game < start and
             f"LogTemp: Display: GENESIS_ISLAND digest={DIGESTS[version]} vertices=66049 " in lines[game])
-    events = []
+    events, chunks = [], []
     for i, line in enumerate(lines):
+        if "GENESIS_TURN_PATH" in line:
+            require(track and start < i < end and len(line) <= 1900 and len(chunks) < 256
+                    and len(events) == 6 and events[-1][0] == "RESULT")
+            row = ROW.fullmatch(line)
+            require(row and row[2] == "LogPython" and row[3].startswith("TURN_PATH ["))
+            chunks.append(row[3].removeprefix("TURN_PATH "))
+            continue
         if T.PREFIX not in line:
             continue
         require(len(line) <= 2048 and len(events) < 8)
@@ -78,13 +89,82 @@ def session(text, version):
             require(type(data) is dict)
             events.append((tag, data))
     require([tag for tag, _ in events] == ["START", "LEG", "LEG", "LEG", "LEG", "RESULT", "RELEASE", "PASS"])
-    return [data for _, data in events[:-1]]
+    require(all(("lens" in data) == (lens and tag == "RESULT") for tag, data in events[:-1]))
+    require(all(("path_sha256" in data) == (track and tag == "RESULT") for tag, data in events[:-1]))
+    samples = []
+    if track:
+        require(chunks and sum(map(len,chunks)) <= 193*1024 and all(s.isascii() for s in chunks)
+                and T.path_digest(chunks) == events[5][1].pop("path_sha256"))
+        for chunk in chunks:
+            group = json.loads(chunk, object_pairs_hook=T.unique)
+            require(type(group) is list and 0 < len(group) <= T.TOTAL+1-len(samples))
+            samples.extend(group)
+        require(len(samples) == T.TOTAL+1)
+    return [data for _, data in events[:-1]], samples
 
 
-def parse(text, record, revision, legacy5=False):
+def check_lens(data, r, legs):
+    require(type(data) is dict and set(data) == set(
+        "width height pad_cm potential outside unknown total_ns p95_ns max_ns cuts".split()))
+    require(all(type(data[k]) is int and 1 <= data[k] <= 32768 for k in ("width", "height"))
+            and number(data["pad_cm"]) and 43 <= data["pad_cm"] <= 150)
+    n = r["samples"]
+    total, p95, maximum = (data[k] for k in ("total_ns", "p95_ns", "max_ns"))
+    require(all(type(t) is int and t > 0 for t in (total, p95, maximum)) and p95 <= maximum <= total <= 120_000_000_000)
+    # One-based nearest rank 1369 of 1441. Include the observed maximum
+    # and at least one nanosecond for every measurement below the rank.
+    rank = (95*n+99)//100
+    require(rank-1+(n-rank)*p95+maximum <= total <= rank*p95+(n-rank)*maximum)
+
+    def populated(batches, plants):
+        require(0 <= batches <= plants <= batches*r["max_plants"])
+        return batches, plants
+
+    def pair(value):
+        require(type(value) is list and len(value) == 2 and all(type(v) is int for v in value))
+        return populated(*value)
+
+    def subtract(whole, part):
+        # A residual with plants but no batches, or too few plants for its
+        # remaining populated batches, is just as impossible as an overrun.
+        return populated(whole[0]-part[0], whole[1]-part[1])
+
+    potential, outside, unknown = (pair(data[k]) for k in ("potential", "outside", "unknown"))
+    require(potential[0]+outside[0] == r["valid_bounds"] and unknown[0] == r["unknown_bounds"])
+    cuts = data["cuts"]
+    require(type(cuts) is list and len(cuts) == 3)
+    fixed = r["initial"]+sum(leg["batches"] for leg in legs)
+    new = lost = other = 0
+    for i, cut in enumerate(cuts, 1):
+        require(type(cut) is dict and set(cut) == {"tick", "live", "retained", "potential", "revealed", "arrived"})
+        tick, live, retained = (cut[k] for k in ("tick", "live", "retained"))
+        prior = legs[i-1]["batches"]
+        require(all(type(v) is int for v in (tick, live, retained))
+                and tick == i*T.LEG+1+(T.LEG-legs[i]["aligned"])
+                and 1 <= live <= r["peak"] and 0 <= retained <= min(live, prior))
+        now, revealed, arrived = (pair(cut[k]) for k in ("potential", "revealed", "arrived"))
+        continuing = subtract(now, arrived)
+        require(continuing[0] <= retained and arrived[0] <= live-retained)
+        subtract(continuing, revealed)
+        potential = subtract(potential, now)
+        outside = subtract(outside, revealed)
+        fixed += live
+        new += live-retained
+        lost += prior-retained
+        other += live-now[0]
+    # Each cut is distinct from the preceding leg endpoint. Its live
+    # non-candidates cannot consume that endpoint's already revealed batches.
+    remaining = n-1-len(legs)-len(cuts)
+    require(fixed+remaining <= r["valid_bounds"]+r["unknown_bounds"] <= fixed+remaining*r["peak"]
+            and new <= r["added"]+r["replaced"] and lost <= r["removed"]+r["replaced"]
+            and other <= outside[0]+unknown[0])
+
+
+def parse(text, record, revision, legacy5=False, lens=False, track=False):
     token = released(record, revision)
     version = 5 if legacy5 else T.RECIPE[1]
-    start, *legs, result, release = session(text, version)
+    events, samples = session(text, version, lens, track)
+    start, *legs, result, release = events
     initial = start["batches"]
     require(type(initial) is int and 1 <= initial <= 192)
     require(start == dict(version=version, hz=60, legs=4, ticks_per_leg=T.LEG, range_m=48,
@@ -108,7 +188,9 @@ def parse(text, record, revision, legacy5=False):
                 and leg["max_gap_cm"] >= 0 and 1 <= leg["batches"] <= 192
                 and returns <= leg["returns"] == leg["exact"])
         prior, returns = leg["x_cm"], leg["returns"]
-    r = result
+    r = result.copy()
+    if lens:
+        diagnostic = r.pop("lens")
     require(set(r) == set("samples initial final peak max_plants distinct added removed replaced returns "
                           "exact changed return_plants valid_bounds unknown_bounds".split())
             and all(type(v) is int and 0 <= v <= 1_000_000_000 for v in r.values()))
@@ -120,11 +202,18 @@ def parse(text, record, revision, legacy5=False):
             and returns <= r["return_plants"] <= returns*r["max_plants"]
             and r["samples"] <= r["valid_bounds"]+r["unknown_bounds"] <= r["samples"]*r["peak"]
             and r["added"]+r["replaced"] <= r["peak"]*T.TOTAL)
-    return {"version": version, "hz": 60, "legs": legs, "release_ticks": release["ticks"],
-            "populated_batches": r, "visibility": None, "pre_submission_equality": None}
+    parsed = {"version": version, "hz": 60, "legs": legs, "release_ticks": release["ticks"],
+              "populated_batches": r, "visibility": None, "pre_submission_equality": None}
+    if lens:
+        check_lens(diagnostic, r, legs)
+        parsed["lens"] = diagnostic
+        if track:
+            from .TurnForecast import evaluate
+            parsed["forecast"] = evaluate(samples, r, legs, diagnostic["cuts"])
+    return parsed
 
 
-def read(log, lease, revision, legacy5=False):
+def read(log, lease, revision, legacy5=False, lens=False, track=False):
     with lease.open("rb") as stream:
         raw = stream.read(4097)
     require(len(raw) <= 4096)
@@ -132,7 +221,7 @@ def read(log, lease, revision, legacy5=False):
     with log.open("rb") as stream:
         data = stream.read(LIMIT+1)
     require(len(data) <= LIMIT)
-    return parse(data.decode("utf-8-sig"), record, revision, legacy5)
+    return parse(data.decode("utf-8-sig"), record, revision, legacy5, lens, track)
 
 
 def main():
@@ -140,10 +229,16 @@ def main():
     parser.add_argument("log", type=Path)
     parser.add_argument("lease", type=Path)
     parser.add_argument("--revision", required=True)
-    parser.add_argument("--legacy5", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--legacy5", action="store_true")
+    mode.add_argument("--lens", action="store_true")
+    parser.add_argument("--track", action="store_true", help="replay populated arrivals from -TurnTrack")
     args = parser.parse_args()
+    if args.track and not args.lens:
+        parser.error("--track requires --lens")
     try:
-        print(json.dumps(read(args.log, args.lease, args.revision, args.legacy5), allow_nan=False, sort_keys=True))
+        print(json.dumps(read(args.log, args.lease, args.revision, args.legacy5, args.lens, args.track),
+                         allow_nan=False, sort_keys=True))
         return 0
     except (OSError, ValueError, KeyError, TypeError, RecursionError):
         print("Rejected TurnSurvey evidence", file=sys.stderr)

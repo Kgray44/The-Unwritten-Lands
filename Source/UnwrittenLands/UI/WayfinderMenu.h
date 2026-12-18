@@ -95,6 +95,8 @@ private:
     EWayfinderVisit Travel = EWayfinderVisit::Latest;
     FTSTicker::FDelegateHandle RequestTimer;
     int32 HomeRow = 0;
+    int32 GazePage = 0;
+    int32 CameraRow = 0, ResponseRow = 0;
     FWayfinderOptions Draft;
     void Settings();
     void OptionsPage();

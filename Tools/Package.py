@@ -85,6 +85,25 @@ def playing(*, review_pid=None):
     for p in psutil.process_iter(["name"]):
         name = (p.info["name"] or "").lower()
         if re.fullmatch(r"(unwrittenlands|unrealgame)(-win64-\w+)?\.exe", name):
+            if review_pid is not None and name == "unwrittenlands.exe":
+                try:
+                    # Only a private offscreen capture under this review's
+                    # wrapper. A normal game or second process still wins.
+                    if any(parent.pid == review_pid for parent in p.parents()):
+                        args = {s.lower() for s in p.cmdline()}
+                        if {"-unattended", "-renderoffscreen", "-savetouserdir"} <= args and any(
+                            Path(s.split("=",1)[1]).resolve().parent == (ROOT/"Tests").resolve()
+                            for s in args if s.startswith("-userdir=")
+                        ):
+                            continue
+                except psutil.NoSuchProcess:
+                    # The bootstrapper can exit while enumerating parents.
+                    # A vanished ancestor is insufficient to exempt a live game.
+                    if not p.is_running():
+                        continue
+                    return True
+                except (OSError, psutil.Error, ValueError):
+                    return True
             return True
         if name == "unrealeditor.exe":
             try:
@@ -211,9 +230,9 @@ def enqueue(summary, level, limitations):
             summary=summary,
             map=level,
             limitations=limitations,
-            controls="F10 for Settings, Keybinds and Developer. Defaults include WASD, mouse, Space, V, Shift, hold RMB to focus, H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD, O photo. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
+            controls="F10 for Settings, Keybinds and Developer. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. C equips or stows the camera, RMB raises or lowers, F focuses, LMB takes a picture. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
             engine="5.9.0-61469031",
-            dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS + LocalOutfit bindings + Wren hair",
+            dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS + LocalOutfit bindings + Wren hair + Discovery default",
             target="Win64 Development",
         )
         if PENDING.exists():
@@ -362,7 +381,7 @@ def populated_coast(data, check_stream=False):
         return False
     # All stock Windward recipes from v3 onward require a rendered stream.
     # User-generated islands may legitimately have no downhill outlet.
-    if check_stream and re.search(r"GENESIS_ISLAND digest=(?:65c76b9b|6670f321|84252641) ",data):
+    if check_stream and re.search(r"GENESIS_ISLAND digest=(?:65c76b9b|6670f321|84252641|84a44bd3) ",data):
         if not re.search(r"GENESIS_CREEK length_m=[1-9][\d.]* vertices=[1-9]\d* tris=[1-9]\d* ",data):
             return False
         if re.search(r"LogMaterial: (?:Warning|Error): .*MI?_(?:Rill|Estuary|Riverbed|Alluvium|Loam|StreamDeposits|CreekWake|CreekStreamers|CreekGlints|CreekStorm|CreekRain|CreekDrift|CreekFacets|RiverSurf|RiverOutlet|StoneDetail)",data):
@@ -411,6 +430,8 @@ def smoke(job):
     if not (
         job["map"] in data
         and "LogExit: Exiting." in data
+        and ("Discovery default" not in job.get("dependencies", "") or
+             "GENESIS_DISCOVERY gaze=active field=ready" in data)
         and ("LocalOutfit bindings" not in job.get("dependencies", "") or (
             "GENESIS_OUTFIT Wren Ridge Welt" in data and "GENESIS_OUTFIT incomplete" not in data
             and "Failed to compile Material" not in data))

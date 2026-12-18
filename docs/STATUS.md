@@ -1138,3 +1138,65 @@ Published 7d5638307b4e6aa25aa202cc854a6e7c9014de68. Latest, slot, verified and p
 Survey.cpp and --spacing passed under MSVC with assertions. See docs/research/CONFLUENCE-SURVEY.md for 2720 common sections. No solver promotion. Seven FoamCost tests passed including missing and trimmed memory readings. For GPU cost compare support/filter 0/0, 1/0 and 1/1 on matched FleckCost ford and MeasureOutlet runs. The separate target can cost memory even when the filter is off. Test still pending.
 
 For the broad bright patch compare 083-Native with -SurveyWakeGainOff on the same FootSurvey route. Only the PIE stream instance's WakeGain changes from the low to high camera events. The diagnostic passed a mock toggle and restore test. A player session deferred the live run. No changes to the published build.
+
+## 084 · Ordinary camera start
+
+Normal Win64 Development games launch both Free Gaze and Field Camera without flags. The stock rollback uses -StockCamera. Five Faces stays isolated. PIE remains opt-in. Keep the separate camera binding file with stock fallback and the ordinary quick photograph path. Draft #46 excluded.
+
+UE 5.9 editor build and 084-Camera DiscoveryRoute passed using explicit PIE switches. Two verified prints, both viewpoints and stow. Launcher fixture passed default, stock, showcase and failure cleanup. Require a flagless packaged Windward run with the local coordinator submitting its base and the Field Camera component begun before publishing. No claim of full optics, internet or physical device qualification.
+
+## 084 publication
+
+Latest, slot, verified and published receipts agree on 5af98cd07ab56e7fdf96dc9e150e4b454a6d35c4. The packaged game ran without camera switches on 84a44bd3 and logged GENESIS_DISCOVERY gaze=active field=ready on frame 2. Play.cmd, Play.ps1 and Stock Camera.cmd match the installed launcher files. Slots 081–084 retained.
+
+F084 compared both prints and grip distances against 080. Both clear the guides and character. Stow passed in the log. O084 identified a conflict when an older binding profile already uses a new camera key. The 084 importer can ignore the entire profile. Preserve the old file and resolve displaced actions on import in the next build.
+
+Confluence Survey.cpp --spacing measured each bank's fastest downstream speed. All 36 apparent changes of side had margins below one centimetre per second on both finer grids. The greatest on 1166 was about 0.9 millimetres per second. Keep the experimental fit offline.
+
+### 084 ordinary play
+
+Normal Play started slot 084 with no camera switches, digest 84a44bd3. The game recorded GENESIS_DISCOVERY gaze=active field=ready at frame 2 and FIELD_PRINT ok=1 size=2048x1280 throughVerificationMs=408.2 at frame 875. Save verification time includes asynchronous work. No player images copied or reviewed. Stow in packaged play and packaged rollback still need independent verification. The private automated walk deferred to the player's session.
+
+The review lease now distinguishes an unattended offscreen packaged test in a direct child of Tests under its own review process from a normal player launch. Any player lease or additional game still takes priority. Six lease tests and the launcher test passed.
+
+## 085 · Carry existing controls into the camera build
+
+When there is no Field Camera profile, keep inherited actions on their existing keys and move displaced camera actions to the keys left free. W=C and V=Q retain movement on C and view on Q, with W now equipping the camera. A camera-specific profile still wins. Original files stay intact. Duplicate physical keys and invalid collisions between old actions remain invalid.
+
+UE 5.9 Development editor built. Genesis.Discovery.ViewBindings passed stock inheritance, reload of expanded rows, invalid profiles and two simultaneous chains. DiscoveryRoute PIE passed the equipment swaps, restore defaults, both views, two verified 1628×1110 prints and stow. These are parser and session checks. A packaged restart with a private inherited profile still needs verification. Rollback to 084 or Stock Camera.cmd.
+
+## 085 publication and inherited controls
+
+Published 75239fd35040de8fe1865b6a4eed1fd5f1798f2d with matching latest, slot, verified and published receipts. Four retained slots 082–085. F085 matched both 084 prints, including the swapped right-click shutter. O085 confirmed the import runs on bounded profile data at startup. First private exercise 085-Carry finished all child launches but the review reported contention. Exclude that result. The monitor now confirms process exit before skipping a vanished process and still defers to a live session, including a live process with a vanished parent. All six lease tests passed.
+
+085-Inherit then passed under an uncontended lease. Tools/FreeGaze/PackagedWalk.ps1 runs in a private test root on a verified package, with W=C and V=Q in the stock profile. Enhanced Input C moved 1250 cm on both ordinary and -StockCamera launches. After restarting without camera flags, W equipped the camera, RMB raised it and LMB produced one verified 1280×720 print. Stow and Q switched to an unobstructed first-person view. Original file hash unchanged, no generated keys override. This exercises simulated input. The 156.5 ms verification time is not a frame cost or a hardware input latency measurement.
+
+## 086 · Rock contact on the ford
+
+UE 5.9 build and 086-Edge and 086-Contact surveys passed on Windward 1166 v7. Tracers now remove the interpolated normal near exposed elliptical waterlines after leg deflection. No changes to shared water queries, mesh topology or world identity. The earlier 086-Rim run passed the native route but its ambient diagnostic missed the turn as changes to tracer lifetime moved the event by 0.2667 s. Use tracer 87's same ages 4.0167 to 4.2500 s instead of absolute world time. All fourteen 60 Hz steps remain mandatory. Rechecked 083. Six analysis tests passed, including shifted clocks and incorrect ages.
+
+086-Edge had 7915 near-rim samples, 13128 intervals following local velocity and 0.00044 cm error over the selected turn. See docs/research/CONFLUENCE-SURVEY.md for the measured rock, remaining 21.36% worst section flux error and standalone results. MSVC Obstacle passed 360 angles, submerged clearance and eight fits. Revert the tracer projection or use -FleckOriginalRim in PIE for original motion.
+
+086-Contact temporarily set WakeGain to zero for three side frames only. Traces matched 086-Edge exactly across 328804 queries in 3811 batches. Only 13 of 12500 pixels initially at or above 210 remained that bright near the boot. Do not turn off all wake foam. Next evaluate a partial reduction with the same filtered shadows and lens.
+
+086 published at 344da56 with slots 083–086. F086 kept the curl around the rock and requested a partial contact trial. O086 counted 7915 of 328804 probes at the rim (2.41%, six per frame at most), with no additional velocity queries. No frame-cost claim.
+
+087-Partial on the 086 material lowered WakeGain from .67 to .3125 for the three matched stationary side views only. 2588 of the original 12500 bright pixels remained above threshold. The green reflection persisted. FoamReview matched all queries against 086-Edge. The experimental section fits in Tests/Confluence remain offline pending broader evidence.
+
+## 087 · Foot contact in the ford
+
+087-Author saved only M_RiverOutlet in UE 5.9. 087-Wade reloaded the asset and passed the normal Windward contact survey with no gain switches. River foam on each leg eases from 46.64% of the original contribution at or below 0.55 m/s of relative slip to full at 1.65 m/s. The turn reached 4.089 m/s. No change to displacement, normal relief, coastal water, saved settings or tracer motion.
+
+WaterEdges retained 2612 of 12500 side samples with luminance at least 210 on three aligned frames versus 086-Edge. Boulder mean absolute difference 0.37 on the 0–255 scale. Pale green reflections remain. FoamReview matched 328804 queries in 3811 batches with peak integrated errors 0.00135 cm over 492 leg intervals and 0.00044 cm on tracer 87. Four RiverMouth tests passed. Compare frames 5699–5702 with 5657–5660. Use 086 for rollback. The partial gain diagnostic is relative to the installed master, so repeat the original .3125 trial on 086 only.
+
+087 published at 0bbe7acd230b6ebee1d611a84dd7358c0b4f523c. Slot, latest, published and verified agree. 084–087 retained. 087-Smoke logged Windward 84a44bd3 with 238.48 m of creek, 80321 vertices, 30012 triangles, active Free Gaze and Field Camera ready at frame 2. The worker running 087 used the earlier list of known stream worlds. A post-run check added the missing Windward digest. Replayed all four real logs and verified missing stream and material error cases were rejected. Subsequent workers use the expanded check.
+
+F087 retained the boot treatment and proposed isolating leg normal changes in a controlled pass to identify the remaining green reflection. O087 found no new samples or uploads, with GPU cost unmeasured. Kept the grid correction offline after the five dry and rainy rock comparisons in docs/research/CONFLUENCE-SURVEY.md. Fit 3 reduced visible cross-section errors but raised the discarded interior contribution in three cases.
+
+## 088 · Free Gaze and Field Camera reworks
+
+Combined #46 eb68e79 and #47 3b2d199 (f9d8bf9 adds only handoff notes) with review and histogram mapped through Settings → Keybinds. Keys-*-FieldCamera2.ini falls back to the earlier camera, gaze or stock files. Wayfinder v7 reads earlier settings and keeps v5 intact. Normal Development launch enables both. Stock Camera.cmd and 087 remain fallback routes.
+
+UE 5.9 Development Editor passed. 088-Joint on Windward verified seven 1628×1110 photographs including first person. Finger joints at least 2.473 cm clear of the front glass. 99 mm manual 3.672 m → autofocus 102.218 m → 3.266 m → 102.218 m. Gradient .007002 → .029437 at the distant trees. See 05739–05756. No sleeve in the wide captures. 088-Settings passed ViewBindings and LocalPreferences including a previous shutter on I. 088-Motion passed frame 913, two landings, 81 reduced motion samples with no measured drift, sprint 113.955° to test finder 42°. 28 Free Gaze and five Field Camera Python tests passed. Combined remote play, continuous subject tracking in varied lighting and hardware controllers remain unverified.
+
+088-Flat removed the leg slope contribution in memory only. 328804 probes match 087. The green shape across the boot remained (5700 vs 5714 and 5702 vs 5716), so retain the current normals. Next isolate the reflection and directional light separately.
