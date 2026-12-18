@@ -841,6 +841,7 @@ def route(world,pc,pawn,kit):
         yield from shot()
         yield .75
         start_world = gs.get_time_seconds(world)
+        tick.creek = []
         yield from expose()
         until = time.monotonic()+19.
         while kit.camera_phase()==6 and time.monotonic()<until:
@@ -848,6 +849,16 @@ def route(world,pc,pawn,kit):
         check(4,True)
         elapsed = gs.get_time_seconds(world)-start_world
         assert elapsed>=10. and kit.verified_prints==2
+        # Slate post-tick intervals through verification include editor and
+        # automation overhead. Compare only matched private PIE routes.
+        times = tick.creek
+        del tick.creek
+        gaps = sorted(1000.*(b-a) for a,b in zip(times,times[1:]))
+        assert gaps and len(gaps)<8191
+        def quantile(q):
+            return gaps[math.ceil(len(gaps)*q)-1]
+        u.log(f"FIELD_CADENCE ticks={len(gaps)} p50={quantile(.5):.3f} p95={quantile(.95):.3f} "
+              f"p99={quantile(.99):.3f} worst={gaps[-1]:.3f} over33={sum(g>1000./30 for g in gaps)}")
         yield .75
         yield from shot()
         yield from tap("C")
@@ -1389,6 +1400,8 @@ def tick(dt):
             start = route(world,pawn.get_controller(),pawn,kit)
         kit = pawn.get_component_by_class(u.FieldCamera)
         state = kit.camera_phase()
+        if hasattr(tick,"creek") and len(tick.creek)<8192:
+            tick.creek.append(time.perf_counter())
         if getattr(tick,"phase",-1)!=state:
             tick.phase = state
             u.log(f"FIELD_STATE phase={state} step={step} held={bool(kit.prop)}")

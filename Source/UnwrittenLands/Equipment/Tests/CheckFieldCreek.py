@@ -37,6 +37,17 @@ def transfers(text, count, pixels):
     return issue/count,mapping,sample,delivery
 
 
+def cadence(text):
+    if "FIELD_CADENCE" not in text and "-FieldReadback" not in text:
+        return
+    result, = re.findall(r"FIELD_CADENCE ticks=(\d+) p50=([\d.]+) p95=([\d.]+) p99=([\d.]+) "
+                         r"worst=([\d.]+) over33=(\d+)",text)
+    n,median,p95,p99,worst,slow = map(float,result)
+    assert 0.<n<8191 and 0.<median<=p95<=p99<=worst and 0.<=slow<=n
+    assert (worst<=33.334 or slow>0) and (worst>=33.333 or slow==0)
+    return int(n),median,p95,p99,worst,slow/n
+
+
 def audit(text, folder):
     if re.search(r"FIELD_WALK (FAIL|DEFER)|Fatal error|Assertion failed|Ensure condition failed|Unhandled Exception",text):
         raise ValueError("Unclean editor exit")
@@ -60,6 +71,9 @@ def audit(text, folder):
         assert stats(file)==tuple(map(int,counts))
         assert int(memory)==int(w)*int(h)*16
     assert len({digest(path) for path in paths})==3 and len({r[1:3] for r in traces})==1
+    intervals = cadence(text)
+    if intervals:
+        print("PIE Slate ticks, p50, p95, p99, max ms and fraction over 1/30 s",intervals)
     transfer = transfers(text,int(count),int(memory)//16)
     if transfer:
         print("PASS exact reference, movement cancellation, transfer counts and staging estimate")

@@ -1,6 +1,6 @@
 """Synthetic receipts for the creek checker only. Never game evidence."""
 import unittest
-from CheckFieldCreek import transfers
+from CheckFieldCreek import transfers, cadence
 
 
 class TestCreek(unittest.TestCase):
@@ -17,6 +17,13 @@ FIELD_DEVELOP worker=1 ok=1
 Tracing Screenshot
 FIELD_RESTORED creek
 FIELD_WALK distance=155.5"""
+
+    def test_slate_ticks(self):
+        row = "-FieldReadback FIELD_CADENCE ticks=500 p50=15.3 p95=18 p99=30 worst=39 over33=3"
+        self.assertEqual(cadence(row),(500,15.3,18,30,39,.006))
+        for bad in ("-FieldReadback",row.replace("over33=3","over33=0"),row.replace("p95=18","p95=37")):
+            with self.assertRaises((ValueError,AssertionError)):
+                cadence(bad)
 
     def test_single_staging_image(self):
         self.assertEqual(transfers(self.receipt,110,557700),(.01,1.345,2.023,57.645))
