@@ -1,0 +1,82 @@
+#include "Strand.h"
+#include <cassert>
+#include <cstdio>
+#include <limits>
+#include <cstdlib>
+#include <vector>
+
+static void Survey(const Coast::Field& f)
+{
+    const double pitch=f.Radius/128.;
+    std::vector<double> z(257*257);
+    for (int y=0;y<=256;++y)
+    for (int x=0;x<=256;++x)
+        z[x+y*257]=Coast::TerrainHeight(f,7,(x-128)*pitch,(y-128)*pitch);
+    unsigned hash=Coast::Scramble(f.Seed^7u);
+    for (double h:z)
+        hash=Coast::Scramble(hash^unsigned(int(std::lround(h*100.))));
+    int calls=0;
+    auto bed=[&](double x,double y)
+    {
+        ++calls;
+        x=x/pitch+128.; y=y/pitch+128.;
+        if (!(x>=0 && y>=0 && x<256 && y<256)) return -100.;
+        const int k=int(x)+int(y)*257;
+        const double u=x-int(x),v=y-int(y);
+        return u+v<=1. ? z[k]*(1.-u-v)+z[k+1]*u+z[k+257]*v :
+            z[k+258]*(u+v-1.)+z[k+1]*(1.-v)+z[k+257]*(1.-u);
+    };
+    int wood=0,stones=0,near=0,pairs=0;
+    std::array<std::array<Mosaic::Deposit,4>,384> sampled{};
+    for (int i=0;i<384;++i)
+    {
+        const auto group=Mosaic::Drift(f,i,bed);
+        sampled[i]=group;
+        bool wrack=false,shale=false;
+        for (const auto& p:group)
+        {
+            if (!p.Scale) continue;
+            assert(p.Scale>=.61 && p.Scale<=1.26);
+            assert(Coast::PathCover(p.X,p.Y)>=.87);
+            assert(p.Z>.12 && p.Z<1.76);
+            if (p.Wood)
+            {
+                assert(!wrack && p.Z>=.56 && Coast::LandformAt(f,p.X,p.Y,p.Z).Sand>=.51);
+                ++wood; wrack=true;
+            }
+            else {assert(p.Z<=1.13); ++stones; shale=true;}
+            if (p.X>0. && std::abs(p.Y)<14.) ++near;
+        }
+        if (wrack && shale) ++pairs;
+    }
+    assert(wood>0 && wood<=384 && stones>0 && stones<=1152 && calls<=135000);
+    std::printf("grid=%08x radius=%.0f wood=%d shingle=%d near=%d pairs=%d queries=%d\n",
+        hash,f.Radius,wood,stones,near,pairs,calls);
+    for (int k=0;k<384;++k)
+    {
+        const int i=(k*149)%384;
+        assert(Mosaic::Drift(f,i,bed)==sampled[i]);
+    }
+}
+
+int main(int argc,char** argv)
+{
+    if (argc==2)
+    {
+        Survey(Coast::Field{unsigned(std::strtoul(argv[1],nullptr,10)),512.,84.});
+        return 0;
+    }
+    Coast::Field f{31u,512.,84.};
+    const auto plane=[](double x,double){return 1.-.09*(x-100.);};
+    const auto step=[](double x,double y){return 1.-.09*(x-100.)+(y>10.46 ? .09 : 0.);};
+    const auto invalid=[](double,double){return std::numeric_limits<double>::quiet_NaN();};
+    assert(Mosaic::Rest(f,1,0,100.,10.,true,plane).Scale);
+    assert(!Mosaic::Rest(f,1,0,100.,10.,true,step).Scale);
+    assert(!Mosaic::Rest(f,1,0,100.,10.,true,invalid).Scale);
+    assert(!Mosaic::Rest(f,1,0,100.,.1,true,plane).Scale);
+    for (const auto& site:Mosaic::Drift(f,1,invalid)) assert(!site.Scale);
+    for (const auto& site:Mosaic::Drift(f,384,plane)) assert(!site.Scale);
+    for (const auto& field:{f,Coast::Field{451u,512.,84.},Coast::Field{992u,256.,65.},
+            Coast::Field{1901u,1024.,110.},Coast::Field{71u,512.,84.}})
+        Survey(field);
+}

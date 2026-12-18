@@ -1,0 +1,1117 @@
+#include "LivingLandscape.h"
+#include "ReefSites.h"
+#include "Riffle.h"
+#include "Valley.h"
+#include "Scarp.h"
+#include "Strand.h"
+#include "RootedPatch.h"
+#include "LandscapeWalk.h"
+#include "../Hydrology/WaterQuery.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Components/LocalFogVolumeComponent.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StreamableManager.h"
+#include "EngineUtils.h"
+#include "GameFramework/GameStateBase.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#if WITH_EDITOR
+#include "MaterialShared.h"
+#include "SceneInterface.h"
+#endif
+#include "Misc/CommandLine.h"
+#include "Misc/Crc.h"
+#include "Misc/Parse.h"
+
+namespace Living
+{
+using Batch=UHierarchicalInstancedStaticMeshComponent;
+constexpr int Trees=5, Floor=Trees, Arch=Floor+int(Mosaic::Herb::Count);
+constexpr int Stack=Arch+1, Wrack=Stack+1, Scarp=Wrack+1, Total=Scarp+1;
+constexpr const TCHAR* Names[]={TEXT("Fir"), TEXT("Pine"), TEXT("Birch"), TEXT("Alder"), TEXT("Snag"),
+    TEXT("Fern"),TEXT("Sorrel"),TEXT("Fungi"),TEXT("Moss"),TEXT("Litter"),TEXT("Deadfall"),
+    TEXT("Bilberry"),TEXT("Sapling"),TEXT("Yarrow"),TEXT("Fireweed"),TEXT("Oat"),TEXT("Fescue"),
+    TEXT("Sedge"),TEXT("Reed"),TEXT("Lyme"),TEXT("Shale"),TEXT("Arch"),TEXT("Stack"),TEXT("Wrack"),TEXT("Scarp")};
+static_assert(UE_ARRAY_COUNT(Names)==Total);
+FSoftObjectPath PalettePath()
+{
+    return FSoftObjectPath(TEXT("/Game/UnwrittenLands/Landscape/DA_WindwardPlanting.DA_WindwardPlanting"));
+}
+}
+
+struct FWindwardStand
+{
+    const double Began=FPlatformTime::Seconds();
+    TWeakObjectPtr<AIsland> Owner;
+    FGuid World;
+    uint32 Digest;
+    int32 Revision;
+    uint64 ArchKey=0;
+    FVector ArchCenter=FVector::ZeroVector;
+    Coast::Field Field;
+    FTransform Origin;
+    TSharedPtr<FStreamableHandle> Load;
+    FSoftObjectPath ArtPath;
+    TWeakObjectPtr<UWindwardPlanting> Palette;
+    float ClumpCover=1.f, RiverMist=1.f, LeafResponse=1.f, RainDarkening=1.f;
+
+    UStaticMesh* ArtFor(int K) const
+    {
+        if (!K) return Owner->Spruce.Get();
+        if (!Palette.IsValid()) return nullptr;
+        const auto* Asset=Palette->Species.Find(FName(Living::Names[K]));
+        return Asset ? Asset->Get() : nullptr;
+    }
+
+    TWeakObjectPtr<Living::Batch> Stock;
+    TArray<TWeakObjectPtr<Living::Batch>> Batches;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    TArray<int> BatchKeys;
+    TArray<FIntPoint> TrialTree;
+    bool CheckTreePose=false;
+    int ReviewTicks=0,ScarpProbes=0,TurfCount=0;
+    double ScarpMs=0.,TurfMs=0.;
+    bool Reported=false;
+    bool ArtInspected[Living::Total]={};
+#endif
+    TArray<TWeakObjectPtr<ULocalFogVolumeComponent>> Mists;
+    TArray<double> ShelterByMist;
+    TWeakObjectPtr<UMaterialInstanceDynamic> Leaves, Rock;
+    TArray<FVector> Course;
+    struct FReachSite
+    {
+        FVector Location;
+        Mosaic::Reach Section;
+        double Shelter;
+        double Merit() const { return .52*Section.Score+.36*Shelter+.12*Section.Pool; }
+    };
+    TArray<FReachSite> WaterSites;
+    TMap<FIntPoint,FVector2D> Roots;
+    TMap<FIntPoint,FVector> Groves;
+    TArray<TWeakObjectPtr<Living::Batch>> Boulders;
+    TMap<FIntPoint,TArray<FVector>> RockCells;
+    int RockGroup=0,RockItem=0;
+    TArray<FTransform> Plants[Living::Total];
+    TUniquePtr<Mosaic::ReefSearch> Reefs;
+    bool ReplaceCanopy=false;
+    int OriginalTrees=0;
+    enum Stage { Failed=-1, RootsPass, SpeciesPass, CanopyPass, FloorPass, RiverPass, StrandPass, DetailPass, Complete };
+    Stage Phase=RootsPass;
+    int Cursor=0,Count=0;
+    bool Swapped=false, Validated=false, ReviewReefs=false, WithScarp=true;
+    int WaitFrames=0;
+    TMap<FIntPoint,TArray<int>> Reaches;
+    double NextWeather=0.,WorkMs=0.,PeakMs=0.,SubmitMs=0.;
+
+    FWindwardStand(AIsland* A,const FSoftObjectPath& Art,bool Mixed): Owner(A),World(A->WorldId),Digest(A->Digest),Revision(A->AuthoredRevision),
+        Field{uint32(A->Recipe.Seed),A->Recipe.Radius,A->Recipe.Relief},Origin(A->GetActorTransform())
+    {
+        ReplaceCanopy=Mixed;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (LandscapeWalk::Requested(A->GetWorld()))
+            ReplaceCanopy=(Mixed || FParse::Param(FCommandLine::Get(),TEXT("LandscapeMixed"))) &&
+                !FParse::Param(FCommandLine::Get(),TEXT("LandscapeGround"));
+        CheckTreePose=ReplaceCanopy && LandscapeWalk::Requested(A->GetWorld());
+        WithScarp=!(LandscapeWalk::Requested(A->GetWorld()) &&
+            FParse::Param(FCommandLine::Get(),TEXT("LandscapeOmitScarp")));
+        ReviewReefs=CheckTreePose &&
+            !FParse::Param(FCommandLine::Get(),TEXT("Driftwood"));
+        if (ReviewReefs) Reefs=MakeUnique<Mosaic::ReefSearch>();
+#endif
+        TArray<Living::Batch*> Groups;
+        A->GetComponents(Groups);
+        for (auto* B:Groups)
+        {
+            if (B->GetStaticMesh()==A->Boulder && B->HasAnyFlags(RF_Transient) &&
+                B->GetInstanceCount()>0) Boulders.Add(B);
+            if (B->GetStaticMesh()==A->Spruce && B->HasAnyFlags(RF_Transient) &&
+                B->IsVisible() && B->IsQueryCollisionEnabled() && B->GetInstanceCount()>0 && B->GetInstanceCount()<=32768)
+                Stock=B;
+        }
+        if (!Stock.IsValid() || !Stock->IsRegistered() ||
+            Stock->GetCollisionEnabled()==ECollisionEnabled::NoCollision)
+        {
+            UE_LOG(LogTemp,Warning,TEXT("LANDSCAPE stock fallback, no physical grove"));
+            Phase=Failed;
+            return;
+        }
+        OriginalTrees=Stock->GetInstanceCount();
+        Course=A->TraceCreekCourse();
+        for (int I=1;I<Course.Num();++I)
+        {
+            const FVector P=Origin.InverseTransformPosition(Course[I-1])*.01;
+            const FVector Q=Origin.InverseTransformPosition(Course[I])*.01;
+            for (int Y=FMath::FloorToInt((FMath::Min(P.Y,Q.Y)-6.)/12.);Y<=FMath::FloorToInt((FMath::Max(P.Y,Q.Y)+6.)/12.);++Y)
+            for (int X=FMath::FloorToInt((FMath::Min(P.X,Q.X)-6.)/12.);X<=FMath::FloorToInt((FMath::Max(P.X,Q.X)+6.)/12.);++X)
+                Reaches.FindOrAdd(FIntPoint(X,Y)).Add(I);
+        }
+        ArtPath=Art.IsNull() ? Living::PalettePath() : Art;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (LandscapeWalk::Requested(A->GetWorld()) && FParse::Param(FCommandLine::Get(),TEXT("LandscapeFlowers")))
+            ArtPath=FSoftObjectPath(TEXT("/Game/UnwrittenLands/Landscape/DA_MeadowBloom.DA_MeadowBloom"));
+#endif
+        Load=UAssetManager::GetStreamableManager().RequestAsyncLoad(ArtPath);
+        if (!Load) Phase=Failed;
+        WorkMs=PeakMs=1000.*(FPlatformTime::Seconds()-Began);
+    }
+
+    void Clear()
+    {
+        if (Swapped && Stock.IsValid()) Stock->SetVisibility(true);
+        Swapped=false;
+        for (auto& B:Batches) if (B.IsValid()) B->DestroyComponent();
+        for (auto& M:Mists) if (M.IsValid()) M->DestroyComponent();
+        Batches.Reset();
+        Mists.Reset();
+        ShelterByMist.Reset();
+        Boulders.Empty();
+        Groves.Empty();
+        WaterSites.Empty();
+        RockCells.Empty();
+        for (auto& Group:Plants) Group.Empty();
+        Course.Empty();
+        Reaches.Empty();
+        Reefs.Reset();
+        Roots.Empty();
+        Load.Reset();
+    }
+
+    double Ground(double X,double Y) const
+    {
+        double H=0.;
+        return Owner->FloorAt(Origin.TransformPosition(FVector(X*100,Y*100,0)),H) ? H*.01 : -100.;
+    }
+
+    Mosaic::Patch Site(double X,double Y,double Z,double Wet,double Shade) const
+    {
+        const double E=Ground(X+1,Y),W=Ground(X-1,Y),N=Ground(X,Y+1),S=Ground(X,Y-1);
+        return Mosaic::Survey(Field,X,Y,Z,(E-W)*.5,(N-S)*.5,E+W+N+S-4*Z,Wet,Shade);
+    }
+
+    bool IndexRocks()
+    {
+        int Budget=640;
+        while (RockGroup<Boulders.Num() && Budget>0)
+        {
+            auto* B=Boulders[RockGroup].Get();
+            if (!B || !B->GetStaticMesh()) return false;
+            const FBox Box=B->GetStaticMesh()->GetBoundingBox();
+            while (RockItem<B->GetInstanceCount() && Budget>0)
+            {
+                FTransform T;
+                if (!B->GetInstanceTransform(RockItem++,T,false)) return false;
+                const FVector P=T.TransformPosition(Box.GetCenter())*.01;
+                const double Radius=Box.GetExtent().Size()*T.GetMaximumAxisScale()*.01;
+                if (Radius>12.) return false;
+                RockCells.FindOrAdd(FIntPoint(FMath::FloorToInt(P.X/8.),FMath::FloorToInt(P.Y/8.)))
+                    .Emplace(P.X,P.Y,Radius);
+                --Budget;
+            }
+            if (RockItem>=B->GetInstanceCount()) { ++RockGroup; RockItem=0; }
+        }
+        return true;
+    }
+
+    bool OnStone(double X,double Y,double Radius) const
+    {
+        const FIntPoint Cell(FMath::FloorToInt(X/8.),FMath::FloorToInt(Y/8.));
+        for (int J=-2;J<=2;++J)
+        for (int I=-2;I<=2;++I)
+            if (const auto* Rocks=RockCells.Find(Cell+FIntPoint(I,J)))
+                for (const auto& R:*Rocks)
+                    if (FMath::Square(R.X-X)+FMath::Square(R.Y-Y)<FMath::Square(R.Z+Radius)) return true;
+        return false;
+    }
+
+    double Cover(double X,double Y,double& Near) const
+    {
+        double Shade=0.;
+        Near=1000.;
+        const FIntPoint Cell(FMath::FloorToInt(X/3.65),FMath::FloorToInt(Y/3.65));
+        for (int J=-2;J<=2;++J)
+        for (int I=-2;I<=2;++I)
+            if (const auto* R=Roots.Find(Cell+FIntPoint(I,J)))
+            {
+                const double D=FVector2D::Distance(*R,FVector2D(X,Y));
+                Near=FMath::Min(D,Near);
+                Shade+=.56*(1.-Coast::Ramp(1.,6.6,D));
+            }
+        return FMath::Min(1.,Shade);
+    }
+
+    bool Tree(int K,bool Index)
+    {
+        FTransform T;
+        if (!Stock->GetInstanceTransform(K,T,false)) return false;
+        const FVector P=T.GetLocation()*.01;
+        const int I=FMath::FloorToInt(P.X/3.65),J=FMath::FloorToInt(P.Y/3.65);
+        if (Index) Roots.Add(FIntPoint(I,J),FVector2D(P.X,P.Y));
+        else
+        {
+            double Near;
+            const double Shade=Cover(P.X,P.Y,Near);
+            const auto S=Site(P.X,P.Y,Ground(P.X,P.Y),Reaches.Contains(
+                FIntPoint(FMath::FloorToInt(P.X/12.),FMath::FloorToInt(P.Y/12.))) ? .35 : 0.,Shade);
+            if (S.Wood>.38 && Shade>.82 && T.GetScale3D().Z>.8)
+                Groves.Add(FIntPoint(I,J),T.TransformPosition(FVector(4.,-2.,145.)));
+            const int Kind=int(Mosaic::Succession(Field,I,J,P.X,P.Y,S));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (CheckTreePose) TrialTree.Emplace(Kind,Plants[Kind].Num());
+#endif
+            Plants[Kind].Add(T);
+        }
+        return true;
+    }
+
+    // Neither changing runoff nor the tide may decide which stems exist.
+    bool Floodplain(double X,double Y,double Z) const
+    {
+        const auto* Indices=Reaches.Find(FIntPoint(FMath::FloorToInt(X/12.),FMath::FloorToInt(Y/12.)));
+        if (!Indices) return false;
+        const FVector P=Origin.TransformPosition(FVector(X*100,Y*100,Z*100));
+        for (int K:*Indices)
+        {
+            const FVector A=Course[K-1],D=Course[K]-A;
+            const double T=FMath::Clamp(((P.X-A.X)*D.X+(P.Y-A.Y)*D.Y)/FMath::Max(1.,D.SizeSquared2D()),0.,1.);
+            const FVector Q=A+D*T;
+            if (FVector::DistSquared2D(P,Q)<FMath::Square(435.) && P.Z<Q.Z+7.) return true;
+        }
+        return false;
+    }
+
+    void Colony(double X,double Y,int I,int J,double Bank,double Yaw,Mosaic::Reach Reach={})
+    {
+        if (Owner->GrassCover<=0. || ClumpCover<=0.) return;
+        const double Z=Ground(X,Y);
+        if (Z<=.32 || (Bank==0. && Z<1.05)) return;
+        double Near;
+        const double Shade=Cover(X,Y,Near);
+        auto R=[&](int L){return Coast::Unit(Field.Seed,I,J,911+L);};
+        const auto S=Site(X,Y,Z,Bank,Shade);
+        const double Density=.17+.72*S.Wood+.51*S.Meadow+.73*S.Dune+.42*S.Bog+.28*S.Glade;
+        if (S.Grade>.76 || R(2)>(Bank==0. ? Density : 1.)*ClumpCover*FMath::Min(1.f,Owner->GrassCover)) return;
+        const auto Pick=Mosaic::Understory(S,1.-Shade,Bank,R(3));
+        const auto Kind=Mosaic::BankSpecies(Reach,J>0 ? 1 : -1,R(6),Pick);
+        const int N=Kind==Mosaic::Herb::Deadfall ? 1 : 3+int(R(4)*6.);
+        const double Radius=Bank>0. ? .64 : 2.6;
+        for (int K=0;K<N;++K)
+        {
+            const int L=8+K*5;
+            const double D=Radius*std::sqrt(R(L)),Angle=R(L+1)*6.283185307;
+            const double U=X+D*std::cos(Angle),V=Y+D*std::sin(Angle);
+            if (U*U+V*V<25. || (U>0. && FMath::Abs(V)<1.45)) continue;
+            const double H=Ground(U,V);
+            if (H<(Bank>0. ? .25 : 1.03)) continue;
+            if (Floodplain(U,V,H)) continue;
+            double Gap;
+            const double ShadeHere=Cover(U,V,Gap);
+            if (Gap<.48) continue;
+            const auto Plant=(K==N-1 && N>=4 && Bank==0. && D>1.52)
+                ? Mosaic::Margin(Kind,S,ShadeHere,R(56)) : Kind;
+            const bool Flat=Plant==Mosaic::Herb::Litter || Plant==Mosaic::Herb::Shale;
+            const double Scale=.69+.59*R(L+2);
+            const double Height=Scale*(.88+.28*R(L+4));
+            const double Bearing=Yaw+(R(L+3)-.5)*(Bank>0. ? 82. : 360.);
+            const double Pad=Scale*(Plant==Mosaic::Herb::Deadfall ? 1.06 :
+                Plant==Mosaic::Herb::Shale ? .38 : .30);
+            if (Gap<Pad+.25 || OnStone(U,V,Pad)) continue;
+            const auto Seat=Mosaic::Seat(U,V,H,Pad,.61,(Flat ? .009 : .056)*Height,
+                Flat,[this](double X0,double Y0){return Ground(X0,Y0);});
+            if (!Seat) continue;
+            const FVector Up=FVector(-Seat.East,-Seat.North,1.).GetSafeNormal();
+            const FQuat Q=FRotationMatrix::MakeFromZX(Up,FRotator(0.,Bearing,0.).Vector()).ToQuat();
+            auto& Group=Plants[Living::Floor+int(Plant)];
+            if (Group.Num()>=8192) continue;
+            Group.Emplace(Q,FVector(U*100.,V*100.,100.*(H-Seat.Down)),FVector(Scale,Scale,Height));
+        }
+    }
+
+    void FacesOfRock(int X,int Y,double Pitch)
+    {
+        auto& Group=Plants[Living::Scarp];
+        if (!WithScarp || Group.Num()>=1200) return;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        ++ScarpProbes;
+#endif
+        const double U=(X+Coast::Unit(Field.Seed,X,Y,985))*Pitch;
+        const double V=(Y+Coast::Unit(Field.Seed,X,Y,986))*Pitch;
+        const auto B=Mosaic::Bedding(Field,X,Y,U,V,[this](double A,double D){return Ground(A,D);});
+        if (!B.Width) return;
+        const double Reach=std::hypot(1.61*B.Width,.96*B.Height)+.17;
+        if (OnStone(U,V,Reach)) return;
+        double Gap;
+        Cover(U,V,Gap);
+        const double Z=Ground(U,V);
+        if (Gap<Reach+.25 || Floodplain(U,V,Z)) return;
+        const FVector Up=FVector(-B.RiseX,-B.RiseY,1.).GetSafeNormal();
+        const FVector Axis=FVector(B.RiseY,-B.RiseX,0.).GetSafeNormal();
+        const FVector Across=Up^Axis;
+        for (int I=-1;I<=1;++I)
+        for (int J=-1;J<=1;++J)
+        {
+            if (!I && !J) continue;
+            const FVector Edge=FVector(U,V,Z)+Axis*(I*1.61*B.Width)+Across*(J*.96*B.Height);
+            if (Floodplain(Edge.X,Edge.Y,Edge.Z-.20)) return;
+        }
+        Group.Emplace(FRotationMatrix::MakeFromZX(Up,Axis).ToQuat(),
+            FVector(U*100.,V*100.,100.*Z)-Up*1.2,FVector(B.Width,B.Height,.9));
+    }
+
+    void ShortTurf(int Cell)
+    {
+        // Scattered low rosettes on the edges of the same worn ground as
+        // the original grass. Preserve short footing and an irregular gap.
+        if (Owner->GrassCover<=0. || ClumpCover<=0.) return;
+        const auto R=[&](int N){return Coast::Unit(Field.Seed,Cell,0,990+N);};
+        const double X=(Cell+R(0))*.48;
+        const double Y=(R(1)-.5)*4.5;
+        const double H=Ground(X,Y);
+        if (H<1.25 || Coast::LandformAt(Field,X,Y,H).Sand>.35) return;
+        const double Open=Coast::PathCover(X,Y);
+        const double Pocket=Coast::Ramp(-.52,.31,Field.Noise(X,Y,2.75,990));
+        if (R(2)>Owner->GrassCover*ClumpCover*(.25+.67*Pocket)*(.65+.52*Open)) return;
+        for (int K=0;K<4;++K)
+        {
+            const int N=3+K*5;
+            const double U=X+(R(N)-.5)*1.45,V=Y+(R(N+1)-.5)*.93;
+            if (U*U+V*V<1.8 || OnStone(U,V,.46)) continue;
+            const double Z=Ground(U,V);
+            if (Z<1.11 || Floodplain(U,V,Z)) continue;
+            double Gap;
+            const double Canopy=Cover(U,V,Gap);
+            if (Gap<.68) continue;
+            const auto Herb=R(N+2)<.51 ? Mosaic::Herb::Fescue :
+                Canopy>.57 ? Mosaic::Herb::Litter : Mosaic::Herb::Sorrel;
+            auto& Group=Plants[Living::Floor+int(Herb)];
+            if (Group.Num()>=8192) continue;
+            const double Scale=.58+.45*R(N+4);
+            const bool Flat=Herb==Mosaic::Herb::Litter;
+            const double Height=Scale*(Flat ? .91 : .21+.43*Coast::PathCover(U,V));
+            const auto Seat=Mosaic::Seat(U,V,Z,.30*Scale,.34,.078*Height,
+                Flat,[this](double X0,double Y0){return Ground(X0,Y0);});
+            if (!Seat) continue;
+            const FVector Up=FVector(-Seat.East,-Seat.North,1.).GetSafeNormal();
+            const auto Q=FRotationMatrix::MakeFromZX(Up,FRotator(0.,360.*R(N+3),0.).Vector()).ToQuat();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            ++TurfCount;
+#endif
+            Group.Emplace(Q,FVector(U*100.,V*100.,100.*(Z-Seat.Down)),FVector(Scale,Scale,Height));
+        }
+    }
+
+    void Strand(int Ray)
+    {
+        const auto Sites=Mosaic::Drift(Field,Ray,[this](double U,double V){return Ground(U,V);});
+        for (const auto& S:Sites)
+        {
+            if (!S.Scale) continue;
+            auto& Group=Plants[S.Wood ? Living::Wrack : Living::Floor+int(Mosaic::Herb::Shale)];
+            if (Group.Num()>=(S.Wood ? 384 : 8192)) continue;
+            const double Radius=(S.Wood ? .93 : .5)*S.Scale;
+            if (OnStone(S.X,S.Y,Radius) || Floodplain(S.X,S.Y,S.Z)) continue;
+            double Gap;
+            Cover(S.X,S.Y,Gap);
+            if (Gap<Radius+.25) continue;
+            const FVector Up=FVector(-S.RiseX,-S.RiseY,1.).GetSafeNormal();
+            const double A=std::cos(S.Yaw),B=std::sin(S.Yaw);
+            const FVector Axis(A,B,A*S.RiseX+B*S.RiseY);
+            const FVector P(S.X*100.,S.Y*100.,S.Z*100.);
+            Group.Emplace(FRotationMatrix::MakeFromZX(Up,Axis).ToQuat(),
+                P+Up*(S.Scale*(S.Wood ? .30 : -.45)),FVector(S.Scale));
+        }
+    }
+
+    void DressReach(int K)
+    {
+        const FVector P=Course[K],T=(Course[K+1]-Course[K-1]).GetSafeNormal2D();
+        if (P.Z<Origin.GetLocation().Z+69. || T.IsNearlyZero()) return;
+        const FVector Side(-T.Y,T.X,0.);
+        Mosaic::Reach R;
+        if (K>=3 && K+3<Course.Num())
+        {
+            auto Station=[&](int J)
+            {
+                const FVector L=Origin.InverseTransformPosition(Course[J])*.01;
+                const double Bed=Ground(L.X,L.Y);
+                return Mosaic::Station{L.X,L.Y,L.Z,Bed<=-99. ? L.Z : Bed};
+            };
+            R=Mosaic::Profile(Station(K-3),Station(K),Station(K+3));
+            if (R.Valid)
+            {
+                const FVector L=Origin.InverseTransformPosition(P)*.01;
+                const FVector Left=L-Side*9.,Right=L+Side*9.;
+                double Near;
+                const double Shelter=Mosaic::Shelter(L.Z,Ground(Left.X,Left.Y),
+                    Ground(Right.X,Right.Y),Cover(L.X,L.Y,Near));
+                if (R.Score>.065 || Shelter>.38) WaterSites.Add({P,R,Shelter});
+            }
+        }
+        // Use the fitted centreline for repeatable bank position, not the
+        // transient wet edge. Flooding and spray never seed new vegetation.
+        for (int Sign:{-1,1})
+        {
+            for (double D=.65;D<=5.5;D+=.32)
+            {
+                const FVector B=Origin.InverseTransformPosition(P+Side*(100.*D*Sign))*.01;
+                const double H=Ground(B.X,B.Y);
+                if (H<B.Z+.07) continue;
+                Colony(B.X,B.Y,K,Sign*6000,1.,T.Rotation().Yaw,R);
+                // A second patch on the high side of an incised reach,
+                // separated from the wet toe by a strip of exposed sediment.
+                if (R.Cascade>.42 && Sign*R.Bend<0.)
+                    Colony(B.X+Side.X*Sign*1.65,B.Y+Side.Y*Sign*1.65,K,Sign*6001,
+                           .66,T.Rotation().Yaw,R);
+                break;
+            }
+        }
+    }
+
+    void Mist(FVector P,double Radius,double Shelter)
+    {
+        auto* M=NewObject<ULocalFogVolumeComponent>(Owner.Get(),NAME_None,RF_Transient);
+        M->SetMobility(EComponentMobility::Movable);
+        M->SetWorldLocation(P);
+        M->SetWorldScale3D(FVector(Radius/ULocalFogVolumeComponent::GetBaseVolumeSize()));
+        M->SetRadialFogExtinction(.05f);
+        M->SetHeightFogExtinction(.15f);
+        M->SetHeightFogFalloff(float(Mosaic::Falloff(Radius,Shelter)));
+        M->SetFogPhaseG(.58f);
+        M->SetFogStartDistance(0.f);
+        M->RegisterComponent();
+        Mists.Add(M);
+        ShelterByMist.Add(Shelter);
+    }
+
+    void Landmarks()
+    {
+        const Mosaic::ReefSet Accepted=Reefs->Finish();
+        for (int I=0;I<Accepted.Count;++I)
+        {
+            const auto& R=Accepted.Sites[I];
+            const FVector P(R.Xcm,R.Ycm,0.);
+            const double Scale=R.ScaleThousandths*.001;
+            const int Kind=R.Arch ? Living::Arch : Living::Stack;
+            if (Kind==Living::Arch)
+            {
+                ArchCenter=Origin.TransformPosition(P+FVector(0.,0.,600.*Scale));
+                ArchKey=R.Key;
+            }
+            Plants[Kind].Emplace(FRotator(0.,R.YawMilliDegrees*.001,0.),P,FVector(Scale));
+            UE_LOG(LogTemp,Display,TEXT("LANDSCAPE reef=%s xy_cm=%d,%d yaw_mdeg=%d permille=%d key=%016llx digest=%08x"),
+                Living::Names[Kind],R.Xcm,R.Ycm,R.YawMilliDegrees,R.ScaleThousandths,uint64(R.Key),Digest);
+            if (Plants[Living::Stack].Num()>=3) break;
+        }
+    }
+
+    bool Submit(int K)
+    {
+        using namespace Living;
+        if (Plants[K].IsEmpty()) return true;
+        if ((!ReplaceCanopy && K<Trees) || (!ReviewReefs && (K==Arch || K==Stack))) return false;
+        const double BeforeSubmit=FPlatformTime::Seconds();
+        UStaticMesh* Art=ArtFor(K);
+        if (!Art || !Art->GetMaterial(0)) return false;
+        auto* B=NewObject<Batch>(Owner.Get(),NAME_None,RF_Transient|RF_DuplicateTransient);
+        Batches.Add(B);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        BatchKeys.Add(K);
+#endif
+        B->SetupAttachment(Owner->GetRootComponent());
+        B->SetStaticMesh(Art);
+        if (!K)
+        {
+            B->SetMaterial(0,Stock->GetMaterial(0));
+            B->SetLODDistanceScale(.72f);
+        }
+        else
+        {
+            auto& Surface=((K>=Arch-1 && K<=Stack) || K==Scarp) ? Rock : Leaves;
+            if (!Surface.IsValid())
+            {
+                Surface=UMaterialInstanceDynamic::Create(Art->GetMaterial(0),Owner.Get());
+                // Seed new foliage and stone before their first visible frame.
+                Weather(true);
+            }
+            // Custom palette materials retain their own authored parameters.
+            if (Surface.IsValid() && Surface->Parent==Art->GetMaterial(0))
+                B->SetMaterial(0,Surface.Get());
+        }
+        B->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        B->SetCanEverAffectNavigation(false);
+        B->SetCastShadow(K<Floor || K==Arch || K==Stack);
+        B->SetEvaluateWorldPositionOffset(K<Arch-1);
+        B->SetBoundsScale(!K ? 1.55f : 1.08f);
+        B->InstancingRandomSeed=int32(Coast::Scramble(Field.Seed^(311u+K))&0x7ffffffeu)+1;
+        if (K<Floor)
+        {
+            B->SetCullDistances(28000,35000);
+            B->SetWorldPositionOffsetDisableDistance(FMath::RoundToInt(100.f*FMath::Clamp(Owner->CanopyMotionDistance,0.f,350.f)));
+            B->SetVisibility(false);
+        }
+        else if (K<Arch || K==Wrack) B->SetCullDistances(4400,6000);
+        else if (K==Scarp) B->SetCullDistances(17200,21500);
+        B->RegisterComponent();
+        B->AddInstances(Plants[K],false,false,false);
+        const int N=B->GetInstanceCount();
+        Count+=N;
+        UE_LOG(LogTemp,Display,TEXT("LANDSCAPE batch=%s instances=%d bytes=%llu register_ms=%.4f"),
+               Names[K],N,uint64(B->PerInstanceSMData.GetAllocatedSize()),1000.*(FPlatformTime::Seconds()-BeforeSubmit));
+        if (N!=Plants[K].Num()) return false;
+        Plants[K].Empty();
+        return true;
+    }
+
+    void Weather(bool Initialize=false)
+    {
+        const double Now=Owner->GetWorld()->GetTimeSeconds();
+        if (!Initialize && Now<NextWeather) return;
+        const auto Sample=Owner->SampleEnvironment(Origin.GetLocation());
+        if (!Sample.bValid) return;
+        NextWeather=Now+.12;
+        const auto& C=Sample.Climate;
+        for (auto* Mat:{Leaves.Get(),Rock.Get()})
+        {
+            if (!Mat) continue;
+            Mat->SetScalarParameterValue(TEXT("Wetness"),Sample.Wetness*RainDarkening);
+            if (Mat==Leaves.Get())
+            {
+                Mat->SetVectorParameterValue(TEXT("Wind"),FLinearColor(Sample.Wind.X,Sample.Wind.Y,Owner->HasFace() ? C.Gust : 1.f,1.f));
+                Mat->SetScalarParameterValue(TEXT("Response"),LeafResponse);
+                Mat->SetScalarParameterValue(TEXT("Epoch"),float(Sample.ServerSeconds-Now));
+            }
+        }
+        for (int I=0;I<Mists.Num();++I)
+        {
+            auto* M=Mists[I].Get();
+            if (!M) continue;
+            const FVector P=M->GetComponentLocation();
+            const auto Density=Mosaic::Valley(ShelterByMist[I],C.Elevation,C.Light,C.Fog,Sample.Wind.Size(),
+                Owner->GustAt(P,Sample.ServerSeconds),Owner->RainAt(P,Sample.ServerSeconds),Sample.Wetness);
+            M->SetHeightFogExtinction(float(RiverMist*Density.Height));
+            M->SetRadialFogExtinction(float(RiverMist*Density.Radial));
+        }
+    }
+
+    bool Realized(bool RequireVisible) const
+    {
+        if (Batches.IsEmpty()) return false;
+        for (const auto& Ref:Batches)
+        {
+            const auto* B=Ref.Get();
+            if (!B || !B->IsRegistered() || B->IsAsyncBuilding() || !B->IsTreeFullyBuilt() || B->IsPSOPrecaching() ||
+                (RequireVisible && !B->IsVisible())) return false;
+        }
+        return true;
+    }
+
+    bool Step()
+    {
+        using namespace Living;
+        // Bounded whole-island pass. No view input, eviction or per-turn work.
+        const int Cells=FMath::Min(72,FMath::CeilToInt(Field.Radius/7.));
+        const double Pitch=Field.Radius/Cells;
+        const int N=Stock->GetInstanceCount();
+        if (N!=OriginalTrees || !Stock->IsQueryCollisionEnabled() ||
+            (!ReplaceCanopy && !Stock->IsVisible())) return false;
+        const int End[]={N,N,Trees,4*Cells*Cells,FMath::Max(0,Course.Num()-2),Mosaic::ReefSearch::Rays,Total};
+        const int Budget[]={1024,384,1,360,48,6,1};
+        static_assert(UE_ARRAY_COUNT(End)==Complete && UE_ARRAY_COUNT(Budget)==Complete);
+        const double Start=FPlatformTime::Seconds();
+        const bool Submitting=Phase==CanopyPass || Phase==DetailPass;
+        if (RockGroup<Boulders.Num() && !IndexRocks()) return false;
+        const bool Waiting=Phase==FloorPass && RockGroup<Boulders.Num();
+        for (int I=0;!Waiting && I<Budget[Phase] && Cursor<End[Phase];++I,++Cursor)
+        {
+            if (Phase<CanopyPass)
+            {
+                if (!Tree(Cursor,Phase==RootsPass)) return false;
+            }
+            else if (Phase==FloorPass)
+            {
+                // Permute the full grid before enforcing any per-species limit.
+                // 149 is prime and greater than either supported side length.
+                const int Cell=(Cursor*149)%(4*Cells*Cells);
+                const int X=Cell%(2*Cells)-Cells,Y=Cell/(2*Cells)-Cells;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                const double ProbeStart=FPlatformTime::Seconds();
+#endif
+                for (int Pass=0;Pass<4;++Pass)
+                    FacesOfRock(2*X+Pass%2,2*Y+Pass/2,.5*Pitch);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                const double AfterRock=FPlatformTime::Seconds();
+                ScarpMs+=1000.*(AfterRock-ProbeStart);
+#endif
+                if (Cursor<384)
+                {
+                    ShortTurf(Cursor);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    TurfMs+=1000.*(FPlatformTime::Seconds()-AfterRock);
+#endif
+                }
+                Colony((X+Coast::Unit(Field.Seed,X,Y,911))*Pitch,
+                       (Y+Coast::Unit(Field.Seed,X,Y,912))*Pitch,X,Y,0.,0.);
+            }
+            else if (Phase==RiverPass) DressReach(Cursor+1);
+            else if (Phase==StrandPass)
+            {
+                for (int J=0;J<4;++J) Strand(Cursor*4+J);
+                if (ReviewReefs) Reefs->Advance(Field,Owner->Recipe.Version,[this](double U,double V){return Ground(U,V);},1);
+            }
+            else if (!Submit(Cursor)) return false;
+            if ((Phase==StrandPass || I%16==15) && FPlatformTime::Seconds()-Start>.0012) {++Cursor; break;}
+        }
+        if (Cursor==End[Phase])
+        {
+            // Submit immediately after classifying all stems. Ground cover,
+            // riverbanks and offshore tests never delay the change of crowns.
+            // Both submissions still wait on the actual native HISM and PSOs.
+            if (Phase==CanopyPass && Count!=N) return false;
+            if (Submitting && !Realized(Phase==DetailPass))
+            {
+                const double PendingMs=1000.*(FPlatformTime::Seconds()-Start);
+                WorkMs+=PendingMs;
+                SubmitMs+=PendingMs;
+                PeakMs=FMath::Max(PeakMs,PendingMs);
+                return ++WaitFrames<300;
+            }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Phase==FloorPass && LandscapeWalk::Requested(Owner->GetWorld()))
+            {
+                const int Accepted=Plants[Scarp].Num();
+                UE_LOG(LogTemp,Display,TEXT("LANDSCAPE scarp_probes=%d accepted=%d rejected=%d placement_ms=%.4f turf=%d turf_ms=%.4f"),
+                    ScarpProbes,Accepted,ScarpProbes-Accepted,ScarpMs,TurfCount,TurfMs);
+            }
+#endif
+            if (Phase==StrandPass && ReviewReefs) Landmarks();
+            if (Phase==CanopyPass)
+            {
+                WaitFrames=0;
+                for (auto& B:Batches) if (B.IsValid()) B->SetVisibility(true);
+                Stock->SetVisibility(false);
+                Swapped=true;
+            }
+            // The ground-only path reads each original transform for shade
+            // and clearance once. It never allocates, classifies, submits
+            // or toggles a tree. Keep the original renderer and its shadows.
+            Phase=(Phase==RootsPass && !ReplaceCanopy) ? FloorPass : Stage(int(Phase)+1);
+            Cursor=Phase==DetailPass ? Trees : 0;
+        }
+        const double FinalStartMs=1000.*(FPlatformTime::Seconds()-Start);
+        if (Submitting) SubmitMs+=FinalStartMs;
+        if (Phase==Complete)
+        {
+            for (const auto& Ref:Batches)
+                if (!Ref.IsValid() || Ref->GetCollisionEnabled()!=ECollisionEnabled::NoCollision) return false;
+            WaterSites.Sort([](const FReachSite& A,const FReachSite& B)
+            {
+                if (A.Merit()!=B.Merit()) return A.Merit()>B.Merit();
+                return A.Location.X!=B.Location.X ? A.Location.X<B.Location.X : A.Location.Y<B.Location.Y;
+            });
+            int Queries=0;
+            for (const auto& Site:WaterSites)
+            {
+                if (RiverMist<=0.f || Mists.Num()>=6 || Queries>=18) break;
+                const FVector P=Site.Location;
+                if (Mists.ContainsByPredicate([P](const auto& Ref)
+                    {return Ref.IsValid() && FVector::Dist2D(Ref->GetComponentLocation(),P)<3100.;})) continue;
+                ++Queries;
+                const auto Sample=Confluence::At(*Owner.Get(),P);
+                if (Sample.Body!=Confluence::EBody::Channel || Sample.DepthM<.045) continue;
+                const auto& Reach=Site.Section;
+                Mist(P,1100.+900.*Reach.Pool,Site.Shelter);
+                UE_LOG(LogTemp,Display,TEXT("LANDSCAPE reach drop_m=%.3f grade=%.3f nominal_cut=%.3f sampled_depth=%.3f shelter=%.3f"),
+                    Reach.Drop,Reach.Grade,Reach.Cut,Sample.DepthM,Site.Shelter);
+            }
+            if (!Mists.IsEmpty()) Weather(true);
+            WaterSites.Empty();
+            Reaches.Empty();
+            Course.Empty();
+            RockCells.Empty();
+            Boulders.Empty();
+            Roots.Empty();
+            Reefs.Reset();
+            Load.Reset();
+        }
+        const double Ms=1000.*(FPlatformTime::Seconds()-Start);
+        WorkMs+=Ms;
+        PeakMs=FMath::Max(PeakMs,Ms);
+        if (Phase==Complete)
+        {
+            UE_LOG(LogTemp,Display,TEXT("LANDSCAPE layer mixed=%d stock_visible=%d physical=%d trunks=%d reef=%d bodies=0"),
+                ReplaceCanopy,Stock->IsVisible(),Stock->IsQueryCollisionEnabled(),OriginalTrees,ReviewReefs);
+            UE_LOG(LogTemp,Display,TEXT("LANDSCAPE ready trees=%d total=%d groups=%d fog=%d work_ms=%.3f submit_ms=%.3f peak_ms=%.3f finalize_ms=%.3f elapsed_ms=%.3f"),
+                N,Count,Batches.Num(),Mists.Num(),WorkMs,SubmitMs,PeakMs,Ms-FinalStartMs,1000.*(FPlatformTime::Seconds()-Began));
+        }
+        return true;
+    }
+
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    void Audit()
+    {
+        if (Reported || ++ReviewTicks<12) return;
+        if (!LandscapeWalk::Requested(Owner->GetWorld())) { Reported=true; return; }
+        for (auto& Ref:Batches)
+            if (Ref.IsValid() && (Ref->IsAsyncBuilding() || !Ref->IsTreeFullyBuilt()) && ReviewTicks<120) return;
+        Reported=true;
+        if (CheckTreePose)
+        {
+            // Compare every submitted world-space stem against the source
+            // HISM. Include the trunk axis, crown, and two transverse points
+            // so translation, scale and rotation errors cannot cancel.
+            const double Start=FPlatformTime::Seconds();
+            Living::Batch* TreesByKind[Living::Trees]={};
+            int Submitted=0,Supported=0;
+            for (int I=0;I<BatchKeys.Num();++I)
+            {
+                if (BatchKeys[I]>=Living::Trees || !Batches[I].IsValid()) continue;
+                TreesByKind[BatchKeys[I]]=Batches[I].Get();
+                Submitted+=Batches[I]->GetInstanceCount();
+            }
+            double Error=0.;
+            const FVector Markers[]={FVector(4.,-2.,0.),FVector(4.,-2.,100.),
+                                     FVector(4.,-2.,400.),FVector(24.,-2.,100.),FVector(4.,18.,100.)};
+            for (int I=0;I<TrialTree.Num();++I)
+            {
+                const FIntPoint Entry=TrialTree[I];
+                auto* Group=TreesByKind[Entry.X];
+                FTransform A,B;
+                if (!Group || !Group->IsVisible() || !Stock->GetInstanceTransform(I,A,true) ||
+                    !Group->GetInstanceTransform(Entry.Y,B,true)) continue;
+                double Mismatch=0.;
+                for (const FVector& Mark:Markers)
+                    Mismatch=FMath::Max(Mismatch,FVector::Distance(A.TransformPosition(Mark),B.TransformPosition(Mark)));
+                Error=FMath::Max(Error,Mismatch);
+                if (Mismatch<=.01) ++Supported;
+            }
+            TrialTree.Empty();
+            UE_LOG(LogTemp,Display,TEXT("LANDSCAPE alignment source=%d submitted=%d aligned=%d max_cm=%.6f ms=%.4f"),
+                Stock->GetInstanceCount(),Submitted,Supported,Error,1000.*(FPlatformTime::Seconds()-Start));
+        }
+        // A hidden stock renderer must still answer physical contact queries.
+        // Sample the same narrow body as the island's GroveTest, across the
+        // entire source array. No test collider or player movement override.
+        int Contacts=0,UnexpectedBodies=0;
+        for (int I=0;I<16;++I)
+        {
+            FTransform T;
+            const int Target=I*Stock->GetInstanceCount()/16;
+            if (!Stock->GetInstanceTransform(Target,T,true)) continue;
+            const FVector P=T.TransformPosition(FVector(4.,-2.,100.));
+            const FVector Across=T.TransformVector(FVector(32.,0.,0.));
+            FHitResult Hit;
+            if (Owner->GetWorld()->LineTraceSingleByChannel(Hit,P-Across,P+Across,ECC_Visibility) &&
+                Hit.GetComponent()==Stock.Get() && Hit.Item==Target)
+                ++Contacts;
+        }
+        for (const auto& Ref:Batches)
+            if (!Ref.IsValid() || Ref->GetCollisionEnabled()!=ECollisionEnabled::NoCollision) ++UnexpectedBodies;
+        UE_LOG(LogTemp,Display,TEXT("LANDSCAPE trunk_hits=%d/16 visual_bodies=%d stock_visible=%d"),
+            Contacts,UnexpectedBodies,Stock->IsVisible());
+        // Test-only fingerprint of the actual transforms after HISM build.
+        // No camera input, feature identity, map coordinates or save data.
+        // The engine bulk-serializes this array as packed matrices.
+        const double FingerprintStart=FPlatformTime::Seconds();
+        static_assert(sizeof(FInstancedStaticMeshInstanceData)==sizeof(FMatrix));
+        uint32 ByKind[Living::Total]={};
+        for (int J=0;J<Batches.Num();++J)
+        {
+            if (const auto* B=Batches[J].Get())
+            {
+                const auto& Data=B->PerInstanceSMData;
+                ByKind[BatchKeys[J]]=FCrc::MemCrc32(Data.GetData(),
+                    int32(Data.Num()*sizeof(FInstancedStaticMeshInstanceData)));
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("LANDSCAPE fingerprint_ms=%.4f"),
+               1000.*(FPlatformTime::Seconds()-FingerprintStart));
+        int Groups=0,Instances=0;
+        auto Emit=[&](uint64 Key,const TCHAR* Family,int N,int64 Bytes,const FVector& C,
+                      const FVector& E,int Pad,int Ready,int Shadow)
+        {
+            UE_LOG(LogTemp,Display,TEXT("LENS_BATCH_V1 epoch=1 key=%llu family=%s n=%d bytes=%lld center=%.3f,%.3f,%.3f extent=%.3f,%.3f,%.3f pad=%d ready=%d shadow=%d"),
+                Key,Family,N,Bytes,C.X,C.Y,C.Z,E.X,E.Y,E.Z,Pad,Ready,Shadow);
+            ++Groups;
+            Instances+=N;
+        };
+        for (int J=0;J<Batches.Num();++J)
+        {
+            const auto* B=Batches[J].Get();
+            if (!B) continue;
+            const int K=BatchKeys[J];
+            const FVector C=B->Bounds.Origin,E=B->Bounds.BoxExtent;
+            const bool Built=B->IsRegistered() && !B->IsAsyncBuilding() && B->IsTreeFullyBuilt();
+            UE_LOG(LogTemp,Display,TEXT("LANDSCAPE transforms=%s count=%d crc=%08x pso=%d"),
+                   Living::Names[K],B->GetInstanceCount(),ByKind[K],B->IsPSOPrecaching());
+            Emit(K+1,Living::Names[K],B->GetInstanceCount(),int64(B->PerInstanceSMData.GetAllocatedSize()),C,E,
+                 !K ? -1 : K<Living::Arch-1 ? 11 : 0,Built,B->CastShadow);
+        }
+        for (const auto& Ref:Mists)
+        {
+            const auto* M=Ref.Get();
+            if (!M) continue;
+            const FVector P=M->GetComponentLocation(),L=Origin.InverseTransformPosition(P);
+            const uint64 Key=0x4c4c020000000000ull | (uint64(FMath::RoundToInt(L.X)&0xffffff)<<24) |
+                uint64(FMath::RoundToInt(L.Y)&0xffffff);
+            Emit(Key,TEXT("Mist"),1,-1,P,FVector(M->GetComponentScale().X*ULocalFogVolumeComponent::GetBaseVolumeSize()),
+                0,M->IsRegistered(),0);
+        }
+        UE_LOG(LogTemp,Display,TEXT("LENS_END_V1 epoch=1 groups=%d instances=%d"),Groups,Instances);
+    }
+#endif
+
+    // A loaded editor material can have a valid render map and additional
+    // permutations still deferred until first use. Request outstanding jobs
+    // on the active shader platform before the batch has a scene proxy.
+    // Keep the stock canopy while the mesh, shaders or component PSOs build.
+    bool PrepareArt()
+    {
+        using namespace Living;
+        bool Waiting=false;
+        TArray<UMaterialInterface*,TInlineAllocator<4>> Seen;
+        for (int K=ReplaceCanopy ? 1 : Floor;K<Total;++K)
+        {
+            if (!ReviewReefs && (K==Arch || K==Stack)) continue;
+            auto* Mesh=ArtFor(K);
+            if (!Mesh)
+            {
+                UE_LOG(LogTemp,Warning,TEXT("LANDSCAPE missing mesh=%s"),Names[K]);
+                return false;
+            }
+            if (Mesh->IsCompiling())
+            {
+                if (WaitFrames==0 || WaitFrames==599)
+                {
+                    UE_LOG(LogTemp,Display,TEXT("LANDSCAPE pending mesh=%s tick=%d"),Names[K],WaitFrames);
+                }
+                Waiting=true;
+                continue;
+            }
+            UMaterialInterface* Material=Mesh->GetMaterial(0);
+            const bool Valid=Mesh->HasValidRenderData(true);
+            if (!Valid || !Material)
+            {
+                UE_LOG(LogTemp,Warning,TEXT("LANDSCAPE missing render_data=%d material=%d mesh=%s"),Valid,Material!=nullptr,Names[K]);
+                return false;
+            }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (!ArtInspected[K] && LandscapeWalk::Requested(Owner->GetWorld()))
+            {
+                ArtInspected[K]=true;
+                UE_LOG(LogTemp,Display,TEXT("LANDSCAPE mesh=%s levels=%d minimum=%d nanite=%d cpu=%d vertices=%d"),
+                    Names[K],Mesh->GetNumLODs(),Mesh->GetMinLODIdx(),Mesh->HasValidNaniteData(),
+                    int(Mesh->bAllowCPUAccess),Mesh->GetNumVertices(Mesh->GetMinLODIdx()));
+            }
+#endif
+            if (Seen.Contains(Material)) continue;
+            Seen.Add(Material);
+#if WITH_EDITOR
+            const auto* Scene=Owner->GetWorld()->Scene;
+            auto* Resource=Scene ? Material->GetMaterialResource(Scene->GetShaderPlatform()) : nullptr;
+            if (Resource && !Resource->IsGameThreadShaderMapComplete())
+            {
+                // The engine deduplicates requests of equal or lower priority.
+                Resource->SubmitCompileJobs_GameThread(EShaderCompileJobPriority::Normal);
+            }
+            const bool Compiling=Material->IsCompiling();
+            const auto* Map=Resource ? Resource->GetGameThreadShaderMap() : nullptr;
+            const bool Drawable=Map && Map->IsValidForRendering();
+            const int Errors=Resource ? Resource->GetCompileErrors().Num() : 0;
+            if (WaitFrames==0 || WaitFrames==599 || (!Compiling && Errors))
+            {
+                UE_LOG(LogTemp,Display,TEXT("LANDSCAPE shader=%s tick=%d compiling=%d all=%d drawable=%d errors=%d"),
+                       *Material->GetName(),WaitFrames,Compiling,Material->IsComplete(),Drawable,Errors);
+            }
+            if (!Compiling && Errors) return false;
+            Waiting|=Compiling || !Drawable;
+#else
+            Waiting|=!Material->IsComplete();
+#endif
+        }
+        if (Waiting) return ++WaitFrames<600;
+        WaitFrames=0;
+        Validated=true;
+        return true;
+    }
+
+    void Update()
+    {
+        if (Phase==Failed || !Stock.IsValid()) return;
+        if (Phase<Complete)
+        {
+            if (!Load->HasLoadCompleted()) return;
+            if (!Validated)
+            {
+                Palette=Cast<UWindwardPlanting>(ArtPath.ResolveObject());
+                if (Palette.IsValid())
+                {
+                    ClumpCover=FMath::Clamp(Palette->ClumpCover,0.f,1.5f);
+                    RiverMist=FMath::Clamp(Palette->RiverMist,0.f,1.5f);
+                    LeafResponse=FMath::Clamp(Palette->LeafResponse,0.f,1.f);
+                    RainDarkening=FMath::Clamp(Palette->RainDarkening,0.f,1.f);
+                }
+                const double BeginCheck=FPlatformTime::Seconds();
+                const bool Success=PrepareArt();
+                const double Ms=1000.*(FPlatformTime::Seconds()-BeginCheck);
+                WorkMs+=Ms;
+                PeakMs=FMath::Max(PeakMs,Ms);
+                if (!Success)
+                {
+                    UE_LOG(LogTemp,Warning,TEXT("LANDSCAPE stock fallback during art readiness tick=%d"),WaitFrames);
+                    Clear();
+                    Phase=Failed;
+                    return;
+                }
+                if (!Validated) return;
+            }
+            if (!Step())
+            {
+                UE_LOG(LogTemp,Warning,TEXT("LANDSCAPE stock fallback phase=%d item=%d"),int(Phase),Cursor);
+                Clear();
+                Phase=Failed;
+                return;
+            }
+        }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Phase==Complete) Audit();
+#endif
+        if (Leaves.IsValid() || Rock.IsValid() || !Mists.IsEmpty()) Weather();
+    }
+};
+
+bool ULivingLandscape::ShouldCreateSubsystem(UObject* Outer) const
+{
+    const UWorld* W=Cast<UWorld>(Outer);
+    bool Enabled=bEnabled;
+#if UE_BUILD_DEVELOPMENT
+    if (FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("unattended")) &&
+        !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())
+    {
+        if (FParse::Param(FCommandLine::Get(),TEXT("LivingLandscape"))) Enabled=true;
+        if (FParse::Param(FCommandLine::Get(),TEXT("NoLivingLandscape"))) Enabled=false;
+    }
+#endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // The stock arm still needs the same scripted controller path.
+    if (LandscapeWalk::Requested(W)) Enabled=true;
+#endif
+    return Enabled && W && W->IsGameWorld() && !W->IsNetMode(NM_DedicatedServer)
+        && Super::ShouldCreateSubsystem(Outer);
+}
+
+void ULivingLandscape::Tick(float DeltaTime)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (ReviewFrame==0 && !LandscapeWalk::Requested(GetWorld())) ReviewFrame=-1;
+    if (ReviewFrame>=0)
+    {
+        const bool Active=FParse::Param(FCommandLine::Get(),TEXT("LivingLandscape"));
+        const bool Changing=Stand && Stand->Phase==FWindwardStand::CanopyPass && !Stand->Swapped;
+        if (Changing) ReviewAfterSwap=4;
+        LandscapeWalk::Advance(GetWorld(),ReviewFrame,Active,Stand && Stand->Phase==FWindwardStand::Complete,ReviewAfterSwap>0);
+        if (ReviewAfterSwap>0) --ReviewAfterSwap;
+        if (!Active) return;
+    }
+#endif
+    if (Stand)
+    {
+        auto* A=Stand->Owner.Get();
+        if (A && A->Ready && A->WorldId==Stand->World && A->Digest==Stand->Digest && A->AuthoredRevision==Stand->Revision &&
+            (Stand->Phase==FWindwardStand::Failed || Stand->Stock.IsValid()))
+        {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            const bool HadCanopy=Stand->Swapped;
+#endif
+            Stand->Update();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (!HadCanopy && Stand->Swapped && ReviewFrame>0)
+                UE_LOG(LogTemp,Display,TEXT("LANDSCAPE swap frame=%d"),ReviewFrame-1);
+#endif
+            return;
+        }
+        Stand->Clear();
+        Stand.Reset();
+    }
+    if (GetWorld()->GetTimeSeconds()<RetryAt) return;
+    RetryAt=GetWorld()->GetTimeSeconds()+.25;
+    for (TActorIterator<AIsland> It(GetWorld());It;++It)
+    {
+        AIsland* A=*It;
+        if (!A->Ready || !A->WorldId.IsValid() || A->Recipe.Version!=7 || !A->Spruce ||
+            A->Spruce->GetFName()!=TEXT("SM_FirNanite") || !A->GetActorScale3D().Equals(FVector::OneVector) ||
+            !A->GetActorRotation().IsNearlyZero() || A->Recipe.Radius<256 || A->Recipe.Radius>1024) continue;
+        Stand=MakeShared<FWindwardStand>(A,Planting,bReplaceCanopy);
+        break;
+    }
+}
+
+void ULivingLandscape::Deinitialize()
+{
+    if (Stand) Stand->Clear();
+    Stand.Reset();
+    Super::Deinitialize();
+}
+
+TStatId ULivingLandscape::GetStatId() const
+{
+    RETURN_QUICK_DECLARE_CYCLE_STAT(ULivingLandscape,STATGROUP_Tickables);
+}
+
+
+bool ULivingLandscape::ReadyToObserve() const
+{
+    if (!Stand || !Stand->ReplaceCanopy || Stand->Phase!=FWindwardStand::Complete || !Stand->Stock.IsValid() || !Stand->Realized(true)) return false;
+    const auto* A=Stand->Owner.Get();
+    return A && A->Ready && A->WorldId==Stand->World && A->AuthoredRevision==Stand->Revision &&
+        A->Digest==Stand->Digest;
+}
+
+bool ULivingLandscape::ObserveGrove(const FVector& Eye,const FVector& Forward,uint64& StableKey) const
+{
+    StableKey=0;
+    if (Eye.ContainsNaN() || Forward.ContainsNaN() || !ReadyToObserve()) return false;
+    const FVector Dir=Forward.GetSafeNormal();
+    const FVector Center=Stand->Origin.InverseTransformPosition(Eye)/365.;
+    if (Center.GetAbsMax()>600.) return false;
+    const FIntPoint Cell(FMath::FloorToInt(Center.X),FMath::FloorToInt(Center.Y));
+    double Best=.94;
+    FVector Target=FVector::ZeroVector;
+    FIntPoint Trunk=FIntPoint::ZeroValue;
+    for (int J=-6;J<=6;++J)
+    for (int I=-6;I<=6;++I)
+    {
+        const FIntPoint Key=Cell+FIntPoint(I,J);
+        const auto* Local=Stand->Groves.Find(Key);
+        if (!Local) continue;
+        const FVector P=Stand->Origin.TransformPosition(*Local);
+        const double Facing=(P-Eye).GetSafeNormal()|Dir;
+        if (Facing>Best && FVector::DistSquared(P,Eye)<1800.*1800.)
+        {
+            Best=Facing;
+            Target=P;
+            Trunk=Key;
+        }
+    }
+    if (Best<=.94) return false;
+    FHitResult Hit;
+    if (!GetWorld()->LineTraceSingleByChannel(Hit,Eye,Target,ECC_Visibility) ||
+        Hit.GetComponent()!=Stand->Stock.Get() || FVector::DistSquared(Hit.ImpactPoint,Target)>46.*46.) return false;
+    // Group mature trunks within a fixed 29.2 m site. Signed cells map to
+    // disjoint unsigned fields. No HISM index or enumeration order in the key.
+    const int X=FMath::FloorToInt(Trunk.X/8.),Y=FMath::FloorToInt(Trunk.Y/8.);
+    // The family is part of Expedition::GeographyId. A raw key is
+    // meaningful only together with its family and the owning world.
+    StableKey=0x4c4c010700000000ull | (uint64(uint16(X))<<16) | uint16(Y);
+    return true;
+}
+
+bool ULivingLandscape::ObserveArch(const FVector& Eye,const FVector& Forward,uint64& StableKey) const
+{
+    StableKey=0;
+    if (Eye.ContainsNaN() || Forward.ContainsNaN() || !ReadyToObserve() || !Stand->ArchKey) return false;
+    const FVector To=Stand->ArchCenter-Eye;
+    if (To.SizeSquared()>22000.*22000. || (To.GetSafeNormal()|Forward.GetSafeNormal())<.98) return false;
+    if (GetWorld()->LineTraceTestByChannel(Eye,Stand->ArchCenter,ECC_Visibility)) return false;
+    StableKey=Stand->ArchKey;
+    return true;
+}

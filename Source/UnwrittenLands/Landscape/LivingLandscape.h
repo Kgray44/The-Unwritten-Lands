@@ -1,0 +1,70 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "Engine/DataAsset.h"
+#include "LivingLandscape.generated.h"
+
+class AIsland;
+class UStaticMesh;
+
+// One native palette, referenced as a unit by the visual layer. Keep tree
+// bases, flexibility and bounds compatible with the stock trunk and wind.
+UCLASS(BlueprintType)
+class UWindwardPlanting : public UDataAsset
+{
+    GENERATED_BODY()
+public:
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Woodland")
+    TMap<FName,TObjectPtr<UStaticMesh>> Species;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Woodland", meta=(ClampMin="0",ClampMax="1.5"))
+    float ClumpCover=1.f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Woodland", meta=(ClampMin="0",ClampMax="1.5"))
+    float RiverMist=1.f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Woodland", meta=(ClampMin="0",ClampMax="1"))
+    float LeafResponse=1.f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Woodland", meta=(ClampMin="0",ClampMax="1"))
+    float RainDarkening=1.f;
+};
+
+struct FWindwardStand;
+
+// Visual layer only. The original island and its HISM bodies remain authoritative.
+UCLASS(Config=Game)
+class ULivingLandscape : public UTickableWorldSubsystem
+{
+    GENERATED_BODY()
+public:
+    UPROPERTY(Config)
+    bool bEnabled = false;
+
+    // Ordinary ground planting keeps the entire original canopy, including
+    // its rendering, weather response, tree indices and physical bodies.
+    UPROPERTY(Config)
+    bool bReplaceCanopy = false;
+
+    // An optional second native palette. Keep the stock authoring default
+    // when unset. The cooked directory remains under Core's control.
+    UPROPERTY(Config, meta=(AllowedClasses="/Script/UnwrittenLands.WindwardPlanting"))
+    FSoftObjectPath Planting;
+
+    // Decorative offshore scenery stays outside normal and boat sessions
+    // until the authority, both peers and movement agree on its shapes.
+    virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
+    virtual void Tick(float DeltaTime) override;
+    virtual void Deinitialize() override;
+    virtual TStatId GetStatId() const override;
+    // Call only from local Record with the actual camera. Each query returns
+    // one observed feature, never a list of undiscovered positions.
+    bool ObserveGrove(const FVector& Eye,const FVector& Forward,uint64& StableKey) const;
+    bool ObserveArch(const FVector& Eye,const FVector& Forward,uint64& StableKey) const;
+private:
+    bool ReadyToObserve() const;
+    int ReviewFrame=0, ReviewAfterSwap=0;
+    TSharedPtr<FWindwardStand> Stand;
+    double RetryAt=0.;
+};
