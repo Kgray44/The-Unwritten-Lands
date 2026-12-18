@@ -1,6 +1,6 @@
 # The Living Wilds · Windward field test
 
-The isolated wildlife branch follows [the Wilds brief](../../39-LIVING-WILDS.md) and [shared ownership](../../43-EXPANSION-INTEGRATION.md). Core owns integration, settings, saves and publication. No map changes. The source base is the 096 implementation at `c01c0ded`. The subsequent guide update at `3a2f2ddf` changed no project code.
+The isolated wildlife branch follows [the Wilds brief](../../39-LIVING-WILDS.md) and [shared ownership](../../43-EXPANSION-INTEGRATION.md). Core owns integration, settings, saves and publication. No map changes. The source base is the 096 implementation at `c01c0ded`. Main through `83e8d66c` adds the later water and camera work, including the 097 candidate. The scope here contains no shared edits. Use Core’s current implementation when integrating.
 
 ## WHAT YOU WILL NOTICE IN THE GAME
 
@@ -25,8 +25,15 @@ Use UE 5.9.0 CL 61469031, VS 2022 MSVC 14.44 and SDK 26100, the project LFS cont
 
 1. Build the Win64 Development Editor target for this branch. The ordinary build consumes the native assets directly.
 2. Run `Tests/Wildlife/Route.py` through the editor py command with the Windward map, `-unattended -RenderOffscreen -WildsAudit -WildsRoute -LivingWilds -WaymarkTest -FaceControls -Deterministic -fps=24 -DeterministicAudio -NoIni`. Add `-WildsFilm` for consecutive frames. The script moves with W, then places inspection cameras, moves the test pawn and shortens weather transitions to two seconds in memory. It never saves a map. Use `-WildsPair -MULTIHOME=127.0.0.1` separately to compare two local PIE worlds.
-3. Standalone MSVC C++20 checks under `Tests/Wildlife` include Ecology for identity, recovery, habitat and gait phases, Channel for repeated v7 fitted streams, and Lens for the optional detached Optimization provider. For Lens expose the provider's Source/UnwrittenLands on the include path. These checks do not run an Unreal renderer.
-4. Disable host activation to roll back. Remove the scoped Wildlife source, tests, tools and assets together to back out the branch. No player profiles, maps, input, water materials or save data need conversion.
+3. Check the log using `python Tests/Wildlife/Review.py <log>`. For solo, run `python Tests/Wildlife/Frames.py <log>` to associate unmodified PNGs under Saved/Screenshots with their frame times. Review the stereo mix under Saved/BouncedWavFiles. If needed run `python Tools/Wildlife/Calls.py` to recreate the original mono references. The optional NumPy check `python Tests/Wildlife/Calls.py <mix.wav>` compares forward and reversed chirps in each channel, allowing the live pitch variation. Listen separately. The mix includes sea, wind, water and footsteps.
+4. Standalone MSVC C++20 checks under `Tests/Wildlife` include Ecology for identity, recovery, habitat and gait phases, Channel for repeated v7 fitted streams, and Lens for the optional detached Optimization provider. For Lens expose the provider's Source/UnwrittenLands on the include path. These checks do not run an Unreal renderer.
+5. Disable host activation to roll back. Remove the scoped Wildlife source, tests, tools and assets together to back out the branch. No player profiles, maps, input, water materials or save data need conversion.
+
+## Independent checks
+
+- **PASS** Development Editor compilation and link at `6d089fd9` after renaming an argument that collided with a Windows macro. No changes to the shared engine, targets or camera. The later detached limb header is outside the game translation units.
+- **PASS** MSVC fixtures. Ecology exercised 315 identity samples, interrupted alarms, habitat and dormant replay. Channel repeated eight v7 fits and found 524 candidate reaches before spacing. These fits do not test the final channel collision. Lens checked a detached provider with the Optimization branch and has no runtime control.
+- **PASS** Gaits replayed 1,000 uneven-support steps over five species, with isolated sound, approach, shelter, ledge, climb and swim cases. Limbs checked 1,600 fixed-length limb poses after correcting a folded hind-paw placement. These are feasibility checks. Only the rabbit uses a live mammal animation, with a simpler hop and forage model. Squirrel, raccoon, deer, horse and riding have no player-facing representation.
 
 ## Asset provenance
 
