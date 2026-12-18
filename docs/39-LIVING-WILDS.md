@@ -72,3 +72,7 @@ Begin LW01/LW03 concurrently and integrate actual wildlife immediately when elig
 [Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Wildlife and engineered structures share actual habitat/world overlays, clearance and authority. No camera-based loss of canonical animals or machines; future habitat interaction only where supported, no speculative work while blocked.
+
+## 2026-12-18 · Project Verdant (current owner priority)
+
+[Biosphere](49-VERDANT-BIOSPHERE.md) and [Terra](47-VERDANT-TERRA.md) may provide versioned stable habitat/geography fields through Core. Wildlife retains species/behavior/identity, population/authority and existing tests. Do not create a competing vegetation ecology or duplicate geography; no off-camera population loss. Verdant dependencies defer only dependent tasks.

@@ -1,0 +1,22 @@
+# 48 · Verdant V2 — Arbor · Procedural botanical assets
+
+[46](46-VERDANT.md) · [13](13-VISUAL-FIDELITY.md) · [15](15-ENVIRONMENTAL-SIMULATION.md) · [36](36-LIVING-LANDSCAPE.md) · [51](51-VERDANT-QUALIFICATION.md). PVE-style creation, not world placement. Existing native assets, rooted patch/meadow systems and wind are retained and consumed via grants. Arbor creates the plant; Biosphere decides its location; Core determines canonical interaction and other players' shared state.
+
+## Library and creation pipeline
+
+Author native species-level parameters: botanical structure, proportions, growth habit, substrate, canopy/sun/moisture/exposure suitability, leaf/needle geometry and seasonal traits. Start with striking original temperate conifer, broadleaf and undergrowth families; expand to white pine/spruce/hemlock, sugar maple, birch, oak, willow, saplings, ancient/deformed/damaged/dead variants, fallen wood, rooted logs, shrubs, ferns, moss, lichens, mushrooms, reeds, grasses and flowers. Validate species plausibility visually using permissible reference sources; do not claim every species implemented at once. Age and annual appearance data need not imply simulation.
+
+- Curved tapering trunk, bark detail with proper scale, root flare/irregular outward roots, branches with hierarchy, asymmetrical growth and variable canopy outline, realistic branch angles, fine branching, individual needles/leaves or appropriately efficient clustered representations.
+- Reusable subcomponents and seeded variants with stable asset keys; native PVE/PCG authoring or Blender/native meshes where supported. Evaluate installed PVE and plugin status; no required engine upgrade, version-specific promises or wholesale enabling of experimental Nanite Foliage without Core.
+- Physically plausible bark and leaf materials, leaf translucency/transmission, leaf front/back variation, roughness variation, no oversaturated plastic colors. Coordinate material interfaces with Aesthetica, unique mesh ownership. Groundcover and deadwood are assets, not random scattering.
+- Wind uses shared environmental wind/gust/time; trunk sway, progressively flexible branches, flutter, species response, near-player cosmetic bending where validated; local animation tiers/rig or shader deformation with bounds, conservative shadows and fallback. No globally simulated every leaf, per-leaf tick or RPC. Interactable tree or harvest state only through Core-authorized physical/persistent definitions.
+- LOD/representation family: source, production near/mid/far geometry, stable silhouette/coverage, instancing and fallback, optional impostor or virtualized geometry based on measured suitability. Collision proxy and footprint/root anchor stable independent of visual tier; no invisible obstacle/plant clipping. Monitor alpha overdraw/shader cost, vertex/skinning cost and texture bytes. Native assets editable and versioned with provenance and no duplicate large libraries.
+
+## Slices
+
+A1 demonstrate one clearly improved detailed, rooted species and a few seeded variants near the existing clearing; compare trunk/leaf detail at walking distance, silhouette and wind with the prior version.
+A2 library for mature/juvenile/ancient, broadleaf/conifer/understory/forest floor with exact asset descriptors; repeat generation with seed, bounds, root/collision/LOD checks. Meaningful density/detail comparison.
+A3 shared wind, shadows, native foliage/Nanite candidates and non-Nanite fallback; near/far capture, reversal/rapid rotation and moving foliage tests, measured cost.
+A4 expand ecological variety and coastal/alpine profiles as needed by actual Biosphere and Living Landscape routes.
+
+Return native assets/source, generation recipe, stable keys, before/after evidence, license/provenance, fallback and activation, matched measured cost, risks and intended Core consumer. No imported proprietary game assets, raw restricted assets, huge caches or manual copies. Follow guide 44.
