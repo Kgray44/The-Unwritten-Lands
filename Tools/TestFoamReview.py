@@ -1,8 +1,18 @@
 import unittest
-from FoamReview import batch, tracks, distance_error, midpoints
+from FoamReview import batch, tracks, distance_error, midpoints, drift
 
 
 class WetBatch(unittest.TestCase):
+    def test_replay_diagnosis(self):
+        a="GENESIS_FLECK id=87 t=5 age=.1 x=1 y=2 z=3 vx=8 vy=1 fade=.5"
+        pair=a+"\n"+a.replace("id=87","id=2147483649")
+        summary=drift(pair,pair.replace("x=1 ","x=1.01 "))
+        self.assertIn("boots=1 ambient=1",summary)
+        self.assertIn("max shift=0.010000 cm",summary)
+        self.assertIn("identities",drift(a,pair))
+        self.assertIn("time",drift(a,a.replace("t=5","t=6")))
+        self.assertIn("count",drift(a,a+"\n"+a))
+
     def test_ambient_turn_requires_each_tick(self):
         samples=["GENESIS_FLECK id=87 t=18.1 age=4 x=0 y=0 z=0 vx=60 vy=0 fade=1"]
         for i in range(1,15):

@@ -96,12 +96,19 @@ def audit(stream, trim=5):
     times = {}
     active = set()
     # UE may fill unrecorded timing scopes with zero. Never infer a zero cost.
-    for name in ("FrameTime", "GameThreadTime", "GPUTime", *SCOPES):
+    for name in ("FrameTime", "GameThreadTime", "RenderThreadTime", "GPUTime", *SCOPES):
         timings = frames if name == "FrameTime" else column(name, window)
         samples = [(i, timings[i]) for i in window if i in timings and timings[i] > 0]
         times[name] = stats(samples)
         if name == "StreamFoamTotal":
             active = {i for i, _ in samples}
+
+    # These are whole-device observations in editor, not allocations attributable
+    # to a single pass. Use the same frame window even when no foam is visible.
+    memory = {}
+    for name in ("LocalUsedMB", "LocalBudgetMB"):
+        readings = column("GPUMem/" + name, window)
+        memory[name] = stats([(i, v) for i, v in readings.items() if v > 0])
 
     # Custom counters are emitted together under -FleckCost on the
     # active path, even with no leg flecks. Blank or absent cells stay unknown.
@@ -121,6 +128,7 @@ def audit(stream, trim=5):
         "raw_elapsed_s": math.fsum(frames.values())/1000 if raw_complete else None,
         "window_frames": len(window), "elapsed_s": math.fsum(frames[i] for i in window)/1000,
         "positive_scope_times_ms": times,
+        "gpu_memory_mb": memory,
         "counts_on_active_frames": {name: stats(list(data.items())) for name, data in counts.items()},
         "paired_frames": len(paired),
         "cache_frames": len(observed),

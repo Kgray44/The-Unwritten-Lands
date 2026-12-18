@@ -1,5 +1,5 @@
 # Run from the managed root. This is the player-facing game launch.
-param([switch]$Showcase,[switch]$FieldCamera)
+param([switch]$Showcase,[switch]$FieldCamera,[switch]$StockCamera)
 $ErrorActionPreference='Stop'
 $guard="$env:LOCALAPPDATA\AeroStorageWatch\ReserveGuard.ps1"
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File $guard -EstimatedCBytes 2147483648 -EstimatedDBytes 1073741824
@@ -20,6 +20,11 @@ try {
         throw 'Unverified build'
     }
     $options="-UserDir=$PSScriptRoot\Player -SaveToUserDir"
+    # The game owns the default, including direct starts outside this script.
+    if($StockCamera) {
+        if($FieldCamera -or $Showcase){throw 'Choose one camera mode'}
+        $options+=' -StockCamera'
+    }
     if($FieldCamera) {
         if($id -lt 80){throw 'This build predates the field camera preview'}
         $options+=' -FreeGaze -FieldCamera'

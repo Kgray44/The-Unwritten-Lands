@@ -211,9 +211,9 @@ def enqueue(summary, level, limitations):
             summary=summary,
             map=level,
             limitations=limitations,
-            controls="F10 for Settings, Keybinds and Developer. Defaults include WASD, mouse, Space, V, Shift, hold RMB to focus, H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD, O photo. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
+            controls="F10 for Settings, Keybinds and Developer. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. C equips or stows the camera, RMB raises or lowers, F focuses, LMB takes a picture. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
             engine="5.9.0-61469031",
-            dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS + LocalOutfit bindings + Wren hair",
+            dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS + LocalOutfit bindings + Wren hair + Discovery default",
             target="Win64 Development",
         )
         if PENDING.exists():
@@ -411,6 +411,8 @@ def smoke(job):
     if not (
         job["map"] in data
         and "LogExit: Exiting." in data
+        and ("Discovery default" not in job.get("dependencies", "") or
+             "GENESIS_DISCOVERY gaze=active field=ready" in data)
         and ("LocalOutfit bindings" not in job.get("dependencies", "") or (
             "GENESIS_OUTFIT Wren Ridge Welt" in data and "GENESIS_OUTFIT incomplete" not in data
             and "Failed to compile Material" not in data))

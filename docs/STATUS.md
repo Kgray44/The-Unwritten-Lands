@@ -1108,3 +1108,39 @@ PASS integrated Development Editor 082-Windward with no version override. 166 re
 PASS 082-Gap nine live owner, cut and lens probes including a synthetic 750 ms delta with zero shift and turn. Free Gaze 63b0b86 and 5816b7f adapted to this rig. Keep stock O. 082-Pair and 082-Host passed both shutter orders. Cold indexed request calls 5.275 and 2.442 ms. 082-Reverse host-first sequential control 907.767 ms with 5210 numbered screenshots. Host verification total 286.6 vs 1306.7 ms. These are individual editor observations. Encoder, readback and disk still contribute. FieldSequential restores the older naming for comparison. Sparse folders may skip gaps. PASS standalone Motion, PhotoIndex, audit, timing and shutter checks.
 
 F081 and O081 retain cape and joined bed. Dry soil now has a separate tint from bright spray. 082-Trail passed the 312-pose garment review. Tools/TrailLight.py compares 081-Profile and 082-Trail at landing before map promotion. In the fixed ground region, luma ≥230 fell from 9121 to 104 pixels at i85 while the image median changed by 0.1. Tan puffs still visible. Camera and dust reviews preceded the map save. Repeat the regular view and camera walk on the promoted map. Live pair over internet and packaged preview still unverified.
+
+## 082 · terrain and refinement evidence
+
+F082 retained Windward and the dust change. Reflection stair steps remain near the rock and boot. Next isolate reflection and shadow contributions on matched views. O082 retained the numeric filename search. The 114 differing samples are on eleven boot IDs at 5.033–6.383 seconds before the scripted walk. Initial slip differs on three emissions. Capture socket input and slip at higher precision to test the settling hypothesis. All six camera pictures verified. The 907.767 ms sequential and 2.442 ms indexed host-first measurements are single observations.
+
+Ridge.cpp PASS six reference routes, two additional scales and matched Unreal digests 84252641 → 84a44bd3 on 1166. The maximum crest changed from 96.69 to 88.36 m. Of 66,049 grid points, 8,979 changed elevation and 5,024 moved more than 1 m. Sharp upper vertices by the test's 3 m second-difference criterion fell from 204 to 37. The high point is now at (84, −156) m. The sheltered approach and low coast stay fixed.
+
+To reproduce the offline height atlas, compile Tests/Ridge.cpp with C++20, assertions and WINDWARD_MAP. Redirect its output to Local/Ridge082.txt and run `python -B Tools/WindwardMap.py Local/Ridge082.txt Local/Windward-082.html`. Browser checks passed initial heights, switch to old surface, change view, location presets, point selection, arrow keys and narrow layout. This is the island grid before river carving. No main map or gameplay files are modified by the atlas.
+
+## 082 publication
+
+Published 0b74290fc9e7dc7af47b192466440aac1e5e2d87 on the standard launcher. Verified, published, latest and slot receipts all agree. Packaged Win64 startup reported digest 84a44bd3 at 66,049 vertices, 238.48 m creek and 368 reverse vertices. Retained 079–082. Choose **Enter Windward** to walk the regenerated 1166 map. Continue Journey loads the latest saved recipe. Begin New Journey generates a new seed on recipe 7.
+
+Tools/FoamReview.py now reports numerical differences by emitter, time and maximum displacement when exact replay fails. No tolerance changes. Six analysis tests passed. Reconfirmed 114 boot differences, zero ambient, 5.0333–6.3833 seconds, 0.011045 cm maximum. The experimental cache remains disabled by default. A sparse photo directory with index 99999 occupied could report no room even when earlier gaps exist. No claim of a guaranteed first available index.
+
+### 083 · Ford shadows on regenerated Windward
+
+UE 5.9 Windward 1166 v7. Reproduced staircase edges in 082-Windward. Disabling the whole water reflection composite removed them but flattened the water. Denoising and captures-only reflections retained them (083-Filter and 083-Sky). Separating and filtering the directional term in 083-SoftShadow resolved the large steps while keeping reflections. Configured shader support at startup and filtering from High through Cinematic shadow quality. No new input, save or generator changes. Revert both config hunks to restore 082 rendering. Low and Medium skip filtering but support can still incur render target cost.
+
+083-Native used project defaults, no value overrides. Epic, both flags 1, reflections 1. Contact survey passed. Tools/WaterEdges.py compares three matched 2048×1280 views per pose from the local evidence logs. Adjacent brightness steps above 30 fell from 1495 to 242 at the rock and 2056 to 88 between boots. Crop standard deviations stayed above 33. Bright boot highlights, fine noise and broad foam remain. No GPU cost or all-weather qualification yet.
+
+Tools/FoamReview.py passed 823 IDs and 13197 direction intervals. Exact comparison with 082 still differs on 114 boot samples only, max 0.011045 cm from 5.0333–6.3833 s. Ambient samples match. Keep face cache off.
+
+## 083 publication and follow-up
+
+Published 7d5638307b4e6aa25aa202cc854a6e7c9014de68. Latest, slot, verified and published receipts match, slots 080–083 retained. Win64 smoke loaded digest 84a44bd3, 66049 vertices and both water settings at 1. F083 kept the softer rock and boot shadows across idle and turn views. O083 found exact replay between 083-Native and 083-SoftShadow. Early boot differences from 082 also occurred without filtering.
+
+Survey.cpp and --spacing passed under MSVC with assertions. See docs/research/CONFLUENCE-SURVEY.md for 2720 common sections. No solver promotion. Seven FoamCost tests passed including missing and trimmed memory readings. For GPU cost compare support/filter 0/0, 1/0 and 1/1 on matched FleckCost ford and MeasureOutlet runs. The separate target can cost memory even when the filter is off. Test still pending.
+
+For the broad bright patch compare 083-Native with -SurveyWakeGainOff on the same FootSurvey route. Only the PIE stream instance's WakeGain changes from the low to high camera events. The diagnostic passed a mock toggle and restore test. A player session deferred the live run. No changes to the published build.
+
+## 084 · Ordinary camera start
+
+Normal Win64 Development games launch both Free Gaze and Field Camera without flags. The stock rollback uses -StockCamera. Five Faces stays isolated. PIE remains opt-in. Keep the separate camera binding file with stock fallback and the ordinary quick photograph path. Draft #46 excluded.
+
+UE 5.9 editor build and 084-Camera DiscoveryRoute passed using explicit PIE switches. Two verified prints, both viewpoints and stow. Launcher fixture passed default, stock, showcase and failure cleanup. Require a flagless packaged Windward run with the local coordinator submitting its base and the Field Camera component begun before publishing. No claim of full optics, internet or physical device qualification.

@@ -22,6 +22,18 @@ def profile(*rows, header=HEADER, trim=0, limit=0):
 
 
 class FoamTests(unittest.TestCase):
+    def test_water_profile_window(self):
+        header = "EVENTS,FrameTime,GPUTime,RenderThreadTime,GPUMem/LocalUsedMB,GPUMem/LocalBudgetMB"
+        result = profile(",10,30,1,999", ",10,8,2,420.5,0", ",11,0,3,440", ",90,40,4,900",
+                         header=header, trim=1)
+        times = result["positive_scope_times_ms"]
+        self.assertEqual(times["GPUTime"]["n"], 1)
+        self.assertEqual(times["RenderThreadTime"]["maximum"], 3)
+        memory = result["gpu_memory_mb"]
+        self.assertEqual(memory["LocalUsedMB"]["mean"], 430.25)
+        self.assertIsNone(memory["LocalBudgetMB"])
+        self.assertIsNone(profile(",10")["gpu_memory_mb"]["LocalUsedMB"])
+
     def test_boundaries_nested_scopes_and_zeros(self):
         result = profile(",90", ",10,.25,.1,.02,8,4,0", ",20,.5,.2,0,2,0,2",
                          ",15,0,0,0,0,0,0", ",60", trim=1)
