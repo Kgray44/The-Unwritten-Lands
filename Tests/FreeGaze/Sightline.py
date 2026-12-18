@@ -26,6 +26,21 @@ class Sightline:
         self.worst=0.
         self.samples=0
         self.photos=0
+        # Private offscreen editor world only. PIE duplicates this value and
+        # AIsland then creates and animates the real wind MID. Never save a map.
+        editor=u.get_editor_subsystem(u.UnrealEditorSubsystem).get_editor_world()
+        self.coast=u.GameplayStatics.get_actor_of_class(editor,u.Island)
+        assert self.coast and not u.get_editor_subsystem(u.LevelEditorSubsystem).is_in_play_in_editor()
+        self.before=self.coast.get_editor_property("spruce_override")
+        mesh=self.coast.get_editor_property("spruce")
+        assert mesh and mesh.get_name()=="SM_FirNanite"
+        assert (self.before or mesh.get_material(0))==self.original
+        self.assign(self.instance)
+
+    def assign(self,value):
+        self.coast.set_editor_property("spruce_override",value,
+                                       notify_mode=u.PropertyAccessChangeNotifyMode.NEVER)
+        assert self.coast.get_editor_property("spruce_override")==value
 
     def bind(self,world):
         assert u.GameplayStatics.get_player_controller(world,1) is None
@@ -33,19 +48,17 @@ class Sightline:
         batches=island.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent)
         self.batch,=[b for b in batches if b.get_editor_property("static_mesh")
                      and b.get_editor_property("static_mesh").get_name()=="SM_FirNanite"]
-        self.live=self.batch.get_material(0)
-        assert isinstance(self.live,u.MaterialInstanceDynamic)
-        assert self.live.get_editor_property("parent")==self.original
-        self.mid=self.batch.create_dynamic_material_instance(0,self.instance)
-        assert self.mid and self.mid!=self.live and self.mid.get_editor_property("parent")==self.instance
-        u.log(f"GAZE_SIGHT bound enabled={int(self.enabled)}")
+        assert island!=self.coast and island.get_editor_property("spruce_override")==self.instance
+        self.assign(self.before)
+        self.mid=self.batch.get_material(0)
+        assert isinstance(self.mid,u.MaterialInstanceDynamic)
+        assert self.mid.get_editor_property("parent")==self.instance
+        u.log(f"GAZE_SIGHT bound enabled={int(self.enabled)} wind=island")
 
     def update(self,world,pawn,frame):
         if not self.batch:
             self.bind(world)
-        # The island retains its own dynamic instance for wind. This copy is
-        # a fixture only, until Core selects the variant in SpruceOverride.
-        self.mid.copy_parameter_overrides(self.live)
+        assert self.mid==self.batch.get_material(0)
         camera=u.GameplayStatics.get_player_camera_manager(world,0)
         def read(name):
             return u.MaterialLibrary.get_vector_parameter_value(world,self.collection,name)
@@ -101,7 +114,7 @@ class Sightline:
         return False
 
     def restore(self):
-        if self.batch and hasattr(self,"live"):
-            self.batch.set_material(0,self.live)
-            assert self.batch.get_material(0)==self.live
+        if self.coast.get_editor_property("spruce_override")==self.instance:
+            self.assign(self.before)
+        assert self.coast.get_editor_property("spruce_override")==self.before
         u.log(f"GAZE_SIGHT restored active={self.samples} maxError={self.worst:.6f}")
