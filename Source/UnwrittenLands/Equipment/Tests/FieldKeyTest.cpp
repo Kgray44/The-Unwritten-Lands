@@ -7,6 +7,13 @@
 #endif
 #include "../../Horizon.h"
 #include "Engine/World.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/GameInstance.h"
+#include "GameFramework/Character.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
 #include "GameFramework/Pawn.h"
 #include "HAL/IConsoleManager.h"
 #include "InputKeyEventArgs.h"
@@ -26,6 +33,43 @@ static TAutoConsoleVariable<int32> BloomSupport(TEXT("FieldCamera.BloomSupport")
     int32(FieldKit::HasBloomDepth<ULivingLandscape,FVector>),
     TEXT("Private editor test for the optional landscape depth query"),ECVF_ReadOnly);
 #endif
+// A global Shot issued between ticks can be consumed by a level editor
+// viewport. Issue it immediately before the owning PIE viewport processes
+// screenshots. These are motion diagnostics only, never Field prints.
+static FDelegateHandle MotionHandle;
+static void CaptureMotion(AHorizonController* PC,int32 Index)
+{
+    auto& Event=UGameViewportClient::OnViewportRendered();
+    Event.Remove(MotionHandle);
+    MotionHandle=Event.AddWeakLambda(PC,[PC,Index](FViewport* Surface)
+    {
+        auto* Client=PC->GetWorld() ? PC->GetWorld()->GetGameViewport() : nullptr;
+        if (!Client || !Surface || Client->Viewport!=Surface) return;
+        UGameViewportClient::OnViewportRendered().Remove(MotionHandle);
+        MotionHandle.Reset();
+        auto* Walker=Cast<ACharacter>(PC->GetPawn());
+        auto* Kit=Walker ? Walker->FindComponentByClass<UFieldCamera>() : nullptr;
+        if (!Kit || !Walker->GetMesh() || PC->GetViewTarget()!=Walker ||
+            FScreenshotRequest::IsScreenshotRequested() || GIsHighResScreenshot || GIsDumpingMovie ||
+            Surface->GetSceneHDREnabled()) return;
+        const FIntPoint Size=Surface->GetRenderTargetTextureSizeXY();
+        if (Size.X<=0 || Size.Y<=0 || int64(Size.X)*Size.Y>1920*1080) return;
+        const bool Visible=Kit->Prop && Kit->Prop->IsVisible();
+        double ErrorCm=-1.;
+        if (Visible && Kit->Definition)
+        {
+            const FVector Grip=Kit->Prop->GetComponentTransform().TransformPosition(Kit->Definition->RightGrip);
+            ErrorCm=FVector::Dist(Grip,Walker->GetMesh()->GetSocketLocation(TEXT("hand_r")));
+        }
+        FScreenshotRequest::RequestScreenshot(false,true);
+        if (FScreenshotRequest::IsScreenshotRequested())
+        {
+            UE_LOG(LogTemp,Display,TEXT("FIELD_VIEWPORT i=%d leaf=%s phase=%d visible=%d wristCm=%.5f"),
+                Index,*FPaths::GetBaseFilename(FScreenshotRequest::GetFilename()),Kit->CameraPhase(),int(Visible),ErrorCm);
+        }
+    });
+}
+
 static void Send(const TArray<FString>& Args,UWorld* World)
 {
     if (!World || World->WorldType!=EWorldType::PIE || Args.Num()!=1 ||
@@ -40,6 +84,15 @@ static void Send(const TArray<FString>& Args,UWorld* World)
     const bool Down=Action.StartsWith(TEXT("+"));
     if (!Down && !Action.StartsWith(TEXT("-"))) return;
     const FString Name=Action.Mid(1);
+    if (Down && Name.StartsWith(TEXT("MotionFrame")) && World->GetNetMode()==NM_Standalone &&
+        FParse::Param(FCommandLine::Get(),TEXT("FieldMotion")) && World->GetGameInstance() &&
+        World->GetGameInstance()->GetLocalPlayers().Num()==1)
+    {
+        const FString Number=Name.RightChop(11);
+        const int32 Index=FCString::Atoi(*Number);
+        if (Index>=0 && Index<144 && Number==FString::FromInt(Index)) CaptureMotion(PC,Index);
+        return;
+    }
     if (Down && Name==TEXT("CancelReview") && World->GetNetMode()==NM_Standalone &&
         FParse::Param(FCommandLine::Get(),TEXT("FieldStorage")))
     {

@@ -182,7 +182,7 @@ private:
     friend class UFieldOpticalTrial;
     friend class UFieldGripTrial;
     uint64 PlacedFrame=MAX_uint64;
-    void PlaceInstrument();
+    void PlaceInstrument(const FVector* CarryWrist=nullptr);
     FieldKit::Mechanism Action;
     FieldKit::Optics Lens;
     FieldKit::ExposureDials LightDials;

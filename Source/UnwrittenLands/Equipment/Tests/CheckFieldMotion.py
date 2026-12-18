@@ -6,12 +6,40 @@ import re
 from AuditFieldWalk import png_size, digest
 
 
+def player_views(log, files):
+    # The owning viewport must issue the exact numbered request before the
+    # engine reports it. Distinct images alone include editor viewports.
+    views = list(re.finditer(r"FIELD_VIEWPORT i=(\d+) leaf=(ScreenShot\d+) phase=(\d) visible=(\d) wristCm=(-?[\d.]+)",log))
+    edges = list(re.finditer(r"FIELD_FRAME i=\d+ ",log))
+    traces = list(re.finditer(r'Tracing Screenshot "ScreenShot\d+" taken with size:',log))
+    assert len(views)==len(edges)==len(traces)==len(files)==log.count("FIELD_VIEWPORT")==144, "Missing player viewport receipts"
+    assert len({item[0] for item in files})==144
+    samples = {(first,phase):[] for first in (0,1) for phase in (1,2,3,4,7,8)}
+    for i,view in enumerate(views):
+        end = edges[i+1].start() if i<143 else log.index("FIELD_MOTION PASS")
+        assert edges[i].start()<view.start()<traces[i].start()<end
+        index,name,phase,visible,distance = view.groups()
+        assert int(index)==i and name==files[i][0]
+        phase = int(phase)
+        assert int(visible)==int(phase!=0)
+        if phase:
+            assert 0.<=float(distance)<=.10, (i,name,phase,distance)
+            assert phase in (1,2,3,4,7,8)
+            samples[i//72,phase].append(float(distance))
+        else:
+            assert float(distance)==-1.
+    assert min(map(len,samples.values()))>=4
+    return max(map(max,samples.values()))
+
+
 def frames(log,folder):
     assert log.count("FIELD_MOTION PASS frames=144 hz=24")==1 and "Log file closed" in log
     assert not re.search(r"FIELD_MOTION (FAIL|DEFER)|Fatal error|Ensure condition failed|LogPython: Error:|FIELD_PRINT ",log)
     steps = re.findall(r"FIELD_FRAME i=(\d+) t=([\d.]+) first=(\d) state=(\d) fov=([\d.]+)",log)
     files = re.findall(r'Tracing Screenshot "(ScreenShot\d+)" taken with size: (\d+) x (\d+)',log)
     assert len(steps)==len(files)==144
+    worst = player_views(log,files)
+    print("Player viewport confirmed, maximum wrist displacement in cm",worst)
     rows = []
     hashes = set()
     for i,(frame,file) in enumerate(zip(steps,files)):
