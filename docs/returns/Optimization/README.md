@@ -466,3 +466,7 @@ Optimization · `codex/optimization-plant-recurrence` through `29d1eda` on Core 
 ## O11.3 · Pending grass and preparation deadlines
 
 [Native pending lists and prediction](O11-Demand.md) · `3302611` on `c89d3fd`. **PASS** for isolated UE 5.9 syntax, 540 current checks, 124 historical checks and five budget simulations. **FAIL** for fewer total starts in the synthetic sprint. The selective rule wasted 12 starts at each assumed delay. **NOT RUN** for the live diagnostic. Keep prediction disabled.
+
+## 089 · River boundary, grass and camera compatibility
+
+[River correction and six matched controls](O11-Sprint.md#089--separate-the-waterline-velocity-correction) · [Placement coverage](O11-Work.md#089--timing-coverage-and-proof-check) · [Demand replay](O11-Demand.md). **FAIL → PASS** for six proposal checks after Core `ea90478`. Combined source tree `72a45cd` at `1569e20` with #51 `604631e`, #50 `4e84ed2` and #43 `9f2fef9` passed 542 current and 124 historical checks and five shared budget simulations. The initial diagnostics through `275f5d3` are in Core's local `84428f1`. The compatibility return is separate. A merge or an integration-only session cannot establish measured performance.
