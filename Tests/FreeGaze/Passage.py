@@ -81,7 +81,7 @@ def verify():
 
 
 def tick(dt):
-    global frame, walker
+    global frame, walker, saved_offset
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() >= deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -123,13 +123,17 @@ def tick(dt):
         if frame == 57:
             # Put only the camera pivot inside the ceiling. The capsule
             # remains clear. The coordinator should retry from the centre.
-            arm.set_editor_property("target_offset", u.Vector(0., 0., 118.))
+            saved_offset = arm.get_editor_property("target_offset")
+            # Rig height varies with the fitted body. Aim at the real
+            # ceiling centre so this tests penetration on every rig.
+            ceiling = base+u.Vector(0., 0., blocks[2][2])
+            arm.set_editor_property("target_offset", ceiling-arm.get_world_location())
         if frame == 58:
             start = arm.get_world_location()+arm.get_editor_property("target_offset")
             assert clearance(start)<-4., start-base
             u.log(f"GAZE_START penetration={-clearance(start):.2f}")
         if frame == 100:
-            arm.set_editor_property("target_offset", u.Vector(0., 0., 0.))
+            arm.set_editor_property("target_offset", saved_offset)
         if frame in (115, 123, 143, 184):
             pc.toggle_view()
         pitch = -62. if 50 <= frame < 100 else 0.
