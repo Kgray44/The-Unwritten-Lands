@@ -9,6 +9,12 @@ namespace FieldKit
 struct SubjectRay
 {
     double Depth=0., U=0., V=0.;
+    // A centre hit can veto acquisition. Once following, a twig crossing
+    // the centre may miss the animal entirely. Test its own ray separately.
+    bool Eligible(bool Following,double Centre) const
+    {
+        return Depth>0. && (Following || Depth<Centre);
+    }
     static SubjectRay Project(double Forward,double Right,double Up,double Radius,
                               double Focal,double Aspect,bool Following)
     {

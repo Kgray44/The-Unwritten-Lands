@@ -22,6 +22,10 @@ int main()
             assert(!Test(.011,0.,false).Depth);
             const auto Cross=Test(.08,-.05,true);
             assert(Cross.Depth==Depth && std::abs(Cross.U-.08)<1.e-6 && std::abs(Cross.V+.05)<1.e-6);
+            assert(!Cross.Eligible(false,Depth*.8));
+            assert(Cross.Eligible(true,Depth*.8));
+            assert(Cross.Eligible(false,Depth+5.));
+            assert(!Test(.10,.10,true).Eligible(true,Depth+5.));
             assert(!Test(.10,.10,true).Depth);
             assert(!Test(.121,0.,true).Depth);
         }

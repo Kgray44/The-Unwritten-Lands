@@ -299,16 +299,16 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
     // ray. Never change collision or target a subject behind that surface.
     const FVector Ray=View.Rotation.Vector();
     const auto* State=GetWorld()->GetGameState();
-    if (State && (!Blocked || !DistantFocus))
+    auto PortraitDepth=[&](const FVector& Direction,double Limit)
     {
+        if (!State) return Limit;
         auto Consider=[&](const FVector& Point,double Radius)
         {
             const FVector Relative=Point-View.Location;
-            const double Depth=FVector::DotProduct(Relative,Ray);
-            if (Depth<30. || Depth>1000000. || (!DistantFocus && Depth>=Lens.FocusCm)) return;
-            if ((Relative-Ray*Depth).SizeSquared()>Radius*Radius) return;
-            DistantFocus=false;
-            Lens.FocusCm=Depth;
+            const double Depth=FVector::DotProduct(Relative,Direction);
+            if (Depth<30. || Depth>=Limit) return;
+            if ((Relative-Direction*Depth).SizeSquared()>Radius*Radius) return;
+            Limit=Depth;
         };
         for (const auto& Player : State->PlayerArray)
         {
@@ -322,6 +322,16 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
             for (FName Bone : {FName(TEXT("head")),FName(TEXT("spine_03")),FName(TEXT("pelvis"))})
                 if (Mesh->DoesSocketExist(Bone))
                     Consider(Mesh->GetSocketLocation(Bone),Bone==TEXT("head") ? 11. : 17.);
+        }
+        return Limit;
+    };
+    if (!Blocked || !DistantFocus)
+    {
+        const double CentrePortrait=PortraitDepth(Ray,DistantFocus ? 1000001. : Lens.FocusCm);
+        if (CentrePortrait<=1000000.)
+        {
+            DistantFocus=false;
+            Lens.FocusCm=CentrePortrait;
         }
     }
     // Only currently presented wildlife is eligible. The World subsystem
@@ -347,14 +357,18 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
                 const FVector P=Facing.UnrotateVector(Animal.Center-View.Location);
                 const auto Point=FieldKit::SubjectRay::Project(P.X,P.Y,P.Z,Animal.RadiusCm,Lens.Mm,
                     H>0 ? double(W)/H : 0.,Following);
-                if (Point.Depth<=0. || (Blocked && Hit.Distance<=P.X) || (!DistantFocus && Lens.FocusCm<=P.X)) continue;
+                const double CentreDepth=FMath::Min(Blocked ? double(Hit.Distance) : 25001.,
+                    DistantFocus ? 25001. : double(Lens.FocusCm));
+                if (!Point.Eligible(Following,CentreDepth)) continue;
                 if (!Candidate || Point.Depth<Best.Depth)
                 {
                     Candidate=&Animal;
                     Best=Point;
                 }
             }
-            if (Candidate && !GetWorld()->LineTraceTestByChannel(View.Location,Candidate->Center,
+            const FVector ToSubject=Candidate ? Candidate->Center-View.Location : FVector::ZeroVector;
+            if (Candidate && PortraitDepth(ToSubject.GetSafeNormal(),ToSubject.Size())>=ToSubject.Size() &&
+                !GetWorld()->LineTraceTestByChannel(View.Location,Candidate->Center,
                 ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FieldWildlife),true,GetOwner())))
             {
                 Lens.FocusCm=Best.Depth;
@@ -702,7 +716,7 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
                 // These are the conditions at release, even if the climate has changed since.
                 FString Conditions=FString::Printf(TEXT("%s UTC     Focus %.2f m     Bearing %03d°"),
                     *Last.Utc.ToString(TEXT("%Y-%m-%d  %H:%M")),Last.Lens.FocusCm*.01,
-                    FMath::RoundToInt(FRotator::ClampAxis(Last.Rotation.Yaw))%360);
+                    int32(FMath::RoundToInt(FRotator::ClampAxis(Last.Rotation.Yaw)))%360);
                 if (Last.Rain && Last.Wind)
                     Conditions+=FString::Printf(TEXT("     Wind %.1f m/s     Rain intensity %.0f%%"),
                         Last.Wind->Size(),100.*Last.Rain.GetValue());
