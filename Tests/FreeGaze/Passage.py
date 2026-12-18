@@ -1,4 +1,4 @@
-"""Solo disposable ExplorerCourse. Reuse only its movable PIE-only step cubes."""
+"""Temporary collision in a fitted, standalone Windward PIE world."""
 import math
 import time
 import traceback
@@ -6,9 +6,9 @@ import unreal as u
 from GenesisPlayer import player_launched
 
 options = set(u.SystemLibrary.get_command_line().split())
-assert {"-GazePassage", "-FreeGaze", "-ExplorerCourse", "-unattended",
+assert {"-GazePassage", "-FreeGaze", "-GazeProbe", "-unattended",
         "-WaymarkTest", "-benchmark", "-fps=60"} <= options
-assert "-GazePair" not in options and "-CompanionTest" not in options
+assert not options.intersection({"-GazePair","-CompanionTest","-ExplorerCourse","-Embodiment"})
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
@@ -42,26 +42,18 @@ def build(world, pawn):
     assert level.is_in_play_in_editor() and world == pawn.get_world()
     assert world != editor.get_editor_world() and gs.get_game_mode(world)
     assert len(gs.get_all_actors_of_class(world, u.Character)) == 1
-    steps = []
-    for i in range(3):
-        centre = base+u.Vector(2630.+60.*i, 0., 9.*(i+1))
-        actors = [a for a in gs.get_all_actors_of_class(world, u.StaticMeshActor)
-                  if (a.get_actor_location()-centre).length() < .05]
-        assert len(actors) == 1
-        actor = actors[0]
-        mesh = actor.get_component_by_class(u.StaticMeshComponent)
-        assert actor.get_world() == world and mesh.get_editor_property("mobility") == u.ComponentMobility.MOVABLE
-        assert mesh.get_editor_property("static_mesh").get_path_name() == "/Engine/BasicShapes/Cube.Cube"
-        steps.append(actor)
+    assert pawn.get_component_by_class(u.ExplorerGear)
+    u.SystemLibrary.execute_console_command(world,"FreeGaze.Check passage",pawn.get_controller())
+    boxes=gs.get_all_actors_with_tag(world,"GazeFixture")
+    assert len(boxes)==5
     blocks.extend([(50., -72., 100., 370., 8., 200.),
                    (50., 72., 100., 370., 8., 200.),
                    (50., 0., 210., 370., 152., 20.)])
-    for actor, (x, y, z, dx, dy, dz) in zip(steps, blocks):
-        actor.set_actor_scale3d(u.Vector(dx*.01, dy*.01, dz*.01))
-        actor.set_actor_location(base+u.Vector(x, y, z), False, True)
-        centre, extent = actor.get_actor_bounds(True)
-        assert (centre-base-u.Vector(x, y, z)).length() < .1
-        assert (extent-u.Vector(dx*.5, dy*.5, dz*.5)).length() < .1
+    for x,y,z,dx,dy,dz in blocks+[(2000.,0.,-25.,5000.,1600.,50.),(-160.,0.,150.,40.,1600.,300.)]:
+        actor,=[a for a in boxes if (a.get_actor_location()-base-u.Vector(x,y,z)).length()<.1]
+        centre,extent=actor.get_actor_bounds(True)
+        assert (centre-base-u.Vector(x,y,z)).length()<.1
+        assert (extent-u.Vector(dx*.5,dy*.5,dz*.5)).length()<.1
     pawn.set_actor_location_and_rotation(base+u.Vector(0., 0., 95.), u.Rotator(), False, True)
 
 
@@ -72,7 +64,7 @@ def verify():
     assert max(wall) < 160., wall
     assert max(side) < 115., side
     assert max(roof) < 160., roof
-    assert min(gaps(170, 181)) < 100.
+    assert min(gaps(170, 181)) < 100., gaps(170,181)
     assert min(gaps(377, 386)) > 305.
     closest = min(d for _, _, d in observations)
     u.log(f"GAZE_CLEARANCE frames={len(observations)} cornerChecks={4*len(observations)} "
@@ -135,7 +127,9 @@ def tick(dt):
         if frame == 100:
             arm.set_editor_property("target_offset", saved_offset)
         if frame in (115, 123, 143, 184):
+            was_first=pc.local_walk_state().first_person
             pc.toggle_view()
+            assert pc.local_walk_state().first_person!=was_first, frame
         pitch = -62. if 50 <= frame < 100 else 0.
         yaw = 90. if 24 <= frame < 50 else 0.
         if 103 <= frame < 142:
