@@ -47,10 +47,10 @@ def survey(p,owner):
             point = foot+p.get_actor_forward_vector()*x+p.get_actor_right_vector()*y
             hit = u.SystemLibrary.line_trace_single(p,point+u.Vector(0,0,16),point-u.Vector(0,0,16),
                       u.TraceTypeQuery.TRACE_TYPE_QUERY1,False,[p],u.DrawDebugTrace.NONE,True)
-            row = gs.break_hit_result(hit)
+            row = hit.to_tuple()
             heights.append(round(row[5].z-foot.z,3))
             norms.append(round(row[7].z,6))
-            surfaces.append(row[10].get_name())
+            surfaces.append(str(row[10]))
         u.log(f"EMBODY_ARRIVAL_SEAT dz={heights} normal_z={norms} surfaces={set(surfaces)}")
     except Exception:
         u.log_warning(traceback.format_exc())
@@ -147,8 +147,12 @@ def tick(dt):
         elif stage=="grounded":
             assert pose==[G.SIT]*4,pose
             saved = [s.expression.ticket.copy() for s in state]
-            heights = [round(p.mesh.get_socket_location("pelvis").z-s.expression.focus_point.z,2)
-                       for p,s in zip(pawns,state)]
+            heights = []
+            for p,s in zip(pawns,state):
+                normal = s.seated_normal()
+                assert normal.z>=.9969
+                delta = p.mesh.get_socket_location("pelvis")-s.expression.focus_point
+                heights.append(round(delta.x*normal.x+delta.y*normal.y+delta.z*normal.z,2))
             u.log(f"EMBODY_SOCIAL seated_pelvis_cm={heights} "
                   f"remote_hint={c.character_movement.get_current_acceleration().length():.2f} "
                   f"remote_speed={c.get_velocity().length():.2f}")

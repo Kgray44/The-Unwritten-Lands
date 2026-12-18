@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/NetSerialization.h"
 #include "Animation/AnimInstance.h"
 #include "Components/ActorComponent.h"
 #include "ExplorerExpression.generated.h"
@@ -39,6 +40,11 @@ struct FExplorerGestureState
 
     UPROPERTY(BlueprintReadOnly, Category="Expression")
     FVector FocusPoint = FVector::ZeroVector;
+
+    // Authority samples the surface once on entering a seat. Observers
+    // use the same plane even when movement floor sweeps differ slightly.
+    UPROPERTY()
+    FVector_NetQuantizeNormal SeatUp = FVector::UpVector;
 
     UPROPERTY(BlueprintReadOnly, Category="Expression")
     FGuid Ticket;
@@ -120,6 +126,8 @@ public:
     UExplorerExpression();
     static UExplorerExpression* Install(ACharacter* Walker, bool bRequests = true);
     bool HasSeatSupport() const;
+    UFUNCTION(BlueprintPure, Category="Expression")
+    FVector SeatedNormal() const { return Expression.SeatUp; }
     bool HasSharedSightline(ACharacter* Companion, EExplorerInvitation Kind, FVector Focus) const;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 
