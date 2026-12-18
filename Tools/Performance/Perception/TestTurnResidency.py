@@ -46,15 +46,22 @@ class Cache(unittest.TestCase):
                     f"100644 blob {meadow}\tSource/UnwrittenLands/Meadow.cpp\n"
                     f"100644 blob {header}\tSource/UnwrittenLands/Performance/Perception/MeadowResidency.h\n"
                     f"100644 blob {work[0]}\tSource/UnwrittenLands/Performance/Perception/TurnWork.h\n"
-                    f"100644 blob {work[1]}\tSource/UnwrittenLands/Performance/Perception/TurnWorkUE.h\n").encode()
-        old, current, long, cold = M.STRATEGIES
+                    f"100644 blob {work[1]}\tSource/UnwrittenLands/Performance/Perception/TurnWorkUE.h\n"
+                    +"".join(f"100644 blob {v}\tSource/UnwrittenLands/{k}\n" for k,v in M.GROUND.items())).encode()
+        old, current, long, cold, bed = M.STRATEGIES
         with patch.object(M.subprocess,"check_output") as git:
             for pair,ttl in ((old,6500000),(current,6500000),(long,11000000)):
                 git.return_value = response(*pair)
-                self.assertEqual(M.policy("a"*40),(ttl,False))
+                self.assertEqual(M.policy("a"*40),(ttl,None))
             git.return_value = response(*cold,work=M.COLD_WORK)
-            self.assertEqual(M.policy("a"*40),(11_000_000,True))
-            for pair,work in ((cold,M.WORK),(current,M.COLD_WORK),(cold,(M.WORK[0],M.COLD_WORK[1]))):
+            self.assertEqual(M.policy("a"*40),(11_000_000,"placement"))
+            git.return_value = response(*bed,work=M.BED_WORK)
+            self.assertEqual(M.policy("a"*40),(11_000_000,"bed"))
+            git.return_value = git.return_value.replace(M.GROUND["Creek.cpp"].encode(),b"0"*40)
+            with self.assertRaises(ValueError):
+                M.policy("a"*40)
+            for pair,work in ((cold,M.WORK),(current,M.COLD_WORK),(cold,(M.WORK[0],M.COLD_WORK[1])),
+                              (bed,M.COLD_WORK),(cold,M.BED_WORK)):
                 git.return_value = response(*pair,work=work)
                 with self.assertRaises(ValueError):
                     M.policy("a"*40)

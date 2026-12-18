@@ -12,12 +12,16 @@ from .TurnWork import tick_at, require
 
 ITEM = re.compile(r"PLACEMENT seq=(\d{1,3}) key=(\d{1,5}) candidates=(\d{1,4}) habitat=(\d{1,4}) "
                   r"fits=(\d{1,4}) seats=(\d{1,4}) fit_ns=(\d{1,11}) seat_ns=(\d{1,11})")
+WITH_BED = re.compile(ITEM.pattern+r" bed_checks=(\d{1,10})")
 FIELDS = ("cold_tiles","candidates","habitat","fits","seats","fit_ns","seat_ns","other_ns")
 
 
-def partition(text, native, first, hits, combined=None):
+def partition(text, native, first, hits, combined=None, *, bed_enabled=None, checks=None):
     """After TurnReceipt and full cache replay. Include bare additions."""
-    groups = {key:dict.fromkeys(FIELDS,0) for key in ("opening","first","regenerated","bare","release")}
+    fields = FIELDS if bed_enabled is None else FIELDS+("bed_checks",)
+    pattern = ITEM if bed_enabled is None else WITH_BED
+    groups = {key:dict.fromkeys(fields,0) for key in ("opening","first","regenerated","bare","release")}
+    by_key = {}
     expected = set(hits)
     seen = set()
     pending = []
@@ -27,7 +31,7 @@ def partition(text, native, first, hits, combined=None):
         if "GENESIS_PLACEMENT" in line.upper():
             row = ROW.fullmatch(line)
             require(row and row[2]=="LogTemp: Display" and len(pending)<4)
-            data = ITEM.fullmatch(row[3])
+            data = pattern.fullmatch(row[3])
             require(data)
             pending.append((int(row[1]),*map(int,data.groups())))
             continue
@@ -45,7 +49,13 @@ def partition(text, native, first, hits, combined=None):
                 expected.remove(hit)
                 continue
             require(pending)
-            frame,seq,code,candidates,habitat,fits,seats,fit,seat = pending.pop(0)
+            frame,seq,code,candidates,habitat,fits,seats,fit,seat,*bed = pending.pop(0)
+            if bed:
+                # Each fine seat samples at least the eight footprint corners.
+                # Out-of-bounds and missing faces also count as checks.
+                n, = bed
+                require(n==0 or (bed_enabled and seats and 8<=n<2**32))
+                require(by_key.setdefault(key,n)==n)
             require((frame,seq,code)==(record["frame"]%1000,updates,key))
             require(144<=candidates<=1440 and (candidates-144)%9==0 and
                     candidates>=habitat>=fits>=seats==count and
@@ -61,14 +71,18 @@ def partition(text, native, first, hits, combined=None):
             if name=="first":
                 first_visits.append((seat,t,count,ns,record["update"]))
             seen.add(key)
-            values = (1,candidates,habitat,fits,seats,fit,seat,ns-fit-seat)
-            for field,value in zip(FIELDS,values,strict=True):
+            values = (1,candidates,habitat,fits,seats,fit,seat,ns-fit-seat,*bed)
+            for field,value in zip(fields,values,strict=True):
                 groups[name][field] += value
         require(not pending)
     require(updates==len(native) and not pending and not expected and seen)
+    if bed_enabled:
+        require(groups["first"]["bed_checks"]>0)
     if combined is not None:
         require(combined["includes_warmup"] is True and
-                all(sum(group[k] for group in groups.values())==combined[k] for k in FIELDS))
+                all(sum(group[k] for group in groups.values())==combined[k] for k in fields))
+    if checks is not None:
+        checks.update(by_key)
     # Show a bounded set of high-cost moments for review. No coordinates,
     # process IDs, raw clocks or additive credit for the enclosing update.
     top = sorted(first_visits,reverse=True)[:5]

@@ -1,4 +1,8 @@
-"""Check four independent standalone sessions in chronological stock / reuse / reuse / stock order.
+"""Check four independent sessions in chronological stock / candidate / candidate / stock order.
+
+Use --bed-proof with the fine-node-only trial, supplying a separate
+closed placement proof at the same revision. The older transform trial
+uses an explicit -MeadowReuse candidate and no supplementary proof.
 
 Report earlier and later populated arrivals beyond the two observed controls.
 No performance, rendered, cache causality or network verdict follows.
@@ -142,23 +146,83 @@ def placement(stock,reuse):
     return groups
 
 
-def evaluate(runs):
-    C.require([a["storage"] for a in runs]==["stock","reuse","reuse","stock"])
+def bed_groups(left,right,checks):
+    """Use a separate proof to mark tiles, never its durations.
+
+    Pair each measured visit only within its leg. Keep unequal arrival
+    ticks visible. Leave missing/mismatched visits out of both groups.
+    """
+    valid = []
+    for visit in left.keys() & right.keys():
+        a,b = left[visit],right[visit]
+        C.require(visit[0] in checks and a[2]!="hit" and b[2]!="hit")
+        if a[0]==b[0] and (a[3]-1)//C.T.LEG==(b[3]-1)//C.T.LEG:
+            valid.append(visit)
+
+    def costs(keys):
+        return dict(visits=len(keys),plants=sum(left[k][0] for k in keys),
+                    stock_ns=sum(left[k][1] for k in keys),bed_ns=sum(right[k][1] for k in keys),
+                    lower_with_bed=sum(left[k][1]>right[k][1] for k in keys))
+
+    result = dict(unmatched_stock=len(left)-len(valid),unmatched_bed=len(right)-len(valid))
+    for checked,name in ((True,"fine"),(False,"control")):
+        keys = [k for k in valid if bool(checks[k[0]])==checked]
+        result[name] = dict(all=costs(keys),
+                            same_tick=costs([k for k in keys if left[k][3]==right[k][3]]))
+    return result
+
+
+def bed_trial(proof,runs):
+    C.require(proof["arm"]=="proof" and proof["local_bed"] is True)
+    C.require([a["storage"] for a in runs]==["stock","bed","bed","stock"])
+    checks = proof["bed_checks"]
+    census = C.populations(C.schedule(proof))
+    C.require(set(checks)==set(census) and any(checks.values()))
+    for arm in runs:
+        C.require(arm["controls"]==proof["controls"] and arm["arm"]=="work" and
+                  arm["report"]["release_ticks"]==proof["report"]["release_ticks"] and
+                  C.motion(arm["report"]["legs"])==C.motion(proof["report"]["legs"]) and
+                  all(arm["report"]["lens"][k]==proof["report"]["lens"][k]
+                      for k in ("width","height","pad_cm")) and
+                  C.path_drift(arm["samples"],proof["samples"])["pose_mismatches"]==0 and
+                  C.populations(C.schedule(arm))==census)
+    a,b,c,d = map(visits,runs)
+    groups = proof["retention"]["placement"]["groups"]
+    return dict(checked_keys=sum(bool(x) for x in checks.values()),total_keys=len(checks),
+                proof_checks={k:v["bed_checks"] for k,v in groups.items()},
+                forward=bed_groups(a,b,checks),reverse=bed_groups(d,c,checks),
+                actual_lookup_hits=None, rendered_equivalence=None, timings_qualified=False)
+
+
+def evaluate(runs,proof=None):
+    C.require([a["storage"] for a in runs] in (["stock","reuse","reuse","stock"],["stock","bed","bed","stock"]))
     C.require(all(a["arm"]=="work" and a["native"] for a in runs))
     a1,b1,b2,a2 = runs
     comparisons = []
     for x,y in ((a1,b1),(a2,b2),(a1,a2),(b1,b2)):
         comp = C.compare(x,y,"core")
         C.require(comp["same_recorded_camera_and_movement"] and comp["native"]["same_key_populations"])
-        comparisons.append({k:comp[k] for k in ("observations_match","path","intervals","schedule_drift")})
+        comparisons.append({k:comp[k] for k in ("observations_match","path","intervals","schedule_drift",
+                                                "changed_mechanisms")})
     outcome = envelope([r["samples"] for r in runs], C.populations(C.schedule(a1)))
+    fine_only = b1["storage"]=="bed"
+    C.require(fine_only==(proof is not None))
+    if fine_only:
+        for w in outcome["late_windows"]:
+            w["first_bed"] = w.pop("first_reuse")
+            w["last_bed"] = w.pop("last_reuse")
+    scans = [{t:scan for t,scan,_,_ in C.schedule(r)} for r in runs]
+    for w in outcome["late_windows"]:
+        t = w["last_stock"]
+        w["scan_at_last_stock"] = [s.get(t) for s in scans]
     observations = []
     for arm in runs:
         work = arm["report"]["work"]
         full = arm["retention"]["models"][1]
         observed = arm["retention"]["checked_reuse"]
         C.require(observed == (arm["storage"]=="reuse"))
-        observations.append(dict(storage=arm["storage"], samples=work["updates"], scans=work["scans"],
+        observations.append(dict(storage=arm["storage"], local_bed=arm["local_bed"],
+                                 samples=work["updates"], scans=work["scans"],
                                  stages_ns=work["stages"], above_1500us=work["updates_above_1500us"],
                                  matched_reports=full["checked_reports"], ttl_s=full["ttl_s"],
                                  sensitivity=arm["retention"]["sensitivity"],
@@ -166,17 +230,33 @@ def evaluate(runs):
                                  observed_reuse=arm["report"].get("reuse")))
     return dict(integration_only=True, timings_qualified=False, rendered_equivalence=None,
                 arrivals=outcome, observations=observations,
-                placement_ns=dict(forward=placement(a1,b1),reverse=placement(a2,b2)),
+                bed_trial=bed_trial(proof,runs) if fine_only else None,
+                placement_ns=None if fine_only else dict(forward=placement(a1,b1),reverse=placement(a2,b2)),
                 forward=comparisons[0], reverse=comparisons[1],
-                stock_repeat=comparisons[2], reuse_repeat=comparisons[3])
+                stock_repeat=comparisons[2],
+                **{("bed_repeat" if fine_only else "reuse_repeat"): comparisons[3]})
 
 
 def sites(sources,revision,runs,result):
-    """Bind CheckTurnSites.cpp to this one route and both complete delay windows."""
+    """Bind CheckTurnSites.cpp to all delayed pairs on each reviewed route."""
     import re
     from . import Windward
-    C.require(revision == "68ec9032cb32685830eb9f28c6a9789324673c37")
-    C.require(result["arrivals"]["unpaired_keys"] == 0 and result["arrivals"]["arrivals"]["later"] == 4)
+    C.require(len(sources)==len(runs)==4)
+    if revision == "c633a31ec1285e87223a91ab3f6625dbb38d03f5":
+        C.require(result.get("bed_trial") is not None)
+        windows = (
+            (404,410,410,0,(-4,3),4328.74),
+            (452,458,458,-2,(-1,0),3720.74),
+            (500,506,506,-1,(-4,3),3112.74),
+            (512,518,518,-2,(-3,2),2960.74),
+            (1310,1316,1316,-2,(-4,3),1972.74),
+            (1358,1364,1364,-4,(-1,0),1364.74),
+            (1382,1388,1388,-4,(-2,1),1060.74),
+        )
+    else:
+        C.require(revision == "68ec9032cb32685830eb9f28c6a9789324673c37" and result.get("bed_trial") is None)
+        windows = ((608,614,614,-3,(-3,2),1744.74),(656,662,668,-1,(-5,4),1060.74))
+    C.require(result["arrivals"]["unpaired_keys"] == 0 and result["arrivals"]["arrivals"]["later"] == 2*len(windows))
     for _,text,_ in sources:
         game = text.split("LogPlayLevel: Creating play world package:")[1]
         evidence = [C.R.ROW.fullmatch(line) for line in game.splitlines()
@@ -189,7 +269,7 @@ def sites(sources,revision,runs,result):
     histories = [C.lifetimes(s) for s in inputs]
     schedules = [dict((t,scan) for t,scan,_,_ in C.schedule(run)) for run in runs]
     checked = []
-    for start,mid,end,x,ys,near in ((608,614,614,-3,(-3,2),1744.74),(656,662,668,-1,(-5,4),1060.74)):
+    for start,mid,end,x,ys,near in windows:
         for y in ys:
             key = (x+50)*101+y+51
             visits = zip(*(h[key] for h in histories),strict=True)
@@ -199,15 +279,24 @@ def sites(sources,revision,runs,result):
             C.require(samples[end-1][1]==near)
         C.require([s[start] for s in schedules]==[1,0,0,1])
         C.require(all(s[start-6] for s in schedules[1:3]))
-        checked.append(dict(start_tick=start,exclusive_end_tick=end,checked_ticks=end-start,
-                            both_reuse_skipped_opening_scan=True))
+        flag = "both_bed_skipped_opening_scan" if result.get("bed_trial") is not None else "both_reuse_skipped_opening_scan"
+        checked.append(dict(start_tick=start,exclusive_end_tick=end,checked_ticks=end-start,**{flag:True}))
     return checked
 
 
-def crossover(sources,revision,check_sites=False):
-    check_windows([x[2] for x in sources],revision)
+def crossover(sources,revision,check_sites=False,bed_proof=None):
+    windows = [x[2] for x in sources]
+    check_windows(windows,revision)
+    proof = None
+    if bed_proof is not None:
+        window = bed_proof[2]
+        C.R.released(window,revision)
+        C.require(window["owner"]=="core" and window["job"]=="o11-integration"
+                  and all(window["child"]!=w["child"] and (window["finished"]<=w["started"]
+                          or w["finished"]<=window["started"]) for w in windows))
+        proof = C.acquire(*bed_proof,revision)
     runs = [C.acquire(*source,revision) for source in sources]
-    result = evaluate(runs)
+    result = evaluate(runs,proof)
     if check_sites:
         result["site_fixture_inputs"] = sites(sources,revision,runs,result)
     return result
@@ -219,13 +308,16 @@ def main():
     for k in keys:
         parser.add_argument("--"+k,required=True,nargs=2,metavar=("LOG","LEASE"))
     parser.add_argument("--revision",required=True)
-    parser.add_argument("--check-sites",action="store_true",help="verify the 68ec903 site fixture inputs")
+    parser.add_argument("--check-sites",action="store_true",help="verify the 68ec903 or c633a31 site fixture inputs")
+    parser.add_argument("--bed-proof",nargs=2,metavar=("LOG","LEASE"))
     args = parser.parse_args()
     try:
-        result = crossover([C.read(["work",*getattr(args,k)]) for k in keys],args.revision,args.check_sites)
+        proof = C.read(["proof",*args.bed_proof]) if args.bed_proof else None
+        result = crossover([C.read(["work",*getattr(args,k)]) for k in keys],args.revision,args.check_sites,proof)
         print(json.dumps(result,allow_nan=False,sort_keys=True))
+        repeat = "bed_repeat" if proof else "reuse_repeat"
         return 0 if all(result[k]["observations_match"] for k in
-                        ("forward","reverse","stock_repeat","reuse_repeat")) else 2
+                        ("forward","reverse","stock_repeat",repeat)) else 2
     except (OSError,ValueError,KeyError,TypeError,RecursionError,AttributeError):
         print("Rejected Windward series",file=sys.stderr)
         return 1

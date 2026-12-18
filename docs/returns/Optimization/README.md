@@ -492,3 +492,5 @@ Optimization · `codex/optimization-plant-recurrence` through `29d1eda` on Core 
 ## 092 · O11.9 and O11.11 grass on new ground
 
 [First visits](O11-FirstVisits.md) · Optimization `0ab61c3` on #58, Core `f6a6c34` proof. **PASS** for 84 matched cache reports and separation of all 104 uncached additions. Across 52 new populated arrivals, seating used 8.197 of 13.878 ms. Five batches accounted for 48.5% of that seating time. Combined checks passed 545 current and 157 historical tests plus five budget simulations. **NOT RUN** for a lookup optimization, quiet timing or visible equivalence.
+
+[Creek lookup and late arrivals](O11-Roots.md) · Optimization `30d2507` over #60, Core `c633a31`. **PASS** for 107,860 Unreal reference checks and 44,602 portable synthetic probes. Placement on 52 visits to fine-path tiles was 15.8% and 24.1% cheaper in the two instrumented pairs. Control totals rose. **FAIL** for identical timing of arrivals. Fourteen later arrivals form seven six-tick intervals. Prioritize 500–505 for visible review. **NOT RUN** for quiet FPS and pixel equivalence.
