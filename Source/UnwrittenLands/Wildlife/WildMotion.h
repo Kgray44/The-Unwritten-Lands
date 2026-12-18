@@ -32,6 +32,9 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
         const double Rise=214.*FMath::Sin(2.*Turn+Seed*.27)+71.*Lane;
         A.Position+=X*FMath::Cos(Turn)*F+Y*FMath::Sin(Turn)*L+
             (Rise+210.*Gust+150.*Alert-310.*A.Rest)*Z+Breeze*19.;
+        double Bed;
+        if (Land.FloorAt(A.Position,Bed))
+            A.Position.Z=FMath::Max(A.Position.Z,Land.GetActorLocation().Z+Bed+370.);
         A.Facing=(-X*FMath::Sin(Turn)*F+Y*FMath::Cos(Turn)*L+
                   428.*FMath::Cos(2.*Turn+Seed*.27)*Z).Rotation();
         A.Facing.Roll=-14.-8.*FMath::Cos(2.*Turn);

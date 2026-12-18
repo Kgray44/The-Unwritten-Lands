@@ -109,14 +109,21 @@ void ALivingWilds::Sense(double Now)
         const double Radius=100.*Wilds::Catalogue[Site.Kind].AlertRadius*(Site.bAlarm?1.45:1.);
         const bool Near=Players.ContainsByPredicate([&](const FVector& P)
         {
-            return FMath::Abs(P.Z-Site.Origin.Z)<400. &&
-                   FVector::DistSquared2D(P,Site.Origin)<Radius*Radius;
+            const double DistanceSq=FVector::DistSquared2D(P,Site.Origin);
+            if (FMath::Abs(P.Z-Site.Origin.Z)>=400. || DistanceSq>=Radius*Radius) return false;
+            // Very close footfalls, or a disturbance carried through the
+            // channel, are sufficient. Farther away a rock can mask the walker.
+            if (DistanceSq<Radius*Radius*.16 || Site.Kind==Wilds::Trout) return true;
+            const FVector Eye=Site.Origin+FVector(0,0,Site.Kind==Wilds::Rabbit ? 17. : 42.);
+            return !GetWorld()->LineTraceTestByObjectType(Eye,P+FVector(0,0,44),
+                FCollisionObjectQueryParams(ECC_WorldStatic));
         });
         if (Near==Site.bAlarm) continue;
         Site.Turn=float(Wilds::ReturnTurn(Now,Site.AlarmEpoch,Site.Turn,Site.bAlarm));
         Site.Initial=float(Site.Alarm(Now));
         Site.AlarmEpoch=Now;
         Site.bAlarm=Near;
+        ++Site.Serial;
         if (FParse::Param(FCommandLine::Get(),TEXT("WildsAudit")))
             UE_LOG(LogTemp,Display,TEXT("WILDS_ALARM kind=%d clock=%.3f target=%d from=%.3f"),
                    int32(Site.Kind),Now,int32(Near),Site.Initial);

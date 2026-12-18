@@ -26,10 +26,48 @@ struct FWildPresentation
     int Frames=0,Calls=0,PeakVertices=0,PeakGroups=0;
     double PeakMs=0.;
     int PeakCreated=0;
+    int FishChecks=0,InvalidFish=0;
+    double MinClearance=1.e10,MinImmersion=1.e10;
     uint32 Digest=0;
     int Revision=0,Recipe=0;
     double DrawSeconds=0.;
 };
+
+bool ALivingWilds::ReadRegions(TArray<FWildRegion>& Out) const
+{
+    Out.Reset();
+    const auto* Clock=GetWorld()->GetGameState();
+    if (!HasAuthority() || !Clock || !IsValid(Island) || !Island->Ready || !Census.World.IsValid() ||
+        Census.World!=Island->WorldId || Census.Terrain!=Island->Digest ||
+        Census.Revision!=Island->AuthoredRevision || Census.Recipe!=Island->Recipe.Version) return false;
+    // Conservative reach of each trajectory incl. body radius and wind drift.
+    constexpr double Radius[]={5300.,1200.,600.,600.,85.,350.};
+    for (int32 I=0;I<Census.Sites.Num();++I)
+    {
+        const auto& Site=Census.Sites[I];
+        if (Site.Kind>Wilds::Rabbit) continue;
+        const auto& Info=Wilds::Catalogue[Site.Kind];
+        auto& R=Out.AddDefaulted_GetRef();
+        R.Id=FGuid(Wilds::HabitatVersion,uint32(Census.Recipe),uint32(Site.Kind),Site.Key);
+        R.World=Census.World;
+        R.Terrain=Census.Terrain;
+        R.Serial=Site.Serial;
+        R.Center=Site.Origin;
+        R.RadiusCm=Radius[Site.Kind];
+        R.Clock=Clock->GetServerWorldTimeSeconds();
+        R.HearingCm=Info.HearRange*100.;
+        R.bAlarm=Site.bAlarm;
+        R.Members=Info.Group;
+        if (Presentation && DisplayWorld==Census.World && Presentation->Patches.IsValidIndex(I))
+        {
+            const auto& Group=Presentation->Patches[I];
+            // A resident proxy is not evidence of rendering or GPU readiness.
+            R.bCovered=Group.Key==Site.Key && Group.Mesh.IsValid() && Group.Mesh->IsVisible() &&
+                Group.Last.Num()==R.Members;
+        }
+    }
+    return true;
+}
 
 void ALivingWilds::Release()
 {
@@ -53,6 +91,7 @@ void ALivingWilds::Release()
 void ALivingWilds::Draw(double Now)
 {
     using namespace Wilds;
+    static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("WildsAudit"));
     const double Start=FPlatformTime::Seconds();
     auto* View=GetWorld()->GetSubsystem<UWildlifeWorld>();
     if (!View || !Palette || !Palette->Surface) return;
@@ -80,7 +119,7 @@ void ALivingWilds::Draw(double Now)
     Cache.Recipe=Census.Recipe;
     Cache.Patches.SetNum(Census.Sites.Num());
     const auto Sky=Island->ClimateAt(Now);
-    const FVector Wind(Island->WindAt(Now),0.);
+    const FVector Wind=FVector(Island->WindAt(Now),0.).GetClampedToMaxSize(40.);
     int Submitted=0,Vertices=0,Voices=0,Created=0;
     for (int I=0;I<Census.Sites.Num();++I)
     {
@@ -148,6 +187,18 @@ void ALivingWilds::Draw(double Now)
                 auto A=Motion(*Island,S,J,Now,ActivityLevel,Gust,Wind);
                 if (Type!=Rabbit) A.Beat*=FMath::Clamp(Style.BeatRate,.8f,1.2f);
                 if (!J) Speaker=A.Position;
+                if (Audit && Type==Trout)
+                {
+                    const auto Test=Confluence::At(*Island,A.Position);
+                    ++Cache.FishChecks;
+                    if (!A.Valid || !Test.SurfaceM || Test.Body!=Confluence::EBody::Channel)
+                        ++Cache.InvalidFish;
+                    else
+                    {
+                        Cache.MinClearance=FMath::Min(Cache.MinClearance,A.Position.Z-100.*Test.BedM);
+                        Cache.MinImmersion=FMath::Min(Cache.MinImmersion,100.*Test.SurfaceM.GetValue()-A.Position.Z);
+                    }
+                }
                 if (!Mesh || Tail<=0.) continue;
                 Shape.Center=A.Position-S.Origin;
                 Shape.Q=A.Facing.Quaternion();
@@ -235,11 +286,30 @@ void ALivingWilds::Draw(double Now)
     Cache.PeakGroups=FMath::Max(Cache.PeakGroups,Submitted);
     Cache.PeakCreated=FMath::Max(Cache.PeakCreated,Created);
     ++Cache.Frames;
-    if (Now>=Cache.Report && FParse::Param(FCommandLine::Get(),TEXT("WildsAudit")))
+    if (Now>=Cache.Report && Audit)
     {
         UE_LOG(LogTemp,Display,TEXT("WILDS_VIEW clock=%.2f sun=%.2f wind=%.1f groups=%d submitted=%d updatedVertices=%d subjects=%d calls=%d voices=%d frames=%d avgDrawMs=%.4f peakMs=%.4f peakVertices=%d peakGroups=%d peakCreated=%d"),
                Now,Sky.Elevation,Wind.Size(),Cache.Patches.Num(),Submitted,Vertices,
                View->Presented.Num(),Cache.Calls,Voices,Cache.Frames,1000.*Cache.DrawSeconds/Cache.Frames,Cache.PeakMs,Cache.PeakVertices,Cache.PeakGroups,Cache.PeakCreated);
+        if (Cache.FishChecks)
+            UE_LOG(LogTemp,Display,TEXT("WILDS_POOL checks=%d invalid=%d minBedCm=%.3f minSurfaceCm=%.3f"),
+                Cache.FishChecks,Cache.InvalidFish,Cache.MinClearance,Cache.MinImmersion);
+        if (HasAuthority())
+        {
+            TArray<FWildRegion> Regions;
+            if (ReadRegions(Regions))
+            {
+                int32 Population=0,Covered=0,Alarmed=0;
+                for (const auto& R:Regions)
+                {
+                    Population+=R.Members;
+                    Covered+=int32(R.bCovered);
+                    Alarmed+=int32(R.bAlarm);
+                }
+                UE_LOG(LogTemp,Display,TEXT("WILDS_REGIONS census=%d groups=%d fullProxy=%d alert=%d"),
+                       Population,Regions.Num(),Covered,Alarmed);
+            }
+        }
         Cache.Frames=0; Cache.DrawSeconds=0.; Cache.Report=Now+1.;
     }
 }
