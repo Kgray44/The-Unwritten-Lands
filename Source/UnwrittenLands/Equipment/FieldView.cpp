@@ -1,4 +1,8 @@
 #include "FieldCamera.h"
+#include "FieldSubject.h"
+#if __has_include("../Wildlife/LivingWilds.h")
+#include "../Wildlife/LivingWilds.h"
+#endif
 #if WITH_EDITOR
 #include "FieldMeter.h"
 #endif
@@ -242,6 +246,7 @@ void UFieldCamera::EndFinderFrame()
 void UFieldCamera::Release()
 {
     NextFocus=0.;
+    TrackedWorld.Invalidate();
     FocusHold=RingKey=FKey();
     CloseReview();
 #if WITH_EDITOR
@@ -294,16 +299,16 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
     // ray. Never change collision or target a subject behind that surface.
     const FVector Ray=View.Rotation.Vector();
     const auto* State=GetWorld()->GetGameState();
-    if (State && (!Blocked || !DistantFocus))
+    auto PortraitDepth=[&](const FVector& Direction,double Limit)
     {
+        if (!State) return Limit;
         auto Consider=[&](const FVector& Point,double Radius)
         {
             const FVector Relative=Point-View.Location;
-            const double Depth=FVector::DotProduct(Relative,Ray);
-            if (Depth<30. || Depth>1000000. || (!DistantFocus && Depth>=Lens.FocusCm)) return;
-            if ((Relative-Ray*Depth).SizeSquared()>Radius*Radius) return;
-            DistantFocus=false;
-            Lens.FocusCm=Depth;
+            const double Depth=FVector::DotProduct(Relative,Direction);
+            if (Depth<30. || Depth>=Limit) return;
+            if ((Relative-Direction*Depth).SizeSquared()>Radius*Radius) return;
+            Limit=Depth;
         };
         for (const auto& Player : State->PlayerArray)
         {
@@ -318,7 +323,70 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
                 if (Mesh->DoesSocketExist(Bone))
                     Consider(Mesh->GetSocketLocation(Bone),Bone==TEXT("head") ? 11. : 17.);
         }
+        return Limit;
+    };
+    if (!Blocked || !DistantFocus)
+    {
+        const double CentrePortrait=PortraitDepth(Ray,DistantFocus ? 1000001. : Lens.FocusCm);
+        if (CentrePortrait<=1000000.)
+        {
+            DistantFocus=false;
+            Lens.FocusCm=CentrePortrait;
+        }
     }
+    // Only currently presented wildlife is eligible. The World subsystem
+    // filters transitions and never exposes a server census or dormant group.
+#if __has_include("../Wildlife/LivingWilds.h")
+    FGuid SelectedWorld;
+    if (TrackedWorld.IsValid()) SelectedWorld=TrackedWorld;
+    TrackedWorld.Invalidate();
+    if (!Blocked || !Hit.bStartPenetrating)
+    {
+        auto* Wild=GetWorld()->GetSubsystem<UWildlifeWorld>();
+        if (Wild)
+        {
+            int32 W=0,H=0;
+            PC.GetViewportSize(W,H);
+            const FQuat LensOrientation=View.Rotation.Quaternion();
+            FieldKit::SubjectRay Best;
+            const FWildSubject* Candidate=nullptr;
+            for (const FWildSubject& Animal : Wild->Subjects())
+            {
+                if (!Animal.World.IsValid()) continue;
+                const bool Following=SelectedWorld==Animal.World && TrackedId==Animal.Id;
+                const FVector P=LensOrientation.UnrotateVector(Animal.Center-View.Location);
+                const auto Point=FieldKit::SubjectRay::Project(P.X,P.Y,P.Z,Animal.RadiusCm,Lens.Mm,
+                    H>0 ? double(W)/H : 0.,Following);
+                const double CentreDepth=FMath::Min(Blocked ? double(Hit.Distance) : 25001.,
+                    DistantFocus ? 25001. : double(Lens.FocusCm));
+                if (!Point.Eligible(Following,CentreDepth)) continue;
+                if (!Candidate || Point.Depth<Best.Depth)
+                {
+                    Candidate=&Animal;
+                    Best=Point;
+                }
+            }
+            const FVector ToSubject=Candidate ? Candidate->Center-View.Location : FVector::ZeroVector;
+            if (Candidate && PortraitDepth(ToSubject.GetSafeNormal(),ToSubject.Size())>=ToSubject.Size() &&
+                !GetWorld()->LineTraceTestByChannel(View.Location,Candidate->Center,
+                ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FieldWildlife),true,GetOwner())))
+            {
+                Lens.FocusCm=Best.Depth;
+                DistantFocus=false;
+                TrackOffset=FVector2D(Best.U,Best.V);
+                NextFocus=FPlatformTime::Seconds()+.06;
+#if WITH_EDITOR
+                if (FParse::Param(FCommandLine::Get(),TEXT("FieldFlock")))
+                    UE_LOG(LogTemp,Display,TEXT("FIELD_SUBJECT species=%s id=%u retained=%d cm=%.2f u=%.5f v=%.5f"),
+                        *Candidate->Species.ToString(),Candidate->Id,int(SelectedWorld==Candidate->World && TrackedId==Candidate->Id),
+                        Best.Depth,Best.U,Best.V);
+#endif
+                TrackedId=Candidate->Id;
+                TrackedWorld=Candidate->World;
+            }
+        }
+    }
+#endif
     // The live brackets and distance already distinguish lock, centre AF
     // and distant AF. A timed message can outlive the actual focus mode.
     if (Explicit) Action.Finish(Id);
@@ -384,7 +452,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     if (Routed(EKeys::C,D.Equip) || Press(EKeys::Gamepad_DPad_Up))
     {
         if (Action.Goal!=Intent::Stowed) Select(Intent::Stowed);
-        else if (PC.LocalWalkState().bReady && !HasActiveGesture())
+        else if (PC.LocalWalkState().bReady && !HandsOccupied())
         {
             if (auto* Pref=PC.GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>())
             {
@@ -400,7 +468,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     }
     if (Action.Goal==Intent::Stowed)
     {
-        if (!ShownEquip && PC.LocalWalkState().bReady && !HasActiveGesture())
+        if (!ShownEquip && PC.LocalWalkState().bReady && !HandsOccupied())
         {
             FirstHintUntil=FPlatformTime::Seconds()+12.;
             ShownEquip=true;
@@ -495,7 +563,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         if (bSilentShutter) Notice(TEXT("Silent shutter"));
         else Notice(Click ? TEXT("Shutter sound on") : TEXT("Shutter sound unavailable"));
     }
-    if (Routed(EKeys::Home,D.Reset)) { Lens=Optics{}; FocusHold=RingKey=FKey(); ManualFocus=DistantFocus=false; NextFocus=NextHint=0.; }
+    if (Routed(EKeys::Home,D.Reset)) { Lens=Optics{}; TrackedWorld.Invalidate(); FocusHold=RingKey=FKey(); ManualFocus=DistantFocus=false; NextFocus=NextHint=0.; }
     if (Routed(EKeys::End,D.WhiteBalance)) Lens.Kelvin=Lens.Kelvin==0 ? 3200 : Lens.Kelvin==3200 ? 5600 : Lens.Kelvin==5600 ? 7000 : 0;
     const int Step=int(Press(EKeys::MouseScrollUp)||Press(EKeys::Gamepad_DPad_Right))-
                    int(Press(EKeys::MouseScrollDown)||Press(EKeys::Gamepad_DPad_Left));
@@ -520,6 +588,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
             UE_LOG(LogTemp,Display,TEXT("FIELD_MANUAL startCm=%.6f"),Lens.FocusCm);
 #endif
         ManualFocus=true;
+        TrackedWorld.Invalidate();
         DistantFocus=false;
         FocusHold=FKey();
         RingKey=Manual>0 ? (CoreBindings ? EKeys::X : D.Farther) : (CoreBindings ? EKeys::Z : D.Nearer);
@@ -562,7 +631,7 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
 {
     const double Now=FPlatformTime::Seconds();
     const bool Held=Action.State==FieldKit::Phase::Held;
-    const bool EquipHint=Action.State==FieldKit::Phase::Stowed && FirstHintUntil>Now && !HasActiveGesture();
+    const bool EquipHint=Action.State==FieldKit::Phase::Stowed && FirstHintUntil>Now && !HandsOccupied();
     if (!Looking() && !Held && !EquipHint && MessageUntil<=Now) return;
     auto* PC=Driver.Get();
     auto* Overlay=Cast<AWaymarkHUD>(HUD);
@@ -628,7 +697,8 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             const int32 Lines=FMath::Min(CH,FMath::Max(1,FMath::FloorToInt(H*.36f)));
             const float A=bShowCentre ? 2.f*Columns : Last.Pixels.X*Fit,B=bShowCentre ? 2.f*Lines : Last.Pixels.Y*Fit;
             const float L=FMath::RoundToFloat(X-.5f*A),T=FMath::RoundToFloat(Y-.5f*B-9*Scale);
-            HUD->DrawRect({.012f,.018f,.020f,.92f},L-6*Scale,T-6*Scale,A+12*Scale,B+35*Scale);
+            const bool Notes=!bShowCentre && !ReviewMarked && T+B+57*Scale<=H-Margin;
+            HUD->DrawRect({.012f,.018f,.020f,.92f},L-6*Scale,T-6*Scale,A+12*Scale,B+(Notes ? 57 : 35)*Scale);
             if (bShowCentre)
                 HUD->DrawTexture(ReviewCentre,L,T,A,B,float((CW-Columns)/2)/CW,float((CH-Lines)/2)/CH,
                     float(Columns)/CW,float(Lines)/CH,FLinearColor::White,BLEND_Opaque);
@@ -647,6 +717,20 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             HUD->GetTextSize(Caption,Width,Height,GEngine->GetMediumFont(),1.f);
             const float K=FMath::Min(Scale,A/FMath::Max(1.f,Width));
             HUD->DrawText(Caption,FLinearColor::White,L,T+B+(29*Scale-Height*K)*.5f,GEngine->GetMediumFont(),K);
+            if (Notes)
+            {
+                // These are the conditions at release, even if the climate has changed since.
+                FString Conditions=FString::Printf(TEXT("%s UTC     Focus %.2f m     Bearing %03d°"),
+                    *Last.Utc.ToString(TEXT("%Y-%m-%d  %H:%M")),Last.Lens.FocusCm*.01,
+                    int32(FMath::RoundToInt(FRotator::ClampAxis(Last.Rotation.Yaw)))%360);
+                if (Last.Rain && Last.Wind)
+                    Conditions+=FString::Printf(TEXT("     Wind %.1f m/s     Rain intensity %.0f%%"),
+                        Last.Wind->Size(),100.*Last.Rain.GetValue());
+                HUD->GetTextSize(Conditions,Width,Height,GEngine->GetMediumFont(),1.f);
+                const float FitNotes=FMath::Min(Scale,A/FMath::Max(1.f,Width));
+                HUD->DrawText(Conditions,Pref && Pref->Options.HighContrast ? FLinearColor::White : Ink,L,T+B+26*Scale+(22*Scale-Height*FitNotes)*.5f,
+                    GEngine->GetMediumFont(),FitNotes);
+            }
             return;
         }
         auto Stroke=[&](float A,float B,float C,float D,float Alpha=1.f)
@@ -684,10 +768,13 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             Stroke(W*I/3,0,W*I/3,H,.42f);
             Stroke(0,H*I/3,W,H*I/3,.42f);
         }
+        const bool Following=TrackedWorld.IsValid() && !ManualFocus && !FocusHold.IsValid();
+        const float SubjectX=Following ? X+float(TrackOffset.X)*W : X;
+        const float SubjectY=Following ? Y+float(TrackOffset.Y)*W : Y;
         for (int I : {-1,1}) for (int J : {-1,1})
         {
             const bool Locked=FocusHold.IsValid();
-            const float A=X+I*(Locked ? 9 : 12)*Scale,B=Y+J*(Locked ? 7 : 9)*Scale;
+            const float A=SubjectX+I*(Locked ? 9 : 12)*Scale,B=SubjectY+J*(Locked ? 7 : 9)*Scale;
             Stroke(A,B,A-I*(Locked ? 9 : 5)*Scale,B);
             Stroke(A,B,A,B-J*(Locked ? 7 : 4)*Scale);
             if (!Display)
@@ -715,7 +802,7 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
         const auto& D=*Definition;
         const bool Tracking=D.bAllowAutofocus && !ManualFocus;
         const TCHAR* Mode=!Tracking ? TEXT("Manual") : FocusHold.IsValid() ? TEXT("AF locked") :
-            DistantFocus ? TEXT("Auto  /  Distant") : TEXT("Auto  /  Centre");
+            Following ? TEXT("Auto  /  Subject") : DistantFocus ? TEXT("Auto  /  Distant") : TEXT("Auto  /  Centre");
         const FString Distance=Lens.FocusCm>=10000. ? FString::Printf(TEXT("%.0f m"),Lens.FocusCm*.01)
             : FString::Printf(TEXT("%.2f m"),Lens.FocusCm*.01);
         const float Base=H-Pad-40*Scale;

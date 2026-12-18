@@ -42,7 +42,7 @@ def route(world,pc,pawn,kit):
         u.log(f"FIELD_CHECK phase={kit.camera_phase()} first={state.first_person} prints={kit.verified_prints}")
         assert kit.camera_phase()==phase and state.first_person==first and state.ready
     def grip(stage):
-        if "-FieldGripAudit" not in args:
+        if "-FieldGripAudit" not in args and stage!="lowering":
             return
         prop = kit.prop.get_world_transform()
         settings = kit.get_editor_property("definition")
@@ -112,6 +112,38 @@ def route(world,pc,pawn,kit):
         yield 1.8
         check(0,False)
 
+    if "-FieldFlock" in args:
+        assert {"-FieldEdges","-FieldEvidence","-FreeGaze","-LivingWilds"}<=set(args)
+        assert pc.local_walk_state().solo
+        yield from dry_shore(gs.get_actor_of_class(world,u.Island))
+        yield from tap("C")
+        yield .7
+        yield from tap("RightMouseButton")
+        yield 1.2
+        check(4,False)
+        for n in range(14):
+            yield from tap("MouseScrollUp")
+        for frame in range(170):
+            # Briefly stop panning so the bird can move across the finder.
+            if frame%50<43:
+                key("Pan",True)
+            if frame in (41,93,144):
+                u.log(f"FIELD_FLOCK shutter={frame}")
+                key("LeftMouseButton",True)
+            if frame in (43,95,146):
+                key("LeftMouseButton",False)
+            if frame in (34,84,134):
+                u.SystemLibrary.execute_console_command(world,"Shot",pc)
+            yield 0.
+        yield 1.2
+        assert kit.verified_prints==3
+        yield from tap("C")
+        yield 1.
+        check(0,False)
+        restored("flock")
+        yield from walk()
+        u.log("FIELD_FLOCK complete")
+        return
     if "-FieldObservation" in args:
         assert {"-FieldEdges","-FaceControls","-FreeGaze","-FieldEvidence"}<=set(args)
         assert pc.local_walk_state().solo
@@ -312,6 +344,14 @@ def route(world,pc,pawn,kit):
             settings=kit.get_editor_property("definition")
             button=(local("index_03_r")-settings.get_editor_property("shutter_cm")).length()
             assert button<1.5
+            if "-FieldArc" in args:
+                knuckle,joint,tip=[local(f"index_0{i}_r") for i in range(1,4)]
+                a,b=(joint-knuckle).length(),(tip-joint).length()
+                span=(tip-knuckle).length()
+                angle=math.degrees(math.acos((span*span-a*a-b*b)/(2*a*b)))
+                above=joint.z-settings.get_editor_property("shutter_cm").z
+                u.log(f"FIELD_ARC {stage} bend={angle:.2f} aboveCm={above:.3f} spans={a:.3f},{b:.3f}")
+                assert 22<angle<45 and 1.3<above<2.05 and button<1.3
             u.log(f"FIELD_BEZEL {stage} thumb={thumb} indexCm={button:.3f}")
         aim(bearing,-26)
         yield from tap("V")
@@ -362,6 +402,17 @@ def route(world,pc,pawn,kit):
             yield .7
             if phase==0:
                 yield from tap("C")
+            elif phase==4 and "-FieldArc" in args:
+                key("RightMouseButton",True)
+                samples=0
+                for frame in range(14):
+                    yield 0.
+                    if frame==2:
+                        key("RightMouseButton",False)
+                    if kit.camera_phase()==7:
+                        grip("lowering")
+                        samples+=1
+                assert samples>=3
             else:
                 yield from tap("RightMouseButton")
             yield .85
@@ -418,6 +469,34 @@ def route(world,pc,pawn,kit):
             check(0,False)
             restored("inspection")
             u.log("FIELD_INSPECTION complete")
+            if "-FieldWorker" in args:
+                yield from tap("O")
+                yield .65
+                check(0,False)
+                assert kit.verified_prints==1
+                u.log("FIELD_WORKER_QUICK complete")
+                if "-FieldOverlap" in args:
+                    yield from tap("C")
+                    yield .7
+                    yield from tap("RightMouseButton")
+                    yield 1.
+                    check(4,False)
+                    u.log("FIELD_OVERLAP begin")
+                    key("O",True)
+                    key("LeftMouseButton",True)
+                    yield 0.
+                    key("LeftMouseButton",False)
+                    key("O",False)
+                    yield .2
+                    until=time.monotonic()+6.
+                    while kit.verified_prints==1 and time.monotonic()<until:
+                        yield .1
+                    assert kit.verified_prints==2
+                    yield from tap("C")
+                    yield 1.
+                    check(0,False)
+                    restored("overlap")
+                    u.log("FIELD_OVERLAP complete")
         yield from walk()
         u.log("FIELD_SPIN COMPLETE")
         return

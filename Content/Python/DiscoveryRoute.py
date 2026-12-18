@@ -6,7 +6,8 @@ import unreal as u
 options = set(u.SystemLibrary.get_command_line().split())
 assert {"-WaymarkTest", "-unattended"} <= options
 routes = {"-GazeWren": "Wren", "-GazeRoute": "Route", "-GazePair": "Pair",
-          "-GazeSettings": "Menu", "-GazeGrove": "Grove", "-GazeMotion": "Comfort"}
+          "-GazeSettings": "Menu", "-GazeGrove": "Grove", "-GazeMotion": "Comfort",
+          "-GazeRest": "Rest"}
 chosen = [script for flag, script in routes.items() if flag in options]
 root = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))
 source = root / "Source" / "UnwrittenLands"

@@ -46,8 +46,10 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
     AIsland::FCreekFace* Batch=nullptr;
 #if !UE_BUILD_SHIPPING
     static const bool TraceTail=!FParse::Param(FCommandLine::Get(),TEXT("StraightFoam"));
+    static const bool BreakFoam=!FParse::Param(FCommandLine::Get(),TEXT("QuietRiffles"));
 #else
     constexpr bool TraceTail=true;
+    constexpr bool BreakFoam=true;
 #endif
 #if WITH_EDITOR
     static const bool RibbonAudit=FParse::Param(FCommandLine::Get(),TEXT("RibbonAudit"));
@@ -167,6 +169,8 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
                 const FVector Start=F.P;
                 F.P+=V*Dt;
                 Alive=Sample(F.P,F.Velocity,F.Normal);
+                if (Alive && BreakFoam && !F.FromLeg)
+                    F.Riffle=Coast::RiffleFoam(F.Riffle,Mid.Z-F.P.Z,V.SizeSquared2D(),F.Velocity.SizeSquared2D(),Dt);
                 if (Alive && TraceTail)
                     F.Ribbon.Carry(Start,F.P,F.Age-(Steps-J-1)*Dt,Dt,F.Size);
             }
@@ -244,6 +248,19 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
             Now,RimSamples,PeakNormal,PeakResidual,int(OriginalRim));
 #endif
     constexpr int Pieces=4;
+#if WITH_EDITOR
+    // Isolated creek comparison. Only bubbles emitted at boots participate.
+    static const bool Separate=FParse::Param(FCommandLine::Get(),TEXT("SeparateBootFoam"));
+    struct FBubble
+    {
+        FVector Centre;
+        double Radius;
+        uint32 Track;
+        int32 Vertex;
+        float Alpha,Nearby;
+    };
+    TArray<FBubble,TInlineAllocator<10*Pieces>> Bubbles;
+#endif
     const FTransform& Frame=GetComponentTransform();
     const bool First=FoamVertices.IsEmpty();
     int Count=0;
@@ -320,12 +337,23 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
 #if WITH_EDITOR
             if (Slim && F.FromLeg && J==0) W*=.85;
 #endif
+            W*=1.+F.Riffle*(J==0 ? .24 : .26);
             float Opacity=Fade*(.47f-.065f*J)*(J>=2 ? .75f : 1.f)*float(Visibility);
+            Opacity*=1.f+.48f*F.Riffle;
             // The first trailing patch overlaps the leading bubble at shin
             // scale. Let water show through without shortening the wake.
             if (F.FromLeg && J==1) Opacity*=.65f;
             if (TraceTail && F.FromLeg && J>0) Opacity*=BootOpacity;
             const FColor Color=FLinearColor(.82f*Tint,.95f*Tint,Tint,Opacity).ToFColor(false);
+#if WITH_EDITOR
+            if (Separate && F.FromLeg && Color.A)
+            {
+                // The soft perimeter of a stretched quad should not dim a
+                // neighbouring trail. Compare the compact bright centres.
+                const double Radius=.8*FMath::Min(U.Size(),W.Size());
+                Bubbles.Add(FBubble{Centre,Radius,F.Id,Count,Color.A/255.f,0.f});
+            }
+#endif
             for (int K=0;K<4;++K)
             {
                 FoamVertices[Count]=Centre+(K&1 ? U:-U)+(K&2 ? W:-W);
@@ -334,12 +362,44 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
         }
 #if WITH_EDITOR
         const float Samples=F.FromLeg ? 20.f : 4.f;
+        if (BreakFoam && Audit && F.Riffle>.05f &&
+            FMath::FloorToInt(4.f*F.Age)!=FMath::FloorToInt(4.f*(F.Age-Delta)))
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_RIFFLE id=%u t=%.4f strength=%.4f"),F.Id,Now,F.Riffle);
         if (Audit && FMath::FloorToInt(Samples*F.Age)!=FMath::FloorToInt(Samples*(F.Age-Delta)))
             UE_LOG(LogTemp,Display,TEXT("GENESIS_FLECK id=%u t=%.4f age=%.4f x=%.3f y=%.3f z=%.3f vx=%.3f vy=%.3f fade=%.3f"),
                 F.Id,Now,F.Age,F.P.X,F.P.Y,F.P.Z,F.Velocity.X,F.Velocity.Y,Fade);
 #endif
     }
 #if WITH_EDITOR
+    if (Separate && Bubbles.Num()>1)
+    {
+        int32 Overlaps=0,Changed=0;
+        for (int32 I=0;I<Bubbles.Num();++I)
+        {
+            FBubble& A=Bubbles[I];
+            for (int32 J=0;J<I;++J)
+            {
+                FBubble& B=Bubbles[J];
+                if (A.Track==B.Track) continue;
+                const float Amount=Coast::BubbleCoverage(FVector::DistSquared(A.Centre,B.Centre),A.Radius+B.Radius);
+                if (Amount<=0.f) continue;
+                A.Nearby+=Amount*B.Alpha;
+                B.Nearby+=Amount*A.Alpha;
+                ++Overlaps;
+            }
+        }
+        for (const FBubble& A:Bubbles)
+        {
+            if (A.Nearby<=0.f) continue;
+            const uint8 Alpha=uint8(FMath::RoundToInt(255.f*Coast::SharedBubbleAlpha(A.Alpha,A.Nearby)));
+            if (Alpha==FoamColors[A.Vertex].A) continue;
+            for (int K=0;K<4;++K) FoamColors[A.Vertex+K].A=Alpha;
+            ++Changed;
+        }
+        if (RibbonAudit && Overlaps)
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_BUBBLES t=%.5f pairs=%d changed=%d pieces=%d"),
+                Now,Overlaps,Changed,Bubbles.Num());
+    }
     if (RibbonAudit && Count)
         UE_LOG(LogTemp,Display,TEXT("GENESIS_RIBBON t=%.5f drawn=%d trimmed=%d legs=%d turn_cm=%.4f vertices=%d"),
             Now,Drawn,Trimmed,LegPieces,PeakTurn,Count);

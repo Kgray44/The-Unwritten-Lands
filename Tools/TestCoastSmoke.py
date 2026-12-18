@@ -4,6 +4,29 @@ import unittest
 
 @unittest.skipUnless(sys.platform=="win32","Win64 packaging")
 class TestCoastSmoke(unittest.TestCase):
+    def test_wildlife_rollout(self):
+        from Package import wildlife_required
+        job = {"map": "/Game/UnwrittenLands/Worlds/Maps/L_Windward"}
+        self.assertFalse(wildlife_required(job))
+        job["dependencies"] = "Discovery default + Wildlife default"
+        self.assertTrue(wildlife_required(job))
+        job["map"] = "/Game/Other"
+        self.assertFalse(wildlife_required(job))
+
+    def test_authority_and_rendered_habitats(self):
+        from Package import wildlife_visible
+        survey = "GENESIS_ISLAND digest=84a44bd3 vertices=66049\nWILDS_SURVEY groups=6 creek=151\n"
+        sites = "".join(f"WILDS_SITE kind={i} p=sample\n" for i in range(6))
+        view = "WILDS_VIEW clock=0.03 groups=6 submitted=3 updatedVertices=350 subjects=4 calls=0\n"
+        good = survey + sites + view
+        self.assertTrue(wildlife_visible(good))
+        for bad in (survey + sites, view + survey + sites, survey + good,
+                    good.replace("kind=1", "kind=0"), good.replace("groups=6", "groups=7"),
+                    good.replace("submitted=3", "submitted=0"), good.replace("subjects=4", "subjects=0"),
+                    good + "WILDS_POOL checks=80 invalid=1\n"):
+            with self.subTest(log=bad):
+                self.assertFalse(wildlife_visible(bad))
+
     def test_mesh_and_tile_evidence(self):
         from Package import populated_coast
         trees="GENESIS_GROVE SM_Fir count=212 placement_ms=1\n"

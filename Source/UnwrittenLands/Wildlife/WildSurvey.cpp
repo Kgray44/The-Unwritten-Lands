@@ -1,0 +1,242 @@
+#include "LivingWilds.h"
+#include "WildEcology.h"
+#include "../Hydrology/WaterQuery.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Engine/World.h"
+
+void ALivingWilds::Survey(double Now)
+{
+    using namespace Wilds;
+    using Confluence::EBody;
+    const double Start=FPlatformTime::Seconds();
+    Census={};
+    Census.World=Island->WorldId;
+    Census.Terrain=Island->Digest;
+    Census.Revision=Island->AuthoredRevision;
+    Census.Recipe=Island->Recipe.Version;
+    const auto& R=Island->Recipe;
+    const Coast::Field Field{uint32(R.Seed),R.Radius,R.Relief};
+    const FTransform& Map=Island->GetActorTransform();
+    const auto Water=[&](const FVector& P){return Confluence::At(*Island,P);};
+    const auto Local=[&](const FVector& P){return Map.InverseTransformPosition(P)*.01;};
+    const auto Add=[&](Species Type,FVector P,FVector Course,double Cover)
+    {
+        const FVector M=Local(P);
+        auto& S=Census.Sites.AddDefaulted_GetRef();
+        S.Kind=uint8(Type);
+        S.Key=Site(Field.Seed,R.Version,Type,FMath::RoundToInt(M.X*10.),FMath::RoundToInt(M.Y*10.));
+        S.Origin=P;
+        S.Forward=Course.GetSafeNormal2D();
+        S.Shelter=float(Cover);
+    };
+    const auto Separated=[&](Species Type,const FVector& P,double Gap)
+    {
+        for (const auto& S:Census.Sites)
+            if (S.Kind==Type && FVector::DistSquared2D(P,S.Origin)<Gap*Gap) return false;
+        return true;
+    };
+    const auto Habitat=[&](const FVector& P)
+    {
+        const FVector M=Local(P);
+        const auto H=Coast::HabitatAt(Field,M.X,M.Y,M.Z,0.);
+        const double Woods=H.Woods*FMath::Clamp(Island->TreeCover*1.5,0.,1.);
+        const double Grass=H.Cover*Island->GrassCover;
+        const double Food=.38+.44*H.Meadow+.18*H.Cover;
+        return SiteConditions{Woods,Grass,Food,.16+.84*Woods,0.,0.,0.,0.,
+                              1.-Coast::PathCover(M.X,M.Y),false};
+    };
+
+    // Find actual coast beyond the gently graded landing, including islands
+    // without a stream. Ignore wave crests for habitat, use only the bed.
+    for (int Y:{0,-75,80})
+    {
+        for (int X=12;X<=int(.88*Field.Radius);X+=5)
+        {
+            FVector P=Map.TransformPosition(FVector(X*100.,Y*100.,0.));
+            double Z;
+            if (!Island->FloorAt(P,Z) || Z>-500.) continue;
+            P.Z=Map.GetLocation().Z+1310.;
+            Add(Gull,P,Map.GetUnitAxis(EAxis::Y),0.);
+            break;
+        }
+    }
+
+    const double AfterCoast=FPlatformTime::Seconds();
+    // Perch on the top of a real collision boulder on a forest margin.
+    // HISM spatial query avoids enumerating all island trees at arrival.
+    TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Batches(Island);
+    UHierarchicalInstancedStaticMeshComponent *Trees=nullptr,*Stones=nullptr;
+    int32 ShingleBatches=0;
+    for (auto* B:Batches)
+    {
+        if (B->GetStaticMesh()==Island->Spruce) Trees=B;
+        // Creek shingle reuses the outcrop mesh without query collision.
+        // Component enumeration can reverse when a waymark rebuilds the island.
+        if (B->GetStaticMesh()!=Island->Boulder) continue;
+        if (B->IsQueryCollisionEnabled()) Stones=B;
+        else ++ShingleBatches;
+    }
+    if (FParse::Param(FCommandLine::Get(),TEXT("WildsAudit")))
+        UE_LOG(LogTemp,Display,TEXT("WILDS_PERCH rocks=%d decorativeBatches=%d"),
+               Stones ? Stones->GetInstanceCount() : 0,ShingleBatches);
+    const auto Clear=[&](FVector P,FVector End,double Radius)
+    {
+        return !GetWorld()->SweepTestByObjectType(P,End,FQuat::Identity,
+                   FCollisionObjectQueryParams(ECC_WorldStatic),FCollisionShape::MakeSphere(float(Radius)));
+    };
+    if (Trees && Stones)
+    {
+        const FVector Center=Map.GetLocation()+FVector(0.,0.,900.);
+        TArray<int32> Rocks=Stones->GetInstancesOverlappingSphere(Center,10500.f,true);
+        TArray<FVector> Candidates;
+        for (int32 Index:Rocks)
+        {
+            FTransform Rock;
+            if (Stones->GetInstanceTransform(Index,Rock,true)) Candidates.Add(Rock.GetLocation());
+        }
+        Candidates.Sort([Center](const FVector& A,const FVector& B)
+        {
+            const auto DA=FVector::DistSquared2D(A,Center),DB=FVector::DistSquared2D(B,Center);
+            return DA!=DB ? DA<DB : A.X!=B.X ? A.X<B.X : A.Y<B.Y;
+        });
+        int Perches=0,Checked=0;
+        for (FVector P:Candidates)
+        {
+            if (++Checked>96) break;
+            if (Local(P).Z<3. || !Separated(Thrush,P,1550.)) continue;
+            const auto Near=Trees->GetInstancesOverlappingSphere(P,850.f,true);
+            if (Near.IsEmpty()) continue;
+            FHitResult Hit;
+            const FVector Rise(0.,0.,280.);
+            if (!Stones->LineTraceComponent(Hit,P+Rise,P-Rise,FCollisionQueryParams()) ||
+                Hit.ImpactNormal.Z<.68) continue;
+            P=Hit.ImpactPoint;
+            auto C=Habitat(P);
+            C.Trees=FMath::Max(C.Trees,FMath::Min(1.,.23*Near.Num()));
+            if (Fitness(Thrush,C)<.065) continue;
+            FVector D=(Center-P).GetSafeNormal2D();
+            if (!Clear(P+FVector(0,0,35),P+360.*D+FVector(0,0,220),14.)) continue;
+            Add(Thrush,P,D,C.Shelter);
+            if (++Perches==7) break;
+        }
+    }
+
+    const double AfterPerch=FPlatformTime::Seconds();
+    // Seeded forage patches. Sample the near landing first, then the wider
+    // meadow. No save data, camera, pawn position or grass streaming state.
+    int Butterflies=0, Rabbits=0;
+    for (int I=0;I<112 && (Butterflies<7 || Rabbits<3);++I)
+    {
+        const double X=I<24 ? 3.+15.*Coast::Unit(Field.Seed,I,0,641) :
+                               -32.+105.*Coast::Unit(Field.Seed,I,0,641);
+        const double Y=(I%2==0?1.:-1.)*(I<24 ? 2.+4.*Coast::Unit(Field.Seed,I,0,642) :
+                                               3.+54.*Coast::Unit(Field.Seed,I,0,642));
+        FVector P=Map.TransformPosition(FVector(X*100.,Y*100.,0.));
+        const auto W=Water(P);
+        if (W.Body!=EBody::Dry || W.BedM<2.8) continue;
+        P.Z=100.*W.BedM;
+        const FVector D=Map.TransformVectorNoScale(FVector(.46,Y>0.?1.:-1.,0.)).GetSafeNormal();
+        auto C=Habitat(P);
+        double Grade=0.;
+        for (const auto& J:{FVector(100,0,0),FVector(0,100,0),FVector(-100,0,0),FVector(0,-100,0)})
+        {
+            const auto Edge=Water(P+J);
+            Grade=Edge.Body==EBody::Dry ? FMath::Max(Grade,FMath::Abs(Edge.BedM-W.BedM)) : 1.;
+        }
+        C.Slope=Grade;
+        if (Butterflies<7 && Fitness(Copper,C)>.104 && Separated(Copper,P,660.) &&
+            Clear(P+FVector(0.,0.,68.),P+FVector(0.,0.,105.),36.))
+        {
+            Add(Copper,P,D,C.Shelter);
+            ++Butterflies;
+        }
+        if (Rabbits>=3 || Fitness(Rabbit,C)<.071 || !Separated(Rabbit,P,2300.) ||
+            !Separated(Copper,P,180.) || P.Equals(Map.GetLocation(),200.)) continue;
+        bool Safe=true;
+        FVector Prior=P;
+        for (int K=0;K<=15;++K)
+        {
+            FVector Step=P+20.*K*D;
+            const auto Soil=Water(Step);
+            Step.Z=Soil.BedM*100.;
+            if (Soil.Body!=EBody::Dry || FMath::Abs(Step.Z-Prior.Z)>5. ||
+                !Clear(Prior+FVector(0,0,19),Step+FVector(0,0,19),14.))
+            { Safe=false; break; }
+            Prior=Step;
+        }
+        const auto Cover=Habitat(Prior);
+        if (Safe && Cover.Shelter+Cover.Grass>=C.Shelter+C.Grass-.025)
+        {
+            Add(Rabbit,P,D,C.Shelter);
+            ++Rabbits;
+        }
+    }
+
+    const double AfterMeadow=FPlatformTime::Seconds();
+    // Prefer the deeper slow-water pockets. Validate the swim envelope,
+    // including nose and tail, on the existing carved triangles.
+    const auto Creek=Island->TraceCreekCourse();
+    int Shoals=0, Lanterns=0;
+    for (int I=1;I<Creek.Num() && (Shoals<7 || Lanterns<6);++I)
+    {
+        const FVector D=(Creek[I]-Creek[I-1]).GetSafeNormal2D();
+        const FVector Right(-D.Y,D.X,0.);
+        if (D.IsNearlyZero()) continue;
+        const FVector Mid=(Creek[I]+Creek[I-1])*.5;
+        if (Lanterns<6 && Separated(Lantern,Mid,1250.))
+        {
+            for (double Distance:{270.,-270.,390.,-390.})
+            {
+                FVector P=Mid+Right*Distance;
+                const auto Bank=Water(P);
+                if (Bank.Body!=EBody::Dry || Bank.BedM<1.9) continue;
+                P.Z=Bank.BedM*100.;
+                auto C=Habitat(P);
+                C.Water=1.;
+                if (Fitness(Lantern,C)<.105) continue;
+                Add(Lantern,P,D,C.Shelter);
+                ++Lanterns;
+                break;
+            }
+        }
+        if (Shoals>=7 || !Separated(Trout,Mid,625.)) continue;
+        for (double Offset:{0.,-26.,26.,-53.,53.})
+        {
+            FVector P=Mid+Offset*Right;
+            const auto Pool=Water(P);
+            if (Pool.Body!=EBody::Channel || !Pool.DepthMeanEstimateMps ||
+                Pool.BedM<1.25 || Pool.DepthM<.145) continue;
+            SiteConditions C{};
+            C.Depth=Pool.DepthM;
+            C.Current=Pool.DepthMeanEstimateMps->Size();
+            if (Fitness(Trout,C)<.075) continue;
+            bool Fits=true;
+            double BestDepth=0.,Retreat=0.;
+            for (double Along:{-59.,0.,59.})
+            for (double Across:{-32.,0.,32.})
+            {
+                const auto Edge=Water(P+Along*D+Across*Right);
+                if (Edge.Body!=EBody::Channel || Edge.DepthM<.115) Fits=false;
+                if (Across==0. && Along!=0. && Edge.DepthM>BestDepth)
+                {
+                    BestDepth=Edge.DepthM;
+                    Retreat=Along>0. ? 14. : -14.;
+                }
+            }
+            if (!Fits) continue;
+            P.Z=Pool.BedM*100.;
+            Add(Trout,P,D,0.);
+            Census.Sites.Last().Refuge=float(Retreat);
+            ++Shoals;
+            break;
+        }
+    }
+    const double End=FPlatformTime::Seconds();
+    UE_LOG(LogTemp,Display,TEXT("WILDS_SURVEY groups=%d creek=%d cost_ms=%.3f clock=%.2f coast_ms=%.3f perch_ms=%.3f meadow_ms=%.3f channel_ms=%.3f"),
+           Census.Sites.Num(),Creek.Num(),1000.*(End-Start),Now,1000.*(AfterCoast-Start),
+           1000.*(AfterPerch-AfterCoast),1000.*(AfterMeadow-AfterPerch),1000.*(End-AfterMeadow));
+    if (FParse::Param(FCommandLine::Get(),TEXT("WildsAudit")))
+        for (const auto& S:Census.Sites)
+            UE_LOG(LogTemp,Display,TEXT("WILDS_SITE kind=%d p=%s forward=%s"),
+                   int32(S.Kind),*S.Origin.ToString(),*S.Forward.ToString());
+}

@@ -1,4 +1,8 @@
 #include "WayfinderMenu.h"
+#if __has_include("../Wildlife/LivingWilds.h")
+#include "../Wildlife/LivingWilds.h"
+#include "Camera/PlayerCameraManager.h"
+#endif
 #include "../Character/ExplorerExpression.h"
 #include "../Character/ExplorerHands.h"
 #include "../Equipment/FieldCamera.h"
@@ -212,6 +216,47 @@ EActiveTimerReturnType SWayfinderMenu::RefreshAction(double,float,uint32 Revisio
     return EActiveTimerReturnType::Continue;
 }
 
+void SWayfinderMenu::OfferObservation()
+{
+#if __has_include("../Wildlife/LivingWilds.h")
+    auto* PC=Session->PC.Get();
+    auto* Island=Session->Island();
+    auto* Walker=PC ? PC->GetCharacter() : nullptr;
+    if (!Walker || !Island || !Island->Ready || !Island->WorldId.IsValid() || !PC->PlayerCameraManager) return;
+    const auto* Camera=Walker->FindComponentByClass<UFieldCamera>();
+    if (Camera && Camera->CameraPhase()!=0) return;
+    FWildSubject Seen{};
+    const auto* Wildlife=PC->GetWorld()->GetSubsystem<UWildlifeWorld>();
+    const auto& View=PC->PlayerCameraManager->GetCameraCacheView();
+    if (Wildlife && Wildlife->Observe(View.Location,View.Rotation.Vector(),Seen) &&
+        Seen.World==Island->WorldId && !Seen.Species.IsNone())
+    {
+        ObservedSubject=Seen.Id;
+        ObservedWorld=Seen.World;
+        ObservedBy=Walker;
+        // A gull may have crossed the view before Enter. The observation
+        // belongs to the instant E was pressed and grants no world action.
+        const FVector ToSubject=Seen.Center-View.Location;
+        const int32 Bearing=FMath::RoundToInt(FRotator::ClampAxis(ToSubject.Rotation().Yaw))%360;
+        const FString Sighting=FString::Printf(TEXT("%s   ·   %03d°   ·   %.1f m"),*Seen.Species.ToString(),Bearing,ToSubject.Size()*.01);
+        Add(TEXT("Observe wildlife"),[this,Sighting,World=Seen.World,Observer=TWeakObjectPtr<ACharacter>(Walker)]{
+            const auto* Current=Session->Island();
+            if (!Observer.IsValid() || !Session->PC.IsValid() || Session->PC->GetCharacter()!=Observer.Get() ||
+                !Current || !Current->Ready || Current->WorldId!=World)
+            {
+                Description->SetText(FText::FromString(TEXT("Your journey changed. Reopen Field actions to observe again.")));
+                return;
+            }
+            DraftNote=Sighting;
+            NoteError.Reset();
+            Show(EFieldPage::Write);
+            Choose(0);
+        },Seen.Species.ToString());
+        Rows.Last().Hint=TEXT("Start a field note with the observed species, bearing and sighting distance.");
+    }
+#endif
+}
+
 void SWayfinderMenu::ActionsPage()
 {
     using namespace FieldActions;
@@ -304,6 +349,7 @@ void SWayfinderMenu::ActionsPage()
     }
     else if (Hands.IsValid())
     {
+        if (Page==EFieldPage::Actions) OfferObservation();
         auto Solo=[this,Hands](Gesture Kind,const TCHAR* Label,const TCHAR* Help){
             Add(Label,[this,Hands,Kind]{
                 if (Hands.IsValid())

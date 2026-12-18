@@ -8,6 +8,10 @@
 #include "HAL/IConsoleManager.h"
 #include "InputKeyEventArgs.h"
 #include "Kismet/GameplayStatics.h"
+#if __has_include("../../Wildlife/LivingWilds.h")
+#include "../../Wildlife/LivingWilds.h"
+#include "Camera/PlayerCameraManager.h"
+#endif
 
 namespace FieldKeyTest
 {
@@ -43,6 +47,33 @@ static void Send(const TArray<FString>& Args,UWorld* World)
         PC->GetPawn()->FindComponentByClass<UFieldCamera>()->SimulateBackground(Down);
         return;
     }
+#if __has_include("../../Wildlife/LivingWilds.h")
+    if (Down && Name==TEXT("Pan") && World->GetNetMode()==NM_Standalone &&
+        FParse::Param(FCommandLine::Get(),TEXT("FieldFlock")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("LivingWilds")))
+    {
+        // Standalone test operator only. Pan this camera toward the closest
+        // visible gull. No focus injection, animal placement or simulation edit.
+        auto* Wildlife=World->GetSubsystem<UWildlifeWorld>();
+        if (!Wildlife || !PC->PlayerCameraManager) return;
+        const FVector Eye=PC->PlayerCameraManager->GetCameraLocation();
+        double Best=22000.;
+        FVector Aim=FVector::ZeroVector;
+        for (const FWildSubject& Bird : Wildlife->Subjects())
+        {
+            if (Bird.Species!=FName(TEXT("Silver gull"))) continue;
+            const FVector Vector=Bird.Center-Eye;
+            const double Distance=Vector.Size();
+            if (Distance>=Best || Distance<300. || Vector.X<=0.) continue;
+            if (World->LineTraceTestByChannel(Eye,Bird.Center,ECC_Visibility,
+                FCollisionQueryParams(SCENE_QUERY_STAT(FieldPan),true,PC->GetPawn()))) continue;
+            Best=Distance;
+            Aim=Vector;
+        }
+        if (!Aim.IsNearlyZero()) PC->SetControlRotation(Aim.Rotation());
+        return;
+    }
+#endif
     static const FKey Allowed[]={
         EKeys::W,EKeys::V,EKeys::C,EKeys::F,EKeys::I,EKeys::M,EKeys::P,EKeys::O,EKeys::Z,EKeys::X,
         EKeys::Tab,EKeys::PageUp,EKeys::Gamepad_RightThumbstick,EKeys::BackSpace,EKeys::Home,EKeys::End,EKeys::Insert,EKeys::LeftControl,EKeys::RightShift,

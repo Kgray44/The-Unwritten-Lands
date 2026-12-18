@@ -5,6 +5,9 @@
 #include "../UI/WayfinderHUD.h"
 #include "../UI/WayfinderPreferences.h"
 #include "../Character/ExplorerExpression.h"
+#if __has_include("../Driftwood/DriftwoodPose.h")
+#include "../Driftwood/DriftwoodPose.h"
+#endif
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -315,7 +318,7 @@ void UFieldCamera::TickComponent(float Dt,ELevelTick Type,FActorComponentTickFun
     if (Action.State==Phase::Stowed) return;
     if (Local)
     {
-        if (HasActiveGesture()) { Interrupt(); return; }
+        if (HandsOccupied()) { Interrupt(); return; }
         if (Action.Goal==Intent::Raised && !Looking() && FPlatformTime::Seconds()>=NextHint)
         {
             NextHint=FPlatformTime::Seconds()+.15;
@@ -333,8 +336,13 @@ void UFieldCamera::TickComponent(float Dt,ELevelTick Type,FActorComponentTickFun
     Present();
 }
 
-bool UFieldCamera::HasActiveGesture() const
+bool UFieldCamera::HandsOccupied() const
 {
+#if __has_include("../Driftwood/DriftwoodPose.h")
+    // Both initial seats reserve both hands, including the gap between strokes.
+    FDriftwoodPose Seat;
+    if (ReadDriftwoodPose(*CastChecked<ACharacter>(GetOwner()),Seat)) return true;
+#endif
     const auto* Gesture=GetOwner()->FindComponentByClass<UExplorerExpression>();
     return Gesture && Gesture->Expression.Gesture!=EExplorerGesture::Idle;
 }

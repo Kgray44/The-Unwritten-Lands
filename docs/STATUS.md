@@ -1,5 +1,29 @@
 # Genesis delivery log
 
+## Windward 099 · Seated observation, field prints and broken water · 18 December 2026
+
+### WHAT YOU WILL NOTICE IN THE GAME
+
+At the dry arrival press E, or choose Field actions in F10. Sit down. The follow camera settles closer to your seated height. Switch to first person with V, hold Left Alt and look sideways with the mouse, then release it. Your explorer should keep facing the same way. Reopen Field actions and stand up. During an accepted handshake, turn to a side view with Alt in third person to bring both faces into the frame. Direct rear views can still hide a companion.
+
+Equip with C, raise with the right mouse button and take a picture with the left. Wait for the save, then use Page Up with guides visible. The full frame can show UTC time, focus, bearing, wind and rain intensity at capture when there is space. Edge view and centre zoom hide these notes. The saved photograph stays clean. Page Up returns to the finder. Lower and stow to continue walking.
+
+At the shallow crossing, look down beside the boulder. Watch small patches of foam widen and brighten where the current loses energy and fade as they drift into the pool. This is subtle. The response uses the existing wet tracks. It supplies no force to a hull or hydraulic work to a device.
+
+### Evidence and rollback
+
+- Candidate [274e2287](https://github.com/Kgray44/The-Unwritten-Lands/commit/274e22877374b688f90a9187df32eba6693534d0) combines [Free Gaze #76](returns/FreeGaze/Seated.md) through 736dc88d and [Field Camera #74](returns/FieldCamera/README.md) through a21bc9c7. Opt-in PNG worker remains off. Neither transport nor wildlife is enabled in this package. No new save schema, world, or key binding.
+- PASS Win64 Development Editor 099-Expedition, module C93554017E5EFE2AFF2CFFEDE952DCBF210F8B55320F2AE1C22281AE2E75F497. PASS 42 camera reader and motion checks and MSVC Fleck at 24, 30, 60 and 120 Hz. These are separate from real play.
+- FAIL BookRoute-editor-A. Benchmark mode hid the volume row. PASS BookRoute-editor-B on ba53b87b using the same editor DLL with a fixed clock, audio and normal camera switches. The 26 menu keys resulted in 95% volume, high contrast and a saved Windward weather note, followed by 246.035 cm walking. This run predates the combined camera.
+- PASS e3b01a67 099-Reference and 099-Ford. Same DLL with the second run using the original editor-only foam trial. Exact trajectory, camera, water query and ribbon logs matched. F099 found a bright streak at the right boot, O099 flagged moving tide between steps. Halved the trailing width gain from 52% to 26% and compared the existing midpoint and endpoint at one clock time. Boot opacity is unchanged.
+- PASS 099-Seated on the combined module, 165 real Windward frames at 1628 × 1110. Local RestReport reader changed the expected resolution only from 1014 × 550. Third-person camera dropped 47.12 cm, first-person Alt reached 68.6° with 0° heading change and returned to centre. Seated099.mp4 includes the ordinary ground sit, V, Alt and stand. The separate tilt and optical handoff portion used synthetic support. The accepted greeting was verified on the specialist's two-world PIE route, not a combined network session.
+- PASS 099-PhotoWalk through frame 767 on Windward. The player orbited, changed perspective, walked, took one verified 2048 × 1280 photograph, stowed and walked again. ScreenShot06341 was visually checked. The one verification took 510.3 ms in PIE, not a performance benchmark. The new conditions line was tested separately by Field Camera.
+- PASS 099-FordB against 099-Reference at 50 matched views. All 13,128 motion intervals for 817 tracked IDs followed the local current. The same 328,804 water queries in 3,811 batches yielded 1,450 ambient responses above 0.05 across 134 flecks in the revised run. O099 recommends keeping it. Identical query and active vertex counts do not measure translucent overdraw or GPU cost. The paired route covers the crossing only.
+- F099 recommends keeping the narrower trail. The clearest change is beside the right shin at 18.60–18.97 seconds. Some white flecks still overlap at the ankle and the boulder response is subtle.
+- PASS Windows Development 099 published at 274e2287. The build request, slot receipt, verification, publication and latest records agree. The worker rotated 095 before staging. Slots 096–099 include the preserved 098 fallback. The smoke run loaded Windward terrain 84a44bd3 with Wren, Ridge and Welt, Free Gaze active and Field Camera ready, walked 1,683.958 cm and exited cleanly.
+- PASS BookRoute-099-Field, the published executable at 1536 × 864, offscreen with automated input and an isolated profile. No camera enable switches. Fifteen frames recorded. Checked the selected Sit down row, seated third and first person, Alt look and return, Stand up and the resulting clean photograph. One print verified in 314.9 ms including asynchronous work. The walker continued 382.202 cm and saved a separate 2,626-byte test waymark. Holding the synthetic K input for four frames produced three cooldown notices and only one save. Regular Shot suppresses the camera overlay, so these frames cannot verify the conditions line. Packaged co-op remains untested.
+- Development switch `-QuietRiffles` restores the earlier foam treatment. Use 098 for full rollback.
+
 ## Windward 098 · Quick settings and field observations · 18 December 2026
 
 ### WHAT YOU WILL NOTICE IN THE GAME
