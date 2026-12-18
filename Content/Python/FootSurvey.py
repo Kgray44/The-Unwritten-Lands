@@ -73,6 +73,10 @@ class ContactSurvey:
         self.start=now
         args=u.SystemLibrary.get_command_line()
         self.listen=None
+        self.pan="-SurveyPan" in args
+        if self.pan:
+            assert "-ListenSurvey" in args and "-FleckShower" not in args
+            self.pan_name=None
         self.mute=None
         if "-SurveyGain" in args:
             assert "-ListenSurvey" in args and "-CoastAudio" in args
@@ -180,6 +184,28 @@ class ContactSurvey:
                 self.world,u.AudioRecordingExportType.WAV_FILE,self.listen,"")
             u.log("GENESIS_CREEK_MIX end "+self.listen)
             self.listen=None
+        if self.pan and elapsed>=16.:
+            # Hold the listener on the dry bank, clear of the near omni blend.
+            # Only rotate it. The same channel should cross from right to left.
+            if not self.pan_name:
+                from uuid import uuid4
+                self.pan_name="Pan"+uuid4().hex
+                self.return_eye=self.eye
+                self.pan_eye=u.Vector(self.bank.x,self.bank.y,self.island.sample_environment(self.bank).floor_z+165.)
+                target=u.Vector(self.anchor.x,self.anchor.y,self.island.water_at(self.anchor,now).surface_z)
+                self.pan_base=u.MathLibrary.find_look_at_rotation(self.pan_eye,target)
+                u.AudioMixerLibrary.start_recording_output(self.world,11.)
+                u.log("GENESIS_BANK_PAN begin "+self.pan_name)
+            t=elapsed-16.
+            yaw=self.pan_base.yaw-90.+180.*min(1.,max(0.,(t-2.)/6.))
+            self.lens.set_world_location_and_rotation(self.pan_eye,
+                u.Rotator(roll=0.,pitch=self.pan_base.pitch,yaw=yaw),False,True)
+            if t>=10.:
+                u.AudioMixerLibrary.stop_recording_output(
+                    self.world,u.AudioRecordingExportType.WAV_FILE,self.pan_name,"")
+                u.log("GENESIS_BANK_PAN end "+self.pan_name)
+                self.pan=False
+                self.look(self.return_eye-u.Vector(75.,-69.,223.),u.Vector(75.,-69.,223.))
         if self.change and elapsed>=self.change[0]:
             _,target=self.change
             if target=="mouth":

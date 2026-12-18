@@ -55,6 +55,22 @@ def inspect(log):
         if muted >= .1*min(before,after):
             raise ValueError("Unexpected residual sound during mute")
     print("PASS engine mix signal and voice checks. Other sounds are also in this recording.")
+    if "-SurveyPan" in data:
+        banks = re.findall(r"GENESIS_BANK_PAN (?:begin|end) (Pan[0-9a-f]{32})", data)
+        if len(banks) != 2 or banks[0] != banks[1]:
+            raise ValueError("Incomplete bank turn")
+        pan_path = path.with_name(banks[0]+".wav")
+        with wave.open(str(pan_path),"rb") as pan:
+            hz = pan.getframerate()
+            if (pan.getnchannels(), pan.getsampwidth()) != (2,2) or abs(pan.getnframes()/hz-10.)>.25:
+                raise ValueError("Unexpected bank recording")
+            samples = np.frombuffer(pan.readframes(pan.getnframes()),dtype="<i2").reshape(-1,2)/32768.
+        left,right = [np.sqrt(np.mean(window**2,axis=0))
+                      for window in (samples[hz:2*hz],samples[8*hz:9*hz])]
+        print(pan_path, "initial L/R",left,"final L/R",right)
+        if left[1] <= 1.05*left[0] or right[0] <= 1.05*right[1]:
+            raise ValueError("No clear right-to-left reversal in the stereo master")
+        print("PASS opposite channel emphasis during the bank turn")
 
 
 if __name__ == "__main__":
