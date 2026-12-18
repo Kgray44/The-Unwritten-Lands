@@ -202,7 +202,11 @@ void SWayfinderMenu::OptionsPage()
         Detail = FString::Printf(TEXT("Follow distance shortens the third-person view. Hold %s to inspect."),*Session->PC->KeyLabel(EKeys::RightMouseButton));
         Add(TEXT("Switch perspective"), [this]{
             Session->PC->ToggleView();
-            Session->HUD->CloseFieldMenu();
+            // Keep a dirty draft open so a perspective change cannot silently discard it.
+            if (FWayfinderOptions::GazeTrial() && Draft.Encode()!=Session->Preferences->Options.Encode())
+                Show(Page,Focus);
+            else
+                Session->HUD->CloseFieldMenu();
         }, Session->PC->LocalWalkState().bFirstPerson ? TEXT("First person") : TEXT("Third person"));
         Choice(TEXT("Field of view"), [this](int32 D){
             Draft.FieldOfView = Cycle<int32>({0,65,70,75,80,85,90,95,100,105,110},Draft.FieldOfView,D);

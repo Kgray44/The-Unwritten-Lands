@@ -394,7 +394,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const FVector Lead = Velocity.GetClampedToMaxSize2D(760.)*(LookAheadCm/760.);
     Ahead = Immediate ? FVector::ZeroVector :
         FMath::Lerp(Ahead,FVector(Lead.X,Lead.Y,0.),Ease);
-    Sprint = Immediate ? 0. : FMath::Lerp(Sprint,Running,Ease);
+    Sprint = Immediate || Modal ? 0. : FMath::Lerp(Sprint,Running,Ease);
 
     const FVector PrimaryStart = Boom->GetComponentLocation()+Boom->TargetOffset;
     FVector Start = PrimaryStart;
@@ -690,7 +690,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         // its submission hold the upstream lens at the current reading.
         const double PreviewInspect = FreeGaze::Approach(Inspect,InspectTarget,11.,Horizon);
         const double PreviewView = Submitted ? FMath::Clamp(IncomingFov*PreviewInspect/BaseFov,20.,120.) : BaseView;
-        const double PreviewRun = Immediate ? 0. : FreeGaze::Approach(Sprint,Running,8.,Horizon);
+        const double PreviewRun = Immediate || Modal ? 0. : FreeGaze::Approach(Sprint,Running,8.,Horizon);
         Intent.Predicted.HorizontalFov = LensAt(PreviewView,PreviewRun,NextEye,NextOptical);
     }
     if (PriorOptical>0. && OpticalWeight==0.) RenderedOptics = {};

@@ -113,6 +113,21 @@ def tick(dt):
                 cmd("Input.+key MouseX 7")
             if frame == 780:
                 verify()
+                cmd("Input.+key W")
+                cmd("Input.+key LeftShift")
+            if frame == 827:
+                assert not gear.near_body and samples[frame][3] > 730 and samples[frame][1] > 113
+                cmd("FreeGaze.Check finder")
+            if 830 <= frame <= 842:
+                # Even while paused at sprint speed, the menu owns projection.
+                assert abs(samples[frame][1]-42.) < .1, (frame, samples[frame])
+            if frame == 842:
+                u.log(f"GAZE_FINDER sprint={samples[827][1]:.3f} view={samples[842][1]:.3f}")
+                cmd("FreeGaze.Check close")
+                cmd("Input.-key LeftShift")
+                cmd("Input.-key W")
+            if frame == 913:
+                assert abs(samples[frame][1]-110.) < .1
                 finish("PASS")
         frame += 1
     except Exception:

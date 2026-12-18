@@ -130,7 +130,10 @@ bool AWayfinderHUD::ReviewStep(float)
         const auto& SavedOptions = Session->Preferences->Options;
         const auto* Rig = UFreeGazeCamera::Find(PC);
         FWayfinderOptions Migrated;
+        Migrated.Scale = 130;
         Migrated.DaylightTenths = -7;
+        FWayfinderOptions Reset;
+        Reset.Scale = Migrated.Scale;
         FWayfinderOptions Applied = Migrated;
         Applied.Gaze.Shoulder = 44;
         Applied.Gaze.BlendMs = 500;
@@ -148,27 +151,43 @@ bool AWayfinderHUD::ReviewStep(float)
             if (Restart)
             {
                 Key(EKeys::Escape);
-                ReviewIndex = 6;
+                ReviewIndex = 8;
                 break;
             }
-            if (!Go(TEXT("Settings")) || !Go(TEXT("Camera")) || !Go(TEXT("Camera movement")) ||
-                !Go(TEXT("Shoulder")) || !Go(TEXT("Cancel")) ||
+            if (!Go(TEXT("Settings")) || !Go(TEXT("Camera"))) return Fail();
+            Key(EKeys::Up);
+            if (!Focused(EFieldPage::Camera,TEXT("Cancel"))) return Fail();
+            Shot(TEXT("GazeFraming"));
+            break;
+        case 1:
+            if (!Go(TEXT("Camera movement")) || !Go(TEXT("Shoulder"))) return Fail();
+            Key(EKeys::Escape);
+            if (!Go(TEXT("Switch perspective")) || !PC->LocalWalkState().bFirstPerson ||
+                !Focused(EFieldPage::Camera,TEXT("Switch perspective"))) return Fail();
+            break;
+        case 2:
+            // Core accepts one perspective input per frame. Check the still-live
+            // draft on the next tick before cancelling all pending changes.
+            if (!Go(TEXT("Switch perspective")) || PC->LocalWalkState().bFirstPerson ||
+                !Go(TEXT("Camera movement")) || !Menu || !Menu->Rows.IsValidIndex(0) ||
+                Menu->Rows[0].Value!=TEXT("+44 cm") ||
+                !Go(TEXT("Cancel")) ||
                 !Focused(EFieldPage::Settings,TEXT("Camera")) || !SavedAs(Migrated)) return Fail();
             UE_LOG(LogTemp,Display,TEXT("GAZE_SETTINGS cancel PASS"));
             break;
-        case 1:
+        case 3:
             if (!Go(TEXT("Camera")) || !Go(TEXT("Camera movement")) ||
                 !Go(TEXT("Shoulder")) || !Go(TEXT("View transition"))) return Fail();
             Shot(TEXT("GazeMovement"));
             break;
-        case 2:
+        case 4:
             if (!Go(TEXT("Camera response")) || !Go(TEXT("Vertical follow"))) return Fail();
             Key(EKeys::Gamepad_DPad_Left);
             Key(EKeys::Gamepad_DPad_Left);
             if (!Go(TEXT("Collision recovery"))) return Fail();
             Shot(TEXT("GazeResponse"));
             break;
-        case 3:
+        case 5:
             Key(EKeys::Gamepad_FaceButton_Right);
             if (!Focused(EFieldPage::Camera,TEXT("Camera response"))) return Fail();
             Key(EKeys::Escape);
@@ -176,22 +195,28 @@ bool AWayfinderHUD::ReviewStep(float)
                 !Go(TEXT("First person")) || !Go(TEXT("Field of view")) || !Go(TEXT("Breathing"))) return Fail();
             Shot(TEXT("GazeEye"));
             break;
-        case 4:
+        case 6:
             if (!SavedAs(Migrated) || !Go(TEXT("Apply")) || !SavedAs(Applied) ||
                 !Focused(EFieldPage::Settings,TEXT("Camera"))) return Fail();
             UE_LOG(LogTemp,Display,TEXT("GAZE_SETTINGS apply PASS"));
             Key(EKeys::Escape);
             Key(EKeys::Escape);
             break;
-        case 5:
         case 7:
+        case 9:
             if (Menu || !Rig || !SavedAs(Applied) || Rig->ShoulderCm!=44.f || !FMath::IsNearlyEqual(Rig->SwitchSeconds,.5f) ||
                 Rig->VerticalRate!=0.f || Rig->RecoveryRate!=9.f || Rig->EyeFov!=65.f ||
                 !FMath::IsNearlyEqual(Rig->Breathing,.25f)) return Fail();
             PC->ToggleView();
+            // Allow for a low game clock rate during startup and shader work.
+            ReviewTimes.Reset();
+            ReviewTimes.Add(GetWorld()->GetTimeSeconds()+Rig->SwitchSeconds+.05);
+            ReviewTimes.Add(Now+12.);
             break;
-        case 6:
         case 8:
+        case 10:
+            if (ReviewTimes.Num()!=2 || Now>=ReviewTimes[1]) return Fail();
+            if (GetWorld()->GetTimeSeconds()<ReviewTimes[0]) return true;
             if (!PC->LocalWalkState().bFirstPerson || !PC->PlayerCameraManager ||
                 !FMath::IsNearlyEqual(PC->PlayerCameraManager->GetFOVAngle(),65.f,.1f)) return Fail();
             if (!Restart)
@@ -203,15 +228,15 @@ bool AWayfinderHUD::ReviewStep(float)
             UE_LOG(LogTemp,Display,TEXT("GAZE_SETTINGS restart PASS eye=65"));
             Key(EKeys::F10);
             break;
-        case 9:
+        case 11:
             if (!Go(TEXT("Settings")) || !Go(TEXT("Camera")) || !Go(TEXT("Reset camera")) ||
                 !Go(TEXT("Cancel")) || !SavedAs(Applied) || !Go(TEXT("Camera")) ||
                 !Go(TEXT("Reset camera")) || !Go(TEXT("Apply")) ||
-                !SavedAs(FWayfinderOptions{})) return Fail();
+                !SavedAs(Reset)) return Fail();
             Key(EKeys::Escape);
             Key(EKeys::Escape);
             break;
-        case 10:
+        case 12:
             if (Menu || !Rig || Rig->ShoulderCm!=22.f || Rig->EyeFov!=0.f ||
                 Rig->RecoveryRate!=12.f || Rig->VerticalRate!=14.f ||
                 !PC->PlayerCameraManager || !FMath::IsNearlyEqual(PC->PlayerCameraManager->GetFOVAngle(),90.f,.1f)) return Fail();
