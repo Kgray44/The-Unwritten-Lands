@@ -26,6 +26,7 @@ done = False
 last = None
 index = -46
 seen = set()
+contact_errors = []
 
 
 def finish(message):
@@ -135,12 +136,18 @@ def tick(dt):
                                 gap = state[k].expression.focus_point-points[k]
                                 margin.append(side*(gap.x*axis.x+gap.y*axis.y)/distance)
                         u.log(f"EMBODY_DUET_TIPS {index} {part} "+" ".join(f"{x:.4f}" for x in depth+margin))
-                    assert 2.8<min(gaps) and max(gaps)<6.,gaps
+                    if not (2.8<min(gaps) and max(gaps)<6.):
+                        contact_errors.append((index,"five",gaps))
                     seen.add("five")
                 if pose[0]==G.HANDSHAKE and index<166:
                     for label,when in (("reach",.47),("grip",.82),("lift",1.11),("dip",1.46)):
                         if when<=t<when+.05 and label not in seen:
-                            read_pose(u,pawns,state,label,now,True,True)
+                            # Keep the evidence of the release even if a
+                            # contact limit fails at an earlier point.
+                            try:
+                                read_pose(u,pawns,state,label,now,True,True)
+                            except AssertionError:
+                                contact_errors.append((index,label,traceback.format_exc()))
                             seen.add(label)
             if (index<162 or 210<=index<234) and "-explorershots" in args:
                 u.SystemLibrary.execute_console_command(server,"Shot",pc)
@@ -148,6 +155,7 @@ def tick(dt):
                 assert pose==[G.HANDSHAKE]*4 and guest.end_expression(state[3].expression.ticket)
             if index==234:
                 assert pose==[G.IDLE]*4 and seen=={"five","reach","grip","lift","dip"},seen
+                assert not contact_errors,contact_errors
                 finish("PASS frames=168 interruption=24 high five, handshake, natural finish, peer cancellation")
         last = now
         index += 1
