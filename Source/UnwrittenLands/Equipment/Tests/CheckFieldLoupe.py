@@ -20,6 +20,17 @@ def check(log,folder):
         assert segment.count(mark)==1,mark
     assert re.findall(r"FIELD_LOUPE detail=(\d) mm=([\d.]+)",segment)==[(d,"50.0") for d in "10101"]
     files=[folder/(leaf+".png") for leaf in re.findall(r'Tracing Screenshot "(ScreenShot\d+)" taken with size:',segment)]
+    if "-FieldWorker" in log:
+        leaf,=re.findall(r'FIELD_WORKER saved=(ScreenShot\d+\.png) size=',segment)
+        assert segment.count("FIELD_TIME encodedMs=")==1 and len(files)==5
+        assert segment.index("FIELD_WORKER saved=")<segment.index("FIELD_REVIEW verified=")
+        files.insert(0,folder/leaf)
+        assert log.count("FIELD_WORKER saved=")==1
+        assert log.count("FIELD_WORKER_QUICK complete")==1
+        tail=log.split("FIELD_INSPECTION complete")[1].split("FIELD_WORKER_QUICK complete")[0]
+        assert tail.count("GENESIS_PHOTO position=")==tail.count("FIELD_INPUT +O ")==1
+        quick,=re.findall(r'Tracing Screenshot "(ScreenShot\d+)" taken with size:',tail)
+        assert folder/(quick+".png") not in files and png_size(folder/(quick+".png"))==png_size(files[0])
     assert len(files)==len(set(files))==6
     source,full,near,back,pad,again=files
     w,h=png_size(source)

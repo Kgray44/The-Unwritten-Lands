@@ -426,6 +426,12 @@ def route(world,pc,pawn,kit):
             check(0,False)
             restored("inspection")
             u.log("FIELD_INSPECTION complete")
+            if "-FieldWorker" in args:
+                yield from tap("O")
+                yield .65
+                check(0,False)
+                assert kit.verified_prints==1
+                u.log("FIELD_WORKER_QUICK complete")
         yield from walk()
         u.log("FIELD_SPIN COMPLETE")
         return

@@ -1,5 +1,7 @@
 #include "FieldCamera.h"
 #include "FieldAtlas.h"
+#include "../PhotoIndex.h"
+#include "HAL/IConsoleManager.h"
 #include "../Horizon.h"
 #include "../Camera/FreeGazeCamera.h"
 #include "../UI/WayfinderHUD.h"
@@ -172,9 +174,26 @@ FString UFieldCamera::CaptionForPreview(const FString& Selected,TConstArrayView<
 
 void UFieldCamera::ClearCaptureProbe()
 {
+    if (PixelHandle.IsValid())
+    {
+        UGameViewportClient::OnScreenshotCaptured().Remove(PixelHandle);
+        PixelHandle.Reset();
+    }
     if (!ProcessedHandle.IsValid()) return;
     FScreenshotRequest::OnScreenshotRequestProcessed().Remove(ProcessedHandle);
     ProcessedHandle.Reset();
+}
+
+void UFieldCamera::CapturePixels(int32 Width,int32 Height,const TArray<FColor>& Colors)
+{
+    // Only our already-rendered SDR frame. Never leave a listener installed
+    // across frames or capture somebody else's quick shot.
+    UGameViewportClient::OnScreenshotCaptured().Remove(PixelHandle);
+    PixelHandle.Reset();
+    if (!PendingId || PendingId!=Action.Ticket || Verifying || ShutterFrame!=GFrameCounter ||
+        PendingPath!=FScreenshotRequest::GetFilename() || OutputSize!=FIntPoint(Width,Height) ||
+        Colors.Num()!=int64(Width)*Height) return;
+    VerifyPrint(TArray<FColor>(Colors),true);
 }
 
 void UFieldCamera::CaptureProcessed()
@@ -281,6 +300,16 @@ void UFieldCamera::Rendered(FViewport* Viewport)
     if (TracePrint) RequestedAt=FPlatformTime::Seconds();
     ProcessedHandle=FScreenshotRequest::OnScreenshotRequestProcessed().AddUObject(this,&UFieldCamera::CaptureProcessed);
     Draft.Filename=FPaths::GetCleanFilename(PendingPath);
+    static const bool WorkerTrial=FParse::Param(FCommandLine::Get(),TEXT("FieldWorker")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("unattended"));
+    if (WorkerTrial && !UGameViewportClient::OnScreenshotCaptured().IsBound() &&
+        Draft.Filename.Len()==19 && Draft.Filename.StartsWith(TEXT("ScreenShot")) &&
+        Draft.Filename.Mid(10,5).IsNumeric() && Draft.Filename.EndsWith(TEXT(".png")))
+    {
+        const auto* Allow=IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenshotDelegate"));
+        if (Allow && Allow->GetInt()!=0)
+            PixelHandle=UGameViewportClient::OnScreenshotCaptured().AddUObject(this,&UFieldCamera::CapturePixels);
+    }
     // Feedback acknowledges the shutter. Only the decoder can confirm a save.
     if (Click && !bSilentShutter && FMath::IsFinite(Definition->ShutterGain) && Definition->ShutterGain>0.f)
         UGameplayStatics::PlaySound2D(this,Click,FMath::Min(Definition->ShutterGain,1.f),1.f,0.f,nullptr,PC,false);
@@ -316,20 +345,19 @@ void UFieldCamera::CheckPrint()
     VerifyPrint({});
 }
 
-void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated)
+void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated,bool FromViewport)
 {
     Verifying=true;
     const uint32 Ticket=PendingId;
     const TWeakObjectPtr<UFieldCamera> Self(this);
     const double Queued=FPlatformTime::Seconds();
-    Async(EAsyncExecution::ThreadPool,[Self,Ticket,Queued,Path=PendingPath,Size=OutputSize,Pixels=MoveTemp(Integrated)]{
+    Async(EAsyncExecution::ThreadPool,[Self,Ticket,Queued,Path=PendingPath,Size=OutputSize,Pixels=MoveTemp(Integrated),FromViewport]() mutable {
         const double Worker=FPlatformTime::Seconds();
         double ReadAt=0.;
         FBlake3Hash Hash{};
         FieldKit::PrintHistogram Histogram;
         bool Ok=true;
         FString Temporary;
-#if WITH_EDITOR
         TOptional<FBlake3Hash> Expected;
         if (Pixels.Num())
         {
@@ -338,6 +366,7 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated)
             Ok=Pixels.Num()==Size.X*Size.Y &&
                 FImageUtils::CompressImage(Bytes,TEXT("png"),FImageView(Pixels.GetData(),Size.X,Size.Y)) &&
                 Bytes.Num()>0 && Bytes.Num()<32*1024*1024;
+            Pixels.Empty();
             const double Encoded=FPlatformTime::Seconds();
             if (Ok)
             {
@@ -355,15 +384,47 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated)
             UE_LOG(LogTemp,Display,TEXT("FIELD_TIME encodedMs=%.2f writeMs=%.2f bytes=%lld"),
                 1000.*(Encoded-Begin),1000.*(FPlatformTime::Seconds()-Encoded),Bytes.Num());
         }
-#endif
         Ok=Ok && FieldPrint::Verify(Temporary.IsEmpty() ? Path : Temporary,Size,Hash,Histogram,ReadAt);
-#if WITH_EDITOR
         if (Expected.IsSet()) Ok=Ok && Hash==Expected.GetValue();
-#endif
         const double Checked=FPlatformTime::Seconds();
-        AsyncTask(ENamedThreads::GameThread,[Self,Ticket,Ok,Hash,Histogram,Temporary,Path,Queued,Worker,ReadAt,Checked]() mutable {
+        AsyncTask(ENamedThreads::GameThread,[Self,Ticket,Ok,Hash,Histogram,Temporary,Path,Queued,Worker,ReadAt,Checked,FromViewport]() mutable {
             const double Delivered=FPlatformTime::Seconds();
             auto* Kit=Self.Get();
+            if (FromViewport && !Temporary.IsEmpty())
+            {
+                // Stowing is safe after release. Possession change, timeout
+                // or travel retire the ticket. A quick photo has priority.
+                auto& Files=IFileManager::Get();
+                const auto* Local=Kit ? Kit->Driver.Get() : nullptr;
+                Ok=Ok && Kit && Kit->PendingId==Ticket && Kit->PendingPath==Path &&
+                    Local && Local->IsLocalController() && Local->GetPawn()==Kit->GetOwner() &&
+                    FPlatformTime::Seconds()-Kit->Started<=5.;
+                FString Final=Path;
+                const auto Busy=[&](const FString& Leaf)
+                {
+                    return Files.FileExists(*Leaf) || (FScreenshotRequest::IsScreenshotRequested() &&
+                        FPaths::GetCleanFilename(Leaf)==FPaths::GetCleanFilename(FScreenshotRequest::GetFilename()));
+                };
+                if (Ok && Busy(Final))
+                {
+                    const auto Name=[&](int32 Index)
+                    {
+                        return FPaths::GetPath(Path)/FString::Printf(TEXT("ScreenShot%05d.png"),Index);
+                    };
+                    const int32 Next=Unwritten::Photo::Next(-1,[&](int32 I){return Busy(Name(I));});
+                    if (Next<0) Ok=false;
+                    else Final=Name(Next);
+                }
+                Ok=Ok && !Busy(Final) && Files.Move(*Final,*Temporary,false,false,false,true);
+                if (!Ok) Files.Delete(*Temporary,false,false,true);
+                else
+                {
+                    Kit->Draft.Filename=FPaths::GetCleanFilename(Final);
+                    UE_LOG(LogTemp,Display,TEXT("FIELD_WORKER saved=%s size=%dx%d"),
+                        *Kit->Draft.Filename,Kit->OutputSize.X,Kit->OutputSize.Y);
+                }
+                Temporary.Reset();
+            }
 #if WITH_EDITOR
             // Only this game-thread turn can commit the checked private file.
             // Cancellations, travel and O can win until the no-replace rename.

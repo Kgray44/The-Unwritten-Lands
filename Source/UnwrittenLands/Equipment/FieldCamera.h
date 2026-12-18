@@ -250,7 +250,8 @@ private:
     FString PendingPath;
     double Started = 0.;
     double RequestedAt=0.,ProcessedAt=0.;
-    FDelegateHandle ProcessedHandle;
+    FDelegateHandle ProcessedHandle, PixelHandle;
+    void CapturePixels(int32 Width,int32 Height,const TArray<FColor>& Colors);
     void ClearCaptureProbe();
     void CaptureProcessed();
     uint32 PendingId = 0;
@@ -275,7 +276,7 @@ private:
     void Focus(AHorizonController& PC,bool Explicit);
     void Shutter(AHorizonController& PC);
     void CheckPrint();
-    void VerifyPrint(TArray<FColor>&& Integrated);
+    void VerifyPrint(TArray<FColor>&& Integrated,bool FromViewport=false);
 #if WITH_EDITOR
     TSharedPtr<struct FFieldStudy> Study;
     bool FinishingStudy=false;
