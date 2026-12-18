@@ -16,6 +16,7 @@ original={k:settings.get_editor_property(k) for k in
 deadline=time.monotonic()+130
 done=False
 start=None
+shots=0
 frame=-75
 g=u.ExplorerGesture
 
@@ -40,7 +41,7 @@ def yaw_gap(a,b):
 
 
 def tick(_):
-    global frame,start,heading,control,peer_heading,peer_view,clock,delta
+    global frame,start,heading,control,peer_heading,peer_view,clock,delta,shots,peer_eye,peer_peak
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>=deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -103,6 +104,11 @@ def tick(_):
             heading,control=a.get_actor_rotation().yaw,pc.get_control_rotation().yaw
             peer_heading,peer_view=d.get_actor_rotation().yaw,second.get_camera_rotation().yaw
             delta=(main.get_camera_location()-a.get_actor_location()).length()
+            peer_eye=second.get_camera_location()
+            peer_peak=0.
+            assert main.find_camera_modifier_by_class(u.FreeGazeCamera)
+            assert second.find_camera_modifier_by_class(u.FreeGazeCamera)
+            assert a.mesh.does_socket_exist("head") and b.mesh.does_socket_exist("hand_r")
         def cmd(s):
             u.SystemLibrary.execute_console_command(host,s,pc)
         if 65<=frame<=160:
@@ -111,7 +117,9 @@ def tick(_):
             assert yaw_gap(pc.get_control_rotation().yaw,control)<.1
             assert yaw_gap(d.get_actor_rotation().yaw,peer_heading)<.1
             assert yaw_gap(second.get_camera_rotation().yaw,peer_view)<.1
-        if frame in (65,130,150,219):
+            peer_peak=max(peer_peak,(second.get_camera_location()-peer_eye).length())
+            assert math.isfinite(peer_peak)
+        if frame in (65,131,151,219):
             w,h=pc.get_viewport_size()
             assert w>0 and h>0
             def screen(location):
@@ -123,20 +131,23 @@ def tick(_):
             yaw=yaw_gap(main.get_camera_rotation().yaw,control)
             gap=(main.get_camera_location()-a.get_actor_location()).length()
             u.log(f"GAZE_GREETING_FRAME f={frame} yaw={yaw:.3f} gap={gap:.2f} heads={heads} hands={hands}")
-            if frame in (130,150):
+            if frame in (131,151):
                 assert 60.<yaw<103. and 150.<gap<delta-30.
                 assert abs(heads[0][0]-heads[1][0])>.12
                 assert all(.025<x<.975 and .025<y<.975 for x,y in heads+hands)
             if frame==219:
                 assert yaw<1. and abs(delta-gap)<3.
-            if "-gazefilm" in args:
-                cmd("Shot")
+        if "-gazefilm" in args and 45<=frame<=223 and frame%2==1:
+            cmd("Shot")
+            shots+=1
         keys={67:"+LeftAlt",70:"+MouseX 14",101:"+MouseX 0",155:"-LeftAlt",156:"-MouseX"}
         if frame in keys:
             key=keys[frame]
             cmd("Input."+key[0]+"key "+key[1:])
         if frame==225:
             assert poses==[g.IDLE]*4
+            assert shots==(90 if "-gazefilm" in args else 0)
+            u.log(f"GAZE_GREETING_RETURN peer_excursion_cm={peer_peak:.4f} shots={shots}")
             return finish("PASS")
         frame+=1
     except Exception:
