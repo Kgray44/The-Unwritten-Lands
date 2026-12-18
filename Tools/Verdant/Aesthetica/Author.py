@@ -154,6 +154,11 @@ def main():
     if bars:
         surface("Shingle", *jobs["Shingle"], primary=duff)
         ue.log("VA_F2_AUTHORED")
+    # One native format and mip snapshot in the private authoring editor.
+    # No gameplay or timing capture, no texture pinning or residency requests.
+    if not SIGNAL.exists():
+        world = ue.get_editor_subsystem(ue.UnrealEditorSubsystem).get_editor_world()
+        ue.SystemLibrary.execute_console_command(world, "ListTextures -CSV")
 
 
 main()

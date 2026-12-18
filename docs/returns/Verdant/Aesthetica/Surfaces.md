@@ -6,6 +6,7 @@ Base `38d60c69` on `codex/verdant-aesthetica`. F1 source `52a9e043`, F2 extensio
 
 - PASS isolated. Four checks cover the two exact original graphs, footprint preservation, channel and rain inputs, wrapped gradients, directions and three source sets. All five offline shaders compiled with Windows SDK DXC 10.0.26100.0. The two constrained source reviews on `98b1a628` led to filtering only the fine relief by footprint and keeping the original materials for cost comparisons.
 - PASS staging. Private V4AuthorB contains only the verified four original packages and nine input maps in a content-only project. The missing-package check rejects the empty output.
+- PASS isolated binding logic with six synthetic dry, intermediate and wet examples across F1/F2. Rejected 18 synthetic defects covering inactive mix, invalid wetness and missing maps. No Unreal binding claim.
 - NOT RUN native authoring, V05 and V03 matched play, weather and lighting, other seeds, photography, old saves, multiplayer, GPU and streaming measurements, cook, package and human acceptance. Resume at Core's authoring handoff, then on its matched capture or a concrete integration issue. The unmodified player build has none of these new materials.
 
 ## What prompted the change
@@ -27,6 +28,8 @@ Only use these on the original Windward assignments. Preserve custom overrides. 
 `Island.cpp` chooses the bank material only on a carved bed. Leave the non-creek `TerrainMaterial` alone. `GroundWetness` comes through the existing dynamic materials. UV1 supplies `Gravel` and `Wet`. The wet sand line and the fading boot impressions stay in the inherited graph. Moisture and substrate detail within a tile are shading proxies. No new terrain or water query, independent clock, weather write, save change, placement or extra draw geometry.
 
 The native material instances expose `TileCm` (128), `SurfaceMix` (1) and `ReliefGain` (0.92). F2 adds `ShingleCm` (128), `PebbleMix` (1), `ShoreMix` (0.47), `ShingleRelief` (0.89). Keep the neutral controls at default for the paired walk. Setting the mixes to zero is for visual diagnosis. Restore the original material bindings for the actual low-cost path.
+
+For the default Windward candidate, Core can call [Bindings.verify](../../../../Tests/Verdant/Aesthetica/Bindings.py) with the PIE island and `"F1"` or `"F2"` after settling, outside the timed interval. This reads the active terrain, fitted stones and washed stones, checks their live parents and texture parameters, and compares shared wetness including the shingle floor. A template field alone is insufficient. `ListTextures -CSV` in the private author measures editor formats and current mips. For residency in the game, collect that command separately from clean timing on the matched route. Filter by the V4 package prefix and count each texture once per snapshot.
 
 ## Origin and cost
 
