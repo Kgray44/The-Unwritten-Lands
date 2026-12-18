@@ -16,6 +16,7 @@
 #include "FieldCamera.generated.h"
 
 class AHorizonController;
+class ACharacter;
 class UFieldCamera;
 class UStaticMeshComponent;
 class USoundWave;
@@ -112,6 +113,7 @@ public:
     UPROPERTY(EditAnywhere, Category="Controls") FKey Shutter = EKeys::LeftMouseButton;
     UPROPERTY(EditAnywhere, Category="Controls") bool bAllowAirborne = true;
     UPROPERTY(EditAnywhere, Category="Controls") bool bAllowAutofocus = true;
+    UPROPERTY(EditAnywhere, Category="Controls") bool bFocusPortraitEyes = true;
     // Advance shallow wildlife focus by at most one frame of consistent visible motion.
     UPROPERTY(EditAnywhere, Category="Controls", meta=(EditCondition="bAllowAutofocus"))
     bool bFollowSubjectMotion = true;
@@ -292,6 +294,7 @@ private:
     bool Acquire(AHorizonController& PC);
     void Release();
     bool ManualFocus=false, DistantFocus=false, PadHints=false;
+    bool EyeFocus=false;
     double NextFocus=0., FirstHintUntil=0.;
     FGuid TrackedWorld;
     uint32 TrackedId=0;
@@ -301,15 +304,17 @@ private:
     FieldKit::RingMeter AssistMeter;
     double AssistCm=0.;
     FVector AssistOrigin=FVector::ZeroVector,AssistDirection=FVector::ZeroVector;
-    double CentreSurface(AHorizonController& PC,double* FlowerCm=nullptr) const;
+    double CentreSurface(AHorizonController& PC,double* FlowerCm=nullptr,double* EyeCm=nullptr) const;
     FieldKit::Optics::Correction RingAssist(AHorizonController& PC,double Now);
-    double PortraitDepth(AHorizonController& PC,const FVector& Direction,double Limit) const;
+    double PortraitDepth(AHorizonController& PC,const FVector& Direction,double Limit,double* EyeCm=nullptr) const;
     bool ClearSubject(AHorizonController& PC,const FVector& Centre) const;
     TOptional<FVector2D> PresentedMark(AHorizonController& PC,int32 W,int32 H) const;
     FKey FocusHold, RingKey;
     double RingStart=0., RingSample=0.;
     int RingDirection=0;
     bool ShownEquip=false;
+    double PortraitEye(AHorizonController& PC,ACharacter& Person,const FVector& Origin,
+        const FVector& Direction,double Limit) const;
     void Focus(AHorizonController& PC,bool Explicit);
     void Shutter(AHorizonController& PC);
     void CheckPrint();
