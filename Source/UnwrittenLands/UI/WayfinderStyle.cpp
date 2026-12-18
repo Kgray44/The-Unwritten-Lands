@@ -94,7 +94,13 @@ class SShading : public SLeafWidget
 public:
     SLATE_BEGIN_ARGS(SShading) {}
     SLATE_END_ARGS()
-    void Construct(const FArguments&, FLinearColor InSea, float Scale) { Sea = InSea; Width = Scale; }
+    void Construct(const FArguments&, FLinearColor InSea, float Scale, bool ViewingPrint)
+    {
+        Sea = InSea;
+        Width = Scale;
+        // Keep a quiet surround behind the print, including letterbox space.
+        EdgeOpacity = ViewingPrint ? .84f : 0.f;
+    }
     FVector2D ComputeDesiredSize(float) const override { return FVector2D::ZeroVector; }
     int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out,
                   int32 Layer, const FWidgetStyle& Style, bool) const override
@@ -104,7 +110,7 @@ public:
         TArray<FSlateGradientStop> Stops;
         auto Stop = [&](float X, float Alpha){
             auto Color = Sea;
-            Color.A = Alpha * Style.GetColorAndOpacityTint().A;
+            Color.A = FMath::Max(Alpha,EdgeOpacity) * Style.GetColorAndOpacityTint().A;
             Stops.Emplace(FVector2f(X, 0), Color);
         };
         Stop(0, .99f);
@@ -123,6 +129,7 @@ public:
 private:
     FLinearColor Sea;
     float Width = 1.f;
+    float EdgeOpacity = 0.f;
 };
 }
 
@@ -271,7 +278,7 @@ void SWayfinderMenu::Compose()
     ChildSlot
     [
         SNew(SOverlay)
-        + SOverlay::Slot()[ SNew(SShading, Options.HighContrast ? FLinearColor::Black : HUD->SlateSea, Scale)
+        + SOverlay::Slot()[ SNew(SShading, Options.HighContrast ? FLinearColor::Black : HUD->SlateSea, Scale, Page==EFieldPage::Print && PrintImage.IsValid())
             .Visibility(EVisibility::HitTestInvisible) ]
         + SOverlay::Slot()[ Content ]
     ];

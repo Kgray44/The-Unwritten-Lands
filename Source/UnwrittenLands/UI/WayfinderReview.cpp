@@ -248,6 +248,10 @@ bool AWayfinderHUD::ReviewStep(float)
             if (!Go(TEXT("Camera controls"))) return Fail();
             break;
         case 9:
+            if (!Camera->Definition || !Camera->Definition->bToggleRaise ||
+                !Menu || !Menu->Rows.ContainsByPredicate([PC](const FFieldRow& Row){
+                    return Row.Label==TEXT("Raise / lower") && Row.Value==PC->KeyLabel(EKeys::RightMouseButton);
+                })) return Fail();
             Shot(TEXT("CameraControls"));
             break;
         case 10:
@@ -317,10 +321,13 @@ bool AWayfinderHUD::ReviewStep(float)
             ReviewAt=Now+1.5;
             break;
         case 21:
-            Input(EKeys::RightMouseButton,true);
+            Tap(EKeys::RightMouseButton);
             ReviewAt=Now+1.5;
             break;
-        case 22: Shot(TEXT("Finder")); break;
+        case 22:
+            if (Camera->CameraPhase()!=int32(FieldKit::Phase::Viewing)) return Fail();
+            Shot(TEXT("Finder"));
+            break;
         case 23:
             Input(EKeys::LeftMouseButton,true);
             break;
@@ -344,10 +351,18 @@ bool AWayfinderHUD::ReviewStep(float)
         case 29: Tap(EKeys::PageUp); break;
         case 30:
             if (Camera->HasFieldPreview()) return Fail();
-            Input(EKeys::RightMouseButton,false);
+            Tap(EKeys::RightMouseButton);
+            ReviewAt=Now+1.;
             break;
-        case 31: Tap(EKeys::C); ReviewAt=Now+1.2; break;
-        case 32: Tap(EKeys::F10); break;
+        case 31:
+            if (Camera->CameraPhase()!=int32(FieldKit::Phase::Held)) return Fail();
+            Tap(EKeys::C);
+            ReviewAt=Now+1.2;
+            break;
+        case 32:
+            if (Camera->CameraPhase()!=int32(FieldKit::Phase::Stowed)) return Fail();
+            Tap(EKeys::F10);
+            break;
         case 33:
             if (!Go(TEXT("The Explorer’s Journal")) || !Go(TEXT("Photographs")) ||
                 !At(EFieldPage::Album) || Menu->Rows.Num()!=3) return Fail();

@@ -13,6 +13,16 @@ namespace FieldActions
 using Gesture = EExplorerGesture;
 using Pair = EExplorerInvitation;
 
+// The original finder only refocuses on a press. Advertise the newer
+// controls when the installed camera explicitly supports them.
+template<typename CameraType>
+static constexpr bool HasFocusLock()
+{
+    if constexpr (requires { CameraType::SupportsFocusLock; })
+        return CameraType::SupportsFocusLock;
+    return false;
+}
+
 static FString Shortcut(const AHorizonController* PC)
 {
     return AHorizonController::Bindings().ContainsByPredicate([](const FExplorerKey& Key){ return Key.Original==EKeys::E; })
@@ -196,16 +206,23 @@ void SWayfinderMenu::ActionsPage()
     if (Page==EFieldPage::Equipment)
     {
         Title=TEXT("Field camera");
+        const auto* Camera=Walker ? Walker->FindComponentByClass<UFieldCamera>() : nullptr;
+        const auto* Controls=Camera ? Camera->Definition.Get() : nullptr;
         auto Line=[this,PC](const TCHAR* Label,FKey Key){ Add(Label,nullptr,PC->KeyLabel(Key)); };
         Line(TEXT("Equip or stow"),EKeys::C);
-        Line(TEXT("Raise and hold"),EKeys::RightMouseButton);
+        Line(Controls && !Controls->bToggleRaise ? TEXT("Hold to raise") : TEXT("Raise / lower"),EKeys::RightMouseButton);
         Line(TEXT("Take photograph"),EKeys::LeftMouseButton);
-        Line(TEXT("Autofocus"),EKeys::F);
+        if (Controls && Controls->bAllowAutofocus)
+            Line(HasFocusLock<UFieldCamera>() ? TEXT("Autofocus  ·  hold to lock") : TEXT("Autofocus"),EKeys::F);
+        const FString NearFar=PC->KeyLabel(EKeys::Z)+TEXT(" / ")+PC->KeyLabel(EKeys::X);
+        Add(TEXT("Focus nearer / farther"),nullptr,NearFar);
         Line(TEXT("Finder guides"),EKeys::Tab);
         Line(TEXT("Composition grid"),EKeys::Insert);
         Line(TEXT("Review last photograph"),EKeys::PageUp);
         Line(TEXT("Histogram & detail"),EKeys::I);
-        Detail=TEXT("Use these controls in the world. Find your photographs in the Explorer’s Journal.");
+        Detail=HasFocusLock<UFieldCamera>()
+            ? FString::Printf(TEXT("Hold Left Ctrl with %s for fine focus. Find your photographs in the Explorer’s Journal."),*NearFar)
+            : FString(TEXT("Use these controls in the world. Find your photographs in the Explorer’s Journal."));
         Add(TEXT("Back"),[this]{ Back(); });
         return;
     }
@@ -222,6 +239,8 @@ void SWayfinderMenu::ActionsPage()
         const auto Kind=State.Invitation;
         const auto Peer=ActionPartner;
         const auto Ticket=State.Ticket;
+        if (State.Gesture==Gesture::Sit)
+            Detail=TEXT("Stand to walk again or go back to stay seated.");
         if (Kind!=Pair::None)
         {
             Title=Activity(Kind);
