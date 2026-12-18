@@ -35,6 +35,27 @@ def finish(message):
         level.editor_request_end_play()
 
 
+def survey(p,owner):
+    pos = p.get_actor_location()
+    foot = pos-u.Vector(0,0,92.15)
+    u.log(f"EMBODY_ARRIVAL_SEAT pos={pos} reason={owner.gesture_issue(u.ExplorerGesture.SIT)}")
+    try:
+        heights = []
+        norms = []
+        surfaces = []
+        for x,y in [(0,0),(-16,0),(-28,29),(-47,0),(20,-19),(39,-21),(45,21),(63,24)]:
+            point = foot+p.get_actor_forward_vector()*x+p.get_actor_right_vector()*y
+            hit = u.SystemLibrary.line_trace_single(p,point+u.Vector(0,0,16),point-u.Vector(0,0,16),
+                      u.TraceTypeQuery.TRACE_TYPE_QUERY1,False,[p],u.DrawDebugTrace.NONE,True)
+            row = hit.to_tuple()
+            heights.append(round(row[5].z-foot.z,3))
+            norms.append(round(row[7].z,6))
+            surfaces.append(str(row[10]))
+        u.log(f"EMBODY_ARRIVAL_SEAT dz={heights} normal_z={norms} surfaces={set(surfaces)}")
+    except Exception:
+        u.log_warning(traceback.format_exc())
+
+
 def tick(dt):
     global stage, due, index, ticket, original, players, saved
     if done:
@@ -84,11 +105,15 @@ def tick(dt):
             if not all(s.can_express() for s in state):
                 return
             assert all(p.get_component_by_class(u.ExplorerWardrobe) for p in pawns)
+            survey(a,lead)
+            survey(d,guest)
             assert not observer.request_gesture(G.WAVE) and not away.request_gesture(G.POINT)
             assert not guest.request_gesture(G.HANDSHAKE)
             assert not guest.request_pair(I.HANDSHAKE,d,u.Vector())
             assert lead.request_gesture(G.WAVE) and guest.request_gesture(G.POINT)
             assert not guest.request_gesture(G.WAVE)
+            if "-explorershots" in args:
+                a.get_controller().toggle_clean_view()
             players = pawns
             step("solo",1.16)
             return
@@ -98,21 +123,39 @@ def tick(dt):
             assert not guest.end_expression(state[0].expression.ticket)
             assert guest.end_expression(state[3].expression.ticket)
             assert lead.end_expression(state[0].expression.ticket)
-            step("rest",.85)
+            step("jump",.85)
+        elif stage=="jump":
+            assert pose==[G.IDLE]*4,pose
+            u.SystemLibrary.execute_console_command(host,"Input.+key SpaceBar",a.get_controller())
+            step("air",.31)
+        elif stage=="air":
+            u.SystemLibrary.execute_console_command(host,"Input.-key SpaceBar",a.get_controller())
+            assert not a.character_movement.is_moving_on_ground()
+            assert str(lead.gesture_issue(G.SIT)) and not lead.request_gesture(G.SIT)
+            step("rest",1.47)
         elif stage=="rest":
             assert pose==[G.IDLE]*4,pose
             original = [p.get_actor_location() for p in pawns]
             reasons = [str(owner.gesture_issue(G.SIT)) for owner in (lead,guest)]
             u.log(f"EMBODY_SOCIAL rest={reasons} spawn={original[:2]}")
-            assert not any(reasons), reasons
+            if any(reasons):
+                survey(a,lead)
+                survey(d,guest)
+                assert not any(reasons), reasons
             assert lead.request_sit() and guest.request_gesture(G.SIT)
             step("grounded",2.1)
         elif stage=="grounded":
             assert pose==[G.SIT]*4,pose
             saved = [s.expression.ticket.copy() for s in state]
-            heights = [round(p.mesh.get_socket_location("pelvis").z-s.expression.focus_point.z,2)
-                       for p,s in zip(pawns,state)]
-            u.log(f"EMBODY_SOCIAL seated_pelvis_cm={heights}")
+            heights = []
+            for p,s in zip(pawns,state):
+                normal = s.seated_normal()
+                assert normal.z>=.9969
+                delta = p.mesh.get_socket_location("pelvis")-s.expression.focus_point
+                heights.append(round(delta.x*normal.x+delta.y*normal.y+delta.z*normal.z,2))
+            u.log(f"EMBODY_SOCIAL seated_pelvis_cm={heights} "
+                  f"remote_hint={c.character_movement.get_current_acceleration().length():.2f} "
+                  f"remote_speed={c.get_velocity().length():.2f}")
             assert all(s.seated_amount()>.99 for s in state) and all(abs(z-14.5)<.3 for z in heights)
             assert all((p.get_actor_location()-pos).length()<2 for p,pos in zip(pawns,original))
             assert not guest.request_stand(saved[0])
@@ -168,6 +211,14 @@ def tick(dt):
                 point = b.get_actor_location()+b.get_actor_forward_vector()*100.
                 a.set_actor_location(point+u.Vector(0,0,5),False,True)
                 a.set_actor_rotation(u.Rotator(yaw=b.get_actor_rotation().yaw+180.),True)
+                # Frame the approach before offering. Nothing in gameplay
+                # touches the player's camera to carry out the interaction.
+                if "-explorershots" in args:
+                    arm = a.get_component_by_class(u.SpringArmComponent)
+                    mode = u.PropertyAccessChangeNotifyMode.NEVER
+                    arm.set_editor_property("target_arm_length",179.,mode)
+                    arm.set_editor_property("target_offset",(b.get_actor_location()-point)*.5+u.Vector(0,0,28),mode)
+                    a.get_controller().set_control_rotation(u.Rotator(yaw=b.get_actor_rotation().yaw+84.,pitch=-5.))
             if index==len(actions):
                 finish("PASS regular installer, four copies, two owners, wave, point, sit, stand, five invitations, consent, independent cameras and cancellation")
             else:
