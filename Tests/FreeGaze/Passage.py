@@ -73,7 +73,7 @@ def verify():
 
 
 def tick(dt):
-    global frame, walker, saved_offset
+    global frame, walker, saved_offset, test_arm, test_camera
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() >= deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -115,17 +115,28 @@ def tick(dt):
         if frame == 57:
             # Put only the camera pivot inside the ceiling. The capsule
             # remains clear. The coordinator should retry from the centre.
-            saved_offset = arm.get_editor_property("target_offset")
+            # Editor property notifications can reconstruct a Blueprint's
+            # components and invalidate the controller's camera references.
+            test_arm=arm
+            test_camera=pawn.get_component_by_class(u.CameraComponent)
+            assert test_camera
+            saved_offset = arm.get_editor_property("target_offset").copy()
             # Rig height varies with the fitted body. Aim at the real
             # ceiling centre so this tests penetration on every rig.
             ceiling = base+u.Vector(0., 0., blocks[2][2])
-            arm.set_editor_property("target_offset", ceiling-arm.get_world_location())
+            arm.set_editor_property("target_offset", ceiling-arm.get_world_location(),
+                                    notify_mode=u.PropertyAccessChangeNotifyMode.NEVER)
+        if frame>=58:
+            assert arm==test_arm and test_camera==pawn.get_component_by_class(u.CameraComponent),frame
         if frame == 58:
             start = arm.get_world_location()+arm.get_editor_property("target_offset")
             assert clearance(start)<-4., start-base
             u.log(f"GAZE_START penetration={-clearance(start):.2f}")
         if frame == 100:
-            arm.set_editor_property("target_offset", saved_offset)
+            arm.set_editor_property("target_offset", saved_offset,
+                                    notify_mode=u.PropertyAccessChangeNotifyMode.NEVER)
+        if frame==101:
+            assert (arm.get_editor_property("target_offset")-saved_offset).length()<.01
         if frame in (115, 123, 143, 184):
             was_first=pc.local_walk_state().first_person
             pc.toggle_view()
