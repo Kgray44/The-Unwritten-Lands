@@ -456,3 +456,7 @@ Optimization · `codex/optimization-plant-recurrence` through `29d1eda` on Core 
 ## 087 · O11 prediction and residency
 
 [The sprint replay](O11-Sprint.md#o113-and-o119--test-predictions-against-observed-arrivals) at `ff0676b` scores bounded requests against populated arrivals. **FAIL** for fewer starts with prediction on the synthetic route. Keep it disabled. `2ff59aa` also separates 086 and 087 waterline controls from older captures. **PASS** for 515 current and 124 historical combined checks. Live collection, cost and equivalence remain **NOT RUN**.
+
+## 088 · O11.9 and O11.11 grass memory and timing
+
+[Grass placement and retention](O11-Work.md) · `4ff70ea` on `8ed4ff0`. Only 55 of 81 populated additions had placement times in each of five earlier editor runs. The proposed development-only recorder covers bare and populated additions, removals and both array capacities. **PASS** for the standalone C++ fixture, UE header syntax check, 529 current and 124 historical tests plus five budget simulations in a combined source rehearsal. **NOT RUN** for the live trial. Prediction and retention remain disabled.
