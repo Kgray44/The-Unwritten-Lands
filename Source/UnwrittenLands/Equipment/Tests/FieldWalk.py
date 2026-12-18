@@ -98,13 +98,20 @@ def route(world,pc,pawn,kit):
             yield .75
         def clearance(stage):
             prop = kit.prop.get_world_transform()
+            # Check palm direction separately from glass clearance. A hand
+            # hanging below the camera also passes a distance test.
+            def point(bone):
+                return prop.inverse_transform_location(pawn.mesh.get_socket_location(bone))
+            base,tip=point("middle_01_l"),point("middle_03_l")
+            u.log(f"FIELD_SUPPORT {stage} base={base} tip={tip} riseCm={tip.z-base.z:.3f}")
+            assert tip.z>base.z, "The supporting fingers point down"
             # Distance from each joint to the forward cylinder of the
             # objective, in camera space. Does not measure skin contact.
             for side in ("l","r"):
                 near = 100.
                 for finger in ("index","middle","ring","pinky","thumb"):
                     for joint in (1,2,3):
-                        v = prop.inverse_transform_location(pawn.mesh.get_socket_location(f"{finger}_0{joint}_{side}"))
+                        v = point(f"{finger}_0{joint}_{side}")
                         radial = (v.z*v.z+(v.y+.69)**2)**.5
                         near = min(near, (max(0.,8.-v.x)**2+max(0.,radial-2.87)**2)**.5)
                 u.log(f"FIELD_GLASS {stage} hand={side} gapCm={near:.3f}")
