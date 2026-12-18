@@ -434,7 +434,11 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated,bool FromViewport)
     const uint32 Ticket=PendingId;
     const TWeakObjectPtr<UFieldCamera> Self(this);
     const double Queued=FPlatformTime::Seconds();
-    Async(EAsyncExecution::ThreadPool,[Self,Ticket,Queued,Path=PendingPath,Size=OutputSize,Pixels=MoveTemp(Integrated),FromViewport]() mutable {
+    Async(EAsyncExecution::ThreadPool,[Self,Ticket,Queued,Path=PendingPath,Size=OutputSize,Pixels=MoveTemp(Integrated),
+#if WITH_EDITOR
+        Develop=MoveTemp(DevelopStudy),
+#endif
+        FromViewport]() mutable {
         const double Worker=FPlatformTime::Seconds();
         double ReadAt=0.;
         FBlake3Hash Hash{};
@@ -442,7 +446,14 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated,bool FromViewport)
         bool Ok=true;
         FString Temporary;
         TOptional<FBlake3Hash> Expected;
-        if (Pixels.Num())
+#if WITH_EDITOR
+        if (Develop)
+        {
+            Ok=!FromViewport && Pixels.Num()>0 && !IsInGameThread() && Develop(Pixels);
+            UE_LOG(LogTemp,Display,TEXT("FIELD_DEVELOP worker=%d ok=%d"),int(!IsInGameThread()),int(Ok));
+        }
+#endif
+        if (Ok && Pixels.Num())
         {
             const double Begin=FPlatformTime::Seconds();
             TArray64<uint8> Bytes;

@@ -125,7 +125,12 @@ int main()
             assert(Deferred.Sample(8,S.RenderTime(),1,1,Input,4)==Direct.Sample(8,Source,1,1,Input,4));
         }
         uint8_t A[4]{},B[4]{};
-        assert(Deferred.Finish(8,A,4) && Direct.Finish(8,B,4));
+        std::thread Worker([Film=std::move(Deferred),&A]() mutable {
+            assert(!Film.Finish(9,A,4));
+            assert(Film.Finish(8,A,4) && Film.Storage()==0);
+        });
+        assert(Direct.Finish(8,B,4));
+        Worker.join();
         assert(std::equal(A,A+4,B) && A[2]==75 && A[3]==255);
     }
     Exposure Film;

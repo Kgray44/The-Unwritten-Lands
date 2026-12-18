@@ -27,7 +27,8 @@ def transfers(text, count, pixels):
                           r"issueMs=([\d.]+) mapMaxMs=([\d.]+) sampleMaxMs=([\d.]+) deliveryMaxMs=([\d.]+)",text)
     assert reference.start()<back.start()<text.index("FIELD_TIME view changed")<moved.start()
     assert moved.start()<text.index("FIELD_CREEK motion cancelled")<text.index("Tracing Screenshot")<timing.start()
-    assert timing.start()<text.index("FIELD_TIME duration=")<text.rindex("Tracing Screenshot")
+    assert text.count("FIELD_DEVELOP")==1
+    assert timing.start()<text.index("FIELD_TIME duration=")<text.index("FIELD_DEVELOP worker=1 ok=1")<text.rindex("Tracing Screenshot")
     assert text.rindex("Tracing Screenshot")<text.index("FIELD_RESTORED creek")<text.index("FIELD_WALK distance=")
     sent,received,checks,staged = map(int,timing.groups()[:4])
     assert sent==received==count and checks>=count and staged==pixels*4

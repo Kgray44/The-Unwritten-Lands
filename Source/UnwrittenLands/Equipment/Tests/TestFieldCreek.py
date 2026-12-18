@@ -13,6 +13,7 @@ FIELD_CREEK motion cancelled
 Tracing Screenshot
 FIELD_TRANSFER sent=110 received=110 checks=225 staged=2230800 issueMs=1.100 mapMaxMs=1.345 sampleMaxMs=2.023 deliveryMaxMs=57.645
 FIELD_TIME duration=10
+FIELD_DEVELOP worker=1 ok=1
 Tracing Screenshot
 FIELD_RESTORED creek
 FIELD_WALK distance=155.5"""
@@ -22,7 +23,7 @@ FIELD_WALK distance=155.5"""
 
     def test_reject_incomplete_or_misordered(self):
         for old,new in (("different=0","different=1"),("pixels=557700","pixels=557699"),
-                        ("received=110","received=109"),("checks=225","checks=108"),
+                        ("received=110","received=109"),("worker=1","worker=0"),("checks=225","checks=108"),
                         ("staged=2230800","staged=4461600"),("mapMaxMs=1.","mapMaxMs=101."),
                         ("-FieldReference",""),("samples=5","samples=0"),
                         ("FIELD_TIME view changed",""),("FIELD_RESTORED creek",""),

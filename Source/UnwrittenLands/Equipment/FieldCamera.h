@@ -305,6 +305,7 @@ private:
     TWeakPtr<struct FFieldReadback,ESPMode::ThreadSafe> PreviousTransfer;
     bool CheckedReadback=false;
     bool FinishingStudy=false;
+    TUniqueFunction<bool(TArray<FColor>&)> DevelopStudy;
     void StopStudy();
     void SampleStudy(FViewport* Viewport);
     bool StartStudy(AHorizonController& PC);

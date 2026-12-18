@@ -237,7 +237,6 @@ void UFieldCamera::SampleStudy(FViewport* Viewport)
     if (Status!=Result::Complete) return;
 
     const FString Folder=FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir());
-    uint64 Total=0,Free=0;
     const auto Name=[&](int32 N){ return Folder / FString::Printf(TEXT("ScreenShot%05d.png"),N); };
     auto& Files=IFileManager::Get();
     const int32 Index=Unwritten::Photo::Next(0,[&](int32 N){ return Files.FileExists(*Name(N)); });
@@ -245,18 +244,28 @@ void UFieldCamera::SampleStudy(FViewport* Viewport)
     const FString Path=Name(Index);
     const int Samples=S.Exposure.Samples();
     const int64 Storage=S.Exposure.Storage();
-    const double Finalize=FPlatformTime::Seconds();
-    if (!FPlatformMisc::GetDiskTotalAndFreeSpace(Folder,Total,Free) || Free<(30ull<<30)+(128ull<<20) ||
-        Files.FileExists(*Path) ||
-        !S.Exposure.Finish(PendingId,Bytes,Count))
+    // Transfer only plain measurements and the accumulator. No queued
+    // command, staging resource or camera may survive in this callback.
+    auto Develop=[Film=MoveTemp(S.Exposure),Ticket=PendingId,Folder,Path,Samples,Storage,
+        Span=Captured-S.First,Gap=S.Gap,ReadMs=S.ReadMs,WorstMs=S.WorstMs,
+        BlendMs=S.BlendMs,WorstBlendMs=S.WorstBlendMs](TArray<FColor>& Image) mutable
     {
-        StopStudy();
-        return;
-    }
-    UE_LOG(LogTemp,Display,TEXT("FIELD_TIME blendMeanMs=%.2f blendMaxMs=%.2f finalizeMs=%.2f"),
-        S.BlendMs/Samples,S.WorstBlendMs,1000.*(FPlatformTime::Seconds()-Finalize));
-    UE_LOG(LogTemp,Display,TEXT("FIELD_TIME duration=10 samples=%d world=%.4f gap=%.4f readMeanMs=%.2f readMaxMs=%.2f buffer=%lld released=%lld file=%s"),
-        Samples,Captured-S.First,S.Gap,S.ReadMs/Samples,S.WorstMs,Storage,S.Exposure.Storage(),*FPaths::GetCleanFilename(Path));
+        const double Finalize=FPlatformTime::Seconds();
+        uint64 Total=0,Free=0;
+        if (!FPlatformMisc::GetDiskTotalAndFreeSpace(Folder,Total,Free) || Free<(30ull<<30)+(128ull<<20) ||
+            IFileManager::Get().FileExists(*Path) ||
+            !Film.Finish(Ticket,reinterpret_cast<uint8*>(Image.GetData()),int64(Image.Num())*4)) return false;
+        UE_LOG(LogTemp,Display,TEXT("FIELD_TIME blendMeanMs=%.2f blendMaxMs=%.2f finalizeMs=%.2f"),
+            BlendMs/Samples,WorstBlendMs,1000.*(FPlatformTime::Seconds()-Finalize));
+        UE_LOG(LogTemp,Display,TEXT("FIELD_TIME duration=10 samples=%d world=%.4f gap=%.4f readMeanMs=%.2f readMaxMs=%.2f buffer=%lld released=%lld file=%s"),
+            Samples,Span,Gap,ReadMs/Samples,WorstMs,Storage,Film.Storage(),*FPaths::GetCleanFilename(Path));
+        return true;
+    };
+#if FIELD_USE_READBACK
+    if (S.Transfer) DevelopStudy=MoveTemp(Develop);
+    else
+#endif
+    if (!Develop(S.Frame)) { StopStudy(); return; }
     UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
     RenderHandle.Reset();
     PendingPath=Path;
