@@ -26,6 +26,7 @@ def check(log, folder, before):
         labels[1:1]=["inlet-wide","inlet-long"]
         labels.insert(labels.index("morning"),"sunset-return")
         assert "FIELD_RING held=" in text
+        assert text.count("FIELD_INSTRUMENT SM_ObservationCamera held")==1
     blocks = re.split(r"FIELD_OBSERVATION ",text)[1:]
     assert [b.split()[0] for b in blocks]==labels
     data = {}
