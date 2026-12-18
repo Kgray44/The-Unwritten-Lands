@@ -5,9 +5,13 @@ from FieldInstrument import build
 
 class FieldInstrumentTests(unittest.TestCase):
     def test_mesh_buffers(self):
+        self.check_instrument(False)
+        self.check_instrument(True)
+
+    def check_instrument(self, observation):
         counts = []
         for lod in (0,1):
-            points,colors,normals,faces,uv = build(lod)
+            points,colors,normals,faces,uv = build(lod,observation)
             counts.append(len(faces))
             self.assertEqual(len(points),len(normals))
             self.assertEqual(len(points),len(colors))
