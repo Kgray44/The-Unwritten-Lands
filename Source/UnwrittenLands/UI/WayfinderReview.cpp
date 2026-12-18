@@ -1650,8 +1650,29 @@ bool AWayfinderHUD::ReviewStep(float)
             ++ReviewIndex;
             return true;
         }
+        if (Shortcuts && Index==UE_ARRAY_COUNT(Pages)+1)
+        {
+            if (ReviewIndex%2) Shot(TEXT("ReadyToApply"));
+            else
+            {
+                Menu->Show(EFieldPage::Settings);
+                Key(EKeys::Down);
+                Key(EKeys::Right);
+                if (!Focused(EFieldPage::Settings,TEXT("Master volume"))) return Fail();
+                Key(EKeys::Left);
+                Key(EKeys::End);
+                if (!Focused(EFieldPage::Settings,TEXT("Apply")) || Session->Preferences->Options.Master==95) return Fail();
+            }
+            ++ReviewIndex;
+            return true;
+        }
         if (Index >= UE_ARRAY_COUNT(Pages))
         {
+            if (Shortcuts)
+            {
+                Key(EKeys::Left);
+                if (!Focused(EFieldPage::Settings,TEXT("Graphics")) || !Go(TEXT("Cancel"))) return Fail();
+            }
             UE_LOG(LogTemp, Display, TEXT("WAYFINDER PASS page sweep"));
             if (Shortcuts)
             {

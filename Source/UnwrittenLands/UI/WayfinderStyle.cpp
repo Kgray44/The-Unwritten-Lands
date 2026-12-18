@@ -159,7 +159,7 @@ void SWayfinderMenu::Compose()
 {
     using namespace Wayfinder;
     ChangeStatus.Reset();
-    OverviewKeys.Reset();
+    SettingsKeys.Reset();
     if (InSettings()) { ComposeSettings(); return; }
     const auto* HUD = Session->HUD.Get();
     const auto& Options=ReadingOptions();
@@ -332,7 +332,7 @@ void SWayfinderMenu::ComposeSettings()
     const auto Brass=HUD->Brass;
     const auto Muted=Options.HighContrast ? Ivory : FLinearColor::FromSRGBColor(FColor(182,207,209));
     const auto Line=FLinearColor(Brass.R,Brass.G,Brass.B,.32f);
-    const auto Tint=FLinearColor(Brass.R,Brass.G,Brass.B,.11f);
+    const auto Tint=FLinearColor(Brass.R,Brass.G,Brass.B,.07f);
     const auto* White=FCoreStyle::Get().GetBrush("WhiteBrush");
     const auto& Flat=FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder");
     const uint32 Version=Generation;
@@ -353,11 +353,11 @@ void SWayfinderMenu::ComposeSettings()
     // Stable, named destinations. Rebuilds may happen between press and
     // release, so an old button must never act on a new row at that index.
     auto Link=[&](const FString& Label,bool Selected,TFunction<void()> Go,bool Small=false){
-        const auto Tile=SNew(SBorder).BorderImage(White).BorderBackgroundColor(Selected ? Tint : FLinearColor::Transparent)
+        const auto Tile=SNew(SBorder).BorderImage(White).BorderBackgroundColor(FLinearColor::Transparent)
             .Padding(FMargin(Small ? 4.f : 16.f,0)).VAlign(VAlign_Center)
             .HAlign(Small ? HAlign_Center : HAlign_Left)
             [ SNew(STextBlock).Text(FText::FromString(Label)).Font(Type(Selected ? "Bold" : "Regular",Small ? 13 : 16))
-                .ColorAndOpacity(Selected ? Brass : Ivory) ];
+                .ColorAndOpacity(Small && Selected ? Brass : Ivory) ];
         return SNew(SButton).IsFocusable(false).ButtonStyle(&Flat).ContentPadding(0)
             .HAlign(HAlign_Fill).VAlign(VAlign_Fill)
             .OnHovered_Lambda([Tile,Selected,Tint]{ if (!Selected) Tile->SetBorderBackgroundColor(Tint); })
@@ -366,7 +366,18 @@ void SWayfinderMenu::ComposeSettings()
                 if (Version==Generation) Go();
                 return FReply::Handled();
             })
-            [ Tile ];
+            [
+                SNew(SHorizontalBox)
+                + SHorizontalBox::Slot().AutoWidth()
+                [ SNew(SBox).WidthOverride(Small ? 0.f : 3.f)
+                    [ SNew(SBorder).Padding(0).BorderImage(White).BorderBackgroundColor(Selected ? Brass : FLinearColor::Transparent) ] ]
+                + SHorizontalBox::Slot()
+                [ SNew(SVerticalBox)
+                    + SVerticalBox::Slot()[ Tile ]
+                    + SVerticalBox::Slot().AutoHeight()
+                    [ SNew(SBox).HeightOverride(Small ? 2.f : 0.f)
+                        [ SNew(SBorder).Padding(0).BorderImage(White).BorderBackgroundColor(Selected ? Brass : FLinearColor::Transparent) ] ] ]
+            ];
     };
     auto Item=[&](int32 I,bool Side=false,bool Command=false)->TSharedRef<SWidget>{
         const auto& Row=Rows[I];
@@ -442,27 +453,24 @@ void SWayfinderMenu::ComposeSettings()
                 return FReply::Handled();
             })
             [
-                SNew(SBorder).BorderImage(White).Padding(0).BorderBackgroundColor(Primary ? Tint : FLinearColor::Transparent)
+                SAssignNew(Highlights[I],SBorder).BorderImage(White).BorderBackgroundColor(FLinearColor::Transparent)
+                .Padding(FMargin(8,0,Row.Change ? 0 : 13,0)).VAlign(VAlign_Center)
                 [
-                    SAssignNew(Highlights[I],SBorder).BorderImage(White).BorderBackgroundColor(FLinearColor::Transparent)
-                    .Padding(FMargin(8,0,Row.Change ? 0 : 13,0)).VAlign(VAlign_Center)
-                    [
-                        SNew(SHorizontalBox)
-                        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-                        [ SNew(SBox).WidthOverride(19)
-                            [ SAssignNew(Markers[I],STextBlock).Font(Type("Regular",11)).ColorAndOpacity(Brass) ] ]
-                        + SHorizontalBox::Slot().VAlign(VAlign_Center)
-                        [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
-                            .HAlign(Command ? HAlign_Center : HAlign_Left)
-                            [ SAssignNew(Names[I],STextBlock).Font(Type(Primary ? "Bold" : "Regular",16))
-                                .Text(FText::FromString(Side && Row.Label==TEXT("Back") ? FString(TEXT("Back to menu")) : Row.Label))
-                                .ColorAndOpacity(Enabled ? Ivory : Muted) ] ]
-                        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8,0)[ Track ]
-                        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Arrow(-1) ]
-                        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-                        [ SNew(SBox).MinDesiredWidth(Slider ? 62.f : 0.f).HAlign(HAlign_Center)[ ValueLabel ] ]
-                        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Arrow(1) ]
-                    ]
+                    SNew(SHorizontalBox)
+                    + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+                    [ SNew(SBox).WidthOverride(19)
+                        [ SAssignNew(Markers[I],STextBlock).Font(Type("Regular",11)).ColorAndOpacity(Brass) ] ]
+                    + SHorizontalBox::Slot().VAlign(VAlign_Center)
+                    [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
+                        .HAlign(Command ? HAlign_Center : HAlign_Left)
+                        [ SAssignNew(Names[I],STextBlock).Font(Type(Primary ? "Bold" : "Regular",16))
+                            .Text(FText::FromString(Side && Row.Label==TEXT("Back") ? FString(TEXT("Back to menu")) : Row.Label))
+                            .ColorAndOpacity(Enabled ? Ivory : Muted) ] ]
+                    + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8,0)[ Track ]
+                    + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Arrow(-1) ]
+                    + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+                    [ SNew(SBox).MinDesiredWidth(Slider ? 62.f : 0.f).HAlign(HAlign_Center)[ ValueLabel ] ]
+                    + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Arrow(1) ]
                 ]
             ]
         ];
@@ -492,12 +500,7 @@ void SWayfinderMenu::ComposeSettings()
             const bool Enabled=!!Sections[I].Execute;
             Rail->AddSlot().AutoHeight()
             [ SNew(SBox).HeightOverride(RowHeight).IsEnabled(Enabled)
-                [ SNew(SHorizontalBox)
-                    + SHorizontalBox::Slot().AutoWidth()
-                    [ SNew(SBox).WidthOverride(3)
-                        [ SNew(SBorder).BorderImage(White).Padding(0).BorderBackgroundColor(Selected ? Brass : FLinearColor::Transparent) ] ]
-                    + SHorizontalBox::Slot()
-                    [ Link(Sections[I].Label,Selected,[this,I]{ SwitchSection(I); }) ] ] ];
+                [ Link(Sections[I].Label,Selected,[this,I]{ SwitchSection(I); }) ] ];
         }
     }
     Rail->AddSlot().FillHeight(1)[ SNullWidget::NullWidget ];
@@ -573,10 +576,7 @@ void SWayfinderMenu::ComposeSettings()
                 [ SNew(SVerticalBox)
                     + SVerticalBox::Slot().AutoHeight()[ SNew(SBox).MinDesiredHeight(676.f/Scale)[ Spread ] ]
                     + SVerticalBox::Slot().AutoHeight().Padding(0,24,0,0)
-                    [ SAssignNew(OverviewKeys,STextBlock).Font(Type("Regular",12)).ColorAndOpacity(Muted)
-                        .Text(FText::FromString(CameraTabs
-                            ? TEXT("PgUp / PgDn   Category      [  ]   Camera tab      ↑ ↓   Move      ← →   Adjust      Enter / A   Select      Esc / B   Back")
-                            : TEXT("PgUp / PgDn   or   LB / RB   Category        ↑ ↓   Move        ← →   Adjust        Enter / A   Select        Esc / B   Back"))) ] ] ]
+                    [ SAssignNew(SettingsKeys,STextBlock).Font(Type("Regular",12)).ColorAndOpacity(Muted) ] ] ]
         ]
     ];
 }

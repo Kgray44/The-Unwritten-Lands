@@ -498,17 +498,25 @@ void SWayfinderMenu::FocusRow(int32 Index)
     const auto* HUD = Session->HUD.Get();
     if (!HUD) return;
     Focus = Index;
-    if (Page==EFieldPage::Settings && OverviewKeys)
+    if (SettingsKeys)
     {
-        if (Index<Sections.Num()-1) Category=Index;
-        if (Index<Sections.Num())
-            OverviewKeys->SetText(FText::FromString(QuickApply==INDEX_NONE
-                ? TEXT("PgUp / PgDn   or   LB / RB   Category       ↑ ↓   Move       Enter / A   Select       Esc / B   Back")
-                : TEXT("PgUp / PgDn   or   LB / RB   Category       ↑ ↓   Move       →   Quick settings       Enter / A   Select       Esc / B   Back")));
+        const bool Overview=Page==EFieldPage::Settings;
+        if (Overview && Index<Sections.Num()-1) Category=Index;
+        FString Keys=TEXT("↑ ↓   Move");
+        if (Overview && Index>=Sections.Num())
+        {
+            Keys+=Rows[Index].Change ? TEXT("      ← →   Adjust      Home / Y   Categories") : TEXT("      ←   Categories");
+            if (Index!=QuickApply) Keys+=TEXT("      End / X   Go to Apply");
+        }
         else
-            OverviewKeys->SetText(FText::FromString(Rows[Index].Change
-                ? TEXT("↑ ↓   Move       ← →   Adjust       Home / Y   Categories       End / X   Go to Apply       Enter / A   Select       Esc / B   Back")
-                : TEXT("↑ ↓   Move       ←   Categories       End / X   Go to Apply       Enter / A   Select       Esc / B   Back")));
+        {
+            if (Overview && QuickApply!=INDEX_NONE) Keys+=TEXT("      →   Quick settings");
+            else if (Rows[Index].Change) Keys+=TEXT("      ← →   Adjust");
+            if (Page==EFieldPage::Camera && FWayfinderOptions::GazeTrial())
+                Keys+=TEXT("      [  ]   Camera tab      PgUp / PgDn   Category");
+            else Keys+=TEXT("      PgUp / PgDn   or   LB / RB   Category");
+        }
+        SettingsKeys->SetText(FText::FromString(Keys+TEXT("      Enter / A   Select      Esc / B   Back")));
     }
     if (HasRowHints) ActionHint();
     for (int32 I = 0; I < Rows.Num(); ++I)
