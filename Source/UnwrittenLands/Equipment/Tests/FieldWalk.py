@@ -305,14 +305,21 @@ def route(world,pc,pawn,kit):
             u.SystemLibrary.execute_console_command(world,"Shot",pc)
         def local(bone):
             return kit.prop.get_world_transform().inverse_transform_location(pawn.mesh.get_socket_location(bone))
+        def check_thumb(stage):
+            thumb=local("thumb_03_r")
+            assert thumb.x<-3.5 and thumb.z<2.5, "Thumb must remain behind the camera and below the dial"
+            assert 5.15<thumb.y<7.1, "Terminal thumb joint outside bezel grip"
+            settings=kit.get_editor_property("definition")
+            button=(local("index_03_r")-settings.get_editor_property("shutter_cm")).length()
+            assert button<1.5
+            u.log(f"FIELD_BEZEL {stage} thumb={thumb} indexCm={button:.3f}")
         aim(bearing,-26)
         yield from tap("V")
         yield 1.2
         for stage,phase in (("stowed",0),("held",2),("raised",4)):
             check(phase,True)
             if phase==2:
-                thumb=local("thumb_03_r")
-                assert thumb.x<-3.5 and thumb.z<2.5, "Thumb must remain behind the camera and below the dial"
+                check_thumb(stage)
                 for finger in ("index","thumb","middle","ring","pinky"):
                     u.log("FIELD_KNUCKLE "+finger+" "+" ".join(str(local(f"{finger}_0{j}_r")) for j in range(1,4)))
             snap(stage+"-shadow")
@@ -335,6 +342,8 @@ def route(world,pc,pawn,kit):
                     pinky=local("pinky_01_r")
                     end=local("index_03_r")
                     button=settings.get_editor_property("shutter_cm")
+                    thumb=local("thumb_03_r")
+                    assert thumb.x<-3.5 and thumb.z<2.5 and 5.15<thumb.y<7.1
                     row+=f" button={(end-button).length():.2f} rise={root.z-pinky.z:.2f} indexZ={root.z:.2f}"
                 u.log(row)
                 if i in (8,22,30,45,60,75,90,105,120) and stage!="raised":
@@ -347,6 +356,7 @@ def route(world,pc,pawn,kit):
                 yield from tap("RightMouseButton")
             yield .85
         check(2,True)
+        check_thumb("lowered")
         snap("lowered")
         yield .4
         yield from tap("C")
