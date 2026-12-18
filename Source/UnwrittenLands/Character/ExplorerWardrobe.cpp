@@ -1201,12 +1201,15 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
         double FocusCm=0.;
         bool bFreeLook=true;
         bool bIdle=false;
+        bool bFollow=false;
         if (const auto* Gestures=GetOwner()->FindComponentByClass<UExplorerExpression>())
         {
             const auto& State=Gestures->Expression;
             const bool bLook=State.Gesture==EExplorerGesture::Look;
             const bool bPortrait=State.Gesture==EExplorerGesture::Portrait;
             bIdle=State.Gesture==EExplorerGesture::Idle && Gestures->IdleAmount>0.f;
+            bFollow=bIdle && Gestures->bFollowAttention;
+            if (bFollow) Aim=Gestures->IdleGaze();
             if (bPortrait || State.Gesture==EExplorerGesture::Greeting ||
                 State.Gesture==EExplorerGesture::Wave || State.Gesture==EExplorerGesture::HighFive ||
                 State.Gesture==EExplorerGesture::Handshake)
@@ -1256,7 +1259,7 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
         const float Phase=Player ? FMath::Fmod(float(Player->GetPlayerId())*3.749f,13.7f) : 0.f;
         // Short off-axis fixations alternate with neutral gaze. Never steer
         // the actor or consume the player's camera input.
-        if (bIdle && GetOwner()->GetVelocity().SizeSquared()<4.)
+        if (!bFollow && bIdle && GetOwner()->GetVelocity().SizeSquared()<4.)
         {
             const double Beat=(Air.ServerSeconds+Phase)/2.53;
             const double Count=FMath::FloorToDouble(Beat);
@@ -1264,7 +1267,7 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
             const double Hold=FMath::SmoothStep(.24,.31,Fraction)*FMath::SmoothStep(.54,.69,Fraction);
             Aim=FVector2D(2.45*FMath::Sin(Count*2.13+.4),1.13*FMath::Cos(Count*1.73))*Hold;
         }
-        GazeDegrees=FMath::Lerp(GazeDegrees,Aim,1.-FMath::Exp(-Seconds/.09));
+        GazeDegrees=FMath::Lerp(GazeDegrees,Aim,1.-FMath::Exp(-Seconds/(bFollow ? .042 : .09)));
         // Air in the face narrows the lids briefly. A soaked head alone
         // does not hold the expression once shelter or clear sky returns.
         const FVector Forward=Portrait->GetForwardVector();

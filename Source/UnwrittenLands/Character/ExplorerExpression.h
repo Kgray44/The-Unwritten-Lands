@@ -81,6 +81,7 @@ public:
     virtual void NativePostEvaluateAnimation() override;
     double SeatDrop = 0.;
     double SeatFloorZ = 0.;
+    FVector2D IdleEyes = FVector2D::ZeroVector;
 
 private:
     FExplorerSoleContact Soles[2];
@@ -91,6 +92,10 @@ private:
     double LastSit = 0.;
     double PreviousSeatPhase = 0.;
     double IdleSeconds = 0.;
+    double LastAttention = -1.;
+    FRotator ChestOffset = FRotator::ZeroRotator;
+    FRotator NeckOffset = FRotator::ZeroRotator;
+    FRotator HeadOffset = FRotator::ZeroRotator;
 };
 
 // Call through Core's validated controller actions. The functions below are
@@ -112,6 +117,11 @@ public:
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Expression", meta=(ClampMin="0",ClampMax="1"))
     float IdleAmount = 1.f;
+
+    // Eyes and head share the last evaluated pose, including its blend.
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Expression")
+    bool bFollowAttention = true;
+    FVector2D IdleGaze() const;
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Expression", meta=(ClampMin="150",ClampMax="600",Units="cm"))
     float GreetingRange = 460.f;

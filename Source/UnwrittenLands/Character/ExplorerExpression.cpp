@@ -16,6 +16,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "Net/UnrealNetwork.h"
 #include "ProfilingDebugging/CsvProfiler.h"
 
@@ -176,9 +177,20 @@ void UExplorerExpression::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
     DOREPLIFETIME(UExplorerExpression, Expression);
 }
 
+FVector2D UExplorerExpression::IdleGaze() const
+{
+    return Layer.IsValid() ? Layer->IdleEyes : FVector2D::ZeroVector;
+}
+
 void UExplorerExpression::BeginPlay()
 {
     Super::BeginPlay();
+#if WITH_EDITOR
+    if (FParse::Param(FCommandLine::Get(),TEXT("ExplorerStockGaze")) ||
+        (FParse::Param(FCommandLine::Get(),TEXT("Embodiment")) &&
+         !FParse::Param(FCommandLine::Get(),TEXT("ExplorerAttention"))))
+        bFollowAttention=false;
+#endif
     auto* Walker = Cast<ACharacter>(GetOwner());
     if (Walker && Walker->HasAuthority())
         Walker->ReceiveControllerChangedDelegate.AddUniqueDynamic(this,&UExplorerExpression::OnDriverChange);
@@ -1095,6 +1107,7 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
 {
     Super::NativePostEvaluateAnimation();
     SeatDrop=0.;
+    IdleEyes=FVector2D::ZeroVector;
     const double LastPhase=PreviousSeatPhase;
     PreviousSeatPhase=0.;
     CSV_SCOPED_TIMING_STAT_GLOBAL(WandererPose);
@@ -1258,16 +1271,49 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
         if (Weight <= .001) return;
         const double Phase = Now + Walker->GetActorLocation().Y*.013;
         FPose Pose{Bones, Asset->GetRefSkeleton(), Required, Basis, Weight};
-        Pose.Turn(TEXT("spine_04"), .62*FMath::Sin(Phase*1.46), .7*FMath::Sin(Phase*.75));
-        if (!(Body->bOwnerNoSee && Walker->IsLocallyControlled()))
+        if (Component->bFollowAttention && State.Gesture==Gesture::Idle &&
+            !(Body->bOwnerNoSee && Walker->IsLocallyControlled()))
         {
-            // A quiet, irregular shift of attention on the common clock.
-            // Keep the owner's first-person head and eye position untouched.
-            const double Yaw = 3.1*FMath::PerlinNoise1D(float(Phase*.32))
-                             + .55*FMath::PerlinNoise1D(float(Phase*.701 + 8.4));
-            const double Pitch = 1.3*FMath::PerlinNoise1D(float(Phase*.423 + 23.1));
-            Pose.Turn(TEXT("neck_01"), Pitch, Yaw);
+            const auto* Player=Walker->GetPlayerState();
+            const double Offset=Player ? FMath::Fmod(double(Player->GetPlayerId())*3.749,13.7) : 0.;
+            const auto CuePose=ExplorerDynamics::FIdleAttention::Sample(Now,Offset);
+            IdleEyes=FVector2D(CuePose.EyesX,CuePose.EyesY)*Weight;
+            // Settle onto one side with the shoulders, compensating at
+            // the neck so the gaze stays nearly level. No root offset.
+            ChestOffset=FRotator(CuePose.Lift,CuePose.Chest,CuePose.Sway*1.35)*Weight;
+            NeckOffset=FRotator(CuePose.HeadY*.64-CuePose.Lift*.67,
+                                CuePose.HeadX*.67,-CuePose.Sway*1.12)*Weight;
+            HeadOffset=FRotator(CuePose.HeadY*.36,CuePose.HeadX*.33,.16*CuePose.HeadX)*Weight;
+            LastAttention=Now;
+        }
+        else
+        {
+        }
+            Pose.Turn(TEXT("spine_04"), .62*FMath::Sin(Phase*1.46), .7*FMath::Sin(Phase*.75));
+            if (!(Body->bOwnerNoSee && Walker->IsLocallyControlled()))
+            {
+                const double Yaw = 3.1*FMath::PerlinNoise1D(float(Phase*.32))
+                                 + .55*FMath::PerlinNoise1D(float(Phase*.701 + 8.4));
+                const double Pitch = 1.3*FMath::PerlinNoise1D(float(Phase*.423 + 23.1));
+                Pose.Turn(TEXT("neck_01"), Pitch, Yaw);
+            }
+            LastAttention=-1.;
         }
     }
     else IdleSeconds = 0.;
+
+    // Fade the last real pose over the first step or the gesture windup.
+    // Never reapply it to a first-person view, montage or airborne pose.
+    if (LastAttention>=0. && Now>=LastAttention && Now-LastAttention<.23 &&
+        !(Body->bOwnerNoSee && Walker->IsLocallyControlled()) &&
+        Walker->GetCharacterMovement() && Walker->GetCharacterMovement()->IsMovingOnGround() &&
+        Body->GetAnimInstance() && !Body->GetAnimInstance()->IsAnyMontagePlaying() &&
+        !Walker->IsPlayingRootMotion() && !Walker->bIsCrouched)
+    {
+        FPose Attention{Bones, Asset->GetRefSkeleton(), Required, Basis, 1.-Ease((Now-LastAttention)/.23)};
+        Attention.Turn(TEXT("spine_04"),ChestOffset.Pitch,ChestOffset.Yaw,ChestOffset.Roll);
+        Attention.Turn(TEXT("neck_01"),NeckOffset.Pitch,NeckOffset.Yaw,NeckOffset.Roll);
+        Attention.Turn(TEXT("head"),HeadOffset.Pitch,HeadOffset.Yaw,HeadOffset.Roll);
+    }
+    else LastAttention=-1.;
 }

@@ -5,6 +5,39 @@
 
 namespace ExplorerDynamics
 {
+// One brief look in each irregularly spaced interval. The eyes leave first,
+// the shoulders settle last. Angles are in actor space, in degrees. Both
+// the head pose and the material use the same clock, including on a peer.
+struct FIdleAttention
+{
+    double EyesX=0., EyesY=0., HeadX=0., HeadY=0., Chest=0., Lift=0., Sway=0.;
+
+    static FIdleAttention Sample(double Clock,double Phase)
+    {
+        if (!std::isfinite(Clock) || !std::isfinite(Phase)) return {};
+        const double T=Clock+Phase;
+        const double Index=std::floor(T/5.6);
+        const double Pick=std::sin(Index*4.57+Phase*.86+1.2);
+        const double Height=std::sin(Index*2.32+Phase*1.3-.85);
+        const double Age=T-5.6*Index-1.07-.75*std::sin(Index*2.6+Phase*.57);
+        const double Return=1.55+.54*std::cos(Index*1.57+Phase);
+        const auto Ramp=[Age](double Start,double Span)
+        {
+            const double X=std::clamp((Age-Start)/Span,0.,1.);
+            return X*X*(3.-2.*X);
+        };
+        // The eyes recentre inside the sockets as the head catches up.
+        const double Look=Ramp(0.,.09)-Ramp(Return,.13);
+        const double Neck=Ramp(.145,.46)-Ramp(Return+.09,.61);
+        const double Shoulder=Ramp(.32,.57)-Ramp(Return+.18,.74);
+        const double Breath=1.44*T+.46*std::sin(T*.47);
+        const double Shift=.72*std::sin(T*.51)+.21*std::sin(T*1.13+.7);
+        return {Pick*(6.4*Look-3.4*Neck),Height*(3.1*Look-1.48*Neck),
+                Pick*5.3*Neck,Height*2.6*Neck,Pick*1.85*Shoulder,
+                .72*std::sin(Breath)+.13*std::sin(Breath*2.+.3),Shift};
+    }
+};
+
 // Exact constant-exposure solution to dW/dt = kR(1-W) - dW.
 // Expm1 also retains precision for short substeps. No clock is advanced here.
 inline double Wetness(double Initial, double Rain, double Seconds, double Uptake, double Drying)
