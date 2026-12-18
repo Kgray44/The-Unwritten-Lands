@@ -11,7 +11,8 @@ from statistics import fmean
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from FrameAudit import TIMES, GAUGES, audit, capture, summary
 
-LOCAL = re.compile(r"gaze|wandererpose|explorerpose|bootcontact|wanderercloth", re.I)
+# Retain separate pose and wardrobe scopes. Some nest, so never sum them.
+LOCAL = re.compile(r"^(?:.*/)?(?:gaze\w+|wanderer(?:pose|soles|seat|fingers|cloth|hair|hiddenhair|tunic|guides|display|shade|exposure)|explorerpose|bootcontact)$", re.I)
 
 
 def session(text, tempo=False):

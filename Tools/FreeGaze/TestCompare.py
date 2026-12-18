@@ -2,7 +2,7 @@
 import io
 import unittest
 from unittest.mock import Mock
-from Compare import session, check_capture, check_log, resolve_work
+from Compare import session, check_capture, check_log, resolve_work, measure
 
 
 class SessionTests(unittest.TestCase):
@@ -53,6 +53,37 @@ class SessionTests(unittest.TestCase):
             log.read_text.return_value = bad
             with self.assertRaises(ValueError):
                 check_log(log, False, True)
+
+
+    def test_paired_capture_separates_scopes(self):
+        def capture_for(trial, mutate=lambda x:x):
+            counters = "WandererPose,WandererFingers,WandererSoles,WandererHair,WandererCloth"
+            values = ".08,.03,.02,.04,.06"
+            command = "-GazeTempo -csvGpuStats -csvCategories=GPUMem"
+            if trial:
+                counters += ",GazeCalls,GazeResolve,GazeSweep,GazePresentation,GazeSweeps"
+                values += ",1,.11,.03,.02,1"
+                command += " -FreeGaze"
+            ident = "bb" if trial else "aa"
+            header = "EVENTS,FrameTime,"+counters+"\n"
+            body = header+(",16.7,"+values+"\n")*12+header
+            body += f"[HasHeaderRowAtEnd],1,[CSVID],{ident},[csvmaxfilebytesreached],0,[commandline],{command}\n"
+            profile = Mock()
+            profile.open.return_value = io.StringIO(mutate(body))
+            return measure(profile,trial,(ident,12),tempo=True)
+        base, plain = capture_for(False)
+        context, trial = capture_for(True)
+        self.assertEqual(base,context)
+        self.assertEqual(trial["local_counters"]["WandererFingers"]["mean"],.03)
+        self.assertEqual(plain["local_counters"]["WandererSoles"]["mean"],.02)
+        self.assertAlmostEqual(trial["resolve_excluding_sweep_and_presentation_ms"]["mean"],.06)
+        self.assertNotIn("resolve_excluding_sweep_and_presentation_ms",plain)
+        for edit in (lambda s:s.replace("1,.11","2,.11"),
+                     lambda s:s.replace(".03,.02,1",".03,-.02,1"),
+                     lambda s:s+"trailer\n", lambda s:s+" -benchmark",
+                     lambda s:s.replace(" -FreeGaze","")):
+            with self.assertRaises(ValueError):
+                capture_for(True,edit)
 
     def test_invalid_log(self):
         for bad in (self.log.replace("False", "True"), self.log.replace("11", "10"), self.log*2,
