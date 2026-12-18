@@ -253,7 +253,7 @@ void SWayfinderMenu::OptionsPage()
         Add(TEXT("Switch perspective"), [this]{
             Session->PC->ToggleView();
             // Keep a dirty draft open so a perspective change cannot silently discard it.
-            if (FWayfinderOptions::GazeTrial() && Draft.Encode()!=Session->Preferences->Options.Encode())
+            if (HasChanges())
                 Show(Page,Focus);
             else
                 Session->HUD->CloseFieldMenu();

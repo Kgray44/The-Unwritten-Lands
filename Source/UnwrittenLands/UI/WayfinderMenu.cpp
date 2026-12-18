@@ -514,6 +514,13 @@ void SWayfinderMenu::Step(int32 Direction)
     }
 }
 
+void SWayfinderMenu::NavigateBack()
+{
+    if (Page==EFieldPage::Settings) SwitchSection(Sections.Num()-1);
+    else if (InSettings() && !(Page==EFieldPage::Camera && GazePage) && HasChanges()) SwitchSection(INDEX_NONE);
+    else Back();
+}
+
 FReply SWayfinderMenu::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
 {
     const FKey Key = Event.GetKey();
@@ -533,13 +540,7 @@ FReply SWayfinderMenu::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
     {
         if (Key == EKeys::Enter || Key == EKeys::SpaceBar || Key == EKeys::Gamepad_FaceButton_Bottom) Choose(Focus);
         else if (Key == EKeys::Escape || Key == EKeys::F10 || Key == EKeys::Gamepad_FaceButton_Right ||
-                 Key == EKeys::Gamepad_Special_Right)
-        {
-            if (Page==EFieldPage::Settings) SwitchSection(Sections.Num()-1);
-            else if (InSettings() && HasChanges() && !(Page==EFieldPage::Camera && GazePage))
-                SwitchSection(INDEX_NONE);
-            else Back();
-        }
+                 Key == EKeys::Gamepad_Special_Right) NavigateBack();
     }
     return FReply::Handled();
 }
@@ -562,7 +563,7 @@ FReply SWayfinderMenu::OnMouseButtonDown(const FGeometry&, const FPointerEvent& 
         CaptureBinding(Event.GetEffectingButton());
         return FReply::Handled();
     }
-    if (Event.GetEffectingButton() == EKeys::RightMouseButton) Back();
+    if (Event.GetEffectingButton() == EKeys::RightMouseButton) NavigateBack();
     else if (Page == EFieldPage::Frame) FrameKey(Event.GetEffectingButton(),false);
     return FReply::Handled();
 }

@@ -308,6 +308,7 @@ void SWayfinderMenu::ComposeSettings()
     const int32 Active=SectionForPage();
     const int32 Cut=Overview ? Sections.Num() : 0;
     const int32 Count=Sections.Num()-1;
+    const float RowHeight=Options.Scale>=130 ? 37.f : Options.Scale>=115 ? 41.f : 46.f;
     Editor.Reset();
     Highlights.SetNum(Rows.Num());
     Markers.SetNum(Rows.Num());
@@ -343,7 +344,7 @@ void SWayfinderMenu::ComposeSettings()
         const bool Toggle=Row.Value==TEXT("On") || Row.Value==TEXT("Off");
         auto Arrow=[&,I](int32 Direction)->TSharedRef<SWidget>{
             if (!Row.Change) return SNullWidget::NullWidget;
-            return SNew(SBox).WidthOverride(36).HeightOverride(42)
+            return SNew(SBox).WidthOverride(36)
             [ SNew(SButton).IsFocusable(false).ButtonStyle(&Flat).ContentPadding(0)
                 .HAlign(HAlign_Center).VAlign(VAlign_Center)
                 .OnClicked_Lambda([this,I,Version,Direction]{
@@ -381,7 +382,7 @@ void SWayfinderMenu::ComposeSettings()
                         if (ChangeStatus) ChangeStatus->SetText(HasChanges() ? FText::FromString(TEXT("Unapplied changes")) : FText::GetEmpty());
                     }) ];
         }
-        return SNew(SBox).HeightOverride(Side ? 46.f : 45.f)
+        return SNew(SBox).HeightOverride(RowHeight)
         [
             SNew(SButton).IsFocusable(false).ButtonStyle(&Flat).ContentPadding(0)
             .Visibility(Enabled ? EVisibility::Visible : EVisibility::HitTestInvisible)
@@ -427,12 +428,12 @@ void SWayfinderMenu::ComposeSettings()
             [ SNew(STextBlock).Text(FText::FromString(TEXT("Settings"))).Font(Type("Light",29)).ColorAndOpacity(Ivory) ] ];
     Rail->AddSlot().AutoHeight()[ Rule() ];
     Rail->AddSlot().AutoHeight().Padding(0,10,0,0)
-    [ SNew(SBox).HeightOverride(46)
+    [ SNew(SBox).HeightOverride(RowHeight)
         [ Link(TEXT("Quick settings"),Overview,[this]{ if (Page==EFieldPage::Settings) FocusRow(Sections.Num()); else SwitchSection(INDEX_NONE); }) ] ];
     for (int32 I=0; I<Count; ++I)
     {
         if (I==0 || I==3 || I==7)
-            Rail->AddSlot().AutoHeight().Padding(14,21,0,7)
+            Rail->AddSlot().AutoHeight().Padding(14,Options.Scale>=130 ? 9.f : 17.f,0,5)
             [ Caption(I==0 ? TEXT("SOUND & PICTURE") : I==3 ? TEXT("PLAY & ACCESS") : TEXT("DEVELOPMENT")) ];
         if (Overview) Rail->AddSlot().AutoHeight()[ Item(I,true) ];
         else
@@ -440,7 +441,7 @@ void SWayfinderMenu::ComposeSettings()
             const bool Selected=Active==I;
             const bool Enabled=!!Sections[I].Execute;
             Rail->AddSlot().AutoHeight()
-            [ SNew(SBox).HeightOverride(46).IsEnabled(Enabled)
+            [ SNew(SBox).HeightOverride(RowHeight).IsEnabled(Enabled)
                 [ SNew(SHorizontalBox)
                     + SHorizontalBox::Slot().AutoWidth()
                     [ SNew(SBox).WidthOverride(3)
@@ -453,7 +454,7 @@ void SWayfinderMenu::ComposeSettings()
     Rail->AddSlot().AutoHeight().Padding(0,10)[ Rule() ];
     if (Overview) Rail->AddSlot().AutoHeight()[ Item(Count,true) ];
     else Rail->AddSlot().AutoHeight()
-        [ SNew(SBox).HeightOverride(46)[ Link(TEXT("Back to menu"),false,[this,Count]{ SwitchSection(Count); }) ] ];
+        [ SNew(SBox).HeightOverride(RowHeight)[ Link(TEXT("Back to menu"),false,[this,Count]{ SwitchSection(Count); }) ] ];
 
     const bool CameraTabs=Page==EFieldPage::Camera && FWayfinderOptions::GazeTrial();
     const bool GraphicsTabs=Page==EFieldPage::Graphics;
@@ -520,7 +521,7 @@ void SWayfinderMenu::ComposeSettings()
             SNew(SScaleBox).Stretch(EStretch::ScaleToFit).HAlign(HAlign_Left).VAlign(VAlign_Center)
             [ SNew(SBox).WidthOverride(1060).MinDesiredHeight(870.f/Scale).Padding(FMargin(61,22,53,22)).VAlign(VAlign_Center)
                 [ SNew(SVerticalBox)
-                    + SVerticalBox::Slot().AutoHeight()[ SNew(SBox).MinDesiredHeight(676)[ Spread ] ]
+                    + SVerticalBox::Slot().AutoHeight()[ SNew(SBox).MinDesiredHeight(676.f/Scale)[ Spread ] ]
                     + SVerticalBox::Slot().AutoHeight().Padding(0,24,0,0)
                     [ SNew(STextBlock).Font(Type("Regular",12)).ColorAndOpacity(Muted)
                         .Text(FText::FromString(CameraTabs

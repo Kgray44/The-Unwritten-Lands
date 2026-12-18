@@ -127,6 +127,7 @@ private:
     bool HasChanges() const;
     void SwitchSection(int32 Section);
     void MoveSection(int32 Direction);
+    void NavigateBack();
     void ChangeCameraPage(int32 Target);
     template<typename T=FreeGaze::FCameraOptions>
     static constexpr int32 CameraTabCount() { return requires(T Item){ Item.RunPercent; } ? 5 : 4; }

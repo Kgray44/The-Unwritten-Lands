@@ -70,6 +70,7 @@ void SWayfinderMenu::QuickSettings()
         else { SaveError.Reset(); Applied=TEXT("Quick settings saved."); }
         Show(Page,Focus);
     });
+    Rows.Last().Hint=SaveError.IsEmpty() ? TEXT("Save these changes on this device.") : SaveError;
     Add(TEXT("Cancel"),[this]{
         Draft=Session->Preferences->Options;
         SaveError.Reset();
