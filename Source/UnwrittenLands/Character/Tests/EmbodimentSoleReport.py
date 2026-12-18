@@ -40,7 +40,7 @@ def inspect(path):
         ("-abslog=", "-execcmds=", "-modelcontextprotocolport="))}
     need({"-ExplorerSoleStudy","-ExplorerCourse","-ExplorerOutfit","-ExplorerWelt","-ExplorerShots",
           "-benchmark","-fps=60"}<=flags, "Incorrect boot route")
-    if "-ExplorerSoleFit" in flags:
+    if flags & {"-ExplorerSoleFit","-ExplorerFooting"}:
         extra = re.findall(r"EMBODY_SOLE_CHECKS stage=(\d+) additional=(\d+)",s)
         need([int(i) for i,_ in extra]==list(range(5)) and all(4<=int(v)<=36 for _,v in extra),
              "Missing or excessive correction traces")
@@ -115,7 +115,10 @@ def compare(base,test):
     a,n,ids,x = base
     b,m,other,y = test
     need(n==m and not set(ids).intersection(other),"Check sole tessellation and captures")
-    need(b==a|{"-ExplorerSoleFit"} and "-ExplorerSoleFit" not in a,"Only change the boot fitting option")
+    switch = "-ExplorerFooting" if "-ExplorerFooting" in b else "-ExplorerSoleFit"
+    need(b==a|{switch} and not a & {"-ExplorerSoleFit","-ExplorerFooting"},"Only change the boot fitting option")
+    if switch=="-ExplorerFooting":
+        need("-ExplorerSoleWalk" not in b,"Use EmbodimentGround to compare the moving solver")
     for j,name in enumerate(STAGES):
         def distances(items):
             return [abs(d) for key,values in items.items() if key[0]==j for d in values]

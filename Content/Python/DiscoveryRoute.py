@@ -11,7 +11,14 @@ routes = {"-GazeWren": "Wren", "-GazeRoute": "Route", "-GazePair": "Pair",
 chosen = [script for flag, script in routes.items() if flag in options]
 root = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))
 source = root / "Source" / "UnwrittenLands"
-if "-IslandOutfit" in options:
+body_routes = {"-GroundWalk":"EmbodimentGround", "-DuetWalk":"EmbodimentDuet"}
+body = [script for flag,script in body_routes.items() if flag in options]
+if body:
+    assert len(body) == 1 and not chosen
+    assert not {"-IslandOutfit","-GazeWalk","-GazeProbe","-FieldCamera"}.intersection(options)
+    assert ("-CompanionTest" in options) == ("-DuetWalk" in options)
+    script = source / "Character" / "Tests" / (body[0]+".py")
+elif "-IslandOutfit" in options:
     assert not chosen and "-FieldCamera" not in options
     script = source / "Character" / "Tests" / "EmbodimentRain.py"
 elif "-GazeWalk" in options:

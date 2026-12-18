@@ -1160,6 +1160,11 @@ void UExplorerWardrobe::ResetExposure(float InitialWetness)
     HairWetness=FMath::Clamp(InitialWetness,0.f,1.f);
     if (Hair) *Hair=FExplorerHair{};
     GazeDegrees=FVector2D::ZeroVector;
+    IdleSource.Reset();
+    SubmittedGaze.Reset();
+    GazeElapsed=0.;
+    GazeSubmissions=0;
+    bGazeDue=false;
     LidTension=GreetingSmile=0.f;
     EyeResponse={};
     PupilRadius=float(EyeResponse.Radius);
@@ -1210,12 +1215,15 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
         double FocusCm=0.;
         bool bFreeLook=true;
         bool bIdle=false;
-        if (const auto* Gestures=GetOwner()->FindComponentByClass<UExplorerExpression>())
+        bool bFollow=false;
+        auto* Gestures=GetOwner()->FindComponentByClass<UExplorerExpression>();
+        if (Gestures)
         {
             const auto& State=Gestures->Expression;
             const bool bLook=State.Gesture==EExplorerGesture::Look;
             const bool bPortrait=State.Gesture==EExplorerGesture::Portrait;
             bIdle=State.Gesture==EExplorerGesture::Idle && Gestures->IdleAmount>0.f;
+            bFollow=bIdle && Gestures->bFollowAttention;
             if (bPortrait || State.Gesture==EExplorerGesture::Greeting ||
                 State.Gesture==EExplorerGesture::Wave || State.Gesture==EExplorerGesture::HighFive ||
                 State.Gesture==EExplorerGesture::Handshake)
@@ -1265,7 +1273,7 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
         const float Phase=Player ? FMath::Fmod(float(Player->GetPlayerId())*3.749f,13.7f) : 0.f;
         // Short off-axis fixations alternate with neutral gaze. Never steer
         // the actor or consume the player's camera input.
-        if (bIdle && GetOwner()->GetVelocity().SizeSquared()<4.)
+        if (!bFollow && bIdle && GetOwner()->GetVelocity().SizeSquared()<4.)
         {
             const double Beat=(Air.ServerSeconds+Phase)/2.53;
             const double Count=FMath::FloorToDouble(Beat);
@@ -1273,7 +1281,6 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
             const double Hold=FMath::SmoothStep(.24,.31,Fraction)*FMath::SmoothStep(.54,.69,Fraction);
             Aim=FVector2D(2.45*FMath::Sin(Count*2.13+.4),1.13*FMath::Cos(Count*1.73))*Hold;
         }
-        GazeDegrees=FMath::Lerp(GazeDegrees,Aim,1.-FMath::Exp(-Seconds/.09));
         // Air in the face narrows the lids briefly. A soaked head alone
         // does not hold the expression once shelter or clear sky returns.
         const FVector Forward=Portrait->GetForwardVector();
@@ -1296,9 +1303,16 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
         }
         Face->SetVectorParameterValue(TEXT("FaceMotion"),FLinearColor(LidTension,GreetingSmile,
             bAdaptiveEyes ? float(EyeResponse.Radius-ExplorerDynamics::FEyeResponse::Rest) : 0.f));
-        Face->SetVectorParameterValue(TEXT("Gaze"),FLinearColor(
-            FMath::DegreesToRadians(GazeDegrees.X),FMath::DegreesToRadians(GazeDegrees.Y),Phase,
-            bAdaptiveEyes ? float(EyeResponse.Inward) : 0.f));
+        BlinkPhase=Phase;
+        IdleSource=bFollow ? Gestures : nullptr;
+        bGazeDue=bFollow;
+        if (!bFollow)
+        {
+            // Gestures use the replicated cue and focus sampled above.
+            GazeElapsed=0.;
+            GazeDegrees=FMath::Lerp(GazeDegrees,Aim,1.-FMath::Exp(-Seconds/.09));
+            SubmitGaze();
+        }
         const FVector Head=Portrait->GetComponentLocation();
         const float Dip=Air.Water.Valid ? FMath::Clamp(float(Air.Water.SurfaceZ-Head.Z+5.)*.12f,0.f,1.f) : 0.f;
         HairWetness=float(ExplorerDynamics::Wetness(HairWetness,1.,Seconds,
@@ -1366,6 +1380,17 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
     HemWetness=M.Sheet.Moisture[M.Sheet.N-M.Sheet.W/2-1];
 }
 
+void UExplorerWardrobe::SubmitGaze()
+{
+    const FLinearColor Value(FMath::DegreesToRadians(GazeDegrees.X),FMath::DegreesToRadians(GazeDegrees.Y),
+                             BlinkPhase,bAdaptiveEyes ? float(EyeResponse.Inward) : 0.f);
+    if (SubmittedGaze.IsSet() && SubmittedGaze.GetValue().Equals(Value,1.e-6f)) return;
+    static const FName Gaze(TEXT("Gaze"));
+    Face->SetVectorParameterValue(Gaze,Value);
+    SubmittedGaze=Value;
+    ++GazeSubmissions;
+}
+
 void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick)
 {
     Super::TickComponent(Delta,Type,Tick);
@@ -1377,12 +1402,36 @@ void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorCompon
     {
         const bool bHiddenHere=bLocal && bHidden;
         Hair->ReturnGrace=bHiddenHere && bNearView ? .12f : FMath::Max(0.f,Hair->ReturnGrace-Delta);
+        const bool bRecentlySeen=Portrait->WasRecentlyRendered(.6f);
+        const bool bReturning=bLocal && HairField && Hair->ReturnGrace>0.f;
+        // The evaluated glance can cross the entire iris between two gear
+        // samples. Read this frame's pose once, after the body, and keep
+        // distant faces on the slower cadence without losing elapsed time.
+        if (const auto* Source=IdleSource.Get())
+        {
+            GazeElapsed=FMath::Min(.25,GazeElapsed+Delta);
+            if (bHiddenHere || !Gear->bHasSample || (!bRecentlySeen && !bReturning))
+                SubmittedGaze.Reset();
+            else if (Source->Expression.Gesture==EExplorerGesture::Idle &&
+                     (bGazeDue || !SubmittedGaze.IsSet() || Body->GetPredictedLODLevel()<=1))
+            {
+                const FVector2D Aim=Source->IdleGaze();
+                if (Aim!=GazeDegrees)
+                {
+                    GazeDegrees=FMath::Lerp(GazeDegrees,Aim,1.-FMath::Exp(-GazeElapsed/.042));
+                    if (GazeDegrees.Equals(Aim,.0005)) GazeDegrees=Aim;
+                }
+                SubmitGaze();
+                GazeElapsed=0.;
+                bGazeDue=false;
+            }
+        }
         // NearBody keeps the bones up to date. Keep motion at a lower
         // cadence while hidden and skip all hair texture submissions.
         // On return the local portrait has not yet been drawn, so it
         // cannot rely on WasRecentlyRendered to resume on this frame.
         if (!Gear->bHasSample || (bHiddenHere && (!bNearView || !HairField)) ||
-            ((!bLocal || !HairField || Hair->ReturnGrace<=0.f) && !Portrait->WasRecentlyRendered(.6f)))
+            (!bReturning && !bRecentlySeen))
         {
             Hair->Cadence.Held=0.;
             Hair->bReset=true;

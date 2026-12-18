@@ -5,6 +5,39 @@
 
 namespace ExplorerDynamics
 {
+// One brief look in each irregularly spaced interval. The eyes leave first,
+// the shoulders settle last. Angles are in actor space, in degrees. Both
+// the head pose and the material use the same clock, including on a peer.
+struct FIdleAttention
+{
+    double EyesX=0., EyesY=0., HeadX=0., HeadY=0., Chest=0., Lift=0., Sway=0.;
+
+    static FIdleAttention Sample(double Clock,double Phase)
+    {
+        if (!std::isfinite(Clock) || !std::isfinite(Phase)) return {};
+        const double T=Clock+Phase;
+        const double Index=std::floor(T/5.6);
+        const double Pick=std::sin(Index*4.57+Phase*.86+1.2);
+        const double Height=std::sin(Index*2.32+Phase*1.3-.85);
+        const double Age=T-5.6*Index-1.07-.75*std::sin(Index*2.6+Phase*.57);
+        const double Return=1.55+.54*std::cos(Index*1.57+Phase);
+        const auto Ramp=[Age](double Start,double Span)
+        {
+            const double X=std::clamp((Age-Start)/Span,0.,1.);
+            return X*X*(3.-2.*X);
+        };
+        // The eyes recentre inside the sockets as the head catches up.
+        const double Look=Ramp(0.,.09)-Ramp(Return,.13);
+        const double Neck=Ramp(.145,.46)-Ramp(Return+.09,.61);
+        const double Shoulder=Ramp(.32,.57)-Ramp(Return+.18,.74);
+        const double Breath=1.44*T+.46*std::sin(T*.47);
+        const double Shift=.72*std::sin(T*.51)+.21*std::sin(T*1.13+.7);
+        return {Pick*(6.4*Look-3.4*Neck),Height*(3.1*Look-1.48*Neck),
+                Pick*5.3*Neck,Height*2.6*Neck,Pick*1.85*Shoulder,
+                .72*std::sin(Breath)+.13*std::sin(Breath*2.+.3),Shift};
+    }
+};
+
 // Exact constant-exposure solution to dW/dt = kR(1-W) - dW.
 // Expm1 also retains precision for short substeps. No clock is advanced here.
 inline double Wetness(double Initial, double Rain, double Seconds, double Uptake, double Drying)
@@ -42,6 +75,74 @@ struct FHandshake
         const double Grip = Ease(.72,.91)-Ease(1.66,1.87);
         const double Lift = 3.4*Ease(.88,1.13) - 6.4*Ease(1.13,1.48) + 3.*Ease(1.48,1.76);
         return {Apart,Grip,Lift};
+    }
+};
+
+// Role-specific anticipation, one shared impact clock. All distances
+// are cosmetic offsets in cm. A late observer can sample any instant.
+struct FContactMotion
+{
+    static constexpr double FiveHeight=78.;
+    static constexpr double FiveDuration=1.68;
+    double Body=0., Arm=0., Open=0., Drive=0., Spring=0.;
+    double Apart=1., Grip=0., Lift=0., Draw=0., Nod=0., Look=0.;
+
+    // Called only after losing the active state. Choose the time once,
+    // even if walking starts or stops on the way down. A backward server
+    // clock correction cannot make the released hand reach out again.
+    static double Withdraw(double Age,bool Quiet,bool Finished,double& Duration,double Previous)
+    {
+        if (!std::isfinite(Age) || Age<0. || Previous<=0.) return 0.;
+        if (Duration==0.)
+        {
+            if (Finished) return 0.;
+            Duration=Quiet ? .39 : .22;
+        }
+        const double T=std::min(Age/Duration,1.);
+        return std::min(Previous,1.-T*T*(3.-2.*T));
+    }
+
+    static FContactMotion Sample(double Time,bool Shake,bool Lead)
+    {
+        const double Duration=Shake ? FHandshake::Duration : FiveDuration;
+        if (!(Time>0. && Time<Duration)) return {};
+        const double Delay=Lead ? 0. : (Shake ? .106 : .079);
+        const double Settle=Duration-(Lead ? .065 : .014);
+        const auto Rise=[Time](double A,double B)
+        {
+            const double X=std::clamp((Time-A)/(B-A),0.,1.);
+            return X*X*(3.-2.*X);
+        };
+        FContactMotion M;
+        const double Start=Shake ? 1.96 : 1.035;
+        M.Body=Rise(Delay,.52+Delay)*(1.-Rise(Start+.02,Duration));
+        M.Arm=Rise(Delay+.036,Shake ? .57 : .535)*(1.-Rise(Start,Settle));
+        M.Open=Rise(Delay+.14,Shake ? .55 : .57)*(1.-Rise(Start-.05,Settle-.045));
+        if (Shake)
+        {
+            const auto Hands=FHandshake::Sample(Time);
+            M.Apart=Hands.Apart;
+            M.Grip=Hands.Grip;
+            M.Lift=Hands.Lift;
+            // Both players move the grip along one small inclined arc.
+            M.Draw=(Lead ? 1. : -1.)*(.29*Hands.Lift-.74*Hands.Grip);
+            M.Drive=Rise(.16+Delay,.78)*(1.-Rise(1.74,2.32));
+            M.Nod=Rise(.61+1.6*Delay,.99+1.6*Delay)*(1.-Rise(1.03+Delay,1.52+Delay));
+            M.Look=Rise(.04+Delay,.45)*(1.-Rise(.52,.91));
+        }
+        else
+        {
+            // Load the arm beside the ear. Accelerate through the last
+            // part of the reach, touch for two frames at 24 Hz and recoil.
+            const double Swing=Rise(.453,.762);
+            const double Return=Rise(.846,1.086);
+            M.Apart=1.-Swing*Swing+Return;
+            M.Drive=Rise(.32+Delay,.789)*(1.-Rise(.842,1.23));
+            M.Spring=Rise(.791,.967)*(1.-Rise(.967,1.29));
+            M.Look=Rise(.09+Delay,.51)*(1.-Rise(.81,1.22));
+            M.Nod=Rise(.79+Delay,1.01+Delay)*(1.-Rise(1.01+Delay,1.39+Delay));
+        }
+        return M;
     }
 };
 
