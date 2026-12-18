@@ -81,7 +81,7 @@ void SWayfinderMenu::Developer()
             Add(TEXT("Performance"),[this]{ PerformanceReport=false; Show(EFieldPage::Performance); },TEXT("Local"));
             Rows.Last().Hint=TEXT("Check frame times and review performance on this device.");
         }
-        Add(TEXT("Inspect live properties"), [this]{ PropertyOffset = 0; Show(EFieldPage::Inspect); }, TEXT("Read only"));
+        Add(TEXT("Inspect live properties"), [this]{ PropertyPage=0; Show(EFieldPage::Inspect); }, TEXT("Read only"));
         Rows.Last().Hint=TEXT("Read the current player, island and interface values. Use Unreal Details to edit assets and generation.");
         Add(TEXT("Back"), [this]{ Back(); });
         return;
@@ -209,18 +209,43 @@ void SWayfinderMenu::Inspect()
     InspectObject(Session->Island(), AIsland::StaticClass());
     const int32 InkStart = Values.Num();
     InspectObject(Session->HUD.Get(), AWayfinderHUD::StaticClass());
-    if (PropertyOffset >= Values.Num()) PropertyOffset = 0;
-    Title = PropertyOffset >= InkStart ? TEXT("Interface")
-          : PropertyOffset + 6 > InkStart ? TEXT("World & interface")
-          : PropertyOffset >= WorldStart ? TEXT("Island properties")
-          : PropertyOffset >= WalkerStart ? TEXT("Explorer & island")
-          : TEXT("Player properties");
-    Detail = TEXT("Read only. Use World tuning for live adjustments. Edit assets and world generation in Unreal Details.");
-    Kicker = FString::Printf(TEXT("DEVELOPER     /     %02d OF %02d"), 1+PropertyOffset/6, FMath::DivideAndRoundUp(Values.Num(),6));
-    for (int32 I = PropertyOffset; I < FMath::Min(PropertyOffset+6,Values.Num()); ++I)
+    // Keep sections distinct, even when a character or optional component
+    // is missing. Page turns continue through the whole inspection list.
+    struct FSheet { int32 First, End, Group, InGroup, Total; const TCHAR* Name; };
+    const TCHAR* NamesOfGroups[]={TEXT("Player"),TEXT("Movement"),TEXT("Island"),TEXT("Interface")};
+    const int32 Starts[]={0,WalkerStart,WorldStart,InkStart,Values.Num()};
+    TArray<FSheet> Sheets;
+    TArray<int32> FirstPages;
+    for (int32 Group=0; Group<int32(UE_ARRAY_COUNT(NamesOfGroups)); ++Group)
+    {
+        const int32 Count=Starts[Group+1]-Starts[Group];
+        if (Count<=0) continue;
+        FirstPages.Add(Sheets.Num());
+        const int32 Total=FMath::DivideAndRoundUp(Count,6);
+        for (int32 N=0; N<Total; ++N)
+        {
+            const int32 First=Starts[Group]+N*6;
+            Sheets.Add(FSheet{First,FMath::Min(First+6,Starts[Group+1]),FirstPages.Num()-1,N+1,Total,NamesOfGroups[Group]});
+        }
+    }
+    Title=TEXT("Live properties");
+    if (Sheets.IsEmpty())
+    {
+        Detail=TEXT("No live properties are available.");
+        Add(TEXT("Back"),[this]{ Back(); });
+        return;
+    }
+    PropertyPage=FMath::Clamp(PropertyPage,0,Sheets.Num()-1);
+    const auto& Sheet=Sheets[PropertyPage];
+    Detail=TEXT("Read only. Jump to a section with the arrows. Use World tuning for live adjustments.");
+    Choice(TEXT("Section"),[this,FirstPages,Selected=Sheet.Group](int32 D){
+        PropertyPage=FirstPages[(Selected+D+FirstPages.Num())%FirstPages.Num()];
+        Show(Page);
+    },FString::Printf(TEXT("%s    ·    %d / %d"),Sheet.Name,Sheet.InGroup,Sheet.Total));
+    for (int32 I=Sheet.First; I<Sheet.End; ++I)
         Add(Values[I].Key,nullptr,Values[I].Value);
-    if (PropertyOffset+6 < Values.Num()) Add(TEXT("Next page"), [this]{ PropertyOffset+=6; Show(Page); });
-    if (PropertyOffset) Add(TEXT("Previous page"), [this]{ PropertyOffset-=6; Show(Page); });
+    if (PropertyPage+1<Sheets.Num()) Add(TEXT("Next page"),[this]{ ++PropertyPage; Show(Page); });
+    if (PropertyPage>0) Add(TEXT("Previous page"),[this]{ --PropertyPage; Show(Page); });
     Add(TEXT("Back"), [this]{ Back(); });
 #endif
 }

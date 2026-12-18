@@ -86,6 +86,7 @@ private:
     FVector WalkStart = FVector::ZeroVector;
     double WalkDistance = 0.;
     int32 ReelFrame = 0;
+    bool ReviewSecondRoute = false;
     int32 ReviewPropertyPage = 3;
     double ReviewAt = 0.;
     FGuid FirstWorld;

@@ -14,6 +14,7 @@
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Layout/Children.h"
+#include "Layout/WidgetPath.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 #include "InputKeyEventArgs.h"
@@ -120,6 +121,10 @@ bool AWayfinderHUD::ProfileStep(float Dt)
 bool AWayfinderHUD::ReviewStep(float)
 {
     const double Now = FPlatformTime::Seconds();
+    const bool SweepPages=FParse::Param(FCommandLine::Get(),TEXT("WayfinderPages"));
+    const bool Shortcuts=FParse::Param(FCommandLine::Get(),TEXT("WayfinderShortcuts"));
+    const bool SavedReview=FParse::Param(FCommandLine::Get(),TEXT("WayfinderSaved"));
+    const bool Library=FParse::Param(FCommandLine::Get(),TEXT("WayfinderLibrary"));
     if (ReviewIndex == 0 && GetWorld()->GetTimeSeconds() < 2.5 && Now < ReviewAt + 60.) return true;
     if (FScreenshotRequest::IsScreenshotRequested()) return true;
     if (Now < ReviewAt)
@@ -128,7 +133,7 @@ bool AWayfinderHUD::ReviewStep(float)
         // Keep the real shutter and its verification window completely clear.
         if (ReviewIndex>0 && (ReviewIndex<=22 || ReviewIndex>=27) && ReelFrame<260 &&
             (FParse::Param(FCommandLine::Get(),TEXT("WayfinderWalk")) ||
-             FParse::Param(FCommandLine::Get(),TEXT("WayfinderShortcuts")) ||
+             (Shortcuts && (!SweepPages || ReviewSecondRoute)) ||
              FParse::Param(FCommandLine::Get(),TEXT("WayfinderAtlas"))) &&
             FParse::Param(FCommandLine::Get(),TEXT("WayfinderReel")))
         {
@@ -785,6 +790,11 @@ bool AWayfinderHUD::ReviewStep(float)
         case 10:
             Key(EKeys::Escape); Key(EKeys::Escape);
             if (!Go(TEXT("Developer")) || !Go(TEXT("Inspect live properties"))) return Fail();
+            if (!Focused(EFieldPage::Inspect,TEXT("Section")) || !Menu->Rows[0].Value.StartsWith(TEXT("Player"))) return Fail();
+            Key(EKeys::Left);
+            if (!Focused(EFieldPage::Inspect,TEXT("Section")) || !Menu->Rows[0].Value.StartsWith(TEXT("Interface"))) return Fail();
+            Key(EKeys::Right);
+            if (!Menu->Rows[0].Value.StartsWith(TEXT("Player"))) return Fail();
             break;
         case 11:
             if (!Go(TEXT("Next page"))) return Fail();
@@ -1351,7 +1361,17 @@ bool AWayfinderHUD::ReviewStep(float)
         ++ReviewIndex;
         return true;
     }
-    if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderSaved")))
+    if ((SavedReview && !ReviewSecondRoute && ReviewIndex==1) ||
+        (Shortcuts && (!SweepPages || ReviewSecondRoute) && (ReviewIndex==1 || ReviewIndex==5)))
+    {
+        auto Device=GetWorld()->GetAudioDevice();
+        if (!Device) return Fail();
+        FAudioThread::RunCommandOnAudioThread([Device,SavedReview,Step=ReviewIndex]{
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER OUTPUT restart=%d step=%d mix=%.3f"),
+                SavedReview,Step,Device->GetTransientPrimaryVolume());
+        });
+    }
+    if (SavedReview && !ReviewSecondRoute)
     {
         if (!FParse::Param(FCommandLine::Get(),TEXT("SaveToUserDir")) || !Session->Preferences.IsValid()) return Fail();
         switch (ReviewIndex)
@@ -1373,13 +1393,21 @@ bool AWayfinderHUD::ReviewStep(float)
             break;
         case 4:
             UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS restart settings and field note"));
+            if (Library)
+            {
+                Key(EKeys::Escape);
+                if (!Focused(EFieldPage::Home,TEXT("The Explorer’s Journal"))) return Fail();
+                ReviewSecondRoute=true;
+                ReviewIndex=0;
+                return true;
+            }
             FPlatformMisc::RequestExit(false);
             return false;
         }
         ++ReviewIndex;
         return true;
     }
-    if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderLibrary")))
+    if (Library)
     {
         if (!FParse::Param(FCommandLine::Get(),TEXT("SaveToUserDir"))) return Fail();
         switch (ReviewIndex)
@@ -1406,7 +1434,7 @@ bool AWayfinderHUD::ReviewStep(float)
         ++ReviewIndex;
         return true;
     }
-    if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderShortcuts")))
+    if (Shortcuts && (!SweepPages || ReviewSecondRoute))
     {
         if (!FParse::Param(FCommandLine::Get(),TEXT("SaveToUserDir")) || !Session->Preferences.IsValid()) return Fail();
         auto* Profile=Session->Preferences.Get();
@@ -1422,8 +1450,8 @@ bool AWayfinderHUD::ReviewStep(float)
             break;
         case 2:
         {
-            // Exercise the rendered Slate slider without touching the desktop
-            // pointer. Use real widget geometry and the real press delegate.
+            // Route press and release to the rendered slider through Slate.
+            // Keep the desktop pointer untouched in this offscreen test.
             auto FindSlider=[](auto&& Self,SWidget& Node)->SWidget*{
                 if (Node.GetType()==FName(TEXT("SSlider"))) return &Node;
                 auto* Children=Node.GetChildren();
@@ -1437,11 +1465,21 @@ bool AWayfinderHUD::ReviewStep(float)
             const FVector2D AtCentre=Geometry.GetAbsolutePositionAtCoordinates(FVector2D(.5,.5));
             const TSet<FKey> LeftButtons={EKeys::LeftMouseButton}, RightButtons={EKeys::RightMouseButton};
             const FPointerEvent Press(0,AtCentre,AtCentre,LeftButtons,EKeys::LeftMouseButton,0.f,FModifierKeysState());
-            if (!Slider->OnMouseButtonDown(Geometry,Press).IsEventHandled() ||
+            auto& Slate=FSlateApplication::Get();
+            FWidgetPath Path;
+            if (!Slate.GeneratePathToWidgetUnchecked(Slider->AsShared(),Path)) return Fail();
+            const TSet<FKey> NoButtons;
+            const FPointerEvent Release(0,AtCentre,AtCentre,NoButtons,EKeys::LeftMouseButton,0.f,FModifierKeysState());
+            const bool Captured=Slate.RoutePointerDownEvent(Path,Press).IsEventHandled() && Slider->HasMouseCapture();
+            if (!Slate.RoutePointerUpEvent(Path,Release).IsEventHandled() || !Captured || Slider->HasMouseCapture() ||
                 Menu->Rows[Menu->Focus].Value!=TEXT("50%")) return Fail();
             const FPointerEvent BackPress(0,AtCentre,AtCentre,RightButtons,EKeys::RightMouseButton,0.f,FModifierKeysState());
-            if (!Menu->OnMouseButtonDown(Menu->GetCachedGeometry(),BackPress).IsEventHandled() ||
+            if (!Slate.RoutePointerDownEvent(Path,BackPress).IsEventHandled() ||
                 !Focused(EFieldPage::Confirm,TEXT("Cancel"))) return Fail();
+            FWidgetPath Dialog;
+            if (!Slate.GeneratePathToWidgetUnchecked(Menu.ToSharedRef(),Dialog)) return Fail();
+            const FPointerEvent BackRelease(0,AtCentre,AtCentre,NoButtons,EKeys::RightMouseButton,0.f,FModifierKeysState());
+            Slate.RoutePointerUpEvent(Dialog,BackRelease);
             Key(EKeys::Escape);
             if (!Focused(EFieldPage::Settings,TEXT("Master volume")) || Menu->Rows[Menu->Focus].Value!=TEXT("50%") ||
                 !Go(TEXT("Cancel"))) return Fail();
@@ -1492,6 +1530,13 @@ bool AWayfinderHUD::ReviewStep(float)
         case 9: Shot(TEXT("Large")); break;
         case 10:
             Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Confirm,TEXT("Cancel"))) return Fail();
+            break;
+        case 11: Shot(TEXT("LargeProtect")); break;
+        case 12:
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Interface,TEXT("Interface size")) || Menu->Rows[Menu->Focus].Value!=TEXT("130%")) return Fail();
+            Key(EKeys::Escape);
             if (!Go(TEXT("Discard changes")) || Profile->Options.Scale!=100 || !Go(TEXT("Keybinds")) ||
                 !Go(TEXT("Travel")) || !Go(TEXT("Forward"))) return Fail();
             Key(EKeys::Gamepad_LeftShoulder);
@@ -1506,27 +1551,27 @@ bool AWayfinderHUD::ReviewStep(float)
             if (!Focused(EFieldPage::Home,TEXT("Settings"))) return Fail();
             if (!Go(TEXT("The Explorer’s Journal")) || !Go(TEXT("Record conditions"))) return Fail();
             break;
-        case 11:
+        case 13:
             if (!At(EFieldPage::Write)) return Fail();
             Shot(TEXT("Observation"));
             break;
-        case 12:
+        case 14:
             Key(EKeys::Enter);
             if (!Go(TEXT("Save entry")) || !At(EFieldPage::Notes)) return Fail();
             Key(EKeys::Escape);
             if (!Focused(EFieldPage::Journal,TEXT("Record conditions"))) return Fail();
             break;
-        case 13:
+        case 15:
             if (!Menu || !Menu->LatestEntry().StartsWith(TEXT("Windward")) ||
                 !Menu->LatestEntry().Contains(TEXT("Rain ")) || Menu->LatestEntry().EndsWith(TEXT("·"))) return Fail();
             Shot(TEXT("Journal"));
             break;
-        case 14:
+        case 16:
             Key(EKeys::Escape);
             if (!Focused(EFieldPage::Home,TEXT("The Explorer’s Journal"))) return Fail();
             Key(EKeys::Escape);
             break;
-        case 15:
+        case 17:
             if (Menu || PC->IsPaused() || PC->bShowMouseCursor) return Fail();
             UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS shortcuts, protected drafts, capture and release"));
             FPlatformMisc::RequestExit(false);
@@ -1535,7 +1580,7 @@ bool AWayfinderHUD::ReviewStep(float)
         ++ReviewIndex;
         return true;
     }
-    if (FParse::Param(FCommandLine::Get(), TEXT("WayfinderPages")))
+    if (SweepPages)
     {
         if (!Menu) return Fail();
         static const EFieldPage Pages[] = {EFieldPage::Home, EFieldPage::Settings, EFieldPage::Audio, EFieldPage::Graphics,
@@ -1546,6 +1591,13 @@ bool AWayfinderHUD::ReviewStep(float)
         if (Index == UE_ARRAY_COUNT(Pages))
         {
             UE_LOG(LogTemp, Display, TEXT("WAYFINDER PASS page sweep"));
+            if (Shortcuts)
+            {
+                Menu->Show(EFieldPage::Home);
+                ReviewSecondRoute=true;
+                ReviewIndex=0;
+                return true;
+            }
             CloseFieldMenu();
             FPlatformMisc::RequestExit(false);
             return false;

@@ -121,6 +121,7 @@ private:
     int32 GazePage = 0;
     int32 CameraRow = 0, ResponseRow = 0;
     FWayfinderOptions Draft;
+    const FWayfinderOptions& ReadingOptions() const;
     void Settings();
     void Percent(FString Label, int32& Value, int32 Min=0, int32 Max=100);
     void FieldOfView();
@@ -164,7 +165,7 @@ private:
     void UpdateReadout();
     EActiveTimerReturnType RefreshReadout(double, float, uint32 Revision);
     TArray<TSharedPtr<class STextBlock>> MeterWidgets;
-    int32 PropertyOffset = 0;
+    int32 PropertyPage = 0;
     FString Feedback;
     void Reopen(FString Message);
     int32 Category = 0;

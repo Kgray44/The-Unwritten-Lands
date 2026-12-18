@@ -492,7 +492,8 @@ void SWayfinderMenu::FocusRow(int32 Index)
         Markers[I]->SetText(I == Focus ? FText::FromString(TEXT("◆")) : FText::GetEmpty());
         Highlights[I]->SetBorderBackgroundColor(I == Focus ?
             FLinearColor(HUD->Brass.R, HUD->Brass.G, HUD->Brass.B, .15f) : FLinearColor::Transparent);
-        if (Rows[I].Execute) Names[I]->SetColorAndOpacity(I == Focus ? HUD->Brass : ((Page == EFieldPage::Interface || Page==EFieldPage::Settings) ? Draft : Session->Preferences->Options).HighContrast ? FLinearColor::White : HUD->Paper);
+        if (Rows[I].Execute) Names[I]->SetColorAndOpacity(I==Focus ? HUD->Brass :
+            ReadingOptions().HighContrast ? FLinearColor::White : HUD->Paper);
     }
 }
 

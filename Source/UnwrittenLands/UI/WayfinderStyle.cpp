@@ -134,13 +134,19 @@ private:
 };
 }
 
+const FWayfinderOptions& SWayfinderMenu::ReadingOptions() const
+{
+    const auto SourcePage=Page==EFieldPage::Confirm && Discarding ? ReturnTo : Page;
+    return SourcePage==EFieldPage::Interface || SourcePage==EFieldPage::Settings ? Draft : Session->Preferences->Options;
+}
+
 void SWayfinderMenu::Compose()
 {
     using namespace Wayfinder;
     ChangeStatus.Reset();
     if (InSettings()) { ComposeSettings(); return; }
     const auto* HUD = Session->HUD.Get();
-    const auto& Options = Page == EFieldPage::Interface ? Draft : Session->Preferences->Options;
+    const auto& Options=ReadingOptions();
     const auto Ivory = Options.HighContrast ? FLinearColor::White : HUD->Paper;
     const auto Brass = HUD->Brass;
     const float Scale = Options.Scale / 100.f;
@@ -304,7 +310,7 @@ void SWayfinderMenu::ComposeSettings()
     using namespace Wayfinder;
     const auto* HUD=Session->HUD.Get();
     const bool Overview=Page==EFieldPage::Settings;
-    const auto& Options=(Overview || Page==EFieldPage::Interface) ? Draft : Session->Preferences->Options;
+    const auto& Options=ReadingOptions();
     const auto Ivory=Options.HighContrast ? FLinearColor::White : HUD->Paper;
     const auto Sea=Options.HighContrast ? FLinearColor::Black : HUD->SlateSea;
     const auto Brass=HUD->Brass;
