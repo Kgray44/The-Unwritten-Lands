@@ -30,9 +30,11 @@ def native():
     return rows
 
 
-def joined(rows, proof=False):
-    text = log(run_mock(lens_mode=True, track=True, work=True, proof=proof), lens_mode=True, track=True)
-    text = text.replace(" -TurnTrack", " -TurnTrack -TurnWork"+(" -TurnProof" if proof else ""))
+def joined(rows, proof=False, demand=None):
+    records = run_mock(lens_mode=True, track=True, work=True, proof=proof, demand=demand)
+    text = log(records, lens_mode=True, track=True)
+    extra = " -TurnProof" if proof else " -TurnDemand" if demand is not None else ""
+    text = text.replace(" -TurnTrack", " -TurnTrack -TurnWork"+extra)
     messages = text.splitlines()
     phase = 0
     output = []
@@ -59,7 +61,7 @@ class TurnWork(unittest.TestCase):
         self.assertEqual(patch.count("--- a/"), 1)
         self.assertIn("WorldType==EWorldType::PIE && GetNetMode()==NM_Standalone",patch)
         self.assertEqual(hashlib.sha256(patch.encode()).hexdigest(),
-                         "2eb1a8f6a530bcd7cb4ea96595188b29fec8f39d249ef60c1cf946a8d506739a")
+                         "a95050279361f86cbf9899a75d5b4568f97213410ac61a220cf103f61c880505")
         subprocess.run(["git","apply","--check","--whitespace=error","-"], cwd=Patch.ROOT,
                        input=patch.encode(), timeout=10, check=True)
         original = (Patch.ROOT/Patch.S.MEADOW).read_text(encoding="utf8")

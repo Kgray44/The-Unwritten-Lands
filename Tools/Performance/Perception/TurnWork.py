@@ -106,11 +106,16 @@ class PlacementProof:
                     same_translation_rotation_scale_bits=True, performance_comparison=False)
 
 
-def analyze(native, start_seconds, samples, digest, census, release, proof=False):
+def analyze(native, start_seconds, samples, digest, census, release, proof=False, demand=False):
     """Check every recorded transition. No matching at the nearest update."""
     require(type(proof) is bool)
     placement = PlacementProof() if proof else None
     fields = FIELDS | {"proof"} if proof else FIELDS
+    require(type(demand) is bool and not (demand and proof))
+    if demand:
+        from .TurnDemand import Demand
+        observer = Demand()
+        fields = fields | {"demand"}
     first = tick_at(start_seconds)
     require(len(samples) == TOTAL+1 and 0 < len(native) <= 320)
     live, seen, updates = {}, {}, []
@@ -142,6 +147,8 @@ def analyze(native, start_seconds, samples, digest, census, release, proof=False
         removed, added, delta = decode(record, live)
         if proof:
             placement.check(record["proof"], added, 0 < t <= TOTAL)
+        if demand:
+            observer.observe(record, live, removed, added, t, samples)
         if t > TOTAL:
             continue  # validate release updates, never add them to the walk
         normalized = dict(tick=tick, elapsed_us=wall-first_wall, removed=removed, added=added,
@@ -184,6 +191,8 @@ def analyze(native, start_seconds, samples, digest, census, release, proof=False
             and sum(r["destroyed"] for r in measured) == census["removed"])
     if proof:
         return placement.summary(census)
+    if demand:
+        return observer.report()
     return dict(updates=len(measured), scans=sum(r["scan"] for r in measured),
                 stages={k:stats([r[k] for r in measured]) for k in DURATIONS},
                 largest_removal_burst=max(len(r["removed"]) for r in measured),

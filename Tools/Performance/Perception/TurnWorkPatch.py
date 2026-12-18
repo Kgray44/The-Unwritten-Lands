@@ -30,9 +30,10 @@ def generate(source):
         GetWorld()->WorldType==EWorldType::PIE && GetNetMode()==NM_Standalone &&
         Ready && Recipe.Version==7 && Digest==0x84a44bd3u);
     auto* Work=FTurnScope::Get();""")
-    end = "    if (Work) TurnScope.Emit(GetWorld()->GetTimeSeconds(),MeadowTiles.Num());"
+    end = "    if (Work) TurnScope.Emit(GetWorld()->GetTimeSeconds(),MeadowTiles.Num(),Eye,Look,"
+    idle = end+"0,[](int32){ return FIntPoint(0,0); });"
     condition = "        FVector::DistSquared(Look,LastMeadowLook)<.008)"
-    source = once(source, condition+" return;", condition+"\n    {\n"+S.IF+"    "+end+
+    source = once(source, condition+" return;", condition+"\n    {\n"+S.IF+"    "+idle+
                   "\n#endif\n        return;\n    }")
     insert("    LastMeadowEye=Eye;", "    if (Work) Work->Clock.Scan();")
     insert("        if (auto* Old=It.Value().Get())", """        bool DestroyedBatch=false;
@@ -41,7 +42,8 @@ def generate(source):
     insert("        It.RemoveCurrent();",
            "        if (Work) Work->Clock.Removed(FPlatformTime::Seconds(),DestroyedBatch);", True)
     insert("        AddMeadowTile(Grid,Item.Key);", "        if (Work) Work->Generating(FPlatformTime::Seconds());")
-    insert("    MeadowSettled=Added==Pending.Num();", end, True)
+    insert("    MeadowSettled=Added==Pending.Num();",
+           end+"Pending.Num()-Added,\n        [&Pending,Added](int32 I){ return Pending[Added+I].Key; });", True)
     insert("    if (Plants.IsEmpty()) return;", """    auto* Work=Unwritten::Perception::FTurnScope::Get();
     if (Work)
     {

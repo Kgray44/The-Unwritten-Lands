@@ -3,7 +3,7 @@
 python -B -m Tools.Performance.Perception.TurnReceipt LOG LEASE --revision PRIMARY_SHA
 Use --legacy5 only with the historical map and an explicit -TurnLegacy5 launch.
 Add --work to --lens --track only for the native -TurnWork diagnostic.
-Add --proof for its separate -TurnProof correctness run. Exclude that run from timing.
+Add --proof for placement or --demand for the pending-list replay. Exclude both from timing.
 Use --lens only with the matching current-map lens diagnostic. Bounds do not prove visibility.
 Add --track for a -TurnLens -TurnTrack replay. No prediction runs inside Unreal.
 No raw log lines, process IDs, hashes, file paths or command lines are emitted.
@@ -39,8 +39,9 @@ def released(record, revision):
     return token
 
 
-def session(text, version, lens=False, track=False, work=False, proof=False):
+def session(text, version, lens=False, track=False, work=False, proof=False, demand=False):
     require(type(proof) is bool and (not proof or work))
+    require(type(demand) is bool and (not demand or (work and not proof)))
     require(type(work) is bool and (not work or track))
     require(type(track) is bool and (not track or lens))
     require(type(lens) is bool and version in DIGESTS and not (version == 5 and lens))
@@ -55,7 +56,7 @@ def session(text, version, lens=False, track=False, work=False, proof=False):
         return i
 
     command = one("LogInit: Command Line: ")
-    require(T.settings(lines[command].split("LogInit: Command Line: ", 1)[1]) == (version, lens, track, work, proof))
+    require(T.settings(lines[command].split("LogInit: Command Line: ", 1)[1]) == (version, lens, track, work, proof, demand))
     create = one("LogPlayLevel: Creating play world package:")
     world = one("LogWorld: Bringing World ")
     start = one("PIE: Play in editor total start time ")
@@ -71,7 +72,7 @@ def session(text, version, lens=False, track=False, work=False, proof=False):
     events, chunks, native = [], [], []
     for i, line in enumerate(lines):
         if "GENESIS_TURN_WORK" in line.upper():
-            require(work and start < i < end and len(line) <= 2304 and len(native) < 320)
+            require(work and start < i < end and len(line) <= (4096 if demand else 2304) and len(native) < 320)
             row = ROW.fullmatch(line)
             require(row and row[2] == "LogTemp: Display" and row[3].startswith("TURN_WORK {"))
             data = json.loads(row[3].removeprefix("TURN_WORK "), object_pairs_hook=T.unique)
@@ -173,13 +174,15 @@ def check_lens(data, r, legs):
             and other <= outside[0]+unknown[0])
 
 
-def parse(text, record, revision, legacy5=False, lens=False, track=False, work=False, proof=False):
+def parse(text, record, revision, legacy5=False, lens=False, track=False, work=False, proof=False, demand=False):
     token = released(record, revision)
     version = 5 if legacy5 else T.RECIPE[1]
-    events, samples, native = session(text, version, lens, track, work, proof)
+    events, samples, native = session(text, version, lens, track, work, proof, demand)
     start, *legs, result, release = events
     if proof:
         require(start.pop("proof", None) is True)
+    if demand:
+        require(start.pop("demand", None) is True)
     if work:
         game_s = start.pop("game_s", None)
         populations = result.pop("populations_sha256", None)
@@ -232,12 +235,12 @@ def parse(text, record, revision, legacy5=False, lens=False, track=False, work=F
             parsed["forecast"] = evaluate(samples, r, legs, diagnostic["cuts"])
     if work:
         from .TurnWork import analyze
-        field = "pre_submission_equality" if proof else "work"
-        parsed[field] = analyze(native, game_s, samples, populations, r, release["ticks"], proof)
+        field = "pre_submission_equality" if proof else "demand" if demand else "work"
+        parsed[field] = analyze(native, game_s, samples, populations, r, release["ticks"], proof, demand)
     return parsed
 
 
-def read(log, lease, revision, legacy5=False, lens=False, track=False, work=False, proof=False):
+def read(log, lease, revision, legacy5=False, lens=False, track=False, work=False, proof=False, demand=False):
     with lease.open("rb") as stream:
         raw = stream.read(4097)
     require(len(raw) <= 4096)
@@ -245,7 +248,7 @@ def read(log, lease, revision, legacy5=False, lens=False, track=False, work=Fals
     with log.open("rb") as stream:
         data = stream.read(LIMIT+1)
     require(len(data) <= LIMIT)
-    return parse(data.decode("utf-8-sig"), record, revision, legacy5, lens, track, work, proof)
+    return parse(data.decode("utf-8-sig"), record, revision, legacy5, lens, track, work, proof, demand)
 
 
 def main():
@@ -258,17 +261,19 @@ def main():
     mode.add_argument("--lens", action="store_true")
     parser.add_argument("--track", action="store_true", help="replay populated arrivals from -TurnTrack")
     parser.add_argument("--work", action="store_true", help="validate the native -TurnWork cost trial")
-    parser.add_argument("--proof", action="store_true", help="verify ordered placement in a -TurnProof run")
+    extra = parser.add_mutually_exclusive_group()
+    extra.add_argument("--demand", action="store_true", help="replay native -TurnDemand pending lists")
+    extra.add_argument("--proof", action="store_true", help="verify ordered placement in a -TurnProof run")
     args = parser.parse_args()
-    if args.proof and not args.work:
-        parser.error("--proof requires --work")
+    if (args.proof or args.demand) and not args.work:
+        parser.error("--proof and --demand each require --work")
     if args.work and not args.track:
         parser.error("--work requires --lens --track")
     if args.track and not args.lens:
         parser.error("--track requires --lens")
     try:
         print(json.dumps(read(args.log, args.lease, args.revision, args.legacy5, args.lens, args.track,
-                              args.work, args.proof),
+                              args.work, args.proof, args.demand),
                          allow_nan=False, sort_keys=True))
         return 0
     except (OSError, ValueError, KeyError, TypeError, RecursionError):

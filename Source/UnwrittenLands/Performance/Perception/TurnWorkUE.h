@@ -78,7 +78,9 @@ public:
         }));
     }
 
-    void Emit(double GameSeconds, int32 Live)
+    template<class TPending>
+    void Emit(double GameSeconds, int32 Live, const FVector& Eye, const FVector& Look,
+              int32 Remaining, TPending KeyAt)
     {
         if (!Record) return;
         auto& Work=Record.GetValue();
@@ -92,25 +94,44 @@ public:
             return;
         }
         // Logging and formatting occur after the last budget decision.
-        FString Added,Removed,ProofField;
-        if (Proving()) ProofField=TEXT(",\"proof\":[");
+        FString Added,Removed,Extra;
+        if (Proving()) Extra=TEXT(",\"proof\":[");
         for (unsigned I=0; I<Work.Added; ++I)
         {
             const auto& A=Work.Additions[I];
             if (Proving())
-                ProofField+=FString::Printf(TEXT("%s[%u,%u]"),I ? TEXT(",") : TEXT(""),A.Key,A.Proof);
+                Extra+=FString::Printf(TEXT("%s[%u,%u]"),I ? TEXT(",") : TEXT(""),A.Key,A.Proof);
             Added+=FString::Printf(TEXT("%s[%u,%u,%u,%llu,%llu,%llu]"),I ? TEXT(",") : TEXT(""),
                 A.Key,A.Count,A.Capacity,uint64(A.Bytes),uint64(A.InstanceBytes),uint64(A.PlacementUs*1000.+.5));
         }
-        if (Proving()) ProofField+=TEXT("]");
+        if (Proving()) Extra+=TEXT("]");
         for (unsigned I=0; I<Work.Removed; ++I)
             Removed+=FString::Printf(TEXT("%s%u"),I ? TEXT(",") : TEXT(""),Work.Departures[I]);
+        static const bool Demand=FParse::Param(FCommandLine::Get(),TEXT("TurnDemand"));
+        if (Demand)
+        {
+            if (Proving() || Remaining<0 || Remaining>Meadow::MaxResident-Live)
+            {
+                UE_LOG(LogTemp,Error,TEXT("GENESIS_TURN_WORK invalid waiting count"));
+                return;
+            }
+            // Read the existing sorted suffix only after the stock budget
+            // check and stage timer. No queue or actor pointer escapes.
+            FString Waiting;
+            for (int32 I=0; I<Remaining; ++I)
+            {
+                const FIntPoint K=KeyAt(I);
+                Waiting+=FString::Printf(TEXT("%s%u"),I ? TEXT(",") : TEXT(""),FTurnWork::Key(K.X,K.Y));
+            }
+            Extra+=FString::Printf(TEXT(",\"demand\":{\"eye\":[%.17g,%.17g],\"look\":[%.17g,%.17g],\"waiting\":[%s],\"issue_us\":%llu}"),
+                Eye.X,Eye.Y,Look.X,Look.Y,*Waiting,uint64(FPlatformTime::Seconds()*1.e6+.5));
+        }
         const auto Ns=[](double Us){ return uint64(Us*1000.+.5); };
         UE_LOG(LogTemp,Display,TEXT("GENESIS_TURN_WORK {\"seq\":%u,\"frame\":%llu,\"game\":%.7f,\"wall_us\":%llu,\"stride\":%u,\"instance\":%u,\"scan\":%u,\"live\":%d,\"destroyed\":%u,\"update\":%llu,\"retire\":%llu,\"place\":%llu,\"setup\":%llu,\"reg\":%llu,\"submit\":%llu,\"added\":[%s],\"removed\":[%s]%s}"),
             Serial,uint64(Work.Frame),GameSeconds,uint64(Work.Start*1.e6+.5),
             uint32(sizeof(FTransform)),uint32(sizeof(FInstancedStaticMeshInstanceData)),S->Scans,
             Live,S->Destroyed,Ns(S->Update),Ns(S->Retirement),Ns(S->Placement),Ns(S->Setup),
-            Ns(S->Registration),Ns(S->Submission),*Added,*Removed,*ProofField);
+            Ns(S->Registration),Ns(S->Submission),*Added,*Removed,*Extra);
     }
 };
 }

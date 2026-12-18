@@ -23,7 +23,7 @@ class Position(Obj):
 
 
 def run_mock(sticky=False, extra_world=False, wrong_recipe=False, wrong_root=False, lens_mode=False, track=False,
-             work=False, proof=False):
+             work=False, proof=False, demand=None):
     """Run the actual Slate callback across all four legs using one fake PIE world."""
     records, pressed = [], set()
     f = Obj(i=0, pitch=0, yaw=0, playing=False, alive=False)
@@ -58,6 +58,8 @@ def run_mock(sticky=False, extra_world=False, wrong_recipe=False, wrong_root=Fal
     def components(kind):
         if kind == "terrain":
             return [terrain]
+        if demand is not None:
+            return [steady, tile] if demand(f.i) else [steady]
         return [steady] if 180 <= f.i % 720 < 540 else [steady, tile]
 
     island = Obj(root_component=root, get_editor_property=props.get, get_components_by_class=components,
@@ -105,6 +107,8 @@ def run_mock(sticky=False, extra_world=False, wrong_recipe=False, wrong_root=Fal
         flags = " -TurnLens"+(" -TurnTrack" if track else "")+(" -TurnWork" if work else "")
         if proof:
             flags += " -TurnProof"
+        if demand is not None:
+            flags += " -TurnDemand"
         u.SystemLibrary.get_command_line = lambda: CMD+flags
         if track:
             lens.get_camera_location = lambda: point(pos.x+(-325. if f.yaw == 0 else 325.))

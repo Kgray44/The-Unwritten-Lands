@@ -21,7 +21,7 @@ MAP = "/Game/UnwrittenLands/Worlds/Maps/L_Windward"
 RECIPE = (1166, 7, 512, 84)
 OPTIONAL = {"-nosplash", "-nosound", "-nolivecoding", "-nop4", "-norestoreopenassets",
             "-nosourcecontrol", "-noautorecompile", "-nothrottling", "-discoverykeys",
-            "-turnlegacy5", "-turnlens", "-turntrack", "-turnwork", "-turnproof", "-nopause", "-stdout",
+            "-turnlegacy5", "-turnlens", "-turntrack", "-turnwork", "-turnproof", "-turndemand", "-nopause", "-stdout",
             "-fullstdoutlogoutput"}
 FLAGS = ("-unattended", "-renderoffscreen", "-waymarktest", "-turnsurvey",
          "-deterministic", "-benchmark", "-fps=60", "-meadowaudit")
@@ -81,8 +81,10 @@ def settings(command, script=None):
     require("-turntrack" not in seen or "-turnlens" in seen, "track-needs-lens")
     require("-turnwork" not in seen or "-turntrack" in seen, "work-needs-track")
     require("-turnproof" not in seen or "-turnwork" in seen, "proof-needs-work")
+    require("-turndemand" not in seen or ("-turnwork" in seen and "-turnproof" not in seen),
+            "demand-needs-separate-work-run")
     return ((5 if "-turnlegacy5" in seen else RECIPE[1]), "-turnlens" in seen,
-            "-turntrack" in seen, "-turnwork" in seen, "-turnproof" in seen)
+            "-turntrack" in seen, "-turnwork" in seen, "-turnproof" in seen, "-turndemand" in seen)
 
 
 def profile(command, script=None):
@@ -459,7 +461,7 @@ def run():
     signal = signal_path(os.environ, ROOT)
     command = u.SystemLibrary.get_command_line()
 
-    version, measure, track, work, proof = settings(command, __file__)
+    version, measure, track, work, proof, demand = settings(command, __file__)
     source = source_token(__file__)
     token = None
 
@@ -645,6 +647,8 @@ def run():
                     start["game_s"] = now
                 if proof:
                     start["proof"] = True
+                if demand:
+                    start["demand"] = True
                 emit("START", start)
                 pc.set_control_rotation(u.Rotator(roll=0., pitch=-6., yaw=0.))
                 held = True
