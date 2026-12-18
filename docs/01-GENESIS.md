@@ -31,3 +31,7 @@ No combat, equipment, NPCs, hunger, skill trees, quests, building, vehicles, rom
 
 ## Fast checkpoint cadence
 Deliver P0 immediately. P1/P2/P3/P4 can overlap once interfaces fixed. Queue the first meaningful playable scene and all subsequent player-visible improvements. The worker coalesces pending requests. Prioritize movement, both cameras, seeded terrain, lighting and water. Record elapsed times separately for editor progress and delivery.
+
+## 2026-12-18 · Tangible playable progress
+
+Genesis first-session targets above remain historical foundation requirements, not an instruction to reset the project. Continue from the verified current launcher and 093 comparison anchor when reproducible; demonstrate tangible improvements on normal Windward routes. For each coherent slice identify the changed experience, controls, environment, actual test mode and expected observation, then queue via Core without blocking. [Guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) governs the post-Genesis playtest emphasis; initial equipment exclusions do not revoke the later Art of Discovery authorization.

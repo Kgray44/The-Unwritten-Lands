@@ -32,3 +32,7 @@ Use [the matched performance protocol](14-PERFORMANCE.md), [visual review](13-VI
 
 ## Delivery status
 Maintain docs/STATUS.md or equivalent with latest playable checkpoint, local launch path (redact private parts publicly), build evidence, actual elapsed times, limitations, next step. Use small commits; no unnecessary CI before native build works. Later CI can run source/asset checks and configured Windows runner with installed engine, not downloading engine every run. Keep logs/screens local or permitted artifacts; no public restricted content.
+
+## 2026-12-18 · Tangible playable progress
+
+Add the [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) maturity ladder and `WHAT YOU WILL NOTICE IN THE GAME` handoff to existing evidence records. Include normal launcher build/SHA, activation, inputs, route, weather/preset, expected visible or experiential result, actual matched captures/recordings where relevant, test coverage, limitations and rollback. Keep editor, package smoke, feature playtest, human approval and multiplayer modes separate. No new package or extra capture for each trivial internal change; no substitute of numerical evidence for ordinary gameplay.

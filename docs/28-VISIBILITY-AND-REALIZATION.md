@@ -50,3 +50,7 @@ Start native read-only inventory, deterministic region model, conservative relev
 - Animation budget: https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-budget-allocator-in-unreal-engine
 
 These establish engine concepts, not enabled project features. Inspect installed UE and actual profiler behavior.
+
+## 2026-12-18 · Tangible playable progress
+
+For each selected strategy, specify which expensive pre-render/prepare/simulate/stream work can be avoided and what must remain active. Compare to native culling and conservative fallback with turn/reversal, re-entry, occluder, weather, indirect contributors, capture and pair routes. Record incomplete/late arrivals, visible popping, churn, continuity, resource costs and actual observed gameplay. Reject or retain opt-in strategies that do not improve the end-to-end envelope; never prune physical truth by viewport alone. No mandate to ship every tactic. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).

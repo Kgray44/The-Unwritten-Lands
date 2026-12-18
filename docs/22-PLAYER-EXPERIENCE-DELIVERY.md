@@ -51,3 +51,7 @@ The world continues its own milestones. Cross-dependencies: E03/I03 share camera
 
 ## Owner expansion: The Art of Discovery (2026-12-17)
 [Guide 30](30-ART-OF-DISCOVERY.md) authorizes two additional independent workstreams now: FC01–FC10 ([guide 31](31-FIELD-CAMERA.md)) and FG01–FG10 ([guide 32](32-FREE-GAZE.md)). Start small playable slices in parallel; agree on the single local camera override contract first. E03/E07/I07 responsibilities are specialized, not duplicated. Existing world, refinement and optimization delivery and shared resource limits stay intact. Core remains sole integration/package authority and may fetch the design PR without checking out stale source.
+
+## 2026-12-18 · Tangible playable progress
+
+The five scoped implementation chats (Embodiment, Wayfinder, Optimization Campaign, Field Camera, Free Gaze) proceed alongside Core and its internal refinements. Their returns must describe what is accessible, activation, actual inputs/route, before/after evidence or meaningful player-level measurement, integration dependency, verification scope and rollback; Core alone combines, publishes and announces the playtest guide. Use [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) for maturity distinctions, common Windward routes and `WHAT YOU WILL NOTICE IN THE GAME`. Do not block the world on specialist completion, invent package readiness, or make the owner repeatedly bridge handoffs.

@@ -17,3 +17,7 @@ Run as Genesis Core, the sole integration and packaging authority. The owner may
 10. Update README/status with actual implemented features, timings, evidence and blockers; commit source and permitted native assets to GitHub. Respect public-repo license constraints, no credentials/private data/engine source/restricted assets or generated caches. Do not invent proof or claim remote co-op tested when it is not.
 
 First success is moving a character. Next success is a world worth walking around. Then better water, lighting and co-op. Deliver the first playable experience before doing anything unnecessarily elaborate. Continue iteratively without making optional future polish an acceptance gate. Report actual blockers promptly and use fallback paths rather than turning Genesis into a multi-day planning exercise.
+
+## 2026-12-18 · Tangible playable progress
+
+Current instruction supersedes the historical first-session sequence once a playable game exists: continue the latest verified implementation, do not start another project or repeat P0. Apply the [owner playtest contract](34-TANGIBLE-PLAYABLE-PROGRESS.md): choose the next ordinary Windward experiential slice, implement and integrate, hand off actual route/controls/observable result, queue only coherent versions through the existing background worker, and resume immediately. Read relevant specialist design and current status; preserve all existing ownership, test, packaging and resource requirements.

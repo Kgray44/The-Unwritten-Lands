@@ -44,3 +44,7 @@ O00: capture a controlled baseline, identify actual unavailable counters, valida
 
 ## Delivery
 Keep docs/returns/Optimization/README.md as the campaign register and individual Oxx records with base/candidate SHA, scope, actual test route, PASS/FAIL/NOT RUN/OWNER ACCEPTED LIMITATION, timings, uncertainty, resource receipts (local), dependencies, Core integration changes and rollback. Report the next concrete implementation step; continue independent work when heavy windows unavailable. A measured regression is a reason to investigate or keep the candidate opt-in, not a reason to stall all development. An unmeasured feature remains unmeasured. Protect latest verified build and the four-slot limit.
+
+## 2026-12-18 · Tangible playable progress
+
+Shift priority toward cold-start/first-control and recurring frame tails in actual traversal, rapid turns/return, grass arrival, shoreline and Five Faces. Use 093 if reproducible; identify the actual measured bottleneck (PSO/shader, generation/registration, synchronous load, streaming, allocation/GC, CPU/GPU pressure). Continue O00–O11 independently, promote bounded same-quality wins via Core, and pair subsystem results with normal packaged route proof where possible. Research without measured gain remains research, not a player-level speedup. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
