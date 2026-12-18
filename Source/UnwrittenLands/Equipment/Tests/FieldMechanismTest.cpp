@@ -24,6 +24,35 @@ int main()
         Flock[1].World=2;
         assert(!Find(3,1)); // Same ID on another island.
     }
+    {
+        // A branch passes briefly between the lens and a bird on the
+        // right third. Keep the old focus until it is visible again.
+        SubjectWindow Track;
+        Track.Seen(20.);
+        assert(!Track.Waiting && Track.CanResume(20.060));
+        assert(Track.Obscured(20.060) && Track.Waiting);
+        assert(std::abs(Track.Retry(20.060)-20.090)<1.e-8);
+        assert(Track.Obscured(20.090));
+        assert(Track.CanResume(20.145));
+        Track.Seen(20.145);
+        assert(!Track.Waiting && Track.Obscured(20.205));
+        assert(Track.Obscured(20.315) && Track.Retry(20.315)==20.145+.18);
+        assert(!Track.CanResume(20.145+.18) && !Track.Obscured(20.34));
+        assert(!Track.CanResume(21.) && !Track.CanResume(19.));
+        assert(!Track.CanResume(std::numeric_limits<double>::quiet_NaN()));
+        for (int Hz : {15,24,30,60,90,120,165,240})
+        {
+            Track.Seen(0.);
+            for (int Frame=1;Frame<=Hz;++Frame)
+            {
+                const double Now=double(Frame)/Hz;
+                if (Now<.06) continue;
+                assert(Track.Obscured(Now)==(Now<.18));
+                if (Now<.18) assert(Track.Retry(Now)>Now && Track.Retry(Now)<=.18);
+                else assert(!Track.CanResume(Now));
+            }
+        }
+    }
     for (double Mm : {24.,50.,99.,135.,200.})
     {
         for (double Depth : {30.,800.,2000.,25000.})

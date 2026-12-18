@@ -354,7 +354,7 @@ bool UFieldCamera::ClearSubject(AHorizonController& PC,const FVector& Centre) co
 TOptional<FVector2D> UFieldCamera::PresentedMark(AHorizonController& PC,int32 W,int32 H) const
 {
 #if __has_include("../Wildlife/LivingWilds.h")
-    if (!TrackedWorld.IsValid() || FocusHold.IsValid() || ManualFocus || !PC.PlayerCameraManager ||
+    if (!TrackedWorld.IsValid() || TrackWindow.Waiting || FocusHold.IsValid() || ManualFocus || !PC.PlayerCameraManager ||
         W<=0 || H<=0) return {};
     const auto* Wild=GetWorld()->GetSubsystem<UWildlifeWorld>();
     if (!Wild) return {};
@@ -376,9 +376,65 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
     if (Action.State!=FieldKit::Phase::Viewing || !Applied || ReviewWanted) return;
     const uint32 Id=Explicit ? Action.Start(FieldKit::Phase::Focusing) : 0;
     if (Explicit && !Id) return;
-    NextFocus=FPlatformTime::Seconds()+.15;
+    const double SampleTime=FPlatformTime::Seconds();
+    NextFocus=SampleTime+.15;
     ManualFocus=false;
     const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
+#if __has_include("../Wildlife/LivingWilds.h")
+    // An established track only needs its own sightline. A stable slot
+    // avoids scanning the flock or metering terrain at the centre.
+    const auto* Wild=GetWorld()->GetSubsystem<UWildlifeWorld>();
+    const auto Animals=Wild ? Wild->Subjects() : TConstArrayView<FWildSubject>();
+    int32 W=0,H=0;
+    if (Animals.Num()) PC.GetViewportSize(W,H);
+    const FQuat LensOrientation=View.Rotation.Quaternion();
+    auto Project=[&](const FWildSubject& Animal,bool Following)
+    {
+        const FVector P=LensOrientation.UnrotateVector(Animal.Center-View.Location);
+        return FieldKit::SubjectRay::Project(P.X,P.Y,P.Z,Animal.RadiusCm,Lens.Mm,
+            H>0 ? double(W)/H : 0.,Following);
+    };
+    auto Follow=[&](const FWildSubject& Animal,const FieldKit::SubjectRay& Point,[[maybe_unused]] bool Retained)
+    {
+        Lens.FocusCm=Point.Depth;
+        DistantFocus=false;
+        TrackSlot=int32(&Animal-Animals.GetData());
+        NextFocus=SampleTime+.06;
+#if WITH_EDITOR
+        if (FParse::Param(FCommandLine::Get(),TEXT("FieldFlock")))
+            UE_LOG(LogTemp,Display,TEXT("FIELD_SUBJECT species=%s id=%u retained=%d cm=%.2f u=%.5f v=%.5f"),
+                *Animal.Species.ToString(),Animal.Id,int(Retained),Point.Depth,Point.U,Point.V);
+#endif
+        TrackedId=Animal.Id;
+        TrackedWorld=Animal.World;
+        TrackWindow.Seen(SampleTime);
+    };
+    if (TrackedWorld.IsValid())
+    {
+        const auto* Current=FieldKit::SubjectRay::Presented(Animals.GetData(),Animals.Num(),TrackSlot,TrackedWorld,TrackedId);
+        if (Current && TrackWindow.CanResume(SampleTime))
+        {
+            const auto Point=Project(*Current,true);
+            if (Point.Depth>0.)
+            {
+                if (ClearSubject(PC,Current->Center))
+                {
+                    Follow(*Current,Point,true);
+                    if (Explicit) Action.Finish(Id);
+                    return;
+                }
+                // Brief obstruction. Keep the last clear setting, never
+                // sample depth or draw a bracket through the obstacle.
+                if (!Explicit && TrackWindow.Obscured(SampleTime))
+                {
+                    NextFocus=TrackWindow.Retry(SampleTime);
+                    return;
+                }
+            }
+        }
+        TrackedWorld.Invalidate();
+    }
+#endif
     FHitResult Hit;
     const bool Blocked=GetWorld()->LineTraceSingleByChannel(Hit,View.Location,View.Location+View.Rotation.Vector()*1000000.,
         ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FieldFocus),true,GetOwner()));
@@ -405,58 +461,25 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
             Lens.FocusCm=CentrePortrait;
         }
     }
-    // Only currently presented wildlife is eligible. The World subsystem
-    // filters transitions and never exposes a server census or dormant group.
+    // Only acquire a new subject through the narrow centre gate.
 #if __has_include("../Wildlife/LivingWilds.h")
-    FGuid SelectedWorld;
-    if (TrackedWorld.IsValid()) SelectedWorld=TrackedWorld;
-    TrackedWorld.Invalidate();
-    if (!Blocked || !Hit.bStartPenetrating)
+    if (Animals.Num() && (!Blocked || !Hit.bStartPenetrating))
     {
-        auto* Wild=GetWorld()->GetSubsystem<UWildlifeWorld>();
-        if (Wild)
+        FieldKit::SubjectRay Best;
+        const FWildSubject* Candidate=nullptr;
+        const double CentreDepth=FMath::Min(Blocked ? double(Hit.Distance) : 25001.,
+            DistantFocus ? 25001. : double(Lens.FocusCm));
+        for (const FWildSubject& Animal : Animals)
         {
-            int32 W=0,H=0;
-            PC.GetViewportSize(W,H);
-            const FQuat LensOrientation=View.Rotation.Quaternion();
-            FieldKit::SubjectRay Best;
-            const FWildSubject* Candidate=nullptr;
-            const auto Animals=Wild->Subjects();
-            for (const FWildSubject& Animal : Animals)
+            if (!Animal.World.IsValid()) continue;
+            const auto Point=Project(Animal,false);
+            if (Point.Eligible(false,CentreDepth) && (!Candidate || Point.Depth<Best.Depth))
             {
-                if (!Animal.World.IsValid()) continue;
-                const bool Following=SelectedWorld==Animal.World && TrackedId==Animal.Id;
-                const FVector P=LensOrientation.UnrotateVector(Animal.Center-View.Location);
-                const auto Point=FieldKit::SubjectRay::Project(P.X,P.Y,P.Z,Animal.RadiusCm,Lens.Mm,
-                    H>0 ? double(W)/H : 0.,Following);
-                const double CentreDepth=FMath::Min(Blocked ? double(Hit.Distance) : 25001.,
-                    DistantFocus ? 25001. : double(Lens.FocusCm));
-                if (!Point.Eligible(Following,CentreDepth)) continue;
-                // A nearer bird passing through the centre must not steal
-                // an established track. Still test its own ray below.
-                if (Following || !Candidate || Point.Depth<Best.Depth)
-                {
-                    Candidate=&Animal;
-                    Best=Point;
-                    if (Following) break;
-                }
-            }
-            if (Candidate && ClearSubject(PC,Candidate->Center))
-            {
-                Lens.FocusCm=Best.Depth;
-                DistantFocus=false;
-                TrackSlot=int32(Candidate-Animals.GetData());
-                NextFocus=FPlatformTime::Seconds()+.06;
-#if WITH_EDITOR
-                if (FParse::Param(FCommandLine::Get(),TEXT("FieldFlock")))
-                    UE_LOG(LogTemp,Display,TEXT("FIELD_SUBJECT species=%s id=%u retained=%d cm=%.2f u=%.5f v=%.5f"),
-                        *Candidate->Species.ToString(),Candidate->Id,int(SelectedWorld==Candidate->World && TrackedId==Candidate->Id),
-                        Best.Depth,Best.U,Best.V);
-#endif
-                TrackedId=Candidate->Id;
-                TrackedWorld=Candidate->World;
+                Candidate=&Animal;
+                Best=Point;
             }
         }
+        if (Candidate && ClearSubject(PC,Candidate->Center)) Follow(*Candidate,Best,false);
     }
 #endif
     // The live brackets and distance already distinguish lock, centre AF
@@ -879,14 +902,18 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
         }
         const auto Mark=PresentedMark(*PC,Canvas->SizeX,Canvas->SizeY);
         const bool Following=Mark.IsSet();
+        const bool Searching=!Following && TrackedWorld.IsValid() && !FocusHold.IsValid() && !ManualFocus;
         const float SubjectX=Following ? X+float(Mark->X)*W : X;
         const float SubjectY=Following ? Y+float(Mark->Y)*W : Y;
         for (int I : {-1,1}) for (int J : {-1,1})
         {
             const bool Locked=FocusHold.IsValid();
             const float A=SubjectX+I*(Locked ? 9 : 12)*Scale,B=SubjectY+J*(Locked ? 7 : 9)*Scale;
-            Stroke(A,B,A-I*(Locked ? 9 : 5)*Scale,B);
-            Stroke(A,B,A,B-J*(Locked ? 7 : 4)*Scale);
+            if (!Searching)
+            {
+                Stroke(A,B,A-I*(Locked ? 9 : 5)*Scale,B);
+                Stroke(A,B,A,B-J*(Locked ? 7 : 4)*Scale);
+            }
             if (!Display)
             {
                 const float C=X+I*(X-Pad),D=Y+J*(Y-Pad);
@@ -912,7 +939,7 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
         const auto& D=*Definition;
         const bool Tracking=D.bAllowAutofocus && !ManualFocus;
         const TCHAR* Mode=!Tracking ? TEXT("Manual") : FocusHold.IsValid() ? TEXT("AF locked") :
-            Following ? TEXT("Auto  /  Subject") : DistantFocus ? TEXT("Auto  /  Distant") : TEXT("Auto  /  Centre");
+            Following ? TEXT("Auto  /  Subject") : Searching ? TEXT("Auto  /  Searching") : DistantFocus ? TEXT("Auto  /  Distant") : TEXT("Auto  /  Centre");
         const auto Range=Lens.FocusRange();
         const FString Distance=FFieldPrint::DistanceLabel(Lens,Lens.FocusCm);
         const float Base=H-Pad-40*Scale;

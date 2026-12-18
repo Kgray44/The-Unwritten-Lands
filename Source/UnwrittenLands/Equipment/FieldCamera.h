@@ -7,6 +7,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "FieldMechanism.h"
 #include "FieldMeter.h"
+#include "FieldSubject.h"
 #include "FieldHistogram.h"
 #include "../Camera/GazeProjection.h"
 #include "Hash/Blake3.h"
@@ -282,6 +283,7 @@ private:
     FGuid TrackedWorld;
     uint32 TrackedId=0;
     int32 TrackSlot=INDEX_NONE;
+    FieldKit::SubjectWindow TrackWindow;
     double PortraitDepth(AHorizonController& PC,const FVector& Direction,double Limit) const;
     bool ClearSubject(AHorizonController& PC,const FVector& Centre) const;
     TOptional<FVector2D> PresentedMark(AHorizonController& PC,int32 W,int32 H) const;

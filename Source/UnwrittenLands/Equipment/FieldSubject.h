@@ -4,6 +4,25 @@
 
 namespace FieldKit
 {
+// Preserve the last measured focus through a short obstruction. A miss
+// cannot extend the deadline. A late frame cannot revive an expired hold.
+struct SubjectWindow
+{
+    double LastClear=0.;
+    bool Waiting=false;
+    void Seen(double Now) { LastClear=Now; Waiting=false; }
+    bool CanResume(double Now) const
+    {
+        return !Waiting || (Now>=LastClear && Now<LastClear+.18);
+    }
+    bool Obscured(double Now)
+    {
+        Waiting=true;
+        return CanResume(Now);
+    }
+    double Retry(double Now) const { return std::min(Now+.03,LastClear+.18); }
+};
+
 // Camera-space centimetres. U and V are signed offsets as a fraction of the
 // complete picture width, independent of the UI scale and display resolution.
 struct SubjectRay
