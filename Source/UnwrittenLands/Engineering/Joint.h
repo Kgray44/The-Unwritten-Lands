@@ -6,6 +6,7 @@
 #include "JointRecord.h"
 #include "Mount.h"
 #include "../Homestead/HomeRules.h"
+#include "Components/BoxComponent.h"
 #include "Engine/World.h"
 #include "Misc/Crc.h"
 #include "Serialization/MemoryWriter.h"
@@ -55,6 +56,29 @@ struct FJoint
         Rig->StructureId=DeviceId;
         if (!BindClearedBays(H,*Rig,PC,A,B,Serial))
         {
+            Rig->Destroy();
+            return false;
+        }
+        // Match ClearMount's reserved volume, including a packed bed. The
+        // first bay is at (13,-210,-6) in rig space. Rig destruction on
+        // unload or rollback removes the box with the rest of the machine.
+        const double HalfHeight=HomePhysics::RigHeight*.5;
+        auto* Blocker=NewObject<UBoxComponent>(Rig);
+        Blocker->SetupAttachment(Rig->GetRootComponent());
+        Blocker->InitBoxExtent(FVector(HomePhysics::RigHalfX,HomePhysics::RigHalfY,HalfHeight));
+        Blocker->SetRelativeLocation(FVector(13.,-30.,HalfHeight-5.));
+        Blocker->SetCanEverAffectNavigation(false);
+        Blocker->SetGenerateOverlapEvents(false);
+        Blocker->CanCharacterStepUpOn=ECB_No;
+        Blocker->SetCollisionObjectType(ECC_WorldDynamic);
+        Blocker->SetCollisionResponseToAllChannels(ECR_Ignore);
+        Blocker->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
+        Blocker->SetCollisionResponseToChannel(ECC_Camera,ECR_Block);
+        Blocker->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        Blocker->RegisterComponent();
+        if (!Blocker->IsRegistered())
+        {
+            if (H.InUse.IsBoundToObject(Rig)) H.InUse.Unbind();
             Rig->Destroy();
             return false;
         }
