@@ -202,7 +202,9 @@ void SWayfinderMenu::BuildPage()
     {
         Title = TEXT("Explorer’s Journal");
         Add(TEXT("Field notes"), [this]{ NotesOffset = 0; Show(EFieldPage::Notes); }, TEXT("Private"));
+        Rows.Last().Hint=TEXT("Write about a place you found or revisit an earlier entry. Your notes stay on this device.");
         Add(TEXT("Photographs"), [this]{ PrintOffset = 0; Show(EFieldPage::Album); }, TEXT("Local"));
+        Rows.Last().Hint=TEXT("Browse photographs, keep favorites, organize albums or export a clean image.");
         Detail = TEXT("Waymarks are available in ordinary solo play.");
         if (Session->Solo())
         {
@@ -216,14 +218,18 @@ void SWayfinderMenu::BuildPage()
                 : TEXT("Newest first, in UTC. Compatibility is checked on arrival. Earlier waymarks stay intact.");
             const auto Walker = Session->PC->LocalWalkState();
             if (Walker.bCanSave || Walker.CooldownSeconds > 0.f)
+            {
                 Add(TEXT("Save this spot"), [this]{ RunVisit(EWayfinderVisit::Save); }, TEXT("Dry ground"));
+                Rows.Last().Hint=TEXT("Leave a waymark here. Earlier waymarks and their islands stay in the Journal.");
+            }
             else Add(TEXT("Save this spot"), nullptr, TEXT("Find dry ground"));
             for (int32 I = 0; I < FMath::Min(4, Saved.Num()); ++I)
             {
                 const auto& Entry = Saved[I];
-                Add(Entry.SavedUtc.GetTicks() ? Entry.SavedUtc.ToString(TEXT("%Y-%m-%d   %H:%M"))
+                Add(Entry.SavedUtc.GetTicks() ? Entry.SavedUtc.ToString(TEXT("%Y-%m-%d   %H:%M:%S"))
                     : TEXT("Undated waymark"), [this, Slot=Entry.SlotId]{ RunVisit(EWayfinderVisit::Selected, Slot); },
                     Entry.Number == 1 ? TEXT("Latest") : FString::Printf(TEXT("No. %d"), Entry.Number));
+                Rows.Last().Hint=TEXT("Return to this waymark. Times are in UTC. Save your current position before leaving.");
             }
             if (Offset) Add(TEXT("Newer waymarks"), [this]{ Offset -= 4; Show(Page,2); });
             if (Saved.Num() > 4) Add(TEXT("Older waymarks"), [this]{ Offset += 4; Show(Page,2); });
@@ -316,9 +322,11 @@ void SWayfinderMenu::RunVisit(EWayfinderVisit Operation, FString Slot)
         Start();
         return;
     }
+    const FString DestinationLabel=Operation==EWayfinderVisit::Selected && Rows.IsValidIndex(Focus)
+        ? TEXT("Travel to ")+Rows[Focus].Label+TEXT(" UTC?") : FString(TEXT("Return to your latest waymark?"));
     Ask(Operation == EWayfinderVisit::New
         ? TEXT("Create an island and save its arrival? This visit will end. Earlier waymarks stay intact.")
-        : TEXT("Travel to this waymark? Your current position will not be saved."), Operation == EWayfinderVisit::New
+        : DestinationLabel+TEXT(" Your current position will not be saved."), Operation == EWayfinderVisit::New
         ? TEXT("Begin New Journey") : TEXT("Travel"), Start);
 }
 
@@ -449,7 +457,7 @@ void SWayfinderMenu::FocusRow(int32 Index)
     if (!HUD) return;
     Focus = Index;
     if (Page==EFieldPage::Actions || Page==EFieldPage::Invite || Page==EFieldPage::Home ||
-        Page==EFieldPage::Together || Page==EFieldPage::Settings) ActionHint();
+        Page==EFieldPage::Together || Page==EFieldPage::Settings || Page==EFieldPage::Journal) ActionHint();
     for (int32 I = 0; I < Rows.Num(); ++I)
     {
         Markers[I]->SetText(I == Focus ? FText::FromString(TEXT("◆")) : FText::GetEmpty());
