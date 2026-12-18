@@ -1122,3 +1122,11 @@ To reproduce the offline height atlas, compile Tests/Ridge.cpp with C++20, asser
 Published 0b74290fc9e7dc7af47b192466440aac1e5e2d87 on the standard launcher. Verified, published, latest and slot receipts all agree. Packaged Win64 startup reported digest 84a44bd3 at 66,049 vertices, 238.48 m creek and 368 reverse vertices. Retained 079–082. Choose **Enter Windward** to walk the regenerated 1166 map. Continue Journey loads the latest saved recipe. Begin New Journey generates a new seed on recipe 7.
 
 Tools/FoamReview.py now reports numerical differences by emitter, time and maximum displacement when exact replay fails. No tolerance changes. Six analysis tests passed. Reconfirmed 114 boot differences, zero ambient, 5.0333–6.3833 seconds, 0.011045 cm maximum. The experimental cache remains disabled by default. A sparse photo directory with index 99999 occupied could report no room even when earlier gaps exist. No claim of a guaranteed first available index.
+
+### 083 · Ford shadows on regenerated Windward
+
+UE 5.9 Windward 1166 v7. Reproduced staircase edges in 082-Windward. Disabling the whole water reflection composite removed them but flattened the water. Denoising and captures-only reflections retained them (083-Filter and 083-Sky). Separating and filtering the directional term in 083-SoftShadow resolved the large steps while keeping reflections. Configured shader support at startup and filtering from High through Cinematic shadow quality. No new input, save or generator changes. Revert both config hunks to restore 082 rendering. Low and Medium skip filtering but support can still incur render target cost.
+
+083-Native used project defaults, no value overrides. Epic, both flags 1, reflections 1. Contact survey passed. Tools/WaterEdges.py compares three matched 2048×1280 views per pose from the local evidence logs. Adjacent brightness steps above 30 fell from 1495 to 242 at the rock and 2056 to 88 between boots. Crop standard deviations stayed above 33. Bright boot highlights, fine noise and broad foam remain. No GPU cost or all-weather qualification yet.
+
+Tools/FoamReview.py passed 823 IDs and 13197 direction intervals. Exact comparison with 082 still differs on 114 boot samples only, max 0.011045 cm from 5.0333–6.3833 s. Ambient samples match. Keep face cache off.
