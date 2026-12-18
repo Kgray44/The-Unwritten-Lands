@@ -141,6 +141,10 @@ bool AWayfinderHUD::ReviewStep(float)
         Applied.Gaze.Recovery = 2;
         Applied.Gaze.EyeDegrees = 65;
         Applied.Gaze.BreathPercent = 75;
+        Applied.Gaze.RunPercent = 100;
+        Applied.Gaze.SwayPercent = 0;
+        Applied.Gaze.AccelPercent = 50;
+        Applied.Gaze.RotationPercent = 75;
         const auto SavedAs = [&](const FWayfinderOptions& Wanted){
             return Session->Preferences->CanWrite && SavedOptions.Encode()==Wanted.Encode();
         };
@@ -197,6 +201,15 @@ bool AWayfinderHUD::ReviewStep(float)
             Shot(TEXT("GazeEye"));
             break;
         case 6:
+            if (!Go(TEXT("Stride and balance")) || !Go(TEXT("Running motion")) ||
+                !Go(TEXT("Side sway")) || !Go(TEXT("Side sway")) ||
+                !Go(TEXT("Acceleration and braking"))) return Fail();
+            Key(EKeys::Left);
+            Key(EKeys::Left);
+            if (!Go(TEXT("Head pitch"))) return Fail();
+            Key(EKeys::Left);
+            Key(EKeys::Left);
+            Shot(TEXT("GazeBalance"));
             if (!SavedAs(Migrated) || !Go(TEXT("Apply")) || !SavedAs(Applied) ||
                 !Focused(EFieldPage::Settings,TEXT("Camera"))) return Fail();
             UE_LOG(LogTemp,Display,TEXT("GAZE_SETTINGS apply PASS"));
@@ -207,7 +220,9 @@ bool AWayfinderHUD::ReviewStep(float)
         case 9:
             if (Menu || !Rig || !SavedAs(Applied) || Rig->ShoulderCm!=44.f || !FMath::IsNearlyEqual(Rig->SwitchSeconds,.5f) ||
                 Rig->VerticalRate!=0.f || Rig->RecoveryRate!=9.f || Rig->EyeFov!=65.f ||
-                !FMath::IsNearlyEqual(Rig->Breathing,.75f)) return Fail();
+                !FMath::IsNearlyEqual(Rig->Breathing,.75f) || !FMath::IsNearlyEqual(Rig->RunMotion,1.f) ||
+                Rig->LateralSway!=0.f || !FMath::IsNearlyEqual(Rig->AccelerationMotion,.5f) ||
+                !FMath::IsNearlyEqual(Rig->PitchMotion,.75f)) return Fail();
             PC->ToggleView();
             // Allow for a low game clock rate during startup and shader work.
             ReviewTimes.Reset();

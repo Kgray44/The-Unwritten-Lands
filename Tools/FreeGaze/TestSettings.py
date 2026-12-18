@@ -30,7 +30,7 @@ class Preferences(unittest.TestCase):
         return "\n".join(lines)
 
     def test_valid_steps_and_eye(self):
-        self.assertEqual([len(s.split()) for s in (SEED,APPLIED,RESET)],[20,33,33])
+        self.assertEqual([len(s.split()) for s in (SEED,APPLIED,RESET)],[20,37,37])
         for restart in (False,True):
             verify_leg(self.example(restart),self.profile,restart)
 

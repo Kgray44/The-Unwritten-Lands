@@ -10,8 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"Source/UnwrittenLand
 from WayfinderAudit import isolated, png_size, session
 
 SEED = b"Wayfinder/5 0 130 0 0 0 -1 0 -1 -7 100 100 100 100 100 100 0 0 0 100"
-APPLIED = SEED.replace(b"/5 ",b"/7 ") + b" 44 500 1 75 0 0 65 75 75 38 0 2 1"
-RESET = SEED.replace(b"/5 ",b"/7 ").replace(b" -7 ",b" -5 ") + b" 22 400 1 75 0 0 0 50 75 38 1 1 1"
+APPLIED = SEED.replace(b"/5 ",b"/8 ") + b" 44 500 1 75 0 0 65 75 75 38 0 2 1 100 0 50 75"
+RESET = SEED.replace(b"/5 ",b"/8 ").replace(b" -7 ",b" -5 ") + b" 22 400 1 75 0 0 0 50 75 38 1 1 1 75 75 75 100"
 
 
 def verify_leg(text, profile, restart):
@@ -63,15 +63,15 @@ def check(profile, restarted):
     before = verify_leg(read("apply"),profile,False)
     if restarted:
         verify_pair(before,verify_leg(read("restart"),profile,True))
-    for v,wanted in ((5,SEED),(7,RESET if restarted else APPLIED)):
+    for v,wanted in ((5,SEED),(8,RESET if restarted else APPLIED)):
         contents = isolated(profile,f"Saved/Wayfinder/Player0/Interface.v{v}.txt").read_bytes()
         if contents != wanted:
             raise ValueError(f"Unexpected v{v} profile")
     pictures = [isolated(profile,"Saved/Screenshots/Gaze"+name+".png")
-                for name in ("Framing","Movement","Response","Eye")]
+                for name in ("Framing","Movement","Response","Eye","Balance")]
     if any(png_size(p)!=(1280,720) for p in pictures):
-        raise ValueError("Expected four full 1280 by 720 screens")
-    if len({hashlib.sha256(p.read_bytes()).digest() for p in pictures})!=4:
+        raise ValueError("Expected five full 1280 by 720 screens")
+    if len({hashlib.sha256(p.read_bytes()).digest() for p in pictures})!=5:
         raise ValueError("Duplicate menu screenshots")
 
 
