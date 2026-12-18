@@ -61,6 +61,22 @@ int main()
     Run(1);
     Expect(A.VolumeUL<Prior,"preview keeps live route");
     R.Cancel();
+    {
+        auto Probe=R;
+        auto Baseline=R;
+        Probe.Pick(Kind::Elbow);
+        Probe.Shift(-100.,-110.);
+        Expect(Probe.Advance(1./60.) && Probe.Commit() && Probe.Advance(1./60.) &&
+            Baseline.Advance(1./30.) && Probe.Vessel(Kind::TankA).VolumeUL==Baseline.Vessel(Kind::TankA).VolumeUL &&
+            Probe.Last.FlowM3s==Baseline.Last.FlowM3s,"off-route edits preserve fractional steps");
+        const auto At=Probe.Vessel(Kind::TankA).VolumeUL;
+        Probe.Choose(2);
+        Probe.Shift(0.,40.);
+        Expect(Probe.Advance(1./60.) && Probe.Commit() && !Probe.Path.Valid &&
+               Probe.Vessel(Kind::TankA).VolumeUL<At && std::abs(Probe.Balance())<1.e-7,"pay old path through disconnect");
+        Expect(!Baseline.Advance(-1.) && !Baseline.Last.SignedUL && Baseline.Advance(1.) &&
+               Baseline.Vessel(Kind::TankA).VolumeUL==At,"failed clock freezes and clears meter");
+    }
     R.Shift(0.,40.);
     Expect(R.Commit() && !R.Path.Valid,"disconnect");
     Prior=A.VolumeUL; Run(40);

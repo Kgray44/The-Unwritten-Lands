@@ -48,10 +48,30 @@ class WaterPlate
     double Debt=0.;
     std::uint32_t Proposal=0;
     bool Sleeping=true;
+    bool Stop()
+    {
+        Sleeping=true; Debt=0.; Last={}; Last.Why=Note="Transfer refused   Check fittings";
+        return false;
+    }
+    bool Settle(Vessels& W,double Time,Meter& Result) const
+    {
+        Result=Transfer(W.A,W.B,Built,Path,Time);
+        return Result.Valid && Bound(W) && W.A.VolumeUL-Water.A.VolumeUL==-Result.SignedUL &&
+            W.B.VolumeUL-Water.B.VolumeUL==Result.SignedUL && Result.HeatJ>=0. &&
+            std::abs(Energy(Water)-Energy(W)-Result.HeatJ)<1.e-7;
+    }
     bool Publish(const Bed& Next,int Selection)
     {
         if (Revision>=0xfffffffeu || Debt>=Dt || !Bound(Water)) return false;
         Vessels W=Water;
+        const auto RouteAfter=Trace(Next);
+        const bool SameLine=Path.Valid && RouteAfter.Valid && Path.Count==RouteAfter.Count &&
+            Path.Snapshot==RouteAfter.Snapshot && Path.Entry==RouteAfter.Entry;
+        // Unrelated edits retain the fractional step and live meter. Pay
+        // any remaining time on the old line before moving either tank.
+        Meter Remainder{};
+        if (!SameLine && !Sleeping && Debt>0. && !Settle(W,Debt,Remainder)) return Stop();
+        const double Prior=Energy(W);
         double ZA=0.,ZB=0.;
         for (int I=0;I<Next.Count;++I)
         {
@@ -62,15 +82,19 @@ class WaterPlate
         if (!Move(W.A,ZA) || !Move(W.B,ZB) || !Bound(W)) return false;
         // External work to raise the liquid is charged on every edit.
         // A downward move dissipates the drop without recovering work.
-        const double Delta=Energy(W)-Energy(Water);
+        const double Delta=Energy(W)-Prior;
+        HeatJ+=Remainder.HeatJ;
         if (Delta>0.) LiftJ+=Delta; else SetDownJ-=Delta;
         Water=W;
         Built=Next;
-        Path=Trace(Built);
-        Last={};
-        Sleeping=!Path.Valid;
-        Debt=0.;
-        Distance=0.;
+        Path=RouteAfter;
+        if (!SameLine)
+        {
+            Last={};
+            Sleeping=!Path.Valid;
+            Debt=0.;
+            Distance=0.;
+        }
         ++Revision;
         Active=-1;
         Held=false;
@@ -217,17 +241,15 @@ public:
     }
     bool Advance(double Seconds)
     {
-        if (!(Seconds>=0. && Seconds<=3600.-Debt)) return false;
+        if (!(Seconds>=0. && Seconds<=3600.-Debt)) return Stop();
         if (Sleeping) return true;
         Debt+=Seconds;
         for(int I=0;I<16 && Debt>=Dt-1.e-12;++I)
         {
-            if (!Bound(Water)) return false;
+            if (!Bound(Water)) return Stop();
             auto W=Water;
-            const auto Result=Transfer(W.A,W.B,Built,Path,Dt);
-            if (!Result.Valid || !Bound(W) || W.A.VolumeUL-Water.A.VolumeUL!=-Result.SignedUL ||
-                W.B.VolumeUL-Water.B.VolumeUL!=Result.SignedUL || Result.HeatJ<0. ||
-                !(std::abs(Energy(Water)-Energy(W)-Result.HeatJ)<1.e-7)) return false;
+            Meter Result;
+            if (!Settle(W,Dt,Result)) return Stop();
             Water=W;
             Last=Result;
             HeatJ+=Result.HeatJ;

@@ -42,7 +42,7 @@ struct FPlateView
                 if (Tank && !Ghost)
                 {
                     Millwright::FJoinery Fill;
-                    Fill.Rail({0.,0.,0.},{0.,0.,80.},48.,58.,FLinearColor(.026f,.32f,.51f,.13f));
+                    Fill.Rail({0.,0.,0.},{0.,0.,78.5},48.,58.,FLinearColor(.026f,.32f,.51f,.13f));
                     Fill.Rail({0.,0.,78.5},{0.,0.,80.},48.1,58.1,FLinearColor(.26f,.85f,.92f,.10f));
                     Liquid=Fill.FinishOn(Root,Finish);
                 }
@@ -141,7 +141,7 @@ struct FPlateView
         const auto* P=Rig.Focus();
         const auto& A=Rig.Vessel(Kind::TankA);
         const auto& B=Rig.Vessel(Kind::TankB);
-        // Inspection overlay. Each dash crosses the actual bends in path
+        // Inspection overlay. Each dot crosses the actual bends in path
         // order at the accepted bore speed. U is distance from the inlet.
         if (T.Valid && M.SignedUL)
         {
@@ -151,12 +151,11 @@ struct FPlateView
                 const int I=M.SignedUL>0 ? J : T.Count-1-J;
                 const auto& Part=L.Parts[T.Order[I]];
                 const int Entry=M.SignedUL>0 ? T.Entry[I] : 1-T.Entry[I];
-                for (double D=std::fmod(Rig.Distance-U,40.);D<Part.Length;D+=40.)
+                for (double D=std::fmod(Rig.Distance-U,32.);D<Part.Length;D+=32.)
                 {
                     if (D<0.) continue;
                     const auto Front=Map(FlowPoint(Part,Entry,D/Part.Length));
-                    const auto Back=Map(FlowPoint(Part,Entry,(D-7.)/Part.Length));
-                    Panel.DrawLine(float(Front.X)*S,float(Front.Y)*S,float(Back.X)*S,float(Back.Y)*S,Blue,3.f*S);
+                    Bar(float(Front.X)-3,float(Front.Y)-3,6,6,Blue);
                     Bar(float(Front.X)-2,float(Front.Y)-2,4,4,Paper);
                 }
                 U+=Part.Length;
@@ -186,7 +185,7 @@ struct FPlateView
                 if (Hit.Status==Match::None) continue;
                 const auto& Part=L.Parts[I];
                 const bool Seal=Hit.Status==Match::Seal, Block=Hit.Status==Match::Block;
-                const auto Tint=Block ? Red : Seal ? Jade : Brass;
+                const auto Tint=Block ? Red : Seal ? Jade : Blue;
                 const auto* Tag=Block ? TEXT("BLOCK") : Seal ? TEXT("FIT") : TEXT("NEAR");
                 const auto Pin=Map(Hit.B<0 ? Part.Pos : Part.Port(Hit.B));
                 const float U=float(Pin.X),V=float(Pin.Y);
