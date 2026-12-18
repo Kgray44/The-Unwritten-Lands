@@ -68,3 +68,9 @@ Use Core-assigned Source/UnwrittenLands/Driftwood/, negotiated content roots and
 | DW08 | First controlled sailing craft/rig/trim, points of sail, tacking and later marine exploration |
 
 Begin DW01–DW02 and paddle/pose and sailing fixtures now; live enablement requires corresponding physics/authority/input/recovery checks, not full watershed completion. Show actual normal-build launch, board/paddle/turn/return in video and data on craft state, current/wave conditions, timestep, uncertainty, CPU/GPU/queries and rollback. Controlled fixture and native play evidence stay separate.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Coordinate mooring, winches, ropes/cables, attachment supports and powered devices via Homestead/Ingenuity with approved vessel forces/authority; no duplicate rope/water/vessel solver, and no requirement to wait for all engineering before independent canoe/sail improvements.

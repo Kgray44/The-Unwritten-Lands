@@ -88,3 +88,9 @@ The later 18 December owner decision explicitly authorizes the First Expedition 
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 First Expedition ([guide 35](35-FIRST-EXPEDITION.md)) expands guide 34 from six to thirteen authorized chats. Retain maturity, evidence, performance, ordinary play, known limitations, ownership, licensing and resource rules. Add independently playable context-specific evaluation from [guide 43](43-EXPANSION-INTEGRATION.md), new landscapes/discovery/photo/map, appearance/outfit, actual wildlife, construction, functioning device and canoe. Each visible slice includes actual playtest steps; new authorization is not a claim of completion.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Count individual place/edit/remove, snap off, multi-candidate preview, imperfect physical interaction, routed links, real powered useful output and save/reload as new tangible evidence. A–H tests in guide 45 verify actual action not fake overlay. Reuse valid evidence; no extra reports/build counts; parked ready does not mean ordinary release.

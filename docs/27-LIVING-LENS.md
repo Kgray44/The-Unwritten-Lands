@@ -55,3 +55,9 @@ Extend the proven bounded reuse/preparation direction toward more of the ordinar
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 Living Lens now actively supports wildlife, buildings, machines, outfits, richer environment and transport. Keep independent S0–S5 channels and canonical existence. Separate abstract regional population and stable animals, durable structure IDs/ports/states, connected network volume/energy, persistent craft and occupants, resident appearance/rendering vs active authority. Unseen networks conserve and wildlife retain identity/history, safe collision and other observers; validated event/multi-rate/dormancy and resume with conservative fallback. Coordinate relevance contracts in [guide 43](43-EXPANSION-INTEGRATION.md) and retain O08 opt-in.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Physically assembled components retain stable topology, stores, controls, loads, forcing and time even without visibility. Independent realization channels optimize rendering/animation/contact readiness without breaking offscreen connected output or another player's state. Selectively increase visual/contact detail only when useful.

@@ -10,7 +10,7 @@
 
 1. **Core** chooses the experience and a short test route. Establish the smallest useful interface and ownership boundaries. Implement, save the assets, and try the change in Unreal. Record what actually worked. Keep the existing playable map available.
 2. **Freeze the checkpoint.** Commit the intended changes and identify the exact source revision, asset versions, engine, profile, map and required local dependencies. Exclude unrelated edits. Reproduce the checkpoint on a stable input set. If inputs are missing, record the missing items and continue independent work.
-3. **Dispatch immediately.** For every coherent change worth playing, submit the checkpoint to the [background packager](16-BUILD-PIPELINE.md). Delegate the same revision and route to the Fidelity and Optimization subagents at once, subject to actual agent capacity and resource ownership. No one needs the package to start. Core starts the next slice immediately.
+3. **Dispatch immediately.** For every coherent change worth playing, submit the checkpoint to the [background packager](16-BUILD-PIPELINE.md). Delegate the same revision and route to the Fidelity and Optimization subagents at once, subject to actual agent capacity and resource ownership. No one needs the package to start. Core starts the next substantive authorized independent slice immediately if there is one; otherwise park under guide 44.
 4. **Refine independently.** Fidelity returns the visual change and its measured or unknown cost. Optimization returns the bottleneck, comparison and quality impact. Both use focused commits based on the recorded checkpoint. Each may return a finding with no code if the evidence supports leaving the implementation alone.
 5. **Integrate as results arrive.** Core checks each change against the latest development revision. Apply compatible changes individually. Resolve conflicting changes with their owners. Verify the combined effect, then offer the improved playable checkpoint again. A new feature can proceed while either review is open.
 
@@ -22,7 +22,7 @@ At each slice, discover actual available Codex agent capabilities and dispatch t
 
 Git commits, isolated worktrees or approved local snapshots remain the source of truth for changes; agent messages alone are insufficient for binary assets. Use focused branches such as `fidelity/coast-003` and `optimization/coast-003` from the assigned base SHA, or equivalent safe isolation. Give each agent only the permitted writable paths, dependency identities and repeatable route. Never switch another live editor's branch or create unlimited full project copies. Shared local assets must be stable and licensed; no restricted art, private logs or machine-specific paths in public GitHub. Core verifies returned changes and owns final integration.
 
-If the installed Codex environment lacks nonblocking subagent dispatch, agent returns, or safe isolated editing, record the limitation. Queue the assignments and continue the next independent slice; run bounded fidelity and optimization passes in Core when feasible or delegate when capacity becomes available. Do not claim parallel execution that did not occur, and do not require manual relay through separate conversations. Packaging remains a separate local background worker; its availability is independent of subagent availability.
+If the installed Codex environment lacks nonblocking subagent dispatch, agent returns, or safe isolated editing, record the limitation. Queue only still-useful bounded assignments and continue an actionable independent slice if present; otherwise park; run bounded fidelity and optimization passes in Core when feasible or delegate when capacity becomes available. Do not claim parallel execution that did not occur, and do not require manual relay through separate conversations. Packaging remains a separate local background worker; its availability is independent of subagent availability.
 
 ### Assignment template
 
@@ -81,3 +81,9 @@ Extend each existing assignment/return rather than creating a separate reporting
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 Core coordinates thirteen owner chats under [The First Expedition](35-FIRST-EXPEDITION.md) and [shared expansion contracts](43-EXPANSION-INTEGRATION.md); only Core integrates/publishes, no duplicate review or parallel authority. Extend existing assignment/return records with contract version, ownership, per-slice dependency/activation and test mode, no separate orchestrator. Keep heavy resources shared, continue offline/source work where blocked. Promote compatibility and ordinary play proof incrementally.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+Add ACTIVE / READY FOR INTEGRATION / BLOCKED / PARKED / COMPLETE (UNKNOWN if unverified) to the existing compact ledger, separating maturity/integration from execution. End bounded tasks after coherent handoff, safe release of leases and no actionable work; Core prioritizes ready returns and only resumes on an actual dependency/defect/integration result or authorized new increment. Existing nonblocking packaging is not a reason for a chat to remain active.

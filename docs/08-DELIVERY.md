@@ -40,3 +40,9 @@ Add the [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) maturity ladder and `WHAT Y
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 Extend ordinary acceptance with First Expedition feature paths: new landmark and map reveal/photo, real instruments and stone/float interaction, creator/outfit save/restore, wildlife observation/state, campsite/build/edit/reload, real machine input/output and canoe boarding/paddling/exit; sailing later as qualified. Follow [guide 43](43-EXPANSION-INTEGRATION.md) matrix, [guide 35](35-FIRST-EXPEDITION.md) slice goals and guide 34 evidence ladder. Record actual controls, asset/licensing, limitations and current published activation, not smoke-test-only or simulated success.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Verify new engineering actions in native play, then ordinary Core package when admitted; use matched screenshots/video, actual controls, connection preview/runtime agreement, energy accounting, persistence and useful outputs; reuse matched prior evidence or record missing coverage instead of redundant builds.

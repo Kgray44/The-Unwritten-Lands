@@ -27,3 +27,9 @@ Current instruction supersedes the historical first-session sequence once a play
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 The current owner mission is [guide 35](35-FIRST-EXPEDITION.md). Continue immediately from actual latest implementation, coordinate twelve scoped specialists plus internal reviewers through [guide 43](43-EXPANSION-INTEGRATION.md), execute world/Confluence and integration without waiting for each new branch or restarting initial Genesis. Deliver each verified ordinary-play slice; former deferrals no longer prohibit starting creator, wardrobe, wildlife, home, engineering and boating work.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+Lead mission: apply guide 44 to every track and internal reviewer now. Inspect existing returns at normal checkpoints; integrate ready work and explicitly park completed/blocked tracks without meaningful independent work. If no real chat control exists, identify exact owner actions and uncertain state.

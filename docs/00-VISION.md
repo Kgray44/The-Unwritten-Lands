@@ -34,3 +34,9 @@ The experiential test now extends beyond the first walk: an ordinary launch shou
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 The owner now authorizes the earlier future experiences to begin in parallel: [guide 36](36-LIVING-LANDSCAPE.md) richer environmental discovery, [guide 37](37-EXPLORERS-JOURNEY.md) cartography/instruments, [guide 38](38-IDENTITY-WARDROBE.md) appearance/outfits, [guide 39](39-LIVING-WILDS.md) wildlife, [guide 40](40-HOMESTEAD.md) camps/homes, [guide 41](41-INGENUITY.md) physical engineering and [guide 42](42-DRIFTWOOD.md) watercraft/sailing. These are optional activities, not compulsory objectives or claims of completion. The First Expedition is an integrated experiential vision, not a gate blocking normal releases.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Engineering is an optional creative world activity: the player invents useful machinery from individual physical parts instead of predefined recipes or magic power blocks. Preserve relaxed exploration and original visual identity.

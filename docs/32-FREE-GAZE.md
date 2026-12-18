@@ -46,3 +46,9 @@ Prioritize directly noticeable natural camera motion from evaluated posture/foot
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 Extend existing camera coordinator with bounded local observation contexts for binoculars/telescope/survey, lantern/inspection, construction preview, appearance preview coordination, sitting/resting, wildlife, canoe board/seat/paddle and eventual sail, horse riding feasibility. Natural moving hull and horizon comfort options, independent view; no rigid raw hull rotation or delayed aim, no new competing coordinator. Coordinate Embodiment poses, WF settings, FC/EJ optics and DW actual authority, Living Lens view prediction. Test focus/token restore, collision in interiors/foliage and recovery. See [guide 43](43-EXPANSION-INTEGRATION.md).
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Maintain existing view coordinator during engineering placement/inspection, camera change/cancel/restore, both perspectives, obstruction/clearance and local preview; view must not affect compatibility or authoritative topology.

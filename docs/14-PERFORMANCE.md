@@ -71,3 +71,9 @@ The primary owner outcome is fewer felt stalls and smoother responsiveness, alon
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 Extend clean matched baselines to dense new biomes, wildlife populations/gaits, modular clothing/preview, construction/interior lighting, connected physical devices/networks, vessel/occupant physics and multiple players plus offscreen continuity. Distinguish actual end-to-end frame pacing from synthetic fixture, subsystem timings and estimated cost. Track budgets, tail and sustained memory, resource admission; prioritize meaningful optimized play not visual reductions. See [guide 43](43-EXPANSION-INTEGRATION.md).
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Measure candidate search and network rebuild, graph solve/cost at realistic scale, frame tails, memory, visual interpolation and offscreen/multiplayer truth. No individual heavy Actor/tick requirement or per-tooth/link full physics by default. Preserve stored fluid/energy, topology and actual constraints. Distinguish model-usage conservation from runtime game performance.

@@ -29,3 +29,9 @@ For visible improvements, expose actual native tunables and give a short repeata
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 New landscape generation profiles, species/habitat, modular character and clothing, construction and furnishings, equipment, engineering ports and watercraft all use editable native source/assets and actual documented tuning. Coordinate exclusive binary writers, version references and ensure authored changes survive generation. Test native reopen, user-edit/replay and clean builds with permitted dependencies; no separate custom editors or proprietary asset duplication. See [guide 43](43-EXPANSION-INTEGRATION.md).
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Expose individual component geometry, type/version, material/rating, connection/contact regions, mount/axis, solver settings and assembly templates through native editability. Preserve individual identities with efficient representations; no engine fork or monolithic opaque prefabs.

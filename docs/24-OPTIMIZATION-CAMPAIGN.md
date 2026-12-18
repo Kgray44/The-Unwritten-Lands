@@ -52,3 +52,9 @@ Shift priority toward cold-start/first-control and recurring frame tails in actu
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 Living Horizon campaign adds scalable new content consumers: richer terrain/geology/vegetation/water features, species and habitat, modular clothing, construction/interiors, engineering networks, instruments/portable lighting and craft. Coordinate O00–O11 demand, native metrics, quality/adaptive opt-in and readiness with the new owners, no new scheduler or independent package. Compare ordinary First Expedition slices plus sustained travel, multiple active/dormant systems and pair. See [guide 43](43-EXPANSION-INTEGRATION.md).
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Optimize measured issues, not speculative busywork. Instrument physically assembled machine networks, candidate discovery and flexible transmission representations on real routes; avoid duplicate full builds/unchanged benchmark loops. Keep existing role and safe promotion, park after the concrete result.

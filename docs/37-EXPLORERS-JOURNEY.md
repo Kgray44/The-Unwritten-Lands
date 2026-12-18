@@ -79,3 +79,9 @@ Proposed Exploration source/content roots, dedicated tests/return records; Core 
 | EJ08 | Integrated First Expedition across varied geography and weather |
 
 Start EJ01, EJ04 and bounded interaction fixtures now. For each integration verify ordinary controls, save/reload, hidden map, malformed input, missing assets, cancel/restore, collision and privacy, distinct local pair perspectives; LAN/internet separate. Photograph at least one actual discovery if available, show map reveal and real reading/interaction video, compare costs. Core publishes per [34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Expose already validated field instruments and actual engineering measurements via Wayfinder; discovery/photo/journal can document meaningful player-built installations without fake telemetry or separate measurement stores; no mandatory engineering progression.

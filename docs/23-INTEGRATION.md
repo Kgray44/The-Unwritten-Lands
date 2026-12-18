@@ -174,3 +174,9 @@ The seven [branch, source and lease assignments in guide 43](43-EXPANSION-INTEGR
 Core retains the existing launcher, input registry, world version and save identity. At 48a1fc3c the native editor build and both Genesis.Confluence automation tests passed. [Hull, port and passage limits](returns/Confluence/Expedition.md) apply. The tests do not establish a playable boat or machine.
 
 The ordinary Windows release at this checkpoint is 096, c01c0ded. A second offscreen packaged run (096-FCStockA) equipped, focused, made a 1536 × 864 photograph, reviewed it, stowed the camera and walked 6.46 m. The 512 × 288 centre of the print matched its doubled review exactly in RGB. One capture took 282.8 ms through verification. This was timed input with a disposable profile.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+This is a standing owner policy, not a change to historical admission outcomes. Core prioritizes small verified ready returns with A–H engineering acceptance and compact status/stop/resume record; recorded local branch tips aren't proof of remote publication or release. Park safely and give explicit owner action when chat control is unavailable.

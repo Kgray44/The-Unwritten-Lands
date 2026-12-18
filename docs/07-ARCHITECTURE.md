@@ -35,3 +35,9 @@ Prefer the smallest Core-approved adapter that lets a verified subsystem become 
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 The active expansion requires explicit Core-approved schemas and shared contracts in [guide 43](43-EXPANSION-INTEGRATION.md): descriptor/landmark/habitat, environment/water and signed ledger, equipment/camera, appearance/outfits, discovery/private journal, construction/ports, animal/vessel state and relevance. Preserve one authoritative versioned region-delta path, migration and local profiles, stable IDs and bounded simulation. Implement typed engineering and building/boat foundations now in scoped workstreams, not as mandatory gates or a new framework. Keep remote approval and shared write ownership explicit.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Add stable engineering instance/route identity, geometric candidate evaluator, validated mount/constraint/connection topology, versioned network/transaction state, conserved cross-domain transfer and native authoring. Core owns common save/rollback/replication; Homestead mounts and Ingenuity solves, no snap-only graph or camera-derived authority.

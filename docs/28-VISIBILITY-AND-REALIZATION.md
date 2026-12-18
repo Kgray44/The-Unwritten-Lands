@@ -58,3 +58,9 @@ For each selected strategy, specify which expensive pre-render/prepare/simulate/
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 Assess strategies against richer scene, forest floor, animals, character modular meshes, indoor/outdoor lighting, constructions, machines and watercraft. Prepare only useful representation while maintaining canonical geometry/authority, population/network history, mass/energy and collision. Query indirect/audio/relevance across multiple views; no offscreen entity deletion or unloaded machine simulation fiction. Measure pop/churn, tails, memory, state continuity, evidence and rollback per [guide 43](43-EXPANSION-INTEGRATION.md).
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Engineering uses spatial candidate indexes, incremental topology/realization, instanced geometry, occlusion/LOD of visuals and authoritative readiness for loaded/connected physical objects. Flexible belt/chain/rope visual paths interpolate solved state; analytical constraints where validated, no camera-only physics truth.

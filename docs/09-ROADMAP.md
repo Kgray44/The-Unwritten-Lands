@@ -67,3 +67,9 @@ Start [The Art of Discovery](30-ART-OF-DISCOVERY.md) now, with [Field Camera FC0
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 **Current active program:** [The First Expedition](35-FIRST-EXPEDITION.md) and [shared expansion contracts](43-EXPANSION-INTEGRATION.md). Map new independent vertical slices to existing release labels flexibly; do not serialize prior phases or require final content completion. Start seven new tracks now alongside the six existing chats; preserve ordinary releases and internal refinement. Initial connected goals: scenic new geography/waterfall, landmark/map/photo/instrument, appearance and outfits, birds/grounded animal, campsite/cabin, waterwheel/shaft/load, canoe/paddling. Expand to richer ecology, construction, hydraulic/mechanical/electrical power and sailing with demonstrated dependencies.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Schedule the physically assembled workshop and independent component placement/preview immediately alongside existing domain physics; follow guide 45's finite A–H scenarios, flexible transmissions, DC, wind and advanced controls/AC as qualified. Do not force an all-system gate or accumulate excess unintegrated work.

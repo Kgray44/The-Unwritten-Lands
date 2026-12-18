@@ -60,3 +60,9 @@ Make shared weather physically legible in normal play: coherent grass, branch, h
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 Shared environment now has consumers for habitat/activity, garment exposure, shelter/interior sound/light/rain, lanterns, wind-powered machines, waterborne craft and field instruments. Use one authoritative time and query; declare available measured vs inferred quantities, preserve forcing/history while unseen. Landscape owns proposed exposure/vegetation/geology, Core approves environmental/shelter hooks; wildlife and machinery do not create independent weather clocks. Compare Five Faces and actual relevant interactions. See [guide 43](43-EXPANSION-INTEGRATION.md).
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Wind devices consume actual shared Core environment samples, not independent weather; machine fluids, exposure, load/reactive motion and shelter remain physically and visually consistent, with bounded supported fidelity and no invented generation.

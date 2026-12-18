@@ -30,3 +30,9 @@ Prioritize visibly natural silhouettes, ridge/valley/coastal transitions, erosio
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 Living Landscape ([guide 36](36-LIVING-LANDSCAPE.md)) expands physically coherent biome suitability, geography, geology, landmark/reveal composition, new vegetation and waterfalls via Core-owned deterministic recipe. Explorer ([guide 37](37-EXPLORERS-JOURNEY.md)) receives stable read-only landmark/visited data, Wilds ([guide 39](39-LIVING-WILDS.md)) habitat, Homestead ([guide 40](40-HOMESTEAD.md)) authorized placement/deltas, Ingenuity ([guide 41](41-INGENUITY.md)) channels/structures and Driftwood ([guide 42](42-DRIFTWOOD.md)) shore/bed/water identities. Protect older recipes and homes: no camera-dependent identity or terrain edits; version new recipes, explicit persistent deltas, collider readiness, test same/different seeds and reentry.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Persistent engineered installations use stable world/recipe/entity identities, authored overlay/placement permissions, validated terrain/structure support and Core-controlled water edits. Do not modify canonical terrain or world recipe simply to fit machinery.
