@@ -1109,11 +1109,17 @@ void UExplorerWardrobe::ApplyFitting(const FExplorerFitting& Fitting)
 void UExplorerWardrobe::ApplyClothes(uint8 Worn)
 {
     if (!Gear.IsValid()) return;
-    if (Tunic) Tunic->SetVisibility((Worn&1)!=0);
-    if (Boots) Boots->SetVisibility((Worn&2)!=0);
+    auto Wear=[](UPrimitiveComponent* Part,bool WornHere)
+    {
+        if (!Part) return;
+        Part->SetCastHiddenShadow(WornHere);
+        Part->SetVisibility(WornHere);
+    };
+    Wear(Tunic,(Worn&1)!=0);
+    Wear(Boots,(Worn&2)!=0);
     if (Cloak)
     {
-        Cloak->SetVisibility((Worn&4)!=0);
+        Wear(Cloak,(Worn&4)!=0);
         if (Mantle && !(Worn&4)) Mantle->bReset=true;
     }
     Gear->Cover(this);
@@ -1396,9 +1402,10 @@ void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorCompon
     }
     if (!Mantle || !IsValid(Cloak) || !Cloak->IsVisible()) return;
     auto& M=*Mantle;
-    // Preserve local inertia across the V toggle when NearBody keeps the
-    // skeleton evaluated. Skip hidden buffer uploads and all unseen peers.
-    if ((bHidden && bLocal && !bNearView) ||
+    // The collar closes the gap between the head and the near tunic.
+    // Keep its existing mesh current for the local shadow in first person.
+    const bool ShadowHere=bLocal && bHidden && Cloak->CastShadow && Cloak->bCastHiddenShadow;
+    if ((bHidden && bLocal && !bNearView && !ShadowHere) ||
         ((!Body->WasRecentlyRendered(.45f) || (Cloak->GetNumSections()>0 && !Cloak->WasRecentlyRendered(1.f))) &&
          !bLocal))
     {
@@ -1425,6 +1432,6 @@ void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorCompon
     double SeatZ=-1.e6;
     if (const auto* Expression=GetOwner()->FindComponentByClass<UExplorerExpression>())
         Expression->SeatedFloor(SeatZ);
-    ClothSteps+=M.Move(*Body.Get(),*Cloak,Layer,Delta,!(bLocal && bHidden),SeatZ);
+    ClothSteps+=M.Move(*Body.Get(),*Cloak,Layer,Delta,ShadowHere || !(bLocal && bHidden),SeatZ);
     Hem=ClothPoint(M.Input.ToShoulders(M.Sheet.Position[M.Sheet.N-M.Sheet.W/2-1]));
 }

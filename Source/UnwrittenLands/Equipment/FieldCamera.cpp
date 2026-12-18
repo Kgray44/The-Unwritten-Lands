@@ -189,7 +189,9 @@ void UFieldCamera::ServerFirstView_Implementation(bool First)
 {
     auto* Pawn=CastChecked<APawn>(GetOwner());
     const auto* PC=Cast<AHorizonController>(Pawn->GetController());
-    if (PC && PC->GetPawn()==Pawn && PC->ClientReady) FirstView=First;
+    if (!PC || PC->GetPawn()!=Pawn || !PC->ClientReady) return;
+    FirstView=First;
+    FaceView(FirstView || Action.Goal==Intent::Raised);
 }
 
 void UFieldCamera::FaceView(bool Enable)
@@ -226,7 +228,11 @@ void UFieldCamera::ServerIntent_Implementation(uint8 Next,uint32 Sequence)
     }
     LastChange=Now;
     SharedIntent=Next;
-    if (!PC->IsLocalController()) OnIntent();
+    if (!PC->IsLocalController())
+    {
+        OnIntent();
+        FaceView(FirstView || Action.Goal==Intent::Raised);
+    }
     Pawn->ForceNetUpdate();
 }
 
@@ -326,11 +332,20 @@ void UFieldCamera::TickComponent(float Dt,ELevelTick Type,FActorComponentTickFun
 void UFieldCamera::Present()
 {
     if (!Prop) return;
-    auto Ease=[](double A){return A*A*(3.-2.*A);};
-    double Lift=Ease(Action.Lift), Eye=Ease(Action.Eye);
-    Prop->SetVisibility(Lift>0.);
+    const bool Visible=Action.Lift>0.;
+    Prop->SetVisibility(Visible);
     Prop->SetOwnerNoSee(Looking());
-    Prop->SetCastHiddenShadow(Lift>0. && Looking());
+    Prop->SetCastHiddenShadow(Visible && Looking());
+    if (Visible && PlacedFrame!=GFrameCounter) PlaceInstrument();
+}
+
+void UFieldCamera::PlaceInstrument()
+{
+    // Never advance the prop underneath an already evaluated grip. The
+    // component tick remains the fallback for skipped poses and distant LODs.
+    PlacedFrame=GFrameCounter;
+    auto Ease=[](double A){return A*A*(3.-2.*A);};
+    const double Lift=Ease(Action.Lift), Eye=Ease(Action.Eye);
     FVector Start=FVector(15,25,-11);
     if (Lift<1.)
     {

@@ -156,6 +156,7 @@ private:
     TWeakObjectPtr<AController> NearOwner;
     TWeakObjectPtr<USkeletalMeshComponent> PoseSource;
     EVisibilityBasedAnimTickOption PreviousEvaluation{};
+    bool PreviousHiddenShadow=false;
     void ReleaseNearBody();
     UPROPERTY(Transient)
     TArray<TObjectPtr<UMaterialInterface>> PreviousMaterials;

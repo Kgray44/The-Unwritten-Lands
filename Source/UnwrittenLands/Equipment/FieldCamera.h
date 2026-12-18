@@ -88,7 +88,7 @@ public:
     UPROPERTY(EditAnywhere, Category="Grip") FName CarrySocket = TEXT("hand_r");
     UPROPERTY(EditAnywhere, Category="Grip") FVector HeldCm = FVector(35,3,32);
     UPROPERTY(EditAnywhere, Category="Grip") FVector RaisedCm = FVector(22,1,64);
-    UPROPERTY(EditAnywhere, Category="Grip") FVector RightGrip = FVector(-4,13.35,-.85);
+    UPROPERTY(EditAnywhere, Category="Grip") FVector RightGrip = FVector(-4.5,11.7,-.85);
     UPROPERTY(EditAnywhere, Category="Grip") bool bFitShutter = true;
     UPROPERTY(EditAnywhere, Category="Grip", meta=(EditCondition="bFitShutter")) FVector ShutterCm = FVector(2.31,5.67,4.05);
     UPROPERTY(EditAnywhere, Category="Grip") FVector LeftGrip = FVector(-.25,-10.5,-8.2);
@@ -165,6 +165,9 @@ public:
 
 private:
     friend class UFieldOpticalTrial;
+    friend class UFieldGripTrial;
+    uint64 PlacedFrame=MAX_uint64;
+    void PlaceInstrument();
     FieldKit::Mechanism Action;
     FieldKit::Optics Lens;
     UPROPERTY(ReplicatedUsing=OnIntent) uint8 SharedIntent = 0;

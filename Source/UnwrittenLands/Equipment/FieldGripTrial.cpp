@@ -8,11 +8,11 @@
 void UFieldGripTrial::NativePostEvaluateAnimation()
 {
     Super::NativePostEvaluateAnimation();
-    const auto* Kit=Equipment.Get();
+    auto* Kit=Equipment.Get();
     auto* Body=GetSkelMeshComponent();
     FVector Left,Right;
     float Weight;
-    if (!Kit || !Body || !Kit->GripTargets(Left,Right,Weight) || Body->IsSimulatingPhysics() ||
+    if (!Kit || !Body || !Kit->Prop || Kit->Action.Lift<=0. || Body->IsSimulatingPhysics() ||
         Body->GetPredictedLODLevel()>2 || !Body->GetAnimInstance() || Body->GetAnimInstance()->IsAnyMontagePlaying()) return;
     auto* Walker=Cast<ACharacter>(Body->GetOwner());
     if (!Walker || Walker->IsPlayingRootMotion()) return;
@@ -23,6 +23,8 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
     const auto& Required=GetRequiredBones();
     auto& Bones=Body->GetEditableComponentSpaceTransforms();
     if (!Asset || !Required.IsValid() || Required.GetAsset()!=Asset || Bones.Num()!=Asset->GetRefSkeleton().GetNum()) return;
+    Kit->PlaceInstrument();
+    if (!Kit->GripTargets(Left,Right,Weight)) return;
     const auto& Skeleton=Asset->GetRefSkeleton();
     auto Fit=[&](FName Arm,FName Forearm,FName Wrist,FName Finger,FVector Target,double Side)
     {
@@ -145,7 +147,7 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
         const FVector Base=Position(Root)-Position(C), AcrossPalm=Position(Pinky)-Position(Root);
         if (FVector::CrossProduct(Base,AcrossPalm).SizeSquared()<1.) return;
         const auto Actual=FRotationMatrix::MakeFromXY(Base,AcrossPalm).ToQuat();
-        const auto Want=FRotationMatrix::MakeFromXY(Camera.TransformVectorNoScale({7.1,-.05,5.45}),-Up).ToQuat();
+        const auto Want=FRotationMatrix::MakeFromXY(Camera.TransformVectorNoScale({7.1,.85,5.45}),-Up).ToQuat();
         Rotate(C,FQuat::Slerp(FQuat::Identity,(Want*Actual.Inverse()).GetNormalized(),Weight));
         const float Close=FMath::SmoothStep(.35f,1.f,Weight);
         if (Close<=0.f) return;
@@ -165,6 +167,18 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
         Wrap(TEXT("middle_01_r"),TEXT("middle_02_r"),TEXT("middle_03_r"),-.25);
         Wrap(TEXT("ring_01_r"),TEXT("ring_02_r"),TEXT("ring_03_r"),-.18);
         Wrap(TEXT("pinky_01_r"),TEXT("pinky_02_r"),TEXT("pinky_03_r"),-.08);
+        // Oppose the thumb against the rear grip, below the mode dial.
+        const int32 Thumb=Skeleton.FindBoneIndex(TEXT("thumb_01_r"));
+        const int32 Joint2=Skeleton.FindBoneIndex(TEXT("thumb_02_r"));
+        const int32 Joint3=Skeleton.FindBoneIndex(TEXT("thumb_03_r"));
+        if (Bones.IsValidIndex(Thumb) && Bones.IsValidIndex(Joint2) && Bones.IsValidIndex(Joint3) &&
+            Required.Contains(FBoneIndexType(Thumb)) && Required.Contains(FBoneIndexType(Joint2)) &&
+            Required.Contains(FBoneIndexType(Joint3)) && Skeleton.GetParentIndex(Joint3)==Joint2 &&
+            Skeleton.GetParentIndex(Joint2)==Thumb && Skeleton.BoneIsChildOf(Thumb,C))
+        {
+            BendFinger(Thumb,Joint2,Joint3,Camera.TransformPosition({-3.8,8.3,1.6})-Position(Thumb),Close);
+            BendFinger(Joint2,Joint3,Joint3,Camera.TransformPosition({-3.6,5.8,1.9})-Position(Joint2),Close);
+        }
         const auto Knuckle=Position(Root);
         const double First=(Position(Middle)-Knuckle).Size(),Second=(Position(End)-Position(Middle)).Size();
         if (First<.5 || Second<.5 || Pad.ContainsNaN()) return;

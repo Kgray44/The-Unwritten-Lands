@@ -132,10 +132,13 @@ def route(world,pc,pawn,kit):
         yield 1.2
         for stage,phase in (("stowed",0),("held",2),("raised",4)):
             check(phase,True)
+            if phase==2:
+                for finger in ("index","thumb","middle","ring","pinky"):
+                    u.log("FIELD_KNUCKLE "+finger+" "+" ".join(str(local(f"{finger}_0{j}_r")) for j in range(1,4)))
             snap(stage+"-shadow")
             yield .35
             for i in range(1,121):
-                yaw=bearing+i*6.
+                yaw=bearing+6.*(i if i<=60 else 120-i)
                 pitch=-26.-56.*math.sin(i*math.pi/60.) if i<=60 else -26.+68.*math.sin((i-60)*math.pi/60.)
                 aim(yaw,pitch)
                 yield 0.

@@ -21,7 +21,7 @@ def review(log):
             return values
 
         yaw, pitch, lag = series("yaw"), series("pitch"), series("lag")
-        if any(abs(b-a-6.)>.01 for a, b in zip(yaw, yaw[1:])) or min(pitch)>-81. or max(pitch)<41.:
+        if any(abs(b-a-(6. if i<60 else -6.))>.01 for i,(a,b) in enumerate(zip(yaw, yaw[1:]),1)) or min(pitch)>-81. or max(pitch)<41.:
             raise ValueError("incomplete turn or tilt in "+mode)
         worst = max(map(abs, lag))
         print(f"{mode}  frames={len(lag)}  peak yaw difference={worst:.2f} deg")
