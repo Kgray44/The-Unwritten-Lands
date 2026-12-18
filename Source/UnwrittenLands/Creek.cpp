@@ -6,6 +6,7 @@
 #include "Engine/StaticMesh.h"
 #include "CoastRill.h"
 #include "CoastDischarge.h"
+#include "Hydrology/Section.h"
 #include "CoastShingle.h"
 #include "CoastEstuary.h"
 #include "Engine/World.h"
@@ -124,6 +125,10 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     const int Mouth=Course.Count-1;
     if (Tidal && Budget.Rate>0.)
     {
+        // Keep only the final fit, including the obstacle fallback. Old
+        // and unfitted recipes have no distributed supply to report.
+        if (Budget.End>0 && Budget.Supply.size()==size_t(Budget.End*Coast::Discharge::Subdivisions))
+            ChannelSupply.Append(Budget.Supply.data(),int32(Budget.Supply.size()));
         const auto& Tip=Course.Path[Mouth];
         const auto& Upstream=Course.Path[FMath::Max(0,Mouth-3)];
         const FVector Heading=FVector(Tip.X-Upstream.X,Tip.Y-Upstream.Y,0.).GetSafeNormal();
@@ -657,4 +662,16 @@ bool AIsland::BedAt(const FVector& P,double& Height,double ServerSeconds,FCoasta
     Sample.Normal=GetActorTransform().TransformVectorNoScale(FVector(-DX,-DY,1.).GetSafeNormal());
     Sample.ParticleVelocity=GetActorTransform().TransformVectorNoScale(FVector(VX,VY,DX*VX+DY*VY));
     return true;
+}
+
+TOptional<double> AIsland::FittedSupply(const FVector& WorldCm,double Wetness) const
+{
+    if (!Ready || ChannelSupply.IsEmpty() || WorldCm.ContainsNaN()) return {};
+    const FVector Local=GetActorTransform().InverseTransformPosition(WorldCm);
+    const auto Station=Confluence::ProjectSection<FVector>(
+        {ChannelPath.GetData(),size_t(ChannelPath.Num())},
+        {ChannelSupply.GetData(),size_t(ChannelSupply.Num())},
+        Coast::Discharge::Subdivisions,Local.X,Local.Y,Wetness);
+    if (Station.Segment<0) return {};
+    return Station.RateM3s;
 }

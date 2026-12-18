@@ -79,4 +79,15 @@ inline FWaterQuery At(const AIsland& Island,const FVector& WorldCm)
 {
     return FromEnvironment(Island.WorldId,Island.SampleEnvironment(WorldCm));
 }
+
+// Opt in to the channel projection only when a section rate is needed.
+// This is the modeled net flow across the reach, not local velocity
+// times point depth. No extraction, ledger mutation or orbital credit.
+inline FWaterQuery AtReach(const AIsland& Island,const FVector& WorldCm)
+{
+    FWaterQuery Q=At(Island,WorldCm);
+    if (Q.Body==EBody::Channel)
+        Q.DischargeM3s=Island.FittedSupply(WorldCm,Q.Wetness);
+    return Q;
+}
 }

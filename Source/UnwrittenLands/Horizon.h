@@ -318,6 +318,8 @@ public:
     // Experimental drainage query only. An empty path means no viable outlet.
     UFUNCTION(BlueprintCallable, Category="Island|Hydrology")
     TArray<FVector> TraceCreekCourse() const;
+    // Only enrich a winning Channel sample from the current island.
+    TOptional<double> FittedSupply(const FVector& WorldCm,double Wetness) const;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
     TObjectPtr<UStaticMesh> Spruce;
@@ -480,6 +482,7 @@ private:
                       FVector2D* CoastalDriftMps=nullptr) const;
     double CreekPitch=0.;
     TArray<FVector> ChannelPath;
+    TArray<double> ChannelSupply; // dry fitted section targets, never a reservoir
     void BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TArray<int32>& Faces,
         TArray<FVector>& Normals,TArray<FVector2D>& UV,TArray<FVector2D>& Banks,
         TArray<FLinearColor>& Colours,TArray<FProcMeshTangent>& Tangents);
