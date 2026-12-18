@@ -12,6 +12,7 @@ gs = u.GameplayStatics
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 done = False
+drain = 0
 deadline = time.monotonic()+120
 walker = None
 obstacles = []
@@ -82,7 +83,7 @@ def corners(pc, cam, batch, eye):
 
 
 def tick(dt):
-    global frame, walker
+    global frame, walker, drain
     if done:
         if not level.is_in_play_in_editor() or time.monotonic() >= deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -95,6 +96,13 @@ def tick(dt):
         assert time.monotonic() < deadline
         world = editor.get_game_world()
         if not world or gs.get_time_seconds(world) < 1.:
+            return
+        # Shot is serviced by the next draw. Keep PIE and the last
+        # camera alive until the final requested frame has been consumed.
+        if drain:
+            drain -= 1
+            if not drain:
+                finish("PASS")
             return
         pawn = gs.get_player_character(world, 0)
         if not walker:
@@ -143,7 +151,11 @@ def tick(dt):
             assert blocked < 285 and clear > 285 and near < 100
             assert not pc.local_walk_state().first_person
             if leg == 1:
-                finish("PASS")
+                if "-GazeFilm" in args:
+                    drain = 6
+                else:
+                    finish("PASS")
+                return
         frame += 1
     except Exception:
         u.log_error(traceback.format_exc())

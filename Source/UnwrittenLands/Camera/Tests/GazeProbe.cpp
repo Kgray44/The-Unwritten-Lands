@@ -35,6 +35,42 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
     Spec.SensorMm = 36.f;
     Spec.ExposureEV = 1.f;
     Spec.Kelvin = 5600.f;
+    if (Step==TEXT("restAhead"))
+    {
+        FGazeIntent Look;
+        FreeGaze::FViewPair Pair;
+        if (Pawn.GetWorld()->GetNetMode()!=NM_Standalone ||
+            !FParse::Param(FCommandLine::Get(),TEXT("GazeRest")) ||
+            !Camera.ReadFrusta(Look,Pair) || Pair.Cut || !Pair.Predicted.Frustum.Valid) return false;
+        const auto& Next=Look.Predicted;
+        const double Yaw=FRotator::NormalizeAxis(Next.Rotation.Yaw-Pawn.GetControlRotation().Yaw);
+        UE_LOG(LogTemp,Display,TEXT("GAZE_REST_AHEAD yaw=%.4f z=%.4f roll=%.4f"),
+            Yaw,Next.Location.Z-Pawn.GetActorLocation().Z,Next.Rotation.Roll);
+        return FMath::Abs(Yaw)<82.01;
+    }
+    if (Step==TEXT("restBinocular") || Step==TEXT("restScope") || Step==TEXT("restStow"))
+    {
+        if (Pawn.GetWorld()->GetNetMode()!=NM_Standalone ||
+            !FParse::Param(FCommandLine::Get(),TEXT("GazeRest"))) return false;
+        Spec.HorizontalFov=18.f;
+        if (Step==TEXT("restBinocular"))
+        {
+            FGazeToken Foreign;
+            return Camera.Request(Owner,Spec,Token)==EGazePhase::Accepted &&
+                Camera.Request(Other,Spec,Foreign)==EGazePhase::Rejected &&
+                !Camera.Release(Other,Token);
+        }
+        const bool Switch=Step==TEXT("restScope");
+        if (Camera.Observe(Owner,Token,Eye)!=EGazePhase::Ready || Eye.bObstructed ||
+            FMath::Abs(Eye.Rotation.Roll)>.01 || Eye.HorizontalFov!=(Switch ? 18.f : 7.f)) return false;
+        if (Switch)
+        {
+            Spec.HorizontalFov=7.f;
+            return Camera.Update(Owner,Token,Spec) && Camera.Observe(Owner,Token,Eye)==EGazePhase::Accepted;
+        }
+        return Camera.Release(Owner,Token) && !Camera.Update(Owner,Token,Spec) &&
+            Camera.Observe(Owner,Token,Eye)==EGazePhase::Rejected;
+    }
     if (Step==TEXT("trailAhead"))
     {
         FGazeIntent Intent;
