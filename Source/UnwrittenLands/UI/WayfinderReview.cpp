@@ -13,8 +13,10 @@
 #include "Containers/Ticker.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Input/HittestGrid.h"
 #include "Layout/Children.h"
 #include "Layout/WidgetPath.h"
+#include "Widgets/SWindow.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 #include "InputKeyEventArgs.h"
@@ -1466,8 +1468,14 @@ bool AWayfinderHUD::ReviewStep(float)
             const TSet<FKey> LeftButtons={EKeys::LeftMouseButton}, RightButtons={EKeys::RightMouseButton};
             const FPointerEvent Press(0,AtCentre,AtCentre,LeftButtons,EKeys::LeftMouseButton,0.f,FModifierKeysState());
             auto& Slate=FSlateApplication::Get();
-            FWidgetPath Path;
-            if (!Slate.GeneratePathToWidgetUnchecked(Slider->AsShared(),Path)) return Fail();
+            // Pointer routing reads a virtual cursor slot for every widget.
+            // A focus path from GeneratePathToWidgetUnchecked lacks those slots.
+            const auto Window=Slate.FindWidgetWindow(Slider->AsShared());
+            if (!Window) return Fail();
+            auto Hits=Window->GetHittestGrid().GetBubblePath(AtCentre,0.f,false,Press.GetUserIndex());
+            const int32 MenuIndex=Hits.IndexOfByPredicate([this](const FWidgetAndPointer& Hit){ return Hit.Widget==Menu; });
+            if (MenuIndex<1 || Hits.Last().Widget!=Slider->AsShared()) return Fail();
+            const FWidgetPath Path(MakeArrayView(Hits));
             const TSet<FKey> NoButtons;
             const FPointerEvent Release(0,AtCentre,AtCentre,NoButtons,EKeys::LeftMouseButton,0.f,FModifierKeysState());
             const bool Captured=Slate.RoutePointerDownEvent(Path,Press).IsEventHandled() && Slider->HasMouseCapture();
@@ -1476,8 +1484,9 @@ bool AWayfinderHUD::ReviewStep(float)
             const FPointerEvent BackPress(0,AtCentre,AtCentre,RightButtons,EKeys::RightMouseButton,0.f,FModifierKeysState());
             if (!Slate.RoutePointerDownEvent(Path,BackPress).IsEventHandled() ||
                 !Focused(EFieldPage::Confirm,TEXT("Cancel"))) return Fail();
-            FWidgetPath Dialog;
-            if (!Slate.GeneratePathToWidgetUnchecked(Menu.ToSharedRef(),Dialog)) return Fail();
+            // The dialog has replaced the slider subtree before the next paint.
+            // Release on the still-mounted menu and its hit-tested ancestors.
+            const FWidgetPath Dialog(MakeArrayView(Hits.GetData(),MenuIndex+1));
             const FPointerEvent BackRelease(0,AtCentre,AtCentre,NoButtons,EKeys::RightMouseButton,0.f,FModifierKeysState());
             Slate.RoutePointerUpEvent(Dialog,BackRelease);
             Key(EKeys::Escape);
