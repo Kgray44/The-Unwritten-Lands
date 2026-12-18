@@ -31,7 +31,7 @@ void SWayfinderMenu::OptionsPage()
         const int32 Volume = Session->Preferences->Options.Master;
         Add(TEXT("Audio"), [Open]{ Open(EFieldPage::Audio); }, Volume < 0 ? TEXT("Game mix") : FString::Printf(TEXT("%d%%"),Volume));
         if (Game) Rows.Last().Hint=Session->PC->GetWorld()->GetAudioDevice()
-            ? TEXT("Balance wind, surf, rainfall and footsteps against the master volume.")
+            ? TEXT("Adjust wind, rain and footsteps. Surf and streams share one volume control.")
             : TEXT("No audio device is available for this session.");
         if (Device)
         {
