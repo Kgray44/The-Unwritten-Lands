@@ -16,11 +16,12 @@ import time
 
 
 PREFIX = "GENESIS_TURN "
+PATH_PREFIX = "GENESIS_TURN_PATH "
 MAP = "/Game/UnwrittenLands/Worlds/Maps/L_Windward"
 RECIPE = (1166, 7, 512, 84)
 OPTIONAL = {"-nosplash", "-nosound", "-nolivecoding", "-nop4", "-norestoreopenassets",
             "-nosourcecontrol", "-noautorecompile", "-nothrottling", "-discoverykeys",
-            "-turnlegacy5", "-turnlens", "-nopause", "-stdout", "-fullstdoutlogoutput"}
+            "-turnlegacy5", "-turnlens", "-turntrack", "-nopause", "-stdout", "-fullstdoutlogoutput"}
 FLAGS = ("-unattended", "-renderoffscreen", "-waymarktest", "-turnsurvey",
          "-deterministic", "-benchmark", "-fps=60", "-meadowaudit")
 LEG, TOTAL = 360, 1440
@@ -76,7 +77,8 @@ def settings(command, script=None):
     # remap of W or LeftShift. DiscoveryAudit gives PIE a fresh key folder.
     require("-discoverykeys" in seen or "-turnlegacy5" in seen, "binding-profile")
     require(not {"-turnlegacy5", "-turnlens"} <= seen, "legacy-lens")
-    return (5 if "-turnlegacy5" in seen else RECIPE[1]), "-turnlens" in seen
+    require("-turntrack" not in seen or "-turnlens" in seen, "track-needs-lens")
+    return (5 if "-turnlegacy5" in seen else RECIPE[1]), "-turnlens" in seen, "-turntrack" in seen
 
 
 def profile(command, script=None):
@@ -320,6 +322,7 @@ class LensSurvey:
                                       arrived=pair(current.keys()-self.pending.keys())))
                 self.pending = None
         self.costs.append(time.perf_counter_ns()-start)
+        return view
 
     def report(self):
         require(len(self.costs) == TOTAL+1 and len(self.cuts) == TOTAL//LEG-1
@@ -328,6 +331,60 @@ class LensSurvey:
         return dict(width=width, height=height, pad_cm=pad, **self.counts, cuts=self.cuts,
                     total_ns=sum(self.costs), max_ns=max(self.costs),
                     p95_ns=sorted(self.costs)[math.ceil(.95*len(self.costs))-1])
+
+
+class RouteTrack:
+    """Optional local eye and populated-key deltas for post-run replay.
+
+    Keep the log out of the measured walk. Only emit after both keys lift.
+    Bound retained ASCII and reject a replacement the set trace cannot show.
+    """
+    def __init__(self):
+        self.previous = set()
+        self.rows = []
+        self.size = 0
+
+    def append(self, tick, view, transform, keys):
+        q = transform.rotation
+        require(xyz(transform.scale3d) == (1.,1.,1.) and xyz(q) == (0.,0.,0.) and abs(q.w) == 1.,
+                "route-axes")
+        x = view.eye[0]-transform.translation.x
+        y = view.eye[1]-transform.translation.y
+        require(tick == len(self.rows) <= TOTAL and max(abs(x), abs(y)) <= 20000., "route-eye")
+
+        def code(key):
+            i, j = key
+            require(max(abs(i), abs(j)) <= 50, "route-tile")
+            return 1+(i+50)*101+(j+50)
+
+        added = keys-self.previous
+        require(not tick or len(added) <= 4, "route-burst")
+        changes = sorted([-code(k) for k in self.previous-keys]+[code(k) for k in added])
+        row = [tick, round(x,2), round(y,2), round(math.remainder(view.yaw,360.),5), changes]
+        encoded = json.dumps(row, separators=(",",":"), allow_nan=False)
+        self.size += len(encoded)+1
+        require(len(encoded) <= 1600 and self.size <= 192*1024, "route-limit")
+        self.rows.append(encoded)
+        self.previous = keys  # the census replaces its set on every call
+
+    def chunks(self):
+        output = []
+        pending = []
+        size = 0
+        for row in self.rows:
+            if size+len(row)+1 > 1700:
+                output.append("["+",".join(pending)+"]")
+                pending, size = [], 0
+            pending.append(row)
+            size += len(row)+1
+        if pending:
+            output.append("["+",".join(pending)+"]")
+        require(0 < len(output) <= 256, "route-chunks")
+        return output
+
+
+def path_digest(chunks):
+    return hashlib.sha256("\n".join(chunks).encode("ascii")).hexdigest()
 
 
 class Walk:
@@ -392,7 +449,7 @@ def run():
     signal = signal_path(os.environ, ROOT)
     command = u.SystemLibrary.get_command_line()
 
-    version, measure = settings(command, __file__)
+    version, measure, track = settings(command, __file__)
     source = source_token(__file__)
     token = None
 
@@ -428,6 +485,7 @@ def run():
 
     census = Census()
     observer = LensSurvey() if measure else None
+    route = RouteTrack() if track else None
     deadline = time.monotonic()+120
     check_at = 0.
     ending = result = walk = world = pawn = pc = island = identity = last = None
@@ -537,9 +595,10 @@ def run():
             # Both Surface and the grass HISM attach to Land, the actor root.
             require(grass and len(terrain) == 1 and terrain[0].get_owner() == island
                     and terrain[0].get_attach_parent() == island.root_component, "terrain")
+            transform = island.get_actor_transform()
             stamp = (read("world_id").export_text(), read("authored_revision"), terrain[0].get_path_name(),
                      grass.get_path_name(), read("grass_cover"), read("meadow_range"), read("follow_grass_slope"),
-                     read("grass_wind_clearance"), island.get_actor_transform().export_text())
+                     read("grass_wind_clearance"), transform.export_text())
             require(identity is None or identity == stamp, "rebuild")
             identity = stamp
             down = tuple(pc.is_input_key_down(k) for k in keys)
@@ -550,6 +609,9 @@ def run():
                 require(1 <= round(elapsed) <= 6 and abs(elapsed-round(elapsed)) < .02, "release-timeout")
                 if any(down) or state.sprinting:
                     return
+                if track:
+                    for chunk in route.chunks():
+                        u.log(PATH_PREFIX+chunk)
                 emit("RELEASE", dict(ticks=round(elapsed), w=False, shift=False, sprint=False))
                 return stop("PASS")
             pos = pawn.get_actor_location()
@@ -560,7 +622,10 @@ def run():
             if walk is not None or measure:
                 lens = gs.get_player_camera_manager(world, 0)
             if measure:
-                observer.observe(u, pc, lens, stock_pad(grass, read), census.samples-1, boxes)
+                view = observer.observe(u, pc, lens, stock_pad(grass, read), census.samples-1, boxes)
+                if track:
+                    require(census.replaced == 0, "route-replaced")
+                    route.append(census.samples-1, view, transform, census.live_keys)
             if walk is None:
                 require(grounded and not any(down) and not state.sprinting, "spawn-ground")
                 walk = Walk(now, local.x, local.y)
@@ -589,6 +654,8 @@ def run():
                     report = census.report()
                     if measure:
                         report["lens"] = observer.report()
+                    if track:
+                        report["path_sha256"] = path_digest(route.chunks())
                     emit("RESULT", report)
                     release()
                     releasing = True

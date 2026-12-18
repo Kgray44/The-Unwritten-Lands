@@ -78,12 +78,51 @@ class TestTurnLens(unittest.TestCase):
                                             revealed=[1,3], arrived=[1,2])])
 
     def test_opt_in_only(self):
-        self.assertEqual(T.settings(CMD+" -TurnLens"), (7, True))
-        self.assertEqual(T.settings(CMD.replace("TurnSurvey.py", " -TurnLens /TurnSurvey.py")), (7, False))
+        self.assertEqual(T.settings(CMD+" -TurnLens"), (7, True, False))
+        self.assertEqual(T.settings(CMD.replace("TurnSurvey.py", " -TurnLens /TurnSurvey.py")), (7, False, False))
+        self.assertEqual(T.settings(CMD+" -TurnTrack -TurnLens"), (7, True, True))
+        with self.assertRaises(T.SurveyError):
+            T.settings(CMD+" -TurnTrack")
         with self.assertRaises(T.SurveyError):
             T.settings(CMD+" -TurnLegacy5 -TurnLens")
         with self.assertRaises(T.SurveyError):
             T.settings(CMD+" -TurnLens -turnlens")
+
+    def test_path_requires_origin_and_stable_axes(self):
+        trace = T.RouteTrack()
+        pose = Obj(translation=point(10,5), scale3d=point(1,1,1), rotation=Obj(x=0,y=0,z=0,w=1))
+        view = Obj(eye=(60.,40.,5.), yaw=360)
+        trace.append(0, view, pose, {(0,0), (-1,1)})
+        trace.append(1, view, pose, {(0,0), (0,1)})
+        self.assertEqual(json.loads(trace.chunks()[0]),
+                         [[0,50,35,0,[5001,5101]], [1,50,35,0,[-5001,5102]]])
+        for bad in (point(1,1,.99), point(-1,1,1)):
+            pose.scale3d = bad
+            with self.assertRaises(T.SurveyError):
+                trace.append(2, view, pose, {(1,1)})
+        pose.scale3d, pose.rotation.w = point(1,1,1), .7
+        with self.assertRaises(T.SurveyError):
+            trace.append(2, view, pose, {(1,1)})
+
+    def test_trace_is_opt_in_bounded_contiguous_and_bound_to_results(self):
+        rows = run_mock(lens_mode=True, track=True)
+        self.assertEqual(rows[-1], T.PREFIX+"PASS")
+        paths = [line for line in rows if line.startswith(T.PATH_PREFIX)]
+        self.assertTrue(1 < len(paths) <= 256)
+        self.assertTrue(max(map(len,paths)) < 1900)
+        text = log(rows, lens_mode=True, track=True)
+        with self.assertRaises(ValueError):
+            R.parse(text, DONE, REV, lens=True)
+        trials = [text.replace(" -TurnTrack",""), text.replace(paths[0],""),
+                  text.replace(paths[0],paths[1]), text.replace(paths[1],paths[0]),
+                  text.replace("path_sha256", "other"), text.replace(paths[0], paths[0]+" "),
+                  text.replace(paths[0],"").replace("GENESIS_TURN START",paths[0]+" GENESIS_TURN START")]
+        for bad in trials:
+            with self.assertRaises(ValueError):
+                R.parse(bad, DONE, REV, lens=True, track=True)
+        out = R.parse(text, DONE, REV, lens=True, track=True)
+        self.assertEqual(len(out["forecast"]["models"]), 9)
+        self.assertNotIn("path_sha256", json.dumps(out))
 
     def test_live_callback_fixture_and_log_integrity(self):
         rows = run_mock(lens_mode=True)

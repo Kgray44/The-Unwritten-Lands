@@ -22,7 +22,7 @@ class Position(Obj):
         return self
 
 
-def run_mock(sticky=False, extra_world=False, wrong_recipe=False, wrong_root=False, lens_mode=False):
+def run_mock(sticky=False, extra_world=False, wrong_recipe=False, wrong_root=False, lens_mode=False, track=False):
     """Run the actual Slate callback across all four legs using one fake PIE world."""
     records, pressed = [], set()
     f = Obj(i=0, pitch=0, yaw=0, playing=False, alive=False)
@@ -96,11 +96,16 @@ def run_mock(sticky=False, extra_world=False, wrong_recipe=False, wrong_root=Fal
     if lens_mode:
         def screen(_, p, relative):
             sign = 1 if f.yaw == 0 else -1
-            return point(500+500*p.y/(p.x+325.), 400-sign*500*p.z/(p.x+325.))
+            depth = p.x-lens.get_camera_location().x
+            return point(500+500*p.y/depth, 400-sign*500*p.z/depth)
         pc.get_viewport_size = lambda: (1000,800)
         u.Vector = point
         gs.project_world_to_screen = screen
-        u.SystemLibrary.get_command_line = lambda: CMD+" -TurnLens"
+        u.SystemLibrary.get_command_line = lambda: CMD+" -TurnLens"+(" -TurnTrack" if track else "")
+        if track:
+            lens.get_camera_location = lambda: point(pos.x+(-325. if f.yaw == 0 else 325.))
+            island.get_actor_transform = lambda: Obj(export_text=lambda: "pose", translation=point(),
+                                                     rotation=Obj(x=0., y=0., z=0., w=1.), scale3d=point(1,1,1))
         root_path = "/Game/UnwrittenLands/Environment/"
         grass.get_path_name = lambda: root_path+"SM_Marram.SM_Marram"
         props.update(grass_wind_clearance=43., grass_override=Obj(
@@ -127,9 +132,9 @@ def run_mock(sticky=False, extra_world=False, wrong_recipe=False, wrong_root=Fal
     return records
 
 
-def log(rows, lens_mode=False):
+def log(rows, lens_mode=False, track=False):
     return "\n".join([
-        "LogInit: Command Line: "+CMD+(" -TurnLens" if lens_mode else ""),
+        "LogInit: Command Line: "+CMD+(" -TurnLens" if lens_mode else "")+(" -TurnTrack" if track else ""),
         "LogPlayLevel: Creating play world package: "+R.PIE,
         "LogWorld: Bringing World "+R.PIE,
         PREFIX+"LogTemp: Display: GENESIS_ISLAND digest=84a44bd3 vertices=66049 sample_ms=10",
