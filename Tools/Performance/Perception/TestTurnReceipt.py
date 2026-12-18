@@ -167,6 +167,7 @@ class TestReceipt(unittest.TestCase):
     def test_scenario_integrity(self):
         for old, new in (("84a44bd3", "84252641"), (R.PIE, "other"), ("LogPython:", "LogTemp:"),
                          ("-MeadowAudit", "-MeadowAudit -CoastShots"), ("LogExit: Exiting.", "GENESIS_REVIEW YIELD"),
+                         (" -DiscoveryKeys", ""),
                          ("Log file closed,", "open"), ("GENESIS_TURN PASS", "GENESIS_TURN FAIL"),
                          ('"version": 7', '"version": 6'), ('"leg": 2', '"leg": 3'), ('"shift": false', '"shift": true'),
                          ('"fov": 90.0', '"fov": NaN'), ('"unknown_bounds": 0', '"unknown_bounds": 77777777'),

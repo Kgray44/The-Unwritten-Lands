@@ -72,6 +72,9 @@ def profile(command, script=None):
                     and 1 <= int(value) <= 65535, "unexpected-argument")
     require(command.count('"') % 2 == 0 and "-executepythonscript" in seen
             and all(flag.split("=")[0] in seen for flag in FLAGS), "missing-flag")
+    # An unattended standalone v7 run must not inherit an old BindingTest
+    # remap of W or LeftShift. DiscoveryAudit gives PIE a fresh key folder.
+    require("-discoverykeys" in seen or "-turnlegacy5" in seen, "binding-profile")
     return 5 if "-turnlegacy5" in seen else RECIPE[1]
 
 
