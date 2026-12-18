@@ -8,6 +8,8 @@ from GenesisPlayer import player_launched
 
 args = set(u.SystemLibrary.get_command_line().split())
 assert {"-ExplorerCourse", "-GazeProbe", "-GazeSteps", "-FreeGaze", "-WaymarkTest", "-unattended",
+        "-Embodiment", "-ExplorerStride", "-ExplorerOutfit", "-ExplorerBody", "-ExplorerWelt",
+        "-ExplorerRidge", "-ExplorerFullHair", "-ExplorerExpression", "-ExplorerHeels",
         "-RenderOffscreen", "-benchmark", "-fps=60", "-SprintStop"} <= args
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
@@ -59,6 +61,11 @@ def tick(dt):
         if walker is None:
             assert level.is_in_play_in_editor() and world!=source_world and gs.get_game_mode(world)
             assert pc and len(gs.get_all_actors_of_class(world,u.Character))==1
+            # The isolated course bypasses the ordinary island installer.
+            # A template-only run cannot exercise the fitted first-person view.
+            for cls in (u.ExplorerGear, u.ExplorerWardrobe, u.ExplorerMotion):
+                assert pawn.get_component_by_class(cls), cls
+            u.log("GENESIS_SPRINT_FITTED gear wardrobe motion")
             walls = [a for a in gs.get_all_actors_of_class(world,u.StaticMeshActor)
                      if (a.get_actor_location()-u.Vector(-160.,18000.,16150.)).length()<.1]
             assert len(walls)==1
