@@ -32,8 +32,9 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
 #endif
     if (!Course.Count) return;
     float AuthoredDrift=1.f;
-    const bool Rapids=Recipe.Version==7 &&
-        CreekMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Drift")),AuthoredDrift)
+    const bool HasDrift=CreekMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Drift")),AuthoredDrift);
+    // Hydrology must agree across peers even with a different material.
+    const bool Rapids=Recipe.Version==7
 #if !UE_BUILD_SHIPPING
         && !(GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("CalmCreek")))
 #endif
@@ -101,7 +102,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
             UE_LOG(LogTemp,Display,TEXT("GENESIS_ROCK_FLOW candidates=%d rate=%.5f"),Obstacles.Num(),Budget.Rate);
 #if !UE_BUILD_SHIPPING
             UE_LOG(LogTemp,Display,TEXT("GENESIS_RAPIDS active=%d unit=%.4f drift=%.4f"),
-                int(Rapids),Budget.VelocityUnit,AuthoredDrift);
+                int(Rapids),Budget.VelocityUnit,HasDrift ? AuthoredDrift : 0.f);
             UE_LOG(LogTemp,Display,TEXT("GENESIS_BASIN area_m2=%.2f spring=%.6f mid=%.6f outlet=%.6f lateral=%.6f"),
                 Budget.AreaM2,Budget.Spring,Budget.Target(.5*Budget.End),Budget.Rate,Budget.Rate-Budget.Spring);
             const double FitMs=(FPlatformTime::Seconds()-Fitted)*1000.;
@@ -426,7 +427,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         if (GetWorld()->IsGameWorld())
         {
             StreamWater=Flow->CreateDynamicMaterialInstance(0);
-            if (StreamWater && Budget.VelocityUnit!=1.)
+            if (StreamWater && HasDrift && Budget.VelocityUnit!=1.)
                 StreamWater->SetScalarParameterValue(TEXT("Drift"),float(AuthoredDrift*Budget.VelocityUnit));
             if (StreamWater && Outflow.Rate>0.)
             {

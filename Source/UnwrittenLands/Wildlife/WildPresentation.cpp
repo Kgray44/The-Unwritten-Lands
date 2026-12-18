@@ -145,6 +145,8 @@ void ALivingWilds::Draw(double Now)
         Patch.Key=S.Key;
         double Distance=1.e10;
         FVector Interest=Type==Rabbit ? S.RabbitPoint(Now) : S.Origin;
+        if (Type==Thrush && S.FlightTime>0.f)
+            Interest=Motion(*Island,S,0,Now,1.,0.,Wind).Position;
         // Use the travelling flock for close/distant update cadence.
         // A central bird is within the group's draw and hearing margin.
         if (Type==Gull)
