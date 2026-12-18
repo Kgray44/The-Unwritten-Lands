@@ -1607,7 +1607,35 @@ bool AWayfinderHUD::ReviewStep(float)
             EFieldPage::Weather, EFieldPage::Faces, EFieldPage::Inspect, EFieldPage::Journal, EFieldPage::Notes,
             EFieldPage::Write, EFieldPage::Together, EFieldPage::Lens, EFieldPage::Look, EFieldPage::Graphics};
         const int32 Index = ReviewIndex/2;
-        if (Index == UE_ARRAY_COUNT(Pages))
+        if (Shortcuts && Index==UE_ARRAY_COUNT(Pages))
+        {
+            if (!Island || !Island->HasAuthority() || Island->GetNetMode()!=NM_Standalone) return Fail();
+            if (ReviewIndex%2) Shot(TEXT("Streams"));
+            else
+            {
+                Menu->Show(EFieldPage::Settings);
+                if (!Go(TEXT("Developer")) || !Go(TEXT("World tuning")) || !Go(TEXT("Streams & rain"))) return Fail();
+                // Read the same fields used for emission, not the display strings.
+                auto Adjust=[&](const TCHAR* Label,const float& Live,float Maximum){
+                    const float Before=Live;
+                    if (!Go(Label)) return false;
+                    if (Before>=Maximum) Key(EKeys::Left);
+                    const bool Changed=Live!=Before && Live>=0.f && Live<=Maximum;
+                    return Go(TEXT("Restore section")) && Live==Before && Changed;
+                };
+                if (!Adjust(TEXT("Creek mouth spray"),Island->MouthSpray,1.f) ||
+                    !Adjust(TEXT("Boulder spray"),Island->BoulderSpray,1.f) ||
+                    !Adjust(TEXT("Stream foam"),Island->StreamFoam,1.f) ||
+                    !Adjust(TEXT("Wading trail opacity"),Island->BootTrailOpacity,1.f) ||
+                    !Adjust(TEXT("Rain on water"),Island->RainImpactRate,120.f)) return Fail();
+                Key(EKeys::Up);
+                if (!Focused(EFieldPage::Tuning,TEXT("Rain on water"))) return Fail();
+                UE_LOG(LogTemp,Display,TEXT("WAYFINDER water controls changed=5 restored=5"));
+            }
+            ++ReviewIndex;
+            return true;
+        }
+        if (Index >= UE_ARRAY_COUNT(Pages))
         {
             UE_LOG(LogTemp, Display, TEXT("WAYFINDER PASS page sweep"));
             if (Shortcuts)

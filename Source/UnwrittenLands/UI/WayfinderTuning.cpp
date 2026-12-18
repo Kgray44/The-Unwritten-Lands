@@ -23,9 +23,10 @@ void SWayfinderMenu::Tuning()
         float AIsland::*Member;
         float Low, High, Step;
         const TCHAR* Unit;
+        const TCHAR* Help=nullptr;
     };
     static const TCHAR* Groups[] = {TEXT("Waves & spray"),TEXT("Wind front"),TEXT("Light & transitions"),
-        TEXT("Air & sound"),TEXT("Menu appearance")};
+        TEXT("Air & sound"),TEXT("Menu appearance"),TEXT("Streams & rain")};
     static const FKnob Knobs[] = {
         {0,TEXT("Swell gain"),&AIsland::SwellGain,0,2,.05f,TEXT("")},
         {0,TEXT("Choppiness"),&AIsland::Choppiness,0,1,.05f,TEXT("")},
@@ -43,13 +44,24 @@ void SWayfinderMenu::Tuning()
         {2,TEXT("Moonlight"),&AIsland::MoonLux,0,2,.01f,TEXT(" lx")},
         {2,TEXT("Profile transition"),&AIsland::TransitionSeconds,1,180,1,TEXT(" s")},
         {2,TEXT("Wind adjustment"),&AIsland::WindAdjustmentSeconds,.25f,30,.25f,TEXT(" s")},
-        {3,TEXT("Ambient sound gain"),&AIsland::Ambience,0,1,.02f,TEXT("")}
+        {3,TEXT("Ambient sound gain"),&AIsland::Ambience,0,1,.02f,TEXT("")},
+        {5,TEXT("Creek mouth spray"),&AIsland::MouthSpray,0,1,.05f,TEXT("%"),
+            TEXT("Set how often spray bursts appear where the creek reaches the sea.")},
+        {5,TEXT("Boulder spray"),&AIsland::BoulderSpray,0,1,.05f,TEXT("%"),
+            TEXT("Adjust the spray where moving water meets rocks. Spray density also affects these bursts.")},
+        {5,TEXT("Stream foam"),&AIsland::StreamFoam,0,1,.05f,TEXT("%"),
+            TEXT("Set the density of flecks carried by the current. Zero hides this layer.")},
+        {5,TEXT("Wading trail opacity"),&AIsland::BootTrailOpacity,0,1,.05f,TEXT("%"),
+            TEXT("Adjust the bubbles behind each leg while wading. The leading bubble stays visible.")},
+        {5,TEXT("Rain on water"),&AIsland::RainImpactRate,0,120,4,TEXT(" / s"),
+            TEXT("Water impacts per second in full rain. Change the weather itself under Weather controls.")}
     };
     if (TuningGroup < 0)
     {
         Detail = TEXT("Adjust this solo session. Each section can restore the values it started with. Nothing is written to your world.");
         for (int32 I=0; I<UE_ARRAY_COUNT(Groups); ++I)
             Add(Groups[I],[this,I]{ TuningGroup=I; Show(Page); });
+        Rows.Last().Hint=TEXT("Tune spray, foam, wading trails and raindrops on water for this visit.");
     }
     else
     {
@@ -58,6 +70,7 @@ void SWayfinderMenu::Tuning()
             : TuningGroup==1 ? TEXT("For ordinary wind fronts. Profiles have their own wind. Weather resumes when you return.")
             : TuningGroup==3 ? TEXT("The base wind sets strength and travel direction before storm effects. Sound gain affects the live world mix.")
             : TuningGroup==4 ? TEXT("Preview a palette on this local HUD. Reduced motion takes priority over the opening fade.")
+            : TuningGroup==5 ? TEXT("Solo visual settings. Resume play to see the effects on water.")
             : TEXT("Transition times affect the next change. Evening controls apply outside weather profiles.");
         auto Allowed = [this](AIsland* Current){
             return Current && Current->Ready && Current->GetNetMode()==NM_Standalone && Current->HasAuthority() &&
@@ -124,8 +137,8 @@ void SWayfinderMenu::Tuning()
             }
             const float Value = World->*K.Member;
             Session->TuningDefaults.FindOrAdd(K.Name,Value);
-            const FString Display = FString::SanitizeFloat(FMath::RoundToFloat(Value*100.f)/100.f) +
-                K.Unit;
+            const FString Display = K.Unit[0]==TCHAR('%') ? FString::Printf(TEXT("%d%%"),FMath::RoundToInt(Value*100.f)) :
+                FString::SanitizeFloat(FMath::RoundToFloat(Value*100.f)/100.f) + K.Unit;
             Choice(K.Name,[this,Allowed,K](int32 D){
                 AIsland* Island = Session->Island();
                 if (!Allowed(Island)) return;
@@ -133,6 +146,7 @@ void SWayfinderMenu::Tuning()
                 Current = FMath::Clamp(Current + D*K.Step,K.Low,K.High);
                 Show(Page,Focus);
             },Display);
+            if (K.Help) Rows.Last().Hint=K.Help;
         }
         Add(TEXT("Restore section"), [this,Allowed]{
             AIsland* Island = Session->Island();
