@@ -112,6 +112,62 @@ def route(world,pc,pawn,kit):
         yield 1.8
         check(0,False)
 
+    if "-FieldBloom" in args:
+        # Private local test station supplied by the landscape owner.
+        # World cm for standing X,Y and the centre of a known visible head.
+        # Only move the observer. No position scan, spawned flower or AF override.
+        import math
+        assert {"-FieldEvidence","-FreeGaze","-FieldEdges"}<=set(args)
+        assert pc.local_walk_state().solo
+        station,=[a.split("=",1)[1] for a in args if a.startswith("-FieldStation=")]
+        x,y,tx,ty,tz=map(float,station.split(","))
+        assert all(math.isfinite(v) for v in (x,y,tx,ty,tz))
+        assert 30.<math.hypot(tx-x,ty-y)<500.
+        island=gs.get_actor_of_class(world,u.Island)
+        ground=island.sample_environment(u.Vector(x,y,0.))
+        assert ground.valid and ground.floor_z>0.
+        pawn.set_actor_location(u.Vector(x,y,ground.floor_z+117.),False,True)
+        target=u.Vector(tx,ty,tz)
+        def aim(origin):
+            ray=target-origin
+            pc.set_control_rotation(u.Rotator(roll=0.,pitch=math.degrees(math.atan2(ray.z,math.hypot(ray.x,ray.y))),
+                                             yaw=math.degrees(math.atan2(ray.y,ray.x))))
+        aim(pawn.get_actor_location())
+        yield 4.
+        yield from tap("C")
+        yield .65
+        yield from tap("RightMouseButton")
+        yield 1.1
+        check(4,False)
+        manager=gs.get_player_camera_manager(world,0)
+        for _ in range(5):
+            aim(manager.get_camera_location())
+            yield .25
+        yield .65
+        expected=(manager.get_camera_location()-target).length()
+        assert 30.<=expected<=500.
+        for name in ("wide","bloom","behind","return"):
+            if name=="bloom":
+                for _ in range(15):
+                    yield from tap("MouseScrollUp")
+            elif name=="behind":
+                yield from tap("X")
+            elif name=="return":
+                yield from tap("F")
+            yield .8
+            depth=kit.field_focus_distance_cm()
+            assert abs(depth-expected*(1.4 if name=="behind" else 1.))<2.
+            u.log(f"FIELD_STEM {name} expectedCm={expected:.4f}")
+            yield from evidence()
+            yield from shot()
+        assert kit.verified_prints==4
+        yield from tap("C")
+        yield 1.
+        check(0,False)
+        restored("bloom")
+        yield from walk()
+        u.log("FIELD_STEM PASS")
+        return
     if "-FieldFine" in args:
         assert {"-FieldEdges","-FieldEvidence","-FreeGaze"}<=set(args)
         assert pc.local_walk_state().solo

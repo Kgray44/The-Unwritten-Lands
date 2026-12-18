@@ -1,9 +1,35 @@
 #pragma once
 #include <cmath>
+#include <concepts>
 #include <algorithm>
 
 namespace FieldKit
 {
+// A landscape may supply the axial depth of a visible flower head.
+// Do not query placement lists or move the physics hit behind an occluder.
+// Earlier landscapes have no accessor and require no subsystem lookup.
+template<class Stand,class Vector>
+constexpr bool HasBloomDepth=requires(const Stand& Site,const Vector& Eye,const Vector& Ray,
+                                      double Limit,double& Depth)
+{
+    { Site.BloomDepth(Eye,Ray,Limit,Depth) } -> std::same_as<bool>;
+};
+
+template<class Stand,class Vector>
+double FocusBloom(const Stand* Site,const Vector& Eye,const Vector& Ray,double Surface)
+{
+    if constexpr (HasBloomDepth<Stand,Vector>)
+    {
+        if (Site && Surface>30. && std::isfinite(Surface))
+        {
+            double Depth=0.;
+            if (Site->BloomDepth(Eye,Ray,std::min(Surface,501.),Depth) &&
+                Depth>=30. && Depth<=500. && Depth<Surface) return Depth;
+        }
+    }
+    return Surface;
+}
+
 // Preserve the last measured focus through a short obstruction. A miss
 // cannot extend the deadline. A late frame cannot revive an expired hold.
 struct SubjectWindow

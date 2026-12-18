@@ -1,5 +1,8 @@
 #include "FieldCamera.h"
 #include "FieldSubject.h"
+#if __has_include("../Landscape/LivingLandscape.h")
+#include "../Landscape/LivingLandscape.h"
+#endif
 #if __has_include("../Wildlife/LivingWilds.h")
 #include "../Wildlife/LivingWilds.h"
 #endif
@@ -383,7 +386,20 @@ double UFieldCamera::CentreSurface(AHorizonController& PC) const
         ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FieldFocus),true,GetOwner()));
     if (Blocked && (Hit.bStartPenetrating || Hit.Distance<30.)) return 0.;
     // Other explorers and their cameras have no visibility collision.
-    return PortraitDepth(PC,Ray,Blocked ? double(Hit.Distance) : 1000001.);
+    const double Surface=PortraitDepth(PC,Ray,Blocked ? double(Hit.Distance) : 1000001.);
+#if __has_include("../Landscape/LivingLandscape.h")
+    if constexpr (FieldKit::HasBloomDepth<ULivingLandscape,FVector>)
+    {
+        const auto* Stand=GetWorld()->GetSubsystem<ULivingLandscape>();
+        const double Depth=FieldKit::FocusBloom(Stand,View.Location,Ray,Surface);
+#if WITH_EDITOR
+        if (Depth<Surface && FParse::Param(FCommandLine::Get(),TEXT("FieldBloom")))
+            UE_LOG(LogTemp,Display,TEXT("FIELD_BLOOM cm=%.4f surface=%.4f manual=%d"),Depth,Surface,int(ManualFocus));
+#endif
+        return Depth;
+    }
+#endif
+    return Surface;
 }
 
 FieldKit::Optics::Correction UFieldCamera::RingAssist(AHorizonController& PC,double Now)

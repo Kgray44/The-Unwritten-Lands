@@ -8,6 +8,46 @@
 int main()
 {
     using namespace FieldKit;
+    {
+        struct Direction { double X,Y,Z; };
+        struct Old {};
+        struct New
+        {
+            mutable int Calls=0;
+            mutable double Max=0.;
+            bool Available=true;
+            double Head=0.;
+            bool BloomDepth(const Direction& Eye,const Direction& Ray,double Limit,double& Depth) const
+            {
+                assert(Eye.Z==150. && Ray.X==1.);
+                ++Calls;
+                Max=Limit;
+                Depth=Head;
+                return Available;
+            }
+        };
+        static_assert(!HasBloomDepth<Old,Direction> && HasBloomDepth<New,Direction>);
+        const Direction Eye{0.,0.,150.},Ray{1.,0.,0.};
+        const Old Plain;
+        New Flowers;
+        assert(FocusBloom(&Plain,Eye,Ray,167.)==167.);
+        assert(FocusBloom(static_cast<const New*>(nullptr),Eye,Ray,154.)==154.);
+        auto Point=[&](double Head,double Scene)
+        {
+            Flowers.Head=Head;
+            return FocusBloom(&Flowers,Eye,Ray,Scene);
+        };
+        assert(Point(38.,0.)==0. && Point(30.,30.)==30. && Flowers.Calls==0);
+        assert(Point(30.,60.)==30. && Flowers.Max==60.);
+        assert(Point(500.,1000001.)==500. && Flowers.Max==501.);
+        assert(Point(500.01,20000.)==20000.);
+        assert(Point(205.,193.)==193. && Flowers.Max==193.);
+        assert(Point(45.,45.)==45. && Point(29.99,45.)==45.);
+        assert(Point(std::numeric_limits<double>::quiet_NaN(),80.)==80.);
+        assert(Point(174.,249.)==174.);
+        Flowers.Available=false;
+        assert(Point(174.,249.)==249.);
+    }
     for (int Hz : {15,30,60,90,120,240})
     {
         using Step=RingMeter::Step;
