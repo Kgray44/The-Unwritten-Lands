@@ -1,0 +1,38 @@
+"""Offline rejection cases for the seven-photo regression. No editor or PNG writes."""
+from pathlib import Path
+from unittest.mock import patch
+import contextlib
+import io
+import unittest
+import CheckFieldClarity as clarity
+
+
+class TestClarity(unittest.TestCase):
+    def test_signals(self):
+        source = "FIELD_CLARITY PASS\nFIELD_RESTORED finder\n"
+        for stage in ("front","side","eye"):
+            for side in "lr":
+                source+=f"FIELD_GLASS {stage} hand={side} gapCm=2.45\n"
+        for mm,cm in zip((24,29,99,99,99,99,24),(2500,560,400,12000,300,12100,2500)):
+            source+=f"FIELD_LENS mm={mm} horizontal=35.0 focusCm={cm}\nFIELD_HIST pixels=100 saturated=0 peak=20\n"
+        def run(log,detail=.04):
+            rows = [(Path(str(i)),None,None) for i in range(7)]
+            with patch.object(clarity,"evidence",return_value=rows), \
+                 patch.object(clarity,"check",return_value=rows), \
+                 patch.object(clarity,"stats",return_value=(100,0,20)), \
+                 patch.object(clarity,"measure",side_effect=[(None,None,n) for n in (.03,.03,.01,detail,.03,.04,.05)]), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                clarity.inspect(log,Path.cwd())
+        run(source)
+        with self.assertRaises(AssertionError):
+            run(source,.011)
+        for old,new in (("2.45","0.0"),("hand=l","hand=r"),("=400\n","=220\n"),
+                        ("=12000\n","=402\n"),("=300\n","=12000\n"),("=12100\n","=300\n"),
+                        ("mm=99 ","mm=100 "),("peak=20","peak=22"),("CLARITY PASS","CLARITY FAIL")):
+            self.assertIn(old,source)
+            with self.assertRaises(AssertionError):
+                run(source.replace(old,new,1))
+
+
+if __name__=="__main__":
+    unittest.main()

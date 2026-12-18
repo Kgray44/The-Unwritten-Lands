@@ -41,6 +41,26 @@ def route(world,pc,pawn,kit):
         state = pc.local_walk_state()
         u.log(f"FIELD_CHECK phase={kit.camera_phase()} first={state.first_person} prints={kit.verified_prints}")
         assert kit.camera_phase()==phase and state.first_person==first and state.ready
+    def grip(stage):
+        if "-FieldGripAudit" not in args:
+            return
+        prop = kit.prop.get_world_transform()
+        settings = kit.get_editor_property("definition")
+        def local(bone):
+            return prop.inverse_transform_location(pawn.mesh.get_socket_location(bone))
+        left = (local("hand_l")-settings.get_editor_property("left_grip")).length()
+        right = (local("hand_r")-settings.get_editor_property("right_grip")).length()
+        # Distances to authored landmarks in FieldInstrument.py. These last
+        # two are bone proxies only, not skin collision or fingertip contact.
+        button = (local("index_03_r")-settings.get_editor_property("shutter_cm")).length()
+        if stage in ("held","eye"):
+            joints = [local(f"index_0{i}_r") for i in range(1,4)]
+            u.log(f"FIELD_INDEX {stage} root={joints[0]} middle={joints[1]} end={joints[2]}")
+        glass = u.Vector(-2.96,-.64,4.08)
+        nearest = min((local(f"{finger}_0{joint}_{side}")-glass).length()
+                      for side in ("l","r") for finger in ("index","middle","ring","pinky","thumb")
+                      for joint in (1,2,3))
+        u.log(f"FIELD_FIT {stage} Lcm={left:.2f} Rcm={right:.2f} indexButtonCm={button:.2f} nearestGlassCm={nearest:.2f}")
     def walk():
         before = pawn.get_actor_location()
         key("W",True)
@@ -64,6 +84,214 @@ def route(world,pc,pawn,kit):
             yield .3
     yield .55
     check(0,False)
+    normal = gs.get_player_camera_manager(world,0).get_fov_angle()
+    assert abs(normal-90.)<.25
+    def restored(label):
+        actual = gs.get_player_camera_manager(world,0).get_fov_angle()
+        u.log(f"FIELD_RESTORED {label} initial={normal:.2f} actual={actual:.2f}")
+        assert abs(actual-normal)<.25
+    def dry_shore(island):
+        check(0,False)
+        # Only move the PIE pawn while stowed. Use the actual dry shore.
+        def coast_height(x):
+            ground = island.sample_environment(u.Vector(x,0,0))
+            assert ground.valid
+            return ground.floor_z
+        lo,hi = 4800.,17200.
+        assert coast_height(lo)>0. and coast_height(hi)<0.
+        for _ in range(16):
+            mid = (lo+hi)*.5
+            if coast_height(mid)>0.:
+                lo = mid
+            else:
+                hi = mid
+        start = lo-550.
+        assert coast_height(start)>0.
+        pawn.set_actor_location(u.Vector(start,0,coast_height(start)+117.),False,True)
+        pc.set_control_rotation(u.Rotator(roll=0,pitch=0,yaw=0))
+        yield 1.8
+        check(0,False)
+
+    if "-FieldClarity" in args:
+        coast = "-FieldCoast" in args
+        if coast:
+            assert pc.local_walk_state().solo
+            yield from dry_shore(gs.get_actor_of_class(world,u.Island))
+            u.log("FIELD_COAST dry beach")
+        bearing = -95 if coast else 0
+        assert {"-FieldEdges","-FieldEvidence","-FreeGaze","-FieldGripAudit"}<=set(args)
+        assert pc.local_walk_state().solo
+        def aim(pitch,yaw):
+            pc.set_control_rotation(u.Rotator(roll=0,pitch=pitch,yaw=yaw))
+            yield .75
+        def clearance(stage):
+            prop = kit.prop.get_world_transform()
+            # Check palm direction separately from glass clearance. A hand
+            # hanging below the camera also passes a distance test.
+            def point(bone):
+                return prop.inverse_transform_location(pawn.mesh.get_socket_location(bone))
+            base,tip=point("middle_01_l"),point("middle_03_l")
+            u.log(f"FIELD_SUPPORT {stage} base={base} tip={tip} riseCm={tip.z-base.z:.3f}")
+            assert tip.z>base.z, "The supporting fingers point down"
+            # Distance from each joint to the forward cylinder of the
+            # objective, in camera space. Does not measure skin contact.
+            for side in ("l","r"):
+                near = 100.
+                for finger in ("index","middle","ring","pinky","thumb"):
+                    for joint in (1,2,3):
+                        v = point(f"{finger}_0{joint}_{side}")
+                        radial = (v.z*v.z+(v.y+.69)**2)**.5
+                        near = min(near, (max(0.,8.-v.x)**2+max(0.,radial-2.87)**2)**.5)
+                u.log(f"FIELD_GLASS {stage} hand={side} gapCm={near:.3f}")
+        yield from evidence()
+        yield from tap("C")
+        yield .65
+        check(2,False)
+        yield from aim(-5,178)
+        grip("held")
+        clearance("front")
+        yield from evidence()
+        yield from aim(-5,-115)
+        clearance("side")
+        yield from evidence()
+        yield from aim(0,0)
+        yield from tap("RightMouseButton")
+        yield 1.
+        check(4,False)
+        clearance("eye")
+        yield from tap("Home")
+        for _ in range(6):
+            yield from tap("MouseScrollDown")
+        yield from aim(4,174) if coast else aim(29,-26)
+        yield from evidence()
+        yield from shot()
+        yield from aim(-15,163) if coast else aim(-21,0)
+        yield from tap("MouseScrollUp")
+        yield .45
+        yield from evidence()
+        yield from shot()
+        yield from tap("Z")
+        yield from aim(1 if coast else 3,bearing)
+        for _ in range(14):
+            yield from tap("MouseScrollUp")
+        yield .45
+        yield from evidence()
+        yield from shot()
+        yield from tap("F")
+        yield .65
+        yield from evidence()
+        yield from shot()
+        yield from aim(-32,bearing)
+        yield from shot()
+        yield from aim(1 if coast else 3,bearing)
+        yield from shot()
+        yield from tap("Tab")
+        yield from evidence()
+        yield from tap("Tab")
+        yield from evidence()
+        yield from tap("Tab")
+        yield from tap("RightMouseButton")
+        yield .5
+        check(2,False)
+        yield from tap("C")
+        yield .8
+        check(0,False)
+        restored("finder")
+        yield from walk()
+        yield from tap("V")
+        yield .5
+        yield from tap("C")
+        yield .5
+        yield from evidence()
+        yield from tap("RightMouseButton")
+        yield .9
+        yield from tap("Home")
+        for _ in range(6):
+            yield from tap("MouseScrollDown")
+        yield from aim(15,145)
+        check(4,True)
+        yield from evidence()
+        yield from shot()
+        yield from tap("C")
+        yield .9
+        check(0,True)
+        assert kit.verified_prints==7 and not kit.prop.is_visible()
+        yield from walk()
+        u.log("FIELD_CLARITY PASS")
+        return
+    if "-FieldCalibration" in args:
+        assert {"-FieldEvidence","-FieldEdges"}<=set(args)
+        assert "-FieldTimeStudy" not in args and "-FreeGaze" not in args and pc.local_walk_state().solo
+        yield from tap("C")
+        yield .5
+        yield from tap("RightMouseButton")
+        yield .85
+        check(4,True)
+        for index in range(6):
+            yield .9
+            yield from shot()
+            assert kit.verified_prints==index+1
+        yield from tap("C")
+        yield .88
+        check(0,False)
+        yield from walk()
+        u.log("FIELD_CALIBRATION PASS")
+        return
+    if "-FieldTimeStudy" in args:
+        import math
+        assert pc.local_walk_state().solo and "-FieldEdges" in args
+        island = gs.get_actor_of_class(world,u.Island)
+        path = island.trace_creek_course()
+        a,b = min(((a,b) for a,b in zip(path,path[1:]) if b.z>=130.),
+                  key=lambda pair:(pair[0].x+pair[1].x)**2+(pair[0].y+pair[1].y)**2)
+        mid = (a+b)*.5
+        heading = math.atan2(b.y-a.y,b.x-a.x)
+        bank = mid+u.Vector(-math.sin(heading),math.cos(heading),0.)*290.
+        sample = island.sample_environment(bank)
+        assert sample.valid and island.sample_environment(mid).water.is_creek
+        pawn.set_actor_location(u.Vector(bank.x,bank.y,sample.floor_z+117.),False,True)
+        pc.set_control_rotation(u.Rotator(roll=0,pitch=-37.,yaw=math.degrees(heading)-47.))
+        yield 1.5
+        yield from tap("V")
+        yield from tap("C")
+        yield .5
+        yield from tap("RightMouseButton")
+        yield 1.
+        check(4,True)
+        yield from tap("F")
+        yield 1.
+        def expose():
+            key("RightShift",True)
+            yield .12
+            yield from tap("LeftMouseButton")
+            key("RightShift",False)
+            check(6,True)
+        yield from expose()
+        yield .45
+        yield from tap("BackSpace")
+        yield .5
+        check(2,True)
+        assert kit.verified_prints==0
+        yield from tap("RightMouseButton")
+        yield 1.
+        yield from shot()
+        yield .75
+        start_world = gs.get_time_seconds(world)
+        yield from expose()
+        until = time.monotonic()+19.
+        while kit.camera_phase()==6 and time.monotonic()<until:
+            yield .1
+        check(4,True)
+        elapsed = gs.get_time_seconds(world)-start_world
+        assert elapsed>=10. and kit.verified_prints==2
+        yield .75
+        yield from shot()
+        yield from tap("C")
+        yield .8
+        check(0,True)
+        assert kit.verified_prints==3
+        u.log(f"FIELD_CREEK PASS elapsedWorld={elapsed:.3f}")
+        return
     if "-FieldFailure" in args:
         definition = kit.get_editor_property("definition")
         original = definition.get_editor_property("instrument")
@@ -76,7 +304,7 @@ def route(world,pc,pawn,kit):
         finally:
             definition.set_editor_property("instrument",original)
         # Exercise a transient definition remap without saving a profile.
-        equip = definition.get_editor_property("equip")
+        equip = definition.get_editor_property("equip").copy()
         try:
             definition.set_editor_property("equip",definition.get_editor_property("focus"))
             yield from tap("C")
@@ -86,6 +314,7 @@ def route(world,pc,pawn,kit):
             check(2,False)
         finally:
             definition.set_editor_property("equip",equip)
+            assert definition.get_editor_property("equip")!=definition.get_editor_property("focus")
         yield from tap("RightMouseButton")
         kit.interrupt()
         kit.interrupt()
@@ -110,13 +339,33 @@ def route(world,pc,pawn,kit):
         for side in ("l","r"):
             delta = (pawn.mesh.get_socket_location("hand_"+side)-kit.prop.get_world_location()).length()
             u.log(f"FIELD_GRIP {side} wristCm={delta:.2f}")
+        grip("held")
         yield from evidence()
+        if not first and "-FieldProfile" in args:
+            assert pc.local_walk_state().solo and "-FreeGaze" in args and "-FieldEvidence" in args
+            # Existing third-person view only. Check the shutter from the right.
+            prior = pc.get_control_rotation()
+            pc.set_control_rotation(u.Rotator(roll=0,pitch=-7,yaw=-112))
+            yield .85
+            check(2,False)
+            u.log("FIELD_PROFILE right")
+            yield from evidence()
+            pc.set_control_rotation(prior)
+            yield .85
+            check(2,False)
         key("RightMouseButton",True)
-        yield .46
+        if "-FieldGripAudit" in args:
+            for _ in range(6):
+                yield .05
+                grip("raise")
+            yield .16
+        else:
+            yield .46
         u.log(f"FIELD_HELD inspect phase={kit.camera_phase()} fov={gs.get_player_camera_manager(world,0).get_fov_angle():.2f}")
         key("RightMouseButton",False)
         yield .54
         check(4,first if "-FreeGaze" in args else True)
+        grip("eye")
         assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-39.598)<.1
         if first:
             pc.set_control_rotation(u.Rotator(roll=0,pitch=-17,yaw=0))
@@ -127,8 +376,13 @@ def route(world,pc,pawn,kit):
             yield from tap("M")
             assert bool(kit.silent_shutter)!=first
         yield from tap("Insert")
+        if first and "-FieldHistogram" in args:
+            yield from tap("I")
+            yield .4
         yield from evidence()
         yield from shot()
+        if first and "-FieldHistogram" in args:
+            yield from tap("I")
         if first:
             pc.set_control_rotation(u.Rotator(roll=0,pitch=0,yaw=0))
             yield .2
@@ -164,6 +418,186 @@ def route(world,pc,pawn,kit):
     check(0,False)
     assert kit.verified_prints==2 and not gs.is_game_paused(world)
 
+    if "-FieldSurvey" in args:
+        assert {"-FieldEdges","-FieldEvidence","-FaceControls","-FreeGaze"}<=set(args)
+        assert pc.local_walk_state().solo and "-FieldFaces" not in args
+        island = gs.get_actor_of_class(world,u.Island)
+        island.set_editor_property("transition_seconds",1.5)
+        def frame(label,pitch,yaw):
+            pc.set_control_rotation(u.Rotator(roll=0,pitch=pitch,yaw=yaw))
+            yield .9
+            u.log(f"FIELD_SUBJECT {label}")
+            yield from shot()
+        def weather(name,index):
+            yield from tap(name)
+            yield 3.2
+            climate = island.climate_at(gs.get_time_seconds(world))
+            face = island.get_editor_property("faces")[index]
+            for field in ("rain","moon","light","swell"):
+                assert abs(climate.get_editor_property(field)-face.get_editor_property(field))<.001
+        yield from tap("C")
+        yield .5
+        yield from tap("RightMouseButton")
+        yield .8
+        check(4,False)
+        yield from tap("Home")
+        for _ in range(6):
+            yield from tap("MouseScrollDown")
+        yield from frame("canopy",29.,-26.)
+        # The optional local review never changes the projection or advances the album count.
+        # Point away from the photographed canopy so a missing review
+        # cannot be mistaken for a successful on-screen preview.
+        pc.set_control_rotation(u.Rotator(roll=0,pitch=-34.,yaw=5.))
+        yield .85
+        world_start = gs.get_time_seconds(world)
+        def preview(button):
+            yield from tap(button)
+            end = time.monotonic()+4.5
+            while not kit.has_field_preview() and time.monotonic()<end:
+                yield .05
+            assert kit.has_field_preview()
+            yield .2
+        yield from preview("PageUp")
+        yield from evidence()
+        if "-FieldMarks" in args:
+            yield from preview("I")
+            yield from evidence()
+            yield from preview("I")
+            yield from evidence()
+        yield from tap("BackSpace")
+        yield .3
+        check(4,False)
+        assert kit.verified_prints==3 and gs.get_time_seconds(world)>world_start
+        assert not kit.has_field_preview()
+        yield from preview("Gamepad_RightThumbstick")
+        yield from tap("LeftMouseButton")
+        yield .65
+        check(4,False)
+        assert not kit.has_field_preview() and kit.verified_prints==3
+        assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-73.74)<.15
+        yield from tap("Home")
+        pc.set_control_rotation(u.Rotator(roll=0,pitch=-40.,yaw=-13.))
+        yield .6
+        yield from tap("F")
+        yield from frame("meadow",-40.,-13.)
+        yield from tap("C")
+        yield .9
+        check(0,False)
+        yield from dry_shore(island)
+        yield from tap("C")
+        yield .55
+        yield from tap("RightMouseButton")
+        yield 1.
+        check(4,False)
+        yield from tap("Home")
+        yield from weather("Three",2)
+        yield from frame("rain-bank",-16.,32.)
+        yield from weather("Four",3)
+        yield from frame("storm",-6.,0.)
+        for _ in range(30):
+            yield from tap("MouseScrollUp")
+        for _ in range(9):
+            yield from tap("X")
+        yield from frame("telephoto",-3.,0.)
+        assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-10.286)<.15
+        yield from tap("Home")
+        yield from weather("Five",4)
+        yield from frame("night",16.,-18.)
+        yield from preview("PageUp")
+        yield from tap("C")
+        yield .9
+        check(0,False)
+        assert not kit.has_field_preview()
+        restored("survey")
+        assert kit.verified_prints==8 and not kit.prop.is_visible()
+        u.log("FIELD_SURVEY PASS")
+        return
+    if "-FieldStorage" in args:
+        assert {"-FieldEdges","-FreeGaze"}<=set(args) and pc.local_walk_state().solo
+        before = kit.verified_prints
+        yield from tap("C")
+        yield .5
+        yield from tap("RightMouseButton")
+        yield .85
+        check(4,False)
+        key("DiskFull",True)
+        try:
+            yield from tap("LeftMouseButton")
+            yield .5
+            assert kit.verified_prints==before
+            check(4,False)
+        finally:
+            key("DiskFull",False)
+        yield from shot()
+        key("CancelReview",True)
+        yield .75
+        assert not kit.has_field_preview()
+        check(4,False)
+        yield from tap("PageUp")
+        deadline_review = time.monotonic()+4.
+        while not kit.has_field_preview() and time.monotonic()<deadline_review:
+            yield .05
+        assert kit.has_field_preview() and kit.verified_prints==before+1
+        yield from tap("BackSpace")
+        assert not kit.has_field_preview()
+        check(4,False)
+        definition = kit.get_editor_property("definition")
+        toggle = definition.get_editor_property("toggle_raise")
+        try:
+            definition.set_editor_property("toggle_raise",False)
+            key("RightMouseButton",True)
+            yield .25
+            key("RightMouseButton",False)
+            key("PageUp",True)
+            yield .6
+            key("PageUp",False)
+            check(2,False)
+            assert not kit.has_field_preview()
+        finally:
+            definition.set_editor_property("toggle_raise",toggle)
+        yield from tap("C")
+        yield .5
+        check(0,False)
+        restored("disk")
+        u.log("FIELD_STORAGE PASS simulated full disk and hold release")
+    if "-FieldFocusLoss" in args:
+        assert "-FieldEdges" in args and pc.local_walk_state().solo
+        before = kit.verified_prints
+        yield from tap("C")
+        yield .48
+        yield from tap("RightMouseButton")
+        yield .8
+        check(4,"-FreeGaze" not in args)
+        key("Background",True)
+        key("RightMouseButton",True)
+        yield .85
+        check(0,False)
+        assert not kit.prop.is_visible()
+        key("C",True)
+        key("LeftMouseButton",True)
+        yield .2
+        key("Background",False)
+        yield .85
+        check(0,False)
+        if "-FreeGaze" in args:
+            restored("held-inspect")
+        key("RightMouseButton",False)
+        # A fresh equip edge is still suppressed until the shutter is up.
+        key("C",False)
+        yield .1
+        yield from tap("C")
+        check(0,False)
+        key("LeftMouseButton",False)
+        yield .35
+        yield from tap("C")
+        yield .45
+        check(2,False)
+        yield from tap("C")
+        yield .5
+        check(0,False)
+        assert kit.verified_prints==before
+        restored("focus-loss")
+        u.log("FIELD_FOCUS PASS simulated foreground recovery")
     if "-FieldPad" in args:
         assert "-FieldEdges" in args
         before = kit.verified_prints
@@ -184,6 +618,7 @@ def route(world,pc,pawn,kit):
         yield from tap("Gamepad_DPad_Up")
         yield .4
         check(0,False)
+        restored("controller")
         u.log("FIELD_PAD PASS simulated controller")
     if "-FieldShore" in args:
         assert pc.local_walk_state().solo
@@ -209,7 +644,7 @@ def route(world,pc,pawn,kit):
         yield 1.
         check(0,False)
         before = kit.verified_prints
-        normal = gs.get_player_camera_manager(world,0).get_fov_angle()
+        restored("before-shore")
         key("RightMouseButton",True)
         yield .85
         check(0,False)
@@ -241,6 +676,7 @@ def route(world,pc,pawn,kit):
             key("W",False)
         yield .6
         check(0,False)
+        restored("shore")
         assert waded and not kit.prop.is_visible() and kit.verified_prints==before
         assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-normal)<.2
         pc.set_control_rotation(u.Rotator(roll=0,pitch=0,yaw=180))
@@ -277,8 +713,19 @@ def route(world,pc,pawn,kit):
         yield .45
         assert abs(lens()-26.991)<.1,lens()
         yield from shot()
-        for i in range(6):
+        # Start from measured centre focus. Use the nearest available
+        # manual step to the same close and moderate reference distances.
+        import math
+        target_cm = 237. if "-FieldAperture" in args and "-FieldCloseLimit" not in args else 61.7
+        start_cm = kit.field_focus_distance_cm()
+        steps = round(math.log(start_cm/target_cm,1.4))
+        assert 0<steps<=32
+        for _ in range(steps):
             yield from tap("Z")
+        assert 1/1.19<=kit.field_focus_distance_cm()/target_cm<=1.19
+        if "-FieldAperture" in args:
+            yield .5
+            yield from shot()
         key("LeftControl",True)
         yield .08
         for i in range(7):
@@ -289,7 +736,7 @@ def route(world,pc,pawn,kit):
         yield from tap("Home")
         yield .35
         yield from shot()
-        assert abs(lens()-39.598)<.1 and kit.verified_prints==8+int("-FieldPad" in args)
+        assert abs(lens()-39.598)<.1 and kit.verified_prints==8+int("-FieldPad" in args)+int("-FieldAperture" in args)
         pc.get_hud().open_field_menu()
         yield .25
         assert kit.camera_phase()==0
@@ -297,8 +744,10 @@ def route(world,pc,pawn,kit):
         pc.get_hud().close_field_menu()
         yield .45
         check(0,False)
-        assert abs(lens()-90.)<.25
+        restored("menu")
         yield from walk()
+        if "-FieldAperture" in args:
+            u.log("FIELD_APERTURE PASS extra focus-only photograph")
         u.log("FIELD_OPTICS PASS controls and file count")
 
     if "-FieldFaces" in args:
@@ -328,6 +777,9 @@ def route(world,pc,pawn,kit):
             for key_name in ("rain","wind","swell","moon","light"):
                 assert abs(sample.get_editor_property(key_name)-expected.get_editor_property(key_name))<.001
             u.log(f"FIELD_FACE {i} {sample.get_editor_property('title')}")
+            if "-FieldMeterStudy" in args:
+                # Leave time for a delayed histogram after the climate has settled.
+                yield 1.25
             yield from shot()
             assert gs.get_time_seconds(world)>now
         yield from tap("C")

@@ -9,6 +9,25 @@ namespace FieldKit
 enum class Phase : uint8_t { Stowed, Equipping, Held, Raising, Viewing, Focusing, Capturing, Lowering, Stowing };
 enum class Intent : uint8_t { Stowed, Held, Raised };
 
+// Never process replayed equipment keys on the return from another window.
+struct ForegroundGate
+{
+    enum class Decision { Process, Cancel, Ignore };
+    bool AwaitNeutral=false;
+    Decision Sample(bool Foreground,bool CommandDown)
+    {
+        if (!Foreground)
+        {
+            const bool FirstLoss=!AwaitNeutral;
+            AwaitNeutral=true;
+            return FirstLoss ? Decision::Cancel : Decision::Ignore;
+        }
+        if (!AwaitNeutral) return Decision::Process;
+        AwaitNeutral=CommandDown;
+        return Decision::Ignore;
+    }
+};
+
 // Reversals change the destination, never the current transform. The upper
 // segment cannot move until the instrument clears the chest.
 struct Mechanism
@@ -69,8 +88,14 @@ struct Mechanism
 struct Optics
 {
     static constexpr double SensorMm = 36.;
-    double Mm = 50., FStop = 4., FocusCm = 500., Bias = 0.;
+    // A 50 mm lens at f/4 with a 0.03 mm circle of confusion has
+    // a hyperfocal distance of about 21 m. Leave margin for distant sea.
+    static constexpr double LandscapeCm = 2500.;
+    double Mm = 50., FStop = 4., FocusCm = LandscapeCm, Bias = 0.;
     int Kelvin = 0;
+    // When the centre ray misses sky or open water, keep infinity blur
+    // below a 0.03 mm circle of confusion even at the longest focal length.
+    double DistantCm() const { return std::max(LandscapeCm,.125*(Mm*Mm/(FStop*.03)+Mm)); }
     double Degrees() const { return 114.59155902616465 * std::atan(SensorMm/(2.*Mm)); }
     bool Valid() const
     {

@@ -94,6 +94,8 @@ const TArray<FExplorerKey>& AHorizonController::Bindings()
             Rows.Add({EKeys::X,TEXT("Focus farther"),TEXT("Field camera")});
             Rows.Add({EKeys::Tab,TEXT("Finder guides"),TEXT("Field camera")});
             Rows.Add({EKeys::Insert,TEXT("Composition grid"),TEXT("Field camera")});
+            Rows.Add({EKeys::PageUp,TEXT("Last photograph"),TEXT("Field camera")});
+            Rows.Add({EKeys::I,TEXT("Histogram / detail"),TEXT("Field camera")});
             Rows.Add({EKeys::Home,TEXT("Reset lens"),TEXT("Field camera")});
             Rows.Add({EKeys::End,TEXT("White balance"),TEXT("Field camera")});
             Rows.Add({EKeys::M,TEXT("Shutter sound"),TEXT("Field camera")});
@@ -113,7 +115,7 @@ bool AllowedBinding(const FKey& Key)
         Key==EKeys::LeftShift || Key==EKeys::RightShift || Key==EKeys::SpaceBar ||
         (HasGazeBindings() && Key==EKeys::LeftAlt) ||
         (AHorizonController::FieldTrial() && (Key==EKeys::LeftMouseButton || Key==EKeys::Tab ||
-            Key==EKeys::Insert || Key==EKeys::Home || Key==EKeys::End)) ||
+            Key==EKeys::Insert || Key==EKeys::Home || Key==EKeys::End || Key==EKeys::PageUp)) ||
         Key==EKeys::RightMouseButton || Key==EKeys::MiddleMouseButton ||
         Key==EKeys::ThumbMouseButton || Key==EKeys::ThumbMouseButton2 ||
         Key==EKeys::Up || Key==EKeys::Down || Key==EKeys::Left || Key==EKeys::Right ||
@@ -141,12 +143,12 @@ FString AHorizonController::BindingFile() const
     // A trial swap may move an existing action onto Alt. Never save that
     // extra row to a profile read by the stock camera or older packages.
     return FPaths::ProjectSavedDir()/Folder/FString::Printf(TEXT("Keys-%d%s.ini"),
-        Local->GetLocalPlayerIndex(),FieldTrial() ? TEXT("-FieldCamera") : HasGazeBindings() ? TEXT("-FreeGaze") : TEXT(""));
+        Local->GetLocalPlayerIndex(),FieldTrial() ? TEXT("-FieldCamera2") : HasGazeBindings() ? TEXT("-FreeGaze") : TEXT(""));
 }
 
 namespace
 {
-enum class EKeySource { Current, Stock, Gaze };
+enum class EKeySource { Current, Stock, Gaze, FieldV1 };
 
 bool ReadBindings(const TArray<FString>& Lines,EKeySource Source,TMap<FKey,FKey>& Out)
 {
@@ -154,7 +156,8 @@ bool ReadBindings(const TArray<FString>& Lines,EKeySource Source,TMap<FKey,FKey>
     const auto Known=[&](FKey Key)
     {
         if (Source==EKeySource::Gaze && Key==EKeys::LeftAlt) return true;
-        const auto& Existing=Source==EKeySource::Current ? Rows : StockBindings();
+        if (Source==EKeySource::FieldV1 && (Key==EKeys::I || Key==EKeys::PageUp)) return false;
+        const auto& Existing=(Source==EKeySource::Current || Source==EKeySource::FieldV1) ? Rows : StockBindings();
         return Existing.ContainsByPredicate([&](const FExplorerKey& Row){return Row.Original==Key;});
     };
     TMap<FKey,FKey> Candidate;
@@ -190,6 +193,14 @@ void AHorizonController::LoadLocalKeys()
     FString Path=BindingFile();
     if (Path.IsEmpty()) return;
     EKeySource Source=EKeySource::Current;
+    // A swap onto I was valid before the histogram existed. Migrate only on
+    // read, then save future changes separately so 084–087 still load.
+    if (FieldTrial() && !IFileManager::Get().FileExists(*Path))
+    {
+        Path.RemoveFromEnd(TEXT("-FieldCamera2.ini"));
+        Path+=TEXT("-FieldCamera.ini");
+        Source=EKeySource::FieldV1;
+    }
     if (FieldTrial() && !IFileManager::Get().FileExists(*Path))
     {
         Path.RemoveFromEnd(TEXT("-FieldCamera.ini"));
@@ -407,6 +418,12 @@ bool FGenesisViewBindings::RunTest(const FString&)
             ReadBindings({TEXT("W=D"),TEXT("D=C"),TEXT("LeftAlt=F")},EKeySource::Gaze,Keys) &&
             Keys.Num()==5 && Mapped(EKeys::W,EKeys::C) && Mapped(EKeys::LeftAlt,EKeys::F) &&
             Mapped(EKeys::F,EKeys::LeftAlt) && Mapped(EKeys::D,EKeys::W) && Mapped(EKeys::C,EKeys::D));
+        TestTrue(TEXT("Keep the original shutter on I and move histogram to the vacated button"),
+            ReadBindings({TEXT("LeftMouseButton=I")},EKeySource::FieldV1,Keys) &&
+            Keys.Num()==2 && Mapped(EKeys::I,EKeys::LeftMouseButton) && Mapped(EKeys::LeftMouseButton,EKeys::I));
+        TestTrue(TEXT("Review and histogram swap survives reload"),
+            ReadBindings({TEXT("I=PageUp"),TEXT("PageUp=I")},EKeySource::Current,Keys) &&
+            Keys.Num()==2 && Mapped(EKeys::PageUp,EKeys::I) && Mapped(EKeys::I,EKeys::PageUp));
     }
     return true;
 }

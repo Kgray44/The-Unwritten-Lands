@@ -12,6 +12,7 @@ gs = u.GameplayStatics
 deadline = time.monotonic()+110
 done = False
 steps = None
+watch = None
 due = 0.
 
 
@@ -29,7 +30,35 @@ def sequence(host,peer):
         local = gs.get_player_character(world,0)
         other, = [p for p in gs.get_all_actors_of_class(world,u.Character) if p!=local]
         return [p.get_component_by_class(u.FieldCamera) for p in (local,other)]
+    def begin_watch(world):
+        # Follow the existing route on each editor tick, including time
+        # spent inside the simulated button hold and worker handoff.
+        global watch
+        assert watch is None
+        local,remote,observer = (c,b,host) if world==peer else (a,d,peer)
+        count = local.verified_prints
+        initial = (fov(world),fov(observer))
+        started = time.monotonic()
+        frames = 0
+        def observe():
+            nonlocal frames
+            frames += 1
+            state = (local.camera_phase(),remote.camera_phase())
+            angles = (fov(world),fov(observer))
+            ok = state[0] in (4,6) and state[1]==4 and remote.prop.is_visible()
+            ok = ok and all(abs(x-y)<.2 for x,y in zip(initial,angles))
+            done = local.verified_prints==count+1
+            elapsed = time.monotonic()-started
+            if not ok or done or elapsed>7.:
+                side = "peer" if world==peer else "host"
+                u.log(f"FIELD_HOLD side={side} ticks={frames} elapsed={elapsed:.3f} "
+                      f"local={state[0]} remote={state[1]} lens={angles[0]:.2f} observer={angles[1]:.2f} saved={int(done)}")
+                assert ok and done and state[0]==4 and elapsed<=7.
+            return done
+        watch = observe
     def tap(world,name):
+        if name=="LeftMouseButton":
+            begin_watch(world)
         for prefix in ("+","-"):
             cmd = "FieldCamera.TestKey "+prefix+name if "-fieldedges" in args else "Input."+prefix+"key "+name
             u.SystemLibrary.execute_console_command(world,cmd,gs.get_player_controller(world,0))
@@ -41,6 +70,12 @@ def sequence(host,peer):
     a,b = both(host)
     c,d = both(peer)
     yield .5
+    original = (fov(host),fov(peer))
+    assert all(abs(x-90.)<.2 for x in original)
+    def restored():
+        now = (fov(host),fov(peer))
+        u.log(f"FIELD_PAIR_RESTORED host={now[0]:.2f} peer={now[1]:.2f}")
+        assert all(abs(x-y)<.2 for x,y in zip(original,now))
     turns = ((peer,c,b,host),(host,a,d,peer))
     for world,local,remote,observer in (turns[::-1] if "-fieldhostfirst" in args else turns):
         assert all(kit.camera_phase()==0 for kit in (a,b,c,d))
@@ -67,11 +102,97 @@ def sequence(host,peer):
         yield .95
         assert local.camera_phase()==remote.camera_phase()==0
         assert not remote.prop.is_visible()
+        restored()
     assert a.verified_prints==c.verified_prints==1 and b.verified_prints==d.verified_prints==0
+
+    if "-fieldduo" in args:
+        import math
+        assert "-fieldedges" in args and "-freegaze" in args
+        def aim(world,other):
+            here = gs.get_player_character(world,0).get_actor_location()
+            delta = other.get_owner().get_actor_location()-here
+            assert 120.<delta.length()<450.
+            pc = gs.get_player_controller(world,0)
+            pc.set_control_rotation(u.Rotator(roll=0.,pitch=-5.,yaw=math.degrees(math.atan2(delta.y,delta.x))))
+        for world,other in ((host,b),(peer,d)):
+            aim(world,other)
+            yield .3
+            yield from tap(world,"W")
+            yield .5
+        for world,other in ((host,b),(peer,d)):
+            aim(world,other)
+            yield from tap(world,"C")
+            yield .5
+            yield from tap(world,"RightMouseButton")
+            yield .8
+        assert all(k.camera_phase()==4 for k in (a,b,c,d))
+        assert b.prop.is_visible() and d.prop.is_visible()
+        # Measure from each settled lens, including the height difference on sloping ground.
+        for _ in range(2):
+            for world,other in ((host,b),(peer,d)):
+                eye = gs.get_player_camera_manager(world,0).get_camera_location()
+                target = other.prop.get_world_location()
+                delta = target-eye
+                assert delta.length()>30.
+                pc = gs.get_player_controller(world,0)
+                pc.set_control_rotation(u.Rotator(roll=0.,pitch=math.degrees(math.atan2(delta.z,math.hypot(delta.x,delta.y))),
+                                                yaw=math.degrees(math.atan2(delta.y,delta.x))))
+            yield .4
+        # One wide, scene-balanced view and one tighter, cool scene. Keep both
+        # cameras raised while the two ordinary viewport requests serialize.
+        for _ in range(4):
+            yield from tap(host,"MouseScrollDown")
+            yield from tap(peer,"MouseScrollUp")
+        yield from tap(peer,"End")
+        for world in (host,peer):
+            yield from tap(world,"F")
+        yield .8
+        def independent():
+            for world,mm in ((host,30.),(peer,70.)):
+                assert abs(fov(world)-math.degrees(2.*math.atan(18./mm)))<.12
+                assert not gs.is_game_paused(world)
+        independent()
+        for world,local,other in ((peer,c,a),(host,a,c)):
+            prior = other.verified_prints
+            subject = d if world==peer else b
+            camera = gs.get_player_camera_manager(world,0)
+            delta = subject.prop.get_world_location()-camera.get_camera_location()
+            rotation = camera.get_camera_rotation()
+            pitch,yaw = math.radians(rotation.pitch),math.radians(rotation.yaw)
+            depth = math.cos(pitch)*(delta.x*math.cos(yaw)+delta.y*math.sin(yaw))+delta.z*math.sin(pitch)
+            assert 30.<depth<450. and delta.length()**2-depth**2<36.
+            u.log(f"FIELD_SUBJECT_DEPTH side={'peer' if world==peer else 'host'} cm={depth:.3f}")
+            times = [gs.get_time_seconds(w) for w in (host,peer)]
+            yield from tap(world,"LeftMouseButton")
+            for _ in range(32):
+                if local.verified_prints==2:
+                    break
+                yield .15
+            independent()
+            assert local.verified_prints==2 and other.verified_prints==prior
+            assert not b.verified_prints and not d.verified_prints
+            assert all(gs.get_time_seconds(w)>t for w,t in zip((host,peer),times))
+            assert all(k.camera_phase()==4 for k in (a,b,c,d))
+        for world,local,subject in ((host,a,b),(peer,c,d)):
+            eye = gs.get_player_camera_manager(world,0).get_camera_location()
+            expected = (subject.prop.get_world_location()-eye).length()
+            measured = local.field_focus_distance_cm()
+            u.log(f"FIELD_PORTRAIT expectedCm={expected:.2f} actualCm={measured:.2f}")
+            assert abs(expected-measured)<8., "The portrait focused behind the other camera"
+        u.log(f"FIELD_DUO views host={fov(host):.2f} peer={fov(peer):.2f}")
+        yield from tap(peer,"C")
+        yield 1.
+        assert c.camera_phase()==b.camera_phase()==0 and a.camera_phase()==d.camera_phase()==4
+        assert abs(fov(peer)-90.)<.2 and abs(fov(host)-61.928)<.12
+        yield from tap(host,"C")
+        yield 1.
+        assert all(k.camera_phase()==0 and not k.prop.is_visible() for k in (a,b,c,d))
+        restored()
+        u.log("FIELD_DUO PASS")
 
 
 def tick(dt):
-    global steps,due
+    global steps,due,watch
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -90,11 +211,13 @@ def tick(dt):
         peer, = [w for w in worlds if not gs.get_game_mode(w)]
         if steps is None:
             steps = sequence(host,peer)
+        if watch is not None and watch():
+            watch = None
         now = gs.get_time_seconds(host)
         if now>=due:
             due = now+next(steps)
     except StopIteration:
-        finish("PASS")
+        finish("PASS" if watch is None else "FAIL missing post-shutter observation")
     except Exception:
         u.log_error(traceback.format_exc())
         finish("FAIL")

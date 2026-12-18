@@ -6,6 +6,10 @@
 #include "Components/ActorComponent.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "FieldMechanism.h"
+#include "FieldHistogram.h"
+#include "../Camera/GazeProjection.h"
+#include "Hash/Blake3.h"
+#include <atomic>
 #include "FieldCamera.generated.h"
 
 class AHorizonController;
@@ -13,13 +17,24 @@ class UFieldCamera;
 class UStaticMeshComponent;
 class USoundWave;
 
+enum class EFieldReadiness : uint8 { Unknown, Preparing, Ready };
+
 // Owned by the local player. Wayfinder may consume a completed record without
 // opening another store or changing the world save. No seed, path or peer RPC.
 struct FFieldPrint
 {
     static constexpr uint32 Version=1;
     FGuid PhotoId;
+    EFieldReadiness DetailAtShutter=EFieldReadiness::Unknown;
     FString Filename;
+    FBlake3Hash ImageHash{};
+    FieldKit::PrintHistogram Histogram;
+    FString JournalCaption(const FString& Selected,const FBlake3Hash& SelectedHash) const;
+    TArray<uint8> PackDetails() const;
+    // Worker only. Strip ancillary chunks and return a verified PNG to Wayfinder.
+    TArray64<uint8> ImageOnlyCopy(const FString& Album) const;
+    static TOptional<FFieldPrint> ReadDetails(const FString& Selected,const FBlake3Hash& SelectedHash,
+                                              const TArray<uint8>& Bytes);
     FDateTime Utc;
     FGuid World;
     TOptional<double> ServerSeconds;
@@ -28,6 +43,9 @@ struct FFieldPrint
     FVector Position=FVector::ZeroVector;
     FRotator Rotation=FRotator::ZeroRotator;
     FieldKit::Optics Lens;
+    // Nonzero only for time-weighted SDR integrations, never a simulated ISO.
+    double IntegratedSeconds=0.;
+    int32 IntegratedSamples=0;
     float HorizontalFov=0.f;
     FIntPoint Pixels=FIntPoint::ZeroValue;
 };
@@ -40,9 +58,16 @@ struct FFieldViewIntent
     FIntPoint Output=FIntPoint::ZeroValue;
     FVector Position=FVector::ZeroVector;
     FRotator Rotation=FRotator::ZeroRotator;
+    // Requested central image scale in pixels per metre at 1 m. Use
+    // actual frusta for coverage, including indirect contributors.
+    double CentreScale=0.;
+    TOptional<FreeGaze::FViewPair> Views;
     double ExpiresAt=0.;
 };
 
+// The provider only looks up an existing readiness result for this view.
+// Never wait, allocate residency or trigger another render in this callback.
+DECLARE_DELEGATE_RetVal_OneParam(EFieldReadiness,FReadFieldReadiness,const FFieldViewIntent&);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnFieldPrint,const FFieldPrint&);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnFieldViewIntent,const FFieldViewIntent&);
 
@@ -57,12 +82,16 @@ public:
     UPROPERTY(EditAnywhere, Category="Equipment") TObjectPtr<UMaterialInterface> Finish;
     UPROPERTY(EditAnywhere, Category="Feedback") TSoftObjectPtr<USoundWave> ShutterClick;
     UPROPERTY(EditAnywhere, Category="Feedback", meta=(ClampMin="0",ClampMax="1")) float ShutterGain = .55f;
+    UPROPERTY(EditAnywhere, Category="Controls") FKey ReviewLast = EKeys::PageUp;
+    UPROPERTY(EditAnywhere, Category="Controls") FKey LastHistogram = EKeys::I;
     UPROPERTY(EditAnywhere, Category="Controls") FKey ToggleSound = EKeys::M;
     UPROPERTY(EditAnywhere, Category="Grip") FName CarrySocket = TEXT("hand_r");
     UPROPERTY(EditAnywhere, Category="Grip") FVector HeldCm = FVector(35,3,32);
     UPROPERTY(EditAnywhere, Category="Grip") FVector RaisedCm = FVector(22,1,64);
-    UPROPERTY(EditAnywhere, Category="Grip") FVector RightGrip = FVector(-4,9,-2);
-    UPROPERTY(EditAnywhere, Category="Grip") FVector LeftGrip = FVector(2,-8,-5);
+    UPROPERTY(EditAnywhere, Category="Grip") FVector RightGrip = FVector(-4,11.5,-3.3);
+    UPROPERTY(EditAnywhere, Category="Grip") bool bFitShutter = true;
+    UPROPERTY(EditAnywhere, Category="Grip", meta=(EditCondition="bFitShutter")) FVector ShutterCm = FVector(2.31,5.67,4.05);
+    UPROPERTY(EditAnywhere, Category="Grip") FVector LeftGrip = FVector(-2.0,-10.5,-8.5);
     UPROPERTY(EditAnywhere, Category="Controls") FKey Equip = EKeys::C;
     UPROPERTY(EditAnywhere, Category="Controls") FKey Focus = EKeys::F;
     UPROPERTY(EditAnywhere, Category="Controls") FKey Nearer = EKeys::Z;
@@ -103,20 +132,31 @@ class UFieldCamera : public UActorComponent
 public:
     UFieldCamera();
     FOnFieldPrint OnFieldPrint;
+    // Supply only the bytes already decoded for the selected Wayfinder preview.
+    FString CaptionForPreview(const FString& Selected,TConstArrayView<uint8> Png) const;
+    TOptional<FFieldPrint> MatchPrint(const FString& Selected,const FBlake3Hash& Hash) const;
     FOnFieldViewIntent OnFieldViewIntent;
+    FReadFieldReadiness ReadFieldReadiness;
     UPROPERTY(EditDefaultsOnly, Category="Equipment") TObjectPtr<UHandheldDefinition> Definition;
     UPROPERTY(Transient, BlueprintReadOnly, Category="Equipment") TObjectPtr<UStaticMeshComponent> Prop;
     UPROPERTY(Transient, BlueprintReadOnly, Category="Equipment") bool bSilentShutter = false;
     UPROPERTY(Transient, BlueprintReadOnly, Category="Equipment") int32 VerifiedPrints = 0;
+    UFUNCTION(BlueprintPure, Category="Equipment") bool HasFieldPreview() const { return ReviewWanted && ReviewTexture!=nullptr; }
+    UFUNCTION(BlueprintPure, Category="Equipment") double FieldFocusDistanceCm() const { return Lens.FocusCm; }
     UFUNCTION(BlueprintPure, Category="Equipment") int32 CameraPhase() const { return int32(Action.State); }
     UFUNCTION(BlueprintCallable, Category="Equipment") void Interrupt();
     // The controller must keep routing both input edges, gating only stock zoom.
     bool ConsumesInspect() const
     {
-        return Action.Goal!=FieldKit::Intent::Stowed || Latched.Contains(EKeys::RightMouseButton);
+        return WindowGate.AwaitNeutral || Action.Goal!=FieldKit::Intent::Stowed || Latched.Contains(EKeys::RightMouseButton);
     }
     // Opt in only after registering logical Equip (C) and Shutter (LMB).
     void UseCoreBindings(bool Active) { CoreBindings=Active; }
+#if WITH_EDITOR
+    void TestReviewCancellation();
+    void SimulateFullDisk(bool Full) { SimulatedFullDisk=Full; }
+    void SimulateBackground(bool Lost) { TestBackground=Lost; }
+#endif
     UFUNCTION(BlueprintPure, Category="Equipment") bool GripTargets(FVector& Left, FVector& Right, float& Weight) const;
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -139,12 +179,21 @@ private:
     TWeakObjectPtr<class UGameViewportClient> CanvasOwner;
     TWeakObjectPtr<class AWaymarkHUD> Suppressed;
     TWeakObjectPtr<AHorizonController> MaskOwner;
-    TWeakObjectPtr<UPrimitiveComponent> MaskedBody;
+    TWeakObjectPtr<AActor> MaskedBody;
     uint64 FinderFrame=0;
     void BeginFinderFrame();
     void EndFinderFrame();
     UPROPERTY(Transient) TObjectPtr<USoundWave> Click;
     TSet<FKey> Latched;
+#if WITH_EDITOR
+    TSharedPtr<class FFieldLightProbe,ESPMode::ThreadSafe> LightProbe;
+    void StartLightProbe();
+    void StopLightProbe();
+    bool TestBackground=false;
+    bool SimulatedFullDisk=false;
+#endif
+    FieldKit::ForegroundGate WindowGate;
+    bool HasFieldWindow() const;
     uint32 Prediction = 0;
     uint64 ShutterFrame = 0;
     void Rendered(class FViewport* Viewport);
@@ -159,6 +208,16 @@ private:
     bool Applied = false;
     uint64 OpticalFrame=0;
     bool FrameReady(AHorizonController& PC);
+    // A brief look at the last verified print without changing the local lens.
+    UPROPERTY(Transient) TObjectPtr<class UTexture2D> ReviewTexture;
+    void OpenReview(bool Marked=false);
+    bool ReviewMarked=false;
+    void CloseReview();
+    TSharedPtr<std::atomic<bool>,ESPMode::ThreadSafe> ReviewCancel;
+    bool ReviewLoading=false, ReviewWanted=false;
+    double ReviewDeadline=0.;
+    uint32 ReviewGeneration=0;
+    bool ShowHistogram=false;
     bool CoreBindings = false;
     bool Reduced = false;
     int Display = 0;
@@ -166,6 +225,9 @@ private:
     uint32 ViewGeneration=0;
     double NextHint=0.;
     FFieldPrint Draft;
+    EFieldReadiness Detail=EFieldReadiness::Unknown;
+    TOptional<FFieldPrint> LatestPrint;
+    TArray<FFieldPrint> RecentPrints;
     void RefreshIntent(bool Closing);
     void RecordView(AHorizonController& PC);
     double LastChange = -1.;
@@ -188,9 +250,20 @@ private:
     void Select(FieldKit::Intent Next);
     bool Acquire(AHorizonController& PC);
     void Release();
-    void Focus(AHorizonController& PC);
+    bool ManualFocus=false, DistantFocus=false, PadHints=false;
+    double NextFocus=0., FirstHintUntil=0.;
+    bool ShownEquip=false;
+    void Focus(AHorizonController& PC,bool Explicit);
     void Shutter(AHorizonController& PC);
     void CheckPrint();
+    void VerifyPrint(TArray<FColor>&& Integrated);
+#if WITH_EDITOR
+    TSharedPtr<struct FFieldStudy> Study;
+    bool FinishingStudy=false;
+    void StopStudy();
+    void SampleStudy(FViewport* Viewport);
+    bool StartStudy(AHorizonController& PC);
+#endif
     void Draw(class AHUD* HUD,class UCanvas* Canvas);
 };
 
