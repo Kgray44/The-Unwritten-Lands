@@ -23,7 +23,7 @@ class Position(Obj):
 
 
 def run_mock(sticky=False, extra_world=False, wrong_recipe=False, wrong_root=False, lens_mode=False, track=False,
-             work=False):
+             work=False, proof=False):
     """Run the actual Slate callback across all four legs using one fake PIE world."""
     records, pressed = [], set()
     f = Obj(i=0, pitch=0, yaw=0, playing=False, alive=False)
@@ -103,6 +103,8 @@ def run_mock(sticky=False, extra_world=False, wrong_recipe=False, wrong_root=Fal
         u.Vector = point
         gs.project_world_to_screen = screen
         flags = " -TurnLens"+(" -TurnTrack" if track else "")+(" -TurnWork" if work else "")
+        if proof:
+            flags += " -TurnProof"
         u.SystemLibrary.get_command_line = lambda: CMD+flags
         if track:
             lens.get_camera_location = lambda: point(pos.x+(-325. if f.yaw == 0 else 325.))

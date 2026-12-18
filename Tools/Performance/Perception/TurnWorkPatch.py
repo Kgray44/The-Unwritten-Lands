@@ -48,10 +48,13 @@ def generate(source):
         const double PlacedAt=FPlatformTime::Seconds();
         Work->Placed(PlacedAt,Key.X,Key.Y,uint32(Plants.Num()),uint32(Plants.Max()),
                      Plants.GetAllocatedSize(),uint32(sizeof(FTransform)));
+        if (Plants.IsEmpty()) Unwritten::Perception::FTurnScope::Observe(Plants,0);
     }""")
     register = "    Batch->RegisterComponent();"
     insert(register, "    if (Work) Work->Clock.Registering(FPlatformTime::Seconds());")
     insert(register, "    if (Work) Work->Clock.Registered(FPlatformTime::Seconds());", True)
+    insert("    Batch->AddInstances(Plants,false,false,false);",
+           "    if (Work) Unwritten::Perception::FTurnScope::Observe(Plants,Batch->InstancingRandomSeed);")
     insert("    Batch->AddInstances(Plants,false,false,false);", """    if (Work)
     {
         const double SubmittedAt=FPlatformTime::Seconds();

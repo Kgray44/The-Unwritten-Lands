@@ -74,8 +74,43 @@ def stats(series):
     return dict(sum_ns=sum(series), peak_ns=max(series), p95_ns=sorted(series)[ceil(.95*len(series))-1])
 
 
-def analyze(native, start_seconds, samples, digest, census, release):
+class PlacementProof:
+    """Verify the coverage and order of native comparisons without exporting transforms."""
+
+    def __init__(self):
+        self.first = {}
+        self.stored = self.exact = self.bare = self.plants = 0
+
+    def check(self, codes, added, measured):
+        require(type(codes) is list and len(codes) == len(added))
+        for pair, (key, count, _, _) in zip(codes, added):
+            require(type(pair) is list and len(pair) == 2 and integer(pair[0], 1, 10201) == key)
+            # FTurnProof reports first=1, exact=2. A change, invalid sample or
+            # storage exhaustion makes this entire receipt ineligible.
+            code = integer(pair[1], 1, 2)
+            if key not in self.first:
+                require(code == 1 and self.stored+count <= 65536)
+                self.stored += count
+                self.first[key] = count
+            else:
+                require(code == 2 and self.first[key] == count)
+                if measured:
+                    self.exact += bool(count)
+                    self.bare += not count
+                    self.plants += count
+
+    def summary(self, census):
+        require(self.exact == census["returns"] > 0 and self.plants == census["return_plants"])
+        return dict(reference="first local submission for each key in this walk", exact_returns=self.exact,
+                    exact_plants=self.plants, bare_returns=self.bare, same_seed_and_order=True,
+                    same_translation_rotation_scale_bits=True, performance_comparison=False)
+
+
+def analyze(native, start_seconds, samples, digest, census, release, proof=False):
     """Check every recorded transition. No matching at the nearest update."""
+    require(type(proof) is bool)
+    placement = PlacementProof() if proof else None
+    fields = FIELDS | {"proof"} if proof else FIELDS
     first = tick_at(start_seconds)
     require(len(samples) == TOTAL+1 and 0 < len(native) <= 320)
     live, seen, updates = {}, {}, []
@@ -85,7 +120,7 @@ def analyze(native, start_seconds, samples, digest, census, release):
     peak_destination = peak_input = max_plants = 0
     used = capacity = bare = returned = returned_plants = 0
     for i, (phase, record) in enumerate(native, 1):
-        require(set(record) == FIELDS and integer(record["seq"], 1, 320) == i)
+        require(set(record) == fields and integer(record["seq"], 1, 320) == i)
         frame = integer(record["frame"], last_frame+1, 2**63-1)
         wall = integer(record["wall_us"], last_wall+1, 2**63-1)
         tick = tick_at(record["game"])
@@ -105,6 +140,8 @@ def analyze(native, start_seconds, samples, digest, census, release):
             require((phase == 6 and t <= TOTAL+release) or (phase == 7 and TOTAL+release < t <= TOTAL+release+6))
 
         removed, added, delta = decode(record, live)
+        if proof:
+            placement.check(record["proof"], added, 0 < t <= TOTAL)
         if t > TOTAL:
             continue  # validate release updates, never add them to the walk
         normalized = dict(tick=tick, elapsed_us=wall-first_wall, removed=removed, added=added,
@@ -145,6 +182,8 @@ def analyze(native, start_seconds, samples, digest, census, release):
     memory = RetiredWork.replay(updates, first)
     require(memory["populated_arrivals"] == census["added"] and memory["populated_returns"] == census["returns"]
             and sum(r["destroyed"] for r in measured) == census["removed"])
+    if proof:
+        return placement.summary(census)
     return dict(updates=len(measured), scans=sum(r["scan"] for r in measured),
                 stages={k:stats([r[k] for r in measured]) for k in DURATIONS},
                 largest_removal_burst=max(len(r["removed"]) for r in measured),

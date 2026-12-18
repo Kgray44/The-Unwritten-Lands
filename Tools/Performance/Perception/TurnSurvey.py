@@ -21,7 +21,8 @@ MAP = "/Game/UnwrittenLands/Worlds/Maps/L_Windward"
 RECIPE = (1166, 7, 512, 84)
 OPTIONAL = {"-nosplash", "-nosound", "-nolivecoding", "-nop4", "-norestoreopenassets",
             "-nosourcecontrol", "-noautorecompile", "-nothrottling", "-discoverykeys",
-            "-turnlegacy5", "-turnlens", "-turntrack", "-turnwork", "-nopause", "-stdout", "-fullstdoutlogoutput"}
+            "-turnlegacy5", "-turnlens", "-turntrack", "-turnwork", "-turnproof", "-nopause", "-stdout",
+            "-fullstdoutlogoutput"}
 FLAGS = ("-unattended", "-renderoffscreen", "-waymarktest", "-turnsurvey",
          "-deterministic", "-benchmark", "-fps=60", "-meadowaudit")
 LEG, TOTAL = 360, 1440
@@ -79,8 +80,9 @@ def settings(command, script=None):
     require(not {"-turnlegacy5", "-turnlens"} <= seen, "legacy-lens")
     require("-turntrack" not in seen or "-turnlens" in seen, "track-needs-lens")
     require("-turnwork" not in seen or "-turntrack" in seen, "work-needs-track")
+    require("-turnproof" not in seen or "-turnwork" in seen, "proof-needs-work")
     return ((5 if "-turnlegacy5" in seen else RECIPE[1]), "-turnlens" in seen,
-            "-turntrack" in seen, "-turnwork" in seen)
+            "-turntrack" in seen, "-turnwork" in seen, "-turnproof" in seen)
 
 
 def profile(command, script=None):
@@ -457,7 +459,7 @@ def run():
     signal = signal_path(os.environ, ROOT)
     command = u.SystemLibrary.get_command_line()
 
-    version, measure, track, work = settings(command, __file__)
+    version, measure, track, work, proof = settings(command, __file__)
     source = source_token(__file__)
     token = None
 
@@ -641,6 +643,8 @@ def run():
                              batches=census.initial, sprint_cm_s=760, lease=token, source=source)
                 if work:
                     start["game_s"] = now
+                if proof:
+                    start["proof"] = True
                 emit("START", start)
                 pc.set_control_rotation(u.Rotator(roll=0., pitch=-6., yaw=0.))
                 held = True

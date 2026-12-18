@@ -78,9 +78,10 @@ class TestTurnLens(unittest.TestCase):
                                             revealed=[1,3], arrived=[1,2])])
 
     def test_opt_in_only(self):
-        self.assertEqual(T.settings(CMD+" -TurnLens"), (7, True, False, False))
-        self.assertEqual(T.settings(CMD.replace("TurnSurvey.py", " -TurnLens /TurnSurvey.py")), (7, False, False, False))
-        self.assertEqual(T.settings(CMD+" -TurnTrack -TurnLens"), (7, True, True, False))
+        self.assertEqual(T.settings(CMD+" -TurnLens"), (7, True, False, False, False))
+        self.assertEqual(T.settings(CMD.replace("TurnSurvey.py", " -TurnLens /TurnSurvey.py")),
+                         (7, False, False, False, False))
+        self.assertEqual(T.settings(CMD+" -TurnTrack -TurnLens"), (7, True, True, False, False))
         with self.assertRaises(T.SurveyError):
             T.settings(CMD+" -TurnTrack")
         with self.assertRaises(T.SurveyError):

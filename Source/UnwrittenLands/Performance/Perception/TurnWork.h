@@ -12,7 +12,7 @@ struct FTurnWork final
 {
     struct FAddition
     {
-        unsigned Key, Count, Capacity;
+        unsigned Key, Count, Capacity, Proof;
         std::uint64_t Bytes;
         double PlacementUs;
         std::uint64_t InstanceBytes;
@@ -57,7 +57,7 @@ struct FTurnWork final
         if (!Id || Added>=Additions.size() || Count>1440 || Capacity<144 ||
             Capacity<Count || Capacity>4096 || !Stride || Stride>256 ||
             Bytes!=std::uint64_t(Capacity)*Stride) { Valid=false; return; }
-        Additions[Added++]={Id,Count,Capacity,Bytes,(Now-Mark)*1.e6,0};
+        Additions[Added++]={Id,Count,Capacity,0,Bytes,(Now-Mark)*1.e6,0};
     }
     void Submitted(double Now, unsigned Count, std::uint64_t Bytes, unsigned Stride)
     {

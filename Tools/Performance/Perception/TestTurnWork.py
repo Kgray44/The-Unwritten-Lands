@@ -30,9 +30,9 @@ def native():
     return rows
 
 
-def joined(rows):
-    text = log(run_mock(lens_mode=True, track=True, work=True), lens_mode=True, track=True)
-    text = text.replace(" -TurnTrack", " -TurnTrack -TurnWork")
+def joined(rows, proof=False):
+    text = log(run_mock(lens_mode=True, track=True, work=True, proof=proof), lens_mode=True, track=True)
+    text = text.replace(" -TurnTrack", " -TurnTrack -TurnWork"+(" -TurnProof" if proof else ""))
     messages = text.splitlines()
     phase = 0
     output = []
@@ -59,7 +59,7 @@ class TurnWork(unittest.TestCase):
         self.assertEqual(patch.count("--- a/"), 1)
         self.assertIn("WorldType==EWorldType::PIE && GetNetMode()==NM_Standalone",patch)
         self.assertEqual(hashlib.sha256(patch.encode()).hexdigest(),
-                         "25ff4683eb722b5d52de495f4b4c43519b216d0abbddc4a40259488273a84527")
+                         "2eb1a8f6a530bcd7cb4ea96595188b29fec8f39d249ef60c1cf946a8d506739a")
         subprocess.run(["git","apply","--check","--whitespace=error","-"], cwd=Patch.ROOT,
                        input=patch.encode(), timeout=10, check=True)
         original = (Patch.ROOT/Patch.S.MEADOW).read_text(encoding="utf8")
@@ -67,6 +67,10 @@ class TurnWork(unittest.TestCase):
             Patch.generate(original+" ")
         result = Patch.generate(original)
         self.assertLess(result.index("Work->Placed"), result.index("if (Plants.IsEmpty()) return;"))
+        self.assertLess(result.index("Observe(Plants,0)"), result.index("if (Plants.IsEmpty()) return;"))
+        observe = result.index("Observe(Plants,Batch->InstancingRandomSeed)")
+        self.assertLess(result.index("Batch->RegisterComponent();"), observe)
+        self.assertLess(observe, result.index("Batch->AddInstances("))
         self.assertLess(result.index("AddInstances("), result.index("Work->Submitted"))
         self.assertLess(result.index("Added>=4"), result.rindex("TurnScope.Emit"))
 

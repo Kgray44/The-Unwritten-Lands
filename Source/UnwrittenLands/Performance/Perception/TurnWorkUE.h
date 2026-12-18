@@ -2,6 +2,7 @@
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "TurnWork.h"
+#include "TurnProof.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/World.h"
 #include "Misc/CommandLine.h"
@@ -23,6 +24,19 @@ class FTurnScope final
     TOptional<FTurnWork> Record;
     TGuardValue<FTurnWork*> Restore;
 
+    static bool Proving()
+    {
+        static const bool On=FParse::Param(FCommandLine::Get(),TEXT("TurnProof"));
+        return On;
+    }
+
+    static FTurnProof& Journal()
+    {
+        // The standalone editor process admits one world and one walk.
+        static const auto Proof=MakeUnique<FTurnProof>();
+        return *Proof;
+    }
+
 public:
     static bool Enabled()
     {
@@ -42,10 +56,27 @@ public:
         if (On)
         {
             check(IsInGameThread());
+            if (Proving()) (void)Journal();
             Current->Begin(GFrameCounter,FPlatformTime::Seconds());
         }
     }
     static FTurnWork* Get() { return Current; }
+
+    static void Observe(const TArray<FTransform>& Plants, int32 Seed)
+    {
+        if (!Current || !Proving()) return;
+        if (!Current->Added) { Current->Valid=false; return; }
+        auto& A=Current->Additions[Current->Added-1];
+        if (A.Proof || A.Count!=uint32(Plants.Num())) { Current->Valid=false; return; }
+        A.Proof=unsigned(Journal().Observe(A.Key,A.Count,Seed,[&Plants](unsigned I)
+        {
+            const auto& Transform=Plants[int32(I)];
+            const auto T=Transform.GetTranslation();
+            const auto Q=Transform.GetRotation();
+            const auto S=Transform.GetScale3D();
+            return FPlantValues{T.X,T.Y,T.Z,Q.X,Q.Y,Q.Z,Q.W,S.X,S.Y,S.Z};
+        }));
+    }
 
     void Emit(double GameSeconds, int32 Live)
     {
@@ -61,21 +92,25 @@ public:
             return;
         }
         // Logging and formatting occur after the last budget decision.
-        FString Added,Removed;
+        FString Added,Removed,ProofField;
+        if (Proving()) ProofField=TEXT(",\"proof\":[");
         for (unsigned I=0; I<Work.Added; ++I)
         {
             const auto& A=Work.Additions[I];
+            if (Proving())
+                ProofField+=FString::Printf(TEXT("%s[%u,%u]"),I ? TEXT(",") : TEXT(""),A.Key,A.Proof);
             Added+=FString::Printf(TEXT("%s[%u,%u,%u,%llu,%llu,%llu]"),I ? TEXT(",") : TEXT(""),
                 A.Key,A.Count,A.Capacity,uint64(A.Bytes),uint64(A.InstanceBytes),uint64(A.PlacementUs*1000.+.5));
         }
+        if (Proving()) ProofField+=TEXT("]");
         for (unsigned I=0; I<Work.Removed; ++I)
             Removed+=FString::Printf(TEXT("%s%u"),I ? TEXT(",") : TEXT(""),Work.Departures[I]);
         const auto Ns=[](double Us){ return uint64(Us*1000.+.5); };
-        UE_LOG(LogTemp,Display,TEXT("GENESIS_TURN_WORK {\"seq\":%u,\"frame\":%llu,\"game\":%.7f,\"wall_us\":%llu,\"stride\":%u,\"instance\":%u,\"scan\":%u,\"live\":%d,\"destroyed\":%u,\"update\":%llu,\"retire\":%llu,\"place\":%llu,\"setup\":%llu,\"reg\":%llu,\"submit\":%llu,\"added\":[%s],\"removed\":[%s]}"),
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_TURN_WORK {\"seq\":%u,\"frame\":%llu,\"game\":%.7f,\"wall_us\":%llu,\"stride\":%u,\"instance\":%u,\"scan\":%u,\"live\":%d,\"destroyed\":%u,\"update\":%llu,\"retire\":%llu,\"place\":%llu,\"setup\":%llu,\"reg\":%llu,\"submit\":%llu,\"added\":[%s],\"removed\":[%s]%s}"),
             Serial,uint64(Work.Frame),GameSeconds,uint64(Work.Start*1.e6+.5),
             uint32(sizeof(FTransform)),uint32(sizeof(FInstancedStaticMeshInstanceData)),S->Scans,
             Live,S->Destroyed,Ns(S->Update),Ns(S->Retirement),Ns(S->Placement),Ns(S->Setup),
-            Ns(S->Registration),Ns(S->Submission),*Added,*Removed);
+            Ns(S->Registration),Ns(S->Submission),*Added,*Removed,*ProofField);
     }
 };
 }
