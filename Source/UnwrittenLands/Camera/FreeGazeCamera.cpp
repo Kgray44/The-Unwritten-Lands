@@ -323,7 +323,7 @@ bool UFreeGazeCamera::ProcessViewRotation(AActor* Target, float, FRotator& Rotat
         FRotator::NormalizeAxis(Orbit.Yaw+Delta.Yaw);
     const double Pitch = FRotator::NormalizeAxis(Rotation.Pitch);
     const double Current = Pitch+Orbit.Pitch;
-    Orbit.Pitch = FMath::Clamp(Current+Delta.Pitch,FMath::Min(Current,-84.),FMath::Max(Current,75.))-Pitch;
+    Orbit.Pitch = FreeGaze::HeldPitch(Current,Delta.Pitch)-Pitch;
     Delta.Yaw = Delta.Pitch = 0.;
     return false;
 }
@@ -443,11 +443,11 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const bool Aligning = Entering && !HoldEye && !PreviousOrbit.IsZero();
     FRotator Aim = (Modal ? View.Rotation : PC->GetControlRotation()).GetNormalized();
     Orbit.Pitch = FreeGaze::LimitOrbitPitch(Aim.Pitch,Orbit.Pitch);
-    const double EyeDt = Entering && !HoldEye ? FreeGaze::AlignToEye(Orbit.Yaw,Orbit.Pitch,Blend,
+    const double EyeDt = Entering && !HoldEye ? FreeGaze::AlignLook(Orbit.Yaw,Orbit.Pitch,Blend,
         Dt,SwitchSeconds,RecenterRate,Snap) : Dt;
     const double EyeWeight = Blend.Advance(Entering,EyeDt,SwitchSeconds,Snap);
-    const double LensDt=FreeGaze::LensTime(Dt,Raised,PriorEye,Orbit.Yaw,Orbit.Pitch);
-    const double OpticalWeight = FreeGaze::AdvanceOptics(Raise,Blend,Raised,LensDt,SwitchSeconds,Snap);
+    const double OpticalWeight = FreeGaze::AlignedOptics(Raise,Blend,Raised,Dt,SwitchSeconds,Snap,
+        PriorEye,Orbit.Yaw,Orbit.Pitch);
     if (!Entering && !bHeld)
     {
         Orbit.Yaw = Snap ? 0. : FreeGaze::ReturnAngle(Orbit.Yaw,Dt,RecenterRate);
@@ -585,6 +585,9 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const FVector FacingBody = Pawn->GetActorForwardVector();
     const FVector BodyRight = Pawn->GetActorRightVector();
     const FVector Across = FRotator(0.,Aim.Yaw,0.).RotateVector(FVector::RightVector);
+    // A glance across the direction of travel is not a sidestep.
+    const FVector StrideRight=Entering && Orbit.Yaw!=0. ?
+        FRotator(0.,Aim.Yaw-Orbit.Yaw,0.).RotateVector(FVector::RightVector) : Across;
     FreeGaze::FStepContext Context{RunMotion,LateralSway,AccelerationMotion};
     Context.Seat=Sitting;
     Context.Advancing=Travel.SizeSquared2D()>1.e-6;
@@ -597,7 +600,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         const FVector N = Floor.HitResult.ImpactNormal;
         if (Floor.IsWalkableFloor() && N.Z>.2)
             Context.Grade=-(Velocity.X*N.X+Velocity.Y*N.Y)/(Speed*N.Z);
-        Context.Strafe=FVector::DotProduct(Across,Velocity)/Speed;
+        Context.Strafe=FVector::DotProduct(StrideRight,Velocity)/Speed;
     }
     if (Aboard!=WasAboard) EyeMotion={};
     const double StepMotion = Snap || !Movement ? 0. :
@@ -607,7 +610,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const FVector Drift(EyeMotion.DriftX,EyeMotion.DriftY,0.);
     const double Paddle=Snap ? 0. : Ride.Stroke*LateralSway*1.6;
     const FVector WeightShift = BodyRight*(EyeMotion.Sway(LateralSway)+Paddle)+Drift+
-        Across*(EyeMotion.Balance*FreeGaze::FEyeMotion::Strength(LateralSway));
+        StrideRight*(EyeMotion.Balance*FreeGaze::FEyeMotion::Strength(LateralSway));
     const double Height = FMath::Clamp(double(Pawn->BaseEyeHeight),0.,
         FMath::Max(0.,double(Capsule->GetScaledCapsuleHalfHeight())-2.));
     const FVector Forward = FRotator(0.,Aim.Yaw,0.).Vector();
@@ -947,13 +950,15 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         auto FutureEye = Blend;
         auto FutureOptics = Raise;
         FRotator PreviewOrbit = Orbit;
-        const double EyeHorizon = Entering && !HoldEye ? FreeGaze::AlignToEye(PreviewOrbit.Yaw,PreviewOrbit.Pitch,
+        const double EyeHorizon = Entering && !HoldEye ? FreeGaze::AlignLook(PreviewOrbit.Yaw,PreviewOrbit.Pitch,
             FutureEye,Horizon,SwitchSeconds,RecenterRate,Snap) : Horizon;
         const double NextEye = FutureEye.Advance(Entering,EyeHorizon,SwitchSeconds,Snap);
-        const double LensHorizon=FreeGaze::LensTime(Horizon,Raised,EyeWeight,PreviewOrbit.Yaw,PreviewOrbit.Pitch);
-        const double NextOptical = FreeGaze::AdvanceOptics(FutureOptics,FutureEye,Raised,LensHorizon,SwitchSeconds,Snap);
+        const double NextOptical = FreeGaze::AlignedOptics(FutureOptics,FutureEye,Raised,Horizon,
+            SwitchSeconds,Snap,EyeWeight,PreviewOrbit.Yaw,PreviewOrbit.Pitch);
         if (HoldEye)
         {
+            Intent.Predicted.Rotation.Pitch=View.Rotation.Pitch-Aim.Pitch+
+                FreeGaze::HeldPitch(Aim.Pitch,Intent.OrbitDegreesPerSecond.Y*Horizon);
             const double Change=Intent.OrbitDegreesPerSecond.X*Horizon;
             Intent.Predicted.Rotation.Yaw=FRotator::NormalizeAxis(
                 Aim.Yaw-Orbit.Yaw+FreeGaze::GlanceYaw(Orbit.Yaw,Change));

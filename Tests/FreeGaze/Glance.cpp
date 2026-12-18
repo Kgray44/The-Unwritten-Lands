@@ -30,10 +30,9 @@ int main()
             while (Yaw!=0. && Time<1.)
             {
                 const double Old=Yaw;
-                AlignToEye(Yaw,Pitch,Eye,Dt,.4,14.,false);
+                AlignLook(Yaw,Pitch,Eye,Dt,0.,14.,false);
                 assert(std::abs(Yaw)<std::abs(Old) && Yaw*Sign>=0.);
-                const double Step=LensTime(Dt,true,Eye.Weight(),Yaw,Pitch);
-                AdvanceOptics(Glass,Eye,true,Step,.4,false);
+                AlignedOptics(Glass,Eye,true,Dt,0.,false,Eye.Weight(),Yaw,Pitch);
                 if (Yaw!=0.) assert(Glass.Weight()==0.);
                 Time+=Dt;
             }

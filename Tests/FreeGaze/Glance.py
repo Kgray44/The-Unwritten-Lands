@@ -7,7 +7,7 @@ from GenesisPlayer import player_launched
 
 flags=set(u.SystemLibrary.get_command_line().split())
 assert {"-FreeGaze","-GazeGlance","-WaymarkTest","-unattended","-RenderOffscreen",
-        "-Deterministic","-benchmark","-fps=60","-WayfinderSkipFront"}<=flags
+        "-GazeProbe","-Deterministic","-benchmark","-fps=60","-WayfinderSkipFront"}<=flags
 assert not flags.intersection({"-ExplorerCourse","-Embodiment","-StockCamera","-FiveFaces","-ClassicWalker"})
 level=u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
@@ -44,7 +44,7 @@ def gap(a,b):
 
 
 def tick(_):
-    global done,frame,pawn,pc,last,base,facing,origin,shots
+    global done,frame,pawn,pc,last,base,facing,origin,shots,sign,reference
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>timeout:
             u.unregister_slate_post_tick_callback(handle)
@@ -100,6 +100,10 @@ def tick(_):
                 assert speed>(200. if frame==140 else 500.)
                 if not control:
                     assert abs(turn-(82. if frame==140 else -82.))<.1
+            if not control and frame in (145,272):
+                assert -85.<gap(angle.pitch,0.)<-42.
+            if frame in (121,149,249,276):
+                u.SystemLibrary.execute_console_command(world,"FreeGaze.Check glanceAhead",pc)
             if frame==365:
                 assert (pos-origin).length()>1400. and speed<1.
             if frame==409:
@@ -109,6 +113,20 @@ def tick(_):
             if film and frame%2==0:
                 u.SystemLibrary.execute_console_command(world,"Shot",pc)
                 shots+=1
+        if not control:
+            # Calibrate the mouse-Y sign in the held turn before looking down.
+            if frame==128:
+                reference=angle.pitch
+                u.SystemLibrary.execute_console_command(world,"Input.+key MouseY 35",pc)
+            if frame==129:
+                u.SystemLibrary.execute_console_command(world,"Input.+key MouseY 0",pc)
+            if frame==132:
+                assert abs(gap(angle.pitch,reference))>2.
+                sign=-math.copysign(1.,gap(angle.pitch,reference))
+            if frame in (132,259):
+                u.SystemLibrary.execute_console_command(world,f"Input.+key MouseY {sign*30.}",pc)
+            if frame in (144,271):
+                u.SystemLibrary.execute_console_command(world,"Input.+key MouseY 0",pc)
         for edge in keys.get(frame,()):
             u.SystemLibrary.execute_console_command(world,"Input."+edge[0]+"key "+edge[1:],pc)
         frame+=1

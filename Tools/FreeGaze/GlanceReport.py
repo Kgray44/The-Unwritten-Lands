@@ -29,6 +29,15 @@ def track(text,ahead):
         raise ValueError("Incomplete return")
     if not ahead and (turn[90]<81.9 or turn[215]>-81.9):
         raise ValueError("Turn missing")
+    for start in (146,273):
+        tail=[abs(y) for y in turn[start-50:start-50+38]]
+        if any(b-a>.001 or a-b>5.502 for a,b in zip(tail,tail[1:])):
+            raise ValueError("Turn snapped or rebounded")
+    forecast=[float(y) for y in re.findall(r"GAZE_GLANCE_AHEAD yaw=([-0-9.]+) pitch=",text)]
+    if len(forecast)!=4 or text.count("GAZE_PROBE glanceAhead PASS")!=4:
+        raise ValueError("Missing live view prediction")
+    if any(abs(y-turn[f+6-50])>.2 for y,f in zip(forecast,(121,149,249,276))):
+        raise ValueError("Held or released forecast missed the 100 ms mark")
     return rows
 
 
