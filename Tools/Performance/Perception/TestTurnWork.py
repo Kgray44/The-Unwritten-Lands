@@ -114,6 +114,21 @@ class TurnWork(unittest.TestCase):
             rows[index][1][field] = value
             with self.subTest(index=index, field=field), self.assertRaises(ValueError):
                 W.analyze(rows,2.,self.samples,self.digest,self.census,1)
+
+    def test_core_editor_frames_do_not_replace_world_ticks(self):
+        rows = deepcopy(self.rows)
+        for _, row in rows[15:]:
+            row["frame"] += 2
+        gaps = []
+        W.analyze(rows,2.,self.samples,self.digest,self.census,1,editor_gaps=gaps)
+        self.assertEqual(gaps,[2])
+        with self.assertRaises(ValueError):
+            W.analyze(rows,2.,self.samples,self.digest,self.census,1)
+        with self.assertRaises(ValueError):
+            W.analyze(rows[:15]+rows[16:],2.,self.samples,self.digest,self.census,1,editor_gaps=[])
+        rows[16][1]["frame"] += 4
+        with self.assertRaises(ValueError):
+            W.analyze(rows,2.,self.samples,self.digest,self.census,1,editor_gaps=[])
         for rows in (self.rows[:-2], self.rows[1:], self.rows[:40]+self.rows[41:],
                      [(1,self.rows[0][1])]+self.rows[1:]):
             with self.assertRaises(ValueError):

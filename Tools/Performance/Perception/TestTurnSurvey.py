@@ -43,6 +43,12 @@ class TestTurnSurvey(unittest.TestCase):
         def ok(command=CMD, env=ENV, **kw):
             return T.authorized(command, env, ROOT, RECORD | kw, os.getpid(), os.getppid(), 22.)
         self.assertTrue(ok())
+        core = dict(owner="core", job="o11-integration")
+        signal = ENV | {"UNWRITTEN_REVIEW_YIELD": str(ROOT/"Evidence"/"window-core-101.yield")}
+        self.assertTrue(ok(env=signal, **core))
+        self.assertFalse(ok(**core))
+        self.assertFalse(ok(env=signal))
+        self.assertFalse(ok(env=signal, owner="core", job="other"))
         self.assertEqual(T.profile(CMD), 7)
         self.assertEqual(T.profile(CMD+" -TurnLegacy5"), 5)
         self.assertTrue(ok(CMD.replace(T.__file__, "Test Folder/TurnSurvey.py")))

@@ -229,6 +229,7 @@ void AIsland::ClearGenerated()
         if (IsValid(Part)) Part->DestroyComponent();
     Generated.Reset();
     MeadowTiles.Reset();
+    MeadowResidency.Reset();
     StoneTiles.Reset();
     StoneRadius=0.;
     MeadowWind=nullptr;
