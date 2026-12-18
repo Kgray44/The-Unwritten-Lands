@@ -25,6 +25,12 @@ static void Send(const TArray<FString>& Args,UWorld* World)
     const bool Down=Action.StartsWith(TEXT("+"));
     if (!Down && !Action.StartsWith(TEXT("-"))) return;
     const FString Name=Action.Mid(1);
+    if (Down && Name==TEXT("CancelReview") && World->GetNetMode()==NM_Standalone &&
+        FParse::Param(FCommandLine::Get(),TEXT("FieldStorage")))
+    {
+        PC->GetPawn()->FindComponentByClass<UFieldCamera>()->TestReviewCancellation();
+        return;
+    }
     if (Name==TEXT("DiskFull") && World->GetNetMode()==NM_Standalone &&
         FParse::Param(FCommandLine::Get(),TEXT("FieldStorage")))
     {

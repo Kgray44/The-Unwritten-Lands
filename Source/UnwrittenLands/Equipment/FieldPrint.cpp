@@ -509,6 +509,21 @@ void UFieldCamera::CloseReview()
 #endif
 }
 
+#if WITH_EDITOR
+void UFieldCamera::TestReviewCancellation()
+{
+    if (!Looking() || Action.State!=FieldKit::Phase::Viewing || ReviewLoading || ReviewWanted) return;
+    OpenReview();
+    // Cancel on the same game-thread stack. Completion cannot publish
+    // before this point, even if the worker has already finished.
+    if (ReviewLoading && ReviewWanted)
+    {
+        UE_LOG(LogTemp,Display,TEXT("FIELD_REVIEW cancelling id=%u"),ReviewGeneration);
+        CloseReview();
+    }
+}
+#endif
+
 void UFieldCamera::OpenReview()
 {
     if (ReviewLoading || Verifying || PendingId) { Notice(TEXT("Photograph busy")); return; }
@@ -536,7 +551,14 @@ void UFieldCamera::OpenReview()
             auto* Kit=Self.Get();
             if (!Kit) return;
             Kit->ReviewLoading=false;
-            if (Id!=Kit->ReviewGeneration || !Kit->ReviewWanted) return;
+            if (Id!=Kit->ReviewGeneration || !Kit->ReviewWanted)
+            {
+#if WITH_EDITOR
+                if (FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
+                    UE_LOG(LogTemp,Display,TEXT("FIELD_REVIEW discarded id=%u"),Id);
+#endif
+                return;
+            }
             auto* PC=Kit->Driver.Get();
             if (!PC || PC->GetPawn()!=Kit->GetOwner() || !Kit->Looking() || !Kit->HasFieldWindow() ||
                 !Kit->LatestPrint.IsSet() || Kit->LatestPrint->ImageHash!=Expected ||

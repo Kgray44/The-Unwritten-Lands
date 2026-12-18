@@ -152,6 +152,7 @@ public:
     // Opt in only after registering logical Equip (C) and Shutter (LMB).
     void UseCoreBindings(bool Active) { CoreBindings=Active; }
 #if WITH_EDITOR
+    void TestReviewCancellation();
     void SimulateFullDisk(bool Full) { SimulatedFullDisk=Full; }
     void SimulateBackground(bool Lost) { TestBackground=Lost; }
 #endif

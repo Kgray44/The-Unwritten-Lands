@@ -61,6 +61,11 @@ def evidence(source, folder):
     if "FIELD_STORAGE PASS" in source:
         if source.count("FIELD_CAMERA Storage unavailable")!=1 or "FIELD_PRINT ok=0" in source:
             raise ValueError("Storage denial not exercised")
+        cancelled, = re.findall(r"FIELD_REVIEW cancelling id=(\d+)",source)
+        discarded, = re.findall(r"FIELD_REVIEW discarded id=(\d+)",source)
+        assert cancelled==discarded
+        events = re.findall(r"FIELD_REVIEW (\w+)",source)
+        assert events==["cancelling","closed","discarded","verified","closed"], events
         expected += 1
     if "FIELD_SURVEY PASS" in source:
         subjects = re.findall(r"FIELD_SUBJECT ([\w-]+)",source)

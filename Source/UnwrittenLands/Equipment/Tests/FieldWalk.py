@@ -412,6 +412,18 @@ def route(world,pc,pawn,kit):
         finally:
             key("DiskFull",False)
         yield from shot()
+        key("CancelReview",True)
+        yield .75
+        assert not kit.has_field_preview()
+        check(4,False)
+        yield from tap("PageUp")
+        deadline_review = time.monotonic()+4.
+        while not kit.has_field_preview() and time.monotonic()<deadline_review:
+            yield .05
+        assert kit.has_field_preview() and kit.verified_prints==before+1
+        yield from tap("BackSpace")
+        assert not kit.has_field_preview()
+        check(4,False)
         definition = kit.get_editor_property("definition")
         toggle = definition.get_editor_property("toggle_raise")
         try:
