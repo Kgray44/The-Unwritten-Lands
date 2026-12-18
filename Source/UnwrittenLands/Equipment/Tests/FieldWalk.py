@@ -587,7 +587,7 @@ def route(world,pc,pawn,kit):
         yield .48
         check(2,first)
         assert kit.prop and kit.prop.is_visible()
-        assert kit.prop.get_editor_property("static_mesh").get_name()=="SM_FieldCamera"
+        assert kit.prop.get_editor_property("static_mesh").get_name()=="SM_ObservationCamera"
         for side in ("l","r"):
             delta = (pawn.mesh.get_socket_location("hand_"+side)-kit.prop.get_world_location()).length()
             u.log(f"FIELD_GRIP {side} wristCm={delta:.2f}")

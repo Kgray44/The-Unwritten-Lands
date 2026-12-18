@@ -78,7 +78,7 @@ class UHandheldDefinition : public UPrimaryDataAsset
 public:
     UPROPERTY(EditAnywhere, Category="Equipment") FName TypeId = TEXT("FieldCamera");
     UPROPERTY(EditAnywhere, Category="Equipment") TSoftObjectPtr<UStaticMesh> Instrument =
-        TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/UnwrittenLands/Equipment/SM_FieldCamera.SM_FieldCamera")));
+        TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/UnwrittenLands/Equipment/SM_ObservationCamera.SM_ObservationCamera")));
     UPROPERTY(EditAnywhere, Category="Equipment") TObjectPtr<UMaterialInterface> Finish;
     UPROPERTY(EditAnywhere, Category="Feedback") TSoftObjectPtr<USoundWave> ShutterClick;
     UPROPERTY(EditAnywhere, Category="Feedback", meta=(ClampMin="0",ClampMax="1")) float ShutterGain = .55f;
