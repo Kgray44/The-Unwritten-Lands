@@ -37,7 +37,7 @@ class GameReadout(unittest.TestCase):
         from .MeadowReplay import WATER_INPUTS
 
         profile, _ = G.verified()
-        self.assertIs(profile, G.SOLO)
+        self.assertIn(profile,(G.SOLO,G.TRACKING))
         with TemporaryDirectory() as folder:
             root = Path(folder)
             for name in list(profile)+[G.SRC+item for item in WATER_INPUTS]:
@@ -49,7 +49,8 @@ class GameReadout(unittest.TestCase):
                 target.write_bytes(data)
             self.assertEqual(G.patch(root),G.patch())
             for name in ("Island.cpp","Meadow.cpp","Performance/Perception/MeadowResidency.h",
-                         "Performance/Perception/TurnWorkUE.h",*WATER_INPUTS):
+                         "Performance/Perception/TurnWorkUE.h","Camera/FreeGazeCamera.cpp",
+                         "Camera/FreeGazeCamera.h","Camera/GazeMotion.h",*WATER_INPUTS):
                 target = root/G.SRC/name
                 data = target.read_bytes()
                 target.write_bytes(data+b" ")

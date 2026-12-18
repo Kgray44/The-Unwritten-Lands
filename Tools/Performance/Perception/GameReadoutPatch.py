@@ -47,6 +47,15 @@ SOLO = DISCOVERY | {
     SRC+"CoastRoots.h": "fd9ee1d5e8201922a40a4b5fc85b1125eeb3f40a",
     SRC+"Performance/Perception/MeadowResidency.h": "c9b569782e1b5308efcc0dc4323053b385d422ad",
     SRC+"Performance/Perception/TurnWorkUE.h": "a22f061072780259af390815b00c018912804175",
+    SRC+"Camera/FreeGazeCamera.h": "cdd1fb9c4ec9e31dfe4b8af37e2b2bf97c2204fe",
+    SRC+"Camera/GazeMotion.h": "919e918e7ab29349e09abba5476ac4d2c9dc3c8c",
+}
+# Touchdown and orbit tracking change the actual and predicted views.
+# Accept the three reviewed camera inputs only as a complete set.
+TRACKING = SOLO | {
+    SRC+"Camera/FreeGazeCamera.cpp": "6340ef685218119dce332af820d24cc687654085",
+    SRC+"Camera/FreeGazeCamera.h": "65b388128bba73c18e7e3dc9223673e47c24d7a2",
+    SRC+"Camera/GazeMotion.h": "afd5409ba7b8408d04398ae714a9923c0864833f",
 }
 
 
@@ -136,7 +145,8 @@ def verified(root=ROOT):
         header = bounded(root/(SRC+"Horizon.h"))[1]
         if header == SOLO[SRC+"Horizon.h"]:
             verify_water((bounded(root/(SRC+name))[1] for name in WATER_INPUTS), corrected=True)
-            expected = SOLO
+            camera = SRC+"Camera/FreeGazeCamera.cpp"
+            expected = TRACKING if bounded(root/camera)[1] == TRACKING[camera] else SOLO
         else:
             if verify_sources(root) != "windward7":
                 raise ValueError("Unexpected island input for camera review")
