@@ -13,7 +13,14 @@ from GenesisPlayer import player_launched
 args = set(u.SystemLibrary.get_command_line().lower().split())
 course = "-explorercourse" in args
 fps = 60 if "-fps=60" in args else 24
-assert {"-unattended","-renderoffscreen","-waymarktest","-benchmark",f"-fps={fps}"} <= args
+profile = "-groundprofile" in args
+assert {"-unattended","-renderoffscreen","-waymarktest"} <= args
+if profile:
+    assert not course and "-csvgpustats" in args and "-explorershots" not in args
+    assert not (args & {"-benchmark","-usefixedtimestep","-deterministic"})
+    assert not any(a.startswith(("-fps=","-fixedfps=")) for a in args)
+else:
+    assert {"-benchmark",f"-fps={fps}"} <= args
 assert ("-embodiment" in args)==course
 assert "-classicwalker" not in args
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
@@ -27,6 +34,8 @@ frames = 0
 last = None
 peak = air = steps = 0
 flags = set()
+edges = set()
+flight = 0.
 
 
 def finish(message):
@@ -39,7 +48,7 @@ def finish(message):
 
 
 def tick(dt):
-    global actor, start, frames, last, peak, air, steps, yaw
+    global actor, start, frames, last, peak, air, steps, yaw, flight
     if done:
         if not level.is_in_play_in_editor() or time.monotonic()>=deadline:
             u.unregister_slate_post_tick_callback(handle)
@@ -60,6 +69,7 @@ def tick(dt):
         now = gs.get_time_seconds(world)
         if now==last:
             return
+        elapsed = now-last if last is not None else 0.
         last = now
         pc = pawn.get_controller()
         motion = pawn.get_component_by_class(u.ExplorerMotion)
@@ -75,7 +85,7 @@ def tick(dt):
             pc.set_control_rotation(u.Rotator(pitch=-8.,yaw=yaw))
             pc.toggle_clean_view()
             start = now
-            u.log(f"EMBODY_GROUND start hz={fps} course={int(course)}")
+            u.log(f"EMBODY_GROUND start hz={0 if profile else fps} course={int(course)} yaw={yaw:.3f}")
             return
         assert pawn==actor and pc.get_view_target()==actor
         if now-start < .9:
@@ -97,8 +107,10 @@ def tick(dt):
                      (5.45,"-W"),(5.45,"-LeftShift"),(5.95,"+S"),(6.7,"-S"),
                      (6.7,"+D"),(7.45,"-D"))
             duration = 8.25
+        t = now-start-.9 if profile else frames/fps
         for when,event in route:
-            if frames==round(when*fps):
+            if (when,event) not in edges and (t>=when if profile else frames==round(when*fps)):
+                edges.add((when,event))
                 cmd("Input."+event[0]+"key "+event[1:])
         pos = pawn.get_actor_location()
         vel = pawn.get_velocity()
@@ -110,15 +122,21 @@ def tick(dt):
         if course and 3160<pos.x<3380 and ground: flags.add("slope")
         if 165<speed<215 and frames<1.5*fps: flags.add("analog")
         if abs(speed-430)<2.: flags.add("walk")
-        if course and vel.x < -200: flags.add("reverse")
-        if course and not ground and motion.sole_checks!=steps and frames>0:
+        angle = math.radians(yaw)
+        forward = vel.x*math.cos(angle)+vel.y*math.sin(angle)
+        across = vel.y*math.cos(angle)-vel.x*math.sin(angle)
+        if forward < -200 and t>5.7: flags.add("reverse")
+        if not course and across>200 and t>6.7: flags.add("sideways")
+        if not ground: flight += elapsed
+        if not ground and motion.sole_checks!=steps and frames>0:
             raise AssertionError(f"airborne query {frames}, {motion.sole_checks}, {steps}")
         steps = motion.sole_checks
-        if "-groundprofile" in args:
-            assert "-explorershots" not in args
-            if frames==round(.35*fps):
+        if profile:
+            if t>=.35 and "start" not in edges:
+                edges.add("start")
                 cmd("CsvProfile START")
-            if frames==round((duration-.85)*fps):
+            if t>=duration-.85 and "stop" not in edges:
+                edges.add("stop")
                 cmd("CsvProfile STOP")
         else:
             bones = [pawn.mesh.get_socket_location(name) for name in (
@@ -130,7 +148,7 @@ def tick(dt):
         if "-explorershots" in args:
             cmd("Shot")
         frames += 1
-        if frames >= round(fps*duration):
+        if (t>=duration if profile else frames>=round(fps*duration)):
             trace = motion.boot_probes
             plant = motion.boot_plants
             u.log(f"EMBODY_GROUND route={sorted(flags)} air={air} peak={peak:.2f} checks={steps} contacts={motion.contacts} "
@@ -138,9 +156,11 @@ def tick(dt):
             assert trace.x+trace.y==steps
             if "-explorerfooting" in args or (not course and "-explorerstockfeet" not in args):
                 assert min(plant.x,plant.y)>0
-            assert peak>755 and air>.55*fps and ground and speed<2 and "walk" in flags
+            assert peak>755 and flight>.55 and ground and speed<2 and {"walk","reverse"}<=flags
             if course:
-                assert {"stairs","slope","reverse","analog"}<=flags
+                assert {"stairs","slope","analog"}<=flags
+            else:
+                assert "sideways" in flags
             finish(f"PASS frames={frames}")
     except Exception:
         u.log_error(traceback.format_exc())

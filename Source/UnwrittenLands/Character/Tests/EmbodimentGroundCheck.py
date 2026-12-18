@@ -62,7 +62,22 @@ def compare(base, test):
     print("Correction step p95 and max in cm",np.percentile(
         np.linalg.norm(np.diff(after-before,axis=0),axis=2),[95,100]))
     if not trial:
-        require(np.max(delta)>.1,"No pose differences visible on normal route")
+        # Report same low-ball samples on each arm. Use the control
+        # capsule centre as the reference because the island is uneven.
+        ball = before[:,[4,8],2]-a[:,7,None]+92.15
+        moving = np.linalg.norm(a[:,8:10],axis=1)>180.
+        low = (ball<6.) & (a[:,2,None]==1) & moving[:,None]
+        stamp = a[:,0]/hz
+        travel = [np.linalg.norm(np.diff(p[:,[4,8],:2],axis=0),axis=2) for p in (before,after)]
+        for title,start,end in (("Walk",.5,2.5),("Sprint",2.5,4.2),("Reverse",5.95,6.7),("Right",6.7,7.45)):
+            phase = (stamp>=start)&(stamp<end)&moving&(a[:,2]==1)
+            require(phase.sum()>=4 and np.max(delta[phase][:,[4,8]])>.1,"No moving correction on "+title)
+            mask = phase[1:,None]&phase[:-1,None]&low[1:]&low[:-1]
+            if mask.any():
+                x,y = (s[mask] for s in travel)
+                print(f"{title} n={len(x)} low ball median cm/frame {np.median(x):.2f} -> {np.median(y):.2f}")
+            else:
+                print(title,"no paired low samples")
         print("PASS ordinary outfit, movement, landing and leg lengths. Inspect the film separately.")
         return
 
