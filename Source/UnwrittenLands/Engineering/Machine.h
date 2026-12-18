@@ -1,0 +1,183 @@
+#pragma once
+
+#include "Assembly.h"
+#include "Hydraulics.h"
+#include "Power.h"
+
+namespace Ingenuity
+{
+enum class Action { Snap, Remove, Open, Close, Shift, Select, Brake, WindClutch };
+enum Service { Lift, Charge, Lamp, ReturnPump };
+
+struct Reading
+{
+    FWaterStep Water, Return;
+    PowerStep Electric;
+    double DriveNm=0., ShaftW=0., WindW=0., LiftW=0.;
+};
+
+struct Machine
+{
+    static constexpr double Step=1./60., Top=1.5, Drum=.1, Mass=35., GearEfficiency=.88;
+    static constexpr double Weight=Mass*9.80665, MaxSpeed=9.;
+    int Parts=0, Gate=0, Ratio=3, Mode=Lift;
+    bool Wind=false;
+    FTanks Tanks;
+    Battery Cell;
+    double Speed=0., Angle=0., Height=0., LostJ=0., LightJ=0., WindJ=0., Debt=0.;
+    Reading Meter; // derived from the last completed step, never restored as live data
+
+    double Inertia() const
+    {
+        const double Radius=Drum/Ratio;
+        return 3. + (Mode==Lift ? Mass*Radius*Radius : 0.);
+    }
+    double KineticJ() const { return .5*Inertia()*Speed*Speed; }
+    double ResidualJ() const
+    {
+        return PotentialJ(FTanks{})+WindJ-PotentialJ(Tanks)-KineticJ()-
+               Weight*Height-Cell.StoredJ-LostJ-LightJ;
+    }
+    bool Valid() const
+    {
+        return Fits(Parts) && Gate>=0 && Gate<=4 && (Ratio==3 || Ratio==6) &&
+            Mode>=Lift && Mode<=ReturnPump && (Parts==4 || Mode==Lift) &&
+            (Parts>=3 || (!Gate && !Wind && Speed==0.)) &&
+            Tanks.Valid() && Tanks.UpperBaseM==1.5 && Tanks.LowerBaseM==0. &&
+            std::abs(Tanks.UpperM3+Tanks.LowerM3-1.)<1.e-9 &&
+            Cell.StoredJ>=0. && Cell.StoredJ<=BatteryCapacityJ &&
+            Speed>=0. && Speed<=MaxSpeed && Height>=0. && Height<=Top &&
+            Angle>=0. && Angle<1.e10 && Debt>=0. && Debt<=3600. &&
+            LostJ>=0. && LightJ>=0. && WindJ>=0. && WindJ<1.e10 &&
+            std::abs(ResidualJ())<1.e-5+WindJ*1.e-9;
+    }
+    void Stop()
+    {
+        LostJ+=KineticJ();
+        Speed=0.;
+        Meter={};
+    }
+    bool Command(Action A)
+    {
+        if (Debt>=Step) return false; // resolve earlier work before changing topology
+        switch (A)
+        {
+        case Action::Snap:
+            if (!Fits(Parts+1) || Gate || Speed!=0. || Wind) return false;
+            ++Parts;
+            break;
+        case Action::Remove:
+            // Disassemble in reverse order only. Packed modules keep their stores.
+            if (!Parts || Gate || Speed!=0. || Wind || Mode!=Lift) return false;
+            --Parts;
+            break;
+        case Action::Open:
+            if (Parts<3 || Gate>=4) return false;
+            ++Gate;
+            break;
+        case Action::Close:
+            if (!Gate) return false;
+            --Gate;
+            break;
+        case Action::Shift:
+            if (Parts<3 || Mode!=Lift) return false;
+            Stop();
+            Ratio=Ratio==3 ? 6 : 3;
+            break;
+        case Action::Select:
+            if (Parts<4) return false;
+            Stop();
+            Mode=(Mode+1)%4;
+            break;
+        case Action::Brake:
+            Stop();
+            Gate=0;
+            Wind=false;
+            Mode=Lift;
+            break;
+        case Action::WindClutch:
+            if (Parts<3) return false;
+            Wind=!Wind;
+            break;
+        default: return false;
+        }
+        Meter={};
+        return true;
+    }
+    bool Quiet() const
+    {
+        return Parts<3 || (!Wind && (!Gate || Tanks.UpperM3==0. || Tanks.LowerM3==1.) &&
+            Speed==0. && (Mode<Lamp || Cell.StoredJ==0.));
+    }
+
+    // Rigid flywheel, one-way clutch, ratcheted winch. Solve for the maximum
+    // constant drive torque whose work over the actual angle fits the budget.
+    // Acceleration is constant within one step. Brake at zero instead of reversing.
+    void Solve(double Dt, double WindMps)
+    {
+        Reading R;
+        R.Water=Turbine(Tanks,Gate*.25,Dt);
+        R.WindW=Wind ? WindPowerW(WindMps) : 0.;
+        WindJ+=R.WindW*Dt;
+        const double Supply=R.Water.ShaftJ+R.WindW*Dt;
+        const double Bearing=.8+1.35*Speed;
+        const double Load=Mode==Lift ? Weight*Drum/(Ratio*GearEfficiency) : 19.;
+        const double Resistance=Bearing+Load;
+        const double I=Inertia();
+        const double A=.5*Dt*Dt/I, B=Speed*Dt-A*Resistance;
+        const double Root=std::sqrt(B*B+4.*A*Supply);
+        const double Limit=std::min(65., .23*R.Water.ShaftJ/Dt+.25*R.WindW);
+        const double Torque=Supply<=0. ? 0. :
+            std::min(Limit,B>=0. ? 2.*Supply/(B+Root) : (Root-B)/(2.*A));
+        const double Alpha=(Torque-Resistance)/I;
+        const double TravelTime=Speed+Alpha*Dt<0. ? -Speed/Alpha : Dt;
+        const double Accelerate=Speed+Alpha*Dt>MaxSpeed ? (MaxSpeed-Speed)/Alpha : TravelTime;
+        const double FreeTurn=std::max(0.,(Speed+.5*Alpha*Accelerate)*Accelerate+
+                                      MaxSpeed*(TravelTime-Accelerate));
+        const double Before=KineticJ();
+        const bool AtStop=Mode==Lift && FreeTurn>=(Top-Height)*Ratio/Drum;
+        const double Turn=AtStop ? (Top-Height)*Ratio/Drum : FreeTurn;
+        Speed=AtStop ? 0. : std::clamp(Speed+Alpha*Dt,0.,MaxSpeed);
+        Angle+=Turn;
+        R.DriveNm=Torque;
+        R.ShaftW=Torque*Turn/Dt;
+        const double Work=Load*Turn;
+        // Rejected flow work, bearing heat and any hard-stop or governor loss.
+        const double Slip=Supply-Torque*Turn;
+        const double Brake=Before+(Torque-Resistance)*Turn-KineticJ();
+        LostJ+=R.Water.LossJ+Slip+Bearing*Turn+Brake;
+        if (Mode==Lift)
+        {
+            const double Old=Height;
+            Height=AtStop ? Top : std::min(Top,Height+Turn*Drum/Ratio);
+            R.LiftW=Weight*(Height-Old)/Dt;
+            LostJ+=Work-R.LiftW*Dt;
+        }
+        else
+        {
+            const auto Switch=Mode==Lamp ? DCLoad::Lamp : Mode==ReturnPump ? DCLoad::Motor : DCLoad::Off;
+            R.Electric=RunDC(Cell,Work,Switch,Dt);
+            R.Return=Pump(Tanks,R.Electric.MotorJ,Dt);
+            LightJ+=R.Electric.LampJ;
+            LostJ+=R.Electric.HeatJ+R.Return.LossJ+(R.Electric.MotorJ-R.Return.PumpJ);
+        }
+        Meter=R;
+    }
+
+    // Negative wind denotes unavailable. The owner submits elapsed simulation
+    // time, never viewport visibility. Retain unpaid steps and reject invalid time.
+    bool Advance(double Seconds, double WindMps=-1.)
+    {
+        if (!(Seconds>=0. && Seconds<=3600.-Debt) || !std::isfinite(WindMps)) return false;
+        if (Quiet()) { Debt=0.; Meter={}; return true; }
+        Debt+=Seconds;
+        for (int N=0; N<16 && Debt+1.e-12>=Step; ++N)
+        {
+            Solve(Step,WindMps);
+            Debt=std::max(0.,Debt-Step);
+            if (Quiet()) { Debt=0.; break; }
+        }
+        return true;
+    }
+};
+}

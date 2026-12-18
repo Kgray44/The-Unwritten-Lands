@@ -1,0 +1,241 @@
+#include "IngenuityBench.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Components/LightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/Canvas.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/Engine.h"
+#include "Engine/PointLight.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/World.h"
+#include "InputKeyEventArgs.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "UnrealClient.h"
+
+namespace
+{
+const FGuid TestWorld(0x49474501,1,1,1);
+const TCHAR* Modes[]={TEXT("Winch"),TEXT("Charge"),TEXT("Lamp"),TEXT("Return pump")};
+const TCHAR* NextPart[]={TEXT("Bed and two tanks"),TEXT("Gate and turbine"),
+    TEXT("Gearbox and winch"),TEXT("Generator, lamp and pump"),TEXT("Assembly complete")};
+}
+
+AIngenuityMode::AIngenuityMode()
+{
+    PlayerControllerClass=AIngenuityPlayer::StaticClass();
+    DefaultPawnClass=nullptr;
+    HUDClass=AIngenuityPanel::StaticClass();
+}
+
+void AIngenuityMode::StartPlay()
+{
+    Super::StartPlay();
+    UWorld* W=GetWorld();
+    auto* PC=Cast<AIngenuityPlayer>(W->GetFirstPlayerController());
+    if (!PC || GetNetMode()!=NM_Standalone) return;
+    auto* Bench=W->SpawnActor<AIngenuityBench>();
+    if (!Bench) return;
+    PC->Bench=Bench;
+    Bench->StructureId=FGuid(0x42454e43,1,1,1);
+    const FVector Eye(-690,-85,305);
+    auto* Cam=W->SpawnActor<ACameraActor>(Eye,(FVector(0,72,122)-Eye).Rotation());
+    Cam->GetCameraComponent()->SetFieldOfView(54.f);
+    Cam->GetCameraComponent()->bConstrainAspectRatio=false;
+    auto& PP=Cam->GetCameraComponent()->PostProcessSettings;
+    PP.bOverride_AutoExposureMinBrightness=PP.bOverride_AutoExposureMaxBrightness=true;
+    PP.AutoExposureMinBrightness=PP.AutoExposureMaxBrightness=7.f;
+    PP.bOverride_MotionBlurAmount=true;
+    PP.MotionBlurAmount=0.f;
+    PC->bAutoManageActiveCameraTarget=false;
+    PC->SetViewTarget(Cam);
+    auto* Sun=W->SpawnActor<ADirectionalLight>(FVector::ZeroVector,FRotator(-44,35,0));
+    Sun->GetLightComponent()->SetMobility(EComponentMobility::Movable);
+    Sun->GetLightComponent()->SetIntensity(420.f);
+    auto* Fill=W->SpawnActor<APointLight>(FVector(-230,190,300),FRotator::ZeroRotator);
+    Fill->GetLightComponent()->SetMobility(EComponentMobility::Movable);
+    Fill->GetLightComponent()->SetLightColor(FLinearColor(.45f,.7f,1.f));
+    Fill->GetLightComponent()->SetIntensity(16000.f);
+    auto* Floor=W->SpawnActor<AStaticMeshActor>(FVector(0,0,-18),FRotator::ZeroRotator);
+    auto* Surface=Floor->GetStaticMeshComponent();
+    Surface->SetMobility(EComponentMobility::Movable);
+    Surface->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Surface->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")));
+    Surface->SetWorldScale3D({45,45,.2});
+    if (auto* Mat=Surface->CreateDynamicMaterialInstance(0))
+        Mat->SetVectorParameterValue(TEXT("Color"),FLinearColor(.035f,.075f,.10f));
+    UE_LOG(LogTemp,Display,TEXT("INGENUITY Entry ready"));
+}
+
+bool AIngenuityPlayer::InputKey(const FInputKeyEventArgs& Params)
+{
+    using Ingenuity::Action;
+    if (!Bench || Params.Event!=IE_Pressed) return Super::InputKey(Params);
+    const FKey K=Params.Key;
+    TOptional<Action> Op;
+    if (K==EKeys::Enter) Op=Action::Snap;
+    else if (K==EKeys::BackSpace) Op=Action::Remove;
+    else if (K==EKeys::Up) Op=Action::Open;
+    else if (K==EKeys::Down) Op=Action::Close;
+    else if (K==EKeys::G) Op=Action::Shift;
+    else if (K==EKeys::Tab) Op=Action::Select;
+    else if (K==EKeys::SpaceBar) Op=Action::Brake;
+    else if (K==EKeys::I) { Inspect=!Inspect; return true; }
+    else if (K==EKeys::Left || K==EKeys::Right)
+    {
+        if (Bench->Read().Parts) Notice=TEXT("Pack the bed before moving.");
+        else
+        {
+            Pad=K==EKeys::Left ? -1 : 1;
+            Bench->SetActorLocation({0.,Pad*21.,0.});
+            Notice=Pad<0 ? TEXT("Left mount selected") : TEXT("Right mount selected");
+        }
+        return true;
+    }
+    else if (K==EKeys::K)
+    {
+        Notice=Bench->SavePayload(TestWorld,Checkpoint) ? TEXT("Session snapshot stored") : TEXT("Snapshot rejected");
+        return true;
+    }
+    else if (K==EKeys::L)
+    {
+        Notice=Bench->RestorePayload(TestWorld,Checkpoint) ? TEXT("Session snapshot restored") : TEXT("No valid snapshot");
+        return true;
+    }
+    else return Super::InputKey(Params);
+
+    if (Bench->Operate(*Op)) Notice=K==EKeys::SpaceBar ? TEXT("Brake set. Gate shut.") : TEXT("");
+    else if (K==EKeys::BackSpace || K==EKeys::Enter) Notice=TEXT("Check stage or brake first.");
+    else Notice=TEXT("Check stage, gate or mode.");
+    return true;
+}
+
+void AIngenuityPlayer::PlayerTick(float Seconds)
+{
+    Super::PlayerTick(Seconds);
+#if WITH_EDITOR
+    if (Bench && FParse::Param(FCommandLine::Get(),TEXT("IngenuityReview")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("unattended"))) Review();
+#endif
+}
+
+#if WITH_EDITOR
+void AIngenuityPlayer::Review()
+{
+    const auto& M=Bench->Read();
+    auto Tap=[this](FKey K)
+    {
+        if (!InputKey(FInputKeyEventArgs::CreateSimulated(K,IE_Pressed,1.f))) Failed=true;
+        InputKey(FInputKeyEventArgs::CreateSimulated(K,IE_Released,0.f));
+    };
+    auto Capture=[this,&M](const TCHAR* Name)
+    {
+        UE_LOG(LogTemp,Display,TEXT("INGENUITY %s parts=%d mode=%d gate=%d upper_L=%.4f h_m=%.4f rad_s=%.4f cell_J=%.4f light_J=%.4f pump_L_s=%.4f residual_J=%.10f"),
+            Name,M.Parts,M.Mode,M.Gate,1000.*M.Tanks.UpperM3,M.Height,M.Speed,M.Cell.StoredJ,M.LightJ,
+            M.Meter.Return.FlowM3s*1000.,M.ResidualJ());
+        if (FParse::Param(FCommandLine::Get(),TEXT("IngenuityShots")))
+            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/
+                (FString(TEXT("Rig-"))+Name+TEXT(".png")),false,false);
+    };
+    ++Frame;
+    if (!M.Valid()) Failed=true;
+    switch (Frame)
+    {
+    case 15: Tap(EKeys::Left); Tap(EKeys::Enter); break;
+    case 22: Tap(EKeys::Enter); break;
+    case 28: Capture(TEXT("Build")); Tap(EKeys::Up); if (M.Gate) Failed=true; break;
+    case 33: case 40: Tap(EKeys::Enter); break;
+    case 45: Tap(EKeys::K); for (int N=0;N<4;++N) Tap(EKeys::Up); break;
+    case 55: Tap(EKeys::BackSpace); if (M.Parts!=4) Failed=true; break;
+    case 90: case 105: case 120: case 135: case 150: case 165:
+        Capture(*FString::FromInt(Frame)); break;
+    case 180:
+        Capture(TEXT("Lift"));
+        if (M.Height<.2 || M.Tanks.UpperM3>=.9 || M.Speed<=0.) Failed=true;
+        Tap(EKeys::Tab);
+        break;
+    case 300:
+        Capture(TEXT("Charge"));
+        if (M.Cell.StoredJ<50.) Failed=true;
+        for (int N=0;N<4;++N) Tap(EKeys::Down);
+        Tap(EKeys::Tab);
+        break;
+    case 335:
+        Capture(TEXT("Lamp"));
+        if (M.Gate || M.LightJ<10.) Failed=true;
+        Tap(EKeys::Tab);
+        break;
+    case 353:
+        Capture(TEXT("Pump"));
+        if (M.Meter.Return.FlowM3s>=0.) Failed=true;
+        Tap(EKeys::SpaceBar);
+        Tap(EKeys::BackSpace);
+        if (M.Parts!=3 || M.Speed!=0.) Failed=true;
+        break;
+    case 365:
+        Tap(EKeys::L);
+        if (M.Parts!=4 || M.Height!=0. || M.LightJ!=0. || M.Tanks.UpperM3!=.9) Failed=true;
+        Tap(EKeys::G);
+        Tap(EKeys::Up);
+        break;
+    case 425:
+        Capture(TEXT("LowGear"));
+        if (M.Ratio!=6 || M.Height<=0.) Failed=true;
+        break;
+    case 430:
+        UE_LOG(LogTemp,Display,TEXT("INGENUITY route %s"),Failed ? TEXT("FAIL") : TEXT("PASS"));
+        FPlatformMisc::RequestExitWithStatus(false,Failed ? 1 : 0);
+        break;
+    }
+}
+#endif
+
+void AIngenuityPanel::DrawHUD()
+{
+    Super::DrawHUD();
+    auto* PC=Cast<AIngenuityPlayer>(GetOwningPlayerController());
+    if (!Canvas || !PC || !PC->Bench || !PC->Inspect) return;
+    const auto& M=PC->Bench->Read();
+    const auto& R=M.Meter;
+    const float S=FMath::Min(Canvas->SizeX/1280.f,Canvas->SizeY/720.f);
+    const float X=Canvas->SizeX-354*S;
+    float Y=(Canvas->SizeY-642*S)*.5f;
+    const FLinearColor Ink(.93f,.89f,.76f),Gold(1.f,.60f,.19f),Sea(.37f,.83f,.84f);
+    DrawRect(FLinearColor(.008f,.021f,.03f,.96f),X-18*S,Y-10*S,352*S,661*S);
+    auto Row=[&](const FString& Label,FLinearColor Color,float Scale=1.f)
+    {
+        DrawText(Label,Color,X,Y,GEngine->GetMediumFont(),Scale*S,false);
+        Y+=26*S;
+    };
+    Row(TEXT("INGENUITY    /    01"),Gold,1.3f);
+    Y+=9*S;
+    Row(TEXT("Finite water fixture   /   solo"),Sea);
+    Row(FString::Printf(TEXT("%d / 4    %s"),M.Parts,NextPart[M.Parts]),Ink);
+    Row(M.Parts ? TEXT("Enter   Fit next     Backspace   Pack") : TEXT("Left / Right   Mount     Enter   Place"),Ink);
+    Row(TEXT("Up / Down   Gate     G   Gear"),Ink);
+    Row(TEXT("Tab   Service     Space   Brake"),Ink);
+    Row(TEXT("K / L   Store / recall    I   Hide"),Ink);
+    Row(PC->Notice,Gold);
+    Row(FString::Printf(TEXT("%s     %d:1    Gate %d%%"),Modes[M.Mode],M.Ratio,M.Gate*25),Gold,1.08f);
+    if (M.Parts<1) return;
+    Row(FString::Printf(TEXT("Tanks     %.1f  /  %.1f L"),M.Tanks.UpperM3*1000.,M.Tanks.LowerM3*1000.),Sea);
+    Row(FString::Printf(TEXT("Head     %.3f m   /   %.2f kPa eq."),M.Tanks.HeadM(),9.80665*M.Tanks.HeadM()),Ink);
+    if (M.Parts<3) { Row(TEXT("Connect shaft to admit flow."),Gold); return; }
+    Row(FString::Printf(TEXT("Flow     %.2f L/s     %.2f m/s"),1000.*R.Water.FlowM3s,R.Water.VelocityMs),Ink);
+    Row(FString::Printf(TEXT("Runner     %.1f W available"),R.Water.ShaftJ/M.Step),Ink);
+    Row(FString::Printf(TEXT("Shaft     %.1f rpm     %.1f Nm"),M.Speed*60./(2.*UE_DOUBLE_PI),R.DriveNm),Ink);
+    Row(FString::Printf(TEXT("Drive     %.1f W"),R.ShaftW),Ink);
+    Row(FString::Printf(TEXT("35 kg     %.3f m     %.1f J"),M.Height,M.Weight*M.Height),Sea);
+    if (M.Parts<4) return;
+    Row(FString::Printf(TEXT("Cell     %.1f / 1200 J"),M.Cell.StoredJ),Sea);
+    Row(FString::Printf(TEXT("Load     %.2f V     %.2f A"),R.Electric.VoltageV,R.Electric.CurrentA),Ink);
+    Row(FString::Printf(TEXT("Lamp     %.1f W     %.1f J"),R.Electric.LampJ/M.Step,M.LightJ),Ink);
+    Row(FString::Printf(TEXT("Return     %.2f L/s"),1000.*R.Return.FlowM3s),Ink);
+    Row(FString::Printf(TEXT("Losses     %.1f J"),M.LostJ),Ink);
+    Row(TEXT("Modeled SI   /   wind unavailable"),Sea);
+    if (M.Mode==Ingenuity::Lift && M.Height>=M.Top) Row(TEXT("At top. Close gate or charge."),Gold);
+    else if (M.Gate && !M.Speed) Row(TEXT("Stalled. Try more flow or G."),Gold);
+}
