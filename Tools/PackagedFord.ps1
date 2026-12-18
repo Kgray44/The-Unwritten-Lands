@@ -49,7 +49,8 @@ if($p.ExitCode -or $data -notmatch 'LogExit: Exiting\.' -or
 $points=[regex]::Matches($data,'FindFloor: BP_ThirdPersonCharacter.*?X=([-\d.]+) Y=([-\d.]+) Z=([-\d.]+)')
 $images=@(Get-ChildItem -LiteralPath "$folder\Saved\Screenshots" -Recurse -Filter '*.png')
 if($images.Count -ne $shots.Count -or $points.Count -lt 40){throw 'Incomplete route'}
-$end=[double]$points[-1].Groups[2].Value
+# Windows PowerShell 5.1 forwards negative indices to MatchCollection.
+$end=[double]$points[$points.Count-1].Groups[2].Value
 if($end -gt -1520 -or $end -lt -2040){throw "No crossing $end"}
 if($FromArrival -and ([Math]::Abs([double]$points[0].Groups[1].Value) -gt 1 -or
    [Math]::Abs([double]$points[0].Groups[2].Value) -gt 1)){throw 'Wrong arrival'}
