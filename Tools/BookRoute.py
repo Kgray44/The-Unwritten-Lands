@@ -8,13 +8,16 @@ import Package as host
 import UnrealLease
 
 
-def route():
+def route(wardrobe=False):
     # F10 enters through the player's actual binding. Once the book owns
     # focus, use ordinary Slate navigation instead of the player controller.
     events = {75: 'Input.+key F10', 79: 'Input.-key F10'}
     frame = 105
+    # Newer books include Wardrobe just above Settings. Try a face
+    # preset, back out twice and continue from that row to the journal.
+    fitting = 'Up Enter Frame Enter Frame Right Frame Escape Escape ' if wardrobe else ''
     for key in ('Frame Up Up Enter Right Frame Left Down Down Down Down Down Enter '
-                'Down Down Enter Frame Escape Up Up Enter Frame Down Down Enter '
+                'Down Down Enter Frame Escape ' + fitting + 'Up Up Enter Frame Down Down Enter '
                 'Frame Enter Enter Escape Frame Escape Escape').split():
         events[frame] = 'Genesis.BookRoute ' + key
         frame += 18 if key in ('Frame', 'Enter', 'Escape') else 5
@@ -40,7 +43,8 @@ def run(target, suffix):
         assert job['id'] == int(target) and all(host.load(host.LOG / f'{target}-{tag}.json')['sha']
             == job['sha'] for tag in ('verified', 'published'))
         cmd = [slot / 'Windows/UnwrittenLands/Binaries/Win64/UnwrittenLands.exe']
-    events = route()
+    wardrobe = target == 'editor' or 'Wardrobe' in job.get('controls', '')
+    events = route(wardrobe)
     last = max(events) + 30
     # Benchmark mode removes the audio device and changes the navigation rows.
     # Use the fixed simulation clock without dropping the offscreen mixer.
@@ -67,7 +71,10 @@ def run(target, suffix):
     assert re.fullmatch(r'Windward\s+·\s+\d{3}°\s+·\s+Wind \d+\.\d m/s\s+·\s+Rain \d+%',note.read_text(encoding='utf8'))
     xs = re.findall(r'FindFloor: BP_ThirdPersonCharacter.*?location X=([\d.-]+)',text)
     assert float(xs[-1])-float(xs[0]) > 100.
-    assert len(list((saved/'Screenshots').rglob('ScreenShot*.png'))) == 6
+    if wardrobe:
+        assert not (player / 'Wardrobe.txt').exists(), 'Discard wrote a profile'
+    shots = sum(v == 'Genesis.BookRoute Frame' for v in events.values())
+    assert len(list((saved/'Screenshots').rglob('ScreenShot*.png'))) == shots
     print('PASS', key, len(keys), 'Slate keys, 95% volume, high contrast, field note, walk cm', xs[-1])
 
 
