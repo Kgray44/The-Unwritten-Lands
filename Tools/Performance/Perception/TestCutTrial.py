@@ -72,6 +72,6 @@ class Tests(unittest.TestCase):
             def offsets(s):
                 return [i for i, v in enumerate(s.splitlines()) if "GENERATED_BODY" in v]
             if name == "Horizon.h":
-                self.assertEqual(offsets(source), offsets(t.generate(name, source)))
+                self.assertEqual(offsets(source), offsets(t.generate(name, source, windward=t.verify_sources(t.ROOT) == "windward7")))
         subprocess.run(["git", "apply", "--check", "--whitespace=error", "-"],
                        input=diff.encode(), cwd=t.ROOT, check=True, timeout=10)

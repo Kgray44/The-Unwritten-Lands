@@ -46,7 +46,8 @@ class TestLimbTrial(unittest.TestCase):
         expected = {trial.PINS[trial.TARGET]: "833a6a65d57bbd4a9f7d6bef87aacdbb35704ecceb26c1842bfcfbfeb9777c3e",
                     trial.FOAM[trial.TARGET]: "3caa5c33112c923ec5de653971fa1268897874a5ea1e37a52aec172291cbb4b2",
                     trial.TIDE[trial.TARGET]: "461810d67d58ed7941263f5d0b7d95e2d3dbb258e1842f7a119f0478ed933598",
-                    trial.SHINS[trial.TARGET]: "f7711bb0f1a14f9f7f415f84d905b6c622e0cef47cb40b98d719bf23d59ffcfe"}[key]
+                    trial.SHINS[trial.TARGET]: "f7711bb0f1a14f9f7f415f84d905b6c622e0cef47cb40b98d719bf23d59ffcfe",
+                    trial.WINDWARD[trial.TARGET]: "1c1013bf1f61decc61d56aa3dbd70d2e24e7b20c8c23d7eb9a582d02c7470576"}[key]
         self.assertEqual(sha256(delta.encode()).hexdigest(), expected)
         subprocess.run(["git", "apply", "--check", "--whitespace=error", "-"], input=delta.encode(),
                        cwd=trial.ROOT, timeout=10, check=True)

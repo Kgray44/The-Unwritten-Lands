@@ -9,7 +9,7 @@ from Tools import FrameAudit
 from Tools.Performance.Atmosphere import Opening
 from Tools.Performance.Observatory import ViewEvidence
 from Tools.Performance.Qualification import Pair, Capture
-from . import KeyReceipt, StageReceipt, PlantReceipt
+from . import KeyReceipt, StageReceipt, PlantReceipt, Windward
 
 TAG = "GENESIS_PERCEPTION"
 ROW = re.compile(TAG + r" role=(host|peer) n=(\d{1,4}) empty=(\d{1,4}) components=(\d{1,7}) "
@@ -41,8 +41,13 @@ def control(line, enabled, keys=False, stages=False, plants=False):
     Opening.wren_control(" ".join(tokens), settled=True)
 
 
-def verify(text, header, rows, enabled, keys=False, stages=False, plants=False):
+def verify(text, header, rows, enabled, keys=False, stages=False, plants=False, *, windward_v7=False):
     require((enabled or not keys) and (keys or not stages) and (stages or not plants))
+    if windward_v7:
+        require(enabled)
+        Windward.roles(text)
+    else:
+        require(not re.search(Windward.WORLD, text, re.I))
     cameras = ViewEvidence.verify(text, header, rows, True)
     matches = list(re.finditer(TAG+r"[^\r\n]*", text, re.I))
     require(len(matches) == (2 if enabled else 0))
@@ -71,7 +76,7 @@ def verify(text, header, rows, enabled, keys=False, stages=False, plants=False):
 
 
 def read_profile(stream, uid, enabled, keys_enabled=False, stages=False, plants=False):
-    # Reuse FrameAudit's late-header parser. This paired v5 observer has both
+    # Reuse FrameAudit's late-header parser. This paired observer has both
     # creek and view probes and is deliberately ineligible for O10 read_csv.
     footer = []
 
@@ -100,16 +105,20 @@ def read_profile(stream, uid, enabled, keys_enabled=False, stages=False, plants=
     return header, rows
 
 
-def read(log, profile, enabled=True, *, keys=False, stages=False, plants=False):
+def read(log, profile, enabled=True, *, keys=False, stages=False, plants=False, windward_v7=False):
     def stamp(path):
         stat = path.stat()
         return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
 
+    require(enabled or not windward_v7)
     original = stamp(log), stamp(profile)
     require(original[0][2] <= 64 << 20 and original[1][2] <= 32 << 20)
     uid, scene = Pair.evidence(log, view_audit=True, wren=True, settled=True, reach="audit",
-                               creek_lens=True, drift_probe=True, outlet_saved=True)
-    require(scene["recipe"] == 5 and scene["quality_groups"] == [2]*5)
+                               creek_lens=True, drift_probe=True, outlet_saved=True, windward_v7=windward_v7)
+    require(scene["recipe"] == (7 if windward_v7 else 5) and scene["quality_groups"] == [2]*5)
+    if windward_v7:
+        jets = scene["post_capture_jet"]
+        require(jets and all("foam_join" in jets[role] for role in ("host", "peer")))
     text = log.read_text(encoding="utf-8-sig", errors="replace")
     command, = re.findall(r"LogInit: Command Line: (.*)", text)
     control(command, enabled, keys, stages, plants)
@@ -119,19 +128,26 @@ def read(log, profile, enabled=True, *, keys=False, stages=False, plants=False):
     records = [(int(i), key) for key, i in re.findall(
         r'CSVEvent "Cmd: ((?:Input\.|CsvProfile)[^"]+)" \[Frame (\d+)\]', text)]
     Opening.markers(rows, records)
-    return verify(text, header, rows, enabled, keys, stages, plants)
+    result = verify(text, header, rows, enabled, keys, stages, plants, windward_v7=windward_v7)
+    if windward_v7:
+        result["windward"] = dict(recipe=7, builds_checked=scene["outlet"]["builds_checked"])
+    return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
     parser.add_argument("profile", type=Path)
+    parser.add_argument("--windward-v7", action="store_true",
+                        help="Require three v7 builds and both live Wren observer identities")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--views-only", action="store_true")
     mode.add_argument("--keys", action="store_true")
     mode.add_argument("--stages", action="store_true")
     mode.add_argument("--plants", action="store_true")
     args = parser.parse_args()
+    if args.windward_v7 and args.views_only:
+        parser.error("Windward v7 requires the perception observer")
     print(json.dumps(read(args.log, args.profile, not args.views_only,
                           keys=args.keys or args.stages or args.plants, stages=args.stages or args.plants,
-                          plants=args.plants), indent=2))
+                          plants=args.plants, windward_v7=args.windward_v7), indent=2))

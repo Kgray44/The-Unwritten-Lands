@@ -34,7 +34,10 @@ SHINS = {TARGET: "6fd7d06e48e305ecafc8bad201548105e93f6759", SPRAY: FOAM[SPRAY],
 # contact instrumentation and foot sequence are byte-identical.
 BANK = "Content/Python/CreekReview.py"
 BANK7 = {**PINS, **SHINS, BANK: "ad03c62c265f8f611d503d72407abf4be0a9be6a"}
-ARMS = (PINS, {**PINS, **FOAM}, {**PINS, **TIDE}, {**PINS, **SHINS}, BANK7)
+# The optional wake comparison and dust tint are separate from foot phase.
+WINDWARD = {**BANK7, TARGET: "232662a55b704f4251093ef5712d342f4c04778b",
+            SPRAY: "552dfc20bd3f56228fc97ae1027a69639e45fec2"}
+ARMS = (PINS, {**PINS, **FOAM}, {**PINS, **TIDE}, {**PINS, **SHINS}, BANK7, WINDWARD)
 
 
 def advance_error(previous, current, dt, prior_speed):
@@ -72,9 +75,10 @@ def patch(root=ROOT):
     arm = {name: digest(text.encode()) for name, text in inputs.items()}
     if arm not in ARMS:
         raise ValueError("Mixed survey and foam inputs")
-    if arm[TARGET] == SHINS[TARGET]:
+    if arm[TARGET] in (SHINS[TARGET], WINDWARD[TARGET]):
         from .MeadowReplay import verify_sources
-        if verify_sources(root) != ("recipe7" if arm == BANK7 else "080"):
+        expected = "windward7" if arm == WINDWARD else "recipe7" if arm == BANK7 else "080"
+        if verify_sources(root) != expected:
             raise ValueError("Mixed bank and contact survey versions")
     text = instrument(original)
     return "".join(difflib.unified_diff(original.splitlines(True), text.splitlines(True),

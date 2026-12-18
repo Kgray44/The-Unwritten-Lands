@@ -163,7 +163,8 @@ def walker_route(text, settled):
 
 def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_pulse=False,
              drift_probe=False, fir_arm=None, view_audit=False, facet_saved=False, outlet_saved=False,
-             field_grass=False, meadow_pulse=False, steady=None, wren=False, classic=False, settled=False):
+             field_grass=False, meadow_pulse=False, steady=None, wren=False, classic=False, settled=False,
+             windward_v7=False):
     if log.stat().st_size > 64 << 20:
         raise ValueError("Use one bounded log")
     with log.open(encoding="utf-8-sig", errors="replace") as stream:
@@ -187,6 +188,13 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
         return found[0]
 
     command = one(r"LogInit: Command Line: (.*)")
+    if windward_v7:
+        if (not (view_audit and wren and settled and outlet_saved and drift_probe and creek_lens)
+                or reach != "audit" or shadow_pulse or meadow_pulse or steady or field_grass or glint_control
+                or facet_saved or command.split().count("-PerceptionAudit") != 1):
+            raise ValueError("Windward v7 requires the settled Wren perception observer")
+    elif re.search("GENESIS_OBSERVER_WORLD", text, re.I):
+        raise ValueError("Unexpected world observer in legacy pair")
     if meadow_pulse and (not outlet_saved or field_grass or shadow_pulse):
         raise ValueError("Separate the meadow visibility diagnostic")
     require_grass(command, field_grass)
@@ -254,8 +262,13 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
     meadow = None
     if "GENESIS_PAIR_MEADOW" in text:
         meadow = int(one(r"GENESIS_PAIR_MEADOW host=\d+ peer=\d+ shared=(\d+)"))
-    recipe = paired_recipe(text, outlet_saved=outlet_saved, fir_trial=fir_arm is not None)
-    outlet = None
+    if windward_v7:
+        from ..Perception import Windward
+        outlet = Windward.paired(text)
+        recipe = 7
+    else:
+        recipe = paired_recipe(text, outlet_saved=outlet_saved, fir_trial=fir_arm is not None)
+        outlet = None
     planting = None
     pulses = None
     if fir_arm is not None and recipe == 5:
@@ -266,10 +279,12 @@ def evidence(log, *, reach=None, glint_control=False, creek_lens=False, shadow_p
     elif outlet_saved:
         if (not drift_probe or not creek_lens or glint_control or reach != "audit"
                 or (shadow_pulse and (field_grass or meadow_pulse or "GENESIS_RAIN_WATER" not in text))
-                or not flow_control(command) or trees != [7357] or creek != dict(nodes=151, midpoints=132)):
-            raise ValueError("Expected the isolated v5 outlet and four observers")
-        from . import Drainage
-        outlet = Drainage.paired(text, wren=rocks)
+                or not flow_control(command) or trees != [7666 if windward_v7 else 7357]
+                or creek != dict(nodes=151, midpoints=132)):
+            raise ValueError("Expected the isolated outlet and four observers")
+        if not windward_v7:
+            from . import Drainage
+            outlet = Drainage.paired(text, wren=rocks)
         if rocks:
             wardrobe.update(walker_route(text, settled))
             outlet["classic" if classic else "wren"] = wardrobe

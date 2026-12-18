@@ -19,6 +19,9 @@ COSTS = (50, 300, 120)
 # Only the tile scheduling function is byte-identical. Version 073 adds
 # root fitting after acceptance. A matching count says nothing about heights.
 SOURCE_SETS = {
+    "windward7": ("ffbd41e43a3fd61ff2faaaa3444a1708b52ee493195656a1e826111d4c0e95bb",
+                  "457854346ba87cf16126be44dab6763402fa5499bd03df621a5e30e3179ebc3d",
+                  "c76ddfd51fd316f94e53cf0cbefdfbb957ac10958f32bb84b7b77b10beae5a34"),
     "recipe7": ("ffbd41e43a3fd61ff2faaaa3444a1708b52ee493195656a1e826111d4c0e95bb",
                 "9505a91dd24e2198f26c7d4d9d7fd59b47d08d74a1721cf472d87bfce1ac4e3e",
                 "c76ddfd51fd316f94e53cf0cbefdfbb957ac10958f32bb84b7b77b10beae5a34"),
@@ -62,15 +65,15 @@ def verify_sources(root=Path(__file__).resolve().parents[3]):
     digest = sha256(meadow).hexdigest()
     roots = sha256(read(base+"CoastRoots.h")).hexdigest() if digest == SOURCE_SETS["073"][0] else None
     version = source_set(digest, sha256(read(base+"Horizon.h")).hexdigest(), roots)
-    if version in ("080", "recipe7"):
+    if version in ("080", "recipe7", "windward7"):
         # Cross-check the actor's version ceiling with the complete bank
         # and bed inputs, even though the scheduling function is unchanged.
         from Tools.Performance.Meadow.Chance import Trial
-        Trial.reviewed(root, smooth_bed=version == "recipe7")
+        Trial.reviewed(root, smooth_bed=version != "080")
         creek = {"080": "76a662929a5270189ff2be1d43cf51b796faccd2",
                  "recipe7": "d8bb9eaba91d7a61ed1c1eb06e1e03eb947d48af"}
-        Trial.checked(root/base/"Creek.cpp", creek[version])
-    if version in ("074", "076", "077", "080", "recipe7"):
+        Trial.checked(root/base/"Creek.cpp", creek["080" if version == "080" else "recipe7"])
+    if version in ("074", "076", "077", "080", "recipe7", "windward7"):
         if sha256(read(base+"CoastWake.h")).hexdigest() != "dcfc4882026e730e30f739cda97574899310fbfea8257c5177f7ff994c874a06":
             raise ValueError("Review changed wake dependencies")
         # Same meadow admission code. A held diagonal can change the input route.
@@ -80,7 +83,7 @@ def verify_sources(root=Path(__file__).resolve().parents[3]):
         }.get(sha256(read(base+"CoastSteering.h")).hexdigest())
         if steering is None:
             raise ValueError("Review changed steering dependencies")
-        if version in ("076", "077", "080", "recipe7"):
+        if version in ("076", "077", "080", "recipe7", "windward7"):
             if steering != "075" or sha256(read(base+"CoastObstacle.h")).hexdigest() != (
                     "e8e229f86474d6a6c36435b5c4ed5922377d4589a7256c77487f3fe64f90513a"):
                 raise ValueError("Review foam and steering inputs together")

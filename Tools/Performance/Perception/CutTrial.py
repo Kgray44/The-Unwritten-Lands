@@ -19,14 +19,18 @@ PINS = {
     "Meadow.cpp": "46df23f7aa2dd8be979d90793ce39babba798cf8",
     "Spindrift.cpp": "7b5f57f960796f8eefb4210b8187e346e171f5ec",
 }
+WINDWARD = {"Horizon.h": "4a60acf77aae19290319fc0a4e6e9aae871701c0",
+            "Spindrift.cpp": "552dfc20bd3f56228fc97ae1027a69639e45fec2"}
 IF = "#if WITH_EDITOR && UE_BUILD_DEVELOPMENT\n"
 
 
-def generate(name, source):
+def generate(name, source, *, windward=False):
     raw = source.encode()
     allowed = (PINS[name],)
     if name == "Horizon.h":
         allowed += ("28d0547a0f757ce2ebd88faf77b8497212f13f2d",)
+    if windward and name in WINDWARD:
+        allowed = (WINDWARD[name],)
     if sha1(b"blob %d\0" % len(raw)+raw).hexdigest() not in allowed:
         raise ValueError("Review changed camera and generation sources")
     if name == "Horizon.h":
@@ -105,13 +109,14 @@ def generate(name, source):
 
 
 def patch(root=ROOT):
-    if verify_sources(root) not in ("080", "recipe7"):
+    version = verify_sources(root)
+    if version not in ("080", "recipe7", "windward7"):
         raise ValueError("Review cut trial on the current island")
     parts = []
     for name in PINS:
         path = BASE+name
         original = (root/path).read_text(encoding="utf8")
-        result = generate(name, original)
+        result = generate(name, original, windward=version == "windward7")
         parts.extend(difflib.unified_diff(original.splitlines(True), result.splitlines(True),
                                           "a/"+path, "b/"+path))
     return "".join(parts)
