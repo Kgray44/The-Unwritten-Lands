@@ -100,7 +100,16 @@ def tick(dt):
             assert not guest.end_expression(state[0].expression.ticket)
             assert guest.end_expression(state[3].expression.ticket)
             assert lead.end_expression(state[0].expression.ticket)
-            step("rest",.85)
+            step("jump",.85)
+        elif stage=="jump":
+            assert pose==[G.IDLE]*4,pose
+            u.SystemLibrary.execute_console_command(host,"Input.+key SpaceBar",a.get_controller())
+            step("air",.31)
+        elif stage=="air":
+            u.SystemLibrary.execute_console_command(host,"Input.-key SpaceBar",a.get_controller())
+            assert not a.character_movement.is_moving_on_ground()
+            assert str(lead.gesture_issue(G.SIT)) and not lead.request_gesture(G.SIT)
+            step("rest",1.47)
         elif stage=="rest":
             assert pose==[G.IDLE]*4,pose
             original = [p.get_actor_location() for p in pawns]
@@ -114,7 +123,9 @@ def tick(dt):
             saved = [s.expression.ticket.copy() for s in state]
             heights = [round(p.mesh.get_socket_location("pelvis").z-s.expression.focus_point.z,2)
                        for p,s in zip(pawns,state)]
-            u.log(f"EMBODY_SOCIAL seated_pelvis_cm={heights}")
+            u.log(f"EMBODY_SOCIAL seated_pelvis_cm={heights} "
+                  f"remote_hint={c.character_movement.get_current_acceleration().length():.2f} "
+                  f"remote_speed={c.get_velocity().length():.2f}")
             assert all(s.seated_amount()>.99 for s in state) and all(abs(z-14.5)<.3 for z in heights)
             assert all((p.get_actor_location()-pos).length()<2 for p,pos in zip(pawns,original))
             assert not guest.request_stand(saved[0])
