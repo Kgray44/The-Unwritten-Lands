@@ -96,10 +96,19 @@ void SWayfinderMenu::OfferActions()
     if (!Session->FrontDoor && Session->IsReady() && !PC->LocalWalkState().bShowcase && Walker &&
         (Walker->FindComponentByClass<UExplorerHands>() || Walker->FindComponentByClass<UFieldCamera>()))
     {
-        const bool Invited=FieldActions::Read(Walker).Gesture==EExplorerGesture::Invited;
+        const auto State=FieldActions::Read(Walker);
+        const bool Invited=State.Gesture==EExplorerGesture::Invited;
+        if (PC->GetNetMode()!=NM_Standalone)
+        {
+            ActionGesture=uint8(State.Gesture);
+            ActionTicket=State.Ticket;
+            RegisterActiveTimer(.35f,FWidgetActiveTimerDelegate::CreateSP(this,&SWayfinderMenu::RefreshAction,Generation));
+        }
         Add(TEXT("Field actions"),[this]{ BeginActions(); },
             Invited ? FString(TEXT("Invitation")) : FieldActions::Shortcut(PC));
-        Rows.Last().Hint=TEXT("Gesture, sit down or respond to a nearby explorer. The world keeps moving here.");
+        Rows.Last().Hint=Invited ? TEXT("An explorer is waiting. Open Field actions to accept or decline.")
+            : PC->GetNetMode()==NM_Standalone ? TEXT("Try a gesture or sit down. Time resumes while you choose.")
+            : TEXT("Gesture, sit down or invite another explorer. The world keeps moving.");
     }
 }
 
@@ -127,7 +136,11 @@ void AWayfinderHUD::SetActionBook(bool Active)
 
 void SWayfinderMenu::ActionResult(bool Sent)
 {
-    if (Sent) Session->HUD->CloseFieldMenu();
+    if (Sent)
+    {
+        Session->HUD->GuideOpen=false;
+        Session->HUD->CloseFieldMenu();
+    }
     else
     {
         Show(EFieldPage::Actions);
@@ -149,6 +162,17 @@ EActiveTimerReturnType SWayfinderMenu::RefreshAction(double,float,uint32 Revisio
     if (Revision!=Generation || !Session->PC.IsValid() || !Session->HUD.IsValid() ||
         !Session->HUD->IsFieldMenuOpen()) return EActiveTimerReturnType::Stop;
     const auto Current=FieldActions::Read(Session->PC->GetCharacter());
+    if (Page==EFieldPage::Home || Page==EFieldPage::Together)
+    {
+        const bool Invited=Current.Gesture==EExplorerGesture::Invited;
+        if (Invited!=(ActionGesture==uint8(EExplorerGesture::Invited)) || (Invited && ActionTicket!=Current.Ticket))
+        {
+            // A new invitation may update a hint, never jump into a reply.
+            Show(Page,Focus);
+            return EActiveTimerReturnType::Stop;
+        }
+        return EActiveTimerReturnType::Continue;
+    }
     if (ActionTicket!=Current.Ticket || ActionGesture!=uint8(Current.Gesture) || ActionPartner.Get()!=Current.Partner.Get() ||
         (Page==EFieldPage::Invite && !Companion.IsValid()))
     {

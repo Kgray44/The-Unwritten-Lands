@@ -271,11 +271,11 @@ void SWayfinderMenu::BuildPage()
             ? TEXT("You are exploring solo. Hosting and joining from this book are unavailable.")
             : Session->IsReady() ? TEXT("Landed. Only the host can change the weather.")
                                  : TEXT("Waiting for the host and a safe landing.");
-        if (State && Session->PC->GetNetMode() != NM_Standalone)
-        {
+        if (State)
             Add(TEXT("Players in this world"), nullptr, FString::FromInt(State->PlayerArray.Num()));
-            OfferActions();
-        }
+        OfferActions();
+        if (Session->FrontDoor && Session->IsReady() && Session->PC->GetNetMode()==NM_Standalone)
+            Add(TEXT("Enter Windward"),[this]{ Session->HUD->CloseFieldMenu(); },TEXT("Solo"));
         Add(TEXT("Back"), [this]{ Back(); });
         break;
     }
