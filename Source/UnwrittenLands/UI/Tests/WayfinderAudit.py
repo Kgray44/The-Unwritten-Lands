@@ -103,6 +103,8 @@ def check_book(source, route, flags):
         expected = ["page sweep", "shortcuts, protected drafts, capture and release"]
         pages = [0, 2, 2, 4, 4, 11, 11, 20, 20, 10, 10, 4, 4, 8, 8, 1, 1, -1]
         device = [("0", "1", "1.000"), ("0", "5", "0.950")]
+        if source.count("WAYFINDER water controls changed=5 restored=5") != 1:
+            raise ValueError("Missing live water tuning or exact restore.")
     else:
         switches = {"-wayfindersaved", "-wayfinderlibrary"}
         expected = ["restart settings and field note", "private library, cancel, page, filter and close"]
@@ -115,7 +117,7 @@ def check_book(source, route, flags):
             source.rindex("WAYFINDER step=") < source.index("WAYFINDER PASS " + expected[1]) < source.index("LogExit: Exiting.")):
         raise ValueError("Unexpected review boundaries.")
     pattern = r"WAYFINDER step=(\d+) page=(-?\d+) focus=(-?\d+) keyboard=([01]) cursor=([01]) pause=([01])$"
-    for part, count, target in [(left, 39 if route == "tour" else 5, None if route == "tour" else [0, 2, 2, 1, 1]),
+    for part, count, target in [(left, 43 if route == "tour" else 5, None if route == "tour" else [0, 2, 2, 1, 1]),
                                 (right, len(pages), pages)]:
         rows = re.findall(pattern, part, re.M)
         if len(rows) != count or part.count("WAYFINDER step=") != count:
@@ -226,7 +228,8 @@ def check_saved(source, profile, route, mode, flags=frozenset()):
             raise ValueError("Expected default scale, high contrast and 95 percent volume.")
         notes = list(isolated(profile, player / "Notes-v1").glob("Note_*.txt"))
         if len(notes) != 1 or not re.fullmatch(
-                r"Windward   ·   \d{3}°   ·   Wind \d+\.\d m/s   ·   Rain \d+%", isolated(profile, notes[0]).read_text(encoding="utf-8")):
+                r"Windward   ·   \d{3}°   ·   Wind \d+\.\d m/s   ·   Rain \d+%   ·   First walk",
+                isolated(profile, notes[0]).read_text(encoding="utf-8")):
             raise ValueError("Expected one private field observation.")
     suffix = "-FieldCamera2" if gaze and "-fieldcamera" in flags else "-FreeGaze" if gaze else ""
     keys = profile / "Saved/Preferences" / f"Keys-0{suffix}-Actions.ini"
@@ -273,7 +276,7 @@ def audit(log, profile, route, mode="WayfinderMode", require_focus=False):
         return
     expected = {
         "tour": (None, [f"Page{i:02d}" for i in range(19)] +
-                 ["Quick", "Protect", "Mixer", "Stride", "Large", "LargeProtect", "Observation", "Journal"]),
+                 ["Streams", "ReadyToApply", "Quick", "Protect", "Mixer", "Stride", "Large", "LargeProtect", "Observation", "Journal"]),
         "restore": (None, ["SavedQuick", "SavedJournal"]),
         "meter": ("performance controls", ["Tools", "Meter", "Live", "Graph", "Quiet", "Report", "Stopped", "Cleared"]),
         "creek": ("creek instruments", ["Reflections", "Creek", "CleanCreek"]),

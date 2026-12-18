@@ -41,6 +41,19 @@ FReply SWayfinderMenu::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event
             if (!Event.IsRepeat()) MoveSection(Next ? 1 : -1);
             return FReply::Handled();
         }
+        if (Page==EFieldPage::Settings && Focus>=Sections.Num() &&
+            (Key==EKeys::Home || Key==EKeys::Gamepad_FaceButton_Top))
+        {
+            if (!Event.IsRepeat()) FocusRow(Category);
+            return FReply::Handled();
+        }
+        if (Page==EFieldPage::Settings && Focus>=Sections.Num() &&
+            (Key==EKeys::End || Key==EKeys::Gamepad_FaceButton_Left))
+        {
+            // Focus only. Changing and committing a preference remain separate.
+            if (!Event.IsRepeat()) FocusRow(QuickApply);
+            return FReply::Handled();
+        }
         if (Page==EFieldPage::Settings && Right && Focus<Sections.Num())
         {
             if (!Event.IsRepeat()) FocusRow(Sections.Num());
@@ -482,7 +495,6 @@ void SWayfinderMenu::Choose(int32 Index)
     const auto KeepAlive = SharedThis(this);
     if (Page == EFieldPage::Home) HomeRow = Index;
     if (Page == EFieldPage::Journal) JournalRow = Index;
-    if (Page==EFieldPage::Settings && Index<Sections.Num()-1) Category=Index;
     if (Page == EFieldPage::Developer) Tool = Index;
     if (Page == EFieldPage::Controls && !Capturing.IsValid())
     {
@@ -500,6 +512,26 @@ void SWayfinderMenu::FocusRow(int32 Index)
     const auto* HUD = Session->HUD.Get();
     if (!HUD) return;
     Focus = Index;
+    if (SettingsKeys)
+    {
+        const bool Overview=Page==EFieldPage::Settings;
+        if (Overview && Index<Sections.Num()-1) Category=Index;
+        FString Keys=TEXT("↑ ↓   Move");
+        if (Overview && Index>=Sections.Num())
+        {
+            Keys+=Rows[Index].Change ? TEXT("      ← →   Adjust      Home / Y   Categories") : TEXT("      ←   Categories");
+            if (Index!=QuickApply) Keys+=TEXT("      End / X   Go to Apply");
+        }
+        else
+        {
+            if (Overview && QuickApply!=INDEX_NONE) Keys+=TEXT("      →   Quick settings");
+            else if (Rows[Index].Change) Keys+=TEXT("      ← →   Adjust");
+            if (Page==EFieldPage::Camera && FWayfinderOptions::GazeTrial())
+                Keys+=TEXT("      [  ]   Camera tab      PgUp / PgDn   Category");
+            else Keys+=TEXT("      PgUp / PgDn   or   LB / RB   Category");
+        }
+        SettingsKeys->SetText(FText::FromString(Keys+TEXT("      Enter / A   Select      Esc / B   Back")));
+    }
     if (HasRowHints) ActionHint();
     for (int32 I = 0; I < Rows.Num(); ++I)
     {

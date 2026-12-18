@@ -1393,7 +1393,8 @@ bool AWayfinderHUD::ReviewStep(float)
             if (!Go(TEXT("The Explorer’s Journal"))) return Fail();
             break;
         case 3:
-            if (!Menu || !Menu->LatestEntry().StartsWith(TEXT("Windward")) || !Menu->LatestEntry().Contains(TEXT("Rain "))) return Fail();
+            if (!Menu || !Menu->LatestEntry().StartsWith(TEXT("Windward")) || !Menu->LatestEntry().Contains(TEXT("Rain ")) ||
+                (Library && !Menu->LatestEntry().EndsWith(TEXT("%   ·   First walk")))) return Fail();
             Shot(TEXT("SavedJournal"));
             break;
         case 4:
@@ -1447,6 +1448,21 @@ bool AWayfinderHUD::ReviewStep(float)
         {
         case 0:
             if (!Go(TEXT("Settings")) || !Focused(EFieldPage::Settings,TEXT("Audio"))) return Fail();
+            Key(EKeys::Down);
+            if (!Focused(EFieldPage::Settings,TEXT("Graphics"))) return Fail();
+            Key(EKeys::Right);
+            Key(EKeys::End);
+            if (!Focused(EFieldPage::Settings,TEXT("Apply"))) return Fail();
+            Key(EKeys::Left);
+            if (!Focused(EFieldPage::Settings,TEXT("Graphics"))) return Fail();
+            Key(EKeys::Gamepad_DPad_Right);
+            Key(EKeys::Gamepad_FaceButton_Top);
+            if (!Focused(EFieldPage::Settings,TEXT("Graphics"))) return Fail();
+            Key(EKeys::Right);
+            Key(EKeys::Gamepad_FaceButton_Left);
+            if (!Focused(EFieldPage::Settings,TEXT("Apply"))) return Fail();
+            Key(EKeys::Home);
+            if (!Focused(EFieldPage::Settings,TEXT("Graphics"))) return Fail();
             Key(EKeys::Right);
             if (!Focused(EFieldPage::Settings,TEXT("Master volume"))) return Fail();
             break;
@@ -1565,6 +1581,13 @@ bool AWayfinderHUD::ReviewStep(float)
             break;
         case 13:
             if (!At(EFieldPage::Write)) return Fail();
+            if (SweepPages)
+            {
+                // Use the text input route. Replacing DraftNote directly would
+                // conceal a misplaced insertion point or selected observation.
+                for (TCHAR Letter : FString(TEXT("   ·   First walk")))
+                    if (!FSlateApplication::Get().ProcessKeyCharEvent(FCharacterEvent(Letter,FModifierKeysState(),0,false))) return Fail();
+            }
             Shot(TEXT("Observation"));
             break;
         case 14:
@@ -1575,7 +1598,8 @@ bool AWayfinderHUD::ReviewStep(float)
             break;
         case 15:
             if (!Menu || !Menu->LatestEntry().StartsWith(TEXT("Windward")) ||
-                !Menu->LatestEntry().Contains(TEXT("Rain ")) || Menu->LatestEntry().EndsWith(TEXT("·"))) return Fail();
+                !Menu->LatestEntry().Contains(TEXT("Rain ")) || Menu->LatestEntry().EndsWith(TEXT("·")) ||
+                (SweepPages && !Menu->LatestEntry().EndsWith(TEXT("%   ·   First walk")))) return Fail();
             Shot(TEXT("Journal"));
             break;
         case 16:
@@ -1601,8 +1625,65 @@ bool AWayfinderHUD::ReviewStep(float)
             EFieldPage::Weather, EFieldPage::Faces, EFieldPage::Inspect, EFieldPage::Journal, EFieldPage::Notes,
             EFieldPage::Write, EFieldPage::Together, EFieldPage::Lens, EFieldPage::Look, EFieldPage::Graphics};
         const int32 Index = ReviewIndex/2;
-        if (Index == UE_ARRAY_COUNT(Pages))
+        if (Shortcuts && Index==UE_ARRAY_COUNT(Pages))
         {
+            if (!Island || !Island->HasAuthority() || Island->GetNetMode()!=NM_Standalone) return Fail();
+            if (ReviewIndex%2) Shot(TEXT("Streams"));
+            else
+            {
+                Menu->Show(EFieldPage::Settings);
+                if (!Go(TEXT("Developer")) || !Go(TEXT("World tuning")) || !Go(TEXT("Streams & rain"))) return Fail();
+                // Read the same fields used for emission, not the display strings.
+                auto Adjust=[&](const TCHAR* Label,const float& Live,float Maximum){
+                    const float Before=Live;
+                    if (!Go(Label)) return false;
+                    if (Before>=Maximum) Key(EKeys::Left);
+                    const bool Changed=Live!=Before && Live>=0.f && Live<=Maximum;
+                    return Go(TEXT("Restore section")) && Live==Before && Changed;
+                };
+                if (!Adjust(TEXT("Creek mouth spray"),Island->MouthSpray,1.f) ||
+                    !Adjust(TEXT("Boulder spray"),Island->BoulderSpray,1.f) ||
+                    !Adjust(TEXT("Stream foam"),Island->StreamFoam,1.f) ||
+                    !Adjust(TEXT("Wading trail opacity"),Island->BootTrailOpacity,1.f) ||
+                    !Adjust(TEXT("Rain on water"),Island->RainImpactRate,120.f)) return Fail();
+                Key(EKeys::Up);
+                if (!Focused(EFieldPage::Tuning,TEXT("Rain on water"))) return Fail();
+                UE_LOG(LogTemp,Display,TEXT("WAYFINDER water controls changed=5 restored=5"));
+            }
+            ++ReviewIndex;
+            return true;
+        }
+        if (Shortcuts && Index==UE_ARRAY_COUNT(Pages)+1)
+        {
+            if (ReviewIndex%2)
+            {
+                if (!Focused(EFieldPage::Settings,TEXT("Apply")) || Session->Preferences->Options.Master==95 ||
+                    !Menu->Rows.ContainsByPredicate([](const FFieldRow& R){
+                        return R.Label==TEXT("Master volume") && R.Value==TEXT("95%");
+                    })) return Fail();
+                Shot(TEXT("ReadyToApply"));
+            }
+            else
+            {
+                Menu->Show(EFieldPage::Settings);
+                Key(EKeys::Down);
+                Key(EKeys::Right);
+                if (!Focused(EFieldPage::Settings,TEXT("Master volume"))) return Fail();
+                Key(EKeys::Left);
+                if (Menu->Rows[Menu->Focus].Value!=TEXT("95%")) return Fail();
+                Key(EKeys::End);
+                if (!Focused(EFieldPage::Settings,TEXT("Apply")) || Session->Preferences->Options.Master==95) return Fail();
+            }
+            ++ReviewIndex;
+            return true;
+        }
+        if (Index >= UE_ARRAY_COUNT(Pages))
+        {
+            if (Shortcuts)
+            {
+                Key(EKeys::Left);
+                if (!Focused(EFieldPage::Settings,TEXT("Graphics")) || !Go(TEXT("Cancel"))) return Fail();
+            }
             UE_LOG(LogTemp, Display, TEXT("WAYFINDER PASS page sweep"));
             if (Shortcuts)
             {
@@ -1621,8 +1702,10 @@ bool AWayfinderHUD::ReviewStep(float)
             if (At(EFieldPage::Lens))
             {
                 Key(EKeys::Escape);
+                // Escape returns to the title view. Only leaving the menu
+                // releases the island camera (checked at the end of the tour).
                 if (!Focused(EFieldPage::Home,TEXT("Through the Lens")) || !Session->Lens.IsValid() ||
-                    Session->Lens->Photographing || Session->Lens->OpeningIsland.IsValid()) return Fail();
+                    Session->Lens->Photographing || (Shortcuts && Session->Lens->OpeningIsland.Get()!=Island)) return Fail();
             }
             if (Pages[Index] == EFieldPage::Display || Pages[Index] == EFieldPage::Graphics)
             {
