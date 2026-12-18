@@ -18,7 +18,9 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 ### WHAT YOU WILL NOTICE IN THE GAME
 
-**Windward 102 · verified Windows Development** · In solo play open F10 → Settings → Developer → World tuning → Streams & rain. Adjust the two spray sources, stream foam, wading trails or rain impacts. Restore section resets the five temporary controls. Play selects 102. The menu checks ran in the editor. [See evidence and the open ankle foam issue](docs/STATUS.md).
+**Windward 103 · verified in Unreal Editor** · Follow the stream to the ocean. Water gathers from the surrounding hillside and accelerates through steep reaches. Look for ferns and flowers under the spruces, follow a rabbit as it changes direction, and watch the trout move between feeding spots. Hold Left Alt while walking and switch views with V. [See the route, flow measurements and remaining limits](docs/STATUS.md). Play switches after Windows smoke passes.
+
+**Windward 102 · verified Windows Development** · In solo play open F10 → Settings → Developer → World tuning → Streams & rain. Adjust the two spray sources, stream foam, wading trails or rain impacts. Restore section resets the five temporary controls. The menu checks ran in the editor. [See evidence and the open ankle foam issue](docs/STATUS.md).
 
 **Windward 101 · previous release** · Press V at the clearing and hold W toward the cove. Watch the grass to the right before you reach the trees. A rabbit lifts its head and moves away. See the [wildlife comparison and limits](docs/STATUS.md).
 

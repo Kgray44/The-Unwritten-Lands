@@ -1,5 +1,32 @@
 # Genesis delivery log
 
+## Windward 103 · From spring to sea · 18 December 2026
+
+### WHAT YOU WILL NOTICE IN THE GAME
+
+- Walk downhill from the clearing. At the ford, look upstream along the riffles, then follow the creek toward the beach. Watch streaks move through the faster centre and peel back around the boulder. Water from connected hillsides joins the channel along its banks. **R** still controls rain for the host.
+- Look under the trees and around the shore for new ferns, wildflowers, reeds, rock outcrops, beach wrack and patches of valley mist. The ground layer fills in during the first seconds. The original spruce stand remains visible and physical. Replacement crowns and the offshore arch are still separate experiments.
+- Approach a brush rabbit, follow it and then give it space. It can flee again and browse near the new refuge. Thrushes fly to checked landing places. Watch trout pause, turn and swim between feeding spots. Look out over the beach for gulls making longer passes at different distances offshore. These animals use bounded habitats. They can revisit places.
+- Hold **Left Alt** while walking, look to the side, press **V** and release Alt. Check the direction of travel through first and third person. Look down during a shallow crossing to see the camera settle with wet steps.
+- Watch Wren's feet on uneven ground, glance around at rest, or try **E → Field actions** with a willing partner a metre away. The explorer making a high five or handshake offer leads the reach. Use matching builds for the changed pose and wildlife state.
+
+### Evidence and limits
+
+- Development Editor 1bd5e9ee, DLL 27DBBD66. Recorded route 103-RunoffLiveA across 132 Windward sections. The 5,424 m² catchment routes 339 dry grid cells through the terrain's steepest valid descent to the original stream trace. Base supply 0.333236 m³/s plus 0.061788 lateral reaches the outlet at 0.395023 m³/s after rounding. Distributed inflow is a model of the watershed. It includes no explicit tributary mesh, erosion or finite groundwater store. The dry weather inlet and specific yield are tuning values. Rendering uses the same velocity unit for primary drift. Secondary shading still uses the normalized speed.
+- The v7 Windward C++ replay includes the surveyed boulder. The median fastest lane across 132 sampling points on slopes at least 20% rose from 1.731 to 3.147 m/s. Independent 103-strip flux integration had 0.90% mean absolute error, 18.65% worst local error. Unreal sampled 28,566 wet faces, no reversed encoding and 48 solid contacts brought to rest. These are not field measurements.
+- The combined editor displayed 17,523 decorative placements in 18 groups, five mist sites and 7,666 original visible query trees. No new physical bodies. The separate mixed-forest test hit 7/16 centred short rays on both original and replacement even though all 16 capsule sweeps passed. Mixed forest remains disabled.
+- LW03-ChaseA recorded ten planned escape legs totalling 18 m, then five more over 9 m with pressure from the opposite side, then two undisturbed feeding moves by the same rabbit. Thrush 3247237864 landed 10.94 m away and later relocated again. In 103-RunoffLiveA an individual trout ranged 4.55 m in 9.46 s. Fish turn within depth-tested reaches up to 5.3 m across. Gulls and trout use individually seeded trips. No whole-river migration or permanent population save.
+- FG-103-HeldWalk passed eight V changes during 28.977 m of walking, no measured control or body drift. 103-GroundA/B on earlier 678e6327 covered 36.99 m and 198 frames each at 24 Hz. Median low forefoot displacement measured 3.64 → 2.53 cm walking and 3.28 → 0.00 sprinting with the same capsule path. Swing motion is included. First-step sliding can still occur. Development fallback `-ExplorerStockFeet`.
+- FAIL 103-OrbitB. On frame 277 the guest's stand differed by 5.82 cm between the two local views. Its 347 images and failed log remain separate. No internet co-op claim.
+- PASS 103-LayerLivingA, 80 offscreen frames from an editor game with the default landscape configuration. Ground cover finished in 2.75 seconds of wall time in this run, peak measured submission/update slice 3.235 ms. No FPS claim. Walking toward the thrush caused a 13.66 m flight. The twelve tracked gulls were 44.9–115.7 m from their starting positions after the old 22.2 s lap. Twelve trout had individual spans of 0.29–4.58 m, median 2.53 m. No invalid samples in 4,785 water checks. Short stays still occur.
+- PASS FG-103-WetControl and FG-103-Wet. All 18 contacts agreed across 491 paired samples. The two wet contacts were 25.79 and 28.11 cm deep. At default sway the horizontal camera response was 0.48 cm left and 0.72 cm right. No measurable change to the dry finish or character path.
+
+- PASS 103-RunoffControlB and 103-RunoffLiveB at d72fc406. Two 120-frame recordings at 24 Hz, same views, island 84a44bd3 and sampled width range 1.4–6.2 m. Mean net delivery in five consecutive bands across all 132 sections increased from 217, 219, 225, 228 and 229 L/s to 319, 338, 353, 384 and 392 L/s. The hash including surface elevation and normals differs. The mouth wave model uses the changed outflow. The terrain digest matches.
+- PASS 103-OrbitC, two local editor worlds on d72fc406. The guest stand now accounts for elapsed time since receipt. The offscreen pose still lagged at frame 273. By frames 277 and 280 the two hip readings differed by 0.002 cm. Reentry, agreed high five and handshake passed, 930 ticks and 347 images. No internet or packaged pair test.
+- PASS 103-LayerStockA, 80 matching input samples and the same 39.71 m final X offset as LivingA. Differences are subtle on the open grass. Look for leaves on the forest floor and pink flowers near the shore.
+- FAIL recorded in LW03-ChaseA on direction change. The original five reverse landings revisited all five outbound positions. PASS 103-ChaseB on 1195facc with varied bound angles and lengths. Ten legs over 16.58 m, staged change of observer to the opposite side at 95 cm, five more legs over 7.94 m, closest repeat distance 85.41 cm. Two feeding moves during 28 s at rest, 224 captures. This route is local PIE with camera tracking, no claim of never returning to the same habitat.
+- Windows Development publication runs separately. The verified Play pointer continues to select the last passing slot during cooking and smoke.
+
 ## Windward 102 · Stream controls and keyboard shortcuts · 18 December 2026
 
 ### WHAT YOU WILL NOTICE IN THE GAME
