@@ -573,11 +573,17 @@ struct FPose
             Rotate(Parent, FQuat::FindBetweenNormals(Current, InMesh.GetSafeNormal()));
     }
 
-    // Apply a short-reach correction after the authored Control Rig.
-    // The fitted foot can still lean on one edge even though its ball
-    // socket is well positioned. Only accept a plane under both ends.
-    void FitBoot(ACharacter& Walker, USkeletalMeshComponent& Body, UExplorerMotion& Motion,
-                 FExplorerSoleContact& Contact, int32 Side, bool Idle)
+    struct FBootTarget
+    {
+        int32 Hip=INDEX_NONE, Knee=INDEX_NONE, Foot=INDEX_NONE;
+        FVector Shift=FVector::ZeroVector;
+        FQuat Turn=FQuat::Identity;
+    };
+
+    // Sample both soles from the *authored* pose before solving either
+    // leg. Using last frame's corrected ball to acquire would self-lock.
+    FBootTarget PrepareBoot(ACharacter& Walker, USkeletalMeshComponent& Body, UExplorerMotion& Motion,
+                            FExplorerSoleContact& Contact, int32 Side, bool Supported, bool Idle, double Dt)
     {
         static const FName HipNames[]={TEXT("thigh_l"),TEXT("thigh_r")};
         static const FName KneeNames[]={TEXT("calf_l"),TEXT("calf_r")};
@@ -585,29 +591,46 @@ struct FPose
         static const FName ToeNames[]={TEXT("ball_l"),TEXT("ball_r")};
         const int32 Hip=Find(HipNames[Side]), Knee=Find(KneeNames[Side]);
         const int32 Foot=Find(FootNames[Side]), Toe=Find(ToeNames[Side]);
-        if (Hip<0 || Knee<0 || Foot<0 || Toe<0) { Contact={}; return; }
-        UWorld* World=Walker.GetWorld();
-        const double Now=World->GetTimeSeconds();
-        const double Elapsed=Now-Contact.Previous;
+        const auto& Inverse=Body.GetSkeletalMeshAsset()->GetRefBasesInvMatrix();
+        if (Hip<0 || Knee<0 || Foot<0 || Toe<0 || !Inverse.IsValidIndex(Foot) || !Inverse.IsValidIndex(Toe))
+        {
+            Contact={};
+            return {};
+        }
+        const auto& ToWorld=Body.GetComponentTransform();
+        const FVector Up=ToWorld.InverseTransformVectorNoScale(FVector::UpVector);
+        const FVector Pivot=Bones[Foot].GetLocation();
+        const FVector Ball=Bones[Toe].GetLocation();
+        const FVector WorldBall=ToWorld.TransformPosition(Ball);
+        const bool Travel=Motion.bPlantFeet && !Idle;
+        auto* Move=Walker.GetCharacterMovement();
+        const double Now=Walker.GetWorld()->GetTimeSeconds();
         const FVector Origin=Walker.GetActorLocation();
         const double Yaw=Walker.GetActorRotation().Yaw;
-        if (Elapsed<0. || Elapsed>.25 || FVector::DistSquared(Origin,Contact.Origin)>25.*25. ||
-            FMath::Abs(FMath::FindDeltaAngleDegrees(Contact.Yaw,Yaw))>25.) Contact={};
-        Contact.Previous=Now;
-        const FTransform& ToWorld=Body.GetComponentTransform();
-        const FVector From=Bones[Hip].GetLocation();
-        const FVector Joint=Bones[Knee].GetLocation();
-        const FVector Pivot=Bones[Foot].GetLocation();
-        const FQuat Rotation=Bones[Foot].GetRotation();
-        const FVector Up=ToWorld.InverseTransformVectorNoScale(FVector::UpVector);
-        FQuat Target=FQuat::Identity;
-        double Vertical=0.;
-        if (Idle)
+        const FVector Velocity=Walker.GetVelocity();
+        const double Speed=Velocity.Size2D();
+        const auto& Floor=Move->CurrentFloor.HitResult;
+        const double Height=Supported ? ((WorldBall-Floor.ImpactPoint)|Floor.ImpactNormal) : 100.;
+        // Track the ground below low feet. The forward swing and high
+        // steps must stay authored, even with a walkable capsule floor.
+        const bool Close=Supported && (Idle || (Travel && Height>=-5. && Height<8.));
+        const bool Turning=FMath::Abs(FMath::FindDeltaAngleDegrees(Contact.LastYaw,Yaw))>FMath::Max(4.,190.*Dt);
+        const bool Reverse=(Velocity|Contact.LastVelocity)<-45.*45.;
+        const double BallSpeed=Dt>0. ? FVector::Dist2D(WorldBall,Contact.LastBall)/Dt : 0.;
+        const bool Stable=Contact.Primed && !Turning && !Reverse &&
+            (!Contact.Locked || Contact.Base.Get()==Floor.GetComponent());
+        Contact.LastBall=WorldBall;
+        Contact.LastYaw=Yaw;
+        Contact.LastVelocity=Velocity;
+        Contact.Primed=Supported;
+
+        double Lift=0.;
+        FQuat SoleTurn=FQuat::Identity;
+        FVector Slide=FVector::ZeroVector;
+        bool Holding=false;
+        if (Close)
         {
-            // Contact patches in the original Hill pattern in cm. Map
-            // each through its dominant bone, retaining idle toe flex.
-            const auto& Inverse=Body.GetSkeletalMeshAsset()->GetRefBasesInvMatrix();
-            if (!Inverse.IsValidIndex(Foot) || !Inverse.IsValidIndex(Toe)) { Contact={}; return; }
+            // Contact patches in Hill's bind pose, including toe flex.
             const double Sign=Side==0 ? 1. : -1.;
             auto Bind=[&](int32 Bone, FVector P)
             {
@@ -617,25 +640,31 @@ struct FPose
             const FVector Tread=Bind(Toe,FVector(Sign*16.49,13.14,.07));
             const FVector Across=Bind(Foot,FVector(Sign*14.2+1.,-3.04,-.04))-Heel;
             const FVector Sole=(Across^(Tread-Heel)).GetSafeNormal();
-            if (Now>=Contact.Next || FVector::DistSquared(Origin,Contact.Origin)>4.*4. ||
-                FMath::Abs(FMath::FindDeltaAngleDegrees(Contact.Yaw,Yaw))>8.)
+            const FVector Centre=ToWorld.TransformPosition((Heel+Tread)*.5);
+            // The foot may hardly move while its owner advances 32 cm.
+            // Refresh against patch travel, independent of root motion.
+            const bool Changed=FVector::DistSquared(Centre,Contact.Sample)>36. ||
+                FMath::Abs(FMath::FindDeltaAngleDegrees(Contact.Yaw,Yaw))>8. ||
+                Contact.Base.Get()!=Floor.GetComponent();
+            if (Now>=Contact.Next || Changed)
             {
                 Contact.Normal=FVector::ZeroVector;
-                Contact.Origin=Origin;
+                Contact.Sample=Centre;
                 Contact.Yaw=Yaw;
-                Contact.Next=Now+.32;
+                Contact.Base=Floor.GetComponent();
+                Contact.Next=Now+(Idle ? .32 : .075);
                 FHitResult A,B;
-                auto Floor=[&](FVector P,FHitResult& Hit)
+                auto Probe=[&](FVector P,FHitResult& Hit)
                 {
                     P=ToWorld.TransformPosition(P);
-                    if (P.ContainsNaN() || FVector::DistSquared2D(P,Origin)>55.*55.) return false;
-                    const FVector Offset(0.,0.,9.);
+                    if (P.ContainsNaN() || FVector::DistSquared2D(P,Origin)>80.*80.) return false;
+                    const FVector Offset(0.,0.,Idle ? 9. : 19.);
                     FCollisionQueryParams Query(SCENE_QUERY_STAT(ExplorerSole),false,&Walker);
                     ++Motion.SoleChecks;
-                    return World->LineTraceSingleByChannel(Hit,P+Offset,P-Offset,ECC_Visibility,Query) &&
-                        Walker.GetCharacterMovement()->IsWalkable(Hit) && Hit.ImpactNormal.Z>.78;
+                    return Walker.GetWorld()->LineTraceSingleByChannel(Hit,P+Offset,P-Offset,ECC_Visibility,Query) &&
+                        Move->IsWalkable(Hit) && Hit.ImpactNormal.Z>.78;
                 };
-                if (Floor(Heel,A) && Floor(Tread,B) && (A.ImpactNormal|B.ImpactNormal)>.985 &&
+                if (Probe(Heel,A) && Probe(Tread,B) && (A.ImpactNormal|B.ImpactNormal)>.985 &&
                     FMath::Abs((B.ImpactPoint-A.ImpactPoint)|A.ImpactNormal)<.9 &&
                     FMath::Abs((B.ImpactPoint-A.ImpactPoint)|B.ImpactNormal)<.9)
                 {
@@ -645,34 +674,121 @@ struct FPose
             }
             const FVector N=ToWorld.InverseTransformVectorNoScale(Contact.Normal);
             const double Dot=N|Sole;
-            if (Dot>.88 && (N|Up)>.77)
+            if ((N|Up)>.77 && Dot>.58)
             {
+                const double Gap=(WorldBall-Contact.Point)|Contact.Normal;
+                const double Low=Idle ? 1. : FMath::Clamp((6.-Gap)/3.,0.,1.);
+                // Let the heel roll up through toe-off. Flattening the
+                // entire shoe during push-off would point the toes up.
+                const double Flat=Idle ? 1. : FMath::Clamp(1.-FMath::Abs((Heel-Tread)|N)/6.,0.,1.);
                 const double Angle=FMath::Acos(FMath::Min(1.,Dot));
-                Target=FQuat::Slerp(FQuat::Identity,FQuat::FindBetweenNormals(Sole,N),
-                    FMath::Min(1.,FMath::DegreesToRadians(17.)/FMath::Max(Angle,.0001)));
-                const FVector Centre=Pivot+Target.RotateVector((Heel+Tread)*.5-Pivot);
-                const double Gap=(Centre-ToWorld.InverseTransformPosition(Contact.Point))|N;
-                if (FMath::Abs(Gap)<6.)
-                    Vertical=FMath::Clamp((.04-Gap)/(N|Up),-3.5,5.5);
-                else Target=FQuat::Identity;
+                const double Cap=FMath::DegreesToRadians(Idle ? 17. : 11.);
+                SoleTurn=FQuat::Slerp(FQuat::Identity,FQuat::FindBetweenNormals(Sole,N),
+                    Low*Flat*FMath::Min(1.,Cap/FMath::Max(Angle,.0001)));
+                const FVector Point=ToWorld.InverseTransformPosition(Contact.Point);
+                const FVector Back=Pivot+SoleTurn.RotateVector(Heel-Pivot);
+                const FVector Front=Pivot+SoleTurn.RotateVector(Tread-Pivot);
+                const double SoleGap=Idle ? (((Front+Back)*.5-Point)|N) :
+                    FMath::Min((Front-Point)|N,(Back-Point)|N);
+                const bool Valid=FMath::Abs(SoleGap)<6. && Gap>=-4.;
+                if (Valid)
+                {
+                    Lift=FMath::Clamp((.04-SoleGap)/(N|Up),Idle ? -3.5 : -1.8,Idle ? 5.5 : 3.)*Low;
+                    const double Capture=Speed>550. ? 3.15 : 4.5;
+                    if (Travel && Stable && Speed>12. && Gap<=(Contact.Locked ? 6. : Capture) &&
+                        BallSpeed<FMath::Max(135.,Speed*.64) && !Contact.Spent)
+                    {
+                        if (!Contact.Locked)
+                        {
+                            Contact.Anchor=WorldBall+Contact.Offset;
+                            Contact.Start=Now;
+                        }
+                        const FVector RotatedBall=ToWorld.TransformPosition(Pivot+SoleTurn.RotateVector(Ball-Pivot));
+                        Slide=Contact.Anchor-RotatedBall;
+                        Slide.Z=0.;
+                        const double Limit=FMath::Clamp(double(Motion.MaxFootLockCm),0.,10.);
+                        Holding=Now-Contact.Start<.46;
+                        if (Holding)
+                        {
+                            // If the authored stride outruns the available
+                            // reach, yield only the excess. Snapping back
+                            // to zero here would kick a still-loaded boot.
+                            Slide=Slide.GetClampedToMaxSize(Limit);
+                            Contact.Anchor=RotatedBall+Slide;
+                            Lift-=FMath::Clamp((Slide|Contact.Normal)/Contact.Normal.Z,-1.5,1.5);
+                        }
+                    }
+                }
+                else SoleTurn=FQuat::Identity;
             }
         }
         else
         {
-            Contact.Next=0.;
             Contact.Normal=FVector::ZeroVector;
-            Contact.Origin=Origin;
-            Contact.Yaw=Yaw;
+            Contact.Next=0.;
+            Contact.Spent=false;
         }
 
-        const double Alpha=1.-FMath::Exp(-FMath::Clamp(Elapsed,0.,.08)*(Idle ? 16. : 44.));
-        Contact.Turn=FQuat::Slerp(Contact.Turn,Target,Alpha);
-        Contact.Lift=FMath::Lerp(Contact.Lift,Vertical,Alpha);
-        if (FMath::Abs(Contact.Lift)<.005 && Contact.Turn.W>.99999995) return;
+        if (Close && Contact.Locked && !Holding) Contact.Spent=true;
+        Contact.Locked=Holding;
+        // Match the planted ball in world space. Fade only on release.
+        // Damping toward a planted target would leave a visible skid.
+        const double Release=Close && Travel ? 12. : 32.;
+        Contact.Offset=Holding ? Slide : Contact.Offset*FMath::Exp(-Release*Dt);
+        if (Contact.Offset.SizeSquared()<.0001) Contact.Offset=FVector::ZeroVector;
+        const double Alpha=1.-FMath::Exp(-Dt*(Idle ? 16. : 41.));
+        Contact.Turn=FQuat::Slerp(Contact.Turn,SoleTurn,Alpha);
+        Contact.Lift=FMath::Lerp(Contact.Lift,Lift,Alpha);
+        const FVector Shift=Up*Contact.Lift+ToWorld.InverseTransformVectorNoScale(Contact.Offset);
+        return {Hip,Knee,Foot,Shift,Contact.Turn};
+    }
+
+    // Both targets were measured before the pelvis moves. Lower it only
+    // by the reach deficit, keeping a little knee flex on the longer leg.
+    FVector SettleHips(const FBootTarget (&Targets)[2],const FVector& Up,bool Supported,double Dt,double& Drop)
+    {
+        const int32 Pelvis=Find(TEXT("pelvis"));
+        if (Pelvis<0) { Drop=0.; return FVector::ZeroVector; }
+        double Need=0.;
+        if (Supported)
+        {
+            for (const auto& Target : Targets)
+            {
+                if (Target.Hip<0 || Target.Shift.IsNearlyZero(.01)) continue;
+                const FVector A=Bones[Target.Hip].GetLocation();
+                const FVector B=Bones[Target.Knee].GetLocation();
+                const FVector C=Bones[Target.Foot].GetLocation();
+                const double Reach=(B-A).Size()+(C-B).Size()-.18;
+                const FVector Ray=C+Target.Shift-A;
+                const double Depth=-(Ray|Up);
+                if (Depth<.55*Reach) continue;
+                const double SideSquared=FMath::Max(0.,Ray.SizeSquared()-Depth*Depth);
+                Need=FMath::Max(Need,Depth-FMath::Sqrt(FMath::Max(0.,Reach*Reach-SideSquared)));
+            }
+        }
+        const double Goal=FMath::Min(Need,2.75);
+        Drop=FMath::Lerp(Drop,Goal,1.-FMath::Exp(-Dt*(Goal>Drop || !Supported ? 26. : 13.)));
+        if (Drop<.01) { Drop=0.; return FVector::ZeroVector; }
+        const FVector Delta=-Up*Drop;
+        for (FBoneIndexType Index : Required.GetBoneIndicesArray())
+            if (Index==Pelvis || Skeleton.BoneIsChildOf(Index,Pelvis))
+                Bones[Index].AddToTranslation(Delta);
+        return Delta;
+    }
+
+    void FitBoot(const FBootTarget& Goal,const FVector& Hips)
+    {
+        const auto& [Hip,Knee,Foot,Shift,SoleTurn]=Goal;
+        const FVector Correction=Shift-Hips;
+        if (Hip<0 || (Correction.SizeSquared()<.000025 && SoleTurn.W>.99999995)) return;
+        const FVector From=Bones[Hip].GetLocation();
+        const FVector Joint=Bones[Knee].GetLocation();
+        const FVector Pivot=Bones[Foot].GetLocation();
+        const FQuat Rotation=Bones[Foot].GetRotation();
         // Preserve both segment lengths. Project the knee's current
         // bending plane onto the target ray, without moving the pelvis.
         const double Upper=(Joint-From).Size(), Lower=(Pivot-Joint).Size();
-        const FVector To=Pivot+Up*Contact.Lift-From;
+        const FVector To=Pivot+Correction-From;
         const double Distance=To.Size();
         if (Upper<12. || Lower<12. || Distance<.55*(Upper+Lower)) return;
         const FVector Ray=To/Distance;
@@ -693,7 +809,7 @@ struct FPose
         const FVector K=Ray*Along+Bend*FMath::Sqrt(FMath::Max(0.,Upper*Upper-Along*Along));
         Align(Hip,Knee,K);
         Align(Knee,Foot,Ray*Reach-K);
-        Rotate(Foot,(Contact.Turn*Rotation*Bones[Foot].GetRotation().Inverse()).GetNormalized());
+        Rotate(Foot,(SoleTurn*Rotation*Bones[Foot].GetRotation().Inverse()).GetNormalized());
     }
 
     void Aim(FName Base, FName Tip, const FVector& Direction)
@@ -1116,6 +1232,8 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
     auto ResetSupport=[this]()
     {
         Soles[0]=Soles[1]={};
+        PelvisDrop=0.;
+        PreviousFitTime=-1.;
         FittedBody.Reset();
     };
     auto* Body = GetSkelMeshComponent();
@@ -1146,28 +1264,53 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
     // project a previous seat onto a new location after a teleport.
     const bool Rising=State.Gesture==Gesture::Idle && LastPose.Gesture==Gesture::Sit &&
         Now>=LastSample && Now-LastSample<ExplorerSeat::Stop;
-    if (!Sitting && !Rising && Motion && Motion->bFitStandingBoots && Motion->IsComponentTickEnabled())
+    if (!Sitting && !Rising && Motion && (Motion->bFitStandingBoots || Motion->bPlantFeet) && Motion->IsComponentTickEnabled())
     {
         const auto* Dress=Walker->FindComponentByClass<UExplorerWardrobe>();
         const auto* Boots=Dress ? Dress->Boots.Get() : nullptr;
         auto* Anim=Body->GetAnimInstance();
         static const FName Unarmed(TEXT("ABP_Unarmed_C"));
         const bool Eligible=IsValid(Boots) && Boots->IsVisible() && Boots->IsRegistered() &&
-            Boots->WasRecentlyRendered(.35f) && Body->GetPredictedLODLevel()<=1 &&
+            !(Boots->bOwnerNoSee && Walker->IsLocallyControlled()) &&
+            Boots->WasRecentlyRendered(.25f) && Body->GetPredictedLODLevel()<=1 && Boots->GetPredictedLODLevel()<=1 &&
             Anim && Anim->GetClass()->GetFName()==Unarmed && !Anim->IsAnyMontagePlaying() &&
             !Walker->IsPlayingRootMotion() && !Walker->bIsCrouched;
         if (Eligible)
         {
+            const auto* Move=Walker->GetCharacterMovement();
+            const FVector Origin=Walker->GetActorLocation();
+            const double Clock=Walker->GetWorld()->GetTimeSeconds();
+            const double Dt=Clock-PreviousFitTime;
+            const double Expected=Walker->GetVelocity().Size()*FMath::Max(0.,Dt);
+            const bool Continuous=Move && Dt>=0. && Dt<=.11 &&
+                FVector::Dist(Origin,PreviousOrigin)<=Expected+25. &&
+                Body->GetComponentScale().Equals(FVector::OneVector,.01);
+            if (!Continuous) ResetSupport();
+            // Prime on the first visible pose even when there is no usable
+            // previous sample. A later pose can then advance the blend.
             FittedBody=Asset;
-            CSV_SCOPED_TIMING_STAT_GLOBAL(WandererSoles);
-            const bool Standing=Quiet && Walker->GetCharacterMovement()->CurrentFloor.IsWalkableFloor();
-            FPose Stance{Bones, Asset->GetRefSkeleton(), Required, Basis, 1.};
-            for (int32 Side=0;Side<2;++Side)
+            PreviousOrigin=Origin;
+            PreviousFitTime=Clock;
+            if (Continuous && Dt>0.)
             {
-                auto& Sole=Soles[Side];
-                if (Standing || FMath::Abs(Sole.Lift)>.005 || Sole.Turn.W<.99999995)
-                    Stance.FitBoot(*Walker,*Body,*Motion,Sole,Side,Standing);
-                else Sole={};
+                CSV_SCOPED_TIMING_STAT_GLOBAL(WandererSoles);
+                const bool Supported=Move->IsMovingOnGround() && Move->CurrentFloor.IsWalkableFloor() &&
+                    Walker->GetMovementBase() && !Walker->GetMovementBase()->IsSimulatingPhysics() &&
+                    Walker->GetMovementBase()->GetComponentVelocity().IsNearlyZero(1.);
+                const bool Standing=Quiet && Supported;
+                FPose Stance{Bones, Asset->GetRefSkeleton(), Required, Basis, 1.};
+                FPose::FBootTarget Targets[2];
+                for (int32 Side=0;Side<2;++Side)
+                {
+                    auto& Sole=Soles[Side];
+                    if (PelvisDrop>.005 || Standing || (Motion->bPlantFeet && Supported) || Sole.Locked || !Sole.Offset.IsNearlyZero() ||
+                        FMath::Abs(Sole.Lift)>.005 || Sole.Turn.W<.99999995)
+                        Targets[Side]=Stance.PrepareBoot(*Walker,*Body,*Motion,Sole,Side,Supported,Standing,Dt);
+                    else Sole={};
+                }
+                const FVector Up=Body->GetComponentTransform().InverseTransformVectorNoScale(FVector::UpVector);
+                const FVector Hips=Stance.SettleHips(Targets,Up,Motion->bPlantFeet && Supported,Dt,PelvisDrop);
+                for (const auto& Target : Targets) Stance.FitBoot(Target,Hips);
             }
         }
         else ResetSupport();

@@ -24,6 +24,7 @@ counters = (
     "WandererTunic",
     "WandererDisplay",
     "WandererPose",
+    "WandererSoles",
     "WandererFingers",
     "WandererExposure",
     "WandererShade",

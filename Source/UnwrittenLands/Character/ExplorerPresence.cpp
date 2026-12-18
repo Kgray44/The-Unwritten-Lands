@@ -139,6 +139,7 @@ void UEmbodimentTrial::ObservePawn(APawn* Pawn)
         {
             auto* Motion=NewObject<UExplorerMotion>(Walker, NAME_None, RF_Transient);
 #if WITH_EDITOR
+            Motion->bPlantFeet=FParse::Param(FCommandLine::Get(),TEXT("ExplorerFooting"));
             Motion->bFitStandingBoots=FParse::Param(FCommandLine::Get(),TEXT("ExplorerSoleFit"));
             if (FParse::Param(FCommandLine::Get(),TEXT("ExplorerOpenHands")))
                 Motion->FingerEase=.85f;

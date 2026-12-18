@@ -6,6 +6,7 @@
 #include "ExplorerExpression.generated.h"
 
 class ACharacter;
+class UPrimitiveComponent;
 class APlayerController;
 class APawn;
 class AController;
@@ -58,14 +59,20 @@ struct FExplorerGestureState
     float AimPitch = 0.f;
 };
 
-// Two independent resting contacts, valid for only one mesh and idle pose.
+// Per-foot support history on a single evaluated mesh.
 // The movement floor and the evaluated animation retain authority.
 struct FExplorerSoleContact
 {
     FVector Point=FVector::ZeroVector;
     FVector Normal=FVector::ZeroVector;
-    FVector Origin=FVector::ZeroVector;
-    double Yaw=0., Next=0., Previous=-1., Lift=0.;
+    FVector Sample=FVector::ZeroVector;
+    FVector LastBall=FVector::ZeroVector;
+    FVector LastVelocity=FVector::ZeroVector;
+    FVector Anchor=FVector::ZeroVector;
+    FVector Offset=FVector::ZeroVector;
+    TWeakObjectPtr<UPrimitiveComponent> Base;
+    double Yaw=0., LastYaw=0., Next=0., Start=0., Lift=0.;
+    bool Primed=false, Locked=false, Spent=false;
     FQuat Turn=FQuat::Identity;
 };
 
@@ -85,6 +92,8 @@ public:
 
 private:
     FExplorerSoleContact Soles[2];
+    FVector PreviousOrigin=FVector::ZeroVector;
+    double PreviousFitTime=-1., PelvisDrop=0.;
     TWeakObjectPtr<class USkeletalMesh> FittedBody;
     FExplorerGestureState LastPose;
     double LastSample = 0.;
