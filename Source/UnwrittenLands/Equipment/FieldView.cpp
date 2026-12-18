@@ -357,6 +357,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
                 Grid=Pref->Options.Grid;
             }
             ShownEquip=true;
+            Display=0;
             FirstHintUntil=NextFocus=0.;
             Select(Intent::Held);
         }
@@ -599,18 +600,37 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             : FString::Printf(TEXT("%.2f m"),Lens.FocusCm*.01);
         const float Base=H-Pad-40*Scale;
         Row(FString::Printf(TEXT("%s    %s       %.0f mm     f/%.1f     %+.1f EV     %s"),
-            Mode,*Distance,Lens.Mm,Lens.FStop,Lens.Bias,*WB),Base-(Display==0 ? 32*Scale : 0.f),true);
+            Mode,*Distance,Lens.Mm,Lens.FStop,Lens.Bias,*WB),Base-(Display==0 ? 32.f : 64.f)*Scale,true);
         if (!Display)
         {
             const FString AF=!D.bAllowAutofocus ? FString() : FString::Printf(TEXT("[ %s ]  %s      "),
                 PadHints ? TEXT("X") : *Key(EKeys::F,D.Focus),Tracking ? TEXT("Refocus") : TEXT("Auto focus"));
             const FString Adjust=PadHints ? TEXT("[ D-pad L/R ]  Zoom") :
                 FString::Printf(TEXT("[ Wheel ]  Zoom      [ %s / %s ]  Near / Far"),*Key(EKeys::Z,D.Nearer),*Key(EKeys::X,D.Farther));
-            const FString Guide=FString::Printf(TEXT("[ %s ]  Shoot      %s%s      %s[ %s ]  Lower      [ %s ]  Guides"),
+            const FString Guide=FString::Printf(TEXT("[ %s ]  Shoot      %s%s      %s[ %s ]  Lower      [ %s ]  More"),
                 PadHints ? TEXT("RT") : *Key(EKeys::LeftMouseButton,D.Shutter),*AF,*Adjust,
                 D.bToggleRaise ? TEXT("") : TEXT("Release "),PadHints ? TEXT("LT") : *PC->KeyLabel(EKeys::RightMouseButton),
                 PadHints ? TEXT("Y") : *Key(EKeys::Tab,D.Display));
             Row(Guide,Base,false);
+        }
+        else
+        {
+            if (PadHints)
+            {
+                Row(TEXT("[ LB / RB + D-pad L/R ]  Aperture / Exposure     [ D-pad down ]  Sound"),Base-32*Scale,false);
+                Row(TEXT("[ Right stick ]  Last photo      [ Y ]  Hide guides      [ Y again ]  Show guides"),Base,false);
+            }
+            else
+            {
+                Row(FString::Printf(TEXT("[ L Ctrl + Wheel ]  Aperture      [ R Shift + Wheel ]  Exposure      [ %s ]  White balance"),
+                    *Key(EKeys::End,D.WhiteBalance)),Base-32*Scale,false);
+                FString Extra;
+                if (D.ReviewLast.IsValid() && !PC->Bindings().ContainsByPredicate([&](const auto& Binding)
+                    { return Binding.Original==D.ReviewLast || PC->BoundKey(Binding.Original)==D.ReviewLast; }))
+                    Extra=FString::Printf(TEXT("[ %s ]  Last photo      "),*D.ReviewLast.GetDisplayName(false).ToString());
+                Row(FString::Printf(TEXT("%s[ %s ]  Grid      [ %s ]  Reset      [ %s ]  Hide / show guides"),
+                    *Extra,*PC->KeyLabel(EKeys::Insert),*Key(EKeys::Home,D.Reset),*Key(EKeys::Tab,D.Display)),Base,false);
+            }
         }
     }
     if (MessageUntil>Now) Row(Message,Margin+(Held || EquipHint ? 32*Scale : 0.f),true);
