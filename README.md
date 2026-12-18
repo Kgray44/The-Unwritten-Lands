@@ -12,11 +12,11 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 ### WHAT YOU WILL NOTICE IN THE GAME
 
-**Windward 098 · verified in Unreal Editor game mode** · Press F10, open Settings and use the right arrow to reach Quick settings. The categories stay visible while you edit. Apply saves the change. Leaving with an unsaved change asks what to do. Open Journal and choose Record conditions to start a private note with your bearing, wind and rain. Add your own words and save. See the [delivery log](docs/STATUS.md) for package status and evidence.
+**Windward 098 · verified Windows Development** · Press F10, open Settings and use the right arrow to reach Quick settings. The categories stay visible while you edit. Apply saves the change. Leaving with an unsaved change asks what to do. Open Journal and choose Record conditions to start a private note with your bearing, wind and rain. Add your own words and save. Play selects 098. Keep 097 for rollback. See the [delivery log](docs/STATUS.md) for the separate menu and package checks.
 
 **Windward 097 · verified Windows Development** · Face the water through the firs and press V. Run with W and Left Shift, then release both to see the view settle. Try Space before braking. At the creek, the small foam patches following the boots are more translucent. See the [delivery log](docs/STATUS.md) for test scope and release status.
 
-**Windward 096 (verified Windows Development)** · At arrival press E for Field actions, sit or wave and reopen to stand. F10 also works if E was already assigned. Raise the camera with C then right-click, hold F to lock focus, left-click and wait for the save. Page Up with the guide visible opens review. Wheel up inspects the centre, wheel down restores the frame. Backspace closes review. Lower and stow, then open the Journal for details, favorites and image-only export. In the creek watch foam turn at the boots and listen to the timing of each step. See [verification and limitations](docs/STATUS.md). Play now selects 097. Retain 096 for rollback.
+**Windward 096 (verified Windows Development)** · At arrival press E for Field actions, sit or wave and reopen to stand. F10 also works if E was already assigned. Raise the camera with C then right-click, hold F to lock focus, left-click and wait for the save. Page Up with the guide visible opens review. Wheel up inspects the centre, wheel down restores the frame. Backspace closes review. Lower and stow, then open the Journal for details, favorites and image-only export. In the creek watch foam turn at the boots and listen to the timing of each step. See [verification and limitations](docs/STATUS.md).
 
 ### Expansion design and specialist index
 
