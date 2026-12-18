@@ -175,6 +175,10 @@ private:
     FIntPoint OutputSize = FIntPoint::ZeroValue;
     FString PendingPath;
     double Started = 0.;
+    double RequestedAt=0.,ProcessedAt=0.;
+    FDelegateHandle ProcessedHandle;
+    void ClearCaptureProbe();
+    void CaptureProcessed();
     uint32 PendingId = 0;
     bool Verifying = false;
     void Notice(const FString& Text);

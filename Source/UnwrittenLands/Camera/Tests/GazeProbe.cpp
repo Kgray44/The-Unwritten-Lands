@@ -127,6 +127,25 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
             Camera.Release(Owner,Old) && Camera.Request(Owner,Spec,Token)==EGazePhase::Accepted &&
             Token.Generation!=Old.Generation && !Camera.Release(Owner,Old) && !Camera.Update(Owner,Old,Spec);
     }
+    if (Step==TEXT("hitch"))
+    {
+        auto* PC = Cast<APlayerController>(Pawn.GetController());
+        if (!PC || !PC->PlayerCameraManager || Pawn.GetWorld()->GetNetMode()!=NM_Standalone ||
+            Camera.Observe(Owner,Token,Eye)!=EGazePhase::Ready || Eye.HorizontalFov!=36.f) return false;
+        // Exercise the live coordinator without blocking a thread or advancing world time.
+        FMinimalViewInfo Scratch = PC->PlayerCameraManager->GetCameraCacheView();
+        const FGazeView Before = Eye;
+        Scratch.FOV = 81.f;
+        Camera.ModifyCamera(.75f,Scratch);
+        FGazeIntent Intent;
+        FreeGaze::FViewPair Views;
+        return Camera.Observe(Owner,Token,Eye)==EGazePhase::Ready && Eye.HorizontalFov==36.f &&
+            Scratch.FOV==36.f && !Eye.bObstructed && Eye.Location.Equals(Before.Location,.1) &&
+            Eye.Rotation.Equals(Before.Rotation,.01) && Camera.ReadFrusta(Intent,Views) &&
+            Intent.bEquipment && Intent.bCut && Views.Cut && Views.Frame==GFrameCounter &&
+            Views.Current.Frustum.Valid && Views.Predicted.Frustum.Valid &&
+            Views.Current.MetresToClip==Views.Predicted.MetresToClip && Camera.Update(Owner,Token,Spec);
+    }
     if (Step==TEXT("release"))
         return Camera.Release(Owner,Token) && Camera.Observe(Owner,Token,Eye)==EGazePhase::Rejected;
     if (Step==TEXT("cut"))

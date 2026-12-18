@@ -106,7 +106,7 @@ inline double Height(const Field& field, double x, double y, bool erode=false)
 // Version selection and rejection of unknown versions belong to the recipe.
 inline double TerrainHeight(const Field& field, int version, double x, double y)
 {
-    return HasCoves(version) ? LandformV3::Height(field,x,y,version==6) : field.Height(x,y);
+    return HasCoves(version) ? LandformV3::Height(field,x,y,version>=6) : field.Height(x,y);
 }
 
 // Pass the sampled mesh elevation in metres. The masks can be used directly

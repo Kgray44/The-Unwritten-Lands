@@ -25,7 +25,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
 #if !UE_BUILD_SHIPPING
     const double Traced=FPlatformTime::Seconds();
 #endif
-    Course.Build(Field,Drainage,Z,Recipe.Version>=4,Recipe.Version>=5);
+    Course.Build(Field,Drainage,Z,Recipe.Version>=4,Recipe.Version>=5,Coast::HasJoinedBed(Recipe.Version));
 #if !UE_BUILD_SHIPPING
     const double Fitted=FPlatformTime::Seconds();
     int64 Candidates=0;

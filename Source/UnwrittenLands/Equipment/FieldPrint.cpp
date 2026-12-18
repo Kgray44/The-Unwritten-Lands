@@ -15,13 +15,14 @@
 
 namespace FieldPrint
 {
-static bool Verify(const FString& Path,FIntPoint Size)
+static bool Verify(const FString& Path,FIntPoint Size,double& ReadAt)
 {
     TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*Path));
     if (!Reader || Reader->TotalSize()<45 || Reader->TotalSize()>32*1024*1024) return false;
     TArray<uint8> Data;
     Data.SetNumUninitialized(int32(Reader->TotalSize()));
     Reader->Serialize(Data.GetData(),Data.Num());
+    ReadAt=FPlatformTime::Seconds();
     if (Reader->IsError()) return false;
     const uint8 Header[]={137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82};
     const uint8 End[]={0,0,0,0,73,69,78,68,174,66,96,130};
@@ -33,6 +34,20 @@ static bool Verify(const FString& Path,FIntPoint Size)
     FImage Image;
     return FImageUtils::DecompressImage(Data.GetData(),Data.Num(),Image) && Image.SizeX==Size.X && Image.SizeY==Size.Y;
 }
+}
+
+void UFieldCamera::ClearCaptureProbe()
+{
+    if (!ProcessedHandle.IsValid()) return;
+    FScreenshotRequest::OnScreenshotRequestProcessed().Remove(ProcessedHandle);
+    ProcessedHandle.Reset();
+}
+
+void UFieldCamera::CaptureProcessed()
+{
+    // Never attribute another viewport's later frame to this request.
+    if (ShutterFrame==GFrameCounter && PendingId) ProcessedAt=FPlatformTime::Seconds();
+    ClearCaptureProbe();
 }
 
 void UFieldCamera::Shutter(AHorizonController& PC)
@@ -85,7 +100,7 @@ void UFieldCamera::Rendered(FViewport* Viewport)
     if (!FrameReady(*PC)) return;
     RecordView(*PC);
     if (!Draft.PhotoId.IsValid()) return;
-    PC->Photograph();
+    PC->RequestPhotograph(true);
     if (!FScreenshotRequest::IsScreenshotRequested())
     {
         Action.Finish(PendingId);
@@ -94,6 +109,13 @@ void UFieldCamera::Rendered(FViewport* Viewport)
         return;
     }
     PendingPath=FScreenshotRequest::GetFilename();
+    RequestedAt=ProcessedAt=0.;
+    static const bool TracePrint=FParse::Param(FCommandLine::Get(),TEXT("FieldLatency"));
+    if (TracePrint)
+    {
+        RequestedAt=FPlatformTime::Seconds();
+        ProcessedHandle=FScreenshotRequest::OnScreenshotRequestProcessed().AddUObject(this,&UFieldCamera::CaptureProcessed);
+    }
     Draft.Filename=FPaths::GetCleanFilename(PendingPath);
     // Feedback acknowledges the shutter. Only the decoder can confirm a save.
     if (Click && !bSilentShutter && FMath::IsFinite(Definition->ShutterGain) && Definition->ShutterGain>0.f)
@@ -104,6 +126,7 @@ void UFieldCamera::Rendered(FViewport* Viewport)
 void UFieldCamera::CheckPrint()
 {
     if (!PendingId) return;
+    if (ShutterFrame!=GFrameCounter) ClearCaptureProbe();
     if (FPlatformTime::Seconds()-Started>5. || (PendingPath.IsEmpty() && ShutterFrame!=GFrameCounter))
     {
         UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
@@ -117,9 +140,14 @@ void UFieldCamera::CheckPrint()
     Verifying=true;
     const uint32 Ticket=PendingId;
     const TWeakObjectPtr<UFieldCamera> Self(this);
-    Async(EAsyncExecution::ThreadPool,[Self,Ticket,Path=PendingPath,Size=OutputSize]{
-        const bool Ok=FieldPrint::Verify(Path,Size);
-        AsyncTask(ENamedThreads::GameThread,[Self,Ticket,Ok]{
+    const double Queued=FPlatformTime::Seconds();
+    Async(EAsyncExecution::ThreadPool,[Self,Ticket,Queued,Path=PendingPath,Size=OutputSize]{
+        const double Worker=FPlatformTime::Seconds();
+        double ReadAt=0.;
+        const bool Ok=FieldPrint::Verify(Path,Size,ReadAt);
+        const double Checked=FPlatformTime::Seconds();
+        AsyncTask(ENamedThreads::GameThread,[Self,Ticket,Ok,Queued,Worker,ReadAt,Checked]{
+            const double Delivered=FPlatformTime::Seconds();
             auto* Kit=Self.Get();
             if (!Kit) return;
             Kit->Verifying=false;
@@ -134,8 +162,17 @@ void UFieldCamera::CheckPrint()
                 if (Kit->Draft.PhotoId.IsValid()) Kit->OnFieldPrint.Broadcast(Kit->Draft);
             }
             if (StillViewing) Kit->Notice(Ok ? TEXT("Photograph saved") : TEXT("Photograph unverified"));
+            const double Completed=FPlatformTime::Seconds();
+            if (Kit->RequestedAt>0.)
+            {
+                const auto Ms=[Kit](double At){return At>0. ? (At-Kit->Started)*1000. : -1.;};
+                UE_LOG(LogTemp,Display,TEXT("FIELD_LATENCY ticket=%u mode=%d frames=%llu viewing=%d request=%.3f processed=%.3f queued=%.3f worker=%.3f read=%.3f checked=%.3f delivered=%.3f done=%.3f"),
+                    Ticket,int(Kit->GetNetMode()),GFrameCounter-Kit->ShutterFrame,int(StillViewing),
+                    Ms(Kit->RequestedAt),Ms(Kit->ProcessedAt),Ms(Queued),Ms(Worker),Ms(ReadAt),
+                    Ms(Checked),Ms(Delivered),Ms(Completed));
+            }
             UE_LOG(LogTemp,Display,TEXT("FIELD_PRINT ok=%d size=%dx%d throughVerificationMs=%.1f"),
-                int(Ok),Kit->OutputSize.X,Kit->OutputSize.Y,(FPlatformTime::Seconds()-Kit->Started)*1000.);
+                int(Ok),Kit->OutputSize.X,Kit->OutputSize.Y,(Completed-Kit->Started)*1000.);
         });
     });
 }

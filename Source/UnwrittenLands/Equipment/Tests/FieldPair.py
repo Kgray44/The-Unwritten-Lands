@@ -41,7 +41,8 @@ def sequence(host,peer):
     a,b = both(host)
     c,d = both(peer)
     yield .5
-    for world,local,remote,observer in ((peer,c,b,host),(host,a,d,peer)):
+    turns = ((peer,c,b,host),(host,a,d,peer))
+    for world,local,remote,observer in (turns[::-1] if "-fieldhostfirst" in args else turns):
         assert all(kit.camera_phase()==0 for kit in (a,b,c,d))
         yield from tap(world,"C")
         yield .6
@@ -58,6 +59,9 @@ def sequence(host,peer):
                 break
             yield .15
         assert local.verified_prints==1 and remote.verified_prints==0
+        u.log(f"FIELD_AFTER_PRINT local={local.camera_phase()} remote={remote.camera_phase()} fov={fov(world):.2f} observer={fov(observer):.2f}")
+        assert local.camera_phase()==remote.camera_phase()==4
+        assert abs(fov(world)-39.598)<.1 and abs(fov(observer)-90.)<.2
         assert not gs.is_game_paused(observer) and not gs.is_game_paused(world)
         yield from tap(world,"C")
         yield .95

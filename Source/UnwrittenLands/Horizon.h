@@ -312,7 +312,7 @@ public:
     TObjectPtr<UMaterialInterface> BoulderOverride;
 
     // New islands only. Existing waymarks use their own generator version.
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="1",ClampMax="6"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="1",ClampMax="7"))
     int32 NewWorldVersion=1;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="20",ClampMax="62",Units="m"))
     float MeadowRange=48.f;
@@ -647,6 +647,7 @@ public:
     void ToggleCleanView();
     UFUNCTION(BlueprintCallable, Category="Camera")
     void Photograph();
+    void RequestPhotograph(bool bFieldCamera);
     UFUNCTION(BlueprintCallable, Category="Camera")
     void NextReferenceView();
     UFUNCTION(BlueprintCallable, Category="Discovery")

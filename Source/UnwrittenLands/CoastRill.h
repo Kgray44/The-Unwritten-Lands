@@ -45,7 +45,7 @@ struct Rill
     std::array<double,BendCapacity> Width{},Turn{},Stone{},Apron{};
     std::array<double,BendCapacity> HalfTurnTangent{},FlowFocus{};
     std::span<const ChannelRock> Rocks{};
-    bool Shelves=false;
+    bool Shelves=false, SmoothBed=false;
     int Count=0;
     double Cell=0., Pitch=0.;
     int Divisions=0;
@@ -54,9 +54,11 @@ struct Rill
     static constexpr double Margin=MaxWidth+3.8;
 
     template<class HeightCm>
-    void Build(const Field& field, const CreekRoute& route, const HeightCm& height,bool shelves=false,bool drain=false)
+    void Build(const Field& field, const CreekRoute& route, const HeightCm& height,bool shelves=false,
+               bool drain=false,bool smoothBed=false)
     {
         Shelves=shelves;
+        SmoothBed=smoothBed;
         Rocks={};
         Count=0;
         if (route.Count<2 || route.Count>CreekRoute::Capacity ||
@@ -256,12 +258,48 @@ private:
             v.Depth=-std::clamp(floor-level,.001,.13);
             return v;
         }
+        // Only the wet interior uses the joined velocity frame. Preserve
+        // the dry shelf, the bank mask and the original stage everywhere.
+        const auto& start=Path[winner-1];
+        const auto& finish=Path[winner];
+        const double length=finish.Along-start.Along;
+        const double localFall=fall;
+        double progress=0.;
+        if (bank==0.)
+        {
+            // On an inside bend the nearest reach switches on the angle
+            // bisector. Measure progress between those two cuts.
+            const double head=std::max(0.,v.Cross*HalfTurnTangent[winner-1]);
+            const double tail=std::max(0.,v.Cross*HalfTurnTangent[winner]);
+            const double run=length-head-tail;
+            progress=run>.01 ? std::clamp((alongSegment-head)/run,0.,1.) : alongSegment/length;
+            const double reachDistance=length*std::min(progress,1.-progress);
+            const int other=progress<.5 ? winner-1 : winner+1;
+            const double blendLength=std::min(.75,.5*length);
+            if (reachDistance<blendLength && other>0 && other<Count)
+            {
+                const auto& from=Path[other-1];
+                const auto& to=Path[other];
+                const double span=to.Along-from.Along;
+                const double weight=.5*(1.-Ramp(0.,blendLength,reachDistance));
+                const double ux=Mix(dx,(to.X-from.X)/span,weight);
+                const double uy=Mix(dy,(to.Y-from.Y)/span,weight);
+                const double norm=std::sqrt(ux*ux+uy*uy);
+                if (norm>1.e-5)
+                {
+                    dx=ux/norm;
+                    dy=uy/norm;
+                }
+                fall=Mix(fall,(from.Z-to.Z)/span,weight);
+                expansion=Mix(expansion,(Width[other]-Width[other-1])/span,weight);
+            }
+        }
         const double edge=dist/half;
         const double inner=std::clamp(turn*v.Cross*3.,-1.,1.);
         const double pool=field.Noise(x,y,4.6,184);
         const double silt=field.Noise(x,y,.48,185);
         const double grit=field.Noise(x,y,.21,186);
-        const double d=std::clamp(.245+.063*half+.103*pool-.085*Ramp(.03,.22,fall)
+        const double d=std::clamp(.245+.063*half+.103*pool-.085*Ramp(.03,.22,SmoothBed ? fall : localFall)
                     -.12*inner+.033*silt+.018*grit,.13,MaxDepth);
         // Incision only. No vertex may be raised above the unmodified
         // triangle, including the shallow low bank of an asymmetric valley.
@@ -294,43 +332,10 @@ private:
         v.Wet=1.-Ramp(0.,std::min(bar*.75,.31+.13*silt),bank);
         if (v.Depth>0.)
         {
-            // Blend the incoming and outgoing reach over a short interval
-            // around each join. Both sides arrive at the same speed driver
-            // and tangent. Keep the actual carved profile and grade intact.
-            const auto& a=Path[winner-1];
-            const auto& b=Path[winner];
-            const double length=b.Along-a.Along;
-            // On the inside of a bend the nearest reach switches on the
-            // angle bisector, short of the actual endpoint. Measure progress
-            // between those two cuts so the eddy phase crosses with the jet.
-            const double head=std::max(0.,v.Cross*HalfTurnTangent[winner-1]);
-            const double tail=std::max(0.,v.Cross*HalfTurnTangent[winner]);
-            const double run=length-head-tail;
-            const double progress=run>.01 ? std::clamp((alongSegment-head)/run,0.,1.) : alongSegment/length;
-            const double reachDistance=length*std::min(progress,1.-progress);
-            const int other=progress<.5 ? winner-1 : winner+1;
-            const double blendLength=std::min(.75,.5*length);
-            if (reachDistance<blendLength && other>0 && other<Count)
-            {
-                const auto& from=Path[other-1];
-                const auto& to=Path[other];
-                const double span=to.Along-from.Along;
-                const double weight=.5*(1.-Ramp(0.,blendLength,reachDistance));
-                const double ux=Mix(dx,(to.X-from.X)/span,weight);
-                const double uy=Mix(dy,(to.Y-from.Y)/span,weight);
-                const double norm=std::sqrt(ux*ux+uy*uy);
-                if (norm>1.e-5)
-                {
-                    dx=ux/norm;
-                    dy=uy/norm;
-                }
-                fall=Mix(fall,(from.Z-to.Z)/span,weight);
-                expansion=Mix(expansion,(Width[other]-Width[other-1])/span,weight);
-            }
             const double flowHalf=half+(progress-alongSegment/length)*(Width[winner]-Width[winner-1]);
             const double flowTurn=Mix(Turn[winner-1],Turn[winner],progress);
             const double focus=Mix(FlowFocus[winner-1],FlowFocus[winner],progress);
-            const auto flow=ChannelFlow(field,Mix(a.Along,b.Along,progress),std::copysign(dist,v.Cross),
+            const auto flow=ChannelFlow(field,Mix(start.Along,finish.Along,progress),std::copysign(dist,v.Cross),
                                         flowHalf,v.Depth,fall,flowTurn,expansion,focus);
             v.VX=dx*flow.Forward-dy*flow.Left;
             v.VY=dy*flow.Forward+dx*flow.Left;

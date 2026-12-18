@@ -111,6 +111,7 @@ bool UFieldCamera::PrepareProp()
 
 void UFieldCamera::EndPlay(const EEndPlayReason::Type Reason)
 {
+    ClearCaptureProbe();
     AHUD::OnHUDPostRender.Remove(DrawHandle);
     UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
     if (auto* Pawn=Cast<APawn>(GetOwner())) Pawn->ReceiveControllerChangedDelegate.RemoveDynamic(this,&UFieldCamera::DriverChanged);
@@ -139,6 +140,7 @@ void UFieldCamera::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 
 void UFieldCamera::DriverChanged(APawn*,AController*,AController*)
 {
+    ClearCaptureProbe();
     Interrupt();
     Latched.Reset();
     ++Prediction;

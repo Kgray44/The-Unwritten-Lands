@@ -92,7 +92,7 @@ if player_launched():
     raise SystemExit
 bank_version=next((int(word.split("=")[1]) for word in args.split() if word.startswith("-BankVersion=")),None)
 if bank_version is not None:
-    assert bank_version in (3,4,5,6) and not player_launched()
+    assert bank_version in (3,4,5,6,7) and not player_launched()
     gs.get_actor_of_class(editor.get_editor_world(),u.Island).set_editor_property("new_world_version",bank_version)
 drainage_views="-DrainageViews" in args
 survey_seed=next((int(s.split("=")[1]) for s in args.split() if s.startswith("-DrainageSeed=")),None)
