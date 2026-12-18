@@ -40,3 +40,7 @@ The owner now authorizes the earlier future experiences to begin in parallel: [g
 [Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Engineering is an optional creative world activity: the player invents useful machinery from individual physical parts instead of predefined recipes or magic power blocks. Preserve relaxed exploration and original visual identity.
+
+## 2026-12-18 · Project Verdant (current owner priority)
+
+[Verdant](46-VERDANT.md) explicitly pursues original, nearly photographic natural environments: geological authenticity, botanical detail, layered natural ecosystems, believable physically based surfaces and atmospheric realism. Fantasy emerges from a credible place, not simplified stylization. Preserve independent playable progress and existing gameplay/world identity.

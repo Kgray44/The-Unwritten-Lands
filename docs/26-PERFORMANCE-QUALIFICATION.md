@@ -68,3 +68,7 @@ Expand route qualification for every integrated new feature per [guide 43](43-EX
 [Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Add actual matched machine-scale tests: construction/preview latency, network rebuild, solver time/iterations/residual, CPU/GPU/memory/frame tails, moving machinery, offscreen loads, two observers and save/reload. Reuse applicable previous evidence; record uncovered cases, never repeated tests just to stay active.
+
+## 2026-12-18 · Project Verdant (current owner priority)
+
+[51](51-VERDANT-QUALIFICATION.md) specifies Verdant fixed views and traversal, matched baseline/setting/environment/recipe, actual CPU/GPU percentiles and worst stalls, memory/VRAM/streaming/generation/shader/foliage/geometry costs, visual acceptance and save/multiplayer consistency. Reuse O00–11 measurement interfaces; only repeat tests when input/required coverage warrants. Label absent measurements and non-comparable recipes.

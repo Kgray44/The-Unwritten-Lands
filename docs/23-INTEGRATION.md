@@ -180,3 +180,7 @@ The ordinary Windows release at this checkpoint is 096, c01c0ded. A second offsc
 [Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
 
 This is a standing owner policy, not a change to historical admission outcomes. Core prioritizes small verified ready returns with A–H engineering acceptance and compact status/stop/resume record; recorded local branch tips aren't proof of remote publication or release. Park safely and give explicit owner action when chat control is unavailable.
+
+## 2026-12-18 · Project Verdant (current owner priority)
+
+Owner authorizes [Verdant](46-VERDANT.md) as four new scoped implementation tracks. Core must record actual branch/base, exclusive path and shared lease grants, current head and active/parked states; no grant or launch inferred from this entry. Read [52](52-VERDANT-LAUNCH.md) for assignments and addenda. Preserve prior work and binary ownership; reconcile with existing Landscape/Meadow, world/Horizon, hydrology and O00–11, and admit safe individually qualified returns. This entry records policy only.

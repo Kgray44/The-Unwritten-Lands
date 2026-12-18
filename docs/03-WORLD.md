@@ -36,3 +36,7 @@ Living Landscape ([guide 36](36-LIVING-LANDSCAPE.md)) expands physically coheren
 [Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Persistent engineered installations use stable world/recipe/entity identities, authored overlay/placement permissions, validated terrain/structure support and Core-controlled water edits. Do not modify canonical terrain or world recipe simply to fit machinery.
+
+## 2026-12-18 · Project Verdant (current owner priority)
+
+[Terra](47-VERDANT-TERRA.md) extends seeded geological formation, multiresolution terrain, erosion and geographic fields; [Biosphere](49-VERDANT-BIOSPHERE.md) consumes those fields for deterministic ecological placement. Core owns world/recipe, physical terrain and hydrology; old worlds stay on their supported recipe unless explicitly migrated. No duplicate generator, hidden identity changes or forced new terrain under existing saves.
