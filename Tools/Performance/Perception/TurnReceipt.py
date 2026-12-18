@@ -39,7 +39,7 @@ def released(record, revision):
     return token
 
 
-def session(text, version, lens=False, track=False, work=False, proof=False, demand=False):
+def session(text, version, lens=False, track=False, work=False, proof=False, demand=False, core=False):
     require(type(proof) is bool and (not proof or work))
     require(type(demand) is bool and (not demand or (work and not proof)))
     require(type(work) is bool and (not work or track))
@@ -77,6 +77,8 @@ def session(text, version, lens=False, track=False, work=False, proof=False, dem
             require(row and row[2] == "LogTemp: Display" and row[3].startswith("TURN_WORK {"))
             data = json.loads(row[3].removeprefix("TURN_WORK "), object_pairs_hook=T.unique)
             require(type(data) is dict)
+            if core:
+                require(type(data.get("frame")) is int and data["frame"] % 1000 == int(row[1]))
             native.append((len(events), data))
             continue
         if "GENESIS_TURN_PATH" in line:
@@ -177,7 +179,8 @@ def check_lens(data, r, legs):
 def parse(text, record, revision, legacy5=False, lens=False, track=False, work=False, proof=False, demand=False):
     token = released(record, revision)
     version = 5 if legacy5 else T.RECIPE[1]
-    events, samples, native = session(text, version, lens, track, work, proof, demand)
+    core = record["owner"] == "core"
+    events, samples, native = session(text, version, lens, track, work, proof, demand, core)
     start, *legs, result, release = events
     if proof:
         require(start.pop("proof", None) is True)
@@ -229,6 +232,18 @@ def parse(text, record, revision, legacy5=False, lens=False, track=False, work=F
               "populated_batches": r, "visibility": None, "pre_submission_equality": None}
     if record["owner"] == "core":
         parsed["window"] = "Core integration only. No quiet performance qualification."
+        command = next(line.lower() for line in text.splitlines() if "LogInit: Command Line: " in line)
+        trial = "-meadowreuse" in command
+        rows = re.findall(r"LogTemp: Display: GENESIS_REUSE hits=(\d+) plants=(\d+) payload=(\d+) map=(\d+) retired=(\d+)",text)
+        require(len(rows)==text.count("GENESIS_REUSE ") and bool(rows)==trial)
+        if trial:
+            trace = [tuple(map(int, row)) for row in rows]
+            require(all(0<=a<=b<=r["returns"] and 0<=c<=d<=r["return_plants"]
+                        for (a,c,*_), (b,d,*_) in zip([(0,0)]+trace,trace)))
+            require(all(payload<=1536*1024 and slots<=48 for _,_,payload,_,slots in trace))
+            parsed["reuse"] = dict(hits=trace[-1][0], plants=trace[-1][1],
+                                   peak_payload=max(v[2] for v in trace), peak_map=max(v[3] for v in trace),
+                                   peak_retired=max(v[4] for v in trace))
     if lens:
         check_lens(diagnostic, r, legs)
         parsed["lens"] = diagnostic
@@ -238,7 +253,8 @@ def parse(text, record, revision, legacy5=False, lens=False, track=False, work=F
     if work:
         from .TurnWork import analyze
         field = "pre_submission_equality" if proof else "demand" if demand else "work"
-        parsed[field] = analyze(native, game_s, samples, populations, r, release["ticks"], proof, demand)
+        gaps = parsed.setdefault("extra_editor_frames", []) if core else None
+        parsed[field] = analyze(native, game_s, samples, populations, r, release["ticks"], proof, demand, gaps)
     return parsed
 
 

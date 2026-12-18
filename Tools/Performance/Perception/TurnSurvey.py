@@ -22,7 +22,7 @@ RECIPE = (1166, 7, 512, 84)
 OPTIONAL = {"-nosplash", "-nosound", "-nolivecoding", "-nop4", "-norestoreopenassets",
             "-nosourcecontrol", "-noautorecompile", "-nothrottling", "-discoverykeys",
             "-turnlegacy5", "-turnlens", "-turntrack", "-turnwork", "-turnproof", "-turndemand", "-nopause", "-stdout",
-            "-fullstdoutlogoutput"}
+            "-fullstdoutlogoutput", "-meadowstock", "-meadowreuse"}
 FLAGS = ("-unattended", "-renderoffscreen", "-waymarktest", "-turnsurvey",
          "-deterministic", "-benchmark", "-fps=60", "-meadowaudit")
 LEG, TOTAL = 360, 1440
@@ -80,6 +80,8 @@ def settings(command, script=None):
     require(not {"-turnlegacy5", "-turnlens"} <= seen, "legacy-lens")
     require("-turntrack" not in seen or "-turnlens" in seen, "track-needs-lens")
     require("-turnwork" not in seen or "-turntrack" in seen, "work-needs-track")
+    switches = seen & {"-meadowstock", "-meadowreuse"}
+    require(not switches or (len(switches)==1 and "-turnwork" in seen), "meadow-trial")
     require("-turnproof" not in seen or "-turnwork" in seen, "proof-needs-work")
     require("-turndemand" not in seen or ("-turnwork" in seen and "-turnproof" not in seen),
             "demand-needs-separate-work-run")
@@ -117,6 +119,8 @@ def authorized(command, env, root, record, pid, parent, now):
     try:
         profile(command)
         lease_token(record, env.get("O11_TURN_REVISION", ""))
+        if re.search(r"(?i)-meadow(stock|reuse)\b",command) and record["owner"] != "core":
+            return False
     except SurveyError:
         return False
     signal = signal_path(env, root)
