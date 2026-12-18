@@ -126,10 +126,17 @@ def tick(_):
             step("seated", 2.1)
         elif phase == "seated":
             assert poses == [g.SIT] * 4
-            heights = [round(p.mesh.get_socket_location("pelvis").z - s.expression.focus_point.z, 2)
+            # Compare both simulated proxies and both owners against the
+            # replicated plane below the hips, including the sloped arrival.
+            offsets = [p.mesh.get_socket_location("pelvis") - s.expression.focus_point
                        for p, s in zip(bodies, components)]
-            ue.log(f"WAYFINDER_PAIR pelvis cm, host and guest in each world {heights}")
+            normals = [s.seated_normal() for s in components]
+            heights = [v.x*n.x + v.y*n.y + v.z*n.z for v, n in zip(offsets, normals)]
+            ue.log(f"WAYFINDER_PAIR pelvis cm, host and guest in each world {heights} "
+                   f"vertical={[v.z for v in offsets]} normals={normals}")
+            assert all(.997 <= n.z <= 1. for n in normals)
             assert all(abs(h - 14.5) < .3 for h in heights), heights
+            assert all(abs(heights[i] - heights[i+2]) < .3 for i in (0, 1)), heights
             assert all(s.seated_amount() > .99 for s in components)
             choose(guest, "Open", "Stand up")
             step("one_seated", 1.6)
