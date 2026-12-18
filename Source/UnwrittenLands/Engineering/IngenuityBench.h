@@ -11,6 +11,7 @@
 class AIsland;
 class UPointLightComponent;
 class UStaticMeshComponent;
+namespace Ingenuity { struct FMillSound; }
 
 // Optional authority-owned apparatus. Only the isolated workshop routes keys.
 UCLASS()
@@ -36,6 +37,7 @@ public:
     // Hold both bays until host retirement, including while packed.
     bool NeedsSupport(FGuid Entity) const { return Entity.IsValid() && (Support==Entity || FarSupport==Entity); }
     bool InspectFor(APlayerController* PC, Ingenuity::FInspection& Out) const;
+    bool Available(APlayerController* PC, const Ingenuity::FInspection& Seen, Ingenuity::Action Op) const;
     bool Request(APlayerController* PC, const Ingenuity::FInspection& Seen, Ingenuity::Action Op);
     const Ingenuity::Machine& Read() const { return Rig; }
     double WindSample() const { return WindMps; }
@@ -46,6 +48,9 @@ public:
 
 private:
     friend class AIngenuityPlayer;
+    friend class UIngenuityField;
+    bool FieldStand=false;
+    TSharedPtr<Ingenuity::FMillSound> Sound;
     bool Operate(Ingenuity::Action Action);
     Ingenuity::Machine Rig;
     double WindMps=-1.;
@@ -67,7 +72,14 @@ private:
     USceneComponent *MotorPulley=nullptr, *Crank=nullptr, *Linkage=nullptr, *Slider=nullptr;
     bool ShowingSaw=true;
     UPointLightComponent* Lamp=nullptr;
+    UPointLightComponent* LampB=nullptr;
+    class UMaterialInstanceDynamic *GlassA=nullptr, *GlassB=nullptr;
+    USceneComponent *Selector=nullptr, *Dynamo=nullptr, *Vanes=nullptr, *WindHead=nullptr;
+    USceneComponent *FloatArm=nullptr, *Coupler=nullptr, *CellGauge=nullptr;
+    TArray<USceneComponent*> Spray;
+    double YawIntoWind=0.;
     int Shown=-1;
+    bool Preview=false;
 };
 
 UCLASS()
@@ -90,11 +102,15 @@ public:
     TObjectPtr<AIngenuityBench> Bench;
     FString Notice;
     bool Inspect=true;
+    bool Previewing() const;
 private:
     float NoticeLeft=0.f;
     TArray<uint8> Checkpoint;
     int Pad=0;
     int SavedPad=0;
+    int Orientation=0, SavedOrientation=0;
+    double Orbit=0.;
+    double SavedCircuitJ=0.;
 #if WITH_EDITOR
     void Review();
     int Frame=0;

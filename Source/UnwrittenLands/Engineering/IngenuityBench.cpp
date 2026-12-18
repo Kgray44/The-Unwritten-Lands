@@ -1,5 +1,7 @@
 #include "IngenuityBench.h"
 #include "Record.h"
+#include "Millwright.h"
+#include "MillSound.h"
 #include "../Hydrology/WaterQuery.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -58,7 +60,7 @@ bool AIngenuityBench::AttachToSupport(APlayerController* Builder,AIsland* Island
 
 bool AIngenuityBench::MountedIn(FGuid World) const
 {
-    return Support.IsValid() && FarSupport.IsValid() && IsValid(Site) && Site->Ready &&
+    return (FieldStand || (Support.IsValid() && FarSupport.IsValid())) && IsValid(Site) && Site->Ready &&
            World==SampleWorld && Site->WorldId==World && Site->Digest==SiteDigest &&
            ValidateMount && ValidateMount();
 }
@@ -90,6 +92,15 @@ bool AIngenuityBench::InspectFor(APlayerController* PC,Ingenuity::FInspection& O
     return true;
 }
 
+bool AIngenuityBench::Available(APlayerController* PC,const Ingenuity::FInspection& Seen,Ingenuity::Action Op) const
+{
+    if (!CanReach(PC) || !Wheel || Revision==MAX_uint64 || !Installation.IsValid() ||
+        Seen.Installation!=Installation || Seen.World!=SampleWorld || Seen.Structure!=StructureId ||
+        Seen.Support!=Support || Seen.FarSupport!=FarSupport || Seen.Revision!=Revision) return false;
+    auto Trial=Rig;
+    return Trial.Command(Op);
+}
+
 bool AIngenuityBench::Request(APlayerController* PC,const Ingenuity::FInspection& Seen,Ingenuity::Action Op)
 {
     return CanReach(PC) && Revision<MAX_uint64 && Installation.IsValid() &&
@@ -103,6 +114,7 @@ bool AIngenuityBench::Operate(Ingenuity::Action Action)
     if (Action==Ingenuity::Action::WindClutch && !Rig.Wind &&
         (!IsValid(Site) || !Site->Ready || !Site->WorldId.IsValid())) return false;
     if (!Rig.Command(Action)) return false;
+    if (Preview) { Preview=false; Shown=-1; }
     ++Revision;
     if (!Rig.Wind) WindMps=-1.;
     UpdateSchedule();
@@ -112,7 +124,7 @@ bool AIngenuityBench::Operate(Ingenuity::Action Action)
 void AIngenuityBench::Tick(float Seconds)
 {
     Super::Tick(Seconds);
-    if (Support.IsValid() && !MountedIn(SampleWorld))
+    if ((FieldStand || Support.IsValid()) && !MountedIn(SampleWorld))
     {
         // Invalidate old inspection tickets and close the drive once. Preserve
         // both reservoirs, battery and load for host reconciliation.
@@ -120,6 +132,7 @@ void AIngenuityBench::Tick(float Seconds)
         Rig.Wind=false;
         Rig.Gate=0;
         Rig.Mode=Ingenuity::Lift;
+        Rig.Circuit=Ingenuity::Wiring::Off;
         // The mount cannot vouch for any of the unprocessed interval.
         // Advance that interval at rest with the gate isolated. Keeping
         // whole steps in a non-ticking machine would lock all controls.
@@ -138,11 +151,14 @@ void AIngenuityBench::Tick(float Seconds)
             SampleWorld=Sample.World;
             // Estimated local exposure. Gust is normalized, never itself a speed.
             WindMps=Sample.WindMps.Size()*(.8+.2*FMath::Clamp(Sample.Gust,0.,1.));
+            if (WindMps>0.)
+                YawIntoWind=FMath::RadiansToDegrees(FMath::Atan2(Sample.WindMps.Y,Sample.WindMps.X))-GetActorRotation().Yaw;
         }
     }
     if (!Rig.Advance(Seconds,WindMps))
     {
         UE_LOG(LogTemp,Error,TEXT("INGENUITY clock out of range, fixture suspended"));
+        if (Sound) Sound->Stop();
         SetActorTickEnabled(false);
         return;
     }
@@ -153,7 +169,7 @@ void AIngenuityBench::Tick(float Seconds)
 bool AIngenuityBench::SavePayload(FGuid World, TArray<uint8>& Out) const
 {
     Ingenuity::Payload Bytes;
-    if (!HasAuthority() || GetNetMode()!=NM_Standalone ||
+    if (FieldStand || !HasAuthority() || GetNetMode()!=NM_Standalone ||
         (Support.IsValid() && !MountedIn(World)) ||
         !Ingenuity::Encode(Rig,KeyOf(World),KeyOf(StructureId),Bytes)) return false;
     Out.Reset();
@@ -163,11 +179,13 @@ bool AIngenuityBench::SavePayload(FGuid World, TArray<uint8>& Out) const
 
 bool AIngenuityBench::RestorePayload(FGuid World, const TArray<uint8>& In)
 {
-    if (!HasAuthority() || GetNetMode()!=NM_Standalone || !Wheel ||
+    if (FieldStand || !HasAuthority() || GetNetMode()!=NM_Standalone || !Wheel ||
         (Support.IsValid() && !MountedIn(World)) ||
         !Ingenuity::DecodeBytes({In.GetData(),size_t(In.Num())},KeyOf(World),KeyOf(StructureId),Rig))
         return false;
     SampleWorld=World;
+    Preview=false;
+    Shown=-1;
     if (Support.IsValid()) Installation=FGuid::NewGuid();
     ++Revision;
     WindMps=-1.;
@@ -186,9 +204,13 @@ void AIngenuityBench::MakeParts()
     UStaticMesh* Round=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
     UMaterialInterface* Paint=LoadObject<UMaterialInterface>(nullptr,
         TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-    if (!Cube || !Round || !Paint) return;
+    auto* Finish=LoadObject<UMaterialInterface>(nullptr,
+        TEXT("/Game/UnwrittenLands/Equipment/M_FieldFinish.M_FieldFinish"));
+    if (!Cube || !Round || !Paint || !Finish) return;
+    namespace Shop=Ingenuity::Millwright;
 
     Groups.SetNum(6);
+    Sound=MakeShared<Ingenuity::FMillSound>();
     TArray<UMaterialInstanceDynamic*> Finishes;
     for (FLinearColor C : {Timber,FLinearColor(.055f,.09f,.12f),FLinearColor(.84f,.46f,.12f),
             FLinearColor(.03f,.46f,.63f),FLinearColor(.84f,.73f,.48f),FLinearColor(.8f,.16f,.04f)})
@@ -207,13 +229,13 @@ void AIngenuityBench::MakeParts()
         C->RegisterComponent();
         return C;
     };
-    auto Piece=[&](FVector P,FVector Size,int Finish,bool Circular=false,
+    auto Piece=[&](FVector P,FVector Size,int FinishIndex,bool Circular=false,
                    FRotator Rot=FRotator::ZeroRotator,USceneComponent* Parent=nullptr)
     {
         auto* C=NewObject<UStaticMeshComponent>(this);
         C->SetupAttachment(Parent ? Parent : GetRootComponent());
         C->SetStaticMesh(Circular ? Round : Cube);
-        C->SetMaterial(0,Finishes[Finish]);
+        C->SetMaterial(0,Finishes[FinishIndex]);
         C->SetRelativeTransform(FTransform(Rot,P,Size*.01));
         C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         C->SetGenerateOverlapEvents(false);
@@ -225,25 +247,62 @@ void AIngenuityBench::MakeParts()
     const FRotator AlongX(90,0,0), AlongY(0,0,90);
     Marker=Piece({0,0,0},{18,18,18},Brass,true,AlongX);
     Stage=1;
-    Piece({13,-30,0},{220,440,12},Wood);
-    for (int Y : {-225,-145})
+    Shop::FJoinery Frame;
+    for (int I=0;I<11;++I)
     {
-        Piece({0,double(Y),80},{26,15,154},Wood);
-        Piece({0,double(Y),151},{112,12,10},Iron);
+        const double X=-87.+I*20.;
+        Frame.Rail({X,-250.,1.},{X,190.,1.},19.65,10.,Shop::Grain(Timber,I));
     }
+    for (double X : {-94.,120.})
+        Frame.Rail({X,-250.,-1.},{X,190.,-1.},6.,10.,Shop::Gunmetal);
+    for (double Y : {-245.,-153.,-58.,34.,135.,185.})
+        Frame.Rail({-96.,Y,-3.},{122.,Y,-3.},6.,6.,Shop::Heart);
+    for (double Y : {-227.,-142.})
+    {
+        for (double X : {-40.,40.})
+        {
+            Frame.Rail({X,Y,4.},{X,Y,151.},12.,12.,Shop::Heart);
+            for (double Z : {15.,115.,140.})
+                Frame.Rail({X,Y,Z},{X,Y,Z+4.},14.,14.,Shop::Bronze);
+        }
+        Frame.Rail({-54.,Y,145.},{54.,Y,145.},12.,12.,Shop::Oak);
+    }
+    Frame.Rail({-43.,-224.,45.},{-43.,-148.,141.},7.,7.,Shop::Oak);
+    Frame.Rail({-36.,-144.,45.},{-36.,-222.,141.},7.,7.,Shop::Oak);
     auto Tank=[&](double X,double Y,double Base)
     {
-        for (int Side : {-1,1})
+        for (double Side : {-1.,1.})
         {
-            Piece({X,Y+Side*51,Base+50},{104,5,102},Iron);
-            Piece({X-51,Y+Side*46,Base+50},{6,9,102},Wood);
+            for (int K=0; K<8; ++K)
+            {
+                const double At=X-45.5+K*13.;
+                Frame.Rail({At,Y+Side*51.,Base},{At,Y+Side*51.,Base+100},12.9,4.,
+                    Shop::Grain(Shop::Oak,K+Side));
+            }
+            const double Edge=Y+Side*47.;
+            Frame.Rail({X-51.,Edge,Base},{X-51.,Edge,Base+102},8.,9.,Shop::Heart);
+            for (double Z : {4.,50.,96.})
+                Frame.Rim({X-56.,Edge,Base+Z},.25,2.,2.,Shop::Bronze,8);
         }
-        for (int Z : {0,100})
-            Piece({X,Y,Base+Z},{107,108,6},Iron);
+        for (int K=0;K<9;++K)
+        {
+            const double D=Y-44.+K*11.;
+            Frame.Rail({X+49.,D,Base},{X+49.,D,Base+100.},4.,10.9,Shop::Grain(Shop::Heart,K));
+        }
+        for (double Z : {0.,100.})
+        {
+            Frame.Rail({X-51.,Y-54.,Base+Z},{X-51.,Y+54.,Base+Z},8.,6.,Shop::Gunmetal);
+            Frame.Rail({X+50.,Y-54.,Base+Z},{X+50.,Y+54.,Base+Z},8.,6.,Shop::Gunmetal);
+        }
+        for (int K=1;K<10;++K)
+            Frame.Rail({X-55.,Y-43.,Base+10*K},{X-55.,Y-43.+(K==5 ? 15. : 8.),Base+10*K},1.,1.,Shop::Cream);
+        Piece({X,Y,Base+1.},{100,100,2},Iron);
         return Piece({X,Y,Base+50},{100,98,100},Water);
     };
     Upper=Tank(0,-185,150);
     Lower=Tank(70,-110,0);
+    Groups[Stage].Add(Frame.FinishOn(GetRootComponent(),Finish));
+    FloatArm=Piece({-56.,-146.,240.},{6.,18.,5.},Red);
     Piece({0,-126,150},{12,12,22},Brass,true,AlongY);
     GateHandle=Pivot({-60,-128,124});
     // Cylinder length is local Z before the roll onto the Y axis.
@@ -254,39 +313,28 @@ void AIngenuityBench::MakeParts()
     Piece({30,-65,55},{20,22,106},Wood);
     Piece({0,-65,105},{15,15,94},Iron,true,AlongX);
     Piece({0,-120,109},{12,12,82},Brass,true);
-    Stream=Piece({-7,-120,109},{3,11,82},Water);
+    Stream=Piece({-9,-120,109},{3,11,82},Water);
+    for (int I=0;I<10;++I)
+        Spray.Add(Piece({-13.,-120.,74.},{1.5,1.5,4.},I%4 ? Water : Linen,true));
     Piece({16,-114,65},{48,15,6},Brass);
     for (int Side : {-1,1}) Piece({16,-114.+Side*8,69},{48,3,10},Iron);
     Wheel=Pivot({0,-65,105});
-    for (int K=0; K<12; ++K)
-    {
-        const FRotator R(0,0,K*30.);
-        Piece(R.RotateVector({0,0,44}),{37,16,6},K==0 ? Red : Wood,false,R,Wheel);
-        Piece(R.RotateVector({-17,0,40}),{5,23,5},Brass,false,R,Wheel);
-        if (K<6) Piece({0,0,0},{8,6,84},Wood,false,R,Wheel);
-    }
-    Piece({-19,0,0},{26,26,12},Brass,true,AlongX,Wheel);
+    Shop::FJoinery Wheelwork;
+    Wheelwork.Runner();
+    Groups[Stage].Add(Wheelwork.FinishOn(Wheel,Finish));
 
     Stage=3;
-    auto Cog=[&](double Y,int Teeth,double Radius,int Finish)
+    auto Cog=[&](double Y,int Teeth,double Radius,FLinearColor Metal)
     {
         auto* Hub=Pivot({-45,Y,105});
-        Piece({0,0,0},{2*Radius-4,2*Radius-4,8},Finish,true,AlongX,Hub);
-        Piece({-6,0,0},{15,15,10},Brass,true,AlongX,Hub);
-        for (int K=0;K<Teeth;++K)
-        {
-            const FRotator R(0,0,(K+.5)*360./Teeth);
-            Piece(R.RotateVector({0,0,Radius}),{8,6,6},Finish,false,R,Hub);
-        }
-        for (int K=0;K<3;++K)
-        {
-            const FRotator R(0,0,K*120.);
-            Piece(R.RotateVector({-5,0,Radius*.54}),{3,4,Radius*.68},Brass,false,R,Hub);
-        }
+        Shop::FJoinery Body;
+        Body.Cog(Teeth,Radius,Metal);
+        Groups[Stage].Add(Body.FinishOn(Hub,Finish));
         return Hub;
     };
-    Pinion=Cog(-65,8,20,Iron);
-    Gear=Cog(15,24,60,Wood);
+    Pinion=Cog(-65,8,20,Shop::Gunmetal);
+    Gear=Cog(15,24,60,Shop::Enamel);
+    Coupler=Piece({-29,15,105},{25,25,9},Brass,true,AlongX);
     Piece({-10,15,105},{20,20,60},Iron,true,AlongX);
     Piece({13,15,109},{16,15,218},Wood);
     Piece({13,74,215},{16,148,15},Wood);
@@ -302,12 +350,41 @@ void AIngenuityBench::MakeParts()
     Piece({-22,0,0},{4,52,5},Iron,false,FRotator(0,0,34),Crate);
 
     Stage=4;
-    Piece({-16,45,105},{9,9,60},Iron,true,AlongY);
-    Piece({-16,67,105},{24,24,37},Iron,true,AlongY);
-    Piece({-16,67,105},{28,28,26},Brass,true,AlongY);
-    Piece({-16,67,50},{14,16,100},Iron);
-    Piece({-16,67,22},{38,39,30},Iron);
-    Piece({-16,67,25},{40,40,5},Red);
+    // A small chain drives the generator input at rotor speed. Its
+    // electrical clutch is downstream from the visible input sprocket.
+    Shop::FJoinery Works;
+    for (double Y : {-74.,-56.}) Works.Rail({-32.,Y,37.},{-32.,Y,105.},3.,2.,Shop::Gunmetal);
+    Works.Rim({-32.,-65.,105.},6.,10.,5.,Shop::Gunmetal,24);
+    Dynamo=Pivot({-32.,-65.,37.});
+    Shop::FJoinery Sprocket;
+    Sprocket.Rim({},1.,9.,6.,Shop::Bronze,24);
+    Sprocket.Rail({-3.5,0.,-8.},{-3.5,0.,8.},1.,3.,Shop::Vermilion);
+    Groups[Stage].Add(Sprocket.FinishOn(Dynamo,Finish));
+    Piece({-10,-65,37},{28,28,34},Iron,true,AlongX);
+    Works.Rail({-12.,-65.,6.},{-12.,-65.,34.},28.,23.,Shop::Gunmetal);
+    for (int K=0; K<10; ++K) Works.Rim({-21.+2.4*K,-65.,37.},13.,15.,1.4,Shop::Copper,24);
+    // Lead rails and a battery with a mechanical charge indicator.
+    for (double X : {-30.,-34.})
+    {
+        Works.Rail({X,-65.,10.},{X,135.,10.},1.6,1.6,Shop::Copper);
+        Works.Rail({X,135.,10.},{-77.,135.,10.},1.6,1.6,Shop::Copper);
+    }
+    Works.Rail({-71.,88.,23.},{-71.,171.,23.},34.,34.,Shop::Enamel);
+    for (double Y : {90.,112.,168.})
+        Works.Rail({-71.,Y,6.},{-71.,Y,41.},36.,3.,Shop::Bronze);
+    Works.Rail({-88.,117.,23.},{-88.,163.,23.},2.,16.,Shop::Gunmetal);
+    CellGauge=Piece({-90,118,23},{2,1,12},Water);
+    Selector=Pivot({-92.,101.,23.});
+    Piece({0.,0.,4.},{4.,5.,15.},Red,false,FRotator::ZeroRotator,Selector);
+    Piece({-1.,0.,11.},{6.,6.,6.},Brass,true,AlongX,Selector);
+    for (int K=0;K<5;++K)
+        Works.Rim({-89.,119.+K*10.,34.},.2,1.,1.,Shop::Cream,8);
+    Works.Rail({14.,19.,168.},{14.,64.,210.},9.,10.,Shop::Heart);
+    Works.Rail({14.,15.,209.},{14.,15.,258.},12.,12.,Shop::Heart);
+    Works.Rail({14.,13.,252.},{14.,187.,252.},12.,12.,Shop::Oak);
+    Works.Rail({14.,15.,213.},{14.,60.,252.},7.,8.,Shop::Bronze);
+    for (double Y : {10.,67.,152.})
+        Works.Rim({3.,Y,215.},.4,2.5,4.,Shop::Bronze,12);
     Piece({56,-148,100},{8,8,171},Brass,true);
     Piece({56,-148,38},{25,25,22},Iron,true,AlongX);
     Piece({56,-178,55},{9,9,60},Brass,true,AlongY);
@@ -315,17 +392,55 @@ void AIngenuityBench::MakeParts()
     Piece({0,-208,55},{9,9,116},Brass,true,AlongX);
     Piece({-55,-208,154},{9,9,20},Brass,true,AlongX);
     PumpIndicator=Piece({-61,-208,103},{4,6,92},Water);
-    Piece({-10,155,218},{10,65,8},Iron);
-    Piece({-10,177,203},{20,20,24},Linen,true);
-    Piece({-10,177,217},{28,28,6},Brass,true);
-    Lamp=NewObject<UPointLightComponent>(this);
-    Lamp->SetupAttachment(GetRootComponent());
-    Lamp->SetRelativeLocation({-40,173,191});
-    Lamp->SetLightColor(FLinearColor(1.f,.58f,.14f));
-    Lamp->SetAttenuationRadius(245.f);
-    Lamp->SetCastShadows(false);
-    Lamp->SetIntensity(0.f);
-    Lamp->RegisterComponent();
+    auto Lantern=[&](double Y,UPointLightComponent*& Light,UMaterialInstanceDynamic*& Glass)
+    {
+        Works.Rail({-21.,Y,252.},{17.,Y,252.},6.,6.,Shop::Gunmetal);
+        Works.Rail({-17.,Y,242.},{-17.,Y,252.},3.,3.,Shop::Bronze);
+        for (double Z : {217.,240.})
+            Works.Rim({-17.,Y,Z},1.,12.,3.,Shop::Bronze,16,FVector::UpVector);
+        Works.Rim({-17.,Y,243.},1.,8.,4.,Shop::Gunmetal,16,FVector::UpVector);
+        for (int K=0;K<6;++K)
+        {
+            const double Angle=K*UE_DOUBLE_PI/3.;
+            const FVector Foot(-17.+10.*FMath::Cos(Angle),Y+10.*FMath::Sin(Angle),216.);
+            Works.Rail(Foot,Foot+FVector(0,0,25),1.3,1.3,Shop::Gunmetal);
+        }
+        auto* Globe=Piece({-17.,Y,228.},{18.,18.,22.},Linen,true);
+        auto* Glow=LoadObject<UMaterialInterface>(nullptr,
+            TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
+        Glass=Globe->CreateDynamicMaterialInstance(0,Glow ? Glow : Paint);
+        Light=NewObject<UPointLightComponent>(this);
+        Light->SetupAttachment(GetRootComponent());
+        Light->SetRelativeLocation({-35.,Y,219.});
+        Light->SetLightColor(FLinearColor(1.f,.48f,.12f));
+        Light->SetAttenuationRadius(225.f);
+        Light->SetCastShadows(false);
+        Light->SetIntensity(0.f);
+        Light->RegisterComponent();
+    };
+    Lantern(91.,Lamp,GlassA);
+    Lantern(164.,LampB,GlassB);
+    Groups[Stage].Add(Works.FinishOn(GetRootComponent(),Finish));
+
+    // The optional weather attachment uses the shared yaw estimate. Keep
+    // the swept disc inside the same reserved footprint at every bearing.
+    WindHead=Pivot({55.,-52.,231.});
+    Vanes=NewObject<USceneComponent>(this);
+    Vanes->SetupAttachment(WindHead);
+    Vanes->SetRelativeLocation({-11.,0.,0.});
+    Vanes->RegisterComponent();
+    Shop::FJoinery Rotor,Stand;
+    Stand.Rail({0.,0.,-225.},{0.,0.,0.},10.,10.,Shop::Heart);
+    Stand.FinishOn(WindHead,Finish);
+    Rotor.Rim({},1.,8.,9.,Shop::Bronze,24);
+    for (int I=0;I<6;++I)
+    {
+        const auto Q=FRotator(0,0,I*60.);
+        const auto D=Q.RotateVector(FVector::UpVector);
+        Rotor.Rail(6.*D,56.*D,4.,3.,Shop::Oak);
+        Rotor.Rail(19.*D,53.*D,2.,14.,I==0 ? Shop::Vermilion : Shop::Cream);
+    }
+    Rotor.FinishOn(Vanes,Finish);
 
     // Optional bench attachment. Open belt, radii 5 and 10 cm, centres 60 cm.
     Stage=5;
@@ -358,9 +473,10 @@ void AIngenuityBench::Present()
     if (Rig.Parts!=Shown)
     {
         Shown=Rig.Parts;
-        GateHandle->SetVisibility(Shown>=1);
+        const int Visible=Shown+int(Preview && Shown<4);
+        GateHandle->SetVisibility(Visible>=1);
         for (int I=1; I<=4; ++I)
-            for (auto* C : Groups[I]) C->SetVisibility(I<=Shown);
+            for (auto* C : Groups[I]) C->SetVisibility(I<=Visible);
         Marker->SetVisibility(Shown<4);
         if (Shown<4)
         {
@@ -369,11 +485,27 @@ void AIngenuityBench::Present()
             Marker->SetRelativeLocation(FVector(Shown==3 ? -77 : Port.Xcm-24,Port.Ycm,Port.Zcm));
         }
     }
-    const double Degrees=FMath::RadiansToDegrees(Rig.Angle);
+    const auto& Train=Ingenuity::WinchTrain(Rig.Ratio==6);
+    const double Degrees=FMath::RadiansToDegrees(FMath::Fmod(Rig.Angle,6.*UE_DOUBLE_PI));
     Wheel->SetRelativeRotation(FRotator(0,0,-Degrees));
     Pinion->SetRelativeRotation(FRotator(0,0,-Degrees));
     // Visible mesh is always 8:24. The optional low range is inside the winch.
-    Gear->SetRelativeRotation(FRotator(0,0,7.5+Degrees/3.));
+    Gear->SetRelativeRotation(FRotator(0,0,7.5-Train.Rotation(Ingenuity::GearShaft,Degrees)));
+    Dynamo->SetRelativeRotation(FRotator(0,0,-Train.Rotation(Ingenuity::GeneratorShaft,Degrees)));
+    Coupler->SetRelativeLocation({Rig.Unloaded ? -13. : -29.,15.,105.});
+    Selector->SetRelativeRotation(FRotator(0.,0.,-54.+27.*int(Rig.Circuit)));
+    FloatArm->SetRelativeLocation({-56.,-146.,150.+100.*Rig.Tanks.UpperM3});
+    FloatArm->SetVisibility(Rig.Parts>=3 && Rig.FloatStop);
+    const double Charge=Rig.Cell.StoredJ/Ingenuity::BatteryCapacityJ;
+    CellGauge->SetRelativeScale3D({.02,.44*FMath::Max(.0001,Charge),.12});
+    CellGauge->SetRelativeLocation({-90.,118.+22.*Charge,23.});
+    if (WindHead->IsVisible()!=Rig.Wind)
+        WindHead->SetVisibility(Rig.Wind,true);
+    if (Rig.Wind)
+    {
+        WindHead->SetRelativeRotation(FRotator(0.,YawIntoWind,0.));
+        Vanes->SetRelativeRotation(FRotator(0.,0.,-Degrees));
+    }
     GateHandle->SetRelativeLocation({-60,-128,124.+Rig.Gate*8.});
     Crate->SetRelativeLocation({-10,115,32.+100.*Rig.Height});
     auto Column=[](USceneComponent* C,double Bottom,double Length)
@@ -390,6 +522,18 @@ void AIngenuityBench::Present()
     Stream->SetVisibility(Rig.Parts>=2 && Rig.Meter.Water.FlowM3s>0.);
     if (Rig.Meter.Water.FlowM3s>0.)
         Stream->SetRelativeScale3D({.03,.11*FMath::Sqrt(Rig.Meter.Water.FlowM3s/.025),.82});
+    // Advect the spray by measured throughput. A stalled wheel can still
+    // spill water. Closing the gate stops the stream even if the shaft coasts.
+    const double Flow=FMath::Clamp(Rig.Meter.Water.FlowM3s/.025,0.,1.);
+    for (int32 I=0;I<Spray.Num();++I)
+    {
+        const bool Splash=Rig.Parts>=2 && I<Flow*Spray.Num();
+        Spray[I]->SetVisibility(Splash);
+        if (!Splash) continue;
+        const double T=FMath::Frac((1.-Rig.Tanks.UpperM3)*210.+.371*I);
+        Spray[I]->SetRelativeLocation({-10.-T*(8.+I),-120.+(I%3-1)*11.*T,
+            71.+(62.+3.*I)*Flow*T*(1.-T)});
+    }
     PumpIndicator->SetVisibility(Rig.Parts==4 && Rig.Meter.Return.FlowM3s<0.);
     const bool Saw=Rig.Parts==4 && Rig.Mode==Ingenuity::Saw;
     if (Saw!=ShowingSaw)
@@ -409,5 +553,17 @@ void AIngenuityBench::Present()
             FRotator(0,0,FMath::RadiansToDegrees(FMath::Atan2(Z,Guide-Y))));
         Slider->SetRelativeLocation({-87,Guide,29});
     }
-    Lamp->SetIntensity(float(95.*Rig.Meter.Electric.LampJ/Ingenuity::Machine::Step));
+    auto Illuminate=[](UPointLightComponent* Light,UMaterialInstanceDynamic* Glass,double Watts)
+    {
+        Light->SetIntensity(float(165.*Watts));
+        if (Glass)
+        {
+            const float Glow=float(8.*Watts);
+            Glass->SetVectorParameterValue(TEXT("Color"),FLinearColor(Glow,Glow*.54f,Glow*.12f,1.f));
+        }
+    };
+    Illuminate(Lamp,GlassA,(Rig.Mode==Ingenuity::Lamp ? Rig.Meter.Electric.LampJ :
+        Rig.Meter.Board.A.LampJ)/Rig.Step);
+    Illuminate(LampB,GlassB,Rig.Meter.Board.B.LampJ/Rig.Step);
+    Sound->Present(*this,Rig);
 }

@@ -57,6 +57,28 @@ def audit(text):
     require(saw["saw_J"] > 20 and saw["pump_L_s"] == 0, "saw")
     require(events["Stall"]["rad_s"] == events["Stall"]["h_m"] == 0 and
             events["Stall"]["upper_L"] < 900 and events["LowGear"]["h_m"] > 0, "gear and stall")
+    if "INGENUITY Preview parts=" in text or "INGENUITY board " in text or "IGE02-" in text:
+        require("INGENUITY PortV1 binding=1 replay=1 mismatch=1 atomic=1 zero=1" in text, "single use")
+        require(one(r"INGENUITY Preview parts=(\d+)") == "0", "preview changed machine")
+        for name, wiring in zip(("Single","Series","Parallel","Trip","Free","Running","Float"), (1,2,3,4,3,3,3)):
+            board = one(r"INGENUITY board " + name + r" (.+)")
+            device = one(r"INGENUITY " + name + r" (parts=.+)")
+            row = {k: float(v) for k, v in re.findall(r"(\w+)=(\S+)", device + " " + board)}
+            require(all(math.isfinite(v) for v in row.values()) and row["layout"] == wiring and
+                    abs(row["residual_J"]) < 1e-7, name)
+            require(abs(row["volts"]*row["amps"]-row["a_W"]-row["b_W"]) < .0001, name+" terminal power")
+            events[name] = row
+        require(38 < events["Single"]["a_W"] < 40 and events["Single"]["b_W"] == 0, "one lamp")
+        for name, lo, hi in (("Series",9,11),("Parallel",37,39)):
+            r = events[name]
+            require(lo < r["a_W"] == r["b_W"] < hi, name+" wiring")
+        require(events["Trip"]["trip"] == 1 and events["Trip"]["amps"] == 0, "breaker")
+        free = events["Free"]
+        require(free["unloaded"] == 1 and free["gen_W"] == 0 and free["rad_s"] > 0 and
+                free["cell_J"] < events["Parallel"]["cell_J"] and free["b_W"] > 0, "clutch")
+        require(events["Running"]["gen_W"] > 0 and events["Running"]["unloaded"] == 0, "recouple")
+        require(699.5 <= events["Float"]["upper_L"] <= 700 and events["Float"]["gate"] == 0 and
+                events["Float"]["float"] == 1, "float")
     return events
 
 

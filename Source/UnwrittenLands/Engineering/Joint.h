@@ -184,7 +184,7 @@ struct FJoint
     {
         const auto* Rig=Get();
         FInspection Seen;
-        if (!Rig || !Rig->InspectFor(&PC,Seen) || Seen.Rows.Num()!=19 ||
+        if (!Rig || !Rig->InspectFor(&PC,Seen) || Seen.Rows.Num()<19 ||
             Seen.Structure!=Device() || Seen.Support!=Left() || Seen.FarSupport!=Right()) return false;
         const auto& M=Rig->Read();
         return M.Valid() && !M.Wind && M.Gate==4 && M.Mode==Lift && M.Speed>0. &&

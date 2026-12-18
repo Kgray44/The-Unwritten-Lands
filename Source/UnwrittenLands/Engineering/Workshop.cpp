@@ -21,7 +21,6 @@
 namespace
 {
 const FGuid TestWorld(0x49474501,1,1,1);
-const TCHAR* Modes[]={TEXT("Winch"),TEXT("Charge"),TEXT("Lamp"),TEXT("Return pump"),TEXT("Dry saw")};
 const TCHAR* NextPart[]={TEXT("Bed and two tanks"),TEXT("Gate and turbine"),
     TEXT("Gearbox and winch"),TEXT("Generator, lamp and pump"),TEXT("Assembly complete")};
 }
@@ -56,7 +55,12 @@ void AIngenuityMode::StartPlay()
     PC->SetViewTarget(Cam);
     auto* Sun=W->SpawnActor<ADirectionalLight>(FVector::ZeroVector,FRotator(-44,35,0));
     Sun->GetLightComponent()->SetMobility(EComponentMobility::Movable);
-    Sun->GetLightComponent()->SetIntensity(420.f);
+    Sun->GetLightComponent()->SetLightColor(FLinearColor(1.f,.84f,.63f));
+    Sun->GetLightComponent()->SetIntensity(178.f);
+    auto* Soft=W->SpawnActor<ADirectionalLight>(FVector::ZeroVector,FRotator(-28,-52,0));
+    Soft->GetLightComponent()->SetLightColor(FLinearColor(.63f,.81f,1.f));
+    Soft->GetLightComponent()->SetCastShadows(false);
+    Soft->GetLightComponent()->SetIntensity(55.f);
     auto* Fill=W->SpawnActor<APointLight>(FVector(-230,190,300),FRotator::ZeroRotator);
     Fill->GetLightComponent()->SetMobility(EComponentMobility::Movable);
     Fill->GetLightComponent()->SetLightColor(FLinearColor(.45f,.7f,1.f));
@@ -66,11 +70,13 @@ void AIngenuityMode::StartPlay()
     Surface->SetMobility(EComponentMobility::Movable);
     Surface->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Surface->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")));
-    Surface->SetWorldScale3D({45,45,.2});
+    Surface->SetWorldScale3D({180,180,.2});
     if (auto* Mat=Surface->CreateDynamicMaterialInstance(0))
-        Mat->SetVectorParameterValue(TEXT("Color"),FLinearColor(.035f,.075f,.10f));
+        Mat->SetVectorParameterValue(TEXT("Color"),FLinearColor(.012f,.031f,.038f));
     UE_LOG(LogTemp,Display,TEXT("INGENUITY Entry ready"));
 }
+
+bool AIngenuityPlayer::Previewing() const { return Bench && Bench->Preview; }
 
 bool AIngenuityPlayer::InputKey(const FInputKeyEventArgs& Params)
 {
@@ -84,9 +90,42 @@ bool AIngenuityPlayer::InputKey(const FInputKeyEventArgs& Params)
     else if (K==EKeys::Up) Op=Action::Open;
     else if (K==EKeys::Down) Op=Action::Close;
     else if (K==EKeys::G) Op=Action::Shift;
+    else if (K==EKeys::C) Op=Action::Circuit;
+    else if (K==EKeys::X) Op=Action::Clutch;
+    else if (K==EKeys::F) Op=Action::FloatStop;
     else if (K==EKeys::Tab) Op=Action::Select;
     else if (K==EKeys::SpaceBar) Op=Action::Brake;
     else if (K==EKeys::I) { Inspect=!Inspect; return true; }
+    else if (K==EKeys::P && Bench->Read().Parts<4)
+    {
+        Bench->Preview=!Bench->Preview;
+        Bench->Shown=-1;
+        Bench->Present();
+        Notice.Reset();
+        return true;
+    }
+    else if (K==EKeys::R)
+    {
+        if (Bench->Read().Parts) Notice=TEXT("Pack the bed before rotating.");
+        else
+        {
+            Orientation=(Orientation+15)%360;
+            Bench->SetActorRotation(FRotator(0.,Orientation,0.));
+            Notice=FString::Printf(TEXT("Mount angle   %d degrees"),Orientation);
+        }
+        return true;
+    }
+    else if (K==EKeys::Q || K==EKeys::E)
+    {
+        if (auto* Camera=Cast<ACameraActor>(GetViewTarget()))
+        {
+            Orbit=FMath::Fmod(Orbit+(K==EKeys::Q ? -15. : 15.),360.);
+            const FRotator Swing(0.,Orbit,0.);
+            Camera->SetActorLocationAndRotation(Swing.RotateVector(FVector(-690,-85,305)),
+                Swing.RotateVector(FVector(690,157,-183)).Rotation());
+        }
+        return true;
+    }
     else if (K==EKeys::Left || K==EKeys::Right)
     {
         if (Bench->Read().Parts) Notice=TEXT("Pack the bed before moving.");
@@ -101,7 +140,7 @@ bool AIngenuityPlayer::InputKey(const FInputKeyEventArgs& Params)
     else if (K==EKeys::K)
     {
         const bool Stored=Bench->SavePayload(TestWorld,Checkpoint);
-        if (Stored) SavedPad=Pad;
+        if (Stored) { SavedPad=Pad; SavedOrientation=Orientation; }
         Notice=Stored ? TEXT("Session snapshot stored") : TEXT("Snapshot rejected");
         return true;
     }
@@ -111,6 +150,8 @@ bool AIngenuityPlayer::InputKey(const FInputKeyEventArgs& Params)
         if (Restored)
         {
             Pad=SavedPad;
+            Orientation=SavedOrientation;
+            Bench->SetActorRotation(FRotator(0.,Orientation,0.));
             Bench->SetActorLocation({0.,Pad*21.,0.});
         }
         Notice=Restored ? TEXT("Session snapshot restored") : TEXT("No valid snapshot");
@@ -151,6 +192,11 @@ void AIngenuityPlayer::Review()
         UE_LOG(LogTemp,Display,TEXT("INGENUITY %s parts=%d mode=%d gate=%d upper_L=%.4f h_m=%.4f rad_s=%.4f cell_J=%.4f light_J=%.4f pump_L_s=%.4f saw_J=%.4f residual_J=%.10f"),
             Name,M.Parts,M.Mode,M.Gate,1000.*M.Tanks.UpperM3,M.Height,M.Speed,M.Cell.StoredJ,M.LightJ,
             M.Meter.Return.FlowM3s*1000.,M.Tool.WorkJ(),M.ResidualJ());
+        if (Frame>=1300)
+            UE_LOG(LogTemp,Display,TEXT("INGENUITY board %s layout=%d volts=%.6f amps=%.6f gen_W=%.6f a_W=%.6f b_W=%.6f trip=%d unloaded=%d float=%d"),
+                Name,int32(M.Circuit),M.Meter.Electric.VoltageV,M.Meter.Electric.CurrentA,
+                M.Meter.Electric.GeneratedJ/M.Step,M.Meter.Board.A.LampJ/M.Step,M.Meter.Board.B.LampJ/M.Step,
+                int32(M.Meter.Electric.Tripped),int32(M.Unloaded),int32(M.LowWater()));
         if (FParse::Param(FCommandLine::Get(),TEXT("IngenuityShots")) && !FScreenshotRequest::IsScreenshotRequested())
             FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/
                 (FString(TEXT("Rig-"))+Name+TEXT(".png")),false,false);
@@ -162,7 +208,7 @@ void AIngenuityPlayer::Review()
         // One observer, then two, reading the same offscreen authority.
         Ingenuity::FInspection A,B;
         A.Describe(M,Bench->WindSample());
-        if (A.Rows.Num()!=19) Failed=true;
+        if (A.Rows.Num()!=28 || !A.ConnectedPorts || A.Summary.IsEmpty()) Failed=true;
         if (Frame>1175)
         {
             B.Describe(M,Bench->WindSample());
@@ -171,7 +217,7 @@ void AIngenuityPlayer::Review()
                 if (A.Rows[I].Value!=B.Rows[I].Value) Failed=true;
         }
     }
-    if (Frame>=20 && Frame<=1052 && Frame%2==0 &&
+    if (((Frame>=20 && Frame<=1052) || (Frame>=1300 && Frame<=1850)) && Frame%2==0 &&
         FParse::Param(FCommandLine::Get(),TEXT("IngenuityMotion")) &&
         !FScreenshotRequest::IsScreenshotRequested())
     {
@@ -190,7 +236,15 @@ void AIngenuityPlayer::Review()
             Failed=true;
         }
         UE_LOG(LogTemp,Display,TEXT("INGENUITY frame step %.8f"),GetWorld()->GetDeltaSeconds());
-        Tap(EKeys::Left); Tap(EKeys::Enter); break;
+        Tap(EKeys::Left); Tap(EKeys::P); Tap(EKeys::R);
+        if (!Previewing() || M.Parts!=0 || Orientation!=15) Failed=true;
+        break;
+    case 25: Capture(TEXT("Preview")); break;
+    case 31:
+        for (int N=0;N<23;++N) Tap(EKeys::R);
+        Tap(EKeys::Enter);
+        if (Previewing() || M.Parts!=1 || Orientation) Failed=true;
+        break;
     case 47: Tap(EKeys::Enter); break;
     case 65: Capture(TEXT("Build")); Tap(EKeys::Up); if (M.Gate) Failed=true; break;
     case 82: case 114: Tap(EKeys::Enter); break;
@@ -276,10 +330,57 @@ void AIngenuityPlayer::Review()
         if (!Bench->IsHidden() || !Bench->SavePayload(TestWorld,Other) || UnseenState!=Other) Failed=true;
         UE_LOG(LogTemp,Display,TEXT("INGENUITY hidden one_J=%.6f two_J=%.6f matched=%d"),
             HiddenJ,M.Cell.StoredJ,int32(UnseenState==Other));
+        Bench->SetActorHiddenInGame(false);
+        Inspect=true;
+        Tap(EKeys::C);
+        Tap(EKeys::F);
+        break;
+    }
+    case 1375:
+        Capture(TEXT("Single"));
+        if (!M.FloatStop || M.Circuit!=Ingenuity::Wiring::Single || M.Meter.Board.A.LampJ<=0. ||
+            M.Meter.Board.B.LampJ!=0.) Failed=true;
+        break;
+    case 1380: Tap(EKeys::C); break;
+    case 1451:
+        Capture(TEXT("Series"));
+        if (M.Circuit!=Ingenuity::Wiring::Series || M.Meter.Board.A.LampJ<=0. ||
+            M.Meter.Board.A.LampJ!=M.Meter.Board.B.LampJ) Failed=true;
+        break;
+    case 1460: Tap(EKeys::C); break;
+    case 1541:
+        Capture(TEXT("Parallel"));
+        if (M.Circuit!=Ingenuity::Wiring::Parallel || M.Meter.Board.B.LampJ/M.Step<35.) Failed=true;
+        SavedCircuitJ=M.Cell.StoredJ;
+        Tap(EKeys::K);
+        break;
+    case 1550: Tap(EKeys::C); break;
+    case 1601:
+        Capture(TEXT("Trip"));
+        if (!M.Meter.Electric.Tripped || M.Meter.Electric.LoadJ!=0.) Failed=true;
+        break;
+    case 1610:
+        Tap(EKeys::L);
+        if (M.Circuit!=Ingenuity::Wiring::Parallel || M.Cell.StoredJ!=SavedCircuitJ || !M.FloatStop) Failed=true;
+        Tap(EKeys::X);
+        break;
+    case 1661:
+        Capture(TEXT("Free"));
+        if (!M.Unloaded || M.Speed<=0. || M.Meter.Electric.GeneratedJ!=0. ||
+            M.Cell.StoredJ>=SavedCircuitJ || M.Meter.Board.B.LampJ<=0.) Failed=true;
+        break;
+    case 1670: Tap(EKeys::X); break;
+    case 1690: Tap(EKeys::E); Tap(EKeys::E); break;
+    case 1790: Tap(EKeys::Q); Tap(EKeys::Q); break;
+    case 1841: Capture(TEXT("Running")); break;
+    case 1981:
+        Capture(TEXT("Float"));
+        if (M.Gate || !M.LowWater() || M.Tanks.UpperM3<.6995) Failed=true;
+        Tap(EKeys::Up);
+        if (M.Gate) Failed=true;
         UE_LOG(LogTemp,Display,TEXT("INGENUITY route %s"),Failed ? TEXT("FAIL") : TEXT("PASS"));
         FPlatformMisc::RequestExitWithStatus(false,Failed ? 1 : 0);
         break;
-    }
     }
 }
 #endif
@@ -292,90 +393,114 @@ void AIngenuityPanel::DrawHUD()
     const auto& M=PC->Bench->Read();
     const auto& R=M.Meter;
     const float S=FMath::Min(Canvas->SizeX/1280.f,Canvas->SizeY/720.f);
-    const float X=Canvas->SizeX-354*S;
-    float Y=(Canvas->SizeY-642*S)*.5f;
-    const FLinearColor Ink(.93f,.89f,.76f),Gold(1.f,.60f,.19f),Sea(.37f,.83f,.84f);
-    DrawRect(FLinearColor(.008f,.021f,.03f,.96f),X-18*S,Y-10*S,352*S,661*S);
-    auto Row=[&](const FString& Label,FLinearColor Color,float Scale=1.f)
+    const float X=Canvas->SizeX-340*S;
+    const float Top=(Canvas->SizeY-656*S)*.5f;
+    float Y=Top;
+    const FLinearColor Ink(.93f,.89f,.76f),Gold(1.f,.62f,.22f),Sea(.32f,.83f,.79f),
+        Muted(.54f,.65f,.65f),Night(.005f,.021f,.029f,.97f),Track(.042f,.096f,.108f);
+    DrawRect(Night,X-20*S,Top-14*S,350*S,684*S);
+    DrawRect(Gold,X-20*S,Top-14*S,350*S,2*S);
+    auto Label=[&](const FString& Text,float Offset,FLinearColor C,float Scale=1.f)
     {
-        DrawText(Label,Color,X,Y,GEngine->GetMediumFont(),Scale*S,false);
-        Y+=26*S;
+        DrawText(Text,C,X+Offset*S,Y,GEngine->GetMediumFont(),Scale*S,false);
     };
-    Row(TEXT("INGENUITY    /    01"),Gold,1.3f);
-    Y+=9*S;
-    Row(TEXT("Finite water fixture   /   solo"),Sea);
-    Row(FString::Printf(TEXT("%d / 4    %s"),M.Parts,NextPart[M.Parts]),Ink);
-    Row(!M.Parts ? TEXT("Left / Right   Mount     Enter   Place") :
-        M.Parts<4 ? TEXT("Enter   Fit next     Backspace   Pack") : TEXT("Backspace   Pack last module"),Ink);
-    Row(TEXT("Up / Down   Gate     G   Gear"),Ink);
-    Row(TEXT("Tab   Service     Space   Brake"),Ink);
-    Row(TEXT("K / L   Store / recall    I   Hide"),Ink);
-    FString Hint=PC->Notice;
-    if (Hint.IsEmpty() && M.Parts<4)
+    auto Row=[&](const FString& Text,FLinearColor C,float Scale=1.f)
     {
-        const int Sockets[]={0,2,6,8};
-        const auto& Next=Ingenuity::Ports[Sockets[M.Parts]];
-        Hint=FString::Printf(TEXT("Next    %02d   %s"),Next.Id,UTF8_TO_TCHAR(Next.Label));
-    }
-    Row(Hint,Gold);
+        Label(Text,0,C,Scale);
+        Y+=24*S;
+    };
+    auto Gauge=[&](const TCHAR* Name,double Value,double Max,const TCHAR* Unit,FLinearColor C)
+    {
+        Label(Name,0,Ink);
+        Label(FString::Printf(TEXT("%.1f %s"),Value,Unit),225,C);
+        DrawRect(Track,X+100*S,Y+7*S,110*S,5*S);
+        DrawRect(C,X+100*S,Y+7*S,float(110.*FMath::Clamp(Value/Max,0.,1.))*S,5*S);
+        Y+=24*S;
+    };
+    Row(TEXT("M I L L W O R K S"),Gold,1.25f);
+    Row(TEXT("INGENUITY   /   FINITE WATER   /   SOLO"),Muted,.88f);
+    Y+=6*S;
     if (M.Parts<4)
     {
-        Row(TEXT("CONNECTIONS"),Sea);
+        Row(FString::Printf(TEXT("%d / 4    %s"),M.Parts,NextPart[M.Parts]),Sea);
+        Row(PC->Previewing() ? TEXT("Preview only     Enter to install") : TEXT("P   Preview      Enter   Install"),Gold);
+        if (!M.Parts) Row(TEXT("Left / Right   Site      R   Rotate 15°"),Ink);
+        else Row(TEXT("Backspace   Pack last module"),Ink);
+        Row(TEXT("Q / E   Orbit      I   Hide readings"),Ink);
+        Y+=10*S;
+        Row(TEXT("MOUNT CONNECTIONS"),Sea);
         for (const auto& Edge : Ingenuity::Links)
         {
             const auto& A=Ingenuity::Ports[Edge[0]-1];
             const auto& B=Ingenuity::Ports[Edge[1]-1];
             const int Stage=FMath::Max(int(A.Owner),int(B.Owner));
             if (Stage>M.Parts+1) continue;
-            Row(FString::Printf(TEXT("%s   %s   >   %s"),Stage>M.Parts ? TEXT("+") : TEXT("ok"),
-                UTF8_TO_TCHAR(A.Label),UTF8_TO_TCHAR(B.Label)),Stage>M.Parts ? Gold : Ink,.9f);
+            Row(FString::Printf(TEXT("%02d    %s   >   %s"),A.Id,
+                UTF8_TO_TCHAR(A.Label),UTF8_TO_TCHAR(B.Label)),Stage>M.Parts ? Gold : Ink,.93f);
         }
+        Y+=8*S;
+        Row(TEXT("Gold indicates the next connection."),Gold);
+        if (!M.Parts)
+        {
+            Row(TEXT("Start with a high tank and a basin."),Ink);
+            Row(TEXT("Fit the runner and hoist to admit flow."),Ink);
+        }
+        if (M.Parts<3)
+        {
+            if (!PC->Notice.IsEmpty()) Row(PC->Notice,Sea);
+            return;
+        }
+        Row(TEXT("Up / Down   Gate     G   Gear"),Ink);
+        Row(TEXT("Space   Brake before fitting dynamo"),Ink);
     }
-    if (M.Parts<1) return;
-    if (M.Parts>=3)
-        Row(FString::Printf(TEXT("%s     %d:1    Gate %d%%"),Modes[M.Mode],M.Ratio,M.Gate*25),Gold,1.08f);
-    Row(FString::Printf(TEXT("Tanks     %.1f  /  %.1f L"),M.Tanks.UpperM3*1000.,M.Tanks.LowerM3*1000.),Sea);
-    Row(FString::Printf(TEXT("Head     %.3f m   /   %.2f kPa eq."),M.Tanks.HeadM(),9.80665*M.Tanks.HeadM()),Ink);
-    if (M.Parts<3) { Row(TEXT("Connect shaft to admit flow."),Gold); return; }
+    else
+    {
+        Row(TEXT("Up / Down   Gate      G   Gear"),Ink);
+        Row(TEXT("Tab   Load      X   Clutch      C   Circuit"),Ink);
+        Row(TEXT("F   Float stop      Space   Brake"),Ink);
+        Row(TEXT("K / L   Save / recall     Q / E   Orbit"),Ink);
+        Row(TEXT("Backspace   Pack       I   Hide"),Ink);
+    }
+    Y+=7*S;
+    Row(FString::Printf(TEXT("%s    %d:1    Gate %d%%"),Ingenuity::ServiceLabel(M),M.Ratio,M.Gate*25),Gold,1.03f);
+    Gauge(TEXT("High tank"),M.Tanks.UpperM3*1000.,1000.,TEXT("L"),Sea);
+    Gauge(TEXT("Basin"),M.Tanks.LowerM3*1000.,1000.,TEXT("L"),Sea);
+    Row(FString::Printf(TEXT("Head   %.3f m      %.2f kPa eq."),M.Tanks.HeadM(),9.80665*M.Tanks.HeadM()),Muted);
     if (R.Water.Valid)
+        Row(FString::Printf(TEXT("Flow   %.2f L/s      %.1f W available"),R.Water.FlowM3s*1000.,R.Water.ShaftJ/M.Step),Ink);
+    else Row(M.Quiet() ? TEXT("Flow   Idle") : TEXT("Sampling flow..."),Muted);
+    Row(FString::Printf(TEXT("Shaft   %.1f rpm      %.1f Nm     %.1f W"),M.Speed*30./UE_DOUBLE_PI,R.DriveNm,R.ShaftW),Ink);
+    Gauge(TEXT("35 kg lift"),M.Height*100.,150.,TEXT("cm"),Gold);
+    if (M.Parts==4)
     {
-        Row(FString::Printf(TEXT("Flow     %.2f L/s     %.2f m/s"),1000.*R.Water.FlowM3s,R.Water.VelocityMs),Ink);
-        Row(FString::Printf(TEXT("Runner     %.1f W available"),R.Water.ShaftJ/M.Step),Ink);
-        Row(FString::Printf(TEXT("Shaft     %.1f rpm     %.1f Nm"),M.Speed*60./(2.*UE_DOUBLE_PI),R.DriveNm),Ink);
-        Row(FString::Printf(TEXT("Drive     %.1f W"),R.ShaftW),Ink);
+        Y+=9*S;
+        Gauge(TEXT("Battery"),M.Cell.StoredJ,Ingenuity::BatteryCapacityJ,TEXT("J"),Gold);
+        if (R.Electric.Valid)
+        {
+            Row(FString::Printf(TEXT("Dynamo   %.1f W      %.2f V    %.2f A"),
+                R.Electric.GeneratedJ/M.Step,R.Electric.VoltageV,R.Electric.CurrentA),Ink);
+            if (M.Mode==Ingenuity::Saw)
+                Row(FString::Printf(TEXT("Saw   %.2f m    %.1f J"),M.Tool.Distance(M.Tool.Angle),M.Tool.WorkJ()),Sea);
+            else if (M.Mode==Ingenuity::ReturnPump)
+                Row(FString::Printf(TEXT("Uphill pump   %.2f L/s"),-1000.*R.Return.FlowM3s),Sea);
+            else
+            {
+                const double A=(M.Mode==Ingenuity::Lamp ? R.Electric.LampJ : R.Board.A.LampJ)/M.Step;
+                const double B=R.Board.B.LampJ/M.Step;
+                Gauge(TEXT("Lamp A"),A,40.,TEXT("W"),Gold);
+                Gauge(TEXT("Lamp B"),B,40.,TEXT("W"),Gold);
+            }
+        }
+        else Row(TEXT("Generator offline"),Muted);
+        Y+=7*S;
+        Row(FString::Printf(TEXT("Clutch   %s      Float   %s"),M.Unloaded ? TEXT("open") : TEXT("engaged"),
+            M.FloatStop ? TEXT("700 L") : TEXT("off")),Muted);
+        Row(FString::Printf(TEXT("Lift   %.1f J     Loss   %.1f J"),M.Weight*M.Height,M.LostJ),Muted);
     }
-    else
-    {
-        Row(M.Quiet() ? TEXT("Drive idle") : TEXT("Reading drive..."),Ink);
-        Y+=78*S;
-    }
-    Row(FString::Printf(TEXT("35 kg     %.3f m     %.1f J"),M.Height,M.Weight*M.Height),Sea);
-    if (M.Parts<4)
-    {
-        Row(M.Gate && !M.Speed ? TEXT("Try G for low range.") : TEXT("Brake before fitting the generator."),Gold);
-        return;
-    }
-    Row(FString::Printf(TEXT("Cell     %.1f / 1200 J"),M.Cell.StoredJ),Sea);
-    if (R.Electric.Valid)
-    {
-        Row(FString::Printf(TEXT("Load     %.2f V     %.2f A"),R.Electric.VoltageV,R.Electric.CurrentA),Ink);
-        Row(FString::Printf(TEXT("Lamp     %.1f W     %.1f J"),R.Electric.LampJ/M.Step,M.LightJ),Ink);
-    }
-    else
-    {
-        Row(TEXT("Load     offline"),Ink);
-        Row(FString::Printf(TEXT("Lamp energy    %.1f J"),M.LightJ),Ink);
-    }
-    if (M.Mode==Ingenuity::Saw)
-        Row(FString::Printf(TEXT("Saw     %.2f m    %.1f J"),M.Tool.Distance(M.Tool.Angle),M.Tool.WorkJ()),Gold);
-    else if (R.Return.Valid) Row(FString::Printf(TEXT("Return     %.2f L/s"),1000.*R.Return.FlowM3s),Ink);
-    else Row(TEXT("Return     offline"),Ink);
-    Row(FString::Printf(TEXT("Losses     %.1f J"),M.LostJ),Ink);
-    Row(TEXT("Modeled SI   /   wind unavailable"),Sea);
-    if (M.Tanks.UpperM3<1.e-9) Row(TEXT("Tank empty. No hydraulic drive."),Gold);
-    else if (M.Mode==Ingenuity::Lift && M.Height>=M.Top) Row(TEXT("At top. Close gate or charge."),Gold);
-    else if (M.Gate && !M.Speed && R.Water.Valid) Row(M.Mode==Ingenuity::Lift ? TEXT("Stall. Try more flow or G.") :
-        TEXT("Stall. Open the gate further."),Gold);
-    else if (!M.Gate && M.Cell.StoredJ<=0. && M.Mode>=Ingenuity::Lamp)
-        Row(TEXT("No charge. Open the gate."),Gold);
+    Y=Top+598*S;
+    DrawRect(Track,X-6*S,Y-5*S,322*S,52*S);
+    Row(PC->Notice.IsEmpty() ? FString(Ingenuity::Diagnosis(M)) : PC->Notice,Gold,.93f);
+    Row(M.Parts<4 ? TEXT("Enter   Fit the electrical module") :
+        M.Circuit==Ingenuity::Wiring::Off ? TEXT("C   Connect lamp A to the generator") :
+        TEXT("C   Single / series / parallel / fault / off"),Ink,.9f);
 }
