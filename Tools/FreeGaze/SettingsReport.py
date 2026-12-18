@@ -10,8 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"Source/UnwrittenLand
 from WayfinderAudit import isolated, png_size, session
 
 SEED = b"Wayfinder/5 0 130 0 0 0 -1 0 -1 -7 100 100 100 100 100 100 0 0 0 100"
-APPLIED = SEED.replace(b"/5 ",b"/7 ") + b" 44 500 1 0 0 0 65 25 0 38 0 2 1"
-RESET = SEED.replace(b"/5 ",b"/7 ").replace(b" -7 ",b" -5 ") + b" 22 400 1 0 0 0 0 0 0 38 1 1 1"
+APPLIED = SEED.replace(b"/5 ",b"/7 ") + b" 44 500 1 75 0 0 65 75 75 38 0 2 1"
+RESET = SEED.replace(b"/5 ",b"/7 ").replace(b" -7 ",b" -5 ") + b" 22 400 1 75 0 0 0 50 75 38 1 1 1"
 
 
 def verify_leg(text, profile, restart):

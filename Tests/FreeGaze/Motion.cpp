@@ -8,6 +8,45 @@ using namespace FreeGaze;
 
 int main()
 {
+    // No free running wave. At steady velocity a frozen pose settles,
+    // while alternating ankle support changes the sign of the lateral cue.
+    for (int Hz : {24,30,60,90,120,165})
+    {
+        FEyeMotion Eye;
+        const double Dt=1./Hz;
+        auto Track=[&](FGaitPose Pose, double V){
+            const double Z=Eye.Sample(Dt,std::abs(V),0.,true,false,.75,0.,0.,Pose,V,0.);
+            assert(std::abs(Z)<=.976 && std::abs(Eye.Side)<=1.451);
+            assert(std::abs(Eye.DriftX)<=1.351 && Eye.DriftY==0.);
+            return Z;
+        };
+        Track({},0.);
+        double Start=0., Stop=0., High=0., Low=0.;
+        for (int I=0; I<Hz*3; ++I)
+        {
+            const double A=I*6.283185307179586*1.5/Hz;
+            const double Z=Track({92.+3.*std::cos(2.*A),12.+7.*std::sin(A),12.-7.*std::sin(A)},420.);
+            Start=std::min(Start,Eye.DriftX);
+            Low=std::min(Low,Z);
+            High=std::max(High,Z);
+        }
+        assert(High>.4 && Low<-.4 && Start<-.8 && std::abs(Eye.DriftX)<.001);
+        for (int I=0; I<Hz; ++I) Track({92.,5.,23.},420.);
+        assert(Eye.Side<-1.4);
+        for (int I=0; I<Hz*2; ++I) Track({92.,23.,5.},420.);
+        assert(Eye.Side>1.4 && std::abs(Eye.Lift)<.001);
+        for (int I=0; I<Hz; ++I)
+        {
+            Track({},0.);
+            Stop=std::max(Stop,Eye.DriftX);
+        }
+        assert(Stop>.8 && std::abs(Eye.DriftX)<.002 && std::abs(Eye.Side)<.001);
+        Track({92.,std::numeric_limits<double>::quiet_NaN(),5.},760.);
+        assert(!Eye.HasPose);
+        Eye.Sample(.75,760.,0.,true,false,1.,1.,1.);
+        assert(Eye.DriftX==0. && Eye.Side==0. && !Eye.Primed);
+        std::printf("%d Hz stride %.3f..%.3f cm, start %.3f stop %.3f cm\n",Hz,Low,High,Start,Stop);
+    }
     {
         using Options = FreeGaze::FCameraOptions;
         constexpr Options Defaults;
@@ -326,11 +365,11 @@ int main()
             assert(Return>=0. && Return<=Before && Before-Return<=330.*Dt+1.e-8);
             assert(ReturnAngle(-Before,Dt)==-Return);
             const double Motion=Eye.Sample(Dt,0.,0.,true,false,0.,0.,1.);
-            assert(Motion>=-1.2 && Motion<=0.);
+            assert(Motion>=-1.6 && Motion<=0.);
             if (Clock>.8) assert(Motion==0.);
             Dip=std::min(Dip,Motion);
         }
-        assert(Dip<-1. && Return<.02);
+        assert(Dip<-1.4 && Return<.02);
         assert(std::abs(Return-ReturnAngle(ReturnAngle(180.,.5),.5))<1.e-8);
         Eye={};
         Clock=0.;
@@ -340,10 +379,10 @@ int main()
             const double Dt=std::min(Step(),4.4-Clock);
             Clock+=Dt;
             const double B=Eye.Sample(Dt,0.,-140.,true,false,0.,1.,1.);
-            assert(std::abs(B)<=.18 && std::abs(B-.18*std::sin(Clock*6.283185307179586/4.4))<1.e-9);
+            assert(std::abs(B)<=.32 && std::abs(B-.32*std::sin(Clock*6.283185307179586/4.4))<1.e-9);
             MaxBreath=std::max(MaxBreath,B);
         }
-        assert(MaxBreath>.179);
+        assert(MaxBreath>.319);
         for (int I=0; I<400; ++I)
             assert(std::abs(Eye.Sample(Step(),760.,0.,true,false,1.,1.,1.))<=.8);
         assert(Eye.Sample(.02,760.,0.,true,false,0.,0.,0.)==0.);

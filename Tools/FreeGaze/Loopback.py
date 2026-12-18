@@ -111,6 +111,7 @@ def run_pair(editor):
         command = [str(editor), str(ROOT/"UnwrittenLands.uproject"), url, "-game", "-unattended",
                    "-nosplash", "-nullrhi", "-NoSound", "-NoLiveCoding", "-NoP4", "-NoCrashDialog",
                    "-NoSourceControl", "-NoAutoRecompile", "-NoSaveConfig", "-NoIniChanges",
+                   "-ModelContextProtocolPort="+("18152" if role=="host" else "18153"),
                    "-multihome=127.0.0.1", "-SaveToUserDir", "-UserDir="+str(user), "-WaymarkTest", "-FreeGaze", "-GazeLoopback",
                    "-GazeRun="+token, "-ExecCmds=t.MaxFPS 30", "-ABSLOG="+str(folder/(role+".log")), *args]
         children.append(subprocess.Popen(command, cwd=ROOT, creationflags=(

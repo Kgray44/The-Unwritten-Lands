@@ -42,7 +42,11 @@ bool FWayfinderOptions::Decode(const FString& Text, FWayfinderOptions& Out)
         !(Fields.Num() == 20 && Fields[0] == TEXT("Wayfinder/5")) &&
         !(GazeTrial() && Fields.Num()==30 && Fields[0]==TEXT("Wayfinder/6")) &&
         !(GazeTrial() && Fields.Num()==33 && Fields[0]==TEXT("Wayfinder/7"))) return false;
-    int32 Values[32] = {0,0,0,0,0,-1,0,-1,DefaultDaylight,100,100,100,100,100,100,0,0,0,100,22,400,1,0,0,0,0,0,0,38,1,1,1};
+    // Profiles through v5 had no first-person sliders. Carry explicit
+    // zero strengths from later versions through migration and restart.
+    constexpr FreeGaze::FCameraOptions Eye;
+    int32 Values[32] = {0,0,0,0,0,-1,0,-1,DefaultDaylight,100,100,100,100,100,100,0,0,0,100,
+        22,400,1,Eye.BobPercent,0,0,0,Eye.BreathPercent,Eye.LandingPercent,38,1,1,1};
     for (int32 I = 0; I < Fields.Num()-1; ++I)
         if (!LexTryParseString(Values[I], *Fields[I+1]) || Fields[I+1] != LexToString(Values[I])) return false;
     if (Values[0] < 0 || Values[0] > 2 ||

@@ -129,11 +129,11 @@ public:
     UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="60"))
     float LookAheadCm = 0.f;
     UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="1"))
-    float HeadMotion = 0.f;
+    float HeadMotion = .75f;
     UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="1"))
-    float Breathing = 0.f;
+    float Breathing = .5f;
     UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="1"))
-    float Landing = 0.f;
+    float Landing = .75f;
     // Zero inherits Wayfinder. Explicit values use 65 to 110 degrees.
     UPROPERTY(EditAnywhere, Category="Free Gaze", meta=(ClampMin="0",ClampMax="110"))
     float EyeFov = 0.f;

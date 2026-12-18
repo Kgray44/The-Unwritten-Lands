@@ -141,7 +141,7 @@ void SWayfinderMenu::OptionsPage()
     else if (GazePage==2 && FWayfinderOptions::GazeTrial())
     {
         Title=TEXT("First person");
-        Detail=TEXT("These effects add no roll. Raising equipment steadies the eye.");
+        Detail=TEXT("Walking follows your steps. Raising the camera steadies the view.");
         Choice(TEXT("Field of view"), [this](int32 D){
             Draft.Gaze.EyeDegrees=Cycle<int32>({0,65,70,75,80,85,90,95,100,105,110},Draft.Gaze.EyeDegrees,D);
             Show(Page,Focus);
@@ -160,7 +160,11 @@ void SWayfinderMenu::OptionsPage()
         },FString::Printf(TEXT("%d%%"),Draft.Gaze.LandingPercent));
         Add(TEXT("Back to Camera"),[this]{ Back(); });
         Add(TEXT("Reset first person"),[this]{
-            Draft.Gaze.EyeDegrees=Draft.Gaze.BobPercent=Draft.Gaze.BreathPercent=Draft.Gaze.LandingPercent=0;
+            const FreeGaze::FCameraOptions DefaultEye;
+            Draft.Gaze.EyeDegrees=DefaultEye.EyeDegrees;
+            Draft.Gaze.BobPercent=DefaultEye.BobPercent;
+            Draft.Gaze.BreathPercent=DefaultEye.BreathPercent;
+            Draft.Gaze.LandingPercent=DefaultEye.LandingPercent;
             Show(Page,Focus);
         });
     }
@@ -211,7 +215,7 @@ void SWayfinderMenu::OptionsPage()
         Choice(TEXT("Field of view"), [this](int32 D){
             Draft.FieldOfView = Cycle<int32>({0,65,70,75,80,85,90,95,100,105,110},Draft.FieldOfView,D);
             Show(Page,Focus);
-        }, Draft.FieldOfView ? FString::Printf(TEXT("%d°"),Draft.FieldOfView) : TEXT("Game default"));
+        }, Draft.FieldOfView ? FString::Printf(TEXT("%d°"),Draft.FieldOfView) : TEXT("90° (default)"));
         Choice(TEXT("Follow distance"), [this](int32 D){
             Draft.Distance = Cycle<int32>({65,70,75,80,85,90,95,100},Draft.Distance,D);
             Show(Page,Focus);

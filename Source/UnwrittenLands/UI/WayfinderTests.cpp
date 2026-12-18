@@ -53,6 +53,12 @@ bool FWayfinderPreferencesTest::RunTest(const FString&)
     const FString V7 = V6.Replace(TEXT("/6 "),TEXT("/7 ")) + TEXT(" 2 2 1");
     if (FWayfinderOptions::GazeTrial())
     {
+        TestEqual(TEXT("v5 inherits gait"),Decoded.Gaze.BobPercent,75);
+        TestEqual(TEXT("v5 inherits breathing"),Decoded.Gaze.BreathPercent,50);
+        TestEqual(TEXT("v5 inherits landing"),Decoded.Gaze.LandingPercent,75);
+        const FString Still = V5.Replace(TEXT("/5 "),TEXT("/7 ")) + TEXT(" 22 400 1 0 0 0 0 0 0 38 1 1 1");
+        TestTrue(TEXT("Read intentional stillness"),FWayfinderOptions::Decode(Still,Decoded));
+        TestEqual(TEXT("Keep disabled motion"),Decoded.Encode(),Still);
         TestTrue(TEXT("Read earlier trial"),FWayfinderOptions::Decode(V6,Decoded));
         TestEqual(TEXT("Carry shared follow and keep natural recenter"),Decoded.Encode(),V7);
         TestTrue(TEXT("Read split responses"),FWayfinderOptions::Decode(V7,Decoded));

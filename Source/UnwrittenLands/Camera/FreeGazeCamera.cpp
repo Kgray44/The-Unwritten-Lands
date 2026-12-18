@@ -440,13 +440,30 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const auto* Capsule = Pawn->GetCapsuleComponent();
     const double Limit = FMath::Max(0.,double(Capsule->GetScaledCapsuleRadius())-4.);
     const double Reach = FMath::Clamp(Gear ? double(Gear->EyeLead) : 0.,0.,FMath::Min(32.,Limit));
-    // BaseEyeHeight is posture dependent. Only a small, bounded vertical
-    // correction survives at the eye. Raw look never follows the skull.
+    // The neutral eye follows posture, not an animated skull. Read only
+    // the local walker's already evaluated pose, in mesh space so terrain
+    // and world translation don't introduce a second vertical impulse.
     const auto* Movement = Pawn->GetCharacterMovement();
     if (Snap || !Movement) EyeMotion = {};
-    const double Bob = Snap || !Movement ? 0. : (1.-OpticalWeight)*
+    const double MotionWeight = 1.-OpticalWeight;
+    FreeGaze::FGaitPose Pose;
+    if (!Snap && Movement && HeadMotion>0.f && EyeWeight>0. && MotionWeight>0. &&
+        Speed>10. && Movement->IsMovingOnGround())
+    {
+        if (const auto* Body = Pawn->GetMesh())
+        {
+            static const FName Pelvis(TEXT("pelvis")), Left(TEXT("foot_l")), Right(TEXT("foot_r"));
+            const auto& Bones = Body->GetComponentSpaceTransforms();
+            const int32 P = Body->GetBoneIndex(Pelvis), L = Body->GetBoneIndex(Left), R = Body->GetBoneIndex(Right);
+            if (Bones.IsValidIndex(P) && Bones.IsValidIndex(L) && Bones.IsValidIndex(R))
+                Pose = {Bones[P].GetLocation().Z,Bones[L].GetLocation().Z,Bones[R].GetLocation().Z};
+        }
+    }
+    const double Bob = Snap || !Movement ? 0. : MotionWeight*
         EyeMotion.Sample(Dt,Speed,Velocity.Z,Movement->IsMovingOnGround(),Movement->IsFalling(),
-                         HeadMotion,Breathing,Landing);
+                         HeadMotion,Breathing,Landing,Pose,Velocity.X,Velocity.Y);
+    const FVector WeightShift = (Pawn->GetActorRightVector()*(EyeMotion.Side*HeadMotion)+
+        FVector(EyeMotion.DriftX,EyeMotion.DriftY,0.))*MotionWeight;
     const double Height = FMath::Clamp(double(Pawn->BaseEyeHeight),0.,
         FMath::Max(0.,double(Capsule->GetScaledCapsuleHalfHeight())-2.));
     const double Drop = Expression.IsValid() ? 76.*FMath::Clamp(Expression->SeatedAmount(),0.f,1.f) : 0.;
@@ -467,7 +484,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         }
     }
     LeanRoom = Snap ? Room : FreeGaze::Approach(LeanRoom,Room,Room>LeanRoom ? 35. : 12.,Dt);
-    const FVector Eye = Here + FVector::UpVector*EyeZ +
+    const FVector Eye = Here + WeightShift + FVector::UpVector*EyeZ +
         Forward*(Reach+LeanRoom*Down*(1.-OpticalWeight));
     const bool Exchanging = Raised && Exchange.Weight()<1.;
     const FVector PreviousLensVector = PriorOptical>0. ? Aim.RotateVector(RenderedOptics.EyeOffset) : FVector::ZeroVector;

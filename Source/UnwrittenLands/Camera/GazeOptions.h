@@ -7,8 +7,8 @@ namespace FreeGaze
 struct FCameraOptions
 {
     int Shoulder = 22, BlendMs = 400, Response = 1;
-    int BobPercent = 0, SprintFov = 0, AnticipationCm = 0;
-    int EyeDegrees = 0, BreathPercent = 0, LandingPercent = 0, PivotCm = 38;
+    int BobPercent = 75, SprintFov = 0, AnticipationCm = 0;
+    int EyeDegrees = 0, BreathPercent = 50, LandingPercent = 75, PivotCm = 38;
     int Vertical = 1, Recovery = 1, Recenter = 1;
 
     constexpr bool Valid() const

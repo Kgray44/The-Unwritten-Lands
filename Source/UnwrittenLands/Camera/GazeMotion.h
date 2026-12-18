@@ -91,15 +91,43 @@ inline double ReturnAngle(double Value, double Dt, double Rate=14., double Cap=3
     return std::copysign(Next,Value);
 }
 
-// Optional eye translation only, in cm. No transform from the animated skull.
-// A landing uses the last downward flight velocity, never a step down stairs.
+// Work in centimetres. The last evaluated pelvis and ankles time the
+// weight transfer. No second animation evaluation or simulated step clock.
+struct FGaitPose
+{
+    double PelvisZ = 0., LeftZ = 0., RightZ = 0.;
+    bool Usable() const
+    {
+        return std::isfinite(PelvisZ+LeftZ+RightZ) &&
+            PelvisZ-std::max(LeftZ,RightZ)>12. && PelvisZ-std::min(LeftZ,RightZ)<180.;
+    }
+};
+
 struct FEyeMotion
 {
-    double Breath = 0., Stride = 0., Weight = 0., Impact = 0., Age = 0., Descent = 0.;
-    double Sample(double Dt, double Speed, double Vz, bool Ground, bool Falling,
-                  double Walk, double Breathe, double Land)
+    struct FAxis
     {
-        if (!(Dt>=0. && Dt<=.5) || !std::isfinite(Speed+Vz+Walk+Breathe+Land) ||
+        double Slow = 0., Fast = 0.;
+        double Follow(double Velocity, double Dt, bool Start)
+        {
+            // Two responses cancel at steady speed. A stop carries the
+            // viewer slightly forward. A turn in place has no effect.
+            if (Start) Slow = Fast = Velocity;
+            Slow = Approach(Slow,Velocity,8.,Dt);
+            Fast = Approach(Fast,Velocity,26.,Dt);
+            return (Slow-Fast)*.009;
+        }
+    };
+    FAxis X, Y;
+    double DriftX = 0., DriftY = 0., Side = 0., Lift = 0., Neutral = 0.;
+    double Breath = 0., Quiet = 0., Impact = 0., Age = 0., Descent = 0.;
+    bool Primed = false, HasPose = false;
+
+    double Sample(double Dt, double Speed, double Vz, bool Ground, bool Falling,
+                  double Walk, double Breathe, double Land, FGaitPose Pose = {},
+                  double Vx = 0., double Vy = 0.)
+    {
+        if (!(Dt>=0. && Dt<=.5) || !std::isfinite(Speed+Vz+Walk+Breathe+Land+Vx+Vy) ||
             !(Walk>0. || Breathe>0. || Land>0.))
         {
             *this={};
@@ -107,9 +135,28 @@ struct FEyeMotion
         }
         constexpr double Tau=6.283185307179586;
         Speed=std::clamp(Speed,0.,760.);
+        Walk=std::clamp(Walk,0.,1.);
+        const double Idle = Ground ? std::max(0.,1.-Speed/110.) : 0.;
+        Quiet = Primed ? Approach(Quiet,Idle,6.,Dt) : Idle;
         Breath=std::fmod(Breath+Dt*Tau/4.4,Tau);
-        if (Ground) Stride=std::fmod(Stride+Dt*Speed*.023,Tau);
-        Weight+=((Ground ? std::min(1.,Speed/600.) : 0.)-Weight)*Alpha(14.,Dt);
+
+        const double Move = Ground ? std::clamp((Speed-10.)/400.,0.,1.) : 0.;
+        const bool Valid = Move>0. && Pose.Usable() && Walk>0.;
+        if (Valid)
+            Neutral = HasPose ? Approach(Neutral,Pose.PelvisZ,5.,Dt) : Pose.PelvisZ;
+        HasPose = Valid;
+        const double Rise = Valid ? std::clamp((Pose.PelvisZ-Neutral)*.34,-1.30,1.30) : 0.;
+        // As the right ankle rises the weight shifts onto the left leg.
+        const double Support = Valid ? std::clamp((Pose.LeftZ-Pose.RightZ)*.085,-1.45,1.45) : 0.;
+        Lift = Approach(Lift,Move*Rise,24.,Dt);
+        Side = Approach(Side,Move*Support,20.,Dt);
+        const double Dx = X.Follow(Vx,Dt,!Primed);
+        const double Dy = Y.Follow(Vy,Dt,!Primed);
+        const double Scale = Walk*1.8/std::max(1.8,std::sqrt(Dx*Dx+Dy*Dy));
+        DriftX = Dx*Scale;
+        DriftY = Dy*Scale;
+        Primed = true;
+
         if (Ground && Descent>200.)
         {
             Impact=std::clamp((Descent-200.)/480.,0.,1.);
@@ -118,10 +165,9 @@ struct FEyeMotion
         Descent=Falling ? std::max(0.,-Vz) : 0.;
         Age=std::min(1.,Age+Dt);
         const double T=Age/.065;
-        const double Dip=Impact>0. && Age<.8 ? 1.2*Impact*T*std::exp(1.-T) : 0.;
-        const double Idle=Ground ? std::max(0.,1.-Speed/90.) : 0.;
-        return .8*Weight*std::sin(Stride)*std::clamp(Walk,0.,1.)+
-            .18*Idle*std::sin(Breath)*std::clamp(Breathe,0.,1.)-Dip*std::clamp(Land,0.,1.);
+        const double Dip=Impact>0. && Age<.8 ? 1.6*Impact*T*std::exp(1.-T) : 0.;
+        return Lift*Walk+.32*Quiet*std::sin(Breath)*std::clamp(Breathe,0.,1.)-
+            Dip*std::clamp(Land,0.,1.);
     }
 };
 

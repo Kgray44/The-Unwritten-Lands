@@ -35,6 +35,17 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
     Spec.SensorMm = 36.f;
     Spec.ExposureEV = 1.f;
     Spec.Kelvin = 5600.f;
+    if (Step==TEXT("steady") || Step==TEXT("natural"))
+    {
+        if (Pawn.GetWorld()->GetNetMode()!=NM_Standalone ||
+            !FParse::Param(FCommandLine::Get(),TEXT("GazeSteps"))) return false;
+        if (Camera.HeadMotion!=.75f || Camera.Breathing!=.5f || Camera.Landing!=.75f ||
+            Camera.EyeFov!=0.f) return false;
+        if (Step==TEXT("natural")) return true;
+        FreeGaze::FCameraOptions Still;
+        Still.BobPercent = Still.BreathPercent = Still.LandingPercent = 0;
+        return Camera.ApplyOptions(Still);
+    }
     if (Step==TEXT("motion") || Step==TEXT("reduce") || Step==TEXT("resume"))
     {
         auto* PC = Cast<APlayerController>(Pawn.GetController());

@@ -140,7 +140,7 @@ bool AWayfinderHUD::ReviewStep(float)
         Applied.Gaze.Vertical = 0;
         Applied.Gaze.Recovery = 2;
         Applied.Gaze.EyeDegrees = 65;
-        Applied.Gaze.BreathPercent = 25;
+        Applied.Gaze.BreathPercent = 75;
         const auto SavedAs = [&](const FWayfinderOptions& Wanted){
             return Session->Preferences->CanWrite && SavedOptions.Encode()==Wanted.Encode();
         };
@@ -207,7 +207,7 @@ bool AWayfinderHUD::ReviewStep(float)
         case 9:
             if (Menu || !Rig || !SavedAs(Applied) || Rig->ShoulderCm!=44.f || !FMath::IsNearlyEqual(Rig->SwitchSeconds,.5f) ||
                 Rig->VerticalRate!=0.f || Rig->RecoveryRate!=9.f || Rig->EyeFov!=65.f ||
-                !FMath::IsNearlyEqual(Rig->Breathing,.25f)) return Fail();
+                !FMath::IsNearlyEqual(Rig->Breathing,.75f)) return Fail();
             PC->ToggleView();
             // Allow for a low game clock rate during startup and shader work.
             ReviewTimes.Reset();
@@ -240,6 +240,7 @@ bool AWayfinderHUD::ReviewStep(float)
         case 12:
             if (Menu || !Rig || Rig->ShoulderCm!=22.f || Rig->EyeFov!=0.f ||
                 Rig->RecoveryRate!=12.f || Rig->VerticalRate!=14.f ||
+                Rig->HeadMotion!=.75f || Rig->Breathing!=.5f || Rig->Landing!=.75f ||
                 !PC->PlayerCameraManager || !FMath::IsNearlyEqual(PC->PlayerCameraManager->GetFOVAngle(),90.f,.1f)) return Fail();
             UE_LOG(LogTemp,Display,TEXT("GAZE_SETTINGS PASS reset eye=90"));
             FPlatformMisc::RequestExit(false);
