@@ -45,13 +45,20 @@ def dual(host, client, groups, peer):
     start = groups.review_census()
     host_pawn = gs.get_player_character(host,0)
     original = host_pawn.get_actor_location()
-    goal = min(groups.review_sites(2), key=lambda p:(p-original).length())
+    goal = min((p for p in groups.review_sites(2) if (p-original).length()>450.),
+               key=lambda p:(p-original).length())
+    u.log("WILDS_PEER approach kind=2")
     host_pawn.set_actor_location(goal+v(0,0,112), False, True)
-    pawn.get_controller().set_control_rotation(u.Rotator(roll=0.,pitch=4.,yaw=171.))
+    facing = u.MathLibrary.find_look_at_rotation(goal,pawn.get_actor_location())
+    pawn.get_controller().set_control_rotation(u.Rotator(roll=0.,pitch=4.,yaw=facing.yaw))
     yield from wait(51)
+    camera = gs.get_player_camera_manager(client,0)
+    toward = u.MathLibrary.find_look_at_rotation(camera.get_camera_location(),goal)
+    assert abs((camera.get_camera_rotation().yaw-toward.yaw+180.)%360.-180.)>100., "peer facing the patch"
     assert groups.review_census() != start
     assert groups.review_census() == peer.review_census()
     alarm = groups.review_census()
+    u.log("WILDS_PEER release kind=2")
     host_pawn.set_actor_location(original, False, True)
     yield from wait(52)
     assert alarm != groups.review_census() == peer.review_census()
@@ -73,21 +80,37 @@ def walk(world, pawn, wild):
     def send(text):
         u.SystemLibrary.execute_console_command(world,text,pc)
 
+    def elapsed(seconds):
+        until = gs.get_time_seconds(world)+seconds
+        while gs.get_time_seconds(world)<until:
+            yield
+
+    target = None
+
     def shot(label):
         eye = mgr.get_camera_location()
-        u.log(f"WILDS_SHOT {label} frame={frame} t={gs.get_time_seconds(world):.3f} eye={eye}")
+        angle, lens = mgr.get_camera_rotation(), mgr.get_fov_angle()
+        sample = land.sample_environment(eye)
+        u.log(f"WILDS_SHOT {label} frame={frame} t={gs.get_time_seconds(world):.3f} rain={sample.rain:.4f} sun={sample.climate.elevation:.2f} fov={lens:.2f} eye={eye} rotation={angle}")
+        if target:
+            location, rotation, requested = target
+            error = max(abs((getattr(angle,k)-getattr(rotation,k)+180.)%360.-180.) for k in ("pitch","yaw","roll"))
+            if (eye-location).length()>3. or abs(requested-lens)>.2 or error>.25:
+                u.log_warning(f"WILDS_LENS displaced {label} requested={requested} degreesOff={error:.2f}")
         send("Shot")
 
     def see(eye, aim, fov):
+        nonlocal target
+        target = (eye,u.MathLibrary.find_look_at_rotation(eye,aim),fov)
+        cam.set_editor_property("use_pawn_control_rotation",False)
         cam.set_absolute(True,True,False)
+        send(f"FOV {fov}")
         cam.set_field_of_view(float(fov))
-        cam.set_world_location_and_rotation(eye,u.MathLibrary.find_look_at_rotation(eye,aim),False,True)
+        cam.set_world_location_and_rotation(eye,target[1],False,True)
 
     def inspect(label, eye, aim, fov, count=1):
         see(eye,aim,fov)
         yield from wait(12)
-        if (mgr.get_camera_location()-eye).length()>3.:
-            u.log_warning("WILDS_LENS displaced "+label)
         for _ in range(count):
             shot(label)
             yield
@@ -104,6 +127,7 @@ def walk(world, pawn, wild):
         wild.set_actor_hidden_in_game(True)
         yield from wait(7)
         shot(label+"-hidden")
+        yield from wait(2)
         wild.set_actor_hidden_in_game(False)
         yield from wait(7)
         assert (eye-mgr.get_camera_location()).length()<2.
@@ -131,7 +155,7 @@ def walk(world, pawn, wild):
     if sites[5]:
         p = sites[5][0]
         stand(p+v(-1020,0,0))
-        yield from wait(109)
+        yield from elapsed(4.8)
         yield from inspect("rabbit",p+v(-65,-164,53),p+v(0,0,17),28,3)
         stand(p+v(-265,0,0))
         yield from inspect("rabbit-flight",p+v(-245,-590,144),p+v(50,0,27),49,7)
@@ -146,31 +170,33 @@ def walk(world, pawn, wild):
         yield from inspect("pool-before",eye,aim,45,5)
         if film:
             yield from compare("pool")
+        u.log("WILDS_FISH approach")
         stand(p+v(0,-172,0))
         yield from wait(7)
         for _ in range(15 if film else 3):
             shot("pool-approach")
             yield
         see(eye,eye+v(-300,20,0),70)
+        u.log("WILDS_FISH release")
         stand(p+v(420,0,0))
-        yield from wait(117)
+        yield from elapsed(4.9)
         yield from inspect("pool-return",eye,aim,45,5)
         assert land.select_face(2)
-        yield from wait(54)
+        yield from elapsed(2.35)
         shot("pool-rain")
         yield from wait(3)
         assert land.select_face(4)
-        yield from wait(60)
+        yield from elapsed(2.5)
         shot("pool-night")
         yield from wait(3)
     if sites[3]:
         if not sites[4]:
             assert land.select_face(4)
-            yield from wait(60)
+            yield from elapsed(2.5)
         p = sites[3][0]
         yield from inspect("lantern",p+v(-246,-133,99),p+v(0,0,86),60,8 if film else 3)
     assert land.select_face(1)
-    yield from wait(54)
+    yield from elapsed(2.35)
     if sites[0]:
         p = sites[0][0]
         eye=p+v(-4350,0,-855)
@@ -207,7 +233,7 @@ def tick(dt):
                 return
             groups = gs.get_actor_of_class(host,u.LivingWilds)
             pawn = gs.get_player_character(host,0)
-            if not pawn or not pawn.get_controller() or not groups:
+            if not pawn or not pawn.get_controller() or not groups or not groups.review_sites(0):
                 assert gs.get_time_seconds(host)<12., "missing host wildlife or pawn"
                 return
             if pair:

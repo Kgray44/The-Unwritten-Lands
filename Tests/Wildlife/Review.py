@@ -29,13 +29,24 @@ assert max(numbers("VIEW","peakCreated")) <= len(sites)
 print("Largest game-thread sample ms, groups created, vertex updates",
       *(max(numbers("VIEW",key)) for key in ("peakMs","peakCreated","peakVertices")))
 print("Active full proxies min to max",min(numbers("REGIONS","fullProxy")),max(numbers("REGIONS","fullProxy")))
+def alarm_between(begin, end, kind, target):
+    section = log.split("WILDS_"+begin,1)[1].split("WILDS_"+end,1)[0]
+    hits = [line for line in section.splitlines() if f"WILDS_ALARM kind={kind} " in line]
+    assert len(hits)==1 and f"target={target} " in hits[0], (begin,hits)
+
+
 if "WILDS_PAIR PASS" in log:
+    alarm_between("PEER approach","PEER release",2,1)
+    alarm_between("PEER release","PAIR PASS",2,0)
     print("PASS listen-server observation digest check")
 else:
     assert "WILDS_ROUTE PASS" in log
     assert max(numbers("WALK","cm"))>100.
-    events=[int(row["target"]) for row in rows("ALARM") if row["kind"]=="4"]
-    assert 1 in events and 0 in events[events.index(1):], "no fish approach and release"
+    alarm_between("FISH approach","FISH release",4,1)
+    alarm_between("FISH release","SHOT pool-return",4,0)
+    assert "WILDS_LENS displaced" not in log
+    assert numbers("SHOT pool-rain","rain")[0]>.01
+    assert numbers("SHOT pool-night","sun")[0]<-4
     assert max(numbers("POOL","invalid"))==0, "rejected a live swimming pose"
     assert min(numbers("POOL","minBedCm"))>=4.59 and min(numbers("POOL","minSurfaceCm"))>=6.09
     print("Swimming checks, minimum center-to-bed and center-to-surface cm",
