@@ -1,4 +1,6 @@
 #include "Horizon.h"
+#include "Equipment/FieldCamera.h"
+#include "GameFramework/Pawn.h"
 #include "UI/WayfinderPreferences.h"
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
@@ -32,6 +34,12 @@ void AWaymarkHUD::DrawHUD()
     const bool Intro=Caption.IsEmpty();
     const double Remaining=(Intro ? 7. : HideAt)-Now;
     if (!GuideOpen && Remaining<=0.) return;
+    // Leave the first grip visible. The explicit guide and notifications still work.
+    if (!GuideOpen && Intro && PC->GetPawn())
+    {
+        const auto* Kit=PC->GetPawn()->FindComponentByClass<UFieldCamera>();
+        if (Kit && Kit->CameraPhase()!=0) return;
+    }
     const auto* User=PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>();
     const auto Style=User ? User->Options : FWayfinderOptions{};
     const float Fade=GuideOpen || Style.ReducedMotion ? 1.f : FMath::Clamp(float(Remaining*3.),0.f,1.f);
