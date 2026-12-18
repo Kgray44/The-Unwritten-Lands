@@ -162,12 +162,11 @@ void ALivingWilds::Draw(double Now)
         if (Type==Trout && Distance<=Info.DrawRange+.01*ReachCm[Trout])
         {
             const FVector Right(-S.Forward.Y,S.Forward.X,0.);
-            const double Startle=S.Alarm(Now)*S.Refuge;
             Distance=1.e10;
             for (int Fish=0;Fish<Info.Group;++Fish)
             {
-                const auto& Trip=Trips.Add_GetRef(Swim(S.Key,Fish,Now,S.UpstreamCm,S.DownstreamCm));
-                const FVector AtFish=S.Origin+S.Forward*(Trip.Along+Startle)+Right*Trip.Across;
+                const auto& Trip=Trips.Add_GetRef(TroutTrip(S,Fish,Now));
+                const FVector AtFish=S.Origin+S.Forward*Trip.Along+Right*Trip.Across;
                 for (const auto& Ear:Ears)
                     Distance=FMath::Min(Distance,FVector::Distance(Ear,AtFish)*.01);
             }
@@ -364,6 +363,7 @@ void ALivingWilds::Draw(double Now)
                 const double StartTest=FPlatformTime::Seconds();
                 auto Calm=S;
                 if (Type==Rabbit) Calm.RabbitLeg.Reset();
+                if (Type==Trout) Calm.TroutLeg.Reset();
                 Calm.Initial=0.f;
                 Calm.bAlarm=false;
                 Calm.AlarmEpoch=-60.;

@@ -90,6 +90,22 @@ struct FWildBound
     UPROPERTY() bool bFeeding=false;
 };
 
+// Server-clock, in the surveyed reach frame. Per-member transient
+// response only. Never change the stream, population or save identity.
+USTRUCT()
+struct FWildDart
+{
+    GENERATED_BODY()
+    UPROPERTY() uint8 Mode=0;
+    UPROPERTY() double X=0.;
+    UPROPERTY() double Y=0.;
+    UPROPERTY() double ToX=0.;
+    UPROPERTY() double ToY=0.;
+    UPROPERTY() double Start=0.;
+    UPROPERTY() double Duration=1.;
+    UPROPERTY() double Turn=0.;
+};
+
 USTRUCT()
 struct FWildSite
 {
@@ -114,6 +130,7 @@ struct FWildSite
     UPROPERTY() bool bAlarm=false;
     UPROPERTY() bool bHold=false;
     UPROPERTY() TArray<FWildBound> RabbitLeg;
+    UPROPERTY() TArray<FWildDart> TroutLeg;
     // Host-only browsing context. Origin remains the immutable habitat.
     FVector FeedingCenter=FVector::ZeroVector;
     double FeedAt=-1.;

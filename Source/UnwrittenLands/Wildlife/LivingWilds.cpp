@@ -109,6 +109,9 @@ int64 ALivingWilds::ReviewCensus() const
             const auto& Leg=S.RabbitLeg[0];
             Hash=Coast::Scramble(Hash^S.Serial^GetTypeHash(Leg.Start)^GetTypeHash(Leg.To)^GetTypeHash(Leg.From));
         }
+        if (S.Kind==Wilds::Trout)
+            for (const auto& D:S.TroutLeg)
+                Hash=Coast::Scramble(Hash^S.Serial^D.Mode^GetTypeHash(D.Start)^GetTypeHash(D.ToX)^GetTypeHash(D.ToY));
         if (S.Kind==Wilds::Thrush)
             Hash=Coast::Scramble(Hash^S.Serial^GetTypeHash(S.Origin)^GetTypeHash(S.Landing)^GetTypeHash(S.Takeoff));
         for (int I=0;I<Wilds::Catalogue[S.Kind].Group;++I)
@@ -117,6 +120,67 @@ int64 ALivingWilds::ReviewCensus() const
     return Hash;
 }
 #endif
+
+namespace Wilds
+{
+// Called only by authority Sense. A quiet observer and a second offscreen
+// pawn both count. Re-evaluate before the alarm transition shortcut.
+static Cue GuideSchool(const AIsland& Land,FWildSite& S,double Now,
+    TConstArrayView<Walker> Visitors,SenseWork& Work,bool Audit,bool& Updated)
+{
+    const auto Right=FVector(-S.Forward.Y,S.Forward.X,0.);
+    TArray<Dart::Foot,TInlineAllocator<4>> Nearby;
+    for (const auto& Visitor:Visitors)
+    {
+        const FVector Offset=Visitor.Feet-S.Origin;
+        if (Offset.SizeSquared2D()>1350.*1350.) continue;
+        Nearby.Add(Dart::Foot{Offset|S.Forward,Offset|Right,Visitor.Feet.Z,Visitor.Speed,Visitor.StillFor});
+    }
+    if (Nearby.IsEmpty() && S.TroutLeg.IsEmpty()) return Cue::None;
+    const auto Wet=[&](double X,double Y)
+    {
+        const auto Water=Confluence::At(Land,S.Origin+X*S.Forward+Y*Right);
+        return Water.World==Land.WorldId && Water.Body==Confluence::EBody::Channel &&
+            Water.SurfaceM.IsSet() && Water.DepthM>=.115;
+    };
+    Cue Result=Cue::None;
+    bool Active=false;
+    for (int I=0;I<Catalogue[Trout].Group;++I)
+    {
+        const auto Current=TroutTrip(S,I,Now);
+        if (Nearby.IsEmpty() && (!S.TroutLeg.IsValidIndex(I) || !S.TroutLeg[I].Mode)) continue;
+        {
+            ++Work.Positions;
+            const auto Fish=Motion(Land,S,I,Now,1.,0.,FVector::ZeroVector,&Current);
+            if (!Fish.Valid)
+            {
+                Active|=S.TroutLeg.IsValidIndex(I) && S.TroutLeg[I].Mode!=0;
+                continue;
+            }
+            for (int J=0;J<Nearby.Num();++J)
+                Nearby[J].Z-=Fish.Position.Z;
+            FWildDart Move=S.TroutLeg.IsValidIndex(I) ? S.TroutLeg[I] : FWildDart{};
+            const auto Change=Dart::Guide(Move,Now,Current,S.UpstreamCm,S.DownstreamCm,Nearby,S.bAlarm,
+                Unit(Member(S.Key,I)),Wet,[&](double T){return Swim(S.Key,I,T,S.UpstreamCm,S.DownstreamCm);});
+            for (auto& P:Nearby) P.Z+=Fish.Position.Z;
+            if (Change.Alarm) Result=Cue::Water;
+            if (Change.Updated)
+            {
+                if (S.TroutLeg.IsEmpty()) S.TroutLeg.SetNum(Catalogue[Trout].Group);
+                S.TroutLeg[I]=Move;
+                Updated=true;
+                if (Audit)
+                    UE_LOG(LogTemp,Display,TEXT("WILDS_DART key=%u id=%u clock=%.4f mode=%d from=%.2f,%.2f to=%.2f,%.2f duration=%.4f alarm=%d"),
+                        S.Key,Member(S.Key,I),Now,int(Move.Mode),Move.X,Move.Y,Move.ToX,Move.ToY,Move.Duration,int(Change.Alarm));
+            }
+            Active|=Move.Mode!=0;
+        }
+    }
+    if (!Active && !S.TroutLeg.IsEmpty()) S.TroutLeg.Reset();
+    if (Updated) ++S.Serial;
+    return Result;
+}
+}
 
 void ALivingWilds::Sense(double Now)
 {
@@ -152,7 +216,11 @@ void ALivingWilds::Sense(double Now)
             continue;
         }
         if (Site.Kind==Wilds::Thrush && Wilds::LandThrush(Site,Now)) ForceNetUpdate();
-        const auto Response=Wilds::PlayerCue(*GetWorld(),*Island,Site,Now,Players,Work);
+        bool Moved=false;
+        const auto Response=Site.Kind==Wilds::Trout ?
+            Wilds::GuideSchool(*Island,Site,Now,Players,Work,Audit,Moved) :
+            Wilds::PlayerCue(*GetWorld(),*Island,Site,Now,Players,Work);
+        if (Moved) ForceNetUpdate();
         const bool Near=Response!=Wilds::Cue::None;
         if (Site.Kind==Wilds::Thrush && Wilds::FlushThrush(*GetWorld(),*Island,Site,Now,Players,Near))
         {

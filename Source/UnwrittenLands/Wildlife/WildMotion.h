@@ -1,12 +1,19 @@
 #pragma once
 #include "WildShapes.h"
 #include "WildTravel.h"
+#include "TroutDart.h"
 #include "LivingWilds.h"
 #include "../Hydrology/WaterQuery.h"
 
 namespace Wilds
 {
 inline constexpr double Tau=2.*UE_DOUBLE_PI;
+
+inline Drift TroutTrip(const FWildSite& S,int I,double T)
+{
+    const auto Normal=Swim(S.Key,I,T,S.UpstreamCm,S.DownstreamCm);
+    return S.TroutLeg.IsValidIndex(I) ? Dart::Sample(S.TroutLeg[I],T,Normal) : Normal;
+}
 
 inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
                    double Active,double Gust,const FVector& Breeze,const Drift* SurveyedTrip=nullptr)
@@ -85,8 +92,8 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
     }
     case Trout:
     {
-        const auto Leg=SurveyedTrip ? *SurveyedTrip : Swim(S.Key,Index,T,S.UpstreamCm,S.DownstreamCm);
-        A.Position+=F*(Leg.Along+Alert*S.Refuge)+L*Leg.Across;
+        const auto Leg=SurveyedTrip ? *SurveyedTrip : TroutTrip(S,Index,T);
+        A.Position+=F*Leg.Along+L*Leg.Across;
         const auto W=Confluence::At(Land,A.Position);
         A.Valid=W.Body==Confluence::EBody::Channel && W.SurfaceM.IsSet() && W.DepthM>.108;
         if (!A.Valid) break;
@@ -96,6 +103,17 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
             Current=FVector(W.DepthMeanEstimateMps.GetValue(),0.).GetSafeNormal();
         A.Facing=F.Rotation();
         A.Facing.Yaw+=FMath::RadiansToDegrees(SwimYaw(Current|F,Current|L,Leg.Travel,Index));
+        if (S.TroutLeg.IsValidIndex(Index))
+        {
+            const auto& Move=S.TroutLeg[Index];
+            if ((Move.Mode==1 || Move.Mode==2) && T<Move.Start+Move.Duration)
+            {
+                const double U=(T-Move.Start)/Move.Duration;
+                const double Course=F.Rotation().Yaw+FMath::RadiansToDegrees(FMath::Atan2(Move.ToY-Move.Y,Move.ToX-Move.X));
+                A.Facing.Yaw+=FMath::FindDeltaAngleDegrees(double(A.Facing.Yaw),Course)*
+                    Ramp(0.,.14,U)*(1.-Ramp(.78,1.,U));
+            }
+        }
         A.Facing.Yaw+=8.*FMath::Sin(T*2.+Seed)+12.*Alert;
         const FVector Body=A.Facing.Vector();
         const auto Nose=Confluence::At(Land,A.Position+Body*12.);
