@@ -42,7 +42,7 @@ def route(world,pc,pawn,kit):
         u.log(f"FIELD_CHECK phase={kit.camera_phase()} first={state.first_person} prints={kit.verified_prints}")
         assert kit.camera_phase()==phase and state.first_person==first and state.ready
     def grip(stage):
-        if "-FieldGripAudit" not in args:
+        if "-FieldGripAudit" not in args and stage!="lowering":
             return
         prop = kit.prop.get_world_transform()
         settings = kit.get_editor_property("definition")
@@ -370,6 +370,17 @@ def route(world,pc,pawn,kit):
             yield .7
             if phase==0:
                 yield from tap("C")
+            elif phase==4 and "-FieldArc" in args:
+                key("RightMouseButton",True)
+                samples=0
+                for frame in range(14):
+                    yield 0.
+                    if frame==2:
+                        key("RightMouseButton",False)
+                    if kit.camera_phase()==7:
+                        grip("lowering")
+                        samples+=1
+                assert samples>=3
             else:
                 yield from tap("RightMouseButton")
             yield .85
@@ -432,6 +443,28 @@ def route(world,pc,pawn,kit):
                 check(0,False)
                 assert kit.verified_prints==1
                 u.log("FIELD_WORKER_QUICK complete")
+                if "-FieldOverlap" in args:
+                    yield from tap("C")
+                    yield .7
+                    yield from tap("RightMouseButton")
+                    yield 1.
+                    check(4,False)
+                    u.log("FIELD_OVERLAP begin")
+                    key("O",True)
+                    key("LeftMouseButton",True)
+                    yield 0.
+                    key("LeftMouseButton",False)
+                    key("O",False)
+                    yield .2
+                    until=time.monotonic()+6.
+                    while kit.verified_prints==1 and time.monotonic()<until:
+                        yield .1
+                    assert kit.verified_prints==2
+                    yield from tap("C")
+                    yield 1.
+                    check(0,False)
+                    restored("overlap")
+                    u.log("FIELD_OVERLAP complete")
         yield from walk()
         u.log("FIELD_SPIN COMPLETE")
         return

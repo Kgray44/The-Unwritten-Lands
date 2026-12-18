@@ -178,6 +178,9 @@ void UFieldCamera::ClearCaptureProbe()
     {
         UGameViewportClient::OnScreenshotCaptured().Remove(PixelHandle);
         PixelHandle.Reset();
+        // No pixel callback. The delegated request cannot prove the origin
+        // of anything that appears at this filename, even if it decodes.
+        PendingPath.Reset();
     }
     if (!ProcessedHandle.IsValid()) return;
     FScreenshotRequest::OnScreenshotRequestProcessed().Remove(ProcessedHandle);
@@ -192,7 +195,11 @@ void UFieldCamera::CapturePixels(int32 Width,int32 Height,const TArray<FColor>& 
     PixelHandle.Reset();
     if (!PendingId || PendingId!=Action.Ticket || Verifying || ShutterFrame!=GFrameCounter ||
         PendingPath!=FScreenshotRequest::GetFilename() || OutputSize!=FIntPoint(Width,Height) ||
-        Colors.Num()!=int64(Width)*Height) return;
+        Colors.Num()!=int64(Width)*Height)
+    {
+        PendingPath.Reset();
+        return;
+    }
     VerifyPrint(TArray<FColor>(Colors),true);
 }
 
