@@ -53,3 +53,9 @@ At `5d7fe43` the proposal verifies the complete solo cache, roots, waterline and
 **FAIL → PASS** · The earlier print-only proposal rejected the updated retirement header. In `9774aff`, require the complete tracked camera and motion inputs for Core `07c51ed` with the 11-second cache. With the #51 bounds header present, the published 090 set, tracked camera control and full 091 set each emitted the same reviewed Wayfinder diff. Mixing the earlier camera with the new lifetime was rejected. Seven focused tests passed.
 
 The temporary combined tree `7ebc79f` included #58 `7e9cff0`, #51 `9774aff`, #50 `4e84ed2`, #43 `9f2fef9` and Core `07c51ed`. **PASS** for 537 current checks across 89 modules, 157 archived checks and five budget simulations. **NOT RUN** for a live panel, capture suppression and collection overhead. Wayfinder and Core retain control of the optional panel and separate trial. Omit both generated patches to keep the current interface.
+
+## 092 · First-visit counters
+
+**FAIL → PASS** · At `29d6fb7` the optional readout requires the matching 092 Meadow implementation, native work record and emitter together. Eight focused tests passed. Combining the 092 placement code with the 091 emitter failed as expected. The original UI diff remains unchanged. Drawing, photographic suppression and live overhead remain **NOT RUN**.
+
+**PASS** · The combined source rehearsal `8aa2659` included Core `f4bdd63`, first-visit analysis `0ab61c3`, #51 `29d6fb7`, #50 `4e84ed2` and #43 `9f2fef9`. It passed 545 current checks across 90 modules, 157 historical checks and five budget simulations. The real 092 proof matched the combined reader. The earlier four-run replay preserved the drift verdict and rejected reversed and duplicate windows.
