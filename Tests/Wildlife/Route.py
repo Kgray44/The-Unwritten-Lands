@@ -139,7 +139,7 @@ def walk(world, pawn, wild):
 
     record = "-DeterministicAudio" in args
     if record:
-        u.AudioMixerLibrary.start_recording_output(world,26.)
+        u.AudioMixerLibrary.start_recording_output(world,40.)
     yield from wait(52)
     shot("arrival")
     send("Input.+key W")
@@ -151,6 +151,31 @@ def walk(world, pawn, wild):
     assert travel>100.
     shot("walk")
     yield from wait(5)
+    if film and sites[4]:
+        # Use the actual V and right-mouse walk lens first. Only relocate
+        # the disposable pawn to the bank and turn it to face the shoal.
+        p=sites[4][0]
+        stand(p+v(0,-200,0))
+        send("Input.+key V")
+        yield from wait(3)
+        send("Input.-key V")
+        yield from wait(12)
+        pc.set_control_rotation(u.MathLibrary.find_look_at_rotation(
+            mgr.get_camera_location(),p+v(0,0,10)))
+        yield from wait(10)
+        shot("bank")
+        send("Input.+key RightMouseButton")
+        yield from wait(12)
+        for _ in range(24):
+            shot("inspect")
+            yield
+        send("Input.-key RightMouseButton")
+        yield from wait(3)
+        send("Input.+key V")
+        yield from wait(3)
+        send("Input.-key V")
+        stand(origin)
+        yield from wait(12)
     if sites[2]:
         p = sites[2][0]
         yield from inspect("copper", p+v(-188,60,101),p+v(0,0,66),59,8 if film else 2)
