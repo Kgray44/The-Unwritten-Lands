@@ -47,13 +47,84 @@ int main()
     Expect(R.Path.Valid && R.Last.Valid && R.Last.SignedUL==0 && A.VolumeUL==216000000,"closed");
     for(int I=0;I<3;++I) R.Cycle();
     Expect(R.Active==2,"select valve");
-    R.Adjust(1); Run(40);
+    R.Adjust(1);
+    Expect(R.ValveOpening(2)==0. && R.Built.Parts[2].Opening==1,"gate starts from rest");
+    {
+        // The 60 Hz editor samples a continuous spindle. Store commits
+        // remain on the 30 Hz clock. No observer can move the stores.
+        auto Coarse=R;
+        const auto RevA=A.Revision,RevB=B.Revision;
+        Expect(R.Advance(1./60.) && R.ValveOpening(2)>0. && R.ValveOpening(2)<.1 &&
+            A.Revision==RevA && B.Revision==RevB && A.VolumeUL==216000000,"partial stroke");
+        const double Pose=R.ValveOpening(2);
+        Expect(R.ValveOpening(2)==Pose && R.Advance(1./60.) && Coarse.Advance(1./30.) &&
+            R.Last.SignedUL==16213 && R.Last.SignedUL==Coarse.Last.SignedUL &&
+            Coarse.ValveOpening(2)==R.ValveOpening(2) &&
+            A.Revision==RevA+1 && B.Revision==RevB+1,"first metered stroke");
+        auto Cut=R;
+        Expect(Cut.Advance(1./60.),"start edit in motion");
+        const auto Angle=Cut.ValveOpening(2);
+        const auto GateId=Cut.Built.Parts[2].Id;
+        Cut.Choose(1);
+        Expect(Cut.Remove() && !Cut.Path.Valid && Cut.Built.Parts[1].Id==GateId &&
+            Cut.ValveOpening(1)==Angle && !Cut.Last.SignedUL,"identity through compaction");
+        const auto Left=Cut.Vessel(Kind::TankA).VolumeUL;
+        Expect(Cut.Advance(.5) && Cut.ValveOpening(1)==1. &&
+               Cut.Vessel(Kind::TankA).VolumeUL==Left && std::abs(Cut.Balance())<1.e-7,
+               "unsealed handwheel finishes with no transfer");
+        auto Invalid=R;
+        Invalid.Built.Parts[2].Opening=4;
+        Invalid.Path=Trace(Invalid.Built);
+        Expect(!Invalid.Advance(1./30.) && Invalid.ValveOpening(2)==R.ValveOpening(2) &&
+               Invalid.Vessel(Kind::TankA).VolumeUL==A.VolumeUL && Invalid.HeatJ==R.HeatJ,
+               "stale actuator refused atomically");
+    }
+    Run(15);
+    Expect(A.VolumeUL==212351383 && R.Last.SignedUL==273467 && R.ValveOpening(2)==1.,
+           "quarter capture 16 steps after input");
+    {
+        // Mirror the fixed review through wide, lift-out and rejoin. Use
+        // the float frame duration passed to the editor tick, including
+        // fractional time paid at each edit.
+        auto Script=R;
+        const auto& Source=Script.Vessel(Kind::TankA);
+        auto Frames=[&](int N)
+        {
+            for (int I=0;I<N;++I)
+                Expect(Script.Advance(double(1.f/60.f)) && std::abs(Script.Balance())<1.e-7,"review clock");
+        };
+        Frames(8);
+        for (int I=0;I<3;++I) Script.Adjust(1);
+        Expect(Script.ValveOpening(2)==1. && Script.Last.SignedUL>0,"wide starts from quarter");
+        Frames(75);
+        Expect(Source.VolumeUL==194128898 && Script.Last.SignedUL==461969 &&
+               Script.ValveOpening(2)==4.,"wide capture");
+        Frames(5);
+        Script.Shift(0.,40.);
+        Expect(Script.Commit() && !Script.Path.Valid,"cut live line");
+        Frames(40);
+        Expect(Source.VolumeUL==192745507 && !Script.Last.SignedUL,"cut capture");
+        Script.Shift(0.,-40.);
+        Expect(Script.Commit() && Script.Path.Valid && Script.ValveOpening(2)==4.,"rejoin open gate");
+        Frames(43);
+        Expect(Source.VolumeUL==183167490 && Script.Last.SignedUL==451901,"rejoined capture");
+    }
+    Run(24);
     const auto Slow=R.Last.FlowM3s;
     Expect(Slow>0. && B.VolumeUL>24000000,"quarter");
     for(int I=0;I<3;++I) R.Adjust(1);
     Run(80);
     const auto Fast=R.Last.FlowM3s;
     Expect(Fast>Slow && R.HeatJ>0.,"open");
+    {
+        auto Closing=R;
+        for (int I=0;I<4;++I) Closing.Adjust(-1);
+        Expect(Closing.ValveOpening(2)==4. && Closing.Advance(1./30.) &&
+               Closing.Last.FlowM3s>0. && Closing.Last.FlowM3s<Fast &&
+               Closing.ValveOpening(2)>0. && Closing.ValveOpening(2)<4.,"progressive close");
+        Expect(Closing.Advance(.5) && Closing.Advance(.1) && !Closing.Last.SignedUL &&
+               Closing.ValveOpening(2)==0. && std::abs(Closing.Balance())<1.e-7,"gate seats");
+    }
     R.Edit(); R.Shift(0.,.1);
     Expect(R.Hits==2 && R.Neighbours[1].Status==Match::Near &&
            R.Neighbours[3].Status==Match::Near,"both collars");

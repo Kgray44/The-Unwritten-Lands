@@ -83,12 +83,42 @@ def pipe_rows(events):
     def head(a):
         return 1.6 - .4 + (2*a - 240000000)*1e-9/area
 
-    def demand(a, opening):
-        # 2.8 m at 80 mm bore, two bends, entry, exit and gate. Integrate
-        # dH/dt = -2 Q/area over one hydraulic step before quantization.
+    def conductance(opening):
+        # 2.8 m at 80 mm bore, two bends, entry, exit and gate.
+        if opening == 0:
+            return 0.
         k = .025*2.8/.08 + 2*.9 + .5 + 1 + .2 + (4/opening - 1)**2
-        rate = math.pi*.04**2 * math.sqrt(2*9.80665/k)
+        return math.pi*.04**2 * math.sqrt(2*9.80665/k)
+
+    def demand(a, rate):
+        # Integrate dH/dt = -2 Q/area before whole-microlitre quantization.
         return 1e9*rate/hz * (math.sqrt(head(a)) - rate/(2*area*hz))
+
+    def stroke(a, start, target, ticks, sample):
+        # Independent response from time since each key event. The two
+        # scripted strokes begin at rest. Never restart from a logged volume.
+        for tick in range(ticks):
+            def gain(fraction):
+                t = 22*(tick+fraction)/hz
+                error = (start-target)*(1+t)*math.exp(-t)
+                return conductance(target if abs(error) < .0005 else target+error)
+            offset = .5/math.sqrt(3)
+            rate = (gain(.5-offset)+gain(.5+offset))*.5
+            moved = math.floor(demand(a, rate))
+            a -= moved
+            if tick+1 == sample:
+                checkpoint = (a, moved)
+        return a, checkpoint
+
+    # Review inputs are applied after ticking the station. At 60 Hz the
+    # quarter setting runs from frame 2560 to 2600 and wide until 2680.
+    # The joint reopens at 2720. The sub-tick float residual at the two
+    # edits is less than one microlitre, retained in the upstream store.
+    expected = {"Closed": (216000000, 0)}
+    a, expected["Quarter"] = stroke(216000000, 0, 1, 20, (2593-2560)//2)
+    a, expected["Wide"] = stroke(a, 1, 4, 40, (2675-2600)//2)
+    expected["Cut"] = (a, 0)
+    _, expected["Rejoined"] = stroke(a, 4, 4, 21, (2763-2720)//2)
 
     rows = {}
     previous = 216000000
@@ -110,21 +140,14 @@ def pipe_rows(events):
                 "liquid potential, heat or lift")
         q = r["q_Ls"]
         moved = round(q*1e6/hz)
+        require((a, moved) == expected[name], f"gate travel or volume at {name}")
         if name == "Closed":
             require(a == 216000000 and q == 0 and r["heat_J"] == 0, "closed valve")
         elif name == "Cut":
-            # Allow one hydraulic tick of phase variation either side of
-            # the three ticks between Wide and opening the joint.
-            predicted = previous
-            candidates = []
-            for step in range(1, 5):
-                predicted -= math.floor(demand(predicted, 4))
-                if step >= 2:
-                    candidates.append(predicted)
-            require(q == 0 and a in candidates, "flow continued across broken joint")
+            require(q == 0, "flow continued across broken joint")
         else:
             require(0 < moved <= previous-a and abs(q - moved*hz*1e-6) <= 5.1e-9 and
-                    -.000001 <= demand(a+moved, opening)-moved <= 1.000001,
+                    -.000001 <= demand(a+moved, conductance(opening))-moved <= 1.000001,
                     "flow disagrees with gate or available head")
         # The receipt integrates both free surfaces over the accepted step.
         mean = 0. if name == "Cut" else (head(a) + head(a+moved))*.5

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Fittings.h"
+#include "FlowMotion.h"
 #include "Millwright.h"
 
 namespace Ingenuity::Fittings
@@ -97,32 +97,40 @@ inline void Check(FJoinery& Out)
         Out.Rim(Mark+Y*(Side*10.36),.21,.66,.56,Bronze,8);
 }
 
-inline void Gate(FJoinery& Out,int Opening)
+inline void Gate(FJoinery& Out)
 {
-    // The spindle rises toward the operator. The marked spoke moves
-    // from the bottom to the top over the four opening increments.
-    const double Steps=double(FMath::Clamp(Opening,0,4));
-    const FVector Hub=-X*(8.22+.85*Steps);
     Out.Rim(-X*5.08,.94,4.58,2.62,Gunmetal,20);
     Out.Rim(-X*6.42,.86,2.57,1.11,Bronze,16);
-    Out.Rail(-X*5.28,Hub-X*1.15,1.61,1.61,Millwright::Copper,Y);
+    const FVector Scale=-X*5.07+Y*9.62;
+    Out.Rail(Scale-Y*4.06,Scale+Y*4.06,.83,6.85,Packing);
+    for (int I=0;I<=4;++I)
+    {
+        const FVector Mark=Scale+Y*((I-2.)*1.68)-X*.54;
+        Out.Rail(Mark-Z*2.48,Mark+Z*2.48,.39,.86,I ? Bronze : Vermilion);
+    }
+}
+
+inline void GatePointer(FJoinery& Out)
+{
+    Out.Rail(-Z*2.77,Z*2.77,.55,1.33,Turquoise);
+    Out.Rim(-X*.31,.14,.59,.28,Cream,8);
+}
+
+inline void Handwheel(FJoinery& Out)
+{
+    // Local origin at the hub. The threaded spindle slides through the
+    // fixed packing gland and remains engaged at the upper travel limit.
+    const FVector Hub=FVector::ZeroVector;
+    Out.Rail(X*6.34,-X*1.15,1.61,1.61,Millwright::Copper,Y);
     Out.Rim(Hub,.77,1.65,1.79,Bronze,16);
     Out.Rim(Hub,3.88,4.91,1.28,Vermilion,24);
     Out.Rim(Hub-X*.66,4.12,4.60,.17,Bronze,24);
     for (int I=0;I<3;++I)
     {
-        const double Angle=(Steps-2.)*(UE_DOUBLE_PI*.25)+I*(2.*UE_DOUBLE_PI/3.);
+        const double Angle=-UE_DOUBLE_PI*.5+I*(2.*UE_DOUBLE_PI/3.);
         const FVector Arm=Y*FMath::Cos(Angle)+Z*FMath::Sin(Angle);
         Out.Rail(Hub+Arm*1.42,Hub+Arm*4.17,1.04,1.12,I ? Vermilion : Cream);
         if (!I) Out.Rim(Hub+Arm*3.54-X*.94,.16,.81,1.08,Cream,8);
-    }
-    const FVector Scale=-X*5.07+Y*9.62;
-    Out.Rail(Scale-Y*4.06,Scale+Y*4.06,.83,6.85,Packing);
-    for (int I=0;I<4;++I)
-    {
-        const FVector Mark=Scale+Y*((I-1.5)*1.93)-X*.54;
-        Out.Rail(Mark-Z*2.48,Mark+Z*2.48,.39,1.44,
-            I<Opening ? Turquoise : Opening ? Gunmetal : Vermilion);
     }
 }
 
@@ -211,24 +219,8 @@ inline void DrawFitting(Millwright::FJoinery& Out,const Piece& P)
     PipeArt::FTube{Out,-PipeArt::Y}.Socket(Half);
     Body.Band(Half,4.,-Half,4.,PipeArt::Lining);
     Body.Band(6.-Half,5.,Half-6.,5.,P.Type==Kind::Pipe ? Millwright::Copper : Millwright::Bronze);
-    if (P.Type==Kind::Valve) PipeArt::Gate(Out,P.Opening);
+    if (P.Type==Kind::Valve) PipeArt::Gate(Out);
     if (P.Type==Kind::Check) PipeArt::Check(Out);
 }
 
-// Centreline coordinates in the rig's YZ plane. Entry is the upstream
-// port. For a tank, 0 enters via its port and 1 leaves via that port.
-inline Point FlowPoint(const Piece& P,int Entry,double Fraction)
-{
-    const double T=FMath::Clamp(Fraction,0.,1.);
-    const double F=Entry==1 ? 1.-T : T;
-    auto Between=[](Point A,Point B,double U) -> Point
-    {
-        return {A.Y+(B.Y-A.Y)*U,A.Z+(B.Z-A.Z)*U};
-    };
-    const Point A=P.Port(0);
-    if (P.Type==Kind::TankA || P.Type==Kind::TankB) return Between(A,P.Pos,F);
-    const Point B=P.Port(1);
-    if (P.Type!=Kind::Elbow) return Between(A,B,F);
-    return F<=.5 ? Between(A,P.Pos,F*2.) : Between(P.Pos,B,F*2.-1.);
-}
 }

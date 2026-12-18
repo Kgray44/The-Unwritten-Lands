@@ -102,6 +102,43 @@ int main()
     X=B; Y=A;
     const auto Back=Step(X,Y,Line(4,true));
     CHECK(Back.SignedUL==-M.SignedUL && std::abs(Back.HeatJ-M.HeatJ)<1.e-10);
+    {
+        // The gate stroke is independent of flow direction. Reversing the
+        // two identities must reverse the accepted volume and keep its heat.
+        const auto Reversed=Line(1,true);
+        PenstockDetail::Gates Drives{};
+        Drives[2]={Reversed.Parts[2].Id,1,{}};
+        X=B; Y=A;
+        const auto Opening=PenstockDetail::TransferAt(X,Y,Reversed,Trace(Reversed),1./30.,&Drives);
+        CHECK(Opening.Valid && Opening.SignedUL==-16213 && Opening.HeatJ>0.);
+        CHECK(X.VolumeUL==B.VolumeUL+16213 && Y.VolumeUL==A.VolumeUL-16213);
+        CHECK(std::abs(Potential(A)+Potential(B)-Potential(X)-Potential(Y)-Opening.HeatJ)<1.e-8);
+
+        // Two serial apertures share the same instant. Swapping their
+        // strokes leaves total resistance unchanged and commits only once.
+        auto PairLine=L;
+        PairLine.Parts[1].Type=Kind::Valve;
+        PairLine.Parts[1].Opening=4;
+        const auto PairPath=Trace(PairLine);
+        CHECK(PairPath.Valid);
+        Drives[1]={PairLine.Parts[1].Id,4,{.5,0.}};
+        Drives[2]={PairLine.Parts[2].Id,4,{3.,0.}};
+        X=A; Y=B;
+        const auto PairFlow=PenstockDetail::TransferAt(X,Y,PairLine,PairPath,Dt,&Drives);
+        CHECK(PairFlow.Valid && PairFlow.SignedUL>0 && PairFlow.SignedUL<M.SignedUL);
+        CHECK(X.Revision==A.Revision+1 && Y.Revision==B.Revision+1);
+        X=A; Y=B;
+        std::swap(Drives[1].Stem,Drives[2].Stem);
+        CHECK(PenstockDetail::TransferAt(X,Y,PairLine,PairPath,Dt,&Drives).SignedUL==PairFlow.SignedUL);
+        X=A; Y=B;
+        Drives[1].Id=Drives[2].Id;
+        CHECK(!PenstockDetail::TransferAt(X,Y,PairLine,PairPath,Dt,&Drives).Valid);
+        Drives[1].Id=PairLine.Parts[1].Id;
+        Drives[2].Stem.Position=std::numeric_limits<double>::quiet_NaN();
+        CHECK(!PenstockDetail::TransferAt(X,Y,PairLine,PairPath,Dt,&Drives).Valid);
+        CHECK(X.Revision==A.Revision && Y.Revision==B.Revision &&
+              X.VolumeUL==A.VolumeUL && Y.VolumeUL==B.VolumeUL);
+    }
     X=B; Y=A;
     CHECK(Step(X,Y,Line(4,true,2)).SignedUL==0);
     CHECK(Step(X,Y,Line(4,true,0)).SignedUL<0);

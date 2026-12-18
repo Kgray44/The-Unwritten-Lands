@@ -12,33 +12,69 @@ namespace Ingenuity::Fittings
 struct FPlateView
 {
     WaterPlate Rig;
+    FlowMotion Stream;
     bool Detail=false;
     struct FMount
     {
         UProceduralMeshComponent* Body=nullptr;
         UProceduralMeshComponent* Liquid=nullptr;
+        UProceduralMeshComponent* Wheel=nullptr;
+        UProceduralMeshComponent* Indicator=nullptr;
+        double Shown=-1.;
         Piece Shape{};
         int64 Volume=-1;
         void Clear()
         {
             if (Body) Body->DestroyComponent();
             if (Liquid) Liquid->DestroyComponent();
+            if (Wheel) Wheel->DestroyComponent();
+            if (Indicator) Indicator->DestroyComponent();
             *this=FMount{};
+        }
+        void PoseWheel(double Opening)
+        {
+            if (Shown==Opening) return;
+            Shown=Opening;
+            const auto Axis=FVector::ForwardVector;
+            Wheel->SetRelativeLocationAndRotation(
+                FVector(-8.22-.85*Opening,Shape.Pos.Y,Shape.Pos.Z),
+                FQuat(Axis,(Shape.Turn*.5+Opening*.25)*UE_DOUBLE_PI));
+            const FQuat Orientation(Axis,Shape.Turn*.5*UE_DOUBLE_PI);
+            const FVector Centre(0.,Shape.Pos.Y,Shape.Pos.Z);
+            const FVector Mark(-6.12,9.62+(Opening-2.)*1.68,0.);
+            Indicator->SetRelativeLocationAndRotation(Centre+Orientation.RotateVector(Mark),Orientation);
+        }
+        void Show(bool Visible)
+        {
+            Body->SetVisibility(Visible);
+            if (Wheel) Wheel->SetVisibility(Visible);
+            if (Indicator) Indicator->SetVisibility(Visible);
         }
         void Fit(USceneComponent* Root,UMaterialInterface* Finish,const Piece& P,bool Ghost)
         {
             const bool Tank=P.Exits()==1;
-            if (!Body || P.Type!=Shape.Type || P.Length!=Shape.Length ||
-                P.Opening!=Shape.Opening || (Tank && P.Turn!=Shape.Turn))
+            if (!Body || P.Type!=Shape.Type || P.Length!=Shape.Length || (Tank && P.Turn!=Shape.Turn))
             {
                 Clear();
+                auto Mount=[&](Millwright::FJoinery& Mesh)
+                {
+                    if (Ghost) for (auto& Tint:Mesh.Colors)
+                    {
+                        Tint.R=.12f+.38f*Tint.R; Tint.G=.37f+.42f*Tint.G; Tint.B=.43f+.38f*Tint.B;
+                    }
+                    return Mesh.FinishOn(Root,Finish);
+                };
                 Millwright::FJoinery Shell;
                 DrawFitting(Shell,P);
-                if (Ghost) for (auto& Tint:Shell.Colors)
+                Body=Mount(Shell);
+                if (P.Type==Kind::Valve)
                 {
-                    Tint.R=.12f+.38f*Tint.R; Tint.G=.37f+.42f*Tint.G; Tint.B=.43f+.38f*Tint.B;
+                    Millwright::FJoinery Handle,Pointer;
+                    PipeArt::Handwheel(Handle);
+                    PipeArt::GatePointer(Pointer);
+                    Wheel=Mount(Handle);
+                    Indicator=Mount(Pointer);
                 }
-                Body=Shell.FinishOn(Root,Finish);
                 if (Tank && !Ghost)
                 {
                     Millwright::FJoinery Fill;
@@ -49,13 +85,19 @@ struct FPlateView
             }
             Shape=P;
             const FVector Centre(0.,P.Pos.Y,P.Pos.Z);
-            Body->SetRelativeLocationAndRotation(Centre,FQuat(FVector::ForwardVector,Tank ? 0. : P.Turn*.5*UE_DOUBLE_PI));
+            const FQuat Orientation(FVector::ForwardVector,Tank ? 0. : P.Turn*.5*UE_DOUBLE_PI);
+            Body->SetRelativeLocationAndRotation(Centre,Orientation);
             if (Liquid) Liquid->SetRelativeLocation(Centre);
+            if (Wheel)
+            {
+                Shown=-1.;
+                if (Ghost) PoseWheel(P.Opening);
+            }
         }
     };
     FMount Parts[25];
-    void Clear() { for (auto& Item:Parts) Item.Clear(); }
-    void Present(USceneComponent* Root,UMaterialInterface* Finish,bool Dirty)
+    void Clear() { for (auto& Item:Parts) Item.Clear(); Stream={}; }
+    void Present(USceneComponent* Root,UMaterialInterface* Finish,bool Dirty,double Seconds=1./60.)
     {
         const auto& L=Rig.Built;
         if (Dirty)
@@ -66,7 +108,7 @@ struct FPlateView
                 const auto& P=L.Parts[I];
                 if (!Model.Body || Model.Shape!=P) Model.Fit(Root,Finish,P,false);
                 // Ghost is a proposal. Keep the real wet assembly visible.
-                Model.Body->SetVisibility(!Rig.Held || P.Id!=Rig.Ghost.Id || P.Pos!=Rig.Ghost.Pos);
+                Model.Show(!Rig.Held || P.Id!=Rig.Ghost.Id || P.Pos!=Rig.Ghost.Pos);
             }
             for (int I=L.Count;I<24;++I) Parts[I].Clear();
             if (Rig.Held) Parts[24].Fit(Root,Finish,Rig.Ghost,true);
@@ -75,6 +117,7 @@ struct FPlateView
         for (int I=0;I<L.Count;++I)
         {
             auto& Model=Parts[I];
+            if (Model.Wheel) Model.PoseWheel(Rig.ValveOpening(I));
             if (!Model.Liquid) continue;
             const auto& Tank=Rig.Vessel(L.Parts[I].Type);
             if (Model.Volume==Tank.VolumeUL) continue;
@@ -83,6 +126,10 @@ struct FPlateView
             if (Model.Volume>0)
                 Model.Liquid->SetRelativeScale3D(FVector(1.,1.,double(Model.Volume)/double(Tank.CapacityUL)));
         }
+        const auto& A=Rig.Vessel(Kind::TankA);
+        const auto& M=Rig.Last;
+        const bool Running=Rig.Path.Valid && M.Valid && A.VolumeUL>0 && A.VolumeUL<A.CapacityUL;
+        Stream.Advance(Seconds,A.VolumeUL,Running ? M.SignedUL : 0,M.FlowM3s,PenstockDetail::PipeArea);
     }
     bool Key(FKey K,bool Repeat)
     {
@@ -141,20 +188,23 @@ struct FPlateView
         const auto* P=Rig.Focus();
         const auto& A=Rig.Vessel(Kind::TankA);
         const auto& B=Rig.Vessel(Kind::TankB);
-        // Inspection overlay. Each dot crosses the actual bends in path
-        // order at the accepted bore speed. U is distance from the inlet.
-        if (T.Valid && M.SignedUL)
+        // A fixed coordinate runs from A to B. The signed displacement
+        // reverses with the actual transfer, including around each elbow.
+        if (T.Valid && M.SignedUL && Stream.Visible())
         {
             double U=0.;
-            for (int J=1;J<T.Count-1;++J)
+            for (int I=1;I<T.Count-1;++I)
             {
-                const int I=M.SignedUL>0 ? J : T.Count-1-J;
                 const auto& Part=L.Parts[T.Order[I]];
-                const int Entry=M.SignedUL>0 ? T.Entry[I] : 1-T.Entry[I];
-                for (double D=std::fmod(Rig.Distance-U,32.);D<Part.Length;D+=32.)
+                for (double D=std::fmod(Stream.Distance-U,32.);D<Part.Length;D+=32.)
                 {
-                    if (D<0.) continue;
-                    const auto Front=Map(FlowPoint(Part,Entry,D/Part.Length));
+                    if (D<0. || (Part.Type==Kind::Valve && std::abs(D-20.)<6.)) continue;
+                    const auto Front=Map(FlowPoint(Part,T.Entry[I],D/Part.Length));
+                    const double Corner=Part.Type==Kind::Elbow ? 20. : 0.;
+                    const double Back=M.SignedUL>0 ? std::max(D-4.,D>=Corner ? Corner : 0.) :
+                        std::min(D+4.,D<Corner ? Corner : Part.Length);
+                    const auto Tail=Map(FlowPoint(Part,T.Entry[I],Back/Part.Length));
+                    Panel.DrawLine(float(Tail.X)*S,float(Tail.Y)*S,float(Front.X)*S,float(Front.Y)*S,Blue,3*S);
                     Bar(float(Front.X)-3,float(Front.Y)-3,6,6,Blue);
                     Bar(float(Front.X)-2,float(Front.Y)-2,4,4,Paper);
                 }
@@ -175,7 +225,12 @@ struct FPlateView
         if (P)
         {
             FString Size;
-            if (P->Type==Kind::Valve) Size=FString::Printf(TEXT("    %d%% open"),25*P->Opening);
+            if (P->Type==Kind::Valve)
+            {
+                const double Actual=Rig.Held ? double(P->Opening) : Rig.ValveOpening(Rig.Active);
+                Size=Actual==P->Opening ? FString::Printf(TEXT("    %d%% open"),25*P->Opening) :
+                    FString::Printf(TEXT("   %.1f%% open    Set %d%%"),Actual*25.,25*P->Opening);
+            }
             if (P->Type==Kind::Pipe) Size=FString::Printf(TEXT("    %.0f cm pipe"),P->Length);
             Row(181,FString::Printf(TEXT("Y %.1f    Z %.1f cm%s"),P->Pos.Y,P->Pos.Z,*Size),Paper);
             int N=0;

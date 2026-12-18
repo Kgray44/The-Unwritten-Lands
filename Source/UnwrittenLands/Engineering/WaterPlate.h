@@ -46,6 +46,7 @@ class WaterPlate
         return true;
     }
     double Debt=0.;
+    PenstockDetail::Gates Drives{};
     std::uint32_t Proposal=0;
     bool Sleeping=true;
     bool Stop()
@@ -53,31 +54,71 @@ class WaterPlate
         Sleeping=true; Debt=0.; Last={}; Last.Why=Note="Transfer refused   Check fittings";
         return false;
     }
-    bool Settle(Vessels& W,double Time,Meter& Result) const
+    bool Settle(Vessels& W,PenstockDetail::Gates& Next,double Time,Meter& Result,bool& Moving) const
     {
-        Result=Transfer(W.A,W.B,Built,Path,Time);
+        if (Built.Count<0 || Built.Count>int(Next.size())) return false;
+        for (int I=0;I<Built.Count;++I)
+        {
+            const auto& P=Built.Parts[I];
+            if (P.Type!=Kind::Valve) continue;
+            auto& Gate=Next[I];
+            if (!Gate.Matches(P)) return false;
+            Gate.Stem.Advance(Time,P.Opening);
+            Moving|=Gate.Stem.Moving(P.Opening);
+        }
+        // Dry or disconnected valves still turn. Publish the new spindle
+        // positions together with the stores only after all checks pass.
+        if (!Path.Valid) return true;
+        Result=PenstockDetail::TransferAt(W.A,W.B,Built,Path,Time,&Drives);
         return Result.Valid && Bound(W) && W.A.VolumeUL-Water.A.VolumeUL==-Result.SignedUL &&
             W.B.VolumeUL-Water.B.VolumeUL==Result.SignedUL && Result.HeatJ>=0. &&
             std::abs(Energy(Water)-Energy(W)-Result.HeatJ)<1.e-7;
+    }
+    bool SameBore(const Route& Next) const
+    {
+        if (!Path.Valid || !Next.Valid || Path.Count!=Next.Count || Path.Entry!=Next.Entry) return false;
+        for (int I=0;I<Next.Count;++I)
+        {
+            Piece Prior=Path.Snapshot[I];
+            if (Prior.Type==Kind::Valve) Prior.Opening=Next.Snapshot[I].Opening;
+            if (Prior!=Next.Snapshot[I]) return false;
+        }
+        return true;
     }
     bool Publish(const Bed& Next,int Selection)
     {
         if (Revision>=0xfffffffeu || Debt>=Dt || !Bound(Water)) return false;
         Vessels W=Water;
         const auto RouteAfter=Trace(Next);
-        const bool SameLine=Path.Valid && RouteAfter.Valid && Path.Count==RouteAfter.Count &&
-            Path.Snapshot==RouteAfter.Snapshot && Path.Entry==RouteAfter.Entry;
+        const bool Continuous=SameBore(RouteAfter);
+        const bool SameLine=Continuous && Path.Snapshot==RouteAfter.Snapshot;
         // Unrelated edits retain the fractional step and live meter. Pay
         // any remaining time on the old line before moving either tank.
         Meter Remainder{};
-        if (!SameLine && !Sleeping && Debt>0. && !Settle(W,Debt,Remainder)) return Stop();
+        auto Current=Drives;
+        bool Moving=false;
+        if (!SameLine && !Sleeping && Debt>0. && !Settle(W,Current,Debt,Remainder,Moving)) return Stop();
         const double Prior=Energy(W);
         double ZA=0.,ZB=0.;
+        PenstockDetail::Gates Installed{};
+        Moving=false;
         for (int I=0;I<Next.Count;++I)
         {
             const auto& P=Next.Parts[I];
             if (P.Type==Kind::TankA) ZA=P.Pos.Z*.01;
             if (P.Type==Kind::TankB) ZB=P.Pos.Z*.01;
+            if (P.Type==Kind::Valve)
+            {
+                // New stock is clamped at the preview setting. A re-seated
+                // valve keeps its travel and velocity, even after compaction.
+                auto& Gate=Installed[I];
+                const int Old=Built.Index(P.Id);
+                Gate.Id=P.Id;
+                Gate.Target=P.Opening;
+                Gate.Stem=Old>=0 && Current[Old].Id==P.Id ? Current[Old].Stem :
+                    GateMotion{double(P.Opening),0.};
+                Moving|=Gate.Stem.Moving(P.Opening);
+            }
         }
         if (!Move(W.A,ZA) || !Move(W.B,ZB) || !Bound(W)) return false;
         // External work to raise the liquid is charged on every edit.
@@ -86,15 +127,16 @@ class WaterPlate
         HeatJ+=Remainder.HeatJ;
         if (Delta>0.) LiftJ+=Delta; else SetDownJ-=Delta;
         Water=W;
+        Drives=Installed;
         Built=Next;
         Path=RouteAfter;
         if (!SameLine)
         {
-            Last={};
-            Sleeping=!Path.Valid;
+            if (!Continuous) {Last={}; Distance=0.;}
+            Sleeping=!Path.Valid && !Moving;
             Debt=0.;
-            Distance=0.;
         }
+        else if (Moving) Sleeping=false;
         ++Revision;
         Active=-1;
         Held=false;
@@ -115,6 +157,14 @@ public:
     Piece Raw{},Ghost{};
     const char* Note="1   Start with the fuller tank";
     const Store& Vessel(Kind K) const {return K==Kind::TankA ? Water.A : Water.B;}
+    double ValveOpening(int Slot) const
+    {
+        if (Slot<0 || Slot>=Built.Count || Slot>=int(Drives.size()) || !Drives[Slot].Id) return 0.;
+        const auto& Gate=Drives[Slot];
+        // Sample the same analytic stroke at the frame's fraction of the
+        // current step. This never advances stores or modifies the stem.
+        return Gate.Stem.At(std::min(Dt,Debt),Gate.Target);
+    }
     double Balance() const {return InitialJ+LiftJ-SetDownJ-HeatJ-Energy(Water);}
     bool Selected() const {return Active>=0 && Active<Built.Count;}
     const Piece* Focus() const {return Held ? &Ghost : Selected() ? &Built.Parts[Active] : nullptr;}
@@ -248,14 +298,17 @@ public:
         {
             if (!Bound(Water)) return Stop();
             auto W=Water;
+            auto Next=Drives;
             Meter Result;
-            if (!Settle(W,Dt,Result)) return Stop();
+            bool Moving=false;
+            if (!Settle(W,Next,Dt,Result,Moving)) return Stop();
             Water=W;
+            Drives=Next;
             Last=Result;
             HeatJ+=Result.HeatJ;
             Distance=std::fmod(Distance+Result.SpeedMs*Dt*100.,100000.);
             Debt=std::max(0.,Debt-Dt);
-            if (!Result.SignedUL) {Sleeping=true;Debt=0.;break;}
+            if (!Result.SignedUL && !Moving) {Sleeping=true;Debt=0.;break;}
         }
         return true;
     }
