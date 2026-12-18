@@ -63,6 +63,8 @@ def check(log, folder, before):
     else:
         assert low<zero<high
     if not before:
+        from CheckFieldReview import verify_preview
+        verify_preview(text,folder,[folder/(r[0]+".png") for r in data.values()],folder/(data["golden"][0]+".png"))
         again=data["sunset-return"]
         assert again[1]==data["golden"][1] and abs(again[4])<.01
         print("Return to neutral",again[5])

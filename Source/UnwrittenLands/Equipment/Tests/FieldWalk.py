@@ -210,6 +210,22 @@ def route(world,pc,pawn,kit):
         if not before:
             yield 4.
         yield from picture("golden")
+        if not before:
+            # Inspect a bright frame against a different background.
+            yield from aim(-42.,-95.)
+            live=gs.get_time_seconds(world)
+            yield from tap("PageUp")
+            until=time.monotonic()+4.
+            while not kit.has_field_preview() and time.monotonic()<until:
+                yield .05
+            assert kit.has_field_preview()
+            yield .2
+            yield from evidence()
+            yield from tap("BackSpace")
+            assert not kit.has_field_preview() and gs.get_time_seconds(world)>live
+            check(4,True)
+            yield from aim(3,-31)
+            yield 4.
         key("RightShift",True)
         yield .1
         for _ in range(3):
