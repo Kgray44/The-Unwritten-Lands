@@ -142,6 +142,7 @@ EGazePhase UFreeGazeCamera::Request(UActorComponent* Owner, const FGazeRequest& 
     Exchange = {};
     if (Raise.Weight()==0. || PriorLens==FGazeLensSample::From(Spec))
         Exchange.Advance(true,0.,0.,true);
+    Sightline.Clear();
     Instrument = Owner;
     Out = {this, ++Generation};
     Optics = Spec;
@@ -208,6 +209,7 @@ bool UFreeGazeCamera::ApplyOptions(const FreeGaze::FCameraOptions& Options)
 
 void UFreeGazeCamera::BeginModal()
 {
+    Sightline.Clear();
     // Pause can suppress the next camera update. Keep the pose that
     // belongs to the currently displayed view until that update runs.
     Cancel();
@@ -218,6 +220,7 @@ void UFreeGazeCamera::BeginModal()
 
 void UFreeGazeCamera::Discontinuity()
 {
+    Sightline.Clear();
     if (bPresentation) Present(Arm.IsValid() && Arm->TargetArmLength<=.01f);
     bPresentation = false;
     bNearBody = false;
@@ -354,7 +357,11 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         Expression = Pawn->FindComponentByClass<UExplorerExpression>();
         Arm = Pawn->FindComponentByClass<USpringArmComponent>();
     }
-    if (!Arm.IsValid()) return false;
+    if (!Arm.IsValid())
+    {
+        Sightline.Clear();
+        return false;
+    }
     if (Instrument.IsStale() || (Instrument.IsValid() && (!Instrument->IsRegistered() || Instrument->GetOwner()!=Pawn))) Cancel();
 
     auto* Profile = PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>();
@@ -634,6 +641,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
                     }
                 }
             }
+            Sightline.Clear();
             Cancel();
             bReset = true;
             const double Z = FMath::Clamp(View.Location.Z-Here.Z,-Height,Height+12.);
@@ -773,6 +781,16 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         const float Original = View.GetFinalPerspectiveNearClipPlane();
         const float Close = FMath::Min(Original,4.f);
         View.PerspectiveNearClipPlane = FMath::Lerp(Original,Close,float(NearBlend));
+    }
+
+    // Use the actual swept view. Full first person and photographic
+    // overrides must never see a clearing intended for a shoulder view.
+    static const bool TrialSightline=FParse::Param(FCommandLine::Get(),TEXT("GazeSightline"));
+    if (TrialSightline)
+    {
+        const double Amount = Modal || Raised || OpticalWeight>0. || bNearBody ? 0. :
+            (1.-FMath::SmoothStep(.0,.65,EyeWeight))*FMath::SmoothStep(72.,125.,Gap);
+        Sightline.Update(*PC,View.Location,Here+FVector::UpVector*(48.-Drop),Amount);
     }
 
     const FGazeView Before = Last;

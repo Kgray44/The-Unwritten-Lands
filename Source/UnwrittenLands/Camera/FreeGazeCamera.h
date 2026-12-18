@@ -5,6 +5,7 @@
 #include "Subsystems/LocalPlayerSubsystem.h"
 #include "GazeMotion.h"
 #include "GazeOptions.h"
+#include "GazeSightline.h"
 #include "FreeGazeCamera.generated.h"
 
 class ACharacter;
@@ -176,6 +177,7 @@ private:
     bool bReset = true;
     bool bRelocated = false, bHorizontalFace = false;
     FreeGaze::FClearance Clearance;
+    FGazeSightline Sightline;
     bool Owns(UActorComponent* Owner, FGazeToken Token) const;
     bool Matches(UActorComponent* Owner, FGazeToken Token) const;
     ACharacter* ActiveWalker(bool AllowMenu=false) const;
