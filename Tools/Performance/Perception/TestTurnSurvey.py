@@ -15,9 +15,10 @@ ROOT = Path("Review")
 ENV = dict(UNWRITTEN_REVIEW_ROOT=str(ROOT), O11_TURN_REVISION="b"*40,
            UNWRITTEN_REVIEW_YIELD=str(ROOT/"Evidence"/"window-optimization-101.yield"))
 RECORD = dict(owner="optimization", job="o11-turn", revision="b"*40, pid=os.getppid(), child=os.getpid(),
+              resource="Unreal heavy / GPU",
               outcome="running", started=10., heartbeat=20., expires=170.)
 CMD = ('-unattended -RenderOffscreen -WaymarkTest -TurnSurvey -Deterministic -benchmark '
-       '-fps=60 -MeadowAudit -ExecutePythonScript="Test Folder/TurnSurvey.py"')
+       f'-fps=60 -MeadowAudit -ExecutePythonScript="{T.__file__}"')
 
 
 def point(x=0, y=0, z=0):
@@ -42,6 +43,16 @@ class TestTurnSurvey(unittest.TestCase):
         def ok(command=CMD, env=ENV, **kw):
             return T.authorized(command, env, ROOT, RECORD | kw, os.getpid(), os.getppid(), 22.)
         self.assertTrue(ok())
+        self.assertEqual(T.profile(CMD), 7)
+        self.assertEqual(T.profile(CMD+" -TurnLegacy5"), 5)
+        self.assertTrue(ok(CMD.replace(T.__file__, "Test Folder/TurnSurvey.py")))
+        self.assertTrue(ok(CMD+" -DiscoveryKeys -NoAutoRecompile -ModelContextProtocolPort=5123"))
+        self.assertFalse(ok(CMD.replace("TurnSurvey.py", "Other.py")))
+        self.assertFalse(ok(CMD.replace("-fps=60", "-fps")))
+        with self.assertRaises(T.SurveyError):
+            T.profile(CMD, "wrong/TurnSurvey.py")
+        for change in (dict(resource="other"), dict(code=0), dict(pid=True), dict(expires=900.)):
+            self.assertFalse(ok(**change))
         for key in ENV:
             self.assertFalse(ok(env=ENV | {key: "other"}))
         for change in (dict(pid=-1), dict(child=-1), dict(expires=22.), dict(heartbeat=23.),
@@ -50,7 +61,8 @@ class TestTurnSurvey(unittest.TestCase):
             self.assertFalse(ok(**change))
         for flag in T.FLAGS:
             self.assertFalse(ok(command=CMD.lower().replace(flag, flag+"x")))
-        for flag in ("-game", "-nullrhi", "-ExecCmds=Shot", "-CoastShots", "-fps=30", "-FrameAudit"):
+        for flag in ("-game", "-nullrhi", "-ExecCmds=Shot", "-CoastShots", "-fps=30", "-FrameAudit",
+                     "-BankVersion=7", "-MeadowNativeLOD", "-FieldCamera", "-DiscoveryKeys -DiscoveryKeys"):
             self.assertFalse(ok(command=CMD+" "+flag))
 
     def test_four_legs_and_return(self):
@@ -109,16 +121,25 @@ class TestTurnSurvey(unittest.TestCase):
         u.SystemLibrary.get_command_line.return_value = CMD
         level.is_in_play_in_editor.side_effect = [True, False, True, False]
         editor.get_game_world.return_value = None
-        u.GameplayStatics.get_current_level_name.return_value = "L_Windward"
+        editor.get_editor_world.return_value.get_path_name.return_value = T.MAP+".L_Windward"
+        island = MagicMock()
+        island.get_editor_property.return_value = 7
+        u.GameplayStatics.get_all_actors_of_class.return_value = [island]
         player.player_launched.side_effect = [False, True, False]
         with patch.dict(sys.modules, unreal=u, GenesisPlayer=player), \
-                patch.object(T, 'os', Obj(environ=ENV, getpid=os.getpid, getppid=os.getppid)), \
+                patch.object(T, 'os', Obj(environ=ENV, path=os.path, getpid=os.getpid, getppid=os.getppid)), \
+                patch.object(T, "source_token", return_value="d"*64), \
                 patch.object(T.time, "time", return_value=22.), patch.object(Path, "is_file", return_value=False), \
                 patch.object(Path, "open", side_effect=lambda *_: BytesIO(json.dumps(RECORD).encode())):
             with self.assertRaisesRegex(T.SurveyError, "existing-session"):
                 T.run()
-            level.editor_request_begin_play.assert_not_called()
+            level.editor_request_begin_play_with_settings.assert_not_called()
             T.run()
+            settings = level.get_play_settings.return_value
+            level.editor_request_begin_play_with_settings.assert_called_once_with(settings)
+            self.assertEqual(dict(c.args for c in settings.set_editor_property.call_args_list),
+                             dict(play_net_mode=u.PlayNetMode.PIE_STANDALONE, run_under_one_process=True,
+                                  play_number_of_clients=1, launch_separate_server=False))
             tick = u.register_slate_post_tick_callback.call_args.args[0]
             tick(0.)
             tick(0.)
@@ -134,8 +155,10 @@ class TestTurnSurvey(unittest.TestCase):
         u.SystemLibrary.get_command_line.return_value = CMD
         player.player_launched.return_value = False
         level.is_in_play_in_editor.side_effect = [False, True, False]
-        editor.get_game_world.side_effect = [None, object()]
-        u.EditorLevelLibrary.get_pie_worlds.return_value = [object()]
+        world = object()
+        editor.get_game_world.side_effect = [None, world]
+        editor.get_editor_world.return_value.get_path_name.return_value = T.MAP+".L_Windward"
+        u.EditorLevelLibrary.get_pie_worlds.return_value = [world]
         gs = u.GameplayStatics
         gs.get_time_seconds.return_value = 2.
         gs.get_current_level_name.return_value = "L_Windward"
@@ -144,13 +167,16 @@ class TestTurnSurvey(unittest.TestCase):
         pc = pawn.get_controller.return_value
         pc.get_view_target.return_value = pawn
         pc.get_editor_property.return_value = 760
-        pc.local_walk_state.return_value = Obj(local=True, solo=True, ready=True, showcase=False, first_person=False)
+        pc.is_input_key_down.return_value = False
+        pc.local_walk_state.return_value = Obj(local=True, solo=True, ready=True, showcase=False, first_person=False, sprinting=False)
         pawn.get_actor_location.return_value.__sub__.return_value = point()
         island, terrain = MagicMock(), MagicMock()
         gs.get_all_actors_of_class.return_value = [island]
         recipe = dict(zip(("seed", "version", "radius", "relief"), T.RECIPE))
         props = dict(recipe=Obj(get_editor_property=recipe.get), grass=MagicMock(), world_id=MagicMock(),
-                     meadow_range=48)
+                     meadow_range=48, new_world_version=7)
+        terrain.get_owner.return_value = island
+        terrain.get_attach_parent.return_value = island.root_component
         island.get_editor_property.side_effect = props.get
         _, b, box = entry()
         b.get_owner = lambda: island
@@ -162,7 +188,8 @@ class TestTurnSurvey(unittest.TestCase):
         island.get_components_by_class.side_effect = [[terrain], [b]]
         stamps = iter((RECORD, RECORD, RECORD | dict(outcome="released")))
         with patch.dict(sys.modules, unreal=u, GenesisPlayer=player), \
-                patch.object(T, 'os', Obj(environ=ENV, getpid=os.getpid, getppid=os.getppid)), \
+                patch.object(T, 'os', Obj(environ=ENV, path=os.path, getpid=os.getpid, getppid=os.getppid)), \
+                patch.object(T, "source_token", return_value="d"*64), \
                 patch.object(T.time, "time", return_value=22.), patch.object(Path, "is_file", return_value=False), \
                 patch.object(T.time, "monotonic", side_effect=[1., 2., 4., 5., 6.]), \
                 patch.object(Path, "open", side_effect=lambda *_: BytesIO(json.dumps(next(stamps)).encode())):

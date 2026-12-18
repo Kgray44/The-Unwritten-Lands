@@ -5,6 +5,7 @@ cached game-thread values. Ordered local transforms are reconstructed by HISM,
 unlike PlantJournal's native pre-submission transforms. Bare keys, asynchronous
 tree completion, pixel visibility, savings and exact placement inputs are unknown.
 """
+import hashlib
 import json
 import math
 import os
@@ -15,7 +16,11 @@ import time
 
 
 PREFIX = "GENESIS_TURN "
-RECIPE = (1166, 5, 512, 84)
+MAP = "/Game/UnwrittenLands/Worlds/Maps/L_Windward"
+RECIPE = (1166, 7, 512, 84)
+OPTIONAL = {"-nosplash", "-nosound", "-nolivecoding", "-nop4", "-norestoreopenassets",
+            "-nosourcecontrol", "-noautorecompile", "-nothrottling", "-discoverykeys",
+            "-turnlegacy5", "-nopause", "-stdout", "-fullstdoutlogoutput"}
 FLAGS = ("-unattended", "-renderoffscreen", "-waymarktest", "-turnsurvey",
          "-deterministic", "-benchmark", "-fps=60", "-meadowaudit")
 LEG, TOTAL = 360, 1440
@@ -37,21 +42,69 @@ def signal_path(env, root):
         return p
 
 
-def authorized(command, env, root, record, pid, parent, now):
-    tokens = command.lower().split()
-    revision = env.get("O11_TURN_REVISION", "")
+def profile(command, script=None):
+    """Closed editor argument set, including quoted Windows paths."""
+    require(len(command) <= 8192 and not re.search(r"[\r\n\x00]", command), "command")
+    seen = set()
+    for token in re.findall(r'(?:[^"\s]|"[^"]*")+', command):
+        if token.startswith('"') and token.endswith('"'):
+            token = token[1:-1]
+        key, _, value = token.partition("=")
+        name = key.lower()
+        require(name not in seen, "duplicate-flag")
+        seen.add(name)
+        if token.lower() in FLAGS or token.lower() in OPTIONAL or token.lower() == MAP.lower():
+            continue
+        if not name.startswith("-") and re.fullmatch(r'(?:[^"=]*[/\\])?unwrittenlands\.uproject', token.lower()):
+            continue
+        if value.startswith('"') and value.endswith('"'):
+            value = value[1:-1]
+        require(value and '"' not in value, "argument")
+        if name == "-executepythonscript":
+            require(re.fullmatch(r"(?i)(?:.+[/\\])?TurnSurvey\.py", value), "script")
+            if script:
+                require(os.path.normcase(os.path.abspath(value)) ==
+                        os.path.normcase(os.path.abspath(script)), "script-path")
+        elif name == "-abslog":
+            require(value.lower().endswith(".log"), "log")
+        else:
+            require(name == "-modelcontextprotocolport" and re.fullmatch("[0-9]{1,5}", value)
+                    and 1 <= int(value) <= 65535, "unexpected-argument")
+    require(command.count('"') % 2 == 0 and "-executepythonscript" in seen
+            and all(flag.split("=")[0] in seen for flag in FLAGS), "missing-flag")
+    return 5 if "-turnlegacy5" in seen else RECIPE[1]
+
+
+def unique(pairs):
+    result = dict(pairs)
+    require(len(result) == len(pairs), "duplicate-field")
+    return result
+
+
+def lease_token(record, revision):
+    """Correlate running and released records without printing PIDs or timestamps."""
+    require(isinstance(record, dict) and re.fullmatch("[0-9a-f]{40}", revision)
+            and record.get("owner") == "optimization" and record.get("job") == "o11-turn"
+            and record.get("resource") == "Unreal heavy / GPU" and record.get("revision") == revision
+            and all(type(record.get(k)) is int and 0 < record[k] < 2**32 for k in ("pid", "child"))
+            and record["pid"] != record["child"], "lease-identity")
     stamps = [record.get(k) for k in ("started", "heartbeat", "expires")]
-    return bool(signal_path(env, root) and re.fullmatch("[0-9a-f]{40}", revision)
-                and all(tokens.count(flag) == 1 for flag in FLAGS)
-                and sum(t.startswith("-fps=") for t in tokens) == 1
-                and sum(t.startswith("-executepythonscript=") for t in tokens) == 1
-                and not re.search(r"(?i)-(?:game|nullrhi|execcmds|pairaudit|frameaudit|freegaze|"
-                                  r"fivefaces|wayfinderreview|companiontest|\w*shots?)\b|csvprofile|screenshot", command)
-                and record.get("owner") == "optimization" and record.get("job") == "o11-turn"
-                and record.get("revision") == revision and record.get("outcome") == "running"
-                and record.get("pid") == parent and record.get("child") == pid
-                and all(type(x) in (int, float) and math.isfinite(x) for x in stamps)
-                and 0 < stamps[0] <= stamps[1] <= now < stamps[2] <= stamps[1]+151)
+    require(all(type(x) in (int, float) and 0 < x < 1e11 for x in stamps)
+            and stamps[0] <= stamps[1] and 149 <= stamps[2]-stamps[1] <= 151, "lease-clock")
+    parts = [revision, record["pid"], record["child"], record["started"]]
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
+
+
+def authorized(command, env, root, record, pid, parent, now):
+    try:
+        profile(command)
+        lease_token(record, env.get("O11_TURN_REVISION", ""))
+    except SurveyError:
+        return False
+    return bool(signal_path(env, root) and record.get("outcome") == "running"
+                and record["pid"] == parent and record["child"] == pid
+                and record["heartbeat"] <= now < record["expires"]
+                and not {"finished", "contended", "code", "childCode"}.intersection(record))
 
 
 def xyz(p):
@@ -195,6 +248,14 @@ class Walk:
 
 
 
+def source_token(path):
+    # __file__ is only installed while Unreal executes the initial script body.
+    with Path(path).open("rb") as stream:
+        raw = stream.read(65537)
+    require(0 < len(raw) <= 65536, "script-size")
+    return hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()
+
+
 def run():
     import unreal as u
     from GenesisPlayer import ROOT, player_launched
@@ -202,12 +263,21 @@ def run():
     signal = signal_path(os.environ, ROOT)
     command = u.SystemLibrary.get_command_line()
 
+    version = profile(command, __file__)
+    source = source_token(__file__)
+    token = None
+
     def verify():
+        nonlocal token
         require(signal, "lease-path")
         with signal.with_suffix(".json").open("rb") as stream:
             raw = stream.read(4097)
-        require(len(raw) <= 4096 and authorized(command, os.environ, ROOT, json.loads(raw),
-                                               os.getpid(), os.getppid(), time.time()), "lease")
+        require(0 < len(raw) <= 4096, "lease-size")
+        record = json.loads(raw, object_pairs_hook=unique)
+        require(authorized(command, os.environ, ROOT, record, os.getpid(), os.getppid(), time.time()), "lease")
+        current = lease_token(record, os.environ["O11_TURN_REVISION"])
+        require(token is None or current == token, "lease-changed")
+        token = current
 
     def emit(label, values):
         u.log(PREFIX+label+" "+json.dumps(values, sort_keys=True, allow_nan=False))
@@ -217,7 +287,11 @@ def run():
     editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
     gs = u.GameplayStatics
     require(not level.is_in_play_in_editor() and not editor.get_game_world(), "existing-session")
-    require(gs.get_current_level_name(editor.get_editor_world(), True) == "L_Windward", "editor-map")
+    original_world = editor.get_editor_world()
+    require(original_world and original_world.get_path_name() == MAP+".L_Windward", "editor-map")
+    originals = gs.get_all_actors_of_class(original_world, u.Island)
+    require(len(originals) == 1 and originals[0].get_editor_property("new_world_version") == version,
+            "editor-recipe")
     if player_launched() or signal.is_file():
         u.log("GENESIS_REVIEW YIELD player")
         u.log(PREFIX+"DEFER player")
@@ -227,22 +301,36 @@ def run():
     deadline = time.monotonic()+120
     check_at = 0.
     ending = result = walk = world = pawn = pc = island = identity = last = None
-    held = False
+    held = releasing = False
+    keys = []
+    for name in ("W", "LeftShift"):
+        key = u.Key()
+        key.set_editor_property("key_name", name)
+        keys.append(key)
 
     def send(cmd):
         u.SystemLibrary.execute_console_command(world, cmd, pc)
 
-    def stop(status):
-        nonlocal held, result, ending
-        result = status
-        ending = time.monotonic()+10
+    def release():
+        nonlocal held
         if held:
             held = False
+            failed = False
             for key in ("W", "LeftShift"):
                 try:
                     send("Input.-key "+key)
                 except Exception:
-                    result = "FAIL release"
+                    failed = True
+            require(not failed, "release")
+
+    def stop(status):
+        nonlocal result, ending
+        result = status
+        ending = time.monotonic()+10
+        try:
+            release()
+        except SurveyError:
+            result = "FAIL release"
         if level.is_in_play_in_editor():
             level.editor_request_end_play()
 
@@ -264,7 +352,7 @@ def run():
             yield b.get_path_name(), b, u.SystemLibrary.get_component_bounds(b)
 
     def tick(dt):
-        nonlocal held, check_at, walk, world, pawn, pc, island, identity, last, result
+        nonlocal held, releasing, check_at, walk, world, pawn, pc, island, identity, last, result
         try:
             clock = time.monotonic()
             if player_launched() or signal.is_file():
@@ -298,12 +386,12 @@ def run():
                 if now < 2 or not walker or not walker.get_controller():
                     return
                 world, pawn, pc = game, walker, walker.get_controller()
-                require(len(u.EditorLevelLibrary.get_pie_worlds(False)) == 1
-                        and not gs.get_player_controller(world, 1), "multiple-players")
                 require(gs.get_current_level_name(world, True) == "L_Windward", "game-map")
                 islands = gs.get_all_actors_of_class(world, u.Island)
                 require(len(islands) == 1, "island-count")
                 island = islands[0]
+            require(tuple(u.EditorLevelLibrary.get_pie_worlds(True)) == (world,)
+                    and not gs.get_player_controller(world, 1), "multiple-players")
             require(walker == pawn and pawn.get_controller() == pc and pc.get_view_target() == pawn, "possession")
             state = pc.local_walk_state()
             require(state.local and state.solo and state.ready and not state.showcase and not state.first_person,
@@ -311,29 +399,45 @@ def run():
             read = island.get_editor_property
             recipe = read("recipe")
             require(tuple(recipe.get_editor_property(k) for k in ("seed", "version", "radius", "relief"))
-                    == RECIPE and pc.get_editor_property("sprint_speed") == 760, "world-or-speed")
+                    == (RECIPE[0], version, *RECIPE[2:]) and read("new_world_version") == version
+                    and read("meadow_range") == 48 and pc.get_editor_property("sprint_speed") == 760,
+                    "world-or-speed")
             grass = read("grass")
             terrain = island.get_components_by_class(u.GenesisTerrain)
-            require(grass and len(terrain) == 1, "terrain")
+            # Both Surface and the grass HISM attach to Land, the actor root.
+            require(grass and len(terrain) == 1 and terrain[0].get_owner() == island
+                    and terrain[0].get_attach_parent() == island.root_component, "terrain")
             stamp = (read("world_id").export_text(), read("authored_revision"), terrain[0].get_path_name(),
                      grass.get_path_name(), read("grass_cover"), read("meadow_range"), read("follow_grass_slope"),
                      read("grass_wind_clearance"), island.get_actor_transform().export_text())
             require(identity is None or identity == stamp, "rebuild")
             identity = stamp
+            down = tuple(pc.is_input_key_down(k) for k in keys)
+            if releasing:
+                # Observe a later game tick, outside the fixed census. The
+                # console command itself returns no acknowledgement.
+                elapsed = (now-walk.start)*60-TOTAL
+                require(1 <= round(elapsed) <= 6 and abs(elapsed-round(elapsed)) < .02, "release-timeout")
+                if any(down) or state.sprinting:
+                    return
+                emit("RELEASE", dict(ticks=round(elapsed), w=False, shift=False, sprint=False))
+                return stop("PASS")
             pos = pawn.get_actor_location()
             local = pos-island.get_actor_location()
             grounded = pawn.character_movement.is_moving_on_ground()
             census.sample(batches(grass, terrain[0].get_attach_parent()))
             if walk is None:
-                require(grounded, "spawn-ground")
+                require(grounded and not any(down) and not state.sprinting, "spawn-ground")
                 walk = Walk(now, local.x, local.y)
-                emit("START", dict(version=RECIPE[1], hz=60, legs=4, ticks_per_leg=LEG, range_m=read("meadow_range"),
-                                   batches=census.initial, sprint_cm_s=760))
+                emit("START", dict(version=version, hz=60, legs=TOTAL//LEG, ticks_per_leg=LEG, range_m=48,
+                                   batches=census.initial, sprint_cm_s=760, lease=token, source=source))
                 pc.set_control_rotation(u.Rotator(roll=0., pitch=-6., yaw=0.))
                 held = True
                 send("Input.+key LeftShift")
                 send("Input.+key W")
                 return
+            if walk.tick >= 6:
+                require(all(down), "lost-input")
             sample = island.sample_environment(pos)
             require(sample.valid, "floor")
             feet = pos.z-pawn.capsule_component.get_scaled_capsule_half_height()
@@ -347,9 +451,11 @@ def run():
             if row:
                 emit("LEG", dict(row, batches=len(census.live), returns=census.returned, exact=census.exact))
                 if walk.tick == TOTAL:
-                    emit("RESULT", census.report())
                     census.validate()
-                    return stop("PASS")
+                    emit("RESULT", census.report())
+                    release()
+                    releasing = True
+                    return
             pc.set_control_rotation(u.Rotator(roll=0., pitch=-6., yaw=180*((walk.tick//LEG) % 2)))
         except Exception as exc:
             reason = str(exc) if isinstance(exc, SurveyError) else type(exc).__name__
@@ -359,12 +465,22 @@ def run():
                 result = "FAIL "+reason
                 close()
 
+    # UE 5.9 duplicates the settings. Never mutate the editor defaults.
+    settings = level.get_play_settings()
+    for key, value in (("play_net_mode", u.PlayNetMode.PIE_STANDALONE), ("run_under_one_process", True),
+                       ("play_number_of_clients", 1), ("launch_separate_server", False)):
+        settings.set_editor_property(key, value)
     u.EditorPythonScripting.set_keep_python_script_alive(True)
+    handle = None
     try:
         handle = u.register_slate_post_tick_callback(tick)
-        level.editor_request_begin_play()
+        level.editor_request_begin_play_with_settings(settings)
     except Exception:
-        u.EditorPythonScripting.set_keep_python_script_alive(False)
+        try:
+            if handle is not None:
+                u.unregister_slate_post_tick_callback(handle)
+        finally:
+            u.EditorPythonScripting.set_keep_python_script_alive(False)
         raise
 
 
