@@ -13,7 +13,8 @@ PINS = {ISLAND: ("5003ceceef6bea260e4eff75a7d3159ee1e06d1d", "de942c9c8048549ce4
                  "c403fa401b9993d7067743d7b9f86f8b10fad569", "f0384aeb78063453a8b8045da8aa872775be1b2a",
                  "28d0547a0f757ce2ebd88faf77b8497212f13f2d", "4a60acf77aae19290319fc0a4e6e9aae871701c0",
                  FLOW_HORIZON),
-        OBSERVER: ("46a77087dc31c19e16ab87bed6806bedbc40b66f", "89bd065429fe7c4ca55f65b48d0081d92b8e5e7b")}
+        OBSERVER: ("46a77087dc31c19e16ab87bed6806bedbc40b66f", "89bd065429fe7c4ca55f65b48d0081d92b8e5e7b",
+                   "0174da45705d0e4d7192b8a1feb28829095290f9")}
 
 
 def generate(path, source):

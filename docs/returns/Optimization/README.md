@@ -27,6 +27,10 @@ Each assignment includes its own Oxx.md here. PRs and records carry candidate re
 
 [Camera columns and the paired observer](O11-083.md) · `5cb6df7`. Two dry PIE logs agree on 81 populated arrivals. Sixteen retained tiles could matter again after one camera change. The replay advances the last candidate by six simulation ticks at a 2 m margin with zero work saved. Live collection and visual acceptance remain **NOT RUN**.
 
+## O11.10 · World perception
+
+[Game HUD readout](O11-Readout.md) · `e0da667` and `ba551c3` provide a scoped Wayfinder patch and nine-window cost trial. The paired PIE and Game readers share one bounds test. Live results remain **NOT RUN**.
+
 ## 080 · O11 camera return
 
 [Terrain compatibility](O11-080.md#compatibility-with-the-new-bed-inputs) · `55ad079` and `59a5984`. **PASS** for 466 current and 124 historical tests plus four direct source checks on both reviewed combinations with [#43](https://github.com/Kgray44/The-Unwritten-Lands/pull/43) `9f2fef9`. No change to the recipe 5 restriction on the standalone study. Live qualification remains **NOT RUN**.

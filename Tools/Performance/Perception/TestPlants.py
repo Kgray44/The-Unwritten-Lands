@@ -7,6 +7,7 @@ from unittest.mock import patch as mock_patch
 
 from . import LimbTrial, PlantPatch as patch, Receipt
 from .TestStages import STAGE, fixture, COMMAND
+from .TestPairRoute import original_observer
 
 FLAGS = COMMAND+" -PerceptionKeys -PerceptionStages -PerceptionPlants"
 PLANT = "GENESIS_TILE_PLANTS role=host n=4 exact=1 changed=0 missing=0 oversize=0"
@@ -38,8 +39,10 @@ class Plants(unittest.TestCase):
         if LimbTrial.digest(survey.encode()) == LimbTrial.PARTIAL[LimbTrial.TARGET]:
             expected["windward7"] = "5cb8926f1897833a81756457578ddabd0d02fe0d33713d95606842c3fb5ee1e5"
         version = patch.stage.verify_sources(root)
+        stage = ("d8f48211a4cc82dfa541e6f0393a194a40f3ce17547fbc2f2962b9c31ab8d047" if original_observer(root)
+                 else "0f2227c9321064dd2cc5e178c1891cb830838a15dd0d99ac83e827852b69f451")
         for delta, expected in (
-                (patch.stage.patch(root), "d8f48211a4cc82dfa541e6f0393a194a40f3ce17547fbc2f2962b9c31ab8d047"),
+                (patch.stage.patch(root), stage),
                 (LimbTrial.patch(root), expected[version])):
             self.assertEqual(sha256(delta.encode()).hexdigest(), expected)
             subprocess.run(["git", "apply", "--check", "--whitespace=error", "-"],
@@ -72,9 +75,10 @@ class Plants(unittest.TestCase):
     def test_trial(self):
         delta = patch.patch()
         self.assertEqual(delta.count("--- a/"), 9)
-        self.assertEqual(sha256(delta.encode()).hexdigest(),
-                         "c5ada0ec5fc9768bc7c05b8b436ca1f91f1867d0aaa8921522ce6fae8e561eb1")
         root = patch.stage.ObserverPatch.ViewTrial.ROOT
+        digest = ("c5ada0ec5fc9768bc7c05b8b436ca1f91f1867d0aaa8921522ce6fae8e561eb1" if original_observer(root)
+                  else "4c9856ffa211a5f871fc61dd180f3ff71a4ed2ec556f4984c7b72c4c19844632")
+        self.assertEqual(sha256(delta.encode()).hexdigest(), digest)
         subprocess.run(["git", "apply", "--check", "--whitespace=error", "-"],
                        cwd=root, input=delta.encode(), timeout=10, check=True)
         for name in patch.PATHS:
