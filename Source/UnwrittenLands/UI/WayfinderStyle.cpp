@@ -251,30 +251,29 @@ void SWayfinderMenu::Compose()
         TEXT("↑ ↓  Move     ← →  Adjust     Enter / A  Select     Esc / B  Back") :
         TEXT("↑ ↓   Move       Enter / A   Select       Esc / B   Back")))
         .Font(Type("Regular",12)).ColorAndOpacity(Muted) ];
-    TSharedPtr<SOverlay> Layers;
-    ChildSlot
-    [
-        SAssignNew(Layers,SOverlay)
-        + SOverlay::Slot()[ SNew(SShading, Options.HighContrast ? FLinearColor::Black : HUD->SlateSea, Scale)
-            .Visibility(EVisibility::HitTestInvisible) ]
-        + SOverlay::Slot()
+    TSharedRef<SWidget> Content =
+        SNew(SScaleBox).Stretch(EStretch::ScaleToFit).HAlign(HAlign_Left).VAlign(VAlign_Center)
         [
-            SNew(SScaleBox).Stretch(EStretch::ScaleToFit).HAlign(HAlign_Left).VAlign(VAlign_Center)
-            [
-                SNew(SBox).WidthOverride(570).MinDesiredHeight(875.f / Scale).Padding(FMargin(62,26,52,26))
-                    .VAlign(VAlign_Center)[ Book ]
-            ]
-        ]
-    ];
+            SNew(SBox).WidthOverride(570).MinDesiredHeight(875.f / Scale).Padding(FMargin(62,26,52,26))
+                .VAlign(VAlign_Center)[ Book ]
+        ];
     if (Page==EFieldPage::Print && PrintImage)
     {
-        Layers->AddSlot()
-        [
-            SNew(SHorizontalBox)
-            + SHorizontalBox::Slot().FillWidth(.40f*Scale)[ SNullWidget::NullWidget ]
+        // Reserve real layout space for each side so the photograph cannot
+        // cover the controls on a narrow viewport or at large interface sizes.
+        const auto Controls=Content;
+        Content=SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().FillWidth(.40f*Scale)[ Controls ]
             + SHorizontalBox::Slot().FillWidth(1.f-.40f*Scale).Padding(0,30,34,30)
-            [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(FLinearColor(.003f,.009f,.011f,.87f)).Padding(8)
-                [ PrintImage.ToSharedRef() ] ]
-        ];
+            [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+                [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(HUD->SlateSea).Padding(10)
+                    [ PrintImage.ToSharedRef() ] ] ];
     }
+    ChildSlot
+    [
+        SNew(SOverlay)
+        + SOverlay::Slot()[ SNew(SShading, Options.HighContrast ? FLinearColor::Black : HUD->SlateSea, Scale)
+            .Visibility(EVisibility::HitTestInvisible) ]
+        + SOverlay::Slot()[ Content ]
+    ];
 }

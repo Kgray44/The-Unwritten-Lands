@@ -128,7 +128,8 @@ def tick(_):
             heights = [round(p.mesh.get_socket_location("pelvis").z - s.expression.focus_point.z, 2)
                        for p, s in [(b, components[1]), (d, components[3])]]
             ue.log(f"WAYFINDER_PAIR guest pelvis above seat cm, host then guest {heights}")
-            assert all(abs(h - 14.5) < 3. for h in heights), heights
+            assert all(abs(h - 14.5) < .3 for h in heights), heights
+            assert all(components[i].seated_amount() > .99 for i in (1, 3))
             choose(guest, "Open", "Stand up")
             step("stood", 1.6)
         elif phase == "stood":
