@@ -5,20 +5,24 @@
 #include "Power.h"
 #include "Distribution.h"
 #include "Switchboard.h"
+#include "Alternator.h"
+#include "PumpDrive.h"
 #include "Transmission.h"
 #include "Reciprocator.h"
 
 namespace Ingenuity
 {
 enum class Action { Snap, Remove, Open, Close, Shift, Select, Brake, WindClutch,
-                    Circuit, Clutch, FloatStop };
-enum Service { Lift, Charge, Lamp, ReturnPump, Saw };
+                    Circuit, Clutch, FloatStop, Alternator, PumpDrive };
+enum Service { Lift, Charge, Lamp, ReturnPump, Saw, SinglePhase, StarBank, DeltaBank, Centrifugal };
 
 struct Reading
 {
     FWaterStep Water, Return;
     PowerStep Electric;
     DistributionStep Board;
+    ACStep Alternating;
+    PumpDriveStep Motor;
     double DriveNm=0., ShaftW=0., WindW=0., LiftW=0.;
 };
 
@@ -32,6 +36,23 @@ struct Machine
     static constexpr double LowM3=.70;
     bool LowWater() const { return FloatStop && Tanks.UpperM3<=LowM3; }
     bool Wired() const { return Mode==Charge && Circuit!=Wiring::Off && Circuit!=Wiring::Fault; }
+    bool AC() const { return Mode>=SinglePhase && Mode<=DeltaBank; }
+    bool BatteryLoad() const
+    {
+        return Wired() || Mode==Lamp || Mode==ReturnPump || Mode==Saw ||
+            (Mode==Centrifugal && Tanks.UpperM3<1. && Tanks.LowerM3>0.);
+    }
+    double LampW(int Index) const
+    {
+        if (Index<0 || Index>2) return 0.;
+        if (AC())
+        {
+            const int Bulbs=Mode==SinglePhase ? 2 : 3;
+            return Index<Bulbs ? Meter.Alternating.RealW/Bulbs : 0.;
+        }
+        if (Index==0) return (Mode==Lamp ? Meter.Electric.LampJ : Meter.Board.A.LampJ)/Step;
+        return Index==1 ? Meter.Board.B.LampJ/Step : 0.;
+    }
     FTanks Tanks;
     Battery Cell;
     Reciprocator Tool;
@@ -53,7 +74,7 @@ struct Machine
     bool Valid() const
     {
         return Fits(Parts) && Gate>=0 && Gate<=4 && (Ratio==3 || Ratio==6) &&
-            Mode>=Lift && Mode<=Saw && (Parts==4 || Mode==Lift) &&
+            Mode>=Lift && Mode<=Centrifugal && (Parts==4 || Mode==Lift) &&
             Circuit>=Wiring::Off && Circuit<=Wiring::Fault && (Circuit==Wiring::Off || Mode==Charge) &&
             (Parts>=3 || (!Unloaded && !FloatStop)) && (!LowWater() || Gate==0) &&
             Tool.Angle>=0. && Tool.Angle<1.e10 &&
@@ -113,7 +134,19 @@ struct Machine
         case Action::Select:
             if (Parts<4) return false;
             Stop();
-            Mode=(Mode+1)%(Saw+1);
+            Mode=Mode>=Saw ? Lift : Mode+1;
+            Circuit=Wiring::Off;
+            break;
+        case Action::Alternator:
+            if (Parts!=4) return false;
+            if (!AC()) Stop();
+            Mode=Mode==SinglePhase ? StarBank : Mode==StarBank ? DeltaBank : SinglePhase;
+            Circuit=Wiring::Off;
+            break;
+        case Action::PumpDrive:
+            if (Parts!=4 || Mode==Centrifugal) return false;
+            Stop();
+            Mode=Centrifugal;
             Circuit=Wiring::Off;
             break;
         case Action::Brake:
@@ -151,7 +184,7 @@ struct Machine
     bool Quiet() const
     {
         return Parts<3 || (!Wind && (!Gate || Tanks.UpperM3==0. || Tanks.LowerM3==1.) &&
-            Speed==0. && ((Mode<Lamp && !Wired()) || Cell.StoredJ==0.));
+            Speed==0. && (!BatteryLoad() || Cell.StoredJ==0.));
     }
 
     // Rigid flywheel, one-way clutch, ratcheted winch. Solve for the maximum
@@ -208,6 +241,36 @@ private:
             if (!Unloaded) Height=AtStop ? Top : std::min(Top,Height-Turn*Drum*Train.Ratio(DrumShaft));
             R.LiftW=Weight*(Height-Old)/Dt;
             LostJ+=Work-R.LiftW*Dt;
+        }
+        else if (AC())
+        {
+            // The alternator replaces the DC regulator. The same 18 ohm
+            // elements are paired on one phase or split across three.
+            ACSpec Spec;
+            if (Mode!=SinglePhase)
+            {
+                Spec.Layout=Mode==StarBank ? ACLayout::Wye : ACLayout::Delta;
+                Spec.BranchOhm=18.;
+            }
+            double Remaining=Work;
+            R.Alternating=RunAC(Remaining,Angle-Turn,Angle,Dt,Spec);
+            LightJ+=R.Alternating.UsefulJ;
+            LostJ+=Remaining+R.Alternating.CopperJ+R.Alternating.ConversionJ;
+        }
+        else if (Mode==Centrifugal)
+        {
+            // The existing regulator supplies the armature. This motor's
+            // own copper and shaft balance replaces the fixed efficiency.
+            DCSpec SupplySpec;
+            SupplySpec.MotorEfficiency=1.;
+            SupplySpec.MotorW=PumpDemandW(Tanks,SupplySpec.BusV,Dt);
+            R.Electric=RunDC(Cell,Work,DCLoad::Motor,Dt,SupplySpec);
+            double Remaining=R.Electric.MotorJ;
+            R.Motor=RunPumpDrive(Tanks,Remaining,SupplySpec.BusV,Dt);
+            R.Return=R.Motor.Water;
+            R.Electric.HeatJ+=R.Motor.MotorHeatJ+Remaining;
+            R.Electric.MotorJ=R.Return.PumpJ;
+            LostJ+=R.Electric.HeatJ+R.Return.LossJ;
         }
         else
         {

@@ -73,7 +73,8 @@ private:
     bool ShowingSaw=true;
     UPointLightComponent* Lamp=nullptr;
     UPointLightComponent* LampB=nullptr;
-    class UMaterialInstanceDynamic *GlassA=nullptr, *GlassB=nullptr;
+    UPointLightComponent* LampC=nullptr;
+    class UMaterialInstanceDynamic *GlassA=nullptr, *GlassB=nullptr, *GlassC=nullptr;
     USceneComponent *Selector=nullptr, *Dynamo=nullptr, *Vanes=nullptr, *WindHead=nullptr;
     USceneComponent *FloatArm=nullptr, *Coupler=nullptr, *CellGauge=nullptr;
     TArray<USceneComponent*> Spray;

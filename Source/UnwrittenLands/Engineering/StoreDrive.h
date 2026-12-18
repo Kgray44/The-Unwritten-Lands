@@ -119,7 +119,7 @@ struct FStoreDrive
         if (Ticket!=Bound || Bound.Step==MAX_uint64 || &A==&B ||
             A.World!=Bound.World || B.World!=Bound.World || A.Id!=Bound.Upper || B.Id!=Bound.Lower ||
             A.Revision!=Bound.RevisionA || B.Revision!=Bound.RevisionB ||
-            !M.Valid() || M.Parts<3 || M.Mode==ReturnPump || M.Wind || M.Debt!=0. ||
+            !M.Valid() || M.Parts<3 || M.Mode==ReturnPump || M.Mode==Centrifugal || M.Wind || M.Debt!=0. ||
             A.FloorM!=M.Tanks.UpperBaseM || B.FloorM!=M.Tanks.LowerBaseM ||
             double(A.VolumeUL)/1.e9!=M.Tanks.UpperM3 || double(B.VolumeUL)/1.e9!=M.Tanks.LowerM3) return false;
         const FGuid Ids[]={Bound.World,Bound.Device,Bound.Installation,Bound.Upper,Bound.Lower};

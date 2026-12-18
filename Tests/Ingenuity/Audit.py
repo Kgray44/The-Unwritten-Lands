@@ -82,6 +82,18 @@ def audit(text):
                 "preview modified the active circuit")
         require(699.5 <= events["Float"]["upper_L"] <= 700 and events["Float"]["gate"] == 0 and
                 events["Float"]["float"] == 1, "float")
+        for i, key in enumerate(("AC","Wye","Delta")):
+            row = {k:float(v) for k,v in re.findall(r"(\w+)=(\S+)",one("INGENUITY ac "+key+r" (.+)"))}
+            require(0 < row["hz"] <= 60 and row["idle_dc"] == 1 and
+                    0 < row["load_W"] <= row["kW_in"]*1000, key+" energy")
+            require(abs(row["load_W"]-(1 if i == 0 else math.sqrt(3))*row["line_V"]*row["line_A"]) < .0001, key+" RMS")
+            require(abs(row["line_V"]-row["branch_V"]*(math.sqrt(3) if i == 1 else 1)) < .00001, key+" topology")
+            events[key] = row
+        motor = {k:float(v) for k,v in re.findall(r"(\w+)=(\S+)",one(r"INGENUITY motor (.+)"))}
+        require(0 < motor["Pa"] < 60000 and 0 < motor["Nm"]*motor["rad_s"] <= motor["V"]*motor["A"] and
+                abs(motor["V"]*motor["A"]-motor["heat_W"]-motor["shaft_W"]) < .0001, "motor balance")
+        require(float(one(r"INGENUITY Impeller parts=.+pump_L_s=(\S+)")) < 0, "uphill pump")
+        events["Impeller"] = motor
     return events
 
 
@@ -89,7 +101,7 @@ def captures(root, stills, motion):
     # A motion frame and a named still may refer to the same screen.
     # Unreal accepts at most one screenshot request per frame.
     files = {p.stem:p for p in root.rglob("*.png")}
-    sequences = list(range(20,1053,2))+list(range(1300,1981,2))
+    sequences = list(range(20,1053,2))+list(range(1300,2451,2))
     if motion:
         missing = [i for i in sequences if f"Sequence-{i:03}" not in files]
         if missing:
@@ -97,7 +109,7 @@ def captures(root, stills, motion):
     if stills:
         even = {"Top":510, "Stall":944, "200":200, "230":230, "260":260}
         expected = ("Preview Build 185 200 215 230 245 260 Lift Top Charge Lamp Pump Saw Stall LowGear "
-                    "Single Patch Series Harness Parallel Trip Free Running Float")
+                    "Single Patch Series Harness Parallel Trip Free Running Float AC Wye Delta Impeller")
         for key in expected.split():
             stem = f"Sequence-{even[key]:03}" if motion and key in even else "Rig-"+key
             if stem not in files:

@@ -34,8 +34,8 @@ struct FMillMix
         return {
             Unit(Forward/.025+Back/.015),
             Unit(M.Speed/Machine::MaxSpeed),
-            R.Electric.Valid ? Unit(R.Electric.GeneratedJ/(150.*Machine::Step)) : 0.f,
-            M.Mode==ReturnPump ? Motor : 0.f,
+            M.AC() ? Unit(R.Alternating.RealW/150.) : Unit(R.Electric.GeneratedJ/(150.*Machine::Step)),
+            M.Mode==ReturnPump || M.Mode==Centrifugal ? Motor : 0.f,
             M.Mode==Saw && Motor>0 ? Motor*(.08f+.92f*float(std::abs(std::sin(M.Tool.Angle)))) : 0.f
         };
     }

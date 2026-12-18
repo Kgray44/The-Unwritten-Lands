@@ -27,7 +27,9 @@ inline const TCHAR* Diagnosis(const Machine& M)
     if (M.Tanks.UpperM3<1.e-9 && !M.Wind) return TEXT("Tank empty. Pump with stored power.");
     if (M.Gate && !M.Speed && M.Meter.Water.Valid)
         return M.Mode==Lift && M.Ratio==3 ? TEXT("Stalled. Shift down or add flow.") : TEXT("Stalled. Open the gate further.");
-    if (!M.Gate && !M.Wind && M.Cell.StoredJ<=0. && (M.Wired() || M.Mode>=Lamp))
+    if (M.AC() && !M.Speed) return TEXT("AC needs a turning shaft.");
+    if (M.Mode==Centrifugal && M.Meter.Motor.PressureTrip) return TEXT("Pressure limit. Pump isolated.");
+    if (!M.Gate && !M.Wind && M.Cell.StoredJ<=0. && M.BatteryLoad())
         return TEXT("No charge. Open the gate.");
     if (M.Cell.StoredJ>=BatteryCapacityJ && M.Mode==Charge) return TEXT("Cell full. Surplus dissipates.");
     if (M.Gate==0 && !M.Wind && M.Speed==0. && !M.Wired() && M.Mode<Lamp)
@@ -45,6 +47,10 @@ inline const TCHAR* ServiceLabel(const Machine& M)
     case Lamp: return TEXT("Lamp");
     case ReturnPump: return TEXT("Return pump");
     case Saw: return TEXT("Dry saw");
+    case Centrifugal: return TEXT("DC pump");
+    case SinglePhase: return TEXT("Single phase");
+    case StarBank: return TEXT("Three phase Y");
+    case DeltaBank: return TEXT("Three phase delta");
     default: return TEXT("Winch");
     }
 }
@@ -121,9 +127,24 @@ struct FInspection
         Add(12,TEXT("Saw travel"),TEXT("m"),M.Tool.Distance(M.Tool.Angle));
         Add(11,TEXT("Generator"),TEXT("W"),R.Electric.GeneratedJ/M.Step,Circuit);
         Add(11,TEXT("Cell charge"),TEXT("%"),100.*M.Cell.StoredJ/BatteryCapacityJ);
-        Add(12,TEXT("Lamp A"),TEXT("W"),(M.Mode==Lamp ? R.Electric.LampJ : R.Board.A.LampJ)/M.Step,Circuit);
-        Add(12,TEXT("Lamp B"),TEXT("W"),R.Board.B.LampJ/M.Step,Circuit);
+        const auto Lighting=R.Alternating.Valid ? Provenance::Modeled : Circuit;
+        Add(12,TEXT("Lamp A"),TEXT("W"),M.LampW(0),Lighting);
+        Add(12,TEXT("Lamp B"),TEXT("W"),M.LampW(1),Lighting);
         Add(12,TEXT("Circuit trip"),TEXT("0/1"),M.Circuit==Wiring::Fault || R.Electric.Tripped ? 1. : 0.);
+        if (M.AC())
+        {
+            Add(12,TEXT("Lamp C"),TEXT("W"),M.LampW(2),Lighting);
+            Add(11,TEXT("Frequency"),TEXT("Hz"),R.Alternating.Hz,Lighting);
+            Add(11,TEXT("Line RMS"),TEXT("V"),R.Alternating.LineV,Lighting);
+            Add(11,TEXT("Line RMS"),TEXT("A"),R.Alternating.LineA,Lighting);
+        }
+        if (M.Mode==Centrifugal && R.Motor.Valid)
+        {
+            Add(12,TEXT("Armature"),TEXT("A"),R.Motor.CurrentA);
+            Add(12,TEXT("Pump speed"),TEXT("rad/s"),R.Motor.SpeedRadS);
+            Add(12,TEXT("Motor torque"),TEXT("N·m"),R.Motor.TorqueNm);
+            Add(6,TEXT("Pump rise"),TEXT("Pa"),R.Motor.PumpPressurePa);
+        }
     }
 };
 }

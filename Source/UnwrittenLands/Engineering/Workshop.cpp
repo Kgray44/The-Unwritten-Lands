@@ -130,6 +130,8 @@ bool AIngenuityPlayer::InputKey(const FInputKeyEventArgs& Params)
     else if (K==EKeys::Down) Op=Action::Close;
     else if (K==EKeys::G) Op=Action::Shift;
     else if (K==EKeys::C) Op=Action::Circuit;
+    else if (K==EKeys::A) Op=Action::Alternator;
+    else if (K==EKeys::D) Op=Action::PumpDrive;
     else if (K==EKeys::X) Op=Action::Clutch;
     else if (K==EKeys::F) Op=Action::FloatStop;
     else if (K==EKeys::Tab) Op=Action::Select;
@@ -231,7 +233,20 @@ void AIngenuityPlayer::Review()
         UE_LOG(LogTemp,Display,TEXT("INGENUITY %s parts=%d mode=%d gate=%d upper_L=%.4f h_m=%.4f rad_s=%.4f cell_J=%.4f light_J=%.4f pump_L_s=%.4f saw_J=%.4f residual_J=%.10f"),
             Name,M.Parts,M.Mode,M.Gate,1000.*M.Tanks.UpperM3,M.Height,M.Speed,M.Cell.StoredJ,M.LightJ,
             M.Meter.Return.FlowM3s*1000.,M.Tool.WorkJ(),M.ResidualJ());
-        if (Frame>=1300)
+        if (M.AC())
+        {
+            const auto& Bank=M.Meter.Alternating;
+            UE_LOG(LogTemp,Display,TEXT("INGENUITY ac %s hz=%.6f line_V=%.6f line_A=%.6f branch_V=%.6f load_W=%.6f kW_in=%.9f idle_dc=%d"),
+                Name,Bank.Hz,Bank.LineV,Bank.LineA,Bank.BranchV,Bank.RealW,Bank.InputJ/(M.Step*1000.),int32(!M.Meter.Electric.Valid));
+        }
+        else if (M.Mode==Ingenuity::Centrifugal)
+        {
+            const auto& Pump=M.Meter.Motor;
+            UE_LOG(LogTemp,Display,TEXT("INGENUITY motor V=%.6f A=%.6f Nm=%.6f rad_s=%.6f Pa=%.6f shaft_W=%.6f heat_W=%.6f"),
+                Pump.VoltageV,Pump.CurrentA,Pump.TorqueNm,Pump.SpeedRadS,Pump.PumpPressurePa,
+                Pump.Water.PumpJ/M.Step,Pump.MotorHeatJ/M.Step);
+        }
+        else if (Frame>=1300)
             UE_LOG(LogTemp,Display,TEXT("INGENUITY board %s layout=%d volts=%.6f amps=%.6f gen_W=%.6f a_W=%.6f b_W=%.6f trip=%d unloaded=%d float=%d"),
                 Name,int32(M.Circuit),M.Meter.Electric.VoltageV,M.Meter.Electric.CurrentA,
                 M.Meter.Electric.GeneratedJ/M.Step,M.Meter.Board.A.LampJ/M.Step,M.Meter.Board.B.LampJ/M.Step,
@@ -256,7 +271,7 @@ void AIngenuityPlayer::Review()
                 if (A.Rows[I].Value!=B.Rows[I].Value) Failed=true;
         }
     }
-    if (((Frame>=20 && Frame<=1052) || (Frame>=1300 && Frame<=1980)) && Frame%2==0 &&
+    if (((Frame>=20 && Frame<=1052) || (Frame>=1300 && Frame<=2450)) && Frame%2==0 &&
         FParse::Param(FCommandLine::Get(),TEXT("IngenuityMotion")) &&
         !FScreenshotRequest::IsScreenshotRequested())
     {
@@ -436,8 +451,34 @@ void AIngenuityPlayer::Review()
         Tap(EKeys::Up);
         if (M.Gate) Failed=true;
         break;
+    case 1986:
+        Tap(EKeys::L);
+        Tap(EKeys::F);
+        Tap(EKeys::A);
+        if (M.Mode!=Ingenuity::SinglePhase || M.FloatStop || !M.Gate) Failed=true;
+        break;
+    case 2161: case 2241: case 2321:
+    {
+        const int Bank=(Frame-2161)/80;
+        const TCHAR* Names[]={TEXT("AC"),TEXT("Wye"),TEXT("Delta")};
+        Capture(Names[Bank]);
+        if (M.Mode!=Ingenuity::SinglePhase+Bank || !M.Meter.Alternating.Energized ||
+            M.Cell.StoredJ!=SavedCircuitJ || M.Meter.Electric.Valid || M.LampW(0)<=0. ||
+            ((M.LampW(2)>0.)!=(Bank>0))) Failed=true;
+        break;
+    }
+    case 2170: case 2250: Tap(EKeys::A); break;
+    case 2330:
+        for (int I=0;I<4;++I) Tap(EKeys::Down);
+        Tap(EKeys::D);
+        break;
+    case 2411:
+        Capture(TEXT("Impeller"));
+        if (M.Mode!=Ingenuity::Centrifugal || M.Gate || M.Cell.StoredJ>=SavedCircuitJ ||
+            M.Meter.Return.FlowM3s>=0. || M.Meter.Motor.SpeedRadS<=0.) Failed=true;
+        break;
     default:
-        if (Frame>=1986 && !FScreenshotRequest::IsScreenshotRequested())
+        if (Frame>=2456 && !FScreenshotRequest::IsScreenshotRequested())
         {
             UE_LOG(LogTemp,Display,TEXT("INGENUITY route %s"),Failed ? TEXT("FAIL") : TEXT("PASS"));
             FPlatformMisc::RequestExitWithStatus(false,Failed ? 1 : 0);
@@ -576,6 +617,7 @@ void AIngenuityPanel::DrawHUD()
         Row(TEXT("F   Float stop      Space   Brake"),Ink);
         Row(TEXT("K / L   Save / recall     Q / E   Orbit"),Ink);
         Row(TEXT("B   Wire lamps    Backspace   Pack    I   Hide"),Ink,.9f);
+        Row(TEXT("A   AC lighting     D   DC pump"),Sea);
     }
     Y+=7*S;
     Row(FString::Printf(TEXT("%s    %d:1    Gate %d%%"),Ingenuity::ServiceLabel(M),M.Ratio,M.Gate*25),Gold,1.03f);
@@ -591,7 +633,24 @@ void AIngenuityPanel::DrawHUD()
     {
         Y+=9*S;
         Gauge(TEXT("Battery"),M.Cell.StoredJ,Ingenuity::BatteryCapacityJ,TEXT("J"),Gold);
-        if (R.Electric.Valid)
+        if (M.AC() && R.Alternating.Valid)
+        {
+            const auto& AC=R.Alternating;
+            Row(FString::Printf(TEXT("Line    %.2f Hz     %.2f V     %.2f A"),
+                AC.Hz,AC.LineV,AC.LineA),Ink);
+            Row(FString::Printf(TEXT("Per lamp    %.2f V     %.2f W"),AC.BranchV,M.LampW(0)),Ink);
+            Row(FString::Printf(TEXT("RMS model    %.1f W    %.1f VA"),AC.RealW,AC.ApparentVA),Sea);
+        }
+        else if (M.Mode==Ingenuity::Centrifugal && R.Motor.Valid)
+        {
+            const auto& Pump=R.Motor;
+            Row(FString::Printf(TEXT("Motor    %.2f V    %.2f A    %.2f Nm"),
+                Pump.VoltageV,Pump.CurrentA,Pump.TorqueNm),Ink);
+            Row(FString::Printf(TEXT("Pump    %.0f rpm     %.2f kPa rise"),
+                Pump.SpeedRadS*30./UE_DOUBLE_PI,Pump.PumpPressurePa*.001),Ink);
+            Row(FString::Printf(TEXT("Uphill    %.3f L/s    %.1f W shaft"),-R.Return.FlowM3s*1000.,R.Return.PumpJ/M.Step),Sea);
+        }
+        else if (R.Electric.Valid)
         {
             Row(FString::Printf(TEXT("Dynamo   %.1f W      %.2f V    %.2f A"),
                 R.Electric.GeneratedJ/M.Step,R.Electric.VoltageV,R.Electric.CurrentA),Ink);
@@ -601,10 +660,8 @@ void AIngenuityPanel::DrawHUD()
                 Row(FString::Printf(TEXT("Uphill pump   %.2f L/s"),-1000.*R.Return.FlowM3s),Sea);
             else
             {
-                const double A=(M.Mode==Ingenuity::Lamp ? R.Electric.LampJ : R.Board.A.LampJ)/M.Step;
-                const double B=R.Board.B.LampJ/M.Step;
-                Gauge(TEXT("Lamp A"),A,40.,TEXT("W"),Gold);
-                Gauge(TEXT("Lamp B"),B,40.,TEXT("W"),Gold);
+                Gauge(TEXT("Lamp A"),M.LampW(0),40.,TEXT("W"),Gold);
+                Gauge(TEXT("Lamp B"),M.LampW(1),40.,TEXT("W"),Gold);
             }
         }
         else Row(TEXT("Generator offline"),Muted);
@@ -617,6 +674,8 @@ void AIngenuityPanel::DrawHUD()
     DrawRect(Track,X-6*S,Y-5*S,322*S,52*S);
     Row(PC->Notice.IsEmpty() ? FString(Ingenuity::Diagnosis(M)) : PC->Notice,Gold,.93f);
     Row(M.Parts<4 ? TEXT("Enter   Fit the electrical module") :
+        M.AC() ? TEXT("A   Single / wye / delta     DC isolated") :
+        M.Mode==Ingenuity::Centrifugal ? TEXT("Check valve   /   finite battery") :
         M.Circuit==Ingenuity::Wiring::Off ? TEXT("C   Connect lamp A to the generator") :
         TEXT("C   Single / series / parallel / fault / off"),Ink,.9f);
 }

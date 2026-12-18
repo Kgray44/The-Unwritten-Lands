@@ -13,7 +13,7 @@ namespace Ingenuity
 using Identity = std::array<std::uint32_t,4>; // FGuid A,B,C,D in that order
 using Payload = std::array<std::uint8_t,136>;
 
-// Fixed v2 record, or v3 when the optional board or controls are fitted.
+// Fixed v2 record, v3 for the board/controls, v4 for extended loads.
 // All integers and binary64 values are little-endian.
 // DecodeBytes checks length for variable-sized containers. World saves,
 // anchors and migration stay with the host.
@@ -75,7 +75,8 @@ inline bool Encode(const Machine& M, Identity World, Identity Structure, Payload
     Bytes[41]=static_cast<std::uint8_t>(M.Mode);
     Bytes[42]=static_cast<std::uint8_t>(M.Wind);
     Bytes[43]=std::uint8_t(unsigned(M.Circuit) | (M.Unloaded ? 8u : 0u) | (M.FloatStop ? 16u : 0u));
-    if (Bytes[43]) Bytes[4]=3;
+    if (M.Mode>Saw) Bytes[4]=4;
+    else if (Bytes[43]) Bytes[4]=3;
     const auto Fields=Scalars(M);
     static_assert(44+std::tuple_size_v<decltype(Fields)>*8==ChecksumAt);
     for (std::size_t I=0; I<Fields.size(); ++I)
@@ -90,7 +91,8 @@ inline bool Decode(const Payload& Bytes, Identity World, Identity Structure, Mac
     using namespace RecordDetail;
     if (World==Identity{} || Structure==Identity{} ||
         Bytes[0]!='I' || Bytes[1]!='G' || Bytes[2]!='E' || Bytes[3]!='N' ||
-        Bytes[4]!=(Bytes[43]==0 ? 2 : 3) || Bytes[5]!=DefinitionVersion || Bytes[42]>1 || Bytes[43]>=32 ||
+        Bytes[4]!=(Bytes[41]>Saw ? 4 : Bytes[43]==0 ? 2 : 3) ||
+        Bytes[5]!=DefinitionVersion || Bytes[42]>1 || Bytes[43]>=32 ||
         Checksum(Bytes)!=Get<std::uint32_t>(Bytes,ChecksumAt)) return false;
     for (std::size_t I=0; I<4; ++I)
         if (Get<std::uint32_t>(Bytes,6+4*I)!=World[I] ||

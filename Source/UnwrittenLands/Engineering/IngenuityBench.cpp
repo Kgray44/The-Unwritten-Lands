@@ -430,6 +430,7 @@ void AIngenuityBench::MakeParts()
     };
     Lantern(91.,Lamp,GlassA);
     Lantern(164.,LampB,GlassB);
+    Lantern(127.5,LampC,GlassC);
     Groups[Stage].Add(Works.FinishOn(GetRootComponent(),Finish));
 
     // The optional weather attachment uses the shared yaw estimate. Keep
@@ -572,8 +573,8 @@ void AIngenuityBench::Present()
             Glass->SetVectorParameterValue(TEXT("Color"),FLinearColor(Glow,Glow*.54f,Glow*.12f,1.f));
         }
     };
-    Illuminate(Lamp,GlassA,(Rig.Mode==Ingenuity::Lamp ? Rig.Meter.Electric.LampJ :
-        Rig.Meter.Board.A.LampJ)/Rig.Step);
-    Illuminate(LampB,GlassB,Rig.Meter.Board.B.LampJ/Rig.Step);
+    Illuminate(Lamp,GlassA,Rig.LampW(0));
+    Illuminate(LampB,GlassB,Rig.LampW(1));
+    Illuminate(LampC,GlassC,Rig.LampW(2));
     Sound->Present(*this,Rig);
 }
