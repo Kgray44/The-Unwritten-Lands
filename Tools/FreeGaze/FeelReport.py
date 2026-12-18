@@ -8,7 +8,7 @@ import sys
 from StepReport import check_route, read, spread
 
 
-def observed(log, mode):
+def observed(log, mode, *, inspecting=False):
     previews=[]
     if mode=="trail":
         marker="GAZE_PROBE trailAhead PASS"
@@ -17,7 +17,7 @@ def observed(log, mode):
                 not all(map(math.isfinite,p)) for p in previews):
             raise ValueError("Missing shoulder predictions")
         log=log.replace(marker,"")
-    digest,rows=read(log,mode)
+    digest,rows=read(log,mode,inspecting=inspecting)
     control=re.findall(r"GAZE_CONTROL (\d+) (\S+) (\S+)",log)
     if [int(n) for n,_,_ in control]!=list(range(720)) or log.count("GAZE_CONTROL ")!=720:
         raise ValueError("Missing control rotation")
@@ -29,7 +29,22 @@ def observed(log, mode):
     return digest,rows,angles,previews
 
 
-def compare_feel(old, steady, natural, full, rigid, trail):
+def check_inspection(full, inspected):
+    scene,base,control,_=observed(full,"full")
+    other,actual,held,_=observed(inspected,"full",inspecting=True)
+    if scene!=other or held!=control or any(r[10]>45.1 for r in actual[470:485]) or any(
+            abs(r[10]-90.)>.01 for r in actual[:420]+actual[575:]):
+        raise ValueError("Missing held inspection or control mismatch")
+    travel=max(abs(r[j]-b[j]) for r,b in zip(actual,base) for j in (*range(7),8,9,14))
+    error=max(abs((r[7]-p[0])-(b[7]-p[0])*(r[10]/90.)**2)
+              for r,b,p in zip(actual,base,control))
+    low=min(r[7]-p[0] for r,p in zip(actual[470:485],control[470:485]))
+    if travel>.001 or error>.0001 or not -.601<low<-.25:
+        raise ValueError(f"Inspection mismatch {travel}, {error}, {low}")
+    return dict(movement_error=travel,pitch_error=error,landing_pitch=low)
+
+
+def compare_feel(old, steady, natural, full, rigid, trail, inspected=None):
     # Validate the same path but not a pre-088 limit on vertical travel.
     # The shipped touchdown already consumed extra lag during descent.
     reference,previous=read(old,"natural")
@@ -89,7 +104,7 @@ def compare_feel(old, steady, natural, full, rigid, trail):
             20.<shoulder["sprint_back_cm"]<36. and 0.<delta[505]<delta[490]
             and 2.<shoulder["turn_cm"]<19. and max(future)<.5):
         raise ValueError(f"Shoulder route {shoulder}")
-    return dict(island=digest,frames=720,movement_or_control_error=worst,contact=contact,
+    return dict(island=digest,inspection=check_inspection(full,inspected) if inspected else None,frames=720,movement_or_control_error=worst,contact=contact,
                 old_default=before,new_default=regular,full=high,shoulder=shoulder)
 
 

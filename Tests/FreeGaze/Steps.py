@@ -102,12 +102,11 @@ def tick(dt):
             assert abs(aim.roll)<.01
             if inspect and 420<=frame<575:
                 assert 44.99<=cam.get_fov_angle()<=90.01
-                if 470<=frame<500:
-                    assert cam.get_fov_angle()<45.1 and abs(aim.pitch-pitch)<.61
+                if 470<=frame<=484:
+                    assert cam.get_fov_angle()<45.1 and abs(aim.pitch-pitch)<.61, (
+                        frame,cam.get_fov_angle(),aim.pitch-pitch)
             else:
                 assert abs(cam.get_fov_angle()-90.)<.01
-            if inspect and frame in (420,502):
-                cmd("Input."+("+" if frame==420 else "-")+"key RightMouseButton")
             if mode=="trail" and frame in (644,650,656):
                 cmd("FreeGaze.Check trailAhead")
             assert math.isfinite(delta.length())
@@ -128,6 +127,10 @@ def tick(dt):
                        414:"-SpaceBar",484:"-W",486:"-LeftShift",535:"+D",610:"-D",
                        636:"+MouseX 5",662:"-MouseX"}[frame]
                 cmd("Input."+key[0]+"key "+key[1:])
+            # Removing a forced key flushes all pressed keys in the editor.
+            # Inspect throughout landing and release with the movement key.
+            if inspect and frame in (420,484):
+                cmd("Input."+("+" if frame==420 else "-")+"key RightMouseButton")
             if frame==670:
                 turn_start=aim.yaw
             if 670<=frame<=715:

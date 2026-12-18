@@ -2,7 +2,7 @@
 import math
 import unittest
 from TestSteps import example
-from FeelReport import observed, compare_feel
+from FeelReport import observed, compare_feel, check_inspection
 
 
 def generate(mode):
@@ -35,6 +35,23 @@ class TestFeel(unittest.TestCase):
             compare_feel(*logs[:-1],logs[-1].replace("TRAIL_AHEAD ","TRAIL_AHEAD 8",1))
         with self.assertRaises(ValueError):
             compare_feel(*logs[:3],logs[3].replace("CONTROL 2 -6","CONTROL 2 -5"),*logs[4:])
+
+    def test_inspection(self):
+        lines=generate("full").splitlines()
+        landing=lines[481].split()
+        landing[9]="-8.0"
+        lines[481]=" ".join(landing)
+        full="\n".join(lines)
+        for i in range(420,485):
+            values=list(map(float,lines[i+2].split()[2:]))
+            values[10]=45.
+            values[7]=-6.+(values[7]+6.)*.25
+            lines[i+2]=f"GAZE_STEP {i} "+" ".join(map(str,values))
+        held="\n".join(lines)
+        self.assertEqual(check_inspection(full,held)["landing_pitch"],-.5)
+        for wrong in (full,held.replace("STEP 490 0.0 ","STEP 490 1.0 "),held.replace("-6.5 ","-7.0 ")):
+            with self.assertRaises(ValueError):
+                check_inspection(full,wrong)
 
     def test_failures(self):
         text=generate("full")
