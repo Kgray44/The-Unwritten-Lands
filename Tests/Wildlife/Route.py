@@ -13,7 +13,7 @@ editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
 v = u.Vector
-limit = time.monotonic()+(155. if "-WildsPause" in args else 125.)
+limit = time.monotonic()+(155. if "-WildsPause" in args or "-WildsCoastFilm" in args else 125.)
 ended = False
 routine = None
 frame = 0
@@ -235,6 +235,22 @@ def walk(world, pawn, wild):
     if record:
         u.AudioMixerLibrary.start_recording_output(world,72.)
     yield from wait(52)
+    if "-WildsCoastFilm" in args:
+        # Keep a shore horizon for judging the turn direction. The player,
+        # the three original survey sites and all flight clocks stay live.
+        assert sites[0] and film
+        cove=min(sites[0],key=lambda q:abs(q.y))
+        eye=cove+v(-6850,0,-850)
+        see(eye,cove+v(2300,0,0),94)
+        yield from wait(20)
+        for i in range(72*24):
+            if i%4==0:
+                shot("coast")
+            yield
+        if record:
+            u.AudioMixerLibrary.stop_recording_output(world,u.AudioRecordingExportType.WAV_FILE,run,"")
+        u.log("WILDS_COAST done")
+        return
     if "-WildsReachFilm" in args:
         # A fixed review camera, watching real fish without guiding them.
         # The observer remains on the bank. Record six mesh extrema per
@@ -253,6 +269,8 @@ def walk(world, pawn, wild):
             if i%2==0:
                 shot("reach")
             yield
+        if record:
+            u.AudioMixerLibrary.stop_recording_output(world,u.AudioRecordingExportType.WAV_FILE,run,"")
         u.log("WILDS_REACH done")
         return
     shot("arrival")
