@@ -53,6 +53,8 @@ def compare(still, natural):
             any(not r[6] or math.hypot(r[3],r[4])>.01 for r in walk[636:])):
         raise ValueError("Expected one landing and stationary turns")
     contact=landings[0]
+    if walk[contact-1][5]>=-200. or walk[contact][2]>=walk[contact-1][2]:
+        raise ValueError("Missing downward velocity or descent")
     dx,dy,dz=zip(*[[a[j]-b[j] for j in (11,12,13)] for a,b in zip(walk,base)])
     side=spread(dy[202:335])
     rise=spread(dz[202:335])
