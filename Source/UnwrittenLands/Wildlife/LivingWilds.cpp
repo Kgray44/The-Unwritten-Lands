@@ -1,10 +1,12 @@
 #include "LivingWilds.h"
 #include "WildEcology.h"
+#include "../ExpeditionMode.h"
 #include "../Horizon.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
 #include "Sound/SoundBase.h"
@@ -13,15 +15,23 @@
 void UWildlifeWorld::OnWorldBeginPlay(UWorld& InWorld)
 {
     Super::OnWorldBeginPlay(InWorld);
-    if (!InWorld.IsGameWorld() || InWorld.GetNetMode()==NM_Client ||
-        !InWorld.GetMapName().EndsWith(TEXT("L_Windward")) ||
-        !FParse::Param(FCommandLine::Get(),TEXT("LivingWilds"))) return;
+    if (!InWorld.IsGameWorld() || IsRunningCommandlet()) return;
+    const TCHAR* Args=FCommandLine::Get();
+    const ENetMode Net=InWorld.GetNetMode();
+    const bool Isolated=FParse::Param(Args,TEXT("FiveFaces")) ||
+        FParse::Param(Args,TEXT("ExplorerCourse")) || FParse::Param(Args,TEXT("Embodiment"));
+    if (!Unwritten::Expedition::WildlifeHost(
+        UGameplayStatics::GetCurrentLevelName(&InWorld,true)==TEXT("L_Windward"),
+        Net!=NM_Client,Net==NM_Standalone || Net==NM_ListenServer,
+        !WITH_EDITOR && UE_BUILD_DEVELOPMENT,Isolated,
+        FParse::Param(Args,TEXT("LivingWilds")),FParse::Param(Args,TEXT("NoLivingWilds")))) return;
     InWorld.SpawnActor<ALivingWilds>();
 }
 
 TConstArrayView<FWildSubject> UWildlifeWorld::Subjects() const
 {
     if (Presented.IsEmpty() || !Source.IsValid() || !Source->Ready ||
+        !Unwritten::Expedition::HasHabitat(Source->Recipe.Version) ||
         Source->WorldId!=Presented[0].World) return {};
     return Presented;
 }
@@ -143,6 +153,16 @@ void ALivingWilds::Tick(float DeltaSeconds)
     if (!Clock || !Island || !Island->Ready || !Island->WorldId.IsValid())
     {
         if (Presentation) Release();
+        return;
+    }
+    if (!Unwritten::Expedition::HasHabitat(Island->Recipe.Version))
+    {
+        if (Presentation) Release();
+        if (HasAuthority() && Census.World.IsValid())
+        {
+            Census={};
+            ForceNetUpdate();
+        }
         return;
     }
     const double Now=Clock->GetServerWorldTimeSeconds();
