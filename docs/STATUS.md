@@ -1144,3 +1144,23 @@ For the broad bright patch compare 083-Native with -SurveyWakeGainOff on the sam
 Normal Win64 Development games launch both Free Gaze and Field Camera without flags. The stock rollback uses -StockCamera. Five Faces stays isolated. PIE remains opt-in. Keep the separate camera binding file with stock fallback and the ordinary quick photograph path. Draft #46 excluded.
 
 UE 5.9 editor build and 084-Camera DiscoveryRoute passed using explicit PIE switches. Two verified prints, both viewpoints and stow. Launcher fixture passed default, stock, showcase and failure cleanup. Require a flagless packaged Windward run with the local coordinator submitting its base and the Field Camera component begun before publishing. No claim of full optics, internet or physical device qualification.
+
+## 084 publication
+
+Latest, slot, verified and published receipts agree on 5af98cd07ab56e7fdf96dc9e150e4b454a6d35c4. The packaged game ran without camera switches on 84a44bd3 and logged GENESIS_DISCOVERY gaze=active field=ready on frame 2. Play.cmd, Play.ps1 and Stock Camera.cmd match the installed launcher files. Slots 081–084 retained.
+
+F084 compared both prints and grip distances against 080. Both clear the guides and character. Stow passed in the log. O084 identified a conflict when an older binding profile already uses a new camera key. The 084 importer can ignore the entire profile. Preserve the old file and resolve displaced actions on import in the next build.
+
+Confluence Survey.cpp --spacing measured each bank's fastest downstream speed. All 36 apparent changes of side had margins below one centimetre per second on both finer grids. The greatest on 1166 was about 0.9 millimetres per second. Keep the experimental fit offline.
+
+### 084 ordinary play
+
+Normal Play started slot 084 with no camera switches, digest 84a44bd3. The game recorded GENESIS_DISCOVERY gaze=active field=ready at frame 2 and FIELD_PRINT ok=1 size=2048x1280 throughVerificationMs=408.2 at frame 875. Save verification time includes asynchronous work. No player images copied or reviewed. Stow in packaged play and packaged rollback still need independent verification. The private automated walk deferred to the player's session.
+
+The review lease now distinguishes an unattended offscreen packaged test in a direct child of Tests under its own review process from a normal player launch. Any player lease or additional game still takes priority. Six lease tests and the launcher test passed.
+
+## 085 · Carry existing controls into the camera build
+
+When there is no Field Camera profile, keep inherited actions on their existing keys and move displaced camera actions to the keys left free. W=C and V=Q retain movement on C and view on Q, with W now equipping the camera. A camera-specific profile still wins. Original files stay intact. Duplicate physical keys and invalid collisions between old actions remain invalid.
+
+UE 5.9 Development editor built. Genesis.Discovery.ViewBindings passed stock inheritance, reload of expanded rows, invalid profiles and two simultaneous chains. DiscoveryRoute PIE passed the equipment swaps, restore defaults, both views, two verified 1628×1110 prints and stow. These are parser and session checks. A packaged restart with a private inherited profile still needs verification. Rollback to 084 or Stock Camera.cmd.
