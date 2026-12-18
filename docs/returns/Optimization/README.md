@@ -452,3 +452,7 @@ Optimization · `codex/optimization-plant-recurrence` through `29d1eda` on Core 
 ## After 086 · O11.2 and O11.11 sprint
 
 [Read-only grass bounds at camera reversals](O11-Sprint.md) · `dad7fe2` with Core `94f54cc` and survey guards `95b906a`. **PASS** for 507 current and 124 historical combined checks and the remaining installed-header syntax checks. The optional lens arm has no production hook. Live sprint and measured savings remain **NOT RUN**.
+
+## 087 · O11 prediction and residency
+
+[The sprint replay](O11-Sprint.md#o113-and-o119--test-predictions-against-observed-arrivals) at `ff0676b` scores bounded requests against populated arrivals. **FAIL** for fewer starts with prediction on the synthetic route. Keep it disabled. `2ff59aa` also separates 086 and 087 waterline controls from older captures. **PASS** for 515 current and 124 historical combined checks. Live collection, cost and equivalence remain **NOT RUN**.

@@ -24,3 +24,37 @@ Counts are pairs of batches and instances accumulated over observations. `potent
 - **FAIL → PASS** · The additional partial wake control in `94f54cc` tripped the survey guard. Only three hunk offsets changed in the generated phase trial. `95b906a` recognizes the reviewed input tuple and excludes disabled and partial wake trials from signed leg phase evidence. Six current plant and controls tests passed. The historical 075 harness keeps its original input.
 - **PASS** · Combined source tree `5cd472c` with [#51](https://github.com/Kgray44/The-Unwritten-Lands/pull/51) `9ad23da`, [#50](https://github.com/Kgray44/The-Unwritten-Lands/pull/50) `4e84ed2` and [#43](https://github.com/Kgray44/The-Unwritten-Lands/pull/43) `9f2fef9` passed 507 current and 124 historical tests and five two-view budget simulations.
 - **NOT RUN** · Actual sprint, live projection counts, game-thread overhead, visual parity, savings, network or packaged qualification. Other editor activity excludes a new profiling lease. No change to gameplay, registration, world generation, simulation, replication, assets or saves. Core keeps integration and packaging. Omit the script for rollback. Measure the census and projection arms before attempting a change to tile scheduling.
+
+## O11.3 and O11.9 · Test predictions against observed arrivals
+
+The optional third arm at `ff0676b` adds `-TurnTrack` alongside `-TurnLens`. Verify the released receipt with both `--lens --track`. Use this arm for scheduling analysis only. It adds bookkeeping and is unsuitable as a control for the cost of the first two arms. [TurnForecast](../../../Tools/Performance/Perception/TurnForecast.py) runs outside Unreal and observes a fixed trace. Nothing is prefetched in the game.
+
+Record one local eye XY in cm, heading and sorted populated-key changes per tick. Reject nonidentity actor rotation or scale, replaced batches, more than four additions after spawn and out-of-domain keys. The script caps encoded rows at 192 KiB before chunk framing and emits them only after observing released controls. The receiver checks the digest against RESULT, validates exact tick order and replays the population, reversal and return counts before scoring. Report only aggregates. The digest detects mixed or damaged chunks. It cannot certify an untrusted producer.
+
+Run the existing [meadow forecast](O11-Meadow.md) with its 600 ms horizon, eight speculative slots, 24 retained slots and a 6.5 s retention window. Invalidate forecasts on requested and observed cuts. The queue of planned additions and bare tiles is unavailable. Model that queue as empty. Each deadline is the first observed populated component after absence. Same-tick order is unknown. Retirements use a deterministic XY order. An elapsed preparation assumption and matching key cannot establish equivalent payloads, registration, GPU readiness, frame cost or savings.
+
+### Synthetic stress case
+
+[The fixture](../../../Tools/Performance/Perception/TestTurnForecast.py) uses 760 cm/s constant-speed legs, a 325 cm trailing eye, a two-tick camera lag and 10 Hz modeled tile work sampled at 60 Hz. Each key is treated as populated. The stock model starts 168 additions after spawn, retires 154, sees 112 returns and peaks at 64 keys. The same trace feeds every alternative. Starts count speculative requests plus synchronous fallbacks. A cancelled speculative start still counts.
+
+| Model | Assumed delay | Issued | Forecast hits | Late | Retained hits | Fallbacks | Starts |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Retain only | all | 0 | 0 | 0 | 36 | 132 | 132 |
+| Predict | 50 ms | 274 | 138 | 16 | 0 | 30 | 304 |
+| Predict | 200 ms | 274 | 32 | 122 | 0 | 136 | 410 |
+| Predict | 400 ms | 274 | 25 | 129 | 0 | 143 | 417 |
+| Both | 50 ms | 252 | 112 | 16 | 36 | 20 | 272 |
+| Both | 200 ms | 252 | 23 | 105 | 36 | 109 | 361 |
+| Both | 400 ms | 252 | 19 | 109 | 36 | 113 | 365 |
+
+**FAIL** for fewer total starts with speculative work under every tested assumption. Even at 50 ms the combined policy issues 140 forecasts that do not become timely hits. Retention alone merits investigation. It reaches an illustrative 1.5 MiB at 64 KiB per entry. The combined model reaches 2 MiB. Both omit real queue ownership, cache copies, references and render resources. Do not activate either policy. First collect actual returns, verify pre-submission equality and bound the additional memory and lifetime cost.
+
+### Archived waterline evidence
+
+Core `0bbe7ac` introduced per-boot foam strength. `d227a59` binds this authoring source to the correct survey. A newer 087 Wade log had the same camera schedule and settlements as 083 Native, so the earlier column reader accepted both. At `e4a05ae` and `2ff59aa`, pass `--waterline` to [ColumnReplay](../../../Tools/Performance/Perception/ColumnReplay.py) for closed 086 Rim, 086 Edge and 087 Wade only. Check both 13-record builds, the clock and the exact shared history of 2,715 rim records. These identify the geometry experiment as a group. Maintain separate log, build and material provenance within it.
+
+**PASS** for the seven private logs tested under both reader settings. 082 Windward and 083 Native passed only without the flag. The three waterline controls passed only with it. Neither 086 Contact nor 087 Partial passed either setting. The five controls agreed on every recorded key and population per settlement and all 14 calibrated views. All had 81 populated arrivals and 23 inferred removals. For the first high pose, the last of 19 arrivals occurred at simulation tick 332 on both 086 controls and 344 on 087 Wade and the two early controls. The 12-tick spread exceeds the six-tick [hindsight result](O11-083.md#hindsight-experiment). No causal performance conclusion follows across revisions.
+
+**FAIL → PASS** · Seven checks initially failed in the four-draft rehearsal. The shared record decoder extracted by #50 had no access to the run identity. Moving the check to the reader before decoding fixed all seven. Tree `7c81441` combines `2ff59aa` on Core `0bbe7ac` with the three drafts listed above. It passed 515 current tests in 86 modules, 124 historical tests and five shared-budget simulations. The separate sprint run passed 24 focused tests. The later Core `f4088ce` v7 package smoke change was outside this source check.
+
+**NOT RUN** for the live three-arm comparison, final renderer readiness, placement cost saved, native memory, visual comparison in motion, server or client qualification and packaged acceptance. The profiling lease remains busy. No opt-in forecast job or retention cache runs in production. Withdraw the extra recording with omission of `-TurnTrack`.
