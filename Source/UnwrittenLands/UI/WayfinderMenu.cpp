@@ -192,6 +192,10 @@ void SWayfinderMenu::BuildPage()
             : Solo && !HasSave ? FString::Printf(TEXT("Press %s on dry ground to save your first waymark."),*Session->PC->KeyLabel(EKeys::K))
             : Solo ? TEXT("Save a waymark before leaving to remember this spot.")
             : TEXT("The world keeps moving. Waymarks are available in solo play.");
+        if (Ready && !Showcase && Session->FrontDoor &&
+            AHorizonController::Bindings().ContainsByPredicate([](const FExplorerKey& Key){return Key.Original==EKeys::E;}))
+            Rows[0].Hint=FString::Printf(TEXT("Once ashore, press %s for Field actions or %s for your field guide."),
+                *Session->PC->KeyLabel(EKeys::E),*Session->PC->KeyLabel(EKeys::H));
         break;
     }
     case EFieldPage::Journal:

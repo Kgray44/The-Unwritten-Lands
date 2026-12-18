@@ -202,9 +202,10 @@ void SWayfinderMenu::Compose()
                     [ SNew(STextBlock).Font(Type("Regular",19)).ColorAndOpacity(Brass)
                         .Text(FText::FromString(Direction > 0 ? TEXT("›") : TEXT("‹"))) ] ];
         };
-        Book->AddSlot().AutoHeight()
+        const bool Section=Page==EFieldPage::Settings && (I==3 || I==7);
+        Book->AddSlot().AutoHeight().Padding(0,Section ? 12.f : 0.f,0,0)
         [
-            SNew(SBox).HeightOverride(47)
+            SNew(SBox).HeightOverride(Page==EFieldPage::Settings ? 44.f : 47.f)
             [
                 SNew(SButton).IsFocusable(false).ButtonStyle(&Flat).ContentPadding(0)
                 .HAlign(HAlign_Fill).VAlign(VAlign_Fill).Visibility(Row.Execute ? EVisibility::Visible : EVisibility::HitTestInvisible)

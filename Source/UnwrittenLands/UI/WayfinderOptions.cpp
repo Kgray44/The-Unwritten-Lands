@@ -30,6 +30,9 @@ void SWayfinderMenu::OptionsPage()
         };
         const int32 Volume = Session->Preferences->Options.Master;
         Add(TEXT("Audio"), [Open]{ Open(EFieldPage::Audio); }, Volume < 0 ? TEXT("Game mix") : FString::Printf(TEXT("%d%%"),Volume));
+        if (Game) Rows.Last().Hint=Session->PC->GetWorld()->GetAudioDevice()
+            ? TEXT("Balance wind, surf, rainfall and footsteps against the master volume.")
+            : TEXT("No audio device is available for this session.");
         if (Device)
         {
             Add(TEXT("Graphics"), [this]{
@@ -37,7 +40,11 @@ void SWayfinderMenu::OptionsPage()
                 QualityPage = 0;
                 Show(EFieldPage::Graphics);
             }, TEXT("Scene & detail"));
-            Add(TEXT("Display"), [this]{ ReadVideo(); Show(EFieldPage::Display); }, TEXT("Screen & frame rate"));
+            Rows.Last().Hint=TEXT("Tune shadows, reflections and foliage. Scene presets keep your texture and display settings.");
+            const float Cap=GEngine->GetGameUserSettings()->GetFrameRateLimit();
+            Add(TEXT("Display"), [this]{ ReadVideo(); Show(EFieldPage::Display); },
+                Cap>0.f ? FString::Printf(TEXT("%.0f fps cap"),Cap) : FString(TEXT("No frame cap")));
+            Rows.Last().Hint=TEXT("Choose a window mode, resolution and frame limit. Screen changes revert after 15 seconds unless confirmed.");
         }
         else
         {
@@ -46,15 +53,26 @@ void SWayfinderMenu::OptionsPage()
         }
         Add(TEXT("Camera"), [Open]{ Open(EFieldPage::Camera); },
             Session->PC->LocalWalkState().bFirstPerson ? TEXT("First person") : TEXT("Third person"));
+        Rows.Last().Hint=FWayfinderOptions::GazeTrial()
+            ? TEXT("Adjust perspective, walking motion, breathing and the way your camera follows you.")
+            : TEXT("Choose a perspective and adjust the field of view, distance, blur and exposure.");
         Add(TEXT("Look sensitivity"), [Open]{ Open(EFieldPage::Look); }, TEXT("Mouse & controller"));
+        Rows.Last().Hint=TEXT("Set mouse and right stick speed independently, invert either axis or filter small stick movements.");
         Add(TEXT("Keybinds"), [this]{ BindingGroup.Reset(); BindingNote.Reset(); Show(EFieldPage::Controls); },
             FString::Printf(TEXT("%d actions"),AHorizonController::Bindings().Num()));
+        Rows.Last().Hint=TEXT("Reassign keyboard and mouse controls. F10 and controller Menu always reopen the field book.");
         Add(TEXT("Interface"), [Open]{ Open(EFieldPage::Interface); }, TEXT("Accessibility"));
+        Rows.Last().Hint=TEXT("Adjust text size, contrast, motion and how much you see while exploring.");
 #if !UE_BUILD_SHIPPING
         Add(TEXT("Developer"), [this]{ Show(EFieldPage::Developer); }, TEXT("Temporary"));
+        Rows.Last().Hint=TEXT("Inspect live values and performance. The host can also change the weather and water limits.");
 #endif
         Add(TEXT("Back"), [this]{ Back(); });
-        if (!Applied.IsEmpty()) { Detail=MoveTemp(Applied); Applied.Reset(); }
+        if (!Applied.IsEmpty())
+        {
+            if (Rows.IsValidIndex(Category)) Rows[Category].Hint=MoveTemp(Applied);
+            Applied.Reset();
+        }
         return;
     }
     if (Page == EFieldPage::Controls)
