@@ -58,7 +58,7 @@ template<class Water>
 inline int SwimReach(int direction,Water wet)
 {
     int edge=59;
-    for (int i=1;i<=10;++i)
+    for (int i=1;i<=25;++i)
     {
         const int x=direction*(59+24*i);
         if (!wet(x,0) || !wet(x,-36) || !wet(x,36)) break;
@@ -76,7 +76,9 @@ inline Drift Swim(uint32_t key,int index,double now,double up,double down)
 {
     const uint32_t id=Member(key,index);
     const double seed=Unit(id);
-    const double period=8.6+2.3*seed;
+    // Long, deep reaches allow longer journeys, not faster fish. Retain
+    // a short clock for pools, and pay for distance on open runs.
+    const double period=8.6+2.3*seed+.005*std::max(0.,up+down-530.);
     const double clock=now/period+9.*seed;
     const auto n=int64_t(std::floor(clock));
     const double t=clock-double(n);
@@ -92,8 +94,11 @@ inline Drift Swim(uint32_t key,int index,double now,double up,double down)
         return (toward ? down : -up)*(.06+.92*r);
     };
     const double from=stop(n),to=stop(n+1);
-    const double wake=.04+.3*PathUnit(id,n,251u);
-    const double settle=.8+.18*PathUnit(id,n,773u);
+    // Cubic easing peaks at 1.5 times mean speed. Start earlier and
+    // settle later for long crossings. Keep time to face the current.
+    const double transit=1.5*std::abs(to-from)/(180.*period);
+    const double wake=std::min(.04+.3*PathUnit(id,n,251u),.5*(1.-transit));
+    const double settle=std::max(.8+.18*PathUnit(id,n,773u),wake+transit);
     const double run=Ramp(wake,settle,t);
     const double turn=Ramp(10.,48.,to-from)*( Ramp(wake-.04,wake+.13,t)*(1.-Ramp(settle-.16,settle,t)));
     return {Coast::Mix(from,to,run)+2.*std::sin(1.68*now+seed*17.),

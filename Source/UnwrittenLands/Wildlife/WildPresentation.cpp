@@ -155,6 +155,22 @@ void ALivingWilds::Draw(double Now)
             Interest+=S.Forward*Lead.Along+FVector(-S.Forward.Y,S.Forward.X,0.)*Lead.Across;
         }
         for (const auto& Ear:Ears) Distance=FMath::Min(Distance,FVector::Distance(Ear,Interest)*.01);
+        // A feeding site can lie beyond the draw boundary even while a
+        // shoal member swims toward the observer. Use the nearest live
+        // horizontal position for fade and cadence. No extra water probes.
+        if (Type==Trout && Distance<=Info.DrawRange+.01*ReachCm[Trout])
+        {
+            const FVector Right(-S.Forward.Y,S.Forward.X,0.);
+            const double Startle=S.Alarm(Now)*S.Refuge;
+            Distance=1.e10;
+            for (int Fish=0;Fish<Info.Group;++Fish)
+            {
+                const auto Trip=Swim(S.Key,Fish,Now,S.UpstreamCm,S.DownstreamCm);
+                const FVector AtFish=S.Origin+S.Forward*(Trip.Along+Startle)+Right*Trip.Across;
+                for (const auto& Ear:Ears)
+                    Distance=FMath::Min(Distance,FVector::Distance(Ear,AtFish)*.01);
+            }
+        }
         const double Margin=Type==Gull ? 35. : .01*ReachCm[Type];
         const bool Audible=Info.HearRange>0. && Distance<Info.HearRange+Margin &&
             GetWorld()->AllowAudioPlayback() && Island->Ambience>0.f;

@@ -14,7 +14,7 @@ struct Encounter
 
 // Shared by the interest query and the authoritative sensing pass. Bounds
 // include wind drift, path extent and animal dimensions in centimetres.
-constexpr double ReachCm[]={10800.,1700.,600.,600.,320.,350.};
+constexpr double ReachCm[]={10800.,1700.,600.,600.,700.,350.};
 static_assert(std::size(ReachCm)==Rabbit+1);
 
 inline double AlertDistance(Species type,double speed,bool wary)
