@@ -96,6 +96,21 @@ def walk(world, pawn, wild):
         z = land.sample_environment(p).floor_z
         pawn.set_actor_location(v(p.x,p.y,z+113.),False,True)
 
+    def compare(label):
+        # Toggle only this actor's presentation for a local plate. The same
+        # camera remains fixed. World time and vegetation keep moving.
+        eye = mgr.get_camera_location()
+        before = wild.review_census()
+        wild.set_actor_hidden_in_game(True)
+        yield from wait(7)
+        shot(label+"-hidden")
+        wild.set_actor_hidden_in_game(False)
+        yield from wait(7)
+        assert (eye-mgr.get_camera_location()).length()<2.
+        assert before == wild.review_census(), "membership or alert changed during plate"
+        shot(label+"-visible")
+        yield
+
     record = "-DeterministicAudio" in args
     if record:
         u.AudioMixerLibrary.start_recording_output(world,26.)
@@ -129,6 +144,8 @@ def walk(world, pawn, wild):
         eye, aim = p+v(-32,44,138),p+v(0,0,10)
         stand(p+v(380,0,0))
         yield from inspect("pool-before",eye,aim,45,5)
+        if film:
+            yield from compare("pool")
         stand(p+v(0,-172,0))
         yield from wait(7)
         for _ in range(15 if film else 3):
@@ -158,6 +175,8 @@ def walk(world, pawn, wild):
         p = sites[0][0]
         eye=p+v(-4350,0,-855)
         yield from inspect("gull",eye,p,62,48 if film else 6)
+        if film:
+            yield from compare("gull")
     if record:
         u.AudioMixerLibrary.stop_recording_output(world,u.AudioRecordingExportType.WAV_FILE,
                                                    "Wilds"+str(int(time.time())),"")
