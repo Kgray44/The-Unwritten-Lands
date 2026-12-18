@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
@@ -12,6 +13,20 @@
 
 namespace Wayfinder
 {
+// Slate retains the style pointer. Keep the same handle width when
+// hovering so that pressing and dragging use identical coordinates.
+static const FSliderStyle& BookSlider()
+{
+    static const FSliderStyle Slider=[]{
+        FSliderStyle Result=FCoreStyle::Get().GetWidgetStyle<FSliderStyle>("Slider");
+        const FSlateRoundedBoxBrush Thumb(FLinearColor::White,FVector2D(14.,14.));
+        const FSlateRoundedBoxBrush Hover(FLinearColor::White,FVector2D(14.,19.));
+        Result.SetNormalThumbImage(Thumb).SetHoveredThumbImage(Hover);
+        return Result;
+    }();
+    return Slider;
+}
+
 FSlateFontInfo Type(FName Face, int32 Points, int32 Tracking = 0)
 {
     auto Font = FCoreStyle::GetDefaultFontStyle(Face, Points);
@@ -337,19 +352,20 @@ void SWayfinderMenu::ComposeSettings()
     // Stable, named destinations. Rebuilds may happen between press and
     // release, so an old button must never act on a new row at that index.
     auto Link=[&](const FString& Label,bool Selected,TFunction<void()> Go,bool Small=false){
+        const auto Tile=SNew(SBorder).BorderImage(White).BorderBackgroundColor(Selected ? Tint : FLinearColor::Transparent)
+            .Padding(FMargin(Small ? 4.f : 16.f,0)).VAlign(VAlign_Center)
+            .HAlign(Small ? HAlign_Center : HAlign_Left)
+            [ SNew(STextBlock).Text(FText::FromString(Label)).Font(Type(Selected ? "Bold" : "Regular",Small ? 13 : 16))
+                .ColorAndOpacity(Selected ? Brass : Ivory) ];
         return SNew(SButton).IsFocusable(false).ButtonStyle(&Flat).ContentPadding(0)
             .HAlign(HAlign_Fill).VAlign(VAlign_Fill)
+            .OnHovered_Lambda([Tile,Selected,Tint]{ if (!Selected) Tile->SetBorderBackgroundColor(Tint); })
+            .OnUnhovered_Lambda([Tile,Selected]{ if (!Selected) Tile->SetBorderBackgroundColor(FLinearColor::Transparent); })
             .OnClicked_Lambda([this,Version,Go]{
                 if (Version==Generation) Go();
                 return FReply::Handled();
             })
-            [
-                SNew(SBorder).BorderImage(White).BorderBackgroundColor(Selected ? Tint : FLinearColor::Transparent)
-                .Padding(FMargin(Small ? 4.f : 16.f,0)).VAlign(VAlign_Center)
-                .HAlign(Small ? HAlign_Center : HAlign_Left)
-                [ SNew(STextBlock).Text(FText::FromString(Label)).Font(Type(Selected ? "Bold" : "Regular",Small ? 13 : 16))
-                    .ColorAndOpacity(Selected ? Brass : Ivory) ]
-            ];
+            [ Tile ];
     };
     auto Item=[&](int32 I,bool Side=false,bool Command=false)->TSharedRef<SWidget>{
         const auto& Row=Rows[I];
@@ -382,20 +398,37 @@ void SWayfinderMenu::ComposeSettings()
         TSharedRef<SWidget> Track=SNullWidget::NullWidget;
         if (Slider)
         {
-            Track=SNew(SBox).WidthOverride(168)
-                [ SNew(SSlider).IsFocusable(false).SliderHandleColor(Brass).SliderBarColor(Muted)
+            // The stock dark slider track disappeared against the sea, in
+            // particular in high contrast. Draw the value up to the thumb.
+            const auto Pixels=[Min=Row.MinPercent,Max=Row.MaxPercent](int32 V){
+                return 154.f*FMath::Clamp(float(V-Min)/float(Max-Min),0.f,1.f);
+            };
+            const int32 Initial=*Row.Percent<0 ? 100 : *Row.Percent;
+            const auto Fill=SNew(SBox).WidthOverride(Pixels(Initial)).HeightOverride(4)
+                [ SNew(SBorder).Padding(0).BorderImage(White).BorderBackgroundColor(Brass) ];
+            Track=SNew(SBox).WidthOverride(168).HeightOverride(32)
+            [ SNew(SOverlay)
+                + SOverlay::Slot().Padding(7,0).VAlign(VAlign_Center)
+                [ SNew(SBox).HeightOverride(4).Visibility(EVisibility::HitTestInvisible)
+                    [ SNew(SBorder).Padding(0).BorderImage(White).BorderBackgroundColor(Muted.CopyWithNewOpacity(Options.HighContrast ? .46f : .32f)) ] ]
+                + SOverlay::Slot().Padding(7,0).HAlign(HAlign_Left).VAlign(VAlign_Center)
+                [ Fill ]
+                + SOverlay::Slot()
+                [ SNew(SSlider).Style(&BookSlider()).IsFocusable(false).IndentHandle(false)
+                    .SliderHandleColor(Options.HighContrast ? Ivory : Brass).SliderBarColor(FLinearColor::Transparent)
                     .MinValue(Row.MinPercent).MaxValue(Row.MaxPercent).StepSize(5.f).MouseUsesStep(true)
-                    .Value(*Row.Percent<0 ? 100.f : float(*Row.Percent))
+                    .Value(float(Initial))
                     .OnMouseCaptureBegin_Lambda([this,I,Version]{ if (Version==Generation) FocusRow(I); })
-                    .OnValueChanged_Lambda([this,I,Version,ValueLabel](float Position){
+                    .OnValueChanged_Lambda([this,I,Version,ValueLabel,Pixels,Fill](float Position){
                         if (Version!=Generation || !Rows.IsValidIndex(I)) return;
                         auto& Current=Rows[I];
                         const int32 V=FMath::Clamp(FMath::RoundToInt(Position/5.f)*5,Current.MinPercent,Current.MaxPercent);
                         *Current.Percent=V;
                         Current.Value=FString::Printf(TEXT("%d%%"),V);
+                        Fill->SetWidthOverride(Pixels(V));
                         ValueLabel->SetText(FText::FromString(Current.Value));
                         if (ChangeStatus) ChangeStatus->SetText(HasChanges() ? FText::FromString(TEXT("Unapplied changes")) : FText::GetEmpty());
-                    }) ];
+                    }) ] ];
         }
         return SNew(SBox).HeightOverride(RowHeight)
         [
@@ -421,7 +454,8 @@ void SWayfinderMenu::ComposeSettings()
                         [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
                             .HAlign(Command ? HAlign_Center : HAlign_Left)
                             [ SAssignNew(Names[I],STextBlock).Font(Type(Primary ? "Bold" : "Regular",16))
-                                .Text(FText::FromString(Row.Label)).ColorAndOpacity(Enabled ? Ivory : Muted) ] ]
+                                .Text(FText::FromString(Side && Row.Label==TEXT("Back") ? FString(TEXT("Back to menu")) : Row.Label))
+                                .ColorAndOpacity(Enabled ? Ivory : Muted) ] ]
                         + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8,0)[ Track ]
                         + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Arrow(-1) ]
                         + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
@@ -444,12 +478,12 @@ void SWayfinderMenu::ComposeSettings()
     Rail->AddSlot().AutoHeight()[ Rule() ];
     Rail->AddSlot().AutoHeight().Padding(0,10,0,0)
     [ SNew(SBox).HeightOverride(RowHeight)
-        [ Link(TEXT("Quick settings"),Overview,[this]{ if (Page==EFieldPage::Settings) FocusRow(Sections.Num()); else SwitchSection(INDEX_NONE); }) ] ];
+        [ Link(TEXT("Overview"),Overview,[this]{ if (Page==EFieldPage::Settings) FocusRow(Sections.Num()); else SwitchSection(INDEX_NONE); }) ] ];
     for (int32 I=0; I<Count; ++I)
     {
         if (I==0 || I==3 || I==7)
             Rail->AddSlot().AutoHeight().Padding(14,Options.Scale>=130 ? 9.f : 17.f,0,5)
-            [ Caption(I==0 ? TEXT("SOUND & PICTURE") : I==3 ? TEXT("PLAY & ACCESS") : TEXT("DEVELOPMENT")) ];
+            [ Caption(I==0 ? TEXT("SOUND & PICTURE") : I==3 ? TEXT("PLAY & ACCESS") : TEXT("TOOLS")) ];
         if (Overview) Rail->AddSlot().AutoHeight()[ Item(I,true) ];
         else
         {
@@ -539,7 +573,9 @@ void SWayfinderMenu::ComposeSettings()
                     + SVerticalBox::Slot().AutoHeight()[ SNew(SBox).MinDesiredHeight(676.f/Scale)[ Spread ] ]
                     + SVerticalBox::Slot().AutoHeight().Padding(0,24,0,0)
                     [ SNew(STextBlock).Font(Type("Regular",12)).ColorAndOpacity(Muted)
-                        .Text(FText::FromString(CameraTabs
+                        .Text(FText::FromString(Overview
+                            ? TEXT("→   Enter controls       ← →   Adjust       PgUp / PgDn   Category       Enter / A   Select       Esc / B   Back")
+                            : CameraTabs
                             ? TEXT("PgUp / PgDn   Category        [  ]   Camera tab        ← →   Adjust        Enter / A   Select        Esc / B   Back")
                             : TEXT("PgUp / PgDn   or   LB / RB   Category        ↑ ↓   Move        ← →   Adjust        Enter / A   Select        Esc / B   Back"))) ] ] ]
         ]

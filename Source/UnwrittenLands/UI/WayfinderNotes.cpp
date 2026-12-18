@@ -75,6 +75,7 @@ void SWayfinderMenu::Notes()
         Detail = NoteError.IsEmpty() ? TEXT("Up to 180 characters. Enter finishes typing. Saving adds a new entry.") : NoteError;
         Add(TEXT("Edit text"), [this]{
             FSlateApplication::Get().SetKeyboardFocus(Editor, EFocusCause::SetDirectly);
+            if (Editor && !DraftNote.IsEmpty()) Editor->GoTo(ETextLocation::EndOfDocument);
         });
         Add(TEXT("Save entry"), [this]{ SaveNote(); });
         Add(TEXT("Cancel"), [this]{ Back(); });
