@@ -1,5 +1,6 @@
 #if WITH_EDITOR
 #include "../FreeGazeCamera.h"
+#include "../../Horizon.h"
 #include "../GazeProjection.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
@@ -35,6 +36,24 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
     Spec.SensorMm = 36.f;
     Spec.ExposureEV = 1.f;
     Spec.Kelvin = 5600.f;
+    if (Step.StartsWith(TEXT("crown")))
+    {
+        // Only in the private fixture. Drive the same camera property as
+        // ordinary play without changing the defaults or stored profile.
+        auto* PC=Cast<AHorizonController>(Pawn.GetController());
+        if (!PC || Pawn.GetWorld()->GetNetMode()!=NM_Standalone ||
+            !FParse::Param(FCommandLine::Get(),TEXT("GazeSteps")) ||
+            !FParse::Param(FCommandLine::Get(),TEXT("GazeCrown"))) return false;
+        for (const int32 Length : {325,270,225,190,150})
+        {
+            if (Step==FString::Printf(TEXT("crown%d"),Length))
+            {
+                PC->FollowDistance=float(Length);
+                return true;
+            }
+        }
+        return false;
+    }
     if (Step==TEXT("trailAhead"))
     {
         FGazeIntent Intent;
