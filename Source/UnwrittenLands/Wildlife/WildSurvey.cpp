@@ -79,13 +79,21 @@ void ALivingWilds::Survey(double Now)
     {
         const FVector Center=Map.GetLocation()+FVector(0.,0.,900.);
         TArray<int32> Rocks=Stones->GetInstancesOverlappingSphere(Center,10500.f,true);
-        Rocks.Sort();
-        int Perches=0;
+        TArray<FVector> Candidates;
         for (int32 Index:Rocks)
         {
             FTransform Rock;
-            if (!Stones->GetInstanceTransform(Index,Rock,true)) continue;
-            FVector P=Rock.GetLocation();
+            if (Stones->GetInstanceTransform(Index,Rock,true)) Candidates.Add(Rock.GetLocation());
+        }
+        Candidates.Sort([Center](const FVector& A,const FVector& B)
+        {
+            const auto DA=FVector::DistSquared2D(A,Center),DB=FVector::DistSquared2D(B,Center);
+            return DA!=DB ? DA<DB : A.X!=B.X ? A.X<B.X : A.Y<B.Y;
+        });
+        int Perches=0,Checked=0;
+        for (FVector P:Candidates)
+        {
+            if (++Checked>96) break;
             if (Local(P).Z<3. || !Separated(Thrush,P,1550.)) continue;
             const auto Near=Trees->GetInstancesOverlappingSphere(P,850.f,true);
             if (Near.IsEmpty()) continue;
@@ -146,7 +154,8 @@ void ALivingWilds::Survey(double Now)
             { Safe=false; break; }
             Prior=Step;
         }
-        if (Safe)
+        const auto Cover=Habitat(Prior);
+        if (Safe && Cover.Shelter+Cover.Grass>=C.Shelter+C.Grass-.025)
         {
             Add(Rabbit,P,D,C.Shelter);
             ++Rabbits;
@@ -191,15 +200,22 @@ void ALivingWilds::Survey(double Now)
             C.Current=Pool.DepthMeanEstimateMps->Size();
             if (Fitness(Trout,C)<.075) continue;
             bool Fits=true;
-            for (double Along:{-57.,0.,57.})
+            double BestDepth=0.,Retreat=0.;
+            for (double Along:{-59.,0.,59.})
             for (double Across:{-32.,0.,32.})
             {
                 const auto Edge=Water(P+Along*D+Across*Right);
-                if (Edge.Body!=EBody::Channel || Edge.DepthM<.109) Fits=false;
+                if (Edge.Body!=EBody::Channel || Edge.DepthM<.115) Fits=false;
+                if (Across==0. && Along!=0. && Edge.DepthM>BestDepth)
+                {
+                    BestDepth=Edge.DepthM;
+                    Retreat=Along>0. ? 14. : -14.;
+                }
             }
             if (!Fits) continue;
             P.Z=Pool.BedM*100.;
             Add(Trout,P,D,0.);
+            Census.Sites.Last().Refuge=float(Retreat);
             ++Shoals;
             break;
         }

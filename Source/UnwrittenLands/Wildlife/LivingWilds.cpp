@@ -75,6 +75,31 @@ double FWildSite::Alarm(double Time) const
     return Wilds::Alarm{AlarmEpoch,Initial,bAlarm?1.:0.}.At(Time);
 }
 
+#if WITH_EDITOR
+TArray<FVector> ALivingWilds::ReviewSites(int32 Kind) const
+{
+    TArray<FVector> Result;
+    if (!FParse::Param(FCommandLine::Get(),TEXT("WildsAudit")) ||
+        !FParse::Param(FCommandLine::Get(),TEXT("unattended")) ||
+        !Island || !Island->Ready || !Census.World.IsValid() || Census.World!=Island->WorldId) return Result;
+    for (const auto& S:Census.Sites)
+        if (S.Kind==Kind) Result.Add(S.Origin);
+    return Result;
+}
+int64 ALivingWilds::ReviewCensus() const
+{
+    if (ReviewSites(int32(Wilds::Gull)).IsEmpty()) return -1;
+    uint32 Hash=GetTypeHash(Census.World)^Census.Terrain;
+    for (const auto& S:Census.Sites)
+    {
+        Hash=Coast::Scramble(Hash^S.Key^GetTypeHash(S.AlarmEpoch)^uint32(S.bAlarm));
+        for (int I=0;I<Wilds::Catalogue[S.Kind].Group;++I)
+            Hash=Coast::Scramble(Hash^Wilds::Member(S.Key,I));
+    }
+    return Hash;
+}
+#endif
+
 void ALivingWilds::Sense(double Now)
 {
     // No camera or audio listener here. A listen server considers remote pawns too.
@@ -91,6 +116,7 @@ void ALivingWilds::Sense(double Now)
                    FVector::DistSquared2D(P,Site.Origin)<Radius*Radius;
         });
         if (Near==Site.bAlarm) continue;
+        Site.Turn=float(Wilds::ReturnTurn(Now,Site.AlarmEpoch,Site.Turn,Site.bAlarm));
         Site.Initial=float(Site.Alarm(Now));
         Site.AlarmEpoch=Now;
         Site.bAlarm=Near;

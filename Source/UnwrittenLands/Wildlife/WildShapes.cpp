@@ -40,7 +40,7 @@ void Skin::Blade(FVector Base,FVector Tip,FVector HalfWidth,FColor Root,FColor E
         const int K=P.Num();
         Vertex(M-W,Up,I==2?Edge:Root);
         Vertex(M+W,Up,I==2?Edge:Root);
-        if (I) Quad(K-2,K-1,K+1,K);
+        if (I) Quad(K-2,K,K+1,K-1);
     }
 }
 

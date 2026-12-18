@@ -105,6 +105,13 @@ struct Alarm
     }
 };
 
+inline double ReturnTurn(double time,double epoch,double start,bool scared)
+{
+    const double elapsed=time-epoch;
+    if (scared) return start*(1.-Ramp(0.,.26,elapsed));
+    return Coast::Mix(start,1.,Ramp(0.,.41,elapsed))*(1.-Ramp(4.19,4.6,elapsed));
+}
+
 // Normalized paw phases (LF RF LH RH) and contact fractions. IK targets
 // use the local surface gradient, not a character movement capsule.
 struct Stride

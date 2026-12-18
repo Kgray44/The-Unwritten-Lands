@@ -47,6 +47,8 @@ struct FWildSite
     UPROPERTY() float Shelter=0;
     UPROPERTY() double AlarmEpoch=-60.;
     UPROPERTY() float Initial=0.f;
+    UPROPERTY() float Turn=0.f;
+    UPROPERTY() float Refuge=0.f;
     UPROPERTY() bool bAlarm=false;
     double Alarm(double Time) const;
 };
@@ -70,6 +72,13 @@ class ALivingWilds : public AActor
     GENERATED_BODY()
 public:
     ALivingWilds();
+#if WITH_EDITOR
+    // Private unattended review only. Shipping observations use the local view.
+    UFUNCTION(BlueprintCallable,Category="Wildlife|Review")
+    TArray<FVector> ReviewSites(int32 Kind) const;
+    UFUNCTION(BlueprintCallable,Category="Wildlife|Review")
+    int64 ReviewCensus() const;
+#endif
     virtual void Tick(float DeltaSeconds) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;

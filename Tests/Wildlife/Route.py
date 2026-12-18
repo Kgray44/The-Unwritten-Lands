@@ -1,0 +1,226 @@
+"""Disposable Windward PIE. Local camera inspection, no shared map or user profile edits."""
+import time
+import traceback
+import unreal as u
+from GenesisPlayer import player_launched
+
+args = u.SystemLibrary.get_command_line()
+assert all(flag in args for flag in ("-unattended", "-RenderOffscreen", "-WildsAudit",
+                                     "-LivingWilds", "-WaymarkTest", "-WildsRoute"))
+pair = "-WildsPair" in args
+film = "-WildsFilm" in args
+editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
+level = u.get_editor_subsystem(u.LevelEditorSubsystem)
+gs = u.GameplayStatics
+v = u.Vector
+limit = time.monotonic()+125.
+ended = False
+routine = None
+frame = 0
+
+
+def finish():
+    global ended, limit
+    ended = True
+    limit = time.monotonic()+10.
+    if level.is_in_play_in_editor():
+        level.editor_request_end_play()
+
+
+def wait(count):
+    for _ in range(count):
+        yield
+
+
+def dual(host, client, groups, peer):
+    # Shared world and animal identities plus current alarm state, not camera state.
+    pawn = gs.get_player_character(client, 0)
+    island = gs.get_actor_of_class(host, u.Island)
+    assert pawn and island
+    yield from wait(45)
+    assert groups.review_census() >= 0 and groups.review_census() == peer.review_census()
+    for k in range(6):
+        a, b = groups.review_sites(k), peer.review_sites(k)
+        assert len(a) == len(b) and all((p-q).length()<.1 for p,q in zip(a,b))
+    start = groups.review_census()
+    host_pawn = gs.get_player_character(host,0)
+    original = host_pawn.get_actor_location()
+    goal = min(groups.review_sites(2), key=lambda p:(p-original).length())
+    host_pawn.set_actor_location(goal+v(0,0,112), False, True)
+    pawn.get_controller().set_control_rotation(u.Rotator(roll=0.,pitch=4.,yaw=171.))
+    yield from wait(51)
+    assert groups.review_census() != start
+    assert groups.review_census() == peer.review_census()
+    alarm = groups.review_census()
+    host_pawn.set_actor_location(original, False, True)
+    yield from wait(52)
+    assert alarm != groups.review_census() == peer.review_census()
+    u.log("WILDS_PAIR PASS group locations, member and world digest, approach and release with peer looking away")
+
+
+def walk(world, pawn, wild):
+    land = gs.get_actor_of_class(world,u.Island)
+    pc = pawn.get_controller()
+    sites = [sorted(wild.review_sites(k), key=lambda p:(p-land.get_actor_location()).length()) for k in range(6)]
+    u.log("WILDS_ROUTE groups="+str(list(map(len,sites))))
+    cam = pawn.get_component_by_class(u.CameraComponent)
+    mgr = gs.get_player_camera_manager(world,0)
+    origin = pawn.get_actor_location()
+    pc.toggle_clean_view()
+    land.set_editor_property("transition_seconds",2.)
+    assert land.select_face(0)
+
+    def send(text):
+        u.SystemLibrary.execute_console_command(world,text,pc)
+
+    def shot(label):
+        eye = mgr.get_camera_location()
+        u.log(f"WILDS_SHOT {label} frame={frame} t={gs.get_time_seconds(world):.3f} eye={eye}")
+        send("Shot")
+
+    def see(eye, aim, fov):
+        cam.set_absolute(True,True,False)
+        cam.set_field_of_view(float(fov))
+        cam.set_world_location_and_rotation(eye,u.MathLibrary.find_look_at_rotation(eye,aim),False,True)
+
+    def inspect(label, eye, aim, fov, count=1):
+        see(eye,aim,fov)
+        yield from wait(12)
+        if (mgr.get_camera_location()-eye).length()>3.:
+            u.log_warning("WILDS_LENS displaced "+label)
+        for _ in range(count):
+            shot(label)
+            yield
+
+    def stand(p):
+        z = land.sample_environment(p).floor_z
+        pawn.set_actor_location(v(p.x,p.y,z+113.),False,True)
+
+    record = "-DeterministicAudio" in args
+    if record:
+        u.AudioMixerLibrary.start_recording_output(world,26.)
+    yield from wait(52)
+    shot("arrival")
+    send("Input.+key W")
+    yield from wait(25)
+    send("Input.-key W")
+    yield from wait(10)
+    travel = (pawn.get_actor_location()-origin).length()
+    u.log(f"WILDS_WALK cm={travel:.2f}")
+    assert travel>100.
+    shot("walk")
+    yield from wait(5)
+    if sites[2]:
+        p = sites[2][0]
+        yield from inspect("copper", p+v(-188,60,101),p+v(0,0,66),59,8 if film else 2)
+    if sites[5]:
+        p = sites[5][0]
+        stand(p+v(-1020,0,0))
+        yield from wait(109)
+        yield from inspect("rabbit",p+v(-65,-164,53),p+v(0,0,17),28,3)
+        stand(p+v(-265,0,0))
+        yield from inspect("rabbit-flight",p+v(-245,-590,144),p+v(50,0,27),49,7)
+        stand(origin)
+    if sites[1]:
+        p = sites[1][0]
+        yield from inspect("thrush",p+v(-84,145,45),p+v(0,0,9),24,4)
+    if sites[4]:
+        p = sites[4][0]
+        eye, aim = p+v(-32,44,138),p+v(0,0,10)
+        stand(p+v(380,0,0))
+        yield from inspect("pool-before",eye,aim,45,5)
+        stand(p+v(0,-172,0))
+        yield from wait(7)
+        for _ in range(15 if film else 3):
+            shot("pool-approach")
+            yield
+        see(eye,eye+v(-300,20,0),70)
+        stand(p+v(420,0,0))
+        yield from wait(117)
+        yield from inspect("pool-return",eye,aim,45,5)
+        assert land.select_face(2)
+        yield from wait(54)
+        shot("pool-rain")
+        yield from wait(3)
+        assert land.select_face(4)
+        yield from wait(60)
+        shot("pool-night")
+        yield from wait(3)
+    if sites[3]:
+        if not sites[4]:
+            assert land.select_face(4)
+            yield from wait(60)
+        p = sites[3][0]
+        yield from inspect("lantern",p+v(-246,-133,99),p+v(0,0,86),60,8 if film else 3)
+    assert land.select_face(1)
+    yield from wait(54)
+    if sites[0]:
+        p = sites[0][0]
+        eye=p+v(-4350,0,-855)
+        yield from inspect("gull",eye,p,62,48 if film else 6)
+    if record:
+        u.AudioMixerLibrary.stop_recording_output(world,u.AudioRecordingExportType.WAV_FILE,
+                                                   "Wilds"+str(int(time.time())),"")
+    yield from wait(12)
+    assert all(sites), "one or more target habitats absent"
+    u.log("WILDS_ROUTE PASS walk, diagnostics and camera stops. Inspect captures separately.")
+
+
+def tick(dt):
+    global routine, frame
+    if ended:
+        if not level.is_in_play_in_editor() or time.monotonic()>limit:
+            u.unregister_slate_post_tick_callback(token)
+            u.SystemLibrary.quit_editor()
+        return
+    try:
+        if player_launched():
+            u.log("WILDS_ROUTE DEFER player")
+            finish()
+            return
+        assert time.monotonic()<limit, "review timeout"
+        if routine is None:
+            if not level.is_in_play_in_editor():
+                return
+            worlds = u.EditorLevelLibrary.get_pie_worlds(False)
+            host = next((w for w in worlds if gs.get_game_mode(w)),None)
+            if not host or gs.get_time_seconds(host)<1.:
+                return
+            groups = gs.get_actor_of_class(host,u.LivingWilds)
+            pawn = gs.get_player_character(host,0)
+            if not pawn or not pawn.get_controller() or not groups:
+                assert gs.get_time_seconds(host)<12., "missing host wildlife or pawn"
+                return
+            if pair:
+                peer = next((w for w in worlds if not gs.get_game_mode(w)),None)
+                if not peer or not gs.get_player_character(peer,0):
+                    return
+                remote = gs.get_actor_of_class(peer,u.LivingWilds)
+                if not remote or remote.review_census()<0:
+                    return
+                routine = dual(host,peer,groups,remote)
+            else:
+                routine = walk(host,pawn,groups)
+        frame += 1
+        next(routine)
+    except StopIteration:
+        finish()
+    except Exception:
+        u.log_error("WILDS_ROUTE FAIL "+traceback.format_exc())
+        finish()
+
+
+token = u.register_slate_post_tick_callback(tick)
+try:
+    if not pair:
+        level.editor_request_begin_play()
+    else:
+        settings=level.get_play_settings()
+        settings.set_editor_property("play_net_mode",u.PlayNetMode.PIE_LISTEN_SERVER)
+        settings.set_editor_property("run_under_one_process",True)
+        settings.set_editor_property("play_number_of_clients",2)
+        settings.set_editor_property("launch_separate_server",False)
+        level.editor_request_begin_play_with_settings(settings)
+except Exception:
+    u.log_error(traceback.format_exc())
+    finish()

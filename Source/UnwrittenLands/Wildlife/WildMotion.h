@@ -49,8 +49,10 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
         const double Arc=T*2.84+Seed;
         A.Position+=5.1*Z+Lift*((330.+215.*FMath::Cos(Arc))*F+
             173.*FMath::Sin(Arc)*L+(212.+85.*FMath::Sin(Arc*.71))*Z+Breeze*4.);
-        A.Facing=(-FMath::Sin(Arc)*F+.82*FMath::Cos(Arc)*L).Rotation();
-        A.Facing.Yaw=F.Rotation().Yaw+FMath::FindDeltaAngleDegrees(F.Rotation().Yaw,A.Facing.Yaw)*Ramp(0.,.36,Lift);
+        // Blend directions before converting to yaw. A wrapped angle lerp
+        // can flip the beak as the flight crosses the negative X axis.
+        const FVector Tangent=-FMath::Sin(Arc)*F+.82*FMath::Cos(Arc)*L;
+        A.Facing=FMath::Lerp(F,Tangent,Ramp(0.,.36,Lift)).Rotation();
         A.Facing.Roll=-24.*Lift;
         A.Effort=Ramp(0.,.35,Lift);
         A.Head=Lift;
@@ -82,17 +84,24 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
     {
         // Hold station facing upstream. Dive and dart into the pocket on
         // disturbance. Never fall back to a sea plane or an estimated bed.
-        A.Position+=F*((Index-1)*19.+8.*FMath::Sin(T*1.9+Seed)+Alert*12.)+
+        A.Position+=F*((Index-1)*19.+8.*FMath::Sin(T*1.9+Seed)+Alert*S.Refuge)+
                     L*((Index-1)*15.+5.*FMath::Cos(T*1.57+Seed));
         const auto W=Confluence::At(Land,A.Position);
-        A.Valid=W.Body==Confluence::EBody::Channel && W.SurfaceM.IsSet() && W.DepthM>.094;
+        A.Valid=W.Body==Confluence::EBody::Channel && W.SurfaceM.IsSet() && W.DepthM>.108;
         if (!A.Valid) break;
-        A.Position.Z=100.*(W.BedM+FMath::Clamp(W.DepthM*(.65-.36*Alert+.04*A.Look),.044,W.DepthM-.044));
+        A.Position.Z=100.*(W.BedM+FMath::Clamp(W.DepthM*(.65-.36*Alert+.04*A.Look),.046,W.DepthM-.061));
         FVector Current=F;
         if (W.DepthMeanEstimateMps && W.DepthMeanEstimateMps->SizeSquared()>.0025)
             Current=FVector(W.DepthMeanEstimateMps.GetValue(),0.).GetSafeNormal();
         A.Facing=(-Current).Rotation();
         A.Facing.Yaw+=8.*FMath::Sin(T*2.+Seed)+12.*Alert;
+        const FVector Body=A.Facing.Vector();
+        const auto Nose=Confluence::At(Land,A.Position+Body*12.);
+        const auto Tail=Confluence::At(Land,A.Position-Body*16.);
+        A.Valid=Nose.Body==Confluence::EBody::Channel && Tail.Body==Confluence::EBody::Channel &&
+            Nose.DepthM>.098 && Tail.DepthM>.098;
+        if (A.Valid) A.Facing.Pitch=FMath::RadiansToDegrees(
+            FMath::Atan2((Nose.BedM-Tail.BedM+Nose.SurfaceM.GetValue()-Tail.SurfaceM.GetValue())*.5,.28));
         A.Effort=.41+.26*Active+.33*Alert;
         break;
     }
@@ -104,15 +113,17 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
         const double Arc=FMath::Square(FMath::Sin(Step*UE_DOUBLE_PI));
         A.Position+=F*(300.*Alert);
         const auto Floor=Confluence::At(Land,A.Position);
-        const auto Nose=Confluence::At(Land,A.Position+F*17.);
-        const auto Side=Confluence::At(Land,A.Position+L*12.);
+        const double Turn=ReturnTurn(T,S.AlarmEpoch,S.Turn,S.bAlarm);
+        const FVector Head=F.RotateAngleAxis(180.*Turn,Z);
+        const auto Nose=Confluence::At(Land,A.Position+Head*17.);
+        const auto Side=Confluence::At(Land,A.Position+(Z^Head)*12.);
         A.Valid=Floor.Body==Confluence::EBody::Dry && Nose.Body==Floor.Body && Side.Body==Floor.Body;
         const double Grade=(Nose.BedM-Floor.BedM)/.17;
         const double Cross=(Side.BedM-Floor.BedM)/.12;
         const auto Legs=Footfall(Type,T,Grade,Cross,Alert,Active,0.,false,false);
-        A.Position.Z=100.*Floor.BedM+11.9+Arc*(S.bAlarm?20.:4.);
-        A.Facing=F.Rotation();
-        A.Facing.Pitch=FMath::RadiansToDegrees(Legs.Pitch)+11.*FMath::Sin(Tau*Step);
+        A.Position.Z=100.*Floor.BedM+11.9+Arc*13.;
+        A.Facing=Head.Rotation();
+        A.Facing.Pitch=FMath::RadiansToDegrees(Legs.Pitch)+11.*FMath::Cos(UE_DOUBLE_PI*Turn)*FMath::Sin(Tau*Step);
         A.Facing.Roll=FMath::RadiansToDegrees(Legs.Roll);
         A.Beat=Step*Tau;
         A.Effort=Arc;

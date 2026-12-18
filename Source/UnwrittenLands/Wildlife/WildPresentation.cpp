@@ -12,8 +12,10 @@ struct FWildPatch
     TWeakObjectPtr<UProceduralMeshComponent> Mesh;
     TWeakObjectPtr<UAudioComponent> Voice;
     Wilds::Skin Skin;
+    uint32 Key=0;
     TArray<FWildSubject> Last;
-    double Next=0.,NextCall=0.;
+    double Next=0.;
+    int LastCall=INDEX_NONE;
 };
 
 struct FWildPresentation
@@ -22,6 +24,9 @@ struct FWildPresentation
     double Report=0.;
     int Frames=0,Calls=0,PeakVertices=0,PeakGroups=0;
     double PeakMs=0.;
+    int PeakCreated=0;
+    uint32 Digest=0;
+    int Revision=0,Recipe=0;
     double DrawSeconds=0.;
 };
 
@@ -50,6 +55,17 @@ void ALivingWilds::Draw(double Now)
     const double Start=FPlatformTime::Seconds();
     auto* View=GetWorld()->GetSubsystem<UWildlifeWorld>();
     if (!View || !Plumage) return;
+    if (Presentation && (Presentation->Digest!=Census.Terrain || Presentation->Revision!=Census.Revision ||
+        Presentation->Recipe!=Census.Recipe || Presentation->Patches.Num()!=Census.Sites.Num() ||
+        Presentation->Patches.ContainsByPredicate([&](const FWildPatch& Group)
+        {
+            const auto Index=&Group-Presentation->Patches.GetData();
+            return Group.Key!=Census.Sites[Index].Key;
+        })))
+    {
+        Release();
+        DisplayWorld=Census.World;
+    }
     View->Source=Island;
     View->Presented.Reset();
     TArray<FVector,TInlineAllocator<4>> Ears;
@@ -58,10 +74,13 @@ void ALivingWilds::Draw(double Now)
             Ears.Add(PC->PlayerCameraManager->GetCameraLocation());
     if (!Presentation) Presentation=MakeShared<FWildPresentation>();
     auto& Cache=*Presentation;
+    Cache.Digest=Census.Terrain;
+    Cache.Revision=Census.Revision;
+    Cache.Recipe=Census.Recipe;
     Cache.Patches.SetNum(Census.Sites.Num());
     const auto Sky=Island->ClimateAt(Now);
     const FVector Wind(Island->WindAt(Now),0.);
-    int Submitted=0,Vertices=0,Voices=0;
+    int Submitted=0,Vertices=0,Voices=0,Created=0;
     for (int I=0;I<Census.Sites.Num();++I)
     {
         const auto& S=Census.Sites[I];
@@ -69,9 +88,12 @@ void ALivingWilds::Draw(double Now)
         const auto Type=Species(S.Kind);
         const auto& Info=Catalogue[Type];
         auto& Patch=Cache.Patches[I];
+        Patch.Key=S.Key;
         double Distance=1.e10;
         for (const auto& Ear:Ears) Distance=FMath::Min(Distance,FVector::Distance(Ear,S.Origin)*.01);
-        const bool Audible=Distance<Info.HearRange && GetWorld()->AllowAudioPlayback() && Island->Ambience>0.f;
+        const double Margin=Type==Gull?46.:8.;
+        const bool Audible=Info.HearRange>0. && Distance<Info.HearRange+Margin &&
+            GetWorld()->AllowAudioPlayback() && Island->Ambience>0.f;
         auto* Voice=Patch.Voice.Get();
         if (Voice && !Audible && Voice->IsPlaying()) Voice->Stop();
         auto* Mesh=Patch.Mesh.Get();
@@ -86,6 +108,15 @@ void ALivingWilds::Draw(double Now)
             const double Gust=Island->GustAt(S.Origin,Now);
             const double Rain=Island->RainAt(S.Origin,Now);
             const double ActivityLevel=Activity(Type,Sky.Elevation,Rain,Wind.Size()+Gust,S.Shelter);
+            // A resting lantern under daylight has no visible signal or call.
+            // Keep its habitat and alarm. Wake before the first glimmer.
+            if (Type==Lantern && Sky.Elevation>=4.5f)
+            {
+                if (Mesh && Mesh->IsVisible()) Mesh->SetVisibility(false);
+                Patch.Last.Reset();
+                Patch.Next=Now+.085+.05*Unit(S.Key);
+                continue;
+            }
             const double Tail=1.-Ramp(Info.DrawRange*.81,Info.DrawRange,Distance);
             if (Tail>0. && !Mesh)
             {
@@ -99,6 +130,7 @@ void ALivingWilds::Draw(double Now)
                 Mesh->SetWorldLocation(S.Origin);
                 Mesh->RegisterComponent();
                 Patch.Mesh=Mesh;
+                ++Created;
             }
             auto& Shape=Patch.Skin;
             Shape.Begin();
@@ -136,8 +168,13 @@ void ALivingWilds::Draw(double Now)
             if (Audible)
             {
                 USoundBase* Sound=Type==Gull?GullCall.Get():ThrushCall.Get();
-                if (!Patch.NextCall) Patch.NextCall=Now+.7+Unit(S.Key)*4.;
-                if (Now>=Patch.NextCall && ActivityLevel>.25 && Sound && S.Alarm(Now)<.05)
+                double EarDistance=1.e10;
+                for (const auto& Ear:Ears) EarDistance=FMath::Min(EarDistance,FVector::Distance(Ear,Speaker)*.01);
+                const double Interval=10.+Unit(S.Key^823u)*12.;
+                const int Window=FMath::FloorToInt(Now/Interval);
+                const double Offset=Now-Interval*Window-.7-Unit(S.Key+uint32(Window))*(Window?6.:3.);
+                if (Window!=Patch.LastCall && Offset>=0. && Offset<1.25 && EarDistance<Info.HearRange &&
+                    ActivityLevel>.25 && Sound && S.Alarm(Now)<.05)
                 {
                     if (!Voice)
                     {
@@ -157,11 +194,13 @@ void ALivingWilds::Draw(double Now)
                         Patch.Voice=Voice;
                     }
                     Voice->SetWorldLocation(Speaker);
-                    Voice->SetPitchMultiplier(float(.91+.17*Unit(S.Key+int(Now))));
+                    Voice->SetPitchMultiplier(float(.91+.17*Unit(S.Key+uint32(Window))));
                     Voice->SetVolumeMultiplier(Island->Ambience*(Type==Gull?.76f:.49f)*float(ActivityLevel));
-                    Voice->Play();
+                    Voice->Play(float(Offset));
+                    if (FParse::Param(FCommandLine::Get(),TEXT("WildsAudit")))
+                        UE_LOG(LogTemp,Display,TEXT("WILDS_CALL kind=%d range_m=%.1f window=%d"),int32(Type),EarDistance,Window);
                     ++Cache.Calls;
-                    Patch.NextCall=Now+9.+Unit(S.Key+int(Now))*16.;
+                    Patch.LastCall=Window;
                 }
                 if (Voice && Voice->IsPlaying())
                 {
@@ -170,7 +209,8 @@ void ALivingWilds::Draw(double Now)
                     ++Voices;
                 }
             }
-            Patch.Next=Now+(Distance>Info.DrawRange*.67 ? .05 : Distance>32. ? .025 : 0.);
+            const double Cadence=Distance>Info.DrawRange*.67 ? .05 : Distance>32. ? .025 : 0.;
+            Patch.Next=Now+Cadence*(.88+.24*Unit(S.Key));
         }
         if (Mesh && Mesh->IsVisible()) View->Presented.Append(Patch.Last);
     }
@@ -179,12 +219,13 @@ void ALivingWilds::Draw(double Now)
     Cache.PeakMs=FMath::Max(Cache.PeakMs,Elapsed*1000.);
     Cache.PeakVertices=FMath::Max(Cache.PeakVertices,Vertices);
     Cache.PeakGroups=FMath::Max(Cache.PeakGroups,Submitted);
+    Cache.PeakCreated=FMath::Max(Cache.PeakCreated,Created);
     ++Cache.Frames;
     if (Now>=Cache.Report && FParse::Param(FCommandLine::Get(),TEXT("WildsAudit")))
     {
-        UE_LOG(LogTemp,Display,TEXT("WILDS_VIEW clock=%.2f sun=%.2f wind=%.1f groups=%d submitted=%d updatedVertices=%d subjects=%d calls=%d voices=%d frames=%d avgDrawMs=%.4f peakMs=%.4f peakVertices=%d peakGroups=%d"),
+        UE_LOG(LogTemp,Display,TEXT("WILDS_VIEW clock=%.2f sun=%.2f wind=%.1f groups=%d submitted=%d updatedVertices=%d subjects=%d calls=%d voices=%d frames=%d avgDrawMs=%.4f peakMs=%.4f peakVertices=%d peakGroups=%d peakCreated=%d"),
                Now,Sky.Elevation,Wind.Size(),Cache.Patches.Num(),Submitted,Vertices,
-               View->Presented.Num(),Cache.Calls,Voices,Cache.Frames,1000.*Cache.DrawSeconds/Cache.Frames,Cache.PeakMs,Cache.PeakVertices,Cache.PeakGroups);
+               View->Presented.Num(),Cache.Calls,Voices,Cache.Frames,1000.*Cache.DrawSeconds/Cache.Frames,Cache.PeakMs,Cache.PeakVertices,Cache.PeakGroups,Cache.PeakCreated);
         Cache.Frames=0; Cache.DrawSeconds=0.; Cache.Report=Now+1.;
     }
 }
