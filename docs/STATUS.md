@@ -1278,3 +1278,49 @@ Runtime d58367b. Win64 Development Editor succeeded, campaign passed 520 current
 093-Edge1 and Edge2 with -MeadowReuse each recovered all 14. Zero of 160 populated arrivals later than the later stock visit in either run. 145 scans of 240, 45.879 and 45.331 ms total update, one update above 1.5 ms in each. These runs include reuse unlike the 092 bed-only comparison. No isolated speedup or guarantee of visible continuity. 093-Check adds -TurnProof and passed 107860 bed comparisons and exact order, seed and transform bits on 108 returns covering 8532 plants. Disable via -MeadowStock or roll back to 092.
 
 Separate Confluence optics probes kept 26194, 27971, 26899 and 23502 of 28830 marked boot-area pixels in Scatter, Specular, Transmit and Shadow respectively. The green artifact remains open. No global reflection or lighting reductions in normal play.
+
+## 094 · Following the creek by ear
+
+### WHAT YOU WILL NOTICE IN THE GAME
+
+Start Windward in fair weather. Follow the sound of running water from the starting area using WASD and the mouse. Stop by the boulder, turn slowly and step into the current. Listen for a gentle burble near the channel and a second, rougher sound in faster water. Look down at the submerged boots with V. Their brown leather should show through more clearly. Follow the creek to sea and stand in the rising wash, then try R in solo play and compare tree cover with the open bank. The sounds use sampled flow, ground cover and wave motion. Individual leaves and individual breakers have no separate sources. No boat or new controls.
+
+Editor PASS on 7526db24, UE 5.9 Win64, fixed 60 Hz 094-ListenB. The earlier Listen failed on mixer setup. Use -DeterministicAudio -ListenSurvey -Deterministic without benchmark for this route. Stereo master 12.99 s, no clipped samples, runnel 262/262 and riffle 254/262 polls playing. Peak gains .675 and .043 before Ambience. Riffle is subtle at this ford. Five Faces, subjective stereo localization and packaged parity remain open. Campaign passed 520 current plus 157 historical tests.
+
+Compare 092-Ford and 094-ListenB, native 2048 × 1280, WaterEdges --lace. Of 28,830 pale green pixels across three fixed boot crops, 219 still cross the threshold. Diffuse tint reduced across the creek. Some highlights remain. The rock window darkens from 126.08 to 99.16 mean luma and hard adjacent steps increase from 235 to 557. This needs review in motion. Reflection model and lighting switches unchanged. Contact survey passed 3,574 wet intervals and 13,128/13,128 signed fleck directions. This does not establish watershed conservation. No change to geography, waymarks, bindings or player assets.
+
+Published 2595697708aacde52b9610dcd184e2a9cda1009d. The request, slot receipt, verification, publication and launcher pointer agreed. Managed slots 091–094, previous good 093 at 3bee5ce. Editor and game builds passed, BuildCookRun 130.41 s. The separate unattended 094-Smoke used a blank private profile at 1280 × 720 with sound off. PASS island 84a44bd3, 66,049 vertices, Wren/Ridge/Welt, both cameras active, W from X 0 to 1,683.958 cm and clean exit. F094 and O094 recommended keeping this release. Follow up the rock edge, stereo direction at the bank and silent processing when ambient gain is zero. No standalone FPS or internet co-op claim.
+
+094-WalkA used the published executable, private profile, fixed 24 Hz, default third person and the offline stereo renderer. S+A at frame 5, release S at 53 and A at 116. No repositioning. Final X −584.327, Y −1697.608, Z 968.995 cm. From 17.4 m to 0.97 m listener distance, runnel control gain .010 to .657 and riffle .000 to .040. Both voices remained active at rest. The game logged exit status 0 and completed shutdown. The Windows PowerShell 5.1 wrapper failed afterward on a negative MatchCollection index. Corrected at b45b9357. Offline replay of the log and frame checks passed with 199 floor samples and 96 frames. This is a recovered capture, not a green wrapper run. The four-second video is silent. The separate 094-ListenB WAV is the editor master. No owner profile and no matched 093 video in this result.
+
+### PlayLoop01 · 093 and 094
+
+One warm, uncapped, offscreen packaged traversal on each release, native 2560 × 1600 Epic, no sound. Separate from the pictures. Both exited 0 with identical movement and view samples according to the Optimization comparison. In each 1,100-row CSV, rows 45–1,099 inclusive cover the 1,055 active intervals after the initial W command. Use the observed higher rank for percentiles. Local receipts and logs are 093-PlayLoop01 and 094-PlayLoop01.
+
+| Frame measure | 093 | 094 |
+| --- | ---: | ---: |
+| Frames / elapsed seconds | 34.00 | 35.23 |
+| Median ms | 29.70 | 28.52 |
+| P95 ms | 34.48 | 32.31 |
+| P99 ms | 38.67 | 34.31 |
+| Worst ms | 49.31 | 120.43 |
+| Frames above 40 / 50 ms | 9 / 0 | 2 / 2 |
+| Median game thread ms | 5.21 | 4.91 |
+| Median render thread ms | 29.70 | 28.51 |
+| Median GPU ms | 28.80 | 27.73 |
+
+094 hit 50.64 ms at row 189 and 120.43 ms at row 201. The first mouse turn was issued at row 199. At row 200 the game thread took 120.56 ms with GPU time 25.56 ms. This identifies a moment for tracing, not a cause. No repeatability, cold-start, hardware-wide, VRAM, real-time sound or Five Faces performance conclusion. Preserve the full tail when repeating.
+
+## 095 · Camera and stride candidate
+
+### WHAT YOU WILL NOTICE IN THE GAME
+
+On Windward's beach with the sun behind you, press V, look at your shadow and turn on the spot. The head and cloak should remain joined. Press C to hold the camera and turn slowly. The introductory strip should leave the grip visible. Right-click to raise it, focus with F, left-click once, right-click to lower and C to stow. Press V to return to third person. Hold Left Alt to look around without forcing the character to turn.
+
+For the change in weight, walk downhill, hold Shift to run, then stop. Compare the four sliders in F10 → Settings → Camera → First person → Stride and balance. Settings → Audio → Surf & streams uses the saved water level for both the coast and the creek. No extra controls for seating or paired actions in this candidate. The shore sampling experiment is off by default.
+
+Integrated source 797e69b8252db791597f0df0d444d7b3f321b9db combines #56 f347885b, #65 16cc823c, the intro correction and shared audio changes. PASS Win64 Development Editor 095-Stride, 520 current and 157 historical campaign checks, 37 gaze and seven equipment offline checks. 095-Spin in Windward PIE used scripted yaw sweeps, V and injected equipment edges. 120 samples each stowed, held and raised, zero peak yaw difference at reported precision, 0.00 cm peak wrist joint error, 1.21 cm index joint to shutter. 24 frames, independent 160 degree orbit and 203.1 cm return walk. A joint proxy does not measure skin intersections. The thumb overlaps the edge of the rear display at some angles. No new stationary stepping animation. Rollback 094.
+
+PASS 095-PhotoWalk, fixed 60 Hz Windward PIE, no equipment edge overrides. Free look reached 71.05° with no change in facing, then returned to 0.016°. First person, walking, third person, C, RMB, F, LMB, RMB, C and forward travel passed through frame 767. One verified photograph, ScreenShot05907, 2048 × 1280. Returned to 90° after the 39.598° finder. No internet or paired certification. The mute recovery, individual sound trims, profile migration in the combined game and signed shore trial remain unqualified. Publication requires the independent package smoke.
+
+Matched 093-WalkA and 094-WalkA are now both available. 199 identical floor samples, same 96 screenshot times. The bank bough obscures the walking view briefly in both. Both four-second clips are fixed-step and silent, not performance captures.

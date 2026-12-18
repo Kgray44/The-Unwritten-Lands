@@ -6,6 +6,10 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **Genesis • 2026-12-16** · Windward runs in Unreal Engine 5.9. Walk downhill through the spruces to the cove, switch into first person and follow the beach. See [test evidence and limitations](docs/STATUS.md).
 
+## Current owner priority · tangible playable progress (2026-12-18)
+
+The [shared playtest contract](docs/34-TANGIBLE-PLAYABLE-PROGRESS.md) makes the next integrated release's noticeable improvement the focus of all six development chats. Core continues environmental quality and Confluence, Embodiment improves the explorer, Optimization improves smoothness and readiness, Free Gaze improves camera feel, Field Camera improves the photography loop, and Wayfinder exposes real controls and interactions. Each substantial integrated delivery will identify **WHAT YOU WILL NOTICE IN THE GAME**, exact build/revision/activation, where to go, actual controls, expected result, actual evidence and limits. Build 093 is the intended comparison anchor when reproducible; [status](docs/STATUS.md) and the live launcher, not this design direction, establish what is available. Existing integration, resource, licensing and verification rules remain in force.
+
 ## Genesis Core, delegated refinement and parallel player experience
 
 **Free Gaze and Field Camera, Development build 084 onward** · Launch Play or start the packaged game directly. Press C to equip, tap the right mouse button to raise, click the left button for one picture, then tap the right button to lower and C to stow. F focuses on the subject. Hold Left Alt to look around in third person. Remap controls in Settings → Keybinds under View and Field camera. O still takes quick photographs. Use Stock Camera.cmd or `-StockCamera` for the previous view. The Five Faces showcase retains its reference cameras. Editor trials and packages 080–083 use `-FreeGaze -FieldCamera` for the combined camera walk.
@@ -23,6 +27,8 @@ For older pictures, open **F10 → The Explorer’s Journal → Photographs**. S
 [Project Confluence](docs/33-CONFLUENCE.md) tracks river flow, wave interaction and local water effects. The [camera handoff](docs/23-INTEGRATION.md) records the current experimental controls and who owns each integration point.
 
 **Living Lens in Windward** · In solo play, sprint away from the creek, turn around and retrace your steps. Nearby grass can reuse its original placement for up to 11 seconds after leaving the active area. Starting a fresh patch along the creek also reuses nearby riverbed samples while fitting roots. Both paths keep the same plant density and draw range. Use `-MeadowStock` for a comparison with both disabled. See the [measured scope](docs/STATUS.md) for route details.
+
+**Following the creek by ear** · From a fresh Windward start, leave the camera facing ahead. Hold **S + A** for two seconds, then release **S** and keep holding **A** for about 2.6 seconds. Stop in the shallows. This route uses default keys and walk speed. From a saved position, follow the sound to the channel. Compare the quiet bank and the current splitting around a boulder. Turn slowly with the mouse. The sound should stay with the water. Follow it towards the sea, then step into the wash. Try R in solo play and compare rain in the open with rain under the trees.
 
 In Windward, stop in moving water and look down across the stream. Small flecks peel off each shin and drift downstream even when you stand still. On land, look for temporary pressure in grass and tread marks on damp sand. [River research and measured profiles](docs/research/RIVER-PHYSICS.md) explain the limits of the current simulation.
 
@@ -85,6 +91,7 @@ The owner has prioritized physical photography and a natural camera experience a
 - [Roadmap and parallel work](docs/09-ROADMAP.md)
 - [Technical references and asset policy](docs/10-REFERENCES.md)
 - [Codex launch mission](docs/11-CODEX-MISSION.md)
+- [Tangible playable progress — shared owner playtest contract](docs/34-TANGIBLE-PLAYABLE-PROGRESS.md)
 
 ## Non-negotiables
 

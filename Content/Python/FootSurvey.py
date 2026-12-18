@@ -72,6 +72,34 @@ class ContactSurvey:
         self.world,self.island,self.pawn,self.stream=world,island,pawn,stream
         self.start=now
         args=u.SystemLibrary.get_command_line()
+        self.listen=None
+        self.pan="-SurveyPan" in args
+        if self.pan:
+            assert "-ListenSurvey" in args and "-FleckShower" not in args
+            self.pan_name=None
+        self.mute=None
+        if "-SurveyGain" in args:
+            assert "-ListenSurvey" in args and "-CoastAudio" in args
+            initial=island.get_editor_property("ambience")
+            assert initial>0.
+            self.mute=iter(((5.,0.),(8.,initial)))
+            self.gain=next(self.mute)
+        trial=[v for name,v in (("-SurveyFilm12",.12),("-SurveyFilm22",.22)) if name in args]
+        self.film=trial[0] if trial else None
+        if trial:
+            assert len(trial)==1 and "-RenderOffscreen" in args and "-StreamFoamAudit" in args
+            assert isinstance(stream,u.MaterialInstanceDynamic)
+            assert abs(stream.get_scalar_parameter_value("ClearFilmDiffuse")-.035)<.0001
+            stream.set_scalar_parameter_value("ClearFilmDiffuse",self.film)
+            u.log(f"GENESIS_FILM trial={self.film}")
+        if "-ListenSurvey" in args:
+            # Capture only the engine's own mix in an isolated non-realtime session.
+            from uuid import uuid4
+            assert "-DeterministicAudio" in args and "-RenderOffscreen" in args
+            self.listen="Ford"+uuid4().hex
+            assert "-benchmark" not in args  # disables the entire audio device in 5.9
+            u.AudioMixerLibrary.start_recording_output(world,14.)
+            u.log("GENESIS_CREEK_MIX begin "+self.listen)
         self.foam="-StreamFoamAudit" in args
         self.project="-FleckProjection" in args
         self.control="-StreamFoamControl" in args
@@ -143,6 +171,41 @@ class ContactSurvey:
 
     def tick(self,now,send):
         elapsed=now-self.start
+        if self.mute and elapsed>=self.gain[0]:
+            self.island.set_editor_property("ambience",self.gain[1])
+            u.log(f"GENESIS_MIX_GAIN t={now:.5f} value={self.gain[1]:.4f}")
+            self.gain=next(self.mute,None)
+            if not self.gain:
+                self.mute=None
+        if self.film and elapsed<11.2:
+            assert abs(self.stream.get_scalar_parameter_value("ClearFilmDiffuse")-self.film)<.0001
+        if self.listen and elapsed>=13.:
+            u.AudioMixerLibrary.stop_recording_output(
+                self.world,u.AudioRecordingExportType.WAV_FILE,self.listen,"")
+            u.log("GENESIS_CREEK_MIX end "+self.listen)
+            self.listen=None
+        if self.pan and elapsed>=16.:
+            # Hold the listener on the dry bank, clear of the near omni blend.
+            # Only rotate it. The same channel should cross from right to left.
+            if not self.pan_name:
+                from uuid import uuid4
+                self.pan_name="Pan"+uuid4().hex
+                self.return_eye=self.eye
+                self.pan_eye=u.Vector(self.bank.x,self.bank.y,self.island.sample_environment(self.bank).floor_z+165.)
+                target=u.Vector(self.anchor.x,self.anchor.y,self.island.water_at(self.anchor,now).surface_z)
+                self.pan_base=u.MathLibrary.find_look_at_rotation(self.pan_eye,target)
+                u.AudioMixerLibrary.start_recording_output(self.world,11.)
+                u.log("GENESIS_BANK_PAN begin "+self.pan_name)
+            t=elapsed-16.
+            yaw=self.pan_base.yaw-90.+180.*min(1.,max(0.,(t-2.)/6.))
+            self.lens.set_world_location_and_rotation(self.pan_eye,
+                u.Rotator(roll=0.,pitch=self.pan_base.pitch,yaw=yaw),False,True)
+            if t>=10.:
+                u.AudioMixerLibrary.stop_recording_output(
+                    self.world,u.AudioRecordingExportType.WAV_FILE,self.pan_name,"")
+                u.log("GENESIS_BANK_PAN end "+self.pan_name)
+                self.pan=False
+                self.look(self.return_eye-u.Vector(75.,-69.,223.),u.Vector(75.,-69.,223.))
         if self.change and elapsed>=self.change[0]:
             _,target=self.change
             if target=="mouth":

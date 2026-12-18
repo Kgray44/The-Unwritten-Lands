@@ -48,3 +48,7 @@ The three roles and scoped tracks in guides 22 and 30 own incremental delivery. 
 
 ## First gameplay priority (2026-12-17)
 The owner prioritizes [The Art of Discovery](30-ART-OF-DISCOVERY.md): physical photography and natural first/third-person view as the first new meaningful activity. The camera is available without grinding, the world remains live, and pictures become private personal memories through the existing journal. Full identity/wardrobe, ambient wildlife, construction and engineering are deferred, not removed from the vision.
+
+## 2026-12-18 · Tangible playable progress
+
+Playtest experience is the design review: a player can walk, stop, admire, sit where supported, observe weather/water, photograph, review memories and continue without hunting developer controls. Refine human body, perspective, sound, interface, smoothness and physical world as one experience; verify actual observable actions from normal input. Quiet controls and optional consent-based companionship take precedence over new grind systems. Keep the future features deferred as above; prototype canoe feasibility without mandating boating or new mechanical systems. [Guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) governs the shared definition of meaningful progress.

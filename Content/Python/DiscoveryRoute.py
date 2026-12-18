@@ -13,6 +13,10 @@ source = root / "Source" / "UnwrittenLands"
 if "-IslandOutfit" in options:
     assert not chosen and "-FieldCamera" not in options
     script = source / "Character" / "Tests" / "EmbodimentRain.py"
+elif "-GazeWalk" in options:
+    assert not chosen and {"-FreeGaze","-FieldCamera"} <= options
+    assert not {"-CompanionTest","-FieldEdges","-GazeProbe"}.intersection(options)
+    script = root / "Tests" / "FreeGaze" / "WindwardWalk.py"
 elif "-FieldCamera" in options:
     assert not chosen and {"-FreeGaze", "-FieldEdges"} <= options
     name = "FieldPair.py" if "-CompanionTest" in options else "FieldWalk.py"

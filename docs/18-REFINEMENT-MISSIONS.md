@@ -110,3 +110,7 @@ Core adds a forest opening with an ocean view, dispatches its package, and launc
 ## Capability and scheduling boundary
 
 Agent prompts do not themselves launch agents or guarantee simultaneous execution. Verify local agent tooling and safe workspace isolation. If the lead can dispatch but cannot specify subagent model or reasoning effort, use available defaults; no separate user chat required. The owner may tune the lead model. Report actual dispatch, completion and integration evidence. Core remains the integration operating interface even when a role or package worker is temporarily unavailable. The two additional implementation tracks follow guide 22.
+
+## 2026-12-18 · Tangible playable progress
+
+All live assignments and the lead mission inherit [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md). Core chooses noticeable normal-play goals and explicit route/controls, integrates focused specialist results and provides a concise owner playtest handoff; Fidelity supplies matched actual moving views and tradeoffs, Optimization supplies measured player-level readiness/frame-pacing evidence and quality checks. Preserve existing internal delegation roles and the five separately authorized specialist chats. Research-only returns name their next smallest player-facing promotion step. No fake agent states, hidden prototypes counted as playable or unnecessary owner relay.

@@ -40,13 +40,13 @@ inline double SmoothMin(double a, double b, double width)
     return std::min(a,b)-.25*overlap*overlap/width;
 }
 
-inline double Height(const Field& field, double x, double y, bool erode=false)
+inline double SampleHeight(const Field& field, double x, double y, bool erode, Exposure& shore)
 {
     const double scale = field.Radius/512.;
     const double u=x/scale, v=y/scale;
     const double radius = std::sqrt(u*u+v*v);
     if (radius>=500.) return -24.;
-    const auto shore = ExposureAt(field,u,v);
+    shore = ExposureAt(field,u,v);
     const double a = u+39.*field.Noise(u,v,148.,1);
     const double b = v+34.*field.Noise(u,v,120.,2);
     const double inlet = 103.+108.*field.Noise(a,b,193.,3)+24.*field.Noise(a,b,52.,4)
@@ -100,13 +100,34 @@ inline double Height(const Field& field, double x, double y, bool erode=false)
     const double exposure=(1.-shore.Bay)*Ramp(10.,46.,std::sqrt(x*x+y*y))*Ramp(65.,158.,s)*upland;
     return std::round(100.*(landing+exposure*(summit+shoulder)))*.01;
 }
+
+inline double Height(const Field& field, double x, double y, bool erode=false)
+{
+    Exposure shore;
+    return SampleHeight(field,x,y,erode,shore);
+}
 }
 
 // Use the same centimetre-quantized height for mesh, elevation and digest.
 // Version selection and rejection of unknown versions belong to the recipe.
+inline double SampleTerrain(const Field& field, int version, double x, double y, LandformV3::Exposure& shore)
+{
+    return HasCoves(version) ? LandformV3::SampleHeight(field,x,y,version>=6,shore) : field.Height(x,y);
+}
+
 inline double TerrainHeight(const Field& field, int version, double x, double y)
 {
-    return HasCoves(version) ? LandformV3::Height(field,x,y,version>=6) : field.Height(x,y);
+    LandformV3::Exposure shore;
+    return SampleTerrain(field,version,x,y,shore);
+}
+
+inline ShoreLandform ShoreMasks(const LandformV3::Exposure& shore, double height)
+{
+    const double wet = Ramp(-6.,-1.,height);
+    const double beach = 1.-Ramp(2.1,4.8,height);
+    const double bluff = 1.-Ramp(6.+13.*shore.Cliff,13.+18.*shore.Cliff,height);
+    return {(1.-shore.Rock)*wet*beach, shore.Rock*wet*bluff,
+            shore.Cliff*wet*bluff, shore.Shelf*wet*(1.-Ramp(1.4,3.6,height))};
 }
 
 // Pass the sampled mesh elevation in metres. The masks can be used directly
@@ -117,10 +138,6 @@ inline ShoreLandform LandformAt(const Field& field, double x, double y, double h
     if (height<=-6. || height>=31.) return {};
     const double scale = field.Radius/512.;
     const auto shore = LandformV3::ExposureAt(field,x/scale,y/scale);
-    const double wet = Ramp(-6.,-1.,height);
-    const double beach = 1.-Ramp(2.1,4.8,height);
-    const double bluff = 1.-Ramp(6.+13.*shore.Cliff,13.+18.*shore.Cliff,height);
-    return {(1.-shore.Rock)*wet*beach, shore.Rock*wet*bluff,
-            shore.Cliff*wet*bluff, shore.Shelf*wet*(1.-Ramp(1.4,3.6,height))};
+    return ShoreMasks(shore,height);
 }
 }

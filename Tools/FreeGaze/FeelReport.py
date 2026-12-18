@@ -100,8 +100,12 @@ def compare_feel(old, steady, natural, full, rigid, trail, inspected=None):
                   sprint_back_cm=statistics.median(forward[375:400]),
                   brake_cm=delta[505],turn_cm=max(side[637:662]),
                   prediction_error_cm=future)
-    if not (max(delta[:155])<.01 and 3.<shoulder["walk_back_cm"]<14. and
-            20.<shoulder["sprint_back_cm"]<36. and 0.<delta[505]<delta[490]
+    # 093 used 10.5 percent extension. The new follow caps at 13.5
+    # percent. Keep the original range for archived trials.
+    current="GAZE_HUMAN_FOLLOW " in trail
+    lo,hi=(40.,44.) if current else (20.,36.)
+    if not (max(delta[:155])<.01 and 3.<shoulder["walk_back_cm"]<(15. if current else 14.) and
+            lo<shoulder["sprint_back_cm"]<hi and 0.<delta[505]<delta[490]
             and 2.<shoulder["turn_cm"]<19. and max(future)<.5):
         raise ValueError(f"Shoulder route {shoulder}")
     return dict(island=digest,inspection=check_inspection(full,inspected) if inspected else None,frames=720,movement_or_control_error=worst,contact=contact,

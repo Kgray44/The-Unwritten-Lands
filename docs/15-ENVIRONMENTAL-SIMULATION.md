@@ -52,3 +52,7 @@ Start with shared low-frequency updates, spatial caching and interpolation. Boun
 | Reload or join mid-storm | Shared event and elapsed phase agree within recorded tolerance, local particle details may vary |
 
 Record which consumers exist, which were observed and which are pending. Multiplayer remains a separate test, with solo progress allowed under the [project policy](04-PLAYER-NETWORK.md).
+
+## 2026-12-18 · Tangible playable progress
+
+Make shared weather physically legible in normal play: coherent grass, branch, hair/cloth, ripples/waves, rain, surface wetness and drying, light and spatial sound. Differentiate sheltered versus exposed wind, stream/rapid/shore/wave sounds and rain by supported surface; no independent cosmetic weather clocks. Compare calm to gust to rain and recovery across the Five Faces in moving captures, with observable feedback and measured costs. Preserve history across camera-away/return and quality changes; no fake data or inferred physical state. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).

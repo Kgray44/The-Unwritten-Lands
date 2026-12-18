@@ -57,3 +57,7 @@ Start [The Art of Discovery](30-ART-OF-DISCOVERY.md) now, with [Field Camera FC0
 0.0.8 Age of Mechanisms: waterwheel, shaft, gears, loads; optional simplified engineering.
 0.0.9 Living Wilderness: wildlife, optional risk/combat, ecology.
 0.1.0 First Adventure: coherent integrated co-op loop and a broader accessibility and performance review. Later sailing, advanced engineering, settlements, advanced photography, optional romance. Reorder as owner desires. Multiplayer compatibility stays throughout; actual feature-dependent network verification before claiming that feature works online, not a blanket advancement gate.
+
+## 2026-12-18 · Tangible playable progress
+
+**Active priority, 2026-12-18:** use six coordinated owner chats (Core, Embodiment, Optimization Campaign, Free Gaze, Field Camera, Wayfinder) and existing internal reviews. First mature already accessible Windward exploration, terrain/water/weather, movement and facial/cloth appearance, camera feel, reliable photography/gallery, contextual voluntary interactions and frame pacing. Compare to 093 when reproducible; prioritize noticeable coherent increments, not release count. Maintain milestone order flexibly; full character creator/wardrobe, wildlife, construction and engineering remain deferred. Canoe: water-query/force feasibility only for now. See the [shared owner playtest contract](34-TANGIBLE-PLAYABLE-PROGRESS.md).

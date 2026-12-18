@@ -54,3 +54,7 @@ Per region/view/channel: demand, reason, confidence/age, actual state, represent
 6. Core integrates bounded changes and rechecks combined route; verified release and rollback preserved. O08 live adaptation explicit user opt-in only. Failed trials stay disabled.
 
 A 90° horizontal FOV covers 25% of directions, not 25% of resources. Hypothetical Amdahl example: reducing 40% of critical-path work to one quarter yields 1/(.6+.4/4)=1.429 throughput, not an actual forecast. Measure CPU/GPU/RAM/VRAM/I/O/network and scalability vs world extent with fixed active view/safety.
+
+## 2026-12-18 · Tangible playable progress
+
+Add an ordinary packaged route proof for each promoted player-relevant increment where available; label portable, editor, integrated opt-in and normal package separately. Include matched imagery/short motion evidence, grass/terrain readiness, visual/indirect parity, high-refresh tails, turn/return, first visit, camera/equipment and multiple views; record actual activation and constraints. Preserve all O11 qualification gates and explicit O08 opt-in, and never promote a synthetic-only pass as complete qualification. Core decides release with the [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) handoff; independent work continues when other gates are pending.

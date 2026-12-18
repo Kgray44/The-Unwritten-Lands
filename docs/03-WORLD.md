@@ -22,3 +22,7 @@ Begin with one bounded world. Later tiled generation, priority queues near playe
 
 ## Persistence and tests
 World baseline reproducible, authored override layer explicit, gameplay deltas separate. Save stable region/entity IDs (not array index or transient actor name). Same descriptor and generation version yield matching canonical samples/digests; test 3 seeds minimum, repeat, check bounds, shared edges, spawn and traversability. Quantize canonical samples or transmit authoritative data if cross-machine floats differ. Version mismatch must fail clearly or use supported migration. Validate performance at cold generation and repeat; log mesh sizes, collision time, peak memory, frame hitches. No claim of deterministic cross-machine generation until compared.
+
+## 2026-12-18 · Tangible playable progress
+
+Prioritize visibly natural silhouettes, ridge/valley/coastal transitions, erosion-informed creek cuts, convincing geological outcrops and vegetation placement over merely increasing geometry or density. Walk the same versioned route at ground level before/after and inspect a second seed, seams, traversal, dry spawn and save/continue. Maintain prior recipe identities; no visible optimization may silently regenerate an existing world. Record cold and returning arrival/readiness as player experience, not just generation timings. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).

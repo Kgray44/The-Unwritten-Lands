@@ -141,6 +141,10 @@ bool AWayfinderHUD::ReviewStep(float)
         Applied.Gaze.Recovery = 2;
         Applied.Gaze.EyeDegrees = 65;
         Applied.Gaze.BreathPercent = 75;
+        Applied.Gaze.RunPercent = 100;
+        Applied.Gaze.SwayPercent = 0;
+        Applied.Gaze.AccelPercent = 50;
+        Applied.Gaze.RotationPercent = 75;
         const auto SavedAs = [&](const FWayfinderOptions& Wanted){
             return Session->Preferences->CanWrite && SavedOptions.Encode()==Wanted.Encode();
         };
@@ -197,6 +201,24 @@ bool AWayfinderHUD::ReviewStep(float)
             Shot(TEXT("GazeEye"));
             break;
         case 6:
+            if (!Go(TEXT("Stride and balance")) || !Go(TEXT("Running motion")) ||
+                !Go(TEXT("Side sway")) || !Go(TEXT("Side sway")) ||
+                !Go(TEXT("Acceleration and braking"))) return Fail();
+            Key(EKeys::Left);
+            Key(EKeys::Left);
+            if (!Go(TEXT("Head pitch"))) return Fail();
+            Key(EKeys::Left);
+            Key(EKeys::Left);
+            Shot(TEXT("GazeBalance"));
+            ReviewIndex = 13;
+            return true;
+        case 13:
+            // Leave the submenu on screen for a complete rendered frame.
+            ReviewIndex = 6;
+            if (!Focused(EFieldPage::Camera,TEXT("Head pitch"))) return Fail();
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Camera,TEXT("Stride and balance")) ||
+                !Go(TEXT("Stride and balance"))) return Fail();
             if (!SavedAs(Migrated) || !Go(TEXT("Apply")) || !SavedAs(Applied) ||
                 !Focused(EFieldPage::Settings,TEXT("Camera"))) return Fail();
             UE_LOG(LogTemp,Display,TEXT("GAZE_SETTINGS apply PASS"));
@@ -207,7 +229,9 @@ bool AWayfinderHUD::ReviewStep(float)
         case 9:
             if (Menu || !Rig || !SavedAs(Applied) || Rig->ShoulderCm!=44.f || !FMath::IsNearlyEqual(Rig->SwitchSeconds,.5f) ||
                 Rig->VerticalRate!=0.f || Rig->RecoveryRate!=9.f || Rig->EyeFov!=65.f ||
-                !FMath::IsNearlyEqual(Rig->Breathing,.75f)) return Fail();
+                !FMath::IsNearlyEqual(Rig->Breathing,.75f) || !FMath::IsNearlyEqual(Rig->RunMotion,1.f) ||
+                Rig->LateralSway!=0.f || !FMath::IsNearlyEqual(Rig->AccelerationMotion,.5f) ||
+                !FMath::IsNearlyEqual(Rig->PitchMotion,.75f)) return Fail();
             PC->ToggleView();
             // Allow for a low game clock rate during startup and shader work.
             ReviewTimes.Reset();
@@ -241,6 +265,8 @@ bool AWayfinderHUD::ReviewStep(float)
             if (Menu || !Rig || Rig->ShoulderCm!=22.f || Rig->EyeFov!=0.f ||
                 Rig->RecoveryRate!=12.f || Rig->VerticalRate!=14.f ||
                 Rig->HeadMotion!=.75f || Rig->Breathing!=.5f || Rig->Landing!=.75f ||
+                Rig->RunMotion!=.75f || Rig->LateralSway!=.75f ||
+                Rig->AccelerationMotion!=.75f || Rig->PitchMotion!=1.f ||
                 !PC->PlayerCameraManager || !FMath::IsNearlyEqual(PC->PlayerCameraManager->GetFOVAngle(),90.f,.1f)) return Fail();
             UE_LOG(LogTemp,Display,TEXT("GAZE_SETTINGS PASS reset eye=90"));
             FPlatformMisc::RequestExit(false);
@@ -794,7 +820,7 @@ bool AWayfinderHUD::ReviewStep(float)
         {
         case 0:
             if (!Go(TEXT("Settings")) || !Go(TEXT("Audio")) || !Lower(TEXT("Master volume")) ||
-                !Lower(TEXT("Wind")) || !Lower(TEXT("Surf")) || !Lower(TEXT("Rain")) ||
+                !Lower(TEXT("Wind")) || !Lower(TEXT("Surf & streams")) || !Lower(TEXT("Rain")) ||
                 !Lower(TEXT("Footsteps & splashes"))) return Fail();
             break;
         case 1: Shot(TEXT("Mix")); break;

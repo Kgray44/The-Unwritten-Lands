@@ -339,9 +339,9 @@ void SWayfinderMenu::Back()
     if (Page == EFieldPage::Camera && GazePage)
     {
         // Back steps up within the same draft. Only Apply and Cancel exit it.
-        const bool ResponsePage = GazePage==3;
-        GazePage = ResponsePage ? 1 : 0;
-        Show(Page,ResponsePage ? ResponseRow : CameraRow);
+        const bool Nested = GazePage==3 || GazePage==4;
+        GazePage = Nested ? GazePage-2 : 0;
+        Show(Page,Nested ? ResponseRow : CameraRow);
         return;
     }
     if (Page == EFieldPage::Home) Session->HUD->CloseFieldMenu();

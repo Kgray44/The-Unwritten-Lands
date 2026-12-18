@@ -371,7 +371,7 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
         if (Fine && LocalBed && !RootBed) RootBed.Emplace();
         auto Floor=[&](double X,double Y)
         {
-            double Z;
+            double Z=0.;
             if (Fine)
             {
                 if (LocalBed)

@@ -38,8 +38,13 @@ class Work(unittest.TestCase):
             if twist:
                 expected = "41654adda27244ea5ff7ebcb1a462bea4b1499b6e5681c4afccd8db3143cfe7a"
             self.assertIn(f"if (bVisible && (Input.Shirt || Input.Boots{twist})) Display(Mesh,0.,false);", result)
-            self.assertIn(f"MovedSteps=M.Move(*Body.Get(),*Cloak,Layer,Delta,!(bLocal && bHidden){floor});", result)
-            self.assertIn(f"ClothSteps+=M.Move(*Body.Get(),*Cloak,Layer,Delta,!(bLocal && bHidden){floor});", result)
+            visibility = "!(bLocal && bHidden)"
+            if "const bool ShadowHere=" in source:
+                visibility = "ShadowHere || " + visibility
+                expected = "9abe371624a4b3eea970a9ea71878554d51cd60b34498a826a0a5f6ca68fe80b"
+            call = f"M.Move(*Body.Get(),*Cloak,Layer,Delta,{visibility}{floor});"
+            self.assertIn("MovedSteps="+call, result)
+            self.assertIn("ClothSteps+="+call, result)
             self.assertEqual(result.count("FClothWindow::Displayed();"), 1)
         elif "WandererTunic" in source:
             expected = "c0b7f87ca99758626f1e2c82ac532d937695818a709fb4d58a429c41ef3df045"

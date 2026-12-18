@@ -153,6 +153,14 @@ def connect(mat, node, phases_only=False):
         assert MEL.connect_material_expressions(pin,"",node,key)
 
 
+def clear_film(code):
+    """Only reduce light scattered off the interface. Preserve volumetric tint and foam."""
+    if sha256(code.encode()).hexdigest()!="f7ad21d3710d9c62fafe41df2e17771d4f941b483529ee4677a799354cf18da4":
+        raise ValueError("Expected the 093 water contact graph")
+    return once(code,"return lerp(float3(.023,.081,.083),",
+                "return lerp(float3(.023,.081,.083)*saturate(ClearFilmDiffuse),")
+
+
 def upgrade(only=None):
     import unreal as u
     from CoastMaterials import MEL,ROOT
