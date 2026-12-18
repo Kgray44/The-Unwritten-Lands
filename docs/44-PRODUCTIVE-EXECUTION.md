@@ -43,3 +43,6 @@ Integrate small coherent ready returns promptly, in compatibility/owner-value or
 
 Each substantial integration records WHAT YOU WILL NOTICE IN THE GAME under guide 34 with actual controls, location, outcome, real matched proof and limits; distinguish design/isolated/native/integrated/package/human acceptance. Visible ordinary gameplay progress remains the purpose. Thirteen authorized tracks are a capability, not a requirement that thirteen chats be running.
 
+## 2026-12-18 · Project Verdant (current owner priority)
+
+Verdant adds four authorized assignments, not a mandate for four permanently active agents. Existing thirteen plus four = up to seventeen conversations if retained, no claim that any is running. Triage all with actual evidence; transfer overlapping Landscape work deliberately, reuse existing returns, one shared optimization lead. Independently actionable finite visual increments are valuable; waiting on Core, speculative asset generation, duplicated audits, reruns and idle monitoring are not. End at safe checkpoints and resume only on concrete events.

@@ -1,0 +1,20 @@
+# 47 · Verdant V1 — Terra · Geological terrain and landscape engineering
+
+[46](46-VERDANT.md) · [03](03-WORLD.md) · [06](06-WATER.md) · [33](33-CONFLUENCE.md) · [36](36-LIVING-LANDSCAPE.md) · [51](51-VERDANT-QUALIFICATION.md). Target implementation, not authority transfer. Existing Island/Horizon and CoastLandform/CoastDrainage, Hydrology, authoring and Landscape paths are read-only without explicit Core grants. Extend instead of duplicating.
+
+## Geometry and data
+
+- Native editor-authored and seeded terrain: tiled high-precision elevations, explicit metric extent/sample spacing, vertical range and quantization error, shared edge samples/normals, interpolation and physical-vs-visual detail distinction. Evaluate 16-bit import with correct UE Landscape dimensions and Z scale or native mesh pipeline where appropriate. 4K alone does not imply true 1 m detail; resolution follows extent. No single monolithic high-res island allocation.
+- Multiscale coherent forms: macro drainage basins, mountains, ridges, foothills, valleys, plateaus, coastal headlands; medium gullies, ravines, gullied slopes, terrace, glacially inspired valleys, exposed rock; close geological strata, fractured rock, talus, scree and sediment. Use appropriate geological stylization/proxies labeled as such, avoid uniform noise, octaves that create unnatural ripples and repetitive rounded cones.
+- Hydraulic/thermal erosion and sediment deposition: offline/editor-precomputed or bounded deterministic generation where beneficial; validate strength, slopes, watershed continuity, shared boundary flows and time/edge behavior. No continuous global geological solver; no invented physical accuracy. Real terrain DEM option with provenance, permitted usage, coordinate reprojection, vertical datum and original setting transformation. Geological composition drives visual strata and substrate rather than generic texture.
+- Heightfields cannot describe overhangs/caves/vertical geometry alone. Use native meshes/explicit geometry with sensible collision and entry checks; maintain visual/collider consistency and safe crossings.
+- Return typed geographic field tiles: elevation/normal, slope/aspect, curvature, geology/substrate, sediment, drainage/flow accumulation, moisture/exposure/temperature proxy, distance to coast/water, validity and source revision. Explicit units and distinction between measured/derived/artist proxies. Core Hydrology owns actual waterbody/reach identity, signed flux and depth; terrain changes propose bed/bank updates through that system, not a competing physical model.
+
+## Milestones
+
+T1 terrain audit and one meaningful improvement: sample an existing valley/ridge or straight-edged terrain patch, propose enhanced relief or exposed rock with matched capture and safe fallback. Maintain original world recipe and current release.
+T2 bounded multires tile/heightmap and erosion prototype: repeat seed/process, border seam, downhill drainage, plausible geomorphology, memory and time. Test slope/elevation probes/collider consistency and authored overlay exclusions.
+T3 adopt candidate terrain via Core on reference valley/new opt-in recipe; test walk, cliff, ford, waterline, terrain collision, dry spawn, old save and at least three seeds; distinguish changed recipe from matched visual-only changes.
+T4 extend coastal/ridge/river-gorge geology and regional field coverage with Living Landscape, ecological consumers, water and engineering. Avoid destructive edits under structures or changes to canoe navigability without Core verification.
+
+Native property controls, seed/version manifests, reproducible bounded artifacts; no duplicate terrain tools or mandatory external dependency. Investigate Gaea/DEM only as useful bounded options with licensing and storage verified. Profile generation stages, collision registration, upload, cache and tail stalls. Return source, exact test revision, actual route and visible before/after, sample spacing/error and measured costs, integration risk/rollback. If blocked on shared authority, perform only a substantive isolated fixture within scope or park under guide 44.

@@ -89,3 +89,7 @@ Do not interpret expansion authorization as permission to purchase assets, run d
 [Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Thirteen tracks are authorized, not required to run continuously. The workshop and physically assembled components become a defining independent Expedition experience; prioritize actual construction, preview, supported useful output, routed flexible media and real player inventions; Core admits incrementally. See guides 44–45.
+
+## 2026-12-18 · Project Verdant (current owner priority)
+
+[Project Verdant](46-VERDANT.md) expands the landscape initiative with four additional scoped implementation tracks without canceling prior authorized gameplay. The thirteen-track count above describes the original Expedition, not an always-running quota. Core coordinates overlapping Living Landscape, existing Optimization and environmental consumers, with guide 44 parking and guide 51 acceptance.
