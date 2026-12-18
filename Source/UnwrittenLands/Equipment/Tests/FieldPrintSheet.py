@@ -51,6 +51,9 @@ if clarity:
               "Ground at 29 mm","Manual focus","Near focus at 99 mm","Refocus prompt","Autofocus at 99 mm",
               "Tracking nearby","Tracking far","Lens controls","Clean view","First-person grip",
               "First-person finder","First-person 24 mm"]
+    if "FIELD_COAST dry beach" in log:
+        titles[4]="Inland from the shore"
+        titles[6]="Beach at 29 mm"
     pairs = {4:3,6:5,8:7,9:7,10:8,12:11,14:13,17:16}
     groups = {0:"Equip and hold",3:"Wide angles",7:"Focus at 99 mm",13:"Guides",15:"First person"}
     start = 10

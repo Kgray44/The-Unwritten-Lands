@@ -90,7 +90,35 @@ def route(world,pc,pawn,kit):
         actual = gs.get_player_camera_manager(world,0).get_fov_angle()
         u.log(f"FIELD_RESTORED {label} initial={normal:.2f} actual={actual:.2f}")
         assert abs(actual-normal)<.25
+    def dry_shore(island):
+        check(0,False)
+        # Only move the PIE pawn while stowed. Use the actual dry shore.
+        def coast_height(x):
+            ground = island.sample_environment(u.Vector(x,0,0))
+            assert ground.valid
+            return ground.floor_z
+        lo,hi = 4800.,17200.
+        assert coast_height(lo)>0. and coast_height(hi)<0.
+        for _ in range(16):
+            mid = (lo+hi)*.5
+            if coast_height(mid)>0.:
+                lo = mid
+            else:
+                hi = mid
+        start = lo-550.
+        assert coast_height(start)>0.
+        pawn.set_actor_location(u.Vector(start,0,coast_height(start)+117.),False,True)
+        pc.set_control_rotation(u.Rotator(roll=0,pitch=0,yaw=0))
+        yield 1.8
+        check(0,False)
+
     if "-FieldClarity" in args:
+        coast = "-FieldCoast" in args
+        if coast:
+            assert pc.local_walk_state().solo
+            yield from dry_shore(gs.get_actor_of_class(world,u.Island))
+            u.log("FIELD_COAST dry beach")
+        bearing = -95 if coast else 0
         assert {"-FieldEdges","-FieldEvidence","-FreeGaze","-FieldGripAudit"}<=set(args)
         assert pc.local_walk_state().solo
         def aim(pitch,yaw):
@@ -134,16 +162,16 @@ def route(world,pc,pawn,kit):
         yield from tap("Home")
         for _ in range(6):
             yield from tap("MouseScrollDown")
-        yield from aim(29,-26)
+        yield from aim(4,174) if coast else aim(29,-26)
         yield from evidence()
         yield from shot()
-        yield from aim(-21,0)
+        yield from aim(-15,163) if coast else aim(-21,0)
         yield from tap("MouseScrollUp")
         yield .45
         yield from evidence()
         yield from shot()
         yield from tap("Z")
-        yield from aim(3,0)
+        yield from aim(1 if coast else 3,bearing)
         for _ in range(14):
             yield from tap("MouseScrollUp")
         yield .45
@@ -153,9 +181,9 @@ def route(world,pc,pawn,kit):
         yield .65
         yield from evidence()
         yield from shot()
-        yield from aim(-32,0)
+        yield from aim(-32,bearing)
         yield from shot()
-        yield from aim(3,0)
+        yield from aim(1 if coast else 3,bearing)
         yield from shot()
         yield from tap("Tab")
         yield from evidence()
@@ -455,24 +483,7 @@ def route(world,pc,pawn,kit):
         yield from tap("C")
         yield .9
         check(0,False)
-        # Only move the PIE pawn while stowed. Use the actual dry shore.
-        def coast_height(x):
-            ground = island.sample_environment(u.Vector(x,0,0))
-            assert ground.valid
-            return ground.floor_z
-        lo,hi = 4800.,17200.
-        assert coast_height(lo)>0. and coast_height(hi)<0.
-        for _ in range(16):
-            mid = (lo+hi)*.5
-            if coast_height(mid)>0.:
-                lo = mid
-            else:
-                hi = mid
-        start = lo-550.
-        assert coast_height(start)>0.
-        pawn.set_actor_location(u.Vector(start,0,coast_height(start)+117.),False,True)
-        pc.set_control_rotation(u.Rotator(roll=0,pitch=0,yaw=0))
-        yield 1.8
+        yield from dry_shore(island)
         yield from tap("C")
         yield .55
         yield from tap("RightMouseButton")
