@@ -62,3 +62,9 @@ Add an ordinary packaged route proof for each promoted player-relevant increment
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 Extend O11 qualification to first-expedition populations, persistent buildings/ports, engineering energy/volume with no camera, moving vessels/occupants, optics and indoor/external indirect contributors. Compare continuous vs dormant state and conservative fallback, local view union, save/rejoin and actual native/published evidence; label missing qualifiers. Existing O11 gates and adaptive opt-in remain. See [guide 43](43-EXPANSION-INTEGRATION.md).
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Extend qualification with unseen connected installation, paired views, topology edits/rejoin, dormant vs continuous mass/energy/timestamp and actual visible rotating machinery; measure candidate overhead, graph costs and visual quality. Reuse matched evidence where valid; no unnecessary benchmark churn.

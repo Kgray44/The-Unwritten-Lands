@@ -58,3 +58,9 @@ Playtest experience is the design review: a player can walk, stop, admire, sit w
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 The First Expedition experience ([guide 35](35-FIRST-EXPEDITION.md)) connects place discovery, map/photo/journal, instruments, voluntary physical interactions, realistic character customization and clothing, peaceful wildlife, campsite/home, working engineering devices, and canoe/sailing. All new workstreams now active; optional features, no mandatory survival/combat/crafting grind. Quiet, physically legible, accessible native controls. Preserve observed behavior and owner-personal memories via consent/privacy.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Creative engineering should be emergent: individual gears, shafts, ropes, pulleys, pipes, wires and power sources can be combined into original inventions; assisted or completely free placement, meaningful imperfect assembly and accessible diagnostics. Never force crafting grind, arbitrary snap-only rules or opaque prefab-only placement.

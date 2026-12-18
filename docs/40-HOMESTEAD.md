@@ -70,3 +70,9 @@ Use Core-assigned Source/UnwrittenLands/Homestead/ and negotiated content roots,
 | HS08 | Larger persistent home and optimized representation, normal package and relevant pair |
 
 Start HS01/HS02 immediately; expand architecture, structural models and furnishings concurrently when safe. Actual game video of place/rotate/confirm/enter/use → save/restart/return; reject invalid location and occupied/removal errors, show access and controls. Compare terrain/weather effects and frame/streaming/resource cost. Missing network or shelter factors remain explicit. Core publishes via existing worker.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Provide independently placed component/mount/support/clearance and host transaction interfaces to guide 45; free transform, optional grid/surface/axis/connection snapping, precision, multiple candidate highlights and edit/cancel/route/assembly templates. Ingenuity evaluates actual physical geometry/material/constraints rather than requiring snap; Homestead validates support/permissions and removal; don't duplicate solvers. Ropes/winches, anchors, pipes, wiring and loads can interact with structures through approved interfaces; no energy duplication on removal/undo.

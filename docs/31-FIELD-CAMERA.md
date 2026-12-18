@@ -50,3 +50,9 @@ Prioritize the physically convincing held camera (model/materials, grip/hand pos
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 FC remains photo-specific equipment/optics/capture, shared equipment adapter reusable by Explorer's Journey (binoculars, telescope/lantern/compass/anemometer/survey) with Core, FG and Embodiment. Coordinate actual location/photo IDs, map atlas and expeditions through EJ/WF, wildlife moving-subject AF/telephoto, custom character portraits and consent, selected framed photos in homes, aboard-craft grip/view/capture and cleanup. Keep one private store, quick photo and optical token; no extra camera/UI. See [guide 43](43-EXPANSION-INTEGRATION.md).
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Field Camera should photograph actual original mechanisms, flowing water, lights and moving assemblies without altering authority, energy, motion or reuse of private captures. No duplicate camera subsystem; no mandatory photography work waiting on integration.

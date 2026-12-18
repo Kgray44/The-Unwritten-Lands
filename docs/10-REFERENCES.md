@@ -25,3 +25,9 @@ Actual-game evidence follows the same public-repository rights and privacy rules
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 All seven newly authorized tracks obey public-repo asset policy. Original or licensed vegetation, animals, clothing, instruments, architecture, machinery and vessels; no copying proprietary games, proprietary UI or third-party source. Record catalog manifests, exact compatible asset versions/hashes and permitted setup/fallback. Private photos/notes/appearance data and raw restricted capture assets stay local; only sanitized, redistributable evidence. Reference verification dates historical; confirm installed API/version for implementation. See [guide 43](43-EXPANSION-INTEGRATION.md).
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. For geometry/contact, mechanics, hydraulics, electricity and controls use appropriate primary/technical references when needed and document approximation assumptions and provenance. No unnecessary research loops or restricted asset import; distinguish visual inspiration from original assets and actual captures.

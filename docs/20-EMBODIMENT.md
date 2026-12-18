@@ -56,3 +56,9 @@ Next integrated increments: refine Wren's human anatomy, face/skin/eyes/hairline
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 Embodiment's expanded physical interaction responsibilities: natural grip and poses for binoculars, compass, lantern, anemometer, survey/telescope/notebook; pick/drop/throw/skip, inspect, sit on rocks/furniture, operate doors/placement or machine controls, board/exit, seated balance and paddling, future horse mounting and riding feasibility with Wilds. Coordinate [guide 38](38-IDENTITY-WARDROBE.md) appearance catalog/body variation, clothing fits/attachments, rig and physical pose/hair/cloth continuity; Identity owns customization data and catalog, not locomotion solver. Core physics/authority, FG camera and WF input/UI. Do not wait on every external adapter for useful pose fixtures; integrate actual moving game tests.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Coordinate actual hand/crank/lever, lifting/hoist, tool and machinery interaction poses; physical part placement and support remain Homestead/Ingenuity/Core. No fake transfer or new inventory/camera. Pose work only for concrete admitted or independently meaningful actions.

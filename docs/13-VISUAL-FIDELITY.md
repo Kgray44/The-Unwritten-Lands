@@ -63,3 +63,9 @@ Select the largest visible break in immersion each iteration: terrain and vegeta
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 Living Landscape ([guide 36](36-LIVING-LANDSCAPE.md)) is the major scoped content expansion, while Fidelity remains Core's bounded visual review of immutable checkpoints. Review natural composition/reveal, region diversity, forest-floor richness, actual waterfalls, geology, spatial audio, wildlife, character/wardrobe, homestead and craft in motion; consult asset owner rather than competing writes. Visual quality and same-quality cost must improve in ordinary gameplay.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Engineering visual direction: original timber/stone/metal modules, realistic gears/shafts/belts/chains/rope, fitting proportions, visible water discharge, real lights, weathering and machine audio; all motion/active state from solved output. Fidelity can review a matched workshop route; no gratuitous rereviews of unchanged visuals.

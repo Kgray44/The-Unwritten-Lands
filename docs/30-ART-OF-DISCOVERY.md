@@ -40,3 +40,9 @@ The immediate experiential slice is a normal walk → observe → physical camer
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 Art of Discovery remains active; FC owns optics/capture, FG local view, EJ owns discovery/map/instruments, WF native journal/store. New separate owners implement identity/wardrobe, wildlife, building, engineering and boats now ([guide 35](35-FIRST-EXPEDITION.md)), rather than FC/FG duplicating them. Connect photo/pose, discovery/map, species/telephoto, chosen framed home photo and boat camera as verified. No forced world pause or private image sharing.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Engineering creates optional meaningful exploration/workshop interactions; respect existing camera/equipment/journal owners, expose real instruments and observable machinery, no grind. Do not revive earlier postponements or delay independent discovery work for future engineering.

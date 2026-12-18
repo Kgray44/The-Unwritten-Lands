@@ -49,3 +49,9 @@ Add concise player-facing release metadata to the existing request/publication r
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 Thirteen development chats still share a single Core-owned package worker, one active + newest pending and four slots; no new package path, heavy operation or deletion permission. Publish coherent independently verified integrated slices of new systems, not all thirteen together; preserve normal fallbacks and record new features' exact activation/dependencies. See [guide 43](43-EXPANSION-INTEGRATION.md) and guide 34; no extra package just for comparisons.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+One admitted package worker can finish while chats park; no live model monitoring, repeated unchanged cooks/smokes, duplicate package copies or unsafe interruption, keep existing four slots/staging and verified latest. Core starts another useful increment or parks, never waits actively.

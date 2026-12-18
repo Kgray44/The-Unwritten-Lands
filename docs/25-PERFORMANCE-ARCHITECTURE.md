@@ -58,3 +58,9 @@ Prioritize prevention/reuse of expensive preparation, and bounded scheduling of 
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 Extend existing architecture to prepared/realized landscape, asset/catalog loading, animal populations/animations, modular body/clothing, structure interiors/light, hydraulic/mechanical/electrical network multi-rate/quiet advancement and buoyant craft. Coordinate placement/authoritative identity and simulation relevance, preserve conservation and collision when unseen; native time/physics and state fallback. Measure independent preview, active and dormant costs, real quality transitions, avoid extra renderer, cache churn and duplicate solvers. See [guide 43](43-EXPANSION-INTEGRATION.md).
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Use individually interactive logical entities with instancing/data-oriented representation, spatial broad phase, cached/debounced candidate search, connectivity partitions, dirty graph updates, bounded stable multi-rate solvers, event-driven controls, visual interpolation and validated quiet advance. No camera-based deletion or every tooth/link/fiber rigid body; preserve aggregate/authoritative state.

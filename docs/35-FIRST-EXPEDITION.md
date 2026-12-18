@@ -30,7 +30,7 @@ Core owns production generation, Confluence, shared contracts, player admission,
 
 ## Delivery
 
-One primary checkout and package worker. Reuse the existing scoped checkouts and host lease. One heavy operation by default. Respect the player, binary asset ownership, separate 30 GiB drive reserves and [four managed slots](16-BUILD-PIPELINE.md). Continue independent source work through contention. Return focused patches, exact inputs and evidence. Integrate safe increments through Core, rerun the combined route and compare against 093 where reproducible. Publish ordinary controls and limitations under [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
+One primary checkout and package worker. Reuse the existing scoped checkouts and host lease. One heavy operation by default. Respect the player, binary asset ownership, separate 30 GiB drive reserves and [four managed slots](16-BUILD-PIPELINE.md). Continue substantive independent source work through contention if actionable; otherwise park under guide 44. Return focused patches, exact inputs and evidence. Integrate safe increments through Core, rerun the combined route and compare against 093 where reproducible. Publish ordinary controls and limitations under [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
 
 ## Detailed design and milestone requirements
 
@@ -83,3 +83,9 @@ Start each track with isolated deterministic models, asset/provenance inventory,
 Every substantial integrated change retains the [34](34-TANGIBLE-PLAYABLE-PROGRESS.md) maturity ladder and **WHAT YOU WILL NOTICE IN THE GAME**. Include actual revision/build, activation, route, controls, expected observation, real output/motion, assertion status, comparison, uncertainty, resource cost and rollback. Test ordinary Windward paths, relevant Five Faces, save/continue and applicable pair/authority paths. New experimental recipes preserve prior worlds. Use verified current build and matched reference; build 093 is the earlier comparison anchor, not current launcher proof. A complete native package smoke is not full qualification of every feature. Do not make the owner wait for all new systems or all optional cases.
 
 Do not interpret expansion authorization as permission to purchase assets, run destructive cleanup, change router/firewall, start production online services, add exploitative monetization, mandate survival/combat/grind, copy proprietary games or publish private/third-party assets. These existing boundaries remain.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Thirteen tracks are authorized, not required to run continuously. The workshop and physically assembled components become a defining independent Expedition experience; prioritize actual construction, preview, supported useful output, routed flexible media and real player inventions; Core admits incrementally. See guides 44–45.

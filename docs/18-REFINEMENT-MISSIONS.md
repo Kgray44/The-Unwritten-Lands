@@ -26,7 +26,7 @@ For every coherent playable slice:
    in docs/16-BUILD-PIPELINE.md. Never wait for packaging or smoke.
 3. Dispatch both refinement subagents against the same revision and route,
    with disjoint writable paths or coordinated binary ownership.
-4. Immediately implement the next slice. Do not wait for both agents.
+4. Immediately implement the next substantive authorized independent slice if available. Do not wait for both agents. If no meaningful independent work remains, publish the handoff and park under guide 44.
 5. Integrate each completed focused change into current head when safe,
    verify combined results and queue meaningful improved playable versions.
 
@@ -47,7 +47,7 @@ build safe, respect disk reserves, and prioritize my play session.
 Do not spend hours building orchestration before the first playable scene.
 Use minimal durable assignment records and a background packaging mechanism
 incrementally. Report actual implementation, agent returns, verification,
-playable access and package status in this one chat. Continue iterating.
+playable access and package status in this one chat. Continue only meaningful independent iteration; park at a safe return boundary when none remains (guide 44).
 ```
 
 ## 2. Internal subagent assignment — Visual Fidelity
@@ -118,3 +118,9 @@ All live assignments and the lead mission inherit [guide 34](34-TANGIBLE-PLAYABL
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 Use First Expedition ([guide 35](35-FIRST-EXPEDITION.md)) and expansion interfaces ([guide 43](43-EXPANSION-INTEGRATION.md)) for every current Core assignment; internal Fidelity & slice-level Optimization reviews remain under existing templates. Living Landscape and optimization campaign are separate bounded implementation tracks, not competing reviewers; twelve authorized specialist chats can begin now with negotiated roots. New owner directive is implementation expansion, not another planning project.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+Paste-ready lead and reviewer assignments inherit guide 44: identify finite player-facing deliverable, minimal justified evidence, current branch/dependency, exact scope and stop condition. One bounded Fidelity and Optimization review per actual relevant revision; no recursive spawning/polling/re-review of identical inputs. If no direct chat-dispatch/stop mechanism, report exact manual park/resume names and unknown status.

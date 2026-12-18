@@ -35,3 +35,9 @@ Prioritize observable creek and coast behavior: current-driven foam transport, o
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 The former canoe deferral is superseded. Driftwood ([guide 42](42-DRIFTWOOD.md)) now owns craft physics, boarding, paddling and sailing feasibility using Core Confluence's actual valid water and shared time. Ingenuity ([guide 41](41-INGENUITY.md)) begins signed hydraulic fixtures, devices and energy conversion; Core owns live storage, momentum and transfer. Landscape adds waterfalls/pools and water-associated features with visual vs conserved semantics. Maintain C0–C7 evidence; missing current/wave/discharge/pressure quantities stay unset; controlled buoyancy/mass/power and native safety/authority proofs gate each live feature, not unrelated work.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Engineering interfaces keep open-stage vs pressure domains distinct, finite reservoirs and signed single-use accepted volume/energy receipts. Physical pipes, valves, pumps and visible wheel/gates are real individually placed components; live diversion remains gated by Confluence and Core authority. No point-sample discharge inference.

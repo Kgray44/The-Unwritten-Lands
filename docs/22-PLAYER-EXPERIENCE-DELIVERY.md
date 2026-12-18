@@ -61,3 +61,9 @@ The original five scoped implementation chats (Embodiment, Wayfinder, Optimizati
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 The First Expedition authorizes seven additional scoped chats and twelve specialist tracks total. [guide 43](43-EXPANSION-INTEGRATION.md) is the active expanded ownership/contract matrix, complementing historical table above. Start independently useful source/asset/fixture and normal gameplay work immediately, coordinate small shared adapter requests with Core and maintain one package/admission domain. No duplicate implementation ownership, extra user relay or mandatory global completion gate.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Extend player-experience return with actual engineering select/place/rotate/snap-off/preview/connect/routing/inspection and restore input/focus, stable IDs and persistence. One coherent shared UI, host authoritative placement; park ready work if no worthwhile feature remains.

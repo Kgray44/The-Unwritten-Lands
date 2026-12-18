@@ -62,3 +62,9 @@ Extend representative route runs with cold/warm time to safe control, 360° turn
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 Expand route qualification for every integrated new feature per [guide 43](43-EXPANSION-INTEGRATION.md): ordinary exploration/map/instruments, species/animal activity and wake, appearance previews/outfit changes, structure placement/save/show, indoor lighting, device chain/load and hidden operation, craft float/paddle/boarding. Profile clean matched cold/warm, steady travel/tails, repeated reload/reentry, VRAM/RAM, CPU/GPU and resource windows, solo/pair evidence. Preserve previous B01–B16 gates and report actual scope only.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Add actual matched machine-scale tests: construction/preview latency, network rebuild, solver time/iterations/residual, CPU/GPU/memory/frame tails, moving machinery, offscreen loads, two observers and save/reload. Reuse applicable previous evidence; record uncovered cases, never repeated tests just to stay active.

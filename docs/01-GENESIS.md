@@ -41,3 +41,9 @@ Genesis first-session targets above remain historical foundation requirements, n
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 Founding phase exclusions apply only to the original first playable checkpoint. Continue the actual current game; [The First Expedition](35-FIRST-EXPEDITION.md) and [shared expansion contracts](43-EXPANSION-INTEGRATION.md) authorizes new content and mechanics now. Preserve movement/old saves/launcher, integrate independently qualified functions without restarting P0 or demanding all thirteen tracks finish.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Do not expand historical Genesis first-session gates. Promote the new engineering workshop and individual construction as verified independent later slices; a numerical fixture is not normal gameplay.

@@ -46,7 +46,7 @@ Use one engine installation, one primary editor checkout and a reusable build in
 
 Record the route, timestamps, power mode, background jobs, available CPU/GPU time, RAM, VRAM and disk headroom where observable. If the user starts playing or another workload contaminates a run, relinquish the window and repeat later. An editor trace can still identify expensive scopes. Keep contaminated results out of claims about frame-rate improvements.
 
-Schedule short, bounded opportunities for both tests and packaging so neither monopolizes the device. After a long cook, verify a stable run state before capturing comparisons. Continue improving the next slice while the worker processes its queue.
+Schedule short, bounded opportunities for both tests and packaging so neither monopolizes the device. After a long cook, verify a stable run state before capturing comparisons. Continue improving a substantive authorized next slice while the worker processes its queue if one is actionable; otherwise park without monitoring (guide 44).
 
 ## 2026-12-18 · Tangible playable progress
 
@@ -55,3 +55,9 @@ Owner-facing playtest captures and matched benchmarks use the same shared foregr
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 Seven new tracks share the very same primary checkout/install, host-local leases, player priority, >=30 GiB/stricter floor and four-slot budget. Parallel authorization means concurrent safe independent tasks, not thirteen heavy compilers/renderers. Reserve for actual peak, serialize/native exclusivity where needed, use bounded fixtures/asset preview and no duplicate large dependencies. Defer only blocked operation; no new deletion or desktop authority. See [guide 43](43-EXPANSION-INTEGRATION.md).
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+Apply guide 44 in addition to machine leases/storage/desktop rules. Release safely held scarce leases on parking, retain branch/evidence/owner edits and do not terminate other processes or delete worktrees; continue only distinct valuable work if available. Classify observed status, not inferred from lease or branch. Model/reasoning use is also a finite resource.

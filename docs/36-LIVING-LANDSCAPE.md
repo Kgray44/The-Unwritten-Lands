@@ -84,3 +84,9 @@ Proposed isolated roots Landscape under Source/UnwrittenLands and Content/Unwrit
 | LL06 | Integrated landmark discovery and wildlife habitat | Ordinary discovery/observation, no visibility leakage or identity change |
 
 Start LL01–LL04 concurrently where ownership permits; deliver a visibly better ordinary Windward landscape immediately as verified, without waiting for every region. Compare before/after with identical seed/recipe, controls, weather and profile where possible; new recipe/region differences must be labeled. Check frame pacing, vegetation readiness, water, old save, ordinary photo, new/continue and pair when relevant. Return actual captures, matched metrics, activation, costs, risk and rollback; no concept art as gameplay evidence.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Provide accessible, beautiful workshop/mill site and original timber, stone, metal materials and landscape context for functioning installations; no competing machine, placement or water authority. Coordinate native assets with Core and avoid placeholder-only landscape.

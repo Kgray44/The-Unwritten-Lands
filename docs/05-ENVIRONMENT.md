@@ -27,3 +27,9 @@ Core and Fidelity prioritize terrain/material blends, plausible rock and vegetat
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 Living Landscape ([guide 36](36-LIVING-LANDSCAPE.md)) builds major scenic regional content: meadows, woodland, gorge, coves/dunes, sea cliffs, glades and mountains, richer original/licensed vegetation/geology, waterfalls/pools and atmosphere. Differentiate water/forest/rain/shelter audio, dynamic fog/cloud-light/spray, optional rainbows under supported conditions; Five Faces remain one shared physical environment. Coordinate wildlife habitat, instruments, shelter/lantern and constructed lights without duplicate world simulation. Match costs and normal gameplay, not asset count.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Use actual machine rotation, hydrology discharge and water levels, lighting and spatial machine/fluid ambience. Shared environmental wind and lighting drive actual supported device effects; no separate climate or fake generation.

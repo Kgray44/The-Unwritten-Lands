@@ -24,3 +24,9 @@ Prioritize naturally responsive walking, uneven-ground contact and first/third-p
 ## 2026-12-18 · The First Expedition expansion (current scope)
 
 Extend authoritative shared player/entity interactions for instruments, small physical objects, appearance/wardrobe, wildlife observation, construction, connected machines and watercraft; Embodiment owns movement/pose, Identity owns appearance/outfit data, FG owns local camera, WF UI and Core shared input/authority. Preserve independent privacy, voluntary interactions, valid board/seat/exit and permissions on shared homes/gear. Co-op actor/craft/machine state identical despite local discovery/quality; independent personal views/settings. See [guide 43](43-EXPANSION-INTEGRATION.md); no remote readiness claim from local PIE.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Engineering commands distinguish local ghost/candidate highlighting from validated host placement/configuration/routing and authoritative state; two viewers/clients must agree on topology, stored energy and actual machine output regardless of camera/graphics settings. Preserve cancel/input restoration.

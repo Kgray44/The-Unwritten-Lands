@@ -6,6 +6,12 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **Genesis • 2026-12-16** · Windward runs in Unreal Engine 5.9. Walk downhill through the spruces to the cove, switch into first person and follow the beach. See [test evidence and limitations](docs/STATUS.md).
 
+## Current owner direction · 18 December 2026
+
+**Productive work only.** [Guide 44 — execution and parking](docs/44-PRODUCTIVE-EXECUTION.md) requires every specialist to deliver real independently actionable work, then safely stop when ready/blocked/complete with no further worthwhile increment. Core integrates promptly; no busy polling, redundant audits, repeated unchanged builds/tests or invented work. All thirteen tracks remain authorized, not continuously running by obligation.
+
+**Physically assembled engineering.** [Guide 45 — Ingenuity physical construction](docs/45-PHYSICAL-ENGINEERING.md) extends [Project Ingenuity](docs/41-INGENUITY.md): individually placed gears, shafts, bearings, chains, belts, ropes, pipes, conductors and devices; free placement or optional snap; geometry-based valid/imperfect/invalid connection previews, actual energy networks, working lights, pumps and machinery. A real workshop and player-built functional assemblies are the intended next experiences, **not claimed available** until Core verifies and publishes ordinary builds. See [guide 34](docs/34-TANGIBLE-PLAYABLE-PROGRESS.md) and [the delivery log](docs/STATUS.md).
+
 ## The First Expedition · 18 December 2026
 
 [Seven new implementation tracks](docs/35-FIRST-EXPEDITION.md) join the original six. Landscape, Journey, Identity & Wardrobe, Wilds, Homestead, Ingenuity and Driftwood are active assignments. Check [actual evidence](docs/STATUS.md) before assuming any feature is in Play.

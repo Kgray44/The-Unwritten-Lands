@@ -63,3 +63,9 @@ Use Core-assigned Source/UnwrittenLands/Identity/ and negotiated Characters/Appe
 | IW07 | Pair appearance agreement, missing dependency handling, bounded performance and ordinary package |
 
 Start IW01/IW03, preview and asset inventory now. Do not wait for full anatomy or clothing catalog before publishing a working subset. Capture actual in-game portraits, before/after, locomotion and cloth/gear motion, exact controls and persistence observations. Mark unsupported morphs and limited license/setup, local pair vs remote, CPU/GPU/memory, rollback and owner acceptance separately.
+
+## 2026-12-18 · Productive execution and engineering expansion
+
+[Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
+
+[Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Do not introduce new crafting/inventory/wardrobe dependency for engineering. Preserve independent creation/wardrobe delivery; coordinate real fitting/pose requests for construction tools through Embodiment only as actionable.
