@@ -33,6 +33,39 @@ struct FMeadowResidency
     bool Allowed=false;
     int32 Hits=0,Reused=0;
 
+    // A settled scan can skip up to one metre of travel. Remember the
+    // unbuilt centres in that outer ring so a sprint cannot skip entry.
+    static constexpr int32 MaxEdge=16;
+    TArray<FVector,TInlineAllocator<MaxEdge>> Edge;
+    double EdgeRadius=0.;
+    bool EdgeOverflow=false;
+
+    void BeginEdge(double Radius)
+    {
+        Edge.Reset();
+        EdgeRadius=Radius;
+        EdgeOverflow=false;
+    }
+
+    void NoteEdge(const FVector& Center)
+    {
+        if (Edge.Num()<MaxEdge) Edge.Add(Center);
+        else EdgeOverflow=true;
+    }
+
+    bool Entered(const FVector& Eye,const FVector& Look,double Radius) const
+    {
+        if (EdgeOverflow || Radius!=EdgeRadius) return true;
+        for (const auto& Center:Edge)
+        {
+            const FVector D=Center-Eye;
+            if (D.SizeSquared()>Radius*Radius) continue;
+            const double Distance=D.Size();
+            if (Distance<=Radius && (Distance<=2750. || (D|Look)>=-.15*Distance)) return true;
+        }
+        return false;
+    }
+
     void DiscardOldest()
     {
         const FIntPoint Key=Retired[0].Key;

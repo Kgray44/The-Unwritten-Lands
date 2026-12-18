@@ -234,8 +234,11 @@ void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look
     }
     else MeadowResidency.Reset();
     Look=Look.GetSafeNormal2D();
+    const double Range=FMath::Clamp(MeadowRange,20.f,62.f)*100.;
+    const double Admission=Range+900.;
     if (MeadowSettled && FVector::DistSquared(Eye,LastMeadowEye)<10000. &&
-        FVector::DistSquared(Look,LastMeadowLook)<.008)
+        FVector::DistSquared(Look,LastMeadowLook)<.008 &&
+        (!MeadowResidency || !MeadowResidency->Entered(Eye,Look,Admission)))
     {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (Work) TurnScope.Emit(GetWorld()->GetTimeSeconds(),MeadowTiles.Num(),Eye,Look,0,[](int32){ return FIntPoint(0,0); });
@@ -248,7 +251,6 @@ void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look
 #endif
     LastMeadowEye=Eye;
     LastMeadowLook=Look;
-    const double Range=FMath::Clamp(MeadowRange,20.f,62.f)*100.;
     const FIntPoint Center(FMath::FloorToInt(Eye.X/TileCm),FMath::FloorToInt(Eye.Y/TileCm));
     // Keep the turn buffer around the viewer and remove outlying tiles
     // with hysteresis. A quick pan should not discard and regrow a meadow.
@@ -276,16 +278,23 @@ void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look
     }
     struct FCandidate { FIntPoint Key; double Priority; };
     TArray<FCandidate,TInlineAllocator<160>> Pending;
-    const int32 Extent=FMath::CeilToInt((Range+900.)/TileCm);
+    if (MeadowResidency) MeadowResidency->BeginEdge(Admission);
+    const int32 Extent=FMath::CeilToInt((Admission+(MeadowResidency ? 100. : 0.))/TileCm);
     for (int32 Y=-Extent; Y<=Extent; ++Y)
     for (int32 X=-Extent; X<=Extent; ++X)
     {
         const FIntPoint Key=Center+FIntPoint(X,Y);
         if (MeadowTiles.Contains(Key)) continue;
-        const FVector D=TileCenter(Key)-Eye;
+        const FVector Tile=TileCenter(Key);
+        const FVector D=Tile-Eye;
         const double Distance=D.Size();
+        if (Distance>Admission)
+        {
+            if (MeadowResidency && Distance<=Admission+100.) MeadowResidency->NoteEdge(Tile);
+            continue;
+        }
         const double Ahead=D|Look;
-        if (Distance>Range+900. || (Distance>2750. && Ahead<-.15*Distance)) continue;
+        if (Distance>2750. && Ahead<-.15*Distance) continue;
         Pending.Add({Key,Distance-.46*Ahead});
     }
     Pending.Sort([](const FCandidate& A,const FCandidate& B){ return A.Priority<B.Priority; });
