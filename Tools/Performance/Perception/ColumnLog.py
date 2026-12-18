@@ -35,16 +35,26 @@ CHECKPOINTS = ((48, 3952, 31, 48, 3952), (11, 796, 7, 56, 4542), (19, 1772, 16, 
 VIEWS = (0, 3, 4, 3, 4)
 
 
-def session(text):
+def _dry_command(text):
     Sleeve.check(text)
     raw, = re.findall(r"LogInit: Command Line: (.*)", text)
     command, ports = re.subn(r"(?<=-ModelContextProtocolPort=)\d+", "PORT", raw)
-    require(ports == 1 and command in (COMMAND, NATIVE) and "GENESIS_FOAM_STEP " in text
+    require(ports == 1 and "GENESIS_FOAM_STEP " in text
             and not any(k in text for k in ("Fleck water mismatch", "GENESIS_PAIR ", "GENESIS_LEG_CONTROL",
                                            "GENESIS_FOAM_CONTROL", "GENESIS_FLECK_WEATHER")), "dry control")
+    return command
+
+
+def session(text):
+    command = _dry_command(text)
+    require(command in (COMMAND, NATIVE), "dry control")
     native = command == NATIVE
     readings = re.findall(r'\]r\.Water\.SingleLayer\.(\w+) = "([^"]+)"', text)
     require(readings == ([(k, "1") for k in WATER] if native else []), "water control")
+    return (*_world(text), native)
+
+
+def _world(text):
     lines = text.splitlines()
     markers = ("LogPlayLevel: Creating play world package:", "LogWorld: Bringing World ",
                "PIE: Play in editor total start time ", "GENESIS_RILL recipe ",
@@ -72,7 +82,7 @@ def session(text):
         row = Sleeve.ROW.fullmatch(line)
         require(first < i < preview and row and int(row[1]) == 0 and row[2] == "LogTemp: Display"
                 and (Ford.ROOT.fullmatch(row[3]) or Ford.FIT.fullmatch(row[3])), "work outside PIE")
-    return lines[start:end], recipe-start, passed-start, native
+    return lines[start:end], recipe-start, passed-start
 
 
 def calibration(body, tick, stamp, phase, prior):
@@ -94,6 +104,12 @@ def parse(text):
     require(len(text) <= Ford.LIMIT, "oversized")
     lines, recipe, passed, native = session(text.replace("\r\n", "\n"))
     frames = (99, 147 if native else 141, 345, 663, 783)
+    # 082 prints [322] for both 5.33333 and 5.35000 s.
+    groups, _ = _records(lines, recipe, passed, frames, {} if native else {320: 322})
+    return groups
+
+
+def _records(lines, recipe, passed, frames, delayed):
     groups, added, seen, lenses, slots = [], {}, set(), {}, []
     burst = Counter()
     tick, actions, shots, fits = 120, [], [], 0
@@ -101,9 +117,8 @@ def parse(text):
     summary = False
 
     def prefix(t):
-        # 082 prints [322] for both 5.33333 and 5.35000 s. Require the
-        # separate 60 Hz timestamps, never merge those two updates.
-        return 322 if not native and t == 320 else (t+1) % 1000
+        # Require separate 60 Hz timestamps even for coincident log prefixes.
+        return delayed.get(t, (t+1) % 1000)
 
     for i, line in enumerate(lines):
         if not WATCH.search(line):
@@ -152,7 +167,7 @@ def parse(text):
             pending = tick
         else:
             phase = len(groups)
-            require(phase < 5 and ((phase == 0 and i < recipe and (frame == 2 or frame in range(9, 100, 6)))
+            require(phase < 5 and ((phase == 0 and i < recipe and (frame == 2 or frame in range(9, frames[0]+1, 6)))
                     or (phase > 0 and frame == prefix(tick+1) and
                         tick in range((121, 295, 661, 781)[phase-1], frames[phase]-1, 6))), "placement clock")
             if meadow := Ford.MEADOW.fullmatch(event):
@@ -185,4 +200,4 @@ def parse(text):
                 fits += 1
     require(tick == 3931 and not added and pending is None and len(shots) == len(Ford.VIEWS)
             and tuple(len(g["views"]) for g in groups) == VIEWS, "incomplete run")
-    return groups
+    return groups, shots
