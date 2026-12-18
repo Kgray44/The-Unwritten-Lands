@@ -37,6 +37,8 @@ def verify(log, folder):
         if lens:
             assert "lens" not in current
             current["lens"] = tuple(map(float,lens.groups()))
+            if "FIELD_SUBJECT_DEPTH" in log:
+                current["focus"] = float(re.search(r" focusCm=([\d.]+)",line)[1])
         trace = re.search(r'Tracing Screenshot "(ScreenShot\d+)" taken with size: (\d+) x (\d+)',line)
         if trace:
             assert "file" not in current
@@ -79,6 +81,12 @@ def verify(log, folder):
     for (_,mm,_,kelvin),shot in zip(expected,prints):
         focal,horizontal,wb = shot["lens"]
         assert focal==mm and abs(horizontal-angle(mm))<.06 and wb==kelvin and shot["hist"]
+    if "FIELD_SUBJECT_DEPTH" in log:
+        rows = re.findall(r"FIELD_SUBJECT_DEPTH side=(peer|host) cm=([\d.]+)",log)
+        assert "FIELD_DUO PASS" in log and [s for s,_ in rows]==["peer","host"]
+        for (side,target),photo in zip(rows,prints[2:]):
+            assert abs(photo["focus"]-float(target))<8., "Saved focus missed the other photographer"
+            print(side,"subject depth cm",target,"saved focus cm",photo["focus"])
     return prints
 
 

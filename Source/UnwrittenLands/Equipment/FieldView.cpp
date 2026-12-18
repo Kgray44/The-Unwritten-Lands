@@ -276,9 +276,9 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
     ManualFocus=false;
     const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
     FHitResult Hit;
-    if (GetWorld()->LineTraceSingleByChannel(Hit,View.Location,View.Location+View.Rotation.Vector()*1000000.,
-        ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FieldFocus),true,GetOwner())) &&
-        !Hit.bStartPenetrating && Hit.Distance>=30. && Hit.Distance<=1000000.)
+    const bool Blocked=GetWorld()->LineTraceSingleByChannel(Hit,View.Location,View.Location+View.Rotation.Vector()*1000000.,
+        ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FieldFocus),true,GetOwner()));
+    if (Blocked && !Hit.bStartPenetrating && Hit.Distance>=30. && Hit.Distance<=1000000.)
     {
         DistantFocus=false;
         Lens.FocusCm=Hit.Distance;
@@ -292,7 +292,8 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
     // Compare their visible details with the nearest scenery along this
     // ray. Never change collision or target a subject behind that surface.
     const FVector Ray=View.Rotation.Vector();
-    if (const auto* State=GetWorld()->GetGameState())
+    const auto* State=GetWorld()->GetGameState();
+    if (State && (!Blocked || !DistantFocus))
     {
         auto Consider=[&](const FVector& Point,double Radius)
         {

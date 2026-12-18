@@ -63,7 +63,8 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
         const auto Instrument=Kit->Prop->GetComponentTransform().GetRelativeTransform(Body->GetComponentTransform());
         if (Side<0.)
         {
-            Turn(C,D,Instrument.TransformVectorNoScale({.32,1.,.24}));
+            Turn(C,D,Instrument.TransformVectorNoScale({.21,1.,.24}));
+            if (Weight<=.5f) return;
             // Roll about the hand's long axis so the curled fingertips
             // rise around the barrel instead of hanging below the wrist.
             const int32 Tip=Skeleton.FindBoneIndex(TEXT("middle_03_l"));

@@ -154,6 +154,14 @@ def sequence(host,peer):
         independent()
         for world,local,other in ((peer,c,a),(host,a,c)):
             prior = other.verified_prints
+            subject = d if world==peer else b
+            camera = gs.get_player_camera_manager(world,0)
+            delta = subject.prop.get_world_location()-camera.get_camera_location()
+            rotation = camera.get_camera_rotation()
+            pitch,yaw = math.radians(rotation.pitch),math.radians(rotation.yaw)
+            depth = math.cos(pitch)*(delta.x*math.cos(yaw)+delta.y*math.sin(yaw))+delta.z*math.sin(pitch)
+            assert 30.<depth<450. and delta.length()**2-depth**2<36.
+            u.log(f"FIELD_SUBJECT_DEPTH side={'peer' if world==peer else 'host'} cm={depth:.3f}")
             times = [gs.get_time_seconds(w) for w in (host,peer)]
             yield from tap(world,"LeftMouseButton")
             for _ in range(32):
