@@ -1,4 +1,5 @@
 #include "FreeGazeCamera.h"
+#include "../DiscoveryMode.h"
 #include "GazeProjection.h"
 #include "Math/InverseRotationMatrix.h"
 #include "Math/RotationMatrix.h"
@@ -23,9 +24,7 @@
 
 bool UFreeGazeLocal::TrialEnabled()
 {
-    static const bool Enabled=FParse::Param(FCommandLine::Get(), TEXT("FreeGaze")) &&
-        !FParse::Param(FCommandLine::Get(), TEXT("Embodiment"));
-    return Enabled;
+    return Unwritten::Discovery::Current().Gaze;
 }
 
 bool UFreeGazeLocal::ShouldCreateSubsystem(UObject* Outer) const

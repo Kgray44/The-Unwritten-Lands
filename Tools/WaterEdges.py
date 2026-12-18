@@ -36,6 +36,7 @@ def describe(shots,control):
         raise ValueError("Different frame times")
     for action in WINDOWS:
         frames=[]
+        baseline=[]
         for key in sorted(shots):
             if key[0]!=action:
                 continue
@@ -43,13 +44,24 @@ def describe(shots,control):
             if pose!=control[key][0]:
                 raise ValueError(f"Changed lens or transform at {key}")
             frames.append(luma)
+            baseline.append(control[key][1])
         values=np.stack(frames)
+        reference=np.stack(baseline)
+        # Keep a fixed pixel mask across controls. If a bright patch remains
+        # with WakeGain zero, a change in foam alone cannot explain it.
+        bright=reference>=210.
+        count=int(bright.sum())
+        retained=int((bright & (values>=210.)).sum())
+        bright_shift=(values-reference)[bright].mean() if count else None
+        shift=f"{bright_shift:+.2f}" if count else "n/a"
         # Report both hard neighbouring transitions and remaining contrast.
         # Removing lighting altogether can also lower the transition count.
         gradients=np.concatenate([np.abs(np.diff(values,axis=i)).ravel() for i in (1,2)])
         print(f"{action:4} mean={values.mean():.2f} std={values.std():.2f} "
               f"p99_step={np.percentile(gradients,99):.2f} steps_over_30={(gradients>30).sum()} "
-              f"frame_delta={np.abs(np.diff(values,axis=0)).mean():.2f}")
+              f"frame_delta={np.abs(np.diff(values,axis=0)).mean():.2f} "
+              f"bright_retained={retained}/{count} bright_shift={shift} "
+              f"paired_mae={np.abs(values-reference).mean():.2f}")
 
 
 if __name__=="__main__":

@@ -14,13 +14,16 @@ class WetBatch(unittest.TestCase):
         self.assertIn("count",drift(a,a+"\n"+a))
 
     def test_ambient_turn_requires_each_tick(self):
-        samples=["GENESIS_FLECK id=87 t=18.1 age=4 x=0 y=0 z=0 vx=60 vy=0 fade=1"]
+        samples=["GENESIS_FLECK id=87 t=18.1 age=4.0167 x=0 y=0 z=0 vx=60 vy=0 fade=1"]
         for i in range(1,15):
             v="60,0" if i<=7 else "0,60"
             samples.append(f"GENESIS_FOAM_STEP id=87 t={18.1+i/60:.6f} dt=.01666667 raw={v} v={v}")
-        samples.append("GENESIS_FLECK id=87 t=18.3333 age=4.233 x=7 y=7 z=0 vx=0 vy=60 fade=1")
+        samples.append("GENESIS_FLECK id=87 t=18.3333 age=4.2500 x=7 y=7 z=0 vx=0 vy=60 fade=1")
         data="\n".join(samples)
         self.assertIn("PASS 1",midpoints(data,bend=True))
+        self.assertIn("PASS 1",midpoints(data.replace("t=18.","t=19."),bend=True))
+        with self.assertRaises(ValueError):
+            midpoints(data.replace("age=4.0167","age=4.1"),bend=True)
         for bad in (data.replace(samples[5],""),data.replace("y=7 ","y=7.01 "),
                     data.replace("id=87","id=88"),data.replace(samples[1],samples[2])):
             with self.assertRaises(ValueError):
