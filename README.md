@@ -12,6 +12,8 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 ### WHAT YOU WILL NOTICE IN THE GAME
 
+**Windward 099 · combined editor candidate** · At the clearing, press E and sit. Press V, hold Left Alt and turn your head without rotating your explorer. Release, stand up, then use C, right-click and left-click to take a photograph. Page Up reviews the full print with the conditions at capture when space permits. Look beside the creek boulder for widening foam on slowing water. See [delivery status and limits](docs/STATUS.md).
+
 **Windward 098 · verified Windows Development** · Press F10, open Settings and use the right arrow to reach Quick settings. The categories stay visible while you edit. Apply saves the change. Leaving with an unsaved change asks what to do. Open Journal and choose Record conditions to start a private note with your bearing, wind and rain. Add your own words and save. Play selects 098. Keep 097 for rollback. See the [delivery log](docs/STATUS.md) for the separate menu and package checks.
 
 **Windward 097 · verified Windows Development** · Face the water through the firs and press V. Run with W and Left Shift, then release both to see the view settle. Try Space before braking. At the creek, the small foam patches following the boots are more translucent. See the [delivery log](docs/STATUS.md) for test scope and release status.
