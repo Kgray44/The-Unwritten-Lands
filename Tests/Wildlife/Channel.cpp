@@ -85,7 +85,7 @@ static Report Trial(Coast::Field field)
                 const double t=frame*.37;
                 const double alarm=(frame%5)*.25;
                 const double x=(j-1)*.19+.08*std::sin(1.9*t+phase)+alarm*escape;
-                const double y=side+(j-1)*.15+.05*std::cos(1.57*t+phase);
+                const double y=side+(j-1)*.17+.03*std::cos(1.57*t+phase);
                 const auto center=point(x,y);
                 double yaw=0.;
                 if (std::hypot(center.VX,center.VY)>.05)

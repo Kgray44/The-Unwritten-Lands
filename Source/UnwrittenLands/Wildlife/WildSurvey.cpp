@@ -61,6 +61,7 @@ void ALivingWilds::Survey(double Now)
         }
     }
 
+    const double AfterCoast=FPlatformTime::Seconds();
     // Perch on the top of a real collision boulder on a forest margin.
     // HISM spatial query avoids enumerating all island trees at arrival.
     TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Batches(Island);
@@ -112,6 +113,7 @@ void ALivingWilds::Survey(double Now)
         }
     }
 
+    const double AfterPerch=FPlatformTime::Seconds();
     // Seeded forage patches. Sample the near landing first, then the wider
     // meadow. No save data, camera, pawn position or grass streaming state.
     int Butterflies=0, Rabbits=0;
@@ -162,6 +164,7 @@ void ALivingWilds::Survey(double Now)
         }
     }
 
+    const double AfterMeadow=FPlatformTime::Seconds();
     // Prefer the deeper slow-water pockets. Validate the swim envelope,
     // including nose and tail, on the existing carved triangles.
     const auto Creek=Island->TraceCreekCourse();
@@ -220,8 +223,10 @@ void ALivingWilds::Survey(double Now)
             break;
         }
     }
-    UE_LOG(LogTemp,Display,TEXT("WILDS_SURVEY groups=%d creek=%d cost_ms=%.3f clock=%.2f"),
-           Census.Sites.Num(),Creek.Num(),1000.*(FPlatformTime::Seconds()-Start),Now);
+    const double End=FPlatformTime::Seconds();
+    UE_LOG(LogTemp,Display,TEXT("WILDS_SURVEY groups=%d creek=%d cost_ms=%.3f clock=%.2f coast_ms=%.3f perch_ms=%.3f meadow_ms=%.3f channel_ms=%.3f"),
+           Census.Sites.Num(),Creek.Num(),1000.*(End-Start),Now,1000.*(AfterCoast-Start),
+           1000.*(AfterPerch-AfterCoast),1000.*(AfterMeadow-AfterPerch),1000.*(End-AfterMeadow));
     if (FParse::Param(FCommandLine::Get(),TEXT("WildsAudit")))
         for (const auto& S:Census.Sites)
             UE_LOG(LogTemp,Display,TEXT("WILDS_SITE kind=%d p=%s forward=%s"),
