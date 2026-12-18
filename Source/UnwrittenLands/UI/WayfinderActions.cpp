@@ -77,13 +77,16 @@ void AWayfinderHUD::CheckInvitation()
     NextInvitation=Now+.35;
     auto* Walker=Session->PC->GetCharacter();
     const auto State=FieldActions::Read(Walker);
-    if (State.Gesture!=EExplorerGesture::Invited || !State.Ticket.IsValid() ||
+    const bool Sent=State.Gesture==EExplorerGesture::Offered;
+    if ((!Sent && State.Gesture!=EExplorerGesture::Invited) || !State.Ticket.IsValid() ||
         State.Ticket==LastInvitation || !IsValid(State.Partner)) return;
     const auto* Equipment=Walker->FindComponentByClass<UFieldCamera>();
     if (Equipment && Equipment->ConsumesInspect()) return;
     LastInvitation=State.Ticket;
-    Notify(FieldActions::Name(State.Partner) + TEXT("   /   ") + FieldActions::Activity(State.Invitation) +
-        TEXT("   ·   ") + FieldActions::Shortcut(Session->PC.Get()) + TEXT("   Field actions"));
+    const FString Who=FieldActions::Name(State.Partner);
+    Notify((Sent ? TEXT("Invited ") + Who : Who + TEXT(" invited you")) +
+        TEXT("   ·   ") + FieldActions::Activity(State.Invitation) + TEXT("\n") +
+        FieldActions::Shortcut(Session->PC.Get()) + (Sent ? TEXT("   Field actions to withdraw") : TEXT("   Field actions to respond")));
 }
 
 void SWayfinderMenu::OfferActions()
@@ -223,7 +226,11 @@ void SWayfinderMenu::ActionsPage()
         {
             const FVector Point=Target(Walker,Kind);
             Add(Activity(Kind),[this,Hands,Peer,Kind,Point]{
-                if (Hands.IsValid() && Peer.IsValid() && !Hands->PairIssue(Kind,Peer.Get(),Point).IsEmpty()) { ActionHint(); return; }
+                if (Hands.IsValid() && Peer.IsValid())
+                {
+                    const FText Issue=Hands->PairIssue(Kind,Peer.Get(),Point);
+                    if (!Issue.IsEmpty()) { Description->SetText(Issue); return; }
+                }
                 ActionResult(Hands.IsValid() && Peer.IsValid() && Hands->RequestPair(Kind,Peer.Get(),Point));
             },TEXT("Invite"));
             Rows.Last().Check=[Hands,Peer,Kind,Point]{
@@ -239,7 +246,11 @@ void SWayfinderMenu::ActionsPage()
     {
         auto Solo=[this,Hands](Gesture Kind,const TCHAR* Label,const TCHAR* Help){
             Add(Label,[this,Hands,Kind]{
-                if (Hands.IsValid() && !Hands->GestureIssue(Kind).IsEmpty()) { ActionHint(); return; }
+                if (Hands.IsValid())
+                {
+                    const FText Issue=Hands->GestureIssue(Kind);
+                    if (!Issue.IsEmpty()) { Description->SetText(Issue); return; }
+                }
                 ActionResult(Hands.IsValid() && Hands->RequestGesture(Kind));
             });
             Rows.Last().Check=[Hands,Kind]{ return Hands.IsValid() ? Hands->GestureIssue(Kind)

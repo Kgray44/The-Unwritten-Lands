@@ -108,6 +108,30 @@ class FileTests(unittest.TestCase):
         self.first.write_text(self.log(1, "01", 2), encoding="utf-8")
         self.second.write_text(self.log(2, "02", 0), encoding="utf-8")
 
+    def test_current_keys_and_gaze_profile(self):
+        flags = {"-freegaze", "-fieldcamera"}
+        keys = self.keys.with_name("Keys-0-FieldCamera2-Actions.ini")
+        keys.write_bytes(b"")
+        for version, count in [(7, 13), (8, 17)]:
+            path = self.player / f"Interface.v{version}.txt"
+            fields = self.prefs.read_text().replace("Wayfinder/5", f"Wayfinder/{version}").replace("-4", "-5")
+            path.write_text(fields + " 0" * count)
+            audit.check_saved("", self.profile, "bindings", "HorizonMode", flags)
+            path.write_text(fields + " 0" * (count-1))
+            with self.assertRaisesRegex(ValueError, "profile"):
+                audit.check_saved("", self.profile, "bindings", "HorizonMode", flags)
+
+    def test_export_rejects_pixel_change_or_private_caption(self):
+        from WayfinderWalkAudit import pixels
+        original, changed = sorted(self.photos.glob("*.png"))
+        self.assertEqual(pixels(original, original), original.name)
+        with self.assertRaisesRegex(ValueError, "pixels"):
+            pixels(original, changed)
+        image = original.read_bytes()
+        changed.write_bytes(image[:-12] + png_chunk(b"tEXt", b"Description\0test") + image[-12:])
+        with self.assertRaisesRegex(ValueError, "metadata"):
+            pixels(original, changed)
+
     def log(self, session_id, minute, photos):
         return "\n".join([
             f"Log file open, 12/17/26 01:{minute}:00",
