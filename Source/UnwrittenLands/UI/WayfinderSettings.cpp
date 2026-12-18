@@ -1,0 +1,182 @@
+#include "WayfinderMenu.h"
+#include "AudioDevice.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "GameFramework/GameUserSettings.h"
+
+void SWayfinderMenu::Percent(FString Label, int32& Value, int32 Min, int32 Max)
+{
+    Choice(MoveTemp(Label), [this,&Value,Min,Max](int32 D){
+        Value=FMath::Clamp((Value<0 ? 100 : Value)+D*5,Min,Max);
+        Show(Page,Focus);
+    }, FString::Printf(TEXT("%d%%"),Value<0 ? 100 : Value));
+    Rows.Last().Percent=&Value;
+    Rows.Last().MinPercent=Min;
+    Rows.Last().MaxPercent=Max;
+}
+
+void SWayfinderMenu::FieldOfView()
+{
+    Choice(TEXT("Field of view"), [this](int32 D){
+        Draft.FieldOfView=Cycle<int32>({0,65,70,75,80,85,90,95,100,105,110},Draft.FieldOfView,D);
+        Show(Page,Focus);
+    },Draft.FieldOfView ? FString::Printf(TEXT("%d°"),Draft.FieldOfView) : TEXT("90° (default)"));
+}
+
+void SWayfinderMenu::Accessibility()
+{
+    Choice(TEXT("Interface size"), [this](int32 D){
+        Draft.Scale=Cycle<int32>({100,115,130},Draft.Scale,D);
+        Show(Page,Focus);
+    },FString::Printf(TEXT("%d%%"),Draft.Scale));
+    Add(TEXT("High contrast"), [this]{ Draft.HighContrast=!Draft.HighContrast; Show(Page,Focus); },
+        Draft.HighContrast ? TEXT("On") : TEXT("Off"));
+    Add(TEXT("Reduce menu motion"), [this]{ Draft.ReducedMotion=!Draft.ReducedMotion; Show(Page,Focus); },
+        Draft.ReducedMotion ? TEXT("On") : TEXT("Off"));
+}
+
+void SWayfinderMenu::QuickSettings()
+{
+    // Retain the same delegates and guards on every subpage. The final
+    // row on the overview is the return to the game menu.
+    Sections=Rows;
+    for (int32 I=0; I<Sections.Num(); ++I)
+        if (Rows[I].Execute) Rows[I].Execute=[this,I]{ SwitchSection(I); };
+    if (!Session->Preferences->CanWrite)
+    {
+        Detail=TEXT("Preferences could not be read. The original file is protected.");
+        Add(TEXT("Preferences are read-only"),nullptr);
+        return;
+    }
+    if (Session->PC->GetWorld()->WorldType==EWorldType::Game && Session->PC->GetWorld()->GetAudioDevice())
+    {
+        Percent(TEXT("Master volume"),Draft.Master);
+        Rows.Last().Hint=TEXT("Sets the whole mix. Open Audio to balance wind, water, rain and footsteps.");
+    }
+    FieldOfView();
+    Rows.Last().Hint=TEXT("A wider view shows more of the world. Set a separate first-person view under Camera.");
+    Percent(TEXT("Mouse sensitivity"),Draft.Mouse,25,200);
+    Rows.Last().Hint=TEXT("Adjust how quickly you turn while exploring. Look sensitivity also has stick and inversion controls.");
+    Percent(TEXT("Right stick"),Draft.Stick,25,200);
+    Rows.Last().Hint=TEXT("Adjust how quickly you turn with a controller. Change the dead zone under Look sensitivity.");
+    Accessibility();
+    Rows[Rows.Num()-3].Hint=TEXT("Preview the size of menus and text. Apply to keep the new size.");
+    Rows[Rows.Num()-2].Hint=TEXT("Use a dark background with brighter text for easier reading.");
+    Rows.Last().Hint=FWayfinderOptions::GazeTrial()
+        ? TEXT("Skip menu fades and steady the camera, including head movement and sprint effects.")
+        : TEXT("Skip the fade when opening a menu.");
+    Add(TEXT("Apply"),[this]{
+        if (!Session->Preferences->Apply(Draft)) SaveError=TEXT("Could not save preferences. Your changes are still here.");
+        else { SaveError.Reset(); Applied=TEXT("Quick settings saved."); }
+        Show(Page,Focus);
+    });
+    Rows.Last().Hint=SaveError.IsEmpty() ? TEXT("Save these changes on this device.") : SaveError;
+    Add(TEXT("Cancel"),[this]{
+        Draft=Session->Preferences->Options;
+        SaveError.Reset();
+        Show(Page,0);
+    });
+}
+
+int32 SWayfinderMenu::SectionForPage() const
+{
+    switch (Page)
+    {
+    case EFieldPage::Audio: return 0;
+    case EFieldPage::Graphics: return 1;
+    case EFieldPage::Display: return 2;
+    case EFieldPage::Camera: return 3;
+    case EFieldPage::Look: return 4;
+    case EFieldPage::Controls: return 5;
+    case EFieldPage::Interface: return 6;
+#if !UE_BUILD_SHIPPING
+    case EFieldPage::Developer:
+    case EFieldPage::Weather:
+    case EFieldPage::Faces:
+    case EFieldPage::Inspect:
+    case EFieldPage::Tuning:
+    case EFieldPage::Performance: return 7;
+#endif
+    default: return INDEX_NONE;
+    }
+}
+
+bool SWayfinderMenu::InSettings() const
+{
+    return !Capturing.IsValid() && (Page==EFieldPage::Settings || Sections.IsValidIndex(SectionForPage()));
+}
+
+bool SWayfinderMenu::HasChanges() const
+{
+    switch (Page)
+    {
+    case EFieldPage::Audio:
+    case EFieldPage::Camera:
+    case EFieldPage::Look:
+    case EFieldPage::Settings:
+    case EFieldPage::Interface: return Draft.Encode()!=Session->Preferences->Options.Encode();
+    case EFieldPage::Graphics: return !(Levels==OriginalLevels);
+    case EFieldPage::Display:
+        if (auto* VideoSettings=GEngine ? GEngine->GetGameUserSettings() : nullptr)
+            return CurrentSize!=PendingSize || CurrentMode!=PendingMode ||
+                PendingSync!=VideoSettings->IsVSyncEnabled() || PendingCap!=VideoSettings->GetFrameRateLimit();
+        return false;
+    default: return false;
+    }
+}
+
+void SWayfinderMenu::LeaveSettings(TFunction<void()> Leave)
+{
+    if (HasChanges())
+    {
+        Discarding=true;
+        Ask(TEXT("Leave without applying your changes? Cancel to keep editing."),TEXT("Discard changes"),MoveTemp(Leave));
+    }
+    else Leave();
+}
+
+void SWayfinderMenu::SwitchSection(int32 Section)
+{
+    if (!InSettings()) return;
+    const bool Overview=Section==INDEX_NONE;
+    if (!Overview && (!Sections.IsValidIndex(Section) || !Sections[Section].Execute)) return;
+    const bool Home=Section==Sections.Num()-1;
+    LeaveSettings([this,Section,Overview,Home]{
+        BindingGroup.Reset();
+        BindingNote.Reset();
+        GazePage=0;
+        QualityPage=0;
+        TuningGroup=-1;
+        PerformanceReport=false;
+        Draft=Session->Preferences->Options;
+        SaveError.Reset();
+        if (Home) { Show(EFieldPage::Home,HomeRow); return; }
+        if (Overview) { Show(EFieldPage::Settings,Category); return; }
+        Category=Section;
+        auto OpenSection=Sections[Section].Execute;
+        OpenSection();
+    });
+}
+
+void SWayfinderMenu::MoveSection(int32 Direction)
+{
+    const int32 Count=Sections.Num()-1;
+    int32 Index=SectionForPage();
+    if (Index<0 && Direction<0) Index=Count;
+    for (int32 N=0; N<=Count; ++N)
+    {
+        Index=(Index+Direction+Count+1)%(Count+1);
+        if (Index==Count) { SwitchSection(INDEX_NONE); return; }
+        if (Sections[Index].Execute) { SwitchSection(Index); return; }
+    }
+}
+
+void SWayfinderMenu::ChangeCameraPage(int32 Target)
+{
+    // Remember the corresponding links so Esc follows the same route
+    // from a tab as it does from the original keyboard links.
+    CameraRow=(Target==2 || Target==4) ? 6 : 5;
+    ResponseRow=Target==4 ? 4 : 2;
+    GazePage=Target;
+    Show(Page);
+}

@@ -15,6 +15,7 @@ def trial(reference=False):
         return 0.
     for f in range(50,410):
         trace.append(f"GAZE_GLANCE_SAMPLE {f} {f*4} 0 0 400 0 0 0 {turn(f):.4f}")
+        trace.append(f"GAZE_GLANCE_BODY {f} 4 9 15 20")
         if f in (121,149,249,276):
             trace.extend([f"GAZE_GLANCE_AHEAD yaw={turn(f+6):.4f} pitch=0.0000",
                           "GAZE_PROBE glanceAhead PASS"])
@@ -29,6 +30,8 @@ class WalkingGlance(unittest.TestCase):
     def test_rejections(self):
         a,b=trial(True),trial()
         for old,new in (("SAMPLE 150 600","SAMPLE 150 601"),("SAMPLE 141","SAMPLE 140"),
+                        ("BODY 141","BODY 140"),("BODY 141 4","BODY 141 10"),
+                        ("BODY 140 4 9","BODY 140 4 nan"),("BODY 140 4 9 15","BODY 140 4 9 0"),
                         ("yaw=46.0000","yaw=80.0000"),("78.0000","17.0000"),
                         ("pitch=0.0000","x=123"),("0 400 0","0 450 0"),
                         ("-GazeProbe","-GazeProbe -GazeAhead"),("glanceAhead PASS","glanceAhead FAIL"),

@@ -131,23 +131,34 @@ struct FWayfinderArchive
     bool Writable=false;
     bool Busy=false;
 
-    void Scan(const FString& Base)
+    bool Limited=false;
+    void Scan(const FString& Base,const std::atomic<bool>& Stop)
     {
         // Gather dates with the directory listing once per Journal visit.
         // Opening a print still rechecks its file and hash before use.
         Photos.Reset();
-        IFileManager::Get().IterateDirectoryStat(*Base,[this](const TCHAR* Path,const FFileStatData& Info){
+        const auto Sort=[this]{
+            Photos.Sort([](const FEntry& A,const FEntry& B){
+                if (A.Modified!=B.Modified) return A.Modified>B.Modified;
+                return A.Name.Len()==B.Name.Len() ? A.Name>B.Name : A.Name.Len()>B.Name.Len();
+            });
+            if (Photos.Num()>32768)
+            {
+                Photos.SetNum(32768,EAllowShrinking::No);
+                Limited=true;
+            }
+        };
+        IFileManager::Get().IterateDirectoryStat(*Base,[&](const TCHAR* Path,const FFileStatData& Info){
+            if (Stop.load()) return false;
             if (!Info.bIsDirectory && Info.bIsValid)
             {
                 FString Name=FPaths::GetCleanFilename(Path);
                 if (WayfinderPrints::Numeric(Name)) Photos.Add(FEntry{MoveTemp(Name),Info.ModificationTime});
+                if (Photos.Num()>=65536) Sort();
             }
             return true;
         });
-        Photos.Sort([](const FEntry& A,const FEntry& B){
-            if (A.Modified!=B.Modified) return A.Modified>B.Modified;
-            return A.Name.Len()==B.Name.Len() ? A.Name>B.Name : A.Name.Len()>B.Name.Len();
-        });
+        if (!Stop.load()) Sort();
         LastFilter=INDEX_NONE;
     }
 
@@ -281,16 +292,42 @@ void SWayfinderMenu::ExportPrint()
 void SWayfinderMenu::Album()
 {
     using namespace WayfinderPrints;
-    if (!Archive)
+    const FString Base=FPaths::ScreenShotDir();
+    if (Page==EFieldPage::Album && (ScanPhotographs || !Archive))
     {
-        Archive=MakeShared<FWayfinderArchive>();
-        Archive->Writable=Archive->Load(Folder(Session->Preferences.Get()));
-        if (!Archive->Writable) Archive->Tags.Reset();
+        Kicker=TEXT("JOURNAL     /     PHOTOGRAPHS");
+        Title=TEXT("Photographs");
+        Detail=TEXT("Opening your collection…");
+        Add(TEXT("Back"),[this]{ Back(); });
+        const FString Local=Folder(Session->Preferences.Get());
+        ReadCancel=MakeShared<std::atomic<bool>,ESPMode::ThreadSafe>(false);
+        const TWeakPtr<SWayfinderMenu> Weak=SharedThis(this);
+        Async(EAsyncExecution::ThreadPool,[Weak,Base,Local,Stop=ReadCancel,Version=Generation]{
+            if (Stop->load()) return;
+            auto Result=MakeShared<FWayfinderArchive>();
+            Result->Writable=Result->Load(Local);
+            if (!Result->Writable) Result->Tags.Reset();
+            Result->Scan(Base,*Stop);
+            if (Stop->load()) return;
+            AsyncTask(ENamedThreads::GameThread,[Weak,Stop,Version,Result]{
+                auto Menu=Weak.Pin();
+                if (!Menu || Stop->load() || Menu->Generation!=Version || Menu->Page!=EFieldPage::Album ||
+                    !Menu->Session->HUD.IsValid() || !Menu->Session->HUD->IsFieldMenuOpen()) return;
+                Menu->ReadCancel.Reset();
+                Menu->ScanPhotographs=false;
+                Result->Busy=Menu->Archive && Menu->Archive->Busy;
+                Menu->Archive=Result;
+#if WITH_EDITOR
+                UE_LOG(LogTemp,Display,TEXT("WAYFINDER collection ready count=%d limited=%d"),Result->Photos.Num(),int(Result->Limited));
+#endif
+                Menu->Show(EFieldPage::Album);
+            });
+        });
+        return;
     }
     auto& Book=*Archive;
     Kicker=TEXT("JOURNAL     /     PHOTOGRAPHS");
     Title=TEXT("Photographs");
-    const FString Base=FPaths::ScreenShotDir();
     if (Page==EFieldPage::Print)
     {
         Detail=TEXT("Preview unavailable. The original file is unchanged.");
@@ -339,16 +376,12 @@ void SWayfinderMenu::Album()
         Add(TEXT("Back"),[this]{ Back(); });
         return;
     }
-    if (ScanPhotographs)
-    {
-        Book.Scan(Base);
-        ScanPhotographs=false;
-    }
     const auto& Entries=Book.Filter(AlbumFilter);
     if (PrintOffset>=Entries.Num()) PrintOffset=0;
     Detail=Entries.IsEmpty() ? (AlbumFilter ? TEXT("No photographs here yet. Choose All photographs to file a print.")
         : TEXT("Take a photograph through the lens to begin your collection."))
         : FString::Printf(TEXT("%d local %s   ·   Newest first, in UTC."),Entries.Num(),Entries.Num()==1 ? TEXT("photograph") : TEXT("photographs"));
+    if (Book.Limited) Detail=TEXT("Browsing the newest 32,768 photographs. Older files remain on disk.");
     if (!Book.Writable) Detail=TEXT("Album index unavailable. You can still view your photographs.");
     for (int32 I=PrintOffset;I<FMath::Min(Entries.Num(),PrintOffset+5);++I)
     {

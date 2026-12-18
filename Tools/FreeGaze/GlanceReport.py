@@ -24,6 +24,10 @@ def track(text,ahead):
     if [row[0] for row in rows]!=list(range(50,410)) or any(
             len(r)!=9 or not all(map(math.isfinite,r)) for r in rows):
         raise ValueError("Missing or corrupt sample")
+    body=[tuple(map(float,line.split())) for line in re.findall("GAZE_GLANCE_BODY (.*)",text)]
+    if ([b[0] for b in body]!=list(range(50,410)) or
+        any(len(b)!=5 or not (0.<b[1]<=4.05) or not all(0.<n<120. for n in b[2:]) for b in body)):
+        raise ValueError("Invalid eye plane or joint sample")
     turn=[row[-1] for row in rows]
     if max(map(abs,turn))>(.05 if ahead else 82.01) or any(abs(turn[i-50])>.05 for i in (185,319,365,409)):
         raise ValueError("Incomplete return")
@@ -38,16 +42,21 @@ def track(text,ahead):
         raise ValueError("Missing live view prediction")
     if any(abs(y-turn[f+6-50])>.2 for y,f in zip(forecast,(121,149,249,276))):
         raise ValueError("Held or released forecast missed the 100 ms mark")
-    return rows
+    return rows,body
 
 
 def compare(straight,looking):
-    a,b=track(straight,True),track(looking,False)
+    (a,base),(b,samples)=track(straight,True),track(looking,False)
     travel=max(math.dist(x[1:4],y[1:4]) for x,y in zip(a,b))
     difference=max(abs(x[n]-y[n]) for x,y in zip(a,b) for n in range(4,8))
     if max(travel,difference)>.001:
         raise ValueError(f"Path or input mismatch {travel}, {difference}")
-    return dict(samples=len(a),path_error_cm=travel,turns=(b[90][-1],b[215][-1]))
+    def clearance(records):
+        return {name:min(m[i] for m in records)
+                for i,name in enumerate(("neck","left_arm","right_arm"),2)}
+    return dict(samples=len(a),path_error_cm=travel,turns=(b[90][-1],b[215][-1]),
+                near_max_cm=max(m[1] for m in base+samples),corners=4*(len(base)+len(samples)),
+                joint_margin_cm={"straight":clearance(base),"looking":clearance(samples)})
 
 
 if __name__=="__main__":

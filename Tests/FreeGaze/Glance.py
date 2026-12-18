@@ -43,6 +43,42 @@ def gap(a,b):
     return (a-b+180.)%360.-180.
 
 
+def check_body(pc,pawn,cam,angle):
+    # Diagnostic only. Resolve the live plane instead of assuming a particular
+    # aspect ratio or engine default. Joint margins do not prove fabric clearance.
+    dress=pawn.get_component_by_class(u.ExplorerWardrobe)
+    gear=pawn.get_component_by_class(u.ExplorerGear)
+    assert gear.near_body and gear.near_body.get_editor_property("only_owner_see")
+    for part in (pawn.mesh,dress.portrait,dress.cloak):
+        assert part.get_editor_property("owner_no_see")
+    for part in (dress.tunic,dress.boots):
+        assert part.is_visible() and not part.get_editor_property("owner_no_see")
+        assert part.get_material(0).get_scalar_parameter_value("NearView")==1.
+    width,height=pc.get_viewport_size()
+    assert width>1 and height>1
+    eye=cam.get_camera_location()
+    yaw,pitch=map(math.radians,(angle.yaw,angle.pitch))
+    forward=u.Vector(math.cos(yaw)*math.cos(pitch),math.sin(yaw)*math.cos(pitch),math.sin(pitch))
+    def dot(a,b):
+        return a.x*b.x+a.y*b.y+a.z*b.z
+    corners=[pc.deproject_screen_position_to_world(float(x),float(y))[0]
+             for x,y in ((0,0),(width,0),(0,height),(width,height))]
+    depth=[dot(origin-eye,forward) for origin in corners]
+    assert all(0.<d<=4.05 for d in depth) and max(depth)-min(depth)<.05,depth
+    a,b,c,d=corners
+    horizontal,vertical=b-a,c-a
+    assert abs(dot(horizontal,vertical))<.02 and (d-b-vertical).length()<.02
+    def nearest(joint):
+        assert pawn.mesh.does_socket_exist(joint)
+        point=pawn.mesh.get_socket_location(joint)-a
+        def projected(axis):
+            return axis*min(1.,max(0.,dot(point,axis)/dot(axis,axis)))
+        return (point-projected(horizontal)-projected(vertical)).length()
+    margins=[nearest(bone) for bone in ("neck_01","upperarm_l","upperarm_r")]
+    assert all(math.isfinite(m) and 0.<m<120. for m in margins)
+    u.log(f"GAZE_GLANCE_BODY {frame} {max(depth):.4f} "+" ".join(f"{m:.4f}" for m in margins))
+
+
 def tick(_):
     global done,frame,pawn,pc,last,base,facing,origin,shots,sign,reference
     if done:
@@ -82,7 +118,7 @@ def tick(_):
         speed=pawn.get_velocity().length()
         if frame==0:
             assert not state.first_person
-            base=look.copy()
+            base=look.yaw
             facing=body
             origin=pos.copy()
         if frame>=50:
@@ -92,8 +128,9 @@ def tick(_):
             assert abs(turn)<=82.01 and abs(angle.roll)<.01 and math.isfinite(speed+pos.z+angle.pitch)
             u.log(f"GAZE_GLANCE_SAMPLE {frame} {pos.x:.4f} {pos.y:.4f} {pos.z:.4f} {speed:.4f} "
                   f"{body:.4f} {look.yaw:.4f} {look.pitch:.4f} {turn:.4f}")
+            check_body(pc,pawn,cam,angle)
             if frame<=367:
-                assert abs(gap(look.yaw,base.yaw))<.01 and abs(gap(body,facing))<.1
+                assert abs(gap(look.yaw,base))<.01 and abs(gap(body,facing))<.1
             if control or frame in (185,319,365,409):
                 assert abs(turn)<.05
             if frame in (140,265):
@@ -107,7 +144,7 @@ def tick(_):
             if frame==365:
                 assert (pos-origin).length()>1400. and speed<1.
             if frame==409:
-                assert abs(gap(look.yaw,base.yaw))>3. and abs(turn)<.05
+                assert abs(gap(look.yaw,base))>3. and abs(turn)<.05
                 assert shots==(180 if film else 0)
                 return finish("PASS")
             if film and frame%2==0:
