@@ -1,5 +1,24 @@
 # Genesis delivery log
 
+## Windward · Stream controls and keyboard shortcuts · 18 December 2026
+
+### WHAT YOU WILL NOTICE IN THE GAME
+
+- At the shallow ford in solo play, press **F10**, choose **Settings**, then **Developer → World tuning → Streams & rain**. Adjust stream foam, boulder spray or the bubbles behind your boots. Move to the coast for creek mouth spray. Rain on water controls the rate of surface impacts during rain. Restore section returns these five temporary settings to their original values.
+- From a quick setting, press **End** to focus Apply. Press **Enter** to save or **Home** to return to the category list. End alone leaves the edit uncommitted.
+- Existing wildlife surveys now ignore decorative copies of a tree mesh when selecting the forest for perches. The mixed forest remains a separate trial.
+
+### Evidence and limits
+
+- PASS 102-Streams Development Editor on 54cd13ba, module 3738B6AB. The added foam location diagnostic only runs in the opt-in editor trial. At 62af2c2b only the review script and documentation changed after compilation.
+- PASS 102-Reference. The 50 camera views, 328,804 water queries in 3,811 batches and 13,128 tracked intervals matched 099-FordB. The largest endpoint estimate error was a turning fleck at 18.3667 s. Integrating all 14 measured steps reproduced its 14.412 cm displacement within 0.00044 cm.
+- FAIL 102-Crossing visual target. The same module with -SeparateBootFoam matched the crossing but changed no opacity at 18.60–18.97 s. This experimental treatment stays off. Visible overlap by the ankle remains.
+- PASS 102-Controls in the offscreen editor game on Windward 84a44bd3, with Free Gaze, Field Camera and Living Wilds active. 43 page steps and 18 shortcut steps, 29 checked 1536 × 864 PNG files. All five values changed and restored. Quick settings audio changed from 1.000 to 0.950. The audit counted 7,666 physical trees and 3,000 rocks, ignoring the decorative batch. A mixed forest swap and packaged UI remain unverified. Keep 101 as the published build until the new package passes.
+
+### Continuing development
+
+Investigate stretched foam and overlapping parts of a single wake at the bend. Retain the new player controls independently of those experiments.
+
 ## Windward 101 · Wildlife · 18 December 2026
 
 ### WHAT YOU WILL NOTICE IN THE GAME
