@@ -41,7 +41,7 @@ def check(log,folder):
         with Image.open(file) as image:
             return np.asarray(image.convert("RGB"),dtype=np.int16)
     original=pixels(source)[y:y+rows,x:x+cols]
-    assert original.std()>5,"choose a more detailed composition"
+    assert original.std(axis=(0,1)).max()>5,"choose a more detailed composition"
     for frame in (near,pad):
         rendered=pixels(frame)[top:top+2*rows,left:left+2*cols]
         errors=np.abs(rendered.reshape(rows,2,cols,2,3)-original[:,None,:,None,:])

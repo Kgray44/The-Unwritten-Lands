@@ -604,12 +604,12 @@ void UFieldCamera::OpenReview(bool Marked)
             {
                 Kit->ReviewCentre=UTexture2D::CreateTransient(Small.CentreSize.X,Small.CentreSize.Y,
                     PF_B8G8R8A8,NAME_None,Small.Centre);
-                if (auto* Detail=Kit->ReviewCentre.Get())
+                if (auto* CentreTexture=Kit->ReviewCentre.Get())
                 {
-                    Detail->NeverStream=true;
-                    Detail->SRGB=true;
-                    Detail->Filter=TF_Nearest;
-                    Detail->UpdateResource();
+                    CentreTexture->NeverStream=true;
+                    CentreTexture->SRGB=true;
+                    CentreTexture->Filter=TF_Nearest;
+                    CentreTexture->UpdateResource();
                 }
             }
             Kit->ReviewMarked=Small.Marked;

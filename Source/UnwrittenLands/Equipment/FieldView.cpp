@@ -621,15 +621,15 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             if (!ReviewTexture) { Text(TEXT("Opening photograph"),Pad,Pad); return; }
             const auto& Last=LatestPrint.GetValue();
             const float Fit=FMath::Min(.82f*W/Last.Pixels.X,.72f*H/Last.Pixels.Y);
-            const bool Detail=InspectCentre && ReviewCentre;
-            const int32 CW=Detail ? ReviewCentre->GetSizeX() : 1,CH=Detail ? ReviewCentre->GetSizeY() : 1;
+            const bool bShowCentre=InspectCentre && ReviewCentre!=nullptr;
+            const int32 CW=bShowCentre ? ReviewCentre->GetSizeX() : 1,CH=bShowCentre ? ReviewCentre->GetSizeY() : 1;
             // Integer bounds and nearest sampling keep each original pixel a 2 by 2 square.
             const int32 Columns=FMath::Min(CW,FMath::Max(1,FMath::FloorToInt(W*.41f)));
             const int32 Lines=FMath::Min(CH,FMath::Max(1,FMath::FloorToInt(H*.36f)));
-            const float A=Detail ? 2.f*Columns : Last.Pixels.X*Fit,B=Detail ? 2.f*Lines : Last.Pixels.Y*Fit;
+            const float A=bShowCentre ? 2.f*Columns : Last.Pixels.X*Fit,B=bShowCentre ? 2.f*Lines : Last.Pixels.Y*Fit;
             const float L=FMath::RoundToFloat(X-.5f*A),T=FMath::RoundToFloat(Y-.5f*B-9*Scale);
             HUD->DrawRect({.012f,.018f,.020f,.92f},L-6*Scale,T-6*Scale,A+12*Scale,B+35*Scale);
-            if (Detail)
+            if (bShowCentre)
                 HUD->DrawTexture(ReviewCentre,L,T,A,B,float((CW-Columns)/2)/CW,float((CH-Lines)/2)/CH,
                     float(Columns)/CW,float(Lines)/CH,FLinearColor::White,BLEND_Opaque);
             else
@@ -638,8 +638,8 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
                 FString::Printf(TEXT("%.0f mm    f/%.1f    %+.1f EV"),Last.Lens.Mm,Last.Lens.FStop,Last.Lens.Bias);
             if (ReviewCentre)
                 Caption+=FString::Printf(TEXT("      [ %s ]  %s"),PadHints ?
-                    (Detail ? TEXT("D-pad left") : TEXT("D-pad right")) : (Detail ? TEXT("Wheel down") : TEXT("Wheel up")),
-                    Detail ? TEXT("Full photo") : TEXT("Centre 2x"));
+                    (bShowCentre ? TEXT("D-pad left") : TEXT("D-pad right")) : (bShowCentre ? TEXT("Wheel down") : TEXT("Wheel up")),
+                    bShowCentre ? TEXT("Full photo") : TEXT("Centre 2x"));
             Caption+=FString::Printf(TEXT("      [ %s ]  %s"),PadHints ? TEXT("Y") : *Key(EKeys::I,Definition->LastHistogram),
                 ReviewMarked ? TEXT("Photo") : TEXT("Edges"));
             Caption+=FString::Printf(TEXT("      [ %s ]  Back"),PadHints ? TEXT("B") : *PC->KeyLabel(EKeys::BackSpace));
