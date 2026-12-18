@@ -4,6 +4,28 @@
 
 int main()
 {
+    assert(Coast::BubbleCoverage(0.,0.)==0.f);
+    assert(Coast::BubbleCoverage(0.,3.)==1.f);
+    assert(Coast::BubbleCoverage(4.5,3.)==.5f);
+    assert(Coast::BubbleCoverage(9.,3.)==0.f);
+    assert(Coast::BubbleCoverage(10.,3.)==0.f);
+    assert(Coast::SharedBubbleAlpha(.47f,0.f)==.47f);
+    assert(Coast::SharedBubbleAlpha(0.f,.47f)==0.f);
+    const float A=Coast::SharedBubbleAlpha(.47f,.47f);
+    assert(std::abs(1.f-(1.f-A)*(1.f-A)-.47f)<.015f);
+    for (int i=0;i<=255;++i)
+    {
+        const float Alpha=i/255.f;
+        float Last=0.f;
+        for (int j=0;j<=100;++j)
+        {
+            const float Value=Coast::SharedBubbleAlpha(Alpha,.47f*Coast::BubbleCoverage(j*.09,3.));
+            assert(Value>=Last && Value<=Alpha);
+            Last=Value;
+        }
+        assert(Last==Alpha);
+    }
+    std::puts("PASS 256 opacity levels, shared bubble cores and smooth separation");
     assert(Coast::RiffleFoam(0.f,2.,100.,100.,.05)==0.f); // almost still
     assert(Coast::RiffleFoam(0.f,0.,3600.,3600.,.05)==0.f); // level turn
     assert(Coast::RiffleFoam(0.f,1.,3600.,5562.,.05)==0.f); // free acceleration

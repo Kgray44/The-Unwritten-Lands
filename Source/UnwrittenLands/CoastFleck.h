@@ -4,6 +4,23 @@
 
 namespace Coast
 {
+// Coverage of two bubble cores in the same coordinate frame. Silhouettes
+// may touch without blending. Fade the contribution to zero at the rim.
+inline float BubbleCoverage(double DistanceSq,double SumRadii)
+{
+    const double Limit=SumRadii*SumRadii;
+    if (!(DistanceSq>=0. && DistanceSq<Limit)) return 0.f;
+    const double T=1.-DistanceSq/Limit;
+    return float(T*T*(3.-2.*T));
+}
+
+// Use the original opacities on both sides. Two coincident 47% patches
+// then composite close to one, including as either patch disappears.
+inline float SharedBubbleAlpha(float Own,float Nearby)
+{
+    return Own/(1.f+1.65f*Nearby);
+}
+
 // Cosmetic response along an accepted wet path, in cm and seconds. Use
 // the loss of elevation plus kinetic head to distinguish a breaking jet
 // from a smooth turn or a drop converting its height into speed.
