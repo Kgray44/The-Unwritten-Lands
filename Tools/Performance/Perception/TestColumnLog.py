@@ -121,6 +121,21 @@ class ColumnTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             C.parse(self.native, waterline=True)
 
+    def test_boundary_is_a_separate_current_control(self):
+        lines = [row(0,"DRAINAGE version=7"), "LogPlayLevel: Creating play world package: test",
+                 row(1,C.GRID),row(1,C.BOUNDARY),row(1,"DRAINAGE version=7")]
+        C.check_boundary(lines,5)
+        for changed in (lines[:-2]+lines[-1:], lines[:3]+lines[2:], lines[:3]+[row(0,C.BOUNDARY)]+lines[4:],
+                        lines[:2]+[row(1,C.GRID.replace("reversed=0","reversed=1"))]+lines[3:],
+                        lines[:3]+["unexpected"]+lines[3:],
+                        lines[:3]+[row(1,C.BOUNDARY.replace("failures=0","failures=1"))]+lines[4:]):
+            with self.assertRaises(ValueError):
+                C.check_boundary(changed,len(changed))
+        with self.assertRaises(ValueError):
+            C.parse(self.native, boundary=True)
+        with self.assertRaises(ValueError):
+            C.parse(self.native+"\n"+lines[3])
+
     def test_solo_waterline_clock(self):
         from .TestReceipt import windward
         build = windward()[0].splitlines()[2:14]
