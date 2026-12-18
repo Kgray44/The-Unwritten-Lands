@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory=$true)][ValidateSet('Build','Review','Play')][string]$Phase,
     [string]$Lease = (Join-Path $PSScriptRoot '..\..\Tools\UnrealLease.py'),
     [string]$Engine = "$HOME\Epic Games\UE_5.9",
+    [ValidateRange(0,180)][int]$WaitSeconds=0,
     [switch]$Shots,
     [switch]$Motion
 )
@@ -39,7 +40,7 @@ try {
         }
     }
     Write-Output "$tag  $log"
-    python -B $Lease ingenuity $tag $peak $receipts $program @options
+    python -B $Lease --wait $WaitSeconds ingenuity $tag $peak $receipts $program @options
     $result=$LASTEXITCODE
     if ($result -eq 0 -and $Phase -eq 'Review') {
         $events=Select-String -LiteralPath $log -Pattern 'INGENUITY '
