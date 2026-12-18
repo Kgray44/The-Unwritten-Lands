@@ -135,6 +135,7 @@ bool AWayfinderHUD::ReviewStep(float)
         if (ReviewIndex>0 && (ReviewIndex<=22 || ReviewIndex>=27) && ReelFrame<260 &&
             (FParse::Param(FCommandLine::Get(),TEXT("WayfinderWalk")) ||
              (Shortcuts && (!SweepPages || ReviewSecondRoute)) ||
+             FParse::Param(FCommandLine::Get(),TEXT("WayfinderProofs")) ||
              FParse::Param(FCommandLine::Get(),TEXT("WayfinderAtlas"))) &&
             FParse::Param(FCommandLine::Get(),TEXT("WayfinderReel")))
         {
@@ -193,6 +194,165 @@ bool AWayfinderHUD::ReviewStep(float)
     UE_LOG(LogTemp, Display, TEXT("WAYFINDER step=%d page=%d focus=%d keyboard=%d cursor=%d pause=%d"),
         ReviewIndex, Menu ? int32(Menu->Page) : -1, Menu ? Menu->Focus : -1,
         Menu && Menu->HasKeyboardFocus(), PC->bShowMouseCursor, PC->IsPaused());
+    if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderProofs")))
+    {
+        FString PrivateDir;
+        if (!FParse::Param(FCommandLine::Get(),TEXT("SaveToUserDir")) ||
+            !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),PrivateDir) || PrivateDir.IsEmpty() ||
+            !FPaths::GetCleanFilename(PrivateDir).StartsWith(TEXT("WayfinderTest-Proofs")) ||
+            !FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),PrivateDir) ||
+            !FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) ||
+            !FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")) || PC->GetNetMode()!=NM_Standalone) return Fail();
+        auto* Camera=PC->GetCharacter() ? PC->GetCharacter()->FindComponentByClass<UFieldCamera>() : nullptr;
+        if (!Camera) return Fail();
+        auto Input=[PC](FKey Action,bool Down){
+            PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(Action),Down ? IE_Pressed : IE_Released,Down ? 1.f : 0.f));
+        };
+        auto Tap=[&Input](FKey K){ Input(K,true); Input(K,false); };
+        if (At(EFieldPage::Album) && Menu->WaitingForProof())
+        {
+            if (++WaitForPrint>60) return Fail();
+            ReviewAt=Now+.15;
+            return true;
+        }
+        WaitForPrint=0;
+        auto Photo=[&](int32 Row){
+            return At(EFieldPage::Album) && Menu->Rows.Num()==4 &&
+                Menu->HasReviewFocus(Row) && Menu->ShowingProof(Row);
+        };
+        switch (ReviewIndex)
+        {
+        case 0:
+            if (!Go(TEXT("Enter Windward"))) return Fail();
+            break;
+        case 1:
+            if (Menu || PC->IsPaused() || Camera->VerifiedPrints) return Fail();
+            Shot(TEXT("WideFinder"));
+            ReviewIndex=22;
+            return true;
+        case 22:
+            Tap(EKeys::O);
+            ReviewAt=Now+1.5;
+            ReviewIndex=26;
+            return true;
+        case 26:
+            if (Camera->VerifiedPrints || Camera->CameraPhase()!=int32(FieldKit::Phase::Stowed)) return Fail();
+            Tap(EKeys::C);
+            ReviewAt=Now+1.5;
+            ReviewIndex=2;
+            return true;
+        case 2:
+            Tap(EKeys::RightMouseButton);
+            ReviewAt=Now+1.5;
+            break;
+        case 3:
+            if (Camera->CameraPhase()!=int32(FieldKit::Phase::Viewing)) return Fail();
+            break;
+        case 4: case 5: case 6: case 7: case 8:
+            Tap(EKeys::MouseScrollUp);
+            ReviewAt=Now+.25;
+            break;
+        case 9:
+            Shot(TEXT("TightFinder"));
+            ReviewIndex=23;
+            return true;
+        case 23:
+            Input(EKeys::LeftMouseButton,true);
+            break;
+        case 24:
+            Input(EKeys::LeftMouseButton,false);
+            ReviewAt=Now+2.;
+            break;
+        case 25:
+            if (Camera->VerifiedPrints!=1) return Fail();
+            Tap(EKeys::RightMouseButton);
+            ReviewAt=Now+1.1;
+            ReviewIndex=42;
+            return true;
+        case 42:
+            if (Camera->CameraPhase()!=int32(FieldKit::Phase::Held)) return Fail();
+            Tap(EKeys::C);
+            ReviewAt=Now+1.2;
+            ReviewIndex=27;
+            return true;
+        case 27:
+            if (Camera->CameraPhase()!=int32(FieldKit::Phase::Stowed)) return Fail();
+            Tap(EKeys::F10);
+            break;
+        case 28:
+            if (!Go(TEXT("The Explorer’s Journal")) || !Go(TEXT("Photographs"))) return Fail();
+            break;
+        case 29:
+            if (!Photo(0)) return Fail();
+            Shot(TEXT("Newest"));
+            break;
+        case 30:
+            Key(EKeys::Down);
+            if (!At(EFieldPage::Album) || !Menu->HasReviewFocus(1) || !Menu->WaitingForProof() ||
+                Menu->ShowingProof(0) || Menu->ShowingProof(1)) return Fail();
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Journal,TEXT("Photographs")) || Menu->WaitingForProof()) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PROOF rapidBack=1"));
+            break;
+        case 31:
+            Shot(TEXT("BackToJournal"));
+            ReviewIndex=41;
+            return true;
+        case 41:
+            Key(EKeys::Enter);
+            ReviewIndex=32;
+            return true;
+            break;
+        case 32:
+            if (!Photo(0)) return Fail();
+            Shot(TEXT("Reopened"));
+            break;
+        case 33:
+            Key(EKeys::Enter);
+            if (!Focused(EFieldPage::Print,TEXT("Write about this")) || Menu->WaitingForProof()) return Fail();
+            ReviewIndex=43;
+            return true;
+        case 43:
+            Shot(TEXT("FieldOriginal"));
+            break;
+        case 44:
+            Key(EKeys::Escape);
+            break;
+        case 45:
+            if (!Photo(0)) return Fail();
+            Key(EKeys::Down);
+            ReviewIndex=34;
+            return true;
+        case 34:
+            if (!Photo(1)) return Fail();
+            Shot(TEXT("Earlier"));
+            break;
+        case 35:
+            Key(EKeys::Enter);
+            if (!Focused(EFieldPage::Print,TEXT("Write about this")) || Menu->WaitingForProof()) return Fail();
+            break;
+        case 36: Shot(TEXT("Original")); break;
+        case 37: Key(EKeys::Escape); break;
+        case 38:
+            if (!Photo(1)) return Fail();
+            Shot(TEXT("Restored"));
+            break;
+        case 39:
+            Key(EKeys::Down);
+            if (!Focused(EFieldPage::Album,TEXT("Collection")) || Menu->WaitingForProof() ||
+                Menu->ShowingProof(1)) return Fail();
+            break;
+        case 40:
+            for (int32 I=0;I<3;++I) Key(EKeys::Escape);
+            if (Menu || PC->IsPaused() || PC->bShowMouseCursor) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS facing page, rapid return, original and release"));
+            FPlatformMisc::RequestExit(false);
+            return false;
+        default: return Fail();
+        }
+        ++ReviewIndex;
+        return true;
+    }
     if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderAtlas")))
     {
         FString PrivateDir;

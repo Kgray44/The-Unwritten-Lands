@@ -15,6 +15,12 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Widgets/Text/STextBlock.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Layout/Children.h"
+#include "Widgets/Layout/SScaleBox.h"
+#include "Widgets/SBoxPanel.h"
+#include "Styling/CoreStyle.h"
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
 #endif
@@ -347,13 +353,7 @@ void SWayfinderMenu::ViewPlacePhoto(int32 Entry,FGuid Place)
         }
         AsyncTask(ENamedThreads::GameThread,[Weak,Owner,Entry,Link,Stop,Version,Row,
             Caption=MoveTemp(Caption),Frame=MoveTemp(Frame)]() mutable {
-            if (const auto State=Owner.Pin())
-            {
-                State->ReadingFrame=false;
-                auto Next=MoveTemp(State->NextPlacePhoto);
-                State->NextPlacePhoto=nullptr;
-                if (Next) Next();
-            }
+            if (const auto State=Owner.Pin()) State->ReleaseFrame();
             const auto Menu=Weak.Pin();
             if (Stop->load() || !Menu || Menu->Generation!=Version || Menu->Page!=EFieldPage::Survey ||
                 !Menu->Session->HUD.IsValid() || !Menu->Session->HUD->IsFieldMenuOpen()) return;
@@ -395,6 +395,17 @@ void SWayfinderMenu::ViewPlacePhoto(int32 Entry,FGuid Place)
 #endif
 
 #if WITH_EDITOR
+bool SWayfinderMenu::ShowingProof(int32 Row) const
+{
+    if (!ProofPage || !Archive || Row<0 || Row>=5 || PreviewLeaf.IsEmpty()) return false;
+    const auto& Entries=Archive->Filter(AlbumFilter);
+    const int32 Position=PrintOffset+Row;
+    auto* PageChildren=ProofPage->GetChildren();
+    return Entries.IsValidIndex(Position) && PageChildren && PageChildren->Num()==1 &&
+        PageChildren->GetChildAt(0)!=SNullWidget::NullWidget &&
+        PreviewLeaf.Equals(Archive->Photos[Entries[Position]].Name,ESearchCase::CaseSensitive);
+}
+
 bool SWayfinderMenu::ReviewAtlasIdentity()
 {
     if (Page!=EFieldPage::Journal || !Session->PC.IsValid()) return false;
@@ -479,6 +490,149 @@ void SWayfinderMenu::ExportPrint()
             Menu->Description->SetText(FText::FromString(Menu->PrintStatus));
         });
     });
+}
+
+namespace WayfinderPrints
+{
+// Use one print on the facing page. Keep the original aspect ratio and the
+// same paper, rules and type hierarchy as the observations in the journal.
+static TSharedRef<SWidget> Mount(const TOptional<FFieldPrint>& Print,const FieldAtlas::FPreview& Sampled,
+    const FDateTime& Modified,
+    int32 Number,int32 Count,bool Contrast,const AWayfinderHUD& HUD)
+{
+    const auto& Frame=Sampled.Frame;
+    const auto Size=Frame.Size;
+    if (Size.X<1 || Size.Y<1 || FMath::Max(Size.X,Size.Y)>FieldAtlas::MaxEdge ||
+        Frame.BGRA.Num()!=int64(Size.X)*Size.Y*4) return SNullWidget::NullWidget;
+    UTexture2D* Image=UTexture2D::CreateTransient(Size.X,Size.Y,PF_B8G8R8A8,NAME_None,Frame.BGRA);
+    if (!Image) return SNullWidget::NullWidget;
+    Image->UpdateResource();
+    const TStrongObjectPtr<UTexture2D> Keep(Image);
+    const auto Brush=MakeShared<FSlateImageBrush>(Image,FVector2D(Size.X,Size.Y));
+    const auto* White=FCoreStyle::Get().GetBrush("WhiteBrush");
+    const auto Paper=Contrast ? FLinearColor::Black : FLinearColor::FromSRGBColor(FColor(242,232,205));
+    const auto Ink=Contrast ? FLinearColor::White : FLinearColor::FromSRGBColor(FColor(27,56,59));
+    const auto Rust=Contrast ? HUD.Brass : FLinearColor::FromSRGBColor(FColor(132,61,37));
+    auto Words=[](const FString& Text,FName Face,int32 Height,FLinearColor Tint,int32 Tracking=0){
+        auto Font=FCoreStyle::GetDefaultFontStyle(Face,Height);
+        Font.LetterSpacing=Tracking;
+        return SNew(STextBlock).Text(FText::FromString(Text)).ColorAndOpacity(Tint).Font(Font);
+    };
+    const FString Optics=Print ?
+        FString::Printf(TEXT("%.0f mm     f/%.1f     %+.1f EV"),Print->Lens.Mm,Print->Lens.FStop,Print->Lens.Bias) :
+        FString::Printf(TEXT("%d × %d pixels"),Sampled.OriginalSize.X,Sampled.OriginalSize.Y);
+    const FString Bearing=Print ?
+        FString::Printf(TEXT("Bearing    %03d°"),FMath::RoundToInt(FRotator::ClampAxis(Print->Rotation.Yaw))%360) :
+        FString(TEXT("Local PNG"));
+    const FString Plate=FString::Printf(TEXT("PRINT   %d   /   %d"),Number,Count);
+    const FString Date=Print ? Print->Utc.ToString(TEXT("%d   /   %m   /   %Y      %H:%M UTC")) :
+        Modified.ToString(TEXT("Modified   %d/%m/%Y   %H:%M UTC"));
+    return SNew(SBox).VAlign(VAlign_Center).Visibility(EVisibility::HitTestInvisible)
+        [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(HUD.SlateSea).Padding(FMargin(9,4,4,6))
+            [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Paper).Padding(FMargin(34,28))
+                [ SNew(SVerticalBox)
+                    + SVerticalBox::Slot().AutoHeight().Padding(0,0,0,20)
+                    [ SNew(SHorizontalBox)
+                        + SHorizontalBox::Slot()[ Words(Plate,"Bold",12,Rust,120) ]
+                        + SHorizontalBox::Slot().AutoWidth()[ Words(Date,"Regular",12,Ink,32) ] ]
+                    + SVerticalBox::Slot().AutoHeight()
+                    [ SNew(SBox).HeightOverride(FMath::Clamp(559.f*Size.Y/Size.X,120.f,456.f))
+                        [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+                            [ SNew(SImage).Image_Lambda([Brush,Keep]() -> const FSlateBrush*{
+                                return Keep.IsValid() ? &Brush.Get() : nullptr;
+                            }) ] ] ]
+                    + SVerticalBox::Slot().AutoHeight().Padding(0,21,0,11)
+                    [ SNew(SBox).HeightOverride(1)
+                        [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Ink.CopyWithNewOpacity(.36f)).Padding(0) ] ]
+                    + SVerticalBox::Slot().AutoHeight()
+                    [ SNew(SHorizontalBox)
+                        + SHorizontalBox::Slot()[ Words(Optics,"Regular",15,Ink) ]
+                        + SHorizontalBox::Slot().AutoWidth()[ Words(Bearing,"Bold",14,Rust) ] ]
+                ] ] ];
+}
+}
+
+// The list owns no image data. Wait for focus to settle, then check exactly
+// one local file against its lens record. Opening it still rechecks the PNG.
+void SWayfinderMenu::FocusPhotograph()
+{
+    if (ProofStop) ProofStop->store(true);
+    ProofStop.Reset();
+    if (!ProofPage) return;
+    ProofPage->SetContent(SNullWidget::NullWidget);
+    if (Description) Description->SetText(FText::FromString(Detail));
+#if WITH_EDITOR
+    PreviewLeaf.Reset();
+#endif
+    if (!Archive || ScanPhotographs || !Session->Preferences.IsValid() || Focus<0 || Focus>=5) return;
+    const auto& Entries=Archive->Filter(AlbumFilter);
+    const int32 Position=PrintOffset+Focus;
+    if (!Entries.IsValidIndex(Position)) return;
+    const auto File=Archive->Photos[Entries[Position]];
+    if (!WayfinderPrints::Numeric(File.Name)) return;
+    const FString Local=WayfinderPrints::Folder(Session->Preferences.Get());
+    const FString Base=FPaths::ScreenShotDir();
+    const TWeakPtr<SWayfinderMenu> Weak=SharedThis(this);
+    ProofStop=MakeShared<std::atomic<bool>,ESPMode::ThreadSafe>(false);
+    RegisterActiveTimer(.18f,FWidgetActiveTimerDelegate::CreateLambda(
+        [Weak,File,Local,Base,Position,Count=Entries.Num(),Row=Focus,Version=Generation,Stop=ProofStop](double,float){
+            const auto Panel=Weak.Pin();
+            if (Stop->load() || !Panel || Panel->ProofStop!=Stop || Panel->Generation!=Version ||
+                Panel->Focus!=Row || Panel->Page!=EFieldPage::Album || !Panel->Session->HUD.IsValid() ||
+                !Panel->Session->HUD->IsFieldMenuOpen()) return EActiveTimerReturnType::Stop;
+            if (Panel->Session->ReadingFrame) return EActiveTimerReturnType::Continue;
+            Panel->Session->ReadingFrame=true;
+            const TWeakPtr<FWayfinderSession> Owner=Panel->Session;
+#if WITH_EDITOR
+            if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderProofs")))
+                UE_LOG(LogTemp,Display,TEXT("WAYFINDER PROOF begin=%d total=%d"),Position,Count);
+#endif
+            Async(EAsyncExecution::ThreadPool,[Weak,Owner,File,Local,Base,Position,Count,Row,Version,Stop]{
+                TOptional<FFieldPrint> Print;
+                TOptional<FieldAtlas::FPreview> Sampled;
+                const FString Path=Base/File.Name;
+                if (!Stop->load() && IFileManager::Get().GetTimeStamp(*Path)==File.Modified)
+                {
+                    Sampled=FieldAtlas::LoadPreview(File.Name,Stop.Get());
+                    if (Sampled && !Stop->load())
+                    {
+                        TArray<uint8> Data;
+                        const FString Metadata=Local/(File.Name+TEXT(".")+LexToString(Sampled->Hash)+TEXT(".lens"));
+                        if (WayfinderPrints::Read(Metadata,Data,512))
+                            Print=FFieldPrint::ReadDetails(File.Name,Sampled->Hash,Data);
+                        if (Print && Print->Pixels!=Sampled->OriginalSize) Print.Reset();
+                        if (IFileManager::Get().GetTimeStamp(*Path)!=File.Modified) Sampled.Reset();
+                    }
+                }
+                AsyncTask(ENamedThreads::GameThread,[Weak,Owner,File,Position,Count,Row,Version,Stop,
+                    Print=MoveTemp(Print),Sampled=MoveTemp(Sampled)]{
+                    if (const auto State=Owner.Pin()) State->ReleaseFrame();
+                    const auto Menu=Weak.Pin();
+                    if (Stop->load() || !Menu || Menu->ProofStop!=Stop || Menu->Generation!=Version ||
+                        Menu->Page!=EFieldPage::Album || Menu->Focus!=Row || !Menu->ProofPage ||
+                        !Menu->Session->HUD.IsValid() || !Menu->Session->HUD->IsFieldMenuOpen() ||
+                        !Menu->Session->Preferences.IsValid()) return;
+                    Menu->ProofStop.Reset();
+                    if (!Sampled)
+                    {
+                        if (Menu->Description) Menu->Description->SetText(FText::FromString(
+                            TEXT("Preview unavailable. Select the photograph to open the original.")));
+                        return;
+                    }
+                    const auto PageView=WayfinderPrints::Mount(Print,*Sampled,File.Modified,Position+1,Count,
+                        Menu->Session->Preferences->Options.HighContrast,*Menu->Session->HUD.Get());
+                    if (PageView==SNullWidget::NullWidget) return;
+                    Menu->ProofPage->SetContent(PageView);
+#if WITH_EDITOR
+                    Menu->PreviewLeaf=File.Name;
+                    if (FParse::Param(FCommandLine::Get(),TEXT("WayfinderProofs")))
+                        UE_LOG(LogTemp,Display,TEXT("WAYFINDER PROOF shown=%d width=%d height=%d lens=%d"),
+                            Position,Sampled->Frame.Size.X,Sampled->Frame.Size.Y,int(Print.IsSet()));
+#endif
+                });
+            });
+            return EActiveTimerReturnType::Stop;
+        }));
 }
 
 void SWayfinderMenu::Album()
@@ -571,6 +725,12 @@ void SWayfinderMenu::Album()
     }
     const auto& Entries=Book.Filter(AlbumFilter);
     if (PrintOffset>=Entries.Num()) PrintOffset=0;
+    if (!Entries.IsEmpty())
+    {
+        const auto Pane=SNew(SBox).Visibility(EVisibility::HitTestInvisible);
+        ProofPage=Pane;
+        Folio=Pane;
+    }
     Detail=Entries.IsEmpty() ? (AlbumFilter ? TEXT("No photographs here yet. Choose All photographs to file a print.")
         : TEXT("Take a photograph through the lens to begin your collection."))
         : FString::Printf(TEXT("%d local %s   ·   Newest first, in UTC."),Entries.Num(),Entries.Num()==1 ? TEXT("photograph") : TEXT("photographs"));

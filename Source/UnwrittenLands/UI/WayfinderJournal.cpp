@@ -75,6 +75,12 @@ static FString ReadLatest(const FString& Folder,const FString& Leaf)
 
 void SWayfinderMenu::CancelRead()
 {
+    if (ProofStop) ProofStop->store(true);
+    ProofStop.Reset();
+    ProofPage.Reset();
+#if WITH_EDITOR
+    PreviewLeaf.Reset();
+#endif
     if (ReadCancel) ReadCancel->store(true);
     ReadCancel.Reset();
 }

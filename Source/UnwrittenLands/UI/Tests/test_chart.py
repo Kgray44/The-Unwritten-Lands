@@ -34,16 +34,16 @@ class ChartRouteTests(unittest.TestCase):
             check("\n".join(rows[:-1]),"restart")
 
     def test_preview(self):
-        seq = [0,1,2,3,23,24,25,*range(4,10),*range(23,32),41,*range(32,41)]
-        rows = self.rows(seq, {*range(1,10), *range(23,28)}, {0})
-        for i in [0,0,1,1]:
-            rows += [f"WAYFINDER PROOF begin={i} total=2", f"WAYFINDER PROOF shown={i} width=512 height=288"]
+        seq = [0, 1, 22, 26, *range(2, 10), 23, 24, 25, 42, *range(27, 32), 41, 32, 33, 43, 44, 45, *range(34, 41)]
+        rows = self.rows(seq, {*range(1,10), *range(22,28),42}, {0})
+        for i in [0,0,0,1,1]:
+            rows += [f"WAYFINDER PROOF begin={i} total=2", f"WAYFINDER PROOF shown={i} width=512 height=288 lens={1-i}"]
         rows += ["WAYFINDER PROOF rapidBack=1", "WAYFINDER PASS facing page, rapid return, original and release",
                  "LogExit: Exiting."]
         data = "\n".join(rows)
-        self.assertEqual(len(check(data,"preview")),8)
+        self.assertEqual(len(check(data,"preview")),9)
         for old, new in [("width=512", "width=1024"), ("shown=1","shown=0"),
-                         ("rapidBack=1","rapidBack=0"), ("begin=0","begin=1")]:
+                         ("lens=0","lens=1"), ("rapidBack=1","rapidBack=0"), ("begin=0","begin=1")]:
             with self.assertRaises(ValueError):
                 check(data.replace(old,new), "preview")
         with self.assertRaises(ValueError):

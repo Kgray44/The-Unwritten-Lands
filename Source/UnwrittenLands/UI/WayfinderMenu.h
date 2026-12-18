@@ -44,6 +44,13 @@ public:
     TWeakObjectPtr<class UWayfinderLens> Lens;
     bool ReadingFrame=false;
     TFunction<void()> NextPlacePhoto;
+    void ReleaseFrame()
+    {
+        ReadingFrame=false;
+        auto Next=MoveTemp(NextPlacePhoto);
+        NextPlacePhoto=nullptr;
+        if (Next) Next();
+    }
     TSharedPtr<class FWayfinderPerformance> Performance;
     bool OffersPerformance() const;
 #if WITH_EDITOR
@@ -81,6 +88,8 @@ public:
     bool HasReviewFocus(int32 Index) const;
     bool ReviewAtlasIdentity();
     bool ReviewAtlasPrint() const;
+    bool WaitingForProof() const { return ProofStop.IsValid(); }
+    bool ShowingProof(int32 Row) const;
 #endif
     EFieldPage Page = EFieldPage::Home;
     int32 Focus = INDEX_NONE;
@@ -240,6 +249,12 @@ private:
     void ComposeEditor(const TSharedRef<class SVerticalBox>& Book);
     void SaveNote();
     void Album();
+    void FocusPhotograph();
+    TSharedPtr<class SBox> ProofPage;
+    TSharedPtr<std::atomic<bool>,ESPMode::ThreadSafe> ProofStop;
+#if WITH_EDITOR
+    FString PreviewLeaf;
+#endif
     TSharedPtr<struct FWayfinderArchive> Archive;
     FString PrintStatus;
     int32 AlbumFilter=0;

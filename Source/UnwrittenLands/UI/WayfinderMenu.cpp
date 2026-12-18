@@ -562,6 +562,7 @@ void SWayfinderMenu::FocusRow(int32 Index)
         }
         SettingsKeys->SetText(FText::FromString(Keys+TEXT("      Enter / A   Select      Esc / B   Back")));
     }
+    if (Page==EFieldPage::Album && ProofPage) FocusPhotograph();
     if (HasRowHints) ActionHint();
     for (int32 I = 0; I < Rows.Num(); ++I)
     {

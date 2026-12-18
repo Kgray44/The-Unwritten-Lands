@@ -33,15 +33,16 @@ def check(data, route):
             events += ["WAYFINDER ATLAS linked=1 wrongPlace=0 wrongWorld=0 wrongHash=0 wrongLeaf=0 unknown=0",
                        "WAYFINDER ATLAS cancelled=1 queuedCancel=1 queuedRetry=1"]
     else:
-        steps = [0, 1, 2, 3, 23, 24, 25, *range(4, 10), *range(23, 32), 41, *range(32, 41)]
-        names = "WideFinder TightFinder Newest BackToJournal Reopened Earlier Original Restored"
+        steps = [0, 1, 22, 26, *range(2, 10), 23, 24, 25, 42, *range(27, 32), 41, 32, 33, 43, 44, 45, *range(34, 41)]
+        names = "WideFinder TightFinder Newest BackToJournal Reopened FieldOriginal Earlier Original Restored"
         end = "facing page, rapid return, original and release"
         events = ["WAYFINDER PROOF rapidBack=1"]
         loaded = re.findall(r"WAYFINDER PROOF begin=(\d+) total=(\d+)$", data, re.M)
-        seen = re.findall(r"WAYFINDER PROOF shown=(\d+) width=(\d+) height=(\d+)$", data, re.M)
-        if loaded != [("0", "2"), ("0", "2"), ("1", "2"), ("1", "2")] or [a for a, _, _ in seen] != ["0","0","1","1"]:
+        seen = re.findall(r"WAYFINDER PROOF shown=(\d+) width=(\d+) height=(\d+) lens=(\d)$", data, re.M)
+        if loaded != [("0", "2")] * 3 + [("1", "2")] * 2 or [
+                (n, lens) for n, _, _, lens in seen] != [("0","1")] * 3 + [("1","0")] * 2:
             raise ValueError("Unexpected eager load, stale frame or wrong return selection")
-        if any(min(int(w), int(h)) < 1 or max(int(w), int(h)) > 512 for _, w, h in seen):
+        if any(min(int(w), int(h)) < 1 or max(int(w), int(h)) > 512 for _, w, h, _ in seen):
             raise ValueError("Out-of-bounds preview")
     ordered(data, events + ["WAYFINDER PASS " + end, "LogExit: Exiting."])
     rows = [tuple(map(int, row)) for row in re.findall(
@@ -57,7 +58,7 @@ def check(data, route):
             playing = n in (37, 38, 8, 9, 10) or 21 <= n <= 27
             unpaused = restart or n in (0, 20, 1, 40)
         else:
-            playing = 1 <= n <= 9 or 23 <= n <= 27
+            playing = 1 <= n <= 9 or 22 <= n <= 27 or n == 42
             unpaused = n == 0
         if (page < 0) != playing or (focus < 0) != playing or cursor != int(not playing):
             raise ValueError(f"Wrong input ownership at step {n}")
@@ -84,11 +85,15 @@ def audit(log, profile, route):
     originals = [isolated(profile, p) for p in photos.glob("ScreenShot*.png")]
     if len(originals) != (2 if route == "preview" else 1):
         raise ValueError("Unexpected number of shutter photos")
+    lens_count = 0
     for file in originals:
         png_size(file)
         records = [isolated(profile, p) for p in profile.rglob(file.name + ".*.lens")]
-        if len(records) != 1 or not 0 < records[0].stat().st_size <= 512:
+        lens_count += len(records)
+        if len(records) > 1 or (records and not 0 < records[0].stat().st_size <= 512):
             raise ValueError("Unexpected local lens record")
+    if lens_count != 1:
+        raise ValueError("Expected exactly one field camera lens record")
     if route != "preview":
         trails = [isolated(profile, p) for p in profile.rglob("*.trail")]
         if len(trails) != 1 or not trails[0].stat().st_size:
