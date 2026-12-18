@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "GameFramework/Pawn.h"
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
@@ -101,9 +102,14 @@ void SWayfinderMenu::Notes()
         Add(TEXT("Back"),[this]{ Back(); });
         return;
     }
-    const auto& Entries=NoteFiles;
-    if (NotesOffset >= Entries.Num()) NotesOffset = 0;
-    Detail = Entries.IsEmpty() ? TEXT("A blank page. Notes stay on this device, across journeys.")
+    TArray<ENotebook> SectionsAvailable={ENotebook::All};
+    if (!Sightings.IsEmpty()) SectionsAvailable.Add(ENotebook::Wildlife);
+    if (!Conditions.IsEmpty()) SectionsAvailable.Add(ENotebook::Weather);
+    if (!SectionsAvailable.Contains(Notebook)) Notebook=ENotebook::All;
+    const auto* Index=Notebook==ENotebook::Wildlife ? &Sightings : Notebook==ENotebook::Weather ? &Conditions : nullptr;
+    const int32 Count=Index ? Index->Num() : NoteFiles.Num();
+    if (NotesOffset>=Count) NotesOffset=0;
+    Detail = Count==0 ? TEXT("A blank page. Notes stay on this device, across journeys.")
                                : TEXT("Local notebook across journeys. Times in UTC.");
     Add(TEXT("Write a note"), [this]{
         DraftNote.Reset();
@@ -111,9 +117,21 @@ void SWayfinderMenu::Notes()
         Show(EFieldPage::Write);
         Choose(0);
     });
-    for (int32 I=NotesOffset; I<FMath::Min(Entries.Num(),NotesOffset+4); ++I)
+    if (SectionsAvailable.Num()>1)
     {
-        const FString Path = Folder / Entries[I];
+        const TCHAR* Label=Notebook==ENotebook::Wildlife ? TEXT("Natural history") :
+            Notebook==ENotebook::Weather ? TEXT("Conditions") : TEXT("All entries");
+        if (Index) Title=Label;
+        Choice(TEXT("Notebook"),[this,SectionsAvailable](int32 D){
+            Notebook=Cycle(SectionsAvailable,Notebook,D);
+            NotesOffset=0;
+            Show(Page,Focus);
+        },FString::Printf(TEXT("%s   ·   %d"),Label,Count));
+        Rows.Last().Hint=TEXT("Filter your private entries by how they were recorded. Times in UTC.");
+    }
+    for (int32 I=NotesOffset; I<FMath::Min(Count,NotesOffset+4); ++I)
+    {
+        const FString Path = Folder / NoteFiles[Index ? (*Index)[I] : I];
         FString Note;
         if (Files.FileSize(*Path) < 1 || Files.FileSize(*Path) > 1024 ||
             !FFileHelper::LoadFileToString(Note, *Path) || Note.Len() > 180 || Note.Contains(TEXT("\n")))
@@ -129,7 +147,7 @@ void SWayfinderMenu::Notes()
     }
     if (NotesOffset) Add(TEXT("Newer entries"), [this]{ NotesOffset -= 4; Show(Page); });
     if (LimitedNotes) Detail=TEXT("Showing the newest 32,768 notes. Older entries remain on disk.");
-    if (Entries.Num() > NotesOffset+4) Add(TEXT("Older entries"), [this]{ NotesOffset += 4; Show(Page); });
+    if (Count > NotesOffset+4) Add(TEXT("Older entries"), [this]{ NotesOffset += 4; Show(Page); });
     Add(TEXT("Back"), [this]{ Back(); });
 }
 
@@ -138,10 +156,18 @@ void SWayfinderMenu::SaveNote()
     FocusMenu();
     const FString Text = DraftNote.TrimStartAndEnd();
     const FString Folder = Session->Preferences->Directory() / TEXT("Notes-v1");
+    // Preserve the Note_*.txt reader. Classify by the route that supplied
+    // the observation, never by guessing species or weather from typed text.
+    const TCHAR* Suffix=NoteFrom==EFieldPage::Actions ? TEXT(".wildlife.txt") :
+        NoteFrom==EFieldPage::Journal ? TEXT(".conditions.txt") : TEXT(".txt");
     const FString File = Folder / (TEXT("Note_") + LexToString(FDateTime::UtcNow().GetTicks()) +
-        TEXT("_") + FGuid::NewGuid().ToString() + TEXT(".txt"));
+        TEXT("_") + FGuid::NewGuid().ToString() + Suffix);
     if (Text.IsEmpty() || Text.Len() > 180 || Text.Contains(TEXT("\n")) || Text.Contains(TEXT("\r")))
         NoteError = TEXT("Enter one line of 1 to 180 characters.");
+    else if (NoteFrom==EFieldPage::Actions && (!ObservedBy.IsValid() || !Session->PC.IsValid() ||
+        Session->PC->GetPawn()!=ObservedBy.Get() || !Session->Island() || !Session->Island()->Ready ||
+        Session->Island()->WorldId!=ObservedWorld))
+        NoteError=TEXT("Your journey changed. The sighting was not saved.");
     else if (!IFileManager::Get().MakeDirectory(*Folder,true) ||
              !FFileHelper::SaveStringToFile(Text,*File,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
                  &IFileManager::Get(), FILEWRITE_NoReplaceExisting))
@@ -149,7 +175,15 @@ void SWayfinderMenu::SaveNote()
     else
     {
         NotesOffset = 0;
+        Notebook=ENotebook::All;
         NotesReady=false;
+        if (NoteFrom==EFieldPage::Actions)
+        {
+            const auto HUD=Session->HUD;
+            if (HUD.IsValid()) HUD->CloseFieldMenu();
+            if (HUD.IsValid()) HUD->Notify(TEXT("Observation saved in your field notes."));
+            return;
+        }
         Show(EFieldPage::Notes);
         return;
     }
