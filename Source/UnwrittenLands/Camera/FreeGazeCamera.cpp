@@ -503,6 +503,11 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     Context.Seat=Sitting;
     Context.Advancing=Travel.SizeSquared2D()>1.e-6;
     Context.InWater=Gear && Gear->bWaterContact;
+    if (Gear && Gear->bHasSample && Gear->LastFooting.bHasEnvironment)
+    {
+        const auto& Plant=Gear->LastFooting;
+        Context.Foot={Plant.ServerSeconds,Plant.WaterDepthCm,Plant.bLeft};
+    }
     if (Movement && Movement->IsMovingOnGround() && Speed>10.)
     {
         // Signed slope along actual travel, not the look direction. Reuse

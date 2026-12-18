@@ -177,6 +177,44 @@ struct FGaitPose
     }
 };
 
+// Read one confirmed sole contact from the character's evaluated motion.
+// Pending material wetness outlasts a crossing and cannot time a step.
+struct FWaterPlant
+{
+    double Stamp=-1., Depth=0.;
+    bool Left=false;
+};
+
+struct FWadingSupport
+{
+    double Seen=-1., Load=0., Shift=0.;
+    void Advance(const FWaterPlant& Foot, double Dt, double Travel, bool Enabled)
+    {
+        // Ignore the stored footprint on entry, after cuts, and on clock
+        // rollback. An unsupported foot has no sample to replay.
+        const bool Known=std::isfinite(Foot.Stamp) && Foot.Stamp>=0.;
+        const bool Fresh=Known && Seen>=0. && Foot.Stamp>Seen;
+        Seen=Known ? Foot.Stamp : -1.;
+        if (!Enabled || !(Dt>=0. && Dt<=.5))
+        {
+            Load=Shift=0.;
+            return;
+        }
+        if (Fresh && Travel>0. && std::isfinite(Foot.Depth))
+        {
+            // Start at the sole, saturate at the upper boot. Wet sand and
+            // an airborne foot do not produce a second swaying cycle.
+            const double Wet=std::clamp((Foot.Depth-1.)/19.,0.,1.);
+            Load=(Foot.Left ? -1. : 1.)*Travel*Wet*Wet*(3.-2.*Wet);
+        }
+        if (Load==0. && Shift==0.) return;
+        // Closed-form response to a decaying load. Shift stays continuous
+        // as the other foot accepts weight. No periodic component.
+        FShoulderMotion::FollowPair(Load,Shift,0.,6.,16.,Dt);
+        if (std::abs(Load)+std::abs(Shift)<.0001) Load=Shift=0.;
+    }
+};
+
 // All inputs come from the existing movement floor, fitted local pose and
 // boot contact. No presentation clock for gait, no additional scene queries.
 struct FStepContext
@@ -184,6 +222,7 @@ struct FStepContext
     double Run=-1., Sway=-1., Accel=-1.;
     double Grade=0., Strafe=0., Seat=0.;
     bool InWater=false, Advancing=false;
+    FWaterPlant Foot{};
 };
 
 inline double GaitStrength(double Speed,double Walk,double Run)
@@ -208,6 +247,7 @@ struct FEyeMotion
         }
     };
     FAxis X, Y;
+    FWadingSupport Wading;
     double DriftX = 0., DriftY = 0., Side = 0., Lift = 0., Neutral = 0.;
     // Start at the neutral crossing when an override or menu releases.
     double Breath = .19, Quiet = 0., Impact = 0., Age = 0., Descent = 0.;
@@ -226,7 +266,7 @@ struct FEyeMotion
     }
     double Sway(double Amount) const
     {
-        return Side*2.05*Strength(Amount);
+        return (Side*2.05+Wading.Shift*2.25)*Strength(Amount);
     }
     double Nod(double ForwardDrift) const
     {
@@ -272,6 +312,7 @@ struct FEyeMotion
         Speed=std::clamp(Speed,0.,760.);
         const double Upright=1.-std::clamp(Input.Seat,0.,1.);
         const double Travel=Ground ? Upright*std::clamp((Speed-10.)/400.,0.,1.) : 0.;
+        Wading.Advance(Input.Foot,Dt,Travel,SwayAmount>0.);
         const double Stride=Strength(GaitStrength(Speed,Walk,Run));
         const double Fast=std::clamp((Speed-430.)/330.,0.,1.);
         const double Across=std::clamp(Input.Strafe,-1.,1.);
