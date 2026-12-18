@@ -312,6 +312,14 @@ def route(world,pc,pawn,kit):
             settings=kit.get_editor_property("definition")
             button=(local("index_03_r")-settings.get_editor_property("shutter_cm")).length()
             assert button<1.5
+            if "-FieldArc" in args:
+                knuckle,joint,tip=[local(f"index_0{i}_r") for i in range(1,4)]
+                a,b=(joint-knuckle).length(),(tip-joint).length()
+                span=(tip-knuckle).length()
+                angle=math.degrees(math.acos((span*span-a*a-b*b)/(2*a*b)))
+                above=joint.z-settings.get_editor_property("shutter_cm").z
+                u.log(f"FIELD_ARC {stage} bend={angle:.2f} aboveCm={above:.3f} spans={a:.3f},{b:.3f}")
+                assert 22<angle<45 and 1.3<above<2.05 and button<1.3
             u.log(f"FIELD_BEZEL {stage} thumb={thumb} indexCm={button:.3f}")
         aim(bearing,-26)
         yield from tap("V")

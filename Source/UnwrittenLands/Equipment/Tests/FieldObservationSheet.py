@@ -42,7 +42,7 @@ if not before:
 for row,title in zip(portraits[2:],["Through the peer’s lens","Through the host’s lens","After putting the camera away"]):
     mm,_,wb=row["lens"]
     temp=f"{wb} K" if wb else "Scene WB"
-    if mm==75:
+    if mm in (55,75):
         temp+="   ·   f/2.8   ·   −1 EV"
     sections.setdefault("Portraits",[]).append([title,row["file"].stem,
         f"{mm:.0f} mm   ·   {row['focus']*.01:.2f} m   ·   {temp}",pair])

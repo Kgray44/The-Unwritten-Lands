@@ -217,7 +217,8 @@ def sequence(host,peer):
             delta=b.get_owner().mesh.get_socket_location("head")-eye
             pc.set_control_rotation(u.Rotator(roll=0.,pitch=math.degrees(math.atan2(delta.z,math.hypot(delta.x,delta.y))),
                                              yaw=math.degrees(math.atan2(delta.y,delta.x))))
-            for _ in range(9):
+            portrait_mm=55 if "-fieldshoulders" in args else 75
+            for _ in range((portrait_mm-30)//5):
                 yield from tap(host,"MouseScrollUp")
             for modifier in ("LeftControl","RightShift"):
                 u.SystemLibrary.execute_console_command(host,"FieldCamera.TestKey +"+modifier,pc)
@@ -228,7 +229,7 @@ def sequence(host,peer):
                 yield .12
             yield from tap(host,"F")
             yield 3.
-            assert abs(fov(host)-math.degrees(2.*math.atan(18./75.)))<.12
+            assert abs(fov(host)-math.degrees(2.*math.atan(18./portrait_mm)))<.12
             head=b.get_owner().mesh.get_socket_location("head")
             distance=(head-gs.get_player_camera_manager(host,0).get_camera_location()).length()
             u.log(f"FIELD_SITTER cm={distance:.3f}")

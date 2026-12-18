@@ -147,7 +147,9 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
         const FVector Base=Position(Root)-Position(C), AcrossPalm=Position(Pinky)-Position(Root);
         if (FVector::CrossProduct(Base,AcrossPalm).SizeSquared()<1.) return;
         const auto Actual=FRotationMatrix::MakeFromXY(Base,AcrossPalm).ToQuat();
-        const auto Want=FRotationMatrix::MakeFromXY(Camera.TransformVectorNoScale({7.1,.85,5.45}),-Up).ToQuat();
+        // Let the knuckles sit a little farther outboard. This spreads
+        // the curl between both index joints without moving the shutter pad.
+        const auto Want=FRotationMatrix::MakeFromXY(Camera.TransformVectorNoScale({7.1,1.36,5.45}),-Up).ToQuat();
         Rotate(C,FQuat::Slerp(FQuat::Identity,(Want*Actual.Inverse()).GetNormalized(),Weight));
         const float Close=FMath::SmoothStep(.35f,1.f,Weight);
         if (Close<=0.f) return;

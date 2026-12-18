@@ -20,7 +20,7 @@ def verify(log, folder):
     sitter="-fieldsitter" in log.lower().split()
     if sitter:
         assert "FIELD_DUO PASS" in log and log.count("FIELD_SITTER cm=")==1
-        expected.append(("host",75,90.,0))
+        expected.append(("host",55 if "-fieldshoulders" in log.lower().split() else 75,90.,0))
     if not (log.count("FIELD_PRINT ok=")==log.count('Tracing Screenshot "ScreenShot')==
             log.count("FIELD_INPUT +LeftMouseButton ")==len(expected)):
         raise ValueError("Unmatched shutter, extra photo or missing print result")
