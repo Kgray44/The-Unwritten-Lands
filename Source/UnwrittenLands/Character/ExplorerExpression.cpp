@@ -1,5 +1,6 @@
 #include "ExplorerExpression.h"
 #include "ExplorerMotion.h"
+#include "ExplorerHands.h"
 #include "ExplorerWardrobe.h"
 #include "ExplorerDynamics.h"
 #include "ExplorerSeat.h"
@@ -149,14 +150,19 @@ UExplorerExpression::UExplorerExpression()
     SetIsReplicatedByDefault(true);
 }
 
-UExplorerExpression* UExplorerExpression::Install(ACharacter* Walker)
+UExplorerExpression* UExplorerExpression::Install(ACharacter* Walker, bool bRequests)
 {
     if (!IsValid(Walker)) return nullptr;
-    if (auto* Existing = ExplorerExpression::On(Walker)) return Existing;
+    auto* Component = ExplorerExpression::On(Walker);
     // Dynamic replicated components are created on peers by the actor channel.
-    if (!Walker->HasAuthority()) return nullptr;
-    auto* Component = NewObject<UExplorerExpression>(Walker, NAME_None, RF_Transient);
-    Component->RegisterComponent();
+    if (!Walker->HasAuthority()) return Component;
+    if (!Component)
+    {
+        Component = NewObject<UExplorerExpression>(Walker, NAME_None, RF_Transient);
+        Component->RegisterComponent();
+    }
+    if (bRequests && !Walker->FindComponentByClass<UExplorerHands>())
+        NewObject<UExplorerHands>(Walker, NAME_None, RF_Transient)->RegisterComponent();
     return Component;
 }
 
@@ -233,6 +239,24 @@ bool UExplorerExpression::CanExpress() const
     return HasBegunPlay() && Expression.Gesture == EExplorerGesture::Idle &&
         (GetNetMode() == NM_DedicatedServer || Layer.IsValid()) &&
         ExplorerExpression::AtRest(Cast<ACharacter>(GetOwner()));
+}
+
+bool UExplorerExpression::HasSeatSupport() const
+{
+    FVector Ground;
+    const auto* Walker=Cast<ACharacter>(GetOwner());
+    return Walker && ExplorerExpression::SeatSupport(*Walker,Ground);
+}
+
+bool UExplorerExpression::HasSharedSightline(ACharacter* Companion,EExplorerInvitation Kind,FVector Focus) const
+{
+    const auto* Walker=Cast<ACharacter>(GetOwner());
+    FExplorerGestureState Test;
+    Test.Invitation=Kind;
+    Test.FocusPoint=Focus;
+    return Walker && IsValid(Companion) && Walker!=Companion && Companion->GetWorld()==GetWorld() &&
+        (Kind==EExplorerInvitation::SharedView || Kind==EExplorerInvitation::Portrait) &&
+        ExplorerExpression::Sightline(Walker,Companion,Test) && ExplorerExpression::Sightline(Companion,Walker,Test);
 }
 
 bool UExplorerExpression::WithinReach(const UExplorerExpression* Other) const

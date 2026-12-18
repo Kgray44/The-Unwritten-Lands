@@ -102,7 +102,9 @@ class UExplorerExpression : public UActorComponent
 
 public:
     UExplorerExpression();
-    static UExplorerExpression* Install(ACharacter* Walker);
+    static UExplorerExpression* Install(ACharacter* Walker, bool bRequests = true);
+    bool HasSeatSupport() const;
+    bool HasSharedSightline(ACharacter* Companion, EExplorerInvitation Kind, FVector Focus) const;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 
     UPROPERTY(Replicated, BlueprintReadOnly, Category="Expression")
