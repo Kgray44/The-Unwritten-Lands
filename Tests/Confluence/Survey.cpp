@@ -124,9 +124,11 @@ void ProbeRock(const Coast::Field& field,const Coast::Rill& r,const Discharge& d
         if (at(2)<2. || at(3)>.01+rock.Top*100.) continue;
         Confluence::SectionAxis axis{.6,-.8};
         assert(axis.Project(rock,x,y,at(3)*.01,r.Pitch));
+        double ux=at(0),uy=at(1);
+        assert(rock.Constrain(x,y,at(3)*.01,r.Pitch,ux,uy));
         const bool outside=rock.Waterline(x,y,at(3)*.01,r.Pitch,[&](double nx,double ny,double w){
             const double vx=at(0),vy=at(1),normal=nx*vx+ny*vy;
-            const double ux=vx-w*normal*nx,uy=vy-w*normal*ny;
+            assert(std::abs(ux-(vx-w*normal*nx))<1.e-9 && std::abs(uy-(vy-w*normal*ny))<1.e-9);
             assert(std::abs(axis.X*vx+axis.Y*vy-(.6*ux-.8*uy))<1.e-9);
             ++samples;
             inward+=normal<-.01;
@@ -308,6 +310,8 @@ void CheckRefinement(const Coast::Field& f,const Coast::Rill& r,const Discharge&
     // BedAt's quantized rain rise and velocity scaling on the same vertices.
     struct Score { double Sum=0.,Peak=0.,Inside=0.; int N=0; };
     Score scores[2][2][4]{};
+    struct Interior { int Samples=0,Moving=0; double Before=0.,After=0.; };
+    Interior inside[2]{};
     std::array<double,6> maxErr{},sum{};
     int count=0;
     for (int i=0;i<base.End;++i)
@@ -367,6 +371,22 @@ void CheckRefinement(const Coast::Field& f,const Coast::Rill& r,const Discharge&
                 {
                     Confluence::SectionAxis axis{dx,dy};
                     const bool outside=axis.Project(r.Rocks[0],u,v,at(5)+wet*rain,r.Pitch);
+                    const double gain=Coast::ChannelScale(wet,area);
+                    double cx=at(1)*gain,cy=at(2)*gain;
+                    const bool passable=r.Rocks[0].Constrain(u,v,at(5)+wet*rain,r.Pitch,cx,cy);
+                    assert(passable==outside);
+                    if (passable)
+                        assert(std::abs(dx*cx+dy*cy-gain*(axis.X*at(1)+axis.Y*at(2)))<1.e-9);
+                    else if (at(0)+wet*rain>0.)
+                    {
+                        auto& measure=inside[wet];
+                        const double speed=gain*std::hypot(at(1),at(2));
+                        ++measure.Samples;
+                        measure.Moving+=speed>1.e-7;
+                        measure.Before=std::max(measure.Before,speed);
+                        measure.After=std::max(measure.After,std::hypot(cx,cy));
+                        assert(cx==0. && cy==0.);
+                    }
                     const double weight=std::max(0.,at(0)+wet*rain)*Coast::ChannelScale(wet,area)
                                         *2.*half/(N*base.Rate*Coast::Supply(wet));
                     auto& out=outside ? passed[wet] : blocked[wet];
@@ -407,6 +427,12 @@ void CheckRefinement(const Coast::Field& f,const Coast::Rill& r,const Discharge&
         }
     }
     assert(count>0);
+    for (int wet=0;wet<2;++wet)
+    {
+        const auto& m=inside[wet];
+        std::printf("interior wet %d samples %d moving %d peak_m_s %.6f -> %.6f\n",
+            wet,m.Samples,m.Moving,m.Before,m.After);
+    }
     for (int fringe=0;fringe<2;++fringe)
         for (int wet=0;wet<2;++wet)
             for (int variant=0;variant<4;++variant)

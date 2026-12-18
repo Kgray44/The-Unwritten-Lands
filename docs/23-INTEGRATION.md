@@ -24,6 +24,14 @@ Core.patch is already applied with a comment clarification. Keep the normal laun
 
 Field Camera a182d24 compiled separately. FCWalk16 at ad69643 found Stowed instead of Held on fitted Wren. The follow-up at 6ed6395 proposes ConsumesInspect, UseCoreBindings and Interrupt. Verify real edge delivery through the controller and review the next return for physical grip, final camera ownership and one verified clean photo after lowering. Keep the shutter and grip trial out of the ordinary launch.
 
+### 088 · Combined camera controls
+
+Core integrated Free Gaze #46 through eb68e79 and Field Camera #47 through f9d8bf9. Development launches from 084 onward use the shared camera by default. The earlier opt-in instructions below describe their original builds. Keep the ordinary local camera lease and the existing movement and photography controls. Use Stock Camera.cmd to opt out. Wayfinder reads older options into its v7 profile and writes a separate file. The controller's FieldCamera2 layout inherits FieldCamera, FreeGaze or stock bindings in that order. A previous shutter assigned to I retains I and frees its original button for the histogram.
+
+The finder reads the routed Page Up and I actions. Page Up reopens the latest verified photograph while the finder guides are available. I toggles its histogram in the live view or marks edges and saturation on the review copy. The original stays unchanged. The Explorer’s Journal lists local photos independently and supports notes. Album caption enhancements in the Field Camera return remain a separate Wayfinder proposal.
+
+Repeat 088-Joint via DiscoveryRoute.py with FieldClarity, FieldGripAudit, FieldProjection, FieldLatency, FieldEvidence, FieldEdges, FieldCamera and FreeGaze. Validate the editor PNGs with CheckFieldClarity.py. Repeat 088-Motion with FreeGaze, GazeMotion, GazeProbe, benchmark and fps=60. Both routes require isolated unattended WaymarkTest with WayfinderSkipFront. For packaged tests use the Core lease with Tools/FreeGaze/PackagedWalk.ps1 and its optional PhotoReview switch. Never pass a player's profile as the test directory.
+
 ### 080 opt-in integration
 
 Core staged 2f41f3b, 39e63ef and 018e839 in f6857b0. Keep the normal camera and O on Play. Field Camera.cmd uses the same registry, slot, lease and player directory. It requires a verified build numbered 080 or higher and adds -FreeGaze -FieldCamera. The Development preview uses the Free Gaze override exclusively. No separate equipment camera starts in this mode. On first use Keys-N-FieldCamera.ini falls back to the Free Gaze layout, then stock. Wayfinder presents View and Field camera groups from the controller binding list. Remaps apply before the component sees logical edges. Inspect stays bound while its ordinary zoom is suppressed. Core interrupts equipment during local shore recovery and waymark travel.

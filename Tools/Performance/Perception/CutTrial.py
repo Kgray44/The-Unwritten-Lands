@@ -9,7 +9,7 @@ from pathlib import Path
 import sys
 
 from Tools.Performance.Meadow.MeadowPatch import once
-from .MeadowReplay import verify_sources
+from .MeadowReplay import FLOW_HORIZON, verify_sources
 
 ROOT = Path(__file__).resolve().parents[3]
 BASE = "Source/UnwrittenLands/"
@@ -30,7 +30,7 @@ def generate(name, source, *, windward=False):
     if name == "Horizon.h":
         allowed += ("28d0547a0f757ce2ebd88faf77b8497212f13f2d",)
     if windward and name in WINDWARD:
-        allowed = (WINDWARD[name],)
+        allowed = (WINDWARD[name], FLOW_HORIZON) if name == "Horizon.h" else (WINDWARD[name],)
     if sha1(b"blob %d\0" % len(raw)+raw).hexdigest() not in allowed:
         raise ValueError("Review changed camera and generation sources")
     if name == "Horizon.h":
