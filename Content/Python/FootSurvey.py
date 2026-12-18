@@ -79,6 +79,11 @@ class ContactSurvey:
         self.wake_partial="-SurveyWakePartial" in args
         self.wake_trial="-SurveyWakeGainOff" in args or self.wake_partial
         self.side_gain=.3125 if self.wake_partial else 0.
+        self.volume_trial="-SurveyScatterOff" in args
+        if self.volume_trial:
+            assert self.foam and not (self.control or self.legs_hidden or self.wake_trial)
+            assert "-RenderOffscreen" in args and "-FleckShower" not in args and "-SurveyFlatLimb" not in args
+            assert isinstance(stream,u.MaterialInstanceDynamic)
         if self.wake_trial:
             assert not (self.wake_partial and "-SurveyWakeGainOff" in args)
             assert self.foam and not self.control and not self.legs_hidden
@@ -175,6 +180,21 @@ class ContactSurvey:
             aim=u.Vector(self.anchor.x,self.anchor.y,self.island.water_at(self.anchor,now).surface_z)
             self.look(aim,u.Vector(75.,-69.,223.))
         elif action in ("low","high"):
+            if self.volume_trial:
+                # PIE only. Isolate in-scattered light at the same extinction.
+                # Preserve direct lighting on the boot, reflections and wake shape.
+                keys=("ScatterPerCm","AbsorbPerCm")
+                if action=="low":
+                    self.volume=[self.stream.get_vector_parameter_value(k) for k in keys]
+                    assert all(getattr(v,c)>0 for v in self.volume for c in "rgb")
+                scatter,absorb=self.volume
+                total=[getattr(scatter,c)+getattr(absorb,c) for c in "rgb"]
+                values=(u.LinearColor(0.,0.,0.,scatter.a),u.LinearColor(*total,absorb.a)) if action=="low" else self.volume
+                for key,value in zip(keys,values):
+                    self.stream.set_vector_parameter_value(key,value)
+                    actual=self.stream.get_vector_parameter_value(key)
+                    assert all(abs(getattr(actual,c)-getattr(value,c))<1.e-8 for c in "rgba")
+                u.log(f"GENESIS_FORD_VOLUME {action} scatter={int(action=='high')} extinction={total}")
             if self.wake_trial:
                 # PIE instance only. Limit this to the three stationary side shots.
                 # Keep the current, displaced normals and individual flecks running.

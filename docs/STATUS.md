@@ -1210,3 +1210,22 @@ UE 5.9 Development Editor passed. 088-Joint on Windward verified seven 1628×111
 Development Editor 5.9 and 089-Flow Windward PIE passed. See 05757–05770. At 28,566 wet triangle centres the grid packing peak remained 1.10919 cm/s with no reversals. Inside exposed stone, 17 of 48 samples had speed before correction, peaking at 47.88453 cm/s. All 48 now zero. 20 rim samples, zero surface or direction check failures. The visible material retains its grid. See the [standalone tests](research/CONFLUENCE-SURVEY.md#interpolation-at-a-boulder).
 
 FoamReview against 087-Wade matched 328,804 probes in 3,811 batches and exact fleck trajectories. 13,128/13,128 intervals followed local velocity. Worst endpoint-only prediction missed by 107.94%, integrated substeps agreed to 0.00044 cm on that turn. Both keyboard turns passed. No claim of a visible change to the standing boot reflection. Dedicated server parity and multiplayer unverified. Retain 088 for rollback.
+
+Published 089 ea904788f834afd9f44132ed49ce7dd244180b19, matching verified, published, latest and slot 89 receipts. Retained 086–089. F089 saw no new seam or visible water improvement. O089 retained the shared query. Check overlapping rims separately.
+
+## 090 · Living Lens O11 · Meadow residency
+
+Integrated #41 and #54. Bounded reuse of original ordered placement arrays for local standalone games, never HISM readback. Active and retired transform payloads share 1536 KiB. Up to 48 retired keys for 6.5 real seconds. The map, expiry list, ordinary component and renderer allocations are separate. World rebuild and authoring inputs invalidate results. No extra visible tiles, draw-distance change, collision, networking or save changes. Use -MeadowStock or 089 to revert.
+
+The original 090-Proof receipt failed due to two sequence counters. Share one across callback types. Core's editor-only integration reader now cross-checks engine log frame numbers and records extra editor frames without moving any game ticks. The optimization reader still requires exact frame cadence. 090-Clock and 090-Match passed all 1440 ticks and 108 populated returns (8532 ordered transforms), plus two bare returns. Match reused 82 patches, 6966 plants. Peak payload 1382400 bytes and map allocation 4432. 090-Stock measured the baseline before introducing the cache.
+
+UE 5.9 Development Editor, Windward 1166 v7, 68ec903. Each run used DiscoveryKeys, TurnSurvey, TurnLens, TurnTrack, TurnWork and deterministic 60 Hz. Proof adds TurnProof. A used MeadowStock, B MeadowReuse. All saw 160 populated arrivals. Core windows only, another editor was open. These are instrumented game-thread observations, no FPS or GPU qualification.
+
+| Run | Reused | Placement total ms | Update total ms | Update p95 ms | Updates over 1.5 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 090-A1 | 0 | 47.97 | 83.47 | 1.536 | 16 |
+| 090-B1 | 74 | 22.96 | 57.26 | 1.193 | 4 |
+| 090-B2 | 82 | 20.11 | 51.30 | .997 | 2 |
+| 090-A2 | 0 | 44.27 | 76.15 | 1.497 | 12 |
+
+090-Windward tested default-on with no cache flag. See 05771–05784. Same 328804 probes and exact foam trajectories as 089. The ford route had zero cache hits. No claim of visual parity through all turns or on every profile. CampaignTests passed 482 current and 157 historical tests. The new historical group pins original uninstrumented grass proposal tests to #54. Added an isolated in-memory SurveyScatterOff control, not used in this run. Follow up with combined packaged validation and longer pressure tests.

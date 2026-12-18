@@ -462,3 +462,7 @@ Optimization · `codex/optimization-plant-recurrence` through `29d1eda` on Core 
 [Grass placement and retention](O11-Work.md) · `4ff70ea` on `8ed4ff0`. Only 55 of 81 populated additions had placement times in each of five earlier editor runs. The proposed development-only recorder covers bare and populated additions, removals and both array capacities. **PASS** for the standalone C++ fixture, UE header syntax check, 529 current and 124 historical tests plus five budget simulations in a combined source rehearsal. **NOT RUN** for the live trial. Prediction and retention remain disabled.
 
 [Ordered grass return check](O11-Work.md#ordered-placement-on-every-return) · `6a59e56` adds an optional correctness arm independent of the cost report. **PASS** for the three portable C++ fixtures, 533 current and 124 historical checks and five budget simulations. **NOT RUN** for the revised Unreal adapter and live exact placement.
+
+## O11.3 · Pending grass and preparation deadlines
+
+[Native pending lists and prediction](O11-Demand.md) · `3302611` on `c89d3fd`. **PASS** for isolated UE 5.9 syntax, 540 current checks, 124 historical checks and five budget simulations. **FAIL** for fewer total starts in the synthetic sprint. The selective rule wasted 12 starts at each assumed delay. **NOT RUN** for the live diagnostic. Keep prediction disabled.
