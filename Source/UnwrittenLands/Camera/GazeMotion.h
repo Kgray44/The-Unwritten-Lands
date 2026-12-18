@@ -100,6 +100,47 @@ inline double ReturnAngle(double Value, double Dt, double Rate=14., double Cap=3
     return std::copysign(Next,Value);
 }
 
+// The shoulder framing has mass. The turn response affects position
+// only. A brisk turn leads with the view, then the boom settles behind it.
+// Use actual travel speed to open the frame and ease back after braking.
+struct FShoulderMotion
+{
+    double Drag=0., Side=0., Pace=0., Room=0.;
+    // Exact response of two coupled first-order stages for a held speed
+    // or turn rate. The second stage sees the whole interval, including
+    // during a hitch and when forecasting several frames in one step.
+    static void FollowPair(double& X, double& Y, double Goal, double A, double B, double Dt)
+    {
+        const double U=Alpha(A,Dt), V=Alpha(B,Dt);
+        Y+=(Goal-Y)*V+(X-Goal)*(B/(B-A))*(V-U);
+        X+=(Goal-X)*U;
+    }
+    void Advance(double Turn, double Speed, double Dt, double Rate, bool Reset)
+    {
+        if (Reset || !(Rate>0.) || Dt>.5 || !std::isfinite(Turn+Speed+Rate+Dt))
+        {
+            *this={};
+            return;
+        }
+        if (!(Dt>0.)) return;
+        const double Follow=std::clamp(Rate/22.,.5,2.);
+        const double Load=std::clamp(Speed/760.,0.,1.);
+        FollowPair(Pace,Room,Load*Load,8.*Follow,(Load*Load>Room ? 9. : 5.)*Follow,Dt);
+        // An angular cut says nothing about the walker's speed.
+        if (std::abs(Turn)>60.) Drag=Side=0.;
+        else
+        {
+            const double Goal=std::clamp(-Turn/(Dt*13.*Follow),-13.,13.);
+            FollowPair(Drag,Side,Goal,13.*Follow,18.*Follow,Dt);
+        }
+    }
+    double Sway(double Distance) const
+    {
+        return -Side*std::min(1.45,Distance*.0045);
+    }
+    double Pullback(double Distance) const { return Room*std::min(38.,Distance*.105); }
+};
+
 // Work in centimetres. The last evaluated pelvis and ankles time the
 // weight transfer. No second animation evaluation or simulated step clock.
 struct FGaitPose
@@ -131,6 +172,25 @@ struct FEyeMotion
     double DriftX = 0., DriftY = 0., Side = 0., Lift = 0., Neutral = 0.;
     double Breath = 0., Quiet = 0., Impact = 0., Age = 0., Descent = 0.;
     double ContactPortion = 1.;
+    double Exertion=0., Inhale=0., Compression=0., StepLift=0.;
+    // Keep low settings light and let the top of each control use
+    // substantially more of the natural motion than the middle.
+    static double Strength(double Value)
+    {
+        const double S=std::clamp(Value,0.,1.);
+        return S*(.45+.55*S);
+    }
+    double Sway(double Walk) const { return Side*Strength(Walk)*2.05; }
+    double Nod(double ForwardDrift) const
+    {
+        // Footfall and touchdown can peak together. Ease into the limits
+        // so pitch keeps moving through the bottom of a hard landing.
+        const double Pitch=.295*Inhale+.22*StepLift-.165*ForwardDrift-.35*Compression;
+        if (Pitch < -2.) return -2.+.4*std::tanh((Pitch+2.)/.4);
+        if (Pitch > 1.) return 1.+.25*std::tanh((Pitch-1.)/.25);
+        return Pitch;
+    }
+
     bool Primed = false, HasPose = false;
 
     // Settle through the extra lift already present during descent. Do not
@@ -163,7 +223,13 @@ struct FEyeMotion
         Walk=std::clamp(Walk,0.,1.);
         const double Idle = Ground ? std::max(0.,1.-Speed/110.) : 0.;
         Quiet = Primed ? Approach(Quiet,Idle,6.,Dt) : Idle;
-        Breath=std::fmod(Breath+Dt*Tau/4.4,Tau);
+        // Exertion rises while travelling and lingers through the stop.
+        // A shorter inhale and longer exhale avoid a metronomic idle wave.
+        const double Pace=Ground ? Speed/760. : Exertion;
+        Exertion=Approach(Exertion,Pace*Pace,Pace*Pace>Exertion ? 1.15 : .34,Dt);
+        Breath=std::fmod(Breath+Dt*Tau*(1./4.4+.175*Exertion),Tau);
+        Inhale=Strength(Breathe)*(.35+.65*Quiet)*(1.+.8*Exertion)*
+            (1.12*std::sin(Breath)+.18*std::sin(2.*Breath+.4));
 
         const double Move = Ground ? std::clamp((Speed-10.)/400.,0.,1.) : 0.;
         const bool Valid = Move>0. && Pose.Usable() && Walk>0.;
@@ -177,7 +243,7 @@ struct FEyeMotion
         Side = Approach(Side,Move*Support,20.,Dt);
         const double Dx = X.Follow(Vx,Dt,!Primed);
         const double Dy = Y.Follow(Vy,Dt,!Primed);
-        const double Scale = Walk*1.8/std::max(1.8,std::sqrt(Dx*Dx+Dy*Dy));
+        const double Scale = 2.25*Strength(Walk)*1.8/std::max(1.8,std::sqrt(Dx*Dx+Dy*Dy));
         DriftX = Dx*Scale;
         DriftY = Dy*Scale;
         Primed = true;
@@ -195,8 +261,16 @@ struct FEyeMotion
         Age=std::min(1.,Age+Dt);
         const double T=Age/.065;
         const double Dip=Impact>0. && Age<.8 ? 1.6*Impact*T*std::exp(1.-T) : 0.;
-        return Lift*Walk+.32*Quiet*std::sin(Breath)*std::clamp(Breathe,0.,1.)-
-            Dip*std::clamp(Land,0.,1.);
+        // Keep the fast correction on first contact. A slower bend and
+        // recovery follows it, without imparting a second upward impulse.
+        const double Bend=Age/.145;
+        const double Tail=std::clamp((.8-Age)/.2,0.,1.);
+        const double Settle=Impact>0. && Age<.8 ? 4.4*Impact*Bend*Bend*
+            std::exp(2.-2.*Bend)*Tail*Tail*(3.-2.*Tail) : 0.;
+        Land=std::clamp(Land,0.,1.);
+        Compression=Dip*Land+Settle*Land*Land;
+        StepLift=Lift*Strength(Walk)*(2.05+.5*std::clamp((Speed-430.)/330.,0.,1.));
+        return StepLift+Inhale-Compression;
     }
 };
 
@@ -244,6 +318,54 @@ struct FBlend
         return Weight();
     }
 };
+
+// Clamp the residual against the signed controller pitch, before their
+// sum can wrap at 180 degrees. Discard only the excess so immediately
+// reversing the mouse does not have to unwind a hidden offset first.
+inline double LimitOrbitPitch(double Control, double Offset)
+{
+    return std::clamp(Offset,std::min(0.,-89.9-Control),std::max(0.,89.9-Control));
+}
+
+// Return from free look while entering first person or raising a lens.
+// A constant-speed arc joins a quadratic brake with matching velocity.
+// Solve the time left from the current offset, so reversals, re-grips and
+// different tick rates need no stored start pose. Only the old orbit moves.
+// The controller's new look delta remains fully effective on this frame.
+inline double AlignToEye(double& Yaw, double& Pitch, const FBlend& Eye, double Dt,
+                         double Duration, double Rate, bool Snap)
+{
+    if (Yaw==0. && Pitch==0.) return Dt;
+    if (Snap || !(Rate>0.) || !(Duration>0.) || Dt>.5 ||
+        !std::isfinite(Yaw+Pitch+Dt+Rate+Duration))
+    {
+        Yaw=Pitch=0.;
+        return Dt;
+    }
+    if (Dt<=0.) return Dt;
+    // The editor permits very slow ordinary returns. Keep entry within
+    // the equipment lifetime even for a near-zero custom positive rate.
+    Rate=std::max(6.,Rate);
+    constexpr double Speed=330.;
+    const double Arc=std::sqrt(Yaw*Yaw+Pitch*Pitch);
+    const double Knee=Speed/Rate;
+    const double Remaining=Arc>Knee ? (Arc+Knee)/Speed : 2.*std::sqrt(Arc/(Speed*Rate));
+    if (Dt>=Remaining-1.e-9)
+    {
+        Yaw=Pitch=0.;
+        return Dt;
+    }
+    const double Time=Remaining-Dt;
+    const double Left=Time>2./Rate ? Speed*Time-Knee : .25*Speed*Rate*Time*Time;
+    const double Scale=Left/Arc;
+    Yaw*=Scale;
+    Pitch*=Scale;
+
+    // For a large orbit extend only the inward leg. Never let the zoom
+    // finish while the automatic turn is still sweeping past the subject.
+    const double Span=Eye.Inward ? 1.-Eye.Phase : 1.-std::min(Eye.Phase,Eye.Weight());
+    return Dt*std::min(1.,Duration*Span/Remaining);
+}
 
 // The photographic layer can never arrive before the body. A release and
 // immediate re-grip can otherwise put a shorter new segment ahead of the

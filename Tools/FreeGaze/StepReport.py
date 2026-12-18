@@ -7,7 +7,7 @@ import re
 import statistics
 
 
-def read(text, mode):
+def read(text, mode, *, inspecting=False):
     if re.search(r"GAZE_\w+ (?:FAIL|DEFER)|LogPython: Error:|Ensure condition failed|Fatal error",text):
         raise ValueError("Failed run")
     if (text.count("Log file closed,")!=1 or text.count("GAZE_PROBE ")!=1 or
@@ -22,7 +22,7 @@ def read(text, mode):
         raise ValueError("Incomplete or repeated frame")
     rows = [[float(v) for v in row.split()] for _,row in frames]
     if any(len(r)!=19 or not all(map(math.isfinite,r)) or r[6] not in (0,1)
-           or abs(r[9])>.01 or abs(r[10]-90.)>.01 for r in rows):
+           or abs(r[9])>.01 or not (44.99 if inspecting else 89.99)<=r[10]<=90.01 for r in rows):
         raise ValueError("Bad view, FOV or horizon")
     if any(not .0164<b[15]-a[15]<.0169 for a,b in zip(rows,rows[1:])):
         raise ValueError("Unmatched clock")
@@ -64,12 +64,7 @@ def touchdown_motion(base, walk, first, dz):
     return [z+c for z,c in zip(dz,corrections)], max(corrections)
 
 
-def compare(still, natural, *, touchdown=False):
-    digest,base=read(still,"steady")
-    island,walk=read(natural,"natural")
-    delta=max(abs(a[i]-b[i]) for a,b in zip(base,walk) for i in (*range(11),14))
-    if digest!=island or delta>.001:
-        raise ValueError(f"Mismatched movement, view or scene {delta}")
+def check_route(walk):
     turns=[math.hypot(r[11],r[12]) for r in walk[637:720]]
     yaw=[r[8] for r in walk]
     if (spread(yaw[637:665])<10. or spread(yaw[690:718])<75. or
@@ -86,6 +81,16 @@ def compare(still, natural, *, touchdown=False):
     contact=landings[0]
     if walk[contact-1][5]>=-200. or walk[contact][2]>=walk[contact-1][2]:
         raise ValueError("Missing downward velocity or descent")
+    return turns,yaw,contact
+
+
+def compare(still, natural, *, touchdown=False):
+    digest,base=read(still,"steady")
+    island,walk=read(natural,"natural")
+    delta=max(abs(a[i]-b[i]) for a,b in zip(base,walk) for i in (*range(11),14))
+    if digest!=island or delta>.001:
+        raise ValueError(f"Mismatched movement, view or scene {delta}")
+    turns,yaw,contact=check_route(walk)
     dx,dy,dz=zip(*[[a[j]-b[j] for j in (11,12,13)] for a,b in zip(walk,base)])
     side=spread(dy[202:335])
     rise=spread(dz[202:335])

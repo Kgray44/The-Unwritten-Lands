@@ -70,9 +70,14 @@ struct FRun
         if (Files.FileExists(*Yield) || Files.FileExists(*(Root/TEXT("stop"))))
             return Finish(TEXT("DEFER"),TEXT("yield"));
         if (FPlatformTime::Seconds()>Deadline) return Finish(TEXT("FAIL"),TEXT("timeout"));
-        // Both participants have already inspected the other pawn before stage 5 ends.
+        // Both have verified restoration. Let the client finish and close
+        // its connection before shutting down the listen server. Otherwise
+        // a clean camera test can end in a real connection failure.
         if (Sent && Stage==5 && Files.FileSize(*Marker(!Host))>0)
+        {
+            if (Host && !Files.FileExists(*(Root/TEXT("peer-closed")))) return true;
             return Finish(TEXT("PASS"),TEXT("restored"));
+        }
         if (!GEngine) return true;
         UWorld* World = nullptr;
         for (const auto& Context : GEngine->GetWorldContexts())
