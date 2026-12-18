@@ -96,6 +96,12 @@ def playing(*, review_pid=None):
                             for s in args if s.startswith("-userdir=")
                         ):
                             continue
+                except psutil.NoSuchProcess:
+                    # The bootstrapper can exit while enumerating parents.
+                    # A vanished ancestor is insufficient to exempt a live game.
+                    if not p.is_running():
+                        continue
+                    return True
                 except (OSError, psutil.Error, ValueError):
                     return True
             return True

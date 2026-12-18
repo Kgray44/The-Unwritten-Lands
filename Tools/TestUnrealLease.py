@@ -54,6 +54,13 @@ class TestLease(unittest.TestCase):
             self.assertTrue(lease.host.playing(review_pid=42))
             game.cmdline.side_effect=lease.psutil.AccessDenied(43)
             self.assertTrue(lease.host.playing(review_pid=42))
+            game.cmdline.side_effect=lease.psutil.NoSuchProcess(43)
+            game.is_running.return_value=True
+            self.assertTrue(lease.host.playing(review_pid=42))
+            game.is_running.return_value=False
+            self.assertFalse(lease.host.playing(review_pid=42))
+            inventory.return_value=[game,player]
+            self.assertTrue(lease.host.playing(review_pid=42))
 
     def test_only_review_tree_is_exempt(self):
         import UnrealLease as lease
