@@ -1,6 +1,6 @@
 """O11 standalone PIE census of populated Windward tiles. No assets or settings written.
 
-Dedicated UnrealLease optimization child, -ExecutePythonScript only. Bounds are
+Dedicated UnrealLease optimization or Core integration child, -ExecutePythonScript only. Bounds are
 cached game-thread values. Ordered local transforms are reconstructed by HISM,
 unlike PlantJournal's native pre-submission transforms. Bare keys, asynchronous
 tree completion, pixel visibility, savings and exact placement inputs are unknown.
@@ -21,7 +21,8 @@ MAP = "/Game/UnwrittenLands/Worlds/Maps/L_Windward"
 RECIPE = (1166, 7, 512, 84)
 OPTIONAL = {"-nosplash", "-nosound", "-nolivecoding", "-nop4", "-norestoreopenassets",
             "-nosourcecontrol", "-noautorecompile", "-nothrottling", "-discoverykeys",
-            "-turnlegacy5", "-turnlens", "-turntrack", "-nopause", "-stdout", "-fullstdoutlogoutput"}
+            "-turnlegacy5", "-turnlens", "-turntrack", "-turnwork", "-turnproof", "-turndemand", "-nopause", "-stdout",
+            "-fullstdoutlogoutput", "-meadowstock", "-meadowreuse"}
 FLAGS = ("-unattended", "-renderoffscreen", "-waymarktest", "-turnsurvey",
          "-deterministic", "-benchmark", "-fps=60", "-meadowaudit")
 LEG, TOTAL = 360, 1440
@@ -39,7 +40,7 @@ def require(ok, reason):
 def signal_path(env, root):
     p = Path(env.get("UNWRITTEN_REVIEW_YIELD", ""))
     if (Path(env.get("UNWRITTEN_REVIEW_ROOT", "")) == root and p.parent == root / "Evidence"
-            and re.fullmatch(r"window-optimization-[0-9]+\.yield", p.name)):
+            and re.fullmatch(r"window-(optimization|core)-[0-9]+\.yield", p.name)):
         return p
 
 
@@ -78,7 +79,14 @@ def settings(command, script=None):
     require("-discoverykeys" in seen or "-turnlegacy5" in seen, "binding-profile")
     require(not {"-turnlegacy5", "-turnlens"} <= seen, "legacy-lens")
     require("-turntrack" not in seen or "-turnlens" in seen, "track-needs-lens")
-    return (5 if "-turnlegacy5" in seen else RECIPE[1]), "-turnlens" in seen, "-turntrack" in seen
+    require("-turnwork" not in seen or "-turntrack" in seen, "work-needs-track")
+    switches = seen & {"-meadowstock", "-meadowreuse"}
+    require(not switches or (len(switches)==1 and "-turnwork" in seen), "meadow-trial")
+    require("-turnproof" not in seen or "-turnwork" in seen, "proof-needs-work")
+    require("-turndemand" not in seen or ("-turnwork" in seen and "-turnproof" not in seen),
+            "demand-needs-separate-work-run")
+    return ((5 if "-turnlegacy5" in seen else RECIPE[1]), "-turnlens" in seen,
+            "-turntrack" in seen, "-turnwork" in seen, "-turnproof" in seen, "-turndemand" in seen)
 
 
 def profile(command, script=None):
@@ -94,7 +102,7 @@ def unique(pairs):
 def lease_token(record, revision):
     """Correlate running and released records without printing PIDs or timestamps."""
     require(isinstance(record, dict) and re.fullmatch("[0-9a-f]{40}", revision)
-            and record.get("owner") == "optimization" and record.get("job") == "o11-turn"
+            and (record.get("owner"), record.get("job")) in (("optimization","o11-turn"), ("core","o11-integration"))
             and record.get("resource") == "Unreal heavy / GPU" and record.get("revision") == revision
             and all(type(record.get(k)) is int and 0 < record[k] < 2**32 for k in ("pid", "child"))
             and record["pid"] != record["child"], "lease-identity")
@@ -102,6 +110,8 @@ def lease_token(record, revision):
     require(all(type(x) in (int, float) and 0 < x < 1e11 for x in stamps)
             and stamps[0] <= stamps[1] and 149 <= stamps[2]-stamps[1] <= 151, "lease-clock")
     parts = [revision, record["pid"], record["child"], record["started"]]
+    if record["owner"] == "core":
+        parts.append("integration-only")
     return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
 
 
@@ -109,9 +119,12 @@ def authorized(command, env, root, record, pid, parent, now):
     try:
         profile(command)
         lease_token(record, env.get("O11_TURN_REVISION", ""))
+        if re.search(r"(?i)-meadow(stock|reuse)\b",command) and record["owner"] != "core":
+            return False
     except SurveyError:
         return False
-    return bool(signal_path(env, root) and record.get("outcome") == "running"
+    signal = signal_path(env, root)
+    return bool(signal and signal.name.startswith("window-"+record["owner"]+"-") and record.get("outcome") == "running"
                 and record["pid"] == parent and record["child"] == pid
                 and record["heartbeat"] <= now < record["expires"]
                 and not {"finished", "contended", "code", "childCode"}.intersection(record))
@@ -343,8 +356,9 @@ class RouteTrack:
         self.previous = set()
         self.rows = []
         self.size = 0
+        self.populations = hashlib.sha256()
 
-    def append(self, tick, view, transform, keys):
+    def append(self, tick, view, transform, keys, observed=None):
         q = transform.rotation
         require(xyz(transform.scale3d) == (1.,1.,1.) and xyz(q) == (0.,0.,0.) and abs(q.w) == 1.,
                 "route-axes")
@@ -359,6 +373,11 @@ class RouteTrack:
 
         added = keys-self.previous
         require(not tick or len(added) <= 4, "route-burst")
+        if observed is not None and added:
+            # Independently bind native arrays to HISM counts on first sight.
+            for key, count, _ in sorted(observed.values()):
+                if key in added:
+                    self.populations.update(struct.pack("<III", tick, code(key), count))
         changes = sorted([-code(k) for k in self.previous-keys]+[code(k) for k in added])
         row = [tick, round(x,2), round(y,2), round(math.remainder(view.yaw,360.),5), changes]
         encoded = json.dumps(row, separators=(",",":"), allow_nan=False)
@@ -449,7 +468,7 @@ def run():
     signal = signal_path(os.environ, ROOT)
     command = u.SystemLibrary.get_command_line()
 
-    version, measure, track = settings(command, __file__)
+    version, measure, track, work, proof, demand = settings(command, __file__)
     source = source_token(__file__)
     token = None
 
@@ -625,12 +644,19 @@ def run():
                 view = observer.observe(u, pc, lens, stock_pad(grass, read), census.samples-1, boxes)
                 if track:
                     require(census.replaced == 0, "route-replaced")
-                    route.append(census.samples-1, view, transform, census.live_keys)
+                    route.append(census.samples-1, view, transform, census.live_keys, census.live if work else None)
             if walk is None:
                 require(grounded and not any(down) and not state.sprinting, "spawn-ground")
                 walk = Walk(now, local.x, local.y)
-                emit("START", dict(version=version, hz=60, legs=TOTAL//LEG, ticks_per_leg=LEG, range_m=48,
-                                   batches=census.initial, sprint_cm_s=760, lease=token, source=source))
+                start = dict(version=version, hz=60, legs=TOTAL//LEG, ticks_per_leg=LEG, range_m=48,
+                             batches=census.initial, sprint_cm_s=760, lease=token, source=source)
+                if work:
+                    start["game_s"] = now
+                if proof:
+                    start["proof"] = True
+                if demand:
+                    start["demand"] = True
+                emit("START", start)
                 pc.set_control_rotation(u.Rotator(roll=0., pitch=-6., yaw=0.))
                 held = True
                 send("Input.+key LeftShift")
@@ -656,6 +682,8 @@ def run():
                         report["lens"] = observer.report()
                     if track:
                         report["path_sha256"] = path_digest(route.chunks())
+                    if work:
+                        report["populations_sha256"] = route.populations.hexdigest()
                     emit("RESULT", report)
                     release()
                     releasing = True
