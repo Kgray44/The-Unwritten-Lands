@@ -101,11 +101,9 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     }
     CreekPitch=Course.Pitch*100.;
     const bool Render=GetNetMode()!=NM_DedicatedServer;
-    if (Render)
-    {
-        RockLips.SetNum(Obstacles.Num());
-        FlowRocks=Obstacles;
-    }
+    // The submerged boundary belongs to the shared water query, even without a renderer.
+    FlowRocks=Obstacles;
+    if (Render) RockLips.SetNum(Obstacles.Num());
     float Gain=0.f;
     const bool Tidal=CreekMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("SwashReach")),Gain);
     const int Mouth=Course.Count-1;
@@ -423,8 +421,8 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
 #if WITH_EDITOR
             if (FParse::Param(FCommandLine::Get(),TEXT("CreekFlowAudit")))
             {
-                // Compare actual packed section colours against the gameplay
-                // query at the same barycentric point, before wind or wakes.
+                // The material encodes the interpolated grid. Check packing
+                // separately from the final curved boundary at the same point.
                 const auto* Section=Flow->GetProcMeshSection(0);
                 check(Section);
                 const auto& StreamIndices=Section->ProcIndexBuffer;
@@ -433,24 +431,59 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
                 const double Wet=GroundWetness(AtTime);
                 double Peak=0.;
                 int32 WetFaces=0,Reversed=0;
+                int32 Covered=0,Moving=0,Rims=0,Errors=0;
+                double Before=0.,After=0.,Residual=0.;
                 for (int32 I=0;I+2<StreamIndices.Num();I+=3)
                 {
                     const auto& A=Points[StreamIndices[I]];
                     const auto& B=Points[StreamIndices[I+1]];
                     const auto& C=Points[StreamIndices[I+2]];
                     const FVector Center=(A.Position+B.Position+C.Position)/3.;
-                    const auto StreamSample=CreekAt(GetActorTransform().TransformPosition(Center),AtTime);
-                    if (!StreamSample.IsCreek) continue;
+                    const FVector W=GetActorTransform().TransformPosition(Center);
+                    const FVector Query=GetActorTransform().InverseTransformPosition(W);
+                    FCoastalWater Grid;
+                    double Floor=0.;
+                    BedAt(Query,Floor,AtTime,&Grid,nullptr,nullptr,nullptr,ECreekCurrent::InterpolatedGrid);
+                    const auto StreamSample=CreekAt(W,AtTime);
+                    if (StreamSample.IsCreek!=Grid.IsCreek || StreamSample.SurfaceZ!=Grid.SurfaceZ ||
+                        StreamSample.MeanDepth!=Grid.MeanDepth || StreamSample.Normal!=Grid.Normal) ++Errors;
+                    if (!Grid.IsCreek) continue;
                     ++WetFaces;
-                    const FVector Local=GetActorTransform().InverseTransformVectorNoScale(StreamSample.ParticleVelocity);
+                    const FVector Local=GetActorTransform().InverseTransformVectorNoScale(Grid.ParticleVelocity);
                     const double Scale=A.UV1.Y>.5 ? Coast::ChannelScale(Wet,(A.UV1.X+B.UV1.X+C.UV1.X)/3.) : 1.+.2*Wet;
                     const double X=400.*Scale*((A.Color.R+B.Color.R+C.Color.R)/765.-.5);
                     const double Y=400.*Scale*((A.Color.G+B.Color.G+C.Color.G)/765.-.5);
                     Peak=FMath::Max(Peak,FVector2D(X-Local.X,Y-Local.Y).Size());
                     if (Local.SizeSquared2D()>25. && X*Local.X+Y*Local.Y<=0.) ++Reversed;
+                    const FVector Final=GetActorTransform().InverseTransformVectorNoScale(StreamSample.ParticleVelocity);
+                    FVector2D Expected(Local.X,Local.Y);
+                    for (const auto& Rock:FlowRocks)
+                    {
+                        const bool Open=Rock.Waterline(Query.X*.01,Query.Y*.01,
+                            (Grid.SurfaceZ-GetActorLocation().Z)*.01,CreekPitch*.01,
+                            [&](double NX,double NY,double Weight)
+                            {
+                                ++Rims;
+                                const FVector2D Out(NX,NY);
+                                Expected-=Out*(Weight*FVector2D::DotProduct(Out,Expected));
+                            });
+                        if (Open) continue;
+                        ++Covered;
+                        if (Local.Size2D()>1.e-5) ++Moving;
+                        Before=FMath::Max(Before,Local.Size2D());
+                        After=FMath::Max(After,Final.Size2D());
+                        Expected=FVector2D::ZeroVector;
+                        break;
+                    }
+                    Residual=FMath::Max(Residual,(Expected-FVector2D(Final)).Size());
+                    if (Final.ContainsNaN() || Final.Size2D()>Local.Size2D()+1.e-5 ||
+                        FMath::Abs(FVector::DotProduct(StreamSample.Normal,StreamSample.ParticleVelocity))>1.e-5) ++Errors;
                 }
                 UE_LOG(LogTemp,Display,TEXT("GENESIS_FLOW_AUDIT wet=%d reversed=%d peak_cm_s=%.5f"),
                     WetFaces,Reversed,Peak);
+                UE_LOG(LogTemp,Display,TEXT("GENESIS_CURRENT_BOUNDARY samples=%d covered=%d moving_before=%d rims=%d peak_before_cm_s=%.5f peak_after_cm_s=%.5f error_cm_s=%.8f failures=%d"),
+                    WetFaces,Covered,Moving,Rims,Before,After,Residual,Errors);
+                ensureAlways(Errors==0 && After==0. && Residual<1.e-5);
             }
 #endif
         }
@@ -540,7 +573,7 @@ FCoastalWater AIsland::CreekAt(const FVector& WorldPosition,double ServerSeconds
 // A true result means we found the refined floor, including dry banks.
 // The optional stream result uses the same three nodes and triangle weights.
 bool AIsland::BedAt(const FVector& P,double& Height,double ServerSeconds,FCoastalWater* Stream,
-                    FVector* FloorNormal,const float* BatchWetness,FCreekFace* Previous) const
+                    FVector* FloorNormal,const float* BatchWetness,FCreekFace* Previous,ECreekCurrent Current) const
 {
     if (CreekPitch<=0. || !CreekBounds.IsInside(FVector2D(P))) return false;
     const auto F=Coast::RillFace(P.X/CreekPitch,P.Y/CreekPitch);
@@ -590,14 +623,20 @@ bool AIsland::BedAt(const FVector& P,double& Height,double ServerSeconds,FCoasta
     Sample.Valid=true;
     Sample.IsCreek=true;
     Sample.MeanDepth=Depth;
-    Sample.SurfaceZ=GetActorLocation().Z+F.At(A->W+RA,B->W+RB,C->W+RC);
+    const double Stage=F.At(A->W+RA,B->W+RB,C->W+RC);
+    Sample.SurfaceZ=GetActorLocation().Z+Stage;
     const double DX=(B->W+RB-A->W-RA)*F.Step/CreekPitch, DY=(C->W+RC-A->W-RA)*F.Step/CreekPitch;
     // Interpolate the same per-vertex area ratio as the creek material.
     // Older, unfitted courses keep their original wet velocity.
     const double Speed=Outflow.Rate>0. && Wet>0. ?
         Coast::ChannelScale(Wet,F.At(Coast::WetAreaGain(A->X*.01),Coast::WetAreaGain(B->X*.01),
                                      Coast::WetAreaGain(C->X*.01))) : 1.+.2*Wet;
-    const double VX=Speed*F.At(A->Y,B->Y,C->Y), VY=Speed*F.At(A->Z,B->Z,C->Z);
+    double VX=Speed*F.At(A->Y,B->Y,C->Y), VY=Speed*F.At(A->Z,B->Z,C->Z);
+    if (Current==ECreekCurrent::AtWaterline)
+    {
+        for (const auto& Rock:FlowRocks)
+            if (!Rock.Constrain(P.X*.01,P.Y*.01,Stage*.01,CreekPitch*.01,VX,VY)) break;
+    }
     Sample.Normal=GetActorTransform().TransformVectorNoScale(FVector(-DX,-DY,1.).GetSafeNormal());
     Sample.ParticleVelocity=GetActorTransform().TransformVectorNoScale(FVector(VX,VY,DX*VX+DY*VY));
     return true;

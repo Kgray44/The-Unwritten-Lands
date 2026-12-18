@@ -14,8 +14,15 @@ static void TracerBoundary()
         const double a=std::cos(i*.017453292519943295),b=std::sin(i*.017453292519943295);
         const double dx=a*r.A*r.U-b*r.B*r.V,dy=a*r.A*r.V+b*r.B*r.U;
         const auto point=[&](double scale,double level){
-            return r.Waterline(r.X+scale*dx,r.Y+scale*dy,level,.25,[&](double nx,double ny,double w){
+            const double px=r.X+scale*dx,py=r.Y+scale*dy;
+            double u=1.2,v=-.8;
+            const bool pass=r.Constrain(px,py,level,.25,u,v);
+            if (!pass) assert(u==0. && v==0.);
+            if (scale>1.4 || level>r.Top) assert(pass && u==1.2 && v==-.8);
+            const bool outside=r.Waterline(px,py,level,.25,[&](double nx,double ny,double w){
                 ++contacts;
+                assert(std::abs(nx*u+ny*v-(1.-w)*(nx*1.2-ny*.8))<1.e-12);
+                assert(std::abs(ny*u-nx*v-(ny*1.2+nx*.8))<1.e-12);
                 assert(std::abs(nx*nx+ny*ny-1.)<1.e-12);
                 assert(nx*dx+ny*dy>0.);
                 const double tx=-b*r.A*r.U-a*r.B*r.V,ty=-b*r.A*r.V+a*r.B*r.U;
@@ -28,6 +35,8 @@ static void TracerBoundary()
                 assert(x*x+y*y<=vx*vx+vy*vy);
                 assert(std::abs(x*tx+y*ty-tx*tx-ty*ty)<1.e-12);
             });
+            assert(pass==outside);
+            return pass;
         };
         assert(!point(.99,.7));
         assert(point(1.00001,.7));

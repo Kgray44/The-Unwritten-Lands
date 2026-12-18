@@ -58,14 +58,16 @@ inline double Whitewater(double energy,double gain)
 struct ChannelRock
 {
     double X,Y,U,V,A,B,Top;
-    // The grid stores already-diverted velocities. Linear interpolation can
-    // put a small normal component back across the curved waterline. Remove
-    // only that component from a surface tracer within half a cell.
+    // The grid stores already-diverted velocities. Interpolation can put a
+    // normal component back across the curved waterline within half a cell.
     template<class Slip>
     bool Waterline(double x,double y,double level,double pitch,Slip slip) const
     {
         if (level>Top) return true;
         const double dx=x-X,dy=y-Y;
+        // The normalized support radius is never greater than 1.4.
+        const double reach=1.4*std::max(A,B);
+        if (dx*dx+dy*dy>reach*reach) return true;
         const double a=(dx*U+dy*V)/A,b=(dy*U-dx*V)/B;
         const double rr=a*a+b*b;
         if (rr<1.) return false;
@@ -78,6 +80,20 @@ struct ChannelRock
         const double gap=(rr-std::sqrt(rr))/length;
         if (gap<width) slip(rx/length,ry/length,1.-Ramp(0.,width,gap));
         return true;
+    }
+
+    // Project a final interpolated velocity in the island frame. Position,
+    // level and pitch are metres. Velocity can be in either m/s or cm/s.
+    // A blocked sample retains the water stage for wading and recovery.
+    bool Constrain(double x,double y,double level,double pitch,double& vx,double& vy) const
+    {
+        const bool outside=Waterline(x,y,level,pitch,[&](double nx,double ny,double w){
+            const double correction=w*(vx*nx+vy*ny);
+            vx-=correction*nx;
+            vy-=correction*ny;
+        });
+        if (!outside) vx=vy=0.;
+        return outside;
     }
 
     void Divert(double x,double y,double level,double& vx,double& vy,double& eddy,

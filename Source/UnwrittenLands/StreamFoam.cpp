@@ -66,7 +66,9 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
         const FVector Point=Pose.InverseTransformPosition(P);
         double Bed=0.;
         FCoastalWater Water;
-        [[maybe_unused]] const bool Carved=Island.BedAt(Point,Bed,Now,&Water,nullptr,&Wet,Batch);
+        // Project once, after leg deflection, so the blended rim keeps its intended weight.
+        constexpr auto RawGrid=AIsland::ECreekCurrent::InterpolatedGrid;
+        [[maybe_unused]] const bool Carved=Island.BedAt(Point,Bed,Now,&Water,nullptr,&Wet,Batch,RawGrid);
 #if WITH_EDITOR
         if (Profile)
         {
@@ -77,9 +79,9 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
         if (Profile || Verify) ++Probes;
         if (Verify)
         {
-            const auto Reference=Island.CreekAt(P,Now);
+            FCoastalWater Reference;
             double Floor=0.;
-            const bool Found=Island.BedAt(Point,Floor,Now);
+            const bool Found=Island.BedAt(Point,Floor,Now,&Reference,nullptr,nullptr,nullptr,RawGrid);
             ensureAlwaysMsgf(Found==Carved && (!Found || Floor==Bed) &&
                 Reference.Valid==Water.Valid && Reference.MeanDepth==Water.MeanDepth &&
                 Reference.SurfaceZ==Water.SurfaceZ && Reference.Normal==Water.Normal &&
