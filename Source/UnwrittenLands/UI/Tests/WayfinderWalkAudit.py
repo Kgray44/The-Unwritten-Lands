@@ -14,7 +14,11 @@ def read_walk(log, profile, restart):
     if not required <= flags or ("-walkrestart" in flags) != restart:
         raise ValueError("Wrong editor route")
     entries = re.findall(r"WAYFINDER step=(\d+) page=(-?\d+) focus=(-?\d+) keyboard=([01]) cursor=([01]) pause=([01])$", source, re.M)
-    steps = [0, *range(41, 54)] if restart else list(range(40))
+    refusals = re.findall(r"WAYFINDER SEAT denied=(\d+) position=.* normal=.* reason=.+", source)
+    if not restart and (len(refusals) > 16 or [int(n) for n in refusals] != list(range(len(refusals))) or
+                        re.findall(r"WAYFINDER SEAT accepted after=(\d+)", source) != [str(len(refusals))]):
+        raise ValueError("Expected a supported seat after a bounded search on foot")
+    steps = [0, *range(41, 54)] if restart else [*range(17), *([60, 61, 62, 15, 16] * len(refusals)), *range(17, 40)]
     if [int(row[0]) for row in entries] != steps:
         raise ValueError("Incomplete or duplicated walk")
     for step, page, focus, keyboard, cursor, paused in entries:

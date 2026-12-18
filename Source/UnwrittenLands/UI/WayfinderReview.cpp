@@ -4,6 +4,7 @@
 #include "WayfinderLens.h"
 #include "../Character/ExplorerGear.h"
 #include "../Character/ExplorerExpression.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "../Equipment/FieldCamera.h"
 #include "AudioDevice.h"
 #include "AudioThread.h"
@@ -275,9 +276,48 @@ bool AWayfinderHUD::ReviewStep(float)
             ReviewAt=Now+1.2;
             break;
         case 16:
+            if (Menu)
+            {
+                if (!Focused(EFieldPage::Actions,TEXT("Sit down")) || Current!=Gesture::Idle ||
+                    !Menu->Rows[Menu->Focus].Check) return Fail();
+                const FText Reason=Menu->Rows[Menu->Focus].Check();
+                if (Reason.IsEmpty()) return Fail();
+                const FVector Location=Walker->GetActorLocation();
+                const auto& Ground=Walker->GetCharacterMovement()->CurrentFloor.HitResult.ImpactNormal;
+                UE_LOG(LogTemp,Display,TEXT("WAYFINDER SEAT denied=%d position=%s normal=%s reason=%s"),
+                    ReviewTimes.Num(),*Location.ToString(),*Ground.ToString(),*Reason.ToString());
+                if (ReviewTimes.IsEmpty()) Shot(TEXT("ArrivalGrade"));
+                ReviewTimes.Add(Now);
+                ReviewIndex=60;
+                return true;
+            }
             if (!Free() || Current!=Gesture::Sit) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER SEAT accepted after=%d position=%s"),ReviewTimes.Num(),*Walker->GetActorLocation().ToString());
             Shot(TEXT("Seated"));
             break;
+        // A sloping landing is a real refusal. Walk in short bursts using
+        // the rebound movement key. Keep the actual footing checks intact.
+        case 60:
+            Key(EKeys::Escape);
+            if (!Free()) return Fail();
+            if (ReviewTimes.Num()>16)
+            {
+                UE_LOG(LogTemp,Warning,TEXT("WAYFINDER SEAT no supported spot on this walk"));
+                ReviewIndex=20;
+                return true;
+            }
+            Input(EKeys::W,true);
+            ReviewAt=Now+.36;
+            break;
+        case 61:
+            Input(EKeys::W,false);
+            ReviewAt=Now+.55;
+            break;
+        case 62:
+            if (!Free()) return Fail();
+            Tap(EKeys::E);
+            ReviewIndex=15;
+            return true;
         case 17: Tap(EKeys::E); break;
         case 18:
             if (!Focused(EFieldPage::Actions,TEXT("Stand up"))) return Fail();
@@ -349,7 +389,8 @@ bool AWayfinderHUD::ReviewStep(float)
             break;
         case 38: Shot(TEXT("Favorites")); break;
         case 39:
-            UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS walk capture"));
+            if (ReviewTimes.Num()>16) UE_LOG(LogTemp,Warning,TEXT("WAYFINDER PARTIAL walk capture, seat unavailable"));
+            else UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS walk capture"));
             FPlatformMisc::RequestExit(false);
             return false;
         case 41: Key(EKeys::Enter); break;
