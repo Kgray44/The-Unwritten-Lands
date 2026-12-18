@@ -51,3 +51,7 @@ Schedule short, bounded opportunities for both tests and packaging so neither mo
 ## 2026-12-18 · Tangible playable progress
 
 Owner-facing playtest captures and matched benchmarks use the same shared foreground/measurement admission. Prefer short deterministic routes, reuse valid bounded evidence, avoid additional renderer or full package copies, and keep photo/video capture separate from clean timings. Never interrupt owner play to complete an evidence matrix; mark blocked cases NOT RUN and continue source/offline work. No new leases, storage exceptions or desktop authority are implied by [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+Seven new tracks share the very same primary checkout/install, host-local leases, player priority, >=30 GiB/stricter floor and four-slot budget. Parallel authorization means concurrent safe independent tasks, not thirteen heavy compilers/renderers. Reserve for actual peak, serialize/native exclusivity where needed, use bounded fixtures/asset preview and no duplicate large dependencies. Defer only blocked operation; no new deletion or desktop authority. See [guide 43](43-EXPANSION-INTEGRATION.md).

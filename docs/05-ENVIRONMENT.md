@@ -23,3 +23,7 @@ Performance, Balanced, High, Cinematic, Experimental optional. Expose resolution
 ## 2026-12-18 · Tangible playable progress
 
 Core and Fidelity prioritize terrain/material blends, plausible rock and vegetation distribution, atmospheric depth, cloud shadows, weather-dependent light, wetness and coherent wind in the existing Windward map. Compare stable viewpoints and moving routes across Morning Stillness, Golden Coast, Passing Squall, Ocean Tempest and Moonlit Waters; demonstrate what the player will see, hear and feel in ordinary gameplay. Preserve environmental scale and quality; added polygons/density are not a proxy for beauty. Record remaining defects (including water reflections) and matched costs. See [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md).
+
+## 2026-12-18 · The First Expedition expansion (current scope)
+
+Living Landscape ([guide 36](36-LIVING-LANDSCAPE.md)) builds major scenic regional content: meadows, woodland, gorge, coves/dunes, sea cliffs, glades and mountains, richer original/licensed vegetation/geology, waterfalls/pools and atmosphere. Differentiate water/forest/rain/shelter audio, dynamic fog/cloud-light/spray, optional rainbows under supported conditions; Five Faces remain one shared physical environment. Coordinate wildlife habitat, instruments, shelter/lantern and constructed lights without duplicate world simulation. Match costs and normal gameplay, not asset count.

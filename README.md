@@ -14,9 +14,25 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **Windward 096 (verified Windows Development)** · At arrival press E for Field actions, sit or wave and reopen to stand. F10 also works if E was already assigned. Raise the camera with C then right-click, hold F to lock focus, left-click and wait for the save. Page Up with the guide visible opens review. Wheel up inspects the centre, wheel down restores the frame. Backspace closes review. Lower and stow, then open the Journal for details, favorites and image-only export. In the creek watch foam turn at the boots and listen to the timing of each step. See [verification and limitations](docs/STATUS.md). Play now selects 096. Retain 095 for rollback.
 
+### Expansion design and specialist index
+
+The owner has authorized the following new independent implementation tracks **now**, alongside the six existing chats. The [First Expedition mandate](docs/35-FIRST-EXPEDITION.md) and [shared integration contracts](docs/43-EXPANSION-INTEGRATION.md) supersede prior scope deferrals; they do not imply features have shipped. Core alone integrates and publishes ordinary playable releases. Preserve one canonical world, existing player saves and one coordinated resource/packaging domain.
+
+| New track | Active goal |
+|---|---|
+| [The Living Landscape](docs/36-LIVING-LANDSCAPE.md) | Diverse scenic geography, richer vegetation/geology, waterfalls and atmospheric beauty |
+| [The Explorer's Journey](docs/37-EXPLORERS-JOURNEY.md) | Real discovery/cartography, field instruments, expeditions and physical environmental interaction |
+| [Project Identity & Wardrobe](docs/38-IDENTITY-WARDROBE.md) | Character creator, modular clothing and saved outfits |
+| [The Living Wilds](docs/39-LIVING-WILDS.md) | Ambient birds/fish and larger realistic animals, habitat and ecology |
+| [Project Homestead](docs/40-HOMESTEAD.md) | Campsites, building, furnishing, persistent homes and docks |
+| [Project Ingenuity](docs/41-INGENUITY.md) | Hydraulics, mechanical/electrical systems, energy conversion and player-built machines |
+| [Project Driftwood](docs/42-DRIFTWOOD.md) | Physics-based canoe, boarding/paddling, future verified sailing and marine exploration |
+
+The milestone is exploring newly beautiful places, recording a discovery, observing wildlife, customizing an explorer, building a campsite or home, operating an actual functioning device and paddling a canoe. Deliver each qualified slice independently, without a global completion gate or mandatory grind. All existing specialist missions remain active and extend to their new consumers. See [actual status](docs/STATUS.md) for implementation evidence; existing play instructions below are not a claim that future features are installed.
+
 ## Earlier priorities · tangible playable progress (2026-12-18)
 
-The [shared playtest contract](docs/34-TANGIBLE-PLAYABLE-PROGRESS.md) makes the next integrated release's noticeable improvement the focus of all six development chats. Core continues environmental quality and Confluence, Embodiment improves the explorer, Optimization improves smoothness and readiness, Free Gaze improves camera feel, Field Camera improves the photography loop, and Wayfinder exposes real controls and interactions. Each substantial integrated delivery will identify **WHAT YOU WILL NOTICE IN THE GAME**, exact build/revision/activation, where to go, actual controls, expected result, actual evidence and limits. Build 093 is the intended comparison anchor when reproducible; [status](docs/STATUS.md) and the live launcher, not this design direction, establish what is available. Existing integration, resource, licensing and verification rules remain in force.
+The [shared playtest contract](docs/34-TANGIBLE-PLAYABLE-PROGRESS.md) makes the next integrated release's noticeable improvement the focus of all thirteen development chats. Core continues environmental quality and Confluence, Embodiment improves the explorer, Optimization improves smoothness and readiness, Free Gaze improves camera feel, Field Camera improves the photography loop, and Wayfinder exposes real controls and interactions. Each substantial integrated delivery will identify **WHAT YOU WILL NOTICE IN THE GAME**, exact build/revision/activation, where to go, actual controls, expected result, actual evidence and limits. Build 093 is the intended comparison anchor when reproducible; [status](docs/STATUS.md) and the live launcher, not this design direction, establish what is available. Existing integration, resource, licensing and verification rules remain in force.
 
 **Windward 095** · Press V and turn on a sunny beach to check the first-person shadow. Hold Shift downhill and release to feel the new camera response. Adjust running motion, sway, acceleration and pitch in **F10 → Settings → Camera → First person → Stride and balance**. **Settings → Audio → Surf & streams** controls the coast and creek together. The [delivery log](docs/STATUS.md) separates editor walkthroughs, packaged checks and pending work.
 
@@ -102,6 +118,8 @@ The owner has prioritized physical photography and a natural camera experience a
 - [Technical references and asset policy](docs/10-REFERENCES.md)
 - [Codex launch mission](docs/11-CODEX-MISSION.md)
 - [Tangible playable progress — shared owner playtest contract](docs/34-TANGIBLE-PLAYABLE-PROGRESS.md)
+- [The First Expedition — thirteen-track expansion](docs/35-FIRST-EXPEDITION.md)
+- [Shared expansion contracts and qualification](docs/43-EXPANSION-INTEGRATION.md)
 
 ## Non-negotiables
 

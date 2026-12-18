@@ -1,0 +1,102 @@
+# 43 · Expansion integration — shared contracts, ownership and qualification
+
+Owner authorization · 2026-12-18. Governs all thirteen chats under [The First Expedition](35-FIRST-EXPEDITION.md), alongside [continuous development](12-CONTINUOUS-DEVELOPMENT.md), [player experience](22-PLAYER-EXPERIENCE-DELIVERY.md), [integration register](23-INTEGRATION.md), [resource coordination](17-RESOURCE-COORDINATION.md) and [Tangible Playable Progress](34-TANGIBLE-PLAYABLE-PROGRESS.md). No running service, granted physical desktop lease, integration, agent or implemented API is implied. These are proposed contracts to reconcile against actual current code; no new orchestration framework prerequisite.
+
+## Start now; narrow shared authority
+
+Core checks current main, actual repository/worktrees, in-progress owner edits, branch ownership, existing native classes/interfaces, asset entitlements, test windows and current published launcher. Assign immutable baseline and exclusive writable scope to every track; use small isolated source/test roots and shared read-only dependencies. One primary editor checkout, one writer per native binary asset. No full duplicate engine, project or renderer per track, no binary auto-merges or arbitrary cleanup. Existing Fidelity and slice-level Optimization refine the same immutable revision with bounded reviews, Living Landscape and Optimization Campaign implement new scoped work. Core owns all shared interfaces, default map, input registration, authority, world/save/replication, deployment and one publisher. Specialists may implement their specific schemas and validated gameplay but not independently mutate shared controller, pawn, world, default map, settings or package worker without Core grant. A new feature's missing dependency defers only its dependent path; keep working on other slices and fixtures.
+
+| Owner | Distinct scope and proposed isolated roots (discover reality first) | Collaborators / shared adapter needs |
+|---|---|---|
+| Core | Horizon/shared world, Hydrology, descriptor/terrain/admission, shared commands/save/time, package | All |
+| Embodiment | Character physical body, skeleton, locomotion/IK/face/hair/cloth and poses | Identity (appearance), FG (view), FC/EJ (equipment), HS (sit/furniture), LW (riding), DW (seated/paddle) |
+| Optimization | Existing Performance/Perception, resource/adaptive/observatory | All consumers, not their authority |
+| Free Gaze | Existing Camera, one local view coordinator/token | FC/EJ/HS/IW/DW/LW camera contexts; Wayfinder settings |
+| Field Camera | Existing Equipment/photo-specific optics and capture | Core shared equipment adapter, EJ atlas, Wayfinder UI/storage, HS framed photo, LW observation |
+| Wayfinder | Existing UI, journal/private photo path, action/settings schema and presentation | Actual command/view models from every track; no parallel authority |
+| Living Landscape | Core-assigned Landscape root, negotiated content, terrain/asset proposals and dedicated test maps | Core canonical generator; Fidelity scoped review; LW habitat/EJ landmarks |
+| Explorer's Journey | Core-assigned Exploration root, discovery/reveal/instruments/physical interaction intent | Core shared physics/identity, Wayfinder backing store/UI, FC/FG equipment/optics |
+| Identity & Wardrobe | Core-assigned Identity root, catalog and clothing composition, customization data | Embodiment rig/solver, Wayfinder preview UI, Core permitted durable/replicated appearance |
+| Living Wilds | Core-assigned Wildlife root, habitat/species, animal behavior/data | Core authority, Landscape habitat, Optimization relevance, EJ/WF records, FC/FG observations |
+| Homestead | Core-assigned Homestead root, modular assets, placement/support/furnishing | Core authoritative placement/edit, Ingenuity mount/port, DW dock, FC/WF private photo selection |
+| Ingenuity | Core-assigned Engineering root, devices and domain networks/fixtures | Core Confluence signed water ledger, HS construction support, EJ instruments and WF UI |
+| Driftwood | Core-assigned Driftwood root, vessel dynamics, buoyancy/paddling/sailing data and tests | Core water/physics/authority, Embodiment pose, FG view, WF interaction, HS mooring |
+
+Core's 095 assignment register (base 1d2b61d8) identifies the seven branches and lease roles below. Keep their source roots and assigned role names unless Core explicitly transfers ownership. Use actual current source paths, not invented class names or premature directory migrations.
+
+| Track | Branch recorded by Core | Approved source root | Shared Unreal lease role |
+|---|---|---|---|
+| Landscape | codex/living-landscape | Source/UnwrittenLands/Landscape/ | landscape |
+| Journey | codex/explorer-journey | Source/UnwrittenLands/Exploration/ | journey |
+| Identity | codex/identity-wardrobe | Source/UnwrittenLands/Identity/ | identity |
+| Wilds | codex/living-wilds | Source/UnwrittenLands/Wildlife/ | wildlife |
+| Homestead | codex/homestead-h01 | Source/UnwrittenLands/Homestead/ | homestead |
+| Ingenuity | codex/ingenuity | Source/UnwrittenLands/Engineering/ | ingenuity |
+| Driftwood | codex/driftwood | Source/UnwrittenLands/Driftwood/ | driftwood |
+
+These are recorded assignments, not proof that all branches, leases or agents remain active at the time of any future read. Unique names for test maps/tools/returns, e.g. docs/returns/LivingLandscape, ExplorersJourney, Identity, LivingWilds, Homestead, Ingenuity, Driftwood. Explicitly grant shared paths, resolve conflicts with owners and preserve existing code plus human edits. Append compact scope/assignment records to existing integration ledger; no claim of exclusive path ownership until Core confirms actual reservation.
+
+## Versioned contract catalogue (concepts, not existing API signatures)
+
+| Contract | Owner / consumers | Required semantics and tests |
+|---|---|---|
+| World descriptor / identity | Core → all | World GUID, recipe/version, profile digest, authored revision, stable region/entity keys; stable seed-based and persisted identities; no hidden seed exposure, old worlds remain on old recipes, cross-process agreement tested |
+| Geography, terrain & habitat | Core + Landscape → EJ/LW/HS/DW | Canonical height/collider/region, stable landmark descriptor, suitability fields with units and validity, protected authored overlays; read-only until approved terrain edit |
+| Environment & shelter | Core → all | Position/time/world-valid sample, wind/gust, rain/wetness, light, shelter/temperature where modeled; no secondary weather clocks; source semantics and invalid values |
+| WaterQuery / hydraulic boundary | Core → DW/IN/EJ/LW/Embodiment | SI units; outside/dry/wet, bed/surface/depth/normal, combined/mean/wave semantics, shared timestamp, stable body/reach/port IDs; separate signed admitted flux/store/energy ledger; no discharge inference from one point; one authoritative conserved transfer |
+| Interaction command / object | Core → all + Wayfinder | Identified actor/target/action, request/generation ID, reach/authority/collision/availability, input context, accepted/rejected/why, cancellation, idempotent cleanup and bounded cost; no hidden global pause or client authority shortcut |
+| Equipment and poses | Core-approved existing FC contract → FC/EJ/Embodiment/HS/DW | Stable type, mount/socket, grip/IK/pose intent, state machine, supported action, camera/UI token, cancellation, presentation vs durable state; no second inventory/equipment manager |
+| Camera final view | Free Gaze → all local views and Optimization | One local coordinator, accepted token with explicit owner, actual ray/projection, bounded transition, latest-state restore on cancel/travel/disconnect; independent per viewer, not authoritative physics |
+| Appearance and clothing | Identity → Embodiment/Wayfinder/Core | Versioned stable catalog/slot IDs, rig compatibility, bounded supported morph/material parameters, fit/visibility/physics data, preview vs commit, compact validated appearance replication, safe fallback |
+| Discovery, instruments and journal | EJ logic + WF storage/UI + FC capture | Revealed data only, stable record/photo refs, actual sensor samples/units/validity, private notes and local settings, explicit sharing/export, no duplicate photo store, safe reopen/revisit |
+| Construction and mounting | HS → Core/IN/DW/Embodiment | Stable entity/port/mount IDs, canonical transform/revision, support/clearance/permissions, authoritative transaction and persistence, connect/disconnect and occupied removal safeguards |
+| Device graph | IN → Core/HS/WF | Typed ports/sign/units, stable topology, state and time, permitted transfers, finite bounds, mass/energy residual and invalid state; graphics/instruments consume actual solved values |
+| Animal state | LW → Core/Optimization/EJ | Species/version, canonical ID, region/position, time, behavior/active state, population ledger and RNG/event history; local ambience distinguished from shared actor |
+| Vessel state | DW → Core/FG/WF/Embodiment | Craft ID, physical state, valid water identity/time, stable seats/occupant permissions, approved forces and input, collision/recovery and save; one server force path |
+| Realization relevance | Optimization → all | S0–S5 independent channels, direct/predicted/indirect view, omnidirectional safety/authority, memory/IO/CPU/GPU budgets, bounded leases, fallback, no camera-driven truth |
+
+Agree minimal interface version/adapter, owner, units, invalid/missing semantics, request and cleanup lifecycle, determinism and authority, dependencies and test before shared integration. Prefer narrow additive compatibility and optional fields. Use existing adapter signatures and no premature sweeping refactor. If dependency missing, portable or isolated fixture is useful but labeled; never silently invent successful live data or expose unsupported controls.
+
+## Save/replication and simulation
+
+One versioned compatible world header and shared authoritative region/entity-delta path, with independently versioned local player appearance/outfit, settings and private journal. Core negotiates schema additions, stable identities, relationship integrity, unknown versions, migration/recovery and asset prerequisites. Atomic/recoverable writes, validate finite parameters, reject unauthorized edits, safe missing-asset fallback preserving durable data, protect existing saves/manual edits. Never rewrite an older recipe automatically. Store only approved durable data, not raw per-frame simulation or local file paths in public repository. Reuse existing private photo storage; explicit selected sharing/display only.
+
+Authoritative state changes from validated host/standalone commands and simulation, not observer culling, camera, UI or per-client quality. Compact events/changed state with version/sequences and reconciliation; separate local prediction/cosmetic motion; no blanket per-frame RPC or global pause. Physics, wildlife, structures and network energy/volume continue appropriately with no camera; abstract/regional state, multi-rate update, bounded analytical quiet advancement only if validated against continuous history; preserve IDs, stored energy/mass, timestamps, RNG/forcing and corrections. Missing dependency does not establish conserved flow or complete ecosystem. Connect/disconnect topology changes atomically; maintain single source of transfer and fail conservative, don't discard unprocessed elapsed time.
+
+## Admission and owner experience
+
+All thirteen use [16–17](17-RESOURCE-COORDINATION.md). Core alone requests packages; one active and newest coherent pending, max four slots including staging, verified latest preserved. Shared host-local resource leases for heavyweight build/shader/cook, native map write, foreground/GPU capture; player and human editor priority, no focus stealing, no process termination or extra package copies. At least 30 GiB/stricter current reserve each affected volume, preflight actual peak including simultaneous outstanding reservations. Lightweight source, fixture, native asset prep where safely admitted, design, evidence and offline tests can overlap. No busy polling, no unnecessary manual handoff, no global barrier. No additional cleanup permission. If resource blocked report actual state and continue independent work. Wayfinder remains visually distinct, quiet, original and accessible; no redundant UI or decorative fake values.
+
+## Dependency/promotion matrix
+
+| Integration | Earliest valuable independent work | Promote when |
+|---|---|---|
+| Landscape → EJ/LW | stable sampled landmark/habitat fixture, new asset library | recipe compatibility, collision, actual landmark and real target habitat |
+| EJ ↔ WF ↔ FC/FG | reveal journal schema, camera/equipment token and data fixtures | actual normal input, record/associate/reopen, hide unknown world, restore view |
+| IW ↔ Embodiment ↔ WF | compatible catalog, rig/morph/garment assets, preview schema | actual character motion, fit, replica/fallback, persistence |
+| LW ↔ O11 | isolated species/gait/population model | native habitat, grounded behavior and authority/state transition validation |
+| HS ↔ Core ↔ IN | placement/support fixture + independent typed ports | actual durable placement, support/permissions, safe connectors and release |
+| Confluence ↔ IN | signed store fixture, dry mechanical/electrical chain | authoritative live flux/stores, mass/energy ledger, matched observations before claiming live hydraulic device |
+| Confluence ↔ DW | existing Float fixture, original craft, paddle & sail models | validated native hull/drag, seat/input/collision/recovery; controlled conditions first |
+| HS ↔ DW ↔ FC | independent dock and frame assets, permitted photo reference | moor/unmoor actual craft; user-selected local photo displayed with permissions |
+| All ↔ O11 | instrument existing costs and conservative readiness | matched visuals, conserved/authority state, no worsening tails or memory instability from promotion |
+
+No gate on unrelated tracks. Research, isolated math, editor, integrated opt-in, normal package and human review remain distinct. Build 093 is earlier comparison reference when reproducible; latest main or reports do not by themselves certify local launcher. Verify live path and actual evidence.
+
+## Cross-track playtest and qualification matrix
+
+Each applicable route versioned, with current revision/assets/settings, actual controls, map/world/recipe, weather/time, expected observation and assertion status PASS/FAIL/NOT RUN/OWNER ACCEPTED LIMITATION. Separate solo native/packaged, local pair editor, separate process/LAN/internet, and actual owner approval. Don't delay unrelated delivery to fill all optional routes.
+
+- Normal Windward arrival, meadow/forest movement and rapid turning, creek/ford/coast, ridge, geology/waterfall, new/continue and prior recipe; Five Faces same world, motion and audio. Check visible terrain/vegetation/animal arrival, indirect contributors and resource cost.
+- Character create/preview, real change, cancel/reset, outfit save/switch/reopen, both cameras, locomotion/IK, wet clothing and instrument grip; conflict and fallback for missing rig or asset.
+- Discover/rename/reveal/map/waymark, actual photo association and persisted journal; compass/binocular/lantern/survey actual output and view restore; stone throw/skip/float with bounded collision/physics; social sit/wave/voluntary invitations.
+- Observe birds/fish/grounded animal across weather/habitats, approach/flee behavior, record/photo, continuity and identity on leaving/returning, independent local views.
+- Campsite and small shelter: valid/invalid place, rotate/snap, cancel, doors, furnishing/light, permitted photo, edit permissions, save/reload/stream, no unsupported deletion or occupied collision.
+- Machine: typed link, input → actual solved output/work, stop/stall, invalid port/reversal/oversubscribed, finite states, mass/energy residual, live vs fixture distinction, connect/disconnect, unseen continuity/save/rejoin, true instrument values.
+- Canoe: float/draft/drift, board/sit, actual paddle→motion, mirror turn/brake, collision/grounding/wave response and leave/recover; later two occupants and sail calibration. No claims beyond tested environment.
+- Cross-use: camera while seated/on craft, equipment cancel and pose/focus restore, building light/shelter/engineering mounting, watercraft docks, wildlife photo tele readiness; physical state not changed by local UI. Respect owner privacy, consent and permission.
+- Clean benchmark separate from photos/encoding, cold/warm startup, capture/event cost, frame tails/high refresh, memory/VRAM and sustained repeated travel, multiple visible and offscreen systems, paired views, disabled/enabled comparison where applicable. No capped-only uncapped claim, synthetic microbench not FPS, current matched baseline.
+
+## Return schema
+
+Extend guide 12 existing assignment/return. Base/current candidate and immutable head, owned paths/asset IDs/provenance, approved interfaces and dependency/activation, exact real controls/route, expected observable outcome, actual evidence mode and status, baseline/candidate matched images or motion/measurements, failure modes, limits, regressions, rollback/opt-in and next independent slice. Include **WHAT YOU WILL NOTICE IN THE GAME** after substantial integration and verify actual package/launcher. No redundant reports, extra copies, live test interruption or vanity milestones. Core coordinates next compatible change and publishes only verified packages.
