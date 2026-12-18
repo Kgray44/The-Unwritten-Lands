@@ -1652,7 +1652,14 @@ bool AWayfinderHUD::ReviewStep(float)
         }
         if (Shortcuts && Index==UE_ARRAY_COUNT(Pages)+1)
         {
-            if (ReviewIndex%2) Shot(TEXT("ReadyToApply"));
+            if (ReviewIndex%2)
+            {
+                if (!Focused(EFieldPage::Settings,TEXT("Apply")) || Session->Preferences->Options.Master==95 ||
+                    !Menu->Rows.ContainsByPredicate([](const FFieldRow& R){
+                        return R.Label==TEXT("Master volume") && R.Value==TEXT("95%");
+                    })) return Fail();
+                Shot(TEXT("ReadyToApply"));
+            }
             else
             {
                 Menu->Show(EFieldPage::Settings);
@@ -1660,6 +1667,7 @@ bool AWayfinderHUD::ReviewStep(float)
                 Key(EKeys::Right);
                 if (!Focused(EFieldPage::Settings,TEXT("Master volume"))) return Fail();
                 Key(EKeys::Left);
+                if (Menu->Rows[Menu->Focus].Value!=TEXT("95%")) return Fail();
                 Key(EKeys::End);
                 if (!Focused(EFieldPage::Settings,TEXT("Apply")) || Session->Preferences->Options.Master==95) return Fail();
             }
