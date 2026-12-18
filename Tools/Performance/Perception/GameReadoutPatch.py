@@ -1,0 +1,115 @@
+"""Print the optional O11 Development Game readout for Wayfinder review.
+
+The only proposed shared change is WayfinderPerformance.cpp. No asset,
+engine, setting or checkout writes. Use the headers in this revision.
+"""
+import difflib
+from hashlib import sha1
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[3]
+SRC = "Source/UnwrittenLands/"
+UI = SRC+"UI/"
+PAGE = UI+"WayfinderPerformance.cpp"
+PINS = {
+    PAGE: "86a58e25fd87f9558f218c4a37b197b1596022fd",
+    UI+"WayfinderHUD.cpp": "333c36ce76e0add35355a1973ee0f4b12a8f2364",
+    UI+"WayfinderMenu.h": "c58ffdcbf0dc65aeba437a53b667fb31b3a22e14",
+    UI+"WayfinderMenu.cpp": "a4e9b77545e7db5268e9e1694da6e93b8d0ebf09",
+    UI+"WayfinderReview.cpp": "11b643d7b868484aeda2493814f317c60bb393c9",
+    SRC+"Horizon.h": "4a60acf77aae19290319fc0a4e6e9aae871701c0",
+    SRC+"Performance/Perception/MeadowBounds.h": "4726617850866471a44ed57c10af8cdda00169aa",
+}
+
+
+def generate(source):
+    if "WFLens" in source or "World perception" in source:
+        raise ValueError("Review existing perception panel")
+
+    def after(anchor, chunk):
+        nonlocal source
+        anchor += "\n"
+        if source.count(anchor) != 1:
+            raise ValueError("Review changed Wayfinder entry point")
+        source = source.replace(anchor, anchor+"#if UE_BUILD_DEVELOPMENT\n"+chunk+"\n#endif\n")
+
+    after('#include "../ObservatoryAccess.h"', '''#include "../Performance/Perception/GameReadout.h"
+namespace WFLens = Unwritten::Perception;''')
+    after("    bool Started = false;", '''    WFLens::EReadout LensMode = WFLens::EReadout::Off;
+    WFLens::FPerceptionReadout Meter;''')
+    after("                Source->Stop();", '''                const auto Counts=Meter.Stop();
+                if (LensMode!=WFLens::EReadout::Off)
+                    UE_LOG(LogTemp,Display,TEXT("GENESIS_PERCEPTION_HUD mode=%d samples=%llu drawn=%llu components=%llu possible=%llu outside=%llu unknown=%llu plants=%llu scan_us=%.3f peak_us=%.3f text_us=%.3f"),
+                        int32(LensMode),uint64(Counts.Samples),uint64(Counts.Drawn),uint64(Counts.Components),
+                        uint64(Counts.Potential),uint64(Counts.Outside),uint64(Counts.Unknown),uint64(Counts.Plants),
+                        Counts.ScanUs,Counts.WorstUs,Counts.TextUs);''')
+    after("                Capture.Recording = Capture.Started = true;", '''                Capture.Meter.Start(Capture.LensMode);''')
+    # Leave all positional meter rows and the index-six report anchor in place.
+    after('        },Session->Preferences->ShowFPS ? TEXT("On") : TEXT("Off"));', '''        const FString ModeLabel = State.LensMode==WFLens::EReadout::Off ? TEXT("Off") :
+            State.LensMode==WFLens::EReadout::Collect ? TEXT("Collect only") :
+            State.Chart ? TEXT("On graph") : TEXT("Collect (graph off)");
+        if (Active) Add(TEXT("World perception"),nullptr,ModeLabel);
+        else Choice(TEXT("World perception"),[this](int32 D){
+            auto& Mode = Session->Performance->LensMode;
+            Mode = WFLens::EReadout(Cycle<int32>({0,1,2},int32(Mode),D));
+            Show(Page,Focus);
+        },ModeLabel);''')
+    after("                const bool Graph = Capture.Chart;", "                const auto SavedMode = Capture.LensMode;")
+    after("                Session->Performance->Chart = Graph;", "                Session->Performance->LensMode = SavedMode;")
+
+    # No read when disabled, stopped or on the photograph path. Use the exact
+    # pre-existing graph gates for display only, never for hidden collection.
+    after("        DrawText(RateLabel,Style.HighContrast ? FLinearColor::White : Paper,Left+8*Size,27*Size,Font,Size);\n    }",
+          '''    WFLens::FPerceptionReading Reading{};
+    if (Session->Performance && Session->Performance->Recording &&
+        Session->Performance->LensMode!=WFLens::EReadout::Off && Session->HUD.Get()==this &&
+        Session->PC.IsValid() && Session->PC.Get()==GetOwningPlayerController())
+    {
+        const auto* Source=WFStats::Session();
+        if (Source && Source->Read().Active())
+            Reading=WFLens::ReadCanvas(Session->Performance->Meter,Session->PC.Get(),Canvas,
+                CleanView || CaptureFrame==GFrameCounter || GuideOpen || IsFieldMenuOpen());
+    }''')
+    after("    DrawLine(X+14*Scale,Y+57*Scale,X+270*Scale,Y+57*Scale,Brass,Scale);", '''    if (Reading.OnGraph && Canvas->SceneView &&
+        Reading.Current(GFrameCounter,Canvas->SceneView->GetViewKey(),
+            CleanView || CaptureFrame==GFrameCounter || FScreenshotRequest::IsScreenshotRequested()))
+    {
+        const double BeginText=FPlatformTime::Seconds();
+        const auto& Data=Reading.Sample;
+        const FString First=FString::Printf(TEXT("Grass bounds     %.0f us"),*Data.TraversalUs);
+        const FString Second=FString::Printf(TEXT("%u possible   %u outside   %u unknown"),
+            uint32(Data.Potential),uint32(Data.Outside),uint32(Data.Unknown));
+        auto* Face=GEngine->GetMediumFont();
+        if (!Face) return;
+        float W1=0.f, H1=0.f, W2=0.f, H2=0.f;
+        GetTextSize(First,W1,H1,Face,1.f);
+        GetTextSize(Second,W2,H2,Face,1.f);
+        const float Zoom=Scale*FMath::Min(1.f,256.f/FMath::Max(1.f,FMath::Max(W1,W2)));
+        const float Top=Y+92.f*Scale, Height=(H1+H2)*Zoom+16.f*Scale;
+        if (Zoom>=.7f && Top+Height<Canvas->ClipY)
+        {
+            const FLinearColor Ink=Style.HighContrast ? FLinearColor::White : Paper;
+            DrawRect(Style.HighContrast ? FLinearColor::Black : SlateSea,X,Top,284*Scale,Height);
+            DrawText(First,Ink,X+14*Scale,Top+4*Scale,Face,Zoom);
+            DrawText(Second,Ink,X+14*Scale,Top+8*Scale+H1*Zoom,Face,Zoom);
+            State.Meter.Drawn(GFrameCounter,Data.Reference->ViewKey,(FPlatformTime::Seconds()-BeginText)*1.e6);
+        }
+    }''')
+    return source
+
+
+def patch(root=ROOT):
+    for name, pin in PINS.items():
+        with (root/name).open("rb") as stream:
+            data = stream.read(131073).replace(b"\r\n", b"\n")
+        if len(data) > 131072 or sha1(b"blob %d\0" % len(data)+data).hexdigest() != pin:
+            raise ValueError("Review changed readout inputs")
+        if name == PAGE:
+            source = data.decode("utf8")
+    return "".join(difflib.unified_diff(source.splitlines(True), generate(source).splitlines(True),
+                                        "a/"+PAGE, "b/"+PAGE))
+
+
+if __name__ == "__main__":
+    sys.stdout.buffer.write(patch().encode("utf8"))
