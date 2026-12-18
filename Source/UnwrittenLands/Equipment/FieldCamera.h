@@ -302,6 +302,8 @@ private:
     void VerifyPrint(TArray<FColor>&& Integrated,bool FromViewport=false);
 #if WITH_EDITOR
     TSharedPtr<struct FFieldStudy> Study;
+    TWeakPtr<struct FFieldReadback,ESPMode::ThreadSafe> PreviousTransfer;
+    bool CheckedReadback=false;
     bool FinishingStudy=false;
     void StopStudy();
     void SampleStudy(FViewport* Viewport);

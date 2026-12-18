@@ -790,6 +790,9 @@ def route(world,pc,pawn,kit):
     if "-FieldTimeStudy" in args:
         import math
         assert pc.local_walk_state().solo and "-FieldEdges" in args
+        deferred = "-FieldReadback" in args
+        if deferred:
+            assert all(flag in args for flag in ("-FieldReference","-FreeGaze","-FieldEvidence"))
         island = gs.get_actor_of_class(world,u.Island)
         path = island.trace_creek_course()
         a,b = min(((a,b) for a,b in zip(path,path[1:]) if b.z>=130.),
@@ -824,6 +827,17 @@ def route(world,pc,pawn,kit):
         assert kit.verified_prints==0
         yield from tap("RightMouseButton")
         yield 1.
+        if deferred:
+            initial = pc.get_control_rotation()
+            yield from expose()
+            yield .30
+            pc.set_control_rotation(u.Rotator(roll=0,pitch=initial.pitch,yaw=initial.yaw+2.))
+            yield .45
+            check(4,True)
+            assert kit.verified_prints==0
+            pc.set_control_rotation(initial)
+            yield 1.
+            u.log("FIELD_CREEK motion cancelled")
         yield from shot()
         yield .75
         start_world = gs.get_time_seconds(world)
@@ -840,6 +854,9 @@ def route(world,pc,pawn,kit):
         yield .8
         check(0,True)
         assert kit.verified_prints==3
+        if deferred:
+            restored("creek")
+            yield from walk()
         u.log(f"FIELD_CREEK PASS elapsedWorld={elapsed:.3f}")
         return
     if "-FieldFailure" in args:

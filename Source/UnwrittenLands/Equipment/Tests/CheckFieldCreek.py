@@ -10,12 +10,36 @@ from CheckFieldPrints import measure
 from CheckFieldHistogram import stats
 
 
+def transfers(text, count, pixels):
+    cancellations = list(re.finditer(r"FIELD_TIME cancelled samples=(\d+)",text))
+    assert "FIELD_TIME cancelled during processing" not in text
+    if "-FieldReadback" not in text:
+        assert "FIELD_TRANSFER" not in text and "FIELD_REFERENCE" not in text
+        assert len(cancellations)==1 and int(cancellations[0][1])>=2
+        return
+    assert "-FieldReference" in text and len(cancellations)==2
+    back,moved = cancellations
+    assert min(int(back[1]),int(moved[1]))>=2
+    assert text.count("FIELD_REFERENCE")==text.count("FIELD_TRANSFER")==text.count("FIELD_TIME view changed")==1
+    reference, = re.finditer(r"FIELD_REFERENCE pixels=(\d+) different=(\d+)",text)
+    assert int(reference[1])==pixels and int(reference[2])==0
+    timing, = re.finditer(r"FIELD_TRANSFER sent=(\d+) received=(\d+) checks=(\d+) staged=(\d+) "
+                          r"issueMs=([\d.]+) mapMaxMs=([\d.]+) sampleMaxMs=([\d.]+) deliveryMaxMs=([\d.]+)",text)
+    assert reference.start()<back.start()<text.index("FIELD_TIME view changed")<moved.start()
+    assert moved.start()<text.index("FIELD_CREEK motion cancelled")<text.index("Tracing Screenshot")<timing.start()
+    assert timing.start()<text.index("FIELD_TIME duration=")<text.rindex("Tracing Screenshot")
+    assert text.rindex("Tracing Screenshot")<text.index("FIELD_RESTORED creek")<text.index("FIELD_WALK distance=")
+    sent,received,checks,staged = map(int,timing.groups()[:4])
+    assert sent==received==count and checks>=count and staged==pixels*4
+    issue,mapping,sample,delivery = map(float,timing.groups()[4:])
+    assert 0.<=issue<=count*(sample+.001) and 0.<=sample<=100. and 0.<=mapping<=100. and 0.<delivery<=16000.
+    return issue/count,mapping,sample,delivery
+
+
 def audit(text, folder):
     if re.search(r"FIELD_WALK (FAIL|DEFER)|Fatal error|Assertion failed|Ensure condition failed|Unhandled Exception",text):
         raise ValueError("Unclean editor exit")
     assert text.count("FIELD_WALK PASS")==text.count("FIELD_CREEK PASS")==1
-    cancelled, = re.findall(r"FIELD_TIME cancelled samples=(\d+)",text)
-    assert int(cancelled)>=2
     row, = re.findall(r"FIELD_TIME duration=10 samples=(\d+) world=([\d.]+) gap=([\d.]+) "
                       r"readMeanMs=([\d.]+) readMaxMs=([\d.]+) buffer=(\d+) released=0 file=(ScreenShot\d+\.png)",text)
     count,elapsed,gap,mean,worst,memory,name = row
@@ -34,7 +58,11 @@ def audit(text, folder):
         assert ok=="1" and png_size(file)==(int(w),int(h)) and int(w)*int(h)<=1920*1080
         assert stats(file)==tuple(map(int,counts))
         assert int(memory)==int(w)*int(h)*16
-    assert len({digest(path) for path in paths})==3
+    assert len({digest(path) for path in paths})==3 and len({r[1:3] for r in traces})==1
+    transfer = transfers(text,int(count),int(memory)//16)
+    if transfer:
+        print("PASS exact reference, movement cancellation, transfer counts and staging estimate")
+        print("ms for mean issue, max map, max game sampling and max delivery", transfer)
     print("PASS cancellation, timing, release, photo identities and output statistics",row)
     return [measure(path)[0] for path in paths]
 

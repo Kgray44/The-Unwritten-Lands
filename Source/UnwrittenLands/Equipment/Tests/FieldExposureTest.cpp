@@ -1,7 +1,10 @@
 #if !defined(UE_BUILD_DEVELOPMENT)
 #include "../FieldExposure.h"
+#include "../FieldSampleSlot.h"
 #include <cassert>
 #include <limits>
+#include <thread>
+#include <barrier>
 
 namespace FieldKit
 {
@@ -37,6 +40,82 @@ int main()
     FieldKit::ExposureTest::TransferCheck();
     using Exposure=FieldKit::TimedExposure;
     using Result=Exposure::Result;
+    using Slot=FieldKit::SampleSlot;
+    {
+        // Simulate an odd-width surface with a 64-pixel row alignment.
+        constexpr int W=1014,H=17,Pitch=1024;
+        std::vector<uint32_t> Mapped(Pitch*H,0xffdeadde),Pixels(W*H);
+        for (int Y=0;Y<H;++Y)
+            for (int X=0;X<W;++X) Mapped[Y*Pitch+X]=Y*W+X;
+        auto Copy=[&](int Stride,int Rows,int Bytes)
+        {
+            return Slot::CopyRows(Mapped.data(),Stride,Rows,W,H,Pixels.data(),Bytes);
+        };
+        assert(!Copy(W-1,H,W*H*4) && !Copy(Pitch,H-1,W*H*4));
+        assert(!Copy(Pitch,H,W*H*4-1) && !Copy(8193,H,W*H*4));
+        assert(Copy(Pitch,H,W*H*4));
+        for (unsigned I=0;I<Pixels.size();++I) assert(Pixels[I]==I);
+    }
+    {
+        // The render command can publish at the same instant as a game
+        // thread cancellation. It must never resurrect the invalidated job.
+        constexpr int Runs=512;
+        Slot Slots[Runs];
+        std::barrier Gate(2);
+        std::thread Render([&]
+        {
+            for (auto& Item : Slots)
+            {
+                Gate.arrive_and_wait();
+                Item.Publish();
+                Gate.arrive_and_wait();
+            }
+        });
+        for (auto& Item : Slots)
+        {
+            assert(Item.Begin(.25) && Item.Defer() && Item.Check());
+            Gate.arrive_and_wait();
+            Item.Close();
+            Gate.arrive_and_wait();
+            assert(Item.Status()==Slot::Phase::Closed && !Item.Take() && !Item.Begin(.5));
+        }
+        Render.join();
+    }
+    for (int CancelAt=0;CancelAt<5;++CancelAt)
+    {
+        Slot S;
+        assert(!S.Begin(std::numeric_limits<double>::quiet_NaN()));
+        assert(S.Begin(.25) && !S.Begin(.5) && !S.Check() && !S.Take());
+        if (CancelAt>=1) assert(S.Defer());
+        if (CancelAt>=2) assert(S.Check());
+        if (CancelAt==3) assert(S.Publish());
+        if (CancelAt==4) S.Reject();
+        S.Close();
+        S.Reject();
+        assert(!S.Publish() && !S.Take() && !S.Defer() && !S.Begin(1.) && !S.Check());
+        assert(S.Status()==Slot::Phase::Closed);
+    }
+    {
+        // Vary delivery time, retaining the source clock for the optical
+        // integration. Padding, retries and GPU delay cannot change exposure.
+        Slot S;
+        Exposure Deferred,Direct;
+        assert(Deferred.Open(8,1,1,10.) && Direct.Open(8,1,1,10.));
+        for (int I=0; I<=109; ++I)
+        {
+            const double Source=15.+I*.092;
+            uint8_t Input[4]={uint8_t(I%2 ? 255 : 0),uint8_t(I),75,1};
+            assert(S.Begin(Source));
+            for (int N=0; N<1+I%4; ++N)
+                assert(S.Defer() && !S.Publish() && !S.Take() && S.Check() && !S.Check());
+            assert(S.Publish() && !S.Begin(Source+.05) && S.Take() && !S.Take());
+            assert(S.RenderTime()==Source);
+            assert(Deferred.Sample(8,S.RenderTime(),1,1,Input,4)==Direct.Sample(8,Source,1,1,Input,4));
+        }
+        uint8_t A[4]{},B[4]{};
+        assert(Deferred.Finish(8,A,4) && Direct.Finish(8,B,4));
+        assert(std::equal(A,A+4,B) && A[2]==75 && A[3]==255);
+    }
     Exposure Film;
     uint8_t Frame[256*4]{},Print[256*4]{};
     for (int I=0; I<256; ++I)
