@@ -87,6 +87,21 @@ struct FContactMotion
     double Body=0., Arm=0., Open=0., Drive=0., Spring=0.;
     double Apart=1., Grip=0., Lift=0., Draw=0., Nod=0., Look=0.;
 
+    // Called only after losing the active state. Choose the time once,
+    // even if walking starts or stops on the way down. A backward server
+    // clock correction cannot make the released hand reach out again.
+    static double Withdraw(double Age,bool Quiet,bool Finished,double& Duration,double Previous)
+    {
+        if (!std::isfinite(Age) || Age<0. || Previous<=0.) return 0.;
+        if (Duration==0.)
+        {
+            if (Finished) return 0.;
+            Duration=Quiet ? .39 : .22;
+        }
+        const double T=std::min(Age/Duration,1.);
+        return std::min(Previous,1.-T*T*(3.-2.*T));
+    }
+
     static FContactMotion Sample(double Time,bool Shake,bool Lead)
     {
         const double Duration=Shake ? FHandshake::Duration : FiveDuration;

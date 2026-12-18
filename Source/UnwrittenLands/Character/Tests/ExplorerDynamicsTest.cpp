@@ -39,6 +39,22 @@ int main()
         const double End=ShakeHands ? FHandshake::Duration : FContactMotion::FiveDuration;
         for (int Rate : {24,30,60,90,120,240})
         {
+            for (const bool AtRest : {false,true})
+            {
+                double Interval=0., Alpha=1.;
+                assert(FContactMotion::Withdraw(.01,AtRest,true,Interval,Alpha)==0. && Interval==0.);
+                for (int Step=1;Step<=Rate;++Step)
+                {
+                    const bool Quiet=Step==1 ? AtRest : ((Step/2)%2==0);
+                    const double Age=double(Step)/Rate;
+                    const double Next=FContactMotion::Withdraw(Age,Quiet,Age>.13,Interval,Alpha);
+                    assert(Interval==(AtRest ? .39 : .22) && Next<=Alpha && Next>=0.);
+                    assert(FContactMotion::Withdraw(Age*.5,!Quiet,false,Interval,Next)==Next);
+                    if (Age>=Interval) assert(Next==0.);
+                    Alpha=Next;
+                }
+                assert(Alpha==0.);
+            }
             int Impact=0;
             bool Stagger=false;
             for (int I=0;I<=int(Rate*(End+.2));++I)

@@ -48,7 +48,7 @@ struct FExplorerGestureState
 
     // The person who offered leads the reach. Late observers receive the
     // same role even if they missed the invitation.
-    UPROPERTY()
+    UPROPERTY(BlueprintReadOnly, Category="Expression")
     bool bContactLead = false;
 
     UPROPERTY(BlueprintReadOnly, Category="Expression")
@@ -111,6 +111,9 @@ private:
     FExplorerGestureState LastPose;
     double LastSample = 0.;
     double LastStrength = 0.;
+    FVector LocalContact = FVector::ZeroVector;
+    double ContactReturn = 0.;
+    double ContactAlpha = 1.;
     double LastSit = 0.;
     double PreviousSeatPhase = 0.;
     double IdleSeconds = 0.;

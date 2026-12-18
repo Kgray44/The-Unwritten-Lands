@@ -1255,6 +1255,7 @@ struct FPose
         const auto Action = State.Gesture;
         if (Action == Gesture::HighFive || Action == Gesture::Handshake)
         {
+            CSV_SCOPED_TIMING_STAT_GLOBAL(WandererContact);
             MeetPalm(MeshToWorld.InverseTransformPosition(State.FocusPoint), T, State.AimYaw,
                 Action == Gesture::Handshake, State.bContactLead);
             return;
@@ -1466,6 +1467,9 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
         {
             const FVector Delta = Walker->GetActorTransform().InverseTransformPosition(State.FocusPoint);
             LastPose.AimYaw = float(Delta.Rotation().Yaw);
+            LocalContact=Delta;
+            ContactReturn=0.;
+            ContactAlpha=1.;
         }
         LastPose.Partner = nullptr;
         // Contact actions interpolate a wrist in space, with their own
@@ -1478,8 +1482,14 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
     const bool WasContact=LastPose.Gesture==Gesture::HighFive || LastPose.Gesture==Gesture::Handshake;
     // Release consent on the authority immediately. Only the visual arm
     // needs time to come home. Never chase the partner after cancellation.
-    const double ReturnTime=WasContact && Quiet ? .39 : .22;
-    const double Strength = LastStrength * (1. - Ease((Now - LastSample)/ReturnTime));
+    if (WasContact && !Active && ContactAlpha>0.)
+    {
+        ContactAlpha=ExplorerDynamics::FContactMotion::Withdraw(Now-LastSample,Quiet,
+            Now>=LastPose.EndSeconds,ContactReturn,ContactAlpha);
+        // The last accepted point travels with this character only.
+        LastPose.FocusPoint=Walker->GetActorTransform().TransformPosition(LocalContact);
+    }
+    const double Strength=LastStrength*(WasContact ? ContactAlpha : 1.-Ease((Now-LastSample)/.22));
     if (Strength > .001)
     {
         FPose Pose{Bones, Asset->GetRefSkeleton(), Required, Basis, Strength};

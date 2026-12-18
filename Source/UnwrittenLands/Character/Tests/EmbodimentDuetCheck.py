@@ -12,7 +12,20 @@ def read(path):
     cmd,=re.findall(r"LogInit: Command Line: (.+)",data)
     flags={s.lower() for s in cmd.split() if s.startswith("-") and not s.lower().startswith(("-abslog=","-execcmds="))}
     assert {"-fps=24","-benchmark","-explorershots","-companiontest"}<=flags
-    assert len(re.findall(r'Tracing Screenshot "ScreenShot\d+"',data))==168
+    extra=24 if "PASS frames=168 interruption=24" in data else 0
+    assert len(re.findall(r'Tracing Screenshot "ScreenShot\d+"',data))==168+extra
+    if extra:
+        roles=re.findall(r"EMBODY_DUET_ROLES (\d+) (\[[^\r\n]+\])",data)
+        tips=re.findall(r"EMBODY_DUET_TIPS (\d+) (\w+) ([^\r\n]+)",data)
+        assert all(v=="[True, False, True, False]" for _,v in roles),roles
+        assert all(any(lo<=int(i)<hi for i,_ in roles) for lo,hi in ((0,60),(77,162),(181,235))),roles
+        assert len({part for _,part,_ in tips})==4
+        for i,part,values in tips:
+            v=np.array([float(x) for x in values.split()])
+            print("Tip",i,part,"min signed separation",min(v[:2]),"plane margin",min(v[2:]))
+            assert v.shape==(6,) and np.isfinite(v).all() and min(v[:2])>.9,(part,v)
+            if part=="thumb_03_r":
+                assert min(v[2:])>.35,v
     rows=np.array([[float(x) for x in line.split()] for line in re.findall(
         r"EMBODY_DUET_FRAME ([^\r\n]+)",data)])
     assert rows.shape==(241,44) and np.isfinite(rows).all()
@@ -25,7 +38,9 @@ def report(rows):
         block=rows[(rows[:,0]>=lo)&(rows[:,0]<hi)]
         arms=block[:,4:].reshape(-1,4,10)
         gap=block[:,2:4]
-        pose=arms[:,:2]
+        pose=arms
+        disagreement=np.linalg.norm(arms[:,:2,:3]-arms[:,2:,:3],axis=2)
+        print("Cross-world palm delta cm median, p95, peak",np.round(np.percentile(disagreement,[50,95,100]),3))
         palm=pose[:,:,:3]
         speed=np.linalg.norm(np.diff(palm,axis=0),axis=2)
         near=(gap<6.).all(axis=1)

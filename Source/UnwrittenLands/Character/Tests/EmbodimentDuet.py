@@ -119,7 +119,22 @@ def tick(dt):
             u.log(f"EMBODY_DUET_FRAME {index} {t:.6f} "+" ".join(f"{x:.4f}" for x in gaps+measurements))
             if active and .18<t<1.55:
                 assert pose==[pose[0]]*4
+                if .33<t<.46:
+                    roles = [s.expression.contact_lead for s in state]
+                    u.log(f"EMBODY_DUET_ROLES {index} {roles}")
                 if pose[0]==G.HIGH_FIVE and .78<=t<.83:
+                    for part in ("thumb_03_r","index_03_r","middle_03_r","pinky_03_r"):
+                        points = [p.mesh.get_socket_location(part) for p in pawns]
+                        depth,margin = [],[]
+                        for i in (0,2):
+                            axis = origin[i+1]-origin[i]
+                            distance = math.hypot(axis.x,axis.y)
+                            v = points[i+1]-points[i]
+                            depth.append((v.x*axis.x+v.y*axis.y)/distance)
+                            for k,side in ((i,1.),(i+1,-1.)):
+                                gap = state[k].expression.focus_point-points[k]
+                                margin.append(side*(gap.x*axis.x+gap.y*axis.y)/distance)
+                        u.log(f"EMBODY_DUET_TIPS {index} {part} "+" ".join(f"{x:.4f}" for x in depth+margin))
                     assert 2.8<min(gaps) and max(gaps)<6.,gaps
                     seen.add("five")
                 if pose[0]==G.HANDSHAKE and index<166:
@@ -127,13 +142,13 @@ def tick(dt):
                         if when<=t<when+.05 and label not in seen:
                             read_pose(u,pawns,state,label,now,True,True)
                             seen.add(label)
-            if index<162 and "-explorershots" in args:
+            if (index<162 or 210<=index<234) and "-explorershots" in args:
                 u.SystemLibrary.execute_console_command(server,"Shot",pc)
             if index==214:
                 assert pose==[G.HANDSHAKE]*4 and guest.end_expression(state[3].expression.ticket)
             if index==234:
                 assert pose==[G.IDLE]*4 and seen=={"five","reach","grip","lift","dip"},seen
-                finish("PASS frames=168 high five, handshake, natural finish, peer cancellation")
+                finish("PASS frames=168 interruption=24 high five, handshake, natural finish, peer cancellation")
         last = now
         index += 1
     except Exception:
