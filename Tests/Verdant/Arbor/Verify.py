@@ -4,8 +4,8 @@ from pathlib import Path
 import re
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]/"Tools/Verdant/Arbor"))
-import Spruce
+# An integrated comparison can run without the offline authoring tools.
+VARIANTS = ("Spire", "Gale", "Break")
 
 
 def require(ok, issue):
@@ -22,6 +22,9 @@ def read(path):
 
 
 def authored(path, folder):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]/"Tools/Verdant/Arbor"))
+    import Spruce
+    require(tuple(Spruce.HABITS)==VARIANTS,"unexpected A1 catalogue")
     text = read(path)
     require("ARBOR A1 PASS" in text, "missing authoring receipt")
     expected = {"M_RedSpruce"}
@@ -47,7 +50,7 @@ def authored(path, folder):
 
 def split(text, control):
     rows = re.findall(r"ARBOR V02 split=(\d+) mesh=(\w+) instances=(\d+) poses=([0-9a-f]{8})",text)
-    expected = ["SM_RedSpruce_"+n for n in Spruce.HABITS]+["SM_FirNanite"]
+    expected = ["SM_RedSpruce_"+n for n in VARIANTS]+["SM_FirNanite"]
     if control:
         expected = ["SM_FirNanite"]*4
     require([row[1] for row in rows]==expected,"missing or wrong meshes")
@@ -62,18 +65,23 @@ def split(text, control):
     return tuple((n,poses) for _,_,n,poses in rows)
 
 
+def stations(before, after):
+    size, a, river = before
+    other, b, trial = after
+    require(river and river==trial,"river changed")
+    require(size==other and a.keys()==b.keys(),"different captures")
+    for label in a:
+        require(all(abs(x-y)<.001 for x,y in zip(a[label],b[label],strict=True)),label)
+
+
 def matched(control, candidate):
     # Core owns the actual cameras, CSV, image and return-pose checks.
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
     from Compare import audit
     baseline = split(read(control), True)
     require(baseline==split(read(candidate), False), "tree transforms changed")
-    size, a = audit(control)
-    other, b = audit(candidate)
-    require(size==other and a.keys()==b.keys(),"different captures")
-    for label in a:
-        require(all(abs(x-y)<.001 for x,y in zip(a[label],b[label],strict=True)),label)
-    print("PASS matched stations, weather and grouped tree transforms",baseline)
+    stations(audit(control),audit(candidate))
+    print("PASS matched stations, weather, river and grouped tree transforms",baseline)
 
 
 if __name__=="__main__":

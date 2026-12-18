@@ -86,9 +86,9 @@ inline FWaterQuery At(const AIsland& Island,const FVector& WorldCm)
 // Opt in to the channel projection only when a section rate is needed.
 // This is the modeled net flow across the reach, not local velocity
 // times point depth. No extraction, ledger mutation or orbital credit.
-inline FWaterQuery AtReach(const AIsland& Island,const FVector& WorldCm)
+inline FWaterQuery AtReach(const AIsland& Island,const FVector& WorldCm,FVector* LocalNormal=nullptr)
 {
-    FWaterQuery Q=At(Island,WorldCm);
+    FWaterQuery Q=FromEnvironment(Island.WorldId,Island.SampleContact(WorldCm,LocalNormal));
     if (Q.Body==EBody::Channel)
     {
         FVector2D Axis=FVector2D::ZeroVector;

@@ -315,6 +315,8 @@ public:
     bool FloorAt(const FVector& WorldPosition, double& Height) const;
     UFUNCTION(BlueprintPure, Category="Explorer")
     FIslandSample SampleEnvironment(FVector WorldPosition) const;
+    // Optional island-local support normal from the very same triangle.
+    FIslandSample SampleContact(FVector WorldPosition,FVector* FloorNormal) const;
     // Experimental drainage query only. An empty path means no viable outlet.
     UFUNCTION(BlueprintCallable, Category="Island|Hydrology")
     TArray<FVector> TraceCreekCourse() const;
@@ -479,7 +481,7 @@ private:
     TMap<FIntPoint,float> MouthDepth;
     Coast::Plume Outflow;
     bool SampleGround(const FVector& WorldPosition,double& Height,double Time,FCoastalWater* Contact,
-                      FVector2D* CoastalDriftMps=nullptr) const;
+                      FVector2D* CoastalDriftMps=nullptr,FVector* FloorNormal=nullptr) const;
     double CreekPitch=0.;
     TArray<FVector> ChannelPath;
     TArray<double> ChannelSupply; // dry fitted section targets, never a reservoir

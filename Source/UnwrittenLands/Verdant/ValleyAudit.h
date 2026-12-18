@@ -20,6 +20,9 @@ inline void AuditRiver(const AIsland& Island,const TArray<FVector>& Course)
         const auto Site=Sample(Island,FVector2D(T.InverseTransformPosition(P))*.01);
         if (!Site.IsSet()) { ++Missing; continue; }
         const auto& Q=Site->Water;
+        double Floor=0.;
+        if (!Island.FloorAt(P,Floor) || FMath::Abs(Site->LocalM.Z-Floor*.01)>1.e-6 ||
+            !Site->GroundNormal.IsNormalized() || Site->GroundNormal.Z<=0.) ++Regression;
         if (Q.Body!=Confluence::EBody::Channel)
         {
             if (Q.DischargeM3s.IsSet()) ++Regression;

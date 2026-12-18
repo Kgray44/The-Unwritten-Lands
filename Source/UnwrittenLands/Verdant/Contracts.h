@@ -50,21 +50,16 @@ inline TOptional<FSite> Sample(const AIsland& Land,const FVector2D& LocalM)
     const auto ToWorld=[&](double X,double Y){return T.TransformPosition(FVector(X*100.,Y*100.,0.));};
     const auto P=ToWorld(LocalM.X,LocalM.Y);
     FSite S;
-    S.Water=Confluence::AtReach(Land,P);
+    S.Water=Confluence::AtReach(Land,P,&S.GroundNormal);
     if (S.Water.Body==Confluence::EBody::Outside || S.Water.World!=Land.WorldId) return {};
     S.RegionKey=Region(Land);
     S.LocalM=T.InverseTransformPosition(FVector(P.X,P.Y,S.Water.BedM*100.))*.01;
-    double L,R,D,U;
-    // FloorAt returns local cm from the same carved triangle as the walker.
-    constexpr double H=.25;
-    if (!Land.FloorAt(ToWorld(LocalM.X-H,LocalM.Y),L) ||
-        !Land.FloorAt(ToWorld(LocalM.X+H,LocalM.Y),R) ||
-        !Land.FloorAt(ToWorld(LocalM.X,LocalM.Y-H),D) ||
-        !Land.FloorAt(ToWorld(LocalM.X,LocalM.Y+H),U)) return {};
-    const double X=(L-R)/(200.*H), Y=(D-U)/(200.*H);
+    // Never estimate the ford or a rock seat from a coarser preview.
+    // BedAt and the uncarved floor use the same diagonal as collision.
+    const FVector& N=S.GroundNormal;
+    if (!N.IsNormalized() || !(N.Z>0.)) return {};
+    const double X=N.X/N.Z, Y=N.Y/N.Z;
     const double Grade=std::hypot(X,Y);
-    if (!std::isfinite(Grade)) return {};
-    S.GroundNormal=FVector(X,Y,1.).GetSafeNormal();
     S.SlopeRad=std::atan(Grade);
     if (Grade>1.e-6) S.DownhillRad=std::atan2(Y,X);
     const Coast::Field Field{uint32(Land.Recipe.Seed),FMath::Clamp(Land.Recipe.Radius,256.f,1024.f),

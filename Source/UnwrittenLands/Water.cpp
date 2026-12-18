@@ -53,7 +53,7 @@ Coast::Plume AIsland::NearbyOutflow(const FVector& Eye,double ServerSeconds) con
 }
 
 bool AIsland::SampleGround(const FVector& WorldPosition,double& Height,double ServerSeconds,FCoastalWater* Contact,
-                           FVector2D* CoastalDriftMps) const
+                           FVector2D* CoastalDriftMps,FVector* FloorNormal) const
 {
     if (CoastalDriftMps) *CoastalDriftMps=FVector2D::ZeroVector;
     if (Contact) *Contact=FCoastalWater{};
@@ -66,7 +66,7 @@ bool AIsland::SampleGround(const FVector& WorldPosition,double& Height,double Se
     const double Cell=FMath::Clamp(Recipe.Radius,256.f,1024.f)*100./128.;
     const double X=Local.X/Cell+128., Y=Local.Y/Cell+128.;
     if (X<8. || X>=248. || Y<8. || Y>=248.) return false;
-    const bool Carved=BedAt(Local,Height,ServerSeconds,Contact);
+    const bool Carved=BedAt(Local,Height,ServerSeconds,Contact,FloorNormal);
     // Inland water and dry banks both use the refined mesh. Only the
     // tidal overlap needs the original floor to maintain wave phase.
     const auto Inland=[&] { return Height>=120. || (Height>=0. && (!HasSwell || SwashReach<=0.f)); };
@@ -76,7 +76,17 @@ bool AIsland::SampleGround(const FVector& WorldPosition,double& Height,double Se
     auto Z=[Section,K](int32 Offset){return Section->ProcVertexBuffer[K+Offset].Position.Z;};
     const double Original=U+V<=1. ? Z(0)*(1.-U-V)+Z(1)*U+Z(257)*V
                               : Z(258)*(U+V-1.)+Z(1)*(1.-V)+Z(257)*(1.-U);
-    if (!Carved) Height=Original;
+    if (!Carved)
+    {
+        Height=Original;
+        if (FloorNormal)
+        {
+            const bool First=U+V<=1.;
+            const double DX=First ? Z(0)-Z(1) : Z(257)-Z(258);
+            const double DY=First ? Z(0)-Z(257) : Z(1)-Z(258);
+            *FloorNormal=FVector(DX,DY,Cell).GetSafeNormal();
+        }
+    }
     if (!Contact || Inland()) return true;
     FCoastalWater Sample;
     Sample.MeanDepth=FMath::Max(0.,-Height);
