@@ -12,6 +12,7 @@ if (not {"-unattended", "-renderoffscreen", "-companiontest", "-wayfinderpair"} 
 level = ue.get_editor_subsystem(ue.LevelEditorSubsystem)
 gs = ue.GameplayStatics
 g = ue.ExplorerGesture
+shots = "-wayfinderpairshots" in args and "-savetouserdir" in args
 deadline = time.monotonic() + 105
 phase = "join"
 activity = 0
@@ -84,6 +85,12 @@ def tick(_):
             ue.log(f"WAYFINDER_PAIR {label} {phase} {response} {poses}")
             phase, due = name, now + delay
 
+        def capture(world, subject, ui=False):
+            if shots:
+                ue.log(f"WAYFINDER_PAIR capture {subject}")
+                ue.SystemLibrary.execute_console_command(world, "Shot ShowUI" if ui else "Shot",
+                                                         gs.get_player_controller(world, 0))
+
         if phase == "join":
             if not all(s.can_express() for s in components):
                 return
@@ -91,11 +98,22 @@ def tick(_):
             step("sit")
         elif phase == "offer":
             assert poses == [g.IDLE] * 4
+            # On the decline case the invitation arrives while the guest is
+            # already looking at Wave. A refresh must land on Back.
+            if activity == 0:
+                assert guest.review_field_choice("Open")
             choose(lead, "Open", "Together", label)
-            step("respond")
+            step("respond", 1.15 if activity == 0 else .65)
         elif phase == "respond":
             assert poses == [g.OFFERED, g.INVITED] * 2
-            assert guest.review_field_choice("Open")
+            if activity != 0:
+                assert guest.review_field_choice("Open")
+            assert guest.review_field_choice("Check safe focus")
+            if activity == 0:
+                capture(peer, "incoming invitation", True)
+            step("reply", .35)
+        elif phase == "reply":
+            assert poses == [g.OFFERED, g.INVITED] * 2
             assert guest.review_field_choice("Check safe focus")
             assert guest.review_field_choice("Back")
             assert not guest.is_field_menu_open()
@@ -105,6 +123,10 @@ def tick(_):
                 choose(guest, "Open", response)
             step("paired" if paired else "reset")
         elif phase == "paired":
+            assert poses == paired * 2
+            capture(host, label)
+            step("end", .15)
+        elif phase == "end":
             assert poses == paired * 2
             choose(lead if activity % 2 else guest, "Open", "End gesture")
             step("reset")
@@ -138,6 +160,10 @@ def tick(_):
             assert all(abs(h - 14.5) < .3 for h in heights), heights
             assert all(abs(heights[i] - heights[i+2]) < .3 for i in (0, 1)), heights
             assert all(s.seated_amount() > .99 for s in components)
+            capture(peer, "both seated")
+            step("rise", .25)
+        elif phase == "rise":
+            assert poses == [g.SIT] * 4
             choose(guest, "Open", "Stand up")
             step("one_seated", 1.6)
         elif phase == "one_seated":
