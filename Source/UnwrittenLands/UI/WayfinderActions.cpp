@@ -13,6 +13,16 @@ namespace FieldActions
 using Gesture = EExplorerGesture;
 using Pair = EExplorerInvitation;
 
+// The original finder only refocuses on a press. Advertise the newer
+// controls when the installed camera explicitly supports them.
+template<typename CameraType>
+static constexpr bool HasFocusLock()
+{
+    if constexpr (requires { CameraType::SupportsFocusLock; })
+        return CameraType::SupportsFocusLock;
+    return false;
+}
+
 static FString Shortcut(const AHorizonController* PC)
 {
     return AHorizonController::Bindings().ContainsByPredicate([](const FExplorerKey& Key){ return Key.Original==EKeys::E; })
@@ -203,14 +213,16 @@ void SWayfinderMenu::ActionsPage()
         Line(Controls && !Controls->bToggleRaise ? TEXT("Hold to raise") : TEXT("Raise / lower"),EKeys::RightMouseButton);
         Line(TEXT("Take photograph"),EKeys::LeftMouseButton);
         if (Controls && Controls->bAllowAutofocus)
-            Line(TEXT("Autofocus"),EKeys::F);
+            Line(HasFocusLock<UFieldCamera>() ? TEXT("Autofocus  ·  hold to lock") : TEXT("Autofocus"),EKeys::F);
         const FString NearFar=PC->KeyLabel(EKeys::Z)+TEXT(" / ")+PC->KeyLabel(EKeys::X);
         Add(TEXT("Focus nearer / farther"),nullptr,NearFar);
         Line(TEXT("Finder guides"),EKeys::Tab);
         Line(TEXT("Composition grid"),EKeys::Insert);
         Line(TEXT("Review last photograph"),EKeys::PageUp);
         Line(TEXT("Histogram & detail"),EKeys::I);
-        Detail=TEXT("Use these controls in the world. Find your photographs in the Explorer’s Journal.");
+        Detail=HasFocusLock<UFieldCamera>()
+            ? FString::Printf(TEXT("Hold Left Ctrl with %s for fine focus. Find your photographs in the Explorer’s Journal."),*NearFar)
+            : FString(TEXT("Use these controls in the world. Find your photographs in the Explorer’s Journal."));
         Add(TEXT("Back"),[this]{ Back(); });
         return;
     }
