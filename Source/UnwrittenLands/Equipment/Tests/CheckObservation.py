@@ -85,5 +85,13 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log",type=Path)
     parser.add_argument("--before",action="store_true")
+    parser.add_argument("--restart",type=Path)
     args=parser.parse_args()
-    check(args.log,Path(__file__).resolve().parents[4]/"Saved/Screenshots/WindowsEditor",args.before)
+    saved=Path(__file__).resolve().parents[4]/"Saved"
+    folder=saved/"Screenshots/WindowsEditor"
+    data=check(args.log,folder,args.before)
+    if args.restart:
+        from CheckFieldJournal import verify_record
+        verify_record(args.log.read_text(encoding="utf-8-sig",errors="replace"),saved,
+                      args.restart.read_text(encoding="utf-8-sig",errors="replace"),
+                      [folder/(row[0]+".png") for row in data.values()])

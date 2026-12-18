@@ -37,18 +37,23 @@ def verify(text,saved,restarted):
     assert "FIELD_WALK PASS" in text and text.count("FIELD_JOURNAL fixture=")==1
     folder = saved/"Screenshots"/"WindowsEditor"
     prints = evidence(text,folder)
+    verify_record(text,saved,restarted,[photo[0] for photo in prints])
+
+
+def verify_record(text,saved,restarted,files):
+    assert "FIELD_WALK PASS" in text and text.count("FIELD_JOURNAL fixture=")==1
     ident,name,size = re.findall(r"FIELD_JOURNAL fixture=([0-9A-Fa-f]{32}) file=(ScreenShot\d{5}\.png) bytes=(\d+)",text)[0]
-    assert prints[0][0].name==name
+    assert files[0].name==name
     root = saved/"Automation"/"FieldCamera"
     path = root/(ident+".bin")
     assert not path.is_symlink() and path.resolve().parent==root.resolve()
     assert path.stat().st_size==int(size)<=512
     pixels,lens = decode(path.read_bytes(),ident)
-    assert png_size(prints[0][0])==pixels
+    assert png_size(files[0])==pixels
     logged = re.search(r"FIELD_LENS mm=([\d.]+) horizontal=([\d.]+) focusCm=([\d.]+) f=([\d.]+) bias=([-\d.]+) kelvin=(\d+)",text)
     assert logged and all(abs(a-float(b))<.051 for a,b in zip(lens,logged.groups()))
     rows = re.findall(r"FIELD_DETAILS valid=(\d) bytes=(\d+) recent=(\d+)",text)
-    assert len(rows)==len(prints) and all(ok=="1" and int(total)<=512 and int(n)==min(16,i+1)
+    assert len(rows)==len(files) and all(ok=="1" and int(total)<=512 and int(n)==min(16,i+1)
                                           for i,(ok,total,n) in enumerate(rows))
     print("PASS first photo, optical values, resolution and",len(rows),"native detail checks")
     if restarted is not None:
