@@ -658,7 +658,7 @@ FReply SWayfinderMenu::OnAnalogValueChanged(const FGeometry&, const FAnalogInput
         if (!Held && FMath::Abs(Value)>.68f)
         {
             Held=true;
-            ChartKey(Vertical ? (Value>0 ? EKeys::W : EKeys::S) : (Value>0 ? EKeys::D : EKeys::A));
+            ChartKey(Vertical ? (Value>0 ? EKeys::W : EKeys::S) : (Value>0 ? EKeys::D : EKeys::A),true);
         }
         return FReply::Handled();
     }

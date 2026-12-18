@@ -24,14 +24,15 @@ def check(data, route):
             names = "ReopenedPlaceNote ReopenedPrint"
             end = "atlas restart, route and place note, linked print and release"
         else:
-            steps += [40, 37, 38, 39, *range(2, 8), *range(21, 35), *range(8, 20)]
+            steps += [40, 37, 38, 39, *range(2, 8), *range(21, 35), *range(8, 18), 41, 42, 18, 19]
             names = ("FirstMap NewPlaceNote SavedPlaceNote MappedPrint PhotoPin PlacePrint "
-                     "Route Unsurveyed Instruments Shoreline")
+                     "Route Unsurveyed Instruments PersonalPin Shoreline")
             end = "atlas, place note, walk, pan, instruments and release"
         events = ["WAYFINDER ATLAS staleRegion=0 unsupportedVisible=0 restored=1"]
         if not restart:
             events += ["WAYFINDER ATLAS linked=1 wrongPlace=0 wrongWorld=0 wrongHash=0 wrongLeaf=0 unknown=0",
-                       "WAYFINDER ATLAS cancelled=1 queuedCancel=1 queuedRetry=1"]
+                       "WAYFINDER ATLAS cancelled=1 queuedCancel=1 queuedRetry=1",
+                       "WAYFINDER ATLAS centredPin=1 surveyed=1 newEntries=0 selectionChanged=0"]
     else:
         steps = [0, 1, 22, 26, *range(2, 10), 23, 24, 25, 42, *range(27, 32), 41, 32, 33, 43, 44, 45, *range(34, 40), 46, 47, 40]
         names = "WideFinder TightFinder Newest BackToJournal Reopened FieldOriginal Earlier Original Restored RemainingFavorite"

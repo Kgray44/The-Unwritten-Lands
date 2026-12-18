@@ -105,6 +105,7 @@ public:
 #if WITH_EDITOR
     bool HasReviewFocus(int32 Index) const;
     bool ReviewAtlasIdentity();
+    FVector2D ReviewChartCentre() const { return Centre; }
     bool ReviewAtlasPrint() const;
     bool ReviewNotePage(const FString& Expected) const;
     const FJournalPages& ReviewPages() const { return Browsing; }
@@ -255,7 +256,7 @@ private:
     TWeakPtr<class STextBlock> ReviewBody;
 #endif
     void Survey();
-    bool ChartKey(FKey Key);
+    bool ChartKey(FKey Key,bool Stick=false);
     void OfferSurvey();
     void OpenSurvey(bool FromPhoto=false,int32 PhotoEntry=INDEX_NONE);
     void OfferPhotoMap();

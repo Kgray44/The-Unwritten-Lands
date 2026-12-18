@@ -628,9 +628,11 @@ bool AWayfinderHUD::ReviewStep(float)
         {
             const int32 Samples=Book.Survey.Num();
             const int32 Entries=Book.Entries.Num();
-            Key(EKeys::D);
-            Key(EKeys::D);
-            Key(EKeys::W);
+            const FVector2D Start=Menu->ReviewChartCentre();
+            Key(PC->BoundKey(EKeys::D));
+            Key(PC->BoundKey(EKeys::D));
+            Key(PC->BoundKey(EKeys::W));
+            if (!Menu->ReviewChartCentre().Equals(Start+FVector2D(20,40),.01)) return Fail();
             if (Book.Survey.Num()!=Samples || Book.Entries.Num()!=Entries || !Focused(EFieldPage::Survey,TEXT("Map width"))) return Fail();
             break;
         }
@@ -642,8 +644,31 @@ bool AWayfinderHUD::ReviewStep(float)
             break;
         case 16: Shot(TEXT("Instruments")); break;
         case 17:
-            if (!Go(TEXT("Shoreline actions")) || !At(EFieldPage::Shore)) return Fail();
+        {
+            if (!JourneyBook->Pin || !Island ||
+                !JourneyBook->Explored(Book.Region.World,Island->GetActorLocation()+*JourneyBook->Pin*100.)) return Fail();
+            const int32 Samples=Book.Survey.Num(), Entries=Book.Entries.Num();
+            const auto Selected=JourneyBook->Selected;
+            Key(EKeys::Escape);
+            if (!Go(TEXT("Map & discoveries")) || !At(EFieldPage::Survey)) return Fail();
+            Key(PC->BoundKey(EKeys::A));
+            if (!JourneyBook->Pin || Menu->ReviewChartCentre().Equals(FVector2D(*JourneyBook->Pin),.01) ||
+                !Go(TEXT("Centre on pin")) || !Focused(EFieldPage::Survey,TEXT("Centre on pin")) ||
+                !JourneyBook->Pin || !Menu->ReviewChartCentre().Equals(FVector2D(*JourneyBook->Pin),.01) ||
+                Book.Survey.Num()!=Samples || Book.Entries.Num()!=Entries || JourneyBook->Selected!=Selected) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("WAYFINDER ATLAS centredPin=1 surveyed=1 newEntries=0 selectionChanged=0"));
+            ReviewIndex=41;
+            return true;
+        }
+        case 41:
+            Shot(TEXT("PersonalPin"));
             break;
+        case 42:
+            Key(EKeys::Escape);
+            if (!Focused(EFieldPage::Journal,TEXT("Map & discoveries")) || !Go(TEXT("Instruments"))) return Fail();
+            if (!Go(TEXT("Shoreline actions")) || !At(EFieldPage::Shore)) return Fail();
+            ReviewIndex=18;
+            return true;
         case 18: Shot(TEXT("Shoreline")); break;
         case 19:
             Key(EKeys::Escape);

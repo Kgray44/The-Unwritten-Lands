@@ -10,17 +10,19 @@ class ChartRouteTests(unittest.TestCase):
                 for i in steps]
 
     def test_atlas(self):
-        rows = self.rows([0,20,1,40,37,38,39,*range(2,8),*range(21,26),*range(25,35),*range(8,20)],
+        rows = self.rows([0,20,1,40,37,38,39,*range(2,8),*range(21,26),*range(25,35),*range(8,18),41,42,18,19],
                          {37,38,8,9,10,*range(21,28)}, {0,20,1,40})
         rows += ["WAYFINDER ATLAS staleRegion=0 unsupportedVisible=0 restored=1",
                  "WAYFINDER ATLAS linked=1 wrongPlace=0 wrongWorld=0 wrongHash=0 wrongLeaf=0 unknown=0",
                  "WAYFINDER ATLAS cancelled=1 queuedCancel=1 queuedRetry=1",
+                 "WAYFINDER ATLAS centredPin=1 surveyed=1 newEntries=0 selectionChanged=0",
                  "WAYFINDER PASS atlas, place note, walk, pan, instruments and release", "LogExit: Exiting."]
         data = "\n".join(rows)
-        self.assertEqual(len(check(data,"atlas")), 10)
+        self.assertEqual(len(check(data,"atlas")), 11)
         for old, new in [("queuedRetry=1","queuedRetry=0"), ("wrongLeaf=0","wrongLeaf=1"),
                          ("unsupportedVisible=0","unsupportedVisible=1"), ("keyboard=1","keyboard=0"),
-                         ("step=33","step=32"), ("pause=1","pause=0")]:
+                         ("step=33","step=32"), ("pause=1","pause=0"), ("centredPin=1","centredPin=0"),
+                         ("surveyed=1","surveyed=0"), ("newEntries=0","newEntries=1"), ("selectionChanged=0","selectionChanged=1")]:
             with self.assertRaises(ValueError):
                 check(data.replace(old, new), "atlas")
 

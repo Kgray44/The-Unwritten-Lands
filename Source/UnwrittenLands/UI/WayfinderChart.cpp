@@ -42,6 +42,52 @@ struct FChartIndex
 namespace FieldChart
 {
 static constexpr int32 Widths[]={20,40,80,160,320};
+// Slate gets physical keys before the walking controller remaps them.
+// Use the entire movement layout when those keys are letters. Mouse,
+// modifiers, Tab and Space must stay available to the rest of the book.
+struct FPanKeys
+{
+    FKey Travel[4]={EKeys::W,EKeys::A,EKeys::S,EKeys::D};
+    FKey Physical[4];
+    explicit FPanKeys(const AHorizonController* PC)
+    {
+        bool UseTravel=PC!=nullptr;
+        for (int32 I=0;UseTravel && I<4;++I)
+        {
+            Physical[I]=PC->BoundKey(Travel[I]);
+            const FString Name=Physical[I].ToString();
+            UseTravel=Name.Len()==1 && Name[0]>='A' && Name[0]<='Z';
+        }
+        if (!UseTravel)
+            for (int32 I=0;I<4;++I) Physical[I]=Travel[I];
+    }
+    FString Label() const
+    {
+        return Physical[0].ToString()+TEXT(" ")+Physical[1].ToString()+TEXT(" ")+
+            Physical[2].ToString()+TEXT(" ")+Physical[3].ToString();
+    }
+    FKey Direction(FKey Pressed) const
+    {
+        for (int32 I=0;I<4;++I)
+            if (Pressed==Physical[I]) return Travel[I];
+        return FKey();
+    }
+};
+
+static constexpr double ZoomShift(int32 Before,int32 After)
+{
+    return 1.-double(Widths[After])/Widths[Before];
+}
+static_assert(ZoomShift(0,0)==0. && ZoomShift(1,0)==.5 && ZoomShift(2,3)==-1.);
+
+static TOptional<FVector> SurveyedPin(const UExplorerJourney* Source,const AIsland* Island,const Journey::FRegion& Region)
+{
+    if (!Source || !Island || !Island->Ready || Island->WorldId!=Region.World ||
+        Source->Book.Region!=Region || !Source->Pin.IsSet()) return {};
+    const FVector Position=*Source->Pin;
+    if (!Source->Explored(Region.World,Island->GetActorLocation()+Position*100.)) return {};
+    return Position;
+}
 static FLinearColor Colour(uint8 R,uint8 G,uint8 B)
 {
     return FLinearColor::FromSRGBColor(FColor(R,G,B));
@@ -51,7 +97,7 @@ static FLinearColor Red(bool High) { return High ? Colour(255,202,116) : Colour(
 
 // The key and the chart use the same ink shapes. A missing font glyph
 // must never turn the camera frame into an empty replacement character.
-enum class ESymbol : uint8 { Walker, Place, Photo, Trail, Water, Band };
+enum class ESymbol : uint8 { Walker, Place, Photo, Trail, Water, Band, Personal };
 
 template<class FStroke>
 static void Symbol(ESymbol What,FVector2f P,bool High,float Scale,FStroke&& Stroke)
@@ -75,6 +121,13 @@ static void Symbol(ESymbol What,FVector2f P,bool High,float Scale,FStroke&& Stro
         for (float X:{-1.f,1.f})
         for (float Y:{-1.f,1.f})
             Stroke({At(9*X,15*Y),At(19*X,15*Y),At(19*X,6*Y)},Lens,2.5f);
+        break;
+    case ESymbol::Personal:
+        // The foot of the pole is the recorded point. Lift the pennant
+        // clear of the player's cross and place diamond at the same spot.
+        Stroke({At(0,0),At(0,-27),At(15,-22),At(0,-17)},Sheet,5.f);
+        Stroke({At(0,0),At(0,-27),At(15,-22),At(0,-17)},Pen,2.f);
+        Stroke({At(3,-24),At(10,-22),At(3,-20)},Ochre,2.4f);
         break;
     case ESymbol::Trail:
         Stroke({At(-9,5),At(-3,0),At(2,1),At(9,-5)},Ochre,2.7f);
@@ -101,7 +154,8 @@ public:
         int32 Layer,const FWidgetStyle& Style,bool) const override
     {
         const float S=What==ESymbol::Photo ? .52f : What==ESymbol::Place ? .76f : 1.f;
-        Symbol(What,{13,12},High,S,[&](TArray<FVector2f> Points,FLinearColor C,float W){
+        const bool Flag=What==ESymbol::Personal;
+        Symbol(What,Flag ? FVector2f(7,21) : FVector2f(13,12),High,Flag ? .67f : S,[&](TArray<FVector2f> Points,FLinearColor C,float W){
             FSlateDrawElement::MakeLines(Out,Layer,G.ToPaintGeometry(),MoveTemp(Points),ESlateDrawEffect::None,
                 C*Style.GetColorAndOpacityTint(),true,W);
         });
@@ -121,6 +175,7 @@ class SSurvey final : public SLeafWidget
     TArray<FMark> Marks;
     FVector2f Player;
     TOptional<FVector2f> Photograph;
+    TOptional<FVector2f> Pennant;
     TFunction<void(FVector2D,FGuid,int32)> Navigate;
     float Pixels=1.f;
     bool High=false;
@@ -129,6 +184,7 @@ public:
     SLATE_BEGIN_ARGS(SSurvey) {}
         SLATE_ARGUMENT(bool, HighContrast)
         SLATE_ARGUMENT(FGuid, Selection)
+        SLATE_ARGUMENT(TOptional<FVector>, PersonalPin)
         SLATE_ARGUMENT(FNavigation, OnNavigate)
     SLATE_END_ARGS()
     void Construct(const FArguments& Args,const UExplorerJourney* Source,const FChartIndex* Index,FVector2D Centre,int32 Width,
@@ -145,6 +201,7 @@ public:
         };
         Player=Project(Source->Here());
         if (Photo) Photograph=Project(*Photo);
+        if (Args._PersonalPin) Pennant=Project(*Args._PersonalPin);
         const auto& Book=Source->Book;
         // Only mark a height-band boundary with samples on both sides.
         // Shore and creek indicate observed wet cells, never inferred coast.
@@ -196,10 +253,13 @@ public:
         Navigate(FVector2D(172.f-P.Y,P.X-276.f)/Pixels,Closest,0);
         return FReply::Handled();
     }
-    FReply OnMouseWheel(const FGeometry&,const FPointerEvent& Event) override
+    FReply OnMouseWheel(const FGeometry& G,const FPointerEvent& Event) override
     {
         if (Event.GetWheelDelta()!=0.f)
-            Navigate(FVector2D::ZeroVector,FGuid(),Event.GetWheelDelta()>0 ? -1 : 1);
+        {
+            const FVector2f P(G.AbsoluteToLocal(Event.GetScreenSpacePosition()));
+            Navigate(FVector2D(172.f-P.Y,P.X-276.f)/Pixels,FGuid(),Event.GetWheelDelta()>0 ? -1 : 1);
+        }
         return FReply::Handled();
     }
     FVector2D ComputeDesiredSize(float) const override { return FVector2D(552,344); }
@@ -235,6 +295,12 @@ public:
         }
         ++Layer;
         if (Photograph) Symbol(ESymbol::Photo,*Photograph,High,1.f,Line);
+        if (Pennant && Pennant->X>=0 && Pennant->X<=552 && Pennant->Y>=0 && Pennant->Y<=344)
+        {
+            ++Layer;
+            Symbol(ESymbol::Personal,*Pennant,High,1.f,Line);
+            ++Layer;
+        }
         // When panned away from the player, indicate the bearing back.
         // Keep the marker visibly inside the paper even at a corner.
         const FVector2f Mid(276,172);
@@ -300,8 +366,9 @@ void SWayfinderMenu::OpenSurvey(bool FromPhoto,int32 PhotoEntry)
     Show(EFieldPage::Survey);
 }
 
-bool SWayfinderMenu::ChartKey(FKey Key)
+bool SWayfinderMenu::ChartKey(FKey Key,bool Stick)
 {
+    if (!Stick) Key=FieldChart::FPanKeys(Session->PC.Get()).Direction(Key);
     const int32 Step=FieldChart::Widths[ChartZoom]/4;
     if (Key==EKeys::W) Centre.X+=Step;
     else if (Key==EKeys::S) Centre.X-=Step;
@@ -413,6 +480,9 @@ void SWayfinderMenu::Survey()
             if (auto* Instrument=Current()) Instrument->TemporaryPin();
             Show(Page,Focus);
         },TEXT("10 min"));
+        if (!J->Pin) Rows.Last().Hint=TEXT("Keep a private bearing for ten minutes. Surveyed locations also get a flag on the map.");
+        else if (!SurveyedPin(J,Session->Island(),SurveyRegion))
+            Detail+=TEXT("\nThis pin is outside the survey. Its bearing is available here.");
         const auto* Walker=Session->PC->GetCharacter();
         const auto* Camera=Walker ? Walker->FindComponentByClass<UFieldCamera>() : nullptr;
         if (!Camera || Camera->CameraPhase()==0)
@@ -563,9 +633,37 @@ void SWayfinderMenu::Survey()
         Show(Page,Focus);
     });
     if (PhotoPoint) Add(TEXT("Centre on photograph"),[this]{ Centre=FVector2D(*PhotoPoint); Show(Page,Focus); });
+    const auto Personal=SurveyedPin(J,Session->Island(),SurveyRegion);
+    if (Personal)
+    {
+        const TWeakObjectPtr<UExplorerJourney> Source=J;
+        auto Active=[this,Source,Personal,Region=SurveyRegion]{
+            auto* Live=UExplorerJourney::Find(Session->PC.Get());
+            return Live && Live==Source.Get() && SurveyRegion==Region &&
+                FieldChart::SurveyedPin(Live,Session->Island(),Region)==Personal;
+        };
+        Add(TEXT("Centre on pin"),[this,Active,Personal]{
+            if (Active()) Centre=FVector2D(*Personal);
+            Show(Page,Focus);
+        },J->Direction(*Personal));
+        // The book may remain open while the host keeps moving. Recheck
+        // expiry outside paint and retire the old view on any page change.
+        const TWeakPtr<SWayfinderMenu> Weak=SharedThis(this);
+        RegisterActiveTimer(.5f,FWidgetActiveTimerDelegate::CreateLambda([Weak,Active,Version=Generation](double,float){
+            const auto Menu=Weak.Pin();
+            if (!Menu || Menu->Generation!=Version || Menu->Page!=EFieldPage::Survey ||
+                !Menu->Session->HUD.IsValid() || !Menu->Session->HUD->IsFieldMenuOpen()) return EActiveTimerReturnType::Stop;
+            if (Active()) return EActiveTimerReturnType::Continue;
+            const float Scale=Menu->GetCachedGeometry().GetAccumulatedLayoutTransform().GetScale();
+            Menu->Show(EFieldPage::Survey,Menu->Focus);
+            Menu->SlatePrepass(Scale>0.f ? Scale : 1.f);
+            return EActiveTimerReturnType::Stop;
+        }));
+    }
     Add(TEXT("Back"),[this]{ Back(); });
     Detail=SurveyStatus.IsEmpty() ? J->Summary() : SurveyStatus;
-    Detail+=TEXT("\nPan with WASD or the right stick. Click to centre, scroll to zoom.");
+    Detail+=FString::Printf(TEXT("\nPan with %s or the right stick. Click to centre. Scroll to zoom here."),
+        *FPanKeys(Session->PC.Get()).Label());
 
     FString Reading=TEXT("Your position is marked by a cross. Start an expedition to trace a walk.");
     if (Place)
@@ -602,9 +700,16 @@ void SWayfinderMenu::Survey()
         }
         else
         {
+            if (Zoom)
+            {
+                const int32 Next=FMath::Clamp(ChartZoom+Zoom,0,int32(UE_ARRAY_COUNT(Widths))-1);
+                if (Next==ChartZoom) return;
+                // Keep the same surveyed point underneath the cursor.
+                Delta*=ZoomShift(ChartZoom,Next);
+                ChartZoom=Next;
+            }
             Centre.X=FMath::Clamp(Centre.X+Delta.X,-4096.,4096.);
             Centre.Y=FMath::Clamp(Centre.Y+Delta.Y,-4096.,4096.);
-            ChartZoom=FMath::Clamp(ChartZoom+Zoom,0,int32(UE_ARRAY_COUNT(Widths))-1);
         }
         SurveyStatus.Reset();
         Show(Page,Focus);
@@ -616,6 +721,7 @@ void SWayfinderMenu::Survey()
     };
     Item(ESymbol::Walker,TEXT("You"));
     Item(ESymbol::Place,TEXT("Place"));
+    if (Personal) Item(ESymbol::Personal,TEXT("Pin"));
     if (PhotoPoint) Item(ESymbol::Photo,TEXT("Photo"));
     Item(ESymbol::Trail,TEXT("Walk"));
     Item(ESymbol::Water,TEXT("Water"));
@@ -634,7 +740,8 @@ void SWayfinderMenu::Survey()
                 + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,18,0)[ Label(ScaleLabel,12) ]
                 + SHorizontalBox::Slot().AutoWidth()[ Label(TEXT("↑ N"),16,true) ] ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,16,0,12)
-            [ SNew(SSurvey,J,ChartIndex.Get(),Centre,Width,PhotoPoint).Selection(Selection).HighContrast(High).OnNavigate(MoveTemp(Navigate)) ]
+            [ SNew(SSurvey,J,ChartIndex.Get(),Centre,Width,PhotoPoint).Selection(Selection).PersonalPin(Personal)
+                .HighContrast(High).OnNavigate(MoveTemp(Navigate)) ]
             + SVerticalBox::Slot().AutoHeight()
             [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
                 .HAlign(HAlign_Left)[ Key ] ]
