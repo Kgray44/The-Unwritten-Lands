@@ -1,0 +1,21 @@
+[2026.12.18-18.33.50:714][  0]LogTemp: Display: INGENUITY Entry ready
+[2026.12.18-18.34.02:097][ 15]LogTemp: Display: INGENUITY work litres=40.316738 drop_J=893.415804 available_J=453.361185 shaft_J=412.139098 lift_J=147.753252 losses_J=745.662552
+[2026.12.18-18.34.02:097][ 15]LogTemp: Display: INGENUITY PortV1 mass_uL=1000000000 rise_m=0.43048 residual_J=0.000000000002
+[2026.12.18-18.34.02:097][ 15]LogTemp: Display: INGENUITY frame step 0.01666667
+[2026.12.18-18.34.04:884][ 65]LogTemp: Display: INGENUITY Build parts=2 mode=0 gate=0 upper_L=900.0000 h_m=0.0000 rad_s=0.0000 cell_J=0.0000 light_J=0.0000 pump_L_s=0.0000 saw_J=0.0000 residual_J=0.0000000000
+[2026.12.18-18.34.10:765][185]LogTemp: Display: INGENUITY 185 parts=4 mode=0 gate=4 upper_L=884.5268 h_m=0.1054 rad_s=6.8103 cell_J=0.0000 light_J=0.0000 pump_L_s=0.0000 saw_J=0.0000 residual_J=-0.0000000000
+[2026.12.18-18.34.11:698][200]LogTemp: Display: INGENUITY 200 parts=4 mode=0 gate=4 upper_L=879.5038 h_m=0.1652 rad_s=7.4860 cell_J=0.0000 light_J=0.0000 pump_L_s=0.0000 saw_J=0.0000 residual_J=-0.0000000000
+[2026.12.18-18.34.12:646][215]LogTemp: Display: INGENUITY 215 parts=4 mode=0 gate=4 upper_L=874.4920 h_m=0.2295 rad_s=7.9033 cell_J=0.0000 light_J=0.0000 pump_L_s=0.0000 saw_J=0.0000 residual_J=-0.0000000000
+[2026.12.18-18.34.13:470][230]LogTemp: Display: INGENUITY 230 parts=4 mode=0 gate=4 upper_L=869.4913 h_m=0.2965 rad_s=8.1671 cell_J=0.0000 light_J=0.0000 pump_L_s=0.0000 saw_J=0.0000 residual_J=-0.0000000000
+[2026.12.18-18.34.14:403][245]LogTemp: Display: INGENUITY 245 parts=4 mode=0 gate=4 upper_L=864.5018 h_m=0.3653 rad_s=8.3333 cell_J=0.0000 light_J=0.0000 pump_L_s=0.0000 saw_J=0.0000 residual_J=-0.0000000000
+[2026.12.18-18.34.15:175][260]LogTemp: Display: INGENUITY 260 parts=4 mode=0 gate=4 upper_L=859.5234 h_m=0.4352 rad_s=8.4351 cell_J=0.0000 light_J=0.0000 pump_L_s=0.0000 saw_J=0.0000 residual_J=-0.0000000000
+[2026.12.18-18.34.15:987][275]LogTemp: Display: INGENUITY Lift parts=4 mode=0 gate=4 upper_L=854.5561 h_m=0.5058 rad_s=8.4935 cell_J=0.0000 light_J=0.0000 pump_L_s=0.0000 saw_J=0.0000 residual_J=-0.0000000000
+[2026.12.18-18.34.27:926][510]LogTemp: Display: INGENUITY Top parts=4 mode=0 gate=4 upper_L=778.1909 h_m=1.5000 rad_s=0.0000 cell_J=0.0000 light_J=0.0000 pump_L_s=0.0000 saw_J=0.0000 residual_J=-0.0000000000
+[2026.12.18-18.34.37:384][695]LogTemp: Display: INGENUITY Charge parts=4 mode=1 gate=4 upper_L=719.9978 h_m=1.5000 rad_s=6.4054 cell_J=240.9814 light_J=0.0000 pump_L_s=0.0000 saw_J=0.0000 residual_J=-0.0000000000
+[2026.12.18-18.34.41:494][765]LogTemp: Display: INGENUITY Lamp parts=4 mode=2 gate=0 upper_L=719.6878 h_m=1.5000 rad_s=0.0000 cell_J=190.6915 light_J=46.0000 pump_L_s=0.0000 saw_J=0.0000 residual_J=0.0000000000
+[2026.12.18-18.34.43:742][805]LogTemp: Display: INGENUITY Pump parts=4 mode=3 gate=0 upper_L=721.7258 h_m=1.5000 rad_s=0.0000 cell_J=115.0193 light_J=46.6667 pump_L_s=-3.1321 saw_J=0.0000 residual_J=0.0000000000
+[2026.12.18-18.34.47:454][861]LogTemp: Display: INGENUITY Saw parts=4 mode=4 gate=0 upper_L=721.7780 h_m=1.5000 rad_s=0.0000 cell_J=7.4406 light_J=46.6667 pump_L_s=0.0000 saw_J=38.5821 residual_J=0.0000000000
+[2026.12.18-18.34.51:410][944]LogTemp: Display: INGENUITY Stall parts=4 mode=0 gate=1 upper_L=892.1465 h_m=0.0000 rad_s=0.0000 cell_J=0.0000 light_J=0.0000 pump_L_s=0.0000 saw_J=0.0000 residual_J=-0.0000000000
+[2026.12.18-18.34.56:549][ 45]LogTemp: Display: INGENUITY LowGear parts=4 mode=0 gate=2 upper_L=867.9355 h_m=0.0625 rad_s=5.5394 cell_J=0.0000 light_J=0.0000 pump_L_s=0.0000 saw_J=0.0000 residual_J=0.0000000000
+[2026.12.18-18.34.58:749][295]LogTemp: Display: INGENUITY hidden one_J=165.874784 two_J=165.874784 matched=1
+[2026.12.18-18.34.58:749][295]LogTemp: Display: INGENUITY route PASS

@@ -1,12 +1,12 @@
 # Ingenuity · finite water workshop
 
-**Scope.** IN01–04 and parts of IN05–08. This is an isolated apparatus. The ordinary 096 Windward launcher at `c01c0ded` has no machine. Keep Core's world, package, input and save paths untouched.
+**PASS · private Unreal workshop at `29853bbe`.** IN01–04 and parts of IN05–08. Windward 097 at `fe1420c7` has no workshop. The published game, maps, player controls and saves are unchanged.
 
 ## WHAT YOU WILL NOTICE IN THE GAME
 
 In the separate workshop, try to lift a 35 kg crate using water from the high tank. With the gate one quarter open the shaft stalls under load even as water runs out. Shift down or open the gate further. Close the gate and the flywheel coasts. The ratchet holds the crate. At the top the wheel cannot lift it further, but an open valve still wastes water.
 
-1. With the isolated Development Editor module built, use `Tests/Ingenuity/Review.ps1 Play` from the project root under normal player and resource admission. This launches the engine Entry map with the workshop GameMode. No Windward map changes, account, custom editor or asset import.
+1. In the built Ingenuity checkout run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File Tests/Ingenuity/Review.ps1 Play`. This requests the shared Unreal lease for the engine Entry map with the workshop GameMode. A busy session defers with code 75. Use **Alt+F4** to leave. The interactive window is for manual review. The verified run used scripted inputs offscreen.
 2. Choose a bench position with **Left / Right**. Press **Enter** four times to mount the tanks, connect the turbine, fit the winch and add the electrical module. The gold marker indicates the next connection. Press **K** to retain this state for the session.
 3. Press **Up** once to see the stall. **G** selects the 6:1 low range. Press **Up** once more to see useful travel. **L** restores your checkpoint. Press **Up** four times for full flow in 3:1. Watch water leave the upper tank, the two gears rotate in opposite directions and the crate rise 1.5 m.
 4. Press **Tab** to charge for six seconds. Press **Down** four times, then **Tab** again to power the lamp with the gate closed. After two seconds press **Tab** to pump water uphill. After one second press **Tab** for the belt-driven saw. Watch the linkage stop as the battery empties. Press **Tab** again to return to the winch. Changing service or ratio brakes the shaft and accounts for its remaining kinetic energy.
@@ -18,9 +18,27 @@ For a second experiment, restore the fresh assembly, press **Tab** twice for Lam
 
 ## Evidence
 
-Base `1d2b61d8`, updated to 096 and `b2001252` with Core's approved `1a1c92bc` water headers. Local branch `codex/ingenuity`. Owned files are [Engineering](../../../Source/UnwrittenLands/Engineering), [tests](../../../Tests/Ingenuity) and this return. No assets imported. Keep the return commits separate from the Core dependency when cherry-picking.
+**PASS · Unreal 5.9.0 CL 61469031, Win64 Development Editor.** The local branch `codex/ingenuity` incorporates main `83e8d66c` including Core's `fed2d0dc` reservoir fix. The subsequent main change `d74e1a9f` updated documentation only. The tested source is `29853bbe881a38a8a65109e3200008a50aa7c77d`. The only additions to main are [Engineering](../../../Source/UnwrittenLands/Engineering), [tests](../../../Tests/Ingenuity) and this return. No assets imported.
 
-**PASS · portable C++20** on `dd5ded12`, MSVC x64 /O2 /fp:precise /W4 /WX, local evidence `Bench-20261218-124935.log`. Each .cpp in Tests/Ingenuity builds as a separate console test with assertions enabled. Views.cpp also requires the optional Living Lens provider on the include path.
+On 18 December 2026 the separate shared admissions `IGE01-Build-20261218-133151` and `IGE01-Review-20261218-133333` both closed with code 0 and no contention. The module SHA-256 is `8286630042628bc7b6515c3803646c4e194de419dd4d960ec47156f3fdd10983`. The build warned about the Fab plugin's ToolsetRegistry dependency. Runtime warnings included missing profiler libraries and editor widget registrations. No fatal errors, assertions or ensures in the reviewed log.
+
+**The recorded route** uses `UnrealEditor -game`, a private user directory, `/Engine/Maps/Entry?game=/Script/UnwrittenLands.IngenuityMode` and simulated key presses through the workshop controller. Simulation ran at fixed 60 Hz, with no sound. The [21 workshop log lines](Entry-29853bbe.txt) are extracted from the private log. To replay the automated checks, run `Tests/Ingenuity/Review.ps1 Review -Shots -Motion` under the same admission. The script requires the full log to pass [Audit.py](../../../Tests/Ingenuity/Audit.py). It confirms all 15 checkpoints, two hidden runs and the separate store transaction.
+
+| Time in local film | Input and measured effect |
+|---|---|
+| 0–2 s | First bed on the left. Fit the runner, winch and electrical module. The controller rejects premature flow and later rejects removal under load. |
+| 2–8.2 s | Full gate, 3:1. The 35 kg crate passes 0.5058 m at frame 275 and reaches 1.500 m. At frame 510 the wheel is stopped, lift energy is 514.8 J, and 19.15 L/s is still flowing. The open gate continues to drain after the lift. |
+| 8.2–11.3 s | Select Charge. The ratchet holds the load. At frame 695, the cell holds 240.9814 J. |
+| 11.3–14.2 s | Shut the gate. The lamp supplies 40 W, then the pump returns water at −3.1321 L/s at frame 805. At frame 861 the saw has done 38.5821 J and the cell holds 7.4406 J. |
+| 14.2–17.23 s | Brake, remove the last module and recall the fresh session checkpoint. This deliberate reset explains the tank refill. A quarter-open gate gives 10.45 L/s and zero rpm. Shift to 6:1 and open to half. Frame 1045 records 0.0625 m lift. |
+
+The private film `Local/Ingenuity-29853bbe.mp4` is 517 consecutive captures at every second simulation frame, numbered 020–1052, encoded at 1280 × 720, 30 fps. All frames decoded. SHA-256 `46fdde75eab17ebf250fea6bcdfd5f182cf1c15f860a3ff08153693b83aad630`. Capture cadence does not measure game performance. The tail tank is shadowed and repeated teeth can alias in motion. Read the tank values and use the red paddle to track direction. These are schematic workshop visuals.
+
+After the film the same hidden actor ran twice from the same checkpoint for 120 frames each. One and two local instrument readers yielded identical device bytes and 165.874784 J stored. **NOT RUN** with network peers, a human player, a shared Waymark, a mounted island machine, live wind or a packaged workshop. No shared progression is enabled.
+
+**PASS · separate native Confluence exchange.** One authority issued signed requests against two finite, vented stores. Total volume stayed at 1,000,000,000 µL. A transfer of 40.316738 L released 893.415804 J. The runner made 453.361185 J available, the shaft took 412.139098 J and the 0.43048 m lift retained 147.753252 J. Losses including final braking were 745.662552 J. The residual was 2e−12 J. Every step checks signed volume, head energy and torque times rotation. The test also rejects replay, stale and exhausted revisions, verifies zero-flow and reversed-head cases and divides the last 3 L between two distinct sinks (2 L and 1 L). The filmed apparatus uses its own closed pair for powered return. No island water is removed.
+
+**PASS · portable C++20** rerun on `29853bbe`, MSVC x64 /O2 /fp:precise /W4 /WX, local evidence `Bench-20261218-132610.log`. Each .cpp in Tests/Ingenuity builds as a separate console test with assertions enabled. Views.cpp also requires the optional Living Lens provider on the include path.
 
 | Test | Measured result | Interpretation |
 |---|---|---|
@@ -33,7 +51,7 @@ Base `1d2b61d8`, updated to 096 and `b2001252` with Core's approved `1a1c92bc` w
 | Conservation | Peak absolute coupled residuals 5.593e−11 J and 2.22e−15 m³. | Accounts for both stores, accelerated mass and flywheel, lift, battery, lamp, cutting work, heat, spill and braking. |
 | Continuity | 3,600 simulated seconds, 3,634 accepted and 2,105 rejected commands, peak 2.264e−8 J and 4.33e−12 kg. | One reader at 120 Hz, two at 30 Hz and no viewer with one-second submissions matched after normalizing less than 1 ps of clock rounding. Prescribed wind held for each second. No network peers. |
 | Record | 136 bytes, all 1,088 single-bit corruptions rejected, exact next 600 steps after round trip. | Version 2 adds the dry crank angle to the unpublished first prototype. Tests reject wrong world, structure, lengths, version, CRC and nonfinite or inconsistent quantities. Host must supply validated identity, recipe, supports, owner, transform and clock separately. |
-| Cost | 60,000 isolated fixed steps each, 56.42 ns/step lifting, 286.16 ns/step pumping. | One run with other work on the host. Excludes UE scheduling, geometry, UI and rendering. No FPS claim. |
+| Cost | 60,000 isolated fixed steps each, 88.46 ns/step lifting, 431.99 ns/step pumping on the final run. | Concurrent host activity varied. Earlier run at `f3d872b7` measured 83.50 and 318.55 ns/step. Excludes UE scheduling, geometry, UI and rendering. |
 
 **PASS · one fill to exhaustion** on `ef0f09fd`. MSVC logged 5,401 samples in 90 s of simulated time. Full gate and Lamp from rest at 60 Hz. Shaft stall at 34.267 s with 310.753 L and 1,095.102 J remaining. The battery ran out at 58.567 s with 19.770 L left. Drain stopped at 60.633 s. The run supplied 2,337.768 J to the lamp and dissipated 10,018.611 J. Peak absolute residuals were 3.643e−10 J and 4.441e−16 m³. Timing resolution is one step (16.67 ms). Lamp watts average the preceding step, including the final partial delivery. The interactive chart uses this separate measurement, independent of the editor route.
 
@@ -48,9 +66,7 @@ Local\Restart.exe write Local\NewCycle
 Local\Restart.exe read Local\NewCycle
 ```
 
-**PASS · Living Lens** using `Views.cpp` with the Optimization Campaign's `Source/UnwrittenLands` directory from `cab88464` on the compiler include path. The Expansion provider kept authority and continuity for 420 active steps with the apparatus outside zero, one or two view frusta. Ending payloads matched byte for byte, including 0.38389 m lift, 80.0000 J of lamp service and 188.2895 J stored. Idle independent, connected, invalid identity and a turn back toward the rig are separate assertions. This is detached C++ replay, without real network connections or a renderer.
-
-**PASS · separate Core header rehearsal** using local MSVC with minimal type stand-ins. The real PortV1 commit code retained 1,000,000,000 µL across two stores. It raised the load 0.43048 m with residual 2e−12 J. The driver checked reversed direction, stale revisions, replay including zero transfer, full receiver and ordered diversions. The private workshop uses its own closed two-store boundary for the powered return. Core's open pair has no pump or river transaction.
+**PASS · Living Lens** using `Views.cpp` with the Optimization Campaign's `Source/UnwrittenLands` directory from `96623651` on the compiler include path. The Expansion provider kept authority and continuity for 420 active steps with zero, one or two views of a scene containing the offscreen apparatus. Ending payloads matched byte for byte, including 0.38389 m lift, 80.0000 J of lamp service and 188.2895 J stored. Idle independent, connected, invalid identity and a turn back toward the rig are separate assertions. This is detached C++ replay, without real network connections or a renderer.
 
 ## Model and limits
 
@@ -63,10 +79,10 @@ Local\Restart.exe read Local\NewCycle
 
 ## Core handoff
 
-Keep the workshop opt-in. Homestead must validate two adjacent aligned 360 cm bays, owner, clearance, collision and approach before spawning the apparatus. `BindClearedBays` checks the host serial, mount zero on each support, alignment and current references. The single veto delegate protects both GUIDs while assembled. Core owns the lifetime of the empty mount and must retire it on travel or support removal. The session record is a device payload only. No new shared bindings or save field is installed.
+Keep the workshop opt-in. The next joint test must instantiate `BindClearedBays` against Homestead `4c7a2a8b` or compatible. It requires `ClearMount` on two adjacent aligned 360 cm bays, the host serial, mount zero on each support and current references. Reserve 125 × 235 cm half extents and 300 cm height. Hold both GUIDs even when packed. On retirement the host must preserve device state, unbind the veto and remove the empty actor in one operation. Support loss brakes and isolates the drive, accounting for any unverified clock interval at rest. Template guards have a local mock check only. Entry checks mount geometry without spawning any Homestead structure. No new shared bindings or save field is installed.
 
 Wayfinder and Explorer can consume `InspectFor` with named quantities, socket numbers, units and model provenance. `Request` rechecks the owner, 2.2 m reach, sight line, world, digest, device, support identities and revision. Emit one row only for a valid inspected bench. A supported mount and shared command route are pending Core review. The shared camera and equipment remain unchanged.
 
-The two internal reviews ran on `2cea53af` and `1177fd19` using the same Entry input route. Fidelity (hydraulics agent) identified camera framing, gear clearance, crank support and flow indication. Optimization (power agent) identified fixed-clock capture timing, idle display validity and support loss handling. Source fixes are included. The reviews were read-only, without a second Unreal session.
+Fidelity and Optimization reviewed the same Entry route on `2cea53af`, `1177fd19` and `f3d872b7` before native review. Feedback led to revised camera framing, gear and pipe clearance, crank support, flow indication, motion capture timing, idle meter validity and support loss handling. Both reviews were source-only. The native result above includes the fixes.
 
 To roll back, omit the scoped commits and rebuild. The existing default mode, world assets, older saves, package worker and launcher require no restoration. No user-managed package request or duplicate publisher.
