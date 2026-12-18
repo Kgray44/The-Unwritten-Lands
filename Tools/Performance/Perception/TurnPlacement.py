@@ -21,6 +21,7 @@ def partition(text, native, first, hits, combined=None):
     expected = set(hits)
     seen = set()
     pending = []
+    first_visits = []
     updates = 0
     for line in text.splitlines():
         if "GENESIS_PLACEMENT" in line.upper():
@@ -57,6 +58,8 @@ def partition(text, native, first, hits, combined=None):
                 name = "bare"
             else:
                 name = "regenerated" if key in seen else "first"
+            if name=="first":
+                first_visits.append((seat,t,count,ns,record["update"]))
             seen.add(key)
             values = (1,candidates,habitat,fits,seats,fit,seat,ns-fit-seat)
             for field,value in zip(FIELDS,values,strict=True):
@@ -66,4 +69,10 @@ def partition(text, native, first, hits, combined=None):
     if combined is not None:
         require(combined["includes_warmup"] is True and
                 all(sum(group[k] for group in groups.values())==combined[k] for k in FIELDS))
-    return dict(groups=groups,measured_reuse=len(hits),timings_qualified=False)
+    # Show a bounded set of high-cost moments for review. No coordinates,
+    # process IDs, raw clocks or additive credit for the enclosing update.
+    top = sorted(first_visits,reverse=True)[:5]
+    moments = [dict(tick=t,plants=n,seat_ns=seat,place_ns=ns,update_ns=update)
+               for seat,t,n,ns,update in top]
+    return dict(groups=groups,measured_reuse=len(hits),timings_qualified=False,
+                first_visit_review=moments,first_visit_top_five_seat_ns=sum(v[0] for v in top))

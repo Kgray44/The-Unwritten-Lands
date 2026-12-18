@@ -5,7 +5,7 @@ from . import TurnPlacement as P
 
 
 def work(t,seq,*entries):
-    return dict(frame=1000+seq,seq=seq,game=(120+t)/60,
+    return dict(frame=1000+seq,seq=seq,game=(120+t)/60,update=120000,
                 added=[[k,n,144,13824,128*n,11000] for k,n in entries])
 
 
@@ -44,6 +44,12 @@ class Phases(unittest.TestCase):
         self.assertEqual(self.split(self.lines,tot),parts)
         with self.assertRaises(ValueError):
             self.split(self.lines,tot | dict(fit_ns=0))
+
+    def test_moments_exclude_opening_and_returns(self):
+        parts = self.split(self.lines)
+        self.assertEqual(parts["first_visit_top_five_seat_ns"],2000)
+        self.assertEqual(parts["first_visit_review"],
+                         [dict(tick=6,plants=9,seat_ns=2000,place_ns=11000,update_ns=120000)])
 
     def test_misplaced_counters(self):
         lines = self.lines
