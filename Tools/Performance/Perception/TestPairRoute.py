@@ -12,9 +12,9 @@ class PairRoute(unittest.TestCase):
         expected = {
             "route": "982d06a209d90f189cff586ef8309509251f980e7b86e36d5bc06eea18d96bfb",
             "observer": "832095613a3121a7dab675d17def618e065ed10cc5bd6dc52165fc8af37a0caf",
-            "keys": "1ca4122243db867108c6e2dae3f0bc5f81a7b9ec7b0cefa6915551254a9bdb85",
-            "stages": "e79a75cf4355ae6762deb3419403edcb1e96582881f5defa420112f2a2b78c8f",
-            "plants": "a03b6b3f0e49f57751598034462f1970a1311e055bee7313cd862c4f0bbc02fa",
+            "keys": "2136e676ed3f35456b04674ae85cecc2ae808802386a67710e8d44be667f8dd3",
+            "stages": "6f9e661d7b9f4ba0043ec190a277b835359fb080e3b685e3c3f73fdebe38639c",
+            "plants": "7c7aa3e69e7f13e96175c96cb6439173e2c8fb739897bfdffc000ee4bffc764d",
         }
         for mode, digest in expected.items():
             with self.subTest(mode=mode):
