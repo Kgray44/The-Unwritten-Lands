@@ -383,6 +383,41 @@ def route(world,pc,pawn,kit):
         assert abs((before-pawn.get_actor_rotation().yaw+180.)%360.-180.)<1.
         snap("third-orbit")
         yield .4
+        if "-FieldLoupe" in args:
+            aim(0.,-3.)
+            yield from tap("C")
+            yield .75
+            yield from tap("RightMouseButton")
+            yield 1.4
+            check(4,False)
+            fov=gs.get_player_camera_manager(world,0).get_fov_angle()
+            u.log("FIELD_INSPECTION begin")
+            yield from shot()
+            aim(105.,-52.)
+            yield .7
+            live=gs.get_time_seconds(world)
+            yield from tap("PageUp")
+            until=time.monotonic()+4.
+            while not kit.has_field_preview() and time.monotonic()<until:
+                yield .05
+            assert kit.has_field_preview()
+            yield .25
+            yield from evidence()
+            for button in ("MouseScrollUp","MouseScrollDown","Gamepad_DPad_Right","Gamepad_DPad_Left"):
+                yield from tap(button)
+                assert kit.has_field_preview() and kit.verified_prints==1
+                assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-fov)<.05
+                yield from evidence()
+            yield from tap("MouseScrollUp")
+            yield from tap("BackSpace")
+            assert not kit.has_field_preview() and gs.get_time_seconds(world)>live
+            yield from tap("RightMouseButton")
+            yield .65
+            yield from tap("C")
+            yield .75
+            check(0,False)
+            restored("inspection")
+            u.log("FIELD_INSPECTION complete")
         yield from walk()
         u.log("FIELD_SPIN COMPLETE")
         return

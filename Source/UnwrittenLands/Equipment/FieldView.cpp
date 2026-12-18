@@ -452,6 +452,19 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
             OpenReview(Marked);
             return;
         }
+        if (ReviewCentre)
+        {
+            const bool In=Press(EKeys::MouseScrollUp) || Press(EKeys::Gamepad_DPad_Right);
+            const bool Out=Press(EKeys::MouseScrollDown) || Press(EKeys::Gamepad_DPad_Left);
+            if (In!=Out)
+            {
+                InspectCentre=In;
+#if WITH_EDITOR
+                if (FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
+                    UE_LOG(LogTemp,Display,TEXT("FIELD_LOUPE detail=%d mm=%.1f"),int(InspectCentre),Lens.Mm);
+#endif
+            }
+        }
         if (!ReviewTexture && FPlatformTime::Seconds()>ReviewDeadline)
         {
             CloseReview();
@@ -608,14 +621,32 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             if (!ReviewTexture) { Text(TEXT("Opening photograph"),Pad,Pad); return; }
             const auto& Last=LatestPrint.GetValue();
             const float Fit=FMath::Min(.82f*W/Last.Pixels.X,.72f*H/Last.Pixels.Y);
-            const float A=Last.Pixels.X*Fit,B=Last.Pixels.Y*Fit;
-            const float L=X-.5f*A,T=Y-.5f*B-9*Scale;
+            const bool Detail=InspectCentre && ReviewCentre;
+            const int32 CW=Detail ? ReviewCentre->GetSizeX() : 1,CH=Detail ? ReviewCentre->GetSizeY() : 1;
+            // Integer bounds and nearest sampling keep each original pixel a 2 by 2 square.
+            const int32 Columns=FMath::Min(CW,FMath::Max(1,FMath::FloorToInt(W*.41f)));
+            const int32 Lines=FMath::Min(CH,FMath::Max(1,FMath::FloorToInt(H*.36f)));
+            const float A=Detail ? 2.f*Columns : Last.Pixels.X*Fit,B=Detail ? 2.f*Lines : Last.Pixels.Y*Fit;
+            const float L=FMath::RoundToFloat(X-.5f*A),T=FMath::RoundToFloat(Y-.5f*B-9*Scale);
             HUD->DrawRect({.012f,.018f,.020f,.92f},L-6*Scale,T-6*Scale,A+12*Scale,B+35*Scale);
-            HUD->DrawTexture(ReviewTexture,L,T,A,B,0,0,1,1,FLinearColor::White,BLEND_Opaque);
-            const auto Caption=ReviewMarked ? FString(TEXT("Cyan   Strong edges     /     Red   Channel at max")) :
-                FString::Printf(TEXT("Last photograph    /    %.0f mm    f/%.1f    %+.1f EV"),Last.Lens.Mm,
-                    Last.Lens.FStop,Last.Lens.Bias);
-            Text(Caption,L+4*Scale,T+B+5*Scale);
+            if (Detail)
+                HUD->DrawTexture(ReviewCentre,L,T,A,B,float((CW-Columns)/2)/CW,float((CH-Lines)/2)/CH,
+                    float(Columns)/CW,float(Lines)/CH,FLinearColor::White,BLEND_Opaque);
+            else
+                HUD->DrawTexture(ReviewTexture,L,T,A,B,0,0,1,1,FLinearColor::White,BLEND_Opaque);
+            FString Caption=ReviewMarked ? FString(TEXT("Cyan   Strong edges     /     Red   Channel at max")) :
+                FString::Printf(TEXT("%.0f mm    f/%.1f    %+.1f EV"),Last.Lens.Mm,Last.Lens.FStop,Last.Lens.Bias);
+            if (ReviewCentre)
+                Caption+=FString::Printf(TEXT("      [ %s ]  %s"),PadHints ?
+                    (Detail ? TEXT("D-pad left") : TEXT("D-pad right")) : (Detail ? TEXT("Wheel down") : TEXT("Wheel up")),
+                    Detail ? TEXT("Full photo") : TEXT("Centre 2x"));
+            Caption+=FString::Printf(TEXT("      [ %s ]  %s"),PadHints ? TEXT("Y") : *Key(EKeys::I,Definition->LastHistogram),
+                ReviewMarked ? TEXT("Photo") : TEXT("Edges"));
+            Caption+=FString::Printf(TEXT("      [ %s ]  Back"),PadHints ? TEXT("B") : *PC->KeyLabel(EKeys::BackSpace));
+            float Width=0,Height=0;
+            HUD->GetTextSize(Caption,Width,Height,GEngine->GetMediumFont(),1.f);
+            const float K=FMath::Min(Scale,A/FMath::Max(1.f,Width));
+            HUD->DrawText(Caption,FLinearColor::White,L,T+B+(29*Scale-Height*K)*.5f,GEngine->GetMediumFont(),K);
             return;
         }
         auto Stroke=[&](float A,float B,float C,float D,float Alpha=1.f)
