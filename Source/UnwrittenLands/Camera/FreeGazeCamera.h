@@ -110,8 +110,14 @@ public:
 #if WITH_EDITOR
     FGazeToken ProbeToken;
     FGazeView ProbePreview;
+    double ProbeStrideBalance() const { return EyeMotion.Balance; }
     bool bProbeFixedShoulder = false;
+    bool bProbeDryStep = false;
 #endif
+    // Game thread only. Unshaken, world-space look during voluntary free look.
+    // For the fitted owner's local pose only. The character retains all
+    // gesture, joint-limit and networking decisions. Never drives locomotion.
+    bool ReadHeldObservation(const ACharacter& OwnerPawn, FRotator& WorldAim) const;
     bool ReadIntent(FGazeIntent& Out, struct FSceneViewProjectionData& Projection) const;
     // Optional O11 handoff for standard mono views. Query after camera cache update.
     // Matrices map absolute world metres to clip space. Keep stock coverage on false.
@@ -197,6 +203,8 @@ private:
     FRotator Orbit = FRotator::ZeroRotator;
     double Distance = 0., FramedShoulder = 22.;
     bool bHeld = false;
+    bool bHasObservation = false;
+    FRotator Observation = FRotator::ZeroRotator;
     bool bReset = true;
     bool bRelocated = false, bHorizontalFace = false;
     FreeGaze::FClearance Clearance;

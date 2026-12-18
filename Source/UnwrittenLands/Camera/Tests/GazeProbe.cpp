@@ -1,6 +1,8 @@
 #if WITH_EDITOR
 #include "../FreeGazeCamera.h"
 #include "../GazeProjection.h"
+#include "../../Horizon.h"
+#include "InputKeyEventArgs.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -35,15 +37,69 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
     Spec.SensorMm = 36.f;
     Spec.ExposureEV = 1.f;
     Spec.Kelvin = 5600.f;
-    if (Step==TEXT("restAhead"))
+    if (Step==TEXT("stepControl") || Step==TEXT("stepLive"))
+    {
+        const bool Control=FParse::Param(FCommandLine::Get(),TEXT("GazeStepControl"));
+        if (!FParse::Param(FCommandLine::Get(),TEXT("GazeCrossing")) ||
+            Pawn.GetWorld()->GetNetMode()!=NM_Standalone || Control!=(Step==TEXT("stepControl"))) return false;
+        Camera.bProbeDryStep=Control;
+        return true;
+    }
+    // Use the normal remapped key and release path. Input.-key flushes
+    // the other pressed keys and cannot represent a held Alt+W chord.
+    if (Step==TEXT("walkDown") || Step==TEXT("walkUp") ||
+        Step==TEXT("lookDown") || Step==TEXT("lookUp") ||
+        Step==TEXT("viewDown") || Step==TEXT("viewUp"))
+    {
+        auto* Controller=Cast<AHorizonController>(Pawn.GetController());
+        if (!Controller || !Controller->IsLocalController() || Controller->GetViewTarget()!=&Pawn ||
+            Pawn.GetWorld()->GetNetMode()!=NM_Standalone ||
+            !FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) ||
+            !FParse::Param(FCommandLine::Get(),TEXT("GazeHeldSwitch"))) return false;
+        const FKey Action=Step.StartsWith(TEXT("view")) ? EKeys::V :
+            (Step.StartsWith(TEXT("walk")) ? EKeys::W : EKeys::LeftAlt);
+        const bool Down=Step.EndsWith(TEXT("Down"));
+        if (Controller->IsInputKeyDown(Action)==Down) return false;
+        Controller->InputKey(FInputKeyEventArgs::CreateSimulated(Controller->BoundKey(Action),
+            Down ? IE_Pressed : IE_Released,Down ? 1.f : 0.f));
+        return true;
+    }
+    if (Step==TEXT("heldSwitch"))
     {
         FGazeIntent Look;
         FreeGaze::FViewPair Pair;
         if (Pawn.GetWorld()->GetNetMode()!=NM_Standalone ||
-            !FParse::Param(FCommandLine::Get(),TEXT("GazeRest")) ||
+            !FParse::Param(FCommandLine::Get(),TEXT("GazeHeldSwitch")) ||
+            !Camera.ReadFrusta(Look,Pair) || Pair.Cut || !Pair.Predicted.Frustum.Valid ||
+            Look.bEquipment || Look.Predicted.Rotation.ContainsNaN()) return false;
+        const double Offset=FRotator::NormalizeAxis(Look.Predicted.Rotation.Yaw-Pawn.GetControlRotation().Yaw);
+        const auto* Controller=Cast<APlayerController>(Pawn.GetController());
+        if (!Controller || !Controller->IsInputKeyDown(EKeys::W)) return false;
+        UE_LOG(LogTemp,Display,TEXT("GAZE_SWITCH_PREVIEW eye=%.5f yaw=%.5f alt=%d balance=%.5f"),
+            Look.EyeWeight,Offset,int32(Controller->IsInputKeyDown(EKeys::LeftAlt)),Camera.ProbeStrideBalance());
+        return true;
+    }
+    if (Step==TEXT("restAhead") || Step==TEXT("glanceAhead"))
+    {
+        FGazeIntent Look;
+        FreeGaze::FViewPair Pair;
+        if (Pawn.GetWorld()->GetNetMode()!=NM_Standalone ||
+            !FParse::Param(FCommandLine::Get(),Step==TEXT("restAhead") ? TEXT("GazeRest") : TEXT("GazeGlance")) ||
             !Camera.ReadFrusta(Look,Pair) || Pair.Cut || !Pair.Predicted.Frustum.Valid) return false;
         const auto& Next=Look.Predicted;
         const double Yaw=FRotator::NormalizeAxis(Next.Rotation.Yaw-Pawn.GetControlRotation().Yaw);
+        if (Step==TEXT("glanceAhead"))
+        {
+            FRotator Observation(1.,1.,1.);
+            const bool Held=Camera.ReadHeldObservation(Pawn,Observation);
+            const double Offset=Held ? FRotator::NormalizeAxis(Observation.Yaw-Pawn.GetControlRotation().Yaw) : 0.;
+            UE_LOG(LogTemp,Display,TEXT("GAZE_GLANCE_HELD valid=%d yaw=%.4f pitch=%.4f"),
+                int32(Held),Offset,Observation.Pitch);
+            if (!Held && !Observation.IsZero()) return false;
+            if (Held && (FMath::Abs(Offset)>82.01 || Observation.Roll!=0. || Observation.ContainsNaN())) return false;
+            UE_LOG(LogTemp,Display,TEXT("GAZE_GLANCE_AHEAD yaw=%.4f pitch=%.4f"),Yaw,Next.Rotation.Pitch);
+            return FMath::Abs(Yaw)<=82.01 && FMath::Abs(Next.Rotation.Pitch)<90.;
+        }
         UE_LOG(LogTemp,Display,TEXT("GAZE_REST_AHEAD yaw=%.4f z=%.4f roll=%.4f"),
             Yaw,Next.Location.Z-Pawn.GetActorLocation().Z,Next.Rotation.Roll);
         return FMath::Abs(Yaw)<82.01;

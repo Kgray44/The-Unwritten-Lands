@@ -312,13 +312,11 @@ bool UFreeGazeCamera::ProcessViewRotation(AActor* Target, float, FRotator& Rotat
     auto* PC = CameraOwner->GetOwningPlayerController();
     if (!PC->IsInputKeyDown(EKeys::LeftAlt)) return false;
     const bool InEye=Submitted ? bBaseFirst : Arm->TargetArmLength<=0.f;
-    if (InEye && (Blend.Weight()<1. || (Ride.Weight<=.5 &&
-        (!Expression.IsValid() || Expression->SeatedAmount()<=.5f)))) return false;
 
     // The device-specific delta already went through Enhanced Input and
     // Wayfinder. Only divert look while held, leaving the travel basis intact.
     bHeld = true;
-    Orbit.Yaw = InEye ? FMath::Clamp(Orbit.Yaw+Delta.Yaw,-82.,82.) :
+    Orbit.Yaw = InEye ? FreeGaze::HeldEntryYaw(Orbit.Yaw,Delta.Yaw) :
         FRotator::NormalizeAxis(Orbit.Yaw+Delta.Yaw);
     const double Pitch = FRotator::NormalizeAxis(Rotation.Pitch);
     const double Current = Pitch+Orbit.Pitch;
@@ -438,20 +436,31 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const double PriorEye = Blend.Weight(), PriorOptical = Raise.Weight();
     const bool Entering = First || Raised;
     const FRotator PreviousOrbit = Orbit;
-    const bool HoldEye=First && !Raised && bHeld && Sitting>.5 && PriorEye>=1.;
-    const bool Aligning = Entering && !HoldEye && !PreviousOrbit.IsZero();
+    const bool HoldEye=First && !Raised && bHeld;
+    const bool Aligning = (Entering ? !HoldEye : !bHeld) && !PreviousOrbit.IsZero();
     FRotator Aim = (Modal ? View.Rotation : PC->GetControlRotation()).GetNormalized();
+    const double TravelYaw=Aim.Yaw;
     Orbit.Pitch = FreeGaze::LimitOrbitPitch(Aim.Pitch,Orbit.Pitch);
-    const double EyeDt = Entering && !HoldEye ? FreeGaze::AlignLook(Orbit.Yaw,Orbit.Pitch,Blend,
-        Dt,SwitchSeconds,RecenterRate,Snap) : Dt;
+    // The camera changes perspective while Alt is down. Keep movement
+    // on the controller's basis until release, even in the middle of V.
+    const auto AdvanceLook = [&](FRotator& Look, const FreeGaze::FBlend& State, double Step)
+    {
+        if (!Entering)
+        {
+            if (!bHeld && !Look.IsZero())
+            {
+                Look.Yaw=Snap ? 0. : FreeGaze::ReturnAngle(Look.Yaw,Step,RecenterRate);
+                Look.Pitch=Snap ? 0. : FreeGaze::ReturnAngle(Look.Pitch,Step,RecenterRate);
+            }
+            return Step;
+        }
+        if (HoldEye) return FreeGaze::HeldEntry(Look.Yaw,State,Step,SwitchSeconds,RecenterRate,Snap);
+        return FreeGaze::AlignLook(Look.Yaw,Look.Pitch,State,Step,SwitchSeconds,RecenterRate,Snap);
+    };
+    const double EyeDt=AdvanceLook(Orbit,Blend,Dt);
     const double EyeWeight = Blend.Advance(Entering,EyeDt,SwitchSeconds,Snap);
     const double OpticalWeight = FreeGaze::AlignedOptics(Raise,Blend,Raised,Dt,SwitchSeconds,Snap,
         PriorEye,Orbit.Yaw,Orbit.Pitch);
-    if (!Entering && !bHeld)
-    {
-        Orbit.Yaw = Snap ? 0. : FreeGaze::ReturnAngle(Orbit.Yaw,Dt,RecenterRate);
-        Orbit.Pitch = Snap ? 0. : FreeGaze::ReturnAngle(Orbit.Pitch,Dt,RecenterRate);
-    }
     // Normalize the base first. A rapid reversal across both pitch limits
     // must not wrap the combined angle to the opposite side of the horizon.
     Aim.Pitch += Orbit.Pitch;
@@ -584,10 +593,23 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const FVector FacingBody = Pawn->GetActorForwardVector();
     const FVector BodyRight = Pawn->GetActorRightVector();
     const FVector Across = FRotator(0.,Aim.Yaw,0.).RotateVector(FVector::RightVector);
+    // Use the walking basis throughout the orbit. A shoulder turn can
+    // otherwise preload a false sidestep before V or during its reversal.
+    const FVector StrideRight=Orbit.Yaw!=0. ?
+        FRotator(0.,TravelYaw,0.).RotateVector(FVector::RightVector) : Across;
     FreeGaze::FStepContext Context{RunMotion,LateralSway,AccelerationMotion};
     Context.Seat=Sitting;
     Context.Advancing=Travel.SizeSquared2D()>1.e-6;
     Context.InWater=Gear && Gear->bWaterContact;
+    if (Gear && Gear->bHasSample)
+    {
+        const auto& Plant=Gear->LastFooting;
+        if (Plant.bHasEnvironment) Context.Foot={Plant.ServerSeconds,Plant.WaterDepthCm,Plant.bLeft};
+        else Context.Foot.Ready=true;
+#if WITH_EDITOR
+        if (bProbeDryStep) Context.Foot={};
+#endif
+    }
     if (Movement && Movement->IsMovingOnGround() && Speed>10.)
     {
         // Signed slope along actual travel, not the look direction. Reuse
@@ -596,7 +618,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         const FVector N = Floor.HitResult.ImpactNormal;
         if (Floor.IsWalkableFloor() && N.Z>.2)
             Context.Grade=-(Velocity.X*N.X+Velocity.Y*N.Y)/(Speed*N.Z);
-        Context.Strafe=FVector::DotProduct(Across,Velocity)/Speed;
+        Context.Strafe=FVector::DotProduct(StrideRight,Velocity)/Speed;
     }
     if (Aboard!=WasAboard) EyeMotion={};
     const double StepMotion = Snap || !Movement ? 0. :
@@ -606,7 +628,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const FVector Drift(EyeMotion.DriftX,EyeMotion.DriftY,0.);
     const double Paddle=Snap ? 0. : Ride.Stroke*LateralSway*1.6;
     const FVector WeightShift = BodyRight*(EyeMotion.Sway(LateralSway)+Paddle)+Drift+
-        Across*(EyeMotion.Balance*FreeGaze::FEyeMotion::Strength(LateralSway));
+        StrideRight*(EyeMotion.Balance*FreeGaze::FEyeMotion::Strength(LateralSway));
     const double Height = FMath::Clamp(double(Pawn->BaseEyeHeight),0.,
         FMath::Max(0.,double(Capsule->GetScaledCapsuleHalfHeight())-2.));
     const FVector Forward = FRotator(0.,Aim.Yaw,0.).Vector();
@@ -923,6 +945,12 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
 
     const FGazeView Before = Last;
     Last = {View.Location, View.Rotation, View.FOV, GFrameCounter, Length < Wanted-.01};
+    // Cache the player's aim, before breathing, footfall, landing and
+    // support tilt. Feeding rendered motion back into a pose would make
+    // the camera follow its own movement. Exclude the recenter animation.
+    bHasObservation=bHeld && !Modal && !Raised && OpticalWeight==0. &&
+        (EyeWeight==0. || EyeWeight==1.) && PairWeight==0. && !Orbit.IsNearlyZero();
+    if (bHasObservation) Observation=Aim;
     bReady = Raised && Orbit.IsZero() && !Last.bObstructed && OpticalWeight==1. && EyeWeight==1. && Exchange.Weight()==1.;
     Intent = {};
     Intent.Current = Intent.Predicted = Last;
@@ -946,8 +974,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         auto FutureEye = Blend;
         auto FutureOptics = Raise;
         FRotator PreviewOrbit = Orbit;
-        const double EyeHorizon = Entering && !HoldEye ? FreeGaze::AlignLook(PreviewOrbit.Yaw,PreviewOrbit.Pitch,
-            FutureEye,Horizon,SwitchSeconds,RecenterRate,Snap) : Horizon;
+        const double EyeHorizon=AdvanceLook(PreviewOrbit,FutureEye,Horizon);
         const double NextEye = FutureEye.Advance(Entering,EyeHorizon,SwitchSeconds,Snap);
         const double NextOptical = FreeGaze::AlignedOptics(FutureOptics,FutureEye,Raised,Horizon,
             SwitchSeconds,Snap,EyeWeight,PreviewOrbit.Yaw,PreviewOrbit.Pitch);
@@ -955,8 +982,15 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         {
             Intent.Predicted.Rotation.Pitch=View.Rotation.Pitch-Aim.Pitch+
                 FreeGaze::HeldPitch(Aim.Pitch,Intent.OrbitDegreesPerSecond.Y*Horizon);
-            const double Change=Intent.OrbitDegreesPerSecond.X*Horizon;
-            Intent.Predicted.Rotation.Yaw=Aim.Yaw-Orbit.Yaw+FMath::Clamp(Orbit.Yaw+Change,-82.,82.);
+            // Do not extend the automatic part of a wide return past the
+            // supported angle. The current, predicted and fitted views all
+            // use the same held direction once the eye limit is reached.
+            const double Correction=Orbit.Yaw-PreviousOrbit.Yaw;
+            const double Manual=Correction==0. ? Intent.OrbitDegreesPerSecond.X :
+                (Turn.Yaw-Correction)/double(Dt);
+            const double Future=FreeGaze::HeldEntryYaw(PreviewOrbit.Yaw,Manual*Horizon);
+            const double Change=FMath::Clamp(Future-Orbit.Yaw,-360.*Horizon,360.*Horizon);
+            Intent.Predicted.Rotation.Yaw=FRotator::NormalizeAxis(Aim.Yaw+Change);
         }
         if (Aligning)
         {
@@ -995,11 +1029,14 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
             const FVector Step = Last.Location-Before.Location;
             // An offset-only live update moves the lens once. It does
             // not imply sustained travel by the observer.
-            const bool Tracking = !Entering && EyeWeight==0. && PriorEye==0.;
+            // The shoulder follows immediately on the outward path. Use
+            // the same arc in the preview, including a mid-switch release.
+            const bool Tracking = !Entering;
             auto PreviewShoulder = ShoulderMotion;
             if (Tracking)
             {
-                PreviewShoulder.Advance(Intent.OrbitDegreesPerSecond.X*Horizon,Speed,Horizon,HorizontalRate,Snap);
+                const double TurnAhead=FRotator::NormalizeAxis(Intent.Predicted.Rotation.Yaw-Aim.Yaw);
+                PreviewShoulder.Advance(TurnAhead,Speed,Horizon,HorizontalRate,Snap);
 #if WITH_EDITOR
                 if (bProbeFixedShoulder) PreviewShoulder={};
 #endif
@@ -1036,6 +1073,20 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     bProjectionDirty = false;
     bReset = false;
     return false;
+}
+
+bool UFreeGazeCamera::ReadHeldObservation(const ACharacter& OwnerPawn, FRotator& WorldAim) const
+{
+    WorldAim=FRotator::ZeroRotator;
+    // Character evaluation may precede this frame's camera update. Accept
+    // at most the most recent committed frame, only while still held.
+    if (!IsInGameThread() || !bHasObservation || !bHeld || bReset || bProjectionDirty ||
+        Intent.bCut || GFrameCounter-Last.Frame>1 || Instrument.IsValid() ||
+        Walker.Get()!=&OwnerPawn || ActiveWalker()!=&OwnerPawn) return false;
+    const auto* LocalController=CameraOwner->GetOwningPlayerController();
+    if (!LocalController->IsInputKeyDown(EKeys::LeftAlt)) return false;
+    WorldAim=Observation;
+    return true;
 }
 
 bool UFreeGazeCamera::ReadIntent(FGazeIntent& Out, FSceneViewProjectionData& Projection) const

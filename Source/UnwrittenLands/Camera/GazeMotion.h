@@ -177,6 +177,53 @@ struct FGaitPose
     }
 };
 
+// Read one confirmed sole contact from the character's evaluated motion.
+// Pending material wetness outlasts a crossing and cannot time a step.
+struct FWaterPlant
+{
+    double Stamp=-1., Depth=0.;
+    bool Left=false;
+    // The gear is live but has not yet published a contact.
+    bool Ready=false;
+};
+
+struct FWadingSupport
+{
+    double Seen=-1., Load=0., Shift=0.;
+    bool AwaitingFirst=false;
+    void Advance(const FWaterPlant& Foot, double Dt, double Travel, bool Enabled)
+    {
+        // Ignore the stored footprint on entry, after cuts, and on clock
+        // rollback. An unsupported foot has no sample to replay.
+        const bool Known=std::isfinite(Foot.Stamp) && Foot.Stamp>=0.;
+        const bool Fresh=Known && (Seen>=0. || AwaitingFirst) && Foot.Stamp>Seen;
+        // Distinguish seeing the gear empty before a first wet step
+        // from starting the camera with a footprint already stored.
+        AwaitingFirst=Foot.Ready && !Known && Seen<0. && Enabled && Dt>=0. && Dt<=.5;
+        // Keep the highest observed stamp until an explicit camera reset.
+        // Short exposure gaps or late packets cannot re-arm an old plant.
+        if (!Known || Foot.Stamp<Seen || !(Travel>0.) || !std::isfinite(Foot.Depth)) Load=0.;
+        if (Known && Foot.Stamp>Seen) Seen=Foot.Stamp;
+        if (!Enabled || !(Dt>=0. && Dt<=.5))
+        {
+            Load=Shift=0.;
+            return;
+        }
+        if (Fresh && Travel>0. && std::isfinite(Foot.Depth))
+        {
+            // Start at the sole, saturate at the upper boot. Wet sand and
+            // an airborne foot do not produce a second swaying cycle.
+            const double Wet=std::clamp((Foot.Depth-1.)/19.,0.,1.);
+            Load=(Foot.Left ? -1. : 1.)*Travel*Wet*Wet*(3.-2.*Wet);
+        }
+        if (Load==0. && Shift==0.) return;
+        // Closed-form response to a decaying load. Shift stays continuous
+        // as the other foot accepts weight. No periodic component.
+        FShoulderMotion::FollowPair(Load,Shift,0.,6.,16.,Dt);
+        if (std::abs(Load)+std::abs(Shift)<.0001) Load=Shift=0.;
+    }
+};
+
 // All inputs come from the existing movement floor, fitted local pose and
 // boot contact. No presentation clock for gait, no additional scene queries.
 struct FStepContext
@@ -184,6 +231,7 @@ struct FStepContext
     double Run=-1., Sway=-1., Accel=-1.;
     double Grade=0., Strafe=0., Seat=0.;
     bool InWater=false, Advancing=false;
+    FWaterPlant Foot{};
 };
 
 inline double GaitStrength(double Speed,double Walk,double Run)
@@ -208,6 +256,7 @@ struct FEyeMotion
         }
     };
     FAxis X, Y;
+    FWadingSupport Wading;
     double DriftX = 0., DriftY = 0., Side = 0., Lift = 0., Neutral = 0.;
     // Start at the neutral crossing when an override or menu releases.
     double Breath = .19, Quiet = 0., Impact = 0., Age = 0., Descent = 0.;
@@ -226,7 +275,13 @@ struct FEyeMotion
     }
     double Sway(double Amount) const
     {
-        return Side*2.05*Strength(Amount);
+        // Spend only the lateral travel still available inside the fitted
+        // gait envelope. An extra plant must not push the collar closer.
+        const double Gait=Side*2.05;
+        if (Wading.Shift==0.) return Gait*Strength(Amount);
+        constexpr double Limit=2.05*1.45;
+        const double Room=std::clamp((Limit-std::abs(Gait))/1.4,0.,1.);
+        return (Gait+std::clamp(Wading.Shift*2.25,-1.4,1.4)*Room)*Strength(Amount);
     }
     double Nod(double ForwardDrift) const
     {
@@ -272,6 +327,7 @@ struct FEyeMotion
         Speed=std::clamp(Speed,0.,760.);
         const double Upright=1.-std::clamp(Input.Seat,0.,1.);
         const double Travel=Ground ? Upright*std::clamp((Speed-10.)/400.,0.,1.) : 0.;
+        Wading.Advance(Input.Foot,Dt,Travel,SwayAmount>0.);
         const double Stride=Strength(GaitStrength(Speed,Walk,Run));
         const double Fast=std::clamp((Speed-430.)/330.,0.,1.);
         const double Across=std::clamp(Input.Strafe,-1.,1.);
@@ -412,6 +468,13 @@ struct FBlend
     }
 };
 
+// Constrain the eye relative to the unchanged direction of travel.
+// Discard excess input at each limit so reversal is immediate.
+inline double GlanceYaw(double Offset, double Delta)
+{
+    return std::isfinite(Offset+Delta) ? std::clamp(Offset+Delta,-82.,82.) : 0.;
+}
+
 // Clamp the residual against the signed controller pitch, before their
 // sum can wrap at 180 degrees. Discard only the excess so immediately
 // reversing the mouse does not have to unwind a hidden offset first.
@@ -458,6 +521,31 @@ inline double AlignToEye(double& Yaw, double& Pitch, const FBlend& Eye, double D
     // finish while the automatic turn is still sweeping past the subject.
     const double Span=Eye.Inward ? 1.-Eye.Phase : 1.-std::min(Eye.Phase,Eye.Weight());
     return Dt*std::min(1.,Duration*Span/Remaining);
+}
+
+// Keep manual input on the camera throughout a held V switch. A shoulder
+// orbit may start beyond the eye limit. Do not teleport to the limit, push
+// farther out, or make the player unwind the discarded mouse movement.
+inline double HeldEntryYaw(double Offset, double Delta)
+{
+    if (!std::isfinite(Offset+Delta)) return 0.;
+    return std::clamp(Offset+Delta,std::min(-82.,Offset),std::max(82.,Offset));
+}
+
+// Retain the look direction where possible and only recover the excess.
+// A reversal can start close to the eye. Share the ordinary alignment
+// clock so the final inward sample cannot outrun the angular correction.
+inline double HeldEntry(double& Yaw, const FBlend& Eye, double Dt,
+                        double Duration, double Rate, bool Snap)
+{
+    const double Goal=GlanceYaw(Yaw,0.);
+    if (Yaw==Goal) return Dt;
+    double Extra=Yaw-Goal, Pitch=0.;
+    // Immediate free-look *release* does not request a cut while the
+    // button is still down. Immediate perspective changes still snap.
+    const double Step=AlignToEye(Extra,Pitch,Eye,Dt,Duration,Rate>0. ? Rate : 14.,Snap);
+    Yaw=Goal+Extra;
+    return Step;
 }
 
 // The photographic layer can never arrive before the body. A release and
