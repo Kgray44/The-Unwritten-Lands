@@ -1,0 +1,49 @@
+"""Read-only checks of the isolated native photo timing route, including quit during export."""
+import argparse
+from pathlib import Path
+import re
+from statistics import median
+from WayfinderAudit import audit, isolated, session
+from WayfinderWalkAudit import pixels
+
+
+def verify(source, profile):
+    rows = re.findall(r"WAYFINDER PHOTO bytes=(\d+) readMs=([\d.]+) decodeTextureMs=([\d.]+) matchMs=([\d.]+) totalMs=([\d.]+)$", source, re.M)
+    hashes = re.findall(r"WAYFINDER PHOTO hashMs=([\d.]+)$", source, re.M)
+    rapid = re.findall(r"WAYFINDER PHOTO cycles=3 elapsedMs=([\d.]+) quitAfterExport=1$", source, re.M)
+    if len(rows) != 7 or len(hashes) != 7 or len(rapid) != 1:
+        raise ValueError("Expected seven verified selections including three rapid returns.")
+    if re.findall(r"WAYFINDER PHOTO exportSaved=(\d+)", source) != ["1"]:
+        raise ValueError("Export did not complete on exit.")
+    folder = isolated(profile, "Saved/Screenshots/WindowsEditor")
+    originals = [isolated(profile, name) for name in sorted(folder.glob("ScreenShot*.png"))]
+    exports = [isolated(profile, name) for name in isolated(profile, folder / "Exports").iterdir()]
+    if len(originals) != 2 or len(exports) != 1 or exports[0].suffix != ".png":
+        raise ValueError("Missing, unexpected or partial export.")
+    sizes = [path.stat().st_size for path in originals]
+    if [int(row[0]) for row in rows] != [sizes[i] for i in (0, 0, 0, 1, 0, 1, 0)]:
+        raise ValueError("Measured input sizes disagree with selection order.")
+    if not re.fullmatch(re.escape(originals[0].stem) + r"-[0-9A-Fa-f]{8}\.png", exports[0].name):
+        raise ValueError("Wrong selected photograph on exit.")
+    pixels(originals[0], exports[0])
+    durations = [[float(v) for v in row[1:]] for row in rows]
+    for (read, decode, match, total), elapsed in zip(durations, hashes):
+        if abs(read + decode + match - total) > .003 or float(elapsed) > match + .001:
+            raise ValueError("Inconsistent timing breakdown.")
+    return float(rapid[0]), {name: (median(column), max(column)) for name, column in zip(
+        ("read", "decode and texture", "metadata including hash", "total", "hash"), [*zip(*durations), list(map(float, hashes))])}
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("log", type=Path)
+    cli.add_argument("profile", type=Path)
+    args = cli.parse_args()
+    audit(args.log, args.profile, "optics", "HorizonMode", True)
+    text = args.log.read_text(encoding="utf-8", errors="replace")
+    if "-wayfinderphototiming" not in session(text, args.profile, "HorizonMode", "UnrealEditor.exe"):
+        raise ValueError("Missing timing switch.")
+    elapsed, samples = verify(text, args.profile)
+    print(f"PASS 7 selections, three rapid cycles in {elapsed:.3f} ms, one intact export on exit")
+    for label, (middle, peak) in samples.items():
+        print(f"{label} median {middle:.3f} ms, maximum {peak:.3f} ms")

@@ -168,6 +168,29 @@ class FileTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "observation"):
                     audit.check_saved("", self.profile, route, "HorizonMode", {"-freegaze"})
 
+    def test_quit_during_export_requires_matching_bytes_and_no_partial(self):
+        from WayfinderPrintTiming import verify
+        folder = self.photos.with_name("WindowsEditor")
+        exports = folder / "Exports"
+        exports.mkdir(parents=True)
+        first, second = sorted(self.photos.glob("*.png"))
+        for source in (first, second):
+            (folder / source.name).write_bytes(source.read_bytes())
+        copy = exports / (first.stem + "-A9B8C7D6.png")
+        copy.write_bytes(first.read_bytes())
+        row = f"WAYFINDER PHOTO hashMs=0.125\nWAYFINDER PHOTO bytes={first.stat().st_size} readMs=1.0 decodeTextureMs=1.1 matchMs=0.2 totalMs=2.3\n"
+        trace = row * 7 + "WAYFINDER PHOTO cycles=3 elapsedMs=7.8 quitAfterExport=1\nWAYFINDER PHOTO exportSaved=1\n"
+        self.assertEqual(verify(trace, self.profile)[0], 7.8)
+        for bad in (trace[len(row):], trace.replace("exportSaved=1", "exportSaved=0"), trace.replace("0.125", "0.5")):
+            with self.assertRaises(ValueError):
+                verify(bad, self.profile)
+        copy.write_bytes(second.read_bytes())
+        with self.assertRaisesRegex(ValueError, "pixels"):
+            verify(trace, self.profile)
+        (exports / "pending.part").write_bytes(b"")
+        with self.assertRaisesRegex(ValueError, "partial"):
+            verify(trace, self.profile)
+
     def test_export_rejects_pixel_change_or_private_caption(self):
         from WayfinderWalkAudit import pixels
         original, changed = sorted(self.photos.glob("*.png"))
