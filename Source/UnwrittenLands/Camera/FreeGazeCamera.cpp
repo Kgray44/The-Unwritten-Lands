@@ -997,7 +997,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
                 if (bProbeFixedShoulder) PreviewShoulder={};
 #endif
             }
-            const bool Framing=PairWeight>0. || PriorPair>0. || PriorSeatDrop!=Ride.Drop;
+            const bool MovingPosture=PairWeight>0. || PriorPair>0. || PriorSeatDrop!=Ride.Drop;
             const FPosture OldPose{FMath::Max(76.*Rest,PriorSeatDrop),PriorPair,PriorCentre};
             FPosture NextPose{FMath::Max(76.*Rest,NextRide.Drop),PairWeight,PairCentre};
             if (PairWeight>0. || Together>0.)
@@ -1006,15 +1006,15 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
                 NextPose.Pair+=Response*(Together-PairWeight);
                 NextPose.Centre+=Response*(Companion*Together-PairCentre);
             }
-            const bool Turning=Tracking || Aligning || HoldEye || Framing;
+            const bool Turning=Tracking || Aligning || HoldEye || MovingPosture;
             const bool Changing = Turning || Exchanging || PreviousLensVector!=LensVector ||
                 PriorEye!=EyeWeight || PriorOptical!=OpticalWeight ||
                 NextEye!=EyeWeight || NextOptical!=OpticalWeight;
             const FVector Shift = Changing ? FreeGaze::ForecastShift(Step,
                 PathAt(PriorEye,PriorOptical,PreviousLensVector,Turning ? &Before.Rotation : nullptr,
-                    Tracking ? &PriorShoulder : nullptr,Framing ? &OldPose : nullptr),
+                    Tracking ? &PriorShoulder : nullptr,MovingPosture ? &OldPose : nullptr),
                 Target,PathAt(NextEye,NextOptical,FutureLensVector,Turning ? &Intent.Predicted.Rotation : nullptr,
-                    Tracking ? &PreviewShoulder : nullptr,Framing ? &NextPose : nullptr),
+                    Tracking ? &PreviewShoulder : nullptr,MovingPosture ? &NextPose : nullptr),
                 Horizon/Dt) : Step*(Horizon/Dt);
             Intent.Predicted.Location += Shift.GetClampedToMaxSize(180.);
         }
