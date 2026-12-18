@@ -86,6 +86,8 @@ def walk(world, pawn, wild):
             yield
 
     target = None
+    run = f"Wilds{int(time.time())}"
+    u.log("WILDS_CLIP prefix="+run)
 
     def shot(label):
         eye = mgr.get_camera_location()
@@ -97,7 +99,7 @@ def walk(world, pawn, wild):
             error = max(abs((getattr(angle,k)-getattr(rotation,k)+180.)%360.-180.) for k in ("pitch","yaw","roll"))
             if (eye-location).length()>3. or abs(requested-lens)>.2 or error>.25:
                 u.log_warning(f"WILDS_LENS displaced {label} requested={requested} degreesOff={error:.2f}")
-        send("Shot")
+        send(f"Shot filename={run}-{label}-{frame:04d}.png -nosuffix")
 
     def see(eye, aim, fov):
         nonlocal target
@@ -205,7 +207,7 @@ def walk(world, pawn, wild):
             yield from compare("gull")
     if record:
         u.AudioMixerLibrary.stop_recording_output(world,u.AudioRecordingExportType.WAV_FILE,
-                                                   "Wilds"+str(int(time.time())),"")
+                                                   run,"")
     yield from wait(12)
     assert all(sites), "one or more target habitats absent"
     u.log("WILDS_ROUTE PASS walk, diagnostics and camera stops. Inspect captures separately.")
