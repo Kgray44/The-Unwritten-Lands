@@ -47,7 +47,7 @@ def verify(text, header, rows, enabled, keys=False, stages=False, plants=False, 
         require(enabled)
         Windward.roles(text)
     else:
-        require(not re.search(Windward.WORLD, text, re.I))
+        require(not re.search(Windward.WORLD+"|GENESIS_CHANNEL_ROCK", text, re.I))
     cameras = ViewEvidence.verify(text, header, rows, True)
     matches = list(re.finditer(TAG+r"[^\r\n]*", text, re.I))
     require(len(matches) == (2 if enabled else 0))
@@ -105,18 +105,20 @@ def read_profile(stream, uid, enabled, keys_enabled=False, stages=False, plants=
     return header, rows
 
 
-def read(log, profile, enabled=True, *, keys=False, stages=False, plants=False, windward_v7=False):
+def read(log, profile, enabled=True, *, keys=False, stages=False, plants=False, windward_v7=False,
+         waterline=False):
     def stamp(path):
         stat = path.stat()
         return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
 
-    require(enabled or not windward_v7)
+    require((enabled or not windward_v7) and (not waterline or windward_v7))
     original = stamp(log), stamp(profile)
     require(original[0][2] <= 64 << 20 and original[1][2] <= 32 << 20)
     uid, scene = Pair.evidence(log, view_audit=True, wren=True, settled=True, reach="audit",
                                creek_lens=True, drift_probe=True, outlet_saved=True, windward_v7=windward_v7)
     require(scene["recipe"] == (7 if windward_v7 else 5) and scene["quality_groups"] == [2]*5)
     if windward_v7:
+        require(scene["outlet"]["rock_records"] == (3 if waterline else 0))
         jets = scene["post_capture_jet"]
         require(jets and all("foam_join" in jets[role] for role in ("host", "peer")))
     text = log.read_text(encoding="utf-8-sig", errors="replace")
@@ -131,6 +133,8 @@ def read(log, profile, enabled=True, *, keys=False, stages=False, plants=False, 
     result = verify(text, header, rows, enabled, keys, stages, plants, windward_v7=windward_v7)
     if windward_v7:
         result["windward"] = dict(recipe=7, builds_checked=scene["outlet"]["builds_checked"])
+        if waterline:
+            result["windward"]["rock_records"] = 3
     return result
 
 
@@ -140,14 +144,18 @@ if __name__ == "__main__":
     parser.add_argument("profile", type=Path)
     parser.add_argument("--windward-v7", action="store_true",
                         help="Require three v7 builds and both live Wren observer identities")
+    parser.add_argument("--waterline", action="store_true",
+                        help="Require the 086 fitted rock in each of the three v7 builds")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--views-only", action="store_true")
     mode.add_argument("--keys", action="store_true")
     mode.add_argument("--stages", action="store_true")
     mode.add_argument("--plants", action="store_true")
     args = parser.parse_args()
+    if args.waterline and not args.windward_v7:
+        parser.error("Waterline requires --windward-v7")
     if args.windward_v7 and args.views_only:
         parser.error("Windward v7 requires the perception observer")
     print(json.dumps(read(args.log, args.profile, not args.views_only,
                           keys=args.keys or args.stages or args.plants, stages=args.stages or args.plants,
-                          plants=args.plants, windward_v7=args.windward_v7), indent=2))
+                          plants=args.plants, windward_v7=args.windward_v7, waterline=args.waterline), indent=2))
