@@ -1,9 +1,24 @@
 """Log rejection fixtures. No photographs or renderer are simulated."""
 import unittest
-from CheckFieldFormats import readings
+from unittest.mock import patch
+import numpy as np
+from CheckFieldFormats import readings,compare
 
 
 class Formats(unittest.TestCase):
+    def test_margins_and_review(self):
+        pixels=np.linspace(.1,.7,720).reshape(240,3)
+        for bad in (None,1,3,5):
+            data=[pixels]*6
+            if bad is not None:
+                data[bad]=pixels[::-1] if bad==5 else pixels*.28
+            with patch("CheckFieldFormats.tiles",side_effect=data):
+                if bad is None:
+                    compare("full","quick","square","review",1014,550)
+                else:
+                    with self.assertRaises(AssertionError):
+                        compare("full","quick","square","review",1014,550)
+
     def test_receipts(self):
         def trace(i,w=1014,h=550):
             return f'Tracing Screenshot "ScreenShot{i:05d}" taken with size: {w} x {h}\n'

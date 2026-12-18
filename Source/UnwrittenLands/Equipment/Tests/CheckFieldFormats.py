@@ -7,6 +7,8 @@ import sys
 from AuditFieldWalk import digest,png_size
 from CheckFieldHistogram import stats
 from CheckFieldJournal import verify_record
+from CheckFieldReview import tiles
+import numpy as np
 
 TRACE=r'Tracing Screenshot "(ScreenShot\d+)" taken with size: (\d+) x (\d+)'
 
@@ -59,10 +61,31 @@ def readings(log):
             yield "quick",ordinary[0],w,h,None
 
 
+def compare(full,quick,square,review,width,height):
+    # Require a landscape test viewport and some usable texture on each
+    # side. The game is running, so compare patches, not identical pixels.
+    side=(width-height)//2
+    assert side>96
+    for left in (8,width-side+8):
+        region=(left,height*.22,side-16,height*.54)
+        scene=tiles(full,region)
+        outside=tiles(quick,region)
+        assert scene.mean()>.06
+        assert .69<outside.mean()/scene.mean()<1.31
+        assert np.abs(scene-outside).mean()<.075
+    extent=.72*height
+    offset=min(width/580.,max(.85,min(2.,height/800.)))*9.
+    native=tiles(square,(0,0,height,height))
+    shown=tiles(review,(round((width-extent)/2),round((height-extent)/2-offset),extent,extent))
+    assert np.abs(native-shown).mean()<.055
+    assert np.corrcoef(native.mean(axis=1),shown.mean(axis=1))[0,1]>.94
+
+
 def inspect(log,saved):
     folder=saved/"Screenshots"/"WindowsEditor"
     seen=set()
     photos=[]
+    other={}
     for kind,leaf,x,y,hist in readings(log):
         path=folder/(leaf+".png")
         assert not path.is_symlink() and path.resolve().parent==folder.resolve()
@@ -72,8 +95,11 @@ def inspect(log,saved):
         if hist:
             assert stats(path)==hist
             photos.append(path)
+        else:
+            other[kind]=path
         print(kind,path.name,x,y)
     assert len({digest(p) for p in photos})==5
+    compare(photos[-1],other["quick"],photos[2],other["review"],*png_size(photos[-1]))
     verify_record(log,saved,None,photos)
     print("PASS five format captures, full-size quick shot, same-frame pixel checks and metadata. Inspect the original finder and square review.")
 

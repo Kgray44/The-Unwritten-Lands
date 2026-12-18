@@ -122,7 +122,7 @@ def route(world,pc,pawn,kit):
         yield 1.3
         check(4,False)
         width,height=pc.get_viewport_size()
-        assert 512<=width and 360<=height and width*height<=1920*1080
+        assert width-height>=194 and 360<=height and width*height<=1920*1080
         u.log(f"FIELD_FRAMES source={width}x{height}")
         for n in range(1,6):
             modifier,button=("Gamepad_LeftShoulder","Gamepad_FaceButton_Top") if n==3 else ("LeftControl","Tab")
