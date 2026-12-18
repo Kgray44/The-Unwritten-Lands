@@ -35,11 +35,18 @@ def read(text, mode):
         raise ValueError("Not a 60 Hz simulation")
     if not re.fullmatch("2+3+4{65,}", "".join(str(int(r[0])) for r in rows)):
         raise ValueError("Incomplete dry or wet interval")
-    wet = [r for r in rows if r[0]==3]
-    dry = [r for r in rows if r[0]==4]
+    # The native shore event precedes the observation. The Wade script
+    # may advance stage after that same observation, one sample later.
+    cut = text[:text.index("GENESIS_RETURN nearby=")].count("GAZE_WATER ")
+    if not 0<cut<len(rows) or rows[cut-1][0]!=3 or rows[cut][0] not in (3,4):
+        raise ValueError("Missing samples around the native return")
+    if len(rows)<=cut+1 or rows[cut+1][0]!=4 or rows[cut-1][4]>=-120 or rows[cut][4]<10:
+        raise ValueError("Shore event did not straddle the deep and dry samples")
+    wet = [r for r in rows[:cut] if r[0]==3]
+    dry = rows[cut:]
     if (not re.fullmatch("1+0+1+", "".join(str(int(r[8])) for r in wet)) or
             min(r[4] for r in wet)>=-120 or wet[-1][2]-dry[0][2]<=200 or
-            any(r[8] for r in dry) or any(r[4]<10 or r[5]<=200 or abs(r[7]-90.)>.1 or r[9] for r in dry[-5:])):
+            any(r[8] for r in dry if r[0]==4) or any(r[4]<10 or r[5]<=200 or abs(r[7]-90.)>.1 or r[9] for r in dry[-5:])):
         raise ValueError("Incorrect perspective or shore restoration")
     if mode=="gaze":
         # Inputs are submitted after the displayed sample. Use the realized

@@ -40,6 +40,19 @@ class Water(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compare(runs)
 
+    def test_wade_stage_changes_on_next_tick(self):
+        text=sample("gaze")
+        late=text.replace("gaze 4 0.8333 5500 0 38 320 250 90 0 0",
+                          "gaze 3 0.8333 5500 0 38 70 0 90 1 1")
+        # Keep the first dry body view for the rest of this same frame.
+        self.assertNotEqual(text,late)
+        result=read(late,"gaze")
+        self.assertEqual(result[2]["shore_cut_cm"],0.)
+        self.assertEqual(result[2]["wet_samples"],40)
+        shifted=late.replace("GENESIS_RETURN nearby=1\n","")
+        with self.assertRaises(ValueError):
+            read("GENESIS_RETURN nearby=1\n"+shifted,"gaze")
+
     def test_reject_snap_and_lost_eye(self):
         snap=sample("stock").replace("stock","gaze")
         with self.assertRaisesRegex(ValueError,"blend"):
