@@ -214,6 +214,17 @@ int main()
     assert(!Marks.Apply(Full,6,6,Small,3,3,&Cancel) && Small[3]==73);
     Cancel.store(false);
     assert(Marks.Apply(Full,6,6,Small,3,3,&Cancel) && Small[3]==255);
+    // The no-peak shortcut must yield the same marks on an unclipped
+    // original and leave the reusable plain preview untouched.
+    uint8_t Dim[6*6*4]{},Plain[3*3*4]{},Checked[3*3*4]{},Skipped[3*3*4]{};
+    for (int I : {0,1,2}) Plain[4*5+I]=200;
+    assert(Histogram.ReadBGRA(Dim,sizeof Dim) && !Histogram.Saturated);
+    std::copy_n(Plain,sizeof Plain,Checked);
+    std::copy_n(Plain,sizeof Plain,Skipped);
+    assert(Marks.Apply(Dim,6,6,Checked,3,3) && Marks.Edges==1);
+    assert(Marks.Apply(Dim,6,6,Skipped,3,3,&Cancel,Histogram.Saturated!=0));
+    assert(!Marks.Highlights && Marks.Edges==1 && Plain[16]==0 && Skipped[16]==255);
+    assert(std::equal(Checked,Checked+sizeof Checked,Skipped));
     Optics Lens;
     assert(Lens.Valid() && std::abs(Lens.Degrees()-39.5977527)<1e-6);
     // Thin-lens infinity blur diameter for this starting focus distance.

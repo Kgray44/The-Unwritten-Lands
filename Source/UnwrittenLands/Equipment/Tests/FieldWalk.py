@@ -549,6 +549,11 @@ def route(world,pc,pawn,kit):
                 assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-fov)<.05
                 yield from evidence()
             yield from tap("MouseScrollUp")
+            if "-FieldMarks" in args:
+                for button in ("I","Gamepad_FaceButton_Top"):
+                    yield from tap(button)
+                    assert kit.has_field_preview() and kit.verified_prints==1
+                    yield from evidence()
             yield from tap("PageUp")
             assert not kit.has_field_preview() and gs.get_time_seconds(world)>live
             yield from tap("RightMouseButton")

@@ -610,12 +610,10 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         }
         if (ReviewTexture && (Routed(EKeys::I,D.LastHistogram) || Press(EKeys::Gamepad_FaceButton_Top)))
         {
-            const bool Marked=!ReviewMarked;
-            CloseReview();
-            OpenReview(Marked);
+            ToggleReviewMarks();
             return;
         }
-        if (ReviewCentre)
+        if (ReviewCentre && !ReviewMarked)
         {
             const bool In=Press(EKeys::MouseScrollUp) || Press(EKeys::Gamepad_DPad_Right);
             const bool Out=Press(EKeys::MouseScrollDown) || Press(EKeys::Gamepad_DPad_Left);
@@ -805,7 +803,7 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             if (!ReviewTexture) { Text(TEXT("Opening photograph"),Pad,Pad); return; }
             const auto& Last=LatestPrint.GetValue();
             const float Fit=FMath::Min(.82f*W/Last.Pixels.X,.72f*H/Last.Pixels.Y);
-            const bool bShowCentre=InspectCentre && ReviewCentre!=nullptr;
+            const bool bShowCentre=!ReviewMarked && InspectCentre && ReviewCentre!=nullptr;
             const int32 CW=bShowCentre ? ReviewCentre->GetSizeX() : 1,CH=bShowCentre ? ReviewCentre->GetSizeY() : 1;
             // Integer bounds and nearest sampling keep each original pixel a 2 by 2 square.
             const int32 Columns=FMath::Min(CW,FMath::Max(1,FMath::FloorToInt(W*.41f)));
@@ -833,17 +831,17 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
                     float(Columns)/CW,float(Lines)/CH,FLinearColor::White,BLEND_Opaque);
             }
             else
-                HUD->DrawTexture(ReviewTexture,L,T,A,B,0,0,1,1,FLinearColor::White,BLEND_Opaque);
+                HUD->DrawTexture(ReviewMarked ? ReviewEdges.Get() : ReviewTexture.Get(),L,T,A,B,0,0,1,1,FLinearColor::White,BLEND_Opaque);
             FString Caption=ReviewMarked ? FString(TEXT("Cyan   Strong edges     /     Red   Channel at max")) :
                 Last.ManualLight.IsSet() ? FString::Printf(TEXT("%.0f mm    f/%.1f    %s"),Last.Lens.Mm,
                     Last.Lens.FStop,*FFieldPrint::LightLabel(*Last.ManualLight,Last.Lens.Bias)) :
                 FString::Printf(TEXT("%.0f mm    f/%.1f    %+.1f EV"),Last.Lens.Mm,Last.Lens.FStop,Last.Lens.Bias);
-            if (ReviewCentre)
+            if (ReviewCentre && !ReviewMarked)
                 Caption+=FString::Printf(TEXT("      [ %s ]  %s"),PadHints ?
                     (bShowCentre ? TEXT("D-pad left") : TEXT("D-pad right")) : (bShowCentre ? TEXT("Wheel down") : TEXT("Wheel up")),
                     bShowCentre ? TEXT("Full photo") : LatestBracket.IsSet() ? TEXT("Subject 2x") : TEXT("Centre 2x"));
             Caption+=FString::Printf(TEXT("      [ %s ]  %s"),PadHints ? TEXT("Y") : *Key(EKeys::I,Definition->LastHistogram),
-                ReviewMarked ? TEXT("Photo") : TEXT("Edges"));
+                ReviewMarked ? (InspectCentre ? TEXT("Detail") : TEXT("Photo")) : TEXT("Edges"));
             Caption+=FString::Printf(TEXT("      [ %s ]  Back"),PadHints ? TEXT("B") : *Key(EKeys::PageUp,Definition->ReviewLast));
             float Width=0,Height=0;
             HUD->GetTextSize(Caption,Width,Height,GEngine->GetMediumFont(),1.f);

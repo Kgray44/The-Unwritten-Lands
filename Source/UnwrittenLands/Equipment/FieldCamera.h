@@ -233,7 +233,12 @@ private:
     // A small, unfiltered crop from the same verified decode as the preview.
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> ReviewCentre;
     bool InspectCentre=false;
-    void OpenReview(bool Marked=false);
+    // Same verified snapshot while Page Up remains open. Upload the
+    // derived preview only on first use, and release it on close.
+    TArray64<uint8> ReviewAid;
+    UPROPERTY(Transient) TObjectPtr<class UTexture2D> ReviewEdges;
+    void OpenReview();
+    void ToggleReviewMarks();
     bool ReviewMarked=false;
     void CloseReview();
     TSharedPtr<std::atomic<bool>,ESPMode::ThreadSafe> ReviewCancel;

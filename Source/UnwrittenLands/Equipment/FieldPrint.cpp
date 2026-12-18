@@ -39,7 +39,8 @@ struct FPreview
     FIntPoint OriginalSize=FIntPoint::ZeroValue;
     int32 Edge=640;
     bool IncludeCentre=true;
-    bool Marked=false;
+    bool ScanHighlights=true;
+    TArray64<uint8> Aid;
     FieldKit::ReviewMarks Marks;
 };
 
@@ -102,7 +103,7 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit
         if (Preview->RawData.Num()!=int64(W)*H*4 || (Cancel && Cancel->load())) return false;
         // Keep at most 576 KiB of original pixels. This is review only.
         // No new readback, full-size texture, second decode or file.
-        if (Preview->IncludeCentre && !Preview->Marked)
+        if (Preview->IncludeCentre)
         {
             const int32 CW=FMath::Min(Size.X,512),CH=FMath::Min(Size.Y,288);
             const int32 Left=FieldKit::SubjectRay::DetailStart(Size.X,CW,Size.X,Preview->Bracket.X);
@@ -113,9 +114,13 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit
             for (int32 Y=0; Y<CH; ++Y)
                 FMemory::Memcpy(Preview->Centre.GetData()+Y*CW*4,
                     Image.RawData.GetData()+((Top+Y)*Size.X+Left)*4,CW*4);
+            // Keep the plain preview pristine. Build marks from the same
+            // decoded pixels. Album and wall previews never take this path.
+            if (Cancel && Cancel->load()) return false;
+            Preview->Aid=Preview->RawData;
+            if (!Preview->Marks.Apply(Image.RawData.GetData(),Size.X,Size.Y,
+                Preview->Aid.GetData(),W,H,Cancel,Preview->ScanHighlights)) return false;
         }
-        if (Preview->Marked && !Preview->Marks.Apply(Image.RawData.GetData(),Size.X,Size.Y,
-            Preview->RawData.GetData(),W,H,Cancel)) return false;
     }
     return true;
 }
@@ -707,6 +712,8 @@ void UFieldCamera::CloseReview()
     ReviewCancel.Reset();
     ReviewWanted=false;
     ReviewMarked=false;
+    ReviewAid.Empty();
+    ReviewEdges=nullptr;
     ReviewTexture=nullptr;
     ReviewCentre=nullptr;
     InspectCentre=false;
@@ -721,7 +728,7 @@ void UFieldCamera::CloseReview()
 void UFieldCamera::TestReviewCancellation()
 {
     if (!Looking() || Action.State!=FieldKit::Phase::Viewing || ReviewLoading || ReviewWanted) return;
-    OpenReview(true);
+    OpenReview();
     // Cancel on the same game-thread stack. Completion cannot publish
     // before this point, even if the worker has already finished.
     if (ReviewLoading && ReviewWanted)
@@ -732,7 +739,29 @@ void UFieldCamera::TestReviewCancellation()
 }
 #endif
 
-void UFieldCamera::OpenReview(bool Marked)
+void UFieldCamera::ToggleReviewMarks()
+{
+    if (!ReviewWanted || !ReviewTexture || ReviewLoading) return;
+    if (!ReviewEdges)
+    {
+        const int32 W=ReviewTexture->GetSizeX(), H=ReviewTexture->GetSizeY();
+        if (W<=0 || H<=0 || ReviewAid.Num()!=int64(W)*H*4) return;
+        ReviewEdges=UTexture2D::CreateTransient(W,H,PF_B8G8R8A8,NAME_None,ReviewAid);
+        if (!ReviewEdges) return;
+        ReviewAid.Empty();
+        ReviewEdges->NeverStream=true;
+        ReviewEdges->SRGB=true;
+        ReviewEdges->UpdateResource();
+    }
+    ReviewMarked=!ReviewMarked;
+#if WITH_EDITOR
+    if (FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
+        UE_LOG(LogTemp,Display,TEXT("FIELD_AID selected=%d detail=%d id=%u"),
+            int(ReviewMarked),int(!ReviewMarked && InspectCentre),ReviewGeneration);
+#endif
+}
+
+void UFieldCamera::OpenReview()
 {
     if (ReviewLoading || Verifying || PendingId) { Notice(TEXT("Photograph busy")); return; }
     if (!LatestPrint.IsSet() || LatestPrint->Filename!=FPaths::GetCleanFilename(LatestPrint->Filename) ||
@@ -750,15 +779,17 @@ void UFieldCamera::OpenReview(bool Marked)
     ReviewDeadline=FPlatformTime::Seconds()+4.;
     MessageUntil=0.;
     const FVector2D Bracket=LatestBracket.IsSet() ? LatestBracket.GetValue() : FVector2D::ZeroVector;
-    Async(EAsyncExecution::ThreadPool,[Self,Id,Path,Cancel,Marked,Bracket,Size=LatestPrint->Pixels,Expected=LatestPrint->ImageHash]{
+    const auto& Meter=LatestPrint->Histogram;
+    const bool ScanHighlights=int64(Meter.Pixels)!=int64(LatestPrint->Pixels.X)*LatestPrint->Pixels.Y || Meter.Saturated!=0;
+    Async(EAsyncExecution::ThreadPool,[Self,Id,Path,Cancel,ScanHighlights,Bracket,Size=LatestPrint->Pixels,Expected=LatestPrint->ImageHash]{
         double ReadAt=0.;
         FBlake3Hash Hash{};
         FieldKit::PrintHistogram Stats;
         FieldPrint::FPreview Small;
-        Small.Marked=Marked;
+        Small.ScanHighlights=ScanHighlights;
         Small.Bracket=Bracket;
         const bool Valid=FieldPrint::Verify(Path,Size,Hash,Stats,ReadAt,&Small,&Expected,&Cancel.Get());
-        AsyncTask(ENamedThreads::GameThread,[Self,Id,Expected,Valid,Small=MoveTemp(Small)]{
+        AsyncTask(ENamedThreads::GameThread,[Self,Id,Expected,Valid,Small=MoveTemp(Small)]() mutable {
             auto* Kit=Self.Get();
             if (!Kit) return;
             Kit->ReviewLoading=false;
@@ -798,7 +829,7 @@ void UFieldCamera::OpenReview(bool Marked)
                     CentreTexture->UpdateResource();
                 }
             }
-            Kit->ReviewMarked=Small.Marked;
+            Kit->ReviewAid=MoveTemp(Small.Aid);
             Kit->ReviewTexture->NeverStream=true;
             Kit->ReviewTexture->SRGB=true;
             Kit->ReviewTexture->UpdateResource();
@@ -806,10 +837,10 @@ void UFieldCamera::OpenReview(bool Marked)
             if (FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
             {
                 UE_LOG(LogTemp,Display,TEXT("FIELD_REVIEW verified=%dx%d"),Small.SizeX,Small.SizeY);
-                if (Kit->LatestBracket.IsSet() && !Small.Marked)
+                if (Kit->LatestBracket.IsSet())
                     UE_LOG(LogTemp,Display,TEXT("FIELD_DETAIL subject x=%d y=%d"),Small.DetailOrigin.X,Small.DetailOrigin.Y);
-                if (Small.Marked)
-                    UE_LOG(LogTemp,Display,TEXT("FIELD_MARKS edges=%u highlights=%u"),Small.Marks.Edges,Small.Marks.Highlights);
+                UE_LOG(LogTemp,Display,TEXT("FIELD_AID prepared=%lld id=%u"),Kit->ReviewAid.Num(),Id);
+                UE_LOG(LogTemp,Display,TEXT("FIELD_MARKS edges=%u highlights=%u"),Small.Marks.Edges,Small.Marks.Highlights);
             }
 #endif
         });

@@ -84,6 +84,19 @@ class TestDetails(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 run.compare(levels)
 
+    def test_review_switches(self):
+        for detail in (0,1):
+            session=("640x347\nFIELD_AID prepared=888320 id=7\n"
+                     "FIELD_AID selected=1 detail=0 id=7\n"
+                     f"FIELD_AID selected=0 detail={detail} id=7\n")
+            self.assertEqual(len(review.switches(session,detail)),3)
+            for old,new in [("888320","888321"),("id=7","id=8"),("selected=0","selected=1"),
+                            ("selected=1","FIELD_REVIEW closed\nselected=1")]:
+                with self.assertRaises(AssertionError):
+                    review.switches(session.replace(old,new,1),detail)
+            with self.assertRaises(AssertionError):
+                review.switches(session,not detail)
+
     def test_review(self):
         folder = Path.cwd()
         photos = [(folder/f"ScreenShot{i:05d}.png",None,None) for i in range(8)]

@@ -20,6 +20,20 @@ def tiles(file, area):
                      for l,r in zip(cols,cols[1:])])
 
 
+def switches(segment,detail):
+    # A single open review must keep one snapshot across both toggles.
+    size=re.match(r"(\d+)x(\d+)",segment)
+    assert size and segment.count("FIELD_AID prepared=")==1
+    w,h=map(int,size.groups())
+    assert 0<w<=640 and 0<h<=640
+    total,token=re.search(r"FIELD_AID prepared=(\d+) id=(\d+)",segment).groups()
+    assert int(total)==w*h*4
+    states=re.findall(r"FIELD_AID selected=(\d) detail=(\d) id=(\d+)",segment)
+    assert states==[("1","0",token),("0",str(int(detail)),token)]
+    assert "FIELD_REVIEW verified=" not in segment and "FIELD_REVIEW closed" not in segment
+    return segment.split("FIELD_AID selected=")
+
+
 def verify(text,folder):
     prints = evidence(text,folder)
     assert "FIELD_SURVEY PASS" in text and len(prints)==8
@@ -29,7 +43,9 @@ def verify(text,folder):
 def verify_preview(text,folder,files,original):
     assert original in files
     segment = text.split("FIELD_REVIEW verified=",1)[1].split("FIELD_REVIEW closed",1)[0]
-    name, = re.findall(r'Tracing Screenshot "(ScreenShot\d+)" taken with size:',segment)
+    cached="-FieldMarks" in text and "FIELD_AID prepared=" in text
+    current=switches(segment,False) if cached else [segment]
+    name, = re.findall(r'Tracing Screenshot "(ScreenShot\d+)" taken with size:',current[0])
     observed = folder/(name+".png")
     assert observed not in files and not observed.is_symlink()
     assert observed.stat().st_size<=32*1024**2 and observed.resolve().parent==folder.resolve()
@@ -46,7 +62,7 @@ def verify_preview(text,folder,files,original):
     print("PASS composition of the verified local photograph in the finder")
     if "-FieldMarks" not in text:
         return
-    views = text.split("FIELD_REVIEW verified=")[1:4]
+    views = current if cached else text.split("FIELD_REVIEW verified=")[1:4]
     assert len(views)==3
     def crop(view):
         part = view.split("FIELD_REVIEW closed",1)[0]
@@ -61,7 +77,7 @@ def verify_preview(text,folder,files,original):
     assert np.abs(plain-restored).mean()<1.
     w,h = map(int,views[1].splitlines()[0].split("x"))
     assert 0<w<=640 and 0<h<=640
-    row, = re.findall(r"FIELD_MARKS edges=(\d+) highlights=(\d+)",text)
+    row, = re.findall(r"FIELD_MARKS edges=(\d+) highlights=(\d+)",segment if cached else text)
     edges,highlights = map(int,row)
     with Image.open(original) as im:
         yy,xx = np.where(np.asarray(im.convert("RGB")).max(axis=2)==255)
