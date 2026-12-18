@@ -1,0 +1,23 @@
+{
+  "width_mm": 1280,
+  "size_px": 1024,
+  "seeds": {
+    "Shingle": 247901
+  },
+  "source_sha256": "f4fc656990c638eb583ae6f3323e98625784d627a67d068fd22608d1158125ea",
+  "numpy": "2.4.4",
+  "files": {
+    "T_Shingle_Base.tga": {
+      "sha256": "a7b626a185c19f02e93ab6ad38554a99cff9d614b8571f6cf1a0d76d5df14d5f",
+      "bytes": 3145746
+    },
+    "T_Shingle_Normal.tga": {
+      "sha256": "926465e60906945ac02d1a3139645fc43fbacb4a137ceeb6f8c9be6f5277aac8",
+      "bytes": 3145746
+    },
+    "T_Shingle_ORH.tga": {
+      "sha256": "f3f2ea16edc5c22d613cbec946d28cd9a059c12d8003ad4211680148df7ec2dd",
+      "bytes": 3145746
+    }
+  }
+}

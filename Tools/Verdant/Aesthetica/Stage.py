@@ -13,8 +13,8 @@ OUTPUT = ROOT / "Tests/Verdant/Aesthetica/Generated"
 ASSETS = Path("Content/UnwrittenLands/Environment")
 
 
-def stage(source, job):
-    if not job.isalnum() or job == "F1":
+def stage(source, job, bars=False):
+    if not job.isalnum() or job in ("F1", "F2"):
         raise ValueError("Use a new alphanumeric job")
     project = OUTPUT / job
     copies = []
@@ -27,12 +27,13 @@ def stage(source, job):
             if "oid sha256:"+sha256(path.read_bytes()).hexdigest() not in pointer.splitlines():
                 raise ValueError("Unreviewed binary or LFS pointer " + str(rel))
             copies.append((path, project/rel))
-    manifest = json.loads(Path(__file__).with_name("F1.json").read_text())
-    for name, data in manifest["files"].items():
-        path = OUTPUT / "F1" / name
-        if path.parent != OUTPUT/"F1" or sha256(path.read_bytes()).hexdigest() != data["sha256"]:
-            raise ValueError("Unknown texture " + name)
-        copies.append((path, project/path.relative_to(ROOT)))
+    for edition in (("F1", "F2") if bars else ("F1",)):
+        manifest = json.loads(Path(__file__).with_name(edition+".json").read_text())
+        for name, data in manifest["files"].items():
+            path = OUTPUT / edition / name
+            if path.parent != OUTPUT/edition or sha256(path.read_bytes()).hexdigest() != data["sha256"]:
+                raise ValueError("Unknown texture " + name)
+            copies.append((path, project/path.relative_to(ROOT)))
     project.mkdir(exist_ok=False)
     for src, dst in copies:
         dst.parent.mkdir(exist_ok=True, parents=True)
@@ -54,5 +55,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("source", type=Path, help="Read-only source project with resolved Windward materials")
     p.add_argument("job")
+    p.add_argument("--bars", action="store_true")
     args = p.parse_args()
-    stage(args.source, args.job)
+    stage(args.source, args.job, args.bars)

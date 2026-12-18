@@ -19,6 +19,7 @@ from Tools.StoneDetail import STONE
 from Tools.Verdant.Aesthetica import Bake, Surfaces
 
 F1 = json.loads(Path(Bake.__file__).with_name("F1.json").read_text())
+F2 = json.loads(Path(Bake.__file__).with_name("F2.json").read_text())
 SOURCE = {"Gneiss": STONE, "Duff": contact(reconstruct("StreamDeposits"), "M_StreamDeposits")}
 
 
@@ -48,13 +49,17 @@ class SurfaceTests(unittest.TestCase):
         self.assertEqual(digest, F1["source_sha256"])
         self.assertEqual(F1["width_mm"], Surfaces.PARAMS["TileCm"]*10)
         self.assertEqual(F1["seeds"], Bake.SEEDS)
-        for kind in Bake.SEEDS:
+        bars = Path(Bake.__file__).with_name("Shingle.py").read_bytes()
+        self.assertEqual(hashlib.sha256(bars.replace(b"\r", b"")).hexdigest(), F2["source_sha256"])
+        self.assertEqual(F2["width_mm"], Surfaces.BAR_PARAMS["ShingleCm"]*10)
+        for kind in Bake.SEEDS | F2["seeds"]:
+            edition, manifest = ("F2", F2) if kind == "Shingle" else ("F1", F1)
             arrays = {}
             for channel in Surfaces.CHANNELS:
                 name = f"T_{kind}_{channel}.tga"
-                binary = (Bake.DEST / "F1" / name).read_bytes()
-                self.assertEqual(hashlib.sha256(binary).hexdigest(), F1["files"][name]["sha256"])
-                self.assertEqual(len(binary), F1["files"][name]["bytes"])
+                binary = (Bake.DEST / edition / name).read_bytes()
+                self.assertEqual(hashlib.sha256(binary).hexdigest(), manifest["files"][name]["sha256"])
+                self.assertEqual(len(binary), manifest["files"][name]["bytes"])
                 self.assertEqual(binary[:18], Bake.tga(np.zeros((1024, 1024, 3), np.uint8))[:18])
                 field = np.frombuffer(binary, np.uint8, offset=18).reshape(1024, 1024, 3)
                 arrays[channel] = field[..., ::-1].astype(np.float32)/255
@@ -79,6 +84,17 @@ class SurfaceTests(unittest.TestCase):
             print(kind, "roughness, AO, height mm (p05/50/95)",
                   np.round([np.percentile(v, [5, 50, 95]) for v in (rough, ao, 32*height-16)], 3))
 
+    def test_bank(self):
+        floor = Surfaces.derive("Duff", SOURCE["Duff"])
+        shingle = Surfaces.with_shingle(floor)
+        self.assertEqual(shingle.replace(Surfaces.SHINGLE, ""), floor)
+        self.assertLess(shingle.index("float2 vbDX"), shingle.index("if (vbZone"))
+        self.assertLess(shingle.index("float vbWet"), shingle.index("float2 printDelta"))
+        self.assertIn("max(gravel,vbShore)", shingle)
+        self.assertIn("max(max(soak*gravel,damp),absorption)", shingle)
+        with self.assertRaises(ValueError):
+            Surfaces.with_shingle(shingle)
+
     def test_wrapped_height_normal(self):
         tile = Bake.Tile(9, 64)
         h = 4*np.sin(2*np.pi*tile.v)
@@ -88,13 +104,18 @@ class SurfaceTests(unittest.TestCase):
 
 
 def compile_body(dxc, kind, original, candidate):
-    code = Surfaces.derive(kind, original) if candidate else original
+    if kind == "Shingle":
+        code = Surfaces.with_shingle(Surfaces.derive("Duff", original))
+    else:
+        code = Surfaces.derive(kind, original) if candidate else original
     head = HEADER.split("void main")[0]
     head += "cbuffer Extra { float TileCm, SurfaceMix, ReliefGain, Roughness, Variation;\n"
     head += "float LichenCover, ContactDirt, StoneRelief, VeinWidth; float3 Tint, Palette;\n"
+    head += "float " + ",".join(Surfaces.BAR_PARAMS) + ";\n"
     head += "float SoilPrintCount; float4 " + ",".join(PINS[1:]) + "; };\n"
-    for channel in Surfaces.CHANNELS:
-        head += f"Texture2D Va{channel}Map; SamplerState Va{channel}MapSampler;\n"
+    for prefix in ("Va", "Vb"):
+        for channel in Surfaces.CHANNELS:
+            head += f"Texture2D {prefix}{channel}Map; SamplerState {prefix}{channel}MapSampler;\n"
     head += """
 #define Texture2DSample(T,S,Q) T.Sample(S,Q)
 float4 UnpackNormalMap(float4 t) {
@@ -116,10 +137,10 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
         subprocess.run([dxc, "-T", "ps_6_0", "-O3", "-E", "main", str(src),
                         "-Fc", str(asm), "-Fo", str(src.with_suffix(".dxil"))], check=True)
         output = asm.read_text()
-        samples = len(re.findall(r"call .*@dx\.op\.sample\.", output))
+        samples = len(re.findall(r"call .*@dx\.op\.sample(?:Grad)?\.", output))
         print(kind, "candidate" if candidate else "baseline", "sample calls", samples,
               "DXIL bytes", src.with_suffix(".dxil").stat().st_size)
-        if samples != ({"Gneiss": 9, "Duff": 3}[kind] if candidate else 0):
+        if samples != ({"Gneiss": 9, "Duff": 3, "Shingle": 6}[kind] if candidate else 0):
             raise ValueError("Unexpected sample count")
 
 
@@ -131,4 +152,5 @@ if __name__ == "__main__":
         for k, s in SOURCE.items():
             for upgraded in (False, True):
                 compile_body(args.dxc, k, s, upgraded)
+        compile_body(args.dxc, "Shingle", SOURCE["Duff"], True)
     unittest.main(argv=[sys.argv[0]], verbosity=2)

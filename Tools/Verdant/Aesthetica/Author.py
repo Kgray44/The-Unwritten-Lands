@@ -8,11 +8,11 @@ import sys
 import unreal as ue
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from Surfaces import CHANNELS, ORIGINALS, PARAMS, derive
+from Surfaces import BAR_PARAMS, CHANNELS, ORIGINALS, PARAMS, derive, with_shingle
 
 PROJECT = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir())).resolve()
 STAGE = Path(__file__).resolve().parents[3] / "Tests/Verdant/Aesthetica/Generated"
-OUTPUT = "/Game/UnwrittenLands/Verdant/Aesthetica/F1"
+OUTPUT = "/Game/UnwrittenLands/Verdant/Aesthetica/"
 SOURCE = "/Game/UnwrittenLands/Environment/"
 MEL = ue.MaterialEditingLibrary
 ASSETS = ue.EditorAssetLibrary
@@ -32,22 +32,23 @@ def require(value, label):
     return value
 
 
-def available(name):
+def available(folder, name):
     require(not SIGNAL.exists(), "Yield to player")
-    require(not ASSETS.does_asset_exist(OUTPUT+"/"+name), "Preserve " + name)
+    require(not ASSETS.does_asset_exist(folder+"/"+name), "Preserve " + name)
 
 
-def texture(kind, channel):
+def texture(kind, channel, edition):
+    folder = OUTPUT + edition
     name = "T_" + kind + "_" + channel
-    available(name)
-    path = PROJECT / "Tests/Verdant/Aesthetica/Generated/F1" / (name+".tga")
+    available(folder, name)
+    path = PROJECT / "Tests/Verdant/Aesthetica/Generated" / edition / (name+".tga")
     task = ue.AssetImportTask()
-    for key, value in dict(filename=path.as_posix(), destination_path=OUTPUT,
+    for key, value in dict(filename=path.as_posix(), destination_path=folder,
                            replace_existing=False, automated=True, save=False).items():
         task.set_editor_property(key, value)
     TOOLS.import_asset_tasks([task])
     tex, = task.get_objects()
-    require(isinstance(tex, ue.Texture2D) and tex.get_path_name() == OUTPUT+"/"+name+"."+name, name)
+    require(isinstance(tex, ue.Texture2D) and tex.get_path_name() == folder+"/"+name+"."+name, name)
     params = {"compression_settings": PROFILES[channel][0], "srgb": channel == "Base",
               "never_stream": False, "virtual_texture_streaming": False, "flip_green_channel": False,
               "address_x": ue.TextureAddress.TA_WRAP, "address_y": ue.TextureAddress.TA_WRAP}
@@ -77,11 +78,13 @@ def report(material):
     ue.log("VA_STATS %s %s" % (material.get_name(), {k: stats.get_editor_property(k) for k in keys}))
 
 
-def surface(kind, src, parent, code):
-    maps = {channel: texture(kind, channel) for channel in CHANNELS}
+def surface(kind, src, parent, code, primary=None):
+    edition = "F2" if primary else "F1"
+    folder = OUTPUT + edition
+    maps = {channel: texture(kind, channel, edition) for channel in CHANNELS}
     name = "M_" + kind
-    available(name)
-    material = TOOLS.duplicate_asset(name, OUTPUT, src)
+    available(folder, name)
+    material = TOOLS.duplicate_asset(name, folder, src)
     require(material and material != src, "Duplicate " + name)
     node = graph(material)
     require(node != graph(src), "Shared node")
@@ -93,10 +96,12 @@ def surface(kind, src, parent, code):
         MEL.add_custom_input(node, key)
         require(MEL.connect_material_expressions(param, "", node, key), "Pin " + key)
 
-    for channel, tex in maps.items():
-        pin("Va"+channel+"Map", ue.MaterialExpressionTextureObjectParameter,
-            texture=tex, sampler_type=PROFILES[channel][1])
-    for key, value in PARAMS.items():
+    sets = (("Va", primary), ("Vb", maps)) if primary else (("Va", maps),)
+    for prefix, textures in sets:
+        for channel, tex in textures.items():
+            pin(prefix+channel+"Map", ue.MaterialExpressionTextureObjectParameter,
+                texture=tex, sampler_type=PROFILES[channel][1])
+    for key, value in (PARAMS | (BAR_PARAMS if primary else {})).items():
         pin(key, ue.MaterialExpressionScalarParameter, default_value=value)
     MEL.add_custom_output(node, "SurfaceAO", ue.CustomMaterialOutputType.CMOT_FLOAT1)
     node.set_editor_property("code", code)
@@ -108,37 +113,47 @@ def surface(kind, src, parent, code):
     report(src)
     report(material)
     name = "MI_" + kind
-    available(name)
-    instance = TOOLS.duplicate_asset(name, OUTPUT, parent)
+    available(folder, name)
+    instance = TOOLS.duplicate_asset(name, folder, parent)
     require(instance and instance != parent, "Duplicate " + name)
     MEL.set_material_instance_parent(instance, material)
     MEL.update_material_instance(instance)
     require(instance.get_editor_property("parent") == material, "Parent " + name)
     require(ASSETS.save_loaded_asset(instance, False), "Save " + name)
     ue.log("VA_GRAPH %s %s" % (name, sha256(code.encode()).hexdigest()))
+    return maps
 
 
 def main():
     require(PROJECT.parent == STAGE and (PROJECT/"VASurfaces.uproject").is_file(), "Private project only")
     require({"-AuthorVerdantV4", "-unattended", "-RenderOffscreen"} <=
             set(ue.SystemLibrary.get_command_line().split()), "Use approved lease launch")
-    files = json.loads((Path(__file__).parent / "F1.json").read_text())["files"]
     jobs = {}
     for kind, (base, _) in ORIGINALS.items():
         src = ASSETS.load_asset(SOURCE+"M_"+base)
         parent = ASSETS.load_asset(SOURCE+"MI_"+base)
         require(src and parent and parent.get_editor_property("parent") == src, base)
         jobs[kind] = (src, parent, derive(kind, graph(src).get_editor_property("code")))
+    bars = "-AuthorBars" in ue.SystemLibrary.get_command_line().split()
+    if bars:
+        src, parent, floor = jobs["Duff"]
+        jobs["Shingle"] = (src, parent, with_shingle(floor))
+    for kind in jobs:
+        edition = "F2" if kind == "Shingle" else "F1"
+        files = json.loads((Path(__file__).parent / (edition+".json")).read_text())["files"]
         for prefix in ("M_", "MI_"):
-            available(prefix + kind)
+            available(OUTPUT+edition, prefix + kind)
         for channel in CHANNELS:
             name = "T_"+kind+"_"+channel
-            available(name)
-            data = PROJECT / "Tests/Verdant/Aesthetica/Generated/F1" / (name+".tga")
+            available(OUTPUT+edition, name)
+            data = PROJECT / "Tests/Verdant/Aesthetica/Generated" / edition / (name+".tga")
             require(sha256(data.read_bytes()).hexdigest() == files[data.name]["sha256"], "Digest " + name)
-    for kind, job in jobs.items():
-        surface(kind, *job)
+    surface("Gneiss", *jobs["Gneiss"])
+    duff = surface("Duff", *jobs["Duff"])
     ue.log("VA_F1_AUTHORED")
+    if bars:
+        surface("Shingle", *jobs["Shingle"], primary=duff)
+        ue.log("VA_F2_AUTHORED")
 
 
 main()

@@ -108,3 +108,48 @@ def derive(kind, code):
     key = "float reservoir = saturate(GroundWetness);"
     code = replace_once(code, key, FLOOR + key)
     return replace_once(code, ".27*ridge);", ".27*ridge - vaAmount*1.52*vaHigh);")
+
+
+# F2 is an optional second ground master. Keep F1 materials usable alone.
+# UV1 owns channel weight and static water contact. Rain is the inherited
+# integrated reservoir. Derivatives are evaluated before divergent control.
+SHINGLE = """
+float2 vbAlong = float2(.96,-.28), vbAcross = float2(.28,.96);
+float2 vbUV = float2(dot(p.xy,vbAlong),dot(p.xy,vbAcross))*(100./max(1.,ShingleCm));
+vbUV += float2(.137*field.x+.042*field.y, .118*field.x-.031*field.y);
+float2 vbDX = ddx(vbUV), vbDY = ddy(vbUV);
+float vbBar = smoothstep(-.25,.27,.72*field.x-.53*field.y+.24*field.z);
+float vbShore = saturate(ShoreMix)*sandMask*vbBar;
+float vbZone = saturate(PebbleMix)*strength*max(gravel,vbShore);
+[branch] if (vbZone>0.)
+{
+    float3 vbPack = VbORHMap.SampleGrad(VbORHMapSampler,vbUV,vbDX,vbDY).rgb;
+    float3 vbBase = VbBaseMap.SampleGrad(VbBaseMapSampler,vbUV,vbDX,vbDY).rgb;
+    float3 vbN = UnpackNormalMap(VbNormalMap.SampleGrad(VbNormalMapSampler,vbUV,vbDX,vbDY)).xyz;
+    // Expose high chips first at a transition. No raised waterline or dry
+    // pebbles on turf. A polished crown holds less film than its surroundings.
+    float vbHigh = saturate(.22+2.55*(vbPack.b-.5));
+    float vbPatch = lerp(.67,.95,vbBar);
+    float vbMix = saturate(vbZone*(vbPatch+(.88*vbHigh-.21)*(1.-vbZone)));
+    float vbWet = max(max(soak*gravel,damp),absorption);
+    float vbFilm = saturate(vbWet*(1.12-.29*vbHigh));
+    float vbDry = clamp(vbPack.g+.033*field.y,.41,.94);
+    float vbSheen = saturate(WetGloss)*vbFilm*(.76+.21*film);
+    base = lerp(base,vbBase,vbMix);
+    shade = lerp(shade,(1.+.12*grain)*(1.-saturate(WetDarkening)*vbFilm),vbMix);
+    rough = lerp(rough,max(.24,vbDry-vbSheen),vbMix);
+    float2 vbTilt = (vbAlong*vbN.x+vbAcross*vbN.y)/max(.55,vbN.z);
+    float2 vbSlope = .17*slope-3.45*vbTilt*clamp(ShingleRelief,0.,2.)*(1.-.28*vbFilm);
+    slope = lerp(slope,vbSlope,vbMix*vaReach);
+    SurfaceAO = lerp(SurfaceAO,vbPack.r,vbMix);
+}
+"""
+
+BAR_PARAMS = {"ShingleCm": 128., "PebbleMix": 1., "ShoreMix": .47, "ShingleRelief": .89}
+
+
+def with_shingle(duff):
+    key = "float2 printDelta=PositionCm.xy-SoilArea.xy;"
+    if "VbORHMap" in duff or FLOOR not in duff:
+        raise ValueError("Expected an independent F1 duff shader")
+    return replace_once(duff, key, SHINGLE + key)
