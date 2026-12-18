@@ -6,6 +6,7 @@
 namespace Wilds
 {
 inline constexpr double Tau=2.*UE_DOUBLE_PI;
+inline constexpr double GullOrbitRate=.283;
 inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
                    double Active,double Gust,const FVector& Breeze)
 {
@@ -25,7 +26,7 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
     {
         // Staggered lead/follow on an elliptical sea breeze circuit.
         // A wingbeat burst gives way to a banked gliding turn.
-        const double Turn=.283*T+Tau*Unit(S.Key)-.132*Index;
+        const double Turn=GullOrbitRate*T+Tau*Unit(S.Key)-.132*Index;
         const double Lane=(Index%2?1.:-1.)*(1.+Index*.48);
         const double X=3250.+Lane*132.+92.*FMath::Sin(.53*T+Seed);
         const double Y=2000.+Lane*130.;
@@ -50,7 +51,7 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
         const double Flight=Ramp(0.,.95,Phase)*(1.-Ramp(5.,6.1,Phase));
         const double Lift=FMath::Max(Flight*Active,Alert);
         const double Arc=T*2.84+Seed;
-        A.Position+=5.1*Z+Lift*((330.+215.*FMath::Cos(Arc))*F+
+        A.Position+=(11.34*.452*(.94+.12*U))*Z+Lift*((330.+215.*FMath::Cos(Arc))*F+
             173.*FMath::Sin(Arc)*L+(212.+85.*FMath::Sin(Arc*.71))*Z+Breeze*4.);
         // Blend directions before converting to yaw. A wrapped angle lerp
         // can flip the beak as the flight crosses the negative X axis.
@@ -88,7 +89,7 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
         // Hold station facing upstream. Dive and dart into the pocket on
         // disturbance. Never fall back to a sea plane or an estimated bed.
         A.Position+=F*((Index-1)*19.+8.*FMath::Sin(T*1.9+Seed)+Alert*S.Refuge)+
-                    L*((Index-1)*15.+5.*FMath::Cos(T*1.57+Seed));
+                    L*((Index-1)*17.+3.*FMath::Cos(T*1.57+Seed));
         const auto W=Confluence::At(Land,A.Position);
         A.Valid=W.Body==Confluence::EBody::Channel && W.SurfaceM.IsSet() && W.DepthM>.108;
         if (!A.Valid) break;
@@ -124,7 +125,7 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
         const double Grade=(Nose.BedM-Floor.BedM)/.17;
         const double Cross=(Side.BedM-Floor.BedM)/.12;
         const auto Legs=Footfall(Type,T,Grade,Cross,Alert,Active,0.,false,false);
-        A.Position.Z=100.*Floor.BedM+11.9+Arc*13.;
+        A.Position.Z=100.*Floor.BedM+11.82*(.94+.12*U)+.12+Arc*13.;
         A.Facing=Head.Rotation();
         A.Facing.Pitch=FMath::RadiansToDegrees(Legs.Pitch)+11.*FMath::Cos(UE_DOUBLE_PI*Turn)*FMath::Sin(Tau*Step);
         A.Facing.Roll=FMath::RadiansToDegrees(Legs.Roll);

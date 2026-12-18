@@ -5,15 +5,35 @@ namespace Wilds
 void Skin::Oval(FVector O,FVector R,FColor Top,FColor Belly,double Tilt,int Sides,
                 double Yaw,double Sweep)
 {
+    struct FSectionAngles
+    {
+        FVector2D Ring[13][12]{};
+        FVector2D Arc[7]{};
+        FSectionAngles()
+        {
+            for (int N=3;N<=12;++N)
+                for (int K=0;K<N;++K)
+                {
+                    const double A=K*2.*UE_DOUBLE_PI/N;
+                    Ring[N][K]={FMath::Cos(A),FMath::Sin(A)};
+                }
+            for (int K=0;K<=6;++K)
+            {
+                const double T=(K-3)*UE_DOUBLE_PI/6.;
+                Arc[K]={FMath::Sin(T),FMath::Cos(T)};
+            }
+        }
+    };
+    static const FSectionAngles Angles;
+    check(Sides>=3 && Sides<=12);
     const FQuat Axis=FRotator(Tilt,Yaw,0.).Quaternion();
     for (int I=0;I<=6;++I)
     {
-        const double T=(I-3)*UE_DOUBLE_PI/6.,X=FMath::Sin(T),H=FMath::Cos(T);
+        const double X=Angles.Arc[I].X,H=Angles.Arc[I].Y;
         const int Start=P.Num();
         for (int J=0;J<Sides;++J)
         {
-            const double A=J*2.*UE_DOUBLE_PI/Sides;
-            const double Y=H*FMath::Cos(A),Z=H*FMath::Sin(A);
+            const double Y=H*Angles.Ring[Sides][J].X,Z=H*Angles.Ring[Sides][J].Y;
             const FVector Normal=FVector(X/R.X,Y/R.Y,Z/R.Z).GetSafeNormal();
             Vertex(O+Axis.RotateVector(FVector(X*R.X,Y*R.Y+Sweep*X*X,Z*R.Z)),
                    Axis.RotateVector(Normal),Z<-.12 ? Belly : Top);
@@ -56,20 +76,52 @@ void Skin::Bird(bool Sea,const Pose& A)
     Oval({10,0,4},{7,4.9,6},Face,Breast,38.);
     const FVector Skull(14.,.065*Turn,8.+Lift);
     const FQuat HeadAxis=FRotator(A.Head*9.,Turn,0.).Quaternion();
-    Oval(Skull,{5.65,4.5,4.7},Face,Face,0.,10,Turn);
+    Oval(Skull,{5.65,4.5,4.7},Face,Sea?Face:Breast,A.Head*9.,12,Turn);
     Oval(Skull+HeadAxis.RotateVector(FVector(7.,0.,-.6)),{Sea?5.3:3.9,1.23,1.18},Bill,Bill,-6.,6,Turn);
     for (int I=-3;I<=3;++I)
         Blade({-10.,I*.88,2.},{Sea?-26.:-29.,I*2.1,1.+A.Effort*1.7},
               {0,1.86,0},Back,Sea?White:Ink);
     for (double Side:{-1.,1.})
     {
-        Oval(Skull+HeadAxis.RotateVector(FVector(2.1,3.89*Side,.7)),{.89,.54,.9},Ink,Ink,0.,6);
+        const FVector Eye=Skull+HeadAxis.RotateVector(FVector(2.1,3.89*Side,.7));
+        Oval(Eye,{.87,.54,.87},Ink,Ink,0.,8,Turn);
+        if (!Sea)
+            Oval(Eye+HeadAxis.RotateVector({.22,Side*.46,.26}),{.19,.13,.19},White,White,0.,4,Turn);
         if (!Sea)
         {
-            Blade(Skull+FVector(3.,3.6*Side,1.8),Skull+FVector(-5.,3.8*Side,2.5),{0.,0.,.93},Breast,Breast);
+            // Follow the head itself. A flat eyebrow slides off the skull
+            // as the perched bird turns to look over its shoulder.
+            for (int K=0;K<=8;++K)
+            {
+                const double U=K/8.,X=.66-1.39*U;
+                const double Rise=FMath::Sin(UE_DOUBLE_PI*U);
+                const int Pin=P.Num();
+                for (double Edge:{-1.,1.})
+                {
+                    const double Z=.37+.11*Rise+.118*Rise*Edge;
+                    const double Y=Side*FMath::Sqrt(1.-X*X-Z*Z);
+                    const FVector N=FVector(X/5.65,Y/4.5,Z/4.7).GetSafeNormal();
+                    Vertex(Skull+HeadAxis.RotateVector({X*5.73,Y*4.58,Z*4.78}),
+                        HeadAxis.RotateVector(N),Breast);
+                }
+                if (K && Side<0.) Quad(Pin-2,Pin,Pin+1,Pin-1);
+                if (K && Side>0.) Quad(Pin-1,Pin+1,Pin,Pin-2);
+            }
             Blade({14.,0.,-1.2},{5.2,5.1*Side,2.},{1.8,0.,.39},Ink,Ink);
         }
         const double Fold=1.-A.Effort;
+        if (!Sea)
+        {
+            const FColor Mantle=Pigment(0x53585c),Piping=Pigment(0xc89657);
+            Oval({-3.,Side*4.25,1.65},{10.,1.61,.52+3.35*Fold},Mantle,Back,8.,10);
+            for (int K=0;K<6;++K)
+            {
+                const double T=K/5.;
+                const FVector Start(-.2-T*8.,Side*(5.8-.36*T),2.35+1.2*T);
+                Blade(Start,Start+FVector(-3.7,Side*(.56-.95*T),-2.7*Fold-.41),
+                    {.84,.13*Side,.16},K%2 ? Mantle : Back,K<4 ? Piping : Ink);
+            }
+        }
         const FVector Heel(-9.+11.*Fold,Side*2.6,-2.-9.*Fold);
         Blade({0,Side*2.2,-3},Heel,{.54,.24,0},Feet,Feet);
         Blade(Heel,Heel+FVector(3.,Side*.28,-.34),{0.,.7,0.},Feet,Feet);
@@ -90,16 +142,25 @@ void Skin::Bird(bool Sea,const Pose& A)
             Blade(Root,Root+FVector(-9.-A.Effort*7.,Side*U*2.,-2.6),
                   {0.,Side*(1.35+A.Effort*1.95),.35},Back,Sea?White:Ink);
         }
-        Blade(Shoulder,Joint,{7.,0.,.45},Back,Back);
-        Blade(Joint,Wrist,{7.,Side*3.,.2},Back,Sea?Back:Breast);
+        // A continuous leading edge and a shaded underside remain legible
+        // against bright cloud when individual primaries are subpixel.
+        const double Chord=Sea ? 8.6 : 5.8;
+        Blade(Shoulder,Joint,{Chord,0.,.45},Back,Back);
+        Blade(Joint,Wrist,{Chord,Side*3.,.2},Back,Sea?Back:Breast);
+        if (Sea)
+        {
+            const FVector Keel(-1.,0.,-1.3);
+            Blade(Shoulder+Keel,Joint+Keel,{8.2,0.,-.26},Breast,Breast);
+            Blade(Joint+Keel,Wrist+Keel,{7.3,Side*2.7,.32},Breast,Back);
+        }
         for (int I=0;I<8;++I)
         {
             const double U=I/7.;
             const FVector Root=FMath::Lerp(Joint,Wrist,U);
             const FVector Flight=Root+FVector(-17.+U*4.,Side*(1.+17.*U*Span*FMath::Cos(Bend)),
                                                -2.+17.*U*Span*FMath::Sin(Bend));
-            const FVector End=FMath::Lerp(FVector(-21.+U,Side*3.,1.),Flight,A.Effort);
-            Blade(Root,End,{1.6,Side*(.8+2.65*A.Effort),.15},I<4?Back:Ink,I<3 && Sea?White:Ink);
+            const FVector End=FMath::Lerp(FVector(-14.-U*6.7,Side*(4.6-U*1.8),.74+U*1.4),Flight,A.Effort);
+            Blade(Root,End,{1.6,Side*(.8+2.65*A.Effort),.15},I<5?Back:Ink,I<3 && Sea?White:Ink);
         }
     }
 }

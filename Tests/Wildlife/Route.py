@@ -101,12 +101,13 @@ def walk(world, pawn, wild):
                 u.log_warning(f"WILDS_LENS displaced {label} requested={requested} degreesOff={error:.2f}")
         send(f"Shot filename={run}-{label}-{frame:04d}.png -nosuffix")
 
-    def see(eye, aim, fov):
+    def see(eye, aim, fov, lock=True):
         nonlocal target
         target = (eye,u.MathLibrary.find_look_at_rotation(eye,aim),fov)
         cam.set_editor_property("use_pawn_control_rotation",False)
         cam.set_absolute(True,True,False)
-        send(f"FOV {fov}")
+        if lock:
+            send(f"FOV {fov}")
         cam.set_field_of_view(float(fov))
         cam.set_world_location_and_rotation(eye,target[1],False,True)
 
@@ -118,12 +119,15 @@ def walk(world, pawn, wild):
             yield
 
     def patch(p):
-        # This is an unattended inspection camera, never an input to the
-        # game or to Observe. Each patch has a fixed world-space origin.
-        for mesh in wild.get_components_by_class(u.ProceduralMeshComponent):
-            if mesh.is_visible() and (mesh.get_world_location()-p).length()<.1:
-                return mesh
-        return None
+        # Audit-only tags distinguish moving patches. The game never queries
+        # this list. A school moves < 1 m and has > 6 m between origins.
+        kind=next(i for i,group in enumerate(sites) if any((p-q).length()<.1 for q in group))
+        tag=("Silver gull","Varied thrush","Copper butterfly","Lantern beetle","Stream trout","Brush rabbit")[kind]
+        limit=(4850.,1000.,600.,600.,85.,350.)[kind]
+        candidates=[mesh for mesh in wild.get_components_by_class(u.ProceduralMeshComponent)
+                    if mesh.is_visible() and (mesh.get_world_location()-p).length()<limit and
+                    tag in map(str,mesh.get_editor_property("component_tags"))]
+        return min(candidates,key=lambda mesh:(mesh.get_world_location()-p).length(),default=None)
 
     def bounds(p):
         mesh=patch(p)
@@ -136,6 +140,7 @@ def walk(world, pawn, wild):
         if not mesh:
             u.log_warning("WILDS_CONTACT missing "+label)
             return
+        origin=mesh.get_world_location()
         verts=list(u.ProceduralMeshLibrary.get_section_from_procedural_mesh(mesh,0)[0])
         members=3 if fish else 1
         assert len(verts)>0 and len(verts)%members==0
@@ -147,10 +152,10 @@ def walk(world, pawn, wild):
             points=verts[count*i:count*(i+1)]
             high=max(q.z for q in points)
             low=min(q.z for q in points)
-            centers.append(.5*(high+low))
+            centers.append(origin.z-p.z+.5*(high+low))
             for axis in ("x","y","z"):
                 for bound in (min,max):
-                    q=p+bound(points,key=lambda pt:getattr(pt,axis))
+                    q=origin+bound(points,key=lambda pt:getattr(pt,axis))
                     sample=land.sample_environment(q)
                     clear.append(q.z-sample.floor_z)
                     if fish:
@@ -180,7 +185,7 @@ def walk(world, pawn, wild):
 
     record = "-DeterministicAudio" in args
     if record:
-        u.AudioMixerLibrary.start_recording_output(world,40.)
+        u.AudioMixerLibrary.start_recording_output(world,72.)
     yield from wait(52)
     shot("arrival")
     send("Input.+key W")
@@ -224,10 +229,10 @@ def walk(world, pawn, wild):
         p = sites[5][0]
         stand(p+v(-1020,0,0))
         yield from elapsed(4.8)
-        yield from inspect("rabbit",p+v(-65,-164,53),p+v(0,0,17),28,3)
+        yield from inspect("rabbit",p+v(161,53,67),p+v(0,0,17),28,3)
         contact("rabbit",p,False)
         stand(p+v(-265,0,0))
-        yield from inspect("rabbit-flight",p+v(-245,-590,144),p+v(50,0,27),49,7)
+        yield from inspect("rabbit-flight",p+v(493,0,172),p+v(61,133,27),49,7)
         stand(origin)
     if sites[1]:
         p = sites[1][0]
@@ -288,15 +293,34 @@ def walk(world, pawn, wild):
         center=flock[0] if flock else p
         # Lock to a fixed location looking over the water. Allow room for
         # two seconds of real flight without steering the walking camera.
+        # Match LW01's fixed reference camera whenever this specific review
+        # site exists. Keep the lookup isolated from normal travel and saves.
+        same=(p-v(12700,8000,1310)).length()<.1
+        if same:
+            center=v(13815.807666,5255.942954,1519.909288)
         eye=center+v(-4100,0,-695)
         yield from inspect("gull",eye,center,64,48 if film else 6)
         if film:
             b=bounds(p)
             if b:
-                center=b[0]
+                center=v(14607.145888,6919.837156,1402.434631) if same else b[0]
                 eye=center+v(-2500,0,-338)
                 yield from inspect("gull-detail",eye,center,46,2)
             yield from compare("gull")
+            # A separate travelling camera for feather inspection. Follow the
+            # shared component transform. Neither the pawn nor the bird moves
+            # because of this lens. Keep listening through one full call cycle.
+            wing=patch(p)
+            if wing:
+                for i in range(80):
+                    center=wing.get_world_location()
+                    see(center+v(1230,-670,-310),center,50,i==0)
+                    yield
+                    if i>=8:
+                        shot("soar")
+                yield
+                see(p+v(950,-1250,-455),p,75)
+                yield from elapsed(24.)
     if record:
         u.AudioMixerLibrary.stop_recording_output(world,u.AudioRecordingExportType.WAV_FILE,
                                                    run,"")
