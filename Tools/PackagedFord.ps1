@@ -29,7 +29,7 @@ $null=New-Item -ItemType Directory -Path $folder
 $events=@('6:BugItGo -638 -1340 1060 -33 -90 0','6:Walk','48:Input.+key W','72:Input.-key W')
 $shots=if($Motion){36..131}else{36,53,66,84,110,131}
 foreach($frame in $shots){$events+="$frame"+':Shot'}
-$flags="-unattended -DeterministicAudio -CoastAudio -nosplash -RenderOffscreen -ResX=1440 -ResY=900 -Windowed -SaveToUserDir -benchmark -fps=24 -seconds=8 -UserDir=$folder -abslog=$log"
+$flags="-unattended -DeterministicAudio -CoastAudio -nosplash -RenderOffscreen -ResX=1440 -ResY=900 -Windowed -SaveToUserDir -Deterministic -fps=24 -seconds=8 -UserDir=$folder -abslog=$log"
 $flags+=' -LogCmds="LogCharacterMovement VeryVerbose" -ExecCmds="defer defer CsvProfile FRAMES=148" -csvExecCmds="'+($events -join ',')+'"'
 $p=Start-Process -WindowStyle Hidden -FilePath "$root\Slots\$Slot\Windows\UnwrittenLands.exe" -ArgumentList $flags -PassThru
 $p.WaitForExit()

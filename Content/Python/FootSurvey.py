@@ -78,7 +78,8 @@ class ContactSurvey:
             from uuid import uuid4
             assert "-DeterministicAudio" in args and "-RenderOffscreen" in args
             self.listen="Ford"+uuid4().hex
-            u.AudioMixerBlueprintLibrary.start_recording_output(world,14.)
+            assert "-benchmark" not in args  # disables the entire audio device in 5.9
+            u.AudioMixerLibrary.start_recording_output(world,14.)
             u.log("GENESIS_CREEK_MIX begin "+self.listen)
         self.foam="-StreamFoamAudit" in args
         self.project="-FleckProjection" in args
@@ -152,7 +153,7 @@ class ContactSurvey:
     def tick(self,now,send):
         elapsed=now-self.start
         if self.listen and elapsed>=13.:
-            u.AudioMixerBlueprintLibrary.stop_recording_output(
+            u.AudioMixerLibrary.stop_recording_output(
                 self.world,u.AudioRecordingExportType.WAV_FILE,self.listen,"")
             u.log("GENESIS_CREEK_MIX end "+self.listen)
             self.listen=None
