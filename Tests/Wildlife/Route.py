@@ -117,6 +117,14 @@ def walk(world, pawn, wild):
             shot(label)
             yield
 
+    def bounds(p):
+        # This is an unattended inspection camera, never an input to the
+        # game or to Observe. Each patch has a fixed world-space origin.
+        for mesh in wild.get_components_by_class(u.ProceduralMeshComponent):
+            if mesh.is_visible() and (mesh.get_world_location()-p).length()<.1:
+                return u.SystemLibrary.get_component_bounds(mesh)
+        return None
+
     def stand(p):
         z = land.sample_environment(p).floor_z
         pawn.set_actor_location(v(p.x,p.y,z+113.),False,True)
@@ -189,6 +197,15 @@ def walk(world, pawn, wild):
         stand(origin)
     if sites[1]:
         p = sites[1][0]
+        see(p+v(-225,195,83),p,55)
+        yield from wait(6)
+        # Use a currently occupied perch. During flight the patch origin
+        # remains stationary but its mesh bounds move with the animal.
+        for site in sites[1]:
+            b=bounds(site)
+            if b and (b[0]-site).length()<17.:
+                p=site
+                break
         yield from inspect("thrush",p+v(-84,145,45),p+v(0,0,9),24,4)
     if sites[4]:
         p = sites[4][0]
@@ -226,9 +243,20 @@ def walk(world, pawn, wild):
     yield from elapsed(2.35)
     if sites[0]:
         p = sites[0][0]
-        eye=p+v(-4350,0,-855)
-        yield from inspect("gull",eye,p,62,48 if film else 6)
+        see(p+v(-4350,0,-855),p,62)
+        yield from wait(8)
+        flock=bounds(p)
+        center=flock[0] if flock else p
+        # Lock to a fixed location looking over the water. Allow room for
+        # two seconds of real flight without steering the walking camera.
+        eye=center+v(-4100,0,-695)
+        yield from inspect("gull",eye,center,64,48 if film else 6)
         if film:
+            b=bounds(p)
+            if b:
+                center=b[0]
+                eye=center+v(-2500,0,-338)
+                yield from inspect("gull-detail",eye,center,46,2)
             yield from compare("gull")
     if record:
         u.AudioMixerLibrary.stop_recording_output(world,u.AudioRecordingExportType.WAV_FILE,
