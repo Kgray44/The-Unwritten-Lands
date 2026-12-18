@@ -89,6 +89,8 @@ def tick(dt):
             assert not guest.request_pair(I.HANDSHAKE,d,u.Vector())
             assert lead.request_gesture(G.WAVE) and guest.request_gesture(G.POINT)
             assert not guest.request_gesture(G.WAVE)
+            if "-explorershots" in args:
+                a.get_controller().toggle_clean_view()
             players = pawns
             step("solo",1.16)
             return
@@ -168,6 +170,14 @@ def tick(dt):
                 point = b.get_actor_location()+b.get_actor_forward_vector()*100.
                 a.set_actor_location(point+u.Vector(0,0,5),False,True)
                 a.set_actor_rotation(u.Rotator(yaw=b.get_actor_rotation().yaw+180.),True)
+                # Frame the approach before offering. Nothing in gameplay
+                # touches the player's camera to carry out the interaction.
+                if "-explorershots" in args:
+                    arm = a.get_component_by_class(u.SpringArmComponent)
+                    mode = u.PropertyAccessChangeNotifyMode.NEVER
+                    arm.set_editor_property("target_arm_length",179.,mode)
+                    arm.set_editor_property("target_offset",(b.get_actor_location()-point)*.5+u.Vector(0,0,28),mode)
+                    a.get_controller().set_control_rotation(u.Rotator(yaw=b.get_actor_rotation().yaw+84.,pitch=-5.))
             if index==len(actions):
                 finish("PASS regular installer, four copies, two owners, wave, point, sit, stand, five invitations, consent, independent cameras and cancellation")
             else:
