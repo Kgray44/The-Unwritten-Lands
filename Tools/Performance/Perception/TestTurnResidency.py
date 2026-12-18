@@ -1,5 +1,6 @@
 """Replay, perturb and reject synthetic receipts for the separate Core trial."""
 import unittest
+from unittest.mock import patch
 
 from . import TurnResidency as M, TurnCompare as C
 from .TestTurnWork import native
@@ -38,6 +39,54 @@ class Cache(unittest.TestCase):
         # bytes and no bare input ever enters the store.
         self.assertEqual(full["refused"],0)
         self.assertEqual(result["models"][3]["refused"],4)
+
+    def test_policy_follows_exact_source_set(self):
+        def response(meadow, header):
+            return ("100644 blob fc2e79f14cbe90ddab78860a3c391dc46c8d35b2\tSource/UnwrittenLands/Island.cpp\n"
+                    f"100644 blob {meadow}\tSource/UnwrittenLands/Meadow.cpp\n"
+                    f"100644 blob {header}\tSource/UnwrittenLands/Performance/Perception/MeadowResidency.h\n").encode()
+        old, current, long = M.STRATEGIES
+        with patch.object(M.subprocess,"check_output") as git:
+            for pair,ttl in ((old,6500000),(current,6500000),(long,11000000)):
+                git.return_value = response(*pair)
+                self.assertEqual(M.policy("a"*40),ttl)
+            git.return_value = response(old[0],long[1])
+            for rev in ("a"*40,"--unknown","7"*39):
+                with self.assertRaises(ValueError):
+                    M.policy(rev)
+            git.return_value = response(*long).replace(b"100644",b"120000")
+            with self.assertRaises(ValueError):
+                M.policy("a"*40)
+
+    def test_same_wall_work_separate_simulation_clock(self):
+        # The synthetic sweep has two returns after 360 ticks. Stretch the
+        # observed time in the second interval without shifting either key.
+        for row in self.rows[229:]:
+            row["wall_us"] += 5_000_000
+        reports = M.status(self.text,self.rows)
+        long = M.study(self.rows,2.,reports,lifetime=M.LONG_US)
+        self.assertEqual(long["models"][1]["ttl_s"],11.)
+        self.assertEqual([v["candidate_hits"] for v in long["sensitivity"]],[1,2,2,2])
+        self.assertEqual(long["return_ages"]["max_observed_us"],11_000_000)
+        self.assertEqual(long["return_ages"]["max_simulation_us"],6_000_000)
+        with self.assertRaises(ValueError):
+            M.study(self.rows,2.,reports,lifetime=M.LIFETIME_US)
+        for row in self.rows[229:]:
+            row["wall_us"] += 1
+        self.assertEqual(M.ages(self.rows,120)["beyond_11s_observed"],1)
+        with self.assertRaises(ValueError):
+            M.study(self.rows,2.,reports,lifetime=M.LONG_US)
+        with self.assertRaises(ValueError):
+            M.study(self.rows,2.,lifetime=12_000_000)
+
+    def test_single_requires_explicit_arm(self):
+        with patch.object(C,"acquire") as acquire:
+            acquire.return_value = dict(storage="implicit")
+            with self.assertRaises(ValueError):
+                M.audit(("work","",{}),"a"*40)
+            with self.assertRaises(ValueError):
+                M.audit(("track","",{}),"a"*40)
+            acquire.assert_called_once()
 
     def test_bad_timeline(self):
         lines = self.text.splitlines()

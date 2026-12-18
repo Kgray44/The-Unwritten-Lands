@@ -95,7 +95,9 @@ def evaluate(runs):
         C.require(observed == (arm["storage"]=="reuse"))
         observations.append(dict(storage=arm["storage"], samples=work["updates"], scans=work["scans"],
                                  stages_ns=work["stages"], above_1500us=work["updates_above_1500us"],
-                                 matched_reports=full["checked_reports"],
+                                 matched_reports=full["checked_reports"], ttl_s=full["ttl_s"],
+                                 sensitivity=arm["retention"]["sensitivity"],
+                                 return_ages=arm["retention"]["return_ages"],
                                  observed_reuse=arm["report"].get("reuse")))
     return dict(integration_only=True, timings_qualified=False, rendered_equivalence=None,
                 arrivals=outcome, observations=observations,
