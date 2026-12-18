@@ -100,6 +100,34 @@ inline double ReturnAngle(double Value, double Dt, double Rate=14., double Cap=3
     return std::copysign(Next,Value);
 }
 
+// The shoulder framing has mass. The turn response affects position
+// only. A brisk turn leads with the view, then the boom settles behind it.
+// Use actual travel speed to open the frame and ease back after braking.
+struct FShoulderMotion
+{
+    double Drag=0., Side=0., Pace=0., Room=0.;
+    void Advance(double Turn, double Speed, double Dt, double Rate, bool Reset)
+    {
+        if (Reset || !(Rate>0.) || Dt>.5 || !std::isfinite(Turn+Speed+Rate+Dt) || std::abs(Turn)>60.)
+        {
+            *this={};
+            return;
+        }
+        if (!(Dt>0.)) return;
+        const double Follow=std::clamp(Rate/22.,.5,2.);
+        const double Load=std::clamp(Speed/760.,0.,1.);
+        Pace=Approach(Pace,Load*Load,8.*Follow,Dt);
+        Room=Approach(Room,Pace,(Pace>Room ? 9. : 5.)*Follow,Dt);
+        Drag=Lag(Drag,Turn,13.*Follow,Dt,13.);
+        Side=Approach(Side,Drag,18.*Follow,Dt);
+    }
+    double Sway(double Distance) const
+    {
+        return -Side*std::min(1.45,Distance*.0045);
+    }
+    double Pullback(double Distance) const { return Room*std::min(38.,Distance*.105); }
+};
+
 // Work in centimetres. The last evaluated pelvis and ankles time the
 // weight transfer. No second animation evaluation or simulated step clock.
 struct FGaitPose
@@ -131,6 +159,20 @@ struct FEyeMotion
     double DriftX = 0., DriftY = 0., Side = 0., Lift = 0., Neutral = 0.;
     double Breath = 0., Quiet = 0., Impact = 0., Age = 0., Descent = 0.;
     double ContactPortion = 1.;
+    double Exertion=0., Inhale=0., Compression=0., StepLift=0.;
+    // Keep low settings light and let the top of each control use
+    // substantially more of the natural motion than the middle.
+    static double Strength(double Value)
+    {
+        const double S=std::clamp(Value,0.,1.);
+        return S*(.45+.55*S);
+    }
+    double Sway(double Walk) const { return Side*Strength(Walk)*2.05; }
+    double Nod(double ForwardDrift) const
+    {
+        return std::clamp(.295*Inhale+.22*StepLift-.165*ForwardDrift-.35*Compression,-2.4,1.25);
+    }
+
     bool Primed = false, HasPose = false;
 
     // Settle through the extra lift already present during descent. Do not
@@ -163,7 +205,13 @@ struct FEyeMotion
         Walk=std::clamp(Walk,0.,1.);
         const double Idle = Ground ? std::max(0.,1.-Speed/110.) : 0.;
         Quiet = Primed ? Approach(Quiet,Idle,6.,Dt) : Idle;
-        Breath=std::fmod(Breath+Dt*Tau/4.4,Tau);
+        // Exertion rises while travelling and lingers through the stop.
+        // A shorter inhale and longer exhale avoid a metronomic idle wave.
+        const double Pace=Ground ? Speed/760. : Exertion;
+        Exertion=Approach(Exertion,Pace*Pace,Pace*Pace>Exertion ? 1.15 : .34,Dt);
+        Breath=std::fmod(Breath+Dt*Tau*(1./4.4+.175*Exertion),Tau);
+        Inhale=Strength(Breathe)*(.35+.65*Quiet)*(1.+.8*Exertion)*
+            (1.12*std::sin(Breath)+.18*std::sin(2.*Breath+.4));
 
         const double Move = Ground ? std::clamp((Speed-10.)/400.,0.,1.) : 0.;
         const bool Valid = Move>0. && Pose.Usable() && Walk>0.;
@@ -177,7 +225,7 @@ struct FEyeMotion
         Side = Approach(Side,Move*Support,20.,Dt);
         const double Dx = X.Follow(Vx,Dt,!Primed);
         const double Dy = Y.Follow(Vy,Dt,!Primed);
-        const double Scale = Walk*1.8/std::max(1.8,std::sqrt(Dx*Dx+Dy*Dy));
+        const double Scale = 2.25*Strength(Walk)*1.8/std::max(1.8,std::sqrt(Dx*Dx+Dy*Dy));
         DriftX = Dx*Scale;
         DriftY = Dy*Scale;
         Primed = true;
@@ -195,8 +243,16 @@ struct FEyeMotion
         Age=std::min(1.,Age+Dt);
         const double T=Age/.065;
         const double Dip=Impact>0. && Age<.8 ? 1.6*Impact*T*std::exp(1.-T) : 0.;
-        return Lift*Walk+.32*Quiet*std::sin(Breath)*std::clamp(Breathe,0.,1.)-
-            Dip*std::clamp(Land,0.,1.);
+        // Keep the fast correction on first contact. A slower bend and
+        // recovery follows it, without imparting a second upward impulse.
+        const double Bend=Age/.145;
+        const double Tail=std::clamp((.8-Age)/.2,0.,1.);
+        const double Settle=Impact>0. && Age<.8 ? 4.4*Impact*Bend*Bend*
+            std::exp(2.-2.*Bend)*Tail*Tail*(3.-2.*Tail) : 0.;
+        Land=std::clamp(Land,0.,1.);
+        Compression=Dip*Land+Settle*Land*Land;
+        StepLift=Lift*Strength(Walk)*(2.05+.5*std::clamp((Speed-430.)/330.,0.,1.));
+        return StepLift+Inhale-Compression;
     }
 };
 

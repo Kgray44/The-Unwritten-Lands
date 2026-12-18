@@ -35,7 +35,8 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
     Spec.SensorMm = 36.f;
     Spec.ExposureEV = 1.f;
     Spec.Kelvin = 5600.f;
-    if (Step==TEXT("steady") || Step==TEXT("natural"))
+    if (Step==TEXT("steady") || Step==TEXT("natural") || Step==TEXT("full") ||
+        Step==TEXT("trail") || Step==TEXT("rigid"))
     {
         if (Pawn.GetWorld()->GetNetMode()!=NM_Standalone ||
             !FParse::Param(FCommandLine::Get(),TEXT("GazeSteps"))) return false;
@@ -45,7 +46,14 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
             Profile->Options.Encode()!=FWayfinderOptions{}.Encode()) return false;
         if (Camera.HeadMotion!=.75f || Camera.Breathing!=.5f || Camera.Landing!=.75f ||
             Camera.EyeFov!=0.f) return false;
-        if (Step==TEXT("natural")) return true;
+        if (Step==TEXT("natural") || Step==TEXT("trail")) return true;
+        if (Step==TEXT("rigid")) { Camera.bProbeFixedShoulder=true; return true; }
+        if (Step==TEXT("full"))
+        {
+            auto Tuning=Profile->Options.Gaze;
+            Tuning.BobPercent=Tuning.BreathPercent=Tuning.LandingPercent=100;
+            return Camera.ApplyOptions(Tuning);
+        }
         auto Still = Profile->Options.Gaze;
         Still.BobPercent = Still.BreathPercent = Still.LandingPercent = 0;
         return Camera.ApplyOptions(Still);

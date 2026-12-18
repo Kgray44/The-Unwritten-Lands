@@ -9,7 +9,11 @@ args = set(u.SystemLibrary.get_command_line().split())
 assert {"-FreeGaze", "-GazeProbe", "-GazeSteps", "-WaymarkTest", "-unattended",
         "-Deterministic", "-benchmark", "-fps=60"} <= args
 assert not args & {"-ExplorerCourse", "-Embodiment", "-WayfinderReview", "-StockCamera"}
-mode = "steady" if "-GazeStill" in args else "natural"
+choices={"-GazeStill":"steady","-GazeFull":"full","-GazeTrail":"trail","-GazeRigid":"rigid"}
+modes=[v for k,v in choices.items() if k in args]
+assert len(modes)<=1
+mode=modes[0] if modes else "natural"
+third=mode in ("trail","rigid")
 film = "-GazeFilm" in args
 editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
@@ -72,7 +76,8 @@ def tick(dt):
             cmd("FreeGaze.Check "+mode)
             pc.set_control_rotation(u.Rotator(yaw=0.,pitch=-6.))
             pc.get_hud().set_editor_property("show_hud",False)
-            pc.toggle_view()
+            if not third:
+                pc.toggle_view()
         if frame==720:
             assert shots==(600 if film else 0)
             finish("PASS")
@@ -83,7 +88,15 @@ def tick(dt):
             aim = cam.get_camera_rotation()
             speed = pawn.get_velocity()
             gear = pawn.get_component_by_class(u.ExplorerGear)
-            assert gear and gear.near_body and pawn.mesh.get_editor_property("owner_no_see")
+            assert gear and pc.local_walk_state().first_person != third
+            if not third:
+                assert gear.near_body and pawn.mesh.get_editor_property("owner_no_see")
+            ctrl=pc.get_control_rotation()
+            pitch=(ctrl.pitch+180.)%360.-180.
+            yaw=(ctrl.yaw+180.)%360.-180.
+            assert abs((aim.yaw-yaw+180.)%360.-180.)<.01
+            assert abs(aim.pitch-pitch)<(2.41 if mode in ("natural","full") else .01)
+            u.log(f"GAZE_CONTROL {frame} {pitch:.5f} {yaw:.5f}")
             assert abs(aim.roll)<.01 and abs(cam.get_fov_angle()-90.)<.01
             assert math.isfinite(delta.length())
             bones = [pawn.mesh.get_socket_location(name).z-pos.z

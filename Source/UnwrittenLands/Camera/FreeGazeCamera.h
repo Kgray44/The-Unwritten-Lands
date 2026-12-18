@@ -102,6 +102,7 @@ public:
 #if WITH_EDITOR
     FGazeToken ProbeToken;
     FGazeView ProbePreview;
+    bool bProbeFixedShoulder = false;
 #endif
     bool ReadIntent(FGazeIntent& Out, struct FSceneViewProjectionData& Projection) const;
     // Optional O11 handoff for standard mono views. Query after camera cache update.
@@ -160,6 +161,8 @@ private:
     FVector ThirdSocket = FVector::ZeroVector;
     FVector Ahead = FVector::ZeroVector;
     FreeGaze::FEyeMotion EyeMotion;
+    FreeGaze::FShoulderMotion ShoulderMotion;
+    FRotator PreviousAim = FRotator::ZeroRotator;
     double ArmCm = 325., Sprint = 0., NearBlend = 0., LeanRoom = 0.;
     FGazeLensSample RenderedOptics, PriorLens;
     FreeGaze::FBlend Exchange;

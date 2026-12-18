@@ -224,6 +224,8 @@ void UFreeGazeCamera::Discontinuity()
     Ahead = ThirdSocket = FVector::ZeroVector;
     ArmCm = 325.;
     EyeMotion = {};
+    ShoulderMotion = {};
+    PreviousAim = FRotator::ZeroRotator;
     LeanRoom = 0.;
     RenderedOptics = {};
     PriorLens = {};
@@ -428,18 +430,32 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         FMath::Lerp(Ahead,FVector(Lead.X,Lead.Y,0.),Ease);
     Sprint = Immediate || Modal ? 0. : FMath::Lerp(Sprint,Running,Ease);
 
+    const FRotator Turn = (Aim-PreviousAim).GetNormalized();
+    PreviousAim = Aim;
+    // Let the frame open as the walker gains speed. Turn the view now,
+    // with a short lateral catch-up in the swept shoulder position only.
+    // The inward arc inherits its starting shoulder. It fades with the
+    // body blend, without a second drag impulse from automatic centering.
+    if (!Entering || EyeWeight>=1. || Snap)
+        ShoulderMotion.Advance(Turn.Yaw,Speed,Dt,HorizontalRate,Snap || EyeWeight>=1.);
+#if WITH_EDITOR
+    if (bProbeFixedShoulder) ShoulderMotion={};
+#endif
+    const double Pullback = ShoulderMotion.Pullback(Distance);
+    const double Sway = ShoulderMotion.Sway(Distance);
+    const double BoomLength = Distance+Pullback;
     const FVector PrimaryStart = Boom->GetComponentLocation()+Boom->TargetOffset;
     FVector Start = PrimaryStart;
     // An upward aim places the shoulder below the feet. Rotate the boom
     // toward level before closing the radius so it cannot cross the abdomen.
     const double DropRoom = PrimaryStart.Z-Here.Z+Offset.Z+PivotHeightCm+
         Pawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-45.;
-    const double LimitedPitch = FreeGaze::ArmPitch(Aim.Pitch,DropRoom,Distance);
+    const double LimitedPitch = FreeGaze::ArmPitch(Aim.Pitch,DropRoom,BoomLength);
     const FVector Pivot = PrimaryStart + Offset + Ahead + FVector::UpVector*PivotHeightCm;
     const auto ThirdAt = [&](double Body, double Pitch, double Yaw)
     {
         const FRotator Bearing(FreeGaze::PitchAtWeight(Pitch,Body),Yaw,0.);
-        return Pivot+Bearing.RotateVector(ThirdSocket+FVector(-Distance,ShoulderCm,0.));
+        return Pivot+Bearing.RotateVector(ThirdSocket+FVector(-BoomLength,ShoulderCm+Sway,0.));
     };
     const FVector Third = ThirdAt(EyeWeight,LimitedPitch,Aim.Yaw);
     const auto* Gear = Outfit.Get();
@@ -470,8 +486,8 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         EyeMotion.Sample(Dt,Speed,Velocity.Z,Movement->IsMovingOnGround(),Movement->IsFalling(),
                          HeadMotion,Breathing,Landing,Pose,Velocity.X,Velocity.Y,Travel.Z);
     const double Bob = StepMotion-EyeMotion.Touchdown(HeightLag,Landing);
-    const FVector WeightShift = (Pawn->GetActorRightVector()*(EyeMotion.Side*HeadMotion)+
-        FVector(EyeMotion.DriftX,EyeMotion.DriftY,0.));
+    const FVector Drift(EyeMotion.DriftX,EyeMotion.DriftY,0.);
+    const FVector WeightShift = Pawn->GetActorRightVector()*EyeMotion.Sway(HeadMotion)+Drift;
     const double Height = FMath::Clamp(double(Pawn->BaseEyeHeight),0.,
         FMath::Max(0.,double(Capsule->GetScaledCapsuleHalfHeight())-2.));
     const double Drop = Expression.IsValid() ? 76.*FMath::Clamp(Expression->SeatedAmount(),0.f,1.f) : 0.;
@@ -496,7 +512,8 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     // Reserve the original reach for the instrument. Compose exploration
     // only over the non-optical part of the eye path, including forecasts.
     const FVector RigEye = Here + FVector::UpVector*EyeZ + Forward*Reach;
-    const FVector Personal = WeightShift + FVector::UpVector*Bob +
+    const double InhaleReach = EyeMotion.Inhale*.78*(1.-Down);
+    const FVector Personal = WeightShift + Forward*InhaleReach + FVector::UpVector*Bob +
         Forward*(ExploreReach-Reach+LeanRoom*Down);
     const FVector Eye = RigEye + Personal*MotionWeight;
     const bool Exchanging = Raised && Exchange.Weight()<1.;
@@ -525,13 +542,13 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
             const FRotator Level(0.,Direction->Yaw,0.);
             const FVector Facing = Level.Vector();
             Right = Level.RotateVector(FVector::RightVector);
-            ArmPose = ThirdAt(Body,FreeGaze::ArmPitch(Direction->Pitch,DropRoom,Distance),Direction->Yaw);
+            ArmPose = ThirdAt(Body,FreeGaze::ArmPitch(Direction->Pitch,DropRoom,BoomLength),Direction->Yaw);
             EyePose += (Facing-Forward)*Reach;
             if (Body!=Lens)
             {
                 const double Extension = FreeGaze::ViewReach(Reach,Direction->Pitch,Drop/76.);
                 const double Tilt = FMath::SmoothStep(52.,82.,-Direction->Pitch);
-                Shift = WeightShift + FVector::UpVector*Bob + Facing*(Extension-Reach+LeanRoom*Tilt);
+                Shift = WeightShift + FVector::UpVector*Bob + Facing*(Extension-Reach+LeanRoom*Tilt+EyeMotion.Inhale*.78*(1.-Tilt));
             }
             if (Lens>0.) Glass = Direction->RotateVector(Aim.UnrotateVector(LensArm));
         }
@@ -691,7 +708,14 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     if (Hit.bBlockingHit) bHorizontalFace = FMath::Abs(Hit.Normal.Z)>.85;
     else if (!Clearance.Limited) bHorizontalFace = false;
     View.Location = Start+Ray.GetSafeNormal()*Length;
+    // Anchor the line of sight in the body too. Pure translation is
+    // almost invisible against distant terrain. Keep roll and yaw exact.
+    // The viewfinder, equipment lens and steep downward view stay steady.
+    const double Level = 1.-FMath::SmoothStep(40.,72.,FMath::Abs(Aim.Pitch));
+    const double Nod = EyeMotion.Nod(FVector::DotProduct(Forward,Drift))*
+        Level*(EyeWeight-OpticalWeight);
     View.Rotation = Aim;
+    View.Rotation.Pitch += Nod;
 
     // Distance to the torso/head axis, not arm length. The eye itself is
     // taller than a 60 cm arm. A wider exit threshold avoids repeated swaps.
@@ -741,7 +765,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     }
 
     const FGazeView Before = Last;
-    Last = {View.Location, Aim, View.FOV, GFrameCounter, Length < Wanted-.01};
+    Last = {View.Location, View.Rotation, View.FOV, GFrameCounter, Length < Wanted-.01};
     bReady = Raised && Orbit.IsZero() && !Last.bObstructed && OpticalWeight==1. && EyeWeight==1. && Exchange.Weight()==1.;
     Intent = {};
     Intent.Current = Intent.Predicted = Last;
@@ -751,7 +775,6 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     Intent.bEquipment = Raised;
     Intent.bTowardEye = First || Raised;
     if (Raised) Intent.OutputPixels = Optics.OutputPixels;
-    const FRotator Turn = (Aim-Before.Rotation).GetNormalized();
     Intent.bCut = bReset || Dt<=0.f || FMath::Abs(Turn.Yaw)>60. || FMath::Abs(Turn.Pitch)>45. ||
         CameraOwner->bGameCameraCutThisFrame || (View.Location-Before.Location).Size()>180.;
     if (!Intent.bCut)
@@ -760,7 +783,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         const FVector2D Rate = FVector2D(Turn.Yaw,Turn.Pitch)/double(Dt);
         Intent.OrbitDegreesPerSecond = Rate.GetClampedToMaxSize(360.);
         Intent.Predicted.Rotation.Yaw += Intent.OrbitDegreesPerSecond.X*Horizon;
-        Intent.Predicted.Rotation.Pitch = FMath::Clamp(Aim.Pitch+Intent.OrbitDegreesPerSecond.Y*Horizon,-89.9,89.9);
+        Intent.Predicted.Rotation.Pitch = FMath::Clamp(View.Rotation.Pitch+Intent.OrbitDegreesPerSecond.Y*Horizon,-89.9,89.9);
         // Preview the same bounded V and optical curves without advancing
         // either one. Do not extrapolate an obstruction correction through a wall.
         auto FutureEye = Blend;
@@ -779,7 +802,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
             const FVector2D Change = (FVector2D(Input.Yaw,Input.Pitch)*(Horizon/Dt)+AutoTurn)
                 .GetClampedToMaxSize(360.*Horizon);
             Intent.Predicted.Rotation.Yaw = Aim.Yaw+Change.X;
-            Intent.Predicted.Rotation.Pitch = FMath::Clamp(Aim.Pitch+Change.Y,-89.9,89.9);
+            Intent.Predicted.Rotation.Pitch = FMath::Clamp(View.Rotation.Pitch+Change.Y,-89.9,89.9);
         }
         FVector FutureLensVector = LensVector;
         float FutureFov = RenderedOptics.HorizontalFov;

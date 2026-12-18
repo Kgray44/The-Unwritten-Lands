@@ -94,7 +94,8 @@ def diagonal(pc, cam, cmd, i):
         assert 54.<pitch()*sign<90. and abs(cam.get_camera_rotation().roll)<.01
     if i==100:
         assert pc.local_walk_state().first_person
-        assert abs(pitch()*sign-55.)<.01 and abs(cam.get_camera_rotation().yaw)<.01
+        assert abs(pitch()*sign-55.)<.35 and abs(cam.get_camera_rotation().yaw)<.01
+        assert abs((pc.get_control_rotation().pitch-55.*sign+180.)%360.-180.)<.01
         u.log(f"GAZE_TURN_DIAGONAL PASS sign={sign} pitch={pitch():.2f}")
         finish("PASS")
 
