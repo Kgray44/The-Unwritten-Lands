@@ -2,6 +2,8 @@
 // Recheck the inputs with TurnCrossover before interpreting this fixture.
 // These are candidate root centers. No culling, WPO or visibility verdict.
 #include "../../../Source/UnwrittenLands/CoastObstacle.h"
+#include "../../../Source/UnwrittenLands/StoneClearance.h"
+#include <numbers>
 #include "../../../Source/UnwrittenLands/Performance/Perception/WindwardIdentity.h"
 #include <cstdio>
 #include <vector>
@@ -11,7 +13,7 @@ namespace
 constexpr Coast::Field Field{1166,512.,84.};
 constexpr double Nominal=4800.;
 constexpr double Radius=490.2; // Upper bound for the observed 490.1 cm, printed to one decimal.
-struct Point { double X,Y; };
+struct Point { double X,Y; Coast::StoneSite Site{}; };
 
 bool Build(std::vector<Point>& Centers)
 {
@@ -32,7 +34,7 @@ bool Build(std::vector<Point>& Centers)
     {
         Coast::StoneSite Site{};
         if (Coast::BoulderAt(Field,I,J,Coast::HasCoves(7),Z,Site))
-            Centers.push_back({100.*Site.X,100.*Site.Y});
+            Centers.push_back({100.*Site.X,100.*Site.Y,Site});
     }
     return Centers.size()==3000;
 }
@@ -42,10 +44,44 @@ bool PossibleRim(const std::vector<Point>& Centers,int U,int V)
     // StoneOutline::EdgeGap includes the four cardinal axes. A cell
     // center farther outside any one of them cannot pass Gap < 152.
     // Banks never supply fringe. Keep every ambiguous non-bank cell.
-    for (Point P:Centers)
+    for (const Point& P:Centers)
         if (std::max(std::abs(P.X-(100.*U+50.)),std::abs(P.Y-(100.*V+50.)))<=Radius+152.)
             return true;
     return false;
+}
+
+// Conditional only. Tools/GroveArt.py::_boulder source vertices give the
+// same plane supports as their ideal convex hull. The installed collision
+// shape is not in the receipt. Never use this to discard a review window.
+double AuthoredGap(const std::vector<Point>& Centers,double X,double Y)
+{
+    constexpr double Rad=std::numbers::pi/180.;
+    struct Ring { double Z,RadiusFactor; };
+    constexpr Ring Layers[]={{-62,.65},{-13,1.},{19,.97},{58,.84},{81,.6},{88,.27}};
+    double Closest=1.e9;
+    for (const Point& P:Centers)
+    {
+        const auto& S=P.Site;
+        const double Yaw=S.Yaw*Rad,Roll=S.Roll*Rad;
+        Coast::StoneOutline Hull;
+        auto Include=[&](double A,double B,double C)
+        {
+            const double U=A*S.Scale;
+            const double V=B*S.ScaleY*std::cos(Roll)+C*S.ScaleZ*std::sin(Roll);
+            Hull.Include(P.X+U*std::cos(Yaw)-V*std::sin(Yaw),P.Y+U*std::sin(Yaw)+V*std::cos(Yaw));
+        };
+        for (auto [Z,F]:Layers)
+        for (int J=0;J<19;++J)
+        {
+            const double T=J*20.*Rad;
+            const double R=F*(1.+.103*std::sin(3.*T)+.052*std::cos(7.*T+Z*.024));
+            const double A=103.*R*std::cos(T),B=81.*R*std::sin(T);
+            Include(A+Z*.18,B,Z+.18*A-.067*B+5.*std::sin(5.*T+Z*.13));
+        }
+        Include(16.,0.,92.);
+        Closest=std::min(Closest,Hull.EdgeGap(X,Y));
+    }
+    return Closest;
 }
 
 struct Window
@@ -89,6 +125,10 @@ bool Review(const std::vector<Point>& Centers,Window W,int ExpectedRoots,int Exp
                 const double Ceiling=1.021*(Part ? .12+.66*Pocket : .52);
                 std::printf("  part=%d min_cm=%.3f roll=%.6f default_upper=%.6f\n",
                     Part,D,Rand(2),Ceiling);
+                const double Gap=AuthoredGap(Centers,X*100.,B*100.);
+                const double Limit=29.+103.*Rand(7);
+                std::printf("  authored_gap=%.3f limit=%.3f\n",Gap,Limit);
+                if (W.Start!=500 || (Part!=6 && Part!=9) || !(Gap>Limit+25.)) return false;
             }
             Padded+=D<=Nominal+43.;
         }
