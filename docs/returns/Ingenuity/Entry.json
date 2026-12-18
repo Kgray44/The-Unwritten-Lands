@@ -499,7 +499,8 @@
       ]
     ],
     "simulation_hz": 60,
-    "frames": 1093
+    "frames": 1093,
+    "local_clip_sha256": "e0deb0d04aa0760593abb94966e2cc64ec845bb287cd9ddf4712901fd1152d8d"
   },
   "local_png_sha256": {
     "Rig-Preview": "aecf9ecdd7cc75c89222485e90b9921760823a8e412c79d00a5ec9c2323bf339",

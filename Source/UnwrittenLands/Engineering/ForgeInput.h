@@ -63,6 +63,12 @@ inline bool FStation::Key(APlayerController& PC,const FInputKeyEventArgs& Event)
 {
     const auto K=Event.Key;
     if (Event.Event!=IE_Pressed && Event.Event!=IE_Repeat) return false;
+    if (C.Power.Turning && C.Power.Debt>=1./120. && K!=EKeys::SpaceBar &&
+        K!=EKeys::Q && K!=EKeys::E && K!=EKeys::H)
+    {
+        C.Note="Catching up   Space to brake";
+        return true;
+    }
     const bool Repeat=Event.Event==IE_Repeat;
     const int Sign=PC.IsInputKeyDown(EKeys::LeftShift) || PC.IsInputKeyDown(EKeys::RightShift) ? -1 : 1;
     const double Step=C.Fine ? .1 : 10.;
@@ -149,7 +155,7 @@ inline bool FStation::Key(APlayerController& PC,const FInputKeyEventArgs& Event)
         }
     }
     else Handled=false;
-    if (Handled) {PreviewPath(); Present();}
+    if (Handled && K!=EKeys::Q && K!=EKeys::E && K!=EKeys::H) Dirty=true;
     return Handled;
 }
 inline void FStation::Tick(APlayerController& PC,float Seconds)
@@ -163,17 +169,20 @@ inline void FStation::Tick(APlayerController& PC,float Seconds)
             if (P.Y!=C.Raw.Pos.Y || P.Z!=C.Raw.Pos.Z)
             {
                 C.Raw.Pos.Y=P.Y; C.Raw.Pos.Z=P.Z;
-                C.PlacePreview(); Present();
+                C.PlacePreview(); Dirty=true;
             }
         }
     }
-    if (C.Power.Turning)
+    const bool Moving=C.Power.Turning;
+    if (Moving)
     {
         if (!C.Power.Advance(C.Built,C.Network,Seconds)) {C.Halt(); C.Note="Clock limit reached";}
         if (C.Power.Trip) C.Note="Load exceeded drive capacity";
-        Present();
     }
     if (Automated) Review(PC);
+    if (Dirty) PreviewPath();
+    if (Dirty || Moving) Present();
+    Dirty=false;
 }
 }
 #endif

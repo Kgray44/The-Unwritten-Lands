@@ -77,7 +77,7 @@ inline void FStation::Review(APlayerController& PC)
     if (Frame==128) Tap(EKeys::S);
     if (Frame==147) Capture(TEXT("Aligned"),C.Magnet && C.Candidates==1 && C.Signal==State::Good);
     if (Frame==156) {Tap(EKeys::Enter); Tap(EKeys::U); Tap(EKeys::S);}
-    if (Frame==172) {Tap(EKeys::One); Tap(EKeys::Equals,2); Tap(EKeys::Right,6); Tap(EKeys::J);}
+    if (Frame==172) {Tap(EKeys::One); Tap(EKeys::Equals,2); Tap(EKeys::Right,6); Tap(EKeys::J); Tap(EKeys::Q,3);}
     if (Frame==193) Capture(TEXT("Mesh"),!C.Magnet && C.Signal==State::Good && C.Contacts[0].Contact.Overlap==8.);
     if (Frame>=200 && Frame<=218 && (Frame-200)%6==0) Tap(EKeys::PageUp);
     if (Frame==235) Capture(TEXT("Partial"),!C.Magnet && C.Signal==State::Limited && C.Contacts[0].Contact.Overlap==4.);
@@ -86,6 +86,7 @@ inline void FStation::Review(APlayerController& PC)
     if (Frame==282) Tap(EKeys::Right,2);
     if (Frame==303) Capture(TEXT("Clear"),!C.Blocked && !C.Contacts[0].Connected());
     if (Frame==320) {Tap(EKeys::Left); Tap(EKeys::Enter);}
+    if (Frame==376) Tap(EKeys::E,3);
     if (Frame==340) Place(EKeys::Three);
     if (Frame==355) Tap(EKeys::Two);
     if (Frame==367) Capture(TEXT("Contacts"),C.Hits>=2 && !C.Blocked);

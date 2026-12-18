@@ -80,10 +80,17 @@ void AIngenuityMode::StartPlay()
     UWorld* W=GetWorld();
     auto* PC=Cast<AIngenuityPlayer>(W->GetFirstPlayerController());
     if (!PC || GetNetMode()!=NM_Standalone) return;
-    auto* Bench=W->SpawnActor<AIngenuityBench>();
-    if (!Bench) return;
-    PC->Bench=Bench;
-    Bench->StructureId=FGuid(0x42454e43,1,1,1);
+    bool UseForge=false;
+#if WITH_EDITOR
+    UseForge=FParse::Param(FCommandLine::Get(),TEXT("IngenuityForge"));
+#endif
+    if (!UseForge)
+    {
+        auto* Bench=W->SpawnActor<AIngenuityBench>();
+        if (!Bench) return;
+        PC->Bench=Bench;
+        Bench->StructureId=FGuid(0x42454e43,1,1,1);
+    }
     const FVector Eye(-690,-85,305);
     auto* Cam=W->SpawnActor<ACameraActor>(Eye,(FVector(0,72,122)-Eye).Rotation());
     Cam->GetCameraComponent()->SetFieldOfView(60.f);
@@ -117,7 +124,7 @@ void AIngenuityMode::StartPlay()
         Mat->SetVectorParameterValue(TEXT("Color"),FLinearColor(.012f,.031f,.038f));
 #if WITH_EDITOR
     const TCHAR* Args=FCommandLine::Get();
-    if (FParse::Param(Args,TEXT("IngenuityForge")))
+    if (UseForge)
     {
         const bool Manual=FParse::Param(Args,TEXT("ForgePlay"));
         const bool Auto=FParse::Param(Args,TEXT("ForgeReview"));
@@ -131,8 +138,6 @@ void AIngenuityMode::StartPlay()
             PC->Station=MakeShared<Ingenuity::Forge::FStation>();
             if (PC->Station->Open(*PC))
             {
-                Bench->SetActorHiddenInGame(true);
-                Bench->SetActorTickEnabled(false);
                 UE_LOG(LogTemp,Display,TEXT("INGENUITY FORGE ready"));
                 return;
             }

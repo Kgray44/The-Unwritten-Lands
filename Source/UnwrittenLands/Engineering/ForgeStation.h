@@ -74,7 +74,7 @@ struct FStation
     std::uint32_t Shown=0;
     std::vector<uint8> Stored;
     static constexpr uint32 OwnerId=0x49474633,SiteId=0x42454433;
-    bool Follow=false;
+    bool Follow=false,Dirty=false;
     int Frame=0;
     bool Failed=false,Automated=false,Restart=false;
     double Look=0.;

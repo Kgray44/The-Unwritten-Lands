@@ -73,13 +73,15 @@ def route(text, root, restart, motion):
     cmds = re.findall(r"LogInit: Command Line: (.+)", text)
     require(len(cmds) == 1 and "Log file closed," in text, "expected one closed editor run")
     cmd = cmds[0].replace('"', '').replace("\\", "/").lower() + " "
-    flags = ("-game -SaveToUserDir -WaymarkTest -unattended -RenderOffscreen -ForgeReview "
+    flags = ("-game -SaveToUserDir -WaymarkTest -unattended -RenderOffscreen -IngenuityForge -ForgeReview "
              "-UseFixedTimeStep -FPS=60 -ResX=1280 -ResY=720").lower().split()
     flags += ["-userdir=" + root.as_posix().lower(), "-abslog=" + root.with_suffix(".log").as_posix().lower()]
     require(all(cmd.count(" " + flag + " ") == 1 for flag in flags), "wrong command or private profile")
     require((" -forgerestart " in cmd) == restart and (not motion or " -ingenuitymotion " in cmd),
             "review switches")
     events = re.findall(r"INGENUITY FORGE ([^\r\n]+)", text)
+    require(events[:1] == ["ready"], "missing assembly station")
+    events = events[1:]
     expected = (["file read size=585", "Restart", "invalid refused=2 intact=1", "Continued"]
                 if restart else BUILD[:10] + ["file write size=585", "Disconnected", "file read size=585"]
                 + BUILD[11:]) + ["route PASS"]
