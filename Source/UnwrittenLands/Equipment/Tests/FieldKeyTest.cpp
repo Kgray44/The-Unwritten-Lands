@@ -37,6 +37,25 @@ static TAutoConsoleVariable<int32> BloomSupport(TEXT("FieldCamera.BloomSupport")
 // viewport. Issue it immediately before the owning PIE viewport processes
 // screenshots. These are motion diagnostics only, never Field prints.
 static FDelegateHandle MotionHandle;
+// A wrist can roll 180 degrees without moving either contact point.
+// Sample the final mesh pose at the same viewport event, including release.
+static void RecordGrip(const USkeletalMeshComponent* Body,int32 Index,const FString& Leaf)
+{
+    const auto& Pose=Body->GetComponentSpaceTransforms();
+    FString Sample;
+    for (const FName Name : {FName(TEXT("lowerarm_r")),FName(TEXT("hand_r")),
+        FName(TEXT("lowerarm_l")),FName(TEXT("hand_l")),FName(TEXT("index_01_r")),
+        FName(TEXT("index_02_r")),FName(TEXT("index_03_r")),FName(TEXT("thumb_01_r")),
+        FName(TEXT("thumb_02_r")),FName(TEXT("thumb_03_r")),FName(TEXT("index_01_l")),
+        FName(TEXT("index_02_l")),FName(TEXT("index_03_l"))})
+    {
+        const int32 Bone=Body->GetBoneIndex(Name);
+        if (!Pose.IsValidIndex(Bone)) return;
+        const auto Q=Pose[Bone].GetRotation();
+        Sample.Appendf(TEXT(" %s=%.6f,%.6f,%.6f,%.6f"),*Name.ToString(),Q.X,Q.Y,Q.Z,Q.W);
+    }
+    UE_LOG(LogTemp,Display,TEXT("FIELD_JOINTS i=%d leaf=%s%s"),Index,*Leaf,*Sample);
+}
 static void CaptureMotion(AHorizonController* PC,int32 Index)
 {
     auto& Event=UGameViewportClient::OnViewportRendered();
@@ -75,6 +94,8 @@ static void CaptureMotion(AHorizonController* PC,int32 Index)
                 Index,*FPaths::GetBaseFilename(FScreenshotRequest::GetFilename()),Kit->CameraPhase(),int(Visible),
                 ErrorCm,SupportCm,ButtonCm,At.X,At.Y,At.Z,int(PC->LocalWalkState().bFirstPerson),
                 double(PC->PlayerCameraManager->GetFOVAngle()));
+            if (!FParse::Param(FCommandLine::Get(),TEXT("FieldMinimal")))
+                RecordGrip(Walker->GetMesh(),Index,FPaths::GetBaseFilename(FScreenshotRequest::GetFilename()));
         }
     });
 }
