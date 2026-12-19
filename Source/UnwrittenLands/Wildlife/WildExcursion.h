@@ -42,6 +42,34 @@ inline std::optional<Bark::Hold> Portal(double front,std::optional<Bark::Hold> h
     return {};
 }
 
+// A high grip can be cut off from the low ring by a branch. Permit one
+// intermediate grip, checking both directions of both actual bark paths.
+struct Descent
+{
+    Bark::Hold Low;
+    std::optional<Bark::Hold> Bend;
+};
+inline std::optional<Descent> EscapePortal(double front,Bark::Hold here)
+{
+    if (const auto low=Portal(front,here)) return Descent{*low,{}};
+    if (!Bark::Clear(here)) return {};
+    for (double offset:{0.,.48,-.48,.92,-.92,1.32,-1.32})
+    {
+        const Bark::Hold low{std::remainder(front+offset,Bark::Circle),56.};
+        if (!Bark::Clear(low) || !Recovery(low)) continue;
+        const double turn=std::remainder(low.Angle-here.Angle,Bark::Circle);
+        for (double height:{.5*(here.Height+56.),here.Height,60.})
+        for (double side:{0.,.72,-.72,1.38,-1.38})
+        {
+            const Bark::Hold bend{here.Angle+.5*turn+side,height};
+            if (Bark::ClearPath(here,bend) && Bark::ClearPath(bend,low) &&
+                Bark::ClearPath(low,bend) && Bark::ClearPath(bend,here))
+                return Descent{low,bend};
+        }
+    }
+    return {};
+}
+
 struct Arc
 {
     double Travel,Lift,Effort;
@@ -67,6 +95,35 @@ double Merit(Hare::XY step,const People& people)
         least=std::min(least,-d.Dot(p.Unit()));
     return 1.+least;
 }
+// Independent of feeding, weather and the long voluntary crossing delay.
+// Losing and reacquiring sight cannot bypass a failed escape's deadline.
+inline bool EscapeDue(bool alarm,bool crossing,double now,double retry)
+{
+    return alarm && !crossing && now>=retry;
+}
+
+// Offsets from the takeoff grip in cm. Projection gives a lower bound
+// on distance gained from the sensed walker at its sampled position.
+// Require progress on BOTH legs and reject approaches to other walkers.
+template<class People>
+bool EscapeLane(Hare::XY first,Hare::XY last,Hare::XY away,const People& people)
+{
+    const auto axis=away.Unit();
+    const Hare::XY run{last.X-first.X,last.Y-first.Y};
+    if (!(first.Dot(axis)>=65. && last.Dot(axis)>=150. && run.Dot(axis)>=45.) ||
+        Merit(first,people)<0.) return false;
+    for (const auto& p:people)
+        if (Hare::XY{p.X-first.X,p.Y-first.Y}.Dot(run)>1.e-7) return false;
+    return true;
+}
+
+enum class Departure { Abort, FinishGrip, Launch };
+inline Departure Depart(bool alarm,bool escape,bool safe,bool reached)
+{
+    if (!safe || (alarm && !escape)) return Departure::Abort;
+    return reached?Departure::Launch:Departure::FinishGrip;
+}
+
 inline bool SurveyDue(std::uint32_t key,std::uint32_t attempt,double activity,bool alarm,bool careful)
 {
     return !alarm && !careful && activity>=.18 &&
@@ -76,10 +133,12 @@ inline bool SurveyDue(std::uint32_t key,std::uint32_t attempt,double activity,bo
 // Both ends are real trees, except on a short feeding loop whose far end
 // is just a patch of ground. Never turn the patch into a phantom grip.
 template<class People>
-int Flight(Hare::XY home,Hare::XY next,const People& people,bool returning,bool loop)
+int Flight(Hare::XY home,Hare::XY next,const People& people,bool returning,bool loop,bool outbound=false)
 {
     const double a=Merit(home,people);
-    const double b=loop?-1.:Merit(next,people);
+    // The outbound run ends on the ground on a single-tree escape.
+    // At that patch the caller closes this direction before any regrip.
+    const double b=loop && !outbound?-1.:Merit(next,people);
     if (a<0. && b<0.) return 0;
     if (a<0.) return 1;
     if (b<0.) return -1;

@@ -5,8 +5,65 @@
 using namespace Wilds;
 using namespace Wilds::Excursion;
 
+static void TrunkEscape()
+{
+    // A sustained alarm may interrupt feeding or an upper watch. It
+    // cannot repeatedly start a survey while the same escape is moving.
+    assert(EscapeDue(true,false,42.,0.));
+    assert(!EscapeDue(false,false,42.,0.) && !EscapeDue(true,true,42.,0.));
+    assert(!EscapeDue(true,false,42.99,43.) && EscapeDue(true,false,43.,43.));
+    assert(Depart(true,false,true,true)==Departure::Abort);
+    assert(Depart(true,true,true,false)==Departure::FinishGrip);
+    assert(Depart(true,true,true,true)==Departure::Launch);
+    assert(Depart(false,true,true,true)==Departure::Launch);
+    assert(Depart(true,true,false,true)==Departure::Abort);
+    assert(Depart(false,true,false,true)==Departure::Abort);
+
+    // Recorded Wildwood 3364502891 upper grip (ClimbB). A direct exit
+    // toward local +X cuts a branch. Both parts of the detour must fit.
+    const Bark::Hold high{2.127,122.052};
+    assert(!Portal(0.,high));
+    const auto path=EscapePortal(0.,high);
+    assert(path && path->Bend && Recovery(path->Low));
+    assert(Bark::ClearPath(high,*path->Bend) && Bark::ClearPath(*path->Bend,high));
+    assert(Bark::ClearPath(*path->Bend,path->Low) && Bark::ClearPath(path->Low,*path->Bend));
+    assert(!EscapePortal(0.,{.18,66.4}));
+    const auto direct=EscapePortal(-2.561,{-2.561,66.579});
+    assert(direct && !direct->Bend);
+
+    const Hare::XY away{1.,0.},first{106.,0.},patch{266.,0.},tree{414.,17.};
+    std::array<Hare::XY,2> people{{{-275.,0.},{-55.,-113.}}};
+    assert(EscapeLane(first,patch,away,people) && EscapeLane(first,tree,away,people));
+    assert(!EscapeLane(first,patch,{-1.,0.},people)); // approach reversed
+    assert(!EscapeLane({64.,0.},patch,away,people));
+    assert(!EscapeLane(first,{149.,0.},away,people));
+    assert(!EscapeLane({197.,0.},{207.,0.},away,people));
+    assert(!EscapeLane(first,patch,{},people));
+    people[1]={124.,3.};
+    assert(!EscapeLane(first,patch,away,people)); // second player arrived
+    people[1]={-10.,300.};
+    assert(!EscapeLane(first,{205.,155.},away,people)); // safe landing, blocked run
+    std::swap(people[0],people[1]);
+    assert(!EscapeLane(first,{205.,155.},away,people));
+
+    // Continue away from the pawn even without a second tree. Once at
+    // the patch, never use the ground endpoint as a climbing grip.
+    double x=first.X;
+    while (x<patch.X)
+    {
+        const std::array<Hare::XY,1> behind{{{-275.-x,0.}}};
+        assert(Flight({-x,0.},{patch.X-x,0.},behind,false,true,true)==1);
+        const double next=x+Step(patch.X-x,true,.5);
+        assert(next>x && next<=patch.X);
+        x=next;
+    }
+    const std::array<Hare::XY,1> pursuer{{{-171.,0.}}};
+    assert(!Flight({-160.,0.},{56.,0.},pursuer,true,true,false));
+}
+
 int main()
 {
+    TrunkEscape();
     assert(!Pair(314.,0.) && Pair(315.,910.) && !Pair(700.,911.) && !Pair(756.,10.));
     assert(SurveyDue(31,0,.7,false,false) && !SurveyDue(31,0,.7,true,false));
     assert(!SurveyDue(31,0,.7,false,true) && !SurveyDue(31,0,.17,false,false));
@@ -85,6 +142,6 @@ int main()
             last=arc.Travel;
         }
     }
-    std::printf("PASS portals %d/360, return grips %d, step endpoints %d, pursuit, two observers, loops, arc continuity\n",
+    std::printf("PASS portals %d/360, return grips %d, step endpoints %d, trunk escape, pursuit, two observers, loops, arc continuity\n",
                 portals,returns,legs);
 }

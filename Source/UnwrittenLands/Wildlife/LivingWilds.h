@@ -175,6 +175,10 @@ struct FWildCrossing
     double RetryAfter=0.;
     uint32 BlockedOptions=0;
     bool bReturn=false;
+    // Host-only escape intent. Peers use the same timed grips and bounds.
+    FVector EscapeAxis=FVector::ZeroVector;
+    FVector2D ExitGrip=FVector2D::ZeroVector;
+    bool bBend=false;
 };
 
 USTRUCT()
@@ -218,7 +222,7 @@ struct FWildSite
     UPROPERTY() TArray<FWildExcursion> Excursion;
     FWildCrossing Crossing;
     FVector PreviousTree=FVector::ZeroVector;
-    double NextCrossing=0.;
+    double NextCrossing=0.,NextEscape=0.;
     UPROPERTY() TArray<FWildDeer> Herd;
     UPROPERTY() double HerdStart=0.;
     UPROPERTY() double GatherAt=-1.;

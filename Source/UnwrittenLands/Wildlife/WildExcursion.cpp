@@ -143,7 +143,56 @@ static double Bearing(const FTransform& Tree,FVector Axis)
     return FMath::Atan2(Local.Y,Local.X);
 }
 
-static bool Plan(const Trail& Path,Carrier& Trees,FWildSite& Site)
+static Hare::XY Flat(FVector P) {return {P.X,P.Y};}
+
+static FVector OnBark(const FWildClimb& Leg,Bark::Hold At)
+{
+    return BarkAt(Leg,At)+6.4*Radial(Leg.Tree,At.Angle);
+}
+
+static bool ClearDescent(const Trail& Path,const FWildClimb& Leg,Bark::Hold From,Bark::Hold To)
+{
+    auto Previous=OnBark(Leg,From);
+    for (int I=1;I<=8;++I)
+    {
+        const auto P=OnBark(Leg,Bark::Between(From,To,I*.125));
+        if (!Path.ClearArc(Previous,P,0.,1)) return false;
+        Previous=P;
+    }
+    return true;
+}
+
+static bool SafeExit(FVector Here,FVector Low,FVector First,FVector Last,FVector Away,
+                     TConstArrayView<Walker> Players)
+{
+    // Include the wrap around the trunk in the net gain, then check the
+    // actual two ground displacements starting at the low grip.
+    if (((First-Here)|Away)<65. || ((Last-Here)|Away)<150.) return false;
+    TArray<Hare::XY,TInlineAllocator<4>> People;
+    for (const auto& Player:Players)
+    {
+        const auto D=Player.Feet-Low;
+        if ((FMath::Abs(D.Z)<=400. && D.SizeSquared2D()<=625.*625.) ||
+            FMath::PointDistToSegment(Player.Feet,First,Last)<145.) People.Add(Flat(D));
+    }
+    return EscapeLane(Flat(First-Low),Flat(Last-Low),Flat(Away),People);
+}
+
+static void StartGrip(FWildClimb& Leg,const Bark::Course& Here,Bark::Hold To,double Now,bool Escape)
+{
+    const auto Size=Leg.Tree.GetScale3D();
+    const auto Stretch=Bark::Measure(Here.At,To,Size.X,Size.Y,Size.Z,true);
+    Leg.From={Here.At.Angle,Here.At.Height};
+    Leg.To={To.Angle,To.Height};
+    Leg.Facing=float(Here.Facing);
+    Leg.Heading=float(Stretch.Travel<.01?Here.Facing:Stretch.Heading);
+    Leg.TravelCm=float(Stretch.Travel);
+    Leg.Start=Now;
+    Leg.Duration=float(Escape?.15+Stretch.Travel/231.:.35+Stretch.Travel/116.);
+}
+
+static bool Plan(const Trail& Path,Carrier& Trees,FWildSite& Site,bool Escape,FVector Away,
+                 TConstArrayView<Walker> Players)
 {
     auto& Leg=Site.Climb[0];
     const FVector Base=Leg.Tree.GetLocation();
@@ -152,7 +201,7 @@ static bool Plan(const Trail& Path,Carrier& Trees,FWildSite& Site)
     TArray<Option,TInlineAllocator<12>> Options;
     int32 Source=INDEX_NONE;
     const double Bias=PathUnit(Site.Key,Site.ClimbAttempt,371u)*Bark::Circle;
-    const FVector Aim(FMath::Cos(Bias),FMath::Sin(Bias),0.);
+    const auto Aim=Escape?Away.GetSafeNormal2D():FVector(FMath::Cos(Bias),FMath::Sin(Bias),0.);
     for (int32 I:Trees.GetInstancesOverlappingSphere(Base,760.f,true))
     {
         FTransform Tree;
@@ -162,6 +211,7 @@ static bool Plan(const Trail& Path,Carrier& Trees,FWildSite& Site)
         const double Gap=FVector::Dist2D(P,Base);
         if (!Pair(Gap,FVector::Dist2D(P,Site.Origin)) || FMath::Abs(P.Z-Base.Z)>.36*Gap ||
             Tree.GetScale3D().GetMin()<.8 || Tree.GetScale3D().GetMax()>1.85) continue;
+        if (Escape && ((P-Base)|Aim)<FMath::Max(225.,.7*Gap)) continue;
         const double Rank=Gap-136.*(Aim|(P-Base).GetSafeNormal2D())+
             (P.Equals(Site.PreviousTree,1.)?900.:0.);
         Options.Add(Option{I,Tree,Rank});
@@ -175,19 +225,41 @@ static bool Plan(const Trail& Path,Carrier& Trees,FWildSite& Site)
     // If the adjacent trees are unusable, offer a shorter run to forage
     // and return to this same certified grip. No phantom second tree.
     Options.Add(Option{Source,Leg.Tree,0.});
-    int Checked=0;
+    // A second, oblique lane can clear a root or a companion on the
+    // direct line. Bound this separately from the two tree probes.
+    if (Escape) Options.Add(Option{Source,Leg.Tree,0.});
+    int Checked=0,Loops=0;
     for (const auto& To:Options)
     {
         const bool Loop=To.Index==Source;
         if (!Loop && Checked>=2) continue;
-        const auto Axis=Loop?Radial(Leg.Tree,Here.At.Angle):(To.Tree.GetLocation()-Base).GetSafeNormal2D();
-        const auto A=Portal(Bearing(Leg.Tree,Axis),Here.At);
+        if (Escape && !Loop) ++Checked;
+        auto Axis=Loop?Radial(Leg.Tree,Here.At.Angle):(To.Tree.GetLocation()-Base).GetSafeNormal2D();
+        if (Escape && Loop)
+        {
+            Axis=Aim;
+            if (Loops++) Axis=Aim.RotateAngleAxis((Site.ClimbAttempt&1u)?32.:-32.,FVector::UpVector);
+        }
+        const double Front=Bearing(Leg.Tree,Axis);
+        std::optional<Bark::Hold> A,Bend;
+        if (Escape)
+        {
+            const auto Exit=EscapePortal(Front,Here.At);
+            if (!Exit) continue;
+            A=Exit->Low;
+            Bend=Exit->Bend;
+        }
+        else A=Portal(Front,Here.At);
         const auto B=Loop?A:Portal(Bearing(To.Tree,-Axis));
         if (!A || !B || !Live(Trees,To.Index,To.Tree)) continue;
-        ++Checked;
+        if (!Escape) ++Checked;
         const auto FirstDir=Radial(Leg.Tree,A->Angle);
-        auto First=Base+FirstDir*(126.*Leg.Tree.GetScale3D().X);
-        auto Last=Loop ? First+FirstDir*(85.+98.*Unit(Site.Key^Site.ClimbAttempt)) :
+        const auto Low=OnBark(Leg,*A);
+        // A tangential leap from a clear face can avoid a stub on the
+        // preferred face. Sweep the actual arc, including the source tree.
+        auto First=Escape ? Low+Axis*(106.*Leg.Tree.GetScale3D().X) :
+            Base+FirstDir*(126.*Leg.Tree.GetScale3D().X);
+        auto Last=Loop ? First+(Escape?Axis*160.:FirstDir*(85.+98.*Unit(Site.Key^Site.ClimbAttempt))) :
             To.Tree.GetLocation()+Radial(To.Tree,B->Angle)*(126.*To.Tree.GetScale3D().X);
         if (FVector::Dist2D(First,Last)<50. || FVector::Dist2D(Last,Site.Origin)>HomeRadius+145.) continue;
         const auto Line=(Last-First).GetSafeNormal2D();
@@ -203,11 +275,16 @@ static bool Plan(const Trail& Path,Carrier& Trees,FWildSite& Site)
             return Path.Dry(End);
         };
         FWildFoothold F,L;
-        if (!FitEnd(First,1.,F) || !FitEnd(Last,-1.,L) ||
-            FVector::Dist2D(First,Last)<50. || !Path.Pass(First,Last)) continue;
+        if (!FitEnd(First,1.,F) || !FitEnd(Last,-1.,L) || FVector::Dist2D(First,Last)<50.) continue;
+        if (Escape && (FVector::Dist2D(First,Site.Origin)>HomeRadius+145. ||
+            FVector::Dist2D(Last,Site.Origin)>HomeRadius+145. ||
+            !SafeExit(OnBark(Leg,Here.At),Low,First,Last,Aim,Players))) continue;
+        if (!Path.Pass(First,Last)) continue;
+        if (Escape && (!ClearDescent(Path,Leg,Here.At,Bend.value_or(*A)) ||
+            (Bend && !ClearDescent(Path,Leg,*Bend,*A)))) continue;
         auto Arrival=Leg;
         Arrival.Tree=To.Tree;
-        if (!Path.ClearArc(Grasp(Leg,*A,0.).Body,F.Body,14.,8) ||
+        if (!Path.ClearArc(Low,F.Body,14.,8) ||
             (!Loop && !Path.ClearArc(L.Body,Grasp(Arrival,*B,0.).Body,14.,8)) ||
             !Path.CanRise(Leg,*A) || (!Loop && !Path.CanRise(Arrival,*B))) continue;
         auto& Route=Site.Crossing;
@@ -218,15 +295,10 @@ static bool Plan(const Trail& Path,Carrier& Trees,FWildSite& Site)
         Route.OtherGrip={B->Angle,B->Height};
         Route.First=First;
         Route.Last=Last;
-        const auto Size=Leg.Tree.GetScale3D();
-        const auto Stretch=Bark::Measure(Here.At,*A,Size.X,Size.Y,Size.Z,true);
-        Leg.From={Here.At.Angle,Here.At.Height};
-        Leg.To={A->Angle,A->Height};
-        Leg.Facing=float(Here.Facing);
-        Leg.Heading=float(Stretch.Travel<.01?Here.Facing:Stretch.Heading);
-        Leg.TravelCm=float(Stretch.Travel);
-        Leg.Start=Path.Now;
-        Leg.Duration=float(.35+Stretch.Travel/116.);
+        Route.ExitGrip={A->Angle,A->Height};
+        Route.bBend=Bend.has_value();
+        if (Escape) Route.EscapeAxis=Aim;
+        StartGrip(Leg,Here,Bend.value_or(*A),Path.Now,Escape);
         Site.bHold=false;
         Site.NextForage=Path.Now+Leg.Duration;
         Site.Excursion.AddDefaulted_GetRef().Phase=Descend;
@@ -235,8 +307,6 @@ static bool Plan(const Trail& Path,Carrier& Trees,FWildSite& Site)
     }
     return false;
 }
-
-static Hare::XY Flat(FVector P) {return {P.X,P.Y};}
 
 static bool Travel(const Trail& Path,Carrier& Trees,FWildSite& Site,bool Threat,FVector Away,
                    TConstArrayView<Walker> Players,bool Audit)
@@ -247,6 +317,7 @@ static bool Travel(const Trail& Path,Carrier& Trees,FWildSite& Site,bool Threat,
     auto& Run=Site.Excursion[0];
     const bool Loop=Route.Source==Route.Target;
     const bool Early=Run.Phase==Descend;
+    const bool Escape=!Route.EscapeAxis.IsNearlyZero();
     if (!Early && Now<Run.Start+Run.Duration) return false;
     if (!Threat && Now<Site.NextForage && Route.RetryAfter<=0.) return false;
     const bool Home=Live(Trees,Route.Source,Leg.Tree);
@@ -271,12 +342,33 @@ static bool Travel(const Trail& Path,Carrier& Trees,FWildSite& Site,bool Threat,
     {
         FWildFoothold Feet;
         const auto GripNow=ClimbAt(Leg,Now);
-        Run.From=Grasp(Leg,GripNow.At,GripNow.Facing);
-        if (!Threat && Home && (Loop || Other) && Path.PlantFeet(Route.First,Route.Last-Route.First,Feet) &&
-            Path.ClearArc(Run.From.Body,Feet.Body,14.,8))
-            return Send(Drop,MoveTemp(Feet),.38,14.,.28);
+        const auto Low=Grip(Route.ExitGrip);
+        const auto Axis=Threat && !Away.IsNearlyZero()?Away.GetSafeNormal2D():Route.EscapeAxis;
+        const bool Safe=Home && (Loop || Other) && (!Escape ||
+            SafeExit(OnBark(Leg,GripNow.At),OnBark(Leg,Low),Route.First,Route.Last,Axis,Players));
+        const auto Decision=Depart(Threat,Escape,Safe,Now>=Leg.Start+Leg.Duration);
+        if (Decision==Departure::FinishGrip) return false;
+        if (Decision==Departure::Launch)
+        {
+            if (Route.bBend)
+            {
+                Route.bBend=false;
+                StartGrip(Leg,GripNow,Low,Now,true);
+                Site.NextForage=Now+Leg.Duration;
+                return true;
+            }
+            Run.From=Grasp(Leg,GripNow.At,GripNow.Facing);
+            if (Path.PlantFeet(Route.First,Route.Last-Route.First,Feet) &&
+                Path.ClearArc(Run.From.Body,Feet.Body,14.,8))
+                return Send(Drop,MoveTemp(Feet),Escape?.29:.38,14.,Escape?0.:.28);
+        }
         // Still on bark. Cut directly into the normal alarm response at
         // the current grip. Never continue a descent towards the player.
+        Leg.From={GripNow.At.Angle,GripNow.At.Height};
+        Leg.To=Leg.From;
+        Leg.Start=Now;
+        Leg.Duration=Leg.TravelCm=0.f;
+        Leg.Facing=Leg.Heading=float(GripNow.Facing);
         Site.Excursion.Reset();
         Site.NextForage=Now;
         if (Threat && Home) GuideClimber(Site,Now,true,Away,1.,true);
@@ -314,6 +406,8 @@ static bool Travel(const Trail& Path,Carrier& Trees,FWildSite& Site,bool Threat,
             Site.NextForage=Now+Leg.Duration+(Threat?.12:.72);
         }
         else Site.NextForage=Now+.24;
+        // Give the measured recovery grip time to complete under pursuit.
+        if (Escape) Site.NextEscape=Now+Leg.Duration+.12;
         return true;
     }
 
@@ -322,17 +416,13 @@ static bool Travel(const Trail& Path,Carrier& Trees,FWildSite& Site,bool Threat,
     const bool AtLast=FVector::DistSquared2D(P,Route.Last)<1.;
     auto Arrival=Leg;
     Arrival.Tree=Route.Other;
-    const auto AtGrip=[](const FWildClimb& Stem,Bark::Hold Contact)
-    {
-        return BarkAt(Stem,Contact)+6.4*Radial(Stem.Tree,Contact.Angle);
-    };
-    const auto ToHome=(AtFirst?AtGrip(Leg,Grip(Leg.To)):Route.First)-P;
-    const auto ToNext=(AtLast?AtGrip(Arrival,Grip(Route.OtherGrip)):Route.Last)-P;
+    const auto ToHome=(AtFirst?OnBark(Leg,Grip(Leg.To)):Route.First)-P;
+    const auto ToNext=(AtLast?OnBark(Arrival,Grip(Route.OtherGrip)):Route.Last)-P;
     TArray<Hare::XY,TInlineAllocator<4>> People;
     for (const auto& Player:Players)
     {
         const auto D=Player.Feet-P;
-        if (FMath::Abs(D.Z)<=290. && D.SizeSquared2D()<=FMath::Square(Threat?625.:95.))
+        if (FMath::Abs(D.Z)<=290. && D.SizeSquared2D()<=FMath::Square(Threat?625.:Escape?145.:95.))
             People.Add(Flat(D));
     }
     const bool Danger=Threat || People.Num()>0;
@@ -347,7 +437,8 @@ static bool Travel(const Trail& Path,Carrier& Trees,FWildSite& Site,bool Threat,
     // terrain sampling and world sweeps. Player enumeration is immaterial.
     uint32 Options=0;
     if (Home && Merit(Flat(ToHome),People)>=0.) Options|=1u;
-    if (Other && Merit(Flat(ToNext),People)>=0.) Options|=2u;
+    const bool Outbound=Escape && Loop && !Route.bReturn && !AtLast;
+    if ((Other || Outbound) && Merit(Flat(ToNext),People)>=0.) Options|=2u;
     if (Danger)
         for (int I=0;I<5;++I)
             if (Merit(Flat(52.*Dodge[I]),People)>=0.) Options|=4u<<I;
@@ -355,7 +446,7 @@ static bool Travel(const Trail& Path,Carrier& Trees,FWildSite& Site,bool Threat,
     if (Loop && AtLast) Route.bReturn=true;
     if (!Other && !Loop) Route.bReturn=true;
     if (!Home && Other) Route.bReturn=false;
-    const int Choice=Danger?Flight(Flat(ToHome),Flat(ToNext),People,Route.bReturn,Loop):(Route.bReturn?-1:1);
+    const int Choice=Danger?Flight(Flat(ToHome),Flat(ToNext),People,Route.bReturn,Loop,Outbound):(Route.bReturn?-1:1);
     if (Choice) Route.bReturn=Choice<0;
     const auto TryBound=[&](FVector Goal,bool Evade)
     {
@@ -370,7 +461,8 @@ static bool Travel(const Trail& Path,Carrier& Trees,FWildSite& Site,bool Threat,
         ++Route.Bounds;
         const bool Feed=!Evade && ((Loop && FVector::DistSquared2D(Goal,Route.Last)<1.) ||
             (Route.Bounds%3==1 && Seed>.31));
-        return Send(Bound,MoveTemp(Feet),Evade?.16:.21+.05*Seed,Evade?8.:5.5,Feed?.65+1.55*Seed:0.);
+        const bool Pause=Outbound && FVector::DistSquared2D(Goal,Route.Last)<1.;
+        return Send(Bound,MoveTemp(Feet),Evade?.16:.21+.05*Seed,Evade?8.:5.5,Pause?2.:Feed?.65+1.55*Seed:0.);
     };
     for (int I=0;Choice && I<2;++I)
     {
@@ -388,10 +480,11 @@ static bool Travel(const Trail& Path,Carrier& Trees,FWildSite& Site,bool Threat,
         }
         else
         {
-            const double Length=Step(D.Size2D(),Danger,Seed);
+            const bool Evade=Danger || (Escape && !Back);
+            const double Length=Step(D.Size2D(),Evade,Seed);
             const auto Direction=D.GetSafeNormal2D();
-            if (TryBound(P+Direction*Length,Danger) ||
-                (Length>26. && TryBound(P+Direction*(Length*.61),Danger))) return true;
+            if (TryBound(P+Direction*Length,Evade) ||
+                (Length>26. && TryBound(P+Direction*(Length*.61),Evade))) return true;
         }
         Route.bReturn=WasBack;
     }
@@ -423,12 +516,16 @@ bool GuideSquirrel(UWorld& World,const AIsland& Land,FWildSite& Site,double Now,
     if (!Land.HasAuthority() || Site.Climb.Num()!=1) return false;
     const auto& Leg=Site.Climb[0];
     const bool Crossing=Site.Excursion.Num()!=0;
-    const bool Seek=Dense && Mixed && Leg.bSharedTrunk && Land.Recipe.ForestVersion==2 &&
+    const bool Eligible=Dense && Mixed && Leg.bSharedTrunk && Land.Recipe.ForestVersion==2;
+    const bool Escape=Eligible && Excursion::EscapeDue(Threat,Crossing,Now,Site.NextEscape);
+    if (Escape && Away.IsNearlyZero())
+        Away=Excursion::Radial(Leg.Tree,ClimbAt(Leg,Now).At.Angle);
+    const bool Seek=Eligible &&
         Now>=Site.NextForage && Now>=Site.NextCrossing && Now>=Leg.Start+Leg.Duration &&
         Excursion::SurveyDue(Site.Key,Site.ClimbAttempt,Active,Threat,Site.bHold);
     // Distance only schedules new fine motion. A look direction, local
     // rendering or a departing viewer cannot create or cancel a trip.
-    bool Nearby=false;
+    bool Nearby=Escape;
     if (Seek)
         for (const auto& Player:Players)
             if (FVector::DistSquared2D(Player.Feet,Leg.Tree.GetLocation())<=7500.*7500.)
@@ -446,15 +543,17 @@ bool GuideSquirrel(UWorld& World,const AIsland& Land,FWildSite& Site,double Now,
                 if (Moved) ++Site.Serial;
                 return Moved;
             }
-            Site.NextCrossing=Now+6.+4.*PathUnit(Site.Key,Site.ClimbAttempt,456u);
+            if (Escape) Site.NextEscape=Now+1.;
+            else Site.NextCrossing=Now+6.+4.*PathUnit(Site.Key,Site.ClimbAttempt,456u);
             if (Audit) ++Work.SquirrelPlans;
-            if (Excursion::Plan(Path,*Trees,Site))
+            if (Excursion::Plan(Path,*Trees,Site,Escape,Away,Players))
             {
                 ++Site.Serial;
                 if (Audit)
-                    UE_LOG(LogTemp,Display,TEXT("WILDS_CROSS key=%u t=%.3f source=%d target=%d first=%s last=%s"),
+                    UE_LOG(LogTemp,Display,TEXT("WILDS_CROSS key=%u t=%.3f source=%d target=%d first=%s last=%s escape=%d bend=%d away=%.5f,%.5f"),
                         Site.Key,Now,Site.Crossing.Source,Site.Crossing.Target,
-                        *Site.Crossing.First.ToString(),*Site.Crossing.Last.ToString());
+                        *Site.Crossing.First.ToString(),*Site.Crossing.Last.ToString(),int32(Escape),
+                        int32(Site.Crossing.bBend),Site.Crossing.EscapeAxis.X,Site.Crossing.EscapeAxis.Y);
                 return true;
             }
         }

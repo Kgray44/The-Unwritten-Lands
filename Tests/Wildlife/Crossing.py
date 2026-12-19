@@ -1,7 +1,9 @@
 """Read a Core -WildTravel -WildsAudit editor log. No launch or player input.
 
 Pass --flight to require an actual sensed approach and response in the same
-trip as the tree change. The path verifies motion, not camera visibility.
+trip as the tree change. Use --escape separately to measure an alarm-started
+drop and run, including single-tree escapes, against the initial sensed pawn.
+The path verifies motion, not camera visibility or continued pawn distance.
 """
 import argparse
 from collections import defaultdict
@@ -25,11 +27,41 @@ def vector(text, field):
     return tuple(map(float, m.groups()))
 
 
-def crossings(stream, key=None):
+def measured_escape(path, strides, origin, axis):
+    """Projection bounds separation gained from the pawn at alarm time."""
+    if abs(math.hypot(*axis)-1.) > .0001 or not strides or strides[0][0] != 1:
+        return None
+    prior, drop, run = None, False, False
+    peak = 0.
+    for phase, clock, duration, a, b, _ in strides:
+        if phase == 3:
+            break
+        if duration <= 0 or (prior is not None and (phase != 2 or math.dist(prior, a) > .01)):
+            raise ValueError("Discontinuous escape")
+        prior = b
+        for now, point, effort in path:
+            u = (now-float(clock))/duration
+            if not .10 < u < .90:
+                continue
+            t = u*u*(3.-2.*u)
+            xy = tuple(x+(y-x)*t for x, y in zip(a[:2], b[:2]))
+            if math.dist(xy, point[:2]) > 1.3 or abs(effort-4*u*(1-u)) > .03:
+                raise ValueError("Escape pose diverges from authority")
+            drop |= phase == 1
+            run |= phase == 2
+            gain = sum((x-y)*d for x, y, d in zip(point, origin, axis))
+            if phase == 2:
+                peak = max(peak, gain)
+    if drop and run and peak >= 150.:
+        return peak
+
+
+def crossings(stream, key=None, escape=False):
     # One site key can occur in different destinations. Never complete a
     # partial approach using the next island's clock, member or support.
     trips, starts, legs = [], {}, defaultdict(list)
     samples, calls, climbs = defaultdict(list), set(), {}
+    alarms, departures = {}, []
     visit = 0
     closed = False
     for line in stream:
@@ -56,11 +88,17 @@ def crossings(stream, key=None):
         if "WILDS_ENCOUNTER" in line:
             if f["sensed"] == "1" and f["cue"] in ("1", "2"):
                 calls.add((visit, site, f["clock"]))
+                if escape:
+                    xyz = re.search(r"animal_cm=([-\d.,]+)", line)[1]
+                    alarms[visit, site, f["clock"]] = tuple(map(float, xyz.split(",")))
         elif "WILDS_CLIMB" in line:
             climbs[visit, site, f["clock"]] = float(re.search(r" to=[^,]+,([\d.]+)", line)[1])
         elif "source" in f:
             starts[site] = int(f["source"]), int(f["target"])
             legs[site] = []
+            if escape and f.get("escape") == "1" and (visit, site, f["t"]) in alarms:
+                axis = tuple(map(float, re.search(r"away=([-\d.,]+)", line)[1].split(",")))
+                departures.append((visit, site, f["t"], axis, legs[site]))
         elif site in starts:
             if "phase" in f:
                 legs[site].append((int(f["phase"]), f["t"], float(f["seconds"]),
@@ -73,6 +111,12 @@ def crossings(stream, key=None):
                     trips.append((visit, site, f["t"], legs.pop(site), int(f["steps"])))
     if not closed:
         raise ValueError("Incomplete editor log")
+    if escape:
+        for visit, site, clock, axis, strides in departures:
+            gain = measured_escape(samples[visit, member(site)], strides, alarms[visit, site, clock], axis)
+            if gain is not None:
+                yield visit, site, clock, gain
+        return
     for visit, site, end, strides, count in trips:
         if not count or [v[0] for v in strides] != [1] + [2] * count + [3]:
             raise ValueError((site, "Incomplete drop, ground or regrip sequence"))
@@ -112,9 +156,18 @@ if __name__ == "__main__":
     parser.add_argument("--key", type=int)
     parser.add_argument("--flight", action="store_true")
     parser.add_argument("--rise", action="store_true", help="Require the 94–106 cm follow-on climb")
+    parser.add_argument("--escape", action="store_true", help="Require a sensed trunk escape and 150 cm gain")
     args = parser.parse_args()
+    if args.escape and (args.flight or args.rise):
+        parser.error("Run --escape separately from tree transfer checks")
     with args.log.open(encoding="utf8", errors="replace") as src:
-        results = list(crossings(src, args.key))
+        results = list(crossings(src, args.key, args.escape))
+    if args.escape:
+        if not results:
+            raise SystemExit("No sampled alarm-started trunk escape with 150 cm gain")
+        for v, k, t, gain in results:
+            print(f"visit={v} key={k} sensed={t} projected_gain_cm={gain:.1f}")
+        raise SystemExit(0)
     matches = 0
     for v, k, t, bounds, fled, high in results:
         if (args.flight and not fled) or (args.rise and not 94 <= high <= 106):
