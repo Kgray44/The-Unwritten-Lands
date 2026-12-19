@@ -1,0 +1,70 @@
+"""Measure two independent landscapes. Require matching eye, light and world clock for paired crops."""
+from pathlib import Path
+import re
+import sys
+
+import numpy as np
+from PIL import Image
+
+from ForestWalk import walk
+from Roam import audit, REMOTE
+
+
+def read(log):
+    data=log.read_text(errors="replace")
+    eyes=audit(log)
+    run=walk(log)
+    assert run["sites"]==list(REMOTE) and "-WildwoodStudy" in data
+    assert "-Deterministic -fps=24" in data and "-CorrieRelief" not in data
+    assert run["digest"] in ("cdc194a5","974c7610")
+    assert len(eyes)==12 and len(run["views"])==36
+    assert "GENESIS_DISCHARGE rate_m3_s=0.50555 sections=675 " in data
+    commands=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',data)
+    target=[int(i) for c,i in commands if c=="Genesis.BookRoute RidgeEye"]
+    captures=re.findall(r"RIDGE_EYE detached=(\d) xyz=([-,.\d]+) direction=([-,.\d]+) fov=([.\d]+) sun=([-,.\d]+) cloud=([-.\d]+) rain=([.\d]+)",data)
+    if target:
+        assert target==[1032,1053,1074,2061]
+        assert [entry[0] for entry in captures]==list("0001")
+        assert captures[-1][3]=="83.000" and captures[-1][1:3]==eyes[-2][2:]
+    source=log.parents[1]/"Tests"/("BookRoute-"+log.stem)/"Saved/Screenshots/WindowsEditor"
+    result={}
+    for n,k in ((9,1033),(10,1054),(11,1075),(32,2063),(33,2077)):
+        path=source/f"ScreenShot{n:05d}.png"
+        assert run["views"][k]==path.as_uri()
+        with Image.open(path) as img:
+            rgb=np.asarray(img.convert("RGB"),dtype=float)
+        y=rgb@np.array([.2126,.7152,.0722])
+        # Foreground foliage, penumbra and exposed rock all count. Do not
+        # classify a pixel as a rock surface or infer collision from colour.
+        areas=(((748,300,948,354),(1080,72,1270,168)) if n<12 else
+               ((215,430,415,620),(500,210,650,330)))
+        for box in areas:
+            x,t,r,b=box
+            v=y[t:b,x:r]
+            print(n,box,"mean, sd, horizontal/vertical step",
+                  *(round(float(m),2) for m in (v.mean(),v.std(),abs(np.diff(v,axis=1)).mean(),abs(np.diff(v,axis=0)).mean())))
+        result[n]=y
+    return run,commands,captures,result
+
+
+def compare(left,right):
+    a,b=read(left),read(right)
+    assert (a[0]["digest"],b[0]["digest"])==("cdc194a5","974c7610")
+    assert a[1]==b[1] and len(a[2])==len(b[2])==4
+    for i,(one,two) in enumerate(zip(a[2],b[2])):
+        assert one[0]==two[0] and one[3:]==two[3:],(one,two)
+        # Prior frame only on the moving approach. No subpixel registration claim.
+        for j,tol in ((1,.1),(2,.01)):
+            assert np.allclose(np.fromstring(one[j],sep=","),np.fromstring(two[j],sep=","),atol=tol,rtol=0),(i,one,two)
+    for n in a[3]:
+        diff=np.abs(a[3][n]-b[3][n])
+        crop=diff[:420,670:1060] if n<=11 else diff
+        print(n,"fraction with luma change >=12",round(float(np.mean(crop>=12)),4))
+    print("PASS approach probes and Divide, including sun, cloud and rain. Different terrain and populations.")
+
+
+if __name__=="__main__":
+    if len(sys.argv)==2:
+        read(Path(sys.argv[1]))
+    else:
+        compare(*map(Path,sys.argv[1:]))
