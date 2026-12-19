@@ -43,19 +43,11 @@ uint8 ForestForm(const AIsland& Island,const FTransform& Pose)
         if (Original<FormCount) return uint8(Original);
     }
     if (!Pose.IsValid() || Pose.GetScale3D().GetMin()<=0.) return FormCount;
-    const double ScaleZ=Pose.GetScale3D().Z;
-    // Sample the actual carved floor in the tilted root plane. The stock
-    // pivot sits two local centimetres below its original floor.
-    constexpr double Diagonal=81.3172798365;
-    const FVector Ring[]={{115,0,2},{Diagonal,Diagonal,2},{0,115,2},{-Diagonal,Diagonal,2},
-        {-115,0,2},{-Diagonal,-Diagonal,2},{0,-115,2},{Diagonal,-Diagonal,2}};
-    for (const auto& Probe:Ring)
-    {
-        const FVector Local=Pose.TransformPosition(Probe);
-        double Z;
-        if (!Island.FloorAt(Island.GetActorTransform().TransformPosition(Local),Z) ||
-            !FMath::IsFinite(Z) || FMath::Abs(Z-Local.Z)>26.*ScaleZ) return FormCount;
-    }
+    // D terminal rims lie below a .5788 cone at rest. Bound their XY
+    // extent after scale and tilt, including the deepest buried tips.
+    const FVector S=Pose.GetScale3D();
+    const double Radius=114.*FMath::Max(S.X,S.Y)+78.*S.Z*Pose.GetUnitAxis(EAxis::Z).Size2D();
+    if (!Island.SupportsRootCone(Pose,Radius,.57)) return FormCount;
     // Wind-pruned crowns become more common higher up and toward the sea.
     // Blend variation over a stand with a stable draw per physical tree.
     const double X=P.X*.01,Y=P.Y*.01;

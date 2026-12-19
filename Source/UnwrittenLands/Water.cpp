@@ -36,6 +36,40 @@ bool AIsland::FloorAt(const FVector& WorldPosition, double& Height) const
     return SampleGround(WorldPosition,Height,0.,nullptr);
 }
 
+bool AIsland::SupportsRootCone(const FTransform& Pose,double RadiusCm,double MinimumDrop) const
+{
+    if (!Ready || !Surface || !Pose.IsValid() || !(RadiusCm>0.) || !(MinimumDrop>0.)) return false;
+    const auto* Section=Surface->GetProcMeshSection(0);
+    if (!Section || Section->ProcVertexBuffer.Num()<257*257) return false;
+    const FVector P=Pose.GetLocation();
+    double Ground;
+    if (!FloorAt(GetActorTransform().TransformPosition(P),Ground) || !(Ground>=P.Z)) return false;
+    const double Cell=Recipe.Radius*100./128.;
+    const auto Index=[Cell](double Coord){return FMath::FloorToInt(Coord/Cell+128.);};
+    const int32 X0=Index(P.X-RadiusCm),X1=Index(P.X+RadiusCm);
+    const int32 Y0=Index(P.Y-RadiusCm),Y1=Index(P.Y+RadiusCm);
+    if (X0<8 || Y0<8 || X1>=248 || Y1>=248) return false;
+    const int32 Divisions=CreekPitch>0. ? FMath::RoundToInt(Cell/CreekPitch) : 0;
+    const auto Supported=[&](double DX,double DY)
+    {
+        // Transpose maps the triangle's height inequality into the rolled,
+        // nonuniformly scaled tree. Along any root ray the floor can never
+        // fall faster than the cone, including across cell diagonals.
+        const FVector N=Pose.GetRotation().UnrotateVector(FVector(-DX,-DY,Cell))*Pose.GetScale3D();
+        return N.Z>0. && N.SizeSquared2D()<=FMath::Square(MinimumDrop*N.Z);
+    };
+    for (int32 Y=Y0;Y<=Y1;++Y)
+    for (int32 X=X0;X<=X1;++X)
+    {
+        // The channel emits a complete subgrid in each refined cell.
+        if (Divisions>0 && CreekNodes.Contains(FIntPoint((X-128)*Divisions,(Y-128)*Divisions))) return false;
+        const auto Z=[&](int I){return Section->ProcVertexBuffer[257*Y+X+I].Position.Z;};
+        if (!Supported(Z(1)-Z(0),Z(257)-Z(0)) ||
+            !Supported(Z(258)-Z(257),Z(258)-Z(1))) return false;
+    }
+    return true;
+}
+
 FCoastalWater AIsland::WaterAt(FVector WorldPosition,double ServerSeconds) const
 {
     FCoastalWater Sample;

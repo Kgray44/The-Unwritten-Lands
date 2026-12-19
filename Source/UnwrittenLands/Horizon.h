@@ -318,6 +318,8 @@ public:
     FCoastalWater WaterAt(FVector WorldPosition, double ServerSeconds) const;
     Coast::Plume NearbyOutflow(const FVector& Eye,double ServerSeconds) const;
     bool FloorAt(const FVector& WorldPosition, double& Height) const;
+    // Visual root screen in island centimetres. Refined cells retain the existing tree.
+    bool SupportsRootCone(const FTransform& Pose,double RadiusCm,double MinimumDrop) const;
     UFUNCTION(BlueprintPure, Category="Explorer")
     FIslandSample SampleEnvironment(FVector WorldPosition) const;
     // Optional island-local support normal from the very same triangle.

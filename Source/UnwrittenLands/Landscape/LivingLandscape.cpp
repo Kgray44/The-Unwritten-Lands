@@ -300,9 +300,10 @@ struct FWindwardStand
                 UseRock=PairShelf && UseOutcrop;
             }
         }
+        const auto* WindMID=Cast<UMaterialInstanceDynamic>(Stock->GetMaterial(0));
         const bool StockArt=A->SpruceOverride && A->SpruceOverride->GetPathName()==
             TEXT("/Game/UnwrittenLands/Environment/MI_NaniteNeedles.MI_NaniteNeedles") &&
-            Stock->GetMaterial(0)==A->SpruceOverride && A->TreeCover==.64f;
+            WindMID && WindMID->Parent==A->SpruceOverride && A->TreeCover==.64f;
         UseForest=StockArt && UseNewRoots && (ValleyReview ?
             FParse::Param(FCommandLine::Get(),TEXT("ValleyForest")) : GetDefault<ULivingLandscape>()->bValleyForest);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
