@@ -1,5 +1,23 @@
 # Genesis delivery log
 
+## Earlier woodland on return · 19 December 2026
+
+**Standalone Unreal 5.9 PASS. Windows 136 deferred.** Grove136A at 13ee9fea uses one cancellable background job for the five dependent growth plans in ordinary solo mixed forests. The job owns a frozen rock index and pins terrain, trees and the ordered initial footprints. Live checks, registration and reveal stay on the game thread. The floodplain index now stays available until the last sapling check. Old forest recipes and the reserved-site experiment keep their serial path.
+
+ReturnWoods.py compared Grove135B and Grove136A on arrival and after save, travel away and restore. All six visits reproduced each prior ordered planting receipt and all three young tree groups. Positive margins mean the saplings finished before the first scripted W press. Landscape time measures the return landscape stage, excluding other travel work.
+
+| Destination | Arrival margin 135 → 136, frames | Return margin 135 → 136, frames | Return landscape 135 → 136, seconds |
+| --- | ---: | ---: | ---: |
+| Wildwood | 87 → 197 | −76 → 27 | 5.12 → 3.92 |
+| High Corrie | 161 → 231 | 37 → 93 | 4.84 → 3.88 |
+| Wildwood Ridge | 103 → 157 | −32 → 54 | 4.60 → 3.63 |
+
+The first 50 return movement samples (2080–2129) had frame p95 of 13.72 → 15.49, 13.47 → 14.74 and 13.28 → 12.32 ms. The later 2430–2479 windows measured 12.41 → 12.07, 15.39 → 13.98 and 11.94 → 12.54 ms. These single photographed 1280 × 720 editor runs measure different readiness states. They do not establish an FPS gain or guarantee completion before manual movement.
+
+Depart136A left Wildwood at frame 442 before any regrowth reveal. Returning restored the same world and produced exactly one completed plan and 262 saplings. The log does not establish the precise worker cancellation point. Solo136C also passed the automated standalone launcher route, with the saplings ready 24 frames before return movement. Interactive player and multiplayer tests remain open.
+
+The matched Wildwood return in shot 18 still has long open sightlines below the canopy. Shot 17 belongs to the intervening island. Windows request e6ffd542 supersedes 135 and checks worker completion before first reveal. Build 128 has local player data and remains protected. Windows 131 remains the verified package.
+
 ## Young woodland · 19 December 2026
 
 **Standalone Unreal 5.9 PASS. Windows 135 deferred.** Grove135B at 29e572fe adds three wind-responsive groups on the ordinary solo mixed forest route. Fir, hemlock and yellow birch fit into space left by all existing plants. They have no collision, change no grants and do not seed the parent canopy. Each test walked in from the menu, changed view, saved, left and restored the same position. YoungWoods.py checked both visits, including the existing forest, animal and floor records. The Windows request includes 132 through 134 and checks each new group before publication. The worker stopped before rotation because 128 contains player data. Windows 131 remains verified. Windows 135 and multiplayer remain unverified.
