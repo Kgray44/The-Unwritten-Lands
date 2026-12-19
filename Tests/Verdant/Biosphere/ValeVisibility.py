@@ -36,7 +36,7 @@ def project(row, mesh, eye):
     return np.stack([640.+640.*xyz[:, 1]*depth, 360.-640.*xyz[:, 2]*depth, depth], axis=1)
 
 
-def coverage(row, mesh, eye, sample=None, *, projection=project, tissue=None, sub=SUB):
+def coverage(row, mesh, eye, sample=None, *, projection=project, tissue=None, sub=SUB, surface=None):
     """Winner at each subpixel by reciprocal depth. Work per chunk is
     bounded by the selected triangles and their projected boxes.
     """
@@ -90,6 +90,8 @@ def coverage(row, mesh, eye, sample=None, *, projection=project, tissue=None, su
             weights *= window[idx[hit], :, 2]/z[hit, None]
             ink[y[hit], x[hit]] = (weights[:, :, None]*colors[faces[idx[hit]]]).sum(axis=1)
     mask = (depth > 0.) & (visible == depth)
+    if surface is not None:
+        mask &= surface(depth, lo, sub, eye)
     pixels = mask.reshape(height, sub, width, sub).mean(axis=(1, 3))
     if sample is not None:
         premultiplied = (mask[:, :, None]*ink).reshape(height, sub, width, sub, 3).mean(axis=(1, 3))
