@@ -742,6 +742,9 @@ public:
     static const TArray<FExplorerKey>& Bindings();
     static bool FieldTrial();
     static bool GrappleTrial();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    bool InspectPier(AIsland& Island,const FString& Command);
+#endif
     bool GrappleGrip(FVector& Left,FVector& Right) const;
     bool GrappleSight(bool& Seated) const;
     bool GrappleInHand() const { return Grapple.IsValid(); }
@@ -859,6 +862,13 @@ private:
     void AwaitCove(UWaymark* Mark);
     void FinishCove();
     TSharedPtr<struct FGrappleHost> Grapple;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    friend struct FGrappleGround;
+    friend struct FGrappleHost;
+    TSharedPtr<struct FGrapplePier> TrainingPier;
+#endif
+    UFUNCTION()
+    void AdvanceReel(float Seconds,FVector Before,FVector VelocityBefore);
     uint64 HandGeneration=0;
     bool HandDrawHeld=false;
     TWeakObjectPtr<ACharacter> Current;

@@ -28,7 +28,7 @@ $failed=@()
 git rev-parse HEAD | Set-Content (Join-Path $dest 'revision.txt')
 if ($LASTEXITCODE) {throw 'No source revision'}
 if ($DriveOnly -and $ShotOnly) {throw 'Choose one fixture group'}
-$cases=if ($DriveOnly) { @('Tether/TestHandControl','Equipment/GrappleTransfer') } else { @('Ingenuity/TestStrand','Ingenuity/TestSpanBudget','Ingenuity/TestTackle','Ingenuity/TestReeving','Ingenuity/TestSharedLine','Tether/TestShot','Equipment/GrappleProfile','Ingenuity/TestWindward') }
+$cases=if ($DriveOnly) { @('Tether/TestHandControl','Equipment/GrappleTransfer','Tether/TestHandoff') } else { @('Ingenuity/TestStrand','Ingenuity/TestSpanBudget','Ingenuity/TestTackle','Ingenuity/TestReeving','Ingenuity/TestSharedLine','Tether/TestShot','Equipment/GrappleProfile','Ingenuity/TestWindward') }
 foreach ($test in $cases) {
     Confirm-PortableWindow
     if ($ShotOnly -and $test -ne 'Tether/TestShot') {continue}

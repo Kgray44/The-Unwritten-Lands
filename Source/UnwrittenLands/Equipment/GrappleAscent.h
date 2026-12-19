@@ -1,0 +1,161 @@
+#pragma once
+#include "GrappleCapsule.h"
+#include "GrapplePier.h"
+
+namespace GrappleMovement
+{
+// Owned by one host shot. Movement is driven solely by the character's
+// movement update. The camera callback can submit intent but cannot move it.
+class FAscent
+{
+    TSharedPtr<FGrapplePier> Pier;
+    FHitResult Contact;
+    Clearance Seat;
+    Transfer Rig;
+    FVector Offset{};
+    bool OwnsMode=false;
+    bool Stepping=false;
+    double StepEnd=0.;
+    static FVector Vector(L::Point P) { return {P.X,P.Y,P.Z}; }
+    bool Path(ACharacter& Player,const L::Stamp& Tag,const FVector& A,const L::End& B) const
+    {
+        Tether::FSupport Support;
+        if (!OwnsMode || Tag.Identity!=Rig.Read().Tag.Identity || Tag.Route!=Rig.Read().Tag.Route ||
+            B!=Seat.Anchor || !Pier->Resolve(Player,Contact,Support) ||
+            Support.Body!=B.Body || Support.Component!=B.Component || Support.Generation!=B.Generation ||
+            Support.RatingN<Seat.ContinuousN || !Support.Local.Equals(Vector(B.LocalCm),.001) ||
+            !Support.World.Equals(Vector(B.WorldCm),.001) ||
+            !A.Equals(Player.GetActorLocation()+Offset,.001)) return false;
+        FHitResult Hit;
+        const FCollisionQueryParams Q(SCENE_QUERY_STAT(ReelSpan),true,&Player);
+        const auto Sphere=FCollisionShape::MakeSphere(.52f);
+        auto* Scene=Player.GetWorld();
+        if (Scene->SweepSingleByChannel(Hit,Player.GetActorLocation()+FVector(0,0,38),A,
+            FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(3.f),Q)) return false;
+        return !Scene->SweepSingleByChannel(Hit,A,Support.World,FQuat::Identity,ECC_Visibility,Sphere,Q) ||
+            (Hit.IsValidBlockingHit() && Hit.GetComponent()==Pier->Beam.Get() &&
+                Hit.ImpactPoint.Equals(Support.World,2.));
+    }
+    static bool InMode(const UCharacterMovementComponent& Move)
+    {
+        return Move.MovementMode==MOVE_Custom && Move.CustomMovementMode==FCapsuleOwner::ReelMode;
+    }
+    bool CheckLanding(ACharacter& Player,UCharacterMovementComponent& Move)
+    {
+        auto* Body=Player.GetCapsuleComponent();
+        const auto Start=Player.GetActorLocation();
+        const auto Local=Start-Pier->Base;
+        const double Above=Local.Z-Body->GetScaledCapsuleHalfHeight()-Pier->Height;
+        const double Reach=Pier->Edge-Local.X;
+        if (Above<2. || Above>35. || Reach<0. || Reach>88. || FMath::Abs(Local.Y)>46. ||
+            Move.Velocity.Size()>55.) return false;
+        // Require a reachable edge, swept headroom and independent dry
+        // walkable support under the entire destination capsule.
+        const double Radius=Body->GetScaledCapsuleRadius();
+        const auto End=Start+FVector(Reach+Radius+5.,0,0);
+        auto* Scene=Player.GetWorld();
+        FCollisionQueryParams Q(SCENE_QUERY_STAT(ReelLanding),false,&Player);
+        if (Scene->SweepTestByChannel(Start,End,FQuat::Identity,ECC_Pawn,Body->GetCollisionShape(),Q))
+            return false;
+        for (const FVector& D:{FVector::ZeroVector,FVector(Radius,0,0),FVector(-Radius,0,0),
+            FVector(0,Radius,0),FVector(0,-Radius,0)})
+        {
+            FHitResult Floor;
+            if (!Scene->LineTraceSingleByChannel(Floor,End+D,End+D-FVector(0,0,Body->GetScaledCapsuleHalfHeight()+40.),
+                ECC_Pawn,Q) || Floor.GetComponent()!=Pier->Deck.Get() || !Move.IsWalkable(Floor)) return false;
+        }
+        StepEnd=End.X;
+        return true;
+    }
+
+public:
+    ~FAscent() { Restore(); }
+    void Restore()
+    {
+        if (!OwnsMode) return;
+        OwnsMode=false;
+        auto* Walker=Pier->Walker.Get();
+        auto* Move=Walker ? Walker->GetCharacterMovement() : nullptr;
+        if (Move && InMode(*Move)) Move->SetMovementMode(MOVE_Falling);
+    }
+    bool Start(ACharacter& Player,Tether::FGrapple& Tool,const TSharedPtr<FGrapplePier>& Site)
+    {
+        Tether::FSupport Support;
+        L::State Cable;
+        auto* Move=Player.GetCharacterMovement();
+        if (!Site || !Move || !Move->IsMovingOnGround() || !Move->Velocity.IsZero() ||
+            !Tool.InspectSeat(Cable,Contact,Support) || !Site->Resolve(Player,Contact,Support) ||
+            !Site->Current(Player) || Site->ReserveJ<=0. || Player.IsPlayingRootMotion()) return false;
+        Pier=Site;
+        const auto& Shot=Cable.Current;
+        Offset=Vector(Shot.A.WorldCm)-Player.GetActorLocation();
+        if (Offset.Size()>150. || (Vector(Shot.B.WorldCm)-Vector(Shot.A.WorldCm)).GetSafeNormal().Z<.94) return false;
+        Seat={Shot.B,Support.RatingN,450.,true};
+        constexpr double R=Tether::DrumRadiusCm*.01;
+        // A finite test accumulator stays on the station across retries.
+        const L::Profile Drive{R,2200.*R,3./R,1500.,.8,3200.,450.,2.4,1.,.52};
+        if (!Tool.ClaimLine(Shot.Tag,[&](L::Line& C){return Rig.Begin(C,Drive,Seat);})) return false;
+        Move->SetMovementMode(MOVE_Custom,FCapsuleOwner::ReelMode);
+        OwnsMode=InMode(*Move);
+        if (!OwnsMode) { Tool.Release(); return false; }
+        UE_LOG(LogTemp,Display,TEXT("REEL_START mass=%.3f paid=%.4f slack=%.4f reserve=%.2f"),
+            Move->Mass,Shot.PaidM,Cable.SlackM,Pier->ReserveJ);
+        return true;
+    }
+    void Brake() {Rig.Input(false,false,false);}
+    bool Update(ACharacter& Player,Tether::FGrapple& Tool,double Dt,bool Focus,bool Wind,bool Lower,bool Forward)
+    {
+        auto* Move=Player.GetCharacterMovement();
+        if (!OwnsMode || !Move || !InMode(*Move) || !Pier->Current(Player) || !L::Steps(Dt) ||
+            Player.IsPlayingRootMotion()) return false;
+        if (Stepping)
+        {
+            // Hand-off only after an explicit foot placement. Support
+            // the short horizontal step on the edge, never tow through it.
+            const FVector Start=Player.GetActorLocation();
+            const double Dx=FMath::Clamp(StepEnd-Start.X,0.,170.*Dt);
+            FHitResult Hit;
+            Move->MoveUpdatedComponent(FVector(Dx,0,0),Player.GetActorQuat(),true,&Hit);
+            if (Hit.bBlockingHit || Hit.bStartPenetrating) return false;
+            if (Player.GetActorLocation().X<StepEnd-.01) return true;
+            UE_LOG(LogTemp,Display,TEXT("REEL_STEP finished=1"));
+            return false;
+        }
+        if (!Tool.Claimed()) return false;
+        if (Focus && Forward)
+        {
+            if (CheckLanding(Player,*Move))
+            {
+                Tool.Release();
+                Stepping=true;
+                Move->Velocity=FVector::ZeroVector;
+                UE_LOG(LogTemp,Display,TEXT("REEL_HANDOFF clear=1"));
+                return true;
+            }
+            UE_LOG(LogTemp,Display,TEXT("REEL_HANDOFF clear=0"));
+        }
+        Rig.Input(Focus,Wind,Lower);
+        auto Check=[this](ACharacter& P,const L::Stamp& Tag,const FVector& A,const L::End& B)
+            {return Path(P,Tag,A,B);};
+        FCapsuleOwner Owner(*Move,Player,Pier->ReserveJ,Check,Seat.Anchor,Offset);
+        Outcome Result=Outcome::Invalid;
+        const bool Kept=Tool.WithLine(Rig.Read().Tag,[&](L::Line& C){
+            Result=Rig.Interval(Dt,[&](double H){return Owner.Advance(Rig,C,Seat,H);});
+            // Only a clear, still-current line may retain the brake after
+            // rejecting a partial capsule sweep. Retry with brake input.
+            if (Result==Outcome::Blocked)
+            {
+                Brake();
+                const auto& S=C.Read().Current;
+                return Path(Player,S.Tag,Vector(S.A.WorldCm),S.B);
+            }
+            return Result==Outcome::Accepted;
+        });
+        const double Feet=Player.GetActorLocation().Z-Player.GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-Pier->Base.Z;
+        UE_LOG(LogTemp,Display,TEXT("REEL_STEP kept=%d result=%d focus=%d wind=%d lower=%d feet=%.4f vz=%.4f paid=%.5f force=%.4f input=%.5f reserve=%.5f"),
+            int(Kept),int(Result),int(Focus),int(Wind),int(Lower),Feet,Move->Velocity.Z,Tool.PaidMetres(),
+            Rig.Read().TensionN,Rig.Read().InputJ,Pier->ReserveJ);
+        return Kept;
+    }
+};
+}

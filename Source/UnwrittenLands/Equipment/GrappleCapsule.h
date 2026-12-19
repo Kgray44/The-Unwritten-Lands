@@ -12,7 +12,7 @@ namespace GrappleMovement
 class FCapsuleOwner
 {
 public:
-    using FCheck=TFunctionRef<bool(ACharacter&,const L::Stamp&,const FVector&,const L::End&)>;
+    using FCheck=TFunction<bool(ACharacter&,const L::Stamp&,const FVector&,const L::End&)>;
     static constexpr uint8 ReelMode=1;
 private:
     UCharacterMovementComponent& Move;
@@ -28,7 +28,7 @@ private:
             Move.MovementMode==MOVE_Custom && Move.CustomMovementMode==ReelMode &&
             IsValid(Walker.GetCapsuleComponent()) && Move.UpdatedComponent==Walker.GetCapsuleComponent() &&
             Walker.GetCharacterMovement()==&Move && Walker.GetCapsuleComponent()->IsQueryCollisionEnabled() &&
-            !Walker.GetCapsuleComponent()->IsSimulatingPhysics();
+            !Walker.GetCapsuleComponent()->IsSimulatingPhysics() && Revalidate;
     }
     struct FStep
     {
@@ -70,7 +70,7 @@ private:
 public:
     FCapsuleOwner(UCharacterMovementComponent& Movement,ACharacter& Body,double& ReservedJ,
         FCheck Check,const L::End& Anchor,FVector OffsetCm)
-        :Move(Movement),Walker(Body),Joules(ReservedJ),Revalidate(Check),Fixed(Anchor),MountOffset(OffsetCm) {}
+        :Move(Movement),Walker(Body),Joules(ReservedJ),Revalidate(MoveTemp(Check)),Fixed(Anchor),MountOffset(OffsetCm) {}
     FStep Stage(const L::Proposal& P,L::Point Travel,L::Point Speed)
     {
         return FStep(*this,P,Travel,Speed);

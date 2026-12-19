@@ -1,7 +1,7 @@
 #include "../Horizon.h"
 #include "GrappleGround.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-#include "GrappleCapsule.h"
+#include "GrappleAscent.h"
 #endif
 #include "FieldAccess.h"
 #include "../Engineering/WindwardWorkshop.h"
@@ -39,7 +39,26 @@ struct FGrappleHost
     uint64 Revision=0, Generation=0, LastCue=0;
     bool Neutral=false, FireDown=false;
     FVector Last=FVector::ZeroVector;
-    ~FGrappleHost() { Tool.Clear(); }
+#if WITH_EDITOR
+    TSharedPtr<GrappleMovement::FAscent> Ascent;
+    TWeakObjectPtr<AHorizonController> Driver;
+    void EndMotion()
+    {
+        if (auto* Body=Walker.Get())
+            if (auto* PC=Driver.Get())
+                Body->OnCharacterMovementUpdated.RemoveDynamic(PC,&AHorizonController::AdvanceReel);
+        Driver.Reset();
+        if (Ascent) Ascent->Restore();
+        Ascent.Reset();
+    }
+#endif
+    ~FGrappleHost()
+    {
+#if WITH_EDITOR
+        EndMotion();
+#endif
+        Tool.Clear();
+    }
 
     static uint64 Key(const AIsland& A) { return (uint64(A.Digest)<<32)|uint32(A.AuthoredRevision); }
     bool Current(ACharacter& Player) const
@@ -83,6 +102,9 @@ struct FGrappleHost
 
     void CancelInput()
     {
+#if WITH_EDITOR
+        if (Ascent) Ascent->Brake();
+#endif
         Tool.Trigger(false);
         Tool.Raise(false);
         Neutral=false;
@@ -147,6 +169,9 @@ void AHorizonController::UpdateCameraManager(float Dt)
     if (Grapple && Recall && Focus)
     {
         Grapple->CancelInput();
+#if WITH_EDITOR
+        Grapple->EndMotion();
+#endif
         Grapple->Tool.Release();
     }
     if (Grapple && Draw && Focus && !Recall)
@@ -205,12 +230,31 @@ void AHorizonController::UpdateCameraManager(float Dt)
     H.Last=WalkerPawn->GetActorLocation();
     if (!Focus || Recall || Pressed(EKeys::O) || Pressed(EKeys::LeftAlt)) H.CancelInput();
     if (!Focus && GetViewTarget()!=WalkerPawn) { Grapple.Reset(); return; }
-    if (Focus && !Aim && !Fire && !Shot && !Recall && !Pressed(EKeys::LeftAlt) && !Pressed(EKeys::O)) H.Neutral=true;
+    if (Focus && !Aim && !Fire && !Shot && !Recall && !Pressed(EKeys::LeftAlt) && !Pressed(EKeys::O)
+#if WITH_EDITOR
+        && (!H.Ascent || !Pressed(EKeys::S))
+#endif
+        ) H.Neutral=true;
     Tether::FFrame F;
     if (!H.Frame(*this,F,Focus && H.Neutral)) { Grapple.Reset(); return; }
     if (F.Focused)
     {
         H.Tool.Raise(Aim);
+#if WITH_EDITOR
+        if (Shot && !H.FireDown && Aim && TrainingPier && !H.Ascent &&
+            H.Tool.Stage()==Tether::EStage::Seated)
+        {
+            auto Trial=MakeShared<GrappleMovement::FAscent>();
+            if (Trial->Start(*WalkerPawn,H.Tool,TrainingPier))
+            {
+                H.Driver=this;
+                H.Ascent=Trial;
+                WalkerPawn->OnCharacterMovementUpdated.AddUniqueDynamic(this,&AHorizonController::AdvanceReel);
+            }
+            else UE_LOG(LogTemp,Display,TEXT("REEL_REFUSED claim"));
+        }
+        else
+#endif
         if (Shot && !H.FireDown && Aim) H.Tool.Trigger(true);
         if (!Fire && (H.FireDown || Shot)) H.Tool.Trigger(false);
         H.FireDown=Fire;
@@ -224,5 +268,60 @@ void AHorizonController::UpdateCameraManager(float Dt)
             *H.Tool.HeadLocation().ToString(),int(F.FirstPerson));
     }
     if (!H.Tool.Equipped()) Grapple.Reset();
+#endif
+}
+
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+bool AHorizonController::InspectPier(AIsland& Island,const FString& Command)
+{
+    auto* Walker=GetCharacter();
+    if (!Walker || !FParse::Param(FCommandLine::Get(),TEXT("TetherRig")) ||
+        !FApp::IsUnattended() || !GrappleTrial() || !HasAuthority() || GetNetMode()!=NM_Standalone ||
+        !Island.Ready || !Island.IsWildwood() || GetViewTarget()!=Walker || !PlayerCameraManager) return false;
+    if (Command==TEXT("HookPier") || Command==TEXT("HookPierLow"))
+    {
+        if (Grapple || TrainingPier) return false;
+        auto Site=MakeShared<FGrapplePier>();
+        if (!Site->Build(*Walker,Island,Command.EndsWith(TEXT("Low")))) return false;
+        TrainingPier=Site;
+        UE_LOG(LogTemp,Display,TEXT("REEL_SITE base=%s low=%d"),*Site->Base.ToString(),int(Command.EndsWith(TEXT("Low"))));
+        return true;
+    }
+    if (!TrainingPier || !TrainingPier->Current(*Walker) || TrainingPier->Island.Get()!=&Island) return false;
+    if (Command==TEXT("HookPierAim"))
+    {
+        const FVector Eye=PlayerCameraManager->GetCameraCacheView().Location;
+        SetControlRotation((TrainingPier->Base+FVector(17.,4.,440.)-Eye).Rotation());
+        return true;
+    }
+    if (Command==TEXT("HookPierDown")) { SetControlRotation(FRotator(-52,0,0)); return true; }
+    if (Command==TEXT("HookPierFront")) { SetControlRotation(FRotator(0,0,0)); return true; }
+    if (Command!=TEXT("HookPierRead")) return false;
+    auto* Move=Walker->GetCharacterMovement();
+    FFindFloorResult Floor;
+    Move->FindFloor(Walker->GetActorLocation(),Floor,false);
+    UE_LOG(LogTemp,Display,TEXT("REEL_READ grounded=%d deck=%d claimed=%d relative=%s"),
+        int(Move->IsMovingOnGround()),int(Floor.IsWalkableFloor() && Floor.HitResult.GetComponent()==TrainingPier->Deck.Get()),
+        int(Grapple && Grapple->Tool.Claimed()),*(Walker->GetActorLocation()-TrainingPier->Base).ToString());
+    return true;
+}
+#endif
+
+void AHorizonController::AdvanceReel(float Seconds,FVector Before,FVector VelocityBefore)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const auto Held=Grapple;
+    if (!Held || !Held->Ascent) return;
+    const auto Motion=Held->Ascent;
+    auto* Walker=GetCharacter();
+    const bool Focus=Held->Neutral && FGrappleHost::Focus(*this);
+    const bool Wind=IsInputKeyDown(EKeys::LeftMouseButton);
+    const bool Lower=IsInputKeyDown(EKeys::S);
+    if (Walker && Held->Current(*Walker) && !ReturningForest && !CoveDestination &&
+        GetNetMode()==NM_Standalone && HasAuthority() &&
+        Walker->GetActorLocation().Equals(Before,.01) &&
+        Motion->Update(*Walker,Held->Tool,Seconds,Focus,Wind,Lower,WasInputKeyJustPressed(EKeys::W))) return;
+    Held->Tool.Release();
+    Held->EndMotion();
 #endif
 }

@@ -18,6 +18,7 @@ inline bool Run(APlayerController& PC,AIsland& Land,const FString& Command)
         !FApp::IsUnattended() || !Pawn || !Land.Ready || !Land.HasAuthority() ||
         Land.GetNetMode()!=NM_Standalone || Land.Digest!=0x845b1ddbu || PC.GetViewTarget()!=Pawn ||
         !PC.PlayerCameraManager) return false;
+    if (Command.StartsWith(TEXT("HookPier"))) return Owner->InspectPier(Land,Command);
     struct FMark { FVector Feet, Lip; };
     static const FMark Marks[]={
         // The original face centroid looked rocky, but the hit itself
