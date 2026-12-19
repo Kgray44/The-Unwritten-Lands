@@ -3,7 +3,7 @@
 #include "../../Hydrology/WaterQuery.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
-#include "Outcrop.h"
+#include "CompactShelf.h"
 
 namespace Terra
 {
@@ -27,7 +27,7 @@ inline UProceduralMeshComponent* InstallOutcrop(AIsland& Island,UMaterialInterfa
     const auto& R=Island.Recipe;
     const auto Transform=Island.GetActorTransform();
     Outcrop::Support Ground;
-    const auto Skin=Outcrop::Build({uint32(R.Seed),R.Radius,R.Relief},R.Version,Island.Digest,bCleared,
+    const auto Skin=Outcrop::Compact({uint32(R.Seed),R.Radius,R.Relief},R.Version,Island.Digest,bCleared,
         [&](double X,double Y,double& Z)
         {
             const FVector Point=Transform.TransformPosition(FVector(X*100.,Y*100.,0.));
@@ -35,7 +35,7 @@ inline UProceduralMeshComponent* InstallOutcrop(AIsland& Island,UMaterialInterfa
             if (Q.Body!=Confluence::EBody::Dry || Q.World!=Island.WorldId) return false;
             Z=.01*Transform.InverseTransformPosition(FVector(Point.X,Point.Y,Q.BedM*100.)).Z;
             return true;
-        },std::span<const Outcrop::Disk>(Local.data(),size_t(Exclusions.Num())),&Ground);
+        },std::span<const Outcrop::Disk>(Local.data(),size_t(Exclusions.Num())),Ground);
     if (Skin.Faces.empty()) return nullptr;
     const double Geometry=FPlatformTime::Seconds();
     TArray<FVector> P,N;
@@ -52,13 +52,8 @@ inline UProceduralMeshComponent* InstallOutcrop(AIsland& Island,UMaterialInterfa
         P.Emplace(V.X*100.,V.Y*100.,V.Z*100.);
         Color.Emplace(V.R,V.G,V.B,V.Coverage);
         UV.Emplace(V.X,V.Y);
-    }
-    for (int32 I=0;I<Count;++I)
-    {
-        constexpr int32 W=Outcrop::W;
-        const FVector DX=P[I+(I%W<W-1)]-P[I-(I%W>0)];
-        const FVector DY=P[I+W*(I+W<Count)]-P[I-W*(I>=W)];
-        const auto& V=Skin.Points[I];
+        const FVector DX(V.SpanXcm(),0.,V.RiseXcm);
+        const FVector DY(0.,V.SpanYcm(),V.RiseYcm);
         const auto Base=Ground.At(V.X,V.Y);
         const FVector Normal(Base.Normal.X,Base.Normal.Y,Base.Normal.Z);
         const FVector Tangent(Base.Tangent.X,Base.Tangent.Y,Base.Tangent.Z);
