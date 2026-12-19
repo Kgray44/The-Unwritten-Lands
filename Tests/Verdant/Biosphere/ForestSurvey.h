@@ -7,6 +7,7 @@
 #include <bit>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <vector>
 
@@ -63,7 +64,24 @@ Rows Generate(const T::Ticket& k,const Source& src,int x,int y,unsigned budget,T
     while (!plan->Ready())
     {
         const auto old=plan->Work();
-        assert(plan->Step(k,src,budget));
+        if (!plan->Step(k,src,budget))
+        {
+            const auto slot=plan->Work();
+            const auto& n=plan->Stats();
+            std::fprintf(stderr,"Forest stopped seed=%u tile=%d,%d step=%u budgets=%u samples=%u support=%u clear=%u current=%d\n",
+                k.Seed,x,y,slot,budget,n.Sampled,n.Supported,n.Cleared,int(src.Current(k)));
+            if (slot<T::MaxVisits)
+            {
+                const int u=x*T::Cells+int(slot%T::Width)-T::Halo,v=y*T::Cells+int(slot/T::Width)-T::Halo;
+                const auto salt=k.Seed^unsigned(k.Layout)^Coast::Scramble(unsigned(k.Layout>>32));
+                const auto seed=Coast::Scramble(salt^0x511e0101u);
+                const double a=T::Position(seed,u,v,false),b=T::Position(seed,u,v,true);
+                const auto p=src.Sample(a,b);
+                std::fprintf(stderr,"cell=(%d,%d) xy=(%.17g,%.17g) site=%d valid=%d\n",
+                    u,v,a,b,int(p.has_value()),int(p && T::Detail::Valid(*p)));
+            }
+            std::abort();
+        }
         assert(plan->Work()>old && plan->Work()-old<=budget);
     }
     c=plan->Stats();
