@@ -270,18 +270,26 @@ static void Verify(const V::World& w,const Mesh& mesh,const C::Change& change,
         meanAngle/(replaced*16),maxAngle,samples,maxError);
 }
 
-static void Camera(const V::World& w,const C::Change& change)
+using Candidate=C::Surface<Vec>;
+static void Camera(const V::World& w,const C::Change& change,const Candidate& s)
 {
     const auto floor=[&](double x,double y){
-        return change.FloorM(change.Id,x,y).value_or(w.At(x,y)->ElevationM);
+        const auto z=s.SampleCm(change.Id,x*100.,y*100.);
+        assert(z);
+        const double reference=change.FloorM(change.Id,x,y).value_or(w.At(x,y)->ElevationM);
+        assert(std::abs(reference-z->HeightCm*.01)<1.e-10);
+        return z->HeightCm*.01;
     };
     const double aim=floor(57.,40.);
     double clearance=100.,sight=100.,direct=100.,low=100.,high=0.;
     const double control=w.At(57.,40.)->ElevationM;
     const double focus=std::max(control,aim)+.01;
     assert(std::abs(aim-w.At(57.,40.)->ElevationM)>.16);
-    for (int i=0;i<=48;++i)
+    std::vector<double> forward;
+    int matched=0;
+    for (int step=0;step<98;++step)
     {
+        const int i=step<=48?step:97-step;
         const double eyeX=56.+2.*i/48.;
         // Project each actual surface with a fixed eye, aim and 83° horizontal lens.
         const double range=std::hypot(eyeX-57.,2.);
@@ -297,18 +305,20 @@ static void Camera(const V::World& w,const C::Change& change)
             const double t=n/128.,x=std::lerp(eyeX,57.,t),y=38.+2.*t;
             const double z=std::lerp(38.9,focus,t);
             const double a=w.At(x,y)->ElevationM,b=floor(x,y);
+            if (step<=48) forward.push_back(b);
+            else {assert(forward.at(i*129+n)==b);++matched;}
             if (!n) clearance=std::min(clearance,z-std::max(a,b));
             if (n<128) direct=std::min({direct,std::lerp(38.9,control,t)-a,std::lerp(38.9,aim,t)-b});
             sight=std::min({sight,z-a,z-b});
         }
     }
+    assert(matched==49*129);
+    std::printf("staged forward and reverse matched=%d\n",matched);
     std::printf("actual sight gap %.6f m projected separation %.3f..%.3f px\n",direct,low,high);
     assert(clearance>1.5 && sight>0. && direct>0. && low>20.);
     std::printf("aim=%.4f control=%.4f clearance=%.4f line=%.6f\n",
         aim,w.At(57.,40.)->ElevationM,clearance,sight);
 }
-
-using Candidate=C::Surface<Vec>;
 
 // Independent reconstruction from the original buffer plus the compact
 // proposal. Audit even the skirt indices that SampleGround must reject.
@@ -436,6 +446,7 @@ static void Complete(const V::World& w,Mesh& m,const C::Change& change,
         }
         return;
     }
+    Camera(w,change,*s);
     auto stale=p;
     ++stale.GeometryRevision;
     assert(!s->Current(stale) && !s->SampleCm(stale,5700.,4000.));
@@ -541,7 +552,6 @@ int main(int argc,char** argv)
     std::printf("added=%d moved=%d points=%zu triangles=%zu bytes=%zu\n",change.Added,moved,
         change.Points.size(),change.Indices.size()/3,change.Bytes());
     Verify(w,mesh,change,areas);
-    Camera(w,change);
     Complete(w,mesh,change,areas,read,false);
 
     assert(moved>200 && change.Added<1000 && peak<=16.5001);
