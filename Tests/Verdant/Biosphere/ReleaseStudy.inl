@@ -76,6 +76,9 @@ const auto clear134=[&](const Plan::Row& q,double edge)
     }
     return guarded(q,edge);
 };
+#ifdef BIOSPHERE_SPRAYS
+#include "SprayStudy.inl"
+#else
 #ifdef BIOSPHERE_PRIORITY
 #include "PriorityStudy.inl"
 #else
@@ -165,3 +168,4 @@ std::printf("release %s extra=%zu forms=%u/%u/%u under=%u off=%u dense=%u stand=
             under134,off134,target134,in134,margin134,tris134[0],tris134[1],tris134[2],tris134[3],
             broad134.Bytes(),work134,veto134.Stations,veto134.Canopy,veto134.Grade,veto134.Held,veto134.Ecology,
             veto134.Sibling,veto134.Closed);
+#endif

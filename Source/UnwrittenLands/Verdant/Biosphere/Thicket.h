@@ -11,6 +11,7 @@ class Thicket
 {
     friend class ForestDetail; // read-only query of completed exclusions
     friend class AdvanceGrowth;
+    friend class Sprays;
     friend class CanopyLayer;
     friend class FirstShelter;
 public:

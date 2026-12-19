@@ -18,6 +18,7 @@ public:
     friend class CompactGrowth;
     friend class ReleaseGrowth;
     friend class FirstShelter;
+    friend class Sprays;
     friend class CanopyLayer;
     enum class Right { Unknown, Closed, Open };
     struct Row

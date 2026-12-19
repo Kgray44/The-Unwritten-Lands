@@ -20,6 +20,7 @@ struct Rights
 
     static constexpr double Limit=4.5;
 
+    friend class Sprays;
     friend class CanopyLayer;
     struct Neighbours
     {

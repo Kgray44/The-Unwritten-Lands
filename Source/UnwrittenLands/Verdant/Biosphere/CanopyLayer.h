@@ -21,6 +21,7 @@ class CanopyLayer
     GapSaplings Plan;
     std::span<const Belt::Row> Stems;
     std::size_t Verified=0;
+    friend class Sprays;
     friend class CompactGrowth;
     friend class ReleaseGrowth;
     friend class FirstShelter;

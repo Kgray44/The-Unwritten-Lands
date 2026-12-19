@@ -29,6 +29,8 @@ def scramble(x):
 def model_key(row, upcoming=False):
     code = int(row["Form"])
     ident = int(row["Id"])
+    if code in (114, 315):
+        return "Pocket", ("FiveNeedle" if code==114 else "CopperBud")
     if code in (113, 314):
         return "Compact", ("SpindleFir" if code==113 else "Goldstem")
     if code in (111, 112, 311):
@@ -65,7 +67,7 @@ def geometry(module, name):
     tri = np.asarray(mesh.points, float)[f]*.01
     uv = np.asarray(mesh.uv, float)[f]
     assert np.isfinite(tri).all() and np.isfinite(uv).all()
-    if module=="Compact":
+    if module in ("Compact", "Pocket"):
         uv.fill(0.)  # opaque HerbWind, no needle or birch card cutout
     return tri, uv, tri[:,:,2].min(axis=1), tri[:,:,2].max(axis=1)
 

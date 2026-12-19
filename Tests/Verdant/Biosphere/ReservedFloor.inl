@@ -44,7 +44,13 @@ for (const auto& q:reserved)
 {
     const auto& t=q.Plant;
     const double radius=q.Crown+Plan::Gap;
-    occupied<<"A32,"<<t.Id<<','<<t.Form<<",0,"<<t.X<<','<<t.Y<<','<<radius<<",1\n";
+#ifdef BIOSPHERE_SPRAYS
+    const auto label136=Sprays136::Form(t.Form)?"spray,":"A32,";
+    occupied<<label136<<t.Id
+#else
+    occupied<<"A32,"<<t.Id
+#endif
+            <<','<<t.Form<<",0,"<<t.X<<','<<t.Y<<','<<radius<<",1\n";
     probeAlternative("A32",t.Id,t.Form,t.X,t.Y,radius,true);
     rightsStamp.Word(t.Id);rightsStamp.Word(t.Form);rightsStamp.Disc(t.X,t.Y,radius);
     rightsStamp.Scalar(t.Z);rightsStamp.Scalar(t.Yaw);rightsStamp.Scalar(t.Scale);
