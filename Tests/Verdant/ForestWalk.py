@@ -90,7 +90,7 @@ def compare(out,before,after):
         assert a["poses"]==b["poses"]
     held={i for i,(u,v) in enumerate(zip(a["eyes"],b["eyes"]))
           if u[1:]==v[1:] and len(a["eyes"])==len(b["eyes"])}
-    pretty={"Fell":"High ground","Spring":"Spring source","Catchment":"Upper valley","Bark":"Bark and moss","Seedling":"Young birch","Bedside":"Worn trail",
+    pretty={"NeedleFloor":"Spruce litter","LeafFloor":"Broadleaf litter","Fell":"High ground","Spring":"Spring source","Catchment":"Upper valley","Bark":"Bark and moss","Seedling":"Young birch","Bedside":"Worn trail",
             "Berm":"Storm berm","Bay":"Wave cut","Boil":"Rock wake","Stillwater":"Pool",
             "SpruceBase":"Spruce roots","MapleBase":"Maple roots","BirchBase":"Birch roots",
             "Margin":"Meadow edge","Crag":"Exposed rock","Gravel":"Gravel bar"}

@@ -13,19 +13,20 @@ REACH = ("Stillwater","Riffle","Boil","Bank","Mouth")
 
 CLOSE=("Bark","Seedling","Bedside")
 TRANSECT=("SpruceBase","MapleBase","BirchBase","Grove","Margin","Pool","Shore")
+DUFF=("NeedleFloor","LeafFloor","Grove","Margin","Pool","Crag","Shore")
 BOTANY=("Fir","Hemlock","Rush","Bluejoint","Pool","Grove","Margin")
 SPRING=("Spring","Catchment","Fell","Pool","Divide")
 CORRIES=("Headwall","Gravel","Grove","Margin","Crag","Summit","Shore","Bank","Divide")
 
 
-def route(choice, study=False, shore=False, stream=False, close=False, corries=False, transect=False, source=False, botany=False):
+def route(choice, study=False, shore=False, stream=False, close=False, corries=False, transect=False, source=False, botany=False, duff=False):
     assert choice in BOOK
     prefix = book_route("menu", choice).split("1120:Shot,")[0].rstrip(",")
     if study:
         assert choice=="Wildwood" and prefix.count("820:Shot,")==1
         prefix = prefix[prefix.index("820:Shot,"):]
     commands = [prefix]
-    sites=BOTANY if botany else SPRING if source else TRANSECT if transect else CORRIES if corries else CLOSE if close else ("Berm","Bay") if shore else REACH if stream else REMOTE
+    sites=DUFF if duff else BOTANY if botany else SPRING if source else TRANSECT if transect else CORRIES if corries else CLOSE if close else ("Berm","Bay") if shore else REACH if stream else REMOTE
     for i, name in enumerate(PLAYER + sites + ("Resume",)):
         frame = 1120 + 88*i
         commands.extend((f"{frame}:Genesis.BookRoute {name}", f"{frame+62}:Genesis.BookRoute ReadEye",
@@ -86,6 +87,14 @@ def audit(log):
         records=re.findall(r"REGION_SOURCE site=(\w+) reach=(\d+) depth_m=([.\d]+) flow_m3_s=([.\d]+)",data)
         assert tuple(a for a,*_ in records)==SPRING[:2]
         assert all(int(k)==0 and float(z)>0 and float(q)>0 for _,k,z,q in records)
+    if "-WildwoodFloorSurvey" in data:
+        sites=DUFF
+        mats=re.findall(r"REGION_DUFF site=(\w+) rank=(\d+) radius_m=([\d.]+) needles=([\d.]+) leaves=([\d.]+) moss=([\d.]+)",data)
+        assert tuple(row[0] for row in mats)==DUFF[:2]
+        assert all(int(row[1])<65536 and float(row[2])>=140 and float(row[3+i])>=.32 and
+                   all(0<=float(m)<=1 for m in row[3:]) for i,row in enumerate(mats))
+        assert "WILDWOOD_LITTER bound=1" in data and data.index("WILDWOOD_LITTER bound=1")<data.index("REGION_DUFF")
+        print("Actual forest floor",mats)
     if "-WildwoodTransect" in data:
         sites=TRANSECT
         sample=re.findall(r"REGION_ROOT family=(\d) id=(\d+) rank=([0-9a-f]{8})",data)
@@ -290,6 +299,8 @@ if __name__=="__main__":
         print(route("Wildwood",study=True,botany=True))
     elif sys.argv[1]=="--spring":
         print(route("Wildwood",study=True,source=True))
+    elif sys.argv[1]=="--duff":
+        print(route("Wildwood",study=True,duff=True))
     elif sys.argv[1]=="--transect":
         print(route("Wildwood",study=True,transect=True))
     elif sys.argv[1]=="--corries":

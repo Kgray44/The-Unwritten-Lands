@@ -314,7 +314,13 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     {
         // Traverse each axis in an odd stride. A fixed key makes the same
         // landscape repeatable even when the rendering layer is replaced.
-        const bool Forest=Command==TEXT("Grove"), Rock=Command==TEXT("Crag");
+        // The ordinary Grove is ranked by site potential. These independent
+        // views require actual deposition from the accepted population.
+        const bool Needles=Command==TEXT("NeedleFloor"), Leaves=Command==TEXT("LeafFloor");
+        const bool Deposits=Needles || Leaves;
+        if (Deposits && (!Island.IsWildwood() || !FParse::Param(FCommandLine::Get(),TEXT("WildwoodFloorSurvey"))))
+            return false;
+        const bool Forest=Command==TEXT("Grove") || Deposits, Rock=Command==TEXT("Crag");
         const bool High=Command==TEXT("Summit"), Beach=Command==TEXT("Shore");
         const bool Meadow=Command==TEXT("Margin");
         if (!(Forest || Rock || High || Beach || Meadow)) return false;
@@ -337,14 +343,21 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         bool Found=false;
         for (uint32 I=0;I<65536;++I)
         {
-            const uint32 Key=(I*27581u+Island.Digest)&65535u;
+            const uint32 Salt=Needles ? 0xb721u : Leaves ? 0x387du : 0u;
+            const uint32 Key=(I*27581u+Island.Digest+Salt)&65535u;
             const double X=4.*(int(Key%256)-128),Y=4.*(int(Key/256)-128);
             if (FMath::Abs(X)>438. || FMath::Abs(Y)>438. || X*X+Y*Y<140.*140.) continue;
             const auto S=Grid->At(X,Y);
             if (!S || S->ElevationM<1.4 || S->ChannelM<16.) continue;
             const double Grade=std::tan(S->SlopeRad);
             const auto H=Verdant::Wildwood::Habitat(Grid->Field,X,Y,S->ElevationM,Grade,S->Moisture);
-            if (!(Forest && H.Woods>.84 && Grade<.28) &&
+            if (Deposits)
+            {
+                if (!Parents || Grade>=.35 || H.Woods<=.5) continue;
+                const auto Mat=Parents->At(*Grid,X,Y);
+                if (!Mat || (Needles ? Mat->Needles : Mat->Leaves)<.32) continue;
+            }
+            if (!(Forest && (Deposits || (H.Woods>.84 && Grade<.28))) &&
                 !(Meadow && H.Meadow>.58 && Grade<.22 && S->CoastM>30.) &&
                 !(Rock && S->Bedrock>.8 && Grade>.8) &&
                 !(High && S->ElevationM>67. && Grade<.51) &&
@@ -384,6 +397,13 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
                 { Clear=false; break; }
             }
             if (!Clear) continue;
+            if (Deposits)
+            {
+                const auto Mat=Parents->At(*Grid,X,Y);
+                if (!Mat) return false;
+                UE_LOG(LogTemp,Display,TEXT("REGION_DUFF site=%s rank=%u radius_m=%.2f needles=%.6f leaves=%.6f moss=%.6f"),
+                    *Command,I,FMath::Sqrt(X*X+Y*Y),Mat->Needles,Mat->Leaves,Mat->Moss);
+            }
             Found=true;
             break;
         }
