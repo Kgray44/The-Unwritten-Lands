@@ -264,7 +264,7 @@ void ALivingWilds::Sense(double Now)
         FVector Away=FVector::ZeroVector;
         const auto Response=Site.Kind==Wilds::Trout ?
             Wilds::GuideSchool(*Island,Site,Now,Players,Work,Audit,Moved) :
-            Wilds::PlayerCue(*GetWorld(),*Island,Site,Now,Players,Work,Away);
+            Wilds::PlayerCue(*GetWorld(),*Island,Site,Now,Players,Work,Away,Audit);
         if (Moved) ForceNetUpdate();
         const bool Near=Response!=Wilds::Cue::None;
         // Losing sight behind the trunk is different from being safe

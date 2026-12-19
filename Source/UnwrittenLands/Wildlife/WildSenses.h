@@ -30,7 +30,7 @@ struct SenseWork
 // Authority only. The render cache, viewer direction, photograph and journal
 // have no part in deciding whether the animal sees or hears an approach.
 inline Cue PlayerCue(UWorld& World,const AIsland& Land,const FWildSite& Site,double Now,
-                     TConstArrayView<Walker> Players,SenseWork& Work,FVector& Away)
+                     TConstArrayView<Walker> Players,SenseWork& Work,FVector& Away,bool Audit=false)
 {
     if (Site.Kind>Squirrel || Players.IsEmpty()) return Cue::None;
     const auto Type=Species(Site.Kind);
@@ -45,11 +45,15 @@ inline Cue PlayerCue(UWorld& World,const AIsland& Land,const FWildSite& Site,dou
             const Encounter Approach{.0001*FVector::DistSquared2D(Visitor.Feet,P),
                 (Visitor.Feet.Z-P.Z)*.01,Visitor.Speed,Visitor.StillFor};
             const Cue Result=Notice(Type,Approach,Site.bAlarm);
-            if (Result==Cue::None || Approach.PlanarSquared>Nearest) continue;
+            if (Approach.PlanarSquared>Nearest) continue;
             const FVector Head=Visitor.Feet+FVector(0,0,148);
             Work.Traces+=int(Result==Cue::Sight);
             const bool Blocked=Result==Cue::Sight &&
                 World.LineTraceTestByObjectType(P,Head,FCollisionObjectQueryParams(ECC_WorldStatic));
+            if (Audit && Directional && Approach.PlanarSquared<100.)
+                UE_LOG(LogTemp,Display,TEXT("WILDS_ENCOUNTER key=%u clock=%.3f animal_cm=%.2f,%.2f,%.2f range_m=%.3f speed_mps=%.3f cue=%d blocked=%d sensed=%d"),
+                    Site.Key,Now,P.X,P.Y,P.Z,FMath::Sqrt(Approach.PlanarSquared),Visitor.Speed,int32(Result),
+                    int32(Blocked),int32(Perceived(Result,Blocked)));
             if (Perceived(Result,Blocked))
             {
                 if (!Directional) return Result;

@@ -35,6 +35,13 @@ int main()
         response.Set(2.,Perceived(distant,false),species);
         assert(response.At(2.5,species)>0. && response.At(6.7,species)==0.);
     }
+    // A trunk can hide a distant observer. It no longer silences a nearby walk.
+    assert(Notice(Squirrel,{9.,-.45,1.55},false)==Cue::Footfall);
+    assert(Notice(Squirrel,{25.,-.45,1.55},false)==Cue::Sight);
+    assert(!Perceived(Notice(Squirrel,{9.,-.45,0.,10.},false),true));
+    assert(Notice(Squirrel,{2.25,-.45,.18},false)==Cue::Footfall);
+    assert(Notice(Squirrel,{49.,-.45,6.5},false)==Cue::Footfall);
+    assert(!Perceived(Notice(Squirrel,{4.,-3.2,4.},false),true));
     Alarm flee{0.,0.,1.};
     double last=0.;
     for (int i=0;i<=1000;++i)

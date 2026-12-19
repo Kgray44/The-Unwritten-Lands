@@ -21,7 +21,10 @@ constexpr bool LiveSpecies(int type) {return (type>=0 && type<=Squirrel) || type
 inline double AlertDistance(Species type,double speed,bool wary)
 {
     const double base=Catalogue[type].AlertRadius*(type==Gull?1.8:1.);
-    return base*(1.+.52*Ramp(.65,6.5,speed))*(wary?1.45:1.);
+    // Keep a quiet observer's range. A crossing walker is much more
+    // conspicuous to a squirrel foraging on the ground.
+    const double motion=type==Squirrel ? 1.+.44*Ramp(.12,1.55,speed) : 1.;
+    return base*motion*(1.+.52*Ramp(.65,6.5,speed))*(wary?1.45:1.);
 }
 
 // Keep the anchor fixed throughout a pause. Several tiny steps must not
@@ -62,7 +65,9 @@ inline Cue Notice(Species type,const Encounter& approach,bool wary)
         AlertDistance(type,approach.Speed,wary);
     if (approach.PlanarSquared>=range*range) return Cue::None;
     if (type==Trout) return Cue::Water;
-    const double noise=range*(.32+.35*speed);
+    const double noise=type==Squirrel && approach.Speed>=.12 ?
+        range*(.42+.24*Ramp(.12,1.55,approach.Speed)+.14*speed) :
+        range*(.32+.35*speed);
     if (!aerial && (!Paused || approach.StillFor<.32) && std::abs(approach.Vertical)<2.25 &&
         approach.PlanarSquared<noise*noise) return Cue::Footfall;
     return Cue::Sight;
