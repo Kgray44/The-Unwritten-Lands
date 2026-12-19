@@ -84,6 +84,41 @@ static void Flight(Kind kind)
                 int(kind),moving.P.X-moving.Anchor.X,lee.P.X-lee.Anchor.X,lateral,high);
 }
 
+static void Gale()
+{
+    constexpr unsigned samples=1024;
+    for (auto kind:{Kind::Tuft,Kind::Pollen,Kind::Dust,Kind::Grit})
+    {
+        Z::Patch patch{.12,.86,.72,.41,17.,.22,.18,24.};
+        if (kind==Kind::Dust) {patch.Shade=.52;patch.Meadow=.06;}
+        if (kind==Kind::Grit) {patch.Bedrock=.75;patch.Exposure=.82;}
+        const auto count=[&](double speed,double shelter,double rain=0.)
+        {
+            patch.Shelter=shelter;
+            const Z::Breeze air{{speed,0.,0.},.82,rain,0.};
+            unsigned admitted=0;
+            for (unsigned i=0;i<samples;++i)
+            {
+                const auto result=Z::Activity(patch,air,true,false,kind==Kind::Tuft ? .68 : .23,(i+.5)/samples);
+                if (result) { assert(*result==kind); ++admitted; }
+            }
+            return admitted;
+        };
+        const unsigned edge=count(12.,0.),mid=count(15.,0.),storm=count(18.,0.);
+        const unsigned shoulder=count(std::sqrt(40.)*2.1,0.);
+        const unsigned lee=count(18.,.5);
+        assert(edge==samples && mid==samples/2 && storm==0 && lee==samples);
+        assert(shoulder<edge && shoulder>mid && count(17.,0.)<mid);
+        assert(count(12.001,0.)==edge && count(15./.64,.5)==mid);
+        assert(!count(70.,1.) && !count(.6,.8) && !count(13.,.3,.5));
+        std::printf("kind=%d admitted/1024 exposed 12=%u front=%u 15=%u 18=%u sheltered18=%u\n",
+                    int(kind),edge,shoulder,mid,storm,lee);
+    }
+    auto existing=Source(Kind::Tuft);
+    Z::Move(existing,{{24.,0.,0.},.83},1./24.);
+    assert(existing.Active() && existing.P.X>existing.Anchor.X);
+}
+
 int main()
 {
     std::setvbuf(stdout,nullptr,_IONBF,0);
@@ -91,6 +126,7 @@ int main()
     _set_error_mode(_OUT_TO_STDERR);
     _set_abort_behavior(0,_WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 #endif
+    Gale();
     static_assert(Z::Pool::Budget==24 && Z::Rim==16 && Z::Stride==17);
     for (auto kind:{Kind::Dust,Kind::Pollen,Kind::Tuft})
     {

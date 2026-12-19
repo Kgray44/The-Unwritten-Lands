@@ -11,7 +11,7 @@ struct Patch
     double Insects{.5},Shelter{},GrassHeight{};
 };
 
-inline std::optional<Kind> Activity(const Patch& site,Breeze air,bool daylight,bool water,double draw)
+inline std::optional<Kind> Activity(const Patch& site,Breeze air,bool daylight,bool water,double draw,double windDraw=.5)
 {
     const double wind2=air.Wind.Squared();
     if (air.Rain>.08 || site.Temperature<5.) return {};
@@ -23,9 +23,13 @@ inline std::optional<Kind> Activity(const Patch& site,Breeze air,bool daylight,b
         draw<.24+.64*site.Insects+.15*lee)
         return Kind::Gnat;
     if (water || !daylight || air.Wet>.36) return {};
-    if (air.Wet<.08 && air.Rain<.005 && site.Bedrock>.36 && site.Exposure>.56 && wind2>49. && air.Gust>.55)
+    // Limit new material in violent wind without erasing an existing
+    // flight. Keep the species draw independent of the wind threshold.
+    const double speed=LeeWind(std::sqrt(wind2),site.Shelter);
+    if (!(speed>=.5 && speed<18.) || windDraw<Coast::Ramp(12.,18.,speed)) return {};
+    if (air.Wet<.08 && air.Rain<.005 && site.Bedrock>.36 && site.Exposure>.56 && speed>7. && air.Gust>.55)
         return Kind::Grit;
-    if (site.Sun<.35 || wind2<.25 || wind2>144.) return {};
+    if (site.Sun<.35) return {};
     if (site.Meadow>.24 && site.Shade<.44)
         return draw>.48 ? Kind::Tuft : Kind::Pollen;
     if (air.Wet<.08 && air.Rain<.005 && site.Shade>.18 && site.Shade<.69 && site.Moisture<.59 && draw<.35)
@@ -124,7 +128,7 @@ inline Flake Nearby(const Terra::Valley::World& world,const Biosphere::Woodland:
     }
     if (hit->Rain>=0.) air.Rain=hit->Rain;
     if (hit->Gust>=0.) air.Gust=hit->Gust;
-    const auto kind=Activity(patch,air,daylight,hit->Water,Draw(key,17));
+    const auto kind=Activity(patch,air,daylight,hit->Water,Draw(key,17),Draw(key,50));
     if (!kind) return {};
     Flake f;
     f.Type=*kind;

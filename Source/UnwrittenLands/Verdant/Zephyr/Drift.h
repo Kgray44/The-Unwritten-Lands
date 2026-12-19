@@ -169,6 +169,12 @@ inline void Lift(Flake& f,V horizontal,double speed)
     f.Up={0.,0.,1.};
 }
 
+// Use the same wind reduction for fine-material release and flight.
+inline double LeeWind(double speed,double shelter)
+{
+    return speed*(1.-.72*std::clamp(shelter,0.,1.));
+}
+
 inline void Move(Flake& f,Breeze air,double dt)
 {
     f.Age+=dt;
@@ -224,7 +230,7 @@ inline void Move(Flake& f,Breeze air,double dt)
         {
             const bool grit=f.Type==Kind::Grit;
             const bool tuft=f.Type==Kind::Tuft;
-            const double drive=push*(1.-.72*f.Shelter);
+            const double drive=LeeWind(push,f.Shelter);
             const double loft=tuft ? std::min(1.,drive*.46)*(.78+.74*air.Gust)*std::exp(-f.Age*.86) : 0.;
             if ((grit || f.Type==Kind::Dust) && (air.Rain>.005 || air.Wet>.08)) {f={};return;}
             if (!grit && air.Rain>.11) f.Life=std::min(f.Life,f.Age+.65);
@@ -236,7 +242,7 @@ inline void Move(Flake& f,Breeze air,double dt)
             const double carry=grit ? .23 : tuft ? .21 : f.Type==Kind::Dust ? .15 : .24;
             const double cross=grit ? 0. : (.028+.049*air.Gust)*std::cos(phase*.79+f.PhaseRad);
             const V side{-air.Wind.Y,air.Wind.X,0.};
-            const V target=(air.Wind*(carry*(.65+air.Gust))+side*cross)*(1.-.72*f.Shelter)+V{0.,0.,lift};
+            const V target=(air.Wind*(carry*(.65+air.Gust))+side*cross)*LeeWind(1.,f.Shelter)+V{0.,0.,lift};
             f.Velocity=f.Velocity+(target-f.Velocity)*(1.-std::exp(-dt*(tuft ? 3.8 : 5.)));
         }
         if (f.Type!=Kind::Bee) f.Angle+=dt*(1.+f.Tint*3.);
