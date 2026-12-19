@@ -1,0 +1,235 @@
+--- a/Source/UnwrittenLands/Landscape/LivingLandscape.cpp
++++ b/Source/UnwrittenLands/Landscape/LivingLandscape.cpp
+@@ -7,6 +7,7 @@
+ #include "Scarp.h"
+ #include "../Verdant/Biosphere/WalkUE.h"
+ #include "../Verdant/Aesthetica/RidgeSurface.h"
++#include "../Verdant/Aesthetica/ScarpPlan.h"
+ #include "../Verdant/Terra/WindwardOutcrop.h"
+ #include "../Verdant/Stand.h"
+ #include "../Verdant/StandTrial.h"
+@@ -54,6 +55,10 @@
+     TEXT("Sedge"),TEXT("Reed"),TEXT("Lyme"),TEXT("Shale"),TEXT("Arch"),TEXT("Stack"),TEXT("Wrack"),TEXT("Scarp"),
+     TEXT("Crook"),TEXT("Splitwood"),TEXT("Brushwood"),TEXT("SlateFans"),TEXT("Washstones"),TEXT("QuartzChips")};
+ static_assert(UE_ARRAY_COUNT(Names)==Total);
++// Presentation audit keys only. Total and all stock planting arrays stay fixed.
++constexpr const TCHAR* FaceNames[]={TEXT("ScarpSpall"),TEXT("ScarpSlipBed"),TEXT("ScarpSplinters")};
++constexpr int FaceCount=UE_ARRAY_COUNT(FaceNames);
++static_assert(FaceCount==int(Verdant::Aesthetica::Scarps::Face::Splinters));
+ int StemClass(int K)
+ {
+     if (K<Floor || K>=Arch) return 0;
+@@ -91,6 +96,9 @@
+     int Motion[Living::Total]={};
+     TWeakObjectPtr<UStaticMesh> BeachArt[6];
+     TArray<FSoftObjectPath> BeachPaths;
++    TArray<FSoftObjectPath> FacePaths;
++    TUniquePtr<Verdant::Aesthetica::Scarps::Display<>> FaceSites;
++    int FaceCursor=0;
+     bool VariedBeach=false;
+     TWeakObjectPtr<UWindwardPlanting> Palette;
+     float ClumpCover=1.f, RiverMist=1.f, LeafResponse=1.f, RainDarkening=1.f;
+@@ -341,6 +349,20 @@
+                 BeachPaths.Emplace(Package+TEXT(".SM_")+Living::Names[K]);
+             }
+             Assets.Append(BeachPaths);
++            if (Wild && WithScarp && Revision==1 && Field.Radius==512. && A->GetNetMode()==NM_Standalone &&
++                FParse::Param(FCommandLine::Get(),TEXT("WildwoodScarps")))
++            {
++                FacePaths.Emplace(TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Cove/SM_Spall.SM_Spall"));
++                FacePaths.Emplace(TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Scarps/SM_SlipBed.SM_SlipBed"));
++                FacePaths.Emplace(TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Scarps/SM_Splinters.SM_Splinters"));
++                if (FacePaths.ContainsByPredicate([](const FSoftObjectPath& P)
++                    {return !FPackageName::DoesPackageExist(P.GetLongPackageName());}))
++                {
++                    FacePaths.Reset();
++                    UE_LOG(LogTemp,Display,TEXT("WILDWOOD_SCARPS fallback=packages"));
++                }
++                else Assets.Append(FacePaths);
++            }
+         }
+         Ridge.Append(Assets,UseLedge || UseOutcrop,UseOutcrop,DistantRock && UseOutcrop);
+         Load=UAssetManager::GetStreamableManager().RequestAsyncLoad(Assets);
+@@ -860,15 +882,15 @@
+         }
+     }
+
+-    Living::Batch* CreateBatch(int K)
++    Living::Batch* CreateBatch(int K,UStaticMesh* Variant=nullptr,[[maybe_unused]] int FaceIndex=-1)
+     {
+         using namespace Living;
+-        UStaticMesh* Art=ArtFor(K);
++        UStaticMesh* Art=Variant ? Variant : ArtFor(K);
+         if (!Art || !Art->GetMaterial(0)) return nullptr;
+         auto* B=NewObject<Batch>(Owner.Get(),NAME_None,RF_Transient|RF_DuplicateTransient);
+         Batches.Add(B);
+ #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+-        BatchKeys.Add(K);
++        BatchKeys.Add(Variant ? Total+FaceIndex : K);
+ #endif
+         B->SetupAttachment(Owner->GetRootComponent());
+         B->SetStaticMesh(Art);
+@@ -918,6 +940,117 @@
+         else if (K==Scarp) B->SetCullDistances(17200,21500);
+         B->RegisterComponent();
+         return B;
++    }
++
++    // Run only in the final detail pass, after the survey and exclusions.
++    // Recover the unsunk local pivot and grade from the unchanged double pose.
++    // Yield with Cursor still on Scarp so no submission is partially visible.
++    bool PreparingScarps(double HalfPitch,double Start)
++    {
++        using namespace Living;
++        using namespace Verdant::Aesthetica::Scarps;
++        const auto& Group=Plants[Scarp];
++        if (FacePaths.Num()!=FaceCount || Group.IsEmpty() || First[Scarp].Prefix) return false;
++        const auto* Terrain=Owner->ReadyValley();
++        if (!Terrain || Terrain->Digest!=Digest || Group.Num()>1200)
++        {
++            FaceSites.Reset();
++            return false;
++        }
++        if (!FaceSites) FaceSites=MakeUnique<Verdant::Aesthetica::Scarps::Display<>>();
++        const int Initial=FaceCursor,End=FMath::Min(Group.Num(),Initial+128);
++        for (;FaceCursor<End;++FaceCursor)
++        {
++            if (FaceCursor!=Initial && (FaceCursor-Initial)%16==0 && FPlatformTime::Seconds()-Start>.00085) return true;
++            const auto& Pose=Group[FaceCursor];
++            const FVector Up=Pose.GetRotation().GetAxisZ(),S=Pose.GetScale3D();
++            if (!Pose.IsValid() || Up.Z<=0. || S.Z!=.9)
++            {
++                FaceSites.Reset();
++                return false;
++            }
++            const FVector Centre=Pose.GetLocation()+Up*1.2;
++            const FVector P=Centre*.01;
++            const Mosaic::Parting Bed{-Up.X/Up.Z,-Up.Y/Up.Z,S.X,S.Y};
++            const int X=FMath::FloorToInt(P.X/HalfPitch+1.e-10),Y=FMath::FloorToInt(P.Y/HalfPitch+1.e-10);
++            const auto Site=Terrain->At(P.X,P.Y);
++            // The existing support test rejects any refined cell in the full
++            // 1.80 m box. A unit pose allows grades up to 10, including scarps.
++            const bool Dry=Site && Site->ChannelM>26. && Owner->SupportsRootCone(
++                FTransform(Centre-FVector(0.,0.,1.)),180.,10.);
++            const auto Choice=Verdant::Aesthetica::Scarps::Select(Field.Seed,X,Y,P.X,P.Y,P.Z,Bed,Dry,
++                [this](double A,double D){return Ground(A,D);});
++            FaceSites->Record(FaceCursor,P.X,P.Y,P.Z,Bed,Choice);
++        }
++        return FaceCursor<Group.Num();
++    }
++
++    bool SubmitScarps(double Start)
++    {
++        using namespace Living;
++        using namespace Verdant::Aesthetica::Scarps;
++        auto& Group=Plants[Scarp];
++        auto Sites=MoveTemp(FaceSites);
++        auto* Original=ArtFor(Scarp);
++        if (!Sites || FaceCursor!=Group.Num() || FacePaths.Num()!=FaceCount || Motion[Scarp] ||
++            !Original || Original->GetPathName()!=TEXT("/Game/UnwrittenLands/Landscape/SM_Scarp.SM_Scarp"))
++            return false;
++        auto* Parent=Original->GetMaterial(0);
++        if (!Parent || Parent->GetPathName()!=TEXT("/Game/UnwrittenLands/Landscape/M_LittoralBeds.M_LittoralBeds") ||
++            (Rock.IsValid() && Rock->Parent!=Parent)) return false;
++        UStaticMesh* Art[FaceCount]={};
++        for (int I=0;I<FaceCount;++I)
++        {
++            auto* Mesh=Cast<UStaticMesh>(FacePaths[I].ResolveObject());
++            if (!IsValid(Mesh) || Mesh->IsCompiling() || Mesh->GetPathName()!=FacePaths[I].ToString() ||
++                !Mesh->HasValidRenderData(true) || Mesh->GetStaticMaterials().Num()!=1 ||
++                Mesh->GetMaterial(0)!=Parent) return false;
++            Art[I]=Mesh;
++        }
++        const auto Split=Plan::Build(*Sites,Group.Num(),true);
++        if (!Split) return false;
++        const int Omitted=int(Split->Group(Face::Stock).size());
++        const int Prior=Batches.Num();
++        auto Undo=[&]()
++        {
++            for (int I=Prior;I<Batches.Num();++I)
++                if (auto* B=Batches[I].Get()) B->DestroyComponent();
++            Batches.SetNum(Prior,EAllowShrinking::No);
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++            BatchKeys.SetNum(Prior,EAllowShrinking::No);
++#endif
++            return false;
++        };
++        Batch* Added[FaceCount]={};
++        double Cost[FaceCount]={};
++        int Visible=0;
++        for (int I=0;I<FaceCount;++I)
++        {
++            const auto Slots=Split->Group(Face(I+1));
++            if (Slots.empty()) continue;
++            const double Begin=FPlatformTime::Seconds();
++            TArray<FTransform> Instances;
++            Instances.Reserve(int(Slots.size()));
++            for (const auto Index:Slots) Instances.Add(Group[Index]);
++            auto* B=CreateBatch(Scarp,Art[I],I);
++            if (!B || !B->IsRegistered() || B->GetStaticMesh()!=Art[I] ||
++                !Rock.IsValid() || B->GetMaterial(0)!=Rock.Get()) return Undo();
++            B->AddInstances(Instances,false,false,false);
++            if (B->GetInstanceCount()!=Instances.Num()) return Undo();
++            Visible+=B->GetInstanceCount();
++            Added[I]=B;
++            Cost[I]=1000.*(FPlatformTime::Seconds()-Begin);
++        }
++        if (Visible+Omitted!=Group.Num()) return Undo();
++        for (int I=0;I<FaceCount;++I)
++            if (const auto* B=Added[I])
++                UE_LOG(LogTemp,Display,TEXT("LANDSCAPE batch=%s instances=%d bytes=%llu register_ms=%.4f"),
++                    FaceNames[I],B->GetInstanceCount(),uint64(B->PerInstanceSMData.GetAllocatedSize()),Cost[I]);
++        UE_LOG(LogTemp,Display,TEXT("WILDWOOD_SCARPS accepted=%d visible=%d omitted=%d groups=%d submit_ms=%.4f"),
++            Group.Num(),Visible,Omitted,Batches.Num()-Prior,1000.*(FPlatformTime::Seconds()-Start));
++        Count+=Visible;
++        Group.Empty();
++        return true;
+     }
+
+     bool Submit(int K,bool Early=false)
+@@ -929,6 +1062,11 @@
+         const double BeforeSubmit=FPlatformTime::Seconds();
+         auto& Patch=First[K];
+         const int N=Group.Num();
++        if (!Early && !Patch.Prefix && K==Scarp && !FacePaths.IsEmpty())
++        {
++            if (SubmitScarps(BeforeSubmit)) return true;
++            UE_LOG(LogTemp,Display,TEXT("WILDWOOD_SCARPS fallback=stock accepted=%d"),N);
++        }
+         auto* B=Patch.Prefix ? Patch.Group.Get() : CreateBatch(K);
+         if (!B || !B->IsRegistered() || B->GetInstanceCount()!=Patch.Prefix || N<Patch.Prefix) return false;
+         // Keep the prefix in Plants for the ordinary per-species limit.
+@@ -1070,6 +1208,7 @@
+                 for (int J=0;J<4;++J) Strand(Cursor*4+J);
+                 if (ReviewReefs) Reefs->Advance(Field,Owner->Recipe.Version,[this](double U,double V){return Ground(U,V);},1);
+             }
++            else if (Phase==DetailPass && Cursor==Scarp && PreparingScarps(.5*Pitch,Start)) break;
+             else if (!Submit(Cursor)) return false;
+             if ((Phase==StrandPass || (Shingle && Phase==RiverPass) || I%16==15) && FPlatformTime::Seconds()-Start>.0012) {++Cursor; break;}
+         }
+@@ -1284,7 +1423,7 @@
+         // The engine bulk-serializes this array as packed matrices.
+         const double FingerprintStart=FPlatformTime::Seconds();
+         static_assert(sizeof(FInstancedStaticMeshInstanceData)==sizeof(FMatrix));
+-        uint32 ByKind[Living::Total]={};
++        uint32 ByKind[Living::Total+Living::FaceCount]={};
+         for (int J=0;J<Batches.Num();++J)
+         {
+             if (const auto* B=Batches[J].Get())
+@@ -1310,12 +1449,13 @@
+             const auto* B=Batches[J].Get();
+             if (!B) continue;
+             const int K=BatchKeys[J];
++            const TCHAR* Family=K<Living::Total ? Living::Names[K] : Living::FaceNames[K-Living::Total];
+             const FVector C=B->Bounds.Origin,E=B->Bounds.BoxExtent;
+             const bool Built=B->IsRegistered() && !B->IsAsyncBuilding() && B->IsTreeFullyBuilt();
+             UE_LOG(LogTemp,Display,TEXT("LANDSCAPE transforms=%s count=%d crc=%08x pso=%d"),
+-                   Living::Names[K],B->GetInstanceCount(),ByKind[K],B->IsPSOPrecaching());
+-            Emit(K+1,Living::Names[K],B->GetInstanceCount(),int64(B->PerInstanceSMData.GetAllocatedSize()),C,E,
+-                 !K ? -1 : Motion[K] ? 36 : K<Living::Arch-1 ? 11 : 0,Built,B->CastShadow);
++                   Family,B->GetInstanceCount(),ByKind[K],B->IsPSOPrecaching());
++            Emit(K+1,Family,B->GetInstanceCount(),int64(B->PerInstanceSMData.GetAllocatedSize()),C,E,
++                 !K ? -1 : K>=Living::Total ? 0 : Motion[K] ? 36 : K<Living::Arch-1 ? 11 : 0,Built,B->CastShadow);
+         }
+         for (const auto& Ref:Mists)
+         {
