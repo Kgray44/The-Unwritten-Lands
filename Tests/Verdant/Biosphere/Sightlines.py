@@ -75,5 +75,32 @@ def check(path):
         assert min(values) > 0.
 
 
+def check_meadow(path):
+    target = (62.4438239, 1.64837832)     # 106-ResponseA and B retained pivot
+    eye = (target[0], target[1]-2.28)
+    sight, close, stem, route = [], [], [], []
+    near = far = 0
+    for row in csv.reader(path.read_text().splitlines()):
+        if not row or row[0] != "meadow":
+            continue
+        name = row[2]
+        x, y, _, *pose = map(float, row[3:11])
+        r = radius(name, *pose)
+        sight.append(clearance(x, y, (44.34, .57), (56.34, .57), (62.14, 1.77))-r)
+        close.append(clearance(x, y, eye, eye, target)-r)
+        route.append(abs(y)-r)
+        stem.append(hypot(x-target[0], y-target[1])-r)
+        near += len(levels(name)[0].faces)
+        far += len(levels(name)[-1].faces)
+    assert len(sight) == 59
+    print("meadow triangles near/far", near, far)
+    for label, gaps in (("V04", sight), ("52 degree close view", close),
+                        ("original fireweed", stem), ("path axis", route)):
+        print(label, "padded XY gap (m)", round(min(gaps), 4))
+        assert min(gaps)>0.
+
+
 if __name__ == "__main__":
     check(Path(sys.argv[1]))
+    if len(sys.argv)>2:
+        check_meadow(Path(sys.argv[2]))

@@ -16,10 +16,10 @@ inline bool WalkAllowed(bool valleyReview)
 // No additional tick, HISM, mesh path, collision, save or canopy replacement.
 struct FWalk
 {
-    explicit FWalk(bool banks=false):Plan(banks),Banks(banks) {}
+    FWalk(bool banks,bool meadow):Plan(banks,meadow),Banks(banks),Meadow(meadow) {}
     FRegion RegionKey{};
     WalkPlan Plan;
-    bool Banks;
+    bool Banks,Meadow;
     int ChannelChecks=0,DryRims=0;
     Observation Stats;
     int Steps=0;
@@ -71,7 +71,8 @@ bool ContinueWalk(Stand& scene,TUniquePtr<FWalk>& state,bool cleared,double step
     if (!state)
     {
         state=MakeUnique<FWalk>(scene.ValleyReview &&
-            FParse::Param(FCommandLine::Get(),TEXT("FordBanks")));
+            FParse::Param(FCommandLine::Get(),TEXT("FordBanks")),
+            scene.ValleyReview && FParse::Param(FCommandLine::Get(),TEXT("MeadowDrifts")));
         state->RegionKey=Region(*scene.Owner.Get());
     }
     FWalk& w=*state;
@@ -142,6 +143,11 @@ bool ContinueWalk(Stand& scene,TUniquePtr<FWalk>& state,bool cleared,double step
         int(w.Plan.State()),int(w.Stats.State),w.Plan.Indexed(),w.Plan.Count(),w.Plan.Checked(),
         w.Stats.Offered,uint64(digest),uint64(w.Full),w.AppendMs,w.Steps,w.Stats.ElapsedMs,w.PeakMs,uint64(w.Plan.Bytes()),
         w.Stats.MaxRain,w.Stats.MaxWetness);
+    if (w.Meadow)
+    {
+        UE_LOG(LogTemp,Display,TEXT("VERDANT_MEADOW withheld=%d offered=%d"),
+            int(w.Plan.WithheldDrifts()),w.Plan.MeadowCount());
+    }
     if (w.Banks)
     {
         UE_LOG(LogTemp,Display,TEXT("VERDANT_BANKS withheld=%d offered=%d channel=%d dry_rim=%d"),
