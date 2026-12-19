@@ -5,7 +5,7 @@ namespace Verdant::Ecoregions::District
 {
 // Fresh 2 km edition only. The caller binds one immutable Chart and Ground
 // to the same recipe. No chart generation, local tile seed or live weather.
-inline constexpr unsigned Revision=1;
+inline constexpr unsigned Revision=2;
 static_assert(FamilyCount==16);
 struct Context
 {
@@ -75,9 +75,17 @@ inline std::optional<Community> Sample(const Site& S,const Profiles& P=Defaults)
     const double Maritime=(1.-Ramp(32.,124.,S.CoastM))*(1.-Ramp(12.,48.,Z));
     const double Salt=Maritime*(.28+.34*S.Exposure+.38*Shore);
     const double River=(1.-Ramp(3.,30.,S.BankM))*(1.-.8*Shore);
-    const double Flood=Clamp(Flat*(.56*S.Drainage+.36*River+.17*S.Moisture));
+    // Terra's contributing area follows one receiver. On a low, damp
+    // estuarine bench the adjacent soft soil also retains moisture.
+    // Limit lateral storage to the final bank corridor and exclude the
+    // active shore. This is suitability, never a new water surface.
+    const double Mouth=(1.-Ramp(5.,10.,Z))*(1.-Ramp(90.,220.,S.CoastM));
+    const double Retention=Ramp(.26,.49,S.Soil)*(1.-Ramp(.17,.40,S.Bedrock));
+    const double Bench=Mouth*Flat*(1.-Shore)*(1.-Ramp(11.,22.,S.BankM))*
+        Retention*Ramp(.32,.47,S.Moisture);
+    const double Flood=std::max(.92*Bench,Clamp(Flat*(.56*S.Drainage+.36*River+.17*S.Moisture)));
     const double Damp=Clamp(.58*S.Moisture+.21*Climate.Rainfall+.22*Flood+
-        .15*S.Drainage-.12*S.Exposure-.08*S.Solar);
+        .15*S.Drainage-.12*S.Exposure-.08*S.Solar+.14*Bench);
     const double Deep=Ramp(.09,.76,S.Soil)*(1.-.68*S.Bedrock);
     const double Stone=Clamp(.70*S.Bedrock+.43*Ramp(.24,.84,G)+.13*S.Exposure);
     const double Height=Z-Climate.TreelineM;
@@ -88,7 +96,7 @@ inline std::optional<Community> Sample(const Site& S,const Profiles& P=Defaults)
     const double Timber=(1.-Shore)*(1.-Ramp(-22.,7.,Height))*(1.-.83*Ramp(.56,1.22,G));
     const double OpenGround=(1.-Shore)*(1.-Ramp(-20.,8.,Height))*Flat;
     const double Forest=Timber*(.48+.52*Deep)*(1.-.62*River);
-    const double Wetland=Flat*Ramp(.42,.76,Damp)*Ramp(.29,.77,Flood)*(1.-Shore);
+    const double Wetland=std::max(Bench,Flat*Ramp(.42,.76,Damp)*Ramp(.29,.77,Flood)*(1.-Shore));
 
     // Local environmental gates precede district competition. A strong
     // anchor cannot turn an inland summit into a dune or a dry rib into

@@ -7,7 +7,7 @@
 namespace Verdant::Biosphere::ForestTiles
 {
 namespace D=Verdant::Ecoregions::District;
-static_assert(D::Revision==1 && Province::Revision==1 && Province::ExtentM==1024 &&
+static_assert((D::Revision==1 || D::Revision==2) && Province::Revision==1 && Province::ExtentM==1024 &&
               Province::TileM==64 && Province::PitchM==1 && Terra::Province::Producer==0x54530201u);
 static_assert(Terra::Province::Half==Province::ExtentM && Terra::Province::Span==Province::TileM);
 
@@ -22,7 +22,8 @@ struct Surface
     const Rights& Claims;
     bool Current(const Ticket& k) const
     {
-        return k.Valid() && k.Seed==Chart.Seed && k.Layout==Chart.Signature() &&
+        return k.Valid() && Land.Valid() && k.Layout==Land.ChartSignature() &&
+            k.Seed==Chart.Seed && k.Layout==Chart.Signature() &&
             k.Seed==Land.Seed() && k.Terrain==Land.Digest() &&
             std::abs(Chart.Start.X)<=1024. && std::abs(Chart.Start.Y)<=1024. && Claims.Current(k);
     }
@@ -42,16 +43,20 @@ struct Surface
         if (!c) return {};
         const auto air=D::Normals(s);
         const auto h=D::Pressure(*c);
-        return Site{g->ElevationM,g->Grade,g->CoastM,g->BankM,g->Soil,g->Bedrock,
-            h.Moisture,g->Exposure,g->Solar,g->Drainage,c->Salt,air.TemperatureC,air.TreelineM,
+        return Site{g->ElevationM,g->Grade,g->CoastM,g->BankM,Detail::Unit(g->Soil),Detail::Unit(g->Bedrock),
+            h.Moisture,Detail::Unit(g->Exposure),g->Solar,Detail::Unit(g->Drainage),c->Salt,air.TemperatureC,air.TreelineM,
             h.Enclosure,h.Open,h.Pioneer,h.Lee,h.Evergreen,h.Mature,h.Fallen,h.Density};
     }
     std::optional<Disk> Footprint(double x,double y,double r) const
     {
         const auto p=Land.Footprint(x,y,r);
-        if (!p) return {};
-        return Disk{p->ElevationM,p->MaxGrade,p->RiseM,p->DropM,p->MinSoil,
-                    p->MaxBedrock,p->MinBankM,p->MinCoastM};
+        // Clipping an affine byte field on a diagonal can overshoot its
+        // endpoint by roundoff. Keep the strict ticket and metric bounds.
+        constexpr double epsilon=1.e-12;
+        if (!p || !(p->MinSoil>=-epsilon && p->MinSoil<=1.+epsilon &&
+            p->MaxBedrock>=-epsilon && p->MaxBedrock<=1.+epsilon)) return {};
+        return Disk{p->ElevationM,p->MaxGrade,p->RiseM,p->DropM,Detail::Unit(p->MinSoil),
+                    Detail::Unit(p->MaxBedrock),p->MinBankM,p->MinCoastM};
     }
     std::optional<bool> Clear(const Ticket& k,const Query& q) const
     {
