@@ -30,11 +30,12 @@ struct StockFixture:Fixture
         auto hash=Coast::Scramble(Field.Seed^7u);
         for (double z:Grid) hash=Coast::Scramble(hash^unsigned(int(std::lround(z))));
         assert(hash==0x84a44bd3u && River.Count==151);
-        Stock(false);
+        Stock(false,[](const auto&,const auto&){return true;});
     }
-    template<class World>
-    explicit StockFixture(const World& world):Fixture(world,8) {Stock(true);}
-    void Stock(bool wide)
+    template<class World,class Keep>
+    StockFixture(const World& world,const Keep& keep):Fixture(world,8) {Stock(true,keep);}
+    template<class Keep>
+    void Stock(bool wide,const Keep& keep)
     {
         for (int j=wide ? -25 : -11;j<=30;++j)
         for (int i=-15;i<=(wide ? 53 : 28);++i)
@@ -59,7 +60,8 @@ struct StockFixture:Fixture
         for (int i=-10;i<=(wide ? 36 : 19);++i)
         {
             Coast::StoneSite s;
-            if (!Coast::BoulderAt(Field,i,j,true,[&](int n){return Grid[n];},s)) continue;
+            const auto z=[&](int n){return Grid[n];};
+            if (!Coast::BoulderAt(Field,i,j,true,z,s) || !keep(s,z)) continue;
             const double yaw=s.Yaw*.017453292519943295,roll=s.Roll*.017453292519943295;
             const double u=-.02214940038*s.Scale;
             const double v=-.07550971073*s.ScaleY*std::cos(roll)+.09458623008*s.ScaleZ*std::sin(roll);

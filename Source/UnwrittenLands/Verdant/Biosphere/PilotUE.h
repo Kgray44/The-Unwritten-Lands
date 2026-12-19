@@ -43,6 +43,17 @@ class FPilot
         std::optional<bool> Clear(double,double,double) const {return true;}
     };
     template<class Stand>
+    static bool OriginalArt(const Stand& scene)
+    {
+        return StockFootprints(scene,[&](int k,const char* name){
+            const auto* mesh=scene.ArtFor(k);
+            if (!mesh || mesh->IsCompiling()) return false;
+            const FString label(ANSI_TO_TCHAR(name));
+            return mesh->GetPathName()==FString::Printf(
+                TEXT("/Game/UnwrittenLands/Landscape/SM_%s.SM_%s"),*label,*label);
+        });
+    }
+    template<class Stand>
     const Terra::Valley::World* Borrow(const Stand& s,bool cleared) const
     {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -80,7 +91,7 @@ public:
     template<class Stand>
     const PilotBatch* Resolve(const Stand& scene,bool cleared) const
     {
-        if (!Borrow(scene,cleared)) return nullptr;
+        if (!Borrow(scene,cleared) || !OriginalArt(scene)) return nullptr;
         return Work.Resolve(Bound,scene,FGrant{Bound});
     }
 
@@ -97,6 +108,12 @@ public:
         const auto& island=*scene.Owner.Get();
         if (!Bound.Epoch)
         {
+            if (!OriginalArt(scene))
+            {
+                Failed=true;
+                UE_LOG(LogTemp,Warning,TEXT("VERDANT_PILOT retained mesh unavailable or overridden"));
+                return Phase::Fallback;
+            }
             Expected=Region(island);
             const auto& id=Expected.World;
             // Sole synchronous preview job of the stand. Do not reuse

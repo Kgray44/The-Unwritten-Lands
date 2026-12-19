@@ -1,6 +1,8 @@
 #include "PrecisionStand.h"
 #include "Verdant/Biosphere/PilotWork.h"
 #include "BankDepth.h"
+#include "Verdant/Terra/BoulderSupport.h"
+#include <string_view>
 #include <chrono>
 #include <cstdio>
 #include <memory>
@@ -140,9 +142,17 @@ static Receipt Run(const V::World& land,PrecisionStand& s,bool backwards,int fau
     return out;
 }
 
-static void Verify(const V::World& land)
+static void Verify(const V::World& land,bool footing)
 {
-    PrecisionStand s(land);
+    int tested=0,kept=0;
+    PrecisionStand s(land,[&](const auto& site,const auto& z){
+        ++tested;
+        if (footing && !V::BoulderSupported(8,site,z)) return false;
+        ++kept;
+        return true;
+    });
+    assert(tested>0 && kept>0 && (footing ? kept<tested : kept==tested));
+    std::fprintf(stderr,"footing=%d boulders=%d/%d in stock fixture\n",int(footing),kept,tested);
     const auto a=Run(land,s,false),b=Run(land,s,true);
     assert(!a.Stems.empty() && !a.Herbs.empty() && a.Hash==b.Hash && a.Stems==b.Stems && a.Herbs==b.Herbs);
     for (int k=1;k<=6;++k) Run(land,s,false,k);
@@ -151,14 +161,41 @@ static void Verify(const V::World& land)
     assert(cut.Stems.size()+1==a.Stems.size() && cut.Herbs==a.Herbs);
 }
 
-int main()
+static void CheckFootprints()
 {
+    struct Stand {List<PoseSample> Plants[31];} s;
+    for (auto& group:s.Plants) group.push_back({});
+    int seen=0;
+    assert(R::StockFootprints(s,[&](int k,std::string_view name){
+        ++seen;
+        if (k==5) return name=="Fern";
+        if (k==20) return name=="Shale";
+        if (k==23) return name=="Wrack";
+        if (k==24) return name=="Scarp";
+        if (k==30) return name=="QuartzChips";
+        return k>5 && k!=21 && k!=22 && !name.empty();
+    }) && seen==24);
+    for (int replacement:{5,17,20,23,24,25,30})
+    {
+        const auto matches=[&](int k,const char*){return k!=replacement;};
+        assert(!R::StockFootprints(s,matches));
+        s.Plants[replacement].clear();
+        assert(R::StockFootprints(s,matches));
+        s.Plants[replacement].push_back({});
+    }
+}
+
+int main(int argc,char** argv)
+{
+    const bool footing=argc==2 && std::string_view(argv[1])=="--footing";
+    if (argc!=1 && !footing) return 2;
+    CheckFootprints();
     const Coast::Field f{1166,512.,84.};
     std::puts("Terrain,Id,Form,I,J,X,Y,Z,Yaw,Scale,Root,Crown");
     auto world=V::Generate(f);
     assert(world.Digest==0xed5ba057 && world.Producer==V::Revision);
-    Verify(world);
+    Verify(world,footing);
     world=V::GenerateCove(f);
     assert(world.Digest==0x13780f7c && world.Producer==R::EastCove);
-    Verify(world);
+    Verify(world,footing);
 }
