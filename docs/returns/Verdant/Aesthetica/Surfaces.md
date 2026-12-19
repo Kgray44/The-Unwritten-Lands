@@ -8,7 +8,26 @@ Base `38d60c69` on `codex/verdant-aesthetica`. F1 source `52a9e043`, F2 extensio
 - FAIL private UE 5.9 authoring at `af7f8bb8`. In `V4AuthorB.log`, the BC7 build requested 1024² but the pre-save size check failed on `T_Gneiss_ORH`. The two saved textures also contained workstation-specific Interchange identifiers. Keep this project private alongside `window-aesthetica-1797640282004874000.json` (exit 1). No output from B is eligible for admission.
 - PASS native authoring. `be2d4154` uses the TGA factory and checks 1024² after saving. V4AuthorC first yielded to a player before launch (75), then ran on `dc46e19c` in UE 5.9.0 CL 61469031. Private `V4AuthorC.log` records both success markers, nine texture checks, three graph digests and no shader errors. Lease `window-aesthetica-1797641691152522400.json` released with exit 0 and no contention. [Native.py](../../../../Tests/Verdant/Aesthetica/Native.py) checked project dependencies, exact shaders, source tags and absence of private paths. All 15 LFS pointers at `e2e9315f` match the checked packages, 13,518,477 bytes for F1 and 6,738,360 more for F2.
 - PASS isolated binding logic with six synthetic dry, intermediate and wet examples across F1/F2. Rejected 18 synthetic defects covering inactive mix, invalid wetness and missing maps. No Unreal binding claim.
-- NOT RUN on this return at native handoff. V05 and V03 matched play, weather and lighting, other seeds, photography, old saves, multiplayer, GPU and in-game streaming measurements, cook, package and human acceptance need Core integration. The private authoring project runs the engine Entry map.
+- PASS integrated F1 in the dry morning PIE route below. Core selected F1 with planting in its 106 build inputs at `1e49d944`. This return does not certify package publication or human acceptance.
+- NOT RUN for this comparison. F2 in play, revised shelf or shoulder, neutral daylight, overcast, remaining Faces, rain and drying, photo and perspective changes, other seeds, saves, multiplayer and isolated GPU costs remain open.
+
+### Matched Windward walk
+
+Core captured the following UE 5.9.0 CL 61469031 Development WindowsEditor runs on D3D12 SM6, RTX 5070 Laptop driver 621.01 at 1280 × 720. Private receipts are `Evidence/<job>.log`, `Tests/<job>/Saved/Profiling/CSV/<trace>` and `Tests/<job>/Saved/Screenshots/WindowsEditor/Valley-<station>-<step>.png` under the shared evidence root.
+
+| Job | Core pin | Material and companion changes | Raw trace |
+|---|---|---|---|
+| 106-ValleyBaseA | `7b30ca9c` | Original ground, rock and canopy | `Profile(20261218_195614).csv` |
+| 106-ValleyFloorA | `24f2bdd7` | F1 + Terra T1 + grove, control canopy | `Profile(20261218_195848).csv` |
+| 106-ValleyLiveA | `24f2bdd7` | Same changes plus Arbor trial | `Profile(20261218_195728).csv` |
+
+Core's Compare.py validated all 104 samples per run, equal river sections, matching reported hardware and quality, and reverse poses. Maximum difference in logged frame fields across runs was zero. Each station covers 0–96 ticks, photographed every 8 at 24 Hz. This is sparse movement evidence from a scripted PIE camera. The trials share face 0 Morning Stillness, sun elevation 6.5°, no rain and a dry ground reservoir. No exposure setting was changed by V4. Auto-exposure history and continuous temporal stability are unmeasured.
+
+- V05-000 → 048 → 096 looks from local (−5.64, 16.90) m toward (−9.74, 17.65) m. At closest approach the camera is 1.10 m above ground at 83° FOV. Gneiss replaces the dotted lime-grey boulder face with mineral sheets and small fracture edges. Duff breaks up the smooth green patch around the base. Vertical stretching remains near the lip. The angular highlights are also present on stock. In V05-048 the fraction with any 8-bit channel at 255 is 0.287% / 0.203% / 0.190% in table order. This is an output-image check only.
+- V03-048 still has a soft transition into the creek below the finer bank. V05-strata-048 exposes a hard-edged blue shelf and a bare ring around the central boulder. That overlay still used the original LittoralBeds. Keep the canopy and geometry changes separate from material conclusions.
+- VA_BOUND confirms the live F1 maps on soil, 3,000 fitted and 1,784 washed stones. The washed group retained 0.28 wetness. LiveA's post-walk snapshot reported all six distinct F1 maps at 1024² with 11 mips, 7,040 KB combined. There were no F2 maps. Screenshot readback disrupts both traces, so they cannot establish an F1 frame-time delta or 60 Hz.
+
+For manual verification in an activated build use W and S toward and away from the boulder, V for perspective, P for a clean view and C for the field camera. Compare the bright top, shadowed side and ground contact, then the ford. These controls were not exercised by the scripted camera.
 
 ### Private editor measurements
 
@@ -43,6 +62,16 @@ Only use these on the original Windward assignments. Preserve custom overrides. 
 The native material instances expose `TileCm` (128), `SurfaceMix` (1) and `ReliefGain` (0.92). F2 adds `ShingleCm` (128), `PebbleMix` (1), `ShoreMix` (0.47), `ShingleRelief` (0.89). Keep the neutral controls at default for the paired walk. Setting the mixes to zero is for visual diagnosis. Restore the original material bindings for the actual low-cost path.
 
 For the default Windward candidate, Core can call [Bindings.verify](../../../../Tests/Verdant/Aesthetica/Bindings.py) with the PIE island and `"F1"` or `"F2"` after settling, outside the timed interval. This reads the active terrain, fitted stones and washed stones, checks their live parents and texture parameters, and compares shared wetness including the shingle floor. A template field alone is insufficient. `ListTextures -CSV` in the private author measures editor formats and current mips. For residency in the game, collect that command separately from clean timing on the matched route. Filter by the V4 package prefix and count each texture once per snapshot.
+
+### Optional second rock pass
+
+Source `2b0848eb` leaves all 15 F1/F2 packages in place. [RidgeSurface.h](../../../../Source/UnwrittenLands/Verdant/Aesthetica/RidgeSurface.h) supplies two independent choices. Core owns all activation.
+
+- Use `BoulderPath(true)` only inside the existing paired Windward override. `F3/MI_Shoulder` keeps Gneiss weather, tint, recesses and three textures. It rotates the top texture and its normal together and suppresses projection along a nearly collapsed triangle. The optional test flag is `-ValleyShoulder` alongside `-ValleyDuff` or `-ValleyPebbles`. Disable it for the F1 control.
+- Use `F3/MI_Ledge` only on Terra's cleared, alpha-enabled dry shelf. Append it to the existing stand's async asset list before loading. Pass `Ridge.ForOutcrop(Rock.Get(), Owner.Get(), ClearSite)` to Terra. Forward existing Landscape `Wetness` through `Ridge.Weather`, then `Reset` when the stand clears. Missing assets and nonstock parents retain the original Rock material. No shadow, collision or terrain authority changes. Test with `-TerraTrial -ValleyLedge -ValleyDuff` on the approved review route. Disable Ledge on identical geometry for control.
+- The shelf consumes LittoralBeds world position, RGB pigment and Wetness plus vertex alpha and normal. At buried contacts it preserves the warm dust and loses fine relief. The clear surface projects along the uphill section with a smooth phase shift. `TileCm=128`, `BedDetail=0.86`, `ReliefGain=0.81`. Both candidates reference the same F1 Gneiss maps. DXC reports three reads on Ledge and nine on Shoulder. No extra texture set or independent wetness history.
+- [RidgeContact.cpp](../../../../Tests/Verdant/Aesthetica/RidgeContact.cpp), MSVC 14.44 C++20 with the Terra test include directory at `95088d92`, replayed three tree and four stone exclusions. All 9,401 triangles retained positive projected area. Projected to physical area ratio p05/50/95 was 0.826/0.946/1.099. Vertex alpha after 8-bit quantization retained 1,880 partial and 2,062 fully exposed samples, with all 8,529 buried samples at zero. In PIE check the boundary around the center stone as well as the bright crest and oblique approach. Use `Bindings.verify_ledge(land)` outside timing.
+- Reproduce with `Stage.py <resolved-asset-project> <fresh-job> --ridge`, the same approved lease flags plus `-AuthorVerdantRidge` and `-ExecutePythonScript=<absolute AuthorRidge.py>` in place of the F1 author flags. Check `VA_RIDGE_AUTHORED`, both graph digests and `Native.py <private-project-folder> --ridge`. The stage verifies the original LittoralBeds package and five Gneiss packages against their LFS digests.
 
 ## Origin and cost
 
