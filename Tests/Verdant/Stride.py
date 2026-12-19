@@ -1,0 +1,61 @@
+"""Compare real Wildwood walks without image capture or wildlife tracing."""
+from pathlib import Path
+import re
+import sys
+from Cove import book_route, wildwood_receipt
+from CoveDetail import capture, summary, TIMES, GAUGES
+
+
+def route():
+    menu = book_route("menu","Wildwood").split(",1200:")[0].split(",")
+    return ",".join(x for x in menu if not x.endswith(("Shot"," Frame")))
+
+
+def run(log):
+    data=log.read_text(errors="replace")
+    assert "LogExit: Exiting." in data and "WILDWOOD_FLOOR roots=" in data
+    assert not re.search(r"REGION_REJECT|Fatal error|: Error:|Ensure condition|Failed to compile Material|-WildTravel",data)
+    events=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',data)
+    assert ",".join(f"{i}:{cmd}" for cmd,i in events)==route(), events
+    session,=data.split("VALLEY_GENESIS recipe=8")[1:]
+    proof=wildwood_receipt(session, cover=True, vale="-WildwoodHerbControl" not in data,
+                          litter="-WildwoodLitter" in data)
+    assert proof and proof[0]==("1608","1541","1566","13","6911f098e9386a2b")
+    assert proof[1][:4]==("17122","16339","1541","665")
+    assert "WILDWOOD_TRAVEL requested=1" in data
+    start=session.index('CsvExecCommand : Input.+key W"')
+    end=session.index('CsvExecCommand : Input.-key D"')
+    assert session.index("LANDSCAPE ready trees=1541")<start
+    if "-WildwoodRegrowth" in data:
+        assert session.index("WILDWOOD_REGROWTH proposed=")<start
+    if "-WildwoodLitter" in data:
+        assert session.index("WILDWOOD_LITTER bound=1")<start
+    floor=re.findall(r"FindFloor: BP_ThirdPersonCharacter.*?location ([^\r\n]+)",session[start:end])
+    assert len(floor)>=300 and "X=4771.753" in floor[-1], floor[-1:]
+    save=log.parents[1]/"Tests"/("BookRoute-"+log.stem)/"Saved"
+    assert not list((save/"Screenshots").rglob("*.png"))
+    csv,=(save/"Profiling/CSV").glob("*.csv")
+    with csv.open(encoding="utf-8-sig") as stream:
+        header,frames,meta=capture(stream)
+    stamps=[i for i,r in enumerate(frames,1) if "CsvExecCommand :" in r[0]]
+    assert stamps==[int(i) for cmd,i in events],stamps
+    assert len(frames)>=1150
+    print(log.stem, re.findall(r"WILDWOOD_(?:RESIDENCY|TRAVEL) [^\r\n]+",data))
+    for label,lo,hi in [("move",831,1098),("after V",890,1098),("standing",700,820)]:
+        rows=frames[lo-1:hi-1]
+        table={k:summary([float(r[header.index(k)]) for r in rows])
+               for k in TIMES+GAUGES+("CPUUsage_Idle","GameThread/EventWait") if k in header}
+        misses=[lo+i for i,r in enumerate(rows) if float(r[header.index("FrameTime")])>1000/60]
+        print(label,hi-lo,"p95", {k:round(v["p95"],3) for k,v in table.items()},
+              "frame p99",table["FrameTime"]["p99"],"misses",len(misses),misses[:12])
+    return meta,floor
+
+
+if __name__=="__main__":
+    if sys.argv[1]=="--route":
+        print(route())
+    else:
+        baseline=run(Path(sys.argv[1]))
+        for other in sys.argv[2:]:
+            assert baseline==run(Path(other))
+        print("PASS",len(baseline[1]),"floor samples")
