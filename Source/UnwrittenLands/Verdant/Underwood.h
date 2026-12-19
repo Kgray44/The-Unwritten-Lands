@@ -7,6 +7,7 @@
 #include "Arbor/Bristle.h"
 #include "Biosphere/WoodlandRights.h"
 #include "Relics/Windthrow.h"
+#include "Relics/SurveyStamp.h"
 #include "../Wildlife/LivingWilds.h"
 #include "Engine/World.h"
 #endif
@@ -78,6 +79,10 @@ struct FLayer
     TArray<FSoftObjectPath> Paths;
     TArray<FVector> Flowers,Large;
     W::Regeneration Work;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    Relics::FSurveyStamp Footprints;
+    int Observed=0,ExpectedFootprints=0;
+#endif
     TArray<FSoftObjectPath> BrushPaths;
     TUniquePtr<W::Thicket> Thicket;
     int BrushCheck=0,BrushUpload=GroundSlots,BrushWaiting=0,BrushCount=0;
@@ -339,6 +344,13 @@ struct FLayer
             int Expected=Flowers.Num();
             for (int K=First;K<End;++K) Expected+=Group(K).Num();
             if (Expected<S.Flowers || !Work.Begin(*Trees,*Terrain,Token,Expected)) return Result::Failed;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (S.Owner->Recipe.ForestVersion==2 && Wildwood::ReviewLayer(TEXT("WoodlandRefuges")))
+            {
+                ExpectedFootprints=Expected;
+                Footprints.Word(Expected);
+            }
+#endif
         }
         if (!Work.Current(*Trees,*Terrain,Token)) return Result::Failed;
         while (PriorKind<=End && TimeLeft())
@@ -370,7 +382,17 @@ struct FLayer
                     Disk=FVector(P.X,P.Y,R);
                 }
                 if (Disk.Z>3.) Large.Add(Disk);
-                if (!Work.Keep(Disk.X,Disk.Y,FMath::Min(Disk.Z,3.))) return Result::Failed;
+                const double Radius=FMath::Min(Disk.Z,3.);
+                if (!Work.Keep(Disk.X,Disk.Y,Radius)) return Result::Failed;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (ExpectedFootprints)
+                {
+                    Footprints.Disc(Disk.X,Disk.Y,Radius);
+                    if (++Observed==ExpectedFootprints)
+                        UE_LOG(LogTemp,Display,TEXT("WOODLAND_PRIOR digest=%08x canopy=%016llx count=%d stamp=%016llx"),
+                            Terrain->Digest,uint64(Trees->Snapshot()),Observed,uint64(Footprints.Value));
+                }
+#endif
             }
             if (PriorSlot==N) {++PriorKind;PriorSlot=0;}
         }
@@ -676,6 +698,8 @@ struct FLayer
         int32 Seated=0,Clear=0;
         for (const auto& M:Offers)
         {
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_LIP id=%llu key=%u stamp=%016llx"),
+                uint64(M.Id),M.Key,uint64(Relics::FSurveyStamp::Lip(M)));
             size_t Lo=0,Hi=Trees.Count();
             while (Lo<Hi)
             {
