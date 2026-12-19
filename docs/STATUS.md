@@ -1,5 +1,17 @@
 # Genesis delivery log
 
+## Young woodland and high wind · 19 December 2026
+
+**Windows 138 resumed, 139 queued.** The owner authorized removing the player data inside 128. Core verified the inactive slot, removed its two local Saved trees and restarted the sole worker. It retired 128 and admitted 138 with three older packages. Keep using Play.cmd for the latest verified package. Earlier references to the 128 hold below describe the original queue state.
+
+**What you will notice in the game.** In a solo mixed valley, press V and walk among the small trees beyond the trail. Young yellow birch and American beech carry fuller foliage down the stem. Tap Y to see taller young trees bend across the wind, then tap Y again to ease it. Short plants keep their existing motion. Locations, collisions and old forest versions are unchanged.
+
+**Visual comparison.** At 91bf4573, Trees139A and Trees139B compared the previous four models against four alternatives at 12 matched standing views across Wildwood, High Corrie and Wildwood Ridge. Each had two 1280 × 720 captures. Brushwood.py checked camera, plant rank, species count and population. The fir against open sky filled more space. Close fir in Wildwood 08 and pine in 10 exposed solid, sawtooth branches. Only the deciduous pair advanced to f8a5b6a2. In four 40-frame holds per valley, median GPU time in ms went 11.36 → 11.61, 11.47 → 12.07 and 11.86 → 12.14. These are single editor runs of the complete trial. They cannot establish the cost of the selected pair.
+
+**Wind comparison.** Gust139A and Gust139B held the same experimental fir and camera. Across 18 observations per phase the horizontal range of the upper foliage centroid changed from 23.08 to 23.07 pixels at 6.3 m/s, 35.41 to 52.27 at 13.3 m/s and 23.22 to 23.19 after release. The ordinary fir retains its original model and shares the stronger wind material. Its motion has not been measured separately.
+
+**Ordinary Wildwood PASS.** Grove139A at f8a5b6a2 verified both visits including save and return, 262 saplings, 3,667 smaller trees, the two new models and wind material. The worker proposed 2,494 sites in deterministic order. The game thread still checks ground, water, spacing and permission before placing each sapling. On return the sapling pass used 3.15 ms over five ticks, versus 201.72 ms over 103 in Grove138A. Worker preparation took 313 ms. Young trees finished 19 frames before W, but overall landscape readiness came 41 frames after W. This does not establish a shorter total load. The combined High Corrie and Ridge return runs deferred for packaging. Rapid cancellation during preparation, multiplayer, packaged 139 and owner visual review remain open.
+
 ## Wind in the canopy · 19 December 2026
 
 **Standalone Unreal 5.9 PASS for movement and return. Young tree timing varied. Windows 138 deferred.** At a2a8fafc the ordinary mixed solo forest uses new spruce, maple and birch materials for 11 mature tree groups. Upper branches roll with the common wind. Small shoots bend and recover at a different phase. BoughSway is editable in the three new native masters. The wind that drives the sea, ground cover and wildlife stays unchanged. A missing material or shader falls back to the previous set. The four young tree species still use their original wind response.
