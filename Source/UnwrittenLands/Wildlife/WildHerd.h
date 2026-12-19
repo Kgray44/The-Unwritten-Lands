@@ -72,7 +72,7 @@ inline Family AtGlade(Vector center,double yaw)
 // corridor. Reject crossing routes even with staggered reaction times.
 template<class Visitors,class Clear>
 Plan Choose(uint32_t key,uint32_t decision,const Family& at,Vector settled,
-            Vector previous,const Visitors& visitors,bool flight,Clear clear)
+            Vector previous,const Visitors& visitors,bool flight,Clear clear,bool retry=false)
 {
     const auto seed=Scramble(key^Scramble(decision));
     const auto center=Center(at);
@@ -92,7 +92,12 @@ Plan Choose(uint32_t key,uint32_t decision,const Family& at,Vector settled,
     for (int n=0;n<12;++n)
     {
         const bool shortLeg=n>=6;
-        const double turn=flight?(.16*(Unit(seed+1u)-.5)+.43*((n%6+1)/2)*(n%2?1.:-1.)):n*2.399963;
+        // If all four probes failed, repeating forward and the same
+        // flank at two lengths can pin the family behind one trunk.
+        // Split the retries across both sides. Keep the first escape,
+        // close-range separation and quiet browsing unchanged.
+        const bool opposite=retry && nearest>=4.*4. && (shortLeg!=(decision%2==0));
+        const double turn=flight?(.16*(Unit(seed+1u)-.5)+(opposite?-.43:.43)*((n%6+1)/2)*(n%2?1.:-1.)):n*2.399963;
         const Vector axis=Direction(heading+turn),side{-axis.Y,axis.X};
         double length=(flight?6.1:1.45)+PathUnit(seed,n,7u)*(flight?1.3:2.4);
         if (shortLeg) length*=.52;

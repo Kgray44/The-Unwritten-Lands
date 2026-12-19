@@ -126,6 +126,8 @@ bool GuideDeer(UWorld& World,const AIsland& Land,FWildSite& S,double Now,
     }
     if (Moving && (!Near || (S.bRunning && !Unsafe))) return Changed;
     if (Now<S.RetryAt || (!Near && Now<S.NextForage)) return Changed;
+    const bool RetryEscape=Near && S.RetryAt>0.;
+    S.RetryAt=0.;
     const uint32 Decision=++S.HerdDecision;
     if (!Near)
     {
@@ -141,7 +143,7 @@ bool GuideDeer(UWorld& World,const AIsland& Land,FWildSite& S,double Now,
         {
             Goals[I]=FVector(100.*Goal.X,100.*Goal.Y,Feet[I].Z);
             return GladeFit(World,Land,Feet[I],Goals[I],Now,FVector::ForwardVector,&Work);
-        });
+        },RetryEscape);
     if (Route.Seconds<=0.)
     {
         S.RetryAt=Now+.48;

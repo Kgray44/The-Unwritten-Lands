@@ -70,6 +70,28 @@ int main()
         for (int i=0;i<Size;++i)
             assert(Delta(plan.To[i],p[i]).Dot(Delta(visitor[0],p[i]))<=1.e-7);
     }
+    // WildwoodWalkA stalled at a stand of trees. A clear exit to
+    // either side must be reachable on retry before the probe budget runs
+    // out, including when the only opening ahead needs a short stride.
+    const auto edge=AtGlade({0.,0.},0.);
+    const std::array<Vector,1> approach{{Add(edge[2],{-18.,0.})}};
+    for (unsigned j=1;j<=96;++j)
+    for (int opening:{-1,0,1})
+    {
+        const auto passage=[&](int i,Vector goal)
+        {
+            const auto step=Delta(goal,edge[i]);
+            if (!opening) return SizeOf(step)<4.8 && std::abs(step.Unit().Y)<.25;
+            return step.Unit().Y*opening>.2;
+        };
+        const auto leg=Choose(277067188u,j,edge,{},Center(edge),approach,true,passage,true);
+        assert(leg.Seconds>0. && leg.Probes<=4 && Together(leg.To));
+        for (int i=0;i<Size;++i)
+        {
+            assert(passage(i,leg.To[i]));
+            assert(Delta(leg.To[i],edge[i]).Dot(Delta(approach[0],edge[i]))<=1.e-7);
+        }
+    }
     assert(worst>1.94 && moves>1800 && escapes>380 && blocked>60);
     for(int i=0;i<4;++i)
     for(bool flight:{true,false})
