@@ -8,7 +8,19 @@ At ea93dc9c the alternative spruce display is still a comparison. It requires al
 
 Use V15PrimaryNorthReverse and V15PrimaryNorth, separately V15HoldoutReverse and V15Holdout. The original direct route failed on boulder 1010 before walking. Keep the two distinct routes and all capsule checks. In a first-person visual pass pair WoodlandWalkShots with DeepwoodWalk. Check the forward view, overhead, both sides and the way back at each stop. Compare WoodlandReliefControl and WoodlandSoundControl against the ordinary path, then isolate WoodlandCompetition. Check Native.py with --panorama and --timber 0 for control or --timber 1 for ordinary. Omit visual flags for timing. Engine validation, measured improvement, save return and owner review remain open.
 
-## Windows 140 dispatched and follow-up experiments
+## Windows 140 published · 336b4fa9
+
+The Windows worker verified and published the solo package on 19 December. The managed launcher and the verified and published receipts agree. All nine destination checks passed. The first-person comparison used the same 278 floor readings per destination in 139 and 140. Each row covers 114 moving frames outside the screenshot windows at 1280 × 720.
+
+| Valley | Frame p95 ms 139 → 140 | GPU p95 ms 139 → 140 | Frames over 16.67 ms in 140 | Input → last landscape layer, seconds after request |
+|---|---:|---:|---:|---:|
+| Wildwood | 46.25 → 16.60 | 12.25 → 12.27 | 4 | 2.84 → 5.76 |
+| High Corrie | 19.25 → 13.04 | 11.78 → 12.35 | 0 | 2.20 → 5.02 |
+| Wildwood Ridge | 21.98 → 12.34 | 10.69 → 11.65 | 0 | 2.12 → 4.82 |
+
+Host load differed. No sustainable speedup inferred. GPU time increased slightly on each route. Wildwood frame 10 retains a long view of deer, open sky and a pale hillside. Late vegetation remains possible after input. The earlier startled squirrel encounter was in standalone. No player acceptance or multiplayer result is implied.
+
+## Windows 140 dispatch and follow-up experiments
 
 The worker accepted request 140 at 336b4fa9. Build 139 was the latest published Windows version at dispatch.
 

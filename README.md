@@ -8,9 +8,7 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **Use Play.cmd for managed Windows builds.** It opens the latest verified build and keeps saves, photos and preferences in the separate Player directory. Starting a build executable directly can put those files inside the build and prevent rotation.
 
-**Windows 139 published** · Open Play.cmd and choose **F10 → Explore Verdant Valleys** for a fresh solo forest. Young yellow birch and beech have fuller lower branches, and taller young trees bend further in gusts. All nine destinations passed Windows travel. [Walking tests](docs/STATUS.md) still show stalls, especially in Wildwood.
-
-**Next Windows candidate** · Open **F10 → Settings → Developer** to see the running build. Hold **E** for Gestures. In Wildwood, watch the ground between trunks and approach a feeding squirrel. Look for warmer daylight, richer leaf colour and windborne seeds in sunny clearings. River planting and regional walk studies remain experimental.
+**Windows 140 published** · Use **Play.cmd**. Open **F10 → Settings → Developer** to see the running build. Hold **E** for Gestures. In solo play choose **F10 → Explore Verdant Valleys → Wildwood**. Walk off the trail and look between the trunks for foraging squirrels, then approach one. Look for sunlit seeds and pollen in clearings. Wayfinder II includes all nine destinations. [Walking results and limitations](docs/STATUS.md)
 
 **Deepwood · in development after 140** · Wildwood comes first. The next [forest walk](docs/STATUS.md) checks what you can see between the trunks, how much sky shows through the crowns and how the forest sounds between a clearing and the stream. [Current assignments](docs/61-VERDANT-II-ADDENDA.md#deepwood--wildwood-first)
 
