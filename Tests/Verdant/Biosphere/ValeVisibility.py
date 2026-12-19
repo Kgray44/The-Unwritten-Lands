@@ -36,7 +36,7 @@ def project(row, mesh, eye):
     return np.stack([640.+640.*xyz[:, 1]*depth, 360.-640.*xyz[:, 2]*depth, depth], axis=1)
 
 
-def coverage(row, mesh, eye):
+def coverage(row, mesh, eye, sample=None):
     """Winner at each subpixel by reciprocal depth. Work per chunk is
     bounded by the selected triangles and their projected boxes.
     """
@@ -58,6 +58,9 @@ def coverage(row, mesh, eye):
         (hi-lo)*SUB, np.ceil(window[:, :, :2].max(axis=1)).astype(int))
     depth = np.zeros((height*SUB, width*SUB), dtype=float)
     visible = np.zeros_like(depth)
+    if sample is not None:
+        colors = np.asarray(mesh.colors)[:, :3]
+        ink = np.zeros(depth.shape+(3,))
     for start in range(0, len(faces), 128):
         end = min(start+128, len(faces))
         size = np.maximum(0, b[start:end]-a[start:end])
@@ -79,7 +82,18 @@ def coverage(row, mesh, eye):
         z = p[2]+u[2]*s+v[2]*t
         for grid, passed in ((depth, keep), (visible, keep & target[idx])):
             np.maximum.at(grid, (y[passed], x[passed]), z[passed])
-    pixels = ((depth > 0.) & (visible == depth)).reshape(height, SUB, width, SUB).mean(axis=(1, 3))
+        if sample is not None:
+            # Perspective-correct pigment at the frontmost tissue. Discard
+            # any fragment hidden by the plant itself after all chunks.
+            hit = keep & target[idx] & (z == visible[y, x])
+            weights = np.stack((1.-s[hit]-t[hit], s[hit], t[hit]), axis=1)
+            weights *= window[idx[hit], :, 2]/z[hit, None]
+            ink[y[hit], x[hit]] = (weights[:, :, None]*colors[faces[idx[hit]]]).sum(axis=1)
+    mask = (depth > 0.) & (visible == depth)
+    pixels = mask.reshape(height, SUB, width, SUB).mean(axis=(1, 3))
+    if sample is not None:
+        premultiplied = (mask[:, :, None]*ink).reshape(height, SUB, width, SUB, 3).mean(axis=(1, 3))
+        sample(lo, pixels, premultiplied)
     return float(pixels.sum()), int((pixels>=.5).sum()), float(pixels.max())
 
 

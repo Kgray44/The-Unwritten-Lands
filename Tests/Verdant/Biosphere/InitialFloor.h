@@ -20,7 +20,7 @@ struct InitialFloor:WoodlandFixture
         double X,Y,Z,Size,Tall;
         FVector Up,Bearing;
     };
-    std::vector<Grant> Captured;
+    std::vector<Grant> Captured,Bilberry,Moss;
     struct AcceptedRoot
     {
         int I,J,K;
@@ -30,6 +30,7 @@ struct InitialFloor:WoodlandFixture
     };
     std::vector<AcceptedRoot> Roots117;
     bool ValeReady;
+    std::size_t EarlyVale{},EarlyBilberry{};
     int ValeByHerb[int(Mosaic::Herb::Count)]={};
     List<PoseSample> ValePlants[18];
     int Flowers=0,Beyond=0,Spikes=0;
@@ -88,6 +89,8 @@ struct InitialFloor:WoodlandFixture
             const auto p=grid.Early(k);
             WoodlandFloor(p.X,p.Y,512./72.);
         }
+        EarlyVale=Captured.size();
+        EarlyBilberry=Bilberry.size();
         for (int k=0;k<grid.All();++k)
         {
             const auto p=grid.Island(k);
