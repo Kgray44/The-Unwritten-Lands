@@ -3,7 +3,7 @@
 #include "Equipment/FieldCamera.h"
 #include "CoastField.h"
 #include "Landscape/LivingLandscape.h"
-#include "Verdant/Terra/Valley.h"
+#include "Verdant/CoveSelection.h"
 #include "Engine/Canvas.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/Engine.h"
@@ -39,8 +39,8 @@ bool CoveReturn()
 
 bool CoveRecipe(const FIslandRecipe& Recipe,uint32 Digest)
 {
-    return Recipe.Version==Terra::Valley::Recipe && Recipe.Seed==1166 && Recipe.Radius==512.f &&
-        Recipe.Relief==84.f && Digest==0x13780f7cu;
+    return Recipe.Version==Terra::Valley::Recipe && Recipe.Radius==512.f &&
+        Recipe.Relief==84.f && Verdant::CoveSelection::Matches(Recipe.Seed,Digest);
 }
 
 bool CoveReady(const AIsland& Island)
@@ -374,9 +374,10 @@ void AHorizonController::ExploreCove()
     Mark->Recipe.Version=Terra::Valley::Recipe;
     Mark->Recipe.Radius=512.f;
     Mark->Recipe.Relief=84.f;
-    Mark->Recipe.Seed=1166;
-    // Visit rebuilds and verifies this exact published terrain before saving.
-    Mark->TerrainDigest=0x13780f7cu;
+    const auto& Entry=Verdant::CoveSelection::Menu();
+    Mark->Recipe.Seed=int32(Entry.Seed);
+    // Visit rebuilds and verifies this exact geography before saving.
+    Mark->TerrainDigest=Entry.Digest;
     bool Fallback=false;
     if (!Island->Visit(*Mark,GetCharacter(),Fallback))
     { JourneyResult(TEXT("No safe landing in Verdant Cove. Staying here.")); return; }

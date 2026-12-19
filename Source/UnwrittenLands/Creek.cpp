@@ -12,7 +12,7 @@
 #include "Verdant/StoneFilter.h"
 #include "Verdant/Terra/Valley.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-#include "Verdant/Terra/CoveArrival.h"
+#include "Verdant/CoveSelection.h"
 #endif
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -136,9 +136,10 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     // Verify the actual obstructed discharge before the tidal extension.
     // This isolated walk has no authority to upgrade a save or admit a seed.
     if (FromGrid && GetNetMode()==NM_Standalone && FApp::IsUnattended() &&
-        FParse::Param(FCommandLine::Get(),TEXT("VerdantGenesis")) &&
-        FParse::Param(FCommandLine::Get(),TEXT("ValleyCove")) &&
-        FParse::Param(FCommandLine::Get(),TEXT("CovePassage")))
+        FParse::Param(FCommandLine::Get(),TEXT("CovePassage")) &&
+        ((FParse::Param(FCommandLine::Get(),TEXT("VerdantGenesis")) &&
+          FParse::Param(FCommandLine::Get(),TEXT("ValleyCove"))) ||
+         (Recipe.Seed!=1166 && Verdant::CoveSelection::Matches(Recipe.Seed,Digest))))
     {
         const double CheckStart=FPlatformTime::Seconds();
         const auto Passage=Terra::Valley::Arrival::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget);

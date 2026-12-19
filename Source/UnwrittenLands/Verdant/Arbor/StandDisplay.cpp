@@ -3,7 +3,7 @@
 #include "DisplayInputs.h"
 #include "ValleyStand.h"
 #include "../Biosphere/RegionalUE.h"
-#include "../Terra/Valley.h"
+#include "../CoveSelection.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/AssetManager.h"
 #include "../../Landscape/LivingLandscape.h"
@@ -118,7 +118,8 @@ struct FDisplay
             if (FParse::Param(FCommandLine::Get(),TEXT("CoveCrownControl"))) Crowns=false;
         }
 #endif
-        Crowns=Crowns && Input.TerrainRevision==Regional::EastCove && Input.Terrain==0x13780f7cu;
+        Crowns=Crowns && Input.TerrainRevision==Regional::EastCove &&
+            CoveSelection::Matches(int32(Input.Tile.Field.Seed),uint32(Input.Terrain));
         for (const auto& Group : Batch.Groups())
         {
             const Stand::FStandGroup Binding(Group.Form);

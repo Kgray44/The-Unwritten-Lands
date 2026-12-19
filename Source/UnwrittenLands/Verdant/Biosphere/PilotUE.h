@@ -1,5 +1,6 @@
 #pragma once
 #include "PilotWork.h"
+#include "../CoveSelection.h"
 #include "PilotProof.h"
 #include "RegionalUE.h"
 #include "WindwardUE.h"
@@ -74,8 +75,9 @@ class FPilot
         if (!a->IsVerdantCove() && (!FApp::IsUnattended() ||
             !FParse::Param(line,TEXT("VerdantGenesis")) || !FParse::Param(line,TEXT("WaymarkTest")) ||
             !FParse::Param(line,TEXT("RenderOffscreen")))) return nullptr;
-        if (!world || world->Field.Seed!=1166u || world->Digest!=(cove ? 0x13780f7cu : 0xed5ba057u) ||
-            ProducerOf(*world)!=(cove ? EastCove : Terra::Valley::Revision)) return nullptr;
+        if (!world || ProducerOf(*world)!=(cove ? EastCove : Terra::Valley::Revision)) return nullptr;
+        if (cove ? !CoveSelection::Matches(int32(world->Field.Seed),world->Digest) :
+            (world->Field.Seed!=1166u || world->Digest!=0xed5ba057u)) return nullptr;
         if (Bound.Epoch && (Region(*a)!=Expected || Bound.Terrain!=world->Digest ||
             Bound.TerrainRevision!=ProducerOf(*world))) return nullptr;
         return world;

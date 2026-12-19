@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "Landscape/LivingLandscape.h"
+#include "Verdant/CoveSelection.h"
 #include "Verdant/Aesthetica/RidgeSurface.h"
 #include "Verdant/Terra/Valley.h"
 #include "Verdant/ValleyGrid.h"
@@ -288,8 +289,8 @@ void AIsland::Preview() { if (!GetWorld()->IsGameWorld()) Build(); }
 bool AIsland::IsVerdantCove() const
 {
     const auto* Grid=ReadyValley();
-    return Grid && Grid->Producer==Terra::Valley::CoveRevision && Digest==0x13780f7cu &&
-        AuthoredRevision==1 && Recipe.Seed==1166 && Recipe.Radius==512.f && Recipe.Relief==84.f &&
+    return Grid && Grid->Producer==Terra::Valley::CoveRevision &&
+        Verdant::CoveSelection::Matches(Recipe.Seed,Digest) && AuthoredRevision==1 && Recipe.Radius==512.f && Recipe.Relief==84.f &&
         GetNetMode()==NM_Standalone && !ValleyTrial(*this);
 }
 
@@ -390,7 +391,7 @@ void AIsland::Build()
     if (!GetWorld()->IsGameWorld()) Recipe.Version=FMath::Clamp(NewWorldVersion,1,Coast::LatestRecipe);
     const bool Cove=Recipe.Version==Terra::Valley::Recipe && !ValleyTrial(*this) &&
         GetWorld()->IsGameWorld() && GetNetMode()==NM_Standalone && HasAuthority() &&
-        Recipe.Seed==1166 && Recipe.Radius==512.f && Recipe.Relief==84.f && AuthoredRevision==1;
+        Verdant::CoveSelection::ForSeed(Recipe.Seed) && Recipe.Radius==512.f && Recipe.Relief==84.f && AuthoredRevision==1;
     const bool Valley=Cove || (Recipe.Version==Terra::Valley::Recipe && ValleyTrial(*this));
     if (Recipe.Version<1 || (Recipe.Version>Coast::LatestRecipe && !Valley)) return;
     ClearGenerated();
@@ -403,7 +404,7 @@ void AIsland::Build()
         ValleyOwnerId=WorldId;
         Prepared=Verdant::FValleyGrid::Prepare(Field,*ValleyWorld);
         if (!Prepared || Prepared->Digest()!=ValleyWorld->Digest ||
-            (Cove && (Prepared->Digest()!=0x13780f7cu || ValleyWorld->Producer!=Terra::Valley::CoveRevision)))
+            (Cove && (!Verdant::CoveSelection::Matches(Recipe.Seed,Prepared->Digest()) || ValleyWorld->Producer!=Terra::Valley::CoveRevision)))
         {
             UE_LOG(LogTemp,Error,TEXT("VALLEY_GENESIS refused invalid elevation or drainage"));
             ValleyWorld.Reset();
@@ -627,7 +628,7 @@ void AIsland::Build()
                 if (FParse::Param(Args,TEXT("CoveSurfaceControl"))) Fracture=false;
             }
 #endif
-            if (Escarpment && Digest==0x13780f7cu && Fracture)
+            if (Escarpment && Fracture && Verdant::CoveSelection::Matches(Recipe.Seed,Digest))
             {
                 auto* Study=LoadObject<UMaterialInterface>(nullptr,
                     TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Fracture/MI_Fracture.MI_Fracture"));
