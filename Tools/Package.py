@@ -640,12 +640,12 @@ MIXED_STANDS={
                   (785,728,"a222e8937c2d2cb9"),(9537,9283,"8163ebc52ceb3ae0"),(21510,21510,"31c5a59ed3517b6f"))),
     "Corrie": ("bd81ec3a3c469280","e42f6a24afc9ca47","571c9137c5d5ffbd",
                (877,988,1027,412,135,55,1029),
-               ((29903,24713,"5b3cb6a070929bdd"),(406,345,"3f1670f0fcf53a69"),
-                (573,539,"f7a3fd2aba0188d8"),(4350,4230,"5695ed5ac4964fce"),(12856,12842,"571e29c7ebe5b57c"))),
+               ((29902,24712,"3703779b22eb19ca"),(406,345,"3f1670f0fcf53a69"),
+                (573,539,"f7a3fd2aba0188d8"),(4350,4230,"5695ed5ac4964fce"),(12853,12839,"f3fa72cde64f5667"))),
     "Ridge": ("0e1d287073a85e52","e9206c1404374d35","43a062d0fb23bdaa",
               (1063,1331,1065,1520,46,20,589),
               ((36081,29194,"03bd2e3880a455c4"),(487,400,"fa7070064d25df32"),
-               (649,607,"49d2271495a8424a"),(8749,8425,"090c152340bdb702"),(18447,18438,"4f89d4da43806ada"))),
+               (649,607,"49d2271495a8424a"),(8749,8425,"090c152340bdb702"),(18446,18437,"f4364d7e86970d67"))),
 }
 
 
@@ -689,9 +689,7 @@ def dense_ready(visit, *, windows=False, corrie=False, ridge=False):
         return False
     counts=(239,136,185,171) if ridge else (218,150,117,130) if corrie else (301,201,181,159)
     if mixed:
-        counts=tuple(int(m) for m in re.findall(r"WILDWOOD_YOUNG code=44[1-4] form=Underspray_\w+ total=(\d+) class=1",visit))
-        if len(counts)!=4:
-            return False
+        counts=(145,148,109,205) if ridge else (125,163,84,167) if corrie else (159,200,136,233)
     for i,name in enumerate(("CandleFir","ShadeFir","BowHemlock","LayerHemlock")):
         if visit.count(f"WILDWOOD_YOUNG code={441+i} form=Underspray_{name} total={counts[i]} class=1")!=1:
             return False

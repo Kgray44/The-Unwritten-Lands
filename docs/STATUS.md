@@ -1,5 +1,13 @@
 # Genesis delivery log
 
+## The Living Wilderness · 19 December 2026
+
+**Windows 129 PASS** at d6687f45. Matching verified and published receipts. Three fresh woodland menu visits confirmed the tree and wildlife counts below. Keep old journeys intact. A new F10 selection gets the current forest.
+
+**60 FPS qualification FAIL** on the three offscreen Windows 129 TimingA controls. With no photos, same 212 moving frames from 886 to 1097, same floor traces as Windows smoke, 1280 × 720 output and a fixed 24 Hz simulation, measured frame/GPU p95 in ms was 17.78/12.30 Wildwood, 21.34/14.72 High Corrie and 20.73/11.71 Ridge. Respectively 27, 23 and 50 rows exceeded 16.67 ms. Capture runs on 126 matched moving frames outside the photo windows had frame p95 17.72, 28.90 and 22.71 versus 16.35, 13.84 and 13.20 in 128. Host load varied. The Wildwood floor completion log came after walking began. These timings do not establish the cause, native 1600p or multiplayer performance.
+
+**Mixed forests PASS in Development Editor** at 2e74f668. MixedA completed F10 selection, W, V, D, K, N and B on each destination. Both visits matched all seven hillside forms, ten colony groups, wildlife and save identities. Terrain and trunk positions are unchanged from 129. Wildwood gains 1,260 hillside maples, Corrie gains 1,029 birches, Ridge gains 1,520 wind-shaped spruce. Actual terminal ground counts differ from the separate portable estimates by one regrowth and three colony plants in Corrie and one colony plant on Ridge. Test against the repeated engine observations. Individual species swaps with unchanged totals are rejected. WoodlandSound passed 256 portable boundaries. MixedA 1280 × 720 p95 on the same 126 settled frames was 15.02, 16.28 and 13.51 ms with concurrent work. Whole arrival, onset and audio perception require separate inspection. Thin leaders, repeated separated maple tiers, light through the canopy and exposed hillsides remain visible. Mixed Windows release, shared play and human acceptance pending.
+
 ## Larger forests · 19 December 2026
 
 **PASS** Development Editor standalone at aa2f14ed. The 129-EditorF build ran the three BeltD menu walks from Windward. Each arrived, walked 47.72 m, switched view, stepped sideways, saved, left for another world and restored its original ID and position. All six visits reproduced the corresponding forest, ground layers and wildlife survey. Tests/Verdant/Dense.py checks the logs and damaged copies. ForestWeather.cpp passed the version, capacity and 125,005 wind checks. Existing saves retain the old population. The new F10 destinations use forest version 1 with the original terrain and MI_Mulch.

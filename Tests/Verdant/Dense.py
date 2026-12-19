@@ -7,7 +7,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"Tools"))
 import Package
 
 
-def check(path,place):
+def check(path,place,version):
     data=path.read_text(errors="replace")
     regions=data.split("VALLEY_GENESIS recipe=8")[1:]
     assert len(regions)==2
@@ -15,6 +15,8 @@ def check(path,place):
     prior=None
     for raw in regions:
         visit=raw.split("CsvExecCommand : Input.+key N",1)[0]
+        assert re.findall(r"WILDWOOD_DISPLAY generation=(\d+)",visit)==[str(version+5)]
+        assert re.findall(r"WILDWOOD_BELT version=(\d+)",visit)==[str(version)]
         result=Package.wildwood_receipt(visit,**options)
         assert result and (prior is None or prior==result)
         prior=result
@@ -25,10 +27,15 @@ def check(path,place):
                         r"WILDWOOD_FIELDS samples=\d+",r"WILDWOOD_SCARPS accepted=\d+"):
             corrupt,count=re.subn(pattern,"missing",visit,count=1)
             assert count==1 and Package.wildwood_receipt(corrupt,**options) is None,pattern
+        # A total-only census misses swaps between two approved species.
+        shifted,n=re.subn(r"(WILDWOOD_YOUNG code=(44[12]) form=\w+ total=)(\d+)",
+            lambda m:m[1]+str(int(m[3])+(1 if m[2]=="441" else -1)),visit)
+        assert n==2 and Package.wildwood_receipt(shifted,**options) is None
         assert Package.wildwood_receipt(visit,windows=True,**options) is None
     print(place,"both native visits and rejection controls PASS")
 
 
 if __name__=="__main__":
+    assert len(sys.argv)==3 or sys.argv[3:]==["--legacy"]
     for name in Package.BELTS:
-        check(Path(sys.argv[1])/("118-"+name+"Walk"+sys.argv[2]+".log"),name)
+        check(Path(sys.argv[1])/("118-"+name+"Walk"+sys.argv[2]+".log"),name,1 if "--legacy" in sys.argv else 2)

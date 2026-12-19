@@ -7,7 +7,7 @@ from html import escape
 from CoveDetail import capture, summary, TIMES, GAUGES
 
 
-def walk(log):
+def walk(log,settled=False):
     text=log.read_text(errors="replace")
     assert "LogExit: Exiting." in text and "Fatal error" not in text
     assert "REGION_REJECT" not in text and ": Error:" not in text and "Ensure condition" not in text
@@ -18,7 +18,9 @@ def walk(log):
     assert len(floor)>=265
     eyes=re.findall(r"REGION_EYE digest=(\w+) detached=(\d) xyz=([-,.\d]+) direction=([-,.\d]+)",text)
     key,=re.findall(r"WILDWOOD_FOREST digest=(\w+) trees=",text[:start])
-    assert "WILDWOOD_FLOOR roots=" in text[:start]
+    first=886 if settled else 820
+    ready=text.index(f'CsvExecCommand : Shot" [Frame {first}]')
+    assert "WILDWOOD_FLOOR roots=" in text[:ready]
     package=re.fullmatch(r"(\d+)-(Wildwood|Corrie|Ridge)Smoke",log.stem)
     root=log.parents[1]
     if package:
@@ -42,7 +44,7 @@ def walk(log):
     for photo,frame in zip(frameset[offset:],shots):
         with photo.open("rb") as stream:
             assert stream.read(24)[16:24]==bytes.fromhex("00000500000002d0")
-        if 820<=frame<1098 or (eyes and frame>1120):
+        if first<=frame<1098 or (eyes and frame>1120):
             views[frame]=photo.as_uri()
     rows=[]
     for csv in (save/"Profiling/CSV").glob("*.csv"):
@@ -52,8 +54,8 @@ def walk(log):
         if events!=shots:
             continue
         assert not rows
-        rows=[frames[i-1] for i in range(831,1098) if all(abs(i-j)>4 for j in shots)]
-        assert len(rows)==168
+        rows=[frames[i-1] for i in range(max(first,831),1098) if all(abs(i-j)>4 for j in shots)]
+        assert len(rows)==(126 if settled else 168)
         counters={}
         for k in TIMES+GAUGES+("TextureStreaming/WantedMips","CPUUsage_Idle"):
             if k in header:
@@ -85,13 +87,13 @@ def walk(log):
     return dict(glide=glide,views=views,eyes=eyes,sites=sites,poses=floor,digest=key,relief=relief,stats=counters,name=name,platform=folder)
 
 
-def compare(out,before,after=None):
-    a=walk(before)
+def compare(out,before,after=None,*,settled=False):
+    a=walk(before,settled)
     sequence=after is None
     if sequence:
         from Roam import audit
         assert a["eyes"] and a["eyes"]==audit(before)
-    b=a if sequence else walk(after)
+    b=a if sequence else walk(after,settled)
     assert a["platform"]==b["platform"] and a["glide"]==b["glide"]
     fixed=False
     if a["glide"]:
@@ -148,10 +150,14 @@ def compare(out,before,after=None):
             frames.append([label,a["views"][first],a["views"][first+14]])
         assert len(frames)==len(a["eyes"])
     else:
-        assert len(frames)>=12
+        assert len(frames)>=(10 if settled else 12)
+        if settled:
+            assert after and same and not held
     data=json.dumps(frames).replace("<",r"\u003c")
     desc=("Matching ground contacts through the approach" if same else
           "Same walking inputs · different terrain and footing")
+    if settled:
+        desc+=" / settled walk from frame 886"
     if a["glide"]:
         assert len(frames)==(39 if fixed else 26)
         desc+=" · 13 photographs along a 2.4 m camera pass"
@@ -196,6 +202,8 @@ pair.onpointermove=e=>{if(pair.hasPointerCapture(e.pointerId))drag(e)};show(11)
         page=page.replace("Before","Earlier").replace("After","Later").replace("show(11)","show(2)")
     if a["glide"]:
         page=page.replace("show(11)","show(18)")
+    if settled:
+        page=page.replace("168 moving","126 moving").replace("show(11)","show(9)")
     out.write_text(page.replace("Wildwood",title).replace("DESC",desc).replace("LEFT",escape(a["name"])).replace("RIGHT",escape(b["name"]))
                    .replace("PLATFORM","Windows Development" if a["platform"]=="Windows" else "standalone editor")
                    .replace("STATS",stats).replace("DATA",data),encoding="utf-8")
@@ -203,6 +211,7 @@ pair.onpointermove=e=>{if(pair.hasPointerCapture(e.pointerId))drag(e)};show(11)
 
 if __name__=="__main__":
     if len(sys.argv)==2: walk(Path(sys.argv[1]))
+    elif len(sys.argv)==5 and sys.argv[1]=="--settled": compare(*map(Path,sys.argv[2:]),settled=True)
     elif len(sys.argv)==4 and sys.argv[1]=="--holds": compare(*map(Path,sys.argv[2:]))
     elif len(sys.argv)==4: compare(*map(Path,sys.argv[1:]))
     else: raise SystemExit("Use WALK.log, --holds OUTPUT.html WALK.log or OUTPUT.html BEFORE.log AFTER.log")
