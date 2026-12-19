@@ -689,7 +689,13 @@ void AHorizonController::CompleteWaymark(AIsland* Island,UWaymark* Mark,bool Ent
         return;
     }
     Grapple.Reset();
-    if (!Entering) ReelEquipment=Mark->Reel;
+    if (!Entering)
+    {
+        ReelEquipment=Mark->Reel;
+        if (ReelEquipment.Format)
+            UE_LOG(LogTemp,Display,TEXT("REEL_RESTORE device=%llu revision=%llu energy=%.5f"),
+                ReelEquipment.Device,ReelEquipment.Revision,ReelEquipment.EnergyJ);
+    }
     SetControlRotation(Mark->View.ContainsNaN() ? FRotator::ZeroRotator : Mark->View);
     if (Entering)
     {

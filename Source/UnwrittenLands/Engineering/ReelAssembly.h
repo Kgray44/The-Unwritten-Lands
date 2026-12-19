@@ -320,9 +320,11 @@ inline Report Trial(const Catalog& C,const Build& B,double LoadN=TrialN,double T
         R.SpeedMps=R.InputJ=R.UsefulJ=R.HeatJ=0.;
         return R;
     };
-    if (Quote.State!=Result::Ready) return Stop(Quote.State,Quote.Why);
+    if (Quote.State!=Result::Ready && Quote.State!=Result::Stall) return Stop(Quote.State,Quote.Why);
     if (LoadN<.01 || TravelM<.001) return Stop(Result::Invalid,"Set a load and travel");
-    const double EndM=std::max(.01,Quote.Motor.MinimumM);
+    // The load stop is ahead of the drum stop. Solve the final partial
+    // step against carriage position rather than consuming an extra frame.
+    const double EndM=std::max(.01,Quote.Motor.MinimumM)+.05;
     const double StartM=EndM+TravelM;
     if (StartM>Quote.ReachM) return Stop(Result::Range,"Leave clearance at the end stop");
     namespace L=LineV1;
@@ -334,8 +336,7 @@ inline Report Trial(const Catalog& C,const Build& B,double LoadN=TrialN,double T
     L::Drive Drive;
     if (!Rope.Create(S,Quote.ReachM).Ok) return Stop(Result::Invalid,"Cannot install line");
     ++S.Tag.Step;
-    auto Motor=Quote.Motor;
-    Motor.MinimumM=EndM;
+    const auto Motor=Quote.Motor;
     if (!Rope.Latch(S).Ok || !Drive.Attach(Rope,Motor).Ok)
         return Stop(Result::Invalid,"Cannot seat test load");
     L::Body Anchor{},Mass{};
@@ -354,15 +355,41 @@ inline Report Trial(const Catalog& C,const Build& B,double LoadN=TrialN,double T
         ++Tag.Step;
         const double Budget=B.EnergyJ-Drive.Read().InputJ;
         if (Budget<=1.e-9) return Stop(Result::Energy,"Not enough energy to finish");
-        const auto P=Drive.Propose(Rope,{Tag,Anchor,Mass,L::MaxStepS,Budget,L::Command::Wind,true});
+        const double Before=StartM+Current.B.WorldCm.Z*.01;
+        auto Attempt=[&](double H)
+        {
+            return Drive.Propose(Rope,{Tag,Anchor,Mass,H,Budget,L::Command::Wind,true});
+        };
+        auto P=Attempt(L::MaxStepS);
         if (!P.Ticket || P.EndsLine()) return Stop(Result::BrakeLimit,"Working limit at take-up");
         if (P.Status==L::Response::Stalled)
-            return Stop(Budget<.001 ? Result::Energy : Result::Stall,"Load did not move");
-        const double Before=StartM-Current.PaidM;
+        {
+            if (Step==0 && (P.InputJ!=0. || P.B.TravelM.Size()>1.e-9 ||
+                std::abs(P.TensionN-LoadN)>1.e-5))
+                return Stop(Result::Invalid,"Brake failed to hold the test load");
+            return Stop(Budget<.001 ? Result::Energy : Result::Stall,"Drive stalled. Fit lower gearing");
+        }
+        if (Quote.State==Result::Stall) return Stop(Result::Invalid,"Drive disagrees with rated stall");
+        if (Before+P.B.TravelM.Z>TravelM+1.e-10)
+        {
+            double Lo=0.,Hi=P.Seconds;
+            for (int Pass=0;Pass<32;++Pass)
+            {
+                if (!Drive.Cancel(Tag,P.Ticket).Ok) return Stop(Result::Invalid,"Lost end stop ticket");
+                const double StepS=std::max(1.e-6,.5*(Lo+Hi));
+                P=Attempt(StepS);
+                if (!P.Ticket || P.EndsLine()) return Stop(Result::Invalid,"End stop unavailable");
+                const double Gap=TravelM-(Before+P.B.TravelM.Z);
+                if (std::abs(Gap)<1.e-10) break;
+                if (Gap>0.) Lo=StepS; else Hi=StepS;
+            }
+            if (std::abs(Before+P.B.TravelM.Z-TravelM)>1.e-7)
+                return Stop(Result::Invalid,"End stop unresolved");
+        }
         if (!Drive.Commit(Rope,{P.Tag,P.Ticket,P.A,P.B,P.InputJ}).Ok)
             return Stop(Result::Invalid,"Travel rejected");
         Mass.VelocityMs.Z+=P.B.ImpulseNs.Z*Mass.InverseKg-G*P.Seconds;
-        const double After=StartM-P.PaidM;
+        const double After=StartM+Rope.Read().Current.B.WorldCm.Z*.01;
         const double Time=Run.Seconds+P.Seconds;
         if (Run.Samples<Run.Trace.size() && double(Run.Samples)/15.<=Time)
         {
@@ -373,13 +400,18 @@ inline Report Trial(const Catalog& C,const Build& B,double LoadN=TrialN,double T
         Run.Seconds=Time;
         if (After>=TravelM-1.e-9)
         {
+            if (!Drive.Release(Rope,P.Tag).Ok) return Stop(Result::Invalid,"Brake not released");
+            // Publish the exact mechanical stop coordinate only after
+            // the integrated displacement agrees to 0.1 micrometre.
+            if (std::abs(After-TravelM)>1.e-7) return Stop(Result::Invalid,"Missed the mark");
             Run.DistanceM=TravelM;
             Run.InputJ=Drive.Read().InputJ;
             // The carriage comes to rest at the stop. Any residual
             // translation or drum rotation is dissipated in the brake.
-            Run.UsefulJ=TravelM*LoadN;
-            Run.HeatJ=Run.InputJ-Run.UsefulJ;
-            if (Run.HeatJ<0. || Run.InputJ>B.EnergyJ) return Stop(Result::Invalid,"Work mismatch");
+            Run.UsefulJ=After*LoadN;
+            Run.HeatJ=Drive.Read().HeatJ+.5*Mass.VelocityMs.Dot(Mass.VelocityMs)/Mass.InverseKg;
+            if (Run.HeatJ<0. || Run.InputJ>B.EnergyJ || std::abs(Run.InputJ-Run.HeatJ-Run.UsefulJ)>1.e-5)
+                return Stop(Result::Invalid,"Work mismatch");
             Run.Why="Reached the mark";
             return Run;
         }

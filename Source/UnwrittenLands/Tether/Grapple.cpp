@@ -1,7 +1,7 @@
 #include "Grapple.h"
 
 #include "Shot.h"
-#include "../Engineering/ReelAssembly.h"
+#include "FittedLine.h"
 #include "FieldThrower.h"
 #include "Ratchet.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -31,12 +31,6 @@ bool ValidFrame(const FFrame& F)
         (F.Eye-F.Pawn->GetActorLocation()).SizeSquared() < 1500.*1500.;
 }
 
-bool Accepted(const Ingenuity::Reel::Report* R)
-{
-    return R && R->State==Ingenuity::Reel::Result::Ready && R->Device && R->Revision &&
-        R->ReachM>0. && R->ReachM<=10000. && R->DiameterM>0. && R->DiameterM<=.1 &&
-        R->RadiusM>0. && R->RadiusM<R->RimM && R->RimM<=1.;
-}
 }
 
 bool FGrapple::Fit(FFrame& F)
@@ -124,7 +118,7 @@ struct FGrapple::FDevice
     {
         return F.Pawn == Owner.Get() && F.Player == Player && Grant.WorldHi==F.WorldHi &&
             Grant.WorldLo==F.WorldLo && Grant.WorldRevision==F.WorldRevision &&
-            Grant.Generation==F.Generation && ValidFrame(F) && Accepted(F.Assembly) &&
+            Grant.Generation==F.Generation && ValidFrame(F) && FFittedLine::Ready(F.Assembly,F.Player) &&
             F.Assembly->Device==Installed.Device && F.Assembly->Revision==Installed.Revision;
     }
 
@@ -270,7 +264,7 @@ struct FGrapple::FDevice
             Grant.Line = ++Sequence;
             // Keep the equipment generation on the shot key. Both the
             // shot and every drive frame retain this exact device mount.
-            Shot.Launch(*this,Grant,{Player,Installed.Device,Installed.Revision,{},Cm(Tip)},Cm(F.Eye),
+            Shot.Launch(*this,Grant,FFittedLine::Mount(Installed,Player,Cm(Tip)),Cm(F.Eye),
                 Cm(F.Forward),F.Pawn->GetWorld()->GetGravityZ(),Installed.ReachM);
         }
         Shot.Advance(*this,Cm(Tip),Dt);
@@ -282,7 +276,8 @@ FGrapple::~FGrapple() { Clear(); }
 
 bool FGrapple::Equip(const FFrame& F, FResolve Resolve, UMaterialInterface* Material)
 {
-    if (Device || !Resolve || !ValidFrame(F) || !F.Focused || !IsValid(Material) || !Accepted(F.Assembly))
+    if (Device || !Resolve || !ValidFrame(F) || !F.Focused || !IsValid(Material) ||
+        !FFittedLine::Ready(F.Assembly,F.Player))
         return false;
     auto* Root = F.Pawn->GetRootComponent();
     if (!IsValid(Root) || !Root->IsRegistered()) return false;

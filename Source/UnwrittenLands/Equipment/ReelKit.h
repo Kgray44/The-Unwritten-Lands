@@ -48,6 +48,11 @@ struct Kit
              R::Make(Keys[7],23),R::Make(Keys[8],21)}};
     }
 };
+// Whichever assembly wins, a position bookmark cannot charge the tool.
+inline double Remaining(double LiveJ,double SavedJ)
+{
+    return std::min(LiveJ,SavedJ);
+}
 struct Order
 {
     Id Driver,Driven,Spool,Line;

@@ -1,6 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
-#include "Engineering/ReelAssembly.h"
+#include "../Engineering/ReelAssembly.h"
 
 class APlayerController;
 namespace Tether {class FRefitTable;}

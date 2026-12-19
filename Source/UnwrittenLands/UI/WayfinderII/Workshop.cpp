@@ -804,6 +804,13 @@ bool AWayfinderHUD::ReviewWorkshop(const FString& Command)
         return false;
     }
     if (!Workshop || !Workshop->HasKeyboardFocus()) return false;
+    if (Command==TEXT("BenchRefit")) return Tap(EKeys::F);
+    if (Command==TEXT("BenchLoad")) return Tap(EKeys::T);
+    if (Command==TEXT("BenchPlate")) return Tap(EKeys::O);
+    if (Command==TEXT("BenchGears")) return Tap(EKeys::One);
+    if (Command==TEXT("BenchDrum")) return Tap(EKeys::Two);
+    if (Command==TEXT("BenchCord")) return Tap(EKeys::Three);
+    if (Command==TEXT("BenchBack")) return Tap(EKeys::Escape);
     if (Command==TEXT("BenchStarter")) return Tap(EKeys::S);
     if (Command==TEXT("BenchClick")) return Tap(EKeys::Gamepad_FaceButton_Bottom);
     if (Command==TEXT("BenchWire")) return Tap(EKeys::W);

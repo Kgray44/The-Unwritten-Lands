@@ -1,5 +1,5 @@
-#include "../Horizon.h"
 #include "ReelStorage.h"
+#include "../Horizon.h"
 #include "Net/UnrealNetwork.h"
 
 void AHorizonController::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Properties) const
@@ -36,7 +36,7 @@ bool AHorizonController::CheckReelReturn(UWaymark& Mark)
     if (ReelEquipment.Device==Mark.Reel.Device)
     {
         if (ReelEquipment.OwnerId!=Mark.Reel.OwnerId) return false;
-        const double Remaining=FMath::Min(Mark.Reel.EnergyJ,ReelEquipment.EnergyJ);
+        const double Remaining=ReelHost::Remaining(ReelEquipment.EnergyJ,Mark.Reel.EnergyJ);
         if (Mark.Reel.Revision<=ReelEquipment.Revision) Mark.Reel=ReelEquipment;
         Mark.Reel.EnergyJ=Remaining;
     }

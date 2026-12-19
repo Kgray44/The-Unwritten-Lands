@@ -71,6 +71,9 @@ constexpr double Remaining(double Start,double Travel,double Paid)
 #if !defined(WII_REFIT_PORTABLE) && __has_include("../../Equipment/ReelHost.h") && __has_include("../../Tether/RefitTable.h")
 #include "../../Equipment/ReelHost.h"
 #include "../../Tether/RefitTable.h"
+#include "InputCoreTypes.h"
+class AWayfinderHUD;
+class UCanvas;
 
 namespace WayfinderII
 {

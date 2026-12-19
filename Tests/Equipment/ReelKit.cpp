@@ -43,6 +43,8 @@ int main()
     CHECK(Lift.TravelAt(Lift.Seconds*.5)>0. && Lift.TravelAt(Lift.Seconds*.5)<Lift.DistanceM);
     CHECK(K.Installed.EnergyJ==Before.Installed.EnergyJ-Lift.InputJ);
     const double Left=K.Installed.EnergyJ;
+    CHECK(Remaining(Left,Before.Installed.EnergyJ)==Left);
+    CHECK(Remaining(Before.Installed.EnergyJ,Left)==Left);
     CHECK(Pull.Pull(Host,6,K).State!=R::Result::Ready && !Stale.Fit(Host,7,K));
     const double FirstRadius=Read().RadiusM;
     Offer Spool{Host,8,K,{105,106,107,104}};

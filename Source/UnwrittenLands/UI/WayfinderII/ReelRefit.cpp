@@ -1,9 +1,10 @@
-#include "../WayfinderMenu.h"
 #include "ReelRefit.h"
+#include "../WayfinderMenu.h"
 #if __has_include("../../Equipment/ReelHost.h") && __has_include("../../Tether/RefitTable.h")
 #include "FieldInk.h"
 #include "Engine/Engine.h"
 #include "Engine/Canvas.h"
+#include "Engine/World.h"
 #include "CanvasItem.h"
 #include "GameFramework/PlayerController.h"
 
@@ -145,7 +146,7 @@ void FReelRefit::Send(bool Fit)
     Distance=Answer.TravelM;
     Duration=Answer.Seconds;
     Elapsed=0.;
-    PreviousTime=FPlatformTime::Seconds();
+    PreviousTime=PC.GetWorld()->GetRealTimeSeconds();
     Measured=true;
     // A second attempt needs a new quote. Preserve the measured report
     // independently from the host's estimate for the next attempt.
@@ -290,7 +291,7 @@ bool FReelRefit::Draw(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,FV
     if (!Live() || HUD.GetOwningPlayerController()!=DriverPC.Get() || !GEngine || !GEngine->GetMediumFont()) return false;
     auto* Table=ReelAccess::Table(*DriverPC.Get(),Binding,View.Session);
     if (!Table) return false;
-    const double Now=FPlatformTime::Seconds();
+    const double Now=DriverPC->GetWorld()->GetRealTimeSeconds();
     const double Dt=PreviousTime>0. ? FMath::Clamp(Now-PreviousTime,0.,.1) : 0.;
     PreviousTime=Now;
     if (Playing()) Elapsed=FMath::Min(Duration,Elapsed+Dt);
