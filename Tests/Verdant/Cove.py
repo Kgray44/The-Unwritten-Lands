@@ -49,9 +49,29 @@ PASSAGES = {
 }
 
 
-def audit(log, route, current=False, passage=None, humus=False):
+BOOK = {"Cove": None, "Birch": 31, "Bluff": 109}
+
+
+def book_route(route, choice, cancel=False):
+    # One fresh profile. Continue Journey is hidden and Cancel starts focused.
+    more = {"Cove": "", "Birch": "255:Genesis.BookRoute Down,",
+            "Bluff": "255:Genesis.BookRoute Down,260:Genesis.BookRoute Down,"}
+    commands = ROUTES[route].replace("265:Genesis.BookRoute Down,",
+                                     more[choice] + "265:Genesis.BookRoute Down,")
+    if cancel:
+        commands = commands.replace("230:Genesis.BookRoute Frame,",
+            "220:Genesis.BookRoute Enter,225:Genesis.BookRoute Enter,230:Genesis.BookRoute Frame,")
+    return commands
+
+
+def audit(log, route, current=False, passage=None, humus=False, book=None, cancel=False):
     data = log.read_text(errors="replace")
     assert ("-CoveHumus" in data) == humus and (not humus or passage is not None)
+    if book:
+        assert current and passage is None and not humus
+        assert "-CoveMenuReview" in data and "-CovePassage" not in data
+        assert not re.search(r"-CoveMenu\d+\b|-CoveWest|-CoveSupports", data)
+        passage = BOOK[book]
     if passage is None:
         terrain, basin = "13780f7c", "84064.00 spring=0.317936 mid=0.458541 outlet=0.515194"
         vertices, sampled, fitted, forest, selected = 63505, 129673, 130, 5395, 3896
@@ -59,15 +79,21 @@ def audit(log, route, current=False, passage=None, humus=False):
         ids, trunks = "2a6aa01eb9609e6a", "0f41108fc0a7ac08"
         proof = ""
     else:
-        assert current and "-CovePassage" in data and "-CoveMenuReview" in data
-        assert set(re.findall(r"-CoveMenu(\d+)\b", data)) == {str(passage)}
+        if not book:
+            assert current and "-CovePassage" in data and "-CoveMenuReview" in data
+            assert set(re.findall(r"-CoveMenu(\d+)\b", data)) == {str(passage)}
         (terrain, basin, vertices, sampled, fitted, forest, selected, trees,
          proxies, herbs, vault, ids, trunks, full) = PASSAGES[passage]
         proof = " full=" + full
     assert "LogExit: Exiting." in data and "-VerdantGenesis" not in data
     assert not re.search(r": Error:|Fatal error|Ensure condition|end=fallback|Incompatible save", data)
     events = re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]', data)
-    assert ",".join(f"{i}:{cmd}" for cmd, i in events) == ROUTES[route], events
+    expected = book_route(route, book, cancel) if book else ROUTES[route]
+    if cancel and route == "menu":
+        assert book
+        # Activate the focused Cancel, reopen the picker and choose a valley.
+        assert data.index('Genesis.BookRoute Enter" [Frame 290]') < data.index("VALLEY_RETURN action=saved")
+    assert ",".join(f"{i}:{cmd}" for cmd, i in events) == expected, events
     actions = re.findall(r"VALLEY_RETURN action=(\w+) version=(\d+) id=([0-9A-Fa-f]{32}) "
                          r"digest=([0-9a-f]{8}) x=([-\d.]+) y=([-\d.]+)", data)
     assert data.count("VALLEY_RETURN action=") == len(actions), actions
@@ -75,8 +101,8 @@ def audit(log, route, current=False, passage=None, humus=False):
     assert other[:2] == ("visited", "7") and home[:2] == ("visited", "8")
     assert other[2] != home[2] and other[3] != home[3] == terrain
     if route == "menu":
-        assert re.findall(r"GENESIS_BOOK key=(\w+) handled=1", data) == [
-            "Down", "Down", "Enter", "Down", "Enter", "Enter"]
+        assert re.findall(r"GENESIS_BOOK key=(\w+) handled=1", data) == re.findall(
+            r"Genesis.BookRoute (Down|Enter)", expected)
         assert actions[0][:4] == ("saved", *home[1:4])
         assert actions[1] == ("visited", *actions[0][1:])
         assert actions[2:-2] == [("saved", *home[1:]), ("saved", *other[1:])]
@@ -126,6 +152,8 @@ def audit(log, route, current=False, passage=None, humus=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--book", choices=BOOK)
+    parser.add_argument("--cancel", action="store_true")
     parser.add_argument("--humus", action="store_true")
     parser.add_argument("--passage", type=int, choices=PASSAGES)
     parser.add_argument("--detail", action="store_true", help="Require the 112 defaults")
@@ -133,13 +161,13 @@ if __name__ == "__main__":
     parser.add_argument("files", nargs="*")
     args = parser.parse_args()
     if args.route:
-        print(ROUTES[args.route])
+        print(book_route(args.route, args.book, args.cancel) if args.book else ROUTES[args.route])
     else:
         assert len(args.files) in (2, 4), "MENU_LOG PROFILE [LOAD_LOG PRIOR_SHA256]"
-        menu = audit(Path(args.files[0]), "menu", args.detail, args.passage, args.humus)
+        menu = audit(Path(args.files[0]), "menu", args.detail or bool(args.book), args.passage, args.humus, args.book, args.cancel)
         digest = snapshot(Path(args.files[1]))
         if len(args.files) == 4:
             assert digest == args.files[3]
-            assert menu == audit(Path(args.files[2]), "load", args.detail, args.passage, args.humus)
+            assert menu == audit(Path(args.files[2]), "load", args.detail or bool(args.book), args.passage, args.humus, args.book)
         print("PASS", menu[1], digest)
 

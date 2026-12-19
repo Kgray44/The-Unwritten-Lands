@@ -350,14 +350,12 @@ void SWayfinderMenu::BuildPage()
     }
     case EFieldPage::Valleys:
         Title = TEXT("Choose a valley");
-        Detail = TEXT("Start a new journey here? Your arrival will be saved. Unsaved progress in this world will be lost.");
+        // Keep the travel warning visible for mouse and keyboard focus.
+        Detail = TEXT("Choosing a valley starts a new journey and saves your arrival. Unsaved progress here will be lost.");
         Add(TEXT("Cancel"), [this]{ Back(); });
         Add(TEXT("Verdant Cove"), [this]{ RunVisit(EWayfinderVisit::Cove); }, TEXT("Spruce forest"));
-        Rows.Last().Hint=TEXT("Follow the shadow of the headland through red spruce to the sea.");
         Add(TEXT("Birch Strand"), [this]{ RunVisit(EWayfinderVisit::Birch); }, TEXT("Birch grove"));
-        Rows.Last().Hint=TEXT("Walk among pale birch trunks and wildflowers to a sheltered beach.");
         Add(TEXT("Amber Bluff"), [this]{ RunVisit(EWayfinderVisit::Bluff); }, TEXT("Open meadow"));
-        Rows.Last().Hint=TEXT("Cross tall golden grass between the sea and a steep rock face.");
         break;
     case EFieldPage::Confirm:
         Title = Discarding ? TEXT("Discard changes?") : ReturnTo==EFieldPage::Controls ? TEXT("Keybinds") :

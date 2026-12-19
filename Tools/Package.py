@@ -239,10 +239,12 @@ def enqueue(summary, level, limitations):
             summary=summary,
             map=level,
             limitations=limitations,
-            controls="F10 for Explore Verdant Cove in solo, Journal, Field actions, Wardrobe (third person), Settings, Keybinds and Developer. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. E opens Field actions on a new profile. C equips or stows the camera, RMB raises or lowers, F focuses (hold to lock), LMB takes a picture. With the finder raised, Page Up reviews the last picture and the wheel inspects its centre. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
+            controls="F10 for Explore Verdant Valleys in solo (Verdant Cove, Birch Strand, Amber Bluff), Journal, Field actions, Wardrobe (third person), Settings, Keybinds and Developer. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. E opens Field actions on a new profile. C equips or stows the camera, RMB raises or lowers, F focuses (hold to lock), LMB takes a picture. With the finder raised, Page Up reviews the last picture and the wheel inspects its centre. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
             engine="5.9.0-61469031",
             verdant=re.findall(r"^bValley(Rock|Plants|Spruce|Materials|Walk|Ledge|Roots|Forest|Banks|Meadow|Bedrock|Outcrop)=True\s*$",
                                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M),
+            valleys="EFieldPage::Valleys" in sp.check_output(
+                ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"], text=True),
             cove_art=re.findall(r"^bCove(Crowns|Fracture)=True\s*$",
                                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M),
             dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS + LocalOutfit bindings + Wren hair + Discovery default + Wildlife default + Windward banks",
@@ -505,11 +507,26 @@ def verdant_ready(data, layers):
     return all(key in checks and re.search(checks[key], data) for key in layers)
 
 
-def smoke_cove(key, slot, art=()):
+# Keep each geography frozen independently. Input navigates the real list.
+# Use immutable planting IDs across targets. Float pose hashes differ between
+# Development Editor and Win64, so exact pose replays stay within a target.
+VALLEYS = {
+    "Cove": ("13780f7c", 129673, 63505, 130, 595, "0.51519", 5395, 3896,
+             28, 23, 872, 8, "2a6aa01eb9609e6a"),
+    "Birch": ("d18624af", 131757, 65585, 129, 590, "0.56370", 5186, 4136,
+              48, 41, 761, 6, "73aab1c448ce0a5d"),
+    "Bluff": ("0aeba0a3", 125583, 59409, 137, 630, "0.38030", 5117, 3662,
+              26, 24, 776, 5, "75e8bfa4b82b13aa"),
+}
+
+
+def smoke_cove(key, slot, art=(), place="Cove"):
     # Same front door and Slate keyboard input as the editor proof, fresh
     # per-build save root. Never force the new terrain or wildlife via flags.
-    profile = ROOT / "Tests" / ("BookRoute-Cove" + key)
-    log = LOG / (key + "-CoveSmoke.log")
+    more = {"Cove": "", "Birch": "255:Genesis.BookRoute Down,",
+            "Bluff": "255:Genesis.BookRoute Down,260:Genesis.BookRoute Down,"}
+    profile = ROOT / "Tests" / ("BookRoute-" + place + key)
+    log = LOG / (key + "-" + place + "Smoke.log")
     if profile.exists() or log.exists():
         raise RuntimeError("Cove proof requires a fresh profile and log")
     keys = ("205:Genesis.BookRoute Down,215:Genesis.BookRoute Down,230:Genesis.BookRoute Frame,"
@@ -518,6 +535,7 @@ def smoke_cove(key, slot, art=()):
             "820:Shot,831:Input.+key W,857:Shot,882:Input.+key V,883:Input.-key V,886:Shot,"
             "907:Shot,928:Shot,949:Shot,970:Shot,991:Shot,1012:Shot,1033:Shot,1054:Shot,"
             "1075:Shot,1098:Input.-key W,1120:Shot,1200:Input.+key K,1201:Input.-key K")
+    keys = keys.replace("265:Genesis.BookRoute Down,", more[place] + "265:Genesis.BookRoute Down,")
     old = os.environ.get("UNWRITTEN_REVIEW_ROOT")
     os.environ["UNWRITTEN_REVIEW_ROOT"] = str(ROOT)
     try:
@@ -526,33 +544,49 @@ def smoke_cove(key, slot, art=()):
              "-WildsAudit", "-ReachAudit", "-ReachVerify", "-Windowed", "-ForceRes", "-ResX=1280",
              "-ResY=720", "-Deterministic", "-fps=24", "-seconds=54", "-NoIni", f"-abslog={log}",
              "-ExecCmds=CsvProfile FRAMES=1250", "-LogCmds=LogCharacterMovement VeryVerbose",
-             "-csvExecCmds=" + keys], LOG / (key + "-CoveProcess.log"))
+             "-csvExecCmds=" + keys], LOG / (key + "-" + place + "Process.log"))
     finally:
         if old is None:
             os.environ.pop("UNWRITTEN_REVIEW_ROOT", None)
         else:
             os.environ["UNWRITTEN_REVIEW_ROOT"] = old
     data = log.read_text(errors="replace")
-    required = ("VALLEY_READY recipe=8 available=1 producer=54530103 digest=13780f7c",
+    if not valley_ready(data, place, art):
+        raise SmokeFailed(f"{place} journey incomplete, pointer unchanged")
+    if len(list((profile / "Saved/SaveGames").glob("Probe_*.sav"))) != 2 or list(slot.rglob("Saved")):
+        raise SmokeFailed(f"{place} save isolation failed, pointer unchanged")
+
+
+def valley_ready(data, place, art):
+    (digest, points, vertices, reach, sections, rate, total, replaced,
+     mixed, bodies, herbs, vault, ids) = VALLEYS[place]
+    keys = ["Down", "Down", "Enter"] + ["Down"] * {"Cove": 1, "Birch": 2, "Bluff": 3}[place] + ["Enter", "Enter"]
+    if re.findall(r"GENESIS_BOOK key=(\w+) handled=1", data) != keys:
+        return False
+    if data.count("VALLEY_GENESIS recipe=8") != 1:
+        return False
+    if re.search(r"Fatal error|Ensure condition|end=fallback|Failed to compile Material|: Error:", data):
+        return False
+    data = data.split("VALLEY_GENESIS recipe=8")[1]
+    required = (f"VALLEY_READY recipe=8 available=1 producer=54530103 digest={digest}",
                 "VERDANT_SURFACES rock=MI_Gneiss soil=MI_" + ("Fracture" if "Fracture" in art else "Escarpment"),
-                "fields=1 sampled=129673",
-                "GENESIS_REACH prepared=1 verify=1 mismatches=0 vertices=63505 ",
-                "VALLEY_PILOT proxies=23 herbs=872 ", "ARBOR V02 selected=3896 ",
-                "ARBOR V02 READY control=0 total=5395 digest=13780f7c",
-                "ARBOR V8 READY total=28 groups=5 skipped=0 digest=13780f7c",
-                "WILDS_COVE digest=13780f7c recipe=8 fitted=130 ",
+                f"fields=1 sampled={points} ", f"GENESIS_DISCHARGE rate_m3_s={rate} sections={sections} ",
+                f"GENESIS_REACH prepared=1 verify=1 mismatches=0 vertices={vertices} ",
+                f"VERDANT_PILOT_PROOF ids={ids} ", f"VALLEY_PILOT proxies={bodies} herbs={herbs} ",
+                f"ARBOR V02 selected={replaced} ", f"ARBOR V02 READY control=0 total={total} digest={digest}",
+                f"ARBOR V8 READY total={mixed} groups=5 skipped=0 digest={digest}",
+                f"WILDS_COVE digest={digest} recipe=8 fitted={reach} ",
                 "VERDANT_ARRIVAL placed=1 fallback=0 ", "LogExit: Exiting.")
+    if place != "Cove":
+        required += (f"COVE_PASSAGE digest={digest} ",)
     if "Crowns" in art:
         required += ("ARBOR V8 shoots=M_RedSpruceCove form=101",
-                     "ARBOR V8 group=202 mesh=SM_SugarMapleCove_Vault count=8 ")
+                     f"ARBOR V8 group=202 mesh=SM_SugarMapleCove_Vault count={vault} ")
         if re.findall(r"ARBOR forest crown slot=(\d+) .*?trial=M_RedSpruceCove shorter=0",data)!=["0","1","2"]:
-            raise SmokeFailed("Cove spruce crown materials missing, pointer unchanged")
-    saves = re.findall(r"VALLEY_RETURN action=saved version=8 id=(\w+) digest=13780f7c x=([\d.]+)", data)
-    if (any(receipt not in data for receipt in required) or
-            re.search(r"Fatal error|Ensure condition|end=fallback|Failed to compile Material", data) or
-            len(saves) != 2 or saves[0][0] != saves[1][0] or float(saves[1][1]) < 4500 or
-            len(list((profile / "Saved/SaveGames").glob("Probe_*.sav"))) != 2 or list(slot.rglob("Saved"))):
-        raise SmokeFailed("Cove journey incomplete, pointer unchanged")
+            return False
+    saves = re.findall(rf"VALLEY_RETURN action=saved version=8 id=(\w+) digest={digest} x=([\d.]+)", data)
+    return (all(receipt in data for receipt in required) and len(saves) == 2 and
+            saves[0][0] == saves[1][0] and float(saves[1][1]) > 4500)
 
 
 def smoke(job):
@@ -620,7 +654,9 @@ def smoke(job):
     ):
         raise SmokeFailed("Smoke inconclusive, pointer unchanged")
     if job.get("cove"):
-        smoke_cove(key, slot, job.get("cove_art", ()))
+        for place in (VALLEYS if job.get("valleys") else ("Cove",)):
+            preflight()
+            smoke_cove(key, slot, job.get("cove_art", ()), place)
     with lock("registry"):
         if load(ACTIVE) != job or load(slot / "receipt.json") != job:
             raise RuntimeError("Registry mismatch")
