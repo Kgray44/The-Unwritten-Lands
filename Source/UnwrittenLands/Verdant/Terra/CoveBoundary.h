@@ -187,7 +187,10 @@ private:
                 sea=std::min(sea,shore[h]+sx*sx);
                 creek=std::min(creek,channel[h]+cx*cx);
             }
-            if (!creek || (f.Kind==ContactKind::Wet && sea)) return false;
+            // A low triangle protects the whole cell, including high dry
+            // corners. It cannot justify a live wet report above the
+            // SampleGround cutoff. Check both sides of the floor tolerance.
+            if (!creek || (f.Kind==ContactKind::Wet && (sea || z>=120. || f.FloorCm>=120.))) return false;
             auto& p=Nodes[k];
             p={.01*f.FloorCm,true,f.Kind==ContactKind::Dry,
                std::sqrt(double(sea)),std::sqrt(double(creek)),std::sqrt(double(std::min(sea,creek)))};
