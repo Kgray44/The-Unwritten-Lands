@@ -1,5 +1,18 @@
 # Genesis delivery log
 
+## Windows 128 · 19 December 2026
+
+**PASS** Windows Development a02042bbfcd0043f2caea16a0e0df2dcd9a44d68. Verified and published receipts match. The three packaged forest walks registered WhiteRun and their own canopy snapshots. Wildwood reported 988,944 bytes of data in 991,232 allocated bytes. The corrected test separates these numbers. No change to the stream course, flow, player contact, or saves.
+
+| 126 → 128 | Frame p95 ms | GPU p95 ms | Above 16.67 ms |
+|---|---:|---:|---:|
+| Wildwood | 14.93 → 16.15 | 8.97 → 9.02 | 3 → 2 |
+| High Corrie | 14.06 → 13.84 | 10.02 → 10.36 | 1 → 1 |
+| Wildwood Ridge | 12.30 → 13.72 | 9.23 → 9.70 | 0 → 1 |
+
+ForestWalk compared the original Windows smoke logs, the same floor positions and 168 approach frames per visit away from screenshot events. These walks measure the whole scene. The low water cameras in the local viewer are separate editor runs. No isolated cost claim, player verdict or co-op qualification.
+
+
 ## River release check and understory · 19 December 2026
 
 **Windows 127 FAIL.** The Wildwood smoke route reported 991,232 bytes of capacity for 61,809 depth and gravel samples. The release test requires 988,944 bytes of data. An in-memory replay of that log passed after substituting only the payload size. The worker retired the failed candidate and protected 126. The revised game reports payload and allocation separately. The test still rejects a wrong sample count, wrong material or wrong payload.
