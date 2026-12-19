@@ -139,13 +139,13 @@ def spray(m, h, fork, a, key, top, hinge, fruit):
         m.marker("shoot", q, w)
         if j == 1 and fruit:
             raceme(m, h, q, a-.8, key, w)
-        if m.lod == 3 and j < knots-2 or m.lod == 2 and j == 0:
+        if m.lod == 3 and j < knots-4 or m.lod == 2 and j == 0:
             continue
         turn = a+(-1 if j % 2 else 1)*(1.68-.98*t+.57*noise(h.code, key, j))
         blade(m, h, q, turn, key*11+j, t, w)
     # Distant shoots retain the actual terminal nodes and joint.
     if m.lod == 3:
-        line, weights = [fork, *line[-2:]], [hinge, *weights[-2:]]
+        line, weights = [fork, *line[-4:]], [hinge, *weights[-4:]]
     shaft(m, line, .128 if h.code == 521 else .178, mix(h.bark, h.flush, .23),
           weights, .35, 4 if not m.lod else 3)
 

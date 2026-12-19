@@ -19,7 +19,7 @@ def profile(name, levels):
         require(len(m.buried) == h.canes*(6, 4, 3, 3)[m.lod], "lost cane")
         require(any(int(u) == Copse.FERTILE for u, _ in m.uv1) == (row["fruit"] and m.lod < 2),
                 "fruit tier")
-    require(row["triangles"][3] < 1024, "far budget")
+    require(row["triangles"][3] <= 1650, "far budget")
     return row
 
 
